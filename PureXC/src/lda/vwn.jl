@@ -41,16 +41,16 @@ _with_number_type(f::VWNRPACorrelation, ::Type{S}) where {S} =
 
 # Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 and 1 stay within their
 # bounds over the splits of `_lda_density_max`, and order 2 fails at low density: at
-# (5.684342f-14, 1.0108348f-15), x = r_s^(1/2) = 127, v2rho2_ββ = 3.534e8 is 6569 eps(Float32)
-# relative off, against the bound 3858. The cause is (E1) at large x: the terms −b/x of the first
+# (5.684342f-14, 1.0108348f-15), x = r_s^(1/2) = 127, v2rho2_ββ = 3.534e8 is 6557 eps(Float32)
+# relative off, against the bound 3400. The cause is (E1) at large x: the terms −b/x of the first
 # logarithm and +b/x of the arctangent cancel, so G is of order 1/x² and its relative error of order
 # x·eps (43 eps(Float32) for set F there).
 _float32_max_order(::Type{<:VWNCorrelation}) = 1
 
 # Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 2 stay within their
-# bounds over the splits of `_lda_density_max` (order 2 at most 0.21 of its bound), and order 3 fails
-# near full polarization, where 1 − ζ is just above ε_ζ: at (2^94, 2^94·1e-7) the exact v3rho3_βββ is
-# −6.2e-46 and pure Float32 gives −Inf.
+# bounds over the splits of `_lda_density_max` (orders 2 and 3 at most 0.52 of their bounds), and
+# order 4 fails at the density threshold: at (1.7763568f-15, 2.0f-15) v4rho4_ααββ is 3679
+# eps(Float32) relative off, against the bound 1000. Order 3 is evaluated in Float64.
 _float32_max_order(::Type{<:VWNRPACorrelation}) = 2
 
 # The parameter sets P, F, α of `lda_c_vwn` and P_RPA, F_RPA of `lda_c_vwn_rpa` (spec section 5 of
@@ -135,27 +135,28 @@ end
 # division-free form of [VWN] Eq. [3.2] with β of Eq. [4.8]; set α fits α_c itself.
 @inline _eps_c(f::VWNCorrelation, rs) = _vwn_G(fast_sqrt(rs), f.sets[1])
 
-@inline function _eps_c(f::VWNCorrelation, rs, ζ, εζ)
+@inline function _eps_c(f::VWNCorrelation, rs, ζ, up, um, εζ)
     R = promote_type(typeof(value(rs)), typeof(value(ζ)))
     ζ = _in_value_type(R, ζ)
+    up, um = convert(R, up), convert(R, um)
     x = fast_sqrt(rs)
     εP = _vwn_G(x, f.sets[1])
     εF = _vwn_G(x, f.sets[2])
     αc = _vwn_G(x, f.sets[3])
-    fz = _zeta_f(ζ, convert(R, εζ))
-    ζ4 = ζ^4
-    return εP + αc * fz / f.fz20 * (1 - ζ4) + (εF - εP) * fz * ζ4
+    fz = _zeta_f(ζ, up, um, convert(R, εζ))
+    ζ2 = ζ * ζ
+    return εP + αc * fz / f.fz20 * _one_minus_zeta4(ζ, ζ2, up, um) + (εF - εP) * fz * (ζ2 * ζ2)
 end
 
 # (E2) and (E4) of `lda/lda_c_vwn_rpa.md`: ε_RPA^P + (ε_RPA^F − ε_RPA^P) f(ζ), [VWN] Eq. [3.1] in
 # Eq. [2.4].
 @inline _eps_c(f::VWNRPACorrelation, rs) = _vwn_G(fast_sqrt(rs), f.sets[1])
 
-@inline function _eps_c(f::VWNRPACorrelation, rs, ζ, εζ)
+@inline function _eps_c(f::VWNRPACorrelation, rs, ζ, up, um, εζ)
     R = promote_type(typeof(value(rs)), typeof(value(ζ)))
     ζ = _in_value_type(R, ζ)
     x = fast_sqrt(rs)
     εP = _vwn_G(x, f.sets[1])
     εF = _vwn_G(x, f.sets[2])
-    return εP + (εF - εP) * _zeta_f(ζ, convert(R, εζ))
+    return εP + (εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))
 end

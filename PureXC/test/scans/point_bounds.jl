@@ -1,6 +1,6 @@
 # The measurement behind the accuracy bounds above order 3 of `point_bound` in test/pbe_tests.jl
 # and test/lda_tests.jl: for every point that each bound covers, the error the tests compare with
-# it, less the 8κ_ζ term the bound adds at that point. Not run by the test suite.
+# it. Not run by the test suite.
 #
 #     julia --project=PureXC/test PureXC/test/scans/point_bounds.jl run W NW [bound] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_bounds.jl summary out_*.txt
@@ -57,7 +57,7 @@ function bucket(f, T, K)
     return nothing
 end
 
-# The constant of each bound, as `point_bound` returns it where it adds no 8κ term.
+# The constant of each bound, as `point_bound` returns it.
 const CONSTANT = Dict(
     "pbe Float32" => () -> P.point_bound(pbe_x(Float32), 1.0f0, Float32, 10),
     "pbe 4-7" => () -> P.point_bound(pbe_x(), 1.0, Float64, 4),
@@ -200,7 +200,6 @@ function scan_points(w, nw, only = nothing)
             σ = P.gradient(f, T, ρ, g)
             all(isfinite, σ) || (m.skipped += 1; continue)
             allow = P.point_bound(f, ρ, T, K)
-            extra = allow - CONSTANT[b]()
             plain, reduced = try
                 pbe_errors(f, K, ρ, σ, allow)
             catch err
@@ -210,23 +209,21 @@ function scan_points(w, nw, only = nothing)
             end
             m.n += 1
             isfinite(plain) || push!(m.infinite, (ρ, σ, plain))
-            if plain - extra > m.plain
-                m.plain, m.plain_at = plain - extra, (ρ, σ)
+            if plain > m.plain
+                m.plain, m.plain_at = plain, (ρ, σ)
             end
             # The reduced error is at most the plain one, so it can raise the maximum only where
             # the plain error does.
-            if plain - extra > m.reduced
-                r = reduced() - extra
+            if plain > m.reduced
+                r = reduced()
                 r > m.reduced && ((m.reduced, m.reduced_at) = (r, (ρ, σ)))
             end
         else
-            allow = L.point_bound(f, ρ, T, K)
-            extra = allow - CONSTANT[b]()
             e = L.error_eps(xc_derivatives(f, Val(K), ρ), xc_derivatives(L.exact_big(f), Val(K), map(big, ρ)), T)
             m.n += 1
             isfinite(e) || push!(m.infinite, (ρ, e))
-            e - extra > m.plain && ((m.plain, m.plain_at) = (e - extra, ρ))
-            e - extra > m.reduced && ((m.reduced, m.reduced_at) = (e - extra, ρ))
+            e > m.plain && ((m.plain, m.plain_at) = (e, ρ))
+            e > m.reduced && ((m.reduced, m.reduced_at) = (e, ρ))
         end
     end
     for (k, m) in sort(collect(res); by = first)

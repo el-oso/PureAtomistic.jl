@@ -77,41 +77,36 @@
         return worst
     end
 
-    # κ = 2/(1 − |ζ|), the total of the channels raised to n_thr over the smaller one: 1 ± ζ is
-    # formed from ζ (spec lda_c_pw, section 8), so its relative error is of order eps·κ.
-    function zeta_conditioning(f, ρ)
-        a, b = map(x -> big(max(x, f.thresholds.density)), ρ)
-        return Float64((a + b) / min(a, b))
-    end
-
     # The bound, in eps(T) relative to the largest entry of each output, of the outputs at order K
     # of the functional g at the input x, against `exact_big`. The measured values above order 3 are
-    # the largest errors, less the 8κ term where it applies, that `test/scans/point_bounds.jl`
-    # measures over the points of "LDA functionals at orders 0 to 10" (lda_x, lda_c_pw and
-    # lda_c_pw_mod) and "VWN functionals at orders 0 to 10" (lda_c_vwn and lda_c_vwn_rpa), restricted
-    # and polarized, Float32 and Float64:
+    # the largest errors that `test/scans/point_bounds.jl` measures over the points of "LDA
+    # functionals at orders 0 to 10" (lda_x, lda_c_pw and lda_c_pw_mod) and "VWN functionals at
+    # orders 0 to 10" (lda_c_vwn and lda_c_vwn_rpa), restricted and polarized, Float32 and Float64.
+    # 1 ± ζ is formed from the channels (spec lda_c_pw, section 7, rule 3), so near full
+    # polarization it adds no conditioning:
     # - Float32 above `_float32_max_order` (PW92 and lda_c_vwn_rpa, orders 3 to 10; lda_c_vwn, orders
     #   2 to 10), evaluated in Float64 and rounded: 5, bound (c), measured at most 0.49 (restricted
     #   lda_c_pw) and 0.50 (polarized lda_c_vwn).
-    # - where nothing is ill-conditioned (lda_x; PW92 and VWN restricted, at the symmetric split, or
-    #   where the factor (1 ± ζ)^(4/3) of the smaller channel is the constant of rule 3): at K ≤ 3,
-    #   2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for VWN, bound (b) of "VWN
-    #   functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
-    #   at most 12.8, 15.6, 15.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9
-    #   and 10), and for VWN 16.5, 17.4, 26.4, 37.0, 37.0, 38.1 and 64.8 (lda_c_vwn_rpa at K = 10).
-    # - PW92 and VWN where that factor is kept: the same plus 8κ, κ = 2/(1 − |ζ|), the conditioning
-    #   of 1 ± ζ formed from ζ (spec lda_c_pw, section 8), bound (c), measured at most 3.1·κ for
-    #   PW92; the VWN maxima above are the errors less 8κ. Where κ is large this admits errors of
-    #   order 1 relative: that is the documented conditioning.
+    # - otherwise, at K ≤ 3, 2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for
+    #   VWN, bound (b) of "VWN functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
+    #   at most 12.5, 15.6, 15.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and
+    #   10), and for VWN 16.5, 17.4, 26.4, 37.0, 37.0, 52.0 and 63.4 (lda_c_vwn_rpa at K = 10).
     function point_bound(g, x, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(g)) && return 5.0
-        base = K > 3 ? 1000.0 : g isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} ? 3400.0 : 2100.0
-        g isa PureXC._ZetaLDA && x isa Tuple || return base
-        t = g.thresholds.density
-        a, b = max(x[1], t), max(x[2], t)
-        ζ = (a - b) / (a + b)
-        κ = zeta_conditioning(g, x)
-        return min(1 + ζ, 1 - ζ) < g.thresholds.zeta || κ <= 2 ? base : base + 8κ
+        return K > 3 ? 1000.0 : g isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} ? 3400.0 : 2100.0
+    end
+
+    # Whether rule 3 can decide differently in the type of the input than exactly: the smaller
+    # u± = 2n_σ/n_r of the raised channels, formed in that type as `PureXC._zeta_parts` forms it
+    # (two roundings) and exactly, lies on different sides of ε_ζ (the tie its docstring states).
+    # Such a point is compared with no oracle. Restricted inputs and lda_x never tie.
+    zeta_tie(g, x::Real) = false
+    function zeta_tie(g, x::Tuple)
+        g isa PureXC._ZetaLDA || return false
+        t = g.thresholds
+        a, b = max(x[1], t.density), max(x[2], t.density)
+        u, ue = 2 * min(a, b) / (a + b), 2 * min(big(a), big(b)) / (big(a) + big(b))
+        return (u < t.zeta) != (ue < t.zeta)
     end
 
     # The largest error of the entries of one output, relative to its largest BigFloat entry.
@@ -252,21 +247,25 @@ end
 
 # Spec lda_c_pw and lda_c_pw_mod, section 7, rule 2: each channel is raised to n_thr before r_s and
 # ζ are formed, and the derivative with respect to a raised channel is the one at n_thr.
-@testitem "PW92 channels raised to the density threshold" begin
+@testitem "PW92 channels raised to the density threshold" setup = [PerEntry] begin
     # The derivatives at different raw inputs are exact: the raised densities are the same, and both
-    # are seeded at max(n_r, m) of the raised total, so every series is the same computation.
-    # Oracle: the spec's values. Tolerance (a): 1e-6 relative, the user's floor.
+    # are seeded by the raised channels (`_seed_scales`), so every series is the same computation.
+    # Oracle: the spec's values. Tolerance (a): 1e-6 relative, the user's floor. v2rho2_ββ: oracle
+    # `exact_spec`, tolerance (a) 1e-6, not Libxc: Libxc forms 1 − ζ from the rounded ζ, and the
+    # spec's Libxc value 1.740992732755484e9 is 5.33e-4 relative from the exact one (measured).
     for (f, zk, vβ, v2ββ) in (
             (lda_c_pw(), -0.020296494557675415, -0.15101284284991515, 1.740992732755484e9),
             (lda_c_pw_mod(), -0.020296576673299066, -0.15101107190123725, nothing),
         )
         ref = xc_derivatives(f, Val(2), (0.01, 0.0))
+        exact_ββ = PerEntry.exact_entry(f, Val(2), ((0.01, 0.0),), :v2rho2, 3)
+        isnothing(v2ββ) || @test isapprox(abs(v2ββ - exact_ββ) / exact_ββ, 5.33e-4; rtol = 0.01)
         for ρβ in (0.0, 0.5e-15, 1.0e-15)
             n = 0.01 + ρβ
             r = xc_derivatives(f, Val(2), (0.01, ρβ))
             @test abs(r.e / n - zk) <= 1.0e-6 * abs(zk)
             @test abs(r.vrho[2] - vβ) <= 1.0e-6 * abs(vβ)
-            isnothing(v2ββ) || @test abs(r.v2rho2[3] - v2ββ) <= 1.0e-6 * abs(v2ββ)
+            @test abs(r.v2rho2[3] - exact_ββ) <= 1.0e-6 * abs(exact_ββ)
             # e = n·ε_c with the caller's n and the same ε_c. Bound (b): e/n carries one rounding
             # of the product and one of the quotient on each side, 4 roundings of eps/2.
             @test abs(r.e / n - ref.e / 0.01) <= 2 * eps() * abs(zk)
@@ -293,33 +292,54 @@ end
     end
 end
 
-# Spec lda_c_pw, section 7, rule 3: a factor (1 ± ζ)^(4/3) with the rounded 1 ± ζ < ε_ζ is the
-# constant ε_ζ^(4/3), which has no derivative. At n_α = 1000 and n_β = 1e-14, 1 − ζ rounds below
-# ε_ζ, so v2rho2_ββ is small (Libxc 2.6e-3); at n_β = 1e-13 the factor is kept and v2rho2_ββ is
-# large (Libxc 4.6e6). Only the qualitative effect is checked, as in the spec.
+# Spec lda_c_pw, section 7, rule 3: a factor (1 ± ζ)^(4/3) with u± < ε_ζ, u₊ = 2n_α/n_r and
+# u₋ = 2n_β/n_r of the raised channels, is the constant ε_ζ^(4/3), which has no derivative. At
+# n_α = 1000 and n_β = 1e-14 the factor is replaced, so v2rho2_ββ is small (Libxc 2.6e-3); at
+# n_β = 1.2e-13 it is kept and v2rho2_ββ is large. Only the qualitative effect is checked, as in
+# the spec.
 @testitem "PW92 ζ-factor replacement" begin
     for f in (lda_c_pw(), lda_c_pw_mod())
         small = xc_derivatives(f, Val(2), (1000.0, 1.0e-14)).v2rho2[3]
-        large = xc_derivatives(f, Val(2), (1000.0, 1.0e-13)).v2rho2[3]
+        large = xc_derivatives(f, Val(2), (1000.0, 1.2e-13)).v2rho2[3]
         @test isfinite(small) && abs(small) < 1
         @test large > 1.0e6
     end
 end
 
-# Rule 3 is strict on the rounded 1 − ζ, with ζ = (n_α − n_β)/n as formed in `_energy_density`: at
-# (1000, 8e-14) the rounded 1 − ζ equals ε_ζ and the factor is kept, so v2rho2_ββ is large; at
-# (1000, 5e-14) it rounds to 0 and the factor is replaced, so v2rho2_ββ is small. Only the
-# qualitative effect is checked, as above.
-@testitem "PW92 ζ-factor at the rounded 1 − ζ = ε_ζ" begin
+# Rule 3 is decided on u₋ = 2n_β/n_r, not on the rounded 1 − ζ (review focus 1). At n_α = 1000 the
+# rounded 1 − ζ, ζ = (n_α − n_β)/n, is ε_ζ at n_β = 1e-13, 1.1e-13 and 1.2e-13, while u₋ is below
+# ε_ζ at the first two (factor replaced, v2rho2_ββ small) and above it at the third (kept, large);
+# exact: the u₋ values of the spec, formed by the same two roundings. Each u₋ is at least 1% from
+# ε_ζ, far from the few ulps within which the rounded u₋ and the exact one can fall on different
+# sides. Every entry at orders 0 to 3 is finite and within the per-entry bound (`entries_ok`,
+# 1e-6 relative, the user's floor) of `exact_spec`, which applies the same rule in BigFloat.
+@testitem "PW92 ζ-factor decided on the channels" setup = [PerEntry] begin
+    using PureTaylor: variable, derivatives
+    using .PerEntry: entries_ok
     for f in (lda_c_pw(), lda_c_pw_mod())
         a = 1000.0
-        ζ(b) = (a - b) / (a + b)
-        @test 1 - ζ(8.0e-14) == f.thresholds.zeta
-        @test iszero(1 - ζ(5.0e-14))
-        @test xc_derivatives(f, Val(2), (a, 8.0e-14)).v2rho2[3] > 1.0e6
-        small = xc_derivatives(f, Val(2), (a, 5.0e-14)).v2rho2[3]
+        ε = f.thresholds.zeta
+        for (b, u) in ((1.0e-13, 1.9999999999999997e-16), (1.1e-13, 2.1999999999999998e-16), (1.2e-13, 2.3999999999999996e-16))
+            @test 1 - (a - b) / (a + b) == ε
+            @test 2 * b / (a + b) == u
+        end
+        @test 2.1999999999999998e-16 < ε < 2.3999999999999996e-16
+        small = xc_derivatives(f, Val(2), (a, 1.1e-13)).v2rho2[3]
         @test isfinite(small) && abs(small) < 1
+        @test xc_derivatives(f, Val(2), (a, 1.2e-13)).v2rho2[3] > 1.0e6
+        for b in (1.1e-13, 1.2e-13), K in 0:3
+            r = xc_derivatives(f, Val(K), (a, b))
+            @test all(x -> all(isfinite, x), values(r))
+            @test entries_ok(f, Val(K), (a, b); got = r)
+        end
     end
+    # The factor (1 + x)^(4/3) of f(ζ) alone: its series is kept at 1 + x = ε_ζ and replaced by a
+    # constant below (rule 3, strict). Exact: a zero derivative.
+    ε = lda_c_pw().thresholds.zeta
+    kept = PureXC._zeta_pow43(variable(Val(1), Val(1), Val(1), ε), ε)
+    gone = PureXC._zeta_pow43(variable(Val(1), Val(1), Val(1), prevfloat(ε)), ε)
+    @test !iszero(derivatives(kept, (1.0,))[2])
+    @test iszero(derivatives(gone, (1.0,))[2])
 end
 
 # Review focus 1: a fully polarized point gives finite values at every order, equal to the rule's
@@ -384,15 +404,16 @@ end
     end
 end
 
-# _pw92_eps promotes the value types of r_s and ζ, so a plain ζ of another type is accepted.
+# _pw92_eps promotes the value types of r_s and ζ, so a plain ζ, 1 + ζ and 1 − ζ of another type are
+# accepted.
 @testitem "_pw92_eps with a plain ζ" begin
     using PureTaylor
     pw = lda_c_pw()
     rs = variable(Val(1), Val(2), Val(1), 2.0)
     # Exact: ζ = 0 and ζ = 0.0 give the same operations on the same values.
-    @test PureXC._pw92_eps(pw, rs, 0) == PureXC._pw92_eps(pw, rs, 0.0)
-    @test PureXC._pw92_eps(pw, 2.0, 0) == PureXC._pw92_eps(pw, 2.0, 0.0)
-    @test PureXC._pw92_eps(pw, 2.0f0, 0.25) isa Float64
+    @test PureXC._pw92_eps(pw, rs, 0, 1, 1) == PureXC._pw92_eps(pw, rs, 0.0, 1.0, 1.0)
+    @test PureXC._pw92_eps(pw, 2.0, 0, 1, 1) == PureXC._pw92_eps(pw, 2.0, 0.0, 1.0, 1.0)
+    @test PureXC._pw92_eps(pw, 2.0f0, 0.25, 1.25, 0.75) isa Float64
 end
 
 # A `PW92Correlation` has one number type for its parameters and its thresholds, so a Taylor
@@ -451,8 +472,9 @@ end
     @test isfinite(energy_density(lda_x(), 2.0^767))
 end
 
-# The seed scales: lda_x seeds each channel at its own value, PW92 both channels at the raised
-# total. Exact: each scale is a maximum or a sum of the given numbers.
+# The seed scales: lda_x seeds each channel at its own value, PW92 the larger raised channel at the
+# raised total n_r and the smaller at max(min(2n_σ, n_r), ε_ζ·n_r, m). Exact: each scale is a
+# maximum, a minimum, a sum or a product by 2 or ε_ζ of the given numbers.
 @testitem "seed scales of the LDA functionals" begin
     @test PureXC._seed_scales(lda_x(), Val(2), (0.25, 0.0)) == (0.25, 1.0e-15)
     @test PureXC._seed_scales(lda_x(Float32), Val(4), (1.0f0, 0.0f0)) == (1.0f0, 1.0f-15)
@@ -460,8 +482,12 @@ end
     @test PureXC._seed_scales(lda_x(), Val(12), (0.25, 0.0)) == (0.25, 1.0e-15)
     @test PureXC._seed_scales(lda_x(), Val(3), 0.0) == (1.0e-15,)
     for f in (lda_c_pw(), lda_c_pw_mod())
-        @test PureXC._seed_scales(f, Val(2), (0.25, 0.0)) == (0.25 + 1.0e-15, 0.25 + 1.0e-15)
-        @test PureXC._seed_scales(f, Val(2), (2.0e-15, 0.5e-15)) == (2.0e-15 + 1.0e-15, 2.0e-15 + 1.0e-15)
+        @test PureXC._seed_scales(f, Val(2), (0.25, 0.0)) == (0.25 + 1.0e-15, 2.0e-15)
+        @test PureXC._seed_scales(f, Val(2), (0.0, 0.25)) == (2.0e-15, 0.25 + 1.0e-15)
+        @test PureXC._seed_scales(f, Val(2), (2.0e-15, 0.5e-15)) == (2.0e-15 + 1.0e-15, 2.0e-15)
+        @test PureXC._seed_scales(f, Val(2), (0.3, 0.3)) == (0.6, 0.6)
+        # Below ε_ζ the smaller channel is seeded at ε_ζ·n_r.
+        @test PureXC._seed_scales(f, Val(2), (1.0e5, 0.0)) == (1.0e5 + 1.0e-15, (1.0e5 + 1.0e-15) * f.thresholds.zeta)
         @test PureXC._seed_scales(f, Val(1), 0.5) == (0.5,)
     end
     @test PureXC._seed_scales(lda_c_pw(Float32), Val(4), (0.0f0, -0.0f0)) == (1.0f-15 + 1.0f-15, 1.0f-15 + 1.0f-15)
@@ -474,7 +500,7 @@ end
 # BigFloat entry exceeds floatmax(T). Measured where nothing is ill-conditioned: at most 3.5
 # (lda_x) and 11 (PW92).
 @testitem "LDA functionals at uneven splits" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound
+    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
     # Float32 lda_x: the series of the empty channel stays within range. Measured: 1.2 at both
     # points; the order-4 point takes bound (c), 100.
     f = lda_x(Float32)
@@ -493,6 +519,7 @@ end
         for p in unique([0:8:P; 5; P]), ρβ in (2.0e-15, 1.0e-6, 1.0), flip in (false, true)
             x = (ldexp(one(T), p), T(ρβ))
             x = flip ? reverse(x) : x
+            zeta_tie(g, x) && continue
             err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), big.(x)), T)
             @test err <= point_bound(g, x, T, K)
         end
@@ -526,7 +553,7 @@ end
 # `exact_big`. Bounds: `point_bound`, with an infinity of the right sign required exactly where the
 # BigFloat entry exceeds floatmax(T), so that no NaN passes.
 @testitem "LDA functionals at orders 0 to 10" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound
+    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
     for T in (Float32, Float64), K in 0:10, build in (lda_x, lda_c_pw, lda_c_pw_mod)
         g = build(T)
         gb = exact_big(g)
@@ -543,6 +570,7 @@ end
                 push!(splits, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
             end
             for x in splits
+                zeta_tie(g, x) && continue
                 err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), map(big, x)), T)
                 @test err <= point_bound(g, x, T, K)
             end
@@ -575,15 +603,13 @@ end
 end
 
 # BigFloat at order 12: 256 bits against 512 bits. Bounds (c) in eps of 256 bits, relative to the
-# largest entry of each output: lda_x, 500, measured at most 5.3; PW92, 200 + 8κ (κ = 0 restricted),
-# with 8κ the 1 ± ζ conditioning of `point_bound` (ε_ζ = eps(Float64) keeps the factor at these
-# points), measured at most 108 restricted, 11 at (0.3, 0.1) and 2.6·κ at the other points.
-@testitem "BigFloat LDA derivatives at order 12" setup = [LDAReference] begin
-    using .LDAReference: zeta_conditioning
+# largest entry of each output: lda_x, 500, measured at most 5.3; PW92, 200, measured at most 83
+# restricted and 17.5 polarized.
+@testitem "BigFloat LDA derivatives at order 12" begin
     for build in (lda_x, lda_c_pw, lda_c_pw_mod), ρ in (1.0, (1.0, 2.0e-15), (1.0, 1.0e-6), (0.3, 0.1), (1.0e-6, 0.0))
         lo = setprecision(() -> xc_derivatives(build(BigFloat), Val(12), map(big, ρ)), BigFloat, 256)
         hi = setprecision(() -> xc_derivatives(build(BigFloat), Val(12), map(big, ρ)), BigFloat, 512)
-        tol = build === lda_x ? 500.0 : ρ isa Real ? 200.0 : 200 + 8 * zeta_conditioning(build(), ρ)
+        tol = build === lda_x ? 500.0 : 200.0
         for name in keys(hi)
             g, w = [getfield(lo, name)...], [getfield(hi, name)...]
             @test all(isfinite, g)
@@ -640,24 +666,23 @@ end
 @testitem "lda_c_pw: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
     f = lda_c_pw()
-    # 1 − ζ formed from the rounded ζ: the ζ series along the large channel cancels near full
-    # polarization.
-    @test_broken entries_ok(f, Val(3), (1.0, 1.0e-12))
+    # Near full polarization, 1 ± ζ formed from the channels: the ζ series along the large channel.
+    @test entries_ok(f, Val(3), (1.0, 1.0e-12))
     @test agrees(-1.5535452090652343e6, exact_entry(f, Val(3), ((1.0, 1.0e-12),), :v3rho3, 3), 17)
-    # 1 + ζ formed from the rounded ζ: the ζ series along the large channel, n_α ≪ n_β.
-    @test_broken entries_ok(f, Val(3), (1.0e-6, 1.0e10))
-    # 1 + ζ formed from the rounded ζ, at order 4. 1 + ζ = 2·n_α/n is below ε_ζ, so `exact_spec`
-    # replaces the factor and v4rho4[2] is positive and below 1e-70; an independent value computed
+    # The same along the large channel, n_α ≪ n_β.
+    @test entries_ok(f, Val(3), (1.0e-6, 1.0e10))
+    # At order 4 with u₊ = 2·n_α/n below ε_ζ: both the functional and `exact_spec` replace the
+    # factor (rule 3), and v4rho4[2] is positive and below 1e-70; an independent value computed
     # without the replacement is not compared here.
-    @test_broken entries_ok(f, Val(4), (1.0e11, 1.0e27))
+    @test entries_ok(f, Val(4), (1.0e11, 1.0e27))
     @test 2 * big(1.0e11) / (big(1.0e11) + big(1.0e27)) < f.thresholds.zeta
     @test 0 < exact_entry(f, Val(4), ((1.0e11, 1.0e27),), :v4rho4, 2) < 1.0e-70
-    # 1 − ζ formed from the rounded ζ: its value.
-    @test_broken entries_ok(f, Val(2), (10.0, 1.5e-15))
+    # The value of 1 − ζ, u₋ = 2n_β/n_r.
+    @test entries_ok(f, Val(2), (10.0, 1.5e-15))
     @test agrees(3.3244006560166717e8, exact_entry(f, Val(2), ((10.0, 1.5e-15),), :v2rho2, 3), 17)
     g = lda_c_pw(Float32)
-    # 1 − ζ formed from the rounded ζ, in Float32.
-    @test_broken entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
+    # Near full polarization in Float32.
+    @test entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
     @test agrees(8.4357867668061519e8, exact_entry(g, Val(2), ((9.999999f-8, 9.999999f-15),), :v2rho2, 3), 17)
     # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
     # `float32_bound`.

@@ -108,8 +108,7 @@ LDA (source: `point_bound` in `PureXC/test/lda_tests.jl`):
 | case | bound | measured |
 |---|---|---|
 | orders 0 to 3 | 2100 | rounding bound, not a measurement |
-| orders 4 to 10 | 1000 | at most 12.8, 15.6, 15.6, 43.5, 43.5, 58.6, 58.6 at orders 4 to 10 |
-| PW92 where the factor (1 ± ζ)^(4/3) of the smaller channel is kept | the above + 8κ, κ = 2/(1 − \|ζ\|) | at most 3.1·κ |
+| orders 4 to 10 | 1000 | at most 12.5, 15.6, 15.6, 43.5, 43.5, 58.6, 58.6 at orders 4 to 10 |
 | Float32 above `_float32_max_order` (PW92, orders 3 to 10) | 5 | at most 0.49 |
 
 PBE (source: `point_bound` in `PureXC/test/pbe_tests.jl`):
@@ -119,12 +118,10 @@ PBE (source: `point_bound` in `PureXC/test/pbe_tests.jl`):
 | orders 0 to 3 | 760 (`pbe_x`), 7800 (`pbe_c`) | rounding bound, not a measurement |
 | orders 4 to 7 | 300 | at most 29.9 (polarized `pbe_x`, order 6; `pbe_c` 20.5) |
 | orders 8 to 10 | 700 | at most 69.8 (restricted `pbe_c`, order 10; `pbe_x` 40.2) |
-| `pbe_c` where the factors (1 ± ζ)^p of the smaller channel are kept | the above + 8κ_ζ | |
 | Float32 above `_float32_max_order` (orders 4 to 10) | 5 | at most 0.50 (polarized `pbe_c`, order 4; `pbe_x` 0.47) |
 
-The 8κ terms are the conditioning of 1 ± ζ formed from ζ: where one channel is far smaller than
-the other, κ is large, and errors of order 1 relative are the documented conditioning of the
-formula, not an evaluation error.
+1 ± ζ is formed from the channel densities, as 2n_α/n and 2n_β/n, so the bounds hold near full
+polarization without a conditioning term.
 
 ## Speed against Libxc
 
