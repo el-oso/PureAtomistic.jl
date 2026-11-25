@@ -136,8 +136,10 @@ API. Applied as follows (application checked against Libxc, see below):
   derivative at n_σ = n_thr, not zero. Polarized n_α = n_β = 0.5005e-15 and
   n_α = n_β = 0.9995e-15 give the same zk: both channels are raised to n_thr.
 - Rule 3 (read in Libxc's source, effect seen in outputs): at n_α = 1000,
-  v2rho2_ββ = 4.6e6 for n_β = 1e-13 (1 − ζ = 2e-16 after rounding of n) and 2.6e-3 for
-  n_β = 1e-14 (1 − ζ = 2e-17), where the replaced factor contributes no derivative. At such
+  v2rho2_ββ = 4.645211145792674e6 for n_β = 1e-13 and 2.571768613660713e-3 for
+  n_β = 1e-14. In Float64, ζ = (n_α − n_β)/n gives 1 − ζ = 2.220446049250313e-16 = ε_ζ for
+  n_β = 1e-13 (not below ε_ζ, factor kept), and ζ = 1 exactly, 1 − ζ = 0 < ε_ζ, for n_β = 1e-14
+  (factor replaced, contributing no derivative); the exact values of 1 − ζ are 2e-16 and 2e-17. At such
   points ζ is at the rounding resolution of n, so only the qualitative effect is checked.
 - Libxc does not report a σ or τ threshold for an LDA in any way that affects it.
 
