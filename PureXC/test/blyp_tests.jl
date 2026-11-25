@@ -154,8 +154,12 @@
         S = PureXC._evaluation_type(f, T, Val(K))
         lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
         nrm = normalizers(f, K, ρ, σ, S, lay)
-        return error_eps(got, want, nrm, lay, scales(want, T, nrm, lay), T; bound = allow)
+        return error_eps(got, want, nrm, lay, reference_scales(f, K, ρ, σ, want, T, nrm, lay), T; bound = allow)
     end
+
+    # The per-order scales of `point_error`: those of `scales` of the exact outputs `want`; a
+    # functional whose energy is a sum of terms that cancel defines a method.
+    reference_scales(f, K, ρ, σ, want, T, nrm, lay) = scales(want, T, nrm, lay)
 
     const C3 = 4 * cbrt(3 * big(π)^2)^2
     const C6 = 4 * cbrt(6 * big(π)^2)^2
@@ -358,6 +362,253 @@
             push!(out, compare(ρ, (Float64(a), Float64(sqrt(a * b) / 2), Float64(b))))
         end
         return out
+    end
+
+    exact_big(f::PureXC.LYPCorrelation) = PureXC.LYPCorrelation{BigFloat}(big(f.a), big(f.b), big(f.c), big(f.d), big_thresholds(f.thresholds))
+
+    # For `lyp_c`, the scales of the sum of the magnitudes of the terms of e, entry by entry, all of
+    # `exact_big(f)`: A = −4a·n·P/(1 + dm) (restricted −a·n/(1 + dm)), the energy at b = 0; B₀ = e₀ − A,
+    # the term with e^(−cm) at σ = 0 (each σ_σσ at the floor), e₀ the energy there; and, e being affine
+    # in σ, the term of each σ component c, B_c = e(σ_c alone) − e₀ (restricted: e − e₀). A is
+    # negative and the gradient terms are positive, so e changes sign where they are equal (the
+    # positive zk at n = 0.01, σ = 0.001 of spec section 9), and the σ terms of the polarized form
+    # cancel among themselves where σ_αβ is large (by 306 at (0.0078, 0.00078),
+    # σ = (1.37e14, 3.17e12, 2.95e11); `test/scans/gga_domain.jl lyp-margins`). Against the scales of e
+    # itself the rounding of the terms would have no bound there; Σ_c |B_c| is Σ_c |σ_c·∂e/∂σ_c|, the
+    # conditioning of e in σ.
+    function reference_scales(f::PureXC.LYPCorrelation, K, ρ, σ, want, T, nrm, lay)
+        fb = exact_big(f)
+        ev(x) = U(fb, Val(K), map(big, ρ), x)
+        bs = map(big, σ)
+        A = U(PureXC.LYPCorrelation{BigFloat}(fb.a, big(0), fb.c, fb.d, fb.thresholds), Val(K), map(big, ρ), bs)
+        e0 = ev(zero.(bs))
+        # A zero σ component has B_c = 0.
+        Bc = bs isa Tuple ? [ev(ntuple(i -> i == c ? bs[i] : big(0), 3)) for c in 1:3 if !iszero(bs[c])] : [want]
+        mag(a::Real, z::Real, cs...) = abs(a) + abs(z - a) + sum(x -> abs(x - z), cs; init = abs(zero(z)))
+        mag(a::Tuple, z::Tuple, cs...) = map(mag, a, z, cs...)
+        fields = map(k -> mag(getfield(A, k), getfield(e0, k), (getfield(b, k) for b in Bc)...), keys(want))
+        return scales(NamedTuple{keys(want)}(fields), T, nrm, lay)
+    end
+
+    # (E1) and (E2) of spec gga_c_lyp as written, the brace with the left-hand form of (E3), and
+    # (E4) in its first form, as a BigFloat functional on Taylor numbers with the section-7 rules
+    # (rule 1 by the cutoff of `lyp_c`, rule 2 and rule 3) and the seeds of `lyp_c`; independent of
+    # src/gga/lyp_c.jl. The parameters a, b, c, d are given separately, so that a central difference
+    # in one of them can be taken. (E1) as written cancels by about 2·log₁₀(n/n_β) digits near
+    # n_β = 0 (spec section 7, "Limits"); evaluate it in 512-bit BigFloat or more.
+    struct PlainLYP <: PureXC.AbstractGGA{BigFloat}
+        f::PureXC.LYPCorrelation{BigFloat, BigFloat}
+        a::BigFloat
+        b::BigFloat
+        c::BigFloat
+        d::BigFloat
+        thresholds::PureXC.Thresholds{BigFloat}
+    end
+    PlainLYP(f; a = f.a, b = f.b, c = f.c, d = f.d) = PlainLYP(f, big(a), big(b), big(c), big(d), f.thresholds)
+    PureXC._seed_scales(p::PlainLYP, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._seed_scales(p::PlainLYP, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._cutoff(p::PlainLYP, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
+    plain_cf() = 3 / big(10) * (3 * big(π)^2)^(big(2) / 3)
+    function plain_aux(p, n)
+        m = n^(-1 // 3)
+        ω = exp(-p.c * m) / (1 + p.d * m) * n^(-11 // 3)
+        δ = p.c * m + p.d * m / (1 + p.d * m)
+        return m, ω, δ
+    end
+    function PureXC._energy_density(p::PlainLYP, ρ, σ)
+        t = p.thresholds
+        n, g = PureXC._raise(ρ, t.density), PureXC._raise(σ, t.sigma_floor)
+        m, ω, δ = plain_aux(p, n)
+        return -p.a * n / (1 + p.d * m) - p.a * p.b * ω * (plain_cf() * n^(14 // 3) - (3 + 7δ) / 72 * n^2 * g)
+    end
+    function PureXC._energy_density(p::PlainLYP, ρ::Tuple, σ::Tuple)
+        t = p.thresholds
+        na, nb = PureXC._raise(ρ[1], t.density), PureXC._raise(ρ[2], t.density)
+        saa, sab, sbb = PureXC._raise(σ[1], t.sigma_floor), σ[2], PureXC._raise(σ[3], t.sigma_floor)
+        n = na + nb
+        s = saa + 2sab + sbb
+        m, ω, δ = plain_aux(p, n)
+        brace = na * nb * (
+            2^(big(11) / 3) * plain_cf() * (na^(8 // 3) + nb^(8 // 3)) + (big(47) / 18 - 7δ / 18) * s -
+                (big(5) / 2 - δ / 18) * (saa + sbb) - (δ - 11) / 9 * (na / n * saa + nb / n * sbb)
+        ) - big(2) / 3 * n^2 * s + (big(2) / 3 * n^2 - na^2) * sbb + (big(2) / 3 * n^2 - nb^2) * saa
+        e = -4p.a / (1 + p.d * m) * na * nb / n - p.a * p.b * ω * brace
+        nc = PureTaylor.value(ρ[1]) + PureTaylor.value(ρ[2])
+        return e isa Taylor ? PureXC._with_value(e, nc * PureTaylor.value(e) / PureTaylor.value(n)) : e * nc / n
+    end
+
+    # `PlainLYP` of `lyp_c()` in 1024-bit BigFloat at order K.
+    plain_lyp(K, ρ, σ; kw...) = setprecision(BigFloat, 1024) do
+        U(PlainLYP(exact_big(lyp_c()); kw...), Val(K), map(big, ρ), map(big, σ))
+    end
+
+    # σ at the reduced gradient s² = g of `_lyp_c_s2_max`, from the exact values, rounded to T:
+    # restricted σ = g·4(3π²)^(2/3)·n^(8/3); polarized, parallel gradients with the same channel
+    # reduced gradient s_σ in both channels (σ_σσ ∝ n_σ^(8/3), σ_αβ = ½√(σ_αα σ_ββ)), scaled so that
+    # the larger of σ_αα and σ_ββ is g·4(3π²)^(2/3)·n^(8/3) at the total n.
+    function lyp_gradient(T, ρ, g)
+        ρ isa Tuple || return T(g * C3 * big(ρ)^(8 // 3))
+        a, b = C6 * big(ρ[1])^(8 // 3), C6 * big(ρ[2])^(8 // 3)
+        k = g * C3 * (big(ρ[1]) + big(ρ[2]))^(8 // 3) / max(a, b)
+        return (T(k * a), T(k * sqrt(a * b) / 2), T(k * b))
+    end
+
+    # The densities and splits of `sweep_points`, with the densities where e^(−cm) leaves the domain
+    # of `fast_exp` and underflows added (spec gga_c_lyp section 7, "Limits"): n_thr, 2n_thr, and in
+    # Float64 3e-11, 4.7e-11 (cm = 700), 5e-11 and 1e-10, in Float32 1e-10, 1e-8, 2.6e-8 (cm = 85)
+    # and 1e-7.
+    function lyp_sweep_points(T, K)
+        f = lyp_c(T)
+        low = T === Float64 ? (1.0e-14, 2.0e-14, 3.0e-11, 4.7e-11, 5.0e-11, 1.0e-10) : (1.0f-14, 2.0f-14, 1.0f-10, 1.0f-8, 2.6f-8, 1.0f-7)
+        out = Any[sweep_points(f, T, K)...]
+        for n in low
+            push!(out, n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4))
+            for x in (T(2.0e-15), T(1.0e-6), one(T))
+                push!(out, (n, x), (x, n))
+            end
+        end
+        return unique(filter(ρ -> !straddles(f, ρ), out))
+    end
+
+    # Whether the cut-off of rule 1 differs between the total density summed in its type and summed
+    # exactly: such a point is cut off in one evaluation and not in the other.
+    straddles(f, ρ::Real) = false
+    straddles(f, ρ::Tuple) = (big(ρ[1]) + big(ρ[2]) < big(f.thresholds.density)) != (ρ[1] + ρ[2] < f.thresholds.density)
+
+    # The restricted outputs at order K from the polarized outputs `p` at n_α = n_β = n/2,
+    # σ_αα = σ_αβ = σ_ββ = σ/4: a restricted field of a density and b σ derivatives is the sum over
+    # the polarized entries with a density and b σ derivatives, each weighted by (½)ᵃ(¼)ᵇ and the
+    # number of orderings of its multi-index. Returns, per field, the mapped value and the sum of the
+    # magnitudes of its terms.
+    function restricted_from_polarized(p, K)
+        lay = layout(2, 3, K)
+        out = Dict{Symbol, Tuple{BigFloat, BigFloat}}()
+        for (k, name) in enumerate(keys(p))
+            s, sa = big(0), big(0)
+            for (i, α) in enumerate(lay[k][2])
+                a, b = α[1] + α[2], α[3] + α[4] + α[5]
+                mult = factorial(a) ÷ (factorial(α[1]) * factorial(α[2])) * (factorial(b) ÷ (factorial(α[3]) * factorial(α[4]) * factorial(α[5])))
+                t = mult * big(getfield(p, name)[i]) / big(2)^a / big(4)^b
+                s += t
+                sa += abs(t)
+            end
+            out[name] = (s, sa)
+        end
+        return out
+    end
+
+    const E4_E1_POINTS = ((1.0e-4, 1.0e-10), (0.01, 0.001), (1.0, 0.5), (100.0, 1.0e4), (1.0e-9, 1.0e-20), (5.0e-11, 1.0e-20))
+
+    # For the item "(E4) against (E1)": at each of E4_E1_POINTS and K = 0 … 3, the largest
+    # |r − m|/(eps·(|r| + Σ|terms|)) over the fields, r the restricted Float64 output and m the mapped
+    # polarized Float64 outputs (`restricted_from_polarized`).
+    function e4_e1_ratios()
+        f = lyp_c()
+        out = Float64[]
+        for (n, σ) in E4_E1_POINTS, K in 0:3
+            r = xc_derivatives(f, Val(K), n, σ)
+            mp = restricted_from_polarized(xc_derivatives(f, Val(K), (n / 2, n / 2), (σ / 4, σ / 4, σ / 4)), K)
+            worst = 0.0
+            for name in keys(r)
+                m, ma = mp[name]
+                d = abs(big(getfield(r, name)) - m)
+                iszero(d) || (worst = max(worst, Float64(d / (eps() * (abs(big(getfield(r, name))) + ma)))))
+            end
+            push!(out, worst)
+        end
+        return out
+    end
+
+    # The points of the parameter gradients: restricted at n = 0.01, σ = 1e-3 and n = 1, σ = 0.5, and
+    # polarized at the same total densities, split 3:1, with σ = (σ/2, σ/8, σ/8).
+    const LYP_GRADIENT_POINTS = ((0.01, 1.0e-3), (1.0, 0.5), ((0.0075, 0.0025), (5.0e-4, 1.25e-4, 1.25e-4)), ((0.75, 0.25), (0.25, 0.0625, 0.0625)))
+
+    # `lyp_c()` with the parameter `p` (:a, :b, :c or :d) as a Taylor variable.
+    function lyp_with_variable(p)
+        f0 = lyp_c()
+        v = variable(Val(1), Val(1), Val(1), getfield(f0, p))
+        x(q) = q == p ? v : getfield(f0, q)
+        return PureXC.LYPCorrelation{typeof(v)}(x(:a), x(:b), x(:c), x(:d), f0.thresholds)
+    end
+
+    # The relative error, in eps, of ∂e/∂p from p as a Taylor variable against the central difference
+    # of (E1)/(E4) as written (`PlainLYP`, 1024-bit BigFloat) with step h = 1e-30, for p ∈ (:b, :c,
+    # :d), at each of LYP_GRADIENT_POINTS.
+    function lyp_parameter_gradient_errors()
+        f0 = lyp_c()
+        h = big(1.0e-30)
+        out = Float64[]
+        for p in (:b, :c, :d), (ρ, σ) in LYP_GRADIENT_POINTS
+            d = derivatives(energy_density(lyp_with_variable(p), ρ, σ), (1.0,))[2]
+            e(s) = setprecision(BigFloat, 1024) do
+                U(PlainLYP(exact_big(f0); NamedTuple{(p,)}((big(getfield(f0, p)) + s,))...), Val(0), map(big, ρ), map(big, σ)).e
+            end
+            want = setprecision(BigFloat, 1024) do
+                (e(h) - e(-h)) / 2h
+            end
+            push!(out, Float64(abs(d - want) / abs(want) / eps()))
+        end
+        return out
+    end
+
+    const LYP_PLAIN_POINTS = (
+        (1.0e-4, 1.0e-10), (0.01, 0.001), (1.0, 0.5), (100.0, 1.0e4), (1.0e-9, 1.0e-20), (5.0e-11, 1.0e-20), (3.0e-11, 1.0e-20),
+        ((0.3, 0.1), (0.02, 0.005, 0.01)), ((1.0, 0.001), (0.5, 1.0e-4, 1.0e-6)), ((1.0e3, 1.0e-14), (1.0, 0.0, 0.0)),
+        ((1.0, 1.0e-6), (1.0, -1.0e-4, 1.0e-6)), ((2.5e-11, 2.5e-11), (1.0e-20, 0.0, 1.0e-20)),
+    )
+
+    # The errors of `exact_big(lyp_c())` against `PlainLYP` in 1024-bit BigFloat at order 3, per entry
+    # against the largest normalized coefficient of its order, in eps of 256-bit BigFloat, at each of
+    # LYP_PLAIN_POINTS.
+    function lyp_plain_errors()
+        K = 3
+        f = lyp_c()
+        return map(LYP_PLAIN_POINTS) do (ρ, σ)
+            want = plain_lyp(K, ρ, σ)
+            got = U(exact_big(f), Val(K), map(big, ρ), map(big, σ))
+            lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
+            nrm = normalizers(f, K, ρ, σ, Float64, lay)
+            error_eps(got, want, nrm, lay, scales(want, BigFloat, nrm, lay), BigFloat)
+        end
+    end
+
+    # c·N of the item "(E4) against (E1)", in eps, for orders 0 to 3 at E4_E1_POINTS (n from 5e-11
+    # to 100): c = 1/2 (eps/2 per rounding) and N = 2·16·(1 + κ). On each side at most 16 roundings
+    # lie on the path of an entry outside the σ terms of the polarized form, and those σ terms cancel
+    # by κ ≤ 27.6 (the six terms of the bracket against their sum at n_α = n_β; largest at
+    # (100, 1e4)), which amplifies the roundings of their terms. The cancellation of the mapped sum
+    # (up to 56.4, at (100, 1e4)) is in |r| + Σ|terms| itself. Together 458, rounded up to 460.
+    # Measured (`test/scans/gga_domain.jl lyp-margins`): at most 2.5, at (0.01, 0.001).
+    const LYP_E4_E1_N = 460.0
+
+    # Bound (c) of the item "parameter gradients", relative, in eps: 10 times the largest error
+    # measured over b, c and d at LYP_GRADIENT_POINTS, 3.18 (`test/scans/gga_domain.jl lyp-margins`),
+    # rounded up.
+    const LYP_GRADIENT_BOUND = 32.0
+
+    # Bound (c) of the item "forms against the plain spec formulas", in eps of 256-bit BigFloat: 10
+    # times the largest error measured at LYP_PLAIN_POINTS, 5.547 at (1e-9, 1e-20)
+    # (`test/scans/gga_domain.jl lyp-margins`), rounded up.
+    const LYP_PLAIN_BOUND = 56.0
+
+    # The bound of a point of `lyp_c` at order K, in eps of the order scale of `reference_scales`, of
+    # kind (c): 10 times the largest Float64 error that `test/scans/gga_domain.jl` measures at that
+    # order over its points with s² ≤ 2^64, its points at n_max and the points of
+    # `lyp_sweep_points` at s² of 0 and 1 (the "bound basis" of `lyp-summary`), rounded up to two
+    # digits: 12.2 at order 0, and 12.4, 14.7, 25.2, 55.4, 177, 1220, 3570, 2.27e4, 6.03e4 and 1.15e5
+    # at orders 1 to 10. From order 5 the basis maxima are at densities near 1e-6 (n_α or n_β of 9.5e-7 or
+    # 1e-6), where the series of e^(−cm) in the density is formed by `fast_exp` from the series of
+    # −cm, whose terms cancel to its coefficients: at n = 1e-6 (cm = 25.3) by 41.8 at order 5, 2.4e3
+    # at order 6, 9.72e4 at order 9 and 1.98e5 at order 10 (`gga_domain.jl lyp-composition`).
+    # Where e^(−cm)·n^(−5/3)·σ dominates e, at s² far above 2^64, the rounding of cm is amplified by
+    # cm in e^(−cm), by up to 367 eps at order 4 (s² = 2^868); at orders 0 to 3, from n = 1e-10 to
+    # 1e-9, this exceeds the bound, and `_lyp_c_s2_max` is set below the s² where it does. A Float32 call above
+    # `_float32_max_order`, evaluated in Float64 and rounded once, has the bound LYP_BOUND_F32, 5.
+    const LYP_BOUNDS = (130.0, 130.0, 150.0, 260.0, 560.0, 1800.0, 1.3e4, 3.6e4, 2.3e5, 6.1e5, 1.2e6)
+    const LYP_BOUND_F32 = 5.0
+    function point_bound(f::PureXC.LYPCorrelation, T, K)
+        T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return LYP_BOUND_F32
+        return LYP_BOUNDS[min(K, 10) + 1]
     end
 end
 
@@ -751,6 +1002,417 @@ end
         for (ρ, σ) in ((2t, gm), ((t, one(T)), (gm, zero(T), one(T))), ((one(T), t), (one(T), zero(T), gm)))
             @test PureXC._inputs_ok(b88_x(T), Val(2), ρ, σ)
             @test isnothing(PureXC._check_inputs(b88_x(T), Val(2), ρ, σ))
+        end
+    end
+end
+
+# Oracle: the spec gga_c_lyp section 9 reference rows (Libxc 7.0.0, Float64), orders 0 and 1.
+# Tolerance (a): 1e-6 relative, the user's floor; the spec measured the difference of its equations
+# in BigFloat from these rows at ≤ 1.9e-15, and at 3.2e-13 in the last row (n_β/n = 1e-3). The
+# positive zk at n = 0.01, σ = 0.001 is the formula's value (spec section 9).
+@testitem "reference values of lyp_c" begin
+    rows = (
+        (1.0e-4, 1.0e-10, -0.00577239842787402, -0.007498778202067181, 9.928114639046763),
+        (0.01, 0.001, 0.014631075613912317, -0.07172821668465287, 0.35598201699276016),
+        (1.0, 0.5, -0.04701120977382874, -0.05243885400951806, 0.00034159045647024194),
+        (100.0, 1.0e4, -0.06214167453022569, -0.06392765256305948, 1.4268990087431405e-7),
+        (
+            (0.3, 0.1), (0.02, 0.005, 0.01), -0.03525989227948791,
+            (-0.02434887112370944, -0.09016916861987288), (-0.0011254355589898804, 0.006489926427335588, 0.0076153619863254685),
+        ),
+        (
+            (1.0, 0.001), (0.5, 1.0e-4, 1.0e-6), -0.000282694263378925,
+            (-3.207696957525892e-5, -0.28286063399488437), (-4.108349339381812e-6, 0.004955209818492306, 0.003722644014182662),
+        ),
+    )
+    total(ρ::Real) = ρ
+    total(ρ::Tuple) = ρ[1] + ρ[2]
+    reldiff(got::Real, want::Real) = abs(got - want) / abs(want)
+    reldiff(got::Tuple, want::Tuple) = maximum(map(reldiff, got, want))
+    f = lyp_c()
+    for (ρ, σ, zk, vrho, vsigma) in rows
+        r = xc_derivatives(f, Val(1), ρ, σ)
+        @test reldiff(r.e / total(ρ), zk) <= 1.0e-6
+        @test reldiff(r.vrho, vrho) <= 1.0e-6
+        @test reldiff(r.vsigma, vsigma) <= 1.0e-6
+    end
+    @test energy_density(f, 0.01, 0.001) > 0
+end
+
+# Spec gga_c_lyp, sections 5 and 7: the constants and thresholds. Exact: a, b, c, d are the
+# decimals of the spec, the thresholds those of section 7, and C_F and 2^(11/3)·C_F are the exact
+# expressions in 256-bit BigFloat rounded once. The BigFloat values agree with the spec's decimals,
+# which are truncated, to within one unit of their last printed digit.
+@testitem "lyp_c constants" begin
+    f = lyp_c()
+    @test (f.a, f.b, f.c, f.d) == (0.04918, 0.132, 0.2533, 0.349)
+    @test (f.thresholds.density, f.thresholds.sigma, f.thresholds.zeta) == (1.0e-14, 2.1544346900318888e-19, 2.220446049250313e-16)
+    @test f.thresholds.sigma_floor == 4.6415888336128007e-38
+    cf = 3 / big(10) * cbrt(3 * big(π)^2)^2
+    @test PureXC._lyp_cf(Float64) == Float64(cf) && PureXC._lyp_cf(Float32) == Float32(cf)
+    @test PureXC._lyp_cf2(Float64) == Float64(2^(big(11) / 3) * cf) && PureXC._lyp_cf2(Float32) == Float32(2^(big(11) / 3) * cf)
+    @test abs(cf - big"2.871234000188191815942") <= big"1e-21"
+    @test abs(2^(big(11) / 3) * cf - big"36.46239897876477") <= big"1e-14"
+    @test (kind(f), family(f)) == (:correlation, :gga)
+    @test lyp_c(Float32) isa PureXC.LYPCorrelation{Float32, Float32}
+    @test lyp_c(Float32).thresholds.sigma_floor == Float32(2.1544346900318888e-19)^2
+end
+
+# Spec gga_c_lyp, section 7, rule 1 and the Libxc behavior there: the total density below n_thr
+# (strict) gives exact zeros; restricted input from n_thr up is evaluated at the given n, with no
+# per-channel cutoff and nothing raised. Oracle: the spec's Libxc 7.0.0 values. Tolerance (a):
+# 1e-6 relative, the user's floor.
+@testitem "lyp_c cut-off" begin
+    f = lyp_c()
+    close(got, want) = abs(got - want) <= 1.0e-6 * abs(want)
+    for σ in (0.0, 1.0e-30)
+        @test all(iszero, values(xc_derivatives(f, Val(3), 0.999e-14, σ)))
+        r = xc_derivatives(f, Val(1), 1.0e-14, σ)
+        @test close(r.e / 1.0e-14, -3.0357752915807657e-6)
+        @test close(r.vrho, -4.0476379248213856e-6)
+        es = map(n -> xc_derivatives(f, Val(0), n, σ).e / n, (1.999e-14, 2.0e-14, 2.001e-14))
+        @test all(<(0), es) && allunique(es)
+    end
+    @test all(x -> all(iszero, x), values(xc_derivatives(f, Val(3), (0.4995e-14, 0.4995e-14), (0.0, 0.0, 0.0))))
+    # Both channels raised to n_thr: the restricted values at n = 2e-14 (spec section 7).
+    for x in (0.5e-14, 0.5005e-14, 0.9995e-14)
+        r = xc_derivatives(f, Val(1), (x, x), (0.0, 0.0, 0.0))
+        @test close(r.e / 2x, -3.8247758265115905e-6)
+        @test close(r.vrho[1], -5.099601949852494e-6) && close(r.vrho[2], -5.099601949852494e-6)
+    end
+end
+
+# Spec gga_c_lyp, section 7, rule 2: each channel is raised to n_thr, the derivatives are those of
+# n_r·ε at the raised channels, and e = n·ε with the caller's n.
+@testitem "lyp_c channels raised to the density threshold" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, plain_lyp
+    f = lyp_c()
+    σ = (1.0e-3, 0.0, 0.0)
+    ref = xc_derivatives(f, Val(2), (0.01, 0.0), σ)
+    for ρβ in (0.0, 5.0e-15, 1.0e-14)
+        n = 0.01 + ρβ
+        r = xc_derivatives(f, Val(2), (0.01, ρβ), σ)
+        # Exact: the same raised channels, seeded at the same scales.
+        for name in keys(ref)[2:end]
+            @test getfield(r, name) == getfield(ref, name)
+        end
+        # e/n is the same ε; bound (b): one rounding of the product and one of the quotient on each
+        # side, 4 roundings of eps/2.
+        @test abs(r.e / n - ref.e / 0.01) <= 2 * eps() * abs(ref.e / 0.01)
+    end
+    # The spec's Libxc values, where the spec finds Libxc's outputs agree with (E1) to rounding
+    # (vrho_β, vsigma_αβ; section 7, "Libxc behavior") and v2rho2_ββ: tolerance (a), 1e-6 relative.
+    close(got, want) = abs(got - want) <= 1.0e-6 * abs(want)
+    @test close(ref.vrho[2], -0.1912674581557433)
+    @test close(ref.vsigma[2], 2.1965500728902225)
+    @test close(ref.v2rho2[3], 142.98584236985252)
+    # zk, vrho_α, vsigma_αα and vsigma_ββ: at 1 − ζ = 2e-12 Libxc's outputs differ from (E1) by a
+    # few eps/(1 − ζ) (spec section 7, "Libxc behavior": 3e-5 to 2e-4 at n_α = 1), so they are
+    # compared with (E1) evaluated as written in 1024-bit BigFloat (`PlainLYP`), at the raised
+    # channel (0.01, n_thr). Bound (c): `point_bound`, per entry against the largest normalized
+    # coefficient of its order.
+    p = (0.01, 1.0e-14)
+    want = plain_lyp(2, p, σ)
+    @test abs(ref.e / 0.01 - Float64(want.e / big(0.01 + 1.0e-14))) <= point_bound(f, Float64, 0) * eps() * abs(ref.e / 0.01)
+    @test point_error(f, 2, p, σ) <= point_bound(f, Float64, 2)
+    for (got, w) in ((ref.vrho[1], want.vrho[1]), (ref.vsigma[1], want.vsigma[1]), (ref.vsigma[3], want.vsigma[3]))
+        @test abs(big(got) - w) <= point_bound(f, Float64, 1) * eps() * abs(w)
+    end
+    # (0.01, 1.5e-14) is not raised and differs.
+    @test xc_derivatives(f, Val(0), (0.01, 1.5e-14), σ).e / (0.01 + 1.5e-14) != ref.e / 0.01
+end
+
+# Spec gga_c_lyp, section 7, rule 3: σ_σσ (restricted: σ) is raised to σ_thr² and σ_αβ is used as
+# given; e is affine in σ, so the derivatives do not change. At n = 1e-12, e^(−cm) is 0 in Float64,
+# so the σ terms vanish and the outputs are the same at every σ up to 2σ_thr² (exact: the same
+# operations on the same numbers, and the seed scale of σ is 4(3π²)^(2/3)·n^(8/3) at all five).
+@testitem "lyp_c σ floor" begin
+    f = lyp_c()
+    floor = f.thresholds.sigma_floor
+    ref = xc_derivatives(f, Val(2), 1.0e-12, 0.0)
+    for x in (0.5, 1.0, 1.5, 2.0)
+        @test xc_derivatives(f, Val(2), 1.0e-12, x * floor) == ref
+    end
+    ref = xc_derivatives(f, Val(2), (0.01, 0.01), (1.0e-3, 0.0, 0.0))
+    for x in (0.5, 1.0)
+        # Exact: σ_ββ at or below the floor is the floor.
+        @test xc_derivatives(f, Val(2), (0.01, 0.01), (1.0e-3, 0.0, x * floor)) == ref
+    end
+    # The derivatives at σ_ββ above the floor are the same; the value moves by the σ_ββ term.
+    # Exact for the derivatives of order ≥ 1 in σ: e is affine in σ.
+    r = xc_derivatives(f, Val(2), (0.01, 0.01), (1.0e-3, 0.0, 1.0e-6))
+    @test r.vsigma == ref.vsigma && r.v2sigma2 == ref.v2sigma2
+    @test r.e != ref.e
+    # Beyond the σαβ bound the input is a caller error; Libxc clamps σαβ instead (spec section 7).
+    @test_throws "xc: " xc_derivatives(f, Val(1), (0.1, 0.05), (1.0e-2, 6.0e-3, 1.0e-4))
+    @test isfinite(xc_derivatives(f, Val(1), (0.1, 0.05), (1.0e-2, 9.0e-4, 1.0e-4)).e)
+end
+
+# Spec gga_c_lyp, section 4, "Properties": e is affine in (σ_αα, σ_αβ, σ_ββ) and in σ. Exact: σ
+# enters the series only through products with series of the densities alone, so every coefficient
+# of degree ≥ 2 in the σ variables is a sum of products with an exact zero factor.
+@testitem "lyp_c is affine in σ" setup = [BLYPReference] begin
+    using .BLYPReference: layout
+    f = lyp_c()
+    for K in 2:4, (ρ, σ) in ((0.01, 0.001), (1.0, 0.5), (1.0e-9, 1.0e-20), ((0.3, 0.1), (0.02, 0.005, 0.01)), ((1.0, 0.001), (0.5, 1.0e-4, 1.0e-6)), ((1.0, 0.0), (0.5, 0.0, 0.0)))
+        r = xc_derivatives(f, Val(K), ρ, σ)
+        lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
+        nρ = ρ isa Tuple ? 2 : 1
+        for (k, name) in enumerate(keys(r)), (i, α) in enumerate(lay[k][2])
+            sum(α[(nρ + 1):end]) >= 2 && @test iszero(getfield(r, name)[i])
+        end
+    end
+end
+
+# Spec gga_c_lyp, (E4) and (E1): restricted (E4) at (n, σ) and polarized (E1) at n_α = n_β = n/2,
+# σ_αα = σ_αβ = σ_ββ = σ/4 are the same function, so every restricted output equals its polarized
+# partials mapped by ∂/∂n = ½(∂/∂n_α + ∂/∂n_β) and ∂/∂σ = ¼(∂/∂σ_αα + ∂/∂σ_αβ + ∂/∂σ_ββ), once per
+# order (`restricted_from_polarized`). Oracle: the polarized Float64 outputs, from the other form of
+# src. Bound (b), per entry: |r − m| ≤ c·eps·N·(|r| + Σ|terms|), the sum of the magnitudes of the
+# restricted output and of the terms of the mapped sum, so that a cancellation among the terms is
+# included. c·N = LYP_E4_E1_N; see its comment.
+@testitem "lyp_c (E4) against (E1)" setup = [BLYPReference] begin
+    using .BLYPReference: e4_e1_ratios, LYP_E4_E1_N, E4_E1_POINTS
+    r = e4_e1_ratios()
+    @test all(x -> x <= LYP_E4_E1_N, r)
+    @test length(r) == 4 * length(E4_E1_POINTS)
+end
+
+# Spec gga_c_lyp, section 4 "Properties" and section 7 "Limits": at a fully polarized point
+# (n_β = 0) the empty channel is raised to n_thr (rule 2) and every output is finite; each order 3
+# and 4 entry in n_β of the term n_β^(8/3) diverges as n_β → 0 and is finite there only because of
+# the raise. Oracle for the values: `point_error` against `exact_big`, which requires every entry to
+# be finite, within `point_bound` of its order (c).
+@testitem "lyp_c fully polarized" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, plain_lyp
+    f = lyp_c()
+    for K in 0:4, (ρ, σ) in (((1.0, 0.0), (1.0, 0.0, 0.0)), ((0.0, 1.0e3), (0.0, 0.0, 1.0)), ((1.0e-3, 0.0), (1.0e-8, 0.0, 0.0)), ((2.0e-14, 0.0), (0.0, 0.0, 0.0)))
+        r = xc_derivatives(f, Val(K), ρ, σ)
+        @test all(x -> all(isfinite, x), values(r))
+        @test point_error(f, K, ρ, σ; allow = 0) <= point_bound(f, Float64, K)
+    end
+    # At n_α = 1e3, n_β = 1e-14 = n_thr (not raised), σ_αα = 1: zk against (E1) as written in
+    # 1024-bit BigFloat, −4.130879321184712e-18; Libxc's value differs (spec section 7, "Libxc
+    # behavior"). Bound (b): 24 eps relative, c = 1/2 and N = 48 roundings of eps/2. e = −4a·i·n·P −
+    # X·Y, where both terms have the sign of −P and add without cancellation, so the relative error
+    # of e is at most that of the larger path plus the sum and the quotient by n. The second path is
+    # the longer: n, x_α, x_β, P (4); m from `fast_invcbrt` (within 4 ulps of the PureTaylor kernels,
+    # 8); dm, 1 + dm, i, a·i, a·i·b (5); c·m and X from `fast_exp` (9); n·q (exact, q = 1), the
+    # constant, P and the product (3); x_α^(8/3) from `fast_cbrt` and three products (11); the sum
+    # with x_β^(8/3), the sum with the σ term, the product with a·i·b and with X (4); 44, with the
+    # last two operations 46, rounded up to 48. The σ term is 3.58e-10 of the term with e^(−cm) at
+    # σ = 0 (`gga_domain.jl lyp-margins`), and e^(−cm) does not amplify an error of m here: cm = 0.02533.
+    ρ, σ = (1.0e3, 1.0e-14), (1.0, 0.0, 0.0)
+    zk = xc_derivatives(f, Val(0), ρ, σ).e / (ρ[1] + ρ[2])
+    want = plain_lyp(0, ρ, σ).e / (big(ρ[1]) + big(ρ[2]))
+    @test abs(Float64(want) - -4.130879321184712e-18) <= eps(4.130879321184712e-18)
+    @test abs(zk - want) <= 24 * eps() * abs(want)
+end
+
+# Review Focus 2: e^(−cm) at densities where −cm is below the domain of `fast_exp` (|x| ≤ 700 in
+# Float64, cm = 700 at n = 4.7e-11; ≤ 85 in Float32, cm = 85 at n = 2.65e-8) or where it underflows
+# (spec section 7, "Limits"), at σ = 1e-20 and at s² = 1. Every output is finite and within the
+# bound of its type against BigFloat (`point_error` with `allow = 0` against `exact_big`, per entry
+# against the largest normalized coefficient of its order; an entry is compared less floatmin(T),
+# so an exact value below floatmin(T) may be 0). The independent check of `exact_big` against
+# (E4) as written is the item "lyp_c forms against the plain spec formulas".
+@testitem "lyp_c at low density" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, lyp_gradient, plain_lyp
+    for (T, ns) in ((Float64, (1.0e-14, 3.0e-11, 5.0e-11, 1.0e-10)), (Float32, (1.0f-10, 1.0f-8, 2.6f-8, 1.0f-7)))
+        f = lyp_c(T)
+        for n in ns, K in 0:4, σ in (T(1.0e-20), lyp_gradient(T, n, big(1)))
+            r = xc_derivatives(f, Val(K), n, σ)
+            @test all(isfinite, values(r))
+            @test point_error(f, K, n, σ; allow = 0) <= point_bound(f, T, K)
+        end
+    end
+    # The spec's Libxc vsigma at n = 1e-9, σ = 1e-20, 4.5e-99, printed to two digits: compared to
+    # those digits, and to (E4) as written in 1024-bit BigFloat (`PlainLYP`) within tolerance (a),
+    # 1e-6 relative.
+    v = xc_derivatives(lyp_c(), Val(1), 1.0e-9, 1.0e-20).vsigma
+    @test abs(v - 4.5e-99) <= 0.05e-99
+    @test abs(v - plain_lyp(1, 1.0e-9, 1.0e-20).vsigma) <= 1.0e-6 * abs(v)
+    # Libxc's vsigma 1.7e-285 at n = 5e-11 and 0 at n = 3e-11 (spec section 7, "Limits").
+    @test abs(xc_derivatives(lyp_c(), Val(1), 5.0e-11, 1.0e-20).vsigma - 1.7e-285) <= 0.05e-285
+    @test iszero(xc_derivatives(lyp_c(), Val(1), 3.0e-11, 1.0e-20).vsigma)
+end
+
+# The parameter gradients: b, c and d in turn as a Taylor variable give ∂e/∂b, ∂e/∂c and ∂e/∂d.
+# Oracle: the central difference of (E1)/(E4) as written (`PlainLYP`, 1024-bit BigFloat) with step
+# h = 1e-30, whose truncation error is of order h²·∂³e/∂p³/∂e/∂p ≈ 1e-60 relative. Bound (c):
+# LYP_GRADIENT_BOUND eps relative; see its comment. e is linear in a: ∂e/∂a = e/a, bound (b) 4 eps
+# relative (the product a·i and the quotient by a, and one rounding of each of the two products
+# with the rest of e).
+@testitem "lyp_c parameter gradients" setup = [BLYPReference] begin
+    using PureTaylor
+    using .BLYPReference: lyp_parameter_gradient_errors, lyp_with_variable, LYP_GRADIENT_POINTS, LYP_GRADIENT_BOUND
+    f0 = lyp_c()
+    for p in (:a, :b, :c, :d)
+        f = lyp_with_variable(p)
+        @test f.thresholds === f0.thresholds && all(q -> getfield(f, q) isa Taylor, (:a, :b, :c, :d))
+        for (ρ, σ) in LYP_GRADIENT_POINTS
+            e = energy_density(f, ρ, σ)
+            @test e isa Taylor
+            # Exact: the value is the same operations on the same numbers.
+            @test derivatives(e, (1.0,))[1] == energy_density(f0, ρ, σ)
+            p == :a && @test abs(derivatives(e, (1.0,))[2] - energy_density(f0, ρ, σ) / f0.a) <= 4 * eps() * abs(energy_density(f0, ρ, σ) / f0.a)
+        end
+    end
+    @test all(e -> 0 <= e <= LYP_GRADIENT_BOUND, lyp_parameter_gradient_errors())
+    @test_throws "xc: " xc_derivatives(lyp_with_variable(:c), Val(1), 1.0, 0.5)
+end
+
+# The forms of src against (E1) and (E4) of spec gga_c_lyp as written (`PlainLYP`, 1024-bit
+# BigFloat, independent of src/gga/lyp_c.jl), at order 3, restricted and polarized, at the reference
+# rows, near full polarization and where e^(−cm) is outside the domain of `fast_exp`. Errors per
+# entry against the largest normalized coefficient of its order, in eps of 256-bit BigFloat. Bound
+# (c): LYP_PLAIN_BOUND; see its comment.
+@testitem "lyp_c forms against the plain spec formulas" setup = [BLYPReference] begin
+    using .BLYPReference: lyp_plain_errors, LYP_PLAIN_BOUND
+    errs = lyp_plain_errors()
+    @test all(e -> e <= LYP_PLAIN_BOUND, errs)
+    @test maximum(errs) > 0
+end
+
+# Orders 0 to 10 over the points of `lyp_sweep_points`, each at s² of `_lyp_c_s2_max` of 0, 1 and
+# 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call evaluates in Float64 above
+# `_float32_max_order` and rounds each output. Oracle: `exact_big`. Bounds: `point_bound`, per entry
+# against the largest normalized coefficient of its order (`error_eps`); an entry whose exact value
+# exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN passes.
+@testitem "lyp_c at orders 0 to 10" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, lyp_gradient, lyp_sweep_points
+    for T in (Float32, Float64), K in 0:10
+        f = lyp_c(T)
+        lim = PureXC._lyp_c_s2_max(T, Val(K))
+        b = point_bound(f, T, K)
+        for ρ in lyp_sweep_points(T, K), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+            σ = lyp_gradient(T, ρ, g)
+            all(isfinite, σ) || continue
+            @test point_error(f, K, ρ, σ; allow = b) <= b
+        end
+    end
+end
+
+# A Float64 functional promotes Float32 inputs; a Float32 functional with Float32 inputs stays
+# Float32.
+@testitem "lyp_c result types" begin
+    r = @inferred xc_derivatives(lyp_c(Float32), Val(3), (0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0))
+    @test r.e isa Float32 && all(x -> x isa Tuple{Vararg{Float32}}, values(r)[2:end])
+    @test (@inferred xc_derivatives(lyp_c(Float32), Val(2), 0.3f0, 0.02f0)).v2sigma2 isa Float32
+    @test (@inferred xc_derivatives(lyp_c(), Val(2), 0.3f0, 0.02f0)).v2sigma2 isa Float64
+    @test (@inferred xc_derivatives(lyp_c(), Val(1), (0.3f0, 0.1f0), (0.02f0, 0.0f0, 0.01f0))).vsigma isa NTuple{3, Float64}
+    @test (@inferred energy_density(lyp_c(Float32), 0.3f0, 0.02f0)) isa Float32
+    @test (@inferred xc_derivatives(lyp_c(BigFloat), Val(2), 0.3, 0.02)).v2sigma2 isa BigFloat
+end
+
+@testitem "lyp_c allocates nothing" setup = [BLYPReference] begin
+    using StrictModeTest, PureTaylor
+    using .BLYPReference: lyp_with_variable
+    for T in (Float32, Float64)
+        f = lyp_c(T)
+        ρ, σ = T(0.3), T(0.02)
+        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
+        xc_derivatives(f, Val(2), ρ, σ)
+        xc_derivatives(f, Val(2), ρp, σp)
+        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
+        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
+    end
+    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
+    # in Float64.
+    for (ρ, σ) in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0)))
+        f = lyp_c(Float32)
+        k32 = PureXC._float32_max_order(typeof(f))
+        for K in (k32, k32 + 1)
+            xc_derivatives(f, Val(K), ρ, σ)
+            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
+        end
+    end
+    # The energy density with c as a series variable.
+    f = lyp_with_variable(:c)
+    energy_density(f, 0.3, 0.02)
+    energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
+    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
+    @test (@test_noalloc energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))) isa Taylor
+end
+
+# ρ = 0 and ρ = −0.0 give exact zeros at every order, and a fully polarized point equals the point
+# with the empty channel at n_thr in every derivative (exact: rule 2 raises that channel to n_thr and
+# the seeds are those of the raised channels), and in e/n within 2 eps (the product and quotient of
+# rule 2's n·ε on one side, the quotient on the other).
+@testitem "lyp_c zero and fully polarized densities" begin
+    for T in (Float32, Float64), K in 0:4
+        f = lyp_c(T)
+        for (ρ, σ) in ((0.0, 0.0), (-0.0, 0.0), (-0.0, 1.0), (0.0f0, 1.0f0))
+            @test all(iszero, values(xc_derivatives(f, Val(K), ρ, σ)))
+        end
+        for (ρ, σ) in (((0.0, 0.0), (0.0, 0.0, 0.0)), ((-0.0, 0.0), (1.0, -0.5, 1.0)), ((0.0f0, -0.0f0), (1.0f0, 0.0f0, 0.0f0)))
+            @test all(x -> all(iszero, x), values(xc_derivatives(f, Val(K), ρ, σ)))
+        end
+        t = f.thresholds.density
+        for (ρ, σ) in (((T(0.3), zero(T)), (T(0.02), zero(T), zero(T))), ((zero(T), T(0.3)), (zero(T), zero(T), T(0.02))))
+            r = xc_derivatives(f, Val(K), ρ, σ)
+            ρt = map(x -> iszero(x) ? t : x, ρ)
+            r0 = xc_derivatives(f, Val(K), ρt, σ)
+            @test all(x -> all(isfinite, x), values(r))
+            @test values(r)[2:end] == values(r0)[2:end]
+            @test abs(r.e / sum(ρ) - r0.e / sum(ρt)) <= 2 * eps(T) * abs(r0.e / sum(ρt))
+        end
+    end
+end
+
+# The domain limits: n_max through the per-functional method and s²_max of `_lyp_c_s2_max`. Exact:
+# the limits are powers of two. At each limit the outputs are within `point_bound`; above it the
+# input is a caller error.
+@testitem "lyp_c domain limits" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, lyp_gradient, C3
+    f64, f32 = lyp_c(), lyp_c(Float32)
+    for K in 0:10
+        @test PureXC._gga_density_max(f64, Float64, Val(K)) == PureXC._gga_density_max(Float64, Val(K))
+        @test PureXC._gga_density_max(f32, Float32, Val(K)) == PureXC._gga_density_max(Float32, Val(K))
+        @test PureXC._gga_density_max(lyp_c(BigFloat), BigFloat, Val(K)) == PureXC._gga_density_max(BigFloat, Val(K))
+    end
+    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float32, Val(K))), 0:10)) == (123, 122, 121, 127, 127, 127, 127, 127, 127, 127, 127)
+    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float64, Val(K))), 0:10)) == (452, 444, 440, 756, 1015, 996, 972, 952, 932, 908, 888)
+    @test PureXC._lyp_c_s2_max(BigFloat, Val(12)) == big(2.0)^888
+    for T in (Float32, Float64), K in 0:3
+        f = lyp_c(T)
+        b = point_bound(f, T, K)
+        nmax = PureXC._gga_density_max(f, T, Val(K))
+        h = nmax / 2
+        # n_max, restricted and split, at σ = 0 and at s² = 1.
+        for (ρ, σ) in ((nmax, zero(T)), ((h, h), (zero(T), zero(T), zero(T))), (nmax, lyp_gradient(T, nmax, big(1))), ((h, h), lyp_gradient(T, (h, h), big(1))))
+            @test point_error(f, K, ρ, σ; allow = b) <= b
+        end
+        for (ρ, σ) in ((nextfloat(nmax), zero(T)), ((nmax, nmax), (zero(T), zero(T), zero(T))), (floatmax(T), zero(T)))
+            @test_throws "xc: total density" xc_derivatives(f, Val(K), ρ, σ)
+        end
+        # The gradient limit at n = 2^-20, just inside (1 − 2^-10 of it) and twice above.
+        n = T(2.0^-20)
+        m = big(PureXC._lyp_c_s2_max(T, Val(K))) * C3 * big(n)^(8 // 3)
+        inside = T(m * (1 - big(2.0)^-10))
+        if isfinite(inside) && isfinite(T(2 * m))
+            @test point_error(f, K, n, inside; allow = b) <= b
+            @test_throws "xc: reduced gradient s²" xc_derivatives(f, Val(K), n, T(2 * m))
+        end
+    end
+    # Polarized: the limit applies to σ_αα and σ_ββ at the total density of the raised channels,
+    # including a channel at or below n_thr, which the check names.
+    s2 = big(PureXC._lyp_c_s2_max(Float64, Val(2)))
+    g = Float64(4 * s2 * C3 * big(1.0e-3)^(8 // 3))
+    @test_throws "xc: reduced gradient s²_ββ" xc_derivatives(lyp_c(), Val(2), (1.0e-3, 0.0), (0.0, 0.0, g))
+    @test_throws "xc: reduced gradient s²_αα" xc_derivatives(lyp_c(), Val(2), (0.0, 1.0e-3), (g, 0.0, 0.0))
+    # Below the total threshold nothing is limited. The check and the predicate agree.
+    for T in (Float32, Float64)
+        f, t, gm = lyp_c(T), lyp_c(T).thresholds.density, floatmax(T)
+        for (ρ, σ) in ((t / 2, gm), ((t / 4, t / 4), (gm, zero(T), gm)))
+            @test PureXC._inputs_ok(f, Val(2), ρ, σ)
+            @test isnothing(PureXC._check_inputs(f, Val(2), ρ, σ))
+            @test all(x -> all(iszero, x), values(xc_derivatives(f, Val(2), ρ, σ)))
+        end
+        for (ρ, σ) in ((one(T), gm), ((one(T), zero(T)), (zero(T), zero(T), gm)))
+            @test !PureXC._inputs_ok(f, Val(2), ρ, σ)
+            @test_throws "xc: reduced gradient" PureXC._check_inputs(f, Val(2), ρ, σ)
         end
     end
 end

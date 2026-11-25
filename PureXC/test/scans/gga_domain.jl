@@ -288,6 +288,249 @@ function scan_margins()
     return
 end
 
+
+# LYP (`src/gga/lyp_c.jl`). The same measurements as for `b88_x`, with the reduced gradient s² of
+# `_lyp_c_s2_max` (σ/(4(3π²)^(2/3)·n^(8/3)) at the total density, `lyp_gradient` of BLYPReference)
+# and the points of `lyp_sweep_points`, which add the densities where e^(−cm) leaves the domain of
+# `fast_exp` and underflows:
+# - "s2": s² of 2^q for every q from 0 to exponent(floatmax(T)), and 3/4 and 1 − 2^−10 of it for q
+#   within 16 of the top, restricted; for q a multiple of 4 at the splits (n, 0), (n/2, n/2),
+#   (3n/4, n/4) and (n, 1e-6); for q ∈ {0, 16, 32, 64}, for q a multiple of 4 within 160 of the top and
+#   for q within 12 of the top at every point of `lyp_sweep_points`; at the densities n_thr, 2n_thr,
+#   3e-11, 4e-11, 4.7e-11, 5e-11, 5.5e-11 and 6.4e-11 (cm from 786 to 640), 1e-10, 2e-10, 5e-10, 1e-9,
+#   2e-9 and 5e-9 (cm from 546 to 148), 1e-8, 1e-6, 2^−20, 1, 2^16,
+#   2^64, 2^128, 2^256 and n_max (Float64) or n_thr, 2n_thr, 1e-8, 2.6e-8, 2^−20, 1, 2^16, 2^32 and
+#   n_max (Float32). e is affine in σ: the errors change with q only where its σ terms come to
+#   dominate it, from s² near 2^440 at densities from 1e-10 to 1e-9;
+# - "nmax": as for `b88_x`, with `lyp_sweep_points`;
+# - a polarized point whose total density, summed exactly and in T, lies on different sides of
+#   n_thr is skipped (`straddles`): rule 1 cuts it off in one evaluation and not in the other;
+# - "items": the points of "lyp_c at orders 0 to 10" (`lyp_sweep_points` at s² of 0, 1 and
+#   1 − 2^−10 of the limit in src, recorded as 0, 1 and 2).
+#
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl lyp-run W NW > lyp_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl lyp-summary lyp_*.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl lyp-composition
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl lyp-margins
+#
+# `lyp-summary` prints per type and order the bound basis, the measured s²_max and the first failure
+# above it, as `summary` does, per order the point of the Float64 basis maximum, and per spin case,
+# type and order the measured s²_max and the largest error at the n_max points.
+
+function lyp_densities(T, K)
+    nmax = PureXC._gga_density_max(lyp_c(T), T, Val(K))
+    T === Float64 && return [1.0e-14, 2.0e-14, 3.0e-11, 4.0e-11, 4.7e-11, 5.0e-11, 5.5e-11, 6.4e-11, 1.0e-10, 2.0e-10, 5.0e-10, 1.0e-9, 2.0e-9, 5.0e-9, 1.0e-8, 1.0e-6, 2.0^-20, 1.0, 2.0^16, 2.0^64, 2.0^128, 2.0^256, nmax]
+    return [1.0f-14, 2.0f-14, 1.0f-8, 2.6f-8, 2.0f0^-20, 1.0f0, 2.0f0^16, 2.0f0^32, nmax]
+end
+
+function lyp_all_points()
+    out = Any[]
+    for T in (Float32, Float64), K in ORDERS
+        qmax = exponent(floatmax(T))
+        sweep = B.lyp_sweep_points(T, K)
+        for n in lyp_densities(T, K), q in 0:qmax
+            gs = q >= qmax - 16 ? big(2.0)^q .* (1, big(3) / 4, 1 - big(2.0)^-10) : (big(2.0)^q,)
+            for g in gs
+                push!(out, ("s2", T, K, q, n, B.lyp_gradient(T, n, g)))
+                if q % 4 == 0
+                    for ρ in ((n, zero(T)), (n / 2, n / 2), (n / 4 * 3, n / 4), (n, T(1.0e-6)))
+                        push!(out, ("s2", T, K, q, ρ, B.lyp_gradient(T, ρ, g)))
+                    end
+                end
+            end
+        end
+        for q in unique([0, 16, 32, 64, filter(q -> q % 4 == 0, (qmax - 160):qmax)..., (qmax - 12):qmax...]), ρ in sweep
+            push!(out, ("s2", T, K, q, ρ, B.lyp_gradient(T, ρ, big(2.0)^q)))
+        end
+        P = exponent(PureXC._gga_density_max(T, Val(K)))
+        for p in (P - 3):P, ρ in sweep
+            x = ρ isa Tuple ? ρ : ldexp(one(T), p)
+            ρ isa Tuple && (s = ldexp(one(T), p) / (ρ[1] + ρ[2]); x = (ρ[1] * s, ρ[2] * s))
+            for g in (big(0), big(1), big(2.0)^8, big(2.0)^32)
+                push!(out, ("nmax", T, K, p, x, B.lyp_gradient(T, x, g)))
+            end
+        end
+        lim = big(PureXC._lyp_c_s2_max(T, Val(K))) * (1 - big(2.0)^-10)
+        for ρ in sweep, (i, g) in enumerate((big(0), big(1), lim))
+            push!(out, ("items", T, K, i - 1, ρ, B.lyp_gradient(T, ρ, g)))
+        end
+    end
+    return unique(filter(p -> all(isfinite, p[6]) && all(isfinite, p[5]) && !B.straddles(lyp_c(p[2]), p[5]), out))
+end
+
+function lyp_scan_points(w, nw)
+    pts = lyp_all_points()
+    res = Dict{Any, Tuple{Float64, Any}}()
+    t0 = time()
+    for i in eachindex(pts)
+        mod(i, nw) == w || continue
+        kind, T, K, q, ρ, σ = pts[i]
+        f = lyp_c(T)
+        got = PureXC._xc_derivatives_unchecked(f, Val(K), ρ, σ)
+        e = B.point_error(f, K, ρ, σ; allow = B.point_bound(f, T, K), got)
+        key = (kind, string(T), K, q, ρ isa Tuple ? "polarized" : "restricted")
+        old = get(res, key, (-1.0, nothing))
+        e > old[1] && (res[key] = (e, (ρ, σ)))
+    end
+    for (k, v) in sort(collect(res); by = first)
+        println("RESULT\t", join(k, "\t"), "\t", v[1], "\t", repr(v[2]))
+    end
+    @printf("DONE worker %d of %d, %.0f s\n", w, nw, time() - t0)
+    return
+end
+
+# The largest q of the "s2" entries of `res` (keyed by (kind, type, K, q)) such that every entry
+# with q' ≤ q is within the bound b, with the largest error up to it, its q, and the first failure.
+function lyp_s2_limit(res, Ts, K, b)
+    qs = sort([k[4] for k in keys(res) if k[1] == "s2" && k[2] == Ts && k[3] == K])
+    qstar, worst, worstq, fail = -1, 0.0, -1, ""
+    for q in qs
+        e, at = res[("s2", Ts, K, q)]
+        if e <= b
+            qstar = q
+            e > worst && ((worst, worstq) = (e, q))
+        else
+            fail = @sprintf("q = %d, error %.4g at %s", q, e, at)
+            break
+        end
+    end
+    return qstar, worst, worstq, fail
+end
+
+function lyp_scan_summary(files)
+    res = Dict{Any, Tuple{Float64, String}}()
+    byspin = Dict("restricted" => Dict{Any, Tuple{Float64, String}}(), "polarized" => Dict{Any, Tuple{Float64, String}}())
+    for file in files, line in eachline(file)
+        startswith(line, "RESULT\t") || continue
+        c = split(line, '\t')
+        key = (c[2], c[3], parse(Int, c[4]), parse(Int, c[5]))
+        e = parse(Float64, c[7])
+        for d in (res, byspin[c[6]])
+            old = get(d, key, (-1.0, ""))
+            e > old[1] && (d[key] = (e, c[8]))
+        end
+    end
+    println("type\tK\tbound basis\t10 × basis\tbound\tmeasured s²_max exponent\tsrc exponent\tmax s2 error up to it (at q)\tmax nmax error\tmax items error\tfirst failure above")
+    for Ts in ("Float32", "Float64"), K in ORDERS
+        T = Ts == "Float32" ? Float32 : Float64
+        b = B.point_bound(lyp_c(T), T, K)
+        qs = sort([k[4] for k in keys(res) if k[1] == "s2" && k[2] == Ts && k[3] == K])
+        isempty(qs) && continue
+        qstar, worst, worstq, fail = -1, 0.0, -1, ""
+        for q in qs
+            e, at = res[("s2", Ts, K, q)]
+            if e <= b
+                qstar = q
+                e > worst && ((worst, worstq) = (e, q))
+            else
+                fail = @sprintf("q = %d, error %.4g at %s", q, e, at)
+                break
+            end
+        end
+        mx(kind, ok = q -> true) = maximum((v[1] for (k, v) in res if k[1] == kind && k[2] == Ts && k[3] == K && ok(k[4])); init = -1.0)
+        basis = max(mx("s2", q -> q <= 64), mx("nmax"), mx("items", q -> q <= 1))
+        @printf("%s\t%d\t%.4g\t%.4g\t%.4g\t%d\t%d\t%.4g (%d)\t%.4g\t%.4g\t%s\n", Ts, K, basis, 10 * basis, b, qstar, exponent(PureXC._lyp_c_s2_max(T, Val(K))), worst, worstq, mx("nmax"), mx("items"), fail)
+    end
+    println()
+    println("Float64 bound basis: order, kind, error, point (ρ, σ)")
+    for K in ORDERS
+        cands = [(v[1], k[1], v[2]) for (k, v) in res if k[2] == "Float64" && k[3] == K && ((k[1] == "s2" && k[4] <= 64) || k[1] == "nmax" || (k[1] == "items" && k[4] <= 1))]
+        e, kind, at = maximum(cands)
+        @printf("%d\t%s\t%.4g\t%s\n", K, kind, e, at)
+    end
+    println()
+    println("spin\ttype\tK\tmeasured s²_max exponent\tfirst failure above\tlargest error at the n_max points (family n_max exponent)")
+    for spin in ("restricted", "polarized"), Ts in ("Float32", "Float64"), K in ORDERS
+        T = Ts == "Float32" ? Float32 : Float64
+        d = byspin[spin]
+        qstar, _, _, fail = lyp_s2_limit(d, Ts, K, B.point_bound(lyp_c(T), T, K))
+        nm = maximum((v[1] for (k, v) in d if k[1] == "nmax" && k[2] == Ts && k[3] == K); init = -1.0)
+        @printf("%s\t%s\t%d\t%d\t%s\t%.4g (%d)\n", spin, Ts, K, qstar, fail, nm, exponent(PureXC._gga_density_max(T, Val(K))))
+    end
+    return
+end
+
+
+# The cancellation in the series of e^(−cm), m = n^(−1/3), in the density, at n = 1e-6, 1e-8 and
+# 5e-11: the composite exp(y(n)), y = −c·n^(−1/3), with seed scale n, in 256-bit BigFloat. Per order
+# 0 … 10, the ratio of the composite of e^(y₀) with the magnitudes of the coefficients of y − y₀ to
+# the magnitude of the composite: the growth of a rounding error of the terms relative to the result.
+function lyp_scan_composition()
+    c = big(lyp_c().c)
+    for n0 in (1.0e-6, 1.0e-8, 5.0e-11)
+        nb = big(n0)
+        u = variable(Val(1), Val(10), Val(1), nb, nb)
+        y = -c * u^(-1 // 3)
+        y0 = PureTaylor.value(y)
+        t = y - y0
+        tabs = typeof(t)(ntuple(i -> abs(t.c[i]), Val(11)))
+        h, habs = exp(y), exp(y0) * exp(tabs)
+        @printf("n = %.3g (cm = %.4g): cancellation of e^(−cm) per order 0 … 10: %s\n", n0, Float64(-y0), join((@sprintf("%.3g", Float64(habs.c[i] / abs(h.c[i]))) for i in 1:11), " "))
+    end
+    return
+end
+
+# The measured values behind the (b) and (c) comparisons of the lyp_c items "(E4) against (E1)",
+# "parameter gradients", "forms against the plain spec formulas", "fully polarized" and "at low
+# density".
+function lyp_scan_margins()
+    r = B.e4_e1_ratios()
+    np = length(B.E4_E1_POINTS)
+    for K in 0:3
+        xs = [r[4 * (i - 1) + K + 1] for i in 1:np]
+        i = argmax(xs)
+        @printf("(E4) against (E1), K = %d: largest |r − m|/(eps·(|r| + Σ|terms|)) %.3g at %s\n", K, xs[i], repr(B.E4_E1_POINTS[i]))
+    end
+    cancel = map(B.E4_E1_POINTS) do (n, σ)
+        p = xc_derivatives(lyp_c(), Val(3), (n / 2, n / 2), (σ / 4, σ / 4, σ / 4))
+        mp = B.restricted_from_polarized(p, 3)
+        maximum(Float64(v[2] / abs(v[1])) for v in values(mp) if !iszero(v[1]))
+    end
+    i = argmax(cancel)
+    @printf("  largest cancellation Σ|terms|/|m| of a mapped field %.3g at %s\n", cancel[i], repr(B.E4_E1_POINTS[i]))
+    # The cancellation of the six terms of the polarized σ bracket W·S at n_α = n_β = n/2,
+    # σ_αα = σ_αβ = σ_ββ = σ/4 (values, with W = 1): Σ|terms|/|sum|.
+    bracket = map(B.E4_E1_POINTS) do (n, σ)
+        nb, s = big(n), big(σ) / 4
+        m = nb^(-1 // 3)
+        c, d = big(lyp_c().c), big(lyp_c().d)
+        δ = c * m + d * m / (1 + d * m)
+        x, P = big(1) / 2, big(1) / 4
+        t = (P * (47 - 7δ) / 18 * 4s, -P * (45 - δ) / 18 * 2s, -P * (δ - 11) / 9 * s, -4s / 3, -x^2 * s, -x^2 * s)
+        Float64(sum(abs, t) / abs(sum(t)))
+    end
+    i = argmax(bracket)
+    @printf("  largest cancellation of the polarized σ bracket at those points %.3g at %s\n", bracket[i], repr(B.E4_E1_POINTS[i]))
+    g = B.lyp_parameter_gradient_errors()
+    @printf("parameter gradients (b, c, d × %d points), relative error in eps: max %.3g\n", length(B.LYP_GRADIENT_POINTS), maximum(g))
+    p = B.lyp_plain_errors()
+    i = argmax(p)
+    @printf("forms against the plain spec formulas, eps of 256-bit BigFloat: max %.4g at %s\n", p[i], repr(B.LYP_PLAIN_POINTS[i]))
+    ρ, σ = (1.0e3, 1.0e-14), (1.0, 0.0, 0.0)
+    zk = xc_derivatives(lyp_c(), Val(0), ρ, σ).e / (ρ[1] + ρ[2])
+    want = B.plain_lyp(0, ρ, σ).e / (big(ρ[1]) + big(ρ[2]))
+    @printf("fully polarized zk at (1e3, 1e-14), σ_αα = 1: %.17g, exact %.17g, relative error %.3g eps\n", zk, Float64(want), Float64(abs(zk - want) / abs(want) / eps()))
+    # The terms of e = A + B₀ + B_σ (`reference_scales`) at order 0, from `exact_big`.
+    function terms(ρ, σ)
+        fb = B.exact_big(lyp_c())
+        ev(f, x) = B.U(f, Val(0), map(big, ρ), x).e
+        A = ev(PureXC.LYPCorrelation{BigFloat}(fb.a, big(0), fb.c, fb.d, fb.thresholds), map(big, σ))
+        e0 = ev(fb, zero.(map(big, σ)))
+        Bc = [ev(fb, ntuple(i -> i == c ? big(σ[i]) : big(0), 3)) - e0 for c in 1:3]
+        return A, e0 - A, Bc
+    end
+    A, B0, Bc = terms(ρ, σ)
+    @printf("  there cm = %.4g, and the σ term is %.3g of the term B₀ with e^(−cm) at σ = 0\n", Float64(big(lyp_c().c) * (big(ρ[1]) + big(ρ[2]))^(-1 // 3)), Float64(abs(sum(Bc)) / abs(B0)))
+    ρ, σ = (0.0078125, 0.00078125), (1.3676059f14, 3.1739323f12, 2.9464176f11)
+    A, B0, Bc = terms(ρ, Float64.(σ))
+    @printf("cancellation of the σ terms at %s: Σ|B_c|/|ΣB_c| = %.4g\n", repr((ρ, σ)), Float64(sum(abs, Bc) / abs(sum(Bc))))
+    for (T, ns) in ((Float64, (1.0e-14, 3.0e-11, 5.0e-11, 1.0e-10)), (Float32, (1.0f-10, 1.0f-8, 2.6f-8, 1.0f-7)))
+        worst = maximum(B.point_error(lyp_c(T), K, n, s; allow = 0) for n in ns for K in 0:4 for s in (T(1.0e-20), B.lyp_gradient(T, n, big(1))))
+        @printf("low density, %s, orders 0 to 4: largest point_error %.3g eps\n", T, worst)
+    end
+    return
+end
+
 if ARGS[1] == "margins"
     scan_margins()
 elseif ARGS[1] == "composition"
@@ -300,8 +543,18 @@ elseif ARGS[1] == "run"
     scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
+elseif ARGS[1] == "lyp-run"
+    lyp_scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
+elseif ARGS[1] == "lyp-summary"
+    lyp_scan_summary(ARGS[2:end])
+elseif ARGS[1] == "lyp-composition"
+    lyp_scan_composition()
+elseif ARGS[1] == "lyp-margins"
+    lyp_scan_margins()
+elseif ARGS[1] == "lyp-count"
+    println(length(lyp_all_points()), " points")
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins")
+    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins")
 end

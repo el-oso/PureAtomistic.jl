@@ -1,6 +1,7 @@
 # The measurement of `_float32_max_order` of the LDA correlations of n and ζ (`src/lda/pw92.jl`,
-# `src/lda/vwn.jl`) and of `b88_x` (`src/gga/b88_x.jl`): for each order K from 0 to 4, whether every
-# output of the functional built for Float32 and evaluated in pure Float32 (`_derivatives_at` of the
+# `src/lda/vwn.jl`) and of the GGAs `b88_x` and `lyp_c` (`src/gga/`): for each order K from 0 to 4,
+# whether every output of the functional built for Float32 and evaluated in pure Float32
+# (`_derivatives_at` of the
 # Float32 functional, the path `xc_derivatives` takes at an order at most `_float32_max_order`) stays
 # within its bound against the same functional converted exactly to 256-bit BigFloat, over the
 # splits of `_lda_density_max`. Not run by the test suite.
@@ -31,15 +32,16 @@
 # for an evaluation in the functional's own type: 2100 (3400 for VWN) at K ≤ 3 and 1000 above, plus 8κ where the
 # factor (1 ± ζ)^(4/3) of the smaller channel is kept.
 #
-# The GGA exchange `b88_x` (`src/gga/b88_x.jl`) is measured the same way at the same densities, up
+# The GGAs `b88_x` and `lyp_c` (`src/gga/`) are measured the same way at the same densities, up
 # to n = 2^45 (`_gga_density_max(Float32, Val(K))`), and splits, each at the PBE reduced gradient
 # s² (restricted) or s_σ² (each channel) of 0, 2^−10, 1, 2^10, 2^30, 2^60, 2^100 and 2^126 where σ
-# is finite in Float32 and the input check accepts it (σ_αβ = ½√(σ_αα σ_ββ)). A polarized point
-# is skipped where its total density, summed exactly and in Float32, lies on different sides of
-# n_thr. The error is `point_error` of BLYPReference (per entry against the largest normalized
-# Taylor coefficient of its order, in eps(Float32), with the seed scales of the Float32
-# evaluation), within `point_bound` of BLYPReference for an evaluation in the functional's own type
-# (its Float64 form).
+# is finite in Float32 and the input check accepts it (σ_αβ = ½√(σ_αα σ_ββ)); for `lyp_c` the
+# reduced gradient is that of its domain limit, at the total density (`lyp_gradient`). A polarized
+# point is skipped where its total density, summed exactly and in Float32, lies on different sides
+# of n_thr. The error is `point_error` of BLYPReference (per entry against the largest normalized
+# Taylor coefficient of its order, or for `lyp_c` of the sum of the magnitudes of its two terms
+# (`reference_scales`), in eps(Float32), with the seed scales of the Float32 evaluation), within
+# `point_bound` of BLYPReference for an evaluation in the functional's own type (its Float64 form).
 
 using PureXC, Printf
 
@@ -174,18 +176,16 @@ function failing_entry(name, K, (x, output, b))
     return
 end
 
-const GGA_BUILDS = (b88_x,)
+const GGA_BUILDS = (b88_x, lyp_c)
 const GGA_S2 = (0, 2.0^-10, 1, 2.0^10, 2.0^30, 2.0^60, 2.0^100, 2.0^126)
 
-# The GGA points: each split of `splits` up to n = 2^45 at each s² of GGA_S2, as (ρ, σ).
-function all_gga_points()
-    out = Any[]
-    for x in unique(Any[x for p in -49:45 for x in splits(ldexp(1.0f0, p))]), g in GGA_S2
-        σ = B.gradient(Float32, x, big(g))
-        all(isfinite, σ) && push!(out, (x, σ))
-    end
-    return out
-end
+# The GGA points: each split of `splits` up to n = 2^45 at each s² of GGA_S2, as (ρ, g). σ is formed
+# per functional by `gga_gradient`.
+all_gga_points() = Any[(x, g) for x in unique(Any[x for p in -49:45 for x in splits(ldexp(1.0f0, p))]) for g in GGA_S2]
+
+# σ at the reduced gradient g of the functional's domain limit: per channel for `b88_x`, at the total
+# density for `lyp_c` (`lyp_gradient` of BLYPReference).
+gga_gradient(build, x, g) = build === lyp_c ? B.lyp_gradient(Float32, x, big(g)) : B.gradient(Float32, x, big(g))
 
 gga_straddles(f, x::Real) = false
 gga_straddles(f, x::Tuple) = (big(x[1]) + big(x[2]) < big(f.thresholds.density)) != (x[1] + x[2] < f.thresholds.density)
@@ -196,10 +196,12 @@ function scan_gga_points(w, nw)
     t0 = time()
     for i in eachindex(pts)
         mod(i, nw) == w || continue
-        ρ, σ = pts[i]
+        ρ, g = pts[i]
         for build in GGA_BUILDS, K in ORDERS
             f = build(Float32)
             m = get!(Tally, res, (string(build), K))
+            σ = gga_gradient(build, ρ, g)
+            all(isfinite, σ) || continue
             PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
             gga_straddles(f, ρ) && (m.skipped += 1; continue)
             m.n += 1
@@ -207,7 +209,7 @@ function scan_gga_points(w, nw)
             want = PureXC._xc_derivatives_unchecked(B.exact_big(f), Val(K), map(big, ρ), map(big, σ))
             lay = B.layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
             nrm = B.normalizers(f, K, ρ, σ, Float32, lay)
-            sc = B.scales(want, Float32, nrm, lay)
+            sc = B.reference_scales(f, K, ρ, σ, want, Float32, nrm, lay)
             b = B.point_bound(f, Float64, K)
             for (k, name) in enumerate(keys(want))
                 one_field(t) = NamedTuple{(name,)}((getfield(t, name),))
