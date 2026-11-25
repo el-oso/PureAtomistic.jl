@@ -452,3 +452,51 @@ end
         @test PureXC._seed_scales(f, Val(1), 0.5) == (0.5,)
     end
 end
+
+# Per-entry accuracy at the reproducer points; oracle and bounds as in "lda_x: per-entry accuracy
+# at the reproducer points" (`lda_tests.jl`). A `@test_broken` names the cause of its failure.
+@testitem "lda_c_vwn: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    f = lda_c_vwn()
+    # 1 − ζ formed from the rounded ζ, at full polarization with the empty channel raised.
+    @test_broken entries_ok(f, Val(2), (1.0, 0.0))
+    @test agrees(7.3751253989052022e8, exact_entry(f, Val(2), ((1.0, 0.0),), :v2rho2, 3), 17)
+    @test_broken entries_ok(f, Val(2), (0.01, 0.0))
+    @test agrees(1.7387418291245089e9, exact_entry(f, Val(2), ((0.01, 0.0),), :v2rho2, 3), 17)
+    g = lda_c_vwn(Float32)
+    # 1 − ζ formed from the rounded ζ, in Float32.
+    @test_broken entries_ok(g, Val(1), (1.0f0, 1.0f-6))
+    @test agrees(-0.3156021, exact_entry(g, Val(1), ((1.0f0, 1.0f-6),), :vrho, 2), 8)
+    # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
+    # `float32_bound`.
+    @test entries_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
+    @test agrees(5.5497935350235078e13, exact_entry(g, Val(3), ((1.1345487f-10, 3.781829f-11),), :v3rho3, 3), 17)
+    # The large-x cancellation of (E1) in Float32, x = r_s^(1/2) = 170: the errors are below x·eps.
+    @test_broken entries_ok(g, Val(1), 1.0f-14)
+    @test agrees(-1.4178808327534204e-19, exact_entry(g, Val(1), (1.0f-14,), :e), 17)
+    @test entries_ok(g, Val(2), (1.0f10, 1.0f4))
+    for T in (Float64, Float32), x in control_inputs(lda_c_vwn(T), T)
+        @test entries_ok(lda_c_vwn(T), Val(3), x...)
+    end
+end
+
+@testitem "lda_c_vwn_rpa: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    f = lda_c_vwn_rpa()
+    # 1 − ζ formed from the rounded ζ, at full polarization with the empty channel raised.
+    @test_broken entries_ok(f, Val(3), (1.0, 0.0))
+    @test agrees(7.1392675380589795e8, exact_entry(f, Val(3), ((1.0, 0.0),), :v2rho2, 3), 17)
+    @test agrees(-4.7595116919525347e23, exact_entry(f, Val(3), ((1.0, 0.0),), :v3rho3, 4), 17)
+    g = lda_c_vwn_rpa(Float32)
+    # 1 − ζ formed from the rounded ζ, in Float32.
+    @test_broken entries_ok(g, Val(2), (1.0f0, 1.0f-6))
+    @test agrees(713.93873236675313, exact_entry(g, Val(2), ((1.0f0, 1.0f-6),), :v2rho2, 3), 17)
+    # 1 − ζ formed from the rounded ζ, in Float32: 1 − ζ is 1.79e-7 against the exact 2.24e-7.
+    @test_broken entries_ok(g, Val(2), (8.92f-9, 0.0f0))
+    # The large-x cancellation of (E1) in Float32, x = r_s^(1/2) = 249: the errors are below x·eps.
+    @test_broken entries_ok(g, Val(2), 1.0f-15)
+    @test agrees(-1.0099757879382807e10, exact_entry(g, Val(2), (1.0f-15,), :v2rho2), 17)
+    for T in (Float64, Float32), x in control_inputs(lda_c_vwn_rpa(T), T)
+        @test entries_ok(lda_c_vwn_rpa(T), Val(3), x...)
+    end
+end
