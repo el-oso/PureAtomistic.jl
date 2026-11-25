@@ -1,0 +1,269 @@
+# Lee–Yang–Parr correlation in the form of Miehlich, Savin, Stoll and Preuss, from the spec
+# `gga/gga_c_lyp.md`. Equation labels (E1)–(E4) are those of the spec.
+
+"""
+    LYPCorrelation{T}(a, b, c, d, thresholds)
+
+Lee–Yang–Parr correlation, Libxc's `gga_c_lyp`, with the parameters `a`, `b`, `c` and `d` in the
+number type `T` and the thresholds in its value type (`T` itself, or the coefficient type of a
+`Taylor` number type, so that a parameter can be a series variable). A plain parameter given for a
+`Taylor` number type is a constant series. The ε_ζ of the thresholds is stored and not used: the
+energy has no factor (1 ± ζ)^p (rule 4 of the spec). Built by [`lyp_c`](@ref).
+"""
+struct LYPCorrelation{T, V} <: AbstractGGA{T}
+    a::T
+    b::T
+    c::T
+    d::T
+    thresholds::Thresholds{V}
+    LYPCorrelation{T}(a, b, c, d, thresholds) where {T} = new{T, _value_type(T)}(
+        _to_number_type(T, a), _to_number_type(T, b), _to_number_type(T, c), _to_number_type(T, d), thresholds
+    )
+end
+
+"""
+    lyp_c(T = Float64)
+
+LYP correlation, Libxc's `gga_c_lyp`: a = 0.04918, b = 0.132, c = 0.2533 and d = 0.349, with the
+default thresholds, in the number type `T`.
+"""
+lyp_c(::Type{T} = Float64) where {T} = LYPCorrelation{T}(
+    0.04918, 0.132, 0.2533, 0.349, default_thresholds(T, 1.0e-14, 2.1544346900318888e-19, 2.220446049250313e-16)
+)
+
+kind(::LYPCorrelation) = :correlation
+
+_with_number_type(f::LYPCorrelation, ::Type{S}) where {S} = LYPCorrelation{S}(
+    convert(S, f.a), convert(S, f.b), convert(S, f.c), convert(S, f.d), _thresholds_in(S, f.thresholds)
+)
+
+# Rule 1: the total density below n_thr (strict), restricted and polarized. Restricted input is not
+# raised and has no per-channel cutoff.
+@inline _cutoff(f::LYPCorrelation, ρ::Real, σ::Real) = ρ < f.thresholds.density
+@inline _cutoff(f::LYPCorrelation, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+
+# C_F = (3/10)(3π²)^(2/3) and 2^(11/3)·C_F in 256-bit BigFloat, each rounded once to Float64 and
+# Float32 at load.
+const _LYP_CF_EXACT = 3 / big(10) * cbrt(3 * big(π)^2)^2
+const _LYP_CF2_EXACT = 2^(big(11) / 3) * _LYP_CF_EXACT
+const _LYP_CF = (Float32(_LYP_CF_EXACT), Float64(_LYP_CF_EXACT))
+const _LYP_CF2 = (Float32(_LYP_CF2_EXACT), Float64(_LYP_CF2_EXACT))
+@inline _lyp_cf(::Type{R}) where {R} = convert(R, _LYP_CF_EXACT)
+@inline _lyp_cf(::Type{Float32}) = _LYP_CF[1]
+@inline _lyp_cf(::Type{Float64}) = _LYP_CF[2]
+@inline _lyp_cf2(::Type{R}) where {R} = convert(R, _LYP_CF2_EXACT)
+@inline _lyp_cf2(::Type{Float32}) = _LYP_CF2[1]
+@inline _lyp_cf2(::Type{Float64}) = _LYP_CF2[2]
+
+# x^(8/3), with the value x²·∛x², as one power series for a `Taylor`.
+@inline _pow83(x::Real) = x * x * _pow23(x)
+@inline _pow83(x::Taylor) = power_series(x, convert(typeof(value(x)), 8) / 3, _pow83(value(x)))
+
+# The bound D of the argument of `fast_exp` (|x| ≤ D), 700 in Float64 and 85 in Float32. Base's
+# `exp`, which the other types use, has no such bound.
+@inline _lyp_exp_bound(::Type{R}) where {R} = convert(R, Inf)
+@inline _lyp_exp_bound(::Type{Float64}) = 700.0
+@inline _lyp_exp_bound(::Type{Float32}) = 85.0f0
+
+# e^v for v ≤ D, with `fast_exp` called only inside its domain: e^v = e^a·e^(v − a) with
+# a = max(v, −D). For −2D ≤ v < −D, v − a = v + D is exact (Sterbenz) and lies in [−D, 0); below
+# −2D, e^v is below the smallest subnormal and is 0. The product of the two normal factors is
+# rounded once, to a subnormal where e^v is one.
+@inline function _lyp_exp(v::R) where {R <: Union{Float32, Float64}}
+    D = _lyp_exp_bound(R)
+    a = max(v, -D)
+    r = v - a
+    return ifelse(r < -D, zero(R), fast_exp(a) * fast_exp(max(r, -D)))
+end
+@inline _lyp_exp(v::Real) = exp(v)
+
+# The factors of the exponential e^(−cm) of (E2), m = n^(−1/3), with the powers of n it multiplies.
+# The series of e^(−cm) is formed with its value raised to e^(−D) (`fast_exp` in its domain), and
+# the deficit e^(−Δ), Δ = max(cm − D, 0), is moved into the factors that multiply it:
+#     e^(−cm) = X·q,   e^(−cm)·n^(−5/3) = X·W,
+# with X = exp(max(−cm, −D)) as a series, q = e^(−Δ) and W the series of n^(−5/3) with value
+# e^(−Δ)·n^(−5/3), formed as one exponential. W is normal wherever e^(−cm)·n^(−5/3) is above
+# e^(−D)·floatmin, so W·σ is accurate wherever e^(−cm)·n^(−5/3)·σ is representable, while
+# e^(−cm) alone may not be; X is the last factor applied (see `_energy_density`), so the product is
+# rounded once. Returns (X, q, W).
+@inline function _lyp_exponential(f::LYPCorrelation, n, m)
+    R = typeof(value(n))
+    D = _lyp_exp_bound(R)
+    cm = f.c * m
+    X = fast_exp(_raise(-cm, -D))
+    Δ = max(value(cm) - D, zero(R))
+    q = _lyp_exp(-Δ)
+    n0 = value(n)
+    w = ifelse(Δ > 0, _lyp_exp(-Δ - convert(R, 5) / 3 * fast_log(n0)), inv(n0 * _pow23(n0)))
+    return X, q, _lyp_powm53(n, w)
+end
+
+# The series of n^(−5/3) with the value w (a number: w itself).
+@inline _lyp_powm53(n::Taylor, w) = power_series(n, -convert(typeof(value(n)), 5) / 3, w)
+@inline _lyp_powm53(::Real, w) = w
+
+# 1/(1 + dm) and δ = cm + dm/(1 + dm) of (E2).
+@inline function _lyp_aux(f::LYPCorrelation, m)
+    dm = f.d * m
+    i = inv(1 + dm)
+    return i, f.c * m + dm * i
+end
+
+# (E4), second form, with the factors of `_lyp_exponential` (e^(−cm) = X·q, e^(−cm)·n^(−5/3) = X·W):
+#     e = −a·i·n − X·{a·b·i·[C_F·(n·q) − (3 + 7δ)/72·(W·σ)]},   i = 1/(1 + dm),
+# so that no power of n beyond n^(−5/3) is formed. σ is raised to the floor σ_thr² (rule 3). The
+# density is raised to n_thr only to keep the fast functions in their domains; every point that the
+# raise moves is cut off (rule 1).
+@inline function _energy_density(f::LYPCorrelation, ρ, σ)
+    R = typeof(value(ρ))
+    n = _raise(ρ, f.thresholds.density)
+    g = _raise(σ, f.thresholds.sigma_floor)
+    m = fast_invcbrt(n)
+    i, δ = _lyp_aux(f, m)
+    X, q, W = _lyp_exponential(f, n, m)
+    ai = f.a * i
+    Y = (ai * f.b) * (_lyp_cf(R) * (n * q) - (3 + 7 * δ) / 72 * (W * g))
+    return -(ai * n) - X * Y
+end
+
+# (E1) with the last three brace terms in the right-hand form of (E3), and with ω combined with the
+# density powers it multiplies: with x_σ = n_σ/n and P = x_α·x_β,
+#     e = −4a·i·n·P − X·{a·b·i·[2^(11/3)·C_F·(n·q)·P·(x_α^(8/3) + x_β^(8/3)) + W·S]},
+#     S = P·[(47 − 7δ)/18·σ − (45 − δ)/18·(σ_αα + σ_ββ) − (δ − 11)/9·(x_α·σ_αα + x_β·σ_ββ)]
+#         − (4/3)·σ_αβ − x_α²·σ_ββ − x_β²·σ_αα,
+# σ = σ_αα + 2σ_αβ + σ_ββ, i, X, q and W as in the restricted form. S is evaluated with σ
+# substituted, as one coefficient per σ component:
+#     S = c_αα·σ_αα + c_αβ·σ_αβ + c_ββ·σ_ββ,   c_αβ = P·(47 − 7δ)/9 − 4/3,
+#     c_αα = P·[(1 − 3δ)/9 − (δ − 11)/9·x_α] − x_β²,   c_ββ = P·[(1 − 3δ)/9 − (δ − 11)/9·x_β] − x_α²,
+# each σ component multiplied by W first. The terms of the bracket as written exceed S by up to the
+# factor (47/18)/((3 + 7δ)/72) (at n_α = n_β), and overflow where W·σ is within that factor of
+# floatmax; the coefficients c are formed from P, δ and x_σ alone. The two terms of c_αβ cancel
+# where P·(47 − 7δ)/9 is near 4/3, to −1/36 at n_α = n_β and δ → 0 (large n). Every term of S is
+# proportional to n_β or n_β² as n_β → 0 (E3), so nothing cancels there. Rule 2: each channel is raised to n_thr
+# and the derivatives are those of the energy at the raised channels, n_r·ε; the value is n·ε with
+# the caller's n. Rule 3: σ_αα and σ_ββ are raised to the floor and σ_αβ is used as given.
+@inline function _energy_density(f::LYPCorrelation, ρ::Tuple, σ::Tuple)
+    thr = f.thresholds
+    R = typeof(value(ρ[1]))
+    na = _raise(ρ[1], thr.density)
+    nb = _raise(ρ[2], thr.density)
+    saa = _raise(σ[1], thr.sigma_floor)
+    sab = σ[2]
+    sbb = _raise(σ[3], thr.sigma_floor)
+    n = na + nb
+    xa = na / n
+    xb = nb / n
+    P = xa * xb
+    m = fast_invcbrt(n)
+    i, δ = _lyp_aux(f, m)
+    X, q, W = _lyp_exponential(f, n, m)
+    c1 = (1 - 3 * δ) / 9
+    c2 = (δ - 11) / 9
+    caa = P * (c1 - c2 * xa) - xb * xb
+    cab = P * (47 - 7 * δ) / 9 - convert(R, 4) / 3
+    cbb = P * (c1 - c2 * xb) - xa * xa
+    WS = caa * (W * saa) + cab * (W * sab) + cbb * (W * sbb)
+    ai = f.a * i
+    Y = (ai * f.b) * (_lyp_cf2(R) * (n * q) * P * (_pow83(xa) + _pow83(xb)) + WS)
+    e = -(4 * ai * n * P) - X * Y
+    return _lyp_caller_density(e, value(ρ[1]) + value(ρ[2]), value(n), ρ)
+end
+
+# The energy e_r at the raised channels with the value n·ε, ε = e_r/n_r, for the caller's total n:
+# for `Taylor` inputs only the value changes (the derivatives are those of e_r); for plain inputs
+# (a functional with `Taylor` parameters) the whole series is n·ε. Where no channel was raised,
+# e_r is returned unchanged.
+@inline _lyp_caller_density(e, n, nr, ::Tuple{Taylor, Taylor}) = _with_value(e, ifelse(n == nr, value(e), n * (value(e) / nr)))
+@inline _lyp_caller_density(e, n, nr, ::Tuple{Real, Real}) = ifelse(n == nr, e, e * (n / nr))
+
+# The default GGA seeds (`_seed_scales` of `AbstractGGA`) at the channels raised to n_thr (rule 2),
+# so that the σ components are seeded at the total of the raised channels: every point whose raised
+# channels agree is the same computation, and its derivatives agree bit for bit.
+@inline function _seed_scales(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
+    t = convert(R, f.thresholds.density)
+    return @invoke _seed_scales(f::AbstractGGA, k::Val, (max(ρ[1], t), max(ρ[2], t))::NTuple{2, R}, σ::NTuple{3, R})
+end
+
+# Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
+# stays within its bound (at most 0.55 of it) up to n_max = 2^45 and each order's s²_max. At
+# order 3, at (n_α, n_β) = (1.22e-4, 6.86e-13), σ = (1.19e29, 5.97e17, 1.19e7), an entry of
+# v3rho2sigma is −Inf where its exact value is −3.13e9. Orders 3 and above are evaluated in
+# Float64.
+_float32_max_order(::Type{<:LYPCorrelation}) = 2
+
+"""
+    _lyp_c_s2_max(R, Val(K))
+
+s²_max(R, K), the largest reduced gradient s² = σ/(4(3π²)^(2/3)·n^(8/3)) that `lyp_c` accepts at
+order `K` in the type `R`, a power of two: `2^_LYP_C_S2_EXPONENT_FLOAT32[K + 1]` in Float32,
+`2^_LYP_C_S2_EXPONENT_FLOAT64[K + 1]` in Float64 and the other types. n is the total density
+(polarized: of the channels raised to n_thr), and σ is the restricted σ or each of σ_αα and σ_ββ,
+raised to the floor: e is affine in σ with the coefficient e^(−cm)·n^(−5/3) times a function of n
+and ζ, so its σ terms are of size n·s² and every σ component is limited at the scale of the total
+density. Each is measured by `test/scans/gga_domain.jl` (`lyp-run`, `lyp-summary`) as the largest
+power of two at which every output at order `K` is within the bound of the tests against BigFloat
+at every power of two up to it, restricted and at four polarized splits, at densities from n_thr to
+n_max, and at every point of the tests' sweep at every fourth power of two within 160 of the top;
+where the measured limit lies between two such powers, the lower one is taken. Above the limit, in
+Float64 at orders 0 to 3 the σ terms dominate e at densities from 1e-10 to 1e-9, where e^(−cm)
+(cm from 546 to 253) amplifies the rounding of cm by cm and the error exceeds the bound: first at
+2^456 ((n_α, n_β) = (2.5e-10, 2.5e-10)), 2^448 (the same), 2^442 (n = 5e-10) and 2^760
+((1e-10, 0)). At orders 4 to 10 in Float64 the first failing points have
+a finite series whose conversion to derivatives (`derivatives`) gives an output that is not finite;
+in Float32 the product of a σ component with the series W of `_lyp_exponential` overflows. Float32
+above `_float32_max_order` is evaluated in Float64. Orders above 10 are not measured and take the
+order-10 value.
+"""
+_lyp_c_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _LYP_C_S2_EXPONENT_FLOAT64[min(K, 10) + 1])
+_lyp_c_s2_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, _LYP_C_S2_EXPONENT_FLOAT32[min(K, 10) + 1])
+
+const _LYP_C_S2_EXPONENT_FLOAT32 = (123, 122, 121, 127, 127, 127, 127, 127, 127, 127, 127)
+const _LYP_C_S2_EXPONENT_FLOAT64 = (452, 444, 440, 756, 1015, 996, 972, 952, 932, 908, 888)
+
+# s² = σ/(c·n^(8/3)) of `_lyp_c_s2_max` as (√σ/(√c·n^(4/3)))², for a density of at least n_thr; with
+# the square root of `abs` of σ, which equals σ for σ ≥ 0.
+@inline function _lyp_c_s2(n::R, σ::R) where {R}
+    r = fast_sqrt(abs(σ)) / (fast_sqrt(_pbe_x_c3(R)) * _pow43(n))
+    return r * r
+end
+
+function _check_gga_domain(f::LYPCorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _domain_type(f, (ρ, σ))
+    thr = _thresholds_in(R, f.thresholds)
+    n = convert(R, ρ)
+    _check_gga_density_max(f, Val(K), n)
+    n < thr.density && return nothing
+    _check_reduced_gradient(:s², _lyp_c_s2(n, max(convert(R, σ), thr.sigma_floor)), _lyp_c_s2_max(R, Val(K)), Val(K))
+    return nothing
+end
+
+function _check_gga_domain(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ...))
+    thr = _thresholds_in(R, f.thresholds)
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    _check_gga_density_max(f, Val(K), a + b)
+    a + b < thr.density && return nothing
+    n = max(a, thr.density) + max(b, thr.density)
+    m = _lyp_c_s2_max(R, Val(K))
+    _check_reduced_gradient(:s²_αα, _lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)), m, Val(K))
+    _check_reduced_gradient(:s²_ββ, _lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)), m, Val(K))
+    return nothing
+end
+
+@inline function _gga_domain_ok(f::LYPCorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _domain_type(f, (ρ, σ))
+    thr = _thresholds_in(R, f.thresholds)
+    n = convert(R, ρ)
+    s2 = _lyp_c_s2(max(n, thr.density), max(convert(R, σ), thr.sigma_floor))
+    return !(n > _gga_density_max(f, R, Val(K))) & ((n < thr.density) | !(s2 > _lyp_c_s2_max(R, Val(K))))
+end
+
+@inline function _gga_domain_ok(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ...))
+    thr = _thresholds_in(R, f.thresholds)
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    n = max(a, thr.density) + max(b, thr.density)
+    m = _lyp_c_s2_max(R, Val(K))
+    ok = !(_lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)) > m) & !(_lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)) > m)
+    return !(a + b > _gga_density_max(f, R, Val(K))) & ((a + b < thr.density) | ok)
+end
