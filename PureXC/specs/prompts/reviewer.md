@@ -48,7 +48,9 @@ environments only.
 - Tests derive from the specs (reference values, rule cases), state the oracle and bound kind
   of every numeric comparison, and use `==` only where the result is exact by construction.
 - Caller errors throw `ArgumentError` prefixed `"xc: "`; nothing clamps them; a `Float32`
-  functional on `Float32` inputs never widens; indexing is generic and free of `@inbounds`.
+  functional on `Float32` inputs evaluates in Float32 up to its `_float32_max_order`, and above
+  it in Float64 with each output rounded once to Float32; indexing is generic and free of
+  `@inbounds`.
 - Comments describe the code as it is, with no history, plan or task references, no machine
   names and no local paths. No Python anywhere.
 
