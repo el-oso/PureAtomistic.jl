@@ -155,8 +155,18 @@ API for this functional. The rule is the one of `lda/lda_c_pw.md`, applied as fo
    densities; `zk` is ε_c at the raised densities, and the energy output is e = n·ε_c with
    the caller's n. The derivative with respect to a raised channel is the derivative at
    n_σ = n_thr, not zero. Restricted input is evaluated at the given n with nothing raised.
-3. In (E3), a factor (1 ± ζ)^{4/3} with 1 ± ζ < ε_ζ (strict, using the rounded
-   ζ = (n_α − n_β)/n) is replaced by the constant ε_ζ^{4/3}.
+3. 1 + ζ and 1 − ζ are formed from the raised channels as u₊ = 2n_α/n_r and
+   u₋ = 2n_β/n_r, not from a rounded ζ. In (E3), a factor (1 ± ζ)^{4/3} with u± < ε_ζ
+   (strict) is replaced by the constant ε_ζ^{4/3}. The factor 1 − ζ⁴ of (E4) is formed as
+   (1 − ζ)(1 + ζ)(1 + ζ²) with 1 ± ζ = u±. Reason: from the rounded ζ, 1 ∓ ζ and the
+   small-channel derivatives carry a relative error of about eps/(1 − |ζ|); at (0.01, 0)
+   Libxc's v2rho2_ββ = 1.7396689385198042e9 (below) is 5.3e-4 relative from the BigFloat value
+   1.738741829124509e9 with 1 − ζ = 2n_β/n_r. The switch moves: at n_α = 1000 (Float64),
+   n_β = 1e-13 and 1.1e-13 give u₋ = 1.9999999999999997e-16 and 2.1999999999999998e-16 < ε_ζ,
+   so the factor is replaced, and n_β = 1.2e-13 gives u₋ = 2.3999999999999996e-16, so it is
+   kept, while the rounded 1 − ζ is ε_ζ at all three and Libxc keeps the factor. Where the two
+   forms fall on different sides of ε_ζ, PureXC differs from Libxc by design and is checked
+   against a BigFloat evaluation of (E1)–(E5) under this rule.
 
 ### Libxc behavior (information; checked against Libxc 7.0.0 outputs, probe `thr`)
 

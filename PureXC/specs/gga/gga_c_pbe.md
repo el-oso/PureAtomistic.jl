@@ -50,6 +50,8 @@ with r_s, ζ, φ, k_s and t as defined in the text after [PBE] Eq. (3):
     φ(ζ) = [ (1 + ζ)^{2/3} + (1 − ζ)^{2/3} ] / 2
     t² = σ_tot / (4 φ² k_s² n²) = π σ_tot / (16 φ² k_F n²)
 
+In φ, 1 ± ζ = 2n_α/n and 2n_β/n, formed from the channel densities (section 7, rule 4).
+
 (E2) Gradient correction, [PBE] Eq. (7):
 
     H = γ φ³ ln{ 1 + (β/γ) t² [ (1 + A t²) / (1 + A t² + A² t⁴) ] }
@@ -134,8 +136,18 @@ checked against Libxc, see below):
    vrho_β = 16.23626753063028), and at n_α = n_β = 0.5005e-12 and 0.9995e-12.
 3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²); the floor is the **square** of the
    reported threshold, 1.0000000000000042e-32.
-4. In f(ζ) (`lda_c_pw_mod`) and in φ(ζ), a factor (1 ± ζ)^p with 1 ± ζ < ε_ζ (strict, on the rounded ζ, as in `lda_c_pw` rule 3) is replaced by
-   the constant ε_ζ^p.
+4. In f(ζ) (`lda_c_pw_mod`) and in φ(ζ), 1 + ζ and 1 − ζ are u₊ = 2n_α/n_r and
+   u₋ = 2n_β/n_r of the raised channels, not formed from a rounded ζ, and a factor (1 ± ζ)^p
+   with u± < ε_ζ (strict) is replaced by the constant ε_ζ^p; 1 − ζ⁴ in ε_c is
+   (1 − ζ)(1 + ζ)(1 + ζ²) with 1 ± ζ = u±. This is `lda/lda_c_pw.md` rule 3, with the reason
+   given in that spec's section 8: from the rounded ζ, 1 ∓ ζ and the small-channel
+   derivatives carry a relative error of about eps/(1 − |ζ|). With n_thr = 1e-12, a raised
+   channel gives u₋ = 2e-12/n_r, which is below ε_ζ only for n_r > 2e-12/ε_ζ ≈ 9007.2:
+   measured in Float64 with n_β raised, n_α = 9007 gives u₋ = 2.220495170423004e-16 (factor
+   kept) and n_α = 9008 gives 2.2202486678507988e-16 (replaced), while the rounded 1 − ζ is
+   4.440892098500626e-16 at both. Where u± and the rounded 1 ± ζ fall on different sides of
+   ε_ζ, PureXC differs from Libxc by design and is checked against a BigFloat evaluation of
+   (E1)–(E5) under this rule.
 5. In the polarized case the total σ_αα + 2σ_αβ + σ_ββ is raised to the σ floor σ_thr². It can be
    below it only by rounding, since PureXC rejects σ_αβ beyond √σ_αα·√σ_ββ·(1 + 8·eps) (Libxc
    instead clamps σ_αβ, which PureXC does not copy). Without this, t² < 0 makes the logarithm in

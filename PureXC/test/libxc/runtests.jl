@@ -6,10 +6,14 @@
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c and pbe() = pbe_x + pbe_c) and
 # spin case, the grid points are labeled above or below the thresholds (`is_above`). Every gated
 # item takes the above points; the below points are printed, not gated (the rule items of the main
-# suite gate them). Polarized points within one rounding of 1 ± ζ = ε_ζ (`zeta_straddles`) are known
-# differences: the factor (1 ± ζ)^p is kept by one evaluation and replaced by another, so their
-# derivatives differ by the series part of that factor. They are excluded from the gated items and
-# listed with their count and largest differences.
+# suite gate them). Polarized points where the smaller u± = 2n_σ/n_r of the raised channels lies
+# within a few roundings of ε_ζ (`zeta_tie`) are excluded from every gated item and listed: PureXC's
+# decision of the ζ-factor rule there can differ from the exact one. The known differences are the
+# polarized points where Libxc, which forms 1 ± ζ from the rounded ζ, and PureXC decide the rule
+# differently (`libxc_straddles`), and the points where Libxc's own error against the functional
+# rebuilt in BigFloat by its default constructor (`spec_big`) exceeds FLOOR at orders 0 to 2. There
+# PureXC is compared with `spec_big` instead of Libxc, (a) FLOOR; the run prints and asserts their
+# count and Libxc's largest error.
 #
 # Oracles: Libxc's outputs (orders 0 to 2, Float64; Libxc 7.0.0 is built without third
 # derivatives), and the same functional converted exactly to BigFloat at 256 bits (`exact_big`),
@@ -50,20 +54,21 @@ const FLOOR = 1.0e-6
 const RICHARDSON_TOL = 1.0e-3
 # Bound (c) of item (B), |jl − big| ≤ c·max(|libxc − big|, 4·eps·|big|), Float64, orders 0 to 2, per
 # functional and spin case: (c, the measured maximum over the above points). Each c is about 10
-# times its measurement, except pbe_c: about 27 (restricted) and 100 (polarized) times.
+# times its measurement, except pbe_c: about 27 (restricted) and 44 (polarized) times.
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
-    ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 4.972),
-    ("lda_c_pw_mod", :restricted) => (22, 2.145), ("lda_c_pw_mod", :polarized) => (58, 5.758),
+    ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.481),
+    ("lda_c_pw_mod", :restricted) => (22, 2.145), ("lda_c_pw_mod", :polarized) => (58, 4.44),
     ("pbe_x", :restricted) => (490, 48.89), ("pbe_x", :polarized) => (690, 68.24),
-    ("pbe_c", :restricted) => (940, 35.12), ("pbe_c", :polarized) => (3400, 33.14),
-    ("pbe", :restricted) => (1.2e4, 1121), ("pbe", :polarized) => (1400, 132.8),
+    ("pbe_c", :restricted) => (940, 35.12), ("pbe_c", :polarized) => (3400, 76.59),
+    ("pbe", :restricted) => (1.2e4, 1121), ("pbe", :polarized) => (1400, 133.7),
 )
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
 # (c, the measured maximum over the above points and the orders 0 to 4, except order 3 of polarized
-# correlation). Each c is about 10 times its measurement (pbe polarized 12.5 times). The order-3
-# maxima of polarized correlation are within c: lda_c_pw 0.45, lda_c_pw_mod 0.47, pbe_c 870.5.
+# correlation). Each c is about 10 times its measurement (pbe polarized 12.5 times, lda_c_pw
+# polarized 15 times). The order-3
+# maxima of polarized correlation are within c: lda_c_pw 0.49, lda_c_pw_mod 0.46, pbe_c 870.5.
 # pbe() above order 1, where it evaluates its terms in Float64 and rounds once: at most 0.50
 # (restricted and polarized); its maxima are at order 1, at vsigma. The largest pbe_c
 # values, 1736 (restricted) and 870.5 (polarized), both at v3rho3, are at outputs that are
@@ -71,21 +76,36 @@ const C_B = Dict(
 # BigFloat, are 142.5 and 974.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 3.874),
-    ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 31.45),
-    ("lda_c_pw_mod", :restricted) => (73, 7.236), ("lda_c_pw_mod", :polarized) => (220, 21.97),
+    ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 20.89),
+    ("lda_c_pw_mod", :restricted) => (73, 7.236), ("lda_c_pw_mod", :polarized) => (220, 23.84),
     ("pbe_x", :restricted) => (1600, 160.0), ("pbe_x", :polarized) => (1600, 159.0),
-    ("pbe_c", :restricted) => (1.8e4, 1736), ("pbe_c", :polarized) => (1900, 187.2),
+    ("pbe_c", :restricted) => (1.8e4, 1736), ("pbe_c", :polarized) => (1900, 208.7),
     ("pbe", :restricted) => (4.7e4, 4653), ("pbe", :polarized) => (5500, 439.7),
 )
-# The number of known differences per functional and spin case: the polarized rows ζ = ±(1 − eps)
-# of the grid, 2·131 points (LDA) and 2·131·42 (GGA).
-const KNOWN_COUNT = Dict(
-    ("lda_x", :restricted) => 0, ("lda_x", :polarized) => 262,
-    ("lda_c_pw", :restricted) => 0, ("lda_c_pw", :polarized) => 262,
-    ("lda_c_pw_mod", :restricted) => 0, ("lda_c_pw_mod", :polarized) => 262,
-    ("pbe_x", :restricted) => 0, ("pbe_x", :polarized) => 11004,
-    ("pbe_c", :restricted) => 0, ("pbe_c", :polarized) => 11004,
-    ("pbe", :restricted) => 0, ("pbe", :polarized) => 11004,
+# The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
+# polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
+# it is not raised and u is eps: 2·21 points (n ≥ 10, LDA n_thr = 1e-15) and 2·21·42 (pbe_x; pbe
+# through pbe_x); none for pbe_c, whose n_thr = 1e-12 raises that channel at every n of the grid.
+const TIE_COUNT = Dict(
+    ("lda_x", :restricted) => 0, ("lda_x", :polarized) => 42,
+    ("lda_c_pw", :restricted) => 0, ("lda_c_pw", :polarized) => 42,
+    ("lda_c_pw_mod", :restricted) => 0, ("lda_c_pw_mod", :polarized) => 42,
+    ("pbe_x", :restricted) => 0, ("pbe_x", :polarized) => 1764,
+    ("pbe_c", :restricted) => 0, ("pbe_c", :polarized) => 0,
+    ("pbe", :restricted) => 0, ("pbe", :polarized) => 1764,
+)
+# The known differences per functional and spin case: (count, Libxc's largest relative error
+# against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. No grid point is one:
+# the grid has no split with 1 − |ζ| between the rows ζ = ±(1 − eps) and 0.05, and over the above
+# points Libxc is within 2.3e-8 of BigFloat (`libxc_vs_big`, pbe restricted). The ζ-factor switch
+# of rule 3 is checked in the main suite ("PW92 ζ-factor decided on the channels").
+const KNOWN = Dict(
+    ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (0, 0.0),
+    ("lda_c_pw", :restricted) => (0, 0.0), ("lda_c_pw", :polarized) => (0, 0.0),
+    ("lda_c_pw_mod", :restricted) => (0, 0.0), ("lda_c_pw_mod", :polarized) => (0, 0.0),
+    ("pbe_x", :restricted) => (0, 0.0), ("pbe_x", :polarized) => (0, 0.0),
+    ("pbe_c", :restricted) => (0, 0.0), ("pbe_c", :polarized) => (0, 0.0),
+    ("pbe", :restricted) => (0, 0.0), ("pbe", :polarized) => (0, 0.0),
 )
 
 # ---------------------------------------------------------------------------------------------
@@ -395,7 +415,9 @@ result(name, spin, item) = get!(Worst, RESULTS, (name, spin, item))
 # Ten points spread evenly over a population, in its order.
 subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop); length = 10)))]
 
-function compare_float64(name, ids, f, fb, spin, above, names)
+# The known differences of `above` (Libxc's error against `spec_big` beyond FLOOR) are moved to
+# `known` and compared with `spec_big` (`compare_known`); the other points take the items below.
+function compare_float64(name, ids, f, fb, sb, spin, above, names, known)
     fam = family(f)
     lx = libxc_fields(ids, fam, spin, above)
     wants = [bigfields(fb, 3, p) for p in above]
@@ -409,6 +431,17 @@ function compare_float64(name, ids, f, fb, spin, above, names)
             continue
         end
         length(jl2) == length(lx[i]) || error("$name $spin: $(length(jl2)) fields at order 2, Libxc gives $(length(lx[i]))")
+        # exact_big and spec_big differ by the rounding of the parameters to Float64, far below
+        # FLOOR, so only a point with Libxc's error near FLOOR against exact_big is evaluated in
+        # spec_big.
+        if maximum(k -> field_relerr(lx[i][k], want[k]), eachindex(jl2)) > FLOOR / 2
+            spec = bigfields(sb, 2, p)
+            if maximum(k -> field_relerr(lx[i][k], spec[k]), eachindex(jl2)) > FLOOR
+                push!(known, p)
+                record_known!(name, spin, p, jl2, lx[i], spec, names)
+                continue
+            end
+        end
         for k in eachindex(jl2)
             length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
             record!(result(name, spin, :libxc), libxc_ratio(jl2[k], lx[i][k], want[k]), p, names[k])
@@ -432,8 +465,31 @@ function compare_float64(name, ids, f, fb, spin, above, names)
     return
 end
 
-# Below points and known differences: the largest relative difference of the outputs at orders 0
-# to 2 from Libxc and from BigFloat, per the zero rule. Printed, not gated.
+# A known difference: Libxc's error against `spec_big` and PureXC's, per field at orders 0 to 2 by
+# the zero rule.
+function record_known!(name, spin, p, jl2, lx, spec, names)
+    for k in eachindex(jl2)
+        record!(result(name, spin, :known_libxc), field_relerr(lx[k], spec[k]), p, names[k])
+        record!(result(name, spin, :known_jl), field_relerr(jl2[k], spec[k]), p, names[k])
+    end
+    return
+end
+
+# The points where Libxc and PureXC decide the ζ-factor rule differently, all known differences.
+function compare_straddles(name, ids, f, sb, spin, pop, names, known)
+    isempty(pop) && return
+    lx = libxc_fields(ids, family(f), spin, pop)
+    for (i, p) in pairs(pop)
+        jl2 = fields_at(f, 2, p)
+        isnothing(jl2) && continue
+        push!(known, p)
+        record_known!(name, spin, p, jl2, lx[i], bigfields(sb, 2, p), names)
+    end
+    return
+end
+
+# Below points and tie points: the largest relative difference of the outputs at orders 0 to 2
+# from Libxc and from BigFloat, per the zero rule. Printed, not gated.
 function compare_ungated(name, ids, f, fb, spin, pop, item, names)
     isempty(pop) && return
     lx = libxc_fields(ids, family(f), spin, pop)
@@ -459,7 +515,7 @@ end
 function compare_float32(name, f64, f32, fb, spin, pts, names)
     t64, t32 = thresholds_of(f64), thresholds_of(f32)
     fb32 = exact_big(f32)
-    isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_straddles(q, t64) && !zeta_straddles(q, t32)
+    isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_tie(q, t64) && !zeta_tie(q, t32) && !libxc_straddles(q, t64)
     above32 = 0
     for p in pts
         q = to_float32(p)
@@ -553,26 +609,33 @@ end
 # ---------------------------------------------------------------------------------------------
 
 const COUNTS = Dict{Tuple{String, Symbol}, NamedTuple}()
-const KNOWN = Dict{Tuple{String, Symbol}, Vector{Any}}()
+const KNOWN_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
+const TIES = Dict{Tuple{String, Symbol}, Vector{Any}}()
 
 for (name, build, ids) in FUNCTIONALS, spin in SPINS
     f64, f32 = build(Float64), build(Float32)
     fb = exact_big(f64)
+    sb = build(BigFloat)
     t64 = thresholds_of(f64)
     pts = grid_points(family(f64), spin)
-    known = filter(p -> zeta_straddles(p, t64), pts)
-    above = filter(p -> is_above(p, t64) && !zeta_straddles(p, t64), pts)
-    below = filter(p -> !is_above(p, t64) && !zeta_straddles(p, t64), pts)
+    ties = filter(p -> zeta_tie(p, t64), pts)
+    rest = filter(p -> !zeta_tie(p, t64), pts)
+    straddles = filter(p -> libxc_straddles(p, t64) && is_above(p, t64), rest)
+    above = filter(p -> is_above(p, t64) && !libxc_straddles(p, t64), rest)
+    below = filter(p -> !is_above(p, t64), rest)
+    known = Any[]
     names = collect(keys(xc_derivatives(f64, Val(4), first(above)...)))
     t = @elapsed begin
-        compare_float64(name, ids, f64, fb, spin, above, names)
+        compare_float64(name, ids, f64, fb, sb, spin, above, names, known)
+        compare_straddles(name, ids, f64, sb, spin, straddles, names, known)
         compare_ungated(name, ids, f64, fb, spin, below, :below, names)
-        compare_ungated(name, ids, f64, fb, spin, known, :known, names)
+        compare_ungated(name, ids, f64, fb, spin, ties, :tie, names)
         above32 = compare_float32(name, f64, f32, fb, spin, pts, names)
     end
-    KNOWN[(name, spin)] = known
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), above32)
-    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), above32, t)
+    KNOWN_POINTS[(name, spin)] = known
+    TIES[(name, spin)] = ties
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), ties = length(ties), above32)
+    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d ties %5d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(ties), above32, t)
     flush(stdout)
 end
 
@@ -581,10 +644,15 @@ for key in sort(collect(keys(RESULTS)); by = k -> (string(k[3]), k[1], string(k[
     w = RESULTS[key]
     @printf("%-22s %-13s %-10s %.4g  %s  %s\n", key[3], key[1], key[2], w.value, w.field, string(w.point))
 end
-println("\nKnown differences (polarized points within one rounding of 1 ± ζ = ε_ζ)")
-for ((name, spin), pts) in sort(collect(KNOWN); by = first)
-    isempty(pts) && continue
-    @printf("%-13s %-10s %d points: %s\n", name, spin, length(pts), join(string.(pts), ", "))
+println("\nKnown differences (count, Libxc's largest error against spec_big, PureXC's largest error)")
+for ((name, spin), pts) in sort(collect(KNOWN_POINTS); by = first)
+    lxe = haskey(RESULTS, (name, spin, :known_libxc)) ? RESULTS[(name, spin, :known_libxc)].value : 0.0
+    jle = haskey(RESULTS, (name, spin, :known_jl)) ? RESULTS[(name, spin, :known_jl)].value : 0.0
+    @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts), ", "))
+end
+println("\nTie points (u within a few roundings of ε_ζ): count")
+for ((name, spin), pts) in sort(collect(TIES); by = first)
+    @printf("%-13s %-10s %d\n", name, spin, length(pts))
 end
 flush(stdout)
 
@@ -597,10 +665,16 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             # No above point is a caller error.
             @test v(:rejected) == 0
             @test v(:rejected32) == 0
-            # The known differences are exactly the rows ζ = ±(1 − eps) of the grid.
-            known = KNOWN[(name, spin)]
-            @test length(known) == KNOWN_COUNT[(name, spin)]
-            @test all(p -> abs(1 - abs((big(p[1][1]) - big(p[1][2])) / (big(p[1][1]) + big(p[1][2])))) < 4 * big(eps(1.0)), known)
+            # The tie points are exactly the rows ζ = ±(1 − eps) of the grid.
+            ties = TIES[(name, spin)]
+            @test length(ties) == TIE_COUNT[(name, spin)]
+            @test all(p -> abs(1 - abs((big(p[1][1]) - big(p[1][2])) / (big(p[1][1]) + big(p[1][2])))) < 4 * big(eps(1.0)), ties)
+            # Known differences: their count and Libxc's largest error, measured (`KNOWN`); PureXC
+            # against spec_big within FLOOR, (a).
+            n, e = KNOWN[(name, spin)]
+            @test length(KNOWN_POINTS[(name, spin)]) == n
+            @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
+            @test v(:known_jl) <= FLOOR
             # Float64, orders 0 to 2: (A) against Libxc, (B) against BigFloat.
             @test v(:libxc) <= 1
             @test v(:conditioning) <= C_B[(name, spin)][1]

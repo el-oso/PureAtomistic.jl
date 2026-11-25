@@ -12,7 +12,7 @@
 # splits being those of `splits` below; points whose σ is not finite are skipped. A point passes when
 # `point_error` of the test module PBEReference (test/pbe_tests.jl) is at most `point_bound`. The row
 # prints its first failing q, with the split and the error, or `none` up to q = 140 (Float64) or 127
-# (Float32), and the largest error (less its 8κ_ζ term) at each q. The table entry for (T, K) is the
+# (Float32), and the largest error at each q. The table entry for (T, K) is the
 # smallest first failing q over all rows and both modes, minus 1; above the end of the scan, the end.
 # The domain check of t² is lifted, so that the scan can pass the current table. A polarized point
 # whose total density, summed exactly and summed in T, lies on different sides of n_thr is skipped:
@@ -25,7 +25,7 @@ let ex = Meta.parseall(read(TESTS, String))
     modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule"), ex.args))
     Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
 end
-using .PBEReference: point_error, point_bound, gradient, zeta_conditioning
+using .PBEReference: point_error, point_bound, gradient
 
 @eval PureXC _pbe_c_t2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), 1000)
 @eval PureXC _pbe_c_t2_max(::Type{Float32}, ::Val{K}) where {K} = floatmax(Float32)
@@ -82,7 +82,7 @@ for r in rows
                 fail = (q, ρ, e, b)
                 break
             end
-            w = max(w, e - 8 * zeta_conditioning(F, ρ))
+            w = max(w, e)
         end
         isnothing(fail) || break
         push!(worst, w)

@@ -306,7 +306,7 @@ name = "pw92-zeta-factor-strict"
 file = "src/lda/zeta_lda.jl"
 find = 'ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
 replace = 'ifelse(value(y) <= εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
-expect = "PW92 ζ-factor at the rounded 1 − ζ = ε_ζ"
+expect = "PW92 ζ-factor decided on the channels"
 
 [[mutation]]
 name = "pbe-x-cutoff-restricted"
@@ -385,7 +385,7 @@ name = "pbe-c-zeta-factor-strict"
 file = "src/gga/pbe_c.jl"
 find = 'ifelse(value(y) < εζ, zero(t) + _pow23(εζ), t)'
 replace = 'ifelse(value(y) <= εζ, zero(t) + _pow23(εζ), t)'
-expect = "pbe_c ζ-factor at the rounded 1 − ζ = ε_ζ"
+expect = "pbe_c ζ-factor decided on the channels"
 
 [[mutation]]
 name = "pbe-c-domain-cutoff-restricted"
@@ -469,8 +469,8 @@ expect = "polarized layout"
 [[mutation]]
 name = "pw92-zeta-variable"
 file = "src/lda/zeta_lda.jl"
-find = 'ζ = (a - b) / nr'
-replace = 'ζ = (a - b) / value(nr)'
+find = 'u = 2 * ifelse(alarger, b + z, a + z) / nr'
+replace = 'u = 2 * ifelse(alarger, b + z, a + z) / value(nr)'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
 
 [[mutation]]
@@ -483,8 +483,8 @@ expect = "reference values of the LDA functionals|LDA functionals agree with Big
 [[mutation]]
 name = "pbe-c-zeta-variable"
 file = "src/gga/pbe_c.jl"
-find = 'ζ = (a - b) / nr'
-replace = 'ζ = (a - b) / value(nr)'
+find = 'ζ, up, um = _zeta_parts(a, b)'
+replace = 'ζ, up, um = _zeta_parts(a, value(b))'
 expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
 
 [[mutation]]
@@ -712,8 +712,8 @@ expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 [[mutation]]
 name = "vwn-stiffness-term"
 file = "src/lda/vwn.jl"
-find = 'αc * fz / f.fz20 * (1 - ζ4)'
-replace = 'αc * fz / f.fz20 * (1 + ζ4)'
+find = 'αc * fz / f.fz20 * _one_minus_zeta4(ζ, ζ2, up, um)'
+replace = 'αc * fz / f.fz20 * (2 - _one_minus_zeta4(ζ, ζ2, up, um))'
 expect = "reference values of the VWN functionals"
 
 [[mutation]]
@@ -726,13 +726,13 @@ expect = "reference values of the VWN functionals"
 [[mutation]]
 name = "vwn-ferromagnetic-term"
 file = "src/lda/vwn.jl"
-find = '(εF - εP) * fz * ζ4'
-replace = '(εF - εP) * fz * ζ4 * ζ4'
+find = '(εF - εP) * fz * (ζ2 * ζ2)'
+replace = '(εF - εP) * fz * (ζ2 * ζ2 * ζ2)'
 expect = "reference values of the VWN functionals"
 
 [[mutation]]
 name = "vwn-rpa-interpolation"
 file = "src/lda/vwn.jl"
-find = '(εF - εP) * _zeta_f(ζ, convert(R, εζ))'
-replace = '(εF - εP) * _zeta_f(ζ, convert(R, εζ)) * ζ^4'
+find = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))'
+replace = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ)) * ζ^4'
 expect = "reference values of the VWN functionals|VWN-RPA spin interpolation without spin stiffness"

@@ -20,9 +20,9 @@
 #   [9e-17, 1.3e-16], across ε_ζ/2 and ε_ζ, and r log-spaced over [1e-17, 1e-14] (13 values);
 # - "total n", the same ratios with the total held at n: (n/(1 + r), r·n/(1 + r)) and its mirror.
 #
-# A polarized point where the smaller of 1 ± ζ of the raised channels, formed in the input type and
-# exactly, lies on different sides of ε_ζ is skipped and counted: rule 3 then applies to one
-# evaluation and not to the other. The error is `error_eps` of LDAReference and the bound
+# A polarized point where the smaller of u± = 2n_σ/n_r of the raised channels, formed in the input
+# type as `_zeta_parts` forms it and exactly, lies on different sides of ε_ζ is skipped and counted:
+# rule 3 then applies to one evaluation and not to the other. The error is `error_eps` of LDAReference and the bound
 # `point_bound`, as in "VWN functionals at orders 0 to 10". The BigFloat evaluation skips the input
 # check, which would reject an exact total density that the input type rounds to n_max.
 
@@ -86,8 +86,8 @@ straddles(f, x::Real) = false
 function straddles(f, x::Tuple)
     t = f.thresholds
     a, b = max(x[1], t.density), max(x[2], t.density)
-    ζ, ζe = (a - b) / (a + b), (big(a) - big(b)) / (big(a) + big(b))
-    return (min(1 + ζ, 1 - ζ) < t.zeta) != (min(1 + ζe, 1 - ζe) < t.zeta)
+    u, ue = 2 * min(a, b) / (a + b), 2 * min(big(a), big(b)) / (big(a) + big(b))
+    return (u < t.zeta) != (ue < t.zeta)
 end
 
 mutable struct Tally
