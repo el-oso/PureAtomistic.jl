@@ -164,6 +164,79 @@ fast_exp(x::Real) = exp(x)
 end
 fast_expm1(x::Real) = expm1(x)
 
+# π/2 = PI2_HI + PI2_LO and π/4 = PI4_HI + PI4_LO, each part rounded once from BigFloat.
+const PI2_HI64 = Float64(big(π) / 2)
+const PI2_LO64 = Float64(big(π) / 2 - big(PI2_HI64))
+const PI4_HI64 = Float64(big(π) / 4)
+const PI4_LO64 = Float64(big(π) / 4 - big(PI4_HI64))
+const PI2_HI32 = Float32(big(π) / 2)
+const PI2_LO32 = Float32(big(π) / 2 - big(PI2_HI32))
+const PI4_HI32 = Float32(big(π) / 4)
+const PI4_LO32 = Float32(big(π) / 4 - big(PI4_HI32))
+_pi2_hi(::Type{Float64}) = PI2_HI64
+_pi2_lo(::Type{Float64}) = PI2_LO64
+_pi4_hi(::Type{Float64}) = PI4_HI64
+_pi4_lo(::Type{Float64}) = PI4_LO64
+_pi2_hi(::Type{Float32}) = PI2_HI32
+_pi2_lo(::Type{Float32}) = PI2_LO32
+_pi4_hi(::Type{Float32}) = PI4_HI32
+_pi4_lo(::Type{Float32}) = PI4_LO32
+const TAN_PI_8_64 = Float64(tan(big(π) / 8))
+const TAN_PI_8_32 = Float32(tan(big(π) / 8))
+_tan_pi_8(::Type{Float64}) = TAN_PI_8_64
+_tan_pi_8(::Type{Float32}) = TAN_PI_8_32
+
+# atan(t) ≈ t + t·z·P(z), z = t², on |t| ≤ tan(π/8): the coefficients of P (z⁰ first), the minimax fit
+# printed by `scripts/atan_coefficients.jl`. Maximum relative error of the polynomial on the interval,
+# as the script prints it: 3.57e-17 (0.161 eps) in Float64 and 2.19e-8 (0.183 eps) in Float32. Each is
+# the smallest number of coefficients for which the script measures `fast_atan` within 2 ulps.
+const ATAN_COEFFS64 = (
+    -0.3333333333333015, 0.19999999999088972, -0.1428571419526241, 0.1111110665362842,
+    -0.09090782413344711, 0.07690068311794969, -0.06641121278361016, 0.05692539385014024,
+    -0.043590962190426304, 0.02125985425085105,
+)
+const ATAN_COEFFS32 = (-0.3333295f0, 0.1997771f0, -0.1387768f0, 0.08053723f0)
+@inline _atan_poly(z::Float64) = _fma_horner(z, ATAN_COEFFS64)
+@inline _atan_poly(z::Float32) = _fma_horner(z, ATAN_COEFFS32)
+
+"""
+    fast_atan(x)
+
+`atan(x)`, in radians. Domain for `Float32` and `Float64`: every finite `x`. Other `Real`s use
+Base's `atan`.
+"""
+@inline function fast_atan(x::T) where {T <: _FastFloat}
+    # With u = |x| for |x| ≤ 1 and u = 1/|x| above, atan|x| = atan(u) or π/2 - atan(u); for
+    # u > tan(π/8), atan(u) = π/4 + atan(t) with t = (u - 1)/(u + 1), so |t| ≤ tan(π/8) in every case.
+    # The rounding errors of 1/|x|, u - 1, u + 1 and the quotient are carried in `dt`, the error of
+    # t, and added through atan(t + dt) ≈ atan(t) + dt·(1 - t²). `scripts/atan_coefficients.jl`
+    # measures the kernel within 1.31 ulps (Float64) and 1.27 ulps (Float32) with `dt` and 2.82 and
+    # 2.70 ulps without it, above the 2-ulp bound.
+    ax = abs(x)
+    inverted = ax > one(T)
+    v = inv(ax)
+    u = ifelse(inverted, v, ax)
+    du = ifelse(inverted, _fma(-v, ax, one(T)) * v, zero(T))    # 1/|x| - v
+    shifted = u > _tan_pi_8(T)
+    # Fast2Sum with |±1| ≥ u: en and ed are the exact rounding errors of n and d.
+    n = u - one(T)
+    en = u - (n + one(T))
+    d = u + one(T)
+    ed = u - (d - one(T))
+    id = inv(d)
+    q = n * id
+    dq = (_fma(-q, d, n) + (en + du) - q * (ed + du)) * id
+    t = ifelse(shifted, q, u)
+    dt = ifelse(shifted, dq, du)
+    z = t * t
+    p = _fma(t * z, _atan_poly(z), t)
+    hi = ifelse(shifted, _pi4_hi(T), ifelse(inverted, _pi2_hi(T), zero(T)))
+    lo = ifelse(shifted, _pi4_lo(T), ifelse(inverted, _pi2_lo(T), zero(T)))
+    s = ifelse(inverted, -one(T), one(T))
+    return copysign(hi + (_fma(s, _fma(-dt, z, dt), lo) + s * p), x)
+end
+fast_atan(x::Real) = atan(x)
+
 # Taylor numbers: the value from the scalar kernel above, the higher coefficients from the same
 # formulas as the Base-named methods. No domain check.
 
@@ -230,3 +303,11 @@ unchecked.
 """
 # Inlined together with `fast_exp`, for the measured trade-off stated there.
 @inline fast_expm1(a::Taylor) = _exp_taylor(a, fast_expm1(value(a)), fast_exp(value(a)))
+
+"""
+    fast_atan(a::Taylor)
+
+The series of `atan(a)`, with its value from the scalar `fast_atan`. Domain: finite `value(a)`,
+unchecked.
+"""
+@inline fast_atan(a::Taylor) = _atan_series(a, fast_atan(value(a)))

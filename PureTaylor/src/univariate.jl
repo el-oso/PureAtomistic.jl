@@ -1,4 +1,4 @@
-import Base: sqrt, cbrt, exp, expm1, log, log1p
+import Base: sqrt, cbrt, exp, expm1, log, log1p, atan
 
 # s·(a - value(a)): the part of `a` without constant term, scaled by `s`.
 function _scaled_nilpotent(a::Taylor{N, K, M, T, L}, s::T) where {N, K, M, T, L}
@@ -23,11 +23,17 @@ function _compose_unrolled_body(K, inline = false)
     return body
 end
 
-# Σₖ d[k+1]·(s·h)ᵏ for k = 0..K, with h = a - value(a) the part of `a` without constant term. `d`
-# holds the normalized derivatives fᵏ(x)/k! of a univariate f at x = value(a), in the variable
-# t = s·h. Horner's rule; the partial sum multiplied by tʲ in the end is needed only to degree K - j,
-# so each step is a degree-limited product. Unrolled up to `_UNROLL_MAX` coefficients,
-# `_compose_loop` above.
+"""
+    compose(a::Taylor{N,K,M,T}, d::NTuple{K+1,T}, s::T)
+
+The series of a univariate function `f` of `a`: `Σₖ d[k+1]·(s·(a - value(a)))ᵏ` for `k = 0..K`.
+`d` holds the normalized derivatives of `f` at `x = value(a)` in the variable `t = s·(a - x)`,
+`d[k+1] = fᵏ(x)/(k!·sᵏ)`; with `s = 1` they are the normalized derivatives `fᵏ(x)/k!`. `d` and `s`
+must have the coefficient type `T` of `a`, and `d` must have `K + 1` entries; otherwise it throws an
+`ArgumentError`.
+"""
+# Horner's rule; the partial sum multiplied by tʲ in the end is needed only to degree K - j, so each
+# step is a degree-limited product. Unrolled up to `_UNROLL_MAX` coefficients, `_compose_loop` above.
 @generated function compose(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1}
     K1 == K + 1 || return :(throw(ArgumentError($("PureTaylor: compose needs K + 1 = $(K + 1) derivatives, got $K1"))))
     _use_loop(L) && return :(_compose_loop(a, d, s))
@@ -178,6 +184,24 @@ The series of `log(1 + a)`, with its value from Base's `log1p` (a value below -1
 coefficients are non-finite.
 """
 log1p(a::Taylor{N, K, M, T}) where {N, K, M, T} = _log_series(a, log1p(value(a)), one(T) + value(a))
+
+# atan(x + h) = atan(x) + Σₖ₌₁ q_{k-1}/k·hᵏ, with q the series of 1/(1 + t²) at t = x:
+# q₀ = 1/(1 + x²) and q_j = -(2x·q_{j-1} + q_{j-2})/(1 + x²), q₋₁ = 0. The recurrence runs on the
+# pairs (q_{j-1}, q_j); its last pair, q_K, is not used.
+@inline function _atan_series(a::Taylor{N, K, M, T}, v) where {N, K, M, T}
+    x = value(a)
+    r = inv(one(T) + x * x)
+    q = _recurrence((b, k) -> (b[2], -(T(2) * x * b[2] + b[1]) * r), (zero(T), r), Val(K))
+    d = ntuple(i -> i == 1 ? v : q[i - 1][2] / T(i - 1), Val(K + 1))
+    return compose(a, d, one(T))
+end
+
+"""
+    atan(a::Taylor)
+
+The series of `atan(a)`, with its value from Base's `atan`.
+"""
+atan(a::Taylor) = _atan_series(a, atan(value(a)))
 
 """
     a^b

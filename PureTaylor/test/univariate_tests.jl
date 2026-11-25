@@ -213,3 +213,16 @@ end
     @test PureTaylor.power_series(a, 0.5, 1.0).c == fast_sqrt(a).c ./ 2
     @test all(iszero, PureTaylor.power_series(a, 0.5, 0.0).c)
 end
+
+# compose with the normalized derivatives of exp, d[k+1] = exp(x)/k! (formed by successive division,
+# as exp(::Taylor) forms them) and s = 1, performs the arithmetic of exp(::Taylor), so the results are
+# equal (exact).
+@testitem "compose with the derivatives of exp equals exp" begin
+    using PureTaylor: compose
+    for T in (Float32, Float64), (N, K, M) in ((1, 4, 1), (2, 3, 3), (3, 2, 5))
+        a = sum(variable(Val(N), Val(K), Val(i), T(0.3 * i), T(0.5)) for i in 1:N if isodd(M >> (i - 1)); init = constant(Val(N), Val(K), T(0.2)))
+        e = exp(value(a))
+        d = (e, accumulate((b, k) -> b / T(k), 1:K; init = e)...)
+        @test compose(a, d, one(T)).c == exp(a).c                  # exact: the same arithmetic
+    end
+end

@@ -559,3 +559,60 @@ file = "src/loops.jl"
 find = 'where {T <: Union{Float16, Float32, Float64, BigFloat}} = fma(x, y, z)'
 replace = 'where {T <: Union{Float16, Float32, BigFloat}} = fma(x, y, z)'
 expect = "Float32, Float64 and BigFloat results match the reference checksums"
+
+# The series of atan: the recurrence of q, the series of 1/(1 + t²).
+
+[[mutation]]
+name = "atan-recurrence-sign"
+file = "src/univariate.jl"
+find = '-(T(2) * x * b[2] + b[1]) * r'
+replace = '(T(2) * x * b[2] + b[1]) * r'
+expect = "atan on Taylor numbers against closed-form derivatives"
+
+[[mutation]]
+name = "atan-recurrence-factor-2"
+file = "src/univariate.jl"
+find = 'T(2) * x * b[2]'
+replace = 'x * b[2]'
+expect = "atan on Taylor numbers against closed-form derivatives"
+
+# The reductions and the polynomial of fast_atan. The low parts of π/2 and π/4 are computed from
+# the high parts, so each entry moves the high part by a few ulps and keeps the low part of the
+# correct high part, so that the sum is no longer π/2 or π/4.
+
+[[mutation]]
+name = "atan-first-reduction-pi-2"
+file = "src/fast.jl"
+find = '''
+const PI2_HI64 = Float64(big(π) / 2)
+const PI2_LO64 = Float64(big(π) / 2 - big(PI2_HI64))'''
+replace = '''
+const PI2_HI64 = Float64(big(π) / 2 + big(2.0)^-50)
+const PI2_LO64 = Float64(big(π) / 2 - big(Float64(big(π) / 2)))'''
+expect = "atan Float64"
+
+[[mutation]]
+name = "atan-second-reduction-pi-4"
+file = "src/fast.jl"
+find = '''
+const PI4_HI64 = Float64(big(π) / 4)
+const PI4_LO64 = Float64(big(π) / 4 - big(PI4_HI64))'''
+replace = '''
+const PI4_HI64 = Float64(big(π) / 4 + big(2.0)^-51)
+const PI4_LO64 = Float64(big(π) / 4 - big(Float64(big(π) / 4)))'''
+expect = "atan Float64"
+
+[[mutation]]
+name = "atan-second-reduction-boundary"
+file = "src/fast.jl"
+find = 'const TAN_PI_8_64 = Float64(tan(big(π) / 8))'
+replace = 'const TAN_PI_8_64 = Float64(tan(big(π) / 7))'
+expect = "atan Float64"
+
+# The Taylor coefficient 1/9 in place of the minimax one.
+[[mutation]]
+name = "atan-polynomial-coefficient"
+file = "src/fast.jl"
+find = '0.1111110665362842'
+replace = '0.1111111111111111'
+expect = "atan Float64"
