@@ -176,12 +176,44 @@ end
 @inline _lyp_caller_density(e, n, nr, ::Tuple{Taylor, Taylor}) = _with_value(e, ifelse(n == nr, value(e), n * (value(e) / nr)))
 @inline _lyp_caller_density(e, n, nr, ::Tuple{Real, Real}) = ifelse(n == nr, e, e * (n / nr))
 
-# The default GGA seeds (`_seed_scales` of `AbstractGGA`) at the channels raised to n_thr (rule 2),
-# so that the σ components are seeded at the total of the raised channels: every point whose raised
-# channels agree is the same computation, and its derivatives agree bit for bit.
+# The seeds: the default GGA seeds (`_seed_scales` of `AbstractGGA`), polarized at the channels
+# raised to n_thr (rule 2), so that every point whose raised channels agree is the same computation
+# and its derivatives agree bit for bit; and each σ component seeded at least at `_lyp_sigma_seed`.
+@inline function _seed_scales(f::LYPCorrelation, k::Val, ρ::R, σ::R) where {R}
+    s = @invoke _seed_scales(f::AbstractGGA, k::Val, ρ::R, σ::R)
+    g = _lyp_sigma_seed(f, max(ρ, convert(R, f.thresholds.density)))
+    return (s[1], max(s[2], g))
+end
+
 @inline function _seed_scales(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
     t = convert(R, f.thresholds.density)
-    return @invoke _seed_scales(f::AbstractGGA, k::Val, (max(ρ[1], t), max(ρ[2], t))::NTuple{2, R}, σ::NTuple{3, R})
+    a, b = max(ρ[1], t), max(ρ[2], t)
+    s = @invoke _seed_scales(f::AbstractGGA, k::Val, (a, b)::NTuple{2, R}, σ::NTuple{3, R})
+    g = _lyp_sigma_seed(f, a + b)
+    return (s[1], s[2], max(s[3], g), max(s[4], g), max(s[5], g))
+end
+
+# The smallest σ seed scale at the total density n (raised): 2^32·floatmin(R)/v with
+# v = a·b·e^(−cm)·n^(−5/3)·(3 + 7δ)/(72(1 + dm)), the restricted vsigma, formed as one exponential
+# of its logarithm and clamped to [e^(−D), 2^(⌊e/2⌋)], e = exponent(floatmax(R)). e is affine in σ,
+# so the σ seed s scales only the coefficients of first order in σ, which are vsigma·s times the
+# density factors. With the default seed, 4(3π²)^(2/3)·n^(8/3), those coefficients are below
+# floatmin where e^(−cm) is small (Float64 n near 4e-11, Float32 near 2e-8) while vsigma and
+# v2rhosigma are normal, and they lose their digits; with s ≥ 2^32·floatmin/v the coefficient of
+# vsigma is at least 2^32·floatmin, and the factor 2^32 covers the smaller polarized coefficients,
+# down to the channel ratio n_thr/n. Where v is normal the bound is at most 2^32, so the upper
+# clamp applies only where vsigma underflows; it keeps s and 1/s finite. The σ coefficient of W·σ
+# is W·s, at most about v·s/(X·a·b·i·(3 + 7δ)/72) with X ≥ e^(−D) of `_lyp_exponential`, which is
+# finite in both types.
+@inline function _lyp_sigma_seed(f::LYPCorrelation, n::R) where {R}
+    m = fast_invcbrt(n)
+    c, d = convert(R, value(f.c)), convert(R, value(f.d))
+    cm, dm = c * m, d * m
+    i = inv(1 + dm)
+    v0 = convert(R, value(f.a)) * convert(R, value(f.b)) * i * (3 + 7 * (cm + dm * i)) / 72
+    L = 32 * log(convert(R, 2)) + log(floatmin(R)) + cm + convert(R, 5) / 3 * fast_log(n) - fast_log(v0)
+    hi = (exponent(floatmax(R)) ÷ 2) * log(convert(R, 2))
+    return fast_exp(clamp(L, -_lyp_exp_bound(R), hi))
 end
 
 # Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
