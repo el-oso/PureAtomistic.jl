@@ -60,14 +60,15 @@ include("lda/zeta_lda.jl")
 include("gga/pbe_x.jl")
 include("gga/pbe_c.jl")
 include("gga/b88_x.jl")
+include("gga/lyp_c.jl")
 include("array.jl")
 include("composite.jl")
 include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, zk
-export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x
-public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation, B88Exchange
+export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c
+public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation
 
 # Last statement: the policy checks the methods defined above it.
 @strict_policy (:typestable, :noalloc)
