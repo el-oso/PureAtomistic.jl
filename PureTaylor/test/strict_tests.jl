@@ -15,7 +15,7 @@
         ("other", "typestable"), ("other", "noalloc"), ("other", "noboxing"),
     )
     const OTHER = (
-        "+", "-", "*", "/", "inv", "^", "literal_pow", "sqrt", "cbrt", "exp", "expm1", "log", "log1p",
+        "+", "-", "*", "/", "inv", "^", "literal_pow", "sqrt", "cbrt", "exp", "expm1", "log", "log1p", "atan",
         "zero", "one", "isfinite", "isnan",
     )
 end
