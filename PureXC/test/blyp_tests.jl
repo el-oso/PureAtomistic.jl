@@ -1507,3 +1507,104 @@ end
         end
     end
 end
+
+# Per-entry accuracy at the reproducer points; oracle and bounds as in "lda_x: per-entry accuracy
+# at the reproducer points" (`lda_tests.jl`). A `@test_broken` names the cause of its failure.
+@testitem "b88_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    g = b88_x(Float32)
+    # The second coefficient of `_b88_h` is subnormal in Float32.
+    x1 = (1.0f0, 1.077574f16)
+    @test_broken entries_ok(g, Val(2), x1...)
+    @test agrees(52956.35558111494, exact_entry(g, Val(2), x1, :v2rho2), 16)
+    @test agrees(-2.5552187588514693e-12, exact_entry(g, Val(2), x1, :v2rhosigma), 17)
+    @test agrees(1.9115955435645613e-27, exact_entry(g, Val(2), x1, :v2sigma2), 17)
+    # The first coefficient of `_b88_h` is subnormal in Float32.
+    x2 = (1.0f0, 1.4810064f27)
+    @test_broken entries_ok(g, Val(1), x2...)
+    @test agrees(-8.245311281016231e9, exact_entry(g, Val(1), x2, :vrho), 16)
+    @test agrees(-6.514962330257898e-17, exact_entry(g, Val(1), x2, :vsigma), 16)
+    # A loss in the Float32 algorithm whose cause is not traced; order 1 at the second point is
+    # within `float32_bound`.
+    @test_broken entries_ok(g, Val(2), 1.0f0, 9800.479f0)
+    @test agrees(0.2487503576440997, exact_entry(g, Val(2), (1.0f0, 9800.479f0), :v2rho2), 16)
+    @test entries_ok(g, Val(1), 1.0f0, 6.4228416f8)
+    @test agrees(-46.9206714930198, exact_entry(g, Val(1), (1.0f0, 6.4228416f8), :vrho), 15)
+    # Float32 β in the Float64 evaluation above `_float32_max_order`: within `float32_bound`.
+    x4 = ((9.094947f-13, 1.0001001f-15), (9.57078f0, 0.0f0, 0.0f0))
+    @test entries_ok(g, Val(3), x4...)
+    @test agrees(-1.1256906390741722e23, exact_entry(g, Val(3), x4, :v3rho3, 4), 17)
+    x4b = ((2.000002f-15, 1.5000001f-15), (0.0f0, 0.0f0, 0.0f0))
+    @test entries_ok(g, Val(4), x4b...)
+    @test agrees(1.434573397521949e38, exact_entry(g, Val(4), x4b, :v4rho4, 5), 16)
+    for T in (Float64, Float32), x in control_inputs(b88_x(T), T)
+        @test entries_ok(b88_x(T), Val(3), x...)
+    end
+end
+
+@testitem "lyp_c: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, stored_entry, agrees, control_inputs
+    f = lyp_c()
+    z = (0.0, 0.0, 0.0)
+    z32 = (0.0f0, 0.0f0, 0.0f0)
+    # Cancellation along the majority channel (n_β ≪ n_α).
+    x1 = ((6.203818848886622e110, 1.5e-14), z)
+    @test_broken entries_ok(f, Val(1), x1...)
+    @test agrees(-1.9960218783121754e-163, exact_entry(f, Val(1), x1, :vrho, 1), 17)
+    x2 = ((1.0e30, 1.0e18), z)
+    @test_broken entries_ok(f, Val(1), x2...)
+    @test_broken entries_ok(f, Val(2), x2...)
+    @test agrees(-8.105398449277284e-24, exact_entry(f, Val(1), x2, :vrho, 1), 16)
+    # The Float32 values below were computed independently with the parameters as stored in
+    # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
+    # by the parameter rounding δ_p (`param_shift`).
+    g = lyp_c(Float32)
+    x3 = ((1.0f12, 1.0f6), z32)
+    @test_broken entries_ok(g, Val(1), x3...)
+    @test agrees(-8.104764102649607e-12, stored_entry(g, Val(1), x3, :vrho, 1), 16)
+    # The coefficients of W along the minority channel are below floatmin.
+    x4 = ((1.0f12, 0.0f0), (3.828312f35, -2.6771386f35, 3.828312f35))
+    @test_broken entries_ok(g, Val(1), x4...)
+    @test agrees(1.9225811909297787, stored_entry(g, Val(1), x4, :vrho, 2), 17)
+    x5 = ((1.0f9, 0.0f0), (3.828312f25, -2.6771386f25, 3.828312f25))
+    @test_broken entries_ok(g, Val(2), x5...)
+    @test agrees(1.8244394978287334e-9, stored_entry(g, Val(2), x5, :v2rho2, 3), 17)
+    x5b = ((1.0f12, 0.0f0), z32)
+    @test_broken entries_ok(g, Val(2), x5b...)
+    @test agrees(-2.452e-34, exact_entry(g, Val(2), x5b, :v2rhosigma, 6), 4)
+    x6 = ((1.0e82, 0.0), (1.7769450231950482e232, -1.242617654720297e232, 1.7769450231950482e232))
+    @test_broken entries_ok(f, Val(2), x6...)
+    @test agrees(-3.0342304095108134e-71, exact_entry(f, Val(2), x6, :v2rho2, 3), 17)
+    x7 = ((1.0e62, 0.0), (8.247848177605938e178, -5.767720230599832e178, 8.247848177605938e178))
+    @test_broken entries_ok(f, Val(3), x7...)
+    @test agrees(2.37285429869568e-112, exact_entry(f, Val(3), x7, :v3rho3, 4), 15)
+    x7b = ((3.120861012569055e83, 0.0), z)
+    @test_broken entries_ok(f, Val(3), x7b...)
+    @test agrees(7.186e-308, exact_entry(f, Val(3), x7b, :v3rho2sigma, 9), 4)
+    @test_broken entries_ok(f, Val(4), (1.0e102, 0.0), z)
+    @test agrees(-1.193636290825436e-267, exact_entry(f, Val(4), ((1.0e102, 0.0), z), :v4rho4, 5), 16)
+    # The sum c_αα·(W·σ_αα) + c_αβ·(W·σ_αβ) + c_ββ·(W·σ_ββ) overflows Float32.
+    x9 = ((1.5506774f0, 0.00015506774f0), (1.6397583f38, 1.6397551f38, 1.6397583f38))
+    @test_broken entries_ok(g, Val(2), x9...)
+    @test agrees(1.1565059717226934e36, stored_entry(g, Val(2), x9, :v2rho2, 1), 17)
+    # Input conditioning, κ_in = 254: within `float32_bound`.
+    for K in 0:2
+        @test entries_ok(g, Val(K), 1.3640536f-7, 1887.5183f0)
+    end
+    @test agrees(5.8856857601774446e-12, stored_entry(g, Val(0), (1.3640536f-7, 1887.5183f0), :e), 17)
+    # The low-density σ band, where e^(−cm) is small: the σ seed keeps the σ coefficients normal.
+    @test entries_ok(f, Val(1), 4.073802778041122e-11, 0.0)
+    @test agrees(1.86427738158157e-306, exact_entry(f, Val(1), (4.073802778041122e-11, 0.0), :vsigma), 15)
+    @test entries_ok(g, Val(1), 1.2589254f-8, 0.0f0)
+    @test agrees(3.4845468768663656e-38, stored_entry(g, Val(1), (1.2589254f-8, 0.0f0), :vsigma), 17)
+    for (h, ns, ss) in ((f, (9.1e-11, 9.5e-11), (0.0, 1.0e-20)), (g, (8.7f-8, 9.1f-8), (0.0f0, 1.0f-20))), n in ns, s in ss, K in 1:4
+        @test entries_ok(h, Val(K), n, s)
+    end
+    # The floor e^(−85) of X in Float32.
+    σn = (1.0f-20, 1.0f-21, 1.0f-20)
+    @test_broken entries_ok(g, Val(2), (1.999999f-8, 1.01f-14), σn)
+    @test_broken entries_ok(g, Val(2), (2.599999f-8, 1.01f-14), σn)
+    for T in (Float64, Float32), x in control_inputs(lyp_c(T), T)
+        @test entries_ok(lyp_c(T), Val(3), x...)
+    end
+end

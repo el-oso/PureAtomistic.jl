@@ -1048,3 +1048,74 @@ end
     # Both regions of y are reached.
     @test 0 < worst[true] && 0 < worst[false]
 end
+
+# Per-entry accuracy at the reproducer points; oracle and bounds as in "lda_x: per-entry accuracy
+# at the reproducer points" (`lda_tests.jl`). A `@test_broken` names the cause of its failure.
+@testitem "pbe_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, exact_at, agrees, control_inputs, big_thresholds
+    g = pbe_x(Float32)
+    # The σ coefficient of P is subnormal in Float32.
+    @test_broken entries_ok(g, Val(1), 2.000002f-15, 2.4308328f-14)
+    @test agrees(-2.2545081565667813e-30, exact_entry(g, Val(1), (2.000002f-15, 2.4308328f-14), :vsigma), 17)
+    x4 = ((1.0f0, 1.0f-12), (1.0f-3, 0.0f0, 1.0f-6))
+    @test_broken entries_ok(g, Val(2), x4...)
+    @test agrees(3.3304300708057032e-28, exact_entry(g, Val(2), x4, :v2sigma2, 6), 17)
+    @test_broken entries_ok(g, Val(3), 3.0f-15, 7.166888f-14)
+    @test agrees(3.66406716315562e-17, exact_entry(g, Val(3), (3.0f-15, 7.166888f-14), :v2sigma2), 15)
+    # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10): within 1e-6. The
+    # independent value was computed with the decimal κ and μ, not their Float64 values that
+    # `pbe_x(BigFloat)` holds; the entry moves by 1e-6 between the two, so it is compared with the
+    # functional built from the decimals.
+    f = pbe_x()
+    @test entries_ok(f, Val(2), 1.0, 46.73884442818695)
+    decimal(h) = PureXC.PBEExchange{BigFloat}(big"0.804", big"0.2195149727645171", big_thresholds(h.thresholds))
+    @test agrees(-2.382125786022395e-13, exact_at(decimal, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma, 16)
+    # Next to the zero of v3rho3 at x = 2.525 (x = 2.730), in Float32: within `float32_bound`.
+    @test entries_ok(g, Val(3), 2.2166304f-7, 6.889527f-16)
+    @test agrees(1.6398214928058014e10, exact_entry(g, Val(3), (2.2166304f-7, 6.889527f-16), :v3rho3), 17)
+    for T in (Float64, Float32), x in control_inputs(pbe_x(T), T)
+        @test entries_ok(pbe_x(T), Val(3), x...)
+    end
+end
+
+@testitem "pbe_c: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, stored_entry, agrees, control_inputs
+    f = pbe_c()
+    # 1 − ζ formed from the rounded ζ, in φ(ζ) and in the PW92 part.
+    x1 = ((2.147483647999939e9, 6.109619140625e-5), (1.152921504606847e18, 0.0, 0.0))
+    @test_broken entries_ok(f, Val(3), x1...)
+    @test agrees(1691944.7394415943, exact_entry(f, Val(3), x1, :v3rho3, 4), 17)
+    x2 = ((1.4204504251974006e64, 1.4204504251974006e50), (3.7388426568391437e142, 4.027546160232613e123, 1.7354170326619704e105))
+    @test_broken entries_ok(f, Val(4), x2...)
+    @test agrees(2.0859234755005916e-186, exact_entry(f, Val(4), x2, :v4rho4, 3), 17)
+    # Cancellation in the chain rule of rule 4 (the replaced ζ factor) at large n.
+    x3 = ((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0))
+    @test_broken entries_ok(f, Val(3), x3...)
+    @test agrees(1.278e-267, exact_entry(f, Val(3), x3, :v3rho2sigma, 4), 4)
+    x3b = ((1.0e60, 0.0), (9.925607854848956e150, 0.0, 0.0))
+    @test_broken entries_ok(f, Val(3), x3b...)
+    @test agrees(-1.1933953005856549e-230, exact_entry(f, Val(3), x3b, :v3rho2sigma, 4), 17)
+    # The Float32 values below were computed independently with the parameters as stored in
+    # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
+    # by the parameter rounding δ_p (`param_shift`).
+    g = pbe_c(Float32)
+    # The σ coefficients underflow at the seed of the t scale.
+    x4 = (1.0f-12, 8.26064f-22)
+    @test_broken entries_ok(g, Val(3), x4...)
+    @test agrees(1.0487641950622817e31, stored_entry(g, Val(3), x4, :v3sigma3), 17)
+    @test agrees(-2165865839.3807268, stored_entry(g, Val(3), x4, :v2sigma2), 17)
+    @test_broken entries_ok(g, Val(3), (2.25f-12, 7.5f-13), (8.585868f-21, 1.4560541f-21, 9.87713f-22))
+    # 1 − ζ formed from the rounded ζ, in Float32: the error grows as eps/(1 − |ζ|).
+    x5 = ((1.0f0, 1.0f-4), (0.0f0, 0.0f0, 0.0f0))
+    @test_broken entries_ok(g, Val(3), x5...)
+    @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
+    @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
+    # Float32 arithmetic at order 3 (at order 4, evaluated in Float64, the error against the stored
+    # parameters is 4.8e-8): within `float32_bound`.
+    x6 = (0.016639212f0, 4.1918862f-5)
+    @test entries_ok(g, Val(3), x6...)
+    @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
+    for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
+        @test entries_ok(pbe_c(T), Val(3), x...)
+    end
+end
