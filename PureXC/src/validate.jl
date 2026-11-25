@@ -132,8 +132,17 @@ use the Float64 value.
 _gga_density_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), 381)
 _gga_density_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, 45)
 
-function _check_gga_density_max(::Val{K}, n::R) where {K, R}
-    m = _gga_density_max(R, Val(K))
+"""
+    _gga_density_max(f, R, Val(K))
+
+n_max(R, K) of the GGA functional `f`, the largest total density it accepts at order `K` in the
+type `R`. The fallback is the family value `_gga_density_max(R, Val(K))`; a functional whose
+measured limit is below it defines its own method.
+"""
+_gga_density_max(::AbstractGGA, ::Type{R}, k::Val) where {R} = _gga_density_max(R, k)
+
+function _check_gga_density_max(f::AbstractGGA, ::Val{K}, n::R) where {K, R}
+    m = _gga_density_max(f, R, Val(K))
     n > m && _throw_input(lazy"xc: total density n = $n exceeds $m, the largest a GGA accepts at order $K in $R")
     return nothing
 end

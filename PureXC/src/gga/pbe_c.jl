@@ -269,7 +269,7 @@ const _PBE_C_T2_EXPONENT_FLOAT64 = (131, 131, 131, 131, 131, 131, 131, 131, 131,
 function _check_gga_domain(f::PBECorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
     R = _domain_type(f, (ρ, σ))
     n = convert(R, ρ)
-    _check_gga_density_max(Val(K), n)
+    _check_gga_density_max(f, Val(K), n)
     n < f.thresholds.density && return nothing
     g = max(convert(R, σ), convert(R, f.thresholds.sigma_floor))
     _check_reduced_gradient(:t², _pbe_c_t2(n, one(R), g), _pbe_c_t2_max(R, Val(K)), Val(K))
@@ -280,7 +280,7 @@ function _check_gga_domain(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ:
     R = _domain_type(f, (ρ..., σ...))
     thr = _thresholds_in(R, f.thresholds)
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
-    _check_gga_density_max(Val(K), a + b)
+    _check_gga_density_max(f, Val(K), a + b)
     a + b < thr.density && return nothing
     ar, br = max(a, thr.density), max(b, thr.density)
     n = ar + br
@@ -312,7 +312,7 @@ end
     n = convert(R, ρ)
     g = max(convert(R, σ), convert(R, f.thresholds.sigma_floor))
     t2 = _pbe_c_t2_unchecked(n, one(R), g)
-    return !(n > _gga_density_max(R, Val(K))) & ((n < f.thresholds.density) | !(t2 > _pbe_c_t2_max(R, Val(K))))
+    return !(n > _gga_density_max(f, R, Val(K))) & ((n < f.thresholds.density) | !(t2 > _pbe_c_t2_max(R, Val(K))))
 end
 
 @inline function _gga_domain_ok(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
@@ -327,5 +327,5 @@ end
     t2 = _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[1]), fl)) + 2 * copysign(_pbe_c_t2_unchecked(n, φ, abs(s)), s) +
         _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[3]), fl))
     t2ok = !(max(t2, _pbe_c_t2_unchecked(n, φ, fl)) > _pbe_c_t2_max(R, Val(K)))
-    return !(a + b > _gga_density_max(R, Val(K))) & ((a + b < thr.density) | t2ok)
+    return !(a + b > _gga_density_max(f, R, Val(K))) & ((a + b < thr.density) | t2ok)
 end

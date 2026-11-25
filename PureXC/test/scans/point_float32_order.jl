@@ -1,18 +1,19 @@
 # The measurement of `_float32_max_order` of the LDA correlations of n and ζ (`src/lda/pw92.jl`,
-# `src/lda/vwn.jl`): for each order K from 0 to 4, whether every output of the functional built for
-# Float32 and evaluated in pure Float32 (`_derivatives_at` of the Float32 functional, the path
-# `xc_derivatives` takes at an order at most `_float32_max_order`) stays within its bound against the
-# same functional converted exactly to 256-bit BigFloat, over the splits of `_lda_density_max`. Not
-# run by the test suite.
+# `src/lda/vwn.jl`) and of `b88_x` (`src/gga/b88_x.jl`): for each order K from 0 to 4, whether every
+# output of the functional built for Float32 and evaluated in pure Float32 (`_derivatives_at` of the
+# Float32 functional, the path `xc_derivatives` takes at an order at most `_float32_max_order`) stays
+# within its bound against the same functional converted exactly to 256-bit BigFloat, over the
+# splits of `_lda_density_max`. Not run by the test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW > out_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW [lda|gga] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
-# cover every point once; `summary` merges their outputs and prints, per functional and order,
-# whether it passes and its worst entry, and the measured `_float32_max_order`: the largest K such
-# that every order from 0 to K passes, with each entry of the worst output at the next order (and,
-# for VWN, the error of G of each set there).
+# cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals); `summary`
+# merges their outputs and prints, per functional and order, whether it passes and its worst entry,
+# and the measured `_float32_max_order`: the largest K such that every order from 0 to K passes,
+# with each entry of the worst output at the next order (and, for VWN, the error of G of each set
+# there).
 #
 # Points, in Float32, each kept at order K only where the input check at order K accepts it: the
 # densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 10)
@@ -29,15 +30,28 @@
 # exactly where the exact entry exceeds floatmax(Float32)) is within `point_bound` of LDAReference
 # for an evaluation in the functional's own type: 2100 (3400 for VWN) at K ≤ 3 and 1000 above, plus 8κ where the
 # factor (1 ± ζ)^(4/3) of the smaller channel is kept.
+#
+# The GGA exchange `b88_x` (`src/gga/b88_x.jl`) is measured the same way at the same densities, up
+# to n = 2^45 (`_gga_density_max(Float32, Val(K))`), and splits, each at the PBE reduced gradient
+# s² (restricted) or s_σ² (each channel) of 0, 2^−10, 1, 2^10, 2^30, 2^60, 2^100 and 2^126 where σ
+# is finite in Float32 and the input check accepts it (σ_αβ = ½√(σ_αα σ_ββ)). A polarized point
+# is skipped where its total density, summed exactly and in Float32, lies on different sides of
+# n_thr. The error is `point_error` of BLYPReference (per entry against the largest normalized
+# Taylor coefficient of its order, in eps(Float32), with the seed scales of the Float32
+# evaluation), within `point_bound` of BLYPReference for an evaluation in the functional's own type
+# (its Float64 form).
 
 using PureXC, Printf
 
-let ex = Meta.parseall(read(joinpath(dirname(@__DIR__), "lda_tests.jl"), String))
-    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == :LDAReference, ex.args))
+for (file, name) in (("lda_tests.jl", :LDAReference), ("blyp_tests.jl", :BLYPReference))
+    ex = Meta.parseall(read(joinpath(dirname(@__DIR__), file), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == name, ex.args))
     Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
 end
 using .LDAReference: LDAReference
+using .BLYPReference: BLYPReference
 const L = LDAReference
+const B = BLYPReference
 
 setprecision(BigFloat, 256)
 
@@ -130,7 +144,9 @@ function scan_summary(files)
             k32 = K
         end
         println("measured _float32_max_order for ", name, "(Float32): ", k32)
-        haskey(res, (name, k32 + 1)) && failing_entry(name, k32 + 1, eval(Meta.parse(res[(name, k32 + 1)][4])))
+        haskey(res, (name, k32 + 1)) || continue
+        at = eval(Meta.parse(res[(name, k32 + 1)][4]))
+        name in map(string, GGA_BUILDS) ? failing_gga_entry(name, k32 + 1, at) : failing_entry(name, k32 + 1, at)
     end
     return
 end
@@ -158,12 +174,78 @@ function failing_entry(name, K, (x, output, b))
     return
 end
 
+const GGA_BUILDS = (b88_x,)
+const GGA_S2 = (0, 2.0^-10, 1, 2.0^10, 2.0^30, 2.0^60, 2.0^100, 2.0^126)
+
+# The GGA points: each split of `splits` up to n = 2^45 at each s² of GGA_S2, as (ρ, σ).
+function all_gga_points()
+    out = Any[]
+    for x in unique(Any[x for p in -49:45 for x in splits(ldexp(1.0f0, p))]), g in GGA_S2
+        σ = B.gradient(Float32, x, big(g))
+        all(isfinite, σ) && push!(out, (x, σ))
+    end
+    return out
+end
+
+gga_straddles(f, x::Real) = false
+gga_straddles(f, x::Tuple) = (big(x[1]) + big(x[2]) < big(f.thresholds.density)) != (x[1] + x[2] < f.thresholds.density)
+
+function scan_gga_points(w, nw)
+    pts = all_gga_points()
+    res = Dict{Tuple{String, Int}, Tally}()
+    t0 = time()
+    for i in eachindex(pts)
+        mod(i, nw) == w || continue
+        ρ, σ = pts[i]
+        for build in GGA_BUILDS, K in ORDERS
+            f = build(Float32)
+            m = get!(Tally, res, (string(build), K))
+            PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
+            gga_straddles(f, ρ) && (m.skipped += 1; continue)
+            m.n += 1
+            got = PureXC._derivatives_at(f, Val(K), ρ, σ)
+            want = PureXC._xc_derivatives_unchecked(B.exact_big(f), Val(K), map(big, ρ), map(big, σ))
+            lay = B.layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
+            nrm = B.normalizers(f, K, ρ, σ, Float32, lay)
+            sc = B.scales(want, Float32, nrm, lay)
+            b = B.point_bound(f, Float64, K)
+            for (k, name) in enumerate(keys(want))
+                one_field(t) = NamedTuple{(name,)}((getfield(t, name),))
+                r = B.error_eps(one_field(got), one_field(want), nrm[k:k], lay[k:k], sc, Float32; bound = b) / b
+                r > m.worst && ((m.worst, m.worst_at) = (r, ((ρ, σ), name, b)))
+            end
+        end
+    end
+    for (k, m) in sort(collect(res); by = first)
+        println("RESULT\t", k[1], "\t", k[2], "\t", m.n, "\t", m.skipped, "\t", m.worst, "\t", repr(m.worst_at))
+    end
+    @printf("DONE gga worker %d of %d, %d points, %.0f s\n", w, nw, count(i -> mod(i, nw) == w, eachindex(pts)), time() - t0)
+    return
+end
+
+# The worst output at the first failing order K of a GGA, at its point (ρ, σ): each entry in pure
+# Float32 and exact, and its error in eps(Float32) relative to its own exact value.
+function failing_gga_entry(name, K, ((ρ, σ), output, b))
+    f = getfield(PureXC, Symbol(name))(Float32)
+    got = getfield(PureXC._derivatives_at(f, Val(K), ρ, σ), output)
+    want = getfield(PureXC._xc_derivatives_unchecked(B.exact_big(f), Val(K), map(big, ρ), map(big, σ)), output)
+    println("  failing entry at K = ", K, ", ρ = ", ρ, ", σ = ", σ, ", ", output, " (bound ", @sprintf("%.4g", b), "):")
+    for j in eachindex(want)
+        err = iszero(want[j]) ? NaN : Float64(abs(big(got[j]) - want[j]) / abs(want[j]) / eps(Float32))
+        println("    entry ", j, ": pure Float32 ", got[j], ", exact ", @sprintf("%.6g", Float64(want[j])), ", error ", @sprintf("%.4g", err), " eps of the entry")
+    end
+    return
+end
+
 if ARGS[1] == "run"
-    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
+    w, nw = parse(Int, ARGS[2]), parse(Int, ARGS[3])
+    which = length(ARGS) >= 4 ? ARGS[4] : "all"
+    which in ("all", "lda") && scan_points(w, nw)
+    which in ("all", "gga") && scan_gga_points(w, nw)
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: point_float32_order.jl run W NW | summary files... | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga] | summary files... | count")
 end
