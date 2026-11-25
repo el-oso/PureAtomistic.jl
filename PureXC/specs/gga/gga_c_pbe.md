@@ -135,7 +135,11 @@ checked against Libxc, see below):
    bit-identical at (0.01, 0), (0.01, 0.5e-12) and (0.01, 1e-12) (zk = −0.010227071671042167,
    vrho_β = 16.23626753063028), and at n_α = n_β = 0.5005e-12 and 0.9995e-12.
 3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²); the floor is the **square** of the
-   reported threshold, 1.0000000000000042e-32.
+   reported threshold, σ_thr · σ_thr formed in the number type, which in Float64 is
+   1.0000000000000042e-32. Whether Libxc's floor is exactly this double or a neighbor is not
+   checked: at restricted n = 1e-11 Libxc's zk, vsigma and v2sigma2 do not change across the
+   doubles from 1.000000000000004e-32 to 1.0000000000000046e-32, so this test does not resolve
+   it (it does for `gga/gga_c_p86.md`, where Libxc's floor is one ulp above the product).
 4. In f(ζ) (`lda_c_pw_mod`) and in φ(ζ), 1 + ζ and 1 − ζ are u₊ = 2n_α/n_r and
    u₋ = 2n_β/n_r of the raised channels, not formed from a rounded ζ, and a factor (1 ± ζ)^p
    with u± < ε_ζ (strict) is replaced by the constant ε_ζ^p; 1 − ζ⁴ in ε_c is
