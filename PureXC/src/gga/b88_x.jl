@@ -79,7 +79,7 @@ end
 
 h(y) = sinh⁻¹(√y)/√y for y ≥ 0, with h(0) = 1, for a `Real` or a `Taylor` y. For a `Taylor` it is
 `compose(y, c, 1)` with c the normalized coefficients c_j = h⁽ʲ⁾(y₀)/j! at y₀ = value(y), from one
-of two forms selected by y₀ (both are computed):
+of two forms selected by y₀ (only the selected one is computed):
 
 - y₀ ≤ y_s = `_B88_H_SWITCH`: the Maclaurin series h(y) = Σₖ aₖ yᵏ, aₖ = (−1)ᵏ(2k)!/(4ᵏ(k!)²(2k+1)),
   shifted to y₀ and truncated at M + 1 terms per coefficient (`_b88_h_maclaurin`);
@@ -92,10 +92,10 @@ of two forms selected by y₀ (both are computed):
     return compose(y, _b88_h_coefficients(value(y), Val(K)), one(T))
 end
 
+# A branch, not a select of two built sets: each set costs a full coefficient build and the
+# unselected one would be discarded.
 @inline function _b88_h_coefficients(y0::T, ::Val{K}) where {T, K}
-    small = _b88_h_maclaurin(y0, Val(K))
-    large = _b88_h_recurrence(y0, Val(K))
-    return ifelse(y0 <= convert(T, _B88_H_SWITCH), small, large)
+    return y0 <= convert(T, _B88_H_SWITCH) ? _b88_h_maclaurin(y0, Val(K)) : _b88_h_recurrence(y0, Val(K))
 end
 
 # y_s, the switch between the two forms of `_b88_h`, and M(K) for K = 0, 1, …, 10, the terms beyond
