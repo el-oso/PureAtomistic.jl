@@ -48,7 +48,8 @@ end
 # in `derivatives` (k); the composition adds none, since the seed's increment is exact and every
 # product with it is a shift. Largest measured: 10.42·eps·Mₖ in Float64 and 10.41·eps·Mₖ in Float32,
 # both at k = 10 and t = 6.3, where the bound is 82·eps·M₁₀. The value (k = 0) is held to the scalar
-# bound, 2 ulps for fast_atan (Base's atan is within 1).
+# bound, 2 ulps for fast_atan (Base's atan is within 1). The bound holds for |t| ≤ 1e6 in Float64; in
+# Float32 it fails above |t| ≈ 9e3, where the q recurrence underflows to subnormals.
 @testitem "atan on Taylor numbers against closed-form derivatives (BigFloat)" begin
     ref(t, k) = setprecision(BigFloat, 256) do
         k == 0 && return atan(big(t))

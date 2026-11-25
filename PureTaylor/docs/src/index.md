@@ -68,7 +68,7 @@ methods.
 
 `fast_sqrt` is the correctly rounded hardware square root, equal to Base's `sqrt` on its domain.
 
-The tests bound the other kernels but `fast_atan` at 4 ulps. Largest error measured over every `Float32` of each
+The tests bound `fast_atan` at 2 ulps and the other kernels at 4 ulps. Largest error measured over every `Float32` of each
 domain (Julia 1.13, Apple M-series), in ulps of the correctly rounded result: `cbrt` 1, `invcbrt` 1,
 `log` 1, `log1p` 1, `exp` 1, `expm1` 2. For `Float64`, over 10⁷ log-uniform samples per domain
 plus the ends, the powers of two and the region near the zero of `log`, `log1p` and `expm1`, against a
