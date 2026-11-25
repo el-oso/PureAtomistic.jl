@@ -36,7 +36,9 @@
 # q ≤ 64, of "nmax" and of "items" at s² of 0 and 1 (Float64), and 10 times it; the measured
 # s²_max, the largest q such that every point of "s2" with q' ≤ q is within `point_bound`; the
 # largest error of "s2" up to that q, of "nmax" and of "items"; and the first failing point above
-# the limit.
+# the limit. It then prints, per order, the point of the Float64 basis maximum, the largest
+# channel y₀ = x_σ² there and the cancellation of h(y(n)) at that y₀ and order
+# (`composition_factors`).
 
 using PureXC, PureTaylor, Printf
 
@@ -170,6 +172,15 @@ function scan_summary(files)
         basis = max(mx("s2", q -> q <= 64), mx("nmax"), mx("items", q -> q <= 1))
         @printf("%s\t%d\t%.4g\t%.4g\t%.4g\t%d\t%d\t%.4g (%d)\t%.4g\t%.4g\t%s\n", Ts, K, basis, 10 * basis, b, qstar, exponent(PureXC._b88_x_s2_max(T, Val(K))), worst, worstq, mx("nmax"), mx("items"), fail)
     end
+    println()
+    println("Float64 bound basis: order, kind, error, point (ρ, σ), largest channel y₀ = x_σ² there, cancellation of h(y(n)) at that y₀ and order")
+    for K in ORDERS
+        cands = [(v[1], k[1], v[2]) for (k, v) in res if k[2] == "Float64" && k[3] == K && ((k[1] == "s2" && k[4] <= 64) || k[1] == "nmax" || (k[1] == "items" && k[4] <= 1))]
+        e, kind, at = maximum(cands)
+        ρ, σ = eval(Meta.parse(at))
+        y0 = largest_y0(b88_x(), ρ, σ)
+        @printf("%d\t%s\t%.4g\t%s\t%.4g\t%.3g\n", K, kind, e, at, Float64(y0), y0 > 0 ? composition_factors(y0, K)[K + 1] : NaN)
+    end
     return
 end
 
@@ -212,18 +223,33 @@ end
 # and the coefficients of |y − y₀| to the magnitude of the composite: the growth of a rounding
 # error of the terms relative to the result.
 function scan_composition()
-    K = 10
     y0 = 3 * 4 * cbrt(6 * big(π)^2)^2
+    println("cancellation of h(y(n)) per order 0 … 10 at n_σ = 1/2, s_σ² = 3: ", join((@sprintf("%.3g", x) for x in composition_factors(y0, 10)), " "))
+    return
+end
+
+# The ratio, per order 0 … K, of the composite with |c_j| and the coefficients of |y − y₀| to the
+# magnitude of h(y(n)), y(n) = y₀·(n/n_σ)^(−8/3) with seed scale n_σ, in 256-bit BigFloat. It
+# depends on y₀ alone.
+function composition_factors(y0, K)
     c = B.h_exact(y0, K)
     n0 = big(0.5)
     u = variable(Val(1), Val(K), Val(1), n0, n0)
-    y = y0 * (u / n0)^(-8 // 3)
-    t = y - y0
+    y = big(y0) * (u / n0)^(-8 // 3)
+    t = y - big(y0)
     tabs = typeof(t)(ntuple(i -> abs(t.c[i]), Val(K + 1)))
-    habs = PureTaylor.compose(tabs + y0, ntuple(i -> abs(BigFloat(c[i])), Val(K + 1)), big(1.0))
+    habs = PureTaylor.compose(tabs + big(y0), ntuple(i -> abs(BigFloat(c[i])), Val(K + 1)), big(1.0))
     h = PureTaylor.compose(y, ntuple(i -> BigFloat(c[i]), Val(K + 1)), big(1.0))
-    println("cancellation of h(y(n)) per order 0 … 10 at n_σ = 1/2, s_σ² = 3: ", join((@sprintf("%.3g", Float64(habs.c[i] / abs(h.c[i]))) for i in 1:(K + 1)), " "))
-    return
+    return [Float64(habs.c[i] / abs(h.c[i])) for i in 1:(K + 1)]
+end
+
+# The largest y₀ = x_σ² over the channels of the point (ρ, σ) above n_thr, with σ_σσ raised to the
+# floor; restricted, that of the channel n/2.
+function largest_y0(f, ρ, σ)
+    t, fl = big(f.thresholds.density), big(f.thresholds.sigma_floor)
+    ρ isa Tuple || return max(big(σ), fl) / 4 / (big(ρ) / 2)^(8 // 3)
+    ys = [max(big(s), fl) / big(n)^(8 // 3) for (n, s) in ((ρ[1], σ[1]), (ρ[2], σ[3])) if big(n) > t]
+    return isempty(ys) ? big(0) : maximum(ys)
 end
 
 # The measured values behind the (b) and (c) comparisons of the b88_x items "v2sigma2 at the σ

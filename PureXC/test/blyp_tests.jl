@@ -193,10 +193,20 @@
     # with s² ≤ 2^64, its points at n_max and the points of `sweep_points` at s² of 0 and 1 (the
     # "bound basis" its summary prints), rounded up to two digits. The bounds grow by a factor of 3
     # to 10 per order: the series of h(y) in the inputs is formed by `compose` from h's coefficients
-    # and the series of y = σ_σσ·n_σ^(−8/3), whose terms cancel to the composite's coefficients, at
-    # n_σ = 1/2 and s_σ² = 3 in the density by a factor 29 at order 2, 4.2e3 at order 3 and 9.6e7 at
-    # order 10 (`gga_domain.jl composition`). A Float32 call above `_float32_max_order`, evaluated in
-    # Float64 and rounded once, has the bound B88_BOUND_F32, 5.
+    # and the series of y = σ_σσ·n_σ^(−8/3), whose terms cancel to the composite's coefficients; in
+    # the density the cancellation depends on y₀ = x_σ² alone, and at n_σ = 1/2, s_σ² = 3 it is 29 at
+    # order 2, 4.2e3 at order 3 and 9.6e7 at order 10 (`gga_domain.jl composition`). The summary
+    # names the point of each order's basis maximum, all of kind "s2", with the largest channel y₀
+    # there and the cancellation at that y₀ and order:
+    # - K = 0, 1: (n_α, n_β) = (2.55e38, 8.51e37), y₀ = 3.0e6; cancellation 1 (no composition term);
+    # - K = 2: (0.75, 0.25), y₀ = 5.3e19; 27.8;
+    # - K = 3: restricted n = 9.54e-7, y₀ = 2.1e15; 438;
+    # - K = 4, 5: restricted n = 3.40e38, y₀ = 1.4e17; 3.84e3 and 2.77e4;
+    # - K = 6: (1.38e19, 4.61e18) and K = 7: (49152, 16384), y₀ = 8.0e14; 1.78e5 and 1.06e6;
+    # - K = 8, 9: (1.875e-15, 6.25e-16), y₀ = 1.1e15; 6.05e6 and 3.33e7;
+    # - K = 10: restricted n = 1.84e19, y₀ = 4.4e18; 1.81e8.
+    # A Float32 call above `_float32_max_order`, evaluated in Float64 and rounded once, has the bound
+    # B88_BOUND_F32, 5.
     const B88_BOUNDS = (24.0, 140.0, 940.0, 4300.0, 1.9e4, 1.1e5, 5.4e5, 2.9e6, 1.9e7, 1.1e8, 6.2e8)
     const B88_BOUND_F32 = 5.0
     function point_bound(f::PureXC.B88Exchange, T, K)
@@ -429,7 +439,7 @@ end
     # compared within that bound (a), and (E4) in BigFloat (`exact_big`) within `point_bound` (c).
     p, σp = (0.01, 1.0000001e-15), (1.0e-3, 0.0, 0.0)
     v = xc_derivatives(f, Val(1), p, σp).vrho[2]
-    abs(v + 1.2351165353046838e-5) <= eps() * sum(p) / (2 * p[2]) * 1.2351165353046838e-5
+    @test abs(v + 1.2351165353046838e-5) <= eps() * sum(p) / (2 * p[2]) * 1.2351165353046838e-5
     @test point_error(f, 1, p, σp) <= point_bound(f, Float64, 1)
 end
 
@@ -488,8 +498,8 @@ end
 end
 
 # Spec gga_x_b88, section 5 "ext-params": γ multiplies β·x·sinh⁻¹x in the denominator and β enters
-# numerator and denominator. Oracle: the spec's Libxc 7.0.0 zk with (β, γ) set. Tolerance (a): 1e-6
-# relative.
+# numerator and denominator. Oracle: the spec's (E3) in BigFloat (section 5, "ext-params"), which
+# matches Libxc's zk with those (β, γ) to 1 ulp. Tolerance (a): 1e-6 relative.
 @testitem "b88_x parameter roles" begin
     thr = b88_x().thresholds
     for (β, γ, zk) in ((0.0042, 3, -0.2924985105175144), (0.0053, 6, -0.2583409071036814))
@@ -550,8 +560,8 @@ end
         @test 0 < worst[k] <= 400
     end
     # Every output at orders 0 to 10 is finite at σ = 0 and at the floor, at n ∈ {1e-6, 1, 1e3}. At
-    # n = 3e-15 some exact entries of orders 9 and 10 exceed floatmax: there `point_error` is finite,
-    # which requires every entry whose exact value fits to be finite, every other one to be the
+    # n = 3e-15 some exact entries of orders 9 and 10 exceed floatmax: there `point_error` with
+    # `allow = 0` is finite, which requires every entry whose exact value fits to be finite, every other one to be the
     # infinity of its exact sign, and no NaN.
     for K in 0:10, n in (3.0e-15, 1.0e-6, 1.0, 1.0e3), s in (0.0, floor)
         for (ρ, σ) in ((n, s), ((n, n / 3), (s, 0.0, s)))
@@ -559,7 +569,7 @@ end
             if n >= 1.0e-6
                 @test all(x -> all(isfinite, x), values(r))
             else
-                @test point_error(f, K, ρ, σ) < Inf
+                @test point_error(f, K, ρ, σ; allow = 0) < Inf
             end
         end
     end
