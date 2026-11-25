@@ -52,7 +52,9 @@ coordinator sends the question back to the spec writer and returns an amended sp
 - Every module ends with `@strict_policy (:typestable, :noalloc)`.
 - Caller errors throw `ArgumentError` with the message prefix `"xc: "`; nothing clamps a
   caller error. Each functional follows its spec's thresholds rule exactly.
-- A functional built for `Float32` and given `Float32` inputs never widens.
+- A functional built for `Float32` and given `Float32` inputs evaluates in Float32 at orders up
+  to its `_float32_max_order`. Above that order it evaluates in Float64 and rounds each output
+  once to Float32.
 - Index generically: `eachindex`, `axes`, no `@inbounds`.
 - Every numeric comparison in a test states its oracle and its bound kind in a comment: (a)
   the oracle's stated tolerance, (b) a rounding bound c·eps·N, (c) a measured margin of at
