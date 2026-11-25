@@ -1,0 +1,230 @@
+# Becke 1988 exchange, from the spec `gga/gga_x_b88.md`. Equation labels (E1)–(E4) are those of
+# the spec.
+
+"""
+    B88Exchange{T}(β, γ, thresholds)
+
+Becke 1988 exchange, Libxc's `gga_x_b88`, with the parameters `β` and `γ` of the gradient
+correction in the number type `T` and the thresholds in its value type (`T` itself, or the
+coefficient type of a `Taylor` number type, so that a parameter can be a series variable). A plain
+`β` or `γ` given for a `Taylor` number type is a constant series. Built by [`b88_x`](@ref).
+"""
+struct B88Exchange{T, V} <: AbstractGGA{T}
+    β::T
+    γ::T
+    thresholds::Thresholds{V}
+    B88Exchange{T}(β, γ, thresholds) where {T} =
+        new{T, _value_type(T)}(_to_number_type(T, β), _to_number_type(T, γ), thresholds)
+end
+
+"""
+    b88_x(T = Float64)
+
+Becke 88 exchange, Libxc's `gga_x_b88`: β = 0.0042 and γ = 6, with the default thresholds, in the
+number type `T`.
+"""
+b88_x(::Type{T} = Float64) where {T} = B88Exchange{T}(
+    0.0042, 6, default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
+)
+
+kind(::B88Exchange) = :exchange
+
+_with_number_type(f::B88Exchange, ::Type{S}) where {S} =
+    B88Exchange{S}(convert(S, f.β), convert(S, f.γ), _thresholds_in(S, f.thresholds))
+
+# Rule 2: restricted input is n_α = n_β = n/2, so a channel at or below n_thr leaves nothing; this
+# includes rule 1 (n < n_thr).
+@inline _cutoff(f::B88Exchange, ρ::Real, σ::Real) = ρ / 2 <= f.thresholds.density
+# Rule 1: the total density below n_thr.
+@inline _cutoff(f::B88Exchange, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+
+# n_σ^(4/3)·[C_x + β·y/(1 + γβ·y·h(y))] of (E1), with y = x_σ² = σ_σσ/n_σ^(8/3) and
+# x_σ sinh⁻¹ x_σ = y·h(y), so that no series passes through √σ_σσ.
+@inline function _b88_term(f::B88Exchange, n, σ)
+    R = typeof(value(n))
+    β = f.β
+    y = _reduced_gradient2(n, σ, one(R))
+    return _pow43(n) * (_lda_x_cx(R) + β * y / (1 + f.γ * β * y * _b88_h(y)))
+end
+
+# C_x = (3/4)(6/π)^(1/3), the local spin-density exchange per channel (spec `lda/lda_x.md`, (E3)).
+@inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * cbrt(6 / convert(R, π))
+
+# (E3): e(n, σ) = 2·e_σ(n/2, σ/4), with σ raised to the floor σ_thr² first (rule 3). The channel
+# n/2 is raised to n_thr only to keep fast_cbrt in its domain; every point that the raise moves is
+# cut off. Halving n and quartering σ are exact.
+@inline function _energy_density(f::B88Exchange, ρ, σ)
+    g = _raise(σ, f.thresholds.sigma_floor)
+    return -2 * _b88_term(f, _raise(ρ / 2, f.thresholds.density), g / 4)
+end
+
+# (E4): e = e_α(n_α, σ_αα) + e_β(n_β, σ_ββ); σ_αβ does not enter.
+@inline _energy_density(f::B88Exchange, ρ::Tuple, σ::Tuple) =
+    -(_b88_channel(f, ρ[1], σ[1]) + _b88_channel(f, ρ[2], σ[3]))
+
+# n_σ^(4/3)·[…] of (E1), or zero for n_σ ≤ n_thr (rule 2), with σ_σσ raised to the floor (rule 3).
+# The channel is raised to n_thr first so that fast_cbrt stays in its domain where the term is
+# discarded.
+@inline function _b88_channel(f::B88Exchange, ρσ, σσ)
+    thr = f.thresholds
+    t = _b88_term(f, _raise(ρσ, thr.density), _raise(σσ, thr.sigma_floor))
+    return ifelse(value(ρσ) <= thr.density, zero(t), t)
+end
+
+@inline _seed_scales(f::B88Exchange, k::Val, ρ::R, σ::R) where {R} = _exchange_seed_scales(f, k, ρ, σ)
+@inline _seed_scales(f::B88Exchange, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R} = _exchange_seed_scales(f, k, ρ, σ)
+
+"""
+    _b88_h(y)
+
+h(y) = sinh⁻¹(√y)/√y for y ≥ 0, with h(0) = 1, for a `Real` or a `Taylor` y. For a `Taylor` it is
+`compose(y, c, 1)` with c the normalized coefficients c_j = h⁽ʲ⁾(y₀)/j! at y₀ = value(y), from one
+of two forms selected by y₀ (both are computed):
+
+- y₀ ≤ y_s = `_B88_H_SWITCH`: the Maclaurin series h(y) = Σₖ aₖ yᵏ, aₖ = (−1)ᵏ(2k)!/(4ᵏ(k!)²(2k+1)),
+  shifted to y₀ and truncated at M + 1 terms per coefficient (`_b88_h_maclaurin`);
+- y₀ > y_s: c₀ and c₁ in closed form and the forward recurrence of the equation
+  4y(1 + y)h'' + (6 + 8y)h' + h = 0 (`_b88_h_recurrence`).
+"""
+@inline _b88_h(y::Real) = _b88_h_coefficients(y, Val(0))[1]
+
+@inline function _b88_h(y::Taylor{N, K, M, T}) where {N, K, M, T}
+    return compose(y, _b88_h_coefficients(value(y), Val(K)), one(T))
+end
+
+@inline function _b88_h_coefficients(y0::T, ::Val{K}) where {T, K}
+    small = _b88_h_maclaurin(y0, Val(K))
+    large = _b88_h_recurrence(y0, Val(K))
+    return ifelse(y0 <= convert(T, _B88_H_SWITCH), small, large)
+end
+
+# y_s, the switch between the two forms of `_b88_h`, and M(K) for K = 0, 1, …, 10, the terms beyond
+# the first of each Maclaurin coefficient in Float64 and Float32 (above K = 10 the order-10 value is
+# used). Both are measured by `test/scans/b88_h_switch.jl` against h in 2000-bit BigFloat at orders
+# 0 to 10. M(K) is the smallest number of terms at which the truncation of every c_j, j ≤ K, at
+# y₀ = y_s is at most eps/8 of |c_j|. The error of the forward recurrence grows as y₀ → 0 (h is its
+# minimal solution: relative to h's coefficients the error grows like ((1 + y₀)/y₀)ʲ), that of the
+# Maclaurin form as y₀ → 1 (its terms alternate in sign and cancel by about ((1 + y₀)/(1 − y₀))ʲ);
+# y_s is the candidate among 0.125, 0.25, 0.375, 0.5, 0.5625, 0.625 and 0.75 with the smallest
+# largest error at order 10. Measured at y_s = 0.625, the largest error of a coefficient in Float64
+# is 0.95 eps at order 0, 4.9 at 1, 19 at 2, 60 at 3, 2.6e4 at 9 (recurrence, at y₀ = 0.742) and
+# 1.1e5 at 10 (Maclaurin, at y₀ = y_s); in Float32 0.94, 6.0, 24, 80, 3.4e4 and 1.3e5. Every error
+# is at most 0.09 of the bound of the `_b88_h` test.
+const _B88_H_SWITCH = 0.625
+
+const _B88_H_TERMS_FLOAT64 = (64, 77, 88, 97, 106, 115, 124, 132, 140, 149, 157)
+const _B88_H_TERMS_FLOAT32 = (24, 35, 44, 52, 61, 69, 76, 84, 92, 100, 107)
+
+_b88_h_terms(::Type{Float64}, ::Val{K}) where {K} = _B88_H_TERMS_FLOAT64[min(K, 10) + 1]
+_b88_h_terms(::Type{Float32}, ::Val{K}) where {K} = _B88_H_TERMS_FLOAT32[min(K, 10) + 1]
+
+@inline _b88_h_maclaurin(y0::Union{Float32, Float64}, k::Val{K}) where {K} =
+    _b88_h_maclaurin(y0, k, Val(_b88_h_terms(typeof(y0), k)))
+
+# The Maclaurin coefficients a_k as exact rationals: a₀ = 1, a_k/a_{k−1} = −(2k − 1)²/(2k(2k + 1)).
+function _b88_h_rational_terms(n)
+    a = Vector{Rational{BigInt}}(undef, n + 1)
+    a[1] = 1
+    for k in 1:n
+        a[k + 1] = -a[k] * (2k - 1)^2 // (2k * (2k + 1))
+    end
+    return a
+end
+
+# c_j = Σ_{i=0}^{M} a_{j+i}·binomial(j + i, j)·y₀ⁱ for j = 0, …, K, each by Horner's rule; the
+# products a_{j+i}·binomial(j + i, j) are exact rationals rounded once to T.
+@generated function _b88_h_maclaurin(y0::T, ::Val{K}, ::Val{M}) where {T, K, M}
+    a = _b88_h_rational_terms(K + M)
+    w(j, i) = a[j + i + 1] * binomial(big(j + i), big(j))
+    lit(r) = isbitstype(T) ? T(r) : :($T($(numerator(r))) / $T($(denominator(r))))
+    cs = [:(evalpoly(y0, $(Expr(:tuple, (lit(w(j, i)) for i in 0:M)...)))) for j in 0:K]
+    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, cs...))
+end
+
+# The Maclaurin form in a type of runtime precision: each coefficient is summed until the next term
+# is below eps(T)/16 of the sum and the terms decrease (the terms alternate in sign and, for
+# y₀ ≤ y_s, decrease in magnitude after their first few). It is evaluated at min(y₀, y_s): above
+# y_s the series is not used, and at y₀ ≥ 1 it does not converge.
+function _b88_h_maclaurin(y0::T, ::Val{K}) where {T, K}
+    x = min(y0, convert(T, _B88_H_SWITCH))
+    return ntuple(Val(K + 1)) do jp
+        j = jp - 1
+        s, a, b, p = zero(T), one(T), one(T), one(T)
+        for k in 1:j
+            a *= -T(2k - 1)^2 / (T(2k) * T(2k + 1))
+        end
+        i = 0
+        while true
+            t = a * b * p
+            s += t
+            i += 1
+            k = j + i
+            a *= -T(2k - 1)^2 / (T(2k) * T(2k + 1))
+            b *= T(k) / T(i)
+            p *= x
+            next = a * b * p
+            i > 4 && abs(next) <= eps(T) / 16 * abs(s) && abs(next) <= abs(t) && break
+        end
+        s
+    end
+end
+
+# c₀ = log1p(t + y₀/(1 + √(1 + y₀)))/t with t = √y₀, c₁ = ((1 + y₀)^(−1/2) − c₀)/(2y₀), and for
+# j ≥ 0 the forward recurrence of 4y(1 + y)h'' + (6 + 8y)h' + h = 0 at y₀:
+# 4y₀(1 + y₀)(j + 1)(j + 2)·c_{j+2} = −(j + 1)(4j(1 + 2y₀) + 6 + 8y₀)·c_{j+1} − (2j + 1)²·c_j.
+@generated function _b88_h_recurrence(y0::T, ::Val{K}) where {T, K}
+    c = [Symbol(:c, j) for j in 0:K]
+    body = Expr(:block, Expr(:meta, :inline))
+    push!(
+        body.args, quote
+            t = fast_sqrt(y0)
+            r = fast_sqrt(1 + y0)
+            $(c[1]) = fast_log1p(t + y0 / (1 + r)) / t
+        end
+    )
+    K >= 1 && push!(body.args, :($(c[2]) = (inv(r) - $(c[1])) / (2 * y0)))
+    K >= 2 && push!(body.args, :(d = 4 * y0 * (1 + y0)))
+    for j in 0:(K - 2)
+        push!(
+            body.args,
+            :($(c[j + 3]) = (-$(T(j + 1)) * ($(T(4j)) * (1 + 2 * y0) + 6 + 8 * y0) * $(c[j + 2]) - $(T((2j + 1)^2)) * $(c[j + 1])) / ($(T((j + 1) * (j + 2))) * d))
+        )
+    end
+    push!(body.args, Expr(:tuple, c...))
+    return body
+end
+
+# Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
+# stays within its bound (at most 0.072 of it) up to n_max = 2^45 and each order's s²_max. Order 3
+# accepts s² up to 2^127, the limit of its evaluation in Float64, and there y = x_σ² overflows in
+# Float32: at (n_α, n_β) = (1.33e-15, 4.44e-16), σ_αα = 1.11 (s_α² near 2^126) e is NaN. Orders 3
+# and above are evaluated in Float64.
+_float32_max_order(::Type{<:B88Exchange}) = 2
+
+"""
+    _b88_x_s2_max(R, Val(K))
+
+s²_max(R, K), the largest PBE reduced gradient s_σ² of a channel (restricted: s²) that `b88_x`
+accepts at order `K` in the type `R`, a power of two: `2^_B88_X_S2_EXPONENT_FLOAT32[K + 1]` in
+Float32, `2^_B88_X_S2_EXPONENT_FLOAT64[K + 1]` in Float64 and the other types. Each is measured by
+`test/scans/gga_domain.jl` as the largest power of two at which every output at order `K` is
+within the bound of the tests against BigFloat (per entry against the largest normalized Taylor
+coefficient of its order) at every power of two up to it, restricted, and at every eighth power of
+two over four polarized splits, at densities from 2.5e-15 to n_max. Float32 above
+`_float32_max_order` is evaluated in Float64. At orders 1 to 10 in Float64 each limit is 1 to 4
+powers of two above the largest s² at which the coefficient c_K ≈ h(y₀)·y₀^(−K) of `_b88_h` is at
+least floatmin (2^680, 405, 287, 222, 180, 151, 130, 114, 101, 91; `gga_domain.jl underflow`):
+above it c_K is subnormal and loses its accuracy. At order 0 the limit 2^1018 is the largest at
+which y = 4(6π²)^(2/3)·s² is finite. Orders above 10 are not measured and take the order-10 value.
+"""
+_b88_x_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _B88_X_S2_EXPONENT_FLOAT64[min(K, 10) + 1])
+_b88_x_s2_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, _B88_X_S2_EXPONENT_FLOAT32[min(K, 10) + 1])
+
+const _B88_X_S2_EXPONENT_FLOAT32 = (122, 85, 48, 127, 127, 127, 127, 127, 116, 103, 92)
+const _B88_X_S2_EXPONENT_FLOAT64 = (1018, 684, 408, 289, 223, 181, 153, 131, 115, 102, 92)
+
+_exchange_s2_max(::B88Exchange, ::Type{R}, k::Val) where {R} = _b88_x_s2_max(R, k)
+_check_gga_domain(f::B88Exchange, k::Val, ρ::Real, σ::Real) = _check_exchange_domain(f, k, ρ, σ)
+_check_gga_domain(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _check_exchange_domain(f, k, ρ, σ)
+@inline _gga_domain_ok(f::B88Exchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_ok(f, k, ρ, σ)
+@inline _gga_domain_ok(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_ok(f, k, ρ, σ)

@@ -101,21 +101,32 @@ end
     return ifelse(value(ρσ) <= thr.density, zero(t), t)
 end
 
-# Restricted, σ is seeded at max(|σ|, r, m) with r = 4(3π²)^(2/3)·n_r^(8/3) at the raised density
-# n_r = max(n, n_thr), the σ at which s is 1, as each channel is seeded polarized. It equals the
-# default, at max(n, m), wherever the point is not cut off (n/2 > n_thr), and its cube root is that
-# of the energy at n_r.
-@inline function _seed_scales(f::PBEExchange, ::Val{K}, ρ::R, σ::R) where {K, R}
+@inline _seed_scales(f::PBEExchange, k::Val, ρ::R, σ::R) where {R} = _exchange_seed_scales(f, k, ρ, σ)
+@inline _seed_scales(f::PBEExchange, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R} = _exchange_seed_scales(f, k, ρ, σ)
+
+"""
+    _exchange_seed_scales(f, Val(K), ρ, σ)
+
+The seed scales of a GGA exchange `f` whose energy is a sum of per-channel terms in the channel
+density and the reduced gradient s_σ, each channel cut off at or below n_thr.
+
+Restricted, σ is seeded at max(|σ|, r, m) with r = 4(3π²)^(2/3)·n_r^(8/3) at the raised density
+n_r = max(n, n_thr), the σ at which s is 1, as each channel is seeded polarized. It equals the
+default, at max(n, m), wherever the point is not cut off (n/2 > n_thr), and its cube root is that
+of the energy at n_r.
+
+Polarized, each channel is seeded at its own scales: the density at max(|n_σ|, n_thr, m) and σ_σσ
+at max(|σ_σσ|, r, m) with r = 4(6π²)^(2/3)·n_σr^(8/3) at the raised channel n_σr = max(n_σ, n_thr),
+the σ at which that channel's s is 1. e does not depend on σ_αβ, so its scale only needs to be
+normal.
+"""
+@inline function _exchange_seed_scales(f::AbstractGGA, ::Val{K}, ρ::R, σ::R) where {K, R}
     m = _seed_minimum(R)
     t = convert(R, f.thresholds.density)
     return (_density_seed(f, ρ, m), max(abs(σ), _pbe_x_c3(R) * _pow8(fast_cbrt(max(ρ, t))), m))
 end
 
-# Each channel is seeded at its own scales: the density at max(|n_σ|, n_thr, m) and σ_σσ at
-# max(|σ_σσ|, r, m) with r = 4(6π²)^(2/3)·n_σr^(8/3) at the raised channel n_σr = max(n_σ, n_thr),
-# the σ at which that channel's s is 1. e does not depend on σ_αβ, so its scale only needs to be
-# normal.
-@inline function _seed_scales(f::PBEExchange, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R}
+@inline function _exchange_seed_scales(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R}
     m = _seed_minimum(R)
     t = convert(R, f.thresholds.density)
     c = _pbe_x_c6(R)
@@ -151,39 +162,47 @@ _pbe_x_s2_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, _PBE_X_S2_EXPO
 const _PBE_X_S2_EXPONENT_FLOAT32 = (127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127)
 const _PBE_X_S2_EXPONENT_FLOAT64 = (1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023)
 
-function _check_gga_domain(f::PBEExchange, ::Val{K}, ρ::Real, σ::Real) where {K}
+_check_gga_domain(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _check_exchange_domain(f, k, ρ, σ)
+_check_gga_domain(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _check_exchange_domain(f, k, ρ, σ)
+@inline _gga_domain_ok(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_ok(f, k, ρ, σ)
+@inline _gga_domain_ok(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_ok(f, k, ρ, σ)
+_exchange_s2_max(::PBEExchange, ::Type{R}, k::Val) where {R} = _pbe_x_s2_max(R, k)
+
+# The domain check and predicate of a per-channel GGA exchange: n_max of `_gga_density_max(f, …)` and
+# s²_max of `_exchange_s2_max(f, …)` for each channel above n_thr (restricted: n/2 > n_thr).
+function _check_exchange_domain(f::AbstractGGA, ::Val{K}, ρ::Real, σ::Real) where {K}
     R = _domain_type(f, (ρ, σ))
     n = convert(R, ρ)
-    _check_gga_density_max(Val(K), n)
+    _check_gga_density_max(f, Val(K), n)
     n / 2 > f.thresholds.density || return nothing
-    _check_reduced_gradient(:s², _pbe_x_s2(n, convert(R, σ), _pbe_x_c3(R)), _pbe_x_s2_max(R, Val(K)), Val(K))
+    _check_reduced_gradient(:s², _pbe_x_s2(n, convert(R, σ), _pbe_x_c3(R)), _exchange_s2_max(f, R, Val(K)), Val(K))
     return nothing
 end
 
-function _check_gga_domain(f::PBEExchange, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+function _check_exchange_domain(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
     R = _domain_type(f, (ρ..., σ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
-    _check_gga_density_max(Val(K), a + b)
-    c, m, t = _pbe_x_c6(R), _pbe_x_s2_max(R, Val(K)), f.thresholds.density
+    _check_gga_density_max(f, Val(K), a + b)
+    c, m, t = _pbe_x_c6(R), _exchange_s2_max(f, R, Val(K)), f.thresholds.density
     a > t && _check_reduced_gradient(:s²_α, _pbe_x_s2(a, convert(R, σ[1]), c), m, Val(K))
     b > t && _check_reduced_gradient(:s²_β, _pbe_x_s2(b, convert(R, σ[3]), c), m, Val(K))
     return nothing
 end
 
-@inline function _gga_domain_ok(f::PBEExchange, ::Val{K}, ρ::Real, σ::Real) where {K}
+@inline function _exchange_domain_ok(f::AbstractGGA, ::Val{K}, ρ::Real, σ::Real) where {K}
     R = _domain_type(f, (ρ, σ))
     n = convert(R, ρ)
     s2 = _pbe_x_s2_unchecked(n, convert(R, σ), _pbe_x_c3(R))
-    return !(n > _gga_density_max(R, Val(K))) & (!(n / 2 > f.thresholds.density) | !(s2 > _pbe_x_s2_max(R, Val(K))))
+    return !(n > _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | !(s2 > _exchange_s2_max(f, R, Val(K))))
 end
 
-@inline function _gga_domain_ok(f::PBEExchange, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+@inline function _exchange_domain_ok(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
     R = _domain_type(f, (ρ..., σ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
-    c, m, t = _pbe_x_c6(R), _pbe_x_s2_max(R, Val(K)), f.thresholds.density
+    c, m, t = _pbe_x_c6(R), _exchange_s2_max(f, R, Val(K)), f.thresholds.density
     oka = !(a > t) | !(_pbe_x_s2_unchecked(a, convert(R, σ[1]), c) > m)
     okb = !(b > t) | !(_pbe_x_s2_unchecked(b, convert(R, σ[3]), c) > m)
-    return !(a + b > _gga_density_max(R, Val(K))) & oka & okb
+    return !(a + b > _gga_density_max(f, R, Val(K))) & oka & okb
 end
 
 # s² = σ/(c·n^(8/3)) as (√σ/(√c·n^(4/3)))², for a density above n_thr.

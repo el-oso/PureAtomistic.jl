@@ -8,7 +8,7 @@ it over arrays of points; [`XC`](@ref) sums weighted functionals.
 """
 module PureXC
 
-using PureTaylor: PureTaylor, Taylor, derivatives, fast_atan, fast_cbrt, fast_exp, fast_expm1, fast_invcbrt, fast_log, fast_log1p, fast_sqrt, power_series, substitute, value, variable
+using PureTaylor: PureTaylor, Taylor, compose, derivatives, fast_atan, fast_cbrt, fast_exp, fast_expm1, fast_invcbrt, fast_log, fast_log1p, fast_sqrt, power_series, substitute, value, variable
 using StrictMode: @strict_exempt, @strict_policy
 using TypeContracts: @contract, Self
 
@@ -59,14 +59,15 @@ include("lda/vwn.jl")
 include("lda/zeta_lda.jl")
 include("gga/pbe_x.jl")
 include("gga/pbe_c.jl")
+include("gga/b88_x.jl")
 include("array.jl")
 include("composite.jl")
 include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, zk
-export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c
-public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation
+export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x
+public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation, B88Exchange
 
 # Last statement: the policy checks the methods defined above it.
 @strict_policy (:typestable, :noalloc)
