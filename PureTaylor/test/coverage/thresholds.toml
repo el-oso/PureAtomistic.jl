@@ -5,7 +5,7 @@
 # never record a count.
 "src/PureTaylor.jl" = 1.00
 "src/arith.jl" = 1.00
-"src/fast.jl" = 0.89
+"src/fast.jl" = 0.92
 "src/indices.jl" = 1.00
 "src/loops.jl" = 1.00
 "src/substitute.jl" = 1.00

@@ -14,7 +14,7 @@ PureXC = {path = "../.."}
 Libxc = "0.3.27"
 Libxc_jll = "=7.0.0"
 Printf = "1"
-PureTaylor = "0.1"
+PureTaylor = "0.2"
 PureXC = "0.1"
 Test = "1"
 julia = "1.13"
