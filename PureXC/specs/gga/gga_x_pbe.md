@@ -110,7 +110,7 @@ functional. Applied as follows (application checked against Libxc, see below):
 - Rule 1 and 2: unpolarized zk = 0 for n ∈ {0.999, 1.0, 1.001, 1.999, 2.0} × 1e-15 and
   zk = −9.3152e-6 at n = 2.001e-15 (σ = 0). Polarized (n_α, n_β) = (0.01, 0), (0.01, 5e-16)
   and (0.01, 1e-15) with σ = (1e-3, 0, 0) give identical outputs (zk = −0.27975390539018097,
-  vrho_β ≈ 7e-17, vsigma_ββ = 0). Each channel density below n_thr is first raised to n_thr.
+  vrho_β = 7.005159878819278e-17, vsigma_ββ = 0): a channel with n_σ ≤ n_thr contributes zero, as rule 2 states. It is not evaluated at n_thr: at (0.01, 1.0000001e-15), the first density above the threshold, Libxc gives vrho_β = −1.2359569296942504e-5 and vsigma_ββ = −3.327681789548987e17.
 - Rule 3: unpolarized n = 3e-15 with σ ∈ {0, 0.5, 1.0} × σ_thr² gives identical outputs
   (zk = −1.0655121955534234e-5, vsigma = −9.78023690313513e16); 1.5 σ_thr² gives a different
   zk. The same holds per channel in the polarized case. The reported vsigma at a raised σ
