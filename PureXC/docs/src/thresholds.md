@@ -36,8 +36,10 @@ rule cuts a point off, every output is an exact zero.
 2. Otherwise, polarized, each channel is raised to max(n_σ, n_thr) before r_s and ζ are formed.
    Every derivative is that of n_r·ε_c at the raised densities, with n_r the sum of the raised
    channels; the energy is e = n·ε_c with the caller's n, so that e/n is Libxc's zk.
-3. In f(ζ), a factor (1 ± ζ)^(4/3) with 1 ± ζ < ε_ζ (strict, on the rounded ζ) is replaced by the
-   constant ε_ζ^(4/3).
+3. 1 + ζ and 1 − ζ are formed from the raised channels as u₊ = 2n_α/n_r and u₋ = 2n_β/n_r, not
+   from a rounded ζ. In f(ζ), a factor (1 ± ζ)^(4/3) with u± < ε_ζ (strict) is replaced by the
+   constant ε_ζ^(4/3), and 1 − ζ⁴ is formed as (1 − ζ)(1 + ζ)(1 + ζ²). Libxc decides on the
+   rounded ζ, so near the switch PureXC differs from it by design.
 
 ### `pbe_x`
 
@@ -54,8 +56,8 @@ rule cuts a point off, every output is an exact zero.
 2. Otherwise, polarized, each channel is raised to max(n_σ, n_thr) before r_s, ζ and φ are formed,
    with derivatives and energy as in rule 2 of `lda_c_pw`.
 3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²).
-4. In f(ζ) and φ(ζ), a factor (1 ± ζ)^p with 1 ± ζ < ε_ζ (strict, on the rounded ζ) is replaced by
-   the constant ε_ζ^p.
+4. In f(ζ) and φ(ζ), 1 ± ζ are u± of the raised channels, as in rule 3 of `lda_c_pw`, and a factor
+   (1 ± ζ)^p with u± < ε_ζ (strict) is replaced by the constant ε_ζ^p.
 5. Polarized, the total σαα + 2σαβ + σββ is raised to σ_thr². It falls below it only by rounding.
    This rule is PureXC's own and not checked against Libxc.
 

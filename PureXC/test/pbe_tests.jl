@@ -218,34 +218,22 @@
         return error_eps(got, want, nrm, lay, sc, T; less = [SENSITIVITY_C .* Δ[k] .* nrm[k] for k in eachindex(nrm)], bound = allow)
     end
 
-    # κ_ζ = 2/(1 − |ζ|) at the raised channels where pbe_c keeps the factors (1 ± ζ)^p of the smaller
-    # channel (rule 4 replaces them below ε_ζ), and 0 otherwise: 1 ± ζ is formed from ζ (spec
-    # lda_c_pw, section 8), so its relative error is of order eps·κ_ζ.
-    function zeta_conditioning(f, ρ)
-        f isa PureXC.PBECorrelation && ρ isa Tuple || return 0.0
-        t = f.thresholds.density
-        a, b = map(x -> big(max(x, t)), ρ)
-        ζ = (a - b) / (a + b)
-        min(1 + ζ, 1 - ζ) < f.thresholds.zeta && return 0.0
-        return Float64((a + b) / min(a, b))
-    end
-
     # The bound of a point of the orders-0-to-10 items and of the t²_max scan
     # (`test/scans/pbe_c_t2_max.jl`), in eps of the order scale. Above order 3 each bound is of kind
     # (c), about 10 times the largest error that `test/scans/point_bounds.jl` measures over every
     # point it covers: the points of "PBE functionals at orders 0 to 10" and of "polarized pbe_c at
     # orders 7 to 10, every point", and the rows of the t² scan up to each order's limit, for pbe_x
     # and pbe_c, restricted and polarized. The error is that of `point_error` (for pbe_c reduced by
-    # its sensitivity, as the comparison with the bound takes it), less 8κ_ζ for pbe_c:
+    # its sensitivity, as the comparison with the bound takes it). 1 ± ζ is formed from the channels
+    # (spec gga_c_pbe, section 7, rule 4), so near full polarization it adds no conditioning:
     # - Float32 above `_float32_max_order`, evaluated in Float64 and rounded (orders 4 to 10): 5,
     #   measured at most 0.50 (polarized pbe_c, K = 4; pbe_x 0.47);
     # - K ≤ 3: `bound_b`, bound (b);
     # - 4 ≤ K ≤ 7: 300, measured at most 29.9 (polarized pbe_x, K = 6; pbe_c 20.5);
-    # - K ≥ 8: 700, measured at most 69.8 (restricted pbe_c, K = 10; pbe_x 40.2);
-    # - pbe_c where the factors (1 ± ζ)^p of the smaller channel are kept: plus 8κ_ζ, as for PW92.
+    # - K ≥ 8: 700, measured at most 69.8 (restricted pbe_c, K = 10; pbe_x 40.2).
     function point_bound(f, ρ, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return 5.0
-        return (K <= 3 ? bound_b(f) : K <= 7 ? 300.0 : 700.0) + 8 * zeta_conditioning(f, ρ)
+        return K <= 3 ? bound_b(f) : K <= 7 ? 300.0 : 700.0
     end
 
     # σ at the reduced gradient g (s² or t²), from the exact values, rounded to T. Polarized pbe_c
@@ -259,7 +247,7 @@
         t = big(f.thresholds.density)
         ρ isa Tuple || return T(g * PureXC._pbe_t_scale(max(big(ρ), t), big(1.0)))
         a, b = max(big(ρ[1]), t), max(big(ρ[2]), t)
-        s = g * PureXC._pbe_t_scale(a + b, PureXC._pbe_phi((a - b) / (a + b), big(f.thresholds.zeta))) / 4
+        s = g * PureXC._pbe_t_scale(a + b, PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., big(f.thresholds.zeta))) / 4
         return (T(s), T(s), T(s))
     end
 
@@ -296,7 +284,7 @@
                 b = point_bound(f, ρ, T, K)
                 e = point_error(f, K, ρ, σ; allow = b)
                 test(e, b)
-                worst = max(worst, e - 8 * zeta_conditioning(f, ρ))
+                worst = max(worst, e)
             end
         end
         return worst
@@ -478,26 +466,37 @@ end
     @test isfinite(small) && abs(small) < 1
     @test abs(large) > 100
     # Oracle: Base cbrt. Bound (b): fast_cbrt within 2 ulps, squared and summed, 8 roundings of eps/2.
-    @test abs(PureXC._pbe_phi(1.0, eps()) - (cbrt(2.0)^2 + cbrt(eps())^2) / 2) <= 4 * eps()
+    @test abs(PureXC._pbe_phi(1.0, 2.0, 0.0, eps()) - (cbrt(2.0)^2 + cbrt(eps())^2) / 2) <= 4 * eps()
 end
 
-# Rule 4 is strict on the rounded 1 − ζ, with ζ formed from the channels raised to n_thr = 1e-12: at
-# (8000, 0) the rounded 1 − ζ equals ε_ζ and the factors are kept, so v2rho2_ββ is large; at
-# (1e5, 0) it rounds to 0 and they are replaced, so v2rho2_ββ is moderate. Only the qualitative
-# effect is checked, as above.
-@testitem "pbe_c ζ-factor at the rounded 1 − ζ = ε_ζ" begin
+# Rule 4 is decided on u₋ = 2n_β/n_r of the channels raised to n_thr = 1e-12, not on the rounded
+# 1 − ζ (review focus 1): with n_β = 0 raised, u₋ is above ε_ζ at n_α = 9007 (factors kept, so
+# v2rho2_ββ is large) and below it at 9008 (replaced, so v2rho2_ββ is moderate), while the rounded
+# 1 − ζ is 2ε_ζ at both; exact: the values of the spec, formed by the same two roundings. Each u₋
+# is 2e-5 relative from ε_ζ, far from the few ulps within which the rounded u₋ and the exact one
+# can fall on different sides. Every entry at orders 0 to 3, at σ = (1e-3, 0, 0), is finite and
+# within the per-entry bound (`entries_ok`, 1e-6 relative, the user's floor) of `exact_spec`,
+# which applies the same rule in BigFloat.
+@testitem "pbe_c ζ-factor decided on the channels" setup = [PerEntry] begin
     using PureTaylor: variable, derivatives
+    using .PerEntry: entries_ok
     f = pbe_c()
     t = f.thresholds.density
-    ζ(a) = (a - t) / (a + t)
-    @test 1 - ζ(8000.0) == f.thresholds.zeta
-    @test iszero(1 - ζ(1.0e5))
-    @test abs(xc_derivatives(f, Val(2), (8000.0, 0.0), (1.0, 0.0, 0.0)).v2rho2[3]) > 100
-    small = xc_derivatives(f, Val(2), (1.0e5, 0.0), (1.0, 0.0, 0.0)).v2rho2[3]
+    ε = f.thresholds.zeta
+    @test 1 - (9007.0 - t) / (9007.0 + t) == 1 - (9008.0 - t) / (9008.0 + t) == 4.440892098500626e-16
+    @test 2t / (9007.0 + t) == 2.220495170423004e-16 > ε
+    @test 2t / (9008.0 + t) == 2.2202486678507988e-16 < ε
+    σ = (1.0e-3, 0.0, 0.0)
+    @test abs(xc_derivatives(f, Val(2), (9007.0, 0.0), σ).v2rho2[3]) > 100
+    small = xc_derivatives(f, Val(2), (9008.0, 0.0), σ).v2rho2[3]
     @test isfinite(small) && abs(small) < 1
+    for a in (9007.0, 9008.0), K in 0:3
+        r = xc_derivatives(f, Val(K), (a, 0.0), σ)
+        @test all(x -> all(isfinite, x), values(r))
+        @test entries_ok(f, Val(K), (a, 0.0), σ; got = r)
+    end
     # The factor (1 + x)^(2/3) of φ alone: its series is kept at 1 + x = ε_ζ and replaced by a
     # constant below (rule 4, strict). Exact: a zero derivative.
-    ε = f.thresholds.zeta
     kept = PureXC._pbe_pow23(variable(Val(1), Val(1), Val(1), ε), ε)
     gone = PureXC._pbe_pow23(variable(Val(1), Val(1), Val(1), prevfloat(ε)), ε)
     @test !iszero(derivatives(kept, (1.0,))[2])
@@ -701,16 +700,15 @@ end
 #   sum, the constant factor and the scaling of `derivatives`: 4), 440; 5 univariate functions
 #   (x^(4/3), x^(−4/3), the inverses of 1 + x, σ and 1 + w), 5·3·20 = 300, and their kernels, 20.
 #   N = 760.
-# c = 1. Where pbe_c keeps the factors (1 ± ζ)^p of the smaller channel the bound adds 8κ_ζ,
-# κ_ζ = 2/(1 − |ζ|), the conditioning of 1 ± ζ formed from ζ (spec lda_c_pw, section 8), as for PW92.
-# Largest measured at the points without the 8κ_ζ term: pbe_x 13, pbe_c 12.
+# c = 1. 1 ± ζ is formed from the channels (spec gga_c_pbe, section 7, rule 4), so near full
+# polarization it adds no conditioning. Largest measured: pbe_x 17.7, pbe_c 29.6.
 @testitem "PBE functionals agree with BigFloat" setup = [PBEReference] begin
-    using .PBEReference: GRID_RESTRICTED, GRID_POLARIZED, point_error, zeta_conditioning, bound_b
+    using .PBEReference: GRID_RESTRICTED, GRID_POLARIZED, point_error, bound_b
     worst = Dict(pbe_x => Ref(0.0), pbe_c => Ref(0.0))
     for build in (pbe_x, pbe_c)
         f = build()
         for (ρ, σ) in Iterators.flatten((GRID_RESTRICTED, GRID_POLARIZED))
-            b = bound_b(f) + 8 * zeta_conditioning(f, ρ)
+            b = bound_b(f)
             err = point_error(f, 3, ρ, σ; allow = b)
             worst[build][] = max(worst[build][], err)
             @test err <= b
@@ -724,7 +722,7 @@ end
 # outputs are within the bound of "PBE functionals agree with BigFloat" (orders 0 to 3; higher orders
 # are in "PBE functionals at orders 0 to 10"); above it the input is a caller error.
 @testitem "PBE domain limits" setup = [PBEReference] begin
-    using .PBEReference: point_error, zeta_conditioning, bound_b
+    using .PBEReference: point_error, bound_b
     @test PureXC._gga_density_max(Float64, Val(3)) == 2.0^381
     @test PureXC._gga_density_max(Float32, Val(3)) == 2.0f0^45
     @test PureXC._gga_density_max(BigFloat, Val(7)) == big(2.0)^381
@@ -750,7 +748,7 @@ end
                 (nmax, g1), ((h, h), (g2, g2, g2)),
             )
             for (ρ, σ) in cases
-                b = bound_b(f) + 8 * zeta_conditioning(f, ρ)
+                b = bound_b(f)
                 @test point_error(f, K, ρ, σ; allow = b) <= b
             end
             for (ρ, σ) in ((nextfloat(nmax), zero(T)), ((nmax, nmax), (zero(T), zero(T), zero(T))), (floatmax(T), zero(T)))
@@ -959,7 +957,7 @@ end
         n = a + b
         ζ = (a - b) / n
         φ = (pow23(1 + ζ, t.zeta) + pow23(1 - ζ, t.zeta)) / 2
-        ε = PureXC._pw92_eps(p.f.pw, rs(n), ζ, t.zeta)
+        ε = PureXC._pw92_eps(p.f.pw, rs(n), ζ, value(1 + ζ), value(1 - ζ), t.zeta)
         w = ε + H(p.f, n, φ, g, ε)
         return PureXC._with_value(n * w, (value(ρ[1]) + value(ρ[2])) * value(w))
     end
@@ -1006,7 +1004,7 @@ end
             for ζ in (0.3, -0.9)
                 ρ = (n * (1 + ζ) / 2, n * (1 - ζ) / 2)
                 a, b = big.(ρ)
-                φ = PureXC._pbe_phi((a - b) / (a + b), fb.thresholds.zeta)
+                φ = PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., fb.thresholds.zeta)
                 s = Float64(big(t2) * PureXC._pbe_t_scale(a + b, φ) / 4)
                 @test compare(f, plain, ρ, (s, s, s)) <= 1.0e4
             end
@@ -1034,12 +1032,13 @@ end
         fb = PureXC.PBECorrelation{BigFloat}(big(f0.β), big(f0.γ), big(B), pw, big_thresholds(f0.thresholds))
         εζ = fb.thresholds.zeta
         nb = big(n)
-        st = PureXC._pbe_t_scale(nb, PureXC._pbe_phi(big(ζ), εζ))
+        up, um = 1 + big(ζ), 1 - big(ζ)
+        st = PureXC._pbe_t_scale(nb, PureXC._pbe_phi(big(ζ), up, um, εζ))
         nv = variable(Val(3), Val(3), Val(1), nb, nb)
         zv = variable(Val(3), Val(3), Val(2), big(ζ))
         gv = variable(Val(3), Val(3), Val(3), big(t2) * st, st)
-        ε = PureXC._pw92_eps(pw, PureXC._seitz_radius(nv), zv, εζ)
-        H, D, ylarge = PureXC._pbe_H(fb, nv, PureXC._pbe_phi(zv, εζ), gv, ε)
+        ε = PureXC._pw92_eps(pw, PureXC._seitz_radius(nv), zv, up, um, εζ)
+        H, D, ylarge = PureXC._pbe_H(fb, nv, PureXC._pbe_phi(zv, up, um, εζ), gv, ε)
         scale = max(maximum(abs, ε.c), maximum(abs, H.c))
         err = Float64(maximum(abs, (D - (ε + H)).c) / (scale * eps(BigFloat)))
         worst[ylarge] = max(worst[ylarge], err)
@@ -1084,12 +1083,12 @@ end
 @testitem "pbe_c: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, stored_entry, agrees, control_inputs
     f = pbe_c()
-    # 1 − ζ formed from the rounded ζ, in φ(ζ) and in the PW92 part.
+    # Near full polarization, 1 ± ζ formed from the channels in φ(ζ) and in the PW92 part.
     x1 = ((2.147483647999939e9, 6.109619140625e-5), (1.152921504606847e18, 0.0, 0.0))
-    @test_broken entries_ok(f, Val(3), x1...)
+    @test entries_ok(f, Val(3), x1...)
     @test agrees(1691944.7394415943, exact_entry(f, Val(3), x1, :v3rho3, 4), 17)
     x2 = ((1.4204504251974006e64, 1.4204504251974006e50), (3.7388426568391437e142, 4.027546160232613e123, 1.7354170326619704e105))
-    @test_broken entries_ok(f, Val(4), x2...)
+    @test entries_ok(f, Val(4), x2...)
     @test agrees(2.0859234755005916e-186, exact_entry(f, Val(4), x2, :v4rho4, 3), 17)
     # Cancellation in the chain rule of rule 4 (the replaced ζ factor) at large n.
     x3 = ((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0))
@@ -1108,9 +1107,9 @@ end
     @test agrees(1.0487641950622817e31, stored_entry(g, Val(3), x4, :v3sigma3), 17)
     @test agrees(-2165865839.3807268, stored_entry(g, Val(3), x4, :v2sigma2), 17)
     @test_broken entries_ok(g, Val(3), (2.25f-12, 7.5f-13), (8.585868f-21, 1.4560541f-21, 9.87713f-22))
-    # 1 − ζ formed from the rounded ζ, in Float32: the error grows as eps/(1 − |ζ|).
+    # Near full polarization in Float32.
     x5 = ((1.0f0, 1.0f-4), (0.0f0, 0.0f0, 0.0f0))
-    @test_broken entries_ok(g, Val(3), x5...)
+    @test entries_ok(g, Val(3), x5...)
     @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
     @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
     # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64, every

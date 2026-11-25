@@ -73,18 +73,20 @@ _float32_max_order(::Type{<:PBECorrelation}) = 3
 # π/(16(3π²)^(1/3)): t² = c·σ/(φ² n^(7/3)) of (E1).
 @inline _pbe_c_t2_coefficient(::Type{R}) where {R} = convert(R, π) / (16 * cbrt(3 * convert(R, π)^2))
 
-# (1 + x)^(2/3) for φ, or the constant ε_ζ^(2/3) with no series part where the rounded 1 + x < ε_ζ
-# (rule 4, strict: at 1 + x == ε_ζ the factor is kept). The argument is raised to ε_ζ first so
-# that fast_cbrt stays in its domain where the result is discarded.
+# (1 + x)^(2/3) for φ, or the constant ε_ζ^(2/3) with no series part where the value of 1 + x, a
+# u± of `_zeta_parts`, is below ε_ζ (rule 4, strict: at u± == ε_ζ the factor is kept). The argument
+# is raised to ε_ζ first so that fast_cbrt stays in its domain where the result is discarded.
 @inline function _pbe_pow23(y, εζ)
     x = _raise(y, εζ)
     t = _pow23(x)
     return ifelse(value(y) < εζ, zero(t) + _pow23(εζ), t)
 end
 
-# φ(ζ) = [(1 + ζ)^(2/3) + (1 − ζ)^(2/3)]/2 of (E1), with rule 4.
-@inline function _pbe_phi(ζ, εζ)
-    return (_pbe_pow23(1 + ζ, εζ) + _pbe_pow23(1 - ζ, εζ)) / 2
+# φ(ζ) = [(1 + ζ)^(2/3) + (1 − ζ)^(2/3)]/2 of (E1), with 1 ± ζ of `_zeta_factors` (values `up` and
+# `um` formed from the channels) and rule 4.
+@inline function _pbe_phi(ζ, up, um, εζ)
+    p, m = _zeta_factors(ζ, up, um)
+    return (_pbe_pow23(p, εζ) + _pbe_pow23(m, εζ)) / 2
 end
 
 # H of (E2) at the density n, the spin factor φ, the total σ and ε_c, with A of (E3), as
@@ -203,7 +205,7 @@ end
 # n_r(ε_c + H) at the raised densities. The value is n(ε_c + H) with the caller's n = n_α + n_β.
 # ε_c + H is expanded in its own variables (n, ζ, σ), seeded at the scales max(n_r, m), 1 and the
 # t-scale, with m of `_seed_minimum`, and composed with the series of n_r, ζ and the total σ in
-# the input variables.
+# the input variables. 1 ± ζ take their values u± from the channels (rule 4).
 @inline _energy_density(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +)
 
 @inline function _pbe_c_energy(f::PBECorrelation, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}, σ::NTuple{3, Taylor{N, K}}, combine::C, adjust::A = identity) where {N, K, C, A}
@@ -211,17 +213,18 @@ end
     a = _raise(ρ[1], thr.density)
     b = _raise(ρ[2], thr.density)
     nr = a + b
-    ζ = (a - b) / nr
+    ζ, up, um = _zeta_parts(a, b)
     gt = _raise(_raise(σ[1], thr.sigma_floor) + 2 * σ[2] + _raise(σ[3], thr.sigma_floor), thr.sigma_floor)
     R = typeof(value(nr))
     εζ = convert(R, thr.zeta)
+    up₀, um₀ = value(up), value(um)
     sn = max(value(nr), _seed_minimum(R))
-    st = _pbe_t_scale(value(nr), value(_pbe_phi(value(ζ), εζ)))
+    st = _pbe_t_scale(value(nr), _pbe_phi(value(ζ), up₀, um₀, εζ))
     n = variable(Val(3), Val(K), Val(1), sn, sn)
     z = variable(Val(3), Val(K), Val(2), value(ζ))
     g = variable(Val(3), Val(K), Val(3), value(gt), st)
-    ε = adjust(_pw92_eps(f.pw, _seitz_radius(n), z, εζ))
-    w = _pbe_combine(combine, ε, _pbe_H(f, n, _pbe_phi(z, εζ), g, ε))
+    ε = adjust(_pw92_eps(f.pw, _seitz_radius(n), z, up₀, um₀, εζ))
+    w = _pbe_combine(combine, ε, _pbe_H(f, n, _pbe_phi(z, up₀, um₀, εζ), g, ε))
     e = substitute(n * w, (nr / sn, ζ, gt / st))
     return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(w))
 end
@@ -240,7 +243,7 @@ end
     a, b = max(ρ[1], t), max(ρ[2], t)
     n = a + b
     s = max(n, _seed_minimum(R))
-    st = _pbe_t_scale(n, _pbe_phi((a - b) / n, convert(R, f.thresholds.zeta)))
+    st = _pbe_t_scale(n, _pbe_phi(_zeta_parts(a, b)..., convert(R, f.thresholds.zeta)))
     return (s, s, st, st, st)
 end
 
@@ -284,7 +287,7 @@ function _check_gga_domain(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ:
     a + b < thr.density && return nothing
     ar, br = max(a, thr.density), max(b, thr.density)
     n = ar + br
-    φ = _pbe_phi((ar - br) / n, thr.zeta)
+    φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
     # t² of each component, so that the total σ is not formed: it can overflow where t² fits.
     fl = thr.sigma_floor
     s = convert(R, σ[2])
@@ -321,7 +324,7 @@ end
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     ar, br = max(a, thr.density), max(b, thr.density)
     n = ar + br
-    φ = _pbe_phi((ar - br) / n, thr.zeta)
+    φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
     fl = thr.sigma_floor
     s = convert(R, σ[2])
     t2 = _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[1]), fl)) + 2 * copysign(_pbe_c_t2_unchecked(n, φ, abs(s)), s) +

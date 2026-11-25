@@ -23,14 +23,14 @@
 # [1e-9, 1]; and the splits near full polarization of "LDA functionals at orders 0 to 10",
 # (n/2, r·n/2) and its mirror for r ∈ {5e-8, 6.3e-8, 1e-7, 2e-7}. A polarized point is skipped where
 # the thresholds rule applies to one evaluation and not to the other: where its total density,
-# summed exactly and in Float32, lies on different sides of n_thr, or where the smaller of 1 ± ζ of
-# the raised channels, formed in Float32 and exactly, lies on different sides of ε_ζ (rule 3).
+# summed exactly and in Float32, lies on different sides of n_thr, or where the smaller of
+# u± = 2n_σ/n_r of the raised channels, formed in Float32 as `_zeta_parts` forms it and exactly,
+# lies on different sides of ε_ζ (rule 3).
 #
 # An order passes when, at every point, `error_eps` of LDAReference (the largest error of each
 # output relative to its largest entry, in eps(Float32), with an infinity of the right sign required
 # exactly where the exact entry exceeds floatmax(Float32)) is within `point_bound` of LDAReference
-# for an evaluation in the functional's own type: 2100 (3400 for VWN) at K ≤ 3 and 1000 above, plus 8κ where the
-# factor (1 ± ζ)^(4/3) of the smaller channel is kept.
+# for an evaluation in the functional's own type: 2100 (3400 for VWN) at K ≤ 3 and 1000 above.
 #
 # The GGAs `b88_x` and `lyp_c` (`src/gga/`) are measured the same way at the same densities, up
 # to n = 2^45 (`_gga_density_max(Float32, Val(K))`), and splits, each at the PBE reduced gradient
@@ -79,8 +79,8 @@ function straddles(f, x::Tuple)
     t = f.thresholds
     (big(x[1]) + big(x[2]) < big(t.density)) != (x[1] + x[2] < t.density) && return true
     a, b = max(x[1], t.density), max(x[2], t.density)
-    ζ, ζe = (a - b) / (a + b), (big(a) - big(b)) / (big(a) + big(b))
-    return (min(1 + ζ, 1 - ζ) < t.zeta) != (min(1 + ζe, 1 - ζe) < t.zeta)
+    u, ue = 2 * min(a, b) / (a + b), 2 * min(big(a), big(b)) / (big(a) + big(b))
+    return (u < t.zeta) != (ue < t.zeta)
 end
 
 # The bound of `point_bound` for an evaluation in the functional's own type: its Float64 form, which
