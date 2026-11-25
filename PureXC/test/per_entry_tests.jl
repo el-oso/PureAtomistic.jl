@@ -1,0 +1,315 @@
+# The per-entry accuracy check: every output entry of a functional against its own exact value.
+# The oracle is the functional rebuilt in BigFloat from its default constructor (`exact_spec`), so
+# a parameter stored rounded to Float32 counts as an error of the Float32 functional, and each entry
+# is judged against its own magnitude, however small it is next to the other entries of its order.
+@testmodule PerEntry begin
+    using PureXC
+
+    const U = PureXC._xc_derivatives_unchecked
+
+    big_thresholds(t) = PureXC.Thresholds{BigFloat}(big(t.density), big(t.sigma), big(t.zeta), big(t.sigma_floor))
+
+    # The default constructors of each functional type; `exact_spec` picks the one whose parameters
+    # match.
+    defaults(::PureXC.LDAExchange) = (lda_x,)
+    defaults(::PureXC.PW92Correlation) = (lda_c_pw, lda_c_pw_mod)
+    defaults(::PureXC.VWNCorrelation) = (lda_c_vwn,)
+    defaults(::PureXC.VWNRPACorrelation) = (lda_c_vwn_rpa,)
+    defaults(::PureXC.PBEExchange) = (pbe_x,)
+    defaults(::PureXC.PBECorrelation) = (pbe_c,)
+    defaults(::PureXC.B88Exchange) = (b88_x,)
+    defaults(::PureXC.LYPCorrelation) = (lyp_c,)
+
+    # Every parameter of a functional, its thresholds excepted.
+    parameters(::PureXC.LDAExchange) = ()
+    parameters(f::PureXC.PW92Correlation) = (f.params, f.fz20)
+    parameters(f::PureXC.VWNCorrelation) = (f.sets, f.fz20)
+    parameters(f::PureXC.VWNRPACorrelation) = (f.sets,)
+    parameters(f::PureXC.PBEExchange) = (f.κ, f.μ)
+    parameters(f::PureXC.PBECorrelation) = (f.β, f.γ, f.B, parameters(f.pw)...)
+    parameters(f::PureXC.B88Exchange) = (f.β, f.γ)
+    parameters(f::PureXC.LYPCorrelation) = (f.a, f.b, f.c, f.d)
+
+    # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
+    with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.PW92Correlation, f) = PureXC.PW92Correlation{BigFloat}(g.params, g.fz20, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.VWNCorrelation, f) = PureXC.VWNCorrelation{BigFloat}(g.sets, g.fz20, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.VWNRPACorrelation, f) = PureXC.VWNRPACorrelation{BigFloat}(g.sets, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.PBEExchange, f) = PureXC.PBEExchange{BigFloat}(g.κ, g.μ, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.PBECorrelation, f) =
+        PureXC.PBECorrelation{BigFloat}(g.β, g.γ, g.B, with_thresholds(g.pw, f.pw), big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.B88Exchange, f) = PureXC.B88Exchange{BigFloat}(g.β, g.γ, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.LYPCorrelation, f) = PureXC.LYPCorrelation{BigFloat}(g.a, g.b, g.c, g.d, big_thresholds(f.thresholds))
+
+    """
+        exact_spec(f)
+
+    The functional `f` rebuilt in BigFloat, at the current precision, from the default constructor
+    of its type and variant, with the thresholds of `f` converted exactly. The variant is the
+    default constructor whose parameters, built in the value type of `f`, equal those of `f`; a
+    functional that matches no default throws. Nothing but the thresholds is read from `f`.
+    """
+    function exact_spec(f)
+        T = typeof(f.thresholds.density)
+        for build in defaults(f)
+            parameters(build(T)) == parameters(f) && return with_thresholds(build(BigFloat), f)
+        end
+        throw(ArgumentError("PerEntry: the parameters of $f are not those of a default functional"))
+    end
+
+    # `f` with its parameters and thresholds converted exactly to BigFloat: the function `f` computes,
+    # with its stored parameters.
+    exact_big(f) = PureXC._with_number_type(f, BigFloat)
+
+    bigin(x::Real) = big(x)
+    bigin(x::Tuple) = map(big, x)
+
+    # The derivatives of the BigFloat functional built by `build` from `f`, at `prec` bits, at the
+    # inputs `x` taken exactly.
+    exact_at(build, f, k::Val, x, prec) = setprecision(BigFloat, prec) do
+        U(build(f), k, map(bigin, x)...)
+    end
+
+    # The error of one output entry `g` of type T against its exact value `w`.
+    function entry_error(g, w::BigFloat, ::Type{T}) where {T}
+        (isnan(g) || isnan(w)) && return Inf
+        a = abs(w)
+        a > floatmax(T) && return isinf(g) && sign(g) == sign(w) ? 0.0 : Inf
+        d = abs(big(g) - w)
+        a < floatmin(T) && return d <= floatmin(T) ? 0.0 : Inf
+        return Float64(d / a)
+    end
+
+    # Applies `op` entry by entry to NamedTuples of one layout; a field is a number or a tuple.
+    entrywise(op, a::NamedTuple, b::NamedTuple) = map((p, q) -> entrywise(op, p, q), a, b)
+    entrywise(op, a::Tuple, b::Tuple) = map(op, a, b)
+    entrywise(op, a::Real, b::Real) = op(a, b)
+
+    # The largest relative difference between the 512-bit and the 1024-bit evaluation (absolute
+    # below floatmin(T)) allowed before the oracle itself is suspect.
+    const ORACLE_PRECISION = 1.0e-40
+
+    function exact_checked(f, k::Val, x, ::Type{T}) where {T}
+        e512 = exact_at(exact_spec, f, k, x, 512)
+        e1024 = exact_at(exact_spec, f, k, x, 1024)
+        entrywise(e512, e1024) do a, b
+            abs(a - b) <= ORACLE_PRECISION * max(abs(b), floatmin(T)) ||
+                error("PerEntry: oracle precision: 512 and 1024 bits differ at $x: $a vs $b")
+        end
+        return e512
+    end
+
+    inputs(ρ) = (ρ,)
+    inputs(ρ, σ) = (ρ, σ)
+
+    """
+        entry_errors(f, Val(K), ρ[, σ]; got = xc_derivatives(f, Val(K), ρ[, σ]))
+
+    The error of each entry of `got`, in the output layout, against `exact_spec(f)` at 512 bits at
+    the inputs taken exactly, as a Float64: relative where the exact value is within
+    [floatmin(T), floatmax(T)] of the result type T; below floatmin(T) (0 included) 0 when `got`
+    is within floatmin(T) of it and Inf otherwise; beyond floatmax(T) 0 for the infinity of its
+    sign and Inf otherwise; Inf for a NaN. Throws when the 512-bit and 1024-bit evaluations differ
+    by more than `ORACLE_PRECISION`.
+    """
+    entry_errors(f, k::Val, x...; got = xc_derivatives(f, k, x...)) = first(errors_and_exact(f, k, x, got))
+
+    function errors_and_exact(f, k, x, got)
+        T = typeof(got.e)
+        want = exact_checked(f, k, x, T)
+        return entrywise((g, w) -> entry_error(g, w, T), got, want), want
+    end
+
+    # The multi-index α (the count of derivatives in each input variable) of each entry of each
+    # output field, in the layout of `xc_derivatives`, for nρ density and nσ σ variables to order K.
+    function make_layout(nρ, nσ, K)
+        ms(n, m) = m == 0 ? [()] : [(i, r...) for i in 1:n for r in ms(n, m - 1) if isempty(r) || r[1] >= i]
+        cnt(s, n) = ntuple(i -> count(==(i), s), n)
+        out = Vector{Vector{NTuple{nρ + nσ, Int}}}([[ntuple(_ -> 0, nρ + nσ)]])
+        for j in 1:K, a in j:-1:(nσ == 0 ? j : 0)
+            push!(out, [(cnt(r, nρ)..., cnt(s, nσ)...) for r in ms(nρ, a) for s in ms(nσ, j - a)])
+        end
+        return out
+    end
+
+    nvars(ρ::Real) = 1
+    nvars(ρ::Tuple) = length(ρ)
+    variables(x) = map(big, Tuple(Iterators.flatten(x)))
+
+    # The exact derivatives of every entry of order ≤ K, by multi-index, from one evaluation at
+    # order K + 1.
+    function derivatives_by_index(f, ::Val{K}, x) where {K}
+        hi = exact_at(exact_spec, f, Val(K + 1), x, 512)
+        nσ = length(x) == 2 ? nvars(x[2]) : 0
+        lay = make_layout(nvars(x[1]), nσ, K + 1)
+        length(lay) == length(hi) || error("PerEntry: layout mismatch")
+        D = Dict{NTuple{nvars(x[1]) + nσ, Int}, BigFloat}()
+        for (αs, field) in zip(lay, values(hi))
+            for (α, v) in zip(αs, field isa Tuple ? field : (field,))
+                D[α] = v
+            end
+        end
+        return D, lay
+    end
+
+    # Rebuilds a NamedTuple of the layout of `like` from one value per entry, in entry order.
+    function relayout(like::NamedTuple, vals)
+        i = Ref(0)
+        next() = vals[i[] += 1]
+        return map(like) do field
+            field isa Tuple ? ntuple(_ -> next(), length(field)) : next()
+        end
+    end
+
+    """
+        condition_in(f, Val(K), ρ[, σ])
+
+    For each entry of order ≤ K, its condition number in the inputs, κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out|,
+    with ∂out/∂xᵢ read from the order-K+1 entries of the BigFloat evaluation of `exact_spec(f)`.
+    """
+    function condition_in(f, k::Val{K}, x...) where {K}
+        D, lay = derivatives_by_index(f, k, x)
+        xs = variables(x)
+        vals = Float64[]
+        like = exact_at(exact_spec, f, k, x, 512)
+        for αs in lay[1:length(like)]
+            for α in αs
+                s = sum(eachindex(xs)) do i
+                    β = ntuple(j -> α[j] + (j == i), length(α))
+                    abs(xs[i] * D[β])
+                end
+                push!(vals, Float64(s / abs(D[α])))
+            end
+        end
+        return relayout(like, vals)
+    end
+
+    """
+        param_shift(f, Val(K), ρ[, σ])
+
+    For each entry, δ_p = |exact(f's parameters as stored) − exact_spec(f)|/|exact_spec(f)|, both in
+    512-bit BigFloat: the error that storing the parameters in the type of `f` causes.
+    """
+    function param_shift(f, k::Val, x...)
+        stored = exact_at(exact_big, f, k, x, 512)
+        spec = exact_at(exact_spec, f, k, x, 512)
+        return entrywise((a, b) -> a == b ? 0.0 : Float64(abs(a - b) / abs(b)), stored, spec)
+    end
+
+    """
+        float32_bound(f, Val(K), ρ[, σ])
+
+    For each entry, its Float32 bound in eps(Float32), (b): N = 8·(K + 1)·max(1, κ_in) +
+    δ_p/eps(Float32). c = 8 roundings per Taylor layer, with K + 1 layers, times the input condition
+    κ_in of `condition_in`, plus the shift δ_p of `param_shift` that the parameters stored in Float32
+    cause. Above `_float32_max_order` the functional evaluates in Float64, and the δ_p term is left
+    out.
+    """
+    function float32_bound(f, k::Val{K}, x...) where {K}
+        κ = condition_in(f, k, x...)
+        layers = 8 * (K + 1)
+        if K <= PureXC._float32_max_order(typeof(f))
+            δ = param_shift(f, k, x...)
+            return entrywise((c, d) -> layers * max(1, c) + d / eps(Float32), κ, δ)
+        end
+        return map(field -> field isa Tuple ? map(c -> layers * max(1, c), field) : layers * max(1, field), κ)
+    end
+
+    flat(field) = field isa Tuple ? field : (field,)
+
+    """
+        entries_ok(f, Val(K), ρ[, σ]; got = xc_derivatives(f, Val(K), ρ[, σ]))
+
+    Whether every entry of `entry_errors` meets its bound: 1e-6 relative in Float64 (the accuracy
+    floor of the design, (a)), `float32_bound` times eps(Float32) in Float32. An error of 0 always
+    passes and an infinite error always fails. On a failure it prints the worst entry against its
+    bound: its field, its index, its error and its exact value.
+    """
+    function entries_ok(f, k::Val, x...; got = xc_derivatives(f, k, x...))
+        T = typeof(got.e)
+        err, want = errors_and_exact(f, k, x, got)
+        bound = if T === Float64
+            map(field -> field isa Tuple ? map(_ -> 1.0e-6, field) : 1.0e-6, err)
+        elseif T === Float32
+            map(field -> field isa Tuple ? map(b -> b * eps(Float32), field) : field * eps(Float32), float32_bound(f, k, x...))
+        else
+            error("PerEntry: no bound for the result type $T")
+        end
+        worst, at = 0.0, nothing
+        for name in keys(err)
+            for (i, (e, b, w)) in enumerate(zip(flat(err[name]), flat(bound[name]), flat(want[name])))
+                ok = iszero(e) || (isfinite(e) && e <= b)
+                r = ok ? e / b : Inf
+                if !ok && (isnothing(at) || r > worst)
+                    worst, at = r, (name, i, e, b, w)
+                end
+            end
+        end
+        isnothing(at) && return true
+        name, i, e, b, w = at
+        println("PerEntry: ", nameof(typeof(f)), "{", T, "} at ", x, ": worst entry ", name, "[", i, "], error ", e, " (bound ", b, "), exact ", Float64(w))
+        return false
+    end
+
+    # The exact value of one entry (field `name`, index `i`) of `exact_spec(f)` at order K.
+    exact_entry(f, k::Val, x, name, i = 1) = flat(exact_at(exact_spec, f, k, x, 512)[name])[i]
+    # The same entry of `exact_big(f)`, the function of the parameters as stored in `f`.
+    stored_entry(f, k::Val, x, name, i = 1) = flat(exact_at(exact_big, f, k, x, 512)[name])[i]
+
+    # The relative tolerance of an independent value printed with `digits` significant digits:
+    # 1e-12 for 13 digits or more, otherwise one unit in the last printed digit.
+    digits_tol(digits) = max(1.0e-12, 10.0^(1 - digits))
+
+    # Whether the independent value `v` (printed with `digits` significant digits) agrees with the
+    # exact entry.
+    agrees(v, exact, digits) = abs(big(v) - exact) <= digits_tol(digits) * abs(exact)
+
+    # The control points of a functional, restricted and polarized at (0.3, 0.1), with ordinary σ.
+    control_inputs(f::PureXC.AbstractLDA, ::Type{T}) where {T} = ((T(0.3),), ((T(0.3), T(0.1)),))
+    control_inputs(f::PureXC.AbstractGGA, ::Type{T}) where {T} =
+        ((T(0.3), T(0.2)), ((T(0.3), T(0.1)), (T(0.2), T(0.05), T(0.1))))
+end
+
+@testitem "PerEntry: the per-entry check" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, entry_errors, exact_spec, exact_at
+    using PureXC
+    f = lda_x()
+    # Oracle: `exact_spec`, checked against the closed form (E2) e = −(3/4)(3/π)^(1/3)·n^(4/3) and
+    # its derivatives in 512-bit BigFloat. Bound (b): the closed form is a product of four BigFloat
+    # roundings per derivative, 8·eps(512-bit)·4 < 1e-150.
+    n = 0.3
+    want = exact_at(exact_spec, f, Val(3), (n,), 512)
+    setprecision(BigFloat, 512) do
+        C = -(big(3) / 4) * cbrt(3 / big(π))
+        p = big(4) // 3
+        closed = (C * big(n)^p, C * p * big(n)^(p - 1), C * p * (p - 1) * big(n)^(p - 2), C * p * (p - 1) * (p - 2) * big(n)^(p - 3))
+        @test all(abs.(values(want) .- closed) .<= 1.0e-150 .* abs.(closed))
+    end
+    @test entries_ok(f, Val(3), n)
+    got = xc_derivatives(f, Val(3), n)
+    @test !entries_ok(f, Val(3), n; got = merge(got, (v2rho2 = got.v2rho2 * (1 + 1.0e-5),)))
+    # A structural zero: the mixed entry of the per-channel lda_x is exactly 0.
+    gp = xc_derivatives(f, Val(2), (0.3, 0.1))
+    @test entries_ok(f, Val(2), (0.3, 0.1); got = gp)
+    @test !entries_ok(f, Val(2), (0.3, 0.1); got = merge(gp, (v2rho2 = (gp.v2rho2[1], 1.0e-300, gp.v2rho2[3]),)))
+    # An entry beyond floatmax(Float32): v6rho6 of lda_x at n = 1e-12 is about −1e56.
+    g32 = lda_x(Float32)
+    x32 = 1.0f-12
+    @test exact_at(exact_spec, g32, Val(6), (x32,), 512).v6rho6 < -floatmax(Float32)
+    base = xc_derivatives(g32, Val(6), x32)
+    @test entry_errors(g32, Val(6), x32; got = merge(base, (v6rho6 = -Inf32,))).v6rho6 == 0
+    @test entry_errors(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,))).v6rho6 == Inf
+    @test !entries_ok(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,)))
+    @test !entries_ok(f, Val(3), n; got = merge(got, (e = NaN,)))
+    # exact_spec is the default constructor in BigFloat, whatever the type of the functional.
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c), T in (Float64, Float32)
+        g, ref = exact_spec(build(T)), build(BigFloat)
+        @test PerEntry.parameters(g) == PerEntry.parameters(ref)
+        @test typeof(g) == typeof(ref)
+    end
+    @test exact_spec(lda_c_pw(Float32)).params == lda_c_pw(BigFloat).params
+    @test exact_spec(lda_c_pw_mod(Float32)).params == lda_c_pw_mod(BigFloat).params
+    @test exact_spec(lda_c_pw_mod(Float32)).fz20 == lda_c_pw_mod(BigFloat).fz20
+    @test exact_spec(lda_c_pw(Float32)).thresholds.zeta == eps(Float32)
+    @test_throws "PerEntry: the parameters" exact_spec(PureXC.PBEExchange{Float64}(0.9, 0.2, pbe_x().thresholds))
+end
