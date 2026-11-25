@@ -2,7 +2,7 @@
 # this file in a child process that loads only the package, so no test fixture adds a
 # specialization of its own.
 using PureTaylor
-using PureTaylor: coefficient, power_series
+using PureTaylor: coefficient, power_series, compose
 
 # Every exported and public function and every Base method of the package, on the Taylor numbers
 # `numbers` (all over the same `N` and `K`, with coefficients of type `T`) and the scalar `x::T`.
@@ -25,14 +25,15 @@ function exercise_one(a::Taylor{N, K}, x::T) where {N, K, T}
     pow(a, 3); pow(a, -2)
     a^T(0.5); a^T(2); a^(1 // 3)
     a^a; x^a; 2^a; ℯ^a
-    sqrt(a); cbrt(a); exp(a); expm1(a); log(a); log1p(a)
-    fast_sqrt(a); fast_cbrt(a); fast_invcbrt(a); fast_log(a); fast_log1p(a); fast_exp(a); fast_expm1(a)
+    sqrt(a); cbrt(a); exp(a); expm1(a); log(a); log1p(a); atan(a)
+    fast_sqrt(a); fast_cbrt(a); fast_invcbrt(a); fast_log(a); fast_log1p(a); fast_exp(a); fast_expm1(a); fast_atan(a)
     zero(a); one(a); zero(typeof(a)); one(typeof(a)); isfinite(a); isnan(a)
     value(a)
     derivatives(a, ntuple(_ -> inv(x), Val(N)))
     derivatives(a, ntuple(_ -> 1, Val(N)))
     coefficient(a, ntuple(_ -> 0, Val(N))); coefficient(a, ntuple(i -> i == 1 ? 1 : 0, Val(N)))
     power_series(a, T(4) / 3, x); power_series(a, 1 // 3, x)
+    compose(a, ntuple(k -> x / k, Val(K + 1)), x)
     substitute(a, ntuple(_ -> a, Val(N)))
     substitute(a, ntuple(i -> isodd(i) ? a : x, Val(N)))
     return nothing
@@ -53,7 +54,7 @@ function strict_workload(::Val{N}, ::Val{K}, ::Type{T}) where {N, K, T}
     v = variable(Val(2), Val(K), Val(1), x) + variable(Val(2), Val(K), Val(2), x, T(2))
     substitute(full, ntuple(_ -> v, Val(N)))
     substitute(single, ntuple(i -> isodd(i) ? v : x, Val(N)))
-    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1)
+    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
         f(x)
     end
     value(x)
@@ -71,7 +72,7 @@ function run_workload()
         exercise((variable(Val(1), Val(130), Val(1), x),), x)
     end
     # The fallbacks of the fast kernels for other `Real`s.
-    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1)
+    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
         f(2)
     end
     return nothing

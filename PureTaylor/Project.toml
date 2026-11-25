@@ -1,6 +1,6 @@
 name = "PureTaylor"
 uuid = "afef06f6-54c7-4a99-a2ea-8612840565e0"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["el_oso"]
 
 [deps]

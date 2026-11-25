@@ -24,6 +24,8 @@ Base.exp(::Taylor)
 Base.expm1(::Taylor)
 Base.log(::Taylor)
 Base.log1p(::Taylor)
+Base.atan(::Taylor)
+PureTaylor.compose
 ```
 
 ## Fast functions
@@ -36,4 +38,5 @@ fast_log
 fast_log1p
 fast_exp
 fast_expm1
+fast_atan
 ```
