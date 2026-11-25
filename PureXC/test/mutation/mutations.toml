@@ -186,10 +186,10 @@ expect = "PW92 constants|reference values of the LDA functionals"
 
 [[mutation]]
 name = "pw92-f-zeta-denominator"
-file = "src/lda/pw92.jl"
+file = "src/lda/zeta_lda.jl"
 find = '(cbrt(convert(R, 16)) - 2)'
 replace = '(cbrt(convert(R, 17)) - 2)'
-expect = "reference values of the LDA functionals"
+expect = "reference values of the LDA functionals|reference values of the VWN functionals"
 
 # Constants of section 5 of `specs/gga/gga_x_pbe.md`: κ, μ, the prefactor (3/4)(3/π)^(1/3) (and
 # its polarized form) and 4(3π²)^(2/3) (and 4(6π²)^(2/3) of a channel).
@@ -289,21 +289,21 @@ expect = "lda_x per-channel rule"
 
 [[mutation]]
 name = "pw92-cutoff-restricted"
-file = "src/lda/pw92.jl"
-find = '_cutoff(pw::PW92Correlation, ρ::Real) = ρ < pw.thresholds.density'
-replace = '_cutoff(pw::PW92Correlation, ρ::Real) = ρ <= pw.thresholds.density'
-expect = "LDA cut-off at the density threshold"
+file = "src/lda/zeta_lda.jl"
+find = '_cutoff(f::_ZetaLDA, ρ::Real) = ρ < f.thresholds.density'
+replace = '_cutoff(f::_ZetaLDA, ρ::Real) = ρ <= f.thresholds.density'
+expect = "LDA cut-off at the density threshold|VWN thresholds rule"
 
 [[mutation]]
 name = "pw92-cutoff-polarized"
-file = "src/lda/pw92.jl"
-find = 'ρ[1] + ρ[2] < pw.thresholds.density'
-replace = 'ρ[1] + ρ[2] <= pw.thresholds.density'
-expect = "LDA cut-off at the density threshold"
+file = "src/lda/zeta_lda.jl"
+find = 'ρ[1] + ρ[2] < f.thresholds.density'
+replace = 'ρ[1] + ρ[2] <= f.thresholds.density'
+expect = "LDA cut-off at the density threshold|VWN thresholds rule"
 
 [[mutation]]
 name = "pw92-zeta-factor-strict"
-file = "src/lda/pw92.jl"
+file = "src/lda/zeta_lda.jl"
 find = 'ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
 replace = 'ifelse(value(y) <= εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
 expect = "PW92 ζ-factor at the rounded 1 − ζ = ε_ζ"
@@ -468,14 +468,14 @@ expect = "polarized layout"
 
 [[mutation]]
 name = "pw92-zeta-variable"
-file = "src/lda/pw92.jl"
+file = "src/lda/zeta_lda.jl"
 find = 'ζ = (a - b) / nr'
 replace = 'ζ = (a - b) / value(nr)'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
 
 [[mutation]]
 name = "pw92-density-variable-scale"
-file = "src/lda/pw92.jl"
+file = "src/lda/zeta_lda.jl"
 find = 'substitute(n * ε, (nr / s, ζ))'
 replace = 'substitute(n * ε, (nr / (2s), ζ))'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
@@ -584,3 +584,155 @@ file = "../PureTaylor/src/loops.jl"
 find = 'const _INLINE_MAX = 21'
 replace = 'const _INLINE_MAX = 5'
 expect = "array loop vectorizes"
+
+# Constants of section 5 of `specs/lda/lda_c_vwn.md` and `specs/lda/lda_c_vwn_rpa.md`, the derived Q
+# and b·x₀/X(x₀), and the choice of f''(0) and of the sets.
+
+[[mutation]]
+name = "vwn-A-set-P"
+file = "src/lda/vwn.jl"
+find = 'big"0.0310907", big"-0.10498"'
+replace = 'big"0.0311907", big"-0.10498"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-b-set-P"
+file = "src/lda/vwn.jl"
+find = 'big"3.72744"'
+replace = 'big"3.72844"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-c-set-F"
+file = "src/lda/vwn.jl"
+find = 'big"18.0578"'
+replace = 'big"18.0678"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-x0-set-alpha"
+file = "src/lda/vwn.jl"
+find = 'big"-0.00475840"'
+replace = 'big"-0.00485840"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-A-set-alpha"
+file = "src/lda/vwn.jl"
+find = '(-1 / (6 * big(π)^2)'
+replace = '(-1 / (3 * big(π)^2)'
+expect = "VWN constants|VWN spin-stiffness fit|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-x0-set-P-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"-0.409286"'
+replace = 'big"-0.419286"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-c-set-F-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"101.578"'
+replace = 'big"101.678"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-Q"
+file = "src/lda/vwn.jl"
+find = 'sqrt(4c - b^2)'
+replace = 'sqrt(4c - b^2 + 1)'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-X-of-x0"
+file = "src/lda/vwn.jl"
+find = 'b * x₀ / (x₀^2 + b * x₀ + c)'
+replace = 'b * x₀ / (x₀^2 - b * x₀ + c)'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-fz20-rounded"
+file = "src/lda/vwn.jl"
+find = '((s[1], s[2], s[3]), _fz20_exact(T)'
+replace = '((s[1], s[2], s[3]), convert(T, 1.709921)'
+expect = "VWN constants"
+
+[[mutation]]
+name = "vwn-rpa-sets"
+file = "src/lda/vwn.jl"
+find = '((s[4], s[5]), _vwn_thresholds(T))'
+replace = '((s[4], s[2]), _vwn_thresholds(T))'
+expect = "reference values of the VWN functionals"
+
+# (E1) and (E4) of the VWN specs.
+
+[[mutation]]
+name = "vwn-G-X"
+file = "src/lda/vwn.jl"
+find = 'X = x * (x + b) + c'
+replace = 'X = x * (x - b) + c'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-G-atan-argument"
+file = "src/lda/vwn.jl"
+find = 't = fast_atan(Q / (2x + b))'
+replace = 't = fast_atan(Q / (2x - b))'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-G-first-log"
+file = "src/lda/vwn.jl"
+find = 'l1 = -fast_log1p((b * x + c) / (x * x))'
+replace = 'l1 = -fast_log1p((b * x + c) / x)'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-G-second-log"
+file = "src/lda/vwn.jl"
+find = '((-2x₀ - b) * x + (x₀ * x₀ - c))'
+replace = '((-2x₀ + b) * x + (x₀ * x₀ - c))'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-G-second-atan"
+file = "src/lda/vwn.jl"
+find = '2(b + 2x₀) / Q'
+replace = '2(b + x₀) / Q'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-G-first-atan"
+file = "src/lda/vwn.jl"
+find = 'l1 + 2b / Q * t'
+replace = 'l1 + b / Q * t'
+expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+
+[[mutation]]
+name = "vwn-stiffness-term"
+file = "src/lda/vwn.jl"
+find = 'αc * fz / f.fz20 * (1 - ζ4)'
+replace = 'αc * fz / f.fz20 * (1 + ζ4)'
+expect = "reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-stiffness-sign"
+file = "src/lda/vwn.jl"
+find = 'αc = _vwn_G(x, f.sets[3])'
+replace = 'αc = -_vwn_G(x, f.sets[3])'
+expect = "reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-ferromagnetic-term"
+file = "src/lda/vwn.jl"
+find = '(εF - εP) * fz * ζ4'
+replace = '(εF - εP) * fz * ζ4 * ζ4'
+expect = "reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-rpa-interpolation"
+file = "src/lda/vwn.jl"
+find = '(εF - εP) * _zeta_f(ζ, convert(R, εζ))'
+replace = '(εF - εP) * _zeta_f(ζ, convert(R, εζ)) * ζ^4'
+expect = "reference values of the VWN functionals|VWN-RPA spin interpolation without spin stiffness"
