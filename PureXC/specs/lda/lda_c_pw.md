@@ -118,7 +118,16 @@ API. Applied as follows (application checked against Libxc, see below):
    The raised channels also give the total density n_r = max(n_α, n_thr) + max(n_β, n_thr).
    Every derivative is that of n_r·ε_c at the raised densities. The energy output is
    e = n·ε_c with the caller's n, so that e/n equals Libxc's zk (checked against Libxc, below).
-3. In (E3), a factor (1 ± ζ)^{4/3} with 1 ± ζ < ε_ζ is replaced by the constant ε_ζ^{4/3}. The comparison is strict and uses the rounded ζ = (n_α − n_β)/n: at ρ = (1000, 1e-13) the rounded 1 − ζ equals ε_ζ, and Libxc keeps the factor (v2rho2_ββ = 4.65e6).
+3. 1 + ζ and 1 − ζ are formed from the raised channels as u₊ = 2n_α/n_r and
+   u₋ = 2n_β/n_r, not from a rounded ζ (section 8). In (E3), a factor (1 ± ζ)^{4/3} with
+   u± < ε_ζ (strict) is replaced by the constant ε_ζ^{4/3}. The factor 1 − ζ⁴ of (E4) is
+   formed as (1 − ζ)(1 + ζ)(1 + ζ²) with 1 ± ζ = u±. Measured in Float64 at n_α = 1000:
+   n_β = 1e-13 gives u₋ = 1.9999999999999997e-16 and n_β = 1.1e-13 gives
+   u₋ = 2.1999999999999998e-16, both below ε_ζ, so the factor is replaced; n_β = 1.2e-13
+   gives u₋ = 2.3999999999999996e-16, so it is kept. At all three points the rounded
+   1 − ζ, with ζ = (n_α − n_β)/n, is 2.220446049250313e-16 = ε_ζ, and Libxc keeps the factor
+   (below). Where the two forms fall on different sides of ε_ζ, PureXC differs from Libxc by
+   design and is checked against a BigFloat evaluation of (E1)–(E5) under this rule.
 
 ### Libxc behavior (information; checked against Libxc 7.0.0 outputs)
 
@@ -152,11 +161,14 @@ API. Applied as follows (application checked against Libxc, see below):
 
 ## 8. Known misprints and ambiguities
 
-- 1 ± ζ is formed from ζ = (n_α − n_β)/n, as the ζ-factor rule of section 7 needs, so it
-  loses digits at nearly full polarization. Measured: at (0.01, 0), with n_β raised to n_thr,
-  v2rho2_ββ is 5.3e-4 relative from the value with 1 − ζ formed exactly as 2n_β/n (BigFloat),
-  and agrees with Libxc 7.0.0. Forming 1 ± ζ exactly would also move the points where the
-  ζ-factor rule applies, so this spec keeps the ζ form. Such points are below the thresholds.
+- 1 ± ζ: formed from the rounded ζ = (n_α − n_β)/n, as Libxc forms it, 1 ∓ ζ carries a
+  relative error of about eps/(1 − |ζ|) at nearly full polarization, and so do the
+  small-channel derivatives. Measured: at (0.01, 0), with n_β raised to n_thr, Libxc 7.0.0's
+  v2rho2_ββ = 1.740992732755484e9 is 5.3e-4 relative from the BigFloat value
+  1.7400649178747158e9 with 1 − ζ = 2n_β/n_r. PureXC therefore forms 1 ± ζ as
+  u± = 2n_α/n_r, 2n_β/n_r (section 7, rule 3), which involve no cancellation; rule 3 then
+  switches at different points than Libxc's. At those points and wherever Libxc's own error
+  is large, the Libxc comparison records Libxc's error against the BigFloat evaluation.
 - Erratum (2018): Eq. (B3) of [PW92] should read tan⁻¹(1/u) instead of tan⁻¹(u). (B3) is
   not used here; it does not affect (E1)–(E4).
 - f''(0): [PW92] prints the rounded 1.709921 after Eq. (9), while Eq. (9) itself gives

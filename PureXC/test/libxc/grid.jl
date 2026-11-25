@@ -74,26 +74,40 @@ The `PureXC.Thresholds` of a functional, or a tuple of those of the terms of an 
 thresholds_of(f::PureXC.XC) = map(t -> t[2].thresholds, f.terms)
 thresholds_of(f::PureXC.AbstractFunctional) = f.thresholds
 """
-    zeta_straddles(point, thresholds)
+    zeta_tie(point, thresholds)
 
-Whether a polarized point lies within one rounding of 1 ± ζ = ε_ζ: the smaller of 1 + ζ and
-1 − ζ, for ζ = (ρα − ρβ)/(ρα + ρβ) either rounded from the channels in their type or exact, is
-within eps/2 (one rounding of ζ near ±1) of ε_ζ. The rounded and the exact ζ may then fall on
-different sides of ε_ζ, and an evaluation that compares with ≤ and one that compares with < may
-decide differently at the threshold itself, so one keeps the factor (1 ± ζ)^p and another
-replaces it by the constant ε_ζ^p; their derivatives differ by the series part of that factor.
+Whether a polarized point lies within a few roundings of u = ε_ζ, with u the smaller of
+u± = 2n_σ/n_r of the channels raised to n_thr: u formed in the type of the point as PureXC forms
+it (two roundings, of the sum and of the quotient) or exact is within 4 ulps of ε_ζ, or the two
+lie on different sides of it. PureXC's decision of the ζ-factor rule there can differ from the
+exact one, so the point is compared with neither Libxc nor BigFloat. For a tuple of thresholds,
+whether it holds for any of them. Restricted points never tie.
+"""
+zeta_tie(p::Tuple, t::Tuple) = any(x -> zeta_tie(p, x), t)
+zeta_tie(p::Tuple{Vararg{Real}}, t::Thresholds) = false
+function zeta_tie(p::Tuple{NTuple{2, Real}, Vararg}, t::Thresholds)
+    a, b = max(p[1][1], t.density), max(p[1][2], t.density)
+    u = 2 * min(a, b) / (a + b)
+    ue = 2 * min(big(a), big(b)) / (big(a) + big(b))
+    ε = t.zeta
+    w = 4 * big(eps(ε))
+    return abs(big(u) - ε) <= w || abs(ue - ε) <= w || ((u < ε) != (ue < ε))
+end
+
+"""
+    libxc_straddles(point, thresholds)
+
+Whether Libxc and PureXC decide the ζ-factor rule differently at a polarized point: Libxc compares
+the smaller of 1 ± ζ, with ζ = (n_α − n_β)/(n_α + n_β) rounded from the channels raised to n_thr,
+with ε_ζ, and PureXC compares u, the smaller of u± = 2n_σ/n_r (spec lda_c_pw, section 7, rule 3).
 For a tuple of thresholds, whether it holds for any of them. Restricted points never straddle.
 """
-zeta_straddles(p::Tuple, t::Tuple) = any(x -> zeta_straddles(p, x), t)
-zeta_straddles(p::Tuple{Vararg{Real}}, t::Thresholds) = false
-function zeta_straddles(p::Tuple{NTuple{2, Real}, Vararg}, t::Thresholds)
-    a, b = p[1]
-    (iszero(a) || iszero(b)) && return false
+libxc_straddles(p::Tuple, t::Tuple) = any(x -> libxc_straddles(p, x), t)
+libxc_straddles(p::Tuple{Vararg{Real}}, t::Thresholds) = false
+function libxc_straddles(p::Tuple{NTuple{2, Real}, Vararg}, t::Thresholds)
+    a, b = max(p[1][1], t.density), max(p[1][2], t.density)
     ζ = (a - b) / (a + b)
-    ζe = (big(a) - big(b)) / (big(a) + big(b))
-    ε = big(t.zeta)
-    u = big(eps(typeof(ζ))) / 2
-    return abs(1 - abs(big(ζ)) - ε) <= u || abs(1 - abs(ζe) - ε) <= u
+    return (min(1 + ζ, 1 - ζ) < t.zeta) != (2 * min(a, b) / (a + b) < t.zeta)
 end
 
 """

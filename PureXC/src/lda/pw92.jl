@@ -22,9 +22,10 @@ _with_number_type(pw::PW92Correlation, ::Type{S}) where {S} = PW92Correlation{S}
     map(p -> map(x -> convert(S, x), p), pw.params), convert(S, pw.fz20), _thresholds_in(S, pw.thresholds)
 )
 
-# Measured: in pure Float32 order 3 already fails near full polarization, where 1 − ζ is just above
-# ε_ζ: at (2^94, 2^94·1e-7) the exact v3rho3_βββ is −6.2e-46 and pure Float32 gives −Inf. Orders 0
-# to 2 stay within their bounds over the splits of `_lda_density_max`.
+# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 2 stay within their
+# bounds over the splits of `_lda_density_max` (order 2 at most 0.18 of its bound), and order 3 fails
+# for lda_c_pw at low density: at (7.275958f-12, 7.2759577f-13) v3rho3_βββ is 2256 eps(Float32)
+# relative off, against the bound 2100 (lda_c_pw_mod passes order 3, at most 0.51 of its bound).
 _float32_max_order(::Type{<:PW92Correlation}) = 2
 
 # α₁, β₁, β₂, β₃, β₄ of the sets ε_c(r_s, 0), ε_c(r_s, 1), −α_c(r_s): [PW92] Table I, the same for
@@ -80,32 +81,34 @@ lda_c_pw_mod(::Type{T} = Float64) where {T} = PW92Correlation{T}(
 end
 
 """
-    _pw92_eps(pw, rs, ζ[, εζ])
+    _pw92_eps(pw, rs, ζ, up, um[, εζ])
     _pw92_eps(pw, rs)
 
 ε_c(r_s, ζ) of (E4), the correlation energy per electron of `pw` at the Seitz radius `rs` and the
 spin polarization `ζ` ∈ [−1, 1], with the ζ-factor rule 3 applied in f(ζ) at the threshold `εζ`
-(by default that of `pw`; a functional built on PW92 passes its own). Without `ζ`, the
-unpolarized ε_c(r_s, 0) = G(r_s; set 0) of (E2). The arguments are numbers or `Taylor` numbers over
-the same variables; `R` is the promotion of their value types, and a plain `ζ` and ε_ζ are
-converted to `R`.
+(by default that of `pw`; a functional built on PW92 passes its own). `up` and `um` are the values
+of 1 + ζ and 1 − ζ formed from the channels (`_zeta_parts`), which 1 ± ζ take in f(ζ) and in
+1 − ζ⁴. Without `ζ`, the unpolarized ε_c(r_s, 0) = G(r_s; set 0) of (E2). `rs` and `ζ` are numbers
+or `Taylor` numbers over the same variables; `R` is the promotion of their value types, and a
+plain `ζ`, `up`, `um` and ε_ζ are converted to `R`.
 """
-@inline function _pw92_eps(pw::PW92Correlation, rs, ζ, εζ = pw.thresholds.zeta)
+@inline function _pw92_eps(pw::PW92Correlation, rs, ζ, up, um, εζ = pw.thresholds.zeta)
     R = promote_type(typeof(value(rs)), typeof(value(ζ)))
     ζ = _in_value_type(R, ζ)
+    up, um = convert(R, up), convert(R, um)
     r = fast_sqrt(rs)
     # (E2): the three instances of G; set 2 fits −α_c.
     ε0 = _pw92_G(rs, r, pw.params[1])
     ε1 = _pw92_G(rs, r, pw.params[2])
     αc = -_pw92_G(rs, r, pw.params[3])
     # (E3)
-    f = _zeta_f(ζ, convert(R, εζ))
+    f = _zeta_f(ζ, up, um, convert(R, εζ))
     # (E4)
-    ζ4 = ζ^4
-    return ε0 + αc * f / pw.fz20 * (1 - ζ4) + (ε1 - ε0) * f * ζ4
+    ζ2 = ζ * ζ
+    return ε0 + αc * f / pw.fz20 * _one_minus_zeta4(ζ, ζ2, up, um) + (ε1 - ε0) * f * (ζ2 * ζ2)
 end
 
 @inline _pw92_eps(pw::PW92Correlation, rs) = _pw92_G(rs, fast_sqrt(rs), pw.params[1])
 
 @inline _eps_c(pw::PW92Correlation, rs) = _pw92_eps(pw, rs)
-@inline _eps_c(pw::PW92Correlation, rs, ζ, εζ) = _pw92_eps(pw, rs, ζ, εζ)
+@inline _eps_c(pw::PW92Correlation, rs, ζ, up, um, εζ) = _pw92_eps(pw, rs, ζ, up, um, εζ)
