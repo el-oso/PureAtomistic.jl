@@ -471,9 +471,13 @@ end
     # `float32_bound`.
     @test entries_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test agrees(5.5497935350235078e13, exact_entry(g, Val(3), ((1.1345487f-10, 3.781829f-11),), :v3rho3, 3), 17)
-    # The large-x cancellation of (E1) in Float32, x = r_s^(1/2) = 170: the errors are below x·eps.
+    # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
+    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3).
     @test_broken entries_ok(g, Val(1), 1.0f-14)
     @test agrees(-1.4178808327534204e-19, exact_entry(g, Val(1), (1.0f-14,), :e), 17)
+    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-14))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(1), 1.0f-14)))
+    # Near full polarization at large n, evaluated in Float64 above `_float32_max_order`: within
+    # `float32_bound`.
     @test entries_ok(g, Val(2), (1.0f10, 1.0f4))
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn(T), T)
         @test entries_ok(lda_c_vwn(T), Val(3), x...)
@@ -491,10 +495,16 @@ end
     # 1 − ζ formed from the rounded ζ, in Float32.
     @test_broken entries_ok(g, Val(2), (1.0f0, 1.0f-6))
     @test agrees(713.93873236675313, exact_entry(g, Val(2), ((1.0f0, 1.0f-6),), :v2rho2, 3), 17)
-    # 1 − ζ formed from the rounded ζ, in Float32: 1 − ζ is 1.79e-7 against the exact 2.24e-7.
+    # 1 − ζ formed from the rounded ζ, in Float32, with the empty channel raised to n_thr: 1 − ζ
+    # is 3·2^−24, against the exact 2n_β/n, which is more than 20% larger.
     @test_broken entries_ok(g, Val(2), (8.92f-9, 0.0f0))
-    # The large-x cancellation of (E1) in Float32, x = r_s^(1/2) = 249: the errors are below x·eps.
+    nβ = g.thresholds.density
+    @test 1 - (8.92f-9 - nβ) / (8.92f-9 + nβ) == 3 * 2.0f0^-24
+    @test 2 * big(nβ) / (big(8.92f-9) + big(nβ)) > 1.2 * 3 * big(2.0)^-24
+    # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
+    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3).
     @test_broken entries_ok(g, Val(2), 1.0f-15)
+    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-15))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15)))
     @test agrees(-1.0099757879382807e10, exact_entry(g, Val(2), (1.0f-15,), :v2rho2), 17)
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn_rpa(T), T)
         @test entries_ok(lda_c_vwn_rpa(T), Val(3), x...)

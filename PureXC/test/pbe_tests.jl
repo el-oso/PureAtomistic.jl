@@ -1064,13 +1064,16 @@ end
     @test agrees(3.66406716315562e-17, exact_entry(g, Val(3), (3.0f-15, 7.166888f-14), :v2sigma2), 15)
     # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10): within 1e-6. The
     # independent value was computed with the decimal κ and μ, not their Float64 values that
-    # `pbe_x(BigFloat)` holds; the entry moves by 1e-6 between the two, so it is compared with the
-    # functional built from the decimals.
+    # `pbe_x(BigFloat)` holds; the entry differs between the two by more than 5e-7 relative, so it is
+    # compared with the functional built from the decimals.
     f = pbe_x()
     @test entries_ok(f, Val(2), 1.0, 46.73884442818695)
     decimal(h) = PureXC.PBEExchange{BigFloat}(big"0.804", big"0.2195149727645171", big_thresholds(h.thresholds))
     @test agrees(-2.382125786022395e-13, exact_at(decimal, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma, 16)
-    # Next to the zero of v3rho3 at x = 2.525 (x = 2.730), in Float32: within `float32_bound`.
+    xd = exact_at(decimal, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma
+    xs = exact_at(PerEntry.exact_spec, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma
+    @test abs(xd - xs) > 5.0e-7 * abs(xs)
+    # Next to a zero of v3rho3, in Float32: within `float32_bound`.
     @test entries_ok(g, Val(3), 2.2166304f-7, 6.889527f-16)
     @test agrees(1.6398214928058014e10, exact_entry(g, Val(3), (2.2166304f-7, 6.889527f-16), :v3rho3), 17)
     for T in (Float64, Float32), x in control_inputs(pbe_x(T), T)
@@ -1110,9 +1113,13 @@ end
     @test_broken entries_ok(g, Val(3), x5...)
     @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
     @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
-    # Float32 arithmetic at order 3 (at order 4, evaluated in Float64, the error against the stored
-    # parameters is 4.8e-8): within `float32_bound`.
+    # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64, every
+    # entry is within 6e-8 of the function of the stored parameters (`exact_big`), (c): measured
+    # 4.8e-8.
     x6 = (0.016639212f0, 4.1918862f-5)
+    w6 = PerEntry.exact_at(PerEntry.exact_big, g, Val(4), x6, 512)
+    e6 = PerEntry.entrywise((p, q) -> PerEntry.entry_error(p, q, Float32), xc_derivatives(g, Val(4), x6...), w6)
+    @test all(e -> e <= 6.0e-8, Iterators.flatten(map(PerEntry.flat, values(e6))))
     @test entries_ok(g, Val(3), x6...)
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
