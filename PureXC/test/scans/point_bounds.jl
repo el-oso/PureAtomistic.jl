@@ -11,15 +11,16 @@
 #
 # - "pbe Float32": the Float32 bound of pbe_x and pbe_c above `_float32_max_order` (orders 4 to 10);
 # - "pbe 4-7" and "pbe 8-10": the Float64 bounds of pbe_x and pbe_c at orders 4 to 7 and 8 to 10;
-# - "lda Float32": the Float32 bound of PW92 above `_float32_max_order` (orders 3 to 10);
-# - "lda 4-10": the bound at orders 4 to 10 of lda_x (Float64 and Float32) and PW92 (Float64).
+# - "lda Float32": the Float32 bound of PW92 and VWN above `_float32_max_order` (orders 3 to 10);
+# - "lda 4-10": the bound at orders 4 to 10 of lda_x (Float64 and Float32), PW92 and VWN (Float64).
 #
 # PBE points (restricted and polarized): those of "PBE functionals at orders 0 to 10" (every
 # point of `sweep_points` at s² or t² of 0, 1 and the order's limit, including the polarized pbe_c
 # points of the item "polarized pbe_c at orders 7 to 10, every point"), the extra t² of 2^14, 2^22
 # and 2^30 of that item's Float64 subset, and every row of the t² scan of pbe_c
 # (`pbe_c_t2_max.jl`) at t² = 2^q for q from 0 to the order's limit. LDA points: those of "LDA
-# functionals at orders 0 to 10" and "LDA functionals at uneven splits".
+# functionals at orders 0 to 10" and "LDA functionals at uneven splits", and for VWN those of "VWN
+# functionals at orders 0 to 10" and "VWN functionals at uneven splits", the same points.
 #
 # The error is `point_error` of PBEReference (in eps of the order scale) and `error_eps` of
 # LDAReference (relative to the largest entry of each output). For pbe_c the tests reduce each
@@ -120,7 +121,7 @@ function all_points()
             end
         end
     end
-    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod), K in 0:10
+    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa), K in 0:10
         g = build(T)
         isnothing(bucket(g, T, K)) && continue
         Pn = exponent(PureXC._lda_density_max(T, Val(K)))
