@@ -44,8 +44,10 @@
     """
         exact_spec(f)
 
-    The functional `f` rebuilt in BigFloat, at the current precision, from the default constructor
-    of its type and variant, with the thresholds of `f` converted exactly. The variant is the
+    The functional `f` rebuilt by the default constructor of its type and variant in BigFloat, at
+    the current precision, with the thresholds of `f` converted exactly. The parameters are those
+    that constructor gives: a decimal it holds as a Float64 literal (κ and μ of `pbe_x`, say) enters
+    as that Float64 value, not as the decimal itself. The variant is the
     default constructor whose parameters, built in the value type of `f`, equal those of `f`; a
     functional that matches no default throws. Nothing but the thresholds is read from `f`.
     """
@@ -82,7 +84,10 @@
 
     # Applies `op` entry by entry to NamedTuples of one layout; a field is a number or a tuple.
     entrywise(op, a::NamedTuple, b::NamedTuple) = map((p, q) -> entrywise(op, p, q), a, b)
-    entrywise(op, a::Tuple, b::Tuple) = map(op, a, b)
+    function entrywise(op, a::Tuple, b::Tuple)
+        length(a) == length(b) || error("PerEntry: a field has $(length(a)) entries, expected $(length(b))")
+        return map(op, a, b)
+    end
     entrywise(op, a::Real, b::Real) = op(a, b)
 
     # The largest relative difference between the 512-bit and the 1024-bit evaluation (absolute
@@ -143,6 +148,8 @@
         nσ = length(x) == 2 ? nvars(x[2]) : 0
         lay = make_layout(nvars(x[1]), nσ, K + 1)
         length(lay) == length(hi) || error("PerEntry: layout mismatch")
+        all(length(αs) == length(flat(field)) for (αs, field) in zip(lay, values(hi))) ||
+            error("PerEntry: layout mismatch in the entries of a field")
         D = Dict{NTuple{nvars(x[1]) + nσ, Int}, BigFloat}()
         for (αs, field) in zip(lay, values(hi))
             for (α, v) in zip(αs, field isa Tuple ? field : (field,))
@@ -156,9 +163,11 @@
     function relayout(like::NamedTuple, vals)
         i = Ref(0)
         next() = vals[i[] += 1]
-        return map(like) do field
+        out = map(like) do field
             field isa Tuple ? ntuple(_ -> next(), length(field)) : next()
         end
+        i[] == length(vals) || error("PerEntry: $(length(vals)) values for $(i[]) entries")
+        return out
     end
 
     """
@@ -172,6 +181,8 @@
         xs = variables(x)
         vals = Float64[]
         like = exact_at(exact_spec, f, k, x, 512)
+        all(length(αs) == length(flat(field)) for (αs, field) in zip(lay, values(like))) ||
+            error("PerEntry: layout mismatch in the entries of a field")
         for αs in lay[1:length(like)]
             for α in αs
                 s = sum(eachindex(xs)) do i
@@ -220,8 +231,8 @@
     """
         entries_ok(f, Val(K), ρ[, σ]; got = xc_derivatives(f, Val(K), ρ[, σ]))
 
-    Whether every entry of `entry_errors` meets its bound: 1e-6 relative in Float64 (the accuracy
-    floor of the design, (a)), `float32_bound` times eps(Float32) in Float32. An error of 0 always
+    Whether every entry of `entry_errors` meets its bound: 1e-6 relative in Float64, the
+    accuracy floor the user set; `float32_bound` times eps(Float32) in Float32, (b). An error of 0 always
     passes and an infinite error always fails. On a failure it prints the worst entry against its
     bound: its field, its index, its error and its exact value.
     """
@@ -292,6 +303,8 @@ end
     gp = xc_derivatives(f, Val(2), (0.3, 0.1))
     @test entries_ok(f, Val(2), (0.3, 0.1); got = gp)
     @test !entries_ok(f, Val(2), (0.3, 0.1); got = merge(gp, (v2rho2 = (gp.v2rho2[1], 1.0e-300, gp.v2rho2[3]),)))
+    # A field with an entry missing throws rather than skipping it.
+    @test_throws "PerEntry: a field has" entry_errors(f, Val(2), (0.3, 0.1); got = merge(gp, (v2rho2 = gp.v2rho2[1:2],)))
     # An entry beyond floatmax(Float32): v6rho6 of lda_x at n = 1e-12 is about −1e56.
     g32 = lda_x(Float32)
     x32 = 1.0f-12

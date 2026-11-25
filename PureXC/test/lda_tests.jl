@@ -621,7 +621,7 @@ end
 # Per-entry accuracy at the reproducer points of each output entry that is off against its own
 # exact value. Oracle: `exact_spec` (PerEntry), the default functional in 512-bit BigFloat, with
 # its 1024-bit evaluation as the check on its own precision. Bound: `entries_ok`, 1e-6 relative in
-# Float64 (the design floor) and `float32_bound` in Float32, (b). Each independently computed
+# Float64, the accuracy floor the user set; `float32_bound` in Float32, (b). Each independently computed
 # exact value is compared with `exact_spec` within its printed digits, (a) (`agrees`). A
 # `@test_broken` names the cause of its failure.
 @testitem "lda_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
@@ -644,10 +644,14 @@ end
     # polarization.
     @test_broken entries_ok(f, Val(3), (1.0, 1.0e-12))
     @test agrees(-1.5535452090652343e6, exact_entry(f, Val(3), ((1.0, 1.0e-12),), :v3rho3, 3), 17)
+    # 1 + ζ formed from the rounded ζ: the ζ series along the large channel, n_α ≪ n_β.
     @test_broken entries_ok(f, Val(3), (1.0e-6, 1.0e10))
-    # At (1e11, 1e27) 1 + ζ = 2e-16 is below ε_ζ, so `exact_spec` replaces the factor and
-    # v4rho4[2] is 3.9e-79; the independent 9.50e-56 is the value without the replacement.
+    # 1 + ζ formed from the rounded ζ, at order 4. 1 + ζ = 2·n_α/n is below ε_ζ, so `exact_spec`
+    # replaces the factor and v4rho4[2] is positive and below 1e-70; an independent value computed
+    # without the replacement is not compared here.
     @test_broken entries_ok(f, Val(4), (1.0e11, 1.0e27))
+    @test 2 * big(1.0e11) / (big(1.0e11) + big(1.0e27)) < f.thresholds.zeta
+    @test 0 < exact_entry(f, Val(4), ((1.0e11, 1.0e27),), :v4rho4, 2) < 1.0e-70
     # 1 − ζ formed from the rounded ζ: its value.
     @test_broken entries_ok(f, Val(2), (10.0, 1.5e-15))
     @test agrees(3.3244006560166717e8, exact_entry(f, Val(2), ((10.0, 1.5e-15),), :v2rho2, 3), 17)

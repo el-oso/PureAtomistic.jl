@@ -1559,6 +1559,7 @@ end
     # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
     # by the parameter rounding δ_p (`param_shift`).
     g = lyp_c(Float32)
+    # Cancellation along the majority channel, in Float32.
     x3 = ((1.0f12, 1.0f6), z32)
     @test_broken entries_ok(g, Val(1), x3...)
     @test agrees(-8.104764102649607e-12, stored_entry(g, Val(1), x3, :vrho, 1), 16)
@@ -1587,7 +1588,8 @@ end
     x9 = ((1.5506774f0, 0.00015506774f0), (1.6397583f38, 1.6397551f38, 1.6397583f38))
     @test_broken entries_ok(g, Val(2), x9...)
     @test agrees(1.1565059717226934e36, stored_entry(g, Val(2), x9, :v2rho2, 1), 17)
-    # Input conditioning, κ_in = 254: within `float32_bound`.
+    # Input conditioning, κ_in of e between 250 and 260: within `float32_bound`.
+    @test 250 < PerEntry.condition_in(g, Val(0), 1.3640536f-7, 1887.5183f0).e < 260
     for K in 0:2
         @test entries_ok(g, Val(K), 1.3640536f-7, 1887.5183f0)
     end
