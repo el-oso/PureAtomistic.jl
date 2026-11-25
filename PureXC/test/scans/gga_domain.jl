@@ -501,6 +501,23 @@ function lyp_scan_margins()
     end
     i = argmax(bracket)
     @printf("  largest cancellation of the polarized σ bracket at those points %.3g at %s\n", bracket[i], repr(B.E4_E1_POINTS[i]))
+    # The cancellation of the polarized σ terms as src evaluates them, S = c_αα·σ_αα + c_αβ·σ_αβ +
+    # c_ββ·σ_ββ with c_αα = P·((1 − 3δ)/9 − (δ − 11)/9·x_α) − x_β², c_αβ = P·(47 − 7δ)/9 − 4/3, at
+    # n_α = n_β = n/2, σ_αα = σ_αβ = σ_ββ = σ/4 (values): the sum of the magnitudes of the seven
+    # elementary terms over |S|, and the cancellation within c_αβ alone.
+    regrouped = map(B.E4_E1_POINTS) do (n, σ)
+        nb, s = big(n), big(σ) / 4
+        m = nb^(-1 // 3)
+        c, d = big(lyp_c().c), big(lyp_c().d)
+        δ = c * m + d * m / (1 + d * m)
+        x, P = big(1) / 2, big(1) / 4
+        ta = (P * (1 - 3δ) / 9 * s, -P * (δ - 11) / 9 * x * s, -x^2 * s)
+        tb = (P * (47 - 7δ) / 9 * s, -4s / 3)
+        S = 2 * sum(ta) + sum(tb)
+        (Float64((2 * sum(abs, ta) + sum(abs, tb)) / abs(S)), Float64(sum(abs, tb) / abs(sum(tb))))
+    end
+    i = argmax(first.(regrouped))
+    @printf("  largest cancellation of the σ terms as evaluated (regrouped) %.3g at %s; within c_αβ at most %.3g\n", regrouped[i][1], repr(B.E4_E1_POINTS[i]), maximum(last.(regrouped)))
     g = B.lyp_parameter_gradient_errors()
     @printf("parameter gradients (b, c, d × %d points), relative error in eps: max %.3g\n", length(B.LYP_GRADIENT_POINTS), maximum(g))
     p = B.lyp_plain_errors()
@@ -524,9 +541,17 @@ function lyp_scan_margins()
     ρ, σ = (0.0078125, 0.00078125), (1.3676059f14, 3.1739323f12, 2.9464176f11)
     A, B0, Bc = terms(ρ, Float64.(σ))
     @printf("cancellation of the σ terms at %s: Σ|B_c|/|ΣB_c| = %.4g\n", repr((ρ, σ)), Float64(sum(abs, Bc) / abs(sum(Bc))))
-    for (T, ns) in ((Float64, (1.0e-14, 3.0e-11, 5.0e-11, 1.0e-10)), (Float32, (1.0f-10, 1.0f-8, 2.6f-8, 1.0f-7)))
+    for (T, ns) in B.LYP_LOW_DENSITIES
         worst = maximum(B.point_error(lyp_c(T), K, n, s; allow = 0) for n in ns for K in 0:4 for s in (T(1.0e-20), B.lyp_gradient(T, n, big(1))))
         @printf("low density, %s, orders 0 to 4: largest point_error %.3g eps\n", T, worst)
+    end
+    for (T, ns) in B.LYP_LOW_DENSITIES
+        worst, at = 0.0, nothing
+        for n in ns, s in (T(1.0e-20), B.lyp_gradient(T, n, big(1))), K in 0:2, (name, g, w, cm) in B.lyp_entries(T, n, s, K)
+            e = B.entry_error(T, g, w)
+            e > worst && ((worst, at) = (e, (n, s, K, name, cm)))
+        end
+        @printf("low density, %s, orders 0 to 2: largest per-entry relative error %.4g eps at (n, σ, K, field, cm) = %s, %.3g·cm\n", T, worst, repr(at), worst / at[5])
     end
     return
 end
