@@ -1,0 +1,15 @@
+# StrictMode log
+
+Each line records a case where StrictMode or StrictModeTest changed what was written: a
+finding that led to a fix, a design it ruled out, or a false finding that cost time. The
+measured effect is stated when it was measured, and "not measured" otherwise.
+
+StrictMode checks how code compiles and runs (type stability, allocation, boxing, trim
+compatibility). It does not check numerical results, which the tests do.
+
+| Date | Package | Check | Finding | Outcome | Commit | Measured effect |
+|---|---|---|---|---|---|---|
+| 2026-11-21 | PureXC | `:noalloc` load warning | `lda_c_pw_mod()` converted a 256-bit BigFloat constant (f''(0)) in its constructor, so every construction allocated. | The constant is rounded once into Float64 and Float32 consts at load. | 6976004 | Constructor allocation-free; time not measured. |
+| 2026-11-21 | PureXC | `@test_noalloc` at `_float32_max_order` + 1 | A Float32 functional evaluated in Float64 above its maximum order boxed the functional: the evaluation call `_evaluate(f, k, x...)` did not specialize on its arguments. 752 bytes per call at `pbe_c(Float32)`, K = 3. | `_evaluate` takes `x::Vararg{Any, N}`, which makes it specialize. | 67a813f | 752 B to 0 B per call; time not measured. |
+| 2026-11-21 | PureXC | `:noalloc` policy | Evaluating polarized `pbe_c` at high orders on a `Task` with a large stack worked at K = 9 but allocated a task per call. | Design not adopted; a different route was taken. | none | — |
+| 2026-11-21 | PureXC | StrictModeTest#41 (false finding) | The policy item reported `proof noalloc` and `proof noboxing` failures and `CHECKED` 0 on code that passes `@test_noalloc`. | Recorded as an expected failure until the StrictModeTest fix. | none | Cost: three failures to explain in every full run. |
