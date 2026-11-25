@@ -617,3 +617,63 @@ end
     @test E(lda_c_pw(Float32), Float64, Val(3)) === Float64
     @test PureXC._float32_max_order(PureXC.AbstractFunctional) == 2
 end
+
+# Per-entry accuracy at the reproducer points of each output entry that is off against its own
+# exact value. Oracle: `exact_spec` (PerEntry), the default functional in 512-bit BigFloat, with
+# its 1024-bit evaluation as the check on its own precision. Bound: `entries_ok`, 1e-6 relative in
+# Float64 (the design floor) and `float32_bound` in Float32, (b). Each independently computed
+# exact value is compared with `exact_spec` within its printed digits, (a) (`agrees`). A
+# `@test_broken` names the cause of its failure.
+@testitem "lda_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    f = lda_x(Float32)
+    # Rounding growth with the derivative order in Float32: within `float32_bound`.
+    @test entries_ok(f, Val(6), 1.4470649f-8)
+    @test agrees(-1.369587e37, exact_entry(f, Val(6), (1.4470649f-8,), :v6rho6), 7)
+    @test entries_ok(f, Val(5), (114.82279f0, 0.00011482279f0))
+    @test agrees(3.4263817954e14, exact_entry(f, Val(5), ((114.82279f0, 0.00011482279f0),), :v5rho5, 6), 11)
+    for T in (Float64, Float32), x in control_inputs(lda_x(T), T)
+        @test entries_ok(lda_x(T), Val(3), x...)
+    end
+end
+
+@testitem "lda_c_pw: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    f = lda_c_pw()
+    # 1 − ζ formed from the rounded ζ: the ζ series along the large channel cancels near full
+    # polarization.
+    @test_broken entries_ok(f, Val(3), (1.0, 1.0e-12))
+    @test agrees(-1.5535452090652343e6, exact_entry(f, Val(3), ((1.0, 1.0e-12),), :v3rho3, 3), 17)
+    @test_broken entries_ok(f, Val(3), (1.0e-6, 1.0e10))
+    # At (1e11, 1e27) 1 + ζ = 2e-16 is below ε_ζ, so `exact_spec` replaces the factor and
+    # v4rho4[2] is 3.9e-79; the independent 9.50e-56 is the value without the replacement.
+    @test_broken entries_ok(f, Val(4), (1.0e11, 1.0e27))
+    # 1 − ζ formed from the rounded ζ: its value.
+    @test_broken entries_ok(f, Val(2), (10.0, 1.5e-15))
+    @test agrees(3.3244006560166717e8, exact_entry(f, Val(2), ((10.0, 1.5e-15),), :v2rho2, 3), 17)
+    g = lda_c_pw(Float32)
+    # 1 − ζ formed from the rounded ζ, in Float32.
+    @test_broken entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
+    @test agrees(8.4357867668061519e8, exact_entry(g, Val(2), ((9.999999f-8, 9.999999f-15),), :v2rho2, 3), 17)
+    # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
+    # `float32_bound`.
+    @test entries_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
+    @test agrees(3.5917375137407915e15, exact_entry(g, Val(4), ((3.1619615f-7, 3.1619613f-11),), :v4rho4, 3), 17)
+    # The (n, ζ) chain rule in Float32.
+    @test_broken entries_ok(g, Val(2), (3.0f-15, 3.1622776f-14))
+    @test_broken entries_ok(lda_c_pw_mod(Float32), Val(2), (3.0f-15, 3.1622776f-14))
+    @test agrees(-8.713723031193262e6, exact_entry(g, Val(2), ((3.0f-15, 3.1622776f-14),), :v2rho2, 1), 17)
+    # Rule 1 decided on the channel sum rounded to Float32: the exact sum is below n_thr, so every
+    # exact entry is 0; orders 0 to 2 (evaluated in Float32) are not cut off, orders 3 and 4
+    # (evaluated in Float64) are.
+    p7 = (2.5f-16, 7.5f-16)
+    @test all(iszero, Iterators.flatten(map(PerEntry.flat, values(PerEntry.exact_at(PerEntry.exact_spec, g, Val(4), (p7,), 512)))))
+    @test_broken entries_ok(g, Val(0), p7)
+    @test_broken entries_ok(g, Val(1), p7)
+    @test_broken entries_ok(g, Val(2), p7)
+    @test entries_ok(g, Val(3), p7)
+    @test entries_ok(g, Val(4), p7)
+    for build in (lda_c_pw, lda_c_pw_mod), T in (Float64, Float32), x in control_inputs(build(T), T)
+        @test entries_ok(build(T), Val(3), x...)
+    end
+end
