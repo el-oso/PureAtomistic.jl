@@ -25,8 +25,8 @@
 
     # Section 7, per functional: zk and vrho at restricted n = 1e-15 (rule 1); zk and the vrho of
     # each channel at n_α = n_β raised to n_thr, and the restricted zk and vrho at n = 2e-15
-    # (rule 2); zk, vrho and v2rho2_ββ at (0.01, 0) (rule 2); v2rho2_ββ at (1000, 1e-13) and
-    # (1000, 1e-14) (rule 3). `nothing` where the spec gives no separate value.
+    # (rule 2); zk, vrho and v2rho2_ββ at (0.01, 0) (rule 2); v2rho2_ββ at (1000, 1e-14), where the
+    # factor of rule 3 is replaced. `nothing` where the spec gives no separate value.
     const RULES = (
         (
             lda_c_vwn,
@@ -34,7 +34,7 @@
             (-8.320759377966028e-6, -1.1078660914903146e-5),
             (-8.320759377966028e-6, -1.1078660914903153e-5),
             (-0.020257212941601675, (-0.023402935927117185, -0.1561121068833735), 1.7396689385198042e9),
-            (4.679842877829965e6, 2.607058904398076e-3),
+            2.607058904398076e-3,
         ),
         (
             lda_c_vwn_rpa,
@@ -42,7 +42,7 @@
             (-2.9195856813075863e-5, -3.8741063933347305e-5),
             nothing,
             (-0.037812512273832484, (-0.04199891709799348, -0.14873414519029726), 1.6523606907975738e9),
-            (4.632505572387554e6, 7.104124177958655e-5),
+            7.104124177958655e-5,
         ),
     )
 
@@ -151,7 +151,7 @@ end
 # 1e-6 relative, the user's floor.
 @testitem "VWN thresholds rule" setup = [VWNReference] begin
     using .VWNReference: RULES, reldiff
-    for (build, at_thr, raised, restricted2, (zk, vrho, v2ββ), (kept, replaced)) in RULES
+    for (build, at_thr, raised, restricted2, (zk, vrho, v2ββ), replaced) in RULES
         f = build()
         # Rule 1: n < n_thr (strict) is cut off.
         for ρ in (0.999e-15, (0.4995e-15, 0.4995e-15), (0.999e-15, 0.0))
@@ -204,7 +204,7 @@ end
         @test 1 - (1000 - 1.0e-13) / (1000 + 1.0e-13) == f.thresholds.zeta
         @test iszero(1 - (1000 - 1.0e-14) / (1000 + 1.0e-14))
         # Factor kept: only the qualitative effect is checked, as the specs state, because 1 − ζ is
-        # at the rounding resolution of n there. The specs' Libxc values (`kept`) are 4.680e6
+        # at the rounding resolution of n there. The specs' Libxc values are 4.680e6
         # (lda_c_vwn) and 4.633e6 (lda_c_vwn_rpa); these outputs are 6.132e6 and 6.070e6, which is
         # (E4) with the rounded 1 − ζ = ε_ζ, as for PW92 at the same point.
         large = xc_derivatives(f, Val(2), (1000.0, 1.0e-13)).v2rho2[3]
@@ -284,6 +284,14 @@ end
 # stiffness, fewer operations. The parameters of `build(BigFloat)` are the 256-bit values, those of
 # `build()` their Float64 roundings, which moves each fit by at most a few eps relative. Largest
 # measured: 66 eps (lda_c_vwn_rpa, v3rho3, polarized).
+#
+# The count assumes no cancellation. At large x = r_s^(1/2), (E1) has some: the leading terms −b/x
+# of the first logarithm and +b/x of the arctangent cancel, so G is of order 1/x² while its terms
+# are of order 1/x, and the rounding error relative to G grows like x·eps. The grid here has
+# n ≥ 1e-6, so x ≤ 7.9. Every point at which the tests apply this bound has n ≥ n_thr = 1e-15, so
+# x ≤ 249. The largest x is in "VWN near the density threshold agrees with BigFloat", where the
+# largest error measured under this bound is 382 eps (Float64: lda_c_vwn_rpa, order 3, restricted
+# n = 1e-15, x = 249, so about 1.5·x) and 144 eps(Float32) (lda_c_vwn_rpa, order 2, n = 1e-15).
 @testitem "VWN functionals agree with BigFloat" setup = [LDAReference] begin
     using .LDAReference: GRID_N, GRID_POLARIZED, scaled_error
     tol = 3400 * eps(Float64)

@@ -11,7 +11,8 @@
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs and prints, per functional and order,
 # whether it passes and its worst entry, and the measured `_float32_max_order`: the largest K such
-# that every order from 0 to K passes.
+# that every order from 0 to K passes, with each entry of the worst output at the next order (and,
+# for VWN, the error of G of each set there).
 #
 # Points, in Float32, each kept at order K only where the input check at order K accepts it: the
 # densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 10)
@@ -129,6 +130,30 @@ function scan_summary(files)
             k32 = K
         end
         println("measured _float32_max_order for ", name, "(Float32): ", k32)
+        haskey(res, (name, k32 + 1)) && failing_entry(name, k32 + 1, eval(Meta.parse(res[(name, k32 + 1)][4])))
+    end
+    return
+end
+
+# The worst output at the first failing order K of the functional `name`, at its point x: each entry
+# in pure Float32 and exact, and its error in eps(Float32) relative to its own exact value. For VWN,
+# also x = r_s^(1/2) and the error of G of (E1) for each set, in pure Float32, relative to G.
+function failing_entry(name, K, (x, output, b))
+    f = getfield(PureXC, Symbol(name))(Float32)
+    got = getfield(PureXC._derivatives_at(f, Val(K), x), output)
+    want = getfield(PureXC._xc_derivatives_unchecked(L.exact_big(f), Val(K), map(big, x)), output)
+    println("  failing entry at K = ", K, ", ", x, ", ", output, " (bound ", @sprintf("%.4g", b), "):")
+    for j in eachindex(want)
+        err = iszero(want[j]) ? NaN : Float64(abs(big(got[j]) - want[j]) / abs(want[j]) / eps(Float32))
+        println("    entry ", j, ": pure Float32 ", got[j], ", exact ", @sprintf("%.6g", Float64(want[j])), ", error ", @sprintf("%.4g", err), " eps of the entry")
+    end
+    f isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} || return
+    n = x isa Tuple ? x[1] + x[2] : x
+    xs, xb = sqrt(PureXC._seitz_radius(n)), sqrt(PureXC._seitz_radius(big(n)))
+    println("    x = r_s^(1/2) = ", @sprintf("%.4g", Float64(xb)))
+    for (i, set) in enumerate(f.sets)
+        G, Gb = PureXC._vwn_G(xs, set), PureXC._vwn_G(xb, map(big, set))
+        println("    G of set ", i, ": pure Float32 ", G, ", exact ", @sprintf("%.6g", Float64(Gb)), ", error ", @sprintf("%.4g", Float64(abs(big(G) - Gb) / abs(Gb) / eps(Float32))), " eps")
     end
     return
 end
