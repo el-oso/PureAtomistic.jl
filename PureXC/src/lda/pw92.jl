@@ -72,40 +72,11 @@ lda_c_pw_mod(::Type{T} = Float64) where {T} = PW92Correlation{T}(
     _pw92_params(T, (0.0310907, 0.01554535, 0.0168869)), _fz20_exact(T), _pw92_thresholds(T)
 )
 
-# Rule 1: the total density below n_thr (strict).
-@inline _cutoff(pw::PW92Correlation, ρ::Real) = ρ < pw.thresholds.density
-@inline _cutoff(pw::PW92Correlation, ρ::Tuple) = ρ[1] + ρ[2] < pw.thresholds.density
-
-# ε_c is a function of the total density and ζ, smooth in each channel on the scale of the total,
-# so both densities are seeded at max(n_r, m), with n_r the total of the channels raised to n_thr.
-# Restricted, the default max(n, n_thr, m) is the same rule.
-@inline function _seed_scales(pw::PW92Correlation, ::Val{K}, ρ::NTuple{2, R}) where {K, R}
-    t = convert(R, pw.thresholds.density)
-    s = max(max(ρ[1], t) + max(ρ[2], t), _seed_minimum(R))
-    return (s, s)
-end
-
-"""
-    _seitz_radius(n)
-
-r_s = (3/(4π n))^(1/3), [PW92] Eq. (1), for a positive normal density `n`.
-"""
-@inline _seitz_radius(n) = cbrt(3 / (4 * convert(typeof(value(n)), π))) * fast_invcbrt(n)
-
 # (E1) with p = 1: G = −2A(1 + α₁ r_s) ln[1 + 1/(2A(β₁ r_s^(1/2) + β₂ r_s + β₃ r_s^(3/2) + β₄ r_s²))],
 # with `r` = r_s^(1/2).
 @inline function _pw92_G(rs, r, (A, α₁, β₁, β₂, β₃, β₄))
     q = r * (β₁ + r * (β₂ + r * (β₃ + r * β₄)))
     return -2A * (1 + α₁ * rs) * fast_log1p(inv(2A * q))
-end
-
-# (1 + x)^(4/3) for the factors of (E3), or the constant ε_ζ^(4/3) with no series part where
-# the rounded 1 + x < ε_ζ (rule 3, strict: at 1 + x == ε_ζ the factor is kept). The argument is
-# raised to ε_ζ first so that fast_cbrt stays in its domain where the result is discarded.
-@inline function _pw92_pow43(y, εζ)
-    x = _raise(y, εζ)
-    t = _pow43(x)
-    return ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)
 end
 
 """
@@ -127,36 +98,14 @@ converted to `R`.
     ε0 = _pw92_G(rs, r, pw.params[1])
     ε1 = _pw92_G(rs, r, pw.params[2])
     αc = -_pw92_G(rs, r, pw.params[3])
-    # (E3): f(ζ) = [(1 + ζ)^(4/3) + (1 − ζ)^(4/3) − 2]/(2^(4/3) − 2).
-    εζ = convert(R, εζ)
-    f = (_pw92_pow43(1 + ζ, εζ) + _pw92_pow43(1 - ζ, εζ) - 2) / (cbrt(convert(R, 16)) - 2)
+    # (E3)
+    f = _zeta_f(ζ, convert(R, εζ))
     # (E4)
     ζ4 = ζ^4
     return ε0 + αc * f / pw.fz20 * (1 - ζ4) + (ε1 - ε0) * f * ζ4
 end
 
-@inline _in_value_type(::Type{R}, x::Real) where {R} = convert(R, x)
-@inline _in_value_type(::Type, x::Taylor) = x
-
 @inline _pw92_eps(pw::PW92Correlation, rs) = _pw92_G(rs, fast_sqrt(rs), pw.params[1])
 
-# (E5) at ζ = 0: e(n) = n G(r_s; set 0). The density is raised to n_thr only to keep fast_invcbrt in
-# its domain; every point that the raise moves is cut off.
-@inline _energy_density(pw::PW92Correlation, ρ) = ρ * _pw92_eps(pw, _seitz_radius(_raise(ρ, pw.thresholds.density)))
-
-# (E5) with rule 2: r_s and ζ are formed from the channels raised to n_thr, and so is the total
-# density n_r that multiplies ε_c, so every derivative is that of n_r·ε_c at the raised densities.
-# The value is n·ε_c with the caller's n = n_α + n_β. ε_c is expanded in its own variables (n, ζ),
-# seeded at the scales max(n_r, m) and 1, with m of `_seed_minimum`, and composed with the series
-# of n_r and ζ in the density variables.
-@inline function _energy_density(pw::PW92Correlation, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}) where {N, K}
-    a = _raise(ρ[1], pw.thresholds.density)
-    b = _raise(ρ[2], pw.thresholds.density)
-    nr = a + b
-    ζ = (a - b) / nr
-    s = max(value(nr), _seed_minimum(typeof(value(nr))))
-    n = variable(Val(2), Val(K), Val(1), s, s)
-    ε = _pw92_eps(pw, _seitz_radius(n), variable(Val(2), Val(K), Val(2), value(ζ)))
-    e = substitute(n * ε, (nr / s, ζ))
-    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(ε))
-end
+@inline _eps_c(pw::PW92Correlation, rs) = _pw92_eps(pw, rs)
+@inline _eps_c(pw::PW92Correlation, rs, ζ, εζ) = _pw92_eps(pw, rs, ζ, εζ)
