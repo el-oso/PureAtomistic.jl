@@ -55,6 +55,10 @@
     exact_big(f::PureXC.PW92Correlation) = PureXC.PW92Correlation{BigFloat}(
         map(p -> big.(p), f.params), big(f.fz20), big_thresholds(f.thresholds)
     )
+    exact_big(f::PureXC.VWNCorrelation) = PureXC.VWNCorrelation{BigFloat}(
+        map(p -> big.(p), f.sets), big(f.fz20), big_thresholds(f.thresholds)
+    )
+    exact_big(f::PureXC.VWNRPACorrelation) = PureXC.VWNRPACorrelation{BigFloat}(map(p -> big.(p), f.sets), big_thresholds(f.thresholds))
 
     # The largest error of the outputs `got`, in the type T, against `want`, in units of eps(T): each
     # output relative to max(its largest entry of magnitude at most floatmax(T), floatmin(T)). An
@@ -84,20 +88,25 @@
     # of the functional g at the input x, against `exact_big`. The measured values above order 3 are
     # the largest errors, less the 8κ term where it applies, that `test/scans/point_bounds.jl`
     # measures over the points of "LDA functionals at orders 0 to 10" (lda_x, lda_c_pw and
-    # lda_c_pw_mod, restricted and polarized, Float32 and Float64):
-    # - Float32 above `_float32_max_order` (PW92, orders 3 to 10), evaluated in Float64 and rounded:
-    #   5, bound (c), measured at most 0.49 (restricted lda_c_pw).
-    # - where nothing is ill-conditioned (lda_x; PW92 restricted, at the symmetric split, or where
-    #   the factor (1 ± ζ)^(4/3) of the smaller channel is the constant of rule 3): at K ≤ 3, 2100,
-    #   bound (b) of "LDA functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured at
-    #   most 12.8, 15.6, 15.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and 10).
-    # - PW92 where that factor is kept: the same plus 8κ, κ = 2/(1 − |ζ|), the conditioning of
-    #   1 ± ζ formed from ζ (spec lda_c_pw, section 8), bound (c), measured at most 3.1·κ. Where κ
-    #   is large this admits errors of order 1 relative: that is the documented conditioning.
+    # lda_c_pw_mod) and "VWN functionals at orders 0 to 10" (lda_c_vwn and lda_c_vwn_rpa), restricted
+    # and polarized, Float32 and Float64:
+    # - Float32 above `_float32_max_order` (PW92 and lda_c_vwn_rpa, orders 3 to 10; lda_c_vwn, orders
+    #   2 to 10), evaluated in Float64 and rounded: 5, bound (c), measured at most 0.49 (restricted
+    #   lda_c_pw) and 0.50 (polarized lda_c_vwn).
+    # - where nothing is ill-conditioned (lda_x; PW92 and VWN restricted, at the symmetric split, or
+    #   where the factor (1 ± ζ)^(4/3) of the smaller channel is the constant of rule 3): at K ≤ 3,
+    #   2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for VWN, bound (b) of "VWN
+    #   functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
+    #   at most 12.8, 15.6, 15.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9
+    #   and 10), and for VWN 16.5, 17.4, 26.4, 37.0, 37.0, 38.1 and 64.8 (lda_c_vwn_rpa at K = 10).
+    # - PW92 and VWN where that factor is kept: the same plus 8κ, κ = 2/(1 − |ζ|), the conditioning
+    #   of 1 ± ζ formed from ζ (spec lda_c_pw, section 8), bound (c), measured at most 3.1·κ for
+    #   PW92; the VWN maxima above are the errors less 8κ. Where κ is large this admits errors of
+    #   order 1 relative: that is the documented conditioning.
     function point_bound(g, x, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(g)) && return 5.0
-        base = K <= 3 ? 2100.0 : 1000.0
-        g isa PureXC.PW92Correlation && x isa Tuple || return base
+        base = K > 3 ? 1000.0 : g isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} ? 3400.0 : 2100.0
+        g isa PureXC._ZetaLDA && x isa Tuple || return base
         t = g.thresholds.density
         a, b = max(x[1], t), max(x[2], t)
         ζ = (a - b) / (a + b)
