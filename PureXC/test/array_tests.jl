@@ -975,33 +975,43 @@ end
 end
 
 # The loop of `xc_evaluate!` at the default seeds. Exact: wherever the derivatives at the default
-# seeds (`_xc_derivatives_default`) differ from those of `_xc_derivatives_unchecked` (`isequal`,
-# entry by entry), the test `_seeds_raised` of a tested functional is true, so that the array call
-# runs the checked loop; checked over points from n_thr to each functional's n_max (to 1e114) and
-# gradients from 0 to the top of the domain (s² or t² of 2^q, q from −4 to the limit), restricted and
-# at the splits (n, 0), (n/2, n/2), (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), for every
-# functional and order that can raise a seed, each with points that differ. An array with a raised
-# point among default ones equals the point calls (==). The bound constants of the pbe_c test: max f(ζ)(1 − ζ⁴) ≤ 0.36 and
-# x/(1 + x) ≤ log1p(x) ≤ x(6 + x)/(6 + 4x), on grids in 256-bit BigFloat.
+# seeds (`_xc_derivatives_default`) differ from those of `_xc_derivatives_unchecked` (`isequal`
+# entry by entry, a zero of either sign taken as +0.0), the test `_seeds_raised` of a tested
+# functional is true, so that the array call evaluates that point again with
+# `_xc_derivatives_unchecked`; checked over points from n_thr to each functional's n_max (to 1e114)
+# and gradients from 0 to the top of the domain (s² or t² of 2^q, q from −4 to the limit),
+# restricted and at the splits (n, 0), (n/2, n/2), (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and
+# (n, 2n_thr), for every functional and order that can raise a seed (and b88_x in Float64 at order
+# 1, whose default path is `_b88_small` at every point), each with points that differ. Arrays with a
+# raised point among default ones, restricted and polarized, as `Array`s and as views (the loop
+# with checked loads), equal the point calls (==). The bounds of the pbe_c test,
+# max f(ζ)(1 − ζ⁴) ≤ 0.36 and 2x/(2 + x) ≤ log1p(x) ≤ x(6 + x)/(6 + 4x), on grids in 256-bit
+# BigFloat.
 @testitem "the loop at the default seeds tests every point that differs" begin
     setprecision(BigFloat, 256) do
         fz(ζ) = ((1 + ζ)^(big(4) / 3) + (1 - ζ)^(big(4) / 3) - 2) / (2^(big(4) / 3) - 2)
         @test maximum(ζ -> fz(ζ) * (1 - ζ^4), big.(range(0, 1 - 1.0e-9; length = 20001))) <= 0.36
         xs = big(2.0) .^ (-60:0.25:60)
-        @test all(x -> x / (1 + x) <= log1p(x) <= x * (6 + x) / (6 + 4x), xs)
+        @test all(x -> 2x / (2 + x) <= log1p(x) <= x * (6 + x) / (6 + 4x), xs)
     end
     flat(r) = Tuple(Iterators.flatten(v isa Tuple ? v : (v,) for v in values(r)))
+    # Each entry with a zero of either sign as +0.0 (x + 0 changes only −0.0): the sign of an output
+    # that is an exact zero depends on how LLVM optimizes the code around it (lyp_c in Float32 at
+    # order 2 at (7.5f-15, 7.5f-15), σ at the floor: v2rhosigma −0.0 at -O1, +0.0 in five of six
+    # entries at -O2 when `_evaluate_unrounded` is called on its own and −0.0 when inlined).
+    unsigned_zeros(r) = map(x -> x + zero(x), flat(r))
     gradient(f::PureXC.PBECorrelation, n, q) = 2.0^q * PureXC._pbe_t_scale(n, 1.0)
     gradient(f, n, q) = 2.0^q * PureXC._pbe_x_c3(Float64) * n^(8 / 3)
     limit(f::PureXC.PBECorrelation, T, K) = exponent(PureXC._pbe_c_t2_max(T, Val(K)))
     limit(f::PureXC.PBEExchange, T, K) = exponent(PureXC._pbe_x_s2_max(T, Val(K)))
     limit(f::PureXC.LYPCorrelation, T, K) = exponent(PureXC._lyp_c_s2_max(T, Val(K)))
+    limit(f::PureXC.B88Exchange, T, K) = exponent(PureXC._b88_x_s2_max(T, Val(K)))
     limit(f::PureXC.XC, T, K) = minimum(t -> limit(t[2], T, K), f.terms)
     base(f::PureXC.XC) = f.terms[2][2]
     base(f) = f
     cases = (
         (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:3), (pbe_c(), Float64, 5:6),
-        (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(Float32), Float32, 1:1),
+        (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(Float32), Float32, 1:1), (b88_x(), Float64, 1:1),
     )
     for (f, T, Ks) in cases, K in Ks
         fs = PureXC._raise_tested(f, Val(K), T)
@@ -1010,6 +1020,7 @@ end
         nmax = PureXC._gga_density_max(base(f), T, Val(K))
         missed, differ, flagged, total = 0, 0, 0, 0
         example = nothing
+        pexample = nothing
         for n in [collect(Float64(thr) .* (1.5, 2, 4)); 10.0 .^ (-12:0.5:20); 10.0 .^ (24:6:114)], q in [-4:2:limit(f, T, K); limit(f, T, K)]
             (n > thr && n <= nmax) || continue
             g = gradient(base(f), n, q)
@@ -1021,11 +1032,12 @@ end
                 all(v -> all(isfinite, v), xt) && PureXC._inputs_ok(f, Val(K), xt...) || continue
                 total += 1
                 raised = PureXC._any_seeds_raised(fs, Val(K), xt...)
-                d = !isequal(flat(PureXC._xc_derivatives_unchecked(f, Val(K), xt...)), flat(PureXC._xc_derivatives_default(f, Val(K), xt...)))
+                d = !isequal(unsigned_zeros(PureXC._xc_derivatives_unchecked(f, Val(K), xt...)), unsigned_zeros(PureXC._xc_derivatives_default(f, Val(K), xt...)))
                 flagged += raised
                 differ += d
                 missed += d & !raised
                 d && xt[1] isa Real && (example = xt)
+                d && xt[1] isa Tuple && (pexample = xt)
             end
         end
         @test missed == 0
@@ -1038,6 +1050,20 @@ end
             out = xc_outputs(f, Val(K), ρ, σ)
             xc_evaluate!(out, f, Val(K), ρ, σ)
             @test all(j -> all(k -> vec(out[k][:, j]) == collect(flat((; v = xc_derivatives(f, Val(K), ρ[j], σ[j])[k]))), keys(out)), 1:3)
+            ρv, σv = view([ρ; ρ], 4:6), view([σ; σ], 4:6)
+            outv = xc_outputs(f, Val(K), ρv, σv)
+            xc_evaluate!(outv, f, Val(K), ρv, σv)
+            @test all(k -> outv[k] == out[k], keys(out))
         end
+        @test !isnothing(pexample)
+        ρ = T[0.3 pexample[1][1] 1.2; 0.2 pexample[1][2] 0.7]
+        σ = T[0.2 pexample[2][1] 0.5; 0.01 pexample[2][2] 0.1; 0.1 pexample[2][3] 0.3]
+        out = xc_outputs(f, Val(K), ρ, σ)
+        xc_evaluate!(out, f, Val(K), ρ, σ)
+        @test all(j -> all(k -> vec(out[k][:, j]) == collect(flat((; v = xc_derivatives(f, Val(K), Tuple(ρ[:, j]), Tuple(σ[:, j]))[k]))), keys(out)), 1:3)
+        ρv, σv = view([ρ ρ], :, 4:6), view([σ σ], :, 4:6)
+        outv = xc_outputs(f, Val(K), ρv, σv)
+        xc_evaluate!(outv, f, Val(K), ρv, σv)
+        @test all(k -> outv[k] == out[k], keys(out))
     end
 end
