@@ -1602,14 +1602,14 @@ end
     x1 = (1.0f0, 1.077574f16)
     @test entries_ok(g, Val(2), x1...)
     y1 = PureXC._reduced_gradient2(0.5f0, x1[2] / 4, 1.0f0)
-    @test PureXC._b88_h_recurrence(y1, Val(2))[3] / PureXC._b88_h_scale(y1)^2 < floatmin(Float32)
+    @test PureXC._b88_h_recurrence(y1, Val(2))[3] < floatmin(Float32)
     @test agrees(52956.35558111494, exact_entry(g, Val(2), x1, :v2rho2), 16)
     @test agrees(-2.5552187588514693e-12, exact_entry(g, Val(2), x1, :v2rhosigma), 17)
     @test agrees(1.9115955435645613e-27, exact_entry(g, Val(2), x1, :v2sigma2), 17)
     # As x1, at order 1 near s²_max(Float32, 1) = 2^85.
     x2 = (1.0f0, 1.4810064f27)
     @test entries_ok(g, Val(1), x2...)
-    @test PureXC._b88_h_recurrence(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0), Val(1))[2] / PureXC._b88_h_scale(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0)) < floatmin(Float32)
+    @test PureXC._b88_h_recurrence(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0), Val(1))[2] < floatmin(Float32)
     @test agrees(-8.245311281016231e9, exact_entry(g, Val(1), x2, :vrho), 16)
     @test agrees(-6.514962330257898e-17, exact_entry(g, Val(1), x2, :vsigma), 16)
     # The product-rule cancellation of x1 at moderate y (y ≈ 1.6e4 here, 1.0e9 at the second point).

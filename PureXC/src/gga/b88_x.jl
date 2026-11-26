@@ -47,22 +47,20 @@ end
 
 # n_σ^(4/3)·[C_x + β·y/(1 + γβ·y·h(y))] of (E1), with y = x_σ² = σ_σσ/n_σ^(8/3) and
 # x_σ sinh⁻¹ x_σ = y·h(y), so that no series passes through √σ_σσ.
-@inline _b88_term(f::B88Exchange, n, σ) = _b88_small(f, n, σ)
+@inline _b88_term(f::B88Exchange, n, σ) = _b88_small(f, n, _reduced_gradient2(n, σ, one(typeof(value(n)))))
 
-# A series of order ≥ 1 at y₀ above y_l = `_B88_LARGE_Y` takes the form of `_b88_large`, every other
-# input that of `_b88_small`. y₀ is the value of the series of `_reduced_gradient2`, formed from the
-# values alone.
+# A series at y₀ = value(y) above y_l = `_B88_LARGE_Y` takes the form of `_b88_large` where
+# `_b88_has_large(R, Val(K))`, every other input that of `_b88_small`.
 @inline function _b88_term(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
     R = typeof(value(n))
-    K >= 1 && _reduced_gradient2(value(n), value(σ), one(R)) > convert(R, _B88_LARGE_Y) && return _b88_large(f, n, σ)
-    return _b88_small(f, n, σ)
+    y = _reduced_gradient2(n, σ, one(R))
+    _b88_has_large(R, Val(K)) && value(y) > convert(R, _B88_LARGE_Y) && return _b88_large(f, n, σ, value(y))
+    return _b88_small(f, n, y)
 end
 
-@inline function _b88_small(f::B88Exchange, n, σ)
-    R = typeof(value(n))
+@inline function _b88_small(f::B88Exchange, n, y)
     β = f.β
-    y = _reduced_gradient2(n, σ, one(R))
-    return _pow43(n) * (_lda_x_cx(R) + β * y / (1 + f.γ * β * y * _b88_h(y)))
+    return _pow43(n) * (_lda_x_cx(typeof(value(n))) + β * y / (1 + f.γ * β * y * _b88_h(y)))
 end
 
 # The term of `_b88_term` as C_x·n^(4/3) + √σ·Φ(v), with x = √y = √σ/n^(4/3), v = log x and
@@ -73,9 +71,8 @@ end
 # enters the gradient term only through v = log(σ)/2 − (4/3)·log(n), formed by `_b88_log1p` from
 # the two logarithms with no mixed term, and the combination is Φ′(v) = −(G − 2y·G′)/√y, a
 # coefficient of `_b88_phi`.
-@inline function _b88_large(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
+@inline function _b88_large(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}, y0) where {N, K}
     R = typeof(value(n))
-    y0 = _reduced_gradient2(value(n), value(σ), one(R))
     tσ = _b88_relative(σ)
     v = _b88_log1p(tσ) / 2 - 4 * _b88_log1p(_b88_relative(n)) / 3
     Φ = compose(v, _b88_phi(f.β, f.γ, y0, Val(K)), one(R))
@@ -147,6 +144,15 @@ end
 # 2^9), while src, with `_b88_large` above y_l, stays at most 0.21 in Float32 and 1.9e-5 in Float64.
 const _B88_LARGE_Y = 8.0
 
+# Whether a series of order K in R takes the form of `_b88_large` above y_l: from order 1, but in
+# Float64 not at order 1. There the cancellation of `_b88_small`, by about ln(2x_σ) ≤ 240 within
+# s²_max(Float64, 1) = 2^684, costs no entry more than 1.2e-6 of the 1e-6 bound (`b88-switch`, its
+# Float64 order-1 rows over the whole domain), the coefficient c₁ of `_b88_h` included, which is
+# subnormal above x_σ² near 2^686. A branch to the other form that the loop over points never takes
+# there costs 8% at that order (polarized, xc_evaluate!), so the form is fixed at compile time.
+@inline _b88_has_large(::Type{R}, ::Val{K}) where {R, K} = K >= 1
+@inline _b88_has_large(::Type{Float64}, ::Val{1}) = false
+
 # C_x = (3/4)(6/π)^(1/3), the local spin-density exchange per channel (spec `lda/lda_x.md`, (E3)).
 @inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * cbrt(6 / convert(R, π))
 
@@ -178,28 +184,19 @@ end
     _b88_h(y)
 
 h(y) = sinh⁻¹(√y)/√y for y ≥ 0, with h(0) = 1, for a `Real` or a `Taylor` y. For a `Taylor` it is
-`compose(y, d, 1/Y)`, with d_j = c_j·Y^j the coefficients of h in t = (y − y₀)/Y, c_j = h⁽ʲ⁾(y₀)/j!
-the normalized coefficients at y₀ = value(y) and Y = `_b88_h_scale` (1 or a power of two, so that
-the scaling in `compose` is exact), from one of two forms selected by y₀ (only the selected one is
-computed):
+`compose(y, c, 1)` with c the normalized coefficients c_j = h⁽ʲ⁾(y₀)/j! at y₀ = value(y), from one
+of two forms selected by y₀ (only the selected one is computed):
 
-- y₀ ≤ y_s = `_B88_H_SWITCH`: Y = 1 and the Maclaurin series h(y) = Σₖ aₖ yᵏ,
-  aₖ = (−1)ᵏ(2k)!/(4ᵏ(k!)²(2k+1)), shifted to y₀ and truncated at M + 1 terms per coefficient
-  (`_b88_h_maclaurin`);
-- y₀ > y_s: Y the power of two with Y ≤ y₀ < 2Y, and d₀, d₁ in closed form and the forward
-  recurrence of the equation 4y(1 + y)h'' + (6 + 8y)h' + h = 0 (`_b88_h_recurrence`). c_j is
-  about h(y₀)·y₀^(−j) and is subnormal at large y₀ within s²_max (in Float32 at order 1 near
-  s²_max(Float32, 1) = 2^85), while d_j stays of the size of h(y₀).
+- y₀ ≤ y_s = `_B88_H_SWITCH`: the Maclaurin series h(y) = Σₖ aₖ yᵏ, aₖ = (−1)ᵏ(2k)!/(4ᵏ(k!)²(2k+1)),
+  shifted to y₀ and truncated at M + 1 terms per coefficient (`_b88_h_maclaurin`);
+- y₀ > y_s: c₀ and c₁ in closed form and the forward recurrence of the equation
+  4y(1 + y)h'' + (6 + 8y)h' + h = 0 (`_b88_h_recurrence`).
 """
 @inline _b88_h(y::Real) = _b88_h_coefficients(y, Val(0))[1]
 
 @inline function _b88_h(y::Taylor{N, K, M, T}) where {N, K, M, T}
-    y0 = value(y)
-    return compose(y, _b88_h_coefficients(y0, Val(K)), inv(_b88_h_scale(y0)))
+    return compose(y, _b88_h_coefficients(value(y), Val(K)), one(T))
 end
-
-# Y of `_b88_h`: 1 for y₀ ≤ y_s, else the power of two with Y ≤ y₀ < 2Y.
-@inline _b88_h_scale(y0::T) where {T} = y0 <= convert(T, _B88_H_SWITCH) ? one(T) : ldexp(one(T), frexp(y0)[2] - 1)
 
 # A branch, not a select of two built sets: each set costs a full coefficient build and the
 # unselected one would be discarded.
@@ -278,13 +275,9 @@ function _b88_h_maclaurin(y0::T, ::Val{K}) where {T, K}
     end
 end
 
-# The coefficients d_j = c_j·Y^j of h in t = (y − y₀)/Y, Y = `_b88_h_scale(y₀)`, for y₀ > y_s:
-# d₀ = c₀ = log1p(t + y₀/(1 + √(1 + y₀)))/t with t = √y₀, d₁ = ((1 + y₀)^(−1/2) − c₀)·Y/(2y₀), and
-# for j ≥ 0 the forward recurrence of 4y(1 + y)h'' + (6 + 8y)h' + h = 0 at y₀,
-# 4y₀(1 + y₀)(j + 1)(j + 2)·c_{j+2} = −(j + 1)(4j(1 + 2y₀) + 6 + 8y₀)·c_{j+1} − (2j + 1)²·c_j,
-# multiplied by Y^(j+2): the same with d_{j+2}, Y·d_{j+1} and Y²·d_j. Y is a power of two, so each
-# d_j is c_j of that recurrence times Y^j exactly wherever c_j and the products are normal, and
-# `compose` with the scale 1/Y gives the same series as with c_j and the scale 1.
+# c₀ = log1p(t + y₀/(1 + √(1 + y₀)))/t with t = √y₀, c₁ = ((1 + y₀)^(−1/2) − c₀)/(2y₀), and for
+# j ≥ 0 the forward recurrence of 4y(1 + y)h'' + (6 + 8y)h' + h = 0 at y₀:
+# 4y₀(1 + y₀)(j + 1)(j + 2)·c_{j+2} = −(j + 1)(4j(1 + 2y₀) + 6 + 8y₀)·c_{j+1} − (2j + 1)²·c_j.
 @generated function _b88_h_recurrence(y0::T, ::Val{K}) where {T, K}
     c = [Symbol(:c, j) for j in 0:K]
     body = Expr(:block, Expr(:meta, :inline))
@@ -295,12 +288,12 @@ end
             $(c[1]) = fast_log1p(t + y0 / (1 + r)) / t
         end
     )
-    K >= 1 && push!(body.args, :(Y = _b88_h_scale(y0)), :($(c[2]) = (inv(r) - $(c[1])) * Y / (2 * y0)))
-    K >= 2 && push!(body.args, :(d = 4 * y0 * (1 + y0)), :(Y2 = Y * Y))
+    K >= 1 && push!(body.args, :($(c[2]) = (inv(r) - $(c[1])) / (2 * y0)))
+    K >= 2 && push!(body.args, :(d = 4 * y0 * (1 + y0)))
     for j in 0:(K - 2)
         push!(
             body.args,
-            :($(c[j + 3]) = (-$(T(j + 1)) * ($(T(4j)) * (1 + 2 * y0) + 6 + 8 * y0) * (Y * $(c[j + 2])) - $(T((2j + 1)^2)) * (Y2 * $(c[j + 1]))) / ($(T((j + 1) * (j + 2))) * d))
+            :($(c[j + 3]) = (-$(T(j + 1)) * ($(T(4j)) * (1 + 2 * y0) + 6 + 8 * y0) * $(c[j + 2]) - $(T((2j + 1)^2)) * $(c[j + 1])) / ($(T((j + 1) * (j + 2))) * d))
         )
     end
     push!(body.args, Expr(:tuple, c...))
@@ -327,9 +320,12 @@ two over four polarized splits, at densities from 2.5e-15 to n_max. Float32 abov
 `_float32_max_order` is evaluated in Float64. At orders 1 to 10 in Float64 each limit is 1 to 4
 powers of two above the largest s² at which the coefficient c_K ≈ h(y₀)·y₀^(−K) of `_b88_h` is at
 least floatmin (2^680, 405, 287, 222, 180, 151, 130, 114, 101, 91; `gga_domain.jl underflow`).
-Above it c_K is subnormal; `_b88_h` composes with d_K = c_K·Y^K, which stays normal, so c_K does
-not limit the outputs there, and the limits stay as measured. At order 0 the limit 2^1018 is the largest at
-which y = 4(6π²)^(2/3)·s² is finite. Orders above 10 are not measured and take the order-10 value.
+There x_σ² is far above y_l = `_B88_LARGE_Y`, where the derivatives of orders 2 and above (and
+in Float32 of order 1) take the form of `_b88_large`, which has no coefficient of `_b88_h`, so c_K
+does not limit the outputs, and the limits stay as measured; in Float64 at order 1
+(`_b88_has_large`) c₁ is subnormal in the top powers of two and every entry is within its bound
+there. At order 0 the limit 2^1018 is the largest at which y = 4(6π²)^(2/3)·s² is finite. Orders
+above 10 are not measured and take the order-10 value.
 """
 _b88_x_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _B88_X_S2_EXPONENT_FLOAT64[min(K, 10) + 1])
 _b88_x_s2_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, _B88_X_S2_EXPONENT_FLOAT32[min(K, 10) + 1])
