@@ -13,6 +13,8 @@
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl margins
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl entry F W NW > entry_F_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl entry-summary entry_*.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl b88-switch
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl b88-large
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs.
@@ -661,6 +663,66 @@ function scan_entry(name, w, nw)
     return
 end
 
+# b88_x on both sides of y_l = `_B88_LARGE_Y`: the largest ratio of an entry's error to its bound
+# (`entries_ok`), per band of x_σ² ∈ [2^q, 2^(q+1)) for q from −2 to 14 (every 1/16 of a power of
+# two), at n ∈ {1e-10, 1e-3, 1, 3.7, 1e5}, restricted and at the split (n, n/3) with σ_ββ = σ_αα/9,
+# for the form of src (`_b88_term`) and for `_b88_small` at every x_σ² (`SmallB88`), in Float32 at
+# orders 1 and 2 and in Float64 at orders 1, 2, 4 and 7. Oracle: `exact_spec` at 512 bits.
+struct SmallB88{T} <: PureXC.AbstractGGA{T}
+    f::PureXC.B88Exchange{T, T}
+    thresholds::PureXC.Thresholds{T}
+end
+SmallB88(f) = SmallB88(f, f.thresholds)
+PureXC._seed_scales(p::SmallB88, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+PureXC._seed_scales(p::SmallB88, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+PureXC._cutoff(p::SmallB88, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
+PureXC._check_gga_domain(p::SmallB88, k::Val, ρ, σ) = PureXC._check_gga_domain(p.f, k, ρ, σ)
+function PureXC._energy_density(p::SmallB88, ρ, σ)
+    t = p.thresholds
+    return -2 * PureXC._b88_small(p.f, PureXC._raise(ρ / 2, t.density), PureXC._raise(σ, t.sigma_floor) / 4)
+end
+function PureXC._energy_density(p::SmallB88, ρ::Tuple, σ::Tuple)
+    t = p.thresholds
+    ch(r, g) = (e = PureXC._b88_small(p.f, PureXC._raise(r, t.density), PureXC._raise(g, t.sigma_floor)); ifelse(PureXC.value(r) <= t.density, zero(e), e))
+    return -(ch(ρ[1], σ[1]) + ch(ρ[2], σ[3]))
+end
+
+function switch_ratio(f, K, got, x)
+    T = typeof(got.e)
+    err, _ = PerEntry.errors_and_exact(f, Val(K), x, got)
+    bnd = T === Float64 ? map(v -> v isa Tuple ? map(_ -> 1.0e-6, v) : 1.0e-6, err) :
+        map(v -> v isa Tuple ? map(b -> b * eps(Float32), v) : v * eps(Float32), PerEntry.float32_bound(f, Val(K), x...))
+    w = 0.0
+    for k in keys(err), (e, b) in zip(PerEntry.flat(err[k]), PerEntry.flat(bnd[k]))
+        w = max(w, iszero(e) ? 0.0 : (isfinite(e) ? e / b : Inf))
+    end
+    return w
+end
+
+function scan_b88_switch()
+    @printf("y_l = %g\n", PureXC._B88_LARGE_Y)
+    for (T, K) in ((Float32, 1), (Float32, 2), (Float64, 1), (Float64, 2), (Float64, 4), (Float64, 7))
+        f = b88_x(T)
+        sm = SmallB88(f)
+        rows = String[]
+        for qb in -2:14
+            w_src, w_small = 0.0, 0.0
+            for n in T.((1.0e-10, 1.0e-3, 1.0, 3.7, 1.0e5)), q in qb:(1 / 16):(qb + 15 / 16)
+                σ = T(4 * big(2.0)^q * (big(n) / 2)^(8 // 3))
+                PureXC._exchange_domain_ok(f, Val(K), n, σ) || continue
+                for x in ((n, σ), ((n, n / 3), (σ, zero(T), σ / 9)))
+                    w_src = max(w_src, switch_ratio(f, K, xc_derivatives(f, Val(K), x...), x))
+                    w_small = max(w_small, switch_ratio(f, K, xc_derivatives(sm, Val(K), x...), x))
+                end
+            end
+            push!(rows, @sprintf("%d: %.2g %.2g", qb, w_src, w_small))
+        end
+        println(T, " K=", K, " (q: src small) ", join(rows, ", "))
+        flush(stdout)
+    end
+    return
+end
+
 function scan_entry_summary(files)
     counts = Dict{Any, Vector{Int}}()
     fails = Dict{Any, Dict{String, Int}}()
@@ -708,6 +770,10 @@ elseif ARGS[1] == "lyp-count"
     println(length(lyp_all_points()), " points")
 elseif ARGS[1] == "entry"
     scan_entry(ARGS[2], parse(Int, ARGS[3]), parse(Int, ARGS[4]))
+elseif ARGS[1] == "b88-switch"
+    scan_b88_switch()
+elseif ARGS[1] == "b88-large"
+    @printf("large-gradient form against the plain spec formulas, relative per entry: max %.3g\n", Float64(B.large_form_errors()))
 elseif ARGS[1] == "entry-summary"
     scan_entry_summary(ARGS[2:end])
 elseif ARGS[1] == "entry-count"
@@ -715,5 +781,5 @@ elseif ARGS[1] == "entry-count"
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F")
+    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F | b88-switch | b88-large")
 end

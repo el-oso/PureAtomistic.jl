@@ -209,6 +209,16 @@ restricted.)
 - As a channel empties, its second derivatives diverge like n_σ^{−2/3} (and faster in σ):
   measured Libxc v2rho2_ββ = −3.187693380961982e9, v2sigma2_ββ,ββ = 3.548941968438612e55 at
   (n_α, n_β) = (0.01, 1.5e-15), σ = (1e-3, 0, 0) raised to the floor.
+- Implementation note (how PureXC evaluates (E1); the functional is unchanged): with
+  G = C_x + βx_σ²/(1 + γβ x_σ sinh⁻¹x_σ), the bracket of (E1), and y = x_σ², the density
+  derivative of n_σ^{4/3}·G is the sum of (4/3)n_σ^{1/3}·G and −(8/3)n_σ^{1/3}·y·dG/dy. At
+  large x_σ, G grows as x_σ/(γ ln(2x_σ)) and the two terms cancel to relative order
+  1/ln(2x_σ): the gradient term depends on n_σ only through ln x_σ. For the derivatives at
+  x_σ² above 8, PureXC evaluates the same e_σ in the form
+  e_σ = −[C_x n_σ^{4/3} + √σ_σσ·Φ(v)], v = ln x_σ = ln(σ_σσ)/2 − (4/3) ln n_σ,
+  Φ(v) = β/(e^{−v} + γβ sinh⁻¹(e^v)) = βx_σ/(1 + γβ x_σ sinh⁻¹x_σ),
+  so that n_σ enters the gradient term only through v. Elsewhere, and for the value alone, it
+  evaluates (E1) as written.
 
 ## 8. Known misprints and ambiguities
 
