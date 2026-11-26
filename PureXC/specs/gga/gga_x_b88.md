@@ -214,7 +214,8 @@ restricted.)
   derivative of n_σ^{4/3}·G is the sum of (4/3)n_σ^{1/3}·G and −(8/3)n_σ^{1/3}·y·dG/dy. At
   large x_σ, G grows as x_σ/(γ ln(2x_σ)) and the two terms cancel to relative order
   1/ln(2x_σ): the gradient term depends on n_σ only through ln x_σ. For the derivatives at
-  x_σ² above 8, PureXC evaluates the same e_σ in the form
+  x_σ² above 8 (in Float64 from order 2; at order 1 the cancellation stays far within the
+  1e-6 floor), PureXC evaluates the same e_σ in the form
   e_σ = −[C_x n_σ^{4/3} + √σ_σσ·Φ(v)], v = ln x_σ = ln(σ_σσ)/2 − (4/3) ln n_σ,
   Φ(v) = β/(e^{−v} + γβ sinh⁻¹(e^v)) = βx_σ/(1 + γβ x_σ sinh⁻¹x_σ),
   so that n_σ enters the gradient term only through v. Elsewhere, and for the value alone, it
