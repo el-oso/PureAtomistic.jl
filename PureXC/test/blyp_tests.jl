@@ -366,13 +366,42 @@
             return error_eps(got, want, nrm, lay, scales(want, BigFloat, nrm, lay), BigFloat)
         end
         out = Float64[]
-        for y in big.((1.0e-30, 0.01, 0.3, 0.7, 3.0, 1.0e3, 1.0e8)), n in (1.0e-3, 1.0)
+        for y in big.((1.0e-30, 0.01, 0.3, 0.7, 3.0, 1.0e3, 1.0e8, 1.0e20)), n in (1.0e-3, 1.0)
             push!(out, compare(n, Float64(y * big(n)^(8 // 3) / cbrt(big(4)))))
             ρ = (0.75n, 0.25n)
             a, b = y * big(ρ[1])^(8 // 3), y * big(ρ[2])^(8 // 3)
             push!(out, compare(ρ, (Float64(a), Float64(sqrt(a * b) / 2), Float64(b))))
         end
         return out
+    end
+
+    # The largest relative difference, entry by entry, of `exact_big(b88_x())` from `PlainB88` (an
+    # exact zero of both counts 0), both at 512 bits, at orders 1 to 4 and 10, restricted and
+    # polarized ((n, n/3) with each channel at x_σ² = y), at x_σ² = y just above y_l, 1e3, 1e20 and
+    # at the top of each order's s²_max (Float64 limits, times 1 − 2^−10), and n_σ ∈ {1e-10, 1, 1e10}.
+    # Above y_l src takes the form of `_b88_large`, which is independent of `PlainB88`.
+    function large_form_errors()
+        flat(v) = v isa Tuple ? v : (v,)
+        return setprecision(BigFloat, 512) do
+            fb = exact_big(b88_x())
+            pb = PlainB88(fb)
+            c6 = PureXC._pbe_x_c6(BigFloat)
+            w = big(0.0)
+            for K in (1, 2, 3, 4, 10), n in big.((1.0e-10, 1.0, 1.0e10))
+                top = c6 * big(2.0)^PureXC._B88_X_S2_EXPONENT_FLOAT64[K + 1] * (1 - big(2.0)^-10)
+                for y in (big(PureXC._B88_LARGE_Y) * (1 + big(2.0)^-20), big(1.0e3), big(1.0e20), top)
+                    y > top && continue
+                    σ, σβ = y * n^(8 // 3), y * (n / 3)^(8 // 3)
+                    for (ρ, g) in ((2n, 4σ), ((n, n / 3), (σ, zero(σ), σβ)))
+                        a, b = xc_derivatives(fb, Val(K), ρ, g), xc_derivatives(pb, Val(K), ρ, g)
+                        for k in keys(a), (u, v) in zip(flat(a[k]), flat(b[k]))
+                            w = max(w, iszero(u) && iszero(v) ? big(0.0) : abs(u - v) / abs(v))
+                        end
+                    end
+                end
+            end
+            w
+        end
     end
 
     exact_big(f::PureXC.LYPCorrelation) = PureXC.LYPCorrelation{BigFloat}(big(f.a), big(f.b), big(f.c), big(f.d), big_thresholds(f.thresholds))
@@ -1037,6 +1066,15 @@ end
     @test maximum(errs) > 0
 end
 
+# The form of `_b88_large` (x_σ² above y_l = `_B88_LARGE_Y`) against (E3) and (E4) as written
+# (`PlainB88`), entry by entry (`large_form_errors`). The per-entry oracle `exact_spec` is src's own
+# code in BigFloat, so this item is what ties that form to the spec. Bound (c): 1e-140 relative per
+# entry; measured at most 7.6e-149 (`test/scans/gga_domain.jl b88-large`).
+@testitem "b88_x large-gradient form against the plain spec formulas" setup = [BLYPReference] begin
+    using .BLYPReference: large_form_errors
+    @test large_form_errors() <= 1.0e-140
+end
+
 # Orders 0 to 10 over the points of `sweep_points` (as for pbe_x), each at s² (restricted) or s_σ²
 # (per channel) of 0, 1 and 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call
 # evaluates in Float64 above `_float32_max_order` and rounds each output. Oracle: `oracle`.
@@ -1557,30 +1595,26 @@ end
 @testitem "b88_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, agrees, control_inputs, widened_ok
     g = b88_x(Float32)
-    # Near s²_max(Float32, K) the coefficients c_j of `_b88_h` are subnormal in Float32; it composes
-    # with the normalized coefficients c_j·Y^j. In vrho and v2rho2 the two terms of the product rule
-    # of n^(4/3)·F(y) in the density cancel at large s², to relative order 1/ln(2√y) (e is nearly
-    # independent of n there); every other entry is within its bound.
+    # Near s²_max(Float32, K) the coefficients c_j of `_b88_h` are subnormal in Float32, and in
+    # n^(4/3)·F(y) the two terms of the product rule in the density cancel, to relative order
+    # 1/ln(2√y) (e is nearly independent of n there). Above y_l the term is the form of `_b88_large`,
+    # in which neither occurs.
     x1 = (1.0f0, 1.077574f16)
-    c1 = ((:vrho, 1), (:v2rho2, 1))
-    @test entries_ok(g, Val(2), x1...; except = c1)
-    @test_broken entries_ok(g, Val(2), x1...; only = c1)
+    @test entries_ok(g, Val(2), x1...)
     y1 = PureXC._reduced_gradient2(0.5f0, x1[2] / 4, 1.0f0)
     @test PureXC._b88_h_recurrence(y1, Val(2))[3] / PureXC._b88_h_scale(y1)^2 < floatmin(Float32)
     @test agrees(52956.35558111494, exact_entry(g, Val(2), x1, :v2rho2), 16)
     @test agrees(-2.5552187588514693e-12, exact_entry(g, Val(2), x1, :v2rhosigma), 17)
     @test agrees(1.9115955435645613e-27, exact_entry(g, Val(2), x1, :v2sigma2), 17)
-    # As x1, at order 1 near s²_max(Float32, 1) = 2^85: vrho loses its digits to the cancellation of
-    # the product rule.
+    # As x1, at order 1 near s²_max(Float32, 1) = 2^85.
     x2 = (1.0f0, 1.4810064f27)
-    @test entries_ok(g, Val(1), x2...; except = ((:vrho, 1),))
-    @test_broken entries_ok(g, Val(1), x2...; only = ((:vrho, 1),))
+    @test entries_ok(g, Val(1), x2...)
     @test PureXC._b88_h_recurrence(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0), Val(1))[2] / PureXC._b88_h_scale(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0)) < floatmin(Float32)
     @test agrees(-8.245311281016231e9, exact_entry(g, Val(1), x2, :vrho), 16)
     @test agrees(-6.514962330257898e-17, exact_entry(g, Val(1), x2, :vsigma), 16)
-    # A loss in the Float32 algorithm whose cause is not traced; order 1 at the second point is
-    # within `float32_bound`.
-    @test_broken entries_ok(g, Val(2), 1.0f0, 9800.479f0)
+    # The product-rule cancellation of x1 at moderate y (y ≈ 1.6e4 here, 1.0e9 at the second point).
+    @test entries_ok(g, Val(2), 1.0f0, 9800.479f0)
+    @test entries_ok(g, Val(2), 1.0f0, 6.4228416f8)
     @test agrees(0.2487503576440997, exact_entry(g, Val(2), (1.0f0, 9800.479f0), :v2rho2), 16)
     @test entries_ok(g, Val(1), 1.0f0, 6.4228416f8)
     @test agrees(-46.9206714930198, exact_entry(g, Val(1), (1.0f0, 6.4228416f8), :vrho), 15)
