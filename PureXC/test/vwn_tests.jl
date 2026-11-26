@@ -225,7 +225,7 @@ end
     end
 end
 
-# Rule 3 decided on u₋ = 2n_β/n_r at the switch (review focus 1): at n_α = 1000, u₋ is about 1%
+# Rule 3 decided on u₋ = 2n_β/n_r at the switch: at n_α = 1000, u₋ is about 1%
 # below ε_ζ at n_β = 1.1e-13 (factor replaced) and 8% above it at 1.2e-13 (kept), far from the
 # few ulps within which the rounded u₋ and the exact one can fall on different sides. Every entry
 # at orders 0 to 3 is finite and within the per-entry bound (`entries_ok`, 1e-6 relative, the
@@ -276,7 +276,7 @@ end
     end
 end
 
-# Restricted and polarized at the density threshold and just above it (review focus 5), orders 0
+# Restricted and polarized at the density threshold and just above it, orders 0
 # to 3. Oracle: the same functional converted exactly to 256-bit BigFloat (`exact_big`). Bound (b):
 # `point_bound`.
 @testitem "VWN near the density threshold agrees with BigFloat" setup = [LDAReference] begin
@@ -529,6 +529,11 @@ end
     nβ = g.thresholds.density
     @test 1 - (8.92f-9 - nβ) / (8.92f-9 + nβ) == 3 * 2.0f0^-24
     @test 2 * big(nβ) / (big(8.92f-9) + big(nβ)) > 1.2 * 3 * big(2.0)^-24
+    # Float32 rounding of the chain rule through u₋ = 2n_β/n_r at a nearly empty channel: vrho[2] is
+    # 18.5 eps(Float32) off against `float32_bound` 17.6 (16.7 with 1 − ζ formed from the rounded
+    # ζ); at (1f-8, 1f-11) it is 7.5 against 17.5.
+    @test_broken entries_ok(g, Val(1), (1.0f-8, 1.0f-13))
+    @test entries_ok(g, Val(1), (1.0f-8, 1.0f-11))
     # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
     # x = r_s^(1/2), r_s = (3/(4πn))^(1/3).
     @test_broken entries_ok(g, Val(2), 1.0f-15)

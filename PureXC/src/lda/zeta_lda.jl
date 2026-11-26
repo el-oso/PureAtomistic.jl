@@ -19,10 +19,10 @@ const _ZetaLDA = Union{PW92Correlation, VWNCorrelation, VWNRPACorrelation}
 
 # ε_c is a function of the total density and ζ, smooth in the larger channel on the scale of the
 # total, so it is seeded at max(n_r, m), with n_r the total of the channels raised to n_thr. The
-# factor (1 ∓ ζ)^(4/3) of the smaller channel varies on the scale w·n_r, w of `_zeta_scale`: seeded
-# at n_r, its normalized coefficient of order K grows like n_r·w^(4/3 − K) and overflows near n_max
-# where the factor is kept just above ε_ζ. The smaller channel is seeded at w·n_r, formed as
-# max(min(2n_σ, n_r), ε_ζ·n_r, m) with n_σ that channel raised.
+# factor u^(4/3), u = 2n_σ/n_r of the smaller channel, varies on the scale w·n_r with
+# w = max(min(u, 1), ε_ζ): seeded at n_r, its normalized coefficient of order K grows like
+# n_r·w^(4/3 − K) and overflows near n_max where the factor is kept just above ε_ζ. The smaller
+# channel is seeded at w·n_r, formed as max(min(2n_σ, n_r), ε_ζ·n_r, m).
 # Restricted, the default max(n, n_thr, m) is the same rule.
 @inline function _seed_scales(f::_ZetaLDA, ::Val{K}, ρ::NTuple{2, R}) where {K, R}
     t = convert(R, f.thresholds.density)
@@ -32,10 +32,6 @@ const _ZetaLDA = Union{PW92Correlation, VWNCorrelation, VWNRPACorrelation}
     small = max(min(2 * min(a, b), s), s * convert(R, f.thresholds.zeta), m)
     return a >= b ? (s, small) : (small, s)
 end
-
-# w = max(min(u₊, u₋), ε_ζ): the scale of ζ on which the factor (1 ∓ ζ)^(4/3) of the smaller channel
-# varies, at least ε_ζ, below which that factor is the constant of rule 3. w = 1 at n_α = n_β.
-@inline _zeta_scale(up, um, εζ) = max(min(up, um), εζ)
 
 """
     _seitz_radius(n)
@@ -50,8 +46,8 @@ r_s = (3/(4π n))^(1/3), [PW92] Eq. (1), for a positive normal density `n`.
 `(ζ, up, um)`: ζ = (a − b)/(a + b) and the factors 1 + ζ = u₊ = 2a/(a + b) and 1 − ζ = u₋ =
 2b/(a + b) of the raised channels `a` and `b` (numbers, or `Taylor` numbers over the same
 variables), as the thresholds rules of `lda/lda_c_pw.md` (rule 3) and `gga/gga_c_pbe.md` (rule 4)
-form them. The smaller u is 2·min(a, b)/(a + b), the larger is 2 minus it, and ζ is ±(1 − the
-smaller u), so that no series coefficient is a difference of terms of order 1: formed from
+form them. ζ is ±(1 − the smaller u), so that no series coefficient is a difference of terms of
+order 1: formed from
 (a − b)/(a + b), 1 ∓ ζ and the series of ζ along the larger channel carry a relative error of
 about eps/(1 − |ζ|). The smaller u carries two roundings, of the sum and of the quotient, so where
 it lies within a few ulps of ε_ζ the rule can decide differently than on the exact 2n_σ/n.
@@ -62,13 +58,15 @@ it lies within a few ulps of ε_ζ the rule can decide differently than on the e
     # Each channel plus the zero series of n_r, so that both have the type of n_r and `ifelse`
     # returns one type; the sum with zeros is exact.
     z = zero(nr)
-    u = 2 * ifelse(alarger, b + z, a + z) / nr
-    ζ = ifelse(alarger, 1 - u, u - 1)
-    return ζ, ifelse(alarger, 2 - u, u), ifelse(alarger, u, 2 - u)
+    up = 2 * (a + z) / nr
+    um = 2 * (b + z) / nr
+    ζ = ifelse(alarger, 1 - um, up - 1)
+    return ζ, up, um
 end
 
-# 1 + ζ and 1 − ζ for the series ζ of the (n, ζ) expansion: its series with the values `up` and
-# `um` of `_zeta_parts`, so that their values are those formed from the channels.
+# 1 + ζ and 1 − ζ for the series ζ of `_zeta_parts`, with the values `up` and `um` formed from the
+# channels. One of the two is exactly that u series; the other is 2 minus it, whose series part is
+# exact.
 @inline _zeta_factors(ζ, up, um) = (_series_with_value(1 + ζ, up), _series_with_value(1 - ζ, um))
 
 # (1 + x)^(4/3) for the factors of (E3), or the constant ε_ζ^(4/3) with no series part where the
@@ -104,22 +102,14 @@ end
 
 # (E5) with rule 2: r_s and ζ are formed from the channels raised to n_thr, and so is the total
 # density n_r that multiplies ε_c, so every derivative is that of n_r·ε_c at the raised densities.
-# The value is n·ε_c with the caller's n = n_α + n_β. ε_c is expanded in its own variables (n, ζ),
-# seeded at the scales max(n_r, m) and w of `_zeta_scale`, with m of `_seed_minimum`, and composed
-# with the series of n_r and ζ in the density variables: with ζ seeded at 1, the coefficients of
-# (1 ∓ ζ)^(4/3) grow like w^(4/3 − K) and overflow before the composition cancels them. 1 ± ζ take
-# their values u± from the channels (rule 3).
+# The value is n·ε_c with the caller's n = n_α + n_β. ε_c is evaluated on the series of n_r and of
+# ζ, u± of `_zeta_parts` in the density variables, so that (u±)^(4/3), ζ⁴ and f(ζ) are series of the
+# channel-seeded u± (rule 3).
 @inline function _energy_density(f::_ZetaLDA, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}) where {N, K}
     a = _raise(ρ[1], f.thresholds.density)
     b = _raise(ρ[2], f.thresholds.density)
     nr = a + b
     ζ, up, um = _zeta_parts(a, b)
-    R = typeof(value(nr))
-    s = max(value(nr), _seed_minimum(R))
-    w = _zeta_scale(value(up), value(um), convert(R, f.thresholds.zeta))
-    n = variable(Val(2), Val(K), Val(1), s, s)
-    z = variable(Val(2), Val(K), Val(2), value(ζ), w)
-    ε = _eps_c(f, _seitz_radius(n), z, value(up), value(um), f.thresholds.zeta)
-    e = substitute(n * ε, (nr / s, ζ * inv(w)))
-    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(ε))
+    ε = _eps_c(f, _seitz_radius(nr), ζ, value(up), value(um), f.thresholds.zeta)
+    return _with_value(nr * ε, (value(ρ[1]) + value(ρ[2])) * value(ε))
 end

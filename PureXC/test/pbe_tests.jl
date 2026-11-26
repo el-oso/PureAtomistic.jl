@@ -470,7 +470,7 @@ end
 end
 
 # Rule 4 is decided on u₋ = 2n_β/n_r of the channels raised to n_thr = 1e-12, not on the rounded
-# 1 − ζ (review focus 1): with n_β = 0 raised, u₋ is above ε_ζ at n_α = 9007 (factors kept, so
+# 1 − ζ: with n_β = 0 raised, u₋ is above ε_ζ at n_α = 9007 (factors kept, so
 # v2rho2_ββ is large) and below it at 9008 (replaced, so v2rho2_ββ is moderate), while the rounded
 # 1 − ζ is 2ε_ζ at both; exact: the values of the spec, formed by the same two roundings. Each u₋
 # is 2e-5 relative from ε_ζ, far from the few ulps within which the rounded u₋ and the exact one
@@ -714,7 +714,9 @@ end
             @test err <= b
         end
     end
-    @test 0 < worst[pbe_x][] && 0 < worst[pbe_c][]
+    # The item's own largest errors, measured: pbe_x 17.73, pbe_c 29.60.
+    @test 0 < worst[pbe_x][] <= 17.74
+    @test 0 < worst[pbe_c][] <= 29.6
 end
 
 # The domain limits: n_max of the GGA family and the reduced-gradient limits s²_max (pbe_x, per
