@@ -469,16 +469,23 @@ expect = "polarized layout"
 [[mutation]]
 name = "pw92-zeta-variable"
 file = "src/lda/zeta_lda.jl"
-find = 'u = 2 * ifelse(alarger, b + z, a + z) / nr'
-replace = 'u = 2 * ifelse(alarger, b + z, a + z) / value(nr)'
+find = 'um = 2 * (b + z) / nr'
+replace = 'um = 2 * (b + z) / value(nr)'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
 
 [[mutation]]
 name = "pw92-density-variable-scale"
 file = "src/lda/zeta_lda.jl"
-find = 'substitute(n * ε, (nr / s, ζ))'
-replace = 'substitute(n * ε, (nr / (2s), ζ))'
+find = 'ε = _eps_c(f, _seitz_radius(nr), ζ, value(up), value(um), f.thresholds.zeta)'
+replace = 'ε = _eps_c(f, _seitz_radius(value(nr)), ζ, value(up), value(um), f.thresholds.zeta)'
 expect = "reference values of the LDA functionals|LDA functionals agree with BigFloat"
+
+[[mutation]]
+name = "pw92-smaller-channel-seed"
+file = "src/lda/zeta_lda.jl"
+find = 'return a >= b ? (s, small) : (small, s)'
+replace = 'return (s, s)'
+expect = "LDA functionals at orders 0 to 10|VWN functionals at orders 0 to 10"
 
 [[mutation]]
 name = "pbe-c-zeta-variable"

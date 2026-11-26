@@ -69,8 +69,9 @@ Identical to `lda/lda_c_pw.md` section 7: same domain, same PureXC rule with the
 defaults (n_thr = 1e-15, ε_ζ = 2.220446049250313e-16, read from Libxc's API for
 `lda_c_pw_mod`), and the same Libxc behavior. In particular rule 3 forms 1 ± ζ as
 u₊ = 2n_α/n_r and u₋ = 2n_β/n_r from the raised channels, compares u± < ε_ζ (strict), and
-forms 1 − ζ⁴ as (1 − ζ)(1 + ζ)(1 + ζ²) from them, not from the rounded ζ that Libxc uses;
-the switch points of `lda/lda_c_pw.md` rule 3 apply unchanged. Measured for this functional: polarized
+forms 1 − ζ⁴ as (1 − ζ)(1 + ζ)(1 + ζ²) from them, not from the rounded ζ that Libxc uses
+(the reason, a relative error of about eps/(1 − |ζ|) in the small-channel derivatives from
+the rounded ζ, is stated in `lda/lda_c_pw.md` section 8); the switch points of `lda/lda_c_pw.md` rule 3 apply unchanged. Measured for this functional: polarized
 (n_α, n_β) = (0.01, 0), (0.01, 0.5e-15), (0.01, 1e-15) give identical outputs
 (zk = −0.020296576673299066, vrho_β = −0.15101107190123725); unpolarized n = 0.999e-15 gives
 zk = 0, n = 1.0e-15 gives zk = −6.8960262e-6.

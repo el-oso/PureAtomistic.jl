@@ -89,8 +89,8 @@
     #   lda_c_pw) and 0.50 (polarized lda_c_vwn).
     # - otherwise, at K ≤ 3, 2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for
     #   VWN, bound (b) of "VWN functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
-    #   at most 12.5, 15.6, 15.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and
-    #   10), and for VWN 16.5, 17.4, 26.4, 37.0, 37.0, 52.0 and 63.4 (lda_c_vwn_rpa at K = 10).
+    #   at most 12.5, 15.6, 16.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and
+    #   10), and for VWN 30.4, 51.1, 51.1, 51.1, 72.0, 75.2 and 84.7 (lda_c_vwn_rpa at K = 10).
     function point_bound(g, x, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(g)) && return 5.0
         return K > 3 ? 1000.0 : g isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} ? 3400.0 : 2100.0
@@ -306,7 +306,7 @@ end
     end
 end
 
-# Rule 3 is decided on u₋ = 2n_β/n_r, not on the rounded 1 − ζ (review focus 1). At n_α = 1000 the
+# Rule 3 is decided on u₋ = 2n_β/n_r, not on the rounded 1 − ζ. At n_α = 1000 the
 # rounded 1 − ζ, ζ = (n_α − n_β)/n, is ε_ζ at n_β = 1e-13, 1.1e-13 and 1.2e-13, while u₋ is below
 # ε_ζ at the first two (factor replaced, v2rho2_ββ small) and above it at the third (kept, large);
 # exact: the u₋ values of the spec, formed by the same two roundings. Each u₋ is at least 1% from
@@ -603,20 +603,27 @@ end
 end
 
 # BigFloat at order 12: 256 bits against 512 bits. Bounds (c) in eps of 256 bits, relative to the
-# largest entry of each output: lda_x, 500, measured at most 5.3; PW92, 200, measured at most 83
-# restricted and 17.5 polarized.
+# largest entry of each output: lda_x, 500; PW92, 200. The item asserts its own largest errors,
+# measured, per group: lda_x, PW92 restricted and PW92 polarized.
 @testitem "BigFloat LDA derivatives at order 12" begin
+    worst = Dict(:lda_x => 0.0, :restricted => 0.0, :polarized => 0.0)
     for build in (lda_x, lda_c_pw, lda_c_pw_mod), ρ in (1.0, (1.0, 2.0e-15), (1.0, 1.0e-6), (0.3, 0.1), (1.0e-6, 0.0))
         lo = setprecision(() -> xc_derivatives(build(BigFloat), Val(12), map(big, ρ)), BigFloat, 256)
         hi = setprecision(() -> xc_derivatives(build(BigFloat), Val(12), map(big, ρ)), BigFloat, 512)
         tol = build === lda_x ? 500.0 : 200.0
+        group = build === lda_x ? :lda_x : ρ isa Tuple ? :polarized : :restricted
         for name in keys(hi)
             g, w = [getfield(lo, name)...], [getfield(hi, name)...]
             @test all(isfinite, g)
-            scale = maximum(abs, w)
-            @test maximum(abs.(g .- w)) <= tol * eps(BigFloat(1; precision = 256)) * scale
+            err = Float64(maximum(abs.(g .- w)) / (eps(BigFloat(1; precision = 256)) * maximum(abs, w)))
+            worst[group] = max(worst[group], err)
+            @test err <= tol
         end
     end
+    # Measured: lda_x 5.35, PW92 restricted 83.1, PW92 polarized 14.2.
+    @test worst[:lda_x] <= 5.35
+    @test worst[:restricted] <= 83.1
+    @test worst[:polarized] <= 14.2
 end
 
 # A Float32 call above `_float32_max_order` converts the functional with `_with_number_type`, so
@@ -684,6 +691,11 @@ end
     # Near full polarization in Float32.
     @test entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
     @test agrees(8.4357867668061519e8, exact_entry(g, Val(2), ((9.999999f-8, 9.999999f-15),), :v2rho2, 3), 17)
+    # Float32 v2rho2_αβ at large density near full polarization, not of the eps/(1 − |ζ|) class
+    # (1 − |ζ| = 2e-6): 31.2 eps(Float32) off against `float32_bound` 26.3. (1.2f24, 0) fails the
+    # same entry, 27.3 against 24.5.
+    @test_broken entries_ok(g, Val(2), (1.0f26, 1.0f20))
+    @test_broken entries_ok(g, Val(2), (1.2f24, 0.0f0))
     # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
     # `float32_bound`.
     @test entries_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
