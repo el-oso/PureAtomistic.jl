@@ -35,8 +35,8 @@ _float32_max_order(::Type{<:LDAExchange}) = 10
 # Rule 3: restricted input is n_α = n_β = n/2, so rule 2 cuts off n/2 ≤ n_thr, which includes
 # rule 1 (n < n_thr).
 @inline _cutoff(f::LDAExchange, ρ::Real) = ρ / 2 <= f.thresholds.density
-# Rule 1: the total density below n_thr.
-@inline _cutoff(f::LDAExchange, ρ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+# Rule 1: the exact sum n_α + n_β below n_thr (`_sum_below`).
+@inline _cutoff(f::LDAExchange, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # (E2): e(n) = −(3/4)(3/π)^(1/3) n^(4/3). The density is raised to n_thr only to keep fast_cbrt in
 # its domain; every point that the raise moves is cut off.
