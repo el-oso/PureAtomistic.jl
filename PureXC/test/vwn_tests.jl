@@ -277,13 +277,13 @@ end
 end
 
 # Restricted and polarized at the density threshold and just above it, orders 0
-# to 3. Oracle: the same functional converted exactly to 256-bit BigFloat (`exact_big`). Bound (b):
-# `point_bound`.
+# to 3. Oracle: `oracle`, the same functional converted exactly to 256-bit BigFloat (`exact_big`),
+# or above `_float32_max_order` in Float32 the default functional. Bound (b): `point_bound`.
 @testitem "VWN near the density threshold agrees with BigFloat" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
+    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
     for build in (lda_c_vwn, lda_c_vwn_rpa), T in (Float64, Float32), K in 0:3
         g = build(T)
-        gb = exact_big(g)
+        gb = oracle(g, T, K)
         for n in T.((1.0e-15, 1.0e-13, 1.0e-10)), x in (n, (n / 2, n / 2), (n, zero(T)), (zero(T), n))
             zeta_tie(g, x) && continue
             err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), map(big, x)), T)
@@ -338,13 +338,13 @@ end
 end
 
 # A nearly empty channel next to a large one, as in "LDA functionals at uneven splits", orders 1
-# to 3. Oracle: `exact_big`. Bounds: `point_bound`, with an infinity required exactly where the
+# to 3. Oracle: `oracle`. Bounds: `point_bound`, with an infinity required exactly where the
 # BigFloat entry exceeds floatmax(T).
 @testitem "VWN functionals at uneven splits" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
+    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
     for T in (Float32, Float64), K in 1:3, build in (lda_c_vwn, lda_c_vwn_rpa)
         g = build(T)
-        gb = exact_big(g)
+        gb = oracle(g, T, K)
         P = exponent(PureXC._lda_density_max(T, Val(K)))
         for p in unique([0:8:P; 5; P]), ρβ in (2.0e-15, 1.0e-6, 1.0), flip in (false, true)
             x = (ldexp(one(T), p), T(ρβ))
@@ -357,14 +357,14 @@ end
 end
 
 # Orders 0 to 10 at the splits of "LDA functionals at orders 0 to 10", for 2^p ≤ n_max with
-# p ∈ 0:16:P, p = 5 and p = P. Oracle: `exact_big`. Bounds: `point_bound`, with an infinity of the
+# p ∈ 0:16:P, p = 5 and p = P. Oracle: `oracle`. Bounds: `point_bound`, with an infinity of the
 # right sign required exactly where the BigFloat entry exceeds floatmax(T).
 @testitem "VWN functionals at orders 0 to 10" setup = [LDAReference, VWNReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
+    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
     using .VWNReference: sweep_splits
     for T in (Float32, Float64), K in 0:10, build in (lda_c_vwn, lda_c_vwn_rpa)
         g = build(T)
-        gb = exact_big(g)
+        gb = oracle(g, T, K)
         P = exponent(PureXC._lda_density_max(T, Val(K)))
         for p in unique([0:16:P; 5; P]), x in sweep_splits(T, ldexp(one(T), p))
             zeta_tie(g, x) && continue
@@ -483,7 +483,7 @@ end
 # Per-entry accuracy at the reproducer points; oracle and bounds as in "lda_x: per-entry accuracy
 # at the reproducer points" (`lda_tests.jl`). A `@test_broken` names the cause of its failure.
 @testitem "lda_c_vwn: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
-    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs, widened_ok
     f = lda_c_vwn()
     # Full polarization with the empty channel raised: 1 − ζ is u₋ = 2n_thr/n_r.
     @test entries_ok(f, Val(2), (1.0, 0.0))
@@ -494,9 +494,10 @@ end
     # Near full polarization in Float32.
     @test entries_ok(g, Val(1), (1.0f0, 1.0f-6))
     @test agrees(-0.3156021, exact_entry(g, Val(1), ((1.0f0, 1.0f-6),), :vrho, 2), 8)
-    # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
-    # `float32_bound`.
+    # Above `_float32_max_order` the default constants in Float64: within `float32_bound`, and every
+    # entry within `WIDENED_BOUND`.
     @test entries_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
+    @test widened_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test agrees(5.5497935350235078e13, exact_entry(g, Val(3), ((1.1345487f-10, 3.781829f-11),), :v3rho3, 3), 17)
     # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
     # x = r_s^(1/2), r_s = (3/(4πn))^(1/3).

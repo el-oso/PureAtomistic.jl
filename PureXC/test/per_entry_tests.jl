@@ -275,6 +275,18 @@
     # exact entry.
     agrees(v, exact, digits) = abs(big(v) - exact) <= digits_tol(digits) * abs(exact)
 
+    # Bound (b) of a Float32 call above `_float32_max_order`, evaluated in Float64 with the default
+    # constants rounded once to Float64 (`PureXC._widened`) and rounded once to Float32: 5 eps(Float32)
+    # per entry, 0.5 for the output rounding plus the Float64 evaluation.
+    const WIDENED_BOUND = 5 * eps(Float32)
+
+    # Whether every entry of a Float32 call above `_float32_max_order` is within `WIDENED_BOUND` of
+    # `exact_spec`.
+    function widened_ok(f, k::Val{K}, x...) where {K}
+        K > PureXC._float32_max_order(typeof(f)) || error("PerEntry: order $K is evaluated in Float32")
+        return all(e -> e <= WIDENED_BOUND, Iterators.flatten(map(flat, values(entry_errors(f, k, x...)))))
+    end
+
     # The control points of a functional, restricted and polarized at (0.3, 0.1), with ordinary σ.
     control_inputs(f::PureXC.AbstractLDA, ::Type{T}) where {T} = ((T(0.3),), ((T(0.3), T(0.1)),))
     control_inputs(f::PureXC.AbstractGGA, ::Type{T}) where {T} =
@@ -325,4 +337,142 @@ end
     @test exact_spec(lda_c_pw_mod(Float32)).fz20 == lda_c_pw_mod(BigFloat).fz20
     @test exact_spec(lda_c_pw(Float32)).thresholds.zeta == eps(Float32)
     @test_throws "PerEntry: the parameters" exact_spec(PureXC.PBEExchange{Float64}(0.9, 0.2, pbe_x().thresholds))
+end
+
+# A Float32 functional above `_float32_max_order` evaluates the default functional of its type and
+# variant in Float64 (`PureXC._widened`), with its own thresholds converted; a functional with other
+# parameters is converted. Exact (`==`): the parameters are copies of those of the Float64 default.
+# `_widened(f, BigFloat)` is `exact_spec(f)`, which the orders-0-to-10 items use as their oracle.
+@testitem "a Float32 functional widens to its default" setup = [PerEntry] begin
+    using .PerEntry: exact_spec, parameters
+    W = PureXC._functional_in
+    fields(t) = ntuple(i -> getfield(t, i), fieldcount(typeof(t)))
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c)
+        f32 = build(Float32)
+        w = W(f32, Float32, Float64)
+        @test typeof(w) == typeof(build(Float64))
+        @test parameters(w) == parameters(build(Float64))
+        @test w.thresholds == PureXC._thresholds_in(Float64, f32.thresholds)
+        b = PureXC._widened(f32, BigFloat)
+        @test parameters(b) == parameters(exact_spec(f32))
+        # Field by field: `==` of two structs compares BigFloat fields by identity.
+        @test fields(b.thresholds) == fields(exact_spec(f32).thresholds)
+    end
+    w = W(pbe_c(Float32), Float32, Float64)
+    @test w.pw.thresholds == PureXC._thresholds_in(Float64, pbe_c(Float32).pw.thresholds)
+    # An XC widens term by term.
+    terms = PureXC._terms_in(pbe(Float32), Float32, Float64)
+    @test map(t -> parameters(t[2]), terms) == (parameters(pbe_x()), parameters(pbe_c()))
+    # Parameters that are not a default's are the caller's, and are converted.
+    t32 = pbe_x(Float32).thresholds
+    g = PureXC.PBEExchange{Float32}(0.9f0, 0.2f0, t32)
+    @test W(g, Float32, Float64) == PureXC.PBEExchange{Float64}(Float64(0.9f0), Float64(0.2f0), PureXC._thresholds_in(Float64, t32))
+    # One parameter off by one ulp is not a default.
+    h = PureXC.PBEExchange{Float32}(nextfloat(0.804f0), pbe_x(Float32).μ, t32)
+    @test W(h, Float32, Float64).κ == Float64(nextfloat(0.804f0))
+end
+
+# A Float32 functional at `_float32_max_order`, evaluated in Float32, and one order above, evaluated
+# in Float64, compute the same function: each entry of order at most the maximum that both calls
+# return differs by at most the sum of the two calls' bounds, (b): `float32_bound`·eps(Float32) at the
+# maximum and `WIDENED_BOUND` above it, relative to the exact entry of `exact_spec` (an exact entry
+# below floatmin(Float32) allows floatmin(Float32) for each call; one beyond floatmax(Float32)
+# requires the same infinity of both). A point beyond the functional's domain at either order is
+# skipped. At the points of `broken` the call at the maximum order, in pure Float32, is itself
+# outside its own bound (`entries_ok`), so the two calls are not compared there; each names its cause.
+@testitem "Float32 at _float32_max_order and one order above" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, exact_at, exact_spec, float32_bound, flat, WIDENED_BOUND, control_inputs
+    broken = Set(
+        [
+            # The (n, ζ) chain rule in Float32.
+            (lda_c_pw, ((3.0f-15, 3.1622776f-14),)), (lda_c_pw_mod, ((3.0f-15, 3.1622776f-14),)),
+            (lda_c_vwn_rpa, ((3.0f-15, 3.1622776f-14),)),
+            # Not traced: lda_c_vwn vrho_β 25 eps(Float32) off near full polarization (u₋ = 2e-7), and
+            # lda_c_vwn_rpa v2rho2_αβ 34 eps(Float32) off, each against its `float32_bound`.
+            (lda_c_vwn, ((9.999999f-8, 9.999999f-15),)), (lda_c_vwn_rpa, ((1.1345487f-10, 3.781829f-11),)),
+            # The σ coefficients of P subnormal in Float32.
+            (pbe_x, ((9.094947f-13, 1.0001001f-15), (9.57078f0, 0.0f0, 0.0f0))),
+            (pbe_x, (2.000002f-15, 2.4308328f-14)),
+            # A loss in the Float32 algorithm of b88_x whose cause is not traced.
+            (b88_x, (1.0f0, 9800.479f0)),
+            # The majority-channel cancellation of lyp_c.
+            (lyp_c, ((1.0f12, 1.0f6), (0.0f0, 0.0f0, 0.0f0))),
+        ]
+    )
+    accepted(f, k, x) =
+    try
+        xc_derivatives(f, k, x...)
+        true
+    catch err
+        err isa ArgumentError && startswith(err.msg, "xc: ") || rethrow()
+        false
+    end
+    lda_points = Any[
+        (3.1619615f-7, 3.1619613f-11), (1.1345487f-10, 3.781829f-11), (9.999999f-8, 9.999999f-15),
+        (3.0f-15, 3.1622776f-14), (1.0f0, 1.0f-6), (1.0f10, 1.0f4), 1.4470649f-8, (114.82279f0, 0.00011482279f0),
+    ]
+    gga_points = Any[
+        ((9.094947f-13, 1.0001001f-15), (9.57078f0, 0.0f0, 0.0f0)), ((2.000002f-15, 1.5000001f-15), (0.0f0, 0.0f0, 0.0f0)),
+        (2.000002f-15, 2.4308328f-14), (1.0f0, 9800.479f0), (0.016639212f0, 4.1918862f-5),
+        ((1.0f0, 1.0f-4), (0.0f0, 0.0f0, 0.0f0)), ((1.0f12, 1.0f6), (0.0f0, 0.0f0, 0.0f0)),
+    ]
+    for n in (1.0f-10, 1.0f0, 1.0f10)
+        push!(lda_points, (n, n / 2))
+        push!(gga_points, ((n, n / 2), (0.0f0, 0.0f0, 0.0f0)))
+    end
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c)
+        f = build(Float32)
+        k = PureXC._float32_max_order(typeof(f))
+        lda = f isa PureXC.AbstractLDA
+        for x in [lda ? map(p -> (p,), lda_points) : gga_points; collect(control_inputs(f, Float32))]
+            accepted(f, Val(k), x) && accepted(f, Val(k + 1), x) || continue
+            if (build, x) in broken
+                @test_broken entries_ok(f, Val(k), x...)
+                continue
+            end
+            lo = xc_derivatives(f, Val(k), x...)
+            hi = xc_derivatives(f, Val(k + 1), x...)
+            want = exact_at(exact_spec, f, Val(k), x, 512)
+            bound = float32_bound(f, Val(k), x...)
+            for name in keys(lo), (a, b, w, c) in zip(flat(lo[name]), flat(hi[name]), flat(want[name]), flat(bound[name]))
+                ok = if abs(w) > floatmax(Float32)
+                    isinf(a) && a == b
+                elseif abs(w) < floatmin(Float32)
+                    abs(big(a) - big(b)) <= 2 * floatmin(Float32)
+                else
+                    abs(big(a) - big(b)) <= (c * eps(Float32) + WIDENED_BOUND) * abs(w)
+                end
+                ok || println("max order vs one above: ", nameof(build), " at ", x, " ", name, ": ", a, " vs ", b, ", exact ", Float64(w))
+                @test ok
+            end
+        end
+    end
+end
+
+# Rule 1 on polarized input compares the exact channel sum n_α + n_β with n_thr (the error-free sum
+# of `PureXC._sum_below`). At each pair below, the sum rounded to the input type equals n_thr while
+# the exact sum is below it, so every output of every order is an exact zero, in Float32 (evaluated
+# in Float32 to `_float32_max_order` and in Float64 above it) and in Float64. At (n_thr, 0) the exact
+# sum equals n_thr and a correlation does not cut the point off (an exchange cuts off a channel at
+# or below n_thr). Exact (`==`).
+@testitem "rule 1 on the exact channel sum" setup = [PerEntry] begin
+    using .PerEntry: flat
+    straddle(t) = (p = prevfloat(t); (p, (t - p) * 3 / 4))
+    zeros_at(f, K, x...) = all(iszero, Iterators.flatten(map(flat, values(xc_derivatives(f, Val(K), x...)))))
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c), T in (Float32, Float64)
+        f = build(T)
+        t = f.thresholds.density
+        pairs = [straddle(t), reverse(straddle(t))]
+        T === Float32 && f isa PureXC.AbstractLDA && push!(pairs, (2.5f-16, 7.5f-16))
+        for ρ in pairs
+            @test ρ[1] + ρ[2] == t && big(ρ[1]) + big(ρ[2]) < big(t)
+            x = f isa PureXC.AbstractLDA ? (ρ,) : (ρ, (zero(T), zero(T), zero(T)))
+            for K in 0:4
+                @test zeros_at(f, K, x...)
+            end
+        end
+        kind(f) === :correlation || continue
+        x = f isa PureXC.AbstractLDA ? ((t, zero(T)),) : ((t, zero(T)), (zero(T), zero(T), zero(T)))
+        @test !iszero(xc_derivatives(f, Val(0), x...).e)
+    end
 end

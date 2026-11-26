@@ -21,6 +21,17 @@ kind(::PW92Correlation) = :correlation
 _with_number_type(pw::PW92Correlation, ::Type{S}) where {S} = PW92Correlation{S}(
     map(p -> map(x -> convert(S, x), p), pw.params), convert(S, pw.fz20), _thresholds_in(S, pw.thresholds)
 )
+# `lda_c_pw` or `lda_c_pw_mod` built in S where `pw` holds that variant's parameters (`_widened`).
+@inline function _widened(pw::PW92Correlation, ::Type{S}) where {S}
+    T = _number_type(pw)
+    _same_pw92(pw, lda_c_pw(T)) && return _pw92_in(pw, lda_c_pw(S))
+    _same_pw92(pw, lda_c_pw_mod(T)) && return _pw92_in(pw, lda_c_pw_mod(S))
+    return _with_number_type(pw, S)
+end
+@inline _same_pw92(a::PW92Correlation, b::PW92Correlation) = (a.params, a.fz20) === (b.params, b.fz20)
+# The parameters of `w` with the thresholds of `pw`, in the number type of `w`.
+@inline _pw92_in(pw::PW92Correlation, w::PW92Correlation{S}) where {S} =
+    PW92Correlation{S}(w.params, w.fz20, _thresholds_in(S, pw.thresholds))
 
 # Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 3 stay within their
 # bounds over the splits of `_lda_density_max` (order 2 at most 0.19 and order 3 at most 0.85 of its

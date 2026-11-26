@@ -33,6 +33,7 @@ pbe(::Type{T} = Float64) where {T} = XC(((1, pbe_x(T)), (1, pbe_c(T))))
 family(xc::XC) = family(xc.terms[1][2])
 kind(::XC) = :exchange_correlation
 _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms))
+@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms))
 # An XC is evaluated in Float32 to order 1, and every term in Float64 above it. The orders of its
 # terms do not bound it: their outputs can cancel or overflow together. Measured for pbe(Float32)
 # over the accepted domain by `test/scans/xc_float32_order.jl`, K32 = 1: at order 2, where pbe_x
@@ -80,13 +81,14 @@ _term_outputs(::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {N}
     _has_taylor(xc) ? _throw_taylor_parameter() : _term_sum(xc.terms, k, x...)
 
 # The terms in the evaluation type S of the XC: unchanged where S is the result type R, each
-# converted to S otherwise (Float64 for a Float32 XC above `_float32_max_order`).
+# in S otherwise (`_functional_in`: Float64 for a Float32 XC above `_float32_max_order`, through
+# `_widened`).
 @inline function _xc_derivatives_unchecked(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(xc, x...)
     return _outputs_in(R, _term_sum(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
 end
 @inline _terms_in(xc::XC, ::Type{R}, ::Type{R}) where {R} = xc.terms
-@inline _terms_in(xc::XC, ::Type, ::Type{S}) where {S} = map(t -> (t[1], _with_number_type(t[2], S)), xc.terms)
+@inline _terms_in(xc::XC, ::Type{R}, ::Type{S}) where {R, S} = map(t -> (t[1], _functional_in(t[2], R, S)), xc.terms)
 
 function xc_derivatives(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     _check_inputs(xc, k, x...)

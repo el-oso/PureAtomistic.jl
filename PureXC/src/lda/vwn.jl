@@ -38,6 +38,17 @@ _with_number_type(f::VWNCorrelation, ::Type{S}) where {S} = VWNCorrelation{S}(
 )
 _with_number_type(f::VWNRPACorrelation, ::Type{S}) where {S} =
     VWNRPACorrelation{S}(map(p -> map(x -> convert(S, x), p), f.sets), _thresholds_in(S, f.thresholds))
+# `lda_c_vwn` and `lda_c_vwn_rpa` built in S where `f` holds their parameters (`_widened`).
+@inline function _widened(f::VWNCorrelation, ::Type{S}) where {S}
+    d = lda_c_vwn(_number_type(f))
+    (f.sets, f.fz20) === (d.sets, d.fz20) || return _with_number_type(f, S)
+    w = lda_c_vwn(S)
+    return VWNCorrelation{S}(w.sets, w.fz20, _thresholds_in(S, f.thresholds))
+end
+@inline function _widened(f::VWNRPACorrelation, ::Type{S}) where {S}
+    f.sets === lda_c_vwn_rpa(_number_type(f)).sets || return _with_number_type(f, S)
+    return VWNRPACorrelation{S}(lda_c_vwn_rpa(S).sets, _thresholds_in(S, f.thresholds))
+end
 
 # Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 and 1 stay within their
 # bounds over the splits of `_lda_density_max`, and order 2 fails at low density: at

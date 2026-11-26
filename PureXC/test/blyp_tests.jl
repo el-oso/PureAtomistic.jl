@@ -80,6 +80,13 @@
     big_thresholds(t) = PureXC.Thresholds{BigFloat}(big(t.density), big(t.sigma), big(t.zeta), big(t.sigma_floor))
     exact_big(f::PureXC.B88Exchange) = PureXC.B88Exchange{BigFloat}(big(f.β), big(f.γ), big_thresholds(f.thresholds))
 
+    # The oracle of the outputs of order K of `f` with result type T: `exact_big(f)`, except for a
+    # Float32 call above `_float32_max_order`, which evaluates the default constants in Float64
+    # (`PureXC._widened`) and whose oracle is the default functional in BigFloat with the thresholds
+    # of f, `PureXC._widened(f, BigFloat)`: the `exact_spec` of PerEntry, which "a Float32 functional
+    # widens to its default" checks it equals.
+    oracle(f, T, K) = T === Float32 && K > PureXC._float32_max_order(typeof(f)) ? PureXC._widened(f, BigFloat) : exact_big(f)
+
     U = PureXC._xc_derivatives_unchecked
 
     # The order and the multi-indices α of the entries of each output field of `xc_derivatives`,
@@ -150,7 +157,7 @@
     # the outputs of another evaluation path.
     function point_error(f, K, ρ, σ; allow = Inf, got = xc_derivatives(f, Val(K), ρ, σ))
         T = PureXC._result_type(f, ρ, σ)
-        want = U(exact_big(f), Val(K), map(big, ρ), map(big, σ))
+        want = U(oracle(f, T, K), Val(K), map(big, ρ), map(big, σ))
         S = PureXC._evaluation_type(f, T, Val(K))
         lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
         nrm = normalizers(f, K, ρ, σ, S, lay)
@@ -209,8 +216,8 @@
     # - K = 6: (1.38e19, 4.61e18) and K = 7: (49152, 16384), y₀ = 8.0e14; 1.78e5 and 1.06e6;
     # - K = 8, 9: (1.875e-15, 6.25e-16), y₀ = 1.1e15; 6.05e6 and 3.33e7;
     # - K = 10: restricted n = 1.84e19, y₀ = 4.4e18; 1.81e8.
-    # A Float32 call above `_float32_max_order`, evaluated in Float64 and rounded once, has the bound
-    # B88_BOUND_F32, 5.
+    # A Float32 call above `_float32_max_order`, evaluated in Float64 with the default constants and
+    # rounded once, has the bound B88_BOUND_F32, 5, against `oracle`.
     const B88_BOUNDS = (24.0, 140.0, 940.0, 4300.0, 1.9e4, 1.1e5, 5.4e5, 2.9e6, 1.9e7, 1.1e8, 6.2e8)
     const B88_BOUND_F32 = 5.0
     function point_bound(f::PureXC.B88Exchange, T, K)
@@ -429,7 +436,7 @@
     # evaluation at order K + 1.
     function point_error(f::PureXC.LYPCorrelation, K, ρ, σ; allow = Inf, got = xc_derivatives(f, Val(K), ρ, σ))
         T = PureXC._result_type(f, ρ, σ)
-        hi = U(exact_big(f), Val(K + 1), map(big, ρ), map(big, σ))
+        hi = U(oracle(f, T, K), Val(K + 1), map(big, ρ), map(big, σ))
         want = NamedTuple{keys(got)}(map(k -> getfield(hi, k), keys(got)))
         S = PureXC._evaluation_type(f, T, Val(K))
         lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
@@ -1010,7 +1017,7 @@ end
 
 # Orders 0 to 10 over the points of `sweep_points` (as for pbe_x), each at s² (restricted) or s_σ²
 # (per channel) of 0, 1 and 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call
-# evaluates in Float64 above `_float32_max_order` and rounds each output. Oracle: `exact_big`.
+# evaluates in Float64 above `_float32_max_order` and rounds each output. Oracle: `oracle`.
 # Bounds: `point_bound`, per entry against the largest normalized coefficient of its order
 # (`error_eps`); an entry whose exact value exceeds floatmax(T) must be infinite, with its sign where
 # it is above the bound, and no NaN passes.
@@ -1364,7 +1371,7 @@ end
 
 # Orders 0 to 10 over the points of `lyp_sweep_points`, each at s² of `_lyp_c_s2_max` of 0, 1 and
 # 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call evaluates in Float64 above
-# `_float32_max_order` and rounds each output. Oracle: `exact_big`. Bounds: `point_bound`, per entry
+# `_float32_max_order` and rounds each output. Oracle: `oracle`. Bounds: `point_bound`, per entry
 # against the largest normalized coefficient of its order (`error_eps`); an entry whose exact value
 # exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN passes.
 # Orders 6 to 10, whose BigFloat series dominate the cost, take every fourth point of the sweep, at
@@ -1511,7 +1518,7 @@ end
 # Per-entry accuracy at the reproducer points; oracle and bounds as in "lda_x: per-entry accuracy
 # at the reproducer points" (`lda_tests.jl`). A `@test_broken` names the cause of its failure.
 @testitem "b88_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
-    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs, widened_ok
     g = b88_x(Float32)
     # The second coefficient of `_b88_h` is subnormal in Float32.
     x1 = (1.0f0, 1.077574f16)
@@ -1530,12 +1537,15 @@ end
     @test agrees(0.2487503576440997, exact_entry(g, Val(2), (1.0f0, 9800.479f0), :v2rho2), 16)
     @test entries_ok(g, Val(1), 1.0f0, 6.4228416f8)
     @test agrees(-46.9206714930198, exact_entry(g, Val(1), (1.0f0, 6.4228416f8), :vrho), 15)
-    # Float32 β in the Float64 evaluation above `_float32_max_order`: within `float32_bound`.
+    # Above `_float32_max_order` the default β in Float64: within `float32_bound`, and every entry
+    # within `WIDENED_BOUND`.
     x4 = ((9.094947f-13, 1.0001001f-15), (9.57078f0, 0.0f0, 0.0f0))
     @test entries_ok(g, Val(3), x4...)
+    @test widened_ok(g, Val(3), x4...)
     @test agrees(-1.1256906390741722e23, exact_entry(g, Val(3), x4, :v3rho3, 4), 17)
     x4b = ((2.000002f-15, 1.5000001f-15), (0.0f0, 0.0f0, 0.0f0))
     @test entries_ok(g, Val(4), x4b...)
+    @test widened_ok(g, Val(4), x4b...)
     @test agrees(1.434573397521949e38, exact_entry(g, Val(4), x4b, :v4rho4, 5), 16)
     for T in (Float64, Float32), x in control_inputs(b88_x(T), T)
         @test entries_ok(b88_x(T), Val(3), x...)

@@ -131,14 +131,15 @@ end
     @test_throws "which differ" xc_evaluate!((; e = out.e), f, Val(1), ρ, σ)
 end
 
-# A Float32 pbe above its `_float32_max_order` evaluates its terms in Float64 and rounds their sum
-# once; it equals that rounding, not the sum of the Float32 terms.
+# A Float32 pbe above its `_float32_max_order` evaluates its terms in Float64, each the default
+# functional of its type (`PureXC._functional_in`), and rounds their sum once; it equals that
+# rounding, not the sum of the Float32 terms.
 @testitem "pbe equals the sum of its terms" setup = [ArrayFixtures] begin
     using .ArrayFixtures
     for T in (Float64, Float32), polarized in (false, true), K in 0:3
         f = pbe(T)
         S = PureXC._evaluation_type(f, T, Val(K))
-        x, c = PureXC._with_number_type(pbe_x(T), S), PureXC._with_number_type(pbe_c(T), S)
+        x, c = PureXC._functional_in(pbe_x(T), T, S), PureXC._functional_in(pbe_c(T), T, S)
         ρ, σ = ArrayFixtures.inputs(T, 20; polarized)
         out = xc_evaluate!(xc_outputs(f, Val(K), ρ, σ), f, Val(K), ρ, σ)
         ox = xc_evaluate!(xc_outputs(x, Val(K), ρ, σ), x, Val(K), ρ, σ)
@@ -190,9 +191,9 @@ end
 
 # The terms are summed in their evaluation type and each output is rounded once. pbe(Float32) at
 # order 4 is evaluated in Float64 (above `_float32_max_order`); at (1f-10, 8.247848f-32) the terms
-# of v4rho3sigma round to +Inf32 (pbe_x) and -Inf32 (pbe_c), while their sum is -6.03e36. Oracle:
-# the same functional converted exactly to BigFloat (256 bits). Bound (c): eps(Float32) relative,
-# measured 0.033 eps(Float32). Every other output is finite, or the infinity of the sign of its
+# of v4rho3sigma round to +Inf32 (pbe_x) and -Inf32 (pbe_c), while their sum is -5.96e36. Oracle:
+# the default pbe in BigFloat (256 bits) with the Float32 thresholds, `PureXC._widened`, the function
+# pbe(Float32) evaluates at order 4. Bound (c): eps(Float32) relative, measured 0.15 eps(Float32). Every other output is finite, or the infinity of the sign of its
 # exact value where that exceeds floatmax(Float32).
 @testitem "pbe(Float32) sums its terms before rounding" begin
     ρ, σ = 1.0f-10, 8.247848f-32
@@ -200,7 +201,7 @@ end
     @test xc_derivatives(pbe_x(Float32), Val(4), ρ, σ).v4rho3sigma == Inf32
     @test xc_derivatives(pbe_c(Float32), Val(4), ρ, σ).v4rho3sigma == -Inf32
     b = setprecision(BigFloat, 256) do
-        PureXC._xc_derivatives_unchecked(PureXC._with_number_type(pbe(Float32), BigFloat), Val(4), big(ρ), big(σ))
+        PureXC._xc_derivatives_unchecked(PureXC._widened(pbe(Float32), BigFloat), Val(4), big(ρ), big(σ))
     end
     @test isfinite(r.v4rho3sigma)
     @test abs(big(r.v4rho3sigma) - b.v4rho3sigma) <= eps(Float32) * abs(b.v4rho3sigma)
@@ -214,9 +215,10 @@ end
 # each output once. At order 3 each term alone is evaluated in Float32, and at the entries
 # `order3_entries` counts their Float32 sum is NaN, or an infinity where the exact value fits:
 # on the Libxc oracle grid (`test/libxc/grid.jl`) in Float32, 823 entries (restricted) and 8986
-# (polarized). Oracle: pbe(Float32) converted exactly to BigFloat (256 bits). Bound: every such
+# (polarized). Oracle: the default pbe in BigFloat (256 bits) with the Float32 thresholds,
+# `PureXC._widened(pbe(Float32), BigFloat)`, the function pbe(Float32) evaluates above order 1. Bound: every such
 # entry of pbe(Float32) is consistent, and within eps(Float32) relative after floatmin(Float32)
-# absolute (one rounding is eps(Float32)/2); measured 0.38 (restricted) and 0.44 (polarized).
+# absolute (one rounding is eps(Float32)/2); measured 0.47 (restricted) and 0.41 (polarized).
 @testmodule Order3Fixtures begin
     using PureXC
     include(joinpath(pkgdir(PureXC), "test", "libxc", "grid.jl"))
@@ -236,7 +238,7 @@ end
     # max(|g − w| − floatmin(Float32), 0)/(eps(Float32)·|w|), over its finite entries.
     function order3_entries(pts)
         f, fx, fc = pbe(Float32), pbe_x(Float32), pbe_c(Float32)
-        fb = PureXC._with_number_type(f, BigFloat)
+        fb = PureXC._widened(f, BigFloat)
         n, bad, worst = 0, 0, 0.0
         for q in pts
             PureXC._inputs_ok(f, Val(3), q...) || continue

@@ -60,6 +60,13 @@
     )
     exact_big(f::PureXC.VWNRPACorrelation) = PureXC.VWNRPACorrelation{BigFloat}(map(p -> big.(p), f.sets), big_thresholds(f.thresholds))
 
+    # The oracle of the outputs of order K of `g` with result type T: `exact_big(g)`, except for a
+    # Float32 call above `_float32_max_order`, which evaluates the default constants in Float64
+    # (`PureXC._widened`) and whose oracle is the default functional in BigFloat with the thresholds
+    # of g, `PureXC._widened(g, BigFloat)`: the `exact_spec` of PerEntry, which "a Float32 functional
+    # widens to its default" checks it equals.
+    oracle(g, T, K) = T === Float32 && K > PureXC._float32_max_order(typeof(g)) ? PureXC._widened(g, BigFloat) : exact_big(g)
+
     # The largest error of the outputs `got`, in the type T, against `want`, in units of eps(T): each
     # output relative to max(its largest entry of magnitude at most floatmax(T), floatmin(T)). An
     # entry whose exact value exceeds floatmax(T) must be the infinity of its sign, and otherwise
@@ -78,15 +85,15 @@
     end
 
     # The bound, in eps(T) relative to the largest entry of each output, of the outputs at order K
-    # of the functional g at the input x, against `exact_big`. The measured values above order 3 are
+    # of the functional g at the input x, against `oracle`. The measured values above order 3 are
     # the largest errors that `test/scans/point_bounds.jl` measures over the points of "LDA
     # functionals at orders 0 to 10" (lda_x, lda_c_pw and lda_c_pw_mod) and "VWN functionals at
     # orders 0 to 10" (lda_c_vwn and lda_c_vwn_rpa), restricted and polarized, Float32 and Float64.
     # 1 ± ζ is formed from the channels (spec lda_c_pw, section 7, rule 3), so near full
     # polarization it adds no conditioning:
     # - Float32 above `_float32_max_order` (PW92 and lda_c_vwn_rpa, orders 3 to 10; lda_c_vwn, orders
-    #   2 to 10), evaluated in Float64 and rounded: 5, bound (c), measured at most 0.49 (restricted
-    #   lda_c_pw) and 0.50 (polarized lda_c_vwn).
+    #   2 to 10), evaluated in Float64 with the default constants and rounded: 5, bound (c), against
+    #   `oracle`, measured at most 0.48 (restricted lda_c_pw) and 0.49 (polarized lda_c_vwn_rpa).
     # - otherwise, at K ≤ 3, 2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for
     #   VWN, bound (b) of "VWN functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
     #   at most 12.5, 15.6, 16.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and
@@ -496,11 +503,11 @@ end
 # A nearly empty channel next to a large one: (2^p, ρβ) and (ρβ, 2^p) for 2^p up to n_max, at
 # orders 1 to 3 (higher orders are in "LDA functionals at orders 0 to 10"). Oracle: the same
 # functional in BigFloat, with its parameters and thresholds converted exactly (`exact_big`; it
-# keeps the Float32 ε_ζ). Bounds: `point_bound`, with an infinity required exactly where the
-# BigFloat entry exceeds floatmax(T). Measured where nothing is ill-conditioned: at most 3.5
-# (lda_x) and 11 (PW92).
+# keeps the Float32 ε_ζ), or above `_float32_max_order` in Float32 the default functional (`oracle`).
+# Bounds: `point_bound`, with an infinity required exactly where the BigFloat entry exceeds
+# floatmax(T). Measured where nothing is ill-conditioned: at most 3.5 (lda_x) and 11 (PW92).
 @testitem "LDA functionals at uneven splits" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
+    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
     # Float32 lda_x: the series of the empty channel stays within range. Measured: 1.2 at both
     # points; the order-4 point takes bound (c), 100.
     f = lda_x(Float32)
@@ -514,7 +521,7 @@ end
     @test error_eps(r, b, Float32) <= 100
     for T in (Float32, Float64), K in 1:3, build in (lda_x, lda_c_pw, lda_c_pw_mod)
         g = build(T)
-        gb = exact_big(g)
+        gb = oracle(g, T, K)
         P = exponent(PureXC._lda_density_max(T, Val(K)))
         for p in unique([0:8:P; 5; P]), ρβ in (2.0e-15, 1.0e-6, 1.0), flip in (false, true)
             x = (ldexp(one(T), p), T(ρβ))
@@ -530,10 +537,10 @@ end
 # value, its series coefficient of order 6 is representable, and the output −1.8e69 is beyond
 # floatmax, so it is −Inf. PW92 at (2^23, 1), evaluated in Float64 (order 6 is above its Float32
 # order 2): the coefficient of order 6 is 6.2e36, 720 times which exceeds floatmax(Float32), and the
-# output is 0.0128. Oracle: `exact_big`. Bound (c), in eps(Float32) relative to the largest entry of
+# output is 0.0128. Oracle: `oracle`. Bound (c), in eps(Float32) relative to the largest entry of
 # each output: 100 for lda_x (measured 1.9) and 30 for PW92 (measured 0.38).
 @testitem "Float32 LDA derivatives at order 6" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps
+    using .LDAReference: exact_big, error_eps, oracle
     f = lda_x(Float32)
     r = xc_derivatives(f, Val(6), (1.0f0, 2.0f-15))
     b = xc_derivatives(exact_big(f), Val(6), (big(1.0f0), big(2.0f-15)))
@@ -543,20 +550,20 @@ end
     for build in (lda_c_pw, lda_c_pw_mod)
         g = build(Float32)
         ρ = (2.0f0^23, 1.0f0)
-        @test error_eps(xc_derivatives(g, Val(6), ρ), xc_derivatives(exact_big(g), Val(6), big.(ρ)), Float32) <= 30
+        @test error_eps(xc_derivatives(g, Val(6), ρ), xc_derivatives(oracle(g, Float32, 6), Val(6), big.(ρ)), Float32) <= 30
     end
 end
 
 # Orders 0 to 10 at the n_max splits, the uneven splits and (n/2, r·n/2) and its mirror for four
 # ratios r near ε_ζ/2 and ε_ζ, for 2^p ≤ n_max with p ∈ 0:16:P, p = 5 and p = P. A Float32 call evaluates in Float64
 # above `_float32_max_order` and rounds each output. Oracle:
-# `exact_big`. Bounds: `point_bound`, with an infinity of the right sign required exactly where the
+# `oracle`. Bounds: `point_bound`, with an infinity of the right sign required exactly where the
 # BigFloat entry exceeds floatmax(T), so that no NaN passes.
 @testitem "LDA functionals at orders 0 to 10" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound, zeta_tie
+    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
     for T in (Float32, Float64), K in 0:10, build in (lda_x, lda_c_pw, lda_c_pw_mod)
         g = build(T)
-        gb = exact_big(g)
+        gb = oracle(g, T, K)
         P = exponent(PureXC._lda_density_max(T, Val(K)))
         for p in unique([0:16:P; 5; P])
             n = ldexp(one(T), p)
@@ -584,7 +591,7 @@ end
 # functionals at orders 0 to 10". Bound (c), in eps(Float32): 100 for lda_x (measured 1.9) and 30
 # for lda_c_pw (measured 0.39, and 0.32 for the entry 19.8 on its own).
 @testitem "Float32 LDA derivatives at orders 8 and 9" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps
+    using .LDAReference: exact_big, error_eps, oracle
     f = lda_x(Float32)
     r = @inferred xc_derivatives(f, Val(8), (1.0f0, 2.0f-15))
     b = xc_derivatives(exact_big(f), Val(8), (big(1.0f0), big(2.0f-15)))
@@ -595,7 +602,7 @@ end
     g = lda_c_pw(Float32)
     ρ = (1.0f0, 1.0f-6)
     r = @inferred xc_derivatives(g, Val(9), ρ)
-    b = xc_derivatives(exact_big(g), Val(9), big.(ρ))
+    b = xc_derivatives(oracle(g, Float32, 9), Val(9), big.(ρ))
     @test all(x -> !any(isnan, x), values(r))
     @test r.v9rho9[end] == -Inf32 && b.v9rho9[end] < -floatmax(Float32)
     @test isfinite(r.v9rho9[1]) && abs(r.v9rho9[1] - b.v9rho9[1]) <= 30 * eps(Float32) * abs(b.v9rho9[1])
@@ -626,8 +633,9 @@ end
     @test worst[:polarized] <= 14.2
 end
 
-# A Float32 call above `_float32_max_order` converts the functional with `_with_number_type`, so
-# every concrete functional of the package needs a method.
+# A Float32 call above `_float32_max_order` widens the functional with `_widened`, which converts a
+# functional that is not a default with `_with_number_type`, so every concrete functional of the
+# package needs a method.
 @testitem "every functional converts its number type" begin
     using InteractiveUtils: subtypes
     concrete(T) = isabstracttype(T) ? reduce(vcat, map(concrete, subtypes(T)); init = Any[]) : Any[T]
@@ -671,7 +679,7 @@ end
 end
 
 @testitem "lda_c_pw: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
-    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
+    using .PerEntry: entries_ok, exact_entry, agrees, control_inputs, widened_ok
     f = lda_c_pw()
     # Near full polarization, 1 ± ζ formed from the channels: the ζ series along the large channel.
     @test entries_ok(f, Val(3), (1.0, 1.0e-12))
@@ -696,22 +704,23 @@ end
     # same entry, 27.3 against 24.5.
     @test_broken entries_ok(g, Val(2), (1.0f26, 1.0f20))
     @test_broken entries_ok(g, Val(2), (1.2f24, 0.0f0))
-    # Float32 parameters in the Float64 evaluation above `_float32_max_order`: within
-    # `float32_bound`.
+    # Above `_float32_max_order` the default constants in Float64: within `float32_bound`, and every
+    # entry within `WIDENED_BOUND`.
     @test entries_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
+    @test widened_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
     @test agrees(3.5917375137407915e15, exact_entry(g, Val(4), ((3.1619615f-7, 3.1619613f-11),), :v4rho4, 3), 17)
     # The (n, ζ) chain rule in Float32.
     @test_broken entries_ok(g, Val(2), (3.0f-15, 3.1622776f-14))
     @test_broken entries_ok(lda_c_pw_mod(Float32), Val(2), (3.0f-15, 3.1622776f-14))
     @test agrees(-8.713723031193262e6, exact_entry(g, Val(2), ((3.0f-15, 3.1622776f-14),), :v2rho2, 1), 17)
-    # Rule 1 decided on the channel sum rounded to Float32: the exact sum is below n_thr, so every
-    # exact entry is 0; orders 0 to 2 (evaluated in Float32) are not cut off, orders 3 and 4
-    # (evaluated in Float64) are.
+    # Rule 1 on the exact channel sum: the sum rounded to Float32 is n_thr, the exact sum is below
+    # it, so every exact entry is 0 and every order is cut off, in Float32 (orders 0 to 2) and in
+    # Float64 (orders 3 and 4).
     p7 = (2.5f-16, 7.5f-16)
     @test all(iszero, Iterators.flatten(map(PerEntry.flat, values(PerEntry.exact_at(PerEntry.exact_spec, g, Val(4), (p7,), 512)))))
-    @test_broken entries_ok(g, Val(0), p7)
-    @test_broken entries_ok(g, Val(1), p7)
-    @test_broken entries_ok(g, Val(2), p7)
+    @test entries_ok(g, Val(0), p7)
+    @test entries_ok(g, Val(1), p7)
+    @test entries_ok(g, Val(2), p7)
     @test entries_ok(g, Val(3), p7)
     @test entries_ok(g, Val(4), p7)
     for build in (lda_c_pw, lda_c_pw_mod), T in (Float64, Float32), x in control_inputs(build(T), T)

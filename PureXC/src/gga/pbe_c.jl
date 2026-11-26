@@ -52,15 +52,24 @@ kind(::PBECorrelation) = :correlation
 _with_number_type(f::PBECorrelation, ::Type{S}) where {S} = PBECorrelation{S}(
     convert(S, f.β), convert(S, f.γ), convert(S, f.B), _with_number_type(f.pw, S), _thresholds_in(S, f.thresholds)
 )
+# `pbe_c` built in S where `f` holds its parameters, those of its `lda_c_pw_mod` included
+# (`_widened`); the thresholds of `f` and of `f.pw` are kept.
+@inline function _widened(f::PBECorrelation, ::Type{S}) where {S}
+    d = pbe_c(_number_type(f))
+    ((f.β, f.γ, f.B) === (d.β, d.γ, d.B) && _same_pw92(f.pw, d.pw)) || return _with_number_type(f, S)
+    w = pbe_c(S)
+    return PBECorrelation{S}(w.β, w.γ, w.B, _pw92_in(f.pw, w.pw), _thresholds_in(S, f.thresholds))
+end
 
 # Measured: in pure Float32 orders 0 to 3 stay within their bounds up to n_max and t² = 2^19, the
 # limit at order 2 (orders 0 to 2 are always evaluated in Float32); at order 4 pure Float32 fails
 # from t² = 2^14, so orders from 4 are evaluated in Float64.
 _float32_max_order(::Type{<:PBECorrelation}) = 3
 
-# Rule 1: the total density below n_thr (strict), restricted and polarized.
+# Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
+# n_α + n_β (`_sum_below`).
 @inline _cutoff(f::PBECorrelation, ρ::Real, σ::Real) = ρ < f.thresholds.density
-@inline _cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+@inline _cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # x^(−7/6), with the value 1/(x·√∛x), as one power series for a `Taylor`.
 @inline _powm76(x::Real) = inv(x * fast_sqrt(fast_cbrt(x)))
