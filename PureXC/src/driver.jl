@@ -87,6 +87,19 @@ end
 # on the path of an output is kept at by the seeds of `_coefficients_low` and `_raised_seed`.
 @inline _coefficient_floor(::Type{R}) where {R} = ldexp(floatmin(R), precision(R) + 2)
 
+# For a positive normal x of an IEEE type T, from the bits of x: the exponent e, 2^e ≤ x < 2^(e + 1),
+# as a T (`_exponent2`), and 2^e (`_pow2_floor`). `_pow2(j)`: 2^j for an integral j of the type T,
+# with j raised or lowered to the normal range [1 − b, b], b the exponent bias. Free of branches and
+# calls, for the tests `_seeds_raised`.
+@inline _exponent2(x::T) where {T <: Base.IEEEFloat} =
+    convert(T, Int(reinterpret(Base.uinttype(T), x) >> Base.significand_bits(T)) - Base.exponent_bias(T))
+@inline _pow2_floor(x::T) where {T <: Base.IEEEFloat} = reinterpret(T, reinterpret(Base.uinttype(T), x) & Base.exponent_mask(T))
+@inline function _pow2(j::T) where {T <: Base.IEEEFloat}
+    b = Base.exponent_bias(T)
+    k = unsafe_trunc(Base.uinttype(T), clamp(j, convert(T, 1 - b), convert(T, b)) + b)
+    return reinterpret(T, k << Base.significand_bits(T))
+end
+
 # The bound D of the argument of `fast_exp` (|x| ≤ D), 700 in Float64 and 85 in Float32; Base's
 # `exp`, which the other types use, has no such bound.
 @inline _seed_exp_bound(::Type{R}) where {R} = convert(R, Inf)
@@ -307,7 +320,9 @@ end
 # `xc_evaluate!` therefore tests the points of an array call first (`_seeds_raised`, cheap and free
 # of branches); where no point can be raised, its loop evaluates each point at the default seeds
 # (`_xc_derivatives_default`), which gives the outputs of `_xc_derivatives_unchecked` bit for bit
-# there.
+# there. The same mechanism serves a functional that takes another form of its energy density at
+# rare points (b88_x in Float64 at order 1, `_b88_large_y`): its default path is the common form,
+# and `_seeds_raised` is true where the point may take the other.
 
 """
     _DefaultSeeds(f)
@@ -326,8 +341,8 @@ end
 """
     _may_raise(f, S, Val(K))
 
-Whether `f`, evaluated in the number type `S` at order `K`, can raise a seed above its default: a
-function of the types alone. False unless a functional defines a method.
+Whether `f`, evaluated in the number type `S` at order `K`, can raise a seed above its default (or
+take a form other than that of its default path): a function of the types alone. False unless a functional defines a method.
 """
 @inline _may_raise(f, ::Type, ::Val) = false
 
@@ -335,8 +350,8 @@ function of the types alone. False unless a functional defines a method.
     _seeds_raised(f, Val(K), ρ[, σ])
 
 For `f` in its evaluation type: false only where the derivatives at the point use the default
-seeds, `_default_seed_scales` and those of `_energy_density_default`; true where one may be
-raised. Free of branches and calls, so that a loop over points vectorizes. A functional for which
+seeds, `_default_seed_scales` and those of `_energy_density_default`, and the form of
+`_energy_density_default`; true where one may be raised or the form may differ. Free of branches and calls, so that a loop over points vectorizes. A functional for which
 `_may_raise` holds defines a method.
 """
 function _seeds_raised end

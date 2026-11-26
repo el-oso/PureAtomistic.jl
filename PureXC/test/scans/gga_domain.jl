@@ -671,7 +671,8 @@ end
 # Float64 at order 1, the largest ratio of src over the whole domain: s² = 2^q (restricted; the
 # channel x_σ² is 4(3π²)^(2/3)·2^(q−2/3)) for q a multiple of 4 from 0 to 596 and every q from 600 to
 # 684, times 1, 3/4 and 1 − 2^−10, at n ∈ {2.5e-15, 1e-3, 1, 2^16, 2^64, 2^128}, restricted and at the
-# split (n, n/3) with σ_αα = σ/4 and σ_ββ = σ_αα/3^(8/3).
+# split (n, n/3) with σ_αα = σ/4 and σ_ββ = σ_αα/3^(8/3). Last, log₂|c₁| of `_b88_h`, c₁ = h′(y), at
+# y = 2^640, 2^648, 2^649 and 2^650 in 512-bit BigFloat.
 struct SmallB88{T} <: PureXC.AbstractGGA{T}
     f::PureXC.B88Exchange{T, T}
     thresholds::PureXC.Thresholds{T}
@@ -737,6 +738,13 @@ function scan_b88_switch()
         end
     end
     @printf("Float64 K=1 over the domain: largest ratio %.3g at q = %d, %s\n", worst, at[1], repr(at[2]))
+    setprecision(BigFloat, 512) do
+        for q in (640, 648, 649, 650)
+            y = big(2.0)^q
+            c1 = 1 / (2y * sqrt(1 + y)) - asinh(sqrt(y)) / (2y * sqrt(y))
+            @printf("c₁ of _b88_h at y = 2^%d: 2^%.1f (2^(p+2)·floatmin(Float64) = 2^-967)\n", q, Float64(log2(abs(c1))))
+        end
+    end
     return
 end
 
