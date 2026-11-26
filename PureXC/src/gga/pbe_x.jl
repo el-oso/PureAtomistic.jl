@@ -148,14 +148,9 @@ end
 # false the seed is s.
 @inline function _pbe_x_sigma_seed(f::PBEExchange, ::Val{K}, ρ::R, σ::R, s::R, c::R) where {K, R}
     _pbe_x_raises(R) || return s
-    thr = f.thresholds
-    n = max(ρ, convert(R, thr.density))
-    g = max(σ, convert(R, thr.sigma_floor))
+    n, g, k2, P = _pbe_x_seed_parts(f, ρ, σ, c)
+    _coefficients_low(Val(K), one(R), s / g, P, _coefficient_floor(R)) || return s
     κ, μ = convert(R, value(f.κ)), convert(R, value(f.μ))
-    k2 = κ^2 * c / μ
-    P = (k2 * (n * n / g)) * (n * n)
-    L = _coefficient_floor(R)
-    _coefficients_low(Val(K), one(R), s / g, P, L) || return s
     ln = fast_log(n)
     lT = 2 * ln - fast_log(g)
     lc = fast_log(κ * c / μ)
@@ -164,6 +159,50 @@ end
     lH = fast_log(floatmax(R)) - (precision(R) + 2) * log(convert(R, 2))
     hi = g * fast_exp(clamp((lH - lmax) / K, -_seed_exp_bound(R), _seed_exp_bound(R)))
     return _raised_seed(Val(K), one(R), g, lP, s, hi)
+end
+
+# The density and σ of a channel raised as `_pbe_x_term` evaluates them, κ²c/μ and P of the large
+# form, in R.
+@inline function _pbe_x_seed_parts(f::PBEExchange, ρ::R, σ::R, c::R) where {R}
+    thr = f.thresholds
+    n = max(ρ, convert(R, thr.density))
+    g = max(σ, convert(R, thr.sigma_floor))
+    κ, μ = convert(R, value(f.κ)), convert(R, value(f.μ))
+    k2 = κ^2 * c / μ
+    return n, g, k2, (k2 * (n * n / g)) * (n * n)
+end
+
+# Whether `_pbe_x_sigma_seed` may raise the σ seed of a channel at the density ρ and σ: true
+# wherever its test `_coefficients_low(Val(K), 1, s/g, P, L)` is, s the default seed. With a = 1 the
+# coefficients are P·r^k, r = s/g. Where r ≥ 1 the test is P·r < L, so P < L, P = k2·n⁴/g; it is
+# taken as (k2·n²)·(n²/(2L)) < g, with the factor 2 for the roundings and no division. r < 1 needs
+# s < g, s = max(|σ|, c·n^(8/3), m) and g = max(σ, σ_floor): σ below the floor and c·n^(8/3) below
+# σ_floor, n < (σ_floor/c)^(3/8), taken with the factor 2 (a constant of the loop over points).
+@inline function _pbe_x_low(f::PBEExchange, ρ::R, σ::R, c::R) where {R}
+    thr = f.thresholds
+    fl = convert(R, thr.sigma_floor)
+    n = max(ρ, convert(R, thr.density))
+    g = max(σ, fl)
+    κ, μ = convert(R, value(f.κ)), convert(R, value(f.μ))
+    n2 = n * n
+    small = (κ^2 * c / μ * n2) * (n2 * inv(2 * _coefficient_floor(R))) < g
+    nc = 2 * fast_exp(convert(R, 3) / 8 * (fast_log(fl) - fast_log(c)))
+    return _pbe_x_raises(R) & (small | ((σ < fl) & (n < nc)))
+end
+
+@inline _may_raise(::PBEExchange, ::Type{S}, ::Val{K}) where {S, K} = (K >= 1) & _pbe_x_raises(S)
+@inline _default_seed_scales(f::PBEExchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
+@inline _derivatives_default(f::PBEExchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
+
+@inline function _seeds_raised(f::PBEExchange, k::Val, ρ::Real, σ::Real)
+    R = _result_type(f, ρ, σ)
+    return _pbe_x_low(f, convert(R, ρ), convert(R, σ), _pbe_x_c3(R))
+end
+
+@inline function _seeds_raised(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    R = _result_type(f, ρ, σ)
+    c = _pbe_x_c6(R)
+    return _pbe_x_low(f, convert(R, ρ[1]), convert(R, σ[1]), c) | _pbe_x_low(f, convert(R, ρ[2]), convert(R, σ[3]), c)
 end
 
 """

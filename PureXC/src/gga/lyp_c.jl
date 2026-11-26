@@ -324,6 +324,37 @@ end
     return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
 end
 
+# The default seeds of `_lyp_derivatives_at` are those of `_seed_scales`, with neither density seed
+# raised. `_seeds_raised` is true wherever the test of `_lyp_channel_seed` is, for either channel:
+# with Δ = 0, w = n^(−5/3) is at least w_lb = 1/n for n ≤ 1 and 1/n² above, and the test
+# `_coefficients_low` falls with w (its condition w ≥ L is left out); Δ > 0 needs c·n^(−1/3) > D_X,
+# n < (c/D_X)³, and below twice that it is true without the test. One division and no root.
+@inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k)
+@inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ, σ) = _seed_scales(f, k, ρ, σ)
+@inline _derivatives_default(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _gga_derivatives_default(f, k, ρ, σ)
+@inline _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real) = false
+# Measured (xc_evaluate!, 1000 polarized points, Float64): inside the loop at the default seeds the
+# test leaves order 1 as fast as without it and makes order 2 8% slower; in a loop of its own it
+# costs about 1 ns per point.
+@inline _test_in_loop(::LYPCorrelation, ::Val{K}) where {K} = K <= 1
+
+@inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    R = _result_type(f, ρ, σ)
+    r = (convert(R, ρ[1]), convert(R, ρ[2]))
+    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+    t = convert(R, f.thresholds.density)
+    m = _seed_minimum(R)
+    ra, rb = max(r[1], t), max(r[2], t)
+    n = ra + rb
+    v = inv(n)
+    w = ifelse(n <= 1, v, v * v)
+    a = convert(R, 5) / 3
+    L = _coefficient_floor(R)
+    @inline low(x) = _coefficients_low(k, a, _density_seed(f, x, m) * v, w, L)
+    lowd = n < 2 * (convert(R, value(f.c)) / _lyp_x_bound(R))^3
+    return _lyp_may_split(R, k) & (lowd | low(ra) | low(rb))
+end
+
 # Whether `_derivatives_at` can take the split path in the type R at order K: in Float32 and Float64
 # from order 1. At order 0 no seed is raised (`_coefficients_low`), and in the other types (BigFloat)
 # L = 2^(p+2)·floatmin(R) lies far below every coefficient, so neither compiles that path.
