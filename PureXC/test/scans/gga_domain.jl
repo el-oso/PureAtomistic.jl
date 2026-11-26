@@ -11,6 +11,8 @@
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl underflow
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl composition
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl margins
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl entry F W NW > entry_F_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl entry-summary entry_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs.
@@ -503,7 +505,7 @@ function lyp_scan_margins()
     @printf("  largest cancellation of the polarized σ bracket at those points %.3g at %s\n", bracket[i], repr(B.E4_E1_POINTS[i]))
     # The cancellation of the polarized σ terms as src evaluates them, S = c_αα·σ_αα + c_αβ·σ_αβ +
     # c_ββ·σ_ββ with c_αα = P·((1 − 3δ)/9 − (δ − 11)/9·x_α) − x_β², c_αβ = P·(47 − 7δ)/9 − 4/3, at
-    # n_α = n_β = n/2, σ_αα = σ_αβ = σ_ββ = σ/4 (values): the sum of the magnitudes of the seven
+    # n_α = n_β = n/2, σ_αα = σ_αβ = σ_ββ = σ/4 (values): the sum of the magnitudes of the eight
     # elementary terms over |S|, and the cancellation within c_αβ alone.
     regrouped = map(B.E4_E1_POINTS) do (n, σ)
         nb, s = big(n), big(σ) / 4
@@ -556,6 +558,132 @@ function lyp_scan_margins()
     return
 end
 
+# Mode `entry`: the per-entry criterion of the test module PerEntry (test/per_entry_tests.jl,
+# `entries_ok`: each entry against its own exact value, 1e-6 relative in Float64, `float32_bound` in
+# Float32; the exact value at 512 bits, without the 1024-bit check of `entries_ok`) at the top of
+# each order's domain, for b88_x, lyp_c, pbe_x and pbe_c. For T, K and the functional's gradient
+# limit 2^Q (s²_max of b88_x, lyp_c and pbe_x, t²_max of pbe_c): the gradient 2^q, 3/4 of it and
+# 1 − 2^−10 of it for q ∈ {Q − 1, Q} ("top"), at the densities of `densities` (lyp_c:
+# `lyp_densities`), restricted and at the splits (n, 0), (n/2, n/2), (3n/4, n/4) and (n, 1e-6); and
+# n = 2^p for p ∈ {P − 1, P}, P the exponent of n_max, restricted and at the splits of
+# `sweep_points`, at the gradients 0, 1 and 2^8 ("nmax"). Polarized points are taken at orders 0 to
+# 4 only (`ENTRY_POLARIZED_ORDERS`): the oracle of an order-10 polarized point, a series of 3003
+# coefficients in BigFloat, takes minutes. A point is evaluated in the domain only (`_inputs_ok`).
+# `entry F W NW` prints, for the points of index W modulo NW, one line per failing point with its
+# worst entry, and per (kind, T, K) the count of points and failures; `entry-summary files...`
+# merges them.
+let ex = Meta.parseall(read(joinpath(dirname(@__DIR__), "per_entry_tests.jl"), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == :PerEntry, ex.args))
+    Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
+end
+let ex = Meta.parseall(read(joinpath(dirname(@__DIR__), "pbe_tests.jl"), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == :PBEReference, ex.args))
+    Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
+end
+const ENTRY_POLARIZED_ORDERS = 0:4
+const ENTRY_BUILDS = Dict("b88_x" => b88_x, "lyp_c" => lyp_c, "pbe_x" => pbe_x, "pbe_c" => pbe_c)
+
+entry_limit(f::PureXC.B88Exchange, T, K) = exponent(PureXC._b88_x_s2_max(T, Val(K)))
+entry_limit(f::PureXC.LYPCorrelation, T, K) = exponent(PureXC._lyp_c_s2_max(T, Val(K)))
+entry_limit(f::PureXC.PBEExchange, T, K) = exponent(PureXC._pbe_x_s2_max(T, Val(K)))
+entry_limit(f::PureXC.PBECorrelation, T, K) = exponent(PureXC._pbe_c_t2_max(T, Val(K)))
+
+entry_gradient(f::PureXC.B88Exchange, T, ρ, g) = B.gradient(T, ρ, g)
+entry_gradient(f::PureXC.LYPCorrelation, T, ρ, g) = B.lyp_gradient(T, ρ, g)
+entry_gradient(f, T, ρ, g) = PBEReference.gradient(f, T, ρ, g)
+
+entry_densities(f::PureXC.LYPCorrelation, T, K) = lyp_densities(T, K)
+entry_densities(f, T, K) = densities(T, K)
+
+function entry_points(name)
+    build = ENTRY_BUILDS[name]
+    out = Any[]
+    for T in (Float32, Float64), K in ORDERS
+        f = build(T)
+        Q = entry_limit(f, T, K)
+        for n in entry_densities(f, T, K), q in (Q - 1):Q, g in big(2.0)^q .* (1, big(3) / 4, 1 - big(2.0)^-10)
+            for ρ in (n, (n, zero(T)), (n / 2, n / 2), (n / 4 * 3, n / 4), (n, T(1.0e-6)))
+                push!(out, ("top", T, K, q, ρ, entry_gradient(f, T, ρ, g)))
+            end
+        end
+        P = exponent(PureXC._gga_density_max(f, T, Val(K)))
+        for p in (P - 1):P, ρ in B.sweep_points(f, T, K)
+            x = ρ isa Tuple ? ρ : ldexp(one(T), p)
+            ρ isa Tuple && (s = ldexp(one(T), p) / (ρ[1] + ρ[2]); x = (ρ[1] * s, ρ[2] * s))
+            for g in (big(0), big(1), big(2.0)^8)
+                push!(out, ("nmax", T, K, p, x, entry_gradient(f, T, x, g)))
+            end
+        end
+    end
+    ok(p) = (p[5] isa Real || p[3] in ENTRY_POLARIZED_ORDERS) && all(isfinite, p[6]) && all(isfinite, p[5]) && !B.straddles(build(p[2]), p[5]) && PureXC._inputs_ok(build(p[2]), Val(p[3]), p[5], p[6])
+    return unique(filter(ok, out))
+end
+
+# The worst entry of `entries_ok` at one point: (ratio of error to bound, field, index, error,
+# exact), ratio 0 where every entry passes.
+function entry_worst(f, K, ρ, σ)
+    got = xc_derivatives(f, Val(K), ρ, σ)
+    T = typeof(got.e)
+    want = PerEntry.exact_at(PerEntry.exact_spec, f, Val(K), (ρ, σ), 512)
+    err = PerEntry.entrywise((g, w) -> PerEntry.entry_error(g, w, T), got, want)
+    bnd = T === Float64 ? map(v -> v isa Tuple ? map(_ -> 1.0e-6, v) : 1.0e-6, err) :
+        map(v -> v isa Tuple ? map(b -> b * eps(Float32), v) : v * eps(Float32), PerEntry.float32_bound(f, Val(K), ρ, σ))
+    worst = (0.0, :none, 0, 0.0, 0.0)
+    for k in keys(err), (i, (e, b, w)) in enumerate(zip(PerEntry.flat(err[k]), PerEntry.flat(bnd[k]), PerEntry.flat(want[k])))
+        (iszero(e) || (isfinite(e) && e <= b)) && continue
+        r = isfinite(e) ? e / b : Inf
+        r > worst[1] && (worst = (r, k, i, e, Float64(w)))
+    end
+    return worst
+end
+
+function scan_entry(name, w, nw)
+    pts = entry_points(name)
+    build = ENTRY_BUILDS[name]
+    counts = Dict{Any, Vector{Int}}()
+    t0 = time()
+    for i in eachindex(pts)
+        mod(i, nw) == w || continue
+        kind, T, K, q, ρ, σ = pts[i]
+        r = entry_worst(build(T), K, ρ, σ)
+        key = (name, kind, string(T), K)
+        c = get!(counts, key, [0, 0])
+        c[1] += 1
+        if r[1] > 0
+            c[2] += 1
+            println("FAIL\t", join(key, "\t"), "\t", q, "\t", ρ isa Tuple ? "polarized" : "restricted", "\t", r[2], "[", r[3], "]\t", r[4], "\t", r[5], "\t", repr((ρ, σ)))
+        end
+    end
+    for (k, v) in sort(collect(counts); by = string)
+        println("COUNT\t", join(k, "\t"), "\t", v[1], "\t", v[2])
+    end
+    @printf("DONE %s worker %d of %d, %.0f s\n", name, w, nw, time() - t0)
+    return
+end
+
+function scan_entry_summary(files)
+    counts = Dict{Any, Vector{Int}}()
+    fails = Dict{Any, Dict{String, Int}}()
+    for file in files, line in eachline(file)
+        c = split(line, '\t')
+        if c[1] == "COUNT"
+            v = get!(counts, Tuple(c[2:5]), [0, 0])
+            v[1] += parse(Int, c[6])
+            v[2] += parse(Int, c[7])
+        elseif c[1] == "FAIL"
+            d = get!(fails, Tuple(c[2:5]), Dict{String, Int}())
+            tag = string("q ", c[6], " ", c[7], " ", c[8])
+            d[tag] = get(d, tag, 0) + 1
+        end
+    end
+    println("function\tkind\ttype\tK\tpoints\tfailing\tfailing points by q (or p), spin and worst entry")
+    for (k, v) in sort(collect(counts); by = kv -> (kv[1][1], kv[1][2], kv[1][3], parse(Int, kv[1][4])))
+        d = get(fails, k, Dict{String, Int}())
+        println(join(k, "\t"), "\t", v[1], "\t", v[2], "\t", join((string(t, ": ", n) for (t, n) in sort(collect(d))), "; "))
+    end
+    return
+end
+
 if ARGS[1] == "margins"
     scan_margins()
 elseif ARGS[1] == "composition"
@@ -578,8 +706,14 @@ elseif ARGS[1] == "lyp-margins"
     lyp_scan_margins()
 elseif ARGS[1] == "lyp-count"
     println(length(lyp_all_points()), " points")
+elseif ARGS[1] == "entry"
+    scan_entry(ARGS[2], parse(Int, ARGS[3]), parse(Int, ARGS[4]))
+elseif ARGS[1] == "entry-summary"
+    scan_entry_summary(ARGS[2:end])
+elseif ARGS[1] == "entry-count"
+    println(length(entry_points(ARGS[2])), " points")
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins")
+    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F")
 end

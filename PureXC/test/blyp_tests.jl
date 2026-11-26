@@ -182,19 +182,23 @@
     # The densities and splits of the orders-0-to-10 items at order K in type T, as for pbe_x: 2^p for
     # p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P and the smallest densities not cut off, restricted
     # and over the splits of `_lda_density_max`.
-    function sweep_points(f, T, K)
+    sweep_points(f, T, K) = reduce(vcat, (sweep_splits(T, n) for n in sweep_densities(f, T, K)); init = Any[])
+
+    function sweep_densities(f, T, K)
         P = exponent(PureXC._gga_density_max(f, T, Val(K)))
         ns = [ldexp(one(T), p) for p in unique([-20; 0:16:P; 5; P])]
         push!(ns, T(2.5e-15))
-        out = Any[]
-        for n in ns
-            push!(out, n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4))
-            for x in (T(2.0e-15), T(1.0e-6), one(T))
-                push!(out, (n, x), (x, n))
-            end
-            for r in (T === Float32 ? (5.0e-8, 1.0e-7, 2.0e-7) : (1.1e-16, 1.15e-16, 2.25e-16))
-                push!(out, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
-            end
+        return ns
+    end
+
+    # The restricted point n and the polarized splits of n of `sweep_points`.
+    function sweep_splits(T, n)
+        out = Any[n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4)]
+        for x in (T(2.0e-15), T(1.0e-6), one(T))
+            push!(out, (n, x), (x, n))
+        end
+        for r in (T === Float32 ? (5.0e-8, 1.0e-7, 2.0e-7) : (1.1e-16, 1.15e-16, 2.25e-16))
+            push!(out, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
         end
         return out
     end
@@ -524,6 +528,24 @@
         return unique(filter(ρ -> !straddles(f, ρ), out))
     end
 
+    # The points of `lyp_sweep_points` with the interior polarized splits thinned: every restricted
+    # point, every split at the largest density of `sweep_densities` (the power of two at or below
+    # n_max) and at its smallest, and every point added at low density are kept; of the other
+    # polarized splits, every fifth. Each density has 16 polarized splits, so a stride coprime with
+    # 16 keeps every kind of split at some densities.
+    function lyp_sweep_subset(T, K)
+        f = lyp_c(T)
+        ns = sweep_densities(f, T, K)
+        edge = (maximum(ns), minimum(ns))
+        keep, interior = Any[], Any[]
+        for n in ns, ρ in sweep_splits(T, n)
+            push!(ρ isa Real || n in edge ? keep : interior, ρ)
+        end
+        sw = Set(Any[keep; interior])
+        low = filter(ρ -> !(ρ in sw), lyp_sweep_points(T, K))
+        return unique(filter(ρ -> !straddles(f, ρ), Any[keep; interior[1:5:end]; low]))
+    end
+
     # Whether the cut-off of rule 1 differs between the total density summed in its type and summed
     # exactly: such a point is cut off in one evaluation and not in the other.
     straddles(f, ρ::Real) = false
@@ -656,11 +678,11 @@
     # of n, m, X, q and W bit for bit (n/2 + n/2 = n), so the amplification of the rounding of cm by
     # e^(−cm) is common to both and cancels in the difference. On each side at most 16 roundings lie
     # on the path of an entry outside the σ terms of the polarized form. Those σ terms, as src
-    # evaluates them (c_αα·σ_αα + c_αβ·σ_αβ + c_ββ·σ_ββ), cancel by κ ≤ 16: the seven elementary terms
-    # of the coefficients against their sum at n_α = n_β, largest at (100, 1e4); within c_αβ alone by
-    # up to 50.3. This amplifies the roundings of their terms. The cancellation of the mapped sum (up
-    # to 56.4, at (100, 1e4)) is in |r| + Σ|terms| itself. Together 272, rounded up to 280. Measured
-    # (`test/scans/gga_domain.jl lyp-margins`): at most 2.5, at (0.01, 0.001).
+    # evaluates them (c_αα·σ_αα + c_αβ·σ_αβ + c_ββ·σ_ββ), cancel by κ ≤ 16.1: the eight elementary
+    # terms of the coefficients against their sum at n_α = n_β, largest at (100, 1e4); within c_αβ
+    # alone by up to 50.3. This amplifies the roundings of their terms. The cancellation of the
+    # mapped sum (up to 56.4, at (100, 1e4)) is in |r| + Σ|terms| itself. Together 273.6, rounded up
+    # to 280. Measured (`test/scans/gga_domain.jl lyp-margins`): at most 2.5, at (0.01, 0.001).
     const LYP_E4_E1_N = 280.0
 
     # Bound (c) of the item "parameter gradients", relative, in eps: 10 times the largest error
@@ -1301,12 +1323,28 @@ end
 # - the amplification of the error of the exponent: cm·4.5·eps from m (`fast_invcbrt`, within 4 ulps)
 #   and its product with c; and, where cm > D, (5/3)·|ln n|·4.5·eps from `fast_log` in the factor
 #   e^(−Δ)·n^(−5/3).
+#   In Float32 the oracle holds the Float64 parameters of `lyp_c()` and the functional their Float32
+#   roundings: c rounded to Float32 differs from the Float64 c by 0.37·eps(Float32) relative, which
+#   moves e^(−cm) by 0.37·cm eps (30 eps at cm = 81.5), a part of the 4.5·cm term.
 # Where |exact| < floatmin(T), |got − exact| ≤ floatmin(T), which admits 0. Measured
 # (`test/scans/gga_domain.jl lyp-margins`): at most 536 eps, 0.72·cm, at Float64 n = 4e-11
 # (v2rhosigma, cm = 741). Every output is also finite and within `point_bound` against `exact_big`
-# at orders 0 to 4.
-@testitem "lyp_c at low density" setup = [BLYPReference] begin
+# at orders 0 to 4. Polarized, at (n − t, t) with t ∈ {1.01e-14, 1e-12} near the density threshold
+# and n of LYP_LOW_DENSITIES above 2t, every entry of orders 0 to 2 is within its per-entry bound
+# (`PerEntry.entries_ok`) at σ = (1e-20, 1e-21, 1e-20) and at s² = 1.
+@testitem "lyp_c at low density" setup = [BLYPReference, PerEntry] begin
     using .BLYPReference: point_error, point_bound, lyp_gradient, plain_lyp, lyp_entries, entry_error, LYP_LOW_DENSITIES
+    using .PerEntry: entries_ok
+    # The rounding of c to Float32, in eps(Float32) relative (exact).
+    c = lyp_c().c
+    @test 0.369 < abs(big(Float32(c)) - big(c)) / big(c) / eps(Float32) < 0.37
+    for (T, ns) in LYP_LOW_DENSITIES, n in ns, t in (T(1.01e-14), T(1.0e-12))
+        n > 2t || continue
+        ρ = (n - t, t)
+        for σ in ((T(1.0e-20), T(1.0e-21), T(1.0e-20)), lyp_gradient(T, ρ, big(1)))
+            @test entries_ok(lyp_c(T), Val(2), ρ, σ)
+        end
+    end
     for (T, ns) in LYP_LOW_DENSITIES
         f = lyp_c(T)
         for n in ns, σ in (T(1.0e-20), lyp_gradient(T, n, big(1)))
@@ -1374,16 +1412,15 @@ end
 # `_float32_max_order` and rounds each output. Oracle: `oracle`. Bounds: `point_bound`, per entry
 # against the largest normalized coefficient of its order (`error_eps`); an entry whose exact value
 # exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN passes.
-# Orders 6 to 10, whose BigFloat series dominate the cost, take every fourth point of the sweep, at
-# each of the three s²; `test/scans/gga_domain.jl lyp-run` covers every point at every order.
+# Orders 6 to 10, whose BigFloat series dominate the cost, take `lyp_sweep_subset`, at each of the
+# three s²; `test/scans/gga_domain.jl lyp-run` covers every point at every order.
 @testitem "lyp_c at orders 0 to 10" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, lyp_gradient, lyp_sweep_points
+    using .BLYPReference: point_error, point_bound, lyp_gradient, lyp_sweep_points, lyp_sweep_subset
     for T in (Float32, Float64), K in 0:10
         f = lyp_c(T)
         lim = PureXC._lyp_c_s2_max(T, Val(K))
         b = point_bound(f, T, K)
-        pts = lyp_sweep_points(T, K)
-        for ρ in (K <= 5 ? pts : pts[1:4:end]), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+        for ρ in (K <= 5 ? lyp_sweep_points(T, K) : lyp_sweep_subset(T, K)), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
             σ = lyp_gradient(T, ρ, g)
             all(isfinite, σ) || continue
             @test point_error(f, K, ρ, σ; allow = b) <= b
@@ -1520,15 +1557,25 @@ end
 @testitem "b88_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, agrees, control_inputs, widened_ok
     g = b88_x(Float32)
-    # The second coefficient of `_b88_h` is subnormal in Float32.
+    # Near s²_max(Float32, K) the coefficients c_j of `_b88_h` are subnormal in Float32; it composes
+    # with the normalized coefficients c_j·Y^j. In vrho and v2rho2 the two terms of the product rule
+    # of n^(4/3)·F(y) in the density cancel at large s², to relative order 1/ln(2√y) (e is nearly
+    # independent of n there); every other entry is within its bound.
     x1 = (1.0f0, 1.077574f16)
-    @test_broken entries_ok(g, Val(2), x1...)
+    c1 = ((:vrho, 1), (:v2rho2, 1))
+    @test entries_ok(g, Val(2), x1...; except = c1)
+    @test_broken entries_ok(g, Val(2), x1...; only = c1)
+    y1 = PureXC._reduced_gradient2(0.5f0, x1[2] / 4, 1.0f0)
+    @test PureXC._b88_h_recurrence(y1, Val(2))[3] / PureXC._b88_h_scale(y1)^2 < floatmin(Float32)
     @test agrees(52956.35558111494, exact_entry(g, Val(2), x1, :v2rho2), 16)
     @test agrees(-2.5552187588514693e-12, exact_entry(g, Val(2), x1, :v2rhosigma), 17)
     @test agrees(1.9115955435645613e-27, exact_entry(g, Val(2), x1, :v2sigma2), 17)
-    # The first coefficient of `_b88_h` is subnormal in Float32.
+    # As x1, at order 1 near s²_max(Float32, 1) = 2^85: vrho loses its digits to the cancellation of
+    # the product rule.
     x2 = (1.0f0, 1.4810064f27)
-    @test_broken entries_ok(g, Val(1), x2...)
+    @test entries_ok(g, Val(1), x2...; except = ((:vrho, 1),))
+    @test_broken entries_ok(g, Val(1), x2...; only = ((:vrho, 1),))
+    @test PureXC._b88_h_recurrence(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0), Val(1))[2] / PureXC._b88_h_scale(PureXC._reduced_gradient2(0.5f0, x2[2] / 4, 1.0f0)) < floatmin(Float32)
     @test agrees(-8.245311281016231e9, exact_entry(g, Val(1), x2, :vrho), 16)
     @test agrees(-6.514962330257898e-17, exact_entry(g, Val(1), x2, :vsigma), 16)
     # A loss in the Float32 algorithm whose cause is not traced; order 1 at the second point is
@@ -1573,27 +1620,42 @@ end
     x3 = ((1.0f12, 1.0f6), z32)
     @test_broken entries_ok(g, Val(1), x3...)
     @test agrees(-8.104764102649607e-12, stored_entry(g, Val(1), x3, :vrho, 1), 16)
-    # The coefficients of W along the minority channel are below floatmin.
+    # The coefficients of W along the minority channel at its default seed are below floatmin; the
+    # seed of that channel is raised (`_lyp_density_seeds`), and the brace term in x_β^(8/3) is a
+    # series of its own at the default seeds (`_lyp_minority_term`).
     x4 = ((1.0f12, 0.0f0), (3.828312f35, -2.6771386f35, 3.828312f35))
-    @test_broken entries_ok(g, Val(1), x4...)
+    @test entries_ok(g, Val(1), x4...)
     @test agrees(1.9225811909297787, stored_entry(g, Val(1), x4, :vrho, 2), 17)
     x5 = ((1.0f9, 0.0f0), (3.828312f25, -2.6771386f25, 3.828312f25))
-    @test_broken entries_ok(g, Val(2), x5...)
+    @test entries_ok(g, Val(2), x5...)
     @test agrees(1.8244394978287334e-9, stored_entry(g, Val(2), x5, :v2rho2, 3), 17)
+    # As x4. The entries vrho[1] and v2rho2[2] lose their digits to cancellation along the majority
+    # channel n_α; every other entry is within its bound.
     x5b = ((1.0f12, 0.0f0), z32)
-    @test_broken entries_ok(g, Val(2), x5b...)
+    m5 = ((:vrho, 1), (:v2rho2, 2))
+    @test entries_ok(g, Val(2), x5b...; except = m5)
+    @test_broken entries_ok(g, Val(2), x5b...; only = m5)
     @test agrees(-2.452e-34, exact_entry(g, Val(2), x5b, :v2rhosigma, 6), 4)
     x6 = ((1.0e82, 0.0), (1.7769450231950482e232, -1.242617654720297e232, 1.7769450231950482e232))
-    @test_broken entries_ok(f, Val(2), x6...)
+    @test entries_ok(f, Val(2), x6...)
     @test agrees(-3.0342304095108134e-71, exact_entry(f, Val(2), x6, :v2rho2, 3), 17)
     x7 = ((1.0e62, 0.0), (8.247848177605938e178, -5.767720230599832e178, 8.247848177605938e178))
-    @test_broken entries_ok(f, Val(3), x7...)
+    @test entries_ok(f, Val(3), x7...)
     @test agrees(2.37285429869568e-112, exact_entry(f, Val(3), x7, :v3rho3, 4), 15)
+    # As x5b: the entries along n_α of orders 1 to 3 lose their digits to cancellation along the
+    # majority channel; every other entry is within its bound.
     x7b = ((3.120861012569055e83, 0.0), z)
-    @test_broken entries_ok(f, Val(3), x7b...)
+    m7 = ((:vrho, 1), (:v2rho2, 1), (:v2rho2, 2), (:v3rho3, 1), (:v3rho3, 2))
+    @test entries_ok(f, Val(3), x7b...; except = m7)
+    @test_broken entries_ok(f, Val(3), x7b...; only = m7)
     @test agrees(7.186e-308, exact_entry(f, Val(3), x7b, :v3rho2sigma, 9), 4)
-    @test_broken entries_ok(f, Val(4), (1.0e102, 0.0), z)
-    @test agrees(-1.193636290825436e-267, exact_entry(f, Val(4), ((1.0e102, 0.0), z), :v4rho4, 5), 16)
+    # x_β^(8/3) is 1e-14/1e102 to the power 8/3, below the smallest subnormal, while v4rho4[5], its
+    # fourth derivative in n_β, is normal: the term is carried as t·2^E (`_lyp_minority_term`).
+    x8 = ((1.0e102, 0.0), z)
+    m8 = ((:vrho, 1), (:v2rho2, 1), (:v2rho2, 2), (:v3rho3, 2))
+    @test entries_ok(f, Val(4), x8...; except = m8)
+    @test_broken entries_ok(f, Val(4), x8...; only = m8)
+    @test agrees(-1.193636290825436e-267, exact_entry(f, Val(4), x8, :v4rho4, 5), 16)
     # The sum c_αα·(W·σ_αα) + c_αβ·(W·σ_αβ) + c_ββ·(W·σ_ββ) overflows Float32.
     x9 = ((1.5506774f0, 0.00015506774f0), (1.6397583f38, 1.6397551f38, 1.6397583f38))
     @test_broken entries_ok(g, Val(2), x9...)
@@ -1612,10 +1674,10 @@ end
     for (h, ns, ss) in ((f, (9.1e-11, 9.5e-11), (0.0, 1.0e-20)), (g, (8.7f-8, 9.1f-8), (0.0f0, 1.0f-20))), n in ns, s in ss, K in 1:4
         @test entries_ok(h, Val(K), n, s)
     end
-    # The floor e^(−85) of X in Float32.
+    # The density coefficients of X, with X floored at e^(−42.5) in Float32 (`_lyp_x_bound`).
     σn = (1.0f-20, 1.0f-21, 1.0f-20)
-    @test_broken entries_ok(g, Val(2), (1.999999f-8, 1.01f-14), σn)
-    @test_broken entries_ok(g, Val(2), (2.599999f-8, 1.01f-14), σn)
+    @test entries_ok(g, Val(2), (1.999999f-8, 1.01f-14), σn)
+    @test entries_ok(g, Val(2), (2.599999f-8, 1.01f-14), σn)
     for T in (Float64, Float32), x in control_inputs(lyp_c(T), T)
         @test entries_ok(lyp_c(T), Val(3), x...)
     end
