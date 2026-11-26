@@ -47,12 +47,105 @@ end
 
 # n_σ^(4/3)·[C_x + β·y/(1 + γβ·y·h(y))] of (E1), with y = x_σ² = σ_σσ/n_σ^(8/3) and
 # x_σ sinh⁻¹ x_σ = y·h(y), so that no series passes through √σ_σσ.
-@inline function _b88_term(f::B88Exchange, n, σ)
+@inline _b88_term(f::B88Exchange, n, σ) = _b88_small(f, n, σ)
+
+# A series of order ≥ 1 at y₀ above y_l = `_B88_LARGE_Y` takes the form of `_b88_large`, every other
+# input that of `_b88_small`. y₀ is the value of the series of `_reduced_gradient2`, formed from the
+# values alone.
+@inline function _b88_term(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
+    R = typeof(value(n))
+    K >= 1 && _reduced_gradient2(value(n), value(σ), one(R)) > convert(R, _B88_LARGE_Y) && return _b88_large(f, n, σ)
+    return _b88_small(f, n, σ)
+end
+
+@inline function _b88_small(f::B88Exchange, n, σ)
     R = typeof(value(n))
     β = f.β
     y = _reduced_gradient2(n, σ, one(R))
     return _pow43(n) * (_lda_x_cx(R) + β * y / (1 + f.γ * β * y * _b88_h(y)))
 end
+
+# The term of `_b88_term` as C_x·n^(4/3) + √σ·Φ(v), with x = √y = √σ/n^(4/3), v = log x and
+# Φ(v) = β·x/(1 + γβ·x·sinh⁻¹x) = β/(e^(−v) + γβ·sinh⁻¹(e^v)), the same function:
+# n^(4/3)·β·y/(1 + γβ·y·h(y)) = n^(4/3)·x·Φ = √σ·Φ. With G = C_x + β·y/(1 + γβ·y·h(y)), the density
+# derivative of n^(4/3)·G is (4/3)·n^(1/3)·(G − 2y·G′), whose two terms cancel at large y (G grows
+# as √y/log(2√y), so the gradient term depends on n only through the logarithm). Here the density
+# enters the gradient term only through v = log(σ)/2 − (4/3)·log(n), formed by `_b88_log1p` from
+# the two logarithms with no mixed term, and the combination is Φ′(v) = −(G − 2y·G′)/√y, a
+# coefficient of `_b88_phi`.
+@inline function _b88_large(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
+    R = typeof(value(n))
+    y0 = _reduced_gradient2(value(n), value(σ), one(R))
+    tσ = _b88_relative(σ)
+    v = _b88_log1p(tσ) / 2 - 4 * _b88_log1p(_b88_relative(n)) / 3
+    Φ = compose(v, _b88_phi(f.β, f.γ, y0, Val(K)), one(R))
+    return _lda_x_cx(R) * _pow43(n) + fast_sqrt(value(σ)) * power_series(1 + tσ, one(R) / 2, one(R)) * Φ
+end
+
+# (a − a₀)/a₀, a₀ = value(a), with each coefficient divided by a₀: a₀ may be subnormal (σ_σσ at the
+# floor, quartered), where 1/a₀ overflows.
+@inline function _b88_relative(a::Taylor{N, K, M, T, L}) where {N, K, M, T, L}
+    a0 = value(a)
+    return Taylor{N, K, M, T, L}(ntuple(i -> i == 1 ? zero(T) : a.c[i] / a0, Val(L)))
+end
+
+# log(1 + t) for a series t of value 0: log(a) − log(a₀) at t = (a − a₀)/a₀.
+@inline function _b88_log1p(t::Taylor{N, K, M, T}) where {N, K, M, T}
+    d = ntuple(i -> i == 1 ? zero(T) : (iseven(i) ? one(T) : -one(T)) / T(i - 1), Val(K + 1))
+    return compose(t, d, one(T))
+end
+
+# The normalized derivatives Φ_k = Φ⁽ᵏ⁾(v₀)/k!, k = 0, …, K, of Φ(v) = β/D(v),
+# D(v) = e^(−v) + γβ·sinh⁻¹(e^v), at v₀ = log √y₀. With x₀ = √y₀, u₀ = 1/x₀ and q₀ = u₀² = 1/y₀:
+# D₀ = u₀ + γβ·sinh⁻¹x₀ and D_k = u₀(−1)^k/k! + γβ·g_{k−1}/k for k ≥ 1, where
+# g(t) = (1 + q₀e^(−2t))^(−1/2) is the derivative of sinh⁻¹(e^(v₀+t)), from the power recurrence
+# k·h₀·g_k = Σ_{j=1..k} (j/2 − k)·h_j·g_{k−j} with h = 1 + q₀e^(−2t), h₀ = 1 + q₀,
+# h_j = q₀(−2)^j/j!, and g₀ = x₀/√(1 + y₀); then 1/D by the reciprocal recurrence. D₁ = γβ·g₀ − u₀
+# is zero where Φ′ is (x₀ near 1/(γβ)), a zero of the gradient term's density derivative itself.
+@generated function _b88_phi(β, γ, y0::T, ::Val{K}) where {T, K}
+    g = [Symbol(:g, j) for j in 0:K]
+    h = [Symbol(:h, j) for j in 0:K]
+    D = [Symbol(:D, j) for j in 0:K]
+    r = [Symbol(:r, j) for j in 0:K]
+    lit(x) = isbitstype(T) ? T(x) : :($T($(numerator(x))) / $T($(denominator(x))))
+    body = Expr(:block, Expr(:meta, :inline))
+    push!(
+        body.args, quote
+            x = fast_sqrt(y0)
+            s = fast_sqrt(1 + y0)
+            u = inv(x)
+            q = inv(y0)
+            γβ = γ * β
+            $(h[1]) = 1 + q
+            $(g[1]) = x / s
+            $(D[1]) = u + γβ * fast_log1p(x + y0 / (1 + s))
+        end
+    )
+    for j in 1:K
+        push!(body.args, :($(h[j + 1]) = q * $(lit((-2)^j // factorial(j)))))
+    end
+    for k in 1:(K - 1)
+        terms = [:($(lit(j // 2 - k)) * $(h[j + 1]) * $(g[k - j + 1])) for j in 1:k]
+        push!(body.args, :($(g[k + 1]) = $(Expr(:call, :+, terms...)) / ($(T(k)) * $(h[1]))))
+    end
+    for k in 1:K
+        push!(body.args, :($(D[k + 1]) = u * $(lit((-1)^k // factorial(k))) + γβ * $(g[k]) / $(T(k))))
+    end
+    push!(body.args, :($(r[1]) = inv($(D[1]))))
+    for k in 1:K
+        terms = [:($(D[j + 1]) * $(r[k - j + 1])) for j in 1:k]
+        push!(body.args, :($(r[k + 1]) = -$(r[1]) * $(Expr(:call, :+, terms...))))
+    end
+    push!(body.args, Expr(:tuple, (:(β * $(r[k + 1])) for k in 0:K)...))
+    return body
+end
+
+# y_l of `_b88_term`. Measured by `test/scans/gga_domain.jl b88-switch` (the largest ratio of an
+# entry's error to its per-entry bound, per band [2^q, 2^(q+1)) of x_σ², at orders 1 and 2 in
+# Float32 and 1, 2, 4 and 7 in Float64): from the band at 2^4 the product-rule cancellation of
+# `_b88_small` grows with y, in Float32 at order 2 from 0.30 there to 4.8 at 2^13 (above 1 from
+# 2^9), while src, with `_b88_large` above y_l, stays at most 0.21 in Float32 and 1.9e-5 in Float64.
+const _B88_LARGE_Y = 8.0
 
 # C_x = (3/4)(6/π)^(1/3), the local spin-density exchange per channel (spec `lda/lda_x.md`, (E3)).
 @inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * cbrt(6 / convert(R, π))
