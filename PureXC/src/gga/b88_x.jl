@@ -163,7 +163,7 @@ const _B88_LARGE_Y = 8.0
 @inline _may_raise(::B88Exchange, ::Type{Float64}, ::Val{1}) = true
 @inline _default_seed_scales(f::B88Exchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::B88Exchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
-@inline _energy_density_default(f::B88Exchange, ρ, σ) = _b88_energy(f, ρ, σ, Val(false))
+@inline _energy_density_default(f::B88Exchange, ρ, σ) = (_b88_energy(f, ρ, σ, Val(false)), false)
 
 @inline _b88_y_above(f::B88Exchange, n::R, σ::R) where {R} =
     max(σ, convert(R, f.thresholds.sigma_floor)) > 0x1p639 * _pow8(fast_cbrt(max(n, convert(R, f.thresholds.density))))
