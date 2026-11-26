@@ -1063,13 +1063,14 @@ end
 @testitem "pbe_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, exact_at, agrees, control_inputs, big_thresholds
     g = pbe_x(Float32)
-    # The σ coefficient of P is subnormal in Float32.
-    @test_broken entries_ok(g, Val(1), 2.000002f-15, 2.4308328f-14)
+    # The σ coefficients of P at the default σ seed are below floatmin in Float32; the seed is
+    # raised (`_pbe_x_sigma_seed`).
+    @test entries_ok(g, Val(1), 2.000002f-15, 2.4308328f-14)
     @test agrees(-2.2545081565667813e-30, exact_entry(g, Val(1), (2.000002f-15, 2.4308328f-14), :vsigma), 17)
     x4 = ((1.0f0, 1.0f-12), (1.0f-3, 0.0f0, 1.0f-6))
-    @test_broken entries_ok(g, Val(2), x4...)
+    @test entries_ok(g, Val(2), x4...)
     @test agrees(3.3304300708057032e-28, exact_entry(g, Val(2), x4, :v2sigma2, 6), 17)
-    @test_broken entries_ok(g, Val(3), 3.0f-15, 7.166888f-14)
+    @test entries_ok(g, Val(3), 3.0f-15, 7.166888f-14)
     @test agrees(3.66406716315562e-17, exact_entry(g, Val(3), (3.0f-15, 7.166888f-14), :v2sigma2), 15)
     # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10): within 1e-6. The
     # independent value was computed with the decimal κ and μ, not their Float64 values that
@@ -1111,12 +1112,13 @@ end
     # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
     # by the parameter rounding δ_p (`param_shift`).
     g = pbe_c(Float32)
-    # The σ coefficients underflow at the seed of the t scale.
+    # The σ coefficients underflow at the seed of the t scale; the σ seed is raised
+    # (`_pbe_c_sigma_seed`).
     x4 = (1.0f-12, 8.26064f-22)
-    @test_broken entries_ok(g, Val(3), x4...)
+    @test entries_ok(g, Val(3), x4...)
     @test agrees(1.0487641950622817e31, stored_entry(g, Val(3), x4, :v3sigma3), 17)
     @test agrees(-2165865839.3807268, stored_entry(g, Val(3), x4, :v2sigma2), 17)
-    @test_broken entries_ok(g, Val(3), (2.25f-12, 7.5f-13), (8.585868f-21, 1.4560541f-21, 9.87713f-22))
+    @test entries_ok(g, Val(3), (2.25f-12, 7.5f-13), (8.585868f-21, 1.4560541f-21, 9.87713f-22))
     # Near full polarization in Float32.
     x5 = ((1.0f0, 1.0f-4), (0.0f0, 0.0f0, 0.0f0))
     @test entries_ok(g, Val(3), x5...)
@@ -1132,5 +1134,39 @@ end
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
         @test entries_ok(pbe_c(T), Val(3), x...)
+    end
+end
+
+# The σ seed of pbe_c in Float64 at the corner of the domain, n = n_thr and t² = (1 − 2^−10)·t²_max,
+# restricted, fully polarized and balanced, and restricted at n = 1e-10 and 1. Oracle: `exact_spec`
+# in 512-bit BigFloat; each normalized coefficient of order K in σ alone is the smallest |entry| of
+# the order-K σ field times st^K/K! with st the t-scale. At order 4 every one is above 1e33·L
+# (L = `_coefficient_floor`), so the t-scale seed is kept below order 5 (`_pbe_c_raised_order`); at
+# order 5 the restricted and polarized ones at n_thr are below L, and the raised seed puts every entry
+# within its per-entry bound.
+@testitem "pbe_c σ seed at the corner of the domain" setup = [PerEntry] begin
+    using .PerEntry: exact_at, exact_spec, flat, entries_ok
+    f = pbe_c()
+    L = PureXC._coefficient_floor(Float64)
+    t = f.thresholds.density
+    t2 = PureXC._pbe_c_t2_max(Float64, Val(5)) * (1 - 2.0^-10)
+    function point(ρ)
+        ρ isa Real && return ρ, t2 * PureXC._pbe_t_scale(ρ, 1.0), PureXC._pbe_t_scale(ρ, 1.0)
+        a, b = max(ρ[1], t), max(ρ[2], t)
+        st = PureXC._pbe_t_scale(a + b, PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., f.thresholds.zeta))
+        g = t2 * st / 4
+        return ρ, (g, g, g), st
+    end
+    smallest(K, x, st) = minimum(abs, flat(getfield(exact_at(exact_spec, f, Val(K), x, 512), Symbol("v", K, "sigma", K)))) * big(st)^K / factorial(big(K))
+    for ρ in (t, (t, 0.0), (t / 2, t / 2), 1.0e-10, 1.0)
+        ρ, σ, st = point(ρ)
+        @test smallest(4, (ρ, σ), st) > 1.0e33 * L
+        @test PureXC._seed_scales(f, Val(4), ρ, σ)[end] == st
+    end
+    for ρ in (t, (t, 0.0))
+        ρ, σ, st = point(ρ)
+        @test smallest(5, (ρ, σ), st) < L
+        @test PureXC._seed_scales(f, Val(5), ρ, σ)[end] > st
+        @test entries_ok(f, Val(5), ρ, σ)
     end
 end
