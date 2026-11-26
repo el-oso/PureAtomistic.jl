@@ -575,6 +575,19 @@
         return unique(filter(ρ -> !straddles(f, ρ), Any[keep; interior[1:5:end]; low]))
     end
 
+    # The (ρ, σ) of "lyp_c at orders 0 to 10" at order K in T, in its order: `lyp_sweep_points` (at
+    # orders 6 to 10 `lyp_sweep_subset`), each at s² of 0, 1 and 1 − 2^−10 of `_lyp_c_s2_max`, where
+    # σ is finite.
+    function lyp_orders_points(T, K)
+        lim = PureXC._lyp_c_s2_max(T, Val(K))
+        out = Tuple{Any, Any}[]
+        for ρ in (K <= 5 ? lyp_sweep_points(T, K) : lyp_sweep_subset(T, K)), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+            σ = lyp_gradient(T, ρ, g)
+            all(isfinite, σ) && push!(out, (ρ, σ))
+        end
+        return out
+    end
+
     # Whether the cut-off of rule 1 differs between the total density summed in its type and summed
     # exactly: such a point is cut off in one evaluation and not in the other.
     straddles(f, ρ::Real) = false
@@ -1451,16 +1464,31 @@ end
 # against the largest normalized coefficient of its order (`error_eps`); an entry whose exact value
 # exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN passes.
 # Orders 6 to 10, whose BigFloat series dominate the cost, take `lyp_sweep_subset`, at each of the
-# three s²; `test/scans/gga_domain.jl lyp-run` covers every point at every order.
-@testitem "lyp_c at orders 0 to 10" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, lyp_gradient, lyp_sweep_points, lyp_sweep_subset
+# three s² (`lyp_orders_points`); `test/scans/gga_domain.jl lyp-run` covers every point at every
+# order. In the exhaustive tier, for its runtime (its BigFloat oracle at Float32 orders 6 to 10
+# dominates it); "lyp_c at orders 0 to 10, every 19th point" runs in the normal suite.
+@testitem "lyp_c at orders 0 to 10" tags = [:exhaustive] setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, lyp_orders_points
     for T in (Float32, Float64), K in 0:10
         f = lyp_c(T)
-        lim = PureXC._lyp_c_s2_max(T, Val(K))
         b = point_bound(f, T, K)
-        for ρ in (K <= 5 ? lyp_sweep_points(T, K) : lyp_sweep_subset(T, K)), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
-            σ = lyp_gradient(T, ρ, g)
-            all(isfinite, σ) || continue
+        for (ρ, σ) in lyp_orders_points(T, K)
+            @test point_error(f, K, ρ, σ; allow = b) <= b
+        end
+    end
+end
+
+# The points of "lyp_c at orders 0 to 10": every point at orders 0 to 2, and every 19th point of
+# the list of `lyp_orders_points` at orders 3 to 10 (a stride coprime with the three s² and the
+# 16 splits per density, so that every s² and split appears at some density). Oracle and bounds as
+# there.
+@testitem "lyp_c at orders 0 to 10, every 19th point" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound, lyp_orders_points
+    for T in (Float32, Float64), K in 0:10
+        f = lyp_c(T)
+        b = point_bound(f, T, K)
+        pts = lyp_orders_points(T, K)
+        for (ρ, σ) in pts[1:(K <= 2 ? 1 : 19):end]
             @test point_error(f, K, ρ, σ; allow = b) <= b
         end
     end
