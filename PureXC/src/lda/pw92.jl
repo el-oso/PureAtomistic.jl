@@ -22,10 +22,11 @@ _with_number_type(pw::PW92Correlation, ::Type{S}) where {S} = PW92Correlation{S}
     map(p -> map(x -> convert(S, x), p), pw.params), convert(S, pw.fz20), _thresholds_in(S, pw.thresholds)
 )
 
-# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 2 stay within their
-# bounds over the splits of `_lda_density_max` (order 2 at most 0.18 of its bound), and order 3 fails
-# for lda_c_pw at low density: at (7.275958f-12, 7.2759577f-13) v3rho3_βββ is 2256 eps(Float32)
-# relative off, against the bound 2100 (lda_c_pw_mod passes order 3, at most 0.51 of its bound).
+# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 3 stay within their
+# bounds over the splits of `_lda_density_max` (order 2 at most 0.19 and order 3 at most 0.85 of its
+# bound, lda_c_pw at (7.275958f-12, 7.2759577f-13)), and order 4 fails: the error relative to the
+# largest entry of the output, at (7.4505807f-16, 1.4901161f-8) for lda_c_pw, is 6.8e4
+# eps(Float32), against the bound 1000. Order 3 is evaluated in Float64.
 _float32_max_order(::Type{<:PW92Correlation}) = 2
 
 # α₁, β₁, β₂, β₃, β₄ of the sets ε_c(r_s, 0), ε_c(r_s, 1), −α_c(r_s): [PW92] Table I, the same for

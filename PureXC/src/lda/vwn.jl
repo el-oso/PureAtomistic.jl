@@ -41,16 +41,17 @@ _with_number_type(f::VWNRPACorrelation, ::Type{S}) where {S} =
 
 # Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 and 1 stay within their
 # bounds over the splits of `_lda_density_max`, and order 2 fails at low density: at
-# (5.684342f-14, 1.0108348f-15), x = r_s^(1/2) = 127, v2rho2_ββ = 3.534e8 is 6557 eps(Float32)
-# relative off, against the bound 3400. The cause is (E1) at large x: the terms −b/x of the first
+# (5.684342f-14, 1.0108348f-15), x = r_s^(1/2) = 127, v2rho2_ββ = 3.534e8, the largest entry of the
+# output, is 6421 eps(Float32) relative off, against the bound 3400. The cause is (E1) at large x: the terms −b/x of the first
 # logarithm and +b/x of the arctangent cancel, so G is of order 1/x² and its relative error of order
 # x·eps (43 eps(Float32) for set F there).
 _float32_max_order(::Type{<:VWNCorrelation}) = 1
 
-# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 2 stay within their
+# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 3 stay within their
 # bounds over the splits of `_lda_density_max` (orders 2 and 3 at most 0.52 of their bounds), and
-# order 4 fails at the density threshold: at (1.7763568f-15, 2.0f-15) v4rho4_ααββ is 3679
-# eps(Float32) relative off, against the bound 1000. Order 3 is evaluated in Float64.
+# order 4 fails at the density threshold: at (2.0f-15, 3.5527137f-15) the error relative to the
+# largest entry of the output is 2663 eps(Float32), against the bound 1000. Order 3 is evaluated in
+# Float64.
 _float32_max_order(::Type{<:VWNRPACorrelation}) = 2
 
 # The parameter sets P, F, α of `lda_c_vwn` and P_RPA, F_RPA of `lda_c_vwn_rpa` (spec section 5 of
