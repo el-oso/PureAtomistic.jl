@@ -281,7 +281,7 @@ function _check_gga_domain(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ:
     thr = _thresholds_in(R, f.thresholds)
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     _check_gga_density_max(f, Val(K), a + b)
-    a + b < thr.density && return nothing
+    _sum_below(a, b, thr.density) && return nothing
     n = max(a, thr.density) + max(b, thr.density)
     m = _lyp_c_s2_max(R, Val(K))
     _check_reduced_gradient(:s²_αα, _lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)), m, Val(K))
@@ -304,5 +304,5 @@ end
     n = max(a, thr.density) + max(b, thr.density)
     m = _lyp_c_s2_max(R, Val(K))
     ok = !(_lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)) > m) & !(_lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)) > m)
-    return !(a + b > _gga_density_max(f, R, Val(K))) & ((a + b < thr.density) | ok)
+    return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | ok)
 end

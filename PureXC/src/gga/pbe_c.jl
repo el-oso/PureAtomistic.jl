@@ -293,7 +293,7 @@ function _check_gga_domain(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ:
     thr = _thresholds_in(R, f.thresholds)
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     _check_gga_density_max(f, Val(K), a + b)
-    a + b < thr.density && return nothing
+    _sum_below(a, b, thr.density) && return nothing
     ar, br = max(a, thr.density), max(b, thr.density)
     n = ar + br
     φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
@@ -339,5 +339,5 @@ end
     t2 = _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[1]), fl)) + 2 * copysign(_pbe_c_t2_unchecked(n, φ, abs(s)), s) +
         _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[3]), fl))
     t2ok = !(max(t2, _pbe_c_t2_unchecked(n, φ, fl)) > _pbe_c_t2_max(R, Val(K)))
-    return !(a + b > _gga_density_max(f, R, Val(K))) & ((a + b < thr.density) | t2ok)
+    return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | t2ok)
 end

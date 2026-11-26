@@ -1123,9 +1123,11 @@ end
     @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
     @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
     # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64 with the
-    # default constants, every entry is within `WIDENED_BOUND` of `exact_spec`.
+    # default constants, every entry is within `WIDENED_BOUND` of `exact_spec`, and within 6e-8 of
+    # it: measured 3.5e-8.
     x6 = (0.016639212f0, 4.1918862f-5)
     @test PerEntry.widened_ok(g, Val(4), x6...)
+    @test all(e -> e <= 6.0e-8, Iterators.flatten(map(PerEntry.flat, values(PerEntry.entry_errors(g, Val(4), x6...)))))
     @test entries_ok(g, Val(3), x6...)
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
