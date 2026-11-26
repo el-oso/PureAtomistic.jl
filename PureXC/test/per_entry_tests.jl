@@ -475,4 +475,21 @@ end
         x = f isa PureXC.AbstractLDA ? ((t, zero(T)),) : ((t, zero(T)), (zero(T), zero(T), zero(T)))
         @test !iszero(xc_derivatives(f, Val(0), x...).e)
     end
+    # The domain check of a polarized correlation GGA cuts off by the same exact sum: at a σ whose
+    # reduced gradient is outside the domain at (n_thr, n_thr), a straddle pair is accepted, and
+    # every output is zero, through the point and the array calls.
+    for build in (pbe_c, lyp_c), T in (Float32, Float64)
+        f = build(T)
+        t = f.thresholds.density
+        s = floatmax(T) / 4
+        σ = (s, zero(T), s)
+        @test !PureXC._gga_domain_ok(f, Val(0), (t, t), σ)
+        for ρ in (straddle(t), reverse(straddle(t))), K in 0:4
+            @test PureXC._gga_domain_ok(f, Val(K), ρ, σ)
+            @test zeros_at(f, K, ρ, σ)
+            args = (f, Val(K), reshape(collect(ρ), 2, 1), reshape(collect(σ), 3, 1))
+            out = xc_evaluate!(xc_outputs(args...), args...)
+            @test all(a -> all(iszero, a), values(out))
+        end
+    end
 end
