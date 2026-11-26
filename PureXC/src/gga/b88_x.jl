@@ -47,14 +47,15 @@ end
 
 # n_σ^(4/3)·[C_x + β·y/(1 + γβ·y·h(y))] of (E1), with y = x_σ² = σ_σσ/n_σ^(8/3) and
 # x_σ sinh⁻¹ x_σ = y·h(y), so that no series passes through √σ_σσ.
-@inline _b88_term(f::B88Exchange, n, σ) = _b88_small(f, n, _reduced_gradient2(n, σ, one(typeof(value(n)))))
+@inline _b88_term(f::B88Exchange, n, σ, ::Val = Val(true)) = _b88_small(f, n, _reduced_gradient2(n, σ, one(typeof(value(n)))))
 
-# A series at y₀ = value(y) above y_l = `_B88_LARGE_Y` takes the form of `_b88_large` where
-# `_b88_has_large(R, Val(K))`, every other input that of `_b88_small`.
-@inline function _b88_term(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
+# A series of order K ≥ 1 at y₀ = value(y) above `_b88_large_y(R, Val(K))` takes the form of
+# `_b88_large`, every other input that of `_b88_small`; with `Val(false)` (the default path of
+# `_energy_density_default`) every input takes that of `_b88_small`.
+@inline function _b88_term(f::B88Exchange, n::Taylor{N, K}, σ::Taylor{N, K}, large::Val = Val(true)) where {N, K}
     R = typeof(value(n))
     y = _reduced_gradient2(n, σ, one(R))
-    _b88_has_large(R, Val(K)) && value(y) > convert(R, _B88_LARGE_Y) && return _b88_large(f, n, σ, value(y))
+    large isa Val{true} && K >= 1 && value(y) > _b88_large_y(R, Val(K)) && return _b88_large(f, n, σ, value(y))
     return _b88_small(f, n, y)
 end
 
@@ -144,14 +145,36 @@ end
 # 2^9), while src, with `_b88_large` above y_l, stays at most 0.21 in Float32 and 1.9e-5 in Float64.
 const _B88_LARGE_Y = 8.0
 
-# Whether a series of order K in R takes the form of `_b88_large` above y_l: from order 1, but in
-# Float64 not at order 1. There the cancellation of `_b88_small`, by about ln(2x_σ) ≤ 240 within
-# s²_max(Float64, 1) = 2^684, costs no entry more than 1.2e-6 of the 1e-6 bound (`b88-switch`, its
-# Float64 order-1 rows over the whole domain), the coefficient c₁ of `_b88_h` included, which is
-# subnormal above x_σ² near 2^686. A branch to the other form that the loop over points never takes
-# there costs 8% at that order (polarized, xc_evaluate!), so the form is fixed at compile time.
-@inline _b88_has_large(::Type{R}, ::Val{K}) where {R, K} = K >= 1
-@inline _b88_has_large(::Type{Float64}, ::Val{1}) = false
+# The y above which a series of order K ≥ 1 in R takes the form of `_b88_large`: y_l, but 2^640 in
+# Float64 at order 1. Up to 2^640 the cancellation of `_b88_small` there, by about ln(2x_σ), costs no
+# entry more than 1.8e-7 of the 1e-6 bound, and with the large form above it none more than that over
+# the whole domain to s²_max(Float64, 1) = 2^684 (`b88-switch`, its Float64 order-1 rows over the
+# domain). The coefficient c₁ = h′(y₀) of `_b88_h`, about −ln(2√y₀)/(2y₀^(3/2)), is below
+# 2^(p+2)·floatmin = 2^(−967) above y₀ = 2^649 and 2^(−953.2) at 2^640 (`b88-switch`, its c₁ rows);
+# the large form has no coefficient of `_b88_h`. So few points of an array reach that form that
+# `xc_evaluate!` evaluates every point at `_b88_small` and only those that may reach it again
+# (`_seeds_raised`).
+@inline _b88_large_y(::Type{R}, ::Val{K}) where {R, K} = convert(R, _B88_LARGE_Y)
+@inline _b88_large_y(::Type{Float64}, ::Val{1}) = 0x1p640
+
+# The default path of `xc_evaluate!` (`_derivatives_default`): `_b88_small` at every point, in
+# Float64 at order 1; `_seeds_raised` is true wherever a channel's y may exceed 2^640, tested as
+# y > 2^639 to cover the roundings of both forms of y.
+@inline _may_raise(::B88Exchange, ::Type{Float64}, ::Val{1}) = true
+@inline _default_seed_scales(f::B88Exchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
+@inline _derivatives_default(f::B88Exchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
+@inline _energy_density_default(f::B88Exchange, ρ, σ) = _b88_energy(f, ρ, σ, Val(false))
+
+@inline _b88_y_above(f::B88Exchange, n::R, σ::R) where {R} =
+    max(σ, convert(R, f.thresholds.sigma_floor)) > 0x1p639 * _pow8(fast_cbrt(max(n, convert(R, f.thresholds.density))))
+@inline function _seeds_raised(f::B88Exchange, k::Val, ρ::Real, σ::Real)
+    R = _result_type(f, ρ, σ)
+    return _b88_y_above(f, convert(R, ρ) / 2, convert(R, σ) / 4)
+end
+@inline function _seeds_raised(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    R = _result_type(f, ρ, σ)
+    return _b88_y_above(f, convert(R, ρ[1]), convert(R, σ[1])) | _b88_y_above(f, convert(R, ρ[2]), convert(R, σ[3]))
+end
 
 # C_x = (3/4)(6/π)^(1/3), the local spin-density exchange per channel (spec `lda/lda_x.md`, (E3)).
 @inline _lda_x_cx(::Type{R}) where {R} = convert(R, 3) / 4 * cbrt(6 / convert(R, π))
@@ -159,21 +182,22 @@ const _B88_LARGE_Y = 8.0
 # (E3): e(n, σ) = 2·e_σ(n/2, σ/4), with σ raised to the floor σ_thr² first (rule 3). The channel
 # n/2 is raised to n_thr only to keep fast_cbrt in its domain; every point that the raise moves is
 # cut off. Halving n and quartering σ are exact.
-@inline function _energy_density(f::B88Exchange, ρ, σ)
+@inline _energy_density(f::B88Exchange, ρ, σ) = _b88_energy(f, ρ, σ, Val(true))
+@inline function _b88_energy(f::B88Exchange, ρ, σ, large::Val)
     g = _raise(σ, f.thresholds.sigma_floor)
-    return -2 * _b88_term(f, _raise(ρ / 2, f.thresholds.density), g / 4)
+    return -2 * _b88_term(f, _raise(ρ / 2, f.thresholds.density), g / 4, large)
 end
 
 # (E4): e = e_α(n_α, σ_αα) + e_β(n_β, σ_ββ); σ_αβ does not enter.
-@inline _energy_density(f::B88Exchange, ρ::Tuple, σ::Tuple) =
-    -(_b88_channel(f, ρ[1], σ[1]) + _b88_channel(f, ρ[2], σ[3]))
+@inline _b88_energy(f::B88Exchange, ρ::Tuple, σ::Tuple, large::Val) =
+    -(_b88_channel(f, ρ[1], σ[1], large) + _b88_channel(f, ρ[2], σ[3], large))
 
 # n_σ^(4/3)·[…] of (E1), or zero for n_σ ≤ n_thr (rule 2), with σ_σσ raised to the floor (rule 3).
 # The channel is raised to n_thr first so that fast_cbrt stays in its domain where the term is
 # discarded.
-@inline function _b88_channel(f::B88Exchange, ρσ, σσ)
+@inline function _b88_channel(f::B88Exchange, ρσ, σσ, large::Val)
     thr = f.thresholds
-    t = _b88_term(f, _raise(ρσ, thr.density), _raise(σσ, thr.sigma_floor))
+    t = _b88_term(f, _raise(ρσ, thr.density), _raise(σσ, thr.sigma_floor), large)
     return ifelse(value(ρσ) <= thr.density, zero(t), t)
 end
 
@@ -320,11 +344,9 @@ two over four polarized splits, at densities from 2.5e-15 to n_max. Float32 abov
 `_float32_max_order` is evaluated in Float64. At orders 1 to 10 in Float64 each limit is 1 to 4
 powers of two above the largest s² at which the coefficient c_K ≈ h(y₀)·y₀^(−K) of `_b88_h` is at
 least floatmin (2^680, 405, 287, 222, 180, 151, 130, 114, 101, 91; `gga_domain.jl underflow`).
-There x_σ² is far above y_l = `_B88_LARGE_Y`, where the derivatives of orders 2 and above (and
-in Float32 of order 1) take the form of `_b88_large`, which has no coefficient of `_b88_h`, so c_K
-does not limit the outputs, and the limits stay as measured; in Float64 at order 1
-(`_b88_has_large`) c₁ is subnormal in the top powers of two and every entry is within its bound
-there. At order 0 the limit 2^1018 is the largest at which y = 4(6π²)^(2/3)·s² is finite. Orders
+There x_σ² is above `_b88_large_y` (y_l, and 2^640 in Float64 at order 1), where the derivatives
+take the form of `_b88_large`, which has no coefficient of `_b88_h`, so c_K does not limit the
+outputs, and the limits stay as measured. At order 0 the limit 2^1018 is the largest at which y = 4(6π²)^(2/3)·s² is finite. Orders
 above 10 are not measured and take the order-10 value.
 """
 _b88_x_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _B88_X_S2_EXPONENT_FLOAT64[min(K, 10) + 1])
