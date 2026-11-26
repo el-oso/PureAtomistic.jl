@@ -234,9 +234,11 @@
     Whether every entry of `entry_errors` meets its bound: 1e-6 relative in Float64, the
     accuracy floor the user set; `float32_bound` times eps(Float32) in Float32, (b). An error of 0 always
     passes and an infinite error always fails. On a failure it prints the worst entry against its
-    bound: its field, its index, its error and its exact value.
+    bound: its field, its index, its error and its exact value. `except`, a collection of
+    (field, index) pairs, leaves those entries out; `only`, such a collection, checks those entries
+    alone.
     """
-    function entries_ok(f, k::Val, x...; got = xc_derivatives(f, k, x...))
+    function entries_ok(f, k::Val, x...; got = xc_derivatives(f, k, x...), except = (), only = nothing)
         T = typeof(got.e)
         err, want = errors_and_exact(f, k, x, got)
         bound = if T === Float64
@@ -249,6 +251,7 @@
         worst, at = 0.0, nothing
         for name in keys(err)
             for (i, (e, b, w)) in enumerate(zip(flat(err[name]), flat(bound[name]), flat(want[name])))
+                ((name, i) in except || (!isnothing(only) && !((name, i) in only))) && continue
                 ok = iszero(e) || (isfinite(e) && e <= b)
                 r = ok ? e / b : Inf
                 if !ok && (isnothing(at) || r > worst)
@@ -311,6 +314,10 @@ end
     @test entries_ok(f, Val(3), n)
     got = xc_derivatives(f, Val(3), n)
     @test !entries_ok(f, Val(3), n; got = merge(got, (v2rho2 = got.v2rho2 * (1 + 1.0e-5),)))
+    # `except` leaves the perturbed entry out; `only` checks it alone.
+    @test entries_ok(f, Val(3), n; got = merge(got, (v2rho2 = got.v2rho2 * (1 + 1.0e-5),)), except = ((:v2rho2, 1),))
+    @test !entries_ok(f, Val(3), n; got = merge(got, (v2rho2 = got.v2rho2 * (1 + 1.0e-5),)), only = ((:v2rho2, 1),))
+    @test entries_ok(f, Val(3), n; got = merge(got, (v2rho2 = got.v2rho2 * (1 + 1.0e-5),)), only = ((:vrho, 1), (:e, 1)))
     # A structural zero: the mixed entry of the per-channel lda_x is exactly 0.
     gp = xc_derivatives(f, Val(2), (0.3, 0.1))
     @test entries_ok(f, Val(2), (0.3, 0.1); got = gp)
@@ -390,9 +397,6 @@ end
             # Not traced: lda_c_vwn vrho_β 25 eps(Float32) off near full polarization (u₋ = 2e-7), and
             # lda_c_vwn_rpa v2rho2_αβ 34 eps(Float32) off, each against its `float32_bound`.
             (lda_c_vwn, ((9.999999f-8, 9.999999f-15),)), (lda_c_vwn_rpa, ((1.1345487f-10, 3.781829f-11),)),
-            # The σ coefficients of P subnormal in Float32.
-            (pbe_x, ((9.094947f-13, 1.0001001f-15), (9.57078f0, 0.0f0, 0.0f0))),
-            (pbe_x, (2.000002f-15, 2.4308328f-14)),
             # A loss in the Float32 algorithm of b88_x whose cause is not traced.
             (b88_x, (1.0f0, 9800.479f0)),
             # The majority-channel cancellation of lyp_c.
