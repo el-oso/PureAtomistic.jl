@@ -300,6 +300,92 @@ end
     g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
     return _derive(f, Val(K), Val(2), Val(3), (r..., g...), _seed_scales(f, Val(K), r, g))
 end
+
+# The default seeds. Some functionals raise a seed above its default at a point where a normalized
+# coefficient on the path of an output would otherwise leave the normal range (`_coefficients_low`).
+# The test of each point costs time, and its branch keeps the loop over points from vectorizing.
+# `xc_evaluate!` therefore tests the points of an array call first (`_seeds_raised`, cheap and free
+# of branches); where no point can be raised, its loop evaluates each point at the default seeds
+# (`_xc_derivatives_default`), which gives the outputs of `_xc_derivatives_unchecked` bit for bit
+# there.
+
+"""
+    _DefaultSeeds(f)
+
+`f` as the functional of `_derive` at its default seeds: its energy is `_energy_density_default`,
+which a functional that also raises a seed inside its energy density defines to keep the default
+there.
+"""
+struct _DefaultSeeds{F}
+    f::F
+end
+@inline _energy_density(w::_DefaultSeeds, ρ, σ) = _energy_density_default(w.f, ρ, σ)
+@inline _cutoff(w::_DefaultSeeds, ρ, σ) = _cutoff(w.f, ρ, σ)
+@inline _energy_density_default(f, ρ, σ) = _energy_density(f, ρ, σ)
+
+"""
+    _may_raise(f, S, Val(K))
+
+Whether `f`, evaluated in the number type `S` at order `K`, can raise a seed above its default: a
+function of the types alone. False unless a functional defines a method.
+"""
+@inline _may_raise(f, ::Type, ::Val) = false
+
+"""
+    _seeds_raised(f, Val(K), ρ[, σ])
+
+For `f` in its evaluation type: false only where the derivatives at the point use the default
+seeds, `_default_seed_scales` and those of `_energy_density_default`; true where one may be
+raised. Free of branches and calls, so that a loop over points vectorizes. A functional for which
+`_may_raise` holds defines a method.
+"""
+function _seeds_raised end
+
+"""
+    _derivatives_default(f, Val(K), ρ[, σ])
+
+`_derivatives_at` at the default seeds, for `f` in its evaluation type: equal to it, bit for bit,
+wherever `_seeds_raised` is false.
+"""
+@inline _derivatives_default(f, k::Val, x::Vararg{Any, N}) where {N} = _derivatives_at(f, k, x...)
+
+# `_derivatives_default` of a GGA whose default seeds are `_default_seed_scales`.
+@inline function _gga_derivatives_default(f, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _result_type(f, ρ, σ)
+    n, g = convert(R, ρ), convert(R, σ)
+    return _derive(_DefaultSeeds(f), Val(K), Val(1), Val(1), (n, g), _default_seed_scales(f, Val(K), n, g))
+end
+
+@inline function _gga_derivatives_default(f, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _result_type(f, ρ, σ)
+    r = (convert(R, ρ[1]), convert(R, ρ[2]))
+    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+    return _derive(_DefaultSeeds(f), Val(K), Val(2), Val(3), (r..., g...), _default_seed_scales(f, Val(K), r, g))
+end
+
+# `_evaluate_unrounded` and `_xc_derivatives_unchecked` at the default seeds.
+@inline function _evaluate_unrounded_default(f, k::Val, x::Vararg{Any, N}) where {N}
+    R = _result_type(f, x...)
+    return _derivatives_default(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+end
+@inline _xc_derivatives_default(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N} =
+    _outputs_in(_result_type(f, x...), _evaluate_unrounded_default(f, k, x...))
+
+# The functionals whose seeds `_seeds_raised` tests where the point loop evaluates `f` at order K
+# with inputs of the element type I: each functional that `_evaluate_unrounded` evaluates, in its
+# evaluation type, for which `_may_raise` holds (an `XC` gives those of its terms). Whether the tuple
+# is empty is a function of the types.
+@inline _raise_tested(f, k::Val, ::Type{I}) where {I} = _term_raise_tested(f, k, I)
+@inline function _term_raise_tested(f, k::Val, ::Type{I}) where {I}
+    R = promote_type(_number_type(f), I)
+    S = _evaluation_type(f, R, k)
+    return _may_raise(f, S, k) ? (_functional_in(f, R, S),) : ()
+end
+
+# Whether one of the functionals `fs` may raise a seed at the inputs `x`.
+@inline _any_seeds_raised(::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = false
+@inline _any_seeds_raised(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
+    _seeds_raised(fs[1], k, x...) | _any_seeds_raised(Base.tail(fs), k, x...)
 """
     xc_derivatives(f, Val(k), ρ)
     xc_derivatives(f, Val(k), ρ, σ)

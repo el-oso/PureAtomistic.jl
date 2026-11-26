@@ -973,3 +973,71 @@ end
         @test (outg.e[1, j], outg.vrho[1, j], outg.vsigma[1, j]) == (r.e, r.vrho, r.vsigma)
     end
 end
+
+# The loop of `xc_evaluate!` at the default seeds. Exact: wherever the derivatives at the default
+# seeds (`_xc_derivatives_default`) differ from those of `_xc_derivatives_unchecked` (`isequal`,
+# entry by entry), the test `_seeds_raised` of a tested functional is true, so that the array call
+# runs the checked loop; checked over points from n_thr to each functional's n_max (to 1e114) and
+# gradients from 0 to the top of the domain (s² or t² of 2^q, q from −4 to the limit), restricted and
+# at the splits (n, 0), (n/2, n/2), (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), for every
+# functional and order that can raise a seed, each with points that differ. An array with a raised
+# point among default ones equals the point calls (==). The bound constants of the pbe_c test: max f(ζ)(1 − ζ⁴) ≤ 0.36 and
+# x/(1 + x) ≤ log1p(x) ≤ x(6 + x)/(6 + 4x), on grids in 256-bit BigFloat.
+@testitem "the loop at the default seeds tests every point that differs" begin
+    setprecision(BigFloat, 256) do
+        fz(ζ) = ((1 + ζ)^(big(4) / 3) + (1 - ζ)^(big(4) / 3) - 2) / (2^(big(4) / 3) - 2)
+        @test maximum(ζ -> fz(ζ) * (1 - ζ^4), big.(range(0, 1 - 1.0e-9; length = 20001))) <= 0.36
+        xs = big(2.0) .^ (-60:0.25:60)
+        @test all(x -> x / (1 + x) <= log1p(x) <= x * (6 + x) / (6 + 4x), xs)
+    end
+    flat(r) = Tuple(Iterators.flatten(v isa Tuple ? v : (v,) for v in values(r)))
+    gradient(f::PureXC.PBECorrelation, n, q) = 2.0^q * PureXC._pbe_t_scale(n, 1.0)
+    gradient(f, n, q) = 2.0^q * PureXC._pbe_x_c3(Float64) * n^(8 / 3)
+    limit(f::PureXC.PBECorrelation, T, K) = exponent(PureXC._pbe_c_t2_max(T, Val(K)))
+    limit(f::PureXC.PBEExchange, T, K) = exponent(PureXC._pbe_x_s2_max(T, Val(K)))
+    limit(f::PureXC.LYPCorrelation, T, K) = exponent(PureXC._lyp_c_s2_max(T, Val(K)))
+    limit(f::PureXC.XC, T, K) = minimum(t -> limit(t[2], T, K), f.terms)
+    base(f::PureXC.XC) = f.terms[2][2]
+    base(f) = f
+    cases = (
+        (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:3), (pbe_c(), Float64, 5:6),
+        (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(Float32), Float32, 1:1),
+    )
+    for (f, T, Ks) in cases, K in Ks
+        fs = PureXC._raise_tested(f, Val(K), T)
+        @test !isempty(fs)
+        thr = base(f).thresholds.density
+        nmax = PureXC._gga_density_max(base(f), T, Val(K))
+        missed, differ, flagged, total = 0, 0, 0, 0
+        example = nothing
+        for n in [collect(Float64(thr) .* (1.5, 2, 4)); 10.0 .^ (-12:0.5:20); 10.0 .^ (24:6:114)], q in [-4:2:limit(f, T, K); limit(f, T, K)]
+            (n > thr && n <= nmax) || continue
+            g = gradient(base(f), n, q)
+            for x in (
+                    (n, g), ((n, 0.0), (g, 0.0, 0.0)), ((n / 2, n / 2), (g / 4, g / 4, g / 4)),
+                    ((0.75n, 0.25n), (g / 2, 0.0, g / 8)), ((n * (1 - 1.0e-6), n * 1.0e-6), (g, 0.0, 0.0)), ((n, 2thr), (g, 0.0, 0.0)),
+                )
+                xt = map(v -> v isa Tuple ? T.(v) : T(v), x)
+                all(v -> all(isfinite, v), xt) && PureXC._inputs_ok(f, Val(K), xt...) || continue
+                total += 1
+                raised = PureXC._any_seeds_raised(fs, Val(K), xt...)
+                d = !isequal(flat(PureXC._xc_derivatives_unchecked(f, Val(K), xt...)), flat(PureXC._xc_derivatives_default(f, Val(K), xt...)))
+                flagged += raised
+                differ += d
+                missed += d & !raised
+                d && xt[1] isa Real && (example = xt)
+            end
+        end
+        @test missed == 0
+        @test total > flagged
+        @test differ > 0
+        # An array with a raised point (restricted) among default ones.
+        if !isnothing(example)
+            ρ = T[0.3, example[1], 1.2]
+            σ = T[0.2, example[2], 0.5]
+            out = xc_outputs(f, Val(K), ρ, σ)
+            xc_evaluate!(out, f, Val(K), ρ, σ)
+            @test all(j -> all(k -> vec(out[k][:, j]) == collect(flat((; v = xc_derivatives(f, Val(K), ρ[j], σ[j])[k]))), keys(out)), 1:3)
+        end
+    end
+end

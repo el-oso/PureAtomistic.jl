@@ -202,13 +202,78 @@ _evaluate_points!(out::NamedTuple, f, k::Val, x::Vararg{AbstractArray, N}) where
     return R, _functional_in(f, R, _evaluation_type(f, R, k))
 end
 
+# The loops at the default seeds. Where a functional that `fe` evaluates can raise a seed
+# (`_raise_tested` is not empty), the points are first evaluated at the default seeds
+# (`_xc_derivatives_default`) and tested (`_seeds_raised`, cheap and free of branches, so that the
+# loop still vectorizes). Where no point can be raised those outputs are those of
+# `_xc_derivatives_unchecked`, bit for bit; where one can, the loop runs with
+# `_xc_derivatives_unchecked` at every point and overwrites them. The test runs inside the loop at
+# the default seeds, where it shares the work of the point, or, where `_test_in_loop` is false for
+# one of the tested functionals, in a loop of its own before it. Elsewhere the loop runs once, with
+# `_xc_derivatives_unchecked`.
+@inline _tested_functionals(fe, k::Val, x::Vararg{AbstractArray, N}) where {N} =
+    _raise_tested(fe, k, promote_type(map(eltype, x)...))
+
+@inline _all_test_in_loop(fs::Tuple{}, k::Val) = true
+@inline _all_test_in_loop(fs::Tuple, k::Val) = _test_in_loop(fs[1], k) & _all_test_in_loop(Base.tail(fs), k)
+
+# Whether `xc_evaluate!` tests the points of `f` for a raised seed (`_seeds_raised`) inside the loop
+# at the default seeds, rather than in a loop of its own before it: true unless a functional defines
+# a method, a measured choice.
+@inline _test_in_loop(f, ::Val) = true
+
+function _any_raised(fs, k::Val, x::Vararg{AbstractArray, N}) where {N}
+    raised = false
+    for j in _points(x[1])
+        raised |= _any_seeds_raised(fs, k, _inputs(x..., j)...)
+    end
+    return raised
+end
+
+# Dense inputs read through raw pointers, as in `_all_inputs_ok`.
+function _any_raised(fs, k::Val, ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}) where {M}
+    raised = false
+    n = size(ρ, ndims(ρ))
+    GC.@preserve ρ σ begin
+        px = map(pointer, (ρ, σ...))
+        @simd for j in Base.OneTo(n)
+            raised |= _any_seeds_raised(fs, k, _dense_inputs(px, (ρ, σ...), j)...)
+        end
+    end
+    return raised
+end
+
+@inline _point_derivatives(::Tuple{}, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_unchecked(fe, k, x...)
+@inline _point_derivatives(::Tuple, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_default(fe, k, x...)
+@inline _point_raised(::Val{true}, fs, k, x::Vararg{Any, N}) where {N} = _any_seeds_raised(fs, k, x...)
+@inline _point_raised(::Val{false}, fs, k, x::Vararg{Any, N}) where {N} = false
+
 # The point loop with checked loads.
 function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {M}
     R, fe = _loop_functional(f, k, ρ, σ...)
-    for j in _points(ρ)
-        _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _inputs(ρ, σ..., j)...)), j)
+    fs = _tested_functionals(fe, k, ρ, σ...)
+    if fs isa Tuple{}
+        _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _all_test_in_loop(fs, k)
+        _point_loop_checked!(out, R, fe, k, fs, Val(true), ρ, σ...) && _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_raised(fs, k, ρ, σ...)
+        _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
+    else
+        _point_loop_checked!(out, R, fe, k, fs, Val(false), ρ, σ...)
     end
     return nothing
+end
+
+# With `fs` empty, `_xc_derivatives_unchecked` at every point; otherwise `_xc_derivatives_default`.
+# Returns whether the test `_seeds_raised` (where `test`) holds for one of `fs` at some point.
+@inline function _point_loop_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, test::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
+    raised = false
+    for j in _points(ρ)
+        x = _inputs(ρ, σ..., j)
+        _store_all!(out, _outputs_in(R, _point_derivatives(fs, fe, k, x...)), j)
+        raised |= _point_raised(test, fs, k, x...)
+    end
+    return raised
 end
 
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
@@ -223,16 +288,33 @@ function _evaluate_points!(
         out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val,
         ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}
     ) where {names, M}
-    n = size(ρ, ndims(ρ))
     R, fe = _loop_functional(f, k, ρ, σ...)
+    fs = _tested_functionals(fe, k, ρ, σ...)
+    if fs isa Tuple{}
+        _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _all_test_in_loop(fs, k)
+        _point_loop_dense!(out, R, fe, k, fs, Val(true), ρ, σ...) && _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_raised(fs, k, ρ, σ...)
+        _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
+    else
+        _point_loop_dense!(out, R, fe, k, fs, Val(false), ρ, σ...)
+    end
+    return nothing
+end
+
+@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, test::Val, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+    n = size(ρ, ndims(ρ))
+    raised = false
     GC.@preserve out ρ σ begin
         po = map(pointer, values(out))
         px = map(pointer, (ρ, σ...))
         @simd ivdep for j in Base.OneTo(n)
-            _store_all_dense!(po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _dense_inputs(px, (ρ, σ...), j)...)), j)
+            x = _dense_inputs(px, (ρ, σ...), j)
+            _store_all_dense!(po, _outputs_in(R, _point_derivatives(fs, fe, k, x...)), j)
+            raised |= _point_raised(test, fs, k, x...)
         end
     end
-    return nothing
+    return raised
 end
 
 # Whether every view between an array and its root, at any level, indexes its parent in bounds. A

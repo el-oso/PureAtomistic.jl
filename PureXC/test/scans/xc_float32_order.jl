@@ -52,7 +52,7 @@ const C_32 = Dict(:restricted => 4.7e4, :polarized => 5500.0)
 const THRESHOLDS = thresholds_of(F32)
 
 # The outputs of pbe(Float32) at order K with every term and the sum in Float32.
-pure32(::Val{K}, x...) where {K} = PureXC._outputs_in(Float32, PureXC._term_sum(F32.terms, Val(K), x...))
+pure32(::Val{K}, x...) where {K} = PureXC._outputs_in(Float32, PureXC._term_sum(PureXC._evaluate_unrounded, F32.terms, Val(K), x...))
 
 components(x) = x isa Tuple ? collect(x) : [x]
 fields(r) = [components(getfield(r, n)) for n in keys(r)]
