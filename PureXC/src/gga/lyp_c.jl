@@ -36,11 +36,18 @@ kind(::LYPCorrelation) = :correlation
 _with_number_type(f::LYPCorrelation, ::Type{S}) where {S} = LYPCorrelation{S}(
     convert(S, f.a), convert(S, f.b), convert(S, f.c), convert(S, f.d), _thresholds_in(S, f.thresholds)
 )
+# `lyp_c` built in S where `f` holds its parameters (`_widened`).
+@inline function _widened(f::LYPCorrelation, ::Type{S}) where {S}
+    d = lyp_c(_number_type(f))
+    (f.a, f.b, f.c, f.d) === (d.a, d.b, d.c, d.d) || return _with_number_type(f, S)
+    w = lyp_c(S)
+    return LYPCorrelation{S}(w.a, w.b, w.c, w.d, _thresholds_in(S, f.thresholds))
+end
 
-# Rule 1: the total density below n_thr (strict), restricted and polarized. Restricted input is not
-# raised and has no per-channel cutoff.
+# Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
+# n_α + n_β (`_sum_below`). Restricted input is not raised and has no per-channel cutoff.
 @inline _cutoff(f::LYPCorrelation, ρ::Real, σ::Real) = ρ < f.thresholds.density
-@inline _cutoff(f::LYPCorrelation, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+@inline _cutoff(f::LYPCorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # C_F = (3/10)(3π²)^(2/3) and 2^(11/3)·C_F in 256-bit BigFloat, each rounded once to Float64 and
 # Float32 at load.

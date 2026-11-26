@@ -13,9 +13,9 @@ threshold `εζ`, where `up` and `um` are the values of 1 + ζ and 1 − ζ form
 """
 const _ZetaLDA = Union{PW92Correlation, VWNCorrelation, VWNRPACorrelation}
 
-# Rule 1: the total density below n_thr (strict).
+# Rule 1: the total density below n_thr (strict); polarized, the exact sum n_α + n_β (`_sum_below`).
 @inline _cutoff(f::_ZetaLDA, ρ::Real) = ρ < f.thresholds.density
-@inline _cutoff(f::_ZetaLDA, ρ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+@inline _cutoff(f::_ZetaLDA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # ε_c is a function of the total density and ζ, smooth in the larger channel on the scale of the
 # total, so it is seeded at max(n_r, m), with n_r the total of the channels raised to n_thr. The

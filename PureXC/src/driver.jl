@@ -188,6 +188,7 @@ end
 
 @inline _functional_in(f, ::Type{R}, ::Type{R}) where {R} = f
 @inline _functional_in(f, ::Type, ::Type{S}) where {S} = _with_number_type(f, S)
+@inline _functional_in(f, ::Type{Float32}, ::Type{Float64}) = _widened(f, Float64)
 
 # The outputs `r` with every entry converted to R; an entry already of type R is unchanged. Field by
 # field in generated code: AllocCheck cannot prove `map` over a large NamedTuple allocation-free
@@ -205,6 +206,33 @@ The functional `f` with its parameters and thresholds converted to the number ty
 concrete functional defines a method.
 """
 function _with_number_type end
+
+"""
+    _widened(f, S)
+
+The functional `f` in the wider number type `S`, as a Float32 call above `_float32_max_order`
+evaluates it. A functional whose parameters equal, bit for bit, those of a default constructor of
+its type and variant built in its own number type is that default constructor built in `S`, with the
+thresholds of `f` converted to `S`: the constants are then those of the spec rounded once to `S`,
+not their Float32 roundings. Any other functional holds the caller's own parameters, and is
+`_with_number_type(f, S)`. A type without a default constructor of its own falls back to
+`_with_number_type`.
+"""
+@inline _widened(f, ::Type{S}) where {S} = _with_number_type(f, S)
+
+# The error-free sum (TwoSum) of a and b: s = fl(a + b) and e with s + e = a + b exactly.
+@inline function _two_sum(a, b)
+    s = a + b
+    b′ = s - a
+    return s, (a - (s - b′)) + (b - b′)
+end
+
+# Whether the exact sum a + b is below `thr`: with (s, e) the error-free sum, s < thr, or s == thr
+# and e < 0. The rounded sum alone can equal thr where the exact sum is below it.
+@inline function _sum_below(a, b, thr)
+    s, e = _two_sum(promote(a, b)...)
+    return (s < thr) | ((s == thr) & (e < 0))
+end
 
 # The derivatives of `f` at the inputs, in the result type of `f` and the inputs.
 @inline function _derivatives_at(f::AbstractLDA, ::Val{K}, ρ::Real) where {K}
