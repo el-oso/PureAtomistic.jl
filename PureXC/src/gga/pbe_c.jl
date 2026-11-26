@@ -121,11 +121,12 @@ end
 # - For z = −ε_c/(γφ³) > 1, 1/E = e^(−z)/(1 − e^(−z)) and log E = z + log(1 − e^(−z)): the series of
 #   1/E or log E composed with that of E would be differences of terms of the size of the powers
 #   of its first coefficient.
-# Returns H, D = γφ³·log(1 + (e^(−z) − 1)·v) and whether y > 1. D equals ε_c + H for every y: with
-# γφ³·z = −ε_c and 1 + X = e^z − (e^z − 1)·v, log(1 + X) − z = log(1 + (e^(−z) − 1)·v). Where y > 1,
-# H approaches −ε_c as t grows and the sum ε_c + H is a difference of nearly equal terms, while D
-# has none: there (e^(−z) − 1)·v lies in (−1/(2 + B), 0]. Where y ≤ 1, v approaches 1 and D is
-# itself the difference of −γφ³·z and the small H, so it is not used there.
+# Returns H, D = γφ³·log(1 + (e^(−z) − 1)·v), whether y > 1 and the value of 1/t². D equals ε_c + H
+# for every y: with γφ³·z = −ε_c and 1 + X = e^z − (e^z − 1)·v,
+# log(1 + X) − z = log(1 + (e^(−z) − 1)·v). Where y > 1, H approaches −ε_c as t grows and the sum
+# ε_c + H is a difference of nearly equal terms, while D has none: there (e^(−z) − 1)·v lies in
+# (−1/(2 + B), 0]. Where y ≤ 1, v approaches 1 and D is itself the difference of −γφ³·z and the
+# small H, so it is not used there.
 @inline function _pbe_H(f::PBECorrelation, n, φ, σ, ε)
     R = typeof(value(n))
     φ2 = φ * φ
@@ -167,12 +168,13 @@ end
     above = ifelse(zlarge & (value(y) > 1), whole, split)
     L = ifelse(value(X) <= 1, fast_log1p(X), _series_with_value(above, fast_log1p(value(X))))
     γφ3 = f.γ * φ3
-    return (γφ3 * L, γφ3 * fast_log1p(emm1 * v), value(y) > 1)
+    return (γφ3 * L, γφ3 * fast_log1p(emm1 * v), value(y) > 1, value(rt2))
 end
 
-# combine(ε_c, H) from ε_c and the result (H, D, y > 1) of `_pbe_H`; for `+`, D where y > 1.
-@inline _pbe_combine(combine, ε, (H, _, _)) = combine(ε, H)
-@inline _pbe_combine(::typeof(+), ε, (H, D, ylarge)) = ifelse(ylarge, D, ε + H)
+# combine(ε_c, H) from ε_c and the result (H, D, y > 1, 1/t²) of `_pbe_H`; for `+`, D where
+# y > 1.
+@inline _pbe_combine(combine, ε, (H, _, _, _)) = combine(ε, H)
+@inline _pbe_combine(::typeof(+), ε, (H, D, ylarge, _)) = ifelse(ylarge, D, ε + H)
 
 # log((β/γ)·c) of `_pbe_H` in the type R: the stored value where R is the number type of `f`, the
 # same expression formed in R otherwise.
@@ -198,11 +200,24 @@ end
 # its coefficients by one ulp measures the sensitivity of the outputs to the rounding of ε_c.
 # `combine::C`: Julia does not specialize on a function argument that is only passed on, and the
 # call then allocates.
-@inline function _pbe_c_energy(f::PBECorrelation, ρ, σ, combine::C, adjust::A = identity) where {C, A}
+@inline _pbe_c_energy(f::PBECorrelation, ρ, σ, combine::C, adjust::A = identity) where {C, A} =
+    first(_pbe_c_energy_parts(f, ρ, σ, combine, adjust))
+
+# The energy of `_pbe_c_energy` with the density n and σ raised to their floors and the result
+# (H, D, y > 1, 1/t²) of `_pbe_H`.
+@inline function _pbe_c_energy_parts(f::PBECorrelation, ρ, σ, combine::C, adjust::A) where {C, A}
     n = _raise(ρ, f.thresholds.density)
     g = _raise(σ, f.thresholds.sigma_floor)
     ε = adjust(_pw92_eps(f.pw, _seitz_radius(n)))
-    return n * _pbe_combine(combine, ε, _pbe_H(f, n, one(typeof(value(n))), g, ε))
+    h = _pbe_H(f, n, one(typeof(value(n))), g, ε)
+    return n * _pbe_combine(combine, ε, h), n, g, h
+end
+
+# The energy at the default seeds (`_default_seed_scales`: the σ seed is the t-scale) and the flag
+# `_pbe_c_raise_flag` at the density n raised to n_thr and the D and 1/t² of `_pbe_H`.
+@inline function _energy_density_default(f::PBECorrelation, ρ::Taylor{N, K}, σ::Taylor{N, K}) where {N, K}
+    e, n, g, h = _pbe_c_energy_parts(f, ρ, σ, +, identity)
+    return e, _pbe_c_raise_flag(Val(K), value(n), value(h[2]), h[4])
 end
 
 # The t-scale 16φ²k_F n²/π, the σ at which t² = 1, at the density n and the spin factor φ.
@@ -216,10 +231,16 @@ end
 # t-scale, with m of `_seed_minimum`, and composed with the series of n_r, ζ and the total σ in
 # the input variables. 1 ± ζ take their values u± from the channels (rule 4).
 @inline _energy_density(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +)
-# The same at the default seed: the t-scale, not raised.
-@inline _energy_density_default(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +, identity, Val(false))
+# The same at the default seed, the t-scale, not raised, with the flag `_pbe_c_raise_flag`.
+@inline _energy_density_default(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy_flagged(f, ρ, σ, +, identity, Val(false))
 
-@inline function _pbe_c_energy(f::PBECorrelation, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}, σ::NTuple{3, Taylor{N, K}}, combine::C, adjust::A = identity, raise::Val = Val(true)) where {N, K, C, A}
+@inline _pbe_c_energy(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}, combine::C, adjust::A = identity) where {C, A} =
+    first(_pbe_c_energy_flagged(f, ρ, σ, combine, adjust, Val(true)))
+
+# The energy, with the σ seed of `_pbe_c_sigma_seed` (`raise`) or the t-scale, and the flag
+# `_pbe_c_raise_flag` at the total density n_r of the raised channels and the D and 1/t² of
+# `_pbe_H`.
+@inline function _pbe_c_energy_flagged(f::PBECorrelation, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}, σ::NTuple{3, Taylor{N, K}}, combine::C, adjust::A, raise::Val) where {N, K, C, A}
     thr = f.thresholds
     a = _raise(ρ[1], thr.density)
     b = _raise(ρ[2], thr.density)
@@ -237,9 +258,10 @@ end
     z = variable(Val(3), Val(K), Val(2), value(ζ))
     g = variable(Val(3), Val(K), Val(3), value(gt), st)
     ε = adjust(_pw92_eps(f.pw, _seitz_radius(n), z, up₀, um₀, εζ))
-    w = _pbe_combine(combine, ε, _pbe_H(f, n, _pbe_phi(z, up₀, um₀, εζ), g, ε))
+    h = _pbe_H(f, n, _pbe_phi(z, up₀, um₀, εζ), g, ε)
+    w = _pbe_combine(combine, ε, h)
     e = substitute(n * w, (nr / sn, ζ, gt / st))
-    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(w))
+    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(w)), _pbe_c_raise_flag(Val(K), value(nr), value(h[2]), h[4])
 end
 
 # The lowest order at which `_pbe_c_sigma_seed` may raise the σ seed: 1, and 5 in Float64. In
@@ -296,79 +318,36 @@ end
 @inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= _pbe_c_raised_order(S)
 @inline _derivatives_default(f::PBECorrelation, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
-# `_seeds_raised`: whether `_pbe_c_sigma_seed` may raise the σ seed, at the point and in the
-# energy density (the same test there, at the same n, φ and total σ), by bounds that need neither
-# ε_c nor φ, with the cube root of n and √r_s. With b = e^z − 1, z = −ε_c/(γφ³),
-# a = 1 − e^(−z) = b/(1 + b), y = (β/γ)·t²/b and r = 1/t², the weight
-# M = n·γφ³·|log1p(−a/(1 + y(1 + By)))| of the test is at least, since |log1p(−x)| ≥ x,
-#     M_lb = n·γφ³·b³·r²/((1 + b)·(b·r·(b·r + β/γ) + B·(β/γ)²)),
-# which increases with b (with p = (β/γ)t² and q = B(β/γ)²t⁴ the logarithmic derivative in b of
-# b³/((1 + b)(b² + pb + q)) is ((p + 1)b² + 2(p + q)b + 3q)/(…) > 0), with r and with n. It is
-# evaluated at b = z_lb ≤ z, with γφ³ ≥ γ/2 (φ ≥ 2^(−1/3)) and r_lb ≤ st/σ, and halved for the
-# roundings of both forms. The test of `_coefficients_low` with a = 2,
-# (2·w·r < L) | ((K + 1)·w·r^K < L), falls with r and with the weight w, so at (r_lb, M_lb) it is
-# true wherever that of `_pbe_c_sigma_seed` is; it is formed with M_lb as a numerator and a
-# denominator, without the division. z_lb = |ε_c|_lb/γ (φ ≤ 1), from the fit
-# G = −2A(1 + α₁r_s)·log1p(x), x = 1/(2A·q), q = Σ βᵢ r_s^(i/2) of `_pw92_G`, with
-# 2x/(2 + x) ≤ log1p(x) ≤ x(6 + x)/(6 + 4x) (x ≥ 0) (`_pw92_G_bounds`):
-# - restricted (ζ = 0), |ε_c| = |G₀| at r_s and √r_s of the point, halved for the roundings, and
-#   r_lb = st/σ;
-# - polarized, ε_c = ε₀ + α_c·f(ζ)(1 − ζ⁴)/f''(0) + (ε₁ − ε₀)·f(ζ)ζ⁴ with ε₀, ε₁ < 0, α_c > 0 and
-#   0 ≤ f(ζ)ζ⁴ ≤ 1, so |ε_c| ≥ min(|ε₀|, |ε₁|) − α_c·c_f/f''(0), c_f = 0.36 ≥ max f(ζ)(1 − ζ⁴)
-#   = 0.3518, at r_s and √r_s of the point, and halved for the roundings and for the thresholds of
-#   f and 1 − ζ⁴ at |ζ| near 1; r_lb = st_lb/σ, st_lb the t-scale at φ = 2^(−1/3).
-# Where a parameter of the fit is negative the bounds do not hold, and the test is true.
-@inline function _pbe_c_may_raise(f::PBECorrelation, ::Val{K}, n::R, r::R, e::R) where {K, R}
-    γ = convert(R, value(f.γ))
-    κ = convert(R, value(f.β)) / γ
-    B = convert(R, value(f.B))
-    b = max(e, zero(R)) / γ
-    br = b * r
-    N = n * γ / 4 * (b * b) * (br * r)
-    LD = _coefficient_floor(R) * ((1 + b) * (br * (br + κ) + B * κ * κ))
-    t = N
-    for _ in 1:K
-        t *= r
+# The default path tests its own points (`_raise_flagged`): the flag of `_energy_density_default`
+# is `_pbe_c_raise_flag`, and `_seeds_raised` is true at every point.
+@inline _raise_flagged(::PBECorrelation) = true
+@inline _seeds_raised(::PBECorrelation, ::Val, ρ, σ) = true
+
+# Whether `_pbe_c_sigma_seed` may raise the σ seed, from the default path: at the density n it is
+# given (restricted, ρ raised to n_thr; polarized, the total n_r of the raised channels), the
+# value D of `_pbe_H` and the value r of 1/t² there, at the default seeds. With L of
+# `_coefficient_floor` and a = 2 of the seed's test, false below `_pbe_c_raised_order(R)` and
+# otherwise
+#     (n·D·r > −L) | ((K + 1)/2 · n·D·r^K > −L),
+# which, for D ≤ 0, is the test of `_coefficients_low` at the ratio r and the weight n·|D|/2:
+# the bounds of orders 1 and K are w·a·r and w·r^K·(K + 1). It is true wherever the seed's test
+# is. The seed is raised only where σ > st and y > 1, and its test is that of `_coefficients_low`
+# at r = st/σ and the weight M = n·|D| with the same n and with D formula for formula that of
+# `_pbe_H`: γφ³·log1p((e^(−z) − 1)/(1 + y(1 + By))). The default path's 1/t² is st/σ, and its D
+# is M/n, up to their roundings; where y > 1 the argument of log1p lies in (−1/(2 + B), 0], where
+# log1p has a condition number of at most 1.45, so the two evaluations differ far less than by the
+# factor 2 the weight n·|D|/2 leaves (the `missed` count of "the loop at the default seeds tests
+# every point that differs" checks it). σ > st and y > 1 are not tested, which only adds flags;
+# where D > 0 (ε_c > 0) the flag is true.
+@inline function _pbe_c_raise_flag(::Val{K}, n::R, D::R, r::R) where {K, R}
+    K < _pbe_c_raised_order(R) && return false
+    L = _coefficient_floor(R)
+    t = n * D * r
+    u = t
+    for _ in 2:K
+        u *= r
     end
-    low = (2 * N * r < LD) | (convert(R, K + 1) * t < LD)
-    nonneg = reduce(&, map(p -> reduce(&, map(x -> !(x < 0), p)), f.pw.params))
-    return low | !(e > 0) | !nonneg
-end
-
-@inline function _seeds_raised(f::PBECorrelation, k::Val, ρ::Real, σ::Real)
-    R = _result_type(f, ρ, σ)
-    n = max(convert(R, ρ), convert(R, f.thresholds.density))
-    g = max(convert(R, σ), convert(R, f.thresholds.sigma_floor))
-    rs = _seitz_radius(n)
-    e, _ = _pw92_G_bounds(rs, fast_sqrt(rs), f.pw.params[1])
-    return _pbe_c_may_raise(f, k, n, _pbe_t_scale(n, one(R)) / g, e / 2)
-end
-
-# For a parameter set of `_pw92_G` at r_s, with h = √r_s: bounds on |G| = 2A(1 + α₁r_s)·log1p(x),
-# x = 1/u, u = 2A·q, from 2x/(2 + x) ≤ log1p(x) ≤ x(6 + x)/(6 + 4x) (x ≥ 0), as
-# (2A(1 + α₁r_s)·2/(2u + 1), 2A(1 + α₁r_s)·(6u + 1)/(u(6u + 4))).
-@inline function _pw92_G_bounds(rs::R, h::R, P) where {R}
-    A, α₁, β₁, β₂, β₃, β₄ = map(x -> convert(R, value(x)), P)
-    c = 2A * (1 + α₁ * rs)
-    u = 2A * (h * (β₁ + h * (β₂ + h * (β₃ + h * β₄))))
-    return c * 2 / (2u + 1), c * (6u + 1) / (u * (6u + 4))
-end
-
-@inline function _seeds_raised(f::PBECorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
-    R = _result_type(f, ρ, σ)
-    thr = f.thresholds
-    t = convert(R, thr.density)
-    n = max(convert(R, ρ[1]), t) + max(convert(R, ρ[2]), t)
-    fl = convert(R, thr.sigma_floor)
-    g = max(max(convert(R, σ[1]), fl) + 2 * convert(R, σ[2]) + max(convert(R, σ[3]), fl), fl)
-    rs = _seitz_radius(n)
-    h = fast_sqrt(rs)
-    e0, _ = _pw92_G_bounds(rs, h, f.pw.params[1])
-    e1, _ = _pw92_G_bounds(rs, h, f.pw.params[2])
-    _, αc = _pw92_G_bounds(rs, h, f.pw.params[3])
-    e = (min(e0, e1) - αc * convert(R, 0.36) / convert(R, value(f.pw.fz20))) / 2
-    # st_lb: the t-scale at φ = 2^(−1/3), φ² = 2^(−2/3).
-    return _pbe_c_may_raise(f, k, n, _pbe_t_scale(n, one(R)) * convert(R, 0.6299605249474366) / g, e)
+    return (t > -L) | (convert(R, K + 1) / 2 * u > -L)
 end
 
 # The σ seed at the total density n of the raised channels, the spin factor φ, ε_c at n and ζ (the
