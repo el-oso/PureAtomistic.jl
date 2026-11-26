@@ -23,7 +23,8 @@
 # functionals at orders 0 to 10" and "VWN functionals at uneven splits", the same points.
 #
 # The error is `point_error` of PBEReference (in eps of the order scale) and `error_eps` of
-# LDAReference (relative to the largest entry of each output). For pbe_c the tests reduce each
+# LDAReference (relative to the largest entry of each output), each against the `oracle` of its
+# module. For pbe_c the tests reduce each
 # entry's error by SENSITIVITY_C times its sensitivity before comparing it with the bound, when the
 # plain error exceeds the bound, so a point passes when the reduced error is within the bound; both
 # the plain and the reduced maxima are reported. The sign of an infinite entry is judged against
@@ -158,7 +159,7 @@ end
 function pbe_errors(f, K, ρ, σ, allow)
     T = PureXC._result_type(f, ρ, σ)
     got = xc_derivatives(f, Val(K), ρ, σ)
-    want = P.U(P.exact_big(f), Val(K), map(big, ρ), map(big, σ))
+    want = P.U(P.oracle(f, T, K), Val(K), map(big, ρ), map(big, σ))
     S = PureXC._evaluation_type(f, T, Val(K))
     lay = P.layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
     nrm = P.normalizers(f, K, ρ, σ, S, lay)
@@ -219,7 +220,7 @@ function scan_points(w, nw, only = nothing)
                 r > m.reduced && ((m.reduced, m.reduced_at) = (r, (ρ, σ)))
             end
         else
-            e = L.error_eps(xc_derivatives(f, Val(K), ρ), xc_derivatives(L.exact_big(f), Val(K), map(big, ρ)), T)
+            e = L.error_eps(xc_derivatives(f, Val(K), ρ), xc_derivatives(L.oracle(f, T, K), Val(K), map(big, ρ)), T)
             m.n += 1
             isfinite(e) || push!(m.infinite, (ρ, e))
             e > m.plain && ((m.plain, m.plain_at) = (e, ρ))

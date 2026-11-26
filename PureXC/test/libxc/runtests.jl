@@ -543,13 +543,16 @@ end
 # and the Float32 thresholds (the Float32 ε_ζ is eps(Float32)) and straddle neither, and the
 # finiteness item on every grid point and at `band_points`. The oracle is the exact function of the
 # Float32 functional (`exact_big(f32)`, its parameters rounded to Float32), so the items measure the
-# evaluation error; κ̂ comes from the Float64 functional and its exact function at the same point.
+# evaluation error; above `_float32_max_order`, where the call evaluates the default functional in
+# Float64, it is that default functional in BigFloat with the Float32 thresholds
+# (`PureXC._widened(f32, BigFloat)`, the `exact_spec` of the per-entry tests); κ̂ comes from the Float64 functional and its exact function at the same point.
 # The difference of the two exact functions (the rounding of the parameters) is recorded per order,
 # not gated.
 function compare_float32(name, f64, f32, fb, spin, pts, names)
     t64, t32 = thresholds_of(f64), thresholds_of(f32)
     z64, z32 = zeta_thresholds(f64), zeta_thresholds(f32)
-    fb32 = exact_big(f32)
+    fb32, fw = exact_big(f32), PureXC._widened(f32, BigFloat)
+    oracle32(K) = K > PureXC._float32_max_order(typeof(f32)) ? fw : fb32
     isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_tie(q, z64) && !zeta_tie(q, z32) && !libxc_straddles(q, z64)
     above32 = 0
     for p in pts
@@ -565,10 +568,10 @@ function compare_float32(name, f64, f32, fb, spin, pts, names)
                 continue
             end
             # The exact values are needed only where an output is not finite, or at an above point.
-            want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(fb32, K, q)
+            want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(oracle32(K), K, q)
             record_nonfinite32!(name, spin, got, want32, names, orders, q)
             ab && K <= 3 || continue
-            want32 = something(want32, bigfields(fb32, K, q))
+            want32 = something(want32, bigfields(oracle32(K), K, q))
             K == 2 && (above32 += 1)
             want64 = bigfields(fb, K, q)
             ref = fields_at(f64, K, q)
@@ -584,7 +587,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names)
         q = to_float32(p)
         got = fields_at(f32, 4, q)
         isnothing(got) && continue
-        want32, want64, ref = bigfields(fb32, 4, q), bigfields(fb, 4, q), fields_at(f64, 4, q)
+        want32, want64, ref = bigfields(oracle32(4), 4, q), bigfields(fb, 4, q), fields_at(f64, 4, q)
         for k in eachindex(got)
             field_order(names[k]) == 4 || continue
             record!(result(name, spin, :float32_order4), float32_ratio(got[k], ref[k], want32[k], want64[k]), q, names[k])
@@ -594,7 +597,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names)
     for q in band_points(family(f32), spin), (K, orders) in ((1, 0:1), (2, 2:2), (3, 3:3), (4, 4:4))
         got = fields_at(f32, K, q)
         isnothing(got) && continue
-        want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(fb32, K, q)
+        want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(oracle32(K), K, q)
         record_nonfinite32!(name, spin, got, want32, names, orders, q)
     end
     return above32

@@ -31,12 +31,19 @@ kind(::PBEExchange) = :exchange
 
 _with_number_type(f::PBEExchange, ::Type{S}) where {S} =
     PBEExchange{S}(convert(S, f.κ), convert(S, f.μ), _thresholds_in(S, f.thresholds))
+# `pbe_x` built in S where `f` holds its parameters (`_widened`).
+@inline function _widened(f::PBEExchange, ::Type{S}) where {S}
+    d = pbe_x(_number_type(f))
+    (f.κ, f.μ) === (d.κ, d.μ) || return _with_number_type(f, S)
+    w = pbe_x(S)
+    return PBEExchange{S}(w.κ, w.μ, _thresholds_in(S, f.thresholds))
+end
 
 # Rule 2: restricted input is n_α = n_β = n/2, so a channel at or below n_thr leaves nothing; this
 # includes rule 1 (n < n_thr).
 @inline _cutoff(f::PBEExchange, ρ::Real, σ::Real) = ρ / 2 <= f.thresholds.density
-# Rule 1: the total density below n_thr.
-@inline _cutoff(f::PBEExchange, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density
+# Rule 1: the exact sum n_α + n_β below n_thr (`_sum_below`).
+@inline _cutoff(f::PBEExchange, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)
 
 # x^(−4/3), with the value 1/(x·∛x), as one power series for a `Taylor`.
 @inline _powm43(x::Real) = inv(_pow43(x))

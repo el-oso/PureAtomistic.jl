@@ -68,6 +68,13 @@
         big(f.β), big(f.γ), big(f.B), exact_big(f.pw), big_thresholds(f.thresholds)
     )
 
+    # The oracle of the outputs of order K of `f` with result type T: `exact_big(f)`, except for a
+    # Float32 call above `_float32_max_order`, which evaluates the default constants in Float64
+    # (`PureXC._widened`) and whose oracle is the default functional in BigFloat with the thresholds
+    # of f, `PureXC._widened(f, BigFloat)`: the `exact_spec` of PerEntry, which "a Float32 functional
+    # widens to its default" checks it equals.
+    oracle(f, T, K) = T === Float32 && K > PureXC._float32_max_order(typeof(f)) ? PureXC._widened(f, BigFloat) : exact_big(f)
+
     # n·(a·ε_c + b·H) of pbe_c, the terms of its energy, for the scale of the cancellation in ε_c + H.
     struct LinComb
         a::BigFloat
@@ -207,7 +214,7 @@
     function point_error(f, K, ρ, σ; allow = Inf)
         T = PureXC._result_type(f, ρ, σ)
         got = xc_derivatives(f, Val(K), ρ, σ)
-        want = U(exact_big(f), Val(K), map(big, ρ), map(big, σ))
+        want = U(oracle(f, T, K), Val(K), map(big, ρ), map(big, σ))
         S = PureXC._evaluation_type(f, T, Val(K))
         lay = layout(ρ isa Tuple ? 2 : 1, ρ isa Tuple ? 3 : 1, K)
         nrm = normalizers(f, K, ρ, σ, S, lay)
@@ -226,8 +233,9 @@
     # and pbe_c, restricted and polarized. The error is that of `point_error` (for pbe_c reduced by
     # its sensitivity, as the comparison with the bound takes it). 1 ± ζ is formed from the channels
     # (spec gga_c_pbe, section 7, rule 4), so near full polarization it adds no conditioning:
-    # - Float32 above `_float32_max_order`, evaluated in Float64 and rounded (orders 4 to 10): 5,
-    #   measured at most 0.50 (polarized pbe_c, K = 4; pbe_x 0.47);
+    # - Float32 above `_float32_max_order`, evaluated in Float64 with the default constants and
+    #   rounded (orders 4 to 10): 5, against `oracle`, measured at most 0.49 (restricted pbe_c, K = 4;
+    #   pbe_x 0.47);
     # - K ≤ 3: `bound_b`, bound (b);
     # - 4 ≤ K ≤ 7: 300, measured at most 29.9 (polarized pbe_x, K = 6; pbe_c 20.5);
     # - K ≥ 8: 700, measured at most 69.8 (restricted pbe_c, K = 10; pbe_x 40.2).
@@ -798,7 +806,7 @@ end
 # Orders 0 to 10 at 2^p for p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P, and at the smallest
 # densities not cut off, over the splits of `_lda_density_max` (`sweep_points`), each at s² (pbe_x,
 # per channel) or t² (pbe_c) of 0, 1 and the limit of order K. A Float32 call evaluates in Float64
-# above `_float32_max_order` and rounds each output. Oracle: `exact_big`. Bounds: `point_bound`, per
+# above `_float32_max_order` and rounds each output. Oracle: `oracle`. Bounds: `point_bound`, per
 # entry against the largest normalized coefficient of its order (`error_eps`); an entry whose exact
 # value exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN
 # passes.
@@ -1114,13 +1122,10 @@ end
     @test entries_ok(g, Val(3), x5...)
     @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
     @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
-    # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64, every
-    # entry is within 6e-8 of the function of the stored parameters (`exact_big`), (c): measured
-    # 4.8e-8.
+    # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64 with the
+    # default constants, every entry is within `WIDENED_BOUND` of `exact_spec`.
     x6 = (0.016639212f0, 4.1918862f-5)
-    w6 = PerEntry.exact_at(PerEntry.exact_big, g, Val(4), x6, 512)
-    e6 = PerEntry.entrywise((p, q) -> PerEntry.entry_error(p, q, Float32), xc_derivatives(g, Val(4), x6...), w6)
-    @test all(e -> e <= 6.0e-8, Iterators.flatten(map(PerEntry.flat, values(e6))))
+    @test PerEntry.widened_ok(g, Val(4), x6...)
     @test entries_ok(g, Val(3), x6...)
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
