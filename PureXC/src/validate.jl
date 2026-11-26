@@ -49,14 +49,17 @@ n_max(R, K), the largest total density an LDA accepts at derivative order `K` in
 `2^min(⌊3e/4⌋, p(K))`, with `e = exponent(floatmax(R))` and p(K) of `_pw92_density_exponent`.
 
 - ⌊3e/4⌋ is set by `lda_x`: e(n) ∝ n^(4/3) overflows above about 2^(3e/4).
-- p(K) is set by PW92 near full polarization, where 1 − |ζ| is just above ε_ζ: there a coefficient
-  of its (n, ζ) series grows like n·(1 − |ζ|)^(4/3 − K).
+- p(K) is the largest power of two at which PW92 is accurate near full polarization, where
+  1 − |ζ| is just above ε_ζ, with both channels seeded at the total density: a normalized
+  coefficient of order K of (1 − |ζ|)^(4/3) then grows like n·(1 − |ζ|)^(4/3 − K). With the
+  smaller channel seeded at (1 − |ζ|)·n (`_seed_scales` of the ζ-LDAs) that coefficient stays in
+  range, and p(K) is a limit the ζ-LDAs meet with margin.
 
-For Float32 and Float64 this is the measured largest power of two at which every output of
-`lda_x`, `lda_c_pw` and `lda_c_pw_mod` at order `K` is within its bound against the same
-functional in BigFloat (or the infinity of its sign where the exact value exceeds floatmax(R)), and
-`lda_c_vwn` and `lda_c_vwn_rpa` are within theirs at the same splits of the three largest powers of
-two up to it (`test/scans/lda_density_max.jl`). The splits are n, (n, 0), (0, n), (n/2, n/2),
+For Float32 and Float64 every output of `lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn` and
+`lda_c_vwn_rpa` at order `K` is within its bound against the same functional in BigFloat (or the
+infinity of its sign where the exact value exceeds floatmax(R)) at the splits below of the three
+largest powers of two up to n_max (`test/scans/lda_density_max.jl`); for the ζ-LDAs in Float64 the
+largest error is 0.012 of its bound. The splits are n, (n, 0), (0, n), (n/2, n/2),
 (3n/4, n/4), (n, x) and (x, n) for x ∈ {2e-15, 1e-6, 1}, and (n, r·n) for r log-spaced over
 [1e-9, 1] (Float32) or [1e-17, 1] (Float64); for PW92 and VWN in Float64 also (n, r·n), (n/2, r·n/2)
 and their mirrors for r every 5e-18 over [5e-17, 4.5e-16] and every 1e-18 over [9e-17, 1.3e-16],
@@ -69,9 +72,10 @@ the Float64 p(K), so that, for example, BigFloat at K = 7 rejects n > 2^731.
 _lda_density_max(::Type{R}, ::Val{K}) where {R, K} =
     ldexp(one(R), min(exponent(floatmax(R)) - cld(exponent(floatmax(R)), 4), _pw92_density_exponent(K)))
 
-# p(K) for K = 0, 1, …, 10: the largest power of two at which PW92 is accurate in Float64 over the
-# splits of `_lda_density_max` (measured). Above K = 10 it decreases by 53 per order, more than the
-# measured step of 51 or 52 (log2 of 2/ε_ζ is 53); those orders are not measured.
+# p(K) for K = 0, 1, …, 10: the largest power of two at which PW92, with both channels seeded at the
+# total density, is accurate in Float64 over the splits of `_lda_density_max` (measured). Above
+# K = 10 it decreases by 53 per order, more than the measured step of 51 or 52 (log2 of 2/ε_ζ is
+# 53); those orders are not measured.
 const _PW92_DENSITY_EXPONENT = (1023, 1023, 987, 936, 885, 834, 782, 731, 679, 627, 575)
 _pw92_density_exponent(K::Int) = K < length(_PW92_DENSITY_EXPONENT) ? _PW92_DENSITY_EXPONENT[K + 1] :
     _PW92_DENSITY_EXPONENT[end] - 53 * (K + 1 - length(_PW92_DENSITY_EXPONENT))
