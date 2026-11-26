@@ -204,17 +204,21 @@ end
 
 # The loops at the default seeds. Where a functional that `fe` evaluates can raise a seed
 # (`_raise_tested` is not empty), the points are first evaluated at the default seeds
-# (`_xc_derivatives_default`) and tested (`_seeds_raised`, cheap and free of branches, so that the
-# loop still vectorizes). Wherever the test is false those outputs are those of
+# (`_xc_derivatives_default`) and tested, free of branches so that the loop still vectorizes: by
+# `_seeds_raised` from the inputs, or, for a functional for which `_raise_flagged` holds, by the flag
+# `_xc_derivatives_default` returns. Wherever the test is false those outputs are those of
 # `_xc_derivatives_unchecked`, bit for bit. The test runs inside the loop at the default seeds,
 # where it shares the work of the point, or, where `_test_in_loop` is false for every tested
-# functional, in a loop of its own before it (in a sum of terms the loop at the default seeds is
-# larger, and one term that tests inside it keeps the test there); either way only where it holds
-# for some point is the mask of `_any_raised` formed, which marks the blocks of points that hold a
-# point where it is true. A second loop (`_raised_points_checked!`, `_raised_points_dense!`) tests
-# the points of each marked block again and overwrites the outputs of each point where it holds
-# with those of `_xc_derivatives_unchecked`, so that the cost of a raised point is that of its block.
-# Elsewhere the loop runs once, with `_xc_derivatives_unchecked`.
+# functional and none is flagged, in a loop of its own before it (in a sum of terms the loop at the
+# default seeds is larger, and one term that tests inside it keeps the test there). The mask of
+# `_any_raised` marks the blocks of points that hold a point where the test is true: with a flagged
+# functional the loop at the default seeds forms it; otherwise `_any_raised` does, in the loop of its
+# own or, after a loop that tests inside, only where the test held at some point. A second loop
+# (`_raised_points_checked!`, `_raised_points_dense!`) tests the points of each marked block again by
+# `_seeds_raised`, which is true at every point for a flagged functional, and overwrites the outputs
+# of each point where it holds with those of `_xc_derivatives_unchecked`, so that the cost of a
+# raised point is that of its block. Elsewhere the loop runs once, with
+# `_xc_derivatives_unchecked`.
 @inline _tested_functionals(fe, k::Val, x::Vararg{AbstractArray, N}) where {N} =
     _raise_tested(fe, k, promote_type(map(eltype, x)...))
 
@@ -264,10 +268,14 @@ function _any_raised(fs, k::Val, ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<
     return mask
 end
 
-@inline _point_derivatives(::Tuple{}, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_unchecked(fe, k, x...)
+@inline _point_derivatives(::Tuple{}, fe, k, x::Vararg{Any, N}) where {N} = (_xc_derivatives_unchecked(fe, k, x...), false)
 @inline _point_derivatives(::Tuple, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_default(fe, k, x...)
-@inline _point_raised(::Val{true}, fs, k, x::Vararg{Any, N}) where {N} = _any_seeds_raised(fs, k, x...)
+@inline _point_raised(::Val{true}, fs, k, x::Vararg{Any, N}) where {N} = _any_inputs_raised(fs, k, x...)
 @inline _point_raised(::Val{false}, fs, k, x::Vararg{Any, N}) where {N} = false
+
+# Whether `_raise_flagged` holds for one of `fs`: a function of the types.
+@inline _any_flagged(fs::Tuple{}) = false
+@inline _any_flagged(fs::Tuple) = _raise_flagged(fs[1]) | _any_flagged(Base.tail(fs))
 
 # The point loop with checked loads.
 function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {M}
@@ -275,6 +283,9 @@ function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray
     fs = _tested_functionals(fe, k, ρ, σ...)
     if fs isa Tuple{}
         _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_flagged(fs)
+        mask = _point_loop_masked_checked!(out, R, fe, k, fs, ρ, σ...)
+        iszero(mask) || _raised_points_checked!(out, R, fe, k, fs, mask, ρ, σ...)
     elseif _any_test_in_loop(fs, k)
         _point_loop_checked!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
             _raised_points_checked!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
@@ -304,15 +315,33 @@ end
 end
 
 # With `fs` empty, `_xc_derivatives_unchecked` at every point; otherwise `_xc_derivatives_default`.
-# Returns whether the test `_seeds_raised` (where `test`) holds for one of `fs` at some point.
+# Returns whether the test `_any_inputs_raised` (where `test`) or the flag of
+# `_xc_derivatives_default` holds at some point.
 @inline function _point_loop_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, test::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
     raised = false
     for j in _points(ρ)
         x = _inputs(ρ, σ..., j)
-        _store_all!(out, _outputs_in(R, _point_derivatives(fs, fe, k, x...)), j)
-        raised |= _point_raised(test, fs, k, x...)
+        r, flag = _point_derivatives(fs, fe, k, x...)
+        _store_all!(out, _outputs_in(R, r), j)
+        raised |= flag | _point_raised(test, fs, k, x...)
     end
     return raised
+end
+
+# `_point_loop_checked!` with the test, for a tested functional whose default path flags its
+# points (`_any_flagged`): the flag cannot be formed again from the inputs, so the loop returns the
+# mask of the blocks of `_any_raised` that hold a point where the test or the flag holds.
+@inline function _point_loop_masked_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
+    pts = _points(ρ)
+    s = _block_shift(length(pts))
+    mask = UInt64(0)
+    for j in pts
+        x = _inputs(ρ, σ..., j)
+        r, flag = _point_derivatives(fs, fe, k, x...)
+        _store_all!(out, _outputs_in(R, r), j)
+        mask |= UInt64(flag | _point_raised(Val(true), fs, k, x...)) << ((j - first(pts)) >> s)
+    end
+    return mask
 end
 
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
@@ -331,6 +360,9 @@ function _evaluate_points!(
     fs = _tested_functionals(fe, k, ρ, σ...)
     if fs isa Tuple{}
         _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_flagged(fs)
+        mask = _point_loop_masked_dense!(out, R, fe, k, fs, ρ, σ...)
+        iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
     elseif _any_test_in_loop(fs, k)
         _point_loop_dense!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
             _raised_points_dense!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
@@ -370,11 +402,36 @@ end
         px = map(pointer, (ρ, σ...))
         @simd ivdep for j in Base.OneTo(n)
             x = _dense_inputs(px, (ρ, σ...), j)
-            _store_all_dense!(po, _outputs_in(R, _point_derivatives(fs, fe, k, x...)), j)
-            raised |= _point_raised(test, fs, k, x...)
+            r, flag = _point_derivatives(fs, fe, k, x...)
+            _store_all_dense!(po, _outputs_in(R, r), j)
+            raised |= flag | _point_raised(test, fs, k, x...)
         end
     end
     return raised
+end
+
+# `_point_loop_masked_checked!` through raw pointers, as in `_point_loop_dense!`, with one loop per
+# block of `_any_raised` and a Bool reduction in each: a mask bit shifted by the block of each point
+# inside one loop over all points keeps that loop from vectorizing.
+@inline function _point_loop_masked_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+    n = size(ρ, ndims(ρ))
+    s = _block_shift(n)
+    mask = UInt64(0)
+    GC.@preserve out ρ σ begin
+        po = map(pointer, values(out))
+        px = map(pointer, (ρ, σ...))
+        for b in 0:(cld(n, 1 << s) - 1)
+            raised = false
+            @simd ivdep for j in (1 + (b << s)):min((b + 1) << s, n)
+                x = _dense_inputs(px, (ρ, σ...), j)
+                r, flag = _point_derivatives(fs, fe, k, x...)
+                _store_all_dense!(po, _outputs_in(R, r), j)
+                raised |= flag | _point_raised(Val(true), fs, k, x...)
+            end
+            mask |= UInt64(raised) << b
+        end
+    end
+    return mask
 end
 
 # Whether every view between an array and its root, at any level, indexes its parent in bounds. A

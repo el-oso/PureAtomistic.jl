@@ -71,8 +71,18 @@ end
 # The derivatives to order K at the input values x, seeded with the scales s, grouped as nρ density
 # and nσ σ inputs, mapped to the output fields. The scale changes only the representation of the
 # series, not the derivatives.
-@inline function _derive(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N}
-    e = _energy_density(f, _group(gρ, gσ, _seed(Val(K), x, s))...)
+@inline _derive(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derived(f, Val(K), gρ, gσ, x, s, _energy_density(f, _group(gρ, gσ, _seed(Val(K), x, s))...))
+
+# `_derive` at the default seeds `s`, with the energy density `_energy_density_default`: the
+# outputs and the flag that `_energy_density_default` returns with the energy.
+@inline function _derive_default(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N}
+    e, raised = _energy_density_default(f, _group(gρ, gσ, _seed(Val(K), x, s))...)
+    return _derived(f, Val(K), gρ, gσ, x, s, e), raised
+end
+
+# The output fields of `_derive` from the energy density `e`, a series seeded at the scales `s`.
+@inline function _derived(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}, e) where {K, N}
     d = derivatives(e, map(inv, s))
     cut = _cutoff(f, _group(gρ, gσ, x)...)
     return _outputs(Val(K), gρ, gσ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
@@ -317,26 +327,23 @@ end
 # The default seeds. Some functionals raise a seed above its default at a point where a normalized
 # coefficient on the path of an output would otherwise leave the normal range (`_coefficients_low`).
 # The test of each point costs time, and its branch keeps the loop over points from vectorizing.
-# `xc_evaluate!` therefore tests the points of an array call first (`_seeds_raised`, cheap and free
-# of branches); where no point can be raised, its loop evaluates each point at the default seeds
+# `xc_evaluate!` therefore evaluates each point of an array call at the default seeds
 # (`_xc_derivatives_default`), which gives the outputs of `_xc_derivatives_unchecked` bit for bit
-# there. The same mechanism serves a functional that takes another form of its energy density at
-# rare points (b88_x in Float64 at order 1, `_b88_large_y`): its default path is the common form,
-# and `_seeds_raised` is true where the point may take the other.
+# wherever no seed is raised, and tests the points without a branch: by `_seeds_raised`, from the
+# inputs, or, for a functional whose default path forms the test itself (`_raise_flagged`), by the
+# flag that path returns. The same mechanism serves a functional that takes another form of its
+# energy density at rare points (b88_x in Float64 at order 1, `_b88_large_y`): its default path is
+# the common form, and `_seeds_raised` is true where the point may take the other.
 
 """
-    _DefaultSeeds(f)
+    _energy_density_default(f, ρ, σ)
 
-`f` as the functional of `_derive` at its default seeds: its energy is `_energy_density_default`,
-which a functional that also raises a seed inside its energy density defines to keep the default
-there.
+The energy density of `f` at its default seeds, which a functional that also raises a seed inside
+its energy density defines to keep the default there, and a flag: for a functional for which
+`_raise_flagged` holds, true wherever `_energy_density` raises a seed (it may be true elsewhere);
+false for every other functional.
 """
-struct _DefaultSeeds{F}
-    f::F
-end
-@inline _energy_density(w::_DefaultSeeds, ρ, σ) = _energy_density_default(w.f, ρ, σ)
-@inline _cutoff(w::_DefaultSeeds, ρ, σ) = _cutoff(w.f, ρ, σ)
-@inline _energy_density_default(f, ρ, σ) = _energy_density(f, ρ, σ)
+@inline _energy_density_default(f, ρ, σ) = (_energy_density(f, ρ, σ), false)
 
 """
     _may_raise(f, S, Val(K))
@@ -347,44 +354,59 @@ take a form other than that of its default path): a function of the types alone.
 @inline _may_raise(f, ::Type, ::Val) = false
 
 """
+    _raise_flagged(f)
+
+Whether the flag of `_energy_density_default`, not `_seeds_raised`, tests the points of `f` in the
+loop at the default seeds: a function of the type. False unless a functional defines a method; such
+a functional defines `_seeds_raised` as true at every point.
+"""
+@inline _raise_flagged(f) = false
+
+"""
     _seeds_raised(f, Val(K), ρ[, σ])
 
 For `f` in its evaluation type: false only where the derivatives at the point use the default
 seeds, `_default_seed_scales` and those of `_energy_density_default`, and the form of
-`_energy_density_default`; true where one may be raised or the form may differ. Free of branches and calls, so that a loop over points vectorizes. A functional for which
-`_may_raise` holds defines a method.
+`_energy_density_default`; true where one may be raised or the form may differ. Free of branches
+and calls, so that a loop over points vectorizes. A functional for which `_may_raise` holds defines
+a method.
 """
 function _seeds_raised end
 
 """
     _derivatives_default(f, Val(K), ρ[, σ])
 
-`_derivatives_at` at the default seeds, for `f` in its evaluation type: equal to it, bit for bit,
-wherever `_seeds_raised` is false.
+`_derivatives_at` at the default seeds, for `f` in its evaluation type, and the flag of
+`_energy_density_default`. The outputs equal those of `_derivatives_at`, bit for bit, wherever
+`_seeds_raised` is false, and, for a functional for which `_raise_flagged` holds, wherever the flag
+is false.
 """
-@inline _derivatives_default(f, k::Val, x::Vararg{Any, N}) where {N} = _derivatives_at(f, k, x...)
+@inline _derivatives_default(f, k::Val, x::Vararg{Any, N}) where {N} = (_derivatives_at(f, k, x...), false)
 
 # `_derivatives_default` of a GGA whose default seeds are `_default_seed_scales`.
 @inline function _gga_derivatives_default(f, ::Val{K}, ρ::Real, σ::Real) where {K}
     R = _result_type(f, ρ, σ)
     n, g = convert(R, ρ), convert(R, σ)
-    return _derive(_DefaultSeeds(f), Val(K), Val(1), Val(1), (n, g), _default_seed_scales(f, Val(K), n, g))
+    return _derive_default(f, Val(K), Val(1), Val(1), (n, g), _default_seed_scales(f, Val(K), n, g))
 end
 
 @inline function _gga_derivatives_default(f, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
     R = _result_type(f, ρ, σ)
     r = (convert(R, ρ[1]), convert(R, ρ[2]))
     g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
-    return _derive(_DefaultSeeds(f), Val(K), Val(2), Val(3), (r..., g...), _default_seed_scales(f, Val(K), r, g))
+    return _derive_default(f, Val(K), Val(2), Val(3), (r..., g...), _default_seed_scales(f, Val(K), r, g))
 end
 
-# `_evaluate_unrounded` and `_xc_derivatives_unchecked` at the default seeds.
+# `_evaluate_unrounded` and `_xc_derivatives_unchecked` at the default seeds, each with the flag of
+# `_derivatives_default`.
 @inline function _evaluate_unrounded_default(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
     return _derivatives_default(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
 end
-@inline _xc_derivatives_default(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N} =
-    _outputs_in(_result_type(f, x...), _evaluate_unrounded_default(f, k, x...))
+@inline function _xc_derivatives_default(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N}
+    r, raised = _evaluate_unrounded_default(f, k, x...)
+    return _outputs_in(_result_type(f, x...), r), raised
+end
 
 # The functionals whose seeds `_seeds_raised` tests where the point loop evaluates `f` at order K
 # with inputs of the element type I: each functional that `_evaluate_unrounded` evaluates, in its
@@ -397,10 +419,16 @@ end
     return _may_raise(f, S, k) ? (_functional_in(f, R, S),) : ()
 end
 
-# Whether one of the functionals `fs` may raise a seed at the inputs `x`.
+# Whether one of the functionals `fs` may raise a seed at the inputs `x` (`_seeds_raised`).
 @inline _any_seeds_raised(::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = false
 @inline _any_seeds_raised(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
     _seeds_raised(fs[1], k, x...) | _any_seeds_raised(Base.tail(fs), k, x...)
+
+# `_any_seeds_raised` over the functionals of `fs` for which `_raise_flagged` is false: the test of
+# the inputs in the loop at the default seeds, where the flag of the default path tests the others.
+@inline _any_inputs_raised(::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = false
+@inline _any_inputs_raised(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
+    (!_raise_flagged(fs[1]) & _seeds_raised(fs[1], k, x...)) | _any_inputs_raised(Base.tail(fs), k, x...)
 """
     xc_derivatives(f, Val(k), ρ)
     xc_derivatives(f, Val(k), ρ, σ)

@@ -93,8 +93,25 @@ end
 
 @inline function _xc_derivatives_default(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(xc, x...)
-    return _outputs_in(R, _term_sum(_evaluate_unrounded_default, _terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
+    r, raised = _term_sum_default(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...)
+    return _outputs_in(R, r), raised
 end
+
+# `_term_sum` of `_evaluate_unrounded_default`, in the same order, with the flags of the terms
+# combined by `|`.
+@inline function _term_sum_default(terms::Tuple{Any}, k, x::Vararg{Any, N}) where {N}
+    r, raised = _term_outputs_default(terms[1][2], k, x...)
+    return _weighted(terms[1][1], r), raised
+end
+@inline function _term_sum_default(terms::Tuple, k, x::Vararg{Any, N}) where {N}
+    r, raised = _term_outputs_default(terms[1][2], k, x...)
+    s, rest = _term_sum_default(Base.tail(terms), k, x...)
+    return _sum(_weighted(terms[1][1], r), s), raised | rest
+end
+@inline _term_outputs_default(f, k::Val, x::Vararg{Any, N}) where {N} = _evaluate_unrounded_default(f, k, x...)
+_term_outputs_default(::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {N} = _throw_taylor_parameter()
+@inline _term_outputs_default(xc::XC, k::Val, x::Vararg{Any, N}) where {N} =
+    _has_taylor(xc) ? _throw_taylor_parameter() : _term_sum_default(xc.terms, k, x...)
 
 # The terms as `_xc_derivatives_unchecked` evaluates them: converted by `_terms_in`, then each by
 # `_term_outputs`, an XC term through its own terms.
