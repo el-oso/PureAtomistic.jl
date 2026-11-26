@@ -68,25 +68,44 @@ _plus(x::Tuple, y::Tuple) = ntuple(i -> x[i] + y[i], Val(length(x)))
 # result type: `_plus` promotes, so the sum is formed in the widest evaluation type of the terms.
 # Rounding each term to the result type first would turn two terms beyond floatmax(Float32) with
 # opposite signs into Inf - Inf = NaN, where their sum may be finite.
-@inline _term_sum(terms::Tuple{Any}, k, x::Vararg{Any, N}) where {N} = _weighted(terms[1][1], _term_outputs(terms[1][2], k, x...))
-@inline function _term_sum(terms::Tuple, k, x::Vararg{Any, N}) where {N}
-    head = _weighted(terms[1][1], _term_outputs(terms[1][2], k, x...))
-    return _sum(head, _term_sum(Base.tail(terms), k, x...))
+# `ev` evaluates a term that is not an XC: `_evaluate_unrounded`, or `_evaluate_unrounded_default`
+# at the default seeds. `ev::E`: Julia does not specialize on a function argument that is only
+# passed on, and the call then allocates.
+@inline _term_sum(ev::E, terms::Tuple{Any}, k, x::Vararg{Any, N}) where {E, N} = _weighted(terms[1][1], _term_outputs(ev, terms[1][2], k, x...))
+@inline function _term_sum(ev::E, terms::Tuple, k, x::Vararg{Any, N}) where {E, N}
+    head = _weighted(terms[1][1], _term_outputs(ev, terms[1][2], k, x...))
+    return _sum(head, _term_sum(ev, Base.tail(terms), k, x...))
 end
-@inline _term_outputs(f, k::Val, x::Vararg{Any, N}) where {N} = _evaluate_unrounded(f, k, x...)
-_term_outputs(::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {N} = _throw_taylor_parameter()
+@inline _term_outputs(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N} = ev(f, k, x...)
+_term_outputs(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {E, N} = _throw_taylor_parameter()
 # An XC term is its own weighted sum, not rounded: `_terms_in` has already converted its terms to
 # the evaluation type of the outer XC, so the outputs are rounded once, by the outer XC.
-@inline _term_outputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N} =
-    _has_taylor(xc) ? _throw_taylor_parameter() : _term_sum(xc.terms, k, x...)
+@inline _term_outputs(ev::E, xc::XC, k::Val, x::Vararg{Any, N}) where {E, N} =
+    _has_taylor(xc) ? _throw_taylor_parameter() : _term_sum(ev, xc.terms, k, x...)
 
 # The terms in the evaluation type S of the XC: unchanged where S is the result type R, each
 # in S otherwise (`_functional_in`: Float64 for a Float32 XC above `_float32_max_order`, through
 # `_widened`).
 @inline function _xc_derivatives_unchecked(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(xc, x...)
-    return _outputs_in(R, _term_sum(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
+    return _outputs_in(R, _term_sum(_evaluate_unrounded, _terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
 end
+
+@inline function _xc_derivatives_default(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
+    R = _result_type(xc, x...)
+    return _outputs_in(R, _term_sum(_evaluate_unrounded_default, _terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
+end
+
+# The terms as `_xc_derivatives_unchecked` evaluates them: converted by `_terms_in`, then each by
+# `_term_outputs`, an XC term through its own terms.
+@inline function _raise_tested(xc::XC, k::Val, ::Type{I}) where {I}
+    R = promote_type(_number_type(xc), I)
+    return _terms_raise_tested(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, I)
+end
+@inline _term_raise_tested(xc::XC, k::Val, ::Type{I}) where {I} = _terms_raise_tested(xc.terms, k, I)
+@inline _terms_raise_tested(::Tuple{}, ::Val, ::Type) = ()
+@inline _terms_raise_tested(terms::Tuple, k::Val, ::Type{I}) where {I} =
+    (_term_raise_tested(terms[1][2], k, I)..., _terms_raise_tested(Base.tail(terms), k, I)...)
 @inline _terms_in(xc::XC, ::Type{R}, ::Type{R}) where {R} = xc.terms
 @inline _terms_in(xc::XC, ::Type{R}, ::Type{S}) where {R, S} = map(t -> (t[1], _functional_in(t[2], R, S)), xc.terms)
 
