@@ -667,7 +667,11 @@ end
 # (`entries_ok`), per band of x_σ² ∈ [2^q, 2^(q+1)) for q from −2 to 14 (every 1/16 of a power of
 # two), at n ∈ {1e-10, 1e-3, 1, 3.7, 1e5}, restricted and at the split (n, n/3) with σ_ββ = σ_αα/9,
 # for the form of src (`_b88_term`) and for `_b88_small` at every x_σ² (`SmallB88`), in Float32 at
-# orders 1 and 2 and in Float64 at orders 1, 2, 4 and 7. Oracle: `exact_spec` at 512 bits.
+# orders 1 and 2 and in Float64 at orders 1, 2, 4 and 7. Oracle: `exact_spec` at 512 bits. Then, for
+# Float64 at order 1, the largest ratio of src over the whole domain: s² = 2^q (restricted; the
+# channel x_σ² is 4(3π²)^(2/3)·2^(q−2/3)) for q a multiple of 4 from 0 to 596 and every q from 600 to
+# 684, times 1, 3/4 and 1 − 2^−10, at n ∈ {2.5e-15, 1e-3, 1, 2^16, 2^64, 2^128}, restricted and at the
+# split (n, n/3) with σ_αα = σ/4 and σ_ββ = σ_αα/3^(8/3).
 struct SmallB88{T} <: PureXC.AbstractGGA{T}
     f::PureXC.B88Exchange{T, T}
     thresholds::PureXC.Thresholds{T}
@@ -677,13 +681,14 @@ PureXC._seed_scales(p::SmallB88, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) whe
 PureXC._seed_scales(p::SmallB88, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
 PureXC._cutoff(p::SmallB88, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
 PureXC._check_gga_domain(p::SmallB88, k::Val, ρ, σ) = PureXC._check_gga_domain(p.f, k, ρ, σ)
+small_term(f, n, σ) = PureXC._b88_small(f, n, PureXC._reduced_gradient2(n, σ, one(PureXC.value(n))))
 function PureXC._energy_density(p::SmallB88, ρ, σ)
     t = p.thresholds
-    return -2 * PureXC._b88_small(p.f, PureXC._raise(ρ / 2, t.density), PureXC._raise(σ, t.sigma_floor) / 4)
+    return -2 * small_term(p.f, PureXC._raise(ρ / 2, t.density), PureXC._raise(σ, t.sigma_floor) / 4)
 end
 function PureXC._energy_density(p::SmallB88, ρ::Tuple, σ::Tuple)
     t = p.thresholds
-    ch(r, g) = (e = PureXC._b88_small(p.f, PureXC._raise(r, t.density), PureXC._raise(g, t.sigma_floor)); ifelse(PureXC.value(r) <= t.density, zero(e), e))
+    ch(r, g) = (e = small_term(p.f, PureXC._raise(r, t.density), PureXC._raise(g, t.sigma_floor)); ifelse(PureXC.value(r) <= t.density, zero(e), e))
     return -(ch(ρ[1], σ[1]) + ch(ρ[2], σ[3]))
 end
 
@@ -720,6 +725,18 @@ function scan_b88_switch()
         println(T, " K=", K, " (q: src small) ", join(rows, ", "))
         flush(stdout)
     end
+    f = b88_x(Float64)
+    worst, at = 0.0, nothing
+    for n in (2.5e-15, 1.0e-3, 1.0, 2.0^16, 2.0^64, 2.0^128), q in [0:4:596; 600:684], fr in (1, big(3) / 4, 1 - big(2.0)^-10)
+        σ = Float64(big(2.0)^q * fr * PureXC._pbe_x_c3(BigFloat) * big(n)^(8 // 3))
+        isfinite(σ) || continue
+        for x in ((n, σ), ((n, n / 3), (σ / 4, 0.0, σ / 4 * (1 / 3)^(8 / 3))))
+            PureXC._inputs_ok(f, Val(1), x...) || continue
+            r = switch_ratio(f, 1, xc_derivatives(f, Val(1), x...), x)
+            r > worst && ((worst, at) = (r, (q, x)))
+        end
+    end
+    @printf("Float64 K=1 over the domain: largest ratio %.3g at q = %d, %s\n", worst, at[1], repr(at[2]))
     return
 end
 
