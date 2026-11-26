@@ -84,18 +84,27 @@ const _LYP_CF2 = (Float32(_LYP_CF2_EXACT), Float64(_LYP_CF2_EXACT))
 end
 @inline _lyp_exp(v::Real) = exp(v)
 
+# The floor D_X of the argument of X in `_lyp_exponential` (X ≥ e^(−D_X)): D in Float64 and the
+# other types, D/2 = 42.5 in Float32. In Float32 e^(−85) is only about 10 times floatmin, so the
+# density coefficients of X, X·(c·m/3)·(s/n) and smaller, are subnormal at a channel near n_thr
+# where X is at its floor; e^(−42.5) is about 2^64 above floatmin and leaves them normal. The
+# deficit e^(−Δ), Δ up to 2D below which it is 0, is carried by q and W.
+@inline _lyp_x_bound(::Type{R}) where {R} = _lyp_exp_bound(R)
+@inline _lyp_x_bound(::Type{Float32}) = 42.5f0
+
 # The factors of the exponential e^(−cm) of (E2), m = n^(−1/3), with the powers of n it multiplies.
-# The series of e^(−cm) is formed with its value raised to e^(−D) (`fast_exp` in its domain), and
-# the deficit e^(−Δ), Δ = max(cm − D, 0), is moved into the factors that multiply it:
+# The series of e^(−cm) is formed with its value raised to e^(−D_X) (`_lyp_x_bound`, `fast_exp` in
+# its domain), and the deficit e^(−Δ), Δ = max(cm − D_X, 0), is moved into the factors that
+# multiply it:
 #     e^(−cm) = X·q,   e^(−cm)·n^(−5/3) = X·W,
-# with X = exp(max(−cm, −D)) as a series, q = e^(−Δ) and W the series of n^(−5/3) with value
-# e^(−Δ)·n^(−5/3), formed as one exponential. W is normal wherever e^(−cm)·n^(−5/3) is above
-# e^(−D)·floatmin, so W·σ is accurate wherever e^(−cm)·n^(−5/3)·σ is representable, while
+# with X = exp(max(−cm, −D_X)) as a series, q = e^(−Δ) and W the series of n^(−5/3) with value
+# e^(−Δ)·n^(−5/3) (`_lyp_w`), formed as one exponential. W is normal wherever e^(−cm)·n^(−5/3) is
+# above e^(−D_X)·floatmin, so W·σ is accurate wherever e^(−cm)·n^(−5/3)·σ is representable, while
 # e^(−cm) alone may not be; X is the last factor applied (see `_energy_density`), so the product is
 # rounded once. Returns (X, q, W).
 @inline function _lyp_exponential(f::LYPCorrelation, n, m)
     R = typeof(value(n))
-    D = _lyp_exp_bound(R)
+    D = _lyp_x_bound(R)
     cm = f.c * m
     X = fast_exp(_raise(-cm, -D))
     Δ = max(value(cm) - D, zero(R))
@@ -150,6 +159,14 @@ end
 # and the derivatives are those of the energy at the raised channels, n_r·ε; the value is n·ε with
 # the caller's n. Rule 3: σ_αα and σ_ββ are raised to the floor and σ_αβ is used as given.
 @inline function _energy_density(f::LYPCorrelation, ρ::Tuple, σ::Tuple)
+    e, n = _lyp_polarized(f, ρ, σ, Val(true), false)
+    return _lyp_caller_density(e, value(ρ[1]) + value(ρ[2]), value(n), ρ)
+end
+
+# The polarized e at the raised channels and the total n of the raised channels. With `Val(true)`
+# the brace holds x_α^(8/3) + x_β^(8/3); with `Val(false)` it holds only the term of the larger
+# channel, x_α^(8/3) where `beta` (n_β the smaller channel), x_β^(8/3) otherwise.
+@inline function _lyp_polarized(f::LYPCorrelation, ρ::Tuple, σ::Tuple, both::Val, beta::Bool)
     thr = f.thresholds
     R = typeof(value(ρ[1]))
     na = _raise(ρ[1], thr.density)
@@ -171,9 +188,36 @@ end
     cbb = P * (c1 - c2 * xb) - xa * xa
     WS = caa * (W * saa) + cab * (W * sab) + cbb * (W * sbb)
     ai = f.a * i
-    Y = (ai * f.b) * (_lyp_cf2(R) * (n * q) * P * (_pow83(xa) + _pow83(xb)) + WS)
-    e = -(4 * ai * n * P) - X * Y
-    return _lyp_caller_density(e, value(ρ[1]) + value(ρ[2]), value(n), ρ)
+    Y = (ai * f.b) * (_lyp_cf2(R) * (n * q) * P * _lyp_pow83s(both, beta, xa, xb) + WS)
+    return -(4 * ai * n * P) - X * Y, n
+end
+
+@inline _lyp_pow83s(::Val{true}, beta, xa, xb) = _pow83(xa) + _pow83(xb)
+@inline _lyp_pow83s(::Val{false}, beta, xa, xb) = _pow83(ifelse(beta, xa, xb))
+
+# The brace term of the smaller channel σ (n_β where `beta`),
+# −X·a·b·i·2^(11/3)·C_F·(n·q)·P·x_σ^(8/3) of (E1) with X, q and i as in `_lyp_polarized`, as (t, E)
+# with the term equal to t·2^E. x_σ^(8/3) is formed as (x_σ·2^(−3j))^(8/3)·2^(8j), j = ⌊e/3⌋ with e
+# the binary exponent of x_σ, so that the series t has a value near that of n_σ·x_σ times the other
+# factors, and its coefficients stay normal where x_σ^(8/3) itself is below floatmin: x_σ =
+# n_thr/n_max is 2e-129 in Float64 at order 10, and x_σ^(8/3) about 6e-344.
+@inline function _lyp_minority_term(f::LYPCorrelation, ρ::Tuple, beta::Bool)
+    thr = f.thresholds
+    R = typeof(value(ρ[1]))
+    na = _raise(ρ[1], thr.density)
+    nb = _raise(ρ[2], thr.density)
+    n = na + nb
+    xa = na / n
+    xb = nb / n
+    P = xa * xb
+    m = fast_invcbrt(n)
+    i, _ = _lyp_aux(f, m)
+    X, q, _ = _lyp_exponential(f, n, m)
+    x = ifelse(beta, xb, xa)
+    j = (frexp(value(x))[2] - 1) ÷ 3
+    M = _pow83(x * ldexp(one(R), -3 * j))
+    ai = f.a * i
+    return -(X * ((ai * f.b) * (_lyp_cf2(R) * (n * q) * P * M))), 8 * j
 end
 
 # The energy e_r at the raised channels with the value n·ε, ε = e_r/n_r, for the caller's total n:
@@ -207,11 +251,14 @@ end
 # density factors. With the default seed, 4(3π²)^(2/3)·n^(8/3), those coefficients are below
 # floatmin where e^(−cm) is small (Float64 n near 4e-11, Float32 near 2e-8) while vsigma and
 # v2rhosigma are normal, and they lose their digits; with s ≥ 2^32·floatmin/v the coefficient of
-# vsigma is at least 2^32·floatmin, and the factor 2^32 covers the smaller polarized coefficients,
-# down to the channel ratio n_thr/n. Where v is normal the bound is at most 2^32, so the upper
-# clamp applies only where vsigma underflows; it keeps s and 1/s finite. The σ coefficient of W·σ
-# is W·s, at most about v·s/(X·a·b·i·(3 + 7δ)/72) with X ≥ e^(−D) of `_lyp_exponential`, which is
-# finite in both types.
+# vsigma is at least 2^32·floatmin. The factor 2^32 covers the polarized σ coefficients, which are
+# smaller than that of vsigma by the factor |c_σσ|·72/(3 + 7δ) (c_σσ of the polarized form, about
+# proportional to the other channel's fraction n_σ'/n for the larger channel σ); it covers the σ
+# coefficients only. The density coefficients of X, which multiply the σ coefficients of Y in the
+# cross derivatives in ρ and σ, are kept normal by the floor of X (`_lyp_x_bound`). Where v is
+# normal the bound is at most 2^32, so the upper clamp applies only where vsigma underflows; it
+# keeps s and 1/s finite. The σ coefficient of W·σ is W·s, at most about
+# v·s/(X·a·b·i·(3 + 7δ)/72) with X ≥ e^(−D_X) of `_lyp_exponential`, which is finite in both types.
 @inline function _lyp_sigma_seed(f::LYPCorrelation, n::R) where {R}
     m = fast_invcbrt(n)
     c, d = convert(R, value(f.c)), convert(R, value(f.d))
@@ -223,10 +270,91 @@ end
     return fast_exp(clamp(L, -_lyp_exp_bound(R), hi))
 end
 
+# The value of the series W of `_lyp_exponential` at the total density n: e^(−Δ)·n^(−5/3).
+@inline function _lyp_w(f::LYPCorrelation, n::R) where {R}
+    Δ = max(convert(R, value(f.c)) * fast_invcbrt(n) - _lyp_x_bound(R), zero(R))
+    return ifelse(Δ > 0, _lyp_exp(-Δ - convert(R, 5) / 3 * fast_log(n)), inv(n * _pow23(n)))
+end
+
+# The seed of a density with the default seed s at the total n of the raised channels, at order K:
+# the coefficients of W in that density are those of `_coefficients_low` with a = 5/3, x = n and w
+# the value of W. Where w ≥ L (`_coefficient_floor`) and one of orders 1 to K is below L, the seed
+# is raised (`_raised_seed`) to at most n, which suffices since |C(−5/3, k)| ≥ 1; otherwise it is s.
+# It is the smaller channel of a nearly polarized point at a large total density that is raised:
+# its default seed is n_σ or n_thr, and (n_σ/n)^k falls below L/w.
+@inline function _lyp_channel_seed(k::Val, n::R, w::R, s::R) where {R}
+    a = convert(R, 5) / 3
+    L = _coefficient_floor(R)
+    ((w >= L) & _coefficients_low(k, a, s / n, w, L)) || return s
+    return _raised_seed(k, a, n, fast_log(w), s, n)
+end
+
+# The density seeds of a polarized point at order K with the default seeds s (`_seed_scales`),
+# each raised by `_lyp_channel_seed`.
+@inline function _lyp_density_seeds(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, s::Tuple) where {R}
+    t = convert(R, f.thresholds.density)
+    n = max(ρ[1], t) + max(ρ[2], t)
+    w = _lyp_w(f, n)
+    return _lyp_channel_seed(k, n, w, s[1]), _lyp_channel_seed(k, n, w, s[2])
+end
+
+# Polarized derivatives. Where neither density seed is raised (`_lyp_density_seeds`), the series of
+# `_energy_density` at the seeds `_seed_scales`. Where the seed of the smaller channel σ is raised
+# above its default, a seed that keeps the coefficients of W normal makes those of x_σ^(8/3) grow
+# as (s/n_σ)^k, past floatmax at high orders and large n. The energy is then the sum of two series:
+# e without the brace term in x_σ^(8/3), at the raised seeds, and that term (`_lyp_minority_term`),
+# t·2^E, at the default seeds. Each is converted to derivatives at its own seeds, the derivatives of
+# t are scaled by 2^E (exact where the result is normal), and the two are added entry by
+# entry. Inlined into `_evaluate` up to order 4; above, with both paths, a polarized call takes many
+# times longer to compile inlined (order 10), so it is called.
+@inline _derivatives_at(f::LYPCorrelation, k::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K} =
+    K <= 4 ? _lyp_derivatives_at(f, k, ρ, σ) : _lyp_derivatives_at_called(f, k, ρ, σ)
+
+@noinline _lyp_derivatives_at_called(f, k, ρ, σ) = _lyp_derivatives_at(f, k, ρ, σ)
+
+@inline function _lyp_derivatives_at(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _result_type(f, ρ, σ)
+    r = (convert(R, ρ[1]), convert(R, ρ[2]))
+    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+    x = (r..., g...)
+    s = _seed_scales(f, Val(K), r, g)
+    _lyp_may_split(R, Val(K)) || return _derive(f, Val(K), Val(2), Val(3), x, s)
+    sa, sb = _lyp_density_seeds(f, Val(K), r, s)
+    ((sa == s[1]) & (sb == s[2])) && return _derive(f, Val(K), Val(2), Val(3), x, s)
+    return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
+end
+
+# Whether `_derivatives_at` can take the split path in the type R at order K: in Float32 and Float64
+# from order 1. At order 0 no seed is raised (`_coefficients_low`), and in the other types (BigFloat)
+# L = 2^(p+2)·floatmin(R) lies far below every coefficient, so neither compiles that path.
+@inline _lyp_may_split(::Type{R}, ::Val{K}) where {R, K} = false
+@inline _lyp_may_split(::Type{<:Union{Float32, Float64}}, ::Val{K}) where {K} = K > 0
+
+# Not inlined into `_derivatives_at`: it is the rare path, and inlined beside the series of `_derive`
+# it makes the compilation of a polarized call at order 6 and above many times slower.
+@noinline function _lyp_split_derive(f::LYPCorrelation, ::Val{K}, x::NTuple{5, R}, s::NTuple{5, R}, s0::NTuple{5, R}, beta::Bool) where {K, R}
+    ρ, σ = _group(Val(2), Val(3), _seed(Val(K), x, s))
+    e, n = _lyp_polarized(f, ρ, σ, Val(false), beta)
+    ρ0, _ = _group(Val(2), Val(3), _seed(Val(K), x, s0))
+    t, E = _lyp_minority_term(f, ρ0, beta)
+    d = derivatives(e, map(inv, s))
+    d0 = derivatives(t, map(inv, s0))
+    nc, nr = x[1] + x[2], value(n)
+    # 2^E as the product of four powers of two near 2^(E/4), each normal: E ≥ 8·log₂(n_thr/n_max) − 8,
+    # above −1500 in Float64 and −250 in Float32. Each product is exact where its result is normal.
+    q = ldexp(one(R), E ÷ 4)
+    q4 = ldexp(one(R), E - 3 * (E ÷ 4))
+    vr = d[1] + ((d0[1] * q) * q) * q * q4
+    v = ifelse(nc == nr, vr, nc * (vr / nr))
+    cut = _cutoff(f, (x[1], x[2]), (x[3], x[4], x[5]))
+    out = ntuple(i -> ifelse(cut, zero(R), i == 1 ? v : d[i] + ((d0[i] * q) * q) * q * q4), Val(length(d)))
+    return _outputs(Val(K), Val(2), Val(3), out)
+end
+
 # Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
 # stays within its bound (at most 0.55 of it) up to n_max = 2^45 and each order's s²_max. At
-# order 3, at (n_α, n_β) = (1.22e-4, 6.86e-13), σ = (1.19e29, 5.97e17, 1.19e7), an entry of
-# v3rho2sigma is −Inf where its exact value is −3.13e9. Orders 3 and above are evaluated in
+# order 3, at (n_α, n_β) = (1.22e-4, 1e-6), σ = (1.22e29, 1.01e26, 3.33e23), an entry of
+# v3rho2sigma is −Inf where its exact value is −3.06e9. Orders 3 and above are evaluated in
 # Float64.
 _float32_max_order(::Type{<:LYPCorrelation}) = 2
 

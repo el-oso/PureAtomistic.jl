@@ -238,6 +238,14 @@ Applied as follows:
   (all powers of n_β are nonnegative integers or 8/3, so through order 2 the derivatives
   stay finite); orders above 2 in n_β of n_β^{8/3} diverge as n_β → 0 (third derivative
   ∝ n_β^{−1/3}), and are finite above the threshold only because of rule 2.
+- Implementation note (how PureXC evaluates (E1); the functional is unchanged): near full
+  polarization at large n, with n_β at or near n_thr, x_β^{8/3} = (n_β/n)^{8/3} can be below
+  the smallest subnormal (n_thr/n = 2e-129 in Float64 at n = 4.9e114 gives 6.6e-344), while
+  the high derivatives in n_β of the brace term 2^{11/3} C_F n_α n_β x_β^{8/3} are normal.
+  PureXC carries that term as a scaled value t·2^E with a separate power-of-two exponent E,
+  evaluates it at the default seeds and the rest of (E1) at a raised seed of the smaller
+  channel, and adds the two only as derivatives, where 2^E is applied (exactly where the
+  result is normal). The value and every derivative are those of (E1) and rules 1 to 5.
 
 ## 8. Known misprints and ambiguities
 

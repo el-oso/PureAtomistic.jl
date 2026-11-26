@@ -228,7 +228,8 @@ end
     εζ = convert(R, thr.zeta)
     up₀, um₀ = value(up), value(um)
     sn = max(value(nr), _seed_minimum(R))
-    st = _pbe_t_scale(value(nr), _pbe_phi(value(ζ), up₀, um₀, εζ))
+    φ₀ = _pbe_phi(value(ζ), up₀, um₀, εζ)
+    st = _pbe_c_sigma_seed(f, Val(K), value(nr), φ₀, () -> _pw92_eps(f.pw, _seitz_radius(value(nr)), value(ζ), up₀, um₀, εζ), value(gt), _pbe_t_scale(value(nr), φ₀))
     n = variable(Val(3), Val(K), Val(1), sn, sn)
     z = variable(Val(3), Val(K), Val(2), value(ζ))
     g = variable(Val(3), Val(K), Val(3), value(gt), st)
@@ -238,22 +239,70 @@ end
     return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(w))
 end
 
+# The lowest order at which `_pbe_c_sigma_seed` may raise the σ seed: 1, and 5 in Float64. In
+# Float64 at orders up to 4 the σ coefficients at the t-scale seed stay above L at every point of
+# the domain: they fall as n falls and as t² grows, and at n = n_thr and t² = t²_max they are above
+# 1e33·L at order 4 and below L at order 5 ("pbe_c σ seed at the corner of the domain",
+# `pbe_tests.jl`).
+@inline _pbe_c_raised_order(::Type{R}) where {R} = 1
+@inline _pbe_c_raised_order(::Type{Float64}) = 5
+
 # ε_c + H is a function of the total density, ζ and the total σ, smooth in each channel on the
 # scale of the total: both densities are seeded at max(n_r, m), with n_r the total of the raised
-# channels, and every σ component at the t-scale 16φ²k_F n_r²/π at the raised channels.
-@inline function _seed_scales(f::PBECorrelation, ::Val{K}, ρ::R, σ::R) where {K, R}
+# channels, and every σ component at the t-scale 16φ²k_F n_r²/π at the raised channels, raised by
+# `_pbe_c_sigma_seed`.
+@inline function _seed_scales(f::PBECorrelation, k::Val, ρ::R, σ::R) where {R}
     t = convert(R, f.thresholds.density)
     n = max(ρ, t)
-    return (max(n, _seed_minimum(R)), _pbe_t_scale(n, one(R)))
+    st = _pbe_t_scale(n, one(R))
+    g = max(σ, convert(R, f.thresholds.sigma_floor))
+    return (max(n, _seed_minimum(R)), _pbe_c_sigma_seed(f, k, n, one(R), () -> _pw92_eps(f.pw, _seitz_radius(n)), g, st))
 end
 
-@inline function _seed_scales(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R}
-    t = convert(R, f.thresholds.density)
+@inline function _seed_scales(f::PBECorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
+    thr = f.thresholds
+    t = convert(R, thr.density)
     a, b = max(ρ[1], t), max(ρ[2], t)
     n = a + b
     s = max(n, _seed_minimum(R))
-    st = _pbe_t_scale(n, _pbe_phi(_zeta_parts(a, b)..., convert(R, f.thresholds.zeta)))
+    ζ, up, um = _zeta_parts(a, b)
+    εζ = convert(R, thr.zeta)
+    φ = _pbe_phi(ζ, up, um, εζ)
+    fl = convert(R, thr.sigma_floor)
+    g = max(max(σ[1], fl) + 2 * σ[2] + max(σ[3], fl), fl)
+    st = _pbe_c_sigma_seed(f, k, n, φ, () -> _pw92_eps(f.pw, _seitz_radius(n), ζ, up, um, εζ), g, _pbe_t_scale(n, φ))
     return (s, s, st, st, st)
+end
+
+# The σ seed at the total density n of the raised channels, the spin factor φ, ε_c at n and ζ (the
+# value of `eps()`, formed only where it is used), and the total σ raised to the floor, with the
+# default seed st, the t-scale. ε_c + H depends on σ through t² = σ/st; where t² > 1 and
+# y = A·t² > 1, its σ-dependent part D = γφ³·log(1 + (e^(−z) − 1)/(1 + y(1 + By))) (`_pbe_H`) falls
+# as 1/y², so its σ coefficients are those of `_coefficients_low` with a = 2, x = σ and w = n·|D|. At the t-scale seed they
+# fall as t^(−2k) and leave the normal range at low density and large t², where the σ entries are
+# normal but lose their digits or are 0. Where one of orders 1 to K is below L
+# (`_coefficient_floor`), the seed is raised (`_raised_seed`) to at most the seed at which
+# (K + 1)·B·y² times (s/σ)^K, the largest σ coefficient of order K in H, reaches
+# H = floatmax/2^(p+2). Elsewhere (t² ≤ 1 or y ≤ 1 included, where the σ-dependent part is of the
+# size of n·|H| at its natural scale) it is st, so those points are unchanged. Below the order `_pbe_c_raised_order(R)` it is st
+# without the test, so that the loop over points stays free of branches and calls.
+@inline function _pbe_c_sigma_seed(f::PBECorrelation, ::Val{K}, n::R, φ::R, eps::E, σ::R, st::R) where {K, R, E}
+    K < _pbe_c_raised_order(R) && return st
+    σ > st || return st
+    ε = convert(R, eps())
+    γφ3 = convert(R, value(f.γ)) * φ^3
+    z = -ε / γφ3
+    y = convert(R, value(f.β)) / convert(R, value(f.γ)) / fast_expm1(z) * (σ / st)
+    y > 1 || return st
+    B = convert(R, value(f.B))
+    M = n * abs(γφ3 * fast_log1p(fast_expm1(-z) / (1 + y * (1 + B * y))))
+    a = convert(R, 2)
+    L = _coefficient_floor(R)
+    _coefficients_low(Val(K), a, st / σ, M, L) || return st
+    lH = fast_log(floatmax(R)) - (precision(R) + 2) * log(convert(R, 2))
+    ly = fast_log((K + 1) * max(one(R), B * y * y))
+    hi = σ * fast_exp(clamp((lH - ly) / K, -_seed_exp_bound(R), _seed_exp_bound(R)))
+    return _raised_seed(Val(K), a, σ, fast_log(M), st, hi)
 end
 
 """

@@ -64,18 +64,24 @@ end
 # terms:
 # - x ≤ 1: n^(4/3)·(1 + μs²/(1 + x)), which has no difference of nearly equal terms in any
 #   variable, κ included (1 + κ − κ/(1 + x) cancels to relative order x² in its κ-derivative).
-# - x > 1: (1 + κ)·n^(4/3) − P/(1 + w), with w = 1/x = (κc/μ)·n^(4/3)·n^(4/3)/σ and
-#   P = n^(4/3)·κ·w = (κ²c/μ)·n²·n²/σ. P is a polynomial of degree 4 in n, so its coefficients
+# - x > 1: (1 + κ)·n^(4/3) − P/(1 + w), with T = n²/σ, w = 1/x = ((κc/μ)·T)·n^(2/3) and
+#   P = n^(4/3)·κ·w = ((κ²c/μ)·T)·n². P is a polynomial of degree 4 in n, so its coefficients
 #   above degree 4 are exact zeros; in the product n^(4/3)·κ/(1 + x) they would be differences of
-#   terms larger than the result by the factor x.
+#   terms larger than the result by the factor x. Every factor that varies with σ is T times a
+#   constant and a power of n, so where the σ seed is raised above σ (`_pbe_x_sigma_seed`) the σ
+#   coefficients of the intermediates are those of T times that constant; 1/σ alone, larger than T
+#   by 1/n², would overflow first. The constants multiply T before the powers of n, so that no
+#   intermediate is smaller than w or P. The value of P may itself be subnormal, where it is
+#   negligible against (1 + κ)·n^(4/3).
 @inline function _pbe_x_term(f::PBEExchange, n, σ, c)
     κ, μ = f.κ, f.μ
     n43 = _pow43(n)
     μs2 = μ * _reduced_gradient2(n, σ, c)
     x = μs2 / κ
-    r = inv(σ)
-    w = (κ * c / μ) * ((n43 * r) * n43)
-    P = (κ^2 * c / μ) * ((n * n * r) * (n * n))
+    n2 = n * n
+    T = n2 / σ
+    w = ((κ * c / μ) * T) * _pow23(n)
+    P = ((κ^2 * c / μ) * T) * n2
     # One division serves the form selected: μs²/(1 + x) or P/(1 + w).
     sm = value(x) <= 1
     q = ifelse(sm, μs2, P) / ifelse(sm, 1 + x, 1 + w)
@@ -108,8 +114,57 @@ end
     return ifelse(value(ρσ) <= thr.density, zero(t), t)
 end
 
-@inline _seed_scales(f::PBEExchange, k::Val, ρ::R, σ::R) where {R} = _exchange_seed_scales(f, k, ρ, σ)
-@inline _seed_scales(f::PBEExchange, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R} = _exchange_seed_scales(f, k, ρ, σ)
+# The seeds of `_exchange_seed_scales`, with each σ seed raised by `_pbe_x_sigma_seed`.
+@inline function _seed_scales(f::PBEExchange, k::Val, ρ::R, σ::R) where {R}
+    s = _exchange_seed_scales(f, k, ρ, σ)
+    return (s[1], _pbe_x_sigma_seed(f, k, ρ, σ, s[2], _pbe_x_c3(R)))
+end
+
+@inline function _seed_scales(f::PBEExchange, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
+    s = _exchange_seed_scales(f, k, ρ, σ)
+    c = _pbe_x_c6(R)
+    return (s[1], s[2], _pbe_x_sigma_seed(f, k, ρ[1], σ[1], s[3], c), s[4], _pbe_x_sigma_seed(f, k, ρ[2], σ[3], s[5], c))
+end
+
+# Whether the σ seed of `_pbe_x_sigma_seed` is raised in the type R: in Float32 only. Where P < L
+# (`_coefficient_floor`) in Float64, σ ≥ (κ²c/μ)·n⁴/L, so each σ derivative of P/(1 + w), about
+# P·n^(−j)·σ^(−k)·j!·k! (k ≥ 1, j + k ≤ K), is at most L²/((κ²c/μ)·n⁴)·n^(−K)·K!, below 1e-360 for
+# n ≥ n_thr and K ≤ 10: those entries are below floatmin, and the raise would only cost time in the
+# loop over points. In Float32 the same bound is about 5e-3 at n_thr and order 1.
+@inline _pbe_x_raises(::Type{R}) where {R} = false
+@inline _pbe_x_raises(::Type{Float32}) = true
+
+# The σ seed of a channel (restricted: of the point) at the density ρ and σ, both raised as
+# `_pbe_x_term` evaluates them, with the default seed s. P = ((κ²c/μ)·(n²/σ))·n² of the large form
+# varies as σ^(−1), so its σ coefficients are those of `_coefficients_low` with a = 1, x = σ and
+# w = P. Where one of orders 1 to K is below L (`_coefficient_floor`), P is below L·σ/s and its
+# value is rounded or below the smallest subnormal, at a low density and a large σ, so that the σ
+# entries lose their digits or are 0 at the default seed. The seed is then raised
+# (`_raised_seed`, from log P) to at most the seed at which the order-K coefficient of the largest
+# factor of `_pbe_x_term` that varies as σ^(−1) (T, (κc/μ)·T, w or P) reaches H = floatmax/2^(p+2),
+# or at which n²·(s/σ)^K does: the division T = n²/σ forms the products of its order-(k − 1)
+# coefficients with s, of that size. Elsewhere it is s. Where x ≤ 1 P is not used; there
+# P ≥ κ·n^(4/3), above L for every n above n_thr, so the seed is s. Where `_pbe_x_raises(R)` is
+# false the seed is s.
+@inline function _pbe_x_sigma_seed(f::PBEExchange, ::Val{K}, ρ::R, σ::R, s::R, c::R) where {K, R}
+    _pbe_x_raises(R) || return s
+    thr = f.thresholds
+    n = max(ρ, convert(R, thr.density))
+    g = max(σ, convert(R, thr.sigma_floor))
+    κ, μ = convert(R, value(f.κ)), convert(R, value(f.μ))
+    k2 = κ^2 * c / μ
+    P = (k2 * (n * n / g)) * (n * n)
+    L = _coefficient_floor(R)
+    _coefficients_low(Val(K), one(R), s / g, P, L) || return s
+    ln = fast_log(n)
+    lT = 2 * ln - fast_log(g)
+    lc = fast_log(κ * c / μ)
+    lP = fast_log(k2) + lT + 2 * ln
+    lmax = max(2 * ln, lT + max(lc, zero(R)), lP, lT + lc + 2 * ln / 3)
+    lH = fast_log(floatmax(R)) - (precision(R) + 2) * log(convert(R, 2))
+    hi = g * fast_exp(clamp((lH - lmax) / K, -_seed_exp_bound(R), _seed_exp_bound(R)))
+    return _raised_seed(Val(K), one(R), g, lP, s, hi)
+end
 
 """
     _exchange_seed_scales(f, Val(K), ρ, σ)

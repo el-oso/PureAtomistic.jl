@@ -83,6 +83,48 @@ end
 # representable.
 @inline _seed_minimum(::Type{R}) where {R} = floatmin(R)
 
+# L = 2^(p+2)·floatmin(R), p the significand bits of R: the smallest size a normalized coefficient
+# on the path of an output is kept at by the seeds of `_coefficients_low` and `_raised_seed`.
+@inline _coefficient_floor(::Type{R}) where {R} = ldexp(floatmin(R), precision(R) + 2)
+
+# The bound D of the argument of `fast_exp` (|x| ≤ D), 700 in Float64 and 85 in Float32; Base's
+# `exp`, which the other types use, has no such bound.
+@inline _seed_exp_bound(::Type{R}) where {R} = convert(R, Inf)
+@inline _seed_exp_bound(::Type{Float64}) = 700.0
+@inline _seed_exp_bound(::Type{Float32}) = 85.0f0
+
+# A factor of size w that varies with a variable at the value x as (x + s·u)^(−a), a > 0, seeded
+# at the scale s, has the normalized coefficients w·|C(−a, k)|·r^k, r = s/x, with
+# |C(−a, k)| = Π_{j=1..k} (j − 1 + a)/j. `_coefficients_low` is whether one of orders 1 to K is
+# below L (`_coefficient_floor`); false at K = 0. The logarithm of the coefficient is concave in
+# k, so its smallest value over 1 ≤ k ≤ K is at k = 1 or k = K, and those two decide.
+@inline function _coefficients_low(::Val{K}, a::R, r::R, w::R, L::R) where {K, R}
+    K == 0 && return false
+    c = one(R)
+    t = w
+    for k in 1:K
+        c *= (k - 1 + a) / k
+        t *= r
+    end
+    return (w * a * r < L) | (t * c < L)
+end
+
+# The smallest seed scale, at least s, at which the coefficients of `_coefficients_low` of orders 1
+# to K are all at least L: x·max_k (L/(w·|C(−a, k)|))^(1/k), with lw = log w (w itself may be
+# below the smallest subnormal), and at most hi and H = floatmax(R)/2^(p+2), the largest size a
+# seed, the first-order coefficient of its variable, is given.
+@inline function _raised_seed(::Val{K}, a::R, x::R, lw::R, s::R, hi::R) where {K, R}
+    D = _seed_exp_bound(R)
+    ll = fast_log(_coefficient_floor(R)) - lw
+    g = s
+    c = one(R)
+    for k in 1:K
+        c *= (k - 1 + a) / k
+        g = max(g, x * fast_exp(clamp((ll - fast_log(c)) / k, -D, D)))
+    end
+    return max(s, min(g, hi, ldexp(floatmax(R), -(precision(R) + 2))))
+end
+
 # x^8 as three squarings: Base's integer power is an out-of-line call that keeps a loop over points
 # from vectorizing.
 @inline function _pow8(x)

@@ -73,7 +73,10 @@ function scan_candidates()
             lp = filter(isfinite, T.(large_points(ys)))
             rec = zeros(KMAX + 1)
             for y in lp
-                c = PureXC._b88_h_recurrence(y, Val(KMAX))
+                # c_j = d_j/Y^j, exact (Y a power of two; `_b88_h_recurrence`).
+                d = PureXC._b88_h_recurrence(y, Val(KMAX))
+                e2 = exponent(PureXC._b88_h_scale(y))
+                c = ntuple(i -> ldexp(d[i], -(i - 1) * e2), KMAX + 1)
                 e = exact(y)
                 for j in 0:KMAX
                     rec[j + 1] = max(rec[j + 1], relerr(c[j + 1], e[j + 1], T))
