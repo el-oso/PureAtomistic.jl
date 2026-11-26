@@ -197,8 +197,9 @@ end
 
 # The brace term of the smaller channel σ (n_β where `beta`),
 # −X·a·b·i·2^(11/3)·C_F·(n·q)·P·x_σ^(8/3) of (E1) with X, q and i as in `_lyp_polarized`, as (t, E)
-# with the term equal to t·2^E. x_σ^(8/3) is formed as (x_σ·2^(−3j))^(8/3)·2^(8j), j = ⌊e/3⌋ with e
-# the binary exponent of x_σ, so that the series t has a value near that of n_σ·x_σ times the other
+# with the term equal to t·2^E. x_σ^(8/3) is formed as (x_σ·2^(−3j))^(8/3)·2^(8j), j = (e − 1) ÷ 3
+# (truncated toward zero) with e the exponent of `frexp` (x_σ ∈ [2^(e−1), 2^e)), which leaves
+# x_σ·2^(−3j) in [2^(−2), 2) for x_σ ≤ 1, so that the series t has a value near that of n_σ·x_σ times the other
 # factors, and its coefficients stay normal where x_σ^(8/3) itself is below floatmin: x_σ =
 # n_thr/n_max is 2e-129 in Float64 at order 10, and x_σ^(8/3) about 6e-344.
 @inline function _lyp_minority_term(f::LYPCorrelation, ρ::Tuple, beta::Bool)
@@ -328,15 +329,16 @@ end
 # raised. `_seeds_raised` is true wherever the test of `_lyp_channel_seed` is, for either channel:
 # with Δ = 0, w = n^(−5/3) is at least w_lb = 1/n for n ≤ 1 and 1/n² above, and the test
 # `_coefficients_low` falls with w (its condition w ≥ L is left out); Δ > 0 needs c·n^(−1/3) > D_X,
-# n < (c/D_X)³, and below twice that it is true without the test. One division and no root.
+# n < (c/D_X)³, and below twice that the test is `_lyp_band_raised`. Outside that band, one
+# division and no root.
 @inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k)
 @inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ, σ) = _seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _gga_derivatives_default(f, k, ρ, σ)
 @inline _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real) = false
-# Measured (xc_evaluate!, 1000 polarized points, Float64): inside the loop at the default seeds the
-# test leaves order 1 as fast as without it and makes order 2 8% slower; in a loop of its own it
-# costs about 1 ns per point.
-@inline _test_in_loop(::LYPCorrelation, ::Val{K}) where {K} = K <= 1
+# The test runs inside the loop at the default seeds only in Float64 at order 1. In Float32, and in
+# Float64 from order 2, it makes the polarized array call slower there than in a loop of its own.
+@inline _test_in_loop(::LYPCorrelation, ::Val{K}) where {K} = false
+@inline _test_in_loop(::LYPCorrelation{Float64}, ::Val{1}) = true
 
 @inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
     R = _result_type(f, ρ, σ)
@@ -352,8 +354,34 @@ end
     L = _coefficient_floor(R)
     @inline low(x) = _coefficients_low(k, a, _density_seed(f, x, m) * v, w, L)
     lowd = n < 2 * (convert(R, value(f.c)) / _lyp_x_bound(R))^3
-    return _lyp_may_split(R, k) & (lowd | low(ra) | low(rb))
+    # The coefficients of `_coefficients_low` grow with r, and the seed with the channel: the smaller
+    # channel decides.
+    x = min(ra, rb)
+    return _lyp_may_split(R, k) & (_lyp_band_raised(f, k, n, x, m, lowd) | (!lowd & low(x)))
 end
+
+# `_seeds_raised` in the band n < 2·(c/D_X)³ (`lowd`), where Δ may be positive: true there. In
+# Float32 that band reaches n = 4e-7, inside the densities of a grid, and the test there is that of
+# `_lyp_channel_seed`, (w ≥ L) & `_coefficients_low`, with log w = −Δ − (5/3)·log n bounded from
+# above for w ≥ L and from below, as a power of two, for the coefficients, and r = s/n from below,
+# each with the binary exponents of n and of the seeds s (log₂ x ∈ [e, e + 1)) and with a margin of
+# 1 in log w for the roundings: both conditions then hold wherever those of `_lyp_channel_seed` do
+# (below 2^(−126) the power is 2^(−126), which is below L, where w ≥ L). Free of calls: the
+# exponential and logarithms of `_lyp_w` cost more than the rest of the test.
+@inline _lyp_band_raised(f::LYPCorrelation, k::Val, n::R, x::R, m::R, lowd::Bool) where {R} = lowd
+@inline function _lyp_band_raised(f::LYPCorrelation, k::Val, n::Float32, x::Float32, m::Float32, lowd::Bool)
+    l2 = log(2.0f0)
+    Δ = max(convert(Float32, value(f.c)) * fast_invcbrt(n) - _lyp_x_bound(Float32), 0.0f0)
+    en = _exponent2(n)
+    a = 5.0f0 / 3
+    L = _coefficient_floor(Float32)
+    lw = -Δ - a * (en + 1) * l2 - 1
+    wl = _pow2(floor(lw / l2))
+    big = -Δ - a * en * l2 + 1 >= log(L)
+    nu = 2 * _pow2_floor(n)
+    return lowd & big & _coefficients_low(k, a, _pow2_floor(_density_seed(f, x, m)) / nu, wl, L)
+end
+
 
 # Whether `_derivatives_at` can take the split path in the type R at order K: in Float32 and Float64
 # from order 1. At order 0 no seed is raised (`_coefficients_low`), and in the other types (BigFloat)
@@ -371,8 +399,9 @@ end
     d = derivatives(e, map(inv, s))
     d0 = derivatives(t, map(inv, s0))
     nc, nr = x[1] + x[2], value(n)
-    # 2^E as the product of four powers of two near 2^(E/4), each normal: E ≥ 8·log₂(n_thr/n_max) − 8,
-    # above −1500 in Float64 and −250 in Float32. Each product is exact where its result is normal.
+    # 2^E as the product of four powers of two near 2^(E/4), each normal:
+    # E ≥ (8/3)·log₂(n_thr/n_max) − 8, above −1500 in Float64 and −260 in Float32. Each product is
+    # exact where its result is normal.
     q = ldexp(one(R), E ÷ 4)
     q4 = ldexp(one(R), E - 3 * (E ÷ 4))
     vr = d[1] + ((d0[1] * q) * q) * q * q4

@@ -191,6 +191,9 @@ end
 end
 
 @inline _may_raise(::PBEExchange, ::Type{S}, ::Val{K}) where {S, K} = (K >= 1) & _pbe_x_raises(S)
+# The test runs in a loop of its own: inside the loop at the default seeds it makes the array call
+# slower than there.
+@inline _test_in_loop(::PBEExchange{Float32}, ::Val) = false
 @inline _default_seed_scales(f::PBEExchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::PBEExchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 

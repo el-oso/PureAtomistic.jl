@@ -205,42 +205,63 @@ end
 # The loops at the default seeds. Where a functional that `fe` evaluates can raise a seed
 # (`_raise_tested` is not empty), the points are first evaluated at the default seeds
 # (`_xc_derivatives_default`) and tested (`_seeds_raised`, cheap and free of branches, so that the
-# loop still vectorizes). Where no point can be raised those outputs are those of
-# `_xc_derivatives_unchecked`, bit for bit; where one can, the loop runs with
-# `_xc_derivatives_unchecked` at every point and overwrites them. The test runs inside the loop at
-# the default seeds, where it shares the work of the point, or, where `_test_in_loop` is false for
-# one of the tested functionals, in a loop of its own before it. Elsewhere the loop runs once, with
-# `_xc_derivatives_unchecked`.
+# loop still vectorizes). Wherever the test is false those outputs are those of
+# `_xc_derivatives_unchecked`, bit for bit. The test runs inside the loop at the default seeds,
+# where it shares the work of the point, or, where `_test_in_loop` is false for every tested
+# functional, in a loop of its own before it (in a sum of terms the loop at the default seeds is
+# larger, and one term that tests inside it keeps the test there); either way only where it holds
+# for some point is the mask of `_any_raised` formed, which marks the blocks of points that hold a
+# point where it is true. A second loop (`_raised_points_checked!`, `_raised_points_dense!`) tests
+# the points of each marked block again and overwrites the outputs of each point where it holds
+# with those of `_xc_derivatives_unchecked`, so that the cost of a raised point is that of its block.
+# Elsewhere the loop runs once, with `_xc_derivatives_unchecked`.
 @inline _tested_functionals(fe, k::Val, x::Vararg{AbstractArray, N}) where {N} =
     _raise_tested(fe, k, promote_type(map(eltype, x)...))
 
-@inline _all_test_in_loop(fs::Tuple{}, k::Val) = true
-@inline _all_test_in_loop(fs::Tuple, k::Val) = _test_in_loop(fs[1], k) & _all_test_in_loop(Base.tail(fs), k)
+@inline _any_test_in_loop(fs::Tuple{}, k::Val) = false
+@inline _any_test_in_loop(fs::Tuple, k::Val) = _test_in_loop(fs[1], k) | _any_test_in_loop(Base.tail(fs), k)
 
 # Whether `xc_evaluate!` tests the points of `f` for a raised seed (`_seeds_raised`) inside the loop
-# at the default seeds, rather than in a loop of its own before it: true unless a functional defines
-# a method, a measured choice.
+# at the default seeds (true), or in a loop of its own before it (false), where `f` is the only
+# tested functional or every one prefers its own loop: true unless a functional defines a method.
 @inline _test_in_loop(f, ::Val) = true
 
-function _any_raised(fs, k::Val, x::Vararg{AbstractArray, N}) where {N}
-    raised = false
-    for j in _points(x[1])
-        raised |= _any_seeds_raised(fs, k, _inputs(x..., j)...)
-    end
-    return raised
+# The smallest s ≥ 6 with 64·2^s ≥ n: n points in blocks of 2^s fill at most the 64 bits of a mask,
+# and a block holds at least 64 points, so that the loop over a block keeps the speed of a loop over
+# all points.
+@inline function _block_shift(n::Int)
+    m = cld(n, 64)
+    return max(6, m <= 1 ? 0 : 64 - leading_zeros(m - 1))
 end
 
-# Dense inputs read through raw pointers, as in `_all_inputs_ok`.
+# The mask of the blocks of 2^s points (`_block_shift`), bit b for the points from 2^s·b on, that
+# hold a point where `_seeds_raised` holds for one of `fs`; zero where there is none.
+function _any_raised(fs, k::Val, x::Vararg{AbstractArray, N}) where {N}
+    pts = _points(x[1])
+    s = _block_shift(length(pts))
+    mask = UInt64(0)
+    for j in pts
+        mask |= UInt64(_any_seeds_raised(fs, k, _inputs(x..., j)...)) << ((j - first(pts)) >> s)
+    end
+    return mask
+end
+
+# Dense inputs read through raw pointers, as in `_all_inputs_ok`, block by block.
 function _any_raised(fs, k::Val, ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}) where {M}
-    raised = false
     n = size(ρ, ndims(ρ))
+    s = _block_shift(n)
+    mask = UInt64(0)
     GC.@preserve ρ σ begin
         px = map(pointer, (ρ, σ...))
-        @simd for j in Base.OneTo(n)
-            raised |= _any_seeds_raised(fs, k, _dense_inputs(px, (ρ, σ...), j)...)
+        for b in 0:(cld(n, 1 << s) - 1)
+            raised = false
+            @simd for j in (1 + (b << s)):min((b + 1) << s, n)
+                raised |= _any_seeds_raised(fs, k, _dense_inputs(px, (ρ, σ...), j)...)
+            end
+            mask |= UInt64(raised) << b
         end
     end
-    return raised
+    return mask
 end
 
 @inline _point_derivatives(::Tuple{}, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_unchecked(fe, k, x...)
@@ -254,12 +275,30 @@ function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray
     fs = _tested_functionals(fe, k, ρ, σ...)
     if fs isa Tuple{}
         _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _all_test_in_loop(fs, k)
-        _point_loop_checked!(out, R, fe, k, fs, Val(true), ρ, σ...) && _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _any_raised(fs, k, ρ, σ...)
-        _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_test_in_loop(fs, k)
+        _point_loop_checked!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
+            _raised_points_checked!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
     else
+        mask = _any_raised(fs, k, ρ, σ...)
         _point_loop_checked!(out, R, fe, k, fs, Val(false), ρ, σ...)
+        iszero(mask) || _raised_points_checked!(out, R, fe, k, fs, mask, ρ, σ...)
+    end
+    return nothing
+end
+
+# The outputs of `_xc_derivatives_unchecked` at every point of a block marked in `mask` where
+# `_seeds_raised` holds for one of `fs`; the other points are left as they are.
+@noinline function _raised_points_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, mask::UInt64, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
+    pts = _points(ρ)
+    s = _block_shift(length(pts))
+    while !iszero(mask)
+        b = trailing_zeros(mask)
+        mask &= mask - one(mask)
+        a = first(pts) + (b << s)
+        for j in a:min(a + (1 << s) - 1, last(pts))
+            x = _inputs(ρ, σ..., j)
+            _any_seeds_raised(fs, k, x...) && _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
+        end
     end
     return nothing
 end
@@ -292,12 +331,33 @@ function _evaluate_points!(
     fs = _tested_functionals(fe, k, ρ, σ...)
     if fs isa Tuple{}
         _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _all_test_in_loop(fs, k)
-        _point_loop_dense!(out, R, fe, k, fs, Val(true), ρ, σ...) && _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _any_raised(fs, k, ρ, σ...)
-        _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
+    elseif _any_test_in_loop(fs, k)
+        _point_loop_dense!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
+            _raised_points_dense!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
     else
+        mask = _any_raised(fs, k, ρ, σ...)
         _point_loop_dense!(out, R, fe, k, fs, Val(false), ρ, σ...)
+        iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
+    end
+    return nothing
+end
+
+# `_raised_points_checked!` through raw pointers, as in `_point_loop_dense!`.
+@noinline function _raised_points_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, mask::UInt64, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+    n = size(ρ, ndims(ρ))
+    s = _block_shift(n)
+    GC.@preserve out ρ σ begin
+        po = map(pointer, values(out))
+        px = map(pointer, (ρ, σ...))
+        while !iszero(mask)
+            b = trailing_zeros(mask)
+            mask &= mask - one(mask)
+            a = 1 + (b << s)
+            for j in a:min(a + (1 << s) - 1, n)
+                x = _dense_inputs(px, (ρ, σ...), j)
+                _any_seeds_raised(fs, k, x...) && _store_all_dense!(po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
+            end
+        end
     end
     return nothing
 end
