@@ -498,7 +498,7 @@ expect = "reference values of the PBE functionals|PBE functionals agree with Big
 name = "pbe-c-sigma-variable-scale"
 file = "src/gga/pbe_c.jl"
 find = 'μ / sn, gt / st)), value(w)'
-replace = 'μ / sn, gt / (2st)), value(w)'
+replace = 'μ / sn, gt / (2st))), value(w)'
 expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
 
 # The (n, μ) composition of polarized pbe_c (`_pbe_c_mu_series`) and the rule-4 split form
