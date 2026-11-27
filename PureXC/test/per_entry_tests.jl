@@ -397,8 +397,6 @@ end
             # Not traced: lda_c_vwn vrho_β 25 eps(Float32) off near full polarization (u₋ = 2e-7), and
             # lda_c_vwn_rpa v2rho2_αβ 34 eps(Float32) off, each against its `float32_bound`.
             (lda_c_vwn, ((9.999999f-8, 9.999999f-15),)), (lda_c_vwn_rpa, ((1.1345487f-10, 3.781829f-11),)),
-            # The majority-channel cancellation of lyp_c.
-            (lyp_c, ((1.0f12, 1.0f6), (0.0f0, 0.0f0, 0.0f0))),
         ]
     )
     accepted(f, k, x) =
