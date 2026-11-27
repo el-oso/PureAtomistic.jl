@@ -1023,6 +1023,71 @@ end
     # Every reachable combination of the three regions is covered.
     @test regions == Set([(false, false, false), (false, false, true), (false, true, false), (false, true, true), (true, false, false), (true, false, true), (true, true, true)])
     @test 0 < worst[] <= 1.0e4
+    # Rule 4 with y ≤ 1 and X > 1, where src forms n·γφ³·log(1 + 1/X) apart (`_pbe_c_t3`): every
+    # entry against the plain formulas at 512 bits, relative to the entry itself, in eps of 256-bit
+    # BigFloat, at full polarization in either channel and at a smaller channel of r·n above n_thr,
+    # for pbe_c in Float64 at n = 1e4, 1e30 and 1e70 (r = 1e-20) and in Float32 (ε_ζ = eps(Float32))
+    # at n = 1e-6 and 1 (r = 1e-9), at the t² of the list where that form applies. The plain form
+    # composes in (n, ζ), whose cancellations 512 bits absorb: evaluated at 1024 bits, the largest
+    # error is the same. Bound (c): 5e3, measured at most 293.
+    worst4 = Ref(0.0)
+    function compare_entries(f, plain, ρ, σ)
+        want = setprecision(() -> U(plain, Val(K), map(big, ρ), map(big, σ)), BigFloat, 512)
+        got = U(exact_big(f), Val(K), map(big, ρ), map(big, σ))
+        flat(o) = collect(Iterators.flatten(map(v -> v isa Tuple ? v : (v,), values(o))))
+        err = maximum(zip(flat(got), flat(want))) do (g, w)
+            iszero(w) ? (iszero(g) ? 0.0 : Inf) : Float64(abs(g - w) / abs(w) / eps(BigFloat))
+        end
+        worst4[] = max(worst4[], err)
+        return err
+    end
+    function t3_form(f, ρ, σ)
+        t = f.thresholds
+        a, b = max(ρ[1], t.density), max(ρ[2], t.density)
+        ζ, up, um = PureXC._zeta_parts(a, b)
+        min(up, um) < t.zeta || return false
+        n = a + b
+        ε = PureXC._pw92_eps(f.pw, PureXC._seitz_radius(n), ζ, up, um, t.zeta)
+        return PureXC._pbe_H(f, n, PureXC._pbe_phi(ζ, up, um, t.zeta), σ[1] + 2σ[2] + σ[3], ε, true)[5]
+    end
+    nt3 = Ref(0)
+    for (f, ns, r) in ((pbe_c(), (1.0e4, 1.0e30, 1.0e70), 1.0e-20), (pbe_c(Float32), (1.0e-6, 1.0), 1.0e-9))
+        fb = exact_big(f)
+        plain = PlainC(fb, fb.thresholds)
+        for n in ns, t2 in (0.75, 1.0e3, 1.0e10), ρ in ((n, 0.0), (0.0, n), (n, r * n))
+            a, b = map(x -> max(big(x), fb.thresholds.density), ρ)
+            s = Float64(big(t2) * PureXC._pbe_t_scale(a + b, PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., fb.thresholds.zeta)) / 4)
+            t3_form(fb, map(big, ρ), big.((s, s, s))) || continue
+            nt3[] += 1
+            @test compare_entries(f, plain, ρ, (s, s, s)) <= 5.0e3
+        end
+    end
+    @test nt3[] == 24
+    @test 0 < worst4[] <= 5.0e3
+end
+
+# The normalized derivatives ℓ_k = L⁽ᵏ⁾(x)/k! of L(x) = log(1 + x)/x (`_log1p_ratio_coefficients`,
+# the factor L(κ) of `_pbe_c_t3`) at x from 1e-15 to just below 1 and k = 0 to 10, in Float64 and
+# Float32. Oracle: the series of log1p(t)/t, a quotient of PureTaylor series, at x in 2048-bit
+# BigFloat; the quotient loses about k·log2(1/x) bits, below 600 here. Bound (b): (2(k + 1) + 10)·eps
+# of the type: the k + 1 factors 1/(1 + x) with their roundings, u = x/(1 + x) and the sum of
+# positive terms.
+@testitem "pbe_c: derivatives of log(1 + x)/x" begin
+    using PureTaylor
+    K = 10
+    oracle(x) = setprecision(BigFloat, 2048) do
+        t = variable(Val(1), Val(K), Val(1), big(x))
+        L = log1p(t) / t
+        [L.c[k + 1] for k in 0:K]
+    end
+    for T in (Float64, Float32), x in (1.0e-15, 1.0e-8, 1.0e-3, 0.1, 0.25, 0.4, prevfloat(0.5), 0.5, 0.6, 0.75, 0.9, 0.999, prevfloat(1.0))
+        xt = T(x)
+        o = oracle(xt)
+        d = PureXC._log1p_ratio_coefficients(xt, Val(K))
+        for k in 0:K
+            @test abs(big(d[k + 1]) - o[k + 1]) <= (2 * (k + 1) + 10) * eps(T) * abs(o[k + 1])
+        end
+    end
 end
 
 # D = γφ³·log(1 + (e^(−z) − 1)·v) of `_pbe_H`, the form of ε_c + H where y = A·t² > 1, against the
@@ -1103,11 +1168,15 @@ end
     @test agrees(2.0859234755005916e-186, exact_entry(f, Val(4), x2, :v4rho4, 3), 17)
     # Rule 4 (the minority factors replaced) at large n and t²: ∂ρα∂ρβ∂σ is a remainder far smaller
     # than its terms. Composed in (n, μ), μ = n·(ζ − ζ₀), the part homogeneous of degree 1 in the
-    # channels has no mixed term (x3b); at x3 the part that depends on the larger channel alone still
-    # cancels, by about the ratio of v3rho2sigma[1] to [4] (2e11): the cause of the broken test.
+    # channels has no mixed term (x3b); at x3 the term n·γφ³·log(1 + 1/X), which depends on the
+    # larger channel alone up to small corrections, is expanded with that channel as a variable
+    # (`_pbe_c_t3`), since v3rho2sigma[4] is about 2e11 times smaller than [1]. Mirrored: x3m.
     x3 = ((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0))
-    @test_broken entries_ok(f, Val(3), x3...)
+    @test entries_ok(f, Val(3), x3...)
     @test agrees(1.278e-267, exact_entry(f, Val(3), x3, :v3rho2sigma, 4), 4)
+    x3m = ((0.0, 1.0e70), (0.0, 0.0, 2.1384073882139547e174))
+    @test entries_ok(f, Val(3), x3m...)
+    @test agrees(1.278e-267, exact_entry(f, Val(3), x3m, :v3rho2sigma, 4), 4)
     x3b = ((1.0e60, 0.0), (9.925607854848956e150, 0.0, 0.0))
     @test entries_ok(f, Val(3), x3b...)
     @test agrees(-1.1933953005856549e-230, exact_entry(f, Val(3), x3b, :v3rho2sigma, 4), 17)
