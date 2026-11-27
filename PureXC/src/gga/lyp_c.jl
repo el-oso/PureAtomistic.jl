@@ -128,8 +128,11 @@ end
 # (E4), second form, with the factors of `_lyp_exponential` (e^(−cm) = X·q, e^(−cm)·n^(−5/3) = X·W):
 #     e = −a·i·n − X·{a·b·i·[C_F·(n·q) − (3 + 7δ)/72·(W·σ)]},   i = 1/(1 + dm),
 # so that no power of n beyond n^(−5/3) is formed. σ is raised to the floor σ_thr² (rule 3). The
-# density is raised to n_thr only to keep the fast functions in their domains; every point that the
-# raise moves is cut off (rule 1).
+# σ term is formed as W·((a·b·(3 + 7δ)/72)·σ): W·σ alone overflows in Float32 where σ is near
+# floatmax at n near 1, inside s²_max, since its density coefficients exceed its value by up to
+# |C(−5/3, k)|, while a·b·(3 + 7δ)/72·σ is below floatmax/1000 there. The density is raised to
+# n_thr only to keep the fast functions in their domains; every point that the raise moves is cut
+# off (rule 1).
 @inline function _energy_density(f::LYPCorrelation, ρ, σ)
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
@@ -137,9 +140,9 @@ end
     m = fast_invcbrt(n)
     i, δ = _lyp_aux(f, m)
     X, q, W = _lyp_exponential(f, n, m)
-    ai = f.a * i
-    Y = (ai * f.b) * (_lyp_cf(R) * (n * q) - (3 + 7 * δ) / 72 * (W * g))
-    return -(ai * n) - X * Y
+    ab = f.a * f.b
+    Y = i * (ab * (_lyp_cf(R) * (n * q)) - W * ((ab * (3 + 7 * δ) / 72) * g))
+    return -((f.a * i) * n) - X * Y
 end
 
 # (E1) with the last three brace terms in the right-hand form of (E3), and with ω combined with the
