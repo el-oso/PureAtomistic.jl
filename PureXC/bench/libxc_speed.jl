@@ -34,6 +34,14 @@
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all six)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
+#   PUREXC_SPEED_POPULATION  "grid" (default: the oracle grid above) or "rule4": polarized pbe_c
+#                        and pbe only, at fully polarized points (all of the density in one
+#                        channel, alternating), where rule 4 of pbe_c replaces the factor of the
+#                        empty channel: `RULE4_POINTS` points with log-uniform total densities in
+#                        [1e4, 1e8] (Float64 cells) or [1e-4, 10] (Float32 cells) and
+#                        σ_αα = σ_αβ = σ_ββ at a log-uniform t² in [0.5, 16], where pbe_c may take the
+#                        split form of H (y ≤ 1, X > 1), which the array layer evaluates again
+#                        after its default pass.
 using Chairmarks, JSON, Pkg, Printf, Random, Statistics
 
 const SAMPLES = 3
@@ -49,6 +57,10 @@ const LIBXC_IDS = Dict(
     "pbe_x" => (:gga_x_pbe,), "pbe_c" => (:gga_c_pbe,), "pbe" => (:gga_x_pbe, :gga_c_pbe),
 )
 const SPINS = (:restricted, :polarized)
+const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
+POPULATION in ("grid", "rule4") || error("PUREXC_SPEED_POPULATION must be grid or rule4, got ", POPULATION)
+const RULE4_POINTS = 10_000
+spins() = POPULATION == "rule4" ? (:polarized,) : SPINS
 const ORDERS = (0, 1, 2)
 
 swap_used_mb() = parse(Float64, match(r"used = ([0-9.]+)M", read(`sysctl -n vm.swapusage`, String))[1])
@@ -79,6 +91,7 @@ constructor(PX, name) = getfield(PX, Symbol(name))
 # The two populations of a functional and spin case: points above the Float64 thresholds, and the
 # subset of those that stay above, and accepted, in Float32.
 function populations(PX, name, spin)
+    POPULATION == "rule4" && return rule4_populations(PX, name)
     f64, f32 = constructor(PX, name)(Float64), constructor(PX, name)(Float32)
     pts = Main.grid_points(PX.family(f64), spin)
     above = filter(p -> Main.is_above(p, Main.thresholds_of(f64)), pts)
@@ -95,6 +108,33 @@ function populations(PX, name, spin)
         return true
     end
     return (; f64 = above, f32 = filter(ok32, above), grid = length(pts))
+end
+
+# The "rule4" populations (see PUREXC_SPEED_POPULATION): the Float64 points and, separately drawn,
+# the Float32 points, each accepted by the functional of its type at order 2.
+function rule4_populations(PX, name)
+    name in ("pbe_c", "pbe") || error("the rule4 population is defined for pbe_c and pbe, not ", name)
+    function draw_points(::Type{T}, lo, hi) where {T}
+        rng = Xoshiro(SEED)
+        f = constructor(PX, name)(T)
+        pts = Tuple{NTuple{2, Float64}, NTuple{3, Float64}}[]
+        for j in 1:RULE4_POINTS
+            n = exp10(lo + (hi - lo) * rand(rng))
+            t2 = exp10(1.5 * rand(rng) - 0.3)
+            ρ = isodd(j) ? (n, 0.0) : (0.0, n)
+            s = t2 * PX._pbe_t_scale(n, cbrt(0.5)) / 4
+            q = (T.(ρ), (T(s), T(s), T(s)))
+            try
+                PX.xc_derivatives(f, Val(2), q...)
+            catch err
+                err isa ArgumentError || rethrow()
+                continue
+            end
+            push!(pts, (Float64.(q[1]), Float64.(q[2])))
+        end
+        return pts
+    end
+    return (; f64 = draw_points(Float64, 4, 8), f32 = draw_points(Float32, -4, 1), grid = RULE4_POINTS)
 end
 
 # POINTS draws from `pop` as the arrays of the arm's inputs, in the type T.
@@ -143,7 +183,7 @@ end
 
 function child_main(PX, LX, arm, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
-    for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(SPINS)
+    for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
         pops = populations(PX, name, spin)
         println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
         flush(stdout)
@@ -232,7 +272,7 @@ end
 function cells()
     return [
         (; functional = n, spin = string(s), order = k, precision = p)
-            for n in selected_functionals() for s in SPINS for p in ("Float64", "Float32") for k in ORDERS
+            for n in selected_functionals() for s in spins() for p in ("Float64", "Float32") for k in ORDERS
     ]
 end
 
@@ -260,7 +300,7 @@ function driver_main()
     sw_first = swap_used_mb()
     write_doc = function (sw_last)
         doc = (;
-            schema = "purexc-libxc-speed-v1",
+            schema = "purexc-libxc-speed-v1", population = POPULATION,
             hardware = Sys.isapple() ? strip(read(`sysctl -n machdep.cpu.brand_string`, String)) : string(Sys.CPU_NAME),
             julia_version = string(VERSION), purexc_commit = head,
             purexc_version = get(get(last, "purexc", (; pkgs = Dict())).pkgs, "PureXC", nothing),
