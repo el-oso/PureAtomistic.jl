@@ -1666,21 +1666,22 @@ end
     f = lyp_c()
     z = (0.0, 0.0, 0.0)
     z32 = (0.0f0, 0.0f0, 0.0f0)
-    # Cancellation along the majority channel (n_β ≪ n_α).
+    # Along the majority channel (n_β ≪ n_α) the derivatives of n·P are of order x_β²; n·P and the
+    # fractions x_σ are formed from the minority quotient (`_lyp_fractions`).
     x1 = ((6.203818848886622e110, 1.5e-14), z)
-    @test_broken entries_ok(f, Val(1), x1...)
+    @test entries_ok(f, Val(1), x1...)
     @test agrees(-1.9960218783121754e-163, exact_entry(f, Val(1), x1, :vrho, 1), 17)
     x2 = ((1.0e30, 1.0e18), z)
-    @test_broken entries_ok(f, Val(1), x2...)
-    @test_broken entries_ok(f, Val(2), x2...)
+    @test entries_ok(f, Val(1), x2...)
+    @test entries_ok(f, Val(2), x2...)
     @test agrees(-8.105398449277284e-24, exact_entry(f, Val(1), x2, :vrho, 1), 16)
     # The Float32 values below were computed independently with the parameters as stored in
     # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
     # by the parameter rounding δ_p (`param_shift`).
     g = lyp_c(Float32)
-    # Cancellation along the majority channel, in Float32.
+    # As x1, in Float32.
     x3 = ((1.0f12, 1.0f6), z32)
-    @test_broken entries_ok(g, Val(1), x3...)
+    @test entries_ok(g, Val(1), x3...)
     @test agrees(-8.104764102649607e-12, stored_entry(g, Val(1), x3, :vrho, 1), 16)
     # The coefficients of W along the minority channel at its default seed are below floatmin; the
     # seed of that channel is raised (`_lyp_density_seeds`), and the brace term in x_β^(8/3) is a
@@ -1691,12 +1692,9 @@ end
     x5 = ((1.0f9, 0.0f0), (3.828312f25, -2.6771386f25, 3.828312f25))
     @test entries_ok(g, Val(2), x5...)
     @test agrees(1.8244394978287334e-9, stored_entry(g, Val(2), x5, :v2rho2, 3), 17)
-    # As x4. The entries vrho[1] and v2rho2[2] lose their digits to cancellation along the majority
-    # channel n_α; every other entry is within its bound.
+    # As x4, and with the majority-channel entries vrho[1] and v2rho2[2] as in x1.
     x5b = ((1.0f12, 0.0f0), z32)
-    m5 = ((:vrho, 1), (:v2rho2, 2))
-    @test entries_ok(g, Val(2), x5b...; except = m5)
-    @test_broken entries_ok(g, Val(2), x5b...; only = m5)
+    @test entries_ok(g, Val(2), x5b...)
     @test agrees(-2.452e-34, exact_entry(g, Val(2), x5b, :v2rhosigma, 6), 4)
     x6 = ((1.0e82, 0.0), (1.7769450231950482e232, -1.242617654720297e232, 1.7769450231950482e232))
     @test entries_ok(f, Val(2), x6...)
@@ -1704,23 +1702,19 @@ end
     x7 = ((1.0e62, 0.0), (8.247848177605938e178, -5.767720230599832e178, 8.247848177605938e178))
     @test entries_ok(f, Val(3), x7...)
     @test agrees(2.37285429869568e-112, exact_entry(f, Val(3), x7, :v3rho3, 4), 15)
-    # As x5b: the entries along n_α of orders 1 to 3 lose their digits to cancellation along the
-    # majority channel; every other entry is within its bound.
+    # As x5b, at order 3.
     x7b = ((3.120861012569055e83, 0.0), z)
-    m7 = ((:vrho, 1), (:v2rho2, 1), (:v2rho2, 2), (:v3rho3, 1), (:v3rho3, 2))
-    @test entries_ok(f, Val(3), x7b...; except = m7)
-    @test_broken entries_ok(f, Val(3), x7b...; only = m7)
+    @test entries_ok(f, Val(3), x7b...)
     @test agrees(7.186e-308, exact_entry(f, Val(3), x7b, :v3rho2sigma, 9), 4)
     # x_β^(8/3) is 1e-14/1e102 to the power 8/3, below the smallest subnormal, while v4rho4[5], its
     # fourth derivative in n_β, is normal: the term is carried as t·2^E (`_lyp_minority_term`).
     x8 = ((1.0e102, 0.0), z)
-    m8 = ((:vrho, 1), (:v2rho2, 1), (:v2rho2, 2), (:v3rho3, 2))
-    @test entries_ok(f, Val(4), x8...; except = m8)
-    @test_broken entries_ok(f, Val(4), x8...; only = m8)
+    @test entries_ok(f, Val(4), x8...)
     @test agrees(-1.193636290825436e-267, exact_entry(f, Val(4), x8, :v4rho4, 5), 16)
-    # The sum c_αα·(W·σ_αα) + c_αβ·(W·σ_αβ) + c_ββ·(W·σ_ββ) overflows Float32.
+    # Near floatmax(Float32) the sum c_αα·(W·σ_αα) + c_αβ·(W·σ_αβ) + c_ββ·(W·σ_ββ) exceeds floatmax
+    # in its density coefficient of order 2, and a·b times it does not: the coefficients c carry a·b.
     x9 = ((1.5506774f0, 0.00015506774f0), (1.6397583f38, 1.6397551f38, 1.6397583f38))
-    @test_broken entries_ok(g, Val(2), x9...)
+    @test entries_ok(g, Val(2), x9...)
     @test agrees(1.1565059717226934e36, stored_entry(g, Val(2), x9, :v2rho2, 1), 17)
     # Input conditioning, κ_in of e between 250 and 260: within `float32_bound`.
     @test 250 < PerEntry.condition_in(g, Val(0), 1.3640536f-7, 1887.5183f0).e < 260
@@ -1736,11 +1730,52 @@ end
     for (h, ns, ss) in ((f, (9.1e-11, 9.5e-11), (0.0, 1.0e-20)), (g, (8.7f-8, 9.1f-8), (0.0f0, 1.0f-20))), n in ns, s in ss, K in 1:4
         @test entries_ok(h, Val(K), n, s)
     end
+    # The split path (`_lyp_split_derive`) at a raised minority seed: every entry, and the mirrored
+    # point (n_α the smaller channel).
+    @test entries_ok(f, Val(6), (1.0e40, 2.0e-14), z)
+    @test entries_ok(f, Val(2), (0.125, 6.2e113), z)
+    # The watch point of the majority-channel form at order 3.
+    @test entries_ok(f, Val(3), (9.948001165707006e24, 9.948001165707006e12), z)
     # The density coefficients of X, with X floored at e^(−42.5) in Float32 (`_lyp_x_bound`).
     σn = (1.0f-20, 1.0f-21, 1.0f-20)
     @test entries_ok(g, Val(2), (1.999999f-8, 1.01f-14), σn)
     @test entries_ok(g, Val(2), (2.599999f-8, 1.01f-14), σn)
     for T in (Float64, Float32), x in control_inputs(lyp_c(T), T)
         @test entries_ok(lyp_c(T), Val(3), x...)
+    end
+end
+
+# Per-entry accuracy of polarized lyp_c over the fraction of the smaller channel, x_min = r for
+# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0 and s² = 1,
+# orders 1 to 4: Float64 at n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12).
+# Points outside the domain are skipped. Then Float32 at orders 1 and 2 where σ is near floatmax:
+# the n at which s² of 1 − 2^−10 of s²_max(Float32, K) puts σ at 1 − 2^−10 of floatmax, at the
+# splits (n/2, n/2), (0.9n, 0.1n) and (n, 1e-4·n). Oracle and bounds of `entries_ok`: `exact_spec`
+# at 512 bits, 1e-6 relative in Float64 and `float32_bound` in Float32.
+@testitem "lyp_c per entry over the minority fraction" setup = [BLYPReference, PerEntry] begin
+    using .BLYPReference: lyp_gradient, C3
+    using .PerEntry: entries_ok
+    grid(::Type{Float64}) = (1.0, 1.0e10, 1.0e26, 1.0e30, 1.0e48, 1.0e80, 1.0e110)
+    grid(::Type{Float32}) = (1.0f0, 1.0f2, 1.0f8, 1.0f12)
+    for T in (Float64, Float32)
+        f = lyp_c(T)
+        for n in grid(T), j in 1:30, K in 1:4
+            r = T(10.0^-j)
+            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), g in (big(0), big(1))
+                σ = lyp_gradient(T, ρ, g)
+                PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
+                @test entries_ok(f, Val(K), ρ, σ)
+            end
+        end
+    end
+    f = lyp_c(Float32)
+    for K in 1:2
+        s2 = big(PureXC._lyp_c_s2_max(Float32, Val(K))) * (1 - big(2.0)^-10)
+        n = Float32((big(floatmax(Float32)) * (1 - big(2.0)^-10) / (s2 * C3))^(3 // 8))
+        for ρ in ((n / 2, n / 2), (0.9f0 * n, 0.1f0 * n), (n, 1.0f-4 * n))
+            σ = lyp_gradient(Float32, ρ, s2)
+            @test all(isfinite, σ) && PureXC._inputs_ok(f, Val(K), ρ, σ)
+            @test entries_ok(f, Val(K), ρ, σ)
+        end
     end
 end
