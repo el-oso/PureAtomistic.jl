@@ -1101,12 +1101,15 @@ end
     x2 = ((1.4204504251974006e64, 1.4204504251974006e50), (3.7388426568391437e142, 4.027546160232613e123, 1.7354170326619704e105))
     @test entries_ok(f, Val(4), x2...)
     @test agrees(2.0859234755005916e-186, exact_entry(f, Val(4), x2, :v4rho4, 3), 17)
-    # Cancellation in the chain rule of rule 4 (the replaced ζ factor) at large n.
+    # Rule 4 (the minority factors replaced) at large n and t²: ∂ρα∂ρβ∂σ is a remainder far smaller
+    # than its terms. Composed in (n, μ), μ = n·(ζ − ζ₀), the part homogeneous of degree 1 in the
+    # channels has no mixed term (x3b); at x3 the part that depends on the larger channel alone still
+    # cancels, by about the ratio of v3rho2sigma[1] to [4] (2e11): the cause of the broken test.
     x3 = ((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0))
     @test_broken entries_ok(f, Val(3), x3...)
     @test agrees(1.278e-267, exact_entry(f, Val(3), x3, :v3rho2sigma, 4), 4)
     x3b = ((1.0e60, 0.0), (9.925607854848956e150, 0.0, 0.0))
-    @test_broken entries_ok(f, Val(3), x3b...)
+    @test entries_ok(f, Val(3), x3b...)
     @test agrees(-1.1933953005856549e-230, exact_entry(f, Val(3), x3b, :v3rho2sigma, 4), 17)
     # The Float32 values below were computed independently with the parameters as stored in
     # Float32, so they are compared with `exact_big` (`stored_entry`); `exact_spec` differs from it
@@ -1168,5 +1171,28 @@ end
         @test smallest(5, (ρ, σ), st) < L
         @test PureXC._seed_scales(f, Val(5), ρ, σ)[end] > st
         @test entries_ok(f, Val(5), ρ, σ)
+    end
+end
+
+# Per-entry accuracy of polarized pbe_c over the fraction of the smaller channel, x_min = r for
+# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0 and t² = 1,
+# orders 1 to 4: Float64 at n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12).
+# Points outside the domain are skipped. Oracle and bounds of `entries_ok`: `exact_spec` at 512 bits,
+# 1e-6 relative in Float64 and `float32_bound` in Float32.
+@testitem "pbe_c per entry over the minority fraction" setup = [PBEReference, PerEntry] begin
+    using .PBEReference: gradient
+    using .PerEntry: entries_ok
+    grid(::Type{Float64}) = (1.0, 1.0e10, 1.0e26, 1.0e30, 1.0e48, 1.0e80, 1.0e110)
+    grid(::Type{Float32}) = (1.0f0, 1.0f2, 1.0f8, 1.0f12)
+    for T in (Float64, Float32)
+        f = pbe_c(T)
+        for n in grid(T), j in 1:30, K in 1:4
+            r = T(10.0^-j)
+            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), g in (big(0), big(1))
+                σ = gradient(f, T, ρ, g)
+                PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
+                @test entries_ok(f, Val(K), ρ, σ)
+            end
+        end
     end
 end
