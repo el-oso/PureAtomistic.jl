@@ -982,10 +982,11 @@ end
 # wherever `_seed_scales` raises the σ seed above `_default_seed_scales`. Checked over points
 # from n_thr to each functional's n_max (to 1e114) and gradients from 0 to the top of the domain
 # (s² or t² of 2^q, q from −4 to the limit), restricted and at the splits (n, 0), (n/2, n/2),
-# (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), and at (n, 0) and (n_thr/2, n) with a gradient
-# in both channels, for every functional and order that can raise a seed (and b88_x in Float64 at order 1, whose default path is `_b88_small` at every point), each
-# with points that differ. Arrays with a raised point among default ones, restricted and polarized,
-# as `Array`s and as views (the loop with checked loads), equal the point calls (==).
+# (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), and at (n, 0) and (n_thr/2, n) with a
+# gradient in both channels, for every functional and order that can raise a seed (and b88_x in
+# Float64 at order 1, whose default path is `_b88_small` at every point), each with points that
+# differ. Arrays with a raised point among default ones, restricted and polarized, as `Array`s and
+# as views (the loop with checked loads), equal the point calls (==).
 @testitem "the loop at the default seeds tests every point that differs" begin
     flat(r) = Tuple(Iterators.flatten(v isa Tuple ? v : (v,) for v in values(r)))
     # Whether `_seed_scales` raises a seed of a pbe_c among the tested functionals `fs`, at the
