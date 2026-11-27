@@ -490,16 +490,99 @@ expect = "LDA functionals at orders 0 to 10|VWN functionals at orders 0 to 10"
 [[mutation]]
 name = "pbe-c-zeta-variable"
 file = "src/gga/pbe_c.jl"
-find = 'ζ, up, um = _zeta_parts(a, b)'
-replace = 'ζ, up, um = _zeta_parts(a, value(b))'
+find = 'μ = um₀ * a - up₀ * b'
+replace = 'μ = um₀ * a - up₀ * value(b)'
 expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
 
 [[mutation]]
 name = "pbe-c-sigma-variable-scale"
 file = "src/gga/pbe_c.jl"
-find = 'substitute(n * w, (nr / sn, ζ, gt / st))'
-replace = 'substitute(n * w, (nr / sn, ζ, gt / (2st)))'
+find = 'μ / sn, gt / st)), value(w)'
+replace = 'μ / sn, gt / (2st)), value(w)'
 expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
+
+# The (n, μ) composition of polarized pbe_c (`_pbe_c_mu_series`) and the rule-4 split form
+# (`_pbe_H` without T3, `_pbe_c_rule4_split`, `_pbe_c_t3`, `_log1p_ratio_coefficient`).
+
+[[mutation]]
+name = "pbe-c-mu-series-binomial"
+file = "src/gga/pbe_c.jl"
+find = 'c = binom(1 - α[2], α[1] - l)'
+replace = 'c = binom(2 - α[2], α[1] - l)'
+expect = "reference values of the PBE functionals|PBE functionals agree with BigFloat"
+
+[[mutation]]
+name = "pbe-c-split-log-term-kept"
+file = "src/gga/pbe_c.jl"
+find = 'ifelse(t3, zero(l1p), l1p)'
+replace = 'l1p'
+expect = "PBE forms against the plain spec formulas|pbe_c: per-entry accuracy at the reproducer points"
+
+[[mutation]]
+name = "pbe-c-split-gate"
+file = "src/gga/pbe_c.jl"
+find = '(alarger | (up₀ < εζ)) & h[5]'
+replace = '(alarger | (up₀ < εζ))'
+expect = "PBE forms against the plain spec formulas|pbe_c: per-entry accuracy at the reproducer points|array layer evaluates the rule-4 split points of pbe_c again"
+
+[[mutation]]
+name = "pbe-c-split-larger-channel"
+file = "src/gga/pbe_c.jl"
+find = 'alarger = um₀ < εζ'
+replace = 'alarger = up₀ < εζ'
+expect = "PBE forms against the plain spec formulas|pbe_c: per-entry accuracy at the reproducer points"
+
+[[mutation]]
+name = "pbe-c-t3-frame-factor"
+file = "src/gga/pbe_c.jl"
+find = 'T3 = f.γ * ((x * (r * r2) / 2) * κm) * L'
+replace = 'T3 = f.γ * ((x * r2 / 2) * κm) * L'
+expect = "PBE forms against the plain spec formulas|pbe_c: per-entry accuracy at the reproducer points|pbe_c per entry over the minority fraction"
+
+[[mutation]]
+name = "pbe-c-log1p-ratio-shift"
+file = "src/gga/pbe_c.jl"
+find = 'd = t / (i + k + 1)'
+replace = 'd = t / (i + k)'
+expect = 'pbe_c: derivatives of log\(1 \+ x\)/x'
+
+[[mutation]]
+name = "pbe-c-log1p-ratio-stop"
+file = "src/gga/pbe_c.jl"
+find = 'd <= tol * s && break'
+replace = 'd <= 1024 * tol * s && break'
+expect = 'pbe_c: derivatives of log\(1 \+ x\)/x'
+
+# The channel fractions and n·P of polarized lyp_c (`_lyp_fractions`) and the grouping of the σ
+# terms under W, restricted and polarized.
+
+[[mutation]]
+name = "lyp-c-nP"
+file = "src/gga/lyp_c.jl"
+find = 'ifelse(larger_a, xmin, xmax), nmin * xmax'
+replace = 'ifelse(larger_a, xmin, xmax), nmin * xmin'
+expect = "reference values of lyp_c|lyp_c forms against the plain spec formulas"
+
+[[mutation]]
+name = "lyp-c-fractions-larger-channel"
+file = "src/gga/lyp_c.jl"
+find = 'larger_a = value(na) >= value(nb)'
+replace = 'larger_a = value(na) <= value(nb)'
+expect = "lyp_c per entry over the minority fraction|lyp_c: per-entry accuracy at the reproducer points"
+
+[[mutation]]
+name = "lyp-c-restricted-sigma-grouping"
+file = "src/gga/lyp_c.jl"
+find = '- W * ((ab * (3 + 7 * δ) / 72) * g))'
+replace = '- (ab * (3 + 7 * δ) / 72) * (W * g))'
+expect = "lyp_c per entry over the minority fraction"
+
+[[mutation]]
+name = "lyp-c-polarized-sigma-grouping"
+file = "src/gga/lyp_c.jl"
+find = 'WS = W * (caa * saa + cab * sab + cbb * sbb)'
+replace = 'WS = caa * (W * saa) + cab * (W * sab) + cbb * (W * sbb)'
+expect = "lyp_c per entry over the minority fraction"
 
 # The overlap check of xc_evaluate!.
 

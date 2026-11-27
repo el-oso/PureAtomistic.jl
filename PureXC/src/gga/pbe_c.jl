@@ -258,8 +258,8 @@ end
 # Composed in (n, ζ), the mixed entries in n_α and n_β of the part of n·w that is homogeneous of
 # degree 1 in the channels, n·w₀(ζ), come out as the sum of w₁·(ζ_α + ζ_β) and n·w₁·ζ_αβ, which are
 # equal and opposite: where rule 4 replaces the minority factors, σ enters ε_c + H at large t²
-# almost only through γφ³·log t², and ∂ρα∂ρβ∂σ is a remainder 1e10 to 1e21 times smaller than
-# those two terms. In (n, μ) that part has no mixed coefficient in n and μ, and the outer series of
+# almost only through γφ³·log t², and ∂ρα∂ρβ∂σ is a remainder far smaller than those two
+# terms. In (n, μ) that part has no mixed coefficient in n and μ, and the outer series of
 # n_r and μ are linear, so the remainder is formed directly. The term of H that depends on the
 # larger channel alone there is formed in that channel (`_pbe_c_t3`).
 @inline _energy_density(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +)
