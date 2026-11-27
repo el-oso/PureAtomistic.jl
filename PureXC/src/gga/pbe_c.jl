@@ -296,11 +296,13 @@ end
     w = _pbe_combine(combine, ε, h)
     μ = um₀ * a - up₀ * b
     # Where rule 4 replaces the factor of the smaller channel and H takes the split form with
-    # y ≤ 1 and X > 1, the energy (`+`) at order K ≥ 1 is formed by `_pbe_c_rule4_split` instead.
+    # y ≤ 1 and X > 1, the energy (`+`) at order K ≥ 3 is formed by `_pbe_c_rule4_split` instead.
+    # The remainder that the (n, μ) form leaves to cancel there is ∂ρα∂ρβ∂σ, of order 3; below
+    # order 3 the (n, μ) form is kept.
     # The default path (`raise`, Val(false)) has no branch: it flags the point, and the point is
     # evaluated again by `_energy_density`.
     alarger = um₀ < εζ
-    split = (combine isa typeof(+)) & (K >= 1) & (alarger | (up₀ < εζ)) & h[5]
+    split = (combine isa typeof(+)) & (K >= 3) & (alarger | (up₀ < εζ)) & h[5]
     if (raise isa Val{true}) && split
         e, wv = _pbe_c_rule4_split(f, n, φ, g, ε, a, b, nr, μ, gt, sn, st, ζ, up₀, um₀, εζ, adjust, alarger)
     else
@@ -465,9 +467,10 @@ end
     return (s, s, st, st, st)
 end
 
-# From order 1 the polarized default path also flags the points of the rule-4 split form
-# (`_pbe_c_energy_flagged`), at every order.
-@inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= 1
+# From order 3 the polarized default path also flags the points of the rule-4 split form
+# (`_pbe_c_energy_flagged`), so the default path may flag from the lower of 3 and
+# `_pbe_c_raised_order`.
+@inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= min(3, _pbe_c_raised_order(S))
 @inline _derivatives_default(f::PBECorrelation, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
 # The default path tests its own points (`_raise_flagged`): the flag of `_energy_density_default`

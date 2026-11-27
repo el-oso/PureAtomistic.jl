@@ -34,8 +34,8 @@
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all six)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
-#   PUREXC_SPEED_POPULATION  "grid" (default: the oracle grid above) or "rule4": polarized pbe_c
-#                        and pbe only, at fully polarized points (all of the density in one
+#   PUREXC_SPEED_POPULATION  "grid" (default: the oracle grid above) or "rule4": polarized pbe_x,
+#                        pbe_c and pbe only, at fully polarized points (all of the density in one
 #                        channel, alternating), where rule 4 of pbe_c replaces the factor of the
 #                        empty channel: `RULE4_POINTS` points with log-uniform total densities in
 #                        [1e4, 1e8] (Float64 cells) or [1e-4, 10] (Float32 cells) and
@@ -113,7 +113,7 @@ end
 # The "rule4" populations (see PUREXC_SPEED_POPULATION): the Float64 points and, separately drawn,
 # the Float32 points, each accepted by the functional of its type at order 2.
 function rule4_populations(PX, name)
-    name in ("pbe_c", "pbe") || error("the rule4 population is defined for pbe_c and pbe, not ", name)
+    name in ("pbe_x", "pbe_c", "pbe") || error("the rule4 population is defined for pbe_x, pbe_c and pbe, not ", name)
     function draw_points(::Type{T}, lo, hi) where {T}
         rng = Xoshiro(SEED)
         f = constructor(PX, name)(T)
