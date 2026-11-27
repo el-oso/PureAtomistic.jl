@@ -1072,3 +1072,29 @@ end
         @test all(k -> outv[k] == out[k], keys(out))
     end
 end
+
+# Polarized pbe_c flags the points where rule 4 replaces the factor of the smaller channel and H
+# takes its split form (y ≤ 1, X > 1) at the default seeds, and the array layer evaluates them
+# again in that form (`_pbe_c_rule4_split`): among ordinary points, full polarization in either
+# channel at n = 1e70 and t² ≈ 1e10 (Float64) and at n = 1 and t² ≈ 1 (Float32), at orders 1 to 3,
+# equal to the point calls exactly. `pbe`, which sums pbe_x and pbe_c, likewise.
+@testitem "array layer evaluates the rule-4 split points of pbe_c again" setup = [ArrayFixtures] begin
+    using .ArrayFixtures
+    split_points(::Type{Float64}) = (((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0)), ((0.0, 1.0e70), (0.0, 0.0, 2.1384073882139547e174)))
+    split_points(::Type{Float32}) = (((1.0f-13, 1.0f0), (2.4814777f0, 2.4814777f0, 2.4814777f0)), ((1.0f0, 0.0f0), (2.4814777f0, 2.4814777f0, 2.4814777f0)))
+    for T in (Float64, Float32), K in 1:3
+        ρ, σ = ArrayFixtures.inputs(T, 12; polarized = true)
+        for (j, (r, s)) in zip((5, 9), split_points(T))
+            ρ[:, j] .= r
+            σ[:, j] .= s
+        end
+        for f in (pbe_c(T), pbe(T))
+            out = xc_evaluate!(xc_outputs(f, Val(K), ρ, σ), f, Val(K), ρ, σ)
+            @test ArrayFixtures.agrees(out, f, Val(K), ρ, σ, axes(ρ, 2))
+        end
+        # The points take the split form: the default path flags them.
+        for j in (5, 9)
+            @test last(PureXC._gga_derivatives_default(pbe_c(T), Val(K), Tuple(ρ[:, j]), Tuple(σ[:, j])))
+        end
+    end
+end
