@@ -40,8 +40,8 @@
 #                        empty channel: `RULE4_POINTS` points with log-uniform total densities in
 #                        [1e4, 1e8] (Float64 cells) or [1e-4, 10] (Float32 cells) and
 #                        σ_αα = σ_αβ = σ_ββ at a log-uniform t² in [0.5, 16], where pbe_c may take the
-#                        split form of H (y ≤ 1, X > 1), which the array layer evaluates again
-#                        after its default pass.
+#                        split form of H (y ≤ 1, X > 1), which from order 3 the array layer
+#                        evaluates again after its default pass.
 using Chairmarks, JSON, Pkg, Printf, Random, Statistics
 
 const SAMPLES = 3

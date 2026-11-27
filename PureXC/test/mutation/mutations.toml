@@ -533,6 +533,27 @@ replace = '(combine isa typeof(+)) & (K >= 4)'
 expect = "pbe_c: per-entry accuracy at the reproducer points|array layer evaluates the rule-4 split points of pbe_c again"
 
 [[mutation]]
+name = "pbe-c-split-flag-order"
+file = "src/gga/pbe_c.jl"
+find = 'K >= min(3, _pbe_c_raised_order(S))'
+replace = 'K >= min(1, _pbe_c_raised_order(S))'
+expect = "array layer evaluates the rule-4 split points of pbe_c again"
+
+[[mutation]]
+name = "pbe-x-seed-test-cut-off-channel"
+file = "src/gga/pbe_x.jl"
+find = '((a > t) & _pbe_x_low(f, a, convert(R, σ[1]), c))'
+replace = '_pbe_x_low(f, a, convert(R, σ[1]), c)'
+expect = "the loop at the default seeds tests every point that differs"
+
+[[mutation]]
+name = "pbe-x-sigma-seed-cut-off-channel"
+file = "src/gga/pbe_x.jl"
+find = 'ifelse(ρ[2] > t, _pbe_x_sigma_seed(f, k, ρ[2], σ[3], s[5], c), s[5])'
+replace = '_pbe_x_sigma_seed(f, k, ρ[2], σ[3], s[5], c)'
+expect = "the loop at the default seeds tests every point that differs"
+
+[[mutation]]
 name = "pbe-c-split-larger-channel"
 file = "src/gga/pbe_c.jl"
 find = 'alarger = um₀ < εζ'
