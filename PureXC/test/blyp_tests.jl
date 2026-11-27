@@ -1750,8 +1750,9 @@ end
 # orders 1 to 4: Float64 at n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12).
 # Points outside the domain are skipped. Then Float32 at orders 1 and 2 where σ is near floatmax:
 # the n at which s² of 1 − 2^−10 of s²_max(Float32, K) puts σ at 1 − 2^−10 of floatmax, at the
-# splits (n/2, n/2), (0.9n, 0.1n) and (n, 1e-4·n). Oracle and bounds of `entries_ok`: `exact_spec`
-# at 512 bits, 1e-6 relative in Float64 and `float32_bound` in Float32.
+# splits (n/2, n/2), (0.9n, 0.1n) and (n, 1e-4·n), and restricted at n, 0.9n, 0.8n and 0.5n at the
+# same s² (the σ term W·((a·b·(3 + 7δ)/72)·σ) of `_energy_density`). Oracle and bounds of
+# `entries_ok`: `exact_spec` at 512 bits, 1e-6 relative in Float64 and `float32_bound` in Float32.
 @testitem "lyp_c per entry over the minority fraction" setup = [BLYPReference, PerEntry] begin
     using .BLYPReference: lyp_gradient, C3
     using .PerEntry: entries_ok
@@ -1772,7 +1773,7 @@ end
     for K in 1:2
         s2 = big(PureXC._lyp_c_s2_max(Float32, Val(K))) * (1 - big(2.0)^-10)
         n = Float32((big(floatmax(Float32)) * (1 - big(2.0)^-10) / (s2 * C3))^(3 // 8))
-        for ρ in ((n / 2, n / 2), (0.9f0 * n, 0.1f0 * n), (n, 1.0f-4 * n))
+        for ρ in ((n / 2, n / 2), (0.9f0 * n, 0.1f0 * n), (n, 1.0f-4 * n), n, 0.9f0 * n, 0.8f0 * n, 0.5f0 * n)
             σ = lyp_gradient(Float32, ρ, s2)
             @test all(isfinite, σ) && PureXC._inputs_ok(f, Val(K), ρ, σ)
             @test entries_ok(f, Val(K), ρ, σ)
