@@ -526,6 +526,13 @@ replace = '(alarger | (up₀ < εζ))'
 expect = "PBE forms against the plain spec formulas|pbe_c: per-entry accuracy at the reproducer points|array layer evaluates the rule-4 split points of pbe_c again"
 
 [[mutation]]
+name = "pbe-c-split-order"
+file = "src/gga/pbe_c.jl"
+find = '(combine isa typeof(+)) & (K >= 3)'
+replace = '(combine isa typeof(+)) & (K >= 4)'
+expect = "pbe_c: per-entry accuracy at the reproducer points|array layer evaluates the rule-4 split points of pbe_c again"
+
+[[mutation]]
 name = "pbe-c-split-larger-channel"
 file = "src/gga/pbe_c.jl"
 find = 'alarger = um₀ < εζ'
