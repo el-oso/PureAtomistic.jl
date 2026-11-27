@@ -230,6 +230,16 @@ end
 # ε_c + H is expanded in its own variables (n, ζ, σ), seeded at the scales max(n_r, m), 1 and the
 # t-scale, with m of `_seed_minimum`, and composed with the series of n_r, ζ and the total σ in
 # the input variables. 1 ± ζ take their values u± from the channels (rule 4).
+#
+# The composition is formed in (n, μ, σ) with μ = n·(ζ − ζ₀) = u₋·n_α − u₊·n_β (ζ₀ the expansion
+# point, u± its 1 ± ζ₀), which is linear in the channels: with w = Σⱼ wⱼ(n, σ)·(ζ − ζ₀)ʲ,
+#     n·w = Σⱼ wⱼ(n, σ)·μʲ·n^(1−j)   (`_pbe_c_mu_series`).
+# Composed in (n, ζ), the mixed entries in n_α and n_β of the part of n·w that is homogeneous of
+# degree 1 in the channels, n·w₀(ζ), come out as the sum of w₁·(ζ_α + ζ_β) and n·w₁·ζ_αβ, which are
+# equal and opposite: where rule 4 replaces the minority factors, σ enters ε_c + H at large t²
+# almost only through γφ³·log t², and ∂ρα∂ρβ∂σ is a remainder 1e10 to 1e21 times smaller than
+# those two terms. In (n, μ) that part has no mixed coefficient in n and μ, and the outer series of
+# n_r and μ are linear, so the remainder is formed directly.
 @inline _energy_density(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +)
 # The same at the default seed, the t-scale, not raised, with the flag `_pbe_c_raise_flag`.
 @inline _energy_density_default(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy_flagged(f, ρ, σ, +, identity, Val(false))
@@ -245,23 +255,49 @@ end
     a = _raise(ρ[1], thr.density)
     b = _raise(ρ[2], thr.density)
     nr = a + b
-    ζ, up, um = _zeta_parts(a, b)
+    ζ, up, um = _zeta_parts(value(a), value(b))
     gt = _raise(_raise(σ[1], thr.sigma_floor) + 2 * σ[2] + _raise(σ[3], thr.sigma_floor), thr.sigma_floor)
     R = typeof(value(nr))
     εζ = convert(R, thr.zeta)
-    up₀, um₀ = value(up), value(um)
+    up₀, um₀ = up, um
     sn = max(value(nr), _seed_minimum(R))
-    φ₀ = _pbe_phi(value(ζ), up₀, um₀, εζ)
+    φ₀ = _pbe_phi(ζ, up₀, um₀, εζ)
     st0 = _pbe_t_scale(value(nr), φ₀)
-    st = raise isa Val{true} ? _pbe_c_sigma_seed(f, Val(K), value(nr), φ₀, () -> _pw92_eps(f.pw, _seitz_radius(value(nr)), value(ζ), up₀, um₀, εζ), value(gt), st0) : st0
+    st = raise isa Val{true} ? _pbe_c_sigma_seed(f, Val(K), value(nr), φ₀, () -> _pw92_eps(f.pw, _seitz_radius(value(nr)), ζ, up₀, um₀, εζ), value(gt), st0) : st0
     n = variable(Val(3), Val(K), Val(1), sn, sn)
-    z = variable(Val(3), Val(K), Val(2), value(ζ))
+    z = variable(Val(3), Val(K), Val(2), ζ)
     g = variable(Val(3), Val(K), Val(3), value(gt), st)
     ε = adjust(_pw92_eps(f.pw, _seitz_radius(n), z, up₀, um₀, εζ))
     h = _pbe_H(f, n, _pbe_phi(z, up₀, um₀, εζ), g, ε)
     w = _pbe_combine(combine, ε, h)
-    e = substitute(n * w, (nr / sn, ζ, gt / st))
+    μ = um₀ * a - up₀ * b
+    e = substitute(_pbe_c_mu_series(w, sn), (nr / sn, μ / sn, gt / st))
     return _with_value(e, (value(ρ[1]) + value(ρ[2])) * value(w)), _pbe_c_raise_flag(Val(K), value(nr), value(h[2]), h[4])
+end
+
+# n·w as a series in (n, μ, σ) from the series w in (n, ζ, σ) of `_pbe_c_energy_flagged`: the
+# variable n (the first) is n = s·(1 + t) (value and seed s), ζ (the second) is seeded at scale 1,
+# and μ = n·(ζ − ζ₀) takes its place at scale s. With w = Σⱼ Wⱼ(t, σ)·(ζ − ζ₀)ʲ,
+#     n·w = Σⱼ Wⱼ·μʲ·n^(1−j) = s·Σⱼ Wⱼ·(μ/s)ʲ·(1 + t)^(1−j),
+# so the coefficient of tⁱ(μ/s)ʲσᵏ is s·Σₗ C(1 − j, i − l)·w_(l,j,k), with the binomial
+# coefficients exact integers: (1 + t)·W₀, W₁, and W_j times the alternating series of
+# (1 + t)^(1−j) for j ≥ 2.
+@generated function _pbe_c_mu_series(w::Taylor{N, K, M, T, L}, s) where {N, K, M, T, L}
+    idx = filter(α -> all(i -> α[i] == 0 || isodd(M >> (i - 1)), 1:N), PureTaylor.multi_indices(Val(N), Val(K)))
+    length(idx) == L || error("PureXC: $L coefficients for the mask $M")
+    pos = Dict(α => p for (p, α) in enumerate(idx))
+    binom(a, m) = prod((a - q) // (q + 1) for q in 0:(m - 1); init = 1 // 1)
+    function coefficient_expr(α)
+        terms = Any[]
+        for l in 0:α[1]
+            c = binom(1 - α[2], α[1] - l)
+            iszero(c) && continue
+            β = (l, Base.tail(α)...)
+            push!(terms, c == 1 ? :(w.c[$(pos[β])]) : :($(T(Integer(c))) * w.c[$(pos[β])]))
+        end
+        return :(s * $(Expr(:call, :+, terms...)))
+    end
+    return Expr(:block, Expr(:meta, :inline), :($(Taylor{N, K, M, T, L})($(Expr(:tuple, (coefficient_expr(α) for α in idx)...)))))
 end
 
 # The lowest order at which `_pbe_c_sigma_seed` may raise the σ seed: 1, and 5 in Float64. In
