@@ -120,10 +120,14 @@ end
     return (s[1], _pbe_x_sigma_seed(f, k, ρ, σ, s[2], _pbe_x_c3(R)))
 end
 
+# A channel at or below n_thr is discarded (`_pbe_x_channel`), so its σ seed is the default.
 @inline function _seed_scales(f::PBEExchange, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
     s = _exchange_seed_scales(f, k, ρ, σ)
     c = _pbe_x_c6(R)
-    return (s[1], s[2], _pbe_x_sigma_seed(f, k, ρ[1], σ[1], s[3], c), s[4], _pbe_x_sigma_seed(f, k, ρ[2], σ[3], s[5], c))
+    t = f.thresholds.density
+    sa = ifelse(ρ[1] > t, _pbe_x_sigma_seed(f, k, ρ[1], σ[1], s[3], c), s[3])
+    sb = ifelse(ρ[2] > t, _pbe_x_sigma_seed(f, k, ρ[2], σ[3], s[5], c), s[5])
+    return (s[1], s[2], sa, s[4], sb)
 end
 
 # Whether the σ seed of `_pbe_x_sigma_seed` is raised in the type R: in Float32 only. Where P < L
@@ -202,10 +206,13 @@ end
     return _pbe_x_low(f, convert(R, ρ), convert(R, σ), _pbe_x_c3(R))
 end
 
+# A channel at or below n_thr keeps its default seeds (`_seed_scales`), so it is not tested.
 @inline function _seeds_raised(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
     R = _result_type(f, ρ, σ)
     c = _pbe_x_c6(R)
-    return _pbe_x_low(f, convert(R, ρ[1]), convert(R, σ[1]), c) | _pbe_x_low(f, convert(R, ρ[2]), convert(R, σ[3]), c)
+    t = f.thresholds.density
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    return ((a > t) & _pbe_x_low(f, a, convert(R, σ[1]), c)) | ((b > t) & _pbe_x_low(f, b, convert(R, σ[3]), c))
 end
 
 """

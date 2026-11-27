@@ -982,8 +982,8 @@ end
 # wherever `_seed_scales` raises the σ seed above `_default_seed_scales`. Checked over points
 # from n_thr to each functional's n_max (to 1e114) and gradients from 0 to the top of the domain
 # (s² or t² of 2^q, q from −4 to the limit), restricted and at the splits (n, 0), (n/2, n/2),
-# (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), for every functional and order that can raise
-# a seed (and b88_x in Float64 at order 1, whose default path is `_b88_small` at every point), each
+# (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), and at (n, 0) and (n_thr/2, n) with a gradient
+# in both channels, for every functional and order that can raise a seed (and b88_x in Float64 at order 1, whose default path is `_b88_small` at every point), each
 # with points that differ. Arrays with a raised point among default ones, restricted and polarized,
 # as `Array`s and as views (the loop with checked loads), equal the point calls (==).
 @testitem "the loop at the default seeds tests every point that differs" begin
@@ -1026,6 +1026,7 @@ end
             for x in (
                     (n, g), ((n, 0.0), (g, 0.0, 0.0)), ((n / 2, n / 2), (g / 4, g / 4, g / 4)),
                     ((0.75n, 0.25n), (g / 2, 0.0, g / 8)), ((n * (1 - 1.0e-6), n * 1.0e-6), (g, 0.0, 0.0)), ((n, 2thr), (g, 0.0, 0.0)),
+                    ((n, 0.0), (g, 0.0, g)), ((thr / 2, n), (g, 0.0, g)),
                 )
                 xt = map(v -> v isa Tuple ? T.(v) : T(v), x)
                 all(v -> all(isfinite, v), xt) && PureXC._inputs_ok(f, Val(K), xt...) || continue
@@ -1071,18 +1072,26 @@ end
         xc_evaluate!(outv, f, Val(K), ρv, σv)
         @test all(k -> outv[k] == out[k], keys(out))
     end
+    # A channel at or below n_thr is not tested and keeps its default seeds: pbe_x in Float32 at
+    # full polarization with a gradient in the empty channel.
+    g = pbe_x(Float32)
+    for K in 1:3, x in (((1.0f0, 0.0f0), (1.0f0, 0.0f0, 1.0f0)), ((0.0f0, 1.0f0), (1.0f0, 0.0f0, 1.0f0)))
+        @test !PureXC._seeds_raised(g, Val(K), x...)
+        @test PureXC._seed_scales(g, Val(K), x...) == PureXC._default_seed_scales(g, Val(K), x...)
+    end
 end
 
 # Polarized pbe_c flags the points where rule 4 replaces the factor of the smaller channel and H
-# takes its split form (y ≤ 1, X > 1) at the default seeds, and the array layer evaluates them
-# again in that form (`_pbe_c_rule4_split`): among ordinary points, full polarization in either
-# channel at n = 1e70 and t² ≈ 1e10 (Float64) and at n = 1 and t² ≈ 1 (Float32), at orders 1 to 3,
-# equal to the point calls exactly. `pbe`, which sums pbe_x and pbe_c, likewise.
+# takes its split form (y ≤ 1, X > 1) at the default seeds from order 3, and the array layer
+# evaluates them again in that form (`_pbe_c_rule4_split`): among ordinary points, full
+# polarization in either channel at n = 1e70 and t² ≈ 1e10 (Float64) and at n = 1 and t² ≈ 1
+# (Float32), at orders 1 to 4, equal to the point calls exactly. `pbe`, which sums pbe_x and pbe_c,
+# likewise.
 @testitem "array layer evaluates the rule-4 split points of pbe_c again" setup = [ArrayFixtures] begin
     using .ArrayFixtures
     split_points(::Type{Float64}) = (((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0)), ((0.0, 1.0e70), (0.0, 0.0, 2.1384073882139547e174)))
     split_points(::Type{Float32}) = (((1.0f-13, 1.0f0), (2.4814777f0, 2.4814777f0, 2.4814777f0)), ((1.0f0, 0.0f0), (2.4814777f0, 2.4814777f0, 2.4814777f0)))
-    for T in (Float64, Float32), K in 1:3
+    for T in (Float64, Float32), K in 1:4
         ρ, σ = ArrayFixtures.inputs(T, 12; polarized = true)
         for (j, (r, s)) in zip((5, 9), split_points(T))
             ρ[:, j] .= r
@@ -1092,9 +1101,12 @@ end
             out = xc_evaluate!(xc_outputs(f, Val(K), ρ, σ), f, Val(K), ρ, σ)
             @test ArrayFixtures.agrees(out, f, Val(K), ρ, σ, axes(ρ, 2))
         end
-        # The points take the split form: the default path flags them.
+        # At order 3 the points take the split form: the default path flags them. Below order 3
+        # in Float64 nothing flags them (`_may_raise` is false there).
         for j in (5, 9)
-            @test last(PureXC._gga_derivatives_default(pbe_c(T), Val(K), Tuple(ρ[:, j]), Tuple(σ[:, j])))
+            flagged = last(PureXC._gga_derivatives_default(pbe_c(T), Val(K), Tuple(ρ[:, j]), Tuple(σ[:, j])))
+            K == 3 && @test flagged
+            T === Float64 && K < 3 && @test !flagged && !PureXC._may_raise(pbe_c(T), T, Val(K))
         end
     end
 end
