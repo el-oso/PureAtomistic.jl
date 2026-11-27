@@ -121,16 +121,15 @@ end
 # - For z = −ε_c/(γφ³) > 1, 1/E = e^(−z)/(1 − e^(−z)) and log E = z + log(1 − e^(−z)): the series of
 #   1/E or log E composed with that of E would be differences of terms of the size of the powers
 #   of its first coefficient.
-# Returns H, D = γφ³·log(1 + (e^(−z) − 1)·v), whether y > 1, the value of 1/t² and the two elements
-# of `rule4` below. D equals ε_c + H for every y: with γφ³·z = −ε_c
+# Returns H, D = γφ³·log(1 + (e^(−z) − 1)·v), whether y > 1, the value of 1/t², whether y ≤ 1 and
+# X > 1, and the value of H (see `rule4` below). D equals ε_c + H for every y: with γφ³·z = −ε_c
 # and 1 + X = e^z − (e^z − 1)·v, log(1 + X) − z = log(1 + (e^(−z) − 1)·v). Where y > 1, H approaches
 # −ε_c as t grows and the sum ε_c + H is a difference of nearly equal terms, while D has none: there
 # (e^(−z) − 1)·v lies in (−1/(2 + B), 0]. Where y ≤ 1, v approaches 1 and D is itself the difference
 # of −γφ³·z and the small H, so it is not used there.
 # With `rule4` (the caller's minority factor of φ replaced by rule 4), where y ≤ 1 and X > 1 the
-# term log(1 + 1/X) of the split form is left out of H, value included, the fifth element is true
-# and the sixth is the value of H with that term: the caller adds n·γφ³·log(1 + 1/X) as
-# `_pbe_c_t3`. Elsewhere the sixth element is the value of H.
+# term log(1 + 1/X) of the split form is left out of H, value included, and the last element is
+# the value of H with that term: the caller adds n·γφ³·log(1 + 1/X) as `_pbe_c_t3`.
 @inline function _pbe_H(f::PBECorrelation, n, φ, σ, ε, rule4::Bool = false)
     φ2 = φ * φ
     φ3 = φ2 * φ
@@ -159,7 +158,8 @@ end
     rlarge = rE * (1 + iy * (iy / (B + iy)))
     logsmall = _pbe_log_βγc(f, R) + fast_log(σ) - convert(R, 7) / 3 * fast_log(n) - 2 * fast_log(φ) - fast_log1p(w)
     loglarge = logE + fast_log1p(-v)
-    t3 = rule4 & !(value(X) <= 1) & (value(y) <= 1)
+    sx = !(value(X) <= 1) & (value(y) <= 1)
+    t3 = rule4 & sx
     l1p = fast_log1p(ifelse(value(y) <= 1, rsmall, rlarge))
     split = ifelse(value(y) <= 1, logsmall, loglarge) + ifelse(t3, zero(l1p), l1p)
     whole = z + fast_log1p((em - 1) * v)
@@ -168,7 +168,7 @@ end
     L = ifelse(value(X) <= 1, fast_log1p(X), _series_with_value(above, ifelse(t3, value(above), lX)))
     γφ3 = f.γ * φ3
     H = γφ3 * L
-    return (H, γφ3 * fast_log1p(emm1 * v), value(y) > 1, value(rt2), t3, ifelse(t3, value(γφ3) * lX, value(H)))
+    return (H, γφ3 * fast_log1p(emm1 * v), value(y) > 1, value(rt2), sx, ifelse(t3, value(γφ3) * lX, value(H)))
 end
 
 # t² = (σ·q)·q/φ² with q = n^(−7/6)·√c, z = −ε_c/(γφ³), E = e^z − 1, e^(−z), e^(−z) − 1, whether
@@ -192,7 +192,7 @@ end
 # w = y(1 − B + By)/(1 + By) of `_pbe_H`.
 @inline _pbe_w(y, B) = y * ((1 - B + B * y) / (1 + B * y))
 
-# combine(ε_c, H) from ε_c and the result (H, D, y > 1, 1/t², T3 left out, value of H) of
+# combine(ε_c, H) from ε_c and the result (H, D, y > 1, 1/t², y ≤ 1 and X > 1, value of H) of
 # `_pbe_H`; for `+`, D where y > 1.
 @inline _pbe_combine(combine, ε, (H, _, _, _, _, _)) = combine(ε, H)
 @inline _pbe_combine(::typeof(+), ε, (H, D, ylarge, _, _, _)) = ifelse(ylarge, D, ε + H)
@@ -263,7 +263,8 @@ end
 # n_r and μ are linear, so the remainder is formed directly. The term of H that depends on the
 # larger channel alone there is formed in that channel (`_pbe_c_t3`).
 @inline _energy_density(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy(f, ρ, σ, +)
-# The same at the default seed, the t-scale, not raised, with the flag `_pbe_c_raise_flag`.
+# The same at the default seed, the t-scale, not raised, with the flag `_pbe_c_raise_flag`, also
+# true at the points of the rule-4 split form.
 @inline _energy_density_default(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}) = _pbe_c_energy_flagged(f, ρ, σ, +, identity, Val(false))
 
 @inline _pbe_c_energy(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}, combine::C, adjust::A = identity) where {C, A} =
@@ -271,7 +272,7 @@ end
 
 # The energy, with the σ seed of `_pbe_c_sigma_seed` (`raise`) or the t-scale, and the flag
 # `_pbe_c_raise_flag` at the total density n_r of the raised channels and the D and 1/t² of
-# `_pbe_H`.
+# `_pbe_H`, or-ed with whether the point takes the rule-4 split form.
 @inline function _pbe_c_energy_flagged(f::PBECorrelation, ρ::Tuple{Taylor{N, K}, Taylor{N, K}}, σ::NTuple{3, Taylor{N, K}}, combine::C, adjust::A, raise::Val) where {N, K, C, A}
     thr = f.thresholds
     a = _raise(ρ[1], thr.density)
@@ -290,21 +291,33 @@ end
     z = variable(Val(3), Val(K), Val(2), ζ)
     g = variable(Val(3), Val(K), Val(3), value(gt), st)
     ε = adjust(_pw92_eps(f.pw, _seitz_radius(n), z, up₀, um₀, εζ))
-    # Rule 4 replaces the factor of the smaller channel; T3 of `_pbe_c_t3` is formed apart from H
-    # for the energy (`+`) only.
-    alarger = um₀ < εζ
-    rule4 = (combine isa typeof(+)) & (alarger | (up₀ < εζ))
-    h = _pbe_H(f, n, _pbe_phi(z, up₀, um₀, εζ), g, ε, rule4)
+    φ = _pbe_phi(z, up₀, um₀, εζ)
+    h = _pbe_H(f, n, φ, g, ε)
     w = _pbe_combine(combine, ε, h)
     μ = um₀ * a - up₀ * b
-    e = substitute(_pbe_c_mu_series(w, sn), (nr / sn, μ / sn, gt / st))
-    if h[5]
-        o = zero(nr)
-        e += _pbe_c_t3(f, ifelse(alarger, a + o, b + o), ifelse(alarger, b + o, a + o), gt, sn, st, ζ, up₀, um₀, εζ, adjust, alarger)
+    # Where rule 4 replaces the factor of the smaller channel and H takes the split form with
+    # y ≤ 1 and X > 1, the energy (`+`) at order K ≥ 1 is formed by `_pbe_c_rule4_split` instead.
+    # The default path (`raise`, Val(false)) has no branch: it flags the point, and the point is
+    # evaluated again by `_energy_density`.
+    alarger = um₀ < εζ
+    split = (combine isa typeof(+)) & (K >= 1) & (alarger | (up₀ < εζ)) & h[5]
+    if (raise isa Val{true}) && split
+        e, wv = _pbe_c_rule4_split(f, n, φ, g, ε, a, b, nr, μ, gt, sn, st, ζ, up₀, um₀, εζ, adjust, alarger)
+    else
+        e, wv = substitute(_pbe_c_mu_series(w, sn), (nr / sn, μ / sn, gt / st)), value(w)
     end
-    # The value of ε_c + H with T3 (only y ≤ 1 reaches `_pbe_c_t3`, where w is ε_c + H).
-    wv = ifelse(h[5], value(ε) + h[6], value(w))
-    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * wv), _pbe_c_raise_flag(Val(K), value(nr), value(h[2]), h[4])
+    return _with_value(e, (value(ρ[1]) + value(ρ[2])) * wv), _pbe_c_raise_flag(Val(K), value(nr), value(h[2]), h[4]) | split
+end
+
+# The series in the input variables and the value of n·(ε_c + H) of `_pbe_c_energy_flagged` where
+# its rule-4 split form applies, with H of `_pbe_H` without T3 and T3 of `_pbe_c_t3`. Not inlined:
+# the branch is rarely taken, and its body kept apart leaves the common path as it is.
+@noinline function _pbe_c_rule4_split(f::PBECorrelation, n, φ, g, ε, a, b, nr, μ, gt, sn, st, ζ, up, um, εζ, adjust::A, alarger::Bool) where {A}
+    h = _pbe_H(f, n, φ, g, ε, true)
+    e = substitute(_pbe_c_mu_series(ε + h[1], sn), (nr / sn, μ / sn, gt / st))
+    o = zero(nr)
+    e += _pbe_c_t3(f, ifelse(alarger, a + o, b + o), ifelse(alarger, b + o, a + o), gt, sn, st, ζ, up, um, εζ, adjust, alarger)
+    return e, value(ε) + h[6]
 end
 
 # T3 = n·γφ³·log(1 + 1/X), the term of the split form of `_pbe_H` (y ≤ 1, X > 1) that it leaves out
@@ -452,7 +465,9 @@ end
     return (s, s, st, st, st)
 end
 
-@inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= _pbe_c_raised_order(S)
+# From order 1 the polarized default path also flags the points of the rule-4 split form
+# (`_pbe_c_energy_flagged`), at every order.
+@inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= 1
 @inline _derivatives_default(f::PBECorrelation, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
 # The default path tests its own points (`_raise_flagged`): the flag of `_energy_density_default`
