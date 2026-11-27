@@ -160,9 +160,8 @@ end
 # itself overflows in Float32 where σ is near floatmax at n near 1, inside s²_max: its density
 # coefficients exceed its value by up to |C(−5/3, k)| (5/3 at order 1, 20/9 at order 2), while
 # a·b·c·σ, with a·b about 1/150 and |c| ≤ 4/3, stays below floatmax/100 there. The two terms of
-# c_αβ cancel
-# where P·(47 − 7δ)/9 is near 4/3, to −1/36 at n_α = n_β and δ → 0 (large n). Every term of S is
-# proportional to n_β or n_β² as n_β → 0 (E3), so nothing cancels there.
+# c_αβ cancel where P·(47 − 7δ)/9 is near 4/3, to −1/36 at n_α = n_β and δ → 0 (large n). Every
+# term of S is proportional to n_β or n_β² as n_β → 0 (E3), so nothing cancels there.
 #
 # Along the larger channel the derivatives of n·P = n_α·n_β/n are of the order of x_min², the
 # square of the smaller channel's fraction x_min = n_min/n, while those of each fraction x_σ are of

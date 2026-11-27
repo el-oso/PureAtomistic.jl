@@ -297,6 +297,82 @@
         end
         return worst
     end
+
+    # gga_c_pbe (E1)–(E3) as written, with rule 4 for φ, for a BigFloat `PBECorrelation`: the
+    # oracle of "PBE forms against the plain spec formulas".
+    struct PlainC <: PureXC.AbstractGGA{BigFloat}
+        f::PureXC.PBECorrelation{BigFloat}
+        thresholds::PureXC.Thresholds{BigFloat}
+    end
+    PureXC._seed_scales(p::PlainC, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._seed_scales(p::PlainC, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._cutoff(p::PlainC, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
+    function plain_H(f, n, φ, g, ε)
+        β, γ, B = f.β, f.γ, f.B
+        t2 = big(π) * g / (16 * φ^2 * (3 * big(π)^2 * n)^(1 // 3) * n^2)
+        A = β / γ / expm1(-ε / (γ * φ^3))
+        return γ * φ^3 * log1p(β / γ * t2 * (1 + B * A * t2) / (1 + A * t2 + B * A^2 * t2^2))
+    end
+    plain_rs(n) = (3 / (4 * big(π) * n))^(1 // 3)
+    function PureXC._energy_density(p::PlainC, ρ, σ)
+        t = p.f.thresholds
+        n, g = PureXC._raise(ρ, t.density), PureXC._raise(σ, t.sigma_floor)
+        ε = PureXC._pw92_eps(p.f.pw, plain_rs(n))
+        return n * (ε + plain_H(p.f, n, one(BigFloat), g, ε))
+    end
+    plain_pow23(x, εζ) = ifelse(PureXC.value(x) < εζ, zero(x) + εζ^(2 // 3), PureXC._raise(x, εζ)^(2 // 3))
+    function PureXC._energy_density(p::PlainC, ρ::Tuple, σ::Tuple)
+        t = p.f.thresholds
+        a, b = PureXC._raise(ρ[1], t.density), PureXC._raise(ρ[2], t.density)
+        g = PureXC._raise(PureXC._raise(σ[1], t.sigma_floor) + 2 * σ[2] + PureXC._raise(σ[3], t.sigma_floor), t.sigma_floor)
+        n = a + b
+        ζ = (a - b) / n
+        φ = (plain_pow23(1 + ζ, t.zeta) + plain_pow23(1 - ζ, t.zeta)) / 2
+        ε = PureXC._pw92_eps(p.f.pw, plain_rs(n), ζ, PureXC.value(1 + ζ), PureXC.value(1 - ζ), t.zeta)
+        w = ε + plain_H(p.f, n, φ, g, ε)
+        return PureXC._with_value(n * w, (PureXC.value(ρ[1]) + PureXC.value(ρ[2])) * PureXC.value(w))
+    end
+
+    # Whether polarized pbe_c (BigFloat) takes the rule-4 split form of `_pbe_H` (y ≤ 1, X > 1) at
+    # the point, where src forms n·γφ³·log(1 + 1/X) apart (`_pbe_c_t3`).
+    function t3_form(f, ρ, σ)
+        t = f.thresholds
+        a, b = max(ρ[1], t.density), max(ρ[2], t.density)
+        ζ, up, um = PureXC._zeta_parts(a, b)
+        min(up, um) < t.zeta || return false
+        n = a + b
+        ε = PureXC._pw92_eps(f.pw, PureXC._seitz_radius(n), ζ, up, um, t.zeta)
+        return PureXC._pbe_H(f, n, PureXC._pbe_phi(ζ, up, um, t.zeta), σ[1] + 2σ[2] + σ[3], ε, true)[5]
+    end
+
+    # The error at each point where rule 4 replaces the factor of the smaller channel, order 3, and
+    # whether the point takes the split form (`t3_form`): every entry of pbe_c against the plain
+    # formulas (`PlainC`) at `bits` bits, relative to the entry itself, in eps of 256-bit BigFloat,
+    # at full polarization in either channel and at a smaller channel of r·n above n_thr, for pbe_c
+    # in Float64 at n = 1e4, 1e30 and 1e70 (r = 1e-20) and in Float32 (ε_ζ = eps(Float32)) at n = 1e-6
+    # and 1 (r = 1e-9), at t² ∈ {0.75, 1e3, 1e10}. The plain form composes in (n, ζ), whose
+    # cancellations the extra bits absorb.
+    function rule4_plain_errors(bits)
+        K = 3
+        errs = Tuple{Float64, Bool}[]
+        for (f, ns, r) in ((pbe_c(), (1.0e4, 1.0e30, 1.0e70), 1.0e-20), (pbe_c(Float32), (1.0e-6, 1.0), 1.0e-9))
+            fb = exact_big(f)
+            plain = PlainC(fb, fb.thresholds)
+            for n in ns, t2 in (0.75, 1.0e3, 1.0e10), ρ in ((n, 0.0), (0.0, n), (n, r * n))
+                a, b = map(x -> max(big(x), fb.thresholds.density), ρ)
+                s = Float64(big(t2) * PureXC._pbe_t_scale(a + b, PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., fb.thresholds.zeta)) / 4)
+                x, y = map(big, ρ), big.((s, s, s))
+                want = setprecision(() -> U(plain, Val(K), x, y), BigFloat, bits)
+                got = U(fb, Val(K), x, y)
+                flat(o) = collect(Iterators.flatten(map(v -> v isa Tuple ? v : (v,), values(o))))
+                err = maximum(zip(flat(got), flat(want))) do (g, w)
+                    iszero(w) ? (iszero(g) ? 0.0 : Inf) : Float64(abs(g - w) / abs(w) / eps(BigFloat))
+                end
+                push!(errs, (err, t3_form(fb, x, y)))
+            end
+        end
+        return errs
+    end
 end
 
 # Oracle: the specs' Libxc 7.0.0 reference rows. Tolerance (a): 1e-6 relative, the user's floor;
@@ -915,20 +991,15 @@ end
 # BigFloat. Bound (c): 1e4, measured at most 975.
 @testitem "PBE forms against the plain spec formulas" setup = [PBEReference] begin
     using PureTaylor
-    using .PBEReference: exact_big, layout, normalizers, scales, error_eps, U
+    using .PBEReference: exact_big, layout, normalizers, scales, error_eps, U, PlainC, rule4_plain_errors
+    rs = PBEReference.plain_rs
     struct PlainX <: PureXC.AbstractGGA{BigFloat}
         f::PureXC.PBEExchange{BigFloat, BigFloat}
         thresholds::PureXC.Thresholds{BigFloat}
     end
-    struct PlainC <: PureXC.AbstractGGA{BigFloat}
-        f::PureXC.PBECorrelation{BigFloat}
-        thresholds::PureXC.Thresholds{BigFloat}
-    end
-    for P in (PlainX, PlainC)
-        @eval PureXC._seed_scales(p::$P, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
-        @eval PureXC._seed_scales(p::$P, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
-        @eval PureXC._cutoff(p::$P, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
-    end
+    PureXC._seed_scales(p::PlainX, k::Val, ρ::NTuple{2, T}, σ::NTuple{3, T}) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._seed_scales(p::PlainX, k::Val, ρ::T, σ::T) where {T} = PureXC._seed_scales(p.f, k, ρ, σ)
+    PureXC._cutoff(p::PlainX, ρ, σ) = PureXC._cutoff(p.f, ρ, σ)
     # gga_x_pbe (E2)–(E4).
     Fx(f, s2) = 1 + f.κ - f.κ / (1 + f.μ * s2 / f.κ)
     function PureXC._energy_density(p::PlainX, ρ, σ)
@@ -945,32 +1016,6 @@ end
     end
     PureXC._energy_density(p::PlainX, ρ::Tuple, σ::Tuple) =
         -(3 / big(4)) * cbrt(6 / big(π)) * (channel(p, ρ[1], σ[1]) + channel(p, ρ[2], σ[3]))
-    # gga_c_pbe (E1)–(E3), with rule 4 for φ.
-    function H(f, n, φ, g, ε)
-        β, γ, B = f.β, f.γ, f.B
-        t2 = big(π) * g / (16 * φ^2 * (3 * big(π)^2 * n)^(1 // 3) * n^2)
-        A = β / γ / expm1(-ε / (γ * φ^3))
-        return γ * φ^3 * log1p(β / γ * t2 * (1 + B * A * t2) / (1 + A * t2 + B * A^2 * t2^2))
-    end
-    rs(n) = (3 / (4 * big(π) * n))^(1 // 3)
-    function PureXC._energy_density(p::PlainC, ρ, σ)
-        t = p.f.thresholds
-        n, g = PureXC._raise(ρ, t.density), PureXC._raise(σ, t.sigma_floor)
-        ε = PureXC._pw92_eps(p.f.pw, rs(n))
-        return n * (ε + H(p.f, n, one(BigFloat), g, ε))
-    end
-    pow23(x, εζ) = ifelse(value(x) < εζ, zero(x) + εζ^(2 // 3), PureXC._raise(x, εζ)^(2 // 3))
-    function PureXC._energy_density(p::PlainC, ρ::Tuple, σ::Tuple)
-        t = p.f.thresholds
-        a, b = PureXC._raise(ρ[1], t.density), PureXC._raise(ρ[2], t.density)
-        g = PureXC._raise(PureXC._raise(σ[1], t.sigma_floor) + 2 * σ[2] + PureXC._raise(σ[3], t.sigma_floor), t.sigma_floor)
-        n = a + b
-        ζ = (a - b) / n
-        φ = (pow23(1 + ζ, t.zeta) + pow23(1 - ζ, t.zeta)) / 2
-        ε = PureXC._pw92_eps(p.f.pw, rs(n), ζ, value(1 + ζ), value(1 - ζ), t.zeta)
-        w = ε + H(p.f, n, φ, g, ε)
-        return PureXC._with_value(n * w, (value(ρ[1]) + value(ρ[2])) * value(w))
-    end
     K = 3
     worst = Ref(0.0)
     function compare(f, plain, ρ, σ)
@@ -1023,47 +1068,18 @@ end
     # Every reachable combination of the three regions is covered.
     @test regions == Set([(false, false, false), (false, false, true), (false, true, false), (false, true, true), (true, false, false), (true, false, true), (true, true, true)])
     @test 0 < worst[] <= 1.0e4
-    # Rule 4 with y ≤ 1 and X > 1, where src forms n·γφ³·log(1 + 1/X) apart (`_pbe_c_t3`): every
-    # entry against the plain formulas at 512 bits, relative to the entry itself, in eps of 256-bit
-    # BigFloat, at full polarization in either channel and at a smaller channel of r·n above n_thr,
-    # for pbe_c in Float64 at n = 1e4, 1e30 and 1e70 (r = 1e-20) and in Float32 (ε_ζ = eps(Float32))
-    # at n = 1e-6 and 1 (r = 1e-9), at the t² of the list where that form applies. The plain form
-    # composes in (n, ζ), whose cancellations 512 bits absorb: evaluated at 1024 bits, the largest
-    # error is the same. Bound (c): 5e3, measured at most 293.
-    worst4 = Ref(0.0)
-    function compare_entries(f, plain, ρ, σ)
-        want = setprecision(() -> U(plain, Val(K), map(big, ρ), map(big, σ)), BigFloat, 512)
-        got = U(exact_big(f), Val(K), map(big, ρ), map(big, σ))
-        flat(o) = collect(Iterators.flatten(map(v -> v isa Tuple ? v : (v,), values(o))))
-        err = maximum(zip(flat(got), flat(want))) do (g, w)
-            iszero(w) ? (iszero(g) ? 0.0 : Inf) : Float64(abs(g - w) / abs(w) / eps(BigFloat))
-        end
-        worst4[] = max(worst4[], err)
-        return err
+    # Rule 4: every entry against the plain formulas at 512 bits (`rule4_plain_errors`), at the
+    # points of the split form (y ≤ 1 and X > 1), where src forms n·γφ³·log(1 + 1/X) apart
+    # (`_pbe_c_t3`), and at the others. Bound (c), measured by `test/scans/pbe_c_rule4_plain.jl`
+    # (the same at 512 and 1024 bits): split form 5e3, measured at most 293; otherwise 1e3,
+    # measured at most 54.7.
+    res = rule4_plain_errors(512)
+    @test count(last, res) == 24
+    @test length(res) == 45
+    for (e, split) in res
+        @test e <= (split ? 5.0e3 : 1.0e3)
     end
-    function t3_form(f, ρ, σ)
-        t = f.thresholds
-        a, b = max(ρ[1], t.density), max(ρ[2], t.density)
-        ζ, up, um = PureXC._zeta_parts(a, b)
-        min(up, um) < t.zeta || return false
-        n = a + b
-        ε = PureXC._pw92_eps(f.pw, PureXC._seitz_radius(n), ζ, up, um, t.zeta)
-        return PureXC._pbe_H(f, n, PureXC._pbe_phi(ζ, up, um, t.zeta), σ[1] + 2σ[2] + σ[3], ε, true)[5]
-    end
-    nt3 = Ref(0)
-    for (f, ns, r) in ((pbe_c(), (1.0e4, 1.0e30, 1.0e70), 1.0e-20), (pbe_c(Float32), (1.0e-6, 1.0), 1.0e-9))
-        fb = exact_big(f)
-        plain = PlainC(fb, fb.thresholds)
-        for n in ns, t2 in (0.75, 1.0e3, 1.0e10), ρ in ((n, 0.0), (0.0, n), (n, r * n))
-            a, b = map(x -> max(big(x), fb.thresholds.density), ρ)
-            s = Float64(big(t2) * PureXC._pbe_t_scale(a + b, PureXC._pbe_phi(PureXC._zeta_parts(a, b)..., fb.thresholds.zeta)) / 4)
-            t3_form(fb, map(big, ρ), big.((s, s, s))) || continue
-            nt3[] += 1
-            @test compare_entries(f, plain, ρ, (s, s, s)) <= 5.0e3
-        end
-    end
-    @test nt3[] == 24
-    @test 0 < worst4[] <= 5.0e3
+    @test 0 < maximum(first, res)
 end
 
 # The normalized derivatives ℓ_k = L⁽ᵏ⁾(x)/k! of L(x) = log(1 + x)/x (`_log1p_ratio_coefficients`,
@@ -1170,8 +1186,9 @@ end
     # than its terms. Composed in (n, μ), μ = n·(ζ − ζ₀), the part homogeneous of degree 1 in the
     # channels has no mixed term (x3b); at x3 the term n·γφ³·log(1 + 1/X), which depends on the
     # larger channel alone up to small corrections, is expanded with that channel as a variable
-    # (`_pbe_c_t3`), since v3rho2sigma[4] is about 2e11 times smaller than [1]. Mirrored: x3m.
+    # (`_pbe_c_t3`), since v3rho2sigma[4] is more than 1e11 times smaller than [1]. Mirrored: x3m.
     x3 = ((1.0e70, 0.0), (2.1384073882139547e174, 0.0, 0.0))
+    @test abs(exact_entry(f, Val(3), x3, :v3rho2sigma, 1)) > 1.0e11 * abs(exact_entry(f, Val(3), x3, :v3rho2sigma, 4))
     @test entries_ok(f, Val(3), x3...)
     @test agrees(1.278e-267, exact_entry(f, Val(3), x3, :v3rho2sigma, 4), 4)
     x3m = ((0.0, 1.0e70), (0.0, 0.0, 2.1384073882139547e174))
@@ -1244,10 +1261,12 @@ end
 end
 
 # Per-entry accuracy of polarized pbe_c over the fraction of the smaller channel, x_min = r for
-# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0 and t² = 1,
-# orders 1 to 4: Float64 at n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12).
-# Points outside the domain are skipped. Oracle and bounds of `entries_ok`: `exact_spec` at 512 bits,
-# 1e-6 relative in Float64 and `float32_bound` in Float32.
+# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0, at t² = 1 and
+# at s² = 1 (each σ_σσ at s_σ² = 1, the convention of pbe_x in `gradient`; t² grows with it as
+# n^(1/3)), orders 1 to 4: Float64 at
+# n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12). Points outside the domain
+# are skipped. Oracle and bounds of `entries_ok`: `exact_spec` at 512 bits, 1e-6 relative in Float64
+# and `float32_bound` in Float32.
 @testitem "pbe_c per entry over the minority fraction" setup = [PBEReference, PerEntry] begin
     using .PBEReference: gradient
     using .PerEntry: entries_ok
@@ -1257,9 +1276,9 @@ end
         f = pbe_c(T)
         for n in grid(T), j in 1:30, K in 1:4
             r = T(10.0^-j)
-            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), g in (big(0), big(1))
-                σ = gradient(f, T, ρ, g)
-                PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
+            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), (h, g) in ((f, big(0)), (f, big(1)), (pbe_x(T), big(1)))
+                σ = gradient(h, T, ρ, g)
+                all(isfinite, σ) && PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
                 @test entries_ok(f, Val(K), ρ, σ)
             end
         end
