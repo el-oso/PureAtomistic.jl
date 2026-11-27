@@ -151,11 +151,26 @@ end
 # substituted, as one coefficient per σ component:
 #     S = c_αα·σ_αα + c_αβ·σ_αβ + c_ββ·σ_ββ,   c_αβ = P·(47 − 7δ)/9 − 4/3,
 #     c_αα = P·[(1 − 3δ)/9 − (δ − 11)/9·x_α] − x_β²,   c_ββ = P·[(1 − 3δ)/9 − (δ − 11)/9·x_β] − x_α²,
-# each σ component multiplied by W first. The terms of the bracket as written exceed S by up to the
-# factor (47/18)/((3 + 7δ)/72) (at n_α = n_β), and overflow where W·σ is within that factor of
-# floatmax; the coefficients c are formed from P, δ and x_σ alone. The two terms of c_αβ cancel
+# each c carrying the factor a·b, and the sum multiplied by W: W·(a·b·S). The terms of the bracket
+# as written exceed S by up to the factor (47/18)/((3 + 7δ)/72) (at n_α = n_β), and overflow where
+# W·σ is within that factor of floatmax; the coefficients c are formed from P, δ and x_σ alone. W·σ
+# itself overflows in Float32 where σ is near floatmax at n near 1, inside s²_max: its density
+# coefficients exceed its value by up to |C(−5/3, k)| (5/3 at order 1, 20/9 at order 2), while
+# a·b·c·σ, with a·b about 1/150 and |c| ≤ 4/3, stays below floatmax/100 there. The two terms of
+# c_αβ cancel
 # where P·(47 − 7δ)/9 is near 4/3, to −1/36 at n_α = n_β and δ → 0 (large n). Every term of S is
-# proportional to n_β or n_β² as n_β → 0 (E3), so nothing cancels there. Rule 2: each channel is raised to n_thr
+# proportional to n_β or n_β² as n_β → 0 (E3), so nothing cancels there.
+#
+# Along the larger channel the derivatives of n·P = n_α·n_β/n are of the order of x_min², the
+# square of the smaller channel's fraction x_min = n_min/n, while those of each fraction x_σ are of
+# order x_min; formed from n_α/n and n_β/n, they would be differences of terms of order x_min. So
+# the fraction of the smaller channel is formed as its quotient x_min, that of the larger as
+# 1 − x_min, and n·P as n_min·(1 − x_min) (`_lyp_fractions`): along the larger channel the
+# coefficients of x_min come from the quotient recurrence and those of 1 − x_min are theirs
+# negated, so no coefficient of n·P, P or x_σ is a difference of nearly equal terms. This covers
+# −4a·i·n·P and (n·q)·P·(x_α^(8/3) + x_β^(8/3)) of (E1), and P and x_σ in S.
+#
+# Rule 2: each channel is raised to n_thr
 # and the derivatives are those of the energy at the raised channels, n_r·ε; the value is n·ε with
 # the caller's n. Rule 3: σ_αα and σ_ββ are raised to the floor and σ_αβ is used as given.
 @inline function _energy_density(f::LYPCorrelation, ρ::Tuple, σ::Tuple)
@@ -175,28 +190,38 @@ end
     sab = σ[2]
     sbb = _raise(σ[3], thr.sigma_floor)
     n = na + nb
-    xa = na / n
-    xb = nb / n
+    xa, xb, nP = _lyp_fractions(na, nb, n)
     P = xa * xb
     m = fast_invcbrt(n)
     i, δ = _lyp_aux(f, m)
     X, q, W = _lyp_exponential(f, n, m)
     c1 = (1 - 3 * δ) / 9
     c2 = (δ - 11) / 9
-    caa = P * (c1 - c2 * xa) - xb * xb
-    cab = P * (47 - 7 * δ) / 9 - convert(R, 4) / 3
-    cbb = P * (c1 - c2 * xb) - xa * xa
-    WS = caa * (W * saa) + cab * (W * sab) + cbb * (W * sbb)
-    ai = f.a * i
-    Y = (ai * f.b) * (_lyp_cf2(R) * (n * q) * P * _lyp_pow83s(both, beta, xa, xb) + WS)
-    return -(4 * ai * n * P) - X * Y, n
+    ab = f.a * f.b
+    caa = ab * (P * (c1 - c2 * xa) - xb * xb)
+    cab = ab * (P * (47 - 7 * δ) / 9 - convert(R, 4) / 3)
+    cbb = ab * (P * (c1 - c2 * xb) - xa * xa)
+    WS = W * (caa * saa + cab * sab + cbb * sbb)
+    Y = i * ((_lyp_cf2(R) * q) * ab * nP * _lyp_pow83s(both, beta, xa, xb) + WS)
+    return -(4 * (f.a * i) * nP) - X * Y, n
+end
+
+# (x_α, x_β, n·P) of (E1) at the channels n_α, n_β and their total n: x_min = n_min/n for the
+# smaller channel (n_β where value(n_α) ≥ value(n_β), otherwise n_α), 1 − x_min for the larger,
+# and n·P = n_min·(1 − x_min) (see `_energy_density`).
+@inline function _lyp_fractions(na, nb, n)
+    larger_a = value(na) >= value(nb)
+    nmin = ifelse(larger_a, nb, na)
+    xmin = nmin / n
+    xmax = 1 - xmin
+    return ifelse(larger_a, xmax, xmin), ifelse(larger_a, xmin, xmax), nmin * xmax
 end
 
 @inline _lyp_pow83s(::Val{true}, beta, xa, xb) = _pow83(xa) + _pow83(xb)
 @inline _lyp_pow83s(::Val{false}, beta, xa, xb) = _pow83(ifelse(beta, xa, xb))
 
 # The brace term of the smaller channel σ (n_β where `beta`),
-# −X·a·b·i·2^(11/3)·C_F·(n·q)·P·x_σ^(8/3) of (E1) with X, q and i as in `_lyp_polarized`, as (t, E)
+# −X·a·b·i·2^(11/3)·C_F·(n·q)·P·x_σ^(8/3) of (E1) with X, q, i and n·P as in `_lyp_polarized`, as (t, E)
 # with the term equal to t·2^E. x_σ^(8/3) is formed as (x_σ·2^(−3j))^(8/3)·2^(8j), j = (e − 1) ÷ 3
 # (truncated toward zero) with e the exponent of `frexp` (x_σ ∈ [2^(e−1), 2^e)), which leaves
 # x_σ·2^(−3j) in [2^(−2), 2) for x_σ ≤ 1, so that the series t has a value near that of n_σ·x_σ times the other
@@ -208,17 +233,14 @@ end
     na = _raise(ρ[1], thr.density)
     nb = _raise(ρ[2], thr.density)
     n = na + nb
-    xa = na / n
-    xb = nb / n
-    P = xa * xb
+    xa, xb, nP = _lyp_fractions(na, nb, n)
     m = fast_invcbrt(n)
     i, _ = _lyp_aux(f, m)
     X, q, _ = _lyp_exponential(f, n, m)
     x = ifelse(beta, xb, xa)
     j = (frexp(value(x))[2] - 1) ÷ 3
     M = _pow83(x * ldexp(one(R), -3 * j))
-    ai = f.a * i
-    return -(X * ((ai * f.b) * (_lyp_cf2(R) * (n * q) * P * M))), 8 * j
+    return -(X * (i * ((_lyp_cf2(R) * q) * (f.a * f.b) * nP * M))), 8 * j
 end
 
 # The energy e_r at the raised channels with the value n·ε, ε = e_r/n_r, for the caller's total n:
