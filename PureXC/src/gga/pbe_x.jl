@@ -98,12 +98,18 @@ end
     return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _pbe_x_term(f, n, g, _pbe_x_c3(R))
 end
 
-# (E4): e = −(3/4)(6/π)^(1/3) Σ_σ n_σ^(4/3) F_x(s_σ), channel by channel; σ_αβ does not enter.
+# (E4): e = −(3/4)(6/π)^(1/3) Σ_σ n_σ^(4/3) F_x(s_σ), channel by channel; σ_αβ does not enter. It
+# serves a functional whose parameters are series (`energy_density`); the derivatives in the inputs
+# are formed channel by channel (`_pbe_x_polarized`).
 @inline function _energy_density(f::PBEExchange, ρ::Tuple, σ::Tuple)
-    R = typeof(value(ρ[1]))
-    c = _pbe_x_c6(R)
-    channels = _pbe_x_channel(f, ρ[1], σ[1], c) + _pbe_x_channel(f, ρ[2], σ[3], c)
-    return -(convert(R, 3) / 4 * cbrt(6 / convert(R, π))) * channels
+    c = _pbe_x_c6(typeof(value(ρ[1])))
+    return _pbe_x_scaled(_pbe_x_channel(f, ρ[1], σ[1], c) + _pbe_x_channel(f, ρ[2], σ[3], c))
+end
+
+# −(3/4)(6/π)^(1/3)·c, the prefactor of (E4) applied to the sum of the channel terms c.
+@inline function _pbe_x_scaled(c)
+    R = typeof(value(c))
+    return -(convert(R, 3) / 4 * cbrt(6 / convert(R, π))) * c
 end
 
 # n_σ^(4/3) F_x(s_σ), or zero for n_σ ≤ n_thr (rule 2), with σ_σσ raised to the floor (rule 3). The
@@ -118,6 +124,80 @@ end
 @inline function _seed_scales(f::PBEExchange, k::Val, ρ::R, σ::R) where {R}
     s = _exchange_seed_scales(f, k, ρ, σ)
     return (s[1], _pbe_x_sigma_seed(f, k, ρ, σ, s[2], _pbe_x_c3(R)))
+end
+
+# Polarized derivatives. Each channel's term of (E4) depends on that channel's density and σ_σσ
+# alone, so it is formed as a series in those two variables (`_pbe_x_seeded`, `_pbe_x_channel`);
+# the series of e over the five inputs is their sum, each embedded at its own two variables
+# (`_pbe_x_embed`), so every derivative that mixes the channels or involves σ_αβ is zero.
+@inline function _derivatives_at(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    x = _pbe_x_inputs(f, ρ, σ)
+    return _pbe_x_polarized(f, k, x, _seed_scales(f, k, (x[1], x[2]), (x[3], x[4], x[5])))
+end
+
+@inline function _derivatives_default(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    x = _pbe_x_inputs(f, ρ, σ)
+    return _pbe_x_polarized(f, k, x, _default_seed_scales(f, k, (x[1], x[2]), (x[3], x[4], x[5]))), false
+end
+
+@inline function _pbe_x_inputs(f::PBEExchange, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    R = _result_type(f, ρ, σ)
+    return (convert(R, ρ[1]), convert(R, ρ[2]), convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+end
+
+# The outputs at the inputs x = (ρα, ρβ, σαα, σαβ, σββ) with the seeds s. Both channels are
+# evaluated at every point, and a channel at or below n_thr is zero (`_pbe_x_channel`, rule 2). At
+# orders 0 and 1 the series of e over the five variables is differentiated. From order 2 each
+# channel's series is differentiated in its own two variables and the two are merged
+# (`_pbe_x_merge`), which leaves out the coefficients of the five-variable series that are zero.
+@inline function _pbe_x_polarized(f::PBEExchange, ::Val{K}, x::NTuple{5, R}, s::NTuple{5, R}) where {K, R}
+    K <= 1 && return _derived(f, Val(K), Val(2), Val(3), x, s, _pbe_x_pair(f, Val(K), x, s))
+    c = _pbe_x_c6(R)
+    a = _pbe_x_seeded(Val(K), x[1], x[3], s[1], s[3])
+    b = _pbe_x_seeded(Val(K), x[2], x[5], s[2], s[5])
+    da = derivatives(_pbe_x_scaled(_pbe_x_channel(f, a[1], a[2], c)), (inv(s[1]), inv(s[3])))
+    db = derivatives(_pbe_x_scaled(_pbe_x_channel(f, b[1], b[2], c)), (inv(s[2]), inv(s[5])))
+    d = _pbe_x_merge(Val(K), da, db)
+    cut = _cutoff(f, (x[1], x[2]), (x[3], x[4], x[5]))
+    return _outputs(Val(K), Val(2), Val(3), ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
+end
+
+# The derivatives over the five variables from those of the α channel (a, over (ρα, σαα)) and the β
+# channel (b, over (ρβ, σββ)), in `multi_indices(Val(5), Val(K))` order.
+@generated function _pbe_x_merge(::Val{K}, a::Tuple, b::Tuple) where {K}
+    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(2), Val(K))))
+    terms = map(PureTaylor.multi_indices(Val(5), Val(K))) do α
+        if all(iszero, α)
+            :(a[$(pos[(0, 0)])] + b[$(pos[(0, 0)])])
+        elseif α[2] == α[4] == α[5] == 0
+            :(a[$(pos[(α[1], α[3])])])
+        elseif α[1] == α[3] == α[4] == 0
+            :(b[$(pos[(α[2], α[5])])])
+        else
+            :(zero(a[1]))
+        end
+    end
+    return Expr(:tuple, terms...)
+end
+
+# e of (E4) as a series in the five variables, from both channels.
+@inline function _pbe_x_pair(f::PBEExchange, ::Val{K}, x::NTuple{5, R}, s::NTuple{5, R}) where {K, R}
+    c = _pbe_x_c6(R)
+    a = _pbe_x_seeded(Val(K), x[1], x[3], s[1], s[3])
+    b = _pbe_x_seeded(Val(K), x[2], x[5], s[2], s[5])
+    return _pbe_x_scaled(_pbe_x_embed(Val(1), Val(3), _pbe_x_channel(f, a[1], a[2], c)) + _pbe_x_embed(Val(2), Val(5), _pbe_x_channel(f, b[1], b[2], c)))
+end
+
+# A channel's density n and σ_σσ as the two variables of a series, seeded with the scales sn and sg.
+@inline _pbe_x_seeded(::Val{K}, n::R, σσ::R, sn::R, sg::R) where {K, R} = _seed(Val(K), (n, σσ), (sn, sg))
+
+# The series `a` in two variables as a series in five, its variables 1 and 2 at the variables i and j
+# (i < j). The stored coefficients are the same: for multi-indices supported on two variables, the
+# graded descending lexicographic order of PureTaylor is the same in either frame.
+@generated function _pbe_x_embed(::Val{i}, ::Val{j}, a::Taylor{2, K, M, T, L}) where {i, j, K, M, T, L}
+    i < j || error("PureXC: _pbe_x_embed needs i < j")
+    M5 = (isodd(M) ? 1 << (i - 1) : 0) | (isodd(M >> 1) ? 1 << (j - 1) : 0)
+    return :(Taylor{5, K, $M5, T, L}(a.c))
 end
 
 # A channel at or below n_thr is discarded (`_pbe_x_channel`), so its σ seed is the default.

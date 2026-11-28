@@ -387,7 +387,7 @@ end
             a = 1 + (b << s)
             for j in a:min(a + (1 << s) - 1, n)
                 x = _dense_inputs(px, (ρ, σ...), j)
-                _any_seeds_raised(fs, k, x...) && _store_all_dense!(po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
+                _any_seeds_raised(fs, k, x...) && _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
             end
         end
     end
@@ -403,7 +403,7 @@ end
         @simd ivdep for j in Base.OneTo(n)
             x = _dense_inputs(px, (ρ, σ...), j)
             r, flag = _point_derivatives(fs, fe, k, x...)
-            _store_all_dense!(po, _outputs_in(R, r), j)
+            _store_all_dense!(fe, po, _outputs_in(R, r), j)
             raised |= flag | _point_raised(test, fs, k, x...)
         end
     end
@@ -425,7 +425,7 @@ end
             @simd ivdep for j in (1 + (b << s)):min((b + 1) << s, n)
                 x = _dense_inputs(px, (ρ, σ...), j)
                 r, flag = _point_derivatives(fs, fe, k, x...)
-                _store_all_dense!(po, _outputs_in(R, r), j)
+                _store_all_dense!(fe, po, _outputs_in(R, r), j)
                 raised |= flag | _point_raised(Val(true), fs, k, x...)
             end
             mask |= UInt64(raised) << b
@@ -625,6 +625,27 @@ end
 
 @generated function _store_all_dense!(p::Tuple, r::NamedTuple{names}, j) where {names}
     return Expr(:block, Expr(:meta, :inline), (:(_store_dense!(p[$i], r.$(names[i]), j)) for i in eachindex(names))..., :(return nothing))
+end
+
+# The stores of `_store_all_dense!` for the loop functional fe. For `PBEExchange` they go round robin
+# over the fields (component t of every field before component t + 1 of any): its polarized outputs
+# from order 2 hold runs of constant zeros, which stored field by field LLVM merges into a memset
+# that keeps the point loop from vectorizing.
+@inline _store_all_dense!(fe, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)
+@inline _store_all_dense!(::PBEExchange, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)
+
+@generated function _store_round_robin_dense!(p::Tuple, r::NamedTuple{names, V}, j) where {names, V}
+    nc(T) = T <: Tuple ? fieldcount(T) : 0
+    stores = Expr[]
+    for t in 0:maximum(i -> nc(fieldtype(V, i)), eachindex(names); init = 0), i in eachindex(names)
+        c = nc(fieldtype(V, i))
+        if c == 0
+            t == 0 && push!(stores, :(unsafe_store!(p[$i], r.$(names[i]), j)))
+        elseif 1 <= t <= c
+            push!(stores, :(unsafe_store!(p[$i], r.$(names[i])[$t], $c * (j - 1) + $t)))
+        end
+    end
+    return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
 end
 
 """

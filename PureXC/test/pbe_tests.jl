@@ -425,6 +425,32 @@ end
         # channel raised to n_thr), and the α channel is the same computation at all three points.
         @test iszero(r.vrho[2]) && iszero(r.vsigma[3])
         @test r == ref
+        # Exact: the β channel alone is the same computation as the α channel alone, so every field
+        # is that of `ref` with α and β exchanged (in v2sigma2, the σ pairs (αα, αα) … (ββ, ββ) in
+        # the order 6, 5, 3, 4, 2, 1).
+        m = xc_derivatives(f, Val(3), (ρβ, 0.01), (0.0, 0.0, 1.0e-3))
+        @test m.e == ref.e
+        @test m.vrho == reverse(ref.vrho) && m.vsigma == reverse(ref.vsigma)
+        @test m.v2rho2 == reverse(ref.v2rho2) && m.v2rhosigma == reverse(ref.v2rhosigma)
+        @test m.v2sigma2 == ref.v2sigma2[[6, 5, 3, 4, 2, 1]]
+    end
+    # Exact: both channels at or below n_thr with a sum at or above it leave every output zero, at
+    # order 1 (one series in the five variables) and order 3 (each channel's derivatives, merged).
+    for K in (1, 3), ρ in ((1.0e-15, 5.0e-16), (5.0e-16, 1.0e-15), (1.0e-15, 1.0e-15))
+        @test all(x -> all(iszero, x), values(xc_derivatives(f, Val(K), ρ, (1.0e-3, 0.0, 1.0e-3))))
+    end
+end
+
+# (E4) is a sum of one term per channel, each in that channel's density and σ_σσ alone.
+@testitem "pbe_x polarized entries that couple the channels are zero" begin
+    # Exact: every derivative that mixes the channels or involves σ_αβ is zero by construction.
+    for T in (Float64, Float32), K in 1:4
+        r = xc_derivatives(pbe_x(T), Val(K), T.((0.3, 0.1)), T.((0.02, 0.005, 0.01)))
+        @test iszero(r.vsigma[2])
+        K >= 2 || continue
+        @test iszero(r.v2rho2[2])
+        @test all(iszero, r.v2rhosigma[[2, 3, 4, 5]])
+        @test all(iszero, r.v2sigma2[[2, 3, 4, 5]])
     end
 end
 

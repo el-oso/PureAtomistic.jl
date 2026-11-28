@@ -218,8 +218,8 @@ expect = "reference values of the PBE functionals"
 [[mutation]]
 name = "pbe-x-prefactor-polarized"
 file = "src/gga/pbe_x.jl"
-find = 'cbrt(6 / convert(R, π))) * channels'
-replace = 'cbrt(5 / convert(R, π))) * channels'
+find = 'cbrt(6 / convert(R, π))) * c'
+replace = 'cbrt(5 / convert(R, π))) * c'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
@@ -323,6 +323,40 @@ file = "src/gga/pbe_x.jl"
 find = 'ifelse(value(ρσ) <= thr.density, zero(t), t)'
 replace = 'ifelse(value(ρσ) < thr.density, zero(t), t)'
 expect = "pbe_x cut-off and per-channel rule"
+
+# The polarized derivatives: up to order 1 each channel's series embedded at its own two of the five
+# variables, from order 2 each channel's derivatives merged into the five-variable layout.
+
+[[mutation]]
+name = "pbe-x-merge-beta-index"
+file = "src/gga/pbe_x.jl"
+find = ':(b[$(pos[(α[2], α[5])])])'
+replace = ':(b[$(pos[(α[5], α[2])])])'
+expect = "pbe_x cut-off and per-channel rule"
+
+[[mutation]]
+name = "pbe-x-merge-mixed"
+file = "src/gga/pbe_x.jl"
+find = 'elseif α[1] == α[3] == α[4] == 0'
+replace = 'elseif α[1] == α[3] == 0'
+expect = "pbe_x polarized entries that couple the channels are zero"
+
+# The dense stores of pbe_x go round robin over the fields; stored field by field, the polarized
+# order-2 loop does not vectorize.
+
+[[mutation]]
+name = "pbe-x-dense-store-order"
+file = "src/array.jl"
+find = '_store_all_dense!(::PBEExchange, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)'
+replace = '_store_all_dense!(::PBEExchange, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)'
+expect = "array loop vectorizes"
+
+[[mutation]]
+name = "pbe-x-embed-mask"
+file = "src/gga/pbe_x.jl"
+find = '| (isodd(M >> 1) ? 1 << (j - 1) : 0)'
+replace = '| (isodd(M >> 1) ? 1 << (j - 2) : 0)'
+expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-domain-channel-restricted"
