@@ -207,26 +207,319 @@
         return entrywise((a, b) -> a == b ? 0.0 : Float64(abs(a - b) / abs(b)), stored, spec)
     end
 
+    flat(field) = field isa Tuple ? field : (field,)
+
+    # Truncated multivariate polynomials in BigFloat, a Dict from the multi-index to the
+    # coefficient, of total degree at most K; the terms of a chain rule are their products.
+    const Poly{N} = Dict{NTuple{N, Int}, BigFloat}
+    pconst(N, v) = Poly{N}(ntuple(_ -> 0, N) => big(v))
+    pvar(N, i) = Poly{N}(ntuple(j -> Int(j == i), N) => big(1))
+    pscale(a::Poly{N}, s) where {N} = Poly{N}(k => s * v for (k, v) in a)
+    pabs(a::Poly{N}) where {N} = Poly{N}(k => abs(v) for (k, v) in a)
+    function padd(a::Poly{N}, b::Poly{N}) where {N}
+        c = copy(a)
+        for (k, v) in b
+            c[k] = get(c, k, big(0)) + v
+        end
+        return c
+    end
+    function pmul(a::Poly{N}, b::Poly{N}, K) where {N}
+        c = Poly{N}()
+        for (i, u) in a, (j, v) in b
+            k = i .+ j
+            sum(k) <= K && (c[k] = get(c, k, big(0)) + u * v)
+        end
+        return c
+    end
+    # Σ_β c_β·∏ᵢ yᵢ^βᵢ to degree K, each yᵢ a polynomial without a constant term.
+    function compose(c::Poly{M}, ys::NTuple{M, Poly{N}}, K) where {M, N}
+        out = Poly{N}()
+        powers = Dict{Tuple{Int, Int}, Poly{N}}()
+        pw(i, e) = get!(() -> e == 0 ? pconst(N, 1) : pmul(pw(i, e - 1), ys[i], K), powers, (i, e))
+        for (β, v) in c
+            t = pconst(N, v)
+            for i in 1:M
+                t = pmul(t, pw(i, β[i]), K)
+            end
+            out = padd(out, t)
+        end
+        return out
+    end
+
+    # The normalized Taylor coefficients of `exact_spec(f)` at order K, by multi-index, with the
+    # layout and the exact outputs.
+    function coefficients(f, ::Val{K}, x) where {K}
+        want = exact_at(exact_spec, f, Val(K), x, 512)
+        nσ = length(x) == 2 ? nvars(x[2]) : 0
+        lay = make_layout(nvars(x[1]), nσ, K)
+        c = Poly{nvars(x[1]) + nσ}()
+        for (αs, field) in zip(lay, values(want)), (α, v) in zip(αs, flat(field))
+            c[α] = v / prod(a -> factorial(big(a)), α)
+        end
+        return c, lay, want
+    end
+
+    """
+        chain_nzeta(f, Val(K), ρ[, σ])
+
+    For each entry of a polarized point, the cancellation ratio κ_nζ = Σ|terms|/|entry| of the
+    chain rule from e(n, ζ, σ) to e(n_α, n_β, σ), n = n_α + n_β and ζ = (n_α − n_β)/n of the
+    channels raised to n_thr: for v2rho2_αα, say, the terms are E_nn, 2E_nζ ζ_α, E_ζζ ζ_α² and
+    E_ζ ζ_αα. The Taylor polynomial of E is that of `exact_spec(f)` in the density variables
+    composed with n_α(n, ζ) and n_β(n, ζ); Σ|terms| is its composition back with every coefficient
+    replaced by its absolute value. 1 at a restricted point and at an entry whose exact value is 0.
+    """
+    function chain_nzeta(f, k::Val{K}, x...) where {K}
+        c, lay, want = coefficients(f, k, x)
+        ρ = x[1]
+        ρ isa Tuple || return map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, want)
+        N = length(first(keys(c)))
+        t = big(f.thresholds.density)
+        a, b = max(big(ρ[1]), t), max(big(ρ[2]), t)
+        n = a + b
+        ζ = (a - b) / n
+        dn, dζ, dndζ = pvar(N, 1), pvar(N, 2), pmul(pvar(N, 1), pvar(N, 2), K)
+        others = ntuple(i -> pvar(N, i + 2), N - 2)
+        # n_α − a = (dn(1 + ζ) + n dζ + dn dζ)/2 and n_β − b = (dn(1 − ζ) − n dζ − dn dζ)/2.
+        hα = pscale(padd(padd(pscale(dn, 1 + ζ), pscale(dζ, n)), dndζ), big(1) / 2)
+        hβ = pscale(padd(padd(pscale(dn, 1 - ζ), pscale(dζ, -n)), pscale(dndζ, -1)), big(1) / 2)
+        E = compose(c, (hα, hβ, others...), K)
+        # δn = h_α + h_β and δζ = (a − b + h_α − h_β)/(n + δn) − ζ, by the geometric series of 1/(n + δn).
+        δn = padd(pvar(N, 1), pvar(N, 2))
+        q, geometric = pconst(N, 1), pconst(N, 1)
+        for _ in 1:K
+            q = pmul(q, pscale(δn, -1 / n), K)
+            geometric = padd(geometric, q)
+        end
+        δζ = padd(pscale(pmul(padd(pconst(N, a - b), padd(pvar(N, 1), pscale(pvar(N, 2), -1))), geometric, K), 1 / n), pconst(N, -ζ))
+        delete!(δζ, ntuple(_ -> 0, N))
+        terms = compose(pabs(E), (δn, pabs(δζ), others...), K)
+        vals = Float64[]
+        for αs in lay, α in αs
+            v = get(c, α, big(0))
+            push!(vals, iszero(v) ? 1.0 : Float64(get(terms, α, big(0)) / abs(v)))
+        end
+        return relayout(want, vals)
+    end
+
+    # (|a| + |b|)/|a − b|, the cancellation ratio of the difference a − b.
+    difference_ratio(a, b) = Float64((abs(a) + abs(b)) / abs(a - b))
+
+    # The total density of a point with the channels raised to n_thr, in BigFloat.
+    raised_total(f, ρ::Real) = max(big(ρ), big(f.thresholds.density))
+    raised_total(f, ρ::Tuple) = sum(r -> max(big(r), big(f.thresholds.density)), ρ)
+
+    # The cancellation ratio (|ε_P| + |ε_F|)/|ε_F − ε_P| of the difference ε_F − ε_P of (E4) of
+    # `lda/lda_c_pw.md`, `lda/lda_c_vwn.md` and `lda/lda_c_vwn_rpa.md`, at the Seitz
+    # radius of the raised total density, with the parameters of `exact_spec(f)`; 1 restricted,
+    # where ε_c is ε_P alone.
+    eps_difference(f, ρ::Real) = 1.0
+    function eps_difference(f::PureXC.PW92Correlation, ρ::Tuple)
+        g = exact_spec(f)
+        return setprecision(BigFloat, 512) do
+            rs = PureXC._seitz_radius(raised_total(f, ρ))
+            difference_ratio(PureXC._pw92_G(rs, sqrt(rs), g.params[1]), PureXC._pw92_G(rs, sqrt(rs), g.params[2]))
+        end
+    end
+    function eps_difference(f::Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation}, ρ::Tuple)
+        g = exact_spec(f)
+        return setprecision(BigFloat, 512) do
+            x = sqrt(PureXC._seitz_radius(raised_total(f, ρ)))
+            difference_ratio(PureXC._vwn_G(x, g.sets[1]), PureXC._vwn_G(x, g.sets[2]))
+        end
+    end
+
+    # x = r_s^(1/2) of (E1) of VWN at the raised total density: G of (E1) is the remainder of the
+    # terms −b/x of its first logarithm and +b/x of its arctangent, of order 1/x² at large x, so its
+    # rounding is amplified by about x.
+    vwn_x(f, ρ) = setprecision(() -> Float64(sqrt(PureXC._seitz_radius(raised_total(f, ρ)))), BigFloat, 512)
+
+    """
+        pbe_c_sum(f, Val(K), ρ[, σ])
+
+    For each entry of `pbe_c`, the cancellation ratio κ_sum = (|e_PW| + |e_H|)/|e| of the sum
+    e = e_PW + n·H of (E1) of `gga/gga_c_pbe.md`: e_PW is the entry of `lda_c_pw_mod` (`f.pw`) at
+    the same densities, and e_H the entry of the rest. 1 at an entry whose exact value is 0, and
+    1 at every entry where y = A·t² > 1 (`pbe_c_y`): there the evaluation forms D of `_pbe_H`,
+    which equals ε_c + H with no sum of the two (`_pbe_combine`).
+    """
+    function pbe_c_sum(f::PureXC.PBECorrelation, k::Val{K}, ρ, σ) where {K}
+        tot = exact_at(exact_spec, f, k, (ρ, σ), 512)
+        pbe_c_y(f, ρ, σ) > 1 && return map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, tot)
+        pw = exact_at(exact_spec, f.pw, k, (ρ,), 512)
+        # The PW92 part has no σ entries; it is 0 there.
+        pwfull = map(keys(tot)) do name
+            occursin("sigma", String(name)) ? map(zero, tot[name]) : pw[name]
+        end
+        return entrywise(tot, NamedTuple{keys(tot)}(pwfull)) do e, p
+            iszero(e) ? 1.0 : Float64((abs(p) + abs(e - p)) / abs(e))
+        end
+    end
+
+    # y = A·t² of (E3) of `gga/gga_c_pbe.md` at a point of `pbe_c`, from `exact_spec(f)` in 512-bit
+    # BigFloat: the channels raised to n_thr and their total, σ (polarized, the total
+    # σ_αα + 2σ_αβ + σ_ββ) raised to the σ floor, and φ and ε_c of the raised channels (rules 2 to 5).
+    function pbe_c_y(f::PureXC.PBECorrelation, ρ, σ)
+        g = exact_spec(f)
+        thr = g.thresholds
+        return setprecision(BigFloat, 512) do
+            if ρ isa Tuple
+                a, b = max(big(ρ[1]), thr.density), max(big(ρ[2]), thr.density)
+                n = a + b
+                ζ, up, um = PureXC._zeta_parts(a, b)
+                φ = PureXC._pbe_phi(ζ, up, um, thr.zeta)
+                ε = PureXC._pw92_eps(g.pw, PureXC._seitz_radius(n), ζ, up, um, thr.zeta)
+                s = max(max(big(σ[1]), thr.sigma_floor) + 2 * big(σ[2]) + max(big(σ[3]), thr.sigma_floor), thr.sigma_floor)
+            else
+                n = max(big(ρ), thr.density)
+                φ = big(1)
+                ε = PureXC._pw92_eps(g.pw, PureXC._seitz_radius(n))
+                s = max(big(σ), thr.sigma_floor)
+            end
+            Float64(PureXC._pbe_y(g, n, φ^2, φ^3, s, ε)[8])
+        end
+    end
+
+    at_least(g, κ) = map(field -> field isa Tuple ? map(c -> max(g, c), field) : max(g, field), κ)
+    at_least_one(κ) = at_least(1, κ)
+    entrymax(a, b) = entrywise(max, a, b)
+
+    """
+        kappa(f, Val(K), ρ[, σ])
+
+    The factor κ of each entry in its Float32 bound, every factor at least 1: the input condition
+    κ_in of `condition_in`, and for a functional whose evaluation passes a rounding through
+    cancellations that κ_in does not bound, the product of the cancellation ratios of those stages
+    (each method names them in evaluation order). A rounding made in one stage reaches the entry
+    multiplied by the ratio of every later stage it passes through, so the ratios of nested stages
+    multiply; κ_in and that chain are independent sources, so κ is the larger of the two.
+    """
+    kappa(f, k::Val, x...) = at_least_one(condition_in(f, k, x...))
+
+    # Each entry of the NamedTuple of factors κ multiplied by the scalar s.
+    entryscale(s, κ) = map(field -> field isa Tuple ? map(c -> s * c, field) : s * field, κ)
+
+    # PW92: G_P and G_F, then their difference ε_F − ε_P of (E4) (`eps_difference`), then the (n, ζ)
+    # chain rule to the channels (`chain_nzeta`, measured 343 for v2rho2_αα at
+    # (3.0f-15, 3.1622776f-14)): κ = max(κ_in, κ_Δ·κ_nζ).
+    kappa(f::PureXC.PW92Correlation, k::Val, ρ) =
+        entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
+
+    # VWN and VWN-RPA: each G of (E1) is the remainder of terms of order 1/x at large
+    # x = r_s^(1/2) (`vwn_x`), then the difference ε_F − ε_P (`eps_difference`), then the (n, ζ)
+    # chain rule (`chain_nzeta`): κ = max(κ_in, x·κ_Δ·κ_nζ); restricted, where κ_Δ and κ_nζ are 1,
+    # max(κ_in, x).
+    kappa(f::Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation}, k::Val, ρ) =
+        entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, vwn_x(f, ρ)) * max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
+
+    # pbe_c: the difference ε_F − ε_P of its PW92 part (`eps_difference`), then the sum of the PW92
+    # and H terms of (E1) (`pbe_c_sum`, measured 17.4 for v2rho2 at (0.016639212f0, 4.1918862f-5)),
+    # then the (n, ζ) chain rule of the PW92 part and of φ(ζ) (`chain_nzeta`):
+    # κ = max(κ_in, κ_sum·κ_Δ·κ_nζ).
+    kappa(f::PureXC.PBECorrelation, k::Val, ρ, σ) =
+        entrymax(
+        at_least_one(condition_in(f, k, ρ, σ)),
+        entryscale(max(1, eps_difference(f.pw, ρ)), entrywise(*, at_least_one(pbe_c_sum(f, k, ρ, σ)), at_least_one(chain_nzeta(f, k, ρ, σ)))),
+    )
+
+    """
+        lyp_sigma_coefficients(f, Val(K), ρ, σ)
+
+    For each entry of polarized `lyp_c`, the cancellation ratio Σ|terms|/|c| of the coefficient c
+    of each σ variable it is a derivative in, in S = c_αα·σ_αα + c_αβ·σ_αβ + c_ββ·σ_ββ (the form of
+    `_lyp_polarized`, from (E1) and (E3) of `gga/gga_c_lyp.md`), the largest where it is a derivative
+    in more than one, and 1 in none: c_αβ = P·(47 − 7δ)/9 − 4/3 (its terms cancel to −1/36 at
+    n_α = n_β and δ → 0, a ratio of 95) and c_αα = P·[(1 − 3δ)/9 − (δ − 11)/9·x_α] − x_β², with
+    x_σ = n_σ/n, P = x_α·x_β and δ = c·m + d·m/(1 + d·m), m = n^(−1/3), of the channels raised to
+    n_thr; c_ββ likewise. 1 restricted, where the coefficient (3 + 7δ)/72 is a sum of positive terms.
+    """
+    lyp_sigma_coefficients(f::PureXC.LYPCorrelation, k::Val, ρ::Real, σ::Real) = map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, exact_at(exact_spec, f, k, (ρ, σ), 512))
+    function lyp_sigma_coefficients(f::PureXC.LYPCorrelation, k::Val{K}, ρ::Tuple, σ::Tuple) where {K}
+        g = exact_spec(f)
+        ratios = setprecision(BigFloat, 512) do
+            t = big(f.thresholds.density)
+            a, b = max(big(ρ[1]), t), max(big(ρ[2]), t)
+            n = a + b
+            xa, xb = a / n, b / n
+            P = xa * xb
+            m = cbrt(1 / n)
+            δ = g.c * m + g.d * m / (1 + g.d * m)
+            ratio(terms) = Float64(sum(abs, terms) / abs(sum(terms)))
+            (
+                ratio((P * (1 - 3δ) / 9, -P * (δ - 11) / 9 * xa, -xb^2)),
+                ratio((P * (47 - 7δ) / 9, -big(4) / 3)),
+                ratio((P * (1 - 3δ) / 9, -P * (δ - 11) / 9 * xb, -xa^2)),
+            )
+        end
+        want = exact_at(exact_spec, f, k, (ρ, σ), 512)
+        lay = make_layout(2, 3, K)
+        vals = Float64[]
+        for αs in lay[1:length(want)], α in αs
+            push!(vals, maximum((α[3] > 0 ? ratios[1] : 1.0, α[4] > 0 ? ratios[2] : 1.0, α[5] > 0 ? ratios[3] : 1.0)))
+        end
+        return relayout(want, vals)
+    end
+
+    # lyp_c: the input condition, and the coefficients of the σ variables (`lyp_sigma_coefficients`).
+    kappa(f::PureXC.LYPCorrelation, k::Val, ρ, σ) = entrymax(at_least_one(condition_in(f, k, ρ, σ)), lyp_sigma_coefficients(f, k, ρ, σ))
+
+    # The shift δ_w of the default constants rounded to Float64, with which a Float32 functional
+    # above `_float32_max_order` evaluates (`PureXC._widened`), against `exact_spec`.
+    function widened_shift(f, k::Val, x...)
+        stored = exact_at(g -> PureXC._with_number_type(PureXC._widened(g, Float64), BigFloat), f, k, x, 512)
+        spec = exact_at(exact_spec, f, k, x, 512)
+        return entrywise((a, b) -> a == b ? 0.0 : Float64(abs(a - b) / abs(b)), stored, spec)
+    end
+
     """
         float32_bound(f, Val(K), ρ[, σ])
 
-    For each entry, its Float32 bound in eps(Float32), (b): N = 8·(K + 1)·max(1, κ_in) +
-    δ_p/eps(Float32). c = 8 roundings per Taylor layer, with K + 1 layers, times the input condition
-    κ_in of `condition_in`, plus the shift δ_p of `param_shift` that the parameters stored in Float32
-    cause. Above `_float32_max_order` the functional evaluates in Float64, and the δ_p term is left
-    out.
+    For each entry, its Float32 bound in eps(Float32), (b): N = c·R·κ + δ_p/eps(Float32) with
+    c = 8 roundings per Taylor layer, R = K + 1 layers, the factor κ of `kappa` (the input condition
+    κ_in, and the cancellation ratio of the intermediate each functional names), and the shift δ_p
+    of `param_shift` that the parameters stored in Float32 cause. Above `_float32_max_order` the
+    functional evaluates in Float64 and rounds each output once: N = 1/2 + c·R·κ·eps(Float64)/eps(Float32)
+    + δ_w/eps(Float32), with δ_w of `widened_shift`. `in_float32` chooses the first form at any
+    order, for an evaluation in pure Float32 (`PureXC._derivatives_at` of the Float32 functional).
     """
-    function float32_bound(f, k::Val{K}, x...) where {K}
-        κ = condition_in(f, k, x...)
+    function float32_bound(f, k::Val{K}, x...; in_float32 = K <= PureXC._float32_max_order(typeof(f))) where {K}
+        κ = kappa(f, k, x...)
         layers = 8 * (K + 1)
-        if K <= PureXC._float32_max_order(typeof(f))
-            δ = param_shift(f, k, x...)
-            return entrywise((c, d) -> layers * max(1, c) + d / eps(Float32), κ, δ)
-        end
-        return map(field -> field isa Tuple ? map(c -> layers * max(1, c), field) : layers * max(1, field), κ)
+        in_float32 && return entrywise((c, d) -> layers * c + d / eps(Float32), κ, param_shift(f, k, x...))
+        return entrywise((c, d) -> 1 / 2 + layers * c * (eps(Float64) / eps(Float32)) + d / eps(Float32), κ, widened_shift(f, k, x...))
     end
 
-    flat(field) = field isa Tuple ? field : (field,)
+    # An XC with its terms rebuilt by `exact_spec` and its weights converted exactly.
+    exact_spec(xc::PureXC.XC) = PureXC.XC(map(t -> (big(t[1]), exact_spec(t[2])), xc.terms))
+
+    """
+        float32_bound(xc::XC, Val(K), ρ[, σ]; in_float32)
+
+    For each entry of the weighted sum S = Σᵢ wᵢ·eᵢ of the m terms of `xc`, its Float32 bound in
+    eps(Float32), (b), from the bounds Nᵢ of the terms (`float32_bound` of each, in Float32 where
+    the term is evaluated in Float32): N = Σᵢ |wᵢ·eᵢ|·(Nᵢ + m)/|S|, with one rounding of the product
+    wᵢ·outᵢ and m − 1 of the sums, each relative to at most Σᵢ |wᵢ·eᵢ|. Above the XC's
+    `_float32_max_order` the terms and the sum are formed in Float64 and each output is rounded
+    once: N = 1/2 + Σᵢ |wᵢ·eᵢ|·(Nᵢ − 1/2 + m·eps(Float64)/eps(Float32))/|S|, the 1/2 of each term's
+    own rounding taken out of Nᵢ.
+    """
+    function float32_bound(xc::PureXC.XC, k::Val{K}, x...; in_float32 = K <= PureXC._float32_max_order(typeof(xc))) where {K}
+        m = length(xc.terms)
+        S = exact_at(exact_spec, xc, k, x, 512)
+        parts = map(xc.terms) do (w, f)
+            e = exact_at(exact_spec, f, k, x, 512)
+            N = float32_bound(f, k, x...; in_float32 = in_float32 && K <= PureXC._float32_max_order(typeof(f)))
+            (big(w), collect(Iterators.flatten(map(flat, values(e)))), collect(Iterators.flatten(map(flat, values(N)))))
+        end
+        s = collect(Iterators.flatten(map(flat, values(S))))
+        vals = map(eachindex(s)) do j
+            # A term whose exact entry is 0 adds nothing; its own bound is not defined there.
+            term(p) = iszero(p[2][j]) ? big(0) : abs(p[1] * p[2][j]) * (in_float32 ? p[3][j] + m : p[3][j] - 1 / 2 + m * eps(Float64) / eps(Float32))
+            num = sum(term, parts)
+            Float64((in_float32 ? 0 : 1 // 2) + num / abs(s[j]))
+        end
+        return relayout(S, vals)
+    end
 
     """
         entries_ok(f, Val(K), ρ[, σ]; got = xc_derivatives(f, Val(K), ρ[, σ]))
@@ -385,20 +678,9 @@ end
 # maximum and `WIDENED_BOUND` above it, relative to the exact entry of `exact_spec` (an exact entry
 # below floatmin(Float32) allows floatmin(Float32) for each call; one beyond floatmax(Float32)
 # requires the same infinity of both). A point beyond the functional's domain at either order is
-# skipped. At the points of `broken` the call at the maximum order, in pure Float32, is itself
-# outside its own bound (`entries_ok`), so the two calls are not compared there; each names its cause.
+# skipped.
 @testitem "Float32 at _float32_max_order and one order above" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_at, exact_spec, float32_bound, flat, WIDENED_BOUND, control_inputs
-    broken = Set(
-        [
-            # The (n, ζ) chain rule in Float32.
-            (lda_c_pw, ((3.0f-15, 3.1622776f-14),)), (lda_c_pw_mod, ((3.0f-15, 3.1622776f-14),)),
-            (lda_c_vwn_rpa, ((3.0f-15, 3.1622776f-14),)),
-            # Not traced: lda_c_vwn vrho_β 25 eps(Float32) off near full polarization (u₋ = 2e-7), and
-            # lda_c_vwn_rpa v2rho2_αβ 34 eps(Float32) off, each against its `float32_bound`.
-            (lda_c_vwn, ((9.999999f-8, 9.999999f-15),)), (lda_c_vwn_rpa, ((1.1345487f-10, 3.781829f-11),)),
-        ]
-    )
     accepted(f, k, x) =
     try
         xc_derivatives(f, k, x...)
@@ -426,10 +708,7 @@ end
         lda = f isa PureXC.AbstractLDA
         for x in [lda ? map(p -> (p,), lda_points) : gga_points; collect(control_inputs(f, Float32))]
             accepted(f, Val(k), x) && accepted(f, Val(k + 1), x) || continue
-            if (build, x) in broken
-                @test_broken entries_ok(f, Val(k), x...)
-                continue
-            end
+            @test entries_ok(f, Val(k), x...)
             lo = xc_derivatives(f, Val(k), x...)
             hi = xc_derivatives(f, Val(k + 1), x...)
             want = exact_at(exact_spec, f, Val(k), x, 512)
