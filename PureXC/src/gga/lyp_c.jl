@@ -435,8 +435,8 @@ end
     return _outputs(Val(K), Val(2), Val(3), out)
 end
 
-# Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
-# stays within its bound (at most 0.55 of it) up to n_max = 2^45 and each order's s²_max. At
+# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
+# to 2 stays within its bound (at most 0.70 of it) up to n_max = 2^45 and each order's s²_max. At
 # order 3, at (n_α, n_β) = (1.22e-4, 1e-6), σ = (1.22e29, 1.01e26, 3.33e23), an entry of
 # v3rho2sigma is −Inf where its exact value is −3.06e9. Orders 3 and above are evaluated in
 # Float64.

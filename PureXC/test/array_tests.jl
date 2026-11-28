@@ -1011,7 +1011,7 @@ end
     base(f::PureXC.XC) = f.terms[2][2]
     base(f) = f
     cases = (
-        (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:3), (pbe_c(), Float64, 5:6),
+        (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:1), (pbe_c(), Float64, 5:6),
         (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(Float32), Float32, 1:1), (b88_x(), Float64, 1:1),
     )
     for (f, T, Ks) in cases, K in Ks

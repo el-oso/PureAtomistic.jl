@@ -231,8 +231,9 @@ is compiled.
     _float32_max_order(F)
 
 The largest derivative order at which the functional type `F`, built for Float32 and given Float32
-inputs, is evaluated in Float32: the largest order, measured, at which every output stays within
-its bound in pure Float32. The default is 2; a functional measured to stay accurate at higher
+inputs, is evaluated in Float32: the largest order, measured, at which every output entry stays
+within its bound in pure Float32 and every entry's bound is below 1 relative (fewer than
+1/eps(Float32) eps(Float32)). The default is 2; a functional measured to stay accurate at higher
 orders, or not at order 2, defines a method (an `XC` defines 1).
 """
 _float32_max_order(::Type{<:AbstractFunctional}) = 2

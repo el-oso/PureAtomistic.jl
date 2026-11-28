@@ -288,14 +288,14 @@
         return compose(c, (hα, hβ, others...), K), n, a, b, ζ
     end
 
-    function chain_nzeta(f, k::Val{K}, x...) where {K}
-        c, lay, want = coefficients(f, k, x)
-        ρ = x[1]
-        ρ isa Tuple || return map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, want)
-        N = length(first(keys(c)))
-        E, n, a, b, ζ = nzeta_series(f, c, ρ, K)
-        others = ntuple(i -> pvar(N, i + 2), N - 2)
-        # δn = h_α + h_β and δζ = (a − b + h_α − h_β)/(n + δn) − ζ, by the geometric series of 1/(n + δn).
+    # The displacements δn and δζ of n = n_α + n_β and ζ = (n_α − n_β)/n as polynomials to degree K
+    # in the displacements of the channels from a and b (variables 1 and 2 of N), the inverse of the
+    # map of `nzeta_series`, with every coefficient of δζ replaced by its absolute value: through
+    # them a coefficient in (n, ζ) reaches the channel entries, term by term. δn = h_α + h_β and
+    # δζ = (a − b + h_α − h_β)/(n + δn) − ζ, by the geometric series of 1/(n + δn).
+    function nzeta_back(N, a, b, K)
+        n = a + b
+        ζ = (a - b) / n
         δn = padd(pvar(N, 1), pvar(N, 2))
         q, geometric = pconst(N, 1), pconst(N, 1)
         for _ in 1:K
@@ -304,7 +304,18 @@
         end
         δζ = padd(pscale(pmul(padd(pconst(N, a - b), padd(pvar(N, 1), pscale(pvar(N, 2), -1))), geometric, K), 1 / n), pconst(N, -ζ))
         delete!(δζ, ntuple(_ -> 0, N))
-        terms = compose(pabs(E), (δn, pabs(δζ), others...), K)
+        return δn, pabs(δζ)
+    end
+
+    function chain_nzeta(f, k::Val{K}, x...) where {K}
+        c, lay, want = coefficients(f, k, x)
+        ρ = x[1]
+        ρ isa Tuple || return map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, want)
+        N = length(first(keys(c)))
+        E, n, a, b, ζ = nzeta_series(f, c, ρ, K)
+        others = ntuple(i -> pvar(N, i + 2), N - 2)
+        δn, aδζ = nzeta_back(N, a, b, K)
+        terms = compose(pabs(E), (δn, aδζ, others...), K)
         vals = Float64[]
         for αs in lay, α in αs
             v = get(c, α, big(0))
@@ -347,10 +358,10 @@
 
     # The normalized Taylor coefficients of the outputs `outs` of `pbe_c` at order K in the variables
     # in which ε_c + H is formed, before the (n, ζ) chain rule: (n, ζ, σ_αα, σ_αβ, σ_ββ) at a
-    # polarized point (`nzeta_series`), the inputs at a restricted one; with the output layout.
+    # polarized point (`nzeta_series`), the inputs at a restricted one.
     function pbe_c_frame(f, outs, k::Val{K}, ρ, σ) where {K}
-        c, lay, _ = coefficients_of(outs, k, (ρ, σ))
-        return (ρ isa Tuple ? first(nzeta_series(f, c, ρ, K)) : c), lay
+        c, _, _ = coefficients_of(outs, k, (ρ, σ))
+        return ρ isa Tuple ? first(nzeta_series(f, c, ρ, K)) : c
     end
 
     # Coefficients of a 512-bit frame polynomial that are smaller than its largest coefficient of the
@@ -359,52 +370,39 @@
     const FRAME_NOISE = 1.0e-100
 
     """
-        frame_to_entries(ratio, c, lay, like, ρ)
+        chain_weighted(ratio, f, c, like, Val(K), ρ, σ)
 
-    For each entry of the output layout `lay` (values in `like`), the largest `ratio(β)` over the
-    coefficients β of the frame polynomial `c` (`pbe_c_frame`) that the (n, ζ) chain rule carries
-    into it, and 1 for a coefficient zero in exact arithmetic (`FRAME_NOISE`): at a polarized point,
-    an entry of order j in the densities and of given orders in the σ variables receives the
-    coefficients of the same σ orders and of orders 1 to j in (n, ζ) (0 for j = 0); at a restricted
-    point each entry is its own coefficient. `chain_nzeta` bounds the chain rule itself.
+    For each entry of the outputs `like` of `pbe_c` at order K, Σ_β |T_β|·r_β/|entry|: T_β is the
+    term that the coefficient β of the frame polynomial `c` (`pbe_c_frame` of `like`) contributes to
+    the entry through the (n, ζ) chain rule, with every coefficient of the change of variables taken
+    by its absolute value as in `chain_nzeta`, and r_β = ratio(β) the relative error of that
+    coefficient per unit relative error of the stage that `ratio` describes (1 for a coefficient
+    zero in exact arithmetic, `FRAME_NOISE`). Errors of relative size r_β·δ in the coefficients
+    reach the entry as at most this times δ; with every r_β = 1 it is κ_nζ of `chain_nzeta`, and it
+    is at most κ_nζ times the largest r_β. At a restricted point each entry is its own coefficient.
+    1 at an entry whose exact value is 0.
     """
-    function frame_to_entries(ratio, c, lay, like, ρ)
-        nd = ρ isa Tuple ? 2 : 1
+    function chain_weighted(ratio, f, c, like, k::Val{K}, ρ, σ) where {K}
         scale = Dict{Int, BigFloat}()
         for (β, v) in c
             scale[sum(β)] = max(get(scale, sum(β), big(0)), abs(v))
         end
-        r(β) = (v = get(c, β, big(0)); abs(v) <= FRAME_NOISE * get(scale, sum(β), big(0)) ? 1.0 : ratio(β))
-        reach(α) = ρ isa Tuple ?
-            [β for β in keys(c) if β[(nd + 1):end] == α[(nd + 1):end] && (sum(α[1:nd]) == 0 ? sum(β[1:nd]) == 0 : 1 <= sum(β[1:nd]) <= sum(α[1:nd]))] : [α]
+        r(β, v) = abs(v) <= FRAME_NOISE * scale[sum(β)] ? big(1) : big(ratio(β))
+        W = typeof(c)(β => abs(v) * r(β, v) for (β, v) in c)
+        ch, lay, _ = coefficients_of(like, k, (ρ, σ))
+        if ρ isa Tuple
+            N = length(first(keys(c)))
+            t = big(f.thresholds.density)
+            a, b = max(big(ρ[1]), t), max(big(ρ[2]), t)
+            δn, aδζ = nzeta_back(N, a, b, K)
+            W = compose(W, (δn, aδζ, ntuple(i -> pvar(N, i + 2), N - 2)...), K)
+        end
         vals = Float64[]
         for αs in lay, α in αs
-            push!(vals, maximum(r, reach(α); init = 1.0))
+            v = get(ch, α, big(0))
+            push!(vals, iszero(v) ? 1.0 : Float64(get(W, α, big(0)) / abs(v)))
         end
         return relayout(like, vals)
-    end
-
-    """
-        pbe_c_sum(f, Val(K), ρ[, σ])
-
-    For each entry of `pbe_c`, the cancellation ratio κ_sum = (|w_PW| + |w_H|)/|w| of the sum
-    w = w_PW + w_H of (E1) of `gga/gga_c_pbe.md` on the coefficients of ε_c + H in its own variables
-    (`pbe_c_frame`, `frame_to_entries`): w_PW the coefficient of n·ε_c, from `lda_c_pw_mod`
-    (`f.pw`) at the same densities, and w_H that of n·H. 1 at every entry where y = A·t² > 1
-    (`pbe_c_y`): there the evaluation forms D of `_pbe_H`, which equals ε_c + H with no sum of the
-    two (`_pbe_combine`).
-    """
-    function pbe_c_sum(f::PureXC.PBECorrelation, k::Val{K}, ρ, σ) where {K}
-        tot = exact_at(exact_spec, f, k, (ρ, σ), 512)
-        pbe_c_y(f, ρ, σ) > 1 && return map(field -> field isa Tuple ? map(_ -> 1.0, field) : 1.0, tot)
-        pw = exact_at(exact_spec, f.pw, k, (ρ,), 512)
-        # The PW92 part has no σ entries; it is 0 there.
-        pwfull = NamedTuple{keys(tot)}(map(name -> occursin("sigma", String(name)) ? map(zero, tot[name]) : pw[name], keys(tot)))
-        return setprecision(BigFloat, 512) do
-            ct, lay = pbe_c_frame(f, tot, k, ρ, σ)
-            cp, _ = pbe_c_frame(f, pwfull, k, ρ, σ)
-            frame_to_entries(β -> (t = ct[β]; p = get(cp, β, big(0)); Float64((abs(p) + abs(t - p)) / abs(t))), ct, lay, tot, ρ)
-        end
     end
 
     # The derivatives of the BigFloat `pbe_c` `g` at the inputs x (BigFloat), as `_derivatives_at`
@@ -423,23 +421,28 @@
     end
 
     """
-        pbe_c_intermediates(f, Val(K), ρ, σ)
+        pbe_c_ratios(f, Val(K), ρ, σ)
 
-    For each entry of `pbe_c`, (κ_ε, κ_φ): the condition of the Taylor coefficients of ε_c + H in
-    its own variables in the intermediates ε_c and φ of (E1) of `gga/gga_c_pbe.md`,
-    |ε_c·∂c/∂ε_c|/|c| and |φ·∂c/∂φ|/|c| for a coefficient c, the largest over the coefficients
-    that the (n, ζ) chain rule carries into the entry (`pbe_c_frame`, `frame_to_entries`). Both
-    intermediates enter H through E = exp(−ε_c/(γφ³)) − 1 of (E3), and φ also through γφ³ and
-    t² ∝ 1/φ². They vary slowly with the inputs, so a coefficient can be far more sensitive to
-    them than κ_in shows: at large y, D ∝ 1/y² ∝ E², which amplifies a relative change of
-    z = −ε_c/(γφ³) by about 2z; at small t the σ³ coefficient of log(1 + X) is E(E²/3 − 1)·y³ to
-    leading order, which vanishes at E = √3. ε_c is scaled by (1 ± λ) through the `adjust`
-    argument of `_pbe_c_energy`; φ by (1 ± λ) inside H through β·(1 ± λ)⁻² and γ·(1 ± λ)³, which H
-    contains only as γφ³ and (β/γ)·t². Central differences in 512-bit BigFloat with λ = 1e-30,
-    whose truncation error is of relative order λ².
+    The stage ratios of `pbe_c` on the coefficients of ε_c + H in its own variables (`pbe_c_frame`):
+    the frame polynomial `c` of the exact outputs `like`, and for a coefficient β
+    - `sum(β)`, the cancellation ratio (|w_PW| + |w_H|)/|w| of the sum w = w_PW + w_H of (E1) of
+      `gga/gga_c_pbe.md`, w_PW the coefficient of n·ε_c (from `lda_c_pw_mod`, `f.pw`, at the same
+      densities) and w_H that of n·H; 1 where y = A·t² > 1 (`pbe_c_y`), where the evaluation forms
+      D of `_pbe_H`, which equals ε_c + H with no sum of the two (`_pbe_combine`);
+    - `ε(β)` and `φ(β)`, the condition |ε_c·∂w/∂ε_c|/|w| and |φ·∂w/∂φ|/|w| of the coefficient in
+      the intermediates ε_c and φ of (E1). Both enter H through E = exp(−ε_c/(γφ³)) − 1 of (E3), and
+      φ also through γφ³ and t² ∝ 1/φ². They vary slowly with the inputs, so a coefficient can be
+      far more sensitive to them than κ_in shows: at large y, D ∝ 1/y² ∝ E², which amplifies a
+      relative change of z = −ε_c/(γφ³) by about 2z; at small t the σ³ coefficient of log(1 + X)
+      is E(E²/3 − 1)·y³ to leading order, which vanishes at E = √3. ε_c is scaled by (1 ± λ)
+      through the `adjust` argument of `_pbe_c_energy`; φ by (1 ± λ) inside H through β·(1 ± λ)⁻²
+      and γ·(1 ± λ)³, which H contains only as γφ³ and (β/γ)·t². Central differences in 512-bit
+      BigFloat with λ = 1e-30, whose truncation error is of relative order λ².
     """
-    function pbe_c_intermediates(f::PureXC.PBECorrelation, k::Val{K}, ρ, σ) where {K}
+    function pbe_c_ratios(f::PureXC.PBECorrelation, k::Val{K}, ρ, σ) where {K}
         g = exact_spec(f)
+        ylarge = pbe_c_y(f, ρ, σ) > 1
+        pw = exact_at(exact_spec, f.pw, k, (ρ,), 512)
         return setprecision(BigFloat, 512) do
             λ = big(10)^-30
             r, s = bigin(ρ), bigin(σ)
@@ -449,13 +452,39 @@
                 pbe_c_adjusted(g, k, r, s, e -> e * (1 + λ)), pbe_c_adjusted(g, k, r, s, e -> e * (1 - λ)),
                 pbe_c_adjusted(φscaled(λ), k, r, s, identity), pbe_c_adjusted(φscaled(-λ), k, r, s, identity),
             )
-            frames = map(d -> pbe_c_frame(f, d, k, ρ, σ), evals)
-            c0, lay = frames[1]
-            cεp, cεm, cφp, cφm = map(first, frames[2:5])
-            ratio(p, m) = β -> Float64(abs(get(p, β, big(0)) - get(m, β, big(0))) / (2λ * abs(c0[β])))
-            (frame_to_entries(ratio(cεp, cεm), c0, lay, evals[1], ρ), frame_to_entries(ratio(cφp, cφm), c0, lay, evals[1], ρ))
+            like = evals[1]
+            c, εp, εm, φp, φm = map(d -> pbe_c_frame(f, d, k, ρ, σ), evals)
+            # The PW92 part has no σ entries; it is 0 there.
+            pwfull = NamedTuple{keys(like)}(map(name -> occursin("sigma", String(name)) ? map(zero, like[name]) : pw[name], keys(like)))
+            cpw = pbe_c_frame(f, pwfull, k, ρ, σ)
+            difference(p, m) = β -> Float64(abs(get(p, β, big(0)) - get(m, β, big(0))) / (2λ * abs(c[β])))
+            sumratio(β) = ylarge ? 1.0 : (p = get(cpw, β, big(0)); Float64((abs(p) + abs(c[β] - p)) / abs(c[β])))
+            (; c, like, sum = sumratio, ε = difference(εp, εm), φ = difference(φp, φm))
         end
     end
+
+    # A ratio of `pbe_c_ratios` carried into the entries (`chain_weighted`).
+    function pbe_c_carried(f, k::Val, ρ, σ, which)
+        p = pbe_c_ratios(f, k, ρ, σ)
+        return setprecision(() -> chain_weighted(which(p), f, p.c, p.like, k, ρ, σ), BigFloat, 512)
+    end
+
+    """
+        pbe_c_sum(f, Val(K), ρ, σ)
+
+    For each entry of `pbe_c`, κ_sum: the cancellation ratio of the sum of (E1) on the coefficients
+    of ε_c + H (`pbe_c_ratios`), carried into the entry through the (n, ζ) chain rule
+    (`chain_weighted`). At a restricted point it is the ratio (|e_PW| + |e_H|)/|e| of the entry.
+    """
+    pbe_c_sum(f::PureXC.PBECorrelation, k::Val, ρ, σ) = pbe_c_carried(f, k, ρ, σ, p -> p.sum)
+
+    """
+        pbe_c_intermediates(f, Val(K), ρ, σ)
+
+    For each entry of `pbe_c`, (κ_ε, κ_φ): the condition of the coefficients of ε_c + H in ε_c and
+    in φ (`pbe_c_ratios`), carried into the entry through the (n, ζ) chain rule (`chain_weighted`).
+    """
+    pbe_c_intermediates(f::PureXC.PBECorrelation, k::Val, ρ, σ) = (pbe_c_carried(f, k, ρ, σ, p -> p.ε), pbe_c_carried(f, k, ρ, σ, p -> p.φ))
 
     # y = A·t² of (E3) of `gga/gga_c_pbe.md` at a point of `pbe_c`, from `exact_spec(f)` in 512-bit
     # BigFloat: the channels raised to n_thr and their total, σ (polarized, the total
@@ -513,17 +542,23 @@
     kappa(f::Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation}, k::Val, ρ) =
         entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, vwn_x(f, ρ)) * max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
 
-    # pbe_c: ε_c carries the difference ε_F − ε_P of its PW92 part (`eps_difference`) and passes
-    # into the sum of the PW92 and H terms of (E1) (`pbe_c_sum`, measured 17.4 for v2rho2 at
-    # (0.016639212f0, 4.1918862f-5)) and into H, the coefficients of ε_c + H having the condition
-    # κ_ε in ε_c; φ is formed apart and enters H with the condition κ_φ (`pbe_c_intermediates`);
-    # all of them then pass through the (n, ζ) chain rule of the PW92 part and of φ(ζ) (`chain_nzeta`):
-    # κ = max(κ_in, κ_nζ·κ_Δ·max(κ_sum, κ_ε), κ_nζ·κ_φ).
+    # pbe_c: ε_c carries the difference ε_F − ε_P of its PW92 part (`eps_difference`, κ_Δ) and passes
+    # into the sum of the PW92 and H terms of (E1) and into H; φ is formed apart and enters H; each
+    # stage's ratio on the coefficients of ε_c + H (`pbe_c_ratios`: κ_sum of the sum, measured 17.4
+    # for v2rho2 at (0.016639212f0, 4.1918862f-5), and the conditions κ_ε and κ_φ in ε_c and φ) is
+    # then carried into the entries through the (n, ζ) chain rule term by term (`chain_weighted`):
+    # κ = max(κ_in, C(κ_Δ·max(κ_sum, κ_ε)), C(κ_φ)), C(r) = Σ_β|T_β|·r_β/|entry|, at most
+    # κ_nζ·max r_β.
     function kappa(f::PureXC.PBECorrelation, k::Val, ρ, σ)
-        κε, κφ = pbe_c_intermediates(f, k, ρ, σ)
-        nζ = at_least_one(chain_nzeta(f, k, ρ, σ))
-        viaε = entrywise(*, nζ, entryscale(max(1, eps_difference(f.pw, ρ)), entrymax(at_least_one(pbe_c_sum(f, k, ρ, σ)), at_least_one(κε))))
-        return entrymax(entrymax(at_least_one(condition_in(f, k, ρ, σ)), viaε), entrywise(*, nζ, at_least_one(κφ)))
+        p = pbe_c_ratios(f, k, ρ, σ)
+        Δ = max(1, eps_difference(f.pw, ρ))
+        viaε, viaφ = setprecision(BigFloat, 512) do
+            (
+                chain_weighted(β -> Δ * max(1, p.sum(β), p.ε(β)), f, p.c, p.like, k, ρ, σ),
+                chain_weighted(β -> max(1, p.φ(β)), f, p.c, p.like, k, ρ, σ),
+            )
+        end
+        return entrymax(entrymax(at_least_one(condition_in(f, k, ρ, σ)), at_least_one(viaε)), at_least_one(viaφ))
     end
 
     """
