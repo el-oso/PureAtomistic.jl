@@ -1239,14 +1239,26 @@ end
     @test entries_ok(g, Val(3), x5...)
     @test agrees(-225280.29173218561, stored_entry(g, Val(3), x5, :v3rho3, 4), 17)
     @test agrees(-0.29953243690750686, stored_entry(g, Val(3), x5, :vrho, 2), 17)
-    # Float32 arithmetic at order 3: within `float32_bound`. At order 4, evaluated in Float64 with the
+    # At order 3 in Float32, v2rho2 is a remainder of the PW92 and H terms of (E1), κ_sum of 17 to
+    # 18 (`pbe_c_sum`), and its input condition κ_in is larger: within `float32_bound`. At order 4,
+    # evaluated in Float64 with the
     # default constants, every entry is within `WIDENED_BOUND` of `exact_spec`, and within 6e-8 of
     # it: measured 3.5e-8.
     x6 = (0.016639212f0, 4.1918862f-5)
     @test PerEntry.widened_ok(g, Val(4), x6...)
     @test all(e -> e <= 6.0e-8, Iterators.flatten(map(PerEntry.flat, values(PerEntry.entry_errors(g, Val(4), x6...)))))
     @test entries_ok(g, Val(3), x6...)
+    @test 17 < PerEntry.pbe_c_sum(g, Val(3), x6...).v2rho2 < 18 < PerEntry.condition_in(g, Val(3), x6...).v2rho2
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
+    # An amplification of about 60 inside H, in Float32 and Float64 alike; stage not yet
+    # identified. At large t² near full polarization, e at order 0, vsigma and vrho at order 1 and
+    # vrho_β at order 2; at an ordinary point, v3sigma3 at order 3.
+    x7 = ((8.796093f12, 2.7815688f6), (2.0035498f36, 2.1582586f27, 9.299654f18))
+    @test_broken entries_ok(g, Val(0), x7...)
+    @test_broken entries_ok(g, Val(1), x7...)
+    @test_broken entries_ok(g, Val(2), x7...)
+    x8 = ((0.00390625f0, 0.000390625f0), (2.246057f-8, 5.212637f-10, 4.8389834f-11))
+    @test_broken entries_ok(g, Val(3), x8...)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
         @test entries_ok(pbe_c(T), Val(3), x...)
     end
