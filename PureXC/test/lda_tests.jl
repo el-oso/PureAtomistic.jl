@@ -668,10 +668,13 @@ end
 @testitem "lda_x: per-entry accuracy at the reproducer points" setup = [PerEntry] begin
     using .PerEntry: entries_ok, exact_entry, agrees, control_inputs
     f = lda_x(Float32)
-    # Rounding growth with the derivative order in Float32: within `float32_bound`.
-    @test entries_ok(f, Val(6), 1.4470649f-8)
+    # Rounding growth with the derivative order in Float32, to order 10 (`_float32_max_order`):
+    # within `float32_bound`.
+    for K in 5:10
+        @test entries_ok(f, Val(K), 1.4470649f-8)
+        @test entries_ok(f, Val(K), (114.82279f0, 0.00011482279f0))
+    end
     @test agrees(-1.369587e37, exact_entry(f, Val(6), (1.4470649f-8,), :v6rho6), 7)
-    @test entries_ok(f, Val(5), (114.82279f0, 0.00011482279f0))
     @test agrees(3.4263817954e14, exact_entry(f, Val(5), ((114.82279f0, 0.00011482279f0),), :v5rho5, 6), 11)
     for T in (Float64, Float32), x in control_inputs(lda_x(T), T)
         @test entries_ok(lda_x(T), Val(3), x...)
@@ -699,19 +702,24 @@ end
     # Near full polarization in Float32.
     @test entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
     @test agrees(8.4357867668061519e8, exact_entry(g, Val(2), ((9.999999f-8, 9.999999f-15),), :v2rho2, 3), 17)
-    # Float32 v2rho2_αβ at large density near full polarization, not of the eps/(1 − |ζ|) class
-    # (1 − |ζ| = 2e-6): 31.2 eps(Float32) off against `float32_bound` 26.3. (1.2f24, 0) fails the
-    # same entry, 27.3 against 24.5.
-    @test_broken entries_ok(g, Val(2), (1.0f26, 1.0f20))
-    @test_broken entries_ok(g, Val(2), (1.2f24, 0.0f0))
+    # The (n, ζ) chain rule in Float32 at large density near full polarization: v2rho2_αβ is a
+    # remainder of its chain-rule terms (`chain_nzeta`), within `float32_bound`.
+    @test entries_ok(g, Val(2), (1.0f26, 1.0f20))
+    @test entries_ok(g, Val(2), (1.2f24, 0.0f0))
+    @test 100 < PerEntry.chain_nzeta(g, Val(2), (1.0f26, 1.0f20)).v2rho2[2] < 112
+    @test 100 < PerEntry.chain_nzeta(g, Val(2), (1.2f24, 0.0f0)).v2rho2[2] < 112
     # Above `_float32_max_order` the default constants in Float64: within `float32_bound`, and every
     # entry within `WIDENED_BOUND`.
     @test entries_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
     @test widened_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
     @test agrees(3.5917375137407915e15, exact_entry(g, Val(4), ((3.1619615f-7, 3.1619613f-11),), :v4rho4, 3), 17)
-    # The (n, ζ) chain rule in Float32.
-    @test_broken entries_ok(g, Val(2), (3.0f-15, 3.1622776f-14))
-    @test_broken entries_ok(lda_c_pw_mod(Float32), Val(2), (3.0f-15, 3.1622776f-14))
+    # The (n, ζ) chain rule in Float32: v2rho2_αα = E_nn + 2E_nζ·ζ_α + E_ζζ·ζ_α² + E_ζ·ζ_αα is
+    # smaller than the sum of the magnitudes of its terms by κ_nζ of 340 to 346 (`chain_nzeta`),
+    # within `float32_bound`.
+    for h in (g, lda_c_pw_mod(Float32))
+        @test entries_ok(h, Val(2), (3.0f-15, 3.1622776f-14))
+        @test 340 < PerEntry.chain_nzeta(h, Val(2), (3.0f-15, 3.1622776f-14)).v2rho2[1] < 346
+    end
     @test agrees(-8.713723031193262e6, exact_entry(g, Val(2), ((3.0f-15, 3.1622776f-14),), :v2rho2, 1), 17)
     # Rule 1 on the exact channel sum: the sum rounded to Float32 is n_thr, the exact sum is below
     # it, so every exact entry is 0 and every order is cut off, in Float32 (orders 0 to 2) and in
