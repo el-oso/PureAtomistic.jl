@@ -33,12 +33,14 @@ end
 @inline _pw92_in(pw::PW92Correlation, w::PW92Correlation{S}) where {S} =
     PW92Correlation{S}(w.params, w.fz20, _thresholds_in(S, pw.thresholds))
 
-# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 3 stay within their
-# bounds over the splits of `_lda_density_max` (order 2 at most 0.19 and order 3 at most 0.85 of its
-# bound, lda_c_pw at (7.275958f-12, 7.2759577f-13)), and order 4 fails: the error relative to the
-# largest entry of the output, at (7.4505807f-16, 1.4901161f-8) for lda_c_pw, is 6.8e4
-# eps(Float32), against the bound 1000. Order 3 is evaluated in Float64.
-_float32_max_order(::Type{<:PW92Correlation}) = 2
+# Measured per entry with `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders
+# 0 and 1 stays within its bound over the splits of `_lda_density_max` (at most 0.37 of it). At
+# order 2 every error is within its bound (at most 0.55), but for lda_c_pw an entry near its own
+# zero has a bound above 1/eps(Float32), so no correct bit: v2rho2_αα at (0.03125f0, 0.003125f0),
+# with κ_in 2.6e4 and κ_nζ 1.5e5, has the bound 1.2e7 eps(Float32) (measured error 1.3e5, 1.5%).
+# lda_c_pw_mod shares the method; there the same entry has the bound 7.6e6, below 1/eps(Float32)
+# (measured error 5.0e4). Orders from 2 are evaluated in Float64.
+_float32_max_order(::Type{<:PW92Correlation}) = 1
 
 # α₁, β₁, β₂, β₃, β₄ of the sets ε_c(r_s, 0), ε_c(r_s, 1), −α_c(r_s): [PW92] Table I, the same for
 # both variants.

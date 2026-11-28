@@ -50,20 +50,21 @@ end
     return VWNRPACorrelation{S}(lda_c_vwn_rpa(S).sets, _thresholds_in(S, f.thresholds))
 end
 
-# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 and 1 stay within their
-# bounds over the splits of `_lda_density_max`, and order 2 fails at low density: at
-# (5.684342f-14, 1.0108348f-15), x = r_s^(1/2) = 127, v2rho2_ββ = 3.534e8, the largest entry of the
-# output, is 6421 eps(Float32) relative off, against the bound 3400. The cause is (E1) at large x: the terms −b/x of the first
-# logarithm and +b/x of the arctangent cancel, so G is of order 1/x² and its relative error of order
-# x·eps (43 eps(Float32) for set F there).
+# Measured per entry with `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders
+# 0 and 1 stays within its bound over the splits of `_lda_density_max` (at most 0.38 of it). At
+# order 2 an entry at low density has a bound above 1/eps(Float32), 2.0e7 eps(Float32) for v2rho2_αα
+# at (1.3322676f-15, 4.440892f-16): (E1) at large x, where the terms −b/x of the first logarithm and
+# +b/x of the arctangent cancel, so G is of order 1/x² and its relative error of order x·eps, and
+# then ε_F − ε_P and the (n, ζ) chain rule. Orders from 2 are evaluated in Float64.
 _float32_max_order(::Type{<:VWNCorrelation}) = 1
 
-# Measured with `test/scans/point_float32_order.jl`: in pure Float32 orders 0 to 3 stay within their
-# bounds over the splits of `_lda_density_max` (orders 2 and 3 at most 0.52 of their bounds), and
-# order 4 fails at the density threshold: at (2.0f-15, 3.5527137f-15) the error relative to the
-# largest entry of the output is 2663 eps(Float32), against the bound 1000. Order 3 is evaluated in
-# Float64.
-_float32_max_order(::Type{<:VWNRPACorrelation}) = 2
+# Measured per entry with `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders
+# 0 and 1 stays within its bound over the splits of `_lda_density_max` (at most 0.31 of it). At
+# order 2 every error is within its bound (at most 0.19), but three entries have a bound above
+# 1/eps(Float32), so no correct bit: v2rho2_ββ at (5.9604645f-8, 5.9604646f-9), where ε_F − ε_P of
+# (E4) nearly vanishes (κ_Δ 42, κ_nζ 5125, x 12), has the bound 6.4e7 eps(Float32) (measured error
+# 2.6e5, 3%). Orders from 2 are evaluated in Float64.
+_float32_max_order(::Type{<:VWNRPACorrelation}) = 1
 
 # The parameter sets P, F, α of `lda_c_vwn` and P_RPA, F_RPA of `lda_c_vwn_rpa` (spec section 5 of
 # each): A, x₀, b, c as printed in [VWN], A halved to hartree, and A of set α the exact −1/(6π²),

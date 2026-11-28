@@ -61,12 +61,14 @@ _with_number_type(f::PBECorrelation, ::Type{S}) where {S} = PBECorrelation{S}(
     return PBECorrelation{S}(w.β, w.γ, w.B, _pw92_in(f.pw, w.pw), _thresholds_in(S, f.thresholds))
 end
 
-# Measured: in pure Float32 orders 0 to 3 stay within their bounds up to n_max and t² = 2^19, the
-# limit at order 2 (orders 0 to 2 are always evaluated in Float32); at order 4 pure Float32 fails
-# from t² = 2^14, so orders from 4 are evaluated in Float64. Under the per-entry criterion of
-# `test/scans/point_float32_order.jl` every error of orders 0 to 3 is within its bound (at most 0.57
-# of it).
-_float32_max_order(::Type{<:PBECorrelation}) = 3
+# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
+# and 1 stays within its bound (at most 0.41 of it) up to n_max = 2^45 and each order's t²_max. At
+# orders 2 and 3 every error is within its bound (at most 0.57), but one entry of order 2 (2388 of
+# order 3) has a bound above 1/eps(Float32), so no correct bit: v2rho2_αα at
+# (7.450581f-9, 4.1897694f-9), σ = (1.2567079f-23, 2.9165608f-24, 2.7074953f-24), an entry near its
+# own zero (κ_in 3.0e4, κ_nζ 7.7e4), with the bound 9.9e6 eps(Float32) (measured error 9.6e4, 1.1%).
+# Orders from 2 are evaluated in Float64.
+_float32_max_order(::Type{<:PBECorrelation}) = 1
 
 # Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
 # n_α + n_β (`_sum_below`).
@@ -549,7 +551,8 @@ of two up to the limit (step 1 in the exponent), restricted and over 21 polarize
 and 2^p up to n_max for p = −39, −9, …, 381 (Float64) or −39, −33, …, 45 (Float32), at orders 0 to
 10, with the errors and bounds of the tests: per entry against the largest normalized Taylor
 coefficient of its order, plus for pbe_c the change of the outputs from rounding ε_c by one ulp.
-Float32 from order 4 is evaluated in Float64. Above the limit outputs lose their accuracy: in
+Float32 from order 2 is evaluated in Float64 (`_float32_max_order`); the Float32 limits of orders
+2 and 3 are those at which pure Float32 evaluation stays within its bounds. Above the limit outputs lose their accuracy: in
 Float64 the total σ overflows at n_max (2^132 fails there, every other point passes to the end of
 the scan, 2^140), and in Float32 an entry beyond floatmax comes out with the wrong sign or not
 finite. Orders above 10 are not measured and take the order-10 value.

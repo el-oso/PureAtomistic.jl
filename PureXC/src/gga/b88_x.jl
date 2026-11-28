@@ -324,8 +324,8 @@ end
     return body
 end
 
-# Measured by `test/scans/point_float32_order.jl`: in pure Float32 every output of orders 0 to 2
-# stays within its bound (at most 0.063 of it) up to n_max = 2^45 and each order's s²_max. Order 3
+# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
+# to 2 stays within its bound (at most 0.19 of it) up to n_max = 2^45 and each order's s²_max. Order 3
 # accepts s² up to 2^127, the limit of its evaluation in Float64, and there y = x_σ² overflows in
 # Float32: at (n_α, n_β) = (0, 1.78e-15), σ_ββ = 2.39 (s_β² near 2^126) e is NaN. Orders 3 and
 # above are evaluated in Float64.

@@ -403,7 +403,7 @@ end
     for build in (lda_x, lda_c_pw, lda_c_pw_mod), ρ in (0.3f0, (0.3f0, 0.1f0))
         f = build(Float32)
         k32 = PureXC._float32_max_order(typeof(f))
-        @test k32 == (build === lda_x ? 10 : 2)
+        @test k32 == (build === lda_x ? 10 : 1)
         for K in (k32, k32 + 1)
             xc_derivatives(f, Val(K), ρ)
             @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple
@@ -646,13 +646,13 @@ end
     end
 end
 
-# The order above which a Float32 call evaluates in Float64, per functional: 10 for lda_x, 2 for
+# The order above which a Float32 call evaluates in Float64, per functional: 10 for lda_x, 1 for
 # PW92 (see `_float32_max_order`). Other types are never widened.
 @testitem "Float32 evaluation order of the LDA functionals" begin
     E = PureXC._evaluation_type
     @test (E(lda_x(Float32), Float32, Val(10)), E(lda_x(Float32), Float32, Val(11))) === (Float32, Float64)
     for build in (lda_c_pw, lda_c_pw_mod)
-        @test (E(build(Float32), Float32, Val(2)), E(build(Float32), Float32, Val(3))) === (Float32, Float64)
+        @test (E(build(Float32), Float32, Val(1)), E(build(Float32), Float32, Val(2))) === (Float32, Float64)
     end
     @test E(lda_c_pw(), Float64, Val(12)) === Float64
     @test E(lda_c_pw(Float32), Float64, Val(3)) === Float64
