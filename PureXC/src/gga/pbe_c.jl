@@ -63,7 +63,9 @@ end
 
 # Measured: in pure Float32 orders 0 to 3 stay within their bounds up to n_max and t² = 2^19, the
 # limit at order 2 (orders 0 to 2 are always evaluated in Float32); at order 4 pure Float32 fails
-# from t² = 2^14, so orders from 4 are evaluated in Float64.
+# from t² = 2^14, so orders from 4 are evaluated in Float64. Under the per-entry criterion of
+# `test/scans/point_float32_order.jl`, two points at orders 0 to 3 exceed their bound (the
+# `@test_broken` rows of "pbe_c: per-entry accuracy at the reproducer points").
 _float32_max_order(::Type{<:PBECorrelation}) = 3
 
 # Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
