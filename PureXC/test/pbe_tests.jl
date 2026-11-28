@@ -1250,15 +1250,22 @@ end
     @test entries_ok(g, Val(3), x6...)
     @test 17 < PerEntry.pbe_c_sum(g, Val(3), x6...).v2rho2 < 18 < PerEntry.condition_in(g, Val(3), x6...).v2rho2
     @test agrees(-0.04546495740050318, stored_entry(g, Val(3), x6, :v2rho2), 16)
-    # An amplification of about 60 inside H, in Float32 and Float64 alike; stage not yet
-    # identified. At large t² near full polarization, e at order 0, vsigma and vrho at order 1 and
-    # vrho_β at order 2; at an ordinary point, v3sigma3 at order 3.
+    # The condition of ε_c + H in its intermediates ε_c and φ, which vary slowly with the inputs
+    # (`pbe_c_intermediates`), amplifies their rounding in Float32 and Float64 alike. At large y
+    # near full polarization D ∝ E², E = exp(z) − 1 with z = −ε_c/(γφ³) of 12: κ_φ of e is 40 to 44
+    # while κ_in is below 7. At small t E is near √3, where the σ³ coefficient of log(1 + X),
+    # E(E²/3 − 1)·y³ to leading order, vanishes: κ_φ of v3sigma3 is 100 to 110 while κ_in is below
+    # 1. Evaluated in pure Float32 (`_derivatives_at`): within `float32_bound` in its pure Float32 form.
     x7 = ((8.796093f12, 2.7815688f6), (2.0035498f36, 2.1582586f27, 9.299654f18))
-    @test_broken entries_ok(g, Val(0), x7...)
-    @test_broken entries_ok(g, Val(1), x7...)
-    @test_broken entries_ok(g, Val(2), x7...)
+    for K in 0:2
+        @test entries_ok(g, Val(K), x7...; got = PureXC._derivatives_at(g, Val(K), x7...), in_float32 = true)
+    end
+    @test 40 < PerEntry.pbe_c_intermediates(g, Val(0), x7...)[2].e < 44
+    @test PerEntry.condition_in(g, Val(0), x7...).e < 7
     x8 = ((0.00390625f0, 0.000390625f0), (2.246057f-8, 5.212637f-10, 4.8389834f-11))
-    @test_broken entries_ok(g, Val(3), x8...)
+    @test entries_ok(g, Val(3), x8...; got = PureXC._derivatives_at(g, Val(3), x8...), in_float32 = true)
+    @test all(κ -> 100 < κ < 110, PerEntry.pbe_c_intermediates(g, Val(3), x8...)[2].v3sigma3)
+    @test all(<(1), PerEntry.condition_in(g, Val(3), x8...).v3sigma3)
     for T in (Float64, Float32), x in control_inputs(pbe_c(T), T)
         @test entries_ok(pbe_c(T), Val(3), x...)
     end
