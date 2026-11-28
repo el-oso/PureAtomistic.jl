@@ -440,7 +440,7 @@ end
     for build in (lda_c_vwn, lda_c_vwn_rpa), ρ in (0.3f0, (0.3f0, 0.1f0))
         f = build(Float32)
         k32 = PureXC._float32_max_order(typeof(f))
-        @test k32 == (build === lda_c_vwn ? 1 : 2)
+        @test k32 == 1
         for K in (k32, k32 + 1)
             xc_derivatives(f, Val(K), ρ)
             @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple

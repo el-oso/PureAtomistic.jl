@@ -328,11 +328,11 @@ end
     )
 end
 
-# Measured: in pure Float32 every output of orders 0 to 3 stays within its bound up to n_max and
-# s² = 2^127, the limit at order 2 (orders 0 to 2 are always evaluated in Float32).
-# From order 4 the factors j/s of `derivatives` overflow for a σ seeded at floatmin(Float32),
-# the scale of σ_σσ in a channel near n_thr, where r(n_σ) is below floatmin; such orders are
-# evaluated in Float64.
+# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
+# to 3 stays within its bound (at most 0.27 of it) up to n_max and s² = 2^127, the limit at order 2
+# (orders 0 to 2 are always evaluated in Float32). From order 4 the factors j/s of `derivatives`
+# overflow for a σ seeded at floatmin(Float32), the scale of σ_σσ in a channel near n_thr, where
+# r(n_σ) is below floatmin; such orders are evaluated in Float64.
 _float32_max_order(::Type{<:PBEExchange}) = 3
 
 """

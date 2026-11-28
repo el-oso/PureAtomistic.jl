@@ -23,14 +23,17 @@ since forced inlining of them costs compile time that grows with the order.
 ## Evaluation type
 
 A functional built for `Float32` and given `Float32` inputs is evaluated in `Float32` up to the
-largest order measured to stay within its bound in pure `Float32` (`_float32_max_order`), and in
-`Float64` above it, with each output rounded once to `Float32`:
+largest order measured (`_float32_max_order`, per entry by `PureXC/test/scans/point_float32_order.jl`)
+at which every output entry stays within its bound in pure `Float32` and every entry's bound is
+below 1 relative, and in `Float64` above it, with each output rounded once to `Float32`:
 
 | functional | evaluated in Float32 up to order |
 |---|---|
 | `lda_x` | 10 |
-| `lda_c_pw`, `lda_c_pw_mod` | 2 |
-| `pbe_x`, `pbe_c` | 3 |
+| `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa` | 1 |
+| `pbe_x` | 3 |
+| `pbe_c` | 1 |
+| `b88_x`, `lyp_c` | 2 |
 | `XC`, including `pbe` | 1 |
 
 Above these orders the mixed partials spread over many orders of magnitude (at (1, 1e-6), order 9,
