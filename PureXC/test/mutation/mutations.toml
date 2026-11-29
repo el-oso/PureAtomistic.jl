@@ -197,15 +197,15 @@ expect = "reference values of the LDA functionals|reference values of the VWN fu
 [[mutation]]
 name = "pbe-x-kappa"
 file = "src/gga/pbe_x.jl"
-find = '0.804, 0.2195149727645171,'
-replace = '0.814, 0.2195149727645171,'
+find = '_pbe_x_params(::Type) = (0.804, 0.2195149727645171)'
+replace = '_pbe_x_params(::Type) = (0.814, 0.2195149727645171)'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
 name = "pbe-x-mu"
 file = "src/gga/pbe_x.jl"
-find = '0.804, 0.2195149727645171,'
-replace = '0.804, 0.2295149727645171,'
+find = '_pbe_x_params(::Type) = (0.804, 0.2195149727645171)'
+replace = '_pbe_x_params(::Type) = (0.804, 0.2295149727645171)'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
@@ -242,8 +242,8 @@ expect = "reference values of the PBE functionals"
 [[mutation]]
 name = "pbe-c-beta"
 file = "src/gga/pbe_c.jl"
-find = 'convert(T, 0.06672455060314922)'
-replace = 'convert(T, 0.06772455060314922)'
+find = '_pbe_c_beta(::Type) = 0.06672455060314922'
+replace = '_pbe_c_beta(::Type) = 0.06772455060314922'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
