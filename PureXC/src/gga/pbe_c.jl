@@ -40,12 +40,17 @@ const _PBE_GAMMA_EXACT_FLOAT32 = Float32(_PBE_GAMMA_EXACT)
     pbe_c(T = Float64)
 
 PBE correlation, Libxc's `gga_c_pbe`: β = 0.06672455060314922, γ = (1 − ln 2)/π² rounded to `T`
-and B = 1, on [`lda_c_pw_mod`](@ref), with the default thresholds, in the number type `T`.
+and B = 1, on [`lda_c_pw_mod`](@ref), with the default thresholds, in the number type `T`. In
+BigFloat β is this decimal (to 256 bits), in other types its Float64 value converted.
 """
 pbe_c(::Type{T} = Float64) where {T} = PBECorrelation{T}(
-    convert(T, 0.06672455060314922), _pbe_gamma(T), one(T), lda_c_pw_mod(T),
+    convert(T, _pbe_c_beta(T)), _pbe_gamma(T), one(T), lda_c_pw_mod(T),
     default_thresholds(T, 1.0e-12, 1.0000000000000021e-16, 2.220446049250313e-16),
 )
+
+# β of spec section 5.
+_pbe_c_beta(::Type) = 0.06672455060314922
+_pbe_c_beta(::Type{BigFloat}) = big"0.06672455060314922"
 
 kind(::PBECorrelation) = :correlation
 

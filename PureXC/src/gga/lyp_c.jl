@@ -25,11 +25,16 @@ end
     lyp_c(T = Float64)
 
 LYP correlation, Libxc's `gga_c_lyp`: a = 0.04918, b = 0.132, c = 0.2533 and d = 0.349, with the
-default thresholds, in the number type `T`.
+default thresholds, in the number type `T`. In BigFloat a, b, c and d are these decimals (to 256
+bits), in other types their Float64 values converted.
 """
 lyp_c(::Type{T} = Float64) where {T} = LYPCorrelation{T}(
-    0.04918, 0.132, 0.2533, 0.349, default_thresholds(T, 1.0e-14, 2.1544346900318888e-19, 2.220446049250313e-16)
+    _lyp_c_params(T)..., default_thresholds(T, 1.0e-14, 2.1544346900318888e-19, 2.220446049250313e-16)
 )
+
+# a, b, c and d of spec section 5.
+_lyp_c_params(::Type) = (0.04918, 0.132, 0.2533, 0.349)
+_lyp_c_params(::Type{BigFloat}) = (big"0.04918", big"0.132", big"0.2533", big"0.349")
 
 kind(::LYPCorrelation) = :correlation
 

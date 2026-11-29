@@ -53,6 +53,22 @@ const _PW92_ALPHA_BETA = (
 _pw92_params(::Type{T}, A) where {T} =
     ntuple(i -> convert.(T, (A[i], _PW92_ALPHA_BETA[i]...)), Val(3))
 
+# In BigFloat the decimals of the specs themselves, to 256 bits.
+const _PW92_ALPHA_BETA_DECIMAL = (
+    (big"0.2137", big"7.5957", big"3.5876", big"1.6382", big"0.49294"),
+    (big"0.20548", big"14.1189", big"6.1977", big"3.3662", big"0.62517"),
+    (big"0.11125", big"10.357", big"3.6231", big"0.88026", big"0.49671"),
+)
+_pw92_params(::Type{BigFloat}, A) = ntuple(i -> (A[i], _PW92_ALPHA_BETA_DECIMAL[i]...), Val(3))
+
+# A of the three sets and f''(0) of `lda_c_pw`, and A of `lda_c_pw_mod` (spec section 5 of each).
+_pw92_a(::Type) = (0.031091, 0.015545, 0.016887)
+_pw92_a(::Type{BigFloat}) = (big"0.031091", big"0.015545", big"0.016887")
+_pw92_fz20(::Type{T}) where {T} = convert(T, 1.709921)
+_pw92_fz20(::Type{BigFloat}) = big"1.709921"
+_pw92_mod_a(::Type) = (0.0310907, 0.01554535, 0.0168869)
+_pw92_mod_a(::Type{BigFloat}) = (big"0.0310907", big"0.01554535", big"0.0168869")
+
 # An LDA has no σ threshold.
 _pw92_thresholds(::Type{T}) where {T} = default_thresholds(T, 1.0e-15, 0.0, 2.220446049250313e-16)
 
@@ -70,22 +86,20 @@ const _FZ20_EXACT_FLOAT32 = Float32(_FZ20_EXACT)
     lda_c_pw(T = Float64)
 
 Perdew–Wang 1992 correlation, Libxc's `lda_c_pw`: the constants as printed in [PW92] Table I and
-f''(0) = 1.709921, with the default thresholds, in the number type `T`.
+f''(0) = 1.709921, with the default thresholds, in the number type `T`. In BigFloat the constants
+are these decimals (to 256 bits), in other types their Float64 values converted.
 """
-lda_c_pw(::Type{T} = Float64) where {T} = PW92Correlation{T}(
-    _pw92_params(T, (0.031091, 0.015545, 0.016887)), convert(T, 1.709921), _pw92_thresholds(T)
-)
+lda_c_pw(::Type{T} = Float64) where {T} = PW92Correlation{T}(_pw92_params(T, _pw92_a(T)), _pw92_fz20(T), _pw92_thresholds(T))
 
 """
     lda_c_pw_mod(T = Float64)
 
 Perdew–Wang 1992 correlation with the constants used by PBE, Libxc's `lda_c_pw_mod`: the A values
 0.0310907, 0.01554535, 0.0168869 and the exact f''(0) = 4/(9(2^(1/3) − 1)) rounded to `T`, with the
-default thresholds.
+default thresholds. In BigFloat the decimal constants are the decimals themselves (to 256 bits),
+in other types their Float64 values converted.
 """
-lda_c_pw_mod(::Type{T} = Float64) where {T} = PW92Correlation{T}(
-    _pw92_params(T, (0.0310907, 0.01554535, 0.0168869)), _fz20_exact(T), _pw92_thresholds(T)
-)
+lda_c_pw_mod(::Type{T} = Float64) where {T} = PW92Correlation{T}(_pw92_params(T, _pw92_mod_a(T)), _fz20_exact(T), _pw92_thresholds(T))
 
 # (E1) with p = 1: G = −2A(1 + α₁ r_s) ln[1 + 1/(2A(β₁ r_s^(1/2) + β₂ r_s + β₃ r_s^(3/2) + β₄ r_s²))],
 # with `r` = r_s^(1/2).
