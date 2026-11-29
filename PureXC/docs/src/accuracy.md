@@ -93,6 +93,25 @@ exactly the grid rows ζ = ±(1 − eps):
 | `lda_x`, `lda_c_pw`, `lda_c_pw_mod` | 0 | 262 (2·131) |
 | `pbe_x`, `pbe_c`, `pbe` | 0 | 11004 (2·131·42) |
 
+## Entries near their own zeros
+
+Source: `PureXC/test/scans/pbe_x_entry_zeros.jl`. The relative error of an entry is its absolute
+error over its exact value, so it grows without bound where the exact value passes through zero:
+there the roundings of the evaluation, about eps(Float64) times the terms that cancel to the entry,
+are divided by a vanishing value. The 1e-6 bound applies at every point; near each zero of an entry
+there is a zone in which a `Float64` evaluation exceeds it. For restricted `pbe_x` at orders 0 to 2
+each entry is n^p·g(x) with x = μs²/κ, and the zeros and their zones are, as the largest error over
+n = 10^−4 to 10^4 at x = x₀·(1 + d):
+
+| entry | zero x₀ | above 1e-6 at | within 1e-6 at \|d\| |
+|---|---|---|---|
+| `v2rhosigma` | 1/3 | \|d\| ≤ 5e-10, and d = +1e-9 (1.18e-6) | ≥ 3e-9 |
+| `v2rho2` | 0.670747270924862 | \|d\| ≤ 5e-10, and d = +1e-9 (1.48e-6) | ≥ 3e-9 |
+| `v2rho2` | 8.46019630491423 | \|d\| ≤ 5e-10, and d = +1e-9 (1.18e-6) | ≥ 3e-9 |
+
+The error at d = ±1e-10 is about 1e-5 and at ±1e-11 about 1e-4. The other functionals and the
+higher orders have zeros of their own, not measured here.
+
 ## Bounds of the main suite
 
 The main suite compares every functional with its exact BigFloat function at orders 0 to 10, at
