@@ -211,12 +211,12 @@ end
     end
 end
 
-# pbe(Float32) above its `_float32_max_order`, 1, evaluates pbe_x and pbe_c in Float64 and rounds
+# pbe(Float32) above its `_float32_max_order`, 0, evaluates pbe_x and pbe_c in Float64 and rounds
 # each output once. At order 3 each term alone is evaluated in Float32, and at the entries
 # `order3_entries` counts their Float32 sum is NaN, or an infinity where the exact value fits:
 # on the Libxc oracle grid (`test/libxc/grid.jl`) in Float32, 823 entries (restricted) and 8986
 # (polarized). Oracle: the default pbe in BigFloat (256 bits) with the Float32 thresholds,
-# `PureXC._widened(pbe(Float32), BigFloat)`, the function pbe(Float32) evaluates above order 1. Bound: every such
+# `PureXC._widened(pbe(Float32), BigFloat)`, the function pbe(Float32) evaluates above order 0. Bound: every such
 # entry of pbe(Float32) is consistent, and within eps(Float32) relative after floatmin(Float32)
 # absolute (one rounding is eps(Float32)/2); measured 0.47 (restricted) and 0.41 (polarized).
 @testmodule Order3Fixtures begin
@@ -1012,7 +1012,7 @@ end
     base(f) = f
     cases = (
         (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:1), (pbe_c(), Float64, 5:6),
-        (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(Float32), Float32, 1:1), (b88_x(), Float64, 1:1),
+        (lyp_c(Float32), Float32, 1:2), (lyp_c(), Float64, (1, 2, 5)), (pbe(), Float64, 5:6), (b88_x(), Float64, 1:1),
     )
     for (f, T, Ks) in cases, K in Ks
         fs = PureXC._raise_tested(f, Val(K), T)

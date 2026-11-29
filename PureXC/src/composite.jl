@@ -34,15 +34,19 @@ family(xc::XC) = family(xc.terms[1][2])
 kind(::XC) = :exchange_correlation
 _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms))
 @inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms))
-# An XC is evaluated in Float32 to order 1, and every term in Float64 above it. The orders of its
+# An XC is evaluated in Float32 at order 0, and every term in Float64 above it. The orders of its
 # terms do not bound it: their outputs can cancel or overflow together. Measured for pbe(Float32)
-# over the accepted domain by `test/scans/xc_float32_order.jl`, K32 = 1: at order 2, where pbe_x
-# and pbe_c are each evaluated in Float32, v2sigma2 of each term exceeds floatmax(Float32) with
-# opposite signs at densities from 1e-12 to about 1e-11 and small σ (at (1e-12, 0) pbe_x gives +Inf,
-# pbe_c −Inf, the exact sum 5.93e43), so the Float32 sum is Inf − Inf = NaN (708 entries
-# restricted, 20197 polarized of the scan); at order 3 the same holds for more entries, and on the
-# Libxc oracle grid (823 restricted, 8986 polarized).
-_float32_max_order(::Type{<:XC}) = 1
+# over the accepted domain by `test/scans/xc_float32_order.jl` with the per-entry bounds (an order
+# passes when every entry is within its bound and every bound is below 1 relative). At order 1,
+# vsigma of pbe_x and of pbe_c cancel at small reduced gradient (μ = βπ²/3): 7550 restricted
+# entries have bounds of at least 1/eps(Float32) through the cancellation of the sum alone, with
+# κ_sum = Σ|wᵢ·eᵢ|/|Σ wᵢ·eᵢ| from 1e5 to 1e17. There the Float32 sum is wrong by 0.2 to 4e10
+# relative and the Float64 sum by at most about 5e-16·κ_sum. Orders 2 and 3 have entries beyond
+# their bounds as well (v2sigma2 at (1.0f-12, 1.5777218f-30)). At order 0 every entry is within
+# its bound (at most 0.18 of it); 2088 polarized entries have bounds of at least 1/eps(Float32)
+# through the input condition of pbe_c where σαα + 2σαβ + σββ nearly cancels (κ_in up to 4e37,
+# at which the bound of an evaluation in Float64 is above 1 relative as well).
+_float32_max_order(::Type{<:XC}) = 0
 
 function _check_inputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     foreach(t -> _check_inputs(t[2], k, x...), xc.terms)
