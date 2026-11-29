@@ -1181,8 +1181,10 @@ end
     @test agrees(3.66406716315562e-17, exact_entry(g, Val(3), (3.0f-15, 7.166888f-14), :v2sigma2), 15)
     # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10). Float64 entry within
     # 1e-10 of its own zero: v2rhosigma ∝ (1 − 3x)/(1 + x)³, and the error of the evaluation, about
-    # 0.1·κ_in·eps(Float64), exceeds 1e-6 against the decimal κ and μ. The independent value was
-    # computed with the decimals.
+    # 0.1·κ_in·eps(Float64), exceeds 1e-6 against the decimal κ and μ. The zone of x in which an
+    # entry near one of its zeros exceeds 1e-6 is measured by `test/scans/pbe_x_entry_zeros.jl`:
+    # |x/x₀ − 1| below about 1e-9 at each of the three zeros at orders up to 2. The independent
+    # value was computed with the decimals.
     f = pbe_x()
     @test_broken entries_ok(f, Val(2), 1.0, 46.73884442818695)
     @test agrees(-2.382125786022395e-13, exact_entry(f, Val(2), (1.0, 46.73884442818695), :v2rhosigma), 16)
