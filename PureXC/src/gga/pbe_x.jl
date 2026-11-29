@@ -21,11 +21,16 @@ end
     pbe_x(T = Float64)
 
 PBE exchange, Libxc's `gga_x_pbe`: κ = 0.804 and μ = 0.2195149727645171, with the default
-thresholds, in the number type `T`.
+thresholds, in the number type `T`. In BigFloat κ and μ are these decimals (to 256 bits), in other
+types their Float64 values converted.
 """
 pbe_x(::Type{T} = Float64) where {T} = PBEExchange{T}(
-    0.804, 0.2195149727645171, default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
+    _pbe_x_params(T)..., default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
 )
+
+# κ and μ of spec section 5.
+_pbe_x_params(::Type) = (0.804, 0.2195149727645171)
+_pbe_x_params(::Type{BigFloat}) = (big"0.804", big"0.2195149727645171")
 
 kind(::PBEExchange) = :exchange
 

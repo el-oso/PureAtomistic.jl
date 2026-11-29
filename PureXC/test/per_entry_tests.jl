@@ -46,10 +46,10 @@
 
     The functional `f` rebuilt by the default constructor of its type and variant in BigFloat, at
     the current precision, with the thresholds of `f` converted exactly. The parameters are those
-    that constructor gives: a decimal it holds as a Float64 literal (κ and μ of `pbe_x`, say) enters
-    as that Float64 value, not as the decimal itself. The variant is the
-    default constructor whose parameters, built in the value type of `f`, equal those of `f`; a
-    functional that matches no default throws. Nothing but the thresholds is read from `f`.
+    that constructor gives in BigFloat: the decimals of each spec's section 5 (κ and μ of `pbe_x`,
+    say) rounded to 256 bits at any precision, not their Float64 values. The variant is the default
+    constructor whose parameters, built in the value type of `f`, equal those of `f`; a functional
+    that matches no default throws. Nothing but the thresholds is read from `f`.
     """
     function exact_spec(f)
         T = typeof(f.thresholds.density)
