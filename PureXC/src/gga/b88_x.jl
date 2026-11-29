@@ -21,11 +21,16 @@ end
     b88_x(T = Float64)
 
 Becke 88 exchange, Libxc's `gga_x_b88`: β = 0.0042 and γ = 6, with the default thresholds, in the
-number type `T`.
+number type `T`. In BigFloat β is this decimal (to 256 bits), in other types its Float64 value
+converted.
 """
 b88_x(::Type{T} = Float64) where {T} = B88Exchange{T}(
-    0.0042, 6, default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
+    _b88_x_beta(T), 6, default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16)
 )
+
+# β of spec section 5.
+_b88_x_beta(::Type) = 0.0042
+_b88_x_beta(::Type{BigFloat}) = big"0.0042"
 
 kind(::B88Exchange) = :exchange
 

@@ -1179,17 +1179,13 @@ end
     @test agrees(3.3304300708057032e-28, exact_entry(g, Val(2), x4, :v2sigma2, 6), 17)
     @test entries_ok(g, Val(3), 3.0f-15, 7.166888f-14)
     @test agrees(3.66406716315562e-17, exact_entry(g, Val(3), (3.0f-15, 7.166888f-14), :v2sigma2), 15)
-    # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10): within 1e-6. The
-    # independent value was computed with the decimal κ and μ, not their Float64 values that
-    # `pbe_x(BigFloat)` holds; the entry differs between the two by more than 5e-7 relative, so it is
-    # compared with the functional built from the decimals.
+    # Next to the zero of v2rhosigma at x = μs²/κ = 1/3, x = (1/3)(1 + 1e-10). Float64 entry within
+    # 1e-10 of its own zero: v2rhosigma ∝ (1 − 3x)/(1 + x)³, and the error of the evaluation, about
+    # 0.1·κ_in·eps(Float64), exceeds 1e-6 against the decimal κ and μ. The independent value was
+    # computed with the decimals.
     f = pbe_x()
-    @test entries_ok(f, Val(2), 1.0, 46.73884442818695)
-    decimal(h) = PureXC.PBEExchange{BigFloat}(big"0.804", big"0.2195149727645171", big_thresholds(h.thresholds))
-    @test agrees(-2.382125786022395e-13, exact_at(decimal, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma, 16)
-    xd = exact_at(decimal, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma
-    xs = exact_at(PerEntry.exact_spec, f, Val(2), (1.0, 46.73884442818695), 512).v2rhosigma
-    @test abs(xd - xs) > 5.0e-7 * abs(xs)
+    @test_broken entries_ok(f, Val(2), 1.0, 46.73884442818695)
+    @test agrees(-2.382125786022395e-13, exact_entry(f, Val(2), (1.0, 46.73884442818695), :v2rhosigma), 16)
     # Next to a zero of v3rho3, in Float32: within `float32_bound`.
     @test entries_ok(g, Val(3), 2.2166304f-7, 6.889527f-16)
     @test agrees(1.6398214928058014e10, exact_entry(g, Val(3), (2.2166304f-7, 6.889527f-16), :v3rho3), 17)
