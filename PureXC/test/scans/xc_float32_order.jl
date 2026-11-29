@@ -1,76 +1,65 @@
 # The measurement of `_float32_max_order(::Type{<:XC})` in `src/composite.jl`: for each order K
-# from 0 to 3 (the largest `_float32_max_order` of the terms of `pbe`), whether every output of
-# pbe(Float32), evaluated in pure Float32 (each term in Float32 and their weighted sum formed in
-# Float32, the path `xc_derivatives` takes at an order at most `_float32_max_order`), stays within
-# its bound over the accepted domain. Not run by the test suite.
+# from 0 to the largest `_float32_max_order` of the terms of the XC (at most 4), whether every
+# output entry of the XC built for Float32 and evaluated in pure Float32 (each term in Float32 and
+# their weighted sum formed in Float32, the path `xc_derivatives` takes at an order at most
+# `_float32_max_order`) stays within its per-entry bound against its own exact value, over the
+# accepted domain. Not run by the test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run W NW > out_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run NAME W NW > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl summary out_*.txt
 #
-# `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
-# cover every point once; `summary` merges their outputs and prints, for each order, whether it
-# passes, and the measured value of `_float32_max_order`: the largest K such that every order from
-# 0 to K passes.
+# NAME is the constructor of the XC (`pbe`). `run NAME W NW` evaluates the points whose index is W
+# modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
+# outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
+# its bound), its largest bound in eps(Float32), the number of entries whose bound is at least
+# 1/eps(Float32) and, of those, how many have a term whose own bound is at least 1/eps(Float32)
+# (the others reach it through the cancellation of the weighted sum), and the measured
+# `_float32_max_order`: the largest K such that every order from 0 to K passes.
 #
-# Points, in Float32, each kept at order K only where the input check of pbe(Float32) at order K
-# accepts it:
-# - densities n: the pbe_c density threshold n_thr = 1e-12, 2^p for p = −39 … 45 (2^45 is
-#   `_gga_density_max(Float32, Val(K))` for K = 0 to 3), 21 log-spaced values over [1e-12, 1e-11],
+# Points, in Float32, each kept at order K only where the input check of the XC at order K accepts
+# it:
+# - densities n: the largest density threshold of the terms n_thr, 2^p for p = −39 … 45 (2^45 is
+#   `_gga_density_max(Float32, Val(K))` for K = 0 to 4), 21 log-spaced values over [1e-12, 1e-11],
 #   and the largest accepted density;
 # - restricted σ: 0, 10^m for m = −40 … −28, and 2^m for m = −149, −147, …, 127;
 # - polarized: the splits of each n of `splits` below; with g each restricted σ value except the
 #   odd powers of 2 (2^m for m = −149, −145, …, 127), σ_cc = g·(ρ_c/n)^(8/3) in each channel c
 #   (0 in an empty channel) and σαβ = +√σαα·√σββ, 0 and −√σαα·√σββ;
 # - the points ((0, 1.1215681e-12), (0, −0, 0)) and (1e-12, 0).
+# A polarized point is skipped where the thresholds rule of a term applies to one evaluation and
+# not to the other: where its total density, summed exactly and in Float32, lies on different sides
+# of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs and `pbe_c`), where the smaller of
+# u± = 2n_σ/n_r of the raised channels, formed in Float32 and exactly, lies on different sides of
+# its ε_ζ.
 #
-# Oracle: pbe(Float32) converted exactly to 256-bit BigFloat, evaluated on the inputs converted
-# exactly. An order passes when, at every point and every output entry:
-# - the non-finite rule holds: an entry is finite where its exact value fits in Float32, and the
-#   infinity of the sign of its exact value where that exceeds floatmax(Float32) (a NaN never
-#   passes); at every accepted point;
-# - the Float32 bound of `test/libxc/runtests.jl` holds, max(|g − w| − floatmin(Float32), 0) ≤
-#   c_32·eps(Float32)·max(1, κ̂)·|w| with c_32 of `pbe` (4.7e4 restricted, 5500 polarized), κ̂ the
-#   error of pbe() (Float64) in ulps of Float64 against its exact function at the same point, and
-#   |w| replaced by the largest |w| of its field where w is 0; at the points above every threshold
-#   of both terms (`is_above` of `test/libxc/grid.jl`), as in the comparison with Libxc. Polarized
-#   points within one rounding of 1 ± ζ = ε_ζ (`zeta_straddles`) and those whose total density,
-#   summed exactly and in Float32, lies on different sides of a term's density threshold are
-#   skipped: the threshold rule then applies to one evaluation and not to the other.
+# The criterion is that of `entries_ok` of PerEntry in Float32: each entry's error against
+# `exact_spec` of the XC (here at 256 bits), relative where the exact value is within the range of
+# Float32 (`entry_error`, which also fails a non-finite entry whose exact value fits in Float32 and
+# an infinity of the wrong sign), within `float32_bound` of the XC in its pure Float32 form
+# (`in_float32 = true`, every term in its pure Float32 form) at every order; and every such
+# entry's bound below 1 relative, fewer than 1/eps(Float32) eps(Float32).
 
 using PureXC, Printf
 
-include(joinpath(dirname(@__DIR__), "libxc", "grid.jl"))
-
-setprecision(BigFloat, 256)
-
-const F32 = pbe(Float32)
-const F64 = pbe(Float64)
-const FB32 = PureXC._with_number_type(F32, BigFloat)
-const FB64 = PureXC._with_number_type(F64, BigFloat)
-const ORDERS = 0:3
-const C_32 = Dict(:restricted => 4.7e4, :polarized => 5500.0)
-const THRESHOLDS = thresholds_of(F32)
-
-# The outputs of pbe(Float32) at order K with every term and the sum in Float32.
-pure32(::Val{K}, x...) where {K} = PureXC._outputs_in(Float32, PureXC._term_sum(PureXC._evaluate_unrounded, F32.terms, Val(K), x...))
-
-components(x) = x isa Tuple ? collect(x) : [x]
-fields(r) = [components(getfield(r, n)) for n in keys(r)]
-big_point(p) = map(x -> x isa Tuple ? map(big, x) : big(x), p)
-to_float64(p) = map(x -> x isa Tuple ? map(Float64, x) : Float64(x), p)
-exact(fb, K, p) = [BigFloat.(c) for c in fields(PureXC._xc_derivatives_unchecked(fb, Val(K), big_point(p)...))]
-
-function magnitudes(want)
-    m = maximum(abs, want)
-    return [iszero(w) ? m : abs(w) for w in want]
+for (file, name) in (("blyp_tests.jl", :BLYPReference), ("per_entry_tests.jl", :PerEntry))
+    ex = Meta.parseall(read(joinpath(dirname(@__DIR__), file), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == name, ex.args))
+    Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
 end
+using .PerEntry: PerEntry
+const E = PerEntry
 
-const ROWS = let
-    rows = Float32[THRESHOLDS[2].density]
+# The outputs of `xc` (Float32) at order K with every term and the sum in Float32.
+pure32(xc, ::Val{K}, x...) where {K} = PureXC._outputs_in(Float32, PureXC._term_sum(PureXC._evaluate_unrounded, xc.terms, Val(K), x...))
+
+orders(xc) = 0:min(4, maximum(t -> PureXC._float32_max_order(typeof(t[2])), xc.terms))
+
+function density_rows(xc)
+    rows = Float32[maximum(t -> t[2].thresholds.density, xc.terms)]
     append!(rows, [ldexp(1.0f0, p) for p in -39:45])
     append!(rows, Float32.(exp10.(range(-12, -11; length = 21))))
-    push!(rows, maximum(PureXC._gga_density_max(Float32, Val(K)) for K in ORDERS))
-    sort!(unique!(rows))
+    push!(rows, maximum(PureXC._gga_density_max(Float32, Val(K)) for K in orders(xc)))
+    return sort!(unique!(rows))
 end
 const SIGMAS = Float32[0; Float32.(exp10.(-40:-28)); [ldexp(1.0f0, m) for m in -149:2:127]]
 const SIGMAS_POLARIZED = Float32[0; Float32.(exp10.(-40:-28)); [ldexp(1.0f0, m) for m in -149:4:127]]
@@ -92,12 +81,13 @@ function splits(n)
     return out
 end
 
-function all_points()
+function all_points(xc)
     pts = Any[(1.0f-12, 0.0f0), ((0.0f0, 1.1215681f-12), (0.0f0, -0.0f0, 0.0f0))]
-    for n in ROWS, σ in SIGMAS
+    rows = density_rows(xc)
+    for n in rows, σ in SIGMAS
         push!(pts, (n, σ))
     end
-    for n in ROWS, ρ in splits(n), g in SIGMAS_POLARIZED
+    for n in rows, ρ in splits(n), g in SIGMAS_POLARIZED
         a = iszero(ρ[1]) ? 0.0f0 : Float32(big(g) * (big(ρ[1]) / big(n))^(8 // 3))
         b = iszero(ρ[2]) ? 0.0f0 : Float32(big(g) * (big(ρ[2]) / big(n))^(8 // 3))
         c = Float32(sqrt(big(a)) * sqrt(big(b)))
@@ -108,123 +98,156 @@ function all_points()
     return pts
 end
 
-# Whether the threshold rule of a term applies to the Float32 evaluation and not to the exact one,
-# or the reverse.
-function straddles(p)
-    p[1] isa Tuple || return false
-    zeta_straddles(p, THRESHOLDS) && return true
-    a, b = p[1]
-    return any(t -> (big(a) + big(b) < big(t.density)) != (a + b < t.density), THRESHOLDS)
-end
+const ZETA_TERMS = Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PBECorrelation}
 
-consistent(g, w) = isfinite(g) ? abs(w) <= floatmax(Float32) : (isinf(g) && abs(w) > floatmax(Float32) && sign(g) == sign(w))
+# Whether the rule on the total density (rule 1), or a rule on u± of a term with a ζ factor,
+# decides differently in Float32 and exactly.
+function straddles(xc, p)
+    p[1] isa Tuple || return false
+    x = p[1]
+    for (_, f) in xc.terms
+        t = f.thresholds
+        (big(x[1]) + big(x[2]) < big(t.density)) != (x[1] + x[2] < t.density) && return true
+        f isa ZETA_TERMS || continue
+        a, b = max(x[1], t.density), max(x[2], t.density)
+        u, ue = 2 * min(a, b) / (a + b), 2 * min(big(a), big(b)) / (big(a) + big(b))
+        (u < t.zeta) != (ue < t.zeta) && return true
+    end
+    return false
+end
 
 mutable struct Tally
     n::Int
-    above::Int
     skipped::Int
-    nonfinite::Int
-    nonfinite_at::Vector{Any}
     worst::Float64
     worst_at::Any
+    big_bound::Float64
+    big_bound_at::Any
+    no_bits::Int
+    no_bits_term::Int
+    sum_bound::Float64
+    sum_bound_at::Any
 end
-Tally() = Tally(0, 0, 0, 0, Any[], 0.0, nothing)
+Tally() = Tally(0, 0, 0.0, nothing, 0.0, nothing, 0, 0, 0.0, nothing)
 
-function scan_points(w, nw)
-    pts = all_points()
+# For the entries of `xc` at order K and point x: the largest error over bound and its entry, the
+# largest bound in eps(Float32) and its entry, and the number of entries whose bound is at least
+# 1/eps(Float32), over the entries whose exact value is within the normal range of Float32; of
+# those, the number at which the bound of some term (`float32_bound` of the term, in Float32 where
+# the XC evaluates it in Float32) is itself at least 1/eps(Float32), and the largest bound and its
+# entry among the others, which reach 1/eps(Float32) only through the cancellation of the sum.
+function worst_entry(xc, ::Val{K}, x) where {K}
+    got = pure32(xc, Val(K), x...)
+    if K <= PureXC._float32_max_order(typeof(xc))
+        isequal(got, xc_derivatives(xc, Val(K), x...)) || error("pure32 differs from xc_derivatives at K = $K, $x")
+    end
+    want = E.exact_at(E.exact_spec, xc, Val(K), x, 256)
+    err = E.entrywise((g, w) -> E.entry_error(g, w, Float32) / eps(Float32), got, want)
+    bound = E.float32_bound(xc, Val(K), x...; in_float32 = true)
+    terms = map(t -> E.float32_bound(t[2], Val(K), x...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2]))), xc.terms)
+    worst, at = 0.0, nothing
+    big, big_at, no_bits = 0.0, nothing, 0
+    no_bits_term, sum_big, sum_at = 0, 0.0, nothing
+    for name in keys(err), (i, e) in enumerate(E.flat(err[name]))
+        w = abs(E.flat(want[name])[i])
+        relative = floatmin(Float32) <= w <= floatmax(Float32)
+        b = E.flat(bound[name])[i]
+        if relative
+            if b >= 1 / eps(Float32)
+                no_bits += 1
+                if any(N -> E.flat(N[name])[i] >= 1 / eps(Float32), terms)
+                    no_bits_term += 1
+                elseif b > sum_big
+                    sum_big, sum_at = b, (name, i)
+                end
+            end
+            b > big && ((big, big_at) = (b, (name, i)))
+        end
+        iszero(e) && continue
+        r = isfinite(e) && relative ? e / b : Inf
+        r > worst && ((worst, at) = (r, (name, i)))
+    end
+    return worst, at, big, big_at, no_bits, no_bits_term, sum_big, sum_at
+end
+
+function scan_points(name, w, nw)
+    xc = getfield(PureXC, Symbol(name))(Float32)
+    pts = all_points(xc)
     res = Dict{Tuple{Symbol, Int}, Tally}()
     t0 = time()
     for i in eachindex(pts)
         mod(i, nw) == w || continue
         p = pts[i]
         spin = p[1] isa Tuple ? :polarized : :restricted
-        for K in ORDERS
+        for K in orders(xc)
             m = get!(Tally, res, (spin, K))
-            PureXC._inputs_ok(F32, Val(K), p...) || continue
-            straddles(p) && (m.skipped += 1; continue)
+            PureXC._inputs_ok(xc, Val(K), p...) || continue
+            straddles(xc, p) && (m.skipped += 1; continue)
             m.n += 1
-            r = pure32(Val(K), p...)
-            if K <= PureXC._float32_max_order(typeof(F32))
-                isequal(r, xc_derivatives(F32, Val(K), p...)) || error("pure32 differs from xc_derivatives at K = $K, $p")
-            end
-            got = fields(r)
-            want = exact(FB32, K, p)
-            names = keys(r)
-            for k in eachindex(got), j in eachindex(got[k])
-                consistent(got[k][j], want[k][j]) && continue
-                m.nonfinite += 1
-                length(m.nonfinite_at) < 5 && push!(m.nonfinite_at, (p, names[k], j, got[k][j], Float64(want[k][j])))
-            end
-            is_above(p, THRESHOLDS) || continue
-            m.above += 1
-            ref = nothing
-            for k in eachindex(got)
-                mag = magnitudes(want[k])
-                for j in eachindex(got[k])
-                    g = got[k][j]
-                    isfinite(g) || continue
-                    iszero(mag[j]) && continue
-                    d = max(abs(big(g) - want[k][j]) - big(floatmin(Float32)), 0)
-                    ratio = Float64(d / (big(eps(Float32)) * mag[j]))
-                    if ratio > C_32[spin]
-                        # κ̂ is formed only where the ratio at κ̂ = 1 exceeds the bound.
-                        if isnothing(ref)
-                            p64 = to_float64(p)
-                            ref = (fields(PureXC._xc_derivatives_unchecked(F64, Val(K), p64...)), exact(FB64, K, p64))
-                        end
-                        mag64 = magnitudes(ref[2][k])
-                        κ = iszero(mag64[j]) ? 0.0 : Float64(abs(big(ref[1][k][j]) - ref[2][k][j]) / (big(eps(Float64)) * mag64[j]))
-                        ratio /= max(1, κ)
-                    end
-                    ratio > m.worst && ((m.worst, m.worst_at) = (ratio, (p, names[k], j)))
-                end
-            end
+            r, at, b, b_at, nb, nbt, sb, sb_at = worst_entry(xc, Val(K), p)
+            r > m.worst && ((m.worst, m.worst_at) = (r, (p, at...)))
+            b > m.big_bound && ((m.big_bound, m.big_bound_at) = (b, (p, b_at...)))
+            m.no_bits += nb
+            m.no_bits_term += nbt
+            sb > m.sum_bound && ((m.sum_bound, m.sum_bound_at) = (sb, (p, sb_at...)))
         end
     end
     for (k, m) in sort(collect(res); by = first)
-        println("RESULT\t", k[1], "\t", k[2], "\t", m.n, "\t", m.above, "\t", m.skipped, "\t", m.nonfinite, "\t", repr(m.nonfinite_at), "\t", m.worst, "\t", repr(m.worst_at))
+        println(
+            "RESULT\t", name, "\t", k[1], "\t", k[2], "\t", m.n, "\t", m.skipped, "\t", m.worst, "\t", repr(m.worst_at), "\t", m.big_bound, "\t", repr(m.big_bound_at),
+            "\t", m.no_bits, "\t", m.no_bits_term, "\t", m.sum_bound, "\t", repr(m.sum_bound_at)
+        )
     end
-    @printf("DONE worker %d of %d, %d points, %.0f s\n", w, nw, count(i -> mod(i, nw) == w, eachindex(pts)), time() - t0)
+    @printf("DONE %s worker %d of %d, %d points, %.0f s\n", name, w, nw, count(i -> mod(i, nw) == w, eachindex(pts)), time() - t0)
     return
 end
 
 function scan_summary(files)
-    res = Dict{Tuple{String, Int}, Any}()
+    res = Dict{Tuple{String, String, Int}, Any}()
     for file in files, line in eachline(file)
         startswith(line, "RESULT\t") || continue
         c = split(line, '\t')
-        key = (c[2], parse(Int, c[3]))
-        n, above, skipped, nonfinite, worst = parse(Int, c[4]), parse(Int, c[5]), parse(Int, c[6]), parse(Int, c[7]), parse(Float64, c[9])
-        old = get(res, key, (0, 0, 0, 0, String[], -Inf, ""))
+        key = (c[2], c[3], parse(Int, c[4]))
+        n, skipped, worst = parse(Int, c[5]), parse(Int, c[6]), parse(Float64, c[7])
+        b, nb, nbt, sb = parse(Float64, c[9]), parse(Int, c[11]), parse(Int, c[12]), parse(Float64, c[13])
+        old = get(res, key, (0, 0, -Inf, "", -Inf, "", 0, 0, -Inf, ""))
         res[key] = (
-            old[1] + n, old[2] + above, old[3] + skipped, old[4] + nonfinite,
-            c[8] == "Any[]" ? old[5] : vcat(old[5], c[8]),
-            worst > old[6] ? worst : old[6], worst > old[6] ? c[10] : old[7],
+            old[1] + n, old[2] + skipped, worst > old[3] ? worst : old[3], worst > old[3] ? c[8] : old[4],
+            b > old[5] ? b : old[5], b > old[5] ? c[10] : old[6], old[7] + nb,
+            old[8] + nbt, sb > old[9] ? sb : old[9], sb > old[9] ? c[14] : old[10],
         )
     end
-    println("spin\tK\tpoints\tabove\tskipped\tnon-finite entries\tmax ratio\tat\tbound\tverdict\tnon-finite examples")
-    pass = Dict{Int, Bool}()
+    # An order passes when every error is within its bound and no bound reaches 1/eps(Float32).
+    passes(v) = v[3] <= 1 && iszero(v[7])
+    println(
+        "xc\tspin\tK\tpoints\tskipped\tmax error/bound\tmax bound (eps)\tbounds >= 1/eps\tof which a term's\tverdict",
+        "\tworst at (point, output, index)\tlargest bound at\tlargest bound >= 1/eps of the sum alone, at"
+    )
     for (k, v) in sort(collect(res); by = first)
-        bound = C_32[Symbol(k[1])]
-        ok = iszero(v[4]) && v[6] <= bound
-        pass[k[2]] = get(pass, k[2], true) & ok
-        println(join(k, "\t"), "\t", v[1], "\t", v[2], "\t", v[3], "\t", v[4], "\t", @sprintf("%.4g", v[6]), "\t", v[7], "\t", bound, "\t", ok ? "pass" : "FAIL", "\t", isempty(v[5]) ? "none" : join(v[5], " "))
+        println(
+            join(k, "\t"), "\t", v[1], "\t", v[2], "\t", @sprintf("%.4g", v[3]), "\t", @sprintf("%.4g", v[5]), "\t", v[7], "\t", v[8], "\t", passes(v) ? "pass" : "FAIL",
+            "\t", v[4], "\t", v[6], "\t", @sprintf("%.4g", v[9]), " ", v[10]
+        )
     end
-    k32 = -1
-    for K in ORDERS
-        get(pass, K, false) || break
-        k32 = K
+    println()
+    for name in sort(unique(first.(collect(keys(res)))))
+        xc = getfield(PureXC, Symbol(name))(Float32)
+        k32 = -1
+        for K in orders(xc)
+            all(spin -> haskey(res, (name, spin, K)) && passes(res[(name, spin, K)]), ("restricted", "polarized")) || break
+            k32 = K
+        end
+        println("measured _float32_max_order(XC) for ", name, "(Float32): ", k32, " (in src: ", PureXC._float32_max_order(typeof(xc)), ")")
     end
-    println("\nmeasured _float32_max_order(XC) for pbe(Float32): ", k32)
     return
 end
 
 if ARGS[1] == "run"
-    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
+    scan_points(ARGS[2], parse(Int, ARGS[3]), parse(Int, ARGS[4]))
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "count"
-    println(length(all_points()), " points")
+    println(length(all_points(getfield(PureXC, Symbol(ARGS[2]))(Float32))), " points")
 else
-    error("usage: xc_float32_order.jl run W NW | summary files... | count")
+    error("usage: xc_float32_order.jl run NAME W NW | summary files... | count NAME")
 end
