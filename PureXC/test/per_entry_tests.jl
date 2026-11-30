@@ -173,26 +173,72 @@
     """
         condition_in(f, Val(K), ρ[, σ])
 
-    For each entry of order ≤ K, its condition number in the inputs, κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out|,
-    with ∂out/∂xᵢ read from the order-K+1 entries of the BigFloat evaluation of `exact_spec(f)`.
+    For each entry of order ≤ K, its condition number in the variables the evaluation forms
+    exactly from the inputs, κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out|, with ∂out/∂xᵢ read from the order-K+1
+    entries of the BigFloat evaluation of `exact_spec(f)`. The variables are the inputs
+    (`raw_condition_in`), except for polarized `pbe_c` where `sigma_total_exact` holds: there they
+    are n_α, n_β and σ_tot = σαα + 2σαβ + σββ. The bound it enters is the error of the evaluation at
+    the given inputs, and a variable the evaluation forms exactly carries no rounding of its own
+    for the condition to amplify.
     """
-    function condition_in(f, k::Val{K}, x...) where {K}
+    condition_in(f, k::Val, x...) = raw_condition_in(f, k, x...)
+
+    # Σᵢ|xᵢ·∂out/∂xᵢ|/|out| per entry, with `term(D, α, i)` the i-th term.
+    function condition_terms(f, k::Val{K}, x, nterms, term) where {K}
         D, lay = derivatives_by_index(f, k, x)
-        xs = variables(x)
         vals = Float64[]
         like = exact_at(exact_spec, f, k, x, 512)
         all(length(αs) == length(flat(field)) for (αs, field) in zip(lay, values(like))) ||
             error("PerEntry: layout mismatch in the entries of a field")
         for αs in lay[1:length(like)]
             for α in αs
-                s = sum(eachindex(xs)) do i
-                    β = ntuple(j -> α[j] + (j == i), length(α))
-                    abs(xs[i] * D[β])
-                end
+                s = sum(i -> term(D, α, i), 1:nterms)
                 push!(vals, Float64(s / abs(D[α])))
             end
         end
         return relayout(like, vals)
+    end
+
+    # The derivative of the entry of multi-index α in variable i: the entry of α + eᵢ.
+    up(α, i) = ntuple(j -> α[j] + (j == i), length(α))
+
+    """
+        raw_condition_in(f, Val(K), ρ[, σ])
+
+    For each entry of order ≤ K, its condition number in the inputs themselves,
+    κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out| over ρ and σ as given.
+    """
+    function raw_condition_in(f, k::Val, x...)
+        xs = variables(x)
+        return condition_terms(f, k, x, length(xs), (D, α, i) -> abs(xs[i] * D[up(α, i)]))
+    end
+
+    """
+        sigma_total_exact(f::PBECorrelation, σ)
+
+    Whether σ_tot = σαα + 2σαβ + σββ of polarized `pbe_c`, formed in the type of σ in the order
+    of the evaluation, (max(σαα, σ_floor) + 2σαβ) + max(σββ, σ_floor), equals the exact sum of the
+    same terms.
+    """
+    function sigma_total_exact(f::PureXC.PBECorrelation, σ::Tuple)
+        T = typeof(σ[1])
+        fl = convert(T, f.thresholds.sigma_floor)
+        a, b = max(σ[1], fl), max(σ[3], fl)
+        return big(a + 2 * σ[2] + b) == big(a) + 2 * big(σ[2]) + big(b)
+    end
+
+    # The total σ_tot of `sigma_total_exact`, exact and raised to σ_floor as the evaluation raises
+    # it.
+    function sigma_total(f::PureXC.PBECorrelation, σ::Tuple)
+        fl = big(f.thresholds.sigma_floor)
+        return max(max(big(σ[1]), fl) + 2 * big(σ[2]) + max(big(σ[3]), fl), fl)
+    end
+
+    # Polarized pbe_c depends on σ only through σ_tot, so ∂out/∂σ_tot = ∂out/∂σαα.
+    function condition_in(f::PureXC.PBECorrelation, k::Val, ρ::Tuple, σ::Tuple)
+        sigma_total_exact(f, σ) || return raw_condition_in(f, k, ρ, σ)
+        xs = (big(ρ[1]), big(ρ[2]), sigma_total(f, σ))
+        return condition_terms(f, k, (ρ, σ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
     end
 
     """
@@ -777,6 +823,44 @@ end
     @test exact_spec(lda_c_pw_mod(Float32)).fz20 == lda_c_pw_mod(BigFloat).fz20
     @test exact_spec(lda_c_pw(Float32)).thresholds.zeta == eps(Float32)
     @test_throws "PerEntry: the parameters" exact_spec(PureXC.PBEExchange{Float64}(0.9, 0.2, pbe_x().thresholds))
+end
+
+# The input condition of polarized pbe_c is taken in σ_tot where the evaluation forms σ_tot exactly
+# (`condition_in`). Exact (`==`) for the formation of σ_tot, which is Float32 arithmetic on
+# Float32 values.
+@testitem "PerEntry: κ_in of pbe_c in σ_tot formed exactly" setup = [PerEntry] begin
+    using .PerEntry: condition_in, raw_condition_in, sigma_total_exact, entries_ok, flat
+    f = pbe_c(Float32)
+    # σαβ = −σαα = −σββ: the Float32 total is 0, the exact total.
+    x = ((4.456255f-12, 4.456255f-12), (5.41132f9, -5.41132f9, 5.41132f9))
+    σ = x[2]
+    @test σ[1] + 2 * σ[2] + σ[3] == 0
+    @test sigma_total_exact(f, σ)
+    # The input condition in σαα, σαβ and σββ is 4.1e37 (no correct bit in Float32 at any order);
+    # in (n_α, n_β, σ_tot) it is 1.3, and the entries are within the bound it gives.
+    @test raw_condition_in(f, Val(0), x...).e > 1 / eps(Float32)
+    @test condition_in(f, Val(0), x...).e < 2
+    for K in 0:PureXC._float32_max_order(typeof(f))
+        @test entries_ok(f, Val(K), x...; got = PureXC._derivatives_at(f, Val(K), x...), in_float32 = true)
+    end
+    # At a 3:1 split with σαβ = ½√(σαα σββ) the total, 5.25, is exact and nothing cancels, so the
+    # two conditions are the same sum: each is a 512-bit value rounded once to Float64, so they
+    # agree within eps(Float64) relative, (b).
+    y = ((0.75f0, 0.25f0), (4.0f0, 0.5f0, 0.25f0))
+    @test sigma_total_exact(f, y[2])
+    raw, refined = raw_condition_in(f, Val(2), y...), condition_in(f, Val(2), y...)
+    for name in keys(raw), (a, b) in zip(flat(raw[name]), flat(refined[name]))
+        @test abs(a - b) <= eps(Float64) * abs(a)
+    end
+    # σαβ = −prevfloat(σαα) at σαα = σββ, the accepted σαβ nearest to cancellation: the total is
+    # 2 ulps of σαα, formed exactly.
+    p = σ[1]
+    @test p - 2 * prevfloat(p) + p == 2 * (p - prevfloat(p))
+    @test sigma_total_exact(f, (p, -prevfloat(p), p))
+    # A total that rounds: the raw condition is kept.
+    z = ((0.5f0, 0.5f0), (1.0f0, 1.0f-4, 3.0f-8))
+    @test !sigma_total_exact(f, z[2])
+    @test condition_in(f, Val(0), z...) == raw_condition_in(f, Val(0), z...)
 end
 
 # A Float32 functional above `_float32_max_order` evaluates the default functional of its type and

@@ -112,6 +112,29 @@ n = 10^−4 to 10^4 at x = x₀·(1 + d):
 The error at d = ±1e-10 is about 1e-5 and at ±1e-11 about 1e-4. The other functionals and the
 higher orders have zeros of their own, not measured here.
 
+## Entries not determined by Float32 inputs
+
+Sources: `PureXC/test/scans/point_float32_order.jl` and `PureXC/test/scans/xc_float32_order.jl`
+(the column "raw κ_in ≥ 1/eps"). Polarized `pbe_c` depends on σ only through
+σ_tot = σαα + 2σαβ + σββ. Where σαβ < 0 the total can cancel: at σαβ = −√σαα·√σββ with
+σαα = σββ it is 0, and one ulp of σαβ moves it by two ulps of σαβ, which changes the exact entry
+by O(1). The condition of such an entry in σαα, σαβ and σββ as given is then far above
+1/eps(Float32) (4.1e37 for `e` at ((4.456255e-12, 4.456255e-12), (5.41132e9, −5.41132e9,
+5.41132e9))). No evaluation precision changes that: it says the entry is fixed by the caller's σ,
+not that the evaluation loses accuracy. A `Float32` evaluation forms σ_tot in `Float32`, and where
+that sum is exact (it is at the points above, by Sterbenz's lemma) the error of the entry is
+bounded through its condition in (n_α, n_β, σ_tot), 1.3 at that point, where its measured error
+is 0.64 eps(Float32). The number of entries whose condition in the inputs as given is at least
+1/eps(Float32), which the measurement of `_float32_max_order` reports but does not gate:
+
+| scan | order 0 | order 1 | order 2 | order 3 | order 4 |
+|---|---|---|---|---|---|
+| `pbe_c`, `point_float32_order.jl` (63274 points at orders 0 to 3, 113031 at order 4) | 301 | 1835 | 6377 | 14871 | 33756 |
+| `pbe`, polarized, `xc_float32_order.jl` (306365 points) | 2010 | 12327 | 42112 | 96060 | |
+
+`lyp_c` forms c_αα·σαα + c_αβ·σαβ + c_ββ·σββ, so its σ terms are not one variable; over the
+same points none of its entries has a condition of 1/eps(Float32) in the inputs.
+
 ## Bounds of the main suite
 
 The main suite compares every functional with its exact BigFloat function at orders 0 to 10, at

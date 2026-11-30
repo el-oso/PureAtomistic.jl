@@ -179,6 +179,19 @@
         return (T(a), T(sqrt(a * b) / 2), T(b))
     end
 
+    # The σ of `gradient` or `lyp_gradient`: restricted, σ alone; polarized, σ itself and σ with
+    # σ_αβ = 0, −c and −prevfloat(c), c = √σ_αα·√σ_ββ of the rounded σ_αα and σ_ββ, rounded to
+    # their type (−c and −prevfloat(c) only where c > 0). At −prevfloat(c) with σ_αα = σ_ββ the
+    # total σ_αα + 2σ_αβ + σ_ββ is a few ulps of σ_αα, formed exactly.
+    function sigma_ab_variants(σ)
+        σ isa Tuple || return Any[σ]
+        T = typeof(σ[1])
+        c = T(sqrt(big(σ[1])) * sqrt(big(σ[3])))
+        out = Any[σ, (σ[1], zero(T), σ[3])]
+        c > 0 && push!(out, (σ[1], -c, σ[3]), (σ[1], -prevfloat(c), σ[3]))
+        return unique(out)
+    end
+
     # The densities and splits of the orders-0-to-10 items at order K in type T, as for pbe_x: 2^p for
     # p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P and the smallest densities not cut off, restricted
     # and over the splits of `_lda_density_max`.
