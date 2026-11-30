@@ -13,8 +13,11 @@
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
 # its bound), its largest bound in eps(Float32), the number of entries whose bound is at least
 # 1/eps(Float32) and, of those, how many have a term whose own bound is at least 1/eps(Float32)
-# (the others reach it through the cancellation of the weighted sum), and the measured
-# `_float32_max_order`: the largest K such that every order from 0 to K passes.
+# (the others reach it through the cancellation of the weighted sum), the number of entries whose
+# condition in the inputs as given (`raw_condition_in` of PerEntry, of the XC's entry) is at least
+# 1/eps(Float32), which the verdict does not use (such an entry is not determined by its Float32
+# inputs, whatever the evaluation), the number of points skipped for a σ-floor straddle (below),
+# and the measured `_float32_max_order`: the largest K such that every order from 0 to K passes.
 #
 # Points, in Float32, each kept at order K only where the input check of the XC at order K accepts
 # it:
@@ -30,7 +33,9 @@
 # not to the other: where its total density, summed exactly and in Float32, lies on different sides
 # of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs and `pbe_c`), where the smaller of
 # u± = 2n_σ/n_r of the raised channels, formed in Float32 and exactly, lies on different sides of
-# its ε_ζ.
+# its ε_ζ; or, for `pbe_c`, where the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to
+# σ_floor, formed in Float32 in the order of the evaluation and exactly, lies on different sides of
+# σ_floor, where the evaluation raises it (counted apart).
 #
 # The criterion is that of `entries_ok` of PerEntry in Float32: each entry's error against
 # `exact_spec` of the XC (here at 256 bits), relative where the exact value is within the range of
@@ -116,6 +121,20 @@ function straddles(xc, p)
     return false
 end
 
+# Whether σ_tot of a polarized `pbe_c` term, formed in Float32 and exactly, lies on different
+# sides of its σ_floor.
+function sigma_straddles(xc, p)
+    p[1] isa Tuple || return false
+    σ = p[2]
+    for (_, f) in xc.terms
+        f isa PureXC.PBECorrelation || continue
+        fl = f.thresholds.sigma_floor
+        a, b = max(σ[1], fl), max(σ[3], fl)
+        (a + 2 * σ[2] + b < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl)) && return true
+    end
+    return false
+end
+
 mutable struct Tally
     n::Int
     skipped::Int
@@ -127,15 +146,18 @@ mutable struct Tally
     no_bits_term::Int
     sum_bound::Float64
     sum_bound_at::Any
+    raw_no_bits::Int
+    sigma_skipped::Int
 end
-Tally() = Tally(0, 0, 0.0, nothing, 0.0, nothing, 0, 0, 0.0, nothing)
+Tally() = Tally(0, 0, 0.0, nothing, 0.0, nothing, 0, 0, 0.0, nothing, 0, 0)
 
 # For the entries of `xc` at order K and point x: the largest error over bound and its entry, the
 # largest bound in eps(Float32) and its entry, and the number of entries whose bound is at least
 # 1/eps(Float32), over the entries whose exact value is within the normal range of Float32; of
 # those, the number at which the bound of some term (`float32_bound` of the term, in Float32 where
 # the XC evaluates it in Float32) is itself at least 1/eps(Float32), and the largest bound and its
-# entry among the others, which reach 1/eps(Float32) only through the cancellation of the sum.
+# entry among the others, which reach 1/eps(Float32) only through the cancellation of the sum; and
+# the number of entries whose `raw_condition_in` is at least 1/eps(Float32).
 function worst_entry(xc, ::Val{K}, x) where {K}
     got = pure32(xc, Val(K), x...)
     if K <= PureXC._float32_max_order(typeof(xc))
@@ -145,6 +167,8 @@ function worst_entry(xc, ::Val{K}, x) where {K}
     err = E.entrywise((g, w) -> E.entry_error(g, w, Float32) / eps(Float32), got, want)
     bound = E.float32_bound(xc, Val(K), x...; in_float32 = true)
     terms = map(t -> E.float32_bound(t[2], Val(K), x...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2]))), xc.terms)
+    raw = E.raw_condition_in(xc, Val(K), x...)
+    raw_no_bits = 0
     worst, at = 0.0, nothing
     big, big_at, no_bits = 0.0, nothing, 0
     no_bits_term, sum_big, sum_at = 0, 0.0, nothing
@@ -153,6 +177,7 @@ function worst_entry(xc, ::Val{K}, x) where {K}
         relative = floatmin(Float32) <= w <= floatmax(Float32)
         b = E.flat(bound[name])[i]
         if relative
+            E.flat(raw[name])[i] >= 1 / eps(Float32) && (raw_no_bits += 1)
             if b >= 1 / eps(Float32)
                 no_bits += 1
                 if any(N -> E.flat(N[name])[i] >= 1 / eps(Float32), terms)
@@ -167,7 +192,7 @@ function worst_entry(xc, ::Val{K}, x) where {K}
         r = isfinite(e) && relative ? e / b : Inf
         r > worst && ((worst, at) = (r, (name, i)))
     end
-    return worst, at, big, big_at, no_bits, no_bits_term, sum_big, sum_at
+    return worst, at, big, big_at, no_bits, no_bits_term, sum_big, sum_at, raw_no_bits
 end
 
 function scan_points(name, w, nw)
@@ -183,19 +208,21 @@ function scan_points(name, w, nw)
             m = get!(Tally, res, (spin, K))
             PureXC._inputs_ok(xc, Val(K), p...) || continue
             straddles(xc, p) && (m.skipped += 1; continue)
+            sigma_straddles(xc, p) && (m.skipped += 1; m.sigma_skipped += 1; continue)
             m.n += 1
-            r, at, b, b_at, nb, nbt, sb, sb_at = worst_entry(xc, Val(K), p)
+            r, at, b, b_at, nb, nbt, sb, sb_at, rnb = worst_entry(xc, Val(K), p)
             r > m.worst && ((m.worst, m.worst_at) = (r, (p, at...)))
             b > m.big_bound && ((m.big_bound, m.big_bound_at) = (b, (p, b_at...)))
             m.no_bits += nb
             m.no_bits_term += nbt
+            m.raw_no_bits += rnb
             sb > m.sum_bound && ((m.sum_bound, m.sum_bound_at) = (sb, (p, sb_at...)))
         end
     end
     for (k, m) in sort(collect(res); by = first)
         println(
             "RESULT\t", name, "\t", k[1], "\t", k[2], "\t", m.n, "\t", m.skipped, "\t", m.worst, "\t", repr(m.worst_at), "\t", m.big_bound, "\t", repr(m.big_bound_at),
-            "\t", m.no_bits, "\t", m.no_bits_term, "\t", m.sum_bound, "\t", repr(m.sum_bound_at)
+            "\t", m.no_bits, "\t", m.no_bits_term, "\t", m.sum_bound, "\t", repr(m.sum_bound_at), "\t", m.raw_no_bits, "\t", m.sigma_skipped
         )
     end
     @printf("DONE %s worker %d of %d, %d points, %.0f s\n", name, w, nw, count(i -> mod(i, nw) == w, eachindex(pts)), time() - t0)
@@ -210,22 +237,23 @@ function scan_summary(files)
         key = (c[2], c[3], parse(Int, c[4]))
         n, skipped, worst = parse(Int, c[5]), parse(Int, c[6]), parse(Float64, c[7])
         b, nb, nbt, sb = parse(Float64, c[9]), parse(Int, c[11]), parse(Int, c[12]), parse(Float64, c[13])
-        old = get(res, key, (0, 0, -Inf, "", -Inf, "", 0, 0, -Inf, ""))
+        rnb, ss = parse(Int, c[15]), parse(Int, c[16])
+        old = get(res, key, (0, 0, -Inf, "", -Inf, "", 0, 0, -Inf, "", 0, 0))
         res[key] = (
             old[1] + n, old[2] + skipped, worst > old[3] ? worst : old[3], worst > old[3] ? c[8] : old[4],
             b > old[5] ? b : old[5], b > old[5] ? c[10] : old[6], old[7] + nb,
-            old[8] + nbt, sb > old[9] ? sb : old[9], sb > old[9] ? c[14] : old[10],
+            old[8] + nbt, sb > old[9] ? sb : old[9], sb > old[9] ? c[14] : old[10], old[11] + rnb, old[12] + ss,
         )
     end
     # An order passes when every error is within its bound and no bound reaches 1/eps(Float32).
     passes(v) = v[3] <= 1 && iszero(v[7])
     println(
-        "xc\tspin\tK\tpoints\tskipped\tmax error/bound\tmax bound (eps)\tbounds >= 1/eps\tof which a term's\tverdict",
+        "xc\tspin\tK\tpoints\tskipped\tmax error/bound\tmax bound (eps)\tbounds >= 1/eps\tof which a term's\traw κ_in >= 1/eps (not gated)\tσ-floor straddles\tverdict",
         "\tworst at (point, output, index)\tlargest bound at\tlargest bound >= 1/eps of the sum alone, at"
     )
     for (k, v) in sort(collect(res); by = first)
         println(
-            join(k, "\t"), "\t", v[1], "\t", v[2], "\t", @sprintf("%.4g", v[3]), "\t", @sprintf("%.4g", v[5]), "\t", v[7], "\t", v[8], "\t", passes(v) ? "pass" : "FAIL",
+            join(k, "\t"), "\t", v[1], "\t", v[2], "\t", @sprintf("%.4g", v[3]), "\t", @sprintf("%.4g", v[5]), "\t", v[7], "\t", v[8], "\t", v[11], "\t", v[12], "\t", passes(v) ? "pass" : "FAIL",
             "\t", v[4], "\t", v[6], "\t", @sprintf("%.4g", v[9]), " ", v[10]
         )
     end
