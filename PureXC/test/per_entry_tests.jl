@@ -216,16 +216,20 @@
     """
         sigma_total_exact(f::PBECorrelation, σ)
 
-    Whether σ_tot = σαα + 2σαβ + σββ of polarized `pbe_c`, formed in the type of σ in the order
-    of the evaluation, (max(σαα, σ_floor) + 2σαβ) + max(σββ, σ_floor), equals the exact sum of the
-    same terms.
+    Whether σ_tot = σαα + 2σαβ + σββ of polarized `pbe_c`, formed in the type of σ as the
+    evaluation forms it (`float_sigma_total` of a = max(σαα, σ_floor) and b = max(σββ, σ_floor)),
+    equals the exact sum of the same terms.
     """
     function sigma_total_exact(f::PureXC.PBECorrelation, σ::Tuple)
         T = typeof(σ[1])
         fl = convert(T, f.thresholds.sigma_floor)
         a, b = max(σ[1], fl), max(σ[3], fl)
-        return big(a + 2 * σ[2] + b) == big(a) + 2 * big(σ[2]) + big(b)
+        return big(float_sigma_total(a, σ[2], b)) == big(a) + 2 * big(σ[2]) + big(b)
     end
+
+    # σ_tot = a + 2ab + b as polarized `pbe_c` forms it in the type of its arguments:
+    # (a + 2ab) + b where 2ab is finite, (a + ab) + (ab + b) where it overflows.
+    float_sigma_total(a, ab, b) = isfinite(2 * ab) ? (a + 2 * ab) + b : (a + ab) + (ab + b)
 
     # The total σ_tot of `sigma_total_exact`, exact and raised to σ_floor as the evaluation raises
     # it.

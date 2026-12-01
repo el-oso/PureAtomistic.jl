@@ -888,3 +888,26 @@ file = "src/lda/vwn.jl"
 find = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))'
 replace = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ)) * ζ^4'
 expect = "reference values of the VWN functionals|VWN-RPA spin interpolation without spin stiffness"
+
+# The total σ of polarized pbe_c, formed so that no partial sum overflows, and the domain check's t²
+# of it (`_sigma_total`, `_pbe_c_t2_total`); lyp_c's Float32 order.
+[[mutation]]
+name = "pbe-c-sigma-total-overflow"
+file = "src/gga/pbe_c.jl"
+find = 'return ifelse(isfinite(value(d)), (aa + d) + bb, (aa + ab) + (ab + bb))'
+replace = 'return (aa + d) + bb'
+expect = "pbe_c and pbe at"
+
+[[mutation]]
+name = "pbe-c-t2-of-components"
+file = "src/gga/pbe_c.jl"
+find = 'return ifelse(isfinite(g), t2(n, φ, max(g, fl)), parts)'
+replace = 'return parts'
+expect = "pbe_c domain check on the total σ"
+
+[[mutation]]
+name = "lyp-c-float32-order"
+file = "src/gga/lyp_c.jl"
+find = '_float32_max_order(::Type{<:LYPCorrelation}) = 1'
+replace = '_float32_max_order(::Type{<:LYPCorrelation}) = 2'
+expect = "lyp_c\\(Float32\\) at order 2 at σαβ = 0"

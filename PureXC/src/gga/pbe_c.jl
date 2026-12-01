@@ -66,10 +66,12 @@ _with_number_type(f::PBECorrelation, ::Type{S}) where {S} = PBECorrelation{S}(
     return PBECorrelation{S}(w.β, w.γ, w.B, _pw92_in(f.pw, w.pw), _thresholds_in(S, f.thresholds))
 end
 
-# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
-# and 1 stays within its bound (at most 0.41 of it) up to n_max = 2^45 and each order's t²_max. At
-# orders 2 and 3 every error is within its bound (at most 0.57), but one entry of order 2 (2388 of
-# order 3) has a bound above 1/eps(Float32), so no correct bit: v2rho2_αα at
+# Measured per entry by `test/scans/point_float32_order.jl`, with each polarized point at the four
+# σ_αβ of `sigma_ab_variants` (½√(σ_αα σ_ββ), 0, −c and −prevfloat(c), c = √σ_αα·√σ_ββ) and the
+# input condition taken in (n_α, n_β, σ_tot) where σ_tot is formed exactly: in pure Float32 every
+# entry of orders 0 and 1 stays within its bound (at most 0.41 of it) up to n_max = 2^45 and each
+# order's t²_max. At orders 2 and 3 every error is within its bound (at most 0.57), but one entry
+# of order 2 (6129 of order 3) has a bound above 1/eps(Float32), so no correct bit: v2rho2_αα at
 # (7.450581f-9, 4.1897694f-9), σ = (1.2567079f-23, 2.9165608f-24, 2.7074953f-24), an entry near its
 # own zero (κ_in 3.0e4, κ_nζ 7.7e4), with the bound 9.9e6 eps(Float32) (measured error 9.6e4, 1.1%).
 # Orders from 2 are evaluated in Float64.
@@ -279,6 +281,20 @@ end
 @inline _pbe_c_energy(f::PBECorrelation, ρ::Tuple{Taylor, Taylor}, σ::NTuple{3, Taylor}, combine::C, adjust::A = identity) where {C, A} =
     first(_pbe_c_energy_flagged(f, ρ, σ, combine, adjust, Val(true)))
 
+# The total σ_αα + 2σ_αβ + σ_ββ, with σ_αα, σ_ββ ≥ 0 and |σ_αβ| ≤ √σ_αα·√σ_ββ·(1 + 8eps) finite:
+# (σ_αα + 2σ_αβ) + σ_ββ where 2σ_αβ is finite (then it is exact), and (σ_αα + σ_αβ) + (σ_αβ + σ_ββ)
+# where it overflows, from |σ_αβ| = floatmax/2 (2^127 in Float32), where the total can be small. No
+# partial sum of the form taken overflows where the exact total rounds to a finite value: for
+# σ_αβ ≥ 0 each is at most the total, and rounding is monotonic; for σ_αβ < 0 each of
+# σ_αα + 2σ_αβ, σ_αα + σ_αβ and σ_αβ + σ_ββ adds two finite numbers of opposite sign, and is no
+# larger in magnitude than the larger of them. A sum of two terms of opposite sign within a factor 2
+# of each other is exact (Sterbenz), so at σ_αα = σ_ββ ≥ |σ_αβ| a total that cancels is formed
+# exactly by either form.
+@inline function _sigma_total(aa, ab, bb)
+    d = 2 * ab
+    return ifelse(isfinite(value(d)), (aa + d) + bb, (aa + ab) + (ab + bb))
+end
+
 # The energy, with the σ seed of `_pbe_c_sigma_seed` (`raise`) or the t-scale, and the flag
 # `_pbe_c_raise_flag` at the total density n_r of the raised channels and the D and 1/t² of
 # `_pbe_H`, or-ed with whether the point takes the rule-4 split form.
@@ -288,7 +304,7 @@ end
     b = _raise(ρ[2], thr.density)
     nr = a + b
     ζ, up, um = _zeta_parts(value(a), value(b))
-    gt = _raise(_raise(σ[1], thr.sigma_floor) + 2 * σ[2] + _raise(σ[3], thr.sigma_floor), thr.sigma_floor)
+    gt = _raise(_sigma_total(_raise(σ[1], thr.sigma_floor), σ[2], _raise(σ[3], thr.sigma_floor)), thr.sigma_floor)
     R = typeof(value(nr))
     εζ = convert(R, thr.zeta)
     up₀, um₀ = up, um
@@ -455,7 +471,7 @@ end
     εζ = convert(R, thr.zeta)
     φ = _pbe_phi(ζ, up, um, εζ)
     fl = convert(R, thr.sigma_floor)
-    g = max(max(σ[1], fl) + 2 * σ[2] + max(σ[3], fl), fl)
+    g = max(_sigma_total(max(σ[1], fl), σ[2], max(σ[3], fl)), fl)
     st = _pbe_c_sigma_seed(f, k, n, φ, () -> _pw92_eps(f.pw, _seitz_radius(n), ζ, up, um, εζ), g, _pbe_t_scale(n, φ))
     return (s, s, st, st, st)
 end
@@ -587,13 +603,22 @@ function _check_gga_domain(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ:
     ar, br = max(a, thr.density), max(b, thr.density)
     n = ar + br
     φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
-    # t² of each component, so that the total σ is not formed: it can overflow where t² fits.
     fl = thr.sigma_floor
-    s = convert(R, σ[2])
-    t2 = _pbe_c_t2(n, φ, max(convert(R, σ[1]), fl)) + 2 * copysign(_pbe_c_t2(n, φ, abs(s)), s) +
-        _pbe_c_t2(n, φ, max(convert(R, σ[3]), fl))
-    _check_reduced_gradient(:t², max(t2, _pbe_c_t2(n, φ, fl)), _pbe_c_t2_max(R, Val(K)), Val(K))
+    t2 = _pbe_c_t2_total(_pbe_c_t2, n, φ, max(convert(R, σ[1]), fl), convert(R, σ[2]), max(convert(R, σ[3]), fl), fl)
+    _check_reduced_gradient(:t², t2, _pbe_c_t2_max(R, Val(K)), Val(K))
     return nothing
+end
+
+# t² of the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components σ_αα, σ_ββ raised to the floor fl,
+# formed as the evaluation forms it (`_sigma_total`) and raised to fl, with `t2` one of
+# `_pbe_c_t2` and `_pbe_c_t2_unchecked`. Where σ_tot overflows, t² is the sum of the components'
+# t², with the sign of σ_αβ. That sum cancels by at most a factor 3 there: an overflow with
+# σ_αβ < 0 needs σ_αα + σ_ββ − 2|σ_αβ| > floatmax ≥ (σ_αα + σ_ββ)/2. Near σ_αβ = −√σ_αα·√σ_ββ,
+# where σ_tot is finite, the same sum loses every digit of a t² far above t²_max.
+@inline function _pbe_c_t2_total(t2::F, n::R, φ::R, aa::R, ab::R, bb::R, fl::R) where {F, R}
+    g = _sigma_total(aa, ab, bb)
+    parts = t2(n, φ, aa) + 2 * copysign(t2(n, φ, abs(ab)), ab) + t2(n, φ, bb)
+    return ifelse(isfinite(g), t2(n, φ, max(g, fl)), parts)
 end
 
 # t² = σ/(16φ²k_F n²/π) as (√σ/√(16φ²(3π²)^(1/3) n^(7/3)/π))², for a density of at least n_thr.
@@ -625,9 +650,7 @@ end
     n = ar + br
     φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
     fl = thr.sigma_floor
-    s = convert(R, σ[2])
-    t2 = _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[1]), fl)) + 2 * copysign(_pbe_c_t2_unchecked(n, φ, abs(s)), s) +
-        _pbe_c_t2_unchecked(n, φ, max(convert(R, σ[3]), fl))
-    t2ok = !(max(t2, _pbe_c_t2_unchecked(n, φ, fl)) > _pbe_c_t2_max(R, Val(K)))
+    t2 = _pbe_c_t2_total(_pbe_c_t2_unchecked, n, φ, max(convert(R, σ[1]), fl), convert(R, σ[2]), max(convert(R, σ[3]), fl), fl)
+    t2ok = !(t2 > _pbe_c_t2_max(R, Val(K)))
     return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | t2ok)
 end
