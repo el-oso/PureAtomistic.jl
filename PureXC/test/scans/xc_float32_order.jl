@@ -27,14 +27,16 @@
 # - restricted σ: 0, 10^m for m = −40 … −28, and 2^m for m = −149, −147, …, 127;
 # - polarized: the splits of each n of `splits` below; with g each restricted σ value except the
 #   odd powers of 2 (2^m for m = −149, −145, …, 127), σ_cc = g·(ρ_c/n)^(8/3) in each channel c
-#   (0 in an empty channel) and σαβ = +√σαα·√σββ, 0 and −√σαα·√σββ;
+#   (0 in an empty channel) and σαβ = +c, 0, −c and −prevfloat(c), c = √σαα·√σββ rounded to
+#   Float32 (σαβ = 0 alone where c = 0);
 # - the points ((0, 1.1215681e-12), (0, −0, 0)) and (1e-12, 0).
 # A polarized point is skipped where the thresholds rule of a term applies to one evaluation and
 # not to the other: where its total density, summed exactly and in Float32, lies on different sides
 # of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs and `pbe_c`), where the smaller of
 # u± = 2n_σ/n_r of the raised channels, formed in Float32 and exactly, lies on different sides of
 # its ε_ζ; or, for `pbe_c`, where the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to
-# σ_floor, formed in Float32 in the order of the evaluation and exactly, lies on different sides of
+# σ_floor, formed in Float32 as the evaluation forms it (`float_sigma_total` of PerEntry) and
+# exactly, lies on different sides of
 # σ_floor, where the evaluation raises it (counted apart).
 #
 # The criterion is that of `entries_ok` of PerEntry in Float32: each entry's error against
@@ -96,7 +98,7 @@ function all_points(xc)
         a = iszero(ρ[1]) ? 0.0f0 : Float32(big(g) * (big(ρ[1]) / big(n))^(8 // 3))
         b = iszero(ρ[2]) ? 0.0f0 : Float32(big(g) * (big(ρ[2]) / big(n))^(8 // 3))
         c = Float32(sqrt(big(a)) * sqrt(big(b)))
-        for ab in unique((c, 0.0f0, -c))
+        for ab in (c > 0 ? (c, 0.0f0, -c, -prevfloat(c)) : (0.0f0,))
             push!(pts, (ρ, (a, ab, b)))
         end
     end
@@ -130,7 +132,7 @@ function sigma_straddles(xc, p)
         f isa PureXC.PBECorrelation || continue
         fl = f.thresholds.sigma_floor
         a, b = max(σ[1], fl), max(σ[3], fl)
-        (a + 2 * σ[2] + b < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl)) && return true
+        (E.float_sigma_total(a, σ[2], b) < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl)) && return true
     end
     return false
 end
