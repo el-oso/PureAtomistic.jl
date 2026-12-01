@@ -49,10 +49,9 @@ An [`XC`](@ref) evaluates each term in its own evaluation type (every term in `F
 each output once. A sum of terms rounded first could turn two entries
 beyond `floatmax(Float32)` with opposite signs into `Inf - Inf = NaN` where their sum fits.
 The order of an XC is measured on the XC, not taken from its terms: for `pbe(Float32)` at order 1,
-`vsigma` of `pbe_x` and of `pbe_c` cancel at small reduced gradient (μ = βπ²/3), and where the
-sum is below 1e-5 of its terms a `Float32` sum is wrong by up to 0.2 relative, and by up to 4e10
-where it is 1e-17 of them
-(`PureXC/test/scans/xc_float32_order.jl`).
+`vsigma` of `pbe_x` and of `pbe_c` cancel at small reduced gradient (μ = βπ²/3), so that 7550
+restricted and 1490 polarized entries have `Float32` bounds of at least 1/eps(Float32) relative
+through the cancellation of the sum alone (`PureXC/test/scans/xc_float32_order.jl`).
 
 ## Array layer
 

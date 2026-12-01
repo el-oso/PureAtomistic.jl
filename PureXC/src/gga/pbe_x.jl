@@ -389,15 +389,15 @@ end
     R = _domain_type(f, (ρ, σ))
     n = convert(R, ρ)
     s2 = _pbe_x_s2_unchecked(n, convert(R, σ), _pbe_x_c3(R))
-    return !(n > _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | !(s2 > _exchange_s2_max(f, R, Val(K))))
+    return !(n > _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _exchange_s2_max(f, R, Val(K))))
 end
 
 @inline function _exchange_domain_ok(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
     R = _domain_type(f, (ρ..., σ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     c, m, t = _pbe_x_c6(R), _exchange_s2_max(f, R, Val(K)), f.thresholds.density
-    oka = !(a > t) | !(_pbe_x_s2_unchecked(a, convert(R, σ[1]), c) > m)
-    okb = !(b > t) | !(_pbe_x_s2_unchecked(b, convert(R, σ[3]), c) > m)
+    oka = !(a > t) | (_pbe_x_s2_unchecked(a, convert(R, σ[1]), c) <= m)
+    okb = !(b > t) | (_pbe_x_s2_unchecked(b, convert(R, σ[3]), c) <= m)
     return !(a + b > _gga_density_max(f, R, Val(K))) & oka & okb
 end
 

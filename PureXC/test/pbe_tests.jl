@@ -1276,7 +1276,12 @@ end
 # component is about 4.7e20 and their sum cancels to rounding. The same inputs in Float64 have the
 # same t², below t²_max(Float64) = 2^131, and are accepted. Where σ_tot overflows Float32
 # (σ = 2e38·(1, 1, 1) at (1, 1), t² 1.0e37; and σ = (3e38, −1, 3e38), t² 7.6e36) order 4, with
-# t²_max(Float32) = 2^127, accepts it. Exact: the checks compare against powers of two.
+# t²_max(Float32) = 2^127, accepts it. At n_α = n_β = 0.25, σ = 2e38·(1, 1, 1), σ_tot overflows and
+# t² is 2.56e38, between 2^127 and floatmax(Float32): order 4 rejects it, which needs the factor 4
+# of t² of σ_tot/4. At a low density with σ_αβ < 0 and an overflowing σ_tot, (1e-10, 1e-10) with
+# σ = (3e38, −1.2e38, 3e38) in Float32 and (1.5e308, −6e307, 1.5e308) in Float64, each component's
+# t² is Inf and t² of the total is far above every limit: orders 0, 1 and 4 reject it, in the point
+# and the array checks. Exact: the checks compare against powers of two.
 @testitem "pbe_c domain check on the total σ" begin
     x = ((2.3283064f-10, 2.3283064f-10), (1.2599211f0, -1.259921f0, 1.2599211f0))
     @test x[2][2] == -prevfloat(x[2][1])
@@ -1300,6 +1305,28 @@ end
     @test PureXC._inputs_ok(pbe_c(Float32), Val(4), w...)
     @test all(v -> all(isfinite, v), values(xc_derivatives(pbe_c(Float32), Val(4), w...)))
     @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(Float32), Val(3), w...)
+    v = ((0.25f0, 0.25f0), (2.0f38, 2.0f38, 2.0f38))
+    @test isinf(PureXC._sigma_total(v[2]...))
+    @test 2.0^127 < PureXC._pbe_c_t2(0.5, 1.0, 8.0e38) < floatmax(Float32)
+    @test !PureXC._inputs_ok(pbe_c(Float32), Val(4), v...)
+    @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(Float32), Val(4), v...)
+    for u in (((1.0f-10, 1.0f-10), (3.0f38, -1.2f38, 3.0f38)), ((1.0e-10, 1.0e-10), (1.5e308, -6.0e307, 1.5e308)))
+        T = typeof(u[1][1])
+        @test isinf(PureXC._sigma_total(u[2]...))
+        @test all(s -> isinf(PureXC._pbe_c_t2(2 * u[1][1], one(T), abs(s))), u[2])
+        fl = T(pbe_c(T).thresholds.sigma_floor)
+        for t2 in (PureXC._pbe_c_t2, PureXC._pbe_c_t2_unchecked)
+            @test PureXC._pbe_c_t2_total(t2, 2 * u[1][1], one(T), u[2]..., fl) == T(Inf)
+        end
+        ρa, σa = reshape(collect(u[1]), 2, 1), reshape(collect(u[2]), 3, 1)
+        for K in (0, 1, 4)
+            @test !PureXC._inputs_ok(pbe_c(T), Val(K), u...)
+            @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(T), Val(K), u...)
+            @test_throws "xc: reduced gradient t²" xc_evaluate!(xc_outputs(pbe_c(T), Val(K), ρa, σa), pbe_c(T), Val(K), ρa, σa)
+        end
+    end
+    # A NaN reduced gradient is above every limit.
+    @test_throws "xc: reduced gradient t² = NaN" PureXC._check_reduced_gradient(:t², NaN32, 2.0f0^19, Val(0))
 end
 
 # σαβ with |σαβ| ≥ 2^127 at σαα = σββ, where 2σαβ alone overflows Float32 and the total
