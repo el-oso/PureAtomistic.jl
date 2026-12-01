@@ -348,11 +348,65 @@ end
     g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
     x = (r..., g...)
     s = _seed_scales(f, Val(K), r, g)
+    K <= _LYP_MEASURED_ORDER && return _lyp_derive_polarized(f, Val(K), x, s)
+    return _lyp_finite(_lyp_derive_called(f, Val(K), Val(2), Val(3), x, s), _lyp_derive_called(f, Val(K), Val(2), Val(3), x, _lyp_unit_sigma_seeds(s, Val(2))))
+end
+
+# The polarized derivatives at the seeds `s` (see `_derivatives_at`).
+@inline function _lyp_derive_polarized(f::LYPCorrelation, ::Val{K}, x::NTuple{5, R}, s::NTuple{5, R}) where {K, R}
     _lyp_may_split(R, Val(K)) || return _derive(f, Val(K), Val(2), Val(3), x, s)
-    sa, sb = _lyp_density_seeds(f, Val(K), r, s)
+    sa, sb = _lyp_density_seeds(f, Val(K), (x[1], x[2]), s)
     ((sa == s[1]) & (sb == s[2])) && return _derive(f, Val(K), Val(2), Val(3), x, s)
     return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
 end
+
+# Restricted derivatives: those of `AbstractGGA` up to `_LYP_MEASURED_ORDER`, and above it the
+# entries of `_lyp_finite`.
+@inline function _derivatives_at(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _result_type(f, ρ, σ)
+    x = (convert(R, ρ), convert(R, σ))
+    s = _seed_scales(f, k, x...)
+    K <= _LYP_MEASURED_ORDER && return _derive(f, k, Val(1), Val(1), x, s)
+    return _lyp_finite(_lyp_derive_called(f, k, Val(1), Val(1), x, s), _lyp_derive_called(f, k, Val(1), Val(1), x, _lyp_unit_sigma_seeds(s, Val(1))))
+end
+
+# One evaluation of the derivatives above `_LYP_MEASURED_ORDER`, called, so that the series of
+# that order are compiled once for the two evaluations of `_lyp_finite`.
+@noinline _lyp_derive_called(f::LYPCorrelation, k::Val, ::Val{2}, ::Val{3}, x, s) = _lyp_derive_polarized(f, k, x, s)
+@noinline _lyp_derive_called(f::LYPCorrelation, k::Val, ::Val{1}, ::Val{1}, x, s) = _derive(f, k, Val(1), Val(1), x, s)
+
+# The highest order whose domain limits `_lyp_c_s2_max` are measured; above it the order-10
+# limits apply.
+const _LYP_MEASURED_ORDER = 10
+
+# Above `_LYP_MEASURED_ORDER`, the entries of first order in σ. `derivatives` forms the entry
+# ∂^α∂_σ e (α a multi-index in the densities) as c·Π_ρ·(1/s_σ), with c its coefficient and Π_ρ the
+# density factors j/s_n, applied first; the partial product c·Π_ρ equals the entry times the σ seed
+# s_σ. With s_σ ≥ |σ| (`_sigma_seed`) it is at least as large as σ·∂^α∂_σ e, the σ part of the
+# density derivative ∂^α e, one order lower, which may exceed floatmax at the limits of order 10:
+# at n = 1e-6, σ = 7.900298020365633e252 (s² = s²_max(Float64, 10)) v10rho10 is +Inf at order 10
+# and the partial product of v11rho10sigma (exact 3.2e61) is 2.5e314, so the entry is +Inf.
+#
+# The derivatives are therefore formed twice: at the seeds `s` (d), and at the seeds with each σ
+# seed s_σ = m·2^E, m ∈ [1, 2), replaced by m (`_lyp_unit_sigma_seeds`, u). e is affine in σ and no
+# product in `_energy_density` has two factors that depend on σ, so every coefficient of first order
+# in a σ component is linear in that component's seed, and every other coefficient is independent
+# of it: each coefficient of u is that of d times 2^(−E), exactly wherever both are normal, and
+# 1/m = 2^E·(1/s_σ) likewise, so u equals d bit for bit there. In u the partial product c·Π_ρ is
+# the entry times m < 2: it overflows only with the entry. Each entry is that of d where it is
+# finite, and that of u elsewhere (`_lyp_finite`). Where an entry of d overflows and the entry is
+# finite, |entry| > floatmax/s_σ, and its coefficient in u, (entry)·m/Π_ρ, is above
+# floatmax/(s_σ·Π_ρ), which is above floatmin wherever s_σ·Π_ρ ≤ 2^(2·exponent(floatmax) − 1). With
+# s_σ < 2^(exponent(floatmax) + 1) that holds while Π_ρ ≤ 2^(exponent(floatmax) − 2); in Float64,
+# Π_ρ ≤ (K − 1)!/n_thr^(K − 1) (each density seed is at least n_thr) is below 2^488 at order 11 and
+# below 2^1020 to order 21 with the default n_thr of 1e-14. The coefficient is then normal and the
+# entry keeps its digits.
+@inline _lyp_finite(d::NamedTuple{names}, u::NamedTuple{names}) where {names} = NamedTuple{names}(_lyp_finite(Tuple(d), Tuple(u)))
+@inline _lyp_finite(d::NTuple{L, Any}, u::NTuple{L, Any}) where {L} = ntuple(i -> _lyp_finite(d[i], u[i]), Val(L))
+@inline _lyp_finite(d::Real, u::Real) = ifelse(isfinite(d), d, u)
+
+# The seeds `s` with each σ seed m·2^E, m ∈ [1, 2), replaced by m; `nρ` density seeds come first.
+@inline _lyp_unit_sigma_seeds(s::Tuple, ::Val{nρ}) where {nρ} = ntuple(i -> i <= nρ ? s[i] : significand(s[i]), Val(length(s)))
 
 # The default seeds of `_lyp_derivatives_at` are those of `_seed_scales`, with neither density seed
 # raised. `_seeds_raised` is true wherever the test of `_lyp_channel_seed` is, for either channel:
@@ -362,7 +416,9 @@ end
 # division and no root.
 @inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k)
 @inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ, σ) = _seed_scales(f, k, ρ, σ)
-@inline _derivatives_default(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _gga_derivatives_default(f, k, ρ, σ)
+# Above `_LYP_MEASURED_ORDER` the default path is `_derivatives_at` itself.
+@inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K} =
+    K <= _LYP_MEASURED_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
 @inline _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real) = false
 # The test runs inside the loop at the default seeds only in Float64 at order 1. In Float32, and in
 # Float64 from order 2, it makes the polarized array call slower there than in a loop of its own.
