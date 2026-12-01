@@ -63,7 +63,7 @@ end
 function run_workload()
     for T in (Float32, Float64)
         strict_workload(T)
-        PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 1.0e-16)
+        PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
         XC(((1, pbe_x(T)), (1, pbe_c(T))))
         # An XC with an XC term, Float32 above its `_float32_max_order` included.
         nested = XC(((1, pbe(T)), (1, pbe_x(T))))
@@ -101,7 +101,7 @@ end
 # The failing control: the same calls on a functional with the abstract number type `Real`, which
 # every gate must reject.
 function run_control_workload()
-    t = PureXC.Thresholds{Real}(1.0e-15, 1.0e-20, 1.0e-16)
+    t = PureXC.Thresholds{Real}(1.0e-15, 1.0e-20, 2.220446049250313e-16)
     f = PureXC.LDAExchange{Real}(t)
     xc_derivatives(f, Val(1), 0.3)
     xc_derivatives(f, Val(1), (0.3, 0.1))

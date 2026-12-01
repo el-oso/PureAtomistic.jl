@@ -1815,3 +1815,85 @@ end
         s < 1.0f10 && @test entries_ok(blyp, Val(2), x...)
     end
 end
+
+# σαβ at ± its largest accepted value: the first value stepping down one ulp at a time from
+# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself,
+# 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels and 6.077066496460806e-7
+# (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split (1, 1e-6) in Float64, and
+# 9.570789f0 and 6.077072f-7 in Float32; at −, σαα + 2σαβ + σββ cancels to rounding. Each σ_cc is
+# s² = 1 in its channel. Every entry against its own exact value (`entries_ok`), whose exact
+# function takes the inputs exactly.
+@testitem "lyp_c: per-entry accuracy at σαβ = ±√σαα·√σββ·(1 + 8 eps)" setup = [PerEntry] begin
+    using .PerEntry: entries_ok
+    accepted(f, x) = try
+        xc_derivatives(f, Val(0), x...)
+        true
+    catch err
+        err isa ArgumentError || rethrow()
+        false
+    end
+    function edge(f, ρ, a::T, b::T) where {T}
+        s = T(sqrt(big(a)) * sqrt(big(b)) * (1 + 8 * big(eps(T))))
+        while !accepted(f, (ρ, (a, s, b)))
+            s = prevfloat(s)
+        end
+        return s
+    end
+    cases = (
+        (Float64, (0.5, 0.5), 9.570780000627305, 9.570780000627305, 9.570780000627323),
+        (Float64, (5.0e29, 5.0e29), 9.570780000627307e80, 9.570780000627307e80, 9.570780000627324e80),
+        (Float64, (1.0, 1.0e-6), 60.77066496460796, 6.077066496460795e-15, 6.077066496460806e-7),
+        (Float32, (0.5f0, 0.5f0), 9.57078f0, 9.57078f0, 9.570789f0),
+        (Float32, (1.0f0, 1.0f-6), 60.770664f0, 6.0770663f-15, 6.077072f-7),
+    )
+    for (T, ρ, a, b, c) in cases
+        f = lyp_c(T)
+        @test edge(f, ρ, a, b) === c
+        for s in (c, -c), K in 0:4
+            @test entries_ok(f, Val(K), ρ, (a, s, b))
+        end
+    end
+end
+
+# Above order 10 the order-10 domain limits apply: the input check of order 11 accepts
+# s² = s²_max(Float64, 10) and rejects twice it.
+@testitem "lyp_c above order 10 takes the order-10 limits" begin
+    f = lyp_c()
+    σ = 7.900298020365633e252
+    @test PureXC._lyp_c_s2_max(Float64, Val(11)) == PureXC._lyp_c_s2_max(Float64, Val(10)) == 0x1p888
+    @test PureXC._inputs_ok(f, Val(11), 1.0e-6, σ)
+    @test !PureXC._inputs_ok(f, Val(11), 1.0e-6, 2σ)
+    @test_throws "xc: reduced gradient s²" PureXC._check_inputs(f, Val(11), 1.0e-6, 2σ)
+end
+
+# Above order 10 the order-10 domain limits apply. At n = 1e-6 and σ = 7.900298020365633e252
+# (s² = s²_max(Float64, 10) = 2^888), the entries of first order in σ are formed at σ seeds
+# reduced to [1, 2) where their conversion at the default seeds overflows (`_lyp_finite`):
+# v11rho10sigma is 3.2397556843892266e61 (exact 3.24e61), restricted and at the split
+# (1 − 1e-6, 1e-6) of nearly the same total. Every entry against its own exact value
+# (`entries_ok`); v11rho11 is −Inf there, its exact value below −floatmax. The array layer gives
+# the point outputs. In the exhaustive tier, for its runtime (its BigFloat oracle at order 11);
+# "lyp_c above order 10 takes the order-10 limits" checks the limit in the normal suite.
+@testitem "lyp_c above order 10 at the order-10 s²_max" tags = [:exhaustive] setup = [PerEntry] begin
+    using .PerEntry: entries_ok
+    f = lyp_c()
+    σ = 7.900298020365633e252
+    @test PureXC._lyp_c_s2_max(Float64, Val(11)) == PureXC._lyp_c_s2_max(Float64, Val(10)) == 0x1p888
+    points = (
+        (1.0e-6, σ), (1.0e-6, prevfloat(σ)),
+        ((9.99999e-7, 9.99999e-13), (0.99999 * σ, 0.0, 0.0)),
+    )
+    for (ρ, g) in points
+        d = xc_derivatives(f, Val(11), ρ, g)
+        @test all(isfinite, d.v11rho10sigma)
+        @test entries_ok(f, Val(11), ρ, g; got = d)
+    end
+    @test xc_derivatives(f, Val(11), 1.0e-6, σ).v11rho10sigma === 3.2397556843892266e61
+    # Above the order-10 limit the input is rejected.
+    @test_throws "xc: reduced gradient s²" xc_derivatives(f, Val(11), 1.0e-6, 2σ)
+    ρ, g = [1.0e-6, 1.0e-6], [σ, prevfloat(σ)]
+    out = xc_evaluate!(xc_outputs(f, Val(11), ρ, g), f, Val(11), ρ, g)
+    @test all(keys(out)) do nm
+        all(j -> out[nm][1, j] === xc_derivatives(f, Val(11), ρ[j], g[j])[nm], axes(out[nm], 2))
+    end
+end

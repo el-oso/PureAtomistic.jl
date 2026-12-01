@@ -162,13 +162,21 @@ const _B88_LARGE_Y = 8.0
 @inline _b88_large_y(::Type{R}, ::Val{K}) where {R, K} = convert(R, _B88_LARGE_Y)
 @inline _b88_large_y(::Type{Float64}, ::Val{1}) = 0x1p640
 
-# The default path of `xc_evaluate!` (`_derivatives_default`): `_b88_small` at every point, in
-# Float64 at order 1; `_seeds_raised` is true wherever a channel's y may exceed 2^640, tested as
-# y > 2^639 to cover the roundings of both forms of y.
+# The default path of `xc_evaluate!` (`_derivatives_default`): in Float64 at order 1, where
+# `_may_raise` holds, `_b88_small` at every point, and `_seeds_raised` is true wherever a channel's
+# y may exceed 2^640, tested as y > 2^639 to cover the roundings of both forms of y. Every other
+# type and order takes the form choice of `_energy_density`, so that the default path equals
+# `_derivatives_at` bit for bit at every point: an XC evaluates every term on its default path
+# when another term's seeds are tested (`_raise_tested`), and tests the points of b88_x only where
+# `_may_raise` holds.
 @inline _may_raise(::B88Exchange, ::Type{Float64}, ::Val{1}) = true
 @inline _default_seed_scales(f::B88Exchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::B88Exchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
-@inline _energy_density_default(f::B88Exchange, ρ, σ) = (_b88_energy(f, ρ, σ, Val(false)), false)
+@inline _energy_density_default(f::B88Exchange, ρ, σ) = (_b88_energy(f, ρ, σ, _b88_default_form(f, ρ)), false)
+
+# `Val(false)` (`_b88_small` at every point) where `_may_raise` holds, `Val(true)` elsewhere.
+@inline _b88_default_form(f::B88Exchange, ρ::Taylor{N, K}) where {N, K} = Val(!_may_raise(f, typeof(value(ρ)), Val(K)))
+@inline _b88_default_form(f::B88Exchange, ρ::Tuple) = _b88_default_form(f, ρ[1])
 
 @inline _b88_y_above(f::B88Exchange, n::R, σ::R) where {R} =
     max(σ, convert(R, f.thresholds.sigma_floor)) > 0x1p639 * _pow8(fast_cbrt(max(n, convert(R, f.thresholds.density))))

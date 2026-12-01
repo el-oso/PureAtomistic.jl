@@ -20,6 +20,12 @@ The values are Libxc 7.0.0's defaults as its API reports them. For `Float32`
 ([`PureXC.default_thresholds`](@ref)), ε_ζ is `eps(Float32)`, and a density threshold or σ floor
 below `floatmin(Float32)` is raised to `floatmin(Float32)`.
 
+ε_ζ must be at least `eps(T)` in the thresholds' type `T`: `PureXC.Thresholds{T}` throws an
+`ArgumentError` naming the value and the floor for a smaller ε_ζ or NaN. The smaller channel's
+seed of the ζ-LDAs is kept at least ε_ζ times the total density, which keeps the coefficients of
+u± = 2n_σ/n normal near full polarization only for ε_ζ well above floatmin. Every default ε_ζ
+meets the floor.
+
 Where a rule raises an input to a floor, the derivatives are those at the floor, not zero. Where a
 rule cuts a point off, every output is an exact zero.
 
