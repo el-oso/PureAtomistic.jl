@@ -703,9 +703,13 @@ end
     @test entries_ok(g, Val(2), (9.999999f-8, 9.999999f-15))
     @test agrees(8.4357867668061519e8, exact_entry(g, Val(2), ((9.999999f-8, 9.999999f-15),), :v2rho2, 3), 17)
     # The (n, ζ) chain rule in Float32 at large density near full polarization: v2rho2_αβ is a
-    # remainder of its chain-rule terms (`chain_nzeta`), within `float32_bound`.
-    @test entries_ok(g, Val(2), (1.0f26, 1.0f20))
-    @test entries_ok(g, Val(2), (1.2f24, 0.0f0))
+    # remainder of its chain-rule terms (`chain_nzeta`). Order 2 is above `_float32_max_order`, so
+    # the chain rule in Float32 is evaluated with `_derivatives_at`: within `float32_bound` in its
+    # pure Float32 form. The default call, in Float64 rounded once, within its own form.
+    for x in ((1.0f26, 1.0f20), (1.2f24, 0.0f0))
+        @test entries_ok(g, Val(2), x; got = PureXC._derivatives_at(g, Val(2), x), in_float32 = true)
+        @test entries_ok(g, Val(2), x)
+    end
     @test 100 < PerEntry.chain_nzeta(g, Val(2), (1.0f26, 1.0f20)).v2rho2[2] < 112
     @test 100 < PerEntry.chain_nzeta(g, Val(2), (1.2f24, 0.0f0)).v2rho2[2] < 112
     # Above `_float32_max_order` the default constants in Float64: within `float32_bound`, and every
@@ -714,10 +718,13 @@ end
     @test widened_ok(g, Val(4), (3.1619615f-7, 3.1619613f-11))
     @test agrees(3.5917375137407915e15, exact_entry(g, Val(4), ((3.1619615f-7, 3.1619613f-11),), :v4rho4, 3), 17)
     # The (n, ζ) chain rule in Float32: v2rho2_αα = E_nn + 2E_nζ·ζ_α + E_ζζ·ζ_α² + E_ζ·ζ_αα is
-    # smaller than the sum of the magnitudes of its terms by κ_nζ of 340 to 346 (`chain_nzeta`),
-    # within `float32_bound`.
+    # smaller than the sum of the magnitudes of its terms by κ_nζ of 340 to 346 (`chain_nzeta`).
+    # Evaluated in pure Float32 (`_derivatives_at`; order 2 is above `_float32_max_order`): within
+    # `float32_bound` in its pure Float32 form. The default call within its own form.
     for h in (g, lda_c_pw_mod(Float32))
-        @test entries_ok(h, Val(2), (3.0f-15, 3.1622776f-14))
+        x = (3.0f-15, 3.1622776f-14)
+        @test entries_ok(h, Val(2), x; got = PureXC._derivatives_at(h, Val(2), x), in_float32 = true)
+        @test entries_ok(h, Val(2), x)
         @test 340 < PerEntry.chain_nzeta(h, Val(2), (3.0f-15, 3.1622776f-14)).v2rho2[1] < 346
     end
     @test agrees(-8.713723031193262e6, exact_entry(g, Val(2), ((3.0f-15, 3.1622776f-14),), :v2rho2, 1), 17)

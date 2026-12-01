@@ -890,7 +890,7 @@ replace = '(εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, 
 expect = "reference values of the VWN functionals|VWN-RPA spin interpolation without spin stiffness"
 
 # The total σ of polarized pbe_c, formed so that no partial sum overflows, and the domain check's t²
-# of it (`_sigma_total`, `_pbe_c_t2_total`); lyp_c's Float32 order.
+# of it (`_sigma_total`, `_pbe_c_t2_total`), which rejects a NaN t²; lyp_c's Float32 order.
 [[mutation]]
 name = "pbe-c-sigma-total-overflow"
 file = "src/gga/pbe_c.jl"
@@ -901,8 +901,22 @@ expect = "pbe_c and pbe at"
 [[mutation]]
 name = "pbe-c-t2-of-components"
 file = "src/gga/pbe_c.jl"
-find = 'return ifelse(isfinite(g), t2(n, φ, max(g, fl)), parts)'
-replace = 'return parts'
+find = 'quarter = 4 * t2(n, φ, max((aa / 4 + ab / 2) + bb / 4, fl))'
+replace = 'quarter = t2(n, φ, aa) + 2 * copysign(t2(n, φ, abs(ab)), ab) + t2(n, φ, bb)'
+expect = "pbe_c domain check on the total σ"
+
+[[mutation]]
+name = "reduced-gradient-accepts-nan"
+file = "src/validate.jl"
+find = 'x <= m || _throw_input('
+replace = 'x > m && _throw_input('
+expect = "pbe_c domain check on the total σ"
+
+[[mutation]]
+name = "pbe-c-t2-overflow-unscaled"
+file = "src/gga/pbe_c.jl"
+find = 'quarter = 4 * t2(n, φ, max((aa / 4 + ab / 2) + bb / 4, fl))'
+replace = 'quarter = t2(n, φ, max((aa / 4 + ab / 2) + bb / 4, fl))'
 expect = "pbe_c domain check on the total σ"
 
 [[mutation]]

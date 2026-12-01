@@ -212,8 +212,9 @@ end
 end
 
 # pbe(Float32) above its `_float32_max_order`, 0, evaluates pbe_x and pbe_c in Float64 and rounds
-# each output once. At order 3 each term alone is evaluated in Float32, and at the entries
-# `order3_entries` counts their Float32 sum is NaN, or an infinity where the exact value fits:
+# each output once. Called alone at order 3, pbe_x(Float32) is evaluated in Float32 and
+# pbe_c(Float32) in Float64 and rounded once (their `_float32_max_order`, 3 and 1); at the entries
+# `order3_entries` counts the Float32 sum of the two is NaN, or an infinity where the exact value fits:
 # on the Libxc oracle grid (`test/libxc/grid.jl`) in Float32, 823 entries (restricted) and 8986
 # (polarized). Oracle: the default pbe in BigFloat (256 bits) with the Float32 thresholds,
 # `PureXC._widened(pbe(Float32), BigFloat)`, the function pbe(Float32) evaluates above order 0. Bound: every such
@@ -232,7 +233,7 @@ end
     consistent(g, w) = isfinite(g) ? abs(w) <= floatmax(Float32) : (isinf(g) && abs(w) > floatmax(Float32) && sign(g) == sign(w))
 
     # Over the Float32 grid points `pts` accepted at order 3, the entries at which the Float32 sum
-    # of pbe_x(Float32) and pbe_c(Float32), each evaluated in Float32, is not consistent with the
+    # of the outputs of pbe_x(Float32) and pbe_c(Float32), each called alone, is not consistent with the
     # exact value of pbe(Float32). Returns their number, the number of those entries at which
     # pbe(Float32) is not consistent, and the largest error of pbe(Float32) there,
     # max(|g − w| − floatmin(Float32), 0)/(eps(Float32)·|w|), over its finite entries.
