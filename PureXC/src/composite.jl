@@ -39,10 +39,8 @@ _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number
 # over the accepted domain by `test/scans/xc_float32_order.jl` with the per-entry bounds (an order
 # passes when every entry is within its bound and every bound is below 1 relative). At order 1,
 # vsigma of pbe_x and of pbe_c cancel at small reduced gradient (μ = βπ²/3): 7550 restricted
-# entries have bounds of at least 1/eps(Float32) through the cancellation of the sum alone, with
-# κ_sum = Σ|wᵢ·eᵢ|/|Σ wᵢ·eᵢ| from 1e5 to 1e17. There the Float32 sum is wrong by 0.2 to 4e10
-# relative and the Float64 sum by at most about 5e-16·κ_sum; polarized, 1490 entries reach such
-# bounds the same way. Orders 2 and 3 have entries beyond their bounds as well (v2sigma2 at
+# entries have bounds of at least 1/eps(Float32) through the cancellation of the sum alone,
+# κ_sum = Σ|wᵢ·eᵢ|/|Σ wᵢ·eᵢ|; polarized, 1490 entries reach such bounds the same way. Orders 2 and 3 have entries beyond their bounds as well (v2sigma2 at
 # (1.0f-12, 1.5777218f-30)). At order 0 every entry is within its bound (at most 0.18 of it) and
 # every bound is below 1 relative, over polarized points with σαβ = +c, 0, −c and −prevfloat(c)
 # (c = √σαα·√σββ), where pbe_c's input condition is taken in (n_α, n_β, σ_tot) wherever its

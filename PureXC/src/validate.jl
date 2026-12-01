@@ -151,9 +151,9 @@ end
 
 # The reduced gradient s² = σ/(c·n^(8/3)) (or t² of `pbe_c`, with its own c and power) is formed as
 # (√σ/(√c·n^p))², with n^p no smaller than n_thr^(4/3), so that no subnormal power is formed; an
-# overflow gives Inf, which is above every limit.
+# overflow gives Inf, which is above every limit. A NaN is rejected as well.
 function _check_reduced_gradient(name::Symbol, x::R, m::R, ::Val{K}) where {R, K}
-    x > m && _throw_input(lazy"xc: reduced gradient $name = $x exceeds $m, the largest accepted at order $K in $R")
+    x <= m || _throw_input(lazy"xc: reduced gradient $name = $x exceeds $m, the largest accepted at order $K in $R")
     return nothing
 end
 

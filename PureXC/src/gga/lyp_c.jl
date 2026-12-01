@@ -520,7 +520,7 @@ end
     thr = _thresholds_in(R, f.thresholds)
     n = convert(R, ρ)
     s2 = _lyp_c_s2(max(n, thr.density), max(convert(R, σ), thr.sigma_floor))
-    return !(n > _gga_density_max(f, R, Val(K))) & ((n < thr.density) | !(s2 > _lyp_c_s2_max(R, Val(K))))
+    return !(n > _gga_density_max(f, R, Val(K))) & ((n < thr.density) | (s2 <= _lyp_c_s2_max(R, Val(K))))
 end
 
 @inline function _gga_domain_ok(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
@@ -529,6 +529,6 @@ end
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     n = max(a, thr.density) + max(b, thr.density)
     m = _lyp_c_s2_max(R, Val(K))
-    ok = !(_lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)) > m) & !(_lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)) > m)
+    ok = (_lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)) <= m) & (_lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)) <= m)
     return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | ok)
 end
