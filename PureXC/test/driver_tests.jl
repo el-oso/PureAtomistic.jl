@@ -140,6 +140,21 @@ end
     @test PureXC.default_thresholds(Float32, 1.0e-15, 1.0e-3, eps(Float64)).sigma_floor == 1.0f-3^2
 end
 
+@testitem "Thresholds reject ε_ζ below eps(T)" begin
+    for T in (Float32, Float64)
+        floor = eps(T)
+        for z in (zero(T), -one(T), T(NaN), prevfloat(floor))
+            @test_throws "xc: the spin-polarization threshold zeta = $z is NaN or below its floor eps = $floor" PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), z)
+            @test_throws "xc: the spin-polarization threshold zeta = $z is NaN or below its floor eps = $floor" PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), z, T(1.0e-20))
+        end
+        # The floor itself is accepted, and every default meets it.
+        @test PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), floor).zeta === floor
+        for f in (lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_c, b88_x, lyp_c, lda_x, pbe_x)
+            @test f(T).thresholds.zeta >= floor
+        end
+    end
+end
+
 @testitem "caller errors throw with the xc prefix" setup = [TestFunctionals] begin
     using .TestFunctionals: _TestLDA, _TestGGA
     lda, gga = _TestLDA(), _TestGGA()

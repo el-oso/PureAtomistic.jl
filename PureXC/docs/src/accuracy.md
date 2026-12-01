@@ -112,6 +112,26 @@ n = 10^−4 to 10^4 at x = x₀·(1 + d):
 The error at d = ±1e-10 is about 1e-5 and at ±1e-11 about 1e-4. The other functionals and the
 higher orders have zeros of their own, not measured here.
 
+## Entries of a sum near its own zero
+
+Source: `PureXC/test/scans/per_entry_sweep.jl`, mode `xc`. An entry of an `XC` is the weighted sum
+Σ wᵢ·eᵢ of its terms' entries. Where the terms cancel, the cancellation ratio
+κ_sum = Σ|wᵢ·eᵢ|/|Σ wᵢ·eᵢ| multiplies the terms' own rounding errors, so an entry with κ_sum of at
+least 1e9 is the sum's own zero crossing: the 1e-6 bound is held only where κ_sum is below 1e9,
+where terms accurate to about eps(Float64) give it. In `pbe()` these are the σ derivatives at
+small reduced gradient, where vsigma of `pbe_x` and of `pbe_c` cancel (μ = βπ²/3): vsigma,
+v2rhosigma, v3rho2sigma and v4rho3sigma. Points (and orders) with such an entry in the sweep:
+
+| `pbe()` | order 1 | order 2 | order 3 | order 4 |
+|---|---|---|---|---|
+| Float64, restricted | 40 | 40 | 40 | 40 |
+| Float64, polarized | 66 | 74 | 74 | 74 |
+| Float32, restricted | 0 | 2 | 2 | 2 |
+
+The `Float32` entries are v2rhosigma at (5.368709f8, 0) and (5.368709f8, 72888.72f0): terms of
+±2.41e-23 cancel to 5.13e-39 and 7.94e-39 (κ_sum 9.4e15 and 6.1e15), below floatmin(Float32);
+the output at both, 2.057e-38, is what the Float64 sum gives as well.
+
 ## Entries not determined by Float32 inputs
 
 Sources: `PureXC/test/scans/point_float32_order.jl` and `PureXC/test/scans/xc_float32_order.jl`
