@@ -77,7 +77,7 @@ CONTROL && @eval P Base.abs2(t::Thresholds) = t.density * t.density
 # the abstract number type `Real`, which is type-unstable and boxed.
 if CONTROL
     @eval P $(TypeContracts).interface_trait(t::Thresholds) = t.density * t.density
-    Base.invokelatest(TypeContracts.interface_trait, P.Thresholds{Real}(1.0e-15, 1.0e-20, 1.0e-16))
+    Base.invokelatest(TypeContracts.interface_trait, P.Thresholds{Real}(1.0e-15, 1.0e-20, 2.220446049250313e-16))
 end
 
 nother = Dict(g => 0 for g in GUARANTEES)

@@ -1411,3 +1411,42 @@ end
         end
     end
 end
+
+# σαβ at ± its largest accepted value: the first value stepping down one ulp at a time from
+# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself,
+# 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels and 6.077066496460806e-7
+# (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split (1, 1e-6) in Float64, and
+# 9.570789f0 and 6.077072f-7 in Float32; at −, σαα + 2σαβ + σββ cancels to rounding. Each σ_cc is
+# s² = 1 in its channel. Every entry against its own exact value (`entries_ok`), whose exact
+# function takes the inputs exactly.
+@testitem "pbe_c: per-entry accuracy at σαβ = ±√σαα·√σββ·(1 + 8 eps)" setup = [PerEntry] begin
+    using .PerEntry: entries_ok
+    accepted(f, x) = try
+        xc_derivatives(f, Val(0), x...)
+        true
+    catch err
+        err isa ArgumentError || rethrow()
+        false
+    end
+    function edge(f, ρ, a::T, b::T) where {T}
+        s = T(sqrt(big(a)) * sqrt(big(b)) * (1 + 8 * big(eps(T))))
+        while !accepted(f, (ρ, (a, s, b)))
+            s = prevfloat(s)
+        end
+        return s
+    end
+    cases = (
+        (Float64, (0.5, 0.5), 9.570780000627305, 9.570780000627305, 9.570780000627323),
+        (Float64, (5.0e29, 5.0e29), 9.570780000627307e80, 9.570780000627307e80, 9.570780000627324e80),
+        (Float64, (1.0, 1.0e-6), 60.77066496460796, 6.077066496460795e-15, 6.077066496460806e-7),
+        (Float32, (0.5f0, 0.5f0), 9.57078f0, 9.57078f0, 9.570789f0),
+        (Float32, (1.0f0, 1.0f-6), 60.770664f0, 6.0770663f-15, 6.077072f-7),
+    )
+    for (T, ρ, a, b, c) in cases
+        f = pbe_c(T)
+        @test edge(f, ρ, a, b) === c
+        for s in (c, -c), K in 0:4
+            @test entries_ok(f, Val(K), ρ, (a, s, b))
+        end
+    end
+end
