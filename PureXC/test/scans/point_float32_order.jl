@@ -6,6 +6,7 @@
 #
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW [lda|gga [NAME,…]] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
@@ -17,7 +18,9 @@
 # does not use (such an entry is not determined by its Float32 inputs, whatever the evaluation),
 # the number of points skipped for a σ-floor straddle (below), and the measured
 # `_float32_max_order`: the largest K such that every order from 0 to K passes, with each entry of
-# the worst output at the next order where an error exceeds its bound there.
+# the worst output at the next order where an error exceeds its bound there. `failures NAME K W NW`
+# lists every GGA point (index W modulo NW) at which an entry of the GGA NAME at order K exceeds
+# its bound, with its worst entry, error and bound.
 #
 # Points, in Float32, each kept at order K only where the input check at order K accepts it: the
 # densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 10)
@@ -96,7 +99,7 @@ sigma_straddles(f, x) = false
 function sigma_straddles(f::PureXC.PBECorrelation, x::Tuple{Tuple, Tuple})
     σ, fl = x[2], f.thresholds.sigma_floor
     a, b = max(σ[1], fl), max(σ[3], fl)
-    return (a + 2 * σ[2] + b < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl))
+    return (E.float_sigma_total(a, σ[2], b) < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl))
 end
 
 mutable struct Tally
@@ -243,6 +246,31 @@ function failing_entry(build, K, (x, output, index))
     return
 end
 
+# Every GGA point of `all_gga_points` (index W modulo NW) at which an entry of `build` at order K in
+# pure Float32 exceeds its bound: the point, the worst entry, its error and its bound in
+# eps(Float32).
+function gga_failures(build, K, w, nw)
+    f = build(Float32)
+    pts = all_gga_points()
+    for i in eachindex(pts)
+        mod(i, nw) == w || continue
+        x = pts[i](build)
+        isnothing(x) && continue
+        all(v -> all(isfinite, v isa Tuple ? v : (v,)), x) || continue
+        PureXC._inputs_ok(f, Val(K), x...) || continue
+        straddles(f, x[1]) && continue
+        sigma_straddles(f, x) && continue
+        r, at, _ = worst_entry(f, Val(K), x)
+        r > 1 || continue
+        got = E.flat(getfield(PureXC._derivatives_at(f, Val(K), x...), at[1]))[at[2]]
+        want = E.flat(getfield(E.exact_at(E.exact_spec, f, Val(K), x, 256), at[1]))[at[2]]
+        b = E.flat(getfield(E.float32_bound(f, Val(K), x...; in_float32 = true), at[1]))[at[2]]
+        @printf("FAIL\t%s\t%s[%d]\terror %.4g eps\tbound %.4g\n", repr(x), at[1], at[2], E.entry_error(got, want, Float32) / eps(Float32), b)
+        flush(stdout)
+    end
+    return
+end
+
 if ARGS[1] == "run"
     w, nw = parse(Int, ARGS[2]), parse(Int, ARGS[3])
     which = length(ARGS) >= 4 ? ARGS[4] : "all"
@@ -251,8 +279,10 @@ if ARGS[1] == "run"
     which in ("all", "gga") && scan_gga_points(w, nw, names)
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
+elseif ARGS[1] == "failures"
+    gga_failures(getfield(PureXC, Symbol(ARGS[2])), parse(Int, ARGS[3]), parse(Int, ARGS[4]), parse(Int, ARGS[5]))
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | summary files... | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | summary files... | failures NAME K W NW | count")
 end

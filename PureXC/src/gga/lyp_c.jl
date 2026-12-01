@@ -440,12 +440,21 @@ end
     return _outputs(Val(K), Val(2), Val(3), out)
 end
 
-# Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0
-# to 2 stays within its bound (at most 0.70 of it) up to n_max = 2^45 and each order's s²_max. At
-# order 3, at (n_α, n_β) = (1.22e-4, 1e-6), σ = (1.22e29, 1.01e26, 3.33e23), an entry of
-# v3rho2sigma is −Inf where its exact value is −3.06e9. Orders 3 and above are evaluated in
-# Float64.
-_float32_max_order(::Type{<:LYPCorrelation}) = 2
+# Measured per entry by `test/scans/point_float32_order.jl` (`run`, and `failures lyp_c 2`), with
+# each polarized point at the four σ_αβ of `sigma_ab_variants`: in pure Float32 every entry of
+# orders 0 and 1 stays within its bound (at most 0.52 of it) up to n_max = 2^45 and each order's
+# s²_max. At order 2 four entries exceed their bounds, each v2rho2_αβ at n_α = n_β = 0.03125 with
+# σ_αβ = 0, a remainder of the mixed density derivatives of the σ_αα and σ_ββ terms:
+#
+#     σ_αα = σ_ββ     error (eps(Float32))   bound (eps(Float32))
+#     24.116854       66.8                   38.7
+#     2.5288354e7     55.0                   39.5
+#     2.7153163e16    55.1                   39.5
+#     2.985522e28     55.1                   39.5
+#
+# At order 3, at (n_α, n_β) = (1.22e-4, 2e-15), σ = (1.19e29, 0, 2.07), an entry of v3rho2sigma
+# is −Inf where its exact value is −3.13e9. Orders 2 and above are evaluated in Float64.
+_float32_max_order(::Type{<:LYPCorrelation}) = 1
 
 """
     _lyp_c_s2_max(R, Val(K))

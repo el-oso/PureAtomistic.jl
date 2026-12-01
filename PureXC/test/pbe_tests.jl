@@ -1269,6 +1269,63 @@ end
     end
 end
 
+# The domain check of polarized pbe_c takes t² of the total σ_tot = σαα + 2σαβ + σββ as the
+# evaluation forms it. At n_α = n_β = 2.3283064e-10, σαα = σββ = 1.2599211 and
+# σαβ = −1.259921 (−prevfloat(c)) the total is 2.4e-7 and t² is 9.0e13, above t²_max = 2^19 of
+# Float32 orders 0 to 3: a caller error, in the point and the array checks. The t² of each
+# component is about 4.7e20 and their sum cancels to rounding. The same inputs in Float64 have the
+# same t², below t²_max(Float64) = 2^131, and are accepted. Where σ_tot overflows Float32
+# (σ = 2e38·(1, 1, 1) at (1, 1), t² 1.0e37; and σ = (3e38, −1, 3e38), t² 7.6e36) order 4, with
+# t²_max(Float32) = 2^127, accepts it. Exact: the checks compare against powers of two.
+@testitem "pbe_c domain check on the total σ" begin
+    x = ((2.3283064f-10, 2.3283064f-10), (1.2599211f0, -1.259921f0, 1.2599211f0))
+    @test x[2][2] == -prevfloat(x[2][1])
+    for K in 0:3
+        @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(Float32), Val(K), x...)
+        @test_throws "xc: reduced gradient t²" xc_derivatives(pbe(Float32), Val(K), x...)
+        @test !PureXC._inputs_ok(pbe_c(Float32), Val(K), x...)
+        @test !PureXC._inputs_ok(pbe(Float32), Val(K), x...)
+        ρa, σa = reshape(collect(x[1]), 2, 1), reshape(collect(x[2]), 3, 1)
+        @test_throws "xc: reduced gradient t²" xc_evaluate!(xc_outputs(pbe_c(Float32), Val(K), ρa, σa), pbe_c(Float32), Val(K), ρa, σa)
+    end
+    y = map(v -> map(Float64, v), x)
+    @test PureXC._inputs_ok(pbe_c(), Val(2), y...)
+    z = ((1.0f0, 1.0f0), (2.0f38, 2.0f38, 2.0f38))
+    @test isinf(PureXC._sigma_total(z[2]...))
+    @test PureXC._inputs_ok(pbe_c(Float32), Val(4), z...)
+    @test all(v -> all(isfinite, v), values(xc_derivatives(pbe_c(Float32), Val(4), z...)))
+    @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(Float32), Val(3), z...)
+    w = ((1.0f0, 1.0f0), (3.0f38, -1.0f0, 3.0f38))
+    @test isinf(PureXC._sigma_total(w[2]...))
+    @test PureXC._inputs_ok(pbe_c(Float32), Val(4), w...)
+    @test all(v -> all(isfinite, v), values(xc_derivatives(pbe_c(Float32), Val(4), w...)))
+    @test_throws "xc: reduced gradient t²" xc_derivatives(pbe_c(Float32), Val(3), w...)
+end
+
+# σαβ with |σαβ| ≥ 2^127 at σαα = σββ, where 2σαβ alone overflows Float32 and the total
+# σ_tot = σαα + 2σαβ + σββ is far below σαα: at n_α = n_β = 4.3980465e12, σαα = σββ = 3.2311227e38,
+# σαβ = −3.2311225e38 (−prevfloat(c), σ_tot 4.06e31), −3.23092e38 (σ_tot 4.06e34) and −3.2311227e38
+# (σ_tot 0), and at (1, 1), σ = 2^127·(1, −1, 1) (σ_tot 0). Each partial sum of σ_tot is exact
+# there (`_sigma_total`). pbe_c and pbe in Float32 and Float64, orders 0 to 3, per entry against
+# `exact_spec` at 512 bits (`entries_ok`: 1e-6 relative in Float64, `float32_bound` in Float32),
+# (b).
+@testitem "pbe_c and pbe at |σαβ| ≥ 2^127" setup = [PerEntry] begin
+    using .PerEntry: entries_ok, sigma_total_exact
+    n, p = 4.3980465f12, 3.2311227f38
+    pts = Any[((n, n), (p, ab, p)) for ab in (-3.2311225f38, -3.23092f38, -p)]
+    push!(pts, ((1.0f0, 1.0f0), (2.0f0^127, -2.0f0^127, 2.0f0^127)))
+    for x in pts
+        @test isinf(2 * x[2][2])
+        @test sigma_total_exact(pbe_c(Float32), x[2])
+    end
+    for T in (Float32, Float64), build in (pbe_c, pbe), x in pts, K in 0:3
+        f = build(T)
+        y = map(v -> map(T, v), x)
+        @test PureXC._inputs_ok(f, Val(K), y...)
+        @test entries_ok(f, Val(K), y...)
+    end
+end
+
 # The σ seed of pbe_c in Float64 at the corner of the domain, n = n_thr and t² = (1 − 2^−10)·t²_max,
 # restricted, fully polarized and balanced, and restricted at n = 1e-10 and 1. Oracle: `exact_spec`
 # in 512-bit BigFloat; each normalized coefficient of order K in σ alone is the smallest |entry| of
