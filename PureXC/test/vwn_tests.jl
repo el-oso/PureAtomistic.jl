@@ -537,9 +537,13 @@ end
     @test entries_ok(g, Val(1), (1.0f-8, 1.0f-11))
     @test PerEntry.eps_difference(g, (1.0f-8, 1.0f-13)) > 100
     # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
-    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3), within `float32_bound` with κ = x.
+    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3), within `float32_bound` with κ = x. Order 2 is above
+    # `_float32_max_order`, so the Float32 evaluation is `_derivatives_at`, checked with the pure
+    # Float32 form of the bound; the default call, in Float64 rounded once, within its own form.
+    g2 = PureXC._derivatives_at(g, Val(2), 1.0f-15)
+    @test entries_ok(g, Val(2), 1.0f-15; got = g2, in_float32 = true)
+    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-15))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15; got = g2)))
     @test entries_ok(g, Val(2), 1.0f-15)
-    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-15))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15)))
     @test agrees(-1.0099757879382807e10, exact_entry(g, Val(2), (1.0f-15,), :v2rho2), 17)
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn_rpa(T), T)
         @test entries_ok(lda_c_vwn_rpa(T), Val(3), x...)

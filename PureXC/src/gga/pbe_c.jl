@@ -611,14 +611,15 @@ end
 
 # t² of the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components σ_αα, σ_ββ raised to the floor fl,
 # formed as the evaluation forms it (`_sigma_total`) and raised to fl, with `t2` one of
-# `_pbe_c_t2` and `_pbe_c_t2_unchecked`. Where σ_tot overflows, t² is the sum of the components'
-# t², with the sign of σ_αβ. That sum cancels by at most a factor 3 there: an overflow with
-# σ_αβ < 0 needs σ_αα + σ_ββ − 2|σ_αβ| > floatmax ≥ (σ_αα + σ_ββ)/2. Near σ_αβ = −√σ_αα·√σ_ββ,
-# where σ_tot is finite, the same sum loses every digit of a t² far above t²_max.
+# `_pbe_c_t2` and `_pbe_c_t2_unchecked`. Where σ_tot overflows, t² is 4 times t² of
+# σ_tot/4 = (σ_αα/4 + σ_αβ/2) + σ_ββ/4, which is finite (|σ_tot| ≤ 4·floatmax) and positive
+# (σ_tot > floatmax), and exact up to the rounding of the sums: dividing by a power of two, and
+# t² ∝ (√σ)², scale exactly. A sum of the components' t² instead is Inf − Inf + Inf = NaN at a
+# low density with σ_αβ < 0.
 @inline function _pbe_c_t2_total(t2::F, n::R, φ::R, aa::R, ab::R, bb::R, fl::R) where {F, R}
     g = _sigma_total(aa, ab, bb)
-    parts = t2(n, φ, aa) + 2 * copysign(t2(n, φ, abs(ab)), ab) + t2(n, φ, bb)
-    return ifelse(isfinite(g), t2(n, φ, max(g, fl)), parts)
+    quarter = 4 * t2(n, φ, max((aa / 4 + ab / 2) + bb / 4, fl))
+    return ifelse(isfinite(g), t2(n, φ, max(g, fl)), quarter)
 end
 
 # t² = σ/(16φ²k_F n²/π) as (√σ/√(16φ²(3π²)^(1/3) n^(7/3)/π))², for a density of at least n_thr.
@@ -639,7 +640,7 @@ end
     n = convert(R, ρ)
     g = max(convert(R, σ), convert(R, f.thresholds.sigma_floor))
     t2 = _pbe_c_t2_unchecked(n, one(R), g)
-    return !(n > _gga_density_max(f, R, Val(K))) & ((n < f.thresholds.density) | !(t2 > _pbe_c_t2_max(R, Val(K))))
+    return !(n > _gga_density_max(f, R, Val(K))) & ((n < f.thresholds.density) | (t2 <= _pbe_c_t2_max(R, Val(K))))
 end
 
 @inline function _gga_domain_ok(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
@@ -651,6 +652,6 @@ end
     φ = _pbe_phi(_zeta_parts(ar, br)..., thr.zeta)
     fl = thr.sigma_floor
     t2 = _pbe_c_t2_total(_pbe_c_t2_unchecked, n, φ, max(convert(R, σ[1]), fl), convert(R, σ[2]), max(convert(R, σ[3]), fl), fl)
-    t2ok = !(t2 > _pbe_c_t2_max(R, Val(K)))
+    t2ok = t2 <= _pbe_c_t2_max(R, Val(K))
     return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | t2ok)
 end
