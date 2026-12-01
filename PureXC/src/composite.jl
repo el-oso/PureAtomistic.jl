@@ -41,11 +41,13 @@ _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number
 # vsigma of pbe_x and of pbe_c cancel at small reduced gradient (μ = βπ²/3): 7550 restricted
 # entries have bounds of at least 1/eps(Float32) through the cancellation of the sum alone, with
 # κ_sum = Σ|wᵢ·eᵢ|/|Σ wᵢ·eᵢ| from 1e5 to 1e17. There the Float32 sum is wrong by 0.2 to 4e10
-# relative and the Float64 sum by at most about 5e-16·κ_sum. Orders 2 and 3 have entries beyond
-# their bounds as well (v2sigma2 at (1.0f-12, 1.5777218f-30)). At order 0 every entry is within
-# its bound (at most 0.18 of it); 2088 polarized entries have bounds of at least 1/eps(Float32)
-# through the input condition of pbe_c where σαα + 2σαβ + σββ nearly cancels (κ_in up to 4e37,
-# at which the bound of an evaluation in Float64 is above 1 relative as well).
+# relative and the Float64 sum by at most about 5e-16·κ_sum; polarized, 1490 entries reach such
+# bounds the same way. Orders 2 and 3 have entries beyond their bounds as well (v2sigma2 at
+# (1.0f-12, 1.5777218f-30)). At order 0 every entry is within its bound (at most 0.18 of it) and
+# every bound is below 1 relative, over polarized points with σαβ = +c, 0, −c and −prevfloat(c)
+# (c = √σαα·√σββ), where pbe_c's input condition is taken in (n_α, n_β, σ_tot) wherever its
+# Float32 σ_tot = σαα + 2σαβ + σββ is exact; at 2010 polarized entries the condition in σαα, σαβ
+# and σββ as given is at least 1/eps(Float32), where σ_tot nearly cancels.
 _float32_max_order(::Type{<:XC}) = 0
 
 function _check_inputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N}

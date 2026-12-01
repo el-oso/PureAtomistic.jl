@@ -121,16 +121,22 @@ Sources: `PureXC/test/scans/point_float32_order.jl` and `PureXC/test/scans/xc_fl
 by O(1). The condition of such an entry in σαα, σαβ and σββ as given is then far above
 1/eps(Float32) (4.1e37 for `e` at ((4.456255e-12, 4.456255e-12), (5.41132e9, −5.41132e9,
 5.41132e9))). No evaluation precision changes that: it says the entry is fixed by the caller's σ,
-not that the evaluation loses accuracy. A `Float32` evaluation forms σ_tot in `Float32`, and where
-that sum is exact (it is at the points above, by Sterbenz's lemma) the error of the entry is
-bounded through its condition in (n_α, n_β, σ_tot), 1.3 at that point, where its measured error
-is 0.64 eps(Float32). The number of entries whose condition in the inputs as given is at least
-1/eps(Float32), which the measurement of `_float32_max_order` reports but does not gate:
+not that the evaluation loses accuracy. A `Float32` evaluation forms σ_tot in `Float32` as
+(σαα + 2σαβ) + σββ, or as (σαα + σαβ) + (σαβ + σββ) where 2σαβ overflows (from |σαβ| = 2^127),
+so that it overflows only where σ_tot does, and where that sum is exact (it is at the points
+above, by Sterbenz's lemma) the error of the entry is bounded through its
+condition in (n_α, n_β, σ_tot), 1.3 at that point, where its measured error is 0.64 eps(Float32).
+The domain limit t²_max applies to t² of that σ_tot: near σαβ = −√σαα·√σββ the t² of the
+components can each be far above t²_max while t² of their total is on either side of it, and the
+signed sum of the components' t² cancels to rounding, so it does not decide. The number of entries whose condition in the inputs as given
+is at least 1/eps(Float32), which the measurement of `_float32_max_order` reports but does not
+gate (polarized points with σαβ = ½√σαα·√σββ, +c or both, 0, −c and −prevfloat(c), c = √σαα·√σββ
+rounded):
 
 | scan | order 0 | order 1 | order 2 | order 3 | order 4 |
 |---|---|---|---|---|---|
-| `pbe_c`, `point_float32_order.jl` (63274 points at orders 0 to 3, 113031 at order 4) | 301 | 1835 | 6377 | 14871 | 33756 |
-| `pbe`, polarized, `xc_float32_order.jl` (306365 points) | 2010 | 12327 | 42112 | 96060 | |
+| `pbe_c`, `point_float32_order.jl` (63277 points at orders 0 to 3, 113034 at order 4) | 303 | 1850 | 6412 | 14914 | 33771 |
+| `pbe`, polarized, `xc_float32_order.jl` (313621 points) | 2010 | 14151 | 51665 | 120898 | |
 
 `lyp_c` forms c_αα·σαα + c_αβ·σαβ + c_ββ·σββ, so its σ terms are not one variable; over the
 same points none of its entries has a condition of 1/eps(Float32) in the inputs.

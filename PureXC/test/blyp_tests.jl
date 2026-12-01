@@ -590,13 +590,13 @@
 
     # The (ρ, σ) of "lyp_c at orders 0 to 10" at order K in T, in its order: `lyp_sweep_points` (at
     # orders 6 to 10 `lyp_sweep_subset`), each at s² of 0, 1 and 1 − 2^−10 of `_lyp_c_s2_max`, where
-    # σ is finite.
+    # σ is finite, polarized with each σ_αβ of `sigma_ab_variants`.
     function lyp_orders_points(T, K)
         lim = PureXC._lyp_c_s2_max(T, Val(K))
         out = Tuple{Any, Any}[]
         for ρ in (K <= 5 ? lyp_sweep_points(T, K) : lyp_sweep_subset(T, K)), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
             σ = lyp_gradient(T, ρ, g)
-            all(isfinite, σ) && push!(out, (ρ, σ))
+            all(isfinite, σ) && append!(out, ((ρ, v) for v in sigma_ab_variants(σ)))
         end
         return out
     end
@@ -1102,21 +1102,24 @@ end
 end
 
 # Orders 0 to 10 over the points of `sweep_points` (as for pbe_x), each at s² (restricted) or s_σ²
-# (per channel) of 0, 1 and 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call
+# (per channel) of 0, 1 and 1 − 2^−10 of the order's limit, where σ is finite, polarized with each
+# σ_αβ of `sigma_ab_variants` (b88_x does not depend on σ_αβ). A Float32 call
 # evaluates in Float64 above `_float32_max_order` and rounds each output. Oracle: `oracle`.
 # Bounds: `point_bound`, per entry against the largest normalized coefficient of its order
 # (`error_eps`); an entry whose exact value exceeds floatmax(T) must be infinite, with its sign where
 # it is above the bound, and no NaN passes.
 @testitem "b88_x at orders 0 to 10" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, gradient, sweep_points
+    using .BLYPReference: point_error, point_bound, gradient, sigma_ab_variants, sweep_points
     for T in (Float32, Float64), K in 0:10
         f = b88_x(T)
         lim = PureXC._b88_x_s2_max(T, Val(K))
         b = point_bound(f, T, K)
         for ρ in sweep_points(f, T, K), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
-            σ = gradient(T, ρ, g)
-            all(isfinite, σ) || continue
-            @test point_error(f, K, ρ, σ; allow = b) <= b
+            σ0 = gradient(T, ρ, g)
+            all(isfinite, σ0) || continue
+            for σ in sigma_ab_variants(σ0)
+                @test point_error(f, K, ρ, σ; allow = b) <= b
+            end
         end
     end
 end
@@ -1397,7 +1400,7 @@ end
 # and n of LYP_LOW_DENSITIES above 2t, every entry of orders 0 to 2 is within its per-entry bound
 # (`PerEntry.entries_ok`) at σ = (1e-20, 1e-21, 1e-20) and at s² = 1.
 @testitem "lyp_c at low density" setup = [BLYPReference, PerEntry] begin
-    using .BLYPReference: point_error, point_bound, lyp_gradient, plain_lyp, lyp_entries, entry_error, LYP_LOW_DENSITIES
+    using .BLYPReference: point_error, point_bound, lyp_gradient, sigma_ab_variants, plain_lyp, lyp_entries, entry_error, LYP_LOW_DENSITIES
     using .PerEntry: entries_ok
     # The rounding of c to Float32, in eps(Float32) relative (exact).
     c = lyp_c().c
@@ -1405,7 +1408,7 @@ end
     for (T, ns) in LYP_LOW_DENSITIES, n in ns, t in (T(1.01e-14), T(1.0e-12))
         n > 2t || continue
         ρ = (n - t, t)
-        for σ in ((T(1.0e-20), T(1.0e-21), T(1.0e-20)), lyp_gradient(T, ρ, big(1)))
+        for σ in ((T(1.0e-20), T(1.0e-21), T(1.0e-20)), sigma_ab_variants(lyp_gradient(T, ρ, big(1)))...)
             @test entries_ok(lyp_c(T), Val(2), ρ, σ)
         end
     end
@@ -1492,8 +1495,9 @@ end
 end
 
 # The points of "lyp_c at orders 0 to 10": every point at orders 0 to 2, and every 19th point of
-# the list of `lyp_orders_points` at orders 3 to 10 (a stride coprime with the three s² and the
-# 16 splits per density, so that every s² and split appears at some density). Oracle and bounds as
+# the list of `lyp_orders_points` at orders 3 to 10 (a stride coprime with the three s², the four
+# σ_αβ and the 16 splits per density, so that every s², σ_αβ and split appears at some density).
+# Oracle and bounds as
 # there.
 @testitem "lyp_c at orders 0 to 10, every 19th point" setup = [BLYPReference] begin
     using .BLYPReference: point_error, point_bound, lyp_orders_points
@@ -1579,7 +1583,7 @@ end
 # the limits are powers of two. At each limit the outputs are within `point_bound`; above it the
 # input is a caller error.
 @testitem "lyp_c domain limits" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, lyp_gradient, C3
+    using .BLYPReference: point_error, point_bound, lyp_gradient, sigma_ab_variants, C3
     f64, f32 = lyp_c(), lyp_c(Float32)
     for K in 0:10
         @test PureXC._gga_density_max(f64, Float64, Val(K)) == PureXC._gga_density_max(Float64, Val(K))
@@ -1595,7 +1599,7 @@ end
         nmax = PureXC._gga_density_max(f, T, Val(K))
         h = nmax / 2
         # n_max, restricted and split, at σ = 0 and at s² = 1.
-        for (ρ, σ) in ((nmax, zero(T)), ((h, h), (zero(T), zero(T), zero(T))), (nmax, lyp_gradient(T, nmax, big(1))), ((h, h), lyp_gradient(T, (h, h), big(1))))
+        for (ρ, σ) in ((nmax, zero(T)), ((h, h), (zero(T), zero(T), zero(T))), (nmax, lyp_gradient(T, nmax, big(1))), (((h, h), v) for v in sigma_ab_variants(lyp_gradient(T, (h, h), big(1))))...)
             @test point_error(f, K, ρ, σ; allow = b) <= b
         end
         for (ρ, σ) in ((nextfloat(nmax), zero(T)), ((nmax, nmax), (zero(T), zero(T), zero(T))), (floatmax(T), zero(T)))
@@ -1759,15 +1763,17 @@ end
 end
 
 # Per-entry accuracy of polarized lyp_c over the fraction of the smaller channel, x_min = r for
-# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0 and s² = 1,
+# r = 10^−1 … 10^−30 at total densities n (both orderings of the channels), at σ = 0 and s² = 1
+# with each σ_αβ of `sigma_ab_variants`,
 # orders 1 to 4: Float64 at n ∈ 10^(0, 10, 26, 30, 48, 80, 110) and Float32 at n ∈ 10^(0, 2, 8, 12).
 # Points outside the domain are skipped. Then Float32 at orders 1 and 2 where σ is near floatmax:
 # the n at which s² of 1 − 2^−10 of s²_max(Float32, K) puts σ at 1 − 2^−10 of floatmax, at the
-# splits (n/2, n/2), (0.9n, 0.1n) and (n, 1e-4·n), and restricted at n, 0.9n, 0.8n and 0.5n at the
+# splits (n/2, n/2), (0.9n, 0.1n) and (n, 1e-4·n) with each σ_αβ of `sigma_ab_variants`, and
+# restricted at n, 0.9n, 0.8n and 0.5n at the
 # same s² (the σ term W·((a·b·(3 + 7δ)/72)·σ) of `_energy_density`). Oracle and bounds of
 # `entries_ok`: `exact_spec` at 512 bits, 1e-6 relative in Float64 and `float32_bound` in Float32.
 @testitem "lyp_c per entry over the minority fraction" setup = [BLYPReference, PerEntry] begin
-    using .BLYPReference: lyp_gradient, C3
+    using .BLYPReference: lyp_gradient, sigma_ab_variants, C3
     using .PerEntry: entries_ok
     grid(::Type{Float64}) = (1.0, 1.0e10, 1.0e26, 1.0e30, 1.0e48, 1.0e80, 1.0e110)
     grid(::Type{Float32}) = (1.0f0, 1.0f2, 1.0f8, 1.0f12)
@@ -1775,8 +1781,7 @@ end
         f = lyp_c(T)
         for n in grid(T), j in 1:30, K in 1:4
             r = T(10.0^-j)
-            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), g in (big(0), big(1))
-                σ = lyp_gradient(T, ρ, g)
+            for ρ in ((n * (1 - r), n * r), (n * r, n * (1 - r))), g in (big(0), big(1)), σ in sigma_ab_variants(lyp_gradient(T, ρ, g))
                 PureXC._inputs_ok(f, Val(K), ρ, σ) || continue
                 @test entries_ok(f, Val(K), ρ, σ)
             end
@@ -1787,9 +1792,26 @@ end
         s2 = big(PureXC._lyp_c_s2_max(Float32, Val(K))) * (1 - big(2.0)^-10)
         n = Float32((big(floatmax(Float32)) * (1 - big(2.0)^-10) / (s2 * C3))^(3 // 8))
         for ρ in ((n / 2, n / 2), (0.9f0 * n, 0.1f0 * n), (n, 1.0f-4 * n), n, 0.9f0 * n, 0.8f0 * n, 0.5f0 * n)
-            σ = lyp_gradient(Float32, ρ, s2)
-            @test all(isfinite, σ) && PureXC._inputs_ok(f, Val(K), ρ, σ)
-            @test entries_ok(f, Val(K), ρ, σ)
+            for σ in sigma_ab_variants(lyp_gradient(Float32, ρ, s2))
+                @test all(isfinite, σ) && PureXC._inputs_ok(f, Val(K), ρ, σ)
+                @test entries_ok(f, Val(K), ρ, σ)
+            end
         end
+    end
+end
+
+# lyp_c(Float32) at order 2 at n_α = n_β = 0.03125, σ_αα = σ_ββ and σ_αβ = 0, where in pure Float32
+# v2rho2_αβ exceeds its bound (the mixed density derivatives of the σ_αα and σ_ββ terms cancel; the
+# table at `_float32_max_order(::Type{<:LYPCorrelation})`). Order 2 is evaluated in Float64 and
+# rounded once, and every entry is within its bound, for lyp_c and for b88_x + lyp_c where b88_x
+# accepts σ. Oracle and bounds of `entries_ok`: `exact_spec` at 512 bits and `float32_bound`, (b).
+@testitem "lyp_c(Float32) at order 2 at σαβ = 0" setup = [PerEntry] begin
+    using .PerEntry: entries_ok
+    @test PureXC._float32_max_order(typeof(lyp_c(Float32))) == 1
+    blyp = XC(((1, b88_x(Float32)), (1, lyp_c(Float32))))
+    for s in (24.116854f0, 2.5288354f7, 2.7153163f16, 2.985522f28)
+        x = ((0.03125f0, 0.03125f0), (s, 0.0f0, s))
+        @test entries_ok(lyp_c(Float32), Val(2), x...)
+        s < 1.0f10 && @test entries_ok(blyp, Val(2), x...)
     end
 end
