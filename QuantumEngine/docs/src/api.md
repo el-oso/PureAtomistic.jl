@@ -382,6 +382,15 @@ QuantumEngine.Integrals.eri_shell_quartet!
 QuantumEngine.Integrals.schwarz_bounds
 ```
 
+The integral-direct Coulomb and exchange matrices on a J/K workspace.
+
+```@docs
+QuantumEngine.Integrals.JKWorkspace
+QuantumEngine.Integrals.jk!
+QuantumEngine.Integrals.coulomb!
+QuantumEngine.Integrals.exchange!
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
