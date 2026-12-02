@@ -28,6 +28,7 @@
 "src/integrals/hermite_r.jl" = 1.00
 "src/integrals/jk.jl" = 1.00
 "src/integrals/one_electron.jl" = 1.00
+"src/integrals/packed.jl" = 1.00
 "src/integrals/pairs.jl" = 1.00
 "src/integrals/properties.jl" = 1.00
 "src/integrals/special.jl" = 1.00
