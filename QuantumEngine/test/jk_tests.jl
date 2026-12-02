@@ -419,5 +419,7 @@ end
     # An engine without the contract's methods fails the check.
     struct NoEngine <: AbstractIntegralEngine end
     @test !implements(NoEngine, AbstractIntegralEngine)
-    @test_throws Exception @verify NoEngine
+    @test_throws [
+        "NoEngine does not satisfy interface contract", "jk!(", "eri_shell_quartet!(", "schwarz_bounds(",
+    ] @verify NoEngine
 end
