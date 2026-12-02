@@ -410,3 +410,30 @@ end
         QuantumEngine.Integrals.core_hamiltonian(BasisSet{Float32}, Mol),
     )
 end
+
+# The dipole, angular-momentum and ESP matrices of `Integrals` in Float64 and Float32. The keyword
+# calls are validated through functions (`dip_o`, `ang`, `esp_kw`), for the reason given above;
+# `esp_kw` types its Boys function `F` so that it compiles for `typeof(boys!)`, not `Function`.
+@testitem "TrimCheck: property integrals" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: dipole, angular_momentum, esp_matrix, boys!
+            using StaticArrays: SVector
+            dip_o(bs, o) = dipole(bs; origin = o)
+            ang(bs, o) = angular_momentum(bs; origin = o)
+            esp_kw(bs, r, boys::F) where {F} = esp_matrix(bs, r; boys)
+        end,
+        QuantumEngine.Integrals.dipole(BasisSet{Float64}),
+        QuantumEngine.Integrals.dipole(BasisSet{Float32}),
+        dip_o(BasisSet{Float64}, SVector{3, Float64}),
+        dip_o(BasisSet{Float32}, SVector{3, Float32}),
+        ang(BasisSet{Float64}, SVector{3, Float64}),
+        ang(BasisSet{Float32}, SVector{3, Float32}),
+        QuantumEngine.Integrals.esp_matrix(BasisSet{Float64}, SVector{3, Float64}),
+        QuantumEngine.Integrals.esp_matrix(BasisSet{Float32}, SVector{3, Float32}),
+        esp_kw(BasisSet{Float64}, SVector{3, Float64}, typeof(boys!)),
+        esp_kw(BasisSet{Float32}, SVector{3, Float32}, typeof(boys!)),
+    )
+end

@@ -166,3 +166,10 @@ file = "src/integrals/one_electron.jl"
 find = 'for c in mol.point_charges'
 replace = 'for c in empty(mol.point_charges)'
 expect = "one-electron: ghosts and point charges"
+
+[[mutation]]
+name = "dipole-drop-origin-shift"
+file = "src/integrals/properties.jl"
+find = 'BC = sb.center - origin'
+replace = 'BC = zero(origin)'
+expect = "dipole: origin shift"
