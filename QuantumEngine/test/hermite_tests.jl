@@ -372,3 +372,25 @@ end
         @test (@test_noalloc hermite_R!(R32, F32, L, 0.8f0, PC32)) === R32
     end
 end
+
+# Exact by construction: a one-center pair stores its center unchanged as P, so P − A is an exact
+# zero. The O center of `Fixtures.water()` is off the origin, where (αA + βA)/(α + β) rounds to
+# a value other than A for many exponent pairs.
+@testitem "pair data: one-center P is the center" setup = [Fixtures] begin
+    using QuantumEngine.Basis: shell_pairs
+    using QuantumEngine.Integrals: ShellPairData, pair_index
+    for T in (Float64, Float32)
+        bs = build_basis(Fixtures.water(), "6-31g*", T)
+        sp = ShellPairData(bs)
+        n = 0
+        for (i, j) in shell_pairs(bs)
+            A, B = bs.shells[i].center, bs.shells[j].center
+            A == B || continue
+            for k in sp.prim_range[pair_index(i, j)]
+                n += 1
+                @test sp.P[k] === A
+            end
+        end
+        @test n > 0
+    end
+end

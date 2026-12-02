@@ -15,7 +15,7 @@ The data of every primitive pair of the shell pairs `(i, j)`, `i ≥ j`, of `bs`
 shell `j` in the inner loop. For the primitive pair `k` of exponents `α` (on `A`, shell `i`) and
 `β` (on `B`, shell `j`):
 
-- `zeta[k] = α + β` and `P[k] = (αA + βB)/ζ`;
+- `zeta[k] = α + β` and `P[k] = (αA + βB)/ζ`, except `P[k] = A` exactly when `A == B`;
 - `exparg[k] = αβ/ζ · |A − B|²`;
 - `Kab[k] = exp(−exparg[k]) · c_α c_β · primitive_norm(α, l_i, 0, 0) · primitive_norm(β, l_j, 0, 0)`,
   with the stored contraction coefficients `c`;
@@ -90,7 +90,10 @@ function ShellPairData(bs::BasisSet{T}; deriv_order::Int = 0) where {T <: Abstra
             α, β = sa.exponents[pa], sb.exponents[pb]
             ζ = α + β
             zeta[k] = ζ
-            P[k] = (α * A + β * B) / ζ
+            # One-center pair: P = A exactly, so P − A and P − B are exact zeros and every
+            # integral that vanishes by parity on one center is exactly zero; the weighted mean
+            # rounds to P ≠ A for many exponent pairs.
+            P[k] = A == B ? A : (α * A + β * B) / ζ
             x = (α * β / ζ) * R2
             exparg[k] = x
             Kab[k] = exp(-x) * sa.coefficients[pa] * sb.coefficients[pb] *
