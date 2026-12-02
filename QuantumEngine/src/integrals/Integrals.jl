@@ -12,17 +12,22 @@ matrices `dipole`, `angular_momentum` and `esp_matrix`; the McMurchie–Davidson
 electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
 `ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
 exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
-of `AbstractIntegralEngine`; and the in-core packed integral store `PackedERI`, with its `jk!`.
-A `JKWorkspace` or `OneElectronWorkspace` with `nworkers > 1` runs its calls on a pool of worker
+of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with its `jk!`; and
+density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
+auxiliary basis set, and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
+`RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`.
+A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
 """
 module Integrals
 
+using LinearAlgebra: Symmetric, eigen, mul!
 using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
 using TypeContracts: @contract, @verify, Self
-using ..Basis: BasisSet, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
+using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
+using ..Errors: NotImplemented
 using ..System: Atom, Molecule
 
 include("boys_table.jl")
@@ -37,6 +42,7 @@ include("properties.jl")
 include("eri.jl")
 include("jk.jl")
 include("packed.jl")
+include("ri.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -47,10 +53,12 @@ export dipole, angular_momentum, esp_matrix
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 export JKWorkspace, jk!, coulomb!, exchange!
 export PackedERI
+export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!
+export ri_coulomb!, ri_exchange!
 public Special
 
-# A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,
-# `hermite_E!`, `hermite_R!` and one-electron `!` functions it checks.
+# A policy checks concrete signatures at load; these are the instantiations of the generic `!`
+# functions it checks.
 @strict_function signatures = [(Vector{Float64}, Int, Float64), (Vector{Float32}, Int, Float32)] boys!
 @strict_function signatures = [
     (Array{Float64, 3}, Int, Int, Float64, Float64, Float64),
@@ -98,6 +106,18 @@ public Special
     (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),
     (Matrix{Float32}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Matrix{Float32}),
 ] exchange!
+@strict_function signatures = [
+    (Matrix{Float64}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, BasisSet{Float64}),
+    (Matrix{Float32}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, BasisSet{Float32}),
+] three_center!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_coulomb!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_exchange!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

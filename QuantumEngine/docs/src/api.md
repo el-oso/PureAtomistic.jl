@@ -397,6 +397,21 @@ The in-core packed ERI store and its Coulomb and exchange matrices.
 QuantumEngine.Integrals.PackedERI
 ```
 
+Density fitting: the metric cutoffs, the two- and three-center integrals of an auxiliary basis set,
+and the Coulomb and exchange matrices of a density-fitting context. See [Integrals](integrals.md)
+for the cutoffs and the measured fitting error.
+
+```@docs
+QuantumEngine.Integrals.RI_J_METRIC_CUTOFF
+QuantumEngine.Integrals.RI_INVSQRT_CUTOFF
+QuantumEngine.Integrals.two_center
+QuantumEngine.Integrals.three_center!
+QuantumEngine.Integrals.AbstractRIContext
+QuantumEngine.Integrals.RIContext
+QuantumEngine.Integrals.ri_coulomb!
+QuantumEngine.Integrals.ri_exchange!
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs

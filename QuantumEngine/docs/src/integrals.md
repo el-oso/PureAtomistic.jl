@@ -82,3 +82,54 @@ Against a 4,096-bit `BigFloat` Maclaurin series on 2,001 points over [−6, 6] (
 0.5 ulp in Float32, which is evaluated in Float64 and rounded once. `erf(x)` is `±1` for
 `|x| ≥ 6`; `erfc(x)` is 0 for `x ≥ 27.3`, where it is below half the smallest subnormal, and 2 for
 `x ≤ −27.3`.
+
+## Density fitting
+
+[`RIContext`](@ref QuantumEngine.Integrals.RIContext) fits the products of orbital functions with
+an auxiliary basis set. The metric `V = (A|B)` comes from
+[`two_center`](@ref QuantumEngine.Integrals.two_center) and the integrals `(μν|A)` from
+[`three_center!`](@ref QuantumEngine.Integrals.three_center!), both by McMurchie–Davidson with
+the auxiliary function as a lone shell times the unit s function.
+
+Two eigenvalue cutoffs of the metric apply. They are the oracle's values:
+
+| constant | value | used for |
+|---|---|---|
+| `RI_J_METRIC_CUTOFF` | `1e-10` | the pseudo-inverse metric `V⁺` of [`ri_coulomb!`](@ref QuantumEngine.Integrals.ri_coulomb!): `1/λ` on the eigenvalues above it |
+| `RI_INVSQRT_CUTOFF` | `1e-12` | every `V^{-1/2}` and `V^{-1}`, as in [`ri_exchange!`](@ref QuantumEngine.Integrals.ri_exchange!): `λ^{-1/2}` on the eigenvalues above it |
+
+A context keeps the packed tensor `(μν|A)` in core when its `npairs · naux · sizeof(T)` bytes
+are at most `memory_limit_bytes` (default 512,000,000). Otherwise it is direct and recomputes the
+three-center integrals on every call. The oracle always recomputes them. The two modes give the
+same J and K up to summation order. On benzene/6-31G with def2-universal-jkfit (66 functions,
+654 auxiliary functions), the in-core tensor is 11,567,952 bytes. The largest buffer of the exchange
+scratch, `nao · naux · max_occupied` values, is 22,790,592 bytes at the default
+`max_occupied = nao`.
+
+### Metric spectra
+
+Water/6-31G (the geometry of `examples/h2o_631g_sp.inp`), measured on Linux x86_64 with Julia 1.13.
+"Float32, own" is the metric built and diagonalized in Float32. A Float32 context does not use
+it: it builds and diagonalizes the metric in Float64, so its spectrum is the Float64 one.
+
+| auxiliary set | metric | naux | smallest λ | largest λ | cond_kept (1e-10 and 1e-12) | λ in (1e-12, 1e-10] |
+|---|---|---|---|---|---|---|
+| def2-universal-jkfit | Float64 | 133 | 1.4637e-9 | 677.38 | 4.628e11 | 0 |
+| def2-universal-jkfit | Float32, own | 133 | −1.6761e-6 | 677.38 | 2.501e9 | 0 |
+| def2-SVP-JKFIT (placeholder) | Float64 | 44 | 1.4819e-4 | 159.56 | 1.077e6 | 0 |
+| def2-SVP-JKFIT (placeholder) | Float32, own | 44 | 1.4750e-4 | 159.56 | 1.082e6 | 0 |
+
+`cond_kept` is the ratio of the largest eigenvalue to the smallest kept one. A Float32 context
+throws an `ArgumentError` when `eps(Float32) · cond_kept ≥ 1` under either cutoff, since the fit
+then has no error bound in Float32. Water with def2-universal-jkfit gives `5.5e4` and throws. The
+placeholder set gives `0.128` and is accepted. The smallest case tested in Float32 is the H atom
+with 6-31G and the placeholder set: 7 auxiliary functions and `cond_kept = 1.35e3`, so the bound
+factor `8 eps(Float32) · naux · cond_kept` is `8.98e-3`. H2, He, LiH and water give `2.4e-2`
+or more.
+
+### Fitting error
+
+On water/6-31G with def2-universal-jkfit at the core-Hamiltonian guess density, the Coulomb
+energy `E_J = ½ tr(P J)` is 67.993919332961 exact and 67.993911275017 fitted. The difference is
+`E_J − E_J^RI = 8.0579e-6`. It is positive, as the fit's error must be. The placeholder set gives
+`1.8922e-3`.
