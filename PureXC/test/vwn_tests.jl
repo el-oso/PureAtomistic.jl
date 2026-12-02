@@ -308,14 +308,14 @@ end
 # N = 1940 + 1320 + 88 = 3348, rounded up to 3400; c = 1. lda_c_vwn_rpa has two fits and no spin
 # stiffness, fewer operations. The parameters of `build(BigFloat)` are the 256-bit values, those of
 # `build()` their Float64 roundings, which moves each fit by at most a few eps relative. Largest
-# measured: 86 eps (lda_c_vwn_rpa, v3rho3, polarized).
+# measured: 48 eps (lda_c_vwn_rpa, v3rho3, polarized).
 #
 # The count assumes no cancellation. G of (E1) is formed without the cancellation of its terms of
 # order 1/x at large x = r_s^(1/2) (`_vwn_G`), so its error does not grow with x. The grid here has
 # n ≥ 1e-6, so x ≤ 7.9. Every point at which the tests apply this bound has n ≥ n_thr = 1e-15, so
 # x ≤ 249. The largest x is in "VWN near the density threshold agrees with BigFloat", where the
-# largest error measured under this bound is 46 eps (Float64: lda_c_vwn_rpa, order 3, at
-# (5e-11, 5e-11)) and 23 eps(Float32) (lda_c_vwn, order 2, at (0, 1e-13)).
+# largest error measured under this bound is 41 eps (Float64: lda_c_vwn, order 2, at
+# (1e-13, 0)) and 23 eps(Float32) (lda_c_vwn, order 2, at (0, 1e-13)).
 @testitem "VWN functionals agree with BigFloat" setup = [LDAReference] begin
     using .LDAReference: GRID_N, GRID_POLARIZED, scaled_error
     tol = 3400 * eps(Float64)
@@ -580,6 +580,47 @@ end
             hb, gb = atanh(big(z)) - big(z), big(z) - atan(big(z))
             @test abs(PureXC._atanh_excess(z) - hb) <= 28 * eps(T) * hb
             @test abs(PureXC._atan_deficit(z) - gb) <= 28 * eps(T) * gb
+        end
+    end
+end
+
+# h(p) = atanh(p) − p of `_vwn_G_value` above the series cut (`_vwn_hp`), at the p = (b x + c)/(x² +
+# X) of the five parameter sets for 4001 values of x = r_s^(1/2) log-spaced over [0.01, 250] and
+# rounded to Float32. Identity: the halvings of `_vwn_halvings` with h(t₃) taken exactly equal
+# atanh(p) − p, in 512-bit BigFloat on the scalar x and on the series of x at order 3; bound (c),
+# largest measured 1.1e-148 relative, bound 1e-147. Rounding: `_vwn_hp` against atanh(p) − p in 512
+# bits at the same rounded constants; bound (c), largest measured 7.23 eps(Float64) and 7.32
+# eps(Float32) relative, bound 73 (the direct difference reaches 414 and 25).
+@testitem "VWN h(p) above the series cut agrees with BigFloat" begin
+    using PureTaylor: PureTaylor, fast_log1p
+    parts(x, s) = (X = x * (x + s[3]) + s[4]; n = s[3] * x + s[4]; (X, n, n * inv(x * x + X)))
+    xs = unique(Float32.(exp.(range(log(0.01), log(250.0); length = 4001))))
+    setprecision(BigFloat, 512) do
+        for s in PureXC._VWN_BIG, x in xs
+            sb = map(BigFloat, s)
+            X, n, p = parts(big(x), sb)
+            m, t3 = PureXC._vwn_halvings(big(x), X, n, p)
+            @test abs(m + 8 * (atanh(t3) - t3) - (atanh(p) - p)) <= 1.0e-147 * (atanh(p) - p)
+            xt = PureTaylor.variable(Val(1), Val(3), Val(1), big(x), one(BigFloat))
+            Xt, nt, pt = parts(xt, sb)
+            mt, t3t = PureXC._vwn_halvings(xt, Xt, nt, pt)
+            lhs = mt + 8 * (fast_log1p(2t3t / (1 - t3t)) / 2 - t3t)
+            rhs = fast_log1p(nt / (xt * xt)) / 2 - pt
+            for j in 0:3
+                c = PureTaylor.coefficient(rhs, (j,))
+                @test abs(PureTaylor.coefficient(lhs, (j,)) - c) <= 1.0e-147 * abs(c)
+            end
+        end
+        for T in (Float64, Float32), s in PureXC._VWN_BIG
+            sT = map(T, s)
+            sb = map(BigFloat, sT)
+            for x in xs
+                X, n, p = parts(T(x), sT)
+                p <= PureXC._vwn_series_cut(T) && continue
+                _, _, pb = parts(big(T(x)), sb)
+                hb = atanh(pb) - pb
+                @test abs(PureXC._vwn_hp(T(x), X, n, p) - hb) <= 73 * eps(T) * hb
+            end
         end
     end
 end
