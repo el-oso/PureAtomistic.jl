@@ -197,9 +197,19 @@ end
     @test all(t -> t[1] isa Float32, b3lyp(Float32).terms)
     w = variable(Val(1), Val(1), Val(1), 0.5)
     xt = XC(((w, pbe_x()),))
-    # PureTaylor defines no promotion of a `Taylor` with a plain number type: promote_type of
-    # Float64 and a `Taylor` is Real, so this XC is an XC{Real}.
-    @test_broken xt isa XC{<:Taylor}
+    # A `Taylor` weight, `exx` or term wins the join with plain number types; plain weights and
+    # `exx` become constant series of that type.
+    @test xt isa XC{typeof(w)}
+    @test xt.terms[1][1] === w
+    @test xt.exx === PureXC._to_number_type(typeof(w), 0)
+    xe = XC(((1, pbe_x()), (0.5, lda_x())); exx = w)
+    @test xe isa XC{typeof(w)}
+    @test xe.exx === w
+    @test xe.terms[2][1] === PureXC._to_number_type(typeof(w), 0.5)
+    κ = variable(Val(1), Val(1), Val(1), pbe_x().κ)
+    fκ = PureXC.PBEExchange{typeof(κ)}(κ, pbe_x().μ, pbe_x().thresholds)
+    @test XC(((1, fκ), (1, pbe_c()))) isa XC{typeof(κ)}
+    @test XC(((1, pbe_c()), (2, XC(((1, fκ),))))) isa XC{typeof(κ)}
     @test PureXC._has_taylor(xt)
     @test PureXC._has_taylor(XC(((1, pbe_x()),); exx = w))
     @test !PureXC._has_taylor(b3lyp())
