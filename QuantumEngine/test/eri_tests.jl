@@ -291,8 +291,14 @@ end
     end
 end
 
-@testitem "eri: thresholds" begin
-    using QuantumEngine.Integrals: IntegralThresholds
+@testitem "eri: thresholds" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: IntegralThresholds, MDEngine
+    eng = MDEngine(build_basis(Fixtures.water(), "sto-3g", Float32); thresholds = IntegralThresholds(schwarz = 1.0e-10))
+    @test eng.thresholds isa IntegralThresholds{Float32}
+    @test eng.thresholds.schwarz === 1.0f-10
+    @test_throws "integrals: threshold density must be finite and ≥ 0, got Inf" MDEngine(
+        build_basis(Fixtures.water(), "sto-3g", Float32); thresholds = IntegralThresholds(density = 1.0e300),
+    )
     @test_throws "integrals: threshold schwarz must be finite and ≥ 0, got -1.0" IntegralThresholds(schwarz = -1.0)
     @test_throws "integrals: threshold schwarz must be finite and ≥ 0, got -1.0" IntegralThresholds{Float32}(schwarz = -1.0f0)
     @test IntegralThresholds(density = 0.0) isa IntegralThresholds{Float64}
