@@ -1,0 +1,14 @@
+[deps]
+Fermi = "9237668d-08c8-4784-b8dd-383aa52fcf74"
+GaussianBasis = "9bb1a3dc-0d1c-467e-84f5-0c4ef701360a"
+Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
+[compat]
+Fermi = "0.5"
+GaussianBasis = "0.5"
+Pkg = "1"
+Printf = "1"
+TOML = "1"
+julia = "1.10"
