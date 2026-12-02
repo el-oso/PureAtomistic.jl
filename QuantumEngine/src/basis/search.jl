@@ -83,8 +83,8 @@ end
 
 # `path` with empty and `.` segments dropped and each `..` removing the segment before it; a `..`
 # never removes the root prefix (see `_root_length`). The result ends in a separator when `path`
-# does or when its last segment is `.` or `..` (as `abspath` writes it), unless the result is the root. Scans bytes by index: `split` and regular expressions do not pass the
-# `:noboxing` scan.
+# does or when its last segment is `.` or `..` (as `abspath` writes it), unless the result is the root.
+# Scans bytes by index: `split` and regular expressions do not pass the `:noboxing` scan.
 function _collapse_dots(path::String)
     n = ncodeunits(path)
     rootlen = _root_length(path)
