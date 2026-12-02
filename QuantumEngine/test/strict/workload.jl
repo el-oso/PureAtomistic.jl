@@ -19,7 +19,8 @@ using StaticArrays: SVector
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
 # `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
 # the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
-# and the core Hamiltonian of `Integrals` in Float64 and Float32.
+# and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
+# and ESP matrices of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -699,6 +700,14 @@ function run_workload()
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # The dipole with its default and an explicit origin, the angular momentum, and the ESP
+        # matrix with its default and an explicit Boys function.
+        o = SVector{3, T}(0.1, -0.2, 0.3)
+        Integrals.dipole(bs)
+        Integrals.dipole(bs; origin = o)
+        Integrals.angular_momentum(bs; origin = o)
+        Integrals.esp_matrix(bs, o)
+        Integrals.esp_matrix(bs, o; boys = Integrals.boys!)
     end
     return take!(io)
 end
