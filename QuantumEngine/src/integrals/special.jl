@@ -58,9 +58,9 @@ const ERFC_Q = (
     (1.23033935480374942e3, -0x1.ec4a06a21aa1fp-44),
 )
 
-# erfc(x) = exp(−x²)/x · (1/√π − t P(t)/Q(t)), t = 1/x², for x ≥ 4. The rational term is below
-# 1.3% of 1/√π, so Float64 coefficients suffice. Lowest degree first, as `evalpoly` takes them:
-# CALERF's (P5, P4, P3, P2, P1, P6) and (Q5, Q4, Q3, Q2, Q1, 1).
+# erfc(x) = exp(−x²)/x · (1/√π − t P(t)/Q(t)), t = 1/x², for x ≥ 4. The rational term is at
+# most 2.9% of 1/√π (at x = 4), so Float64 coefficients suffice. Lowest degree first, as
+# `evalpoly` takes them: CALERF's (P5, P4, P3, P2, P1, P6) and (Q5, Q4, Q3, Q2, Q1, 1).
 const ERFC_PL = (6.58749161529837803e-4, 1.60837851487422766e-2, 1.25781726111229246e-1, 3.60344899949804439e-1, 3.05326634961232344e-1, 1.63153871373020978e-2)
 const ERFC_QL = (2.33520497626869185e-3, 6.05183413124413191e-2, 5.27905102951428412e-1, 1.87295284992346047e0, 2.56852019228982242e0, 1.0)
 
@@ -118,8 +118,8 @@ end
 end
 
 # exp(zh + zl) = 2^k (h + l) for −746 < zh ≤ 0: reduction by k ln 2 to |r| ≤ ln(2)/2, then
-# 1 + r + r²/2 in double-double and the rest of the Taylor series in Float64. Relative error about
-# 1e-20.
+# 1 + r + r²/2 in double-double and the rest of the Taylor series in Float64. Measured
+# relative error at most 5e-18 against BigFloat, for z = −y² with 0 ≤ y ≤ 27.29.
 @inline function _exp_dd(zh::Float64, zl::Float64)
     k = round(zh * INV_LN2)
     r, c = _two_sum(fma(-k, LN2_HI, zh), fma(-k, LN2_LO, zl))
