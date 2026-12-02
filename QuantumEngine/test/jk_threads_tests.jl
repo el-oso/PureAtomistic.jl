@@ -60,3 +60,11 @@ end
 @testitem "integrals threads: unreachable workspaces" setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("integrals threads: unreachable workspaces")
 end
+
+@testitem "ri threads: matches serial" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("ri threads: matches serial")
+end
+
+@testitem "ri threads: allocations" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("ri threads: allocations")
+end

@@ -179,15 +179,15 @@ expect = "dipole: origin shift"
 [[mutation]]
 name = "eri-drop-ket-phase"
 file = "src/integrals/eri.jl"
-find = '(sign && isodd(t + u + v)) ? -w : w'
-replace = 'w'
+find = 'M[hermite_index(t, u, v), col] = (sign && isodd(t + u + v)) ? -w : w'
+replace = 'M[hermite_index(t, u, v), col] = w'
 expect = "eri: 8-fold symmetry"
 
 [[mutation]]
 name = "eri-exponent-cut-direction"
 file = "src/integrals/eri.jl"
-find = 'pd.exparg[kab] + pd.exparg[kcd] > th.exponent_cut'
-replace = 'pd.exparg[kab] + pd.exparg[kcd] < th.exponent_cut'
+find = '_exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut'
+replace = '_exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut'
 expect = "eri: oracle literals"
 
 [[mutation]]
@@ -202,7 +202,7 @@ expect = "eri: oracle literals"
 [[mutation]]
 name = "jk-drop-pair-pair-half"
 file = "src/integrals/jk.jl"
-find = '(a == c && b == d) && (w *= half)'
+find = '(a == c && b == d) && (wt *= half)'
 replace = 'nothing'
 expect = "jk: matches the explicit sum"
 
@@ -244,3 +244,19 @@ file = "src/integrals/packed.jl"
 find = 'ij * (ij - 1) ÷ 2 + kl'
 replace = 'ij * (ij + 1) ÷ 2 + kl'
 expect = "packed: matches direct J/K"
+
+# Density fitting.
+
+[[mutation]]
+name = "ri-invsqrt-keeps-all"
+file = "src/integrals/ri.jl"
+find = 'λ[k] > RI_INVSQRT_CUTOFF && (s[k] = 1 / sqrt(λ[k]))'
+replace = 'λ[k] >= 0 && (s[k] = 1 / sqrt(λ[k]))'
+expect = "ri: metric"
+
+[[mutation]]
+name = "ri-coulomb-invsqrt-metric"
+file = "src/integrals/ri.jl"
+find = 'ctx.t[k] *= ctx.inv_metric[k]'
+replace = 'ctx.t[k] *= sqrt(ctx.inv_metric[k])'
+expect = "ri: close to exact Coulomb"

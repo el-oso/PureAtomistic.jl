@@ -9,7 +9,7 @@ using QuantumEngine
 using QuantumEngine.Basis: ncart, ao_range
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, IntegralThresholds, OneElectronWorkspace, jk!,
     coulomb!, exchange!, eri_shell_quartet!, overlap, overlap!, kinetic, kinetic!, nuclear_attraction,
-    nuclear_attraction!
+    nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using OffsetArrays: OffsetArray
 using Random: MersenneTwister
@@ -293,6 +293,76 @@ function unreachable()
     return println("DONE ", s)
 end
 
+# The direct context on four chunks against the serial one: the entries each chunk writes alone
+# (`γ` and the half-transformed tensor, so K) are `==`, the chunk-ordered J is within the class (b)
+# bound of `ri: in-core equals direct` and repeatable; an in-core context builds `B` on a pool it
+# stops, `==` to the serial `B`.
+function ri_threads()
+    s = "ri threads: matches serial"
+    W = QuantumEngine.Integrals
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    aux = build_basis(mol, "def2-universal-jkfit")
+    n = bs.nao
+    rng = MersenneTwister(17)
+    P = symmetric_random(rng, n)
+    C = 2 .* rand(rng, n, 5) .- 1
+    held = W._HELD_THREADS[]
+    ic1 = RIContext(bs, aux)
+    ic4 = RIContext(bs, aux; nworkers = 4)
+    check(s, ic4.workers === nothing && W._HELD_THREADS[] == held, "an in-core context keeps no workers")
+    check(s, ic4.B == ic1.B, "in-core B")
+    d1 = RIContext(bs, aux; memory_limit_bytes = 0)
+    d4 = RIContext(bs, aux; memory_limit_bytes = 0, nworkers = 4)
+    check(s, length(d4.workers.pool.tasks) == 3 && W._HELD_THREADS[] == held + 3, "four chunks on three workers")
+    J1, J4, J4b, K1, K4 = (zeros(n, n) for _ in 1:5)
+    ri_coulomb!(J1, d1, P)
+    ri_coulomb!(J4, d4, P)
+    ri_coulomb!(J4b, d4, P)
+    check(s, d4.gamma == d1.gamma, "γ")
+    check(s, J4 == J4b, "repeatable J")
+    # The class (b) bound 8 eps · naux · cond_kept · Σ|(μν|A)| |V⁺_AB| |(λσ|B) P_λσ|.
+    np = n * (n + 1) ÷ 2
+    B = three_center!(zeros(np, aux.nao), ERIWorkspace(d1.eng, aux), d1.eng, aux)
+    Pp = [μ == ν ? abs(P[μ, ν]) : 2abs(P[μ, ν]) for μ in 1:n for ν in 1:μ]
+    Vp = d1.metric_vectors * (d1.inv_metric .* d1.metric_vectors')
+    h = abs.(B) * (abs.(Vp) * (abs.(B)' * Pp))
+    λ = d1.metric_values
+    c = maximum(λ) / minimum(filter(>(W.RI_J_METRIC_CUTOFF), λ))
+    bound = 8 * eps(Float64) * aux.nao * c .* h
+    check(s, all(μ -> all(ν -> abs(J4[μ, ν] - J1[μ, ν]) <= bound[μ * (μ - 1) ÷ 2 + ν], 1:μ), 1:n), "J within the bound")
+    ri_exchange!(K1, d1, C)
+    ri_exchange!(K4, d4, C)
+    check(s, K4 == K1, "K")
+    close(d4)
+    close(d4)
+    check(s, W._HELD_THREADS[] == held, "close frees the threads")
+    check(s, throws(() -> ri_coulomb!(J4, d4, P), "integrals: these ThreadedChunks are closed"), "a closed context throws")
+    return println("DONE ", s)
+end
+
+# Every call of a threaded direct context allocates 0 bytes, the first included.
+function ri_allocations()
+    s = "ri threads: allocations"
+    for T in (Float64, Float32)
+        mol = water()
+        bs = build_basis(mol, "6-31g", T)
+        aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")])
+        n = bs.nao
+        P = T.(symmetric_random(MersenneTwister(4), n))
+        C = T.(rand(MersenneTwister(5), n, 5))
+        J, K = zeros(T, n, n), zeros(T, n, n)
+        for f! in (ctx -> ri_coulomb!(J, ctx, P), ctx -> ri_exchange!(K, ctx, C))
+            ctx = RIContext(bs, aux; memory_limit_bytes = 0, nworkers = 4)
+            first, later = first_and_later(() -> f!(ctx))
+            println("BYTES ri ", T, " ", first, " ", later)
+            check(s, first <= FIRST_BOUND && later == 0, "$T bytes $first, $later")
+            close(ctx)
+        end
+    end
+    return println("DONE ", s)
+end
+
 # The first threaded call may allocate when a thread first runs a function in a task (an entry
 # in the runtime's method cache); measured 0 bytes in every case on Linux x86_64, Julia 1.13, and
 # the bound is twice that.
@@ -315,4 +385,6 @@ section(busy, "jk threads: busy workspace")
 section(memory, "jk threads: memory check")
 section(one_electron, "one-electron threads: matches serial")
 section(unreachable, "integrals threads: unreachable workspaces")
+section(ri_threads, "ri threads: matches serial")
+section(ri_allocations, "ri threads: allocations")
 foreach(println, FAILS)

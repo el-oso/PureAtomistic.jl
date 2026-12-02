@@ -519,3 +519,36 @@ end
         jk_no_K(M1, M1, Store, M1),
     )
 end
+
+# Density fitting of `Integrals` in Float64 and Float32: the metric, the three-center integrals,
+# the context through its default and its keyword call (in core or direct, serial or threaded:
+# one method each), `close`, and its J and K. The constructors and keyword calls are validated
+# through functions (`new_ctx`, `new_ctx_kw`, `metric_kw`), for the reason given above.
+@testitem "TrimCheck: density fitting" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: RIContext, MDEngine, ERIWorkspace, boys!
+            new_ctx(bs, aux) = RIContext(bs, aux)
+            new_ctx_kw(bs, aux) = RIContext(bs, aux; memory_limit_bytes = 0, max_occupied = 4, nworkers = 2, boys = boys!)
+            metric_kw(aux) = QuantumEngine.Integrals.two_center(aux; boys = boys!)
+            const Ctx64 = RIContext{Float64, MDEngine{Float64, typeof(boys!)}}
+            const Ctx32 = RIContext{Float32, MDEngine{Float32, typeof(boys!)}}
+        end,
+        new_ctx(BasisSet{Float64}, BasisSet{Float64}),
+        new_ctx(BasisSet{Float32}, BasisSet{Float32}),
+        new_ctx_kw(BasisSet{Float64}, BasisSet{Float64}),
+        new_ctx_kw(BasisSet{Float32}, BasisSet{Float32}),
+        QuantumEngine.Integrals.two_center(BasisSet{Float64}),
+        QuantumEngine.Integrals.two_center(BasisSet{Float32}),
+        metric_kw(BasisSet{Float64}),
+        Base.close(Ctx64),
+        QuantumEngine.Integrals.three_center!(Matrix{Float64}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, BasisSet{Float64}),
+        QuantumEngine.Integrals.three_center!(Matrix{Float32}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, BasisSet{Float32}),
+        QuantumEngine.Integrals.ri_coulomb!(Matrix{Float64}, Ctx64, Matrix{Float64}),
+        QuantumEngine.Integrals.ri_coulomb!(Matrix{Float32}, Ctx32, Matrix{Float32}),
+        QuantumEngine.Integrals.ri_exchange!(Matrix{Float64}, Ctx64, Matrix{Float64}),
+        QuantumEngine.Integrals.ri_exchange!(Matrix{Float32}, Ctx32, Matrix{Float32}),
+    )
+end
