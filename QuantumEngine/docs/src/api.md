@@ -363,6 +363,14 @@ QuantumEngine.Integrals.nuclear_attraction
 QuantumEngine.Integrals.core_hamiltonian
 ```
 
+The dipole, angular-momentum and electrostatic-potential matrices.
+
+```@docs
+QuantumEngine.Integrals.dipole
+QuantumEngine.Integrals.angular_momentum
+QuantumEngine.Integrals.esp_matrix
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
