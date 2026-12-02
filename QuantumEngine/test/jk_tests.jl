@@ -456,3 +456,23 @@ end
     @test occursin("eri_shell_quartet!(", msg)
     @test !occursin("jk!(", msg) && !occursin("schwarz_bounds(", msg)
 end
+
+# The three checks of the threaded constructor, the memory check before the thread check; the
+# expected bytes are those of every buffer: `w` ERI workspaces, block buffers (`ncart(lmax)^4`) and
+# screen-count pairs, `4 w + 2` matrices `nao × nao` and `pmax`.
+@testitem "jk: nworkers errors" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace
+    bs = build_basis(Fixtures.water(), "6-31g")
+    eng = MDEngine(bs)
+    @test (bs.nao, length(bs.shells)) == (13, 9)
+    @test_throws "integrals: nworkers must be ≥ 1, got 0" JKWorkspace(eng; nworkers = 0)
+    e = ERIWorkspace(eng.workspaces[1].L, Float64)
+    eri = sum(f -> (x = getfield(e, f); x isa Array ? sizeof(x) : 0), fieldnames(ERIWorkspace{Float64}))
+    w = Threads.nthreads(:default) + 1
+    bytes = w * (eri + 3^4 * 8 + 2 * 8) + (4w + 2) * 13 * 13 * 8 + 9 * 9 * 8
+    @test_throws "integrals: JKWorkspace needs $bytes bytes for $w workers, above memory_limit_bytes = 1000" JKWorkspace(
+        eng; nworkers = w, memory_limit_bytes = 1000
+    )
+    nt = Threads.nthreads(:default)
+    @test_throws "integrals: nworkers = $w is above the $nt threads of the default pool" JKWorkspace(eng; nworkers = w)
+end

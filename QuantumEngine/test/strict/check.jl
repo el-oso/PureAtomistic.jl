@@ -25,6 +25,8 @@
 #   JUDGED other <function>                      (each function of OTHER_METHODS with a specialization)
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
+# The workload runs the threaded workspaces only on two default threads or more.
+Threads.nthreads(:default) >= 2 || error("check.jl needs two default threads (--threads=2)")
 include(joinpath(@__DIR__, "workload.jl"))
 
 const CONTROL = "control" in ARGS
@@ -101,8 +103,9 @@ end
 # this listing holds it to type stability. They are listed so that any other method of these
 # functions the package adds is judged. `iterate`, `length` and `eltype`
 # of `Basis.ShellPairs` are held to type stability here; `@test_noalloc` proves that iterating it
-# allocates nothing.
-const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.setindex!, Base.iterate, Base.haskey, Base.length, Base.eltype)
+# allocates nothing. `close` of the threaded workspaces and of their worker pool stops worker
+# tasks and is held to type stability here.
+const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.setindex!, Base.iterate, Base.haskey, Base.length, Base.eltype, Base.close)
 const OTHER_GUARANTEES = (:typestable,)
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
 

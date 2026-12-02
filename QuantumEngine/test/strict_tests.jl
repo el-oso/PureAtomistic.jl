@@ -1,10 +1,11 @@
 # `test/strict/check.jl` in a fresh process, once after the package workload and once after the
-# failing control's workload. Its output lines are described at the top of that file.
+# failing control's workload, on two default threads so that the workload runs the threaded
+# workspaces. Its output lines are described at the top of that file.
 @testmodule StrictRun begin
     using QuantumEngine
     function run_check(args...)
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script $args`
+        cmd = `$(Base.julia_cmd()) --threads=2 --startup-file=no --project=$(Base.active_project()) $script $args`
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
@@ -15,7 +16,7 @@
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )
-    const OTHER = ("showerror", "show", "setindex!", "iterate", "haskey", "length", "eltype")
+    const OTHER = ("showerror", "show", "setindex!", "iterate", "haskey", "length", "eltype", "close")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "QuantumEngineYAMLExt")
     # The module policies: `Integrals` holds `:noalloc` on the names ending in `!` with a second,
     # scoped policy line, which leaves its module policy at `(:typestable, :noboxing)`; its
