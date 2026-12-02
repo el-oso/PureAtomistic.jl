@@ -1,11 +1,21 @@
-# `test/strict/check.jl` in a fresh process, once after the package workload and once after the
-# failing control's workload. Its output lines are described at the top of that file.
+# `test/strict/check.jl` runs once, in a fresh process, and prints a package section and, after the
+# line `CONTROL`, a control section. Its output lines are described at the top of that file.
+# `sections()` runs it on first use and both items read the same run.
 @testmodule StrictRun begin
     using QuantumEngine
-    function run_check(args...)
+    function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script $args`
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    end
+    const OUTPUT = Ref{Union{Nothing, String}}(nothing)
+    # The package section and the control section of the one run.
+    function sections()
+        isnothing(OUTPUT[]) && (OUTPUT[] = run_check())
+        out = OUTPUT[]::String
+        parts = split(out, r"^CONTROL$"m)
+        length(parts) == 2 || error("check.jl printed $(length(parts) - 1) `CONTROL` lines, expected 1:\n$out")
+        return String(parts[1]), String(parts[2])
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
     # The gates: each engine with the guarantees it judges. Every function of another package that
@@ -20,8 +30,8 @@
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: run_check, checked, GATES, OTHER, MODULES
-    out = run_check()
+    using .StrictRun: sections, checked, GATES, OTHER, MODULES
+    out, _ = sections()
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
@@ -44,8 +54,8 @@ end
 # finding's text). The control's method of `abs2`, a Base function the listing does not name, must
 # be reported unlisted.
 @testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: run_check, GATES
-    out = run_check("control")
+    using .StrictRun: sections, GATES
+    _, out = sections()
     for (engine, g) in GATES
         @test occursin(Regex("^FAIL $engine $g .*\\[✗ $g SM\\d{4}\\]", "m"), out)
     end
