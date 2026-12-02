@@ -210,6 +210,9 @@ end
     fκ = PureXC.PBEExchange{typeof(κ)}(κ, pbe_x().μ, pbe_x().thresholds)
     @test XC(((1, fκ), (1, pbe_c()))) isa XC{typeof(κ)}
     @test XC(((1, pbe_c()), (2, XC(((1, fκ),))))) isa XC{typeof(κ)}
+    w2 = variable(Val(2), Val(1), Val(2), 0.5)
+    @test_throws "xc: the Taylor numbers of an XC must share one type" XC(((w, lda_x()), (w2, pbe_x())))
+    @test_throws "xc: the Taylor numbers of an XC must share one type" XC(((w, lda_x()), (1, pbe_x())); exx = w2)
     @test PureXC._has_taylor(xt)
     @test PureXC._has_taylor(XC(((1, pbe_x()),); exx = w))
     @test !PureXC._has_taylor(b3lyp())
