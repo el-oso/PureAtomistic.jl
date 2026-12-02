@@ -5,20 +5,20 @@
 #
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c and b3lyp(), which is compared with Libxc's single
-# hyb_gga_xc_b3lyp evaluated with the GGA inputs) and spin case, the grid points (polarized: with `near_polarized_points`) are labeled above or below
-# the thresholds (`is_above`). Every gated item takes the above points; the below points are
-# printed, not gated (the rule items of the main suite gate them). For a functional with a ζ-factor
-# rule (`has_zeta_rule`), the polarized points where the smaller u± = 2n_σ/n_r of the raised
-# channels lies within a few roundings of ε_ζ (`zeta_tie`) are the tie points: PureXC's decision of
-# the rule there can differ from Libxc's and from the exact one, so they are compared with the
-# functional rebuilt in BigFloat by its default constructor (`spec_big`), (a) FLOOR, and not with
-# Libxc. The known differences are the polarized points where Libxc, which forms 1 ± ζ from the
-# rounded ζ, and PureXC decide the rule differently (`libxc_straddles`), and the points where
-# Libxc's own error against `spec_big` exceeds FLOOR at orders 0 to 2. There PureXC is compared with
-# `spec_big` instead of Libxc, (a) FLOOR; the run prints and asserts their count and Libxc's largest
-# error. Single entries far below the largest entry of their field, where Libxc's value is its
-# rounding noise, are compared with `spec_big` at FLOOR at every point, and the other entries of
-# the point keep the Libxc items (`ROUTED`).
+# hyb_gga_xc_b3lyp evaluated with the GGA inputs) and spin case, the grid points (polarized: with
+# `near_polarized_points`) are labeled above or below the thresholds (`is_above`). Every gated item
+# takes the above points; the below points are printed, not gated (the rule items of the main suite
+# gate them). For a functional with a ζ-factor rule (`has_zeta_rule`), the polarized points where
+# the smaller u± = 2n_σ/n_r of the raised channels lies within a few roundings of ε_ζ (`zeta_tie`)
+# are the tie points: PureXC's decision of the rule there can differ from Libxc's and from the exact
+# one, so they are compared with the functional rebuilt in BigFloat by its default constructor
+# (`spec_big`), (a) FLOOR, and not with Libxc. The known differences are the polarized points where
+# Libxc, which forms 1 ± ζ from the rounded ζ, and PureXC decide the rule differently
+# (`libxc_straddles`), and the points where Libxc's own error against `spec_big` exceeds FLOOR at
+# orders 0 to 2. There PureXC is compared with `spec_big` instead of Libxc, (a) FLOOR; the run
+# prints and asserts their count and Libxc's largest error. Single entries far below the largest
+# entry of their field, where Libxc's value is its rounding noise, are compared with `spec_big` at
+# FLOOR at every point, and the other entries of the point keep the Libxc items (`ROUTED`).
 #
 # Oracles: Libxc's outputs (orders 0 to 2, Float64; Libxc 7.0.0 is built without third
 # derivatives), and the same functional converted exactly to BigFloat at 256 bits (`exact_big`),
@@ -68,9 +68,11 @@ const RICHARDSON_TOL = 1.0e-3
 # are above those of the other LDAs. lda_c_vwn_rpa polarized, v2rho2_αα at (9.905582452881964e-6,
 # 5.9433494717291775e-6): the entry is ill-conditioned in the inputs, condition number 63.2
 # (`PerEntry.condition_in`). lda_c_vwn polarized, v2rho2_ββ at (2.4490892707218427e-7,
-# 6.279716078773961e-9): condition number 0.93, but ε_F − ε_P of (E4) (κ_Δ 4.7) and the (n, ζ) chain
-# rule (κ_nζ 2.2) give κ = 10.1 (`PerEntry.kappa`), and the error, 75 ulps, is 7.5 ulps per unit
-# of κ, carried from the rounding of G of ε_F (7.1 eps at x = r_s^(1/2) = 9.9).
+# 6.279716078773961e-9): condition number 0.93, which does not explain the error of 75 ulps. Its
+# cause is the rounding of G of ε_F, measured 7.1 eps at x = r_s^(1/2) = 9.9, carried through
+# ε_F − ε_P of (E4) (κ_Δ 4.7) and the (n, ζ) chain rule (κ_nζ 2.2): κ = κ_Δ·κ_nζ = 10.1, about
+# 7.5 ulps per unit of κ. This κ is `PerEntry.kappa`, the factor the PW92 and VWN per-entry tests of
+# the main suite use for the same chain.
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
     ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
@@ -100,10 +102,10 @@ const C_B = Dict(
 # BigFloat, are 142.5 and 974.
 # The VWN, B88, LYP and B3LYP rows: each c is about 10 times its measurement over orders 0 to 4
 # (their order-3 maxima are at most 0.50). lda_c_vwn_rpa polarized, at v2rho2_ββ at order 2 at
-# (1.9453807f-8, 4.988156f-10), is above the other LDAs: condition number 16.8
-# (`PerEntry.condition_in`), and ε_F − ε_P of (E4) nearly vanishes (κ_Δ 110, κ_nζ 19.8: κ = 2180,
-# `PerEntry.kappa`). The Float32 error is 1699 eps(Float32), 0.78 per unit of κ, over a Float64
-# error κ̂ of 17.2 ulps.
+# (1.9453807f-8, 4.988156f-10), is above the LDA range of 31.45 and above every LDA row except
+# polarized lda_c_pw: condition number 16.8 (`PerEntry.condition_in`), and ε_F − ε_P of (E4) nearly
+# vanishes (κ_Δ 110, κ_nζ 19.8: κ = 2180, `PerEntry.kappa`). The Float32 error is 1699
+# eps(Float32), 0.78 per unit of κ, over a Float64 error κ̂ of 17.2 ulps.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
     ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
@@ -146,8 +148,8 @@ const TIE_COUNT = Dict(
 # 1748 (1370 at u = 2.2e-16, 134 at 1e-9, 244 at 1e-12), lyp_c 2059 (586 at u = 2.2e-16, 580 at
 # 1e-6, 533 at 1e-9, 360 at 1e-12), b3lyp 332 (124 at 1e-9, 208 at 1e-12); for b3lyp polarized
 # Libxc's error is taken over the entries not routed to `spec_big` (`ROUTED`). PureXC is within
-# 1.3e-10 of `spec_big` there. The
-# ζ-factor switch of rule 3 is checked in the main suite ("PW92 ζ-factor decided on the channels").
+# 1.3e-10 of `spec_big` there. The ζ-factor switch of rule 3 is checked in the main suite ("PW92
+# ζ-factor decided on the channels").
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
     ("lda_c_pw", :restricted) => (0, 0.0), ("lda_c_pw", :polarized) => (64, 1.481e-4),
