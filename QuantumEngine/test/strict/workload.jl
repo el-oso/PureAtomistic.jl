@@ -20,7 +20,8 @@ using StaticArrays: SVector
 # `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
 # the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
 # and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
-# and ESP matrices of `Integrals` in Float64 and Float32.
+# and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
+# engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -641,6 +642,9 @@ function run_workload()
     # their two errors; then the shell-pair data of water in 6-31g in Float64 and Float32 at both
     # derivative orders, and its two errors.
     Integrals = QuantumEngine.Integrals
+    # The Float64 integral thresholds through the call without a type parameter.
+    Integrals.IntegralThresholds()
+    Integrals.IntegralThresholds(; density = 0.0)
     for T in (Float64, Float32)
         E = zeros(T, 4, 3, 6)
         Integrals.hermite_E!(E, 3, 2, T(0.5), T(1.2), T(0.7))
@@ -708,6 +712,32 @@ function run_workload()
         Integrals.angular_momentum(bs; origin = o)
         Integrals.esp_matrix(bs, o)
         Integrals.esp_matrix(bs, o; boys = Integrals.boys!)
+        # The integral thresholds through the positional and keyword calls, the ERI engine through its
+        # default and keyword calls, the shell-quartet ERIs for (pp|pp) and (dd|dd), the Schwarz
+        # bounds, and the three ERI errors.
+        Integrals.IntegralThresholds{T}()
+        Integrals.IntegralThresholds{T}(; schwarz = 1.0e-10)
+        Integrals.IntegralThresholds{T}(1.0e-12, 1.0e-12, 1.0e-15, 1.0e-18, 45)
+        eng = Integrals.MDEngine(bs)
+        Integrals.MDEngine(bs; thresholds = Integrals.IntegralThresholds{T}(), boys = Integrals.boys!, deriv_order = 1)
+        Integrals.schwarz_bounds(eng)
+        ews = Integrals.ERIWorkspace(4, T)
+        ip = findfirst(s -> s.l == 1, bs.shells)::Int
+        Integrals.eri_shell_quartet!(zeros(T, 3, 3, 3, 3), ews, eng, ip, ip, ip, ip)
+        bsd = build_basis(water, "6-31g*", T; paths = data)
+        engd = Integrals.MDEngine(bsd)
+        id = findfirst(s -> s.l == 2, bsd.shells)::Int
+        Integrals.eri_shell_quartet!(zeros(T, 6, 6, 6, 6), engd.workspaces[1], engd, id, id, id, id)
+        for f in (
+                () -> Integrals.eri_shell_quartet!(zeros(T, 1, 1, 1, 1), ews, eng, ip, ip, ip, ip),
+                () -> Integrals.ERIWorkspace(-1, T), () -> Integrals.IntegralThresholds{T}(; schwarz = -1),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
     end
     return take!(io)
 end
