@@ -110,6 +110,60 @@ basis_file = "sto-3g.gbs"
 ext = "6d8e6abacbf2ce52ca3685d6f3b8004cfb6a0c7d352c90fe33085a707a5308ac"
 stdout = "4858e8e9760febcda8824b5592e8f605f2d12f37e180d0d847d20a03992908c5"
 
+[case.h2_rhf_sto3g_1e10]
+input = '''
+# Hydrogen molecule
+charge 0
+multiplicity 1
+basis sto-3g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+
+geometry bohr
+H   0.0   0.0  -0.7
+H   0.0   0.0   0.7
+end
+'''
+source = "derived from examples/h2.inp: scf_convergence 1e-10 (line 6), max_iterations 100 (line 7)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "sto-3g.gbs"
+total_energy = -1.116714325176
+
+[case.h2_rhf_sto3g_1e10.sha256]
+log = "7f16de0adfc82bdcaa618a307b67a1f99ce4f0d8fe1ec58c29c1a168b856046f"
+stdout = "bc58ec91d238dfb95533e7202ff264aca55a2aec31b22f8ef5af3bc51f473322"
+
+[case.h2_rhf_sto3g_1e12]
+input = '''
+# Hydrogen molecule
+charge 0
+multiplicity 1
+basis sto-3g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+
+geometry bohr
+H   0.0   0.0  -0.7
+H   0.0   0.0   0.7
+end
+'''
+source = "derived from examples/h2.inp: scf_convergence 1e-12 (line 6), max_iterations 100 (line 7)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "sto-3g.gbs"
+total_energy = -1.116714325176
+
+[case.h2_rhf_sto3g_1e12.sha256]
+log = "e7564409a38835f5c6ce3949257059e56a8e0deb413fe30de16c33b6fc983d05"
+stdout = "a6b14e947f24939326aa0cb95cbe5f0c61467cade63d03037b38808af93a2e4c"
+
 [case.o2_uhf_631g]
 input = '''
 # Oxygen molecule - triplet ground state (UHF)
@@ -136,6 +190,60 @@ total_energy = -149.54555366252
 [case.o2_uhf_631g.sha256]
 log = "92d170b4a2661b8a8be24ceac898ab42787f61ab7f2d605356ecbcfc7c8ca934"
 stdout = "32a6e8b90db89255c008ea143be5bd1fdc0c3108a3969a50c5387d6b58d02298"
+
+[case.o2_uhf_631g_1e10]
+input = '''
+# Oxygen molecule - triplet ground state (UHF)
+charge 0
+multiplicity 3
+basis 6-31g
+method uhf
+scf_convergence 1e-10
+max_iterations 100
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g (line 4), method uhf (line 5), scf_convergence 1e-10 (line 6), max_iterations 100"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "uhf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -149.545553684343
+
+[case.o2_uhf_631g_1e10.sha256]
+log = "32ba277eec409a69068d075bd11383393b00c9bb2bd6a9d81782be933e7d74be"
+stdout = "984d6953b9aba716dc17871ba1cea813a98b3d06e937d1d4bcfda4854a571f3e"
+
+[case.o2_uhf_631g_1e12]
+input = '''
+# Oxygen molecule - triplet ground state (UHF)
+charge 0
+multiplicity 3
+basis 6-31g
+method uhf
+scf_convergence 1e-12
+max_iterations 100
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g (line 4), method uhf (line 5), scf_convergence 1e-12 (line 6), max_iterations 100"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "uhf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -149.545553687795
+
+[case.o2_uhf_631g_1e12.sha256]
+log = "29ec78227ecb35c62d95a20b38505146c3a3f749c10106d951030223498e2d86"
+stdout = "73d21db5ba8a6beb392db478147440a60e74ae228fce021fb7532fd404b16c5b"
 
 [case.water_ccsd]
 input = '''
@@ -285,6 +393,357 @@ total_energy = -75.983974472322
 [case.water_rhf_631g.sha256]
 log = "347f78b9851bd734d98759e172f0b67e8342df036e6dc4cfbbda7ef64d237473"
 stdout = "279fa0e1cb6604a84c0ad028c476be116d1c2e95a4f937fbe1ba7f2d3347fa68"
+
+[case.water_rhf_631g_1e12]
+input = '''
+# Water RHF/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, scf_convergence 1e-12 (water_rhf_631g is the 1e-10 capture)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.983974472323
+
+[case.water_rhf_631g_1e12.sha256]
+log = "ad62a1c236de828a82e677bd9b37cb8cf20b0ad352a50d51bebf7a3e40105b00"
+stdout = "58fe34e6072b1c5d893f3670bbe5cc44d12481c6ba986e0f5b56a0c43eea0be8"
+
+[case.water_rhf_631g_field_1e10]
+input = '''
+# Water RHF/6-31G in a field of 0.01 au along z
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+field 0.0 0.0 0.01
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, field 0.0 0.0 0.01 (parser.rs:194-200), scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.973846240415
+
+[case.water_rhf_631g_field_1e10.sha256]
+log = "2022337eea72a9fe615dc00d10b2041841c37530e5b5b28ce9ae20475f45f7f6"
+stdout = "307b893565fe85a6f4e4f5eed4f57d9679e38ad565a651089f64b62bb23a49e4"
+
+[case.water_rhf_631g_field_1e12]
+input = '''
+# Water RHF/6-31G in a field of 0.01 au along z
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+field 0.0 0.0 0.01
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, field 0.0 0.0 0.01 (parser.rs:194-200), scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.973846240415
+
+[case.water_rhf_631g_field_1e12.sha256]
+log = "27ad134472177ff0029d14215a1933bdbd4deb21e2e3687bc1c95c07798b7d1d"
+stdout = "b332f9f5a840d0f2a6510ee85b830bcb9912ad035b3e753e9a31620b62638910"
+
+[case.water_rhf_sto3g_1e10]
+input = '''
+# Water RHF/STO-3G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis sto-3g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "sto-3g.gbs"
+total_energy = -74.963023162178
+
+[case.water_rhf_sto3g_1e10.sha256]
+log = "5b53ac463e048695819fab9bb0f90630e84352b9cfb1e926757ccbf55c6e8b88"
+stdout = "7f6f9e9b2b7f7c394b2bb965bf00f0b33879e367de396452748176b356aceb16"
+
+[case.water_rhf_sto3g_1e12]
+input = '''
+# Water RHF/STO-3G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis sto-3g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "sto-3g.gbs"
+total_energy = -74.963023162178
+
+[case.water_rhf_sto3g_1e12.sha256]
+log = "8915a8a64cad7c64a852e06691594800fa24b54ed7740b7b20ffe047dc690296"
+stdout = "9bea09824f1338e4fe4110b46a55c0dbf744d85dd32f95a73554b75087d2d106"
+
+[case.water_rij_631g_svpjkfit_1e10]
+input = '''
+# Water RHF/6-31G with RI-J (def2-svp-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+ri_j true
+aux_basis def2-svp-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-svp-jkfit, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-svp-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.984748802727
+
+[case.water_rij_631g_svpjkfit_1e10.sha256]
+log = "4b2beaff711898fde6e4a49ec3a551f20c3fc1bc931ce6eee37c5ecc8ab1fbc7"
+stdout = "a79f6c62a876cd03759704c9a61cf5b35046d62c616b913b642eaa3ea731fc87"
+
+[case.water_rij_631g_svpjkfit_1e12]
+input = '''
+# Water RHF/6-31G with RI-J (def2-svp-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+ri_j true
+aux_basis def2-svp-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-svp-jkfit, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-svp-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.984748802728
+
+[case.water_rij_631g_svpjkfit_1e12.sha256]
+log = "9575481cb0a6e56d2c2017fe854a30d62aa33845aeeb5000af1bb68c1601de67"
+stdout = "63ab7708384a50de4953a0f39277ed2e0b0bb05ea5b3ff7ada1470d1138ac0c1"
+
+[case.water_rij_631g_universal_1e10]
+input = '''
+# Water RHF/6-31G with RI-J (def2-universal-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+ri_j true
+aux_basis def2-universal-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-universal-jkfit, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-universal-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.983997656895
+
+[case.water_rij_631g_universal_1e10.sha256]
+log = "46ff7392f5278d48d339833fc28bd44baa4e1f0a41739c50e2dadff848eb841b"
+stdout = "b3bfabe07fa906946ee5bb51cd091c04da861270d361d23e4c8a43673299a6b4"
+
+[case.water_rij_631g_universal_1e12]
+input = '''
+# Water RHF/6-31G with RI-J (def2-universal-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+ri_j true
+aux_basis def2-universal-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-universal-jkfit, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-universal-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.983997656895
+
+[case.water_rij_631g_universal_1e12.sha256]
+log = "ed1a3788b494b2a3ff8bbdb0ea8b9a0806d1c3744584e261744c7837d3b783ad"
+stdout = "5ac0841156a4220b5b0502e2b628a3f6744cc807109242129ff36bf4eb734a26"
+
+[case.water_rijk_631g_universal_1e10]
+input = '''
+# Water RHF/6-31G with RI-J and RI-K (def2-universal-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+ri_j true
+ri_k true
+aux_basis def2-universal-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, ri_k, aux_basis def2-universal-jkfit, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {}
+aux_basis_file = "def2-universal-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -71.572641242797
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rijk_631g_universal_1e10.defects]
+total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
+
+[case.water_rijk_631g_universal_1e10.sha256]
+log = "b199897af33ba95848302e311683349776bb188d4c75e9ae9c85c6c3b6d3de56"
+stdout = "1211bd67a88c7829fd4be0b11d2286e9cad25c32b1ecc7e703cf23036a77766d"
+
+[case.water_rijk_631g_universal_1e12]
+input = '''
+# Water RHF/6-31G with RI-J and RI-K (def2-universal-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+ri_j true
+ri_k true
+aux_basis def2-universal-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, ri_k, aux_basis def2-universal-jkfit, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {}
+aux_basis_file = "def2-universal-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -71.57264124281
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rijk_631g_universal_1e12.defects]
+total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
+
+[case.water_rijk_631g_universal_1e12.sha256]
+log = "6de5238668ab23f55a72f7601485d3ac7324aef3f9800d8ba0cd4d88944a8df7"
+stdout = "af0ada4a77f1f3180af0268deac0d102461fa5043e3284428f9dc68a58f09824"
 
 [fixture."examples/h2.inp"]
 atoms = 2

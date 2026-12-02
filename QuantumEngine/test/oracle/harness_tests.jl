@@ -34,6 +34,12 @@ end
         [
             "water_pbe_631g", "water_rhf_631g", "water_mp2", "water_ccsd", "h2_opt", "water_optfreq",
             "o2_uhf_631g", "h2_qtaim", "fallback_self_check",
+            "h2_rhf_sto3g_1e10", "h2_rhf_sto3g_1e12", "o2_uhf_631g_1e10", "o2_uhf_631g_1e12",
+            "water_rhf_sto3g_1e10", "water_rhf_sto3g_1e12", "water_rhf_631g_1e12",
+            "water_rij_631g_universal_1e10", "water_rij_631g_universal_1e12",
+            "water_rij_631g_svpjkfit_1e10", "water_rij_631g_svpjkfit_1e12",
+            "water_rijk_631g_universal_1e10", "water_rijk_631g_universal_1e12",
+            "water_rhf_631g_field_1e10", "water_rhf_631g_field_1e12",
         ]
     )
     @testset "$case" for case in names
