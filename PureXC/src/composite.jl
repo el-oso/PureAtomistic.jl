@@ -13,7 +13,9 @@ fills the output fields without a σ derivative and contributes an exact zero to
 one. An XC of LDA terms alone is an LDA and takes ρ alone.
 
 The number type of the XC is the promotion of the number types of its terms and of every weight or
-`exx` that is a `Taylor`; each other weight and `exx` is converted to it, so that
+`exx` that is a `Taylor`, where a `Taylor` type wins over a plain one, so that a `Taylor` term,
+weight or `exx` makes an `XC{<:Taylor}`. Each other weight and `exx` is converted to the number
+type (a constant series where it is a `Taylor`), so that
 `XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with Float32 weights.
 
 `energy_density`, `xc_derivatives` and `xc_evaluate!` sum the weighted terms. Each term is evaluated
@@ -33,16 +35,24 @@ end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
 function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
     isempty(terms) && _throw_empty_xc()
-    T = promote_type(map(t -> _number_type(t[2]), terms)..., map(t -> _taylor_type(t[1]), terms)..., _taylor_type(exx))
+    T = _join_weight(_terms_type(terms), exx)
     ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
     e = _xc_number(T, exx)
     return XC{T, typeof(ws), typeof(e)}(ws, e)
 end
 
-# The type of a `Taylor` weight or `exx`, which joins the promotion of the number type; `Union{}`,
-# which `promote_type` ignores, for any other.
-_taylor_type(::Real) = Union{}
-_taylor_type(x::Taylor) = typeof(x)
+# The number type of an XC: the join of the number types of its terms and of each `Taylor` weight
+# or `exx`. A `Taylor` type wins the join with a plain type; two plain types, or two `Taylor`
+# types, join by `promote_type`. PureTaylor defines no promotion of a `Taylor` with a plain type
+# (`promote_type` gives `Real`), so the join is local to the XC.
+_xc_join(::Type{A}, ::Type{B}) where {A, B} = promote_type(A, B)
+_xc_join(::Type{A}, ::Type{B}) where {A <: Taylor, B} = A
+_xc_join(::Type{A}, ::Type{B}) where {A, B <: Taylor} = B
+_xc_join(::Type{A}, ::Type{B}) where {A <: Taylor, B <: Taylor} = promote_type(A, B)
+_join_weight(::Type{T}, ::Real) where {T} = T
+_join_weight(::Type{T}, w::Taylor) where {T} = _xc_join(T, typeof(w))
+_terms_type(terms::Tuple{Any}) = _join_weight(_number_type(terms[1][2]), terms[1][1])
+_terms_type(terms::Tuple) = _xc_join(_terms_type((terms[1],)), _terms_type(Base.tail(terms)))
 
 # A weight or `exx` in the number type T of the XC: a `Taylor` unchanged, any other converted
 # (`_to_number_type`: a constant series where T is a `Taylor`).
