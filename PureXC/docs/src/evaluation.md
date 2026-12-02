@@ -33,7 +33,8 @@ Float32 inputs"):
 | functional | evaluated in Float32 up to order |
 |---|---|
 | `lda_x` | 10 |
-| `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa` | 1 |
+| `lda_c_pw`, `lda_c_pw_mod` | 1 |
+| `lda_c_vwn`, `lda_c_vwn_rpa` | 2 |
 | `pbe_x` | 3 |
 | `pbe_c`, `lyp_c` | 1 |
 | `b88_x` | 2 |
