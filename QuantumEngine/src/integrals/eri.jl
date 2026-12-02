@@ -4,7 +4,9 @@
 """
     AbstractIntegralEngine
 
-The supertype of the two-electron integral engines.
+The supertype of the two-electron integral engines. Its contract requires `jk!`,
+`eri_shell_quartet!` and `schwarz_bounds`; their workspace arguments, `ERIWorkspace` and
+`JKWorkspace`, are McMurchie–Davidson scratch.
 """
 abstract type AbstractIntegralEngine end
 
@@ -272,6 +274,12 @@ function eri_shell_quartet!(
     end
     return buf
 end
+
+# A buffer or workspace of another element type or dimension, so that the engine contract's
+# `eri_shell_quartet!(::AbstractArray, ::ERIWorkspace, …)` has a method; it only reports the mismatch.
+eri_shell_quartet!(buf::AbstractArray, ws::ERIWorkspace, eng::MDEngine, a::Int, b::Int, c::Int, d::Int) = throw(
+    ArgumentError("integrals: eri_shell_quartet! takes a 4-dimensional buffer and an ERIWorkspace of the engine's element type")
+)
 
 # Writes the Hermite product block of the primitive pair `k` of the shells with angular momenta
 # `(la, lb)` into `M`: `M[hermite_index(t, u, v), ia + (jb − 1) ncart(la)] = E^x_t E^y_u E^z_v`, times
