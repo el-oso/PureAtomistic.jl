@@ -1413,11 +1413,13 @@ end
 end
 
 # σαβ at ± its largest accepted value: the first value stepping down one ulp at a time from
-# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself,
-# 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels and 6.077066496460806e-7
-# (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split (1, 1e-6) in Float64, and
-# 9.570789f0 and 6.077072f-7 in Float32; at −, σαα + 2σαβ + σββ cancels to rounding. Each σ_cc is
-# s² = 1 in its channel. Every entry against its own exact value (`entries_ok`), whose exact
+# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself:
+# in Float64, 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels with n = 1,
+# 9.570780000627324e80 (σαα = σββ = 9.570780000627307e80) at equal channels with n = 1e30, and
+# 6.077066496460806e-7 (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split
+# (1, 1e-6); in Float32, 9.570789f0 and 6.077072f-7. At −, σαα + 2σαβ + σββ cancels to rounding at
+# the equal-channel points only; at the split the total is about σαα. Each σ_cc is s² = 1 in its
+# channel. Every entry against its own exact value (`entries_ok`), whose exact
 # function takes the inputs exactly.
 @testitem "pbe_c: per-entry accuracy at σαβ = ±√σαα·√σββ·(1 + 8 eps)" setup = [PerEntry] begin
     using .PerEntry: entries_ok

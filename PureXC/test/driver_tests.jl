@@ -146,9 +146,11 @@ end
         for z in (zero(T), -one(T), T(NaN), prevfloat(floor))
             @test_throws "xc: the spin-polarization threshold zeta = $z is NaN or below its floor eps = $floor" PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), z)
             @test_throws "xc: the spin-polarization threshold zeta = $z is NaN or below its floor eps = $floor" PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), z, T(1.0e-20))
+            @test_throws "xc: the spin-polarization threshold zeta = $z is NaN or below its floor eps = $floor" PureXC.Thresholds(T(1.0e-15), T(1.0e-10), z, T(1.0e-20))
         end
         # The floor itself is accepted, and every default meets it.
         @test PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), floor).zeta === floor
+        @test PureXC.Thresholds(T(1.0e-15), T(1.0e-10), floor, T(1.0e-20)) === PureXC.Thresholds{T}(T(1.0e-15), T(1.0e-10), floor, T(1.0e-20))
         for f in (lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_c, b88_x, lyp_c, lda_x, pbe_x)
             @test f(T).thresholds.zeta >= floor
         end

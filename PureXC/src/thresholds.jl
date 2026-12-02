@@ -36,6 +36,8 @@ _zeta_value(z::Taylor) = value(z)
 
 Thresholds{T}(density, sigma, zeta) where {T} =
     Thresholds{T}(density, sigma, zeta, convert(T, sigma)^2)
+Thresholds(density::T, sigma::T, zeta::T, sigma_floor::T) where {T} =
+    Thresholds{T}(density, sigma, zeta, sigma_floor)
 
 """
     default_thresholds(T, density, sigma, zeta)
