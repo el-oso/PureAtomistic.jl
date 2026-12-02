@@ -255,7 +255,9 @@ end
     using Random: MersenneTwister
     # The H atom with 6-31G and the placeholder of def2-SVP-JKFIT: 7 auxiliary functions,
     # cond_kept = 1.35e3 (measured, both cutoffs), so 8 eps(Float32) · naux · cond_kept = 8.98e-3,
-    # below 1e-2. H2, He, LiH and water with either auxiliary set give 2.4e-2 or more.
+    # below 1e-2. Measured alternatives are above it: H with def2-universal-jkfit 4.0e-2, H2 with the
+    # placeholder 2.4e-2 to 4.0e-2, He and LiH with def2-universal-jkfit 1.55 and 5.5e4, water with
+    # the placeholder 45.
     h = Molecule([Atom("H", [0.0, 0.0, 0.0])])
     ctx64 = RIContext(build_basis(h, "6-31g"), build_basis(h, "oracle-def2-svp-jkfit"; paths = orc_paths()))
     ctx32 = RIContext(build_basis(h, "6-31g", Float32), build_basis(h, "oracle-def2-svp-jkfit", Float32; paths = orc_paths()))
@@ -324,47 +326,49 @@ end
     using QuantumEngine.Basis: Shell
     using StaticArrays: SVector
     mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    aux = build_basis(mol, "oracle-def2-svp-jkfit"; paths = orc_paths())
-    n = bs.nao
-    for ctx in (RIContext(bs, aux; max_occupied = 3), RIContext(bs, aux; max_occupied = 3, memory_limit_bytes = 0))
-        @test_throws "integrals: Cocc has 4 orbitals, above max_occupied = 3 of the RIContext" ri_exchange!(zeros(n, n), ctx, zeros(n, 4))
-        @test_throws "integrals: Cocc is 12×3, the basis has 13 functions" ri_exchange!(zeros(n, n), ctx, zeros(n - 1, 3))
-        @test_throws "integrals: density 1 is 12×12, the basis has 13 functions" ri_coulomb!(zeros(n, n), ctx, zeros(n - 1, n - 1))
-        @test_throws "integrals: J 1 is 13×12, the basis has 13 functions" ri_coulomb!(zeros(n, n - 1), ctx, zeros(n, n))
-        @test_throws "integrals: K 1 is 14×14, the basis has 13 functions" ri_exchange!(zeros(n + 1, n + 1), ctx, zeros(n, 3))
-        @atomic ctx.busy = true
-        busy = "integrals: the RIContext is in use by another call; a context serves one call at a time"
-        @test_throws busy ri_coulomb!(zeros(n, n), ctx, zeros(n, n))
-        @test_throws busy ri_exchange!(zeros(n, n), ctx, zeros(n, 3))
-        @test_throws busy close(ctx)
-        @atomic ctx.busy = false
-        close(ctx)
-    end
-    @test_throws NotImplemented RIContext(bs, aux; array_type = BitArray)
-    @test_throws "not implemented (16-gpu): RIContext: only array_type = Array is implemented" RIContext(bs, aux; array_type = BitArray)
-    @test_throws "integrals: nworkers must be ≥ 1, got 0" RIContext(bs, aux; nworkers = 0)
-    @test_throws "integrals: max_occupied must be ≥ 0, got -1" RIContext(bs, aux; max_occupied = -1)
-    nt = Threads.nthreads(:default)
-    @test_throws "integrals: nworkers = $(nt + 1) is above the $(nt) threads of the default pool" RIContext(bs, aux; nworkers = nt + 1)
-    # The three-center integrals need a workspace of order L = 2 l + l_aux.
-    eng = MDEngine(bs)
-    lx = maximum(s -> s.l, aux.shells)
-    np = n * (n + 1) ÷ 2
-    @test_throws "integrals: ERIWorkspace is sized for L = $(1 + lx), the three-center integrals need L = $(2 + lx)" three_center!(
-        zeros(np, aux.nao), ERIWorkspace(1 + lx, Float64), eng, aux
-    )
-    @test_throws "integrals: three-center B is $(np)×$(aux.nao - 1), the basis sets need $(np)×$(aux.nao)" three_center!(
-        zeros(np, aux.nao - 1), ERIWorkspace(eng, aux), eng, aux
-    )
-    @test_throws "integrals: the ERI workspace holds l ≤ $((2 + lx) ÷ 4), the three-center integrals have a shell with l = $(lx)" three_center!(
-        zeros(np, aux.nao), ERIWorkspace(2 + lx, Float64), eng, aux
-    )
-    # An auxiliary shell with l = 6, rejected first.
-    z = SVector{3, Float64}(0, 0, 0)
-    a6 = BasisSet([Shell(z, 1, 0, [1.0], [1.0], 0), Shell(z, 1, 6, [1.0], [1.0], 1)], 29, "t")
-    for f in (() -> RIContext(bs, a6), () -> RIContext(bs, a6; array_type = BitArray), () -> two_center(a6), () -> ERIWorkspace(eng, a6))
-        @test_throws "integrals: l = 6 is above the supported l ≤ 5" f()
+    for T in (Float64, Float32)
+        bs = build_basis(mol, "6-31g", T)
+        aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc_paths())
+        n = bs.nao
+        for ctx in (RIContext(bs, aux; max_occupied = 3), RIContext(bs, aux; max_occupied = 3, memory_limit_bytes = 0))
+            @test_throws "integrals: Cocc has 4 orbitals, above max_occupied = 3 of the RIContext" ri_exchange!(zeros(T, n, n), ctx, zeros(T, n, 4))
+            @test_throws "integrals: Cocc is 12×3, the basis has 13 functions" ri_exchange!(zeros(T, n, n), ctx, zeros(T, n - 1, 3))
+            @test_throws "integrals: density 1 is 12×12, the basis has 13 functions" ri_coulomb!(zeros(T, n, n), ctx, zeros(T, n - 1, n - 1))
+            @test_throws "integrals: J 1 is 13×12, the basis has 13 functions" ri_coulomb!(zeros(T, n, n - 1), ctx, zeros(T, n, n))
+            @test_throws "integrals: K 1 is 14×14, the basis has 13 functions" ri_exchange!(zeros(T, n + 1, n + 1), ctx, zeros(T, n, 3))
+            @atomic ctx.busy = true
+            busy = "integrals: the RIContext is in use by another call; a context serves one call at a time"
+            @test_throws busy ri_coulomb!(zeros(T, n, n), ctx, zeros(T, n, n))
+            @test_throws busy ri_exchange!(zeros(T, n, n), ctx, zeros(T, n, 3))
+            @test_throws busy close(ctx)
+            @atomic ctx.busy = false
+            close(ctx)
+        end
+        @test_throws NotImplemented RIContext(bs, aux; array_type = BitArray)
+        @test_throws "not implemented (16-gpu): RIContext: only array_type = Array is implemented" RIContext(bs, aux; array_type = BitArray)
+        @test_throws "integrals: nworkers must be ≥ 1, got 0" RIContext(bs, aux; nworkers = 0)
+        @test_throws "integrals: max_occupied must be ≥ 0, got -1" RIContext(bs, aux; max_occupied = -1)
+        nt = Threads.nthreads(:default)
+        @test_throws "integrals: nworkers = $(nt + 1) is above the $(nt) threads of the default pool" RIContext(bs, aux; nworkers = nt + 1)
+        # The three-center integrals need a workspace of order L = 2 l + l_aux.
+        eng = MDEngine(bs)
+        lx = maximum(s -> s.l, aux.shells)
+        np = n * (n + 1) ÷ 2
+        @test_throws "integrals: ERIWorkspace is sized for L = $(1 + lx), the three-center integrals need L = $(2 + lx)" three_center!(
+            zeros(T, np, aux.nao), ERIWorkspace(1 + lx, T), eng, aux
+        )
+        @test_throws "integrals: three-center B is $(np)×$(aux.nao - 1), the basis sets need $(np)×$(aux.nao)" three_center!(
+            zeros(T, np, aux.nao - 1), ERIWorkspace(eng, aux), eng, aux
+        )
+        @test_throws "integrals: the ERI workspace holds l ≤ $((2 + lx) ÷ 4), the three-center integrals have a shell with l = $(lx)" three_center!(
+            zeros(T, np, aux.nao), ERIWorkspace(2 + lx, T), eng, aux
+        )
+        # An auxiliary shell with l = 6, rejected first.
+        z = SVector{3, T}(0, 0, 0)
+        a6 = BasisSet([Shell(z, 1, 0, T[1], T[1], 0), Shell(z, 1, 6, T[1], T[1], 1)], 29, "t")
+        for f in (() -> RIContext(bs, a6), () -> RIContext(bs, a6; array_type = BitArray), () -> two_center(a6), () -> ERIWorkspace(eng, a6))
+            @test_throws "integrals: l = 6 is above the supported l ≤ 5" f()
+        end
     end
 end
 
