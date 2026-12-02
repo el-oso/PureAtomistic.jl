@@ -152,3 +152,8 @@ end
         @test p.input.atoms[2].position == [0.0, 0.0, 0.7 * ANGSTROM_TO_BOHR]
     end
 end
+
+@testitem "parse_dict: the default source names the dictionary" begin
+    using QuantumEngine
+    @test_throws "input: <dict>: " parse_dict(Dict("unit" => "bohr", "bogus_key" => 1, "geometry" => Any[]))
+end

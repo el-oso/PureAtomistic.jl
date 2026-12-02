@@ -45,7 +45,7 @@ read in this order:
    so `charge 0 # neutral` is `charge 0`. A line with no token is skipped.
 
 The first token is the keyword, read without regard to case. A first token that ends in `:`, or a
-line that starts with `- `, is rejected as YAML: YAML input needs a `.yaml` or `.yml` extension.
+line that starts with `- `, is rejected as YAML: YAML is loaded by the caller and passed to `parse_dict`.
 
 ## Values
 
