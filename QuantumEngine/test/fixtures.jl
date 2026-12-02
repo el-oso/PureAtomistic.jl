@@ -64,4 +64,25 @@
         ];
         multiplicity = 3,
     )
+
+    """
+        water_eri() -> Molecule{Float64}
+
+    The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in
+    bohr): O at the origin and H at `(±r sin θ, 0, r cos θ)` with `r = 1.809` and
+    `θ = 104.52°/2`, the H at `+x` first.
+    """
+    function water_eri()
+        r = 1.809
+        half = deg2rad(104.52 / 2)
+        hx = r * sin(half)
+        hz = r * cos(half)
+        return Molecule(
+            [
+                Atom("O", [0.0, 0.0, 0.0]),
+                Atom("H", [hx, 0.0, hz]),
+                Atom("H", [-hx, 0.0, hz]),
+            ]
+        )
+    end
 end

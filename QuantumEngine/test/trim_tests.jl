@@ -326,3 +326,27 @@ end
         QuantumEngine.Integrals.Special.erfc(Float32),
     )
 end
+
+# The Hermite coefficients and the shell-pair data of `Integrals` in Float64 and Float32, through
+# the default and the keyword call. The constructor is validated through functions (`new_pairs`,
+# `new_pairs_kw`), for the reason given above.
+@testitem "TrimCheck: Hermite coefficients and shell-pair data" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: ShellPairData
+            new_pairs(bs) = ShellPairData(bs)
+            new_pairs_kw(bs, deriv_order) = ShellPairData(bs; deriv_order)
+        end,
+        QuantumEngine.Integrals.hermite_E!(Array{Float64, 3}, Int, Int, Float64, Float64, Float64),
+        QuantumEngine.Integrals.hermite_E!(Array{Float64, 3}, Int, Int, Float64, Float64, Float64, Float64),
+        QuantumEngine.Integrals.hermite_E!(Array{Float32, 3}, Int, Int, Float32, Float32, Float32),
+        QuantumEngine.Integrals.hermite_E!(Array{Float32, 3}, Int, Int, Float32, Float32, Float32, Float32),
+        QuantumEngine.Integrals.pair_index(Int, Int),
+        new_pairs(BasisSet{Float64}),
+        new_pairs(BasisSet{Float32}),
+        new_pairs_kw(BasisSet{Float64}, Int),
+        new_pairs_kw(BasisSet{Float32}, Int),
+    )
+end
