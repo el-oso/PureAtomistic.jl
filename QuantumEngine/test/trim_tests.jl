@@ -373,10 +373,11 @@ end
     )
 end
 
-# The one-electron workspace, the workspace and allocating forms of the overlap, kinetic and
-# nuclear-attraction matrices, and the core Hamiltonian of `Integrals` in Float64 and Float32. The
-# constructor is validated through functions (`new_ws`, `new_ws_kw`), for the reason given above;
-# `new_ws_kw` types its Boys function `F` so that it compiles for `typeof(boys!)`, not `Function`.
+# The one-electron workspace, serial and threaded, and `close`; the workspace and allocating forms
+# of the overlap, kinetic and nuclear-attraction matrices; and the core Hamiltonian of `Integrals`
+# in Float64 and Float32. The constructor is validated through functions (`new_ws`, `new_ws_kw`,
+# `new_ws_threaded`), for the reason given above; `new_ws_kw` types its Boys function `F` so that
+# it compiles for `typeof(boys!)`, not `Function`.
 @testitem "TrimCheck: one-electron integrals" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -386,6 +387,7 @@ end
             using QuantumEngine.Integrals: OneElectronWorkspace, boys!
             new_ws(bs) = OneElectronWorkspace(bs)
             new_ws_kw(bs, boys::F) where {F} = OneElectronWorkspace(bs; boys)
+            new_ws_threaded(bs) = OneElectronWorkspace(bs; nworkers = 4)
             const Mol = Molecule{Float64, Vector{Atom{Float64}}}
             const WS64 = OneElectronWorkspace{Float64, typeof(boys!)}
             const WS32 = OneElectronWorkspace{Float32, typeof(boys!)}
@@ -394,6 +396,10 @@ end
         new_ws(BasisSet{Float32}),
         new_ws_kw(BasisSet{Float64}, typeof(boys!)),
         new_ws_kw(BasisSet{Float32}, typeof(boys!)),
+        new_ws_threaded(BasisSet{Float64}),
+        new_ws_threaded(BasisSet{Float32}),
+        Base.close(WS64),
+        Base.close(WS32),
         QuantumEngine.Integrals.overlap!(Matrix{Float64}, BasisSet{Float64}, WS64),
         QuantumEngine.Integrals.overlap!(Matrix{Float32}, BasisSet{Float32}, WS32),
         QuantumEngine.Integrals.kinetic!(Matrix{Float64}, BasisSet{Float64}, WS64),
@@ -462,9 +468,10 @@ end
     )
 end
 
-# The J/K workspace and the serial `jk!` (one and two densities, with and without K), `coulomb!`
-# and `exchange!` of `Integrals` in Float64. The constructor and the keyword call are validated
-# through functions (`new_jk_ws`, `jk_no_K`), for the reason given above.
+# The J/K workspace, serial and threaded, and `close`; and `jk!` (one and two densities, with and
+# without K), `coulomb!` and `exchange!` of `Integrals` in Float64, whose one method each holds the
+# serial and the threaded path. The constructors and the keyword call are validated through
+# functions (`new_jk_ws`, `new_jk_ws_threaded`, `jk_no_K`), for the reason given above.
 @testitem "TrimCheck: J and K" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -472,6 +479,7 @@ end
             using QuantumEngine
             using QuantumEngine.Integrals: JKWorkspace, MDEngine, jk!, boys!
             new_jk_ws(eng) = JKWorkspace(eng)
+            new_jk_ws_threaded(eng) = JKWorkspace(eng; nworkers = 4)
             jk_no_K(J, K, ws, eng, P) = jk!(J, K, ws, eng, P; want_K = false)
             const Eng = MDEngine{Float64, typeof(boys!)}
             const JKW = JKWorkspace{Float64, Eng}
@@ -479,6 +487,8 @@ end
             const M2 = NTuple{2, Matrix{Float64}}
         end,
         new_jk_ws(Eng),
+        new_jk_ws_threaded(Eng),
+        Base.close(JKW),
         QuantumEngine.Integrals.jk!(M1, M1, JKW, Eng, M1),
         QuantumEngine.Integrals.jk!(M2, M2, JKW, Eng, M2),
         jk_no_K(M1, M1, JKW, Eng, M1),

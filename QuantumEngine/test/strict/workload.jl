@@ -22,7 +22,8 @@ using StaticArrays: SVector
 # and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
 # and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
-# integral-direct J and K of `Integrals` in Float64 and Float32; then the packed ERI store and its J and K
+# integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
+# in Float64 and Float32; then the packed ERI store and its J and K
 # in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
@@ -764,6 +765,38 @@ function run_workload()
                 f()
             catch e
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The threaded J/K and one-electron workspaces on two workers, when the process has two
+        # default threads (`check.jl` requires them): `jk!` with one and two densities and without
+        # K, `coulomb!`, `exchange!`, the one-electron matrices and `close`; the serial `close`;
+        # and the constructors' errors.
+        if Threads.nthreads(:default) >= 2
+            tws = Integrals.JKWorkspace(eng; nworkers = 2)
+            Integrals.jk!((J,), (K,), tws, eng, (P,))
+            Integrals.jk!((J,), (K,), tws, eng, (P,); want_K = false)
+            Integrals.jk!((J, J2), (K, K2), tws, eng, (P, P))
+            Integrals.coulomb!(J, tws, eng, P)
+            Integrals.exchange!(K, tws, eng, P)
+            close(tws)
+            tow = Integrals.OneElectronWorkspace(bs; nworkers = 2)
+            Integrals.overlap!(M, bs, tow)
+            Integrals.kinetic!(M, bs, tow)
+            Integrals.nuclear_attraction!(M, bs, water, tow)
+            close(tow)
+        end
+        close(jws)
+        close(ws)
+        for f in (
+                () -> Integrals.JKWorkspace(eng; nworkers = 0), () -> Integrals.JKWorkspace(eng; nworkers = 2, memory_limit_bytes = 1),
+                () -> Integrals.JKWorkspace(eng; nworkers = 10^6), () -> Integrals.OneElectronWorkspace(bs; nworkers = 0),
+                () -> Integrals.OneElectronWorkspace(bs; nworkers = 2, memory_limit_bytes = 1),
+                () -> Integrals.OneElectronWorkspace(bs; nworkers = 10^6),
+            )
+            try
+                f()
+            catch e
+                e isa ArgumentError || rethrow()
             end
         end
         # The packed ERI store; its `jk!` with one and two densities and without K; and its errors:

@@ -198,6 +198,20 @@ end
         # A workspace serves only shells up to its own lmax.
         ws0 = OneElectronWorkspace(build_basis(Fixtures.h2(), "sto-3g", T))
         @test_throws "integrals: the workspace holds l ≤ 0, the basis has a shell with l = 1" overlap!(zeros(T, 13, 13), bs, ws0)
+        # The threaded constructor: the memory check (every buffer: `w` accumulators and `w + 1`
+        # copies of the scratch) before the thread check.
+        @test_throws "integrals: nworkers must be ≥ 1, got 0" OneElectronWorkspace(bs; nworkers = 0)
+        @test_throws "integrals: l = 6 is above the supported l ≤ 5" OneElectronWorkspace(h6; nworkers = 0)
+        w = Threads.nthreads(:default) + 1
+        scratch = sum(sizeof, ws.E) + sum(f -> sizeof(getfield(ws, f)), (:R, :Fm, :W, :block, :comp, :scale))
+        bytes = (w + 1) * scratch + w * 13 * 13 * sizeof(T)
+        @test_throws "integrals: OneElectronWorkspace needs $bytes bytes for $w workers, above memory_limit_bytes = 1000" OneElectronWorkspace(
+            bs; nworkers = w, memory_limit_bytes = 1000
+        )
+        nt = Threads.nthreads(:default)
+        @test_throws "integrals: nworkers = $w is above the $nt threads of the default pool" OneElectronWorkspace(bs; nworkers = w)
+        # A serial workspace has no workers to close.
+        @test close(ws) === nothing
     end
 end
 

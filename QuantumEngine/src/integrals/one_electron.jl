@@ -1,8 +1,24 @@
 # McMurchie–Davidson after Helgaker, Jørgensen & Olsen (2000), §9.3, §9.7–9.9.
 
+# The chunk job of a threaded one-electron call: the scratch workspace and the accumulator of each
+# chunk, the basis set and the molecule of `nuclear_attraction!`. The phase picks the matrix: 1
+# overlap, 2 kinetic, 3 nuclear attraction. It holds no threaded workspace, so the pool, which keeps
+# the last job, does not keep the workspace that owns it reachable.
+struct _OneJob{T, W}
+    scratch::Vector{W}
+    acc::Vector{Matrix{T}}
+    bs::BasisSet{T}
+    mol::Molecule{Float64, Vector{Atom{Float64}}}
+    _OneJob{T, W}(scratch, acc, bs, mol) where {T, W} = new{T, W}(scratch, acc, bs, mol)
+end
+
+# The molecule of the overlap and kinetic phases, which read none.
+const _NO_MOLECULE = Molecule(Atom{Float64}[])
+
 """
     OneElectronWorkspace{T<:AbstractFloat,F}
-    OneElectronWorkspace(bs::BasisSet{T}; boys = boys!) -> OneElectronWorkspace{T,typeof(boys)}
+    OneElectronWorkspace(bs::BasisSet{T}; boys = boys!, nworkers::Int = 1,
+                         memory_limit_bytes::Int = 2^31) -> OneElectronWorkspace{T,typeof(boys)}
 
 Scratch for [`overlap!`](@ref), [`kinetic!`](@ref) and [`nuclear_attraction!`](@ref) on a basis set
 whose shells have `l ≤ lmax`, the largest `l` of `bs`: the Hermite tables ([`hermite_E!`](@ref)) of
@@ -12,25 +28,67 @@ centers for orders up to `L = 2 lmax + 2`; a shell-pair block; and the Cartesian
 their scale `primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)` for each `l ≤ lmax`. The
 Boys function `boys` is called as `boys(F, m, t)`, as `boys!` is.
 
-A workspace serves any basis set with `l ≤ lmax`. Throws an `ArgumentError` for a shell with
-`l > 5` (checked first).
+A serial workspace (`nworkers = 1`) serves any basis set with `l ≤ lmax`. With `nworkers = w > 1`
+a call runs on `w` chunks: chunks `1` to `w − 1` on `w − 1` worker tasks, which the constructor
+starts, and chunk `w` on the calling task, each chunk with scratch of its own. Chunk `c` computes the
+shell pairs `(i, j)` with `mod(pair_index(i, j) − 1, w) + 1 == c` into its own `nao × nao`
+accumulator, zero elsewhere, and the matrix is the sum of the accumulators in chunk order `1:w`.
+Each entry comes from one chunk, so the result is `==` to the serial one. A threaded workspace
+serves basis sets with `l ≤ lmax` and the `nao` of `bs`, takes a
+`Molecule{Float64, Vector{Atom{Float64}}}` in `nuclear_attraction!`, and serves one call at a
+time. Each worker sleeps in the OS between calls and keeps its thread until `close(ws)` or until
+`ws` is garbage collected, so every worker of every open threaded workspace needs a thread of the
+default pool besides the calling one. Its buffers are the `w` accumulators,
+`w nao² sizeof(T)` bytes, and `w + 1` copies of the scratch (one per chunk and its own); the
+memory check counts all of them.
+
+Throws an `ArgumentError` for a shell with `l > 5` (checked first), for `nworkers < 1`, for a
+threaded workspace whose buffers need more than `memory_limit_bytes`, and for `nworkers` above
+`Threads.nthreads(:default)`, checked in that order, and when the open threaded workspaces keep
+the threads the workers need.
 """
-struct OneElectronWorkspace{T <: AbstractFloat, F}
-    lmax::Int
-    E::Vector{Array{T, 3}}
-    R::Vector{T}
-    Fm::Vector{T}
-    W::Vector{T}
-    block::Matrix{T}
-    comp::Vector{NTuple{3, Int}}
-    scale::Vector{T}
-    boys::F
-    OneElectronWorkspace{T, F}(lmax, E, R, Fm, W, block, comp, scale, boys) where {T, F} =
-        new{T, F}(lmax, E, R, Fm, W, block, comp, scale, boys)
+mutable struct OneElectronWorkspace{T <: AbstractFloat, F}
+    const lmax::Int
+    const E::Vector{Array{T, 3}}
+    const R::Vector{T}
+    const Fm::Vector{T}
+    const W::Vector{T}
+    const block::Matrix{T}
+    const comp::Vector{NTuple{3, Int}}
+    const scale::Vector{T}
+    const boys::F
+    const nworkers::Int
+    const nao::Int
+    const scratch::Vector{OneElectronWorkspace{T, F}}
+    const acc::Vector{Matrix{T}}
+    const workers::Union{Nothing, ChunkWorkers{_OneJob{T, OneElectronWorkspace{T, F}}}}
+    @atomic busy::Bool
+    OneElectronWorkspace{T, F}(lmax, E, R, Fm, W, block, comp, scale, boys, nworkers, nao, scratch, acc, workers, busy) where {T, F} =
+        new{T, F}(lmax, E, R, Fm, W, block, comp, scale, boys, nworkers, nao, scratch, acc, workers, busy)
 end
 
-function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!) where {T <: AbstractFloat, F}
+function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!, nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat, F}
     lmax = _check_lmax(bs)
+    nworkers >= 1 || throw(ArgumentError(lazy"integrals: nworkers must be ≥ 1, got $(nworkers)"))
+    WS = OneElectronWorkspace{T, F}
+    nworkers == 1 && return _one_scratch(WS, lmax, boys, 1, 0, WS[], Matrix{T}[], nothing)
+    nao = bs.nao
+    probe = _one_scratch(WS, lmax, boys, 1, 0, WS[], Matrix{T}[], nothing)
+    bytes = (nworkers + 1) * _buffer_bytes(probe) + nworkers * nao * nao * sizeof(T)
+    bytes <= memory_limit_bytes || throw(
+        ArgumentError(
+            lazy"integrals: OneElectronWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)"
+        )
+    )
+    _check_nworkers(nworkers)
+    scratch = WS[k == 1 ? probe : _one_scratch(WS, lmax, boys, 1, 0, WS[], Matrix{T}[], nothing) for k in 1:nworkers]
+    acc = [zeros(T, nao, nao) for _ in 1:nworkers]
+    workers = ChunkWorkers{_OneJob{T, WS}}(nworkers)
+    return _one_scratch(WS, lmax, boys, nworkers, nao, scratch, acc, workers)
+end
+
+# A workspace of type `WS` with new scratch for `l ≤ lmax` and the given threading fields.
+function _one_scratch(::Type{WS}, lmax::Int, boys, nworkers::Int, nao::Int, scratch, acc, workers) where {T, WS <: OneElectronWorkspace{T}}
     E = Array{T, 3}[]
     for la in 0:lmax, lb in 0:(lmax + 2), _ in 1:3
         push!(E, zeros(T, la + 1, lb + 1, la + lb + 1))
@@ -48,8 +106,43 @@ function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!) where {T <: Abst
         push!(comp, (lx, ly, lz))
         push!(scale, primitive_norm(one(T), lx, ly, lz) / primitive_norm(one(T), l, 0, 0))
     end
-    return OneElectronWorkspace{T, typeof(boys)}(lmax, E, R, Fm, W, block, comp, scale, boys)
+    return WS(lmax, E, R, Fm, W, block, comp, scale, boys, nworkers, nao, scratch, acc, workers, false)
 end
+
+# The bytes of the scratch arrays of a workspace.
+function _buffer_bytes(ws::OneElectronWorkspace)
+    bytes = sizeof(ws.R) + sizeof(ws.Fm) + sizeof(ws.W) + sizeof(ws.block) + sizeof(ws.comp) + sizeof(ws.scale)
+    for e in ws.E
+        bytes += sizeof(e)
+    end
+    return bytes
+end
+
+"""
+    close(ws::OneElectronWorkspace) -> nothing
+
+Stop the worker tasks of a threaded `OneElectronWorkspace` and free their threads; every later
+call on `ws` throws an `ArgumentError` from the worker pool. Closing a closed or a serial
+workspace does nothing. Throws an `ArgumentError` while a call runs on `ws`.
+"""
+function Base.close(ws::OneElectronWorkspace)
+    _acquire_one!(ws)
+    try
+        workers = ws.workers
+        workers === nothing || close(workers)
+    finally
+        _release_one!(ws)
+    end
+    return nothing
+end
+
+function _acquire_one!(ws::OneElectronWorkspace)
+    (@atomicswap ws.busy = true) &&
+        throw(ArgumentError("integrals: the OneElectronWorkspace is in use by another call; a workspace serves one call at a time"))
+    return nothing
+end
+
+_release_one!(ws::OneElectronWorkspace) = (@atomic ws.busy = false; nothing)
 
 # The largest l of `bs`, after the check that every shell has l ≤ 5.
 function _check_lmax(bs::BasisSet)
@@ -59,6 +152,42 @@ function _check_lmax(bs::BasisSet)
         lmax = max(lmax, s.l)
     end
     return lmax
+end
+
+# Computes matrix `phase` (1 overlap, 2 kinetic, 3 nuclear attraction of `mol`) of `bs` on the
+# workers of the threaded workspace `ws` into `M`.
+function _threaded_one!(M::AbstractMatrix, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, phase::Int, mol::Molecule) where {T}
+    bs.nao == ws.nao ||
+        throw(DimensionMismatch(lazy"integrals: the threaded workspace holds $(ws.nao) functions, the basis has $(bs.nao)"))
+    w = ws.nworkers
+    m = _threaded_molecule(mol)
+    _acquire_one!(ws)
+    try
+        _run_chunks!(ws.workers::ChunkWorkers, _OneJob{T, typeof(ws)}(ws.scratch, ws.acc, bs, m), phase, w)
+        _sum_chunks!(M, ws.acc, 1, 1, w)
+    finally
+        _release_one!(ws)
+    end
+    return M
+end
+
+_threaded_molecule(mol::Molecule{Float64, Vector{Atom{Float64}}}) = mol
+_threaded_molecule(::Molecule) =
+    throw(ArgumentError("integrals: a threaded OneElectronWorkspace takes a Molecule{Float64, Vector{Atom{Float64}}}"))
+
+function _chunk!(job::_OneJob, phase::Int, c::Int)
+    w = length(job.acc)
+    s = job.scratch[c]
+    A = job.acc[c]
+    fill!(A, zero(eltype(A)))
+    if phase == 1
+        _one_electron!(_overlap_kernel!, A, job.bs, s, c, w)
+    elseif phase == 2
+        _one_electron!(_kinetic_kernel!, A, job.bs, s, c, w)
+    else
+        _one_electron!(_nuclear_kernel!, A, job.bs, s, c, w, job.mol)
+    end
+    return nothing
 end
 
 # The Hermite tables of axis `ax` for the angular momenta `(la, lb)`.
@@ -124,11 +253,16 @@ function _primitive_pairs!(kernel!::K, ws::OneElectronWorkspace{T}, sa, sb, args
     return ws
 end
 
-# Runs the kernel over the primitive pairs of each shell pair `(i, j)`, `i ≥ j`, accumulating into
-# `ws.block`, and stores each block.
-function _one_electron!(kernel!::K, M::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, args::Vararg{Any, N}) where {K, T, N}
+# Runs the kernel over the primitive pairs of each shell pair `(i, j)`, `i ≥ j`, of chunk `chunk` of
+# `w`, those with `mod(pair_index(i, j) − 1, w) + 1 == chunk`, accumulating into `ws.block`, and
+# stores each block.
+function _one_electron!(
+        kernel!::K, M::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, chunk::Int, w::Int,
+        args::Vararg{Any, N}
+    ) where {K, T, N}
     shells = bs.shells
     for (i, j) in shell_pairs(bs)
+        mod(pair_index(i, j) - 1, w) + 1 == chunk || continue
         sa, sb = shells[i], shells[j]
         fill!(view(ws.block, 1:ncart(sa.l), 1:ncart(sb.l)), zero(T))
         _primitive_pairs!(kernel!, ws, sa, sb, args...)
@@ -238,14 +372,17 @@ The overlap matrix `S_μν = ⟨μ|ν⟩` of the basis functions of `bs`, writte
 its own axes) and returned; `overlap` builds the workspace and the matrix. The entries with
 `μ ≥ ν` are computed and mirrored, so `S` is exactly symmetric. Per primitive pair,
 `S_ab = Kab · E^x_0 E^y_0 E^z_0 · (π/p)^{3/2}`, and each AO pair is multiplied by the scales of its
-two Cartesian components.
+two Cartesian components. With a threaded workspace the shell pairs are split into chunks and
+summed as [`OneElectronWorkspace`](@ref) states, on the workers the workspace started.
 
-Throws a `DimensionMismatch` unless `S` is `nao × nao`, and an `ArgumentError` for a shell above the
-workspace's `lmax`.
+Throws a `DimensionMismatch` unless `S` is `nao × nao` (and, for a threaded workspace, unless `bs`
+has the workspace's `nao`), and an `ArgumentError` for a shell above the workspace's `lmax`, while
+another call runs on a threaded workspace, and for a closed threaded workspace.
 """
 function overlap!(S::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
     _check_one_electron(S, "S", bs, ws)
-    return _one_electron!(_overlap_kernel!, S, bs, ws)
+    ws.nworkers == 1 && return _one_electron!(_overlap_kernel!, S, bs, ws, 1, 1)
+    return _threaded_one!(S, bs, ws, 1, _NO_MOLECULE)
 end
 
 """
@@ -268,7 +405,8 @@ ket, and `T = T_x S_y S_z + S_x T_y S_z + S_x S_y T_z`. Filled, mirrored and che
 """
 function kinetic!(Tm::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
     _check_one_electron(Tm, "T", bs, ws)
-    return _one_electron!(_kinetic_kernel!, Tm, bs, ws)
+    ws.nworkers == 1 && return _one_electron!(_kinetic_kernel!, Tm, bs, ws, 1, 1)
+    return _threaded_one!(Tm, bs, ws, 2, _NO_MOLECULE)
 end
 
 """
@@ -289,11 +427,13 @@ The nuclear-attraction matrix `V_μν = −Σ_C q_C ⟨μ|1/|r − C||ν⟩` ove
 matrix. Per primitive pair, `−Σ_C q_C · Kab · 2π/p · Σ_{tuv} E^x_t E^y_u E^z_v R^0_{tuv}(p, P − C)`,
 with `R` from [`hermite_R!`](@ref) called with the workspace's Boys function; the centers are summed
 into one table before it is contracted with `E`. Filled, mirrored and checked as
-[`overlap!`](@ref).
+[`overlap!`](@ref); a threaded workspace also throws an `ArgumentError` for a molecule other than
+a `Molecule{Float64, Vector{Atom{Float64}}}`.
 """
 function nuclear_attraction!(V::AbstractMatrix{T}, bs::BasisSet{T}, mol::Molecule, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
     _check_one_electron(V, "V", bs, ws)
-    return _one_electron!(_nuclear_kernel!, V, bs, ws, mol)
+    ws.nworkers == 1 && return _one_electron!(_nuclear_kernel!, V, bs, ws, 1, 1, mol)
+    return _threaded_one!(V, bs, ws, 3, mol)
 end
 
 """
