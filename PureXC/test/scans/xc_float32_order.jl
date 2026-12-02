@@ -8,7 +8,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run NAME W NW > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl summary out_*.txt
 #
-# NAME is the constructor of the XC (`pbe`). `run NAME W NW` evaluates the points whose index is W
+# NAME is the constructor of the XC (`pbe`, `b3lyp`). `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
 # its bound), its largest bound in eps(Float32), the number of entries whose bound is at least
@@ -168,7 +168,12 @@ function worst_entry(xc, ::Val{K}, x) where {K}
     want = E.exact_at(E.exact_spec, xc, Val(K), x, 256)
     err = E.entrywise((g, w) -> E.entry_error(g, w, Float32) / eps(Float32), got, want)
     bound = E.float32_bound(xc, Val(K), x...; in_float32 = true)
-    terms = map(t -> E.float32_bound(t[2], Val(K), x...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2]))), xc.terms)
+    # An LDA term of a GGA sum is evaluated at ρ alone; its bounds are placed in the GGA layout.
+    terms = map(xc.terms) do t
+        xt = E.term_inputs(t[2], x)
+        N = E.float32_bound(t[2], Val(K), xt...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2])))
+        length(xt) == length(x) ? N : E.in_layout(N, want)
+    end
     raw = E.raw_condition_in(xc, Val(K), x...)
     raw_no_bits = 0
     worst, at = 0.0, nothing

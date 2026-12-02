@@ -156,7 +156,19 @@ end
     f = XC(((2, pbe_x()), (0.5, pbe_c())))
     @test xc_derivatives(f, Val(1), 0.3, 0.02).vrho == 2 * xc_derivatives(pbe_x(), Val(1), 0.3, 0.02).vrho + 0.5 * xc_derivatives(pbe_c(), Val(1), 0.3, 0.02).vrho
     @test PureXC.family(f) == :gga && PureXC.kind(f) == :exchange_correlation
-    @test_throws "share one family" XC(((1, lda_x()), (1, pbe_c())))
+    # A sum of an LDA and a GGA is a GGA. Oracle: the two terms, the LDA at ρ alone. Bound (b):
+    # 2·eps(Float64) relative to |w₁·r₁| + |w₂·r₂|, c = 1 and m = 2 terms (one rounding of the sum,
+    # the weights 1 exact); a σ field is pbe_c's alone.
+    m = XC(((1, lda_x()), (1, pbe_c())))
+    @test PureXC.family(m) === :gga
+    for (ρ, σ) in ((0.3, 0.02), ((0.3, 0.1), (0.02, 0.005, 0.01))), K in 0:3
+        r = xc_derivatives(m, Val(K), ρ, σ)
+        l, c = xc_derivatives(lda_x(), Val(K), ρ), xc_derivatives(pbe_c(), Val(K), ρ, σ)
+        for n in keys(r)
+            a = n in keys(l) ? l[n] : zero.(c[n])
+            @test all(abs.(big.(r[n]) .- (big.(a) .+ big.(c[n]))) .<= 2 * eps(Float64) .* (abs.(big.(a)) .+ abs.(big.(c[n]))))
+        end
+    end
     @test_throws "at least one term" XC(())
     @test_throws "xc: ρ" xc_derivatives(pbe(), Val(1), -1.0, 0.1)
 end
