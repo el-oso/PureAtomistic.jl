@@ -11,7 +11,7 @@ function _json_node(v::JSONValue, path::String, source::String)::Node
     k == JSONBool && return Node(v.int != 0)
     k == JSONInt && return Node(v.int)
     if k == JSONBigInt
-        throw(InputError(source, 0, lazy"$(_path_prefix(path))the integer $(v.str) is outside the Int64 range"))
+        throw(InputError(source, 0, @msg("$(_path_prefix(path))the integer $(v.str) is outside the Int64 range")))
     end
     k == JSONFloat && return Node(v.num)
     k == JSONString && return Node(v.str)
@@ -26,7 +26,7 @@ function _json_node(v::JSONValue, path::String, source::String)::Node
     for j in eachindex(v.keys)
         key = v.keys[j]
         for i in firstindex(v.keys):(j - 1)
-            v.keys[i] == key && throw(InputError(source, 0, lazy"$(_path_prefix(path))duplicate key $(repr(key))"))
+            v.keys[i] == key && throw(InputError(source, 0, @msg("$(_path_prefix(path))duplicate key $(repr(key))")))
         end
         push!(items, _json_node(v.items[j], _child(path, key), source))
     end
@@ -49,7 +49,7 @@ function json_node(text::AbstractString; source::AbstractString = "<string>")
         parse_json_value(text)
     catch e
         e isa JSONSyntaxError || rethrow()
-        throw(InputError(src, 0, lazy"not valid JSON (invalid JSON at byte position $(e.position): $(e.what))"))
+        throw(InputError(src, 0, @msg("not valid JSON (invalid JSON at byte position $(e.position): $(e.what))")))
     end
     return _json_node(v, "", src)
 end

@@ -40,7 +40,7 @@ with no file, listing the stems and directories tried.
 function locate_basis_file(name::AbstractString; paths::AbstractVector{<:AbstractString} = basis_search_paths())
     for b in codeunits(name)
         if b == UInt8('/') || b == UInt8('\\')
-            throw(BasisError(lazy"basis name \"$(String(name))\" contains a path separator; put the file in a directory on the search path or set QUANTUM_ENGINE_BASIS_DIR"))
+            throw(BasisError(@msg("basis name \"$(String(name))\" contains a path separator; put the file in a directory on the search path or set QUANTUM_ENGINE_BASIS_DIR")))
         end
     end
     stems = candidate_stems(name)
@@ -50,7 +50,7 @@ function locate_basis_file(name::AbstractString; paths::AbstractVector{<:Abstrac
     end
     tried = _comma_list(stems)
     searched = _comma_list(paths)
-    throw(BasisError(lazy"no file for \"$(String(name))\" (stems $tried; searched: $searched)"))
+    throw(BasisError(@msg("no file for \"$(String(name))\" (stems $tried; searched: $searched)")))
 end
 
 # Absolute path of `file`: relative to the working directory when `file` is relative, with `.`

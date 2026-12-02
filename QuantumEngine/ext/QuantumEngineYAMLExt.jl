@@ -7,6 +7,7 @@ with YAML.jl into a dictionary and calls `parse_dict`. It loads with YAML.jl.
 module QuantumEngineYAMLExt
 
 using QuantumEngine: InputError, Input
+using QuantumEngine.Errors: @msg
 using QuantumEngine.Input: Node, SolventRow, parse_dict, parse_structured, parse_yaml, shipped_solvents
 using StrictMode: @strict_exempt, @strict_policy
 using YAML: YAML
@@ -72,7 +73,7 @@ function Input.parse_yaml(
         # propagate unchanged.
         e isa _MergeKey && throw(InputError(source, 0, "YAML merge keys (<<) are not supported"))
         e isa YAML.ParserError || e isa YAML.ScannerError || rethrow()
-        throw(InputError(source, 0, lazy"not valid YAML ($(sprint(showerror, e)))$(_inp_hint(text))"))
+        throw(InputError(source, 0, @msg("not valid YAML ($(sprint(showerror, e)))$(_inp_hint(text))")))
     end
     doc isa AbstractDict && return parse_dict(doc; source, lenient, solvents)
     doc === nothing && return parse_structured(Node(nothing); source, lenient, solvents)

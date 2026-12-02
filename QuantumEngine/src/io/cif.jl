@@ -65,7 +65,7 @@ function read_cif(
         if length(tokens) != length(tags)
             reject_or_warn(
                 source, n, lenient, warnings, :cif_row,
-                lazy"cif: row has $(length(tokens)) values for $(length(tags)) tags"
+                @msg("cif: row has $(length(tokens)) values for $(length(tags)) tags")
             )
             continue
         end
@@ -109,11 +109,11 @@ function _cif_coordinate(
     )
     x = parse_coordinate(t)
     if isnothing(x)
-        reject_or_warn(source, n, lenient, warnings, :cif_coordinate, lazy"cif: coordinate \"$(t)\" is not a number")
+        reject_or_warn(source, n, lenient, warnings, :cif_coordinate, @msg("cif: coordinate \"$(t)\" is not a number"))
         return 0.0
     end
     isfinite(x) || reject_or_warn(
-        source, n, lenient, warnings, :nonfinite, lazy"cif: expected a finite number, got \"$(t)\""
+        source, n, lenient, warnings, :nonfinite, @msg("cif: expected a finite number, got \"$(t)\"")
     )
     return x * ANGSTROM_TO_BOHR
 end

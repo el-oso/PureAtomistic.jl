@@ -4,10 +4,11 @@
 # own; the items "test_calls sweep finds no unresolved call" and "every exemption is used and
 # reasoned" include it as well.
 using QuantumEngine
+using QuantumEngine.Errors: @msg
 using YAML
 using StaticArrays: SVector
 
-# Every error type and `InputWarning`, each built from a `String` and from a `LazyString` message,
+# Every error type and `InputWarning`, each built from a plain message and from an interpolated one,
 # rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
 # element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
 # electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
@@ -20,7 +21,7 @@ using StaticArrays: SVector
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
-    for msg in ("m", lazy"m $(1) $(:s) $(2.5) $('c') $(true) $(sub)")
+    for msg in ("m", @msg("m $(1) $(:s) $(2.5) $('c') $(true) $(sub)"))
         for e in (
                 InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
                 SCFNotConverged(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),

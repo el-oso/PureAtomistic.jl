@@ -8,6 +8,7 @@ mass units.
 module Units
 
 using StrictMode: @strict_policy
+using ..Errors: @msg
 
 # CODATA 2018 recommended values; the SI defining constants are exact.
 "The Bohr radius in Å: Å per bohr."
@@ -82,16 +83,16 @@ regard to case (`"fe"`, `"Fe"` and `"FE"` are iron). Throws an `ArgumentError` f
 1 to 96, a `Bool` `Z`, or an unknown symbol.
 """
 function element(Z::Integer)
-    1 <= Z <= nelements() || throw(ArgumentError(lazy"units: no element with Z = $(Z) in the table (H–Cm)"))
+    1 <= Z <= nelements() || throw(ArgumentError(@msg("units: no element with Z = $(Z) in the table (H–Cm)")))
     return ELEMENTS[Int(Z)]
 end
 
 # `Bool <: Integer`, but a Bool is not an atomic number (Base likewise rejects a Bool index).
-element(Z::Bool) = throw(ArgumentError(lazy"units: atomic number must be an integer, got the Bool $(Z)"))
+element(Z::Bool) = throw(ArgumentError(@msg("units: atomic number must be an integer, got the Bool $(Z)")))
 
 function element(symbol::AbstractString)
     z = symbol_number(symbol)
-    z == 0 && throw(ArgumentError(lazy"units: unknown element symbol $(repr(symbol))"))
+    z == 0 && throw(ArgumentError(@msg("units: unknown element symbol $(repr(symbol))")))
     return ELEMENTS[z]
 end
 
@@ -141,7 +142,7 @@ Cm, which Slater does not list.
 """
 function bragg_slater_radius(e::Element)
     r = e.bragg_slater_radius
-    isnothing(r) && throw(ArgumentError(lazy"units: Slater (1964) lists no Bragg–Slater radius for $(e.symbol)"))
+    isnothing(r) && throw(ArgumentError(@msg("units: Slater (1964) lists no Bragg–Slater radius for $(e.symbol)")))
     return r
 end
 
@@ -153,7 +154,7 @@ does not list.
 """
 function bondi_radius(e::Element)
     r = e.bondi_radius
-    isnothing(r) && throw(ArgumentError(lazy"units: Bondi (1964) lists no van der Waals radius for $(e.symbol)"))
+    isnothing(r) && throw(ArgumentError(@msg("units: Bondi (1964) lists no van der Waals radius for $(e.symbol)")))
     return r
 end
 

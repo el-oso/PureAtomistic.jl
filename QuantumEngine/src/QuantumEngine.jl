@@ -36,7 +36,7 @@ export XYZFrame, read_xyz, write_xyz, read_pdb, read_cif
 export InputFile, ParsedInput, parse_input, parse_inp, parse_json, parse_dict, parse_yaml, molecule
 export BasisSet, build_basis
 
-public Units, System, IO, Input, Basis
+public Errors, Units, System, IO, Input, Basis
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
