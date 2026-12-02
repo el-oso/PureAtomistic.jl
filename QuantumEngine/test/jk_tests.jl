@@ -374,19 +374,17 @@ end
     @test_throws msg exchange!(M, ws, other, P)
     eng32 = MDEngine(build_basis(Fixtures.water(), "6-31g", Float32))
     @test_throws msg jk!((M,), (M,), ws, eng32, (P,))
-    # The number of densities, and tuples that are not matched matrices.
+    # The number of densities.
     @test_throws "integrals: jk! takes one or two densities, got 3" jk!((M, M, M), (M, M, M), ws, eng, (P, P, P))
     @test_throws "integrals: jk! takes one or two densities, got 0" jk!((), (), ws, eng, ())
-    shape = "integrals: jk! takes tuples of matrices, as many in J and in K as densities"
-    @test_throws shape jk!((M,), (M,), ws, eng, (P, P))
-    @test_throws shape jk!((M, M), (M,), ws, eng, (P, P))
-    @test_throws shape jk!((M,), (M,), ws, eng, (1.0,))
-    # The engine contract's buffer form of `eri_shell_quartet!` with a buffer or workspace of
-    # another element type or dimension.
-    eshape = "integrals: eri_shell_quartet! takes a 4-dimensional buffer and an ERIWorkspace of the engine's element type"
-    @test_throws eshape eri_shell_quartet!(zeros(1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
-    @test_throws eshape eri_shell_quartet!(zeros(1, 1, 1, 1), ERIWorkspace(4, Float32), eng, 1, 1, 1, 1)
-    @test_throws eshape eri_shell_quartet!(zeros(Float32, 1, 1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
+    # Tuples of unequal lengths or of non-matrices, and buffers or workspaces of another
+    # element type or dimension, have no method.
+    @test_throws MethodError jk!((M,), (M,), ws, eng, (P, P))
+    @test_throws MethodError jk!((M, M), (M,), ws, eng, (P, P))
+    @test_throws MethodError jk!((M,), (M,), ws, eng, (1.0,))
+    @test_throws MethodError eri_shell_quartet!(zeros(1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
+    @test_throws MethodError eri_shell_quartet!(zeros(1, 1, 1, 1), ERIWorkspace(4, Float32), eng, 1, 1, 1, 1)
+    @test_throws MethodError eri_shell_quartet!(zeros(Float32, 1, 1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
 end
 
 @testitem "jk: allocation-free" setup = [Fixtures, JKRef] begin
@@ -411,15 +409,50 @@ end
 end
 
 @testitem "engine contract" begin
-    using QuantumEngine.Integrals: AbstractIntegralEngine, MDEngine, boys!
+    using QuantumEngine.Integrals: AbstractIntegralEngine, MDEngine, ERIWorkspace, JKWorkspace, boys!
+    using QuantumEngine: Integrals
     using TypeContracts
-    @test MDEngine{Float64, typeof(boys!)} <: AbstractIntegralEngine
-    @test implements(MDEngine{Float64, typeof(boys!)}, AbstractIntegralEngine)
+    for T in (Float64, Float32)
+        @test MDEngine{T, typeof(boys!)} <: AbstractIntegralEngine{T}
+        @test implements(MDEngine{T, typeof(boys!)}, AbstractIntegralEngine)
+    end
     @verify MDEngine{Float64, typeof(boys!)} trim_compat = true
+    @verify MDEngine{Float32, typeof(boys!)}
     # An engine without the contract's methods fails the check.
-    struct NoEngine <: AbstractIntegralEngine end
+    struct NoEngine <: AbstractIntegralEngine{Float64} end
     @test !implements(NoEngine, AbstractIntegralEngine)
     @test_throws [
         "NoEngine does not satisfy interface contract", "jk!(", "eri_shell_quartet!(", "schwarz_bounds(",
     ] @verify NoEngine
+    # An engine missing one real method fails the check, which names that method only.
+    function contract_message(E)
+        try
+            check_contract(E)
+        catch err
+            err isa InterfaceError || rethrow()
+            return sprint(showerror, err)
+        end
+        return ""
+    end
+    struct NoJK <: AbstractIntegralEngine{Float64} end
+    Integrals.schwarz_bounds(::NoJK) = zeros(1, 1)
+    Integrals.eri_shell_quartet!(
+        buf::AbstractArray{Float64, 4}, ::ERIWorkspace{Float64}, ::NoJK, ::Int, ::Int, ::Int, ::Int
+    ) = buf
+    @test !implements(NoJK, AbstractIntegralEngine)
+    @test_throws ["NoJK does not satisfy interface contract", "jk!("] @verify NoJK
+    msg = contract_message(NoJK)
+    @test occursin("jk!(", msg)
+    @test !occursin("eri_shell_quartet!(", msg) && !occursin("schwarz_bounds(", msg)
+    struct NoERI <: AbstractIntegralEngine{Float64} end
+    Integrals.schwarz_bounds(::NoERI) = zeros(1, 1)
+    Integrals.jk!(
+        ::Tuple{AbstractMatrix{Float64}}, ::Tuple{AbstractMatrix{Float64}}, ::JKWorkspace, ::NoERI,
+        ::Tuple{AbstractMatrix{Float64}},
+    ) = nothing
+    @test !implements(NoERI, AbstractIntegralEngine)
+    @test_throws ["NoERI does not satisfy interface contract", "eri_shell_quartet!("] @verify NoERI
+    msg = contract_message(NoERI)
+    @test occursin("eri_shell_quartet!(", msg)
+    @test !occursin("jk!(", msg) && !occursin("schwarz_bounds(", msg)
 end
