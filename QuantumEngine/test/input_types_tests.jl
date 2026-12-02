@@ -241,14 +241,14 @@ end
     @test accepted_methods() === accepted_methods()
 end
 
-@testitem "input types: allocation-free words" begin
+@testitem "input types: allocation-free words" tags = [:checks] begin
     using QuantumEngine.Input, StrictModeTest
     # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
     @test (@test_noalloc run_mode_word("Counterpoise")) == BSSE
     @test (@test_noalloc accepted_methods()) === accepted_methods()
 end
 
-@testitem "input types: method_word allocates nothing at run time" begin
+@testitem "input types: method_word allocates nothing at run time" tags = [:checks] begin
     using QuantumEngine.Input
     # `method_word` is not held to `:noalloc` (its name has no `!`), and Parsers' exact float path
     # allocates. Every fraction below is placed without it, and the call allocates nothing.

@@ -81,7 +81,7 @@ end
     @test_throws JSONSyntaxError parse_json_value("["^100_000)
 end
 
-@testitem "json scanner: StrictMode" begin
+@testitem "json scanner: StrictMode" tags = [:checks] begin
     using QuantumEngine, StrictMode, StrictModeTest
     using QuantumEngine.IO: parse_json_value
     StrictMode.assert_enabled()
