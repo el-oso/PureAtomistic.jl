@@ -342,6 +342,14 @@ QuantumEngine.Integrals.ShellPairData
 QuantumEngine.Integrals.pair_index
 ```
 
+The Hermite Coulomb table of McMurchie–Davidson integrals.
+
+```@docs
+QuantumEngine.Integrals.hermite_R!
+QuantumEngine.Integrals.hermite_index
+QuantumEngine.Integrals.hermite_R_length
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
