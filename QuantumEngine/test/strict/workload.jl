@@ -18,7 +18,8 @@ using StaticArrays: SVector
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
 # `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
-# the Hermite Coulomb table of `Integrals` in Float64 and Float32.
+# the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
+# and the core Hamiltonian of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -674,6 +675,26 @@ function run_workload()
         for (Rs, Fs, L) in ((R, F, 23), (R, F, -1), (zeros(T, 4), F, 8), (R, zeros(T, 4), 8))
             try
                 Integrals.hermite_R!(Rs, Fs, L, T(0.8), PC)
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The one-electron workspace through its default and its keyword call, the workspace
+        # forms and the allocating forms of the overlap, kinetic and nuclear-attraction matrices,
+        # the core Hamiltonian, and their two errors.
+        ws = Integrals.OneElectronWorkspace(bs)
+        Integrals.OneElectronWorkspace(bs; boys = Integrals.boys!)
+        M = zeros(T, bs.nao, bs.nao)
+        Integrals.overlap!(M, bs, ws)
+        Integrals.kinetic!(M, bs, ws)
+        Integrals.nuclear_attraction!(M, bs, water, ws)
+        Integrals.overlap(bs)
+        Integrals.kinetic(bs)
+        Integrals.nuclear_attraction(bs, water)
+        Integrals.core_hamiltonian(bs, water)
+        for f in (() -> Integrals.OneElectronWorkspace(h), () -> Integrals.overlap!(zeros(T, 2, 2), bs, ws))
+            try
+                f()
             catch e
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end

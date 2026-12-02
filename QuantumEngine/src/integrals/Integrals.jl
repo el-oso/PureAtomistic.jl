@@ -5,14 +5,17 @@ Molecular integrals over Cartesian Gaussian shells. It holds the Boys function `
 evaluated from a table of `F_m(i/16)` by Taylor expansion below `BOYS_T_LARGE` and by upward
 recurrence from `½√(π/t)` above it, for orders up to `BOYS_M_MAX`; the Hermite expansion
 coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `hermite_R!`,
-packed by `hermite_index`; and the shell-pair data `ShellPairData` of a basis set,
-indexed by `pair_index`. The submodule `Special` holds `erf` and `erfc`.
+packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
+`pair_index`; and the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
+`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`. The submodule
+`Special` holds `erf` and `erfc`.
 """
 module Integrals
 
 using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
 using ..Basis: BasisSet, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
+using ..System: Atom, Molecule
 
 include("boys_table.jl")
 include("boys.jl")
@@ -20,14 +23,17 @@ include("special.jl")
 include("hermite.jl")
 include("hermite_r.jl")
 include("pairs.jl")
+include("one_electron.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
 export hermite_index, hermite_R_length, hermite_R!
+export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attraction, nuclear_attraction!
+export core_hamiltonian
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,
-# `hermite_E!` and `hermite_R!` it checks.
+# `hermite_E!`, `hermite_R!` and one-electron `!` functions it checks.
 @strict_function signatures = [(Vector{Float64}, Int, Float64), (Vector{Float32}, Int, Float32)] boys!
 @strict_function signatures = [
     (Array{Float64, 3}, Int, Int, Float64, Float64, Float64),
@@ -41,6 +47,18 @@ public Special
     (Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}),
     (Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}, typeof(boys!)),
 ] hermite_R!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] overlap!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] kinetic!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] nuclear_attraction!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
