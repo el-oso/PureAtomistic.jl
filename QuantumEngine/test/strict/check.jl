@@ -1,13 +1,18 @@
-# Run in a fresh process by the items "StrictMode policy holds in QuantumEngine" (no argument) and
-# "StrictMode gates reject the failing control" (argument `control`): loads the package, runs the
-# workload of `workload.jl` (with `control`, the failing control's workload as well: a method of an
-# unlisted Base function, `abs2`, and a type-unstable, allocating and boxed function and
-# `showerror` method of `Errors`, and the allocating functions `_control_value` and
-# `_control_value!`), then judges every compiled specialization of the package. Each guarantee is
-# judged on its own, by two engines: the proof (`test_compiled`, JET for `:typestable` and
-# AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that `@strict_policy` itself
-# applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`). `:noalloc` is judged only on
-# functions whose names end in `!`, as the package policy states.
+# Run in a fresh process by the testmodule `StrictRun` of `strict_tests.jl`, whose items "StrictMode
+# policy holds in QuantumEngine" and "StrictMode gates reject the failing control" both read its
+# output. Loads the package and runs the workload of `workload.jl`, then judges every compiled
+# specialization of the package (the package section). Then it defines the failing control in
+# `Errors` (a method of an unlisted Base function, `abs2`, and a type-unstable, allocating and boxed
+# function and `showerror` method, and the allocating functions `_control_value` and
+# `_control_value!`), runs the control's workload, prints the line `CONTROL` and judges `Errors`, the
+# module the control lives in, and the methods the package adds to functions it does not own again
+# (the control section). The package section is judged before the control exists, so no control
+# method or specialization reaches it.
+#
+# Each guarantee is judged on its own, by two engines: the proof (`test_compiled`, JET for
+# `:typestable` and AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that
+# `@strict_policy` itself applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`).
+# `:noalloc` is judged only on functions whose names end in `!`, as the package policy states.
 #
 # The module sweeps judge the functions the package owns, one submodule at a time; the top module
 # owns no functions and is not swept. The methods the package adds to functions it
@@ -17,18 +22,18 @@
 # Prints one line per finding and a summary line per gate, summed over the swept modules. Each
 # finding's text carries the guarantee and code the finding itself reports, as
 # `[✗ <guarantee> <code>]`:
-#   POLICY <module> <declared guarantees>
+#   POLICY <module> <declared guarantees>       (package section only)
 #   FAIL <engine> <guarantee> <finding>
 #   CHECKED <engine> <guarantee> <signatures judged and passing; exempt ones are not counted>
 #   FAIL other <guarantee> <specialization> | <finding>
 #   FAIL unlisted other <method signature>
 #   CHECKED other <guarantee> <specializations>
 #   JUDGED other <function>                      (each function of OTHER_METHODS with a specialization)
+#   CONTROL                                      (the line between the two sections)
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
 include(joinpath(@__DIR__, "workload.jl"))
 
-const CONTROL = "control" in ARGS
 const P = QuantumEngine
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
@@ -38,64 +43,36 @@ only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
 # StrictMode rejects an `only` filter that matches no function, so `:noalloc` is judged in the modules
 # that define a function whose name matches it.
 has_noalloc_names(M) = any(n -> occursin(NOALLOC_ONLY, string(n)) && isdefined(M, n) && getfield(M, n) isa Function, names(M; all = true))
-modules_for(g) = g === :noalloc ? filter(has_noalloc_names, collect(MODULES)) : collect(MODULES)
+modules_for(g, modules) = g === :noalloc ? filter(has_noalloc_names, collect(modules)) : collect(modules)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
-# The failing control of the listing: a method of a Base function that `OTHER_METHODS` does not
-# list, on a type of the package.
-# The failing control of the gates: a struct of `Errors` with an abstractly typed field, a function
-# on it that is type-unstable, allocates and boxes, a second such function whose name ends in `!`
-# (the only names `:noalloc` is judged on), and a `showerror` method that is type-unstable.
-if CONTROL
-    @eval P.Errors struct _ControlReal
-        x::Float64
-    end
-    @eval P.Errors Base.abs2(c::_ControlReal) = c.x * c.x
-    @eval P.Errors struct _Control <: Exception
-        x::Real
-    end
-    @eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
-    @eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
-    @eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
-end
-
-run_workload()
-if CONTROL
-    Base.invokelatest(abs2, Base.invokelatest(P.Errors._ControlReal, 2.0))
-    c = Base.invokelatest(P.Errors._Control, 2.0)
-    Base.invokelatest(P.Errors._control_value, c)
-    Base.invokelatest(P.Errors._control_value!, c)
-    Base.invokelatest(showerror, IOBuffer(), c)
-end
-
-for M in MODULES
-    println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
-end
-
-for g in GUARANTEES
-    n = 0
-    for M in modules_for(g)
-        n += try
-            count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = only_for(g)))
-        catch err
-            err isa StrictMode.StrictViolation || rethrow()
-            println("FAIL proof ", g, " ", oneline(err))
-            0
+function judge_modules(modules)
+    for g in GUARANTEES
+        n = 0
+        for M in modules_for(g, modules)
+            n += try
+                count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = only_for(g)))
+            catch err
+                err isa StrictMode.StrictViolation || rethrow()
+                println("FAIL proof ", g, " ", oneline(err))
+                0
+            end
         end
+        println("CHECKED proof ", g, " ", n)
     end
-    println("CHECKED proof ", g, " ", n)
-end
 
-for g in (:noalloc, :noboxing)
-    n = 0
-    for M in modules_for(g)
-        fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
-        for f in fs
-            f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
+    for g in (:noalloc, :noboxing)
+        n = 0
+        for M in modules_for(g, modules)
+            fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
+            for f in fs
+                f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
+            end
+            n += count(f -> f.status === :pass, fs)
         end
-        n += count(f -> f.status === :pass, fs)
+        println("CHECKED scan ", g, " ", n)
     end
-    println("CHECKED scan ", g, " ", n)
+    return nothing
 end
 
 # Every function of another package the package adds methods to, with the guarantees its methods
@@ -124,36 +101,73 @@ function other_function(m::Method)
     return Base.moduleroot(parentmodule(f)) === P ? :swept : f
 end
 
-nother = Dict(g => 0 for g in OTHER_GUARANTEES)
-judged = Set{Any}()
-Base.visit(Core.methodtable) do m
-    m isa Method && Base.moduleroot(m.module) === P || return nothing
-    f = other_function(m)
-    f in (:skip, :swept) && return nothing
-    gs = get(OTHER_METHODS, f, nothing)
-    if isnothing(gs)
-        println("FAIL unlisted other ", m.sig)
-        return nothing
-    end
-    for mi in Base.specializations(m)
-        (mi.specTypes isa DataType && Base.isdispatchtuple(mi.specTypes)) || continue
-        sig = (f, Tuple(mi.specTypes.parameters[2:end]))
-        push!(judged, f)
-        for g in gs
-            nother[g] += 1
-            try
-                test_signatures([sig]; guarantees = (g,))
-            catch err
-                err isa StrictMode.StrictViolation || rethrow()
-                println("FAIL other ", g, " ", mi.specTypes, " | ", oneline(err))
+function judge_other_methods()
+    nother = Dict(g => 0 for g in OTHER_GUARANTEES)
+    judged = Set{Any}()
+    Base.visit(Core.methodtable) do m
+        m isa Method && Base.moduleroot(m.module) === P || return nothing
+        f = other_function(m)
+        f in (:skip, :swept) && return nothing
+        gs = get(OTHER_METHODS, f, nothing)
+        if isnothing(gs)
+            println("FAIL unlisted other ", m.sig)
+            return nothing
+        end
+        for mi in Base.specializations(m)
+            (mi.specTypes isa DataType && Base.isdispatchtuple(mi.specTypes)) || continue
+            sig = (f, Tuple(mi.specTypes.parameters[2:end]))
+            push!(judged, f)
+            for g in gs
+                nother[g] += 1
+                try
+                    test_signatures([sig]; guarantees = (g,))
+                catch err
+                    err isa StrictMode.StrictViolation || rethrow()
+                    println("FAIL other ", g, " ", mi.specTypes, " | ", oneline(err))
+                end
             end
         end
+        return nothing
+    end
+    for g in OTHER_GUARANTEES
+        println("CHECKED other ", g, " ", nother[g])
+    end
+    for f in judged
+        println("JUDGED other ", nameof(f))
     end
     return nothing
 end
-for g in OTHER_GUARANTEES
-    println("CHECKED other ", g, " ", nother[g])
+
+# The package section.
+run_workload()
+for M in MODULES
+    println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
 end
-for f in judged
-    println("JUDGED other ", nameof(f))
+judge_modules(MODULES)
+judge_other_methods()
+
+# The control section. The failing control of the listing: a method of a Base function that
+# `OTHER_METHODS` does not list, on a type of the package. The failing control of the gates: a
+# struct of `Errors` with an abstractly typed field, a function on it that is type-unstable,
+# allocates and boxes, a second such function whose name ends in `!` (the only names `:noalloc` is
+# judged on), and a `showerror` method that is type-unstable.
+println("CONTROL")
+@eval P.Errors struct _ControlReal
+    x::Float64
 end
+@eval P.Errors Base.abs2(c::_ControlReal) = c.x * c.x
+@eval P.Errors struct _Control <: Exception
+    x::Real
+end
+@eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
+@eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
+@eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
+
+abs2(P.Errors._ControlReal(2.0))
+c = P.Errors._Control(2.0)
+P.Errors._control_value(c)
+P.Errors._control_value!(c)
+showerror(IOBuffer(), c)
+
+judge_modules((P.Errors,))
+judge_other_methods()
