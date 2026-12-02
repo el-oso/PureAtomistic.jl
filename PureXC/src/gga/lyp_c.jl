@@ -349,7 +349,7 @@ end
     x = (r..., g...)
     s = _seed_scales(f, Val(K), r, g)
     K <= _LYP_MEASURED_ORDER && return _lyp_derive_polarized(f, Val(K), x, s)
-    return _lyp_finite(_lyp_derive_called(f, Val(K), Val(2), Val(3), x, s), _lyp_derive_called(f, Val(K), Val(2), Val(3), x, _lyp_unit_sigma_seeds(s, Val(2))))
+    return _lyp_finite_derivatives(f, Val(K), Val(2), Val(3), x, s)
 end
 
 # The polarized derivatives at the seeds `s` (see `_derivatives_at`).
@@ -361,19 +361,21 @@ end
 end
 
 # Restricted derivatives: those of `AbstractGGA` up to `_LYP_MEASURED_ORDER`, and above it the
-# entries of `_lyp_finite`.
+# entries of `_lyp_finite_derivatives`.
 @inline function _derivatives_at(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K}
     R = _result_type(f, ρ, σ)
     x = (convert(R, ρ), convert(R, σ))
     s = _seed_scales(f, k, x...)
     K <= _LYP_MEASURED_ORDER && return _derive(f, k, Val(1), Val(1), x, s)
-    return _lyp_finite(_lyp_derive_called(f, k, Val(1), Val(1), x, s), _lyp_derive_called(f, k, Val(1), Val(1), x, _lyp_unit_sigma_seeds(s, Val(1))))
+    return _lyp_finite_derivatives(f, k, Val(1), Val(1), x, s)
 end
 
-# One evaluation of the derivatives above `_LYP_MEASURED_ORDER`, called, so that the series of
-# that order are compiled once for the two evaluations of `_lyp_finite`.
-@noinline _lyp_derive_called(f::LYPCorrelation, k::Val, ::Val{2}, ::Val{3}, x, s) = _lyp_derive_polarized(f, k, x, s)
-@noinline _lyp_derive_called(f::LYPCorrelation, k::Val, ::Val{1}, ::Val{1}, x, s) = _derive(f, k, Val(1), Val(1), x, s)
+# The derivatives at the seeds `s`, polarized (`nρ` = 2, `nσ` = 3) or restricted (1, 1). Above
+# `_LYP_MEASURED_ORDER`, `_lyp_finite_derivatives` evaluates them inlined at the default seeds, and
+# called at the second seeds, which are formed only at points with a non-finite entry.
+@inline _lyp_derive(f::LYPCorrelation, k::Val, ::Val{2}, ::Val{3}, x, s) = _lyp_derive_polarized(f, k, x, s)
+@inline _lyp_derive(f::LYPCorrelation, k::Val, ::Val{1}, ::Val{1}, x, s) = _derive(f, k, Val(1), Val(1), x, s)
+@noinline _lyp_derive_called(f::LYPCorrelation, k::Val, nρ::Val, nσ::Val, x, s) = _lyp_derive(f, k, nρ, nσ, x, s)
 
 # The highest order whose domain limits `_lyp_c_s2_max` are measured; above it the order-10
 # limits apply.
@@ -401,9 +403,27 @@ const _LYP_MEASURED_ORDER = 10
 # Π_ρ ≤ (K − 1)!/n_thr^(K − 1) (each density seed is at least n_thr) is below 2^488 at order 11 and
 # below 2^1020 to order 21 with the default n_thr of 1e-14. The coefficient is then normal and the
 # entry keeps its digits.
-@inline _lyp_finite(d::NamedTuple{names}, u::NamedTuple{names}) where {names} = NamedTuple{names}(_lyp_finite(Tuple(d), Tuple(u)))
-@inline _lyp_finite(d::NTuple{L, Any}, u::NTuple{L, Any}) where {L} = ntuple(i -> _lyp_finite(d[i], u[i]), Val(L))
+#
+# u is formed only where some entry of d is not finite (`_lyp_all_finite`); elsewhere the result is d.
+@inline function _lyp_finite_derivatives(f::LYPCorrelation, k::Val, nρ::Val, nσ::Val, x, s)
+    d = _lyp_derive(f, k, nρ, nσ, x, s)
+    _lyp_all_finite(d) && return d
+    return _lyp_finite(d, _lyp_derive_called(f, k, nρ, nσ, x, _lyp_unit_sigma_seeds(s, nρ)))
+end
+
+# Field by field in generated code, as `_outputs_in`: an `ntuple` over the fields, which differ in
+# type, infers a non-concrete result at 78 fields (polarized, order 11).
+@generated function _lyp_finite(d::NamedTuple{names}, u::NamedTuple{names}) where {names}
+    return :(NamedTuple{names}($(Expr(:tuple, (:(_lyp_finite(d.$n, u.$n)) for n in names)...))))
+end
+@inline _lyp_finite(d::NTuple{L, Real}, u::NTuple{L, Real}) where {L} = ntuple(i -> _lyp_finite(d[i], u[i]), Val(L))
 @inline _lyp_finite(d::Real, u::Real) = ifelse(isfinite(d), d, u)
+
+@generated function _lyp_all_finite(d::NamedTuple{names}) where {names}
+    return foldl((a, b) -> :($a & $b), (:(_lyp_all_finite(d.$n)) for n in names))
+end
+@inline _lyp_all_finite(d::NTuple{L, Real}) where {L} = all(isfinite, d)
+@inline _lyp_all_finite(d::Real) = isfinite(d)
 
 # The seeds `s` with each σ seed m·2^E, m ∈ [1, 2), replaced by m; `nρ` density seeds come first.
 @inline _lyp_unit_sigma_seeds(s::Tuple, ::Val{nρ}) where {nρ} = ntuple(i -> i <= nρ ? s[i] : significand(s[i]), Val(length(s)))
