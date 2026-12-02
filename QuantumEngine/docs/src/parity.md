@@ -59,9 +59,18 @@ case and `--fixtures`, so the file never mixes two oracle commits. The captured 
 committed.
 
 The stored outputs are those of the oracle at commit be9ed6baac193ca15f1fc5faeafd7db4eb44d984
-(`meta.oracle_commit`, on the upstream `main` branch), a release build from a clean checkout of
-that commit on Linux x86-64, linked against Libxc 7.1.2 (shared library version 15). At this
-commit the oracle's default Cargo features are empty, so the build has no GUI.
+(`meta.oracle_commit`, on the upstream `main` branch), built from a clean checkout of that
+commit on Linux x86-64 with `cargo build --release` and rustc 1.97.1, without extra `rustflags`
+(not the oracle's `bench-native` alias, which adds `-C target-cpu=native`), and linked against
+Libxc 7.1.2 (shared library version 15). At this commit the oracle's default Cargo features are
+empty, so the build has no GUI.
+
+Two references are those of this Linux x86-64 build and differ beyond their tolerance from a
+macOS arm64 build of the earlier oracle commit 4a78a1d: `water_mp2` `mp2_correlation`
+−0.035258403 (−0.035258239 there) and the `water_optfreq` frequencies 2068.6483, 3713.946 and
+3946.1935 cm⁻¹ (2061.916, 3711.841 and 3946.0942 there). Whether the commit or the platform causes
+the difference is not established, so the live items for these two cases may fail against an
+oracle built on another platform.
 
 The case `o2_uhf_631g` sets `scf_convergence 1e-8`, the convergence of the oracle's reference
 value −149.545553662520; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
@@ -109,7 +118,7 @@ for a quantity in the case's `defects` table (see below).
   `basis_sets` linked. Given an `.inp` file, `aimext` parses it, builds the basis, and loads
   `h2_qtaim.chk` from the input's directory if it exists; otherwise it runs the SCF itself and saves
   that checkpoint (`analysis/aim.rs:722-821`). It writes `h2_qtaim.ext` into the working directory
-  and no log file (`main.rs:229-258`), so the case's captured files are `h2_qtaim.stdout` and
+  and no log file (`main.rs:126-150`), so the case's captured files are `h2_qtaim.stdout` and
   `h2_qtaim.ext`. The input's `run qtaim` line has no effect on `aimext`.
 
 ### Known oracle defects
