@@ -17,7 +17,8 @@ using StaticArrays: SVector
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
-# `Integrals.Special` in Float64 and Float32.
+# `Integrals.Special` in Float64 and Float32; then the Hermite coefficients and the shell-pair data
+# of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -633,6 +634,35 @@ function run_workload()
         QuantumEngine.Integrals.Special.erfc(x)
         QuantumEngine.Integrals.Special.erf(Float32(x))
         QuantumEngine.Integrals.Special.erfc(Float32(x))
+    end
+    # The Hermite coefficients in Float64 and Float32 with the default and an explicit E00, and
+    # their two errors; then the shell-pair data of water in 6-31g in Float64 and Float32 at both
+    # derivative orders, and its two errors.
+    Integrals = QuantumEngine.Integrals
+    for T in (Float64, Float32)
+        E = zeros(T, 4, 3, 6)
+        Integrals.hermite_E!(E, 3, 2, T(0.5), T(1.2), T(0.7))
+        Integrals.hermite_E!(E, 3, 2, T(0.5), T(1.2), T(0.7), one(T))
+        for (la, lb) in ((4, 2), (-1, 2))
+            try
+                Integrals.hermite_E!(E, la, lb, T(0.5), T(1.2), T(0.7))
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        bs = build_basis(water, "6-31g", T; paths = data)
+        Integrals.ShellPairData(bs)
+        Integrals.ShellPairData(bs; deriv_order = 1)
+        z = SVector{3, T}(0, 0, 0)
+        h = QuantumEngine.Basis.BasisSet([QuantumEngine.Basis.Shell(z, 1, 6, T[1], T[1], 0)], 28, "h")
+        for (b, d) in ((bs, 2), (h, 0))
+            try
+                Integrals.ShellPairData(b; deriv_order = d)
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        Integrals.pair_index(3, 2)
     end
     return take!(io)
 end

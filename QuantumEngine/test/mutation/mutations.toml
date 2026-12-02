@@ -125,3 +125,19 @@ file = "src/integrals/special.jl"
 find = '(8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
 replace = '(-8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
 expect = "erf and erfc against BigFloat"
+
+# The Hermite expansion coefficients.
+
+[[mutation]]
+name = "hermite-half-over-p"
+file = "src/integrals/hermite.jl"
+find = 'h = one(T) / (2p)'
+replace = 'h = one(T) / p'
+expect = "hermite E: product identity"
+
+[[mutation]]
+name = "hermite-xpa-sign"
+file = "src/integrals/hermite.jl"
+find = 'XPA = -(b / p) * XAB'
+replace = 'XPA = (b / p) * XAB'
+expect = "hermite E: product identity"

@@ -334,6 +334,14 @@ QuantumEngine.Integrals.BOYS_T_LARGE
 QuantumEngine.Integrals.BOYS_M_MAX
 ```
 
+The Hermite expansion coefficients of a Gaussian product and the shell-pair data of a basis set.
+
+```@docs
+QuantumEngine.Integrals.hermite_E!
+QuantumEngine.Integrals.ShellPairData
+QuantumEngine.Integrals.pair_index
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs

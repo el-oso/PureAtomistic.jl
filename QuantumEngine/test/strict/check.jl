@@ -32,6 +32,9 @@ const P = QuantumEngine
 const EXT = Base.get_extension(P, :QuantumEngineYAMLExt)
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, EXT)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
+# `Integrals` holds `:noalloc` on the names ending in `!` only (its second policy line), so its sweeps
+# judge `:noalloc` on those names only; every other module and guarantee is swept whole.
+scope(M, g) = (M === P.Integrals && g === :noalloc) ? r"!$" : nothing
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 # The failing control of the listing: a method of a Base function that `OTHER_METHODS` does not
@@ -66,7 +69,7 @@ for g in GUARANTEES
     n = 0
     for M in MODULES
         n += try
-            count(f -> f.status === :pass, test_compiled(M; guarantees = (g,)))
+            count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = scope(M, g)))
         catch err
             err isa StrictMode.StrictViolation || rethrow()
             println("FAIL proof ", g, " ", oneline(err))
@@ -79,7 +82,7 @@ end
 for g in (:noalloc, :noboxing)
     n = 0
     for M in MODULES
-        fs = audit(M; sweep = true, guarantees = (g,), dispatch_suggest = false)
+        fs = audit(M; sweep = true, guarantees = (g,), dispatch_suggest = false, only = scope(M, g))
         for f in fs
             f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
         end
