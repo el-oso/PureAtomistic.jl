@@ -3,8 +3,9 @@
 #
 #   julia --check-bounds=yes --project=PureXC/test/libxc PureXC/test/libxc/runtests.jl
 #
-# For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c and pbe() = pbe_x + pbe_c) and
-# spin case, the grid points (polarized: with `near_polarized_points`) are labeled above or below
+# For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
+# lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c and b3lyp(), which is compared with Libxc's single
+# hyb_gga_xc_b3lyp evaluated with the GGA inputs) and spin case, the grid points (polarized: with `near_polarized_points`) are labeled above or below
 # the thresholds (`is_above`). Every gated item takes the above points; the below points are
 # printed, not gated (the rule items of the main suite gate them). For a functional with a ζ-factor
 # rule (`has_zeta_rule`), the polarized points where the smaller u± = 2n_σ/n_r of the raised
@@ -15,7 +16,9 @@
 # rounded ζ, and PureXC decide the rule differently (`libxc_straddles`), and the points where
 # Libxc's own error against `spec_big` exceeds FLOOR at orders 0 to 2. There PureXC is compared with
 # `spec_big` instead of Libxc, (a) FLOOR; the run prints and asserts their count and Libxc's largest
-# error.
+# error. Single entries far below the largest entry of their field, where Libxc's value is its
+# rounding noise, are compared with `spec_big` at FLOOR at every point, and the other entries of
+# the point keep the Libxc items (`ROUTED`).
 #
 # Oracles: Libxc's outputs (orders 0 to 2, Float64; Libxc 7.0.0 is built without third
 # derivatives), and the same functional converted exactly to BigFloat at 256 bits (`exact_big`),
@@ -45,6 +48,11 @@ const FUNCTIONALS = (
     ("pbe_x", pbe_x, (:gga_x_pbe,)),
     ("pbe_c", pbe_c, (:gga_c_pbe,)),
     ("pbe", pbe, (:gga_x_pbe, :gga_c_pbe)),
+    ("lda_c_vwn", lda_c_vwn, (:lda_c_vwn,)),
+    ("lda_c_vwn_rpa", lda_c_vwn_rpa, (:lda_c_vwn_rpa,)),
+    ("b88_x", b88_x, (:gga_x_b88,)),
+    ("lyp_c", lyp_c, (:gga_c_lyp,)),
+    ("b3lyp", b3lyp, (:hyb_gga_xc_b3lyp,)),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -56,7 +64,13 @@ const FLOOR = 1.0e-6
 const RICHARDSON_TOL = 1.0e-3
 # Bound (c) of item (B), |jl − big| ≤ c·max(|libxc − big|, 4·eps·|big|), Float64, orders 0 to 2, per
 # functional and spin case: (c, the measured maximum over the above points). Each c is about 10
-# times its measurement, except pbe_c: about 27 (restricted) and 92 (polarized) times.
+# times its measurement, except pbe_c: about 27 (restricted) and 92 (polarized) times. Two maxima
+# are above those of the other LDAs. lda_c_vwn_rpa polarized, v2rho2_αα at (9.905582452881964e-6,
+# 5.9433494717291775e-6): the entry is ill-conditioned in the inputs, condition number 63.2
+# (`PerEntry.condition_in`). lda_c_vwn polarized, v2rho2_ββ at (2.4490892707218427e-7,
+# 6.279716078773961e-9): condition number 0.93, but ε_F − ε_P of (E4) (κ_Δ 4.7) and the (n, ζ) chain
+# rule (κ_nζ 2.2) give κ = 10.1 (`PerEntry.kappa`), and the error, 75 ulps, is 7.5 ulps per unit
+# of κ, carried from the rounding of G of ε_F (7.1 eps at x = r_s^(1/2) = 9.9).
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
     ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
@@ -64,6 +78,11 @@ const C_B = Dict(
     ("pbe_x", :restricted) => (490, 48.89), ("pbe_x", :polarized) => (690, 68.24),
     ("pbe_c", :restricted) => (940, 35.12), ("pbe_c", :polarized) => (3400, 36.78),
     ("pbe", :restricted) => (1.2e4, 1121), ("pbe", :polarized) => (1400, 133.7),
+    ("lda_c_vwn", :restricted) => (12, 1.15), ("lda_c_vwn", :polarized) => (95, 9.487),
+    ("lda_c_vwn_rpa", :restricted) => (14, 1.441), ("lda_c_vwn_rpa", :polarized) => (140, 14.09),
+    ("b88_x", :restricted) => (51, 5.131), ("b88_x", :polarized) => (99, 9.906),
+    ("lyp_c", :restricted) => (210, 21.49), ("lyp_c", :polarized) => (320, 31.54),
+    ("b3lyp", :restricted) => (1300, 133.6), ("b3lyp", :polarized) => (310, 31.44),
 )
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
@@ -79,6 +98,12 @@ const C_B = Dict(
 # values, 1736 (restricted) and 870.5 (polarized), both at v3rho3, are at outputs that are
 # ill-conditioned in the inputs: their condition numbers Σ_i |x_i ∂out/∂x_i| / |out|, measured in
 # BigFloat, are 142.5 and 974.
+# The VWN, B88, LYP and B3LYP rows: each c is about 10 times its measurement over orders 0 to 4
+# (their order-3 maxima are at most 0.50). lda_c_vwn_rpa polarized, at v2rho2_ββ at order 2 at
+# (1.9453807f-8, 4.988156f-10), is above the other LDAs: condition number 16.8
+# (`PerEntry.condition_in`), and ε_F − ε_P of (E4) nearly vanishes (κ_Δ 110, κ_nζ 19.8: κ = 2180,
+# `PerEntry.kappa`). The Float32 error is 1699 eps(Float32), 0.78 per unit of κ, over a Float64
+# error κ̂ of 17.2 ulps.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
     ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
@@ -86,12 +111,18 @@ const C_32 = Dict(
     ("pbe_x", :restricted) => (1600, 160.0), ("pbe_x", :polarized) => (1600, 159.0),
     ("pbe_c", :restricted) => (1.8e4, 1736), ("pbe_c", :polarized) => (1900, 208.7),
     ("pbe", :restricted) => (4.7e4, 4653), ("pbe", :polarized) => (5500, 439.7),
+    ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 23.57),
+    ("lda_c_vwn_rpa", :restricted) => (36, 3.596), ("lda_c_vwn_rpa", :polarized) => (990, 98.59),
+    ("b88_x", :restricted) => (220, 21.81), ("b88_x", :polarized) => (880, 88.08),
+    ("lyp_c", :restricted) => (160, 16.2), ("lyp_c", :polarized) => (840, 84.31),
+    ("b3lyp", :restricted) => (270, 27.24), ("b3lyp", :polarized) => (740, 74.06),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
-# it is not raised and u is eps: 2·21 points (n ≥ 10, LDA n_thr = 1e-15) for PW92; none for pbe_c
-# (and pbe), whose n_thr = 1e-12 raises that channel at every n of the grid; none for lda_x and
-# pbe_x, which have no ζ-factor rule.
+# it is not raised and u is eps: 2·21 points (n ≥ 10, LDA n_thr = 1e-15) for PW92 and both VWNs;
+# 2·21·42 for b3lyp (the 42 reduced gradients of each point, through its lda_c_vwn_rpa term); none
+# for pbe_c (and pbe), whose n_thr = 1e-12 raises that channel at every n of the grid; none for
+# lda_x, pbe_x, b88_x and lyp_c, which have no ζ-factor rule.
 const TIE_COUNT = Dict(
     ("lda_x", :restricted) => 0, ("lda_x", :polarized) => 0,
     ("lda_c_pw", :restricted) => 0, ("lda_c_pw", :polarized) => 42,
@@ -99,6 +130,11 @@ const TIE_COUNT = Dict(
     ("pbe_x", :restricted) => 0, ("pbe_x", :polarized) => 0,
     ("pbe_c", :restricted) => 0, ("pbe_c", :polarized) => 0,
     ("pbe", :restricted) => 0, ("pbe", :polarized) => 0,
+    ("lda_c_vwn", :restricted) => 0, ("lda_c_vwn", :polarized) => 42,
+    ("lda_c_vwn_rpa", :restricted) => 0, ("lda_c_vwn_rpa", :polarized) => 42,
+    ("b88_x", :restricted) => 0, ("b88_x", :polarized) => 0,
+    ("lyp_c", :restricted) => 0, ("lyp_c", :polarized) => 0,
+    ("b3lyp", :restricted) => 0, ("b3lyp", :polarized) => 1764,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -106,7 +142,11 @@ const TIE_COUNT = Dict(
 # ε_ζ outside the tie points. Each is a point where Libxc's own error exceeds FLOOR, by 1 − |ζ| = u:
 # lda_c_pw and lda_c_pw_mod 64 (all at u = 1e-12), pbe_c 198 (u = 1e-12), lda_x 42 (the rows
 # ζ = ±(1 − eps), u = 2.2e-16), pbe_x 1630 (1370 at u = 2.2e-16, 16 at 1e-9, 244 at 1e-12), pbe
-# 1314 (674 at 1e-6, 440 at 1e-9, 200 at 1e-12). PureXC is within 1.3e-10 of `spec_big` there. The
+# 1314 (674 at 1e-6, 440 at 1e-9, 200 at 1e-12), lda_c_vwn and lda_c_vwn_rpa 64 (u = 1e-12), b88_x
+# 1748 (1370 at u = 2.2e-16, 134 at 1e-9, 244 at 1e-12), lyp_c 2059 (586 at u = 2.2e-16, 580 at
+# 1e-6, 533 at 1e-9, 360 at 1e-12), b3lyp 332 (124 at 1e-9, 208 at 1e-12); for b3lyp polarized
+# Libxc's error is taken over the entries not routed to `spec_big` (`ROUTED`). PureXC is within
+# 1.3e-10 of `spec_big` there. The
 # ζ-factor switch of rule 3 is checked in the main suite ("PW92 ζ-factor decided on the channels").
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -115,7 +155,35 @@ const KNOWN = Dict(
     ("pbe_x", :restricted) => (0, 0.0), ("pbe_x", :polarized) => (1630, 2.94e5),
     ("pbe_c", :restricted) => (0, 0.0), ("pbe_c", :polarized) => (198, 3.771e-4),
     ("pbe", :restricted) => (0, 0.0), ("pbe", :polarized) => (1314, 1.091e17),
+    ("lda_c_vwn", :restricted) => (0, 0.0), ("lda_c_vwn", :polarized) => (64, 1.481e-4),
+    ("lda_c_vwn_rpa", :restricted) => (0, 0.0), ("lda_c_vwn_rpa", :polarized) => (64, 1.481e-4),
+    ("b88_x", :restricted) => (0, 0.0), ("b88_x", :polarized) => (1748, 5.98e5),
+    ("lyp_c", :restricted) => (0, 0.0), ("lyp_c", :polarized) => (2059, 6.858e15),
+    ("b3lyp", :restricted) => (0, 0.0), ("b3lyp", :polarized) => (332, 7.219e-3),
 )
+
+# Entries compared with `spec_big` instead of Libxc, per functional and spin case: (field, the
+# candidate components in Libxc's layout, the count over the above points that are not known
+# differences, measured). A candidate goes to `spec_big` at a point where its exact value
+# (`spec_big`) is below ROUTE_THETA times the largest exact |entry| of its field there; every other
+# entry of the point keeps the Libxc items.
+# B3LYP polarized v2rhosigma α-ββ (3) and β-αα (4): the exact entry is LYP's alone (B88 exchange is
+# spin-separable, so its cross entries are 0), and at low density LYP's is far below the field's
+# largest entry (3.1e-213 at a field of 1e21 at ((9.75e-11, 2.5e-12), …)); Libxc's gga_x_b88 leaves
+# rounding noise there of up to 6.1e-15 of the field's largest entry, which is then the whole of
+# Libxc's value. The selection of an entry uses its exact values only. ROUTE_THETA, bound (c), is
+# about 10 times that noise over FLOOR: on an entry above ROUTE_THETA times the largest the noise is
+# at most 6.1e-8 of its value.
+const ROUTE_THETA = 1.0e-7
+const ROUTED = Dict(("b3lyp", :polarized) => (:v2rhosigma, (3, 4), 18249))
+
+# The components of field k of `names` at a point that go to `spec_big`, from its exact fields.
+function routed_components(name, spin, names, k, spec)
+    r = get(ROUTED, (name, spin), nothing)
+    (isnothing(r) || names[k] !== r[1]) && return Int[]
+    m = maximum(abs, spec[k])
+    return [i for i in r[2] if abs(spec[k][i]) < ROUTE_THETA * m]
+end
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4), and
 # the thresholds of those terms of a functional: the tie points are taken over them alone.
@@ -430,8 +498,10 @@ result(name, spin, item) = get!(Worst, RESULTS, (name, spin, item))
 # Ten points spread evenly over a population, in its order.
 subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop); length = 10)))]
 
-# The known differences of `above` (Libxc's error against `spec_big` beyond FLOOR) are moved to
-# `known` and compared with `spec_big` (`record_known!`); the other points take the items below.
+# The known differences of `above` (Libxc's error against `spec_big` beyond FLOOR, over the entries
+# not routed to `spec_big` by `routed_components`) are moved to `known` and compared with `spec_big`
+# (`record_known!`); the other points take the items below, with their routed entries compared with
+# `spec_big` (`routed_jl`) instead of Libxc.
 # The Richardson differences of the points in `near` (`near_polarized_points`) are printed, not
 # gated: there the differences of Libxc's order 2 are rounding noise on the scale of the steps.
 # Measured: 0.61 for lda_c_pw at ((3.15e-10, 631),), where Libxc's v2rho2_αα, formed from the
@@ -454,17 +524,27 @@ function compare_float64(name, ids, f, fb, sb, spin, above, names, known, near)
         end
         length(jl2) == length(lx[i]) || error("$name $spin: $(length(jl2)) fields at order 2, Libxc gives $(length(lx[i]))")
         spec = bigfields(sb, 2, p)
-        if maximum(k -> field_relerr(lx[i][k], spec[k]), eachindex(jl2)) > FLOOR
+        routed = [routed_components(name, spin, names, k, spec) for k in eachindex(jl2)]
+        kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(jl2)]
+        if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
             push!(known, p)
             record_known!(name, spin, p, jl2, lx[i], spec, names)
             continue
         end
         for k in eachindex(jl2)
             length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
-            record!(result(name, spin, :libxc), libxc_ratio(jl2[k], lx[i][k], want[k]), p, names[k])
-            record!(result(name, spin, :conditioning), conditioning_ratio(jl2[k], lx[i][k], want[k]), p, names[k])
-            record!(result(name, spin, :libxc_vs_big), field_relerr(lx[i][k], want[k]), p, names[k])
+            # The routed entries are below 1e-7 of the field's largest entry, so the largest entry
+            # of the kept ones, the m of the zero rule, is that of the field.
+            g, l, w = jl2[k][kept[k]], lx[i][k][kept[k]], want[k][kept[k]]
+            record!(result(name, spin, :libxc), libxc_ratio(g, l, w), p, names[k])
+            record!(result(name, spin, :conditioning), conditioning_ratio(g, l, w), p, names[k])
+            record!(result(name, spin, :libxc_vs_big), field_relerr(l, w), p, names[k])
             record!(result(name, spin, :jl_vs_big), field_relerr(jl2[k], want[k]), p, names[k])
+            for c in routed[k]
+                record!(result(name, spin, :routed_count), 1.0 + result(name, spin, :routed_count).value, p, names[k])
+                record!(result(name, spin, :routed_jl), field_relerr([jl2[k][c]], [spec[k][c]]), p, names[k])
+                record!(result(name, spin, :routed_libxc), field_relerr([lx[i][k][c]], [spec[k][c]]), p, names[k])
+            end
         end
         n2 = length(jl2)
         for k in (n2 + 1):length(jl3)
@@ -482,11 +562,12 @@ function compare_float64(name, ids, f, fb, sb, spin, above, names, known, near)
     return
 end
 
-# A known difference: Libxc's error against `spec_big` and PureXC's, per field at orders 0 to 2 by
-# the zero rule.
+# A known difference: Libxc's error against `spec_big` over the entries not routed to it
+# (`routed_components`) and PureXC's over every entry, per field at orders 0 to 2 by the zero rule.
 function record_known!(name, spin, p, jl2, lx, spec, names)
     for k in eachindex(jl2)
-        record!(result(name, spin, :known_libxc), field_relerr(lx[k], spec[k]), p, names[k])
+        kept = setdiff(eachindex(spec[k]), routed_components(name, spin, names, k, spec))
+        record!(result(name, spin, :known_libxc), field_relerr(lx[k][kept], spec[k][kept]), p, names[k])
         record!(result(name, spin, :known_jl), field_relerr(jl2[k], spec[k]), p, names[k])
     end
     return
@@ -718,6 +799,11 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             @test length(KNOWN_POINTS[(name, spin)]) == n
             @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
             @test v(:known_jl) <= FLOOR
+            # Entries routed to spec_big: their count, measured (`ROUTED`); PureXC against spec_big
+            # within FLOOR, (a).
+            r = get(ROUTED, (name, spin), nothing)
+            @test v(:routed_count) == (isnothing(r) ? 0 : r[3])
+            @test v(:routed_jl) <= FLOOR
             # Float64, orders 0 to 2: (A) against Libxc, (B) against BigFloat.
             @test v(:libxc) <= 1
             @test v(:conditioning) <= C_B[(name, spin)][1]
