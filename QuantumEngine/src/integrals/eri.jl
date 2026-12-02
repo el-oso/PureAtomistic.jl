@@ -108,8 +108,9 @@ end
 
 The McMurchie–Davidson two-electron integral engine of the basis set `basis`: its shell-pair data
 `pairs` ([`ShellPairData`](@ref) with `deriv_order`), whose Schwarz matrix `pairs.Q` it fills, the
-screening `thresholds`, one [`ERIWorkspace`](@ref) in `workspaces` for `L = 4 lmax + deriv_order`,
-and the Boys function `boys`, called as `boys(F, m, t)`, as `boys!` is.
+screening `thresholds` (an [`IntegralThresholds`](@ref) of any element type, converted to `T`),
+one [`ERIWorkspace`](@ref) in `workspaces` for `L = 4 lmax + deriv_order`, and the Boys
+function `boys`, called as `boys(F, m, t)`, as `boys!` is.
 
 Throws an `ArgumentError` for a shell with `l > 5` (checked first).
 """
@@ -124,7 +125,7 @@ struct MDEngine{T <: AbstractFloat, F} <: AbstractIntegralEngine
 end
 
 function MDEngine(
-        bs::BasisSet{T}; thresholds::IntegralThresholds{T} = IntegralThresholds{T}(), boys::F = boys!,
+        bs::BasisSet{T}; thresholds::IntegralThresholds = IntegralThresholds{T}(), boys::F = boys!,
         deriv_order::Int = 0,
     ) where {T <: AbstractFloat, F}
     pairs = ShellPairData(bs; deriv_order)
@@ -133,7 +134,9 @@ function MDEngine(
         lmax = max(lmax, s.l)
     end
     ws = ERIWorkspace(4lmax + deriv_order, T)
-    eng = MDEngine{T, F}(pairs, thresholds, [ws], boys, bs)
+    t = thresholds
+    th = IntegralThresholds{T}(t.schwarz, t.density, t.primitive, t.prefactor, t.exponent_cut)
+    eng = MDEngine{T, F}(pairs, th, [ws], boys, bs)
     bufs = Matrix{Array{T, 4}}(undef, lmax + 1, lmax + 1)
     for la in 0:lmax, lb in 0:lmax
         bufs[la + 1, lb + 1] = zeros(T, ncart(la), ncart(lb), ncart(la), ncart(lb))
