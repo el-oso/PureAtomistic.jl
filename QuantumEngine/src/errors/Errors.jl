@@ -233,7 +233,13 @@ end
 export QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning, JSONSyntaxError
 
-@strict_exempt :noboxing showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, InputError) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, BasisError) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, SCFNotConverged) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, OptimizationFailed) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, NotImplemented) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, FunctionalUnavailable) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, NumericalError) showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
 @strict_exempt :noboxing types = (Base.IO, InputWarning) show reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
 @strict_exempt :noboxing _print_message reason = "entry point: renders the LazyString message for showerror and show"
 
