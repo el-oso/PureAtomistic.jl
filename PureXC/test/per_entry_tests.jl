@@ -678,8 +678,21 @@
         return entrywise((c, d) -> 1 / 2 + layers * c * (eps(Float64) / eps(Float32)) + d / eps(Float32), κ, widened_shift(f, k, x...))
     end
 
-    # An XC with its terms rebuilt by `exact_spec` and its weights converted exactly.
-    exact_spec(xc::PureXC.XC) = PureXC.XC(map(t -> (big(t[1]), exact_spec(t[2])), xc.terms))
+    # An XC with its terms rebuilt by `exact_spec` and its weights and exact-exchange fraction
+    # converted exactly.
+    exact_spec(xc::PureXC.XC) = PureXC.XC(map(t -> (big(t[1]), exact_spec(t[2])), xc.terms); exx = big(xc.exx))
+
+    # The inputs of a term of a sum evaluated at `x`: an LDA (or an XC of LDA terms) in a GGA sum
+    # takes ρ alone.
+    term_inputs(f, x) = (PureXC.family(f) === :lda && length(x) == 2) ? (x[1],) : x
+
+    # The values `r` of an LDA term, one per entry of its own layout, in the field layout of the GGA
+    # outputs `like` of its sum: the fields of `r` where `like` has them, zeros of each field's shape
+    # for every field with a σ derivative.
+    function in_layout(r::NamedTuple, like::NamedTuple)
+        vals = map(name -> haskey(r, name) ? r[name] : (like[name] isa Tuple ? map(zero, like[name]) : zero(like[name])), keys(like))
+        return NamedTuple{keys(like)}(vals)
+    end
 
     """
         float32_bound(xc::XC, Val(K), ρ[, σ]; in_float32)
@@ -690,14 +703,20 @@
     wᵢ·outᵢ and m − 1 of the sums, each relative to at most Σᵢ |wᵢ·eᵢ|. Above the XC's
     `_float32_max_order` the terms and the sum are formed in Float64 and each output is rounded
     once: N = 1/2 + Σᵢ |wᵢ·eᵢ|·(Nᵢ − 1/2 + m·eps(Float64)/eps(Float32))/|S|, the 1/2 of each term's
-    own rounding taken out of Nᵢ.
+    own rounding taken out of Nᵢ. An LDA term of a GGA sum is evaluated at ρ alone and its entries
+    and bounds are placed in the GGA layout (`in_layout`): its σ entries are exact zeros and add
+    nothing.
     """
     function float32_bound(xc::PureXC.XC, k::Val{K}, x...; in_float32 = K <= PureXC._float32_max_order(typeof(xc))) where {K}
         m = length(xc.terms)
         S = exact_at(exact_spec, xc, k, x, 512)
         parts = map(xc.terms) do (w, f)
-            e = exact_at(exact_spec, f, k, x, 512)
-            N = float32_bound(f, k, x...; in_float32 = in_float32 && K <= PureXC._float32_max_order(typeof(f)))
+            xt = term_inputs(f, x)
+            e = exact_at(exact_spec, f, k, xt, 512)
+            N = float32_bound(f, k, xt...; in_float32 = in_float32 && K <= PureXC._float32_max_order(typeof(f)))
+            if length(xt) != length(x)
+                e, N = in_layout(e, S), in_layout(N, S)
+            end
             (big(w), collect(Iterators.flatten(map(flat, values(e)))), collect(Iterators.flatten(map(flat, values(N)))))
         end
         s = collect(Iterators.flatten(map(flat, values(S))))
@@ -865,6 +884,31 @@ end
     z = ((0.5f0, 0.5f0), (1.0f0, 1.0f-4, 3.0f-8))
     @test !sigma_total_exact(f, z[2])
     @test condition_in(f, Val(0), z...) == raw_condition_in(f, Val(0), z...)
+end
+
+# The bound of a mixed-family sum: the LDA term is evaluated at ρ alone and contributes nothing to a
+# σ entry, so each σ entry of XC(lda_x, pbe_c) gets the bound of pbe_c's entry in a sum of m = 2
+# terms (`float32_bound(::XC)`): N_c + m in pure Float32, and 1/2 + (N_c − 1/2 + m·eps(Float64)/
+# eps(Float32)) above the XC's `_float32_max_order`, with N_c pbe_c's own bound. Computed in 512-bit
+# BigFloat from the same Float64 numbers and rounded once to Float64: equal within eps(Float64)
+# relative, (b). `exact_spec` carries the weights and `exx` exactly.
+@testitem "PerEntry: the bound of an LDA term in a GGA sum" setup = [PerEntry] begin
+    using .PerEntry: float32_bound, exact_spec, flat
+    xc = XC(((1, lda_x(Float32)), (1, pbe_c(Float32))); exx = 0.25)
+    @test exact_spec(b3lyp()).exx == big(0.2)
+    @test map(t -> t[1], exact_spec(b3lyp()).terms) == big.((0.08000000000000007, 0.72, 0.18999999999999995, 0.81))
+    for x in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0))), in32 in (true, false)
+        N = float32_bound(xc, Val(1), x...; in_float32 = in32)
+        Nc = float32_bound(pbe_c(Float32), Val(1), x...; in_float32 = in32 && 1 <= PureXC._float32_max_order(PureXC.PBECorrelation{Float32}))
+        @test keys(N) == keys(Nc)
+        for name in keys(N)
+            occursin("sigma", String(name)) || continue
+            for (a, c) in zip(flat(N[name]), flat(Nc[name]))
+                want = in32 ? c + 2 : 1 / 2 + (c - 1 / 2 + 2 * eps(Float64) / eps(Float32))
+                @test abs(a - want) <= eps(Float64) * want
+            end
+        end
+    end
 end
 
 # A Float32 functional above `_float32_max_order` evaluates the default functional of its type and

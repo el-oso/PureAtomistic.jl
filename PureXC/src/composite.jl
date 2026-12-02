@@ -1,27 +1,53 @@
 # Sums of weighted functionals, such as PBE exchange plus PBE correlation.
 
 """
-    XC(terms)
+    XC(terms; exx = 0)
 
-The functional Σ wᵢ·fᵢ over `terms = ((w₁, f₁), (w₂, f₂), …)`, with real weights wᵢ. All terms
-belong to one family (LDA or GGA). `energy_density`, `xc_derivatives` and `xc_evaluate!` sum the
-weighted terms. Each term is evaluated by its own driver in its own evaluation type
-(`_evaluation_type`), or in Float64 when the XC is Float32 above its `_float32_max_order`; the
-weighted terms are summed in the widest of those types, and each output is rounded once to the
-result type. A term may itself be an XC: it is evaluated as its weighted sum, in the evaluation type
-of the outer XC, and rounded with the outer sum.
+The functional Σ wᵢ·fᵢ over `terms = ((w₁, f₁), (w₂, f₂), …)`, with real weights wᵢ, and the
+fraction `exx` of exact (Hartree–Fock) exchange that a caller adds to it (see
+[`exx_fraction`](@ref)); no output includes exact exchange.
+
+The terms may belong to different families. The XC is a GGA (`family`) when any term is one, and
+takes (ρ, σ); an LDA term in it, an XC of LDA terms included, is checked and evaluated at ρ alone,
+fills the output fields without a σ derivative and contributes an exact zero to every field with
+one. An XC of LDA terms alone is an LDA and takes ρ alone.
+
+The number type of the XC is the promotion of the number types of its terms and of every weight or
+`exx` that is a `Taylor`; each other weight and `exx` is converted to it, so that
+`XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with Float32 weights.
+
+`energy_density`, `xc_derivatives` and `xc_evaluate!` sum the weighted terms. Each term is evaluated
+by its own driver in its own evaluation type (`_evaluation_type`), or in Float64 when the XC is
+Float32 above its `_float32_max_order`; the weighted terms are summed in the widest of those types,
+and each output is rounded once to the result type. A term may itself be an XC: it is evaluated as
+its weighted sum, in the evaluation type of the outer XC, and rounded with the outer sum.
 """
-struct XC{T, TS <: Tuple} <: AbstractFunctional{T}
+struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
     terms::TS
-    function XC{T, TS}(terms) where {T, TS <: Tuple}
-        isempty(terms) && throw(ArgumentError("xc: an XC needs at least one term"))
-        fams = map(t -> family(t[2]), terms)
-        all(==(first(fams)), fams) || throw(ArgumentError(lazy"xc: the terms of an XC must share one family, got $fams"))
-        return new{T, TS}(terms)
+    exx::E
+    function XC{T, TS, E}(terms, exx) where {T, TS <: Tuple, E}
+        isempty(terms) && _throw_empty_xc()
+        return new{T, TS, E}(terms, exx)
     end
 end
-XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}) =
-    XC{promote_type(map(t -> _number_type(t[2]), terms)...), typeof(terms)}(terms)
+@noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
+function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
+    isempty(terms) && _throw_empty_xc()
+    T = promote_type(map(t -> _number_type(t[2]), terms)..., map(t -> _taylor_type(t[1]), terms)..., _taylor_type(exx))
+    ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
+    e = _xc_number(T, exx)
+    return XC{T, typeof(ws), typeof(e)}(ws, e)
+end
+
+# The type of a `Taylor` weight or `exx`, which joins the promotion of the number type; `Union{}`,
+# which `promote_type` ignores, for any other.
+_taylor_type(::Real) = Union{}
+_taylor_type(x::Taylor) = typeof(x)
+
+# A weight or `exx` in the number type T of the XC: a `Taylor` unchanged, any other converted
+# (`_to_number_type`: a constant series where T is a `Taylor`).
+_xc_number(::Type{T}, x::Real) where {T} = _to_number_type(T, x)
+_xc_number(::Type{T}, x::Taylor) where {T} = x
 
 """
     pbe(T = Float64)
@@ -30,10 +56,41 @@ PBE exchange plus PBE correlation, Libxc's `gga_x_pbe` + `gga_c_pbe`, in the num
 """
 pbe(::Type{T} = Float64) where {T} = XC(((1, pbe_x(T)), (1, pbe_c(T))))
 
-family(xc::XC) = family(xc.terms[1][2])
+"""
+    b3lyp(T = Float64; a0 = 0.2, ax = 0.72, ac = 0.81)
+
+The semilocal part of B3LYP, Libxc's `hyb_gga_xc_b3lyp`, in the number type `T`: the XC of
+`lda_x`, `b88_x`, `lda_c_vwn_rpa` and `lyp_c` with the weights 1 − a0 − ax, ax, 1 − ac and ac, and
+the exact-exchange fraction a0 (`exx_fraction`), which no output includes. The weights and the
+fraction are formed in the promotion of `T` and the types of a0, ax and ac, and then converted to
+the number type of the XC where they are not `Taylor` numbers; in Float64 the first and third
+weights are 0.08000000000000007 and 0.18999999999999995.
+"""
+function b3lyp(::Type{T} = Float64; a0::Real = 0.2, ax::Real = 0.72, ac::Real = 0.81) where {T}
+    S = promote_type(T, typeof(a0), typeof(ax), typeof(ac))
+    a0s, axs, acs = convert(S, a0), convert(S, ax), convert(S, ac)
+    terms = ((1 - a0s - axs, lda_x(T)), (axs, b88_x(T)), (1 - acs, lda_c_vwn_rpa(T)), (acs, lyp_c(T)))
+    return XC(terms; exx = a0s)
+end
+
+family(xc::XC) = _any_gga(xc.terms) ? :gga : :lda
+@inline _any_gga(::Tuple{}) = false
+@inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
 kind(::XC) = :exchange_correlation
-_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms))
-@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms))
+_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx)
+@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx)
+
+"""
+    exx_fraction(f)
+
+The fraction of exact (Hartree–Fock) exchange that a caller adds, with the exact exchange energy of
+the occupied orbitals, to the semilocal energy of the functional `f`: for an `XC`, its own `exx`
+plus Σ wᵢ·exx_fraction(fᵢ) over its terms; zero for every other functional.
+"""
+exx_fraction(::AbstractFunctional{T}) where {T} = zero(T)
+exx_fraction(xc::XC) = xc.exx + _exx_terms(xc.terms)
+_exx_terms(terms::Tuple{Any}) = terms[1][1] * exx_fraction(terms[1][2])
+_exx_terms(terms::Tuple) = _exx_terms((terms[1],)) + _exx_terms(Base.tail(terms))
 # An XC is evaluated in Float32 at order 0, and every term in Float64 above it. The orders of its
 # terms do not bound it: their outputs can cancel or overflow together. Measured for pbe(Float32)
 # over the accepted domain by `test/scans/xc_float32_order.jl` with the per-entry bounds (an order
@@ -47,14 +104,84 @@ _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number
 # Float32 σ_tot = σαα + 2σαβ + σββ is exact; at 2010 polarized entries the condition in σαα, σαβ
 # and σββ as given is at least 1/eps(Float32), where σ_tot nearly cancels.
 _float32_max_order(::Type{<:XC}) = 0
+# An XC of lda_x, b88_x, lda_c_vwn_rpa and lyp_c, in this order (`b3lyp`), is evaluated in Float32
+# to order 1. Measured for b3lyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl`
+# (`run b3lyp`) with the per-entry bounds: at orders 0 and 1 every entry is within its bound (at most
+# 0.37 of it) and every bound is below 1 relative (at most 5.9e5 eps(Float32)), over 14179 and 12899
+# restricted and 475976 and 426060 polarized points. At order 2 the entry v2sigma2 at
+# (1e-14, 4.038968e-28) is Inf in pure Float32: b88_x's term is 4.10e38, beyond floatmax(Float32),
+# while the weighted sum is 2.95e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26,
+# −3.0233635e-27, 3.5361475e-28)) likewise (exact 3.14e38).
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Real, B88Exchange}, Tuple{Real, VWNRPACorrelation}, Tuple{Real, LYPCorrelation}}}}) = 1
 
+# The inputs of an XC are checked term by term. An XC of LDA terms alone takes ρ alone; an XC term
+# is checked through its terms, at the inputs of the outer XC.
 function _check_inputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
-    foreach(t -> _check_inputs(t[2], k, x...), xc.terms)
+    _check_arity(xc, x...)
+    _check_terms(xc.terms, k, x...)
     return nothing
 end
-@inline _inputs_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_ok(xc.terms, k, x...)
+function _check_arity(xc::XC, x::Vararg{Any, N}) where {N}
+    N == 2 && !_any_gga(xc.terms) && _throw_input("xc: an XC of LDA terms takes ρ alone")
+    return nothing
+end
+function _check_terms(terms::Tuple, k::Val, x::Vararg{Any, N}) where {N}
+    foreach(t -> _check_term(t[2], k, x...), terms)
+    return nothing
+end
+_check_term(f, k::Val, x::Vararg{Any, N}) where {N} = _check_inputs(f, k, x...)
+_check_term(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _check_terms(xc.terms, k, x...)
+@inline _inputs_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = ((N == 1) | _any_gga(xc.terms)) & _terms_ok(xc.terms, k, x...)
 @inline _terms_ok(::Tuple{}, k, x::Vararg{Any, N}) where {N} = true
-@inline _terms_ok(terms::Tuple, k, x::Vararg{Any, N}) where {N} = _inputs_ok(terms[1][2], k, x...) & _terms_ok(Base.tail(terms), k, x...)
+@inline _terms_ok(terms::Tuple, k, x::Vararg{Any, N}) where {N} = _term_ok(terms[1][2], k, x...) & _terms_ok(Base.tail(terms), k, x...)
+@inline _term_ok(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_ok(f, k, x...)
+@inline _term_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_ok(xc.terms, k, x...)
+
+# An LDA term of a GGA sum, given (ρ, σ), is checked at ρ alone.
+_check_inputs(f::AbstractLDA, k::Val, ρ::Real, ::Real) = _check_inputs(f, k, ρ)
+_check_inputs(f::AbstractLDA, k::Val, ρ::NTuple{2, Real}, ::NTuple{3, Real}) = _check_inputs(f, k, ρ)
+@inline _inputs_ok(f::AbstractLDA, k::Val, ρ::Real, ::Real) = _inputs_ok(f, k, ρ)
+@inline _inputs_ok(f::AbstractLDA, k::Val, ρ::NTuple{2, Real}, ::NTuple{3, Real}) = _inputs_ok(f, k, ρ)
+
+# The inputs at which a term is evaluated: an LDA given (ρ, σ) takes ρ alone.
+@inline _term_inputs(f, x::Vararg{Any, N}) where {N} = x
+@inline _term_inputs(::AbstractLDA, ρ, σ) = (ρ,)
+
+# The outputs `r` of a term evaluated at `_term_inputs(f, x...)` in the layout of the inputs x: an
+# LDA's outputs given (ρ, σ) in the GGA layout (`_lda_in_gga`), any other unchanged.
+@inline _in_layout(f, k::Val, r, x::Vararg{Any, N}) where {N} = r
+@inline _in_layout(::AbstractLDA, k::Val, r, ρ::Real, σ::Real) = _lda_in_gga(k, Val(1), r)
+@inline _in_layout(::AbstractLDA, k::Val, r, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _lda_in_gga(k, Val(2), r)
+
+"""
+    _lda_in_gga(Val(K), Val(nρ), r)
+
+The outputs `r` of an LDA to order `K` with nρ density variables (1 restricted, 2 polarized) in the
+field layout of a GGA's outputs (`_outputs`, with one σ variable restricted and three polarized):
+each field without a σ derivative is the field of `r` of the same name, and each field with b ≥ 1 σ
+derivatives is an exact zero of its shape (a number, or a tuple over the density multisets of size
+a and the σ multisets of size b).
+"""
+@generated function _lda_in_gga(::Val{K}, ::Val{nρ}, r::NamedTuple{names}) where {K, nρ, names}
+    nσ = nρ == 1 ? 1 : 3
+    nsets(n, m) = binomial(n + m - 1, m)
+    length(names) == K + 1 || error("PureXC: $(length(names)) LDA fields for order $K")
+    fields = Symbol[:e]
+    vals = Any[:(r.e)]
+    z = :(zero(typeof(r.e)))
+    for j in 1:K, a in j:-1:0
+        b = j - a
+        name = Symbol("v", j > 1 ? j : "", a > 0 ? "rho" : "", a > 1 ? a : "", b > 0 ? "sigma" : "", b > 1 ? b : "")
+        push!(fields, name)
+        if b == 0
+            name in names || error("PureXC: the LDA outputs have no field $name")
+            push!(vals, :(r.$name))
+        else
+            push!(vals, nρ == 1 ? z : Expr(:tuple, ntuple(_ -> z, nsets(nρ, a) * nsets(nσ, b))...))
+        end
+    end
+    return :(NamedTuple{$(Tuple(fields))}($(Expr(:tuple, vals...))))
+end
 
 # Σ wᵢ·rᵢ over the NamedTuples rᵢ of the terms, field by field.
 @generated function _weighted(w::Real, r::NamedTuple{names}) where {names}
@@ -80,7 +207,7 @@ _plus(x::Tuple, y::Tuple) = ntuple(i -> x[i] + y[i], Val(length(x)))
     head = _weighted(terms[1][1], _term_outputs(ev, terms[1][2], k, x...))
     return _sum(head, _term_sum(ev, Base.tail(terms), k, x...))
 end
-@inline _term_outputs(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N} = ev(f, k, x...)
+@inline _term_outputs(ev::E, f, k::Val, x::Vararg{Any, N}) where {E, N} = _in_layout(f, k, ev(f, k, _term_inputs(f, x...)...), x...)
 _term_outputs(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {E, N} = _throw_taylor_parameter()
 # An XC term is its own weighted sum, not rounded: `_terms_in` has already converted its terms to
 # the evaluation type of the outer XC, so the outputs are rounded once, by the outer XC.
@@ -90,12 +217,15 @@ _term_outputs(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) wh
 # The terms in the evaluation type S of the XC: unchanged where S is the result type R, each
 # in S otherwise (`_functional_in`: Float64 for a Float32 XC above `_float32_max_order`, through
 # `_widened`).
+# An XC with a `Taylor` term, weight or `exx` is refused (`_has_taylor`, a function of the type).
 @inline function _xc_derivatives_unchecked(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
+    _has_taylor(xc) && _throw_taylor_parameter()
     R = _result_type(xc, x...)
     return _outputs_in(R, _term_sum(_evaluate_unrounded, _terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...))
 end
 
 @inline function _xc_derivatives_default(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
+    _has_taylor(xc) && _throw_taylor_parameter()
     R = _result_type(xc, x...)
     r, raised = _term_sum_default(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, x...)
     return _outputs_in(R, r), raised
@@ -112,7 +242,10 @@ end
     s, rest = _term_sum_default(Base.tail(terms), k, x...)
     return _sum(_weighted(terms[1][1], r), s), raised | rest
 end
-@inline _term_outputs_default(f, k::Val, x::Vararg{Any, N}) where {N} = _evaluate_unrounded_default(f, k, x...)
+@inline function _term_outputs_default(f, k::Val, x::Vararg{Any, N}) where {N}
+    r, raised = _evaluate_unrounded_default(f, k, _term_inputs(f, x...)...)
+    return _in_layout(f, k, r, x...), raised
+end
 _term_outputs_default(::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) where {N} = _throw_taylor_parameter()
 @inline _term_outputs_default(xc::XC, k::Val, x::Vararg{Any, N}) where {N} =
     _has_taylor(xc) ? _throw_taylor_parameter() : _term_sum_default(xc.terms, k, x...)
@@ -135,23 +268,33 @@ function xc_derivatives(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     return _xc_derivatives_unchecked(xc, k, x...)
 end
 
-# An XC with a term whose number type is a `Taylor`, directly or inside an XC term (its own number
-# type is then that `Taylor` or, mixed with plain terms, `Real`): Σ wᵢ·eᵢ over the energy densities
-# of the terms, each a `Taylor` in the parameters of its own term or a plain value. A weight scales
-# a `Taylor` in its coefficient type, which `*` converts it to. Every other XC sums its terms as
-# `xc_derivatives` does, which refuses an XC term with a `Taylor`-typed term as it refuses that term.
+# An XC with a `Taylor` term (directly or inside an XC term), weight or `exx` (`_has_taylor`):
+# Σ wᵢ·eᵢ over the energy densities of the terms, each a `Taylor` in the parameters of its own term
+# or weight, or a plain value, an LDA term at ρ alone. A plain weight scales a `Taylor` in its
+# coefficient type, which `*` converts it to. Every other XC sums its terms as `xc_derivatives`
+# does.
 function energy_density(xc::XC, x::Vararg{Any, N}) where {N}
-    any(_taylor_term, xc.terms) || return xc_derivatives(xc, Val(0), x...).e
+    _has_taylor(xc) || return xc_derivatives(xc, Val(0), x...).e
+    _check_arity(xc, x...)
     return _term_energy(xc.terms, x...)
 end
-_taylor_term(t::Tuple) = _has_taylor(t[2])
+_taylor_term(t::Tuple) = _has_taylor(t[2]) | (t[1] isa Taylor)
 _has_taylor(f) = f isa AbstractFunctional{<:Taylor}
-_has_taylor(xc::XC) = any(_taylor_term, xc.terms)
-_term_energy(terms::Tuple{Any}, x::Vararg{Any, N}) where {N} = _scale_energy(terms[1][1], energy_density(terms[1][2], x...))
+_has_taylor(xc::XC) = any(_taylor_term, xc.terms) | (xc.exx isa Taylor)
+_term_energy(terms::Tuple{Any}, x::Vararg{Any, N}) where {N} = _scale_energy(terms[1][1], _term_energy_density(terms[1][2], x...))
 _term_energy(terms::Tuple, x::Vararg{Any, N}) where {N} =
     _term_energy((terms[1],), x...) + _term_energy(Base.tail(terms), x...)
+# The energy density of a term at the inputs of the outer XC: an XC term through its own terms.
+_term_energy_density(f, x::Vararg{Any, N}) where {N} = energy_density(f, _term_inputs(f, x...)...)
+function _term_energy_density(xc::XC, x::Vararg{Any, N}) where {N}
+    _has_taylor(xc) && return _term_energy(xc.terms, x...)
+    _check_terms(xc.terms, Val(0), x...)
+    return _xc_derivatives_unchecked(xc, Val(0), x...).e
+end
 _scale_energy(w, e::Real) = _scale(w, e)
 _scale_energy(w, e::Taylor) = e * w
+_scale_energy(w::Taylor, e::Real) = w * e
+_scale_energy(w::Taylor, e::Taylor) = e * w
 
 """
     zk(e, ρ)
