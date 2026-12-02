@@ -2,7 +2,7 @@
 
 `oracle-def2-svp-jkfit.gbs` is the file `basis_sets/def2-svp-jkfit.gbs` of the
 repository https://github.com/boleklolek/quantum_engine at commit
-4a78a1d235688c5af10ccd94be75d7292073ff8d, copied byte for byte under a new
+be9ed6baac193ca15f1fc5faeafd7db4eb44d984, copied byte for byte under a new
 name. It is the oracle's test placeholder, not a published basis set: its
 first line reads `# def2-SVP-JKFIT auxiliary basis (simplified for testing)`,
 and it holds H, C, N and O only. The oracle reads it as its default auxiliary
