@@ -31,12 +31,12 @@ end
     @test !isnothing(Base.get_extension(QuantumEngine, :QuantumEngineYAMLExt))
 end
 
-@testitem "yaml: tests/si.yaml" setup = [Fixtures] begin
+@testitem "yaml: tests/fixtures/si.yaml" setup = [Fixtures] begin
     using QuantumEngine, YAML
     using QuantumEngine.Input: Bands
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using StaticArrays: SMatrix
-    text = Fixtures.oracle_input("tests/si.yaml")
+    text = Fixtures.oracle_input("tests/fixtures/si.yaml")
     for lenient in (false, true)
         p = parse_yaml(text; source = "si.yaml", lenient)
         i = p.input

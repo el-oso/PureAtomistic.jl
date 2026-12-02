@@ -6,7 +6,7 @@
 #   lenient_message    a substring of the lenient error message (lenient = "error")
 #   lenient_warnings   the sorted case names of the lenient warnings (lenient = "ok")
 #
-# Each row is read from the oracle (`quantum_engine` at 4a78a1d), with the lines of its source
+# Each row is read from the oracle (`quantum_engine` at be9ed6b), with the lines of its source
 # cited in the row's reason. `parser.rs` is its `src/input/parser.rs`, `molecule.rs` its
 # `src/io/molecule.rs`, `vdw.rs` its `src/dft/vdw.rs`, and `yaml.rs`, `scanner.rs` and
 # `yaml_parser.rs` the files `src/yaml.rs`, `src/scanner.rs` and `src/parser.rs` of yaml-rust2
@@ -373,6 +373,17 @@ strict_message = "xyz: the file has 5 frames; an input geometry needs exactly on
 lenient = "ok"
 lenient_warnings = ["xyz_frames"]
 
+["examples/legacy_inputs/test_h2_dimer.yaml"]
+# `.inp` text in a `.yaml` file (parser.rs:22-23). yaml-rust2 reads lines 2-14 as one plain
+# scalar (scanner.rs:2175 ends it only at a `#` or a document indicator, and the only `#` is on
+# line 1); indexing a scalar gives a bad value (yaml.rs:688-701), so no key is read and the
+# input has no atoms (parser.rs:1006-1012). The oracle run prints `No atoms found in input
+# geometry.` and exits 1.
+strict = "error"
+strict_message = "top-level YAML document is not a mapping; this file looks like .inp syntax"
+lenient = "error"
+lenient_message = "no atoms: the input has no geometry block"
+
 ["examples/legacy_inputs/test_mp2.inp"]
 # run_mode single_point (parser.rs:61-65), method mp2 (:1128), basis, charge, multiplicity
 # (:270-279, 377-382); a geometry block closed by `end`.
@@ -495,7 +506,7 @@ strict_message = "dft: unknown key"
 lenient = "error"
 lenient_message = "no atoms: the input has no geometry block"
 
-["tests/argon_vdw.in"]
+["tests/fixtures/argon_vdw.in"]
 # The geometry block of line 5 has no `end`. `vdw_kernel VV10` (line 9) is matched as its keyword
 # before the block-line branch (parser.rs:286-288, 563) and stores a kernel vdw.rs:22-24 names;
 # the block stays open to the end of the file.
@@ -504,7 +515,7 @@ strict_message = "argon_vdw.in:9: `vdw_kernel` inside the geometry block opened 
 lenient = "ok"
 lenient_warnings = ["block_keyword", "unclosed_block"]
 
-["tests/h2o.in"]
+["tests/fixtures/h2o.in"]
 # The geometry block of line 5 has no `end`. `charge 0` (line 10) and `multiplicity 1` (line 11)
 # are matched as their keywords before the block-line branch (parser.rs:270-279, 563); the block
 # stays open to the end of the file.
@@ -513,7 +524,7 @@ strict_message = "h2o.in:10: `charge` inside the geometry block opened at line 5
 lenient = "ok"
 lenient_warnings = ["block_keyword", "block_keyword", "unclosed_block"]
 
-["tests/h2o_dimer_bsse.inp"]
+["tests/fixtures/h2o_dimer_bsse.inp"]
 # title (parser.rs:84-88), method rhf, basis, run_mode bsse (:61-73); a geometry block closed by
 # `end`; `fragments 0,1,2 ; 3,4,5` gives two fragments on its line, which closes the fragments
 # block (:289-306); `nbo true` (:158-160).
@@ -521,14 +532,14 @@ strict = "ok"
 lenient = "ok"
 lenient_warnings = []
 
-["tests/h2o_nbo.inp"]
+["tests/fixtures/h2o_nbo.inp"]
 # title (parser.rs:84-88), method rhf, basis, `run nbo` (:61-74); a geometry block closed by
 # `end`.
 strict = "ok"
 lenient = "ok"
 lenient_warnings = []
 
-["tests/h2o_vdw.in"]
+["tests/fixtures/h2o_vdw.in"]
 # The geometry block of line 5 has no `end`. `vdw_kernel VV10` (line 13) is matched as its
 # keyword before the block-line branch (parser.rs:286-288, 563) and stores a kernel vdw.rs:22-24
 # names; the block stays open to the end of the file.
@@ -537,7 +548,7 @@ strict_message = "h2o_vdw.in:13: `vdw_kernel` inside the geometry block opened a
 lenient = "ok"
 lenient_warnings = ["block_keyword", "unclosed_block"]
 
-["tests/h2o_vdw_d2.in"]
+["tests/fixtures/h2o_vdw_d2.in"]
 # The geometry block of line 5 has no `end`. `vdw_kernel Grimme-D2` (line 13) is matched as its
 # keyword before the block-line branch (parser.rs:286-288, 563) and stores a kernel vdw.rs:22-23
 # names; the block stays open to the end of the file.
@@ -546,7 +557,7 @@ strict_message = "h2o_vdw_d2.in:13: `vdw_kernel` inside the geometry block opene
 lenient = "ok"
 lenient_warnings = ["block_keyword", "unclosed_block"]
 
-["tests/o2_hubbard.in"]
+["tests/fixtures/o2_hubbard.in"]
 # The geometry block (line 6) has no `end`. `hubbard` on line 10 ends it (parser.rs:280-285
 # clears the geometry block) and opens the hubbard block, which `end` closes (parser.rs:369-376).
 # Warnings (case, line): (:block_keyword, 10), (:unclosed_block, 10).
@@ -555,7 +566,7 @@ strict_message = "o2_hubbard.in:10: `hubbard` inside the geometry block opened a
 lenient = "ok"
 lenient_warnings = ["block_keyword", "unclosed_block"]
 
-["tests/si.yaml"]
+["tests/fixtures/si.yaml"]
 # yaml-rust2 reads a mapping, and every key is read: title (parser.rs:713), lattice (:787-799),
 # atoms (:1006-1010), pw_cutoff (:782-784), k_grid (:821-837), k_path (:840-847), mode bands
 # (:684-708), max_iterations (:741), scf_convergence (:742; `1e-6` resolves to a real,
@@ -564,7 +575,7 @@ strict = "ok"
 lenient = "ok"
 lenient_warnings = []
 
-["tests/stress_dimer_bsse.in"]
+["tests/fixtures/stress_dimer_bsse.in"]
 # title (parser.rs:84-88), method b3lyp (:1143), basis, run_mode counterpoise (:61-73); a
 # geometry block closed by `end`; a fragments block (:289-306) whose line `0,1,2 ; 3,4,5` is read
 # at :568-575, closed by `end`; `dispersion true` (:143-145), verbosity (:255-257).
@@ -572,7 +583,7 @@ strict = "ok"
 lenient = "ok"
 lenient_warnings = []
 
-["tests/stress_h2o_complex.in"]
+["tests/fixtures/stress_h2o_complex.in"]
 # `hubbard O:5.0` (line 12) opens a hubbard block that no `end` closes (parser.rs:280-285).
 # Lines 13-17 are keywords, which the oracle matches before the block line (parser.rs:56-563):
 # `vdw_kernel pbe-vdw` stores a word no kernel matches (parser.rs:286-288), and the others set
@@ -587,7 +598,7 @@ lenient_warnings = [
     "hubbard_inline_argument", "unclosed_block", "unknown_value",
 ]
 
-["tests/stress_methane_nbo.in"]
+["tests/fixtures/stress_methane_nbo.in"]
 # title (parser.rs:84-88), method pbe0 (:1142), basis, run_mode single_point (:61-65); a geometry
 # block closed by `end`; `nbo true` (:158-160), `vdw_kernel b97x-d` (:286-288, a kernel
 # vdw.rs:22-23 names), verbosity (:255-257).
