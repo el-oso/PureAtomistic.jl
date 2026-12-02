@@ -16,7 +16,7 @@ using StaticArrays: SVector
 # the `.inp` parser; then the structured readers and the YAML extension; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
-# lookup; then the molecular basis.
+# lookup; then the molecular basis; then the Boys function of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -604,5 +604,27 @@ function run_workload()
         end
     end
     rm(gdir; recursive = true)
+    # The Boys function in Float64 and Float32, below and above BOYS_T_LARGE; then one input of each
+    # error, including the method for other number types.
+    for t in (2.5, 40.0)
+        boys!(zeros(17), 16, t)
+        boys!(zeros(Float32, 17), 16, Float32(t))
+        boys(16, t)
+        boys(16, Float32(t))
+    end
+    for (F, n, t) in ((zeros(30), 23, 1.0), (zeros(3), -1, 1.0), (zeros(3), 2, -1.0), (zeros(4), 8, 1.0))
+        try
+            boys!(F, n, t)
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        end
+    end
+    for (F, t) in ((zeros(BigFloat, 3), big(1.0)), (zeros(3), 1.0f0))
+        try
+            boys!(F, 2, t)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
     return take!(io)
 end

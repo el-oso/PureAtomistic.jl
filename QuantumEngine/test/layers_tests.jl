@@ -9,13 +9,14 @@
     QE = QuantumEngine
     Base.get_extension(QE, :QuantumEngineYAMLExt) === nothing || error("the YAML extension is loaded")
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
         QE.IO => (QE.System, QE.Units, QE.Errors),
         QE.Input => (QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Basis => (QE.IO, QE.System, QE.Units, QE.Errors),
+        QE.Integrals => (),
     )
     println("LAYERS OK")
     """
@@ -33,7 +34,7 @@ end
 @testitem "submodules read only each other's public names" tags = [:checks] begin
     using ExplicitImports
     QE = QuantumEngine
-    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis)
+    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals)
         @test isnothing(
             check_all_qualified_accesses_are_public(
                 M, pathof(QE); from = (QE,), allow_internal_accesses = false
@@ -49,7 +50,7 @@ end
     using StrictModeTest
     include(joinpath(pkgdir(QuantumEngine), "test", "strict", "workload.jl"))
     run_workload()
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, Base.get_extension(QuantumEngine, :QuantumEngineYAMLExt))
+    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, Base.get_extension(QuantumEngine, :QuantumEngineYAMLExt))
         @test length(test_calls(M)) > 0
     end
 end
@@ -66,7 +67,7 @@ end
         Atom("O@", T[0, 0, 2])
     end
     run_workload()
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, Base.get_extension(QuantumEngine, :QuantumEngineYAMLExt))
+    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, Base.get_extension(QuantumEngine, :QuantumEngineYAMLExt))
         @test isempty(test_exemptions(M))
     end
     @test all(e -> !isempty(e.reason), StrictMode.exemptions())

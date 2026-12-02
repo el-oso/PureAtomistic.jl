@@ -93,3 +93,26 @@ file = "src/basis/build.jl"
 find = 'offset += ncart(spec.l)'
 replace = 'offset += spec.l + 1'
 expect = "gbs: 6-31g water shells"
+
+# The Boys function.
+
+[[mutation]]
+name = "boys-taylor-sign"
+file = "src/integrals/boys.jl"
+find = 'f = row[n + k + 1] - (δ / (k + 1)) * f'
+replace = 'f = row[n + k + 1] + (δ / (k + 1)) * f'
+expect = "boys: values against BigFloat"
+
+[[mutation]]
+name = "boys-downward-2t"
+file = "src/integrals/boys.jl"
+find = '(2x * f + e)'
+replace = '(x * f + e)'
+expect = "boys: values against BigFloat"
+
+[[mutation]]
+name = "boys-upward-2m-minus-1"
+file = "src/integrals/boys.jl"
+find = '((2m - 1) * f - e)'
+replace = '((2m + 1) * f - e)'
+expect = "boys: values against BigFloat"
