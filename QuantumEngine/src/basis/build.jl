@@ -47,12 +47,23 @@ function build_basis(
         if lowercase(strip(name)) == "def2-svp-jkfit"
             log_print(
                 logger, Normal,
-                "basis " * name * ": the oracle's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit",
+                _basis_note(name, "the oracle's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit"),
             )
         end
-        log_print(logger, Normal, "basis " * name * ": " * file)
+        log_print(logger, Normal, _basis_note(name, file))
     end
     return bs
+end
+
+# `basis <name>: <text>`, written with `write` calls: `*` on a `SubString` name indexes a tuple at
+# run time, which boxes.
+function _basis_note(name::AbstractString, text::AbstractString)
+    io = IOBuffer()
+    write(io, "basis ")
+    write(io, name)
+    write(io, ": ")
+    write(io, text)
+    return String(take!(io))
 end
 
 # The molecular basis of `mol` from `data`, the elements `parse_gbs` read from `file`, in `T`, with
