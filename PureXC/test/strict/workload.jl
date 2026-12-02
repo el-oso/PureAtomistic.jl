@@ -65,6 +65,8 @@ function run_workload()
         strict_workload(T)
         PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
         XC(((1, pbe_x(T)), (1, pbe_c(T))))
+        # A mixed-family XC with an exact-exchange fraction.
+        b3lyp(T)
         # An XC with an XC term, Float32 above its `_float32_max_order` included.
         nested = XC(((1, pbe(T)), (1, pbe_x(T))))
         restricted, polarized = point_inputs(T)
@@ -95,6 +97,12 @@ function run_workload()
     nested = XC(((2, xc), (1, pbe_c())))
     energy_density(nested, 0.3, 0.02)
     energy_density(nested, (0.3, 0.1), (0.02, 0.005, 0.01))
+    # A series variable as a weight and as the exact-exchange fraction.
+    w = variable(Val(1), Val(1), Val(1), 0.5)
+    xw = XC(((w, pbe_x()), (1, pbe_c())))
+    energy_density(xw, 0.3, 0.02)
+    energy_density(xw, (0.3, 0.1), (0.02, 0.005, 0.01))
+    XC(((1, pbe_x()), (0.5, lda_x())); exx = w)
     return nothing
 end
 
