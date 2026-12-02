@@ -827,39 +827,60 @@ replace = 'X = x * (x - b) + c'
 expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 
 [[mutation]]
-name = "vwn-G-atan-argument"
+name = "vwn-G-prime-sign"
 file = "src/lda/vwn.jl"
-find = 't = fast_atan(Q / (2x + b))'
-replace = 't = fast_atan(Q / (2x - b))'
+find = 'r = (c * inv(t) - b * x₀ * inv(t - x₀))'
+replace = 'r = (c * inv(t) + b * x₀ * inv(t - x₀))'
+expect = "reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-G-coefficient-factor"
+file = "src/lda/vwn.jl"
+find = '2A * coefficient(r, (k - 1,)) / k'
+replace = 'A * coefficient(r, (k - 1,)) / k'
+expect = "reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-G-rational-c"
+file = "src/lda/vwn.jl"
+find = '-4c * x * u'
+replace = '-2c * x * u'
 expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 
 [[mutation]]
-name = "vwn-G-first-log"
+name = "vwn-G-rational-b"
 file = "src/lda/vwn.jl"
-find = 'l1 = -fast_log1p((b * x + c) / (x * x))'
-replace = 'l1 = -fast_log1p((b * x + c) / x)'
+find = '4b * x₀ * d * v'
+replace = '4b * x₀ * x * v'
 expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
 
 [[mutation]]
-name = "vwn-G-second-log"
+name = "vwn-G-atan-series-sign"
 file = "src/lda/vwn.jl"
-find = '((-2x₀ - b) * x + (x₀ * x₀ - c))'
-replace = '((-2x₀ + b) * x + (x₀ * x₀ - c))'
-expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+find = '_vwn_odd_series(y * y, -1)'
+replace = '_vwn_odd_series(y * y, 1)'
+expect = "VWN series kernels agree with BigFloat"
 
 [[mutation]]
-name = "vwn-G-second-atan"
+name = "vwn-G-series-select"
 file = "src/lda/vwn.jl"
-find = '2(b + 2x₀) / Q'
-replace = '2(b + x₀) / Q'
-expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+find = 'ifelse(z <= _vwn_series_cut(typeof(z)), series, direct)'
+replace = 'ifelse(z >= _vwn_series_cut(typeof(z)), series, direct)'
+expect = "reference values of the VWN functionals"
 
 [[mutation]]
-name = "vwn-G-first-atan"
+name = "vwn-G-series-terms"
 file = "src/lda/vwn.jl"
-find = 'l1 + 2b / Q * t'
-replace = 'l1 + b / Q * t'
-expect = "reference values of the VWN functionals|VWN spin-stiffness fit"
+find = 'const _VWN_SERIES_TERMS = 8'
+replace = 'const _VWN_SERIES_TERMS = 6'
+expect = "VWN series kernels agree with BigFloat"
+
+[[mutation]]
+name = "vwn-rpa-Q-over-b-check"
+file = "src/lda/vwn.jl"
+find = 's[5] <= cut * s[3]'
+replace = 's[5] <= 10cut * s[3]'
+expect = "VWN-RPA sets with a large Q/b are refused"
 
 [[mutation]]
 name = "vwn-stiffness-term"
