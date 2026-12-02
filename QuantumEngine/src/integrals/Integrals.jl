@@ -6,9 +6,10 @@ evaluated from a table of `F_m(i/16)` by Taylor expansion below `BOYS_T_LARGE` a
 recurrence from `½√(π/t)` above it, for orders up to `BOYS_M_MAX`; the Hermite expansion
 coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `hermite_R!`,
 packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
-`pair_index`; and the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
-`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`. The submodule
-`Special` holds `erf` and `erfc`.
+`pair_index`; the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
+`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; and the property
+matrices `dipole`, `angular_momentum` and `esp_matrix`. The submodule `Special` holds `erf` and
+`erfc`.
 """
 module Integrals
 
@@ -24,12 +25,14 @@ include("hermite.jl")
 include("hermite_r.jl")
 include("pairs.jl")
 include("one_electron.jl")
+include("properties.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
 export hermite_index, hermite_R_length, hermite_R!
 export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attraction, nuclear_attraction!
 export core_hamiltonian
+export dipole, angular_momentum, esp_matrix
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,

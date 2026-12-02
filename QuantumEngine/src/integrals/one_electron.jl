@@ -105,26 +105,33 @@ function _fill_E!(ws::OneElectronWorkspace{T}, la::Int, lb::Int, α::T, β::T, A
     return ws
 end
 
-# Runs `kernel!(ws, sa, sb, α, β, p, Kab, AB, args...)` for each primitive pair of each shell pair
-# `(i, j)`, `i ≥ j`, accumulating into `ws.block`, and stores each block. `AB = A − B` and `Kab` is
-# `exp(−αβ/p · |AB|²) c_α c_β primitive_norm(α, l_i, 0, 0) primitive_norm(β, l_j, 0, 0)`.
-function _one_electron!(kernel!::K, M::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, args...) where {K, T}
+# Runs `kernel!(ws, sa, sb, α, β, p, Kab, AB, args...)` for each primitive pair of the shells `sa`
+# (on `A`) and `sb` (on `B`). `AB = A − B` and `Kab` is
+# `exp(−αβ/p · |AB|²) c_α c_β primitive_norm(α, l_a, 0, 0) primitive_norm(β, l_b, 0, 0)`.
+function _primitive_pairs!(kernel!::K, ws::OneElectronWorkspace{T}, sa, sb, args::Vararg{Any, N}) where {K, T, N}
+    AB = sa.center - sb.center
+    R2 = AB[1] * AB[1] + AB[2] * AB[2] + AB[3] * AB[3]
+    for pa in eachindex(sa.exponents)
+        α = sa.exponents[pa]
+        wa = sa.coefficients[pa] * primitive_norm(α, sa.l, 0, 0)
+        for pb in eachindex(sb.exponents)
+            β = sb.exponents[pb]
+            p = α + β
+            Kab = exp(-(α * β / p) * R2) * wa * sb.coefficients[pb] * primitive_norm(β, sb.l, 0, 0)
+            kernel!(ws, sa, sb, α, β, p, Kab, AB, args...)
+        end
+    end
+    return ws
+end
+
+# Runs the kernel over the primitive pairs of each shell pair `(i, j)`, `i ≥ j`, accumulating into
+# `ws.block`, and stores each block.
+function _one_electron!(kernel!::K, M::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, args::Vararg{Any, N}) where {K, T, N}
     shells = bs.shells
     for (i, j) in shell_pairs(bs)
         sa, sb = shells[i], shells[j]
         fill!(view(ws.block, 1:ncart(sa.l), 1:ncart(sb.l)), zero(T))
-        AB = sa.center - sb.center
-        R2 = AB[1] * AB[1] + AB[2] * AB[2] + AB[3] * AB[3]
-        for pa in eachindex(sa.exponents)
-            α = sa.exponents[pa]
-            wa = sa.coefficients[pa] * primitive_norm(α, sa.l, 0, 0)
-            for pb in eachindex(sb.exponents)
-                β = sb.exponents[pb]
-                p = α + β
-                Kab = exp(-(α * β / p) * R2) * wa * sb.coefficients[pb] * primitive_norm(β, sb.l, 0, 0)
-                kernel!(ws, sa, sb, α, β, p, Kab, AB, args...)
-            end
-        end
+        _primitive_pairs!(kernel!, ws, sa, sb, args...)
         _store_block!(M, ws, sa, sb, i == j)
     end
     return M
@@ -186,6 +193,13 @@ function _nuclear_kernel!(ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::
     for c in mol.point_charges
         _add_center!(ws, L, nL, p, P, SVector{3, T}(c.position), T(c.charge))
     end
+    return _contract_W!(ws, la, lb, α, β, p, Kab, AB)
+end
+
+# Adds `Kab · 2π/p · Σ_{tuv} E^x_t E^y_u E^z_v W_{tuv}` to `ws.block` for each component pair of
+# the angular momenta `(la, lb)`, with the summed Hermite Coulomb table `W = ws.W`.
+function _contract_W!(ws::OneElectronWorkspace{T}, la::Int, lb::Int, α::T, β::T, p::T, Kab::T, AB) where {T}
+    W = ws.W
     _fill_E!(ws, la, lb, α, β, AB)
     Ex, Ey, Ez = _etab(ws, la, lb, 1), _etab(ws, la, lb, 2), _etab(ws, la, lb, 3)
     pref = Kab * 2 * T(π) / p
