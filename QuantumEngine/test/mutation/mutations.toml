@@ -150,3 +150,19 @@ file = "src/integrals/hermite_r.jl"
 find = 't * R[b + j]'
 replace = '(t + 1) * R[b + j]'
 expect = "hermite R: closed form"
+
+# The one-electron integrals.
+
+[[mutation]]
+name = "kinetic-2b2-sign"
+file = "src/integrals/one_electron.jl"
+find = '- 2 * b * b * E[i + 1, j + 3, 1]'
+replace = '+ 2 * b * b * E[i + 1, j + 3, 1]'
+expect = "one-electron: s-s closed forms"
+
+[[mutation]]
+name = "nuclear-skip-point-charges"
+file = "src/integrals/one_electron.jl"
+find = 'for c in mol.point_charges'
+replace = 'for c in empty(mol.point_charges)'
+expect = "one-electron: ghosts and point charges"
