@@ -876,6 +876,48 @@ replace = 'const _VWN_SERIES_TERMS = 6'
 expect = "VWN series kernels agree with BigFloat"
 
 [[mutation]]
+name = "vwn-hp-halved-weight"
+file = "src/lda/vwn.jl"
+find = 'm + 8s, direct)'
+replace = 'm + 4s, direct)'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
+name = "vwn-hp-halving-term"
+file = "src/lda/vwn.jl"
+find = '2 * (t2 * (t3 * t3))'
+replace = '(t2 * (t3 * t3))'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
+name = "vwn-hp-halving-root"
+file = "src/lda/vwn.jl"
+find = 'a2, b2 = fast_sqrt(a1), fast_sqrt(x)'
+replace = 'a2, b2 = fast_sqrt(a1), x'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
+name = "vwn-hp-series-argument"
+file = "src/lda/vwn.jl"
+find = '_atanh_excess(ifelse(small, p, t3))'
+replace = '_atanh_excess(ifelse(small, t3, p))'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
+name = "vwn-hp-direct-only"
+file = "src/lda/vwn.jl"
+find = 'ifelse((t3 <= cut) & (p <= _VWN_HALVED_MAX), m + 8s, direct)'
+replace = 'ifelse(false, m + 8s, direct)'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
+name = "vwn-hp-halved-max"
+file = "src/lda/vwn.jl"
+find = 'const _VWN_HALVED_MAX = 0.68'
+replace = 'const _VWN_HALVED_MAX = 0.2'
+expect = "VWN h\\(p\\) above the series cut"
+
+[[mutation]]
 name = "vwn-rpa-Q-over-b-check"
 file = "src/lda/vwn.jl"
 find = 's[5] <= cut * s[3]'
