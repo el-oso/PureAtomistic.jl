@@ -32,7 +32,10 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
+      # QuantumEngine runs its :checks gate items only when this is set.
       - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_CHECKS: '1'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
@@ -141,6 +144,8 @@ jobs:
         with:
           project: ${{ matrix.package }}
       - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_CHECKS: '1'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'

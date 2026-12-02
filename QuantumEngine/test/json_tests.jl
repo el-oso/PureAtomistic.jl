@@ -658,7 +658,7 @@ end
 
 # `parse_structured` on a tree built from `Node` constructors, and `parse_json` on text, are
 # type-stable and box nothing in both modes.
-@testitem "json: parse_json passes the StrictMode checks" begin
+@testitem "json: parse_json passes the StrictMode checks" tags = [:checks] begin
     using QuantumEngine, StrictMode, StrictModeTest
     using QuantumEngine.Input: Node, parse_structured
     StrictMode.assert_enabled()
