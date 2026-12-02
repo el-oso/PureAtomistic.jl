@@ -8,15 +8,18 @@ coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `herm
 packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
 `pair_index`; the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
 `core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; the property
-matrices `dipole`, `angular_momentum` and `esp_matrix`; and the McMurchie–Davidson
+matrices `dipole`, `angular_momentum` and `esp_matrix`; the McMurchie–Davidson
 electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
-`ERIWorkspace` and Schwarz bounds `schwarz_bounds`. The submodule `Special` holds `erf` and
+`ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
+exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
+of `AbstractIntegralEngine`. The submodule `Special` holds `erf` and
 `erfc`.
 """
 module Integrals
 
 using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
+using TypeContracts: @contract, @verify, Self
 using ..Basis: BasisSet, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
 using ..System: Atom, Molecule
 
@@ -29,6 +32,7 @@ include("pairs.jl")
 include("one_electron.jl")
 include("properties.jl")
 include("eri.jl")
+include("jk.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -37,6 +41,7 @@ export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attra
 export core_hamiltonian
 export dipole, angular_momentum, esp_matrix
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
+export JKWorkspace, jk!, coulomb!, exchange!
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,
@@ -70,6 +75,20 @@ public Special
     (Array{Float64, 4}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, Int, Int, Int, Int),
     (Array{Float32, 4}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, Int, Int, Int, Int),
 ] eri_shell_quartet!
+@strict_function signatures = [
+    (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Tuple{Matrix{Float64}}),
+    (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, NTuple{2, Matrix{Float64}}),
+    (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Tuple{Matrix{Float32}}),
+    (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, NTuple{2, Matrix{Float32}}),
+] jk!
+@strict_function signatures = [
+    (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),
+    (Matrix{Float32}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Matrix{Float32}),
+] coulomb!
+@strict_function signatures = [
+    (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),
+    (Matrix{Float32}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Matrix{Float32}),
+] exchange!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

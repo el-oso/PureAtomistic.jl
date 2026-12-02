@@ -111,14 +111,16 @@ const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for
 const ENUM_FUNCTIONS = (Base.Enums.namemap, Base.Enums._enum_hash, instances, typemin, typemax)
 
 # The function of method `m` when the package does not own it, `:swept` for a function the
-# package owns, or `:skip` for a method that no listing can name (keyword sorters, constructors
-# and the methods `@enum` writes).
+# package owns, or `:skip` for a method that no listing can name (keyword sorters, constructors,
+# the methods `@enum` writes, and the methods `@contract` and `@verify` write into TypeContracts'
+# own functions, which hold the contract's specification and are never called by the package).
 function other_function(m::Method)
     ft = Base.unwrap_unionall(m.sig).parameters[1]
     (ft === typeof(Core.kwcall) || ft <: Type) && return :skip
     isdefined(ft, :instance) || return :skip
     f = ft.instance
     f in ENUM_FUNCTIONS && return :skip
+    nameof(Base.moduleroot(parentmodule(f))) === :TypeContracts && return :skip
     return Base.moduleroot(parentmodule(f)) in (P, EXT) ? :swept : f
 end
 

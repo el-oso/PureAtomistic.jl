@@ -461,3 +461,28 @@ end
         ),
     )
 end
+
+# The J/K workspace and the serial `jk!` (one and two densities, with and without K), `coulomb!`
+# and `exchange!` of `Integrals` in Float64. The constructor and the keyword call are validated
+# through functions (`new_jk_ws`, `jk_no_K`), for the reason given above.
+@testitem "TrimCheck: J and K" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: JKWorkspace, MDEngine, jk!, boys!
+            new_jk_ws(eng) = JKWorkspace(eng)
+            jk_no_K(J, K, ws, eng, P) = jk!(J, K, ws, eng, P; want_K = false)
+            const Eng = MDEngine{Float64, typeof(boys!)}
+            const JKW = JKWorkspace{Float64, Eng}
+            const M1 = Tuple{Matrix{Float64}}
+            const M2 = NTuple{2, Matrix{Float64}}
+        end,
+        new_jk_ws(Eng),
+        QuantumEngine.Integrals.jk!(M1, M1, JKW, Eng, M1),
+        QuantumEngine.Integrals.jk!(M2, M2, JKW, Eng, M2),
+        jk_no_K(M1, M1, JKW, Eng, M1),
+        QuantumEngine.Integrals.coulomb!(Matrix{Float64}, JKW, Eng, Matrix{Float64}),
+        QuantumEngine.Integrals.exchange!(Matrix{Float64}, JKW, Eng, Matrix{Float64}),
+    )
+end

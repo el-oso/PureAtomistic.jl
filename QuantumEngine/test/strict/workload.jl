@@ -21,7 +21,8 @@ using StaticArrays: SVector
 # the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
 # and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
 # and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
-# engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32.
+# engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
+# integral-direct J and K of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -731,6 +732,34 @@ function run_workload()
         for f in (
                 () -> Integrals.eri_shell_quartet!(zeros(T, 1, 1, 1, 1), ews, eng, ip, ip, ip, ip),
                 () -> Integrals.ERIWorkspace(-1, T), () -> Integrals.IntegralThresholds{T}(; schwarz = -1),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The J/K workspace; `jk!` with one and two densities and without K, `coulomb!` and
+        # `exchange!`; and their errors: another engine, a density of the wrong size, three
+        # densities, unmatched tuples, and the contract's form of `eri_shell_quartet!`.
+        jws = Integrals.JKWorkspace(eng)
+        n = bs.nao
+        P = Matrix{T}(undef, n, n)
+        for j in 1:n, i in 1:n
+            P[i, j] = T(1) / (i + j)
+        end
+        J, K, J2, K2 = zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n)
+        Integrals.jk!((J,), (K,), jws, eng, (P,))
+        Integrals.jk!((J,), (K,), jws, eng, (P,); want_K = false)
+        Integrals.jk!((J, J2), (K, K2), jws, eng, (P, P))
+        Integrals.coulomb!(J, jws, eng, P)
+        Integrals.exchange!(K, jws, eng, P)
+        for f in (
+                () -> Integrals.jk!((J,), (K,), jws, engd, (P,)), () -> Integrals.coulomb!(J, jws, engd, P),
+                () -> Integrals.exchange!(K, jws, engd, P), () -> Integrals.jk!((J,), (K,), jws, eng, (K2[1:2, 1:2],)),
+                () -> Integrals.jk!((J, J, J), (K, K, K), jws, eng, (P, P, P)),
+                () -> Integrals.jk!((J,), (K,), jws, eng, (P, P)),
+                () -> Integrals.eri_shell_quartet!(zeros(T, 1, 1, 1), ews, eng, ip, ip, ip, ip),
             )
             try
                 f()
