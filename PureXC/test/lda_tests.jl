@@ -91,13 +91,13 @@
     # orders 0 to 10" (lda_c_vwn and lda_c_vwn_rpa), restricted and polarized, Float32 and Float64.
     # 1 ± ζ is formed from the channels (spec lda_c_pw, section 7, rule 3), so near full
     # polarization it adds no conditioning:
-    # - Float32 above `_float32_max_order` (PW92 and lda_c_vwn_rpa, orders 3 to 10; lda_c_vwn, orders
-    #   2 to 10), evaluated in Float64 with the default constants and rounded: 5, bound (c), against
+    # - Float32 above `_float32_max_order` (PW92, orders 2 to 10; lda_c_vwn and lda_c_vwn_rpa, orders
+    #   3 to 10), evaluated in Float64 with the default constants and rounded: 5, bound (c), against
     #   `oracle`, measured at most 0.48 (restricted lda_c_pw) and 0.49 (polarized lda_c_vwn_rpa).
     # - otherwise, at K ≤ 3, 2100, bound (b) of "LDA functionals agree with BigFloat", and 3400 for
     #   VWN, bound (b) of "VWN functionals agree with BigFloat"; at K ≥ 4, 1000, bound (c), measured
     #   at most 12.5, 15.6, 16.6, 43.5, 43.5, 58.6 and 58.6 at K = 4 to 10 (lda_c_pw_mod at K = 9 and
-    #   10), and for VWN 30.4, 51.1, 51.1, 51.1, 72.0, 75.2 and 84.7 (lda_c_vwn_rpa at K = 10).
+    #   10), and for VWN 29.9, 51.1, 53.2, 53.2, 95.8, 103.1 and 115.2 (lda_c_vwn_rpa at K = 10).
     function point_bound(g, x, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(g)) && return 5.0
         return K > 3 ? 1000.0 : g isa Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation} ? 3400.0 : 2100.0

@@ -401,11 +401,6 @@
         end
     end
 
-    # x = r_s^(1/2) of (E1) of VWN at the raised total density: G of (E1) is the remainder of the
-    # terms −b/x of its first logarithm and +b/x of its arctangent, of order 1/x² at large x, so its
-    # rounding is amplified by about x.
-    vwn_x(f, ρ) = setprecision(() -> Float64(sqrt(PureXC._seitz_radius(raised_total(f, ρ)))), BigFloat, 512)
-
     # The normalized Taylor coefficients of the outputs `outs` of `pbe_c` at order K in the variables
     # in which ε_c + H is formed, before the (n, ζ) chain rule: (n, ζ, σ_αα, σ_αβ, σ_ββ) at a
     # polarized point (`nzeta_series`), the inputs at a restricted one.
@@ -585,12 +580,12 @@
     kappa(f::PureXC.PW92Correlation, k::Val, ρ) =
         entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
 
-    # VWN and VWN-RPA: each G of (E1) is the remainder of terms of order 1/x at large
-    # x = r_s^(1/2) (`vwn_x`), then the difference ε_F − ε_P (`eps_difference`), then the (n, ζ)
-    # chain rule (`chain_nzeta`): κ = max(κ_in, x·κ_Δ·κ_nζ); restricted, where κ_Δ and κ_nζ are 1,
-    # max(κ_in, x).
+    # VWN and VWN-RPA: G of (E1) has no error that grows with x = r_s^(1/2) (at most 21 eps of the
+    # type for every coefficient to order 4 over x from 0.01 to 250, `test/scans/vwn_g_forms.jl`),
+    # then the difference ε_F − ε_P (`eps_difference`), then the (n, ζ) chain rule (`chain_nzeta`),
+    # as for PW92: κ = max(κ_in, κ_Δ·κ_nζ).
     kappa(f::Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation}, k::Val, ρ) =
-        entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, vwn_x(f, ρ)) * max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
+        entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
 
     # pbe_c: ε_c carries the difference ε_F − ε_P of its PW92 part (`eps_difference`, κ_Δ) and passes
     # into the sum of the PW92 and H terms of (E1) and into H; φ is formed apart and enters H; each
