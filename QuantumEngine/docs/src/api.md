@@ -371,6 +371,17 @@ QuantumEngine.Integrals.angular_momentum
 QuantumEngine.Integrals.esp_matrix
 ```
 
+The McMurchie–Davidson electron-repulsion integrals, their screening thresholds and Schwarz bounds.
+
+```@docs
+QuantumEngine.Integrals.AbstractIntegralEngine
+QuantumEngine.Integrals.IntegralThresholds
+QuantumEngine.Integrals.ERIWorkspace
+QuantumEngine.Integrals.MDEngine
+QuantumEngine.Integrals.eri_shell_quartet!
+QuantumEngine.Integrals.schwarz_bounds
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
