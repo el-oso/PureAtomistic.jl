@@ -116,3 +116,12 @@ file = "src/integrals/boys.jl"
 find = '((2m - 1) * f - e)'
 replace = '((2m + 1) * f - e)'
 expect = "boys: values against BigFloat"
+
+# erf and erfc.
+
+[[mutation]]
+name = "erfc-middle-coefficient-sign"
+file = "src/integrals/special.jl"
+find = '(8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
+replace = '(-8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
+expect = "erf and erfc against BigFloat"

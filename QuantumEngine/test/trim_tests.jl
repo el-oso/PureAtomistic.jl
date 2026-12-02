@@ -312,3 +312,17 @@ end
         QuantumEngine.boys(Int, Float32),
     )
 end
+
+# erf and erfc of `Integrals.Special` in Float64 and Float32.
+@testitem "TrimCheck: erf and erfc" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+        end,
+        QuantumEngine.Integrals.Special.erf(Float64),
+        QuantumEngine.Integrals.Special.erf(Float32),
+        QuantumEngine.Integrals.Special.erfc(Float64),
+        QuantumEngine.Integrals.Special.erfc(Float32),
+    )
+end
