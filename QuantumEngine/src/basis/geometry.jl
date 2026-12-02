@@ -96,12 +96,6 @@ function _double_factorial_product(lx::Int, ly::Int, lz::Int)
     return r
 end
 
-# The axes of a vector as `show` prints them for `Base.OneTo` and `UnitRange`; any other unit range
-# is written as `first:last`.
-_range_text(r::Base.OneTo) = @msg("Base.OneTo($(Int(last(r))))")
-_range_text(r::AbstractUnitRange) = @msg("$(Int(first(r))):$(Int(last(r)))")
-_axes_text(ax::Tuple{AbstractUnitRange}) = @msg("($(_range_text(ax[1])),)")
-
 """
     contraction_renorm(exponents::AbstractVector, coefficients::AbstractVector, l::Integer)
 
@@ -120,7 +114,7 @@ is not positive and finite.
 function contraction_renorm(exponents::AbstractVector, coefficients::AbstractVector, l::Integer)
     axes(exponents) == axes(coefficients) || throw(
         DimensionMismatch(
-            @msg("basis: exponents and coefficients have different axes: $(_axes_text(axes(exponents))) and $(_axes_text(axes(coefficients)))")
+            @msg("basis: exponents and coefficients have different axes: $(sprint(show, axes(exponents))) and $(sprint(show, axes(coefficients)))")
         )
     )
     isempty(exponents) && throw(ArgumentError("basis: a contraction needs at least one primitive"))
