@@ -22,7 +22,8 @@ using StaticArrays: SVector
 # and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
 # and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
-# integral-direct J and K of `Integrals` in Float64 and Float32.
+# integral-direct J and K of `Integrals` in Float64 and Float32; then the packed ERI store and its J and K
+# in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -758,6 +759,22 @@ function run_workload()
                 () -> Integrals.jk!((J,), (K,), jws, engd, (P,)), () -> Integrals.coulomb!(J, jws, engd, P),
                 () -> Integrals.exchange!(K, jws, engd, P), () -> Integrals.jk!((J,), (K,), jws, eng, (K2[1:2, 1:2],)),
                 () -> Integrals.jk!((J, J, J), (K, K, K), jws, eng, (P, P, P)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The packed ERI store; its `jk!` with one and two densities and without K; and its errors:
+        # the memory limit, a density of the wrong size and three densities.
+        store = Integrals.PackedERI(eng; memory_limit_bytes = 10^7)
+        Integrals.jk!((J,), (K,), store, (P,))
+        Integrals.jk!((J,), (K,), store, (P,); want_K = false)
+        Integrals.jk!((J, J2), (K, K2), store, (P, P))
+        for f in (
+                () -> Integrals.PackedERI(eng; memory_limit_bytes = 10), () -> Integrals.jk!((J,), (K,), store, (K2[1:2, 1:2],)),
+                () -> Integrals.jk!((J, J, J), (K, K, K), store, (P, P, P)),
             )
             try
                 f()

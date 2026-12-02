@@ -391,6 +391,12 @@ QuantumEngine.Integrals.coulomb!
 QuantumEngine.Integrals.exchange!
 ```
 
+The in-core packed ERI store and its Coulomb and exchange matrices.
+
+```@docs
+QuantumEngine.Integrals.PackedERI
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
