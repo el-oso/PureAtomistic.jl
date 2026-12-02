@@ -24,7 +24,7 @@ function run_workload()
         for e in (
                 InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
                 SCFNotConverged(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
-                FunctionalUnavailable(msg), NumericalError(msg),
+                FunctionalUnavailable(msg), NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
             )
             showerror(io, e)
         end
@@ -564,6 +564,8 @@ function run_workload()
     ecp = """[{"symbol": "br", "z_core": 28, "l_max": 1, "projectors": [
     {"l": 0, "primitives": [{"n": 2, "alpha": 2.85, "coeff": 14}]},
     {"l": 1, "primitives": [{"n": 2, "alpha": 1e400, "coeff": 8.6}]}]}]"""
+    QuantumEngine.IO.parse_json_value(ecp)
+    QuantumEngine.IO.parse_json_value(SubString(ecp, 1))
     B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")))
     B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")); source = "w.json")
     jpath = joinpath(gdir, "w.json")

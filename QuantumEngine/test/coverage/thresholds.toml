@@ -23,6 +23,7 @@
 "src/io/IO.jl" = 1.00
 "src/io/cif.jl" = 1.00
 "src/io/format.jl" = 1.00
+"src/io/json.jl" = 1.00
 "src/io/lines.jl" = 1.00
 "src/io/logger.jl" = 1.00
 "src/io/molden.jl" = 1.00

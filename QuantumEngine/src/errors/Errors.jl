@@ -86,6 +86,18 @@ struct FunctionalUnavailable <: QuantumEngineError
 end
 
 """
+    JSONSyntaxError(position, what)
+
+JSON text is invalid: `position` is the 1-based byte index of the first byte the reader cannot
+accept, and `what` says why. Prints `json: invalid JSON at byte position <position>: <what>`.
+"""
+struct JSONSyntaxError <: QuantumEngineError
+    position::Int
+    what::String
+    JSONSyntaxError(position::Integer, what::AbstractString) = new(position, what)
+end
+
+"""
     NumericalError(msg)
 
 A computation produced a non-finite or otherwise unusable value. Prints `numerical: <msg>`.
@@ -197,6 +209,14 @@ function Base.showerror(io::Base.IO, e::FunctionalUnavailable)
     return nothing
 end
 
+function Base.showerror(io::Base.IO, e::JSONSyntaxError)
+    write(io, "json: invalid JSON at byte position ")
+    print(io, e.position)
+    write(io, ": ")
+    write(io, e.what)
+    return nothing
+end
+
 function Base.showerror(io::Base.IO, e::NumericalError)
     write(io, "numerical: ")
     _print_message(io, e.msg)
@@ -211,7 +231,7 @@ function Base.show(io::Base.IO, w::InputWarning)
 end
 
 export QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
-    NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
+    NotImplemented, FunctionalUnavailable, NumericalError, InputWarning, JSONSyntaxError
 
 @strict_exempt :noboxing showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
 @strict_exempt :noboxing types = (Base.IO, InputWarning) show reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"

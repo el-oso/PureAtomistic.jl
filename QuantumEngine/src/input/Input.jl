@@ -18,14 +18,14 @@ holds only its atoms.
 """
 module Input
 
-using JSON: JSON
 using Parsers: Parsers
 using StaticArrays: SVector, SMatrix
 using StrictMode: @strict_exempt, @strict_policy
-using ..Errors: InputError, InputWarning
+using ..Errors: InputError, InputWarning, JSONSyntaxError
 using ..Units: ANGSTROM_TO_BOHR, ascii_lowercase
 using ..System: Atom, PointCharge, Molecule, nalpha, nelectrons, element_number
 using ..IO: input_line, is_decimal_int, reject_or_warn, parse_coordinate, read_xyz, read_pdb, read_cif, is_path_separator
+using ..IO: JSONValue, JSONNull, JSONBool, JSONInt, JSONBigInt, JSONFloat, JSONString, JSONArray, parse_json_value
 
 include("solvents.jl")
 include("types.jl")
@@ -66,14 +66,6 @@ export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, 
 export parse_structured, json_node, parse_json, node, parse_dict, parse_yaml
 export input_format, parse_input
 
-
-@strict_exempt :typestable :noboxing types = (AbstractString,) parse_json reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString, Bool, AbstractVector{SolventRow}, typeof(parse_json), AbstractString) parse_json reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString,) json_node reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString, typeof(json_node), AbstractString) json_node reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (_JSONObject, Any, AbstractString) setindex! reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (_JSONObject,) iterate reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (_JSONObject, Int) iterate reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
 
 @strict_exempt :typestable :noboxing types = (AbstractDict,) node reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (AbstractString, typeof(node), AbstractDict) node reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
