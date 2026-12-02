@@ -1,6 +1,6 @@
 # Structured input: the `Node` tree, the schema walker `parse_structured` and the JSON reader. Each
 # item builds its tree with the `Node` constructors (through `nd`), so the items test the walker
-# that JSON text and every `AbstractDict` reach. The oracle (`quantum_engine` at 4a78a1d) reads
+# that JSON text and every `AbstractDict` reach. The oracle (`quantum_engine` at be9ed6b) reads
 # structured input in `parse_yaml_string` (`src/input/parser.rs:677-1076`); each lenient value
 # below is the one it takes.
 

@@ -61,7 +61,7 @@ end
 @testitem "cif: lenient" setup = [CIFFiles] begin
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     @testset ":cif_row, a row of 3 values for 4 tags" begin
-        # Oracle: io/molecule.rs:143 skips a row whose value count differs from the tag count.
+        # Oracle: io/molecule.rs:343 skips a row whose value count differs from the tag count.
         text = CIFFiles.loop(["O 0.0 0.0", "H 0.0 0.0 1.0"])
         @test_throws "input: t.cif:7: cif: row has 3 values for 4 tags" CIFFiles.atoms(text)
         w = InputWarning[]
@@ -72,7 +72,7 @@ end
         @test w[1].line == 7
     end
     @testset ":cif_coordinate, the coordinate x" begin
-        # Oracle: io/molecule.rs:164-166 reads a coordinate that does not parse as 0.0.
+        # Oracle: io/molecule.rs:364-366 reads a coordinate that does not parse as 0.0.
         text = CIFFiles.loop(["O x 0.0 1.0"])
         @test_throws "input: t.cif:7: cif: coordinate \"x\" is not a number" CIFFiles.atoms(text)
         w = InputWarning[]
@@ -83,7 +83,7 @@ end
         @test w[1].line == 7
     end
     @testset ":cif_columns, a second loop without the type symbol" begin
-        # Oracle: io/molecule.rs:159-173 adds no atom for a row of a loop that lacks the type symbol
+        # Oracle: io/molecule.rs:359-373 adds no atom for a row of a loop that lacks the type symbol
         # or a Cartesian coordinate, and returns the atoms of the other loops.
         text = CIFFiles.loop(["O 0.0 0.0 1.0"]) * join(
             ["loop_", "_atom_site_label", "_atom_site_Cartn_x", "_atom_site_Cartn_y", "_atom_site_Cartn_z", "H1 0 0 0", "H2 0 0 1"],
@@ -100,7 +100,7 @@ end
         @test w[1].line == 13
     end
     @testset ":nonfinite, the coordinate nan" begin
-        # Oracle: io/molecule.rs:164-166 parses each coordinate as an `f64`, which reads `nan`.
+        # Oracle: io/molecule.rs:364-366 parses each coordinate as an `f64`, which reads `nan`.
         text = CIFFiles.loop(["O nan 0.0 1.0"])
         @test_throws "input: t.cif:7: cif: expected a finite number, got \"nan\"" CIFFiles.atoms(text)
         w = InputWarning[]

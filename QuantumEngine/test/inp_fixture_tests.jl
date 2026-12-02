@@ -99,10 +99,10 @@ end
     @test Fixtures.fields_equal(p.input, expected)
 end
 
-@testitem "fixture: tests/h2o_dimer_bsse.inp" setup = [Fixtures, FixtureFiles] begin
+@testitem "fixture: tests/fixtures/h2o_dimer_bsse.inp" setup = [Fixtures, FixtureFiles] begin
     using QuantumEngine
     using QuantumEngine.Input
-    p = parse_input(Fixtures.oracle_input_path("tests/h2o_dimer_bsse.inp"))
+    p = parse_input(Fixtures.oracle_input_path("tests/fixtures/h2o_dimer_bsse.inp"))
     @test isempty(p.warnings)
     # parser.rs:84-88: `title` joins the words after it; parser.rs:61-62 with :73: `run_mode bsse`;
     # parser.rs:1127: `rhf`; parser.rs:289-306: `fragments 0,1,2 ; 3,4,5` with 0-based indices,
@@ -127,10 +127,10 @@ end
     @test Fixtures.fields_equal(p.input, expected)
 end
 
-@testitem "fixture: tests/o2_hubbard.in" setup = [Fixtures, FixtureFiles] begin
+@testitem "fixture: tests/fixtures/o2_hubbard.in" setup = [Fixtures, FixtureFiles] begin
     using QuantumEngine
     using QuantumEngine.Input
-    path = Fixtures.oracle_input_path("tests/o2_hubbard.in")
+    path = Fixtures.oracle_input_path("tests/fixtures/o2_hubbard.in")
     # The geometry block (line 6) has no `end`; `hubbard` on line 10 ends it (parser.rs:280-285).
     @test_throws "o2_hubbard.in:10: `hubbard` inside the geometry block opened at line 6" parse_input(path)
     p = parse_input(path; lenient = true)
@@ -306,9 +306,9 @@ end
 
 # The settings the oracle echoes for each fixture file (references.toml [fixture] tables, from
 # its captured standard output) against the parse of the same file. The oracle prints its own
-# method name (engine/config.rs:252-275) and the convergence as Rust's `{:.1e}`
-# (engine/mod.rs:88); the tests/h2o_dimer_bsse.inp run (run mode bsse) prints no `Atoms:` line
-# (engine/electronic.rs:260-264).
+# method name (runners/mod.rs:284-317) and the convergence as Rust's `{:.1e}`
+# (runners/mod.rs:361); the tests/fixtures/h2o_dimer_bsse.inp run (run mode bsse) prints no
+# `Atoms:` line (runners/properties.rs:44-52).
 @testitem "fixture: echoed settings match the oracle" setup = [Fixtures, OracleHarness] begin
     using QuantumEngine
     using QuantumEngine.Input
@@ -334,5 +334,5 @@ end
             push!(without_atoms, rel)
         end
     end
-    @test without_atoms == ["tests/h2o_dimer_bsse.inp"]
+    @test without_atoms == ["tests/fixtures/h2o_dimer_bsse.inp"]
 end

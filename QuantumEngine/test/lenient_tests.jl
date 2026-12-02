@@ -1,4 +1,4 @@
-# Each input the oracle (`quantum_engine` at 4a78a1d) accepts silently: strict mode throws, and
+# Each input the oracle (`quantum_engine` at be9ed6b) accepts silently: strict mode throws, and
 # lenient mode gives the oracle's value with one warning of the case. The `parser.rs` lines cited
 # are those of the oracle's `src/input/parser.rs`.
 
@@ -122,7 +122,7 @@ end
         (["dmft_temp"], plain, i -> i.dmft_temperature, "zzz", 300.0, :number_fallback, 300.0, :missing_value),
         (["dmft_n_freq", "dmft_matsubara"], plain, i -> i.dmft_n_freq, "zzz", 1024, :number_fallback, 1024, :missing_value),
         (["dmft_n_bath", "dmft_bath"], plain, i -> i.dmft_n_bath, "zzz", 4, :number_fallback, 4, :missing_value),
-        # parser.rs:466-474 (`_ => Both`), 510-514 (`engine/electronic.rs:292-296` runs TDA for an
+        # parser.rs:466-474 (`_ => Both`), 510-514 (`runners/spectroscopy.rs:54-58` runs TDA for an
         # unknown word), 549-553 (no code reads `diis_method`)
         (["irc_direction"], plain, i -> i.irc_direction, "zzz", Both, :unknown_value, Both, :missing_value),
         (["tddft_method"], plain, i -> i.tddft_method, "zzz", TDA, :unknown_value, TDA, :missing_value),
@@ -573,7 +573,7 @@ end
     using QuantumEngine.Input
     # The geometry block (line 6) has no `end`. `hubbard` on line 10 ends it (parser.rs:280-285
     # clears the geometry block) and opens the hubbard block, which `end` closes (parser.rs:369-376).
-    text = Fixtures.oracle_input("tests/o2_hubbard.in")
+    text = Fixtures.oracle_input("tests/fixtures/o2_hubbard.in")
     @test_throws "input: o2_hubbard.in:10: `hubbard` inside the geometry block opened at line 6" parse_inp(text; source = "o2_hubbard.in")
     p = parse_inp(text; source = "o2_hubbard.in", lenient = true)
     @test [(w.case, w.line) for w in p.warnings] == [(:block_keyword, 10), (:unclosed_block, 10)]
@@ -587,7 +587,7 @@ end
     # Lines 13-17 are keywords, which the oracle matches before the block line (parser.rs:56-563):
     # `vdw_kernel pbe-vdw` stores a word no kernel matches (parser.rs:286-288), and the others set
     # their values.
-    text = Fixtures.oracle_input("tests/stress_h2o_complex.in")
+    text = Fixtures.oracle_input("tests/fixtures/stress_h2o_complex.in")
     @test_throws "input: stress_h2o_complex.in:12: `hubbard` takes no value on its line" parse_inp(text; source = "stress_h2o_complex.in")
     p = parse_inp(text; source = "stress_h2o_complex.in", lenient = true)
     @test [(w.case, w.line) for w in p.warnings] == [

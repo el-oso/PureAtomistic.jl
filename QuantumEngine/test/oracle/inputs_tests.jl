@@ -24,14 +24,18 @@ end
 @testitem "every vendored input has an expected outcome" setup = [Fixtures, OracleInputs, YAMLText] begin
     using QuantumEngine
     # Inputs whose YAML text is not a mapping YAML.jl can load into a dictionary.
-    no_dictionary = ("examples/legacy_inputs/h2_io_test.yaml", "examples/legacy_inputs/test_neb.yaml")
+    no_dictionary = (
+        "examples/legacy_inputs/h2_io_test.yaml",
+        "examples/legacy_inputs/test_h2_dimer.yaml",
+        "examples/legacy_inputs/test_neb.yaml",
+    )
     yaml_path(path) = splitext(path)[2] in (".yaml", ".yml")
     read_input(path; lenient = false) =
         yaml_path(path) ? parse_dict(YAMLText.load(read(path, String)); source = path, lenient) :
         parse_input(path; lenient)
     files = OracleInputs.files(Fixtures.oracle_input_path(""))
     rows = OracleInputs.rows(Fixtures.oracle_input_path("EXPECTED.toml"))
-    @test length(files) == 72
+    @test length(files) == 73
     # A file without a row, and a row without a file.
     @test setdiff(files, keys(rows)) == String[]
     @test sort(collect(setdiff(keys(rows), files))) == String[]
@@ -63,7 +67,7 @@ end
 @testitem "vendored inputs: YAML paths are refused" setup = [Fixtures, OracleInputs] begin
     using QuantumEngine
     yaml = [f for f in OracleInputs.files(Fixtures.oracle_input_path("")) if splitext(f)[2] in (".yaml", ".yml")]
-    @test length(yaml) == 5
+    @test length(yaml) == 6
     for rel in yaml, lenient in (false, true)
         @test_throws "YAML input is not read from a path" parse_input(Fixtures.oracle_input_path(rel); lenient)
     end
@@ -104,7 +108,7 @@ end
     @test count(w -> w.case === :unclosed_block, p.warnings) == 2
 
     # The unclosed geometry blocks of the tests/ inputs.
-    for rel in ("tests/argon_vdw.in", "tests/h2o.in", "tests/h2o_vdw.in", "tests/h2o_vdw_d2.in")
+    for rel in ("tests/fixtures/argon_vdw.in", "tests/fixtures/h2o.in", "tests/fixtures/h2o_vdw.in", "tests/fixtures/h2o_vdw_d2.in")
         @test rows[rel]["strict"] == "error"
         @test Set(rows[rel]["lenient_warnings"]) == Set(["block_keyword", "unclosed_block"])
     end

@@ -1,5 +1,5 @@
 # YAML input read by the caller: YAML.jl loads the text into a dictionary, which `parse_dict` reads.
-# The oracle (`quantum_engine` at 4a78a1d) reads `.yaml`, `.yml` and `.json` files with yaml-rust2
+# The oracle (`quantum_engine` at be9ed6b) reads `.yaml`, `.yml` and `.json` files with yaml-rust2
 # 0.9.0 in `parse_yaml_string` (`src/input/parser.rs:677-1076`); the values below are the ones it
 # reads, from that source, with the lines cited. A dictionary cannot carry a repeated key, a merge
 # key, invalid YAML text or a document that is not a mapping, so no item here pins them.
@@ -24,12 +24,12 @@
     cases(p) = [w.case for w in p.warnings]
 end
 
-@testitem "yaml: tests/si.yaml" setup = [Fixtures, YAMLText] begin
+@testitem "yaml: tests/fixtures/si.yaml" setup = [Fixtures, YAMLText] begin
     using QuantumEngine, YAML
     using QuantumEngine.Input: Bands
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using StaticArrays: SMatrix
-    text = Fixtures.oracle_input("tests/si.yaml")
+    text = Fixtures.oracle_input("tests/fixtures/si.yaml")
     for lenient in (false, true)
         p = YAMLText.read_dict(text; source = "si.yaml", lenient)
         i = p.input
@@ -103,7 +103,7 @@ end
 end
 
 # `calculation` is no key of the oracle's reader, so it ignores the method and basis under it.
-@testitem "yaml: the SMD string of tests/test_smd_solvation.rs:239" setup = [YAMLText] begin
+@testitem "yaml: the SMD string of tests/scf/test_smd_solvation.rs:239" setup = [YAMLText] begin
     using QuantumEngine, YAML
     using QuantumEngine.Input: SMD, HF, AutoReference, Solvent
     text = """
@@ -123,7 +123,7 @@ end
     p = YAMLText.read_dict(text; source = "t.yaml", lenient = true)
     @test [w.case for w in p.warnings] == [:yaml_unknown_key]
     i = p.input
-    # The assertion of tests/test_smd_solvation.rs:255-260; parser.rs:902-915.
+    # The assertion of tests/scf/test_smd_solvation.rs:255-260; parser.rs:902-915.
     @test i.solvation.model == SMD && i.solvation.solvent == Solvent("chloroform")
     @test [a.symbol for a in i.atoms] == ["O"] && i.atoms[1].position == [0.0, 0.0, 0.0]
     @test (i.method.kind, i.method.reference, i.basis) == (HF, AutoReference, "sto-3g")

@@ -2,7 +2,7 @@
     root = joinpath(pkgdir(QuantumEngine), "test", "oracle", "inputs")
     exts = (".inp", ".in", ".yaml", ".yml", ".json", ".xyz")
     files = [f for (_, _, fs) in walkdir(root) for f in fs if splitext(f)[2] in exts]
-    @test length(files) == 72
+    @test length(files) == 73
 end
 
 @testitem "vendored inputs are the oracle's files" tags = [:oracle_src] begin
@@ -13,7 +13,7 @@ end
         relpath(joinpath(dir, f), root) for (dir, _, fs) in walkdir(root) for
             f in fs if splitext(f)[2] in exts
     ]
-    @test length(rels) == 72
+    @test length(rels) == 73
     for rel in rels
         @test read(joinpath(root, rel)) == read(joinpath(src, rel))
     end

@@ -41,25 +41,25 @@ SCF converged in 2 iterations  E = -1.728140970811
 
 Starting SCF Cycle...
 SCF iter   1  E =  -1.116714325176  ΔE = 1.357e-2
-SCF iter   2  E =  -1.116714325176  ΔE = 2.220e-16
+SCF iter   2  E =  -1.116714325176  ΔE =  0.000e0
 SCF converged in 2 iterations  E = -1.831000039461
 [OPT] Step   2: E =     -1.1167143252 |grad| = 4.024e-2
 
 Starting SCF Cycle...
 SCF iter   1  E =  -1.117311527443  ΔE = 5.972e-4
-SCF iter   2  E =  -1.117311527443  ΔE = 2.220e-16
+SCF iter   2  E =  -1.117311527443  ΔE =  0.000e0
 SCF converged in 2 iterations  E = -1.874755984718
 [OPT] Step   3: E =     -1.1173115274 |grad| = 2.170e-2
 
 Starting SCF Cycle...
 SCF iter   1  E =  -1.117504435348  ΔE = 1.929e-4
-SCF iter   2  E =  -1.117504435348  ΔE = 2.220e-16
+SCF iter   2  E =  -1.117504435348  ΔE =  0.000e0
 SCF converged in 2 iterations  E = -1.859249701951
 [OPT] Step   4: E =     -1.1175044353 |grad| = 1.818e-3
 
 Starting SCF Cycle...
 SCF iter   1  E =  -1.117505882764  ΔE = 1.447e-6
-SCF iter   2  E =  -1.117505882764  ΔE = 4.441e-16
+SCF iter   2  E =  -1.117505882764  ΔE = 2.220e-16
 SCF converged in 2 iterations  E = -1.860441989190
 [OPT] Step   5: E =     -1.1175058828 |grad| = 7.405e-5
 ✓ Geometry optimization CONVERGED at Step 5. Final E = -1.1175058828
@@ -102,7 +102,7 @@ POPULATION ANALYSIS (Atomic Charges)
 
   Atom         Mulliken Charge       Löwdin Charge
   ──────────────────────────────────────────────────
-   1 H              0.000000              0.000000
+   1 H             -0.000000             -0.000000
    2 H             -0.000000             -0.000000
 
 
@@ -111,7 +111,7 @@ BLOECHL LOCALIZED CHARGES
 
   Atom         Bloechl Charge
   ───────────────────────────────────
-   1 H              0.000000
+   1 H             -0.000000
    2 H             -0.000000
 
 
@@ -120,7 +120,7 @@ DIPOLE MOMENT
 
   X:     0.000000 au
   Y:     0.000000 au
-  Z:    -0.000000 au
+  Z:     0.000000 au
   Total:     0.000000 au    (0.0000 Debye)
 
 Calculation completed successfully.

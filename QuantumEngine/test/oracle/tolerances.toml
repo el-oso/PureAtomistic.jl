@@ -28,4 +28,4 @@ basis = "kind (a): the AGENTS.md parity tolerance for frequencies, in cm⁻¹"
 
 [nuclear_repulsion.energy]
 value = 5e-13
-basis = "kind (a): half a unit in the last printed digit; the `Total Energy:` line (engine/results.rs:18, {:20.12}) and the `SCF converged … E =` line (scf/scf_cycle.rs:591, {:.12}) both print 12 decimals, in hartree"
+basis = "kind (a): half a unit in the last printed digit; the `Total Energy:` line (runners/context.rs:29, {:20.12}) and the `SCF converged … E =` line (scf/scf_cycle.rs:586, {:.12}) both print 12 decimals, in hartree"
