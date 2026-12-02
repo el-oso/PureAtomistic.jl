@@ -7,8 +7,10 @@ recurrence from `½√(π/t)` above it, for orders up to `BOYS_M_MAX`; the Hermi
 coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `hermite_R!`,
 packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
 `pair_index`; the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
-`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; and the property
-matrices `dipole`, `angular_momentum` and `esp_matrix`. The submodule `Special` holds `erf` and
+`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; the property
+matrices `dipole`, `angular_momentum` and `esp_matrix`; and the McMurchie–Davidson
+electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
+`ERIWorkspace` and Schwarz bounds `schwarz_bounds`. The submodule `Special` holds `erf` and
 `erfc`.
 """
 module Integrals
@@ -26,6 +28,7 @@ include("hermite_r.jl")
 include("pairs.jl")
 include("one_electron.jl")
 include("properties.jl")
+include("eri.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -33,6 +36,7 @@ export hermite_index, hermite_R_length, hermite_R!
 export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attraction, nuclear_attraction!
 export core_hamiltonian
 export dipole, angular_momentum, esp_matrix
+export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,
@@ -62,6 +66,10 @@ public Special
     (Matrix{Float64}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float64, typeof(boys!)}),
     (Matrix{Float32}, BasisSet{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float32, typeof(boys!)}),
 ] nuclear_attraction!
+@strict_function signatures = [
+    (Array{Float64, 4}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, Int, Int, Int, Int),
+    (Array{Float32, 4}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, Int, Int, Int, Int),
+] eri_shell_quartet!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

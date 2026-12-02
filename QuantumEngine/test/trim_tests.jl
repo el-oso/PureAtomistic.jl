@@ -437,3 +437,27 @@ end
         esp_kw(BasisSet{Float32}, SVector{3, Float32}, typeof(boys!)),
     )
 end
+
+# The integral thresholds, the ERI engine and the shell-quartet ERIs of `Integrals` in Float64 and
+# Float32. The constructors are validated through functions (`new_engine`, `new_thresholds`), for the
+# reason given above.
+@testitem "TrimCheck: electron-repulsion integrals" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: MDEngine, ERIWorkspace, IntegralThresholds, boys!
+            new_engine(bs) = MDEngine(bs)
+            new_thresholds() = IntegralThresholds{Float64}()
+        end,
+        new_engine(BasisSet{Float64}),
+        new_engine(BasisSet{Float32}),
+        new_thresholds(),
+        QuantumEngine.Integrals.eri_shell_quartet!(
+            Array{Float64, 4}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, Int, Int, Int, Int
+        ),
+        QuantumEngine.Integrals.eri_shell_quartet!(
+            Array{Float32, 4}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, Int, Int, Int, Int
+        ),
+    )
+end

@@ -173,3 +173,26 @@ file = "src/integrals/properties.jl"
 find = 'BC = sb.center - origin'
 replace = 'BC = zero(origin)'
 expect = "dipole: origin shift"
+
+# The shell-quartet electron-repulsion integrals.
+
+[[mutation]]
+name = "eri-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = '(sign && isodd(t + u + v)) ? -w : w'
+replace = 'w'
+expect = "eri: 8-fold symmetry"
+
+[[mutation]]
+name = "eri-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = 'pd.exparg[kab] + pd.exparg[kcd] > th.exponent_cut'
+replace = 'pd.exparg[kab] + pd.exparg[kcd] < th.exponent_cut'
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = 'c0 = 2 * T(π)^2 * sqrt(T(π))'
+replace = 'c0 = 2 * T(π) * sqrt(T(π))'
+expect = "eri: oracle literals"
