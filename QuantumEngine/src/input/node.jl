@@ -23,7 +23,7 @@ The kind of a structured-input value: `NullNode`, `BoolNode`, `IntNode`, `FloatN
     Node(items::Vector{Node})
     Node(keys::Vector{String}, items::Vector{Node})
 
-One value of a structured input (JSON, or a YAML file or any `AbstractDict` once converted), held
+One value of a structured input (JSON, or any `AbstractDict` once converted), held
 in one concrete tree type. `kind` says which field holds the value: `b`, `i`, `f` or `s` for a
 scalar, `items` for a list, and `keys` with `items` for a map, which holds `keys[k] => items[k]`
 in the order given. The fields a kind does not use hold `false`, `0`, `0.0`, `""` and empty

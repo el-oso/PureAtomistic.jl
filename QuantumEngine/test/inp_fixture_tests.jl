@@ -155,7 +155,6 @@ end
 @testitem "dispatch: formats" setup = [Fixtures, FixtureFiles] begin
     using QuantumEngine
     using QuantumEngine.Input
-    using QuantumEngine.Input: _yaml_unavailable
     # parser.rs:15-26: the extension, lowercased, picks the reader; anything else is `.inp`.
     for (path, fmt) in (
             ("a.xyz", XYZ), ("a.XYZ", XYZ), ("d/a.Xyz", XYZ), ("a.pdb", PDB), ("a.PDB", PDB), ("a.cif", CIF),
@@ -233,49 +232,15 @@ end
     @test isempty(p.input.atoms)
     @test [(w.case, w.line) for w in p.warnings] == [(:xyz_no_atoms, 0)]
     @test Fixtures.fields_equal(p.input, InputFile())
-    # The message of a YAML file read without YAML.jl loaded.
-    e = _yaml_unavailable("a.yaml")
-    @test e isa InputError
-    @test sprint(showerror, e) == "input: a.yaml: reading YAML needs `using YAML` (QuantumEngineYAMLExt)"
 end
 
-@testitem "dispatch: yaml" setup = [Fixtures] begin
+# A path with a YAML extension is refused before it is read, so the file need not exist.
+@testitem "dispatch: yaml" begin
     using QuantumEngine
-    # Each run is a child process, which loads YAML.jl (and with it the extension) or not, so that
-    # loading it here does not change what the other items of this process see.
-    dir = mktempdir()
-    good = joinpath(dir, "w.yml")
-    write(good, "multiplicity: 2\ngeometry:\n  - symbol: H\n    position: [0.0, 0.0, 0.0]\n")
-    inp = joinpath(dir, "w.YAML")
-    write(inp, "charge 0\n")
-    code = """
-    ARGS[1] == "yaml" && @eval using YAML
-    using QuantumEngine
-    for path in ARGS[2:end], lenient in (false, true)
-        try
-            p = parse_input(path; lenient)
-            println("ok ", p.input.multiplicity, " ", length(p.input.atoms))
-        catch e
-            e isa InputError || rethrow()
-            showerror(stdout, e)
-            println()
-        end
+    msg(path) = "input: $path: YAML input is not read from a path: load the file with a YAML reader and pass the result to `parse_dict`"
+    for path in ("w.yml", "w.YAML", "d/w.yaml"), lenient in (false, true)
+        @test_throws msg(path) parse_input(path; lenient)
     end
-    """
-    env = ("JULIA_LOAD_PATH" => nothing, "JULIA_PROJECT" => nothing)
-    run_child(mode) = split(
-        read(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $code $mode $good $inp`, env...), String),
-        '\n'; keepempty = false,
-    )
-    # With YAML.jl loaded, a YAML file goes to `parse_yaml`, with the path as its source.
-    out = run_child("yaml")
-    @test length(out) == 4
-    @test out[1] == "ok 2 1" && out[2] == "ok 2 1"
-    @test startswith(out[3], "input: $inp: ") && occursin("looks like .inp syntax", out[3])
-    @test startswith(out[4], "input: $inp: no atoms")
-    # Without YAML.jl, a YAML file is an error in both modes.
-    msg(path) = "input: $path: reading YAML needs `using YAML` (QuantumEngineYAMLExt)"
-    @test run_child("none") == [msg(good), msg(good), msg(inp), msg(inp)]
 end
 
 @testitem "dispatch: xyz frames" setup = [Fixtures, FixtureFiles] begin

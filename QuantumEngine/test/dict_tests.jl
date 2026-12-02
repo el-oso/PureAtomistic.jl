@@ -152,11 +152,3 @@ end
         @test p.input.atoms[2].position == [0.0, 0.0, 0.7 * ANGSTROM_TO_BOHR]
     end
 end
-
-@testitem "dict: YAML unavailable" begin
-    using QuantumEngine
-    using QuantumEngine.Input: _yaml_unavailable
-    e = _yaml_unavailable("a.yaml")
-    @test e isa InputError
-    @test sprint(showerror, e) == "input: a.yaml: reading YAML needs `using YAML` (QuantumEngineYAMLExt)"
-end

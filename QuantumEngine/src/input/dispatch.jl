@@ -46,8 +46,8 @@ end
     parse_input(path::AbstractString; lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
 The input file `path`, read by the reader of its `input_format`, with `path` as the source of its
-errors and warnings: `parse_inp`, `parse_json`, or `parse_yaml`, which needs YAML.jl loaded (an
-`InputError` in both modes without it). A molecule file (xyz, PDB or CIF) gives an `InputFile`
+errors and warnings: `parse_inp` or `parse_json`. A YAML file (`.yaml` or `.yml`) is an `InputError`
+in both modes: load it with a YAML reader and pass the result to `parse_dict`. A molecule file (xyz, PDB or CIF) gives an `InputFile`
 holding its atoms and every other field at its default, as the oracle reads it; the checks of the
 other formats (that the input has atoms, and that its charge and multiplicity fit its electron
 count) are not applied to it, except that strict reading rejects a file of no atoms (lenient
@@ -56,7 +56,7 @@ strict reading throws and lenient reading takes the first, with an `:xyz_frames`
 that is not valid UTF-8 is an `InputError` naming the line of the first invalid character, in
 both modes.
 
-The readers of `.inp`, JSON and YAML look a solvent up in the table `solvents`.
+The readers of `.inp` and JSON look a solvent up in the table `solvents`.
 """
 function parse_input(
         path::AbstractString; lenient::Bool = false, solvents::AbstractVector{SolventRow} = shipped_solvents(),
@@ -64,12 +64,11 @@ function parse_input(
     source = String(path)
     fmt = input_format(source)
     fmt == INP && return _inp_file(source, lenient, solvents)
+    fmt == YAML_INPUT && throw(
+        InputError(source, 0, "YAML input is not read from a path: load the file with a YAML reader and pass the result to `parse_dict`"),
+    )
     text = _read_file(source)
     fmt == JSON_INPUT && return parse_json(text; source, lenient, solvents)
-    if fmt == YAML_INPUT
-        hasmethod(parse_yaml, Tuple{String}) || throw(_yaml_unavailable(source))
-        return parse_yaml(text; source, lenient, solvents)::ParsedInput
-    end
     return _molecule_input(fmt, text, source, lenient)
 end
 

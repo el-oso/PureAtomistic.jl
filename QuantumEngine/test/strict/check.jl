@@ -9,9 +9,8 @@
 # applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`). `:noalloc` is judged only on
 # functions whose names end in `!`, as the package policy states.
 #
-# The module sweeps judge the functions the package owns, one submodule at a time, and the YAML
-# extension `QuantumEngineYAMLExt` (loaded with YAML.jl), which holds the method of `parse_yaml`;
-# the top module owns no functions and is not swept. The methods the package adds to functions it
+# The module sweeps judge the functions the package owns, one submodule at a time; the top module
+# owns no functions and is not swept. The methods the package adds to functions it
 # does not own are judged afterwards, each compiled specialization against the guarantees
 # `OTHER_METHODS` lists for it, with JET (`test_signatures`).
 #
@@ -31,12 +30,15 @@ include(joinpath(@__DIR__, "workload.jl"))
 
 const CONTROL = "control" in ARGS
 const P = QuantumEngine
-const EXT = Base.get_extension(P, :QuantumEngineYAMLExt)
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, EXT)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"
 only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
+# StrictMode rejects an `only` filter that matches no function, so `:noalloc` is judged in the modules
+# that define a function whose name matches it.
+has_noalloc_names(M) = any(n -> occursin(NOALLOC_ONLY, string(n)) && isdefined(M, n) && getfield(M, n) isa Function, names(M; all = true))
+modules_for(g) = g === :noalloc ? filter(has_noalloc_names, collect(MODULES)) : collect(MODULES)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 # The failing control of the listing: a method of a Base function that `OTHER_METHODS` does not
@@ -72,7 +74,7 @@ end
 
 for g in GUARANTEES
     n = 0
-    for M in MODULES
+    for M in modules_for(g)
         n += try
             count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = only_for(g)))
         catch err
@@ -86,7 +88,7 @@ end
 
 for g in (:noalloc, :noboxing)
     n = 0
-    for M in MODULES
+    for M in modules_for(g)
         fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
         for f in fs
             f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
@@ -100,12 +102,9 @@ end
 # are held to here. A method of a function missing here fails the item, so a new one is listed when
 # it is written. The module sweeps hold `showerror` and `show` to every guarantee, and this
 # listing judges their type stability a second time.
-# `iterate`, `haskey` and `setindex!` of the YAML extension's mapping read untyped values and are
-# exempt from every guarantee. They are listed so that any other method of these
-# functions the package adds is judged. `iterate`, `length` and `eltype`
-# of `Basis.ShellPairs` are held to type stability here; `@test_noalloc` proves that iterating it
+# `iterate`, `length` and `eltype` of `Basis.ShellPairs` are held to type stability here; `@test_noalloc` proves that iterating it
 # allocates nothing.
-const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.setindex!, Base.iterate, Base.haskey, Base.length, Base.eltype)
+const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype)
 const OTHER_GUARANTEES = (:typestable,)
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
 
@@ -122,13 +121,13 @@ function other_function(m::Method)
     isdefined(ft, :instance) || return :skip
     f = ft.instance
     f in ENUM_FUNCTIONS && return :skip
-    return Base.moduleroot(parentmodule(f)) in (P, EXT) ? :swept : f
+    return Base.moduleroot(parentmodule(f)) === P ? :swept : f
 end
 
 nother = Dict(g => 0 for g in OTHER_GUARANTEES)
 judged = Set{Any}()
 Base.visit(Core.methodtable) do m
-    m isa Method && Base.moduleroot(m.module) in (P, EXT) || return nothing
+    m isa Method && Base.moduleroot(m.module) === P || return nothing
     f = other_function(m)
     f in (:skip, :swept) && return nothing
     gs = get(OTHER_METHODS, f, nothing)

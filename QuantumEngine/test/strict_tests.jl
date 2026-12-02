@@ -15,8 +15,8 @@
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )
-    const OTHER = ("showerror", "show", "iterate", "haskey", "length", "eltype")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "QuantumEngineYAMLExt")
+    const OTHER = ("showerror", "show", "iterate", "length", "eltype")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
