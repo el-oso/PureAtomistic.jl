@@ -16,7 +16,8 @@ using StaticArrays: SVector
 # the `.inp` parser; then the structured readers and the YAML extension; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
-# lookup; then the molecular basis; then the Boys function of `Integrals` in Float64 and Float32.
+# lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
+# `Integrals.Special` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -625,6 +626,13 @@ function run_workload()
         catch e
             e isa ArgumentError || rethrow()
         end
+    end
+    # erf and erfc of `Integrals.Special` in Float64 and Float32, in each interval of each, and NaN.
+    for x in (0.25, -0.25, 1.5, -1.5, 5.0, -5.0, 7.0, 30.0, -30.0, NaN)
+        QuantumEngine.Integrals.Special.erf(x)
+        QuantumEngine.Integrals.Special.erfc(x)
+        QuantumEngine.Integrals.Special.erf(Float32(x))
+        QuantumEngine.Integrals.Special.erfc(Float32(x))
     end
     return take!(io)
 end
