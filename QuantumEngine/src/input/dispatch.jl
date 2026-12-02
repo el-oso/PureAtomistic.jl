@@ -109,7 +109,7 @@ function _molecule_input(fmt::InputFormat, text::String, source::String, lenient
         n = length(frames)
         n == 1 || reject_or_warn(
             source, 0, lenient, warnings, :xyz_frames,
-            lazy"xyz: the file has $(n) frames; an input geometry needs exactly one",
+            @msg("xyz: the file has $(n) frames; an input geometry needs exactly one"),
         )
         first(frames).atoms
     elseif fmt == PDB

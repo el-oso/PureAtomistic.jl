@@ -50,9 +50,9 @@ Node(items::Vector{Node}) = Node(ArrayNode, false, 0, 0.0, "", items, String[])
 
 function Node(keys::Vector{String}, items::Vector{Node})
     length(keys) == length(items) ||
-        throw(ArgumentError(lazy"input: a map has $(length(keys)) keys and $(length(items)) values"))
+        throw(ArgumentError(@msg("input: a map has $(length(keys)) keys and $(length(items)) values")))
     for j in eachindex(keys), k in firstindex(keys):(j - 1)
-        keys[k] == keys[j] && throw(ArgumentError(lazy"input: duplicate key $(repr(keys[j]))"))
+        keys[k] == keys[j] && throw(ArgumentError(@msg("input: duplicate key $(repr(keys[j]))")))
     end
     return Node(MapNode, false, 0, 0.0, "", items, keys)
 end

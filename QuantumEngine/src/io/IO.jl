@@ -15,7 +15,7 @@ using StaticArrays: SVector
 using Parsers: Parsers
 using Printf: @sprintf
 using StrictMode: @strict_policy
-using ..Errors: InputError, InputWarning, JSONSyntaxError
+using ..Errors: @msg, InputError, InputWarning, JSONSyntaxError
 using ..Units: ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, element
 using ..System: System, Atom
 

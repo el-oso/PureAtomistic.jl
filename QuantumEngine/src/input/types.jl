@@ -444,13 +444,13 @@ function _index_in_range(
     1 <= a <= n && return nothing
     reject_or_warn(
         source, line, lenient, warnings, :atom_index_range,
-        lazy"$(label): atom index $(a - 1) is out of range; the input has $(n) atoms (indices 0 to $(n - 1))",
+        @msg("$(label): atom index $(a - 1) is out of range; the input has $(n) atoms (indices 0 to $(n - 1))"),
     )
     return nothing
 end
 
 _repeated_atom(source::AbstractString, line::Int, lenient::Bool, warnings::Vector{InputWarning}, label::String, a::Int) =
-    reject_or_warn(source, line, lenient, warnings, :repeated_atom, lazy"$(label): atom index $(a - 1) is given twice")
+    reject_or_warn(source, line, lenient, warnings, :repeated_atom, @msg("$(label): atom index $(a - 1) is given twice"))
 
 # Checks every atom index of the constraints, fragments and ONIOM model atoms of `inp` against
 # its atoms, and that no constraint names one atom twice and no atom is in two fragments.
@@ -504,10 +504,10 @@ function _check_hubbard_symbol(
         m = e.msg
         m isa String || rethrow()
         body = chopprefix(m, "system: ")
-        throw(InputError(source, line, lazy"$(label): $(body)"))
+        throw(InputError(source, line, @msg("$(label): $(body)")))
     end
     z == 0 && reject_or_warn(
-        source, line, lenient, warnings, :hubbard_element, lazy"$(label): unknown element symbol $(repr(sym))",
+        source, line, lenient, warnings, :hubbard_element, @msg("$(label): unknown element symbol $(repr(sym))"),
     )
     return nothing
 end
@@ -540,7 +540,7 @@ function _finalize_input(
     if m.reference == Restricted && inp.multiplicity != 1
         reject_or_warn(
             source, method_line, lenient, warnings, :rhf_open_shell,
-            lazy"method `$(_restricted_word(m.kind))` requests a restricted reference, but multiplicity is $(inp.multiplicity)",
+            @msg("method `$(_restricted_word(m.kind))` requests a restricted reference, but multiplicity is $(inp.multiplicity)"),
         )
         d = _draft(inp)
         d.method = MethodSpec(m.kind, AutoReference, m.ints, m.exx)
@@ -558,7 +558,6 @@ function _finalize_input(
     catch e
         e isa ArgumentError || rethrow()
         msg = e.msg
-        msg isa LazyString && throw(InputError(source, line, msg))
         msg isa String && throw(InputError(source, line, msg))
         rethrow()
     end

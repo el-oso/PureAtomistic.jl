@@ -74,3 +74,19 @@ end
     isempty(hits) || foreach(println, hits)
     @test isempty(hits)
 end
+
+# Messages are `String`s built with `@msg`; a `LazyString` stores its parts in an abstract tuple,
+# which `:noboxing` rejects when they are read.
+@testitem "no lazy strings in src and ext" tags = [:checks] begin
+    root = pkgdir(QuantumEngine)
+    hits = String[]
+    for sub in ("src", "ext"), (dir, _, files) in walkdir(joinpath(root, sub)), f in files
+        endswith(f, ".jl") || continue
+        path = joinpath(dir, f)
+        for (n, line) in enumerate(eachline(path))
+            occursin(r"lazy\"|LazyString", line) && push!(hits, string(relpath(path, root), ":", n, ": ", line))
+        end
+    end
+    isempty(hits) || foreach(println, hits)
+    @test isempty(hits)
+end

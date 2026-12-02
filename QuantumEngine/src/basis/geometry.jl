@@ -13,7 +13,7 @@ function ncart(l::Integer)
     return (Int(l) + 1) * (Int(l) + 2) ÷ 2
 end
 
-_check_l(l::Integer) = l >= 0 || throw(ArgumentError(lazy"basis: l must be ≥ 0, got $(Int(l))"))
+_check_l(l::Integer) = l >= 0 || throw(ArgumentError(@msg("basis: l must be ≥ 0, got $(Int(l))")))
 
 # The Cartesian components (lx, ly, lz) of l = 0 to 5, in the oracle's order (`shell.rs:84-117`).
 # No rule generates the order (l = 3 lists xyy before xxy), so it is data.
@@ -42,9 +42,9 @@ format for `l ≤ 4`. Throws an `ArgumentError` for `l` outside `0:5` or `i` out
 """
 function cartesian_component(l::Integer, i::Integer)
     n = ncart(l)
-    l <= 5 || throw(ArgumentError(lazy"basis: l = $(Int(l)) is above the supported l ≤ 5"))
+    l <= 5 || throw(ArgumentError(@msg("basis: l = $(Int(l)) is above the supported l ≤ 5")))
     1 <= i <= n ||
-        throw(ArgumentError(lazy"basis: component $(Int(i)) is outside 1:$(n) for l = $(Int(l))"))
+        throw(ArgumentError(@msg("basis: component $(Int(i)) is outside 1:$(n) for l = $(Int(l))")))
     return CARTESIAN_COMPONENTS[COMPONENT_OFFSETS[l + 1] + i]
 end
 
@@ -62,9 +62,9 @@ exponent, and a product of the double factorials above `typemax(Int)`. Every com
 """
 function primitive_norm(α::Real, lx::Integer, ly::Integer, lz::Integer)
     (isfinite(α) && α > 0) ||
-        throw(ArgumentError(lazy"basis: the exponent is $(Float64(α)); exponents must be finite and positive"))
+        throw(ArgumentError(@msg("basis: the exponent is $(Float64(α)); exponents must be finite and positive")))
     (lx >= 0 && ly >= 0 && lz >= 0) || throw(
-        ArgumentError(lazy"basis: Cartesian exponents must be ≥ 0, got $(Int(lx)), $(Int(ly)), $(Int(lz))")
+        ArgumentError(@msg("basis: Cartesian exponents must be ≥ 0, got $(Int(lx)), $(Int(ly)), $(Int(lz))"))
     )
     T = float(typeof(α))
     a = T(α)
@@ -88,13 +88,19 @@ function _double_factorial_product(lx::Int, ly::Int, lz::Int)
         while n > 1
             r, overflow = Base.Checked.mul_with_overflow(r, n)
             overflow && throw(
-                ArgumentError(lazy"basis: (2lx−1)!!(2ly−1)!!(2lz−1)!! overflows Int for the Cartesian exponents $(lx), $(ly), $(lz)")
+                ArgumentError(@msg("basis: (2lx−1)!!(2ly−1)!!(2lz−1)!! overflows Int for the Cartesian exponents $(lx), $(ly), $(lz)"))
             )
             n -= 2
         end
     end
     return r
 end
+
+# The axes of a vector as `show` prints them for `Base.OneTo` and `UnitRange`; any other unit range
+# is written as `first:last`.
+_range_text(r::Base.OneTo) = @msg("Base.OneTo($(Int(last(r))))")
+_range_text(r::AbstractUnitRange) = @msg("$(Int(first(r))):$(Int(last(r)))")
+_axes_text(ax::Tuple{AbstractUnitRange}) = @msg("($(_range_text(ax[1])),)")
 
 """
     contraction_renorm(exponents::AbstractVector, coefficients::AbstractVector, l::Integer)
@@ -114,7 +120,7 @@ is not positive and finite.
 function contraction_renorm(exponents::AbstractVector, coefficients::AbstractVector, l::Integer)
     axes(exponents) == axes(coefficients) || throw(
         DimensionMismatch(
-            lazy"basis: exponents and coefficients have different axes: $(axes(exponents)) and $(axes(coefficients))"
+            @msg("basis: exponents and coefficients have different axes: $(_axes_text(axes(exponents))) and $(_axes_text(axes(coefficients)))")
         )
     )
     isempty(exponents) && throw(ArgumentError("basis: a contraction needs at least one primitive"))
@@ -123,11 +129,11 @@ function contraction_renorm(exponents::AbstractVector, coefficients::AbstractVec
     for k in eachindex(exponents)
         x = exponents[k]
         (isfinite(x) && x > 0) || throw(
-            ArgumentError(lazy"basis: exponent $(k) of a contraction is $(Float64(x)); exponents must be finite and positive")
+            ArgumentError(@msg("basis: exponent $(k) of a contraction is $(Float64(x)); exponents must be finite and positive"))
         )
         y = T(x)
         y * y >= floatmin(T) || throw(
-            ArgumentError(lazy"basis: exponent $(k) of a contraction is $(Float64(x)), whose square is below floatmin($(nameof(T)))")
+            ArgumentError(@msg("basis: exponent $(k) of a contraction is $(Float64(x)), whose square is below floatmin($(nameof(T)))"))
         )
     end
     acc = _renorm_sum(exponents, coefficients, Int(l))

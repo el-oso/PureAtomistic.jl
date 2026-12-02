@@ -21,7 +21,7 @@ module Input
 using Parsers: Parsers
 using StaticArrays: SVector, SMatrix
 using StrictMode: @strict_exempt, @strict_policy
-using ..Errors: InputError, InputWarning, JSONSyntaxError
+using ..Errors: @msg, InputError, InputWarning, JSONSyntaxError
 using ..Units: ANGSTROM_TO_BOHR, ascii_lowercase
 using ..System: Atom, PointCharge, Molecule, nalpha, nelectrons, element_number
 using ..IO: input_line, is_decimal_int, reject_or_warn, parse_coordinate, read_xyz, read_pdb, read_cif, is_path_separator

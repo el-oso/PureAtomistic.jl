@@ -25,7 +25,7 @@ function read_pdb(
         isascii(line) || throw(InputError(source, n, "pdb: a record has a character outside ASCII"))
         if ncodeunits(line) < 54
             reject_or_warn(
-                source, n, lenient, warnings, :pdb_short_line, lazy"pdb: $(record) record shorter than 54 columns"
+                source, n, lenient, warnings, :pdb_short_line, @msg("pdb: $(record) record shorter than 54 columns")
             )
             continue
         end
@@ -64,9 +64,9 @@ function _pdb_coordinate(
     )
     t = strip(SubString(line, c, c + 7))
     x = parse_coordinate(t)
-    isnothing(x) && throw(InputError(source, n, lazy"pdb: coordinate \"$(t)\" is not a number"))
+    isnothing(x) && throw(InputError(source, n, @msg("pdb: coordinate \"$(t)\" is not a number")))
     isfinite(x) || reject_or_warn(
-        source, n, lenient, warnings, :nonfinite, lazy"pdb: expected a finite number, got \"$(t)\""
+        source, n, lenient, warnings, :nonfinite, @msg("pdb: expected a finite number, got \"$(t)\"")
     )
     return x * ANGSTROM_TO_BOHR
 end

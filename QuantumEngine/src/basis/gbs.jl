@@ -19,7 +19,7 @@ const GBS_ECP_TITLE = 4
 const GBS_ECP_COUNT = 5
 const GBS_ECP_ROWS = 6
 
-_gbs_error(src::String, n::Int, msg) = BasisError(lazy"$(src):$(n): $(msg)")
+_gbs_error(src::String, n::Int, msg) = BasisError(@msg("$(src):$(n): $(msg)"))
 
 _is_comment(line) = startswith(line, '!') || startswith(line, '#')
 
@@ -38,7 +38,7 @@ function _gbs_symbol(src::String, n::Int, line::SubString{String})
 end
 
 _unknown_element(src::String, n::Int, line::SubString{String}, k::Int) =
-    _gbs_error(src, n, lazy"unknown element symbol \"$(SubString(line, 1, k))\"")
+    _gbs_error(src, n, @msg("unknown element symbol \"$(SubString(line, 1, k))\""))
 
 _is_ascii_letter(c::UInt8) = UInt8('a') <= ascii_lowercase(c) <= UInt8('z')
 
@@ -74,7 +74,7 @@ end
 # A number token, with a Fortran `D` or `d` exponent read as `E`.
 function _gbs_number(src::String, n::Int, t::SubString{String})
     x = occursin('D', t) || occursin('d', t) ? parse_coordinate(replace(t, 'D' => 'E', 'd' => 'E')) : parse_coordinate(t)
-    x === nothing && throw(_gbs_error(src, n, lazy"\"$(t)\" is not a number"))
+    x === nothing && throw(_gbs_error(src, n, @msg("\"$(t)\" is not a number")))
     return x
 end
 
@@ -135,8 +135,8 @@ function _gbs_shell(src::String, n::Int, sym::String, l::Int, e::Vector{Float64}
     catch err
         err isa ArgumentError || rethrow()
         letter = SHELL_LETTERS[l + 1]
-        all(iszero, c) && throw(_gbs_error(src, n, lazy"the $(letter) shell of $(sym) has zero norm"))
-        throw(_gbs_error(src, n, lazy"the norm of the $(letter) shell of $(sym) is not a positive finite Float64"))
+        all(iszero, c) && throw(_gbs_error(src, n, @msg("the $(letter) shell of $(sym) has zero norm")))
+        throw(_gbs_error(src, n, @msg("the norm of the $(letter) shell of $(sym) is not a positive finite Float64")))
     end
     prims = Vector{Primitive{Float64}}(undef, length(e))
     for k in eachindex(prims, e, c)
@@ -214,17 +214,17 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
             ncol = stype == 7 ? 3 : 2
             if length(tokens) != ncol
                 ncol == 3 && throw(
-                    _gbs_error(src, n, lazy"expected 3 numbers (exponent, s-coefficient, p-coefficient), got $(length(tokens))")
+                    _gbs_error(src, n, @msg("expected 3 numbers (exponent, s-coefficient, p-coefficient), got $(length(tokens))"))
                 )
-                throw(_gbs_error(src, n, lazy"expected 2 numbers (exponent, coefficient), got $(length(tokens))"))
+                throw(_gbs_error(src, n, @msg("expected 2 numbers (exponent, coefficient), got $(length(tokens))")))
             end
             a = _gbs_number(src, n, tokens[1])
             ca = _gbs_number(src, n, tokens[2])
             cb = ncol == 3 ? _gbs_number(src, n, tokens[3]) : 0.0
             (isfinite(a) && a > 0) ||
-                throw(_gbs_error(src, n, lazy"exponent must be positive and finite, got $(a)"))
-            isfinite(ca) || throw(_gbs_error(src, n, lazy"coefficient must be finite, got $(ca)"))
-            isfinite(cb) || throw(_gbs_error(src, n, lazy"coefficient must be finite, got $(cb)"))
+                throw(_gbs_error(src, n, @msg("exponent must be positive and finite, got $(a)")))
+            isfinite(ca) || throw(_gbs_error(src, n, @msg("coefficient must be finite, got $(ca)")))
+            isfinite(cb) || throw(_gbs_error(src, n, @msg("coefficient must be finite, got $(cb)")))
             push!(exps, a)
             push!(c1, ca)
             ncol == 3 && push!(c2, cb)
@@ -245,17 +245,17 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
         if state == GBS_ECP_ROWS
             (header || stars) && throw(_channel_ends(src, title_line, length(channels) + 1, lmax, length(powers), nrows))
             length(tokens) == 3 ||
-                throw(_gbs_error(src, n, lazy"expected 3 numbers (power, exponent, coefficient), got $(length(tokens))"))
+                throw(_gbs_error(src, n, @msg("expected 3 numbers (power, exponent, coefficient), got $(length(tokens))")))
             _gbs_number(src, n, tokens[1])
-            is_decimal_int(tokens[1]) || throw(_gbs_error(src, n, lazy"\"$(tokens[1])\" is not an integer power"))
+            is_decimal_int(tokens[1]) || throw(_gbs_error(src, n, @msg("\"$(tokens[1])\" is not an integer power")))
             pw = tryparse(Int, tokens[1])
-            pw === nothing && throw(_gbs_error(src, n, lazy"\"$(tokens[1])\" is not an integer power"))
-            pw >= 0 || throw(_gbs_error(src, n, lazy"power must be non-negative, got $(pw)"))
+            pw === nothing && throw(_gbs_error(src, n, @msg("\"$(tokens[1])\" is not an integer power")))
+            pw >= 0 || throw(_gbs_error(src, n, @msg("power must be non-negative, got $(pw)")))
             a = _gbs_number(src, n, tokens[2])
             ca = _gbs_number(src, n, tokens[3])
             (isfinite(a) && a > 0) ||
-                throw(_gbs_error(src, n, lazy"exponent must be positive and finite, got $(a)"))
-            isfinite(ca) || throw(_gbs_error(src, n, lazy"coefficient must be finite, got $(ca)"))
+                throw(_gbs_error(src, n, @msg("exponent must be positive and finite, got $(a)")))
+            isfinite(ca) || throw(_gbs_error(src, n, @msg("coefficient must be finite, got $(ca)")))
             push!(powers, pw)
             push!(ecp_exps, a)
             push!(ecp_coefs, ca)
@@ -280,13 +280,13 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
             c = length(channels) + 1
             if state == GBS_ECP_TITLE
                 _is_title(tokens, _ecp_title(c, lmax)) ||
-                    throw(_gbs_error(src, n, lazy"expected the \"$(_ecp_title(c, lmax))\" channel, got \"$(line)\""))
+                    throw(_gbs_error(src, n, @msg("expected the \"$(_ecp_title(c, lmax))\" channel, got \"$(line)\"")))
                 title_line = n
                 state = GBS_ECP_COUNT
             else
                 nrows = length(tokens) == 1 ? _gbs_count(tokens[1]) : 0
                 nrows == 0 && throw(
-                    _gbs_error(src, n, lazy"expected the row count of the \"$(_ecp_title(c, lmax))\" channel, got \"$(line)\"")
+                    _gbs_error(src, n, @msg("expected the row count of the \"$(_ecp_title(c, lmax))\" channel, got \"$(line)\""))
                 )
                 state = GBS_ECP_ROWS
             end
@@ -294,27 +294,27 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
         end
         if state == GBS_TOP
             stars && continue
-            header || throw(_gbs_error(src, n, lazy"expected an element header \"<symbol> 0\", got \"$(line)\""))
+            header || throw(_gbs_error(src, n, @msg("expected an element header \"<symbol> 0\", got \"$(line)\"")))
             sym = _gbs_symbol(src, n, line)
             header_line = n
             state = GBS_HEADER_SEEN
             continue
         end
         if state == GBS_HEADER_SEEN
-            stars && throw(_gbs_error(src, header_line, lazy"the basis block of $(sym) has no shells"))
+            stars && throw(_gbs_error(src, header_line, @msg("the basis block of $(sym) has no shells")))
             elmax, encore = _ecp_line(tokens)
             if elmax >= 0
                 esym = _capitalized(SubString(tokens[1], 1, ncodeunits(tokens[1]) - 4))
-                esym == sym || throw(_gbs_error(src, n, lazy"ECP section for $(esym) under the header of $(sym)"))
+                esym == sym || throw(_gbs_error(src, n, @msg("ECP section for $(esym) under the header of $(sym)")))
                 if haskey(ecps, sym)
-                    throw(_gbs_error(src, header_line, lazy"second ECP section for $(sym) (first at line $(ecps[sym][1]))"))
+                    throw(_gbs_error(src, header_line, @msg("second ECP section for $(sym) (first at line $(ecps[sym][1]))")))
                 end
                 elmax <= 6 || throw(
-                    _gbs_error(src, n, lazy"the ECP section of $(sym) has lmax $(elmax); channel titles stop at I (l = 6)")
+                    _gbs_error(src, n, @msg("the ECP section of $(sym) has lmax $(elmax); channel titles stop at I (l = 6)"))
                 )
                 z = symbol_number(sym)
                 encore <= z || throw(
-                    _gbs_error(src, n, lazy"the ECP section of $(sym) has ncore $(encore), above the atomic number $(z)")
+                    _gbs_error(src, n, @msg("the ECP section of $(sym) has ncore $(encore), above the atomic number $(z)"))
                 )
                 lmax = elmax
                 ncore = encore
@@ -322,7 +322,7 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
                 continue
             end
             if !header && haskey(blocks, sym)
-                throw(_gbs_error(src, header_line, lazy"second basis block for $(sym) (first at line $(blocks[sym][1]))"))
+                throw(_gbs_error(src, header_line, @msg("second basis block for $(sym) (first at line $(blocks[sym][1]))")))
             end
             shells = ShellSpec{Float64}[]
             state = GBS_BLOCK
@@ -334,23 +334,23 @@ function parse_gbs(io::Base.IO; source::AbstractString = "<stream>")
             continue
         end
         header && throw(
-            _gbs_error(src, n, lazy"the basis block of $(sym) is not closed by \"****\" before the header of $(_gbs_symbol(src, n, line))")
+            _gbs_error(src, n, @msg("the basis block of $(sym) is not closed by \"****\" before the header of $(_gbs_symbol(src, n, line))"))
         )
         stype = _shell_type(tokens[1])
-        stype < 0 && throw(_gbs_error(src, n, lazy"unknown shell type \"$(tokens[1])\""))
+        stype < 0 && throw(_gbs_error(src, n, @msg("unknown shell type \"$(tokens[1])\"")))
         2 <= length(tokens) <= 3 ||
-            throw(_gbs_error(src, n, lazy"expected a shell line \"<type> <count> [<scale>]\", got \"$(line)\""))
+            throw(_gbs_error(src, n, @msg("expected a shell line \"<type> <count> [<scale>]\", got \"$(line)\"")))
         nprim = _gbs_count(tokens[2])
-        nprim == 0 && throw(_gbs_error(src, n, lazy"expected the primitive count, got \"$(tokens[2])\""))
+        nprim == 0 && throw(_gbs_error(src, n, @msg("expected the primitive count, got \"$(tokens[2])\"")))
         if length(tokens) == 3
             scale = _gbs_number(src, n, tokens[3])
-            scale == 1 || throw(_gbs_error(src, n, lazy"scale factor $(scale) is not supported"))
+            scale == 1 || throw(_gbs_error(src, n, @msg("scale factor $(scale) is not supported")))
         end
         shell_line = n
         state = GBS_PRIMITIVES
     end
     # EOF.
-    state == GBS_HEADER_SEEN && throw(_gbs_error(src, header_line, lazy"the basis block of $(sym) has no shells"))
+    state == GBS_HEADER_SEEN && throw(_gbs_error(src, header_line, @msg("the basis block of $(sym) has no shells")))
     if state == GBS_BLOCK
         blocks[sym] = (header_line, shells)
     end
@@ -376,14 +376,14 @@ end
 
 function _shell_ends(src::String, n::Int, stype::Int, k::Int, nprim::Int)
     letter = stype == 7 ? "SP" : SHELL_LETTERS[stype + 1]
-    return _gbs_error(src, n, lazy"the $(letter) shell ends after $(k) of $(nprim) primitives")
+    return _gbs_error(src, n, @msg("the $(letter) shell ends after $(k) of $(nprim) primitives"))
 end
 
 _channel_ends(src::String, n::Int, c::Int, lmax::Int, k::Int, nrows::Int) =
-    _gbs_error(src, n, lazy"the \"$(_ecp_title(c, lmax))\" channel ends after $(k) of $(nrows) rows")
+    _gbs_error(src, n, @msg("the \"$(_ecp_title(c, lmax))\" channel ends after $(k) of $(nrows) rows"))
 
 _too_few_channels(src::String, n::Int, sym::String, k::Int, lmax::Int) =
-    _gbs_error(src, n, lazy"the ECP section of $(sym) has $(k) of $(lmax + 1) channels")
+    _gbs_error(src, n, @msg("the ECP section of $(sym) has $(k) of $(lmax + 1) channels"))
 
 """
     read_element_basis(path::AbstractString, symbol::AbstractString) -> ElementBasis{Float64}
@@ -402,6 +402,6 @@ function read_element_basis(path::AbstractString, symbol::AbstractString)
         close(io)
     end
     key = _capitalized(symbol)
-    haskey(data, key) || throw(BasisError(lazy"$(p): no basis for element $(key)"))
+    haskey(data, key) || throw(BasisError(@msg("$(p): no basis for element $(key)")))
     return data[key]
 end

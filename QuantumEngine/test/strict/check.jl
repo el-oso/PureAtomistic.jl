@@ -98,8 +98,8 @@ end
 
 # Every function of another package the package adds methods to, with the guarantees its methods
 # are held to here. A method of a function missing here fails the item, so a new one is listed when
-# it is written. The module sweeps already hold `showerror` and `show` to `:typestable`,
-# with `:noboxing` exempt, and this listing judges their type stability a second time.
+# it is written. The module sweeps hold `showerror` and `show` to every guarantee, and this
+# listing judges their type stability a second time.
 # `iterate`, `haskey` and `setindex!` of the YAML extension's mapping read untyped values and are
 # exempt from every guarantee. They are listed so that any other method of these
 # functions the package adds is judged. `iterate`, `length` and `eltype`
