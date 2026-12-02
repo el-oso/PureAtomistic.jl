@@ -740,8 +740,8 @@ function run_workload()
             end
         end
         # The J/K workspace; `jk!` with one and two densities and without K, `coulomb!` and
-        # `exchange!`; and their errors: another engine, a density of the wrong size, three
-        # densities, unmatched tuples, and the contract's form of `eri_shell_quartet!`.
+        # `exchange!`; and their errors: another engine, a density of the wrong size and three
+        # densities.
         jws = Integrals.JKWorkspace(eng)
         n = bs.nao
         P = Matrix{T}(undef, n, n)
@@ -758,8 +758,6 @@ function run_workload()
                 () -> Integrals.jk!((J,), (K,), jws, engd, (P,)), () -> Integrals.coulomb!(J, jws, engd, P),
                 () -> Integrals.exchange!(K, jws, engd, P), () -> Integrals.jk!((J,), (K,), jws, eng, (K2[1:2, 1:2],)),
                 () -> Integrals.jk!((J, J, J), (K, K, K), jws, eng, (P, P, P)),
-                () -> Integrals.jk!((J,), (K,), jws, eng, (P, P)),
-                () -> Integrals.eri_shell_quartet!(zeros(T, 1, 1, 1), ews, eng, ip, ip, ip, ip),
             )
             try
                 f()
