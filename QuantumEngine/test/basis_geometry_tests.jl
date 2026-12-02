@@ -309,3 +309,27 @@ end
         @test bytes_kept(r, "Na", shells, nothing) == 0
     end
 end
+
+@testitem "basis: axes mismatch message" begin
+    using QuantumEngine.Basis: contraction_renorm
+    using OffsetArrays
+    struct UnitRangeVector <: AbstractVector{Float64}
+        v::Vector{Float64}
+    end
+    Base.size(a::UnitRangeVector) = size(a.v)
+    Base.axes(a::UnitRangeVector) = (3:(2 + length(a.v)),)
+    Base.getindex(a::UnitRangeVector, i::Int) = a.v[i - 2]
+    msg(f) = try
+        f()
+        ""
+    catch err
+        err.msg
+    end
+    pre = "basis: exponents and coefficients have different axes: "
+    e = [1.0, 2.0]
+    @test msg(() -> contraction_renorm(e, [1.0], 0)) == pre * "(Base.OneTo(2),) and (Base.OneTo(1),)"
+    @test msg(() -> contraction_renorm(UnitRangeVector(e), [1.0], 0)) == pre * "(3:4,) and (Base.OneTo(1),)"
+    o = OffsetArray(e, 0:1)
+    @test msg(() -> contraction_renorm(o, [1.0], 0)) == pre * sprint(show, axes(o)) * " and (Base.OneTo(1),)"
+    @test startswith(sprint(show, axes(o)), "(OffsetArrays.IdOffsetRange(")
+end

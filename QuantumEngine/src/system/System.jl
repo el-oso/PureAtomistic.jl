@@ -45,11 +45,11 @@ function Atom(symbol::AbstractString, position::AbstractVector; mass = nothing)
     p = SVector{3, T}(position[i], position[i + 1], position[i + 2])
     z, ghost = _parse_symbol(symbol)
     if ghost
-        isnothing(mass) || throw(ArgumentError(@msg("system: a ghost atom has no mass, got $(mass)")))
+        isnothing(mass) || throw(ArgumentError(@msg("system: a ghost atom has no mass, got $(string(mass))")))
         return Atom{T}(0, String(symbol), p, true, zero(T))
     end
     isnothing(mass) || (isfinite(mass) && mass > 0) ||
-        throw(ArgumentError(@msg("system: an atom mass must be finite and positive, got $(mass)")))
+        throw(ArgumentError(@msg("system: an atom mass must be finite and positive, got $(string(mass))")))
     m = isnothing(mass) ? Units.element(z).mass_most_abundant : mass
     return Atom{T}(z, String(symbol), p, false, m)
 end
@@ -121,7 +121,7 @@ struct Molecule{T <: Real, V <: AbstractVector{Atom{T}}}
     point_charges::Vector{PointCharge{T}}
     function Molecule{T, V}(atoms, charge, multiplicity, point_charges) where {T, V}
         multiplicity >= 1 ||
-            throw(ArgumentError(@msg("system: multiplicity must be at least 1, got $(multiplicity)")))
+            throw(ArgumentError(@msg("system: multiplicity must be at least 1, got $(string(multiplicity))")))
         return new{T, V}(atoms, charge, multiplicity, point_charges)
     end
 end
