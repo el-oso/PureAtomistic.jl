@@ -209,9 +209,9 @@ the serial J by summation order only. The contractions with the metric and the i
 run on the calling task through BLAS, with BLAS's own threads. A context serves one call at a time.
 
 Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), a `NotImplemented`
-for `array_type ≠ Array`, and an `ArgumentError` for `nworkers < 1`, `max_occupied < 0`, `nworkers`
-above `Threads.nthreads(:default)` or the threads that open threaded workspaces keep, and the
-condition above.
+for a type `array_type` other than `Array`, and an `ArgumentError` for `nworkers < 1`,
+`max_occupied < 0`, `nworkers` above `Threads.nthreads(:default)` or the threads that open
+threaded workspaces keep, and the condition above.
 """
 mutable struct RIContext{T <: AbstractFloat, E <: MDEngine{T}} <: AbstractRIContext{T}
     const aux::BasisSet{T}
