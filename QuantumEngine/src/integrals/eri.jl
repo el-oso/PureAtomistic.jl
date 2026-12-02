@@ -65,8 +65,11 @@ end
 Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys values (`L + 1`),
 the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra and ket Hermite product blocks
 `E[h, ij]` over the Hermite slots `h` with `t + u + v ≤ cld(L, 2)` and the component pairs `ij`,
-the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the contracted block, and the
-`(t, u, v)` of each Hermite slot and Cartesian component. Throws an `ArgumentError` for `L < 0`.
+the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the contracted block, the
+`(t, u, v)` of each Hermite slot and Cartesian component, the Hermite table `E1` of one Gaussian on
+its own center, and the scale `cscale` of each Cartesian component `(lx, ly, lz)` of total `l`,
+`primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)`. Throws an `ArgumentError` for
+`L < 0`.
 """
 struct ERIWorkspace{T}
     L::Int
@@ -80,14 +83,19 @@ struct ERIWorkspace{T}
     block::Matrix{T}
     htuv::Vector{NTuple{3, Int}}
     comp::Vector{NTuple{3, Int}}
-    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp) where {T} =
-        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp)
+    E1::Array{T, 3}
+    cscale::Vector{T}
+    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, E1, cscale) where {T} =
+        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, E1, cscale)
 end
 
 function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
     L >= 0 || throw(ArgumentError(lazy"integrals: ERI workspace order L = $(L) is negative"))
-    lmax = L ÷ 4
-    Lh = cld(L, 2)
+    return _eri_workspace(T, L, L ÷ 4, cld(L, 2))
+end
+
+# Scratch of order `L` for shells with `l ≤ lmax` and Hermite slots with `t + u + v ≤ Lh`.
+function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: AbstractFloat}
     nh = _hermite_level(Lh + 1)
     nc = ncart(lmax)^2
     htuv = Vector{NTuple{3, Int}}(undef, nh)
@@ -95,12 +103,15 @@ function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
         htuv[hermite_index(t, u, n - t - u)] = (t, u, n - t - u)
     end
     comp = NTuple{3, Int}[]
+    cscale = T[]
     for l in 0:lmax, c in 1:ncart(l)
-        push!(comp, cartesian_component(l, c))
+        lx, ly, lz = cartesian_component(l, c)
+        push!(comp, (lx, ly, lz))
+        push!(cscale, primitive_norm(one(T), lx, ly, lz) / primitive_norm(one(T), l, 0, 0))
     end
     return ERIWorkspace{T}(
         L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh, nc), zeros(T, nh, nc),
-        zeros(T, nh, nh), zeros(T, nh, nc), zeros(T, nc, nc), htuv, comp
+        zeros(T, nh, nh), zeros(T, nh, nc), zeros(T, nc, nc), htuv, comp, zeros(T, lmax + 1, 1, lmax + 1), cscale
     )
 end
 
@@ -214,35 +225,113 @@ function eri_shell_quartet!(
         ArgumentError(lazy"integrals: the ERI workspace holds l ≤ $(ws.lmax), the quartet has a shell with l = $(lq)")
     )
     pd = eng.pairs
-    th = eng.thresholds
-    Lab, Lcd = la + lb, lc + ld
-    L = Lab + Lcd
-    nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
-    nab, ncd = na * nb, nc * nd
     rab = pd.prim_range[pair_index(max(a, b), min(a, b))]
     rcd = pd.prim_range[pair_index(max(c, d), min(c, d))]
+    _md_block!(ws, _PairSide(pd, rab, la, lb, a < b), _PairSide(pd, rcd, lc, ld, c < d), eng.thresholds, eng.boys)
+    block = ws.block
+    cs = pd.comp_scale
+    oa, ob, oc, od = sa.ao_offset, sb.ao_offset, sc.ao_offset, sd.ao_offset
+    for l in 1:nd, k in 1:nc, j in 1:nb, i in 1:na
+        buf[i, j, k, l] = block[i + (j - 1) * na, k + (l - 1) * nc] * ((cs[oa + i] * cs[ob + j]) * (cs[oc + k] * cs[od + l]))
+    end
+    return buf
+end
+
+# One side (bra or ket) of a McMurchie–Davidson integral. `_PairSide`: the primitive pairs `r` of a
+# shell pair of `pd` whose shells have angular momenta `(l1, l2)` in bra order, stored transposed
+# when `swap`. `_ShellSide`: one shell times the unit s function, the auxiliary functions of density
+# fitting, centered on the shell with `Kab` the contraction coefficient times
+# `primitive_norm(α, l, 0, 0)`.
+struct _PairSide{T}
+    pd::ShellPairData{T}
+    r::UnitRange{Int}
+    l1::Int
+    l2::Int
+    swap::Bool
+end
+
+struct _ShellSide{T}
+    shell::Shell{T}
+end
+
+_prims(s::_PairSide) = s.r
+_prims(s::_ShellSide) = eachindex(s.shell.exponents)
+_zeta(s::_PairSide, k::Int) = s.pd.zeta[k]
+_zeta(s::_ShellSide, k::Int) = s.shell.exponents[k]
+_exparg(s::_PairSide, k::Int) = s.pd.exparg[k]
+_exparg(s::_ShellSide{T}, k::Int) where {T} = zero(T)
+_weight(s::_PairSide, k::Int) = s.pd.Kab[k]
+_weight(s::_ShellSide, k::Int) = s.shell.coefficients[k] * primitive_norm(s.shell.exponents[k], s.shell.l, 0, 0)
+_center(s::_PairSide, k::Int) = s.pd.P[k]
+_center(s::_ShellSide, k::Int) = s.shell.center
+_ltotal(s::_PairSide) = s.l1 + s.l2
+_ltotal(s::_ShellSide) = s.shell.l
+_ncomp(s::_PairSide) = ncart(s.l1) * ncart(s.l2)
+_ncomp(s::_ShellSide) = ncart(s.shell.l)
+_side_block!(M::Matrix, ws::ERIWorkspace, s::_PairSide, k::Int, sign::Bool) =
+    _hermite_block!(M, ws, s.pd, k, s.l1, s.l2, s.swap, sign)
+
+# Writes the Hermite product block of primitive `k` of a lone shell into `M`, as `_hermite_block!`
+# does for a pair: the three axes share the one-Gaussian table `E^{i,0}_t` (exponent α, β = 0,
+# `XAB = 0`, `E00 = 1`).
+function _side_block!(M::Matrix{T}, ws::ERIWorkspace{T}, s::_ShellSide{T}, k::Int, sign::Bool) where {T}
+    l = s.shell.l
+    E1 = ws.E1
+    hermite_E!(E1, l, 0, s.shell.exponents[k], zero(T), zero(T), one(T))
+    nh = _hermite_level(l + 1)
+    co = _comp_offset(l)
+    for ia in 1:ncart(l)
+        for h in 1:nh
+            M[h, ia] = zero(T)
+        end
+        ax, ay, az = ws.comp[co + ia]
+        for t in 0:ax
+            ex = E1[ax + 1, 1, t + 1]
+            for u in 0:ay
+                exy = ex * E1[ay + 1, 1, u + 1]
+                for v in 0:az
+                    w = exy * E1[az + 1, 1, v + 1]
+                    M[hermite_index(t, u, v), ia] = (sign && isodd(t + u + v)) ? -w : w
+                end
+            end
+        end
+    end
+    return M
+end
+
+# The contracted block `ws.block[ij, kl]` of the bra and ket sides, before the component scales:
+# for each bra primitive, `E_ab`; for each ket primitive, `E_cd` with the sign `(−1)^{τ+υ+φ}` and
+# `R^0` at `α = pq/(p+q)` and `L = L_ab + L_cd`; the ket sum
+# `T[h, kl] = Σ pref · Σ_{h′} R_{h+h′} E_cd[h′, kl]`, `pref = 2π^{5/2}/(pq√(p+q)) · K_ab K_cd`, is
+# contracted as `E_abᵀ T`. A primitive combination is skipped when its `exparg` sum exceeds
+# `th.exponent_cut` or `|pref| < th.prefactor`.
+function _md_block!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
+    Lab, Lcd = _ltotal(bra), _ltotal(ket)
+    L = Lab + Lcd
+    nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
+    nab, ncd = _ncomp(bra), _ncomp(ket)
     Eab, Ecd, Rm, acc, block, R, htuv = ws.Eab, ws.Ecd, ws.Rm, ws.acc, ws.block, ws.R, ws.htuv
     for kl in 1:ncd, ij in 1:nab
         block[ij, kl] = zero(T)
     end
     c0 = 2 * T(π)^2 * sqrt(T(π))
-    for kab in rab
-        p = pd.zeta[kab]
+    for kab in _prims(bra)
+        p = _zeta(bra, kab)
         used = false
-        for kcd in rcd
-            pd.exparg[kab] + pd.exparg[kcd] > th.exponent_cut && continue
-            q = pd.zeta[kcd]
-            pref = c0 / (p * q * sqrt(p + q)) * pd.Kab[kab] * pd.Kab[kcd]
+        for kcd in _prims(ket)
+            _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
+            q = _zeta(ket, kcd)
+            pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
             abs(pref) < th.prefactor && continue
             if !used
-                _hermite_block!(Eab, ws, pd, kab, la, lb, a < b, false)
+                _side_block!(Eab, ws, bra, kab, false)
                 for kl in 1:ncd, h in 1:nhab
                     acc[h, kl] = zero(T)
                 end
                 used = true
             end
-            _hermite_block!(Ecd, ws, pd, kcd, lc, ld, c < d, true)
-            hermite_R!(R, ws.F, L, p * q / (p + q), pd.P[kab] - pd.P[kcd], eng.boys)
+            _side_block!(Ecd, ws, ket, kcd, true)
+            hermite_R!(R, ws.F, L, p * q / (p + q), _center(bra, kab) - _center(ket, kcd), boys)
             for h2 in 1:nhcd
                 τ, υ, φ = htuv[h2]
                 for h1 in 1:nhab
@@ -268,12 +357,7 @@ function eri_shell_quartet!(
             block[ij, kl] += s
         end
     end
-    cs = pd.comp_scale
-    oa, ob, oc, od = sa.ao_offset, sb.ao_offset, sc.ao_offset, sd.ao_offset
-    for l in 1:nd, k in 1:nc, j in 1:nb, i in 1:na
-        buf[i, j, k, l] = block[i + (j - 1) * na, k + (l - 1) * nc] * ((cs[oa + i] * cs[ob + j]) * (cs[oc + k] * cs[od + l]))
-    end
-    return buf
+    return block
 end
 
 # Writes the Hermite product block of the primitive pair `k` of the shells with angular momenta

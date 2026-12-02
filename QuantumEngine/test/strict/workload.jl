@@ -23,8 +23,8 @@ using StaticArrays: SVector
 # and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
-# in Float64 and Float32; then the packed ERI store and its J and K
-# in Float64 and Float32.
+# in Float64 and Float32; then the packed ERI store and its J and K, and density fitting, in Float64
+# and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -815,6 +815,50 @@ function run_workload()
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # Density fitting: the metric with its default and an explicit Boys function, the
+        # three-center integrals, the in-core and the direct context through the default and the
+        # keyword calls with their J, K and `close`; the threaded direct and in-core contexts on two
+        # workers, when the process has two default threads; and the errors: the array type, the
+        # worker and orbital counts, an orbital matrix too wide, a density of the wrong size, a
+        # three-center workspace too small, and (Float32) a metric too ill-conditioned.
+        orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+        aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+        Integrals.two_center(aux)
+        Integrals.two_center(aux; boys = Integrals.boys!)
+        np = n * (n + 1) ÷ 2
+        Integrals.three_center!(zeros(T, np, aux.nao), Integrals.ERIWorkspace(eng, aux), eng, aux)
+        Cocc = P[:, 1:3]
+        ric = Integrals.RIContext(bs, aux)
+        rid = Integrals.RIContext(
+            bs, aux; memory_limit_bytes = 0, max_occupied = 4, array_type = Array, boys = Integrals.boys!,
+            deriv_order = 0, nworkers = 1,
+        )
+        for ctx in (ric, rid)
+            Integrals.ri_coulomb!(J, ctx, P)
+            Integrals.ri_exchange!(K, ctx, Cocc)
+        end
+        if Threads.nthreads(:default) >= 2
+            rit = Integrals.RIContext(bs, aux; memory_limit_bytes = 0, nworkers = 2)
+            Integrals.ri_coulomb!(J, rit, P)
+            Integrals.ri_exchange!(K, rit, Cocc)
+            close(rit)
+            close(Integrals.RIContext(bs, aux; nworkers = 2))
+        end
+        for f in (
+                () -> Integrals.RIContext(bs, aux; array_type = BitArray), () -> Integrals.RIContext(bs, aux; nworkers = 0),
+                () -> Integrals.RIContext(bs, aux; max_occupied = -1), () -> Integrals.ri_exchange!(K, rid, P),
+                () -> Integrals.ri_coulomb!(J, ric, K2[1:2, 1:2]), () -> Integrals.ri_exchange!(K, ric, K2[1:2, 1:2]),
+                () -> Integrals.three_center!(zeros(T, np, aux.nao), Integrals.ERIWorkspace(1, T), eng, aux),
+                () -> T === Float32 && Integrals.RIContext(bs, build_basis(water, "def2-universal-jkfit", T; paths = data)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch, NotImplemented} || rethrow()
+            end
+        end
+        close(ric)
+        close(rid)
     end
     return take!(io)
 end
