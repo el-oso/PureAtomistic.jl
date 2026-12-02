@@ -146,7 +146,7 @@ function run_workload()
     # each; and the word lists.
     In = QuantumEngine.Input
     m = In.MethodSpec(In.CASSCF, In.AutoReference, (4, 4), 0.0)
-    sv = In.SolvationSpec(; model = In.SMD, solvent = :dcm, epsilon = 9.0, custom_epsilon = true)
+    sv = In.SolvationSpec(; model = In.SMD, solvent = In.Solvent("dcm"), epsilon = 9.0, custom_epsilon = true)
     oniom = In.ONIOMSpec(m, In.method_word(["hf"]), [1, 2], nothing, 1)
     for inp in (
             In.InputFile(),
@@ -159,8 +159,33 @@ function run_workload()
         In.ParsedInput(inp, InputWarning[])
     end
     In.SolvationSpec()
+    # The solvent table: lookups on a `String` and a `SubString`, the record, the reader and the checks.
+    for w in ("Di-chloro_methane", "unknown")
+        In.solvent_index(w)
+        In.solvent_index(SubString(w, 1))
+    end
+    In.Solvent("water")
+    In.Solvent("water"; solvents = In.shipped_solvents())
+    In.accepted_solvents(In.shipped_solvents())
+    In.check_solvents(In.shipped_solvents())
+    In.parse_solvents("water,h2o 78.36\nmethanol 32.61 # c\n")
+    for bad in ("water", "water x", "Water 78.36", "water 1.0")
+        try
+            In.parse_solvents(bad)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    for f in (() -> In.Solvent("lava"), () -> In.Solvent(:x, 1.0), () -> In.SolventRow(String[], In.WATER))
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
     words = (
-        In.run_mode_word, In.solvation_word, In.solvent_word, In.vdw_kernel_word, In.tddft_method_word,
+        In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
         In.grid_word, In.irc_direction_word, In.compute_mode_word, In.diis_word, In.population_word,
         In.surface_word,
     )

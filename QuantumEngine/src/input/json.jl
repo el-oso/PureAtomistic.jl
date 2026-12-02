@@ -46,9 +46,11 @@ function json_node(text::AbstractString; source::AbstractString = "<string>")
 end
 
 """
-    parse_json(text::AbstractString; source = "<string>", lenient = false) -> ParsedInput
+    parse_json(text::AbstractString; source = "<string>", lenient = false, solvents = shipped_solvents()) -> ParsedInput
 
-The JSON input file `text`, read by `parse_structured(json_node(text; source); source, lenient)`.
+The JSON input file `text`, read by `parse_structured(json_node(text; source); source, lenient, solvents)`.
 """
-parse_json(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false) =
-    parse_structured(json_node(text; source); source, lenient)
+parse_json(
+    text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false,
+    solvents::AbstractVector{SolventRow} = shipped_solvents(),
+) = parse_structured(json_node(text; source); source, lenient, solvents)

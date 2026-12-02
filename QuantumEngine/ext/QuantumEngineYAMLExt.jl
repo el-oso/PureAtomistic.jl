@@ -7,7 +7,7 @@ with YAML.jl into a dictionary and calls `parse_dict`. It loads with YAML.jl.
 module QuantumEngineYAMLExt
 
 using QuantumEngine: InputError, Input
-using QuantumEngine.Input: Node, parse_dict, parse_structured, parse_yaml
+using QuantumEngine.Input: Node, SolventRow, parse_dict, parse_structured, parse_yaml, shipped_solvents
 using StrictMode: @strict_exempt, @strict_policy
 using YAML: YAML
 
@@ -61,7 +61,10 @@ end
 
 _inp_hint(text::AbstractString) = _looks_like_inp(text) ? "; this file looks like .inp syntax" : ""
 
-function Input.parse_yaml(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false)
+function Input.parse_yaml(
+        text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false,
+        solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
     doc = try
         YAML.load(text, Dict{String, Function}("tag:yaml.org,2002:map" => _yaml_map))
     catch e
@@ -71,15 +74,15 @@ function Input.parse_yaml(text::AbstractString; source::AbstractString = "<strin
         e isa YAML.ParserError || e isa YAML.ScannerError || rethrow()
         throw(InputError(source, 0, lazy"not valid YAML ($(sprint(showerror, e)))$(_inp_hint(text))"))
     end
-    doc isa AbstractDict && return parse_dict(doc; source, lenient)
-    doc === nothing && return parse_structured(Node(nothing); source, lenient)
+    doc isa AbstractDict && return parse_dict(doc; source, lenient, solvents)
+    doc === nothing && return parse_structured(Node(nothing); source, lenient, solvents)
     # The oracle reads a document that is not a mapping as one without any key, so it has no atoms.
-    lenient && return parse_dict(_YAMLMap(); source, lenient)
+    lenient && return parse_dict(_YAMLMap(); source, lenient, solvents)
     throw(InputError(source, 0, "top-level YAML document is not a mapping$(_inp_hint(text))"))
 end
 
 @strict_exempt :typestable :noboxing types = (AbstractString,) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString, Bool, typeof(parse_yaml), AbstractString) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (AbstractString, Bool, AbstractVector{SolventRow}, typeof(parse_yaml), AbstractString) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (Any, Any) _yaml_map reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (_YAMLMap,) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (_YAMLMap, Int) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"

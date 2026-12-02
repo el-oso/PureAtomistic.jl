@@ -380,16 +380,16 @@ end
     s1, s2 = both("epsilon 4.0", "solvation pcm")
     @test s1 == s2 && (s1.model, s1.epsilon, s1.custom_epsilon) == (PCM, 4.0, false)
     s1, s2 = both("solvation smd", "solvent dcm")
-    @test s1 == s2 && (s1.model, s1.solvent, s1.custom_epsilon) == (SMD, :dcm, false)
+    @test s1 == s2 && (s1.model, s1.solvent, s1.custom_epsilon) == (SMD, Solvent("dcm"), false)
     s1, s2 = both("solvation smd\nsolvent dcm", "epsilon 9.0")
-    @test s1 == s2 && (s1.model, s1.solvent, s1.epsilon, s1.custom_epsilon) == (SMD, :dcm, 9.0, true)
+    @test s1 == s2 && (s1.model, s1.solvent, s1.epsilon, s1.custom_epsilon) == (SMD, Solvent("dcm"), 9.0, true)
     s1, s2 = both("pcm_radii 1.1", "solvation pcm")
     @test s1 == s2 && (s1.model, s1.radii_scaling) == (PCM, 1.1)
     s1, s2 = both("pcm_grid 194", "solvation smd")
     @test s1 == s2 && (s1.model, s1.grid_order) == (SMD, 194)
     # Without `solvation`, `solvent` gives SMD and `epsilon` alone gives PCM.
     s = InpText.parse("solvent Di-chloro_methane\n" * w).solvation
-    @test (s.model, s.solvent) == (SMD, :dcm)
+    @test (s.model, s.solvent) == (SMD, Solvent("dcm"))
     s = InpText.parse("dielectric 2.5\n" * w).solvation
     @test (s.model, s.epsilon, s.custom_epsilon) == (PCM, 2.5, false)
     s = InpText.parse("solvation true\n" * w).solvation

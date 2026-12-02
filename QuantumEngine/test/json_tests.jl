@@ -246,7 +246,7 @@ end
 
 @testitem "json: yaml_unknown_solvent" setup = [Structured] begin
     using QuantumEngine.Input: parse_structured
-    using QuantumEngine.Input: SMD
+    using QuantumEngine.Input: SMD, Solvent
     using .Structured: nd, strict, lenient, cases
     @test_throws "input: t.json: unknown value `lava` for `solvation.solvent`; accepted: water" strict(
         "solvation" => nd("model" => "smd", "solvent" => "lava"),
@@ -254,7 +254,7 @@ end
     p = lenient("solvation" => nd("model" => "smd", "solvent" => "lava"))
     @test cases(p) == [:yaml_unknown_solvent]
     @test p.input.solvation.model == SMD
-    @test p.input.solvation.solvent === :water
+    @test p.input.solvation.solvent === Solvent("water")
 end
 
 @testitem "json: yaml_unknown_surface" setup = [Structured] begin
@@ -532,7 +532,7 @@ end
     @test i.pbc == (false, false, false) && i.kpoints == (2, 2, 2) && i.kpath == ["L"]
     @test i.use_dmft && i.dmft_u == [HubbardU("Fe", 4.0)] && i.dmft_j == [HubbardU("Fe", 0.9)]
     s = i.solvation
-    @test (s.model, s.solvent, s.grid_order, s.probe_radius) == (SMD, :dcm, 302, 0.5 * ANGSTROM_TO_BOHR)
+    @test (s.model, s.solvent, s.grid_order, s.probe_radius) == (SMD, Solvent("dcm"), 302, 0.5 * ANGSTROM_TO_BOHR)
     @test i.tddft_method == SpinFlip
     @test i.use_f12 && i.f12_gamma == 0.7 && i.f12_model == "F12c"
     @test (i.irc_step_size, i.irc_max_points, i.irc_direction) == (0.2, 40, Backward)
@@ -597,7 +597,7 @@ end
         (("solvation" => nd("model" => "cosmo")), "unknown value `cosmo` for `solvation.model`; accepted: pcm, smd", i -> i.solvation.model, NoSolvation, [:yaml_unknown_value]),
         (("solvation" => nd("model" => 1, "pcm" => true)), "solvation: give one of", i -> i.solvation.model, PCM, [:yaml_both_keys, :yaml_wrong_type]),
         (("solvation" => nd("model" => "smd", "epsilon" => 4.0)), "solvation.epsilon: unknown key; accepted keys: model, pcm, smd, solvent", i -> i.solvation.epsilon, 78.39, [:yaml_unknown_key]),
-        (("solvation" => nd("model" => "pcm", "solvent" => "water")), "solvation.solvent: unknown key; accepted keys: model, pcm, smd, epsilon", i -> i.solvation.solvent, :water, [:yaml_unknown_key]),
+        (("solvation" => nd("model" => "pcm", "solvent" => "water")), "solvation.solvent: unknown key; accepted keys: model, pcm, smd, epsilon", i -> i.solvation.solvent, Solvent("water"), [:yaml_unknown_key]),
         (("solvation" => nd("pcm" => false, "foo" => 1)), "solvation.foo: unknown key; accepted keys: model, pcm, smd, solvent, grid_order, probe_radius, epsilon", i -> i.solvation.model, NoSolvation, [:yaml_unknown_key]),
         (("oniom" => 1,), "oniom: expected a map, got an integer", i -> isnothing(i.oniom), false, [:yaml_wrong_type]),
         (("oniom" => nd("model_atoms" => [0, "x"])), "oniom.model_atoms[2]: expected an integer, got a string", i -> i.oniom.model_atoms, [1], [:yaml_wrong_type]),

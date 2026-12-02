@@ -1,0 +1,21 @@
+# One solvent per line: word[,word...] dielectric-constant. The first word names the solvent.
+# Static dielectric constants at 298.15 K, as the oracle's SMD solvent table lists them.
+water,h2o 78.36
+acetonitrile,mecn,ch3cn 35.69
+methanol,meoh,ch3oh 32.61
+ethanol,etoh 24.85
+dmso,dimethylsulfoxide 46.83
+chloroform,chcl3 4.71
+dcm,dichloromethane,ch2cl2 8.93
+toluene,phme 2.37
+benzene,phh 2.27
+thf,tetrahydrofuran 7.43
+hexane,nhexane 1.88
+cyclohexane 2.02
+acetone 20.49
+dmf,dimethylformamide 37.22
+carbontetrachloride,ccl4 2.23
+diethylether,ether,et2o 4.24
+dioxane,14dioxane 2.21
+nitrobenzene 34.82
+pyridine 12.98

@@ -112,7 +112,7 @@ end
 # `calculation` is no key of the oracle's reader, so it ignores the method and basis under it.
 @testitem "yaml: the SMD string of tests/test_smd_solvation.rs:239" begin
     using QuantumEngine, YAML
-    using QuantumEngine.Input: SMD, HF, AutoReference
+    using QuantumEngine.Input: SMD, HF, AutoReference, Solvent
     text = """
     calculation:
       method: hf
@@ -131,7 +131,7 @@ end
     @test [w.case for w in p.warnings] == [:yaml_unknown_key]
     i = p.input
     # The assertion of tests/test_smd_solvation.rs:255-260; parser.rs:902-915.
-    @test i.solvation.model == SMD && i.solvation.solvent == :chloroform
+    @test i.solvation.model == SMD && i.solvation.solvent == Solvent("chloroform")
     @test [a.symbol for a in i.atoms] == ["O"] && i.atoms[1].position == [0.0, 0.0, 0.0]
     @test (i.method.kind, i.method.reference, i.basis) == (HF, AutoReference, "sto-3g")
 end
