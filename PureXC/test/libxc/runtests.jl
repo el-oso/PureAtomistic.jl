@@ -67,12 +67,12 @@ const RICHARDSON_TOL = 1.0e-3
 # times its measurement, except pbe_c: about 27 (restricted) and 92 (polarized) times. Two maxima
 # are above those of the other LDAs. lda_c_vwn_rpa polarized, v2rho2_αα at (9.905582452881964e-6,
 # 5.9433494717291775e-6): the entry is ill-conditioned in the inputs, condition number 63.2
-# (`PerEntry.condition_in`). lda_c_vwn polarized, v2rho2_ββ at (2.4490892707218427e-7,
-# 6.279716078773961e-9): condition number 0.93, which does not explain the error of 75 ulps. Its
-# cause is the rounding of G of ε_F, measured 7.1 eps at x = r_s^(1/2) = 9.9, carried through
-# ε_F − ε_P of (E4) (κ_Δ 4.7) and the (n, ζ) chain rule (κ_nζ 2.2): κ = κ_Δ·κ_nζ = 10.1, about
-# 7.5 ulps per unit of κ. This κ is `PerEntry.kappa`, the factor the PW92 and VWN per-entry tests of
-# the main suite use for the same chain.
+# (`PerEntry.condition_in`). lda_c_vwn polarized, v2rho2_ββ at (1.5452708626495865e-8,
+# 3.962232981152789e-10): an error of 36 ulps at condition number 1.23, with G of ε_P, ε_F and α_c
+# within 0.81 eps at x = r_s^(1/2) = 15.7, carried through ε_F − ε_P of (E4) (κ_Δ 5.2) and the
+# (n, ζ) chain rule (κ_nζ 2.5): κ = κ_Δ·κ_nζ = 12.9, 2.8 ulps per unit of κ. This κ is
+# `PerEntry.kappa`, the factor the PW92 and VWN per-entry tests of the main suite use for the same
+# chain.
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
     ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
@@ -80,8 +80,8 @@ const C_B = Dict(
     ("pbe_x", :restricted) => (490, 48.89), ("pbe_x", :polarized) => (690, 68.24),
     ("pbe_c", :restricted) => (940, 35.12), ("pbe_c", :polarized) => (3400, 36.78),
     ("pbe", :restricted) => (1.2e4, 1121), ("pbe", :polarized) => (1400, 133.7),
-    ("lda_c_vwn", :restricted) => (12, 1.15), ("lda_c_vwn", :polarized) => (95, 9.487),
-    ("lda_c_vwn_rpa", :restricted) => (14, 1.441), ("lda_c_vwn_rpa", :polarized) => (140, 14.09),
+    ("lda_c_vwn", :restricted) => (12, 1.15), ("lda_c_vwn", :polarized) => (95, 9.115),
+    ("lda_c_vwn_rpa", :restricted) => (14, 1.133), ("lda_c_vwn_rpa", :polarized) => (140, 14.09),
     ("b88_x", :restricted) => (51, 5.131), ("b88_x", :polarized) => (99, 9.906),
     ("lyp_c", :restricted) => (210, 21.49), ("lyp_c", :polarized) => (320, 31.54),
     ("b3lyp", :restricted) => (1300, 133.6), ("b3lyp", :polarized) => (310, 31.44),
@@ -101,11 +101,12 @@ const C_B = Dict(
 # ill-conditioned in the inputs: their condition numbers Σ_i |x_i ∂out/∂x_i| / |out|, measured in
 # BigFloat, are 142.5 and 974.
 # The VWN, B88, LYP and B3LYP rows: each c is about 10 times its measurement over orders 0 to 4
-# (their order-3 maxima are at most 0.50). lda_c_vwn_rpa polarized, at v2rho2_ββ at order 2 at
-# (1.9453807f-8, 4.988156f-10), is above the LDA range of 31.45 and above every LDA row except
-# polarized lda_c_pw: condition number 16.8 (`PerEntry.condition_in`), and ε_F − ε_P of (E4) nearly
-# vanishes (κ_Δ 110, κ_nζ 19.8: κ = 2180, `PerEntry.kappa`). The Float32 error is 1699
-# eps(Float32), 0.78 per unit of κ, over a Float64 error κ̂ of 17.2 ulps.
+# (their order-3 maxima are at most 0.50), except polarized lda_c_vwn (3.6 times). The polarized VWN
+# maxima are at v2rho2 at order 2, where ε_F − ε_P of (E4) and the (n, ζ) chain rule amplify the
+# rounding (κ = κ_Δ·κ_nζ, `PerEntry.kappa`) and the Float64 error κ̂ of the denominator is about one
+# ulp. lda_c_vwn, v2rho2_ββ at (3.8815448f-10, 9.952679f-12): 50.9 eps(Float32) at κ 19.9 (κ_Δ 6.0,
+# κ_nζ 3.3), 2.6 per unit of κ. lda_c_vwn_rpa, v2rho2_αα at (5.0f-6, 5.0f-6): 92.9 eps(Float32) at
+# κ 98.8 (condition number 6.7 in the inputs, κ_Δ 10.8, κ_nζ 9.1), 0.94 per unit of κ.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
     ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
@@ -113,8 +114,8 @@ const C_32 = Dict(
     ("pbe_x", :restricted) => (1600, 160.0), ("pbe_x", :polarized) => (1600, 159.0),
     ("pbe_c", :restricted) => (1.8e4, 1736), ("pbe_c", :polarized) => (1900, 208.7),
     ("pbe", :restricted) => (4.7e4, 4653), ("pbe", :polarized) => (5500, 439.7),
-    ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 23.57),
-    ("lda_c_vwn_rpa", :restricted) => (36, 3.596), ("lda_c_vwn_rpa", :polarized) => (990, 98.59),
+    ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 67.18),
+    ("lda_c_vwn_rpa", :restricted) => (36, 3.596), ("lda_c_vwn_rpa", :polarized) => (990, 55.43),
     ("b88_x", :restricted) => (220, 21.81), ("b88_x", :polarized) => (880, 88.08),
     ("lyp_c", :restricted) => (160, 16.2), ("lyp_c", :polarized) => (840, 84.31),
     ("b3lyp", :restricted) => (270, 27.24), ("b3lyp", :polarized) => (740, 74.06),
