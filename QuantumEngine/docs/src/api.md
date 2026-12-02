@@ -350,6 +350,16 @@ QuantumEngine.Integrals.hermite_index
 QuantumEngine.Integrals.hermite_R_length
 ```
 
+The overlap, kinetic-energy and nuclear-attraction matrices and the core Hamiltonian.
+
+```@docs
+QuantumEngine.Integrals.OneElectronWorkspace
+QuantumEngine.Integrals.overlap!
+QuantumEngine.Integrals.kinetic!
+QuantumEngine.Integrals.nuclear_attraction!
+QuantumEngine.Integrals.core_hamiltonian
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
