@@ -1,4 +1,4 @@
-# Each input the oracle (`quantum_engine` at 4a78a1d) accepts silently: strict mode throws, and
+# Each input the oracle (`quantum_engine` at be9ed6b) accepts silently: strict mode throws, and
 # lenient mode gives the oracle's value with one warning of the case. The `parser.rs` lines cited
 # are those of the oracle's `src/input/parser.rs`.
 
@@ -122,7 +122,7 @@ end
         (["dmft_temp"], plain, i -> i.dmft_temperature, "zzz", 300.0, :number_fallback, 300.0, :missing_value),
         (["dmft_n_freq", "dmft_matsubara"], plain, i -> i.dmft_n_freq, "zzz", 1024, :number_fallback, 1024, :missing_value),
         (["dmft_n_bath", "dmft_bath"], plain, i -> i.dmft_n_bath, "zzz", 4, :number_fallback, 4, :missing_value),
-        # parser.rs:466-474 (`_ => Both`), 510-514 (`engine/electronic.rs:292-296` runs TDA for an
+        # parser.rs:466-474 (`_ => Both`), 510-514 (`runners/spectroscopy.rs:54-58` runs TDA for an
         # unknown word), 549-553 (no code reads `diis_method`)
         (["irc_direction"], plain, i -> i.irc_direction, "zzz", Both, :unknown_value, Both, :missing_value),
         (["tddft_method"], plain, i -> i.tddft_method, "zzz", TDA, :unknown_value, TDA, :missing_value),

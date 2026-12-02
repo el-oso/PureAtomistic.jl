@@ -75,7 +75,7 @@ end
     steps = OracleHarness.opt_steps(log("h2_opt"))
     @test !isempty(steps)
     # The steps are numbered consecutively, and the last energy is the one printed
-    # (`io/writer.rs:41`, `{:17.10}`).
+    # (`io/writer.rs:56`, `{:17.10}`).
     @test [s.step for s in steps] == first(steps).step .+ (0:(length(steps) - 1))
     @test last(steps).energy == reference("h2_opt", "opt_energy")
     # captured/h2_opt.log ends with `✓ Optimization converged in 5 steps` (line 61); its last
@@ -171,7 +171,7 @@ end
 @testitem "harness: extractors read the oracle's line formats" setup = [OracleHarness] begin
     using QuantumEngine.IO: fmt_fixed, fmt_exp
     H = OracleHarness
-    # engine/results.rs:18 and scf/scf_cycle.rs:591.
+    # runners/context.rs:29 and scf/scf_cycle.rs:586.
     log = join(
         [
             "SCF iter   1  E = " * fmt_fixed(-75.5, 16, 12) * "  ΔE = " * fmt_exp(1.0e-2, 3; width = 8),
@@ -184,11 +184,11 @@ end
     @test H.scf_iterations(log) == [-75.5]
     @test H.nuclear_repulsion_from(log) == -76.25 - -85.123456789012
     @test H.scf_iterations("UHF iter   2  E = " * fmt_fixed(-1.5, 18, 12) * "  ΔE = 1.000e-3") == [-1.5]
-    # io/writer.rs:41.
+    # io/writer.rs:56.
     opt = "[OPT] Step   0: E = " * fmt_fixed(-1.1, 17, 10) * " |grad| = 2.500e-4\n" *
         "[OPT] Step   1: E = " * fmt_fixed(-1.2, 17, 10) * " |grad| = 1.000e-5"
     @test H.opt_steps(opt) == [(step = 0, energy = -1.1, gnorm = 2.5e-4), (step = 1, energy = -1.2, gnorm = 1.0e-5)]
-    # scf/mp2.rs:74 and scf/ccsd.rs:365.
+    # scf/mp2.rs:63 and scf/ccsd.rs:309.
     @test H.mp2_correlation("  Total MP2 Correlation: -0.1280755678 Hartree") == -0.1280755678
     @test H.ccsd_correlation("  FINAL CCSD CORRELATION:  " * fmt_fixed(-0.2, 18, 10) * " Hartree") == -0.2
     # vibrations/mod.rs:154-178: the T/R rows are left out.
@@ -219,7 +219,7 @@ end
         "n_nacp" => 2, "n_bcp" => 1, "n_rcp" => 0, "n_ccp" => 0, "bcp1.r_e" => 1.4, "bcp1.r_b" => 1.4,
         "bcp1.delta_r" => 0.0, "bcp1.rho" => 0.265, "bcp1.laplacian" => -1.05, "bcp1.ellipticity" => 0.0,
     )
-    # engine/mod.rs:76-88 and engine/electronic.rs:24.
+    # runners/mod.rs:352-362 and runners/single_point.rs:25.
     out = join(
         [
             "Title: t", "║  CALCULATION SUMMARY  ║", "Title:        Water", "Method:       RHF", "Basis Set:    6-31g",

@@ -221,7 +221,7 @@
     exit code. Files the run writes besides these stay in `dir`.
 
     `command` is one of [`ORACLE_COMMANDS`](@ref):
-    - `run` writes its log next to the input (`engine/mod.rs:35-39`: the input path with the
+    - `run` writes its log next to the input (`runners/mod.rs:226-230`: the input path with the
       extension `log`). The post-SCF modules print with `println!`, so their lines appear only in
       the standard output.
     - `aimext` reads the `.inp` file, computes the SCF density when no `<stem>.chk` lies next to it
@@ -350,7 +350,7 @@
         scrub(text, name, dir) -> String
 
     `text` with the lines that depend on the machine or the run removed or rewritten: the
-    `Reading input:` and `Logging to:` lines (`engine/mod.rs:55, 57`) name `name`'s input and log,
+    `Reading input:` and `Logging to:` lines (`runners/mod.rs:112, 247`) name `name`'s input and log,
     and the timing lines are dropped. Throws if the result still names `dir`, the home directory
     or the host name.
     """
@@ -391,7 +391,7 @@
     """
         total_energy(log) -> Float64
 
-    The value of the last `  Total Energy:` line (`engine/results.rs:18`,
+    The value of the last `  Total Energy:` line (`runners/context.rs:29`,
     `"  Total Energy:  {:20.12} Hartree"`). For MP2 and CCSD runs it is the SCF energy. The
     `SCF converged … E =` line excludes nuclear repulsion and is never used for it.
     """
@@ -403,8 +403,8 @@
 
     The energies of the SCF iteration lines, for convergence-history checks only. A restricted
     run prints `SCF iter {:3}  E = {:16.12}  ΔE = {:8.3e}` with nuclear repulsion included
-    (`scf/scf_cycle.rs:500-503`); an unrestricted run prints `UHF iter {:3}  E = {:18.12}  ΔE =
-    {:.3e}` without it (`scf/uhf.rs:260`).
+    (`scf/scf_cycle.rs:495-498`); an unrestricted run prints `UHF iter {:3}  E = {:18.12}  ΔE =
+    {:.3e}` without it (`scf/uhf.rs:252`).
     """
     function scf_iterations(log::AbstractString)
         e = Float64[]
@@ -419,7 +419,7 @@
     """
         opt_steps(log) -> Vector{@NamedTuple{step::Int, energy::Float64, gnorm::Float64}}
 
-    The `[OPT] Step` lines (`io/writer.rs:41`, `"[OPT] Step {:3}: E = {:17.10} |grad| = {:.3e}"`).
+    The `[OPT] Step` lines (`io/writer.rs:56`, `"[OPT] Step {:3}: E = {:17.10} |grad| = {:.3e}"`).
     """
     function opt_steps(log::AbstractString)
         steps = @NamedTuple{step::Int, energy::Float64, gnorm::Float64}[]
@@ -434,7 +434,7 @@
     """
         mp2_correlation(stdout) -> Float64
 
-    The last `Total MP2 Correlation:` line (`scf/mp2.rs:74`, `"  Total MP2 Correlation: {:.10}
+    The last `Total MP2 Correlation:` line (`scf/mp2.rs:63`, `"  Total MP2 Correlation: {:.10}
     Hartree"`, printed with `println!`, so only in the standard output).
     """
     mp2_correlation(stdout::AbstractString) =
@@ -444,7 +444,7 @@
         ccsd_correlation(stdout) -> Float64
 
     The CCSD correlation energy without the triples correction: the last `FINAL CCSD
-    CORRELATION:` line of the restricted CCSD driver (`scf/ccsd.rs:365`, `"  FINAL CCSD
+    CORRELATION:` line of the restricted CCSD driver (`scf/ccsd.rs:309`, `"  FINAL CCSD
     CORRELATION:  {:18.10} Hartree"`, printed with `println!`, so only in the standard output).
     """
     ccsd_correlation(stdout::AbstractString) =
@@ -510,8 +510,8 @@
         nuclear_repulsion_from(log) -> Float64
 
     The nuclear repulsion of a closed-shell run: the last `Total Energy:` value
-    (`engine/results.rs:18`, 12 decimals) minus the last `SCF converged … E =` value, which
-    excludes it (`scf/scf_cycle.rs:591`, `{:.12}`). An unrestricted run prints no such line
+    (`runners/context.rs:29`, 12 decimals) minus the last `SCF converged … E =` value, which
+    excludes it (`scf/scf_cycle.rs:586`, `{:.12}`). An unrestricted run prints no such line
     (`scf/uhf.rs:302`), so this throws for it.
     """
     function nuclear_repulsion_from(log::AbstractString)
@@ -522,10 +522,10 @@
     """
         echoed_settings(stdout) -> Dict{String,Any}
 
-    The settings the oracle echoes in its `Calculation Summary` (`engine/mod.rs:76-88`): `title`,
-    `method` (the oracle's own method name, `engine/config.rs:252`), `basis`, `multiplicity`,
+    The settings the oracle echoes in its `Calculation Summary` (`runners/mod.rs:352-362`): `title`,
+    `method` (the oracle's own method name, `runners/mod.rs:284-317`), `basis`, `multiplicity`,
     `charge` and `convergence` (Rust's `{:.1e}`, kept as text), and `atoms`, the first `  Atoms:`
-    line (`engine/electronic.rs:24, 279`), when the run mode prints one.
+    line (`runners/single_point.rs:25`, `runners/spectroscopy.rs:28`), when the run mode prints one.
     """
     function echoed_settings(stdout::AbstractString)
         lines = split(stdout, '\n')

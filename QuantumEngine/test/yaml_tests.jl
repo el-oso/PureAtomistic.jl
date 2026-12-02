@@ -1,5 +1,5 @@
 # YAML input through the extension `QuantumEngineYAMLExt`, which loads with YAML.jl. The oracle
-# (`quantum_engine` at 4a78a1d) reads `.yaml`, `.yml` and `.json` files with yaml-rust2 0.9.0 in
+# (`quantum_engine` at be9ed6b) reads `.yaml`, `.yml` and `.json` files with yaml-rust2 0.9.0 in
 # `parse_yaml_string` (`src/input/parser.rs:677-1076`); the values below are the ones it reads, from
 # that source, with the lines cited.
 

@@ -58,15 +58,14 @@ and stores their echoed settings. A capture at a commit other than the stored on
 case and `--fixtures`, so the file never mixes two oracle commits. The captured files are
 committed.
 
-The stored outputs are those of the oracle at commit 4a78a1d235688c5af10ccd94be75d7292073ff8d
-(`meta.oracle_commit`), built from a clean checkout of that commit with
-`cargo build --release --no-default-features`: a headless build, without the GUI and GPU
-features (the GUI's dependency `objc2` 0.3.0-beta.3 does not compile with rustc 1.100.0), linked
-against Libxc 7.1.2 (shared library version 15) from Homebrew.
+The stored outputs are those of the oracle at commit be9ed6baac193ca15f1fc5faeafd7db4eb44d984
+(`meta.oracle_commit`, on the upstream `main` branch), a release build from a clean checkout of
+that commit on Linux x86-64, linked against Libxc 7.1.2 (shared library version 15). At this
+commit the oracle's default Cargo features are empty, so the build has no GUI.
 
 The case `o2_uhf_631g` sets `scf_convergence 1e-8`, the convergence of the oracle's reference
 value −149.545553662520; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
-stops at −149.545553539349, 1.2e-7 Ha away and beyond the `uhf.energy` tolerance.
+stops at −149.545553539350, 1.2e-7 Ha away and beyond the `uhf.energy` tolerance.
 
 The live items (tag `:oracle`) run only when `QUANTUM_ENGINE_ORACLE` names the binary. They re-run
 every case and check that each compared quantity is still within its tolerance of
@@ -92,18 +91,18 @@ for a quantity in the case's `defects` table (see below).
 
 - For MP2 and CCSD runs the `Total Energy:` line is the SCF energy. The correlation energies are
   printed with `println!` by the post-SCF modules, so they appear only in the standard output, not
-  in the log: `Total MP2 Correlation:` (`scf/mp2.rs:74`) and `FINAL CCSD CORRELATION:`
-  (`scf/ccsd.rs:365`).
-- The `SCF converged … E =` line excludes the nuclear repulsion (`scf/scf_cycle.rs:591`); the
+  in the log: `Total MP2 Correlation:` (`scf/mp2.rs:63`) and `FINAL CCSD CORRELATION:`
+  (`scf/ccsd.rs:309`).
+- The `SCF converged … E =` line excludes the nuclear repulsion (`scf/scf_cycle.rs:586`); the
   harness reads the total energy only from the `Total Energy:` line, and the nuclear repulsion of
   a closed-shell run as the difference of the two.
-- The restricted `SCF iter` lines include the nuclear repulsion (`scf/scf_cycle.rs:500-503`); the
-  unrestricted `UHF iter` lines do not (`scf/uhf.rs:260`). An unrestricted run prints no `SCF
+- The restricted `SCF iter` lines include the nuclear repulsion (`scf/scf_cycle.rs:495-498`); the
+  unrestricted `UHF iter` lines do not (`scf/uhf.rs:252`). An unrestricted run prints no `SCF
   converged … E =` line.
 - The oracle reads `uhf` as its one Hartree-Fock method and chooses UHF by the multiplicity
   (`parser.rs:1127`).
 - The command line overrides the input's `verbosity` and `num_tddft_states` on every run, with its
-  defaults 1 and 10 when the options are not given (`engine/config.rs:157-158`).
+  defaults 1 and 10 when the options are not given (`runners/mod.rs:201-202`).
 - `run qtaim` prints the QTAIM analysis to the log and writes no `.ext` report; the `.ext` report
   is written by the oracle's `aimext` command (`analysis/aim.rs:334-336`), so `h2_qtaim` is
   captured with `quantum_engine aimext h2_qtaim.inp`, run in the case's directory with
