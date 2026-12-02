@@ -487,7 +487,7 @@ end
     @test inp.lattice[2, :] == [0.5, 6.0, 0.0]
     @test inp.pbc == (true, false, true)
     # The fragments block of an oracle test input, 0-based in the file.
-    inp = parse_inp(Fixtures.oracle_input("tests/stress_dimer_bsse.in"); source = "stress_dimer_bsse.in").input
+    inp = parse_inp(Fixtures.oracle_input("tests/fixtures/stress_dimer_bsse.in"); source = "stress_dimer_bsse.in").input
     @test inp.fragments == [[1, 2, 3], [4, 5, 6]]
     @test (inp.title, inp.run_mode, inp.method.kind, inp.basis, inp.dispersion) == ("H2O Dimer BSSE Stress Test", BSSE, B3LYP, "6-31g", true)
     @test InpText.parse(w * "fragments 0,1 ; 2\n").fragments == [[1, 2], [3]]

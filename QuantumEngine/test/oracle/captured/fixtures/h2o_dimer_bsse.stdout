@@ -44,8 +44,8 @@ Step 1: Calculating Dimer Energy (E_AB^{AB})
 
 Starting SCF Cycle...
 SCF iter   1  E = -149.345416585720  ΔE =  0.000e0
-SCF iter   2  E = -148.467568647280  ΔE = 8.778e-1
-SCF iter   3  E = -148.957480234114  ΔE = 4.899e-1
+SCF iter   2  E = -148.467568647281  ΔE = 8.778e-1
+SCF iter   3  E = -148.957480234115  ΔE = 4.899e-1
 SCF iter   4  E = -149.413369854282  ΔE = 4.559e-1
 SCF iter   5  E = -149.901227277261  ΔE = 4.879e-1
 SCF iter   6  E = -149.921983801653  ΔE = 2.076e-2
@@ -87,7 +87,7 @@ Fragment 2: Indices [3, 4, 5]
 
 Starting SCF Cycle...
 SCF iter   1  E = -74.664714400537  ΔE =  0.000e0
-SCF iter   2  E = -74.242231940048  ΔE = 4.225e-1
+SCF iter   2  E = -74.242231940047  ΔE = 4.225e-1
 SCF iter   3  E = -74.488239273206  ΔE = 2.460e-1
 SCF iter   4  E = -74.712494176032  ΔE = 2.243e-1
 SCF iter   5  E = -74.952713116983  ΔE = 2.402e-1
@@ -99,9 +99,9 @@ SCF converged in 9 iterations  E = -84.157122874664
   -> Calculating Fragment 2 in isolated basis (E_2^{2})
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664956522250  ΔE =  0.000e0
-SCF iter   2  E = -74.242428454443  ΔE = 4.225e-1
-SCF iter   3  E = -74.488220761356  ΔE = 2.458e-1
+SCF iter   1  E = -74.664956522248  ΔE =  0.000e0
+SCF iter   2  E = -74.242428454442  ΔE = 4.225e-1
+SCF iter   3  E = -74.488220761355  ΔE = 2.458e-1
 SCF iter   4  E = -74.712307952242  ΔE = 2.241e-1
 SCF iter   5  E = -74.952422058555  ΔE = 2.401e-1
 SCF iter   6  E = -74.962738588921  ΔE = 1.032e-2

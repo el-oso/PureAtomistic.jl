@@ -224,7 +224,8 @@ oracle; and `pbc` is not a keyword of the oracle, which finds the `pbc` line by 
 | `:xyz_no_atoms` | an xyz file whose frame has no atoms, given as an input geometry | no atoms |
 | `:unknown_element` | `Xx 0 0 0` in an xyz, pdb or cif file | Z = 1, the symbol as written, not a ghost, the mass of ¹H |
 | `:pdb_short_line` | an ATOM record shorter than 54 columns | skipped |
-| `:pdb_element_columns` | no element in columns 77–78 | the first character of the atom name for a record shorter than 78 columns; an empty symbol (Z = 1) for a wider record whose columns 77–78 are blank |
+| `:pdb_element_columns` | no element in columns 77–78 | the first letter of the atom name (columns 13–16), or H when the name has none |
+| `:pdb_models` | an ATOM or HETATM record after the first model (a `MODEL` record, or the `ENDMDL` of one, that follows an atom record) | the records after the first model ignored |
 | `:cif_row` | a row with fewer values than its loop's tags | skipped |
 | `:cif_coordinate` | a coordinate that is not a number | 0.0 |
 | `:nonfinite` | a coordinate `nan`, `inf` or `1e400` | the parsed value |
