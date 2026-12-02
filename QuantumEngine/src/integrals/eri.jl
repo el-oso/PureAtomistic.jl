@@ -2,13 +2,14 @@
 # 218 (1978), and Helgaker, Jørgensen & Olsen (2000), §9.9.
 
 """
-    AbstractIntegralEngine
+    AbstractIntegralEngine{T}
 
-The supertype of the two-electron integral engines. Its contract requires `jk!`,
-`eri_shell_quartet!` and `schwarz_bounds`; their workspace arguments, `ERIWorkspace` and
-`JKWorkspace`, are McMurchie–Davidson scratch.
+The supertype of the two-electron integral engines of element type `T`. Its contract requires
+`jk!`, `eri_shell_quartet!` and `schwarz_bounds`, with matrices, buffers and workspaces of
+element type `T`; the workspace arguments, `ERIWorkspace{T}` and `JKWorkspace{T}`, are
+McMurchie–Davidson scratch.
 """
-abstract type AbstractIntegralEngine end
+abstract type AbstractIntegralEngine{T} end
 
 """
     IntegralThresholds{T<:AbstractFloat}
@@ -58,8 +59,8 @@ function _check_threshold(name::String, v::AbstractFloat)
 end
 
 """
-    ERIWorkspace{T<:AbstractFloat}
-    ERIWorkspace(L::Int, T) -> ERIWorkspace{T}
+    ERIWorkspace{T}
+    ERIWorkspace(L::Int, T::Type{<:AbstractFloat}) -> ERIWorkspace{T}
 
 Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys values (`L + 1`),
 the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra and ket Hermite product blocks
@@ -67,7 +68,7 @@ the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra and ket Hermit
 the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the contracted block, and the
 `(t, u, v)` of each Hermite slot and Cartesian component. Throws an `ArgumentError` for `L < 0`.
 """
-struct ERIWorkspace{T <: AbstractFloat}
+struct ERIWorkspace{T}
     L::Int
     lmax::Int
     F::Vector{T}
@@ -104,7 +105,7 @@ function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
 end
 
 """
-    MDEngine{T<:AbstractFloat,F} <: AbstractIntegralEngine
+    MDEngine{T<:AbstractFloat,F} <: AbstractIntegralEngine{T}
     MDEngine(bs::BasisSet{T}; thresholds = IntegralThresholds{T}(), boys = boys!,
              deriv_order::Int = 0) -> MDEngine{T,typeof(boys)}
 
@@ -116,7 +117,7 @@ function `boys`, called as `boys(F, m, t)`, as `boys!` is.
 
 Throws an `ArgumentError` for a shell with `l > 5` (checked first).
 """
-struct MDEngine{T <: AbstractFloat, F} <: AbstractIntegralEngine
+struct MDEngine{T <: AbstractFloat, F} <: AbstractIntegralEngine{T}
     pairs::ShellPairData{T}
     thresholds::IntegralThresholds{T}
     workspaces::Vector{ERIWorkspace{T}}
@@ -274,12 +275,6 @@ function eri_shell_quartet!(
     end
     return buf
 end
-
-# A buffer or workspace of another element type or dimension, so that the engine contract's
-# `eri_shell_quartet!(::AbstractArray, ::ERIWorkspace, …)` has a method; it only reports the mismatch.
-eri_shell_quartet!(buf::AbstractArray, ws::ERIWorkspace, eng::MDEngine, a::Int, b::Int, c::Int, d::Int) = throw(
-    ArgumentError("integrals: eri_shell_quartet! takes a 4-dimensional buffer and an ERIWorkspace of the engine's element type")
-)
 
 # Writes the Hermite product block of the primitive pair `k` of the shells with angular momenta
 # `(la, lb)` into `M`: `M[hermite_index(t, u, v), ia + (jb − 1) ncart(la)] = E^x_t E^y_u E^z_v`, times
