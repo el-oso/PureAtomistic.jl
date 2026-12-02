@@ -13,6 +13,8 @@ electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `
 `ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
 exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
 of `AbstractIntegralEngine`; and the in-core packed integral store `PackedERI`, with its `jk!`.
+A `JKWorkspace` or `OneElectronWorkspace` with `nworkers > 1` runs its calls on a pool of worker
+tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
 """
 module Integrals
@@ -29,6 +31,7 @@ include("special.jl")
 include("hermite.jl")
 include("hermite_r.jl")
 include("pairs.jl")
+include("workers.jl")
 include("one_electron.jl")
 include("properties.jl")
 include("eri.jl")

@@ -227,6 +227,15 @@ find = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = ma
 replace = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[b, d])'
 expect = "jk: J-only and K-only screens"
 
+# The threaded J/K: the reduction drops the calling task's chunk.
+
+[[mutation]]
+name = "jk-threads-drop-last-chunk"
+file = "src/integrals/jk.jl"
+find = 'for c in 2:w'
+replace = 'for c in 2:(w - 1)'
+expect = "jk threads: matches serial"
+
 # The packed ERI store.
 
 [[mutation]]
