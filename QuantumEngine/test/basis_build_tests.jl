@@ -262,3 +262,9 @@ end
         BuildData.single("Xe"), data, Float64, "<data>", "6-31g"
     )
 end
+
+@testitem "basis note text" begin
+    using QuantumEngine.Basis: _basis_note
+    @test _basis_note("6-31g", "file.gbs") == "basis 6-31g: file.gbs"
+    @test _basis_note(SubString("xx6-31g", 3), "") == "basis 6-31g: "
+end
