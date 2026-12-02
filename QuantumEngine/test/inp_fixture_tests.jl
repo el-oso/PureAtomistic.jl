@@ -342,8 +342,8 @@ end
 # The settings the oracle echoes for each fixture file (references.toml [fixture] tables, from
 # its captured standard output) against the parse of the same file. The oracle prints its own
 # method name (runners/mod.rs:284-317) and the convergence as Rust's `{:.1e}`
-# (runners/mod.rs:361); the tests/fixtures/h2o_dimer_bsse.inp run (run mode bsse) prints no `Atoms:` line
-# (runners/properties.rs:44-52).
+# (runners/mod.rs:361); the tests/fixtures/h2o_dimer_bsse.inp run (run mode bsse) prints no
+# `Atoms:` line (runners/properties.rs:44-52).
 @testitem "fixture: echoed settings match the oracle" setup = [Fixtures, OracleHarness] begin
     using QuantumEngine
     using QuantumEngine.Input

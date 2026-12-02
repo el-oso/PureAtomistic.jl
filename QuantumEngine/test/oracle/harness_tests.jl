@@ -191,7 +191,7 @@ end
     # scf/mp2.rs:63 and scf/ccsd.rs:309.
     @test H.mp2_correlation("  Total MP2 Correlation: -0.1280755678 Hartree") == -0.1280755678
     @test H.ccsd_correlation("  FINAL CCSD CORRELATION:  " * fmt_fixed(-0.2, 18, 10) * " Hartree") == -0.2
-    # vibrations/mod.rs:154-178: the T/R rows are left out.
+    # vibrations/mod.rs:147-171: the T/R rows are left out.
     row(i, ν, type, λ) = "║ " * lpad(i, 4) * " │ " * fmt_fixed(ν, 16, 4) * " │ " * rpad(type, 8) * " │ " * fmt_fixed(λ, 13, 6) * " ║"
     table = join(
         [

@@ -13,8 +13,8 @@
     """
         adenine() -> Molecule{Float64}
 
-    Adenine (C5H5N5), the 15 atoms of the oracle test `tests/test_adenine_m062x.rs:26-42`, its Å
-    coordinates converted to bohr.
+    Adenine (C5H5N5), the 15 atoms of the oracle test `tests/scf/test_adenine_m062x.rs:27-43`,
+    its Å coordinates converted to bohr.
     """
     adenine() = Molecule(
         [

@@ -226,8 +226,8 @@
       the standard output.
     - `aimext` reads the `.inp` file, computes the SCF density when no `<stem>.chk` lies next to it
       (and then saves that checkpoint), and writes the critical-point report `<stem>.ext` into the
-      working directory (`main.rs:229-258`, `analysis/aim.rs:722-821`, `analysis/aim.rs:334-336`).
-      Its writer has no log file (`main.rs:230`), so everything it prints is in the standard
+      working directory (`main.rs:126-150`, `analysis/aim.rs:722-821`, `analysis/aim.rs:334-336`).
+      Its writer has no log file (`main.rs:127`), so everything it prints is in the standard
       output, and `log` is the empty string.
     """
     function run_oracle_file(
@@ -454,8 +454,8 @@
         frequencies(log) -> Vector{Float64}
 
     The vibrational frequencies, in cm⁻¹, of the last `VIBRATIONAL FREQUENCIES` table
-    (`vibrations/mod.rs:154-178`; rows `"║ {:4} │ {:16.4} │ {:8} │ {:13.6} ║"`). The rows of type
-    `T/R` (|ν| < 50 cm⁻¹, `vibrations/mod.rs:162`) are translations and rotations and are left
+    (`vibrations/mod.rs:147-171`; rows `"║ {:4} │ {:16.4} │ {:8} │ {:13.6} ║"`). The rows of type
+    `T/R` (|ν| < 50 cm⁻¹, `vibrations/mod.rs:155`) are translations and rotations and are left
     out; the `Vib` and `Im` rows are returned in table order, an imaginary mode as a negative value.
     """
     function frequencies(log::AbstractString)
@@ -512,7 +512,7 @@
     The nuclear repulsion of a closed-shell run: the last `Total Energy:` value
     (`runners/context.rs:29`, 12 decimals) minus the last `SCF converged … E =` value, which
     excludes it (`scf/scf_cycle.rs:586`, `{:.12}`). An unrestricted run prints no such line
-    (`scf/uhf.rs:302`), so this throws for it.
+    (`scf/uhf.rs:292`), so this throws for it.
     """
     function nuclear_repulsion_from(log::AbstractString)
         e_scf = _float(_last_match(r"^SCF converged in \d+ iterations  E = (\S+)$", log, "SCF converged … E =")[1])
