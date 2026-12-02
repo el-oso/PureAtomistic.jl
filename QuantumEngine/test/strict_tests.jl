@@ -17,16 +17,19 @@
     )
     const OTHER = ("showerror", "show", "setindex!", "iterate", "haskey", "length", "eltype")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "QuantumEngineYAMLExt")
+    # The module policies: `Integrals` holds `:noalloc` on the names ending in `!` with a second,
+    # scoped policy line, which leaves its module policy at `(:typestable, :noboxing)`.
+    const POLICIES = merge(Dict(M => "typestable,noalloc" for M in MODULES), Dict("Integrals" => "typestable,noboxing"))
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: run_check, checked, GATES, OTHER, MODULES
+    using .StrictRun: run_check, checked, GATES, OTHER, POLICIES
     out = run_check()
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
-    for M in MODULES
-        @test occursin(Regex("^POLICY $M typestable,noalloc\$", "m"), out)
+    for (M, policy) in POLICIES
+        @test occursin(Regex("^POLICY $M $policy\$", "m"), out)
     end
     n = checked(out)
     for gate in GATES

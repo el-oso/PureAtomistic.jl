@@ -298,3 +298,17 @@ end
         build_f32(Molecule{Float64, Vector{Atom{Float64}}}, String, Vector{String}),
     )
 end
+
+# The Boys function in Float64 and Float32.
+@testitem "TrimCheck: Boys function" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+        end,
+        QuantumEngine.boys!(Vector{Float64}, Int, Float64),
+        QuantumEngine.boys!(Vector{Float32}, Int, Float32),
+        QuantumEngine.boys(Int, Float64),
+        QuantumEngine.boys(Int, Float32),
+    )
+end
