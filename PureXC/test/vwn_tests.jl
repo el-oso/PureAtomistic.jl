@@ -498,12 +498,13 @@ end
     @test entries_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test widened_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test agrees(5.5497935350235078e13, exact_entry(g, Val(3), ((1.1345487f-10, 3.781829f-11),), :v3rho3, 3), 17)
-    # Low density in Float32, x = r_s^(1/2) = 170, r_s = (3/(4πn))^(1/3): G of (E1) is formed without
-    # its large-x cancellation, so the errors are below x·eps(Float32) (measured 1.2 eps(Float32)),
-    # within `float32_bound`.
+    # Low density in Float32, x = r_s^(1/2) = 170, r_s = (3/(4πn))^(1/3), within `float32_bound`.
+    # Bound (c): the largest entry error measured is 1.22 eps(Float32) (vrho), the bound 12
+    # eps(Float32). G of (E1) evaluated as printed, whose terms of order 1/x cancel at large x, has
+    # errors far above it here: 145 to 702 eps(Float32) in G alone for the three sets.
     @test entries_ok(g, Val(1), 1.0f-14)
     @test agrees(-1.4178808327534204e-19, exact_entry(g, Val(1), (1.0f-14,), :e), 17)
-    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-14))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(1), 1.0f-14)))
+    @test all(<=(12 * eps(Float32)), values(PerEntry.entry_errors(g, Val(1), 1.0f-14)))
     # Near full polarization at large n, at `_float32_max_order` in pure Float32: within
     # `float32_bound`.
     @test entries_ok(g, Val(2), (1.0f10, 1.0f4))
@@ -535,13 +536,14 @@ end
     @test entries_ok(g, Val(1), (1.0f-8, 1.0f-13))
     @test entries_ok(g, Val(1), (1.0f-8, 1.0f-11))
     @test PerEntry.eps_difference(g, (1.0f-8, 1.0f-13)) > 100
-    # Low density in Float32, x = r_s^(1/2) = 249, r_s = (3/(4πn))^(1/3): G of (E1) is formed without
-    # its large-x cancellation, so the errors are below x·eps(Float32) (measured 1.4 eps(Float32)),
-    # within `float32_bound`. Order 2 is `_float32_max_order`, so the pure Float32 evaluation
-    # `_derivatives_at` is the default call.
+    # Low density in Float32, x = r_s^(1/2) = 249, r_s = (3/(4πn))^(1/3), within `float32_bound`.
+    # Bound (c): the largest entry error measured is 1.34 eps(Float32) (vrho), the bound 14
+    # eps(Float32). G of (E1) evaluated as printed, whose terms of order 1/x cancel at large x, has
+    # errors far above it here: 480 and 99 eps(Float32) in G alone for the two sets. Order 2 is
+    # `_float32_max_order`, so the pure Float32 evaluation `_derivatives_at` is the default call.
     g2 = PureXC._derivatives_at(g, Val(2), 1.0f-15)
     @test entries_ok(g, Val(2), 1.0f-15; got = g2, in_float32 = true)
-    @test all(<(sqrt(cbrt(3 / (4π * 1.0e-15))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15; got = g2)))
+    @test all(<=(14 * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15; got = g2)))
     @test entries_ok(g, Val(2), 1.0f-15)
     @test agrees(-1.0099757879382807e10, exact_entry(g, Val(2), (1.0f-15,), :v2rho2), 17)
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn_rpa(T), T)
@@ -562,4 +564,22 @@ end
     g = lda_c_vwn_rpa(BigFloat)
     bad = Base.setindex(g.sets, Base.setindex(g.sets[1], g.sets[1][3] / 2, 5), 1)
     @test PureXC.VWNRPACorrelation{BigFloat}(bad, g.thresholds).sets === bad
+end
+
+# h(p) = atanh(p) − p and g(y) = y − atan(y) of `_vwn_G_value` by their series, on 2001 points from
+# 1e-3 to the series cut, where the truncation is largest. Oracle: atanh and atan in 256-bit
+# BigFloat. Bound (b) c·eps(T)·N, relative, c = 1: z² and z³ (3 roundings), 8 Horner steps of a
+# product, a sum and a rounded coefficient (24), the last product (1): N = 28. Largest measured:
+# 1.59 eps(T) (Float32, g) and 1.57 eps(T) (Float64, h).
+@testitem "VWN series kernels agree with BigFloat up to the series cut" begin
+    for T in (Float32, Float64)
+        cut = PureXC._vwn_series_cut(T)
+        # Exact: the stored cut is eps(T)^(1/(2M)) as Julia rounds it.
+        @test cut == eps(T)^inv(T(2 * PureXC._VWN_SERIES_TERMS))
+        for z in range(T(1.0e-3), cut; length = 2001)
+            hb, gb = atanh(big(z)) - big(z), big(z) - atan(big(z))
+            @test abs(PureXC._atanh_excess(z) - hb) <= 28 * eps(T) * hb
+            @test abs(PureXC._atan_deficit(z) - gb) <= 28 * eps(T) * gb
+        end
+    end
 end
