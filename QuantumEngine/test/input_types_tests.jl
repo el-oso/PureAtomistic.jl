@@ -250,7 +250,7 @@ end
 
 @testitem "input types: method_word allocates nothing at run time" begin
     using QuantumEngine.Input
-    # `method_word` is exempt from the allocation proof, because Parsers' exact float path
+    # `method_word` is not held to `:noalloc` (its name has no `!`), and Parsers' exact float path
     # allocates. Every fraction below is placed without it, and the call allocates nothing.
     # A compiled barrier keeps the test item's own dispatch out of the count.
     word(t) = method_word(t)

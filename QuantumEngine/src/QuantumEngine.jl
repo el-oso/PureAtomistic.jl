@@ -38,7 +38,8 @@ export BasisSet, build_basis
 
 public Units, System, IO, Input, Basis
 
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

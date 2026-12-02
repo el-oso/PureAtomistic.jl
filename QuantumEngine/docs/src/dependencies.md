@@ -16,8 +16,8 @@ package.
 
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
-allocates a digit buffer, so `method_word` and `_fraction` are exempt from `:noalloc`. The
-exemption is removed when a Parsers release contains JuliaData/Parsers.jl#244.
+allocates a digit buffer, so `method_word` and `_fraction` allocate on that path; their names
+have no `!`, so `:noalloc` is not checked on them.
 
 JSON (JSON.jl) reads JSON input. Its closure was resolved twice in fresh environments, pinned to
 1.6.1 and at 1.13.4; neither has a `_jll` package outside the standard libraries or an

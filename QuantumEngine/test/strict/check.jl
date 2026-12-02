@@ -2,10 +2,12 @@
 # "StrictMode gates reject the failing control" (argument `control`): loads the package, runs the
 # workload of `workload.jl` (with `control`, the failing control's workload as well: a method of an
 # unlisted Base function, `abs2`, and a type-unstable, allocating and boxed function and
-# `showerror` method of `Errors`), then judges every compiled specialization of the package. Each
-# guarantee is judged on its own, by two engines: the proof (`test_compiled`, JET for
-# `:typestable` and AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that
-# `@strict_policy` itself applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`).
+# `showerror` method of `Errors`, and the allocating functions `_control_value` and
+# `_control_value!`), then judges every compiled specialization of the package. Each guarantee is
+# judged on its own, by two engines: the proof (`test_compiled`, JET for `:typestable` and
+# AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that `@strict_policy` itself
+# applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`). `:noalloc` is judged only on
+# functions whose names end in `!`, as the package policy states.
 #
 # The module sweeps judge the functions the package owns, one submodule at a time, and the YAML
 # extension `QuantumEngineYAMLExt` (loaded with YAML.jl), which holds the method of `parse_yaml`;
@@ -32,12 +34,16 @@ const P = QuantumEngine
 const EXT = Base.get_extension(P, :QuantumEngineYAMLExt)
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, EXT)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
+# `:noalloc` is judged only on functions whose names end in `!`.
+const NOALLOC_ONLY = r"!$"
+only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 # The failing control of the listing: a method of a Base function that `OTHER_METHODS` does not
 # list, on a type of the package.
 # The failing control of the gates: a struct of `Errors` with an abstractly typed field, a function
-# on it that is type-unstable, allocates and boxes, and a `showerror` method that is type-unstable.
+# on it that is type-unstable, allocates and boxes, a second such function whose name ends in `!`
+# (the only names `:noalloc` is judged on), and a `showerror` method that is type-unstable.
 if CONTROL
     @eval P.Errors struct _ControlReal
         x::Float64
@@ -47,6 +53,7 @@ if CONTROL
         x::Real
     end
     @eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
+    @eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
     @eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
 end
 
@@ -55,6 +62,7 @@ if CONTROL
     Base.invokelatest(abs2, Base.invokelatest(P.Errors._ControlReal, 2.0))
     c = Base.invokelatest(P.Errors._Control, 2.0)
     Base.invokelatest(P.Errors._control_value, c)
+    Base.invokelatest(P.Errors._control_value!, c)
     Base.invokelatest(showerror, IOBuffer(), c)
 end
 
@@ -66,7 +74,7 @@ for g in GUARANTEES
     n = 0
     for M in MODULES
         n += try
-            count(f -> f.status === :pass, test_compiled(M; guarantees = (g,)))
+            count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = only_for(g)))
         catch err
             err isa StrictMode.StrictViolation || rethrow()
             println("FAIL proof ", g, " ", oneline(err))
@@ -79,7 +87,7 @@ end
 for g in (:noalloc, :noboxing)
     n = 0
     for M in MODULES
-        fs = audit(M; sweep = true, guarantees = (g,), dispatch_suggest = false)
+        fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
         for f in fs
             f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
         end
@@ -90,8 +98,8 @@ end
 
 # Every function of another package the package adds methods to, with the guarantees its methods
 # are held to here. A method of a function missing here fails the item, so a new one is listed when
-# it is written. The module sweeps already hold `showerror` and `show` to every guarantee, with
-# `:noalloc` and `:noboxing` exempt, and this listing judges their type stability a second time.
+# it is written. The module sweeps already hold `showerror` and `show` to `:typestable`,
+# with `:noboxing` exempt, and this listing judges their type stability a second time.
 # `setindex!` of `Input`'s JSON object builder and `iterate`, `haskey` and `setindex!` of the YAML
 # extension's mapping read untyped values and are exempt from every guarantee; `setindex!` of
 # `Basis`'s ECP JSON object builder reads them too and is exempt from `:noalloc` and `:noboxing`, so

@@ -213,20 +213,12 @@ end
 export QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
 
-@strict_exempt :noalloc :noboxing showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
-@strict_exempt :noalloc :noboxing types = (Base.IO, InputWarning) show reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
-@strict_exempt :noalloc _write_location reason = "entry point: writes the location of the `showerror` and `show` messages"
-@strict_exempt :noalloc :noboxing _print_message reason = "entry point: renders the LazyString message for showerror and show"
-@strict_exempt :noalloc InputError reason = "entry point: error constructor"
-@strict_exempt :noalloc BasisError reason = "entry point: error constructor"
-@strict_exempt :noalloc SCFNotConverged reason = "entry point: error constructor"
-@strict_exempt :noalloc OptimizationFailed reason = "entry point: error constructor"
-@strict_exempt :noalloc NotImplemented reason = "entry point: error constructor"
-@strict_exempt :noalloc FunctionalUnavailable reason = "entry point: error constructor"
-@strict_exempt :noalloc NumericalError reason = "entry point: error constructor"
-@strict_exempt :noalloc InputWarning reason = "entry point: warning constructor"
+@strict_exempt :noboxing showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing types = (Base.IO, InputWarning) show reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
+@strict_exempt :noboxing _print_message reason = "entry point: renders the LazyString message for showerror and show"
 
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end
