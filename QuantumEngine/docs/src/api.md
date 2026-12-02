@@ -355,8 +355,11 @@ The overlap, kinetic-energy and nuclear-attraction matrices and the core Hamilto
 ```@docs
 QuantumEngine.Integrals.OneElectronWorkspace
 QuantumEngine.Integrals.overlap!
+QuantumEngine.Integrals.overlap
 QuantumEngine.Integrals.kinetic!
+QuantumEngine.Integrals.kinetic
 QuantumEngine.Integrals.nuclear_attraction!
+QuantumEngine.Integrals.nuclear_attraction
 QuantumEngine.Integrals.core_hamiltonian
 ```
 
