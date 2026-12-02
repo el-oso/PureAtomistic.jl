@@ -14,9 +14,9 @@ one. An XC of LDA terms alone is an LDA and takes ρ alone.
 
 The number type of the XC is the promotion of the number types of its terms and of every weight or
 `exx` that is a `Taylor`, where a `Taylor` type wins over a plain one, so that a `Taylor` term,
-weight or `exx` makes an `XC{<:Taylor}`. Each other weight and `exx` is converted to the number
-type (a constant series where it is a `Taylor`), so that
-`XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with Float32 weights.
+weight or `exx` makes an `XC{<:Taylor}`; all `Taylor` numbers among them must share one type. Each
+other weight and `exx` is converted to the number type (a constant series where it is a `Taylor`),
+so that `XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with Float32 weights.
 
 `energy_density`, `xc_derivatives` and `xc_evaluate!` sum the weighted terms. Each term is evaluated
 by its own driver in its own evaluation type (`_evaluation_type`), or in Float64 when the XC is
@@ -33,9 +33,11 @@ struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
     end
 end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
+@noinline _throw_mixed_taylor(T) = throw(ArgumentError("xc: the Taylor numbers of an XC must share one type, got $T"))
 function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
     isempty(terms) && _throw_empty_xc()
     T = _join_weight(_terms_type(terms), exx)
+    isconcretetype(T) || _throw_mixed_taylor(T)
     ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
     e = _xc_number(T, exx)
     return XC{T, typeof(ws), typeof(e)}(ws, e)
