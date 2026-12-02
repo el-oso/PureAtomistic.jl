@@ -160,5 +160,5 @@ the Boys function `boys` called as `boys(F, m, t)`. Throws an `ArgumentError` fo
 """
 function esp_matrix(bs::BasisSet{T}, r::SVector{3}; boys::F = boys!) where {T <: AbstractFloat, F}
     ws = OneElectronWorkspace(bs; boys)
-    return _one_electron!(_esp_kernel!, Matrix{T}(undef, bs.nao, bs.nao), bs, ws, SVector{3, T}(r))
+    return _one_electron!(_esp_kernel!, Matrix{T}(undef, bs.nao, bs.nao), bs, ws, 1, 1, SVector{3, T}(r))
 end
