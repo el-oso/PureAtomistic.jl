@@ -196,3 +196,33 @@ file = "src/integrals/eri.jl"
 find = 'c0 = 2 * T(π)^2 * sqrt(T(π))'
 replace = 'c0 = 2 * T(π) * sqrt(T(π))'
 expect = "eri: oracle literals"
+
+# The integral-direct J and K.
+
+[[mutation]]
+name = "jk-drop-pair-pair-half"
+file = "src/integrals/jk.jl"
+find = '(a == c && b == d) && (w *= half)'
+replace = 'nothing'
+expect = "jk: matches the explicit sum"
+
+[[mutation]]
+name = "jk-coulomb-blocks-only"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_JKScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+replace = '_pmax(::_JKScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d])'
+expect = "jk: density screening bound"
+
+[[mutation]]
+name = "exchange-six-blocks"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_ExchangeScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+replace = '_pmax(::_ExchangeScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+expect = "jk: J-only and K-only screens"
+
+[[mutation]]
+name = "coulomb-adds-bd"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d])'
+replace = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[b, d])'
+expect = "jk: J-only and K-only screens"

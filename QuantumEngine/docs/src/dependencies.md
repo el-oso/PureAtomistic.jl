@@ -13,6 +13,7 @@ package.
 | Printf | `1.11` | none: a standard library (version 1.11.0 in Julia 1.13), already in the closure through StrictMode and StaticArrays | Unicode | none |
 | Parsers | `3` | Parsers 3.0.6, PrecompileTools 1.4.0, Preferences 1.6.1 | Dates, Printf, TOML, Unicode | none |
 | JSON | `1.6` | at JSON 1.6.1: JSON 1.6.1, Parsers 2.8.11, StructUtils 2.12.1, PrecompileTools 1.4.0, Preferences 1.6.1; at JSON 1.13.4, the newest the bound admits: JSON 1.13.4, Parsers 3.0.6, StructUtils 2.12.1, PrecompileTools 1.4.0, Preferences 1.6.1 | Dates, Logging, Printf, Random, SHA, TOML, UUIDs, Unicode | none |
+| TypeContracts | `0.14.7` | TypeContracts 0.14.7 (already in the closure through StrictMode) | Base64, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, StyledStrings | none |
 
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
@@ -29,6 +30,12 @@ alone. TrimCheck rejects `json_node` on both versions, so the trimmed program re
 only. `JSON.parse` returns its values as `Any`, so `json_node`, `parse_json` and the helpers that
 read JSON.jl's values are exempt from the StrictMode guarantees; `parse_structured`, which reads
 only `Node`s, is held to all of them.
+
+TypeContracts states the method contract of `Integrals.AbstractIntegralEngine` and checks at
+precompile time that `MDEngine` satisfies it. Resolved alone in a fresh environment at 0.14.7, its
+closure is TypeContracts 0.14.7 and the standard libraries Base64, InteractiveUtils,
+JuliaSyntaxHighlighting, Markdown and StyledStrings; it has no `_jll` package and no
+`Artifacts.toml`.
 
 ## Weak dependencies
 
