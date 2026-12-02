@@ -42,13 +42,13 @@ Running SCF Single Point...
 Starting SCF Cycle...
 SCF iter   1  E = -74.781297884570  ΔE =  0.000e0
 SCF iter   2  E = -73.625562851096  ΔE =  1.156e0
-SCF iter   3  E = -74.907264176240  ΔE =  1.282e0
-SCF iter   4  E = -75.508908333108  ΔE = 6.016e-1
+SCF iter   3  E = -74.907264176244  ΔE =  1.282e0
+SCF iter   4  E = -75.508908333109  ΔE = 6.016e-1
 SCF iter   5  E = -75.983783404387  ΔE = 4.749e-1
 SCF iter   6  E = -75.983957378474  ΔE = 1.740e-4
-SCF iter   7  E = -75.983974178440  ΔE = 1.680e-5
+SCF iter   7  E = -75.983974178439  ΔE = 1.680e-5
 SCF iter   8  E = -75.983974420299  ΔE = 2.419e-7
-SCF iter   9  E = -75.983974470512  ΔE = 5.021e-8
+SCF iter   9  E = -75.983974470511  ΔE = 5.021e-8
 SCF converged in 9 iterations  E = -85.173508233151
 
 Starting Post-SCF Correlation...
@@ -72,12 +72,12 @@ Starting RI-CCSD Calculation...
   CCSD Converged!
   Executing High-Accuracy (T) Correction (O(N^7) scale)...
   FINAL CCSD CORRELATION:       -0.1227819979 Hartree
-  FINAL (T) CORRECTION:          0.0000189646 Hartree
-  TOTAL CCSD(T) ENERGY:        -76.1067375039 Hartree
+  FINAL (T) CORRECTION:          0.0000220183 Hartree
+  TOTAL CCSD(T) ENERGY:        -76.1067344502 Hartree
   CCSD Correlation:           -0.1227819979 Hartree
   Total CCSD Energy:         -76.1067564684 Hartree
-  (T) Correction:              0.0000189646 Hartree
-  Total CCSD(T) Energy:      -76.1067375039 Hartree
+  (T) Correction:              0.0000220183 Hartree
+  Total CCSD(T) Energy:      -76.1067344502 Hartree
 ╚════════════════════════════════════════╝
 
 
@@ -85,7 +85,7 @@ Starting RI-CCSD Calculation...
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -75.983974470512 Hartree
+  Total Energy:      -75.983974470511 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)

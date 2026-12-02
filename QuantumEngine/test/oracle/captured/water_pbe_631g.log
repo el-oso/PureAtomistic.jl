@@ -1,4 +1,3 @@
-Reading input: water_pbe_631g.inp
 Title: Water single-point PBE0/6-31G
 Logging to: water_pbe_631g.log
 
@@ -27,19 +26,14 @@ Initial Geometry (Bohr)
    2 H        0.00000000     1.43090062    -0.88665950     0.00000000     0.75720000    -0.46920000
    3 H        0.00000000    -1.43090062    -0.88665950     0.00000000    -0.75720000    -0.46920000
 
-System:
-  Atoms:        3
-  Basis:        631-G
-  AO basis:     13
-
 Running SCF Single Point...
 
 Starting SCF Cycle...
 SCF iter   1  E = -75.086890686209  ΔE =  0.000e0
 SCF iter   2  E = -73.786306838648  ΔE =  1.301e0
-SCF iter   3  E = -75.533014633994  ΔE =  1.747e0
-SCF iter   4  E = -75.877161794091  ΔE = 3.441e-1
-SCF iter   5  E = -76.295383168412  ΔE = 4.182e-1
+SCF iter   3  E = -75.533014633993  ΔE =  1.747e0
+SCF iter   4  E = -75.877161794092  ΔE = 3.441e-1
+SCF iter   5  E = -76.295383168411  ΔE = 4.182e-1
 SCF iter   6  E = -76.299144030811  ΔE = 3.761e-3
 SCF iter   7  E = -76.299269620734  ΔE = 1.256e-4
 SCF iter   8  E = -76.299269742416  ΔE = 1.217e-7
@@ -110,7 +104,7 @@ DIPOLE MOMENT
 -------------
 
   X:    -0.000000 au
-  Y:    -0.000000 au
+  Y:     0.000000 au
   Z:    -0.954292 au
   Total:     0.954292 au    (2.4256 Debye)
 

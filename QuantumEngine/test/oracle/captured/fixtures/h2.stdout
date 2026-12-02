@@ -40,7 +40,7 @@ Running SCF Single Point...
 
 Starting SCF Cycle...
 SCF iter   1  E =  -1.116714325176  ΔE =  0.000e0
-SCF iter   2  E =  -1.116714325176  ΔE = 2.220e-16
+SCF iter   2  E =  -1.116714325176  ΔE =  0.000e0
 SCF converged in 2 iterations  E = -1.831000039461
 ╚════════════════════════════════════════╝
 

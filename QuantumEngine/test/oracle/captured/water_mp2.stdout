@@ -56,9 +56,9 @@ Starting RI-MP2 Calculation...
   Mode: Spin-Restricted (R-MP2)
   Frozen Core: 1 orbitals
   Building RI-MO tensors...
-  Total MP2 Correlation: -0.0352582390 Hartree
-  MP2 Correlation:            -0.0352582390 Hartree
-  Total MP2 Energy:          -74.9982049127 Hartree
+  Total MP2 Correlation: -0.0352584030 Hartree
+  MP2 Correlation:            -0.0352584030 Hartree
+  Total MP2 Energy:          -74.9982050767 Hartree
 ╚════════════════════════════════════════╝
 
 
@@ -117,7 +117,7 @@ DIPOLE MOMENT
 -------------
 
   X:     0.000000 au
-  Y:     0.000000 au
+  Y:    -0.000000 au
   Z:    -0.678932 au
   Total:     0.678932 au    (1.7257 Debye)
 

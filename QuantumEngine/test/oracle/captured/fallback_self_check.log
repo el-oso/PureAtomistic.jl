@@ -1,4 +1,3 @@
-Reading input: fallback_self_check.inp
 Title: Water single-point PBE0/6-31G
 Logging to: fallback_self_check.log
 
@@ -27,26 +26,21 @@ Initial Geometry (Bohr)
    2 H        0.00000000     1.43090062    -0.88665950     0.00000000     0.75720000    -0.46920000
    3 H        0.00000000    -1.43090062    -0.88665950     0.00000000    -0.75720000    -0.46920000
 
-System:
-  Atoms:        3
-  Basis:        6-31G*
-  AO basis:     19
-
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.763279289706  ΔE =  0.000e0
-SCF iter   2  E = -73.588768826969  ΔE =  1.175e0
-SCF iter   3  E = -74.886920271237  ΔE =  1.298e0
-SCF iter   4  E = -75.509953582809  ΔE = 6.230e-1
-SCF iter   5  E = -76.010141530670  ΔE = 5.002e-1
+SCF iter   1  E = -74.763279288464  ΔE =  0.000e0
+SCF iter   2  E = -73.588768826288  ΔE =  1.175e0
+SCF iter   3  E = -74.886920270795  ΔE =  1.298e0
+SCF iter   4  E = -75.509953582583  ΔE = 6.230e-1
+SCF iter   5  E = -76.010141530671  ΔE = 5.002e-1
 SCF iter   6  E = -76.010475599795  ΔE = 3.341e-4
 SCF iter   7  E = -76.010503236816  ΔE = 2.764e-5
-SCF iter   8  E = -76.010504824117  ΔE = 1.587e-6
+SCF iter   8  E = -76.010504824118  ΔE = 1.587e-6
 SCF iter   9  E = -76.010504982291  ΔE = 1.582e-7
-SCF iter  10  E = -76.010504985823  ΔE = 3.532e-9
-SCF iter  11  E = -76.010504986494  ΔE = 6.716e-10
-SCF iter  12  E = -76.010504986530  ΔE = 3.602e-11
+SCF iter  10  E = -76.010504985823  ΔE = 3.531e-9
+SCF iter  11  E = -76.010504986494  ΔE = 6.718e-10
+SCF iter  12  E = -76.010504986530  ΔE = 3.598e-11
 SCF converged in 12 iterations  E = -85.200038749170
 ╚════════════════════════════════════════╝
 
@@ -117,8 +111,8 @@ BLOECHL LOCALIZED CHARGES
 DIPOLE MOMENT
 -------------
 
-  X:     0.000000 au
-  Y:     0.000000 au
+  X:    -0.000000 au
+  Y:    -0.000000 au
   Z:    -0.875786 au
   Total:     0.875786 au    (2.2260 Debye)
 
