@@ -1,4 +1,3 @@
-Reading input: water_mp2.inp
 Title: H2O RI-MP2 Test
 Logging to: water_mp2.log
 
@@ -27,11 +26,6 @@ Initial Geometry (Bohr)
    2 H        0.00000000     1.43052268    -0.88628155     0.00000000     0.75700000    -0.46900000
    3 H        0.00000000    -1.43052268    -0.88628155     0.00000000    -0.75700000    -0.46900000
 
-System:
-  Atoms:        3
-  Basis:        STO-3G
-  AO basis:     7
-
 Running SCF Single Point...
 
 Starting SCF Cycle...
@@ -47,8 +41,8 @@ SCF iter   9  E = -74.962946673715  ΔE = 4.453e-7
 SCF converged in 9 iterations  E = -84.156859834043
 
 Starting Post-SCF Correlation...
-  MP2 Correlation:            -0.0352582390 Hartree
-  Total MP2 Energy:          -74.9982049127 Hartree
+  MP2 Correlation:            -0.0352584030 Hartree
+  Total MP2 Energy:          -74.9982050767 Hartree
 ╚════════════════════════════════════════╝
 
 
@@ -107,7 +101,7 @@ DIPOLE MOMENT
 -------------
 
   X:     0.000000 au
-  Y:     0.000000 au
+  Y:    -0.000000 au
   Z:    -0.678932 au
   Total:     0.678932 au    (1.7257 Debye)
 
