@@ -1817,11 +1817,13 @@ end
 end
 
 # σαβ at ± its largest accepted value: the first value stepping down one ulp at a time from
-# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself,
-# 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels and 6.077066496460806e-7
-# (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split (1, 1e-6) in Float64, and
-# 9.570789f0 and 6.077072f-7 in Float32; at −, σαα + 2σαβ + σββ cancels to rounding. Each σ_cc is
-# s² = 1 in its channel. Every entry against its own exact value (`entries_ok`), whose exact
+# √σαα·√σββ·(1 + 8 eps) that the input check accepts. At the points below it is that value itself:
+# in Float64, 9.570780000627323 (σαα = σββ = 9.570780000627305) at equal channels with n = 1,
+# 9.570780000627324e80 (σαα = σββ = 9.570780000627307e80) at equal channels with n = 1e30, and
+# 6.077066496460806e-7 (σαα = 60.77066496460796, σββ = 6.077066496460795e-15) at the split
+# (1, 1e-6); in Float32, 9.570789f0 and 6.077072f-7. At −, σαα + 2σαβ + σββ cancels to rounding at
+# the equal-channel points only; at the split the total is about σαα. Each σ_cc is s² = 1 in its
+# channel. Every entry against its own exact value (`entries_ok`), whose exact
 # function takes the inputs exactly.
 @testitem "lyp_c: per-entry accuracy at σαβ = ±√σαα·√σββ·(1 + 8 eps)" setup = [PerEntry] begin
     using .PerEntry: entries_ok
@@ -1864,6 +1866,33 @@ end
     @test PureXC._inputs_ok(f, Val(11), 1.0e-6, σ)
     @test !PureXC._inputs_ok(f, Val(11), 1.0e-6, 2σ)
     @test_throws "xc: reduced gradient s²" PureXC._check_inputs(f, Val(11), 1.0e-6, 2σ)
+end
+
+# Above order 10 the point result type is concrete and the call allocates nothing, restricted and
+# polarized, and the array layer gives the point outputs for lyp_c and for b88_x + lyp_c. Each array
+# entry is `isequal` to its point value, or `==` where both are zero (the sign of an exact zero
+# depends on the compile context).
+@testitem "lyp_c above order 10: array path, type and allocations" begin
+    using StrictModeTest
+    f = lyp_c()
+    ρp, σp = (0.3, 0.1), (0.02, 0.005, 0.01)
+    @test isconcretetype(only(Base.return_types(xc_derivatives, (typeof(f), Val{11}, Float64, Float64))))
+    @test isconcretetype(only(Base.return_types(xc_derivatives, (typeof(f), Val{11}, typeof(ρp), typeof(σp)))))
+    xc_derivatives(f, Val(11), 0.3, 0.02)
+    xc_derivatives(f, Val(11), ρp, σp)
+    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+    @test (@test_noalloc xc_derivatives(f, Val(11), 0.3, 0.02)) isa NamedTuple
+    @test (@test_noalloc xc_derivatives(f, Val(11), ρp, σp)) isa NamedTuple
+    ρ = [0.3 0.2 0.05; 0.1 0.2 1.0e-3]
+    σ = [0.02 0.01 0.003; 0.005 -0.002 1.0e-5; 0.01 0.02 1.0e-6]
+    same(a, b) = isequal(a, b) || (iszero(a) && iszero(b))
+    for g in (f, XC(((1.0, b88_x()), (1.0, lyp_c()))))
+        out = xc_evaluate!(xc_outputs(g, Val(11), ρ, σ), g, Val(11), ρ, σ)
+        for j in axes(ρ, 2)
+            p = xc_derivatives(g, Val(11), Tuple(ρ[:, j]), Tuple(σ[:, j]))
+            @test all(nm -> all(i -> same(out[nm][i, j], p[nm][i]), axes(out[nm], 1)), keys(out))
+        end
+    end
 end
 
 # Above order 10 the order-10 domain limits apply. At n = 1e-6 and σ = 7.900298020365633e252
