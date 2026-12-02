@@ -133,6 +133,7 @@ reproduce it.
 | case | quantity | oracle | why it is wrong |
 |---|---|---|---|
 | `h2_qtaim` | `ext_report.n_nacp` | 4 | H2 has two nuclei, and the report's own Poincaré–Hopf line reads `N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]` (`analysis/aim.rs:229-237`) instead of 1. The correct count is decided with the QTAIM analysis. |
+| `water_rijk_631g_universal_1e10`, `water_rijk_631g_universal_1e12` | `total_energy` | −71.5726 Ha | RI-K builds K from `C_occ` without the factor 2 of `P = 2 C_occ C_occᵀ` (`scf/ri_k.rs:78-140`), while `scf/scf_cycle.rs:672-697` subtracts `0.5 a_x K` for both the exact and the RI-K builder, so the Fock matrix carries half the exchange. The energy is 4.41 Ha above the exact RHF energy, −75.9840 Ha. |
 
 The other `h2_qtaim` quantities (the counts of bond, ring and cage critical points and the bond
 critical point's ρ, Laplacian, `R_e`, `R_b`, `Delta_R` and ellipticity) are references.
