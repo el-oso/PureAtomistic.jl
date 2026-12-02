@@ -54,9 +54,7 @@ end
     end
 end
 
-# Every exemption is still needed, has a compiled specialization, and states its reason. Atoms built
-# from `String` symbols compile the keyword body of `Atom` that allocates nothing, which the
-# exemption of `Atom` must not cover.
+# Every exemption is still needed, has a compiled specialization, and states its reason.
 @testitem "every exemption is used and reasoned" tags = [:checks] begin
     using StrictMode, StrictModeTest
     include(joinpath(pkgdir(QuantumEngine), "test", "strict", "workload.jl"))

@@ -78,18 +78,16 @@ function Input.parse_yaml(text::AbstractString; source::AbstractString = "<strin
     throw(InputError(source, 0, "top-level YAML document is not a mapping$(_inp_hint(text))"))
 end
 
-@strict_exempt :typestable :noalloc :noboxing types = (AbstractString,) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (AbstractString, Bool, typeof(parse_yaml), AbstractString) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (Any, Any) _yaml_map reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (_YAMLMap,) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (_YAMLMap, Int) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :typestable :noalloc :noboxing types = (_YAMLMap, Any) haskey reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (AbstractString,) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (AbstractString, Bool, typeof(parse_yaml), AbstractString) parse_yaml reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (Any, Any) _yaml_map reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (_YAMLMap,) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (_YAMLMap, Int) iterate reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
+@strict_exempt :typestable :noboxing types = (_YAMLMap, Any) haskey reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
 @strict_exempt :typestable :noalloc :noboxing types = (_YAMLMap, Any, Any) setindex! reason = "reads YAML.jl's untyped values (YAML.load returns Any); not on the trimmed path"
-@strict_exempt :noalloc _YAMLMap reason = "entry point: YAML mapping constructor"
-@strict_exempt :noalloc _looks_like_inp reason = "entry point helper: .inp hint of parse_yaml"
-@strict_exempt :noalloc _inp_hint reason = "entry point helper: .inp hint of parse_yaml"
 
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

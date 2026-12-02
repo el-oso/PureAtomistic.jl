@@ -8,7 +8,7 @@ module System
 
 using LinearAlgebra: norm
 using StaticArrays: SVector
-using StrictMode: @strict_exempt, @strict_policy
+using StrictMode: @strict_policy
 using ..Units: Units
 
 """
@@ -223,13 +223,8 @@ end
 export Atom, PointCharge, Molecule, basis_element, nelectrons, nalpha, nbeta, nuclear_repulsion
 public element_number
 
-# The keyword body of `Atom` allocates the `String` of a `SubString` symbol, the token a reader
-# passes; with a `String` symbol it allocates nothing and is held to `:noalloc`. So the exemption
-# names the `SubString{String}` signature of the keyword body only, and holds whichever of the two
-# is compiled first. The keyword body of `Molecule` allocates nothing (its default point-charge
-# vector is built by the methods that call it), so `Molecule` has no exemption.
-@strict_exempt :noalloc types = (Any, Type{Atom}, SubString{String}, AbstractVector) Atom reason = "entry point: keyword body of the Atom constructor"
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

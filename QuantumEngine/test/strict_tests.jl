@@ -26,7 +26,7 @@ end
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
     for M in MODULES
-        @test occursin(Regex("^POLICY $M typestable,noalloc\$", "m"), out)
+        @test occursin(Regex("^POLICY $M typestable,noboxing\$", "m"), out)
     end
     n = checked(out)
     for gate in GATES
@@ -50,4 +50,7 @@ end
         @test occursin(Regex("^FAIL $engine $g .*\\[✗ $g SM\\d{4}\\]", "m"), out)
     end
     @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
+    @test occursin(r"^FAIL scan noalloc _control_value!"m, out)
+    # :noalloc is judged only on names ending in `!`.
+    @test !occursin(r"^FAIL scan noalloc _control_value[^!]"m, out)
 end

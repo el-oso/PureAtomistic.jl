@@ -271,15 +271,13 @@ end
 
 # The StrictMode sweep judges no type constructor, so this item proves the constructors of the
 # seven basis types type-stable and allocation-free in Float64 and Float32, inner and outer, except
-# `ElementBasis` given an `ECPPotential`, which the item shows allocates: that is the allocation the
-# exemption of `ElementBasis` names.
+# `ElementBasis` given an `ECPPotential`, which the item shows allocates.
 @testitem "basis: constructor signatures" begin
     using QuantumEngine.Basis: Primitive, ShellSpec, ECPChannel, ECPPotential, ElementBasis, Shell, BasisSet
     using StaticArrays: SVector
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()
-    # A proof of an exempt function itself passes, so the ElementBasis construction is proved
-    # through this caller, which is not exempt.
+    # The ElementBasis construction is proved through this caller.
     build(::Type{T}, symbol, shells, ecp) where {T} = ElementBasis{T}(symbol, shells, ecp)
     # The bytes of one construction kept in a `Ref`, measured inside a compiled function after a
     # warm-up call. The result must be kept: a construction whose value is dropped is removed.

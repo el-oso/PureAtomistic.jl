@@ -57,7 +57,7 @@ end
 
 # The molecular basis of `mol` from `data`, the elements `parse_gbs` read from `file`, in `T`, with
 # `BasisSet.name` `name`. `file` names the source in the error messages. It reads no file and
-# resolves no name, and keeps every guarantee but `:noalloc`.
+# resolves no name.
 function _build_basis(mol::Molecule, data::AbstractDict{String, ElementBasis{Float64}}, ::Type{T}, file::String, name::String) where {T}
     shells = Shell{T}[]
     offset = 0
