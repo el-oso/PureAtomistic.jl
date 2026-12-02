@@ -486,3 +486,26 @@ end
         QuantumEngine.Integrals.exchange!(Matrix{Float64}, JKW, Eng, Matrix{Float64}),
     )
 end
+
+# The packed ERI store and its `jk!` (one and two densities, with and without K) of `Integrals` in
+# Float64. The constructor and the keyword call are validated through functions (`new_store`,
+# `jk_no_K`), for the reason given above.
+@testitem "TrimCheck: packed ERI" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine.Integrals: PackedERI, MDEngine, jk!, boys!
+            new_store(eng) = PackedERI(eng; memory_limit_bytes = 10^7)
+            jk_no_K(J, K, store, P) = jk!(J, K, store, P; want_K = false)
+            const Eng = MDEngine{Float64, typeof(boys!)}
+            const Store = PackedERI{Float64}
+            const M1 = Tuple{Matrix{Float64}}
+            const M2 = NTuple{2, Matrix{Float64}}
+        end,
+        new_store(Eng),
+        QuantumEngine.Integrals.jk!(M1, M1, Store, M1),
+        QuantumEngine.Integrals.jk!(M2, M2, Store, M2),
+        jk_no_K(M1, M1, Store, M1),
+    )
+end

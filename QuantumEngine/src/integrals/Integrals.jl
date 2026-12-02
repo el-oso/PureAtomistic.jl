@@ -12,8 +12,8 @@ matrices `dipole`, `angular_momentum` and `esp_matrix`; the McMurchie–Davidson
 electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
 `ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
 exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
-of `AbstractIntegralEngine`. The submodule `Special` holds `erf` and
-`erfc`.
+of `AbstractIntegralEngine`; and the in-core packed integral store `PackedERI`, with its `jk!`.
+The submodule `Special` holds `erf` and `erfc`.
 """
 module Integrals
 
@@ -33,6 +33,7 @@ include("one_electron.jl")
 include("properties.jl")
 include("eri.jl")
 include("jk.jl")
+include("packed.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -42,6 +43,7 @@ export core_hamiltonian
 export dipole, angular_momentum, esp_matrix
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 export JKWorkspace, jk!, coulomb!, exchange!
+export PackedERI
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `boys!`,
@@ -80,6 +82,10 @@ public Special
     (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, NTuple{2, Matrix{Float64}}),
     (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Tuple{Matrix{Float32}}),
     (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, NTuple{2, Matrix{Float32}}),
+    (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, PackedERI{Float64}, Tuple{Matrix{Float64}}),
+    (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, PackedERI{Float64}, NTuple{2, Matrix{Float64}}),
+    (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, PackedERI{Float32}, Tuple{Matrix{Float32}}),
+    (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, PackedERI{Float32}, NTuple{2, Matrix{Float32}}),
 ] jk!
 @strict_function signatures = [
     (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),

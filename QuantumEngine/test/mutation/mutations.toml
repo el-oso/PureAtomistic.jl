@@ -226,3 +226,12 @@ file = "src/integrals/jk.jl"
 find = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d])'
 replace = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[b, d])'
 expect = "jk: J-only and K-only screens"
+
+# The packed ERI store.
+
+[[mutation]]
+name = "packed-index-shift"
+file = "src/integrals/packed.jl"
+find = 'ij * (ij - 1) ÷ 2 + kl'
+replace = 'ij * (ij + 1) ÷ 2 + kl'
+expect = "packed: matches direct J/K"
