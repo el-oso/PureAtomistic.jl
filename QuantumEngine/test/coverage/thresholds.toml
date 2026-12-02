@@ -21,6 +21,7 @@
 "src/input/vocabulary.jl" = 1.00
 "src/integrals/Integrals.jl" = 1.00
 "src/integrals/boys.jl" = 1.00
+"src/integrals/eri.jl" = 1.00
 # Data only: the generated table has no coverable lines.
 "src/integrals/boys_table.jl" = 1.00
 "src/integrals/hermite.jl" = 1.00
