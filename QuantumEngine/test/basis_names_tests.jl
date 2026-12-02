@@ -32,6 +32,22 @@ end
     @test candidate_stems(SubString(" 6-31G* ", 1)) == ["6-31g_star"]
 end
 
+@testitem "basis: package data directory" begin
+    using QuantumEngine.Basis: PACKAGE_DATA_DIR
+    @test PACKAGE_DATA_DIR == joinpath(pkgdir(QuantumEngine), "data", "basis_sets")
+end
+
+@testitem "basis: absolute paths" begin
+    using QuantumEngine.Basis: _absolute
+    root = realpath(mktempdir())
+    cd(root) do
+        for s in ("a/../b", "./a//b", "a/b/", "../x", "a/./", ".", "a/b/../../..", "/x/./y//z/../w", "/..", "/", "a/..", "a/b/..", "..", "/x/.")
+            Sys.iswindows() && continue
+            @test _absolute(s) == abspath(s)
+        end
+    end
+end
+
 @testitem "search path order" begin
     using QuantumEngine.Basis: basis_search_paths, locate_basis_file
     using OffsetArrays: OffsetVector

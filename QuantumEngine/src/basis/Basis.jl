@@ -16,7 +16,7 @@ using JSON: JSON
 using StaticArrays: SVector
 using StrictMode: @strict_exempt, @strict_policy
 using ..Errors: BasisError
-using ..IO: input_line, is_decimal_int, parse_coordinate, Logger, log_print, Normal
+using ..IO: input_line, is_decimal_int, is_path_separator, parse_coordinate, Logger, log_print, Normal
 using ..System: Molecule, basis_element
 using ..Units: element, ascii_lowercase, symbol_number
 
@@ -48,13 +48,6 @@ export build_basis
 @strict_exempt :typestable :noboxing types = (AbstractString,) read_ecp_json reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
 @strict_exempt :noboxing types = (Any,) _ecp_value reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
 @strict_exempt :noalloc :noboxing types = (_ECPObject, Any, AbstractString) setindex! reason = "reads JSON.jl's untyped values (JSON.parse returns Any); not on the trimmed path"
-@strict_exempt :noboxing types = () basis_search_paths reason = "entry point: basis search path list; Base's pkgdir indexes a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (AbstractDict, Union{Nothing, AbstractString}, typeof(basis_search_paths)) basis_search_paths reason = "entry point: basis search path list; Base's pkgdir indexes a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (AbstractString,) locate_basis_file reason = "entry point: basis file lookup; Base's abspath (through normpath) and the default basis_search_paths() index a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (AbstractVector{<:AbstractString}, typeof(locate_basis_file), AbstractString) locate_basis_file reason = "entry point: basis file lookup; Base's abspath (through normpath) indexes a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (Molecule, AbstractString) build_basis reason = "entry point: builds the molecular basis from a basis name; the default basis_search_paths() (Base's pkgdir) and locate_basis_file (Base's abspath) index a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (AbstractVector{<:AbstractString}, Union{Nothing, Logger}, typeof(build_basis), Molecule, AbstractString) build_basis reason = "entry point: builds the molecular basis from a basis name; locate_basis_file (Base's abspath) indexes a tuple at run time (tuple.jl:33), which boxes"
-@strict_exempt :noboxing types = (AbstractVector{<:AbstractString}, Union{Nothing, Logger}, typeof(build_basis), Molecule, AbstractString, Type{<:AbstractFloat}) build_basis reason = "entry point: builds the molecular basis from a basis name; locate_basis_file (Base's abspath) indexes a tuple at run time (tuple.jl:33), which boxes"
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
