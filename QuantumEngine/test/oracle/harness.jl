@@ -18,8 +18,8 @@
         "examples/h2o_631g_sp.inp" => false,
         "examples/o2_triplet.inp" => true,
         "examples/h2o_tddft.inp" => false,
-        "tests/h2o_dimer_bsse.inp" => false,
-        "tests/o2_hubbard.in" => true,
+        "tests/fixtures/h2o_dimer_bsse.inp" => false,
+        "tests/fixtures/o2_hubbard.in" => true,
     ]
 
     """

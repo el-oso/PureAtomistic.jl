@@ -24,7 +24,7 @@ end
     using YAML
     files = OracleInputs.files(Fixtures.oracle_input_path(""))
     rows = OracleInputs.rows(Fixtures.oracle_input_path("EXPECTED.toml"))
-    @test length(files) == 72
+    @test length(files) == 73
     # A file without a row, and a row without a file.
     @test setdiff(files, keys(rows)) == String[]
     @test sort(collect(setdiff(keys(rows), files))) == String[]
@@ -86,7 +86,7 @@ end
     @test count(w -> w.case === :unclosed_block, p.warnings) == 2
 
     # The unclosed geometry blocks of the tests/ inputs.
-    for rel in ("tests/argon_vdw.in", "tests/h2o.in", "tests/h2o_vdw.in", "tests/h2o_vdw_d2.in")
+    for rel in ("tests/fixtures/argon_vdw.in", "tests/fixtures/h2o.in", "tests/fixtures/h2o_vdw.in", "tests/fixtures/h2o_vdw_d2.in")
         @test rows[rel]["strict"] == "error"
         @test Set(rows[rel]["lenient_warnings"]) == Set(["block_keyword", "unclosed_block"])
     end

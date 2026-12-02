@@ -322,7 +322,7 @@ multiplicity = 3
 sha256 = "5027dbd677766ef8d9be8107972af27da8050dc2f303cec03ce12f9d305205d8"
 title = "Oxygen molecule - triplet ground state (UHF)"
 
-[fixture."tests/h2o_dimer_bsse.inp"]
+[fixture."tests/fixtures/h2o_dimer_bsse.inp"]
 basis = "sto-3g"
 charge = 0
 convergence = "1.0e-6"
@@ -332,7 +332,7 @@ multiplicity = 1
 sha256 = "878487ac945bbbba49c020dd7a6a346c37332349c218ebec7b421e9933ed6fed"
 title = "Water Dimer BSSE Test"
 
-[fixture."tests/o2_hubbard.in"]
+[fixture."tests/fixtures/o2_hubbard.in"]
 atoms = 2
 basis = "6-31g"
 charge = 0
