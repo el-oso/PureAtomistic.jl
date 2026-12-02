@@ -78,6 +78,7 @@ jobs:
   purexc-libxc:
     name: PureXC against Libxc 7.0.0 (Julia 1.13)
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
