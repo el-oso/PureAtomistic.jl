@@ -1,6 +1,7 @@
-# The Hermite expansion coefficients `hermite_E!` and the shell-pair data `ShellPairData` of
-# `Integrals`: the product identity in BigFloat, Float64 rounding, the component scale, the layout,
-# the prefactor convention, the errors, generic indexing and allocation.
+# The Hermite expansion coefficients `hermite_E!`, the shell-pair data `ShellPairData` and the Hermite
+# Coulomb table `hermite_R!` of `Integrals`: the product identity in BigFloat, Float64 rounding, the
+# component scale, the layout, the prefactor convention, the R table against its closed form, the
+# errors, generic indexing and allocation.
 
 # Oracle: the defining identity (x−A)^i (x−B)^j exp(−a(x−A)² − b(x−B)²) = Σ_t E_t^{ij} Λ_t(x),
 # with Λ_t = ∂^t/∂P^t exp(−p(x−P)²) = (√p)^t H_t(√p(x−P)) exp(−p(x−P)²) and H_t the physicists'
@@ -250,4 +251,124 @@ end
     @test (@test_noalloc hermite_E!(E, 3, 2, 0.5, 1.2, 0.7, 1.0)) == ref1
     @test (@test_noalloc hermite_E!(E32, 3, 2, 0.5f0, 1.2f0, 0.7f0)) isa Array{Float32, 3}
     @test (@test_noalloc hermite_E!(E32, 3, 2, 0.5f0, 1.2f0, 0.7f0, 1.0f0)) isa Array{Float32, 3}
+end
+
+# Oracle: R^0_{tuv} = ∂_X^t ∂_Y^u ∂_Z^v F_0(p|PC|²), expanded by the chain rule for a function of
+# |PC|² = X² + Y² + Z² (a sum over the even-derivative splits a, b, c) with
+# dⁿ/dsⁿ F_0(ps) = (−p)ⁿ F_n(ps), and F_n from `boys_big`; it shares nothing with the recursion.
+# Class (b): L + 1 recursion levels of 2-term updates, each at most 8 roundings relative to the
+# sum of the absolute terms R_abs, plus the Boys error (≤ 9 ulp) and the rounding of p|PC|².
+@testitem "hermite R: closed form" setup = [BoysReference] begin
+    using .BoysReference: boys_big
+    using QuantumEngine.Integrals: hermite_index, hermite_R_length, hermite_R!
+    using StaticArrays: SVector
+    function R_big(t, u, v, p, PC; absolute = false)
+        X, Y, Z = 2 .* big.(PC)
+        s2 = sum(abs2, big.(PC))
+        r = big(0)
+        for a in 0:(t ÷ 2), b in 0:(u ÷ 2), c in 0:(v ÷ 2)
+            n = t + u + v - a - b - c
+            w = factorial(big(t)) / (factorial(big(a)) * factorial(big(t - 2a))) *
+                factorial(big(u)) / (factorial(big(b)) * factorial(big(u - 2b))) *
+                factorial(big(v)) / (factorial(big(c)) * factorial(big(v - 2c)))
+            term = w * X^(t - 2a) * Y^(u - 2b) * Z^(v - 2c) * (-big(p))^n * boys_big(n, big(p) * s2)
+            r += absolute ? abs(term) : term
+        end
+        return r
+    end
+    L = 8
+    failures = String[]
+    setprecision(BigFloat, 256) do
+        for T in (Float64, Float32), PC in (SVector{3, T}(0.3, -0.5, 1.1), SVector{3, T}(0, 0, 0))
+            p = T(0.8)
+            R = fill(T(NaN), hermite_R_length(L))
+            F = fill(T(NaN), L + 1)
+            @test hermite_R!(R, F, L, p, PC) === R
+            for n in 0:L, t in n:-1:0, u in (n - t):-1:0
+                v = n - t - u
+                x = R[hermite_index(t, u, v)]
+                ref = R_big(t, u, v, p, PC)
+                bound = 8 * eps(T) * (L + 1) * R_big(t, u, v, p, PC; absolute = true)
+                abs(x - ref) <= bound || push!(failures, "$T, PC = $PC, (t, u, v) = ($t, $u, $v): $x vs $(Float64(ref))")
+            end
+        end
+    end
+    isempty(failures) || foreach(println, first(failures, 20))
+    @test isempty(failures)
+end
+
+@testitem "hermite R: index is a bijection" begin
+    using QuantumEngine.Integrals: hermite_index, hermite_R_length
+    for L in 0:22
+        idx = [hermite_index(t, u, L - t - u - w) for t in 0:L for u in 0:(L - t) for w in 0:(L - t - u)]
+        @test sort(idx) == 1:binomial(L + 3, 3)
+        @test hermite_R_length(L) == binomial(L + 4, 4)
+    end
+    # Slots run by n = t + u + v, then t descending, then u descending.
+    @test [hermite_index(1, 0, 0), hermite_index(0, 1, 0), hermite_index(0, 0, 1)] == [2, 3, 4]
+    @test [hermite_index(2, 0, 0), hermite_index(1, 1, 0), hermite_index(1, 0, 1), hermite_index(0, 2, 0)] == [5, 6, 7, 8]
+end
+
+@testitem "hermite R: errors" begin
+    using QuantumEngine.Integrals: hermite_R!
+    using StaticArrays: SVector
+    for T in (Float64, Float32)
+        PC = SVector{3, T}(0.3, -0.5, 1.1)
+        p = T(0.8)
+        @test_throws "integrals: R scratch has length 100, L = 8 needs 495" hermite_R!(zeros(T, 100), zeros(T, 9), 8, p, PC)
+        @test_throws "integrals: Boys scratch has length 4, L = 8 needs 9" hermite_R!(zeros(T, 495), zeros(T, 4), 8, p, PC)
+        @test_throws "integrals: Hermite order L = 23 is above BOYS_M_MAX = 22" hermite_R!(zeros(T, 17550), zeros(T, 24), 23, p, PC)
+        @test_throws "integrals: Hermite order L = -1 is negative" hermite_R!(zeros(T, 1), zeros(T, 1), -1, p, PC)
+    end
+end
+
+# Every R^m_{tuv} is linear in the F_m, and doubling is exact in binary, so a Boys function that
+# returns 2 F_m gives exactly twice the table.
+@testitem "hermite R: the Boys argument is used" begin
+    using QuantumEngine.Integrals: boys!, hermite_index, hermite_R_length, hermite_R!
+    using StaticArrays: SVector
+    function twice!(F, n, t)
+        boys!(F, n, t)
+        F .*= 2
+        return F
+    end
+    L = 8
+    PC = SVector(0.3, -0.5, 1.1)
+    R1 = hermite_R!(zeros(hermite_R_length(L)), zeros(L + 1), L, 0.8, PC)
+    R2 = hermite_R!(zeros(hermite_R_length(L)), zeros(L + 1), L, 0.8, PC, twice!)
+    m0 = 1:binomial(L + 3, 3)
+    @test R2[m0] == 2 .* R1[m0]
+    @test R1[hermite_index(0, 0, 0)] == boys!(zeros(L + 1), L, 0.8 * sum(abs2, PC))[1]
+end
+
+# `hermite_R!` declares one-based indexing on both buffers; views are accepted and give the same
+# values.
+@testitem "hermite R: generic indexing" begin
+    using QuantumEngine.Integrals: hermite_R_length, hermite_R!
+    using OffsetArrays: OffsetArray
+    using StaticArrays: SVector
+    L = 6
+    PC = SVector(0.3, -0.5, 1.1)
+    ref = hermite_R!(zeros(hermite_R_length(L)), zeros(L + 1), L, 0.8, PC)
+    @test_throws ArgumentError hermite_R!(OffsetArray(zeros(hermite_R_length(L)), -1), zeros(L + 1), L, 0.8, PC)
+    @test_throws ArgumentError hermite_R!(zeros(hermite_R_length(L)), OffsetArray(zeros(L + 1), -1), L, 0.8, PC)
+    Rv = view(fill(NaN, hermite_R_length(L) + 3), 2:(hermite_R_length(L) + 1))
+    Fv = view(fill(NaN, L + 4), 3:(L + 3))
+    @test hermite_R!(Rv, Fv, L, 0.8, PC) === Rv
+    @test Rv == ref
+end
+
+@testitem "hermite R: allocation-free" begin
+    using QuantumEngine.Integrals: hermite_R_length, hermite_R!
+    using StaticArrays: SVector
+    using StrictModeTest
+    PC = SVector(0.3, -0.5, 1.1)
+    PC32 = SVector{3, Float32}(PC)
+    for L in (8, 20)
+        R, F = zeros(hermite_R_length(L)), zeros(L + 1)
+        R32, F32 = zeros(Float32, hermite_R_length(L)), zeros(Float32, L + 1)
+        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+        @test (@test_noalloc hermite_R!(R, F, L, 0.8, PC)) === R
+        @test (@test_noalloc hermite_R!(R32, F32, L, 0.8f0, PC32)) === R32
+    end
 end
