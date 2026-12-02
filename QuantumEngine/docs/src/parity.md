@@ -68,9 +68,12 @@ empty, so the build has no GUI.
 Two references are those of this Linux x86-64 build and differ beyond their tolerance from a
 macOS arm64 build of the earlier oracle commit 4a78a1d: `water_mp2` `mp2_correlation`
 −0.035258403 (−0.035258239 there) and the `water_optfreq` frequencies 2068.6483, 3713.946 and
-3946.1935 cm⁻¹ (2061.916, 3711.841 and 3946.0942 there). Whether the commit or the platform causes
-the difference is not established, so the live items for these two cases may fail against an
-oracle built on another platform.
+3946.1935 cm⁻¹ (2061.916, 3711.841 and 3946.0942 there). Both the commit and the platform
+contribute: 4a78a1d built the same way on Linux x86-64 gives −0.0352584149 and a lowest frequency
+of 2057.9152 cm⁻¹, so the commit moves `mp2_correlation` by 1.2e-8 and the lowest frequency by
+10.7 cm⁻¹, and the platform moves them by 1.8e-7 and 4.0 cm⁻¹ at 4a78a1d. Both exceed the
+tolerances (1e-9 and 1 cm⁻¹), so the live items for these two cases may fail against an oracle
+built on another platform.
 
 The case `o2_uhf_631g` sets `scf_convergence 1e-8`, the convergence of the oracle's reference
 value −149.545553662520; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
