@@ -372,3 +372,41 @@ end
         QuantumEngine.Integrals.hermite_R_length(Int),
     )
 end
+
+# The one-electron workspace, the workspace and allocating forms of the overlap, kinetic and
+# nuclear-attraction matrices, and the core Hamiltonian of `Integrals` in Float64 and Float32. The
+# constructor is validated through functions (`new_ws`, `new_ws_kw`), for the reason given above;
+# `new_ws_kw` types its Boys function `F` so that it compiles for `typeof(boys!)`, not `Function`.
+@testitem "TrimCheck: one-electron integrals" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using QuantumEngine: Atom, Molecule
+            using QuantumEngine.Integrals: OneElectronWorkspace, boys!
+            new_ws(bs) = OneElectronWorkspace(bs)
+            new_ws_kw(bs, boys::F) where {F} = OneElectronWorkspace(bs; boys)
+            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
+            const WS64 = OneElectronWorkspace{Float64, typeof(boys!)}
+            const WS32 = OneElectronWorkspace{Float32, typeof(boys!)}
+        end,
+        new_ws(BasisSet{Float64}),
+        new_ws(BasisSet{Float32}),
+        new_ws_kw(BasisSet{Float64}, typeof(boys!)),
+        new_ws_kw(BasisSet{Float32}, typeof(boys!)),
+        QuantumEngine.Integrals.overlap!(Matrix{Float64}, BasisSet{Float64}, WS64),
+        QuantumEngine.Integrals.overlap!(Matrix{Float32}, BasisSet{Float32}, WS32),
+        QuantumEngine.Integrals.kinetic!(Matrix{Float64}, BasisSet{Float64}, WS64),
+        QuantumEngine.Integrals.kinetic!(Matrix{Float32}, BasisSet{Float32}, WS32),
+        QuantumEngine.Integrals.nuclear_attraction!(Matrix{Float64}, BasisSet{Float64}, Mol, WS64),
+        QuantumEngine.Integrals.nuclear_attraction!(Matrix{Float32}, BasisSet{Float32}, Mol, WS32),
+        QuantumEngine.Integrals.overlap(BasisSet{Float64}),
+        QuantumEngine.Integrals.overlap(BasisSet{Float32}),
+        QuantumEngine.Integrals.kinetic(BasisSet{Float64}),
+        QuantumEngine.Integrals.kinetic(BasisSet{Float32}),
+        QuantumEngine.Integrals.nuclear_attraction(BasisSet{Float64}, Mol),
+        QuantumEngine.Integrals.nuclear_attraction(BasisSet{Float32}, Mol),
+        QuantumEngine.Integrals.core_hamiltonian(BasisSet{Float64}, Mol),
+        QuantumEngine.Integrals.core_hamiltonian(BasisSet{Float32}, Mol),
+    )
+end

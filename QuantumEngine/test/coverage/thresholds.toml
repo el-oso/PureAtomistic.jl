@@ -25,6 +25,7 @@
 "src/integrals/boys_table.jl" = 1.00
 "src/integrals/hermite.jl" = 1.00
 "src/integrals/hermite_r.jl" = 1.00
+"src/integrals/one_electron.jl" = 1.00
 "src/integrals/pairs.jl" = 1.00
 "src/integrals/special.jl" = 1.00
 "src/io/IO.jl" = 1.00

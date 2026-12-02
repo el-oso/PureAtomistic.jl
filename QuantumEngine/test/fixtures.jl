@@ -85,4 +85,26 @@
             ]
         )
     end
+
+    """
+        benzene() -> Molecule{Float64}
+
+    The benzene molecule of the oracle's `examples/benzene.xyz` (C–C 1.40 Å, C–H 1.09 Å), read
+    from the vendored copy with `read_xyz`, which converts Å to bohr.
+    """
+    benzene() = Molecule(only(read_xyz(IOBuffer(oracle_input("examples/benzene.xyz")))).atoms)
+
+    """
+        h2o_sto3g_jk_density() -> Matrix{Float64}
+
+    The density `diag(2, 2, 2, 2, 2, 0, 0)` of the oracle's `tests/scf/test_jk_verify.rs`, on the
+    7 STO-3G functions of `water_eri()`.
+    """
+    function h2o_sto3g_jk_density()
+        P = zeros(7, 7)
+        for i in 1:5
+            P[i, i] = 2.0
+        end
+        return P
+    end
 end
