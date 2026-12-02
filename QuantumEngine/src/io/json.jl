@@ -157,8 +157,8 @@ function _json_object(b::Vector{UInt8}, p::Int, depth::Int)::Tuple{JSONValue, In
 end
 
 # The number whose first byte is at `p`: `Int64` digits stay exact, a longer integer keeps its
-# text, and a fraction or an exponent goes to `Parsers.parsefloat`, which gives ±Inf beyond the Float64
-# range and 0.0 below it.
+# text, and a fraction or an exponent goes to `Parsers.parsefloat`, which gives ±Inf beyond the
+# Float64 range and 0.0 below it.
 function _json_number(b::Vector{UInt8}, p::Int)::Tuple{JSONValue, Int}
     n = length(b)
     start = p
@@ -200,6 +200,7 @@ function _json_number(b::Vector{UInt8}, p::Int)::Tuple{JSONValue, Int}
     end
     stop = p - 1
     num, rc = Parsers.parsefloat(Float64, b, start, stop)
+    # Only RC_INVALID is an error: RC_OVERFLOW and RC_UNDERFLOW return ±Inf and 0.0 as required.
     rc == Parsers.RC_INVALID && throw(JSONSyntaxError(start, "invalid number"))
     isfloat && return _json_scalar(JSONFloat, 0, num, ""), p
     limit = neg ? UInt64(1) << 63 : (UInt64(1) << 63) - 1
