@@ -31,7 +31,7 @@ only. `JSON.parse` returns its values as `Any`, so `json_node`, `parse_json` and
 read JSON.jl's values are exempt from the StrictMode guarantees; `parse_structured`, which reads
 only `Node`s, is held to all of them.
 
-TypeContracts states the method contract of `Integrals.AbstractIntegralEngine` and checks at
+TypeContracts states the method contract of `Integrals.AbstractIntegralEngine{T}` and checks at
 precompile time that `MDEngine` satisfies it. Resolved alone in a fresh environment at 0.14.7, its
 closure is TypeContracts 0.14.7 and the standard libraries Base64, InteractiveUtils,
 JuliaSyntaxHighlighting, Markdown and StyledStrings; it has no `_jll` package and no
