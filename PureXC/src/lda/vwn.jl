@@ -200,14 +200,14 @@ end
     p = np * u
     q = nq * v
     y = Q * w
-    hp = _vwn_select(p, _atanh_excess(p), fast_log1p(np / (x * x)) / 2 - p)
+    hp = _vwn_hp(x, X, np, p)
     hq = _vwn_select(q, _atanh_excess(q), -fast_log1p(-nq / X) / 2 - q)
     gy = Y ? _atan_deficit(y) : _vwn_select(y, _atan_deficit(y), y - fast_atan(y))
     rational = (-4c * x * u + 4b * x₀ * d * v) * w
     return A * (rational - 2hp + 2r₀ * hq - 2(b - r₀ * β) / Q * gy)
 end
 
-# h(p) or g(y) of `_vwn_G_value`: at an argument z at most `_vwn_series_cut`, the odd series
+# h(q) or g(y) of `_vwn_G_value`: at an argument z at most `_vwn_series_cut`, the odd series
 # `series`; above it the difference itself, `direct`. Both are formed and one is selected, so that
 # the point loop of the array layer has no branch. Where z ≤ cut, so for p, q and y at large x, the
 # direct difference would cancel: atanh(z) and z agree to about z²/3, as do z and atan(z).
@@ -222,6 +222,43 @@ const _VWN_SERIES_TERMS = 8
 @inline _vwn_series_cut(::Type{T}) where {T} = eps(T)^inv(T(2 * _VWN_SERIES_TERMS))
 @inline _vwn_series_cut(::Type{Float64}) = 0.10511205190671431
 @inline _vwn_series_cut(::Type{Float32}) = 0.36920655f0
+
+# h(p) of `_vwn_G_value` at p = n/(x² + X) with n = X − x² = b x + c > 0. At p at most the series
+# cut it is the series; above it, where the direct difference loses up to 543 eps of h in Float64,
+# atanh is halved three times. With t₀ = p and tₖ = tanh(atanh(p)/2ᵏ), p = 2t/(1 + t²) gives
+#     h(tₖ₋₁) = 2h(tₖ) + tₖ₋₁·tₖ²,
+# so h(p) = t₀t₁² + 2t₁t₂² + 4t₂t₃² + 8h(t₃), a sum of positive terms with h(t₃) from the series,
+# which needs t₃ at most the cut, that is p ≤ tanh(8 atanh(cut)) (0.6878 in Float64). Each tₖ is
+# formed from x, not from p: tₖ = (aₖ − bₖ)/(aₖ + bₖ) with aₖ = X^(1/2ᵏ), bₖ = (x²)^(1/2ᵏ), and
+# aₖ − bₖ = (aₖ₋₁ − bₖ₋₁)/(aₖ + bₖ), a₀ − b₀ = n, so no difference is taken. The rounding of the
+# chain leaves h within about 8 eps of itself at every p (root mean square 2 eps), while the error
+# of the direct difference falls with p, to the same largest error and root mean square as the
+# chain for p in [0.7, 0.8) (measured on 20001 values of x per parameter set, Float64). Above
+# p = `_VWN_HALVED_MAX` (small x) h is the direct difference, the same p in every type.
+@inline function _vwn_hp(x, X, n, p)
+    cut = _vwn_series_cut(typeof(p))
+    m, t3 = _vwn_halvings(x, X, n, p)
+    small = p <= cut
+    s = _atanh_excess(ifelse(small, p, t3))
+    direct = fast_log1p(n / (x * x)) / 2 - p
+    return ifelse(small, s, ifelse((t3 <= cut) & (p <= _VWN_HALVED_MAX), m + 8s, direct))
+end
+const _VWN_HALVED_MAX = 0.68
+
+# t₃ and m = h(p) − 8h(t₃) = t₀t₁² + 2t₁t₂² + 4t₂t₃² of `_vwn_hp`.
+@inline function _vwn_halvings(x, X, n, p)
+    a1 = fast_sqrt(X)
+    i1 = inv(a1 + x)
+    d1 = n * i1
+    t1 = d1 * i1
+    a2, b2 = fast_sqrt(a1), fast_sqrt(x)
+    i2 = inv(a2 + b2)
+    d2 = d1 * i2
+    t2 = d2 * i2
+    i3 = inv(fast_sqrt(a2) + fast_sqrt(b2))
+    t3 = d2 * i3 * i3
+    return p * (t1 * t1) + 2 * (t1 * (t2 * t2) + 2 * (t2 * (t3 * t3))), t3
+end
 
 # h(p) = atanh(p) − p and g(y) = y − atan(y) by their odd series, p³·Σₖ p²ᵏ/(2k + 3) and
 # y³·Σₖ (−1)ᵏ y²ᵏ/(2k + 3), k < M, each by Horner's rule.
