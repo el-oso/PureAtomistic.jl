@@ -1,5 +1,7 @@
-# The vendored oracle inputs read through `parse_input` in both modes, each against its row of
-# `inputs/EXPECTED.toml`. The rows cite the oracle's source for each outcome.
+# The vendored oracle inputs read in both modes, each against its row of `inputs/EXPECTED.toml`. The
+# rows cite the oracle's source for each outcome. A `.yaml` file is loaded by YAML.jl and read with
+# `parse_dict`, since `parse_input` does not read YAML; two files, whose rows describe text YAML.jl
+# cannot give a dictionary for (a document that is not a mapping, and invalid YAML), are not read.
 
 @testmodule OracleInputs begin
     using TOML
@@ -19,9 +21,14 @@
     cases(p) = sort([String(w.case) for w in p.warnings])
 end
 
-@testitem "every vendored input has an expected outcome" setup = [Fixtures, OracleInputs] begin
+@testitem "every vendored input has an expected outcome" setup = [Fixtures, OracleInputs, YAMLText] begin
     using QuantumEngine
-    using YAML
+    # Inputs whose YAML text is not a mapping YAML.jl can load into a dictionary.
+    no_dictionary = ("examples/legacy_inputs/h2_io_test.yaml", "examples/legacy_inputs/test_neb.yaml")
+    yaml_path(path) = splitext(path)[2] in (".yaml", ".yml")
+    read_input(path; lenient = false) =
+        yaml_path(path) ? parse_dict(YAMLText.load(read(path, String)); source = path, lenient) :
+        parse_input(path; lenient)
     files = OracleInputs.files(Fixtures.oracle_input_path(""))
     rows = OracleInputs.rows(Fixtures.oracle_input_path("EXPECTED.toml"))
     @test length(files) == 72
@@ -30,24 +37,35 @@ end
     @test sort(collect(setdiff(keys(rows), files))) == String[]
     @testset "$rel" for rel in files
         haskey(rows, rel) || continue
+        rel in no_dictionary && continue
         row = rows[rel]
         path = Fixtures.oracle_input_path(rel)
         @test row["strict"] in ("ok", "error")
         @test row["lenient"] in ("ok", "error")
         if row["strict"] == "ok"
             @test !haskey(row, "strict_message")
-            @test parse_input(path) isa ParsedInput
+            @test read_input(path) isa ParsedInput
         else
-            @test_throws row["strict_message"] parse_input(path)
+            @test_throws row["strict_message"] read_input(path)
         end
         if row["lenient"] == "ok"
             @test !haskey(row, "lenient_message")
             @test issorted(row["lenient_warnings"])
-            @test OracleInputs.cases(parse_input(path; lenient = true)) == row["lenient_warnings"]
+            @test OracleInputs.cases(read_input(path; lenient = true)) == row["lenient_warnings"]
         else
             @test !haskey(row, "lenient_warnings")
-            @test_throws row["lenient_message"] parse_input(path; lenient = true)
+            @test_throws row["lenient_message"] read_input(path; lenient = true)
         end
+    end
+end
+
+# `parse_input` refuses every vendored YAML file, before reading it.
+@testitem "vendored inputs: YAML paths are refused" setup = [Fixtures, OracleInputs] begin
+    using QuantumEngine
+    yaml = [f for f in OracleInputs.files(Fixtures.oracle_input_path("")) if splitext(f)[2] in (".yaml", ".yml")]
+    @test length(yaml) == 5
+    for rel in yaml, lenient in (false, true)
+        @test_throws "YAML input is not read from a path" parse_input(Fixtures.oracle_input_path(rel); lenient)
     end
 end
 

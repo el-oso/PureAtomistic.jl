@@ -11,8 +11,8 @@ the row of a solvent table (`shipped_solvents()`, or one read by `parse_solvents
 names, and the parsers take such a table as their `solvents` keyword. `parse_inp` reads an `.inp` file into a `ParsedInput`,
 and `molecule` builds the `Molecule` of an `InputFile`. Structured input is a tree of `Node`s:
 `json_node` reads JSON text into one and `node` any `AbstractDict`, `parse_structured` reads the tree
-into a `ParsedInput`, and `parse_json` and `parse_dict` do both. `parse_yaml` reads YAML text; its
-method is in the extension `QuantumEngineYAMLExt`, which loads with YAML.jl. `parse_input` reads a
+into a `ParsedInput`, and `parse_json` and `parse_dict` do both. A YAML file is read by the caller
+into a dictionary, which `parse_dict` takes. `parse_input` reads a
 file with the reader its extension names (`input_format`), a molecule file into an `InputFile` that
 holds only its atoms.
 """
@@ -63,7 +63,7 @@ export accepted_run_modes, accepted_methods, accepted_solvation_models, accepted
 export Solvent, SolventRow, solvent_index, shipped_solvents, parse_solvents, check_solvents
 export parse_inp, molecule, accepted_keywords
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node
-export parse_structured, json_node, parse_json, node, parse_dict, parse_yaml
+export parse_structured, json_node, parse_json, node, parse_dict
 export input_format, parse_input
 
 
@@ -73,8 +73,6 @@ export input_format, parse_input
 @strict_exempt :typestable :noboxing types = (AbstractDict, String, String) _dict_map reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (AbstractDict,) parse_dict reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
 @strict_exempt :typestable :noboxing types = (AbstractString, Bool, AbstractVector{SolventRow}, typeof(parse_dict), AbstractDict) parse_dict reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString,) parse_input reason = "dispatches to the readers of untyped values (parse_json, parse_yaml); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (Bool, AbstractVector{SolventRow}, typeof(parse_input), AbstractString) parse_input reason = "dispatches to the readers of untyped values (parse_json, parse_yaml); not on the trimmed path"
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

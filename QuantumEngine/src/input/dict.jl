@@ -1,4 +1,4 @@
-# Any `AbstractDict` to `Node`, as YAML.jl, JSON.jl and other readers build one. The values of such
+# Any `AbstractDict` to `Node`, as a YAML or JSON reader builds one. The values of such
 # a dictionary are untyped, so `_dict_node` tells their kinds apart with `isa`; the reader decides
 # the scalar types, and the schema walker's type checks judge them.
 
@@ -55,34 +55,11 @@ function _dict_map(@nospecialize(d::AbstractDict), path::String, source::String)
 end
 
 """
-    parse_dict(d::AbstractDict; source::AbstractString, lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
+    parse_dict(d::AbstractDict; source::AbstractString = "<dict>", lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
 The structured input `d`, read by `parse_structured(node(d; source); source, lenient, solvents)`.
 """
 parse_dict(
-    d::AbstractDict; source::AbstractString, lenient::Bool = false,
+    d::AbstractDict; source::AbstractString = "<dict>", lenient::Bool = false,
     solvents::AbstractVector{SolventRow} = shipped_solvents(),
 ) = parse_structured(node(d; source); source, lenient, solvents)
-
-"""
-    parse_yaml(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
-
-The YAML input file `text`, read by YAML.jl into a dictionary and then by `parse_dict`. The
-function has a method only when YAML.jl is loaded (`using YAML`, which loads the extension
-`QuantumEngineYAMLExt`).
-
-YAML.jl decides the scalar types, and the Input page of the manual lists where they differ from the
-oracle's reader. A key repeated within one mapping is an `InputError` in both modes. A document that
-is empty is an error in both modes. A top-level value that is not a mapping is an error naming the
-mismatch in strict mode and the error of an input with no atoms in lenient mode. Text that YAML.jl's
-parser or scanner rejects is an `InputError` `not valid YAML (<YAML.jl's message>)` in both modes;
-YAML.jl's other errors propagate unchanged. That message and the not-a-mapping message end in
-`; this file looks like .inp syntax` when the first line that is neither blank nor a `#` comment is
-a `keyword value` line. A merge key (`<<`) is an `InputError`
-`YAML merge keys (<<) are not supported` in both modes.
-"""
-function parse_yaml end
-
-# The error of a YAML input read without YAML.jl loaded.
-_yaml_unavailable(source::AbstractString) =
-    InputError(source, 0, "reading YAML needs `using YAML` (QuantumEngineYAMLExt)")

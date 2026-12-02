@@ -210,7 +210,7 @@ end
 """
     parse_structured(root::Node; source::AbstractString, lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
-The structured input whose tree is `root` (JSON, YAML or any `AbstractDict` once converted to a
+The structured input whose tree is `root` (JSON or any `AbstractDict` once converted to a
 `Node`), read strictly by default; `source` names it in error messages and warnings, whose line is
 0. Keys are case-sensitive and read as the oracle reads them; the schema and its deviations from
 the oracle are documented on the Input page of the manual. The checks shared with `.inp` (atoms

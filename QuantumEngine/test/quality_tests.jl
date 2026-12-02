@@ -77,10 +77,10 @@ end
 
 # Messages are `String`s built with `@msg`; a `LazyString` stores its parts in an abstract tuple,
 # which `:noboxing` rejects when they are read.
-@testitem "no lazy strings in src and ext" tags = [:checks] begin
+@testitem "no lazy strings in src" tags = [:checks] begin
     root = pkgdir(QuantumEngine)
     hits = String[]
-    for sub in ("src", "ext"), (dir, _, files) in walkdir(joinpath(root, sub)), f in files
+    for (dir, _, files) in walkdir(joinpath(root, "src")), f in files
         endswith(f, ".jl") || continue
         path = joinpath(dir, f)
         for (n, line) in enumerate(eachline(path))

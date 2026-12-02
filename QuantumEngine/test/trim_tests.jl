@@ -179,7 +179,7 @@ end
 # The `.inp` parser through its default and its keyword call on `String` and `SubString{String}`
 # text, the molecule of its result and the keyword list: the calls the juliac entry makes. Of
 # `parse_input`, the format lookup and the paths of an `.inp` file and of a molecule file are
-# validated; `parse_input` itself is not trim-safe, because its structured branch reads `Any` values.
+# validated.
 @testitem "TrimCheck: .inp parser" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -203,8 +203,8 @@ end
 
 # The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
 # constructors. The constructors are validated through functions, for the reason given above.
-# Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose values are `Any`, and
-# `parse_input`, which dispatches to the readers of such values; TrimCheck rejects them.
+# Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose values are `Any`; TrimCheck
+# rejects them.
 @testitem "TrimCheck: structured input" tags = [:checks] begin
     using TrimCheck
     @validate(
