@@ -41,8 +41,16 @@
     "`1 − erf_big(x)` at the same precision."
     erfc_big(x::Real) = setprecision(() -> 1 - erf_big(x), BigFloat, BITS)
 
-    "The error of `x` in units of the ulp, in the type of `x`, of `ref`."
-    ulp_error(x::T, ref::BigFloat) where {T <: AbstractFloat} = Float64(abs(x - ref) / eps(T(ref)))
+    """
+    The error of `x` in ulps of `T` at `ref`: the spacing of `T` in the binade that holds `ref`, or
+    the smallest subnormal spacing below the normal range. A reference just below a power of two
+    is measured in its own binade, not in the twice wider one that `T(ref)` may round up into.
+    """
+    function ulp_error(x::T, ref::BigFloat) where {T <: AbstractFloat}
+        tiny = BigFloat(nextfloat(zero(T)))
+        ulp = iszero(ref) ? tiny : max(ldexp(BigFloat(eps(T)), exponent(ref)), tiny)
+        return Float64(abs(x - ref) / ulp)
+    end
 
     "`f` at every point of `xs`, on all threads."
     function tmap(f, xs)
@@ -54,8 +62,10 @@
     end
 end
 
-# Q-ERFACC: at most 1 ulp, a fixed bound. Measured worst on these grids: erf 0.501 ulp (Float64)
-# and 0.499 ulp (Float32); erfc 0.518 ulp (Float64, at x = 5.736) and 0.500 ulp (Float32).
+# Both functions are bounded at 1 ulp, the accuracy class the spec sets for the Cody form: a
+# fixed bound, not one set from the measurement. Measured worst on these grids: erf 0.501 ulp
+# (Float64, at x = -0.84) and 0.499 ulp (Float32); erfc 0.518 ulp (Float64, at x = 5.736) and
+# 0.500 ulp (Float32).
 @testitem "erf and erfc against BigFloat" setup = [ErfReference] begin
     using .ErfReference: erf_big, erfc_big, ulp_error, tmap, GRID, GRID_ERFC
     using QuantumEngine.Integrals.Special: erf, erfc
@@ -76,6 +86,18 @@ end
     end
     isempty(failures) || foreach(println, first(failures, 20))
     @test isempty(failures)
+end
+
+@testitem "ulp_error measures in the reference's binade" setup = [ErfReference] begin
+    using .ErfReference: ulp_error
+    # 1 − 2^-60 rounds up to 1.0, whose ulp is 2^-52; its own binade has ulp 2^-53.
+    @test ulp_error(1.0, 1 - big(2.0)^-60) == 2.0^-7
+    @test ulp_error(1.0f0, 1 - big(2.0)^-30) == 2.0^-6
+    @test ulp_error(1.0, big(1.0) + 2.0^-52) == 1
+    @test ulp_error(0.0, big(0.0)) == 0
+    # Below the normal range the spacing is the smallest subnormal.
+    @test ulp_error(0.0f0, big(nextfloat(0.0f0))) == 1
+    @test ulp_error(0.0f0, big(1.0e-307)) < 1
 end
 
 @testitem "erf: limits" setup = [ErfReference] begin
@@ -132,8 +154,8 @@ end
             end
         end
         @test RSQRTPI[1] + big(RSQRTPI[2]) ≈ 1 / sqrt(BigFloat(π)) rtol = 2.0^-105
-        # The third interval needs Float64 coefficients only: its rational term is below 1.3% of
-        # 1/√π. Lowest degree first, as `evalpoly` takes them.
+        # The third interval needs Float64 coefficients only: its rational term is at most 2.9% of
+        # 1/√π, reached at x = 4. Lowest degree first, as `evalpoly` takes them.
         @test ERFC_PL == (6.58749161529837803e-4, 1.60837851487422766e-2, 1.25781726111229246e-1, 3.60344899949804439e-1, 3.05326634961232344e-1, 1.63153871373020978e-2)
         @test ERFC_QL == (2.33520497626869185e-3, 6.05183413124413191e-2, 5.27905102951428412e-1, 1.87295284992346047e0, 2.56852019228982242e0, 1.0)
         # k · LN2_HI is exact for |k| < 2^21, and LN2_HI + LN2_LO is ln 2 to about 2^-86.

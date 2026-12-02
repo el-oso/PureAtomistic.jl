@@ -74,7 +74,7 @@ evaluated in double-double arithmetic:
   up to 1.4 ulp;
 - `exp(−x²)` takes the exact double-double `x² = hi + lo` (an `fma` gives `lo`), reduced by
   `k ln 2` with a two-part `ln 2` and summed as `1 + r + r²/2` in double-double plus a Float64
-  Taylor tail; its relative error is about 1e-20;
+  Taylor tail; its measured relative error is at most 5e-18;
 - `erf = 1 − erfc` and `erfc(−x) = 2 − erfc(x)` are formed from the double-double `erfc`.
 
 Against a 4,096-bit `BigFloat` Maclaurin series on 2,001 points over [−6, 6] (and 500 more over
