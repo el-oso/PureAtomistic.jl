@@ -1,5 +1,4 @@
-# Overlap, kinetic-energy and nuclear-attraction integrals by McMurchie–Davidson, after Helgaker,
-# Jørgensen & Olsen, Molecular Electronic-Structure Theory (2000), §9.3 and §9.7–9.9.
+# McMurchie–Davidson after Helgaker, Jørgensen & Olsen (2000), §9.3, §9.7–9.9.
 
 """
     OneElectronWorkspace{T<:AbstractFloat,F}
@@ -220,7 +219,6 @@ end
 
 """
     overlap!(S::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) -> S
-    overlap(bs::BasisSet{T}) -> Matrix{T}
 
 The overlap matrix `S_μν = ⟨μ|ν⟩` of the basis functions of `bs`, written into `S` (indexed through
 its own axes) and returned; `overlap` builds the workspace and the matrix. The entries with
@@ -236,12 +234,17 @@ function overlap!(S::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspac
     return _one_electron!(_overlap_kernel!, S, bs, ws)
 end
 
+"""
+    overlap(bs::BasisSet{T}) -> Matrix{T}
+
+The overlap matrix of `bs` in a new `nao × nao` matrix, computed with a new workspace by
+[`overlap!`](@ref).
+"""
 overlap(bs::BasisSet{T}) where {T <: AbstractFloat} =
     overlap!(Matrix{T}(undef, bs.nao, bs.nao), bs, OneElectronWorkspace(bs))
 
 """
     kinetic!(T::AbstractMatrix, bs::BasisSet, ws::OneElectronWorkspace) -> T
-    kinetic(bs::BasisSet) -> Matrix
 
 The kinetic-energy matrix `T_μν = ⟨μ|−½∇²|ν⟩`, written into `T` (indexed through its own axes) and
 returned; `kinetic` builds the workspace and the matrix. Per axis,
@@ -254,12 +257,17 @@ function kinetic!(Tm::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspa
     return _one_electron!(_kinetic_kernel!, Tm, bs, ws)
 end
 
+"""
+    kinetic(bs::BasisSet{T}) -> Matrix{T}
+
+The kinetic-energy matrix of `bs` in a new `nao × nao` matrix, computed with a new workspace by
+[`kinetic!`](@ref).
+"""
 kinetic(bs::BasisSet{T}) where {T <: AbstractFloat} =
     kinetic!(Matrix{T}(undef, bs.nao, bs.nao), bs, OneElectronWorkspace(bs))
 
 """
     nuclear_attraction!(V::AbstractMatrix, bs::BasisSet, mol::Molecule, ws::OneElectronWorkspace) -> V
-    nuclear_attraction(bs::BasisSet, mol::Molecule) -> Matrix
 
 The nuclear-attraction matrix `V_μν = −Σ_C q_C ⟨μ|1/|r − C||ν⟩` over the atoms of `mol` with
 `Z > 0` (charge `Z`; ghosts are skipped) and every point charge of `mol` (charge `q`), written into
@@ -274,6 +282,12 @@ function nuclear_attraction!(V::AbstractMatrix{T}, bs::BasisSet{T}, mol::Molecul
     return _one_electron!(_nuclear_kernel!, V, bs, ws, mol)
 end
 
+"""
+    nuclear_attraction(bs::BasisSet{T}, mol::Molecule) -> Matrix{T}
+
+The nuclear-attraction matrix of `bs` and `mol` in a new `nao × nao` matrix, computed with a new
+workspace by [`nuclear_attraction!`](@ref).
+"""
 nuclear_attraction(bs::BasisSet{T}, mol::Molecule) where {T <: AbstractFloat} =
     nuclear_attraction!(Matrix{T}(undef, bs.nao, bs.nao), bs, mol, OneElectronWorkspace(bs))
 

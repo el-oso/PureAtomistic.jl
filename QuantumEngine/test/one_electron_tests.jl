@@ -48,9 +48,10 @@ end
 end
 
 # Oracle: the closed forms of two normalized s primitives, evaluated in 256-bit BigFloat from the
-# same Float64 inputs, with F_0 from `boys_big`. Class (b): each value takes at most 16 roundings
-# (the normalization constants, the exponential, the prefactor, the E recursion, and for V the Boys
-# function, ≤ 9 ulp, and the Hermite sum), so each is within 16 eps relative.
+# same Float64 inputs, with F_0 from `boys_big`. Tolerance: the class (b) budget of 16 eps relative.
+# The dominant terms are the Boys function in V, ≤ 9 ulp, and the two normalization constants and
+# the exponential, a few roundings each; the prefactor, the single-term E recursion of an s-s pair
+# and the single-term Hermite sum add one or two each.
 @testitem "one-electron: s-s closed forms" setup = [BoysReference] begin
     using QuantumEngine.Basis: Shell, BasisSet, primitive_norm
     using QuantumEngine.Integrals: overlap, kinetic, nuclear_attraction
@@ -110,6 +111,7 @@ end
     gmol = Molecule([atoms; Atom("O@", atoms[2].position)])
     gV = nuclear_attraction(build_basis(gmol, "6-31g"), gmol)
     @test size(gV, 1) > n
+    @test all(isfinite, gV)
     @test gV[1:n, 1:n] == V
     q0 = Molecule(atoms; point_charges = [PointCharge(0.0, atoms[2].position)])
     @test nuclear_attraction(bs, q0) == V
