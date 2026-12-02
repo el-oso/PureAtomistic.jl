@@ -19,6 +19,10 @@
 "src/input/structured.jl" = 1.00
 "src/input/types.jl" = 1.00
 "src/input/vocabulary.jl" = 1.00
+"src/integrals/Integrals.jl" = 1.00
+"src/integrals/boys.jl" = 1.00
+# Data only: the generated table has no coverable lines.
+"src/integrals/boys_table.jl" = 1.00
 "src/io/IO.jl" = 1.00
 "src/io/cif.jl" = 1.00
 "src/io/format.jl" = 1.00

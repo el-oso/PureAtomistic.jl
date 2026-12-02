@@ -174,6 +174,7 @@ QuantumEngine.System
 QuantumEngine.IO
 QuantumEngine.Input
 QuantumEngine.Basis
+QuantumEngine.Integrals
 ```
 
 ## Units and elements
@@ -319,4 +320,15 @@ QuantumEngine.Basis.candidate_stems
 QuantumEngine.Basis.basis_search_paths
 QuantumEngine.Basis.locate_basis_file
 QuantumEngine.Basis.build_basis
+```
+
+## Integrals
+
+See [Integrals](integrals.md) for the Boys function's method, table and accuracy.
+
+```@docs
+QuantumEngine.Integrals.boys!
+QuantumEngine.Integrals.boys
+QuantumEngine.Integrals.BOYS_T_LARGE
+QuantumEngine.Integrals.BOYS_M_MAX
 ```
