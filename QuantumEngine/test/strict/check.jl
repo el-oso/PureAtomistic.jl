@@ -30,7 +30,7 @@ include(joinpath(@__DIR__, "workload.jl"))
 const CONTROL = "control" in ARGS
 const P = QuantumEngine
 const EXT = Base.get_extension(P, :QuantumEngineYAMLExt)
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, EXT)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, EXT)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
