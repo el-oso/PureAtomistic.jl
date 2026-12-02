@@ -17,8 +17,8 @@ using StaticArrays: SVector
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
-# `Integrals.Special` in Float64 and Float32; then the Hermite coefficients and the shell-pair data
-# of `Integrals` in Float64 and Float32.
+# `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
+# the Hermite Coulomb table of `Integrals` in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -663,6 +663,21 @@ function run_workload()
             end
         end
         Integrals.pair_index(3, 2)
+        # The Hermite Coulomb table with the default and an explicit Boys function, its index and
+        # length, and its four errors.
+        PC = SVector{3, T}(0.3, -0.5, 1.1)
+        R = zeros(T, Integrals.hermite_R_length(8))
+        F = zeros(T, 9)
+        Integrals.hermite_R!(R, F, 8, T(0.8), PC)
+        Integrals.hermite_R!(R, F, 8, T(0.8), PC, Integrals.boys!)
+        Integrals.hermite_index(2, 1, 0)
+        for (Rs, Fs, L) in ((R, F, 23), (R, F, -1), (zeros(T, 4), F, 8), (R, zeros(T, 4), 8))
+            try
+                Integrals.hermite_R!(Rs, Fs, L, T(0.8), PC)
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
     end
     return take!(io)
 end
