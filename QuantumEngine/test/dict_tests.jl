@@ -87,6 +87,7 @@ end
 
 @testitem "dict: parse_dict equals parse_json" setup = [Fixtures] begin
     using QuantumEngine
+    using QuantumEngine.IO: parse_json_value, JSONValue, JSONNull, JSONBool, JSONInt, JSONString, JSONArray, JSONObject
     d = Dict{String, Any}(
         "title" => "w", "charge" => 0, "multiplicity" => 1, "basis" => "STO-3G", "method" => "b3lyp",
         "mode" => "opt", "dispersion" => true, "hubbard" => Dict("O" => 4.0), "unit" => "angstrom",
@@ -124,12 +125,17 @@ end
         @test sort(string.(p.warnings)) == sort(string.(q.warnings))
         lenient || @test isempty(p.warnings)
     end
-    # The fixture file read by JSON.jl into a Dict, and read as text.
-    # JSON.jl is a dependency of the package, reached through `Input`.
-    JSON = QuantumEngine.Input.JSON
+    # The fixture file read by the package's JSON scanner into a Dict, and read as text.
+    to_dict(v::JSONValue) =
+        v.kind == JSONObject ? Dict{String, Any}(zip(v.keys, map(to_dict, v.items))) :
+        v.kind == JSONArray ? Any[to_dict(x) for x in v.items] :
+        v.kind == JSONNull ? nothing :
+        v.kind == JSONBool ? v.int != 0 :
+        v.kind == JSONInt ? v.int :
+        v.kind == JSONString ? v.str : v.num
     text = Fixtures.oracle_input("benchmarks/fe2_dmft.json")
     @test Fixtures.fields_equal(
-        parse_dict(JSON.parse(text; dicttype = Dict{String, Any}); source = "f").input, parse_json(text; source = "f").input,
+        parse_dict(to_dict(parse_json_value(text)); source = "f").input, parse_json(text; source = "f").input,
     )
 end
 

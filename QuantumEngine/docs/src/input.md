@@ -296,13 +296,14 @@ QuantumEngine.Input._finalize_input
 ## Structured input (JSON, dictionaries, YAML)
 
 `parse_json(text; source, lenient)` reads a JSON input file: `json_node(text)` reads the text with
-JSON.jl into a tree of `Node`s, and `parse_structured(root; source, lenient)` reads the tree into
+the package's own JSON reader into a tree of `Node`s, and `parse_structured(root; source, lenient)` reads the tree into
 a `ParsedInput`. Any reader that builds a `Node` tree reaches the same schema. A JSON integer is
 an integer and a number with a fraction or an exponent is a number; a number beyond the `Float64`
 range is ±Inf. A key given twice in one object is an error in both modes, as the oracle's reader
 rejects it, and so is an integer outside the `Int64` range; both name the key path
 (`input: a.json: scf: duplicate key "a"`). Text that is not JSON is, in both modes,
-`not valid JSON (<JSON.jl's message>)`. Each of these is an `InputError` of line 0.
+`not valid JSON (invalid JSON at byte position <n>: <reason>)`, with `<n>` the 1-based byte index of
+the first byte the reader cannot accept. Each of these is an `InputError` of line 0.
 
 ```julia
 using QuantumEngine
@@ -402,8 +403,8 @@ oracle does only for the top-level `method`.
 
 ### Dictionaries and YAML files
 
-`parse_dict(d; source, lenient)` reads structured input from any `AbstractDict`, as YAML.jl,
-JSON.jl and other readers build one: `node(d)` converts it to a `Node` tree and
+`parse_dict(d; source, lenient)` reads structured input from any `AbstractDict`, as YAML.jl
+and other readers build one: `node(d)` converts it to a `Node` tree and
 `parse_structured` reads the tree, so a dictionary meets the schema and the lenient cases above.
 Maps keep the dictionary's iteration order. Keys are converted with `String`; a key that is not a
 string, a key repeated within one map (two keys that convert to the same `String`), an integer
@@ -437,7 +438,7 @@ merge key (`<<`) is `YAML merge keys (<<) are not supported` in both modes (see 
 YAML.jl decides the type of each scalar. Where it differs from yaml-rust2 0.9.0, which the oracle
 uses for `.yaml`, `.yml` and `.json` files, the schema's type checks decide: a value of the wrong
 type for its key is an error in strict mode and the lenient case of the table above in lenient
-mode. JSON.jl rejects each of these forms as invalid JSON: `not valid JSON (<JSON.jl's message>)`.
+mode. The JSON reader rejects each of these forms as invalid JSON: `not valid JSON (invalid JSON at byte position <n>: <reason>)`.
 
 | YAML scalar | YAML.jl reads | yaml-rust2 (the oracle) reads | QuantumEngine, e.g. |
 |---|---|---|---|

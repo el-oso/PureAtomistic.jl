@@ -25,6 +25,7 @@
         Base.showerror(IOBuffer, NotImplemented),
         Base.showerror(IOBuffer, FunctionalUnavailable),
         Base.showerror(IOBuffer, NumericalError),
+        Base.showerror(IOBuffer, QuantumEngine.Errors.JSONSyntaxError),
         Base.show(IOBuffer, InputWarning),
         QuantumEngine.element(String),
         QuantumEngine.element(Int),
@@ -178,7 +179,7 @@ end
 # The `.inp` parser through its default and its keyword call on `String` and `SubString{String}`
 # text, the molecule of its result and the keyword list: the calls the juliac entry makes. Of
 # `parse_input`, the format lookup and the paths of an `.inp` file and of a molecule file are
-# validated; `parse_input` itself is not trim-safe, because its JSON branch calls JSON.jl's reader.
+# validated; `parse_input` itself is not trim-safe, because its structured branch reads `Any` values.
 @testitem "TrimCheck: .inp parser" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -202,10 +203,8 @@ end
 
 # The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
 # constructors. The constructors are validated through functions, for the reason given above.
-# json_node is not trim-safe: JSON.jl's reader has unresolved calls under TrimCheck; the trimmed entry reads .inp only.
-# Neither are node and parse_dict on a `Dict{String, Any}`, whose values are `Any`: TrimCheck rejects both.
-# parse_ecp_json and read_ecp_json fail TrimCheck, as json_node does, which reads JSON through the
-# same JSON.jl reader; they are not on the trimmed path.
+# Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose values are `Any`, and
+# `parse_input`, which dispatches to the readers of such values; TrimCheck rejects them.
 @testitem "TrimCheck: structured input" tags = [:checks] begin
     using TrimCheck
     @validate(
@@ -214,11 +213,14 @@ end
             using QuantumEngine.Input: Node, parse_structured
             parse_structured_src(root, source) = parse_structured(root; source)
             parse_structured_kw(root, source, lenient) = parse_structured(root; source, lenient)
+            parse_json_kw(text, source, lenient) = parse_json(text; source, lenient)
             new_node(x) = Node(x)
             new_map(keys, items) = Node(keys, items)
         end,
         parse_structured_src(Node, String),
         parse_structured_kw(Node, String, Bool),
+        QuantumEngine.Input.json_node(String),
+        parse_json_kw(String, String, Bool),
         new_node(Nothing),
         new_node(Bool),
         new_node(Int),
@@ -226,6 +228,20 @@ end
         new_node(String),
         new_node(Vector{Node}),
         new_map(Vector{String}, Vector{Node}),
+    )
+end
+
+# The JSON scanner on `String` and `SubString{String}` text, and the ECP JSON readers built on it.
+@testitem "TrimCheck: JSON scanner" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+        end,
+        QuantumEngine.IO.parse_json_value(String),
+        QuantumEngine.IO.parse_json_value(SubString{String}),
+        QuantumEngine.Basis.parse_ecp_json(IOBuffer),
+        QuantumEngine.Basis.read_ecp_json(String),
     )
 end
 

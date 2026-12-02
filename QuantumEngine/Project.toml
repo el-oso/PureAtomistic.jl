@@ -4,7 +4,6 @@ version = "0.1.0"
 authors = ["el_oso"]
 
 [deps]
-JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Parsers = "69de0a69-1ddd-5017-9359-2bf0b02dc9f0"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
@@ -18,7 +17,6 @@ YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 QuantumEngineYAMLExt = "YAML"
 
 [compat]
-JSON = "1.6"
 LinearAlgebra = "1.13"
 Parsers = "3"
 Printf = "1.11"

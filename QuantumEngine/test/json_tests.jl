@@ -117,10 +117,10 @@ end
     @test_throws "input: a.json: scf.max_iterations: the integer 12345678901234567890 is outside the Int64 range" json_node(
         "{\"scf\": {\"max_iterations\": 12345678901234567890}}"; source = "a.json",
     )
-    # Beyond the Float64 range JSON.jl reads a BigFloat, and Rust's f64 parser, which the oracle uses, ±Inf.
+    # Beyond the Float64 range the value is ±Inf, as Rust's f64 parser, which the oracle uses, reads it.
     @test json_node("[1e400, -1e400]").items[1].f == Inf
     @test json_node("[1e400, -1e400]").items[2].f == -Inf
-    # Below the Float64 range JSON.jl reads 0.0, as Rust's f64 parser does.
+    # Below the Float64 range the value is 0.0, as Rust's f64 parser reads it.
     @test json_node("1e-400").f === 0.0
 end
 
@@ -656,11 +656,9 @@ end
     end
 end
 
-# The JSON front end (`json_node`, `parse_json`) is exempt from the StrictMode guarantees because
-# JSON.jl returns its values as `Any`; the walker it calls is not. `parse_structured` on a tree
-# built from `Node` constructors is type-stable and boxes nothing in both modes; `parse_json`
-# failing the same check shows that the check judges the call.
-@testitem "json: parse_structured passes the StrictMode checks" begin
+# `parse_structured` on a tree built from `Node` constructors, and `parse_json` on text, are
+# type-stable and box nothing in both modes.
+@testitem "json: parse_json passes the StrictMode checks" begin
     using QuantumEngine, StrictMode, StrictModeTest
     using QuantumEngine.Input: Node, parse_structured
     StrictMode.assert_enabled()
@@ -674,7 +672,10 @@ end
             @test (test_signatures([sig]; guarantees = (g,)); true)
         end
     end
-    @test_throws StrictMode.StrictViolation test_signatures(
-        [(Core.kwcall, (NamedTuple{(:source,), Tuple{String}}, typeof(parse_json), String))]; guarantees = (:typestable,),
-    )
+    for kw in (NamedTuple{(:source,), Tuple{String}}, NamedTuple{(:source, :lenient), Tuple{String, Bool}})
+        sig = (Core.kwcall, (kw, typeof(parse_json), String))
+        for g in (:typestable, :noboxing)
+            @test (test_signatures([sig]; guarantees = (g,)); true)
+        end
+    end
 end

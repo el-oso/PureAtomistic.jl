@@ -15,7 +15,7 @@
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )
-    const OTHER = ("showerror", "show", "setindex!", "iterate", "haskey", "length", "eltype")
+    const OTHER = ("showerror", "show", "iterate", "haskey", "length", "eltype")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "QuantumEngineYAMLExt")
 end
 

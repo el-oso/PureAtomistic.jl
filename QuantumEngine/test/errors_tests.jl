@@ -10,6 +10,7 @@
     @test_throws "not implemented (09-post-hf §CCSD): x" throw(NotImplemented("09-post-hf §CCSD", "x"))
     @test_throws "functional: " throw(FunctionalUnavailable("x"))
     @test_throws "numerical: " throw(NumericalError("x"))
+    @test sprint(showerror, QuantumEngine.Errors.JSONSyntaxError(14, "expected a string key")) == "json: invalid JSON at byte position 14: expected a string key"
     @test all(T -> T <: QuantumEngineError, (InputError, BasisError, SCFNotConverged, OptimizationFailed, NotImplemented, FunctionalUnavailable, NumericalError))
 end
 
