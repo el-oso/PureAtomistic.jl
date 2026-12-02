@@ -69,8 +69,8 @@ weighted by ½ for `a = b`, ½ for `c = d` and ½ for `(ab) = (cd)`, and its int
 permutational J and K terms. The numbers of skipped quartets are left in `ws.nschwarz` and
 `ws.ndensity`.
 
-Throws an `ArgumentError` if `ws` was built for another engine, or for other than one or two
-densities, or for tuples that are not matrices of matched lengths, and a `DimensionMismatch`
+Throws an `ArgumentError` if `ws` was built for another engine, if there are other than one or
+two densities, or if the tuples are not matrices of matched lengths, and a `DimensionMismatch`
 for a density, J or (with `want_K`) K matrix that is not `nao × nao`.
 """
 function jk!(
