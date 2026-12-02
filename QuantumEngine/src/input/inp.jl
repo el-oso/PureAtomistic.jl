@@ -150,7 +150,7 @@ mutable struct _InpState
     cell::Vector{SVector{3, Float64}}
     hubbard_lines::Vector{Int}
     solvation::SolvationModel
-    solvent::Symbol
+    solvent::Solvent
     epsilon::Float64
     radii::Float64
     grid::Int
@@ -162,14 +162,17 @@ mutable struct _InpState
     model_charge::Union{Nothing, Int}
     model_multiplicity::Union{Nothing, Int}
     sites::_IndexSites
+    solvents::Vector{SolventRow}
 end
 
-function _InpState(source::String, lenient::Bool, warnings::Vector{InputWarning})
+function _InpState(source::String, lenient::Bool, warnings::Vector{InputWarning}, solvents::AbstractVector{SolventRow})
+    Base.require_one_based_indexing(solvents)
     s = SolvationSpec()
     return _InpState(
         source, lenient, warnings, _draft(InputFile()), false, Dict{Symbol, Int}(), :none, 0, 0, false, 0, 0,
         SVector{3, Float64}[], Int[], NoSolvation, s.solvent, s.epsilon, s.radii_scaling, s.grid_order,
         s, false, DEFAULT_METHOD, DEFAULT_METHOD, Int[], nothing, nothing, _IndexSites(),
+        convert(Vector{SolventRow}, solvents),
     )
 end
 
@@ -177,7 +180,7 @@ _reject(st::_InpState, n::Int, case::Symbol, msg::AbstractString) =
     reject_or_warn(st.source, n, st.lenient, st.warnings, case, msg)
 
 """
-    parse_inp(text::AbstractString; source = "<string>", lenient = false) -> ParsedInput
+    parse_inp(text::AbstractString; source = "<string>", lenient = false, solvents = shipped_solvents()) -> ParsedInput
 
 The input file `text` in the `.inp` format, read strictly by default. `source` names the file in
 error messages and warnings. Lines are `keyword value…`, case-insensitive in the keyword, with
@@ -190,9 +193,14 @@ In strict mode every input the oracle accepts silently but that is not valid is 
 naming the line. In lenient mode (`lenient = true`) such an input is read as the oracle reads it
 and recorded as an `InputWarning` in the result. Text that is not valid UTF-8 is an `InputError`
 naming the line of the first invalid character, in both modes. Atom positions are converted to bohr.
+
+The `solvent` line accepts the words of the table `solvents`.
 """
-function parse_inp(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false)
-    st = _InpState(String(source), lenient, InputWarning[])
+function parse_inp(
+        text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false,
+        solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
+    st = _InpState(String(source), lenient, InputWarning[], solvents)
     s = String(text)
     _check_utf8(st.source, s)
     for (n, raw) in enumerate(eachsplit(s, '\n'))
@@ -605,7 +613,7 @@ function _missing(st::_InpState, c::Symbol)
     elseif c === :pw_cutoff
         d.pw_cutoff = nothing
     elseif c === :solvent
-        _set_solvent!(st, :water)
+        _set_solvent!(st, WATER)
     elseif c === :epsilon
         _set_epsilon!(st, 78.39)
     elseif c === :pcm_radii
@@ -647,7 +655,7 @@ end
 
 # `solvent <name>`: the oracle sets the solvent of an SMD model, or replaces any other model by
 # SMD with its defaults and that solvent.
-function _set_solvent!(st::_InpState, x::Symbol)
+function _set_solvent!(st::_InpState, x::Solvent)
     st.solvent = x
     s = st.seq
     st.seq = s.model == SMD ?
@@ -796,8 +804,8 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         x = solvation_word(t)
         isnothing(x) ? _unknown(st, n, kw, t, accepted_solvation_models()) : _set_solvation!(st, x)
     elseif c === :solvent
-        x = solvent_word(t)
-        isnothing(x) ? _unknown(st, n, kw, t, accepted_solvents()) : _set_solvent!(st, x)
+        i = solvent_index(t, st.solvents)
+        i == 0 ? _unknown(st, n, kw, t, accepted_solvents(st.solvents)) : _set_solvent!(st, st.solvents[i].solvent)
     elseif c === :epsilon
         _set_epsilon!(st, _float_or(st, n, kw, t, :number_fallback, 78.39))
     elseif c === :pcm_radii

@@ -36,12 +36,13 @@ const CONSTRAINT_KEYS = ["freeze_atom", "freeze_bond", "freeze_angle", "target"]
 const STRUCTURED_METHODS = ACCEPTED_METHODS[.!startswith.(ACCEPTED_METHODS, "libxc_")]
 const SOLVATION_MODEL_WORDS = ["pcm", "smd"]
 
-# The source, mode and warnings of one walk, and the key paths of its atom-index entries.
+# The source, mode and warnings of one walk, the key paths of its atom-index entries, and the solvent table.
 struct _Walk
     source::String
     lenient::Bool
     warnings::Vector{InputWarning}
     sites::_IndexSites
+    solvents::Vector{SolventRow}
 end
 
 _reject(w::_Walk, case::Symbol, msg::AbstractString) = reject_or_warn(w.source, 0, w.lenient, w.warnings, case, msg)
@@ -207,7 +208,7 @@ function _structured_method(w::_Walk, a::_At, required::Bool)
 end
 
 """
-    parse_structured(root::Node; source::AbstractString, lenient::Bool = false) -> ParsedInput
+    parse_structured(root::Node; source::AbstractString, lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
 The structured input whose tree is `root` (JSON, YAML or any `AbstractDict` once converted to a
 `Node`), read strictly by default; `source` names it in error messages and warnings, whose line is
@@ -220,9 +221,15 @@ In strict mode every input the oracle accepts silently but that is not valid (an
 value of the wrong type, an unknown word) is an `InputError` naming the key path. In lenient mode
 such an input is read as the oracle reads it and recorded as an `InputWarning` of a `:yaml_*`
 case. Atom positions are converted to bohr.
+
+A `solvent` string is looked up in the table `solvents`.
 """
-function parse_structured(root::Node; source::AbstractString, lenient::Bool = false)
-    w = _Walk(String(source), lenient, InputWarning[], _IndexSites())
+function parse_structured(
+        root::Node; source::AbstractString, lenient::Bool = false,
+        solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
+    Base.require_one_based_indexing(solvents)
+    w = _Walk(String(source), lenient, InputWarning[], _IndexSites(), convert(Vector{SolventRow}, solvents))
     root.kind == NullNode && throw(InputError(w.source, 0, "the document is empty"))
     root.kind == MapNode ||
         throw(InputError(w.source, 0, lazy"the top-level value is $(_kind_word(root.kind)), not a map"))
@@ -496,10 +503,10 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
     grid_order = isnothing(grid) ? 110 : grid
     if kind == SMD
         a = _at(s, "solvent")
-        solvent = :water
+        solvent = WATER
         if _sstring(w, a)
-            x = solvent_word(a.node.s)
-            isnothing(x) ? _unknown_word(w, a, :yaml_unknown_solvent, accepted_solvents()) : (solvent = x)
+            i = solvent_index(a.node.s, w.solvents)
+            i == 0 ? _unknown_word(w, a, :yaml_unknown_solvent, accepted_solvents(w.solvents)) : (solvent = w.solvents[i].solvent)
         end
         r = _sfloat(w, _at(s, "probe_radius"))
         probe = isnothing(r) ? 0.4 * ANGSTROM_TO_BOHR : r * ANGSTROM_TO_BOHR

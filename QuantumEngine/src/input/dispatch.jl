@@ -43,7 +43,7 @@ function _extension_is(s::Union{String, SubString{String}}, i::Int, word::String
 end
 
 """
-    parse_input(path::AbstractString; lenient::Bool = false) -> ParsedInput
+    parse_input(path::AbstractString; lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
 The input file `path`, read by the reader of its `input_format`, with `path` as the source of its
 errors and warnings: `parse_inp`, `parse_json`, or `parse_yaml`, which needs YAML.jl loaded (an
@@ -55,23 +55,28 @@ reading keeps it, with an `:xyz_no_atoms` warning). An xyz file must hold one fr
 strict reading throws and lenient reading takes the first, with an `:xyz_frames` warning. A file
 that is not valid UTF-8 is an `InputError` naming the line of the first invalid character, in
 both modes.
+
+The readers of `.inp`, JSON and YAML look a solvent up in the table `solvents`.
 """
-function parse_input(path::AbstractString; lenient::Bool = false)
+function parse_input(
+        path::AbstractString; lenient::Bool = false, solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
     source = String(path)
     fmt = input_format(source)
-    fmt == INP && return _inp_file(source, lenient)
+    fmt == INP && return _inp_file(source, lenient, solvents)
     text = _read_file(source)
-    fmt == JSON_INPUT && return parse_json(text; source, lenient)
+    fmt == JSON_INPUT && return parse_json(text; source, lenient, solvents)
     if fmt == YAML_INPUT
         hasmethod(parse_yaml, Tuple{String}) || throw(_yaml_unavailable(source))
-        return parse_yaml(text; source, lenient)::ParsedInput
+        return parse_yaml(text; source, lenient, solvents)::ParsedInput
     end
     return _molecule_input(fmt, text, source, lenient)
 end
 
 # The `.inp` file `source`. It is a function of its own so that the path of an `.inp` file through
 # `parse_input` can be trim-checked apart from the JSON reader, which is not trim-safe.
-_inp_file(source::String, lenient::Bool) = parse_inp(_read_file(source); source, lenient)
+_inp_file(source::String, lenient::Bool, solvents::AbstractVector{SolventRow}) =
+    parse_inp(_read_file(source); source, lenient, solvents)
 
 # The contents of the file `source`, which must not be a directory (opening a directory succeeds
 # and can read as empty text) and must be valid UTF-8. It reads by `readbytes!`, since

@@ -199,11 +199,11 @@ end
     @test L("population mulliken zzz\n").input.population == [Mulliken, Lowdin]
     # parser.rs:212-223: under SMD, `solvent` replaces the solvent and any custom dielectric.
     p = L("solvation smd\nepsilon 4.0\npcm_grid 50\nsolvent dcm\n")
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm, grid_order = 50)
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm"), grid_order = 50)
     @test Lenient.cases(p) == [:order_dependent]
     # parser.rs:224-237, 244-251: under SMD, `epsilon` replaces the dielectric and `pcm_grid` applies.
     p = L("solvent dcm\nepsilon 4.0\npcm_grid 50\n")
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm, epsilon = 4.0, custom_epsilon = true, grid_order = 50)
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm"), epsilon = 4.0, custom_epsilon = true, grid_order = 50)
     @test isempty(p.warnings)
     # parser.rs:204-209: `solvation none` drops the model the lines before it set.
     p = L("epsilon 4.0\nsolvation none\n")
@@ -453,15 +453,15 @@ end
     # (3) parser.rs:207: `solvation smd` resets the solvent.
     text = "solvent dcm\nsolvation smd\n" * W
     s = Lenient.strict(text).solvation
-    @test (s.model, s.solvent) == (SMD, :dcm)
+    @test (s.model, s.solvent) == (SMD, Solvent("dcm"))
     @test isempty(parse_inp(text; source = "t.inp").warnings)
     p = Lenient.lenient(text)
-    @test (p.input.solvation.model, p.input.solvation.solvent) == (SMD, :water) && Lenient.cases(p) == [:order_dependent]
+    @test (p.input.solvation.model, p.input.solvation.solvent) == (SMD, Solvent("water")) && Lenient.cases(p) == [:order_dependent]
     # (4) parser.rs:218-220: `solvent` replaces the PCM model by SMD.
     text = "solvation pcm\nsolvent dcm\n" * W
     @test_throws "`solvent` needs `solvation smd`" Lenient.strict(text)
     p = Lenient.lenient(text)
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm) && Lenient.cases(p) == [:order_dependent]
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm")) && Lenient.cases(p) == [:order_dependent]
     # (5) parser.rs:205: the later `solvation pcm` replaces the SMD model.
     text = "solvent dcm\nsolvation pcm\n" * W
     @test_throws "`solvent` needs `solvation smd`" Lenient.strict(text)
@@ -472,7 +472,7 @@ end
     @test p.input.solvation == SolvationSpec(; model = PCM) && Lenient.cases(p) == [:extra_values, :order_dependent]
     # parser.rs:212-223: `solvent` replaces the PCM model that `epsilon` set.
     p = Lenient.lenient("epsilon zzz\nsolvent dcm\n" * W)
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm) && Lenient.cases(p) == [:number_fallback, :order_dependent]
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm")) && Lenient.cases(p) == [:number_fallback, :order_dependent]
 end
 
 @testitem "lenient: option_without_model" setup = [Lenient] begin

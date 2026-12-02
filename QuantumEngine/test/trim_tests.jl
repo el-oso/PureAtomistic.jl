@@ -136,8 +136,6 @@ end
         QuantumEngine.Input.run_mode_word(SS),
         QuantumEngine.Input.solvation_word(String),
         QuantumEngine.Input.solvation_word(SS),
-        QuantumEngine.Input.solvent_word(String),
-        QuantumEngine.Input.solvent_word(SS),
         QuantumEngine.Input.vdw_kernel_word(String),
         QuantumEngine.Input.vdw_kernel_word(SS),
         QuantumEngine.Input.tddft_method_word(String),
@@ -161,7 +159,11 @@ end
         QuantumEngine.Input.accepted_run_modes(),
         QuantumEngine.Input.accepted_methods(),
         QuantumEngine.Input.accepted_solvation_models(),
+        QuantumEngine.Input.solvent_index(String, Vector{SolventRow}),
+        QuantumEngine.Input.solvent_index(SS, Vector{SolventRow}),
+        QuantumEngine.Input.shipped_solvents(),
         QuantumEngine.Input.accepted_solvents(),
+        QuantumEngine.Input.accepted_solvents(Vector{SolventRow}),
         QuantumEngine.Input.accepted_vdw_kernels(),
         QuantumEngine.Input.accepted_tddft_methods(),
         QuantumEngine.Input.accepted_grids(),
@@ -182,11 +184,12 @@ end
     @validate(
         init = begin
             using QuantumEngine
+            using QuantumEngine.Input: SolventRow
             parse_inp_kw(text, source, lenient) = parse_inp(text; source, lenient)
         end,
         QuantumEngine.Input.input_format(String),
         QuantumEngine.Input.input_format(SubString{String}),
-        QuantumEngine.Input._inp_file(String, Bool),
+        QuantumEngine.Input._inp_file(String, Bool, Vector{SolventRow}),
         QuantumEngine.Input._molecule_input(QuantumEngine.Input.InputFormat, String, String, Bool),
         QuantumEngine.parse_inp(String),
         QuantumEngine.parse_inp(SubString{String}),

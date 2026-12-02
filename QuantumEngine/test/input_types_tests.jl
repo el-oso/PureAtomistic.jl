@@ -30,7 +30,7 @@
     @test isnothing(inp.vdw_kernel)
     # Solvation.
     s = inp.solvation
-    @test (s.model, s.solvent, s.epsilon, s.custom_epsilon) == (NoSolvation, :water, 78.39, false)
+    @test (s.model, s.solvent, s.epsilon, s.custom_epsilon) == (NoSolvation, Solvent("water"), 78.39, false)
     @test (s.radii_scaling, s.grid_order, s.surface) == (1.2, 110, VdwSurface)
     @test s.probe_radius == 0.4 * ANGSTROM_TO_BOHR
     # Output.
@@ -119,21 +119,21 @@ end
     @test solvation_word("true") == PCM
     @test solvation_word("false") == NoSolvation
     @test solvation_word("cosmo") === nothing
-    @test solvent_word("Di-chloro_methane") == :dcm
+    @test solvent_index("Di-chloro_methane") == solvent_index("dcm")
     @test vdw_kernel_word("grimme-d2") == D2
     @test vdw_kernel_word("pbe-vdw") === nothing
     @test grid_word("ultrafine") == 3
     # Case, length and the solvent normalization.
     @test run_mode_word("OPT") == Optimization
     @test run_mode_word("op") === nothing && run_mode_word("optt") === nothing && run_mode_word("") === nothing
-    @test solvent_word("  1,4") === nothing
-    @test solvent_word("1-4-dioxane") == :dioxane
-    @test solvent_word("1,4-dioxane") === nothing
-    @test solvent_word("14-Dioxane") == :dioxane
-    @test solvent_word("n-hexane") == :hexane
-    @test solvent_word("-_ ") === nothing
-    @test solvent_word("water-") == :water
-    @test solvent_word("wat") === nothing
+    @test solvent_index("  1,4") == 0
+    @test solvent_index("1-4-dioxane") == solvent_index("dioxane")
+    @test solvent_index("1,4-dioxane") == 0
+    @test solvent_index("14-Dioxane") == solvent_index("dioxane")
+    @test solvent_index("n-hexane") == solvent_index("hexane")
+    @test solvent_index("-_ ") == 0
+    @test solvent_index("water-") == solvent_index("water")
+    @test solvent_index("wat") == 0
     @test grid_word("5") === nothing && grid_word("01") === nothing
     @test population_word("Löwdin") === nothing
     @test run_mode_word(SubString("xsp", 2, 3)) == SinglePoint
@@ -212,7 +212,6 @@ end
     for (f, list, accepted) in (
             (run_mode_word, run_modes, accepted_run_modes()),
             (solvation_word, solvation, accepted_solvation_models()),
-            (solvent_word, solvents, accepted_solvents()),
             (vdw_kernel_word, kernels, accepted_vdw_kernels()),
             (tddft_method_word, tddft, accepted_tddft_methods()),
             (grid_word, grids, accepted_grids()),
@@ -228,6 +227,11 @@ end
         end
         @test sort(accepted) == sort(first.(list))
     end
+    for (w, v) in solvents
+        @test Solvent(w).name == v
+        @test Solvent(uppercase(w)).name == v
+    end
+    @test sort(accepted_solvents()) == sort(first.(solvents))
     for (w, (k, r)) in methods
         @test method_word([w]) == MethodSpec(k, r, (0, 0), 0.0)
         @test method_word([uppercase(w)]) == MethodSpec(k, r, (0, 0), 0.0)
@@ -241,10 +245,6 @@ end
     using QuantumEngine.Input, StrictModeTest
     # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
     @test (@test_noalloc run_mode_word("Counterpoise")) == BSSE
-    @test (@test_noalloc solvent_word("Di-chloro_methane")) == :dcm
-    # `solvent_word` returns `Union{Nothing,Symbol}`; neither branch allocates.
-    @test (@test_noalloc solvent_word("cosmo")) === nothing
-    @test (@test_noalloc solvent_word(SubString("xDMSO", 2))) == :dmso
     @test (@test_noalloc accepted_methods()) === accepted_methods()
 end
 

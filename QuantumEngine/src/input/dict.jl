@@ -55,15 +55,17 @@ function _dict_map(@nospecialize(d::AbstractDict), path::String, source::String)
 end
 
 """
-    parse_dict(d::AbstractDict; source::AbstractString, lenient::Bool = false) -> ParsedInput
+    parse_dict(d::AbstractDict; source::AbstractString, lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
-The structured input `d`, read by `parse_structured(node(d; source); source, lenient)`.
+The structured input `d`, read by `parse_structured(node(d; source); source, lenient, solvents)`.
 """
-parse_dict(d::AbstractDict; source::AbstractString, lenient::Bool = false) =
-    parse_structured(node(d; source); source, lenient)
+parse_dict(
+    d::AbstractDict; source::AbstractString, lenient::Bool = false,
+    solvents::AbstractVector{SolventRow} = shipped_solvents(),
+) = parse_structured(node(d; source); source, lenient, solvents)
 
 """
-    parse_yaml(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false) -> ParsedInput
+    parse_yaml(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
 The YAML input file `text`, read by YAML.jl into a dictionary and then by `parse_dict`. The
 function has a method only when YAML.jl is loaded (`using YAML`, which loads the extension

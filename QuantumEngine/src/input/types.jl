@@ -252,15 +252,15 @@ end
     SolvationSpec(; model, solvent, epsilon, custom_epsilon, radii_scaling, grid_order, surface, probe_radius)
 
 The continuum solvation settings: the `model` (default `NoSolvation`), the named `solvent`
-(default `:water`), the PCM dielectric constant `epsilon` (78.39), the scale of the atomic radii
+(default water, as a [`Solvent`](@ref)), the PCM dielectric constant `epsilon` (78.39), the scale of the atomic radii
 `radii_scaling` (1.2), the Lebedev order of each atomic sphere `grid_order` (110), the cavity
 `surface` (`VdwSurface`) and the SMD probe radius `probe_radius` in bohr (0.40 Å). Under SMD,
 `custom_epsilon == true` means that `epsilon` was given and replaces the dielectric constant of
-`solvent`.
+`solvent`. PCM uses `epsilon`; SMD uses `custom_epsilon ? epsilon : solvent.epsilon`.
 """
 Base.@kwdef struct SolvationSpec
     model::SolvationModel = NoSolvation
-    solvent::Symbol = :water
+    solvent::Solvent = WATER
     epsilon::Float64 = 78.39
     custom_epsilon::Bool = false
     radii_scaling::Float64 = 1.2
