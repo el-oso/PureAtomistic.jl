@@ -243,8 +243,8 @@ end
 # five probe points of the spec. Oracle: (E1)–(E5) written here from the spec in 256-bit BigFloat,
 # with the printed decimals parsed as BigFloat, Base's log and atan, and vrho by ForwardDiff;
 # independent of the package's code. Bound (b): `point_bound` of LDAReference at order 1, 3400 eps
-# (1 ± ζ is formed from the channels). Largest measured: 2.2 eps (e) and 3.7 eps (vrho),
-# at (1e-4, 3e-5).
+# (1 ± ζ is formed from the channels). Largest measured: 2.7 eps (e) and 5.6 eps (vrho),
+# at (1, 0.001).
 @testitem "VWN-RPA spin interpolation without spin stiffness" setup = [LDAReference] begin
     using ForwardDiff
     using .LDAReference: point_bound
@@ -308,15 +308,14 @@ end
 # N = 1940 + 1320 + 88 = 3348, rounded up to 3400; c = 1. lda_c_vwn_rpa has two fits and no spin
 # stiffness, fewer operations. The parameters of `build(BigFloat)` are the 256-bit values, those of
 # `build()` their Float64 roundings, which moves each fit by at most a few eps relative. Largest
-# measured: 66 eps (lda_c_vwn_rpa, v3rho3, polarized).
+# measured: 86 eps (lda_c_vwn_rpa, v3rho3, polarized).
 #
-# The count assumes no cancellation. At large x = r_s^(1/2), (E1) has some: the leading terms −b/x
-# of the first logarithm and +b/x of the arctangent cancel, so G is of order 1/x² while its terms
-# are of order 1/x, and the rounding error relative to G grows like x·eps. The grid here has
+# The count assumes no cancellation. G of (E1) is formed without the cancellation of its terms of
+# order 1/x at large x = r_s^(1/2) (`_vwn_G`), so its error does not grow with x. The grid here has
 # n ≥ 1e-6, so x ≤ 7.9. Every point at which the tests apply this bound has n ≥ n_thr = 1e-15, so
 # x ≤ 249. The largest x is in "VWN near the density threshold agrees with BigFloat", where the
-# largest error measured under this bound is 382 eps (Float64: lda_c_vwn_rpa, order 3, restricted
-# n = 1e-15, x = 249, so about 1.5·x) and 144 eps(Float32) (lda_c_vwn_rpa, order 2, n = 1e-15).
+# largest error measured under this bound is 46 eps (Float64: lda_c_vwn_rpa, order 3, at
+# (5e-11, 5e-11)) and 23 eps(Float32) (lda_c_vwn, order 2, at (0, 1e-13)).
 @testitem "VWN functionals agree with BigFloat" setup = [LDAReference] begin
     using .LDAReference: GRID_N, GRID_POLARIZED, scaled_error
     tol = 3400 * eps(Float64)
@@ -440,7 +439,7 @@ end
     for build in (lda_c_vwn, lda_c_vwn_rpa), ρ in (0.3f0, (0.3f0, 0.1f0))
         f = build(Float32)
         k32 = PureXC._float32_max_order(typeof(f))
-        @test k32 == 1
+        @test k32 == 2
         for K in (k32, k32 + 1)
             xc_derivatives(f, Val(K), ρ)
             @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple
@@ -499,12 +498,13 @@ end
     @test entries_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test widened_ok(g, Val(3), (1.1345487f-10, 3.781829f-11))
     @test agrees(5.5497935350235078e13, exact_entry(g, Val(3), ((1.1345487f-10, 3.781829f-11),), :v3rho3, 3), 17)
-    # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
-    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3), within `float32_bound` with κ = x.
+    # Low density in Float32, x = r_s^(1/2) = 170, r_s = (3/(4πn))^(1/3): G of (E1) is formed without
+    # its large-x cancellation, so the errors are below x·eps(Float32) (measured 1.2 eps(Float32)),
+    # within `float32_bound`.
     @test entries_ok(g, Val(1), 1.0f-14)
     @test agrees(-1.4178808327534204e-19, exact_entry(g, Val(1), (1.0f-14,), :e), 17)
     @test all(<(sqrt(cbrt(3 / (4π * 1.0e-14))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(1), 1.0f-14)))
-    # Near full polarization at large n, evaluated in Float64 above `_float32_max_order`: within
+    # Near full polarization at large n, at `_float32_max_order` in pure Float32: within
     # `float32_bound`.
     @test entries_ok(g, Val(2), (1.0f10, 1.0f4))
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn(T), T)
@@ -530,16 +530,15 @@ end
     nβ = g.thresholds.density
     @test 1 - (8.92f-9 - nβ) / (8.92f-9 + nβ) == 3 * 2.0f0^-24
     @test 2 * big(nβ) / (big(8.92f-9) + big(nβ)) > 1.2 * 3 * big(2.0)^-24
-    # At low density ε_F − ε_P of (E4) is a difference of nearly equal terms (`eps_difference`),
-    # and each G carries the large-x cancellation of (E1): within `float32_bound`, with
-    # κ = x·(|ε_P| + |ε_F|)/|ε_F − ε_P|.
+    # At low density ε_F − ε_P of (E4) is a difference of nearly equal terms (`eps_difference`):
+    # within `float32_bound`, with κ = (|ε_P| + |ε_F|)/|ε_F − ε_P|.
     @test entries_ok(g, Val(1), (1.0f-8, 1.0f-13))
     @test entries_ok(g, Val(1), (1.0f-8, 1.0f-11))
     @test PerEntry.eps_difference(g, (1.0f-8, 1.0f-13)) > 100
-    # The large-x cancellation of (E1) in Float32: the errors are below x·eps(Float32),
-    # x = r_s^(1/2), r_s = (3/(4πn))^(1/3), within `float32_bound` with κ = x. Order 2 is above
-    # `_float32_max_order`, so the Float32 evaluation is `_derivatives_at`, checked with the pure
-    # Float32 form of the bound; the default call, in Float64 rounded once, within its own form.
+    # Low density in Float32, x = r_s^(1/2) = 249, r_s = (3/(4πn))^(1/3): G of (E1) is formed without
+    # its large-x cancellation, so the errors are below x·eps(Float32) (measured 1.4 eps(Float32)),
+    # within `float32_bound`. Order 2 is `_float32_max_order`, so the pure Float32 evaluation
+    # `_derivatives_at` is the default call.
     g2 = PureXC._derivatives_at(g, Val(2), 1.0f-15)
     @test entries_ok(g, Val(2), 1.0f-15; got = g2, in_float32 = true)
     @test all(<(sqrt(cbrt(3 / (4π * 1.0e-15))) * eps(Float32)), values(PerEntry.entry_errors(g, Val(2), 1.0f-15; got = g2)))
@@ -548,4 +547,19 @@ end
     for T in (Float64, Float32), x in control_inputs(lda_c_vwn_rpa(T), T)
         @test entries_ok(lda_c_vwn_rpa(T), Val(3), x...)
     end
+end
+
+# In Float32 and Float64 the RPA sets take g(y) = y − atan(y) of `_vwn_G_value` from its series
+# alone, which holds for Q/b at most the Float64 series cut; other sets are refused there, and in
+# other types every set is accepted. Exact: Q/b of the printed sets, 0.0034 and 0.058.
+@testitem "VWN-RPA sets with a large Q/b are refused in Float32 and Float64" begin
+    for T in (Float32, Float64)
+        f = lda_c_vwn_rpa(T)
+        @test all(s -> s[5] / s[3] < T(0.06), f.sets)
+        bad = Base.setindex(f.sets, Base.setindex(f.sets[1], f.sets[1][3] / 2, 5), 1)
+        @test_throws "xc: VWNRPACorrelation{$T} needs Q ≤ 0.10511205190671431·b in each parameter set" PureXC.VWNRPACorrelation{T}(bad, f.thresholds)
+    end
+    g = lda_c_vwn_rpa(BigFloat)
+    bad = Base.setindex(g.sets, Base.setindex(g.sets[1], g.sets[1][3] / 2, 5), 1)
+    @test PureXC.VWNRPACorrelation{BigFloat}(bad, g.thresholds).sets === bad
 end
