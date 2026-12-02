@@ -141,3 +141,12 @@ file = "src/integrals/hermite.jl"
 find = 'XPA = -(b / p) * XAB'
 replace = 'XPA = (b / p) * XAB'
 expect = "hermite E: product identity"
+
+# The Hermite Coulomb table.
+
+[[mutation]]
+name = "hermite-r-t-coefficient"
+file = "src/integrals/hermite_r.jl"
+find = 't * R[b + j]'
+replace = '(t + 1) * R[b + j]'
+expect = "hermite R: closed form"

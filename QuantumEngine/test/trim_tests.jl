@@ -350,3 +350,25 @@ end
         new_pairs_kw(BasisSet{Float32}, Int),
     )
 end
+
+# The Hermite Coulomb table of `Integrals` in Float64 and Float32, with the default and an explicit
+# Boys function, and its index and length.
+@testitem "TrimCheck: Hermite Coulomb table" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using QuantumEngine
+            using StaticArrays: SVector
+        end,
+        QuantumEngine.Integrals.hermite_R!(Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}),
+        QuantumEngine.Integrals.hermite_R!(
+            Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}, typeof(QuantumEngine.Integrals.boys!)
+        ),
+        QuantumEngine.Integrals.hermite_R!(Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}),
+        QuantumEngine.Integrals.hermite_R!(
+            Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}, typeof(QuantumEngine.Integrals.boys!)
+        ),
+        QuantumEngine.Integrals.hermite_index(Int, Int, Int),
+        QuantumEngine.Integrals.hermite_R_length(Int),
+    )
+end
