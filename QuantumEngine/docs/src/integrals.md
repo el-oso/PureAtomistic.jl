@@ -55,3 +55,30 @@ table value and the Taylor sum, and at most 1 ulp per step. On the test grid the
 `boys!` and `boys` take Float64 and Float32. A Float32 `t` is evaluated in Float64 and each value
 is rounded to Float32 once. Any other number type throws an `ArgumentError`: the table has Float64
 accuracy, and a `BigFloat` caller would otherwise get Float64 accuracy without notice.
+
+## erf and erfc
+
+The submodule `Integrals.Special` holds [`erf`](@ref QuantumEngine.Integrals.Special.erf) and
+[`erfc`](@ref QuantumEngine.Integrals.Special.erfc) for Float64 and Float32. They are `public`
+but not exported from `Integrals` or `QuantumEngine`, since the names clash with SpecialFunctions
+in user code; call them as `Integrals.Special.erf`.
+
+They use Cody's rational Chebyshev approximations (W. J. Cody, Math. Comp. 23, 631 (1969)), with
+the coefficients of the netlib SPECFUN routine CALERF, over `|x| < 0.5`, `0.5 ≤ |x| < 4` and
+`|x| ≥ 4`. Evaluated in Float64 as CALERF does, they measure up to 2.8 ulp for erf and 5.1 ulp
+for erfc (on the test grid and 36,000 random points). To stay within 1 ulp, every step is
+evaluated in double-double arithmetic:
+
+- the coefficients of the first two intervals are stored as double-double pairs (the decimal
+  coefficient rounded to Float64, plus the remainder); with the leading parts alone, erf measures
+  up to 1.4 ulp;
+- `exp(−x²)` takes the exact double-double `x² = hi + lo` (an `fma` gives `lo`), reduced by
+  `k ln 2` with a two-part `ln 2` and summed as `1 + r + r²/2` in double-double plus a Float64
+  Taylor tail; its relative error is about 1e-20;
+- `erf = 1 − erfc` and `erfc(−x) = 2 − erfc(x)` are formed from the double-double `erfc`.
+
+Against a 4,096-bit `BigFloat` Maclaurin series on 2,001 points over [−6, 6] (and 500 more over
+[6, 26.5] for erfc), the worst errors are 0.501 ulp for erf and 0.518 ulp for erfc in Float64, and
+0.5 ulp in Float32, which is evaluated in Float64 and rounded once. `erf(x)` is `±1` for
+`|x| ≥ 6`; `erfc(x)` is 0 for `x ≥ 27.3`, where it is below half the smallest subnormal, and 2 for
+`x ≤ −27.3`.

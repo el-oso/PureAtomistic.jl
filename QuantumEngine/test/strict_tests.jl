@@ -18,8 +18,9 @@
     const OTHER = ("showerror", "show", "setindex!", "iterate", "haskey", "length", "eltype")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "QuantumEngineYAMLExt")
     # The module policies: `Integrals` holds `:noalloc` on the names ending in `!` with a second,
-    # scoped policy line, which leaves its module policy at `(:typestable, :noboxing)`.
-    const POLICIES = merge(Dict(M => "typestable,noalloc" for M in MODULES), Dict("Integrals" => "typestable,noboxing"))
+    # scoped policy line, which leaves its module policy at `(:typestable, :noboxing)`; its
+    # submodule `Special` has no names ending in `!` and holds `(:typestable, :noboxing)` alone.
+    const POLICIES = merge(Dict(M => "typestable,noalloc" for M in MODULES), Dict("Integrals" => "typestable,noboxing", "Special" => "typestable,noboxing"))
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin

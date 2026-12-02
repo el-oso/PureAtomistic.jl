@@ -175,6 +175,7 @@ QuantumEngine.IO
 QuantumEngine.Input
 QuantumEngine.Basis
 QuantumEngine.Integrals
+QuantumEngine.Integrals.Special
 ```
 
 ## Units and elements
@@ -331,4 +332,11 @@ QuantumEngine.Integrals.boys!
 QuantumEngine.Integrals.boys
 QuantumEngine.Integrals.BOYS_T_LARGE
 QuantumEngine.Integrals.BOYS_M_MAX
+```
+
+See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
+
+```@docs
+QuantumEngine.Integrals.Special.erf
+QuantumEngine.Integrals.Special.erfc
 ```
