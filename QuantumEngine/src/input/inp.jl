@@ -253,7 +253,7 @@ function _next_line(st::_InpState, n::Int, raw::SubString{String})
     if endswith(t1, ':') || startswith(line, "- ") || startswith(line, "-\t")
         _reject(
             st, n, :yaml_in_inp,
-            @msg("`$(t1)` looks like YAML; .inp files use `keyword value` lines, and YAML input needs a .yaml or .yml extension"),
+            @msg("`$(t1)` looks like YAML; .inp files use `keyword value` lines, and YAML is loaded by the caller and passed to `parse_dict`"),
         )
         return nothing
     end

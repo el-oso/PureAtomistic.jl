@@ -424,7 +424,7 @@ end
 
 @testitem "inp: type confusion" setup = [InpText, Fixtures] begin
     using QuantumEngine
-    msg = "`basis:` looks like YAML; .inp files use `keyword value` lines, and YAML input needs a .yaml or .yml extension"
+    msg = "`basis:` looks like YAML; .inp files use `keyword value` lines, and YAML is loaded by the caller and passed to `parse_dict`"
     @test_throws msg InpText.parse("basis: sto-3g\n" * InpText.water())
     @test_throws "input: t.inp:2: `-` looks like YAML" InpText.parse("geometry\n- symbol: H\nend\n")
     @test_throws "input: t.inp:4: `molecule:` looks like YAML" InpText.parse(Fixtures.oracle_input("molecules/h2_ccsd.inp"))

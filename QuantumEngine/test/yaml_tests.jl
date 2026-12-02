@@ -7,25 +7,7 @@
 @testmodule YAMLText begin
     using QuantumEngine, YAML
 
-    # A mapping that iterates in the order its keys were stored, as YAML.jl builds it when it is the
-    # `dicttype` of a load; a `Dict` iterates in hash order, which would decide which of several
-    # unknown keys a strict read reports first.
-    struct OrderedMap <: AbstractDict{Any, Any}
-        keys::Vector{Any}
-        values::Vector{Any}
-    end
-    OrderedMap() = OrderedMap(Any[], Any[])
-    Base.length(m::OrderedMap) = length(m.keys)
-    Base.iterate(m::OrderedMap, j::Int = 1) = j > length(m.keys) ? nothing : (m.keys[j] => m.values[j], j + 1)
-    Base.haskey(m::OrderedMap, k) = any(isequal(k), m.keys)
-    function Base.setindex!(m::OrderedMap, v, k)
-        push!(m.keys, k)
-        push!(m.values, v)
-        return m
-    end
-
-    # The first document of the YAML text, with mappings that keep the order of the file.
-    load(text) = YAML.load(text; dicttype = OrderedMap)
+    load(text) = YAML.load(text)
     read_dict(text; kwargs...) = parse_dict(load(text); kwargs...)
 
     # H2 in bohr, with `extra` lines appended to the top-level mapping.
