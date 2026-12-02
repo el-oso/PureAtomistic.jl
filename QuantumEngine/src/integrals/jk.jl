@@ -69,9 +69,9 @@ weighted by ½ for `a = b`, ½ for `c = d` and ½ for `(ab) = (cd)`, and its int
 permutational J and K terms. The numbers of skipped quartets are left in `ws.nschwarz` and
 `ws.ndensity`.
 
-Throws an `ArgumentError` if `ws` was built for another engine, if there are other than one or
-two densities, or if the tuples are not matrices of matched lengths, and a `DimensionMismatch`
-for a density, J or (with `want_K`) K matrix that is not `nao × nao`.
+Throws an `ArgumentError` if `ws` was built for another engine or if there are other than one
+or two densities, and a `DimensionMismatch` for a density, J or (with `want_K`) K matrix that is
+not `nao × nao`; tuples of unequal lengths or of non-matrices have no method.
 """
 function jk!(
         J::NTuple{N, AbstractMatrix}, K::NTuple{N, AbstractMatrix}, ws::JKWorkspace, eng::MDEngine,
@@ -92,11 +92,6 @@ function jk!(
     end
     return nothing
 end
-
-# Tuples of other lengths or element types, so that the engine contract's `jk!(::NTuple, …)` has
-# a method; it only reports the mismatch.
-jk!(J::NTuple, K::NTuple, ws::JKWorkspace, eng::MDEngine, densities::NTuple; want_K::Bool = true) =
-    throw(ArgumentError("integrals: jk! takes tuples of matrices, as many in J and in K as densities"))
 
 """
     coulomb!(J::AbstractMatrix, ws::JKWorkspace, eng::MDEngine, P::AbstractMatrix) -> nothing
@@ -270,10 +265,12 @@ end
     return nothing
 end
 
-@contract AbstractIntegralEngine "Two-electron integrals over a basis set." begin
-    jk!(::NTuple, ::NTuple, ::JKWorkspace, ::Self, ::NTuple)::Nothing => "integral-direct J and K of one or two densities"
-    eri_shell_quartet!(::AbstractArray, ::ERIWorkspace, ::Self, ::Int, ::Int, ::Int, ::Int)::AbstractArray => "the ERI block of a shell quartet"
-    schwarz_bounds(::Self)::AbstractMatrix => "the Schwarz bounds of the shell pairs"
+# `JKWorkspace{<:T}`, not `JKWorkspace{T}`: the contract's stand-in for `T` cannot satisfy the
+# `AbstractFloat` bound of the engine type `JKWorkspace` carries; `ERIWorkspace` has no bound.
+@contract AbstractIntegralEngine{T} "Two-electron integrals over a basis set." begin
+    jk!(::Tuple{AbstractMatrix{T}}, ::Tuple{AbstractMatrix{T}}, ::JKWorkspace{<:T}, ::Self, ::Tuple{AbstractMatrix{T}})::Nothing => "integral-direct J and K of one density"
+    eri_shell_quartet!(::AbstractArray{T, 4}, ::ERIWorkspace{T}, ::Self, ::Int, ::Int, ::Int, ::Int)::AbstractArray{T, 4} => "the ERI block of a shell quartet"
+    schwarz_bounds(::Self)::AbstractMatrix{T} => "the Schwarz bounds of the shell pairs"
 end
 
 # Checked at precompile time: the engine has every method of the contract and each infers its
