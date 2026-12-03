@@ -638,7 +638,7 @@ end
     end
 end
 
-@testitem "PBE functionals allocate nothing" begin
+@testitem "PBE functionals allocate nothing" tags = [:checks] begin
     using StrictModeTest, PureTaylor
     for T in (Float32, Float64), build in (pbe_x, pbe_c)
         f = build(T)
