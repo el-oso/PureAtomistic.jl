@@ -1865,6 +1865,28 @@ end
 
 # Above order 10 the order-10 domain limits apply: the input check of order 11 accepts
 # s² = s²_max(Float64, 10) and rejects twice it.
+# At order 4, with σ_αβ = −√σ_αα·√σ_ββ at s² just below s²_max(Float64, 4), the σ parts of a density
+# derivative cancel, and two entries of v4rho3sigma (exact 2.7e16) overflow in their conversion at
+# the default seeds (`_LYP_FINITE_ORDER`). Oracle and bound as "lyp_c at orders 0 to 10", which
+# holds this point, both orderings of the channels, at its two roundings of σ_αβ; v4rho4 is ±Inf,
+# its exact value beyond floatmax. The array layer gives the point outputs.
+@testitem "lyp_c order 4 where a σ entry's conversion overflows" setup = [BLYPReference] begin
+    using .BLYPReference: point_error, point_bound
+    f = lyp_c()
+    b = point_bound(f, Float64, 4)
+    for (ρ, σ) in (
+            ((9.5367431640625e-7, 1.0e-6), (7.058318925817854e291, -7.51913407432727e291, 8.010034375311026e291)),
+            ((1.0e-6, 9.5367431640625e-7), (8.010034375311026e291, -7.519134074327269e291, 7.058318925817854e291)),
+        )
+        @test point_error(f, 4, ρ, σ; allow = b) <= b
+        p = xc_derivatives(f, Val(4), ρ, σ)
+        @test all(isfinite, p.v4rho3sigma)
+        ρm, σm = reshape(collect(ρ), 2, 1), reshape(collect(σ), 3, 1)
+        out = xc_evaluate!(xc_outputs(f, Val(4), ρm, σm), f, Val(4), ρm, σm)
+        @test all(nm -> isequal(vec(out[nm]), [p[nm]...]), keys(out))
+    end
+end
+
 @testitem "lyp_c above order 10 takes the order-10 limits" begin
     f = lyp_c()
     σ = 7.900298020365633e252
