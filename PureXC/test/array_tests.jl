@@ -1006,9 +1006,13 @@ end
 # (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), and at (n, 0) and (n_thr/2, n) with a
 # gradient in both channels, for every functional and order that can raise a seed (and b88_x in
 # Float64 at order 1, whose default path is `_b88_small` at every point), each with points that
-# differ. Arrays with a raised point among default ones, restricted and polarized, as `Array`s and
-# as views (the loop with checked loads), equal the point calls (==).
+# differ. From `_LYP_FINITE_ORDER` on, lyp_c's default path is `_derivatives_at` itself, and no
+# point of it is tested. Arrays with a raised point among default ones, restricted and polarized,
+# as `Array`s and as views (the loop with checked loads), equal the point calls (==).
 @testitem "the loop at the default seeds tests every point that differs" begin
+    for T in (Float32, Float64), K in PureXC._LYP_FINITE_ORDER:11
+        @test isempty(PureXC._raise_tested(lyp_c(T), Val(K), T))
+    end
     flat(r) = Tuple(Iterators.flatten(v isa Tuple ? v : (v,) for v in values(r)))
     # Whether `_seed_scales` raises a seed of a pbe_c among the tested functionals `fs`, at the
     # inputs in its number type.
@@ -1032,7 +1036,7 @@ end
     base(f) = f
     cases = (
         (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:1), (pbe_c(), Float64, 5:6),
-        (lyp_c(Float32), Float32, 1:1), (lyp_c(), Float64, (1, 2, 5)), (pbe(), Float64, 5:6), (b88_x(), Float64, 1:1),
+        (lyp_c(Float32), Float32, 1:1), (lyp_c(), Float64, 1:3), (pbe(), Float64, 5:6), (b88_x(), Float64, 1:1),
     )
     for (f, T, Ks) in cases, K in Ks
         fs = PureXC._raise_tested(f, Val(K), T)
