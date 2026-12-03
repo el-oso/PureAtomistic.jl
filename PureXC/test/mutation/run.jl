@@ -7,26 +7,28 @@
 # unmutated package as a control and stops if the suite fails or never reports (with any entry
 # selected that sets `libxc`, the Libxc comparison as well). For each selected entry it then copies
 # PureXC and PureTaylor side by side to a temporary directory, applies the one edit, runs the test
-# files that cover the entry's source file in a fresh Julia process and classifies the run:
+# items expected to kill it (below) in a fresh Julia process and classifies the run:
 #
 #   invalid           the package did not precompile or load, or the suite never reported
 #   killed            a test item failed, and a failing item matches `expect`
 #   killed_timeout    the run exceeded the time limit and was killed with its whole process
-#                     tree: the mutant makes the code loop (or run) without end, which a test
-#                     suite detects by never finishing; it counts as killed
+#                     tree; no test reported, so the run proves nothing
 #   killed_elsewhere  test items failed, but none matches `expect`
 #   survived          the suite passed
 #
-# The exit status is nonzero when the control fails or any mutation is invalid, survives or is
-# killed elsewhere: `expect` names the item that must catch the bug, so a different item failing
-# means the intended test no longer does its job.
+# The exit status is nonzero when the control fails or any mutation is invalid, times out, survives
+# or is killed elsewhere: `expect` names the item that must catch the bug, so a different item
+# failing means the intended test no longer does its job.
 #
 # The table `[tests]` of mutations.toml maps each mutated source file to the test files (names in
-# PureXC/test/) that cover it. An entry runs only those files (`PUREXC_TEST_FILES`, read by
-# test/runtests.jl), and the control runs the union of the files of the selected entries. Before
-# any run, each selected entry's source file must have a row, and its `expect` must match the name
-# of a `@testitem` or `@testset` in those files (or, with `libxc = true`, a `@testset` of the Libxc
-# comparison), so that an entry whose expected item would not run fails at once.
+# PureXC/test/) that cover it. An entry runs only the items of those files that `expect` names: each
+# `@testitem` whose name matches it or that holds a `@testset` whose name matches it, leaving out
+# the items tagged `:exhaustive` or `:juliac`, which the suite runs only on request. The names reach
+# test/runtests.jl as `PUREXC_TEST_FILES` and `PUREXC_TEST_ITEMS`; the control runs the union of
+# the items of the selected entries. Before any run, each selected entry's source file must have a
+# row, and its `expect` must name such an item (or, with `libxc = true`, a `@testset` of the Libxc
+# comparison, whose run follows the items, or replaces them where `expect` names none), so that an
+# entry whose expected item would not run fails at once.
 #
 # Usage: julia run.jl [filter ...]
 # A filter is a regular expression matched against mutation names; with none, all run.
@@ -114,9 +116,9 @@ function timeout_s()
     return t
 end
 
-# Run the test files `files` of the suite (and, with `libxc`, the Libxc comparison) on a copy of
-# PureXC and PureTaylor, after applying `m` when it is given.
-function run_suite(m, logdir, name, files; libxc = false)
+# Run the test items `items` of the test files `files` (and, with `libxc`, the Libxc comparison)
+# on a copy of PureXC and PureTaylor, after applying `m` when it is given.
+function run_suite(m, logdir, name, files, items; libxc = false)
     dir = mktempdir()
     try
         dst = joinpath(dir, "PureXC")
@@ -125,11 +127,12 @@ function run_suite(m, logdir, name, files; libxc = false)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         julia = Base.julia_cmd()
-        cmds = [addenv(`$julia --project=$dst -e "using Pkg; Pkg.test()"`, "PUREXC_TEST_FILES" => join(files, ","))]
+        env = ("PUREXC_TEST_FILES" => join(files, ","), "PUREXC_TEST_ITEMS" => join(items, '\n'))
+        cmds = isempty(items) ? Cmd[] : [addenv(`$julia --project=$dst -e "using Pkg; Pkg.test()"`, env...)]
         if libxc
-            env = joinpath(dst, "test", "libxc")
-            push!(cmds, `$julia --project=$env -e "using Pkg; Pkg.instantiate()"`)
-            push!(cmds, `$julia --check-bounds=yes --project=$env $(joinpath(env, "runtests.jl"))`)
+            lenv = joinpath(dst, "test", "libxc")
+            push!(cmds, `$julia --project=$lenv -e "using Pkg; Pkg.instantiate()"`)
+            push!(cmds, `$julia --check-bounds=yes --project=$lenv $(joinpath(lenv, "runtests.jl"))`)
         end
         deadline = time() + (isnothing(m) ? Inf : timeout_s())
         # Every command runs, so that a mutant the main suite misses is still judged by the Libxc
@@ -157,18 +160,39 @@ function test_files(tests, m)
     return Vector{String}(tests[m["file"]])
 end
 
-# Names of the `@testitem`s and `@testset`s of the file `path`.
-test_names(path) = [c.captures[1] for c in eachmatch(r"@test(?:item|set) \"([^\"]*)\"", read(path, String))]
+# Names of the `@testset`s of the file `path`.
+test_names(path) = [c.captures[1] for c in eachmatch(r"@testset \"([^\"]*)\"", read(path, String))]
 
-# Error unless the `expect` of `m` matches a test item or test set that its run executes.
-function check_expect(m, files)
-    testdir = joinpath(PKG_DIR, "test")
-    names = reduce(vcat, (test_names(joinpath(testdir, f)) for f in files); init = String[])
-    get(m, "libxc", false) && append!(names, test_names(joinpath(testdir, "libxc", "runtests.jl")))
+# The `@testitem`s of the file `path` that the suite runs by default (not tagged `:exhaustive` or
+# `:juliac`), each as its name and the names of the `@testset`s it holds: those between its own line
+# and the next `@testitem`.
+function test_items(path)
+    src = read(path, String)
+    heads = collect(eachmatch(r"^@testitem \"([^\"]*)\"([^\n]*)"m, src))
+    out = Tuple{String, Vector{String}}[]
+    for (i, h) in enumerate(heads)
+        occursin(r":exhaustive|:juliac", h.captures[2]) && continue
+        stop = i < length(heads) ? prevind(src, heads[i + 1].offset) : lastindex(src)
+        sets = [String(c.captures[1]) for c in eachmatch(r"@testset \"([^\"]*)\"", SubString(src, h.offset, stop))]
+        push!(out, (String(h.captures[1]), sets))
+    end
+    return out
+end
+
+# The names of the test items of `files` that the `expect` of `m` names (`test_items`).
+function expected_items(m, files)
     r = Regex(m["expect"])
-    any(n -> occursin(r, n), names) ||
-        error("mutation $(m["name"]): `expect` matches no item or test set of $(join(files, ", "))")
-    return nothing
+    testdir = joinpath(PKG_DIR, "test")
+    return [name for f in files for (name, sets) in test_items(joinpath(testdir, f)) if occursin(r, name) || any(t -> occursin(r, t), sets)]
+end
+
+# Error unless the `expect` of `m` names a test item that its run executes, or, with `libxc`, a test
+# set of the Libxc comparison.
+function check_expect(m, files)
+    isempty(expected_items(m, files)) || return nothing
+    r = Regex(m["expect"])
+    get(m, "libxc", false) && any(n -> occursin(r, n), test_names(joinpath(PKG_DIR, "test", "libxc", "runtests.jl"))) && return nothing
+    return error("mutation $(m["name"]): `expect` names no item or test set that runs in $(join(files, ", "))")
 end
 
 # The `k`-th of `n` contiguous slices of `selected`, for `spec = "k/n"`; all of it for an empty `spec`.
@@ -203,13 +227,14 @@ function main(args)
         check_expect(m, files)
     end
     control_files = sort(unique(reduce(vcat, (test_files(tests, m) for m in selected); init = String[])))
+    control_items = sort(unique(reduce(vcat, (expected_items(m, test_files(tests, m)) for m in selected); init = String[])))
     logdir = get(ENV, "MUTATION_LOG_DIR", "")
     isempty(logdir) || mkpath(logdir)
 
     if get(ENV, "MUTATION_NO_CONTROL", "") == "1"
         println("control (unmutated): skipped")
     else
-        ok, log, _ = run_suite(nothing, logdir, "control", control_files; libxc = any(m -> get(m, "libxc", false), selected))
+        ok, log, _ = run_suite(nothing, logdir, "control", control_files, control_items; libxc = any(m -> get(m, "libxc", false), selected))
         # The control passes only when the suite reported and passed, by the rules of `classify`.
         ok = first(classify(ok, log, "")) === :survived
         println("control (unmutated): ", ok ? "passed" : "FAILED")
@@ -219,7 +244,8 @@ function main(args)
 
     bad = String[]
     for m in selected
-        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"], test_files(tests, m); libxc = get(m, "libxc", false)))
+        files = test_files(tests, m)
+        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"], files, expected_items(m, files); libxc = get(m, "libxc", false)))
         verdict, items = timed_out ? (:killed_timeout, String[]) : classify(ok, log, m["expect"])
         println(rpad(m["name"], 34), " ", rpad(verdict, 17), " (", round(Int, t), " s)")
         if verdict in (:killed, :killed_elsewhere)
@@ -227,7 +253,7 @@ function main(args)
         elseif verdict === :killed_timeout
             println("    no result within ", timeout_s(), " s; process tree killed")
         end
-        verdict in (:invalid, :survived, :killed_elsewhere) && push!(bad, string(m["name"], " (", verdict, ")"))
+        verdict in (:invalid, :killed_timeout, :survived, :killed_elsewhere) && push!(bad, string(m["name"], " (", verdict, ")"))
         flush(stdout)
     end
     if isempty(bad)
