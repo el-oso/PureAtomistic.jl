@@ -397,6 +397,9 @@ end
     @test pbe_c(Float32).γ == Float32((1 - log(big(2))) / big(π)^2)
     @test pbe_c(BigFloat).γ == (1 - log(big(2))) / big(π)^2
     @test (pbe_c().β, pbe_c().B) == (0.06672455060314922, 1.0)
+    # β in BigFloat is the decimal 0.06672455060314922. Called through runtime dispatch: a call
+    # compiled into this item folds the method into its caller, and its line records no count.
+    @test pbe_c(BigFloat).β == Base.invokelatest(PureXC._pbe_c_beta, BigFloat) == big"0.06672455060314922"
     @test (pbe_x().κ, pbe_x().μ) == (0.804, 0.2195149727645171)
     @test pbe_c().pw == lda_c_pw_mod()
     @test (kind(pbe_x()), kind(pbe_c()), family(pbe_x())) == (:exchange, :correlation, :gga)
