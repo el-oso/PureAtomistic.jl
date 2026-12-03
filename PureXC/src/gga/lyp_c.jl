@@ -238,10 +238,12 @@ end
 
 # (x_α, x_β, n·P) of (E1) at the channels n_α, n_β and their total n: x_min = n_min/n for the
 # smaller channel (n_β where value(n_α) ≥ value(n_β), otherwise n_α), 1 − x_min for the larger,
-# and n·P = n_min·(1 − x_min) (see `_energy_density`).
+# and n·P = n_min·(1 − x_min) (see `_energy_density`). n_α and n_β may be series of different
+# variable masks; adding the other's zero gives both operands of the select the joint mask, so
+# n_min has one concrete type (a select of two types is a Union).
 @inline function _lyp_fractions(na, nb, n)
     larger_a = value(na) >= value(nb)
-    nmin = ifelse(larger_a, nb, na)
+    nmin = ifelse(larger_a, nb + zero(na), na + zero(nb))
     xmin = nmin / n
     xmax = 1 - xmin
     return ifelse(larger_a, xmax, xmin), ifelse(larger_a, xmin, xmax), nmin * xmax
