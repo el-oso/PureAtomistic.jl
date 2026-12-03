@@ -83,7 +83,7 @@
     # The bound, in eps(T) relative to the largest entry of each output, of the outputs at order K
     # of the functional g at the input x, against `exact_big`. The measured values above order 3 are
     # the largest errors, less the 8κ term where it applies, that `test/scans/point_bounds.jl`
-    # measures over the points of "LDA functionals at orders 0 to 10" (lda_x, lda_c_pw and
+    # measures over the points of the orders-0-to-10 items (lda_x, lda_c_pw and
     # lda_c_pw_mod, restricted and polarized, Float32 and Float64):
     # - Float32 above `_float32_max_order` (PW92, orders 3 to 10), evaluated in Float64 and rounded:
     #   5, bound (c), measured at most 0.49 (restricted lda_c_pw).
@@ -110,6 +110,33 @@
         scale = maximum(abs, want)
         iszero(scale) && return all(iszero, got) ? 0.0 : Inf
         return Float64(maximum(abs.(big.(got) .- want)) / scale)
+    end
+
+    # The points of the orders-0-to-10 items at the orders `Ks`, Float32 and Float64, for lda_x,
+    # lda_c_pw and lda_c_pw_mod; `test` is called with each error and its bound.
+    function order_sweep(Ks, test)
+        for T in (Float32, Float64), K in Ks, build in (lda_x, lda_c_pw, lda_c_pw_mod)
+            g = build(T)
+            gb = exact_big(g)
+            P = exponent(PureXC._lda_density_max(T, Val(K)))
+            for p in unique([0:16:P; 5; P])
+                n = ldexp(one(T), p)
+                splits = Any[n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4)]
+                for x in (T(2.0e-15), T(1.0e-6), one(T))
+                    push!(splits, (n, x), (x, n))
+                end
+                # Near full polarization, where 1 − ζ is near ε_ζ: the ratios that set n_max, below,
+                # at and just above ε_ζ/2, and near ε_ζ.
+                for r in (T === Float32 ? (5.0e-8, 6.3e-8, 1.0e-7, 2.0e-7) : (1.1e-16, 1.122e-16, 1.15e-16, 2.25e-16))
+                    push!(splits, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
+                end
+                for x in splits
+                    err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), map(big, x)), T)
+                    test(err, point_bound(g, x, T, K))
+                end
+            end
+        end
+        return nothing
     end
 end
 
@@ -408,7 +435,7 @@ end
 # The domain limit n_max of an LDA. Oracle: the same functional in BigFloat. Bound (b) of "LDA
 # functionals agree with BigFloat", which covers K ≤ 3: 2100·eps(T) relative to the largest entry of
 # each output, with floatmin(T) as the smallest scale, so that an output whose exact entries all
-# underflow may be zero. Orders 4 to 10 at n_max are checked by "LDA functionals at orders 0 to 10".
+# underflow may be zero. Orders 4 to 10 at n_max are checked by "LDA functionals at orders 4 to 10".
 @testitem "LDA functionals at the domain limit" begin
     function within(f, fbig, K, ρ, T)
         r = xc_derivatives(f, Val(K), ρ)
@@ -459,7 +486,7 @@ end
 end
 
 # A nearly empty channel next to a large one: (2^p, ρβ) and (ρβ, 2^p) for 2^p up to n_max, at
-# orders 1 to 3 (higher orders are in "LDA functionals at orders 0 to 10"). Oracle: the same
+# orders 1 to 3 (higher orders are in "LDA functionals at orders 4 to 10"). Oracle: the same
 # functional in BigFloat, with its parameters and thresholds converted exactly (`exact_big`; it
 # keeps the Float32 ε_ζ). Bounds: `point_bound`, with an infinity required exactly where the
 # BigFloat entry exceeds floatmax(T). Measured where nothing is ill-conditioned: at most 3.5
@@ -516,35 +543,21 @@ end
 # above `_float32_max_order` and rounds each output. Oracle:
 # `exact_big`. Bounds: `point_bound`, with an infinity of the right sign required exactly where the
 # BigFloat entry exceeds floatmax(T), so that no NaN passes.
-@testitem "LDA functionals at orders 0 to 10" setup = [LDAReference] begin
-    using .LDAReference: exact_big, error_eps, point_bound
-    for T in (Float32, Float64), K in 0:10, build in (lda_x, lda_c_pw, lda_c_pw_mod)
-        g = build(T)
-        gb = exact_big(g)
-        P = exponent(PureXC._lda_density_max(T, Val(K)))
-        for p in unique([0:16:P; 5; P])
-            n = ldexp(one(T), p)
-            splits = Any[n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4)]
-            for x in (T(2.0e-15), T(1.0e-6), one(T))
-                push!(splits, (n, x), (x, n))
-            end
-            # Near full polarization, where 1 − ζ is near ε_ζ: the ratios that set n_max, below, at
-            # and just above ε_ζ/2, and near ε_ζ.
-            for r in (T === Float32 ? (5.0e-8, 6.3e-8, 1.0e-7, 2.0e-7) : (1.1e-16, 1.122e-16, 1.15e-16, 2.25e-16))
-                push!(splits, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
-            end
-            for x in splits
-                err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), map(big, x)), T)
-                @test err <= point_bound(g, x, T, K)
-            end
-        end
-    end
+@testitem "LDA functionals at orders 0 to 3" setup = [LDAReference] begin
+    using .LDAReference: order_sweep
+    order_sweep(0:3, (e, b) -> @test e <= b)
+end
+
+# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "LDA functionals at orders 4 to 10" tags = [:sweep] setup = [LDAReference] begin
+    using .LDAReference: order_sweep
+    order_sweep(4:10, (e, b) -> @test e <= b)
 end
 
 # Float32 at orders 8 and 9. lda_x at (1, 2e-15), K = 8, evaluated in Float32: the ββ entries of
 # orders 6 to 8 are −1.8e69, 4.1e84 and −1.2e100, beyond floatmax(Float32). lda_c_pw at (1, 1e-6),
 # K = 9, evaluated in Float64: the order-9 entries range from 19.8 to −1.4e48. Oracle as in "LDA
-# functionals at orders 0 to 10". Bound (c), in eps(Float32): 100 for lda_x (measured 1.9) and 30
+# functionals at orders 4 to 10". Bound (c), in eps(Float32): 100 for lda_x (measured 1.9) and 30
 # for lda_c_pw (measured 0.39, and 0.32 for the entry 19.8 on its own).
 @testitem "Float32 LDA derivatives at orders 8 and 9" setup = [LDAReference] begin
     using .LDAReference: exact_big, error_eps
@@ -569,7 +582,8 @@ end
 # largest entry of each output: lda_x, 500, measured at most 5.3; PW92, 200 + 8κ (κ = 0 restricted),
 # with 8κ the 1 ± ζ conditioning of `point_bound` (ε_ζ = eps(Float64) keeps the factor at these
 # points), measured at most 108 restricted, 11 at (0.3, 0.1) and 2.6·κ at the other points.
-@testitem "BigFloat LDA derivatives at order 12" setup = [LDAReference] begin
+# Runs only with PUREXC_SWEEP=1.
+@testitem "BigFloat LDA derivatives at order 12" tags = [:sweep] setup = [LDAReference] begin
     using .LDAReference: zeta_conditioning
     for build in (lda_x, lda_c_pw, lda_c_pw_mod), ρ in (1.0, (1.0, 2.0e-15), (1.0, 1.0e-6), (0.3, 0.1), (1.0e-6, 0.0))
         lo = setprecision(() -> xc_derivatives(build(BigFloat), Val(12), map(big, ρ)), BigFloat, 256)
