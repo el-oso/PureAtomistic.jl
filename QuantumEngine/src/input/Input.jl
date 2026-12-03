@@ -20,7 +20,7 @@ module Input
 
 using Parsers: Parsers
 using StaticArrays: SVector, SMatrix
-using StrictMode: @strict_exempt, @strict_policy
+using StrictMode: @strict_policy
 using ..Errors: @msg, InputError, InputWarning, JSONSyntaxError
 using ..Units: ANGSTROM_TO_BOHR, ascii_lowercase
 using ..System: Atom, PointCharge, Molecule, nalpha, nelectrons, element_number
@@ -65,14 +65,6 @@ export parse_inp, molecule, accepted_keywords
 export NodeKind, NullNode, BoolNode, IntNode, FloatNode, StringNode, ArrayNode, MapNode, Node
 export parse_structured, json_node, parse_json, node, parse_dict
 export input_format, parse_input
-
-
-@strict_exempt :typestable :noboxing types = (AbstractDict,) node reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString, typeof(node), AbstractDict) node reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (Any, String, String) _dict_node reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractDict, String, String) _dict_map reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractDict,) parse_dict reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
-@strict_exempt :typestable :noboxing types = (AbstractString, Bool, AbstractVector{SolventRow}, typeof(parse_dict), AbstractDict) parse_dict reason = "reads a dictionary's untyped values (an AbstractDict holds Any); not on the trimmed path"
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
