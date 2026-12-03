@@ -315,7 +315,8 @@ end
 # general loop in the same order. Every ordered quartet of water/6-31G covers the 16 angular-momentum
 # combinations, each pair in both orientations. The 14-primitive s and p shells give p-p ket pairs of
 # 196 primitives, more than the workspace's ket blocks hold at once. The density-fitting sides
-# (shell|shell and pair|shell, `_ShellSide`) reach the same kernels and are compared too.
+# (shell|shell and pair|shell, `_ShellSide`) reach the same kernels and are compared too, in Float64
+# and Float32.
 @testitem "eri: s and p kernels equal the general loop" setup = [Fixtures] begin
     using QuantumEngine.Basis: Shell, BasisSet
     using QuantumEngine.Integrals: MDEngine, pair_index, _PairSide, _ShellSide, _md_block!, _md_block_general!, _ncomp
@@ -347,18 +348,20 @@ end
         end
         return bad, ribad, seen, length(ws.Ecd), pd
     end
-    bad, ribad, seen, _, _ = compare(build_basis(Fixtures.water(), "6-31g"))
-    @test isempty(bad)
-    @test isempty(ribad)
-    @test length(seen) == 16
-    ex = [0.05 * 2.0^k for k in 0:13]
-    co = fill(1 / 14, 14)
-    A, B = SVector(0.0, 0.0, 0.0), SVector(0.3, -0.4, 1.2)
-    shells = [Shell(A, 1, 0, ex, co, 0), Shell(A, 1, 1, ex, co, 1), Shell(B, 2, 1, ex, co, 4)]
-    bad, ribad, seen, len, pd = compare(BasisSet(shells, 7, "t"))
-    @test isempty(bad)
-    @test isempty(ribad)
-    @test length(pd.prim_range[pair_index(2, 2)]) == 196
-    @test length(seen) == 16
-    @test 196 * 10 * 9 > len
+    for T in (Float64, Float32)
+        bad, ribad, seen, _, _ = compare(build_basis(Fixtures.water(), "6-31g", T))
+        @test isempty(bad)
+        @test isempty(ribad)
+        @test length(seen) == 16
+        ex = [0.05 * 2.0^k for k in 0:13]
+        co = fill(1 / 14, 14)
+        A, B = SVector(0.0, 0.0, 0.0), SVector(0.3, -0.4, 1.2)
+        shells = [Shell{T}(A, 1, 0, ex, co, 0), Shell{T}(A, 1, 1, ex, co, 1), Shell{T}(B, 2, 1, ex, co, 4)]
+        bad, ribad, seen, len, pd = compare(BasisSet{T}(shells, 7, "t"))
+        @test isempty(bad)
+        @test isempty(ribad)
+        @test length(pd.prim_range[pair_index(2, 2)]) == 196
+        @test length(seen) == 16
+        @test 196 * 10 * 9 > len
+    end
 end
