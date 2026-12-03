@@ -10,8 +10,10 @@
 # of three one-evaluation Chairmarks samples per cell. The speed-up of a round is the Libxc time
 # over the PureXC time, so a value above 1 means PureXC is faster.
 #
-# A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `pbe_x`, `pbe_c`, and `pbe()`, which
-# Libxc evaluates as `gga_x_pbe` and `gga_c_pbe` into separate outputs, without the sum), a spin
+# A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
+# `pbe_x`, `pbe_c`, `pbe()`, which Libxc evaluates as `gga_x_pbe` and `gga_c_pbe` into separate
+# outputs, without the sum, `b88_x`, `lyp_c`, and `b3lyp()`, which Libxc evaluates as the one
+# functional `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as PureXC's), a spin
 # case, a derivative order k ∈ {0, 1, 2} (both arms compute every order 0 to k into preallocated
 # outputs) and a precision of the PureXC arm. The PureXC arm includes its input validation.
 #
@@ -32,7 +34,7 @@
 #                        whose path is printed; pass PureXC/bench/results/... to keep a record)
 #   PUREXC_SPEED_ROUNDS  kept rounds (default 7)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
-#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all six)
+#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all eleven)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
 #   PUREXC_SPEED_POPULATION  "grid" (default: the oracle grid above) or "rule4": polarized pbe_x,
 #                        pbe_c and pbe only, at fully polarized points (all of the density in one
@@ -51,10 +53,15 @@ const CAL_REPEATS = 30
 const SEED = 20261121
 const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
-const FUNCTIONALS = ("lda_x", "lda_c_pw", "lda_c_pw_mod", "pbe_x", "pbe_c", "pbe")
+const FUNCTIONALS = (
+    "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
+    "b88_x", "lyp_c", "b3lyp",
+)
 const LIBXC_IDS = Dict(
     "lda_x" => (:lda_x,), "lda_c_pw" => (:lda_c_pw,), "lda_c_pw_mod" => (:lda_c_pw_mod,),
+    "lda_c_vwn" => (:lda_c_vwn,), "lda_c_vwn_rpa" => (:lda_c_vwn_rpa,),
     "pbe_x" => (:gga_x_pbe,), "pbe_c" => (:gga_c_pbe,), "pbe" => (:gga_x_pbe, :gga_c_pbe),
+    "b88_x" => (:gga_x_b88,), "lyp_c" => (:gga_c_lyp,), "b3lyp" => (:hyb_gga_xc_b3lyp,),
 )
 const SPINS = (:restricted, :polarized)
 const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
