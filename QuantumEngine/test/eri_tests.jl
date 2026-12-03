@@ -314,11 +314,18 @@ end
 # `==`: the kernels for all-s quartets and for shell pairs with l ≤ 1 repeat the arithmetic of the
 # general loop in the same order. Every ordered quartet of water/6-31G covers the 16 angular-momentum
 # combinations, each pair in both orientations. The 14-primitive s and p shells give p-p ket pairs of
-# 196 primitives, more than the workspace's ket blocks hold at once.
+# 196 primitives, more than the workspace's ket blocks hold at once. The density-fitting sides
+# (shell|shell and pair|shell, `_ShellSide`) reach the same kernels and are compared too.
 @testitem "eri: s and p kernels equal the general loop" setup = [Fixtures] begin
-    using QuantumEngine.Basis: Shell, BasisSet, ncart
-    using QuantumEngine.Integrals: MDEngine, pair_index, _PairSide, _md_block!, _md_block_general!
+    using QuantumEngine.Basis: Shell, BasisSet
+    using QuantumEngine.Integrals: MDEngine, pair_index, _PairSide, _ShellSide, _md_block!, _md_block_general!, _ncomp
     using StaticArrays: SVector
+    function same(ws, eng, bra, ket)
+        n1, n2 = _ncomp(bra), _ncomp(ket)
+        X = copy(_md_block!(ws, bra, ket, eng.thresholds, eng.boys)[1:n1, 1:n2])
+        Y = _md_block_general!(ws, bra, ket, eng.thresholds, eng.boys)[1:n1, 1:n2]
+        return X == Y && all(isfinite, X)
+    end
     function compare(bs)
         eng = MDEngine(bs)
         ws = eng.workspaces[1]
@@ -327,26 +334,31 @@ end
         side(a, b) = _PairSide(pd, pd.prim_range[pair_index(max(a, b), min(a, b))], shells[a].l, shells[b].l, a < b)
         seen = Set{NTuple{4, Int}}()
         bad = NTuple{4, Int}[]
+        ribad = NTuple{3, Int}[]
+        for a in eachindex(shells), b in eachindex(shells)
+            same(ws, eng, _ShellSide(shells[a]), _ShellSide(shells[b])) || push!(ribad, (a, b, 0))
+            for c in eachindex(shells)
+                same(ws, eng, side(a, b), _ShellSide(shells[c])) || push!(ribad, (a, b, c))
+            end
+        end
         for a in eachindex(shells), b in eachindex(shells), c in eachindex(shells), d in eachindex(shells)
-            bra, ket = side(a, b), side(c, d)
-            nab = ncart(shells[a].l) * ncart(shells[b].l)
-            ncd = ncart(shells[c].l) * ncart(shells[d].l)
-            X = copy(_md_block!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd])
-            Y = _md_block_general!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd]
-            (X == Y && all(isfinite, X)) || push!(bad, (a, b, c, d))
+            same(ws, eng, side(a, b), side(c, d)) || push!(bad, (a, b, c, d))
             push!(seen, (shells[a].l, shells[b].l, shells[c].l, shells[d].l))
         end
-        return bad, seen, length(ws.Ecd)
+        return bad, ribad, seen, length(ws.Ecd), pd
     end
-    bad, seen, _ = compare(build_basis(Fixtures.water(), "6-31g"))
+    bad, ribad, seen, _, _ = compare(build_basis(Fixtures.water(), "6-31g"))
     @test isempty(bad)
+    @test isempty(ribad)
     @test length(seen) == 16
     ex = [0.05 * 2.0^k for k in 0:13]
     co = fill(1 / 14, 14)
     A, B = SVector(0.0, 0.0, 0.0), SVector(0.3, -0.4, 1.2)
     shells = [Shell(A, 1, 0, ex, co, 0), Shell(A, 1, 1, ex, co, 1), Shell(B, 2, 1, ex, co, 4)]
-    bad, seen, len = compare(BasisSet(shells, 7, "t"))
+    bad, ribad, seen, len, pd = compare(BasisSet(shells, 7, "t"))
     @test isempty(bad)
+    @test isempty(ribad)
+    @test length(pd.prim_range[pair_index(2, 2)]) == 196
     @test length(seen) == 16
     @test 196 * 10 * 9 > len
 end
