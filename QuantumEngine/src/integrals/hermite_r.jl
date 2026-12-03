@@ -37,7 +37,8 @@ Write the Hermite Coulomb integrals `R^0_{tuv}(p, PC)` for `t + u + v ≤ L` int
 
 `F` is Boys scratch, filled by `boys(F, L, p * sum(abs2, PC))` (the order-`m` values in
 `F[m + 1]`); `boys` defaults to [`boys!`](@ref). The recursion starts from
-`R^m_{000} = (−2p)^m F_m` and runs `R^m_{t+1,u,v} = t R^{m+1}_{t−1,u,v} + X R^{m+1}_{tuv}` (and its
+`R^m_{000} = c_m F_m`, with `c_0 = 1` and `c_{m+1} = c_m · (−2p)` (the power `(−2p)^m` by
+repeated multiplication), and runs `R^m_{t+1,u,v} = t R^{m+1}_{t−1,u,v} + X R^{m+1}_{tuv}` (and its
 `u` and `v` forms) for `m` from `L` down to 0, with the table of order `m` at offset
 `hermite_R_length(L) − hermite_R_length(L − m)` of `R`, so order 0 comes first. The entries of `R`
 past slot `binomial(L + 3, 3)` hold the higher orders and are scratch.
@@ -60,11 +61,15 @@ function hermite_R!(
         throw(DimensionMismatch(@msg("integrals: Boys scratch has length $(length(F)), L = $(L) needs $(L + 1)")))
     boys(F, L, p * sum(abs2, PC))
     X, Y, Z = PC
+    c = one(T)
+    for m in 0:L
+        R[total - hermite_R_length(L - m) + 1] = c * F[m + 1]
+        c *= -2p
+    end
     for m in L:-1:0
         N = L - m
         o = total - hermite_R_length(N)        # 0-based start of order m
         q = total - hermite_R_length(N - 1)    # 0-based start of order m + 1
-        R[o + 1] = (-2p)^m * F[m + 1]
         for n in 1:N
             # Within level n the triples (t, ·, ·) form a segment of n − t + 1 slots starting at
             # (n − t)(n − t + 1) ÷ 2, and the segment of (t − 1, ·, ·) at level n − 1, and of
@@ -104,4 +109,38 @@ function hermite_R!(
         end
     end
     return R
+end
+
+# The order-0 Hermite Coulomb integrals of `hermite_R!` as a tuple, `R0[hermite_index(t, u, v)]`
+# for `t + u + v ≤ L`, from the Boys values `Fv[m + 1] = F_m` already computed at `α |PC|²` and
+# `PC = (X, Y, Z)`: the same recursion, operand order and powers `(−2α)^m` by repeated
+# multiplication, unrolled for the order `L`.
+@generated function _hermite_R0(Fv::AbstractVector{T}, ::Val{L}, α::T, X::T, Y::T, Z::T) where {T, L}
+    r(m, t, u, v) = Symbol("r_", m, "_", t, "_", u, "_", v)
+    stmts = Any[:(m2a = -2α), :(c_0 = one($T))]
+    for m in 1:L
+        push!(stmts, :($(Symbol("c_", m)) = $(Symbol("c_", m - 1)) * m2a))
+    end
+    for m in L:-1:0, n in 0:(L - m), t in n:-1:0, u in (n - t):-1:0
+        v = n - t - u
+        ex = if t > 0
+            t > 1 ? :($(t - 1) * $(r(m + 1, t - 2, u, v)) + X * $(r(m + 1, t - 1, u, v))) : :(X * $(r(m + 1, 0, u, v)))
+        elseif u > 0
+            u > 1 ? :(Y * $(r(m + 1, 0, u - 1, v)) + $(u - 1) * $(r(m + 1, 0, u - 2, v))) : :(Y * $(r(m + 1, 0, 0, v)))
+        elseif v > 0
+            v > 1 ? :(Z * $(r(m + 1, 0, 0, v - 1)) + $(v - 1) * $(r(m + 1, 0, 0, v - 2))) : :(Z * $(r(m + 1, 0, 0, 0)))
+        else
+            :($(Symbol("c_", m)) * Fv[$(m + 1)])
+        end
+        push!(stmts, :($(r(m, t, u, v)) = $ex))
+    end
+    out = Any[]
+    for n in 0:L, t in n:-1:0, u in (n - t):-1:0
+        push!(out, r(0, t, u, n - t - u))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(stmts...)
+        return ($(out...),)
+    end
 end
