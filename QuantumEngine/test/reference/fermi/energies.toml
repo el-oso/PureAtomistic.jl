@@ -1,0 +1,22 @@
+
+[case.h2_rhf_sto3g_1e10]
+difference = 2.5002222514558525e-13
+fermi_total_energy = -1.1167143251757499
+oracle_total_energy = -1.116714325176
+
+[case.water_rhf_631g]
+difference = 6.597119295292941e-9
+fermi_total_energy = -75.98397446572488
+oracle_total_energy = -75.983974472322
+
+[case.water_rhf_sto3g_1e10]
+difference = -6.886864412081195e-10
+fermi_total_energy = -74.96302316286669
+oracle_total_energy = -74.963023162178
+[meta]
+fermi_version = "0.5.0"
+gaussianbasis_version = "0.5.1"
+julia_version = "1.13.4"
+libcint_jll_version = "6.1.2+1"
+scf_e_conv = 1.0e-12
+scf_max_rms = 1.0e-10

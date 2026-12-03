@@ -6,14 +6,14 @@
     @test String(take!(out)) == "  Total Energy:      -76.301896228438 Hartree\n"
     log_heading(lg, "Final Results")
     @test String(take!(out)) == "\n╔═════════════════╗\n║  FINAL RESULTS  ║\n╚═════════════════╝\n\n"
-    # io/writer.rs:41: "[OPT] Step {:3}: E = {:17.10} |grad| = {:.3e}"; -1.1167593075 is 13
+    # io/writer.rs:56: "[OPT] Step {:3}: E = {:17.10} |grad| = {:.3e}"; -1.1167593075 is 13
     # characters, so {:17.10} pads it with 4 spaces after "E = ".
     report_optimization_step(lg, 3, -1.1167593075, 2.5e-4)
     @test String(take!(out)) == "[OPT] Step   3: E =     -1.1167593075 |grad| = 2.500e-4\n"
 end
 
 # The atom table of the water geometry against the `Initial Geometry (Bohr)` table of the captured
-# water PBE/6-31G log (engine/mod.rs:91-92), which has the same geometry: the header, the rule
+# water PBE/6-31G log (runners/mod.rs:364-365), which has the same geometry: the header, the rule
 # and the three rows.
 @testitem "oracle output lines: atom table" setup = [Fixtures, OracleHarness] begin
     using QuantumEngine.IO: Logger, print_atom_table

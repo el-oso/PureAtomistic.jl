@@ -17,11 +17,11 @@ struct MoldenShell{T}
     coefficients::Vector{T}
     function MoldenShell{T}(atom, l, exponents, coefficients) where {T}
         Base.require_one_based_indexing(exponents, coefficients)
-        0 <= l <= 4 || throw(ArgumentError(lazy"molden: shell with l = $(l) has no Molden label"))
-        atom >= 1 || throw(ArgumentError(lazy"molden: a shell's atom index is at least 1, got $(atom)"))
+        0 <= l <= 4 || throw(ArgumentError(@msg("molden: shell with l = $(l) has no Molden label")))
+        atom >= 1 || throw(ArgumentError(@msg("molden: a shell's atom index is at least 1, got $(atom)")))
         ne = length(exponents)
         nc = length(coefficients)
-        ne == nc || throw(ArgumentError(lazy"molden: $(ne) exponents but $(nc) coefficients"))
+        ne == nc || throw(ArgumentError(@msg("molden: $(ne) exponents but $(nc) coefficients")))
         ne >= 1 || throw(ArgumentError("molden: a shell has at least one primitive"))
         all(x -> isfinite(x) && x > 0, exponents) ||
             throw(ArgumentError("molden: shell exponents must be finite and positive"))
@@ -52,9 +52,9 @@ struct MoldenOrbitals{T}
         ne = length(energies)
         no = length(occupations)
         nc = size(coefficients, 2)
-        ne == no || throw(ArgumentError(lazy"molden: $(ne) energies but $(no) occupations"))
+        ne == no || throw(ArgumentError(@msg("molden: $(ne) energies but $(no) occupations")))
         ne == nc ||
-            throw(ArgumentError(lazy"molden: $(ne) energies but the coefficient matrix has $(nc) columns"))
+            throw(ArgumentError(@msg("molden: $(ne) energies but the coefficient matrix has $(nc) columns")))
         (all(isfinite, energies) && all(isfinite, occupations) && all(isfinite, coefficients)) ||
             throw(ArgumentError("molden: orbital energies, occupations and coefficients must be finite"))
         return new{T}(energies, occupations, coefficients)
@@ -97,16 +97,16 @@ struct MoldenData{T}
         isempty(atoms) && throw(ArgumentError("molden: the data has no atoms"))
         for i in eachindex(atoms)
             all(isfinite, atoms[i].position) ||
-                throw(ArgumentError(lazy"molden: atom $(i) has a non-finite position"))
+                throw(ArgumentError(@msg("molden: atom $(i) has a non-finite position")))
         end
         nat = length(atoms)
         prev = 0
         nao = 0
         for k in eachindex(shells)
             a = shells[k].atom
-            a <= nat || throw(ArgumentError(lazy"molden: shell $(k) is on atom $(a), but there are $(nat) atoms"))
+            a <= nat || throw(ArgumentError(@msg("molden: shell $(k) is on atom $(a), but there are $(nat) atoms")))
             a >= prev ||
-                throw(ArgumentError(lazy"molden: shells are ordered by atom; shell $(k) on atom $(a) follows atom $(prev)"))
+                throw(ArgumentError(@msg("molden: shells are ordered by atom; shell $(k) on atom $(a) follows atom $(prev)")))
             prev = a
             nao += _ncartesian(shells[k].l)
         end
@@ -128,7 +128,7 @@ _ncartesian(l::Int) = (l + 1) * (l + 2) ÷ 2
 function _check_rows(spin::String, orbitals::MoldenOrbitals, nao::Int)
     n = size(orbitals.coefficients, 1)
     n == nao ||
-        throw(ArgumentError(lazy"molden: the shells have $(nao) atomic orbitals but the $(spin) coefficients have $(n) rows"))
+        throw(ArgumentError(@msg("molden: the shells have $(nao) atomic orbitals but the $(spin) coefficients have $(n) rows")))
     return nothing
 end
 
@@ -310,16 +310,16 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
             name = SubString(line, nextind(line, 1), prevind(line, j))
             rest = strip(SubString(line, nextind(line, j)))
             s = _section(lowercase(name))
-            s === :unknown && throw(InputError(source, n, lazy"molden: unknown section [$(name)]"))
+            s === :unknown && throw(InputError(source, n, @msg("molden: unknown section [$(name)]")))
             if section === :start
                 s === :format || throw(InputError(source, n, "molden: the file starts with [Molden Format]"))
             else
                 s === :format && throw(InputError(source, n, "molden: the file starts with [Molden Format]"))
             end
-            s in seen && throw(InputError(source, n, lazy"molden: section [$(name)] is given twice"))
+            s in seen && throw(InputError(source, n, @msg("molden: section [$(name)] is given twice")))
             push!(seen, s)
             remaining > 0 && throw(
-                InputError(source, shell_line, lazy"molden: the shell declares $(length(exps) + remaining) primitives but has $(length(exps))")
+                InputError(source, shell_line, @msg("molden: the shell declares $(length(exps) + remaining) primitives but has $(length(exps))"))
             )
             if s === :atoms
                 u = lowercase(rest)
@@ -328,10 +328,10 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 elseif u in ("angs", "angstrom", "(angstrom)")
                     angstrom = true
                 else
-                    throw(InputError(source, n, lazy"molden: unknown [Atoms] unit $(repr(rest))"))
+                    throw(InputError(source, n, @msg("molden: unknown [Atoms] unit $(repr(rest))")))
                 end
             else
-                isempty(rest) || throw(InputError(source, n, lazy"molden: unexpected text after [$(name)]"))
+                isempty(rest) || throw(InputError(source, n, @msg("molden: unexpected text after [$(name)]")))
             end
             if s === :gto
                 :atoms in seen || throw(InputError(source, n, "molden: [GTO] comes after [Atoms]"))
@@ -357,7 +357,7 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 throw(InputError(source, n, "molden: expected <symbol> <index> <Z> <x> <y> <z>"))
             idx = _molden_int(source, n, tokens[2])
             idx == length(atoms) + 1 ||
-                throw(InputError(source, n, lazy"molden: atom index $(idx), expected $(length(atoms) + 1)"))
+                throw(InputError(source, n, @msg("molden: atom index $(idx), expected $(length(atoms) + 1)")))
             z = _molden_int(source, n, tokens[3])
             scale = angstrom ? ANGSTROM_TO_BOHR : 1.0
             p = SVector(
@@ -367,13 +367,13 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
             )
             a = _atom("molden: ", source, n, false, warnings, tokens[1], p)
             a.Z == z ||
-                throw(InputError(source, n, lazy"molden: atomic number $(z) does not match the symbol $(repr(a.symbol))"))
+                throw(InputError(source, n, @msg("molden: atomic number $(z) does not match the symbol $(repr(a.symbol))")))
             push!(atoms, a)
         elseif section === :gto
             if remaining > 0
                 length(tokens) == 2 || throw(InputError(source, n, "molden: expected an exponent and a coefficient"))
                 e = _molden_float(source, n, tokens[1])
-                e > 0 || throw(InputError(source, n, lazy"molden: expected a positive exponent, got $(repr(tokens[1]))"))
+                e > 0 || throw(InputError(source, n, @msg("molden: expected a positive exponent, got $(repr(tokens[1]))")))
                 push!(exps, e)
                 push!(coefs, _molden_float(source, n, tokens[2]))
                 remaining -= 1
@@ -387,19 +387,19 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 _molden_int(source, n, tokens[2]) == 0 ||
                     throw(InputError(source, n, "molden: an atom line of [GTO] is <atom> 0"))
                 1 <= a <= length(atoms) ||
-                    throw(InputError(source, n, lazy"molden: [GTO] names atom $(a), but there are $(length(atoms)) atoms"))
+                    throw(InputError(source, n, @msg("molden: [GTO] names atom $(a), but there are $(length(atoms)) atoms")))
                 a > gto_atom ||
-                    throw(InputError(source, n, lazy"molden: [GTO] atom $(a) follows atom $(gto_atom)"))
+                    throw(InputError(source, n, @msg("molden: [GTO] atom $(a) follows atom $(gto_atom)")))
                 gto_atom = a
             else
                 gto_atom > 0 || throw(InputError(source, n, "molden: a shell line comes after its <atom> 0 line"))
                 2 <= length(tokens) <= 3 || throw(InputError(source, n, "molden: expected <label> <nprim> [1.00]"))
                 shell_l = _shell_l(tokens[1])
-                shell_l < 0 && throw(InputError(source, n, lazy"molden: unknown shell label $(repr(tokens[1]))"))
+                shell_l < 0 && throw(InputError(source, n, @msg("molden: unknown shell label $(repr(tokens[1]))")))
                 remaining = _molden_int(source, n, tokens[2])
                 remaining >= 1 || throw(InputError(source, n, "molden: a shell has at least one primitive"))
                 length(tokens) == 3 && _molden_float(source, n, tokens[3]) != 1 &&
-                    throw(InputError(source, n, lazy"molden: shell scale factor $(repr(tokens[3])) is not 1"))
+                    throw(InputError(source, n, @msg("molden: shell scale factor $(repr(tokens[3])) is not 1")))
                 shell_line = n
             end
         else # section === :mo
@@ -408,7 +408,7 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 key = lowercase(strip(SubString(line, 1, prevind(line, eq))))
                 value = strip(SubString(line, nextind(line, eq)))
                 kind = key == "sym" ? 1 : key == "ene" ? 2 : key == "spin" ? 3 : key == "occup" ? 4 : 0
-                kind == 0 && throw(InputError(source, n, lazy"molden: unknown [MO] keyword $(repr(key))"))
+                kind == 0 && throw(InputError(source, n, @msg("molden: unknown [MO] keyword $(repr(key))")))
                 given = kind == 1 ? have_sym : kind == 2 ? have_ene : kind == 3 ? have_spin : have_occ
                 if open_orbital && (last_ao > 0 || given)
                     _record_orbital(source, orbital_line, is_beta ? beta : alpha, have_ene, have_occ, ene, occ, column)
@@ -430,7 +430,7 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 elseif kind == 3
                     have_spin = true
                     v = lowercase(value)
-                    v == "alpha" || v == "beta" || throw(InputError(source, n, lazy"molden: unknown spin $(repr(value))"))
+                    v == "alpha" || v == "beta" || throw(InputError(source, n, @msg("molden: unknown spin $(repr(value))")))
                     is_beta = v == "beta"
                 else
                     have_occ = true
@@ -442,9 +442,9 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
                 length(tokens) == 2 || throw(InputError(source, n, "molden: expected <ao> <coefficient>"))
                 ao = _molden_int(source, n, tokens[1])
                 1 <= ao <= nao ||
-                    throw(InputError(source, n, lazy"molden: atomic orbital $(ao) is outside 1:$(nao)"))
+                    throw(InputError(source, n, @msg("molden: atomic orbital $(ao) is outside 1:$(nao)")))
                 ao > last_ao ||
-                    throw(InputError(source, n, lazy"molden: atomic orbital $(ao) follows $(last_ao)"))
+                    throw(InputError(source, n, @msg("molden: atomic orbital $(ao) follows $(last_ao)")))
                 column[ao] = _molden_float(source, n, tokens[2])
                 last_ao = ao
             end
@@ -452,7 +452,7 @@ function read_molden(io::Base.IO; source::AbstractString = "<stream>")
     end
     section === :start && throw(InputError(source, 0, "molden: the file starts with [Molden Format]"))
     remaining > 0 && throw(
-        InputError(source, shell_line, lazy"molden: the shell declares $(length(exps) + remaining) primitives but has $(length(exps))")
+        InputError(source, shell_line, @msg("molden: the shell declares $(length(exps) + remaining) primitives but has $(length(exps))"))
     )
     open_orbital && _record_orbital(source, orbital_line, is_beta ? beta : alpha, have_ene, have_occ, ene, occ, column)
     isempty(atoms) && throw(InputError(source, 0, "molden: the file has no atoms"))
@@ -495,7 +495,7 @@ end
 
 function _molden_int(source::AbstractString, n::Int, t::AbstractString)
     x = is_decimal_int(t) ? tryparse(Int, t) : nothing
-    isnothing(x) && throw(InputError(source, n, lazy"molden: expected an integer, got $(repr(t))"))
+    isnothing(x) && throw(InputError(source, n, @msg("molden: expected an integer, got $(repr(t))")))
     return x
 end
 
@@ -503,7 +503,7 @@ end
 # decimal number.
 function _molden_float(source::AbstractString, n::Int, t::AbstractString)
     x = parse_coordinate(replace(t, 'D' => 'e', 'd' => 'e'))
-    isnothing(x) && throw(InputError(source, n, lazy"molden: expected a number, got $(repr(t))"))
-    isfinite(x) || throw(InputError(source, n, lazy"molden: expected a finite number, got $(repr(t))"))
+    isnothing(x) && throw(InputError(source, n, @msg("molden: expected a number, got $(repr(t))")))
+    isfinite(x) || throw(InputError(source, n, @msg("molden: expected a finite number, got $(repr(t))")))
     return x
 end

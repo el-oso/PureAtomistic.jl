@@ -1,19 +1,18 @@
 # The calls whose compiled specializations the StrictMode gates judge. `check.jl` includes this file
-# in a child process that loads only the package and YAML.jl (which loads the extension
-# `QuantumEngineYAMLExt`), so no test fixture adds a specialization of its
+# in a child process that loads only the package, so no test fixture adds a specialization of its
 # own; the items "test_calls sweep finds no unresolved call" and "every exemption is used and
 # reasoned" include it as well.
 using QuantumEngine
-using YAML
+using QuantumEngine.Errors: @msg
 using StaticArrays: SVector
 
-# Every error type and `InputWarning`, each built from a `String` and from a `LazyString` message,
+# Every error type and `InputWarning`, each built from a plain message and from an interpolated one,
 # rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
 # element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
 # electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
 # writer and the xyz, PDB and CIF readers of `IO`; then the formatters and the logger of `IO`; then
 # the Molden writer and reader of `IO`; then the input types and the word lookups of `Input`; then
-# the `.inp` parser; then the structured readers and the YAML extension; then `parse_input` on a
+# the `.inp` parser; then the structured readers; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
@@ -28,11 +27,11 @@ using StaticArrays: SVector
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
-    for msg in ("m", lazy"m $(1) $(:s) $(2.5) $('c') $(true) $(sub)")
+    for msg in ("m", @msg("m $(1) $(:s) $(2.5) $('c') $(true) $(sub)"))
         for e in (
                 InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
                 SCFNotConverged(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
-                FunctionalUnavailable(msg), NumericalError(msg),
+                FunctionalUnavailable(msg), NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
             )
             showerror(io, e)
         end
@@ -49,9 +48,8 @@ function run_workload()
     Units.nelements()
     # Real atoms and each ghost spelling, built from Float64 and Float32 positions, and a molecule
     # of each with the default keywords and with a charge and multiplicity. The symbols are
-    # `SubString`s, as a reader passes its tokens: their conversion to `String` is the allocation
-    # the exemption of `Atom` names. A real atom, one with a mass and a ghost are also built from
-    # `String` symbols, whose keyword body allocates nothing and is held to `:noalloc`.
+    # `SubString`s, as a reader passes its tokens. A real atom, one with a mass and a ghost are also
+    # built from `String` symbols.
     sym(s) = SubString(s, 1, ncodeunits(s))
     for T in (Float64, Float32)
         atoms = [
@@ -155,7 +153,7 @@ function run_workload()
     # each; and the word lists.
     In = QuantumEngine.Input
     m = In.MethodSpec(In.CASSCF, In.AutoReference, (4, 4), 0.0)
-    sv = In.SolvationSpec(; model = In.SMD, solvent = :dcm, epsilon = 9.0, custom_epsilon = true)
+    sv = In.SolvationSpec(; model = In.SMD, solvent = In.Solvent("dcm"), epsilon = 9.0, custom_epsilon = true)
     oniom = In.ONIOMSpec(m, In.method_word(["hf"]), [1, 2], nothing, 1)
     for inp in (
             In.InputFile(),
@@ -168,8 +166,33 @@ function run_workload()
         In.ParsedInput(inp, InputWarning[])
     end
     In.SolvationSpec()
+    # The solvent table: lookups on a `String` and a `SubString`, the record, the reader and the checks.
+    for w in ("Di-chloro_methane", "unknown")
+        In.solvent_index(w)
+        In.solvent_index(SubString(w, 1))
+    end
+    In.Solvent("water")
+    In.Solvent("water"; solvents = In.shipped_solvents())
+    In.accepted_solvents(In.shipped_solvents())
+    In.check_solvents(In.shipped_solvents())
+    In.parse_solvents("water,h2o 78.36\nmethanol 32.61 # c\n")
+    for bad in ("water", "water x", "Water 78.36", "water 1.0")
+        try
+            In.parse_solvents(bad)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    for f in (() -> In.Solvent("lava"), () -> In.Solvent(:x, 1.0), () -> In.SolventRow(String[], In.WATER))
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
     words = (
-        In.run_mode_word, In.solvation_word, In.solvent_word, In.vdw_kernel_word, In.tddft_method_word,
+        In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
         In.grid_word, In.irc_direction_word, In.compute_mode_word, In.diis_word, In.population_word,
         In.surface_word,
     )
@@ -395,8 +418,7 @@ function run_workload()
     end
     In.parse_structured(N(["geometry"], [N(N[atom("H", -0.7), atom("H", 0.7)])]); source = "w.json")
     # Structured input from a `Dict`: every value kind, through `parse_dict` in both modes and
-    # `node` with and without a source; each `node` error rendered; and the error of a YAML input
-    # read without YAML.jl.
+    # `node` with and without a source; and each `node` error rendered.
     h2 = Any[Dict{String, Any}("symbol" => "H", "position" => Any[0.0, 0, Int32(-1)]), Dict("symbol" => "H", "x" => 0.0f0, "y" => 0.0, "z" => 0.7)]
     d = Dict{String, Any}(
         "title" => SubString("xw", 2), "charge" => Int8(0), "zora" => false, "unit" => "bohr", "f12_model" => nothing,
@@ -413,9 +435,26 @@ function run_workload()
     parse_dict(Dict{String, Any}("unit" => "bohr", "geometry" => h2); source = "w.yaml")
     In.node(d)
     In.node(d; source = "w.yaml")
+    # Every concrete dictionary and vector type the reader tells apart, and each scalar type.
+    In.node(
+        Dict{String, Any}(
+            "n" => nothing, "m" => missing, "b" => true, "i8" => Int8(1), "i16" => Int16(1), "i32" => Int32(1),
+            "u8" => UInt8(1), "u16" => UInt16(1), "u32" => UInt32(1), "u64" => UInt64(1), "i128" => Int128(1),
+            "u128" => UInt128(1), "big" => big(1), "f16" => Float16(1), "f32" => 1.0f0, "ss" => SubString("xy", 2),
+            "vf" => [1.0], "vi" => [1], "vs" => ["a"], "vb" => [true], "vvf" => [[1.0]], "vva" => Vector{Any}[[1]],
+            "vd" => [Dict{String, Any}("k" => 1)], "vda" => [Dict{Any, Any}("k" => 1)],
+            "df" => Dict("k" => 1.0), "di" => Dict("k" => 1), "ds" => Dict("k" => "v"), "db" => Dict("k" => true),
+            "dia" => Dict{Any, Any}(SubString("kk", 1, 1) => 1), "id" => IdDict{Any, Any}("k" => 1),
+        ),
+    )
     for bad in (
             Dict{Any, Any}(1 => 2), Dict("a" => Dict(:k => 1)), Dict("a" => 'c'), Dict("a" => Int128(2)^70),
-            IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2),
+            IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2), Dict("a" => Dict(:k => 1.0)),
+            Dict("a" => Dict(:k => "v")), Dict("a" => Dict{Symbol, Any}(:k => 1)), Dict{Any, Any}(true => 1),
+            Dict{Any, Any}(1.5 => 1), Dict{Any, Any}('c' => 1), Dict{Any, Any}((1, 2) => 1), Dict{Any, Any}(SubString("ab", 1, 1) => 1, "a" => 2),
+            Dict("a" => big"1.5"), Dict("a" => (1, 2)), Dict("a" => Dict("k" => [1.0])), Dict("a" => view([1, 2], 1:1)),
+            Dict("a" => Dict("k" => 1)), Dict{String, Any}("a" => UInt64(2)^63), Dict{String, Any}("a" => big(2)^70),
+            Dict{String, Any}("a" => Any[UInt128(2)^70]), Dict("a" => Dict{Any, Any}(:k => 1)),
         )
         try
             In.node(bad)
@@ -424,30 +463,14 @@ function run_workload()
             showerror(io, e)
         end
     end
-    showerror(io, In._yaml_unavailable("w.yaml"))
-    # YAML text through the extension, in both modes and from a `String` and a `SubString`: a
-    # mapping, a document that is not a mapping (with and without the `.inp` hint, and after a byte
-    # order mark), an empty document, a parser error, a scanner error and a merge key.
-    yh2 = "unit: bohr\ngeometry:\n  - symbol: H\n    position: [0.0, 0.0, -0.7]\n  - symbol: H\n    position: [0.0, 0.0, 0.7]\n"
-    parse_yaml(yh2)
-    for text in (yh2, "charge 0\n", "\ufeffcharge 0\n", "- 1\n", "", "a: [1\n", "a: \"x\n", "b: &b {x: 1}\nc: {<<: *b}\n"), lenient in (false, true)
-        for t in (text, SubString(text))
-            try
-                parse_yaml(t; source = "w.yaml", lenient)
-            catch e
-                e isa InputError || rethrow()
-                showerror(io, e)
-            end
-        end
-    end
-    # Input files by extension: `.inp`, JSON, YAML and the molecule files, a multi-frame xyz in both
+    # Input files by extension: `.inp`, JSON, a YAML path (refused) and the molecule files, a multi-frame xyz in both
     # modes, an xyz frame of no atoms in both modes, a directory, and the format lookup on a
     # `SubString`.
     dir = mktempdir()
     files = (
         "w.inp" => "geometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n",
         "w.json" => json_text,
-        "w.yaml" => yh2,
+        "w.yaml" => "unit: bohr\n",
         "w.xyz" => "2\nh2\nH 0 0 0\nH 0 0 0.74\n",
         "f.xyz" => "1\na\nH 0 0 0\n1\nb\nH 0 0 1\n",
         "e.xyz" => "0\nempty\n",
@@ -465,7 +488,7 @@ function run_workload()
                 showerror(io, e)
             end
         end
-        name in ("f.xyz", "e.xyz") || parse_input(path)
+        name in ("f.xyz", "e.xyz", "w.yaml") || parse_input(path)
     end
     # A directory, which is rejected before it is read.
     sub = mkpath(joinpath(dir, "d.xyz"))
@@ -548,6 +571,8 @@ function run_workload()
     ecp = """[{"symbol": "br", "z_core": 28, "l_max": 1, "projectors": [
     {"l": 0, "primitives": [{"n": 2, "alpha": 2.85, "coeff": 14}]},
     {"l": 1, "primitives": [{"n": 2, "alpha": 1e400, "coeff": 8.6}]}]}]"""
+    QuantumEngine.IO.parse_json_value(ecp)
+    QuantumEngine.IO.parse_json_value(SubString(ecp, 1))
     B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")))
     B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")); source = "w.json")
     jpath = joinpath(gdir, "w.json")

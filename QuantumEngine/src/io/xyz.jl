@@ -76,7 +76,7 @@ function read_xyz(
         end
         length(atoms) < natoms && reject_or_warn(
             source, count_line, lenient, warnings, :xyz_count,
-            lazy"xyz: the frame declares $(natoms) atoms but has $(length(atoms))"
+            @msg("xyz: the frame declares $(natoms) atoms but has $(length(atoms))")
         )
         push!(frames, XYZFrame(atoms, comment))
     end
@@ -90,9 +90,9 @@ function _xyz_coordinate(
         source::AbstractString, n::Int, lenient::Bool, warnings::Vector{InputWarning}, t::SubString{String},
     )
     x = parse_coordinate(t)
-    isnothing(x) && throw(InputError(source, n, lazy"xyz: coordinate \"$(t)\" is not a number"))
+    isnothing(x) && throw(InputError(source, n, @msg("xyz: coordinate \"$(t)\" is not a number")))
     isfinite(x) || reject_or_warn(
-        source, n, lenient, warnings, :nonfinite, lazy"xyz: expected a finite number, got \"$(t)\""
+        source, n, lenient, warnings, :nonfinite, @msg("xyz: expected a finite number, got \"$(t)\"")
     )
     return x * ANGSTROM_TO_BOHR
 end

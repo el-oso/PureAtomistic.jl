@@ -9,6 +9,32 @@
 using QuantumEngine
 using QuantumEngine.IO: fmt_fixed
 
+# The text of a `LazyString`, written by each part's concrete type; any other part type rethrows
+# the exception being handled, so that the original error is shown.
+function _lazy_text(m::LazyString)::String
+    io = IOBuffer()
+    for p in m.parts
+        if p isa String
+            write(io, p)
+        elseif p isa SubString{String}
+            write(io, p)
+        elseif p isa Symbol
+            print(io, p)
+        elseif p isa Char
+            print(io, p)
+        elseif p isa Bool
+            print(io, p)
+        elseif p isa Int
+            print(io, p)
+        elseif p isa Float64
+            print(io, p)
+        else
+            rethrow()
+        end
+    end
+    return String(take!(io))
+end
+
 function (@main)(args::Vector{String})::Cint
     if length(args) != 1
         print(Core.stdout, "usage: qe_inspect <file.inp>\n")
@@ -36,11 +62,12 @@ function (@main)(args::Vector{String})::Cint
     catch e
         # An `ArgumentError` of the molecule is shown as an input error of the file: `showerror` of
         # an `ArgumentError` prints its abstract `msg` through a runtime dispatch, which does not
-        # trim, and an `InputError` prints a `String` or `LazyString` message part by part.
+        # trim; a `LazyString` message (thrown only by Base) is written part by part, because printing
+        # it does not trim either, and an `InputError` prints a `String` message.
         if e isa ArgumentError
             m = e.msg
             if m isa LazyString
-                e = InputError(path, 0, m)
+                e = InputError(path, 0, _lazy_text(m))
             elseif m isa String
                 e = InputError(path, 0, m)
             end

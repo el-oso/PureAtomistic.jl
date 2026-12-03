@@ -387,7 +387,7 @@ end
     @test_throws MethodError eri_shell_quartet!(zeros(Float32, 1, 1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
 end
 
-@testitem "jk: allocation-free" setup = [Fixtures, JKRef] begin
+@testitem "jk: allocation-free" tags = [:checks] setup = [Fixtures, JKRef] begin
     using QuantumEngine.Integrals: MDEngine, JKWorkspace, jk!, coulomb!, exchange!
     using StrictModeTest
     using Random: MersenneTwister

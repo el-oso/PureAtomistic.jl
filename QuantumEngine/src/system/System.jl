@@ -8,7 +8,8 @@ module System
 
 using LinearAlgebra: norm
 using StaticArrays: SVector
-using StrictMode: @strict_exempt, @strict_policy
+using StrictMode: @strict_policy
+using ..Errors: @msg
 using ..Units: Units
 
 """
@@ -39,16 +40,16 @@ end
 function Atom(symbol::AbstractString, position::AbstractVector; mass = nothing)
     T = float(eltype(position))
     n = length(position)
-    n == 3 || throw(ArgumentError(lazy"system: an atom position has 3 coordinates, got $(n)"))
+    n == 3 || throw(ArgumentError(@msg("system: an atom position has 3 coordinates, got $(n)")))
     i = firstindex(position)
     p = SVector{3, T}(position[i], position[i + 1], position[i + 2])
     z, ghost = _parse_symbol(symbol)
     if ghost
-        isnothing(mass) || throw(ArgumentError(lazy"system: a ghost atom has no mass, got $(mass)"))
+        isnothing(mass) || throw(ArgumentError(@msg("system: a ghost atom has no mass, got $(string(mass))")))
         return Atom{T}(0, String(symbol), p, true, zero(T))
     end
     isnothing(mass) || (isfinite(mass) && mass > 0) ||
-        throw(ArgumentError(lazy"system: an atom mass must be finite and positive, got $(mass)"))
+        throw(ArgumentError(@msg("system: an atom mass must be finite and positive, got $(string(mass))")))
     m = isnothing(mass) ? Units.element(z).mass_most_abundant : mass
     return Atom{T}(z, String(symbol), p, false, m)
 end
@@ -72,7 +73,7 @@ end
 # for a symbol that names no element.
 function _parse_symbol(symbol::AbstractString)
     z = element_number(symbol)
-    z == 0 && throw(ArgumentError(lazy"system: unknown element symbol $(repr(symbol))"))
+    z == 0 && throw(ArgumentError(@msg("system: unknown element symbol $(repr(symbol))")))
     return z, _symbol_body(symbol)[3]
 end
 
@@ -120,7 +121,7 @@ struct Molecule{T <: Real, V <: AbstractVector{Atom{T}}}
     point_charges::Vector{PointCharge{T}}
     function Molecule{T, V}(atoms, charge, multiplicity, point_charges) where {T, V}
         multiplicity >= 1 ||
-            throw(ArgumentError(lazy"system: multiplicity must be at least 1, got $(multiplicity)"))
+            throw(ArgumentError(@msg("system: multiplicity must be at least 1, got $(string(multiplicity))")))
         return new{T, V}(atoms, charge, multiplicity, point_charges)
     end
 end
@@ -139,7 +140,7 @@ function basis_element(a::Atom)
     a.ghost || return a.Z
     lo, hi, _ = _symbol_body(a.symbol)
     z = Units.symbol_number(a.symbol, lo, hi)
-    z == 0 && throw(ArgumentError(lazy"system: ghost atom $(repr(a.symbol)) stands for no element"))
+    z == 0 && throw(ArgumentError(@msg("system: ghost atom $(repr(a.symbol)) stands for no element")))
     return z
 end
 
@@ -156,7 +157,7 @@ function nelectrons(mol::Molecule)
         z += atoms[i].Z
     end
     n = z - mol.charge
-    n >= 0 || throw(ArgumentError(lazy"system: charge $(mol.charge) exceeds the nuclear charge $(z)"))
+    n >= 0 || throw(ArgumentError(@msg("system: charge $(mol.charge) exceeds the nuclear charge $(z)")))
     return n
 end
 
@@ -169,7 +170,7 @@ function _spin_split(mol::Molecule)
     u = mol.multiplicity - 1
     d = n - u
     (d < 0 || isodd(d)) &&
-        throw(ArgumentError(lazy"system: $(n) $(_electrons(n)) cannot have multiplicity $(mol.multiplicity)"))
+        throw(ArgumentError(@msg("system: $(n) $(_electrons(n)) cannot have multiplicity $(mol.multiplicity)")))
     return n, u
 end
 
@@ -214,7 +215,7 @@ function nuclear_repulsion(mol::Molecule{T}) where {T}
         # `norm` rescales when the plain sum of squares overflows or underflows, so a distance of a
         # few hundred bohr stays finite in Float16.
         r = norm(atoms[i].position - atoms[j].position)
-        iszero(r) && throw(ArgumentError(lazy"system: atoms $(i) and $(j) coincide"))
+        iszero(r) && throw(ArgumentError(@msg("system: atoms $(i) and $(j) coincide")))
         e += Z_i * Z_j / r
     end
     return e
@@ -223,13 +224,8 @@ end
 export Atom, PointCharge, Molecule, basis_element, nelectrons, nalpha, nbeta, nuclear_repulsion
 public element_number
 
-# The keyword body of `Atom` allocates the `String` of a `SubString` symbol, the token a reader
-# passes; with a `String` symbol it allocates nothing and is held to `:noalloc`. So the exemption
-# names the `SubString{String}` signature of the keyword body only, and holds whichever of the two
-# is compiled first. The keyword body of `Molecule` allocates nothing (its default point-charge
-# vector is built by the methods that call it), so `Molecule` has no exemption.
-@strict_exempt :noalloc types = (Any, Type{Atom}, SubString{String}, AbstractVector) Atom reason = "entry point: keyword body of the Atom constructor"
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

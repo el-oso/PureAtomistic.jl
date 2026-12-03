@@ -380,16 +380,16 @@ end
     s1, s2 = both("epsilon 4.0", "solvation pcm")
     @test s1 == s2 && (s1.model, s1.epsilon, s1.custom_epsilon) == (PCM, 4.0, false)
     s1, s2 = both("solvation smd", "solvent dcm")
-    @test s1 == s2 && (s1.model, s1.solvent, s1.custom_epsilon) == (SMD, :dcm, false)
+    @test s1 == s2 && (s1.model, s1.solvent, s1.custom_epsilon) == (SMD, Solvent("dcm"), false)
     s1, s2 = both("solvation smd\nsolvent dcm", "epsilon 9.0")
-    @test s1 == s2 && (s1.model, s1.solvent, s1.epsilon, s1.custom_epsilon) == (SMD, :dcm, 9.0, true)
+    @test s1 == s2 && (s1.model, s1.solvent, s1.epsilon, s1.custom_epsilon) == (SMD, Solvent("dcm"), 9.0, true)
     s1, s2 = both("pcm_radii 1.1", "solvation pcm")
     @test s1 == s2 && (s1.model, s1.radii_scaling) == (PCM, 1.1)
     s1, s2 = both("pcm_grid 194", "solvation smd")
     @test s1 == s2 && (s1.model, s1.grid_order) == (SMD, 194)
     # Without `solvation`, `solvent` gives SMD and `epsilon` alone gives PCM.
     s = InpText.parse("solvent Di-chloro_methane\n" * w).solvation
-    @test (s.model, s.solvent) == (SMD, :dcm)
+    @test (s.model, s.solvent) == (SMD, Solvent("dcm"))
     s = InpText.parse("dielectric 2.5\n" * w).solvation
     @test (s.model, s.epsilon, s.custom_epsilon) == (PCM, 2.5, false)
     s = InpText.parse("solvation true\n" * w).solvation
@@ -424,7 +424,7 @@ end
 
 @testitem "inp: type confusion" setup = [InpText, Fixtures] begin
     using QuantumEngine
-    msg = "`basis:` looks like YAML; .inp files use `keyword value` lines, and YAML input needs a .yaml or .yml extension"
+    msg = "`basis:` looks like YAML; .inp files use `keyword value` lines, and YAML is loaded by the caller and passed to `parse_dict`"
     @test_throws msg InpText.parse("basis: sto-3g\n" * InpText.water())
     @test_throws "input: t.inp:2: `-` looks like YAML" InpText.parse("geometry\n- symbol: H\nend\n")
     @test_throws "input: t.inp:4: `molecule:` looks like YAML" InpText.parse(Fixtures.oracle_input("molecules/h2_ccsd.inp"))
@@ -487,7 +487,7 @@ end
     @test inp.lattice[2, :] == [0.5, 6.0, 0.0]
     @test inp.pbc == (true, false, true)
     # The fragments block of an oracle test input, 0-based in the file.
-    inp = parse_inp(Fixtures.oracle_input("tests/stress_dimer_bsse.in"); source = "stress_dimer_bsse.in").input
+    inp = parse_inp(Fixtures.oracle_input("tests/fixtures/stress_dimer_bsse.in"); source = "stress_dimer_bsse.in").input
     @test inp.fragments == [[1, 2, 3], [4, 5, 6]]
     @test (inp.title, inp.run_mode, inp.method.kind, inp.basis, inp.dispersion) == ("H2O Dimer BSSE Stress Test", BSSE, B3LYP, "6-31g", true)
     @test InpText.parse(w * "fragments 0,1 ; 2\n").fragments == [[1, 2], [3]]

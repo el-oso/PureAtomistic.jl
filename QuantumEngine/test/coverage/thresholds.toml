@@ -16,6 +16,7 @@
 "src/input/inp.jl" = 1.00
 "src/input/json.jl" = 1.00
 "src/input/node.jl" = 1.00
+"src/input/solvents.jl" = 1.00
 "src/input/structured.jl" = 1.00
 "src/input/types.jl" = 1.00
 "src/input/vocabulary.jl" = 1.00
@@ -37,6 +38,7 @@
 "src/io/IO.jl" = 1.00
 "src/io/cif.jl" = 1.00
 "src/io/format.jl" = 1.00
+"src/io/json.jl" = 1.00
 "src/io/lines.jl" = 1.00
 "src/io/logger.jl" = 1.00
 "src/io/molden.jl" = 1.00

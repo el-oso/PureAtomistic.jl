@@ -3,11 +3,37 @@
 
 The error types of QuantumEngine and the record of a lenient-mode warning. Each `showerror` method
 prints the message after a prefix that names its kind (`input:`, `basis:`, `scf:`, …). Messages are
-stored as `LazyString`, so an interpolated `lazy"..."` message is not rendered until it is shown.
+`String`s built at the throw site; `@msg` builds an interpolated one.
 """
 module Errors
 
-using StrictMode: @strict_exempt, @strict_policy
+using StrictMode: @strict_policy
+
+# The text of one interpolated message part. A part of any other type is a `MethodError` when the
+# message is built. Each method is a single concrete call, so a message builds without boxing.
+_part(x::String) = x
+_part(x::SubString{String}) = String(x)
+_part(x::Symbol) = String(x)
+_part(x::Char) = String([x])
+_part(x::Bool) = x ? "true" : "false"
+_part(x::Integer) = string(x)
+_part(x::Float64) = string(x)
+
+"""
+    @msg("text \$(x) text")
+
+Build an error or warning message as a `String`. Each interpolated part goes through a method of
+`Errors._part`, defined for `String`, `SubString{String}`, `Symbol`, `Char`, `Bool`, any `Integer` and
+`Float64`; the printed text is that of ordinary interpolation. Write the call with parentheses, as
+a macro argument inside a call would otherwise take the arguments that follow it. A string with no
+interpolation is returned as it is.
+"""
+macro msg(ex)
+    ex isa String && return ex
+    (ex isa Expr && ex.head === :string) || throw(ArgumentError("@msg: expected a string literal"))
+    parts = Any[ex.args[i] isa String ? ex.args[i] : Expr(:call, GlobalRef(@__MODULE__, :_part), esc(ex.args[i])) for i in eachindex(ex.args)]
+    return Expr(:call, GlobalRef(Base, :string), parts...)
+end
 
 """
     QuantumEngineError <: Exception
@@ -26,8 +52,8 @@ structured input, or the file as a whole). Prints `input: <source>:<line>: <msg>
 struct InputError <: QuantumEngineError
     source::String
     line::Int
-    msg::LazyString
-    InputError(source::AbstractString, line::Integer, msg::AbstractString) = new(source, line, LazyString(msg))
+    msg::String
+    InputError(source::AbstractString, line::Integer, msg::AbstractString) = new(source, line, String(msg))
 end
 
 """
@@ -36,8 +62,8 @@ end
 A basis set cannot be read or has no shells for an element. Prints `basis: <msg>`.
 """
 struct BasisError <: QuantumEngineError
-    msg::LazyString
-    BasisError(msg::AbstractString) = new(LazyString(msg))
+    msg::String
+    BasisError(msg::AbstractString) = new(String(msg))
 end
 
 """
@@ -46,8 +72,8 @@ end
 A self-consistent field iteration did not converge. Prints `scf: <msg>`.
 """
 struct SCFNotConverged <: QuantumEngineError
-    msg::LazyString
-    SCFNotConverged(msg::AbstractString) = new(LazyString(msg))
+    msg::String
+    SCFNotConverged(msg::AbstractString) = new(String(msg))
 end
 
 """
@@ -56,8 +82,8 @@ end
 A geometry optimization did not converge or cannot continue. Prints `optimization: <msg>`.
 """
 struct OptimizationFailed <: QuantumEngineError
-    msg::LazyString
-    OptimizationFailed(msg::AbstractString) = new(LazyString(msg))
+    msg::String
+    OptimizationFailed(msg::AbstractString) = new(String(msg))
 end
 
 """
@@ -71,8 +97,8 @@ It is a different binding from TypeContracts' trait type of the same name.
 """
 struct NotImplemented <: QuantumEngineError
     section::String
-    msg::LazyString
-    NotImplemented(section::AbstractString, msg::AbstractString) = new(section, LazyString(msg))
+    msg::String
+    NotImplemented(section::AbstractString, msg::AbstractString) = new(section, String(msg))
 end
 
 """
@@ -81,8 +107,20 @@ end
 A requested exchange-correlation functional is not available. Prints `functional: <msg>`.
 """
 struct FunctionalUnavailable <: QuantumEngineError
-    msg::LazyString
-    FunctionalUnavailable(msg::AbstractString) = new(LazyString(msg))
+    msg::String
+    FunctionalUnavailable(msg::AbstractString) = new(String(msg))
+end
+
+"""
+    JSONSyntaxError(position, what)
+
+JSON text is invalid: `position` is the 1-based byte index of the first byte the reader cannot
+accept, and `what` says why. Prints `json: invalid JSON at byte position <position>: <what>`.
+"""
+struct JSONSyntaxError <: QuantumEngineError
+    position::Int
+    what::String
+    JSONSyntaxError(position::Integer, what::AbstractString) = new(position, what)
 end
 
 """
@@ -91,8 +129,8 @@ end
 A computation produced a non-finite or otherwise unusable value. Prints `numerical: <msg>`.
 """
 struct NumericalError <: QuantumEngineError
-    msg::LazyString
-    NumericalError(msg::AbstractString) = new(LazyString(msg))
+    msg::String
+    NumericalError(msg::AbstractString) = new(String(msg))
 end
 
 """
@@ -108,9 +146,9 @@ struct InputWarning
     source::String
     line::Int
     case::Symbol
-    msg::LazyString
+    msg::String
     InputWarning(source::AbstractString, line::Integer, case::Symbol, msg::AbstractString) =
-        new(source, line, case, LazyString(msg))
+        new(source, line, case, String(msg))
 end
 
 # `<source>:<line>: ` or, for line 0, `<source>: `.
@@ -124,62 +162,29 @@ function _write_location(io::Base.IO, source::String, line::Int)
     return nothing
 end
 
-# Prints a message one part at a time. Printing the `LazyString` itself materializes it through a
-# call on each part's runtime type, which neither type-infers nor trims; here each part is tested
-# against the types the messages interpolate (a `LazyString` part is the message a constructor
-# wrapped with `LazyString(msg)`) and printed with a call on that concrete type.
-# Reading a part of the abstract `parts` tuple boxes it, so the rendering functions are exempt
-# from `:noboxing`; they run only on the error path.
-function _print_message(io::Base.IO, m::LazyString)
-    parts = m.parts
-    for i in eachindex(parts)
-        p = parts[i]
-        if p isa String
-            write(io, p)
-        elseif p isa LazyString
-            _print_message(io, p)
-        elseif p isa SubString{String}
-            write(io, p)
-        elseif p isa Symbol
-            print(io, p)
-        elseif p isa Char
-            print(io, p)
-        elseif p isa Bool
-            print(io, p)
-        elseif p isa Int
-            print(io, p)
-        elseif p isa Float64
-            print(io, p)
-        else
-            throw(ArgumentError("errors: a message part is not a String, LazyString, SubString, Symbol, Char, Bool, Int or Float64"))
-        end
-    end
-    return nothing
-end
-
 # The methods below write one piece per call: a varargs `print(io, a, b, …)` boxes its arguments.
 function Base.showerror(io::Base.IO, e::InputError)
     write(io, "input: ")
     _write_location(io, e.source, e.line)
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
 function Base.showerror(io::Base.IO, e::BasisError)
     write(io, "basis: ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
 function Base.showerror(io::Base.IO, e::SCFNotConverged)
     write(io, "scf: ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
 function Base.showerror(io::Base.IO, e::OptimizationFailed)
     write(io, "optimization: ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
@@ -187,46 +192,43 @@ function Base.showerror(io::Base.IO, e::NotImplemented)
     write(io, "not implemented (")
     write(io, e.section)
     write(io, "): ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
 function Base.showerror(io::Base.IO, e::FunctionalUnavailable)
     write(io, "functional: ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
+    return nothing
+end
+
+function Base.showerror(io::Base.IO, e::JSONSyntaxError)
+    write(io, "json: invalid JSON at byte position ")
+    print(io, e.position)
+    write(io, ": ")
+    write(io, e.what)
     return nothing
 end
 
 function Base.showerror(io::Base.IO, e::NumericalError)
     write(io, "numerical: ")
-    _print_message(io, e.msg)
+    write(io, e.msg)
     return nothing
 end
 
 function Base.show(io::Base.IO, w::InputWarning)
     write(io, "input: ")
     _write_location(io, w.source, w.line)
-    _print_message(io, w.msg)
+    write(io, w.msg)
     return nothing
 end
 
-export QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
-    NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
+export @msg, QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
+    NotImplemented, FunctionalUnavailable, NumericalError, InputWarning, JSONSyntaxError
 
-@strict_exempt :noalloc :noboxing showerror reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
-@strict_exempt :noalloc :noboxing types = (Base.IO, InputWarning) show reason = "entry point: renders a LazyString message, whose parts are an abstract Tuple"
-@strict_exempt :noalloc _write_location reason = "entry point: writes the location of the `showerror` and `show` messages"
-@strict_exempt :noalloc :noboxing _print_message reason = "entry point: renders the LazyString message for showerror and show"
-@strict_exempt :noalloc InputError reason = "entry point: error constructor"
-@strict_exempt :noalloc BasisError reason = "entry point: error constructor"
-@strict_exempt :noalloc SCFNotConverged reason = "entry point: error constructor"
-@strict_exempt :noalloc OptimizationFailed reason = "entry point: error constructor"
-@strict_exempt :noalloc NotImplemented reason = "entry point: error constructor"
-@strict_exempt :noalloc FunctionalUnavailable reason = "entry point: error constructor"
-@strict_exempt :noalloc NumericalError reason = "entry point: error constructor"
-@strict_exempt :noalloc InputWarning reason = "entry point: warning constructor"
 
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

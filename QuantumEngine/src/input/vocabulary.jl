@@ -12,32 +12,6 @@ function _word_eq(w::AbstractString, t::String)
     return true
 end
 
-_solvent_skip(c::UInt8) = c == UInt8('-') || c == UInt8('_') || c == UInt8(' ')
-
-# Whether `w` spells the table word `t` without regard to ASCII case once the bytes `-`, `_` and
-# space are skipped on both sides.
-function _solvent_eq(w::AbstractString, t::String)
-    nw = ncodeunits(w)
-    nt = ncodeunits(t)
-    i = _solvent_next(w, 1)
-    j = _solvent_next(t, 1)
-    while i <= nw && j <= nt
-        ascii_lowercase(codeunit(w, i)) == ascii_lowercase(codeunit(t, j)) || return false
-        i = _solvent_next(w, i + 1)
-        j = _solvent_next(t, j + 1)
-    end
-    return i > nw && j > nt
-end
-
-# The first code unit of `s` at or after `i` that is not skipped, or `ncodeunits(s) + 1`.
-function _solvent_next(s::AbstractString, i::Int)
-    n = ncodeunits(s)
-    while i <= n && _solvent_skip(codeunit(s, i))
-        i += 1
-    end
-    return i
-end
-
 # The value of the first pair of `table` whose word `w` spells, or `nothing`.
 function _lookup(w::AbstractString, table::Tuple)
     for (t, v) in table
@@ -106,29 +80,6 @@ const SOLVATION_WORDS = (
     ("pcm", PCM), ("true", PCM), ("smd", SMD), ("none", NoSolvation), ("false", NoSolvation),
 )
 
-# Each solvent is named by the first of its words.
-const SOLVENT_WORDS = (
-    ("water", :water), ("h2o", :water),
-    ("acetonitrile", :acetonitrile), ("mecn", :acetonitrile), ("ch3cn", :acetonitrile),
-    ("methanol", :methanol), ("meoh", :methanol), ("ch3oh", :methanol),
-    ("ethanol", :ethanol), ("etoh", :ethanol),
-    ("dmso", :dmso), ("dimethylsulfoxide", :dmso),
-    ("chloroform", :chloroform), ("chcl3", :chloroform),
-    ("dcm", :dcm), ("dichloromethane", :dcm), ("ch2cl2", :dcm),
-    ("toluene", :toluene), ("phme", :toluene),
-    ("benzene", :benzene), ("phh", :benzene),
-    ("thf", :thf), ("tetrahydrofuran", :thf),
-    ("hexane", :hexane), ("nhexane", :hexane),
-    ("cyclohexane", :cyclohexane),
-    ("acetone", :acetone),
-    ("dmf", :dmf), ("dimethylformamide", :dmf),
-    ("carbontetrachloride", :carbontetrachloride), ("ccl4", :carbontetrachloride),
-    ("diethylether", :diethylether), ("ether", :diethylether), ("et2o", :diethylether),
-    ("dioxane", :dioxane), ("14dioxane", :dioxane),
-    ("nitrobenzene", :nitrobenzene),
-    ("pyridine", :pyridine),
-)
-
 const VDW_KERNEL_WORDS = (
     ("d2", D2), ("grimme-d2", D2), ("d3", D3), ("grimme-d3", D3), ("d3bj", D3BJ),
     ("b97x-d", B97X_D_DISP), ("vv10", VV10), ("nl-vdw", VV10),
@@ -163,7 +114,6 @@ const SURFACE_WORDS = (("vdw", VdwSurface), ("sas", SASSurface), ("smd", SMDSurf
 const ACCEPTED_RUN_MODES = collect(map(first, RUN_MODE_WORDS))
 const ACCEPTED_METHODS = [collect(map(first, METHOD_WORDS)); collect(map(first, LIBXC_WORDS)); "casscf(e,o)"]
 const ACCEPTED_SOLVATION_MODELS = collect(map(first, SOLVATION_WORDS))
-const ACCEPTED_SOLVENTS = collect(map(first, SOLVENT_WORDS))
 const ACCEPTED_VDW_KERNELS = collect(map(first, VDW_KERNEL_WORDS))
 const ACCEPTED_TDDFT_METHODS = collect(map(first, TDDFT_METHOD_WORDS))
 const ACCEPTED_GRIDS = collect(map(first, GRID_WORDS))
@@ -188,21 +138,6 @@ The solvation model `w` names: `pcm` and `true` are `PCM`, `smd` is `SMD`, `none
 are `NoSolvation`; `nothing` for any other word.
 """
 solvation_word(w::AbstractString) = _lookup(w, SOLVATION_WORDS)
-
-"""
-    solvent_word(w::AbstractString) -> Union{Nothing,Symbol}
-
-The solvent `w` names, as the `Symbol` of its first word in `accepted_solvents()`, or `nothing`.
-The comparison ignores ASCII case and the characters `-`, `_` and space, so `Di-chloro_methane`
-is `:dcm`.
-"""
-function solvent_word(w::AbstractString)
-    for (t, v) in SOLVENT_WORDS
-        _solvent_eq(w, t) && return v
-    end
-    return nothing
-end
-
 """
     vdw_kernel_word(w::AbstractString) -> Union{Nothing,VdwKernel}
 
@@ -378,14 +313,6 @@ The words [`solvation_word`](@ref) accepts. The same vector is returned on every
 be modified.
 """
 accepted_solvation_models() = ACCEPTED_SOLVATION_MODELS
-
-"""
-    accepted_solvents() -> Vector{String}
-
-The solvent words [`solvent_word`](@ref) accepts, as spelled in its table. The same vector is
-returned on every call; it must not be modified.
-"""
-accepted_solvents() = ACCEPTED_SOLVENTS
 
 """
     accepted_vdw_kernels() -> Vector{String}
