@@ -373,7 +373,7 @@ end
     g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
     x = (r..., g...)
     s = _seed_scales(f, Val(K), r, g)
-    K <= _LYP_MEASURED_ORDER && return _lyp_derive_polarized(f, Val(K), x, s)
+    K < _LYP_FINITE_ORDER && return _lyp_derive_polarized(f, Val(K), x, s)
     return _lyp_finite_derivatives(f, Val(K), Val(2), Val(3), x, s)
 end
 
@@ -385,34 +385,43 @@ end
     return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
 end
 
-# Restricted derivatives: those of `AbstractGGA` up to `_LYP_MEASURED_ORDER`, and above it the
+# Restricted derivatives: those of `AbstractGGA` below `_LYP_FINITE_ORDER`, and from it on the
 # entries of `_lyp_finite_derivatives`.
 @inline function _derivatives_at(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K}
     R = _result_type(f, ρ, σ)
     x = (convert(R, ρ), convert(R, σ))
     s = _seed_scales(f, k, x...)
-    K <= _LYP_MEASURED_ORDER && return _derive(f, k, Val(1), Val(1), x, s)
+    K < _LYP_FINITE_ORDER && return _derive(f, k, Val(1), Val(1), x, s)
     return _lyp_finite_derivatives(f, k, Val(1), Val(1), x, s)
 end
 
-# The derivatives at the seeds `s`, polarized (`nρ` = 2, `nσ` = 3) or restricted (1, 1). Above
-# `_LYP_MEASURED_ORDER`, `_lyp_finite_derivatives` evaluates them inlined at the default seeds, and
+# The derivatives at the seeds `s`, polarized (`nρ` = 2, `nσ` = 3) or restricted (1, 1). From
+# `_LYP_FINITE_ORDER` on, `_lyp_finite_derivatives` evaluates them inlined at the default seeds, and
 # called at the second seeds, which are formed only at points with a non-finite entry.
 @inline _lyp_derive(f::LYPCorrelation, k::Val, ::Val{2}, ::Val{3}, x, s) = _lyp_derive_polarized(f, k, x, s)
 @inline _lyp_derive(f::LYPCorrelation, k::Val, ::Val{1}, ::Val{1}, x, s) = _derive(f, k, Val(1), Val(1), x, s)
 @noinline _lyp_derive_called(f::LYPCorrelation, k::Val, nρ::Val, nσ::Val, x, s) = _lyp_derive(f, k, nρ, nσ, x, s)
 
-# The highest order whose domain limits `_lyp_c_s2_max` are measured; above it the order-10
-# limits apply.
-const _LYP_MEASURED_ORDER = 10
+# The lowest order at which an entry of first order in σ can overflow in its conversion while its
+# value is finite. `derivatives` forms the entry ∂^α∂_σ e (α a multi-index in the densities) as
+# c·Π_ρ·(1/s_σ), with c its coefficient and Π_ρ the density factors j/s_n, applied first; the
+# partial product c·Π_ρ equals the entry times the σ seed s_σ. With s_σ ≥ |σ| (`_sigma_seed`) it is
+# at least as large as σ·∂^α∂_σ e, the σ part of the density derivative ∂^α e, one order lower. The
+# σ parts of ∂^α e may each exceed floatmax where ∂^α e does not: with σ_αβ = −√σ_αα·√σ_ββ they
+# cancel. In Float64 at order 4, at (n_α, n_β) = (9.5367431640625e-7, 1e-6),
+# σ = (7.058318925817854e291, −7.51913407432727e291, 8.010034375311026e291) (s² just below
+# s²_max(Float64, 4)), two entries of v4rho3sigma (exact 2.7e16) have the partial product 2.0e308
+# and are +Inf. Measured over every power of 2^(1/2) of the total density from 2^−46 to n_max, five
+# splits, s² = (1 − 2^−10)·s²_max and the σ_αβ of the tests (`sigma_ab_variants`), the largest
+# partial product |∂^α∂_σ e|·s_σ of the exact entries is 2^1032 at order 4 and at most 2^850 at
+# orders 1 to 3, where s²_max is 2^756 or less; in Float32, 2^116 at order 1, above which Float32
+# is evaluated in Float64 (`_float32_max_order`).
+const _LYP_FINITE_ORDER = 4
 
-# Above `_LYP_MEASURED_ORDER`, the entries of first order in σ. `derivatives` forms the entry
-# ∂^α∂_σ e (α a multi-index in the densities) as c·Π_ρ·(1/s_σ), with c its coefficient and Π_ρ the
-# density factors j/s_n, applied first; the partial product c·Π_ρ equals the entry times the σ seed
-# s_σ. With s_σ ≥ |σ| (`_sigma_seed`) it is at least as large as σ·∂^α∂_σ e, the σ part of the
-# density derivative ∂^α e, one order lower, which may exceed floatmax at the limits of order 10:
-# at n = 1e-6, σ = 7.900298020365633e252 (s² = s²_max(Float64, 10)) v10rho10 is +Inf at order 10
-# and the partial product of v11rho10sigma (exact 3.2e61) is 2.5e314, so the entry is +Inf.
+# From `_LYP_FINITE_ORDER` on, the entries of first order in σ. Above order 10 the limits of order
+# 10 apply (`_lyp_c_s2_max`), and the partial products reach past floatmax at the σ of those limits
+# as well: at n = 1e-6, σ = 7.900298020365633e252 (s² = s²_max(Float64, 10)) v10rho10 is +Inf at
+# order 10 and the partial product of v11rho10sigma (exact 3.2e61) is 2.5e314.
 #
 # The derivatives are therefore formed twice: at the seeds `s` (d), and at the seeds with each σ
 # seed s_σ = m·2^E, m ∈ [1, 2), replaced by m (`_lyp_unit_sigma_seeds`, u). e is affine in σ and no
@@ -460,11 +469,12 @@ end
 # `_coefficients_low` falls with w (its condition w ≥ L is left out); Δ > 0 needs c·n^(−1/3) > D_X,
 # n < (c/D_X)³, and below twice that the test is `_lyp_band_raised`. Outside that band, one
 # division and no root.
-@inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k) | _lyp_plain_default(S, k)
-# Above `_LYP_MEASURED_ORDER` the default path is `_derivatives_at` itself.
+# From `_LYP_FINITE_ORDER` on the default path is `_derivatives_at` itself, and no point is tested.
+@inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val{K}) where {S, K} =
+    (K < _LYP_FINITE_ORDER) & (_lyp_may_split(S, k) | _lyp_plain_default(S, k))
 @inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K} =
-    K <= _LYP_MEASURED_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
-# In Float32 and Float64 up to `_LYP_MEASURED_ORDER` the default path, restricted and polarized, has
+    K < _LYP_FINITE_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
+# In Float32 and Float64 below `_LYP_FINITE_ORDER` the default path, restricted and polarized, has
 # neither the deficit of `_lyp_exponential` nor the σ seed of `_lyp_sigma_seed`, and `_seeds_raised`
 # is true below n_d = 2·(c/D_X)³ (9.5e-11 in Float64, 4.2e-7 in Float32) at the total density n of
 # the raised channels. At n ≥ n_d, c·n^(−1/3) is at most 2^(−1/3)·D_X, so Δ = 0; and the σ seed of
@@ -474,14 +484,14 @@ end
 # −log(3ab/72) = 8.2), and is −104 at n_d in Float64 and −12.5 in Float32. Both seeds and the
 # energy are then those of `_derivatives_at`.
 @inline _lyp_plain_default(::Type, ::Val) = false
-@inline _lyp_plain_default(::Type{<:Union{Float32, Float64}}, ::Val{K}) where {K} = K <= _LYP_MEASURED_ORDER
+@inline _lyp_plain_default(::Type{<:Union{Float32, Float64}}, ::Val{K}) where {K} = K < _LYP_FINITE_ORDER
 @inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ::R, σ::R) where {R} = @invoke _seed_scales(f::AbstractGGA, k::Val, ρ::R, σ::R)
 @inline function _default_seed_scales(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
     t = convert(R, f.thresholds.density)
     return @invoke _seed_scales(f::AbstractGGA, k::Val, (max(ρ[1], t), max(ρ[2], t))::NTuple{2, R}, σ::NTuple{3, R})
 end
 @inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K} =
-    K <= _LYP_MEASURED_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
+    K < _LYP_FINITE_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
 @inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real)
     R = _result_type(f, ρ, σ)
     n = max(convert(R, ρ), convert(R, f.thresholds.density))
@@ -596,9 +606,10 @@ where the measured limit lies between two such powers, the lower one is taken. A
 Float64 at orders 0 to 3 the σ terms dominate e at densities from 1e-10 to 1e-9, where e^(−cm)
 (cm from 546 to 253) amplifies the rounding of cm by cm and the error exceeds the bound: first at
 2^456 ((n_α, n_β) = (2.5e-10, 2.5e-10)), 2^448 (the same), 2^442 (n = 5e-10) and 2^760
-((1e-10, 0)). At orders 4 to 10 in Float64 the first failing points have
-a finite series whose conversion to derivatives (`derivatives`) gives an output that is not finite;
-in Float32 the product of a σ component with the series W of `_lyp_exponential` overflows. Float32
+((1e-10, 0)). At orders 4 to 10 in Float64 the limit is the s² of the first scan point whose finite
+series gives, in its conversion to derivatives (`derivatives`) at the seeds of `_seed_scales`, an
+output that is not finite; inside the limit `_lyp_finite_derivatives` (`_LYP_FINITE_ORDER`) forms
+an entry of first order in σ again where that conversion overflows. In Float32 the product of a σ component with the series W of `_lyp_exponential` overflows. Float32
 above `_float32_max_order` is evaluated in Float64. Orders above 10 are not measured and take the
 order-10 value.
 """
