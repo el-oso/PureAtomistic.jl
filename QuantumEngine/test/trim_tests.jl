@@ -376,5 +376,13 @@
         QuantumEngine.Integrals.ri_coulomb!(Matrix{Float32}, Ctx32, Matrix{Float32}),
         QuantumEngine.Integrals.ri_exchange!(Matrix{Float64}, Ctx64, Matrix{Float64}),
         QuantumEngine.Integrals.ri_exchange!(Matrix{Float32}, Ctx32, Matrix{Float32}),
+        # The MO transforms of `Integrals` in Float64 and Float32: (ia|jb) and (ij|ab) on the engine and the
+        # density-fitted MO tensor on a context.
+        QuantumEngine.Integrals.mo_eri_ovov(MDEngine{Float64, typeof(boys!)}, Matrix{Float64}, Matrix{Float64}),
+        QuantumEngine.Integrals.mo_eri_ovov(MDEngine{Float32, typeof(boys!)}, Matrix{Float32}, Matrix{Float32}),
+        QuantumEngine.Integrals.mo_eri_oovv(MDEngine{Float64, typeof(boys!)}, Matrix{Float64}, Matrix{Float64}),
+        QuantumEngine.Integrals.mo_eri_oovv(MDEngine{Float32, typeof(boys!)}, Matrix{Float32}, Matrix{Float32}),
+        QuantumEngine.Integrals.ri_mo_tensor(Ctx64, Matrix{Float64}, Matrix{Float64}),
+        QuantumEngine.Integrals.ri_mo_tensor(Ctx32, Matrix{Float32}, Matrix{Float32}),
     )
 end

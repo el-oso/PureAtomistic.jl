@@ -417,6 +417,15 @@ QuantumEngine.Integrals.ri_coulomb!
 QuantumEngine.Integrals.ri_exchange!
 ```
 
+The molecular-orbital transforms: the four-index integrals `(ia|jb)` and `(ij|ab)` of an ERI engine
+and the density-fitted three-index tensor of a density-fitting context.
+
+```@docs
+QuantumEngine.Integrals.mo_eri_ovov
+QuantumEngine.Integrals.mo_eri_oovv
+QuantumEngine.Integrals.ri_mo_tensor
+```
+
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 
 ```@docs
