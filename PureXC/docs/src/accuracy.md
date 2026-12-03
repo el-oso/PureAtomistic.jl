@@ -96,7 +96,8 @@ exactly the grid rows ζ = ±(1 − eps):
 ## Bounds of the main suite
 
 The main suite compares every functional with its exact BigFloat function at orders 0 to 10, at
-sweeps of densities, spin splits and reduced gradients up to the domain limits. The bounds are in
+sweeps of densities, spin splits and reduced gradients up to the domain limits (orders 4 to 10 in
+the items tagged `:sweep`, which run with `PUREXC_SWEEP=1`, as in CI). The bounds are in
 eps of the result type: for the LDA relative to the largest entry of each output, for the PBE
 functionals per entry against the scale of its order. Where a row lists a measurement, it is the
 largest error that `PureXC/test/scans/point_bounds.jl` measures over every point it covers. The

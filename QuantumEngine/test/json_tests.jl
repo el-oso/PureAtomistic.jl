@@ -1,6 +1,6 @@
 # Structured input: the `Node` tree, the schema walker `parse_structured` and the JSON reader. Each
 # item builds its tree with the `Node` constructors (through `nd`), so the items test the walker
-# that JSON text and every `AbstractDict` reach. The oracle (`quantum_engine` at 4a78a1d) reads
+# that JSON text and every `AbstractDict` reach. The oracle (`quantum_engine` at be9ed6b) reads
 # structured input in `parse_yaml_string` (`src/input/parser.rs:677-1076`); each lenient value
 # below is the one it takes.
 
@@ -117,10 +117,10 @@ end
     @test_throws "input: a.json: scf.max_iterations: the integer 12345678901234567890 is outside the Int64 range" json_node(
         "{\"scf\": {\"max_iterations\": 12345678901234567890}}"; source = "a.json",
     )
-    # Beyond the Float64 range JSON.jl reads a BigFloat, and Rust's f64 parser, which the oracle uses, ±Inf.
+    # Beyond the Float64 range the value is ±Inf, as Rust's f64 parser, which the oracle uses, reads it.
     @test json_node("[1e400, -1e400]").items[1].f == Inf
     @test json_node("[1e400, -1e400]").items[2].f == -Inf
-    # Below the Float64 range JSON.jl reads 0.0, as Rust's f64 parser does.
+    # Below the Float64 range the value is 0.0, as Rust's f64 parser reads it.
     @test json_node("1e-400").f === 0.0
 end
 
@@ -246,7 +246,7 @@ end
 
 @testitem "json: yaml_unknown_solvent" setup = [Structured] begin
     using QuantumEngine.Input: parse_structured
-    using QuantumEngine.Input: SMD
+    using QuantumEngine.Input: SMD, Solvent
     using .Structured: nd, strict, lenient, cases
     @test_throws "input: t.json: unknown value `lava` for `solvation.solvent`; accepted: water" strict(
         "solvation" => nd("model" => "smd", "solvent" => "lava"),
@@ -254,7 +254,7 @@ end
     p = lenient("solvation" => nd("model" => "smd", "solvent" => "lava"))
     @test cases(p) == [:yaml_unknown_solvent]
     @test p.input.solvation.model == SMD
-    @test p.input.solvation.solvent === :water
+    @test p.input.solvation.solvent === Solvent("water")
 end
 
 @testitem "json: yaml_unknown_surface" setup = [Structured] begin
@@ -532,7 +532,7 @@ end
     @test i.pbc == (false, false, false) && i.kpoints == (2, 2, 2) && i.kpath == ["L"]
     @test i.use_dmft && i.dmft_u == [HubbardU("Fe", 4.0)] && i.dmft_j == [HubbardU("Fe", 0.9)]
     s = i.solvation
-    @test (s.model, s.solvent, s.grid_order, s.probe_radius) == (SMD, :dcm, 302, 0.5 * ANGSTROM_TO_BOHR)
+    @test (s.model, s.solvent, s.grid_order, s.probe_radius) == (SMD, Solvent("dcm"), 302, 0.5 * ANGSTROM_TO_BOHR)
     @test i.tddft_method == SpinFlip
     @test i.use_f12 && i.f12_gamma == 0.7 && i.f12_model == "F12c"
     @test (i.irc_step_size, i.irc_max_points, i.irc_direction) == (0.2, 40, Backward)
@@ -597,7 +597,7 @@ end
         (("solvation" => nd("model" => "cosmo")), "unknown value `cosmo` for `solvation.model`; accepted: pcm, smd", i -> i.solvation.model, NoSolvation, [:yaml_unknown_value]),
         (("solvation" => nd("model" => 1, "pcm" => true)), "solvation: give one of", i -> i.solvation.model, PCM, [:yaml_both_keys, :yaml_wrong_type]),
         (("solvation" => nd("model" => "smd", "epsilon" => 4.0)), "solvation.epsilon: unknown key; accepted keys: model, pcm, smd, solvent", i -> i.solvation.epsilon, 78.39, [:yaml_unknown_key]),
-        (("solvation" => nd("model" => "pcm", "solvent" => "water")), "solvation.solvent: unknown key; accepted keys: model, pcm, smd, epsilon", i -> i.solvation.solvent, :water, [:yaml_unknown_key]),
+        (("solvation" => nd("model" => "pcm", "solvent" => "water")), "solvation.solvent: unknown key; accepted keys: model, pcm, smd, epsilon", i -> i.solvation.solvent, Solvent("water"), [:yaml_unknown_key]),
         (("solvation" => nd("pcm" => false, "foo" => 1)), "solvation.foo: unknown key; accepted keys: model, pcm, smd, solvent, grid_order, probe_radius, epsilon", i -> i.solvation.model, NoSolvation, [:yaml_unknown_key]),
         (("oniom" => 1,), "oniom: expected a map, got an integer", i -> isnothing(i.oniom), false, [:yaml_wrong_type]),
         (("oniom" => nd("model_atoms" => [0, "x"])), "oniom.model_atoms[2]: expected an integer, got a string", i -> i.oniom.model_atoms, [1], [:yaml_wrong_type]),
@@ -656,11 +656,9 @@ end
     end
 end
 
-# The JSON front end (`json_node`, `parse_json`) is exempt from the StrictMode guarantees because
-# JSON.jl returns its values as `Any`; the walker it calls is not. `parse_structured` on a tree
-# built from `Node` constructors is type-stable and boxes nothing in both modes; `parse_json`
-# failing the same check shows that the check judges the call.
-@testitem "json: parse_structured passes the StrictMode checks" begin
+# `parse_structured` on a tree built from `Node` constructors, and `parse_json` on text, are
+# type-stable and box nothing in both modes.
+@testitem "json: parse_json passes the StrictMode checks" tags = [:checks] begin
     using QuantumEngine, StrictMode, StrictModeTest
     using QuantumEngine.Input: Node, parse_structured
     StrictMode.assert_enabled()
@@ -674,7 +672,10 @@ end
             @test (test_signatures([sig]; guarantees = (g,)); true)
         end
     end
-    @test_throws StrictMode.StrictViolation test_signatures(
-        [(Core.kwcall, (NamedTuple{(:source,), Tuple{String}}, typeof(parse_json), String))]; guarantees = (:typestable,),
-    )
+    for kw in (NamedTuple{(:source,), Tuple{String}}, NamedTuple{(:source, :lenient), Tuple{String, Bool}})
+        sig = (Core.kwcall, (kw, typeof(parse_json), String))
+        for g in (:typestable, :noboxing)
+            @test (test_signatures([sig]; guarantees = (g,)); true)
+        end
+    end
 end

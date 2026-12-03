@@ -118,7 +118,7 @@ end
     end
 end
 
-@testitem "boys: allocation-free" begin
+@testitem "boys: allocation-free" tags = [:checks] begin
     using StrictModeTest
     F64 = zeros(17)
     F32 = zeros(Float32, 17)

@@ -65,11 +65,11 @@ function _atom(
         m = e.msg
         m isa String || rethrow()
         body = chopprefix(m, "system: ")
-        throw(InputError(source, line, lazy"$(fmt)$(body)"))
+        throw(InputError(source, line, @msg("$(fmt)$(body)")))
     end
     if z == 0
         reject_or_warn(
-            source, line, lenient, warnings, :unknown_element, lazy"$(fmt)unknown element symbol $(repr(symbol))"
+            source, line, lenient, warnings, :unknown_element, @msg("$(fmt)unknown element symbol $(repr(symbol))")
         )
         return Atom{Float64}(1, String(symbol), position, false, element(1).mass_most_abundant)
     end

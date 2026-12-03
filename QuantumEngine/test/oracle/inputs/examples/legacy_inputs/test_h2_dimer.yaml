@@ -1,0 +1,14 @@
+# H2 Dimer (Stacked) - Dispersion Test
+title H2 Dimer Stacked
+charge 0
+multiplicity 1
+basis sto-3g
+method pbe
+dispersion true
+
+geometry angstrom
+  H   0.0   0.0   0.0
+  H   0.0   0.0   0.74
+  H   4.0   0.0   0.0
+  H   4.0   0.0   0.74
+end

@@ -1,15 +1,20 @@
-# The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the juliac entry
-# prints; the element lookups by symbol and by atomic number; and the atom and molecule
-# constructors, the element-number lookup, the electron counts and the nuclear repulsion in Float64
-# and Float32; and the xyz writer and the xyz, PDB and CIF readers, through their default and their
-# full keyword calls, with the line helpers they share. The constructors are validated through the functions
-# `new_atom` and `new_molecule`: the verifier builds no entry point for a call whose callee is a
-# `UnionAll` type (`unresolved ccallable for Tuple{UnionAll, ...}`).
-@testitem "TrimCheck: error rendering, element lookup, System and molecule files" tags = [:checks] begin
+# The entry points the juliac entry calls, validated in one `@validate` block: TrimCheck starts one
+# worker process per block, and that start-up, not the number of calls, dominates its run time.
+# Each call is still validated and reported on its own.
+#
+# Constructors are validated through functions (`new_atom`, `new_molecule`, `new_shell`, ...): the
+# verifier builds no entry point for a call whose callee is a `UnionAll` type
+# (`unresolved ccallable for Tuple{UnionAll, ...}`). Keyword calls are validated through functions
+# that pass the keywords (`*_kw`).
+@testitem "TrimCheck: entry points of the juliac entry" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
             using QuantumEngine
+            using QuantumEngine.Input
+            using QuantumEngine.Input: SolventRow, Node, parse_structured
+            using QuantumEngine.IO: MoldenShell, MoldenOrbitals, MoldenData
+            using QuantumEngine: Atom, Molecule
             new_atom(symbol, position) = Atom(symbol, position)
             new_atom_mass(symbol, position, mass) = Atom(symbol, position; mass)
             new_molecule(atoms) = Molecule(atoms)
@@ -17,7 +22,66 @@
             read_pdb_kw(io, source, lenient, warnings) = read_pdb(io; source, lenient, warnings)
             read_cif_kw(io, source, lenient, warnings) = read_cif(io; source, lenient, warnings)
             write_xyz_kw(io, atoms, comment) = write_xyz(io, atoms; comment)
+            fmt_exp_kw(x, prec, width) = QuantumEngine.IO.fmt_exp(x, prec; width)
+            new_shell(atom, l, e, c) = MoldenShell(atom, l, e, c)
+            new_orbitals(e, o, c) = MoldenOrbitals(e, o, c)
+            new_data(title, atoms, shells, alpha, beta) = MoldenData(title, atoms, shells, alpha, beta)
+            read_molden_kw(io, source) = QuantumEngine.IO.read_molden(io; source)
+            new_input() = InputFile()
+            new_solvation() = SolvationSpec()
+            new_parsed(inp, warnings) = ParsedInput(inp, warnings)
+            const SS = SubString{String}
+            const VS = SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true}
+            const VSS = SubArray{SS, 1, Vector{SS}, Tuple{UnitRange{Int}}, true}
+            parse_inp_kw(text, source, lenient) = parse_inp(text; source, lenient)
+            parse_structured_src(root, source) = parse_structured(root; source)
+            parse_structured_kw(root, source, lenient) = parse_structured(root; source, lenient)
+            parse_json_kw(text, source, lenient) = parse_json(text; source, lenient)
+            new_node(x) = Node(x)
+            new_map(keys, items) = Node(keys, items)
+            parse_gbs_kw(io, source) = QuantumEngine.Basis.parse_gbs(io; source)
+            search_paths_kw(env, exe_dir) = QuantumEngine.Basis.basis_search_paths(; env, exe_dir)
+            locate_kw(name, paths) = QuantumEngine.Basis.locate_basis_file(name; paths)
+            build_kw(mol, name, paths) = QuantumEngine.build_basis(mol, name; paths)
+            build_f32(mol, name, paths) = QuantumEngine.build_basis(mol, name, Float32; paths)
+            using QuantumEngine.Integrals: ShellPairData, OneElectronWorkspace, MDEngine, ERIWorkspace,
+                IntegralThresholds, JKWorkspace, PackedERI, RIContext, jk!, boys!, dipole, angular_momentum,
+                esp_matrix
+            using StaticArrays: SVector
+            new_pairs(bs) = ShellPairData(bs)
+            new_pairs_kw(bs, deriv_order) = ShellPairData(bs; deriv_order)
+            new_ws(bs) = OneElectronWorkspace(bs)
+            new_ws_kw(bs, boys::F) where {F} = OneElectronWorkspace(bs; boys)
+            new_ws_threaded(bs) = OneElectronWorkspace(bs; nworkers = 4)
+            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
+            const WS64 = OneElectronWorkspace{Float64, typeof(boys!)}
+            const WS32 = OneElectronWorkspace{Float32, typeof(boys!)}
+            dip_o(bs, o) = dipole(bs; origin = o)
+            ang(bs, o) = angular_momentum(bs; origin = o)
+            esp_kw(bs, r, boys::F) where {F} = esp_matrix(bs, r; boys)
+            new_engine(bs) = MDEngine(bs)
+            new_thresholds() = IntegralThresholds{Float64}()
+            new_jk_ws(eng) = JKWorkspace(eng)
+            new_jk_ws_threaded(eng) = JKWorkspace(eng; nworkers = 4)
+            jk_no_K(J, K, ws, eng, P) = jk!(J, K, ws, eng, P; want_K = false)
+            const Eng = MDEngine{Float64, typeof(boys!)}
+            const JKW = JKWorkspace{Float64, Eng}
+            const M1 = Tuple{Matrix{Float64}}
+            const M2 = NTuple{2, Matrix{Float64}}
+            new_store(eng) = PackedERI(eng; memory_limit_bytes = 10^7)
+            packed_no_K(J, K, store, P) = jk!(J, K, store, P; want_K = false)
+            const Store = PackedERI{Float64}
+            new_ctx(bs, aux) = RIContext(bs, aux)
+            new_ctx_kw(bs, aux) = RIContext(bs, aux; memory_limit_bytes = 0, max_occupied = 4, nworkers = 2, boys = boys!)
+            metric_kw(aux) = QuantumEngine.Integrals.two_center(aux; boys = boys!)
+            const Ctx64 = RIContext{Float64, MDEngine{Float64, typeof(boys!)}}
+            const Ctx32 = RIContext{Float32, MDEngine{Float32, typeof(boys!)}}
         end,
+        # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
+        # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
+        # molecule constructors, the element-number lookup, the electron counts and the nuclear
+        # repulsion in Float64 and Float32; and the xyz writer and the xyz, PDB and CIF readers,
+        # through their default and their full keyword calls, with the line helpers they share.
         Base.showerror(IOBuffer, InputError),
         Base.showerror(IOBuffer, BasisError),
         Base.showerror(IOBuffer, SCFNotConverged),
@@ -25,6 +89,7 @@
         Base.showerror(IOBuffer, NotImplemented),
         Base.showerror(IOBuffer, FunctionalUnavailable),
         Base.showerror(IOBuffer, NumericalError),
+        Base.showerror(IOBuffer, QuantumEngine.Errors.JSONSyntaxError),
         Base.show(IOBuffer, InputWarning),
         QuantumEngine.element(String),
         QuantumEngine.element(Int),
@@ -60,19 +125,8 @@
         write_xyz_kw(IOBuffer, Vector{Atom{Float32}}, String),
         QuantumEngine.IO.input_line(String, Int),
         QuantumEngine.IO.reject_or_warn(String, Int, Bool, Vector{InputWarning}, Symbol, String),
-    )
-end
-
-# The formatters, in Float64 and Float32, and the logger's line writer and two of its fixed output
-# lines, on a logger that writes to an `IOBuffer` with no log file. `fmt_exp` with a width is
-# validated through `fmt_exp_kw`.
-@testitem "TrimCheck: formatters and logger" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            fmt_exp_kw(x, prec, width) = QuantumEngine.IO.fmt_exp(x, prec; width)
-        end,
+        # The formatters, in Float64 and Float32, and the logger's line writer and two of its fixed
+        # output lines, on a logger that writes to an `IOBuffer` with no log file.
         QuantumEngine.IO.fmt_fixed(Float64, Int, Int),
         QuantumEngine.IO.fmt_fixed(Float32, Int, Int),
         QuantumEngine.IO.fmt_exp(Float64, Int),
@@ -81,23 +135,8 @@ end
         QuantumEngine.IO.print_total_energy(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, Float64),
         QuantumEngine.IO.report_optimization_step(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, Int, Float64, Float64),
         QuantumEngine.IO.log_print(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, QuantumEngine.IO.Verbosity, String),
-    )
-end
-
-# The Molden writer on Float64 and Float32 data and the reader through its default and its keyword
-# call, with the data-type constructors they use. The constructors are validated through functions
-# (`new_shell`, `new_orbitals`, `new_data`), for the reason given above.
-@testitem "TrimCheck: Molden files" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.IO: MoldenShell, MoldenOrbitals, MoldenData
-            new_shell(atom, l, e, c) = MoldenShell(atom, l, e, c)
-            new_orbitals(e, o, c) = MoldenOrbitals(e, o, c)
-            new_data(title, atoms, shells, alpha, beta) = MoldenData(title, atoms, shells, alpha, beta)
-            read_molden_kw(io, source) = QuantumEngine.IO.read_molden(io; source)
-        end,
+        # The Molden writer on Float64 and Float32 data and the reader through its default and its
+        # keyword call, with the data-type constructors they use.
         new_shell(Int, Int, Vector{Float64}, Vector{Float64}),
         new_shell(Int, Int, Vector{Float32}, Vector{Float32}),
         new_orbitals(Vector{Float64}, Vector{Float64}, Matrix{Float64}),
@@ -109,25 +148,9 @@ end
         QuantumEngine.IO.write_molden(IOBuffer, MoldenData{Float32}),
         QuantumEngine.IO.read_molden(IOBuffer),
         read_molden_kw(IOBuffer, String),
-    )
-end
-
-# The word lookups of `Input` on `String` and `SubString{String}` words, `method_word` on vectors
-# and views of both, the word lists, the input types' default constructors and `use_fock_damping`.
-# The constructors are validated through functions, for the reason given above.
-@testitem "TrimCheck: input types and words" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Input
-            new_input() = InputFile()
-            new_solvation() = SolvationSpec()
-            new_parsed(inp, warnings) = ParsedInput(inp, warnings)
-            const SS = SubString{String}
-            const VS = SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true}
-            const VSS = SubArray{SS, 1, Vector{SS}, Tuple{UnitRange{Int}}, true}
-        end,
+        # The word lookups of `Input` on `String` and `SubString{String}` words, `method_word` on
+        # vectors and views of both, the word lists, the input types' default constructors and
+        # `use_fock_damping`.
         new_input(),
         new_solvation(),
         new_parsed(InputFile, Vector{InputWarning}),
@@ -136,8 +159,6 @@ end
         QuantumEngine.Input.run_mode_word(SS),
         QuantumEngine.Input.solvation_word(String),
         QuantumEngine.Input.solvation_word(SS),
-        QuantumEngine.Input.solvent_word(String),
-        QuantumEngine.Input.solvent_word(SS),
         QuantumEngine.Input.vdw_kernel_word(String),
         QuantumEngine.Input.vdw_kernel_word(SS),
         QuantumEngine.Input.tddft_method_word(String),
@@ -161,7 +182,11 @@ end
         QuantumEngine.Input.accepted_run_modes(),
         QuantumEngine.Input.accepted_methods(),
         QuantumEngine.Input.accepted_solvation_models(),
+        QuantumEngine.Input.solvent_index(String, Vector{SolventRow}),
+        QuantumEngine.Input.solvent_index(SS, Vector{SolventRow}),
+        QuantumEngine.Input.shipped_solvents(),
         QuantumEngine.Input.accepted_solvents(),
+        QuantumEngine.Input.accepted_solvents(Vector{SolventRow}),
         QuantumEngine.Input.accepted_vdw_kernels(),
         QuantumEngine.Input.accepted_tddft_methods(),
         QuantumEngine.Input.accepted_grids(),
@@ -170,23 +195,13 @@ end
         QuantumEngine.Input.accepted_diis_methods(),
         QuantumEngine.Input.accepted_populations(),
         QuantumEngine.Input.accepted_surfaces(),
-    )
-end
-
-# The `.inp` parser through its default and its keyword call on `String` and `SubString{String}`
-# text, the molecule of its result and the keyword list: the calls the juliac entry makes. Of
-# `parse_input`, the format lookup and the paths of an `.inp` file and of a molecule file are
-# validated; `parse_input` itself is not trim-safe, because its JSON branch calls JSON.jl's reader.
-@testitem "TrimCheck: .inp parser" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            parse_inp_kw(text, source, lenient) = parse_inp(text; source, lenient)
-        end,
+        # The `.inp` parser through its default and its keyword call on `String` and
+        # `SubString{String}` text, the molecule of its result and the keyword list: the calls the
+        # juliac entry makes. Of `parse_input`, the format lookup and the paths of an `.inp` file
+        # and of a molecule file are validated.
         QuantumEngine.Input.input_format(String),
         QuantumEngine.Input.input_format(SubString{String}),
-        QuantumEngine.Input._inp_file(String, Bool),
+        QuantumEngine.Input._inp_file(String, Bool, Vector{SolventRow}),
         QuantumEngine.Input._molecule_input(QuantumEngine.Input.InputFormat, String, String, Bool),
         QuantumEngine.parse_inp(String),
         QuantumEngine.parse_inp(SubString{String}),
@@ -194,28 +209,13 @@ end
         parse_inp_kw(SubString{String}, String, Bool),
         QuantumEngine.molecule(InputFile),
         QuantumEngine.Input.accepted_keywords(),
-    )
-end
-
-# The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
-# constructors. The constructors are validated through functions, for the reason given above.
-# json_node is not trim-safe: JSON.jl's reader has unresolved calls under TrimCheck; the trimmed entry reads .inp only.
-# Neither are node and parse_dict on a `Dict{String, Any}`, whose values are `Any`: TrimCheck rejects both.
-# parse_ecp_json and read_ecp_json fail TrimCheck, as json_node does, which reads JSON through the
-# same JSON.jl reader; they are not on the trimmed path.
-@testitem "TrimCheck: structured input" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Input: Node, parse_structured
-            parse_structured_src(root, source) = parse_structured(root; source)
-            parse_structured_kw(root, source, lenient) = parse_structured(root; source, lenient)
-            new_node(x) = Node(x)
-            new_map(keys, items) = Node(keys, items)
-        end,
+        # The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
+        # constructors. Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose
+        # values are `Any`; TrimCheck rejects them. StrictMode judges them (`test/strict`).
         parse_structured_src(Node, String),
         parse_structured_kw(Node, String, Bool),
+        QuantumEngine.Input.json_node(String),
+        parse_json_kw(String, String, Bool),
         new_node(Nothing),
         new_node(Bool),
         new_node(Int),
@@ -223,17 +223,14 @@ end
         new_node(String),
         new_node(Vector{Node}),
         new_map(Vector{String}, Vector{Node}),
-    )
-end
-
-# The shell geometry helpers of `Basis` in Float64 and Float32, the AO range of a shell and the
-# shell pairs of a basis set.
-@testitem "TrimCheck: basis geometry" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-        end,
+        # The JSON scanner on `String` and `SubString{String}` text, and the ECP JSON readers built
+        # on it.
+        QuantumEngine.IO.parse_json_value(String),
+        QuantumEngine.IO.parse_json_value(SubString{String}),
+        QuantumEngine.Basis.parse_ecp_json(IOBuffer),
+        QuantumEngine.Basis.read_ecp_json(String),
+        # The shell geometry helpers of `Basis` in Float64 and Float32, the AO range of a shell and
+        # the shell pairs of a basis set.
         QuantumEngine.Basis.ncart(Int),
         QuantumEngine.Basis.cartesian_component(Int, Int),
         QuantumEngine.Basis.primitive_norm(Float64, Int, Int, Int),
@@ -244,34 +241,13 @@ end
         QuantumEngine.Basis.ao_range(QuantumEngine.Basis.Shell{Float32}),
         QuantumEngine.Basis.shell_pairs(QuantumEngine.Basis.BasisSet{Float64}),
         QuantumEngine.Basis.shell_pairs(QuantumEngine.Basis.BasisSet{Float32}),
-    )
-end
-
-# The `.gbs` reader on an `IOBuffer` and on an `IOStream`, through its keyword call, and the element
-# lookup of a basis file by path.
-@testitem "TrimCheck: gbs reader" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            parse_gbs_kw(io, source) = QuantumEngine.Basis.parse_gbs(io; source)
-        end,
+        # The `.gbs` reader on an `IOBuffer` and on an `IOStream`, through its keyword call, and the
+        # element lookup of a basis file by path.
         parse_gbs_kw(IOBuffer, String),
         parse_gbs_kw(IOStream, String),
         QuantumEngine.Basis.read_element_basis(String, String),
-    )
-end
-
-# The basis names on `String` names, the search path through its default and its keyword call, and
-# the file lookup through its default and its keyword call.
-@testitem "TrimCheck: basis names and search path" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            search_paths_kw(env, exe_dir) = QuantumEngine.Basis.basis_search_paths(; env, exe_dir)
-            locate_kw(name, paths) = QuantumEngine.Basis.locate_basis_file(name; paths)
-        end,
+        # The basis names on `String` names, the search path through its default and its keyword
+        # call, and the file lookup through its default and its keyword call.
         QuantumEngine.Basis.normalize_basis_name(String),
         QuantumEngine.Basis.candidate_stems(String),
         QuantumEngine.Basis.basis_search_paths(),
@@ -279,66 +255,23 @@ end
         search_paths_kw(Dict{String, String}, Nothing),
         QuantumEngine.Basis.locate_basis_file(String),
         locate_kw(String, Vector{String}),
-    )
-end
-
-# The molecular basis through its default method and keyword call in Float64, and the typed method
-# in Float32 through its keyword call.
-@testitem "TrimCheck: build_basis" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine: Atom, Molecule
-            build_kw(mol, name, paths) = QuantumEngine.build_basis(mol, name; paths)
-            build_f32(mol, name, paths) = QuantumEngine.build_basis(mol, name, Float32; paths)
-        end,
+        # The molecular basis through its default method and keyword call in Float64, and the typed
+        # method in Float32 through its keyword call.
         QuantumEngine.build_basis(Molecule{Float64, Vector{Atom{Float64}}}, String),
         build_kw(Molecule{Float64, Vector{Atom{Float64}}}, String, Vector{String}),
         build_f32(Molecule{Float64, Vector{Atom{Float64}}}, String, Vector{String}),
-    )
-end
-
-# The Boys function in Float64 and Float32.
-@testitem "TrimCheck: Boys function" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-        end,
+        # The Boys function of `Integrals` in Float64 and Float32.
         QuantumEngine.boys!(Vector{Float64}, Int, Float64),
         QuantumEngine.boys!(Vector{Float32}, Int, Float32),
         QuantumEngine.boys(Int, Float64),
         QuantumEngine.boys(Int, Float32),
-    )
-end
-
-# erf and erfc of `Integrals.Special` in Float64 and Float32.
-@testitem "TrimCheck: erf and erfc" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-        end,
+        # erf and erfc of `Integrals.Special` in Float64 and Float32.
         QuantumEngine.Integrals.Special.erf(Float64),
         QuantumEngine.Integrals.Special.erf(Float32),
         QuantumEngine.Integrals.Special.erfc(Float64),
         QuantumEngine.Integrals.Special.erfc(Float32),
-    )
-end
-
-# The Hermite coefficients and the shell-pair data of `Integrals` in Float64 and Float32, through
-# the default and the keyword call. The constructor is validated through functions (`new_pairs`,
-# `new_pairs_kw`), for the reason given above.
-@testitem "TrimCheck: Hermite coefficients and shell-pair data" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: ShellPairData
-            new_pairs(bs) = ShellPairData(bs)
-            new_pairs_kw(bs, deriv_order) = ShellPairData(bs; deriv_order)
-        end,
+        # The Hermite coefficients and the shell-pair data of `Integrals` in Float64 and Float32,
+        # through the default and the keyword call.
         QuantumEngine.Integrals.hermite_E!(Array{Float64, 3}, Int, Int, Float64, Float64, Float64),
         QuantumEngine.Integrals.hermite_E!(Array{Float64, 3}, Int, Int, Float64, Float64, Float64, Float64),
         QuantumEngine.Integrals.hermite_E!(Array{Float32, 3}, Int, Int, Float32, Float32, Float32),
@@ -348,18 +281,8 @@ end
         new_pairs(BasisSet{Float32}),
         new_pairs_kw(BasisSet{Float64}, Int),
         new_pairs_kw(BasisSet{Float32}, Int),
-    )
-end
-
-# The Hermite Coulomb table of `Integrals` in Float64 and Float32, with the default and an explicit
-# Boys function, and its index and length.
-@testitem "TrimCheck: Hermite Coulomb table" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using StaticArrays: SVector
-        end,
+        # The Hermite Coulomb table of `Integrals` in Float64 and Float32, with the default and an explicit
+        # Boys function, and its index and length.
         QuantumEngine.Integrals.hermite_R!(Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}),
         QuantumEngine.Integrals.hermite_R!(
             Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}, typeof(QuantumEngine.Integrals.boys!)
@@ -370,28 +293,10 @@ end
         ),
         QuantumEngine.Integrals.hermite_index(Int, Int, Int),
         QuantumEngine.Integrals.hermite_R_length(Int),
-    )
-end
-
-# The one-electron workspace, serial and threaded, and `close`; the workspace and allocating forms
-# of the overlap, kinetic and nuclear-attraction matrices; and the core Hamiltonian of `Integrals`
-# in Float64 and Float32. The constructor is validated through functions (`new_ws`, `new_ws_kw`,
-# `new_ws_threaded`), for the reason given above; `new_ws_kw` types its Boys function `F` so that
-# it compiles for `typeof(boys!)`, not `Function`.
-@testitem "TrimCheck: one-electron integrals" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine: Atom, Molecule
-            using QuantumEngine.Integrals: OneElectronWorkspace, boys!
-            new_ws(bs) = OneElectronWorkspace(bs)
-            new_ws_kw(bs, boys::F) where {F} = OneElectronWorkspace(bs; boys)
-            new_ws_threaded(bs) = OneElectronWorkspace(bs; nworkers = 4)
-            const Mol = Molecule{Float64, Vector{Atom{Float64}}}
-            const WS64 = OneElectronWorkspace{Float64, typeof(boys!)}
-            const WS32 = OneElectronWorkspace{Float32, typeof(boys!)}
-        end,
+        # The one-electron workspace, serial and threaded, and `close`; the workspace and allocating
+        # forms of the overlap, kinetic and nuclear-attraction matrices; and the core Hamiltonian of
+        # `Integrals` in Float64 and Float32. `new_ws_kw` types its Boys function `F` so that it compiles
+        # for `typeof(boys!)`, not `Function`.
         new_ws(BasisSet{Float64}),
         new_ws(BasisSet{Float32}),
         new_ws_kw(BasisSet{Float64}, typeof(boys!)),
@@ -414,23 +319,8 @@ end
         QuantumEngine.Integrals.nuclear_attraction(BasisSet{Float32}, Mol),
         QuantumEngine.Integrals.core_hamiltonian(BasisSet{Float64}, Mol),
         QuantumEngine.Integrals.core_hamiltonian(BasisSet{Float32}, Mol),
-    )
-end
-
-# The dipole, angular-momentum and ESP matrices of `Integrals` in Float64 and Float32. The keyword
-# calls are validated through functions (`dip_o`, `ang`, `esp_kw`), for the reason given above;
-# `esp_kw` types its Boys function `F` so that it compiles for `typeof(boys!)`, not `Function`.
-@testitem "TrimCheck: property integrals" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: dipole, angular_momentum, esp_matrix, boys!
-            using StaticArrays: SVector
-            dip_o(bs, o) = dipole(bs; origin = o)
-            ang(bs, o) = angular_momentum(bs; origin = o)
-            esp_kw(bs, r, boys::F) where {F} = esp_matrix(bs, r; boys)
-        end,
+        # The dipole, angular-momentum and ESP matrices of `Integrals` in Float64 and Float32. `esp_kw`
+        # types its Boys function `F` so that it compiles for `typeof(boys!)`, not `Function`.
         QuantumEngine.Integrals.dipole(BasisSet{Float64}),
         QuantumEngine.Integrals.dipole(BasisSet{Float32}),
         dip_o(BasisSet{Float64}, SVector{3, Float64}),
@@ -441,21 +331,8 @@ end
         QuantumEngine.Integrals.esp_matrix(BasisSet{Float32}, SVector{3, Float32}),
         esp_kw(BasisSet{Float64}, SVector{3, Float64}, typeof(boys!)),
         esp_kw(BasisSet{Float32}, SVector{3, Float32}, typeof(boys!)),
-    )
-end
-
-# The integral thresholds, the ERI engine and the shell-quartet ERIs of `Integrals` in Float64 and
-# Float32. The constructors are validated through functions (`new_engine`, `new_thresholds`), for the
-# reason given above.
-@testitem "TrimCheck: electron-repulsion integrals" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: MDEngine, ERIWorkspace, IntegralThresholds, boys!
-            new_engine(bs) = MDEngine(bs)
-            new_thresholds() = IntegralThresholds{Float64}()
-        end,
+        # The integral thresholds, the ERI engine and the shell-quartet ERIs of `Integrals` in Float64
+        # and Float32.
         new_engine(BasisSet{Float64}),
         new_engine(BasisSet{Float32}),
         new_thresholds(),
@@ -465,27 +342,9 @@ end
         QuantumEngine.Integrals.eri_shell_quartet!(
             Array{Float32, 4}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, Int, Int, Int, Int
         ),
-    )
-end
-
-# The J/K workspace, serial and threaded, and `close`; and `jk!` (one and two densities, with and
-# without K), `coulomb!` and `exchange!` of `Integrals` in Float64, whose one method each holds the
-# serial and the threaded path. The constructors and the keyword call are validated through
-# functions (`new_jk_ws`, `new_jk_ws_threaded`, `jk_no_K`), for the reason given above.
-@testitem "TrimCheck: J and K" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: JKWorkspace, MDEngine, jk!, boys!
-            new_jk_ws(eng) = JKWorkspace(eng)
-            new_jk_ws_threaded(eng) = JKWorkspace(eng; nworkers = 4)
-            jk_no_K(J, K, ws, eng, P) = jk!(J, K, ws, eng, P; want_K = false)
-            const Eng = MDEngine{Float64, typeof(boys!)}
-            const JKW = JKWorkspace{Float64, Eng}
-            const M1 = Tuple{Matrix{Float64}}
-            const M2 = NTuple{2, Matrix{Float64}}
-        end,
+        # The J/K workspace, serial and threaded, and `close`; and `jk!` (one and two densities, with
+        # and without K), `coulomb!` and `exchange!` of `Integrals` in Float64, whose one method each
+        # holds the serial and the threaded path.
         new_jk_ws(Eng),
         new_jk_ws_threaded(Eng),
         Base.close(JKW),
@@ -494,48 +353,15 @@ end
         jk_no_K(M1, M1, JKW, Eng, M1),
         QuantumEngine.Integrals.coulomb!(Matrix{Float64}, JKW, Eng, Matrix{Float64}),
         QuantumEngine.Integrals.exchange!(Matrix{Float64}, JKW, Eng, Matrix{Float64}),
-    )
-end
-
-# The packed ERI store and its `jk!` (one and two densities, with and without K) of `Integrals` in
-# Float64. The constructor and the keyword call are validated through functions (`new_store`,
-# `jk_no_K`), for the reason given above.
-@testitem "TrimCheck: packed ERI" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: PackedERI, MDEngine, jk!, boys!
-            new_store(eng) = PackedERI(eng; memory_limit_bytes = 10^7)
-            jk_no_K(J, K, store, P) = jk!(J, K, store, P; want_K = false)
-            const Eng = MDEngine{Float64, typeof(boys!)}
-            const Store = PackedERI{Float64}
-            const M1 = Tuple{Matrix{Float64}}
-            const M2 = NTuple{2, Matrix{Float64}}
-        end,
+        # The packed ERI store and its `jk!` (one and two densities, with and without K) of
+        # `Integrals` in Float64.
         new_store(Eng),
         QuantumEngine.Integrals.jk!(M1, M1, Store, M1),
         QuantumEngine.Integrals.jk!(M2, M2, Store, M2),
-        jk_no_K(M1, M1, Store, M1),
-    )
-end
-
-# Density fitting of `Integrals` in Float64 and Float32: the metric, the three-center integrals,
-# the context through its default and its keyword call (in core or direct, serial or threaded:
-# one method each), `close`, and its J and K. The constructors and keyword calls are validated
-# through functions (`new_ctx`, `new_ctx_kw`, `metric_kw`), for the reason given above.
-@testitem "TrimCheck: density fitting" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Integrals: RIContext, MDEngine, ERIWorkspace, boys!
-            new_ctx(bs, aux) = RIContext(bs, aux)
-            new_ctx_kw(bs, aux) = RIContext(bs, aux; memory_limit_bytes = 0, max_occupied = 4, nworkers = 2, boys = boys!)
-            metric_kw(aux) = QuantumEngine.Integrals.two_center(aux; boys = boys!)
-            const Ctx64 = RIContext{Float64, MDEngine{Float64, typeof(boys!)}}
-            const Ctx32 = RIContext{Float32, MDEngine{Float32, typeof(boys!)}}
-        end,
+        packed_no_K(M1, M1, Store, M1),
+        # Density fitting of `Integrals` in Float64 and Float32: the metric, the three-center
+        # integrals, the context through its default and its keyword call (in core or direct, serial or
+        # threaded: one method each), `close`, and its J and K.
         new_ctx(BasisSet{Float64}, BasisSet{Float64}),
         new_ctx(BasisSet{Float32}, BasisSet{Float32}),
         new_ctx_kw(BasisSet{Float64}, BasisSet{Float64}),

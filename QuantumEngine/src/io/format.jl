@@ -19,7 +19,7 @@ precision the oracle's format strings use.
 const FORMAT_PRECISIONS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15)
 
 function _precision_error(prec::Int)
-    return ArgumentError(lazy"io: precision must be one of 0 to 8, 10, 12 and 15, got $(prec)")
+    return ArgumentError(@msg("io: precision must be one of 0 to 8, 10, 12 and 15, got $(prec)"))
 end
 
 function _check_precision(prec::Int)

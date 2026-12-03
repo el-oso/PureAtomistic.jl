@@ -29,7 +29,7 @@ end
     @test IntegralsThreads.passed("jk threads: repeatable")
 end
 
-@testitem "jk threads: allocations" setup = [IntegralsThreads] begin
+@testitem "jk threads: allocations" tags = [:checks] setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("jk threads: allocations")
 end
 
@@ -65,6 +65,6 @@ end
     @test IntegralsThreads.passed("ri threads: matches serial")
 end
 
-@testitem "ri threads: allocations" setup = [IntegralsThreads] begin
+@testitem "ri threads: allocations" tags = [:checks] setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("ri threads: allocations")
 end

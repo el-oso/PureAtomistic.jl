@@ -18,7 +18,7 @@ The logger level of the input keyword `verbosity`, as the oracle maps it: 0 is `
 `Normal` and 2 or more is `High`. Throws an `ArgumentError` for a negative `v`.
 """
 function verbosity_from_input(v::Integer)
-    v >= 0 || throw(ArgumentError(lazy"io: verbosity must be ≥ 0, got $(v)"))
+    v >= 0 || throw(ArgumentError(@msg("io: verbosity must be ≥ 0, got $(v)")))
     return v == 0 ? Low : v == 1 ? Normal : High
 end
 
@@ -176,7 +176,7 @@ function _without_extension(path::AbstractString)
     end
     len = n - start + 1
     if len == 0 || (codeunit(s, n) == UInt8('.') && (len == 1 || (len == 2 && codeunit(s, start) == UInt8('.'))))
-        throw(ArgumentError(lazy"io: path has no file name: $(repr(path))"))
+        throw(ArgumentError(@msg("io: path has no file name: $(repr(path))")))
     end
     for k in n:-1:(start + 1)
         codeunit(s, k) == UInt8('.') && return String(SubString(s, 1, k - 1))
