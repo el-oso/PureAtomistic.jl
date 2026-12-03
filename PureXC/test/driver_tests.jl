@@ -420,6 +420,20 @@ end
     end
 end
 
+# The bound of the exponent of a raised seed (`_raised_seed`) is that of `fast_exp` in Float32 and
+# Float64 and none in the other types, which no shipped functional raises a seed in.
+# `_functional_in` converts a functional to an evaluation type other than its result type; the
+# shipped functionals do so only from Float32 to Float64 (`_widened`). Both are called through
+# runtime dispatch: a call compiled into this item folds them into it, and their lines record no
+# count.
+@testitem "seed exponent bound and conversion to an evaluation type" begin
+    b = Base.invokelatest(PureXC._seed_exp_bound, BigFloat)
+    @test b isa BigFloat && b == Inf
+    g = Base.invokelatest(PureXC._functional_in, lda_x(), Float64, BigFloat)
+    @test g isa PureXC.LDAExchange{BigFloat}
+    @test g.thresholds.density == BigFloat(lda_x().thresholds.density)
+end
+
 # A parameter carried as a Taylor variable: e = c·ρ²σ with c = 2 + u.
 @testitem "energy_density with a Taylor parameter" begin
     using PureTaylor

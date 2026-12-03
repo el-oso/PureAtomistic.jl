@@ -182,6 +182,9 @@ end
 @testitem "PW92 constants" begin
     @test lda_c_pw().fz20 == 1.709921
     @test lda_c_pw(Float32).fz20 == 1.709921f0
+    # In BigFloat the decimal itself. Called through runtime dispatch: a call compiled into this
+    # item folds the method into its caller, and its line records no count.
+    @test lda_c_pw(BigFloat).fz20 == Base.invokelatest(PureXC._pw92_fz20, BigFloat) == big"1.709921"
     @test lda_c_pw_mod().fz20 == 1.7099209341613657
     @test lda_c_pw_mod(Float32).fz20 == Float32(4 / (9 * (cbrt(big(2)) - 1)))
     @test lda_c_pw_mod(BigFloat).fz20 == 4 / (9 * (cbrt(big(2)) - 1))

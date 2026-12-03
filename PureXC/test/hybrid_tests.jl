@@ -347,3 +347,38 @@ end
         end
     end
 end
+
+# An XC term of an XC: the array layer checks its terms' inputs, tests their points for a raised
+# seed (b3lyp's lyp_c at order 1) and gives the point outputs, restricted and polarized.
+@testitem "array layer of an XC with an XC term" begin
+    f = XC(((1, b3lyp()), (0.5, lda_x())); exx = 0.1)
+    ρ = [0.3 0.2 0.05; 0.1 0.2 1.0e-3]
+    σ = [0.02 0.01 0.003; 0.005 -0.002 1.0e-5; 0.01 0.02 1.0e-6]
+    r, s = vec(sum(ρ; dims = 1)), [0.04, 0.03, 0.01]
+    for K in 0:2
+        out = xc_evaluate!(xc_outputs(f, Val(K), ρ, σ), f, Val(K), ρ, σ)
+        outr = xc_evaluate!(xc_outputs(f, Val(K), r, s), f, Val(K), r, s)
+        for j in axes(ρ, 2)
+            p = xc_derivatives(f, Val(K), Tuple(ρ[:, j]), Tuple(σ[:, j]))
+            @test all(nm -> isequal(out[nm][:, j], [p[nm]...]), keys(out))
+            q = xc_derivatives(f, Val(K), r[j], s[j])
+            @test all(nm -> isequal(outr[nm][j], q[nm]), keys(outr))
+        end
+    end
+    @test_throws "xc: " xc_evaluate!(xc_outputs(f, Val(1), ρ, σ), f, Val(1), [0.3 -0.2; 0.1 0.2], σ[:, 1:2])
+end
+
+# A term with a `Taylor` parameter is refused by the sum of outputs, which the XC entry points check
+# first (`_has_taylor`); each term evaluation refuses it as well. The constructor `XC` converts a
+# plain weight to a `Taylor` XC's number type, so a plain weight next to a `Taylor` term comes only
+# from the inner constructor; `energy_density` then scales the term's series by the weight.
+@testitem "Taylor terms in the sums of an XC" begin
+    using PureTaylor
+    κ = variable(Val(1), Val(1), Val(1), pbe_x().κ)
+    fκ = PureXC.PBEExchange{typeof(κ)}(κ, pbe_x().μ, pbe_x().thresholds)
+    @test_throws "xc: xc_derivatives needs a functional" PureXC._term_outputs(PureXC._evaluate_unrounded, fκ, Val(0), 0.3, 0.02)
+    @test_throws "xc: xc_derivatives needs a functional" PureXC._term_outputs_default(fκ, Val(0), 0.3, 0.02)
+    terms = ((2.0, fκ),)
+    x = PureXC.XC{typeof(κ), typeof(terms), Float64}(terms, 0.0)
+    @test energy_density(x, 0.3, 0.02) == energy_density(fκ, 0.3, 0.02) * 2.0
+end
