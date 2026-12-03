@@ -36,9 +36,11 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
+      # PureXC runs its :checks gate items only when PUREXC_CHECKS is set.
       - name: Apply each mutation and run the suite
         env:
           PUREMLIP_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoints
+          PUREXC_CHECKS: '1'
           MUTATION_SHARD: ${{ matrix.shard }}
         run: julia ${{ matrix.package }}/test/mutation/run.jl
       # PureTaylor, PureXC and QuantumEngine have no extension files.
