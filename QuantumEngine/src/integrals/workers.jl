@@ -27,9 +27,9 @@ mutable struct _OSGate
     function _OSGate()
         g = new(zeros(UInt64, _OS_SYNC_BYTES ÷ 8), zeros(UInt64, _OS_SYNC_BYTES ÷ 8), 0)
         r = @ccall pthread_mutex_init(pointer(g.mutex)::Ptr{Cvoid}, C_NULL::Ptr{Cvoid})::Cint
-        iszero(r) || error(lazy"integrals: pthread_mutex_init failed with $r")
+        iszero(r) || error(@msg("integrals: pthread_mutex_init failed with $r"))
         r = @ccall pthread_cond_init(pointer(g.cond)::Ptr{Cvoid}, C_NULL::Ptr{Cvoid})::Cint
-        iszero(r) || error(lazy"integrals: pthread_cond_init failed with $r")
+        iszero(r) || error(@msg("integrals: pthread_cond_init failed with $r"))
         Threads.atomic_add!(_LIVE_GATES, 1)
         return g
     end
@@ -137,7 +137,7 @@ mutable struct ChunkWorkers{J}
     @atomic busy::Bool
     @atomic state::Int
     function ChunkWorkers{J}(nchunks::Integer) where {J}
-        nchunks >= 1 || throw(ArgumentError(lazy"integrals: the chunk workers need at least one chunk, got $nchunks"))
+        nchunks >= 1 || throw(ArgumentError(@msg("integrals: the chunk workers need at least one chunk, got $nchunks")))
         nw = Int(nchunks) - 1
         nw > 0 && _check_threads(nw)
         pool = _WorkerPool{J}(
@@ -153,7 +153,7 @@ mutable struct ChunkWorkers{J}
             _stop_pool(pool)
             throw(
                 ErrorException(
-                    lazy"integrals: $nw chunk workers did not all start within $_START_SECONDS s: other tasks keep the threads they need busy"
+                    @msg("integrals: $nw chunk workers did not all start within $_START_SECONDS s: other tasks keep the threads they need busy")
                 )
             )
         end
@@ -177,7 +177,7 @@ function _check_threads(nw::Int)
     free = Threads.nthreads(:default) - caller - held
     nw <= free || throw(
         ArgumentError(
-            lazy"integrals: $(nw + 1) receiver chunks need $nw worker threads besides the calling one, and $free are free: Julia runs $(Threads.nthreads(:default)) default threads, the calling task holds $caller and other ThreadedChunks hold $held. Use at most $(free + 1) chunks, or start Julia with more threads (-t)"
+            @msg("integrals: $(nw + 1) receiver chunks need $nw worker threads besides the calling one, and $free are free: Julia runs $(Threads.nthreads(:default)) default threads, the calling task holds $caller and other ThreadedChunks hold $held. Use at most $(free + 1) chunks, or start Julia with more threads (-t)")
         )
     )
     return nothing
@@ -259,12 +259,12 @@ end
 # task's chunk is rethrown as it is, and that of a worker's chunk (the first by chunk number) as a
 # `TaskFailedException`, after which the workers are stopped and every later loop throws.
 function _run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
-    phase > 0 || throw(ArgumentError(lazy"integrals: a chunk phase must be positive, got $phase"))
+    phase > 0 || throw(ArgumentError(@msg("integrals: a chunk phase must be positive, got $phase")))
     pool = w.pool
     state = @atomic w.state
     state == _POOL_OPEN || _throw_not_open(state)
     n == length(pool.start) + 1 ||
-        throw(ArgumentError(lazy"integrals: the chunk workers run $(length(pool.start) + 1) chunks, not $n"))
+        throw(ArgumentError(@msg("integrals: the chunk workers run $(length(pool.start) + 1) chunks, not $n")))
     _acquire!(w)
     pool.job[][1] = job
     pool.phase[] = phase

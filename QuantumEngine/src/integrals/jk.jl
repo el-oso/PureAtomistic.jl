@@ -70,7 +70,7 @@ mutable struct JKWorkspace{T <: AbstractFloat, E <: MDEngine{T}}
 end
 
 function JKWorkspace(eng::MDEngine{T}; nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat}
-    nworkers >= 1 || throw(ArgumentError(lazy"integrals: nworkers must be ≥ 1, got $(nworkers)"))
+    nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nao = eng.basis.nao
     shells = eng.basis.shells
     lmax = 0
@@ -86,7 +86,7 @@ function JKWorkspace(eng::MDEngine{T}; nworkers::Int = 1, memory_limit_bytes::In
             (4 * nworkers + 2) * nao * nao * sizeof(T) + nsh * nsh * sizeof(T)
         bytes <= memory_limit_bytes || throw(
             ArgumentError(
-                lazy"integrals: JKWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)"
+                @msg("integrals: JKWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)")
             )
         )
         _check_nworkers(nworkers)
@@ -109,7 +109,7 @@ end
 function _check_nworkers(nworkers::Int)
     nt = Threads.nthreads(:default)
     nworkers <= nt ||
-        throw(ArgumentError(lazy"integrals: nworkers = $(nworkers) is above the $(nt) threads of the default pool"))
+        throw(ArgumentError(@msg("integrals: nworkers = $(nworkers) is above the $(nt) threads of the default pool")))
     return nothing
 end
 
@@ -185,7 +185,7 @@ function jk!(
         densities::NTuple{N, AbstractMatrix}; want_K::Bool = true,
     ) where {N}
     _check_workspace(ws, eng)
-    1 <= N <= 2 || throw(ArgumentError(lazy"integrals: jk! takes one or two densities, got $(N)"))
+    1 <= N <= 2 || throw(ArgumentError(@msg("integrals: jk! takes one or two densities, got $(N)")))
     nao = eng.basis.nao
     _check_sizes(densities, "density", nao, 1)
     _check_sizes(J, "J", nao, 1)
@@ -259,7 +259,7 @@ function _check_sizes(Ms::Tuple, name::String, nao::Int, n::Int)
     M = first(Ms)
     m, k = size(M)
     (m == nao && k == nao) ||
-        throw(DimensionMismatch(lazy"integrals: $(name) $(n) is $(m)×$(k), the basis has $(nao) functions"))
+        throw(DimensionMismatch(@msg("integrals: $(name) $(n) is $(m)×$(k), the basis has $(nao) functions")))
     return _check_sizes(Base.tail(Ms), name, nao, n + 1)
 end
 
