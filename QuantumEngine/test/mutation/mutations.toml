@@ -260,3 +260,12 @@ file = "src/integrals/ri.jl"
 find = 'ctx.t[k] *= ctx.inv_metric[k]'
 replace = 'ctx.t[k] *= sqrt(ctx.inv_metric[k])'
 expect = "ri: close to exact Coulomb"
+
+# The MO transforms.
+
+[[mutation]]
+name = "mo-ovov-swap-virtuals"
+file = "src/integrals/mo.jl"
+find = 'out[r, s, p, q] = Z[r, s]'
+replace = 'out[r, q, p, s] = Z[r, s]'
+expect = "mo: ovov and oovv against the AO sum"
