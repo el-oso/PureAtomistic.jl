@@ -197,10 +197,10 @@ end
 
 # Σ wᵢ·rᵢ over the NamedTuples rᵢ of the terms, field by field.
 @generated function _weighted(w::Real, r::NamedTuple{names}) where {names}
-    return :(NamedTuple{$names}($(Expr(:tuple, (:(_scale(w, r.$n)) for n in names)...))))
+    return Expr(:block, Expr(:meta, :inline), :(NamedTuple{$names}($(Expr(:tuple, (:(_scale(w, r.$n)) for n in names)...)))))
 end
 @generated function _sum(a::NamedTuple{names}, b::NamedTuple{names}) where {names}
-    return :(NamedTuple{$names}($(Expr(:tuple, (:(_plus(a.$n, b.$n)) for n in names)...))))
+    return Expr(:block, Expr(:meta, :inline), :(NamedTuple{$names}($(Expr(:tuple, (:(_plus(a.$n, b.$n)) for n in names)...)))))
 end
 _scale(w, x::Real) = oftype(x, w) * x
 _scale(w, x::Tuple) = ntuple(i -> _scale(w, x[i]), Val(length(x)))

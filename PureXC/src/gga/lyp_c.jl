@@ -68,7 +68,7 @@ const _LYP_CF2 = (Float32(_LYP_CF2_EXACT), Float64(_LYP_CF2_EXACT))
 @inline _lyp_cf2(::Type{Float64}) = _LYP_CF2[2]
 
 # x^(8/3), with the value x²·∛x², as one power series for a `Taylor`.
-@inline _pow83(x::Real) = x * x * _pow23(x)
+@inline _pow83(x::Real) = (x * x) * _pow23(x)
 @inline _pow83(x::Taylor) = power_series(x, convert(typeof(value(x)), 8) / 3, _pow83(value(x)))
 
 # The bound D of the argument of `fast_exp` (|x| ≤ D), 700 in Float64 and 85 in Float32. Base's
@@ -119,6 +119,15 @@ end
     return X, q, _lyp_powm53(n, w)
 end
 
+# `_lyp_exponential` where Δ = 0 (c·m ≤ D_X): X = e^(−cm), q = 1 and W = n^(−5/3), the same
+# operations with q = e^0 = 1 and the deficit left out.
+@inline function _lyp_exponential_normal(f::LYPCorrelation, n, m)
+    R = typeof(value(n))
+    X = fast_exp(_raise(-(f.c * m), -_lyp_x_bound(R)))
+    n0 = value(n)
+    return X, one(R), _lyp_powm53(n, inv(n0 * _pow23(n0)))
+end
+
 # The series of n^(−5/3) with the value w (a number: w itself).
 @inline _lyp_powm53(n::Taylor, w) = power_series(n, -convert(typeof(value(n)), 5) / 3, w)
 @inline _lyp_powm53(::Real, w) = w
@@ -138,13 +147,19 @@ end
 # |C(−5/3, k)|, while a·b·(3 + 7δ)/72·σ is below floatmax/1000 there. The density is raised to
 # n_thr only to keep the fast functions in their domains; every point that the raise moves is cut
 # off (rule 1).
-@inline function _energy_density(f::LYPCorrelation, ρ, σ)
+@inline _energy_density(f::LYPCorrelation, ρ, σ) = _lyp_restricted(f, ρ, σ, Val(true))
+
+# The restricted energy at the default seeds where `_seeds_raised` is false: Δ = 0 there
+# (`_lyp_exponential_normal`), which gives the outputs of `_energy_density` bit for bit.
+@inline _energy_density_default(f::LYPCorrelation, ρ::Taylor, σ::Taylor) = (_lyp_restricted(f, ρ, σ, Val(false)), false)
+
+@inline function _lyp_restricted(f::LYPCorrelation, ρ, σ, deficit::Val)
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
     g = _raise(σ, f.thresholds.sigma_floor)
     m = fast_invcbrt(n)
     i, δ = _lyp_aux(f, m)
-    X, q, W = _lyp_exponential(f, n, m)
+    X, q, W = deficit isa Val{true} ? _lyp_exponential(f, n, m) : _lyp_exponential_normal(f, n, m)
     ab = f.a * f.b
     Y = i * (ab * (_lyp_cf(R) * (n * q)) - W * ((ab * (3 + 7 * δ) / 72) * g))
     return -((f.a * i) * n) - X * Y
@@ -185,10 +200,18 @@ end
     return _lyp_caller_density(e, value(ρ[1]) + value(ρ[2]), value(n), ρ)
 end
 
+# The polarized energy at the default seeds where `_seeds_raised` is false: Δ = 0 there
+# (`_lyp_exponential_normal`), which gives the outputs of `_energy_density` bit for bit.
+@inline function _energy_density_default(f::LYPCorrelation, ρ::Tuple, σ::Tuple)
+    e, n = _lyp_polarized(f, ρ, σ, Val(true), false, Val(false))
+    return _lyp_caller_density(e, value(ρ[1]) + value(ρ[2]), value(n), ρ), false
+end
+
 # The polarized e at the raised channels and the total n of the raised channels. With `Val(true)`
 # the brace holds x_α^(8/3) + x_β^(8/3); with `Val(false)` it holds only the term of the larger
-# channel, x_α^(8/3) where `beta` (n_β the smaller channel), x_β^(8/3) otherwise.
-@inline function _lyp_polarized(f::LYPCorrelation, ρ::Tuple, σ::Tuple, both::Val, beta::Bool)
+# channel, x_α^(8/3) where `beta` (n_β the smaller channel), x_β^(8/3) otherwise. With
+# `deficit = Val(false)` the exponential is `_lyp_exponential_normal`.
+@inline function _lyp_polarized(f::LYPCorrelation, ρ::Tuple, σ::Tuple, both::Val, beta::Bool, deficit::Val = Val(true))
     thr = f.thresholds
     R = typeof(value(ρ[1]))
     na = _raise(ρ[1], thr.density)
@@ -201,7 +224,7 @@ end
     P = xa * xb
     m = fast_invcbrt(n)
     i, δ = _lyp_aux(f, m)
-    X, q, W = _lyp_exponential(f, n, m)
+    X, q, W = deficit isa Val{true} ? _lyp_exponential(f, n, m) : _lyp_exponential_normal(f, n, m)
     c1 = (1 - 3 * δ) / 9
     c2 = (δ - 11) / 9
     ab = f.a * f.b
@@ -209,8 +232,8 @@ end
     cab = ab * (P * (47 - 7 * δ) / 9 - convert(R, 4) / 3)
     cbb = ab * (P * (c1 - c2 * xb) - xa * xa)
     WS = W * (caa * saa + cab * sab + cbb * sbb)
-    Y = i * ((_lyp_cf2(R) * q) * ab * nP * _lyp_pow83s(both, beta, xa, xb) + WS)
-    return -(4 * (f.a * i) * nP) - X * Y, n
+    Y = i * ((((_lyp_cf2(R) * q) * ab) * nP) * _lyp_pow83s(both, beta, xa, xb) + WS)
+    return -((4 * (f.a * i)) * nP) - X * Y, n
 end
 
 # (x_α, x_β, n·P) of (E1) at the channels n_α, n_β and their total n: x_min = n_min/n for the
@@ -247,7 +270,7 @@ end
     x = ifelse(beta, xb, xa)
     j = (frexp(value(x))[2] - 1) ÷ 3
     M = _pow83(x * ldexp(one(R), -3 * j))
-    return -(X * (i * ((_lyp_cf2(R) * q) * (f.a * f.b) * nP * M))), 8 * j
+    return -(X * (i * ((((_lyp_cf2(R) * q) * (f.a * f.b)) * nP) * M))), 8 * j
 end
 
 # The energy e_r at the raised channels with the value n·ε, ε = e_r/n_r, for the caller's total n:
@@ -428,18 +451,40 @@ end
 # The seeds `s` with each σ seed m·2^E, m ∈ [1, 2), replaced by m; `nρ` density seeds come first.
 @inline _lyp_unit_sigma_seeds(s::Tuple, ::Val{nρ}) where {nρ} = ntuple(i -> i <= nρ ? s[i] : significand(s[i]), Val(length(s)))
 
-# The default seeds of `_lyp_derivatives_at` are those of `_seed_scales`, with neither density seed
-# raised. `_seeds_raised` is true wherever the test of `_lyp_channel_seed` is, for either channel:
+# The default seeds of `_lyp_derivatives_at` are those of `_seed_scales` with neither density seed
+# raised and, below, no σ seed raised. `_seeds_raised` is true wherever the test of
+# `_lyp_channel_seed` is, for either channel:
 # with Δ = 0, w = n^(−5/3) is at least w_lb = 1/n for n ≤ 1 and 1/n² above, and the test
 # `_coefficients_low` falls with w (its condition w ≥ L is left out); Δ > 0 needs c·n^(−1/3) > D_X,
 # n < (c/D_X)³, and below twice that the test is `_lyp_band_raised`. Outside that band, one
 # division and no root.
-@inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k)
-@inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ, σ) = _seed_scales(f, k, ρ, σ)
+@inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val) where {S} = _lyp_may_split(S, k) | _lyp_plain_default(S, k)
 # Above `_LYP_MEASURED_ORDER` the default path is `_derivatives_at` itself.
 @inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K} =
     K <= _LYP_MEASURED_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
-@inline _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real) = false
+# In Float32 and Float64 up to `_LYP_MEASURED_ORDER` the default path, restricted and polarized, has
+# neither the deficit of `_lyp_exponential` nor the σ seed of `_lyp_sigma_seed`, and `_seeds_raised`
+# is true below n_d = 2·(c/D_X)³ (9.5e-11 in Float64, 4.2e-7 in Float32) at the total density n of
+# the raised channels. At n ≥ n_d, c·n^(−1/3) is at most 2^(−1/3)·D_X, so Δ = 0; and the σ seed of
+# `_lyp_sigma_seed`, e^L, is below every default σ seed, which is at least 4(3π²)^(2/3)·n^(8/3):
+# L − log(4(3π²)^(2/3)·n^(8/3)) = 32·log 2 + log floatmin − log(4(3π²)^(2/3)) + c·n^(−1/3) − log n
+# − log v₀ falls with n but for −log v₀, which rises by less than 0.5 from n_d up (to
+# −log(3ab/72) = 8.2), and is −104 at n_d in Float64 and −12.5 in Float32. Both seeds and the
+# energy are then those of `_derivatives_at`.
+@inline _lyp_plain_default(::Type, ::Val) = false
+@inline _lyp_plain_default(::Type{<:Union{Float32, Float64}}, ::Val{K}) where {K} = K <= _LYP_MEASURED_ORDER
+@inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ::R, σ::R) where {R} = @invoke _seed_scales(f::AbstractGGA, k::Val, ρ::R, σ::R)
+@inline function _default_seed_scales(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
+    t = convert(R, f.thresholds.density)
+    return @invoke _seed_scales(f::AbstractGGA, k::Val, (max(ρ[1], t), max(ρ[2], t))::NTuple{2, R}, σ::NTuple{3, R})
+end
+@inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K} =
+    K <= _LYP_MEASURED_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
+@inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real)
+    R = _result_type(f, ρ, σ)
+    n = max(convert(R, ρ), convert(R, f.thresholds.density))
+    return _lyp_plain_default(R, k) & (n < 2 * (convert(R, value(f.c)) / _lyp_x_bound(R))^3)
+end
 # The test runs inside the loop at the default seeds only in Float64 at order 1. In Float32, and in
 # Float64 from order 2, it makes the polarized array call slower there than in a loop of its own.
 @inline _test_in_loop(::LYPCorrelation, ::Val{K}) where {K} = false
@@ -462,7 +507,7 @@ end
     # The coefficients of `_coefficients_low` grow with r, and the seed with the channel: the smaller
     # channel decides.
     x = min(ra, rb)
-    return _lyp_may_split(R, k) & (_lyp_band_raised(f, k, n, x, m, lowd) | (!lowd & low(x)))
+    return (_lyp_may_split(R, k) & (_lyp_band_raised(f, k, n, x, m, lowd) | (!lowd & low(x)))) | (_lyp_plain_default(R, k) & lowd)
 end
 
 # `_seeds_raised` in the band n < 2·(c/D_X)³ (`lowd`), where Δ may be positive: true there. In
