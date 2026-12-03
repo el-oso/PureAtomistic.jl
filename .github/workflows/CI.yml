@@ -32,11 +32,13 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
-      # QuantumEngine and PureXC run their :checks gate items only when these are set.
+      # QuantumEngine and PureXC run their :checks gate items, and PureXC its :sweep items, only when
+      # these are set.
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_CHECKS: '1'
           PUREXC_CHECKS: '1'
+          PUREXC_SWEEP: '1'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
@@ -148,6 +150,7 @@ jobs:
         env:
           QUANTUMENGINE_CHECKS: '1'
           PUREXC_CHECKS: '1'
+          PUREXC_SWEEP: '1'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
