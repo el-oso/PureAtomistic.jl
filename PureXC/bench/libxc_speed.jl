@@ -46,6 +46,8 @@
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all eleven)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the bench has no rustxc arm
+#   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
+#                        required with PUREXC_RUSTXC_LIB
 #   PUREXC_SPEED_MAX_LOAD  Linux: the largest 1-minute load average at which a round starts
 #                        (default 4)
 #   PUREXC_SPEED_COMMIT  the commit label of the record, for a copy of the tree without git
@@ -70,6 +72,7 @@ const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
 const MAX_LOAD = parse(Float64, get(ENV, "PUREXC_SPEED_MAX_LOAD", "4"))
 const RUSTXC_LIB = get(ENV, "PUREXC_RUSTXC_LIB", "")
+const RUSTXC_COMMIT = get(ENV, "PUREXC_RUSTXC_COMMIT", "")
 const ARMS = isempty(RUSTXC_LIB) ? ("purexc", "libxc") : ("purexc", "libxc", "rustxc")
 const REFERENCES = Base.tail(ARMS)
 const FUNCTIONALS = (
@@ -477,6 +480,8 @@ function wait_for_load()
 end
 
 function driver_main()
+    isempty(RUSTXC_LIB) || !isempty(RUSTXC_COMMIT) ||
+        error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
     nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", "7"))
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
@@ -496,6 +501,7 @@ function driver_main()
             purexc_version = pkg("purexc", "PureXC"), puretaylor_version = pkg("purexc", "PureTaylor"),
             libxc_jl_version = pkg("libxc", "Libxc"), libxc_jll_version = pkg("libxc", "Libxc_jll"),
             rustxc = isempty(RUSTXC_LIB) ? nothing : "shared library called through Libxc's public C functions",
+            rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
             samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS,
