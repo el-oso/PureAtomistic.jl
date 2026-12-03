@@ -1,0 +1,21 @@
+points: 67946
+Float64  K=0 public   entries=    67946 identical=    67946 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=0 default  entries=    67946 identical=    67946 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=1 public   entries=   407676 identical=   407676 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=1 default  entries=   407676 identical=   407676 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=2 public   entries=  1426866 identical=  1426866 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=2 default  entries=  1426866 identical=  1426866 (100.000000%) max_ulps=0 flag_differs=0
+Float64  K=3 public   entries=  3804976 identical=  3543358 (93.124319%) max_ulps=4 flag_differs=0
+Float64  K=3 default  entries=  3804976 identical=  3543358 (93.124319%) max_ulps=4 flag_differs=0
+Float64  K=4 public   entries=  8561196 identical=  7423610 (86.712300%) max_ulps=763 flag_differs=0
+Float64  K=4 default  entries=  8561196 identical=  7423610 (86.712300%) max_ulps=763 flag_differs=0
+Float32  K=0 public   entries=    59976 identical=    59976 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=0 default  entries=    67946 identical=    67946 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=1 public   entries=   359856 identical=   359856 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=1 default  entries=   407676 identical=   407676 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=2 public   entries=  1259496 identical=  1259496 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=2 default  entries=  1426866 identical=  1426866 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=3 public   entries=  3358656 identical=  3358656 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=3 default  entries=  3804976 identical=  3545017 (93.167920%) max_ulps=4 flag_differs=0
+Float32  K=4 public   entries=  7556976 identical=  7556976 (100.000000%) max_ulps=0 flag_differs=0
+Float32  K=4 default  entries=  8561196 identical=  7423541 (86.711495%) max_ulps=764 flag_differs=0
