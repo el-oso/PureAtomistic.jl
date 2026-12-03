@@ -96,8 +96,14 @@ const RULE4_POINTS = 10_000
 spins() = POPULATION == "rule4" ? (:polarized,) : SPINS
 const ORDERS = (0, 1, 2)
 
+# On Linux, the swap of the bench's own control group (the driver and its children) where the
+# kernel reports it, and of the whole host otherwise: other jobs on a shared host swap out idle
+# pages of their own, which does not slow the bench.
 function swap_used_mb()
     Sys.isapple() && return parse(Float64, match(r"used = ([0-9.]+)M", read(`sysctl -n vm.swapusage`, String))[1])
+    m = match(r"^0::(.*)$"m, read("/proc/self/cgroup", String))
+    file = m === nothing ? "" : joinpath("/sys/fs/cgroup" * m[1], "memory.swap.current")
+    isfile(file) && return parse(Float64, readchomp(file)) / 2^20
     kb(key) = parse(Float64, match(Regex("^" * key * ":\\s+([0-9]+) kB", "m"), read("/proc/meminfo", String))[1])
     return (kb("SwapTotal") - kb("SwapFree")) / 1024
 end
