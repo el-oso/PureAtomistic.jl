@@ -351,7 +351,7 @@ end
     end
 end
 
-@testitem "LDA functionals allocate nothing" begin
+@testitem "LDA functionals allocate nothing" tags = [:checks] begin
     using StrictModeTest
     for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod)
         f = build(T)
