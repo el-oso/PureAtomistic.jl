@@ -23,13 +23,14 @@
     # The running rounding-error bound of each coefficient of `_b88_h_coefficients` at y₀ in the
     # type T (u = eps(T)/2), to first order in u, from the exact values. It includes every
     # cancellation of the form evaluated:
-    # - Maclaurin form (y₀ ≤ y_s): each coefficient a_{j+i}·binomial(j + i, j) rounded once and
-    #   Horner's rule with M steps of a product and a sum, (2M + 2)·u·Σᵢ|w_{j,i}|·y₀ⁱ, plus the
-    #   truncation |Σ_{i≤M} w_{j,i}·y₀ⁱ − c_j|, computed exactly. The terms alternate in sign: the
-    #   cancellation is Σᵢ|w_{j,i}|y₀ⁱ/|c_j| = |h⁽ʲ⁾(−y₀)|/|h⁽ʲ⁾(y₀)|, about ((1 + y₀)/(1 − y₀))ʲ.
-    # - Recurrence form (y₀ > y_s): c₀ within 12u (two square roots, two sums, a quotient, a
-    #   log1p kernel within 2 ulps whose argument's error it does not amplify, and the quotient by
-    #   t); c₁ = ((1 + y₀)^(−1/2) − c₀)/(2y₀) with the errors of its two terms, which cancel to
+    # - c₀ at every y₀ > 0: within 12u (two square roots, two sums, a quotient, a log1p kernel within
+    #   2 ulps whose argument's error it does not amplify, and the quotient by t); exact (1) at 0.
+    # - Centered form (c_j, j ≥ 1, y₀ ≤ y_s): w_{j,i} = d_{j+i}·binomial(j + i, j), d the Taylor
+    #   coefficients of h at y_c = y_s/2, each rounded once, and the terms wᵢxⁱ, x = y₀ − y_c, summed
+    #   by `_b88_h_poly` with at most 3i + 6 roundings each, (3M_j + 6)·u·Σᵢ|w_{j,i}·xⁱ|, plus the
+    #   truncation |Σ_{i≤M_j} w_{j,i}·xⁱ − c_j|, computed exactly.
+    # - Recurrence form (c_j, j ≥ 1, y₀ > y_s): c₁ = ((1 + y₀)^(−1/2) − c₀)/(2y₀) with the errors of
+    #   its two terms, which cancel to
     #   c₁ by the factor (|1/r| + |c₀|)/|1/r − c₀| (about 3/y₀ as y₀ → 0); each step
     #   c_{j+2} = (−A·c_{j+1} − B·c_j)/D carries the errors of c_{j+1} and c_j through |A|/|D|
     #   and |B|/|D| (the recurrence's growth: h is its minimal solution, and the error grows like
@@ -39,21 +40,20 @@
         u = big(eps(T)) / 2
         y = big(y0)
         c = h_exact(y0, K)
+        E = zeros(BigFloat, K + 1)
+        E[1] = iszero(y0) ? big(0) : 12u * abs(c[1])
         if y0 <= T(PureXC._B88_H_SWITCH)
-            M = T <: Union{Float32, Float64} ? PureXC._b88_h_terms(T, Val(K)) : nothing
-            a = BigFloat[1]
-            for k in 1:(K + M)
-                push!(a, -a[end] * (2k - 1)^2 / (2k * (2k + 1)))
-            end
-            E = map(0:K) do j
-                w = [a[j + i + 1] * binomial(big(j + i), big(j)) * y^i for i in 0:M]
-                (2M + 2) * u * sum(abs, w) + abs(sum(w) - c[j + 1])
+            yc = big(PureXC._B88_H_SWITCH) / 2
+            x = y - yc
+            d = h_exact(yc, K + maximum(j -> PureXC._b88_h_terms(T, j), 1:K; init = 0))
+            for j in 1:K
+                M = PureXC._b88_h_terms(T, j)
+                w = [d[j + i + 1] * binomial(big(j + i), big(j)) * x^i for i in 0:M]
+                E[j + 1] = (3M + 6) * u * sum(abs, w) + abs(sum(w) - c[j + 1])
             end
             return E
         end
         r = sqrt(1 + y)
-        E = zeros(BigFloat, K + 1)
-        E[1] = 12u * abs(c[1])
         K >= 1 && (E[2] = (3u / r + E[1] + u * abs(1 / r - c[1])) / (2y) + u * abs(c[2]))
         for j in 0:(K - 2)
             A = (j + 1) * (4j * (1 + 2y) + 6 + 8y)
@@ -801,9 +801,8 @@ end
         @test reldiff(r.e / total(ρ), zk) <= 1.0e-6
         @test reldiff(r.vrho, vrho) <= 1.0e-6
         @test reldiff(r.vsigma, vsigma) <= 1.0e-6
-        # The value at order 1 differs from that at order 0 only through h's value c₀, whose
-        # Maclaurin form takes M(1) terms at order 1 and M(0) at order 0; each c₀ is within 0.95 eps of
-        # h (`test/scans/b88_h_switch.jl`), and e changes by at most h's relative change. Bound (b):
+        # h's value c₀ is the same closed form at orders 0 and 1, within 1.06 eps of h
+        # (`test/scans/b88_h_switch.jl src`), and e changes by at most h's relative change. Bound (b):
         # 4·eps relative.
         @test abs(energy_density(f, ρ, σ) - r.e) <= 4 * eps() * abs(r.e)
     end
@@ -922,9 +921,9 @@ end
 # orders 0 to 10, Float64. Bound (b): 2·`h_bound`, the running rounding-error bound of the form
 # selected at y₀ with every cancellation of that form included (see `h_bound`), c = 2; an
 # underflowed coefficient is compared less floatmin. The points cover both forms and both sides of
-# y_s. Measured by `test/scans/b88_h_switch.jl` over these and its own points: at most 0.09 of the
-# bound; the largest error of a coefficient grows from 0.95 eps at order 0 to 2.6e4 eps at order 9
-# (at y₀ = 0.742, just above y_s) and 1.1e5 eps at order 10 (at y₀ = y_s).
+# y_s. Measured by `test/scans/b88_h_switch.jl src` over these and its own points: at most 0.091 of
+# the bound; the largest error of a coefficient grows from 1.06 eps at order 0 to 2.6e4 eps at order
+# 9 and 6.6e4 eps at order 10 (at y₀ = 0.742, just above y_s).
 @testitem "b88_x h(y) against BigFloat" setup = [BLYPReference] begin
     using .BLYPReference: h_errors
     ys = PureXC._B88_H_SWITCH

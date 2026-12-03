@@ -66,7 +66,7 @@ end
 
 @inline function _b88_small(f::B88Exchange, n, y)
     β = f.β
-    return _pow43(n) * (_lda_x_cx(typeof(value(n))) + β * y / (1 + f.γ * β * y * _b88_h(y)))
+    return _pow43(n) * (_lda_x_cx(typeof(value(n))) + β * y / (1 + ((f.γ * β) * y) * _b88_h(y)))
 end
 
 # The term of `_b88_term` as C_x·n^(4/3) + √σ·Φ(v), with x = √y = √σ/n^(4/3), v = log x and
@@ -221,13 +221,19 @@ end
     _b88_h(y)
 
 h(y) = sinh⁻¹(√y)/√y for y ≥ 0, with h(0) = 1, for a `Real` or a `Taylor` y. For a `Taylor` it is
-`compose(y, c, 1)` with c the normalized coefficients c_j = h⁽ʲ⁾(y₀)/j! at y₀ = value(y), from one
-of two forms selected by y₀ (only the selected one is computed):
+`compose(y, c, 1)` with c the normalized coefficients c_j = h⁽ʲ⁾(y₀)/j! at y₀ = value(y).
 
-- y₀ ≤ y_s = `_B88_H_SWITCH`: the Maclaurin series h(y) = Σₖ aₖ yᵏ, aₖ = (−1)ᵏ(2k)!/(4ᵏ(k!)²(2k+1)),
-  shifted to y₀ and truncated at M + 1 terms per coefficient (`_b88_h_maclaurin`);
-- y₀ > y_s: c₀ and c₁ in closed form and the forward recurrence of the equation
+In Float32 and Float64 (`_b88_h_coefficients`), with t = √y₀ and r = √(1 + y₀):
+
+- c₀ = log1p(t + y₀/(1 + r))/t at every y₀ > 0, and 1 at y₀ = 0;
+- c_j, j ≥ 1, for y₀ ≤ y_s = `_B88_H_SWITCH`: the Taylor series of h at y_c = y_s/2, a polynomial
+  in y₀ − y_c (`_b88_h_centered`);
+- c_j, j ≥ 1, for y₀ > y_s: c₁ = (1/r − c₀)/(2y₀) and the forward recurrence of the equation
   4y(1 + y)h'' + (6 + 8y)h' + h = 0 (`_b88_h_recurrence`).
+
+Both sets of c_j are formed and one is selected, so that a loop over points has no branch on y₀.
+In a type of runtime precision (BigFloat) only the selected form is computed: the Maclaurin series
+of h for y₀ ≤ y_s, summed to the precision of the type, and the recurrence above.
 """
 @inline _b88_h(y::Real) = _b88_h_coefficients(y, Val(0))[1]
 
@@ -235,53 +241,94 @@ of two forms selected by y₀ (only the selected one is computed):
     return compose(y, _b88_h_coefficients(value(y), Val(K)), one(T))
 end
 
-# A branch, not a select of two built sets: each set costs a full coefficient build and the
-# unselected one would be discarded.
 @inline function _b88_h_coefficients(y0::T, ::Val{K}) where {T, K}
     return y0 <= convert(T, _B88_H_SWITCH) ? _b88_h_maclaurin(y0, Val(K)) : _b88_h_recurrence(y0, Val(K))
 end
 
-# y_s, the switch between the two forms of `_b88_h`, and M(K) for K = 0, 1, …, 10, the terms beyond
-# the first of each Maclaurin coefficient in Float64 and Float32 (above K = 10 the order-10 value is
-# used). Both are measured by `test/scans/b88_h_switch.jl` against h in 2000-bit BigFloat at orders
-# 0 to 10. M(K) is the smallest number of terms at which the truncation of every c_j, j ≤ K, at
-# y₀ = y_s is at most eps/8 of |c_j|. The error of the forward recurrence grows as y₀ → 0 (h is its
-# minimal solution: relative to h's coefficients the error grows like ((1 + y₀)/y₀)ʲ), that of the
-# Maclaurin form as y₀ → 1 (its terms alternate in sign and cancel by about ((1 + y₀)/(1 − y₀))ʲ);
-# y_s is the candidate among 0.125, 0.25, 0.375, 0.5, 0.5625, 0.625 and 0.75 with the smallest
-# largest error at order 10. Measured at y_s = 0.625, the largest error of a coefficient in Float64
-# is 0.95 eps at order 0, 4.9 at 1, 19 at 2, 60 at 3, 2.6e4 at 9 (recurrence, at y₀ = 0.742) and
-# 1.1e5 at 10 (Maclaurin, at y₀ = y_s); in Float32 0.94, 6.0, 24, 80, 3.4e4 and 1.3e5. Every error
-# is at most 0.09 of the bound of the `_b88_h` test.
-const _B88_H_SWITCH = 0.625
-
-const _B88_H_TERMS_FLOAT64 = (64, 77, 88, 97, 106, 115, 124, 132, 140, 149, 157)
-const _B88_H_TERMS_FLOAT32 = (24, 35, 44, 52, 61, 69, 76, 84, 92, 100, 107)
-
-_b88_h_terms(::Type{Float64}, ::Val{K}) where {K} = _B88_H_TERMS_FLOAT64[min(K, 10) + 1]
-_b88_h_terms(::Type{Float32}, ::Val{K}) where {K} = _B88_H_TERMS_FLOAT32[min(K, 10) + 1]
-
-@inline _b88_h_maclaurin(y0::Union{Float32, Float64}, k::Val{K}) where {K} =
-    _b88_h_maclaurin(y0, k, Val(_b88_h_terms(typeof(y0), k)))
-
-# The Maclaurin coefficients a_k as exact rationals: a₀ = 1, a_k/a_{k−1} = −(2k − 1)²/(2k(2k + 1)).
-function _b88_h_rational_terms(n)
-    a = Vector{Rational{BigInt}}(undef, n + 1)
-    a[1] = 1
-    for k in 1:n
-        a[k + 1] = -a[k] * (2k - 1)^2 // (2k * (2k + 1))
-    end
-    return a
+# At y₀ = 0 the recurrence divides 0 by 0; its values there are not selected.
+@inline function _b88_h_coefficients(y0::T, ::Val{K}) where {T <: Union{Float32, Float64}, K}
+    r = _b88_h_recurrence(y0, Val(K))
+    c0 = ifelse(iszero(y0), one(T), r[1])
+    K == 0 && return (c0,)
+    p = _b88_h_centered(y0, Val(K))
+    small = y0 <= convert(T, _B88_H_SWITCH)
+    return (c0, ntuple(j -> ifelse(small, p[j], r[j + 1]), Val(K))...)
 end
 
-# c_j = Σ_{i=0}^{M} a_{j+i}·binomial(j + i, j)·y₀ⁱ for j = 0, …, K, each by Horner's rule; the
-# products a_{j+i}·binomial(j + i, j) are exact rationals rounded once to T.
-@generated function _b88_h_maclaurin(y0::T, ::Val{K}, ::Val{M}) where {T, K, M}
-    a = _b88_h_rational_terms(K + M)
-    w(j, i) = a[j + i + 1] * binomial(big(j + i), big(j))
-    lit(r) = isbitstype(T) ? T(r) : :($T($(numerator(r))) / $T($(denominator(r))))
-    cs = [:(evalpoly(y0, $(Expr(:tuple, (lit(w(j, i)) for i in 0:M)...)))) for j in 0:K]
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, cs...))
+# y_s, the switch between the two forms of the c_j, j ≥ 1, of `_b88_h`, and M_j for j = 1, …, 10,
+# the terms beyond the first of the centered polynomial of c_j in Float64 and Float32 (above j = 10
+# the value of j = 10 is used). M_j is the smallest number of terms at which the truncation of c_j
+# at y₀ = 0 and y₀ = y_s, where the series converges slowest (|y₀ − y_c|/(1 + y_c) = 0.24, h being
+# singular at y = −1), is at most eps/8 of |c_j|; measured by `test/scans/b88_h_switch.jl`. The
+# error of the forward recurrence grows as y₀ → 0 (h is its minimal solution: relative to h's
+# coefficients the error grows like ((1 + y₀)/y₀)ʲ). Measured by the same scan against h in
+# 2000-bit BigFloat at orders 0 to 10, the largest error of a coefficient in Float64 is 1.06 eps at
+# order 0 (closed form, at y₀ = 0.449), 4.9 at 1, 19 at 2, 60 at 3, 2.6e4 at 9 and 6.6e4 at 10
+# (recurrence, at y₀ = 0.742); in Float32 1.0, 6.0, 24, 80, 3.4e4 and 8.7e4. Every error is at most
+# 0.091 of the bound of the `_b88_h` test.
+const _B88_H_SWITCH = 0.625
+
+const _B88_H_TERMS_FLOAT64 = (25, 28, 30, 32, 34, 36, 37, 39, 41, 42)
+const _B88_H_TERMS_FLOAT32 = (12, 14, 15, 17, 18, 20, 21, 23, 24, 25)
+
+_b88_h_terms(::Type{Float64}, j::Int) = _B88_H_TERMS_FLOAT64[min(j, 10)]
+_b88_h_terms(::Type{Float32}, j::Int) = _B88_H_TERMS_FLOAT32[min(j, 10)]
+
+"""
+    _b88_h_center_terms(n)
+
+The Taylor coefficients d_m = h⁽ᵐ⁾(y_c)/m!, m = 0, …, n, of h at y_c = y_s/2 in 512-bit BigFloat:
+d₀ and d₁ in closed form and the forward recurrence of `_b88_h_recurrence`, whose growth
+((1 + y_c)/y_c)ᵐ ≈ 4.2ᵐ leaves more than 300 bits at m ≤ 60.
+"""
+function _b88_h_center_terms(n)
+    return setprecision(BigFloat, 512) do
+        y = BigFloat(_B88_H_SWITCH) / 2
+        t = sqrt(y)
+        d = Vector{BigFloat}(undef, n + 1)
+        d[1] = asinh(t) / t
+        n >= 1 && (d[2] = (1 / sqrt(1 + y) - d[1]) / (2y))
+        for j in 0:(n - 2)
+            d[j + 3] = (-(j + 1) * (4j * (1 + 2y) + 6 + 8y) * d[j + 2] - (2j + 1)^2 * d[j + 1]) / ((j + 1) * (j + 2) * 4y * (1 + y))
+        end
+        d
+    end
+end
+
+# c_j = Σ_{i=0}^{M_j} d_{j+i}·binomial(j + i, j)·xⁱ, x = y₀ − y_c, for j = 1, …, K, each product
+# d_{j+i}·binomial(j + i, j) rounded once to T, by `_b88_h_poly`.
+@generated function _b88_h_centered(y0::T, ::Val{K}) where {T, K}
+    M = [_b88_h_terms(T, j) for j in 1:K]
+    d = _b88_h_center_terms(K + maximum(M; init = 0))
+    w(j, i) = T(d[j + i + 1] * binomial(big(j + i), big(j)))
+    cs = [:(_b88_h_poly(x, x2, x4, $(Expr(:tuple, (w(j, i) for i in 0:M[j])...)))) for j in 1:K]
+    return quote
+        $(Expr(:meta, :inline))
+        x = y0 - $(T(_B88_H_SWITCH / 2))
+        x2 = x * x
+        x4 = x2 * x2
+        $(Expr(:tuple, cs...))
+    end
+end
+
+# Σ_{i=0}^{L−1} w_{i+1}·xⁱ as four Horner chains in x⁴, one per residue of i modulo 4, combined as
+# (p₀ + x·p₁) + x²·(p₂ + x·p₃): the chains are independent, so the latency is about a quarter of
+# Horner's rule in x. A term wᵢxⁱ, i = 4m + r, passes through at most i + 5m + 6 ≤ 3i + 6 roundings
+# (i from x, 3 per factor x⁴, 2 per unfused Horner step, the rounding of wᵢ and the combination).
+@generated function _b88_h_poly(x, x2, x4, w::NTuple{L}) where {L}
+    chain(r) = begin
+        idx = (r + 1):4:L
+        isempty(idx) && return :(zero(x))
+        ex = :(w[$(last(idx))])
+        for i in reverse(idx[1:(end - 1)])
+            ex = :(muladd(x4, $ex, w[$i]))
+        end
+        ex
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        muladd(x2, muladd(x, $(chain(3)), $(chain(2))), muladd(x, $(chain(1)), $(chain(0))))
+    end
 end
 
 # The Maclaurin form in a type of runtime precision: each coefficient is summed until the next term
