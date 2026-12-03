@@ -63,30 +63,33 @@ end
     ERIWorkspace(L::Int, T::Type{<:AbstractFloat}) -> ERIWorkspace{T}
 
 Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys values (`L + 1`),
-the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra and ket Hermite product blocks
+the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra Hermite product block
 `E[h, ij]` over the Hermite slots `h` with `t + u + v ≤ cld(L, 2)` and the component pairs `ij`,
-the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the contracted block, the
-`(t, u, v)` of each Hermite slot and Cartesian component, the Hermite table `E1` of one Gaussian on
-its own center, and the scale `cscale` of each Cartesian component `(lx, ly, lz)` of total `l`,
-`primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)`. Throws an `ArgumentError` for
-`L < 0`.
+the ket Hermite product blocks of a run of ket primitives (room for at least one block and at
+least `2^14` entries), the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the
+contracted block, the `(t, u, v)` of each Hermite slot and Cartesian component, the slot
+`hsum[h, h′]` of the sum of the triples of the slots `h` and `h′`, the Hermite table `E1` of one
+Gaussian on its own center, and the scale `cscale` of each Cartesian component `(lx, ly, lz)` of
+total `l`, `primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)`. Throws an
+`ArgumentError` for `L < 0`.
 """
 struct ERIWorkspace{T}
     L::Int
     lmax::Int
     F::Vector{T}
     R::Vector{T}
-    Eab::Matrix{T}
-    Ecd::Matrix{T}
-    Rm::Matrix{T}
-    acc::Matrix{T}
+    Eab::Vector{T}
+    Ecd::Vector{T}
+    Rm::Vector{T}
+    acc::Vector{T}
     block::Matrix{T}
     htuv::Vector{NTuple{3, Int}}
     comp::Vector{NTuple{3, Int}}
+    hsum::Matrix{Int32}
     E1::Array{T, 3}
     cscale::Vector{T}
-    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, E1, cscale) where {T} =
-        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, E1, cscale)
+    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, hsum, E1, cscale) where {T} =
+        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, hsum, E1, cscale)
 end
 
 function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
@@ -102,6 +105,11 @@ function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Abstr
     for n in 0:Lh, t in 0:n, u in 0:(n - t)
         htuv[hermite_index(t, u, n - t - u)] = (t, u, n - t - u)
     end
+    hsum = Matrix{Int32}(undef, nh, nh)
+    for h2 in 1:nh, h1 in 1:nh
+        (t, u, v), (τ, υ, φ) = htuv[h1], htuv[h2]
+        hsum[h1, h2] = hermite_index(t + τ, u + υ, v + φ)
+    end
     comp = NTuple{3, Int}[]
     cscale = T[]
     for l in 0:lmax, c in 1:ncart(l)
@@ -110,8 +118,8 @@ function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Abstr
         push!(cscale, primitive_norm(one(T), lx, ly, lz) / primitive_norm(one(T), l, 0, 0))
     end
     return ERIWorkspace{T}(
-        L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh, nc), zeros(T, nh, nc),
-        zeros(T, nh, nh), zeros(T, nh, nc), zeros(T, nc, nc), htuv, comp, zeros(T, lmax + 1, 1, lmax + 1), cscale
+        L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh * nc), zeros(T, max(nh * nc, 2^14)),
+        zeros(T, nh * nh), zeros(T, nh * nc), zeros(T, nc, nc), htuv, comp, hsum, zeros(T, lmax + 1, 1, lmax + 1), cscale
     )
 end
 
@@ -268,21 +276,22 @@ _ltotal(s::_PairSide) = s.l1 + s.l2
 _ltotal(s::_ShellSide) = s.shell.l
 _ncomp(s::_PairSide) = ncart(s.l1) * ncart(s.l2)
 _ncomp(s::_ShellSide) = ncart(s.shell.l)
-_side_block!(M::Matrix, ws::ERIWorkspace, s::_PairSide, k::Int, sign::Bool) =
-    _hermite_block!(M, ws, s.pd, k, s.l1, s.l2, s.swap, sign)
+_side_block!(M::Vector, o::Int, ws::ERIWorkspace, s::_PairSide, k::Int, sign::Bool) =
+    _hermite_block!(M, o, ws, s.pd, k, s.l1, s.l2, s.swap, sign)
 
-# Writes the Hermite product block of primitive `k` of a lone shell into `M`, as `_hermite_block!`
-# does for a pair: the three axes share the one-Gaussian table `E^{i,0}_t` (exponent α, β = 0,
-# `XAB = 0`, `E00 = 1`).
-function _side_block!(M::Matrix{T}, ws::ERIWorkspace{T}, s::_ShellSide{T}, k::Int, sign::Bool) where {T}
+# Writes the Hermite product block of primitive `k` of a lone shell into `M` from offset `o`, as
+# `_hermite_block!` does for a pair: the three axes share the one-Gaussian table `E^{i,0}_t`
+# (exponent α, β = 0, `XAB = 0`, `E00 = 1`).
+function _side_block!(M::Vector{T}, o::Int, ws::ERIWorkspace{T}, s::_ShellSide{T}, k::Int, sign::Bool) where {T}
     l = s.shell.l
     E1 = ws.E1
     hermite_E!(E1, l, 0, s.shell.exponents[k], zero(T), zero(T), one(T))
     nh = _hermite_level(l + 1)
     co = _comp_offset(l)
     for ia in 1:ncart(l)
+        col = o + (ia - 1) * nh
         for h in 1:nh
-            M[h, ia] = zero(T)
+            M[col + h] = zero(T)
         end
         ax, ay, az = ws.comp[co + ia]
         for t in 0:ax
@@ -291,7 +300,7 @@ function _side_block!(M::Matrix{T}, ws::ERIWorkspace{T}, s::_ShellSide{T}, k::In
                 exy = ex * E1[ay + 1, 1, u + 1]
                 for v in 0:az
                     w = exy * E1[az + 1, 1, v + 1]
-                    M[hermite_index(t, u, v), ia] = (sign && isodd(t + u + v)) ? -w : w
+                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w
                 end
             end
         end
@@ -305,68 +314,121 @@ end
 # `T[h, kl] = Σ pref · Σ_{h′} R_{h+h′} E_cd[h′, kl]`, `pref = 2π^{5/2}/(pq√(p+q)) · K_ab K_cd`, is
 # contracted as `E_abᵀ T`. A primitive combination is skipped when its `exparg` sum exceeds
 # `th.exponent_cut` or `|pref| < th.prefactor`.
+#
+# The ket blocks do not depend on the bra primitive, so they are built once per run of ket
+# primitives that fits `ws.Ecd`, and every bra primitive is swept over the run. The blocks `E_ab`
+# (`nhab × nab`), `E_cd` (`nhcd × ncd` each), `pref R_{h+h′}` (`nhab × nhcd`) and `T`
+# (`nhab × ncd`) are stored column-major with these leading dimensions.
+#
+# `_md_block_s!` (all four shells s) and `_md_block_sp!` (shell pairs with `l ≤ 1`) compute the same
+# block, `==` to `_md_block_general!`'s.
 function _md_block!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
+    iszero(_ltotal(bra) + _ltotal(ket)) && return _md_block_s!(ws, bra, ket, th, boys)
+    _sp_sides(bra, ket) && return _md_block_sp!(ws, bra, ket, th, boys)
+    return _md_block_general!(ws, bra, ket, th, boys)
+end
+
+function _md_block_general!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
     Lab, Lcd = _ltotal(bra), _ltotal(ket)
     L = Lab + Lcd
-    nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
     nab, ncd = _ncomp(bra), _ncomp(ket)
-    Eab, Ecd, Rm, acc, block, R, htuv = ws.Eab, ws.Ecd, ws.Rm, ws.acc, ws.block, ws.R, ws.htuv
+    block = ws.block
     for kl in 1:ncd, ij in 1:nab
         block[ij, kl] = zero(T)
     end
+    nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
+    Eab, Ecd, Rm, acc, R, hsum = ws.Eab, ws.Ecd, ws.Rm, ws.acc, ws.R, ws.hsum
     c0 = 2 * T(π)^2 * sqrt(T(π))
-    for kab in _prims(bra)
-        p = _zeta(bra, kab)
-        used = false
-        for kcd in _prims(ket)
-            _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
-            q = _zeta(ket, kcd)
-            pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
-            abs(pref) < th.prefactor && continue
-            if !used
-                _side_block!(Eab, ws, bra, kab, false)
-                for kl in 1:ncd, h in 1:nhab
-                    acc[h, kl] = zero(T)
-                end
-                used = true
-            end
-            _side_block!(Ecd, ws, ket, kcd, true)
-            hermite_R!(R, ws.F, L, p * q / (p + q), _center(bra, kab) - _center(ket, kcd), boys)
-            for h2 in 1:nhcd
-                τ, υ, φ = htuv[h2]
-                for h1 in 1:nhab
-                    t, u, v = htuv[h1]
-                    Rm[h1, h2] = pref * R[hermite_index(t + τ, u + υ, v + φ)]
-                end
-            end
-            # acc[h, kl] += Σ_{h′} Rm[h, h′] Ecd[h′, kl]; most Ecd entries are exact zeros.
-            for kl in 1:ncd, h2 in 1:nhcd
-                e = Ecd[h2, kl]
-                iszero(e) && continue
-                for h1 in 1:nhab
-                    acc[h1, kl] += Rm[h1, h2] * e
-                end
-            end
+    kets = _prims(ket)
+    bsz = nhcd * ncd
+    run = length(Ecd) ÷ bsz
+    for k1 in first(kets):run:last(kets)
+        k2 = min(k1 + run - 1, last(kets))
+        for kcd in k1:k2
+            _side_block!(Ecd, (kcd - k1) * bsz, ws, ket, kcd, true)
         end
-        used || continue
-        for kl in 1:ncd, ij in 1:nab
-            s = zero(T)
-            for h in 1:nhab
-                s += Eab[h, ij] * acc[h, kl]
+        for kab in _prims(bra)
+            p = _zeta(bra, kab)
+            used = false
+            for kcd in k1:k2
+                _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
+                q = _zeta(ket, kcd)
+                pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
+                abs(pref) < th.prefactor && continue
+                if !used
+                    _side_block!(Eab, 0, ws, bra, kab, false)
+                    for i in 1:(nhab * ncd)
+                        acc[i] = zero(T)
+                    end
+                    used = true
+                end
+                hermite_R!(R, ws.F, L, p * q / (p + q), _center(bra, kab) - _center(ket, kcd), boys)
+                for h2 in 1:nhcd
+                    ro = (h2 - 1) * nhab
+                    for h1 in 1:nhab
+                        Rm[ro + h1] = pref * R[hsum[h1, h2]]
+                    end
+                end
+                # T[h, kl] += Σ_{h′} Rm[h, h′] Ecd[h′, kl]; most Ecd entries are exact zeros.
+                eo = (kcd - k1) * bsz
+                for kl in 1:ncd
+                    ao = (kl - 1) * nhab
+                    for h2 in 1:nhcd
+                        e = Ecd[eo + (kl - 1) * nhcd + h2]
+                        iszero(e) && continue
+                        ro = (h2 - 1) * nhab
+                        for h1 in 1:nhab
+                            acc[ao + h1] += Rm[ro + h1] * e
+                        end
+                    end
+                end
             end
-            block[ij, kl] += s
+            used || continue
+            for kl in 1:ncd, ij in 1:nab
+                s = zero(T)
+                eo, ao = (ij - 1) * nhab, (kl - 1) * nhab
+                for h in 1:nhab
+                    s += Eab[eo + h] * acc[ao + h]
+                end
+                block[ij, kl] += s
+            end
         end
     end
     return block
 end
 
+# `_md_block!` for `L_ab = L_cd = 0`, where every Hermite block is the single entry 1 and `R^0` is
+# `F_0`.
+function _md_block_s!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
+    c0 = 2 * T(π)^2 * sqrt(T(π))
+    Fm = ws.F
+    total = zero(T)
+    for kab in _prims(bra)
+        p = _zeta(bra, kab)
+        s = zero(T)
+        for kcd in _prims(ket)
+            _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
+            q = _zeta(ket, kcd)
+            pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
+            abs(pref) < th.prefactor && continue
+            PQ = _center(bra, kab) - _center(ket, kcd)
+            boys(Fm, 0, p * q / (p + q) * sum(abs2, PQ))
+            s += pref * Fm[1]
+        end
+        total += s
+    end
+    ws.block[1, 1] = total
+    return ws.block
+end
+
 # Writes the Hermite product block of the primitive pair `k` of the shells with angular momenta
-# `(la, lb)` into `M`: `M[hermite_index(t, u, v), ia + (jb − 1) ncart(la)] = E^x_t E^y_u E^z_v`, times
-# `(−1)^{t+u+v}` when `sign`, and zero for the other slots with `t + u + v ≤ la + lb`. The pair's
+# `(la, lb)` into `M` from offset `o`, with leading dimension `nh`, the number of slots with
+# `t + u + v ≤ la + lb`: `M[o + hermite_index(t, u, v) + (ia + (jb − 1) ncart(la) − 1) nh] =
+# E^x_t E^y_u E^z_v`, times `(−1)^{t+u+v}` when `sign`, and zero for the other slots. The pair's
 # tables are stored with the first shell of the shell pair `(max, min)` as the row index, so `swap`
 # (the bra shell has the smaller index) reads them transposed.
 function _hermite_block!(
-        M::Matrix{T}, ws::ERIWorkspace{T}, pd::ShellPairData{T}, k::Int, la::Int, lb::Int, swap::Bool, sign::Bool
+        M::Vector{T}, o::Int, ws::ERIWorkspace{T}, pd::ShellPairData{T}, k::Int, la::Int, lb::Int, swap::Bool, sign::Bool
     ) where {T}
     d = pd.deriv_order
     l1, l2 = swap ? (lb, la) : (la, lb)
@@ -379,9 +441,9 @@ function _hermite_block!(
     na, nb = ncart(la), ncart(lb)
     ca, cb = _comp_offset(la), _comp_offset(lb)
     for jb in 1:nb, ia in 1:na
-        col = ia + (jb - 1) * na
+        col = o + (ia + (jb - 1) * na - 1) * nh
         for h in 1:nh
-            M[h, col] = zero(T)
+            M[col + h] = zero(T)
         end
         ax, ay, az = ws.comp[ca + ia]
         bx, by, bz = ws.comp[cb + jb]
@@ -394,10 +456,161 @@ function _hermite_block!(
                 exy = ex * E[iy + u * s2]
                 for v in 0:(az + bz)
                     w = exy * E[iz + v * s2]
-                    M[hermite_index(t, u, v), col] = (sign && isodd(t + u + v)) ? -w : w
+                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w
                 end
             end
         end
     end
     return M
+end
+
+# `_md_block!` for two shell pairs whose shells all have `l ≤ 1`, at least one with `l = 1`: the
+# same arithmetic, in the same order, as the general loop, with the angular momenta fixed at
+# compile time. Each combination dispatches to a method of `_md_block_sp!` generated for it.
+function _md_block_sp!(ws::ERIWorkspace{T}, bra::_PairSide{T}, ket::_PairSide{T}, th::IntegralThresholds{T}, boys::F) where {T, F}
+    k = bra.l1 + 2bra.l2 + 4ket.l1 + 8ket.l2
+    k == 1 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(0), Val(0), Val(0))
+    k == 2 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(1), Val(0), Val(0))
+    k == 3 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(1), Val(0), Val(0))
+    k == 4 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(0), Val(1), Val(0))
+    k == 5 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(0), Val(1), Val(0))
+    k == 6 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(1), Val(1), Val(0))
+    k == 7 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(1), Val(1), Val(0))
+    k == 8 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(0), Val(0), Val(1))
+    k == 9 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(0), Val(0), Val(1))
+    k == 10 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(1), Val(0), Val(1))
+    k == 11 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(1), Val(0), Val(1))
+    k == 12 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(0), Val(1), Val(1))
+    k == 13 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(0), Val(1), Val(1))
+    k == 14 && return _md_block_sp!(ws, bra, ket, th, boys, Val(0), Val(1), Val(1), Val(1))
+    return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(1), Val(1), Val(1))
+end
+
+# The Hermite slots of each column `ia + (jb − 1) ncart(l1)` of a pair block `(l1, l2)` that are not
+# identically zero, `t ≤ ax + bx`, `u ≤ ay + by`, `v ≤ az + bz`, in ascending order.
+function _block_pattern(l1::Int, l2::Int)
+    cols = Vector{Int}[]
+    for jb in 1:ncart(l2), ia in 1:ncart(l1)
+        ax, ay, az = cartesian_component(l1, ia)
+        bx, by, bz = cartesian_component(l2, jb)
+        hs = Int[]
+        for t in 0:(ax + bx), u in 0:(ay + by), v in 0:(az + bz)
+            push!(hs, hermite_index(t, u, v))
+        end
+        push!(cols, sort!(hs))
+    end
+    return cols
+end
+
+@generated function _md_block_sp!(
+        ws::ERIWorkspace{T}, bra::_PairSide{T}, ket::_PairSide{T}, th::IntegralThresholds{T}, boys::F,
+        ::Val{la}, ::Val{lb}, ::Val{lc}, ::Val{ld}
+    ) where {T, F, la, lb, lc, ld}
+    Lab, Lcd = la + lb, lc + ld
+    L = Lab + Lcd
+    nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
+    nab, ncd = ncart(la) * ncart(lb), ncart(lc) * ncart(ld)
+    htuv = NTuple{3, Int}[]
+    for n in 0:max(Lab, Lcd), t in 0:n, u in 0:(n - t)
+        push!(htuv, (t, u, n - t - u))
+    end
+    sort!(htuv; by = x -> hermite_index(x...))
+    hsum(h1, h2) = hermite_index(htuv[h1] .+ htuv[h2]...)
+    acc(h, kl) = Symbol("acc_", h, "_", kl)
+    pr(k) = Symbol("pr_", k)
+    needed = sort!(unique!([hsum(h1, h2) for h1 in 1:nhab for h2 in 1:nhcd]))
+    prstmts = Any[:($(pr(k)) = pref * R0[$k]) for k in needed]
+    inits = Any[:($(acc(h, kl)) = zero($T)) for kl in 1:ncd for h in 1:nhab]
+    ketstmts = Any[]
+    for (kl, hs) in enumerate(_block_pattern(lc, ld)), h2 in hs
+        push!(ketstmts, :(e = Ecd[eo + $((kl - 1) * nhcd + h2)]))
+        for h1 in 1:nhab
+            push!(ketstmts, :($(acc(h1, kl)) += $(pr(hsum(h1, h2))) * e))
+        end
+    end
+    brastmts = Any[]
+    for (ij, hs) in enumerate(_block_pattern(la, lb)), kl in 1:ncd
+        terms = Any[:(s = zero($T))]
+        for h in hs
+            push!(terms, :(s += Eab[$((ij - 1) * nhab + h)] * $(acc(h, kl))))
+        end
+        push!(brastmts, Expr(:block, terms..., :(block[$ij, $kl] += s)))
+    end
+    return quote
+        c0 = 2 * $T(π)^2 * sqrt($T(π))
+        Eab, Ecd, Fv, block = ws.Eab, ws.Ecd, ws.F, ws.block
+        for kl in 1:$ncd, ij in 1:$nab
+            block[ij, kl] = zero($T)
+        end
+        kets = _prims(ket)
+        bsz = $(nhcd * ncd)
+        run = length(Ecd) ÷ bsz
+        for k1 in first(kets):run:last(kets)
+            k2 = min(k1 + run - 1, last(kets))
+            for kcd in k1:k2
+                _sp_block!(Ecd, (kcd - k1) * bsz, ket.pd, kcd, ket.swap, Val($lc), Val($ld), Val(true))
+            end
+            for kab in _prims(bra)
+                p = _zeta(bra, kab)
+                used = false
+                $(inits...)
+                for kcd in k1:k2
+                    _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
+                    q = _zeta(ket, kcd)
+                    pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
+                    abs(pref) < th.prefactor && continue
+                    used = true
+                    α = p * q / (p + q)
+                    PQ = _center(bra, kab) - _center(ket, kcd)
+                    X, Y, Z = PQ
+                    boys(Fv, $L, α * sum(abs2, PQ))
+                    R0 = _hermite_R0(Fv, Val($L), α, X, Y, Z)
+                    $(prstmts...)
+                    eo = (kcd - k1) * bsz
+                    $(ketstmts...)
+                end
+                used || continue
+                _sp_block!(Eab, 0, bra.pd, kab, bra.swap, Val($la), Val($lb), Val(false))
+                $(brastmts...)
+            end
+        end
+        return block
+    end
+end
+
+# Whether `_md_block_sp!` serves the two sides: two shell pairs whose shells all have `l ≤ 1`.
+_sp_sides(bra, ket) = false
+_sp_sides(bra::_PairSide, ket::_PairSide) = max(bra.l1, bra.l2, ket.l1, ket.l2) <= 1
+
+# `_hermite_block!` for shells with `l1, l2 ≤ 1`, writing only the slots of `_block_pattern(l1, l2)`,
+# with the same products in the same order; the other slots of `M` are not touched.
+@generated function _sp_block!(
+        M::Vector{T}, o::Int, pd::ShellPairData{T}, k::Int, swap::Bool, ::Val{l1}, ::Val{l2}, ::Val{sign}
+    ) where {T, l1, l2, sign}
+    nh = _hermite_level(l1 + l2 + 1)
+    stmts = Any[]
+    col = 0
+    for jb in 1:ncart(l2), ia in 1:ncart(l1)
+        col += 1
+        ax, ay, az = cartesian_component(l1, ia)
+        bx, by, bz = cartesian_component(l2, jb)
+        push!(stmts, :(ix = off + (swap ? $bx + $ax * s1 : $ax + $bx * s1)))
+        push!(stmts, :(iy = off + n + (swap ? $by + $ay * s1 : $ay + $by * s1)))
+        push!(stmts, :(iz = off + 2n + (swap ? $bz + $az * s1 : $az + $bz * s1)))
+        for t in 0:(ax + bx), u in 0:(ay + by), v in 0:(az + bz)
+            w = :((E[ix + $t * s2] * E[iy + $u * s2]) * E[iz + $v * s2])
+            dst = (col - 1) * nh + hermite_index(t, u, v)
+            push!(stmts, :(M[o + $dst] = $(sign && isodd(t + u + v) ? :(-$w) : w)))
+        end
+    end
+    return quote
+        d = pd.deriv_order
+        s1 = (swap ? $l2 : $l1) + d + 1
+        s2 = s1 * ((swap ? $l1 : $l2) + d + 1)
+        n = s2 * ($(l1 + l2) + 2d + 1)
+        off = pd.E_offset[k] + 1
+        E = pd.E
+        $(stmts...)
+        return M
+    end
 end

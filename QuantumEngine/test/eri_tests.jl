@@ -310,3 +310,30 @@ end
     @test_throws "integrals: threshold prefactor must be finite and ≥ 0, got -1.0" IntegralThresholds(prefactor = -1)
     @test_throws "integrals: threshold exponent_cut must be finite and ≥ 0, got -45.0" IntegralThresholds{Float32}(exponent_cut = -45)
 end
+
+# `==`: the kernels for all-s quartets and for shell pairs with l ≤ 1 repeat the arithmetic of the
+# general loop in the same order. Every ordered quartet of water/6-31G covers the 16 angular-momentum
+# combinations, each pair in both orientations.
+@testitem "eri: s and p kernels equal the general loop" setup = [Fixtures] begin
+    using QuantumEngine.Basis: ncart
+    using QuantumEngine.Integrals: MDEngine, pair_index, _PairSide, _md_block!, _md_block_general!
+    bs = build_basis(Fixtures.water(), "6-31g")
+    eng = MDEngine(bs)
+    ws = eng.workspaces[1]
+    pd = eng.pairs
+    shells = bs.shells
+    side(a, b) = _PairSide(pd, pd.prim_range[pair_index(max(a, b), min(a, b))], shells[a].l, shells[b].l, a < b)
+    seen = Set{NTuple{4, Int}}()
+    bad = NTuple{4, Int}[]
+    for a in eachindex(shells), b in eachindex(shells), c in eachindex(shells), d in eachindex(shells)
+        bra, ket = side(a, b), side(c, d)
+        nab = ncart(shells[a].l) * ncart(shells[b].l)
+        ncd = ncart(shells[c].l) * ncart(shells[d].l)
+        X = copy(_md_block!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd])
+        Y = _md_block_general!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd]
+        X == Y || push!(bad, (a, b, c, d))
+        push!(seen, (shells[a].l, shells[b].l, shells[c].l, shells[d].l))
+    end
+    @test isempty(bad)
+    @test length(seen) == 16
+end

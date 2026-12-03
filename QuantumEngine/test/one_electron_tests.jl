@@ -232,3 +232,16 @@ end
     P = Fixtures.h2o_sto3g_jk_density()
     @test size(P) == (7, 7) == size(overlap(build_basis(Fixtures.water_eri(), "sto-3g")))
 end
+
+# `==`: the nuclear-attraction kernel for l ≤ 1 repeats the arithmetic of the general one in the
+# same order, over atoms and a point charge.
+@testitem "one-electron: s and p nuclear kernel equals the general one" setup = [Fixtures] begin
+    using QuantumEngine.Integrals: OneElectronWorkspace, nuclear_attraction, _one_electron!, _nuclear_general!
+    atoms = Fixtures.water().atoms
+    mol = Molecule(atoms; point_charges = [PointCharge(0.7, atoms[1].position .+ 0.5)])
+    bs = build_basis(mol, "6-31g")
+    V = nuclear_attraction(bs, mol)
+    G = _one_electron!(_nuclear_general!, zeros(bs.nao, bs.nao), bs, OneElectronWorkspace(bs), 1, 1, mol)
+    @test V == G
+    @test all(isfinite, V)
+end
