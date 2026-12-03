@@ -233,10 +233,11 @@
     # The bound of a point of the orders-0-to-10 items and of the t²_max scan
     # (`test/scans/pbe_c_t2_max.jl`), in eps of the order scale. Above order 3 each bound is of kind
     # (c), about 10 times the largest error that `test/scans/point_bounds.jl` measures over every
-    # point it covers: the points of "PBE functionals at orders 0 to 10" and of "polarized pbe_c at
-    # orders 7 to 10, every point", and the rows of the t² scan up to each order's limit, for pbe_x
-    # and pbe_c, restricted and polarized. The error is that of `point_error` (for pbe_c reduced by
-    # its sensitivity, as the comparison with the bound takes it), less 8κ_ζ for pbe_c:
+    # point it covers: the points of "PBE functionals at orders 0 to 3", "PBE functionals at orders
+    # 4 to 10" and "polarized pbe_c at orders 7 to 10, every point", and the rows of the t² scan up
+    # to each order's limit, for pbe_x and pbe_c, restricted and polarized. The error is that of
+    # `point_error` (for pbe_c reduced by its sensitivity, as the comparison with the bound takes
+    # it), less 8κ_ζ for pbe_c:
     # - Float32 above `_float32_max_order`, evaluated in Float64 and rounded (orders 4 to 10): 5,
     #   measured at most 0.50 (polarized pbe_c, K = 4; pbe_x 0.47);
     # - K ≤ 3: `bound_b`, bound (b);
@@ -300,6 +301,42 @@
             end
         end
         return worst
+    end
+
+    # The points of the orders-0-to-10 items at the orders `Ks`, Float32 and Float64, pbe_x and
+    # pbe_c, with polarized pbe_c only up to order 6; `test` is called with each error and its bound.
+    function order_sweep(Ks, test)
+        for T in (Float32, Float64), build in (pbe_x, pbe_c), K in Ks
+            f = build(T)
+            lim = build === pbe_x ? PureXC._pbe_x_s2_max(T, Val(K)) : PureXC._pbe_c_t2_max(T, Val(K))
+            for ρ in sweep_points(build, T, K)
+                build === pbe_c && ρ isa Tuple && K > 6 && continue
+                for g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+                    σ = gradient(f, T, ρ, g)
+                    all(isfinite, σ) || continue
+                    b = point_bound(f, ρ, T, K)
+                    test(point_error(f, K, ρ, σ; allow = b), b)
+                end
+            end
+        end
+        return nothing
+    end
+
+    # The Float64 subset of polarized pbe_c at order K (7 to 10) of the orders-0-to-10 items;
+    # `test` is called with each error and its bound.
+    function polarized_c_subset(K, test)
+        f = pbe_c(Float64)
+        lim = big(PureXC._pbe_c_t2_max(Float64, Val(K))) * (1 - big(2.0)^-10)
+        for n in (2.0^-20, 2.0^16, 2.0^64)
+            splits = ((n, 0.0), (0.0, n), (n / 2, n / 2), (n / 4 * 3, n / 4), (n / 2, 1.1e-16 * n / 2), (1.15e-16 * n / 2, n / 2), (n / 2, 2.25e-16 * n / 2))
+            for ρ in splits, g in (big(0), big(1), big(2.0)^14, big(2.0)^22, big(2.0)^30, lim)
+                g <= lim || continue
+                σ = gradient(f, Float64, ρ, g)
+                b = point_bound(f, ρ, Float64, K)
+                test(point_error(f, K, ρ, σ; allow = b), b)
+            end
+        end
+        return nothing
     end
 end
 
@@ -722,7 +759,7 @@ end
 # The domain limits: n_max of the GGA family and the reduced-gradient limits s²_max (pbe_x, per
 # channel) and t²_max (pbe_c). Exact: the measured limits are powers of two. At each limit the
 # outputs are within the bound of "PBE functionals agree with BigFloat" (orders 0 to 3; higher orders
-# are in "PBE functionals at orders 0 to 10"); above it the input is a caller error.
+# are in "PBE functionals at orders 4 to 10"); above it the input is a caller error.
 @testitem "PBE domain limits" setup = [PBEReference] begin
     using .PBEReference: point_error, zeta_conditioning, bound_b
     @test PureXC._gga_density_max(Float64, Val(3)) == 2.0^381
@@ -809,38 +846,23 @@ end
 # the symmetric and unequal splits, full polarization and the ratios across ε_ζ, at t² of 0, 1, 2^14,
 # 2^22 and 2^30 (the y = A·t² ≈ 1 band near full polarization) and the limit. All their points are
 # in the item "polarized pbe_c at orders 7 to 10, every point" (tag `:exhaustive`).
-@testitem "PBE functionals at orders 0 to 10" setup = [PBEReference] begin
-    using .PBEReference: point_error, point_bound, gradient, sweep_points
-    for T in (Float32, Float64), build in (pbe_x, pbe_c), K in 0:10
-        f = build(T)
-        lim = build === pbe_x ? PureXC._pbe_x_s2_max(T, Val(K)) : PureXC._pbe_c_t2_max(T, Val(K))
-        for ρ in sweep_points(build, T, K)
-            build === pbe_c && ρ isa Tuple && K > 6 && continue
-            for g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
-                σ = gradient(f, T, ρ, g)
-                all(isfinite, σ) || continue
-                b = point_bound(f, ρ, T, K)
-                @test point_error(f, K, ρ, σ; allow = b) <= b
-            end
-        end
-    end
-    f = pbe_c(Float64)
+@testitem "PBE functionals at orders 0 to 3" setup = [PBEReference] begin
+    using .PBEReference: order_sweep
+    order_sweep(0:3, (e, b) -> @test e <= b)
+end
+
+# Orders 4 to 10 of the sweep above, with the Float64 subset of polarized pbe_c at orders 7 to 10.
+# Runs only with PUREXC_SWEEP=1.
+@testitem "PBE functionals at orders 4 to 10" tags = [:sweep] setup = [PBEReference] begin
+    using .PBEReference: order_sweep, polarized_c_subset
+    order_sweep(4:10, (e, b) -> @test e <= b)
     for K in 7:10
-        lim = big(PureXC._pbe_c_t2_max(Float64, Val(K))) * (1 - big(2.0)^-10)
-        for n in (2.0^-20, 2.0^16, 2.0^64)
-            splits = ((n, 0.0), (0.0, n), (n / 2, n / 2), (n / 4 * 3, n / 4), (n / 2, 1.1e-16 * n / 2), (1.15e-16 * n / 2, n / 2), (n / 2, 2.25e-16 * n / 2))
-            for ρ in splits, g in (big(0), big(1), big(2.0)^14, big(2.0)^22, big(2.0)^30, lim)
-                g <= lim || continue
-                σ = gradient(f, Float64, ρ, g)
-                b = point_bound(f, ρ, Float64, K)
-                @test point_error(f, K, ρ, σ; allow = b) <= b
-            end
-        end
+        polarized_c_subset(K, (e, b) -> @test e <= b)
     end
 end
 
-# Every point of "PBE functionals at orders 0 to 10" for polarized pbe_c at orders 7 to 10, Float32
-# and Float64; oracle and bounds as there. Runs only with PUREXC_EXHAUSTIVE=1.
+# Every point of the orders-0-to-10 sweep for polarized pbe_c at orders 7 to 10, Float32 and
+# Float64; oracle and bounds as there. Runs only with PUREXC_EXHAUSTIVE=1.
 @testitem "polarized pbe_c at orders 7 to 10, every point" tags = [:exhaustive] setup = [PBEReference] begin
     using .PBEReference: polarized_c_sweep
     for T in (Float32, Float64), K in 7:10
