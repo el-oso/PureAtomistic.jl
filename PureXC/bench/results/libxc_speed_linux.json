@@ -10,6 +10,7 @@
   "libxc_jl_version": "0.3.27",
   "libxc_jll_version": "7.0.0+2",
   "rustxc": "shared library called through Libxc's public C functions",
+  "rustxc_commit": "03d7ff0a3508ccfbb4495dadb0d317d8070be6a4",
   "chairmarks_version": "1.3.1",
   "threads": 1,
   "omp_num_threads": 1,
