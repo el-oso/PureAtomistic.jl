@@ -56,6 +56,59 @@ table value and the Taylor sum, and at most 1 ulp per step. On the test grid the
 is rounded to Float32 once. Any other number type throws an `ArgumentError`: the table has Float64
 accuracy, and a `BigFloat` caller would otherwise get Float64 accuracy without notice.
 
+### The oracle's algorithm (parity runs)
+
+`MDEngine` and `OneElectronWorkspace` take the Boys function as the keyword `boys`. The test
+module `OracleBoys` (`test/reference/oracle_boys.jl`) supplies `oracle_boys!`, the oracle's
+algorithm with this package's `erf`: `1/(2m + 1)` for `t < 1e-10`; the leading asymptotic term for
+`t > 60`; for `t < 15`, `F_0 = 0.5 * sqrt(π / t) * erf(sqrt(t))` and the upward recurrence
+`F_m = ((2m − 1) F_{m−1} − e^{−t}) * (0.5 / t)`; otherwise the downward recurrence from `F = 0` at
+order `max(nmax + ⌊t⌋ + 45, 50)`. The item "oracle boys: implements the algorithm" checks it
+against a `BigFloat` run of the same recurrences. It reproduces the oracle's algorithm, not the
+oracle's numbers: where this `erf` and the oracle's `libm::erf` round `F_0` differently, the
+upward recurrence amplifies the difference by `(2m − 1)!!/(2t)^m`.
+
+All figures below are estimates of the oracle's defect, measured with `oracle_boys!` (items
+"oracle boys: its own defects" and "oracle boys: effect on integrals", which print them).
+
+Relative error of `F_m` against the `BigFloat` series, beside the figures of spec 03 (which
+assume a correctly rounded `F_0`), the relative change of `F_m` per ulp of `F_0`, and the error
+of the computed `F_0` in ulp:
+
+| t | m | `oracle_boys!` | spec 03 | per ulp of `F_0` | `F_0` error (ulp) |
+|---|---|---|---|---|---|
+| 1e-4 | 2 | 1.01e-8 | 1.0e-8 | 4.16e-8 | 0.23 |
+| 1e-4 | 4 | 16.0 | 16 | 65.6 | 0.23 |
+| 1e-3 | 4 | 1.30e-2 | 1.0e-4 | 6.56e-3 | −1.71 |
+| 0.01 | 6 | 0.228 | 8.3e-3 | 0.236 | 1.45 |
+| 0.1 | 8 | 3.38e-3 | 1.1e-4 | 1.63e-3 | 1.55 |
+| 1 | 8 | 2.05e-11 | 2.0e-11 | 3.64e-11 | −0.33 |
+
+At three points the computed `F_0` (this `erf` and the roundings of the `F_0` expression) is
+1.4 to 1.7 ulp from the exact value, and the error of `F_m` follows the gain, not the spec's
+figure. The oracle's own `F_0` may differ again, by the same gain per ulp.
+
+Largest absolute differences from `boys!` on water/6-31G and water/6-31G* (`Fixtures.water_eri()`,
+every screen off; `J`, `K` at a random symmetric density with entries in [−1, 1)):
+
+| basis | V | ERI | J | K |
+|---|---|---|---|---|
+| 6-31G | 1.40e-8 | 1.14e-10 | 1.88e-10 | 6.13e-11 |
+| 6-31G* | 1.40e-8 | 2.20e-5 | 9.56e-6 | 1.12e-5 |
+
+Relative changes of `½ tr(P J)` and `½ tr(P K)` on 6-31G with `n_occ = Σ Z / 2`, each variant at
+its own core-Hamiltonian guess density (default thresholds), and both at the `boys!` density:
+
+| molecule | own density: J | own density: K | `boys!` density: J | `boys!` density: K | guess gap (Ha) |
+|---|---|---|---|---|---|
+| water | 1.01e-10 | 1.09e-10 | 8.6e-15 | 1.2e-15 | 3.84 |
+| benzene | 1.30e-10 | 1.28e-9 | 3.4e-13 | 6.7e-13 | 1.79e-6 |
+
+With its own density, almost all of the change comes from `V` moving the guess density; the
+`J`/`K` integrals at a fixed density change by less than 1e-12 relative. On benzene,
+`n_occ = 21` falls on a nearly degenerate pair (gap 1.79e-6 Ha), so that figure belongs to this
+`n_occ` only.
+
 ## erf and erfc
 
 The submodule `Integrals.Special` holds [`erf`](@ref QuantumEngine.Integrals.Special.erf) and
