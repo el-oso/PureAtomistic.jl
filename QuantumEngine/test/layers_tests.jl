@@ -39,21 +39,10 @@ end
     end
 end
 
-# The calls of the StrictMode workload compile the entry points; no compiled signature of a
-# submodule may then carry an unresolved call. The top module owns no
-# functions and is not swept.
-@testitem "test_calls sweep finds no unresolved call" tags = [:checks] begin
-    using StrictModeTest
-    include(joinpath(pkgdir(QuantumEngine), "test", "strict", "workload.jl"))
-    run_workload()
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis)
-        @test length(test_calls(M)) > 0
-    end
-end
-
-# Every exemption is still needed, has a compiled specialization, and states its reason.
-@testitem "every exemption is used and reasoned" tags = [:checks] begin
-    using StrictMode, StrictModeTest
+# The StrictMode workload of `test/strict/workload.jl`, run once for the two sweeps below when the
+# first of them loads this module, after atoms built from `String` symbols in Float64 and Float32.
+@testmodule LayerWorkload begin
+    using QuantumEngine
     include(joinpath(pkgdir(QuantumEngine), "test", "strict", "workload.jl"))
     for T in (Float64, Float32)
         Atom("O", T[0, 0, 0])
@@ -61,6 +50,21 @@ end
         Atom("O@", T[0, 0, 2])
     end
     run_workload()
+end
+
+# The calls of the StrictMode workload compile the entry points; no compiled signature of a
+# submodule may then carry an unresolved call. The top module owns no
+# functions and is not swept.
+@testitem "test_calls sweep finds no unresolved call" tags = [:checks] setup = [LayerWorkload] begin
+    using StrictModeTest
+    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis)
+        @test length(test_calls(M)) > 0
+    end
+end
+
+# Every exemption is still needed, has a compiled specialization, and states its reason.
+@testitem "every exemption is used and reasoned" tags = [:checks] setup = [LayerWorkload] begin
+    using StrictMode, StrictModeTest
     for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis)
         @test isempty(test_exemptions(M))
     end
