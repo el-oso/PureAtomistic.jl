@@ -313,27 +313,40 @@ end
 
 # `==`: the kernels for all-s quartets and for shell pairs with l ≤ 1 repeat the arithmetic of the
 # general loop in the same order. Every ordered quartet of water/6-31G covers the 16 angular-momentum
-# combinations, each pair in both orientations.
+# combinations, each pair in both orientations. The 14-primitive s and p shells give p-p ket pairs of
+# 196 primitives, more than the workspace's ket blocks hold at once.
 @testitem "eri: s and p kernels equal the general loop" setup = [Fixtures] begin
-    using QuantumEngine.Basis: ncart
+    using QuantumEngine.Basis: Shell, BasisSet, ncart
     using QuantumEngine.Integrals: MDEngine, pair_index, _PairSide, _md_block!, _md_block_general!
-    bs = build_basis(Fixtures.water(), "6-31g")
-    eng = MDEngine(bs)
-    ws = eng.workspaces[1]
-    pd = eng.pairs
-    shells = bs.shells
-    side(a, b) = _PairSide(pd, pd.prim_range[pair_index(max(a, b), min(a, b))], shells[a].l, shells[b].l, a < b)
-    seen = Set{NTuple{4, Int}}()
-    bad = NTuple{4, Int}[]
-    for a in eachindex(shells), b in eachindex(shells), c in eachindex(shells), d in eachindex(shells)
-        bra, ket = side(a, b), side(c, d)
-        nab = ncart(shells[a].l) * ncart(shells[b].l)
-        ncd = ncart(shells[c].l) * ncart(shells[d].l)
-        X = copy(_md_block!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd])
-        Y = _md_block_general!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd]
-        X == Y || push!(bad, (a, b, c, d))
-        push!(seen, (shells[a].l, shells[b].l, shells[c].l, shells[d].l))
+    using StaticArrays: SVector
+    function compare(bs)
+        eng = MDEngine(bs)
+        ws = eng.workspaces[1]
+        pd = eng.pairs
+        shells = bs.shells
+        side(a, b) = _PairSide(pd, pd.prim_range[pair_index(max(a, b), min(a, b))], shells[a].l, shells[b].l, a < b)
+        seen = Set{NTuple{4, Int}}()
+        bad = NTuple{4, Int}[]
+        for a in eachindex(shells), b in eachindex(shells), c in eachindex(shells), d in eachindex(shells)
+            bra, ket = side(a, b), side(c, d)
+            nab = ncart(shells[a].l) * ncart(shells[b].l)
+            ncd = ncart(shells[c].l) * ncart(shells[d].l)
+            X = copy(_md_block!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd])
+            Y = _md_block_general!(ws, bra, ket, eng.thresholds, eng.boys)[1:nab, 1:ncd]
+            (X == Y && all(isfinite, X)) || push!(bad, (a, b, c, d))
+            push!(seen, (shells[a].l, shells[b].l, shells[c].l, shells[d].l))
+        end
+        return bad, seen, length(ws.Ecd)
     end
+    bad, seen, _ = compare(build_basis(Fixtures.water(), "6-31g"))
     @test isempty(bad)
     @test length(seen) == 16
+    ex = [0.05 * 2.0^k for k in 0:13]
+    co = fill(1 / 14, 14)
+    A, B = SVector(0.0, 0.0, 0.0), SVector(0.3, -0.4, 1.2)
+    shells = [Shell(A, 1, 0, ex, co, 0), Shell(A, 1, 1, ex, co, 1), Shell(B, 2, 1, ex, co, 4)]
+    bad, seen, len = compare(BasisSet(shells, 7, "t"))
+    @test isempty(bad)
+    @test length(seen) == 16
+    @test 196 * 10 * 9 > len
 end

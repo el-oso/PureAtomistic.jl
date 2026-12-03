@@ -66,12 +66,12 @@ Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys
 the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra Hermite product block
 `E[h, ij]` over the Hermite slots `h` with `t + u + v ≤ cld(L, 2)` and the component pairs `ij`,
 the ket Hermite product blocks of a run of ket primitives (room for at least one block and at
-least `2^14` entries), the scaled Coulomb block `R[h + h′]`, the primitive accumulator, the
-contracted block, the `(t, u, v)` of each Hermite slot and Cartesian component, the slot
-`hsum[h, h′]` of the sum of the triples of the slots `h` and `h′`, the Hermite table `E1` of one
-Gaussian on its own center, and the scale `cscale` of each Cartesian component `(lx, ly, lz)` of
-total `l`, `primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)`. Throws an
-`ArgumentError` for `L < 0`.
+least `2^14` entries), the scaled Coulomb block `R[h + h′]`, the primitive accumulator, one row of
+the contracted block, the contracted block, the `(t, u, v)` of each Hermite slot and Cartesian
+component, the slot `hsum[h, h′]` of the sum of the triples of the slots `h` and `h′`, the Hermite
+table `E1` of one Gaussian on its own center, and the scale `cscale` of each Cartesian component
+`(lx, ly, lz)` of total `l`, `primitive_norm(1, lx, ly, lz) / primitive_norm(1, l, 0, 0)`. Throws
+an `ArgumentError` for `L < 0`.
 """
 struct ERIWorkspace{T}
     L::Int
@@ -82,14 +82,15 @@ struct ERIWorkspace{T}
     Ecd::Vector{T}
     Rm::Vector{T}
     acc::Vector{T}
+    row::Vector{T}
     block::Matrix{T}
     htuv::Vector{NTuple{3, Int}}
     comp::Vector{NTuple{3, Int}}
     hsum::Matrix{Int32}
     E1::Array{T, 3}
     cscale::Vector{T}
-    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, hsum, E1, cscale) where {T} =
-        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, block, htuv, comp, hsum, E1, cscale)
+    ERIWorkspace{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, row, block, htuv, comp, hsum, E1, cscale) where {T} =
+        new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, row, block, htuv, comp, hsum, E1, cscale)
 end
 
 function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
@@ -119,7 +120,8 @@ function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Abstr
     end
     return ERIWorkspace{T}(
         L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh * nc), zeros(T, max(nh * nc, 2^14)),
-        zeros(T, nh * nh), zeros(T, nh * nc), zeros(T, nc, nc), htuv, comp, hsum, zeros(T, lmax + 1, 1, lmax + 1), cscale
+        zeros(T, nh * nh), zeros(T, nh * nc), zeros(T, nc), zeros(T, nc, nc), htuv, comp, hsum,
+        zeros(T, lmax + 1, 1, lmax + 1), cscale
     )
 end
 
@@ -315,8 +317,10 @@ end
 # contracted as `E_abᵀ T`. A primitive combination is skipped when its `exparg` sum exceeds
 # `th.exponent_cut` or `|pref| < th.prefactor`.
 #
-# The ket blocks do not depend on the bra primitive, so they are built once per run of ket
-# primitives that fits `ws.Ecd`, and every bra primitive is swept over the run. The blocks `E_ab`
+# The ket blocks do not depend on the bra primitive: when `ws.Ecd` holds the blocks of every ket
+# primitive they are built once and read by every bra primitive, otherwise each bra primitive
+# builds them one run of ket primitives at a time. Each bra primitive's ket sum runs over every ket
+# primitive before its `E_abᵀ T` contraction. The blocks `E_ab`
 # (`nhab × nab`), `E_cd` (`nhcd × ncd` each), `pref R_{h+h′}` (`nhab × nhcd`) and `T`
 # (`nhab × ncd`) are stored column-major with these leading dimensions.
 #
@@ -337,26 +341,33 @@ function _md_block_general!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThreshold
         block[ij, kl] = zero(T)
     end
     nhab, nhcd = _hermite_level(Lab + 1), _hermite_level(Lcd + 1)
-    Eab, Ecd, Rm, acc, R, hsum = ws.Eab, ws.Ecd, ws.Rm, ws.acc, ws.R, ws.hsum
+    Eab, Ecd, Rm, acc, row, R, hsum = ws.Eab, ws.Ecd, ws.Rm, ws.acc, ws.row, ws.R, ws.hsum
     c0 = 2 * T(π)^2 * sqrt(T(π))
     kets = _prims(ket)
     bsz = nhcd * ncd
     run = length(Ecd) ÷ bsz
-    for k1 in first(kets):run:last(kets)
-        k2 = min(k1 + run - 1, last(kets))
-        for kcd in k1:k2
-            _side_block!(Ecd, (kcd - k1) * bsz, ws, ket, kcd, true)
+    once = length(kets) <= run
+    if once
+        for kcd in kets
+            _side_block!(Ecd, (kcd - first(kets)) * bsz, ws, ket, kcd, true)
         end
-        for kab in _prims(bra)
-            p = _zeta(bra, kab)
-            used = false
+    end
+    for kab in _prims(bra)
+        p = _zeta(bra, kab)
+        used = false
+        for k1 in first(kets):run:last(kets)
+            k2 = min(k1 + run - 1, last(kets))
+            if !once
+                for kcd in k1:k2
+                    _side_block!(Ecd, (kcd - k1) * bsz, ws, ket, kcd, true)
+                end
+            end
             for kcd in k1:k2
                 _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
                 q = _zeta(ket, kcd)
                 pref = c0 / (p * q * sqrt(p + q)) * _weight(bra, kab) * _weight(ket, kcd)
                 abs(pref) < th.prefactor && continue
                 if !used
-                    _side_block!(Eab, 0, ws, bra, kab, false)
                     for i in 1:(nhab * ncd)
                         acc[i] = zero(T)
                     end
@@ -383,14 +394,24 @@ function _md_block_general!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThreshold
                     end
                 end
             end
-            used || continue
-            for kl in 1:ncd, ij in 1:nab
-                s = zero(T)
-                eo, ao = (ij - 1) * nhab, (kl - 1) * nhab
-                for h in 1:nhab
-                    s += Eab[eo + h] * acc[ao + h]
+        end
+        used || continue
+        _side_block!(Eab, 0, ws, bra, kab, false)
+        # row[kl] = Σ_h E_ab[h, ij] T[h, kl], h ascending, with the kl independent of each other.
+        for ij in 1:nab
+            for kl in 1:ncd
+                row[kl] = zero(T)
+            end
+            eo = (ij - 1) * nhab
+            for h in 1:nhab
+                e = Eab[eo + h]
+                iszero(e) && continue
+                for kl in 1:ncd
+                    row[kl] += e * acc[(kl - 1) * nhab + h]
                 end
-                block[ij, kl] += s
+            end
+            for kl in 1:ncd
+                block[ij, kl] += row[kl]
             end
         end
     end
@@ -545,15 +566,23 @@ end
         kets = _prims(ket)
         bsz = $(nhcd * ncd)
         run = length(Ecd) ÷ bsz
-        for k1 in first(kets):run:last(kets)
-            k2 = min(k1 + run - 1, last(kets))
-            for kcd in k1:k2
-                _sp_block!(Ecd, (kcd - k1) * bsz, ket.pd, kcd, ket.swap, Val($lc), Val($ld), Val(true))
+        once = length(kets) <= run
+        if once
+            for kcd in kets
+                _sp_block!(Ecd, (kcd - first(kets)) * bsz, ket.pd, kcd, ket.swap, Val($lc), Val($ld), Val(true))
             end
-            for kab in _prims(bra)
-                p = _zeta(bra, kab)
-                used = false
-                $(inits...)
+        end
+        for kab in _prims(bra)
+            p = _zeta(bra, kab)
+            used = false
+            $(inits...)
+            for k1 in first(kets):run:last(kets)
+                k2 = min(k1 + run - 1, last(kets))
+                if !once
+                    for kcd in k1:k2
+                        _sp_block!(Ecd, (kcd - k1) * bsz, ket.pd, kcd, ket.swap, Val($lc), Val($ld), Val(true))
+                    end
+                end
                 for kcd in k1:k2
                     _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut && continue
                     q = _zeta(ket, kcd)
@@ -569,10 +598,10 @@ end
                     eo = (kcd - k1) * bsz
                     $(ketstmts...)
                 end
-                used || continue
-                _sp_block!(Eab, 0, bra.pd, kab, bra.swap, Val($la), Val($lb), Val(false))
-                $(brastmts...)
             end
+            used || continue
+            _sp_block!(Eab, 0, bra.pd, kab, bra.swap, Val($la), Val($lb), Val(false))
+            $(brastmts...)
         end
         return block
     end
