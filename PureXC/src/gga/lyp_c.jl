@@ -93,7 +93,12 @@ end
 # other types, D/2 = 42.5 in Float32. In Float32 e^(−85) is only about 10 times floatmin, so the
 # density coefficients of X, X·(c·m/3)·(s/n) and smaller, are subnormal at a channel near n_thr
 # where X is at its floor; e^(−42.5) is about 2^64 above floatmin and leaves them normal. The
-# deficit e^(−Δ), Δ up to 2D below which it is 0, is carried by q and W.
+# deficit e^(−Δ), Δ up to 2D below which it is 0, is carried by q and W. The tests' bounds do not
+# separate the two floors at the orders evaluated in Float32 (0 and 1, `_float32_max_order`):
+# measured over total densities 2^(−46.5) to 2^(−21) in steps of 2^(1/4), restricted and at five
+# splits, at seven s² from 0 to s²_max and the σ_αβ of the tests, the largest error is 0.39 (order 0)
+# and 0.22 (order 1) of its per-entry Float32 bound and 0.42 of `point_bound` with 42.5, and 0.35,
+# 0.20 and 0.45 with 85.
 @inline _lyp_x_bound(::Type{R}) where {R} = _lyp_exp_bound(R)
 @inline _lyp_x_bound(::Type{Float32}) = 42.5f0
 

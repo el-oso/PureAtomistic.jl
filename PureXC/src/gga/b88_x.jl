@@ -148,6 +148,10 @@ end
 # Float32 and 1, 2, 4 and 7 in Float64): from the band at 2^4 the product-rule cancellation of
 # `_b88_small` grows with y, in Float32 at order 2 from 0.30 there to 4.8 at 2^13 (above 1 from
 # 2^9), while src, with `_b88_large` above y_l, stays at most 0.21 in Float32 and 1.9e-5 in Float64.
+# The tests' bounds do not separate y_l = 8 from y_l = 64: with `_b88_small` on y ∈ [8, 64] (2^(1/16)
+# steps, ten densities from 2.5e-15 to 2^40, restricted and at (n, n/3)), the largest error at every
+# order where y_l applies (Float32 orders 1 and 2, Float64 orders 2 to 10) is 0.38 of its per-entry
+# bound (Float32 order 2; 0.22 with the large form) and 0.015 of `point_bound` (0.013).
 const _B88_LARGE_Y = 8.0
 
 # The y above which a series of order K ≥ 1 in R takes the form of `_b88_large`: y_l, but 2^640 in
