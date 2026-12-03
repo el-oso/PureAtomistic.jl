@@ -133,7 +133,7 @@ reproduce it.
 | case | quantity | oracle | why it is wrong |
 |---|---|---|---|
 | `h2_qtaim` | `ext_report.n_nacp` | 4 | H2 has two nuclei, and the report's own Poincaré–Hopf line reads `N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]` (`analysis/aim.rs:229-237`) instead of 1. The correct count is decided with the QTAIM analysis. |
-| `water_rhf_631g`, `water_rhf_631g_1e12`, `water_rhf_sto3g_1e10`, `water_rhf_sto3g_1e12` | `total_energy` | 6-31G −75.983974472322 Ha, STO-3G −74.963023162178 Ha | The oracle's Boys function is inaccurate for 15 ≤ t ≤ 60: `src/integrals/boys.rs` starts its downward recurrence from zero at order `max(n + ⌊t⌋ + 45, 50)`, too low for large t (relative error −2.8e-10 at t = 40, −7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals. Fermi.jl (libcint) and QuantumEngine's integrals with its BigFloat-checked `boys!` agree to 2e-13 Ha at −75.983974465725 (6-31G) and −74.963023162867 (STO-3G); the oracle is off by −6.6e-9 and +6.9e-10 Ha. QuantumEngine with the oracle's Boys algorithm at the oracle's call sites reproduces the captures to 1e-12. The analysis is in `test/reference/fermi/GAP.md`. These captures stay stored, and the RHF energy items compare against the Fermi.jl values. |
+| `water_rhf_631g`, `water_rhf_631g_1e12`, `water_rhf_sto3g_1e10`, `water_rhf_sto3g_1e12` | `total_energy` | 6-31G −75.983974472322 Ha, STO-3G −74.963023162178 Ha | The oracle's Boys function is inaccurate for 15 ≤ t ≤ 60: `src/integrals/boys.rs` starts its downward recurrence from zero at order `max(n + ⌊t⌋ + 45, 50)`, too low for large t (relative error −2.8e-10 at t = 40, −7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals. Fermi.jl (libcint), run from the comparison environment `test/reference/fermi`, gives −75.983974465725 (6-31G) and −74.963023162867 (STO-3G) (both bases have no d shells, so spherical and Cartesian functions coincide); the oracle is off by −6.6e-9 and +6.9e-10 Ha. The analysis is in `test/reference/fermi/GAP.md`. These captures stay stored as captured; the energy of these cases is to be compared with the Fermi.jl values, not with the captures. |
 | `water_rijk_631g_universal_1e10`, `water_rijk_631g_universal_1e12` | `total_energy` | −71.5726 Ha | RI-K builds K from `C_occ` without the factor 2 of `P = 2 C_occ C_occᵀ` (`scf/ri_k.rs:78-140`), while `scf/scf_cycle.rs:672-697` subtracts `0.5 a_x K` for both the exact and the RI-K builder, so the Fock matrix carries half the exchange. The energy is 4.41 Ha above the exact RHF energy, −75.9840 Ha. |
 
 The other `h2_qtaim` quantities (the counts of bond, ring and cage critical points and the bond
@@ -150,7 +150,5 @@ critical point's ρ, Laplacian, `R_e`, `R_b`, `Delta_R` and ellipticity) are ref
 | `frequency.cm1` | 1 cm⁻¹ | AGENTS.md parity tolerance for frequencies |
 | `nuclear_repulsion.energy` | 5e-13 Ha | half a unit in the last of the 12 decimals the `Total Energy:` and `SCF converged … E =` lines print |
 
-The DFT rows (closed shell: the measured defect of the oracle's angular tables + 1e-8; open
-shell: the measured defect + 2e-6) are added with that measurement. Until then a DFT comparison
-throws for its missing row, as do the `ccsd.energy`, `gradient.norm` and `qtaim.*` rows that the
-steps implementing those quantities add.
+`tolerances.toml` has no rows for DFT energies, `ccsd.energy`, `gradient.norm` or `qtaim.*`; a comparison
+of one of these quantities throws for its missing row.
