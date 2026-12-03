@@ -10,6 +10,7 @@
 # same expression.
 @testitem "oracle boys: implements the algorithm" setup = [OracleBoys] begin
     using .OracleBoys: oracle_boys!, oracle_boys_start, oracle_boys_asymptotic
+    using OffsetArrays: OffsetArray
     nmax = 8
     u = eps(Float64) / 2
     failures = String[]
@@ -54,8 +55,25 @@
     for t in (60.1, 100.0, 250.0)
         @test oracle_boys!(zeros(nmax + 1), nmax, t) == [oracle_boys_asymptotic(m, t) for m in 0:nmax]
     end
+    # The asymptotic term against Γ(m + 1/2) / (2 t^(m+1/2)), with Γ(m + 1/2) = (2m − 1)!! √π / 2^m
+    # in BigFloat: a few roundings (√π, the power, the quotient) in the Float64 form.
+    for t in (60.1, 100.0, 250.0), m in 0:nmax
+        a = oracle_boys_asymptotic(m, t)
+        ref = setprecision(BigFloat, 256) do
+            Γ = prod(big(2k - 1) for k in 1:m; init = big(1)) * sqrt(big(π)) / big(2)^m
+            Γ / (2 * big(t)^(m + big(1) / 2))
+        end
+        @test abs(a - ref) <= 4 * eps(a)
+    end
+    # Generic indexing: an OffsetArray and a view give the Array result in every branch.
+    for t in (0.0, 1.0, 30.0, 100.0)
+        F = oracle_boys!(zeros(nmax + 1), nmax, t)
+        @test parent(oracle_boys!(OffsetArray(zeros(nmax + 1), -3:(nmax - 3)), nmax, t)) == F
+        @test oracle_boys!(view(zeros(nmax + 3), 2:(nmax + 2)), nmax, t) == F
+    end
     @test_throws "oracle_boys!: t = -1.0 is negative or not finite" oracle_boys!(zeros(2), 1, -1.0)
     @test_throws "oracle_boys!: nmax = -1 is negative" oracle_boys!(zeros(2), -1, 1.0)
+    @test_throws "oracle_boys!: F has length 2, order 2 needs 3" oracle_boys!(zeros(2), 2, 1.0)
 end
 
 # Reported: relative errors of the variant against the Boys series at the (t, m) points where the
