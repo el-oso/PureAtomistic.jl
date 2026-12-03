@@ -9,6 +9,8 @@
 #   PUREXC_SPEED_HOST   ssh destination
 #   PUREXC_SPEED_DIR    directory of the copy on the host, relative to the remote home
 #   PUREXC_RUSTXC_LIB   path of rustxc's shared library on the host (optional: the rustxc arm)
+#   PUREXC_RUSTXC_COMMIT the rustxc commit that library was built from (required with
+#                       PUREXC_RUSTXC_LIB; recorded in the JSON)
 #
 # `start` copies PureXC and PureTaylor with rsync, instantiates the bench environment, and starts
 # the bench detached from the ssh session in a transient systemd scope with 12 GB of memory and no
@@ -19,6 +21,7 @@
 set -eu
 : "${PUREXC_SPEED_HOST:?set PUREXC_SPEED_HOST to the ssh destination}"
 : "${PUREXC_SPEED_DIR:?set PUREXC_SPEED_DIR to the directory on the host}"
+[ -z "${PUREXC_RUSTXC_LIB:-}" ] || : "${PUREXC_RUSTXC_COMMIT:?set PUREXC_RUSTXC_COMMIT to the rustxc commit of PUREXC_RUSTXC_LIB}"
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 dir=$PUREXC_SPEED_DIR
 cmd=${1:?usage: remote_speed.sh start|wait|fetch}
@@ -38,7 +41,7 @@ start)
     rsync -a --delete --exclude coverage/ "$root/PureXC" "$root/PureTaylor" "$PUREXC_SPEED_HOST:$dir/"
     env_args="PUREXC_SPEED_COMMIT=$label PUREXC_SPEED_OUT=\$HOME/$dir/speed.json"
     if [ -n "${PUREXC_RUSTXC_LIB:-}" ]; then
-        env_args="$env_args PUREXC_RUSTXC_LIB=$PUREXC_RUSTXC_LIB"
+        env_args="$env_args PUREXC_RUSTXC_LIB=$PUREXC_RUSTXC_LIB PUREXC_RUSTXC_COMMIT=$PUREXC_RUSTXC_COMMIT"
     fi
     for a in "$@"; do
         env_args="$env_args $a"

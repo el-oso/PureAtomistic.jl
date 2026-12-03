@@ -263,9 +263,10 @@ end
 # error of the forward recurrence grows as y₀ → 0 (h is its minimal solution: relative to h's
 # coefficients the error grows like ((1 + y₀)/y₀)ʲ). Measured by the same scan against h in
 # 2000-bit BigFloat at orders 0 to 10, the largest error of a coefficient in Float64 is 1.06 eps at
-# order 0 (closed form, at y₀ = 0.449), 4.9 at 1, 19 at 2, 60 at 3, 2.6e4 at 9 and 6.6e4 at 10
-# (recurrence, at y₀ = 0.742); in Float32 1.0, 6.0, 24, 80, 3.4e4 and 8.7e4. Every error is at most
-# 0.091 of the bound of the `_b88_h` test.
+# order 0 (closed form, at y₀ = 0.449), 4.9 at 1 and 19 at 2 (recurrence, at y₀ = 0.742), and 68 at
+# 3, 5.5e4 at 9 and 1.6e5 at 10 (recurrence, at the next float above y_s); in Float32 1.0 at order
+# 0, and 6.5, 29, 103, 8.1e4 and 2.3e5 at orders 1, 2, 3, 9 and 10 (recurrence, at y₀ = 0.6274, just
+# above y_s). Every error is at most 0.091 of the bound of the `_b88_h` test.
 const _B88_H_SWITCH = 0.625
 
 const _B88_H_TERMS_FLOAT64 = (25, 28, 30, 32, 34, 36, 37, 39, 41, 42)

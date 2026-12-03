@@ -922,8 +922,9 @@ end
 # selected at y₀ with every cancellation of that form included (see `h_bound`), c = 2; an
 # underflowed coefficient is compared less floatmin. The points cover both forms and both sides of
 # y_s. Measured by `test/scans/b88_h_switch.jl src` over these and its own points: at most 0.091 of
-# the bound; the largest error of a coefficient grows from 1.06 eps at order 0 to 2.6e4 eps at order
-# 9 and 6.6e4 eps at order 10 (at y₀ = 0.742, just above y_s).
+# the bound; the largest error of a coefficient grows from 1.06 eps at order 0 to 68 eps at order 3,
+# 5.5e4 eps at order 9 and 1.6e5 eps at order 10 (at the next float above y_s, where the ratio to
+# the bound is at most 0.075).
 @testitem "b88_x h(y) against BigFloat" setup = [BLYPReference] begin
     using .BLYPReference: h_errors
     ys = PureXC._B88_H_SWITCH
@@ -940,15 +941,15 @@ end
 
 # Review Focus 1: v2sigma2 at σ at the floor σ_thr² (the floor value of rule 3), at the densities
 # FLOOR_DENSITIES (restricted n, and both channels at n). Oracle: `spec_v2sigma2`, (E3) and (E1)
-# written out from the spec in 2000-bit BigFloat. Bound (b): 400·eps relative. Its parts:
+# written out from the spec in 2000-bit BigFloat. Bound (b): 230·eps relative. Its parts:
 # - c·eps·N with c = 1 and N = 132 roundings of eps/2 on the path of the σσ coefficient: 20 series
 #   operations with at most 3 products per coefficient, 6 roundings each (n^(−4/3), n^(4/3) and the
 #   inverse of 1 + γβ·y·h, 2 Horner steps each; the two products and the scaling of y; the 2 Horner
 #   steps of `compose` for h; γβ·y·h, 1 + …, β·y·(…), the sum with C_x, the product with n^(4/3),
 #   the factor −2 and the scaling of `derivatives`), 120, and the 3 scalar kernels, 12;
-# - h's coefficients c₀ … c₂, within 2·`h_bound`, at most 241·eps relative at these y₀, raised by
-#   the cancellation below to 258·eps.
-# Together 390·eps, rounded up to 400. The cancellation: at the floor y₀ = x_σ² is at most 0.085
+# - h's coefficients c₀ … c₂, within 2·`h_bound`: 12, 81 and 90.1·eps relative at every y₀ ≤ 0.085
+#   (centered form), the largest raised by the cancellation below to 97·eps.
+# Together 229·eps, rounded up to 230. The cancellation: at the floor y₀ = x_σ² is at most 0.085
 # (restricted, n = 3e-15), and the terms of the σσ coefficient of y·h, of the inverse of
 # 1 + γβ·y·h and of y times that inverse cancel by at most a factor 1.07
 # (`test/scans/gga_domain.jl margins`). At n ≥ 1e-6 the same values are compared with the limits
@@ -966,7 +967,7 @@ end
     end
     worst = floor_v2sigma2_errors()
     for k in (:restricted, :channel, :restricted_limit, :channel_limit)
-        @test 0 < worst[k] <= 400
+        @test 0 < worst[k] <= 230
     end
     # Every output at orders 0 to 10 is finite at σ = 0 and at the floor, at n ∈ {1e-6, 1, 1e3}. At
     # n = 3e-15 some exact entries of orders 9 and 10 exceed floatmax: there `point_error` with

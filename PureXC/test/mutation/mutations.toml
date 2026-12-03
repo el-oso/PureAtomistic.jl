@@ -341,14 +341,22 @@ find = 'elseif α[1] == α[3] == α[4] == 0'
 replace = 'elseif α[1] == α[3] == 0'
 expect = "pbe_x polarized entries that couple the channels are zero"
 
-# The dense stores of pbe_x go round robin over the fields; stored field by field, the polarized
-# order-2 loop does not vectorize.
+# The dense stores of pbe_x and b88_x go round robin over the fields; stored field by field, the
+# polarized order-2 loop does not vectorize. Each entry drops one of the two from the round-robin
+# method, which sends it to the field-by-field stores.
 
 [[mutation]]
 name = "pbe-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::PBEExchange, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)'
-replace = '_store_all_dense!(::PBEExchange, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)'
+find = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
+replace = '_store_all_dense!(::B88Exchange, p::Tuple'
+expect = "array loop vectorizes"
+
+[[mutation]]
+name = "b88-x-dense-store-order"
+file = "src/array.jl"
+find = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
+replace = '_store_all_dense!(::PBEExchange, p::Tuple'
 expect = "array loop vectorizes"
 
 [[mutation]]

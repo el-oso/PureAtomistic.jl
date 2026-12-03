@@ -367,12 +367,13 @@ end
     # The point loops of xc_evaluate!: the dense loop of `Array`s, restricted and polarized, and the
     # loop with checked loads that other arrays (here a view) take, for pbe_x at order 1; the dense
     # restricted loop at order 2 of lda_c_pw, pbe_x and pbe_c; and the dense polarized loop at order 2
-    # of pbe_x.
+    # of pbe_x and b88_x.
     for (loop, f, k, x) in (
             (PureXC._evaluate_points!, pbe_x(), Val(1), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(1), (ρp, σp)),
             (PureXC._evaluate_points_checked!, pbe_x(), Val(1), (view(ρ, :), σ)),
             (PureXC._evaluate_points!, lda_c_pw(), Val(2), (ρ,)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρ, σ)),
             (PureXC._evaluate_points!, pbe_c(), Val(2), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρp, σp)),
+            (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)),
         )
         out = xc_outputs(f, k, x...)
         code_llvm(stdout, loop, typeof.((out, f, k, x...)); optimize = true, debuginfo = :none)
@@ -380,7 +381,7 @@ end
     end
     """
     out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
-    irs = split(out, "END OF LOOP")[1:7]
+    irs = split(out, "END OF LOOP")[1:8]
     # `vector.body` is the block the loop vectorizer emits; a vector of doubles (`<2 x double>` on
     # 128-bit SIMD, `<4 x double>` on AVX2) alone also appears when only the SLP vectorizer has
     # combined scalar operations. At order 2 the Taylor operations of
