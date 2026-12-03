@@ -47,11 +47,14 @@
 
     The operations are evaluated in the order written. `erf` is this package's, so `F_0` and every
     upward value differ from the oracle's wherever its `erf` rounds differently. Throws an
-    `ArgumentError` for a negative `nmax` and for a `t` that is negative or not finite.
+    `ArgumentError` for a negative `nmax` and for a `t` that is negative or not finite, and a
+    `DimensionMismatch` when `F` is shorter than `nmax + 1`.
     """
     function oracle_boys!(F::AbstractVector{Float64}, nmax::Int, t::Float64)
         nmax >= 0 || throw(ArgumentError("oracle_boys!: nmax = $nmax is negative"))
         (isfinite(t) && t >= 0) || throw(ArgumentError("oracle_boys!: t = $t is negative or not finite"))
+        length(F) > nmax ||
+            throw(DimensionMismatch("oracle_boys!: F has length $(length(F)), order $nmax needs $(nmax + 1)"))
         if t < ORACLE_BOYS_T_ZERO
             for m in 0:nmax
                 F[begin + m] = 1.0 / (2.0 * m + 1.0)
