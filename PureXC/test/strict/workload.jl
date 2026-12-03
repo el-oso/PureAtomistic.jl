@@ -6,7 +6,9 @@ using PureTaylor: variable
 using TypeContracts: TypeContracts, interface_trait
 
 # Every shipped functional in the number type `T`.
-functionals(::Type{T}) where {T} = (lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), pbe_x(T), pbe_c(T), pbe(T))
+functionals(::Type{T}) where {T} = (
+    lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T),
+)
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
 point_inputs(::Type{T}) where {T} = ((T(0.3), T(0.02)), ((T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))))
@@ -65,15 +67,17 @@ function run_workload()
         strict_workload(T)
         PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
         XC(((1, pbe_x(T)), (1, pbe_c(T))))
-        # A mixed-family XC with an exact-exchange fraction.
-        b3lyp(T)
-        # An XC with an XC term, Float32 above its `_float32_max_order` included.
+        exx_fraction(b3lyp(T))
+        # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
+        # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
         nested = XC(((1, pbe(T)), (1, pbe_x(T))))
+        hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
+        exx_fraction(hybrid)
         restricted, polarized = point_inputs(T)
-        for x in (restricted, polarized)
-            energy_density(nested, x...)
+        for xc in (nested, hybrid), x in (restricted, polarized)
+            energy_density(xc, x...)
             for k in (Val(0), Val(1), Val(2), Val(3))
-                xc_derivatives(nested, k, x...)
+                xc_derivatives(xc, k, x...)
             end
         end
     end
@@ -102,7 +106,15 @@ function run_workload()
     xw = XC(((w, pbe_x()), (1, pbe_c())))
     energy_density(xw, 0.3, 0.02)
     energy_density(xw, (0.3, 0.1), (0.02, 0.005, 0.01))
-    XC(((1, pbe_x()), (0.5, lda_x())); exx = w)
+    xe = XC(((1, pbe_x()), (0.5, lda_x())); exx = w)
+    energy_density(xe, 0.3, 0.02)
+    energy_density(xe, (0.3, 0.1), (0.02, 0.005, 0.01))
+    exx_fraction(xe)
+    # B3LYP with a series variable as its exact-exchange fraction a0, which enters two weights.
+    hb = b3lyp(Float64; a0 = w)
+    energy_density(hb, 0.3, 0.02)
+    energy_density(hb, (0.3, 0.1), (0.02, 0.005, 0.01))
+    exx_fraction(hb)
     return nothing
 end
 

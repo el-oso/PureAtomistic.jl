@@ -6,8 +6,8 @@
 # after the main suite, and its failing test sets count with the items. The script first runs the
 # unmutated package as a control and stops if the suite fails or never reports (with any entry
 # selected that sets `libxc`, the Libxc comparison as well). For each selected entry it then copies
-# PureXC and PureTaylor side by side to a temporary directory, applies the one edit, runs the full
-# test suite in a fresh Julia process and classifies the run:
+# PureXC and PureTaylor side by side to a temporary directory, applies the one edit, runs the test
+# files that cover the entry's source file in a fresh Julia process and classifies the run:
 #
 #   invalid           the package did not precompile or load, or the suite never reported
 #   killed            a test item failed, and a failing item matches `expect`
@@ -20,6 +20,13 @@
 # The exit status is nonzero when the control fails or any mutation is invalid, survives or is
 # killed elsewhere: `expect` names the item that must catch the bug, so a different item failing
 # means the intended test no longer does its job.
+#
+# The table `[tests]` of mutations.toml maps each mutated source file to the test files (names in
+# PureXC/test/) that cover it. An entry runs only those files (`PUREXC_TEST_FILES`, read by
+# test/runtests.jl), and the control runs the union of the files of the selected entries. Before
+# any run, each selected entry's source file must have a row, and its `expect` must match the name
+# of a `@testitem` or `@testset` in those files (or, with `libxc = true`, a `@testset` of the Libxc
+# comparison), so that an entry whose expected item would not run fails at once.
 #
 # Usage: julia run.jl [filter ...]
 # A filter is a regular expression matched against mutation names; with none, all run.
@@ -107,9 +114,9 @@ function timeout_s()
     return t
 end
 
-# Run the suite (and, with `libxc`, the Libxc comparison) on a copy of PureXC and PureTaylor,
-# after applying `m` when it is given.
-function run_suite(m, logdir, name; libxc = false)
+# Run the test files `files` of the suite (and, with `libxc`, the Libxc comparison) on a copy of
+# PureXC and PureTaylor, after applying `m` when it is given.
+function run_suite(m, logdir, name, files; libxc = false)
     dir = mktempdir()
     try
         dst = joinpath(dir, "PureXC")
@@ -118,7 +125,7 @@ function run_suite(m, logdir, name; libxc = false)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         julia = Base.julia_cmd()
-        cmds = [`$julia --project=$dst -e "using Pkg; Pkg.test()"`]
+        cmds = [addenv(`$julia --project=$dst -e "using Pkg; Pkg.test()"`, "PUREXC_TEST_FILES" => join(files, ","))]
         if libxc
             env = joinpath(dst, "test", "libxc")
             push!(cmds, `$julia --project=$env -e "using Pkg; Pkg.instantiate()"`)
@@ -144,6 +151,26 @@ function run_suite(m, logdir, name; libxc = false)
     end
 end
 
+# The test files of the entry `m` by the table `tests`.
+function test_files(tests, m)
+    haskey(tests, m["file"]) || error("mutation $(m["name"]): no row for $(m["file"]) in the table [tests]")
+    return Vector{String}(tests[m["file"]])
+end
+
+# Names of the `@testitem`s and `@testset`s of the file `path`.
+test_names(path) = [c.captures[1] for c in eachmatch(r"@test(?:item|set) \"([^\"]*)\"", read(path, String))]
+
+# Error unless the `expect` of `m` matches a test item or test set that its run executes.
+function check_expect(m, files)
+    testdir = joinpath(PKG_DIR, "test")
+    names = reduce(vcat, (test_names(joinpath(testdir, f)) for f in files); init = String[])
+    get(m, "libxc", false) && append!(names, test_names(joinpath(testdir, "libxc", "runtests.jl")))
+    r = Regex(m["expect"])
+    any(n -> occursin(r, n), names) ||
+        error("mutation $(m["name"]): `expect` matches no item or test set of $(join(files, ", "))")
+    return nothing
+end
+
 # The `k`-th of `n` contiguous slices of `selected`, for `spec = "k/n"`; all of it for an empty `spec`.
 function shard(selected, spec)
     isempty(spec) && return selected
@@ -156,25 +183,33 @@ function shard(selected, spec)
 end
 
 function main(args)
-    muts = get(TOML.parsefile(joinpath(@__DIR__, "mutations.toml")), "mutation", Dict{String, Any}[])
+    table = TOML.parsefile(joinpath(@__DIR__, "mutations.toml"))
+    muts = get(table, "mutation", Dict{String, Any}[])
+    tests = get(table, "tests", Dict{String, Any}())
     names = [m["name"] for m in muts]
     allunique(names) || error("mutation names are not unique")
     filters = Regex.(args)
     selected = isempty(filters) ? muts : filter(m -> any(f -> occursin(f, m["name"]), filters), muts)
     isempty(selected) && !isempty(args) && error("no mutation matches $(args)")
     selected = shard(selected, get(ENV, "MUTATION_SHARD", ""))
-    # Validate every selected `find` before starting the slow runs.
+    # Validate every selected `find`, test file and `expect` before starting the slow runs.
     for m in selected
         n = count(m["find"], read(source(PKG_DIR, m), String))
         n == 1 || error("mutation $(m["name"]): `find` occurs $n times in $(m["file"]), expected exactly 1")
+        files = test_files(tests, m)
+        for f in files
+            isfile(joinpath(PKG_DIR, "test", f)) || error("mutation $(m["name"]): no test file $f")
+        end
+        check_expect(m, files)
     end
+    control_files = sort(unique(reduce(vcat, (test_files(tests, m) for m in selected); init = String[])))
     logdir = get(ENV, "MUTATION_LOG_DIR", "")
     isempty(logdir) || mkpath(logdir)
 
     if get(ENV, "MUTATION_NO_CONTROL", "") == "1"
         println("control (unmutated): skipped")
     else
-        ok, log, _ = run_suite(nothing, logdir, "control"; libxc = any(m -> get(m, "libxc", false), selected))
+        ok, log, _ = run_suite(nothing, logdir, "control", control_files; libxc = any(m -> get(m, "libxc", false), selected))
         # The control passes only when the suite reported and passed, by the rules of `classify`.
         ok = first(classify(ok, log, "")) === :survived
         println("control (unmutated): ", ok ? "passed" : "FAILED")
@@ -184,7 +219,7 @@ function main(args)
 
     bad = String[]
     for m in selected
-        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"]; libxc = get(m, "libxc", false)))
+        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"], test_files(tests, m); libxc = get(m, "libxc", false)))
         verdict, items = timed_out ? (:killed_timeout, String[]) : classify(ok, log, m["expect"])
         println(rpad(m["name"], 34), " ", rpad(verdict, 17), " (", round(Int, t), " s)")
         if verdict in (:killed, :killed_elsewhere)

@@ -25,14 +25,20 @@ end
 @testitem "shipped functionals satisfy their contracts" begin
     using TypeContracts
     for T in (Float64, Float32)
-        for f in (lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), pbe_x(T), pbe_c(T), pbe(T))
+        for f in (
+                lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T),
+            )
             F = typeof(f)
             @test isconcretetype(F)
             @test check_contract(F).passed
             @test implements(F, AbstractFunctional)
         end
-        @test implements(typeof(lda_x(T)), AbstractLDA)
-        @test implements(typeof(pbe_c(T)), AbstractGGA)
+        for f in (lda_x(T), lda_c_vwn(T), lda_c_vwn_rpa(T))
+            @test implements(typeof(f), AbstractLDA)
+        end
+        for f in (pbe_c(T), b88_x(T), lyp_c(T))
+            @test implements(typeof(f), AbstractGGA)
+        end
     end
 end
 
