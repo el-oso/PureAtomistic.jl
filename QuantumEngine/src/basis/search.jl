@@ -1,5 +1,8 @@
 # The basis search path and the lookup of a basis name's file.
 
+# The package's `data/basis_sets` directory, fixed when the package is loaded.
+const PACKAGE_DATA_DIR = joinpath(dirname(dirname(@__DIR__)), "data", "basis_sets")
+
 """
     basis_search_paths(; env = ENV, exe_dir = nothing) -> Vector{String}
 
@@ -9,7 +12,7 @@ The directories searched for basis files, in order:
    at the time of the lookup;
 2. `env["QUANTUM_ENGINE_BASIS_DIR"]`, when it is set and not empty;
 3. when `exe_dir` is given, `basis_sets`, `../basis_sets` and `../../basis_sets` under `exe_dir`;
-4. the package's `data/basis_sets` directory, when the package directory is known.
+4. the package's `data/basis_sets` directory (`PACKAGE_DATA_DIR`).
 
 A `basis_sets` directory in the working directory therefore shadows the package data.
 """
@@ -22,8 +25,7 @@ function basis_search_paths(; env::AbstractDict = ENV, exe_dir::Union{Nothing, A
         push!(paths, joinpath(exe_dir, "..", "basis_sets"))
         push!(paths, joinpath(exe_dir, "..", "..", "basis_sets"))
     end
-    d = pkgdir(@__MODULE__)
-    d === nothing || push!(paths, joinpath(d, "data", "basis_sets"))
+    push!(paths, PACKAGE_DATA_DIR)
     return paths
 end
 
@@ -38,17 +40,92 @@ with no file, listing the stems and directories tried.
 function locate_basis_file(name::AbstractString; paths::AbstractVector{<:AbstractString} = basis_search_paths())
     for b in codeunits(name)
         if b == UInt8('/') || b == UInt8('\\')
-            throw(BasisError(lazy"basis name \"$(String(name))\" contains a path separator; put the file in a directory on the search path or set QUANTUM_ENGINE_BASIS_DIR"))
+            throw(BasisError(@msg("basis name \"$(String(name))\" contains a path separator; put the file in a directory on the search path or set QUANTUM_ENGINE_BASIS_DIR")))
         end
     end
     stems = candidate_stems(name)
     for stem in stems, dir in paths
         file = joinpath(dir, stem * ".gbs")
-        isfile(file) && return abspath(file)
+        isfile(file) && return _absolute(file)
     end
     tried = _comma_list(stems)
     searched = _comma_list(paths)
-    throw(BasisError(lazy"no file for \"$(String(name))\" (stems $tried; searched: $searched)"))
+    throw(BasisError(@msg("no file for \"$(String(name))\" (stems $tried; searched: $searched)")))
+end
+
+# Absolute path of `file`: relative to the working directory when `file` is relative, with `.`
+# segments, repeated separators and `..` segments removed as `abspath` does.
+_absolute(file::String) = isabspath(file) ? _collapse_dots(file) : _collapse_dots(joinpath(pwd(), file))
+
+# Length in bytes of the root prefix of an absolute `path`, kept verbatim by `_collapse_dots`:
+# `/`; on Windows also a drive (`C:` or `C:\`) or a UNC prefix (`\\host\share`, with the separator
+# after the share when present). 0 when `path` has no root.
+function _root_length(path::String)
+    n = ncodeunits(path)
+    n >= 1 || return 0
+    if Sys.iswindows()
+        if n >= 2 && is_path_separator(codeunit(path, 1)) && is_path_separator(codeunit(path, 2))
+            i = 3
+            while i <= n && !is_path_separator(codeunit(path, i))
+                i += 1
+            end
+            i += 1
+            while i <= n && !is_path_separator(codeunit(path, i))
+                i += 1
+            end
+            return min(i, n)
+        elseif n >= 2 && codeunit(path, 2) == UInt8(':')
+            return n >= 3 && is_path_separator(codeunit(path, 3)) ? 3 : 2
+        end
+    end
+    return is_path_separator(codeunit(path, 1)) ? 1 : 0
+end
+
+# `path` with empty and `.` segments dropped and each `..` removing the segment before it; a `..`
+# never removes the root prefix (see `_root_length`). The result ends in a separator when `path`
+# does or when its last segment is `.` or `..` (as `abspath` writes it), unless the result is the root.
+# Scans bytes by index: `split` and regular expressions do not pass the `:noboxing` scan.
+function _collapse_dots(path::String)
+    n = ncodeunits(path)
+    rootlen = _root_length(path)
+    sep = Sys.iswindows() ? UInt8('\\') : UInt8('/')
+    out = Vector{UInt8}(undef, rootlen)
+    for k in 1:rootlen
+        out[k] = codeunit(path, k)
+    end
+    starts = Int[]
+    dir_end = false
+    i = rootlen + 1
+    while i <= n
+        if is_path_separator(codeunit(path, i))
+            i += 1
+            continue
+        end
+        j = i
+        while j <= n && !is_path_separator(codeunit(path, j))
+            j += 1
+        end
+        len = j - i
+        dot = len == 1 && codeunit(path, i) == UInt8('.')
+        dotdot = len == 2 && codeunit(path, i) == UInt8('.') && codeunit(path, i + 1) == UInt8('.')
+        dir_end = dot || dotdot
+        if dotdot
+            isempty(starts) || resize!(out, pop!(starts))
+        elseif !dot
+            push!(starts, length(out))
+            if !isempty(out) && !is_path_separator(out[end])
+                push!(out, sep)
+            end
+            for k in i:(j - 1)
+                push!(out, codeunit(path, k))
+            end
+        end
+        i = j
+    end
+    if (dir_end || (n > rootlen && is_path_separator(codeunit(path, n)))) && length(out) > rootlen
+        push!(out, sep)
+    end
+    return String(out)
 end
 
 # The strings of `v` separated by `", "`, written with `write` calls on the concrete element type:

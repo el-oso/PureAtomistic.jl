@@ -124,19 +124,19 @@ struct Shell{T <: Real}
     ao_offset::Int
     function Shell{T}(center, atom, l, exponents, coefficients, ao_offset) where {T}
         length(center) == 3 ||
-            throw(ArgumentError(lazy"basis: a shell center needs 3 coordinates, got $(length(center))"))
+            throw(ArgumentError(@msg("basis: a shell center needs 3 coordinates, got $(length(center))")))
         e = _vector(T, exponents)
         c = _vector(T, coefficients)
         _check_l(l)
         length(e) == length(c) ||
-            throw(ArgumentError(lazy"basis: a shell has $(length(e)) exponents and $(length(c)) coefficients"))
+            throw(ArgumentError(@msg("basis: a shell has $(length(e)) exponents and $(length(c)) coefficients")))
         isempty(e) && throw(ArgumentError("basis: a contraction needs at least one primitive"))
         for k in eachindex(e)
             (isfinite(e[k]) && e[k] > 0) || throw(
-                ArgumentError(lazy"basis: exponent $(k) of a shell is $(Float64(e[k])); exponents must be finite and positive")
+                ArgumentError(@msg("basis: exponent $(k) of a shell is $(Float64(e[k])); exponents must be finite and positive"))
             )
         end
-        ao_offset >= 0 || throw(ArgumentError(lazy"basis: ao_offset must be ≥ 0, got $(Int(ao_offset))"))
+        ao_offset >= 0 || throw(ArgumentError(@msg("basis: ao_offset must be ≥ 0, got $(Int(ao_offset))")))
         return new{T}(center, atom, l, e, c, ao_offset)
     end
 end
@@ -166,10 +166,10 @@ struct BasisSet{T <: Real}
         for k in eachindex(v)
             off = v[k].ao_offset
             off == n ||
-                throw(ArgumentError(lazy"basis: shell $(k) starts at AO offset $(off), expected $(n)"))
+                throw(ArgumentError(@msg("basis: shell $(k) starts at AO offset $(off), expected $(n)")))
             n += ncart(v[k].l)
         end
-        nao == n || throw(ArgumentError(lazy"basis: nao is $(Int(nao)), but the shells hold $(n) AOs"))
+        nao == n || throw(ArgumentError(@msg("basis: nao is $(Int(nao)), but the shells hold $(n) AOs")))
         return new{T}(v, nao, name)
     end
 end

@@ -160,3 +160,12 @@ end
         @test (@test_noalloc nbeta(m)) == 5
     end
 end
+
+@testitem "system: messages for generic real inputs" begin
+    using QuantumEngine
+    @test_throws "system: an atom mass must be finite and positive, got -1.0" Atom("H", [0, 0, 0]; mass = -1.0f0)
+    @test_throws "system: an atom mass must be finite and positive, got -0.1" Atom("H", [0, 0, 0]; mass = -0.1f0)
+    @test_throws "system: an atom mass must be finite and positive, got -1//2" Atom("H", [0, 0, 0]; mass = -1 // 2)
+    @test_throws "system: a ghost atom has no mass, got 1.0" Atom("BqH", [0, 0, 0]; mass = 1.0f0)
+    @test_throws "system: multiplicity must be at least 1, got 0.0" Molecule([Atom("H", [0, 0, 0])]; multiplicity = 0.0f0)
+end

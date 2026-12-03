@@ -157,7 +157,7 @@ end
     @test_throws MethodError jk!((M,), (M,), store, (P, P))
 end
 
-@testitem "packed: allocation-free" setup = [Fixtures, JKRef] begin
+@testitem "packed: allocation-free" tags = [:checks] setup = [Fixtures, JKRef] begin
     using QuantumEngine.Integrals: MDEngine, PackedERI, jk!
     using StrictModeTest
     using Random: MersenneTwister

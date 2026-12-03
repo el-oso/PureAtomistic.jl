@@ -13,8 +13,8 @@
     """
         adenine() -> Molecule{Float64}
 
-    Adenine (C5H5N5), the 15 atoms of the oracle test `tests/test_adenine_m062x.rs:26-42`, its Å
-    coordinates converted to bohr.
+    Adenine (C5H5N5), the 15 atoms of the oracle test `tests/scf/test_adenine_m062x.rs:27-43`,
+    its Å coordinates converted to bohr.
     """
     adenine() = Molecule(
         [
@@ -261,4 +261,10 @@ end
     @test_throws "basis: <data>: no basis for element Xe" QuantumEngine.Basis._build_basis(
         BuildData.single("Xe"), data, Float64, "<data>", "6-31g"
     )
+end
+
+@testitem "basis note text" begin
+    using QuantumEngine.Basis: _basis_note
+    @test _basis_note("6-31g", "file.gbs") == "basis 6-31g: file.gbs"
+    @test _basis_note(SubString("xx6-31g", 3), "") == "basis 6-31g: "
 end

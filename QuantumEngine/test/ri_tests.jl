@@ -372,7 +372,7 @@ end
     end
 end
 
-@testitem "ri: allocation-free" setup = [Fixtures, RIRef] begin
+@testitem "ri: allocation-free" tags = [:checks] setup = [Fixtures, RIRef] begin
     using QuantumEngine.Integrals: RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace
     using StrictModeTest
     using Random: MersenneTwister

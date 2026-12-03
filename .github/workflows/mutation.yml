@@ -36,13 +36,15 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
+      # PureXC runs its :checks and :sweep items only when PUREXC_CHECKS and PUREXC_SWEEP are set.
       - name: Apply each mutation and run the suite
         env:
           PUREMLIP_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoints
+          PUREXC_CHECKS: '1'
+          PUREXC_SWEEP: '1'
           MUTATION_SHARD: ${{ matrix.shard }}
         run: julia ${{ matrix.package }}/test/mutation/run.jl
-      # PureTaylor and PureXC have no extension files; QuantumEngine's YAML extension is tested in its
-      # main suite and has no :gpu mutation entries.
+      # PureTaylor, PureXC and QuantumEngine have no extension files.
       - name: Apply each extension mutation and run the :gpu items on the CPU backend
         if: matrix.package != 'PureTaylor' && matrix.package != 'PureXC' && matrix.package != 'QuantumEngine'
         env:

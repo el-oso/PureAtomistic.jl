@@ -26,15 +26,15 @@
     @test v("n").kind == NullNode
     @test v("m").kind == NullNode
     # A Bool is an Integer; it stays a Boolean.
-    @test node(Dict("t" => false)).items[1].kind == BoolNode
-    # BigFloat beyond the Float64 range converts to ±Inf.
-    @test node(Dict("x" => big"1e400")).items[1].f == Inf
+    @test node(Dict{String, Any}("t" => false)).items[1].kind == BoolNode
+    # A `BigFloat` is not an accepted value.
+    @test_throws "input: <dict>: x: unsupported value of type Base.MPFR.BigFloat" node(Dict{String, Any}("x" => big"1.5"))
 end
 
 @testitem "dict: node nested maps and vectors" begin
     using QuantumEngine.Input
     using OffsetArrays: OffsetVector
-    d = Dict{String, Any}("a" => Any[1, Dict("k" => [0.5, 1.5]), Any[]], "m" => Dict{String, Any}())
+    d = Dict{String, Any}("a" => Any[1, Dict{String, Any}("k" => [0.5, 1.5]), Any[]], "m" => Dict{String, Any}())
     t = node(d)
     a = t.items[findfirst(==("a"), t.keys)]
     @test a.kind == ArrayNode
@@ -44,31 +44,50 @@ end
     @test isempty(a.items[3].items)
     m = t.items[findfirst(==("m"), t.keys)]
     @test m.kind == MapNode && isempty(m.keys)
-    # A vector of any axes is read in its iteration order, and key paths count from 1.
-    o = node(Dict("v" => OffsetVector([7, 8], -1:0))).items[1]
-    @test [n.i for n in o.items] == [7, 8]
-    @test_throws "input: <dict>: v[2]: unsupported value of type Symbol" node(Dict("v" => OffsetVector([1, :x], -1:0)))
-    @test_throws "input: <dict>: v[2]: unsupported value of type Symbol" node(Dict("v" => view([0, 1, :x], 2:3)))
+    # A vector that is not a `Vector` is an error, whatever its axes.
+    @test_throws "input: <dict>: v: unsupported vector type OffsetArrays.OffsetArray; `node` lists the accepted types" node(
+        Dict{String, Any}("v" => OffsetVector([7, 8], -1:0)),
+    )
+    @test_throws "input: <dict>: v: unsupported vector type SubArray; `node` lists the accepted types" node(Dict{String, Any}("v" => view([0, 1, 2], 2:3)))
+    @test_throws "input: <dict>: v[2]: unsupported value of type Symbol" node(Dict{String, Any}("v" => Any[1, :x]))
+    # A dictionary of a type outside the list is an error naming its type.
+    @test_throws "input: <dict>: m: unsupported dictionary type Dict; `node` lists the accepted types" node(
+        Dict{String, Any}("m" => Dict{String, Vector{Float64}}("k" => [1.0])),
+    )
+    # Vectors and dictionaries of the listed concrete types are read.
+    typed = node(
+        Dict{String, Any}(
+            "f" => [0.5], "i" => [1], "s" => ["a"], "b" => [true], "ff" => [[1.0], [2.0]], "fa" => Vector{Any}[[1], [2]],
+            "d" => [Dict{String, Any}("k" => 1)], "dd" => [Dict{Any, Any}("k" => 1)], "m" => Dict("k" => 2.5),
+            "mi" => Dict("k" => 2), "ms" => Dict("k" => "v"), "mb" => Dict("k" => false),
+        ),
+    )
+    get(k) = typed.items[findfirst(==(k), typed.keys)]
+    @test get("f").items[1].f === 0.5 && get("i").items[1].i === 1 && get("s").items[1].s == "a" && get("b").items[1].b
+    @test [x.items[1].f for x in get("ff").items] == [1.0, 2.0]
+    @test [x.items[1].i for x in get("fa").items] == [1, 2]
+    @test get("d").items[1].keys == ["k"] && get("dd").items[1].items[1].i === 1
+    @test get("m").items[1].f === 2.5 && get("mi").items[1].i === 2 && get("ms").items[1].s == "v" && !get("mb").items[1].b
     # The map keeps the dictionary's iteration order.
-    @test node(Dict("p" => 1, "q" => 2)).keys == collect(keys(Dict("p" => 1, "q" => 2)))
+    @test node(Dict{String, Any}("p" => 1, "q" => 2)).keys == collect(keys(Dict("p" => 1, "q" => 2)))
 end
 
 @testitem "dict: node errors" begin
     using QuantumEngine
     using QuantumEngine.Input
     @test_throws "input: <dict>: the key 1 of type Int64 is not a string" node(Dict{Any, Any}(1 => "x"))
-    @test_throws "input: <dict>: scf: the key :a of type Symbol is not a string" node(Dict("scf" => Dict(:a => 1)))
+    @test_throws "input: <dict>: scf: the key :a of type Symbol is not a string" node(Dict{String, Any}("scf" => Dict{Symbol, Any}(:a => 1)))
     @test_throws "input: a.yaml: geometry[1].position[2]: unsupported value of type Char" node(
-        Dict("geometry" => [Dict("position" => Any[0.0, 'c', 0.0])]); source = "a.yaml",
+        Dict{String, Any}("geometry" => [Dict{String, Any}("position" => Any[0.0, 'c', 0.0])]); source = "a.yaml",
     )
-    @test_throws "input: <dict>: t: unsupported value of type Tuple{Int64, Int64}" node(Dict("t" => (1, 2)))
+    @test_throws "input: <dict>: t: unsupported value of type Tuple" node(Dict{String, Any}("t" => (1, 2)))
     @test_throws "input: <dict>: n: the integer 9223372036854775808 is outside the Int64 range" node(
-        Dict("n" => Int128(typemax(Int)) + 1),
+        Dict{String, Any}("n" => Int128(typemax(Int)) + 1),
     )
     @test_throws "input: <dict>: n: the integer -9223372036854775809 is outside the Int64 range" node(
-        Dict("n" => Int128(typemin(Int)) - 1),
+        Dict{String, Any}("n" => Int128(typemin(Int)) - 1),
     )
-    @test_throws InputError node(Dict("n" => big(2)^70))
+    @test_throws InputError node(Dict{String, Any}("n" => big(2)^70))
     # Two keys that convert to one String: an `IdDict` keeps both.
     @test_throws "input: <dict>: duplicate key \"a\"" node(IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2))
 end
@@ -76,7 +95,7 @@ end
 @testitem "dict: node missing" begin
     using QuantumEngine
     using QuantumEngine.Input
-    @test node(Dict("x" => missing)).items[1].kind == NullNode
+    @test node(Dict{String, Any}("x" => missing)).items[1].kind == NullNode
     # A null value reaches the walker as null: a wrong type for `title`.
     h2 = [Dict("symbol" => "H", "position" => [0.0, 0.0, -0.7]), Dict("symbol" => "H", "position" => [0.0, 0.0, 0.7])]
     d = Dict{String, Any}("unit" => "bohr", "geometry" => h2, "title" => missing)
@@ -87,6 +106,7 @@ end
 
 @testitem "dict: parse_dict equals parse_json" setup = [Fixtures] begin
     using QuantumEngine
+    using QuantumEngine.IO: parse_json_value, JSONValue, JSONNull, JSONBool, JSONInt, JSONString, JSONArray, JSONObject
     d = Dict{String, Any}(
         "title" => "w", "charge" => 0, "multiplicity" => 1, "basis" => "STO-3G", "method" => "b3lyp",
         "mode" => "opt", "dispersion" => true, "hubbard" => Dict("O" => 4.0), "unit" => "angstrom",
@@ -97,7 +117,7 @@ end
         ),
         "solvation" => Dict("model" => "smd", "solvent" => "water", "grid_order" => 110),
         "tddft" => Dict("num_states" => 3, "method" => "tda"),
-        "constraints" => [Dict("freeze_atom" => 0), Dict("freeze_bond" => [0, 1], "target" => 1.8)],
+        "constraints" => Any[Dict("freeze_atom" => 0), Dict("freeze_bond" => [0, 1], "target" => 1.8)],
         "geometry" => [
             Dict("symbol" => "O", "position" => [0.0, 0.0, 0.1173]),
             Dict("symbol" => "H", "x" => 0.0, "y" => 0.7572, "z" => -0.4692),
@@ -124,12 +144,17 @@ end
         @test sort(string.(p.warnings)) == sort(string.(q.warnings))
         lenient || @test isempty(p.warnings)
     end
-    # The fixture file read by JSON.jl into a Dict, and read as text.
-    # JSON.jl is a dependency of the package, reached through `Input`.
-    JSON = QuantumEngine.Input.JSON
+    # The fixture file read by the package's JSON scanner into a Dict, and read as text.
+    to_dict(v::JSONValue) =
+        v.kind == JSONObject ? Dict{String, Any}(zip(v.keys, map(to_dict, v.items))) :
+        v.kind == JSONArray ? Any[to_dict(x) for x in v.items] :
+        v.kind == JSONNull ? nothing :
+        v.kind == JSONBool ? v.int != 0 :
+        v.kind == JSONInt ? v.int :
+        v.kind == JSONString ? v.str : v.num
     text = Fixtures.oracle_input("benchmarks/fe2_dmft.json")
     @test Fixtures.fields_equal(
-        parse_dict(JSON.parse(text; dicttype = Dict{String, Any}); source = "f").input, parse_json(text; source = "f").input,
+        parse_dict(to_dict(parse_json_value(text)); source = "f").input, parse_json(text; source = "f").input,
     )
 end
 
@@ -147,10 +172,7 @@ end
     end
 end
 
-@testitem "dict: YAML unavailable" begin
+@testitem "parse_dict: the default source names the dictionary" begin
     using QuantumEngine
-    using QuantumEngine.Input: _yaml_unavailable
-    e = _yaml_unavailable("a.yaml")
-    @test e isa InputError
-    @test sprint(showerror, e) == "input: a.yaml: reading YAML needs `using YAML` (QuantumEngineYAMLExt)"
+    @test_throws "input: <dict>: " parse_dict(Dict("unit" => "bohr", "bogus_key" => 1, "geometry" => Any[]))
 end

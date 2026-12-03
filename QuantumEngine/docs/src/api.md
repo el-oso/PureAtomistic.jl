@@ -141,7 +141,12 @@ QuantumEngine.Input.CIF
 QuantumEngine.Input.method_word
 QuantumEngine.Input.run_mode_word
 QuantumEngine.Input.solvation_word
-QuantumEngine.Input.solvent_word
+QuantumEngine.Input.Solvent
+QuantumEngine.Input.SolventRow
+QuantumEngine.Input.solvent_index
+QuantumEngine.Input.shipped_solvents
+QuantumEngine.Input.parse_solvents
+QuantumEngine.Input.check_solvents
 QuantumEngine.Input.vdw_kernel_word
 QuantumEngine.Input.tddft_method_word
 QuantumEngine.Input.grid_word

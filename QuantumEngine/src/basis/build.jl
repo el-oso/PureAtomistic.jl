@@ -47,24 +47,35 @@ function build_basis(
         if lowercase(strip(name)) == "def2-svp-jkfit"
             log_print(
                 logger, Normal,
-                "basis " * name * ": the oracle's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit",
+                _basis_note(name, "the oracle's def2-SVP-JKFIT is a placeholder; using def2-universal-jkfit"),
             )
         end
-        log_print(logger, Normal, "basis " * name * ": " * file)
+        log_print(logger, Normal, _basis_note(name, file))
     end
     return bs
 end
 
+# `basis <name>: <text>`, written with `write` calls: `*` on a `SubString` name indexes a tuple at
+# run time, which boxes.
+function _basis_note(name::AbstractString, text::AbstractString)
+    io = IOBuffer()
+    write(io, "basis ")
+    write(io, name)
+    write(io, ": ")
+    write(io, text)
+    return String(take!(io))
+end
+
 # The molecular basis of `mol` from `data`, the elements `parse_gbs` read from `file`, in `T`, with
 # `BasisSet.name` `name`. `file` names the source in the error messages. It reads no file and
-# resolves no name, and keeps every guarantee but `:noalloc`.
+# resolves no name.
 function _build_basis(mol::Molecule, data::AbstractDict{String, ElementBasis{Float64}}, ::Type{T}, file::String, name::String) where {T}
     shells = Shell{T}[]
     offset = 0
     for (i, atom) in pairs(mol.atoms)
         sym = element(basis_element(atom)).symbol
         eb = get(data, sym, nothing)
-        (eb === nothing || isempty(eb.shells)) && throw(BasisError(lazy"$(file): no basis for element $(sym)"))
+        (eb === nothing || isempty(eb.shells)) && throw(BasisError(@msg("$(file): no basis for element $(sym)")))
         center = SVector{3, T}(atom.position)
         for spec in eb.shells
             push!(shells, _place_shell(T, file, sym, spec, center, i, offset))
@@ -80,7 +91,7 @@ end
 function _place_shell(::Type{T}, file::String, sym::String, spec::ShellSpec{Float64}, center::SVector{3, T}, atom::Int, offset::Int) where {T}
     l = spec.l
     l <= 5 || throw(
-        BasisError(lazy"$(file):$(spec.line): $(SHELL_LETTERS[l + 1]) shell (l = $(l)) for $(sym); this build supports l ≤ 5")
+        BasisError(@msg("$(file):$(spec.line): $(SHELL_LETTERS[l + 1]) shell (l = $(l)) for $(sym); this build supports l ≤ 5"))
     )
     prims = spec.primitives
     e = Vector{T}(undef, length(prims))
@@ -88,7 +99,7 @@ function _place_shell(::Type{T}, file::String, sym::String, spec::ShellSpec{Floa
     for k in eachindex(e, c, prims)
         x = T(prims[k].exponent)
         (isfinite(x) && x > 0) || throw(
-            BasisError(lazy"$(file):$(spec.line): exponent $(prims[k].exponent) of the $(SHELL_LETTERS[l + 1]) shell of $(sym) is not finite and positive in $(nameof(T))")
+            BasisError(@msg("$(file):$(spec.line): exponent $(prims[k].exponent) of the $(SHELL_LETTERS[l + 1]) shell of $(sym) is not finite and positive in $(nameof(T))"))
         )
         e[k] = x
         c[k] = T(prims[k].coefficient)
@@ -96,7 +107,7 @@ function _place_shell(::Type{T}, file::String, sym::String, spec::ShellSpec{Floa
     # `_renorm_sum` needs each exponent squared to be at least `floatmin(T)`; see its comment.
     s = all(x -> x * x >= floatmin(T), e) ? _renorm_sum(e, c, l) : zero(T)
     (s > 0 && isfinite(s)) || throw(
-        BasisError(lazy"$(file):$(spec.line): the norm of the $(SHELL_LETTERS[l + 1]) shell of $(sym) is not a positive finite $(nameof(T))")
+        BasisError(@msg("$(file):$(spec.line): the norm of the $(SHELL_LETTERS[l + 1]) shell of $(sym) is not a positive finite $(nameof(T))"))
     )
     r = one(T) / sqrt(s)
     for k in eachindex(c)

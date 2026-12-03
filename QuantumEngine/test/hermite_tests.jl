@@ -239,7 +239,7 @@ end
     @test all(iszero, big_E[5, :, :]) && all(iszero, big_E[:, 4, :]) && all(iszero, big_E[:, :, 7])
 end
 
-@testitem "hermite E: allocation-free" begin
+@testitem "hermite E: allocation-free" tags = [:checks] begin
     using QuantumEngine.Integrals: hermite_E!
     using StrictModeTest
     E = zeros(4, 3, 6)
@@ -358,7 +358,7 @@ end
     @test Rv == ref
 end
 
-@testitem "hermite R: allocation-free" begin
+@testitem "hermite R: allocation-free" tags = [:checks] begin
     using QuantumEngine.Integrals: hermite_R_length, hermite_R!
     using StaticArrays: SVector
     using StrictModeTest

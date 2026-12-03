@@ -271,15 +271,13 @@ end
 
 # The StrictMode sweep judges no type constructor, so this item proves the constructors of the
 # seven basis types type-stable and allocation-free in Float64 and Float32, inner and outer, except
-# `ElementBasis` given an `ECPPotential`, which the item shows allocates: that is the allocation the
-# exemption of `ElementBasis` names.
+# `ElementBasis` given an `ECPPotential`, which the item shows allocates.
 @testitem "basis: constructor signatures" begin
     using QuantumEngine.Basis: Primitive, ShellSpec, ECPChannel, ECPPotential, ElementBasis, Shell, BasisSet
     using StaticArrays: SVector
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()
-    # A proof of an exempt function itself passes, so the ElementBasis construction is proved
-    # through this caller, which is not exempt.
+    # The ElementBasis construction is proved through this caller.
     build(::Type{T}, symbol, shells, ecp) where {T} = ElementBasis{T}(symbol, shells, ecp)
     # The bytes of one construction kept in a `Ref`, measured inside a compiled function after a
     # warm-up call. The result must be kept: a construction whose value is dropped is removed.
@@ -310,4 +308,28 @@ end
         @test bytes_kept(r, "Na", shells, ecp) > 0
         @test bytes_kept(r, "Na", shells, nothing) == 0
     end
+end
+
+@testitem "basis: axes mismatch message" begin
+    using QuantumEngine.Basis: contraction_renorm
+    using OffsetArrays
+    struct UnitRangeVector <: AbstractVector{Float64}
+        v::Vector{Float64}
+    end
+    Base.size(a::UnitRangeVector) = size(a.v)
+    Base.axes(a::UnitRangeVector) = (3:(2 + length(a.v)),)
+    Base.getindex(a::UnitRangeVector, i::Int) = a.v[i - 2]
+    msg(f) = try
+        f()
+        ""
+    catch err
+        err.msg
+    end
+    pre = "basis: exponents and coefficients have different axes: "
+    e = [1.0, 2.0]
+    @test msg(() -> contraction_renorm(e, [1.0], 0)) == pre * "(Base.OneTo(2),) and (Base.OneTo(1),)"
+    @test msg(() -> contraction_renorm(UnitRangeVector(e), [1.0], 0)) == pre * "(3:4,) and (Base.OneTo(1),)"
+    o = OffsetArray(e, 0:1)
+    @test msg(() -> contraction_renorm(o, [1.0], 0)) == pre * sprint(show, axes(o)) * " and (Base.OneTo(1),)"
+    @test startswith(sprint(show, axes(o)), "(OffsetArrays.IdOffsetRange(")
 end
