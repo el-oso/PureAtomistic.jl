@@ -3,16 +3,43 @@
     using PureXC, PureTaylor
 
     # h(y) = sinh⁻¹(√y)/√y and its normalized coefficients c_j = h⁽ʲ⁾(y₀)/j!, j = 0, …, K, from
-    # log(t + √(1 + t²))/t with t = √y as a `Taylor` series in 2000-bit BigFloat, independent of
-    # `_b88_h`. Near y₀ = 0 the series of t and of log(…) cancel to those of h, by a factor of
-    # about y₀^(−j) at order j (1e400 at y₀ = 1e-40, j = 10), far inside 2000 bits (1e-602).
+    # log(t + √(1 + t²))/t with t = √y, as power series in u = y − y₀ in 2000-bit BigFloat,
+    # independent of `_b88_h`: t = √(y₀ + u) and √(1 + y₀ + u) by the binomial series, the log by
+    # integrating s′/s, and each quotient by the recurrence of `series_div`. Near y₀ = 0 the series
+    # of t and of log(…) cancel to those of h, by a factor of about y₀^(−j) at order j (1e400 at
+    # y₀ = 1e-40, j = 10), inside 2000 bits (1e-602): against the same series in 6000 bits, the
+    # coefficients at y₀ = 1e-40 are within 3e-181 relative, and within 2e-391 elsewhere.
     function h_exact(y0, K)
         return setprecision(BigFloat, 2000) do
-            y = variable(Val(1), Val(K), Val(1), big(y0))
-            t = sqrt(y)
-            h = log(t + sqrt(1 + t * t)) / t
-            [BigFloat(h.c[j + 1]; precision = 2000) for j in 0:K]
+            N = K + 2
+            y = big(y0)
+            t = sqrt_series(y, N)
+            s = t .+ sqrt_series(1 + y, N)
+            q = series_div([k * s[k + 1] for k in 1:(N - 1)], s[1:(N - 1)])
+            L = [log(s[1]); [q[k] / k for k in 1:(N - 1)]]
+            h = series_div(L, t)
+            [BigFloat(h[j + 1]; precision = 2000) for j in 0:K]
         end
+    end
+
+    # The coefficients of u⁰ … u^(N−1) of √(x₀ + u) = √x₀·Σ_k C(1/2, k)·(u/x₀)^k.
+    function sqrt_series(x0, N)
+        r, b = sqrt(x0), big(1) // 1
+        c = Vector{BigFloat}(undef, N)
+        for k in 0:(N - 1)
+            c[k + 1] = r * BigFloat(b) / x0^k
+            b *= (1 // 2 - k) // (k + 1)
+        end
+        return c
+    end
+
+    # The truncated power series a/b, coefficient by coefficient: q_k = (a_k − Σ_{i≥1} b_i·q_(k−i))/b₀.
+    function series_div(a, b)
+        q = similar(a)
+        for k in eachindex(a)
+            q[k] = (a[k] - sum((b[i] * q[k - i + 1] for i in 2:k); init = zero(eltype(a)))) / b[1]
+        end
+        return q
     end
 
     # The normalized coefficients of `_b88_h` at y₀ in its own type: with seed scale 1 the variable's
