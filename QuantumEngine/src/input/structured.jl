@@ -36,12 +36,13 @@ const CONSTRAINT_KEYS = ["freeze_atom", "freeze_bond", "freeze_angle", "target"]
 const STRUCTURED_METHODS = ACCEPTED_METHODS[.!startswith.(ACCEPTED_METHODS, "libxc_")]
 const SOLVATION_MODEL_WORDS = ["pcm", "smd"]
 
-# The source, mode and warnings of one walk, and the key paths of its atom-index entries.
+# The source, mode and warnings of one walk, the key paths of its atom-index entries, and the solvent table.
 struct _Walk
     source::String
     lenient::Bool
     warnings::Vector{InputWarning}
     sites::_IndexSites
+    solvents::Vector{SolventRow}
 end
 
 _reject(w::_Walk, case::Symbol, msg::AbstractString) = reject_or_warn(w.source, 0, w.lenient, w.warnings, case, msg)
@@ -91,10 +92,10 @@ function _ok(w::_Walk, a::_At, kind::NodeKind, case::Symbol = :yaml_wrong_type)
     k == kind && return true
     if kind == FloatNode && k == IntNode
         w.lenient || return true
-        _reject(w, :yaml_int_for_float, lazy"$(a.path): expected a number, got an integer")
+        _reject(w, :yaml_int_for_float, @msg("$(a.path): expected a number, got an integer"))
         return false
     end
-    _reject(w, case, lazy"$(a.path): expected $(_kind_word(kind)), got $(_kind_word(k))")
+    _reject(w, case, @msg("$(a.path): expected $(_kind_word(kind)), got $(_kind_word(k))"))
     return false
 end
 
@@ -107,7 +108,7 @@ _sint(w::_Walk, a::_At) = _ok(w, a, IntNode) ? a.node.i : nothing
 function _scharge(w::_Walk, a::_At)
     x = _sint(w, a)
     (isnothing(x) || typemin(Int32) <= x <= typemax(Int32)) && return x
-    _reject(w, :int32_truncated, lazy"$(a.path): expected an integer in the Int32 range, got $(x)")
+    _reject(w, :int32_truncated, @msg("$(a.path): expected an integer in the Int32 range, got $(x)"))
     return Int(x % Int32)
 end
 
@@ -116,7 +117,7 @@ end
 function _suint(w::_Walk, a::_At)
     x = _sint(w, a)
     isnothing(x) && return nothing
-    x < 0 && throw(InputError(w.source, 0, lazy"$(a.path): expected a non-negative integer, got $(x)"))
+    x < 0 && throw(InputError(w.source, 0, @msg("$(a.path): expected a non-negative integer, got $(x)")))
     return x
 end
 
@@ -124,7 +125,7 @@ function _sfloat(w::_Walk, a::_At, case::Symbol = :yaml_wrong_type)
     _ok(w, a, FloatNode, case) || return nothing
     n = a.node
     x = n.kind == IntNode ? Float64(n.i) : n.f
-    isfinite(x) || _reject(w, :nonfinite, lazy"$(a.path): expected a finite number, got $(x)")
+    isfinite(x) || _reject(w, :nonfinite, @msg("$(a.path): expected a finite number, got $(x)"))
     return x
 end
 
@@ -143,13 +144,13 @@ function _check_keys(w::_Walk, m::_At, accepted::Vector{String})
     for k in m.node.keys
         k in accepted && continue
         words = _join(accepted, ", ", 1)
-        _reject(w, :yaml_unknown_key, lazy"$(_child(m.path, k)): unknown key; accepted keys: $(words)")
+        _reject(w, :yaml_unknown_key, @msg("$(_child(m.path, k)): unknown key; accepted keys: $(words)"))
     end
     return nothing
 end
 
 _both(w::_Walk, a::_At, b::_At) =
-    _reject(w, :yaml_both_keys, lazy"`$(a.path)` and `$(b.path)` are both given; give one")
+    _reject(w, :yaml_both_keys, @msg("`$(a.path)` and `$(b.path)` are both given; give one"))
 
 # Of a key and its fallback, the one the oracle reads when it tests for presence: `a` when given.
 function _first(w::_Walk, a::_At, b::_At)
@@ -192,7 +193,7 @@ function _structured_method(w::_Walk, a::_At, required::Bool)
     m = method_word([s])
     isnothing(m) || return m
     if _is_casscf(s)
-        _reject(w, :yaml_unknown_method, lazy"$(a.path): casscf needs (electrons,orbitals), got `$(s)`")
+        _reject(w, :yaml_unknown_method, @msg("$(a.path): casscf needs (electrons,orbitals), got `$(s)`"))
         status, e, o = _casscf_counts(s)
         if status != 0
             required || return nothing
@@ -207,9 +208,9 @@ function _structured_method(w::_Walk, a::_At, required::Bool)
 end
 
 """
-    parse_structured(root::Node; source::AbstractString, lenient::Bool = false) -> ParsedInput
+    parse_structured(root::Node; source::AbstractString, lenient::Bool = false, solvents = shipped_solvents()) -> ParsedInput
 
-The structured input whose tree is `root` (JSON, YAML or any `AbstractDict` once converted to a
+The structured input whose tree is `root` (JSON or any `AbstractDict` once converted to a
 `Node`), read strictly by default; `source` names it in error messages and warnings, whose line is
 0. Keys are case-sensitive and read as the oracle reads them; the schema and its deviations from
 the oracle are documented on the Input page of the manual. The checks shared with `.inp` (atoms
@@ -220,12 +221,18 @@ In strict mode every input the oracle accepts silently but that is not valid (an
 value of the wrong type, an unknown word) is an `InputError` naming the key path. In lenient mode
 such an input is read as the oracle reads it and recorded as an `InputWarning` of a `:yaml_*`
 case. Atom positions are converted to bohr.
+
+A `solvent` string is looked up in the table `solvents`.
 """
-function parse_structured(root::Node; source::AbstractString, lenient::Bool = false)
-    w = _Walk(String(source), lenient, InputWarning[], _IndexSites())
+function parse_structured(
+        root::Node; source::AbstractString, lenient::Bool = false,
+        solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
+    Base.require_one_based_indexing(solvents)
+    w = _Walk(String(source), lenient, InputWarning[], _IndexSites(), convert(Vector{SolventRow}, solvents))
     root.kind == NullNode && throw(InputError(w.source, 0, "the document is empty"))
     root.kind == MapNode ||
-        throw(InputError(w.source, 0, lazy"the top-level value is $(_kind_word(root.kind)), not a map"))
+        throw(InputError(w.source, 0, @msg("the top-level value is $(_kind_word(root.kind)), not a map")))
     doc = _At("", root, true)
     _check_keys(w, doc, TOP_KEYS)
     d = _draft(InputFile())
@@ -354,7 +361,7 @@ end
 function _length_ok(w::_Walk, a::_At, n::Int, what::String, case::Symbol)
     k = length(a.node.items)
     k == n && return true
-    _reject(w, case, lazy"$(a.path): expected $(n) $(what), got $(k)")
+    _reject(w, case, @msg("$(a.path): expected $(n) $(what), got $(k)"))
     return false
 end
 
@@ -379,7 +386,7 @@ end
 
 function _lattice_row(w::_Walk, r::_At)
     if r.node.kind != ArrayNode || length(r.node.items) != 3
-        _reject(w, :yaml_lattice_row, lazy"$(r.path): expected 3 numbers")
+        _reject(w, :yaml_lattice_row, @msg("$(r.path): expected 3 numbers"))
         return (0.0, 0.0, 0.0)
     end
     return (_number(w, _item(r, 1), 0.0), _number(w, _item(r, 2), 0.0), _number(w, _item(r, 3), 0.0))
@@ -423,7 +430,7 @@ end
 function _count(w::_Walk, a::_At, fallback::Int)
     _ok(w, a, IntNode, :yaml_bad_number) || return fallback
     x = a.node.i
-    x < 0 && throw(InputError(w.source, 0, lazy"$(a.path): expected a non-negative integer, got $(x)"))
+    x < 0 && throw(InputError(w.source, 0, @msg("$(a.path): expected a non-negative integer, got $(x)")))
     return x
 end
 
@@ -471,7 +478,7 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
     (s.present && _smap(w, s)) || return nothing
     model, pcm, smd = _at(s, "model"), _at(s, "pcm"), _at(s, "smd")
     if model.present + pcm.present + smd.present > 1
-        _reject(w, :yaml_both_keys, lazy"$(s.path): give one of `model`, `pcm` and `smd`")
+        _reject(w, :yaml_both_keys, @msg("$(s.path): give one of `model`, `pcm` and `smd`"))
     end
     kind = NoSolvation
     if model.present && _ok(w, model, StringNode)
@@ -488,7 +495,7 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
     elseif smd.present && _ok(w, smd, BoolNode)
         smd.node.b && (kind = SMD)
     elseif !(model.present || pcm.present || smd.present)
-        _reject(w, :yaml_solvation_without_model, lazy"$(s.path): give model, pcm or smd")
+        _reject(w, :yaml_solvation_without_model, @msg("$(s.path): give model, pcm or smd"))
     end
     _check_keys(w, s, kind == SMD ? SMD_KEYS : kind == PCM ? PCM_KEYS : SOLVATION_KEYS)
     kind == NoSolvation && return nothing
@@ -496,10 +503,10 @@ function _solvation(w::_Walk, d::_InputDraft, doc::_At)
     grid_order = isnothing(grid) ? 110 : grid
     if kind == SMD
         a = _at(s, "solvent")
-        solvent = :water
+        solvent = WATER
         if _sstring(w, a)
-            x = solvent_word(a.node.s)
-            isnothing(x) ? _unknown_word(w, a, :yaml_unknown_solvent, accepted_solvents()) : (solvent = x)
+            i = solvent_index(a.node.s, w.solvents)
+            i == 0 ? _unknown_word(w, a, :yaml_unknown_solvent, accepted_solvents(w.solvents)) : (solvent = w.solvents[i].solvent)
         end
         r = _sfloat(w, _at(s, "probe_radius"))
         probe = isnothing(r) ? 0.4 * ANGSTROM_TO_BOHR : r * ANGSTROM_TO_BOHR
@@ -536,7 +543,7 @@ function _oniom(w::_Walk, o::_At)
             isnothing(x) && continue
             # The 1-based index of `typemax(Int)` is not an `Int`.
             x == typemax(Int) &&
-                throw(InputError(w.source, 0, lazy"$(e.path): expected an atom index (an integer ≥ 0), got $(x)"))
+                throw(InputError(w.source, 0, @msg("$(e.path): expected an atom index (an integer ≥ 0), got $(x)")))
             push!(atoms, x + 1)
             push!(w.sites.model_labels, e.path)
         end
@@ -600,7 +607,7 @@ function _f12(w::_Walk, d::_InputDraft, doc::_At)
     a = _alt(w, _at(doc, "f12_gamma"), _at(doc, "gamma"), FloatNode)
     g = _sfloat(w, a)
     if !isnothing(g)
-        d.use_f12 || _reject(w, :yaml_f12_gamma_enables, lazy"$(a.path) needs f12")
+        d.use_f12 || _reject(w, :yaml_f12_gamma_enables, @msg("$(a.path) needs f12"))
         d.f12_gamma = g
         d.use_f12 = true
     end
@@ -617,7 +624,7 @@ function _bohr(w::_Walk, doc::_At)
     s = u.node.s
     (_word_eq(s, "bohr") || _word_eq(s, "au")) && return true
     (_word_eq(s, "angstrom") || _word_eq(s, "ang")) && return false
-    _reject(w, :yaml_unknown_unit, lazy"$(u.path): unknown value `$(s)`; accepted: angstrom, ang, bohr, au")
+    _reject(w, :yaml_unknown_unit, @msg("$(u.path): unknown value `$(s)`; accepted: angstrom, ang, bohr, au"))
     return false
 end
 
@@ -636,12 +643,12 @@ end
 # numbers and an unknown element are errors in both modes, as in the oracle.
 function _structured_atom(w::_Walk, e::_At, bohr::Bool)
     e.node.kind == MapNode ||
-        throw(InputError(w.source, 0, lazy"$(e.path): expected a map, got $(_kind_word(e.node.kind))"))
+        throw(InputError(w.source, 0, @msg("$(e.path): expected a map, got $(_kind_word(e.node.kind))")))
     _check_keys(w, e, ATOM_KEYS)
     sy = _at(e, "symbol")
-    sy.present || throw(InputError(w.source, 0, lazy"$(e.path): missing key `symbol`"))
+    sy.present || throw(InputError(w.source, 0, @msg("$(e.path): missing key `symbol`")))
     sy.node.kind == StringNode ||
-        throw(InputError(w.source, 0, lazy"$(sy.path): expected a string, got $(_kind_word(sy.node.kind))"))
+        throw(InputError(w.source, 0, @msg("$(sy.path): expected a string, got $(_kind_word(sy.node.kind))")))
     pos = _at(e, "position")
     cx, cy, cz = _at(e, "x"), _at(e, "y"), _at(e, "z")
     if pos.present && (cx.present || cy.present || cz.present)
@@ -649,7 +656,7 @@ function _structured_atom(w::_Walk, e::_At, bohr::Bool)
     end
     if pos.present && pos.node.kind == ArrayNode
         n = length(pos.node.items)
-        n < 3 && throw(InputError(w.source, 0, lazy"$(pos.path): expected 3 numbers, got $(n)"))
+        n < 3 && throw(InputError(w.source, 0, @msg("$(pos.path): expected 3 numbers, got $(n)")))
         _length_ok(w, pos, 3, "numbers", :yaml_list_length)
         x, y, z = _number(w, _item(pos, 1), 0.0), _number(w, _item(pos, 2), 0.0), _number(w, _item(pos, 3), 0.0)
     else
@@ -664,9 +671,9 @@ function _structured_atom(w::_Walk, e::_At, bohr::Bool)
         m = err.msg
         m isa String || rethrow()
         body = chopprefix(m, "system: ")
-        throw(InputError(w.source, 0, lazy"$(sy.path): $(body)"))
+        throw(InputError(w.source, 0, @msg("$(sy.path): $(body)")))
     end
-    zn == 0 && throw(InputError(w.source, 0, lazy"$(sy.path): unknown element symbol $(repr(s))"))
+    zn == 0 && throw(InputError(w.source, 0, @msg("$(sy.path): unknown element symbol $(repr(s))")))
     p = SVector(x, y, z)
     return Atom(s, bohr ? p : p * ANGSTROM_TO_BOHR)
 end
@@ -674,7 +681,7 @@ end
 # Coordinate `name` of the `{symbol, x, y, z}` form; the oracle reads a missing one as 0.0.
 function _coordinate(w::_Walk, e::_At, c::_At, name::String)
     c.present && return _number(w, c, 0.0)
-    _reject(w, :yaml_missing_coordinate, lazy"$(e.path): missing key `$(name)`")
+    _reject(w, :yaml_missing_coordinate, @msg("$(e.path): missing key `$(name)`"))
     return 0.0
 end
 
@@ -699,7 +706,7 @@ end
 function _indices(w::_Walk, a::_At, n::Int)
     k = length(a.node.items)
     if k != n
-        _reject(w, :yaml_constraint_index, lazy"$(a.path): expected $(n) indices, got $(k)")
+        _reject(w, :yaml_constraint_index, @msg("$(a.path): expected $(n) indices, got $(k)"))
         k < n && return nothing
     end
     i1 = _constraint_index(w, _item(a, 1), 0)
@@ -710,13 +717,13 @@ end
 
 function _constraint_index(w::_Walk, a::_At, fallback::Int)
     if a.node.kind != IntNode
-        _reject(w, :yaml_constraint_index, lazy"$(a.path): expected an atom index (an integer ≥ 0), got $(_kind_word(a.node.kind))")
+        _reject(w, :yaml_constraint_index, @msg("$(a.path): expected an atom index (an integer ≥ 0), got $(_kind_word(a.node.kind))"))
         return fallback + 1
     end
     x = a.node.i
     # A negative index, and `typemax(Int)`, whose 1-based index is not an `Int`, fail in both modes.
     (x < 0 || x == typemax(Int)) &&
-        throw(InputError(w.source, 0, lazy"$(a.path): expected an atom index (an integer ≥ 0), got $(x)"))
+        throw(InputError(w.source, 0, @msg("$(a.path): expected an atom index (an integer ≥ 0), got $(x)")))
     return x + 1
 end
 
@@ -732,10 +739,10 @@ function _constraints(w::_Walk, d::_InputDraft, doc::_At)
         _check_keys(w, e, CONSTRAINT_KEYS)
         fa, fb, fg, t = _at(e, "freeze_atom"), _at(e, "freeze_bond"), _at(e, "freeze_angle"), _at(e, "target")
         if fa.present + fb.present + fg.present != 1
-            _reject(w, :yaml_constraint_index, lazy"$(e.path): give one of `freeze_atom`, `freeze_bond` and `freeze_angle`")
+            _reject(w, :yaml_constraint_index, @msg("$(e.path): give one of `freeze_atom`, `freeze_bond` and `freeze_angle`"))
         end
         if fa.present && _ok(w, fa, IntNode)
-            t.present && _reject(w, :yaml_unknown_key, lazy"$(t.path): a target applies to freeze_bond and freeze_angle")
+            t.present && _reject(w, :yaml_unknown_key, @msg("$(t.path): a target applies to freeze_bond and freeze_angle"))
             push!(d.constraints, Constraint(FreezeAtom, (_constraint_index(w, fa, 0), 0, 0, 0), nothing))
             push!(w.sites.constraint_labels, fa.path)
         elseif fb.present && _ok(w, fb, ArrayNode)

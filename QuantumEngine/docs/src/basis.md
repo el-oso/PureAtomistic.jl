@@ -81,7 +81,7 @@ that exists. The directories are, in order:
 2. `QUANTUM_ENGINE_BASIS_DIR`, when it is set and not empty;
 3. when an executable directory is given, `basis_sets`, `../basis_sets` and `../../basis_sets`
    under it;
-4. the package's `data/basis_sets`.
+4. the package's `data/basis_sets` directory, a constant fixed when the package is loaded.
 
 The first match wins, so a file in a `basis_sets` directory under the working directory, or in
 `QUANTUM_ENGINE_BASIS_DIR`, shadows the shipped file of the same stem. Because the stems are the

@@ -2,8 +2,8 @@
 
 `parse_input(path; lenient)` reads an input file with the reader its extension names: `.xyz`, `.pdb`
 and `.cif` are molecule files, read into an `InputFile` holding only their atoms; `.json` goes to
-`parse_json`, `.yaml` and `.yml` to `parse_yaml` (with YAML.jl loaded); any other extension is the
-`.inp` format. An xyz file given as an input must hold one frame (lenient reading takes the first of
+`parse_json`, `.yaml` and `.yml` are an `InputError` (a YAML file is read by the caller into a dictionary
+for `parse_dict`, below); any other extension is the `.inp` format. An xyz file given as an input must hold one frame (lenient reading takes the first of
 several, with an `:xyz_frames` warning) and at least one atom (lenient reading keeps a frame of
 none, with an `:xyz_no_atoms` warning). A path that names a directory is an `InputError` (`io: the path is
 a directory`) whatever its extension. A path that ends in a separator (`d.xyz/`) has no extension, so
@@ -45,7 +45,7 @@ read in this order:
    so `charge 0 # neutral` is `charge 0`. A line with no token is skipped.
 
 The first token is the keyword, read without regard to case. A first token that ends in `:`, or a
-line that starts with `- `, is rejected as YAML: YAML input needs a `.yaml` or `.yml` extension.
+line that starts with `- `, is rejected as YAML: YAML is loaded by the caller and passed to `parse_dict`.
 
 ## Values
 
@@ -224,7 +224,8 @@ oracle; and `pbc` is not a keyword of the oracle, which finds the `pbc` line by 
 | `:xyz_no_atoms` | an xyz file whose frame has no atoms, given as an input geometry | no atoms |
 | `:unknown_element` | `Xx 0 0 0` in an xyz, pdb or cif file | Z = 1, the symbol as written, not a ghost, the mass of ¹H |
 | `:pdb_short_line` | an ATOM record shorter than 54 columns | skipped |
-| `:pdb_element_columns` | no element in columns 77–78 | the first character of the atom name for a record shorter than 78 columns; an empty symbol (Z = 1) for a wider record whose columns 77–78 are blank |
+| `:pdb_element_columns` | no element in columns 77–78 | the first letter of the atom name (columns 13–16), or H when the name has none |
+| `:pdb_models` | an ATOM or HETATM record after the first model (a `MODEL` record, or the `ENDMDL` of one, that follows an atom record) | the records after the first model ignored |
 | `:cif_row` | a row with fewer values than its loop's tags | skipped |
 | `:cif_coordinate` | a coordinate that is not a number | 0.0 |
 | `:nonfinite` | a coordinate `nan`, `inf` or `1e400` | the parsed value |
@@ -296,13 +297,14 @@ QuantumEngine.Input._finalize_input
 ## Structured input (JSON, dictionaries, YAML)
 
 `parse_json(text; source, lenient)` reads a JSON input file: `json_node(text)` reads the text with
-JSON.jl into a tree of `Node`s, and `parse_structured(root; source, lenient)` reads the tree into
+the package's own JSON reader into a tree of `Node`s, and `parse_structured(root; source, lenient)` reads the tree into
 a `ParsedInput`. Any reader that builds a `Node` tree reaches the same schema. A JSON integer is
 an integer and a number with a fraction or an exponent is a number; a number beyond the `Float64`
 range is ±Inf. A key given twice in one object is an error in both modes, as the oracle's reader
 rejects it, and so is an integer outside the `Int64` range; both name the key path
 (`input: a.json: scf: duplicate key "a"`). Text that is not JSON is, in both modes,
-`not valid JSON (<JSON.jl's message>)`. Each of these is an `InputError` of line 0.
+`not valid JSON (invalid JSON at byte position <n>: <reason>)`, with `<n>` the 1-based byte index of
+the first byte the reader cannot accept. Each of these is an `InputError` of line 0.
 
 ```julia
 using QuantumEngine
@@ -402,14 +404,16 @@ oracle does only for the top-level `method`.
 
 ### Dictionaries and YAML files
 
-`parse_dict(d; source, lenient)` reads structured input from any `AbstractDict`, as YAML.jl,
-JSON.jl and other readers build one: `node(d)` converts it to a `Node` tree and
-`parse_structured` reads the tree, so a dictionary meets the schema and the lenient cases above.
-Maps keep the dictionary's iteration order. Keys are converted with `String`; a key that is not a
-string, a key repeated within one map (two keys that convert to the same `String`), an integer
-outside the `Int64` range and a value that is not a map, a vector, a Boolean, an integer, a
-floating-point number, a string, `nothing` or `missing` are errors in both modes, naming the key
-path: `input: a.yaml: title: unsupported value of type Dates.Date`. `nothing` and `missing` are null.
+`parse_dict(d; source, lenient)` reads structured input from a dictionary, as a YAML or JSON
+reader builds one: `node(d)` converts it to a `Node` tree and `parse_structured` reads the tree, so
+a dictionary meets the schema and the lenient cases above. Maps keep the dictionary's iteration
+order. A key must be a `String` or `SubString{String}`. The following are errors in both modes,
+naming the key path: a key that is not a string, a key repeated within one map (two keys that
+convert to the same `String`), an integer outside the `Int64` range, and a value of a type that
+`node` does not list. The `node` docstring gives the accepted types.
+
+`nothing` and `missing` are null. An unsupported value reads, for example,
+`input: a.yaml: title: unsupported value of type Dates.Date`.
 
 ```julia
 using QuantumEngine
@@ -417,27 +421,21 @@ p = parse_dict(Dict("unit" => "bohr", "geometry" => [Dict("symbol" => "H", "posi
     "multiplicity" => 2); source = "h")
 ```
 
-`parse_yaml(text; source, lenient)` reads a YAML file. It has a method only once YAML.jl is
-loaded (`using YAML` loads the extension `QuantumEngineYAMLExt`); YAML.jl is not a dependency of
-the package. The extension reads the text with YAML.jl, keeping each mapping as written, in the
-order of the file and with any repeated key, and calls `parse_dict`. A key given twice in one
-mapping is an error in both modes, as the oracle's reader (yaml-rust2) rejects it; YAML.jl itself
-logs an error and keeps the last value, and its log message appears before the error. An empty
-document is `the document is empty` in both modes. A document that is not a mapping is
-`top-level YAML document is not a mapping` in strict mode, and in lenient mode, as the oracle
-reads a document without keys, `no atoms: the input has no geometry block`. Of several documents,
-the first is read, as the oracle reads it. Text that YAML.jl's parser or scanner rejects (an
-unterminated quoted string, or a tab between a keyword and its value) is, in both modes,
-`not valid YAML (<YAML.jl's message>)`; YAML.jl's other errors are its own. That message and the
-not-a-mapping message end in `; this file looks like .inp syntax` when the first line that is
-neither blank nor a `#` comment (after a byte order mark, if any) is a `keyword value` line (a
-word that starts with a letter, then whitespace and a value), as in an `.inp` file read as YAML. A
-merge key (`<<`) is `YAML merge keys (<<) are not supported` in both modes (see the table below).
+## YAML input
 
-YAML.jl decides the type of each scalar. Where it differs from yaml-rust2 0.9.0, which the oracle
-uses for `.yaml`, `.yml` and `.json` files, the schema's type checks decide: a value of the wrong
-type for its key is an error in strict mode and the lenient case of the table above in lenient
-mode. JSON.jl rejects each of these forms as invalid JSON: `not valid JSON (<JSON.jl's message>)`.
+YAML is read by the caller: load the file with a YAML reader and pass the dictionary it returns to
+`parse_dict`. `parse_input` on a `.yaml` or `.yml` path is an `InputError` in both modes, ``YAML input
+is not read from a path: load the file with a YAML reader and pass the result to `parse_dict` ``.
+
+```julia
+using QuantumEngine, YAML
+p = parse_dict(YAML.load_file("h2.yaml"); source = "h2.yaml")
+```
+
+The reader decides the type of each scalar. Where YAML.jl differs from yaml-rust2 0.9.0, which the
+oracle uses for `.yaml`, `.yml` and `.json` files, the schema's type checks decide: a value of the
+wrong type for its key is an error in strict mode and the lenient case of the table above in
+lenient mode. The JSON reader rejects each of these forms as invalid JSON: `not valid JSON (invalid JSON at byte position <n>: <reason>)`.
 
 | YAML scalar | YAML.jl reads | yaml-rust2 (the oracle) reads | QuantumEngine, e.g. |
 |---|---|---|---|
@@ -452,10 +450,17 @@ mode. JSON.jl rejects each of these forms as invalid JSON: `not valid JSON (<JSO
 | `2001-12-14` | a `Date` | a string | an error in both modes |
 | `9223372036854775808` (beyond `Int64`) | an `Int128` | a float, which an integer key ignores | an error in both modes |
 | a key that is not a string (`1: x`) | the integer key 1 | the integer key 1, which no lookup finds | an error in both modes |
-| a merge key (`<<: *base`) | merges the mapping it names; an explicit key overrides a merged one | the ordinary key `<<`, which no lookup finds | `YAML merge keys (<<) are not supported`, an error in both modes |
 
 Both readers agree on `-017`, `+017`, `0x1F`, `0o17`, `.5`, `5.`, `1e-6`, `.nan`, `.inf`,
 `-.inf`, `1e400` (Inf), `yes`, `no`, `on`, `off`, `~`, `null` and an empty value.
+
+A dictionary cannot carry what YAML text can say beyond its values, so the manual does not specify,
+and the tests do not pin, these behaviors of a YAML reader: a repeated key in one mapping (a `Dict`
+keeps one value), a merge key (`<<`), text that is not valid YAML, a document that is empty or is
+not a mapping and the choice of the first of several documents. Maps keep the dictionary's
+iteration order, so which unknown key is reported first depends on the dictionary type the reader
+builds (a `Dict` iterates in hash order); the tests read through a dictionary that keeps the order of
+the file.
 
 ```@docs
 QuantumEngine.parse_json
@@ -463,7 +468,6 @@ QuantumEngine.Input.parse_structured
 QuantumEngine.Input.json_node
 QuantumEngine.parse_dict
 QuantumEngine.Input.node
-QuantumEngine.parse_yaml
 QuantumEngine.Input.Node
 QuantumEngine.Input.NodeKind
 ```

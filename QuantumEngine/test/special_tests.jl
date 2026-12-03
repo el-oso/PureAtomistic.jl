@@ -164,7 +164,7 @@ end
     end
 end
 
-@testitem "erf: allocation-free" begin
+@testitem "erf: allocation-free" tags = [:checks] begin
     using StrictModeTest
     using QuantumEngine.Integrals.Special: erf, erfc
     # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.

@@ -164,7 +164,7 @@ end
     @test nuclear_attraction(bs, omol) == refs[3]
 end
 
-@testitem "one-electron: allocation-free" setup = [Fixtures] begin
+@testitem "one-electron: allocation-free" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine.Integrals: OneElectronWorkspace, overlap, kinetic, nuclear_attraction,
         overlap!, kinetic!, nuclear_attraction!
     using StrictModeTest

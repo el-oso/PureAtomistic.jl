@@ -1,4 +1,4 @@
-# Each input the oracle (`quantum_engine` at 4a78a1d) accepts silently: strict mode throws, and
+# Each input the oracle (`quantum_engine` at be9ed6b) accepts silently: strict mode throws, and
 # lenient mode gives the oracle's value with one warning of the case. The `parser.rs` lines cited
 # are those of the oracle's `src/input/parser.rs`.
 
@@ -122,7 +122,7 @@ end
         (["dmft_temp"], plain, i -> i.dmft_temperature, "zzz", 300.0, :number_fallback, 300.0, :missing_value),
         (["dmft_n_freq", "dmft_matsubara"], plain, i -> i.dmft_n_freq, "zzz", 1024, :number_fallback, 1024, :missing_value),
         (["dmft_n_bath", "dmft_bath"], plain, i -> i.dmft_n_bath, "zzz", 4, :number_fallback, 4, :missing_value),
-        # parser.rs:466-474 (`_ => Both`), 510-514 (`engine/electronic.rs:292-296` runs TDA for an
+        # parser.rs:466-474 (`_ => Both`), 510-514 (`runners/spectroscopy.rs:54-58` runs TDA for an
         # unknown word), 549-553 (no code reads `diis_method`)
         (["irc_direction"], plain, i -> i.irc_direction, "zzz", Both, :unknown_value, Both, :missing_value),
         (["tddft_method"], plain, i -> i.tddft_method, "zzz", TDA, :unknown_value, TDA, :missing_value),
@@ -199,11 +199,11 @@ end
     @test L("population mulliken zzz\n").input.population == [Mulliken, Lowdin]
     # parser.rs:212-223: under SMD, `solvent` replaces the solvent and any custom dielectric.
     p = L("solvation smd\nepsilon 4.0\npcm_grid 50\nsolvent dcm\n")
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm, grid_order = 50)
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm"), grid_order = 50)
     @test Lenient.cases(p) == [:order_dependent]
     # parser.rs:224-237, 244-251: under SMD, `epsilon` replaces the dielectric and `pcm_grid` applies.
     p = L("solvent dcm\nepsilon 4.0\npcm_grid 50\n")
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm, epsilon = 4.0, custom_epsilon = true, grid_order = 50)
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm"), epsilon = 4.0, custom_epsilon = true, grid_order = 50)
     @test isempty(p.warnings)
     # parser.rs:204-209: `solvation none` drops the model the lines before it set.
     p = L("epsilon 4.0\nsolvation none\n")
@@ -453,15 +453,15 @@ end
     # (3) parser.rs:207: `solvation smd` resets the solvent.
     text = "solvent dcm\nsolvation smd\n" * W
     s = Lenient.strict(text).solvation
-    @test (s.model, s.solvent) == (SMD, :dcm)
+    @test (s.model, s.solvent) == (SMD, Solvent("dcm"))
     @test isempty(parse_inp(text; source = "t.inp").warnings)
     p = Lenient.lenient(text)
-    @test (p.input.solvation.model, p.input.solvation.solvent) == (SMD, :water) && Lenient.cases(p) == [:order_dependent]
+    @test (p.input.solvation.model, p.input.solvation.solvent) == (SMD, Solvent("water")) && Lenient.cases(p) == [:order_dependent]
     # (4) parser.rs:218-220: `solvent` replaces the PCM model by SMD.
     text = "solvation pcm\nsolvent dcm\n" * W
     @test_throws "`solvent` needs `solvation smd`" Lenient.strict(text)
     p = Lenient.lenient(text)
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm) && Lenient.cases(p) == [:order_dependent]
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm")) && Lenient.cases(p) == [:order_dependent]
     # (5) parser.rs:205: the later `solvation pcm` replaces the SMD model.
     text = "solvent dcm\nsolvation pcm\n" * W
     @test_throws "`solvent` needs `solvation smd`" Lenient.strict(text)
@@ -472,7 +472,7 @@ end
     @test p.input.solvation == SolvationSpec(; model = PCM) && Lenient.cases(p) == [:extra_values, :order_dependent]
     # parser.rs:212-223: `solvent` replaces the PCM model that `epsilon` set.
     p = Lenient.lenient("epsilon zzz\nsolvent dcm\n" * W)
-    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = :dcm) && Lenient.cases(p) == [:number_fallback, :order_dependent]
+    @test p.input.solvation == SolvationSpec(; model = SMD, solvent = Solvent("dcm")) && Lenient.cases(p) == [:number_fallback, :order_dependent]
 end
 
 @testitem "lenient: option_without_model" setup = [Lenient] begin
@@ -573,7 +573,7 @@ end
     using QuantumEngine.Input
     # The geometry block (line 6) has no `end`. `hubbard` on line 10 ends it (parser.rs:280-285
     # clears the geometry block) and opens the hubbard block, which `end` closes (parser.rs:369-376).
-    text = Fixtures.oracle_input("tests/o2_hubbard.in")
+    text = Fixtures.oracle_input("tests/fixtures/o2_hubbard.in")
     @test_throws "input: o2_hubbard.in:10: `hubbard` inside the geometry block opened at line 6" parse_inp(text; source = "o2_hubbard.in")
     p = parse_inp(text; source = "o2_hubbard.in", lenient = true)
     @test [(w.case, w.line) for w in p.warnings] == [(:block_keyword, 10), (:unclosed_block, 10)]
@@ -587,7 +587,7 @@ end
     # Lines 13-17 are keywords, which the oracle matches before the block line (parser.rs:56-563):
     # `vdw_kernel pbe-vdw` stores a word no kernel matches (parser.rs:286-288), and the others set
     # their values.
-    text = Fixtures.oracle_input("tests/stress_h2o_complex.in")
+    text = Fixtures.oracle_input("tests/fixtures/stress_h2o_complex.in")
     @test_throws "input: stress_h2o_complex.in:12: `hubbard` takes no value on its line" parse_inp(text; source = "stress_h2o_complex.in")
     p = parse_inp(text; source = "stress_h2o_complex.in", lenient = true)
     @test [(w.case, w.line) for w in p.warnings] == [

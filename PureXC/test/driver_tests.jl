@@ -355,7 +355,7 @@ end
     @test xc_derivatives(f, Val(1), 1.0, 1.0) == (e = 1.0, vrho = -1.0, vsigma = 1.0)
 end
 
-@testitem "xc_derivatives allocates nothing" setup = [TestFunctionals] begin
+@testitem "xc_derivatives allocates nothing" tags = [:checks] setup = [TestFunctionals] begin
     using StrictModeTest
     using .TestFunctionals: _TestGGA
     f = _TestGGA()

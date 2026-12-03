@@ -249,7 +249,7 @@ end
     @test_throws "integrals: l = 6 is above the supported l ≤ 5" MDEngine(h6)
 end
 
-@testitem "eri: allocation-free" setup = [Fixtures] begin
+@testitem "eri: allocation-free" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine.Basis: ncart
     using QuantumEngine.Integrals: MDEngine, eri_shell_quartet!
     using StrictModeTest

@@ -150,7 +150,7 @@ mutable struct _InpState
     cell::Vector{SVector{3, Float64}}
     hubbard_lines::Vector{Int}
     solvation::SolvationModel
-    solvent::Symbol
+    solvent::Solvent
     epsilon::Float64
     radii::Float64
     grid::Int
@@ -162,14 +162,17 @@ mutable struct _InpState
     model_charge::Union{Nothing, Int}
     model_multiplicity::Union{Nothing, Int}
     sites::_IndexSites
+    solvents::Vector{SolventRow}
 end
 
-function _InpState(source::String, lenient::Bool, warnings::Vector{InputWarning})
+function _InpState(source::String, lenient::Bool, warnings::Vector{InputWarning}, solvents::AbstractVector{SolventRow})
+    Base.require_one_based_indexing(solvents)
     s = SolvationSpec()
     return _InpState(
         source, lenient, warnings, _draft(InputFile()), false, Dict{Symbol, Int}(), :none, 0, 0, false, 0, 0,
         SVector{3, Float64}[], Int[], NoSolvation, s.solvent, s.epsilon, s.radii_scaling, s.grid_order,
         s, false, DEFAULT_METHOD, DEFAULT_METHOD, Int[], nothing, nothing, _IndexSites(),
+        convert(Vector{SolventRow}, solvents),
     )
 end
 
@@ -177,7 +180,7 @@ _reject(st::_InpState, n::Int, case::Symbol, msg::AbstractString) =
     reject_or_warn(st.source, n, st.lenient, st.warnings, case, msg)
 
 """
-    parse_inp(text::AbstractString; source = "<string>", lenient = false) -> ParsedInput
+    parse_inp(text::AbstractString; source = "<string>", lenient = false, solvents = shipped_solvents()) -> ParsedInput
 
 The input file `text` in the `.inp` format, read strictly by default. `source` names the file in
 error messages and warnings. Lines are `keyword value…`, case-insensitive in the keyword, with
@@ -190,9 +193,14 @@ In strict mode every input the oracle accepts silently but that is not valid is 
 naming the line. In lenient mode (`lenient = true`) such an input is read as the oracle reads it
 and recorded as an `InputWarning` in the result. Text that is not valid UTF-8 is an `InputError`
 naming the line of the first invalid character, in both modes. Atom positions are converted to bohr.
+
+The `solvent` line accepts the words of the table `solvents`.
 """
-function parse_inp(text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false)
-    st = _InpState(String(source), lenient, InputWarning[])
+function parse_inp(
+        text::AbstractString; source::AbstractString = "<string>", lenient::Bool = false,
+        solvents::AbstractVector{SolventRow} = shipped_solvents(),
+    )
+    st = _InpState(String(source), lenient, InputWarning[], solvents)
     s = String(text)
     _check_utf8(st.source, s)
     for (n, raw) in enumerate(eachsplit(s, '\n'))
@@ -200,7 +208,7 @@ function parse_inp(text::AbstractString; source::AbstractString = "<string>", le
     end
     if st.block !== :none
         l = st.block_line
-        _reject(st, l, :unclosed_block, lazy"the $(st.block) block opened at line $(l) is not closed by `end`")
+        _reject(st, l, :unclosed_block, @msg("the $(st.block) block opened at line $(l) is not closed by `end`"))
         _close_block(st)
     end
     _resolve_solvation(st)
@@ -245,7 +253,7 @@ function _next_line(st::_InpState, n::Int, raw::SubString{String})
     if endswith(t1, ':') || startswith(line, "- ") || startswith(line, "-\t")
         _reject(
             st, n, :yaml_in_inp,
-            lazy"`$(t1)` looks like YAML; .inp files use `keyword value` lines, and YAML input needs a .yaml or .yml extension",
+            @msg("`$(t1)` looks like YAML; .inp files use `keyword value` lines, and YAML is loaded by the caller and passed to `parse_dict`"),
         )
         return nothing
     end
@@ -277,20 +285,20 @@ end
 _parse_int(t::AbstractString) = is_decimal_int(t) ? tryparse(Int, t) : nothing
 
 function _finite(st::_InpState, n::Int, kw, t::AbstractString, x::Float64)
-    isfinite(x) || _reject(st, n, :nonfinite, lazy"`$(kw)`: expected a finite number, got $(repr(t))")
+    isfinite(x) || _reject(st, n, :nonfinite, @msg("`$(kw)`: expected a finite number, got $(repr(t))"))
     return x
 end
 
 function _float_required(st::_InpState, n::Int, kw, t::AbstractString)
     x = parse_coordinate(t)
-    isnothing(x) && throw(InputError(st.source, n, lazy"`$(kw)`: expected a number, got $(repr(t))"))
+    isnothing(x) && throw(InputError(st.source, n, @msg("`$(kw)`: expected a number, got $(repr(t))")))
     return _finite(st, n, kw, t, x)
 end
 
 function _float_optional(st::_InpState, n::Int, kw, t::AbstractString, case::Symbol)
     x = parse_coordinate(t)
     if isnothing(x)
-        _reject(st, n, case, lazy"`$(kw)`: expected a number, got $(repr(t))")
+        _reject(st, n, case, @msg("`$(kw)`: expected a number, got $(repr(t))"))
         return nothing
     end
     return _finite(st, n, kw, t, x)
@@ -307,8 +315,8 @@ _parse_usize(t::AbstractString) = startswith(t, '-') ? nothing : _parse_int(t)
 
 # The message for a token that `_parse_usize` rejects.
 function _uint_msg(kw, t::AbstractString)
-    isnothing(_parse_int(t)) && return lazy"`$(kw)`: expected an integer, got $(repr(t))"
-    return lazy"`$(kw)`: expected a non-negative integer, got $(repr(t))"
+    isnothing(_parse_int(t)) && return @msg("`$(kw)`: expected an integer, got $(repr(t))")
+    return @msg("`$(kw)`: expected a non-negative integer, got $(repr(t))")
 end
 
 # The readers of the fields the oracle stores as `usize`, where a negative token fails to parse.
@@ -332,14 +340,14 @@ end
 
 function _int_required(st::_InpState, n::Int, kw, t::AbstractString)
     x = _parse_int(t)
-    isnothing(x) && throw(InputError(st.source, n, lazy"`$(kw)`: expected an integer, got $(repr(t))"))
+    isnothing(x) && throw(InputError(st.source, n, @msg("`$(kw)`: expected an integer, got $(repr(t))")))
     return x
 end
 
 # The readers of the fields the oracle stores as `i32`, where a token outside the `Int32` range
 # fails to parse: `charge` is then an oracle error (`ok_or`), and an ONIOM model charge the
 # oracle's `parse().ok()` fallback, `nothing`.
-_int32_msg(kw, t::AbstractString) = lazy"`$(kw)`: expected an integer in the Int32 range, got $(repr(t))"
+_int32_msg(kw, t::AbstractString) = @msg("`$(kw)`: expected an integer in the Int32 range, got $(repr(t))")
 
 function _int32_required(st::_InpState, n::Int, kw, t::AbstractString)
     x = _int_required(st, n, kw, t)
@@ -356,7 +364,7 @@ end
 
 function _int_optional(st::_InpState, n::Int, kw, t::AbstractString, case::Symbol)
     x = _parse_int(t)
-    isnothing(x) && _reject(st, n, case, lazy"`$(kw)`: expected an integer, got $(repr(t))")
+    isnothing(x) && _reject(st, n, case, @msg("`$(kw)`: expected an integer, got $(repr(t))"))
     return x
 end
 
@@ -364,19 +372,19 @@ end
 function _index(st::_InpState, n::Int, kw, t::AbstractString, case::Symbol)
     x = _parse_int(t)
     if isnothing(x) || x < 0
-        _reject(st, n, case, lazy"`$(kw)`: expected an atom index (an integer ≥ 0), got $(repr(t))")
+        _reject(st, n, case, @msg("`$(kw)`: expected an atom index (an integer ≥ 0), got $(repr(t))"))
         return nothing
     end
     # The 1-based index of `typemax(Int)` is not an `Int`; it fails in both modes.
     x == typemax(Int) &&
-        throw(InputError(st.source, n, lazy"`$(kw)`: expected an atom index (an integer ≥ 0), got $(repr(t))"))
+        throw(InputError(st.source, n, @msg("`$(kw)`: expected an atom index (an integer ≥ 0), got $(repr(t))")))
     return x + 1
 end
 
 function _bool(st::_InpState, n::Int, kw, t::AbstractString)
     t == "true" && return true
     t == "false" && return false
-    _reject(st, n, :bool_fallback, lazy"`$(kw)`: expected true or false, got $(repr(t))")
+    _reject(st, n, :bool_fallback, @msg("`$(kw)`: expected true or false, got $(repr(t))"))
     return nothing
 end
 
@@ -437,7 +445,7 @@ end
 
 function _unknown_msg(kw, t::AbstractString, accepted::Vector{String})
     words = _join(accepted, ", ", 1)
-    return lazy"unknown value `$(t)` for `$(kw)`; accepted: $(words)"
+    return @msg("unknown value `$(t)` for `$(kw)`; accepted: $(words)")
 end
 
 # Rejects the unknown word `t` of keyword `kw` (the vocabulary function returned `nothing`).
@@ -450,15 +458,15 @@ _unknown(st::_InpState, n::Int, kw, t::AbstractString, accepted::Vector{String})
 function _count_ok(st::_InpState, n::Int, kw::String, c::Symbol, nv::Int, lo::Int, hi::Int)
     nv >= lo && (hi < 0 || nv <= hi) && return true
     if hi == 0 && c in BARE_BLOCKS
-        _reject(st, n, c === :hubbard ? :hubbard_inline_argument : :extra_values, lazy"`$(kw)` takes no value on its line")
+        _reject(st, n, c === :hubbard ? :hubbard_inline_argument : :extra_values, @msg("`$(kw)` takes no value on its line"))
         return true
     end
     msg = if hi < 0
-        lazy"`$(kw)` needs a value"
+        @msg("`$(kw)` needs a value")
     elseif lo == hi
-        lo == 1 ? lazy"`$(kw)` takes 1 value, got $(nv)" : lazy"`$(kw)` takes $(lo) values, got $(nv)"
+        lo == 1 ? @msg("`$(kw)` takes 1 value, got $(nv)") : @msg("`$(kw)` takes $(lo) values, got $(nv)")
     else
-        lazy"`$(kw)` takes $(lo) or $(hi) values, got $(nv)"
+        @msg("`$(kw)` takes $(lo) or $(hi) values, got $(nv)")
     end
     if hi >= 0 && nv > hi
         _reject(st, n, :extra_values, msg)
@@ -511,24 +519,24 @@ end
 # The method of a `method`, `high`, `low`, `oniom_high` or `oniom_low` line.
 function _method_value(st::_InpState, n::Int, kw::String, tokens::Vector{SubString{String}})
     nv = length(tokens) - 1
-    nv == 0 && throw(InputError(st.source, n, lazy"`$(kw)` needs a value"))
+    nv == 0 && throw(InputError(st.source, n, @msg("`$(kw)` needs a value")))
     w = tokens[2]
     lx = _lookup(w, LIBXC_WORDS)
     if isnothing(lx)
-        nv > 1 && _reject(st, n, :extra_values, lazy"`$(kw)` takes 1 value, got $(nv)")
+        nv > 1 && _reject(st, n, :extra_values, @msg("`$(kw)` takes 1 value, got $(nv)"))
     else
-        nv < 3 && throw(InputError(st.source, n, lazy"`$(kw)` takes 3 values, got $(nv)"))
-        nv > 3 && _reject(st, n, :extra_values, lazy"`$(kw)` takes 3 values, got $(nv)")
+        nv < 3 && throw(InputError(st.source, n, @msg("`$(kw)` takes 3 values, got $(nv)")))
+        nv > 3 && _reject(st, n, :extra_values, @msg("`$(kw)` takes 3 values, got $(nv)"))
     end
     m = method_word(view(tokens, 2:lastindex(tokens)))
     if isnothing(m)
         if _is_casscf(w)
-            _reject(st, n, :casscf_shape, lazy"casscf needs (electrons,orbitals), got `$(w)`")
+            _reject(st, n, :casscf_shape, @msg("casscf needs (electrons,orbitals), got `$(w)`"))
             return MethodSpec(CASSCF, AutoReference, _casscf_oracle(st, n, w), 0.0)
         end
         isnothing(lx) && throw(InputError(st.source, n, _unknown_msg(kw, w, accepted_methods())))
-        msg = lx[2] ? lazy"`$(kw)`: `$(lowercase(w))` takes an integer Libxc ID and the exact-exchange fraction" :
-            lazy"`$(kw)`: `$(lowercase(w))` takes 2 integer Libxc IDs"
+        msg = lx[2] ? @msg("`$(kw)`: `$(lowercase(w))` takes an integer Libxc ID and the exact-exchange fraction") :
+            @msg("`$(kw)`: `$(lowercase(w))` takes 2 integer Libxc IDs")
         throw(InputError(st.source, n, msg))
     end
     (m.kind == LIBXC_HGGA || m.kind == LIBXC_HMGGA) && _finite(st, n, kw, tokens[4], m.exx)
@@ -544,14 +552,14 @@ function _keyword_line(st::_InpState, n::Int, tokens::Vector{SubString{String}},
             return nothing
         end
         words = _join(ACCEPTED_KEYWORDS, ", ", 1)
-        _reject(st, n, :unknown_keyword, lazy"unknown keyword `$(tokens[1])`; accepted keywords: $(words)")
+        _reject(st, n, :unknown_keyword, @msg("unknown keyword `$(tokens[1])`; accepted keywords: $(words)"))
         return nothing
     end
     _, c, lo, hi = INP_KEYWORDS[i]
     if !(c in REPEATABLE_KEYWORDS)
         key = _duplicate_key(c)
         first = get(st.seen, key, 0)
-        first == 0 || _reject(st, n, :duplicate_keyword, lazy"keyword `$(kw)` given twice (lines $(first) and $(n))")
+        first == 0 || _reject(st, n, :duplicate_keyword, @msg("keyword `$(kw)` given twice (lines $(first) and $(n))"))
         st.seen[key] = n
     end
     if c === :method || c === :oniom_high || c === :oniom_low
@@ -605,7 +613,7 @@ function _missing(st::_InpState, c::Symbol)
     elseif c === :pw_cutoff
         d.pw_cutoff = nothing
     elseif c === :solvent
-        _set_solvent!(st, :water)
+        _set_solvent!(st, WATER)
     elseif c === :epsilon
         _set_epsilon!(st, 78.39)
     elseif c === :pcm_radii
@@ -647,7 +655,7 @@ end
 
 # `solvent <name>`: the oracle sets the solvent of an SMD model, or replaces any other model by
 # SMD with its defaults and that solvent.
-function _set_solvent!(st::_InpState, x::Symbol)
+function _set_solvent!(st::_InpState, x::Solvent)
     st.solvent = x
     s = st.seq
     st.seq = s.model == SMD ?
@@ -796,8 +804,8 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         x = solvation_word(t)
         isnothing(x) ? _unknown(st, n, kw, t, accepted_solvation_models()) : _set_solvation!(st, x)
     elseif c === :solvent
-        x = solvent_word(t)
-        isnothing(x) ? _unknown(st, n, kw, t, accepted_solvents()) : _set_solvent!(st, x)
+        i = solvent_index(t, st.solvents)
+        i == 0 ? _unknown(st, n, kw, t, accepted_solvents(st.solvents)) : _set_solvent!(st, st.solvents[i].solvent)
     elseif c === :epsilon
         _set_epsilon!(st, _float_or(st, n, kw, t, :number_fallback, 78.39))
     elseif c === :pcm_radii
@@ -955,9 +963,9 @@ function _parse_fragments(st::_InpState, n::Int, text::AbstractString)
             s = strip(idx)
             x = _parse_int(s)
             if isnothing(x)
-                _reject(st, n, :fragment_index, lazy"fragment index `$(s)` is not an integer")
+                _reject(st, n, :fragment_index, @msg("fragment index `$(s)` is not an integer"))
             elseif x < 0
-                _reject(st, n, :fragment_index, lazy"fragment index `$(s)` is not an integer ≥ 0")
+                _reject(st, n, :fragment_index, @msg("fragment index `$(s)` is not an integer ≥ 0"))
             else
                 push!(frag, x + 1)
             end
@@ -978,7 +986,7 @@ function _fragments_keyword(st::_InpState, n::Int, tokens::Vector{SubString{Stri
         _add_fragments(st, n, frags)
         return nothing
     end
-    _reject(st, n, :too_few_values, lazy"`fragments` on its line needs at least 2 fragments, got $(length(frags))")
+    _reject(st, n, :too_few_values, @msg("`fragments` on its line needs at least 2 fragments, got $(length(frags))"))
     _open_block(st, n, :fragments, tokens)
     return nothing
 end
@@ -987,10 +995,10 @@ end
 function _open_block(st::_InpState, n::Int, c::Symbol, tokens::Vector{SubString{String}})
     if c === :geometry
         st.first_geometry == 0 ? (st.first_geometry = n) :
-            _reject(st, n, :duplicate_block, lazy"second geometry block (first at line $(st.first_geometry))")
+            _reject(st, n, :duplicate_block, @msg("second geometry block (first at line $(st.first_geometry))"))
     elseif c === :product_geometry
         st.first_product == 0 ? (st.first_product = n) :
-            _reject(st, n, :duplicate_block, lazy"second product_geometry block (first at line $(st.first_product))")
+            _reject(st, n, :duplicate_block, @msg("second product_geometry block (first at line $(st.first_product))"))
     elseif c === :oniom
         st.oniom = true
     end
@@ -1003,26 +1011,26 @@ function _open_block(st::_InpState, n::Int, c::Symbol, tokens::Vector{SubString{
         if u == "bohr" || u == "au"
             st.bohr = true
         elseif !(u == "angstrom" || u == "ang")
-            throw(InputError(st.source, n, lazy"unknown value `$(tokens[2])` for the $(c) unit; accepted: angstrom, ang, bohr, au"))
+            throw(InputError(st.source, n, @msg("unknown value `$(tokens[2])` for the $(c) unit; accepted: angstrom, ang, bohr, au")))
         end
     end
     return nothing
 end
 
 _inside(st::_InpState, t::AbstractString) =
-    lazy"`$(t)` inside the $(st.block) block opened at line $(st.block_line); close the block with `end`"
+    @msg("`$(t)` inside the $(st.block) block opened at line $(st.block_line); close the block with `end`")
 
 # A line inside the open block that is neither the block's content nor a keyword. Its first token
 # may be a misspelled keyword, so the message lists the keywords, as an unknown keyword's does.
 function _not_keyword(st::_InpState, t::AbstractString)
     words = _join(ACCEPTED_KEYWORDS, ", ", 1)
-    return lazy"`$(t)` inside the $(st.block) block opened at line $(st.block_line) is not a keyword; the accepted keywords are $(words); close the block with `end`"
+    return @msg("`$(t)` inside the $(st.block) block opened at line $(st.block_line) is not a keyword; the accepted keywords are $(words); close the block with `end`")
 end
 
 # A line inside the open block.
 function _block_line(st::_InpState, n::Int, tokens::Vector{SubString{String}}, kw::String)
     if kw == "end"
-        length(tokens) == 1 || _reject(st, n, :extra_values, lazy"`end` takes no value, got $(length(tokens) - 1)")
+        length(tokens) == 1 || _reject(st, n, :extra_values, @msg("`end` takes no value, got $(length(tokens) - 1)"))
         _close_block(st)
         return nothing
     end
@@ -1034,7 +1042,7 @@ function _block_line(st::_InpState, n::Int, tokens::Vector{SubString{String}}, k
         _reject(st, n, :block_keyword, _inside(st, tokens[1]))
         if INP_KEYWORDS[i][2] in BLOCK_KEYWORDS
             l = st.block_line
-            _reject(st, n, :unclosed_block, lazy"the $(st.block) block opened at line $(l) is not closed by `end`")
+            _reject(st, n, :unclosed_block, @msg("the $(st.block) block opened at line $(l) is not closed by `end`"))
             _close_block(st)
         end
         _keyword_line(st, n, tokens, kw)
@@ -1086,13 +1094,13 @@ function _geometry_line(st::_InpState, n::Int, tokens::Vector{SubString{String}}
     nt = length(tokens)
     nt < 4 && return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
     if kw == "bq" && nt >= 5
-        nt > 5 && _reject(st, n, :extra_values, lazy"a Bq line takes 5 tokens (Bq, 3 coordinates and a charge), got $(nt)")
+        nt > 5 && _reject(st, n, :extra_values, @msg("a Bq line takes 5 tokens (Bq, 3 coordinates and a charge), got $(nt)"))
         p = _position(st, n, tokens, 2)
         q = _float_required(st, n, st.block, tokens[5])
         push!(st.d.point_charges, PointCharge{Float64}(q, p))
         return nothing
     end
-    nt > 4 && _reject(st, n, :extra_values, lazy"a geometry line takes 4 tokens (a symbol and 3 coordinates), got $(nt)")
+    nt > 4 && _reject(st, n, :extra_values, @msg("a geometry line takes 4 tokens (a symbol and 3 coordinates), got $(nt)"))
     p = _position(st, n, tokens, 2)
     sym = tokens[1]
     atoms = st.block === :geometry ? st.d.atoms : st.d.product_atoms
@@ -1106,7 +1114,7 @@ function _geometry_line(st::_InpState, n::Int, tokens::Vector{SubString{String}}
         return nothing
     end
     if element_number(sym) == 0
-        msg = lazy"unknown element symbol $(repr(sym))"
+        msg = @msg("unknown element symbol $(repr(sym))")
         _ghost_form(sym) || throw(InputError(st.source, n, msg))
         _reject(st, n, :ghost_unchecked, msg)
         push!(atoms, Atom{Float64}(0, String(sym), p, true, 0.0))
@@ -1120,7 +1128,7 @@ end
 function _charges_line(st::_InpState, n::Int, tokens::Vector{SubString{String}})
     nt = length(tokens)
     nt < 4 && return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
-    nt > 4 && _reject(st, n, :extra_values, lazy"a charges line takes 4 tokens (a charge and 3 coordinates), got $(nt)")
+    nt > 4 && _reject(st, n, :extra_values, @msg("a charges line takes 4 tokens (a charge and 3 coordinates), got $(nt)"))
     q = _float_required(st, n, :charges, tokens[1])
     push!(st.d.point_charges, PointCharge{Float64}(q, _position(st, n, tokens, 2)))
     return nothing
@@ -1130,17 +1138,17 @@ end
 function _hubbard_line(st::_InpState, n::Int, tokens::Vector{SubString{String}})
     nt = length(tokens)
     nt < 2 && return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
-    nt > 2 && _reject(st, n, :extra_values, lazy"a hubbard line takes 2 tokens (a symbol and U), got $(nt)")
+    nt > 2 && _reject(st, n, :extra_values, @msg("a hubbard line takes 2 tokens (a symbol and U), got $(nt)"))
     sym = tokens[1]
     _check_hubbard_symbol(st.source, n, st.lenient, st.warnings, "`hubbard`", sym)
     # A U that does not parse fails in the oracle too (`parser.rs:566`); lenient mode gives its message.
     st.lenient && isnothing(parse_coordinate(tokens[2])) &&
-        throw(InputError(st.source, n, lazy"Invalid U value: $(tokens[2])"))
+        throw(InputError(st.source, n, @msg("Invalid U value: $(tokens[2])")))
     u = _float_required(st, n, :hubbard, tokens[2])
     h = st.d.hubbard
     for i in eachindex(h, st.hubbard_lines)
         if lowercase(h[i].symbol) == lowercase(sym)
-            _reject(st, n, :duplicate_keyword, lazy"`hubbard` gives `$(sym)` twice (lines $(st.hubbard_lines[i]) and $(n))")
+            _reject(st, n, :duplicate_keyword, @msg("`hubbard` gives `$(sym)` twice (lines $(st.hubbard_lines[i]) and $(n))"))
             break
         end
     end
@@ -1164,7 +1172,7 @@ function _cell_line(st::_InpState, n::Int, tokens::Vector{SubString{String}})
     nt != 3 && isnothing(parse_coordinate(tokens[1])) &&
         return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
     st.block_lines >= 3 && return _reject(st, n, :extra_values, "the cell block takes 3 lines")
-    nt == 3 || return _reject(st, n, :dropped_block_line, lazy"a cell line takes 3 numbers, got $(nt)")
+    nt == 3 || return _reject(st, n, :dropped_block_line, @msg("a cell line takes 3 numbers, got $(nt)"))
     x = _float_optional(st, n, :cell, tokens[1], :bad_list_entry)
     y = _float_optional(st, n, :cell, tokens[2], :bad_list_entry)
     z = _float_optional(st, n, :cell, tokens[3], :bad_list_entry)
@@ -1186,14 +1194,14 @@ function _pbc_line(st::_InpState, n::Int, tokens::Vector{SubString{String}})
     nt < 3 && !_pbc_word(tokens[1]) &&
         return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
     st.block_lines >= 1 && return _reject(st, n, :extra_values, "the pbc block takes 1 line")
-    nt < 3 && return _reject(st, n, :too_few_values, lazy"a pbc line takes 3 values, got $(nt)")
+    nt < 3 && return _reject(st, n, :too_few_values, @msg("a pbc line takes 3 values, got $(nt)"))
     # Lenient mode reads the first three tokens, true for `true`, `1` or `T` and false for any
     # other token, as the oracle does (`parser.rs:645-653`); one warning covers the line.
-    nt > 3 && _reject(st, n, :extra_values, lazy"a pbc line takes 3 values, got $(nt)")
+    nt > 3 && _reject(st, n, :extra_values, @msg("a pbc line takes 3 values, got $(nt)"))
     for j in 1:3
         t = tokens[j]
         if !(t == "true" || t == "false")
-            _reject(st, n, :bool_fallback, lazy"`pbc`: expected true or false, got $(repr(t))")
+            _reject(st, n, :bool_fallback, @msg("`pbc`: expected true or false, got $(repr(t))"))
             break
         end
     end
@@ -1210,7 +1218,7 @@ function _oniom_line(st::_InpState, n::Int, tokens::Vector{SubString{String}}, k
         kw == "model_charge" ? :oniom_model_charge : kw == "model_multiplicity" ? :oniom_model_multiplicity : :none
     key === :none && return _reject(st, n, :dropped_block_line, _not_keyword(st, tokens[1]))
     first = get(st.seen, key, 0)
-    first == 0 || _reject(st, n, :duplicate_keyword, lazy"keyword `$(kw)` given twice (lines $(first) and $(n))")
+    first == 0 || _reject(st, n, :duplicate_keyword, @msg("keyword `$(kw)` given twice (lines $(first) and $(n))"))
     st.seen[key] = n
     if key === :oniom_high || key === :oniom_low
         m = _method_value(st, n, kw, tokens)
@@ -1236,13 +1244,13 @@ function _close_block(st::_InpState)
     k = st.block_lines
     if b === :cell
         if k < 3
-            _reject(st, l, :too_few_values, lazy"the cell block opened at line $(l) has $(k) lines; it takes 3")
+            _reject(st, l, :too_few_values, @msg("the cell block opened at line $(l) has $(k) lines; it takes 3"))
         else
             r = st.cell
             st.d.lattice = SMatrix{3, 3, Float64, 9}(r[1][1], r[2][1], r[3][1], r[1][2], r[2][2], r[3][2], r[1][3], r[2][3], r[3][3])
         end
     elseif b === :pbc && k == 0
-        _reject(st, l, :too_few_values, lazy"the pbc block opened at line $(l) has no line; it takes 1")
+        _reject(st, l, :too_few_values, @msg("the pbc block opened at line $(l) has no line; it takes 1"))
     end
     st.block = :none
     return nothing
@@ -1298,7 +1306,7 @@ function _solvation_by_keyword(st::_InpState)
     if model == NoSolvation
         if l_model != 0
             for (l, name) in ((l_solvent, "solvent"), (l_eps, "epsilon"), (l_radii, "pcm_radii"), (l_grid, "pcm_grid"))
-                l == 0 || _reject(st, l, :option_without_model, lazy"`$(name)` is given with `solvation none`")
+                l == 0 || _reject(st, l, :option_without_model, @msg("`$(name)` is given with `solvation none`"))
             end
         else
             l_radii == 0 || _reject(st, l_radii, :option_without_model, "`pcm_radii` needs `solvation pcm`")
@@ -1326,7 +1334,7 @@ function _check_f12(st::_InpState)
     (st.d.use_f12 || k == MP2_F12 || k == CCSD_F12 || k == CCSD_T_F12) && return nothing
     for (key, name) in ((:f12_gamma, "f12_gamma"), (:f12_model, "f12_model"))
         l = get(st.seen, key, 0)
-        l == 0 || _reject(st, l, :f12_option_alone, lazy"`$(name)` needs `f12 true` or an F12 method")
+        l == 0 || _reject(st, l, :f12_option_alone, @msg("`$(name)` needs `f12 true` or an F12 method"))
     end
     return nothing
 end
