@@ -148,6 +148,40 @@ end
     close(dc)
 end
 
+# def2-universal-jkfit's metric has condition number 4.6e11 on water/6-31G, so V^{-1/2} must be
+# applied accurately: Σ out² over the tensor is compared with Σ_pq r_pqᵀ V⁻¹ r_pq, the metric step
+# in 512-bit BigFloat (Cholesky) on the same Float64 three-center integrals. Measured relative
+# differences are at most 4.2e-12 (three random orbital sets, in-core and direct); the bound
+# 1e-10 fails on an error of the 8.7e-6 the oracle's `build_ri_mo_tensors` shows on this set.
+@testitem "mo: ri tensor against a BigFloat metric" setup = [Fixtures, MORef] begin
+    using QuantumEngine.Integrals: RIContext, ri_mo_tensor, two_center
+    using LinearAlgebra: Symmetric, cholesky
+    using Random: MersenneTwister
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    aux = build_basis(mol, "def2-universal-jkfit")
+    n, naux = bs.nao, aux.nao
+    C = random_orthonormal(MersenneTwister(32), n)
+    C1, C2 = C[:, 1:5], C[:, 6:n]
+    ic = RIContext(bs, aux)
+    dc = RIContext(bs, aux; memory_limit_bytes = 0)
+    G3 = ao_three_center(ic)
+    Q = zeros(5 * (n - 5), naux)
+    for A in 1:naux
+        Q[:, A] = vec(transpose(C1) * G3[:, :, A] * C2)
+    end
+    ref = setprecision(BigFloat, 512) do
+        L = cholesky(Symmetric(big.(two_center(aux)))).L
+        Float64(sum(abs2, L \ transpose(big.(Q))))
+    end
+    for ctx in (ic, dc)
+        R = ri_mo_tensor(ctx, C1, C2)
+        @test abs(sum(abs2, R) - ref) <= 1.0e-10 * ref
+    end
+    close(ic)
+    close(dc)
+end
+
 # `view` coefficient matrices (columns of a larger matrix) give `==` results, the inputs are copied
 # before any arithmetic; `OffsetArray` coefficient matrices are rejected, the outputs being indexed by
 # orbital number.
