@@ -27,7 +27,7 @@ using StaticArrays: SVector
 using StrictMode: @strict_function, @strict_policy
 using TypeContracts: @contract, @verify, Self
 using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
-using ..Errors: NotImplemented
+using ..Errors: @msg, NotImplemented
 using ..System: Atom, Molecule
 
 include("boys_table.jl")

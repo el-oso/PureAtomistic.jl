@@ -20,7 +20,7 @@ const RI_INVSQRT_CUTOFF = 1.0e-12
 # Throws for an auxiliary shell above the supported angular momentum.
 function _check_aux_l(aux::BasisSet)
     for s in aux.shells
-        s.l <= 5 || throw(ArgumentError(lazy"integrals: l = $(s.l) is above the supported l ≤ 5"))
+        s.l <= 5 || throw(ArgumentError(@msg("integrals: l = $(s.l) is above the supported l ≤ 5")))
     end
     return nothing
 end
@@ -91,16 +91,16 @@ function _check_three_center(B::AbstractMatrix, ws::ERIWorkspace, eng::MDEngine,
     np = nao * (nao + 1) ÷ 2
     m, k = size(B)
     (m == np && k == aux.nao) || throw(
-        DimensionMismatch(lazy"integrals: three-center B is $(m)×$(k), the basis sets need $(np)×$(aux.nao)")
+        DimensionMismatch(@msg("integrals: three-center B is $(m)×$(k), the basis sets need $(np)×$(aux.nao)"))
     )
     l, lx = _lmax(eng.basis), _lmax(aux)
     L = 2l + lx + eng.pairs.deriv_order
     ws.L >= L || throw(
-        DimensionMismatch(lazy"integrals: ERIWorkspace is sized for L = $(ws.L), the three-center integrals need L = $(L)")
+        DimensionMismatch(@msg("integrals: ERIWorkspace is sized for L = $(ws.L), the three-center integrals need L = $(L)"))
     )
     lq = max(l, lx)
     ws.lmax >= lq || throw(
-        ArgumentError(lazy"integrals: the ERI workspace holds l ≤ $(ws.lmax), the three-center integrals have a shell with l = $(lq)")
+        ArgumentError(@msg("integrals: the ERI workspace holds l ≤ $(ws.lmax), the three-center integrals have a shell with l = $(lq)"))
     )
     return nothing
 end
@@ -248,8 +248,8 @@ function RIContext(
     ) where {T <: AbstractFloat, F, A}
     _check_aux_l(aux)
     array_type === Array || throw(NotImplemented("16-gpu", "RIContext: only array_type = Array is implemented"))
-    nworkers >= 1 || throw(ArgumentError(lazy"integrals: nworkers must be ≥ 1, got $(nworkers)"))
-    max_occupied >= 0 || throw(ArgumentError(lazy"integrals: max_occupied must be ≥ 0, got $(max_occupied)"))
+    nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
+    max_occupied >= 0 || throw(ArgumentError(@msg("integrals: max_occupied must be ≥ 0, got $(max_occupied)")))
     nworkers > 1 && _check_nworkers(nworkers)
     λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys)
     eng = MDEngine(bs; boys, deriv_order)
@@ -336,7 +336,7 @@ function _check_cond(::Type{T}, aux::BasisSet, λ::Vector{Float64}, cut::Float64
     e = Float64(eps(T))
     e * c < 1 || throw(
         ArgumentError(
-            lazy"integrals: the metric of the auxiliary basis $(aux.name) has cond_kept = $(c) over the eigenvalues above $(cut), and eps($(nameof(T))) · cond_kept = $(e * c) ≥ 1: density fitting in $(nameof(T)) has no error bound for it; a Float64 RIContext works"
+            @msg("integrals: the metric of the auxiliary basis $(aux.name) has cond_kept = $(c) over the eigenvalues above $(cut), and eps($(nameof(T))) · cond_kept = $(e * c) ≥ 1: density fitting in $(nameof(T)) has no error bound for it; a Float64 RIContext works")
         )
     )
     return nothing
@@ -429,9 +429,9 @@ function ri_exchange!(K::AbstractMatrix, ctx::RIContext{T}, Cocc::AbstractMatrix
     nao = ctx.eng.basis.nao
     _check_sizes((K,), "K", nao, 1)
     m, nocc = size(Cocc)
-    m == nao || throw(DimensionMismatch(lazy"integrals: Cocc is $(m)×$(nocc), the basis has $(nao) functions"))
+    m == nao || throw(DimensionMismatch(@msg("integrals: Cocc is $(m)×$(nocc), the basis has $(nao) functions")))
     nocc <= ctx.max_occupied || throw(
-        ArgumentError(lazy"integrals: Cocc has $(nocc) orbitals, above max_occupied = $(ctx.max_occupied) of the RIContext")
+        ArgumentError(@msg("integrals: Cocc has $(nocc) orbitals, above max_occupied = $(ctx.max_occupied) of the RIContext"))
     )
     _acquire_ri!(ctx)
     try
