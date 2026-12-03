@@ -315,6 +315,18 @@ end
 
 function _nuclear_kernel!(ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::T, Kab::T, AB, mol::Molecule) where {T}
     la, lb = sa.l, sb.l
+    if la <= 1 && lb <= 1
+        k = la + 2lb
+        k == 0 && return _nuclear_sp!(ws, sa, sb, α, β, p, Kab, AB, mol, Val(0), Val(0))
+        k == 1 && return _nuclear_sp!(ws, sa, sb, α, β, p, Kab, AB, mol, Val(1), Val(0))
+        k == 2 && return _nuclear_sp!(ws, sa, sb, α, β, p, Kab, AB, mol, Val(0), Val(1))
+        return _nuclear_sp!(ws, sa, sb, α, β, p, Kab, AB, mol, Val(1), Val(1))
+    end
+    return _nuclear_general!(ws, sa, sb, α, β, p, Kab, AB, mol)
+end
+
+function _nuclear_general!(ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::T, Kab::T, AB, mol::Molecule) where {T}
+    la, lb = sa.l, sb.l
     L = la + lb
     nL = (L + 1) * (L + 2) * (L + 3) ÷ 6
     P = (α * sa.center + β * sb.center) / p
@@ -328,6 +340,63 @@ function _nuclear_kernel!(ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::
         _add_center!(ws, L, nL, p, P, SVector{3, T}(c.position), T(c.charge))
     end
     return _contract_W!(ws, la, lb, α, β, p, Kab, AB)
+end
+
+# `_nuclear_general!` for `la, lb ≤ 1`: the same arithmetic in the same order, so the block is `==`,
+# with the summed table `W` in local variables and `R^0` of each center from `_hermite_R0`, the
+# unrolled recursion of `hermite_R!`.
+@generated function _nuclear_sp!(
+        ws::OneElectronWorkspace{T}, sa, sb, α::T, β::T, p::T, Kab::T, AB, mol::Molecule, ::Val{la}, ::Val{lb}
+    ) where {T, la, lb}
+    L = la + lb
+    w(k) = Symbol("w_", k)
+    nL = _hermite_level(L + 1)
+    inits = Any[:($(w(k)) = zero($T)) for k in 1:nL]
+    updates = Any[:($(w(k)) -= q * R0[$k]) for k in 1:nL]
+    center = quote
+        X, Y, Z = PC
+        boys(Fv, $L, p * sum(abs2, PC))
+        R0 = _hermite_R0(Fv, Val($L), p, X, Y, Z)
+        $(updates...)
+    end
+    contraction = Any[]
+    for ib in 1:ncart(lb), ia in 1:ncart(la)
+        ax, ay, az = cartesian_component(la, ia)
+        bx, by, bz = cartesian_component(lb, ib)
+        terms = Any[:(acc = zero($T))]
+        for t in 0:(ax + bx)
+            push!(terms, :(et = Ex[$(ax + 1), $(bx + 1), $(t + 1)]))
+            for u in 0:(ay + by)
+                push!(terms, :(eu = et * Ey[$(ay + 1), $(by + 1), $(u + 1)]))
+                for v in 0:(az + bz)
+                    push!(terms, :(acc += eu * Ez[$(az + 1), $(bz + 1), $(v + 1)] * $(w(hermite_index(t, u, v)))))
+                end
+            end
+        end
+        push!(contraction, Expr(:block, terms..., :(ws.block[$ia, $ib] += pref * acc)))
+    end
+    return quote
+        P = (α * sa.center + β * sb.center) / p
+        Fv = ws.Fm
+        boys = ws.boys
+        $(inits...)
+        for a in mol.atoms
+            (a.ghost || a.Z <= 0) && continue
+            q = $T(a.Z)
+            PC = P - SVector{3, $T}(a.position)
+            $center
+        end
+        for c in mol.point_charges
+            q = $T(c.charge)
+            PC = P - SVector{3, $T}(c.position)
+            $center
+        end
+        _fill_E!(ws, $la, $lb, α, β, AB)
+        Ex, Ey, Ez = _etab(ws, $la, $lb, 1), _etab(ws, $la, $lb, 2), _etab(ws, $la, $lb, 3)
+        pref = Kab * 2 * $T(π) / p
+        $(contraction...)
+        return ws
+    end
 end
 
 # Adds `Kab · 2π/p · Σ_{tuv} E^x_t E^y_u E^z_v W_{tuv}` to `ws.block` for each component pair of
