@@ -184,6 +184,51 @@ n_thr = 1e-15; σ threshold σ_thr = 1.0000000000000027e-20 (Float64); τ thresh
    the underflowed exp(−a₁ p^{−1/4}) = 0 would give 0 × Inf. (Whether a given Taylor
    implementation reaches that overflow depends on how it scales its coefficients; **not
    checked** for PureTaylor.)
+8. Exponential of the b₄ term (a PureXC rule, not checked against Libxc): the term
+   μ_AK p (b₄p/μ_AK) exp(−|b₄|p/μ_AK) of y and all its derivatives are taken as 0 where
+   u = |b₄| p/μ_AK > X_b, X_b = 200, that is for p > 202.668 (s > 14.24) with the default k₁.
+   Relative to the term μ_AK p of y, the discarded scaled derivatives u^k d^k/du^k (u e^{−u})/u,
+   k ≤ 10, are at most 1.3e-64 at u = 200 (512-bit BigFloat). Without the rule exp(−u)
+   underflows to 0 above u = 745.1 (s ≈ 27) and leaves the domain |x| ≤ 700 of PureTaylor's
+   Float64 exponential above u = 700, both inside the input domain.
+9. Exponential of the b₃ term (a PureXC rule, not checked against Libxc): b₂ (1 − α)
+   exp(−b₃(1 − α)²) and all its derivatives are taken as 0 where b₃(1 − α)² > X_b, X_b = 200,
+   that is |1 − α| > 20 (α is unbounded above: τ is not capped). Its α-derivatives of orders
+   k ≤ 10 are at most 2.5e-73 in magnitude at the cutoff (512-bit BigFloat); beyond it (α > 21)
+   F_x depends on α mainly through f_x, whose α-derivative d c₂ e^{−q}/(α − 1)² is 2.4e-3 at
+   α = 21 and decays like (α − 1)^{−2}.
+
+Float32. Thresholds as `mgga/mgga_x_tpss.md` section 7, "Float32" (σ floor floatmin(Float32),
+τ_thr = 1.0f-20, n_thr = 1.0f-15; the cap never undoes the σ floor). Domain fact: exp(−x) is
+below floatmin(Float32) for x > 87.34 and rounds to 0 for x > 103.97, and PureTaylor's Float32
+exponential accepts |x| ≤ 85; the cutoffs X_f = X_g = X_b = 200 of rules 6–9 lie beyond both.
+Rule: in a Float32 evaluation the four cutoffs are X_f = X_g = X_b = 85, and the switched factor
+is exact there: f_x = 0, g_x = 1, and the two terms of rules 8–9 are 0, each with all its
+derivatives zero.
+- f_x (rule 6) is then 0 for 85/(85 + c₁) < α < 1 + c₂/85, i.e. 0.9922140 < α < 1.0094118 for
+  the defaults. Discarded at q = 85 (512-bit BigFloat, the larger of the two branches):
+  |f_x^{(k)}| ≤ 1.4e-29 for k ≤ 2, ≤ 1.5e-13 for k ≤ 6, 1.4e-9 at k = 7, 1.3e-5 at k = 8,
+  0.11 at k = 9, 9.7e2 at k = 10. Against eps(Float32) = 1.2e-7 the Float32 cutoff is
+  admissible up to order 7 only: a Float32 call evaluates orders ≥ 8 in Float64 (where
+  X_f = 200 applies), so `_float32_max_order` of this functional is at most 7 (other causes may
+  lower it).
+- g_x (rule 7) is then 1 for a₁p^{−1/4} > 85, i.e. p < (a₁/85)⁴ = 1.1481746e-5 (s < 3.39e-3);
+  the discarded scaled derivatives p^k ∂^k/∂p^k exp(−a₁p^{−1/4}), k ≤ 10, are at most 6.3e-26.
+- Rule 8: p > 86.134 (s > 9.28); discarded ≤ 2.1e-18 relative (k ≤ 10). Rule 9: |1 − α| >
+  13.04; discarded ≤ 1.6e-25 (k ≤ 10).
+Conditioning of f_x in α (both types): a relative error δ of α changes f_x on the left branch by
+δ·α q′(α) f_x = δ·q(q + c₁) e^{−q}/c₁, at most 1.10 δ (q ≈ 1.7), and on the right branch by
+δ·d q(q + c₂) e^{−q}/c₂, at most 1.20 δ, for the defaults; how much the derivatives of f_x
+amplify δ near α = 1 is **not measured** here, and the Float32 bound states it as a cause. Output
+range, measured as for `mgga/mgga_x_tpss.md` (1024-bit BigFloat, restricted): orders 0 and 1
+stay inside Float32's range (largest |first derivative| 2.45e16, vsigma at n = 1e-14 with σ and
+τ at their floors); order 2 exceeds floatmax(Float32) in exact arithmetic only at low density
+(SCAN has no z = τ_W/τ, so τ at its floor does not amplify the σ entries): v2sigma2 up to
+1.04e39 at n = 3e-11 and 8.4e36 at n = 1e-10 (largest over s ∈ {1e-3, 0.1, 1, 3},
+α ∈ {0, 0.5, 1.5, 10}; above floatmax for n ≲ 4e-11 on that grid). Such points are values whose
+exact result exceeds floatmax(Float32). Whether an intermediate overflows where the exact
+outputs are in range is **not checked**; the implementer measures it and sets
+`_float32_max_order` (at most 7, above).
 
 No ζ threshold enters: each channel is formed from its own density (E6). Libxc's
 ζ threshold (2.220446049250313e-16) has an effect only on channels with n_σ/n < 1.1e-16
@@ -316,3 +361,36 @@ equations in BigFloat from the nonzero Libxc values in the row):
 | n = 100.0, σ = 1.0e4, τ = 1000.0 | −3.9555743320649834; −5.401645053409506; −1.039244568097085e-5; 0.007819035770267258 | 7.9e-16 |
 | (n_α, n_β) = (0.3, 0.1), (σ_αα, σ_αβ, σ_ββ) = (0.02, 0.005, 0.01), (τ_α, τ_β) = (0.15, 0.03) | −0.658596371377537; −0.9855578100848732, −0.6726847412940331; −0.021586208300964412, 0.0, −0.0793393858411166; 0.04770052993721471, 0.060525360020459995 | 1.3e-15 |
 | (1.0, 0.001), (0.5, 1e-4, 1e-6), (5.0, 1e-3) | −0.9306722395338078; −1.239015316908391, −0.11072889475326915; −0.0018073258297296635, 0.0, −0.8274652345126372; −7.204165578556113e-5, 0.0006909503000891529 | 1.2e-13 |
+
+Second-order reference values at the rows above. (E1)–(E6) with rules 3–7, evaluated in
+1024-bit BigFloat at the values after rules 3–5, applied in exact arithmetic to the Float64
+inputs (at n = 0.1, σ = 0.01, τ = 0.0125 the cap does not act: 8nτ exceeds σ by 9.0e-17
+relative, so α is about 1e-16); derivatives by central differences (step 1e-70 relative to each
+input); constants the decimal values of section 5 (the Float64-rounded constants change no entry
+by more than 9.4e-15). Polarized fields in the order of section 3. Last column: largest relative
+difference from Libxc 7.0.0's order-2 values over the entries that are nonzero in (E6). The
+entries that (E6) makes exactly zero are printed 0.0; Libxc reports rounding noise there, at
+most 1.8e-14 (v2rhosigma α-ββ, second polarized row).
+
+| input | v2rho2; v2rhosigma; v2rhotau; v2sigma2; v2sigmatau; v2tau2 | rel. diff |
+|---|---|---|
+| n = 1.0e-6, σ = 1.0e-14, τ = 1.0e-8 | −2005.5081371815722; −4.296231913384817e10; 9688.966178846573; 1.4633202123982172e18; 6.871577510547361e10; −756156.1620206746 | 1.6e-15 |
+| n = 0.01, σ = 0.001, τ = 0.02 | −6.8410423150277575; 1.3093293044227496; −0.07578529302144935; −218.5471434437828; 18.11990294247236; −1.4767405222570082 | 2.5e-14 |
+| n = 0.1, σ = 0.01, τ = 0.0125 | −1.9165019694014636; 0.5065718613108614; 0.07401649931903366; 3.142344784268123; −1.9677307402011295; 1.2415644959415388 | 4.6e-15 |
+| n = 1.0, σ = 0.5, τ = 2.0 | −0.3924954722275128; 0.017196806731662437; −0.014333581506736416; 0.000407919902150838; −0.0010475655504540596; −0.002371971425875718 | 4.5e-14 |
+| n = 100.0, σ = 10000.0, τ = 1000.0 | −0.017113740410984256; 1.8808547339451417e-7; −5.651395359715832e-5; 4.853820097456514e-12; −3.0488329804534742e-9; 1.8758113894633023e-6 | 1.5e-15 |
+
+- (n_α, n_β) = (0.3, 0.1), (σ_αα, σ_αβ, σ_ββ) = (0.02, 0.005, 0.01), (τ_α, τ_β) = (0.15, 0.03); rel. diff 1.3e-15:
+  v2rho2 = (−1.0027697942120202, 0.0, −2.410865236430966)
+  v2rhosigma = (0.14332348838741807, 0.0, 0.0, 0.0, 0.0, 1.1463581840803954)
+  v2rhotau = (−0.1413290045813895, 0.0, 0.0, −0.27422550060783274)
+  v2sigma2 = (0.03477721067225569, 0.0, 0.0, 0.0, 0.0, 2.3966581666352753)
+  v2sigmatau = (−0.06428088006983931, 0.0, 0.0, 0.0, 0.0, −1.4552171012698263)
+  v2tau2 = (0.11970735332961345, 0.0, 0.9210643884231724)
+- (n_α, n_β) = (1.0, 0.001), (σ_αα, σ_αβ, σ_ββ) = (0.5, 0.0001, 1.0e-6), (τ_α, τ_β) = (5.0, 0.001); rel. diff 2.1e-13:
+  v2rho2 = (−0.03899100605743951, 0.0, −19.635307915425045)
+  v2rhosigma = (0.006934178709982396, 0.0, 0.0, 0.0, 0.0, −7799.810512437025)
+  v2rhotau = (−0.04599116054304009, 0.0, 0.0, 2.11510261849983)
+  v2sigma2 = (9.621431538353818e-5, 0.0, 0.0, 0.0, 0.0, 3.2518540630500675e6)
+  v2sigmatau = (−0.0005583236029025074, 0.0, 0.0, 0.0, 0.0, 138.89199419229786)
+  v2tau2 = (0.005611152707860634, 0.0, −1.6294788218254215)

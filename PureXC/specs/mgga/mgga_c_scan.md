@@ -216,6 +216,27 @@ this order (rules 1–5 checked against Libxc, rule 6 a PureXC rule, see below):
    1 + 1.5/200 = 1.0075, and at α = 1. Measured in 512-bit BigFloat: at q = 200 every
    derivative of f_c up to order 10 is below 8.4e-40 (left) and 1.1e-43 (right).
 
+Float32. Thresholds as `mgga/mgga_x_tpss.md` section 7, "Float32", and ε_ζ = eps(Float32) =
+1.1920929f-7, so rule 7 replaces the factor of a raised empty channel for
+n_r > 2 n_thr/eps(Float32) = 1.6777e-8 (Float64: 9.007); Float32 results are compared with the
+BigFloat evaluation under the Float32 thresholds. Exponentials: w₁ = expm1(−ε_c^{LSDA1}/(γφ³))
+has an argument of 12.4 (ζ = 0) and 12.5 (ζ = 1) at n = 2^45 and 25.0 and 25.2 at n = 1e30
+(BigFloat); for any ζ it is at most 2|ε_c(r_s, 0)|/γ = 24.7 and 50.0 there, using φ³ ≥ ½ and
+assuming |ε_c(r_s, ζ)| ≤ |ε_c(r_s, 0)| (**not checked** for every ζ), and w₀ = expm1(−ε_c^{LDA0}/b₁c) one in (0, 1]; both lie inside every exponential's
+domain. f_c follows `mgga/mgga_x_scan.md` section 7, "Float32": in a Float32 evaluation the
+cutoff of rule 9 is q > 85, so f_c = 0 exactly for 0.9925269 < α < 1.0176471. Discarded at
+q = 85 (512-bit BigFloat, larger branch): |f_c^{(k)}| ≤ 1.6e-29 for k ≤ 2, ≤ 1.9e-13 for k ≤ 6,
+1.9e-9 at k = 7, 1.8e-5 at k = 8, 0.16 at k = 9, 1.5e3 at k = 10; so orders ≥ 8 of a Float32
+call are evaluated in Float64 (where q > 200 applies) and `_float32_max_order` is at most 7.
+A relative error δ of α changes f_c by at most 1.14 δ (left branch, q ≈ 1.7) and 0.47 δ (right
+branch, d_c q(q + c₂c) e^{−q}/c₂c). Output range, measured as for `mgga/mgga_x_scan.md`
+(1024-bit BigFloat, restricted): orders 0 and 1 inside Float32's range (largest |first
+derivative| 9.5e16, vsigma at n = 1e-15 with σ and τ at their floors); order 2 exceeds
+floatmax(Float32) in exact arithmetic only at low density: v2sigma2 up to 1.53e39 at n = 3e-11
+and 1.21e37 at n = 1e-10 (above floatmax for n ≲ 4e-11 on that grid). Such points are values
+whose exact result exceeds floatmax(Float32). Whether an intermediate overflows where the exact
+outputs are in range is **not checked**; the implementer measures it.
+
 ### Libxc behavior (information; checked against Libxc 7.0.0 outputs)
 
 The values quoted for rules 1–3 below are Libxc's; at those densities they differ from the
@@ -419,3 +440,36 @@ Reference values (Libxc 7.0.0, Float64; last column as in `mgga/mgga_x_scan.md`)
 | n = 100.0, σ = 1.0e4, τ = 1000.0 | −0.036888478974063985; −0.020600431501563998; 2.4318302908188637e-6; −0.0010948659045116557 | 9.0e-16 |
 | (n_α, n_β) = (0.3, 0.1), (σ_αα, σ_αβ, σ_ββ) = (0.02, 0.005, 0.01), (τ_α, τ_β) = (0.15, 0.03) | −0.02725668605666077; −0.00817928158095068, −0.04610011057493976; 0.008310573451915377, 0.016621146903830753, 0.008310573451915377; −0.018320186607980786, −0.018320186607980782 | 1.2e-15 |
 | (1.0, 0.001), (0.5, 1e-4, 1e-6), (5.0, 1e-3) | −0.03617875425415835; −0.04342276832967645, −0.27967735547673184; 0.002800562135542052, 0.005601124271084104, 0.002800562135542052; −1.885912004947709e-8, −1.885912004947427e-8 | 1.3e-13 |
+
+Second-order reference values at the rows above. (E1)–(E5) with rules 2–9, evaluated in
+1024-bit BigFloat at the values after rules 2–6, applied in exact arithmetic to the Float64
+inputs; derivatives by central differences (step 1e-70 relative to each input); constants the
+decimal values of section 5 (the Float64-rounded constants change no entry by more than
+1.3e-15). Polarized fields in the order of `mgga/mgga_x_scan.md` section 3. Last column:
+largest relative difference from Libxc 7.0.0's order-2 values. The second polarized row's
+2.8e-10 is v2rhotau β-β: the formula gives β-α = β-β (e depends on τ_α, τ_β only through τ),
+Libxc gives −1.0425835859420629e-8 and −1.0425835862240675e-8 (the weak-channel loss of
+section 7).
+
+| input | v2rho2; v2rhosigma; v2rhotau; v2sigma2; v2sigmatau; v2tau2 | rel. diff |
+|---|---|---|
+| n = 1.0e-6, σ = 1.0e-14, τ = 1.0e-8 | −3800.2652864912934; 7.920047763631862e10; −14961.141842873105; −7.123781650634131e18; −2.6546397987533485e10; 1.0659493491124255e6 | 5.7e-14 |
+| n = 0.01, σ = 0.001, τ = 0.02 | −2.912225600533942; 10.696596341411395; −0.07045079586367879; −45.0888638989138; −2.685324005377264; 0.25234345252122314 | 4.6e-15 |
+| n = 0.1, σ = 0.01, τ = 0.0125 | 0.06099886632118127; −0.23507869757040756; −0.07090452466510605; −2.13870322741566; 1.1892820875209658; −0.5619464990401274 | 2.7e-15 |
+| n = 1.0, σ = 0.5, τ = 2.0 | −0.019115651233648574; −0.013963089922465756; 0.012809806918065573; −0.0010196196959842566; 0.0020839171751328212; −0.0008506997794702088 | 2.6e-14 |
+| n = 100.0, σ = 10000.0, τ = 1000.0 | −0.00014727650994530105; −5.8259535950693535e-8; 1.0097138082098237e-5; −6.43911346547301e-12; 1.4509511199084363e-9; −2.608324903143367e-7 | 2.6e-15 |
+
+- (n_α, n_β) = (0.3, 0.1), (σ_αα, σ_αβ, σ_ββ) = (0.02, 0.005, 0.01), (τ_α, τ_β) = (0.15, 0.03); rel. diff 3.3e-15:
+  v2rho2 = (−0.02144905637926088, −0.0696265497005533, 0.26514558970286733)
+  v2rhosigma = (−0.05506487209169238, −0.11012974418338475, −0.05506487209169238, −0.018875814838960697, −0.037751629677921394, −0.018875814838960697)
+  v2rhotau = (0.06679852951145043, 0.06679852951145043, −0.019801108674348415, −0.019801108674348415)
+  v2sigma2 = (−0.01728123324678462, −0.03456246649356924, −0.01728123324678462, −0.06912493298713848, −0.03456246649356924, −0.01728123324678462)
+  v2sigmatau = (0.026995254409523852, 0.026995254409523852, 0.053990508819047704, 0.053990508819047704, 0.026995254409523852, 0.026995254409523852)
+  v2tau2 = (−0.03919675485014054, −0.03919675485014054, −0.03919675485014054)
+- (n_α, n_β) = (1.0, 0.001), (σ_αα, σ_αβ, σ_ββ) = (0.5, 0.0001, 1.0e-6), (τ_α, τ_β) = (5.0, 0.001); rel. diff 2.8e-10:
+  v2rho2 = (−0.0012153520723293852, −0.05906321113589166, 4.911757689771987)
+  v2rhosigma = (−0.0027724662027888173, −0.005544932405577635, −0.0027724662027888173, 0.014465163682065938, 0.028930327364131876, 0.014465163682065938)
+  v2rhotau = (6.466495039846107e-6, 6.466495039846107e-6, −1.0425835859301509e-8, −1.0425835859301509e-8)
+  v2sigma2 = (−0.0007746741202013949, −0.0015493482404027898, −0.0007746741202013949, −0.0030986964808055796, −0.0015493482404027898, −0.0007746741202013949)
+  v2sigmatau = (1.0019133292423007e-7, 1.0019133292423007e-7, 2.0038266584846015e-7, 2.0038266584846015e-7, 1.0019133292423007e-7, 1.0019133292423007e-7)
+  v2tau2 = (−7.905838583485935e-7, −7.905838583485935e-7, −7.905838583485935e-7)

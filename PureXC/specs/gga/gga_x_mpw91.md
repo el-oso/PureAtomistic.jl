@@ -342,6 +342,33 @@ density threshold.
   vanishes like n_σ^{4/3} x_σ^{−1.72} (unlike PW91's x^{−2} with d = 4, and unlike B88's
   growth). Measured F: 1.7068 at s_σ = 10 (its range includes a maximum above 1), 0.3916 at
   s_σ = 30, 4.75e-2 at 100, 8.68e-4 at 1e3, 1.64e-5 at 1e4, 5.96e-9 at 1e6.
+- **Large p: overflow of p^{d/2}.** With y = s_σ² = X_s² p (the per-channel reduced gradient
+  that the exchange family's domain limit bounds): p^{d/2} = p^{1.86} exceeds floatmax for
+  p > 2^550.54 (y > 2^544.61) in Float64 and p > 2^68.82 (y > 2^62.89) in Float32, and p itself
+  exceeds floatmax(Float64) for y > 2^1018.08 (X_s² = 0.016455307846020558). The family accepts
+  y up to 2^1023 in Float64 and 2^127 in Float32 (`_pbe_x_s2_max` of PureXC's PBE exchange), so
+  (E2a) as written gives Inf/Inf inside the domain. Form to use for large y: (E2a) with
+  numerator and denominator divided by p^{d/2} and every power written in y:
+
+      F = [ X_s² y^{−d/2} + y^{1−d/2} ( 6b h + N̂/C_x ) ] / [ X_s² y^{−d/2} + 6b h y^{1−d/2} + 10⁻⁶ X_s^{2−d}/C_x ]
+      h = h(p) = X_s sinh⁻¹(√y/X_s)/√y,    N̂ = N(p)/p = b − (b − β) exp(−100 y)
+
+  (c p = 100 y). It is the same function as (E2a) for every y > 0. y^{−d/2} underflows at large
+  y without harm: it enters beside y^{1−d/2} terms larger by a factor y/X_s². Measured with
+  second-order jets in y (value and the first two normalized coefficients at y = y₀(1 + u)),
+  evaluated in Float64 and in Float32 at every power of two y = 2^32 … 2^1023 (Float64) and
+  2^32 … 2^127 (Float32), against (E2) in 2000-bit BigFloat: largest relative error 4.4e-16
+  (Float64) and 1.5e-7 (Float32) when the BigFloat reference uses the evaluation type's own
+  rounded b and d; against the decimal b = 0.00426, d = 3.72 the Float64 error grows to 6.9e-14
+  at y = 2^1022 and the Float32 error to 1.3e-6, which is the sensitivity ln p · Δd of p^{−d/2}
+  to the rounding of d, not an evaluation error. At y = 2^1023: F = 1.7999613665443012e-263
+  (normal). The form is required above y = 2^544 (Float64) and 2^62 (Float32); it is verified
+  from y = 2^32, so a single switch point in [2^32, 2^62] serves both types.
+- **The exponential term.** In both forms, exp(−c p) = exp(−100 y) and all its derivatives are
+  taken as 0 where c p > 85 (y > 0.85): the scaled derivatives (cp)^k exp(−cp), k ≤ 10, are at
+  most 2.4e-18 there (BigFloat), below eps of either type relative to the term b p of N(p) that
+  remains, and the exponential's argument stays inside |x| ≤ 85, the Float32 domain of
+  PureTaylor's `fast_exp` (|x| ≤ 700 in Float64).
 - As a channel empties, its second derivatives diverge like n_σ^{−2/3} (and faster in σ):
   measured Libxc v2rho2_ββ = −3.2026148549129825e9, v2sigma2_ββ,ββ = −5.985645264017763e56 at
   (n_α, n_β) = (0.01, 1.5e-15), σ = (1e-3, 0, 0) raised to the floor.

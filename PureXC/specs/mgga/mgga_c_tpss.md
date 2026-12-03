@@ -137,6 +137,27 @@ following forms are algebraically identical to (E2)–(E6) and are required:
    differs from the BigFloat value by 7.0e-9 at n = 1e-15 and 2.5e-9 at n = 3e-15.
 5. φ(1) and f(1) of (E6) are the exact constants 2^{−1/3} and 1 (ζ = 1 is not an input
    there; see section 7, rule 8).
+6. The factor 1 − z² of form 3 as (1 − z)(1 + z) with
+
+       1 − z = D/(8 n τ),   D = D_α + D_β + D_×,
+       D_σ = 8 n_σ τ_σ − σ_σσ,   D_× = 8 (n_α τ_β + n_β τ_α) − 2 σ_αβ
+
+   (restricted: D = 8 n τ − σ, formed like D_σ), all at the values after rules 2–6. This is 8nτ − σ_tot
+   regrouped; each part is non-negative after the rules: D_σ ≥ 0 by rule 4, and D_× ≥ 0
+   because σ_αβ ≤ √(σ_αα σ_ββ) ≤ 8 √(n_α τ_α n_β τ_β) ≤ 4 (n_α τ_β + n_β τ_α) (rule 5, then
+   the arithmetic–geometric mean). The value of D_σ is formed with one rounding from the
+   caller's σ_σσ after rule 3, as max(fma(8n_σ, τ_σ, −σ_σσ), 0), which is the exact D_σ after
+   the cap of rule 4 whether or not the rounded product 8n_στ_σ lowered σ_σσ; its derivatives
+   are those of 8 n_σ τ_σ − σ_σσ at the capped values (rule 11). Reason: at a one-channel
+   point z = 1 − O(1e-14) and ε^rev ∝ 1 − z², so 1 − σ_tot/(8nτ) is a difference of two
+   numbers equal to 14 digits. Measured at the one-electron point of section 7, "Limits"
+   ((0.1, 0), σ = (1e-2, 0, 0), τ_α = 0.012499999999999999, the Float64 value of σ_αα/(8n_α)):
+   exact 1 − z = 1.0000799999999900e-14; in Float64, 1 − σ_tot/(8nτ) has relative error
+   1.2e-2, the split form 8.3e-18. With τ_α = 0.0125 (where D_α = 9.0e-19 is not zero) the two
+   are 1.2e-3 and 8.2e-17, and the split form with D_α formed without fma 8.3e-3. D_× can
+   still cancel where σ_αβ is near 4(n_ατ_β + n_βτ_α), which needs both channels at the cap
+   with parallel gradients and n_ατ_β = n_βτ_α; that cancellation is not removed by this form
+   and is not measured here.
 
 ## 5. Constants
 
@@ -220,6 +241,26 @@ this order:
     (E1)–(E2) are smooth through z = 1. Libxc caps z (below).
 11. Every derivative is the partial derivative at the values after rules 2–6, as in
     `mgga/mgga_x_tpss.md` rule 5.
+
+Float32. Thresholds as `mgga/mgga_x_tpss.md` section 7 ("Float32": σ floor
+floatmin(Float32), τ_thr = 1.0f-20, n_thr = 1.0f-15, the cap never undoes the σ floor), and
+ε_ζ = eps(Float32) = 1.1920929f-7, so rule 7 replaces the factor of a raised empty channel for
+n_r > 2 n_thr/eps(Float32) = 1.6777e-8 (Float64: 9.0072); Float32 results are compared with
+the BigFloat evaluation under the Float32 thresholds. The only exponentials are those of
+ε_c^PBE and ε_σ, A = (β/γ)/expm1(−ε/(γφ³)); their argument −ε/(γφ³) is 12.4 (ζ = 0) and 12.5 (ζ = 1) at
+n = 2^45 and 25.0 and 25.2 at n = 1e30 (BigFloat); for any ζ at most 2|ε_c(r_s, 0)|/γ = 24.7 and
+50.0 there, using φ³ ≥ ½ and assuming |ε_c(r_s, ζ)| ≤ |ε_c(r_s, 0)| (**not checked** for every
+ζ); inside every exponential's domain either way.
+Output range, measured as for `mgga/mgga_x_tpss.md` (1024-bit BigFloat, restricted): orders
+0 and 1 stay inside Float32's range (largest |first derivative| 2.1e17, vsigma at n = 1e-15
+with σ and τ at their floors); order 2 exceeds floatmax(Float32) in exact arithmetic (a) at low
+density, v2sigma2 up to 3.04e40 at n = 1e-10 and 3.62e38 at n = 3e-10 with τ ≥ 10 τ_thr (below
+floatmax at n = 1e-9, largest 2.79e36), and (b) where τ is near its floor and σ small, through
+z: v2sigma2 = 4.14e41 at n = 1e-6 and 1.09e40 at n = 1e-4 with σ and τ at their floors, and
+some order-2 entry above floatmax for τ < 3.49e-19 at n = 1e-6; none at n ≥ 1e-2 with
+τ = τ_thr. Such points are values whose exact result exceeds floatmax(Float32) (±Inf in
+Float32). Whether an intermediate overflows where the exact outputs are in range is **not
+checked**; the implementer measures it and sets `_float32_max_order`.
 
 ### Libxc behavior (information; checked against Libxc 7.0.0 outputs unless stated)
 
@@ -322,8 +363,19 @@ this order:
 
 - One-electron density (one channel empty, z = 1): ε^rev = 0 and E_c = 0 ([TPSS] text
   between Eqs. (16) and (17)); in form 3, ε_c^PBE(n, ζ = 1) = ε_α and both brackets
-  vanish. Under rules 2 and 9: (0.1, 0), σ = (1e-2, 0, 0), τ = (τ^W_α, 0): Libxc zk = −4.208898460708863e-16, formula
-  −4.448142399537127e-16.
+  vanish. At a raised empty channel the value is not 0 but a residue proportional to 1 − z,
+  formed by form 6 of section 4. Test point: (n_α, n_β) = (0.1, 0), σ = (1e-2, 0, 0),
+  τ = (0.012499999999999999, 0) (τ_α is the Float64 value of σ_αα/(8n_α)). After rules 2–6 in
+  exact arithmetic: n_β = n_thr, σ_ββ = σ_thr², τ_β = τ_thr; 8n_ατ_α is 4.86e-19 below
+  σ_αα, so rule 4 lowers σ_αα to 8n_ατ_α and D_α = 0; the α bracket of form 3 is
+  ε_c^PBE − ε_α = +3.5e-12 (zero branch) and the β channel is screened (rule 9), so
+  ε^rev = ε_c^PBE (1 − z²) with 1 − z = 1.0000799999999900e-14. Formula (1024-bit BigFloat):
+  zk = −4.4698517416910077e-16; the first derivatives are of order 1 (vrho ≈ −0.0447,
+  vsigma_αα ≈ 0.447, vtau ≈ −0.358) and carry no such cancellation. Libxc gives
+  zk = −4.208898460708863e-16. The value −4.448142399537127e-16 is the formula with the cap formed in Float64: there 8·0.1·τ_α rounds to 0.01, σ_αα is not
+  lowered and D_α = −4.86e-19 enters D, a difference of 0.49 % that is the rounding of the cap
+  and not part of the rule (form 6 removes it). The point's zk is compared per entry against
+  −4.4698517416910077e-16 at 1e-6 in Float64.
 - Uniform gas (σ = 0): z = 0, e = n ε_c^PW (PBE with t = 0).
 - τ → ∞ at fixed n, σ (z → 0): e → PBE correlation.
 - d = 0 gives revPKZB; for a spin-unpolarized density [TPSS] states that this is PKZB
@@ -336,8 +388,19 @@ this order:
   full PBE, and from C); finite values at the floor exist only through rules 2 and 9.
 - e is continuous but every derivative is discontinuous where ε_σ = ε_c^PBE for a channel
   (the switch of (E3), reached at polarized points, section 8), and where rule 7's
-  replacement switches on (n_r ≈ 9.0072 with a raised channel). Oracle points within
-  rounding of either switch are compared in value only.
+  replacement switches on (n_r ≈ 9.0072 with a raised channel).
+- Points within rounding of a switch (rule for tests; no assertion is dropped). Both switches
+  are decided in the evaluation type T. A point is within rounding of the (E3) switch of
+  channel σ when the BigFloat difference d_σ = ε_c^PBE − ε_σ satisfies
+  |d_σ| ≤ 64 eps(T) |ε_c^PW(r_s, ζ)| (ε_c^PW the uniform-gas part, which bounds the size of the
+  terms of ε_c^PBE and ε_σ), and within rounding of rule 7 when |u± − ε_ζ| ≤ 64 eps(T) ε_ζ. At
+  such a point the reference is the BigFloat evaluation of (E1)–(E7) on each side of the
+  switch (each combination of sides where more than one switch is within rounding). Every
+  output entry is asserted, and all entries of the point must meet the per-entry tolerance
+  against one and the same reference: the branch that the evaluation took. Outside the bands
+  only the branch of exact arithmetic is accepted. The factor 64 is a margin, not a measured
+  evaluation error of d_σ (**not measured**); points that fall outside the band but disagree
+  with the exact branch are failures to be investigated, not relabeled.
 
 ## 8. Known misprints and ambiguities
 
@@ -430,3 +493,52 @@ point, not only near z = 1: on the restricted grid by up to 6.5e-11 (zk), 4.2e-1
 7.3e-11 (vsigma) and 1.7e-7 (vtau, at n = 1e-5, s = 1, α = 3, where vtau is about −1.5e-5);
 section 7. Oracle checks of rule 8 as written therefore compare against the BigFloat
 evaluation, with Libxc's ε_ζ variant used only to confirm everything else.
+
+Rule-8 label (for the Libxc comparison). Two BigFloat evaluations are made at each oracle
+point: R8, the equations with rule 8 as stated, and LX, the same with Libxc's ε_ζ in ε_σ. An
+entry is labeled RULE8 when R8 and LX differ in it by more than 1e-6 relative; the label is a
+property of the formula at the point, independent of the rounding of PureXC or Libxc. PureXC
+is asserted against R8 at every entry, labeled or not (1e-6 in Float64, the Float32 bound in
+Float32). For a RULE8 entry the Libxc comparison is Libxc against LX (Libxc's own error is
+recorded); RULE8 entries are counted under their own count, separate from the known
+differences (Libxc's error against BigFloat above 1e-6) and from the ε_ζ straddles, so that a
+PureXC error cannot be absorbed by either. Measured (512-bit BigFloat, central differences,
+orders 0–2; 27 values of n log-spaced over [1e-10, 1e3] × s ∈ {0.01, 0.3, 1, 3, 10} ×
+α ∈ {0.01, 0.5, 1, 3}, restricted and ζ ∈ {0, 0.25, −0.6, 0.95} built as above; 83160
+entries): one entry above 1e-6, v2sigma2 αβ-αβ at n = 316, s = 1, α = 0.01, ζ = 0.95
+(3.8e-6). Largest R8–LX differences otherwise: restricted 1.7e-7 (vtau, n = 1e-5, s = 1, α = 3);
+polarized 6.6e-7 (v2sigma2 αα-αβ, n = 1e3, s = 3, α = 0.01, ζ = 0.95), 4.8e-7 (v2rhosigma
+α-αβ), 4.4e-7 (vsigma_αα), 2.6e-7 (vsigma_αβ). The full 131-point grid of the design is not
+measured here, so the RULE8 count there must be computed, not taken from this sample.
+
+Second-order reference values at the rows above, with rule 8 as PureXC states it (exact ζ = 1
+in ε_σ): (E1)–(E7) with the forms of section 4 (form 6 included), evaluated in 1024-bit
+BigFloat at the values after rules 2–6, applied in exact arithmetic to the Float64 inputs;
+derivatives by central differences (step 1e-70 relative to each input); constants the decimal
+values of section 5 (the Float64-rounded constants change no entry by more than 4.0e-15).
+Polarized fields in the order of `mgga/mgga_x_tpss.md` section 3. Last column: largest relative
+difference from Libxc 7.0.0's order-2 values at the point; in parentheses the same with Libxc's
+ε_ζ in ε_σ, which isolates rule 8 (section 7). The first polarized row's 1.5e-9 is
+v2sigma2 αα-ββ = −0.00108843536920 (rule 8).
+
+| input | v2rho2; v2rhosigma; v2rhotau; v2sigma2; v2sigmatau; v2tau2 | rel. diff |
+|---|---|---|
+| n = 1.0e-6, σ = 1.0e-14, τ = 2.0e-9 | −7722.431307755075; 2.4726519633112805e11; −155275.66131371184; −1.9385368355368387e19; 2.113099099992064e13; −1.2990199274833621e8 | 1.1e-10 (Libxc ε_ζ variant: 1.3e-13) |
+| n = 0.01, σ = 0.001, τ = 0.05 | −4.315988530922708; 15.970036839912346; 0.005065419647003711; −80.8945852395145; 0.00853016951750598; −0.0010125327923868597 | 7.4e-11 (Libxc ε_ζ variant: 4.2e-14) |
+| n = 1.0, σ = 0.5, τ = 0.3 | −0.002707324320738779; −0.006528014713591661; 0.003918950142750573; 0.005463564841918489; −0.021020190850640028; 0.05361982436973477 | 1.9e-11 (Libxc ε_ζ variant: 4.3e-15) |
+| n = 100.0, σ = 10000.0, τ = 200.0 | −6.945533225200358e-5; −1.309949015260927e-7; 9.90827003470049e-7; 1.9707664556731684e-10; −2.1999445042144508e-8; 1.644666047657577e-6 | 4.4e-12 (Libxc ε_ζ variant: 5.1e-16) |
+
+- (n_α, n_β) = (0.3, 0.1), (σ_αα, σ_αβ, σ_ββ) = (0.02, 0.005, 0.01), (τ_α, τ_β) = (0.1, 0.05); rel. diff 1.5e-09 (Libxc ε_ζ variant: 4.6e-14):
+  v2rho2 = (0.034894620801452815, −0.12670755866097802, 0.29088224382012196)
+  v2rhosigma = (−0.047354961561762776, −0.09605097645825673, −0.04709218178465097, −0.023441538774162538, −0.04720583548506905, −0.023314182937473234)
+  v2rhotau = (0.001374217649449816, 0.001374217649449816, −0.002548971919827465, −0.002548971919827465)
+  v2sigma2 = (0.008735157635050445, 0.02433630461086042, −0.0010884353692012033, 0.0652425589343996, 0.005738186533558398, 0.011211056723024188)
+  v2sigmatau = (−0.015532290897529995, −0.015532290897529995, −0.03324294440047018, −0.03324294440047018, −0.01308676378228772, −0.01308676378228772)
+  v2tau2 = (0.0065904612200749545, 0.0065904612200749545, 0.0065904612200749545)
+- (n_α, n_β) = (1.0, 0.001), (σ_αα, σ_αβ, σ_ββ) = (0.5, 0.0001, 1.0e-6), (τ_α, τ_β) = (0.3, 0.001); rel. diff 1.0e-10 (Libxc ε_ζ variant: 4.8e-12):
+  v2rho2 = (0.001275557067257561, 0.022902995060480453, 11.94581050562297)
+  v2rhosigma = (−0.00771484587625809, −0.019226797842172856, 1.0645044481152566, −0.175162978178902, −0.4120805255862854, −2208.7829280573496)
+  v2rhotau = (0.007818782305070554, 0.007818782305070554, 0.32710254469626554, 0.32710254469626554)
+  v2sigma2 = (0.010898134025903582, 0.026544640026561424, −2.2351245615628077, 0.0664984793463231, −6.071766987507807, 1.1859757190271092e6)
+  v2sigmatau = (−0.040335896794307435, −0.040335896794307435, −0.08898471919653457, −0.08898471919653457, 3.6849928939421566, 3.6849928939421566)
+  v2tau2 = (0.10241042258494695, 0.10241042258494695, 0.10241042258494695)
