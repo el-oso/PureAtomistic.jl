@@ -13,8 +13,9 @@
 # `src`: for the constants in src, the largest error of `_b88_h` per order j, in eps(T) of each
 # exact coefficient (less floatmin(T)), and its ratio to the bound of the `_b88_h` test
 # (`2·h_bound` of BLYPReference), over the points y₀ = y_s·2^−k for k = 0 … 140, y_s·(1 − i/32)
-# for i = 1 … 31, y_s·(1 + i/32) for i = 1 … 32, y_s·2^k for k = 1 … 110 and the points of that
-# test.
+# for i = 1 … 31, the next float of T above y_s and y_s·(1 + 2^−k) for k = 6 … 30 (where the
+# largest errors lie), y_s·(1 + i/32) for i = 1 … 32, y_s·2^k for k = 1 … 110 and the points of
+# that test.
 
 using PureXC, PureTaylor, Printf
 
@@ -28,7 +29,7 @@ const B = BLYPReference
 const KMAX = 10
 
 small_points(ys) = unique([[ys * 2.0^-k for k in 0:140]; [ys * (1 - i / 32) for i in 1:31]])
-large_points(ys) = unique([[ys * (1 + i / 32) for i in 1:32]; [ys * 2.0^k for k in 1:110]])
+large_points(ys) = unique([[ys * (1 + 2.0^-k) for k in 6:30]; [ys * (1 + i / 32) for i in 1:32]; [ys * 2.0^k for k in 1:110]])
 
 function scan_terms()
     ys = PureXC._B88_H_SWITCH
@@ -60,7 +61,7 @@ function scan_src()
     ys = PureXC._B88_H_SWITCH
     println("src: y_s = ", ys, ", M = ", PureXC._B88_H_TERMS_FLOAT64, " (Float64), ", PureXC._B88_H_TERMS_FLOAT32, " (Float32)")
     for T in (Float64, Float32)
-        pts = filter(isfinite, T.(unique([small_points(ys); large_points(ys); collect(TEST_POINTS); [ys / 2, ys, 2ys]])))
+        pts = filter(isfinite, [T.(unique([small_points(ys); large_points(ys); collect(TEST_POINTS); [ys / 2, ys, 2ys]])); nextfloat(T(ys))])
         err, ratio = zeros(KMAX + 1), zeros(KMAX + 1)
         at = Vector{Any}(nothing, KMAX + 1)
         for y in pts

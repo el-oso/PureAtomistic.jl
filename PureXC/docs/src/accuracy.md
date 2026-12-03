@@ -196,15 +196,15 @@ polarization without a conditioning term.
 Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`
 through `PureXC/bench/remote_speed.sh`. AMD Ryzen AI 7 350 (x86-64, Linux), Julia 1.13.4, Libxc
 7.0.0 through Libxc.jl 0.3.27, rustxc through Libxc's public C functions, one thread in each arm,
-10^6 points drawn from the above points of the oracle grid, PureXC at commit 37d3fed, rustxc at commit 03d7ff0. Each of 7
-rounds runs one child process per arm, in rotating order, and reports the median of three samples
-per cell; a round starts only when the host's 1-minute load is at most 4, and a fixed calibration
-loop discards rounds in which the children ran at different speeds (none was discarded). A cell
-computes every order from 0 to k into preallocated outputs, and the PureXC arm includes its input
-check. A reference evaluates `pbe` and `b3lyp` as their component functionals with PureXC's
-`Float64` weights, the weighted sum included, and `b3lyp` also as `hyb_gga_xc_b3lyp`; the faster
-form is its time. rustxc has no call that returns orders 0 to 2 together, so its order-2 cells
-call `exc_vxc` and then `fxc`.
+10^6 points drawn from the above points of the oracle grid, PureXC at commit 37d3fed, rustxc at
+commit 03d7ff0. Each of 7 rounds runs one child process per arm, in rotating order, and reports
+the median of three samples per cell; a round starts only when the host's 1-minute load is at
+most 4, and a fixed calibration loop discards rounds in which the children ran at different
+speeds (none was discarded). A cell computes every order from 0 to k into preallocated outputs,
+and the PureXC arm includes its input check. A reference evaluates `pbe` and `b3lyp` as their
+component functionals with PureXC's `Float64` weights, the weighted sum included, and `b3lyp`
+also as `hyb_gga_xc_b3lyp`; the faster form is its time. rustxc has no call that returns orders 0
+to 2 together, so its order-2 cells call `exc_vxc` and then `fxc`.
 
 Speed-up is a reference's time over the PureXC time, so above 1 means PureXC is faster: the median
 and [min, max] over the rounds. The `Float32` columns divide the reference's `Float64` time on the
