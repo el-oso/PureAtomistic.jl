@@ -1,15 +1,20 @@
-# The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the juliac entry
-# prints; the element lookups by symbol and by atomic number; and the atom and molecule
-# constructors, the element-number lookup, the electron counts and the nuclear repulsion in Float64
-# and Float32; and the xyz writer and the xyz, PDB and CIF readers, through their default and their
-# full keyword calls, with the line helpers they share. The constructors are validated through the functions
-# `new_atom` and `new_molecule`: the verifier builds no entry point for a call whose callee is a
-# `UnionAll` type (`unresolved ccallable for Tuple{UnionAll, ...}`).
-@testitem "TrimCheck: error rendering, element lookup, System and molecule files" tags = [:checks] begin
+# The entry points the juliac entry calls, validated in one `@validate` block: TrimCheck starts one
+# worker process per block, and that start-up, not the number of calls, dominates its run time.
+# Each call is still validated and reported on its own.
+#
+# Constructors are validated through functions (`new_atom`, `new_molecule`, `new_shell`, ...): the
+# verifier builds no entry point for a call whose callee is a `UnionAll` type
+# (`unresolved ccallable for Tuple{UnionAll, ...}`). Keyword calls are validated through functions
+# that pass the keywords (`*_kw`).
+@testitem "TrimCheck: entry points of the juliac entry" tags = [:checks] begin
     using TrimCheck
     @validate(
         init = begin
             using QuantumEngine
+            using QuantumEngine.Input
+            using QuantumEngine.Input: SolventRow, Node, parse_structured
+            using QuantumEngine.IO: MoldenShell, MoldenOrbitals, MoldenData
+            using QuantumEngine: Atom, Molecule
             new_atom(symbol, position) = Atom(symbol, position)
             new_atom_mass(symbol, position, mass) = Atom(symbol, position; mass)
             new_molecule(atoms) = Molecule(atoms)
@@ -17,7 +22,34 @@
             read_pdb_kw(io, source, lenient, warnings) = read_pdb(io; source, lenient, warnings)
             read_cif_kw(io, source, lenient, warnings) = read_cif(io; source, lenient, warnings)
             write_xyz_kw(io, atoms, comment) = write_xyz(io, atoms; comment)
+            fmt_exp_kw(x, prec, width) = QuantumEngine.IO.fmt_exp(x, prec; width)
+            new_shell(atom, l, e, c) = MoldenShell(atom, l, e, c)
+            new_orbitals(e, o, c) = MoldenOrbitals(e, o, c)
+            new_data(title, atoms, shells, alpha, beta) = MoldenData(title, atoms, shells, alpha, beta)
+            read_molden_kw(io, source) = QuantumEngine.IO.read_molden(io; source)
+            new_input() = InputFile()
+            new_solvation() = SolvationSpec()
+            new_parsed(inp, warnings) = ParsedInput(inp, warnings)
+            const SS = SubString{String}
+            const VS = SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true}
+            const VSS = SubArray{SS, 1, Vector{SS}, Tuple{UnitRange{Int}}, true}
+            parse_inp_kw(text, source, lenient) = parse_inp(text; source, lenient)
+            parse_structured_src(root, source) = parse_structured(root; source)
+            parse_structured_kw(root, source, lenient) = parse_structured(root; source, lenient)
+            parse_json_kw(text, source, lenient) = parse_json(text; source, lenient)
+            new_node(x) = Node(x)
+            new_map(keys, items) = Node(keys, items)
+            parse_gbs_kw(io, source) = QuantumEngine.Basis.parse_gbs(io; source)
+            search_paths_kw(env, exe_dir) = QuantumEngine.Basis.basis_search_paths(; env, exe_dir)
+            locate_kw(name, paths) = QuantumEngine.Basis.locate_basis_file(name; paths)
+            build_kw(mol, name, paths) = QuantumEngine.build_basis(mol, name; paths)
+            build_f32(mol, name, paths) = QuantumEngine.build_basis(mol, name, Float32; paths)
         end,
+        # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
+        # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
+        # molecule constructors, the element-number lookup, the electron counts and the nuclear
+        # repulsion in Float64 and Float32; and the xyz writer and the xyz, PDB and CIF readers,
+        # through their default and their full keyword calls, with the line helpers they share.
         Base.showerror(IOBuffer, InputError),
         Base.showerror(IOBuffer, BasisError),
         Base.showerror(IOBuffer, SCFNotConverged),
@@ -61,19 +93,8 @@
         write_xyz_kw(IOBuffer, Vector{Atom{Float32}}, String),
         QuantumEngine.IO.input_line(String, Int),
         QuantumEngine.IO.reject_or_warn(String, Int, Bool, Vector{InputWarning}, Symbol, String),
-    )
-end
-
-# The formatters, in Float64 and Float32, and the logger's line writer and two of its fixed output
-# lines, on a logger that writes to an `IOBuffer` with no log file. `fmt_exp` with a width is
-# validated through `fmt_exp_kw`.
-@testitem "TrimCheck: formatters and logger" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            fmt_exp_kw(x, prec, width) = QuantumEngine.IO.fmt_exp(x, prec; width)
-        end,
+        # The formatters, in Float64 and Float32, and the logger's line writer and two of its fixed
+        # output lines, on a logger that writes to an `IOBuffer` with no log file.
         QuantumEngine.IO.fmt_fixed(Float64, Int, Int),
         QuantumEngine.IO.fmt_fixed(Float32, Int, Int),
         QuantumEngine.IO.fmt_exp(Float64, Int),
@@ -82,23 +103,8 @@ end
         QuantumEngine.IO.print_total_energy(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, Float64),
         QuantumEngine.IO.report_optimization_step(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, Int, Float64, Float64),
         QuantumEngine.IO.log_print(QuantumEngine.IO.Logger{IOBuffer, Base.DevNull}, QuantumEngine.IO.Verbosity, String),
-    )
-end
-
-# The Molden writer on Float64 and Float32 data and the reader through its default and its keyword
-# call, with the data-type constructors they use. The constructors are validated through functions
-# (`new_shell`, `new_orbitals`, `new_data`), for the reason given above.
-@testitem "TrimCheck: Molden files" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.IO: MoldenShell, MoldenOrbitals, MoldenData
-            new_shell(atom, l, e, c) = MoldenShell(atom, l, e, c)
-            new_orbitals(e, o, c) = MoldenOrbitals(e, o, c)
-            new_data(title, atoms, shells, alpha, beta) = MoldenData(title, atoms, shells, alpha, beta)
-            read_molden_kw(io, source) = QuantumEngine.IO.read_molden(io; source)
-        end,
+        # The Molden writer on Float64 and Float32 data and the reader through its default and its
+        # keyword call, with the data-type constructors they use.
         new_shell(Int, Int, Vector{Float64}, Vector{Float64}),
         new_shell(Int, Int, Vector{Float32}, Vector{Float32}),
         new_orbitals(Vector{Float64}, Vector{Float64}, Matrix{Float64}),
@@ -110,25 +116,9 @@ end
         QuantumEngine.IO.write_molden(IOBuffer, MoldenData{Float32}),
         QuantumEngine.IO.read_molden(IOBuffer),
         read_molden_kw(IOBuffer, String),
-    )
-end
-
-# The word lookups of `Input` on `String` and `SubString{String}` words, `method_word` on vectors
-# and views of both, the word lists, the input types' default constructors and `use_fock_damping`.
-# The constructors are validated through functions, for the reason given above.
-@testitem "TrimCheck: input types and words" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Input
-            new_input() = InputFile()
-            new_solvation() = SolvationSpec()
-            new_parsed(inp, warnings) = ParsedInput(inp, warnings)
-            const SS = SubString{String}
-            const VS = SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true}
-            const VSS = SubArray{SS, 1, Vector{SS}, Tuple{UnitRange{Int}}, true}
-        end,
+        # The word lookups of `Input` on `String` and `SubString{String}` words, `method_word` on
+        # vectors and views of both, the word lists, the input types' default constructors and
+        # `use_fock_damping`.
         new_input(),
         new_solvation(),
         new_parsed(InputFile, Vector{InputWarning}),
@@ -173,21 +163,10 @@ end
         QuantumEngine.Input.accepted_diis_methods(),
         QuantumEngine.Input.accepted_populations(),
         QuantumEngine.Input.accepted_surfaces(),
-    )
-end
-
-# The `.inp` parser through its default and its keyword call on `String` and `SubString{String}`
-# text, the molecule of its result and the keyword list: the calls the juliac entry makes. Of
-# `parse_input`, the format lookup and the paths of an `.inp` file and of a molecule file are
-# validated.
-@testitem "TrimCheck: .inp parser" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Input: SolventRow
-            parse_inp_kw(text, source, lenient) = parse_inp(text; source, lenient)
-        end,
+        # The `.inp` parser through its default and its keyword call on `String` and
+        # `SubString{String}` text, the molecule of its result and the keyword list: the calls the
+        # juliac entry makes. Of `parse_input`, the format lookup and the paths of an `.inp` file
+        # and of a molecule file are validated.
         QuantumEngine.Input.input_format(String),
         QuantumEngine.Input.input_format(SubString{String}),
         QuantumEngine.Input._inp_file(String, Bool, Vector{SolventRow}),
@@ -198,25 +177,9 @@ end
         parse_inp_kw(SubString{String}, String, Bool),
         QuantumEngine.molecule(InputFile),
         QuantumEngine.Input.accepted_keywords(),
-    )
-end
-
-# The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
-# constructors. The constructors are validated through functions, for the reason given above.
-# Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose values are `Any`; TrimCheck
-# rejects them.
-@testitem "TrimCheck: structured input" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine.Input: Node, parse_structured
-            parse_structured_src(root, source) = parse_structured(root; source)
-            parse_structured_kw(root, source, lenient) = parse_structured(root; source, lenient)
-            parse_json_kw(text, source, lenient) = parse_json(text; source, lenient)
-            new_node(x) = Node(x)
-            new_map(keys, items) = Node(keys, items)
-        end,
+        # The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
+        # constructors. Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose
+        # values are `Any`; TrimCheck rejects them.
         parse_structured_src(Node, String),
         parse_structured_kw(Node, String, Bool),
         QuantumEngine.Input.json_node(String),
@@ -228,31 +191,14 @@ end
         new_node(String),
         new_node(Vector{Node}),
         new_map(Vector{String}, Vector{Node}),
-    )
-end
-
-# The JSON scanner on `String` and `SubString{String}` text, and the ECP JSON readers built on it.
-@testitem "TrimCheck: JSON scanner" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-        end,
+        # The JSON scanner on `String` and `SubString{String}` text, and the ECP JSON readers built
+        # on it.
         QuantumEngine.IO.parse_json_value(String),
         QuantumEngine.IO.parse_json_value(SubString{String}),
         QuantumEngine.Basis.parse_ecp_json(IOBuffer),
         QuantumEngine.Basis.read_ecp_json(String),
-    )
-end
-
-# The shell geometry helpers of `Basis` in Float64 and Float32, the AO range of a shell and the
-# shell pairs of a basis set.
-@testitem "TrimCheck: basis geometry" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-        end,
+        # The shell geometry helpers of `Basis` in Float64 and Float32, the AO range of a shell and
+        # the shell pairs of a basis set.
         QuantumEngine.Basis.ncart(Int),
         QuantumEngine.Basis.cartesian_component(Int, Int),
         QuantumEngine.Basis.primitive_norm(Float64, Int, Int, Int),
@@ -263,34 +209,13 @@ end
         QuantumEngine.Basis.ao_range(QuantumEngine.Basis.Shell{Float32}),
         QuantumEngine.Basis.shell_pairs(QuantumEngine.Basis.BasisSet{Float64}),
         QuantumEngine.Basis.shell_pairs(QuantumEngine.Basis.BasisSet{Float32}),
-    )
-end
-
-# The `.gbs` reader on an `IOBuffer` and on an `IOStream`, through its keyword call, and the element
-# lookup of a basis file by path.
-@testitem "TrimCheck: gbs reader" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            parse_gbs_kw(io, source) = QuantumEngine.Basis.parse_gbs(io; source)
-        end,
+        # The `.gbs` reader on an `IOBuffer` and on an `IOStream`, through its keyword call, and the
+        # element lookup of a basis file by path.
         parse_gbs_kw(IOBuffer, String),
         parse_gbs_kw(IOStream, String),
         QuantumEngine.Basis.read_element_basis(String, String),
-    )
-end
-
-# The basis names on `String` names, the search path through its default and its keyword call, and
-# the file lookup through its default and its keyword call.
-@testitem "TrimCheck: basis names and search path" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            search_paths_kw(env, exe_dir) = QuantumEngine.Basis.basis_search_paths(; env, exe_dir)
-            locate_kw(name, paths) = QuantumEngine.Basis.locate_basis_file(name; paths)
-        end,
+        # The basis names on `String` names, the search path through its default and its keyword
+        # call, and the file lookup through its default and its keyword call.
         QuantumEngine.Basis.normalize_basis_name(String),
         QuantumEngine.Basis.candidate_stems(String),
         QuantumEngine.Basis.basis_search_paths(),
@@ -298,20 +223,8 @@ end
         search_paths_kw(Dict{String, String}, Nothing),
         QuantumEngine.Basis.locate_basis_file(String),
         locate_kw(String, Vector{String}),
-    )
-end
-
-# The molecular basis through its default method and keyword call in Float64, and the typed method
-# in Float32 through its keyword call.
-@testitem "TrimCheck: build_basis" tags = [:checks] begin
-    using TrimCheck
-    @validate(
-        init = begin
-            using QuantumEngine
-            using QuantumEngine: Atom, Molecule
-            build_kw(mol, name, paths) = QuantumEngine.build_basis(mol, name; paths)
-            build_f32(mol, name, paths) = QuantumEngine.build_basis(mol, name, Float32; paths)
-        end,
+        # The molecular basis through its default method and keyword call in Float64, and the typed
+        # method in Float32 through its keyword call.
         QuantumEngine.build_basis(Molecule{Float64, Vector{Atom{Float64}}}, String),
         build_kw(Molecule{Float64, Vector{Atom{Float64}}}, String, Vector{String}),
         build_f32(Molecule{Float64, Vector{Atom{Float64}}}, String, Vector{String}),
