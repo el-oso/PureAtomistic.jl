@@ -1632,6 +1632,12 @@ end
             @test !PureXC._inputs_ok(f, Val(2), ρ, σ)
             @test_throws "xc: reduced gradient" PureXC._check_inputs(f, Val(2), ρ, σ)
         end
+        # At a total of exactly n_thr (rule 1 is strict) the point is not cut off and so is limited,
+        # restricted and polarized, with a channel at zero and with equal channels.
+        for (ρ, σ) in ((t, gm), ((t, zero(T)), (gm, zero(T), zero(T))), ((t / 2, t / 2), (gm, zero(T), gm)))
+            @test !PureXC._inputs_ok(f, Val(2), ρ, σ)
+            @test_throws "xc: reduced gradient" PureXC._check_inputs(f, Val(2), ρ, σ)
+        end
     end
 end
 
