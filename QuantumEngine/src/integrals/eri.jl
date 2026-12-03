@@ -329,7 +329,9 @@ end
 # (`nhab × ncd`) are stored column-major with these leading dimensions.
 #
 # `_md_block_s!` (all four shells s) and `_md_block_sp!` (shell pairs with `l ≤ 1`) compute the same
-# block, `==` to `_md_block_general!`'s.
+# block, `==` to `_md_block_general!`'s for finite entries. The general loop skips Hermite
+# coefficients that are exactly zero; `_md_block_sp!` adds them, which can change only the sign of
+# a zero, or the result when another term is Inf or NaN.
 function _md_block!(ws::ERIWorkspace{T}, bra, ket, th::IntegralThresholds{T}, boys::F) where {T, F}
     iszero(_ltotal(bra) + _ltotal(ket)) && return _md_block_s!(ws, bra, ket, th, boys)
     _sp_sides(bra, ket) && return _md_block_sp!(ws, bra, ket, th, boys)
@@ -490,8 +492,9 @@ function _hermite_block!(
 end
 
 # `_md_block!` for two shell pairs whose shells all have `l ≤ 1`, at least one with `l = 1`: the
-# same arithmetic, in the same order, as the general loop, with the angular momenta fixed at
-# compile time. Each combination dispatches to a method of `_md_block_sp!` generated for it.
+# same products and sums, in the same order, as the general loop apart from additions of exact
+# zeros, with the angular momenta fixed at compile time. Each combination dispatches to a method of
+# `_md_block_sp!` generated for it.
 function _md_block_sp!(ws::ERIWorkspace{T}, bra::_PairSide{T}, ket::_PairSide{T}, th::IntegralThresholds{T}, boys::F) where {T, F}
     k = bra.l1 + 2bra.l2 + 4ket.l1 + 8ket.l2
     k == 1 && return _md_block_sp!(ws, bra, ket, th, boys, Val(1), Val(0), Val(0), Val(0))
