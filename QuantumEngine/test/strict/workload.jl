@@ -22,8 +22,8 @@ using StaticArrays: SVector
 # and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
-# in Float64 and Float32; then the packed ERI store and its J and K, and density fitting, in Float64
-# and Float32.
+# in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
+# transforms, in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -880,6 +880,23 @@ function run_workload()
                 f()
             catch e
                 e isa Union{ArgumentError, DimensionMismatch, NotImplemented} || rethrow()
+            end
+        end
+        # The MO transforms: (ia|jb) and (ij|ab) on the engine, the density-fitted MO tensor on the
+        # in-core and the direct context, and the error of a coefficient matrix without nao rows.
+        Cvir = P[:, 4:5]
+        Integrals.mo_eri_ovov(eng, Cocc, Cvir)
+        Integrals.mo_eri_oovv(eng, Cocc, Cvir)
+        Integrals.ri_mo_tensor(ric, Cocc, Cvir)
+        Integrals.ri_mo_tensor(rid, Cocc, Cvir)
+        for f in (
+                () -> Integrals.mo_eri_ovov(eng, Cocc[1:2, :], Cvir), () -> Integrals.mo_eri_oovv(eng, Cocc, Cvir[1:2, :]),
+                () -> Integrals.ri_mo_tensor(ric, Cocc[1:2, :], Cvir), () -> Integrals.ri_mo_tensor(ric, Cocc, Cvir[1:2, :]),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
         close(ric)
