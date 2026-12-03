@@ -1,8 +1,9 @@
-# juliac entry point: evaluate `pbe()` with `xc_evaluate!` at order 2 on fixed inputs.
+# juliac entry point: evaluate `pbe()` and `b3lyp()` with `xc_evaluate!` at order 2 on fixed inputs.
 #   xc_eval <out.bin>
-# Writes the output fields of the restricted and then the polarized evaluation, each field's
-# Float64 values in column-major order, to `out.bin`. Run untrimmed (`julia entry.jl <out.bin>`)
-# it writes the same file. A wrong argument count prints a usage line to stderr and exits with 1.
+# Writes, for `pbe()` and then `b3lyp()`, the output fields of the restricted and then the polarized
+# evaluation, each field's Float64 values in column-major order, to `out.bin`. Run untrimmed
+# (`julia entry.jl <out.bin>`) it writes the same file. A wrong argument count prints a usage line
+# to stderr and exits with 1.
 using PureXC
 
 # n points with densities from 0.05 to about 1.6 and σαβ inside its bound.
@@ -24,19 +25,23 @@ function write_fields(io::IO, out::NamedTuple)
     return nothing
 end
 
+# The order-2 outputs of `f`, restricted and then polarized, written to `io`.
+function write_order2(io::IO, f, ρ, σ, ρp, σp)
+    write_fields(io, xc_evaluate!(xc_outputs(f, Val(2), ρ, σ), f, Val(2), ρ, σ))
+    write_fields(io, xc_evaluate!(xc_outputs(f, Val(2), ρp, σp), f, Val(2), ρp, σp))
+    return nothing
+end
+
 function (@main)(args::Vector{String})::Cint
     if length(args) != 1
         print(Core.stderr, "usage: xc_eval <out.bin>\n")
         return 1
     end
-    f = pbe()
     ρ, σ, ρp, σp = inputs(64)
-    out = xc_evaluate!(xc_outputs(f, Val(2), ρ, σ), f, Val(2), ρ, σ)
-    outp = xc_evaluate!(xc_outputs(f, Val(2), ρp, σp), f, Val(2), ρp, σp)
     io = open(args[1], "w")
     try
-        write_fields(io, out)
-        write_fields(io, outp)
+        write_order2(io, pbe(), ρ, σ, ρp, σp)
+        write_order2(io, b3lyp(), ρ, σ, ρp, σp)
     finally
         close(io)
     end

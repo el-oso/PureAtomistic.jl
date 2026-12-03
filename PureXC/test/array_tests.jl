@@ -2,14 +2,18 @@
     using PureXC
     using Random
 
-    # Every shipped functional: the point functionals and the composite pbe.
-    functionals(T) = (lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), pbe_x(T), pbe_c(T), pbe(T))
+    # Every shipped functional: the point functionals and the composites pbe and b3lyp.
+    functionals(T) = (
+        lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T),
+    )
     isgga(f) = PureXC.family(f) == :gga
 
     # n ≥ 4 points: restricted vectors, polarized matrices with σαβ inside its bound. Point 1 has
-    # zero density, point 2 a nonzero density below every density threshold (1e-15 and 1e-12),
+    # zero density, point 2 a nonzero density below every density threshold (1e-15, 1e-14 and 1e-12),
     # point 3 one between them (below that of pbe_c only); polarized, point 4 has an empty β
-    # channel (ρβ = σαβ = σββ = 0).
+    # channel (ρβ = σαβ = σββ = 0). In Float32, the σ components of point 3 are 1e-30 and 5e-31
+    # (σαβ), so that its reduced gradient lies inside the domain limit of b88_x at orders 1 and 2
+    # (s² at most 2.8e14); with σ near 1 it is about 5e32.
     function inputs(T, n; polarized)
         rng = MersenneTwister(5)
         if polarized
@@ -20,6 +24,7 @@
             g[:, 1] .= 0
             ρ[:, 2] .= T(1.0e-16)
             ρ[:, 3] .= T(1.0e-13)
+            T === Float32 && (g[:, 3] .= (1.0f-30, 5.0f-31, 1.0f-30))
             ρ[2, 4] = 0
             g[2:3, 4] .= 0
             return ρ, g
@@ -30,6 +35,7 @@
         σ[1] = 0
         ρ[2] = T(1.0e-16)
         ρ[3] = T(1.0e-13)
+        T === Float32 && (σ[3] = 1.0f-30)
         return ρ, σ
     end
 
@@ -72,7 +78,7 @@ end
 @testitem "array layer on OffsetArray and view inputs" setup = [ArrayFixtures] begin
     using .ArrayFixtures
     using OffsetArrays
-    for polarized in (false, true), f in (lda_c_pw(), pbe_x(), pbe_c())
+    for polarized in (false, true), f in ArrayFixtures.functionals(Float64)
         ρ, σ = ArrayFixtures.inputs(Float64, 30; polarized)
         args = ArrayFixtures.call(f, Val(2), ρ, σ)
         base = xc_evaluate!(xc_outputs(args...), args...)
@@ -307,7 +313,7 @@ end
 @testitem "array layer allocates nothing" setup = [ArrayFixtures] begin
     using .ArrayFixtures
     using StrictModeTest
-    for polarized in (false, true), f in (lda_x(), lda_c_pw(), pbe_x(), pbe_c(), pbe())
+    for polarized in (false, true), f in ArrayFixtures.functionals(Float64)
         ρ, σ = ArrayFixtures.inputs(Float64, 50; polarized)
         k = Val(1)
         args = ArrayFixtures.call(f, k, ρ, σ)
@@ -952,7 +958,7 @@ end
     using .ArrayFixtures
     # The dense method of `_evaluate_points!` has no other branch, so plain Arrays that pass the
     # overlap check run the dense loop; a view runs the checked loop.
-    for f in (lda_x(), pbe_x(), pbe_c()), polarized in (false, true)
+    for f in ArrayFixtures.functionals(Float64), polarized in (false, true)
         ρ, σ = ArrayFixtures.inputs(Float64, 12; polarized)
         args = ArrayFixtures.call(f, Val(1), ρ, σ)
         out = xc_outputs(args...)

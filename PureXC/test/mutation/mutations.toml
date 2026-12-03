@@ -3,6 +3,25 @@
 # `expect` is a regex matched against the names of the test items (and, with `libxc = true`, the
 # test sets of the Libxc comparison) expected to fail.
 
+# The test files (in PureXC/test/) that cover each mutated source file: an entry runs only the files
+# of its source file's row, and its `expect` must name an item or test set of them.
+[tests]
+"../PureTaylor/src/arith.jl" = ["array_tests.jl"]
+"../PureTaylor/src/loops.jl" = ["array_tests.jl"]
+"src/array.jl" = ["array_tests.jl"]
+"src/composite.jl" = ["hybrid_tests.jl", "per_entry_tests.jl"]
+"src/driver.jl" = ["driver_tests.jl"]
+"src/gga/b88_x.jl" = ["blyp_tests.jl"]
+"src/gga/lyp_c.jl" = ["blyp_tests.jl"]
+"src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl"]
+"src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
+"src/lda/lda_x.jl" = ["lda_tests.jl"]
+"src/lda/pw92.jl" = ["lda_tests.jl"]
+"src/lda/vwn.jl" = ["vwn_tests.jl"]
+"src/lda/zeta_lda.jl" = ["lda_tests.jl", "vwn_tests.jl"]
+"src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
+"src/validate.jl" = ["array_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
+
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
 [[mutation]]
@@ -297,8 +316,8 @@ expect = "LDA cut-off at the density threshold|VWN thresholds rule"
 [[mutation]]
 name = "pw92-cutoff-polarized"
 file = "src/lda/zeta_lda.jl"
-find = 'ρ[1] + ρ[2] < f.thresholds.density'
-replace = 'ρ[1] + ρ[2] <= f.thresholds.density'
+find = '_cutoff(f::_ZetaLDA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)'
+replace = '_cutoff(f::_ZetaLDA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density) | (ρ[1] + ρ[2] == f.thresholds.density)'
 expect = "LDA cut-off at the density threshold|VWN thresholds rule"
 
 [[mutation]]
@@ -418,8 +437,8 @@ expect = "pbe_c cut-off at the density threshold"
 [[mutation]]
 name = "pbe-c-cutoff-polarized"
 file = "src/gga/pbe_c.jl"
-find = '_cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] < f.thresholds.density'
-replace = '_cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = ρ[1] + ρ[2] <= f.thresholds.density'
+find = '_cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)'
+replace = '_cutoff(f::PBECorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density) | (ρ[1] + ρ[2] == f.thresholds.density)'
 expect = "pbe_c cut-off at the density threshold"
 
 [[mutation]]
@@ -439,8 +458,8 @@ expect = "PBE domain limits|the input predicate agrees with the input checks"
 [[mutation]]
 name = "pbe-c-domain-cutoff-polarized"
 file = "src/gga/pbe_c.jl"
-find = 'a + b < thr.density && return nothing'
-replace = 'a + b <= thr.density && return nothing'
+find = '_sum_below(a, b, thr.density) && return nothing'
+replace = '(_sum_below(a, b, thr.density) | (a + b == thr.density)) && return nothing'
 expect = "PBE domain limits|the input predicate agrees with the input checks"
 
 [[mutation]]
@@ -453,8 +472,8 @@ expect = "PBE domain limits|the input predicate agrees with the input checks"
 [[mutation]]
 name = "pbe-c-domain-ok-polarized"
 file = "src/gga/pbe_c.jl"
-find = '(a + b < thr.density) | t2ok'
-replace = '(a + b <= thr.density) | t2ok'
+find = '(_sum_below(a, b, thr.density) | t2ok)'
+replace = '(_sum_below(a, b, thr.density) | (a + b == thr.density) | t2ok)'
 expect = "PBE domain limits|the input predicate agrees with the input checks"
 
 [[mutation]]
@@ -462,7 +481,7 @@ name = "sigma-floor-square"
 file = "src/thresholds.jl"
 find = 'Thresholds{T}(density, sigma, zeta, convert(T, sigma)^2)'
 replace = 'Thresholds{T}(density, sigma, zeta, convert(T, sigma))'
-expect = "Thresholds and their Float32 defaults|pbe_x σ floor|pbe_c σ floor"
+expect = "Thresholds and their Float32 defaults|pbe_x σ floor|pbe_c σ floor|b88_x σ floor"
 
 [[mutation]]
 name = "sigma-floor-square-float32"
@@ -798,6 +817,98 @@ replace = 'big"101.678"'
 expect = "VWN constants|reference values of the VWN functionals"
 
 [[mutation]]
+name = "vwn-x0-set-P"
+file = "src/lda/vwn.jl"
+find = 'big"-0.10498"'
+replace = 'big"-0.11498"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-c-set-P"
+file = "src/lda/vwn.jl"
+find = 'big"12.9352"'
+replace = 'big"12.9452"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-A-set-F"
+file = "src/lda/vwn.jl"
+find = 'big"0.01554535", big"-0.32500"'
+replace = 'big"0.01564535", big"-0.32500"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-x0-set-F"
+file = "src/lda/vwn.jl"
+find = 'big"-0.32500"'
+replace = 'big"-0.33500"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-b-set-F"
+file = "src/lda/vwn.jl"
+find = 'big"7.06042"'
+replace = 'big"7.07042"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-b-set-alpha"
+file = "src/lda/vwn.jl"
+find = 'big"1.13107"'
+replace = 'big"1.14107"'
+expect = "VWN constants|VWN spin-stiffness fit|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-c-set-alpha"
+file = "src/lda/vwn.jl"
+find = 'big"13.0045"'
+replace = 'big"13.0145"'
+expect = "VWN constants|VWN spin-stiffness fit|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-A-set-P-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"0.0310907", big"-0.409286"'
+replace = 'big"0.0311907", big"-0.409286"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+# Q² = 4c − b² of set P_RPA is 0.002016: b is moved down, which keeps Q² positive.
+[[mutation]]
+name = "vwn-b-set-P-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"13.0720"'
+replace = 'big"13.0710"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-c-set-P-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"42.7198"'
+replace = 'big"42.7298"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-A-set-F-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"0.01554535", big"-0.743294"'
+replace = 'big"0.01564535", big"-0.743294"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-x0-set-F-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"-0.743294"'
+replace = 'big"-0.753294"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
+name = "vwn-b-set-F-RPA"
+file = "src/lda/vwn.jl"
+find = 'big"20.1231"'
+replace = 'big"20.1331"'
+expect = "VWN constants|reference values of the VWN functionals"
+
+[[mutation]]
 name = "vwn-Q"
 file = "src/lda/vwn.jl"
 find = 'sqrt(4c - b^2)'
@@ -996,3 +1107,249 @@ file = "src/gga/lyp_c.jl"
 find = '_float32_max_order(::Type{<:LYPCorrelation}) = 1'
 replace = '_float32_max_order(::Type{<:LYPCorrelation}) = 2'
 expect = "lyp_c\\(Float32\\) at order 2 at σαβ = 0"
+
+# The log1p form of (E1) in VWN's G: 2 atanh(p) formed from x, here replaced by log((1 + p)/(1 − p))
+# of the rounded p, which loses its distance from 1 at small x. The same replacement for q has no
+# entry: 1 − q stays above about 2x₀²/c (3.5e-6 in set α, at least 1.7e-3 in the others), and
+# measured in Float64 at x from 0.01 to 0.5 for the five sets, h(q) by either form is within 2e-13
+# of its BigFloat value; the VWN items against BigFloat pass with the replacement.
+
+[[mutation]]
+name = "vwn-G-log1p-p"
+file = "src/lda/vwn.jl"
+find = 'direct = fast_log1p(n / (x * x)) / 2 - p'
+replace = 'direct = fast_log((1 + p) / (1 - p)) / 2 - p'
+expect = "VWN h\\(p\\) above the series cut|VWN functionals agree with BigFloat"
+
+# Constants of section 5 of `specs/gga/gga_x_b88.md`: β and γ.
+
+[[mutation]]
+name = "b88-x-beta"
+file = "src/gga/b88_x.jl"
+find = '_b88_x_beta(::Type) = 0.0042'
+replace = '_b88_x_beta(::Type) = 0.0043'
+expect = "reference values of b88_x"
+
+[[mutation]]
+name = "b88-x-gamma"
+file = "src/gga/b88_x.jl"
+find = '_b88_x_beta(T), 6, default_thresholds'
+replace = '_b88_x_beta(T), 7, default_thresholds'
+expect = "reference values of b88_x"
+
+# The thresholds rule of b88_x: a channel at or below n_thr leaves nothing (restricted: n/2 ≤ n_thr).
+
+[[mutation]]
+name = "b88-x-cutoff-restricted"
+file = "src/gga/b88_x.jl"
+find = '_cutoff(f::B88Exchange, ρ::Real, σ::Real) = ρ / 2 <= f.thresholds.density'
+replace = '_cutoff(f::B88Exchange, ρ::Real, σ::Real) = ρ / 2 < f.thresholds.density'
+expect = "b88_x cut-off and per-channel rule"
+
+# b88_x's polarized rule 1 (n_α + n_β < n_thr) has no entry: where n_α + n_β = n_thr each channel is
+# at most n_thr, so its per-channel rule (`b88-x-cutoff-channel`) gives exact zeros either way.
+
+[[mutation]]
+name = "b88-x-cutoff-channel"
+file = "src/gga/b88_x.jl"
+find = 'return ifelse(value(ρσ) <= thr.density, zero(t), t)'
+replace = 'return ifelse(value(ρσ) < thr.density, zero(t), t)'
+expect = "b88_x cut-off and per-channel rule"
+
+# The switch y_s of `_b88_h` between the centered series and the recurrence, and a coefficient of
+# the recurrence.
+
+[[mutation]]
+name = "b88-x-h-switch"
+file = "src/gga/b88_x.jl"
+find = 'small = y0 <= convert(T, _B88_H_SWITCH)'
+replace = 'small = y0 <= 2 * convert(T, _B88_H_SWITCH)'
+expect = "b88_x h\\(y\\) against BigFloat"
+
+[[mutation]]
+name = "b88-x-h-recurrence"
+file = "src/gga/b88_x.jl"
+find = '$(T((2j + 1)^2)) * $(c[j + 1])'
+replace = '$(T((2j + 1)^2 + 1)) * $(c[j + 1])'
+expect = "b88_x h\\(y\\) against BigFloat"
+
+# Constants of section 5 of `specs/gga/gga_c_lyp.md`: a, b, c, d and C_F.
+
+[[mutation]]
+name = "lyp-c-a"
+file = "src/gga/lyp_c.jl"
+find = '_lyp_c_params(::Type) = (0.04918,'
+replace = '_lyp_c_params(::Type) = (0.04928,'
+expect = "reference values of lyp_c"
+
+[[mutation]]
+name = "lyp-c-b"
+file = "src/gga/lyp_c.jl"
+find = '(0.04918, 0.132,'
+replace = '(0.04918, 0.133,'
+expect = "reference values of lyp_c"
+
+[[mutation]]
+name = "lyp-c-c"
+file = "src/gga/lyp_c.jl"
+find = ' 0.2533, 0.349)'
+replace = ' 0.2543, 0.349)'
+expect = "reference values of lyp_c"
+
+[[mutation]]
+name = "lyp-c-d"
+file = "src/gga/lyp_c.jl"
+find = ' 0.2533, 0.349)'
+replace = ' 0.2533, 0.359)'
+expect = "reference values of lyp_c"
+
+[[mutation]]
+name = "lyp-c-cf"
+file = "src/gga/lyp_c.jl"
+find = 'const _LYP_CF_EXACT = 3 / big(10) * cbrt(3 * big(π)^2)^2'
+replace = 'const _LYP_CF_EXACT = 3 / big(10) * cbrt(3.01 * big(π)^2)^2'
+expect = "lyp_c constants|reference values of lyp_c"
+
+# The thresholds rule of lyp_c (rule 1, strict, restricted and on the exact polarized sum) and the
+# same comparison in its domain check and its branch-free twin.
+#
+# The σ floor's square has no entry: it is an equivalent mutant. At n = 1e-12, the smallest density
+# of rule 3, e^(−cm) underflows, so the σ term is exactly 0 whatever the floor; at every other
+# accepted point the floor changes e by at most |vsigma|·4.6e-38, below the rounding of e.
+
+[[mutation]]
+name = "lyp-c-cutoff-restricted"
+file = "src/gga/lyp_c.jl"
+find = '_cutoff(f::LYPCorrelation, ρ::Real, σ::Real) = ρ < f.thresholds.density'
+replace = '_cutoff(f::LYPCorrelation, ρ::Real, σ::Real) = ρ <= f.thresholds.density'
+expect = "lyp_c cut-off"
+
+[[mutation]]
+name = "lyp-c-cutoff-polarized"
+file = "src/gga/lyp_c.jl"
+find = '_cutoff(f::LYPCorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)'
+replace = '_cutoff(f::LYPCorrelation, ρ::Tuple, σ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density) | (ρ[1] + ρ[2] == f.thresholds.density)'
+expect = "lyp_c cut-off"
+
+[[mutation]]
+name = "lyp-c-domain-cutoff-restricted"
+file = "src/gga/lyp_c.jl"
+find = 'n < thr.density && return nothing'
+replace = 'n <= thr.density && return nothing'
+expect = "lyp_c domain limits"
+
+[[mutation]]
+name = "lyp-c-domain-cutoff-polarized"
+file = "src/gga/lyp_c.jl"
+find = '_sum_below(a, b, thr.density) && return nothing'
+replace = '(_sum_below(a, b, thr.density) | (a + b == thr.density)) && return nothing'
+expect = "lyp_c domain limits"
+
+[[mutation]]
+name = "lyp-c-domain-ok-restricted"
+file = "src/gga/lyp_c.jl"
+find = '((n < thr.density) | (s2'
+replace = '((n <= thr.density) | (s2'
+expect = "lyp_c domain limits"
+
+[[mutation]]
+name = "lyp-c-domain-ok-polarized"
+file = "src/gga/lyp_c.jl"
+find = '(_sum_below(a, b, thr.density) | ok)'
+replace = '(_sum_below(a, b, thr.density) | (a + b == thr.density) | ok)'
+expect = "lyp_c domain limits"
+
+# (E3), the form of the last three brace terms of (E1) without cancellation: the σ_αα coefficient
+# −n_β² formed as ((2/3) − x_β²) − 2/3, the cancellation of the form as printed in (E1).
+
+[[mutation]]
+name = "lyp-c-E3-form"
+file = "src/gga/lyp_c.jl"
+find = 'caa = ab * (P * (c1 - c2 * xa) - xb * xb)'
+replace = 'caa = ab * (P * (c1 - c2 * xa) + ((convert(R, 2) / 3 - xb * xb) - convert(R, 2) / 3))'
+expect = "lyp_c per entry over the minority fraction"
+
+# The domain handling of the exponential e^(−cm) of (E2): X's argument raised to −D_X, the deficit
+# Δ carried by q and W, and `_lyp_exp`'s split of an argument below −D.
+
+[[mutation]]
+name = "lyp-c-exp-x-raise"
+file = "src/gga/lyp_c.jl"
+find = 'X = fast_exp(_raise(-cm, -D))'
+replace = 'X = fast_exp(-cm)'
+expect = "lyp_c at low density"
+
+[[mutation]]
+name = "lyp-c-exp-deficit"
+file = "src/gga/lyp_c.jl"
+find = 'Δ = max(value(cm) - D, zero(R))'
+replace = 'Δ = zero(R)'
+expect = "lyp_c at low density"
+
+[[mutation]]
+name = "lyp-c-exp-split"
+file = "src/gga/lyp_c.jl"
+find = 'a = max(v, -D)'
+replace = 'a = v'
+expect = "lyp_c at low density"
+
+# B3LYP: the default fractions a₀, a_x and a_c of section 5 of `specs/hyb/hyb_gga_xc_b3lyp.md`, the
+# weights 1 − a₀ − a_x and 1 − a_c, the exact-exchange fraction, and `exx_fraction` of a sum.
+
+[[mutation]]
+name = "b3lyp-a0"
+file = "src/composite.jl"
+find = 'a0::Real = 0.2,'
+replace = 'a0::Real = 0.21,'
+expect = "b3lyp reference values|exact-exchange fraction"
+
+[[mutation]]
+name = "b3lyp-ax"
+file = "src/composite.jl"
+find = 'ax::Real = 0.72,'
+replace = 'ax::Real = 0.73,'
+expect = "b3lyp reference values"
+
+[[mutation]]
+name = "b3lyp-ac"
+file = "src/composite.jl"
+find = 'ac::Real = 0.81)'
+replace = 'ac::Real = 0.82)'
+expect = "b3lyp reference values"
+
+[[mutation]]
+name = "b3lyp-weight-lda-x"
+file = "src/composite.jl"
+find = '(1 - a0s - axs, lda_x(T))'
+replace = '(1 - axs, lda_x(T))'
+expect = "b3lyp reference values|b3lyp is the weighted sum of its components"
+
+[[mutation]]
+name = "b3lyp-weight-vwn"
+file = "src/composite.jl"
+find = '(1 - acs, lda_c_vwn_rpa(T))'
+replace = '(1 - a0s - acs, lda_c_vwn_rpa(T))'
+expect = "b3lyp reference values|b3lyp is the weighted sum of its components"
+
+[[mutation]]
+name = "b3lyp-exx"
+file = "src/composite.jl"
+find = 'return XC(terms; exx = a0s)'
+replace = 'return XC(terms; exx = axs)'
+expect = "exact-exchange fraction"
+
+[[mutation]]
+name = "xc-exx-of-terms"
+file = "src/composite.jl"
+find = 'exx_fraction(xc::XC) = xc.exx + _exx_terms(xc.terms)'
+replace = 'exx_fraction(xc::XC) = xc.exx'
+expect = "exact-exchange fraction"
+
+# The σ fields of an LDA term in a GGA-family XC are exact zeros.
+
+[[mutation]]
+name = "xc-lda-term-sigma-zero"
+file = "src/composite.jl"
+find = 'z = :(zero(typeof(r.e)))'
+replace = 'z = :(one(typeof(r.e)))'
+expect = "mixed-family layout|PerEntry: the σ entries of an LDA term in a GGA sum"
