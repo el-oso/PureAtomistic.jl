@@ -7,14 +7,24 @@
 #   never record a count. They are the only uncovered lines of src/PureXC.jl, src/array.jl,
 #   src/composite.jl, src/driver.jl, src/gga/pbe_c.jl, src/gga/pbe_x.jl, src/lda/lda_x.jl,
 #   src/lda/pw92.jl and src/validate.jl.
+# - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
+#   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
+# - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
+#   `_lyp_exp_bound` and `_lyp_x_bound`, `_lyp_plain_default`, `_test_in_loop`, `_lyp_may_split`),
+#   and the tuple and number methods of `_lyp_finite`, whose lines record no count although the
+#   field-by-field merge that calls them is covered.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.94
 "src/composite.jl" = 0.94
 "src/contracts.jl" = 1.00
 "src/driver.jl" = 0.99
+"src/gga/b88_x.jl" = 0.96
+"src/gga/lyp_c.jl" = 0.96
 "src/gga/pbe_c.jl" = 0.98
 "src/gga/pbe_x.jl" = 0.97
 "src/lda/lda_x.jl" = 0.90
 "src/lda/pw92.jl" = 0.96
+"src/lda/vwn.jl" = 0.94
+"src/lda/zeta_lda.jl" = 1.00
 "src/thresholds.jl" = 1.00
 "src/validate.jl" = 0.98
