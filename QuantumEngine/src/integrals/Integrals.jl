@@ -15,7 +15,8 @@ exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the
 of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with its `jk!`; and
 density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
 auxiliary basis set, and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
-`RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`.
+`RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`; and the
+molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`.
 A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -43,6 +44,7 @@ include("eri.jl")
 include("jk.jl")
 include("packed.jl")
 include("ri.jl")
+include("mo.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -55,6 +57,7 @@ export JKWorkspace, jk!, coulomb!, exchange!
 export PackedERI
 export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!
 export ri_coulomb!, ri_exchange!
+export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
