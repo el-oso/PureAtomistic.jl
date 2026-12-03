@@ -404,14 +404,16 @@ oracle does only for the top-level `method`.
 
 ### Dictionaries and YAML files
 
-`parse_dict(d; source, lenient)` reads structured input from a dictionary of the concrete Base types
-that `node` lists, as a YAML or JSON reader builds one: `node(d)` converts it to a `Node` tree and
-`parse_structured` reads the tree, so a dictionary meets the schema and the lenient cases above.
-Maps keep the dictionary's iteration order. A key must be a `String` or `SubString{String}`; a key that is not a
-string, a key repeated within one map (two keys that convert to the same `String`), an integer
-outside the `Int64` range and a value that is not a map, a vector, a Boolean, an integer, a
-floating-point number, a string, `nothing` or `missing` of a listed type are errors in both modes, naming the key
-path: `input: a.yaml: title: unsupported value of type Dates.Date`. `nothing` and `missing` are null.
+`parse_dict(d; source, lenient)` reads structured input from a dictionary, as a YAML or JSON
+reader builds one: `node(d)` converts it to a `Node` tree and `parse_structured` reads the tree, so
+a dictionary meets the schema and the lenient cases above. Maps keep the dictionary's iteration
+order. A key must be a `String` or `SubString{String}`. The following are errors in both modes,
+naming the key path: a key that is not a string, a key repeated within one map (two keys that
+convert to the same `String`), an integer outside the `Int64` range, and a value of a type that
+`node` does not list. The `node` docstring gives the accepted types.
+
+`nothing` and `missing` are null. An unsupported value reads, for example,
+`input: a.yaml: title: unsupported value of type Dates.Date`.
 
 ```julia
 using QuantumEngine
