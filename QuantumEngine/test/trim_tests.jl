@@ -179,7 +179,7 @@
         QuantumEngine.Input.accepted_keywords(),
         # The structured-input walker on a `Node` tree through its keyword calls, and the `Node`
         # constructors. Not trim-safe: `node` and `parse_dict` on a `Dict{String, Any}`, whose
-        # values are `Any`; TrimCheck rejects them.
+        # values are `Any`; TrimCheck rejects them. StrictMode judges them (`test/strict`).
         parse_structured_src(Node, String),
         parse_structured_kw(Node, String, Bool),
         QuantumEngine.Input.json_node(String),

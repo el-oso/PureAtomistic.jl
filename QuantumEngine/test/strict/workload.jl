@@ -427,9 +427,26 @@ function run_workload()
     parse_dict(Dict{String, Any}("unit" => "bohr", "geometry" => h2); source = "w.yaml")
     In.node(d)
     In.node(d; source = "w.yaml")
+    # Every concrete dictionary and vector type the reader tells apart, and each scalar type.
+    In.node(
+        Dict{String, Any}(
+            "n" => nothing, "m" => missing, "b" => true, "i8" => Int8(1), "i16" => Int16(1), "i32" => Int32(1),
+            "u8" => UInt8(1), "u16" => UInt16(1), "u32" => UInt32(1), "u64" => UInt64(1), "i128" => Int128(1),
+            "u128" => UInt128(1), "big" => big(1), "f16" => Float16(1), "f32" => 1.0f0, "ss" => SubString("xy", 2),
+            "vf" => [1.0], "vi" => [1], "vs" => ["a"], "vb" => [true], "vvf" => [[1.0]], "vva" => Vector{Any}[[1]],
+            "vd" => [Dict{String, Any}("k" => 1)], "vda" => [Dict{Any, Any}("k" => 1)],
+            "df" => Dict("k" => 1.0), "di" => Dict("k" => 1), "ds" => Dict("k" => "v"), "db" => Dict("k" => true),
+            "dia" => Dict{Any, Any}(SubString("kk", 1, 1) => 1), "id" => IdDict{Any, Any}("k" => 1),
+        ),
+    )
     for bad in (
             Dict{Any, Any}(1 => 2), Dict("a" => Dict(:k => 1)), Dict("a" => 'c'), Dict("a" => Int128(2)^70),
-            IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2),
+            IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2), Dict("a" => Dict(:k => 1.0)),
+            Dict("a" => Dict(:k => "v")), Dict("a" => Dict{Symbol, Any}(:k => 1)), Dict{Any, Any}(true => 1),
+            Dict{Any, Any}(1.5 => 1), Dict{Any, Any}('c' => 1), Dict{Any, Any}((1, 2) => 1), Dict{Any, Any}(SubString("ab", 1, 1) => 1, "a" => 2),
+            Dict("a" => big"1.5"), Dict("a" => (1, 2)), Dict("a" => Dict("k" => [1.0])), Dict("a" => view([1, 2], 1:1)),
+            Dict("a" => Dict("k" => 1)), Dict{String, Any}("a" => UInt64(2)^63), Dict{String, Any}("a" => big(2)^70),
+            Dict{String, Any}("a" => Any[UInt128(2)^70]), Dict("a" => Dict{Any, Any}(:k => 1)),
         )
         try
             In.node(bad)
