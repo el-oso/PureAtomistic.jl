@@ -325,3 +325,18 @@ QuantumEngine.Basis.basis_search_paths
 QuantumEngine.Basis.locate_basis_file
 QuantumEngine.Basis.build_basis
 ```
+
+## JSON reader
+
+```@docs
+QuantumEngine.IO.parse_json_value
+QuantumEngine.IO.JSONValue
+QuantumEngine.IO.JSONKind
+QuantumEngine.Errors.JSONSyntaxError
+```
+
+## Message construction
+
+```@docs
+QuantumEngine.Errors.@msg
+```
