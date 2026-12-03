@@ -54,10 +54,10 @@ end
 
 function ShellPairData(bs::BasisSet{T}; deriv_order::Int = 0) where {T <: AbstractFloat}
     for s in bs.shells
-        s.l <= 5 || throw(ArgumentError(lazy"integrals: l = $(s.l) is above the supported l ≤ 5"))
+        s.l <= 5 || throw(ArgumentError(@msg("integrals: l = $(s.l) is above the supported l ≤ 5")))
     end
     deriv_order in 0:1 ||
-        throw(ArgumentError(lazy"integrals: deriv_order must be 0 or 1, got $(deriv_order)"))
+        throw(ArgumentError(@msg("integrals: deriv_order must be 0 or 1, got $(deriv_order)")))
     shells = bs.shells
     d = deriv_order
     npp = 0

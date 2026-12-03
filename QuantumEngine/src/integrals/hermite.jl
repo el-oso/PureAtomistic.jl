@@ -28,11 +28,11 @@ function hermite_E!(
     ) where {T <: AbstractFloat}
     Base.require_one_based_indexing(E)
     (la >= 0 && lb >= 0) ||
-        throw(ArgumentError(lazy"integrals: hermite_E! needs la, lb ≥ 0, got $(la) and $(lb)"))
+        throw(ArgumentError(@msg("integrals: hermite_E! needs la, lb ≥ 0, got $(la) and $(lb)")))
     n1, n2, n3 = size(E)
     (n1 >= la + 1 && n2 >= lb + 1 && n3 >= la + lb + 1) || throw(
         DimensionMismatch(
-            lazy"integrals: hermite_E! needs a $(la + 1)×$(lb + 1)×$(la + lb + 1) array, got $(n1)×$(n2)×$(n3)"
+            @msg("integrals: hermite_E! needs a $(la + 1)×$(lb + 1)×$(la + lb + 1) array, got $(n1)×$(n2)×$(n3)")
         )
     )
     fill!(E, zero(T))

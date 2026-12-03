@@ -39,7 +39,7 @@ finite, and a `DimensionMismatch` when `F` is shorter than `nmax + 1`. Other num
 function boys!(F::AbstractVector{T}, nmax::Int, t::T) where {T <: Union{Float32, Float64}}
     _check_boys(nmax, t)
     length(F) >= nmax + 1 || throw(
-        DimensionMismatch(lazy"integrals: Boys scratch has length $(length(F)), order $(nmax) needs $(nmax + 1)")
+        DimensionMismatch(@msg("integrals: Boys scratch has length $(length(F)), order $(nmax) needs $(nmax + 1)"))
     )
     x = Float64(t)
     if x < BOYS_T_LARGE
@@ -87,11 +87,11 @@ _boys_type_error() =
     throw(ArgumentError("integrals: boys! supports Float32 and Float64; the table has Float64 accuracy"))
 
 function _check_boys(nmax::Int, t::Union{Float32, Float64})
-    nmax >= 0 || throw(ArgumentError(lazy"integrals: Boys order $(nmax) is negative"))
+    nmax >= 0 || throw(ArgumentError(@msg("integrals: Boys order $(nmax) is negative")))
     nmax <= BOYS_M_MAX ||
-        throw(ArgumentError(lazy"integrals: Boys order $(nmax) is above BOYS_M_MAX = $(BOYS_M_MAX)"))
+        throw(ArgumentError(@msg("integrals: Boys order $(nmax) is above BOYS_M_MAX = $(BOYS_M_MAX)")))
     (isfinite(t) && t >= 0) ||
-        throw(ArgumentError(lazy"integrals: Boys argument must be finite and ≥ 0, got $(Float64(t))"))
+        throw(ArgumentError(@msg("integrals: Boys argument must be finite and ≥ 0, got $(Float64(t))")))
     return nothing
 end
 

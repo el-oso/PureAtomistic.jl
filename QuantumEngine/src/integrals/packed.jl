@@ -37,7 +37,7 @@ function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int) where {T <: Abstra
     bytes = widemul(widemul(npair, npair + 1) ÷ 2, sizeof(T))
     bytes <= memory_limit_bytes || throw(
         ArgumentError(
-            lazy"integrals: PackedERI needs $(string(bytes)) bytes, above memory_limit_bytes = $(memory_limit_bytes)"
+            @msg("integrals: PackedERI needs $(string(bytes)) bytes, above memory_limit_bytes = $(memory_limit_bytes)")
         )
     )
     eri = zeros(T, npair * (npair + 1) ÷ 2)
@@ -90,7 +90,7 @@ function jk!(
         J::NTuple{N, AbstractMatrix}, K::NTuple{N, AbstractMatrix}, store::PackedERI,
         densities::NTuple{N, AbstractMatrix}; want_K::Bool = true,
     ) where {N}
-    1 <= N <= 2 || throw(ArgumentError(lazy"integrals: jk! takes one or two densities, got $(N)"))
+    1 <= N <= 2 || throw(ArgumentError(@msg("integrals: jk! takes one or two densities, got $(N)")))
     nao = store.nao
     _check_sizes(densities, "density", nao, 1)
     _check_sizes(J, "J", nao, 1)
