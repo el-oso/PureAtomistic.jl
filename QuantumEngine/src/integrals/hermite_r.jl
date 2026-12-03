@@ -115,7 +115,7 @@ end
 # for `t + u + v ≤ L`, from the Boys values `Fv[m + 1] = F_m` already computed at `α |PC|²` and
 # `PC = (X, Y, Z)`: the same recursion, operand order and powers `(−2α)^m` by repeated
 # multiplication, unrolled for the order `L`.
-@generated function _hermite_R0(Fv::AbstractVector{T}, ::Val{L}, α::T, X::T, Y::T, Z::T) where {T, L}
+@generated function _hermite_R0(Fv::Vector{T}, ::Val{L}, α::T, X::T, Y::T, Z::T) where {T, L}
     r(m, t, u, v) = Symbol("r_", m, "_", t, "_", u, "_", v)
     stmts = Any[:(m2a = -2α), :(c_0 = one($T))]
     for m in 1:L
