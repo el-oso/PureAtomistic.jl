@@ -45,7 +45,7 @@ function boys!(F::AbstractVector{T}, nmax::Int, t::T) where {T <: Union{Float32,
     if x < BOYS_T_LARGE
         f = _boys_taylor(nmax, x)
         F[begin + nmax] = T(f)
-        e = exp(-x)
+        e = nmax > 0 ? exp(-x) : zero(x)
         for m in (nmax - 1):-1:0
             f = (2x * f + e) / (2m + 1)
             F[begin + m] = T(f)
@@ -53,7 +53,7 @@ function boys!(F::AbstractVector{T}, nmax::Int, t::T) where {T <: Union{Float32,
     else
         f = _boys_large_f0(x)
         F[begin] = T(f)
-        e = exp(-x)
+        e = nmax > 0 ? exp(-x) : zero(x)
         for m in 1:nmax
             f = ((2m - 1) * f - e) / (2x)
             F[begin + m] = T(f)
@@ -95,16 +95,25 @@ function _check_boys(nmax::Int, t::Union{Float32, Float64})
     return nothing
 end
 
+# BOYS_TABLE as a matrix, `_BOYS_COLUMNS[m + 1, i + 1] = F_m(i/16)`, so that the orders of one node
+# are a contiguous column.
+const _BOYS_COLUMNS = [BOYS_TABLE[i][m] for m in eachindex(BOYS_TABLE[1]), i in eachindex(BOYS_TABLE)]
+
 # F_n(x) for 0 ≤ x < BOYS_T_LARGE and 0 ≤ n ≤ BOYS_M_MAX: the Taylor sum about the nearest node
-# i/16, by Horner's rule in −δ. 16x and i/16 are exact, and so is δ = x − i/16 (Sterbenz).
+# i/16, by Horner's rule in −δ, with δ/(k + 1) as δ times the rounded 1/(k + 1). 16x and i/16 are
+# exact, and so is δ = x − i/16 (Sterbenz).
 function _boys_taylor(n::Int, x::Float64)
     i = round(Int, 16x)
     δ = x - i / 16
-    row = BOYS_TABLE[i + 1]
-    f = row[n + 8]
-    for k in 6:-1:0
-        f = row[n + k + 1] - (δ / (k + 1)) * f
-    end
+    c = view(_BOYS_COLUMNS, (n + 1):(n + 8), i + 1)
+    f = c[8]
+    f = c[7] - (δ * (1 / 7)) * f
+    f = c[6] - (δ * (1 / 6)) * f
+    f = c[5] - (δ * (1 / 5)) * f
+    f = c[4] - (δ * (1 / 4)) * f
+    f = c[3] - (δ * (1 / 3)) * f
+    f = c[2] - (δ * (1 / 2)) * f
+    f = c[1] - δ * f
     return f
 end
 

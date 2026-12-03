@@ -116,7 +116,7 @@ end
 # The bytes of the arrays of an ERI workspace.
 _buffer_bytes(e::ERIWorkspace) =
     sizeof(e.F) + sizeof(e.R) + sizeof(e.Eab) + sizeof(e.Ecd) + sizeof(e.Rm) + sizeof(e.acc) +
-    sizeof(e.block) + sizeof(e.htuv) + sizeof(e.comp) + sizeof(e.E1) + sizeof(e.cscale)
+    sizeof(e.block) + sizeof(e.htuv) + sizeof(e.comp) + sizeof(e.hsum) + sizeof(e.E1) + sizeof(e.cscale)
 
 function _acquire_workspace!(ws::JKWorkspace)
     (@atomicswap ws.busy = true) &&
