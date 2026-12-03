@@ -11,6 +11,8 @@
 #   PUREXC_RUSTXC_LIB   path of rustxc's shared library on the host (optional: the rustxc arm)
 #   PUREXC_RUSTXC_COMMIT the rustxc commit that library was built from (required with
 #                       PUREXC_RUSTXC_LIB; recorded in the JSON)
+#   PUREXC_SPEED_LOCK   lock file on the host, relative to the remote home (optional): the bench
+#                       runs under `flock` on it, so that benchmarks sharing the file never overlap
 #
 # `start` copies PureXC and PureTaylor with rsync, instantiates the bench environment, and starts
 # the bench detached from the ssh session in a transient systemd scope with 12 GB of memory and no
@@ -40,6 +42,8 @@ start)
     ssh "$PUREXC_SPEED_HOST" bash -c "'mkdir -p \"$dir\"'"
     rsync -a --delete --exclude coverage/ "$root/PureXC" "$root/PureTaylor" "$PUREXC_SPEED_HOST:$dir/"
     env_args="PUREXC_SPEED_COMMIT=$label PUREXC_SPEED_OUT=\$HOME/$dir/speed.json"
+    lock=""
+    [ -z "${PUREXC_SPEED_LOCK:-}" ] || lock="flock \$HOME/$PUREXC_SPEED_LOCK"
     if [ -n "${PUREXC_RUSTXC_LIB:-}" ]; then
         env_args="$env_args PUREXC_RUSTXC_LIB=$PUREXC_RUSTXC_LIB PUREXC_RUSTXC_COMMIT=$PUREXC_RUSTXC_COMMIT"
     fi
@@ -55,7 +59,7 @@ if [ -f run.pid ] && kill -0 "\$(cat run.pid)" 2>/dev/null; then
 fi
 rm -f speed.json run.log run.status
 julia --project=PureXC/bench -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >instantiate.log 2>&1 || { cat instantiate.log; exit 1; }
-nohup sh -c 'systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args julia --project=PureXC/bench PureXC/bench/libxc_speed.jl; echo \$? >run.status' >run.log 2>&1 </dev/null &
+nohup sh -c '$lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args julia --project=PureXC/bench PureXC/bench/libxc_speed.jl; echo \$? >run.status' >run.log 2>&1 </dev/null &
 echo \$! >run.pid
 echo "started: commit $label, pid \$(cat run.pid)"
 EOF
