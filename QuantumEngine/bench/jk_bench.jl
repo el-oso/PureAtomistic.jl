@@ -1,8 +1,9 @@
-# Wall time per `jk!` call on water/6-31G and benzene/6-31G, geometries from
-# `bench/oracle_cases`. Densities: water uses the PBE density captured in
-# `test/oracle/captured/water_pbe_631g.molden` (`P = Σ_i n_i c_i c_iᵀ` of its orbitals, computed
-# by the oracle on the geometry of that file, here applied to the bench geometry); benzene uses
-# the core-Hamiltonian guess `2 C_occ C_occᵀ` with `n_occ = Σ Z / 2`. Each arm (case, nworkers,
+# Wall time per `jk!` call on water/6-31G and benzene/6-31G. Benzene: geometry from
+# `bench/oracle_cases/benzene.xyz` and the core-Hamiltonian guess `2 C_occ C_occᵀ` with
+# `n_occ = Σ Z / 2`. Water: the PBE density captured in
+# `test/oracle/captured/water_pbe_631g.molden` (`P = Σ_i n_i c_i c_iᵀ` of its orbitals), on that
+# file's own geometry (its `[Atoms]` block), the geometry the oracle computed the density at; the
+# water of `bench/oracle_cases` is rotated with respect to it. Each arm (case, nworkers,
 # --check-bounds) is a child process started with `-t <nworkers>,0 --gcthreads=1,0` that
 # builds the engine and workspace untimed, makes one warm-up call and times `--reps` calls;
 # the driver runs every arm once per round for 7 rounds, the arm order rotated by one each round,
@@ -21,9 +22,15 @@ using QuantumEngine.IO: read_molden
 const ROUNDS = 7
 const MOLDEN = joinpath(PROJECT_DIR, "test", "oracle", "captured", "water_pbe_631g.molden")
 
+read_water_molden() = open(io -> read_molden(io; source = MOLDEN), MOLDEN)
+
+# The molecule of `case`: water from the molden file's `[Atoms]`, benzene from `case_molecule`.
+bench_molecule(case::AbstractString) = case == "water" ? Molecule(read_water_molden().atoms) : case_molecule(case)
+geometry_source(case::AbstractString) = case == "water" ? "test/oracle/captured/water_pbe_631g.molden [Atoms]" : "bench/oracle_cases/$(case).xyz"
+
 function density(case::AbstractString, bs, mol)
     if case == "water"
-        d = open(io -> read_molden(io; source = MOLDEN), MOLDEN)
+        d = read_water_molden()
         C = d.alpha.coefficients
         size(C, 1) == bs.nao || error("bench: the molden density has $(size(C, 1)) AOs, the basis $(bs.nao)")
         n = d.alpha.occupations
@@ -31,7 +38,7 @@ function density(case::AbstractString, bs, mol)
         for i in eachindex(n), b in axes(C, 1), a in axes(C, 1)
             P[a, b] += n[i] * C[a, i] * C[b, i]
         end
-        return P, "captured PBE density of water_pbe_631g.molden (oracle SCF at that file's geometry)"
+        return P, "captured PBE density of water_pbe_631g.molden, on that file's [Atoms] geometry"
     else
         nocc = sum(a.Z for a in mol.atoms) ÷ 2
         g = core_guess(bs, mol, nocc)
@@ -44,7 +51,7 @@ function child(args)
     nworkers = parse(Int, getopt(args, "nworkers", nothing))
     reps = parse(Int, getopt(args, "reps", "1"))
     BLAS.set_num_threads(nworkers)
-    mol = case_molecule(case)
+    mol = bench_molecule(case)
     bs = build_basis(mol, "6-31g")
     P, label = density(case, bs, mol)
     eng = MDEngine(bs)
@@ -58,7 +65,7 @@ function child(args)
         json_line(
             (
                 case, nworkers, check_bounds = check_bounds_label(), reps, min_ns = mn, median_ns = md,
-                nao = bs.nao, density = label, nelec_check = sum(P .* S),
+                nao = bs.nao, geometry = geometry_source(case), density = label, nelec_check = sum(P .* S),
                 check_j = sum(P .* J) / 2, check_k = sum(P .* K) / 2, meta = run_meta(),
             )
         )
@@ -89,7 +96,8 @@ function drive(args)
         (
             case = a[1], nworkers = a[2], check_bounds = a[3], min_ns = first(mins),
             median_ns = sorted_median(mins), rounds = ROUNDS, reps_per_round = parse(Int, reps),
-            nao = first_line["nao"], density = first_line["density"], nelec_check = first_line["nelec_check"],
+            nao = first_line["nao"], geometry = first_line["geometry"], density = first_line["density"],
+            nelec_check = first_line["nelec_check"],
             check_j = first_line["check_j"], check_k = first_line["check_k"],
             julia_threads = first_line["meta"]["julia_threads"], blas_threads = first_line["meta"]["blas_threads"],
             blas = first_line["meta"]["blas"],
