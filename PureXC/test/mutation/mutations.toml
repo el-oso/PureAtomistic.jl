@@ -1158,6 +1158,11 @@ expect = "b88_x cut-off and per-channel rule"
 
 # The switch y_s of `_b88_h` between the centered series and the recurrence, and a coefficient of
 # the recurrence.
+#
+# The switch y_l = 8 of `_B88_LARGE_Y` to the large-gradient form has no entry: y_l = 64 is an
+# equivalent mutant under the tests' bounds, with every output on y ∈ [8, 64] within at most 0.38 of
+# its per-entry bound and 0.015 of `point_bound` (measured; the figures are in the comment of
+# `_B88_LARGE_Y`).
 
 [[mutation]]
 name = "b88-x-h-switch"
@@ -1216,6 +1221,10 @@ expect = "lyp_c constants|reference values of lyp_c"
 # The σ floor's square has no entry: it is an equivalent mutant. At n = 1e-12, the smallest density
 # of rule 3, e^(−cm) underflows, so the σ term is exactly 0 whatever the floor; at every other
 # accepted point the floor changes e by at most |vsigma|·4.6e-38, below the rounding of e.
+#
+# The Float32 floor D_X = 42.5 of `_lyp_x_bound` has no entry: D_X = 85 is an equivalent mutant
+# under the tests' bounds, with every Float32 output (orders 0 and 1) within at most 0.45 of its
+# bound against 0.42 with 42.5 (measured; the figures are in the comment of `_lyp_x_bound`).
 
 [[mutation]]
 name = "lyp-c-cutoff-restricted"
