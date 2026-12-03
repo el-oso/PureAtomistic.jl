@@ -293,9 +293,60 @@ intermediate at densities above 7.7e-10 is not checked; the implementer measures
   ∂e/∂σ is finite, ∂²e/∂σ² ∝ −σ_tot^{−1/2} → −∞. Values at σ below the floor are those at
   the floor (rules 3, 5).
 - σ → ∞ at fixed n: exp(−Φ) decays like exp(−const·√σ), so the gradient term and its
-  derivatives → 0 (measured n = 1e-3, σ = 1e-2: vsigma = −1.3227852365840871e-31). In floating
-  point exp(−Φ) underflows to 0 for Φ ≳ 745 (Float64) or ≳ 104 (Float32); σ_tot·0 = 0 is the
-  correct limit, and no rearrangement is needed while σ_tot is finite.
+  derivatives → 0 (measured n = 1e-3, σ = 1e-2: vsigma = −1.3227852365840871e-31).
+- **Large Φ: underflow of exp(−Φ) and the per-entry rule.** Write the gradient term as
+  T = σ_tot K exp(−Φ), K = C(n)/(d n^{4/3}), and L = ln T = ln σ_tot + ln C − ln d −
+  (4/3) ln n − Φ. The entries that T carries alone are vsigma, v2rhosigma and v2sigma2 (in zk,
+  vrho and v2rho2 it is negligible beside the PZ part at large Φ). Each is T times a polynomial
+  in the derivatives of L, whose factors 1/σ_tot make the entry larger than T where σ_tot is
+  small (restricted: vsigma = T (1 − Φ/2)/σ, v2sigma2 = T (Φ²/4 − 3Φ/4)/σ², section 4). Facts:
+  exp(−Φ) is below floatmin for Φ > 708.40 (Float64) and Φ > 87.34 (Float32), and is 0 for
+  Φ > 745.13 and Φ > 103.97; the product σ_tot·K·exp(−Φ) then loses the term although T, and
+  more often the σ entries, are normal numbers. The per-entry rule of the design applies to every
+  entry whose exact value lies in [floatmin, floatmax] of the result type, so the term is
+  evaluated as follows (each form is the same function):
+  1. Φ ≤ 50: T = σ_tot · K · exp(−Φ), as in (E1).
+  2. Φ > 50: T = 2^{−M} exp(L + M ln 2), with L formed as the sum above (ln σ_tot of the σ_tot
+     raised by rule 5, which is positive) and M ≥ 0 an integer, M = 0 whenever L lies inside
+     the domain of the exponential used (|x| ≤ 700 in Float64 and |x| ≤ 85 in Float32 for
+     PureTaylor's `fast_exp`), otherwise chosen so that L + M ln 2 lies inside it. The factor
+     2^{−M} is exact and is applied to each derivative entry of the term after its series
+     coefficients are converted to derivatives and before the entry is added to the PZ part:
+     a series whose value is T has every coefficient proportional to T, so the series of T
+     itself is 0 wherever T < floatmin, even where its derivative entries are normal (point A
+     below).
+  Reason for the split at Φ = 50: in form 2 the second series coefficient of exp(L) is
+  T·(L₂ + L₁²/2) with L₁ ∝ (1 − Φ/2) and L₂ ∝ (Φ/8 − 1/2) from ln σ_tot and Φ; the two parts
+  have the same sign for Φ ≥ 4, but as Φ → 0 they are −1/2 and +1/2 and cancel, which form 1
+  avoids (section 4, "Forms required for accuracy"). At Φ = 50 the coefficients L_k of orders
+  k ≤ 10 are dominated by the Φ part by a factor of at least 4.64 (the ln σ_tot part has the
+  opposite sign), so they lose at most a factor 1.55 to cancellation; exp(−50) = 1.9e-22 is
+  normal in Float32 and inside both exponential domains, so form 1 needs no scaling.
+  Test points (restricted; 1024-bit BigFloat of (E1)–(E6), σ-entries by central differences of
+  T alone, step 1e-70 relative):
+  - A, Float64: n = 1.0e-14, σ = 5.05550659631582e-27 (Φ = 747.000000, s = 5.3e4). In Float64
+    exp(−Φ) = 0 and T = e^{−770.96} is below floatmin, but vsigma = −1.1009093630769286e-306,
+    v2rhosigma = −9.5668748417946e-290 and v2sigma2 = 8.122582907838677e-278 are normal;
+    zk = −1.4550661477188714e-5, vrho = −1.9356081466151556e-5, v2rho2 = −6.385019617074702e8
+    (the PZ part). A Float64 evaluation of the closed forms of section 4 gives vsigma = −0.0
+    and v2sigma2 = 0.0 with exp(−Φ) as written, and −1.1009093630769101e-306 and
+    8.12258290783854e-278 (relative errors 1.7e-14) with exp(ln K − Φ); that check covers the
+    exponent form, not the 2^{−M} scaling of a Taylor evaluation, which the implementation's
+    test at this point covers.
+  - B, Float64: n = 0.01, σ = 240.34589001480677 (Φ = 704.000000): exp(−Φ) = 1.806e-306 is
+    normal but outside |x| ≤ 700; L = −697.94. T = 7.770e-304, vsigma = −1.134694836380258e-303,
+    v2rhosigma = −9.65194057838652e-299, v2sigma2 = 1.6594567878347273e-303;
+    zk = −0.03798065641004775, vrho = −0.044243177290180805, v2rho2 = −0.6743334520563177.
+  - C, Float32: n = 1.0f-6 (9.999999974752427e-7 exactly), σ = 4.1383055f-10
+    (4.1383055315868944e-10 exactly; Φ = 95.000001): exp(−Φ) = 5.5e-42 is subnormal in Float32
+    and T = 3.977e-46 is below floatmin(Float32), while vsigma = −4.468952731380406e-35,
+    v2rhosigma = −4.950339048706132e-27 and v2sigma2 = 5.0743650193092994e-24 are normal in
+    Float32; zk = −0.004747230603684841, vrho = −0.006057958304098157,
+    v2rho2 = −1634.0939033157792. In Float32 the closed form with exp(−Φ) as written gives
+    vsigma with relative error 7.5e-6 (the subnormal exp(−Φ) keeps 17 bits), and with
+    exp(ln K − Φ) 9.3e-7, which is the rounding of the exponent: form 2 has a relative error of
+    about |L|·eps from the rounding of L, about 1.6e-13 in Float64 and 1e-5 at most in Float32,
+    a cause the Float32 bound states.
 - n → 0 at fixed s-like ratio: r_s → ∞, C → a + 10⁻⁴/r_s + O(r_s⁻²) → a; the 10⁴ β r_s³ term
   dominates the denominator (r_s ≈ 6.2e4 at n = 1e-15, 10⁴ β r_s³ ≈ 1.8e13, finite in
   Float32).

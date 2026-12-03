@@ -113,6 +113,23 @@ API. The rule is that of `lda/lda_c_pw.md` (application checked against Libxc, b
 4. The branch test r_s ≥ 1 is made on r_s of the (raised) total density; derivatives are those
    of the branch selected.
 
+Float32. The thresholds are converted to Float32 under the design's rule (PureXC's
+`default_thresholds`, as for the other LDA functionals): n_thr = 1.0f-15 (a normal Float32) and
+ε_ζ = eps(Float32) = 1.1920929f-7. With this ε_ζ, rule 3 replaces the factor of a raised empty
+channel (u = 2n_thr/n_r) for n_r > 2 n_thr/eps(Float32) = 1.6777e-8, against n_r > 9.007 in
+Float64; between the two, Float32 and Float64 results take different branches of rule 3 by
+design, and a Float32 result is compared with the BigFloat evaluation under the Float32
+thresholds. The branch test of rule 4 is made on r_s as formed in the evaluation type (the
+same convention as in Float64: the test accepts the branch that the evaluation's own r_s
+selects). Output range: the formula has no exponential, and a factor u^{4/3} that rule 3 keeps
+has u ≥ ε_ζ, so f″ is at most (4/9) ε_ζ^{−2/3}/(2^{4/3} − 2) = 3.5e4 in Float32. Largest
+|v2rho2| over n_α, n_β ∈ {0} ∪ {10^{−15}, 10^{−14.5}, …, 10^{4}} with the Float32 thresholds
+(BigFloat, central differences): 3.95e9, at (n_α, n_β) = (1e-15, 1e-8); every order-0–2 output
+is inside Float32's range there. Float32 accuracy is the eps-counted bound of the design. The
+numerator of f(ζ), u₊^{4/3} + u₋^{4/3} − 2, cancels as ζ → 0 (it is (4/9)ζ² + O(ζ⁴)); its
+effect on the outputs in Float32 is **not measured** here, and the implementer states it in the
+bound's cause.
+
 ### Libxc behavior (information; checked against Libxc 7.0.0 outputs)
 
 - Rule 1: unpolarized n = 0.999e-15 gives zk = 0; n = 1.0e-15 gives zk = −6.79374764063833e-6.
