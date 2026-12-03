@@ -69,7 +69,7 @@ end
 
 function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!, nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat, F}
     lmax = _check_lmax(bs)
-    nworkers >= 1 || throw(ArgumentError(lazy"integrals: nworkers must be ≥ 1, got $(nworkers)"))
+    nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     WS = OneElectronWorkspace{T, F}
     nworkers == 1 && return _one_scratch(WS, lmax, boys, 1, 0, WS[], Matrix{T}[], nothing)
     nao = bs.nao
@@ -77,7 +77,7 @@ function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!, nworkers::Int = 
     bytes = (nworkers + 1) * _buffer_bytes(probe) + nworkers * nao * nao * sizeof(T)
     bytes <= memory_limit_bytes || throw(
         ArgumentError(
-            lazy"integrals: OneElectronWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)"
+            @msg("integrals: OneElectronWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)")
         )
     )
     _check_nworkers(nworkers)
@@ -148,7 +148,7 @@ _release_one!(ws::OneElectronWorkspace) = (@atomic ws.busy = false; nothing)
 function _check_lmax(bs::BasisSet)
     lmax = 0
     for s in bs.shells
-        s.l <= 5 || throw(ArgumentError(lazy"integrals: l = $(s.l) is above the supported l ≤ 5"))
+        s.l <= 5 || throw(ArgumentError(@msg("integrals: l = $(s.l) is above the supported l ≤ 5")))
         lmax = max(lmax, s.l)
     end
     return lmax
@@ -158,7 +158,7 @@ end
 # workers of the threaded workspace `ws` into `M`.
 function _threaded_one!(M::AbstractMatrix, bs::BasisSet{T}, ws::OneElectronWorkspace{T}, phase::Int, mol::Molecule) where {T}
     bs.nao == ws.nao ||
-        throw(DimensionMismatch(lazy"integrals: the threaded workspace holds $(ws.nao) functions, the basis has $(bs.nao)"))
+        throw(DimensionMismatch(@msg("integrals: the threaded workspace holds $(ws.nao) functions, the basis has $(bs.nao)")))
     w = ws.nworkers
     m = _threaded_molecule(mol)
     _acquire_one!(ws)
@@ -200,10 +200,10 @@ _comp_offset(l::Int) = l * (l + 1) * (l + 2) ÷ 6
 function _check_one_electron(M::AbstractMatrix, name::String, bs::BasisSet, ws::OneElectronWorkspace)
     m, n = size(M)
     (m == bs.nao && n == bs.nao) ||
-        throw(DimensionMismatch(lazy"integrals: $(name) is $(m)×$(n), the basis has $(bs.nao) functions"))
+        throw(DimensionMismatch(@msg("integrals: $(name) is $(m)×$(n), the basis has $(bs.nao) functions")))
     for s in bs.shells
         s.l <= ws.lmax ||
-            throw(ArgumentError(lazy"integrals: the workspace holds l ≤ $(ws.lmax), the basis has a shell with l = $(s.l)"))
+            throw(ArgumentError(@msg("integrals: the workspace holds l ≤ $(ws.lmax), the basis has a shell with l = $(s.l)")))
     end
     return nothing
 end

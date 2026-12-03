@@ -50,14 +50,14 @@ function hermite_R!(
         R::AbstractVector{T}, F::AbstractVector{T}, L::Int, p::T, PC::SVector{3, T}, boys::B = boys!
     ) where {T <: AbstractFloat, B}
     Base.require_one_based_indexing(R, F)
-    L >= 0 || throw(ArgumentError(lazy"integrals: Hermite order L = $(L) is negative"))
+    L >= 0 || throw(ArgumentError(@msg("integrals: Hermite order L = $(L) is negative")))
     L <= BOYS_M_MAX ||
-        throw(ArgumentError(lazy"integrals: Hermite order L = $(L) is above BOYS_M_MAX = $(BOYS_M_MAX)"))
+        throw(ArgumentError(@msg("integrals: Hermite order L = $(L) is above BOYS_M_MAX = $(BOYS_M_MAX)")))
     total = hermite_R_length(L)
     length(R) >= total ||
-        throw(DimensionMismatch(lazy"integrals: R scratch has length $(length(R)), L = $(L) needs $(total)"))
+        throw(DimensionMismatch(@msg("integrals: R scratch has length $(length(R)), L = $(L) needs $(total)")))
     length(F) >= L + 1 ||
-        throw(DimensionMismatch(lazy"integrals: Boys scratch has length $(length(F)), L = $(L) needs $(L + 1)"))
+        throw(DimensionMismatch(@msg("integrals: Boys scratch has length $(length(F)), L = $(L) needs $(L + 1)")))
     boys(F, L, p * sum(abs2, PC))
     X, Y, Z = PC
     for m in L:-1:0

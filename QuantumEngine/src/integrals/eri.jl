@@ -54,7 +54,7 @@ IntegralThresholds(; kw...) = IntegralThresholds{Float64}(; kw...)
 
 function _check_threshold(name::String, v::AbstractFloat)
     (isfinite(v) && v >= 0) ||
-        throw(ArgumentError(lazy"integrals: threshold $(name) must be finite and ≥ 0, got $(Float64(v))"))
+        throw(ArgumentError(@msg("integrals: threshold $(name) must be finite and ≥ 0, got $(Float64(v))")))
     return nothing
 end
 
@@ -90,7 +90,7 @@ struct ERIWorkspace{T}
 end
 
 function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
-    L >= 0 || throw(ArgumentError(lazy"integrals: ERI workspace order L = $(L) is negative"))
+    L >= 0 || throw(ArgumentError(@msg("integrals: ERI workspace order L = $(L) is negative")))
     return _eri_workspace(T, L, L ÷ 4, cld(L, 2))
 end
 
@@ -217,12 +217,12 @@ function eri_shell_quartet!(
     n1, n2, n3, n4 = size(buf)
     (n1 == na && n2 == nb && n3 == nc && n4 == nd) || throw(
         DimensionMismatch(
-            lazy"integrals: ERI block is $(n1)×$(n2)×$(n3)×$(n4), the quartet needs $(na)×$(nb)×$(nc)×$(nd)"
+            @msg("integrals: ERI block is $(n1)×$(n2)×$(n3)×$(n4), the quartet needs $(na)×$(nb)×$(nc)×$(nd)")
         )
     )
     lq = max(la, lb, lc, ld)
     lq <= ws.lmax || throw(
-        ArgumentError(lazy"integrals: the ERI workspace holds l ≤ $(ws.lmax), the quartet has a shell with l = $(lq)")
+        ArgumentError(@msg("integrals: the ERI workspace holds l ≤ $(ws.lmax), the quartet has a shell with l = $(lq)"))
     )
     pd = eng.pairs
     rab = pd.prim_range[pair_index(max(a, b), min(a, b))]
