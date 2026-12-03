@@ -103,7 +103,6 @@ end
     using .OracleBoys: oracle_boys!
     using .JKRef: OFF, eri_tensor, symmetric_random
     using QuantumEngine.Integrals: MDEngine, JKWorkspace, jk!, OneElectronWorkspace, boys!, overlap, kinetic, nuclear_attraction!
-    using QuantumEngine.System: nelectrons
     using LinearAlgebra: eigen, Symmetric
     using Random: MersenneTwister
 
@@ -112,7 +111,7 @@ end
         nuclear_attraction!(V, bs, mol, OneElectronWorkspace(bs; boys))
         S = overlap(bs)
         ε, C = eigen(Symmetric(kinetic(bs) + V), Symmetric(S))
-        nocc = nelectrons(mol) ÷ 2
+        nocc = sum(a.Z for a in mol.atoms) ÷ 2
         Co = C[:, 1:nocc]
         return 2 .* (Co * Co'), V, ε[nocc + 1] - ε[nocc]
     end
