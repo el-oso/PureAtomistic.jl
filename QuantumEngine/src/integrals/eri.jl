@@ -66,7 +66,7 @@ Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys
 the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra Hermite product block
 `E[h, ij]` over the Hermite slots `h` with `t + u + v ≤ cld(L, 2)` and the component pairs `ij`,
 the ket Hermite product blocks of a run of ket primitives (room for at least one block and at
-least `2^14` entries), the scaled Coulomb block `R[h + h′]`, the primitive accumulator, one row of
+least `_ECD_MIN_ENTRIES = 2^14` entries), the scaled Coulomb block `R[h + h′]`, the primitive accumulator, one row of
 the contracted block, the contracted block, the `(t, u, v)` of each Hermite slot and Cartesian
 component, the slot `hsum[h, h′]` of the sum of the triples of the slots `h` and `h′`, the Hermite
 table `E1` of one Gaussian on its own center, and the scale `cscale` of each Cartesian component
@@ -98,6 +98,10 @@ function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
     return _eri_workspace(T, L, L ÷ 4, cld(L, 2))
 end
 
+# Minimum length of `ERIWorkspace.Ecd`. When the ket blocks of every ket primitive pair of a
+# quartet fit, they are built once per quartet instead of once per bra primitive.
+const _ECD_MIN_ENTRIES = 2^14
+
 # Scratch of order `L` for shells with `l ≤ lmax` and Hermite slots with `t + u + v ≤ Lh`.
 function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: AbstractFloat}
     nh = _hermite_level(Lh + 1)
@@ -119,7 +123,7 @@ function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Abstr
         push!(cscale, primitive_norm(one(T), lx, ly, lz) / primitive_norm(one(T), l, 0, 0))
     end
     return ERIWorkspace{T}(
-        L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh * nc), zeros(T, max(nh * nc, 2^14)),
+        L, lmax, zeros(T, L + 1), zeros(T, hermite_R_length(L)), zeros(T, nh * nc), zeros(T, max(nh * nc, _ECD_MIN_ENTRIES)),
         zeros(T, nh * nh), zeros(T, nh * nc), zeros(T, nc), zeros(T, nc, nc), htuv, comp, hsum,
         zeros(T, lmax + 1, 1, lmax + 1), cscale
     )
