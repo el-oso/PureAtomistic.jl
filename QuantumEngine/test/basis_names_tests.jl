@@ -48,6 +48,24 @@ end
     end
 end
 
+@testitem "basis: Windows root prefixes" begin
+    using QuantumEngine.Basis: _root_length
+    # The Windows branches take their separators from `is_path_separator`, which accepts only `/`
+    # on other platforms, so the prefixes are written with `/` here.
+    @test _root_length("//host/share/x", true) == 13
+    @test _root_length("//host/share", true) == 12
+    @test _root_length("//host", true) == 6
+    @test _root_length("//", true) == 2
+    @test _root_length("C:/x", true) == 3
+    @test _root_length("C:", true) == 2
+    @test _root_length("C:x", true) == 2
+    @test _root_length("/x", true) == 1
+    @test _root_length("x", true) == 0
+    @test _root_length("", true) == 0
+    @test _root_length("C:/x", false) == 0
+    @test _root_length("//host/share", false) == 1
+end
+
 @testitem "search path order" begin
     using QuantumEngine.Basis: basis_search_paths, locate_basis_file
     using OffsetArrays: OffsetVector

@@ -60,10 +60,10 @@ _absolute(file::String) = isabspath(file) ? _collapse_dots(file) : _collapse_dot
 # Length in bytes of the root prefix of an absolute `path`, kept verbatim by `_collapse_dots`:
 # `/`; on Windows also a drive (`C:` or `C:\`) or a UNC prefix (`\\host\share`, with the separator
 # after the share when present). 0 when `path` has no root.
-function _root_length(path::String)
+function _root_length(path::String, windows::Bool = Sys.iswindows())
     n = ncodeunits(path)
     n >= 1 || return 0
-    if Sys.iswindows()
+    if windows
         if n >= 2 && is_path_separator(codeunit(path, 1)) && is_path_separator(codeunit(path, 2))
             i = 3
             while i <= n && !is_path_separator(codeunit(path, i))
