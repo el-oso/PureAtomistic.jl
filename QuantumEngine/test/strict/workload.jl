@@ -1053,7 +1053,7 @@ function run_workload()
         end
     end
     # The symmetric eigensolver of `SCF` on a matrix and on views, with the workspace's own
-    # outputs, and its size, workspace and convergence errors.
+    # outputs, and its size, workspace and non-finite-input errors.
     for T in (Float64, Float32)
         A = T[2 1 0; 1 3 1; 0 1 4]
         ews = SCFm.EigenWorkspace{T}(3)

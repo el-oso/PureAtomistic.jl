@@ -84,8 +84,14 @@ reading only the lower triangle of `A` and allocating nothing. Its buffers are a
 [`EigenWorkspace`](@ref QuantumEngine.SCF.EigenWorkspace)`{T}(n)`. The solver is generic in `T`:
 Householder reduction to tridiagonal form with the transforms accumulated, then the implicit QL
 iteration with Wilkinson shifts (Golub & Van Loan, *Matrix Computations*, 4th ed., §8.3). The
-matrix is first scaled by a power of two, exactly, so that its largest entry lies in [1, 2). A QL
-iteration that has not converged after `30n` steps throws a `NumericalError`.
+matrix is first scaled by a power of two, exactly, so that its largest entry lies in [1, 2); a
+non-finite entry of its lower triangle throws a `NumericalError` before any work. Each reflector is
+built from its column scaled by a power of two, as LAPACK's `dlarfg` builds it, and each plane
+rotation whose f² + g² is not a normal number from f and g scaled the same way, as `dlartg` does;
+an off-diagonal entry is negligible below eps(T) times the sum of its neighbors on the diagonal,
+or below √floatmin(T), the floor of LAPACK's `dsteqr`. These keep matrices whose entries lie far
+below their largest one accurate. A QL iteration that has not converged after `30n` steps throws a
+`NumericalError`.
 
 The LinearAlgebra eigensolvers (`eigen!(Symmetric(A))` and the `LAPACK.sy*` wrappers) allocate their
 workspace and outputs on every call, so they cannot serve a function that allocates nothing.
