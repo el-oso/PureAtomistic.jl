@@ -213,6 +213,9 @@ end
     w2 = variable(Val(2), Val(1), Val(2), 0.5)
     @test_throws "xc: the Taylor numbers of an XC must share one type" XC(((w, lda_x()), (w2, pbe_x())))
     @test_throws "xc: the Taylor numbers of an XC must share one type" XC(((w, lda_x()), (1, pbe_x())); exx = w2)
+    t = lda_x().thresholds
+    lreal = PureXC.LDAExchange{Real}(PureXC.Thresholds{Real}(t.density, t.sigma, t.zeta, t.sigma_floor))
+    @test_throws "xc: the number type of an XC must be concrete, got Real" XC(((1.0, lreal),))
     @test PureXC._has_taylor(xt)
     @test PureXC._has_taylor(XC(((1, pbe_x()),); exx = w))
     @test !PureXC._has_taylor(b3lyp())
