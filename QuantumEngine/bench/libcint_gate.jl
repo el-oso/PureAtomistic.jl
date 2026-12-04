@@ -27,10 +27,10 @@
 #
 # Each round runs both arms of each group as child processes, `-t 1,0 --gcthreads=1,0` and
 # `BLAS.set_num_threads(1)`, in an order rotated by the round; each child makes one warm-up call
-# and 7 timed calls per kernel. Speed-up = t_libcint / t_QE with t the minimum over rounds of each
-# arm's minimum. Writes `bench/results/libcint_<date>.json`.
+# and 7 timed calls per kernel (Chairmarks). Speed-up = t_libcint / t_QE with t the median of each
+# arm's per-call times pooled over the rounds. Writes `bench/results/libcint_<date>.json`.
 #
-#     julia --project=QuantumEngine QuantumEngine/bench/libcint_gate.jl drive
+#     julia --project=QuantumEngine/bench QuantumEngine/bench/libcint_gate.jl drive
 #
 # The libcint arm runs in `bench/libcint` (instantiate it first).
 
@@ -100,7 +100,7 @@ function qe_arm(args)
                 end
             end
         end
-        println(json_line((; arm = "qe", case, kernel, reps, min_ns = mn, median_ns = md, check)))
+        println(json_line((; arm = "qe", case, kernel, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), check)))
     end
     return nothing
 end
@@ -213,7 +213,7 @@ function libcint_arm_body(args)
                 check = sum((G3[i, j, A] * ub[i] * ub[j] * ub[n + A])^2 for i in 1:n, j in 1:n, A in 1:na)
             end
         end
-        println(json_line((; arm = "libcint", case, kernel, reps, min_ns = mn, median_ns = md, check, versions)))
+        println(json_line((; arm = "libcint", case, kernel, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), check, versions)))
     end
     return nothing
 end
@@ -248,7 +248,7 @@ function drive(args)
         auxargs = aux === nothing ? String[] : ["--aux", aux]
         ks = join(kernels, ',')
         for a in circshift(["qe", "libcint"], r - 1)
-            project = a == "qe" ? PROJECT_DIR : LIBCINT_PROJECT
+            project = a == "qe" ? BENCH_DIR : LIBCINT_PROJECT
             cmd = `$(julia_cmd(project, 1)) $script $a --case $case --kernels $ks --reps $REPS $auxargs`
             append!(lines[run], json_lines(setenv(cmd, env)))
         end
@@ -263,15 +263,14 @@ function drive(args)
         cq, cl = first(qe)["check"], first(lc)["check"]
         agree = all(l -> abs(l["check"] - cq) <= TOL_CHECK * abs(cq), qe) &&
             all(l -> abs(l["check"] - cq) <= TOL_CHECK * abs(cq), lc)
-        t_qe = minimum(l["min_ns"] for l in qe)
-        t_lc = minimum(l["min_ns"] for l in lc)
+        t_qe = pooled_median(qe)
+        t_lc = pooled_median(lc)
         agree || println(stderr, "guard failure, no verdict for $case $kernel: check qe $cq, libcint $cl")
         push!(
             rows, (
                 case, aux, kernel, threads = 1, t_qe_ns = t_qe, t_libcint_ns = t_lc,
                 speedup = agree ? t_lc / t_qe : nothing,
-                median_qe_ns = sorted_median(sort!([l["median_ns"]::Int for l in qe])),
-                median_libcint_ns = sorted_median(sort!([l["median_ns"]::Int for l in lc])),
+                min_qe_ns = minimum(l["min_ns"] for l in qe), min_libcint_ns = minimum(l["min_ns"] for l in lc),
                 check_qe = cq, check_libcint = cl, guard = agree ? "agree" : "failed",
             ),
         )
@@ -286,7 +285,7 @@ function drive(args)
             julia = meta.julia, cpu = meta.cpu, blas = meta.blas, commit = env["QUANTUMENGINE_COMMIT"],
             gaussianbasis = versions["GaussianBasis"], libcint_jll = versions["libcint_jll"],
             basis = "6-31g", aux = AUXNAME, rounds = ROUNDS, reps = REPS, threads = 1, tol_check = TOL_CHECK,
-            statistic = "min over rounds of each arm's min_ns; speed-up = t_libcint / t_QE", rows,
+            statistic = "median of each arm's per-call times pooled over rounds (Chairmarks); speed-up = t_libcint / t_QE", rows,
         )
     )
     return println(stderr, "wrote ", path)

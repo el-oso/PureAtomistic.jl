@@ -1,7 +1,7 @@
 # Helpers shared by the benchmark scripts of this directory: the cases, the core-Hamiltonian
-# guess, timing, the run metadata, child processes, and JSON lines out and in. Each script is run
-# with `--project=QuantumEngine` (`libcint_gate.jl`'s libcint arm with `--project=bench/libcint`,
-# which also holds QuantumEngine).
+# guess, timing (Chairmarks), the run metadata, child processes, and JSON lines out and in. Each
+# script is run with `--project=QuantumEngine/bench` (`libcint_gate.jl`'s libcint arm with
+# `--project=QuantumEngine/bench/libcint`); both environments hold QuantumEngine and Chairmarks.
 
 using QuantumEngine
 using QuantumEngine.IO: read_xyz, parse_json_value, JSONValue, JSONNull, JSONBool, JSONInt, JSONBigInt,
@@ -9,6 +9,7 @@ using QuantumEngine.IO: read_xyz, parse_json_value, JSONValue, JSONNull, JSONBoo
 using QuantumEngine.Integrals: OneElectronWorkspace, overlap!, kinetic!, nuclear_attraction!, schwarz_bounds, eri_shell_quartet!
 using QuantumEngine.Basis: ncart
 using LinearAlgebra: BLAS, Symmetric, eigen
+using Chairmarks: @be
 
 const BENCH_DIR = @__DIR__
 const CASES_DIR = joinpath(BENCH_DIR, "oracle_cases")
@@ -52,7 +53,7 @@ function core_guess(bs, mol, nocc::Int)
     1 <= nocc < bs.nao || throw(ArgumentError("bench: nocc = $nocc needs 1 ≤ nocc < nao = $(bs.nao)"))
     Cocc = F.vectors[:, 1:nocc]
     P = 2 .* (Cocc * Cocc')
-    return (; P, Cocc, S, H, gap = F.values[nocc + 1] - F.values[nocc])
+    return (; P, Cocc, C = F.vectors, S, H, gap = F.values[nocc + 1] - F.values[nocc])
 end
 
 """
@@ -68,19 +69,27 @@ function sorted_median(v::AbstractVector{<:Integer})
 end
 
 """
+    pooled_median(lines) -> Int
+
+The median of the per-call times (`samples_ns`) of every JSON line in `lines`, pooled.
+"""
+pooled_median(lines) = sorted_median(sort!(reduce(vcat, (Int.(l["samples_ns"]) for l in lines))))
+
+# The per-call times of the last `time_calls`, in call order.
+const LAST_SAMPLES = Int[]
+
+"""
     time_calls(f, reps) -> (min_ns, median_ns)
 
-One untimed warm-up call of `f()`, then `reps` calls each timed alone with `time_ns`.
+Chairmarks' `@be` with one evaluation per sample: a warm-up call of `f()`, then `reps` calls each
+timed alone. The per-call times, in call order, are left in `LAST_SAMPLES`.
 """
 function time_calls(f, reps::Int)
     reps >= 1 || throw(ArgumentError("bench: reps must be ≥ 1, got $reps"))
-    f()
-    ns = Vector{Int}(undef, reps)
-    for r in eachindex(ns)
-        t0 = time_ns()
-        f()
-        ns[r] = Int(time_ns() - t0)
-    end
+    b = @be f() evals = 1 samples = reps seconds = Inf
+    length(b.samples) == reps || error("bench: Chairmarks took $(length(b.samples)) samples, not $reps")
+    ns = [round(Int, s.time * 1.0e9) for s in b.samples]
+    copy!(LAST_SAMPLES, ns)
     sort!(ns)
     return first(ns), sorted_median(ns)
 end
