@@ -269,3 +269,19 @@ file = "src/integrals/mo.jl"
 find = 'out[r, s, p, q] = Z[r, s]'
 replace = 'out[r, q, p, s] = Z[r, s]'
 expect = "mo: ovov and oovv against the AO sum"
+
+# First-derivative integrals.
+
+[[mutation]]
+name = "derivative-shift-sign"
+file = "src/integrals/derivatives.jl"
+find = '@inline _shift(up, down, l::Int, a2) = a2 * up - l * down'
+replace = '@inline _shift(up, down, l::Int, a2) = a2 * up + l * down'
+expect = "derivatives: one-electron against finite differences"
+
+[[mutation]]
+name = "derivative-skip-operator-term"
+file = "src/integrals/derivatives.jl"
+find = 'op = _has_operator(mol, atom, include_operator_derivative)'
+replace = 'op = false'
+expect = "derivatives: translational invariance"

@@ -76,6 +76,14 @@
             metric_kw(aux) = QuantumEngine.Integrals.two_center(aux; boys = boys!)
             const Ctx64 = RIContext{Float64, MDEngine{Float64, typeof(boys!)}}
             const Ctx32 = RIContext{Float32, MDEngine{Float32, typeof(boys!)}}
+            nuc_grad_kw(d, bs, mol, a, ws, op) = QuantumEngine.Integrals.nuclear_attraction_gradient!(d, bs, mol, a, ws; include_operator_derivative = op)
+            new_gws(eng) = QuantumEngine.Integrals.ERIGradientWorkspace(eng)
+            eri_grad(G, gws, eng, P, exx) = QuantumEngine.Integrals.eri_gradient_contract!(G, gws, eng, P; exx)
+            const Eng32 = MDEngine{Float32, typeof(boys!)}
+            const GWS64 = QuantumEngine.Integrals.ERIGradientWorkspace{Float64, Eng}
+            const GWS32 = QuantumEngine.Integrals.ERIGradientWorkspace{Float32, Eng32}
+            const D64 = NTuple{3, Matrix{Float64}}
+            const D32 = NTuple{3, Matrix{Float32}}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -384,5 +392,26 @@
         QuantumEngine.Integrals.mo_eri_oovv(MDEngine{Float32, typeof(boys!)}, Matrix{Float32}, Matrix{Float32}),
         QuantumEngine.Integrals.ri_mo_tensor(Ctx64, Matrix{Float64}, Matrix{Float64}),
         QuantumEngine.Integrals.ri_mo_tensor(Ctx32, Matrix{Float32}, Matrix{Float32}),
+        # The first derivatives of `Integrals` in Float64 and Float32: the one-electron gradients (the
+        # nuclear one through its default and its keyword call), the ERI gradient workspace and its
+        # contraction with one and two densities, and the RI gradients.
+        QuantumEngine.Integrals.overlap_gradient!(D64, BasisSet{Float64}, Int, WS64),
+        QuantumEngine.Integrals.overlap_gradient!(D32, BasisSet{Float32}, Int, WS32),
+        QuantumEngine.Integrals.kinetic_gradient!(D64, BasisSet{Float64}, Int, WS64),
+        QuantumEngine.Integrals.kinetic_gradient!(D32, BasisSet{Float32}, Int, WS32),
+        QuantumEngine.Integrals.nuclear_attraction_gradient!(D64, BasisSet{Float64}, Mol, Int, WS64),
+        QuantumEngine.Integrals.nuclear_attraction_gradient!(D32, BasisSet{Float32}, Mol, Int, WS32),
+        nuc_grad_kw(D64, BasisSet{Float64}, Mol, Int, WS64, Bool),
+        nuc_grad_kw(D32, BasisSet{Float32}, Mol, Int, WS32, Bool),
+        new_gws(Eng),
+        new_gws(Eng32),
+        eri_grad(Matrix{Float64}, GWS64, Eng, M1, Float64),
+        eri_grad(Matrix{Float64}, GWS64, Eng, M2, Float64),
+        eri_grad(Matrix{Float32}, GWS32, Eng32, Tuple{Matrix{Float32}}, Float64),
+        eri_grad(Matrix{Float32}, GWS32, Eng32, NTuple{2, Matrix{Float32}}, Float64),
+        QuantumEngine.Integrals.ri_three_center_gradient!(Matrix{Float64}, Ctx64, Matrix{Float64}),
+        QuantumEngine.Integrals.ri_three_center_gradient!(Matrix{Float32}, Ctx32, Matrix{Float32}),
+        QuantumEngine.Integrals.ri_two_center_gradient!(Matrix{Float64}, Ctx64, Matrix{Float64}),
+        QuantumEngine.Integrals.ri_two_center_gradient!(Matrix{Float32}, Ctx32, Matrix{Float32}),
     )
 end
