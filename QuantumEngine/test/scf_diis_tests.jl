@@ -220,6 +220,36 @@ end
     @test maximum(abs, extrapolated(floatmin(Float64) / 2^20) - sum(Fs) / 4) <= 8 * 5 * eps() * 4
     @test maximum(maximum(abs, e) for e in es) < 8
     @test extrapolated(2.0^1000) == F1
+    # The range the docstring excludes: the largest scale is 2^997, so the floor term 1e-12 / s²
+    # and the oldest B₁₁ (1e-400 in units of s²) underflow to zero, B is singular, the oldest pair is
+    # dropped at the zero pivot, and the remaining two orthogonal errors give c = (1, 0).
+    d = DIIS{Float64}(2, 6)
+    push!(d, [1.0 0; 0 0], [1.0e-200 0; 0 0])
+    push!(d, [2.0 0; 0 0], [1.0e-200 0; 0 0])
+    push!(d, [3.0 0; 0 0], [0 0; 0 1.0e300])
+    F = zeros(2, 2)
+    @test extrapolate!(F, d) === true
+    @test F == [2.0 0; 0 0]
+    @test length(d) == 2
+end
+
+# An entry representable in the caller's type but not in T is refused like a non-finite one, and
+# nothing is stored, so it cannot reach a later extrapolation.
+@testitem "diis: input that overflows T" begin
+    using QuantumEngine.SCF: DIIS, extrapolate!, reset!
+    using QuantumEngine: NumericalError
+    d = DIIS{Float32}(2, 4)
+    @test_throws NumericalError push!(d, [1.0e300 0; 0 0], [1.0 0; 0 0])
+    @test_throws "push! needs finite F and e" push!(d, [1.0 0; 0 0], [1.0e300 0; 0 0])
+    @test length(d) == 0
+    reset!(d, 0)
+    push!(d, [1.0 0; 0 1], [1.0 0; 0 0])
+    push!(d, [3.0 0; 0 3], [0 0; 1.0 0])
+    Fx = zeros(Float32, 2, 2)
+    @test extrapolate!(Fx, d) === true
+    # Two orthogonal unit errors: c = (½, ½) up to the LU's rounding (κ(K) ≈ 3, class (b):
+    # 8 eps(Float32) · 3 · 3).
+    @test maximum(abs, Fx - Float32[2 0; 0 2]) <= 8 * eps(Float32) * 3 * 3
 end
 
 @testitem "diis: generic indexing" setup = [DIISRef] begin

@@ -501,3 +501,10 @@ file = "src/scf/diis.jl"
 find = 'reg = r * max(abs(B[1, 1]), T(1.0e-12) / sref^2)'
 replace = 'reg = zero(T)'
 expect = "diis: singular B"
+
+[[mutation]]
+name = "scf-diis-finite-in-T"
+file = "src/scf/diis.jl"
+find = 'finite &= isfinite(T(x))'
+replace = 'finite &= isfinite(x)'
+expect = "diis: input that overflows T"

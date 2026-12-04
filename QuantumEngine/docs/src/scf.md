@@ -140,9 +140,12 @@ norm above `20 min_err`. [`extrapolate!`](@ref QuantumEngine.SCF.extrapolate!)`(
 pairs; it solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]` with `B_ij = ⟨e_i, e_j⟩_F` and
 `max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to the diagonal (the oracle's `1e-7` in Float64) by
 partial-pivot LU, and writes `F = Σ c_i F_i` when `Σ|c_i| ≤ 4`. A larger sum, or an exactly zero
-pivot, drops the oldest pair and repeats the solve; the oracle's solver has no zero-pivot test, and
-only the path through the subspace differs there. The errors are stored divided by a power of two
-near their largest entry, so `B` is formed without overflow or underflow at any finite scale.
+pivot, drops the oldest pair and repeats the solve. The oracle's solver (faer's partial-pivot LU)
+has no zero-pivot test; what it returns for an exactly singular matrix has not been checked. The
+errors are stored divided by a power of two near their largest entry and `B` is formed in units of
+the largest one's scale; the `extrapolate!` docstring lists the scales checked and the one range
+(a largest scale above `2^511` with a much smaller oldest error) where the regularization vanishes.
+A pushed `F` or `e` with an entry that is not finite in `T` throws a `NumericalError`.
 [`reset!`](@ref QuantumEngine.SCF.reset!)`(d, keep)` keeps the newest `keep` pairs.
 
 ## API

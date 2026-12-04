@@ -4,7 +4,8 @@
 Pulay's direct inversion in the iterative subspace for `nao × nao` Fock matrices of element type
 `T`, holding at most `subspace` pairs of a Fock matrix and its error. The pairs are kept in a ring:
 column `k` of `F` holds a Fock matrix, column `k` of `E` its error divided by `scale[k]`, the power
-of two at or below its largest magnitude, and `G` the inner products of the scaled errors. `B`,
+of two at or below its largest magnitude (`floatmin(T)` when that magnitude is subnormal, 1 when
+it is zero), and `G` the inner products of the scaled errors. `B`,
 `rhs` and `piv` (`subspace + 1` rows) hold the KKT system of [`extrapolate!`](@ref), `c` its
 coefficients by column and `out` the extrapolated matrix. `push!` adds a pair, `extrapolate!`
 combines them, `reset!` keeps the newest ones and `length` counts them.
@@ -56,7 +57,8 @@ Allocates nothing.
 
 Throws a `DimensionMismatch` when `F` or `e` is not `d.nao × d.nao`, an `ArgumentError` when
 `Base.mightalias` finds either sharing memory with `d.F` or `d.E`, and a `NumericalError` when
-either has a non-finite entry; nothing is stored when it throws.
+either has an entry that is not finite in `T` (an entry above `floatmax(T)` included); nothing is
+stored when it throws.
 """
 Base.push!(d::DIIS, F, e) = _push!(d, F, e)
 
@@ -71,16 +73,18 @@ function _push!(d::DIIS{T}, F::AbstractMatrix, e::AbstractMatrix) where {T}
         throw(ArgumentError("scf: push! needs F and e that do not share memory with the stored pairs"))
     emax, finite = zero(T), true
     for x in e
-        finite &= isfinite(x)
-        emax = max(emax, abs(T(x)))
+        y = T(x)
+        finite &= isfinite(y)
+        emax = max(emax, abs(y))
     end
     for x in F
-        finite &= isfinite(x)
+        finite &= isfinite(T(x))
     end
     finite || throw(NumericalError("push! needs finite F and e"))
-    # The scale is a power of two, so dividing by it is exact. The scaled entries are below 2 in
-    # magnitude, so the inner products of the scaled errors cannot overflow, and a small error is
-    # not driven into underflow by its own size.
+    # The scale is a power of two, so dividing by it is exact except for entries so far below the
+    # largest that their quotient is subnormal (below about `floatmin(T)` times the largest). The scaled
+    # entries are below 2 in magnitude, so the inner products of the scaled errors cannot overflow,
+    # and a small error is not driven into underflow by its own size.
     p = iszero(emax) ? 0 : max(exponent(emax), exponent(floatmin(T)))
     s, sinv = ldexp(one(T), p), ldexp(one(T), -p)
     # The pair the cap drops still counts towards `min_err`, as in the oracle.
@@ -122,9 +126,13 @@ With `m ≥ 2` pairs, oldest first, it solves `[B −1; −1ᵀ 0][c; λ] = [0; 
 with `max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to its diagonal, by partial-pivot LU, and
 writes `F = Σ c_i F_i` and returns `true` when `Σ|c_i| ≤ 4`. Otherwise (`Σ|c_i| > 4`, not a number,
 or an exactly zero pivot) the oldest pair is dropped and the solve repeated; with fewer than two
-pairs it returns `false` and `F` is not written. `B` is formed in units of the largest stored
-error's scale (at least 1), which leaves `c` unchanged and keeps every entry finite. Allocates
-nothing.
+pairs it returns `false` and `F` is not written. Only the stored pairs' Fock matrices enter the
+sum. `B` is formed in units of `s²`, `s` the largest stored error's scale or 1 if that is smaller,
+which in exact arithmetic leaves `c` unchanged. Checked in Float64: errors multiplied by `2^600`
+or `2^1000` give the same `F` as at scale 1, and errors multiplied by `2^-600`, or subnormal, give
+the mean of the stored `F` (the `1e-12` floor dominates `B`). When `s > 2^511` the floor term
+`1e-12 / s²` underflows to zero, so an oldest error small enough that its `B_11` also underflows in
+those units leaves `B` unregularized. Allocates nothing.
 
 Throws a `DimensionMismatch` when `F` is not `d.nao × d.nao` and an `ArgumentError` when
 `Base.mightalias` finds `F` sharing memory with `d.F`, `d.E` or `d.out`.
@@ -166,11 +174,16 @@ function extrapolate!(F::AbstractMatrix, d::DIIS{T}) where {T}
                 sabs += abs(rhs[k])
             end
             if sabs <= 4
-                fill!(d.c, zero(T))
                 for k in 1:m
                     d.c[_slot(d, k)] = rhs[k]
                 end
-                mul!(d.out, d.F, d.c)
+                # The stored pairs occupy at most two runs of ring columns, `first` onward and the
+                # wrapped run from column 1; only those columns enter the sum.
+                j1 = d.first
+                j2 = min(d.subspace, j1 + m - 1)
+                mul!(d.out, view(d.F, :, j1:j2), view(d.c, j1:j2))
+                w = m - (j2 - j1 + 1)
+                w > 0 && mul!(d.out, view(d.F, :, 1:w), view(d.c, 1:w), one(T), one(T))
                 for (x, i) in zip(d.out, eachindex(F))
                     F[i] = x
                 end
