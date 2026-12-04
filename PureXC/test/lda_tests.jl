@@ -414,9 +414,11 @@ end
 end
 
 # A `PW92Correlation` has one number type for its parameters and its thresholds, so a Taylor
-# parameter makes the thresholds Taylor numbers too, and raising a plain density to such a threshold
-# has no method (see #8). The item pins that refusal and its message, restricted and polarized.
-@testitem "PW92 with a Taylor parameter is refused" begin
+# parameter makes the thresholds Taylor numbers too. Restricted, the plain density promotes to the
+# Taylor type, and the energy carries its derivative with respect to the parameter, checked against
+# a 256-bit central difference. Polarized, raising a plain density pair to such a threshold has no
+# method (see #8); the item pins that refusal and its message.
+@testitem "PW92 with a Taylor parameter" begin
     using PureTaylor
     f0 = lda_c_pw()
     A = variable(Val(1), Val(1), Val(1), f0.params[1][1])
@@ -426,8 +428,18 @@ end
     params = (Base.setindex(params[1], A, 1), params[2], params[3])
     t = f0.thresholds
     pw = PureXC.PW92Correlation{S}(params, series(f0.fz20), PureXC.Thresholds{S}(map(series, (t.density, t.sigma, t.zeta, t.sigma_floor))...))
-    @test_throws MethodError energy_density(pw, 0.3)
-    @test_throws r"no method matching Float64\(::(PureTaylor\.)?Taylor\{" energy_density(pw, 0.3)
+    e = energy_density(pw, 0.3)
+    @test e isa S
+    @test e.c[1] == energy_density(f0, 0.3)
+    d = setprecision(BigFloat, 256) do
+        big_pw(a) = PureXC.PW92Correlation{BigFloat}(
+            map(p -> map(BigFloat, p), (Base.setindex(f0.params[1], a, 1), f0.params[2], f0.params[3])),
+            BigFloat(f0.fz20), PureXC.Thresholds{BigFloat}(map(BigFloat, (t.density, t.sigma, t.zeta, t.sigma_floor))...),
+        )
+        a, h = BigFloat(f0.params[1][1]), big"1e-30"
+        (energy_density(big_pw(a + h), BigFloat(0.3)) - energy_density(big_pw(a - h), BigFloat(0.3))) / 2h
+    end
+    @test isapprox(e.c[2], d; rtol = 4 * eps(Float64))
     @test_throws MethodError energy_density(pw, (0.2, 0.1))
     @test_throws r"no method matching _raise\(::Tuple\{Float64, Float64\}, ::(PureTaylor\.)?Taylor\{" energy_density(pw, (0.2, 0.1))
 end
