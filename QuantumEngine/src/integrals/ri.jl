@@ -177,7 +177,9 @@ The density-fitting context of the basis set `bs` and the auxiliary basis set `a
 eigenvectors `metric_vectors`; the pseudo-inverse metric `inv_metric` (`1/λ` on the eigenvalues
 above [`RI_J_METRIC_CUTOFF`](@ref), 0 on the others); `Vinvhalf = V^{-1/2}` (`λ^{-1/2}` on the
 eigenvalues above [`RI_INVSQRT_CUTOFF`](@ref)); the [`MDEngine`](@ref) `eng` of `bs`, built with
-`boys` and `deriv_order`; its three-center [`ERIWorkspace`](@ref)s; and scratch.
+`boys` and `deriv_order`; its three-center [`ERIWorkspace`](@ref)s; scratch; and, with
+`deriv_order = 1`, the derivative scratch of [`ri_three_center_gradient!`](@ref) and
+[`ri_two_center_gradient!`](@ref).
 
 The context is in core (`in_core = true`) when the packed three-center tensor fits,
 `npairs · naux · sizeof(T) ≤ memory_limit_bytes` with `npairs = nao(nao + 1)/2`: `B` then holds
@@ -236,10 +238,11 @@ mutable struct RIContext{T <: AbstractFloat, E <: MDEngine{T}} <: AbstractRICont
     const Y::Matrix{T}
     const M::Matrix{T}
     const Kbuf::Matrix{T}
+    const dscratch::_DerivScratch{T}
     const workers::Union{Nothing, ChunkWorkers{_RIJob{T, E}}}
     @atomic busy::Bool
-    RIContext{T, E}(aux, metric_values, metric_vectors, inv_metric, Vinvhalf, B, in_core, eng, max_occupied, nworkers, eris, S, Jacc, Pp, gamma, d, t, C, X, Y, M, Kbuf, workers, busy) where {T, E} =
-        new{T, E}(aux, metric_values, metric_vectors, inv_metric, Vinvhalf, B, in_core, eng, max_occupied, nworkers, eris, S, Jacc, Pp, gamma, d, t, C, X, Y, M, Kbuf, workers, busy)
+    RIContext{T, E}(aux, metric_values, metric_vectors, inv_metric, Vinvhalf, B, in_core, eng, max_occupied, nworkers, eris, S, Jacc, Pp, gamma, d, t, C, X, Y, M, Kbuf, dscratch, workers, busy) where {T, E} =
+        new{T, E}(aux, metric_values, metric_vectors, inv_metric, Vinvhalf, B, in_core, eng, max_occupied, nworkers, eris, S, Jacc, Pp, gamma, d, t, C, X, Y, M, Kbuf, dscratch, workers, busy)
 end
 
 function RIContext(
@@ -268,7 +271,8 @@ function RIContext(
     ctx = RIContext{T, E}(
         aux, λ, U, inv_metric, Vinvhalf, B, in_core, eng, max_occupied, w, eris, S, Jacc, zeros(T, np),
         zeros(T, naux), zeros(T, naux), zeros(T, naux), zeros(T, nao, max_occupied),
-        zeros(T, nao, naux, max_occupied), zeros(T, nao, naux), M, zeros(T, nao, nao), workers, false,
+        zeros(T, nao, naux, max_occupied), zeros(T, nao, naux), M, zeros(T, nao, nao), _ri_deriv_scratch(T, bs, aux, deriv_order), workers,
+        false,
     )
     # The in-core B, on a pool of `w` chunks that stops before the constructor returns.
     if in_core
@@ -285,6 +289,21 @@ function RIContext(
         end
     end
     return ctx
+end
+
+# The derivative scratch of the gradients `ri_three_center_gradient!` and `ri_two_center_gradient!`
+# for a context of derivative order `d`: none (sized for `l = 0`) for `d = 0`; for `d = 1`, Hermite
+# Coulomb tables to `max(2l + l_aux, 2 l_aux) + 1` and slots to `max(2l, l_aux) + 1`, with `l` and
+# `l_aux` the largest angular momenta of the two sets, and the ket blocks of the largest auxiliary
+# shell.
+function _ri_deriv_scratch(::Type{T}, bs::BasisSet{T}, aux::BasisSet{T}, d::Int) where {T}
+    d == 0 && return _deriv_scratch(T, 0, 0, 0, 0)
+    l, lx = _lmax(bs), _lmax(aux)
+    nket = 0
+    for s in aux.shells
+        nket = max(nket, _hermite_level(s.l + 1) * ncart(s.l) * length(s.exponents))
+    end
+    return _deriv_scratch(T, max(2l + lx, 2lx) + 1, max(l, lx), max(2l, lx) + 1, nket)
 end
 
 _ri_job(ctx::RIContext{T, E}, nocc::Int) where {T, E} = _RIJob{T, E}(

@@ -899,6 +899,48 @@ function run_workload()
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # The first derivatives: the one-electron gradients on a serial and, with two default threads, a
+        # threaded workspace, with and without the operator term; the ERI gradient workspace and its
+        # contraction with one and two densities; the RI gradients; and their errors: an engine and a
+        # context of derivative order 0, an atom outside the molecule, another engine, and a G, a Γ and
+        # a Γ2 of the wrong size.
+        nd = bsd.nao
+        wsd = Integrals.OneElectronWorkspace(bsd)
+        dX = (zeros(T, nd, nd), zeros(T, nd, nd), zeros(T, nd, nd))
+        Integrals.overlap_gradient!(dX, bsd, 1, wsd)
+        Integrals.kinetic_gradient!(dX, bsd, 2, wsd)
+        Integrals.nuclear_attraction_gradient!(dX, bsd, water, 1, wsd)
+        Integrals.nuclear_attraction_gradient!(dX, bsd, water, 2, wsd; include_operator_derivative = false)
+        if Threads.nthreads(:default) >= 2
+            wst = Integrals.OneElectronWorkspace(bsd; nworkers = 2)
+            Integrals.overlap_gradient!(dX, bsd, 1, wst)
+            Integrals.kinetic_gradient!(dX, bsd, 1, wst)
+            Integrals.nuclear_attraction_gradient!(dX, bsd, water, 1, wst)
+            close(wst)
+        end
+        engg = Integrals.MDEngine(bsd; deriv_order = 1)
+        gws = Integrals.ERIGradientWorkspace(engg)
+        G = zeros(T, 3, 3)
+        Pd = fill(T(0.01), nd, nd)
+        Integrals.eri_gradient_contract!(G, gws, engg, (Pd,); exx = 0.25)
+        Integrals.eri_gradient_contract!(G, gws, engg, (Pd, Pd); exx = 1)
+        rig = Integrals.RIContext(bs, aux; deriv_order = 1)
+        Integrals.ri_three_center_gradient!(G, rig, fill(T(0.01), np, aux.nao))
+        Integrals.ri_two_center_gradient!(G, rig, fill(T(0.01), aux.nao, aux.nao))
+        for f in (
+                () -> Integrals.ERIGradientWorkspace(eng), () -> Integrals.ri_two_center_gradient!(G, ric, zeros(T, 1, 1)),
+                () -> Integrals.nuclear_attraction_gradient!(dX, bsd, water, 4, wsd), () -> Integrals.overlap_gradient!(dX, bsd, 0, wsd),
+                () -> Integrals.eri_gradient_contract!(G, gws, engd, (Pd,); exx = 0),
+                () -> Integrals.eri_gradient_contract!(zeros(T, 1, 3), gws, engg, (Pd,); exx = 0),
+                () -> Integrals.ri_three_center_gradient!(G, rig, zeros(T, 1, 1)), () -> Integrals.ri_two_center_gradient!(G, rig, zeros(T, 1, 1)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        close(rig)
         close(ric)
         close(rid)
     end
