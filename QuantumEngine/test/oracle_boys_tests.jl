@@ -151,3 +151,156 @@ end
         @test all(isfinite, (rJ, rK, rJ_fixed, rK_fixed, gap0, gap1))
     end
 end
+
+# The call-site forms against the algorithm itself: a single order is `oracle_boys!` run with
+# `nmax = m` (`==`, the same operations), and the ERI form picks `boys0`, single orders or one table
+# by the total angular momentum. `boys0` is `1 − t/3` below 1e-10, unlike the table's `1`.
+@testitem "oracle boys: call-site forms" setup = [OracleBoys] begin
+    using .OracleBoys: oracle_boys!, oracle_boys_order, oracle_boys_per_order!, oracle_boys0, oracle_boys_eri!
+    using QuantumEngine.Integrals.Special: erf
+    ts = (0.0, 1.0e-12, 9.99e-11, 1.0e-10, 1.0e-4, 0.5, 3.0, 14.9, 15.0, 15.1, 27.3, 59.9, 60.0, 60.1, 200.0)
+    for t in ts, m in 0:20
+        @test oracle_boys_order(m, t) === oracle_boys!(zeros(m + 1), m, t)[m + 1]
+    end
+    for t in ts, nmax in 0:8
+        F = oracle_boys_per_order!(fill(NaN, nmax + 2), nmax, t)
+        @test F[1:(nmax + 1)] == [oracle_boys_order(m, t) for m in 0:nmax] && isnan(F[nmax + 2])
+        E = oracle_boys_eri!(fill(NaN, nmax + 1), nmax, t)
+        if nmax == 0
+            @test E == [oracle_boys0(t)]
+        elseif nmax == 1
+            @test E == [oracle_boys_order(0, t), oracle_boys_order(1, t)]
+        else
+            @test E == oracle_boys!(zeros(nmax + 1), nmax, t)
+        end
+    end
+    @test oracle_boys0(1.0e-12) == 1.0 - 1.0e-12 / 3.0 && oracle_boys0(0.0) == 1.0
+    @test oracle_boys0(1.0e-12) != oracle_boys!(zeros(1), 0, 1.0e-12)[1]
+    @test oracle_boys0(2.0) == 0.5 * sqrt(π / 2.0) * erf(sqrt(2.0))
+    # A per-order value differs from the table's where the downward start depends on nmax.
+    @test oracle_boys_per_order!(zeros(9), 8, 27.3) != oracle_boys!(zeros(9), 8, 27.3)
+    @test_throws ArgumentError oracle_boys_order(-1, 1.0)
+    @test_throws ArgumentError oracle_boys_eri!(zeros(2), 1, -1.0)
+    @test_throws DimensionMismatch oracle_boys_per_order!(zeros(2), 2, 1.0)
+    @test_throws DimensionMismatch oracle_boys_eri!(zeros(1), 1, 1.0)
+end
+
+@testmodule DenseHF begin
+    using QuantumEngine
+    using QuantumEngine.Integrals: OneElectronWorkspace, overlap!, kinetic!, nuclear_attraction!, MDEngine,
+        IntegralThresholds, eri_shell_quartet!
+    using QuantumEngine.Basis: ncart
+    using LinearAlgebra: Symmetric, Diagonal, eigen, dot, tr
+
+    export dense_integrals, dense_uhf
+
+    """
+        dense_integrals(mol, basis, boys, boys_eri) -> (S, H, G, Vnn)
+
+    S, the core Hamiltonian H (`boys` in the nuclear attraction) and the full ERI tensor G
+    (`boys_eri`, every screen off), and the nuclear repulsion.
+    """
+    function dense_integrals(mol, basis, boys, boys_eri)
+        bs = build_basis(mol, basis)
+        n = bs.nao
+        ow = OneElectronWorkspace(bs; boys)
+        S, H, V = zeros(n, n), zeros(n, n), zeros(n, n)
+        overlap!(S, bs, ow)
+        kinetic!(H, bs, ow)
+        nuclear_attraction!(V, bs, mol, ow)
+        H .+= V
+        th = IntegralThresholds{Float64}(
+            schwarz = 0.0, density = 0.0, primitive = 0.0, prefactor = 0.0, exponent_cut = floatmax(Float64),
+        )
+        eng = MDEngine(bs; thresholds = th, boys = boys_eri)
+        ws = eng.workspaces[1]
+        sh = bs.shells
+        G = zeros(n, n, n, n)
+        for a in eachindex(sh), b in eachindex(sh), c in eachindex(sh), d in eachindex(sh)
+            buf = zeros(ncart(sh[a].l), ncart(sh[b].l), ncart(sh[c].l), ncart(sh[d].l))
+            eri_shell_quartet!(buf, ws, eng, a, b, c, d)
+            o = (sh[a].ao_offset, sh[b].ao_offset, sh[c].ao_offset, sh[d].ao_offset)
+            for I in CartesianIndices(buf)
+                G[o[1] + I[1], o[2] + I[2], o[3] + I[3], o[4] + I[4]] = buf[I]
+            end
+        end
+        return S, H, G, nuclear_repulsion(mol)
+    end
+
+    function _jk(G, P)
+        n = size(P, 1)
+        J, K = zeros(n, n), zeros(n, n)
+        for s in 1:n, l in 1:n, ν in 1:n, μ in 1:n
+            J[μ, ν] += G[μ, ν, l, s] * P[l, s]
+            K[μ, ν] += G[μ, l, ν, s] * P[l, s]
+        end
+        return J, K
+    end
+
+    """
+        dense_uhf(S, H, G, Vnn, na, nb) -> E
+
+    The converged UHF energy (RHF when `na == nb`): the core guess for both spins with β column 1
+    times 0.99 when `na ≠ nb`, Löwdin orthogonalization, Pulay DIIS on 8 pairs, stopped at
+    |ΔE| < 1e-13 and max|ΔP| < 1e-11; the energy is recomputed at the final densities.
+    """
+    function dense_uhf(S, H, G, Vnn, na, nb)
+        λ, U = eigen(Symmetric(S))
+        X = U * Diagonal(1 ./ sqrt.(λ)) * U'
+        solve(F) = X * eigen(Symmetric(X' * F * X)).vectors
+        C = solve(H)
+        Cb = copy(C)
+        na != nb && (Cb[:, 1] .*= 0.99)
+        dens(C, k) = C[:, 1:k] * C[:, 1:k]'
+        Pa, Pb = dens(C, na), dens(Cb, nb)
+        Fs, Es = Vector{Matrix{Float64}}[], Vector{Float64}[]
+        Eold = 0.0
+        for _ in 1:300
+            J, _ = _jk(G, Pa + Pb)
+            _, Ka = _jk(G, Pa)
+            _, Kb = _jk(G, Pb)
+            Fa, Fb = H + J - Ka, H + J - Kb
+            E = 0.5 * (dot(H + Fa, Pa) + dot(H + Fb, Pb)) + Vnn
+            push!(Fs, [Fa, Fb])
+            push!(Es, vcat(vec(X' * (Fa * Pa * S - S * Pa * Fa) * X), vec(X' * (Fb * Pb * S - S * Pb * Fb) * X)))
+            length(Fs) > 8 && (popfirst!(Fs); popfirst!(Es))
+            m = length(Fs)
+            if m >= 2
+                B = zeros(m + 1, m + 1)
+                for i in 1:m, j in 1:m
+                    B[i, j] = dot(Es[i], Es[j])
+                end
+                B[m + 1, 1:m] .= -1
+                B[1:m, m + 1] .= -1
+                c = B \ [zeros(m); -1.0]
+                Fa = sum(c[i] * Fs[i][1] for i in 1:m)
+                Fb = sum(c[i] * Fs[i][2] for i in 1:m)
+            end
+            Pa2, Pb2 = dens(solve(Fa), na), dens(solve(Fb), nb)
+            dP = max(maximum(abs, Pa2 - Pa), maximum(abs, Pb2 - Pb))
+            dE, Eold = E - Eold, E
+            Pa, Pb = Pa2, Pb2
+            abs(dE) < 1.0e-13 && dP < 1.0e-11 && break
+        end
+        J, _ = _jk(G, Pa + Pb)
+        _, Ka = _jk(G, Pa)
+        _, Kb = _jk(G, Pb)
+        return 0.5 * (dot(H + H + J - Ka, Pa) + dot(H + H + J - Kb, Pb)) + Vnn
+    end
+end
+
+# The energy change from the oracle's Boys algorithm at its call sites, against `boys!`, in dense
+# SCFs with every screen off: water RHF/6-31G −6.60e-9 Ha (test/reference/fermi/GAP.md, "Integrals:
+# the cause") and O2 UHF/6-31G +1.219e-9 Ha (both converged to |ΔE| < 1e-13; the stated digits are
+# the bound). Run time about 10 s, compilation included.
+@testitem "oracle boys: call-site energies" setup = [OracleBoys, DenseHF, Fixtures] begin
+    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+    using .DenseHF: dense_integrals, dense_uhf
+    using QuantumEngine.Integrals: boys!
+    energy(mol, boys, boys_eri) = dense_uhf(dense_integrals(mol, "6-31g", boys, boys_eri)..., nalpha(mol), nbeta(mol))
+    for (mol, expected, digits) in ((Fixtures.water(), -6.6e-9, 0.005e-9), (Fixtures.o2_triplet(), 1.219e-9, 0.0005e-9))
+        d = energy(mol, oracle_boys_per_order!, oracle_boys_eri!) - energy(mol, boys!, boys!)
+        println("oracle boys: call-site energy change $(d) Ha, stated $(expected)")
+        @test abs(d - expected) <= digits
+    end
+end
