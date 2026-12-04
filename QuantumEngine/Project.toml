@@ -19,7 +19,7 @@ PureTaylor = {path = "../PureTaylor"}
 LinearAlgebra = "1.13"
 Parsers = "3"
 Printf = "1.11"
-PureTaylor = "0.1"
+PureTaylor = "0.2"
 StaticArrays = "1.9"
 StrictMode = "0.5.25"
 TypeContracts = "0.14.7"
