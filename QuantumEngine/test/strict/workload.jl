@@ -5,6 +5,7 @@
 using QuantumEngine
 using QuantumEngine.Errors: @msg
 using StaticArrays: SVector
+using PureTaylor: Taylor
 
 # Every error type and `InputWarning`, each built from a plain message and from an interpolated one,
 # rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
@@ -23,7 +24,7 @@ using StaticArrays: SVector
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
 # in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
-# transforms, in Float64 and Float32.
+# transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -939,6 +940,45 @@ function run_workload()
             catch e
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
+        end
+        # The second derivatives in Float64: the hessian workspace and its three forms, the nuclear one
+        # on one atom and across two (in both orders), with and without the operator term; the
+        # convenience forms; their errors; and the shell-quartet ERIs of an engine whose basis set has
+        # centers that are second-order Taylor numbers in the coordinates of atoms 1 and 2.
+        if T === Float64
+            hw = Integrals.HessianWorkspace(bsd)
+            d2 = ntuple(_ -> zeros(T, nd, nd), 9)
+            Integrals.overlap_hessian!(d2, bsd, 1, 2, hw)
+            Integrals.kinetic_hessian!(d2, bsd, 2, 2, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 1, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 2, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 3, 1, hw; include_operator_derivative = false)
+            Integrals.overlap_hessian(bs, 1, 2)
+            Integrals.kinetic_hessian(bs, 1, 1)
+            Integrals.nuclear_attraction_hessian(bs, water, 2, 3)
+            Integrals.nuclear_attraction_hessian(bs, water, 2, 2; include_operator_derivative = false)
+            for f in (
+                    () -> Integrals.overlap_hessian!(d2, bsd, 0, 1, hw), () -> Integrals.kinetic_hessian!(d2, bs, 1, 1, hw),
+                    () -> Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 4, hw),
+                    () -> Integrals.boys!(zeros(Taylor{1, 2, 1, T, 3}, 1), 22, Taylor{1, 2, 1, T, 3}((T(1), T(1), T(0)))),
+                )
+                try
+                    f()
+                catch e
+                    e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                end
+            end
+            S6 = Taylor{6, 2, 63, T, 28}
+            seed(x, a, k) = S6(ntuple(j -> j == 1 ? x : (a <= 2 && j == 1 + 3(a - 1) + k ? one(T) : zero(T)), 28))
+            tshells = [
+                QuantumEngine.Basis.Shell{S6}(
+                    SVector{3, S6}(ntuple(k -> seed(s.center[k], s.atom, k), 3)), s.atom, s.l, S6.(s.exponents),
+                    S6.(s.coefficients), s.ao_offset
+                ) for s in bs.shells
+            ]
+            eng6 = Integrals.MDEngine(QuantumEngine.Basis.BasisSet(tshells, bs.nao, bs.name))
+            Integrals.eri_shell_quartet!(zeros(S6, 3, 1, 3, 1), eng6.workspaces[1], eng6, 3, 1, 3, 1)
+            Integrals.eri_shell_quartet!(zeros(S6, 1, 1, 1, 1), eng6.workspaces[1], eng6, 1, 6, 2, 8)
         end
         close(rig)
         close(ric)

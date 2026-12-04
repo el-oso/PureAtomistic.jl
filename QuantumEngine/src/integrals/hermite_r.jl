@@ -29,7 +29,7 @@ hermite_R_length(L::Int) = (L + 1) * (L + 2) * (L + 3) * (L + 4) ÷ 24
 
 """
     hermite_R!(R::AbstractVector{T}, F::AbstractVector{T}, L::Int, p::T, PC::SVector{3,T},
-               boys = boys!) where {T<:AbstractFloat} -> R
+               boys = boys!) where {T<:Real} -> R
 
 Write the Hermite Coulomb integrals `R^0_{tuv}(p, PC)` for `t + u + v ≤ L` into
 `R[hermite_index(t, u, v)]`, and return `R`. With `PC = (X, Y, Z)`,
@@ -49,7 +49,7 @@ past slot `binomial(L + 3, 3)` hold the higher orders and are scratch.
 """
 function hermite_R!(
         R::AbstractVector{T}, F::AbstractVector{T}, L::Int, p::T, PC::SVector{3, T}, boys::B = boys!
-    ) where {T <: AbstractFloat, B}
+    ) where {T <: Real, B}
     Base.require_one_based_indexing(R, F)
     L >= 0 || throw(ArgumentError(@msg("integrals: Hermite order L = $(L) is negative")))
     L <= BOYS_M_MAX ||

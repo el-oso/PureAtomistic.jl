@@ -5,6 +5,7 @@ InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 OffsetArrays = "6fe1bfb0-de20-5000-8ca7-80f57d26f881"
 Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
 QuantumEngine = "5d0a10cf-6393-458b-a3a8-70ec4cff3756"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
@@ -19,6 +20,7 @@ TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [sources]
+PureTaylor = {path = "../../PureTaylor"}
 QuantumEngine = {path = ".."}
 
 [compat]
@@ -27,6 +29,7 @@ ExplicitImports = "1.15"
 InteractiveUtils = "1"
 LinearAlgebra = "1"
 OffsetArrays = "1"
+PureTaylor = "0.1"
 SHA = "1"
 StaticArrays = "1.9"
 StrictMode = "0.5.25"
