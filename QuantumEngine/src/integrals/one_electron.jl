@@ -16,7 +16,7 @@ end
 const _NO_MOLECULE = Molecule(Atom{Float64}[])
 
 """
-    OneElectronWorkspace{T<:AbstractFloat,F}
+    OneElectronWorkspace{T<:Real,F}
     OneElectronWorkspace(bs::BasisSet{T}; boys = boys!, nworkers::Int = 1,
                          memory_limit_bytes::Int = 2^31) -> OneElectronWorkspace{T,typeof(boys)}
 
@@ -47,7 +47,7 @@ threaded workspace whose buffers need more than `memory_limit_bytes`, and for `n
 `Threads.nthreads(:default)`, checked in that order, and when the open threaded workspaces keep
 the threads the workers need.
 """
-mutable struct OneElectronWorkspace{T <: AbstractFloat, F}
+mutable struct OneElectronWorkspace{T <: Real, F}
     const lmax::Int
     const E::Vector{Array{T, 3}}
     const R::Vector{T}

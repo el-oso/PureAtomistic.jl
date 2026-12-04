@@ -3,7 +3,7 @@
 
 """
     hermite_E!(E::AbstractArray{T,3}, la::Int, lb::Int, a::T, b::T, XAB::T,
-               E00::T = exp(-a * b / (a + b) * XAB^2)) where {T<:AbstractFloat} -> E
+               E00::T = exp(-a * b / (a + b) * XAB^2)) where {T<:Real} -> E
 
 Write the Hermite expansion coefficients of one Cartesian axis into `E`, and return `E`:
 `E[i+1, j+1, t+1] = E_t^{ij}` for `0 ≤ i ≤ la`, `0 ≤ j ≤ lb` and `0 ≤ t ≤ i + j`, with every
@@ -25,7 +25,7 @@ The recursion starts from `E_0^{00} = E00` and runs
 """
 function hermite_E!(
         E::AbstractArray{T, 3}, la::Int, lb::Int, a::T, b::T, XAB::T, E00::T = exp(-a * b / (a + b) * XAB^2)
-    ) where {T <: AbstractFloat}
+    ) where {T <: Real}
     Base.require_one_based_indexing(E)
     (la >= 0 && lb >= 0) ||
         throw(ArgumentError(@msg("integrals: hermite_E! needs la, lb ≥ 0, got $(la) and $(lb)")))

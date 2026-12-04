@@ -7,7 +7,7 @@ The position of the shell pair `(i, j)`, `i ≥ j`, in the order of `shell_pairs
 pair_index(i::Int, j::Int) = i * (i - 1) ÷ 2 + j
 
 """
-    ShellPairData{T<:AbstractFloat}
+    ShellPairData{T<:Real}
     ShellPairData(bs::BasisSet{T}; deriv_order::Int = 0) -> ShellPairData{T}
 
 The data of every primitive pair of the shell pairs `(i, j)`, `i ≥ j`, of `bs`, in the order of
@@ -39,7 +39,7 @@ by the ERI engine.
 Throws an `ArgumentError` for a shell with `l > 5` (checked first) and for a `deriv_order` other
 than 0 or 1.
 """
-struct ShellPairData{T <: AbstractFloat}
+struct ShellPairData{T <: Real}
     zeta::Vector{T}
     P::Vector{SVector{3, T}}
     Kab::Vector{T}
@@ -52,7 +52,7 @@ struct ShellPairData{T <: AbstractFloat}
     deriv_order::Int
 end
 
-function ShellPairData(bs::BasisSet{T}; deriv_order::Int = 0) where {T <: AbstractFloat}
+function ShellPairData(bs::BasisSet{T}; deriv_order::Int = 0) where {T <: Real}
     for s in bs.shells
         s.l <= 5 || throw(ArgumentError(@msg("integrals: l = $(s.l) is above the supported l ≤ 5")))
     end
