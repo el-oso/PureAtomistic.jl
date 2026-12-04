@@ -522,3 +522,10 @@ file = "src/scf/fock.jl"
 find = 'J1[i, j] = J1[i, j] + J2[i, j]'
 replace = 'J1[i, j] = J1[i, j]'
 expect = "fock: unrestricted"
+
+[[mutation]]
+name = "scf-fock-density-alias"
+file = "src/scf/fock.jl"
+find = 'Base.mightalias(P[σ], b.P[3 - σ]) &&'
+replace = 'false &&'
+expect = "fock: errors"

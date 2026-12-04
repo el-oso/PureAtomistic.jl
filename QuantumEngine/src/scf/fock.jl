@@ -217,9 +217,10 @@ Every other field is zero; the caller adds the one-electron, entropy and nuclear
 `occ` are not read by the Hartree–Fock builder. Allocates nothing.
 
 Throws an `ArgumentError` for other than one or two densities, or when `Base.mightalias` finds an
-`F` sharing memory with the builder's matrices or with the other `F`; a `DimensionMismatch` when an
-`F` or `P` is not `nao × nao`; and a `NumericalError` when a density has an entry that is not
-finite in `T`. Nothing is written when it throws.
+`F` sharing memory with the builder's matrices or with the other `F`, or a density `P[σ]` sharing
+memory with the builder's buffer of the other density; a `DimensionMismatch` when an `F` or `P`
+is not `nao × nao`; and a `NumericalError` when a density has an entry that is not finite in `T`.
+Nothing is written when it throws.
 """
 function fock!(
         F::NTuple{N, AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
@@ -234,6 +235,10 @@ function fock!(
             )
         )
         _shares_memory(F[σ], b) && throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
+        # The densities are copied into `b.P` in order, so a density held in another spin's buffer would
+        # be overwritten before it is read.
+        Base.mightalias(P[σ], b.P[3 - σ]) &&
+            throw(ArgumentError("scf: fock! needs a density that shares no memory with the builder's other density buffer"))
     end
     N == 2 && Base.mightalias(F[1], F[N]) &&
         throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))

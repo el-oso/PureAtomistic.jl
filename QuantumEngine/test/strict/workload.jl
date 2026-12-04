@@ -1210,6 +1210,7 @@ function run_workload()
                     () -> SCFm.fock!((Fa, Fb, Fa), b, (P, P, P), (C, C, C), (occ, occ, occ)),
                     () -> SCFm.fock!((b.H,), b, (P,), (C,), (occ,)),
                     () -> SCFm.fock!((Fa, Fa), b, (P, P), (C, C), (occ, occ)),
+                    () -> SCFm.fock!((Fa, Fb), b, (P, b.P[1]), (C, C), (occ, occ)),
                     () -> SCFm.fock!((Fa,), b, (fill(T(NaN), n, n),), (C,), (occ,)),
                 )
                 try
