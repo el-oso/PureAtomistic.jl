@@ -1,0 +1,189 @@
+"""
+    SCFOptions{T}(; max_iterations = 50, energy_tol = nothing, commutator_tol = nothing,
+                  density_tol = nothing, converge_all = true, diis = :cdiis, diis_subspace = 6,
+                  diis_start = (3, 2), damping = 0, level_shift = 0, auto_stabilize = true,
+                  robust = false, diis_reset_threshold = 0.1, beta_break = 0.99, smearing = :none,
+                  smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false)
+    SCFOptions(; kw...)   # SCFOptions{Float64}
+
+The options of a self-consistent field run in the floating-point type `T`.
+
+- `max_iterations`: the most iterations a run takes (≥ 1).
+- `energy_tol`, `commutator_tol`, `density_tol`: the convergence thresholds on `|ΔE|` (Ha), on
+  `‖FPS − SPF‖` and on `max|ΔP|`, each positive. For `Float64` an omitted one takes its default:
+  `energy_tol = 1e-6`, `commutator_tol = min(100 energy_tol, 1e-5)` and
+  `density_tol = min(10 energy_tol, 1e-5)`, and `auto_tolerances` is `false`. For any other `T`
+  either all three are given, and used as given, or none is: then `auto_tolerances` is `true`,
+  the stored values (zero) are unused, and each effective threshold is `FLOOR_MULTIPLE` times its
+  floor (see [`energy_floor`](@ref)).
+- `converge_all`: a run converges when all three criteria hold.
+- `diis`: `:cdiis` or `:none`; `:ediis` and `:adiis` are accepted here and refused when a run starts.
+- `diis_subspace` (≥ 2): the most Fock matrices DIIS keeps; `diis_start`: the first iteration at
+  which DIIS extrapolates, for a restricted and an unrestricted reference (each ≥ 0).
+- `damping` in `[0, 1)`: the weight of the previous Fock matrix; `level_shift` (≥ 0, Ha): the
+  shift of the virtual orbitals.
+- `auto_stabilize`, `robust`: the stabilizer and the robust start.
+- `diis_reset_threshold` (> 0): the energy rise that resets DIIS.
+- `beta_break`: the β column-0 scaling of the core guess of an unrestricted reference; 1 disables it.
+- `smearing`: `:none`, `:fermi_dirac` or `:gaussian`; `smearing_width` (Ha, ≥ 0, and > 0 when
+  `smearing` is not `:none`): `k_B T` for Fermi–Dirac, σ for Gaussian.
+- `nworkers` (≥ 1): the workers of every pool a run opens; `memory_limit_bytes` (≥ 0): the limit of
+  each in-memory store.
+- `lenient`: a nearly linearly dependent basis is a logged warning instead of an error.
+
+An invalid value throws an `ArgumentError` whose message starts with `scf:`.
+"""
+struct SCFOptions{T <: AbstractFloat}
+    max_iterations::Int
+    energy_tol::T
+    commutator_tol::T
+    density_tol::T
+    auto_tolerances::Bool
+    converge_all::Bool
+    diis::Symbol
+    diis_subspace::Int
+    diis_start::NTuple{2, Int}
+    damping::T
+    level_shift::T
+    auto_stabilize::Bool
+    robust::Bool
+    diis_reset_threshold::T
+    beta_break::T
+    smearing::Symbol
+    smearing_width::T
+    nworkers::Int
+    memory_limit_bytes::Int
+    lenient::Bool
+    function SCFOptions{T}(
+            max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
+            diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
+            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient,
+        ) where {T <: AbstractFloat}
+        o = new(
+            max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
+            diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
+            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient,
+        )
+        _validate(o)
+        return o
+    end
+end
+
+SCFOptions(; kw...) = SCFOptions{Float64}(; kw...)
+
+function SCFOptions{T}(;
+        max_iterations = 50, energy_tol = nothing, commutator_tol = nothing, density_tol = nothing,
+        converge_all = true, diis = :cdiis, diis_subspace = 6, diis_start = (3, 2), damping = 0,
+        level_shift = 0, auto_stabilize = true, robust = false, diis_reset_threshold = 0.1,
+        beta_break = 0.99, smearing = :none, smearing_width = 0, nworkers = 1,
+        memory_limit_bytes = 512_000_000, lenient = false,
+    ) where {T <: AbstractFloat}
+    e, c, d, auto = _tolerances(T, energy_tol, commutator_tol, density_tol)
+    return SCFOptions{T}(
+        max_iterations, e, c, d, auto, converge_all, diis, diis_subspace, diis_start, damping,
+        level_shift, auto_stabilize, robust, diis_reset_threshold, beta_break, smearing,
+        smearing_width, nworkers, memory_limit_bytes, lenient,
+    )
+end
+
+# The three thresholds and `auto_tolerances` from the given ones (`nothing` when omitted). The
+# Float64 defaults `min(100 e, 1e-5)` and `min(10 e, 1e-5)` compare `e` with the cap divided by the
+# factor: the product `10 * 1e-6` rounds to 9.999999999999999e-6, below the cap, so the default
+# `e = 1e-6` would not give `density_tol = 1e-5`.
+function _tolerances(::Type{T}, e, c, d) where {T <: AbstractFloat}
+    if T === Float64
+        ev = e === nothing ? 1.0e-6 : Float64(e)
+        cv = c === nothing ? (ev >= 1.0e-7 ? 1.0e-5 : 100 * ev) : Float64(c)
+        dv = d === nothing ? (ev >= 1.0e-6 ? 1.0e-5 : 10 * ev) : Float64(d)
+        return (T(ev), T(cv), T(dv), false)
+    end
+    e === nothing && c === nothing && d === nothing && return (zero(T), zero(T), zero(T), true)
+    (e === nothing || c === nothing || d === nothing) &&
+        throw(ArgumentError(@msg("scf: give all three tolerances or none for $(nameof(T))")))
+    return (T(e), T(c), T(d), false)
+end
+
+function _check_positive(x::AbstractFloat, name::String)
+    x > 0 || throw(ArgumentError(@msg("scf: $(name) must be positive, got $(Float64(x))")))
+    return nothing
+end
+
+function _validate(o::SCFOptions)
+    o.max_iterations >= 1 || throw(ArgumentError(@msg("scf: max_iterations must be ≥ 1, got $(o.max_iterations)")))
+    if !o.auto_tolerances
+        _check_positive(o.energy_tol, "energy_tol")
+        _check_positive(o.commutator_tol, "commutator_tol")
+        _check_positive(o.density_tol, "density_tol")
+    end
+    o.diis in (:cdiis, :none, :ediis, :adiis) ||
+        throw(ArgumentError(@msg("scf: unknown diis method :$(o.diis) (expected :cdiis, :none, :ediis or :adiis)")))
+    o.diis_subspace >= 2 || throw(ArgumentError(@msg("scf: diis_subspace must be ≥ 2, got $(o.diis_subspace)")))
+    s1, s2 = o.diis_start
+    (s1 >= 0 && s2 >= 0) || throw(ArgumentError(@msg("scf: diis_start entries must be ≥ 0, got ($(s1), $(s2))")))
+    0 <= o.damping < 1 || throw(ArgumentError(@msg("scf: damping must be in [0, 1), got $(Float64(o.damping))")))
+    o.level_shift >= 0 || throw(ArgumentError(@msg("scf: level_shift must be ≥ 0, got $(Float64(o.level_shift))")))
+    _check_positive(o.diis_reset_threshold, "diis_reset_threshold")
+    o.smearing in (:none, :fermi_dirac, :gaussian) ||
+        throw(ArgumentError(@msg("scf: unknown smearing method :$(o.smearing) (expected :none, :fermi_dirac or :gaussian)")))
+    o.smearing_width >= 0 ||
+        throw(ArgumentError(@msg("scf: smearing_width must be ≥ 0, got $(Float64(o.smearing_width))")))
+    (o.smearing === :none || o.smearing_width > 0) ||
+        throw(ArgumentError(@msg("scf: smearing_width must be positive when smearing = $(o.smearing)")))
+    o.nworkers >= 1 || throw(ArgumentError(@msg("scf: nworkers must be ≥ 1, got $(o.nworkers)")))
+    o.memory_limit_bytes >= 0 ||
+        throw(ArgumentError(@msg("scf: memory_limit_bytes must be ≥ 0, got $(o.memory_limit_bytes)")))
+    return nothing
+end
+
+"""
+    FLOOR_MULTIPLE = 10
+
+With `auto_tolerances`, each effective convergence threshold is `FLOOR_MULTIPLE` times the floor of
+its criterion.
+"""
+const FLOOR_MULTIPLE = 10
+
+# The constants of the three floors in T. The commutator and density constants are multiplied by
+# the basis size n.
+energy_floor_c(::Type{Float64}) = 8
+energy_floor_c(::Type{Float32}) = 8
+commutator_floor_c(::Type{Float64}) = 4
+commutator_floor_c(::Type{Float32}) = 4
+density_floor_c(::Type{Float64}) = 4
+density_floor_c(::Type{Float32}) = 4
+
+"""
+    energy_floor(T, E) -> T
+
+The smallest energy threshold a run in `T` resolves, `8 eps(T) |E|`, from the first iteration's
+energy `E`. A requested threshold below a floor is refused; with `auto_tolerances` the threshold
+is `FLOOR_MULTIPLE` times the floor. `Float64` and `Float32` have floor constants.
+"""
+energy_floor(::Type{T}, E) where {T <: AbstractFloat} = T(energy_floor_c(T)) * eps(T) * abs(T(E))
+
+"""
+    commutator_floor(T, n, nF, nP, nS) -> T
+
+The smallest commutator threshold a run in `T` resolves, `4n eps(T) nF nP nS`, from the basis size
+`n` and the first iteration's Frobenius norms `nF = ‖F‖_F`, `nP = ‖P‖_F` and `nS = ‖S‖_F`.
+"""
+function commutator_floor(::Type{T}, n::Integer, nF, nP, nS) where {T <: AbstractFloat}
+    return T(commutator_floor_c(T) * n) * eps(T) * T(nF) * T(nP) * T(nS)
+end
+
+"""
+    density_floor(T, n, maxP) -> T
+
+The smallest density threshold a run in `T` resolves, `4n eps(T) |maxP|`, from the basis size `n`
+and the first iteration's largest density entry `maxP`.
+"""
+density_floor(::Type{T}, n::Integer, maxP) where {T <: AbstractFloat} = T(density_floor_c(T) * n) * eps(T) * abs(T(maxP))
+
+"""
+    overlap_tol(T, n, λmax; tol = 1.0e-10) -> T
+
+The eigenvalue threshold of the overlap matrix of a basis of size `n` whose largest eigenvalue is
+`λmax`: `max(tol, n eps(T) λmax)`, the larger of the requested threshold and the backward error of a
+symmetric eigensolve in `T`.
+"""
+overlap_tol(::Type{T}, n::Integer, λmax; tol::Real = 1.0e-10) where {T <: AbstractFloat} = max(T(tol), T(n) * eps(T) * T(λmax))

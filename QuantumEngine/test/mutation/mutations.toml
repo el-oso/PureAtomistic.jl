@@ -343,3 +343,54 @@ file = "src/integrals/second_derivatives.jl"
 find = 'K >= 1 && (s += hp[1] * T(-win[2]))'
 replace = 'nothing'
 expect = "second derivatives against differences of first derivatives"
+
+# SCF options, floors and result types.
+
+[[mutation]]
+name = "scf-density-tol-factor"
+file = "src/scf/options.jl"
+find = 'dv = d === nothing ? (ev >= 1.0e-6 ? 1.0e-5 : 10 * ev) : Float64(d)'
+replace = 'dv = d === nothing ? (ev >= 1.0e-6 ? 1.0e-5 : 100 * ev) : Float64(d)'
+expect = "scf options: defaults infer"
+
+[[mutation]]
+name = "scf-commutator-tol-cap"
+file = "src/scf/options.jl"
+find = 'cv = c === nothing ? (ev >= 1.0e-7 ? 1.0e-5 : 100 * ev) : Float64(c)'
+replace = 'cv = c === nothing ? (ev > 1.0e-7 ? 1.0e-5 : 100 * ev) : Float64(c)'
+expect = "scf options: defaults infer"
+
+[[mutation]]
+name = "scf-damping-upper-bound"
+file = "src/scf/options.jl"
+find = '0 <= o.damping < 1 ||'
+replace = '0 <= o.damping <= 1 ||'
+expect = "scf options: errors"
+
+[[mutation]]
+name = "scf-energy-floor-constant"
+file = "src/scf/options.jl"
+find = 'energy_floor_c(::Type{Float64}) = 8'
+replace = 'energy_floor_c(::Type{Float64}) = 4'
+expect = "scf floors"
+
+[[mutation]]
+name = "scf-overlap-tol-min"
+file = "src/scf/options.jl"
+find = 'max(T(tol), T(n) * eps(T) * T(λmax))'
+replace = 'min(T(tol), T(n) * eps(T) * T(λmax))'
+expect = "scf floors"
+
+[[mutation]]
+name = "scf-restricted-alpha-density"
+file = "src/scf/results.jl"
+find = 'alpha_density(r::SCFResult{RestrictedReference}) = r.density[1] / 2'
+replace = 'alpha_density(r::SCFResult{RestrictedReference}) = copy(r.density[1])'
+expect = "scf result: shape"
+
+[[mutation]]
+name = "scf-result-spin-check"
+file = "src/scf/results.jl"
+find = 'if N != k'
+replace = 'if false'
+expect = "scf result: shape"
