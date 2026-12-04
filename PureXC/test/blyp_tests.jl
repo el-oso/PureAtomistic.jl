@@ -796,6 +796,24 @@
         T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return LYP_BOUND_F32
         return LYP_BOUNDS[min(K, 10) + 1]
     end
+
+    # The points of the b88_x orders-0-to-10 items at the orders `Ks`, Float32 and Float64; `test`
+    # is called with each error and its bound.
+    function b88_order_sweep(Ks, test)
+        for T in (Float32, Float64), K in Ks
+            f = b88_x(T)
+            lim = PureXC._b88_x_s2_max(T, Val(K))
+            b = point_bound(f, T, K)
+            for ρ in sweep_points(f, T, K), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+                σ0 = gradient(T, ρ, g)
+                all(isfinite, σ0) || continue
+                for σ in sigma_ab_variants(σ0)
+                    test(point_error(f, K, ρ, σ; allow = b), b)
+                end
+            end
+        end
+        return nothing
+    end
 end
 
 # Oracle: the spec gga_x_b88 section 9 reference rows (Libxc 7.0.0, Float64), orders 0 and 1.
@@ -1009,7 +1027,7 @@ end
     @test (@inferred xc_derivatives(b88_x(BigFloat), Val(2), 0.3, 0.02)).v2sigma2 isa BigFloat
 end
 
-@testitem "b88_x allocates nothing" begin
+@testitem "b88_x allocates nothing" tags = [:checks] begin
     using StrictModeTest, PureTaylor
     for T in (Float32, Float64)
         f = b88_x(T)
@@ -1444,7 +1462,7 @@ end
     @test (@inferred xc_derivatives(lyp_c(BigFloat), Val(2), 0.3, 0.02)).v2sigma2 isa BigFloat
 end
 
-@testitem "lyp_c allocates nothing" setup = [BLYPReference] begin
+@testitem "lyp_c allocates nothing" tags = [:checks] setup = [BLYPReference] begin
     using StrictModeTest, PureTaylor
     using .BLYPReference: lyp_with_variable
     for T in (Float32, Float64)

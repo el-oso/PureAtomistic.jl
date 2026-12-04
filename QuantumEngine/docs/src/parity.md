@@ -1,0 +1,168 @@
+# Parity with the oracle
+
+QuantumEngine reproduces the Rust `quantum_engine`'s reading of input files. The cases below are
+known to read differently. Each is listed with the input that shows it and what each program
+gives.
+
+## Input words
+
+| input | QuantumEngine | oracle | cause |
+|---|---|---|---|
+| a word holding the Kelvin sign U+212A, such as `bacK` for `back` | not recognized (`nothing`) | recognized: Rust's `to_lowercase` maps U+212A to `k` | the word lookups lowercase ASCII bytes only |
+| the exact-exchange fraction of `libxc_hgga` or `libxc_hmgga` beyond the `Float64` range, such as `1e400` | not a number (`method_word` returns `nothing`) | `inf` (`-1e400` gives `-inf`) | the fraction is read with Parsers.jl's `tryparse(Float64, ·)`, which rejects an out-of-range decimal as Julia's `tryparse` does; Rust's `f64` parser rounds it to an infinity |
+| a keyword and its value separated by a Unicode white space other than space or tab, such as `charge` U+00A0 `1` | one unknown word `charge` U+00A0 `1`: an error in strict mode, an `:unknown_keyword` warning in lenient mode, and the charge stays 0 | two words: the charge is 1 | the input lines are split on spaces and tabs only; the oracle's `split_whitespace` splits on every Unicode white space |
+
+## Defaults
+
+| input | QuantumEngine | oracle | cause |
+|---|---|---|---|
+| an SMD solvation block without a probe radius | `probe_radius` = 0.40 Å = `0.7558904498503081` bohr | `0.7558903954315693` bohr, relative difference 7.2e-8 | QuantumEngine converts with `Units.ANGSTROM_TO_BOHR` (CODATA 2018, 0.529177210903 Å per bohr); the oracle's SMD module divides by its own constant, 0.529177249 Å per bohr (`smd.rs`), which it also uses for a YAML `probe_radius` and for the solvent-accessible surface's 1.4 Å probe |
+
+## The parity harness
+
+The test suite compares QuantumEngine with outputs of the oracle stored in the repository, so
+continuous integration needs no oracle binary. The harness lives in `test/oracle/`:
+
+- `harness.jl`, the test module `OracleHarness`: it locates and runs the oracle, reads its
+  outputs, and reads the stored references and tolerances;
+- `references.toml`: one `[case.<name>]` table per case, with the input text, the oracle file it
+  is copied or derived from, the oracle command that runs it (`run` or `aimext`), the extractors
+  and exports, the map from each compared quantity to its tolerance row, the extracted values and
+  the SHA-256 of each captured file; and one `[fixture."<path>"]` table per vendored fixture file,
+  with the settings the oracle echoes for it;
+- `tolerances.toml`: one row per class and quantity, with its value and its justification;
+- `captured/`: the oracle's standard output of each case, its log for a `run` case and the files
+  it exports, and in `captured/fixtures/` the standard output of each fixture file.
+
+### Capturing the oracle's outputs
+
+The owner of a built oracle binary runs, from the repository root,
+
+```
+QUANTUM_ENGINE_ORACLE=<binary> QUANTUM_ENGINE_ORACLE_BASIS=<basis_sets dir> \
+QUANTUM_ENGINE_ORACLE_COMMIT=<full hash> \
+julia --project=QuantumEngine/test QuantumEngine/test/oracle/capture.jl [--fixtures] <case>...
+```
+
+with the names of the cases to capture. For each case, `capture.jl` writes the case input as
+`<case>.inp` into a fresh temporary directory, links the basis directory there as `basis_sets`
+(the oracle resolves basis files relative to its working directory) and runs the oracle command
+that the case's `command` names in that directory: `quantum_engine run <case>.inp` for every case
+but `h2_qtaim`, which runs `quantum_engine aimext h2_qtaim.inp` (see below). It then writes
+`captured/<case>.stdout`, `captured/<case>.log` for a `run`, and the exported files, rewriting the
+`Reading input:` and `Logging to:` lines to name the case's files and dropping the lines that
+report elapsed time; it stops if an output still names the temporary directory, the home
+directory or the host name. Last it stores the extracted values, the files' SHA-256 and the commit
+in `references.toml`. `--fixtures` also runs the six fixture files of the input tests unchanged
+and stores their echoed settings. A capture at a commit other than the stored one must name every
+case and `--fixtures`, so the file never mixes two oracle commits. The captured files are
+committed.
+
+The stored outputs are those of the oracle at commit be9ed6baac193ca15f1fc5faeafd7db4eb44d984
+(`meta.oracle_commit`, on the upstream `main` branch), built from a clean checkout of that
+commit on Linux x86-64 with `cargo build --release` and rustc 1.97.1, without extra `rustflags`
+(not the oracle's `bench-native` alias, which adds `-C target-cpu=native`), and linked against
+Libxc 7.1.2 (shared library version 15). At this commit the oracle's default Cargo features are
+empty, so the build has no GUI.
+
+Two references are those of this Linux x86-64 build and differ beyond their tolerance from a
+macOS arm64 build of the earlier oracle commit 4a78a1d: `water_mp2` `mp2_correlation`
+−0.035258403 (−0.035258239 there) and the `water_optfreq` frequencies 2068.6483, 3713.946 and
+3946.1935 cm⁻¹ (2061.916, 3711.841 and 3946.0942 there). Both the commit and the platform
+contribute: 4a78a1d built the same way on Linux x86-64 gives −0.0352584149 and a lowest frequency
+of 2057.9152 cm⁻¹, so the commit moves `mp2_correlation` by 1.2e-8 and the lowest frequency by
+10.7 cm⁻¹, and the platform moves them by 1.8e-7 and 4.0 cm⁻¹ at 4a78a1d. Both exceed the
+tolerances (1e-9 and 1 cm⁻¹), so the live items for these two cases may fail against an oracle
+built on another platform.
+
+The case `o2_uhf_631g` sets `scf_convergence 1e-8`, the convergence of the oracle's reference
+value −149.545553662520; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
+stops at −149.545553539350, 1.2e-7 Ha away and beyond the `uhf.energy` tolerance.
+
+The live items (tag `:oracle`) run only when `QUANTUM_ENGINE_ORACLE` names the binary. They re-run
+every case and check that each compared quantity is still within its tolerance of
+`references.toml`.
+
+### Adding a case
+
+1. Add a `[case.<name>]` table to `references.toml`, with its `input`, `source`, `command`
+   (`run`, or `aimext` for a critical-point report), `extract`, `exports` and `tolerance` map.
+2. Capture it with `capture.jl`.
+3. If the quantity is new, add an extractor to `OracleHarness`, written against the format string
+   in the oracle source and citing it, with a test item that parses the captured file.
+4. Write the comparison item, `@testitem "<step>: <case> matches the oracle" setup =
+   [OracleHarness]`, which computes the QuantumEngine value and asserts
+   `abs(value - reference(case, key)) ≤ tolerance(case, key)`.
+5. Add the `tolerances.toml` rows the step's specification fixes, with their justification.
+
+`tolerance(case, key)` throws for a quantity that has no entry in the case's map, or whose entry
+names a row that does not exist: a quantity without a row is never compared. It throws as well
+for a quantity in the case's `defects` table (see below).
+
+### Traps in the oracle's output
+
+- For MP2 and CCSD runs the `Total Energy:` line is the SCF energy. The correlation energies are
+  printed with `println!` by the post-SCF modules, so they appear only in the standard output, not
+  in the log: `Total MP2 Correlation:` (`scf/mp2.rs:63`) and `FINAL CCSD CORRELATION:`
+  (`scf/ccsd.rs:309`).
+- The `SCF converged … E =` line excludes the nuclear repulsion (`scf/scf_cycle.rs:586`); the
+  harness reads the total energy only from the `Total Energy:` line, and the nuclear repulsion of
+  a closed-shell run as the difference of the two.
+- The restricted `SCF iter` lines include the nuclear repulsion (`scf/scf_cycle.rs:495-498`); the
+  unrestricted `UHF iter` lines do not (`scf/uhf.rs:252`). An unrestricted run prints no `SCF
+  converged … E =` line.
+- The oracle reads `uhf` as its one Hartree-Fock method and chooses UHF by the multiplicity
+  (`parser.rs:1127`).
+- The command line overrides the input's `verbosity` and `num_tddft_states` on every run, with its
+  defaults 1 and 10 when the options are not given (`runners/mod.rs:201-202`).
+- `run qtaim` prints the QTAIM analysis to the log and writes no `.ext` report; the `.ext` report
+  is written by the oracle's `aimext` command (`analysis/aim.rs:334-336`), so `h2_qtaim` is
+  captured with `quantum_engine aimext h2_qtaim.inp`, run in the case's directory with
+  `basis_sets` linked. Given an `.inp` file, `aimext` parses it, builds the basis, and loads
+  `h2_qtaim.chk` from the input's directory if it exists; otherwise it runs the SCF itself and saves
+  that checkpoint (`analysis/aim.rs:722-821`). It writes `h2_qtaim.ext` into the working directory
+  and no log file (`main.rs:126-150`), so the case's captured files are `h2_qtaim.stdout` and
+  `h2_qtaim.ext`. The input's `run qtaim` line has no effect on `aimext`.
+
+### Known oracle defects
+
+A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
+table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
+defect is reproduced or re-captured: the live re-capture check (`==`), the oracle-Boys parity items
+and the speed gate's oracle-Boys guard (`bench/oracle_gate.jl`), the last two at the parity
+tolerance of the case. QuantumEngine's own energy of a case whose capture carries the Boys defect
+is compared with Fermi.jl (`test/reference/fermi/energies.toml`).
+
+| case | quantity | oracle | why it is wrong |
+|---|---|---|---|
+| `h2_qtaim` | `ext_report.n_nacp` | 4 | H2 has two nuclei, and the report's own Poincaré–Hopf line reads `N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]` (`analysis/aim.rs:229-237`) instead of 1. The correct count is decided with the QTAIM analysis. |
+| `water_rhf_631g`, `water_rhf_631g_1e12`, `water_rhf_sto3g_1e10`, `water_rhf_sto3g_1e12` | `total_energy` | 6-31G −75.983974472322 Ha, STO-3G −74.963023162178 Ha | The oracle's Boys function is inaccurate for 15 ≤ t ≤ 60: `src/integrals/boys.rs` starts its downward recurrence from zero at order `max(n + ⌊t⌋ + 45, 50)`, too low for large t (relative error −2.8e-10 at t = 40, −7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals. Fermi.jl (libcint), run from the comparison environment `test/reference/fermi`, gives −75.983974465725 (6-31G) and −74.963023162867 (STO-3G) (both bases have no d shells, so spherical and Cartesian functions coincide); the oracle is off by −6.6e-9 and +6.9e-10 Ha. The analysis is in `test/reference/fermi/GAP.md`. These captures stay stored as captured. QuantumEngine's own energy of these cases is compared with the Fermi.jl values; a QuantumEngine run with the oracle's Boys algorithm at the oracle's call sites (the oracle-Boys parity items and the speed gate's guard) is compared with the captures. |
+| `water_rijk_631g_universal_1e10`, `water_rijk_631g_universal_1e12` | `total_energy` | −71.5726 Ha | RI-K builds K from `C_occ` without the factor 2 of `P = 2 C_occ C_occᵀ` (`scf/ri_k.rs:78-140`), while `scf/scf_cycle.rs:672-697` subtracts `0.5 a_x K` for both the exact and the RI-K builder, so the Fock matrix carries half the exchange. The energy is 4.41 Ha above the exact RHF energy, −75.9840 Ha. |
+
+The speed gate (`bench/oracle_gate.jl`) also compares a `check` value per kernel between
+the arms. Some oracle kernels are inaccurate there, so their `check` is listed in
+`ORACLE_DEFECT_CHECKS` and not compared (the kernel is still timed):
+
+| kernel | aux | case | why it is wrong |
+|---|---|---|---|
+| `ri_mo` (`scf::ri_mo::build_ri_mo_tensors`) | def2-universal-jkfit | water, benzene | Σ x² over the occupied-virtual block, against Σ r_iaᵀ V⁻¹ r_ia on the same Float64 three-center integrals with the metric step in 512-bit BigFloat, is off by 8.7e-6 (water/6-31G) and 1.4e-6 (benzene/6-31G) relative; QuantumEngine is off by 1.5e-12 and 1.1e-10. Rounding the metric's entries by ±½ ulp moves the reference by at most 1.3e-12 and 2.7e-11, so the loss is in the oracle's computation, not in the metric's condition number (4.6e11 and 6.2e14). The oracle's three-center integrals agree with QuantumEngine's through `ri_j` (8e-11), and with def2-SVP-JKFIT the two `ri_mo` values agree to 3.2e-9. Which oracle step loses the accuracy is not identified. QuantumEngine's value is tested by the item "mo: ri tensor against a BigFloat metric". |
+| `ri_k`, `ri_k_direct` (`scf::ri_k::build_k_ri_mode`) | def2-universal-jkfit | benzene | ½ tr(P K) with K from the occupied orbitals (the oracle's convention), against Σ_ij r_ijᵀ V⁻¹ r_ij on QuantumEngine's Float64 three-center integrals and core-guess orbitals with the metric step in 512-bit BigFloat (38.3720332506): the oracle is off by 1.37e-8 relative, QuantumEngine by 2.2e-10. The orbitals of the two arms agree: their exact-exchange checks ½ tr(P K) differ by 1.6e-9. With water the two values agree within the gate's 1.26e-8 and the check stays compared. |
+| `g_ri_j`, `g_ri_k` (`gradients::ri::grad_ri_j`, `grad_ri_k`) | def2-universal-jkfit (both kernels); def2-SVP-JKFIT (`g_ri_k`) | water, benzene; benzene | Σ g² over the atoms and axes (6-31G, the core-guess orbitals), against the same gradient with the fit coefficients solved in 512-bit BigFloat from the Float64 metric and three-center integrals. Water, def2-universal-jkfit: the oracle is off by 1.1e-7 (RI-J) and 1.6e-6 (RI-K) relative, the gate's gradient (pseudo-inverse metric) by 5e-15 and 4e-14. Benzene, def2-universal-jkfit (metric condition number 6.2e14): the oracle by 2.2e-8 and 2.3e-3, the gate's gradient by 5.1e-9 and 3.2e-6. Benzene, def2-SVP-JKFIT: the oracle by 7.0e-9 and 1.7e-8 (above the gate's 1.26e-8), the gate's gradient by 6e-15 and 2e-14. Water, def2-SVP-JKFIT: the oracle by 2.9e-9 and 6.9e-10; these checks stay compared. The gradients of the bench (the fit and the contraction of the RI-J and RI-K energies) match central differences of those energies to 1e-9. Which oracle step loses the accuracy is not identified. |
+| `scf_rijk` (`scf::scf_cycle::scf_dispatch` with RI-J and RI-K) | def2-universal-jkfit, def2-SVP-JKFIT | water | The check is the total energy, and the oracle's RI-K holds half the exchange (the `water_rijk_631g_universal_*` row above). QuantumEngine's RI-J+RI-K energy of the timed run is instead checked against an untimed QuantumEngine exact-exchange run on the same case at `energy_tol = 1e-10`, within the RI fitting bound of the auxiliary set (`RIJK_EXCHANGE_BOUND`, each entry the bound the test item "ri: rijk against exact exchange" asserts; the gate throws for a row without an entry). |
+
+The other `h2_qtaim` quantities (the counts of bond, ring and cage critical points and the bond
+critical point's ρ, Laplacian, `R_e`, `R_b`, `Delta_R` and ellipticity) are references.
+
+### Tolerances
+
+| row | value | justification |
+|---|---|---|
+| `hf.energy` | 1e-9 Ha | AGENTS.md parity tolerance for HF energies; measured closed-shell oracle noise ~1e-12 |
+| `mp2.energy` | 1e-9 Ha | AGENTS.md parity tolerance for MP2 energies |
+| `uhf.energy` | 1e-7 Ha | AGENTS.md parity tolerance for UHF energies |
+| `geometry.angstrom` | 1e-4 Å | AGENTS.md parity tolerance for geometries |
+| `frequency.cm1` | 1 cm⁻¹ | AGENTS.md parity tolerance for frequencies |
+| `nuclear_repulsion.energy` | 5e-13 Ha | half a unit in the last of the 12 decimals the `Total Energy:` and `SCF converged … E =` lines print |
+
+`tolerances.toml` has no rows for DFT energies, `ccsd.energy`, `gradient.norm` or `qtaim.*`; a comparison
+of one of these quantities throws for its missing row.

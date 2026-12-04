@@ -6,7 +6,7 @@ name: Mutation
 # entries, 202.8 minutes in all, measured on a 2 GHz Linux host with four runs in parallel, not on
 # the CI runner). With 19 shards the largest is estimated at 21.7 minutes (10.8 of entries plus its
 # control, estimated as a cover of its items by its entries' times), under 45 minutes with a 2x
-# margin.
+# margin. QuantumEngine runs unsharded.
 on:
   workflow_dispatch:
 jobs:
@@ -43,6 +43,7 @@ jobs:
           - {package: PureXC, shard: 17/19}
           - {package: PureXC, shard: 18/19}
           - {package: PureXC, shard: 19/19}
+          - {package: QuantumEngine, shard: ''}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -52,14 +53,17 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
+      # PureXC runs its :checks and :sweep items only when PUREXC_CHECKS and PUREXC_SWEEP are set.
       - name: Apply each mutation and run the suite
         env:
           PUREMLIP_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoints
+          PUREXC_CHECKS: '1'
+          PUREXC_SWEEP: '1'
           MUTATION_SHARD: ${{ matrix.shard }}
         run: julia ${{ matrix.package }}/test/mutation/run.jl
-      # PureTaylor and PureXC have no extension files.
+      # PureTaylor, PureXC and QuantumEngine have no extension files.
       - name: Apply each extension mutation and run the :gpu items on the CPU backend
-        if: matrix.package != 'PureTaylor' && matrix.package != 'PureXC'
+        if: matrix.package != 'PureTaylor' && matrix.package != 'PureXC' && matrix.package != 'QuantumEngine'
         env:
           MUTATION_SUITE: gpu
           MUTATION_SHARD: ${{ matrix.shard }}

@@ -55,20 +55,15 @@ end
 # Bounds: `point_bound`, per entry against the largest normalized coefficient of its order
 # (`error_eps`); an entry whose exact value exceeds floatmax(T) must be infinite, with its sign where
 # it is above the bound, and no NaN passes.
-@testitem "b88_x at orders 0 to 10" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound, gradient, sigma_ab_variants, sweep_points
-    for T in (Float32, Float64), K in 0:10
-        f = b88_x(T)
-        lim = PureXC._b88_x_s2_max(T, Val(K))
-        b = point_bound(f, T, K)
-        for ρ in sweep_points(f, T, K), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
-            σ0 = gradient(T, ρ, g)
-            all(isfinite, σ0) || continue
-            for σ in sigma_ab_variants(σ0)
-                @test point_error(f, K, ρ, σ; allow = b) <= b
-            end
-        end
-    end
+@testitem "b88_x at orders 0 to 3" setup = [BLYPReference] begin
+    using .BLYPReference: b88_order_sweep
+    b88_order_sweep(0:3, (e, b) -> @test e <= b)
+end
+
+# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "b88_x at orders 4 to 10" tags = [:sweep] setup = [BLYPReference] begin
+    using .BLYPReference: b88_order_sweep
+    b88_order_sweep(4:10, (e, b) -> @test e <= b)
 end
 
 # Orders 0 to 10 over the points of `lyp_sweep_points`, each at s² of `_lyp_c_s2_max` of 0, 1 and

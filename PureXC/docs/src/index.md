@@ -10,6 +10,24 @@ oracle and a speed reference; it is not a dependency.
 PureXC requires Julia 1.13 or later. Its dependencies are PureTaylor, StrictMode and
 TypeContracts; its closure holds no `_jll` package and no artifact.
 
+## What works
+
+Five functionals (below), in the LDA and GGA families, spin-restricted and spin-polarized, in
+`Float64`, `Float32`, `BigFloat` or any other floating-point type. The energy per volume and every
+partial derivative to any order are available; the order is checked against BigFloat to 10, and
+against Libxc to 2 (see [Accuracy and speed](accuracy.md)). Meta-GGA and hybrid functionals, and
+functionals other than those listed, are not implemented.
+
+```julia
+using PureXC
+f = pbe()                                            # PBE exchange + correlation
+xc_derivatives(f, Val(1), 0.3, 0.1)                  # (e, vrho, vsigma) at ρ = 0.3, σ = 0.1
+# (e = -0.1669598772419085, vrho = -0.7266486334126129, vsigma = -0.0032223536994282)
+```
+
+`Val(k)` is the highest derivative order; the fields are named as in Libxc
+([Outputs and layout](outputs.md)).
+
 ## Functionals
 
 | constructor | functional | Libxc identifier | family | kind |
@@ -23,6 +41,11 @@ TypeContracts; its closure holds no `_jll` package and no artifact.
 
 Each constructor takes the number type, `Float64` by default: `pbe_c(Float32)`, `lda_x(BigFloat)`.
 [`XC`](@ref) builds any weighted sum of functionals of one family.
+
+```julia
+f = XC(((0.75, lda_x()), (1.0, lda_c_pw())))   # terms (weight, functional)
+xc_derivatives(f, Val(1), 0.3)                       # (e = -0.1297…, vrho = -0.5637…)
+```
 
 ## Three layers
 

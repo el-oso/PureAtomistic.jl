@@ -1,0 +1,367 @@
+# The parity harness against the stored oracle outputs in `captured/` and the stored values in
+# `references.toml`. These items need no oracle binary.
+
+# `==`: the printed decimal is parsed, and capture.jl stored the same parse.
+@testitem "harness: parses the stored water PBE log" setup = [OracleHarness] begin
+    using .OracleHarness: captured, total_energy, reference
+    @test total_energy(read(captured("water_pbe_631g.log"), String)) == reference("water_pbe_631g", "total_energy")
+    @test occursin(r"^[0-9a-f]{40}$", OracleHarness.references()["meta"]["oracle_commit"])
+end
+
+# The literals are the oracle's printed 12-decimal total energies of these cases, as its logs in
+# `captured/` show them, written out by hand so that a change to a stored log or to the parser
+# fails; both sides parse the same decimal, so `==`.
+@testitem "harness: captured energies equal the oracle's printed values" setup = [OracleHarness] begin
+    using .OracleHarness: captured, total_energy
+    energy(case) = total_energy(read(captured(case * ".log"), String))
+    @test energy("water_pbe_631g") == -76.29926974315  # water PBE/6-31G
+    @test energy("water_rhf_631g") == -75.983974472322  # water RHF/6-31G
+    @test energy("o2_uhf_631g") == -149.54555366252    # O2 triplet UHF/6-31G
+end
+
+@testitem "harness: the other reference energies" setup = [OracleHarness] begin
+    using .OracleHarness: captured, total_energy, reference
+    for case in ("water_rhf_631g", "o2_uhf_631g")
+        @test total_energy(read(captured(case * ".log"), String)) == reference(case, "total_energy")
+    end
+end
+
+@testitem "harness: case inputs parse strictly" setup = [OracleHarness] begin
+    using QuantumEngine
+    using QuantumEngine.Input
+    names = OracleHarness.case_names()
+    @test names == sort(
+        [
+            "water_pbe_631g", "water_rhf_631g", "water_mp2", "water_ccsd", "h2_opt", "water_optfreq",
+            "o2_uhf_631g", "h2_qtaim", "fallback_self_check",
+            "h2_rhf_sto3g_1e10", "h2_rhf_sto3g_1e12", "o2_uhf_631g_1e10", "o2_uhf_631g_1e12",
+            "water_rhf_sto3g_1e10", "water_rhf_sto3g_1e12", "water_rhf_631g_1e12",
+            "water_rij_631g_universal_1e10", "water_rij_631g_universal_1e12",
+            "water_rij_631g_svpjkfit_1e10", "water_rij_631g_svpjkfit_1e12",
+            "water_rijk_631g_universal_1e10", "water_rijk_631g_universal_1e12",
+            "water_rhf_631g_field_1e10", "water_rhf_631g_field_1e12",
+        ]
+    )
+    @testset "$case" for case in names
+        t = OracleHarness.case_table(case)
+        p = parse_inp(OracleHarness.case_input(case); source = case * ".inp")
+        @test p isa ParsedInput && isempty(p.warnings)
+        @test t["source"] isa String && !isempty(t["source"])
+        # Every compared quantity's extractor is listed.
+        @test all(OracleHarness.quantity_extractor(k) in t["extract"] for k in OracleHarness.captured_quantities(case))
+    end
+    # The derived inputs carry what their source line says.
+    method(case) = parse_inp(OracleHarness.case_input(case)).input.method
+    @test method("water_pbe_631g").kind == PBE
+    @test parse_inp(OracleHarness.case_input("water_pbe_631g")).input.export_molden
+    @test method("water_rhf_631g") == MethodSpec(HF, Restricted, (0, 0), 0.0)
+    @test method("o2_uhf_631g") == MethodSpec(HF, Unrestricted, (0, 0), 0.0)
+    @test parse_inp(OracleHarness.case_input("o2_uhf_631g")).input.basis == "6-31g"
+    @test parse_inp(OracleHarness.case_input("h2_qtaim")).input.run_mode == QTAIM
+    @test method("fallback_self_check") == MethodSpec(HF, Restricted, (0, 0), 0.0)
+    @test parse_inp(OracleHarness.case_input("fallback_self_check")).input.basis == "6-31g*"
+    @test OracleHarness.case_table("fallback_self_check")["fallback"] === true
+    # A fallback case also stores the energy of its run without basis files.
+    @test OracleHarness.captured_quantities("fallback_self_check") == ["fallback_total_energy", "total_energy"]
+    @test OracleHarness.quantity_extractor("fallback_total_energy") == "total_energy"
+    # The critical-point report comes from the `aimext` command; every other case is a `run`.
+    @test [OracleHarness.case_command(c) for c in names] == [c == "h2_qtaim" ? "aimext" : "run" for c in names]
+    @test !OracleHarness.writes_log("aimext") && OracleHarness.writes_log("run")
+end
+
+@testitem "harness: references.toml is in the writer's form" setup = [OracleHarness] begin
+    text = read(OracleHarness.REFERENCES, String)
+    @test sprint(OracleHarness.write_references, OracleHarness.references()) == text
+end
+
+@testitem "harness: extractors" setup = [OracleHarness, Fixtures] begin
+    using QuantumEngine.IO: fmt_fixed
+    using .OracleHarness: captured, reference, reference_vector
+    log(case) = read(captured(case * ".log"), String)
+    steps = OracleHarness.opt_steps(log("h2_opt"))
+    @test !isempty(steps)
+    # The steps are numbered consecutively, and the last energy is the one printed
+    # (`io/writer.rs:56`, `{:17.10}`).
+    @test [s.step for s in steps] == first(steps).step .+ (0:(length(steps) - 1))
+    @test last(steps).energy == reference("h2_opt", "opt_energy")
+    # captured/h2_opt.log ends with `✓ Optimization converged in 5 steps` (line 61); its last
+    # step line (line 59) is `[OPT] Step   5: E =     -1.1175058828 |grad| = 7.405e-5`.
+    @test length(steps) == 5 && last(steps).step == 5
+    @test last(steps).energy == -1.1175058828
+    @test occursin("E = " * fmt_fixed(last(steps).energy, 17, 10) * " |grad|", log("h2_opt"))
+    mp2 = OracleHarness.mp2_correlation(read(captured("water_mp2.stdout"), String))
+    @test mp2 < 0 && mp2 == reference("water_mp2", "mp2_correlation")
+    # Water has 3N - 6 = 3 vibrations, at a minimum all real.
+    ν = OracleHarness.frequencies(log("water_optfreq"))
+    @test length(ν) == 3 && all(≥(0), ν)
+    @test ν == reference_vector("water_optfreq", "frequencies")
+    ext = OracleHarness.ext_report(captured("h2_qtaim.ext"))
+    # The oracle's count of nuclear attractors for the two nuclei is 4, and its report says the
+    # Poincaré–Hopf sum is not 1; the case lists the count as a defect.
+    @test ext["n_nacp"] == reference("h2_qtaim", "ext_report.n_nacp") == 4
+    @test occursin("N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]", read(captured("h2_qtaim.ext"), String))
+    @test OracleHarness.captured_quantities("h2_qtaim") == sort!(["ext_report.n_nacp"; collect(keys(OracleHarness.case_table("h2_qtaim")["tolerance"]))])
+    @test ext["n_bcp"] == reference("h2_qtaim", "ext_report.n_bcp")
+end
+
+# Kind (a): the two printed values have 12 decimals, each ±5e-13, plus the Float64 sum of the 3
+# pair terms (~6e-15), within 2e-12.
+@testitem "harness: nuclear repulsion cross-check" setup = [OracleHarness, Fixtures] begin
+    using QuantumEngine
+    e_nuc = OracleHarness.nuclear_repulsion_from(read(OracleHarness.captured("water_pbe_631g.log"), String))
+    @test abs(nuclear_repulsion(Fixtures.water()) - e_nuc) ≤ 2.0e-12
+end
+
+@testitem "harness: captured files match their SHA-256" setup = [OracleHarness] begin
+    using .OracleHarness: captured, file_sha256
+    @testset "$case" for case in OracleHarness.case_names()
+        hashes = OracleHarness.case_table(case)["sha256"]
+        logs = OracleHarness.writes_log(OracleHarness.case_command(case)) ? ["log"] : String[]
+        @test sort(collect(keys(hashes))) == sort([logs; "stdout"; OracleHarness.case_table(case)["exports"]])
+        for (ext, h) in hashes
+            @test file_sha256(captured(case * "." * ext)) == h
+        end
+    end
+    for (rel, _) in OracleHarness.FIXTURE_FILES
+        @test file_sha256(OracleHarness.fixture_stdout(rel)) == OracleHarness.references()["fixture"][rel]["sha256"]
+    end
+end
+
+@testitem "harness: missing tolerance" setup = [OracleHarness] begin
+    using .OracleHarness: tolerance
+    # The DFT row is added with its measured defect; until then the comparison throws.
+    @test_throws "oracle: no tolerance row dft_closed.energy for water_pbe_631g.total_energy" tolerance(
+        "water_pbe_631g", "total_energy"
+    )
+    @test_throws "oracle: no tolerance row (no map entry) for water_pbe_631g.mp2_correlation" tolerance(
+        "water_pbe_631g", "mp2_correlation"
+    )
+    @test_throws "oracle: no case nosuch in references.toml" tolerance("nosuch", "total_energy")
+    # A known oracle defect is never compared.
+    @test_throws "oracle: h2_qtaim.ext_report.n_nacp is a known oracle defect, not a parity reference: aimext reports 4 nuclear attractors" tolerance(
+        "h2_qtaim", "ext_report.n_nacp"
+    )
+    @test_throws "oracle: water_rhf_631g.total_energy is a known oracle defect, not a parity reference: the oracle's Boys function" tolerance(
+        "water_rhf_631g", "total_energy"
+    )
+    @test tolerance("h2_rhf_sto3g_1e10", "total_energy") == 1.0e-9
+    @test tolerance("water_mp2", "mp2_correlation") == 1.0e-9
+    @test tolerance("o2_uhf_631g", "total_energy") == 1.0e-7
+    @test tolerance("water_optfreq", "frequencies") == 1.0
+    @test tolerance("water_pbe_631g", "nuclear_repulsion") == 5.0e-13
+    # A map entry that names a class table rather than a row, or that is not a string, is a
+    # missing row too.
+    refs = Dict("case" => Dict("c" => Dict("tolerance" => Dict("class" => "hf", "number" => 1))))
+    tols = Dict("hf" => Dict("energy" => Dict("value" => 1.0e-9, "basis" => "")))
+    @test_throws "oracle: no tolerance row hf for c.class" tolerance("c", "class", refs, tols)
+    @test_throws "oracle: no tolerance row 1 for c.number" tolerance("c", "number", refs, tols)
+    @test_throws "oracle: case c has no command" OracleHarness.case_command("c", refs)
+end
+
+@testitem "harness: locating the oracle" setup = [OracleHarness] begin
+    withenv("QUANTUM_ENGINE_ORACLE" => "quantum_engine", "QUANTUM_ENGINE_ORACLE_BASIS" => nothing) do
+        @test OracleHarness.oracle_binary() == "quantum_engine"
+        @test_throws "oracle: QUANTUM_ENGINE_ORACLE is set but QUANTUM_ENGINE_ORACLE_BASIS (the oracle's basis_sets directory) is not" OracleHarness.oracle_basis_dir()
+    end
+    withenv("QUANTUM_ENGINE_ORACLE" => "", "QUANTUM_ENGINE_ORACLE_BASIS" => nothing) do
+        @test OracleHarness.oracle_binary() === nothing
+        @test_throws "oracle: QUANTUM_ENGINE_ORACLE_BASIS (the oracle's basis_sets directory) is not set" OracleHarness.oracle_basis_dir()
+        @test_throws "oracle: QUANTUM_ENGINE_ORACLE (the oracle binary) is not set" OracleHarness.run_oracle("h2_opt")
+        @test_throws "oracle: QUANTUM_ENGINE_ORACLE (the oracle binary) is not set" OracleHarness.run_oracle("h2_qtaim")
+        @test_throws "oracle: unknown command `qtaim`; expected one of run, aimext" OracleHarness.run_oracle_file("h2.inp", ""; command = "qtaim")
+    end
+    withenv("QUANTUM_ENGINE_ORACLE_BASIS" => joinpath(mktempdir(), "absent")) do
+        @test_throws "oracle: QUANTUM_ENGINE_ORACLE_BASIS is not a directory" OracleHarness.oracle_basis_dir()
+    end
+end
+
+# Lines written from the oracle's format strings (each cited in the extractor's docstring), not
+# oracle output: they check the patterns and the missing-line errors without a capture.
+@testitem "harness: extractors read the oracle's line formats" setup = [OracleHarness] begin
+    using QuantumEngine.IO: fmt_fixed, fmt_exp
+    H = OracleHarness
+    # runners/context.rs:29 and scf/scf_cycle.rs:586.
+    log = join(
+        [
+            "SCF iter   1  E = " * fmt_fixed(-75.5, 16, 12) * "  ΔE = " * fmt_exp(1.0e-2, 3; width = 8),
+            "SCF converged in 9 iterations  E = -85.123456789012",
+            "  Total Energy:  " * fmt_fixed(-76.0, 20, 12) * " Hartree",
+            "  Total Energy:  " * fmt_fixed(-76.25, 20, 12) * " Hartree",
+        ], '\n'
+    )
+    @test H.total_energy(log) == -76.25
+    @test H.scf_iterations(log) == [-75.5]
+    @test H.nuclear_repulsion_from(log) == -76.25 - -85.123456789012
+    @test H.scf_iterations("UHF iter   2  E = " * fmt_fixed(-1.5, 18, 12) * "  ΔE = 1.000e-3") == [-1.5]
+    # io/writer.rs:56.
+    opt = "[OPT] Step   0: E = " * fmt_fixed(-1.1, 17, 10) * " |grad| = 2.500e-4\n" *
+        "[OPT] Step   1: E = " * fmt_fixed(-1.2, 17, 10) * " |grad| = 1.000e-5"
+    @test H.opt_steps(opt) == [(step = 0, energy = -1.1, gnorm = 2.5e-4), (step = 1, energy = -1.2, gnorm = 1.0e-5)]
+    # scf/mp2.rs:63 and scf/ccsd.rs:309.
+    @test H.mp2_correlation("  Total MP2 Correlation: -0.1280755678 Hartree") == -0.1280755678
+    @test H.ccsd_correlation("  FINAL CCSD CORRELATION:  " * fmt_fixed(-0.2, 18, 10) * " Hartree") == -0.2
+    # vibrations/mod.rs:147-171: the T/R rows are left out.
+    row(i, ν, type, λ) = "║ " * lpad(i, 4) * " │ " * fmt_fixed(ν, 16, 4) * " │ " * rpad(type, 8) * " │ " * fmt_fixed(λ, 13, 6) * " ║"
+    table = join(
+        [
+            "║            VIBRATIONAL FREQUENCIES                 ║",
+            "║ Mode │ Frequency (cm^-1) │  Type    │  Eigenvalue   ║",
+            row(1, 12.5, "T/R   ", 0.0), row(2, -120.0, "Im    ", -0.001), row(3, 1650.25, "Vib   ", 0.2),
+            "╚══════╧══════════════════╧══════════╧═══════════════╝",
+        ], '\n'
+    )
+    @test H.frequencies(table) == [-120.0, 1650.25]
+    # analysis/aim.rs:229-232 and 256-259.
+    ext = joinpath(mktempdir(), "h2.ext")
+    write(
+        ext, """
+         Number of Nuclear Attractors (3,-3) [NACP]:      2
+         Number of Bond Critical Points (3,-1) [BCP]:      1
+         Number of Ring Critical Points (3,+1) [RCP]:      0
+         Number of Cage Critical Points (3,+3) [CCP]:      0
+         1     H1 - H2           1.40000      1.40000      0.00000      0.265000    -1.050000     0.00000
+         1     H1 - H2          0.010000    -0.300000    -0.290000    3.0000    -1.0943   -100.000   Shared (Covalent)
+        """
+    )
+    d = H.ext_report(ext)
+    @test d == Dict(
+        "n_nacp" => 2, "n_bcp" => 1, "n_rcp" => 0, "n_ccp" => 0, "bcp1.r_e" => 1.4, "bcp1.r_b" => 1.4,
+        "bcp1.delta_r" => 0.0, "bcp1.rho" => 0.265, "bcp1.laplacian" => -1.05, "bcp1.ellipticity" => 0.0,
+    )
+    # runners/mod.rs:352-362 and runners/single_point.rs:25.
+    out = join(
+        [
+            "Title: t", "║  CALCULATION SUMMARY  ║", "Title:        Water", "Method:       RHF", "Basis Set:    6-31g",
+            "Electrons:    10", "Multiplicity: 1", "Charge:       0", "Convergence:  1.0e-6", "  Atoms:        3",
+        ], '\n'
+    )
+    @test H.echoed_settings(out) == Dict(
+        "title" => "Water", "method" => "RHF", "basis" => "6-31g", "multiplicity" => 1, "charge" => 0,
+        "convergence" => "1.0e-6", "atoms" => 3,
+    )
+    @test_throws "oracle stdout: no `charge` line in the Calculation Summary" H.echoed_settings(
+        "║  CALCULATION SUMMARY  ║\nTitle: a\nMethod: RHF\nBasis Set: b\nMultiplicity: 1\nConvergence:  1.0e-6"
+    )
+    @test_throws "oracle stdout: no `Calculation Summary` heading" H.echoed_settings("Title: a")
+    # The missing-line errors.
+    @test_throws "oracle log: no `Total Energy:` line" H.total_energy("SCF converged in 9 iterations  E = -1.0")
+    @test_throws "oracle log: no `SCF converged … E =` line" H.nuclear_repulsion_from(
+        "UHF converged in 9 iterations\n  Total Energy:  " * fmt_fixed(-1.0, 20, 12) * " Hartree"
+    )
+    @test_throws "oracle log: no `SCF iter` or `UHF iter` line" H.scf_iterations("")
+    @test_throws "oracle log: no `[OPT] Step` line" H.opt_steps("")
+    @test_throws "oracle stdout: no `Total MP2 Correlation:` line" H.mp2_correlation("")
+    @test_throws "oracle stdout: no `FINAL CCSD CORRELATION:` line" H.ccsd_correlation("")
+    @test_throws "oracle log: no `VIBRATIONAL FREQUENCIES` line" H.frequencies("")
+    @test_throws "oracle log: the `VIBRATIONAL FREQUENCIES` table has no closing line" H.frequencies(
+        "║            VIBRATIONAL FREQUENCIES                 ║"
+    )
+    empty = joinpath(mktempdir(), "e.ext")
+    write(empty, "")
+    @test_throws "oracle ext: no critical-point counts in e.ext" H.ext_report(empty)
+    # The scrubbed lines: local paths rewritten, timing lines dropped, leftover paths rejected.
+    dir = mktempdir()
+    raw = "Reading input: $dir/w.inp\nTitle: w\nLogging to: $dir/w.log\n\n║ QTAIM topological elapsed: 1.234 s\nIQA completed in 12.30ms\nCalculation completed successfully.\n"
+    @test H.scrub(raw, "w.inp", dir) == "Reading input: w.inp\nTitle: w\nLogging to: w.log\n\nCalculation completed successfully.\n"
+    @test_throws "oracle: the output of w.inp names the run directory" H.scrub("✓ Exported Molden to: $dir/w.molden", "w.inp", dir)
+    @test_throws "oracle: the output of w.inp names the home directory" H.scrub(homedir() * "/x", "w.inp", dir)
+end
+
+# The oracle's stems, read from `reader.rs:54-160`.
+@testitem "harness: oracle basis stems" setup = [OracleHarness] begin
+    using QuantumEngine.Basis: candidate_stems
+    using .OracleHarness: ORACLE_NORMALIZATION, oracle_candidate_stems
+    @test oracle_candidate_stems("6-31G**") == ["6-31g_dp"]
+    @test oracle_candidate_stems("def2-SVP-JKFIT") == ["def2-svp-jkfit"]
+    @test oracle_candidate_stems("6-311++G(2d,2p)") == ["6-311++g_2d2p", "6-311plusplusg_2d2p"]
+    # A name outside the table resolves as in Julia.
+    @test oracle_candidate_stems(" 631-G ") == candidate_stems(" 631-G ") == ["6-31g"]
+    # The table holds only the rows in which the two programs differ.
+    @test length(ORACLE_NORMALIZATION) == 13
+    @testset "$k" for k in sort!(collect(keys(ORACLE_NORMALIZATION)))
+        @test oracle_candidate_stems(k) != candidate_stems(k)
+    end
+end
+
+@testitem "harness: oracle basis resolution" setup = [OracleHarness] begin
+    using .OracleHarness: oracle_search_dirs, oracle_basis_file
+    x = mktempdir()
+    exe = joinpath(x, "target", "release", "quantum_engine")
+    mkpath(dirname(exe))
+    write(exe, "")
+    basis = joinpath(x, "basis_sets")
+    mkpath(basis)
+    write(joinpath(basis, "6-31g_star.gbs"), "")
+    run = joinpath(mktempdir(), "a", "b", "run")
+    mkpath(run)
+    @test oracle_search_dirs(run, exe) == [
+        joinpath(run, "basis_sets"), joinpath(run, "..", "basis_sets"), joinpath(run, "..", "..", "basis_sets"),
+        joinpath(dirname(exe), "basis_sets"), joinpath(dirname(exe), "..", "basis_sets"),
+        joinpath(dirname(exe), "..", "..", "basis_sets"),
+    ]
+    withenv("QUANTUM_ENGINE_ORACLE_BASIS" => basis) do
+        # Reached only through the executable's `../../basis_sets`.
+        @test oracle_basis_file("6-31G*", run, exe) == realpath(joinpath(basis, "6-31g_star.gbs"))
+        @test_throws "oracle: no file for basis \"sto-3g\"" oracle_basis_file("sto-3g", run, exe)
+    end
+    elsewhere = mktempdir()
+    withenv("QUANTUM_ENGINE_ORACLE_BASIS" => elsewhere) do
+        @test_throws "oracle: basis \"6-31G*\" resolves to $(realpath(joinpath(basis, "6-31g_star.gbs"))), outside QUANTUM_ENGINE_ORACLE_BASIS" oracle_basis_file("6-31G*", run, exe)
+    end
+    # The working directory's `basis_sets` comes first.
+    mkpath(joinpath(run, "basis_sets"))
+    write(joinpath(run, "basis_sets", "6-31g_star.gbs"), "")
+    withenv("QUANTUM_ENGINE_ORACLE_BASIS" => joinpath(run, "basis_sets")) do
+        @test oracle_basis_file("6-31g*", run, exe) == realpath(joinpath(run, "basis_sets", "6-31g_star.gbs"))
+    end
+end
+
+@testitem "harness: case basis names" setup = [OracleHarness] begin
+    using .OracleHarness: input_basis_names, case_basis_names, case_elements, check_basis_elements
+    geometry = "geometry angstrom\nO 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\nend\n"
+    @test input_basis_names(geometry * "basis 6-31g*\nmethod rhf\n", "w") == ("6-31g*", nothing)
+    @test input_basis_names(geometry * "basis 6-31g*\nmethod rhf\nri_j true\n", "w") == ("6-31g*", "def2-SVP-JKFIT")
+    @test input_basis_names(geometry * "basis 6-31g*\nmethod rhf\nri_k true\n", "w") == ("6-31g*", "def2-SVP-JKFIT")
+    @test input_basis_names(geometry * "basis 6-31g*\nmethod rhf\nri_j true\naux_basis def2-universal-jkfit\n", "w") ==
+        ("6-31g*", "def2-universal-jkfit")
+    @test input_basis_names(geometry * "basis 6-31g*\nmethod rhf\naux_basis def2-universal-jkfit\n", "w") ==
+        ("6-31g*", "def2-universal-jkfit")
+    @test_throws "oracle: case w sets admm; the harness does not resolve its basis" input_basis_names(
+        geometry * "basis 6-31g*\nmethod rhf\nadmm true\n", "w"
+    )
+    @test case_basis_names("fallback_self_check") == ("6-31g*", nothing)
+    @test case_elements("fallback_self_check") == ["H", "O"]
+    # A resolved file must hold every element of the case.
+    file = joinpath(@__DIR__, "basis", "oracle-def2-svp-jkfit.gbs")
+    @test check_basis_elements(file, ["H", "O"], "x") === nothing
+    @test_throws "oracle: basis \"x\" resolves to $file, which has no element S" check_basis_elements(file, ["H", "S"], "x")
+end
+
+# The oracle's fallback for 6-31G* holds C, O and H (`reader.rs:46-48`), so the water run in
+# fallback mode reads no file. Each energy is compared with its stored value within the case's
+# HF row; the expected size of their difference is not known.
+@testitem "oracle: fallback self-check" tags = [:oracle] setup = [OracleHarness] begin
+    using .OracleHarness: run_oracle, reference, tolerance, case_table
+    case = "fallback_self_check"
+    normal = run_oracle(case)
+    fallback = run_oracle(case; fallback = true)
+    @test normal.exitcode == 0 && fallback.exitcode == 0
+    @test normal.basis_file == case_table(case)["basis_file"]
+    @test fallback.basis_file === nothing
+    e = OracleHarness.total_energy(normal.log)
+    e_fallback = OracleHarness.total_energy(fallback.log)
+    @test e != e_fallback
+    tol = tolerance(case, "total_energy")
+    @test abs(e - reference(case, "total_energy")) ≤ tol
+    @test abs(e_fallback - reference(case, "fallback_total_energy")) ≤ tol
+end
+
+@testitem "placeholder aux basis parses" setup = [Fixtures] begin
+    using QuantumEngine.Basis: parse_gbs
+    dir = joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")
+    file = joinpath(dir, "oracle-def2-svp-jkfit.gbs")
+    data = open(io -> parse_gbs(io; source = file), file)
+    @test sort!(collect(keys(data))) == ["C", "H", "N", "O"]
+    bs = build_basis(Fixtures.water(), "oracle-def2-svp-jkfit"; paths = [dir])
+    @test bs isa BasisSet{Float64}
+end

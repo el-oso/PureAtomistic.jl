@@ -33,8 +33,8 @@
 #   points below each power of two are sampled too;
 # - "nmax": n = 2^p for p from P − 3 to P, P = exponent of the family n_max, restricted and at the
 #   splits of `sweep_points`, at s² ∈ {0, 1, 2^8, 2^32};
-# - "items": the points of "b88_x at orders 0 to 10" (`sweep_points` at s² of 0, 1 and
-#   1 − 2^−10 of the limit in src, recorded as 0, 1 and 2).
+# - "items": the points of "b88_x at orders 0 to 3" and "b88_x at orders 4 to 10" (`sweep_points`
+#   at s² of 0, 1 and 1 − 2^−10 of the limit in src, recorded as 0, 1 and 2).
 #
 # `summary` prints, per type and order: the basis of `point_bound`, the largest error of "s2" with
 # q ≤ 64, of "nmax" and of "items" at s² of 0 and 1 (Float64), and 10 times it; the measured

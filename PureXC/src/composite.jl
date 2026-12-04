@@ -34,6 +34,7 @@ struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
 end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
 @noinline _throw_mixed_taylor(T) = throw(ArgumentError("xc: the Taylor numbers of an XC must share one type, got $T"))
+@noinline _throw_mixed_taylor(A, B) = throw(ArgumentError(lazy"xc: the Taylor numbers of an XC must share one type, got $A and $B"))
 function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
     isempty(terms) && _throw_empty_xc()
     T = _join_weight(_terms_type(terms), exx)
@@ -44,13 +45,15 @@ function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0
 end
 
 # The number type of an XC: the join of the number types of its terms and of each `Taylor` weight
-# or `exx`. A `Taylor` type wins the join with a plain type; two plain types, or two `Taylor`
-# types, join by `promote_type`. PureTaylor defines no promotion of a `Taylor` with a plain type
-# (`promote_type` gives `Real`), so the join is local to the XC.
+# or `exx`. A `Taylor` type wins the join with a plain type, keeping its coefficient type; two plain
+# types join by `promote_type`. Two `Taylor` types join by `promote_type` when they have the same
+# number of variables and order. Of any other pair PureTaylor's promotion throws its own error, so
+# the join refuses the pair with the XC's message before promoting.
 _xc_join(::Type{A}, ::Type{B}) where {A, B} = promote_type(A, B)
 _xc_join(::Type{A}, ::Type{B}) where {A <: Taylor, B} = A
 _xc_join(::Type{A}, ::Type{B}) where {A, B <: Taylor} = B
-_xc_join(::Type{A}, ::Type{B}) where {A <: Taylor, B <: Taylor} = promote_type(A, B)
+_xc_join(::Type{A}, ::Type{B}) where {A <: Taylor, B <: Taylor} = _throw_mixed_taylor(A, B)
+_xc_join(::Type{A}, ::Type{B}) where {N, K, A <: Taylor{N, K}, B <: Taylor{N, K}} = promote_type(A, B)
 _join_weight(::Type{T}, ::Real) where {T} = T
 _join_weight(::Type{T}, w::Taylor) where {T} = _xc_join(T, typeof(w))
 _terms_type(terms::Tuple{Any}) = _join_weight(_number_type(terms[1][2]), terms[1][1])

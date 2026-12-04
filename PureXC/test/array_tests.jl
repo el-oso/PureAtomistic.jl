@@ -310,7 +310,7 @@ end
     @test zk(1.0f0, 0.0f0) isa Float32
 end
 
-@testitem "array layer allocates nothing" setup = [ArrayFixtures] begin
+@testitem "array layer allocates nothing" tags = [:checks] setup = [ArrayFixtures] begin
     using .ArrayFixtures
     using StrictModeTest
     for polarized in (false, true), f in ArrayFixtures.functionals(Float64)
@@ -330,7 +330,7 @@ end
 
 # Outputs that are not `Matrix`es take the checked point loop: views, `OffsetArray`s (with offset
 # inputs, since the point axes must match) and reshaped views of a vector.
-@testitem "array layer allocates nothing on view, OffsetArray and reshape outputs" setup = [ArrayFixtures] begin
+@testitem "array layer allocates nothing on view, OffsetArray and reshape outputs" tags = [:checks] setup = [ArrayFixtures] begin
     using .ArrayFixtures
     using OffsetArrays
     using StrictModeTest
