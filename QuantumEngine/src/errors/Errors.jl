@@ -77,6 +77,16 @@ struct SCFNotConverged <: QuantumEngineError
 end
 
 """
+    SCFCancelled(msg)
+
+A self-consistent field run was cancelled by its caller. Prints `scf: <msg>`.
+"""
+struct SCFCancelled <: QuantumEngineError
+    msg::String
+    SCFCancelled(msg::AbstractString) = new(String(msg))
+end
+
+"""
     OptimizationFailed(msg)
 
 A geometry optimization did not converge or cannot continue. Prints `optimization: <msg>`.
@@ -182,6 +192,12 @@ function Base.showerror(io::Base.IO, e::SCFNotConverged)
     return nothing
 end
 
+function Base.showerror(io::Base.IO, e::SCFCancelled)
+    write(io, "scf: ")
+    write(io, e.msg)
+    return nothing
+end
+
 function Base.showerror(io::Base.IO, e::OptimizationFailed)
     write(io, "optimization: ")
     write(io, e.msg)
@@ -223,7 +239,7 @@ function Base.show(io::Base.IO, w::InputWarning)
     return nothing
 end
 
-export @msg, QuantumEngineError, InputError, BasisError, SCFNotConverged, OptimizationFailed,
+export @msg, QuantumEngineError, InputError, BasisError, SCFNotConverged, SCFCancelled, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning, JSONSyntaxError
 
 
