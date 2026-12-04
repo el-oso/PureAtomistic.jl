@@ -1,0 +1,53 @@
+# Minimum line coverage per source file (covered / coverable lines), checked by check.jl.
+# A file with no coverable lines scores 1.00 and has floor 1.00, so code added later must be covered. Floors only rise.
+"src/QuantumEngine.jl" = 1.00
+"src/basis/Basis.jl" = 1.00
+"src/basis/build.jl" = 1.00
+"src/basis/ecp_json.jl" = 1.00
+"src/basis/gbs.jl" = 1.00
+"src/basis/geometry.jl" = 1.00
+"src/basis/names.jl" = 1.00
+"src/basis/search.jl" = 1.00
+"src/basis/types.jl" = 1.00
+"src/errors/Errors.jl" = 1.00
+"src/input/Input.jl" = 1.00
+"src/input/dict.jl" = 1.00
+"src/input/dispatch.jl" = 1.00
+"src/input/inp.jl" = 1.00
+"src/input/json.jl" = 1.00
+"src/input/node.jl" = 1.00
+"src/input/solvents.jl" = 1.00
+"src/input/structured.jl" = 1.00
+"src/input/types.jl" = 1.00
+"src/input/vocabulary.jl" = 1.00
+"src/integrals/Integrals.jl" = 1.00
+"src/integrals/boys.jl" = 1.00
+"src/integrals/derivatives.jl" = 1.00
+"src/integrals/eri.jl" = 1.00
+# Data only: the generated table has no coverable lines.
+"src/integrals/boys_table.jl" = 1.00
+"src/integrals/hermite.jl" = 1.00
+"src/integrals/hermite_r.jl" = 1.00
+"src/integrals/jk.jl" = 1.00
+"src/integrals/mo.jl" = 1.00
+"src/integrals/one_electron.jl" = 1.00
+"src/integrals/packed.jl" = 1.00
+"src/integrals/pairs.jl" = 1.00
+"src/integrals/properties.jl" = 1.00
+"src/integrals/ri.jl" = 1.00
+"src/integrals/second_derivatives.jl" = 1.00
+"src/integrals/special.jl" = 1.00
+"src/integrals/workers.jl" = 0.98
+"src/io/IO.jl" = 1.00
+"src/io/cif.jl" = 1.00
+"src/io/format.jl" = 1.00
+"src/io/json.jl" = 1.00
+"src/io/lines.jl" = 1.00
+"src/io/logger.jl" = 1.00
+"src/io/molden.jl" = 1.00
+"src/io/pdb.jl" = 1.00
+"src/io/xyz.jl" = 1.00
+"src/system/System.jl" = 1.00
+# `nelements()` is folded to its constant at every call site, so its line never records a hit.
+"src/units/Units.jl" = 0.96
+"src/units/elements.jl" = 1.00

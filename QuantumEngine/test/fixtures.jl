@@ -1,0 +1,110 @@
+@testmodule Fixtures begin
+    using QuantumEngine
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+
+    """
+        oracle_input_path(relpath) -> String
+
+    Path of the vendored oracle input file `relpath`, relative to
+    `test/oracle/inputs`.
+    """
+    oracle_input_path(relpath::AbstractString) =
+        joinpath(pkgdir(QuantumEngine), "test", "oracle", "inputs", relpath)::String
+
+    """
+        oracle_input(relpath) -> String
+
+    Text of the vendored oracle input file `relpath`.
+    """
+    oracle_input(relpath::AbstractString) = read(oracle_input_path(relpath), String)
+
+    """
+        fields_equal(a, b) -> Bool
+
+    Whether every field of `a` and `b` is `==`. Structs with `Vector` fields have
+    no `==` method; apply this recursively where a field is itself such a struct.
+    """
+    fields_equal(a, b) = typeof(a) === typeof(b) && all(f -> getfield(a, f) == getfield(b, f), fieldnames(typeof(a)))
+
+    """
+        h2() -> Molecule{Float64}
+
+    The molecule of `examples/h2.inp` (coordinates in bohr).
+    """
+    h2() = Molecule(
+        [
+            Atom("H", [0.0, 0.0, -0.7]),
+            Atom("H", [0.0, 0.0, 0.7]),
+        ]
+    )
+
+    """
+        water() -> Molecule{Float64}
+
+    The molecule of `examples/h2o_631g_sp.inp`, its Å coordinates converted to bohr.
+    """
+    water() = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+
+    """
+        o2_triplet() -> Molecule{Float64}
+
+    The triplet molecule of `examples/o2_triplet.inp` (multiplicity 3), its Å coordinates
+    converted to bohr.
+    """
+    o2_triplet() = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("O", [1.208, 0.0, 0.0] .* ANGSTROM_TO_BOHR),
+        ];
+        multiplicity = 3,
+    )
+
+    """
+        water_eri() -> Molecule{Float64}
+
+    The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in
+    bohr): O at the origin and H at `(±r sin θ, 0, r cos θ)` with `r = 1.809` and
+    `θ = 104.52°/2`, the H at `+x` first.
+    """
+    function water_eri()
+        r = 1.809
+        half = deg2rad(104.52 / 2)
+        hx = r * sin(half)
+        hz = r * cos(half)
+        return Molecule(
+            [
+                Atom("O", [0.0, 0.0, 0.0]),
+                Atom("H", [hx, 0.0, hz]),
+                Atom("H", [-hx, 0.0, hz]),
+            ]
+        )
+    end
+
+    """
+        benzene() -> Molecule{Float64}
+
+    The benzene molecule of the oracle's `examples/benzene.xyz` (C–C 1.40 Å, C–H 1.09 Å), read
+    from the vendored copy with `read_xyz`, which converts Å to bohr.
+    """
+    benzene() = Molecule(only(read_xyz(IOBuffer(oracle_input("examples/benzene.xyz")))).atoms)
+
+    """
+        h2o_sto3g_jk_density() -> Matrix{Float64}
+
+    The density `diag(2, 2, 2, 2, 2, 0, 0)` of the oracle's `tests/scf/test_jk_verify.rs`, on the
+    7 STO-3G functions of `water_eri()`.
+    """
+    function h2o_sto3g_jk_density()
+        P = zeros(7, 7)
+        for i in 1:5
+            P[i, i] = 2.0
+        end
+        return P
+    end
+end

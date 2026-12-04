@@ -1,5 +1,11 @@
 # API
 
+## Module
+
+```@docs
+PureXC.PureXC
+```
+
 ## Evaluation
 
 ```@docs

@@ -1,0 +1,993 @@
+//! The oracle arm of QuantumEngine's integral and SCF speed gate (`bench/oracle_gate.jl`).
+//!
+//! Each kernel is one call into the `quantum_engine` library crate. Setup (geometry, shell lists,
+//! Schwarz bounds, the core-Hamiltonian guess density and its MO coefficients, the RI context, the
+//! SCF iterates of `ScfSetup`) is built once and not timed. Every kernel is timed by Criterion: one
+//! warm-up call, then `--reps` samples of one call each (flat sampling; Criterion requires at least
+//! 10); results stay live through `black_box`. Criterion's own report goes to stdout and its files
+//! to a fresh directory per process; the per-call times are read back from its `sample.json`.
+//! Output is one JSON object per line: a header, then one line per kernel, in the format
+//! `oracle_gate.jl` reads.
+
+use std::hint::black_box;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use criterion::measurement::WallTime;
+use criterion::{BatchSize, BenchmarkGroup, Criterion, SamplingMode};
+
+use nalgebra::DMatrix;
+use quantum_engine::basis::shell::Shell;
+use quantum_engine::gradients::kinetic::second_deriv_kinetic_shell_shell;
+use quantum_engine::gradients::nuclear_attraction::second_deriv_nuclear_attraction_shell_shell;
+use quantum_engine::gradients::one_electron::grad_one_electron;
+use quantum_engine::gradients::pulay::grad_pulay_with_w;
+use quantum_engine::gradients::ri::{grad_ri_j, grad_ri_k};
+use quantum_engine::gradients::two_electron::{
+    grad_two_electron_uhf, grad_two_electron_with_fraction,
+};
+use quantum_engine::hessian::overlap::second_deriv_overlap_shell_shell;
+use quantum_engine::input::types::{ComputeMode, InputFile, Method};
+use quantum_engine::integrals::eri::eri_contracted::eri_shell_shell_shell_shell_unscreened;
+use quantum_engine::integrals::mo_transform::{transform_eri_mo, transform_eri_mo_ijab};
+use quantum_engine::integrals::nuclear_attraction::nuclear_attraction_shell_shell;
+use quantum_engine::integrals::schwarz::compute_schwarz_bounds;
+use quantum_engine::io::writer::OutputWriter;
+use quantum_engine::math::linalg::{
+    faer_build_density, faer_solve_roothaan, faer_symmetric_eigen_dmatrix,
+    faer_symmetric_orthogonalizer,
+};
+use quantum_engine::scf::diis::Diis;
+use quantum_engine::scf::guess::gwh_guess;
+use quantum_engine::scf::jk_symmetric::{
+    build_j_symmetric_with_schwarz, build_jk_symmetric_with_schwarz, build_k_symmetric_with_schwarz,
+};
+use quantum_engine::scf::population::run_population_analysis;
+use quantum_engine::scf::ri_j::{
+    RiContext, build_2c2e_inv_sqrt, build_2c2e_matrix, calculate_3c2e_tensor,
+};
+use quantum_engine::scf::ri_k::build_k_ri_mode;
+use quantum_engine::scf::ri_mo::build_ri_mo_tensors;
+use quantum_engine::scf::scf_cycle::{ScfOptions, scf_dispatch};
+use quantum_engine::scf::utils::{
+    apply_level_shift, build_kinetic_matrix, build_one_electron_matrix, build_overlap_matrix,
+    solve_roothaan,
+};
+use quantum_engine::system::atom::Atom;
+use quantum_engine::system::basis_loader::build_shells;
+use quantum_engine::system::parser_xyz::read_xyz;
+
+const ALL_KERNELS: &[&str] = &[
+    "overlap",
+    "kinetic",
+    "nuclear_sweep",
+    "core_hamiltonian",
+    "eri_sweep",
+    "ri_2c",
+    "ri_3c_sweep",
+    "jk",
+    "j",
+    "k",
+    "ri_j",
+    "ri_j_direct",
+    "ri_k",
+    "ri_k_direct",
+    "mo_ovov",
+    "mo_oovv",
+    "ri_mo",
+    "g_one",
+    "g_pulay",
+    "g_eri",
+    "g_eri_uhf",
+    "g_ri_j",
+    "g_ri_k",
+    "h_overlap",
+    "h_kinetic",
+    "h_nuclear",
+    "orthogonalizer",
+    "eigen",
+    "roothaan_x",
+    "roothaan",
+    "density",
+    "diis",
+    "level_shift",
+    "gwh",
+    "populations",
+    "scf_rhf",
+    "scf_uhf",
+    "scf_rij",
+    "scf_rijk",
+];
+
+const RI_KERNELS: &[&str] = &[
+    "ri_2c",
+    "ri_3c_sweep",
+    "ri_j",
+    "ri_j_direct",
+    "ri_k",
+    "ri_k_direct",
+    "ri_mo",
+    "g_ri_j",
+    "g_ri_k",
+    "scf_rij",
+    "scf_rijk",
+];
+
+/// The kernels on the SCF iterates of `ScfSetup`.
+const SCF_STEP_KERNELS: &[&str] = &[
+    "orthogonalizer",
+    "eigen",
+    "roothaan_x",
+    "roothaan",
+    "density",
+    "diis",
+    "level_shift",
+    "gwh",
+    "populations",
+];
+
+/// The whole-SCF kernels: one `scf_dispatch` per call.
+const SCF_KERNELS: &[&str] = &["scf_rhf", "scf_uhf", "scf_rij", "scf_rijk"];
+
+/// Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the QE arm.
+const SCHWARZ_CUT: f64 = 1e-12;
+
+/// The Roothaan iterations `ScfSetup` runs from the GWH density.
+const SCF_SETUP_ITERATIONS: usize = 7;
+
+/// The DIIS subspace of the `diis` kernel, filled before each call.
+const DIIS_STORED: usize = 6;
+
+/// The shift of the `level_shift` kernel (Ha), the oracle's oscillation shift.
+const LEVEL_SHIFT: f64 = 0.2;
+
+struct Args {
+    xyz: String,
+    basis: String,
+    aux: Option<String>,
+    kernels: Vec<String>,
+    threads: usize,
+    nocc: usize,
+    reps: usize,
+    build: String,
+    orbitals: Option<String>,
+    multiplicity: usize,
+    scf_convergence: Option<f64>,
+}
+
+fn fail(msg: &str) -> ! {
+    eprintln!("qe_oracle_harness: {msg}");
+    std::process::exit(2)
+}
+
+fn parse_args() -> Args {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let mut xyz = None;
+    let mut basis = None;
+    let mut aux = None;
+    let mut kernels = None;
+    let mut threads = None;
+    let mut nocc = None;
+    let mut reps = None;
+    let mut build = None;
+    let mut orbitals = None;
+    let mut multiplicity = 1;
+    let mut scf_convergence = None;
+    let mut i = 0;
+    while i < argv.len() {
+        let key = argv[i].as_str();
+        let value = argv
+            .get(i + 1)
+            .unwrap_or_else(|| fail(&format!("{key} needs a value")))
+            .clone();
+        let count = |v: &str| -> usize {
+            v.parse()
+                .unwrap_or_else(|_| fail(&format!("{key} takes a positive integer, got {v}")))
+        };
+        match key {
+            "--xyz" => xyz = Some(value),
+            "--basis" => basis = Some(value),
+            "--aux" => aux = Some(value),
+            "--kernels" => kernels = Some(value.split(',').map(str::to_string).collect::<Vec<_>>()),
+            "--threads" => threads = Some(count(&value)),
+            "--nocc" => nocc = Some(count(&value)),
+            "--reps" => reps = Some(count(&value)),
+            "--build" => build = Some(value),
+            "--orbitals" => orbitals = Some(value),
+            "--multiplicity" => multiplicity = count(&value),
+            "--scf-convergence" => {
+                let x: f64 = value.parse().unwrap_or_else(|_| {
+                    fail(&format!("{key} takes a positive number, got {value}"))
+                });
+                if !(x > 0.0 && x.is_finite()) {
+                    fail(&format!("{key} takes a positive number, got {value}"));
+                }
+                scf_convergence = Some(x);
+            }
+            _ => fail(&format!("unknown option {key}")),
+        }
+        i += 2;
+    }
+    let args = Args {
+        xyz: xyz.unwrap_or_else(|| fail("--xyz is required")),
+        basis: basis.unwrap_or_else(|| fail("--basis is required")),
+        aux,
+        kernels: kernels.unwrap_or_else(|| fail("--kernels is required")),
+        threads: threads.unwrap_or_else(|| fail("--threads is required")),
+        nocc: nocc.unwrap_or_else(|| fail("--nocc is required")),
+        reps: reps.unwrap_or_else(|| fail("--reps is required")),
+        build: build.unwrap_or_else(|| fail("--build is required")),
+        orbitals,
+        multiplicity,
+        scf_convergence,
+    };
+    if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
+        fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
+    }
+    if args.build != "release" && args.build != "native" {
+        fail(&format!("--build is release or native, got {}", args.build));
+    }
+    for k in &args.kernels {
+        if !ALL_KERNELS.contains(&k.as_str()) {
+            fail(&format!("unknown kernel {k}"));
+        }
+        if RI_KERNELS.contains(&k.as_str()) != args.aux.is_some() {
+            fail(&format!(
+                "kernel {k}: the RI kernels need --aux and the others run without it"
+            ));
+        }
+    }
+    let scf: Vec<&str> = args
+        .kernels
+        .iter()
+        .map(String::as_str)
+        .filter(|k| SCF_KERNELS.contains(k))
+        .collect();
+    if scf.is_empty() {
+        if args.scf_convergence.is_some() || args.multiplicity != 1 {
+            fail("--scf-convergence and --multiplicity are options of the whole-SCF kernels only");
+        }
+    } else {
+        if args.scf_convergence.is_none() {
+            fail("the whole-SCF kernels need --scf-convergence");
+        }
+        // `scf_dispatch` runs the restricted cycle at multiplicity 1 and the unrestricted one
+        // otherwise, so the kernel name and the multiplicity must agree.
+        for k in &scf {
+            if (*k == "scf_uhf") != (args.multiplicity > 1) {
+                fail(&format!(
+                    "kernel {k} with --multiplicity {}: scf_uhf needs a multiplicity above 1, the others 1",
+                    args.multiplicity
+                ));
+            }
+        }
+    }
+    args
+}
+
+/// A JSON string literal; the values written here are ASCII names without quotes or escapes.
+fn js(s: &str) -> String {
+    assert!(
+        s.chars()
+            .all(|c| c.is_ascii() && c != '"' && c != '\\' && !c.is_control()),
+        "unexpected character in {s:?}"
+    );
+    format!("\"{s}\"")
+}
+
+/// A JSON number; `{:e}` keeps every significant digit of an f64 and is valid JSON.
+fn jf(x: f64) -> String {
+    assert!(x.is_finite(), "non-finite value {x}");
+    format!("{x:e}")
+}
+
+fn sum_squares(m: &DMatrix<f64>) -> f64 {
+    m.iter().map(|x| x * x).sum()
+}
+
+/// `½ tr(P X)` for symmetric `P`.
+fn half_trace(p: &DMatrix<f64>, x: &DMatrix<f64>) -> f64 {
+    0.5 * p.component_mul(x).sum()
+}
+
+// The times of the last `time_calls`, in call order, printed as `samples_ns`.
+static SAMPLES: Mutex<Vec<u128>> = Mutex::new(Vec::new());
+
+// Criterion's output directory for this process; each `time_calls` uses a new benchmark id in it.
+static CRITERION_DIR: Mutex<Option<(PathBuf, usize)>> = Mutex::new(None);
+
+/// Times `f` with one untimed warm-up call and `reps` timed calls; returns (min, median) in ns and
+/// the last result.
+fn time_calls<R>(reps: usize, mut f: impl FnMut() -> R) -> (u128, u128, R) {
+    let mut last: Option<R> = None;
+    let (min, median) = criterion_times(reps, |g, id| {
+        g.bench_function(id, |b| b.iter(|| last = Some(black_box(f()))));
+    });
+    (min, median, last.unwrap())
+}
+
+/// As `time_calls`, with an untimed `setup` before every call: each timed call is `routine` on a
+/// fresh setup value, so every call starts from the same state. `routine` returns a value to drop
+/// after the timing (what it consumed) and its result.
+fn time_calls_batched<S, D, R>(
+    reps: usize,
+    mut setup: impl FnMut() -> S,
+    mut routine: impl FnMut(S) -> (D, R),
+) -> (u128, u128, R) {
+    let mut last: Option<R> = None;
+    let (min, median) = criterion_times(reps, |g, id| {
+        g.bench_function(id, |b| {
+            b.iter_batched(
+                &mut setup,
+                |s| {
+                    let (d, r) = routine(s);
+                    last = Some(black_box(r));
+                    d
+                },
+                BatchSize::PerIteration,
+            )
+        });
+    });
+    (min, median, last.unwrap())
+}
+
+/// Runs the one benchmark `bench` adds to the group under the given id, and returns the (min,
+/// median) of its per-call times in ns, leaving them in call order in `SAMPLES`.
+fn criterion_times(
+    reps: usize,
+    bench: impl FnOnce(&mut BenchmarkGroup<'_, WallTime>, &str),
+) -> (u128, u128) {
+    assert!(
+        reps >= 10,
+        "--reps must be at least 10: Criterion takes at least 10 samples"
+    );
+    let (dir, id) = {
+        let mut g = CRITERION_DIR.lock().unwrap();
+        let (d, n) = g.get_or_insert_with(|| {
+            (
+                std::env::temp_dir().join(format!("qe_oracle_criterion_{}", std::process::id())),
+                0,
+            )
+        });
+        *n += 1;
+        (d.clone(), format!("k{}", n))
+    };
+    {
+        let mut c = Criterion::default()
+            .sample_size(reps)
+            .warm_up_time(Duration::from_nanos(1))
+            .measurement_time(Duration::from_nanos(1))
+            .without_plots()
+            .output_directory(&dir);
+        let mut g = c.benchmark_group("oracle");
+        g.sampling_mode(SamplingMode::Flat);
+        bench(&mut g, &id);
+        g.finish();
+    }
+    let path = dir.join("oracle").join(&id).join("new").join("sample.json");
+    let sample: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let iters = sample["iters"].as_array().unwrap();
+    let times = sample["times"].as_array().unwrap();
+    assert!(
+        iters.iter().all(|i| i.as_f64() == Some(1.0)),
+        "Criterion ran more than one call per sample"
+    );
+    let mut ns: Vec<u128> = times
+        .iter()
+        .map(|t| t.as_f64().unwrap().round() as u128)
+        .collect();
+    assert_eq!(ns.len(), reps);
+    *SAMPLES.lock().unwrap() = ns.clone();
+    ns.sort_unstable();
+    let median = if reps % 2 == 1 {
+        ns[reps / 2]
+    } else {
+        (ns[reps / 2 - 1] + ns[reps / 2]) / 2
+    };
+    (ns[0], median)
+}
+
+struct Setup {
+    atoms: Vec<Atom>,
+    shells: Vec<Shell>,
+    aux: Vec<Shell>,
+    s: DMatrix<f64>,
+    h: DMatrix<f64>,
+    nelec: usize,
+    p: DMatrix<f64>,
+    c: DMatrix<f64>,
+    schwarz: Vec<Vec<f64>>,
+    scf: Option<ScfSetup>,
+}
+
+/// The inputs of the SCF step kernels, from plain Roothaan iterations (no DIIS, damping or level
+/// shift) started at the oracle's GWH density `P_0`: for `k = 1, 2, …`,
+/// `F_k = H + J(P_{k-1}) − ½ K(P_{k-1})` (`build_jk_symmetric_with_schwarz`, the oracle's exact
+/// J/K), the DIIS error `e_k = F_k P_{k-1} S − S P_{k-1} F_k` (the oracle's), `C_k` from
+/// `solve_roothaan(F_k, S)` and `P_k = 2 C_k,occ C_k,occᵀ` (`faer_build_density`). Index `k − 1`
+/// of `f` and `e` holds iteration `k`; index `k` of `p` holds `P_k`; `c_n` is `C_n` for
+/// `n = SCF_SETUP_ITERATIONS`. With `diis`, the iterations continue past `n` until the oracle's
+/// push rule (`diis_push`) holds `DIIS_STORED` pairs: `diis_pairs` are their indices, and the pair
+/// after the last of them is the one the `diis` kernel pushes.
+struct ScfSetup {
+    x: DMatrix<f64>,
+    s_half: DMatrix<f64>,
+    f: Vec<DMatrix<f64>>,
+    e: Vec<DMatrix<f64>>,
+    p: Vec<DMatrix<f64>>,
+    c_n: DMatrix<f64>,
+    diis_pairs: Vec<usize>,
+}
+
+/// The Roothaan iterations `scf_setup` runs at most while it fills the DIIS subspace.
+const DIIS_SETUP_MAX_ITERATIONS: usize = 100;
+
+/// The oracle's `Diis::push` rule (`scf/diis.rs`) on the indices `stored` into `norms` (the
+/// Frobenius norms of the error matrices): append `k`, then drop the oldest while more than
+/// `min(max_vecs, 6)` are stored, or more than 3 with the oldest norm above 20 times the smallest
+/// norm taken after the append.
+fn diis_push(stored: &mut Vec<usize>, k: usize, norms: &[f64], max_vecs: usize) {
+    stored.push(k);
+    let min_err = stored
+        .iter()
+        .map(|&i| norms[i])
+        .fold(f64::INFINITY, f64::min);
+    while stored.len() > max_vecs.min(6) || (stored.len() > 3 && norms[stored[0]] > 20.0 * min_err)
+    {
+        stored.remove(0);
+    }
+}
+
+fn scf_setup(
+    shells: &[Shell],
+    s: &DMatrix<f64>,
+    h: &DMatrix<f64>,
+    schwarz: &[Vec<f64>],
+    nocc: usize,
+    with_diis: bool,
+) -> ScfSetup {
+    let (x, s_half) = faer_symmetric_orthogonalizer(s, 1e-10);
+    let (p0, _) = gwh_guess(h, s, 2 * nocc);
+    let mut f = Vec::new();
+    let mut e = Vec::new();
+    let mut norms = Vec::new();
+    let mut p = vec![p0];
+    let mut c_n = DMatrix::zeros(0, 0);
+    let mut stored: Vec<usize> = Vec::new();
+    let mut diis_pairs: Option<Vec<usize>> = None;
+    loop {
+        let k = f.len() + 1;
+        let done_steps = k > SCF_SETUP_ITERATIONS;
+        // The subspace is ready, and the next pair (index `f.len() - 1`) exists.
+        let done_diis = !with_diis || diis_pairs.is_some();
+        if done_steps && done_diis {
+            break;
+        }
+        if k > DIIS_SETUP_MAX_ITERATIONS {
+            fail(&format!(
+                "diis: {DIIS_SETUP_MAX_ITERATIONS} Roothaan iterations never left {DIIS_STORED} pairs stored under the oracle's push rule"
+            ));
+        }
+        let prev = p.last().unwrap();
+        let (j, kk) = build_jk_symmetric_with_schwarz(shells, prev, schwarz);
+        let fk = h + &j - 0.5 * &kk;
+        let ek = &fk * prev * s - s * prev * &fk;
+        let (ck, _) = solve_roothaan(&fk, s);
+        let pk = faer_build_density(&ck, nocc, 2.0);
+        norms.push(ek.norm());
+        f.push(fk);
+        e.push(ek);
+        p.push(pk);
+        if k == SCF_SETUP_ITERATIONS {
+            c_n = ck;
+        }
+        if with_diis && diis_pairs.is_none() {
+            // Once DIIS_STORED pairs are stored, this iteration's pair is the timed push, and the
+            // stored pairs are those before it.
+            if stored.len() == DIIS_STORED {
+                diis_pairs = Some(stored.clone());
+            } else {
+                diis_push(&mut stored, k - 1, &norms, DIIS_STORED);
+            }
+        }
+    }
+    let diis_pairs = diis_pairs.unwrap_or_default();
+    if with_diis {
+        // A fresh `Diis` holding these pairs keeps all of them: re-run the rule as `push` will.
+        let mut fresh = Vec::new();
+        for &i in &diis_pairs {
+            diis_push(&mut fresh, i, &norms, DIIS_STORED);
+        }
+        assert_eq!(
+            fresh, diis_pairs,
+            "diis: a fresh subspace does not keep the stored pairs"
+        );
+        assert_eq!(fresh.len(), DIIS_STORED);
+        assert!(diis_pairs.windows(2).all(|w| w[1] == w[0] + 1));
+    }
+    ScfSetup {
+        x,
+        s_half,
+        f,
+        e,
+        p,
+        c_n,
+        diis_pairs,
+    }
+}
+
+/// The oracle's options for a whole-SCF kernel, as its CLI builds them: `ScfOptions::from_input`
+/// on the default `InputFile` with the method (RHF; `scf_dispatch` picks the unrestricted cycle
+/// from the multiplicity), `scf_convergence`, the multiplicity, and for the RI kernels `ri_j`,
+/// `ri_k` and `aux_basis` set.
+fn scf_options(kernel: &str, args: &Args) -> ScfOptions {
+    let mut input = InputFile::default();
+    input.method = Method::RHF;
+    input.scf_convergence = args.scf_convergence.unwrap();
+    input.multiplicity = args.multiplicity;
+    input.use_ri_j = kernel == "scf_rij" || kernel == "scf_rijk";
+    input.use_ri_k = kernel == "scf_rijk";
+    input.aux_basis = if input.use_ri_j {
+        args.aux.clone()
+    } else {
+        None
+    };
+    ScfOptions::from_input(&input)
+}
+
+fn sum_squares_vec(v: &[f64]) -> f64 {
+    v.iter().map(|x| x * x).sum()
+}
+
+fn main() {
+    let args = parse_args();
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(args.threads)
+        .build_global()
+        .unwrap_or_else(|e| fail(&format!("rayon pool: {e}")));
+    let commit = std::env::var("QUANTUM_ENGINE_ORACLE_COMMIT")
+        .unwrap_or_else(|_| fail("QUANTUM_ENGINE_ORACLE_COMMIT is not set"));
+    if std::env::var("QUANTUM_ENGINE_BASIS_DIR").is_err() {
+        fail("QUANTUM_ENGINE_BASIS_DIR is not set");
+    }
+    let case = std::path::Path::new(&args.xyz)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_else(|| fail("--xyz has no file name"))
+        .to_string();
+
+    let atoms = read_xyz(&args.xyz).unwrap_or_else(|e| fail(&format!("read_xyz: {e}")));
+    let shells = build_shells(&atoms, &args.basis).unwrap_or_else(|e| fail(&format!("basis: {e}")));
+    let aux = match &args.aux {
+        Some(name) => build_shells(&atoms, name).unwrap_or_else(|e| fail(&format!("aux: {e}"))),
+        None => Vec::new(),
+    };
+    let s = build_overlap_matrix(&shells, None);
+    let h = build_one_electron_matrix(&shells, &atoms, &[], None);
+    let (c, eps) = solve_roothaan(&h, &s);
+    let nao = s.nrows();
+    let naux: usize = aux.iter().map(|sh| sh.n_orbitals()).sum();
+    if args.nocc >= eps.len() {
+        fail(&format!(
+            "--nocc {} needs at least {} orbitals",
+            args.nocc,
+            args.nocc + 1
+        ));
+    }
+    // `--orbitals`: the MO coefficients of a file shared with the QE arm replace this guess's
+    // (the gap stays this guess's); `nelec_check` = tr(P S) then also checks the AO order.
+    let c = match &args.orbitals {
+        Some(path) => read_matrix(path, nao),
+        None => c,
+    };
+    let cocc = c.columns(0, args.nocc).into_owned();
+    let p = 2.0 * &cocc * cocc.transpose();
+    let gap = eps[args.nocc] - eps[args.nocc - 1];
+    let nelec_check = p.component_mul(&s).sum();
+    let schwarz = compute_schwarz_bounds(&shells);
+    // The electron count of the neutral molecule, as the CLI computes it.
+    let nelec: usize = atoms.iter().map(|a| a.atomic_number).sum();
+    let wants_step = args
+        .kernels
+        .iter()
+        .any(|k| SCF_STEP_KERNELS.contains(&k.as_str()));
+    if wants_step && nelec != 2 * args.nocc {
+        fail(&format!(
+            "the SCF step kernels are closed-shell: {nelec} electrons, --nocc {}",
+            args.nocc
+        ));
+    }
+    let scf = if wants_step {
+        let with_diis = args.kernels.iter().any(|k| k == "diis");
+        Some(scf_setup(&shells, &s, &h, &schwarz, args.nocc, with_diis))
+    } else {
+        None
+    };
+    let setup = Setup {
+        atoms,
+        shells,
+        aux,
+        s,
+        h,
+        nelec,
+        p,
+        c,
+        schwarz,
+        scf,
+    };
+
+    println!(
+        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}}}",
+        js(&args.build),
+        js(&commit),
+        js(&case),
+        js(&args.basis),
+        args.aux.as_deref().map_or("null".to_string(), js),
+        args.threads,
+        rayon::current_num_threads(),
+        nao,
+        naux,
+        args.nocc,
+        jf(nelec_check),
+        jf(gap),
+        args.multiplicity,
+        args.scf_convergence.map_or("null".to_string(), jf),
+    );
+
+    for kernel in &args.kernels {
+        let (min, median, count, checks) = run_kernel(kernel, &setup, &args);
+        let check_fields = match checks.as_slice() {
+            [x] => format!("\"check\": {}", jf(*x)),
+            [j, k] => format!("\"check_j\": {}, \"check_k\": {}", jf(*j), jf(*k)),
+            _ => unreachable!(),
+        };
+        println!(
+            "{{\"arm\": \"oracle\", \"build\": {}, \"case\": {}, \"aux\": {}, \"kernel\": {}, \"threads\": {}, \"reps\": {}, \"min_ns\": {}, \"median_ns\": {}, \"samples_ns\": [{}], \"count\": {}, {}}}",
+            js(&args.build),
+            js(&case),
+            args.aux.as_deref().map_or("null".to_string(), js),
+            js(kernel),
+            args.threads,
+            args.reps,
+            min,
+            median,
+            SAMPLES
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|t| t.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            count,
+            check_fields,
+        );
+    }
+}
+
+/// The unique shell quartets of the ERI sweep: `a ≥ b`, `c ≤ a`, `d ≤ (c == a ? b : c)`, kept when
+/// `Q_ab Q_cd ≥ SCHWARZ_CUT`.
+fn eri_quartets(schwarz: &[Vec<f64>]) -> Vec<(usize, usize, usize, usize)> {
+    let ns = schwarz.len();
+    let mut q = Vec::new();
+    for a in 0..ns {
+        for b in 0..=a {
+            for c in 0..=a {
+                let dmax = if c == a { b } else { c };
+                for d in 0..=dmax {
+                    if schwarz[a][b] * schwarz[c][d] >= SCHWARZ_CUT {
+                        q.push((a, b, c, d));
+                    }
+                }
+            }
+        }
+    }
+    q
+}
+
+fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sh = &st.shells;
+    match kernel {
+        "overlap" => {
+            let (a, b, m) = time_calls(reps, || build_overlap_matrix(sh, None));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        "kinetic" => {
+            let (a, b, m) = time_calls(reps, || build_kinetic_matrix(sh, None));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        "core_hamiltonian" => {
+            let (a, b, m) =
+                time_calls(reps, || build_one_electron_matrix(sh, &st.atoms, &[], None));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        "nuclear_sweep" => {
+            let n = sh.len();
+            let (a, b, _) = time_calls(reps, || {
+                for i in 0..n {
+                    for j in 0..=i {
+                        black_box(nuclear_attraction_shell_shell(&sh[i], &sh[j], &st.atoms));
+                    }
+                }
+            });
+            (a, b, n * (n + 1) / 2, vec![0.0])
+        }
+        "eri_sweep" => {
+            let quartets = eri_quartets(&st.schwarz);
+            let (a, b, _) = time_calls(reps, || {
+                for &(i, j, k, l) in &quartets {
+                    black_box(eri_shell_shell_shell_shell_unscreened(
+                        &sh[i], &sh[j], &sh[k], &sh[l],
+                    ));
+                }
+            });
+            (a, b, quartets.len(), vec![0.0])
+        }
+        "ri_2c" => {
+            let (a, b, m) = time_calls(reps, || build_2c2e_matrix(&st.aux));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        "ri_3c_sweep" => {
+            let n = sh.len();
+            let (a, b, _) = time_calls(reps, || {
+                for sa in &st.aux {
+                    for imu in 0..n {
+                        for inu in 0..=imu {
+                            black_box(calculate_3c2e_tensor(&sh[imu], &sh[inu], sa));
+                        }
+                    }
+                }
+            });
+            (a, b, st.aux.len() * n * (n + 1) / 2, vec![0.0])
+        }
+        "jk" => {
+            let (a, b, (j, k)) = time_calls(reps, || {
+                build_jk_symmetric_with_schwarz(sh, &st.p, &st.schwarz)
+            });
+            (a, b, 0, vec![half_trace(&st.p, &j), half_trace(&st.p, &k)])
+        }
+        "j" => {
+            let (a, b, j) = time_calls(reps, || {
+                build_j_symmetric_with_schwarz(sh, &st.p, &st.schwarz)
+            });
+            (a, b, 0, vec![half_trace(&st.p, &j)])
+        }
+        "k" => {
+            let (a, b, k) = time_calls(reps, || {
+                build_k_symmetric_with_schwarz(sh, &st.p, &st.schwarz)
+            });
+            (a, b, 0, vec![half_trace(&st.p, &k)])
+        }
+        // The oracle has one RI-J path; `ri_j_direct` times the same call against QE's direct
+        // context.
+        "ri_j" | "ri_j_direct" => {
+            let ctx = RiContext::new(sh, &st.aux, ComputeMode::CPU);
+            let (a, b, j) = time_calls(reps, || ctx.build_j(&st.p));
+            (a, b, 0, vec![half_trace(&st.p, &j)])
+        }
+        // `build_k_ri_mode` rebuilds the metric and every 3-center block on each call, as the
+        // oracle's SCF does.
+        "ri_k" | "ri_k_direct" => {
+            let (a, b, k) = time_calls(reps, || {
+                build_k_ri_mode(sh, &st.aux, &st.c, args.nocc, ComputeMode::CPU)
+            });
+            (a, b, 0, vec![half_trace(&st.p, &k)])
+        }
+        "mo_ovov" => {
+            let (a, b, m) = time_calls(reps, || transform_eri_mo(sh, &st.c, args.nocc));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        "mo_oovv" => {
+            let (a, b, m) = time_calls(reps, || transform_eri_mo_ijab(sh, &st.c, args.nocc));
+            (a, b, 0, vec![sum_squares(&m)])
+        }
+        // All MOs active (`n_frozen` 0); the metric's inverse square root is setup, as in the
+        // oracle's callers, and every call recomputes the 3-center integrals. The check is Σ x² of
+        // the occupied-virtual block.
+        "ri_mo" => {
+            let nvirt = st.c.ncols() - args.nocc;
+            let vis = build_2c2e_inv_sqrt(&st.aux);
+            let (a, b, t) = time_calls(reps, || {
+                build_ri_mo_tensors(sh, &st.aux, &st.c, 0, args.nocc, nvirt, &vis)
+            });
+            (a, b, 0, vec![sum_squares(&t.b_ia)])
+        }
+        // Gradients: each check is Σ g² over the atoms and axes. `g_one` is T + V against the
+        // density, `g_pulay` the overlap term against the density as W, `g_eri_uhf` the
+        // two-electron term with both spin densities P/2.
+        "h_overlap" => hessian_blocks(reps, sh, &st.atoms, second_deriv_overlap_shell_shell),
+        "h_kinetic" => hessian_blocks(reps, sh, &st.atoms, second_deriv_kinetic_shell_shell),
+        "h_nuclear" => hessian_blocks(
+            reps,
+            sh,
+            &st.atoms,
+            second_deriv_nuclear_attraction_shell_shell,
+        ),
+        "g_one" => {
+            let (a, b, g) = time_calls(reps, || grad_one_electron(sh, &st.p, &st.atoms, &[]));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        "g_pulay" => {
+            let (a, b, g) = time_calls(reps, || grad_pulay_with_w(sh, &st.p, &st.atoms));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        "g_eri" => {
+            let (a, b, g) = time_calls(reps, || {
+                grad_two_electron_with_fraction(sh, &st.atoms, &st.p, 1.0)
+            });
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        "g_eri_uhf" => {
+            let ph = &st.p * 0.5;
+            let (a, b, g) =
+                time_calls(reps, || grad_two_electron_uhf(sh, &st.atoms, &ph, &ph, 1.0));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        "g_ri_j" => {
+            let (a, b, g) = time_calls(reps, || grad_ri_j(sh, &st.aux, &st.p, &st.atoms));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        "g_ri_k" => {
+            let (a, b, g) =
+                time_calls(reps, || grad_ri_k(sh, &st.aux, &st.c, args.nocc, &st.atoms));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        k if SCF_STEP_KERNELS.contains(&k) => scf_step_kernel(k, st, args),
+        // One whole SCF from the in-memory H and S per call, populations included (the oracle
+        // runs them inside its cycle); check = the total energy, nuclear repulsion included.
+        k if SCF_KERNELS.contains(&k) => {
+            let opts = scf_options(k, args);
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                scf_dispatch(sh, &st.atoms, st.nelec, &st.h, &st.s, &opts, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("{k}: {e}")))
+            });
+            (a, b, 0, vec![r.energy])
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// The SCF step kernels on the iterates of `ScfSetup`, with `n = SCF_SETUP_ITERATIONS`: `F_n`,
+/// `P_{n-1}` (the density `F_n` is built from) and `C_n`, `P_n` (its orbitals and density). Each
+/// check is a sum of squares: of `X` (`orthogonalizer`), of the eigenvalues (`eigen`, `roothaan_x`,
+/// `roothaan`, `level_shift`), of the density (`density`, `gwh`), of the extrapolated Fock matrix
+/// (`diis`), and of the Mulliken, Löwdin and DDAPC charges together (`populations`).
+fn scf_step_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<f64>) {
+    let reps = args.reps;
+    let sc = st.scf.as_ref().unwrap();
+    let n = SCF_SETUP_ITERATIONS;
+    let f_n = &sc.f[n - 1];
+    match kernel {
+        "orthogonalizer" => {
+            let (a, b, (x, _)) = time_calls(reps, || faer_symmetric_orthogonalizer(&st.s, 1e-10));
+            (a, b, 0, vec![sum_squares(&x)])
+        }
+        "eigen" => {
+            let f_ortho = sc.x.transpose() * f_n * &sc.x;
+            let (a, b, (vals, _)) = time_calls(reps, || faer_symmetric_eigen_dmatrix(&f_ortho));
+            (a, b, 0, vec![vals.iter().map(|x| x * x).sum()])
+        }
+        "roothaan_x" => {
+            let (a, b, (_, eps)) = time_calls(reps, || faer_solve_roothaan(f_n, &sc.x));
+            (a, b, 0, vec![sum_squares_vec(&eps)])
+        }
+        "roothaan" => {
+            let (a, b, (_, eps)) = time_calls(reps, || solve_roothaan(f_n, &st.s));
+            (a, b, 0, vec![sum_squares_vec(&eps)])
+        }
+        "density" => {
+            let (a, b, p) = time_calls(reps, || faer_build_density(&sc.c_n, args.nocc, 2.0));
+            (a, b, 0, vec![sum_squares(&p)])
+        }
+        // `push` takes its matrices by value, and `push` and `extrapolate` change the stored
+        // pairs, so every call gets a fresh `Diis` holding the DIIS_STORED pairs of
+        // `sc.diis_pairs` and copies of the pair of the next iteration, built untimed. `count` is
+        // the number of pairs stored before the timed push.
+        "diis" => {
+            let next = sc.diis_pairs.last().unwrap() + 1;
+            let (a, b, fx) = time_calls_batched(
+                reps,
+                || {
+                    let mut d = Diis::new(DIIS_STORED);
+                    for &k in &sc.diis_pairs {
+                        d.push(sc.f[k].clone(), sc.e[k].clone());
+                    }
+                    (d, sc.f[next].clone(), sc.e[next].clone())
+                },
+                |(mut d, fk, ek)| {
+                    d.push(fk, ek);
+                    let r = d.extrapolate();
+                    (d, r)
+                },
+            );
+            let fx = fx.unwrap_or_else(|| fail("diis: the oracle's extrapolate returned None"));
+            (a, b, sc.diis_pairs.len(), vec![sum_squares(&fx)])
+        }
+        "level_shift" => {
+            let (a, b, (_, eps)) = time_calls(reps, || {
+                apply_level_shift(
+                    f_n,
+                    &sc.p[n - 1],
+                    &st.s,
+                    &sc.x,
+                    &sc.s_half,
+                    LEVEL_SHIFT,
+                    args.nocc,
+                )
+            });
+            (a, b, 0, vec![sum_squares_vec(&eps)])
+        }
+        "gwh" => {
+            let (a, b, (p, _)) = time_calls(reps, || gwh_guess(&st.h, &st.s, st.nelec));
+            (a, b, 0, vec![sum_squares(&p)])
+        }
+        "populations" => {
+            let (a, b, pop) = time_calls(reps, || {
+                run_population_analysis(&st.atoms, &st.shells, &st.s, &sc.p[n], None)
+            });
+            let ddapc = pop
+                .ddapc_charges
+                .as_ref()
+                .unwrap_or_else(|| fail("populations: the oracle returned no DDAPC charges"));
+            let check = sum_squares_vec(&pop.mulliken_charges)
+                + sum_squares_vec(&pop.lowdin_charges)
+                + sum_squares_vec(ddapc);
+            (a, b, 0, vec![check])
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// An `n × n` matrix from a text file of `n` lines of `n` numbers each.
+fn read_matrix(path: &str, n: usize) -> DMatrix<f64> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
+    let vals: Vec<f64> = text
+        .split_whitespace()
+        .map(|t| {
+            t.parse()
+                .unwrap_or_else(|_| fail(&format!("{path}: not a number: {t}")))
+        })
+        .collect();
+    if vals.len() != n * n {
+        fail(&format!(
+            "{path}: {} numbers, expected {}",
+            vals.len(),
+            n * n
+        ));
+    }
+    DMatrix::from_row_slice(n, n, &vals)
+}
+
+// Every ordered shell pair through the oracle's per-pair second-derivative function, which returns
+// all natoms × natoms 3 × 3 blocks of that pair; check = Σ of the squares of every block entry.
+type PairHessian = Vec<Vec<[[DMatrix<f64>; 3]; 3]>>;
+fn hessian_blocks(
+    reps: usize,
+    sh: &[Shell],
+    atoms: &[Atom],
+    f: fn(&Shell, &Shell, &[Atom]) -> PairHessian,
+) -> (u128, u128, usize, Vec<f64>) {
+    let (a, b, blocks) = time_calls(reps, || {
+        let mut out = Vec::with_capacity(sh.len() * sh.len());
+        for si in sh {
+            for sj in sh {
+                out.push(f(si, sj, atoms));
+            }
+        }
+        out
+    });
+    let check = blocks
+        .iter()
+        .flat_map(|p| p.iter().flat_map(|r| r.iter()))
+        .flat_map(|blk| blk.iter().flat_map(|row| row.iter()))
+        .map(|m| m.iter().map(|x| x * x).sum::<f64>())
+        .sum();
+    (a, b, 0, vec![check])
+}
+
+fn sum_squares_grad(g: &[[f64; 3]]) -> f64 {
+    g.iter().flat_map(|r| r.iter()).map(|x| x * x).sum()
+}

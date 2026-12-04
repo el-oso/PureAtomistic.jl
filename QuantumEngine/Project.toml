@@ -1,0 +1,26 @@
+name = "QuantumEngine"
+uuid = "5d0a10cf-6393-458b-a3a8-70ec4cff3756"
+version = "0.1.0"
+authors = ["el_oso"]
+
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Parsers = "69de0a69-1ddd-5017-9359-2bf0b02dc9f0"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
+TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
+
+[sources]
+PureTaylor = {path = "../PureTaylor"}
+
+[compat]
+LinearAlgebra = "1.13"
+Parsers = "3"
+Printf = "1.11"
+PureTaylor = "0.1"
+StaticArrays = "1.9"
+StrictMode = "0.5.25"
+TypeContracts = "0.14.7"
+julia = "1.13"

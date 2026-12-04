@@ -323,7 +323,7 @@ end
     @test bad[] == 0
 end
 
-@testitem "b3lyp allocates nothing" begin
+@testitem "b3lyp allocates nothing" tags = [:checks] begin
     using StrictModeTest
     for T in (Float64, Float32)
         f = b3lyp(T)
