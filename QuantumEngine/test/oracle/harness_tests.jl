@@ -141,7 +141,10 @@ end
     @test_throws "oracle: h2_qtaim.ext_report.n_nacp is a known oracle defect, not a parity reference: aimext reports 4 nuclear attractors" tolerance(
         "h2_qtaim", "ext_report.n_nacp"
     )
-    @test tolerance("water_rhf_631g", "total_energy") == 1.0e-9
+    @test_throws "oracle: water_rhf_631g.total_energy is a known oracle defect, not a parity reference: the oracle's Boys function" tolerance(
+        "water_rhf_631g", "total_energy"
+    )
+    @test tolerance("h2_rhf_sto3g_1e10", "total_energy") == 1.0e-9
     @test tolerance("water_mp2", "mp2_correlation") == 1.0e-9
     @test tolerance("o2_uhf_631g", "total_energy") == 1.0e-7
     @test tolerance("water_optfreq", "frequencies") == 1.0

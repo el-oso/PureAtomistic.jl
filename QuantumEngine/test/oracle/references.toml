@@ -386,9 +386,14 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf (line 12)"
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "hf.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -75.983974472322
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rhf_631g.defects]
+total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_631g.sha256]
 log = "347f78b9851bd734d98759e172f0b67e8342df036e6dc4cfbbda7ef64d237473"
@@ -415,9 +420,14 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf, scf_convergence 1e-
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {total_energy = "hf.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -75.983974472323
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rhf_631g_1e12.defects]
+total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_631g_1e12.sha256]
 log = "ad62a1c236de828a82e677bd9b37cb8cf20b0ad352a50d51bebf7a3e40105b00"
@@ -504,9 +514,14 @@ source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_c
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {total_energy = "hf.energy"}
+tolerance = {}
 basis_file = "sto-3g.gbs"
 total_energy = -74.963023162178
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rhf_sto3g_1e10.defects]
+total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_sto3g_1e10.sha256]
 log = "5b53ac463e048695819fab9bb0f90630e84352b9cfb1e926757ccbf55c6e8b88"
@@ -533,9 +548,14 @@ source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_c
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {total_energy = "hf.energy"}
+tolerance = {}
 basis_file = "sto-3g.gbs"
 total_energy = -74.963023162178
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+[case.water_rhf_sto3g_1e12.defects]
+total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_sto3g_1e12.sha256]
 log = "8915a8a64cad7c64a852e06691594800fa24b54ed7740b7b20ffe047dc690296"
