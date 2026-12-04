@@ -35,8 +35,10 @@
 # Set MUTATION_LOG_DIR to keep each run's log as <name>.log. Set MUTATION_TIMEOUT_S to the time
 # limit in seconds for one mutated run (default 1800); the unmutated control has no limit.
 # Set MUTATION_NO_CONTROL=1 to skip the control run when running the entries in several batches
-# after one passing control. Set MUTATION_SHARD=k/n to run only the k-th of n contiguous slices of
-# the selected entries (each shard runs its own control).
+# after one passing control. Set MUTATION_SHARD=k/n to run only the k-th of n shards of the selected
+# entries (each shard runs its own control). The shards are balanced by the measured time of each
+# entry in times.toml, which must hold a time for every entry and no other name: longest first, each
+# entry goes to the shard with the smallest total so far.
 
 using TOML
 
@@ -195,15 +197,36 @@ function check_expect(m, files)
     return error("mutation $(m["name"]): `expect` names no item or test set that runs in $(join(files, ", "))")
 end
 
-# The `k`-th of `n` contiguous slices of `selected`, for `spec = "k/n"`; all of it for an empty `spec`.
-function shard(selected, spec)
+# The entries of `selected` in the `k`-th of `n` shards, for `spec = "k/n"`; all of it for an empty
+# `spec`. `seconds` maps each entry name to its measured time. In order of decreasing time (by name
+# on a tie), each entry goes to the shard whose total time is smallest so far (the lowest-numbered on
+# a tie), so the assignment depends only on the selection and the times; the entries of a shard keep
+# their order in mutations.toml.
+function shard(selected, spec, seconds)
     isempty(spec) && return selected
     m = match(r"^(\d+)/(\d+)$", spec)
     isnothing(m) && error("MUTATION_SHARD must be k/n, got \"$spec\"")
     k, n = parse.(Int, m.captures)
     1 <= k <= n || error("MUTATION_SHARD must satisfy 1 <= k <= n, got \"$spec\"")
-    chunk = cld(length(selected), n)
-    return selected[((k - 1) * chunk + 1):min(k * chunk, length(selected))]
+    names = [x["name"] for x in selected]
+    untimed = filter(x -> !haskey(seconds, x), names)
+    isempty(untimed) || error("no time in times.toml for $(join(untimed, ", "))")
+    total = zeros(n)
+    owner = zeros(Int, length(names))
+    for i in sortperm(names; by = x -> (-Float64(seconds[x]), x))
+        j = argmin(total)
+        owner[i] = j
+        total[j] += seconds[names[i]]
+    end
+    return selected[owner .== k]
+end
+
+# The measured time in seconds of each entry (times.toml), checked to name only entries of `names`.
+function entry_seconds(names)
+    seconds = TOML.parsefile(joinpath(@__DIR__, "times.toml"))["seconds"]
+    stale = filter(x -> x ∉ names, collect(keys(seconds)))
+    isempty(stale) || error("times.toml names no entry of mutations.toml: $(join(sort!(stale), ", "))")
+    return seconds
 end
 
 function main(args)
@@ -215,7 +238,8 @@ function main(args)
     filters = Regex.(args)
     selected = isempty(filters) ? muts : filter(m -> any(f -> occursin(f, m["name"]), filters), muts)
     isempty(selected) && !isempty(args) && error("no mutation matches $(args)")
-    selected = shard(selected, get(ENV, "MUTATION_SHARD", ""))
+    spec = get(ENV, "MUTATION_SHARD", "")
+    selected = shard(selected, spec, isempty(spec) ? Dict{String, Any}() : entry_seconds(names))
     # Validate every selected `find`, test file and `expect` before starting the slow runs.
     for m in selected
         n = count(m["find"], read(source(PKG_DIR, m), String))
