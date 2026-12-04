@@ -114,6 +114,11 @@
             const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
             using QuantumEngine.SCF: DIIS
             new_diis(::Type{T}, n, m) where {T} = DIIS{T}(n, m)
+            using QuantumEngine.SCF: HFBuilder, HartreeFock, PackedJK, DirectJK, fock_builder
+            hf_builder(m, ref, bs, mol, S, H, w, mem) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem)
+            const HFD64 = HFBuilder{Float64, JKW}
+            const HFP64 = HFBuilder{Float64, Store}
+            const HFD32 = HFBuilder{Float32, JKWorkspace{Float32, Eng32}}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -524,5 +529,21 @@
         QuantumEngine.SCF.reset!(DIIS{Float64}, Int),
         QuantumEngine.SCF.reset!(DIIS{Float32}, Int),
         Base.length(DIIS{Float64}),
+        # The Hartree–Fock Fock builders of `SCF`, packed and integral-direct: the builder, `fock!` with
+        # one and two densities on matrices and on views, `exact_exchange`, `on_iteration!` and `close`.
+        hf_builder(HartreeFock{PackedJK}, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        hf_builder(HartreeFock{DirectJK}, UnrestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        hf_builder(HartreeFock{DirectJK}, RestrictedReference, BasisSet{Float32}, Mol, Matrix{Float32}, Matrix{Float32}, Int, Int),
+        QuantumEngine.SCF.fock!(M1, HFD64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, HFD64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M1, HFP64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, HFP64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, HFD64, NTuple{2, SubM{Float64}}, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(Tuple{Matrix{Float32}}, HFD32, Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, Tuple{Vector{Float32}}),
+        QuantumEngine.SCF.exact_exchange(HFD64),
+        QuantumEngine.SCF.exact_exchange(HFP64),
+        QuantumEngine.SCF.on_iteration!(HFD64, Matrix{Float64}, Matrix{Float64}, Int),
+        Base.close(HFD64),
+        Base.close(HFP64),
     )
 end

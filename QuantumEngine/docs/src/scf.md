@@ -2,7 +2,7 @@
 
 `QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
 its symmetric eigensolver, the orthogonalizer, the Roothaan solve, the occupations and the density,
-the starting guesses and the DIIS extrapolation.
+the starting guesses, the DIIS extrapolation and the Fock builders.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -148,6 +148,21 @@ the largest one's scale; the `extrapolate!` docstring lists the scales checked a
 A pushed `F` or `e` with an entry that is not finite in `T` throws a `NumericalError`.
 [`reset!`](@ref QuantumEngine.SCF.reset!)`(d, keep)` keeps the newest `keep` pairs.
 
+## Fock builders
+
+[`fock_builder`](@ref QuantumEngine.SCF.fock_builder)`(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes)`
+returns the builder of a method; [`HartreeFock`](@ref QuantumEngine.SCF.HartreeFock) takes its J/K
+path, [`PackedJK`](@ref QuantumEngine.SCF.PackedJK) (the in-core packed integrals, serial only) or
+[`DirectJK`](@ref QuantumEngine.SCF.DirectJK) (integral-direct, serial or on `nworkers` workers).
+[`fock!`](@ref QuantumEngine.SCF.fock!)`(F, b, P, C, occ)` takes one density (restricted) or two
+(unrestricted) and forms J and K with one `jk!` call. On the lower triangle it writes
+`F = (H + J) − (a_x/2) K` for one density and `F_σ = (H + J_α + J_β) − a_x K_σ` for two, with
+`a_x` = [`exact_exchange`](@ref QuantumEngine.SCF.exact_exchange)`(b)` (1 for Hartree–Fock), and
+mirrors it, so `F` is exactly symmetric. It returns the Coulomb and exchange energies, traces over
+the lower triangles (`½ tr(P J)` and `−¼ a_x tr(P K)`, or `½ Σ_σ tr(P_σ J)` and
+`−½ a_x Σ_σ tr(P_σ K_σ)`); the caller adds the one-electron and nuclear terms. `close(b)` stops the
+builder's worker pool.
+
 ## API
 
 ```@docs
@@ -186,4 +201,19 @@ QuantumEngine.SCF.DIIS
 Base.push!(::QuantumEngine.SCF.DIIS, ::Any, ::Any)
 QuantumEngine.SCF.extrapolate!
 QuantumEngine.SCF.reset!
+QuantumEngine.SCF.AbstractJKPath
+QuantumEngine.SCF.PackedJK
+QuantumEngine.SCF.DirectJK
+QuantumEngine.SCF.RIJ
+QuantumEngine.SCF.RIJK
+QuantumEngine.SCF.RIK
+QuantumEngine.SCF.AbstractMethod
+QuantumEngine.SCF.HartreeFock
+QuantumEngine.SCF.AbstractFockBuilder
+QuantumEngine.SCF.HFBuilder
+QuantumEngine.SCF.fock_builder
+QuantumEngine.SCF.fock!
+QuantumEngine.SCF.exact_exchange
+QuantumEngine.SCF.on_iteration!
+Base.close(::QuantumEngine.SCF.HFBuilder)
 ```
