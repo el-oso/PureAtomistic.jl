@@ -7,22 +7,31 @@ overlap threshold `overlap_tol`; the references `RestrictedReference` and `Unres
 (`AbstractReference`, with `nspin`); and the result types `SCFResult`, with its `EnergyComponents`
 (summed by `total`), its `IterationRecord` history and the densities `total_density`,
 `alpha_density` and `beta_density`, and `SCFSummary`; and the symmetric eigensolver
-`symmetric_eigen!` with its buffers `EigenWorkspace`.
+`symmetric_eigen!` with its buffers `EigenWorkspace`; the orthogonalizer `lowdin_orthogonalizer!`, the
+Roothaan solve `roothaan!`, the occupations `occupations!` and the density `density!`; and the
+starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, with `gwh_guess!` and
+`core_guess!`.
 """
 module SCF
 
 using StrictMode: @strict_policy
+using LinearAlgebra: mul!
 using ..Errors: @msg, NumericalError
 
 include("options.jl")
 include("results.jl")
 include("eigen.jl")
+include("orthogonal.jl")
+include("density.jl")
+include("guess.jl")
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, nspin
 export EnergyComponents, total, IterationRecord, SCFResult, SCFSummary
 export total_density, alpha_density, beta_density
 export EigenWorkspace, symmetric_eigen!
+export lowdin_orthogonalizer!, roothaan!, occupations!, density!
+export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

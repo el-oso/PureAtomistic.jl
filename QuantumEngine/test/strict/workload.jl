@@ -27,7 +27,9 @@ using PureTaylor: Taylor
 # transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64; then the
 # options of `SCF`, their errors and the tolerance floors, and the result types and their densities,
 # in Float64 and Float32; then the symmetric eigensolver of `SCF`, with matrix and view arguments and
-# its errors, in Float64 and Float32.
+# its errors, in Float64 and Float32; then the orthogonalizer, the Roothaan solve, the occupations,
+# the density and the guesses of `SCF`, with matrix and view arguments and their errors, in Float64
+# and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -1081,6 +1083,61 @@ function run_workload()
             SCFm.EigenWorkspace{T}(-1)
         catch e
             e isa ArgumentError || rethrow()
+        end
+    end
+    # The orthogonalizer, the Roothaan solve, the occupations, the density and the guesses of `SCF`
+    # on matrices and on views (the density through both of its reading paths), the guess types,
+    # and their errors.
+    for T in (Float64, Float32)
+        n = 5
+        S = T[i == j ? 1 + T(0.1) : T(0.1) for i in 1:n, j in 1:n]
+        H = T[i == j ? -T(i) : T(0.05) for i in 1:n, j in 1:n]
+        ws = SCFm.EigenWorkspace{T}(n)
+        X, Sh, C, ε, occ, P = zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n), zeros(T, n), zeros(T, n, n)
+        SCFm.lowdin_orthogonalizer!(X, Sh, S, ws)
+        SCFm.lowdin_orthogonalizer!(X, Sh, S, ws; tol = 1.0e-9, lenient = true)
+        M = zeros(T, n + 1, n + 1)
+        vX, vC, vε = view(M, 2:(n + 1), 1:n), view(zeros(T, n + 1, n), 2:(n + 1), 1:n), view(zeros(T, n + 1), 2:(n + 1))
+        SCFm.lowdin_orthogonalizer!(vX, view(zeros(T, n, n + 1), 1:n, 2:(n + 1)), view(copy(S), 1:n, 1:n), ws)
+        SCFm.roothaan!(C, ε, H, X, ws)
+        SCFm.roothaan!(vC, vε, view(H, 1:n, 1:n), vX, ws)
+        SCFm.occupations!(occ, ε, 4, 2, SCFm.SCFOptions{T}(), ws)
+        SCFm.occupations!(view(zeros(T, n + 1), 2:(n + 1)), vε, 3, 1, SCFm.SCFOptions{T}(), ws)
+        SCFm.density!(P, C, occ, ws)
+        SCFm.density!(P, C, T[0, 2, 0, 1, 0], ws)
+        SCFm.density!(view(zeros(T, n + 1, n + 1), 2:(n + 1), 1:n), vC, view(occ, 1:n), ws)
+        SCFm.gwh_guess!(C, ε, H, S, X, ws)
+        SCFm.gwh_guess!(vC, vε, view(H, 1:n, 1:n), view(S, 1:n, 1:n), vX, ws)
+        SCFm.core_guess!(C, ε, H, X, ws)
+        SCFm.core_guess!(C, ε, H, X, ws; beta_break = 0.99)
+        SCFm.core_guess!(vC, vε, view(H, 1:n, 1:n), vX, ws; beta_break = T(0.99))
+        SCFm.DefaultGuess(), SCFm.GWHGuess(), SCFm.CoreGuess()
+        SCFm.DensityGuess((P,), (C,), (occ,))
+        SCFm.DensityGuess{2, T}((P, P), (C, C), (occ, occ))
+        for f in (
+                () -> SCFm.lowdin_orthogonalizer!(X, Sh, T[1 0; 0 -1], ws),
+                () -> SCFm.lowdin_orthogonalizer!(zeros(T, 2, 2), zeros(T, 2, 2), T[1 0; 0 -1], SCFm.EigenWorkspace{T}(2)),
+                () -> SCFm.lowdin_orthogonalizer!(zeros(T, 2, 2), zeros(T, 2, 2), T[1 0; 0 0], SCFm.EigenWorkspace{T}(2)),
+                () -> SCFm.roothaan!(C, ε, fill(T(NaN), n, n), X, ws),
+                () -> SCFm.density!(P, fill(T(NaN), n, n), occ, ws),
+                () -> SCFm.occupations!(occ, fill(T(NaN), n), 4, 2, SCFm.SCFOptions{T}(), ws),
+            )
+            try
+                f()
+            catch e
+                (e isa NumericalError || e isa DimensionMismatch) || rethrow()
+            end
+        end
+        for f in (
+                () -> SCFm.occupations!(occ, ε, 3, 2, SCFm.SCFOptions{T}(), ws),
+                () -> SCFm.DensityGuess((P,), (C,), (zeros(T, 2),)),
+                () -> SCFm.DensityGuess((P,), (Float16.(C),), (occ,)),
+            )
+            try
+                f()
+            catch e
+                (e isa ArgumentError || e isa DimensionMismatch) || rethrow()
+            end
         end
     end
     return take!(io)
