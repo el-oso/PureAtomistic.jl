@@ -33,12 +33,12 @@ struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
     end
 end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
-@noinline _throw_mixed_taylor(T) = throw(ArgumentError("xc: the Taylor numbers of an XC must share one type, got $T"))
+@noinline _throw_abstract_xc(T) = throw(ArgumentError("xc: the number type of an XC must be concrete, got $T"))
 @noinline _throw_mixed_taylor(A, B) = throw(ArgumentError(lazy"xc: the Taylor numbers of an XC must share one type, got $A and $B"))
 function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
     isempty(terms) && _throw_empty_xc()
     T = _join_weight(_terms_type(terms), exx)
-    isconcretetype(T) || _throw_mixed_taylor(T)
+    isconcretetype(T) || _throw_abstract_xc(T)
     ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
     e = _xc_number(T, exx)
     return XC{T, typeof(ws), typeof(e)}(ws, e)
