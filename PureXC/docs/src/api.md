@@ -25,7 +25,13 @@ lda_c_pw_mod
 pbe_x
 pbe_c
 pbe
+lda_c_vwn
+lda_c_vwn_rpa
+b88_x
+lyp_c
+b3lyp
 XC
+exx_fraction
 ```
 
 ## Functional types
@@ -40,6 +46,10 @@ PureXC.LDAExchange
 PureXC.PW92Correlation
 PureXC.PBEExchange
 PureXC.PBECorrelation
+PureXC.VWNCorrelation
+PureXC.VWNRPACorrelation
+PureXC.B88Exchange
+PureXC.LYPCorrelation
 ```
 
 ## Thresholds

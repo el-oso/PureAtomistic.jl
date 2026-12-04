@@ -24,7 +24,7 @@ The Vosko–Wilk–Nusair fit of the RPA correlation (VWN5_RPA) in the number ty
 two parameter sets of the Padé fit G of (E1), for ε_RPA^P(r_s) and ε_RPA^F(r_s), in the layout of
 [`VWNCorrelation`](@ref); the spin interpolation has no spin stiffness. In `Float32` and `Float64`
 each set must have Q/b ≤ eps(Float64)^(1/16) ≈ 0.105, as the printed sets do; otherwise it throws
-an `ArgumentError`. Built by [`lda_c_vwn_rpa`](@ref).
+an `ArgumentError`. Built by [`lda_c_vwn_rpa`](@ref PureXC.lda_c_vwn_rpa).
 """
 struct VWNRPACorrelation{T} <: AbstractLDA{T}
     sets::NTuple{2, NTuple{6, T}}
