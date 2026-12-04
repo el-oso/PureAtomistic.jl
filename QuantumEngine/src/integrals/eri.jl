@@ -659,8 +659,7 @@ end
 end
 
 # Whether `_md_block_sp!` serves the two sides: two shell pairs whose shells all have `l ≤ 1`.
-_sp_sides(bra, ket) = false
-_sp_sides(bra::_PairSide, ket::_PairSide) = max(bra.l1, bra.l2, ket.l1, ket.l2) <= 1
+_sp_sides(bra, ket) = bra isa _PairSide && ket isa _PairSide && max(bra.l1, bra.l2, ket.l1, ket.l2) <= 1
 
 # `_hermite_block!` for shells with `l1, l2 ≤ 1`, writing only the slots of `_block_pattern(l1, l2)`,
 # with the same products in the same order; the other slots of `M` are not touched.
