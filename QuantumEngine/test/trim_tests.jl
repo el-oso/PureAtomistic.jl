@@ -119,6 +119,17 @@
             const HFD64 = HFBuilder{Float64, JKW}
             const HFP64 = HFBuilder{Float64, Store}
             const HFD32 = HFBuilder{Float32, JKWorkspace{Float32, Eng32}}
+            using QuantumEngine.SCF: SCFState, CoreGuess, DensityGuess
+            using QuantumEngine.IO: Logger
+            new_state(ref, mol, bs, m, o) = SCFState(ref, mol, bs, m; options = o)
+            new_state_given(ref, mol, bs, m, o, g, S, H, lg) = SCFState(ref, mol, bs, m; options = o, guess = g, S, H, logger = lg)
+            resume(st, lg, c) = QuantumEngine.SCF.resume_scf(st; logger = lg, cancel = c)
+            whole(ref, mol, bs, m, o, lg, c) = QuantumEngine.SCF.run_scf(ref, mol, bs, m; options = o, logger = lg, cancel = c)
+            const LogN = Logger{Base.DevNull, Base.DevNull}
+            const LogB = Logger{IOBuffer, Base.DevNull}
+            const StD64 = SCFState{Float64, RestrictedReference, 1, HFD64}
+            const StP64 = SCFState{Float64, RestrictedReference, 1, HFP64}
+            const StD32 = SCFState{Float32, RestrictedReference, 1, HFD32}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -545,5 +556,22 @@
         QuantumEngine.SCF.on_iteration!(HFD64, Matrix{Float64}, Matrix{Float64}, Int),
         Base.close(HFD64),
         Base.close(HFP64),
+        # The restricted run of `SCF`: the state with the default and the given guesses, S, H and
+        # logger, one iteration, the mixing, the loop, the whole run and `close`, in Float64 and
+        # Float32.
+        new_state(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}),
+        new_state(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}),
+        new_state(RestrictedReference, Mol, BasisSet{Float32}, HartreeFock{DirectJK}, SCFOptions{Float32}),
+        new_state_given(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}, CoreGuess, Matrix{Float64}, Matrix{Float64}, LogB),
+        new_state_given(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}, DensityGuess{1, Float64}, SubM{Float64}, Nothing, LogN),
+        QuantumEngine.SCF.scf_step!(StD64),
+        QuantumEngine.SCF.scf_step!(StP64),
+        QuantumEngine.SCF.scf_step!(StD32),
+        QuantumEngine.SCF.mix!(Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Int, Bool, Bool),
+        QuantumEngine.SCF.mix!(Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, Int, Bool, Bool),
+        resume(StD64, LogB, Threads.Atomic{Bool}),
+        resume(StD32, LogN, Threads.Atomic{Bool}),
+        whole(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}, LogN, Threads.Atomic{Bool}),
+        Base.close(StD64),
     )
 end

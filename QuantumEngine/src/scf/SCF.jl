@@ -13,17 +13,21 @@ starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, wit
 `core_guess!`; and the DIIS extrapolation `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` with
-`fock!`, `exact_exchange` and `on_iteration!`.
+`fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule `mix!` and the
+`Stabilizer` record, the state `SCFState` with its iteration `scf_step!`, the loop `resume_scf` and
+the whole run `run_scf`.
 """
 module SCF
 
 using StrictMode: @strict_policy
 using LinearAlgebra: mul!
 using TypeContracts: @contract, Self
-using ..Errors: @msg, NumericalError
-using ..System: Molecule
+using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
+using ..System: Molecule, nalpha, nbeta, nuclear_repulsion
+using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..Basis: BasisSet
-using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, boys!
+using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, boys!, OneElectronWorkspace, overlap!, kinetic!,
+    nuclear_attraction!
 
 include("options.jl")
 include("results.jl")
@@ -33,6 +37,8 @@ include("density.jl")
 include("guess.jl")
 include("diis.jl")
 include("fock.jl")
+include("stabilize.jl")
+include("state.jl")
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, nspin
@@ -44,6 +50,7 @@ export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
+export Stabilizer, mix!, SCFState, scf_step!, resume_scf, run_scf
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

@@ -2,7 +2,7 @@
 
 `QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
 its symmetric eigensolver, the orthogonalizer, the Roothaan solve, the occupations and the density,
-the starting guesses, the DIIS extrapolation and the Fock builders.
+the starting guesses, the DIIS extrapolation, the Fock builders and the restricted run.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -48,6 +48,14 @@ floors are the smallest thresholds each criterion resolves; each has a constant 
 - energy: [`energy_floor`](@ref QuantumEngine.SCF.energy_floor)`(T, E) = c(T) eps(T) |E|`;
 - commutator: [`commutator_floor`](@ref QuantumEngine.SCF.commutator_floor)`(T, n, ‖F‖_F, ‖P‖_F, ‖S‖_F) = c(T) n eps(T) ‖F‖_F ‖P‖_F ‖S‖_F`;
 - density: [`density_floor`](@ref QuantumEngine.SCF.density_floor)`(T, n, max|P|) = c(T) n eps(T) max|P|`.
+
+| `T` | energy | commutator | density |
+|---|---|---|---|
+| `Float64` | 32 | 4 | 16 |
+| `Float32` | 8 | 4 | 4 |
+
+The Float64 energy and density constants are set above twice the iteration noise measured at
+convergence (see "Iteration noise against the floors" below).
 
 For `Float64` an omitted threshold takes its default above. For `Float32` the thresholds are given
 all three or none: with none, `auto_tolerances` is `true`, the stored thresholds are zero, and each
@@ -163,6 +171,74 @@ the lower triangles (`½ tr(P J)` and `−¼ a_x tr(P K)`, or `½ Σ_σ tr(P_σ 
 `−½ a_x Σ_σ tr(P_σ K_σ)`); the caller adds the one-electron and nuclear terms. `close(b)` stops the
 builder's worker pool.
 
+## The restricted run
+
+[`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
+allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
+`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; an unrestricted reference, damping, a level
+shift and smearing throw `NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
+`Matrix{T}` or computes them, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
+takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
+Fock builder, which may open a worker pool. The DIIS subspace is `diis_subspace` as given: the
+oracle caps its subspace at `min(max_vecs, 6)`, and QuantumEngine honors a larger value (the two
+agree at the default 6).
+
+[`scf_step!`](@ref QuantumEngine.SCF.scf_step!)`(st)` is one iteration and allocates nothing: the
+Fock matrix of the input density and its energy, the DIIS error `FPS − SPF`, the DIIS push and,
+from iteration `diis_start` (0-based), the extrapolation, the oracle's mixing schedule
+([`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0, `0.7F + 0.3F_prev` at 1 and 2,
+`½F + ½F_prev` after them, a used extrapolation as it is, and a failed one mixed twice), the
+Roothaan solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
+next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
+not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
+by the oracle's rule.
+
+[`resume_scf`](@ref QuantumEngine.SCF.resume_scf)`(st; logger, cancel)` runs the iterations: it
+checks `cancel` before each, logs one line per iteration at `Normal`, evaluates the floors after the
+first (an explicit threshold below its floor throws an `ArgumentError`; with `auto_tolerances` the
+thresholds become `FLOOR_MULTIPLE` times the floors), and stops when all three criteria hold, from
+iteration 2 on (with `converge_all = false`, by the oracle's rule). The result holds the energy of
+the last iteration's input density and its unmixed Fock matrix, and the orbitals, orbital energies
+and density of that Fock matrix, as the oracle returns them. After `max_iterations` it throws
+`SCFNotConverged` with the numbers of the last iteration.
+[`run_scf`](@ref QuantumEngine.SCF.run_scf) builds the state, runs it and closes it, whether the run
+returns or throws.
+
+### Parity
+
+Each run at `energy_tol = 1e-10` (`DirectJK`, one thread), against Fermi.jl with the accurate Boys
+function and against the oracle's captures with the oracle's Boys algorithm at its call sites
+(`test/scf_rhf_tests.jl`):
+
+| Case | Iterations | E − Fermi.jl (Ha) | Iterations, oracle Boys | E − capture (Ha) |
+|---|---|---|---|---|
+| water RHF/STO-3G | 16 | −1.6e-13 | 16 | +4.0e-13 |
+| water RHF/6-31G | 18 | +7.1e-14 | 18 | −9.2e-13 |
+| H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | 2 | +2.3e-13 |
+
+### Iteration noise against the floors
+
+Water RHF/STO-3G and 6-31G, Float64 converged at `energy_tol = 1e-10` and Float32 at the auto
+tolerances, then iterated on by `scf_step!`: the largest `|ΔE|`, `‖FPS − SPF‖` and `max|ΔP|` over a
+window, each divided by its floor computed with the constants 8, 4 and 4.
+In Float64 the commutator and the density change still fall geometrically for some 50 iterations
+after the stop, so the 10 iterations right after it measure convergence, not noise; the noise is
+the level they settle at (iterations 51 to 200 after the stop). `|ΔE|` is noise from the first.
+
+| Case | `T` | window | `|ΔE|` | commutator | `max|ΔP|` |
+|---|---|---|---|---|---|
+| STO-3G | Float64 | 1–10 after | 0.54 | 27.9 | 3321 |
+| STO-3G | Float64 | 51–200 after | 0.54 | 0.02 | 0.57 |
+| 6-31G | Float64 | 1–10 after | 1.50 | 137.7 | 9623 |
+| 6-31G | Float64 | 51–200 after | 1.07 | 0.03 | 1.15 |
+| STO-3G | Float32 | 1–10 after | 0.75 | 0.021 | 1.82 |
+| 6-31G | Float32 | 1–10 after | 0.86 | 0.024 | 2.14 |
+
+The Float64 energy constant is 32, the next power of two above 2 × 1.50 × 8, and the Float64
+density constant 16, the next above 2 × 1.15 × 4. The Float32 constants are 8, 4 and 4; its density
+noise reaches about twice that floor. The commutator noise is below 1/16 of its
+floor in every case.
+
 ## API
 
 ```@docs
@@ -216,4 +292,11 @@ QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange
 QuantumEngine.SCF.on_iteration!
 Base.close(::QuantumEngine.SCF.HFBuilder)
+QuantumEngine.SCF.Stabilizer
+QuantumEngine.SCF.mix!
+QuantumEngine.SCF.SCFState
+QuantumEngine.SCF.scf_step!
+QuantumEngine.SCF.resume_scf
+QuantumEngine.SCF.run_scf
+Base.close(::QuantumEngine.SCF.SCFState)
 ```

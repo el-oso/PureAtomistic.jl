@@ -1234,5 +1234,55 @@ function run_workload()
             end
         end
     end
+    # The restricted run of `SCF`: states with each guess and with S and H given as matrices and
+    # views, the iteration, the mixing, the loop with a logger, the whole run, the stop predicate,
+    # the sign-flip count, and the errors of each.
+    for T in (Float64, Float32)
+        bs = build_basis(water, "sto-3g", T; paths = data)
+        n = bs.nao
+        S, H = Integrals.overlap(bs), Integrals.core_hamiltonian(bs, water)
+        R = SCFm.RestrictedReference()
+        o = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-8) : SCFm.SCFOptions{Float32}()
+        lg = QuantumEngine.IO.Logger(io, devnull; verbosity = QuantumEngine.IO.Normal)
+        for path in (SCFm.DirectJK(), SCFm.PackedJK())
+            m = SCFm.HartreeFock(path)
+            st = SCFm.SCFState(R, water, bs, m; options = o)
+            r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+            SCFm.scf_step!(st)
+            SCFm._converged(r.history, o, R)
+            close(st)
+            g = SCFm.DensityGuess(r.density, r.mo_coefficients, r.occupations)
+            SCFm.run_scf(R, water, bs, m; options = o, guess = g, S = view(S, 1:n, 1:n), H = H, logger = lg)
+            SCFm.run_scf(R, water, bs, m; options = o, guess = SCFm.CoreGuess(), S = S)
+            SCFm.mix!(zeros(T, n, n), S, H, 3, true, false)
+        end
+        s = SCFm.Stabilizer{T}()
+        SCFm._count_sign_flip!(s, 2, T(1))
+        SCFm._count_sign_flip!(s, 3, T(-1))
+        m = SCFm.HartreeFock(SCFm.DirectJK())
+        for f in (
+                () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(max_iterations = 1, energy_tol = T(1.0e-4), commutator_tol = T(1.0e-2), density_tol = T(1.0e-2))),
+                () -> SCFm.run_scf(R, water, bs, m; options = o, cancel = Threads.Atomic{Bool}(true)),
+                () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1.0e-30), commutator_tol = T(1), density_tol = T(1))),
+                () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1), commutator_tol = T(1.0e-30), density_tol = T(1))),
+                () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1), commutator_tol = T(1), density_tol = T(1.0e-30))),
+                () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(diis = :ediis)),
+                () -> SCFm.SCFState(SCFm.UnrestrictedReference(), water, bs, m; options = o),
+                () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(damping = T(0.2))),
+                () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.1))),
+                () -> SCFm.SCFState(R, Molecule(water.atoms; charge = 1, multiplicity = 2), bs, m; options = o),
+                () -> SCFm.SCFState(R, water, bs, m; options = o, S = zeros(T, 2, 2)),
+                () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.DensityGuess((S, S), (S, S), (zeros(T, n), zeros(T, n)))),
+                () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.DensityGuess((S[1:2, 1:2],), (S[1:2, 1:2],), (zeros(T, 2),))),
+                () -> SCFm.mix!(zeros(T, n, n), zeros(T, 2, 2), H, 1, false, false),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch, NumericalError, SCFNotConverged, SCFCancelled, NotImplemented} ||
+                    rethrow()
+            end
+        end
+    end
     return take!(io)
 end

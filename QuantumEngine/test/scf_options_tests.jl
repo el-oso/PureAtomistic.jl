@@ -106,14 +106,14 @@ end
 @testitem "scf floors" begin
     using QuantumEngine.SCF: FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
     @test FLOOR_MULTIPLE == 10
-    @test energy_floor(Float64, -76.0) == 8 * eps(Float64) * 76.0
+    @test energy_floor(Float64, -76.0) == 32 * eps(Float64) * 76.0
     @test energy_floor(Float32, -76.0f0) == 8 * eps(Float32) * 76.0f0
     @test overlap_tol(Float64, 13, 3.0) == 1.0e-10
     @test overlap_tol(Float32, 13, 3.0f0) == 13 * eps(Float32) * 3.0f0
     @test overlap_tol(Float64, 13, 3.0; tol = 1.0e-6) == 1.0e-6
     @test commutator_floor(Float64, 13, 2.0, 3.0, 5.0) == 4 * 13 * eps(Float64) * 2.0 * 3.0 * 5.0
     @test commutator_floor(Float32, 13, 2.0f0, 3.0f0, 5.0f0) == 4 * 13 * eps(Float32) * 2.0f0 * 3.0f0 * 5.0f0
-    @test density_floor(Float64, 13, -2.0) == 4 * 13 * eps(Float64) * 2.0
+    @test density_floor(Float64, 13, -2.0) == 16 * 13 * eps(Float64) * 2.0
     @test density_floor(Float32, 13, 2.0f0) == 4 * 13 * eps(Float32) * 2.0f0
     for T in (Float64, Float32)
         @test (@inferred energy_floor(T, -76.0)) isa T

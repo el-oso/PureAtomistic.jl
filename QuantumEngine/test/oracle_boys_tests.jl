@@ -304,3 +304,27 @@ end
         @test abs(d - expected) <= digits
     end
 end
+
+# The call-site forms against the oracle's algorithm at the points of test/reference/fermi/GAP.md:
+# the per-order form is `oracle_boys!` run at `nmax = m` for each order m; the four-center form is
+# the erf expression of `boys0` at `nmax = 0` (and `1 − t/3` below `t = 1e-10`), the per-order form
+# at `nmax = 1`, and `oracle_boys!` at `nmax ≥ 2`. The per-order form allocates nothing.
+@testitem "oracle boys: call sites" setup = [OracleBoys] begin
+    using .OracleBoys: oracle_boys!, oracle_boys_per_order!, oracle_boys_eri!
+    using QuantumEngine.Integrals.Special: erf
+    nmax = 8
+    for t in (15.0, 30.0, 40.0, 50.0, 59.9, 1.0e-11, 1.0, 70.0)
+        F = oracle_boys_per_order!(zeros(nmax + 1), nmax, t)
+        @test F == [oracle_boys!(zeros(m + 1), m, t)[m + 1] for m in 0:nmax]
+        boys0 = t < 1.0e-10 ? 1.0 - t / 3.0 : 0.5 * sqrt(π / t) * erf(sqrt(t))
+        @test oracle_boys_eri!(zeros(1), 0, t) == [boys0]
+        @test oracle_boys_eri!(zeros(2), 1, t) == F[1:2]
+        for m in 2:nmax
+            @test oracle_boys_eri!(zeros(m + 1), m, t) == oracle_boys!(zeros(m + 1), m, t)
+        end
+    end
+    allocs(F) = @allocated oracle_boys_per_order!(F, 8, 30.0)
+    F = zeros(nmax + 1)
+    allocs(F)
+    @test allocs(F) == 0
+end

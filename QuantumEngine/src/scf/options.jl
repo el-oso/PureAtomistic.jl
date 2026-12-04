@@ -157,13 +157,19 @@ _has_floors(::Type{T}) where {T} = T <: _FloorType
 
 # The constants of the three floors in T. The commutator and density constants are multiplied by
 # the basis size n. A method whose body is a literal compiles to no code and records no coverage
-# count, so the methods read named constants.
-const _ENERGY_FLOOR_C = 8
+# count, so the methods read named constants. The Float64 energy and density constants lie above
+# twice the iteration noise measured at convergence on water (docs/src/scf.md, "Iteration noise
+# against the floors"); a smaller one lets a threshold below that noise pass the floor check.
+const _ENERGY_FLOOR_C64 = 32
+const _ENERGY_FLOOR_C32 = 8
 const _COMMUTATOR_FLOOR_C = 4
-const _DENSITY_FLOOR_C = 4
-energy_floor_c(::Type{<:_FloorType}) = _ENERGY_FLOOR_C
+const _DENSITY_FLOOR_C64 = 16
+const _DENSITY_FLOOR_C32 = 4
+energy_floor_c(::Type{Float64}) = _ENERGY_FLOOR_C64
+energy_floor_c(::Type{Float32}) = _ENERGY_FLOOR_C32
 commutator_floor_c(::Type{<:_FloorType}) = _COMMUTATOR_FLOOR_C
-density_floor_c(::Type{<:_FloorType}) = _DENSITY_FLOOR_C
+density_floor_c(::Type{Float64}) = _DENSITY_FLOOR_C64
+density_floor_c(::Type{Float32}) = _DENSITY_FLOOR_C32
 
 """
     energy_floor(T, E) -> T
