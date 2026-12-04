@@ -10,6 +10,7 @@ using PureTaylor: coefficient, power_series
 function exercise(numbers, x::T) where {T}
     for a in numbers, b in numbers
         a + b; a - b; a * b; a / b
+        promote(a, b); a < b; a <= b; a == b; isless(a, b)
     end
     for a in numbers
         exercise_one(a, x)
@@ -28,6 +29,9 @@ function exercise_one(a::Taylor{N, K}, x::T) where {N, K, T}
     sqrt(a); cbrt(a); exp(a); expm1(a); log(a); log1p(a)
     fast_sqrt(a); fast_cbrt(a); fast_invcbrt(a); fast_log(a); fast_log1p(a); fast_exp(a); fast_expm1(a)
     zero(a); one(a); zero(typeof(a)); one(typeof(a)); isfinite(a); isnan(a)
+    Float64(a - (a - value(a))); Float32(zero(a)); convert(typeof(a), x); typeof(a)(x); convert(typeof(a), a); typeof(a)(a); float(a); float(typeof(a))
+    a < x; x < a; a <= x; x <= a; a == x; x == a; isless(a, x); isless(x, a)
+    a < 1; 1 < a; a <= 1; 1 <= a; a == 1; 1 == a; isless(a, 1); isless(1, a); a == π; π == a
     value(a)
     derivatives(a, ntuple(_ -> inv(x), Val(N)))
     derivatives(a, ntuple(_ -> 1, Val(N)))

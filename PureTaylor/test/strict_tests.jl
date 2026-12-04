@@ -17,6 +17,7 @@
     const OTHER = (
         "+", "-", "*", "/", "inv", "^", "literal_pow", "sqrt", "cbrt", "exp", "expm1", "log", "log1p",
         "zero", "one", "isfinite", "isnan",
+        "convert", "promote_rule", "float", "<", "<=", "==", "isless",
     )
 end
 
