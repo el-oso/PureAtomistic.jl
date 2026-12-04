@@ -567,13 +567,10 @@ end
     return 4c - 2x * (e1 + e2)
 end
 
-"""
-    _eri_quartet_gradient!(s, eng, Ps, exx, a, b, c, d, wt) -> (dA, dP, dC)
-
-The derivatives of the unique shell quartet `(ab|cd)` (`a ≥ b`, `c ≥ d`) contracted with its
-weight `wt` and the densities: `dA` along the center of `a`, `dP` along a translation of the whole
-bra, `dC` along the center of `c`. The centers of `b` and `d` take `dP − dA` and `−dP − dC`.
-"""
+# `_eri_quartet_gradient!(s, eng, Ps, exx, a, b, c, d, wt) -> (dA, dP, dC)`: the derivatives of the
+# unique shell quartet `(ab|cd)` (`a ≥ b`, `c ≥ d`) contracted with its weight `wt` and the densities:
+# `dA` along the center of `a`, `dP` along a translation of the whole bra, `dC` along the center of
+# `c`. The centers of `b` and `d` take `dP − dA` and `−dP − dC`.
 function _eri_quartet_gradient!(
         s::_DerivScratch{T}, eng::MDEngine{T}, Ps::Tuple, exx::Real, a::Int, b::Int, c::Int, d::Int, wt::Real
     ) where {T}
