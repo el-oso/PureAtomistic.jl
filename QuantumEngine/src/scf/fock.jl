@@ -110,8 +110,9 @@ for its size; the builder holds scratch for two densities whatever `ref`.
 Throws an `ArgumentError` when `nworkers < 1`, and for `PackedJK` with `nworkers > 1`
 (`"scf: PackedJK runs serially; use DirectJK for nworkers > 1"`), before anything is built; a
 `DimensionMismatch` when `S` or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry
-that is not finite in `T`; and the errors of `PackedERI` and `JKWorkspace`. A throw after the
-`JKWorkspace` opened its pool closes it.
+that is not finite in `T`; and the errors of `PackedERI` and `JKWorkspace`. The `JKWorkspace` is
+built last, after every check and every other allocation, so no throw can follow the opening of its
+pool.
 """
 function fock_builder(
         m::HartreeFock{PackedJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
@@ -120,8 +121,9 @@ function fock_builder(
     _check_nworkers(nworkers)
     nworkers == 1 || throw(ArgumentError("scf: PackedJK runs serially; use DirectJK for nworkers > 1"))
     Hm = _builder_H(T, bs.nao, S, H)
+    P, J, K, Fb = _hf_buffers(Hm)
     store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes)
-    return _hf_builder(store, Hm)
+    return HFBuilder{T, typeof(store)}(store, Hm, P, J, K, Fb)
 end
 
 function fock_builder(
@@ -130,13 +132,12 @@ function fock_builder(
     ) where {T <: AbstractFloat, F, G}
     _check_nworkers(nworkers)
     Hm = _builder_H(T, bs.nao, S, H)
-    ws = JKWorkspace(MDEngine(bs; boys = boys_eri); nworkers, memory_limit_bytes)
-    try
-        return _hf_builder(ws, Hm)
-    catch
-        close(ws)
-        rethrow()
-    end
+    P, J, K, Fb = _hf_buffers(Hm)
+    eng = MDEngine(bs; boys = boys_eri)
+    # The workspace opens a worker pool when `nworkers > 1`: it is built last, so nothing after it
+    # can throw and leave the pool open.
+    ws = JKWorkspace(eng; nworkers, memory_limit_bytes)
+    return HFBuilder{T, typeof(ws)}(ws, Hm, P, J, K, Fb)
 end
 
 function _check_nworkers(nworkers::Int)
@@ -162,10 +163,11 @@ function _builder_H(::Type{T}, n::Int, S::AbstractMatrix, H::AbstractMatrix) whe
     return Hm
 end
 
-function _hf_builder(store::S, H::Matrix{T}) where {S, T}
+# The density, J, K and Fock buffers of a builder, two of each, the size of `H`.
+function _hf_buffers(H::Matrix{T}) where {T}
     n = size(H, 1)
     buffers() = (zeros(T, n, n), zeros(T, n, n))
-    return HFBuilder{T, S}(store, H, buffers(), buffers(), buffers(), buffers())
+    return buffers(), buffers(), buffers(), buffers()
 end
 
 """
