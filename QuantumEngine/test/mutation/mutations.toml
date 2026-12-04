@@ -466,3 +466,17 @@ file = "src/scf/eigen.jl"
 find = 'isfinite(amax) ||'
 replace = 'true ||'
 expect = "eigen: errors"
+
+[[mutation]]
+name = "scf-gwh-factor"
+file = "src/scf/guess.jl"
+find = 'const GWH_K = 1.75'
+replace = 'const GWH_K = 1.70'
+expect = "gwh: oracle formula"
+
+[[mutation]]
+name = "scf-overlap-not-positive-definite-threshold"
+file = "src/scf/orthogonal.jl"
+find = 'λmin < -t && throw'
+replace = 'λmin < -2t && throw'
+expect = "orthogonal: not positive definite"

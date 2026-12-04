@@ -107,6 +107,9 @@
             const U32 = SCFResult{UnrestrictedReference, 2, Float32}
             using QuantumEngine.SCF: EigenWorkspace
             new_ews(::Type{T}, n) where {T} = EigenWorkspace{T}(n)
+            lowdin_kw(X, Sh, S, ws, t, l) = QuantumEngine.SCF.lowdin_orthogonalizer!(X, Sh, S, ws; tol = t, lenient = l)
+            core_kw(C, e, H, X, ws, b) = QuantumEngine.SCF.core_guess!(C, e, H, X, ws; beta_break = b)
+            new_dguess(P, C, o) = QuantumEngine.SCF.DensityGuess(P, C, o)
             const SubV{T} = SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}
             const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
         end,
@@ -488,5 +491,24 @@
         QuantumEngine.SCF.symmetric_eigen!(Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
         QuantumEngine.SCF.symmetric_eigen!(Vector{Float32}, Matrix{Float32}, Matrix{Float32}, EigenWorkspace{Float32}),
         QuantumEngine.SCF.symmetric_eigen!(SubV{Float64}, SubM{Float64}, SubM{Float64}, EigenWorkspace{Float64}),
+        # The orthogonalizer, the Roothaan solve, the occupations, the density and the guesses of `SCF`,
+        # on matrices and on views, and the density guess.
+        QuantumEngine.SCF.lowdin_orthogonalizer!(Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.lowdin_orthogonalizer!(Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, EigenWorkspace{Float32}),
+        lowdin_kw(SubM{Float64}, SubM{Float64}, SubM{Float64}, EigenWorkspace{Float64}, Float64, Bool),
+        QuantumEngine.SCF.roothaan!(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.roothaan!(Matrix{Float32}, Vector{Float32}, Matrix{Float32}, Matrix{Float32}, EigenWorkspace{Float32}),
+        QuantumEngine.SCF.roothaan!(SubM{Float64}, SubV{Float64}, SubM{Float64}, SubM{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.occupations!(Vector{Float64}, Vector{Float64}, Int, Int, SCFOptions{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.occupations!(Vector{Float32}, Vector{Float32}, Int, Int, SCFOptions{Float32}, EigenWorkspace{Float32}),
+        QuantumEngine.SCF.density!(Matrix{Float64}, Matrix{Float64}, Vector{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.density!(Matrix{Float32}, Matrix{Float32}, Vector{Float32}, EigenWorkspace{Float32}),
+        QuantumEngine.SCF.density!(SubM{Float64}, SubM{Float64}, SubV{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.gwh_guess!(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.gwh_guess!(Matrix{Float32}, Vector{Float32}, Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, EigenWorkspace{Float32}),
+        QuantumEngine.SCF.core_guess!(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
+        core_kw(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}, Float64),
+        new_dguess(Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, Tuple{Vector{Float64}}),
+        new_dguess(NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, NTuple{2, Vector{Float32}}),
     )
 end

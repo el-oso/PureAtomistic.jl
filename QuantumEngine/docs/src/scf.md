@@ -1,7 +1,8 @@
 # Self-consistent field
 
 `QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
-and its symmetric eigensolver.
+its symmetric eigensolver, the orthogonalizer, the Roothaan solve, the occupations and the density,
+and the starting guesses.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -96,6 +97,39 @@ below their largest one accurate. A QL iteration that has not converged after `3
 The LinearAlgebra eigensolvers (`eigen!(Symmetric(A))` and the `LAPACK.sy*` wrappers) allocate their
 workspace and outputs on every call, so they cannot serve a function that allocates nothing.
 
+## Orthogonalizer, Roothaan solve, occupations and density
+
+[`lowdin_orthogonalizer!`](@ref QuantumEngine.SCF.lowdin_orthogonalizer!)`(X, Shalf, S, ws)` writes
+the symmetric orthogonalizer `X = S^{-1/2}` and `S^{1/2}` from the eigenpairs of the overlap matrix.
+With `t = overlap_tol(T, n, λ_max; tol)`, an eigenvalue below `−t` throws a `NumericalError` (the
+overlap matrix is not positive definite), and eigenvalues in `[−t, t)` throw a `NumericalError`
+naming their count and the smallest eigenvalue: the basis is nearly linearly dependent. With
+`lenient = true` those eigenvalues are raised to `t` and their count is stored in `ws.nfloored`; the
+caller logs it. Unlike the oracle, which raises them silently, no such floor happens without
+`lenient`.
+
+[`roothaan!`](@ref QuantumEngine.SCF.roothaan!)`(C, ε, F, X, ws)` solves `F C = S C diag(ε)` through
+`F′ = Xᵀ F X`: `F` and `X` are copied into the workspace, so the matrix products see `Matrix`
+arguments whatever the input array type, and `C = X C′` is copied out through the axes of `C`.
+[`occupations!`](@ref QuantumEngine.SCF.occupations!)`(occ, ε, nelec_σ, g, options, ws)` puts `g`
+electrons (2 restricted, 1 unrestricted) on each of the `nelec_σ ÷ g` lowest orbitals, equal energies
+in index order, and returns the entropy term, zero for integer occupations.
+[`density!`](@ref QuantumEngine.SCF.density!)`(P, C, occ, ws)` forms `Σ_k occ[k] C[:, k] C[:, k]ᵀ`:
+each entry of the lower triangle is summed in ascending `k`, in register tiles, and mirrored, so `P`
+is exactly symmetric and every occupation and array type takes the same arithmetic.
+
+## Starting guesses
+
+[`DefaultGuess`](@ref QuantumEngine.SCF.DefaultGuess) is the generalized Wolfsberg–Helmholz guess
+for a restricted reference and the core guess for an unrestricted one, as in the oracle.
+[`GWHGuess`](@ref QuantumEngine.SCF.GWHGuess) and [`CoreGuess`](@ref QuantumEngine.SCF.CoreGuess)
+force either; [`DensityGuess`](@ref QuantumEngine.SCF.DensityGuess) starts from given densities,
+orbitals and occupations. [`gwh_guess!`](@ref QuantumEngine.SCF.gwh_guess!) solves the matrix with
+`H[i, i]` on the diagonal and `1.75 S[i, j] (H[i, i] + H[j, j]) / 2` off it;
+[`core_guess!`](@ref QuantumEngine.SCF.core_guess!) solves `H` and multiplies column 1 of the
+orbitals by `beta_break` (the oracle scales the first β orbital by 0.99 when the α and β counts
+differ).
+
 ## API
 
 ```@docs
@@ -120,4 +154,14 @@ QuantumEngine.SCF.alpha_density
 QuantumEngine.SCF.beta_density
 QuantumEngine.SCF.EigenWorkspace
 QuantumEngine.SCF.symmetric_eigen!
+QuantumEngine.SCF.lowdin_orthogonalizer!
+QuantumEngine.SCF.roothaan!
+QuantumEngine.SCF.occupations!
+QuantumEngine.SCF.density!
+QuantumEngine.SCF.DefaultGuess
+QuantumEngine.SCF.GWHGuess
+QuantumEngine.SCF.CoreGuess
+QuantumEngine.SCF.DensityGuess
+QuantumEngine.SCF.gwh_guess!
+QuantumEngine.SCF.core_guess!
 ```

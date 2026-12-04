@@ -43,7 +43,8 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
-using QuantumEngine.SCF: EigenWorkspace, symmetric_eigen!
+using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
+    density!, gwh_guess!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -70,7 +71,7 @@ const SCF_STEP_KERNELS = (
 const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
 
 # The SCF step kernels the QuantumEngine arm runs.
-const QE_SCF_STEP_KERNELS = ("eigen",)
+const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh")
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
 const SCF_SETUP_ITERATIONS = 7
@@ -319,6 +320,37 @@ function arm(args)
             λ, Vec = zeros(n), zeros(n, n)
             mn, md = time_calls(() -> symmetric_eigen!(λ, Vec, Fo, ews), reps)
             checks = (; check = sum_squares(λ))
+        elseif kernel in ("orthogonalizer", "roothaan_x", "roothaan", "density", "gwh")
+            # The orthogonalizer X of S is built once outside the timed call, except in
+            # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the
+            # oracle's `solve_roothaan` rebuilds X in each call. `roothaan_x` and `roothaan` solve with
+            # `F_7`; `density` builds P from the orbitals of `F_7` with 2 on the lowest `nocc`; `gwh`
+            # times `gwh_guess!` and `density!`. The checks are the harness's: Σ X², Σ ε², Σ P².
+            ows = EigenWorkspace{Float64}(n)
+            Xo, Sh = zeros(n, n), zeros(n, n)
+            Co, εo, occ, Pd = zeros(n, n), zeros(n), zeros(n), zeros(n, n)
+            if kernel == "orthogonalizer"
+                mn, md = time_calls(() -> lowdin_orthogonalizer!(Xo, Sh, g.S, ows), reps)
+                checks = (; check = sum_squares(Xo))
+            else
+                lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
+                if kernel == "gwh"
+                    occupations!(occ, collect(1.0:n), 2nocc, 2, SCFOptions(), ows)
+                    mn, md = time_calls(() -> (gwh_guess!(Co, εo, g.H, g.S, Xo, ows); density!(Pd, Co, occ, ows)), reps)
+                    checks = (; check = sum_squares(Pd))
+                else
+                    F7 = scf_iterates(eng, g.S, g.H, nocc, threads).F[SCF_SETUP_ITERATIONS]
+                    if kernel == "density"
+                        roothaan!(Co, εo, F7, Xo, ows)
+                        occupations!(occ, εo, 2nocc, 2, SCFOptions(), ows)
+                        mn, md = time_calls(() -> density!(Pd, Co, occ, ows), reps)
+                        checks = (; check = sum_squares(Pd))
+                    else
+                        mn, md = time_calls(() -> roothaan!(Co, εo, F7, Xo, ows), reps)
+                        checks = (; check = sum_squares(εo))
+                    end
+                end
+            end
         elseif kernel == "ri_2c"
             local V2
             mn, md = time_calls(() -> (V2 = two_center(aux)), reps)
