@@ -29,7 +29,8 @@ using PureTaylor: Taylor
 # in Float64 and Float32; then the symmetric eigensolver of `SCF`, with matrix and view arguments and
 # its errors, in Float64 and Float32; then the orthogonalizer, the Roothaan solve, the occupations,
 # the density and the guesses of `SCF`, with matrix and view arguments and their errors, in Float64
-# and Float32.
+# and Float32; then DIIS of `SCF`, with matrix and view arguments and its errors, in Float64 and
+# Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -1137,6 +1138,45 @@ function run_workload()
                 f()
             catch e
                 (e isa ArgumentError || e isa DimensionMismatch) || rethrow()
+            end
+        end
+    end
+    # DIIS of `SCF` on matrices and on views: pushes past the cap and through the pruning rule, an
+    # extrapolation, a rejected one, the reset, and the errors.
+    for T in (Float64, Float32)
+        n = 3
+        d = SCFm.DIIS{T}(n, 4)
+        for k in 1:6
+            e = zeros(T, n, n)
+            e[k % n + 1, 1] = T(k)
+            push!(d, fill(T(k), n, n), e)
+        end
+        push!(d, view(zeros(T, n + 1, n + 1), 2:(n + 1), 1:n), view(fill(T(0.001), n + 1, n), 2:(n + 1), 1:n))
+        F = zeros(T, n, n)
+        SCFm.extrapolate!(F, d)
+        SCFm.extrapolate!(view(zeros(T, n + 1, n + 1), 2:(n + 1), 1:n), d)
+        length(d)
+        SCFm.reset!(d, 1)
+        SCFm.extrapolate!(F, d)
+        r = SCFm.DIIS{T}(n, 4)
+        e = zeros(T, n, n)
+        e[1, 2] = 1
+        push!(r, ones(T, n, n), e)
+        e[3, 1] = T(0.01)
+        e[1, 2] = T(1.1)
+        push!(r, -ones(T, n, n), e)
+        SCFm.extrapolate!(F, r)
+        SCFm._lu_solve!(zeros(T, 2, 2), zeros(T, 2), zeros(Int, 2))
+        for f in (
+                () -> SCFm.DIIS{T}(-1, 4), () -> SCFm.DIIS{T}(n, 1), () -> SCFm.reset!(d, -1),
+                () -> push!(d, zeros(T, 2, 2), zeros(T, n, n)), () -> SCFm.extrapolate!(zeros(T, 2, 2), d),
+                () -> push!(d, reshape(view(d.F, :, 1), n, n), zeros(T, n, n)),
+                () -> SCFm.extrapolate!(reshape(d.out, n, n), d), () -> push!(d, fill(T(NaN), n, n), zeros(T, n, n)),
+            )
+            try
+                f()
+            catch e
+                (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
             end
         end
     end

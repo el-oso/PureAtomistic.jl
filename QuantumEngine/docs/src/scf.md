@@ -2,7 +2,7 @@
 
 `QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
 its symmetric eigensolver, the orthogonalizer, the Roothaan solve, the occupations and the density,
-and the starting guesses.
+the starting guesses and the DIIS extrapolation.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -130,6 +130,21 @@ orbitals and occupations. [`gwh_guess!`](@ref QuantumEngine.SCF.gwh_guess!) solv
 orbitals by `beta_break` (the oracle scales the first β orbital by 0.99 when the α and β counts
 differ).
 
+## DIIS
+
+[`DIIS`](@ref QuantumEngine.SCF.DIIS)`{T}(nao, subspace)` holds up to `subspace` pairs of a Fock
+matrix and its error, with the oracle's rules. [`push!`](@ref Base.push!(::QuantumEngine.SCF.DIIS, ::Any, ::Any))`(d, F, e)`
+stores a pair, then takes `min_err`, the smallest Frobenius norm of the stored errors, once, and
+drops the oldest pair while more than `subspace` are stored, or more than 3 with the oldest error's
+norm above `20 min_err`. [`extrapolate!`](@ref QuantumEngine.SCF.extrapolate!)`(F, d)` needs two
+pairs; it solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]` with `B_ij = ⟨e_i, e_j⟩_F` and
+`max(1e-7, 8 eps(T)) · max(|B_11|, 1e-12)` added to the diagonal (the oracle's `1e-7` in Float64) by
+partial-pivot LU, and writes `F = Σ c_i F_i` when `Σ|c_i| ≤ 4`. A larger sum, or an exactly zero
+pivot, drops the oldest pair and repeats the solve; the oracle's solver has no zero-pivot test, and
+only the path through the subspace differs there. The errors are stored divided by a power of two
+near their largest entry, so `B` is formed without overflow or underflow at any finite scale.
+[`reset!`](@ref QuantumEngine.SCF.reset!)`(d, keep)` keeps the newest `keep` pairs.
+
 ## API
 
 ```@docs
@@ -164,4 +179,8 @@ QuantumEngine.SCF.CoreGuess
 QuantumEngine.SCF.DensityGuess
 QuantumEngine.SCF.gwh_guess!
 QuantumEngine.SCF.core_guess!
+QuantumEngine.SCF.DIIS
+Base.push!(::QuantumEngine.SCF.DIIS, ::Any, ::Any)
+QuantumEngine.SCF.extrapolate!
+QuantumEngine.SCF.reset!
 ```

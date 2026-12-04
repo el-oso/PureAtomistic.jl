@@ -480,3 +480,24 @@ file = "src/scf/orthogonal.jl"
 find = 'λmin < -t && throw'
 replace = 'λmin < -2t && throw'
 expect = "orthogonal: not positive definite"
+
+[[mutation]]
+name = "scf-diis-prune-factor"
+file = "src/scf/diis.jl"
+find = 'while d.count > 3 && _error_norm(d, _slot(d, 1)) > 20 * min_err'
+replace = 'while d.count > 3 && _error_norm(d, _slot(d, 1)) > 10 * min_err'
+expect = "diis: pruning"
+
+[[mutation]]
+name = "scf-diis-coefficient-bound"
+file = "src/scf/diis.jl"
+find = 'if sabs <= 4'
+replace = 'if sabs <= 40'
+expect = "diis: Σ\\|c\\| > 4 rejection"
+
+[[mutation]]
+name = "scf-diis-regularization"
+file = "src/scf/diis.jl"
+find = 'reg = r * max(abs(B[1, 1]), T(1.0e-12) / sref^2)'
+replace = 'reg = zero(T)'
+expect = "diis: singular B"

@@ -95,6 +95,22 @@ function time_calls(f, reps::Int)
 end
 
 """
+    time_calls(setup, f, reps) -> (min_ns, median_ns)
+
+As `time_calls(f, reps)`, with `setup()` run untimed before each call and its result passed to
+`f`, for a call that changes the state it starts from (Criterion's `iter_batched`).
+"""
+function time_calls(setup, f, reps::Int)
+    reps >= 1 || throw(ArgumentError("bench: reps must be ≥ 1, got $reps"))
+    b = @be setup() f evals = 1 samples = reps seconds = Inf
+    length(b.samples) == reps || error("bench: Chairmarks took $(length(b.samples)) samples, not $reps")
+    ns = [round(Int, s.time * 1.0e9) for s in b.samples]
+    copy!(LAST_SAMPLES, ns)
+    sort!(ns)
+    return first(ns), sorted_median(ns)
+end
+
+"""
     qe_commit() -> String
 
 The QuantumEngine commit the run measures: `QUANTUMENGINE_COMMIT` when set (a mirror without
