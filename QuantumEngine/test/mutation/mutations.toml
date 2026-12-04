@@ -370,8 +370,8 @@ expect = "scf options: errors"
 [[mutation]]
 name = "scf-energy-floor-constant"
 file = "src/scf/options.jl"
-find = 'energy_floor_c(::Type{Float64}) = 8'
-replace = 'energy_floor_c(::Type{Float64}) = 4'
+find = 'const _ENERGY_FLOOR_C = 8'
+replace = 'const _ENERGY_FLOOR_C = 4'
 expect = "scf floors"
 
 [[mutation]]
