@@ -426,8 +426,43 @@ replace = 'q4[i] -= (j + 3 == n ? zero(T) : muladd(s4, u, t4 * v))'
 expect = "eigen: against LinearAlgebra"
 
 [[mutation]]
-name = "scf-eigen-rotation-norm-no-hypot"
+name = "scf-eigen-rotation-unscaled"
 file = "src/scf/eigen.jl"
-find = 'r = floatmin(T) <= h <= floatmax(T) ? sqrt(h) : hypot(f, g)'
-replace = 'r = sqrt(h)'
-expect = "eigen: graded matrices"
+find = 'k = exponent(m)'
+replace = 'k = 0'
+expect = "eigen: rotations of subnormal entries"
+
+[[mutation]]
+name = "scf-eigen-reflector-unscaled"
+file = "src/scf/eigen.jl"
+find = 's = cmax >= floatmin(T) ? ldexp(one(T), -exponent(cmax)) : zero(T)'
+replace = 's = one(T)'
+expect = "eigen: reflectors of tiny columns"
+
+[[mutation]]
+name = "scf-eigen-prescale-one-factor"
+file = "src/scf/eigen.jl"
+find = 's1, s2 = ldexp(one(T), h), ldexp(one(T), -k - h)'
+replace = 's1, s2 = ldexp(one(T), -k), one(T)'
+expect = "eigen: subnormal largest entry"
+
+[[mutation]]
+name = "scf-eigen-deflation-no-floor"
+file = "src/scf/eigen.jl"
+find = '+ sqrt(floatmin(T)) && break'
+replace = '&& break'
+expect = "eigen: deflation floor"
+
+[[mutation]]
+name = "scf-eigen-signed-zero"
+file = "src/scf/eigen.jl"
+find = 'λ[l0 + rank + 1] = di * scale + zero(T)'
+replace = 'λ[l0 + rank + 1] = di * scale'
+expect = "eigen: signed zeros"
+
+[[mutation]]
+name = "scf-eigen-nonfinite-input"
+file = "src/scf/eigen.jl"
+find = 'isfinite(amax) ||'
+replace = 'true ||'
+expect = "eigen: errors"

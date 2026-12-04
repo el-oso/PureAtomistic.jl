@@ -35,9 +35,9 @@ into the columns of `V`. Only the lower triangle of `A` is read, and `A` is not 
 array is indexed through its axes. Equal eigenvalues keep the order in which the solver finds
 them. `λ` and `V` may be `ws.λ` and `ws.V`. Allocates nothing.
 
-Throws a `DimensionMismatch` when `λ`, `V` or `A` does not have `ws.n` rows and columns, and a
-`NumericalError` when the QL iteration has not converged after `30 ws.n` steps (a non-finite
-entry of `A` among the causes).
+Throws a `DimensionMismatch` when `λ`, `V` or `A` does not have `ws.n` rows and columns, a
+`NumericalError` before any work when the lower triangle of `A` has a non-finite entry, and a
+`NumericalError` when the QL iteration has not converged after `30 ws.n` steps.
 """
 function symmetric_eigen!(
         λ::AbstractVector{T}, V::AbstractMatrix{T}, A::AbstractMatrix{T}, ws::EigenWorkspace{T},
@@ -62,6 +62,7 @@ end
 # The lower triangle of `A` into `W`, scaled by a power of two that brings the largest magnitude
 # into [1, 2), so the sums of squares of the reflectors neither overflow nor underflow. Returns the
 # inverse factor, by which the eigenvalues are scaled back; a power of two, so the scaling is exact.
+# Throws a `NumericalError` when an entry is not finite.
 function _copy_lower_scaled!(W::Matrix{T}, A::AbstractMatrix{T}) where {T}
     r0, c0 = first(axes(A, 1)) - 1, first(axes(A, 2)) - 1
     amax = zero(T)
@@ -72,13 +73,17 @@ function _copy_lower_scaled!(W::Matrix{T}, A::AbstractMatrix{T}) where {T}
             amax = max(amax, abs(a))
         end
     end
-    # A zero or non-finite largest magnitude leaves the matrix as it is.
-    (iszero(amax) || !isfinite(amax)) && return one(T)
+    isfinite(amax) ||
+        throw(NumericalError(@msg("the symmetric eigensolver needs a finite matrix; the lower triangle of A has a non-finite entry")))
+    iszero(amax) && return one(T)
     k = exponent(amax)
-    s = ldexp(one(T), -k)
+    # 2^−k in two factors, each finite: 2^−k itself overflows when amax is subnormal. Each product
+    # is exact except where an entry ends below floatmin(T).
+    h = -k ÷ 2
+    s1, s2 = ldexp(one(T), h), ldexp(one(T), -k - h)
     for j in axes(W, 2)
         for i in j:lastindex(W, 1)
-            W[i, j] *= s
+            W[i, j] = W[i, j] * s1 * s2
         end
     end
     return ldexp(one(T), k)
@@ -87,28 +92,41 @@ end
 # The lower triangle of `ws.A` reduced to the tridiagonal `ws.d`, `ws.e` by the reflectors
 # `I − τ v vᵀ`, one per column k ≤ n − 2: `v` (with `v[k+1] = 1`) is stored below the diagonal of
 # column k of `ws.A` and `τ` in `ws.tau[k]`. `ws.λ` holds the vector `p = τ A v`, then `w`.
+#
+# Each reflector is built as LAPACK's `dlarfg` builds it: from the column scaled by the power of
+# two that brings its largest magnitude into [1, 2), so no square that matters underflows (a
+# column of entries far below the largest of the matrix otherwise gives a reflector that is not
+# orthogonal), and with the sign of e[k] opposite to that of the first entry, so `v[k+1]` has no
+# cancellation. A column whose entries are all below floatmin(T), beside a largest entry in
+# [1, 2), is left as it is.
 function _tridiagonalize!(ws::EigenWorkspace{T}) where {T}
     n, a, d, e, tau, p = ws.n, ws.A, ws.d, ws.e, ws.tau, ws.λ
     for k in 1:(n - 2)
         x1 = a[k + 1, k]
+        cmax = abs(x1)
+        for i in (k + 2):n
+            cmax = max(cmax, abs(a[i, k]))
+        end
+        s = cmax >= floatmin(T) ? ldexp(one(T), -exponent(cmax)) : zero(T)
         σ = zero(T)
         for i in (k + 2):n
-            σ += a[i, k]^2
+            σ += (a[i, k] * s)^2
         end
         if iszero(σ)
             tau[k] = zero(T)
             e[k] = x1
             continue
         end
-        μ = sqrt(x1^2 + σ)
-        v1 = x1 <= 0 ? x1 - μ : -σ / (x1 + μ)
-        β = 2 * v1^2 / (σ + v1^2)
+        α = x1 * s
+        μ = -copysign(sqrt(α^2 + σ), α)
+        v1 = α - μ
+        β = (μ - α) / μ
         a[k + 1, k] = one(T)
         for i in (k + 2):n
-            a[i, k] /= v1
+            a[i, k] = a[i, k] * s / v1
         end
         tau[k] = β
-        e[k] = μ
+        e[k] = μ / s
         _lower_symv!(p, a, k)
         pv = zero(T)
         for i in (k + 1):n
@@ -351,7 +369,10 @@ end
 # updates, which it does not read, fill the time the chain leaves idle. Before the recurrence
 # overwrites rotation i, every pending rotation from i up is applied, so the rotations reach
 # `ws.A` in the order they were made. `e[m]` is negligible when
-# `|e[m]| ≤ eps(T) (|d[m]| + |d[m+1]|)`.
+# `|e[m]| ≤ eps(T) (|d[m]| + |d[m+1]|) + √floatmin(T)`. The absolute floor is LAPACK `dsteqr`'s:
+# it adds `safmin` = floatmin(T) to its test on e[m]². It deflates an `e[m]` beside diagonal entries
+# so small that the relative bound underflows, which the rotations cannot reduce further; beside a
+# largest entry in [1, 2) it is negligible.
 function _ql!(ws::EigenWorkspace{T}) where {T}
     n, d, e, z, cs, sn = ws.n, ws.d, ws.e, ws.A, ws.tau, ws.λ
     maxsteps = 30 * n
@@ -361,7 +382,7 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
         while true
             m = l
             while m < n
-                abs(e[m]) <= eps(T) * (abs(d[m]) + abs(d[m + 1])) && break
+                abs(e[m]) <= eps(T) * (abs(d[m]) + abs(d[m + 1])) + sqrt(floatmin(T)) && break
                 m += 1
             end
             m == l && break
@@ -381,18 +402,22 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
                 f, b = s * e[i], c * e[i]
                 # r = √(f² + g²) directly when f² + g² is a normal number: the rounding error of each square,
                 # normal or subnormal, is then at most eps(T)/2 times the sum. Otherwise, as for entries far
-                # below the largest one, hypot avoids the underflow or overflow.
+                # below the largest one, the rotation comes from f and g scaled by a power of two.
                 h = f * f + g * g
-                r = floatmin(T) <= h <= floatmax(T) ? sqrt(h) : hypot(f, g)
+                if floatmin(T) <= h <= floatmax(T)
+                    r = sqrt(h)
+                    s, c = f / r, g / r
+                else
+                    r, s, c = _scaled_rotation(f, g)
+                end
                 e[i + 1] = r
                 if iszero(r)
-                    # An underflowed rotation splits the matrix at i + 1.
+                    # A zero rotation (f = g = 0) splits the matrix at i + 1.
                     d[i + 1] -= p
                     e[m] = zero(T)
                     last = i + 1
                     break
                 end
-                s, c = f / r, g / r
                 g = d[i + 1] - p
                 r = (d[i] - g) * s + 2 * c * b
                 p = s * r
@@ -414,6 +439,20 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
         phi = _rotate_columns!(z, cs, sn, plo, phi)
     end
     return nothing
+end
+
+# r = √(f² + g²), s = f / r and c = g / r from f and g scaled by the power of two that brings the
+# larger magnitude into [1, 2), as LAPACK's `dlartg` scales them: the sum of squares is then a normal
+# number, and s and c keep full precision when f and g are subnormal. `ldexp` keeps every scaling
+# exact. r = 0 when f = g = 0; a non-finite f or g, from a non-finite tridiagonal matrix, gives a
+# non-finite r, so the step limit reports it.
+function _scaled_rotation(f::T, g::T) where {T}
+    m = max(abs(f), abs(g))
+    (iszero(m) || !isfinite(m)) && return m, zero(T), one(T)
+    k = exponent(m)
+    fs, gs = ldexp(f, -k), ldexp(g, -k)
+    rs = sqrt(fs * fs + gs * gs)
+    return ldexp(rs, k), fs / rs, gs / rs
 end
 
 # Rotations hi and hi − 1 (or hi alone when hi − 1 < lo), in that order, rotation i acting on columns
@@ -460,7 +499,8 @@ function _sorted_copy!(λ::AbstractVector{T}, V::AbstractMatrix{T}, ws::EigenWor
             dj = d[j]
             rank += (dj < di) | ((dj == di) & (j < i))
         end
-        λ[l0 + rank + 1] = di * scale
+        # Adding +0.0 stores a zero eigenvalue as +0.0, so −0.0 and +0.0 do not break the ascending order.
+        λ[l0 + rank + 1] = di * scale + zero(T)
         for k in 1:n
             V[r0 + k, c0 + rank + 1] = z[k, i]
         end
