@@ -394,3 +394,17 @@ file = "src/scf/results.jl"
 find = 'if N != k'
 replace = 'if false'
 expect = "scf result: shape"
+
+[[mutation]]
+name = "scf-options-swap-stabilize-robust"
+file = "src/scf/options.jl"
+find = '        level_shift, auto_stabilize, robust, diis_reset_threshold, beta_break, smearing,'
+replace = '        level_shift, robust, auto_stabilize, diis_reset_threshold, beta_break, smearing,'
+expect = "scf options: every keyword reaches its field"
+
+[[mutation]]
+name = "scf-result-eltype-check"
+file = "src/scf/results.jl"
+find = 'eltype(x) === T ||'
+replace = 'true ||'
+expect = "scf result: shape"

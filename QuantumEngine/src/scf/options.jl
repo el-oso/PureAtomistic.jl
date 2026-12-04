@@ -6,7 +6,8 @@
                   smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false)
     SCFOptions(; kw...)   # SCFOptions{Float64}
 
-The options of a self-consistent field run in the floating-point type `T`.
+The options of a self-consistent field run in the floating-point type `T`, `Float64` or `Float32`
+(the types with tolerance floors; any other `T` throws).
 
 - `max_iterations`: the most iterations a run takes (≥ 1).
 - `energy_tol`, `commutator_tol`, `density_tol`: the convergence thresholds on `|ΔE|` (Ha), on
@@ -14,16 +15,18 @@ The options of a self-consistent field run in the floating-point type `T`.
   `energy_tol = 1e-6`, `commutator_tol = min(100 energy_tol, 1e-5)` and
   `density_tol = min(10 energy_tol, 1e-5)`, and `auto_tolerances` is `false`. For any other `T`
   either all three are given, and used as given, or none is: then `auto_tolerances` is `true`,
-  the stored values (zero) are unused, and each effective threshold is `FLOOR_MULTIPLE` times its
-  floor (see [`energy_floor`](@ref)).
+  the stored values are zero, and each threshold is defined as `FLOOR_MULTIPLE` times its floor
+  (see [`energy_floor`](@ref)). `auto_tolerances = true` with `Float64` or with a nonzero stored
+  value throws.
 - `converge_all`: a run converges when all three criteria hold.
-- `diis`: `:cdiis` or `:none`; `:ediis` and `:adiis` are accepted here and refused when a run starts.
+- `diis`: `:cdiis`, `:none`, `:ediis` or `:adiis`.
 - `diis_subspace` (≥ 2): the most Fock matrices DIIS keeps; `diis_start`: the first iteration at
   which DIIS extrapolates, for a restricted and an unrestricted reference (each ≥ 0).
 - `damping` in `[0, 1)`: the weight of the previous Fock matrix; `level_shift` (≥ 0, Ha): the
   shift of the virtual orbitals.
 - `auto_stabilize`, `robust`: the stabilizer and the robust start.
-- `diis_reset_threshold` (> 0): the energy rise that resets DIIS.
+- `diis_reset_threshold` (> 0): the stabilizer's trigger on a relative energy jump, applied as
+  `min(diis_reset_threshold, 0.01)`, so values above 0.01, the default 0.1 among them, act as 0.01.
 - `beta_break`: the β column-0 scaling of the core guess of an unrestricted reference; 1 disables it.
 - `smearing`: `:none`, `:fermi_dirac` or `:gaussian`; `smearing_width` (Ha, ≥ 0, and > 0 when
   `smearing` is not `:none`): `k_B T` for Fermi–Dirac, σ for Gaussian.
@@ -108,9 +111,14 @@ function _check_positive(x::AbstractFloat, name::String)
     return nothing
 end
 
-function _validate(o::SCFOptions)
+function _validate(o::SCFOptions{T}) where {T}
+    _has_floors(T) || throw(ArgumentError(@msg("scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got $(nameof(T))")))
     o.max_iterations >= 1 || throw(ArgumentError(@msg("scf: max_iterations must be ≥ 1, got $(o.max_iterations)")))
-    if !o.auto_tolerances
+    if o.auto_tolerances
+        T === Float64 && throw(ArgumentError("scf: auto_tolerances is for types other than Float64"))
+        iszero(o.energy_tol) && iszero(o.commutator_tol) && iszero(o.density_tol) ||
+            throw(ArgumentError("scf: auto_tolerances stores zero tolerances"))
+    else
         _check_positive(o.energy_tol, "energy_tol")
         _check_positive(o.commutator_tol, "commutator_tol")
         _check_positive(o.density_tol, "density_tol")
@@ -138,10 +146,15 @@ end
 """
     FLOOR_MULTIPLE = 10
 
-With `auto_tolerances`, each effective convergence threshold is `FLOOR_MULTIPLE` times the floor of
-its criterion.
+With `auto_tolerances`, each convergence threshold is defined as `FLOOR_MULTIPLE` times the floor
+of its criterion.
 """
 const FLOOR_MULTIPLE = 10
+
+# The types with floor constants.
+_has_floors(::Type{Float64}) = true
+_has_floors(::Type{Float32}) = true
+_has_floors(::Type) = false
 
 # The constants of the three floors in T. The commutator and density constants are multiplied by
 # the basis size n.
@@ -155,17 +168,17 @@ density_floor_c(::Type{Float32}) = 4
 """
     energy_floor(T, E) -> T
 
-The smallest energy threshold a run in `T` resolves, `8 eps(T) |E|`, from the first iteration's
-energy `E`. A requested threshold below a floor is refused; with `auto_tolerances` the threshold
-is `FLOOR_MULTIPLE` times the floor. `Float64` and `Float32` have floor constants.
+The smallest energy threshold a run in `T` resolves, `c(T) eps(T) |E|` with
+`c(T) = energy_floor_c(T)`, from the energy `E`. `Float64` and `Float32` have floor constants.
 """
 energy_floor(::Type{T}, E) where {T <: AbstractFloat} = T(energy_floor_c(T)) * eps(T) * abs(T(E))
 
 """
     commutator_floor(T, n, nF, nP, nS) -> T
 
-The smallest commutator threshold a run in `T` resolves, `4n eps(T) nF nP nS`, from the basis size
-`n` and the first iteration's Frobenius norms `nF = ‖F‖_F`, `nP = ‖P‖_F` and `nS = ‖S‖_F`.
+The smallest commutator threshold a run in `T` resolves, `c(T) n eps(T) nF nP nS` with
+`c(T) = commutator_floor_c(T)`, from the basis size `n` and the Frobenius norms `nF = ‖F‖_F`,
+`nP = ‖P‖_F` and `nS = ‖S‖_F`.
 """
 function commutator_floor(::Type{T}, n::Integer, nF, nP, nS) where {T <: AbstractFloat}
     return T(commutator_floor_c(T) * n) * eps(T) * T(nF) * T(nP) * T(nS)
@@ -174,8 +187,8 @@ end
 """
     density_floor(T, n, maxP) -> T
 
-The smallest density threshold a run in `T` resolves, `4n eps(T) |maxP|`, from the basis size `n`
-and the first iteration's largest density entry `maxP`.
+The smallest density threshold a run in `T` resolves, `c(T) n eps(T) |maxP|` with
+`c(T) = density_floor_c(T)`, from the basis size `n` and the largest density entry `maxP`.
 """
 density_floor(::Type{T}, n::Integer, maxP) where {T <: AbstractFloat} = T(density_floor_c(T) * n) * eps(T) * abs(T(maxP))
 

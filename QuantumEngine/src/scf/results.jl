@@ -93,7 +93,8 @@ total density) and two for an unrestricted one (α, β). The matrices are `Matri
 `Vector{T}`. `energy` is the total energy with the nuclear repulsion (the free energy under
 smearing), `energy_components` its terms and `history` one [`IterationRecord`](@ref) per iteration.
 The total, α and β densities are [`total_density`](@ref), [`alpha_density`](@ref) and
-[`beta_density`](@ref). An `N` that does not match `R` throws an `ArgumentError`. The second form
+[`beta_density`](@ref). An `N` that does not match `R`, an array whose element type is not `T` or an
+array with axes that do not start at 1 throws an `ArgumentError`. The second form
 takes `R` from `reference`, `T` from `energy` and `N` from `density`.
 """
 struct SCFResult{R <: AbstractReference, N, T <: AbstractFloat}
@@ -120,11 +121,27 @@ struct SCFResult{R <: AbstractReference, N, T <: AbstractFloat}
             what = k == 1 ? "matrix" : "matrices"
             throw(ArgumentError(@msg("scf: $(article) $(name) result holds $(k) $(what) per field, got $(N)")))
         end
+        _check_arrays(density, T, "density")
+        _check_arrays(fock, T, "fock")
+        _check_arrays(mo_coefficients, T, "mo_coefficients")
+        _check_arrays(mo_energies, T, "mo_energies")
+        _check_arrays(occupations, T, "occupations")
         return new(
             reference, energy, iterations, density, fock, mo_coefficients, mo_energies, occupations,
             n_alpha, n_beta, energy_components, history,
         )
     end
+end
+
+# Each array of a result field holds T exactly (no silent change of precision) and has 1-based axes,
+# as the `Matrix{T}` and `Vector{T}` copies the result stores do.
+function _check_arrays(t::Tuple, ::Type{T}, name::String) where {T}
+    for x in t
+        eltype(x) === T ||
+            throw(ArgumentError(@msg("scf: SCFResult $(name) must hold $(nameof(T)) arrays, got $(nameof(eltype(x)))")))
+        all(a -> first(a) == 1, axes(x)) || throw(ArgumentError(@msg("scf: SCFResult $(name) must have 1-based axes")))
+    end
+    return nothing
 end
 
 function SCFResult(
