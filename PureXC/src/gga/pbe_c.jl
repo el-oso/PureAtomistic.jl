@@ -500,6 +500,9 @@ end
 
 # The default path tests its own points (`_raise_flagged` is true): the flag of
 # `_energy_density_default` is `_pbe_c_raise_flag`, and `_seeds_raised` is true at every point.
+# Named constants, as `_FLOAT32_MAX_ORDER` (driver.jl).
+@inline _raise_flagged(::PBECorrelation) = _PBE_C_RAISE_FLAGGED
+const _PBE_C_RAISE_FLAGGED = true
 @inline _seeds_raised(f::PBECorrelation, ::Val, ρ, σ) = _raise_flagged(f)
 
 # Whether `_pbe_c_sigma_seed` may raise the σ seed, from the default path: at the density n it is
