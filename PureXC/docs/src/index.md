@@ -5,6 +5,17 @@ PureXC computes exchange-correlation (XC) functionals. Given the electron densit
 to any order: the potential, the kernel and beyond. It handles spin-restricted and
 spin-polarized densities and works in any floating-point number type.
 
+In Kohn–Sham DFT the total energy is the non-interacting kinetic energy, the electron–nuclear
+attraction, the classical Coulomb (Hartree) energy and the exchange-correlation energy E_xc, the
+only term without an exact expression. E_xc carries the non-classical part of the
+electron–electron interaction: exchange, from the antisymmetry of the wavefunction, and
+correlation, from the electrons' correlated motion beyond the mean field. An XC functional
+approximates it as E_xc = ∫ e(ρ, ∇ρ, …) dr. The energy per volume e depends on the local density
+in the LDA and also on the density gradient in a GGA. A hybrid such as B3LYP adds a fraction of
+exact (Hartree–Fock) exchange, which the SCF program computes from the orbitals; PureXC supplies
+the density-dependent part. Its first derivatives, such as ∂e/∂ρ, give the XC potential in the
+Kohn–Sham equations; its second derivatives give the kernel for response properties.
+
 PureXC is written entirely in Julia, under the MIT license. The derivatives come from the
 truncated Taylor numbers of [PureTaylor](https://el-oso.github.io/PureAtomistic.jl/PureTaylor/).
 Libxc is used only to test PureXC and to compare speed; PureXC does not need it.
