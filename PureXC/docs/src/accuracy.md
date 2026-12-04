@@ -194,6 +194,30 @@ polarization without a conditioning term.
 
 ## Speed against Libxc and rustxc
 
+The plots compare PureXC with Libxc and with rustxc on an x86 machine (blue circles) and on Apple
+silicon (orange diamonds). Each dot is one cell: one spin case, one precision and one derivative
+order of the functional; the bar spans the cells and the black tick is their median. A speed-up is
+the reference's time divided by PureXC's on the same machine, so above 1 means PureXC is faster.
+
+![PureXC speed-up against Libxc on x86 and Apple silicon](assets/purexc_speed_libxc.svg)
+
+![PureXC speed-up against rustxc on x86](assets/purexc_speed_rustxc.svg)
+
+A speed-up compares two codes on one machine, not the two machines. The third plot does that:
+PureXC's own time per point in `Float64`. PureXC runs faster on Apple silicon in every `Float64` cell
+measured on both machines, while its speed-up there is lower, because Libxc gains more from that
+machine than PureXC does (`lda_x`, restricted, order 0: Libxc 18.2 ns per point on x86 and 2.0 ns
+on Apple silicon, PureXC 2.6 and 1.4 ns). The cause of Libxc's gap between the two machines has
+not been measured. The two records do not state the CPU clock of each run, so these absolute
+times compare the machines as they ran, not at a fixed clock.
+
+![PureXC time per point on x86 and Apple silicon](assets/purexc_time_per_point.svg)
+
+The plots are made from the result files by `PureXC/bench/figures/speed_plot.jl` and
+`speed_svg_files.jl`; `speed_table.jl` prints the tables.
+
+### x86 (AMD Ryzen AI 7 350, Linux)
+
 Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`
 through `PureXC/bench/remote_speed.sh`. AMD Ryzen AI 7 350 (x86-64, Linux), Julia 1.13.4, Libxc
 7.0.0 through Libxc.jl 0.3.27, rustxc through Libxc's public C functions, one thread in each arm,
@@ -281,4 +305,23 @@ every cell: the minimum speed-up must be at least 2 against Libxc and at least 1
 |  |  | 1 | 6.77 [6.73, 6.84] | 18.88 [18.73, 19.18] | 3.60 [3.59, 3.65] | 10.07 [9.99, 10.14] |
 |  |  | 2 | 6.65 [6.57, 6.90] | 21.78 [21.56, 25.23] | 6.72 [6.65, 6.89] | 22.17 [22.00, 22.35] |
 
-The times are those of one machine; other machines have not been measured.
+### Apple silicon (Apple M6, macOS)
+
+Source: `PureXC/bench/results/libxc_speed_mac_532a2e4.json`, PureXC at commit 532a2e4, Julia 1.13.4,
+Libxc 7.0.0 through Libxc.jl, one thread in each arm, 10^6 points per cell, 7 rounds in rotating
+order, the median of three samples per cell. This record is older than the x86 one: it covers the
+six functionals PureXC had at that commit (no `lda_c_vwn`, `lda_c_vwn_rpa`, `b88_x`, `lyp_c` or
+`b3lyp`), and Libxc only (no rustxc arm). The PureXC code has changed since. Each entry is the median
+speed-up over the rounds; `res`/`pol` is the spin case, `F64`/`F32` the precision, `k` the order.
+
+Against Libxc 7.0.0: lowest 1.05 (pbe_x, restricted, Float64, order 2).
+
+| functional | res F64 k=0 | res F64 k=1 | res F64 k=2 | res F32 k=0 | res F32 k=1 | res F32 k=2 | pol F64 k=0 | pol F64 k=1 | pol F64 k=2 | pol F32 k=0 | pol F32 k=1 | pol F32 k=2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `lda_x` | 1.44 | 1.46 | 1.44 | 3.59 | 3.47 | 3.37 | 2.47 | 2.82 | 4.29 | 5.51 | 6.38 | 9.86 |
+| `lda_c_pw` | 9.90 | 7.26 | 6.65 | 26.3 | 18.9 | 16.4 | 4.41 | 3.87 | 3.85 | 10.4 | 8.96 | 8.91 |
+| `lda_c_pw_mod` | 9.98 | 7.26 | 6.61 | 26.3 | 19.0 | 16.4 | 4.45 | 3.84 | 3.85 | 10.5 | 9.02 | 8.90 |
+| `pbe_x` | 1.40 | 1.15 | 1.05 | 3.42 | 2.68 | 2.39 | 1.53 | 1.40 | 1.11 | 3.55 | 3.16 | 1.32 |
+| `pbe_c` | 2.04 | 1.46 | 1.58 | 5.18 | 3.84 | 3.74 | 1.43 | 1.39 | 1.85 | 3.64 | 3.30 | 4.14 |
+| `pbe` | 1.83 | 1.49 | 1.60 | 5.37 | 3.67 | 1.63 | 1.56 | 1.49 | 1.17 | 3.82 | 3.47 | 1.21 |
+
