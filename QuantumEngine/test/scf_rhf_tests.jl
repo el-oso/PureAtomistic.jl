@@ -163,6 +163,30 @@ end
         mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, density_tol = 1.0e-15)
     )
     @test_throws "(16 n eps max|P|, n = 13)" rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, density_tol = 1.0e-15))
+    # A state never iterates on below a floor: resumed after the floor error, it throws the same error
+    # before another iteration; iterated by `scf_step!` alone, it throws before `resume_scf` iterates,
+    # with the floors of its first iteration.
+    using QuantumEngine.SCF: SCFState, resume_scf, scf_step!, RestrictedReference, HartreeFock, DirectJK
+    bs = build_basis(mol, "6-31g")
+    low = SCFOptions(energy_tol = 1.0e-15)
+    msg = "scf: energy_tol = 1.0e-15 is below the resolvable floor 5.3"
+    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = low)
+    @test_throws msg resume_scf(st)
+    @test (length(st.history), st.iter, st.floors_checked) == (1, 1, false)
+    @test_throws msg resume_scf(st)
+    @test (length(st.history), st.iter) == (1, 1)
+    close(st)
+    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = low)
+    scf_step!(st)
+    scf_step!(st)
+    @test_throws msg resume_scf(st)
+    @test (length(st.history), st.iter) == (0, 2)
+    close(st)
+    # A passing check is made once.
+    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
+    resume_scf(st)
+    @test st.floors_checked
+    close(st)
 end
 
 @testitem "rhf: cancellation" setup = [Fixtures, RHFRef] begin
@@ -297,10 +321,12 @@ end
 
 # A run in a basis with the first O shell duplicated: S has an eigenvalue at rounding level, which
 # `lenient` raises to t = 1e-10, so X holds entries near 1e5 and the iteration noise grows by that
-# factor (measured at convergence: |ΔE| up to 6e-10 Ha, and max|ΔP| up to 3e-2 on the duplicated
-# functions, whose combination the density does not determine). The run uses the default thresholds,
-# which that noise allows (converged in 13 iterations). Class (c) against the run without the
-# duplicate: measured −2.9e-9 Ha, bound 5e-8 (about 17 times).
+# factor. Measured in this run (13 iterations): |ΔE| of iterations 10 to 13 between 1.5e-10 and
+# 8.7e-10 Ha, above a 1e-10 threshold; max|ΔP| 3.0e-2 at every iteration from 5 to 11 (the
+# combination of the duplicated functions, which the density does not determine, moves), then
+# 2.2e-5 and 1.4e-6; at the stop |ΔE| 8.7e-10, ‖FPS − SPF‖ 2.4e-7, max|ΔP| 1.4e-6. The run uses the
+# default thresholds, which that noise allows. Class (c) against the run without the duplicate:
+# measured −2.9e-9 Ha, bound 5e-8 (about 17 times).
 @testitem "rhf: lenient redundant basis" setup = [Fixtures, RHFRef, OrthoSetup] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions
     using QuantumEngine: NumericalError

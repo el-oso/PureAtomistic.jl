@@ -18,6 +18,9 @@ iterations taken, `energy_old` the energy of the last one, `entropy` the entropy
 occupations of `P`, `components` the energy terms of the last iteration, and `energy_tol`,
 `commutator_tol` and `density_tol` the thresholds in effect: the options' values, or with
 `auto_tolerances` `FLOOR_MULTIPLE` times the floors, set after the first iteration (zero before).
+`floor_inputs` holds the quantities of the first iteration the floors are computed from (its
+energy, `‖F‖_F` of its Fock matrix, `‖P‖_F` and the largest |entry| of its input density), and
+`floors_checked` says whether the thresholds have passed the floor check.
 """
 mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: AbstractFockBuilder{T}}
     const reference::R
@@ -53,6 +56,8 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     energy_tol::T
     commutator_tol::T
     density_tol::T
+    floor_inputs::NTuple{4, T}
+    floors_checked::Bool
 end
 
 """
@@ -79,8 +84,10 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    `density!`; `DensityGuess(P, C, occ)` is copied (its spin-channel count must be `N` and its size
    `nao`).
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
-6. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
-   boys_eri)` from the options, which may open a worker pool; nothing after it can throw.
+6. Every other buffer of the state.
+7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
+   boys_eri)` from the options, which may open a worker pool; nothing after it can throw, so a
+   throw of the constructor never leaves a pool open.
 
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
@@ -118,14 +125,17 @@ function SCFState(
     z = zero(T)
     comps = EnergyComponents{T}(z, z, z, z, z, z, z, z, z, z)
     tols = options.auto_tolerances ? (z, z, z) : (options.energy_tol, options.commutator_tol, options.density_tol)
+    Pnew, Fs, Fx, err = mats(), mats(), mats(), mats()
+    FP, FPS = zeros(T, n, n), zeros(T, n, n)
+    stab, history = Stabilizer{T}(), IterationRecord{T}[]
+    # The builder may open a worker pool, so it comes after every allocation and check.
     builder = fock_builder(
         method, ref, bs, mol, Sm, Hm; nworkers = options.nworkers, memory_limit_bytes = options.memory_limit_bytes,
         boys, boys_eri,
     )
     return SCFState{T, typeof(ref), length(P), typeof(builder)}(
-        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, Stabilizer{T}(), P, mats(), mats(),
-        mats(), Fp, mats(), zeros(T, n, n), zeros(T, n, n), C, ε, occ, IterationRecord{T}[], 0, z, entropy, comps,
-        tols...,
+        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS,
+        C, ε, occ, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
     )
 end
 
@@ -237,18 +247,20 @@ One iteration of a restricted run, with `iter = st.iter` (0-based):
    extrapolation was not used, otherwise `Pnew`.
 
 `F` keeps the unmixed Fock matrix of the input density, which [`resume_scf`](@ref) diagonalizes
-after convergence. Returns the record of the iteration (1-based number). Allocates nothing.
+after convergence. Iteration 0 stores the quantities of the floors in `floor_inputs`. Returns the record of the iteration (1-based number). Allocates nothing.
 """
 function scf_step!(st::SCFState{T, RestrictedReference}) where {T}
     o = st.options
     iter = st.iter
     P, Pn, F, Fx, Fp, e = st.P[1], st.Pnew[1], st.F[1], st.Fx[1], st.Fp[1], st.err[1]
     C, ε, occ = st.C[1], st.ε[1], st.occ[1]
+    nP, maxP = iter == 0 ? _norm_and_max(P) : (zero(T), zero(T))
     c = fock!(st.F, st.builder, st.P, st.C, st.occ)
     comps = EnergyComponents{T}(
         _tr_lower(P, st.H), c.coulomb, c.exchange, c.xc, c.hubbard, c.vdw, c.solvation, c.field, st.entropy, st.Vnn,
     )
     energy = total(comps)
+    iter == 0 && (st.floor_inputs = (energy, _frobenius(F), nP, maxP))
     dE = iter > 0 ? energy - st.energy_old : zero(T)
     _count_sign_flip!(st.stabilizer, iter, dE)
     commutator = _commutator!(e, F, P, st.S, st.FP, st.FPS)
@@ -310,11 +322,12 @@ Runs the iterations of `st`, which it mutates, from where they stand. Each itera
 `i` from 1, first throws `SCFCancelled("cancelled before iteration i")` when `cancel[]` is set, then
 calls [`scf_step!`](@ref), pushes its record onto `st.history` and logs it at `Normal` on `logger`
 (iteration, total energy, `|ΔE|`, `‖FPS − SPF‖`, `max|ΔP|`, and `DIIS` when the extrapolation was
-used). After the first iteration the three floors (`energy_floor` of its energy, `commutator_floor`
-of `‖F‖_F` of its Fock matrix, `‖P‖_F` of its input density and `‖S‖_F`, and `density_floor` of
-the largest entry of its input density) are evaluated, in the order energy, commutator, density:
-with `auto_tolerances` each threshold of the state becomes `FLOOR_MULTIPLE` times its floor,
-otherwise a threshold below its floor throws an `ArgumentError`.
+used). The three floors (`energy_floor` of the first iteration's energy, `commutator_floor` of
+`‖F‖_F` of its Fock matrix, `‖P‖_F` of its input density and `‖S‖_F`, and `density_floor` of the
+largest entry of its input density) are evaluated, in the order energy, commutator, density, after
+the first iteration and, until they pass, before every later one: with `auto_tolerances` each
+threshold of the state becomes `FLOOR_MULTIPLE` times its floor, otherwise a threshold below its
+floor throws an `ArgumentError`, so a state never iterates on below a floor.
 
 The run stops at the first record, from iteration 2 on, with `|ΔE| < energy_tol`,
 `‖FPS − SPF‖ < commutator_tol` and `max|ΔP| < density_tol` (`converge_all`), or by the oracle's rule
@@ -334,12 +347,13 @@ function resume_scf(
     o = st.options
     for i in (length(st.history) + 1):o.max_iterations
         cancel[] && throw(SCFCancelled(@msg("cancelled before iteration $(i)")))
-        first = isempty(st.history)
-        nP, maxP = first ? _input_norms(st) : (zero(T), zero(T))
+        # A state that has iterated without passing the floor check (a caller that caught the floor
+        # error, or called `scf_step!` itself) is checked before it iterates again.
+        st.floors_checked || st.iter == 0 || _set_tolerances!(st)
         rec = scf_step!(st)
         push!(st.history, rec)
         _log_iteration(logger, rec)
-        first && _set_tolerances!(st, rec.energy, nP, maxP)
+        st.floors_checked || _set_tolerances!(st)
         _converged(st.history, o, st.reference, (st.energy_tol, st.commutator_tol, st.density_tol)) && return _result(st)
     end
     r = st.history[end]
@@ -350,9 +364,8 @@ function resume_scf(
     )
 end
 
-# `‖P‖_F` and the largest |entry| of the input density of the next iteration.
-function _input_norms(st::SCFState{T, RestrictedReference}) where {T}
-    P = st.P[1]
+# `‖P‖_F` and the largest |entry| of `P`.
+function _norm_and_max(P::Matrix{T}) where {T}
     m = zero(T)
     for x in P
         m = max(m, abs(x))
@@ -369,16 +382,19 @@ function _log_iteration(logger::Logger, r::IterationRecord)
     return nothing
 end
 
-# The thresholds after the first iteration, from its energy `E1` and the norms of its input density.
-function _set_tolerances!(st::SCFState{T}, E1::T, nP::T, maxP::T) where {T}
+# The thresholds from the floors of the first iteration's quantities; `floors_checked` is set once
+# they pass.
+function _set_tolerances!(st::SCFState{T}) where {T}
     o = st.options
     n = size(st.S, 1)
+    E1, nF, nP, maxP = st.floor_inputs
     fE = energy_floor(T, E1)
-    fC = commutator_floor(T, n, _frobenius(st.F[1]), nP, _frobenius(st.S))
+    fC = commutator_floor(T, n, nF, nP, _frobenius(st.S))
     fP = density_floor(T, n, maxP)
     if o.auto_tolerances
         m = T(FLOOR_MULTIPLE)
         st.energy_tol, st.commutator_tol, st.density_tol = m * fE, m * fC, m * fP
+        st.floors_checked = true
         return st
     end
     o.energy_tol < fE && throw(
@@ -396,6 +412,7 @@ function _set_tolerances!(st::SCFState{T}, E1::T, nP::T, maxP::T) where {T}
             @msg("scf: density_tol = $(Float64(o.density_tol)) is below the resolvable floor $(Float64(fP)) of $(nameof(T)) for this system ($(density_floor_c(T)) n eps max|P|, n = $(n))")
         )
     )
+    st.floors_checked = true
     return st
 end
 

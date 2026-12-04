@@ -216,6 +216,10 @@ function and against the oracle's captures with the oracle's Boys algorithm at i
 | water RHF/6-31G | 18 | +7.1e-14 | 18 | −9.2e-13 |
 | H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | 2 | +2.3e-13 |
 
+The DIIS error is formed as `A − Aᵀ` with `A = (F P) S`, which equals `FPS − SPF` in exact
+arithmetic but is rounded differently from the oracle's two products; this changes only the path,
+and the converged energies above agree with the captures within 9.2e-13 Ha.
+
 ### Iteration noise against the floors
 
 Water RHF/STO-3G and 6-31G, Float64 converged at `energy_tol = 1e-10` and Float32 at the auto
