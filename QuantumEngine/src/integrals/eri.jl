@@ -129,6 +129,44 @@ function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Abstr
     )
 end
 
+# Scratch of the derivative contractions (`derivatives.jl`): an ERI workspace for the Boys values,
+# the Hermite Coulomb table and the slot tables `hsum`, `htuv` and `comp`; the scaled contraction
+# block `gam`; the four bra Hermite blocks `bra` (the plain block and its derivatives on the first
+# center along x, y, z) and their products `H` with `gam`; the Hermite blocks of every primitive of
+# one ket side `ket`; the ket sum `V`; the ket-derivative sum `U`; and `hshift[h, k]`, the slot of
+# `(t, u, v) + 1_k` for the slot `h` of `(t, u, v)`, zero above the workspace's slot level.
+struct _DerivScratch{T}
+    eri::ERIWorkspace{T}
+    gam::Vector{T}
+    bra::Vector{T}
+    H::Vector{T}
+    ket::Vector{T}
+    V::Vector{T}
+    U::Vector{T}
+    hshift::Matrix{Int}
+    _DerivScratch{T}(eri, gam, bra, H, ket, V, U, hshift) where {T} = new{T}(eri, gam, bra, H, ket, V, U, hshift)
+end
+
+# Derivative scratch with an ERI workspace of order `L` for shells with `l ≤ lmax` and Hermite slots
+# with `t + u + v ≤ Lh`, and `nket` entries of ket blocks.
+function _deriv_scratch(::Type{T}, L::Int, lmax::Int, Lh::Int, nket::Int) where {T <: AbstractFloat}
+    eri = _eri_workspace(T, L, lmax, Lh)
+    nh = _hermite_level(Lh + 1)
+    nc = ncart(lmax)^2
+    hshift = zeros(Int, nh, 3)
+    for h in 1:nh
+        t, u, v = eri.htuv[h]
+        t + u + v < Lh || continue
+        hshift[h, 1] = hermite_index(t + 1, u, v)
+        hshift[h, 2] = hermite_index(t, u + 1, v)
+        hshift[h, 3] = hermite_index(t, u, v + 1)
+    end
+    return _DerivScratch{T}(
+        eri, zeros(T, nc * nc), zeros(T, 4 * nh * nc), zeros(T, 4 * nh * nc), zeros(T, nket), zeros(T, nh * nc),
+        zeros(T, nh * nc), hshift,
+    )
+end
+
 """
     MDEngine{T<:AbstractFloat,F} <: AbstractIntegralEngine{T}
     MDEngine(bs::BasisSet{T}; thresholds = IntegralThresholds{T}(), boys = boys!,

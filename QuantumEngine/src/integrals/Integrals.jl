@@ -16,7 +16,11 @@ of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with
 density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
 auxiliary basis set, and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
 `RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`; and the
-molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`.
+molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`; and the first
+derivatives: `overlap_gradient!`, `kinetic_gradient!` and `nuclear_attraction_gradient!` of the
+one-electron matrices, the ERI gradient contracted with densities `eri_gradient_contract!` on an
+`ERIGradientWorkspace`, and the density-fitting gradients `ri_three_center_gradient!` and
+`ri_two_center_gradient!`.
 A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -45,6 +49,7 @@ include("jk.jl")
 include("packed.jl")
 include("ri.jl")
 include("mo.jl")
+include("derivatives.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -58,6 +63,8 @@ export PackedERI
 export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!
 export ri_coulomb!, ri_exchange!
 export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
+export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
+export ri_three_center_gradient!, ri_two_center_gradient!
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
@@ -121,6 +128,29 @@ public Special
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
 ] ri_exchange!
+
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] overlap_gradient!
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] kinetic_gradient!
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] nuclear_attraction_gradient!
+# `eri_gradient_contract!` takes the required keyword `exx`, which a signature list cannot carry; the
+# sweep of `test/strict/check.jl` judges its specializations compiled by the workload.
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_three_center_gradient!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_two_center_gradient!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
