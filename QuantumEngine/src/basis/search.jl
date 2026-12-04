@@ -59,27 +59,31 @@ _absolute(file::String) = isabspath(file) ? _collapse_dots(file) : _collapse_dot
 
 # Length in bytes of the root prefix of an absolute `path`, kept verbatim by `_collapse_dots`:
 # `/`; on Windows also a drive (`C:` or `C:\`) or a UNC prefix (`\\host\share`, with the separator
-# after the share when present). 0 when `path` has no root.
-function _root_length(path::String)
+# after the share when present). 0 when `path` has no root. `windows` selects the Windows rules,
+# including `\\` as a separator.
+function _root_length(path::String, windows::Bool = Sys.iswindows())
     n = ncodeunits(path)
     n >= 1 || return 0
-    if Sys.iswindows()
-        if n >= 2 && is_path_separator(codeunit(path, 1)) && is_path_separator(codeunit(path, 2))
+    if windows
+        if n >= 2 && _is_separator(codeunit(path, 1), true) && _is_separator(codeunit(path, 2), true)
             i = 3
-            while i <= n && !is_path_separator(codeunit(path, i))
+            while i <= n && !_is_separator(codeunit(path, i), true)
                 i += 1
             end
             i += 1
-            while i <= n && !is_path_separator(codeunit(path, i))
+            while i <= n && !_is_separator(codeunit(path, i), true)
                 i += 1
             end
             return min(i, n)
         elseif n >= 2 && codeunit(path, 2) == UInt8(':')
-            return n >= 3 && is_path_separator(codeunit(path, 3)) ? 3 : 2
+            return n >= 3 && _is_separator(codeunit(path, 3), true) ? 3 : 2
         end
     end
-    return is_path_separator(codeunit(path, 1)) ? 1 : 0
+    return _is_separator(codeunit(path, 1), windows) ? 1 : 0
 end
+
+# `is_path_separator` with the platform as an argument.
+_is_separator(b::UInt8, windows::Bool) = b == UInt8('/') || (windows && b == UInt8('\\'))
 
 # `path` with empty and `.` segments dropped and each `..` removing the segment before it; a `..`
 # never removes the root prefix (see `_root_length`). The result ends in a separator when `path`
