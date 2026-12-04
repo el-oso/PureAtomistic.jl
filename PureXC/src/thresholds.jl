@@ -84,8 +84,7 @@ end
 _thresholds_in(::Type{S}, t::Thresholds{T}) where {S, T} = _as_precise(S, T) ?
     Thresholds{S}(t.density, t.sigma, t.zeta, t.sigma_floor, Val(:unchecked)) :
     Thresholds{S}(t.density, t.sigma, t.zeta, t.sigma_floor)
-_as_precise(::Type{S}, ::Type{T}) where {S <: AbstractFloat, T <: AbstractFloat} = eps(S) <= eps(T)
-_as_precise(::Type, ::Type) = false
+_as_precise(::Type{S}, ::Type{T}) where {S, T} = S <: AbstractFloat && T <: AbstractFloat && eps(S) <= eps(T)
 
 """
     _to_number_type(T, x)

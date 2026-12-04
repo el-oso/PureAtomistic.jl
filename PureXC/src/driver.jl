@@ -112,9 +112,7 @@ end
 
 # The bound D of the argument of `fast_exp` (|x| ≤ D), 700 in Float64 and 85 in Float32; Base's
 # `exp`, which the other types use, has no such bound.
-@inline _seed_exp_bound(::Type{R}) where {R} = convert(R, Inf)
-@inline _seed_exp_bound(::Type{Float64}) = 700.0
-@inline _seed_exp_bound(::Type{Float32}) = 85.0f0
+@inline _seed_exp_bound(::Type{R}) where {R} = R === Float64 ? 700.0 : R === Float32 ? 85.0f0 : convert(R, Inf)
 
 # A factor of size w that varies with a variable at the value x as (x + s·u)^(−a), a > 0, seeded
 # at the scale s, has the normalized coefficients w·|C(−a, k)|·r^k, r = s/x, with
@@ -236,7 +234,12 @@ within its bound in pure Float32 and every entry's bound is below 1 relative (fe
 1/eps(Float32) eps(Float32)). The default is 2; a functional measured to stay accurate at higher
 orders, or not at order 2, defines a method (an `XC` defines 0, in `composite.jl`).
 """
-_float32_max_order(::Type{<:AbstractFunctional}) = 2
+_float32_max_order(::Type{<:AbstractFunctional}) = _FLOAT32_MAX_ORDER
+
+# A trait method whose body is a literal compiles to no code and so never records a coverage count;
+# the default values below are named constants, which the methods read.
+const _FLOAT32_MAX_ORDER = 2
+const _MAY_RAISE = false
 
 # The derivatives of `f` at the inputs `x`, evaluated in S = `_evaluation_type(f, R, k)` with the
 # functional converted to S, and returned in the result type R. Converting an output beyond
@@ -352,16 +355,16 @@ false for every other functional.
 Whether `f`, evaluated in the number type `S` at order `K`, can raise a seed above its default (or
 take a form other than that of its default path): a function of the types alone. False unless a functional defines a method.
 """
-@inline _may_raise(f, ::Type, ::Val) = false
+@inline _may_raise(f, ::Type, ::Val) = _MAY_RAISE
 
 """
     _raise_flagged(f)
 
 Whether the flag of `_energy_density_default`, not `_seeds_raised`, tests the points of `f` in the
-loop at the default seeds: a function of the type. False unless a functional defines a method; such
-a functional defines `_seeds_raised` as true at every point.
+loop at the default seeds: a function of the type, true for `pbe_c` alone, which defines
+`_seeds_raised` as true at every point.
 """
-@inline _raise_flagged(f) = false
+@inline _raise_flagged(f) = f isa PBECorrelation
 
 """
     _seeds_raised(f, Val(K), ρ[, σ])
@@ -421,15 +424,13 @@ end
 end
 
 # Whether one of the functionals `fs` may raise a seed at the inputs `x` (`_seeds_raised`).
-@inline _any_seeds_raised(::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = false
 @inline _any_seeds_raised(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
-    _seeds_raised(fs[1], k, x...) | _any_seeds_raised(Base.tail(fs), k, x...)
+    !isempty(fs) && (_seeds_raised(fs[1], k, x...) | _any_seeds_raised(Base.tail(fs), k, x...))
 
 # `_any_seeds_raised` over the functionals of `fs` for which `_raise_flagged` is false: the test of
 # the inputs in the loop at the default seeds, where the flag of the default path tests the others.
-@inline _any_inputs_raised(::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = false
 @inline _any_inputs_raised(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
-    (!_raise_flagged(fs[1]) & _seeds_raised(fs[1], k, x...)) | _any_inputs_raised(Base.tail(fs), k, x...)
+    !isempty(fs) && ((!_raise_flagged(fs[1]) & _seeds_raised(fs[1], k, x...)) | _any_inputs_raised(Base.tail(fs), k, x...))
 """
     xc_derivatives(f, Val(k), ρ)
     xc_derivatives(f, Val(k), ρ, σ)

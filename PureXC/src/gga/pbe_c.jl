@@ -49,10 +49,9 @@ pbe_c(::Type{T} = Float64) where {T} = PBECorrelation{T}(
 )
 
 # β of spec section 5.
-_pbe_c_beta(::Type) = 0.06672455060314922
-_pbe_c_beta(::Type{BigFloat}) = big"0.06672455060314922"
+_pbe_c_beta(::Type{T}) where {T} = T === BigFloat ? big"0.06672455060314922" : 0.06672455060314922
 
-kind(::PBECorrelation) = :correlation
+kind(f::PBECorrelation) = kind(f.pw)
 
 _with_number_type(f::PBECorrelation, ::Type{S}) where {S} = PBECorrelation{S}(
     convert(S, f.β), convert(S, f.γ), convert(S, f.B), _with_number_type(f.pw, S), _thresholds_in(S, f.thresholds)
@@ -75,7 +74,9 @@ end
 # (7.450581f-9, 4.1897694f-9), σ = (1.2567079f-23, 2.9165608f-24, 2.7074953f-24), an entry near its
 # own zero (κ_in 3.0e4, κ_nζ 7.7e4), with the bound 9.9e6 eps(Float32) (measured error 9.6e4, 1.1%).
 # Orders from 2 are evaluated in Float64.
-_float32_max_order(::Type{<:PBECorrelation}) = 1
+# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
+_float32_max_order(::Type{<:PBECorrelation}) = _PBE_C_FLOAT32_MAX_ORDER
+const _PBE_C_FLOAT32_MAX_ORDER = 1
 
 # Rule 1: the total density below n_thr (strict), restricted and polarized; polarized, the exact sum
 # n_α + n_β (`_sum_below`).
@@ -446,8 +447,7 @@ end
 # the domain: they fall as n falls and as t² grows, and at n = n_thr and t² = t²_max they are above
 # 1e33·L at order 4 and below L at order 5 ("pbe_c σ seed at the corner of the domain",
 # `pbe_tests.jl`).
-@inline _pbe_c_raised_order(::Type{R}) where {R} = 1
-@inline _pbe_c_raised_order(::Type{Float64}) = 5
+@inline _pbe_c_raised_order(::Type{R}) where {R} = R === Float64 ? 5 : 1
 
 # ε_c + H is a function of the total density, ζ and the total σ, smooth in each channel on the
 # scale of the total: both densities are seeded at max(n_r, m), with n_r the total of the raised
@@ -498,10 +498,9 @@ end
 @inline _may_raise(::PBECorrelation, ::Type{S}, ::Val{K}) where {S, K} = (S <: Union{Float32, Float64}) && K >= min(3, _pbe_c_raised_order(S))
 @inline _derivatives_default(f::PBECorrelation, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
-# The default path tests its own points (`_raise_flagged`): the flag of `_energy_density_default`
-# is `_pbe_c_raise_flag`, and `_seeds_raised` is true at every point.
-@inline _raise_flagged(::PBECorrelation) = true
-@inline _seeds_raised(::PBECorrelation, ::Val, ρ, σ) = true
+# The default path tests its own points (`_raise_flagged` is true): the flag of
+# `_energy_density_default` is `_pbe_c_raise_flag`, and `_seeds_raised` is true at every point.
+@inline _seeds_raised(f::PBECorrelation, ::Val, ρ, σ) = _raise_flagged(f)
 
 # Whether `_pbe_c_sigma_seed` may raise the σ seed, from the default path: at the density n it is
 # given (restricted, ρ raised to n_thr; polarized, the total n_r of the raised channels), the
