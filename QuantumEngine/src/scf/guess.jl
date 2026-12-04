@@ -29,9 +29,10 @@ struct CoreGuess end
 A starting guess from given densities `P`, orbital coefficients `C` and occupations `occ`, one per
 spin channel (`N` = 1 restricted, 2 unrestricted), as a checkpoint restart passes them. The arrays
 are stored as `Matrix{T}` and `Vector{T}`; each `P` and `C` is `n × n` and each `occ` has length `n`,
-for one `n`. The second form takes `T` from the first density. An array whose element type is not
-`T` or whose axes do not start at 1 throws an `ArgumentError`; sizes that do not match throw a
-`DimensionMismatch`.
+for one `n`; arrays that already have those types are stored as given, not copied. The second form
+takes `T` from the first density. An `N` other than 1 or 2, tuples whose lengths are not `N`, a `T`
+that is not an `AbstractFloat`, and an array whose element type is not `T` or whose axes do not start
+at 1 throw an `ArgumentError`; sizes that do not match throw a `DimensionMismatch`.
 """
 struct DensityGuess{N, T}
     P::NTuple{N, Matrix{T}}
@@ -39,6 +40,10 @@ struct DensityGuess{N, T}
     occ::NTuple{N, Vector{T}}
     function DensityGuess{N, T}(P, C, occ) where {N, T}
         N in (1, 2) || throw(ArgumentError(@msg("scf: DensityGuess holds 1 or 2 spin channels, got $(N)")))
+        length(P) == length(C) == length(occ) == N || throw(
+            ArgumentError(@msg("scf: DensityGuess{$(N)} needs $(N) of each of P, C and occ, got $(length(P)), $(length(C)) and $(length(occ))")),
+        )
+        T <: AbstractFloat || throw(ArgumentError(@msg("scf: DensityGuess needs a floating-point element type, got $(nameof(T))")))
         _check_guess_arrays(P, T, "P")
         _check_guess_arrays(C, T, "C")
         _check_guess_arrays(occ, T, "occ")
@@ -97,7 +102,9 @@ The generalized Wolfsberg–Helmholz guess: the matrix with `H[i, i]` on the dia
 overlap `S`, then solved by [`roothaan!`](@ref) with the orthogonalizer `X` into the orbitals `C` and
 energies `ε`. Allocates nothing.
 
-Throws a `DimensionMismatch` when `H` or `S` is not `ws.n × ws.n`, and the errors of `roothaan!`.
+Throws a `DimensionMismatch` when `H` or `S` is not `ws.n × ws.n`, an `ArgumentError` when
+`Base.mightalias` finds `H`, `S` or `X` sharing memory with `ws.B` (which holds the GWH matrix), and
+the errors of `roothaan!`.
 """
 function gwh_guess!(
         C::AbstractMatrix{T}, ε::AbstractVector{T}, H::AbstractMatrix{T}, S::AbstractMatrix{T},
@@ -105,6 +112,8 @@ function gwh_guess!(
     ) where {T}
     _check_square(H, ws.n, "gwh_guess!", "H")
     _check_square(S, ws.n, "gwh_guess!", "S")
+    (Base.mightalias(H, ws.B) || Base.mightalias(S, ws.B) || Base.mightalias(X, ws.B)) &&
+        throw(ArgumentError("scf: gwh_guess! needs H, S and X that do not share memory with ws.B"))
     _gwh_matrix!(ws.B, H, S)
     return roothaan!(C, ε, ws.B, X, ws)
 end

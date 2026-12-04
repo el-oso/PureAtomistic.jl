@@ -265,7 +265,8 @@ end
     w = water_matrices(Fixtures.water(), "sto-3g")
     S, H = w.S, w.H
     n = size(S, 1)
-    expected = [i == j ? H[i, i] : 1.75 * S[i, j] * (H[i, i] + H[j, j]) / 2 for i in 1:n, j in 1:n]
+    # The oracle's evaluation order (guess.rs): `1.75 * S[i, j] * 0.5 * (H[i, i] + H[j, j])`.
+    expected = [i == j ? H[i, i] : 1.75 * S[i, j] * 0.5 * (H[i, i] + H[j, j]) for i in 1:n, j in 1:n]
     Hg = zeros(n, n)
     @test QuantumEngine.SCF._gwh_matrix!(Hg, H, S) === Hg
     @test Hg == expected
@@ -367,6 +368,13 @@ end
     # A column with zero occupation is not read.
     @test density!(Z, [1.0 0 NaN; 0 1 NaN; 0 0 NaN], [2.0, 2.0, 0.0], ws) == [2.0 0 0; 0 2 0; 0 0 0]
     @test_throws "scf: density! needs C with at most 3 columns, got 4" density!(Z, zeros(3, 4), zeros(4), ws)
+    # P and C must not share memory, with each other or with the workspace.
+    M = [1.0 0 0; 0 1 0; 0 0 1]
+    @test_throws "scf: density! needs P and C that do not share memory" density!(M, M, [2.0, 0, 0], ws)
+    @test_throws ArgumentError density!(view(M, :, :), M, [2.0, 0, 0], ws)
+    msg_ws = "scf: density! needs P and C that do not share memory with ws.A or ws.B"
+    @test_throws msg_ws density!(Z, ws.A, [2.0, 0, 0], ws)
+    @test_throws msg_ws density!(ws.B, M, [2.0, 0, 0], ws)
     @test_throws NumericalError density!(Z, I3, [2.0, Inf, 0.0], ws)
     @test_throws "scf: gwh_guess! needs H of size (3, 3), got (2, 2)" gwh_guess!(Z, z, zeros(2, 2), I3, I3, ws)
     @test_throws "scf: gwh_guess! needs S of size (3, 3), got (2, 2)" gwh_guess!(Z, z, I3, zeros(2, 2), I3, ws)
@@ -445,4 +453,60 @@ end
     @test (@test_noalloc density!(vP, vC, vocc, ws)) === vP
     @test (@test_noalloc gwh_guess!(vC, vε, vH, vS, vX, ws)) === vC
     @test (@test_noalloc core_guess!(vC, vε, vH, vX, ws; beta_break = 0.99)) === vC
+end
+
+# Outputs that share memory with the workspace buffers a function overwrites, or inputs it reads
+# after overwriting them, are refused: each case below gave a wrong result without an error.
+@testitem "orthogonal: workspace aliasing" begin
+    using QuantumEngine.SCF: EigenWorkspace, lowdin_orthogonalizer!, roothaan!, gwh_guess!, core_guess!
+    using LinearAlgebra: Symmetric, I
+    using Random: MersenneTwister
+    rng = MersenneTwister(3)
+    n = 6
+    M = rand(rng, n, n)
+    S = Matrix(Symmetric(M' * M + n * I))
+    F = Matrix(Symmetric(rand(rng, n, n)))
+    ws = EigenWorkspace{Float64}(n)
+    X, Sh = zeros(n, n), zeros(n, n)
+    lowdin_orthogonalizer!(X, Sh, S, ws)
+    C, ε = zeros(n, n), zeros(n)
+    msg_x = "scf: lowdin_orthogonalizer! needs an X that shares memory with neither Shalf nor ws.A, ws.B, ws.V"
+    @test_throws msg_x lowdin_orthogonalizer!(ws.A, zeros(n, n), S, ws)
+    @test_throws msg_x lowdin_orthogonalizer!(ws.B, zeros(n, n), S, ws)
+    @test_throws msg_x lowdin_orthogonalizer!(ws.V, zeros(n, n), S, ws)
+    @test_throws msg_x lowdin_orthogonalizer!(Sh, Sh, S, ws)
+    @test_throws ArgumentError lowdin_orthogonalizer!(view(ws.A, :, :), Sh, S, ws)
+    # Shalf in a workspace buffer is written last and is allowed.
+    Shw = copy(Sh)
+    lowdin_orthogonalizer!(zeros(n, n), ws.A, S, ws)
+    @test ws.A == Shw
+    ws.B .= X
+    @test_throws "scf: roothaan! needs an X that does not share memory with ws.B" roothaan!(C, ε, F, ws.B, ws)
+    @test_throws "scf: roothaan! needs an X that does not share memory with ws.B" core_guess!(C, ε, F, ws.B, ws)
+    msg_g = "scf: gwh_guess! needs H, S and X that do not share memory with ws.B"
+    @test_throws msg_g gwh_guess!(C, ε, F, S, ws.B, ws)
+    ws.B .= F
+    @test_throws msg_g gwh_guess!(C, ε, ws.B, S, X, ws)
+    ws.B .= S
+    @test_throws msg_g gwh_guess!(C, ε, F, ws.B, X, ws)
+end
+
+# The messages show λ_min and t as `T` prints them.
+@testitem "orthogonal: Float32 messages" begin
+    using QuantumEngine.SCF: EigenWorkspace, lowdin_orthogonalizer!
+    ws = EigenWorkspace{Float32}(2)
+    X, Sh = zeros(Float32, 2, 2), zeros(Float32, 2, 2)
+    @test_throws "overlap matrix is not positive definite (λ_min = -0.1)" lowdin_orthogonalizer!(X, Sh, Float32[1 0; 0 -0.1], ws)
+    t = string(2 * eps(Float32))
+    @test_throws "overlap matrix has 1 eigenvalues below $(t) (λ_min = 1.0e-7)" lowdin_orthogonalizer!(X, Sh, Float32[1 0; 0 1.0f-7], ws)
+end
+
+@testitem "guess: DensityGuess arguments" begin
+    using QuantumEngine.SCF: DensityGuess
+    P, C, o = [2.0 0.0; 0.0 0.0], [1.0 0.0; 0.0 1.0], [2.0, 0.0]
+    @test_throws "scf: DensityGuess{2} needs 2 of each of P, C and occ, got 1, 1 and 1" DensityGuess{2, Float64}((P,), (C,), (o,))
+    @test_throws "scf: DensityGuess{1} needs 1 of each of P, C and occ, got 1, 2 and 1" DensityGuess{1, Float64}((P,), (C, C), (o,))
+    @test_throws "scf: DensityGuess needs a floating-point element type, got Int64" DensityGuess(([1 0; 0 1],), ([1 0; 0 1],), ([1, 0],))
+    g = DensityGuess((P,), (C,), (o,))
+    @test g.P[1] === P
 end
