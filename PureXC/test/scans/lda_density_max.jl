@@ -23,7 +23,7 @@
 # A polarized point where the smaller of u± = 2n_σ/n_r of the raised channels, formed in the input
 # type as `_zeta_parts` forms it and exactly, lies on different sides of ε_ζ is skipped and counted:
 # rule 3 then applies to one evaluation and not to the other. The error is `error_eps` of LDAReference and the bound
-# `point_bound`, as in "VWN functionals at orders 0 to 10". The BigFloat evaluation skips the input
+# `point_bound`, as in the VWN orders-0-to-10 items. The BigFloat evaluation skips the input
 # check, which would reject an exact total density that the input type rounds to n_max.
 
 using PureXC, Printf

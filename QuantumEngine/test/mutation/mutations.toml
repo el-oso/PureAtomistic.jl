@@ -1,0 +1,345 @@
+# Deliberate bugs for the mutation smoke check (see run.jl). `file` is relative to QuantumEngine/;
+# `find` must occur exactly once in it; `expect` is a regex matched against the names of the test
+# items expected to fail.
+
+# Unit conversions.
+
+[[mutation]]
+name = "angstrom-to-bohr-inverse"
+file = "src/units/Units.jl"
+find = 'const ANGSTROM_TO_BOHR = 1 / BOHR_TO_ANGSTROM'
+replace = 'const ANGSTROM_TO_BOHR = 1 * BOHR_TO_ANGSTROM'
+expect = "units: constants"
+
+[[mutation]]
+name = "au-to-debye-power"
+file = "src/units/Units.jl"
+find = 'SPEED_OF_LIGHT * 1.0e21'
+replace = 'SPEED_OF_LIGHT * 1.0e20'
+expect = "units: constants"
+
+[[mutation]]
+name = "gas-constant-product"
+file = "src/units/Units.jl"
+find = 'const GAS_CONSTANT_R = AVOGADRO_NA * BOLTZMANN_K'
+replace = 'const GAS_CONSTANT_R = AVOGADRO_NA / BOLTZMANN_K'
+expect = "units: constants"
+
+# Electron counts and nuclear repulsion.
+
+[[mutation]]
+name = "nalpha-divisor"
+file = "src/system/System.jl"
+find = 'Int((n + u) / 2)'
+replace = 'Int((n + u) / 3)'
+expect = "electron counts"
+
+[[mutation]]
+name = "nuclear-repulsion-charge-product"
+file = "src/system/System.jl"
+find = 'Z_i * Z_j'
+replace = 'Z_i + Z_j'
+expect = "nuclear repulsion"
+
+[[mutation]]
+name = "spin-parity-check"
+file = "src/system/System.jl"
+find = 'isodd(d)'
+replace = 'iseven(d)'
+expect = "electron counts"
+
+# The Rust exponent format.
+
+[[mutation]]
+name = "exponent-leading-zero"
+file = "src/io/format.jl"
+find = "while j < ncodeunits(s) && codeunit(s, j) == UInt8('0')"
+replace = "while false"
+expect = "Rust exponent format"
+
+# The shell geometry of the basis.
+
+[[mutation]]
+name = "primitive-norm-four-alpha"
+file = "src/basis/geometry.jl"
+find = 'fourα = 4a'
+replace = 'fourα = 2a'
+expect = "basis: primitive norm"
+
+[[mutation]]
+name = "contraction-renorm-power"
+file = "src/basis/geometry.jl"
+find = 'for _ in 1:L'
+replace = 'for _ in 1:(L - 1)'
+expect = "basis: contraction renormalization"
+
+[[mutation]]
+name = "component-offset-l5"
+file = "src/basis/geometry.jl"
+find = 'const COMPONENT_OFFSETS = (0, 1, 4, 10, 20, 35)'
+replace = 'const COMPONENT_OFFSETS = (0, 1, 4, 10, 20, 36)'
+expect = "component order matches Rust"
+
+[[mutation]]
+name = "shell-pairs-inner-bound"
+file = "src/basis/types.jl"
+find = 'j < i ?'
+replace = 'j < i - 1 ?'
+expect = "basis: shells and pairs"
+
+[[mutation]]
+name = "build-ao-offset-increment"
+file = "src/basis/build.jl"
+find = 'offset += ncart(spec.l)'
+replace = 'offset += spec.l + 1'
+expect = "gbs: 6-31g water shells"
+
+# The Boys function.
+
+[[mutation]]
+name = "boys-taylor-sign"
+file = "src/integrals/boys.jl"
+find = 'f = c[4] - (δ * (1 / 4)) * f'
+replace = 'f = c[4] + (δ * (1 / 4)) * f'
+expect = "boys: values against BigFloat"
+
+[[mutation]]
+name = "boys-downward-2t"
+file = "src/integrals/boys.jl"
+find = '(2x * f + e)'
+replace = '(x * f + e)'
+expect = "boys: values against BigFloat"
+
+[[mutation]]
+name = "boys-upward-2m-minus-1"
+file = "src/integrals/boys.jl"
+find = '((2m - 1) * f - e)'
+replace = '((2m + 1) * f - e)'
+expect = "boys: values against BigFloat"
+
+# erf and erfc.
+
+[[mutation]]
+name = "erfc-middle-coefficient-sign"
+file = "src/integrals/special.jl"
+find = '(8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
+replace = '(-8.88314979438837594e0, -0x1.fa877264e48b9p-51)'
+expect = "erf and erfc against BigFloat"
+
+# The Hermite expansion coefficients.
+
+[[mutation]]
+name = "hermite-half-over-p"
+file = "src/integrals/hermite.jl"
+find = 'h = one(T) / (2p)'
+replace = 'h = one(T) / p'
+expect = "hermite E: product identity"
+
+[[mutation]]
+name = "hermite-xpa-sign"
+file = "src/integrals/hermite.jl"
+find = 'XPA = -(b / p) * XAB'
+replace = 'XPA = (b / p) * XAB'
+expect = "hermite E: product identity"
+
+# The Hermite Coulomb table.
+
+[[mutation]]
+name = "hermite-r-t-coefficient"
+file = "src/integrals/hermite_r.jl"
+find = 't * R[b + j]'
+replace = '(t + 1) * R[b + j]'
+expect = "hermite R: closed form"
+
+# The one-electron integrals.
+
+[[mutation]]
+name = "kinetic-2b2-sign"
+file = "src/integrals/one_electron.jl"
+find = '- 2 * b * b * E[i + 1, j + 3, 1]'
+replace = '+ 2 * b * b * E[i + 1, j + 3, 1]'
+expect = "one-electron: s-s closed forms"
+
+[[mutation]]
+name = "nuclear-skip-point-charges"
+file = "src/integrals/one_electron.jl"
+find = "T(a.Z))\n    end\n    for c in mol.point_charges"
+replace = "T(a.Z))\n    end\n    for c in empty(mol.point_charges)"
+expect = "one-electron: s and p nuclear kernel equals the general one"
+
+[[mutation]]
+name = "nuclear-sp-skip-point-charges"
+file = "src/integrals/one_electron.jl"
+find = "$center\n        end\n        for c in mol.point_charges"
+replace = "$center\n        end\n        for c in empty(mol.point_charges)"
+expect = "one-electron: ghosts and point charges"
+
+[[mutation]]
+name = "dipole-drop-origin-shift"
+file = "src/integrals/properties.jl"
+find = 'BC = sb.center - origin'
+replace = 'BC = zero(origin)'
+expect = "dipole: origin shift"
+
+# The shell-quartet electron-repulsion integrals.
+
+[[mutation]]
+name = "eri-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = "w = exy * E[iz + v * s2]\n                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w"
+replace = "w = exy * E[iz + v * s2]\n                    M[col + hermite_index(t, u, v)] = w"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-shell-side-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = "w = exy * E1[az + 1, 1, v + 1]\n                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w"
+replace = "w = exy * E1[az + 1, 1, v + 1]\n                    M[col + hermite_index(t, u, v)] = w"
+expect = "ri: close to exact Coulomb"
+
+[[mutation]]
+name = "eri-sp-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = 'push!(stmts, :(M[o + $dst] = $(sign && isodd(t + u + v) ? :(-$w) : w)))'
+replace = 'push!(stmts, :(M[o + $dst] = $w))'
+expect = "eri: 8-fold symmetry"
+
+[[mutation]]
+name = "eri-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = "            for kcd in k1:k2\n                _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "            for kcd in k1:k2\n                _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-s-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = "for kcd in _prims(ket)\n            _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "for kcd in _prims(ket)\n            _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-sp-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = "                for kcd in k1:k2\n                    _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "                for kcd in k1:k2\n                    _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = "ws.hsum\n    c0 = 2 * T(π)^2 * sqrt(T(π))"
+replace = "ws.hsum\n    c0 = 2 * T(π) * sqrt(T(π))"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-s-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = "boys::F) where {T, F}\n    c0 = 2 * T(π)^2 * sqrt(T(π))"
+replace = "boys::F) where {T, F}\n    c0 = 2 * T(π) * sqrt(T(π))"
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-sp-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = 'c0 = 2 * $T(π)^2 * sqrt($T(π))'
+replace = 'c0 = 2 * $T(π) * sqrt($T(π))'
+expect = "eri: oracle literals"
+
+# The integral-direct J and K.
+
+[[mutation]]
+name = "jk-drop-pair-pair-half"
+file = "src/integrals/jk.jl"
+find = '(a == c && b == d) && (wt *= half)'
+replace = 'nothing'
+expect = "jk: matches the explicit sum"
+
+[[mutation]]
+name = "jk-coulomb-blocks-only"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_JKScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+replace = '_pmax(::_JKScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d])'
+expect = "jk: density screening bound"
+
+[[mutation]]
+name = "exchange-six-blocks"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_ExchangeScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+replace = '_pmax(::_ExchangeScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[a, c], pm[a, d], pm[b, c], pm[b, d])'
+expect = "jk: J-only and K-only screens"
+
+[[mutation]]
+name = "coulomb-adds-bd"
+file = "src/integrals/jk.jl"
+find = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d])'
+replace = '_pmax(::_CoulombScreen, pm::Matrix, a::Int, b::Int, c::Int, d::Int) = max(pm[a, b], pm[c, d], pm[b, d])'
+expect = "jk: J-only and K-only screens"
+
+# The threaded J/K: the reduction drops the calling task's chunk.
+
+[[mutation]]
+name = "jk-threads-drop-last-chunk"
+file = "src/integrals/jk.jl"
+find = 'for c in 2:w'
+replace = 'for c in 2:(w - 1)'
+expect = "jk threads: matches serial"
+
+# The packed ERI store.
+
+[[mutation]]
+name = "packed-index-shift"
+file = "src/integrals/packed.jl"
+find = 'ij * (ij - 1) ÷ 2 + kl'
+replace = 'ij * (ij + 1) ÷ 2 + kl'
+expect = "packed: matches direct J/K"
+
+# Density fitting.
+
+[[mutation]]
+name = "ri-invsqrt-keeps-all"
+file = "src/integrals/ri.jl"
+find = 'λ[k] > RI_INVSQRT_CUTOFF && (s[k] = 1 / sqrt(λ[k]))'
+replace = 'λ[k] >= 0 && (s[k] = 1 / sqrt(λ[k]))'
+expect = "ri: metric"
+
+[[mutation]]
+name = "ri-coulomb-invsqrt-metric"
+file = "src/integrals/ri.jl"
+find = 'ctx.t[k] *= ctx.inv_metric[k]'
+replace = 'ctx.t[k] *= sqrt(ctx.inv_metric[k])'
+expect = "ri: close to exact Coulomb"
+
+# The MO transforms.
+
+[[mutation]]
+name = "mo-ovov-swap-virtuals"
+file = "src/integrals/mo.jl"
+find = 'out[r, s, p, q] = Z[r, s]'
+replace = 'out[r, q, p, s] = Z[r, s]'
+expect = "mo: ovov and oovv against the AO sum"
+
+# First-derivative integrals.
+
+[[mutation]]
+name = "derivative-shift-sign"
+file = "src/integrals/derivatives.jl"
+find = '@inline _shift(up, down, l::Int, a2) = a2 * up - l * down'
+replace = '@inline _shift(up, down, l::Int, a2) = a2 * up + l * down'
+expect = "derivatives: one-electron against finite differences"
+
+[[mutation]]
+name = "derivative-skip-operator-term"
+file = "src/integrals/derivatives.jl"
+find = 'op = _has_operator(mol, atom, include_operator_derivative)'
+replace = 'op = false'
+expect = "derivatives: translational invariance"
+
+# Second-derivative integrals.
+
+[[mutation]]
+name = "taylor-boys-drop-chain-term"
+file = "src/integrals/second_derivatives.jl"
+find = 'K >= 1 && (s += hp[1] * T(-win[2]))'
+replace = 'nothing'
+expect = "second derivatives against differences of first derivatives"

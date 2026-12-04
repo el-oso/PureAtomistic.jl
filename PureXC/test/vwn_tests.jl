@@ -50,18 +50,6 @@
 
     reldiff(got::Real, want::Real) = abs(got - want) / abs(want)
     reldiff(got::Tuple, want::Tuple) = maximum(map(reldiff, got, want))
-
-    # The splits of "LDA functionals at orders 0 to 10" at the density n in the type T.
-    function sweep_splits(T, n)
-        splits = Any[n, (n, zero(T)), (zero(T), n), (n / 2, n / 2), (n / 4 * 3, n / 4)]
-        for x in (T(2.0e-15), T(1.0e-6), one(T))
-            push!(splits, (n, x), (x, n))
-        end
-        for r in (T === Float32 ? (5.0e-8, 6.3e-8, 1.0e-7, 2.0e-7) : (1.1e-16, 1.122e-16, 1.15e-16, 2.25e-16))
-            push!(splits, (n / 2, T(r * n / 2)), (T(r * n / 2), n / 2))
-        end
-        return splits
-    end
 end
 
 # Oracle: the specs' Libxc 7.0.0 reference rows, orders 0 and 1. Tolerance (a): 1e-6 relative, the
@@ -355,22 +343,18 @@ end
     end
 end
 
-# Orders 0 to 10 at the splits of "LDA functionals at orders 0 to 10", for 2^p ≤ n_max with
+# Orders 0 to 10 at the splits of `order_sweep` of LDAReference, for 2^p ≤ n_max with
 # p ∈ 0:16:P, p = 5 and p = P. Oracle: `oracle`. Bounds: `point_bound`, with an infinity of the
 # right sign required exactly where the BigFloat entry exceeds floatmax(T).
-@testitem "VWN functionals at orders 0 to 10" setup = [LDAReference, VWNReference] begin
-    using .LDAReference: exact_big, error_eps, oracle, point_bound, zeta_tie
-    using .VWNReference: sweep_splits
-    for T in (Float32, Float64), K in 0:10, build in (lda_c_vwn, lda_c_vwn_rpa)
-        g = build(T)
-        gb = oracle(g, T, K)
-        P = exponent(PureXC._lda_density_max(T, Val(K)))
-        for p in unique([0:16:P; 5; P]), x in sweep_splits(T, ldexp(one(T), p))
-            zeta_tie(g, x) && continue
-            err = error_eps(xc_derivatives(g, Val(K), x), xc_derivatives(gb, Val(K), map(big, x)), T)
-            @test err <= point_bound(g, x, T, K)
-        end
-    end
+@testitem "VWN functionals at orders 0 to 3" setup = [LDAReference] begin
+    using .LDAReference: order_sweep
+    order_sweep(0:3, (e, b) -> (@test e <= b); builds = (lda_c_vwn, lda_c_vwn_rpa))
+end
+
+# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "VWN functionals at orders 4 to 10" tags = [:sweep] setup = [LDAReference] begin
+    using .LDAReference: order_sweep
+    order_sweep(4:10, (e, b) -> (@test e <= b); builds = (lda_c_vwn, lda_c_vwn_rpa))
 end
 
 # The domain limit n_max of an LDA applies to VWN.
@@ -423,7 +407,7 @@ end
     end
 end
 
-@testitem "VWN functionals allocate nothing" begin
+@testitem "VWN functionals allocate nothing" tags = [:checks] begin
     using StrictModeTest
     for T in (Float32, Float64), build in (lda_c_vwn, lda_c_vwn_rpa)
         f = build(T)
@@ -450,8 +434,10 @@ end
 end
 
 # The VWN types, like `PW92Correlation`, have one number type for their parameters and thresholds,
-# so a Taylor parameter makes the thresholds Taylor numbers, and raising a plain density to such a
-# threshold has no method (see #8). The item pins that refusal and its message.
+# so a Taylor parameter makes the thresholds Taylor numbers (see #8). Restricted, the plain density
+# promotes to the Taylor type, and the series cut of G (`_vwn_series_cut`, eps(T)^(1/(2M))) has no
+# method for a Taylor T; polarized, raising a plain density pair to such a threshold has no method.
+# The item pins both refusals and their messages.
 @testitem "VWN with a Taylor parameter is refused" begin
     using PureTaylor
     for f0 in (lda_c_vwn(), lda_c_vwn_rpa())
@@ -464,7 +450,7 @@ end
         thr = PureXC.Thresholds{S}(map(series, (t.density, t.sigma, t.zeta, t.sigma_floor))...)
         f = f0 isa PureXC.VWNCorrelation ? PureXC.VWNCorrelation{S}(sets, series(f0.fz20), thr) : PureXC.VWNRPACorrelation{S}(sets, thr)
         @test_throws MethodError energy_density(f, 0.3)
-        @test_throws r"no method matching Float64\(::(PureTaylor\.)?Taylor\{" energy_density(f, 0.3)
+        @test_throws r"no method matching eps\(::Type\{(PureTaylor\.)?Taylor\{" energy_density(f, 0.3)
         @test_throws r"no method matching _raise\(::Tuple\{Float64, Float64\}, ::(PureTaylor\.)?Taylor\{" energy_density(f, (0.2, 0.1))
         @test_throws "xc: xc_derivatives needs a functional whose number type is not a Taylor" xc_derivatives(f, Val(1), 0.3)
     end

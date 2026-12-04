@@ -62,7 +62,7 @@ end
     @test_throws "_cutoff(::Self, ::Real, ::Real)" check_contract(NoCutoffGGA)
 end
 
-@testitem "contract specs allocate nothing" begin
+@testitem "contract specs allocate nothing" tags = [:checks] begin
     using TypeContracts
     using StrictModeTest
     for T in (AbstractFunctional, AbstractLDA, AbstractGGA)

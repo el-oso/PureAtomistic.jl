@@ -26,7 +26,7 @@
 # densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 10)
 # and, at each, the splits of `_lda_density_max`: n, (n, 0), (0, n), (n/2, n/2), (3n/4, n/4),
 # (n, x) and (x, n) for x ∈ {2e-15, 1e-6, 1}, and (n, r·n) for 37 ratios r log-spaced over
-# [1e-9, 1]; and the splits near full polarization of "LDA functionals at orders 0 to 10",
+# [1e-9, 1]; and the splits near full polarization of `order_sweep` of LDAReference,
 # (n/2, r·n/2) and its mirror for r ∈ {5e-8, 6.3e-8, 1e-7, 2e-7}. A polarized point is skipped where
 # the thresholds rule applies to one evaluation and not to the other: where its total density,
 # summed exactly and in Float32, lies on different sides of n_thr, or where the smaller of

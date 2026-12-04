@@ -132,8 +132,8 @@ expect = "closed-form derivatives"
 [[mutation]]
 name = "log-series-denominator"
 file = "src/univariate.jl"
-find = '/ T(i - 1), Val(K + 1))'
-replace = '/ T(i), Val(K + 1))'
+find = '-one(T)) / T(i - 1), Val(K + 1))'
+replace = '-one(T)) / T(i), Val(K + 1))'
 expect = "closed-form derivatives"
 
 [[mutation]]
@@ -616,3 +616,12 @@ file = "src/fast.jl"
 find = '0.1111110665362842'
 replace = '0.1111111111111111'
 expect = "atan Float64"
+
+# Comparison by the value.
+
+[[mutation]]
+name = "comparison-strict-becomes-weak"
+file = "src/real.jl"
+find = '<(a::Taylor, b::Real) = value(a) < b || (value(a) == b && _first_nonzero(a) < 0)'
+replace = '<(a::Taylor, b::Real) = value(a) <= b || (value(a) == b && _first_nonzero(a) < 0)'
+expect = "comparisons: values first, then the higher coefficients"

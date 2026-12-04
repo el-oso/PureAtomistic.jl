@@ -1,0 +1,171 @@
+"""
+    QuantumEngine.Integrals
+
+Molecular integrals over Cartesian Gaussian shells. It holds the Boys function `boys!` and `boys`,
+evaluated from a table of `F_m(i/16)` by Taylor expansion below `BOYS_T_LARGE` and by upward
+recurrence from `½√(π/t)` above it, for orders up to `BOYS_M_MAX`; the Hermite expansion
+coefficients `hermite_E!` of a Gaussian product; the Hermite Coulomb table `hermite_R!`,
+packed by `hermite_index`; the shell-pair data `ShellPairData` of a basis set, indexed by
+`pair_index`; the one-electron matrices `overlap`, `kinetic`, `nuclear_attraction` and
+`core_hamiltonian`, with their workspace forms on a `OneElectronWorkspace`; the property
+matrices `dipole`, `angular_momentum` and `esp_matrix`; the McMurchie–Davidson
+electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `IntegralThresholds`,
+`ERIWorkspace` and Schwarz bounds `schwarz_bounds`; and the integral-direct Coulomb and
+exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
+of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with its `jk!`; and
+density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
+auxiliary basis set, and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
+`RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`; and the
+molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`; and the first
+derivatives: `overlap_gradient!`, `kinetic_gradient!` and `nuclear_attraction_gradient!` of the
+one-electron matrices, the ERI gradient contracted with densities `eri_gradient_contract!` on an
+`ERIGradientWorkspace`, and the density-fitting gradients `ri_three_center_gradient!` and
+`ri_two_center_gradient!`; and the second derivatives of the one-electron matrices,
+`overlap_hessian!`, `kinetic_hessian!` and `nuclear_attraction_hessian!` on a `HessianWorkspace`, by
+PureTaylor numbers through the generic kernels, which, with `eri_shell_quartet!`, also accept a basis
+set whose centers are Taylor numbers.
+A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
+tasks (`ChunkWorkers`) that it starts and `close` stops.
+The submodule `Special` holds `erf` and `erfc`.
+"""
+module Integrals
+
+using LinearAlgebra: Symmetric, eigen, mul!
+using StaticArrays: SVector
+using StrictMode: @strict_function, @strict_policy
+using TypeContracts: @contract, @verify, Self
+using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
+using ..Errors: @msg, NotImplemented
+using ..System: Atom, Molecule
+using PureTaylor: Taylor, coefficient, value
+
+include("boys_table.jl")
+include("boys.jl")
+include("special.jl")
+include("hermite.jl")
+include("hermite_r.jl")
+include("pairs.jl")
+include("workers.jl")
+include("one_electron.jl")
+include("properties.jl")
+include("eri.jl")
+include("jk.jl")
+include("packed.jl")
+include("ri.jl")
+include("mo.jl")
+include("derivatives.jl")
+include("second_derivatives.jl")
+
+export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
+export hermite_E!, pair_index, ShellPairData
+export hermite_index, hermite_R_length, hermite_R!
+export OneElectronWorkspace, overlap, overlap!, kinetic, kinetic!, nuclear_attraction, nuclear_attraction!
+export core_hamiltonian
+export dipole, angular_momentum, esp_matrix
+export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
+export JKWorkspace, jk!, coulomb!, exchange!
+export PackedERI
+export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!
+export ri_coulomb!, ri_exchange!
+export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
+export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
+export ri_three_center_gradient!, ri_two_center_gradient!
+export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
+export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
+public Special
+
+# A policy checks concrete signatures at load; these are the instantiations of the generic `!`
+# functions it checks.
+@strict_function signatures = [(Vector{Float64}, Int, Float64), (Vector{Float32}, Int, Float32)] boys!
+@strict_function signatures = [
+    (Array{Float64, 3}, Int, Int, Float64, Float64, Float64),
+    (Array{Float64, 3}, Int, Int, Float64, Float64, Float64, Float64),
+    (Array{Float32, 3}, Int, Int, Float32, Float32, Float32),
+    (Array{Float32, 3}, Int, Int, Float32, Float32, Float32, Float32),
+] hermite_E!
+@strict_function signatures = [
+    (Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}),
+    (Vector{Float64}, Vector{Float64}, Int, Float64, SVector{3, Float64}, typeof(boys!)),
+    (Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}),
+    (Vector{Float32}, Vector{Float32}, Int, Float32, SVector{3, Float32}, typeof(boys!)),
+] hermite_R!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] overlap!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] kinetic!
+@strict_function signatures = [
+    (Matrix{Float64}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (Matrix{Float32}, BasisSet{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, OneElectronWorkspace{Float32, typeof(boys!)}),
+] nuclear_attraction!
+@strict_function signatures = [
+    (Array{Float64, 4}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, Int, Int, Int, Int),
+    (Array{Float32, 4}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, Int, Int, Int, Int),
+] eri_shell_quartet!
+@strict_function signatures = [
+    (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Tuple{Matrix{Float64}}),
+    (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, NTuple{2, Matrix{Float64}}),
+    (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Tuple{Matrix{Float32}}),
+    (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, NTuple{2, Matrix{Float32}}),
+    (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, PackedERI{Float64}, Tuple{Matrix{Float64}}),
+    (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, PackedERI{Float64}, NTuple{2, Matrix{Float64}}),
+    (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, PackedERI{Float32}, Tuple{Matrix{Float32}}),
+    (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, PackedERI{Float32}, NTuple{2, Matrix{Float32}}),
+] jk!
+@strict_function signatures = [
+    (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),
+    (Matrix{Float32}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Matrix{Float32}),
+] coulomb!
+@strict_function signatures = [
+    (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),
+    (Matrix{Float32}, JKWorkspace{Float32, MDEngine{Float32, typeof(boys!)}}, MDEngine{Float32, typeof(boys!)}, Matrix{Float32}),
+] exchange!
+@strict_function signatures = [
+    (Matrix{Float64}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, BasisSet{Float64}),
+    (Matrix{Float32}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, BasisSet{Float32}),
+] three_center!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_coulomb!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_exchange!
+
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] overlap_gradient!
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] kinetic_gradient!
+@strict_function signatures = [
+    (NTuple{3, Matrix{Float64}}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Int, OneElectronWorkspace{Float64, typeof(boys!)}),
+    (NTuple{3, Matrix{Float32}}, BasisSet{Float32}, Molecule{Float64, Vector{Atom{Float64}}}, Int, OneElectronWorkspace{Float32, typeof(boys!)}),
+] nuclear_attraction_gradient!
+# `eri_gradient_contract!` takes the required keyword `exx`, which a signature list cannot carry; the
+# sweep of `test/strict/check.jl` judges its specializations compiled by the workload.
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_three_center_gradient!
+@strict_function signatures = [
+    (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
+    (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
+] ri_two_center_gradient!
+@strict_function signatures = [(NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Int, Int, HessianWorkspace{Float64})] overlap_hessian!
+@strict_function signatures = [(NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Int, Int, HessianWorkspace{Float64})] kinetic_hessian!
+@strict_function signatures = [
+    (NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Int, Int, HessianWorkspace{Float64}),
+] nuclear_attraction_hessian!
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end
