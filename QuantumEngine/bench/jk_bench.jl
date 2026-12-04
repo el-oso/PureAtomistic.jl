@@ -7,12 +7,12 @@
 # --check-bounds) is a child process started with `-t <nworkers>,0 --gcthreads=1,0` that
 # builds the engine and workspace untimed, makes one warm-up call and times `--reps` calls;
 # the driver runs every arm once per round for 7 rounds, the arm order rotated by one each round,
-# and reports the minimum and the median over all timed calls. Writes
+# and reports the median (the figure to use) and the minimum over all timed calls (Chairmarks). Writes
 # `bench/results/<name>_<date>.json`.
 #
-#     julia --project=QuantumEngine QuantumEngine/bench/jk_bench.jl drive
+#     julia --project=QuantumEngine/bench QuantumEngine/bench/jk_bench.jl drive
 #         [--cases water,benzene] [--nworkers 1,4] [--check-bounds default] [--name jk]
-#     julia --project=QuantumEngine QuantumEngine/bench/jk_bench.jl drive --cases benzene
+#     julia --project=QuantumEngine/bench QuantumEngine/bench/jk_bench.jl drive --cases benzene
 #         --check-bounds default,no --name jk_bounds
 
 include(joinpath(@__DIR__, "common.jl"))
@@ -64,7 +64,7 @@ function child(args)
     return println(
         json_line(
             (
-                case, nworkers, check_bounds = check_bounds_label(), reps, min_ns = mn, median_ns = md,
+                case, nworkers, check_bounds = check_bounds_label(), reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES),
                 nao = bs.nao, geometry = geometry_source(case), density = label, nelec_check = sum(P .* S),
                 check_j = sum(P .* J) / 2, check_k = sum(P .* K) / 2, meta = run_meta(),
             )
@@ -84,7 +84,7 @@ function drive(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
     for r in 1:ROUNDS, a in circshift(arms, r - 1)
         (c, w, b) = a
-        cmd = `$(julia_cmd(PROJECT_DIR, w; check_bounds = b)) $(@__FILE__) child --case $c --nworkers $w --reps $reps`
+        cmd = `$(julia_cmd(BENCH_DIR, w; check_bounds = b)) $(@__FILE__) child --case $c --nworkers $w --reps $reps`
         l = only(json_lines(setenv(cmd, env)))
         push!(lines[a], l)
         println(stderr, "round $r: $c nworkers=$w check-bounds=$b ", l["min_ns"] / 1.0e6, " ms")
@@ -92,10 +92,11 @@ function drive(args)
     rows = map(arms) do a
         ls = lines[a]
         mins = sort!([l["min_ns"]::Int for l in ls])
+        median = pooled_median(ls)
         first_line = first(ls)
         (
             case = a[1], nworkers = a[2], check_bounds = a[3], min_ns = first(mins),
-            median_ns = sorted_median(mins), rounds = ROUNDS, reps_per_round = parse(Int, reps),
+            median_ns = median, rounds = ROUNDS, reps_per_round = parse(Int, reps),
             nao = first_line["nao"], geometry = first_line["geometry"], density = first_line["density"],
             nelec_check = first_line["nelec_check"],
             check_j = first_line["check_j"], check_k = first_line["check_k"],
@@ -110,7 +111,7 @@ function drive(args)
     path = write_results(
         name, (
             julia = meta["julia"], cpu = meta["cpu"], commit = meta["commit"], basis = "6-31g",
-            statistic = "min and median over rounds of each round's min over reps", rows,
+            statistic = "median_ns: median of the per-call times pooled over rounds (Chairmarks); min_ns: the fastest call", rows,
         )
     )
     return println(stderr, "wrote ", path)
