@@ -12,6 +12,8 @@ NotImplemented
 FunctionalUnavailable
 NumericalError
 InputWarning
+QuantumEngine.Errors.JSONSyntaxError
+QuantumEngine.Errors.@msg
 ```
 
 ## Molden files
@@ -240,6 +242,14 @@ QuantumEngine.IO.read_pdb
 QuantumEngine.IO.read_cif
 ```
 
+## JSON values
+
+```@docs
+QuantumEngine.IO.JSONValue
+QuantumEngine.IO.JSONKind
+QuantumEngine.IO.parse_json_value
+```
+
 ## Reading lines
 
 ```@docs
@@ -424,6 +434,39 @@ and the density-fitted three-index tensor of a density-fitting context.
 QuantumEngine.Integrals.mo_eri_ovov
 QuantumEngine.Integrals.mo_eri_oovv
 QuantumEngine.Integrals.ri_mo_tensor
+```
+
+First derivatives with respect to the nuclear coordinates: the one-electron integrals, the ERI
+contraction with a density, and the two- and three-center density-fitting integrals.
+
+```@docs
+QuantumEngine.Integrals.overlap_gradient!
+QuantumEngine.Integrals.kinetic_gradient!
+QuantumEngine.Integrals.nuclear_attraction_gradient!
+QuantumEngine.Integrals.ERIGradientWorkspace
+QuantumEngine.Integrals.eri_gradient_contract!
+QuantumEngine.Integrals.ri_three_center_gradient!
+QuantumEngine.Integrals.ri_two_center_gradient!
+```
+
+Second derivatives of the one-electron integrals with respect to the coordinates of two atoms.
+
+```@docs
+QuantumEngine.Integrals.HessianWorkspace
+QuantumEngine.Integrals.overlap_hessian!
+QuantumEngine.Integrals.overlap_hessian
+QuantumEngine.Integrals.kinetic_hessian!
+QuantumEngine.Integrals.kinetic_hessian
+QuantumEngine.Integrals.nuclear_attraction_hessian!
+QuantumEngine.Integrals.nuclear_attraction_hessian
+```
+
+Threaded workspaces and direct density-fitting contexts keep their worker threads until `close`.
+
+```@docs
+Base.close(::QuantumEngine.Integrals.OneElectronWorkspace)
+Base.close(::QuantumEngine.Integrals.JKWorkspace)
+Base.close(::QuantumEngine.Integrals.RIContext)
 ```
 
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
