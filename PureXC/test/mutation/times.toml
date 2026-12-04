@@ -1,7 +1,8 @@
 # Measured wall time in seconds of each entry of mutations.toml: one item-filtered run of run.jl
 # (copy, precompile, the items that `expect` names), on a Linux x86-64 host (AMD Ryzen AI 7 350,
 # clock locked at 2 GHz) with four runners in parallel. MUTATION_SHARD balances the shards by these
-# times; a new entry needs a row, measured the same way.
+# times; a new entry needs a row, measured the same way. The two b88-x-h rows are the exception noted
+# beside them.
 [seconds]
 "lda-x-prefactor-restricted" = 29
 "lda-x-prefactor-polarized" = 29
@@ -155,6 +156,8 @@
 "b88-x-gamma" = 30
 "b88-x-cutoff-restricted" = 37
 "b88-x-cutoff-channel" = 37
+# These two rows come from an earlier item-filtered run on the Linux host; that run's log is not
+# kept with the logs of the other rows.
 "b88-x-h-switch" = 26
 "b88-x-h-recurrence" = 26
 "lyp-c-a" = 28
