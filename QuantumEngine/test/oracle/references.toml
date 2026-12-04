@@ -8,6 +8,82 @@
 [meta]
 oracle_commit = "be9ed6baac193ca15f1fc5faeafd7db4eb44d984"
 
+[case.benzene_rhf_631g]
+input = '''
+# Benzene RHF/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method rhf
+scf_convergence 1e-8
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: basis 6-31g, method rhf, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -230.622435718279
+
+[case.benzene_rhf_631g.sha256]
+log = "ef8b646afeb2b99a15ee934ac42a0c5ec4680a68263068c9a95cc344e8ac6175"
+stdout = "5aa12fe6eb7cc109a1d7d4ae9763ca86ecae9588ae9ecbada4eb0840e0db0670"
+
+[case.benzene_rhf_631g_1e10]
+input = '''
+# Benzene RHF/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: basis 6-31g, method rhf, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -230.622435718586
+
+[case.benzene_rhf_631g_1e10.sha256]
+log = "251116130b1252711697fab56435bb1bb9626531c6c0ef171c72af3f00899903"
+stdout = "3e9cb181e54a0b6c216101033d09c439e358a8aaa60d10305c7cb311595fdf4c"
+
 [case.fallback_self_check]
 input = '''
 # Water single-point PBE0/6-31G
