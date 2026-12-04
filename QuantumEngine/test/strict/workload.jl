@@ -987,11 +987,18 @@ function run_workload()
         close(rid)
     end
     # The options of `SCF` through the default and keyword constructors, with given and omitted
-    # tolerances; each validation error; the floors; and a restricted and an unrestricted result with
-    # its densities, and the size error of a result.
+    # tolerances; each validation error, through the keyword and the positional constructor, and a type
+    # without floors; the floors; and a restricted and an unrestricted result with its densities, and
+    # the size and element-type errors of a result.
     SCFm = QuantumEngine.SCF
     SCFm.SCFOptions()
     SCFm.SCFOptions(energy_tol = 1.0e-8)
+    # A type without tolerance floors.
+    try
+        SCFm.SCFOptions{Float16}()
+    catch e
+        e isa ArgumentError || rethrow()
+    end
     for T in (Float64, Float32)
         SCFm.SCFOptions{T}()
         SCFm.SCFOptions{T}(energy_tol = T(1.0e-4), commutator_tol = T(1.0e-3), density_tol = T(1.0e-3))
@@ -1005,6 +1012,7 @@ function run_workload()
                 () -> SCFm.SCFOptions{T}(smearing = :fd), () -> SCFm.SCFOptions{T}(smearing_width = T(-1)),
                 () -> SCFm.SCFOptions{T}(smearing = :fermi_dirac), () -> SCFm.SCFOptions{T}(nworkers = 0),
                 () -> SCFm.SCFOptions{T}(memory_limit_bytes = -1),
+                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false),
             )
             try
                 f()
@@ -1032,6 +1040,13 @@ function run_workload()
         SCFm.SCFSummary{T}(T(-1), 1, 1, 1, 1)
         try
             SCFm.SCFResult{SCFm.RestrictedReference, 2, T}(SCFm.RestrictedReference(), T(-1), 1, (P, P), (P, P), (P, P), (v, v), (v, v), 1, 1, ec, hist)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+        # A matrix of the other precision.
+        Q = ones(T === Float64 ? Float32 : Float64, 2, 2)
+        try
+            SCFm.SCFResult(SCFm.RestrictedReference(), T(-1), 1, (Q,), (P,), (P,), (v,), (v,), 1, 1, ec, hist)
         catch e
             e isa ArgumentError || rethrow()
         end
