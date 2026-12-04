@@ -48,6 +48,7 @@
 "src/io/pdb.jl" = 1.00
 "src/io/xyz.jl" = 1.00
 "src/scf/SCF.jl" = 1.00
+"src/scf/eigen.jl" = 1.00
 "src/scf/options.jl" = 1.00
 "src/scf/results.jl" = 1.00
 "src/system/System.jl" = 1.00
