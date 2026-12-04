@@ -58,6 +58,7 @@ const TOL_NELEC = 1.0e-10
 # BigFloat reference QE's value is checked against instead.
 const ORACLE_DEFECT_CHECKS = (
     ("ri_mo", "def2-universal-jkfit", "water"), ("ri_mo", "def2-universal-jkfit", "benzene"),
+    ("ri_k", "def2-universal-jkfit", "benzene"), ("ri_k_direct", "def2-universal-jkfit", "benzene"),
     ("g_ri_j", "def2-universal-jkfit", "water"), ("g_ri_j", "def2-universal-jkfit", "benzene"),
     ("g_ri_k", "def2-universal-jkfit", "water"), ("g_ri_k", "def2-universal-jkfit", "benzene"),
     ("g_ri_k", "def2-svp-jkfit", "benzene"),
