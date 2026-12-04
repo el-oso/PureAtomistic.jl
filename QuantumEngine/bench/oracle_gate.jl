@@ -56,7 +56,8 @@ const RI_KERNELS = (
     "scf_rij", "scf_rijk",
 )
 
-# The SCF kernels of the harness. The step kernels work on each arm's own iterates: plain Roothaan
+# The SCF kernels of the harness. The step kernels work on each arm's own iterates (QuantumEngine's
+# built with the oracle's Boys algorithm, `oracle_boys_inputs`): plain Roothaan
 # iterations from the GWH density, `F_k = H + J − ½K` of `P_{k−1}` and the error
 # `F_k P_{k−1} S − S P_{k−1} F_k`, for k = 1…7; `eigen` diagonalizes `Xᵀ F_7 X`, `roothaan_x`,
 # `roothaan` and `level_shift` (shift 0.2 Ha, with `P_6`) solve with `F_7`, `density` builds `P_7`
@@ -181,7 +182,27 @@ function scf_iterates(eng, S, H, nocc, threads)
     return (; X, F)
 end
 
-function arm(args)
+"""
+    oracle_boys_inputs(bs, mol) -> (; H, eng)
+
+The core Hamiltonian and the ERI engine behind the SCF step kernels' inputs, with the oracle's Boys
+algorithm at the oracle's call sites (`oracle_boys_per_order!` in the nuclear attraction,
+`oracle_boys_eri!` in the four-center integrals, `test/reference/oracle_boys.jl`), as the harness
+builds them with the oracle itself, so both arms time the same inputs. `arm` loads the module first.
+"""
+function oracle_boys_inputs(bs, mol)
+    ob = oracle_boys_module()
+    n = bs.nao
+    ws = OneElectronWorkspace(bs; boys = getfield(ob, :oracle_boys_per_order!))
+    H = kinetic!(Matrix{Float64}(undef, n, n), bs, ws)
+    H .+= nuclear_attraction!(Matrix{Float64}(undef, n, n), bs, mol, ws)
+    return (; H, eng = MDEngine(bs; boys = getfield(ob, :oracle_boys_eri!)))
+end
+
+# The oracle-Boys module is defined at run time; `invokelatest` lets `_arm` call its functions.
+arm(args) = (oracle_boys_module(); Base.invokelatest(_arm, args))
+
+function _arm(args)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
     threads = parse(Int, getopt(args, "threads", nothing))
@@ -312,9 +333,11 @@ function arm(args)
             mn, md = time_calls(f, reps)
             checks = (; check = sum_squares(G))
         elseif kernel == "eigen"
-            # `Xᵀ F_7 X` from this arm's own plain Roothaan iterations from its GWH density; the check
-            # is the sum of the squares of the eigenvalues, as the harness's.
-            it = scf_iterates(eng, g.S, g.H, nocc, threads)
+            # `Xᵀ F_7 X` from the plain Roothaan iterations from the GWH density, built with the oracle's
+            # Boys algorithm (`oracle_boys_inputs`); the check is the sum of the squares of the
+            # eigenvalues, as the harness's.
+            ob = oracle_boys_inputs(bs, mol)
+            it = scf_iterates(ob.eng, g.S, ob.H, nocc, threads)
             Fo = it.X' * it.F[SCF_SETUP_ITERATIONS] * it.X
             ews = EigenWorkspace{Float64}(n)
             λ, Vec = zeros(n), zeros(n, n)
@@ -325,7 +348,9 @@ function arm(args)
             # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the
             # oracle's `solve_roothaan` rebuilds X in each call. `roothaan_x` and `roothaan` solve with
             # `F_7`; `density` builds P from the orbitals of `F_7` with 2 on the lowest `nocc`; `gwh`
-            # times `gwh_guess!` and `density!`. The checks are the harness's: Σ X², Σ ε², Σ P².
+            # times `gwh_guess!` and `density!`. H and the iterates use the oracle's Boys algorithm
+            # (`oracle_boys_inputs`). The checks are the harness's: Σ X², Σ ε², Σ P².
+            ob = oracle_boys_inputs(bs, mol)
             ows = EigenWorkspace{Float64}(n)
             Xo, Sh = zeros(n, n), zeros(n, n)
             Co, εo, occ, Pd = zeros(n, n), zeros(n), zeros(n), zeros(n, n)
@@ -336,10 +361,10 @@ function arm(args)
                 lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
                 if kernel == "gwh"
                     occupations!(occ, collect(1.0:n), 2nocc, 2, SCFOptions(), ows)
-                    mn, md = time_calls(() -> (gwh_guess!(Co, εo, g.H, g.S, Xo, ows); density!(Pd, Co, occ, ows)), reps)
+                    mn, md = time_calls(() -> (gwh_guess!(Co, εo, ob.H, g.S, Xo, ows); density!(Pd, Co, occ, ows)), reps)
                     checks = (; check = sum_squares(Pd))
                 else
-                    F7 = scf_iterates(eng, g.S, g.H, nocc, threads).F[SCF_SETUP_ITERATIONS]
+                    F7 = scf_iterates(ob.eng, g.S, ob.H, nocc, threads).F[SCF_SETUP_ITERATIONS]
                     if kernel == "density"
                         roothaan!(Co, εo, F7, Xo, ows)
                         occupations!(occ, εo, 2nocc, 2, SCFOptions(), ows)
