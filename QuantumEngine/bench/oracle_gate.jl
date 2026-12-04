@@ -58,8 +58,10 @@ const RI_KERNELS = (
 # iterations from the GWH density, `F_k = H + J − ½K` of `P_{k−1}` and the error
 # `F_k P_{k−1} S − S P_{k−1} F_k`, for k = 1…7; `eigen` diagonalizes `Xᵀ F_7 X`, `roothaan_x`,
 # `roothaan` and `level_shift` (shift 0.2 Ha, with `P_6`) solve with `F_7`, `density` builds `P_7`
-# from `C_7`, `diis` pushes the pair of iteration 7 onto the pairs of iterations 1–6 and
-# extrapolates, `populations` analyzes `P_7`. A whole-SCF call is one SCF from the in-memory H and
+# from `C_7`, `populations` analyzes `P_7`. `diis` runs the iterations on until the oracle's push
+# rule (prune the oldest pair while more than 6 are stored, or more than 3 with the oldest error's
+# norm above 20 times the smallest) leaves 6 pairs stored, then pushes the next iteration's pair
+# onto those 6 and extrapolates; its `count` is the 6. A whole-SCF call is one SCF from the in-memory H and
 # S, populations included; its check is the total energy.
 const SCF_STEP_KERNELS = (
     "orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "diis", "level_shift", "gwh", "populations",
@@ -427,7 +429,9 @@ const NUCLEAR_HESSIAN_GROUPS = (("water", 1, ("h_nuclear",)),)
 
 # The SCF groups: the step kernels on water and benzene, and one group per whole-SCF row, each at
 # 1 and 4 threads. A whole-SCF row is (case, aux, kernel); its group holds that kernel alone, so
-# its cache key carries its SCF settings.
+# its cache key carries its SCF settings. The oracle's RI whole SCF reads and parses its auxiliary
+# basis file inside each call (`scf_cycle` calls `build_shells` for `aux_basis`), so its `scf_rij` and
+# `scf_rijk` times include that file's parsing.
 const SCF_THREADS = (1, 4)
 const WHOLE_SCF_ROWS = (
     ("water", nothing, "scf_rhf"), ("benzene", nothing, "scf_rhf"), ("o2", nothing, "scf_uhf"),
@@ -716,6 +720,7 @@ function drive(args)
     oracle = oracle_entries(runs, harness)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
+    oracle_only || check_guard_inputs(runs)
     if oracle_only
         for run in runs, b in BUILDS
             c = oracle[(run, b)]
@@ -802,6 +807,7 @@ function measure(args)
     oracle = oracle_entries(runs, harness)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
+    check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
     qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in runs)
@@ -838,9 +844,11 @@ const GUARD_TOL = Dict("scf_rhf" => 1.0e-9, "scf_rij" => 1.0e-9, "scf_uhf" => 1.
 # The oracle's RI-J+RI-K energy is a known oracle defect (half the exchange; docs/src/parity.md),
 # so the `scf_rijk` rows have no oracle energy to guard against. QuantumEngine's RI-J+RI-K energy
 # of the timed run is guarded by the RI fitting error instead: its distance from an untimed
-# QuantumEngine exact-exchange run (`DirectJK`) on the same case and `energy_tol` must be within
-# the bound of the test item "ri: rijk against exact exchange", per auxiliary set. A missing entry
-# leaves the row without a verdict.
+# QuantumEngine exact-exchange run (`DirectJK`) on the same case at `energy_tol = 1e-10` must be
+# within the RI fitting bound of the auxiliary set. Each entry is the bound that the test item
+# "ri: rijk against exact exchange" asserts for that set; the dictionary is empty while the test
+# suite has no such item, and `drive` and `measure` throw before their first round for a row
+# without an entry.
 const RIJK_EXCHANGE_BOUND = Dict{String, Float64}()
 
 const REFERENCES = joinpath(PROJECT_DIR, "test", "oracle", "references.toml")
@@ -899,6 +907,32 @@ function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations, oracle_
     return Float64(result.energy)
 end
 
+"""
+    check_guard_inputs(runs; refs = TOML.parsefile(REFERENCES)) -> nothing
+
+Throw, naming every one, when a whole-SCF run among `runs` lacks what its guard needs: a guard
+capture in `refs` at `scf_convergence = GUARD_CONVERGENCE` (`guard_capture`), or, for `scf_rijk`,
+an entry of `RIJK_EXCHANGE_BOUND`. `drive` and `measure` call it before their first round.
+"""
+function check_guard_inputs(runs; refs = TOML.parsefile(REFERENCES))
+    problems = String[]
+    for row in unique((run.case, run.aux, only(run.kernels)) for run in runs if run.scf !== nothing)
+        case, aux, kernel = row
+        if kernel == "scf_rijk"
+            haskey(RIJK_EXCHANGE_BOUND, aux) || push!(problems, "scf_rijk aux=$aux: RIJK_EXCHANGE_BOUND has no entry for $aux")
+        else
+            try
+                guard_capture(case, aux, kernel; refs)
+            catch e
+                e isa ErrorException || rethrow()
+                push!(problems, e.msg)
+            end
+        end
+    end
+    isempty(problems) || error("bench: the whole-SCF guards cannot run:\n  " * join(problems, "\n  "))
+    return nothing
+end
+
 # The QuantumEngine guard energies, one per row (`(case, aux, kernel)`) and process.
 const GUARD_ENERGIES = Dict{Any, Float64}()
 
@@ -916,7 +950,7 @@ function whole_scf_guard(run, qe_rows)
         bound === nothing && return ["scf_rijk aux=$aux: RIJK_EXCHANGE_BOUND has no entry for $aux"]
         e_exact = get!(GUARD_ENERGIES, (case, nothing, "exact")) do
             mol = scf_molecule(case)
-            qe_scf_energy(mol, build_basis(mol, "6-31g"), "scf_rhf", nothing; energy_tol = SCF_CONVERGENCE, max_iterations = 50, oracle_boys = false)
+            qe_scf_energy(mol, build_basis(mol, "6-31g"), "scf_rhf", nothing; energy_tol = GUARD_CONVERGENCE, max_iterations = 100, oracle_boys = false)
         end
         problems = String[]
         for l in qe_rows

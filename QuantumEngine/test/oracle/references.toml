@@ -102,7 +102,10 @@ basis_file = "sto-3g.gbs"
 "ext_report.n_rcp" = 0.0
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.h2_qtaim.defects]
 "ext_report.n_nacp" = "aimext reports 4 nuclear attractors for the 2 nuclei, and its own Poincaré-Hopf line reads N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]; the QTAIM step decides the correct count"
 
@@ -391,7 +394,10 @@ basis_file = "6-31g.gbs"
 total_energy = -75.983974472322
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rhf_631g.defects]
 total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
 
@@ -425,7 +431,10 @@ basis_file = "6-31g.gbs"
 total_energy = -75.983974472323
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rhf_631g_1e12.defects]
 total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
 
@@ -519,7 +528,10 @@ basis_file = "sto-3g.gbs"
 total_energy = -74.963023162178
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rhf_sto3g_1e10.defects]
 total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
@@ -553,7 +565,10 @@ basis_file = "sto-3g.gbs"
 total_energy = -74.963023162178
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rhf_sto3g_1e12.defects]
 total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
@@ -719,7 +734,10 @@ basis_file = "6-31g.gbs"
 total_energy = -71.572641242797
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rijk_631g_universal_1e10.defects]
 total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
 
@@ -757,7 +775,10 @@ basis_file = "6-31g.gbs"
 total_energy = -71.57264124281
 
 # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured; tolerance() throws for it, so no parity comparison uses it.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
+# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
+# compared with Fermi.jl.
 [case.water_rijk_631g_universal_1e12.defects]
 total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
 

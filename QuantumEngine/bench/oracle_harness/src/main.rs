@@ -403,18 +403,41 @@ struct Setup {
 }
 
 /// The inputs of the SCF step kernels, from plain Roothaan iterations (no DIIS, damping or level
-/// shift) started at the oracle's GWH density `P_0`: for `k = 1..=SCF_SETUP_ITERATIONS`,
+/// shift) started at the oracle's GWH density `P_0`: for `k = 1, 2, …`,
 /// `F_k = H + J(P_{k-1}) − ½ K(P_{k-1})` (`build_jk_symmetric_with_schwarz`, the oracle's exact
 /// J/K), the DIIS error `e_k = F_k P_{k-1} S − S P_{k-1} F_k` (the oracle's), `C_k` from
 /// `solve_roothaan(F_k, S)` and `P_k = 2 C_k,occ C_k,occᵀ` (`faer_build_density`). Index `k − 1`
-/// of `f` and `e` holds iteration `k`; index `k` of `p` holds `P_k`.
+/// of `f` and `e` holds iteration `k`; index `k` of `p` holds `P_k`; `c_n` is `C_n` for
+/// `n = SCF_SETUP_ITERATIONS`. With `diis`, the iterations continue past `n` until the oracle's
+/// push rule (`diis_push`) holds `DIIS_STORED` pairs: `diis_pairs` are their indices, and the pair
+/// after the last of them is the one the `diis` kernel pushes.
 struct ScfSetup {
     x: DMatrix<f64>,
     s_half: DMatrix<f64>,
     f: Vec<DMatrix<f64>>,
     e: Vec<DMatrix<f64>>,
     p: Vec<DMatrix<f64>>,
-    c_last: DMatrix<f64>,
+    c_n: DMatrix<f64>,
+    diis_pairs: Vec<usize>,
+}
+
+/// The Roothaan iterations `scf_setup` runs at most while it fills the DIIS subspace.
+const DIIS_SETUP_MAX_ITERATIONS: usize = 100;
+
+/// The oracle's `Diis::push` rule (`scf/diis.rs`) on the indices `stored` into `norms` (the
+/// Frobenius norms of the error matrices): append `k`, then drop the oldest while more than
+/// `min(max_vecs, 6)` are stored, or more than 3 with the oldest norm above 20 times the smallest
+/// norm taken after the append.
+fn diis_push(stored: &mut Vec<usize>, k: usize, norms: &[f64], max_vecs: usize) {
+    stored.push(k);
+    let min_err = stored
+        .iter()
+        .map(|&i| norms[i])
+        .fold(f64::INFINITY, f64::min);
+    while stored.len() > max_vecs.min(6) || (stored.len() > 3 && norms[stored[0]] > 20.0 * min_err)
+    {
+        stored.remove(0);
+    }
 }
 
 fn scf_setup(
@@ -423,24 +446,66 @@ fn scf_setup(
     h: &DMatrix<f64>,
     schwarz: &[Vec<f64>],
     nocc: usize,
+    with_diis: bool,
 ) -> ScfSetup {
     let (x, s_half) = faer_symmetric_orthogonalizer(s, 1e-10);
     let (p0, _) = gwh_guess(h, s, 2 * nocc);
-    let mut f = Vec::with_capacity(SCF_SETUP_ITERATIONS);
-    let mut e = Vec::with_capacity(SCF_SETUP_ITERATIONS);
+    let mut f = Vec::new();
+    let mut e = Vec::new();
+    let mut norms = Vec::new();
     let mut p = vec![p0];
-    let mut c_last = DMatrix::zeros(0, 0);
-    for _ in 0..SCF_SETUP_ITERATIONS {
+    let mut c_n = DMatrix::zeros(0, 0);
+    let mut stored: Vec<usize> = Vec::new();
+    let mut diis_pairs: Option<Vec<usize>> = None;
+    loop {
+        let k = f.len() + 1;
+        let done_steps = k > SCF_SETUP_ITERATIONS;
+        // The subspace is ready, and the next pair (index `f.len() - 1`) exists.
+        let done_diis = !with_diis || diis_pairs.is_some();
+        if done_steps && done_diis {
+            break;
+        }
+        if k > DIIS_SETUP_MAX_ITERATIONS {
+            fail(&format!(
+                "diis: {DIIS_SETUP_MAX_ITERATIONS} Roothaan iterations never left {DIIS_STORED} pairs stored under the oracle's push rule"
+            ));
+        }
         let prev = p.last().unwrap();
-        let (j, k) = build_jk_symmetric_with_schwarz(shells, prev, schwarz);
-        let fk = h + &j - 0.5 * &k;
+        let (j, kk) = build_jk_symmetric_with_schwarz(shells, prev, schwarz);
+        let fk = h + &j - 0.5 * &kk;
         let ek = &fk * prev * s - s * prev * &fk;
         let (ck, _) = solve_roothaan(&fk, s);
         let pk = faer_build_density(&ck, nocc, 2.0);
+        norms.push(ek.norm());
         f.push(fk);
         e.push(ek);
         p.push(pk);
-        c_last = ck;
+        if k == SCF_SETUP_ITERATIONS {
+            c_n = ck;
+        }
+        if with_diis && diis_pairs.is_none() {
+            // Once DIIS_STORED pairs are stored, this iteration's pair is the timed push, and the
+            // stored pairs are those before it.
+            if stored.len() == DIIS_STORED {
+                diis_pairs = Some(stored.clone());
+            } else {
+                diis_push(&mut stored, k - 1, &norms, DIIS_STORED);
+            }
+        }
+    }
+    let diis_pairs = diis_pairs.unwrap_or_default();
+    if with_diis {
+        // A fresh `Diis` holding these pairs keeps all of them: re-run the rule as `push` will.
+        let mut fresh = Vec::new();
+        for &i in &diis_pairs {
+            diis_push(&mut fresh, i, &norms, DIIS_STORED);
+        }
+        assert_eq!(
+            fresh, diis_pairs,
+            "diis: a fresh subspace does not keep the stored pairs"
+        );
+        assert_eq!(fresh.len(), DIIS_STORED);
+        assert!(diis_pairs.windows(2).all(|w| w[1] == w[0] + 1));
     }
     ScfSetup {
         x,
@@ -448,7 +513,8 @@ fn scf_setup(
         f,
         e,
         p,
-        c_last,
+        c_n,
+        diis_pairs,
     }
 }
 
@@ -534,7 +600,8 @@ fn main() {
         ));
     }
     let scf = if wants_step {
-        Some(scf_setup(&shells, &s, &h, &schwarz, args.nocc))
+        let with_diis = args.kernels.iter().any(|k| k == "diis");
+        Some(scf_setup(&shells, &s, &h, &schwarz, args.nocc, with_diis))
     } else {
         None
     };
@@ -812,21 +879,23 @@ fn scf_step_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize,
             (a, b, 0, vec![sum_squares_vec(&eps)])
         }
         "density" => {
-            let (a, b, p) = time_calls(reps, || faer_build_density(&sc.c_last, args.nocc, 2.0));
+            let (a, b, p) = time_calls(reps, || faer_build_density(&sc.c_n, args.nocc, 2.0));
             (a, b, 0, vec![sum_squares(&p)])
         }
         // `push` takes its matrices by value, and `push` and `extrapolate` change the stored
-        // pairs, so every call gets a fresh `Diis` holding the pairs of iterations
-        // 1..=DIIS_STORED and copies of the pair of the next iteration, built untimed.
+        // pairs, so every call gets a fresh `Diis` holding the DIIS_STORED pairs of
+        // `sc.diis_pairs` and copies of the pair of the next iteration, built untimed. `count` is
+        // the number of pairs stored before the timed push.
         "diis" => {
+            let next = sc.diis_pairs.last().unwrap() + 1;
             let (a, b, fx) = time_calls_batched(
                 reps,
                 || {
                     let mut d = Diis::new(DIIS_STORED);
-                    for k in 0..DIIS_STORED {
+                    for &k in &sc.diis_pairs {
                         d.push(sc.f[k].clone(), sc.e[k].clone());
                     }
-                    (d, sc.f[DIIS_STORED].clone(), sc.e[DIIS_STORED].clone())
+                    (d, sc.f[next].clone(), sc.e[next].clone())
                 },
                 |(mut d, fk, ek)| {
                     d.push(fk, ek);
@@ -835,7 +904,7 @@ fn scf_step_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize,
                 },
             );
             let fx = fx.unwrap_or_else(|| fail("diis: the oracle's extrapolate returned None"));
-            (a, b, 0, vec![sum_squares(&fx)])
+            (a, b, sc.diis_pairs.len(), vec![sum_squares(&fx)])
         }
         "level_shift" => {
             let (a, b, (_, eps)) = time_calls(reps, || {

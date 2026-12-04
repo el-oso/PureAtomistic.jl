@@ -48,6 +48,7 @@ const KNOWN_DEFECTS = Dict(
 
 function known_defects!(t, case)
     for (key, what) in get(KNOWN_DEFECTS, case, Dict{String, String}())
+        haskey(t, "tolerance") || error("capture: case $case lists a known defect but has no tolerance map")
         delete!(t["tolerance"], key)
         get!(Dict{String, Any}, t, "defects")[key] = what
     end
