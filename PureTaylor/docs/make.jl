@@ -18,7 +18,15 @@ makedocs(;
     draft = false,
     source = "src",
     build = "build",
-    pages = ["Home" => "index.md", "API" => "api.md"],
+    pages = [
+        "Home" => "index.md",
+        "The mathematics" => "math.md",
+        "Implementation" => "implementation.md",
+        "Why it is fast" => "performance.md",
+        "Fast functions" => "fast.md",
+        "Glossary" => "glossary.md",
+        "API" => "api.md",
+    ],
 )
 
 DocumenterVitepress.deploydocs(;

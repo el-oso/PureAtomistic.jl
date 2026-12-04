@@ -1,6 +1,13 @@
 # API
 
+The documentation of each function. `Taylor`, `variable`, `constant`, `value`, `derivatives`,
+`substitute` and the `fast_*` functions are exported. `coefficient`, `power_series` and `compose`
+are public but not exported: call them as `PureTaylor.coefficient`, and so on.
+
 ## Construction and read-out
+
+Create Taylor numbers with `variable` and `constant`, and read results with `value`,
+`derivatives` and `coefficient`. `substitute` changes variables.
 
 ```@docs
 Taylor
@@ -13,6 +20,10 @@ substitute
 ```
 
 ## Arithmetic and elementary functions
+
+`+`, `-`, `*`, `/`, `inv` and integer powers work as for any number and have no entry of their
+own. The entries below state where each function takes its value from and what happens at a
+singular point.
 
 ```@docs
 Base.sqrt(::Taylor)
@@ -30,6 +41,8 @@ PureTaylor.compose
 
 ## Conversion, promotion and comparison
 
+These methods make a `Taylor` usable wherever Julia expects a `Real`.
+
 ```@docs
 Base.convert(::Type{Taylor{N, K, M, T, L}}, ::Real) where {N, K, M, T, L}
 Base.promote_rule(::Type{Taylor{N, K, M, T, L}}, ::Type{S}) where {N, K, M, T, L, S <: Real}
@@ -39,6 +52,8 @@ Base.:<(::Taylor, ::Taylor)
 ```
 
 ## Fast functions
+
+Domains and measured accuracy are on [Fast functions](fast.md).
 
 ```@docs
 fast_sqrt

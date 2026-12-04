@@ -1,15 +1,13 @@
 # PureTaylor
 
-`Taylor{N,K,M,T,L}` is a truncated Taylor polynomial in `N` variables up to total degree `K`, with
-coefficients of type `T`. It is a `Real` whose coefficients live in an `NTuple{L,T}`, so a value
-is an immutable object with no heap allocation. The package has no dependency besides
-StrictMode, which checks its type stability and allocation freedom when the policy is enabled.
+PureTaylor computes derivatives of a formula, to any order and in several variables, by evaluating
+the formula once on *Taylor numbers*. A Taylor number is a Taylor polynomial cut off at a chosen
+degree ``K`` and treated as a single number: you can add, multiply and divide it, and take its
+`exp`, `log` or `sqrt`. The result of the formula is again a Taylor number, and its coefficients
+are the derivatives of the formula divided by factorials.
 
-Arithmetic (`+`, `-`, `*`, `/`, `inv`, integer and real powers) and the elementary functions
-`sqrt`, `cbrt`, `exp`, `expm1`, `log`, `log1p` and `atan` act on the whole polynomial; `compose`
-applies any univariate function given its derivatives at the value. `substitute`
-changes variables. The `fast_*` functions are scalar kernels without calls or data-dependent
-branches, so that loops over many points can be vectorized; they also act on `Taylor` numbers.
+No formula for any derivative is written by hand, and no finite differences are taken. The
+derivatives are exact up to floating-point rounding.
 
 ```julia
 using PureTaylor
@@ -22,60 +20,39 @@ value(f)                       # 12.0
 derivatives(f, (1.0, 1.0))     # (12.0, 12.0, 4.0, 6.0, 4.0, 0.0), in multi-index order
 ```
 
-## Layout
+The call `variable(Val(2), Val(2), Val(1), 2.0)` reads: of 2 variables, to order 2, this is
+variable number 1, and its value is 2.0. The six results are
+``f``, ``\partial f/\partial x``, ``\partial f/\partial y``, ``\partial^2 f/\partial x^2``,
+``\partial^2 f/\partial x\,\partial y`` and ``\partial^2 f/\partial y^2``:
+for ``f = x^2 y`` at ``(2, 3)`` these are ``12``, ``2xy = 12``, ``x^2 = 4``, ``2y = 6``,
+``2x = 4`` and ``0``.
 
-The type holds the coefficient `c_α = (∂^α f)/α!` of every multi-index `α`, the normalized Taylor
-coefficients, so that the product of two series is the plain convolution `c_γ = Σ_{α+β=γ} a_α·b_β`
-with no binomial factors. `c[1]` is the value.
+## What is provided
 
-**Multi-index order.** The multi-indices of `N` variables up to total degree `K` are graded by
-degree: degree 0 first, then degree 1, and so on. Within one degree they are in descending
-lexicographic order of the exponent tuple. For `N = 2`, `K = 2` the order is
-`(0,0)`, `(1,0)`, `(0,1)`, `(2,0)`, `(1,1)`, `(0,2)`. This order is the contract other code builds
-on: coefficient planes are indexed by it, and `derivatives` returns its results in it.
+- **The number type** [`Taylor`](@ref), created by [`variable`](@ref) and [`constant`](@ref) and
+  read by [`value`](@ref), [`derivatives`](@ref) and `PureTaylor.coefficient`.
+- **Arithmetic**: `+`, `-`, `*`, `/`, `inv`, and integer and real powers.
+- **Elementary functions**: `sqrt`, `cbrt`, `exp`, `expm1`, `log`, `log1p` and `atan`. Any other
+  function of one variable (`sin`, for example) goes through `PureTaylor.compose`, which takes the
+  function's derivatives at the value.
+- **Change of variables**: [`substitute`](@ref).
+- **Fast functions**: `fast_sqrt`, `fast_cbrt`, `fast_invcbrt`, `fast_log`, `fast_log1p`,
+  `fast_exp`, `fast_expm1` and `fast_atan`, written so that a loop over many points can be
+  vectorized.
 
-**Masks.** The parameter `M` is a bit mask over the variables: bit `i-1` set means variable `i`
-carries nonzero higher-order terms. Only the multi-indices supported on those variables are
-stored, so `L == binomial(count_ones(M) + K, K)`. A constant has mask 0 and one coefficient. The
-mask of a sum or product is the union of the masks of its operands, computed at compile time, so a
-function of many variables that depends on a few of them at a time stores and multiplies only the
-coefficients that can be nonzero. `coefficient(a, α)` reads one coefficient and gives zero for an
-index that is not stored.
+A `Taylor` is a `Real`, so code written for real numbers accepts it. Its coefficients can be
+`Float64`, `Float32`, `Rational` or another real number type.
 
-**Scaled seeds.** `variable(Val(N), Val(K), Val(i), x, s)` is `x + s·uᵢ`: the series variable is
-`uᵢ`, and the derivative with respect to `uᵢ` is `s` times the derivative with respect to `x`. With
-`s = x` every coefficient stays of order 1 in size, whatever the magnitude of `x`. `derivatives(a, invscale)`
-undoes the scaling: `∂^α f = α! · c_α · Π invscale_i^α_i` with `invscale_i = 1/s_i`.
-`substitute` takes the same convention: a variable seeded with scale `s` is the increment divided
-by `s`, so pass `u[i] / s`.
+PureTaylor requires Julia 1.13 or later. Its only dependency is StrictMode, which checks that the
+package's functions are type-stable and allocate no memory.
 
-## Fast functions
+## Where to read next
 
-`fast_sqrt`, `fast_cbrt`, `fast_invcbrt`, `fast_log`, `fast_log1p`, `fast_exp`, `fast_expm1` and `fast_atan`
-for `Float32` and `Float64` compile to code with no calls other than LLVM intrinsics, no throws
-and no data-dependent branches. Their domains are documented and not checked; outside a domain the
-result is unspecified. Any other `Real` falls back to the Base function. On a `Taylor` number the
-value comes from the scalar kernel and the higher coefficients from the same formulas as the Base
-methods.
-
-| function | domain, `Float32` and `Float64` |
-|:---------|:--------------------------------|
-| `fast_sqrt` | `x ≥ 0` |
-| `fast_cbrt`, `fast_invcbrt`, `fast_log` | positive normal `x` |
-| `fast_log1p` | `x > -1` with `1 + x` normal |
-| `fast_exp`, `fast_expm1` | `abs(x) ≤ 700` for `Float64`, `abs(x) ≤ 85` for `Float32` |
-| `fast_atan` | finite `x` |
-
-`fast_sqrt` is the correctly rounded hardware square root, equal to Base's `sqrt` on its domain.
-
-The tests bound `fast_atan` at 2 ulps and the other kernels at 4 ulps. Largest error measured over every `Float32` of each
-domain (Julia 1.13, Apple M-series), in ulps of the correctly rounded result: `cbrt` 1, `invcbrt` 1,
-`log` 1, `log1p` 1, `exp` 1, `expm1` 2. For `Float64`, over 10⁷ log-uniform samples per domain
-plus the ends, the powers of two and the region near the zero of `log`, `log1p` and `expm1`, against a
-128-bit `BigFloat` reference, in ulps: `cbrt` 1.3249, `invcbrt` 1.5603, `log` 0.8489, `log1p` 1.4369,
-`exp` 1.0404, `expm1` 2.2245. The `Float64` figures are sampled, not exhaustive.
-
-`fast_atan` is bounded at 2 ulps against a 128-bit `BigFloat` reference, in both precisions.
-Largest error measured: 1.3314 ulps over every `Float32`, and 1.3232 (`Float32`) and 1.3197
-(`Float64`) ulps over 10⁷ log-uniform samples, half of each sign, plus points on both sides of each reduction
-boundary.
+| page | what it answers |
+|:-----|:----------------|
+| [The mathematics](math.md) | What a truncated Taylor number is, how arithmetic and functions act on it, how partial derivatives and higher orders come out |
+| [Implementation](implementation.md) | How the type stores its coefficients and how each operation is turned into code |
+| [Why it is fast](performance.md) | The reasons for the speed, each with its measurement or check |
+| [Fast functions](fast.md) | The `fast_*` functions: domains and measured accuracy |
+| [Glossary](glossary.md) | The Julia and computing terms used on these pages |
+| [API](api.md) | The documentation of each function |
