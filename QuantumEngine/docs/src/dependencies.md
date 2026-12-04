@@ -13,6 +13,7 @@ package.
 | Printf | `1.11` | none: a standard library (version 1.11.0 in Julia 1.13), already in the closure through StrictMode and StaticArrays | Unicode | none |
 | Parsers | `3` | Parsers 3.0.6, PrecompileTools 1.4.0, Preferences 1.6.1 | Dates, Printf, TOML, Unicode | none |
 | TypeContracts | `0.14.7` | TypeContracts 0.14.7 (already in the closure through StrictMode) | Base64, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, StyledStrings | none |
+| PureTaylor | `0.1` (path `../PureTaylor` in `[sources]`) | PureTaylor 0.1.0, StrictMode 0.5.25, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
 
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
 hybrid method. Its exact decimal path, the one that places a value the 64-bit paths cannot,
@@ -27,3 +28,9 @@ precompile time that `MDEngine` satisfies it. Resolved alone in a fresh environm
 closure is TypeContracts 0.14.7 and the standard libraries Base64, InteractiveUtils,
 JuliaSyntaxHighlighting, Markdown and StyledStrings; it has no `_jll` package and no
 `Artifacts.toml`.
+
+PureTaylor is the package's own truncated Taylor arithmetic, a sibling package of the monorepo
+reached by path. The second-derivative integrals (`overlap_hessian!` and the others) evaluate the
+generic one-electron kernels on its second-order Taylor numbers, and `eri_shell_quartet!` accepts
+an `MDEngine` whose basis set has Taylor-valued centers. Resolved alone in a fresh environment, its
+closure is the table's row; it has no `_jll` package and no `Artifacts.toml`.

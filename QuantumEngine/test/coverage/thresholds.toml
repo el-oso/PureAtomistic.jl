@@ -35,6 +35,7 @@
 "src/integrals/pairs.jl" = 1.00
 "src/integrals/properties.jl" = 1.00
 "src/integrals/ri.jl" = 1.00
+"src/integrals/second_derivatives.jl" = 1.00
 "src/integrals/special.jl" = 1.00
 "src/integrals/workers.jl" = 0.98
 "src/io/IO.jl" = 1.00

@@ -20,7 +20,10 @@ molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`; an
 derivatives: `overlap_gradient!`, `kinetic_gradient!` and `nuclear_attraction_gradient!` of the
 one-electron matrices, the ERI gradient contracted with densities `eri_gradient_contract!` on an
 `ERIGradientWorkspace`, and the density-fitting gradients `ri_three_center_gradient!` and
-`ri_two_center_gradient!`.
+`ri_two_center_gradient!`; and the second derivatives of the one-electron matrices,
+`overlap_hessian!`, `kinetic_hessian!` and `nuclear_attraction_hessian!` on a `HessianWorkspace`, by
+PureTaylor numbers through the generic kernels, which, with `eri_shell_quartet!`, also accept a basis
+set whose centers are Taylor numbers.
 A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -34,6 +37,7 @@ using TypeContracts: @contract, @verify, Self
 using ..Basis: BasisSet, Shell, ncart, cartesian_component, primitive_norm, ao_range, shell_pairs
 using ..Errors: @msg, NotImplemented
 using ..System: Atom, Molecule
+using PureTaylor: Taylor, coefficient, value
 
 include("boys_table.jl")
 include("boys.jl")
@@ -50,6 +54,7 @@ include("packed.jl")
 include("ri.jl")
 include("mo.jl")
 include("derivatives.jl")
+include("second_derivatives.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -65,6 +70,8 @@ export ri_coulomb!, ri_exchange!
 export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
 export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
 export ri_three_center_gradient!, ri_two_center_gradient!
+export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
+export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 public Special
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
@@ -151,6 +158,11 @@ public Special
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
 ] ri_two_center_gradient!
+@strict_function signatures = [(NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Int, Int, HessianWorkspace{Float64})] overlap_hessian!
+@strict_function signatures = [(NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Int, Int, HessianWorkspace{Float64})] kinetic_hessian!
+@strict_function signatures = [
+    (NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Int, Int, HessianWorkspace{Float64}),
+] nuclear_attraction_hessian!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
