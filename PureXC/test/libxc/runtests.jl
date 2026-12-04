@@ -146,11 +146,15 @@ const TIE_COUNT = Dict(
 # lda_c_pw and lda_c_pw_mod 64 (all at u = 1e-12), pbe_c 198 (u = 1e-12), lda_x 42 (the rows
 # ζ = ±(1 − eps), u = 2.2e-16), pbe_x 1630 (1370 at u = 2.2e-16, 16 at 1e-9, 244 at 1e-12), pbe
 # 1314 (674 at 1e-6, 440 at 1e-9, 200 at 1e-12), lda_c_vwn and lda_c_vwn_rpa 64 (u = 1e-12), b88_x
-# 1748 (1370 at u = 2.2e-16, 134 at 1e-9, 244 at 1e-12), lyp_c 2059 (586 at u = 2.2e-16, 580 at
-# 1e-6, 533 at 1e-9, 360 at 1e-12), b3lyp 332 (124 at 1e-9, 208 at 1e-12); for b3lyp polarized
-# Libxc's error is taken over the entries not routed to `spec_big` (`ROUTED`). PureXC is within
-# 1.3e-10 of `spec_big` there. The ζ-factor switch of rule 3 is checked in the main suite ("PW92
-# ζ-factor decided on the channels").
+# 1748 (1370 at u = 2.2e-16, 134 at 1e-9, 244 at 1e-12), lyp_c 2059 on aarch64 macOS and 2060 on
+# x86_64 Linux (586 at u = 2.2e-16, 580 at 1e-6, 533 or 534 at 1e-9, 360 at 1e-12), b3lyp 332 (124
+# at 1e-9, 208 at 1e-12); for b3lyp polarized Libxc's error is taken over the entries not routed to
+# `spec_big` (`ROUTED`). PureXC is within 1.3e-10 of `spec_big` there. The ζ-factor switch of rule 3
+# is checked in the main suite ("PW92 ζ-factor decided on the channels"). Libxc_jll's lyp_c builds
+# differ at u = 1e-9: five points are known differences only on aarch64 macOS and six only on
+# x86_64 Linux. Its count is measured per platform (`LYP_C_KNOWN`); a platform without a measured
+# count is a KeyError.
+const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
     ("lda_c_pw", :restricted) => (0, 0.0), ("lda_c_pw", :polarized) => (64, 1.481e-4),
@@ -161,7 +165,7 @@ const KNOWN = Dict(
     ("lda_c_vwn", :restricted) => (0, 0.0), ("lda_c_vwn", :polarized) => (64, 1.481e-4),
     ("lda_c_vwn_rpa", :restricted) => (0, 0.0), ("lda_c_vwn_rpa", :polarized) => (64, 1.481e-4),
     ("b88_x", :restricted) => (0, 0.0), ("b88_x", :polarized) => (1748, 5.98e5),
-    ("lyp_c", :restricted) => (0, 0.0), ("lyp_c", :polarized) => (2059, 6.858e15),
+    ("lyp_c", :restricted) => (0, 0.0), ("lyp_c", :polarized) => (LYP_C_KNOWN[(Sys.KERNEL, Sys.ARCH)], 6.858e15),
     ("b3lyp", :restricted) => (0, 0.0), ("b3lyp", :polarized) => (332, 7.219e-3),
 )
 
