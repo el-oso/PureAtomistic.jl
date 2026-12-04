@@ -134,13 +134,17 @@ struct SCFResult{R <: AbstractReference, N, T <: AbstractFloat}
 end
 
 # Each array of a result field holds T exactly (no silent change of precision) and has 1-based axes,
-# as the `Matrix{T}` and `Vector{T}` copies the result stores do.
+# as the `Matrix{T}` and `Vector{T}` copies the result stores do. `map` over the tuple checks each
+# array with its own concrete type, so a field mixing array types stays type-stable.
 function _check_arrays(t::Tuple, ::Type{T}, name::String) where {T}
-    for x in t
-        eltype(x) === T ||
-            throw(ArgumentError(@msg("scf: SCFResult $(name) must hold $(nameof(T)) arrays, got $(nameof(eltype(x)))")))
-        all(a -> first(a) == 1, axes(x)) || throw(ArgumentError(@msg("scf: SCFResult $(name) must have 1-based axes")))
-    end
+    map(x -> _check_array(x, T, name), t)
+    return nothing
+end
+
+function _check_array(x::AbstractArray, ::Type{T}, name::String) where {T}
+    eltype(x) === T ||
+        throw(ArgumentError(@msg("scf: SCFResult $(name) must hold $(nameof(T)) arrays, got $(nameof(eltype(x)))")))
+    all(a -> first(a) == 1, axes(x)) || throw(ArgumentError(@msg("scf: SCFResult $(name) must have 1-based axes")))
     return nothing
 end
 
