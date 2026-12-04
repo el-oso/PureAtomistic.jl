@@ -303,6 +303,11 @@ end
         @test_throws "scf: fock! needs F that shares no memory with the builder or with the other F" fock!(
             (F, view(F, :, :)), b, (P, P), (P, P), (occ[1], occ[1])
         )
+        # The densities are copied into the builder in order: a density held in the other spin's
+        # buffer would be overwritten before it is read, and is refused.
+        @test_throws "scf: fock! needs a density that shares no memory with the builder's other density buffer" fock!(
+            (F, zeros(n, n)), b, (P, b.P[1]), (P, P), (occ[1], occ[1])
+        )
         # A density in a wider type whose entries overflow the builder's type is refused.
         b32 = fock_builder(m, RestrictedReference(), build_basis(mol, "6-31g", Float32), mol, Float32.(S), Float32.(H); kw...)
         @test_throws "fock! needs a finite density" fock!((zeros(Float32, n, n),), b32, (fill(1.0e300, n, n),), (zeros(Float32, n, n),), (zeros(Float32, n),))
