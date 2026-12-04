@@ -518,8 +518,7 @@ nuclear_attraction(bs::BasisSet{T}, mol::Molecule) where {T <: AbstractFloat} =
     core_hamiltonian(bs::BasisSet{T}, mol::Molecule) -> Matrix{T}
 
 The core Hamiltonian `T + V`, the [`kinetic`](@ref) and [`nuclear_attraction`](@ref) matrices of
-`bs` and `mol`. Effective-core-potential terms are absent: ECP integrals are not implemented
-(14-embedding §ECP).
+`bs` and `mol`. Effective-core-potential terms are absent: ECP integrals are not implemented.
 """
 function core_hamiltonian(bs::BasisSet{T}, mol::Molecule) where {T <: AbstractFloat}
     ws = OneElectronWorkspace(bs)

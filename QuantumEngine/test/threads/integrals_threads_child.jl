@@ -190,7 +190,7 @@ function busy()
     check(s, J == J0 && K == K0, "the first call is unharmed")
     close(ws)
     close(ws)
-    closed = "integrals: these ThreadedChunks are closed"
+    closed = "integrals: these ChunkWorkers are closed"
     check(s, throws(() -> jk!((J,), (K,), ws, eng, (P,)), closed), "a closed workspace throws")
     close(JKWorkspace(eng))
     return println("DONE ", s)
@@ -259,7 +259,7 @@ function one_electron()
         @atomic ws.busy = false
         close(ws)
         close(ws)
-        check(s, throws(() -> kinetic!(zeros(T, n, n), bs, ws), "integrals: these ThreadedChunks are closed"), "$T closed")
+        check(s, throws(() -> kinetic!(zeros(T, n, n), bs, ws), "integrals: these ChunkWorkers are closed"), "$T closed")
         close(OneElectronWorkspace(bs))
     end
     return println("DONE ", s)
@@ -337,7 +337,7 @@ function ri_threads()
     close(d4)
     close(d4)
     check(s, W._HELD_THREADS[] == held, "close frees the threads")
-    check(s, throws(() -> ri_coulomb!(J4, d4, P), "integrals: these ThreadedChunks are closed"), "a closed context throws")
+    check(s, throws(() -> ri_coulomb!(J4, d4, P), "integrals: these ChunkWorkers are closed"), "a closed context throws")
     return println("DONE ", s)
 end
 
