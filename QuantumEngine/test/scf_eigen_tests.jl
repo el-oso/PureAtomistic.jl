@@ -16,12 +16,12 @@ end
 
 # The constants 8 and 16 are class (c). Measured maxima, as multiples of n eps(T) opnorm(A) for the
 # residual and the eigenvalue difference and of n eps(T) for the orthogonality, at n = 1, 2, 7, 13, 66:
-#   Float64 residual       0, 0.077, 0.30, 0.14, 0.038
-#   Float64 orthogonality  0, 0.50, 0.43, 0.35, 0.17
-#   Float64 eigenvalues    0, 0.12, 0.57, 0.14, 0.12
-#   Float32 residual       0, 0.33, 0.32, 0.23, 0.042
-#   Float32 orthogonality  0, 0.50, 0.43, 0.46, 0.16
-#   Float32 eigenvalues    0, 0.33, 0.21, 0.21, 0.095
+#   Float64 residual       0, 0.077, 0.27, 0.15, 0.042
+#   Float64 orthogonality  0, 0.50, 0.43, 0.38, 0.21
+#   Float64 eigenvalues    0, 0.12, 0.57, 0.25, 0.16
+#   Float32 residual       0, 0.33, 0.28, 0.19, 0.036
+#   Float32 orthogonality  0, 0.50, 0.29, 0.54, 0.17
+#   Float32 eigenvalues    0, 0.33, 0.21, 0.18, 0.11
 @testitem "eigen: against LinearAlgebra" setup = [EigenRef] begin
     using QuantumEngine.SCF: EigenWorkspace, symmetric_eigen!
     using LinearAlgebra: Symmetric, Diagonal, I, eigvals, opnorm
