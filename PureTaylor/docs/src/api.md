@@ -26,6 +26,16 @@ Base.log(::Taylor)
 Base.log1p(::Taylor)
 ```
 
+## Conversion, promotion and comparison
+
+```@docs
+Base.convert(::Type{Taylor{N, K, M, T, L}}, ::Real) where {N, K, M, T, L}
+Base.promote_rule(::Type{Taylor{N, K, M, T, L}}, ::Type{S}) where {N, K, M, T, L, S <: Real}
+Base.float(::Type{Taylor{N, K, M, T, L}}) where {N, K, M, T, L}
+Base.Float64(::Taylor{N, K, M, T, L}) where {N, K, M, T, L}
+Base.:<(::Taylor, ::Taylor)
+```
+
 ## Fast functions
 
 ```@docs

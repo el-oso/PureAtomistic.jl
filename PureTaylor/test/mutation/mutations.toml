@@ -559,3 +559,12 @@ file = "src/loops.jl"
 find = 'where {T <: Union{Float16, Float32, Float64, BigFloat}} = fma(x, y, z)'
 replace = 'where {T <: Union{Float16, Float32, BigFloat}} = fma(x, y, z)'
 expect = "Float32, Float64 and BigFloat results match the reference checksums"
+
+# Comparison by the value.
+
+[[mutation]]
+name = "comparison-strict-becomes-weak"
+file = "src/real.jl"
+find = '<(a::Taylor, b::Real) = value(a) < b || (value(a) == b && _first_nonzero(a) < 0)'
+replace = '<(a::Taylor, b::Real) = value(a) <= b || (value(a) == b && _first_nonzero(a) < 0)'
+expect = "comparisons: values first, then the higher coefficients"
