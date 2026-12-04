@@ -5,9 +5,10 @@ run time only the necessary floating-point operations remain. This page lists th
 one. Each has a "Source" line naming the measurement, test or check behind it.
 
 A speed-up on this page is a reference time divided by the PureTaylor time, so a number above 1
-means PureTaylor is faster. The checks marked "run for this page" were made with Julia 1.13.4 on
-an Apple M6 with one thread; they are not committed benchmark records, and the code is shown so
-that they can be repeated.
+means PureTaylor is faster. The two timings of reasons 4 and 6 come from the committed record
+`PureTaylor/bench/results/ab_speed_mac.json`, written by `PureTaylor/bench/ab_speed.jl`. The checks
+marked "run for this page" are inspections of types and compiled code, not timings; they were
+made with Julia 1.13.4 on an Apple M6, and the code is shown so that they can be repeated.
 
 ## 1. A Taylor number needs no memory allocation
 
@@ -85,21 +86,23 @@ Source: the lengths of the pair lists of `PureTaylor._mul_table`, run for this p
 
 Timed for 5 variables at order 2: the product `x * y` of two seeds takes 6 coefficients and 6
 multiplications with masks; the same two values converted to the full 21-coefficient type take
-66. The masked product is 3.84 times faster (median of 5 interleaved rounds; lowest 3.83,
-highest 4.19). Both give the same coefficients.
+66. The masked product is 3.73 times faster (median of 7 rounds; lowest 3.59, highest 4.09). Both
+give the same coefficients.
 
 ```julia
-using PureTaylor, Chairmarks
 x = variable(Val(5), Val(2), Val(1), 1.3)
 y = variable(Val(5), Val(2), Val(2), 0.7)
 Full = Taylor{5, 2, 31, Float64, 21}            # mask 31: all five variables
 xf, yf = convert(Full, x), convert(Full, y)
 mul(a, b) = a[] * b[]
-@be mul($(Ref(x)), $(Ref(y)))                   # masked
-@be mul($(Ref(xf)), $(Ref(yf)))                 # full
+mul(Ref(x), Ref(y))                             # masked: the timed call
+mul(Ref(xf), Ref(yf))                           # full: the reference
 ```
 
-Source: the code above with Chairmarks 1.3.1, run for this page; the reference is the full-mask
+Source: comparison "masked product" of `PureTaylor/bench/results/ab_speed_mac.json` (Apple M6,
+Julia 1.13.4, Chairmarks 1.3.1, PureTaylor at commit 735647d, one thread). Each arm runs in its
+own process, the arm order rotates from round to round, and a calibration loop discards rounds in
+which the processes ran at different speeds (6 were discarded). The reference is the full-mask
 product.
 
 ## 5. Small operations are merged into the calling function
@@ -156,14 +159,14 @@ scalar `fast_*` functions contain no conditional branch and no call other than L
 enforced by the test item "fast kernels compile to branch-free code without calls" in
 `test/fast_tests.jl`.
 
-On 1000 points, the loop with `kern` is 2.07 times faster than the same loop with `kern_base`
-(median of 5 interleaved rounds; lowest 2.07, highest 2.08). This ratio combines the
+On 1000 points, the loop with `kern` is 2.00 times faster than the same loop with `kern_base`
+(median of 7 rounds; lowest 1.94, highest 2.23). This ratio combines the
 vectorization with the different scalar algorithms of the `fast_*` functions; the two effects
-were not measured separately. The results of the two loops agree to a relative difference of
-1.4e-15.
+were not measured separately.
 
-Source: the code above timed with Chairmarks 1.3.1, run for this page; the reference is the loop
-with `kern_base`.
+Source: comparison "point loop" of the same record, measured in the same rounds; the reference
+is the loop with `kern_base`. That the results of the two loops agree to a relative difference of
+1.4e-15 was checked for this page.
 
 The `fast_*` functions pay for this with unchecked domains and a slightly larger rounding error
 than Base's functions; see [Fast functions](fast.md).
