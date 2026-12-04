@@ -154,22 +154,38 @@ end
 
 # `==`: the bound and the test compute the same diagonal quartets with the same arithmetic.
 @testitem "eri: Schwarz bounds" setup = [Fixtures] begin
-    using QuantumEngine.Basis: ncart
-    using QuantumEngine.Integrals: MDEngine, eri_shell_quartet!, schwarz_bounds
+    using QuantumEngine.Basis: ncart, Shell, BasisSet
+    using QuantumEngine.Integrals: MDEngine, eri_shell_quartet!, schwarz_bounds, IntegralThresholds, pair_index
+    using StaticArrays: SVector
+    uncut = IntegralThresholds(prefactor = 0.0, exponent_cut = floatmax(Float64))
     bs = build_basis(Fixtures.water(), "6-31g")
     eng = MDEngine(bs)
-    ws = eng.workspaces[1]
+    # The reference integrals come from an engine without the prefactor and exponent cuts.
+    ref = MDEngine(bs; thresholds = uncut)
+    ws = ref.workspaces[1]
     Q = schwarz_bounds(eng)
     @test Q === eng.pairs.Q
     n = length(bs.shells)
     @test size(Q) == (n, n)
     function matches(a, b)
         na, nb = ncart(bs.shells[a].l), ncart(bs.shells[b].l)
-        buf = eri_shell_quartet!(zeros(na, nb, na, nb), ws, eng, a, b, a, b)
+        buf = eri_shell_quartet!(zeros(na, nb, na, nb), ws, ref, a, b, a, b)
         return Q[a, b] == sqrt(maximum(abs, [buf[i, j, i, j] for i in 1:na, j in 1:nb]))
     end
     @test all(matches(a, b) for a in 1:n, b in 1:n)
     @test Q == Q'
+    # Two s shells 4 bohr apart: exparg_AB = (5 · 5 / 10) · 16 = 40, so (ab|ab) has exponent
+    # argument 80 > exponent_cut and the engine cuts it to zero, while the exact value is about
+    # e^-80 and its bound must not be zero.
+    far = BasisSet([Shell(SVector(0.0, 0.0, 0.0), 1, 0, [5.0], [1.0], 0), Shell(SVector(0.0, 0.0, 4.0), 2, 0, [5.0], [1.0], 1)], 2, "ss")
+    efar = MDEngine(far)
+    k = only(efar.pairs.prim_range[pair_index(2, 1)])
+    @test efar.pairs.exparg[k] + efar.pairs.exparg[k] > efar.thresholds.exponent_cut
+    @test iszero(eri_shell_quartet!(fill(NaN, 1, 1, 1, 1), efar.workspaces[1], efar, 2, 1, 2, 1)[1])
+    rfar = MDEngine(far; thresholds = uncut)
+    exact = eri_shell_quartet!(zeros(1, 1, 1, 1), rfar.workspaces[1], rfar, 2, 1, 2, 1)[1]
+    @test exact > 0
+    @test schwarz_bounds(efar)[2, 1] == sqrt(exact) > 0
 end
 
 @testitem "eri: screened quartets are exact zeros" begin

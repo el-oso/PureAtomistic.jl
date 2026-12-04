@@ -208,7 +208,12 @@ function MDEngine(
     for la in 0:lmax, lb in 0:lmax
         bufs[la + 1, lb + 1] = zeros(T, ncart(la), ncart(lb), ncart(la), ncart(lb))
     end
-    _schwarz!(eng, bufs)
+    # The bounds come from the integrals without the prefactor and exponent cuts: a cut integral is
+    # smaller than the exact one, and a bound taken from it would drop quartets the exact bound keeps.
+    # A quartet's exponent argument is the sum of two pair arguments, never above twice the largest.
+    nocut = 2 * maximum(pairs.exparg; init = zero(T))
+    uncut = IntegralThresholds{T}(th.schwarz, th.density, th.primitive, zero(T), nocut)
+    _schwarz!(MDEngine{T, F}(pairs, uncut, [ws], boys, bs), bufs)
     return eng
 end
 
@@ -234,7 +239,8 @@ end
     schwarz_bounds(eng::MDEngine) -> Matrix{T}
 
 The Schwarz bounds `Q[a, b] = Q[b, a] = sqrt(max_{μ∈a, ν∈b} |(μν|μν)|)` of the shell pairs of the
-engine's basis set: `eng.pairs.Q` itself, not a copy.
+engine's basis set: `eng.pairs.Q` itself, not a copy. The integrals are evaluated without the `prefactor` and
+`exponent_cut` cuts, so each bound holds for the exact integrals.
 """
 schwarz_bounds(eng::MDEngine) = eng.pairs.Q
 
