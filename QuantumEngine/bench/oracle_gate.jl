@@ -44,7 +44,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
-    density!, gwh_guess!
+    density!, gwh_guess!, DIIS, extrapolate!, reset!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -72,10 +72,15 @@ const SCF_STEP_KERNELS = (
 const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
 
 # The SCF step kernels the QuantumEngine arm runs.
-const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh")
+const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis")
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
 const SCF_SETUP_ITERATIONS = 7
+
+# The pairs the `diis` kernel's subspace holds before the timed push, and the Roothaan iterations
+# the setup runs at most while it fills them, as in the harness.
+const DIIS_STORED = 6
+const DIIS_SETUP_MAX_ITERATIONS = 100
 
 # Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the harness.
 const SCHWARZ_CUT = 1.0e-12
@@ -157,29 +162,85 @@ function roothaan_density(F, X, nocc)
 end
 
 """
-    scf_iterates(eng, S, H, nocc, threads) -> (; X, F)
+    scf_iterates(eng, S, H, nocc, threads; diis = false) -> (; X, F, E, pairs)
 
-The inputs of the SCF step kernels: the orthogonalizer `X = lowdin(S)` and the Fock matrices
-`F[k] = H + J(P_{k−1}) − ½ K(P_{k−1})` (`jk!`) of the plain Roothaan iterations
-k = 1, …, `SCF_SETUP_ITERATIONS`, from the GWH density `P_0`, with
+The inputs of the SCF step kernels: the orthogonalizer `X = lowdin(S)`, the Fock matrices
+`F[k] = H + J(P_{k−1}) − ½ K(P_{k−1})` (`jk!`) and the errors `E[k] = F[k] P_{k−1} S − S P_{k−1} F[k]`
+of the plain Roothaan iterations k = 1, …, `SCF_SETUP_ITERATIONS`, from the GWH density `P_0`, with
 `P_k = roothaan_density(F[k], X, nocc)`. The GWH matrix is `H` on the diagonal and
-`1.75 S_ij (H_ii + H_jj) / 2` off it, as in the oracle's `gwh_guess`.
+`1.75 S_ij (H_ii + H_jj) / 2` off it, as in the oracle's `gwh_guess`. With `diis`, the iterations
+continue until the oracle's push rule (`oracle_diis_push!`) holds `DIIS_STORED` pairs, as the
+harness's `scf_setup` runs them: `pairs` are their indices, and the iteration after the last of
+them is the pair the `diis` kernel pushes. Without `diis`, `pairs` is empty.
 """
-function scf_iterates(eng, S, H, nocc, threads)
+function scf_iterates(eng, S, H, nocc, threads; diis::Bool = false)
     n = size(S, 1)
     X = lowdin(S)
     Hg = [i == j ? H[i, i] : 1.75 * S[i, j] * (H[i, i] + H[j, j]) / 2 for i in 1:n, j in 1:n]
     P = roothaan_density(Hg, X, nocc)
     ws = JKWorkspace(eng; nworkers = threads)
     J, K = zeros(n, n), zeros(n, n)
-    F = Matrix{Float64}[]
-    for _ in 1:SCF_SETUP_ITERATIONS
+    F, E = Matrix{Float64}[], Matrix{Float64}[]
+    norms, stored = Float64[], Int[]
+    pairs = Int[]
+    while length(F) < SCF_SETUP_ITERATIONS || (diis && isempty(pairs))
+        length(F) < DIIS_SETUP_MAX_ITERATIONS || error(
+            "bench: diis: $DIIS_SETUP_MAX_ITERATIONS Roothaan iterations never left $DIIS_STORED pairs stored under the oracle's push rule"
+        )
         jk!((J,), (K,), ws, eng, (P,))
-        push!(F, H .+ J .- K ./ 2)
-        P = roothaan_density(F[end], X, nocc)
+        Fk = H .+ J .- K ./ 2
+        push!(F, Fk)
+        push!(E, Fk * P * S - S * P * Fk)
+        push!(norms, sqrt(sum(abs2, E[end])))
+        P = roothaan_density(Fk, X, nocc)
+        if diis && isempty(pairs)
+            length(stored) == DIIS_STORED ? append!(pairs, stored) : oracle_diis_push!(stored, length(F), norms)
+        end
     end
     close(ws)
-    return (; X, F)
+    if diis
+        fresh = Int[]
+        foreach(k -> oracle_diis_push!(fresh, k, norms), pairs)
+        fresh == pairs || error("bench: diis: a fresh subspace does not keep the stored pairs")
+        all(==(1), diff(pairs)) || error("bench: diis: the stored pairs are not consecutive iterations")
+    end
+    return (; X, F, E, pairs)
+end
+
+"""
+    time_diis(it, reps) -> (min_ns, median_ns, F)
+
+Times `push!` of the pair after `it.pairs` onto a `DIIS` holding the pairs `it.pairs`, refilled
+untimed before each call, followed by `extrapolate!` into `F`.
+"""
+function time_diis(it, reps)
+    n = size(first(it.F), 1)
+    next = last(it.pairs) + 1
+    d = DIIS{Float64}(n, DIIS_STORED)
+    Fx = zeros(n, n)
+    fill_diis = () -> (reset!(d, 0); foreach(k -> push!(d, it.F[k], it.E[k]), it.pairs); d)
+    length(fill_diis()) == DIIS_STORED || error("bench: diis: the subspace keeps $(length(d)) of the $DIIS_STORED pairs")
+    Fn, En = it.F[next], it.E[next]
+    step = d -> (push!(d, Fn, En); extrapolate!(Fx, d) || error("bench: diis: extrapolate! returned false"))
+    mn, md = time_calls(fill_diis, step, reps)
+    return mn, md, Fx
+end
+
+"""
+    oracle_diis_push!(stored, k, norms)
+
+The oracle's push rule (`Diis::push`) on the indices `stored` into `norms`, the Frobenius norms of
+the errors, as the harness's `diis_push`: append `k`, then drop the oldest while more than
+`DIIS_STORED` are stored, or more than 3 with the oldest norm above 20 times the smallest norm
+taken after the append.
+"""
+function oracle_diis_push!(stored, k, norms)
+    push!(stored, k)
+    min_err = minimum(norms[i] for i in stored)
+    while length(stored) > DIIS_STORED || (length(stored) > 3 && norms[stored[1]] > 20 * min_err)
+        popfirst!(stored)
+    end
+    return stored
 end
 
 """
@@ -343,6 +404,15 @@ function _arm(args)
             λ, Vec = zeros(n), zeros(n, n)
             mn, md = time_calls(() -> symmetric_eigen!(λ, Vec, Fo, ews), reps)
             checks = (; check = sum_squares(λ))
+        elseif kernel == "diis"
+            # A `DIIS` holding the `DIIS_STORED` pairs of the iterations `pairs` (refilled untimed
+            # before each call, as the harness builds a fresh `Diis` for each), then the timed push of
+            # the next iteration's pair and the extrapolation. Inputs from the oracle's Boys
+            # algorithm (`oracle_boys_inputs`); the check is Σ F², the harness's.
+            ob = oracle_boys_inputs(bs, mol)
+            mn, md, Fx = time_diis(scf_iterates(ob.eng, g.S, ob.H, nocc, threads; diis = true), reps)
+            count = DIIS_STORED
+            checks = (; check = sum_squares(Fx))
         elseif kernel in ("orthogonalizer", "roothaan_x", "roothaan", "density", "gwh")
             # The orthogonalizer X of S is built once outside the timed call, except in
             # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the

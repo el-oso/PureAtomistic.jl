@@ -49,6 +49,7 @@
 "src/io/xyz.jl" = 1.00
 "src/scf/SCF.jl" = 1.00
 "src/scf/density.jl" = 1.00
+"src/scf/diis.jl" = 1.00
 "src/scf/eigen.jl" = 1.00
 "src/scf/guess.jl" = 1.00
 "src/scf/options.jl" = 1.00

@@ -112,6 +112,8 @@
             new_dguess(P, C, o) = QuantumEngine.SCF.DensityGuess(P, C, o)
             const SubV{T} = SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}
             const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
+            using QuantumEngine.SCF: DIIS
+            new_diis(::Type{T}, n, m) where {T} = DIIS{T}(n, m)
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -510,5 +512,17 @@
         core_kw(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}, Float64),
         new_dguess(Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, Tuple{Vector{Float64}}),
         new_dguess(NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, NTuple{2, Vector{Float32}}),
+        # DIIS of `SCF`, on matrices and on views.
+        new_diis(Type{Float64}, Int, Int),
+        new_diis(Type{Float32}, Int, Int),
+        Base.push!(DIIS{Float64}, Matrix{Float64}, Matrix{Float64}),
+        Base.push!(DIIS{Float32}, Matrix{Float32}, Matrix{Float32}),
+        Base.push!(DIIS{Float64}, SubM{Float64}, SubM{Float64}),
+        QuantumEngine.SCF.extrapolate!(Matrix{Float64}, DIIS{Float64}),
+        QuantumEngine.SCF.extrapolate!(Matrix{Float32}, DIIS{Float32}),
+        QuantumEngine.SCF.extrapolate!(SubM{Float64}, DIIS{Float64}),
+        QuantumEngine.SCF.reset!(DIIS{Float64}, Int),
+        QuantumEngine.SCF.reset!(DIIS{Float32}, Int),
+        Base.length(DIIS{Float64}),
     )
 end
