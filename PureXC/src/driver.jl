@@ -236,10 +236,12 @@ orders, or not at order 2, defines a method (an `XC` defines 0, in `composite.jl
 """
 _float32_max_order(::Type{<:AbstractFunctional}) = _FLOAT32_MAX_ORDER
 
-# A trait method whose body is a literal compiles to no code and so never records a coverage count;
-# the default values below are named constants, which the methods read.
+# A trait method whose body is a literal compiles to no code and so never records a coverage count.
+# These constants are the default values that `_float32_max_order` (above), `_may_raise` and
+# `_raise_flagged` (below) read.
 const _FLOAT32_MAX_ORDER = 2
 const _MAY_RAISE = false
+const _RAISE_FLAGGED = false
 
 # The derivatives of `f` at the inputs `x`, evaluated in S = `_evaluation_type(f, R, k)` with the
 # functional converted to S, and returned in the result type R. Converting an output beyond
@@ -361,10 +363,10 @@ take a form other than that of its default path): a function of the types alone.
     _raise_flagged(f)
 
 Whether the flag of `_energy_density_default`, not `_seeds_raised`, tests the points of `f` in the
-loop at the default seeds: a function of the type, true for `pbe_c` alone, which defines
-`_seeds_raised` as true at every point.
+loop at the default seeds: a function of the type. False unless a functional defines a method; such
+a functional defines `_seeds_raised` as true at every point.
 """
-@inline _raise_flagged(f) = f isa PBECorrelation
+@inline _raise_flagged(f) = _RAISE_FLAGGED
 
 """
     _seeds_raised(f, Val(K), ρ[, σ])
