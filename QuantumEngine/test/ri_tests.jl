@@ -118,12 +118,13 @@ end
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     aux = build_basis(mol, "def2-universal-jkfit")
-    # The second set: a copy of the first O s shell with its exponents scaled by 1 + 1e-6. Measured
-    # (water/def2-universal-jkfit, Float64): its lowest metric eigenvalue is 5.8e-16, the next
-    # 1.46e-9, so it drops one eigenvalue under each cutoff. Without the copy no eigenvalue is at
-    # or below 1e-10 (the smallest is 1.46e-9).
+    # The second set: a copy of the first O s shell with its exponents scaled by 1 + 3e-4. Measured
+    # (water/def2-universal-jkfit, Float64): its lowest metric eigenvalue is 3.0e-13 (it grows as the
+    # square of the scale offset; rounding moves it by about 1e-15), the next 1.46e-9, so it drops
+    # one positive eigenvalue under each cutoff. Without the copy no eigenvalue is at or below 1e-10
+    # (the smallest is 1.46e-9).
     s = aux.shells[findfirst(x -> x.atom == 1 && x.l == 0, aux.shells)]
-    dup = Shell(s.center, s.atom, 0, s.exponents .* (1 + 1.0e-6), s.coefficients, aux.nao)
+    dup = Shell(s.center, s.atom, 0, s.exponents .* (1 + 3.0e-4), s.coefficients, aux.nao)
     aux2 = BasisSet([aux.shells; dup], aux.nao + 1, "def2-universal-jkfit + near copy")
     for (a, dropped) in ((aux, false), (aux2, true))
         V = two_center(a)
@@ -142,6 +143,7 @@ end
         @test count(k -> abs(D[k, k]) * sqrt(maximum(λ)) > 0.5, eachindex(λ)) == count(>(RI_INVSQRT_CUTOFF), λ)
         if dropped
             @test count(<=(RI_INVSQRT_CUTOFF), λ) >= 1
+            @test 0 < minimum(ctx.metric_values) <= RI_INVSQRT_CUTOFF / 2
             @test count(<=(RI_J_METRIC_CUTOFF), λ) >= 1
         end
         # W V W is the projector onto the kept eigenvectors, within the class (b) bound
