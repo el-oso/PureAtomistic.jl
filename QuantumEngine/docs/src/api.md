@@ -7,6 +7,7 @@ QuantumEngineError
 InputError
 BasisError
 SCFNotConverged
+SCFCancelled
 OptimizationFailed
 NotImplemented
 FunctionalUnavailable

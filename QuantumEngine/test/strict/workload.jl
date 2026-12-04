@@ -24,14 +24,16 @@ using PureTaylor: Taylor
 # engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
 # in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
-# transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64.
+# transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64; then the
+# options of `SCF`, their errors and the tolerance floors, and the result types and their densities,
+# in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
     for msg in ("m", @msg("m $(1) $(:s) $(2.5) $('c') $(true) $(sub)"))
         for e in (
                 InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
-                SCFNotConverged(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
+                SCFNotConverged(msg), SCFCancelled(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
                 FunctionalUnavailable(msg), NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
             )
             showerror(io, e)
@@ -983,6 +985,71 @@ function run_workload()
         close(rig)
         close(ric)
         close(rid)
+    end
+    # The options of `SCF` through the default and keyword constructors, with given and omitted
+    # tolerances; each validation error, through the keyword and the positional constructor, and a type
+    # without floors; the floors; and a restricted and an unrestricted result with its densities, and
+    # the size and element-type errors of a result.
+    SCFm = QuantumEngine.SCF
+    SCFm.SCFOptions()
+    SCFm.SCFOptions(energy_tol = 1.0e-8)
+    # A type without tolerance floors.
+    try
+        SCFm.SCFOptions{Float16}()
+    catch e
+        e isa ArgumentError || rethrow()
+    end
+    for T in (Float64, Float32)
+        SCFm.SCFOptions{T}()
+        SCFm.SCFOptions{T}(energy_tol = T(1.0e-4), commutator_tol = T(1.0e-3), density_tol = T(1.0e-3))
+        SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.01), diis = :ediis, damping = T(0.5))
+        for f in (
+                () -> SCFm.SCFOptions{T}(max_iterations = 0), () -> SCFm.SCFOptions{T}(diis = :foo),
+                () -> SCFm.SCFOptions{T}(energy_tol = T(-1), commutator_tol = T(1), density_tol = T(1)),
+                () -> SCFm.SCFOptions{T}(energy_tol = T(1)), () -> SCFm.SCFOptions{T}(diis_subspace = 1),
+                () -> SCFm.SCFOptions{T}(diis_start = (3, -1)), () -> SCFm.SCFOptions{T}(damping = T(1)),
+                () -> SCFm.SCFOptions{T}(level_shift = T(-1)), () -> SCFm.SCFOptions{T}(diis_reset_threshold = T(0)),
+                () -> SCFm.SCFOptions{T}(smearing = :fd), () -> SCFm.SCFOptions{T}(smearing_width = T(-1)),
+                () -> SCFm.SCFOptions{T}(smearing = :fermi_dirac), () -> SCFm.SCFOptions{T}(nworkers = 0),
+                () -> SCFm.SCFOptions{T}(memory_limit_bytes = -1),
+                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false),
+            )
+            try
+                f()
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        SCFm.energy_floor(T, T(-76))
+        SCFm.commutator_floor(T, 13, T(2), T(3), T(5))
+        SCFm.density_floor(T, 13, T(2))
+        SCFm.overlap_tol(T, 13, T(3))
+        SCFm.overlap_tol(T, 13, T(3); tol = 1.0e-6)
+        ec = SCFm.EnergyComponents{T}(ntuple(i -> T(i), 10)...)
+        SCFm.total(ec)
+        hist = [SCFm.IterationRecord{T}(1, T(-1), T(-1), T(0.1), T(0.1), false)]
+        P, v = ones(T, 2, 2), zeros(T, 2)
+        r = SCFm.SCFResult(SCFm.RestrictedReference(), T(-1), 1, (P,), (P,), (P,), (v,), (v,), 1, 1, ec, hist)
+        u = SCFm.SCFResult(SCFm.UnrestrictedReference(), T(-1), 1, (P, P), (P, P), (P, P), (v, v), (v, v), 1, 1, ec, hist)
+        for x in (r, u)
+            SCFm.nspin(x.reference)
+            SCFm.total_density(x)
+            SCFm.alpha_density(x)
+            SCFm.beta_density(x)
+        end
+        SCFm.SCFSummary{T}(T(-1), 1, 1, 1, 1)
+        try
+            SCFm.SCFResult{SCFm.RestrictedReference, 2, T}(SCFm.RestrictedReference(), T(-1), 1, (P, P), (P, P), (P, P), (v, v), (v, v), 1, 1, ec, hist)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+        # A matrix of the other precision.
+        Q = ones(T === Float64 ? Float32 : Float64, 2, 2)
+        try
+            SCFm.SCFResult(SCFm.RestrictedReference(), T(-1), 1, (Q,), (P,), (P,), (v,), (v,), 1, 1, ec, hist)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
     end
     return take!(io)
 end

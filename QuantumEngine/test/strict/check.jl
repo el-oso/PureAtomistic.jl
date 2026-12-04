@@ -37,7 +37,7 @@ Threads.nthreads(:default) >= 2 || error("check.jl needs two default threads (--
 include(joinpath(@__DIR__, "workload.jl"))
 
 const P = QuantumEngine
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.SCF)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"
