@@ -1,5 +1,3 @@
-# The same pool as `PureMLIP/src/model/workers.jl`; a fix to one applies to the other.
-#
 # Long-lived workers that run the chunks of a parallel loop, reused from one loop to the next.
 #
 # A job type `J` defines `_chunk!(job::J, phase::Int, c::Int)`, which runs chunk `c` of phase
@@ -171,13 +169,13 @@ const _HELD_THREADS = Threads.Atomic{Int}(0)
 # Throws unless `nw` more workers each find a thread: every thread of the default pool, less the
 # calling one when it is in that pool, less those that other pools' workers keep.
 function _check_threads(nw::Int)
-    Sys.iswindows() && throw(ArgumentError("integrals: ThreadedChunks needs POSIX threads, which Windows does not provide"))
+    Sys.iswindows() && throw(ArgumentError("integrals: ChunkWorkers needs POSIX threads, which Windows does not provide"))
     caller = Threads.threadpool() === :default ? 1 : 0
     held = _HELD_THREADS[]
     free = Threads.nthreads(:default) - caller - held
     nw <= free || throw(
         ArgumentError(
-            @msg("integrals: $(nw + 1) receiver chunks need $nw worker threads besides the calling one, and $free are free: Julia runs $(Threads.nthreads(:default)) default threads, the calling task holds $caller and other ThreadedChunks hold $held. Use at most $(free + 1) chunks, or start Julia with more threads (-t)")
+            @msg("integrals: $(nw + 1) receiver chunks need $nw worker threads besides the calling one, and $free are free: Julia runs $(Threads.nthreads(:default)) default threads, the calling task holds $caller and other ChunkWorkers hold $held. Use at most $(free + 1) chunks, or start Julia with more threads (-t)")
         )
     )
     return nothing
@@ -298,8 +296,8 @@ function _first_failed_worker(pool::_WorkerPool)
 end
 
 @noinline function _throw_not_open(state::Int)
-    state == _POOL_CLOSED && throw(ArgumentError("integrals: these ThreadedChunks are closed; construct a new ThreadedChunks(ws)"))
-    throw(ArgumentError("integrals: a worker of these ThreadedChunks failed and the workers stopped; construct a new ThreadedChunks(ws)"))
+    state == _POOL_CLOSED && throw(ArgumentError("integrals: these ChunkWorkers are closed; construct a new workspace or context"))
+    throw(ArgumentError("integrals: a worker of these ChunkWorkers failed and the workers stopped; construct a new workspace or context"))
 end
 
 # Marks the pool failed and stops its workers when a worker's chunk threw.

@@ -61,7 +61,7 @@ end
         @test all(istaskdone, tasks) && !any(istaskfailed, tasks)
         @test held() == 0 && gates() == gates0
         close(w)                                            # closing a closed pool does nothing
-        @test_throws "integrals: these ThreadedChunks are closed; construct a new ThreadedChunks(ws)" run!(w, TestJob(zeros(Int, n), 0, 0.0), 1, n)
+        @test_throws "integrals: these ChunkWorkers are closed; construct a new workspace or context" run!(w, TestJob(zeros(Int, n), 0, 0.0), 1, n)
     end
 
     @testset "a failing worker chunk is rethrown after every chunk has finished, and the pool is dead" begin
@@ -78,7 +78,7 @@ end
             @test occursin("chunk $failing failed", sprint(showerror, e))
             @test all(job.seen[c] == 1 for c in 1:n if c != failing)
             @test all(istaskdone, w.pool.tasks) && held() == 0 && gates() == gates0
-            @test_throws "integrals: a worker of these ThreadedChunks failed and the workers stopped; construct a new ThreadedChunks(ws)" run!(
+            @test_throws "integrals: a worker of these ChunkWorkers failed and the workers stopped; construct a new workspace or context" run!(
                 w, TestJob(zeros(Int, n), 0, 0.0), 2, n
             )
             close(w)
@@ -117,9 +117,9 @@ end
 
     @testset "each worker needs a thread of its own" begin
         # Four default threads, the calling one among them: three workers at most.
-        @test_throws "integrals: 5 receiver chunks need 4 worker threads besides the calling one, and 3 are free: Julia runs 4 default threads, the calling task holds 1 and other ThreadedChunks hold 0. Use at most 4 chunks, or start Julia with more threads (-t)" W.ChunkWorkers{TestJob}(5)
+        @test_throws "integrals: 5 receiver chunks need 4 worker threads besides the calling one, and 3 are free: Julia runs 4 default threads, the calling task holds 1 and other ChunkWorkers hold 0. Use at most 4 chunks, or start Julia with more threads (-t)" W.ChunkWorkers{TestJob}(5)
         a = W.ChunkWorkers{TestJob}(3)
-        @test_throws "integrals: 3 receiver chunks need 2 worker threads besides the calling one, and 1 are free: Julia runs 4 default threads, the calling task holds 1 and other ThreadedChunks hold 2. Use at most 2 chunks, or start Julia with more threads (-t)" W.ChunkWorkers{TestJob}(3)
+        @test_throws "integrals: 3 receiver chunks need 2 worker threads besides the calling one, and 1 are free: Julia runs 4 default threads, the calling task holds 1 and other ChunkWorkers hold 2. Use at most 2 chunks, or start Julia with more threads (-t)" W.ChunkWorkers{TestJob}(3)
         b = W.ChunkWorkers{TestJob}(2)
         @test held() == 3
         close(a)
