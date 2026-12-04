@@ -9,10 +9,12 @@ throws a `NumericalError` (`S` is not positive definite); eigenvalues in `[−t,
 dependent), unless `lenient`, which raises each of them to `t` and stores their count in
 `ws.nfloored` (0 when there are none). Both outputs are built as `W Wᵀ`, `W` the eigenvectors with
 column j scaled by `λ_j^{∓1/4}`, so each is exactly symmetric. Every array is indexed through its
-axes; `ws.A`, `ws.B`, `ws.V` and `ws.λ` are overwritten. Allocates nothing.
+axes; `ws.A`, `ws.B`, `ws.V` and `ws.λ` are overwritten, so `X` must not share memory with them or
+with `Shalf`. Allocates nothing.
 
-Throws a `DimensionMismatch` when `X`, `Shalf` or `S` is not `ws.n × ws.n`, and the `NumericalError`
-of [`symmetric_eigen!`](@ref) when `S` has a non-finite entry in its lower triangle.
+Throws a `DimensionMismatch` when `X`, `Shalf` or `S` is not `ws.n × ws.n`, an `ArgumentError` when
+`Base.mightalias` finds `X` sharing memory with `Shalf`, `ws.A`, `ws.B` or `ws.V`, and the
+`NumericalError` of [`symmetric_eigen!`](@ref) when `S` has a non-finite entry in its lower triangle.
 """
 function lowdin_orthogonalizer!(
         X::AbstractMatrix{T}, Shalf::AbstractMatrix{T}, S::AbstractMatrix{T}, ws::EigenWorkspace{T};
@@ -22,18 +24,20 @@ function lowdin_orthogonalizer!(
     _check_square(X, n, "lowdin_orthogonalizer!", "X")
     _check_square(Shalf, n, "lowdin_orthogonalizer!", "Shalf")
     _check_square(S, n, "lowdin_orthogonalizer!", "S")
+    (Base.mightalias(X, Shalf) || Base.mightalias(X, ws.A) || Base.mightalias(X, ws.B) || Base.mightalias(X, ws.V)) &&
+        throw(ArgumentError("scf: lowdin_orthogonalizer! needs an X that shares memory with neither Shalf nor ws.A, ws.B, ws.V"))
     ws.nfloored = 0
     iszero(n) && return X
     λ, U, W = ws.λ, ws.V, ws.B
     symmetric_eigen!(λ, U, S, ws)
     λmin = λ[1]
     t = overlap_tol(T, n, λ[n]; tol)
-    λmin < -t && throw(NumericalError(@msg("overlap matrix is not positive definite (λ_min = $(Float64(λmin)))")))
+    λmin < -t && throw(NumericalError(@msg("overlap matrix is not positive definite (λ_min = $(string(λmin)))")))
     k = count(<(t), λ)
     if k > 0
         lenient || throw(
             NumericalError(
-                @msg("overlap matrix has $(k) eigenvalues below $(Float64(t)) (λ_min = $(Float64(λmin))); the basis is nearly linearly dependent")
+                @msg("overlap matrix has $(k) eigenvalues below $(string(t)) (λ_min = $(string(λmin))); the basis is nearly linearly dependent")
             )
         )
         ws.nfloored = k
@@ -68,10 +72,12 @@ eigenvalues of `F′ = Xᵀ F X`, ascending, into `ε` and `C = X C′`, `C′` 
 `C`. `F` and `X` are copied through their axes into `ws.B` and `ws.V`, `F′` is formed by two
 matrix products in `ws.A` and `ws.B`, and `C` is copied out of `ws.A` through its axes, so the
 arithmetic is the same for every array type. Only the lower triangle of `F′` is read. `ws.A`,
-`ws.B`, `ws.V` and `ws.λ` are overwritten; `F` may be `ws.B`. Allocates nothing.
+`ws.B`, `ws.V` and `ws.λ` are overwritten; `F` may be `ws.B`, and `X` must not share memory with
+`ws.B`. Allocates nothing.
 
-Throws a `DimensionMismatch` when `C`, `ε`, `F` or `X` does not have `ws.n` rows and columns, and a
-`NumericalError` when `F` or `X` has a non-finite entry.
+Throws a `DimensionMismatch` when `C`, `ε`, `F` or `X` does not have `ws.n` rows and columns, an
+`ArgumentError` when `Base.mightalias` finds `X` sharing memory with `ws.B`, and a `NumericalError`
+when `F` or `X` has a non-finite entry.
 """
 function roothaan!(
         C::AbstractMatrix{T}, ε::AbstractVector{T}, F::AbstractMatrix{T}, X::AbstractMatrix{T},
@@ -82,6 +88,7 @@ function roothaan!(
     length(ε) == n || throw(DimensionMismatch(@msg("scf: roothaan! needs ε of length $(n), got $(length(ε))")))
     _check_square(F, n, "roothaan!", "F")
     _check_square(X, n, "roothaan!", "X")
+    Base.mightalias(X, ws.B) && throw(ArgumentError("scf: roothaan! needs an X that does not share memory with ws.B"))
     iszero(n) && return C
     A, B, V = ws.A, ws.B, ws.V
     finite = _copy_in!(B, F)

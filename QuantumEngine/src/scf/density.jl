@@ -47,12 +47,14 @@ so `P` is exactly symmetric. The arithmetic is the same for every occupation, in
 and for every array type; an orbital with zero occupation adds nothing and its column is not read.
 The products of the occupied columns with their occupations are written into `ws.B`; when `C` is a
 `Matrix` whose leading columns are the occupied ones, `C` is read in place, otherwise the occupied
-columns are copied through the axes of `C` into `ws.A`. `C` must not be one of those buffers. The
-entries are summed in register tiles of up to 8 × 4. `P` and `occ` are indexed through their axes.
-Allocates nothing.
+columns are copied through the axes of `C` into `ws.A`. The entries are summed in register tiles of
+up to 8 × 4. `P` and `occ` are indexed through their axes. Allocates nothing. `P` and `C` must not
+share memory with each other or with `ws.A` or `ws.B`.
 
 Throws a `DimensionMismatch` when `P` is not `ws.n × ws.n`, when `C` does not have `ws.n` rows or
-has more than `ws.n` columns, or when `occ` does not have one entry per column of `C`, and a
+has more than `ws.n` columns, or when `occ` does not have one entry per column of `C`, an
+`ArgumentError` when `Base.mightalias` finds `P` and `C`, or either and `ws.A` or `ws.B`, sharing
+memory (it compares the parent arrays, so views of one array count as sharing), and a
 `NumericalError` when `occ` or an occupied column of `C` has a non-finite entry.
 """
 function density!(P::AbstractMatrix{T}, C::AbstractMatrix{T}, occ::AbstractVector{T}, ws::EigenWorkspace{T}) where {T}
@@ -63,6 +65,7 @@ function density!(P::AbstractMatrix{T}, C::AbstractMatrix{T}, occ::AbstractVecto
     m <= n || throw(DimensionMismatch(@msg("scf: density! needs C with at most $(n) columns, got $(m)")))
     length(occ) == m ||
         throw(DimensionMismatch(@msg("scf: density! needs occ of length $(m) (the columns of C), got $(length(occ))")))
+    _check_no_alias(P, C, ws)
     q, leading = _occupied_count(occ)
     rp, cp = first(axes(P, 1)) - 1, first(axes(P, 2)) - 1
     if leading && C isa Matrix{T}
@@ -227,5 +230,13 @@ end
     p3[1], p3[2], p3[3], p3[4] = c1[3], c2[3], c3[3], c3[4]
     p4[1], p4[2], p4[3], p4[4] = c1[4], c2[4], c3[4], c4[4]
     R == 8 && _store_tile!(P, map(x -> (x[5], x[6], x[7], x[8]), c), j + 4, j, rp, cp)
+    return nothing
+end
+
+# `density!` writes `P`, `ws.A` and `ws.B` while it reads `C`.
+function _check_no_alias(P::AbstractMatrix, C::AbstractMatrix, ws::EigenWorkspace)
+    Base.mightalias(P, C) && throw(ArgumentError("scf: density! needs P and C that do not share memory"))
+    (Base.mightalias(P, ws.A) || Base.mightalias(P, ws.B) || Base.mightalias(C, ws.A) || Base.mightalias(C, ws.B)) &&
+        throw(ArgumentError("scf: density! needs P and C that do not share memory with ws.A or ws.B"))
     return nothing
 end
