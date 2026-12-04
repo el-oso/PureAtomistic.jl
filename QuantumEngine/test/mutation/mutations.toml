@@ -370,8 +370,8 @@ expect = "scf options: errors"
 [[mutation]]
 name = "scf-energy-floor-constant"
 file = "src/scf/options.jl"
-find = 'const _ENERGY_FLOOR_C = 8'
-replace = 'const _ENERGY_FLOOR_C = 4'
+find = 'const _ENERGY_FLOOR_C64 = 32'
+replace = 'const _ENERGY_FLOOR_C64 = 16'
 expect = "scf floors"
 
 [[mutation]]
@@ -529,3 +529,26 @@ file = "src/scf/fock.jl"
 find = 'Base.mightalias(P[σ], b.P[3 - σ]) &&'
 replace = 'false &&'
 expect = "fock: errors"
+
+# The restricted SCF loop.
+
+[[mutation]]
+name = "scf-rhf-coulomb-half"
+file = "src/scf/fock.jl"
+find = 'coulomb = _tr_lower(P1, J1) / 2'
+replace = 'coulomb = _tr_lower(P1, J1)'
+expect = "rhf: water sto-3g against Fermi.jl"
+
+[[mutation]]
+name = "scf-rhf-final-diagonalization-mixed"
+file = "src/scf/state.jl"
+find = 'roothaan!(C, ε, F, st.X, st.ws)'
+replace = 'roothaan!(C, ε, st.Fp[1], st.X, st.ws)'
+expect = "rhf: invariants"
+
+[[mutation]]
+name = "scf-density-floor-constant"
+file = "src/scf/options.jl"
+find = 'const _DENSITY_FLOOR_C64 = 16'
+replace = 'const _DENSITY_FLOOR_C64 = 4'
+expect = "scf floors"

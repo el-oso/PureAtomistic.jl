@@ -44,7 +44,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
-    density!, gwh_guess!, DIIS, extrapolate!, reset!
+    density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, HartreeFock, PackedJK, DirectJK
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -73,6 +73,11 @@ const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
 
 # The SCF step kernels the QuantumEngine arm runs.
 const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis")
+
+# The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of their Fock builder: `--jk`
+# takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate runs the default.
+const QE_SCF_KERNELS = ("scf_rhf",)
+const QE_SCF_JK = "packed"
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
 const SCF_SETUP_ITERATIONS = 7
@@ -272,7 +277,7 @@ function _arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
@@ -446,6 +451,21 @@ function _arm(args)
                     end
                 end
             end
+        elseif kernel in QE_SCF_KERNELS
+            # One whole SCF per call from the in-memory S and H of the setup, as the harness's
+            # `scf_dispatch`: the state, its Fock builder (the packed integrals included) and the run,
+            # at QuantumEngine's default criteria with `energy_tol` = the oracle's `scf_convergence`.
+            # The check is the total energy, as the harness's.
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            parse(Int, getopt(args, "multiplicity", "1")) == 1 ||
+                throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
+            jkname = getopt(args, "jk", QE_SCF_JK)
+            jkname in ("packed", "direct") || throw(ArgumentError("bench: --jk takes packed or direct, got $jkname"))
+            method = HartreeFock(jkname == "packed" ? PackedJK() : DirectJK())
+            opts = SCFOptions(energy_tol = conv)
+            local r
+            mn, md = time_calls(() -> (r = run_scf(RestrictedReference(), mol, bs, method; options = opts, S = g.S, H = g.H)), reps)
+            checks = (; check = r.energy, iterations = r.iterations)
         elseif kernel == "ri_2c"
             local V2
             mn, md = time_calls(() -> (V2 = two_center(aux)), reps)
