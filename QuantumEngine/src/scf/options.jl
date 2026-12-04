@@ -152,18 +152,18 @@ of its criterion.
 const FLOOR_MULTIPLE = 10
 
 # The types with floor constants.
-_has_floors(::Type{Float64}) = true
-_has_floors(::Type{Float32}) = true
-_has_floors(::Type) = false
+const _FloorType = Union{Float64, Float32}
+_has_floors(::Type{T}) where {T} = T <: _FloorType
 
 # The constants of the three floors in T. The commutator and density constants are multiplied by
-# the basis size n.
-energy_floor_c(::Type{Float64}) = 8
-energy_floor_c(::Type{Float32}) = 8
-commutator_floor_c(::Type{Float64}) = 4
-commutator_floor_c(::Type{Float32}) = 4
-density_floor_c(::Type{Float64}) = 4
-density_floor_c(::Type{Float32}) = 4
+# the basis size n. A method whose body is a literal compiles to no code and records no coverage
+# count, so the methods read named constants.
+const _ENERGY_FLOOR_C = 8
+const _COMMUTATOR_FLOOR_C = 4
+const _DENSITY_FLOOR_C = 4
+energy_floor_c(::Type{<:_FloorType}) = _ENERGY_FLOOR_C
+commutator_floor_c(::Type{<:_FloorType}) = _COMMUTATOR_FLOOR_C
+density_floor_c(::Type{<:_FloorType}) = _DENSITY_FLOOR_C
 
 """
     energy_floor(T, E) -> T

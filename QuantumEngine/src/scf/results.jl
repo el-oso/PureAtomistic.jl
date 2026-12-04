@@ -26,8 +26,7 @@ struct UnrestrictedReference <: AbstractReference end
 The number of spin channels a result of `ref` holds: 1 for a restricted reference, 2 for an
 unrestricted one.
 """
-nspin(::RestrictedReference) = 1
-nspin(::UnrestrictedReference) = 2
+nspin(ref::AbstractReference) = ref isa UnrestrictedReference ? 2 : 1
 
 """
     EnergyComponents{T}(one_electron, coulomb, exchange, xc, hubbard, vdw, solvation, field,
