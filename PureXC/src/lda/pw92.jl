@@ -16,7 +16,9 @@ struct PW92Correlation{T} <: AbstractLDA{T}
     thresholds::Thresholds{T}
 end
 
-kind(::PW92Correlation) = :correlation
+# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
+kind(::PW92Correlation) = _PW92_KIND
+const _PW92_KIND = :correlation
 
 _with_number_type(pw::PW92Correlation, ::Type{S}) where {S} = PW92Correlation{S}(
     map(p -> map(x -> convert(S, x), p), pw.params), convert(S, pw.fz20), _thresholds_in(S, pw.thresholds)
@@ -40,7 +42,9 @@ end
 # with κ_in 2.6e4 and κ_nζ 1.5e5, has the bound 1.2e7 eps(Float32) (measured error 1.3e5, 1.5%).
 # lda_c_pw_mod shares the method; there the same entry has the bound 7.6e6, below 1/eps(Float32)
 # (measured error 5.0e4). Orders from 2 are evaluated in Float64.
-_float32_max_order(::Type{<:PW92Correlation}) = 1
+# A named constant, as `_FLOAT32_MAX_ORDER` (driver.jl).
+_float32_max_order(::Type{<:PW92Correlation}) = _PW92_FLOAT32_MAX_ORDER
+const _PW92_FLOAT32_MAX_ORDER = 1
 
 # α₁, β₁, β₂, β₃, β₄ of the sets ε_c(r_s, 0), ε_c(r_s, 1), −α_c(r_s): [PW92] Table I, the same for
 # both variants.

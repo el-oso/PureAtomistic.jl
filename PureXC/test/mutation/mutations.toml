@@ -261,8 +261,8 @@ expect = "reference values of the PBE functionals"
 [[mutation]]
 name = "pbe-c-beta"
 file = "src/gga/pbe_c.jl"
-find = '_pbe_c_beta(::Type) = 0.06672455060314922'
-replace = '_pbe_c_beta(::Type) = 0.06772455060314922'
+find = 'big"0.06672455060314922" : 0.06672455060314922'
+replace = 'big"0.06672455060314922" : 0.06772455060314922'
 expect = "reference values of the PBE functionals"
 
 [[mutation]]
