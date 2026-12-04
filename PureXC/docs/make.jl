@@ -26,6 +26,7 @@ makedocs(;
         "Evaluation" => "evaluation.md",
         "Accuracy and speed" => "accuracy.md",
         "Two-room process" => "process.md",
+        "Glossary" => "glossary.md",
         "API" => "api.md",
     ],
 )

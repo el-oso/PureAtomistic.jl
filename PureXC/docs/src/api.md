@@ -1,5 +1,8 @@
 # API
 
+The reference for every public name of PureXC. Terms are explained in the
+[Glossary](glossary.md).
+
 ## Module
 
 ```@docs
@@ -7,6 +10,8 @@ PureXC.PureXC
 ```
 
 ## Evaluation
+
+The functions that compute the energy and its derivatives, at one point or for arrays of points.
 
 ```@docs
 xc_derivatives
@@ -17,6 +22,9 @@ zk
 ```
 
 ## Functionals
+
+Each of these functions creates a functional. `XC` builds a weighted sum, and `exx_fraction`
+returns the fraction of exact exchange of a hybrid functional.
 
 ```@docs
 lda_x
@@ -36,6 +44,9 @@ exx_fraction
 
 ## Functional types
 
+The kinds of object behind the functionals. Most users do not need them; they matter when
+changing a functional's parameters or adding a functional.
+
 ```@docs
 AbstractFunctional
 AbstractLDA
@@ -53,6 +64,9 @@ PureXC.LYPCorrelation
 ```
 
 ## Thresholds
+
+The small densities and gradients below which a functional is cut off or held constant (see
+[Thresholds and domain](thresholds.md)).
 
 ```@docs
 PureXC.Thresholds
