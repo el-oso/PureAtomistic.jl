@@ -91,6 +91,20 @@
             nuc_hess_kw(d, bs, mol, a1, a2, hw, op) = QuantumEngine.Integrals.nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = op)
             const S6 = Taylor{6, 2, 63, Float64, 28}
             const EngT = MDEngine{S6, typeof(boys!)}
+            using QuantumEngine.SCF: SCFOptions, SCFResult, RestrictedReference, UnrestrictedReference,
+                EnergyComponents, IterationRecord, SCFSummary
+            new_opts() = SCFOptions()
+            new_opts_kw(e) = SCFOptions(energy_tol = e)
+            new_opts32() = SCFOptions{Float32}()
+            new_opts32_kw(e, c, d) = SCFOptions{Float32}(energy_tol = e, commutator_tol = c, density_tol = d)
+            overlap_tol_kw(::Type{T}, n, l, tol) where {T} = QuantumEngine.SCF.overlap_tol(T, n, l; tol)
+            new_result(ref, E, it, P, F, C, e, o, na, nb, ec, h) = SCFResult(ref, E, it, P, F, C, e, o, na, nb, ec, h)
+            new_ec(::Type{T}, x) where {T} = EnergyComponents{T}(x, x, x, x, x, x, x, x, x, x)
+            new_summary(::Type{T}, e, i, a, b, s) where {T} = SCFSummary{T}(e, i, a, b, s)
+            const R64 = SCFResult{RestrictedReference, 1, Float64}
+            const U64 = SCFResult{UnrestrictedReference, 2, Float64}
+            const R32 = SCFResult{RestrictedReference, 1, Float32}
+            const U32 = SCFResult{UnrestrictedReference, 2, Float32}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -429,5 +443,40 @@
         QuantumEngine.Integrals.nuclear_attraction_hessian!(H64, BasisSet{Float64}, Mol, Int, Int, HW64),
         nuc_hess_kw(H64, BasisSet{Float64}, Mol, Int, Int, HW64, Bool),
         QuantumEngine.Integrals.eri_shell_quartet!(Array{S6, 4}, ERIWorkspace{S6}, EngT, Int, Int, Int, Int),
+        # The options of `SCF` through the default and keyword constructors in Float64 and Float32, the
+        # tolerance floors, the result types and their densities, and the rendering of `SCFCancelled`.
+        new_opts(),
+        new_opts_kw(Float64),
+        new_opts32(),
+        new_opts32_kw(Float32, Float32, Float32),
+        QuantumEngine.SCF.energy_floor(Type{Float64}, Float64),
+        QuantumEngine.SCF.energy_floor(Type{Float32}, Float32),
+        QuantumEngine.SCF.commutator_floor(Type{Float64}, Int, Float64, Float64, Float64),
+        QuantumEngine.SCF.commutator_floor(Type{Float32}, Int, Float32, Float32, Float32),
+        QuantumEngine.SCF.density_floor(Type{Float64}, Int, Float64),
+        QuantumEngine.SCF.density_floor(Type{Float32}, Int, Float32),
+        QuantumEngine.SCF.overlap_tol(Type{Float64}, Int, Float64),
+        QuantumEngine.SCF.overlap_tol(Type{Float32}, Int, Float32),
+        overlap_tol_kw(Type{Float64}, Int, Float64, Float64),
+        new_ec(Type{Float64}, Float64),
+        new_ec(Type{Float32}, Float32),
+        QuantumEngine.SCF.total(EnergyComponents{Float64}),
+        QuantumEngine.SCF.total(EnergyComponents{Float32}),
+        new_result(
+            RestrictedReference, Float64, Int, Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}},
+            Tuple{Vector{Float64}}, Tuple{Vector{Float64}}, Int, Int, EnergyComponents{Float64}, Vector{IterationRecord{Float64}},
+        ),
+        new_result(
+            UnrestrictedReference, Float32, Int, NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}},
+            NTuple{2, Vector{Float32}}, NTuple{2, Vector{Float32}}, Int, Int, EnergyComponents{Float32}, Vector{IterationRecord{Float32}},
+        ),
+        QuantumEngine.SCF.total_density(R64),
+        QuantumEngine.SCF.total_density(U64),
+        QuantumEngine.SCF.alpha_density(R32),
+        QuantumEngine.SCF.alpha_density(U32),
+        QuantumEngine.SCF.beta_density(R64),
+        QuantumEngine.SCF.beta_density(U32),
+        new_summary(Type{Float64}, Float64, Int, Int, Int, Int),
+        Base.showerror(IOBuffer, SCFCancelled),
     )
 end
