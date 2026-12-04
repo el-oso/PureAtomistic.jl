@@ -9,6 +9,7 @@ makedocs(;
     modules = [PureXC],
     repo = Documenter.Remotes.GitHub("el-oso", "PureAtomistic.jl"),
     warnonly = true,
+    checkdocs = :public,
     format = DocumenterVitepress.MarkdownVitepress(;
         repo = "github.com/el-oso/PureAtomistic.jl",
         devbranch = "main",
