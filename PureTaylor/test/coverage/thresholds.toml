@@ -8,6 +8,7 @@
 "src/fast.jl" = 0.92
 "src/indices.jl" = 1.00
 "src/loops.jl" = 1.00
+"src/real.jl" = 1.00
 "src/substitute.jl" = 1.00
 "src/type.jl" = 1.00
 "src/univariate.jl" = 1.00

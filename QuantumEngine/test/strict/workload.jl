@@ -1,0 +1,988 @@
+# The calls whose compiled specializations the StrictMode gates judge. `check.jl` includes this file
+# in a child process that loads only the package, so no test fixture adds a specialization of its
+# own; the items "test_calls sweep finds no unresolved call" and "every exemption is used and
+# reasoned" include it as well.
+using QuantumEngine
+using QuantumEngine.Errors: @msg
+using StaticArrays: SVector
+using PureTaylor: Taylor
+
+# Every error type and `InputWarning`, each built from a plain message and from an interpolated one,
+# rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
+# element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
+# electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
+# writer and the xyz, PDB and CIF readers of `IO`; then the formatters and the logger of `IO`; then
+# the Molden writer and reader of `IO`; then the input types and the word lookups of `Input`; then
+# the `.inp` parser; then the structured readers; then `parse_input` on a
+# file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
+# Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
+# lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of
+# `Integrals.Special` in Float64 and Float32; then the Hermite coefficients, the shell-pair data and
+# the Hermite Coulomb table of `Integrals` in Float64 and Float32; then the one-electron matrices
+# and the core Hamiltonian of `Integrals` in Float64 and Float32; then the dipole, angular-momentum
+# and ESP matrices of `Integrals` in Float64 and Float32; then the integral thresholds, the ERI
+# engine, the shell-quartet ERIs and the Schwarz bounds of `Integrals` in Float64 and Float32; then the
+# integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
+# in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
+# transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64.
+function run_workload()
+    io = IOBuffer()
+    sub = SubString("ab", 1, 1)
+    for msg in ("m", @msg("m $(1) $(:s) $(2.5) $('c') $(true) $(sub)"))
+        for e in (
+                InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
+                SCFNotConverged(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
+                FunctionalUnavailable(msg), NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
+            )
+            showerror(io, e)
+        end
+        show(io, InputWarning("a.inp", 3, :case, msg))
+        show(io, InputWarning("a.inp", 0, :case, msg))
+    end
+    # The element lookups by symbol (String and SubString) and by Z, and the radius accessors.
+    Units = QuantumEngine.Units
+    for e in (element("Fe"), element("fe"), element(SubString("xCu", 2, 3)), element(26), element(Int32(6)))
+        Units.covalent_radius(e)
+        Units.bragg_slater_radius(e)
+    end
+    Units.bondi_radius(element("C"))
+    Units.nelements()
+    # Real atoms and each ghost spelling, built from Float64 and Float32 positions, and a molecule
+    # of each with the default keywords and with a charge and multiplicity. The symbols are
+    # `SubString`s, as a reader passes its tokens. A real atom, one with a mass and a ghost are also
+    # built from `String` symbols.
+    sym(s) = SubString(s, 1, ncodeunits(s))
+    for T in (Float64, Float32)
+        atoms = [
+            Atom(sym("O"), T[0, 0, 0.2]), Atom(sym("H"), T[0, 1.4, -0.9]),
+            Atom(sym("H"), T[0, -1.4, -0.9]; mass = 2), Atom(sym("O@"), T[0, 0, 3]),
+            Atom(sym("BqH"), T[0, 1, 3]), Atom(sym("Bq-H"), T[0, -1, 3]),
+        ]
+        foreach(basis_element, atoms)
+        foreach(basis_element, (Atom("O", T[0, 0, 0]), Atom("H", T[0, 0, 1]; mass = 2), Atom("O@", T[0, 0, 2])))
+        for mol in (Molecule(atoms), Molecule(atoms; charge = 1, multiplicity = 2))
+            nuclear_repulsion(mol)
+            nelectrons(mol)
+            nalpha(mol)
+            nbeta(mol)
+        end
+    end
+    # The molecule files: an xyz frame written from Float64 and from Float32 atoms; an xyz, a PDB
+    # and a CIF file read strictly and, with every lenient case, leniently; then the error of an
+    # unknown element in strict mode, rendered.
+    for T in (Float64, Float32)
+        write_xyz(io, [Atom("O", T[0, 0, 0.2]), Atom("H", T[0, 1.4, -0.9])]; comment = "w")
+    end
+    pdb_record(name, el) = "ATOM      1 " * rpad(name, 4) * " WAT A   1       0.000   0.000   0.117  1.00  0.00" * " "^10 * el
+    pdb = join([pdb_record(" O", " O"), pdb_record(" H", " H")], "\n")
+    pdb_lenient = join(
+        [
+            first(pdb_record(" O", " O"), 40), first(pdb_record("CL", "CL"), 66), pdb_record(" X", "Xx"),
+            pdb_record(" X", "  "), replace(pdb_record(" O", "O "), "0.117" => "  nan"),
+        ], "\n"
+    )
+    cif = "data_t\nloop_\n_atom_site_type_symbol\n_atom_site_Cartn_x\n_atom_site_Cartn_y\n_atom_site_Cartn_z\n"
+    xyz = "2\r\nw\r\nO\t0 0 0.2\r\nH 0 1.4 -0.9\r\n"
+    read_xyz(IOBuffer("\ufeff" * xyz * xyz))
+    read_pdb(IOBuffer(pdb))
+    read_cif(IOBuffer(cif * "Fe2+ 0.0 0.0 0.0\nO 1.5 0 0\n"))
+    w = InputWarning[]
+    read_xyz(IOBuffer("3\n\nXx 0 0 0\nH inf 0 1\n"); source = "a.xyz", lenient = true, warnings = w)
+    read_pdb(IOBuffer(pdb_lenient); source = "a.pdb", lenient = true, warnings = w)
+    read_cif(IOBuffer(cif * "O 0 0\nO x 0 0\nXx 0 nan 0\n"); source = "a.cif", lenient = true, warnings = w)
+    read_cif(
+        IOBuffer(cif * "O 0 0 0\nloop_\n_atom_site_label\n_atom_site_Cartn_x\nO1 0\n"); source = "a.cif", lenient = true,
+        warnings = w,
+    )
+    try
+        read_xyz(IOBuffer("1\nw\nXx 0 0 0\n"))
+    catch e
+        e isa InputError || rethrow()
+        showerror(io, e)
+    end
+    # The Rust-compatible formatters; a logger built with the default and with a given verbosity,
+    # writing to an `IOBuffer` with no log file (`devnull`), through each of its functions; the
+    # verbosity of the input keyword; and the log and output paths.
+    IOm = QuantumEngine.IO
+    for x in (-76.301896228438, 2.5f-4)
+        IOm.fmt_fixed(x, 20, 12)
+        IOm.fmt_exp(x, 3)
+        IOm.fmt_exp(x, 3; width = 8)
+    end
+    IOm.fmt_int(3, 3)
+    IOm.fmt_str("O", 4)
+    IOm.fmt_str(sym("O"), 4)
+    for lg in (IOm.Logger(io, devnull), IOm.Logger(io, devnull; verbosity = IOm.High))
+        IOm.log_print(lg, IOm.Normal, "line")
+        IOm.log_success(lg, "ok")
+        IOm.log_warning(lg, "w")
+        IOm.log_error(lg, "e")
+        IOm.log_heading(lg, "Final Results")
+        IOm.log_section(lg, "Section")
+        IOm.print_atom_table(lg, [Atom("O", [0, 0, 0.2]), Atom("H", [0, 1.4, -0.9])])
+        IOm.print_atom_table(lg, [Atom("O", Float32[0, 0, 0.2])])
+        IOm.print_total_energy(lg, -76.301896228438)
+        IOm.report_optimization_step(lg, 3, -1.1167593075, 2.5e-4)
+    end
+    foreach(IOm.verbosity_from_input, (0, 1, 2))
+    IOm.log_path("dir/h2.inp", nothing)
+    IOm.log_path("h2.inp", "h2_test")
+    IOm.output_base("dir/h2.log")
+    # The Molden data types in Float64 and Float32, written with and without beta orbitals and read
+    # back, through the default and the `source` keyword; then a reader error, rendered.
+    for T in (Float64, Float32)
+        atoms = [Atom("O", T[0, 0, 0.2]), Atom("H", T[0, 1.4, -0.9])]
+        shells = [IOm.MoldenShell(1, 0, T[130.7, 23.8], T[0.15, 0.53]), IOm.MoldenShell(1, 1, T[5.0], T[1.0]), IOm.MoldenShell(2, 0, T[3.4], T[0.15])]
+        alpha = IOm.MoldenOrbitals(T[-20.2, 0.3], T[2, 0], ones(T, 5, 2))
+        for beta in (nothing, alpha)
+            m = IOBuffer()
+            IOm.write_molden(m, IOm.MoldenData("w", atoms, shells, alpha, beta))
+            seekstart(m)
+            IOm.read_molden(m)
+            seekstart(m)
+            IOm.read_molden(m; source = "w.molden")
+        end
+    end
+    try
+        IOm.read_molden(IOBuffer("[Molden Format]\n[Atoms] nm\n"))
+    catch e
+        e isa InputError || rethrow()
+        showerror(io, e)
+    end
+    # The input types, built with their defaults and with keywords; each word lookup on a `String`
+    # and on a `SubString` token, as the parsers pass it, and `method_word` on vectors and views of
+    # each; and the word lists.
+    In = QuantumEngine.Input
+    m = In.MethodSpec(In.CASSCF, In.AutoReference, (4, 4), 0.0)
+    sv = In.SolvationSpec(; model = In.SMD, solvent = In.Solvent("dcm"), epsilon = 9.0, custom_epsilon = true)
+    oniom = In.ONIOMSpec(m, In.method_word(["hf"]), [1, 2], nothing, 1)
+    for inp in (
+            In.InputFile(),
+            In.InputFile(;
+                title = "t", method = m, solvation = sv, oniom, damping = 0.2,
+                constraints = [In.Constraint(In.FreezeBond, (1, 2, 0, 0), 2.0)], hubbard = [In.HubbardU("Fe", 4.0)],
+            ),
+        )
+        In.use_fock_damping(inp)
+        In.ParsedInput(inp, InputWarning[])
+    end
+    In.SolvationSpec()
+    # The solvent table: lookups on a `String` and a `SubString`, the record, the reader and the checks.
+    for w in ("Di-chloro_methane", "unknown")
+        In.solvent_index(w)
+        In.solvent_index(SubString(w, 1))
+    end
+    In.Solvent("water")
+    In.Solvent("water"; solvents = In.shipped_solvents())
+    In.accepted_solvents(In.shipped_solvents())
+    In.check_solvents(In.shipped_solvents())
+    In.parse_solvents("water,h2o 78.36\nmethanol 32.61 # c\n")
+    for bad in ("water", "water x", "Water 78.36", "water 1.0")
+        try
+            In.parse_solvents(bad)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    for f in (() -> In.Solvent("lava"), () -> In.Solvent(:x, 1.0), () -> In.SolventRow(String[], In.WATER))
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
+    words = (
+        In.run_mode_word, In.solvation_word, In.vdw_kernel_word, In.tddft_method_word,
+        In.grid_word, In.irc_direction_word, In.compute_mode_word, In.diis_word, In.population_word,
+        In.surface_word,
+    )
+    for w in ("Opt", sym("Di-chloro_methane"), "unknown")
+        foreach(f -> f(w), words)
+    end
+    for toks in (["casscf(4,4)"], ["libxc_gga", "101", "130"], ["libxc_hgga", "402", "0.2"], ["UHF"], ["dft"])
+        In.method_word(toks)
+        In.method_word(view(toks, firstindex(toks):lastindex(toks)))
+        st = sym.(toks)
+        In.method_word(st)
+        In.method_word(view(st, firstindex(st):lastindex(st)))
+    end
+    foreach(
+        f -> f(), (
+            In.accepted_run_modes, In.accepted_methods, In.accepted_solvation_models, In.accepted_solvents,
+            In.accepted_vdw_kernels, In.accepted_tddft_methods, In.accepted_grids, In.accepted_irc_directions,
+            In.accepted_compute_modes, In.accepted_diis_methods, In.accepted_populations, In.accepted_surfaces,
+        )
+    )
+    # The `.inp` parser on an input with every keyword and block, through its default and its
+    # keyword call and on a `SubString`; the molecule of the result; the keyword list; and a parser
+    # error, rendered.
+    inp_text = """
+    # water
+    title "Water" # inline comment
+    charge 0
+    multiplicity 1
+    run freq
+    basis 6-31G*
+    method libxc_hgga 402 0.2
+    scf_convergence 1e-8
+    max_iterations 75
+    diis_method ediis
+    conv_tol_density 1e-7
+    diis_reset 0.2
+    damping 0.1
+    smear 0.01
+    grid fine
+    level_shift 0.3
+    autostabilize false
+    robust true
+    field 0 0 0.01
+    ri_j true
+    ri_k true
+    aux_basis def2-SVP-JKFIT
+    gpu false
+    checkpoint run.chk
+    restart true
+    ts_target_mode 2
+    ts_trust_radius 0.2
+    neb_k 0.3
+    neb_images 9
+    climbing_image false
+    temp 310
+    press 2
+    sigma 2
+    dispersion true
+    zora true
+    f12 true
+    f12_gamma 0.9
+    f12_model F12a
+    nbo true
+    admm true
+    admm_basis cfit
+    ecp def2
+    vdw_kernel d3bj
+    solvation smd
+    solvent dcm
+    epsilon 9.0
+    smd_grid 194
+    output out.log
+    verbosity 2
+    export_molden true
+    export_cube true
+    export_wfx true
+    population mulliken lowdin
+    cutoff 400
+    kpoints 2 2 2
+    dos_k_grid 4 4 4
+    dos_sigma 0.2
+    kpath G X
+    oniom_model_charge 0
+    oniom_model_multiplicity 1
+    freeze_atom 0
+    freeze_bond 0 1 1.8
+    freeze_angle 1 0 2 104.5
+    freeze_dihedral 0 1 2 3
+    irc_step 0.05
+    irc_points 12
+    irc_direction fwd
+    nstates 5
+    tddft_method rpa
+    soc true
+    triplets true
+    dmft true
+    dmft_temp 100
+    dmft_n_freq 512
+    dmft_n_bath 6
+    geometry angstrom
+    O  0.0000  0.0000  0.1173
+    H  0.0000  0.7572 -0.4692
+    H  0.0000 -0.7572 -0.4692
+    He 0 0 3
+    Bq 0 0 2 0.5
+    end
+    product_geometry bohr
+    O 0 0 0
+    end
+    charges
+    0.5 0 0 3
+    end
+    hubbard
+    O 4.0
+    end
+    fragments
+    0 ; 1,2
+    end
+    cell
+    5 0 0
+    0 5 0
+    0 0 5
+    end
+    pbc
+    true true false
+    end
+    oniom
+    high pbe0
+    low hf
+    model_atoms 0
+    end
+    """
+    for p in (parse_inp(inp_text), parse_inp(inp_text; source = "w.inp", lenient = false), parse_inp(SubString(inp_text, 1)))
+        molecule(p.input)
+    end
+    parse_inp("title t\nsolvation pcm\nepsilon 4\npcm_radii 1.1\nfragments 0;1,2\ngeometry\nO 0 0 0\nH 0 0 1\nH 0 1 0\nend\n")
+    # Lenient reading: fallbacks, missing values, the solvation read in order, and a keyword and a
+    # block opener inside a block.
+    lenient_text = """
+    dispersion False
+    damping abc
+    grid 7
+    field 0.1 x 0.3
+    kpoints 2 x 2
+    population foo
+    tddft_method foo
+    pcm_radii 1.1
+    solvation pcm
+    solvent
+    epsilon
+    pcm_grid
+    method casscf(4)
+    nbo
+    output
+    oniom_model_charge
+    geometry
+    Foo@ 0 0 0
+    O 0 0 0
+    charge 0
+    H 0 0 1
+    H 0 1 0
+    pbc
+    1 T F
+    end
+    hubbard
+    O 4.0
+    O 5.0
+    """
+    molecule(parse_inp(lenient_text; source = "w.inp", lenient = true).input)
+    In.accepted_keywords()
+    try
+        parse_inp("charge 0\n")
+    catch e
+        e isa InputError || rethrow()
+        showerror(io, e)
+    end
+    # Structured input: a JSON text with every section, read through the default and the keyword
+    # calls; a tree built with each `Node` constructor and read strictly and, with every lenient
+    # case, leniently; and a walker error, rendered.
+    json_text = """
+    {"title": "w", "charge": 0, "multiplicity": 1, "basis": "STO-3G", "method": "b3lyp", "mode": "opt",
+     "dispersion": true, "zora": false, "hubbard": {"O": 4.0}, "vdw_kernel": "d3bj", "unit": "angstrom",
+     "scf": {"max_iter": 75, "conv_energy": 1e-8, "use_ri_j": true, "use_ri_k": false, "aux_basis": "jk",
+             "gpu": true, "diis_method": "ediis", "verbosity": 2, "checkpoint": "a.chk",
+             "load_checkpoint": false, "damping": 0.1, "smearing": 0.0, "grid": 2, "auto_stabilize": true,
+             "robust_convergence": false, "level_shift": 0.2, "field": [0.0, 0.0, 0.01], "pw_cutoff": 300.0,
+             "lattice": [[5.0, 0, 0], [0, 5.0, 0], [0, 0, 5.0]], "pbc": [true, true, false], "admm": true,
+             "admm_basis": "cfit", "population": ["mulliken"], "kpoints": [2, 2, 2], "kpath": ["G", "X"],
+             "use_dmft": true, "dmft_options": {"temperature": 500.0, "n_matsubara": 64, "n_bath": 2,
+             "u_map": {"O": 4.0}, "j_map": {"O": 0.9}}},
+     "solvation": {"model": "smd", "solvent": "water", "grid_order": 110, "probe_radius": 0.4},
+     "oniom": {"high": "pbe0", "low": "hf", "model_atoms": [0], "model_charge": 0, "model_multiplicity": 1},
+     "tddft": {"num_states": 3, "method": "tda", "soc": false, "triplets": true},
+     "exports": {"molden": true, "cube": false, "wfx": true}, "f12": {"gamma": 1.1, "model": "F12a"},
+     "f12_model": "F12b", "irc_step_size": 0.1, "irc_max_points": 20, "irc_direction": "both",
+     "constraints": [{"freeze_atom": 0}, {"freeze_bond": [0, 1], "target": 1.8}, {"freeze_angle": [1, 0, 2], "target": 104.5}],
+     "geometry": [{"symbol": "O", "position": [0.0, 0.0, 0.1173]}, {"symbol": "H", "x": 0.0, "y": 0.7572, "z": -0.4692},
+                  {"symbol": "H", "position": [0.0, -0.7572, -0.4692]}]}
+    """
+    for p in (parse_json(json_text), parse_json(json_text; source = "w.json", lenient = false))
+        molecule(p.input)
+    end
+    In.json_node(SubString(json_text, 1))
+    N = In.Node
+    atom(s, z) = N(["symbol", "position"], [N(s), N(N[N(0.0), N(0), N(z)])])
+    tree = N(
+        ["geometry", "unit", "title", "f12", "solvation", "scf", "mode", "constraints", "tddft", "method", "lattice"],
+        [
+            N(N[atom("H", -0.7), N(["symbol", "x", "y"], [N("H"), N(0.0), N("y")])]), N("nm"), N(1), N(1.5),
+            N(["model", "surface", "epsilon", "radii_scaling"], [N("pcm"), N("blob"), N(4), N(nothing)]),
+            N(["max_iter", "foo", "field", "kpoints", "damping"], [N(true), N(1), N(N[N(1.0)]), N(N[N(1), N(-0.5), N(1)]), N(NaN)]),
+            N("zzz"), N(N[N(["freeze_bond"], [N(N[N("a")])]), N(["freeze_angle", "target"], [N(N[N(0), N(1), N(2), N(3)]), N(90.0)])]),
+            N(["method"], [N("cis")]), N("casscf"), N(N[N(N[N(1.0), N(0.0)]), N(N[N(0.0), N(1.0), N(0.0)]), N(N[N(0.0), N(0.0), N(1.0)])]),
+        ],
+    )
+    for lenient in (false, true)
+        try
+            In.parse_structured(tree; source = "w.json", lenient)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    In.parse_structured(N(["geometry"], [N(N[atom("H", -0.7), atom("H", 0.7)])]); source = "w.json")
+    # Structured input from a `Dict`: every value kind, through `parse_dict` in both modes and
+    # `node` with and without a source; and each `node` error rendered.
+    h2 = Any[Dict{String, Any}("symbol" => "H", "position" => Any[0.0, 0, Int32(-1)]), Dict("symbol" => "H", "x" => 0.0f0, "y" => 0.0, "z" => 0.7)]
+    d = Dict{String, Any}(
+        "title" => SubString("xw", 2), "charge" => Int8(0), "zora" => false, "unit" => "bohr", "f12_model" => nothing,
+        "aux" => missing, "hubbard" => Dict("O" => 4.0), "geometry" => h2,
+    )
+    for lenient in (false, true)
+        try
+            parse_dict(d; source = "w.yaml", lenient)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    parse_dict(Dict{String, Any}("unit" => "bohr", "geometry" => h2); source = "w.yaml")
+    In.node(d)
+    In.node(d; source = "w.yaml")
+    # Every concrete dictionary and vector type the reader tells apart, and each scalar type.
+    In.node(
+        Dict{String, Any}(
+            "n" => nothing, "m" => missing, "b" => true, "i8" => Int8(1), "i16" => Int16(1), "i32" => Int32(1),
+            "u8" => UInt8(1), "u16" => UInt16(1), "u32" => UInt32(1), "u64" => UInt64(1), "i128" => Int128(1),
+            "u128" => UInt128(1), "big" => big(1), "f16" => Float16(1), "f32" => 1.0f0, "ss" => SubString("xy", 2),
+            "vf" => [1.0], "vi" => [1], "vs" => ["a"], "vb" => [true], "vvf" => [[1.0]], "vva" => Vector{Any}[[1]],
+            "vd" => [Dict{String, Any}("k" => 1)], "vda" => [Dict{Any, Any}("k" => 1)],
+            "df" => Dict("k" => 1.0), "di" => Dict("k" => 1), "ds" => Dict("k" => "v"), "db" => Dict("k" => true),
+            "dia" => Dict{Any, Any}(SubString("kk", 1, 1) => 1), "id" => IdDict{Any, Any}("k" => 1),
+        ),
+    )
+    for bad in (
+            Dict{Any, Any}(1 => 2), Dict("a" => Dict(:k => 1)), Dict("a" => 'c'), Dict("a" => Int128(2)^70),
+            IdDict{Any, Any}("a" => 1, SubString("ab", 1, 1) => 2), Dict("a" => Dict(:k => 1.0)),
+            Dict("a" => Dict(:k => "v")), Dict("a" => Dict{Symbol, Any}(:k => 1)), Dict{Any, Any}(true => 1),
+            Dict{Any, Any}(1.5 => 1), Dict{Any, Any}('c' => 1), Dict{Any, Any}((1, 2) => 1), Dict{Any, Any}(SubString("ab", 1, 1) => 1, "a" => 2),
+            Dict("a" => big"1.5"), Dict("a" => (1, 2)), Dict("a" => Dict("k" => [1.0])), Dict("a" => view([1, 2], 1:1)),
+            Dict("a" => Dict("k" => 1)), Dict{String, Any}("a" => UInt64(2)^63), Dict{String, Any}("a" => big(2)^70),
+            Dict{String, Any}("a" => Any[UInt128(2)^70]), Dict("a" => Dict{Any, Any}(:k => 1)),
+        )
+        try
+            In.node(bad)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    # Input files by extension: `.inp`, JSON, a YAML path (refused) and the molecule files, a multi-frame xyz in both
+    # modes, an xyz frame of no atoms in both modes, a directory, and the format lookup on a
+    # `SubString`.
+    dir = mktempdir()
+    files = (
+        "w.inp" => "geometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\n",
+        "w.json" => json_text,
+        "w.yaml" => "unit: bohr\n",
+        "w.xyz" => "2\nh2\nH 0 0 0\nH 0 0 0.74\n",
+        "f.xyz" => "1\na\nH 0 0 0\n1\nb\nH 0 0 1\n",
+        "e.xyz" => "0\nempty\n",
+        "w.pdb" => "ATOM      1  H   HOH A   1       0.000   0.000   0.000  1.00  0.00           H\n",
+        "w.cif" => "data_w\nloop_\n_atom_site_type_symbol\n_atom_site_Cartn_x\n_atom_site_Cartn_y\n_atom_site_Cartn_z\nH 0 0 0\n",
+    )
+    for (name, text) in files
+        path = joinpath(dir, name)
+        write(path, text)
+        for lenient in (false, true)
+            try
+                parse_input(path; lenient)
+            catch e
+                e isa InputError || rethrow()
+                showerror(io, e)
+            end
+        end
+        name in ("f.xyz", "e.xyz", "w.yaml") || parse_input(path)
+    end
+    # A directory, which is rejected before it is read.
+    sub = mkpath(joinpath(dir, "d.xyz"))
+    for path in (sub, joinpath(dir, "d.xyz", "")), lenient in (false, true)
+        try
+            parse_input(path; lenient)
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
+    end
+    In.input_format(SubString("xw.JSON", 2))
+    rm(dir; recursive = true)
+    # The shell geometry helpers, each of the seven basis types built in Float64 and Float32, the AO
+    # ranges, and the shell pairs iterated, counted and typed.
+    B = QuantumEngine.Basis
+    for T in (Float64, Float32)
+        B.ncart(2)
+        B.cartesian_component(3, 5)
+        B.primitive_norm(T(0.8), 1, 1, 0)
+        e, c = T[3.425250914, 0.6239137298], T[0.1543289673, 0.5353281423]
+        B.contraction_renorm(e, c, 1)
+        p = B.Primitive(T(0.8), T(0.5))
+        sp = B.ShellSpec(1, [p], 3)
+        ch = B.ECPChannel(0, [1], T[1.5], T[-2.0])
+        B.ElementBasis("Na", [sp], B.ECPPotential("Na", 10, 0, [ch]))
+        r = SVector{3, T}(0, 0, 0)
+        shells = [B.Shell(r, 1, 0, e, c, 0), B.Shell(r, 1, 1, e, c, 1)]
+        bs = B.BasisSet(shells, 4, "w")
+        foreach(B.ao_range, bs.shells)
+        pairs = B.shell_pairs(bs)
+        length(pairs)
+        eltype(pairs)
+        foreach(identity, pairs)
+    end
+    # The `.gbs` reader on an `IOBuffer` (a file with S, SP and D shells and an ECP section) and on a
+    # temporary file, through the default and the `source` keyword; then one input of each reader
+    # error, rendered.
+    gbs = "****\n! c\nH 0\nS 2 1.00\n 0.34D+01 0.15D+00\n 0.62 0.53\n****\nNA 0\nS 1 1.00\n 0.5 1.0\n" *
+        "SP 1 1.00\n 0.5 0.3 0.7\nD 1 1.00\n 0.8 1.0\n****\nNA 0\nNA-ECP 1 10\np potential\n1\n" *
+        "1 175.5 -10.0\ns-p potential\n1\n0 243.4 3.0\n"
+    B.parse_gbs(IOBuffer(gbs))
+    B.parse_gbs(IOBuffer(gbs); source = "w.gbs")
+    gdir = mktempdir()
+    gpath = joinpath(gdir, "w.gbs")
+    write(gpath, gbs)
+    B.read_element_basis(gpath, "Na")
+    # A basis block left open at EOF, with `d` exponent markers.
+    B.parse_gbs(IOBuffer("C 0\nS 1 1.00\n 0.5d+00 0.1d+01\nSP 1 1.00\n 0.5 0.3 0.7\n"); source = "w.gbs")
+    ecp_head = "NA 0\nNA-ECP 1 10\n"
+    for bad in (
+            "Xx 0\n", "H 0\nQ 1\n", "H 0\nS\n", "H 0\nS x\n", "H 0\nS 1 1.2\n", "H 0\nS 1\n 1.0\n",
+            "H 0\nS 1\n x 1\n", "H 0\nS 2\n 1 1\n****\n", "H 0\nS 1\n -1 1\n", "H 0\nS 1\n 1 NaN\n",
+            "C 0\nSP 1\n 1 1 Inf\n", "H 0\nS 1\n 1 0\n****\n", "S 3 1.00\n", "C 0\n****\n", "C 0\n",
+            "C 0\nS 1\n 1 1\nN 0\n", "C 0\nS 1\n 1 1\n****\nC 0\nS 1\n 1 1\n****\n", "C 0\nP 2\n 1 1\n",
+            "NA 0\nMG-ECP 1 10\n", "NA 0\nNA-ECP 7 10\n", ecp_head * "x\n", ecp_head * "p potential\nx\n",
+            ecp_head * "p potential\n1\n1 1\n", ecp_head * "p potential\n1\n1.5 1 1\n",
+            ecp_head * "p potential\n1\n1 x 1\n", ecp_head * "p potential\n2\n1 1 1\n****\n",
+            ecp_head * "p potential\n2\n1 1 1\n", ecp_head * "p potential\n1\n1 1 1\n****\n",
+            ecp_head * "p potential\n1\n1 1 1\n", ecp_head * "p potential\n", ecp_head * "p potential\n1\n1 1 1\n" * ecp_head,
+            "C 0\nSP 1\n 1 1\n", "H 0\nS 1\n 1e300 1\n", "H 0\nS 1\n 1 1e200\n", "NA 0\nNA-ECP 1 12\n",
+            ecp_head * "p potential\n1\n1 NaN 1\n", ecp_head * "p potential\n1\n1 -2 1\n",
+            ecp_head * "p potential\n1\n1 1 Inf\n", ecp_head * "p potential\n1\n-1 1 1\n",
+        )
+        try
+            B.parse_gbs(IOBuffer(bad); source = "w.gbs")
+        catch e
+            e isa BasisError || rethrow()
+            showerror(io, e)
+        end
+    end
+    try
+        B.read_element_basis(gpath, "Xe")
+    catch e
+        e isa BasisError || rethrow()
+        showerror(io, e)
+    end
+    # The ECP JSON reader on an `IOBuffer`, through the default and the `source` keyword, and on a
+    # temporary file; then one input of each reader error, rendered.
+    ecp = """[{"symbol": "br", "z_core": 28, "l_max": 1, "projectors": [
+    {"l": 0, "primitives": [{"n": 2, "alpha": 2.85, "coeff": 14}]},
+    {"l": 1, "primitives": [{"n": 2, "alpha": 1e400, "coeff": 8.6}]}]}]"""
+    QuantumEngine.IO.parse_json_value(ecp)
+    QuantumEngine.IO.parse_json_value(SubString(ecp, 1))
+    B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")))
+    B.parse_ecp_json(IOBuffer(replace(ecp, "1e400" => "2.15")); source = "w.json")
+    jpath = joinpath(gdir, "w.json")
+    write(jpath, replace(ecp, "1e400" => "2.15"))
+    B.read_ecp_json(jpath)
+    for bad in (
+            ecp, "{}", "[{", "[3]", "[{\"symbol\": \"Br\", \"symbol\": 1}]", "[{\"zcore\": 1}]", "[{}]",
+            replace(ecp, "\"br\"" => "\"Xx\""), replace(ecp, "\"br\"" => "true"), replace(ecp, "28" => "-1"), replace(ecp, "28" => "36"), replace(ecp, "\"n\": 2" => "\"n\": -1"; count = 1),
+            replace(ecp, "28" => "99999999999999999999"), replace(ecp, "28" => "null"),
+            replace(ecp, "\"l\": 1" => "\"l\": 5"), replace(ecp, "\"alpha\": 2.85" => "\"alpha\": \"x\""), replace(ecp, "\"alpha\": 2.85" => "\"alpha\": -1.5"),
+            replace(ecp, "[{\"l\"" => "{\"l\""; count = 1), "[" * ecp[2:(end - 1)] * ", " * ecp[2:(end - 1)] * "]",
+        )
+        try
+            B.parse_ecp_json(IOBuffer(bad); source = "w.json")
+        catch e
+            e isa BasisError || rethrow()
+            showerror(io, e)
+        end
+    end
+    # The basis names on `String` and `SubString{String}` names, the search path through its default
+    # and its keyword call, and the file lookup: found, not found and with a path separator, rendered.
+    for name in ("6-31G**", SubString(" def2-SVP-JKFIT ", 2))
+        B.normalize_basis_name(name)
+        B.candidate_stems(name)
+        B.stem_variants(name)
+    end
+    B.basis_search_paths()
+    B.basis_search_paths(env = Dict("QUANTUM_ENGINE_BASIS_DIR" => gdir), exe_dir = gdir)
+    B.locate_basis_file("W"; paths = [gdir])
+    for name in ("absent-basis", "../w")
+        try
+            B.locate_basis_file(name)
+        catch e
+            e isa BasisError || rethrow()
+            showerror(io, e)
+        end
+    end
+    # The molecular basis of water in 6-31g, in Float64 through the default method and its keyword
+    # call and in Float32, with and without a logger, and with the note for the oracle's placeholder
+    # name; then one input of each build error, rendered.
+    data = [joinpath(pkgdir(QuantumEngine), "data", "basis_sets")]
+    water = Molecule([Atom("O", [0.0, 0.0, 0.22]), Atom("H", [0.0, 1.43, -0.89]), Atom("H", [0.0, -1.43, -0.89])])
+    lg = QuantumEngine.IO.Logger(io, devnull)
+    build_basis(water, "6-31g")
+    build_basis(water, "6-31g"; paths = data, logger = lg)
+    build_basis(water, SubString(" def2-SVP-JKFIT", 2); paths = data, logger = lg)
+    build_basis(water, "6-31g", Float32; paths = data)
+    build_basis(water, "6-31g", Float32; paths = data, logger = lg)
+    write(joinpath(gdir, "big.gbs"), "H 0\nS 1 1.00\n 1e39 1.0\n****\n")
+    write(joinpath(gdir, "cbig.gbs"), "H 0\nS 2 1.00\n 1.0 1e20\n 2.0 1e20\n****\n")
+    h = Molecule([Atom("H", [0.0, 0.0, 0.0])])
+    for (mol, name, T, paths) in (
+            (Molecule([Atom("Xe", [0.0, 0.0, 0.0])]), "6-31g", Float64, data),
+            (Molecule([Atom("Ag", [0.0, 0.0, 0.0])]), "def2-universal-jkfit", Float64, data),
+            (h, "big", Float32, [gdir]), (h, "cbig", Float32, [gdir]),
+        )
+        try
+            build_basis(mol, name, T; paths)
+        catch e
+            e isa BasisError || rethrow()
+            showerror(io, e)
+        end
+    end
+    rm(gdir; recursive = true)
+    # The Boys function in Float64 and Float32, below and above BOYS_T_LARGE; then one input of each
+    # error, including the method for other number types.
+    for t in (2.5, 40.0)
+        boys!(zeros(17), 16, t)
+        boys!(zeros(Float32, 17), 16, Float32(t))
+        boys(16, t)
+        boys(16, Float32(t))
+    end
+    for (F, n, t) in ((zeros(30), 23, 1.0), (zeros(3), -1, 1.0), (zeros(3), 2, -1.0), (zeros(4), 8, 1.0))
+        try
+            boys!(F, n, t)
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        end
+    end
+    for (F, t) in ((zeros(BigFloat, 3), big(1.0)), (zeros(3), 1.0f0))
+        try
+            boys!(F, 2, t)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
+    # erf and erfc of `Integrals.Special` in Float64 and Float32, in each interval of each, and NaN.
+    for x in (0.25, -0.25, 1.5, -1.5, 5.0, -5.0, 7.0, 30.0, -30.0, NaN)
+        QuantumEngine.Integrals.Special.erf(x)
+        QuantumEngine.Integrals.Special.erfc(x)
+        QuantumEngine.Integrals.Special.erf(Float32(x))
+        QuantumEngine.Integrals.Special.erfc(Float32(x))
+    end
+    # The Hermite coefficients in Float64 and Float32 with the default and an explicit E00, and
+    # their two errors; then the shell-pair data of water in 6-31g in Float64 and Float32 at both
+    # derivative orders, and its two errors.
+    Integrals = QuantumEngine.Integrals
+    # The Float64 integral thresholds through the call without a type parameter.
+    Integrals.IntegralThresholds()
+    Integrals.IntegralThresholds(; density = 0.0)
+    for T in (Float64, Float32)
+        E = zeros(T, 4, 3, 6)
+        Integrals.hermite_E!(E, 3, 2, T(0.5), T(1.2), T(0.7))
+        Integrals.hermite_E!(E, 3, 2, T(0.5), T(1.2), T(0.7), one(T))
+        for (la, lb) in ((4, 2), (-1, 2))
+            try
+                Integrals.hermite_E!(E, la, lb, T(0.5), T(1.2), T(0.7))
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        bs = build_basis(water, "6-31g", T; paths = data)
+        Integrals.ShellPairData(bs)
+        Integrals.ShellPairData(bs; deriv_order = 1)
+        z = SVector{3, T}(0, 0, 0)
+        h = QuantumEngine.Basis.BasisSet([QuantumEngine.Basis.Shell(z, 1, 6, T[1], T[1], 0)], 28, "h")
+        for (b, d) in ((bs, 2), (h, 0))
+            try
+                Integrals.ShellPairData(b; deriv_order = d)
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        Integrals.pair_index(3, 2)
+        # The Hermite Coulomb table with the default and an explicit Boys function, its index and
+        # length, and its four errors.
+        PC = SVector{3, T}(0.3, -0.5, 1.1)
+        R = zeros(T, Integrals.hermite_R_length(8))
+        F = zeros(T, 9)
+        Integrals.hermite_R!(R, F, 8, T(0.8), PC)
+        Integrals.hermite_R!(R, F, 8, T(0.8), PC, Integrals.boys!)
+        Integrals.hermite_index(2, 1, 0)
+        for (Rs, Fs, L) in ((R, F, 23), (R, F, -1), (zeros(T, 4), F, 8), (R, zeros(T, 4), 8))
+            try
+                Integrals.hermite_R!(Rs, Fs, L, T(0.8), PC)
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The one-electron workspace through its default and its keyword call, the workspace
+        # forms and the allocating forms of the overlap, kinetic and nuclear-attraction matrices,
+        # the core Hamiltonian, and their two errors.
+        ws = Integrals.OneElectronWorkspace(bs)
+        Integrals.OneElectronWorkspace(bs; boys = Integrals.boys!)
+        M = zeros(T, bs.nao, bs.nao)
+        Integrals.overlap!(M, bs, ws)
+        Integrals.kinetic!(M, bs, ws)
+        Integrals.nuclear_attraction!(M, bs, water, ws)
+        Integrals.overlap(bs)
+        Integrals.kinetic(bs)
+        Integrals.nuclear_attraction(bs, water)
+        Integrals.core_hamiltonian(bs, water)
+        for f in (() -> Integrals.OneElectronWorkspace(h), () -> Integrals.overlap!(zeros(T, 2, 2), bs, ws))
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The dipole with its default and an explicit origin, the angular momentum, and the ESP
+        # matrix with its default and an explicit Boys function.
+        o = SVector{3, T}(0.1, -0.2, 0.3)
+        Integrals.dipole(bs)
+        Integrals.dipole(bs; origin = o)
+        Integrals.angular_momentum(bs; origin = o)
+        Integrals.esp_matrix(bs, o)
+        Integrals.esp_matrix(bs, o; boys = Integrals.boys!)
+        # The integral thresholds through the positional and keyword calls, the ERI engine through its
+        # default and keyword calls, the shell-quartet ERIs for (pp|pp) and (dd|dd), the Schwarz
+        # bounds, and the three ERI errors.
+        Integrals.IntegralThresholds{T}()
+        Integrals.IntegralThresholds{T}(; schwarz = 1.0e-10)
+        Integrals.IntegralThresholds{T}(1.0e-12, 1.0e-12, 1.0e-15, 1.0e-18, 45)
+        eng = Integrals.MDEngine(bs)
+        Integrals.MDEngine(bs; thresholds = Integrals.IntegralThresholds{T}(), boys = Integrals.boys!, deriv_order = 1)
+        Integrals.schwarz_bounds(eng)
+        ews = Integrals.ERIWorkspace(4, T)
+        ip = findfirst(s -> s.l == 1, bs.shells)::Int
+        Integrals.eri_shell_quartet!(zeros(T, 3, 3, 3, 3), ews, eng, ip, ip, ip, ip)
+        bsd = build_basis(water, "6-31g*", T; paths = data)
+        engd = Integrals.MDEngine(bsd)
+        id = findfirst(s -> s.l == 2, bsd.shells)::Int
+        Integrals.eri_shell_quartet!(zeros(T, 6, 6, 6, 6), engd.workspaces[1], engd, id, id, id, id)
+        for f in (
+                () -> Integrals.eri_shell_quartet!(zeros(T, 1, 1, 1, 1), ews, eng, ip, ip, ip, ip),
+                () -> Integrals.ERIWorkspace(-1, T), () -> Integrals.IntegralThresholds{T}(; schwarz = -1),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The J/K workspace; `jk!` with one and two densities and without K, `coulomb!` and
+        # `exchange!`; and their errors: another engine, a density of the wrong size and three
+        # densities.
+        jws = Integrals.JKWorkspace(eng)
+        n = bs.nao
+        P = Matrix{T}(undef, n, n)
+        for j in 1:n, i in 1:n
+            P[i, j] = T(1) / (i + j)
+        end
+        J, K, J2, K2 = zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n)
+        Integrals.jk!((J,), (K,), jws, eng, (P,))
+        Integrals.jk!((J,), (K,), jws, eng, (P,); want_K = false)
+        Integrals.jk!((J, J2), (K, K2), jws, eng, (P, P))
+        Integrals.coulomb!(J, jws, eng, P)
+        Integrals.exchange!(K, jws, eng, P)
+        for f in (
+                () -> Integrals.jk!((J,), (K,), jws, engd, (P,)), () -> Integrals.coulomb!(J, jws, engd, P),
+                () -> Integrals.exchange!(K, jws, engd, P), () -> Integrals.jk!((J,), (K,), jws, eng, (K2[1:2, 1:2],)),
+                () -> Integrals.jk!((J, J, J), (K, K, K), jws, eng, (P, P, P)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The threaded J/K and one-electron workspaces on two workers, when the process has two
+        # default threads (`check.jl` requires them): `jk!` with one and two densities and without
+        # K, `coulomb!`, `exchange!`, the one-electron matrices and `close`; the serial `close`;
+        # and the constructors' errors.
+        if Threads.nthreads(:default) >= 2
+            tws = Integrals.JKWorkspace(eng; nworkers = 2)
+            Integrals.jk!((J,), (K,), tws, eng, (P,))
+            Integrals.jk!((J,), (K,), tws, eng, (P,); want_K = false)
+            Integrals.jk!((J, J2), (K, K2), tws, eng, (P, P))
+            Integrals.coulomb!(J, tws, eng, P)
+            Integrals.exchange!(K, tws, eng, P)
+            close(tws)
+            tow = Integrals.OneElectronWorkspace(bs; nworkers = 2)
+            Integrals.overlap!(M, bs, tow)
+            Integrals.kinetic!(M, bs, tow)
+            Integrals.nuclear_attraction!(M, bs, water, tow)
+            close(tow)
+        end
+        close(jws)
+        close(ws)
+        for f in (
+                () -> Integrals.JKWorkspace(eng; nworkers = 0), () -> Integrals.JKWorkspace(eng; nworkers = 2, memory_limit_bytes = 1),
+                () -> Integrals.JKWorkspace(eng; nworkers = 10^6), () -> Integrals.OneElectronWorkspace(bs; nworkers = 0),
+                () -> Integrals.OneElectronWorkspace(bs; nworkers = 2, memory_limit_bytes = 1),
+                () -> Integrals.OneElectronWorkspace(bs; nworkers = 10^6),
+            )
+            try
+                f()
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        # The packed ERI store; its `jk!` with one and two densities and without K; and its errors:
+        # the memory limit, a density of the wrong size and three densities.
+        store = Integrals.PackedERI(eng; memory_limit_bytes = 10^7)
+        Integrals.jk!((J,), (K,), store, (P,))
+        Integrals.jk!((J,), (K,), store, (P,); want_K = false)
+        Integrals.jk!((J, J2), (K, K2), store, (P, P))
+        for f in (
+                () -> Integrals.PackedERI(eng; memory_limit_bytes = 10), () -> Integrals.jk!((J,), (K,), store, (K2[1:2, 1:2],)),
+                () -> Integrals.jk!((J, J, J), (K, K, K), store, (P, P, P)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # Density fitting: the metric with its default and an explicit Boys function, the
+        # three-center integrals, the in-core and the direct context through the default and the
+        # keyword calls with their J, K and `close`; the threaded direct and in-core contexts on two
+        # workers, when the process has two default threads; and the errors: the array type, the
+        # worker and orbital counts, an orbital matrix too wide, a density of the wrong size, a
+        # three-center workspace too small, and (Float32) a metric too ill-conditioned.
+        orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+        aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+        Integrals.two_center(aux)
+        Integrals.two_center(aux; boys = Integrals.boys!)
+        np = n * (n + 1) ÷ 2
+        Integrals.three_center!(zeros(T, np, aux.nao), Integrals.ERIWorkspace(eng, aux), eng, aux)
+        Cocc = P[:, 1:3]
+        ric = Integrals.RIContext(bs, aux)
+        rid = Integrals.RIContext(
+            bs, aux; memory_limit_bytes = 0, max_occupied = 4, array_type = Array, boys = Integrals.boys!,
+            deriv_order = 0, nworkers = 1,
+        )
+        for ctx in (ric, rid)
+            Integrals.ri_coulomb!(J, ctx, P)
+            Integrals.ri_exchange!(K, ctx, Cocc)
+        end
+        if Threads.nthreads(:default) >= 2
+            rit = Integrals.RIContext(bs, aux; memory_limit_bytes = 0, nworkers = 2)
+            Integrals.ri_coulomb!(J, rit, P)
+            Integrals.ri_exchange!(K, rit, Cocc)
+            close(rit)
+            close(Integrals.RIContext(bs, aux; nworkers = 2))
+        end
+        for f in (
+                () -> Integrals.RIContext(bs, aux; array_type = BitArray), () -> Integrals.RIContext(bs, aux; nworkers = 0),
+                () -> Integrals.RIContext(bs, aux; max_occupied = -1), () -> Integrals.ri_exchange!(K, rid, P),
+                () -> Integrals.ri_coulomb!(J, ric, K2[1:2, 1:2]), () -> Integrals.ri_exchange!(K, ric, K2[1:2, 1:2]),
+                () -> Integrals.three_center!(zeros(T, np, aux.nao), Integrals.ERIWorkspace(1, T), eng, aux),
+                () -> T === Float32 && Integrals.RIContext(bs, build_basis(water, "def2-universal-jkfit", T; paths = data)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch, NotImplemented} || rethrow()
+            end
+        end
+        # The MO transforms: (ia|jb) and (ij|ab) on the engine, the density-fitted MO tensor on the
+        # in-core and the direct context, and the error of a coefficient matrix without nao rows.
+        Cvir = P[:, 4:5]
+        Integrals.mo_eri_ovov(eng, Cocc, Cvir)
+        Integrals.mo_eri_oovv(eng, Cocc, Cvir)
+        Integrals.ri_mo_tensor(ric, Cocc, Cvir)
+        Integrals.ri_mo_tensor(rid, Cocc, Cvir)
+        for f in (
+                () -> Integrals.mo_eri_ovov(eng, Cocc[1:2, :], Cvir), () -> Integrals.mo_eri_oovv(eng, Cocc, Cvir[1:2, :]),
+                () -> Integrals.ri_mo_tensor(ric, Cocc[1:2, :], Cvir), () -> Integrals.ri_mo_tensor(ric, Cocc, Cvir[1:2, :]),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The first derivatives: the one-electron gradients on a serial and, with two default threads, a
+        # threaded workspace, with and without the operator term; the ERI gradient workspace and its
+        # contraction with one and two densities; the RI gradients; and their errors: an engine and a
+        # context of derivative order 0, an atom outside the molecule, another engine, and a G, a Γ and
+        # a Γ2 of the wrong size.
+        nd = bsd.nao
+        wsd = Integrals.OneElectronWorkspace(bsd)
+        dX = (zeros(T, nd, nd), zeros(T, nd, nd), zeros(T, nd, nd))
+        Integrals.overlap_gradient!(dX, bsd, 1, wsd)
+        Integrals.kinetic_gradient!(dX, bsd, 2, wsd)
+        Integrals.nuclear_attraction_gradient!(dX, bsd, water, 1, wsd)
+        Integrals.nuclear_attraction_gradient!(dX, bsd, water, 2, wsd; include_operator_derivative = false)
+        if Threads.nthreads(:default) >= 2
+            wst = Integrals.OneElectronWorkspace(bsd; nworkers = 2)
+            Integrals.overlap_gradient!(dX, bsd, 1, wst)
+            Integrals.kinetic_gradient!(dX, bsd, 1, wst)
+            Integrals.nuclear_attraction_gradient!(dX, bsd, water, 1, wst)
+            close(wst)
+        end
+        engg = Integrals.MDEngine(bsd; deriv_order = 1)
+        gws = Integrals.ERIGradientWorkspace(engg)
+        G = zeros(T, 3, 3)
+        Pd = fill(T(0.01), nd, nd)
+        Integrals.eri_gradient_contract!(G, gws, engg, (Pd,); exx = 0.25)
+        Integrals.eri_gradient_contract!(G, gws, engg, (Pd, Pd); exx = 1)
+        rig = Integrals.RIContext(bs, aux; deriv_order = 1)
+        Integrals.ri_three_center_gradient!(G, rig, fill(T(0.01), np, aux.nao))
+        Integrals.ri_two_center_gradient!(G, rig, fill(T(0.01), aux.nao, aux.nao))
+        for f in (
+                () -> Integrals.ERIGradientWorkspace(eng), () -> Integrals.ri_two_center_gradient!(G, ric, zeros(T, 1, 1)),
+                () -> Integrals.nuclear_attraction_gradient!(dX, bsd, water, 4, wsd), () -> Integrals.overlap_gradient!(dX, bsd, 0, wsd),
+                () -> Integrals.eri_gradient_contract!(G, gws, engd, (Pd,); exx = 0),
+                () -> Integrals.eri_gradient_contract!(zeros(T, 1, 3), gws, engg, (Pd,); exx = 0),
+                () -> Integrals.ri_three_center_gradient!(G, rig, zeros(T, 1, 1)), () -> Integrals.ri_two_center_gradient!(G, rig, zeros(T, 1, 1)),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
+        # The second derivatives in Float64: the hessian workspace and its three forms, the nuclear one
+        # on one atom and across two (in both orders), with and without the operator term; the
+        # convenience forms; their errors; and the shell-quartet ERIs of an engine whose basis set has
+        # centers that are second-order Taylor numbers in the coordinates of atoms 1 and 2.
+        if T === Float64
+            hw = Integrals.HessianWorkspace(bsd)
+            d2 = ntuple(_ -> zeros(T, nd, nd), 9)
+            Integrals.overlap_hessian!(d2, bsd, 1, 2, hw)
+            Integrals.kinetic_hessian!(d2, bsd, 2, 2, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 1, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 2, hw)
+            Integrals.nuclear_attraction_hessian!(d2, bsd, water, 3, 1, hw; include_operator_derivative = false)
+            Integrals.overlap_hessian(bs, 1, 2)
+            Integrals.kinetic_hessian(bs, 1, 1)
+            Integrals.nuclear_attraction_hessian(bs, water, 2, 3)
+            Integrals.nuclear_attraction_hessian(bs, water, 2, 2; include_operator_derivative = false)
+            for f in (
+                    () -> Integrals.overlap_hessian!(d2, bsd, 0, 1, hw), () -> Integrals.kinetic_hessian!(d2, bs, 1, 1, hw),
+                    () -> Integrals.nuclear_attraction_hessian!(d2, bsd, water, 1, 4, hw),
+                    () -> Integrals.boys!(zeros(Taylor{1, 2, 1, T, 3}, 1), 22, Taylor{1, 2, 1, T, 3}((T(1), T(1), T(0)))),
+                )
+                try
+                    f()
+                catch e
+                    e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                end
+            end
+            S6 = Taylor{6, 2, 63, T, 28}
+            seed(x, a, k) = S6(ntuple(j -> j == 1 ? x : (a <= 2 && j == 1 + 3(a - 1) + k ? one(T) : zero(T)), 28))
+            tshells = [
+                QuantumEngine.Basis.Shell{S6}(
+                    SVector{3, S6}(ntuple(k -> seed(s.center[k], s.atom, k), 3)), s.atom, s.l, S6.(s.exponents),
+                    S6.(s.coefficients), s.ao_offset
+                ) for s in bs.shells
+            ]
+            eng6 = Integrals.MDEngine(QuantumEngine.Basis.BasisSet(tshells, bs.nao, bs.name))
+            Integrals.eri_shell_quartet!(zeros(S6, 3, 1, 3, 1), eng6.workspaces[1], eng6, 3, 1, 3, 1)
+            Integrals.eri_shell_quartet!(zeros(S6, 1, 1, 1, 1), eng6.workspaces[1], eng6, 1, 6, 2, 8)
+        end
+        close(rig)
+        close(ric)
+        close(rid)
+    end
+    return take!(io)
+end

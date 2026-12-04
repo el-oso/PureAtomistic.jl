@@ -24,7 +24,8 @@
 # PureXC/test/) that cover it. An entry runs only the items of those files that `expect` names: each
 # `@testitem` whose name matches it or that holds a `@testset` whose name matches it, leaving out
 # the items tagged `:exhaustive` or `:juliac`, which the suite runs only on request. The names reach
-# test/runtests.jl as `PUREXC_TEST_FILES` and `PUREXC_TEST_ITEMS`; the control runs the union of
+# test/runtests.jl as `PUREXC_TEST_FILES` and `PUREXC_TEST_ITEMS`, with `PUREXC_CHECKS=1` and
+# `PUREXC_SWEEP=1` so that items tagged `:checks` or `:sweep` run too; the control runs the union of
 # the items of the selected entries. Before any run, each selected entry's source file must have a
 # row, and its `expect` must name such an item (or, with `libxc = true`, a `@testset` of the Libxc
 # comparison, whose run follows the items, or replaces them where `expect` names none), so that an
@@ -129,7 +130,12 @@ function run_suite(m, logdir, name, files, items; libxc = false)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         julia = Base.julia_cmd()
-        env = ("PUREXC_TEST_FILES" => join(files, ","), "PUREXC_TEST_ITEMS" => join(items, '\n'))
+        # The suite runs `:checks` and `:sweep` items only when asked; asking for both lets every
+        # named item run, whatever its tag.
+        env = (
+            "PUREXC_TEST_FILES" => join(files, ","), "PUREXC_TEST_ITEMS" => join(items, '\n'),
+            "PUREXC_CHECKS" => "1", "PUREXC_SWEEP" => "1",
+        )
         cmds = isempty(items) ? Cmd[] : [addenv(`$julia --project=$dst -e "using Pkg; Pkg.test()"`, env...)]
         if libxc
             lenv = joinpath(dst, "test", "libxc")
