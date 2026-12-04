@@ -1,0 +1,178 @@
+# PureXC base for the GGA-hybrids and meta-GGA plans Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Land, once and on `purexc-blyp`, the work both new PureXC plans (`2026-12-03-purexc-gga-hybrids.md`, `2026-12-03-purexc-mgga-base.md`) depend on, in the order of coordinator ruling (2) of 2026-12-03: the room-1 specs merged with their amendments; a speed bench that runs on the Linux x86 speed host, gates Float32 cells, has a rustxc arm and one composite convention; PureXC with zero `@strict_exempt`; a composite layer designed for speed and measured alone; and a measured decision on reduced-variable outputs and on PureTaylor's inline limit.
+
+**Architecture:** No new functional. The bench (`PureXC/bench/libxc_speed.jl`) becomes portable (macOS and Linux), is driven on the speed host by a remote script, times a third arm (rustxc, called through Libxc's public C signatures), and gates every cell with the user's speed targets. The composite layer (`PureXC/src/composite.jl`) validates an `XC`'s inputs once per point and forms the weighted sum in one pass. The reduced-variable outputs and the inline limit are prototyped outside the repository; the coordinator rules on the measured table, and an adopted facility lands here (Task 6) so both plans start from it.
+
+**Tech Stack:** Julia 1.13 (the only version run on the AVX-512 speed host: Julia 1.12 miscompiles long straight-line Float32 code there); PureTaylor, StrictMode, TypeContracts; Chairmarks and Libxc.jl (Libxc 7.0.0) in `PureXC/bench/` only; rustxc as a coordinator-built shared library reached by `ccall` through Libxc's public C signatures, in `PureXC/bench/` only; bash and ssh for the remote script.
+
+**Spec and rulings:** the design `docs/superpowers/specs/2026-11-20-xc-functionals-design.md`; the triage `docs/superpowers/plans/2026-12-03-purexc-plans-triage.md` (sections 1, 2.0, 3 and 4); the coordinator's rulings 1–5 of 2026-12-03 on that triage, the user mandates of 2026-12-03 (S5 replaced; speed by design; the speed targets) and the rulings recorded in the PureXC SDD ledger.
+
+**Base:** `purexc-blyp` after its Tasks 7–9 (speed gate, gates, docs). Every task commits to `purexc-blyp`; both new plans branch from the head this plan leaves.
+
+**Out of this plan:** any new functional; the meta-GGA point layer (meta-GGA plan Task 2a); the GGA plan's pt2 field; QuantumEngine.
+
+## Decisions
+
+| # | Question | Default (the coordinator confirms or overrides before the task) | Why |
+|---|---|---|---|
+| D-B1 | Composite reference arm | Ruled (coordinator ruling 1): a composite's Libxc and rustxc arm is its component calls with PureXC's Float64 weights, timed including the weighted sum; `pbe()` changes to it here | one convention for every composite |
+| D-B2 | `b3lyp()`'s reference arm | Keeps the native `hyb_gga_xc_b3lyp` id in both arms (its outputs are the semilocal part, as PureXC's, and one native call is the harder reference). Alternative: component calls under D-B1. **For the coordinator**: ruling 1 says "everywhere" and names `pbe()`, the meta-GGA and double-hybrid composites, not `b3lyp()` | ruling 1's literal scope is unclear for a composite that has a native id |
+| D-B3 | Gate of the composite-layer cell (Task 4) | The (1, 0)-weighted pair of a functional with itself is a timed cell gated by the speed targets against that functional's own Libxc and rustxc arms, so the layer's cost must fit inside the functional's margin. Alternative: reported only, with no change allowed to raise it | the triage asks that the layer become "its own gated number"; the gate's reference is not stated |
+| D-B4 | Where an adopted reduced-variable facility or inline-limit change lands | Task 6 of this plan, on the base, so the GGA plan's P86 (D13) and the meta-GGA plan's Task 2a both start from it. Alternative: meta-GGA Task 2a builds it and P86 uses its own exact-replication map | P86 runs in parallel with meta-GGA Task 2a; a facility built on one branch reaches the other only at the merge |
+| D-R1 | Reduced-variable outputs | **Decided by measurement (Task 5)**; the coordinator rules on the table | ruling (2) |
+| D-R2 | PureTaylor `_INLINE_MAX` (21 at ddcd174, `PureTaylor/src/loops.jl`) | **Decided by measurement (Task 5)**; the coordinator rules on the table | ruling (2) |
+
+## Global Constraints
+
+- **Two rooms.**
+  - Implementers and reviewers are in room 2. Dispatch with `PureXC/specs/prompts/implementer.md` and `reviewer.md`. Room 1 owns the spec amendments of Task 1.
+  - No one opens Libxc's C or Maple source, any file under the package directories of `Libxc` or `Libxc_jll`, any page showing Libxc source, or any rustxc source (boleklolek/rustxc or any `rustxc` checkout). Libxc is reached only through `Libxc.Functional`, `Libxc.evaluate`, `Libxc.evaluate!`. rustxc is reached only through the C entry points of Libxc's public interface on the library the coordinator built; the coordinator supplies those declarations (names, argument and return types) in the brief, so the implementer opens no Libxc or rustxc file to obtain them.
+  - Libxc.jl appears only in `PureXC/test/libxc/` and `PureXC/bench/`; rustxc only in `PureXC/bench/`, by a library path from the environment, never as a dependency.
+  - A question a spec leaves open goes to the coordinator and from there to room 1, never answered from Libxc or rustxc.
+- **Dependencies.** No Python in any form. No `_jll` or `Artifacts.toml` in the core closure. PureXC `[deps]` stay PureTaylor, StrictMode, TypeContracts; PureTaylor gains none. The bench environment gains no package beyond what it has (Libxc.jl, Chairmarks and their closure); a new one is a stop.
+- **StrictMode (user, 2026-11-28).** After Task 3, zero `@strict_exempt` in PureXC; the module ends with `@strict_policy (:typestable, :noboxing)` then `@strict_policy :noalloc only = r"!$"`. A finding is fixed, never exempted.
+- **Accuracy.** No accuracy test of the base changes its oracle, bound or assertion (S2). A change to the composite layer or the driver keeps every output of every shipped functional and composite within its existing bound; where the change alters rounding (Task 4's one-pass sum), each `==` test of a composite is either still exact by construction or is shown to be a kind (b) comparison already; a `==` that the new rounding breaks is a finding to fix in the form, not to loosen.
+- **Speed targets (user, 2026-12-03).** Every timed cell: speed-up ≥ 2.0 against Libxc and ≥ 1.05 against rustxc, both gates (a cell below either is a stop in its task); 2.0 against rustxc is the goal, reported per cell. "Meets the speed targets" below means exactly this, on the cell's minimum speed-up over the kept interleaved rounds, on both machines.
+- **Speed measurement.** Interleaved rounds (the arm order alternates; a discarded round is re-run in its own order), one thread per child, on the Linux x86 speed host (clock lock verified before and after each window) and on the Mac (which drifts run over run: only interleaved rounds count). Bench windows on one machine are serialized through the coordinator. A Float32 cell is gated like a Float64 cell; its reference is the reference library's Float64 time on the same points.
+- **Speed by design (user mandate, stated early and repeated 2026-12-03).** Speed is part of the algorithm, not a later task. Every task that adds or changes computing code: (1) states, before coding, the evaluation form it chooses for speed (operation count, shared subexpressions, branch-free hot paths, what the composite or caller layer adds per point) and the reference cells it must beat; (2) measures those cells (interleaved, against Libxc and rustxc) before it commits; (3) commits only when every one of its cells meets the speed targets, with the table in the commit body. A cell below a target is a stop in that task. Every change to shared hot code (`composite.jl`, `driver.jl`, `array.jl`, `validate.jl`, `thresholds.jl`, PureTaylor) carries an interleaved A/B of all existing cells against the task's base; a cell slower than at the base is a stop.
+- **Standing rulings S1–S6** (coordinator, 2026-12-02; S5 replaced by the user mandate of 2026-12-03), binding every task and fix round; apply instead of stopping and record each use in the report:
+  - S1. A locator mismatch (file placement, a renamed constant or table, a symbol that moved) is not a stop. Follow the repository and note it in the report.
+  - S2. Options that add an exemption, raise or loosen a bound, relabel a failing entry, or remove an assertion are rejected in advance. If another option fixes the cause inside the task's files without changing a signature the spec states, take it and report DONE_WITH_CONCERNS.
+  - S3. Error from a formula's own evaluation (cancellation, overflow of an intermediate, underflowing seed): fix the formula, re-measure, set the bound from the new maximum and never above the old one (user decision 4, 2026-11-25).
+  - S4. Exact zero by symmetry: fix the cause so the value is exactly zero and assert `==`. A bound that is vacuous: throw (fail-fast) with a tested message.
+  - S5 (user mandate, 2026-12-03, with the speed targets). Faster than the Rust and C references (the oracle, Libxc, rustxc) on every timed cell, by the speed targets. A cell below a target is a stop in every task, never handed on; no change may land that makes a timed cell slower, and no accuracy fix may trade speed below a target: find a form that is both accurate and fast enough, or stop with the profile.
+  - S6. Mutations inside a task: the entries whose target lines the task changed, plus its new entries. The full runner runs once, in Task 7.
+  - Stops that remain: a public signature or documented behavior in the spec must change; a new dependency; two user rules conflict (accuracy against speed in the same cell); clean room; a cell below a speed target (S5).
+- **Indexing.** Generic indexing; no new `@inbounds`.
+- **Runs.** `--check-bounds=yes` for tests. Long jobs (Libxc suite, exhaustive tier, mutation runs, the prototype's order-10 measurements) run in a 12 GB memory scope with a 6 GB heap hint and at most 4 threads.
+- **Comments and records.** Present-tense comments, no plan or task labels, no machine names, addresses or local paths in tracked files: the speed host's ssh target, its checkout directory, its expected clock and the rustxc library path come from environment variables (`PUREXC_SPEED_HOST`, `PUREXC_SPEED_DIR`, `PUREXC_SPEED_MHZ`, `PUREXC_RUSTXC_LIB`), whose values the coordinator keeps in the git-ignored SDD ledger; records name the hardware class only. `runic -i PureXC` before each commit. Subject ≤ 72 characters; trailers `Assisted-by: Claude <model> <noreply@anthropic.com>` and `Claude-Session: <url>`. After the whole-branch review, push to `main` and watch every CI job.
+
+## Review Focus
+
+1. **The bench measures what it says.** The remote run uses the same interleaving, calibration and discard rules as the local run; the clock check before and after a window discards the window when the clock moved; the rustxc arm passes the same points and fills the same orders as the Libxc arm; "not available" is reported only where the library's own initialization or capability query says so, never on an evaluation error (an error is a stop).
+2. **Float32 cells gate** with the speed targets against the reference's Float64 time on the same points; the JSON gate text says so; the FAIL marker is printed for a Float32 cell below a target.
+3. **One composite convention** (D-B1): the `pbe()` arm and every later composite arm is component calls with PureXC's Float64 weights plus the weighted sum, timed together; `b3lyp()` as D-B2 rules.
+4. **Validate once** (Task 4): for every shipped composite and a nested XC, the redesigned `_check_inputs` throws exactly where the old one did, with the same message, and `_inputs_ok` agrees with `_check_inputs` on every input of the array suite.
+5. **One-pass sum** (Task 4): every composite output equals the old output within the composite's existing bound; the fused multiply-add decision is stated with its measured effect on speed and rounding.
+6. **The prototype's numbers are measurements** (Task 5): interleaved on both machines, compile time in fresh processes, memory under the cap, and every speed claim against the current form on the same points.
+7. **No machine names, addresses or local paths** in any tracked file or commit.
+
+---
+
+### Task 0: Preconditions and the record of what B3LYP Task 7 left
+
+**Files:** none edited.
+
+- [ ] **Step 1:** Confirm `purexc-blyp` Tasks 7–9 have landed: the six B3LYP Float64 cells and the VWN-RPA polarized order-0 Float64 cell (the user mandate's open stops) are above 1 against Libxc in BLYP Task 7's record (the mandate's condition when that task ran; Task 2 re-measures every cell against the speed targets); `git status` shows no modified tracked files. Otherwise stop and report.
+- [ ] **Step 2:** Record, for Task 4, which composite-layer items the base already has. At ddcd174 `_term_sum` forms `_weighted` (scale) then `_sum` (add) as two passes, `_check_terms` validates every term in full (signs, finiteness, the σ_αβ bound with its two square roots per GGA term), and an LDA term in a GGA sum is expanded to a zero-filled GGA tuple (`_lda_in_gga`); 58268e2 added the inline hint to the generated sums only. Re-read `composite.jl` at the base and list each of the four Task 4 items (validate once, one-pass sum, LDA term without zero fill, the (1, 0) layer cell) as present or absent.
+- [ ] **Step 3:** The coordinator rules D-B2, D-B3 and D-B4 and records them in the ledger with the speed host's environment values.
+
+### Task 1: Specs merged with the room-1 amendments
+
+**Files:** `PureXC/specs/**` (cherry-picked and amended); no code.
+
+- [ ] **Step 1:** Cherry-pick 3af482d of `purexc-trackb-specs` (24 new files, 6 lines of `gga_c_pbe.md`) and room 1's amendment commit(s) onto the base. `purexc-blyp` changed only `lda_c_pw_mod.md` under `specs/`; resolve any conflict in favor of the amended text and report it. Confirm `git diff --stat` touches only `PureXC/specs/`.
+- [ ] **Step 2: The amendments of ruling (2) are present** (the coordinator checks each; a missing one is a stop, since this plan does not write spec facts):
+  - a Float32 section in `lda_c_pz.md`, `mgga_x_tpss.md`, `mgga_c_tpss.md`, `mgga_x_scan.md`, `mgga_c_scan.md`, including the Float32 rule for SCAN's X_f = X_g = 200 cutoffs where q exceeds `fast_exp`'s Float32 domain, and the Float32 ranges of the τ floor, the cap 8nτ and the σ floor;
+  - order-2 reference values in §9 of the four meta-GGA specs;
+  - the P86 large-Φ form replacing the "no rearrangement is needed" Limits sentence of `gga_c_p86.md`, with a measured point inside the window and its BigFloat values;
+  - the mPW91 large-p rule in `gga_x_mpw91.md` (a form, or the measured limit it intends);
+  - the TPSS-c rule for points within rounding of the switch ε_σ = ε_c^PBE in `mgga_c_tpss.md`.
+- [ ] **Step 3: The triage's further room-1 questions** (not in ruling (2)): record for each whether the amendment answers it: the TPSS-c 1 − z form or comparison scale at the one-electron point; the TPSS-x parameter domain (measured or narrowed); the P86 bullet that places v2rho2_ββ = 1.753978797021134e9 under σ = (1e-2, 0, 0) instead of (1e-4, 0, 0). An unanswered one stays with the owning task of the new plans, which routes it through the coordinator.
+- [ ] **Step 4: Final review** (coordinator, before the commit): Fable's final review of every amended section and of `lda_c_pz.md` §1–3, 8, 9 (not reviewed before); the sentences marked "read in Libxc's source" (`mgga_x_tpss` §7, `mgga_c_tpss` §7, `mgga_x_scan` §7, `gga_c_p86` §2, `lda_c_pz` §8) are judged to state facts, not Libxc code structure; the hybrid specs' citations of the quantum_engine program are confirmed to have been read at the pinned be9ed6b (the program uses rustxc from 7e8013b on).
+- [ ] **Step 5: Commit** `Add the room-1 specs for the remaining program functionals` with the amendment list in the body.
+
+### Task 2: Bench precursor
+
+**Files:** Modify `PureXC/bench/libxc_speed.jl`; create `PureXC/bench/rustxc.jl` (the rustxc arm: library handle, initialization, evaluation, capability probe) and `PureXC/bench/remote_speed.sh`; the per-machine records under `PureXC/bench/results/` (`libxc_speed_mac.json` and one for the Linux x86 host); `AGENTS.md` (the speed line); `PureXC/bench/Project.toml` only if a standard library is needed.
+
+**Interfaces:**
+- `libxc_speed.jl` runs on macOS and Linux: swap usage and CPU brand are read per OS (`sysctl` on macOS; `/proc/meminfo` SwapTotal − SwapFree and `/proc/cpuinfo` "model name" on Linux); any other OS throws.
+- Three arms per round (PureXC, Libxc, rustxc), the arm order rotated from kept round to kept round so that each arm runs first equally often; calibration and discard rules unchanged.
+- rustxc arm: the library at `ENV["PUREXC_RUSTXC_LIB"]` opened with `Libdl.dlopen`; a functional handle allocated and initialized through the public entry points the coordinator supplies (allocation, initialization with id and spin count, evaluation per family filling the orders 0 to k, end and free); a probe that reports, per Libxc id and order, "available" or "not available" from the initialization result and the public capability query only. If `PUREXC_RUSTXC_LIB` is unset the arm is reported "not configured" and the run is not a gate run.
+- One composite convention (D-B1): `pbe()`'s Libxc and rustxc arms are `gga_x_pbe` and `gga_c_pbe` called with PureXC's Float64 weights and summed into one output set, timed together; a helper builds such an arm from an `XC`'s terms and weights, for the new plans' composites. `b3lyp()` per D-B2.
+- Gate: every cell, Float64 and Float32: minimum speed-up ≥ 2.0 against Libxc and ≥ 1.05 against rustxc; the rustxc goal of 2.0 is reported per cell; a "not available" rustxc cell gates nothing. The JSON `gate` text states exactly this; `summarize` marks `gated = true` for every cell; the printed table marks FAIL per reference.
+- `remote_speed.sh`: given a commit, copies that commit's tree to `$PUREXC_SPEED_DIR` on `$PUREXC_SPEED_HOST` (by `git archive` over ssh, so the host builds exactly the committed tree), checks that the host's Julia is 1.13, reads the CPU clock before the window, runs the bench there under a 12 GB memory scope with one thread per child, reads the clock after, and copies the JSON record back. A clock that differs from `$PUREXC_SPEED_MHZ` by more than 1 % (a constant of the script) before or after marks the record invalid. The script names no host, address or path itself.
+
+- [ ] **Step 0: Evaluation form** (written): what the third arm and the rotation add to a round's wall time, and the expected number of cells (existing cells × three arms); the projected wall time of a full run on each machine.
+- [ ] **Step 1: Tests** (bench self-checks, run with a small POINTS): the rustxc arm's outputs at three points of `lda_x`, `pbe_x` and `pbe_c` agree with Libxc's within 1e-6 relative (a black-box check of the arm's wiring, not a gate on rustxc); the probe reports a known-absent id as "not available"; the composite arm of `pbe()` equals the sum of the two Libxc calls with weights (1, 1) `==`; the remote script refuses to run with any of its environment variables unset, with a message naming it.
+- [ ] **Step 2: Implement.**
+- [ ] **Step 3: Run** the full bench on both machines (speed host through the remote script, then the Mac), every existing cell (LDA, PBE, BLYP families, `pbe()`, `b3lyp()`), Float64 and Float32, three arms, with the rustxc pinned commit and Libxc 7.0.0 in the records.
+- [ ] **Step 4: Gate and report.** Every existing cell meets the speed targets on both machines. The recorded Mac margins at 532a2e4 (`pbe_x` order 2 Float64 1.05–1.09, `lda_x` 1.43 against Libxc) are below the 2.0 target, so this step is expected to find cells below a target; each such cell is a stop under S5, reported with the full table and each failing cell's profile to the coordinator, who decides with the user how those cells are brought to the targets before the new plans start. The bench changes themselves are committed either way (they are the measuring instrument), with the table in the body.
+- [ ] **Step 5: Commit** `Run the speed bench on Linux with a rustxc arm and Float32 gates`.
+
+### Task 3: Zero `@strict_exempt` in PureXC (zero-exempt Task 1)
+
+Executed by its own plan, `docs/superpowers/plans/2026-11-28-qe-zero-exempt.md`, Task 1 ("PureXC — two-line policy, zero exemptions", on `purexc-blyp`), with that plan's Global Constraints, tests and commit. This plan does not restate or change it.
+
+- [ ] **Step 1:** Dispatch zero-exempt Task 1 as written, after Task 2 commits (its preconditions name `purexc-blyp` with no modified tracked files).
+- [ ] **Step 2:** Confirm on the result: `grep -rn "@strict_exempt" PureXC/src` prints nothing; the last statements of `PureXC.jl` are the two-line policy; the PureXC suite passes with `--check-bounds=yes`.
+- [ ] **Step 3: Speed A/B:** an interleaved A/B of every existing cell against Task 2's head on both machines (the task touches `array.jl`); no cell slower. If a cell is slower, stop and report.
+
+### Task 4: Composite layer redesigned for speed
+
+Skipped item by item where Task 0 Step 2 found the item present at the base; skipped whole if all four are present (the (1, 0) cell is then only added to the bench if absent).
+
+**Files:** Modify `PureXC/src/composite.jl`, `PureXC/test/hybrid_tests.jl` (or the composite test file the repository uses, S1), `PureXC/test/array_tests.jl`, `PureXC/bench/libxc_speed.jl` (the layer cells), `PureXC/test/mutation/mutations.toml`.
+
+**Interfaces:**
+- `_check_inputs(xc::XC, k, x...)` validates the inputs once for the whole XC (arity, signs, finiteness, and the σ_αβ bound with its two square roots once), then each term's own domain check only (`_check_term_domain`, the part of a functional's check that depends on the functional: n_max, s²_max and parameter-dependent limits); `_inputs_ok(xc, …)` is the branch-free form of the same split. Error messages and the order in which errors are reported do not change.
+- One-pass weighted sum: the generated sum accumulates w·r per output entry across the terms in one expression per entry, instead of `_weighted` then `_sum`. Whether a fused multiply-add is used is decided in Step 0 by measurement (it changes rounding; identity tests of composites are kind (b), so either is admissible if every `==` test still holds by construction).
+- An LDA term of a GGA sum adds into the fields it has; the σ fields receive only the other terms' contributions (no zero-filled GGA tuple is built).
+- Layer cells (D-B3): the XC `((1, f), (0, f))` for `f ∈ (lda_x, pbe_x, b88_x)`, both spins, orders 0–2, Float64 and Float32, timed against `f`'s own Libxc and rustxc arms.
+
+- [ ] **Step 0: Evaluation form** (written): per point, before and after: validations (sign and finiteness checks, square roots), passes over the output tuple, tuple constructions; the fused multiply-add choice, with an interleaved measurement of both forms on the `b3lyp()` and `pbe()` cells.
+- [ ] **Step 1: Failing tests.**
+  - Every composite error case of the current suite throws the same message, plus: a nested XC and a three-term XC with an LDA term, at σ_αβ beyond its bound, at a negative channel density, at NaN σ.
+  - `_inputs_ok` agrees with `_check_inputs` for every shipped composite and the nested XC over the array suite's inputs.
+  - Every shipped composite's outputs at orders 0–4 equal the sum of its terms within the composite's existing bound (b); each existing `==` composite test passes unchanged.
+  - The layer XC `((1, f), (0, f))` equals `f` at orders 0–2: `==` where the one-pass form adds an exact zero, and the test states which.
+  - `@test_noalloc` of `xc_derivatives(xc, Val(2), …)` and `xc_evaluate!` for every shipped composite, Float32 and Float64.
+- [ ] **Step 2: Implement.**
+- [ ] **Step 3: Speed.** The layer cells, and an interleaved A/B of every existing cell against Task 3's head, on both machines. Every layer cell meets the speed targets under D-B3's ruling; every composite cell is faster than before; no other cell is slower. Table in the commit body.
+- [ ] **Step 4: Mutations (S6):** the validate-once split (a term's domain check dropped), the one-pass accumulation order, the LDA-term field mapping. **Run** the PureXC suite and the Libxc suite with `--check-bounds=yes` in the memory scope. **Commit** `Validate an XC once and sum its terms in one pass`.
+
+### Task 5: Prototype: reduced-variable outputs and the inline limit (measurement and decision)
+
+No repository change. The prototype lives in a throwaway worktree of the base outside the tracked tree; its output is a measured table and two decision rows the coordinator rules on.
+
+**Questions.**
+- (R1) For a functional that depends on σ only through σ_tot (and, for meta-GGA, on τ only through τ_α + τ_β), does expanding in the reduced variables and filling the full layout by a generated map with exact integer multiplicities beat the current form (expansion in the reduced variables followed by `substitute` into the input variables, as `pbe_c` does) in speed, compile time and memory, at equal or better per-entry accuracy?
+- (R2) Does raising PureTaylor's `_INLINE_MAX` above 21 keep order-2 kernels of 6 and 7 variables (28 and 36 coefficients) inlined and vectorized at an acceptable compile-time and load-time cost, without slowing any existing cell?
+
+- [ ] **Step 0: Evaluation forms** (written) of the two prototypes: the generated output map (entries, multiplicities, how σ_αβ and τ entries are formed), and the inline-limit change (which PureTaylor operations are affected).
+- [ ] **Step 1: R1 on `pbe_c`.** Prototype the map for `pbe_c` (restricted and polarized). Measure against the current `pbe_c` on the same points: per-entry error against BigFloat at orders 0–4 (Float64, Float32 eps-counted), the S4 relations (vsigma_αβ against 2·vsigma_αα, `==` or not in each form), speed at orders 0–2 Float64 and Float32 interleaved on both machines, compile time (fresh process) and peak memory at K = 2, 4, 6, 8, 10.
+- [ ] **Step 2: R1 on a coupled meta-GGA toy** (a polarized function of n, ζ, σ_tot and τ_α + τ_β, written in the prototype only): the same measurements in four reduced variables against the seven input variables, including the output-layer cost at K = 10 (19448 entries) under the memory cap.
+- [ ] **Step 3: R2.** With `_INLINE_MAX` ∈ {21, 28, 36} (and a larger value if 36 shows no cost): run time per point of order-2 kernels with 5, 6 and 7 variables (a PBE-like expression), whether the point loop vectorizes (vector types in the loop's LLVM IR), PureTaylor and PureXC compile and load time in fresh processes, the juliac-trimmed binary size of the PureXC entry, and an interleaved A/B of every existing PureXC cell on both machines.
+- [ ] **Step 4: Report.** One table per question (rows: form or limit; columns: the measurements above, per machine) and two decision rows for the coordinator:
+  - D-R1: adopt the reduced-variable output map as a driver facility (yes or no; for which functionals: P86, TPSS-c, SCAN-c, and whether `pbe_c` switches), with the measured gain and cost.
+  - D-R2: the value of `_INLINE_MAX` (keep 21, or the measured best), with the measured gain and cost.
+  The coordinator records the rulings in the ledger. A measurement that cannot be made under the memory cap is reported as such, never estimated.
+
+### Task 6: Land the adopted facilities (only what D-R1 and D-R2 adopt; D-B4)
+
+Skipped if both rulings keep the current form.
+
+**Files:** as the rulings require: `PureTaylor/src/loops.jl` and its tests (D-R2); `PureXC/src/driver.jl` and a new test file for the output map (D-R1); `PureXC/src/gga/pbe_c.jl` only if D-R1 switches it; `PureXC/test/mutation/mutations.toml`; `.github/workflows/mutation.yml`.
+
+**Interfaces (D-R1):** a generated map from the derivative tuple in reduced variables (n_α, n_β, σ_tot[, τ_tot]) to the full output layout, with exact integer multiplicities, usable by any functional that declares its reduced variables; documented in its docstring.
+
+- [ ] **Step 0: Evaluation form** (written), from Task 5's adopted prototype.
+- [ ] **Step 1: Failing tests:** the map applied to a reduced derivative tuple equals the composition into the input variables within (b) at orders 0–6 for `ToyCoupled`-like test functionals in the test suite; the S4 relations `==`; for `pbe_c` if switched, every existing `pbe_c` test passes unchanged and every entry stays within its bound. (D-R2) PureTaylor's suite passes; the inline-limit test asserts the new value.
+- [ ] **Step 2: Implement.**
+- [ ] **Step 3: Speed.** Interleaved A/B of every existing cell against Task 4's head on both machines; no cell slower; any switched functional's cells meet the speed targets. Table in the commit body.
+- [ ] **Step 4: Mutations (S6):** the map's multiplicities and its σ_αβ and τ entries; the inline-limit comparison. **Run** the PureTaylor and PureXC suites with `--check-bounds=yes`. **Commit** `Add reduced-variable outputs to the driver` and/or `Raise the Taylor inline limit` (one commit per adopted change).
+
+### Task 7: Gates and the speed record of the base
+
+Always run. Both new plans branch from the head this task leaves.
+
+**Files:** `PureXC/test/coverage/thresholds.toml` (re-measured rows of changed files), `.github/workflows/mutation.yml` (shard count), `PureXC/bench/results/` (the per-machine records), `PureXC/docs/src/accuracy.md` (speed table), `AGENTS.md` (speed line, if Task 2 did not already state the targets and the three arms).
+
+- [ ] **Step 1: Mutations:** the full runner once over the entries of Tasks 4 and 6, in the memory scope; every entry killed by its `expect` item; recompute the PureXC shard count for the 360-minute limit.
+- [ ] **Step 2: Run** the main suite, `PUREXC_EXHAUSTIVE=1`, the Libxc suite and coverage `check.jl`, all with `--check-bounds=yes`.
+- [ ] **Step 3: Speed gate re-run:** every cell, three arms, Float64 and Float32, on the speed host (remote script, clock verified before and after) and on the Mac, one interleaved session per machine; the per-machine records name the hardware class, Libxc 7.0.0 and rustxc's pinned commit. Every cell meets the speed targets (cells Task 2 reported below a target must have been resolved as the coordinator and user decided); the rustxc goal of 2.0 reported per cell. A cell below a target is a stop with its profile. This re-run repairs nothing.
+- [ ] **Step 4: Commit** `Gate the PureXC base and record its speed`, table in the body.
