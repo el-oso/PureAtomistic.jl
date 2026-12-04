@@ -119,6 +119,19 @@ end
     @test ovov32 isa Array{Float32, 4}
     M, Mabs = naive_mo(G, Cocc, Cvir, Cocc, Cvir)
     @test all(abs.(ovov32 .- M) .<= 8 * eps(Float32) * n^4 .* Mabs)
+    # d shells: water/6-31G*, four virtual orbitals.
+    bsd = build_basis(Fixtures.water(), "6-31g*")
+    nd = bsd.nao
+    @test nd == 19
+    Cd = random_orthonormal(MersenneTwister(37), nd)
+    Co, Cv = Cd[:, 1:5], Cd[:, 6:9]
+    engd = MDEngine(bsd)
+    Gd = ao_eri(engd)
+    for (X, cs) in ((mo_eri_ovov(engd, Co, Cv), (Co, Cv, Co, Cv)), (mo_eri_oovv(engd, Co, Cv), (Co, Co, Cv, Cv)))
+        M, Mabs = naive_mo(Gd, cs...)
+        @test all(abs.(X .- M) .<= 8 * eps(Float64) * nd^4 .* Mabs)
+        @test maximum(abs, M) > 0.01
+    end
 end
 
 # Class (b): each entry is a sum of nao² · naux products of four factors, so it is within

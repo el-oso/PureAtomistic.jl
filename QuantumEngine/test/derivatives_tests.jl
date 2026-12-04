@@ -145,6 +145,10 @@ end
 # term (the difference), since the operator term of a nucleus is large where it cancels inside
 # that atom's derivative; for the ERI gradient it is one center's term of one shell quartet, from
 # the quartet routine the contraction adds into `G`.
+# The routines derive one center's term from the others (the bra of S and T from the ket, the bra
+# term of V from the rest, B and D of an ERI quartet from A, C and the bra translation), so these
+# sums are zero by construction: the item checks the signs of the assembly and the rounding. The
+# finite-difference items check each atom's derivative on its own.
 @testitem "derivatives: translational invariance" setup = [Fixtures] begin
     using QuantumEngine.Integrals: OneElectronWorkspace, overlap_gradient!, kinetic_gradient!,
         nuclear_attraction_gradient!, MDEngine, ERIGradientWorkspace, eri_gradient_contract!

@@ -196,6 +196,8 @@ end
 # S_abs their absolute sum, for S, T and V with the operator derivative. For S and T a contribution
 # is one block; for V it is one block's basis-function term (`include_operator_derivative = false`)
 # or its operator term (the difference), as for the first derivatives.
+# As for the first derivatives, the blocks are assembled so that these sums hold by construction;
+# the item checks the assembly and the rounding, and the finite-difference items check each block.
 @testitem "second derivatives: translational invariance" setup = [Fixtures] begin
     using QuantumEngine.Integrals: HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
     mol = Fixtures.water()
