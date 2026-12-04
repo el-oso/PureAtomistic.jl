@@ -384,11 +384,21 @@ end
 
 # The polarized derivatives at the seeds `s` (see `_derivatives_at`).
 @inline function _lyp_derive_polarized(f::LYPCorrelation, ::Val{K}, x::NTuple{5, R}, s::NTuple{5, R}) where {K, R}
-    _lyp_may_split(R, Val(K)) || return _derive(f, Val(K), Val(2), Val(3), x, s)
+    _lyp_may_split(R, Val(K)) || return _lyp_derive_unsplit(f, Val(K), x, s)
     sa, sb = _lyp_density_seeds(f, Val(K), (x[1], x[2]), s)
-    ((sa == s[1]) & (sb == s[2])) && return _derive(f, Val(K), Val(2), Val(3), x, s)
+    ((sa == s[1]) & (sb == s[2])) && return _lyp_derive_unsplit(f, Val(K), x, s)
     return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
 end
+
+# `_derive` polarized. Above order 4 the output fields are formed from the energy series in a
+# function of their own (`_lyp_derived_called`). With the two in one function, LLVM's optimization
+# of that function, mostly InstCombine, takes 4.5 GB at order 10, and the allocation proof of
+# order 11 (AllocCheck, which optimizes the whole call graph) peaks near 27 GB resident; with them
+# separated, the proof peaks near 2.3 GB. The outputs are the same bit for bit.
+@inline _lyp_derive_unsplit(f::LYPCorrelation, k::Val{K}, x, s) where {K} = K <= 4 ? _derive(f, k, Val(2), Val(3), x, s) :
+    _lyp_derived_called(f, k, x, s, _energy_density(f, _group(Val(2), Val(3), _seed(k, x, s))...))
+
+@noinline _lyp_derived_called(f::LYPCorrelation, k::Val, x, s, e) = _derived(f, k, Val(2), Val(3), x, s, e)
 
 # Restricted derivatives: those of `AbstractGGA` below `_LYP_FINITE_ORDER`, and from it on the
 # entries of `_lyp_finite_derivatives`.
