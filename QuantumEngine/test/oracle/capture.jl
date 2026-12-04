@@ -29,6 +29,31 @@ const OracleHarness = let
     Core.eval(Main, Expr(:module, true, m.args[3], m.args[4]))
 end
 
+# The known oracle defects that capture.jl writes into a case's `defects` table, each removed from
+# the case's `tolerance` map. The water RHF energies carry the error of the oracle's Boys function;
+# Fermi.jl's values are in test/reference/fermi/energies.toml.
+boys_defect(fermi, offset) =
+    "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its " *
+    "downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at " *
+    "t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction " *
+    "integrals; Fermi.jl gives $fermi, so the capture is off by $offset Ha (test/reference/fermi/GAP.md)"
+const BOYS_631G = boys_defect("-75.983974465725", "-6.6e-9")
+const BOYS_STO3G = boys_defect("-74.963023162867", "+6.9e-10")
+const KNOWN_DEFECTS = Dict(
+    "water_rhf_631g" => Dict("total_energy" => BOYS_631G),
+    "water_rhf_631g_1e12" => Dict("total_energy" => BOYS_631G),
+    "water_rhf_sto3g_1e10" => Dict("total_energy" => BOYS_STO3G),
+    "water_rhf_sto3g_1e12" => Dict("total_energy" => BOYS_STO3G),
+)
+
+function known_defects!(t, case)
+    for (key, what) in get(KNOWN_DEFECTS, case, Dict{String, String}())
+        delete!(t["tolerance"], key)
+        get!(Dict{String, Any}, t, "defects")[key] = what
+    end
+    return t
+end
+
 function main(args)
     fixtures = "--fixtures" in args
     cases = String[a for a in args if a != "--fixtures"]
@@ -59,7 +84,7 @@ function main(args)
 end
 
 function capture_case!(refs, case)
-    t = refs["case"][case]
+    t = known_defects!(refs["case"][case], case)
     dir = mktempdir()
     r = OracleHarness.run_oracle(case; dir)
     r.exitcode == 0 || error("capture: the oracle run of $case exited with code $(r.exitcode)")
@@ -86,7 +111,7 @@ function capture_case!(refs, case)
         f.exitcode == 0 || error("capture: the fallback run of $case exited with code $(f.exitcode)")
         e_fallback = OracleHarness.total_energy(f.log)
     end
-    for key in OracleHarness.captured_quantities(case)
+    for key in OracleHarness.captured_quantities(case, refs)
         OracleHarness.quantity_extractor(key) in t["extract"] ||
             error("capture: case $case stores $key but does not list its extractor")
         t[key] = key == "fallback_total_energy" ? e_fallback : OracleHarness.quantity(case, key, log, out, OracleHarness.CAPTURED)
