@@ -54,7 +54,7 @@ end
             ("", true, 0), ("a", true, 0), ("/a", true, 1), ("\\a", true, 1),
             ("C:", true, 2), ("C:x", true, 2), ("C:\\x", true, 3), ("C:/x", true, 3),
             ("\\\\host\\share", true, 12), ("\\\\host\\share\\x", true, 13), ("//host/share/x", true, 13),
-            ("\\\\host", true, 6),
+            ("\\\\host", true, 6), ("//", true, 2),
             ("", false, 0), ("a", false, 0), ("/a", false, 1), ("\\a", false, 0), ("C:\\x", false, 0),
             ("//host/share", false, 1),
         )

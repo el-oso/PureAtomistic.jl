@@ -475,3 +475,18 @@ See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
 QuantumEngine.Integrals.Special.erf
 QuantumEngine.Integrals.Special.erfc
 ```
+
+## JSON reader
+
+```@docs
+QuantumEngine.IO.parse_json_value
+QuantumEngine.IO.JSONValue
+QuantumEngine.IO.JSONKind
+QuantumEngine.Errors.JSONSyntaxError
+```
+
+## Message construction
+
+```@docs
+QuantumEngine.Errors.@msg
+```
