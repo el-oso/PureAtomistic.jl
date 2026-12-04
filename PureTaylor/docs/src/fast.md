@@ -1,0 +1,54 @@
+# Fast functions
+
+`fast_sqrt`, `fast_cbrt`, `fast_invcbrt`, `fast_log`, `fast_log1p`, `fast_exp`, `fast_expm1` and
+`fast_atan` are replacements for the Base functions, written so that a loop over many points can
+be vectorized (see reason 6 of [Why it is fast](performance.md)). They give up two things in
+exchange: their domains are not checked, and their rounding error is slightly larger.
+
+## What they are
+
+For `Float32` and `Float64` each function compiles to code with no calls other than LLVM
+intrinsics, no throws and no data-dependent branches. Where a choice is needed, as in the argument reduction of `fast_atan`, both results are computed
+and one is selected without a branch.
+
+Their domains are documented and not checked; outside a domain the result is unspecified. Any
+other `Real` (a `BigFloat`, for example) falls back to the Base function.
+
+On a `Taylor` number the value comes from the scalar function and the higher coefficients from
+the same formulas as the Base-named methods (see
+[The mathematics](math.md), "Elementary functions"). So `fast_exp(a)` and `exp(a)` differ only
+in how ``e^{a_0}`` is computed.
+
+## Domains
+
+| function | domain, `Float32` and `Float64` |
+|:---------|:--------------------------------|
+| `fast_sqrt` | `x ≥ 0` |
+| `fast_cbrt`, `fast_invcbrt`, `fast_log` | positive normal `x` |
+| `fast_log1p` | `x > -1` with `1 + x` normal |
+| `fast_exp`, `fast_expm1` | `abs(x) ≤ 700` for `Float64`, `abs(x) ≤ 85` for `Float32` |
+| `fast_atan` | finite `x` |
+
+A *normal* number is one that is not zero, not subnormal, not infinite and not `NaN`.
+
+## Accuracy
+
+Errors are given in *ulps*: units of the spacing between neighboring floating-point numbers at
+the result. An error of at most 0.5 ulp is the best possible (the correctly rounded result).
+
+`fast_sqrt` is the correctly rounded hardware square root, equal to Base's `sqrt` on its domain.
+
+The tests bound `fast_atan` at 2 ulps and the other kernels at 4 ulps. Largest error measured over every `Float32` of each
+domain (Julia 1.13, Apple M-series), in ulps of the correctly rounded result: `cbrt` 1, `invcbrt` 1,
+`log` 1, `log1p` 1, `exp` 1, `expm1` 2. For `Float64`, over 10⁷ log-uniform samples per domain
+plus the ends, the powers of two and the region near the zero of `log`, `log1p` and `expm1`, against a
+128-bit `BigFloat` reference, in ulps: `cbrt` 1.3249, `invcbrt` 1.5603, `log` 0.8489, `log1p` 1.4369,
+`exp` 1.0404, `expm1` 2.2245. The `Float64` figures are sampled, not exhaustive.
+
+`fast_atan` is bounded at 2 ulps against a 128-bit `BigFloat` reference, in both precisions.
+Largest error measured: 1.3314 ulps over every `Float32`, and 1.3232 (`Float32`) and 1.3197
+(`Float64`) ulps over 10⁷ log-uniform samples, half of each sign, plus points on both sides of each reduction
+boundary.
+
+Source: the test items "fast kernels: Float32 accuracy, exhaustive", "fast kernels: Float32
+accuracy, sampled" and "fast kernels: Float64 accuracy, sampled" in `test/fast_tests.jl`.
