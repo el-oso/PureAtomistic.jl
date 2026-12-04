@@ -508,3 +508,17 @@ file = "src/scf/diis.jl"
 find = 'finite &= isfinite(T(x))'
 replace = 'finite &= isfinite(x)'
 expect = "diis: input that overflows T"
+
+[[mutation]]
+name = "scf-fock-restricted-exchange-half"
+file = "src/scf/fock.jl"
+find = 'F1[i, j] = (H[i, j] + J1[i, j]) - (ax / 2) * K1[i, j]'
+replace = 'F1[i, j] = (H[i, j] + J1[i, j]) - ax * K1[i, j]'
+expect = "fock: against jk!"
+
+[[mutation]]
+name = "scf-fock-unrestricted-coulomb-sum"
+file = "src/scf/fock.jl"
+find = 'J1[i, j] = J1[i, j] + J2[i, j]'
+replace = 'J1[i, j] = J1[i, j]'
+expect = "fock: unrestricted"

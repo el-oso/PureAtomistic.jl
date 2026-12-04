@@ -51,6 +51,8 @@
 "src/scf/density.jl" = 1.00
 "src/scf/diis.jl" = 1.00
 "src/scf/eigen.jl" = 1.00
+# The close-and-rethrow of `fock_builder` runs only when a throw follows the opening of a worker pool.
+"src/scf/fock.jl" = 0.98
 "src/scf/guess.jl" = 1.00
 "src/scf/options.jl" = 1.00
 "src/scf/orthogonal.jl" = 1.00

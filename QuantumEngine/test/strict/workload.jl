@@ -30,7 +30,8 @@ using PureTaylor: Taylor
 # its errors, in Float64 and Float32; then the orthogonalizer, the Roothaan solve, the occupations,
 # the density and the guesses of `SCF`, with matrix and view arguments and their errors, in Float64
 # and Float32; then DIIS of `SCF`, with matrix and view arguments and its errors, in Float64 and
-# Float32.
+# Float32; then the Hartree–Fock Fock builders of `SCF`, packed and integral-direct, serial and
+# threaded, with matrix and view arguments and their errors, in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -1172,6 +1173,58 @@ function run_workload()
                 () -> push!(d, zeros(T, 2, 2), zeros(T, n, n)), () -> SCFm.extrapolate!(zeros(T, 2, 2), d),
                 () -> push!(d, reshape(view(d.F, :, 1), n, n), zeros(T, n, n)),
                 () -> SCFm.extrapolate!(reshape(d.out, n, n), d), () -> push!(d, fill(T(NaN), n, n), zeros(T, n, n)),
+            )
+            try
+                f()
+            catch e
+                (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
+            end
+        end
+    end
+    # The Hartree–Fock Fock builders of `SCF`, packed and integral-direct (serial, and threaded on two
+    # workers when the process has two default threads): `fock!` with one and two densities, on
+    # matrices and on views, `exact_exchange`, `on_iteration!`, `close`, and the errors of both.
+    for T in (Float64, Float32)
+        bs = build_basis(water, "6-31g", T; paths = data)
+        n = bs.nao
+        S, H = Integrals.overlap(bs), Integrals.core_hamiltonian(bs, water)
+        P = Matrix{T}(undef, n, n)
+        for j in 1:n, i in 1:n
+            P[i, j] = T(1) / (i + j)
+        end
+        C, occ = zeros(T, n, n), zeros(T, n)
+        Fa, Fb = zeros(T, n, n), zeros(T, n, n)
+        vw(A) = view(A, 1:n, 1:n)
+        refs = (SCFm.RestrictedReference(), SCFm.UnrestrictedReference())
+        paths = Threads.nthreads(:default) >= 2 ? ((SCFm.PackedJK(), 1), (SCFm.DirectJK(), 1), (SCFm.DirectJK(), 2)) :
+            ((SCFm.PackedJK(), 1), (SCFm.DirectJK(), 1))
+        for (path, w) in paths
+            b = SCFm.fock_builder(SCFm.HartreeFock(path), refs[w], bs, water, S, H; nworkers = w, memory_limit_bytes = 10^8)
+            SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
+            SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ, occ))
+            SCFm.fock!((vw(Fa), vw(Fb)), b, (vw(P), vw(P)), (vw(C), vw(C)), (occ, occ))
+            SCFm.exact_exchange(b)
+            SCFm.on_iteration!(b, Fa, S, 1)
+            for f in (
+                    () -> SCFm.fock!((Fa,), b, (P[1:2, 1:2],), (C,), (occ,)),
+                    () -> SCFm.fock!((Fa, Fb, Fa), b, (P, P, P), (C, C, C), (occ, occ, occ)),
+                    () -> SCFm.fock!((b.H,), b, (P,), (C,), (occ,)),
+                    () -> SCFm.fock!((Fa, Fa), b, (P, P), (C, C), (occ, occ)),
+                    () -> SCFm.fock!((Fa,), b, (fill(T(NaN), n, n),), (C,), (occ,)),
+                )
+                try
+                    f()
+                catch e
+                    (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
+                end
+            end
+            close(b)
+        end
+        for f in (
+                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, H; nworkers = 2, memory_limit_bytes = 10^8),
+                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.DirectJK()), refs[1], bs, water, S, H; nworkers = 0, memory_limit_bytes = 10^8),
+                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.DirectJK()), refs[1], bs, water, S, H[1:2, :]; nworkers = 1, memory_limit_bytes = 10^8),
+                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, fill(T(NaN), n, n); nworkers = 1, memory_limit_bytes = 10^8),
             )
             try
                 f()
