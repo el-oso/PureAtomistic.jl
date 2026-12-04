@@ -139,7 +139,9 @@ end
 # `p[k+1:n] = A₂₂ v`, with A₂₂ the lower triangle of `a[k+1:n, k+1:n]` and `v = a[k+1:n, k]`. Column
 # j adds `a[i, j] v[j]` to `p[i]` below the diagonal and its dot product with `v` to `p[j]`. The
 # first (n − k) mod 4 columns are taken one at a time, then four per pass, whose four dot products
-# are independent sums.
+# are independent sums. A pass takes the rows two at a time, with a separate sum for each row
+# parity: the compiler does not reorder a floating-point sum, so the two-row step is what lets it
+# use vector instructions for the dot products.
 function _lower_symv!(p::Vector{T}, a::Matrix{T}, k::Int) where {T}
     n = size(a, 1)
     for i in (k + 1):n
@@ -168,7 +170,21 @@ function _lower_symv!(p::Vector{T}, a::Matrix{T}, k::Int) where {T}
         p[j3] += a[j3, j] * v0 + a[j3, j1] * v1 + a[j3, j2] * v2
         c0, c1, c2, c3 = view(a, (j + 4):n, j), view(a, (j + 4):n, j1), view(a, (j + 4):n, j2), view(a, (j + 4):n, j3)
         vk, pk = view(a, (j + 4):n, k), view(p, (j + 4):n)
-        for i in eachindex(vk)
+        t0, t1, t2, t3 = zero(T), zero(T), zero(T), zero(T)
+        i = firstindex(vk)
+        while i + 1 <= lastindex(vk)
+            x, y = vk[i], vk[i + 1]
+            a0, b0, a1, b1, a2, b2, a3, b3 = c0[i], c0[i + 1], c1[i], c1[i + 1], c2[i], c2[i + 1], c3[i], c3[i + 1]
+            pa = muladd(a3, v3, muladd(a2, v2, muladd(a1, v1, muladd(a0, v0, pk[i]))))
+            pb = muladd(b3, v3, muladd(b2, v2, muladd(b1, v1, muladd(b0, v0, pk[i + 1]))))
+            s0, t0 = muladd(a0, x, s0), muladd(b0, y, t0)
+            s1, t1 = muladd(a1, x, s1), muladd(b1, y, t1)
+            s2, t2 = muladd(a2, x, s2), muladd(b2, y, t2)
+            s3, t3 = muladd(a3, x, s3), muladd(b3, y, t3)
+            pk[i], pk[i + 1] = pa, pb
+            i += 2
+        end
+        if i <= lastindex(vk)
             x = vk[i]
             a0, a1, a2, a3 = c0[i], c1[i], c2[i], c3[i]
             pk[i] += a0 * v0 + a1 * v1 + a2 * v2 + a3 * v3
@@ -177,73 +193,170 @@ function _lower_symv!(p::Vector{T}, a::Matrix{T}, k::Int) where {T}
             s2 += a2 * x
             s3 += a3 * x
         end
-        p[j] += s0
-        p[j1] += s1
-        p[j2] += s2
-        p[j3] += s3
+        p[j] += s0 + t0
+        p[j1] += s1 + t1
+        p[j2] += s2 + t2
+        p[j3] += s3 + t3
     end
     return nothing
 end
 
-# `ws.A` overwritten by Q = H₁ H₂ ⋯ H₍ₙ₋₂₎, accumulated from the last reflector to the first. Before
-# H_k is applied, row and column k + 1 of the trailing block are set to those of the identity; the
-# reflector's vector, in column k, lies outside the block.
+# `ws.A` overwritten by Q = H₁ H₂ ⋯ H₍ₙ₋₂₎, accumulated from the last reflector to the first, two
+# reflectors per pass over the trailing block. Before H_k is applied, row and column k + 1 of the
+# trailing block are set to those of the identity. A reflector with τ = 0 (its column needed no
+# reduction) is applied as the identity through its zero scalar, which multiplies a finite vector.
 function _accumulate_reflectors!(ws::EigenWorkspace{T}) where {T}
-    n, a, tau = ws.n, ws.A, ws.tau
+    n, a, tau, w = ws.n, ws.A, ws.tau, ws.λ
     a[n, n] = one(T)
-    for k in (n - 2):-1:0
-        a[k + 1, k + 1] = one(T)
-        for i in (k + 2):n
-            a[i, k + 1] = zero(T)
-            a[k + 1, i] = zero(T)
-        end
-        (k >= 1 && !iszero(tau[k])) || continue
-        β = tau[k]
-        vk = view(a, (k + 1):n, k)
-        # The first (n − k) mod 4 columns one at a time, then four per pass, whose four dot products
-        # are independent sums; the last pass ends at column n.
-        for j in (k + 1):(k + (n - k) % 4)
-            qj = view(a, (k + 1):n, j)
-            s = zero(T)
-            for i in eachindex(vk)
-                s += vk[i] * qj[i]
-            end
-            s *= β
-            for i in eachindex(vk)
-                qj[i] -= s * vk[i]
-            end
-        end
-        for j in (k + 1 + (n - k) % 4):4:n
-            q1, q2, q3, q4 = view(a, (k + 1):n, j), view(a, (k + 1):n, j + 1), view(a, (k + 1):n, j + 2), view(a, (k + 1):n, j + 3)
-            s1, s2, s3, s4 = zero(T), zero(T), zero(T), zero(T)
-            for i in eachindex(vk)
-                x = vk[i]
-                s1 += x * q1[i]
-                s2 += x * q2[i]
-                s3 += x * q3[i]
-                s4 += x * q4[i]
-            end
-            s1, s2, s3, s4 = β * s1, β * s2, β * s3, β * s4
-            for i in eachindex(vk)
-                x = vk[i]
-                q1[i] -= s1 * x
-                q2[i] -= s2 * x
-                q3[i] -= s3 * x
-                q4[i] -= s4 * x
-            end
+    k = n - 2
+    while k >= 0
+        _identity_column!(a, k + 1)
+        if k >= 2
+            _apply_reflector_pair!(a, tau, w, k)
+            k -= 2
+        else
+            k == 1 && _apply_reflector!(a, view(a, 2:n, 1), tau[1], 1)
+            k -= 1
         end
     end
     return nothing
 end
 
-# The implicit QL iteration on the tridiagonal `ws.d`, `ws.e`. Each step's plane rotations are
-# stored (cosines in `ws.tau`, free once the reflectors are accumulated, sines in `ws.λ`) and then
-# applied to the columns of `ws.A` in one pass. `e[m]` is negligible when
+# Column j of `a` set to e_j, and row j zero right of the diagonal.
+function _identity_column!(a::Matrix{T}, j::Int) where {T}
+    a[j, j] = one(T)
+    for i in (j + 1):size(a, 1)
+        a[i, j] = zero(T)
+        a[j, i] = zero(T)
+    end
+    return nothing
+end
+
+# `I − β v vᵀ` applied to rows and columns k + 1:n of `a`, `v` holding rows k + 1:n. The first
+# (n − k) mod 4 columns are taken one at a time, then four per pass, whose four dot products are
+# independent sums; the last pass ends at column n.
+function _apply_reflector!(a::Matrix{T}, vk::AbstractVector{T}, β::T, k::Int) where {T}
+    n = size(a, 1)
+    for j in (k + 1):(k + (n - k) % 4)
+        qj = view(a, (k + 1):n, j)
+        s = zero(T)
+        for i in eachindex(vk)
+            s += vk[i] * qj[i]
+        end
+        s *= β
+        for i in eachindex(vk)
+            qj[i] -= s * vk[i]
+        end
+    end
+    for j in (k + 1 + (n - k) % 4):4:n
+        q1, q2, q3, q4 = view(a, (k + 1):n, j), view(a, (k + 1):n, j + 1), view(a, (k + 1):n, j + 2), view(a, (k + 1):n, j + 3)
+        s1, s2, s3, s4 = zero(T), zero(T), zero(T), zero(T)
+        for i in eachindex(vk)
+            x = vk[i]
+            s1 += x * q1[i]
+            s2 += x * q2[i]
+            s3 += x * q3[i]
+            s4 += x * q4[i]
+        end
+        s1, s2, s3, s4 = β * s1, β * s2, β * s3, β * s4
+        for i in eachindex(vk)
+            x = vk[i]
+            q1[i] -= s1 * x
+            q2[i] -= s2 * x
+            q3[i] -= s3 * x
+            q4[i] -= s4 * x
+        end
+    end
+    return nothing
+end
+
+# H_{k−1} H_k applied to rows and columns k:n of `a`, whose row and column k + 1 are those of the
+# identity. v_k is copied into `w` (with `w[k] = 0`) and column k then set to e_k. For each column
+# q, with x = v_kᵀq, y = v_{k−1}ᵀq and γ = v_{k−1}ᵀv_k, the product is
+# q − s v_k − t v_{k−1} with s = τ_k x and t = τ_{k−1} (y − γ s): both dot products come from one
+# pass over q, and the update from a second. The first (n − k + 1) mod 4 columns are taken one at a
+# time, then four per pass; a pass takes the rows two at a time, with a separate sum for each row
+# parity, as in `_lower_symv!`.
+function _apply_reflector_pair!(a::Matrix{T}, tau::Vector{T}, w::Vector{T}, k::Int) where {T}
+    n = size(a, 1)
+    β1, β2 = tau[k], tau[k - 1]
+    w[k] = zero(T)
+    for i in (k + 1):n
+        w[i] = a[i, k]
+    end
+    _identity_column!(a, k)
+    a[k, k - 1] = one(T)
+    v1, v2 = view(w, k:n), view(a, k:n, k - 1)
+    γ = zero(T)
+    for i in eachindex(v1, v2)
+        γ += v1[i] * v2[i]
+    end
+    for j in k:(k - 1 + (n - k + 1) % 4)
+        q = view(a, k:n, j)
+        x, y = zero(T), zero(T)
+        for i in eachindex(v1)
+            x += v1[i] * q[i]
+            y += v2[i] * q[i]
+        end
+        s = β1 * x
+        t = β2 * (y - γ * s)
+        for i in eachindex(v1)
+            q[i] -= s * v1[i] + t * v2[i]
+        end
+    end
+    for j in (k + (n - k + 1) % 4):4:n
+        q1, q2, q3, q4 = view(a, k:n, j), view(a, k:n, j + 1), view(a, k:n, j + 2), view(a, k:n, j + 3)
+        x1, x2, x3, x4 = zero(T), zero(T), zero(T), zero(T)
+        y1, y2, y3, y4 = zero(T), zero(T), zero(T), zero(T)
+        xb1, xb2, xb3, xb4 = zero(T), zero(T), zero(T), zero(T)
+        yb1, yb2, yb3, yb4 = zero(T), zero(T), zero(T), zero(T)
+        i = firstindex(v1)
+        while i + 1 <= lastindex(v1)
+            u, v, ub, vb = v1[i], v2[i], v1[i + 1], v2[i + 1]
+            c1, c2, c3, c4 = q1[i], q2[i], q3[i], q4[i]
+            d1, d2, d3, d4 = q1[i + 1], q2[i + 1], q3[i + 1], q4[i + 1]
+            x1, xb1 = muladd(u, c1, x1), muladd(ub, d1, xb1)
+            x2, xb2 = muladd(u, c2, x2), muladd(ub, d2, xb2)
+            x3, xb3 = muladd(u, c3, x3), muladd(ub, d3, xb3)
+            x4, xb4 = muladd(u, c4, x4), muladd(ub, d4, xb4)
+            y1, yb1 = muladd(v, c1, y1), muladd(vb, d1, yb1)
+            y2, yb2 = muladd(v, c2, y2), muladd(vb, d2, yb2)
+            y3, yb3 = muladd(v, c3, y3), muladd(vb, d3, yb3)
+            y4, yb4 = muladd(v, c4, y4), muladd(vb, d4, yb4)
+            i += 2
+        end
+        if i <= lastindex(v1)
+            u, v = v1[i], v2[i]
+            c1, c2, c3, c4 = q1[i], q2[i], q3[i], q4[i]
+            x1, x2, x3, x4 = muladd(u, c1, x1), muladd(u, c2, x2), muladd(u, c3, x3), muladd(u, c4, x4)
+            y1, y2, y3, y4 = muladd(v, c1, y1), muladd(v, c2, y2), muladd(v, c3, y3), muladd(v, c4, y4)
+        end
+        s1, s2, s3, s4 = β1 * (x1 + xb1), β1 * (x2 + xb2), β1 * (x3 + xb3), β1 * (x4 + xb4)
+        t1, t2, t3, t4 = β2 * (y1 + yb1 - γ * s1), β2 * (y2 + yb2 - γ * s2), β2 * (y3 + yb3 - γ * s3), β2 * (y4 + yb4 - γ * s4)
+        for i in eachindex(v1)
+            u, v = v1[i], v2[i]
+            q1[i] -= muladd(s1, u, t1 * v)
+            q2[i] -= muladd(s2, u, t2 * v)
+            q3[i] -= muladd(s3, u, t3 * v)
+            q4[i] -= muladd(s4, u, t4 * v)
+        end
+    end
+    return nothing
+end
+
+# The implicit QL iteration on the tridiagonal `ws.d`, `ws.e`. A step's plane rotations are stored
+# (cosines in `ws.tau`, free once the reflectors are accumulated, sines in `ws.λ`) and applied to
+# the columns of `ws.A` during the next step's recurrence, `[plo, phi]` being the rotations not yet
+# applied: the recurrence is a chain of dependent square roots and divisions, and the column
+# updates, which it does not read, fill the time the chain leaves idle. Before the recurrence
+# overwrites rotation i, every pending rotation from i up is applied, so the rotations reach
+# `ws.A` in the order they were made. `e[m]` is negligible when
 # `|e[m]| ≤ eps(T) (|d[m]| + |d[m+1]|)`.
 function _ql!(ws::EigenWorkspace{T}) where {T}
     n, d, e, z, cs, sn = ws.n, ws.d, ws.e, ws.A, ws.tau, ws.λ
     maxsteps = 30 * n
     steps = 0
+    plo, phi = 1, 0
     for l in 1:n
         while true
             m = l
@@ -262,6 +375,9 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
             s, c, p = one(T), one(T), zero(T)
             last = l
             for i in (m - 1):-1:l
+                while phi >= max(i, plo)
+                    phi = _rotate_columns!(z, cs, sn, plo, phi)
+                end
                 f, b = s * e[i], c * e[i]
                 # r = √(f² + g²) directly when f² + g² is a normal number: the rounding error of each square,
                 # normal or subnormal, is then at most eps(T)/2 times the sum. Otherwise, as for entries far
@@ -284,26 +400,32 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
                 g = c * r - b
                 cs[i], sn[i] = c, s
             end
-            _rotate_columns!(z, cs, sn, last, m - 1)
+            while phi >= plo
+                phi = _rotate_columns!(z, cs, sn, plo, phi)
+            end
+            plo, phi = last, m - 1
             last == l || continue
             d[l] -= p
             e[l] = g
             e[m] = zero(T)
         end
     end
+    while phi >= plo
+        phi = _rotate_columns!(z, cs, sn, plo, phi)
+    end
     return nothing
 end
 
-# The rotations i = hi, hi − 1, …, lo in that order, rotation i acting on columns i and i + 1 of
-# `z` with cosine `cs[i]` and sine `sn[i]`. Four consecutive rotations share one pass over the rows,
-# which loads and stores each of their five columns once. The columns are taken as views, so the
-# column bounds are checked once per pass and the row loop vectorizes.
+# Rotations hi and hi − 1 (or hi alone when hi − 1 < lo), in that order, rotation i acting on columns
+# i and i + 1 of `z` with cosine `cs[i]` and sine `sn[i]`; returns the next rotation to apply. Two
+# rotations share one pass over the rows, which loads and stores each of their three columns once.
+# The columns are taken as views, so the column bounds are checked once per pass and the row loop
+# vectorizes.
 function _rotate_columns!(z::Matrix{T}, cs::Vector{T}, sn::Vector{T}, lo::Int, hi::Int) where {T}
     i = hi
-    while i - 3 >= lo
-        c1, c2, c3, c4 = cs[i], cs[i - 1], cs[i - 2], cs[i - 3]
-        s1, s2, s3, s4 = sn[i], sn[i - 1], sn[i - 2], sn[i - 3]
-        z0, z1, z2, z3, z4 = view(z, :, i + 1), view(z, :, i), view(z, :, i - 1), view(z, :, i - 2), view(z, :, i - 3)
+    if i - 1 >= lo
+        c1, c2, s1, s2 = cs[i], cs[i - 1], sn[i], sn[i - 1]
+        z0, z1, z2 = view(z, :, i + 1), view(z, :, i), view(z, :, i - 1)
         for k in axes(z, 1)
             t = z0[k]
             x = z1[k]
@@ -311,27 +433,18 @@ function _rotate_columns!(z::Matrix{T}, cs::Vector{T}, sn::Vector{T}, lo::Int, h
             t = muladd(c1, x, -s1 * t)
             x = z2[k]
             z1[k] = muladd(s2, x, c2 * t)
-            t = muladd(c2, x, -s2 * t)
-            x = z3[k]
-            z2[k] = muladd(s3, x, c3 * t)
-            t = muladd(c3, x, -s3 * t)
-            x = z4[k]
-            z3[k] = muladd(s4, x, c4 * t)
-            z4[k] = muladd(c4, x, -s4 * t)
+            z2[k] = muladd(c2, x, -s2 * t)
         end
-        i -= 4
+        return i - 2
     end
-    while i >= lo
-        c, s = cs[i], sn[i]
-        z0, z1 = view(z, :, i + 1), view(z, :, i)
-        for k in axes(z, 1)
-            x, t = z1[k], z0[k]
-            z0[k] = muladd(s, x, c * t)
-            z1[k] = muladd(c, x, -s * t)
-        end
-        i -= 1
+    c, s = cs[i], sn[i]
+    z0, z1 = view(z, :, i + 1), view(z, :, i)
+    for k in axes(z, 1)
+        x, t = z1[k], z0[k]
+        z0[k] = muladd(s, x, c * t)
+        z1[k] = muladd(c, x, -s * t)
     end
-    return nothing
+    return i - 1
 end
 
 # The eigenpairs into `λ` and `V` in ascending order of eigenvalue, equal eigenvalues in the
