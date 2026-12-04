@@ -49,3 +49,10 @@ end
     @test_throws MethodError @msg("x $(1 // 2)")
     @test @msg("x $(Int32(7)) $(UInt8(3))") == "x 7 3"
 end
+
+@testitem "errors: SCFCancelled" begin
+    using QuantumEngine
+    @test sprint(showerror, SCFCancelled("x")) == "scf: x"
+    @test SCFCancelled <: QuantumEngineError
+    @test SCFCancelled(SubString("ab", 1, 1)).msg === "a"
+end
