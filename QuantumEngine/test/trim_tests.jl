@@ -105,6 +105,10 @@
             const U64 = SCFResult{UnrestrictedReference, 2, Float64}
             const R32 = SCFResult{RestrictedReference, 1, Float32}
             const U32 = SCFResult{UnrestrictedReference, 2, Float32}
+            using QuantumEngine.SCF: EigenWorkspace
+            new_ews(::Type{T}, n) where {T} = EigenWorkspace{T}(n)
+            const SubV{T} = SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}
+            const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -478,5 +482,11 @@
         QuantumEngine.SCF.beta_density(U32),
         new_summary(Type{Float64}, Float64, Int, Int, Int, Int),
         Base.showerror(IOBuffer, SCFCancelled),
+        # The symmetric eigensolver of `SCF` and its workspace, on matrices and on views.
+        new_ews(Type{Float64}, Int),
+        new_ews(Type{Float32}, Int),
+        QuantumEngine.SCF.symmetric_eigen!(Vector{Float64}, Matrix{Float64}, Matrix{Float64}, EigenWorkspace{Float64}),
+        QuantumEngine.SCF.symmetric_eigen!(Vector{Float32}, Matrix{Float32}, Matrix{Float32}, EigenWorkspace{Float32}),
+        QuantumEngine.SCF.symmetric_eigen!(SubV{Float64}, SubM{Float64}, SubM{Float64}, EigenWorkspace{Float64}),
     )
 end

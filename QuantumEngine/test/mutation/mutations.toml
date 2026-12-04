@@ -408,3 +408,25 @@ file = "src/scf/results.jl"
 find = 'eltype(x) === T ||'
 replace = 'true ||'
 expect = "scf result: shape"
+
+[[mutation]]
+name = "scf-eigen-wilkinson-shift-sign"
+file = "src/scf/eigen.jl"
+find = 'g = d[m] - d[l] + e[l] / (g + copysign(r, g))'
+replace = 'g = d[m] - d[l] + e[l] / (g - copysign(r, g))'
+expect = "eigen: against LinearAlgebra"
+
+# Column n is the last column of every pass of four in the accumulation of a reflector k ≤ n − 4.
+[[mutation]]
+name = "scf-eigen-accumulation-last-column"
+file = "src/scf/eigen.jl"
+find = 's1, s2, s3, s4 = β * s1, β * s2, β * s3, β * s4'
+replace = 's1, s2, s3, s4 = β * s1, β * s2, β * s3, (j + 3 == n ? zero(T) : β * s4)'
+expect = "eigen: against LinearAlgebra"
+
+[[mutation]]
+name = "scf-eigen-rotation-norm-no-hypot"
+file = "src/scf/eigen.jl"
+find = 'r = floatmin(T) <= h <= floatmax(T) ? sqrt(h) : hypot(f, g)'
+replace = 'r = sqrt(h)'
+expect = "eigen: graded matrices"

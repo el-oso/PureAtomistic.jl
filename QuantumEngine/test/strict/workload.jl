@@ -26,7 +26,8 @@ using PureTaylor: Taylor
 # in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
 # transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64; then the
 # options of `SCF`, their errors and the tolerance floors, and the result types and their densities,
-# in Float64 and Float32.
+# in Float64 and Float32; then the symmetric eigensolver of `SCF`, with matrix and view arguments and
+# its errors, in Float64 and Float32.
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -1047,6 +1048,37 @@ function run_workload()
         Q = ones(T === Float64 ? Float32 : Float64, 2, 2)
         try
             SCFm.SCFResult(SCFm.RestrictedReference(), T(-1), 1, (Q,), (P,), (P,), (v,), (v,), 1, 1, ec, hist)
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
+    # The symmetric eigensolver of `SCF` on a matrix and on views, with the workspace's own
+    # outputs, and its size, workspace and convergence errors.
+    for T in (Float64, Float32)
+        A = T[2 1 0; 1 3 1; 0 1 4]
+        ews = SCFm.EigenWorkspace{T}(3)
+        SCFm.symmetric_eigen!(zeros(T, 3), zeros(T, 3, 3), A, ews)
+        SCFm.symmetric_eigen!(ews.λ, ews.V, A, ews)
+        M = zeros(T, 4, 4)
+        SCFm.symmetric_eigen!(view(zeros(T, 4), 2:4), view(M, 2:4, 1:3), view(M, 1:3, 2:4), ews)
+        for f in (
+                () -> SCFm.symmetric_eigen!(zeros(T, 2), zeros(T, 3, 3), A, ews),
+                () -> SCFm.symmetric_eigen!(zeros(T, 3), zeros(T, 3, 2), A, ews),
+                () -> SCFm.symmetric_eigen!(zeros(T, 3), zeros(T, 3, 3), zeros(T, 2, 3), ews),
+            )
+            try
+                f()
+            catch e
+                e isa DimensionMismatch || rethrow()
+            end
+        end
+        try
+            SCFm.symmetric_eigen!(zeros(T, 3), zeros(T, 3, 3), fill(T(NaN), 3, 3), ews)
+        catch e
+            e isa NumericalError || rethrow()
+        end
+        try
+            SCFm.EigenWorkspace{T}(-1)
         catch e
             e isa ArgumentError || rethrow()
         end

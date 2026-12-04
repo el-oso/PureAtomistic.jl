@@ -1,6 +1,7 @@
 # Self-consistent field
 
-`QuantumEngine.SCF` holds the options, references and result types of the self-consistent field.
+`QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
+and its symmetric eigensolver.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -75,6 +76,20 @@ are an [`EnergyComponents`](@ref QuantumEngine.SCF.EnergyComponents), summed in 
 [`IterationRecord`](@ref QuantumEngine.SCF.IterationRecord) per iteration, numbered from 1.
 [`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary) holds the scalar outcome of a run.
 
+## Symmetric eigensolver
+
+[`symmetric_eigen!`](@ref QuantumEngine.SCF.symmetric_eigen!)`(λ, V, A, ws)` writes the eigenvalues of
+the symmetric matrix `A`, ascending, into `λ` and orthonormal eigenvectors into the columns of `V`,
+reading only the lower triangle of `A` and allocating nothing. Its buffers are an
+[`EigenWorkspace`](@ref QuantumEngine.SCF.EigenWorkspace)`{T}(n)`. The solver is generic in `T`:
+Householder reduction to tridiagonal form with the transforms accumulated, then the implicit QL
+iteration with Wilkinson shifts (Golub & Van Loan, *Matrix Computations*, 4th ed., §8.3). The
+matrix is first scaled by a power of two, exactly, so that its largest entry lies in [1, 2). A QL
+iteration that has not converged after `30n` steps throws a `NumericalError`.
+
+The LinearAlgebra eigensolvers (`eigen!(Symmetric(A))` and the `LAPACK.sy*` wrappers) allocate their
+workspace and outputs on every call, so they cannot serve a function that allocates nothing.
+
 ## API
 
 ```@docs
@@ -97,4 +112,6 @@ QuantumEngine.SCF.SCFSummary
 QuantumEngine.SCF.total_density
 QuantumEngine.SCF.alpha_density
 QuantumEngine.SCF.beta_density
+QuantumEngine.SCF.EigenWorkspace
+QuantumEngine.SCF.symmetric_eigen!
 ```

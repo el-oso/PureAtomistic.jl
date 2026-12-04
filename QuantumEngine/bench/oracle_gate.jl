@@ -43,6 +43,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
+using QuantumEngine.SCF: EigenWorkspace, symmetric_eigen!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -67,6 +68,12 @@ const SCF_STEP_KERNELS = (
     "orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "diis", "level_shift", "gwh", "populations",
 )
 const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
+
+# The SCF step kernels the QuantumEngine arm runs.
+const QE_SCF_STEP_KERNELS = ("eigen",)
+
+# The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
+const SCF_SETUP_ITERATIONS = 7
 
 # Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the harness.
 const SCHWARZ_CUT = 1.0e-12
@@ -118,6 +125,61 @@ end
 sum_squares(X) = sum(abs2, X)
 half_trace(P, X) = sum(P .* X) / 2
 
+"""
+    lowdin(S) -> X
+
+The symmetric orthogonalizer `X = S^{-1/2} = U diag(λ^{-1/2}) Uᵀ` from `symmetric_eigen!`, each
+eigenvalue of `S` floored at 1e-10 as the oracle's `faer_symmetric_orthogonalizer(s, 1e-10)` floors
+it; an eigenvalue below −1e-10 throws.
+"""
+function lowdin(S)
+    n = size(S, 1)
+    λ, U = zeros(n), zeros(n, n)
+    symmetric_eigen!(λ, U, S, EigenWorkspace{Float64}(n))
+    minimum(λ) < -1.0e-10 && error("bench: the overlap matrix has the eigenvalue $(minimum(λ))")
+    return U * (inv.(sqrt.(max.(λ, 1.0e-10))) .* U')
+end
+
+"""
+    roothaan_density(F, X, nocc) -> P
+
+The density `P = 2 C_occ C_occᵀ` of the lowest `nocc` orbitals of `F C = S C ε`, with `C = X C′`
+and `C′` the eigenvectors of `Xᵀ F X` from `symmetric_eigen!`.
+"""
+function roothaan_density(F, X, nocc)
+    n = size(F, 1)
+    ε, Cp = zeros(n), zeros(n, n)
+    symmetric_eigen!(ε, Cp, X' * F * X, EigenWorkspace{Float64}(n))
+    Cocc = X * Cp[:, 1:nocc]
+    return 2 .* (Cocc * Cocc')
+end
+
+"""
+    scf_iterates(eng, S, H, nocc, threads) -> (; X, F)
+
+The inputs of the SCF step kernels: the orthogonalizer `X = lowdin(S)` and the Fock matrices
+`F[k] = H + J(P_{k−1}) − ½ K(P_{k−1})` (`jk!`) of the plain Roothaan iterations
+k = 1, …, `SCF_SETUP_ITERATIONS`, from the GWH density `P_0`, with
+`P_k = roothaan_density(F[k], X, nocc)`. The GWH matrix is `H` on the diagonal and
+`1.75 S_ij (H_ii + H_jj) / 2` off it, as in the oracle's `gwh_guess`.
+"""
+function scf_iterates(eng, S, H, nocc, threads)
+    n = size(S, 1)
+    X = lowdin(S)
+    Hg = [i == j ? H[i, i] : 1.75 * S[i, j] * (H[i, i] + H[j, j]) / 2 for i in 1:n, j in 1:n]
+    P = roothaan_density(Hg, X, nocc)
+    ws = JKWorkspace(eng; nworkers = threads)
+    J, K = zeros(n, n), zeros(n, n)
+    F = Matrix{Float64}[]
+    for _ in 1:SCF_SETUP_ITERATIONS
+        jk!((J,), (K,), ws, eng, (P,))
+        push!(F, H .+ J .- K ./ 2)
+        P = roothaan_density(F[end], X, nocc)
+    end
+    close(ws)
+    return (; X, F)
+end
+
 function arm(args)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -127,7 +189,7 @@ function arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
@@ -248,6 +310,15 @@ function arm(args)
                 () -> ri_k_gradient!(G, bs, aux, Cocc, threads)
             mn, md = time_calls(f, reps)
             checks = (; check = sum_squares(G))
+        elseif kernel == "eigen"
+            # `Xᵀ F_7 X` from this arm's own plain Roothaan iterations from its GWH density; the check
+            # is the sum of the squares of the eigenvalues, as the harness's.
+            it = scf_iterates(eng, g.S, g.H, nocc, threads)
+            Fo = it.X' * it.F[SCF_SETUP_ITERATIONS] * it.X
+            ews = EigenWorkspace{Float64}(n)
+            λ, Vec = zeros(n), zeros(n, n)
+            mn, md = time_calls(() -> symmetric_eigen!(λ, Vec, Fo, ews), reps)
+            checks = (; check = sum_squares(λ))
         elseif kernel == "ri_2c"
             local V2
             mn, md = time_calls(() -> (V2 = two_center(aux)), reps)
