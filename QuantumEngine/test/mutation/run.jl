@@ -101,12 +101,29 @@ function timeout_s()
     return t
 end
 
+# Copy each path dependency of the package's `[sources]` that lies outside the package to the same
+# relative place next to the copy `dst`, so that the copy resolves as the original does. Each target
+# must lie in the directory that holds `dst`; a source path that leaves it throws.
+function copy_path_sources(dst)
+    root = dirname(dst) * Base.Filesystem.path_separator
+    sources = get(TOML.parsefile(joinpath(PKG_DIR, "Project.toml")), "sources", Dict{String, Any}())
+    for (_, spec) in sources
+        path = get(spec, "path", nothing)
+        (path isa String && startswith(path, "..")) || continue
+        target = normpath(joinpath(dst, path))
+        startswith(target, root) || error("mutation: the path source $path of Project.toml leaves the temporary directory $root")
+        isdir(target) || copy_package(normpath(joinpath(PKG_DIR, path)), target)
+    end
+    return nothing
+end
+
 # Run the suite on a copy of QuantumEngine, after applying `m` when it is given.
 function run_suite(m, logdir, name)
     dir = mktempdir()
     try
         dst = joinpath(dir, "QuantumEngine")
         copy_package(PKG_DIR, dst)
+        copy_path_sources(dst)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         cmd = `$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`

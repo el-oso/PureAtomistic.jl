@@ -285,3 +285,12 @@ file = "src/integrals/derivatives.jl"
 find = 'op = _has_operator(mol, atom, include_operator_derivative)'
 replace = 'op = false'
 expect = "derivatives: translational invariance"
+
+# Second-derivative integrals.
+
+[[mutation]]
+name = "taylor-boys-drop-chain-term"
+file = "src/integrals/second_derivatives.jl"
+find = 'K >= 1 && (s += hp[1] * T(-win[2]))'
+replace = 'nothing'
+expect = "second derivatives against differences of first derivatives"

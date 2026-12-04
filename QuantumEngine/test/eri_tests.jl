@@ -293,6 +293,7 @@ end
 
 @testitem "eri: thresholds" setup = [Fixtures] begin
     using QuantumEngine.Integrals: IntegralThresholds, MDEngine
+    using PureTaylor: PureTaylor
     eng = MDEngine(build_basis(Fixtures.water(), "sto-3g", Float32); thresholds = IntegralThresholds(schwarz = 1.0e-10))
     @test eng.thresholds isa IntegralThresholds{Float32}
     @test eng.thresholds.schwarz === 1.0f-10
@@ -309,6 +310,9 @@ end
     @test_throws "integrals: threshold primitive must be finite and ≥ 0, got NaN" IntegralThresholds(primitive = NaN)
     @test_throws "integrals: threshold prefactor must be finite and ≥ 0, got -1.0" IntegralThresholds(prefactor = -1)
     @test_throws "integrals: threshold exponent_cut must be finite and ≥ 0, got -45.0" IntegralThresholds{Float32}(exponent_cut = -45)
+    # A Taylor threshold that is not a constant reports its value.
+    S = PureTaylor.Taylor{1, 1, 1, Float64, 2}
+    @test_throws "integrals: threshold schwarz must be finite and ≥ 0, got -1.0" IntegralThresholds{S}(schwarz = S((-1.0, 2.0)))
 end
 
 # `==`: the kernels for all-s quartets and for shell pairs with l ≤ 1 repeat the arithmetic of the

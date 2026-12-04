@@ -84,6 +84,13 @@
             const GWS32 = QuantumEngine.Integrals.ERIGradientWorkspace{Float32, Eng32}
             const D64 = NTuple{3, Matrix{Float64}}
             const D32 = NTuple{3, Matrix{Float32}}
+            using PureTaylor: Taylor
+            const HW64 = QuantumEngine.Integrals.HessianWorkspace{Float64}
+            const H64 = NTuple{9, Matrix{Float64}}
+            new_hw(bs) = QuantumEngine.Integrals.HessianWorkspace(bs)
+            nuc_hess_kw(d, bs, mol, a1, a2, hw, op) = QuantumEngine.Integrals.nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = op)
+            const S6 = Taylor{6, 2, 63, Float64, 28}
+            const EngT = MDEngine{S6, typeof(boys!)}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -413,5 +420,14 @@
         QuantumEngine.Integrals.ri_three_center_gradient!(Matrix{Float32}, Ctx32, Matrix{Float32}),
         QuantumEngine.Integrals.ri_two_center_gradient!(Matrix{Float64}, Ctx64, Matrix{Float64}),
         QuantumEngine.Integrals.ri_two_center_gradient!(Matrix{Float32}, Ctx32, Matrix{Float32}),
+        # The second derivatives of `Integrals` in Float64: the hessian workspace and its three forms (the
+        # nuclear one through its default and its keyword call), and the shell-quartet ERIs of an engine
+        # whose basis set has second-order Taylor centers in six coordinates.
+        new_hw(BasisSet{Float64}),
+        QuantumEngine.Integrals.overlap_hessian!(H64, BasisSet{Float64}, Int, Int, HW64),
+        QuantumEngine.Integrals.kinetic_hessian!(H64, BasisSet{Float64}, Int, Int, HW64),
+        QuantumEngine.Integrals.nuclear_attraction_hessian!(H64, BasisSet{Float64}, Mol, Int, Int, HW64),
+        nuc_hess_kw(H64, BasisSet{Float64}, Mol, Int, Int, HW64, Bool),
+        QuantumEngine.Integrals.eri_shell_quartet!(Array{S6, 4}, ERIWorkspace{S6}, EngT, Int, Int, Int, Int),
     )
 end

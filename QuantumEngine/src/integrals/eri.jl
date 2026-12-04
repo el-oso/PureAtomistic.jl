@@ -12,7 +12,7 @@ McMurchie–Davidson scratch.
 abstract type AbstractIntegralEngine{T} end
 
 """
-    IntegralThresholds{T<:AbstractFloat}
+    IntegralThresholds{T<:Real}
     IntegralThresholds(; kw...) -> IntegralThresholds{Float64}
     IntegralThresholds{T}(; schwarz = 1e-12, density = 1e-12, primitive = 1e-15,
                           prefactor = 1e-18, exponent_cut = 45) -> IntegralThresholds{T}
@@ -29,7 +29,7 @@ The screening thresholds of the two-electron integrals, each converted to `T`:
 
 Throws an `ArgumentError` for a threshold that is negative or not finite.
 """
-struct IntegralThresholds{T <: AbstractFloat}
+struct IntegralThresholds{T <: Real}
     schwarz::T
     density::T
     primitive::T
@@ -52,15 +52,16 @@ IntegralThresholds{T}(;
 
 IntegralThresholds(; kw...) = IntegralThresholds{Float64}(; kw...)
 
-function _check_threshold(name::String, v::AbstractFloat)
+# The message reports the value of `v` (of a Taylor threshold, its coefficient of order 0).
+function _check_threshold(name::String, v::Real)
     (isfinite(v) && v >= 0) ||
-        throw(ArgumentError(@msg("integrals: threshold $(name) must be finite and ≥ 0, got $(Float64(v))")))
+        throw(ArgumentError(@msg("integrals: threshold $(name) must be finite and ≥ 0, got $(Float64(value(v)))")))
     return nothing
 end
 
 """
     ERIWorkspace{T}
-    ERIWorkspace(L::Int, T::Type{<:AbstractFloat}) -> ERIWorkspace{T}
+    ERIWorkspace(L::Int, T::Type{<:Real}) -> ERIWorkspace{T}
 
 Scratch for [`eri_shell_quartet!`](@ref) on shells with `l ≤ L ÷ 4`: the Boys values (`L + 1`),
 the packed Hermite Coulomb table (`hermite_R_length(L)`), the bra Hermite product block
@@ -93,7 +94,7 @@ struct ERIWorkspace{T}
         new{T}(L, lmax, F, R, Eab, Ecd, Rm, acc, row, block, htuv, comp, hsum, E1, cscale)
 end
 
-function ERIWorkspace(L::Int, ::Type{T}) where {T <: AbstractFloat}
+function ERIWorkspace(L::Int, ::Type{T}) where {T <: Real}
     L >= 0 || throw(ArgumentError(@msg("integrals: ERI workspace order L = $(L) is negative")))
     return _eri_workspace(T, L, L ÷ 4, cld(L, 2))
 end
@@ -103,7 +104,7 @@ end
 const _ECD_MIN_ENTRIES = 2^14
 
 # Scratch of order `L` for shells with `l ≤ lmax` and Hermite slots with `t + u + v ≤ Lh`.
-function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: AbstractFloat}
+function _eri_workspace(::Type{T}, L::Int, lmax::Int, Lh::Int) where {T <: Real}
     nh = _hermite_level(Lh + 1)
     nc = ncart(lmax)^2
     htuv = Vector{NTuple{3, Int}}(undef, nh)
@@ -168,7 +169,7 @@ function _deriv_scratch(::Type{T}, L::Int, lmax::Int, Lh::Int, nket::Int) where 
 end
 
 """
-    MDEngine{T<:AbstractFloat,F} <: AbstractIntegralEngine{T}
+    MDEngine{T<:Real,F} <: AbstractIntegralEngine{T}
     MDEngine(bs::BasisSet{T}; thresholds = IntegralThresholds{T}(), boys = boys!,
              deriv_order::Int = 0) -> MDEngine{T,typeof(boys)}
 
@@ -180,7 +181,7 @@ function `boys`, called as `boys(F, m, t)`, as `boys!` is.
 
 Throws an `ArgumentError` for a shell with `l > 5` (checked first).
 """
-struct MDEngine{T <: AbstractFloat, F} <: AbstractIntegralEngine{T}
+struct MDEngine{T <: Real, F} <: AbstractIntegralEngine{T}
     pairs::ShellPairData{T}
     thresholds::IntegralThresholds{T}
     workspaces::Vector{ERIWorkspace{T}}
@@ -193,7 +194,7 @@ end
 function MDEngine(
         bs::BasisSet{T}; thresholds::IntegralThresholds = IntegralThresholds{T}(), boys::F = boys!,
         deriv_order::Int = 0,
-    ) where {T <: AbstractFloat, F}
+    ) where {T <: Real, F}
     pairs = ShellPairData(bs; deriv_order)
     lmax = 0
     for s in bs.shells
@@ -257,10 +258,15 @@ whose primitive quartets are all skipped is exactly zero.
 `buf` must be one-based (`Base.require_one_based_indexing`) and of size
 `(ncart(la), ncart(lb), ncart(lc), ncart(ld))`, else a `DimensionMismatch`; a shell above the
 workspace's `l ≤ L ÷ 4` throws an `ArgumentError`.
+
+The element type `T` may be any `Real` the arithmetic of the kernel and the engine's Boys function
+accept: an engine built from a basis set whose shell centers are `PureTaylor.Taylor` numbers (with
+`boys!`, which has a method for them) gives the integrals as Taylor series in the coordinates the
+centers carry.
 """
 function eri_shell_quartet!(
         buf::AbstractArray{T, 4}, ws::ERIWorkspace{T}, eng::MDEngine{T}, a::Int, b::Int, c::Int, d::Int
-    ) where {T <: AbstractFloat}
+    ) where {T <: Real}
     Base.require_one_based_indexing(buf)
     shells = eng.basis.shells
     sa, sb, sc, sd = shells[a], shells[b], shells[c], shells[d]
