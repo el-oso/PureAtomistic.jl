@@ -134,7 +134,14 @@ starts. In PureXC it sets the highest derivative order.
 
 **View.** A window onto part of an existing array that shares its memory instead of copying it.
 
-**XC functional.** An exchange-correlation functional: the approximation in density functional
-theory for the exchange and correlation energy.
+**XC functional.** An exchange-correlation functional. Density functional theory (DFT) writes the
+total energy as parts with an exact formula (the kinetic energy of non-interacting electrons, the
+attraction to the nuclei and the classical Coulomb repulsion of the electron cloud with itself)
+plus one part without one: the exchange-correlation energy E_xc. It holds the quantum effects of
+electrons avoiding each other: exchange (same-spin electrons, from the Pauli principle) and
+correlation (all electrons, from their repulsion). An XC functional is an approximation for it,
+E_xc = ∫ e dr, where the energy per volume e depends on the density at each point (LDA), also on
+its gradient (GGA), or also on a fraction of Hartree–Fock exchange (hybrid, such as B3LYP).
+PureXC computes e and its derivatives point by point.
 
 **`zk`.** Libxc's name for the energy per particle ε = e/ρ.
