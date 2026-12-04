@@ -99,8 +99,8 @@ expect = "gbs: 6-31g water shells"
 [[mutation]]
 name = "boys-taylor-sign"
 file = "src/integrals/boys.jl"
-find = 'f = row[n + k + 1] - (δ / (k + 1)) * f'
-replace = 'f = row[n + k + 1] + (δ / (k + 1)) * f'
+find = 'f = c[4] - (δ * (1 / 4)) * f'
+replace = 'f = c[4] + (δ * (1 / 4)) * f'
 expect = "boys: values against BigFloat"
 
 [[mutation]]
@@ -163,8 +163,15 @@ expect = "one-electron: s-s closed forms"
 [[mutation]]
 name = "nuclear-skip-point-charges"
 file = "src/integrals/one_electron.jl"
-find = 'for c in mol.point_charges'
-replace = 'for c in empty(mol.point_charges)'
+find = "T(a.Z))\n    end\n    for c in mol.point_charges"
+replace = "T(a.Z))\n    end\n    for c in empty(mol.point_charges)"
+expect = "one-electron: s and p nuclear kernel equals the general one"
+
+[[mutation]]
+name = "nuclear-sp-skip-point-charges"
+file = "src/integrals/one_electron.jl"
+find = "$center\n        end\n        for c in mol.point_charges"
+replace = "$center\n        end\n        for c in empty(mol.point_charges)"
 expect = "one-electron: ghosts and point charges"
 
 [[mutation]]
@@ -179,22 +186,64 @@ expect = "dipole: origin shift"
 [[mutation]]
 name = "eri-drop-ket-phase"
 file = "src/integrals/eri.jl"
-find = 'M[hermite_index(t, u, v), col] = (sign && isodd(t + u + v)) ? -w : w'
-replace = 'M[hermite_index(t, u, v), col] = w'
+find = "w = exy * E[iz + v * s2]\n                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w"
+replace = "w = exy * E[iz + v * s2]\n                    M[col + hermite_index(t, u, v)] = w"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-shell-side-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = "w = exy * E1[az + 1, 1, v + 1]\n                    M[col + hermite_index(t, u, v)] = (sign && isodd(t + u + v)) ? -w : w"
+replace = "w = exy * E1[az + 1, 1, v + 1]\n                    M[col + hermite_index(t, u, v)] = w"
+expect = "ri: close to exact Coulomb"
+
+[[mutation]]
+name = "eri-sp-drop-ket-phase"
+file = "src/integrals/eri.jl"
+find = 'push!(stmts, :(M[o + $dst] = $(sign && isodd(t + u + v) ? :(-$w) : w)))'
+replace = 'push!(stmts, :(M[o + $dst] = $w))'
 expect = "eri: 8-fold symmetry"
 
 [[mutation]]
 name = "eri-exponent-cut-direction"
 file = "src/integrals/eri.jl"
-find = '_exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut'
-replace = '_exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut'
+find = "            for kcd in k1:k2\n                _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "            for kcd in k1:k2\n                _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-s-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = "for kcd in _prims(ket)\n            _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "for kcd in _prims(ket)\n            _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-sp-exponent-cut-direction"
+file = "src/integrals/eri.jl"
+find = "                for kcd in k1:k2\n                    _exparg(bra, kab) + _exparg(ket, kcd) > th.exponent_cut"
+replace = "                for kcd in k1:k2\n                    _exparg(bra, kab) + _exparg(ket, kcd) < th.exponent_cut"
 expect = "eri: oracle literals"
 
 [[mutation]]
 name = "eri-prefactor-pi-power"
 file = "src/integrals/eri.jl"
-find = 'c0 = 2 * T(π)^2 * sqrt(T(π))'
-replace = 'c0 = 2 * T(π) * sqrt(T(π))'
+find = "ws.hsum\n    c0 = 2 * T(π)^2 * sqrt(T(π))"
+replace = "ws.hsum\n    c0 = 2 * T(π) * sqrt(T(π))"
+expect = "references: ERIs against Obara–Saika"
+
+[[mutation]]
+name = "eri-s-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = "boys::F) where {T, F}\n    c0 = 2 * T(π)^2 * sqrt(T(π))"
+replace = "boys::F) where {T, F}\n    c0 = 2 * T(π) * sqrt(T(π))"
+expect = "eri: oracle literals"
+
+[[mutation]]
+name = "eri-sp-prefactor-pi-power"
+file = "src/integrals/eri.jl"
+find = 'c0 = 2 * $T(π)^2 * sqrt($T(π))'
+replace = 'c0 = 2 * $T(π) * sqrt($T(π))'
 expect = "eri: oracle literals"
 
 # The integral-direct J and K.
