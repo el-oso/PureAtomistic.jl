@@ -1,0 +1,434 @@
+# QuantumEngine step 04 (self-consistent field) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add the module `QuantumEngine.SCF`: restricted and unrestricted Hartree–Fock on step 03's integrals (direct, packed, RI-J, RI-J+RI-K and exact-J+RI-K), with the oracle's guess, DIIS, mixing and level-shift rules, a workspace symmetric eigensolver, smearing, populations, checkpoint restart, worker-pool ownership and Float32 support, matching the Rust oracle `quantum_engine` (commit be9ed6b) on converged energies and faster than it on every SCF kernel and on whole SCF runs at QE's stricter default criteria (Task 16's pass/fail gate).
+
+**Architecture:**
+- One module, `src/scf/SCF.jl`, above `Integrals` in the layer graph: `SCF → (Integrals, Basis, System, IO, Errors, Units)`, the exact set being the one the code uses (each task registers the modules its code first uses in `test/layers_tests.jl`).
+- One allocation-free iteration, `scf_step!(state)`, over buffers owned by an `SCFState`; the loop, logging, history, tolerance floors, cancellation and throws live in the non-`!` `resume_scf(state; …)`; `run_scf` builds the state, runs it and closes it in `finally`.
+- The reference type (`Restricted`, `Unrestricted`) and the J/K path type (`PackedJK`, `DirectJK`, `RIJ`, `RIJK`, `RIK`) are arguments; every value-dependent choice of type is an `if` in the input conversion whose branches each consume their result, so no entry point returns a `Union`.
+
+**Tech Stack:** Julia 1.13; LinearAlgebra, Printf, StaticArrays, StrictMode, TypeContracts (all already in `[deps]` after step 03). No new dependency in any task. Tests: TestItems/TestItemRunner, StrictModeTest, TrimCheck, Aqua, ExplicitImports, OffsetArrays (already in `test/Project.toml`).
+
+**Spec:** `04-scf.md` of the QuantumEngine rewrite specs (revised 2026-12-02), with `04-scf-review-2026-12-02.md` (the review whose rows R1–R13 the spec answers), `PLAN.md`, `03-integrals.md` and `99-open-questions.md` ("Decisions (2026-12-02 …)"). They live outside the repository, so the coordinator hands them to each implementer and reviewer with this plan. The oracle checkout (`QUANTUM_ENGINE_ORACLE_SRC`, at be9ed6b) is read-only: never modified, built or run by an agent. The coordinator alone captures oracle references, builds the oracle and the harness, and runs the speed gate.
+
+**Precondition (PLAN.md, 2026-12-02).** Step 03 Tasks 1–12a, 16, 17 and 18 pass on qe-03. Task 0 creates the step-04 branch.
+
+---
+
+## Decisions (all ruled; none blocks a task)
+
+User decisions of 2026-12-02 (`99-open-questions.md`) and coordinator rows at the review's recommended default. Each row says how the tasks apply it.
+
+| # | Decision | Applied as | Tasks |
+|---|---|---|---|
+| R1 | `ri_k` without `ri_j` (user) | `RIK` path: `coulomb!` + `ri_exchange!`; own tests and gate row; a row in `docs/src/parity.md` | 9, 15, 16 |
+| R1b | HF parity and the oracle's Boys defect (Q-BOYSPARITY) | 1e-9 kept. A failing parity case is rerun with `MDEngine(bs; boys = oracle_boys!)` (step-03 Task 16) and must pass 1e-9 against the oracle; the difference to the accurate Boys is reported as a recorded oracle defect | 6, 8, 9 |
+| R2 | Speed gate (user) | QE at its default criteria must win the whole-SCF rows; kernel rows through the step-03 harness; statistic and builds as step 03 | 16 |
+| R3 | Tolerances in T (user) | Floors `8 eps(T) |E_1|`, `4n eps(T) ‖F‖_F‖P‖_F‖S‖_F`, `4n eps(T) max|P|`; below a floor → `ArgumentError`; non-Float64 defaults `FLOOR_MULTIPLE = 10` × floor; `tol_S = max(1e-10, n eps(T) λ_max)` | 1, 3, 6, 11 |
+| R4 | Result shape | `ref` a required typed argument; `SCFResult{R,N,T}` | 1, 6 |
+| R5 | Where allocation lives | `scf_step!` is the `:noalloc` unit; the loop is `resume_scf` / `run_scf` | 6 |
+| R6 | `SCFNotConverged` | Message-only type kept; last record's numbers in the message; history in `state.history` | 6 |
+| R7 | Threads and pools | `nworkers` option; `SCFState` owns its pools; `close(state)`; `try/finally`; direct RI + exact K split `cld(w+1,2)` / `w+1−cld(w+1,2)` | 10 |
+| R8 | J/K path | `PackedJK` when it fits and `nworkers == 1` (or the store is threaded), else `DirectJK`; UHF one `jk!` with N = 2; measured before fixed | 5, 16 |
+| R9 | Smearing, `conv_tol_density`, EDIIS (user) | Fermi–Dirac and Gaussian with the entropy term, built; `conv_tol_density → density_tol`; EDIIS/ADIIS throw `NotImplemented("04-scf §EDIIS", …)` | 12, 15 |
+| R10 | Cancellation | `cancel::Threads.Atomic{Bool}` checked per iteration; new `Errors.SCFCancelled` | 1, 6 |
+| R11 | Eigensolver | Pure-Julia Householder + implicit QL reference; a LBT `ccall` path only if the gate needs it; both measured against faer | 2, 16 |
+| R12 | Steps 01–02 code | Done on main (0bdf0ef); Task 0 merges it; `Integrals` messages converted in Task 0 if the merged policy rejects them | 0 |
+| R13 | Oracle references | Coordinator captures at be9ed6b, each value recorded with its commit | 0, 8, 9 |
+| P1 | `FLOOR_MULTIPLE = 10` (the spec's value under R3; the user stated the rule, not the number) | Constant in `options.jl`; Task 11 measures the Float32 iteration noise | 1, 11 |
+| P2 | Gaussian smearing input keyword | Not added (a step-01 input change); Gaussian is reachable from the Julia API only | 12 |
+
+**Stops** (S1–S6 of the step-03 ledger bind every task and fix round of this plan: locator mismatches, exemptions, bounds, formula artifacts, exact zeros, slow cells and mutations are settled by them, not by a stop). A task stops and reports only when: a public signature or documented behavior of spec 04 must change; a dependency would be added; two user rules conflict in one cell (accuracy against speed); or the clean-room rule would be touched.
+
+## Global Constraints
+
+The Global Constraints of the step-03 plan (`2026-11-25-qe-03-integrals.md`, section "Global Constraints" and "Step-03 additions") apply verbatim, with these replacements and additions:
+
+- **StrictMode (replaces the step-01 block).** AGENTS.md (main 0bdf0ef): `@strict_policy (:typestable, :noboxing)` and `@strict_policy :noalloc only = r"!$"` are the last two statements of `SCF`, after the comment `# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.`. Zero `@strict_exempt` in `SCF`. Every name ending in `!` allocates nothing; a function that allocates has a name without `!`.
+- **Messages (replaces the `LazyString` block).** Error and warning messages are `String`s built at the throw site with `@msg("…")` (AGENTS.md, `Errors.@msg`); an interpolated value is a `String`, `SubString{String}`, `Symbol`, `Char`, `Bool`, an `Integer` or a `Float64` (convert a `Float32` with `Float64(x)`).
+- **Error prefix.** Every `ArgumentError` and `DimensionMismatch` of `SCF` starts with `scf:` (Task 1 adds `scf:` to the AGENTS.md prefix line, a shared file). `SCFNotConverged`, `SCFCancelled` and `NumericalError` print their own prefix.
+- **Parity tolerances (spec 01).** HF 1e-9 Ha; UHF 1e-7 Ha. Never raised (R1b).
+- **Defaults (spec 04).** `max_iterations = 50`, `energy_tol = 1e-6`, `commutator_tol = min(100 energy_tol, 1e-5)`, `density_tol = min(10 energy_tol, 1e-5)`, `diis_subspace = 6`, `diis_start = (3, 2)`, `beta_break = 0.99`, `auto_stabilize = true`, `diis_reset_threshold = 0.1`, `memory_limit_bytes = 512_000_000`, `nworkers = 1`.
+- **Oracle constants (spec 04 Facts).** GWH `1.75`; DIIS prune `20·min` with > 3 vectors, ≥ 2 vectors to extrapolate, regularization `max(1e-7, 8 eps(T)) · max(|B_00|, 1e-12)`, reject `Σ|c| > 4`; oscillation shift 0.20 when `sign_flips ≥ 8 && |ΔE| > 0.1`; stabilizer damping +0.15 ≤ 0.9, shift +0.1 ≤ 2.0, subspace 4 (> 3 flips) or 6.
+- **Fixtures.** `Fixtures.h2()` (1.4 bohr), `Fixtures.water()` (`examples/h2o_631g_sp.inp`), `Fixtures.o2_triplet()` (R = 1.208 Å, multiplicity 3), `Fixtures.benzene()`.
+- **Scratch and runs.** At most 4 Julia threads; long jobs in the 12G scope with heap hint 6G.
+
+## Review Focus
+
+1. **A nearly linearly dependent basis** (water with one shell duplicated, and one with an exponent scaled by `1 + 1e-6`). Expected: `NumericalError` naming the count and λ_min, never a silent floor; with `lenient`, a logged warning and a converged run. Owner: Task 3.
+2. **Pools after a failure.** `run_scf` at `nworkers = 4` under `-t 4` that throws (`SCFNotConverged` at `max_iterations = 1`, `SCFCancelled`, a floor `ArgumentError`). Expected: no thread stays held; the next `JKWorkspace(eng; nworkers = 4)` opens. Owner: Task 10.
+3. **Degenerate frontier orbitals** (benzene, D6h, and H2 at 4 bohr). Expected: integer occupations take the lowest `nocc` eigenvalues in ascending order deterministically (`==` across runs); with smearing the degenerate pair shares the occupation equally within class (b). Owner: Tasks 6, 12.
+4. **A tolerance below the floor in Float64 too** (`energy_tol = 1e-15` on water/6-31G). Expected: the floor `ArgumentError` after iteration 1, the pools closed. Owner: Task 6.
+5. **`S`, `H` and densities as `view`/`OffsetArray`** passed to `SCFState`, `density!`, `roothaan!`, `symmetric_eigen!`. Expected: results `==` the `Array` inputs' results; result fields are `Matrix{T}`. Owner: Tasks 2, 3, 6.
+
+---
+
+## File structure
+
+```
+QuantumEngine/
+  src/scf/SCF.jl          module file: includes, exports, @strict_function signatures, policy last
+  src/scf/options.jl      SCFOptions, FLOOR_MULTIPLE, floors
+  src/scf/results.jl      AbstractReference, Restricted, Unrestricted, nspin, EnergyComponents,
+                          IterationRecord, SCFResult, total_density/alpha_density/beta_density
+  src/scf/eigen.jl        EigenWorkspace, symmetric_eigen!
+  src/scf/orthogonal.jl   lowdin_orthogonalizer!, roothaan!
+  src/scf/density.jl      occupations! (integer and smeared), density!
+  src/scf/guess.jl        DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
+  src/scf/diis.jl         DIIS, push!, extrapolate!
+  src/scf/fock.jl         AbstractJKPath and the five paths, AbstractMethod, HartreeFock,
+                          AbstractFockBuilder contract, fock_builder, fock!, exact_exchange, close
+  src/scf/stabilize.jl    mix!, level_shift!, the stabilizer state
+  src/scf/state.jl        SCFState, scf_step!, resume_scf, run_scf, close
+  src/scf/population.jl   Mulliken, Lowdin, Bloechl, DDAPC, OracleDDAPC, population, dipole_moment,
+                          spin_contamination
+  src/scf/checkpoint.jl   write_checkpoint, read_checkpoint (on the IO container of Task 14)
+  src/scf/decorators.jl   WithField, WithHubbard
+  src/scf/input.jl        the InputFile conversion and its NotImplemented throws
+  src/io/container.jl     the Q-CHK container (Task 14)
+  bench/oracle_gate.jl    the QE arm gains the SCF kernels (Task 16)
+  bench/oracle_harness/src/main.rs   the coordinator adds the SCF kernels (Task 16)
+  test/scf_{options,eigen,orthogonal,diis,fock,rhf,stabilize,uhf,ri,threads,float32,smearing,
+            population,checkpoint,input}_tests.jl
+  docs/src/scf.md         conventions, floors, parity notes, gate results
+```
+
+Modified: `src/QuantumEngine.jl` (include, re-export, `public SCF`), `src/errors/Errors.jl` (`SCFCancelled`), `test/layers_tests.jl`, `test/strict/check.jl` (sweep tuple gains `SCF`), `test/strict/workload.jl`, `test/trim_tests.jl`, `test/oracle/references.toml`, `test/coverage/thresholds.toml`, `test/mutation/mutations.toml`, `docs/src/api.md`, `docs/src/parity.md`, `docs/make.jl`, `AGENTS.md` (module list, `scf:` prefix; shared).
+
+Every task's "Run" step is the step-03 rule: its selected items (`QUANTUMENGINE_ONLY=<stem>`), then the full suite under `--check-bounds=yes`, both passing before the commit. Every task adds its entry points to the workload and TrimCheck (Float64 and Float32 where generic), its coverage row, and its mutations (S6: the entries whose target lines it changed and its new ones).
+
+---
+
+### Task 0: COORDINATOR STEP — branch, merge, captures
+
+**Files:** branch `qe-04`; `test/oracle/references.toml` (via `capture.jl`).
+
+- [ ] **Step 1:** Create `qe-04` from qe-03 once Tasks 1–12a, 16, 17, 18 pass; merge main at 0bdf0ef or later (R12). Run the full suite. If the merged policy rejects step-03 `Integrals` messages (`lazy"…"` in `jk.jl`, `ri.jl`, `one_electron.jl`, `packed.jl`, `workers.jl`), convert them to `@msg` (String) in one commit `Build Integrals messages with @msg`, and rerun.
+- [ ] **Step 2: Captures at be9ed6b** (R13) with `capture.jl`, each value written with `oracle_commit` per case: `h2_rhf_sto3g` (`examples/h2.inp`, `basis sto-3g`, `method rhf`, `scf_convergence 1e-10`, `max_iterations 100`), `water_rhf_sto3g` (the `h2o_631g_sp` geometry, `sto-3g`, 1e-10), `water_rhf_631g` (re-capture, 1e-10), `o2_uhf_631g` (re-capture, 1e-8), `water_rij_631g_universal` (`density_fitting true`, `aux_basis def2-universal-jkfit`, 1e-10), `water_rij_631g_svpjkfit` (`aux_basis def2-svp-jkfit`), `water_rijk_631g_universal` (`ri_j` and `ri_k`), each extracting `total_energy`; and the exact-minus-RI difference for Q-RIFIT from the first and the third. Record each energy in Evidence E1.
+- [ ] **Step 3:** Through the harness (Task 16 Step 1 adds the call; this step may run after it), the oracle's DDAPC charges for water RHF/6-31G at the converged density, printed to 6 decimals, into Evidence E2.
+
+### Task 1: The `SCF` module, options and result types
+
+**Files:** Create `src/scf/SCF.jl`, `src/scf/options.jl`, `src/scf/results.jl`, `test/scf_options_tests.jl`. Modify `src/QuantumEngine.jl`, `src/errors/Errors.jl`, `test/errors_tests.jl`, `test/layers_tests.jl`, `test/strict/check.jl`, `AGENTS.md`, `docs/src/scf.md` (new), `docs/make.jl`.
+
+**Interfaces:**
+- Produces: `AbstractReference`, `Restricted`, `Unrestricted`, `nspin(::Restricted) = 1`, `nspin(::Unrestricted) = 2`; `SCFOptions{T}` with the spec's 19 fields in the spec's order; `SCFOptions(; kw...) = SCFOptions{Float64}(; kw...)`; `SCFOptions{T}(; max_iterations = 50, energy_tol = nothing, commutator_tol = nothing, density_tol = nothing, converge_all = true, diis = :cdiis, diis_subspace = 6, diis_start = (3, 2), damping = 0, level_shift = 0, auto_stabilize = true, robust = false, beta_break = 0.99, smearing = :none, smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false)`; inner constructor with unconstrained arguments, validating. `const FLOOR_MULTIPLE = 10`. `energy_floor(T, E)`, `commutator_floor(T, n, nF, nP, nS)`, `density_floor(T, n, maxP)`, `overlap_tol(T, n, λmax)` returning `T`. `EnergyComponents{T}` (10 fields, spec order), `total(::EnergyComponents)`, `IterationRecord{T}`, `SCFResult{R,N,T}`, `total_density`, `alpha_density`, `beta_density`. `Errors.SCFCancelled(msg)` printing `scf: <msg>`.
+- `:ediis`/`:adiis` are accepted symbols in the constructor; the throw is in `SCFState` (Task 6) so that an `SCFOptions` can be built and inspected.
+
+- [ ] **Step 1: Write the failing tests** (`scf_options_tests.jl`):
+  - `"scf options: defaults infer"`: `@inferred SCFOptions()`, `@inferred SCFOptions(energy_tol = 1e-8)`, `@inferred SCFOptions{Float32}()`; `SCFOptions().energy_tol == 1e-6`, `.commutator_tol == 1e-5`, `.density_tol == 1e-5`, `SCFOptions(energy_tol = 1e-8).commutator_tol == 1e-6`, `.density_tol == 1e-7`; `SCFOptions().auto_tolerances == false`; `SCFOptions{Float32}().auto_tolerances == true`; `SCFOptions{Float32}(energy_tol = 1f-4, commutator_tol = 1f-3, density_tol = 1f-3).auto_tolerances == false`.
+  - `"scf options: errors"`: `@test_throws "scf: energy_tol must be positive, got -1.0"`, `"scf: max_iterations must be ≥ 1, got 0"`, `"scf: damping must be in [0, 1), got 1.0"`, `"scf: diis_subspace must be ≥ 2, got 1"`, `"scf: smearing_width must be positive when smearing = fermi_dirac"`, `"scf: unknown diis method :foo (expected :cdiis, :none, :ediis or :adiis)"`, `"scf: give all three tolerances or none for Float32"` (one given in Float32); each also with a Float32 argument where reachable.
+  - `"scf floors"`: `energy_floor(Float64, -76.0) == 8 * eps(Float64) * 76.0`; `overlap_tol(Float64, 13, 3.0) == 1e-10`; `overlap_tol(Float32, 13, 3.0f0) == 13 * eps(Float32) * 3.0f0`.
+  - `"scf result: shape"`: building `SCFResult{Restricted,2,Float64}` throws `"scf: a Restricted result holds 1 matrix per field, got 2"`; `total_density` of a Unrestricted result `== Pα + Pβ`; `alpha_density` of a Restricted result `== P / 2`.
+  - `"errors: SCFCancelled"` in `errors_tests.jl`: `sprint(showerror, SCFCancelled("x")) == "scf: x"`.
+- [ ] **Step 2: Run** `QUANTUMENGINE_ONLY=scf_options_tests`. Expected: FAIL (`SCF` not defined).
+- [ ] **Step 3: Implement.** Module docstring, `@strict_policy` pair last (Global Constraints). `layers_tests.jl` gains the `SCF` row with the modules this task uses; the strict sweep gains `SCF`; AGENTS.md gains `SCF` in the module list and `scf:` in the prefix line.
+- [ ] **Step 4: Run.** Expected: PASS, full suite green, `SCF` in the sweep with a non-empty count.
+- [ ] **Step 5: Commit** `Add the SCF module with options and result types`.
+
+### Task 2: The workspace symmetric eigensolver
+
+**Files:** Create `src/scf/eigen.jl`, `test/scf_eigen_tests.jl`.
+
+**Interfaces:**
+- Produces: `EigenWorkspace{T}(n::Int)` (allocating; buffers for the tridiagonal form, Householder vectors and the rotations); `symmetric_eigen!(λ::AbstractVector{T}, V::AbstractMatrix{T}, A::AbstractMatrix{T}, ws::EigenWorkspace{T}) -> λ`: reads the lower triangle of `A` (not modified), writes eigenvalues ascending into `λ` and orthonormal eigenvectors into the columns of `V`; `DimensionMismatch("scf: …")` for sizes; `NumericalError(@msg("scf: the symmetric eigensolver did not converge in $(k) sweeps"))` after `30n` QL iterations.
+- Algorithm (not fixed by the tests): Householder reduction to tridiagonal form with accumulated transforms, then the implicit symmetric QL algorithm with Wilkinson shifts, then a stable sort of eigenpairs (Golub & Van Loan §8.3; the file names its source in one comment line).
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"eigen: against LinearAlgebra"`: for `n ∈ (1, 2, 7, 13, 66)` random symmetric `A` (`MersenneTwister(41)`) in Float64 and Float32, `|λ − eigvals(Symmetric(A))| ≤ 8 n eps(T) opnorm(A)` per entry, and `‖V'V − I‖_max ≤ 8 n eps(T)`, `‖A V − V Diagonal(λ)‖_max ≤ 8 n eps(T) opnorm(A)` (class (b), backward stability; the constant 8 stated in the comment); `issorted(λ)`.
+  - `"eigen: lower triangle only"`: changing `A[1, 2]` leaves `λ` and `V` `==`.
+  - `"eigen: exact cases"`: `A = Diagonal([3.0, 1.0, 2.0])` gives `λ == [1.0, 2.0, 3.0]`; a 2×2 `[2 1; 1 2]` gives `λ ≈ [1, 3]` within `4 eps`.
+  - `"eigen: generic indexing"`: `OffsetArray` and `view` `λ`, `V`, `A` give `parent(...) ==` the `Array` results.
+  - `"eigen: allocation-free"`: `@test_noalloc symmetric_eigen!(λ, V, A, ws)` for n = 13, Float64 and Float32.
+- [ ] **Step 2: Run** `QUANTUMENGINE_ONLY=scf_eigen_tests`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Mutations:** Wilkinson shift sign flipped (`expect = "eigen: against LinearAlgebra"`); the Householder accumulation skipped for the last column (same expect).
+- [ ] **Step 6: Commit** `Add a workspace symmetric eigensolver`.
+
+### Task 3: Orthogonalizer, Roothaan solve, density and the guesses
+
+**Files:** Create `src/scf/orthogonal.jl`, `src/scf/density.jl` (integer occupations only here), `src/scf/guess.jl`, `test/scf_orthogonal_tests.jl`.
+
+**Interfaces:**
+- Consumes: Task 2; step 03 `overlap`, `core_hamiltonian`; `Fixtures.water()`, `build_basis`.
+- Produces:
+  - `lowdin_orthogonalizer!(X, Shalf, S, ws::EigenWorkspace; tol = overlap_tol(T, n, λmax), lenient = false, logger = nothing) -> X`: X = S^{-1/2}, Shalf = S^{1/2}; λ < −tol throws `NumericalError(@msg("scf: overlap matrix is not positive definite (λ_min = $(λmin))"))`; λ ∈ [−tol, tol) throws `NumericalError(@msg("scf: overlap matrix has $(k) eigenvalues below $(tol) (λ_min = $(λmin)); the basis is nearly linearly dependent"))` unless `lenient`, which floors them to `tol`. The warning is logged by the caller (`SCFState`, Task 6) from a returned count, so the `!` function logs nothing: signature returns `X` and stores the floored count in `ws.nfloored::Int`.
+  - `roothaan!(C, ε, F, X, ws) -> C`: `F' = Xᵀ F X` (two `mul!` into workspace buffers), `symmetric_eigen!`, `C = X C'`.
+  - `occupations!(occ, ε, nelec_σ::Int, g::Int, options, ws) -> entropy::T`: here integer only (`g` per orbital on the lowest `nelec_σ ÷ g`, ties broken by index), entropy `zero(T)`; Task 12 adds smearing.
+  - `density!(P, C, occ) -> P`: `P = Σ_i occ_i C_i C_iᵀ`, both triangles written, the upper an exact copy of the lower.
+  - `DefaultGuess()`, `GWHGuess()`, `CoreGuess()`, `DensityGuess(P::NTuple, C::NTuple, occ::NTuple)`; `gwh_guess!(C, ε, H, S, X, ws)`: `H_gwh[i,j] = 1.75 S[i,j] (H[i,i] + H[j,j]) / 2` for `i ≠ j`, `H[i,i]` on the diagonal, then `roothaan!`; `core_guess!(C, ε, H, X, ws; beta_break = one(T))`: `roothaan!` on H, then column 1 of `C` times `beta_break`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"orthogonal: X S X = I"`: water/6-31G, `‖X S X − I‖_max ≤ 8 n eps κ(S)` (class (b), κ measured in the test and printed), and `Shalf * Shalf ≈ S` within the same form.
+  - `"orthogonal: redundant basis"` (Review Focus 1): water/6-31G with the first O shell duplicated throws `"scf: overlap matrix is not positive definite"` or `"… eigenvalues below …"` (assert the message names the count and λ_min); with one exponent of a copied shell scaled by `1 + 1e-6`, the same; `lenient = true` returns and `ws.nfloored ≥ 1`.
+  - `"orthogonal: Float32 tol"`: water/6-31G in Float32 does not throw at `overlap_tol(Float32, 13, λmax)`.
+  - `"roothaan: generalized eigenproblem"`: `F C = S C Diagonal(ε)` and `C' S C = I` per entry within `8 n eps κ(S) ‖F‖` (class (b)), on water/6-31G with `F = H`.
+  - `"density: trace and idempotency"`: core guess on water/6-31G, `tr(P S)` within `8 n eps · 10` of 10, `‖P S P − 2P‖_max` within class (b); `P == P'`.
+  - `"gwh: oracle formula"`: on water/STO-3G, `H_gwh` built in the test from the formula `==` the one `gwh_guess!` diagonalizes (exposed through the workspace buffer `ws.A`).
+  - `"core guess: beta_break"`: column 1 scaled by 0.99 `==` 0.99 × unscaled column 1.
+  - `"orthogonal: generic indexing"`: `OffsetArray`/`view` for `S`, `F`, `C`, `P`, `occ` (Review Focus 5).
+  - `"orthogonal: allocation-free"`: `@test_noalloc` on `lowdin_orthogonalizer!`, `roothaan!`, `density!`, `occupations!`, `gwh_guess!`, `core_guess!`.
+- [ ] **Step 2: Run** `QUANTUMENGINE_ONLY=scf_orthogonal_tests`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Mutations:** GWH 1.75 → 1.70 (`expect = "gwh: oracle formula"`); `−tol` → `−2tol` in the first check (`expect = "orthogonal: redundant basis"`).
+- [ ] **Step 6: Commit** `Add the orthogonalizer, Roothaan solve, density and guesses`.
+
+### Task 4: DIIS with the oracle's rules
+
+**Files:** Create `src/scf/diis.jl`, `test/scf_diis_tests.jl`.
+
+**Interfaces:**
+- Produces: `DIIS{T}(nao::Int, subspace::Int)`; `Base.push!(d::DIIS, F::AbstractMatrix, e::AbstractMatrix) -> d` (copies into the ring, then prunes: while `count > 3` and `‖e_oldest‖_F > 20 min‖e‖_F`, drop the oldest); `extrapolate!(F::AbstractMatrix, d::DIIS) -> Bool` (false with fewer than 2 vectors; else builds B with `B_ij = ⟨e_i, e_j⟩_F`, adds `max(1e-7, 8eps(T)) · max(|B_00|, 1e-12)` to the diagonal, solves `[B −1; −1ᵀ 0][c; λ] = [0; −1]` by in-place partial-pivot LU; on `Σ|c| > 4` or a zero pivot drops the oldest and retries; writes `F = Σ c_i F_i` and returns true on success); `reset!(d::DIIS, keep::Int)` keeps the newest `keep` (the stabilizer); `length(d)`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"diis: exact on a linear model"`: errors `e_i = A x_i − b` for random `x_i` in a 3-dim model embedded in 4×4 matrices; extrapolated `F` equals the affine combination solving the constrained least squares (computed in the test with `\`) within class (b).
+  - `"diis: fewer than 2"`: one push → `extrapolate!` returns false and `F` is `==` unchanged.
+  - `"diis: pruning"`: pushes with `‖e‖` = 1, 1, 1, 1, 0.01 → `length == 4` (oldest dropped since `1 > 20 · 0.01`); with `‖e‖` 0.1 the oldest stays.
+  - `"diis: Σ|c| > 4 rejection"`: two nearly parallel error vectors with opposite F produce `Σ|c| > 4`; the oldest is dropped and with one vector left `extrapolate!` returns false.
+  - `"diis: singular B"`: two equal error vectors → no exception; returns per the zero-pivot rule.
+  - `"diis: subspace cap"`: `DIIS{Float64}(7, 6)` after 8 pushes has `length ≤ 6`.
+  - `"diis: generic indexing"`, `"diis: allocation-free"` (`push!`, `extrapolate!`, `reset!`).
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Mutations:** prune factor 20 → 10 (`expect = "diis: pruning"`); `> 4` → `> 40` (`expect = "diis: Σ|c| > 4 rejection"`); the regularization dropped (`expect = "diis: singular B"`).
+- [ ] **Step 6: Commit** `Add DIIS with the oracle's acceptance rules`.
+
+### Task 5: Hartree–Fock Fock builders (exact J/K)
+
+**Files:** Create `src/scf/fock.jl`, `test/scf_fock_tests.jl`.
+
+**Interfaces:**
+- Consumes: step 03 `MDEngine`, `JKWorkspace`, `jk!`, `coulomb!`, `exchange!`, `PackedERI`, `schwarz_bounds`.
+- Produces: `AbstractJKPath`, `PackedJK()`, `DirectJK()`, `RIJ(aux)`, `RIJK(aux)`, `RIK(aux)` (the three RI ones built in Task 9); `AbstractMethod`, `HartreeFock(jk)`; `AbstractFockBuilder{T}` with `@contract` (spec); `fock_builder(m::HartreeFock{PackedJK}|{DirectJK}, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int) -> HFBuilder{T,…}`; `fock!(F::NTuple{N}, b, P::NTuple{N}, C::NTuple{N}, occ::NTuple{N}) -> EnergyComponents{T}` with `coulomb = ½ tr(P J)` and `exchange = −¼ a_x tr(P K)` (Restricted) or `½ tr((Pα+Pβ) J)` and `−½ a_x Σ_σ tr(P_σ K_σ)` (Unrestricted), F = H + J − ½ a_x K (Restricted) or H + J − a_x K_σ, then `_mirror_lower!(F)`; `exact_exchange(b) = one(T)` for HF; `on_iteration!(b, F, S, iter) = nothing`; `Base.close(b)`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"fock: against jk!"`: water/6-31G, a random symmetric density (`MersenneTwister(51)`), `DirectJK`: F `==` `H + J − ½K` formed in the test from `jk!` with the same workspace order, mirrored from the lower triangle; the energy fields `==` the traces formed in the test in the same order.
+  - `"fock: packed equals direct"`: `PackedJK` and `DirectJK` F within step 03's class-(b) in-core-vs-direct bound (cited in the comment).
+  - `"fock: unrestricted"`: N = 2: J is `J_α + J_β` from one `jk!` call; with `P_α = P_β = P/2` the Unrestricted `F_α` equals the Restricted F within class (b).
+  - `"fock: symmetric output"`: `F == F'` exactly.
+  - `"fock: contract"`: TypeContracts reports `HFBuilder` satisfying `AbstractFockBuilder`; a test-local empty subtype fails.
+  - `"fock: allocation-free"`: `@test_noalloc fock!(…)` for N = 1 and 2, `DirectJK` and `PackedJK`.
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Mutations:** ½ → 1 on K in Restricted (`expect = "fock: against jk!"`); `J_α + J_β` → `J_α` (`expect = "fock: unrestricted"`).
+- [ ] **Step 6: Commit** `Add Hartree-Fock Fock builders on exact J and K`.
+
+### Task 6: `SCFState`, `scf_step!`, the loop, and the RHF energies
+
+The first-slice deliverable: water/STO-3G and water/6-31G RHF within 1e-9 Ha of the be9ed6b captures, Float64, one thread.
+
+**Files:** Create `src/scf/stabilize.jl` (`mix!` and the oracle's schedule only), `src/scf/state.jl`, `test/scf_rhf_tests.jl`.
+
+**Interfaces:**
+- Consumes: Tasks 1–5; Task 0 captures `h2_rhf_sto3g`, `water_rhf_sto3g`, `water_rhf_631g`.
+- Produces:
+  - `SCFState(ref, mol, bs::BasisSet{T}, method; options::SCFOptions{T} = SCFOptions{T}(), guess = DefaultGuess(), S = nothing, H = nothing, logger = Logger silent) -> SCFState{T,R,N,B}`: builds or copies S and H (`nao × nao` checked, `DimensionMismatch`), `V_nn = T(nuclear_repulsion(mol))`, X and S^{1/2} (logs the `lenient` floor warning), the builder via `fock_builder`, `DIIS{T}(nao, diis_subspace)` per spin, the guess C, ε, occ, P; throws `NotImplemented("04-scf §EDIIS", …)` for `diis ∈ (:ediis, :adiis)`.
+  - `scf_step!(st) -> IterationRecord{T}`: `fock!`; `E = ½ tr(P(H + F)) + V_nn` (Restricted) or the Unrestricted form; error `FPS − SPF`; DIIS push and (from `diis_start`) extrapolate; `mix!` with the oracle's schedule and density mixing rule (spec Facts); Roothaan on the mixed F; `occupations!`; `density!`; ΔE, `‖FPS − SPF‖_F`, `max|ΔP|`; stores the unmixed F of P_in for the final diagonalization.
+  - `resume_scf(st; logger, cancel = Threads.Atomic{Bool}(false)) -> SCFResult`: per iteration checks `cancel[]` (throws `SCFCancelled(@msg("cancelled before iteration $(i)"))`), calls `scf_step!`, pushes the record, logs the line at `Normal`; after iteration 1 checks the floors (R3) or sets the auto tolerances; stops on the criteria of `converge_all`; on success diagonalizes the unmixed F of P_in, rebuilds P, copies into `SCFResult` (Matrix fields); after `max_iterations` throws `SCFNotConverged(@msg("not converged after $(n) iterations: E = $(E), ΔE = $(dE), ‖[F,P]‖ = $(c), max|ΔP| = $(dp)"))`.
+  - `run_scf(ref, mol, bs, method; options, guess, logger, cancel, S, H)`: `st = SCFState(…); try resume_scf(st; logger, cancel) finally close(st) end`. `Base.close(st)`.
+
+- [ ] **Step 1: Write the failing tests** (`scf_rhf_tests.jl`), `options = SCFOptions(energy_tol = 1e-10)`:
+  - `"rhf: water sto-3g parity"`: `run_scf(Restricted(), water, sto-3g, HartreeFock(DirectJK()); options).energy` within `1e-9` of `references.toml[water_rhf_sto3g].total_energy` (class (a), spec 01).
+  - `"rhf: water 6-31g parity"`: same against `water_rhf_631g`.
+  - `"rhf: h2 sto-3g parity"`: same against `h2_rhf_sto3g`.
+  - `"rhf: invariants"`: on the water/6-31G result: `tr(P S)` and `‖P S P − 2P‖` (class (b)), `C' S C = I` with the κ(S) bound, energy components `total(...) == energy`, `mo_energies` ascending and equal to the eigenvalues of `fock` within class (b).
+  - `"rhf: converge_all = false"`: on a constructed `IterationRecord` sequence the stop predicate (`_converged(records, options, ref)`, internal) gives the oracle's OR rule: stops at a record with `|ΔE| < tol` and large commutator; with `converge_all = true` it does not.
+  - `"rhf: not converged"`: `max_iterations = 2` throws `SCFNotConverged` whose message contains `"not converged after 2 iterations"`.
+  - `"rhf: floor"` (Review Focus 4): `energy_tol = 1e-15` on water/6-31G throws `"scf: energy_tol = 1.0e-15 is below the resolvable floor"`.
+  - `"rhf: cancellation"`: a pre-set `cancel` throws `SCFCancelled` with `"cancelled before iteration 1"`.
+  - `"rhf: degenerate frontier"` (Review Focus 3): benzene/STO-3G (`:slow` if over 30 s, time stated) converges and two runs give `==` energies and densities.
+  - `"rhf: in-memory S and H"` (Review Focus 5): `S`, `H` passed as `view`s and as `OffsetArray`s give `==` energies to the run without them.
+  - `"rhf: EDIIS not implemented"`: `diis = :ediis` throws `NotImplemented` naming `"04-scf §EDIIS"`.
+  - `"rhf: allocation-free step"`: `@test_noalloc scf_step!(st)` on a water/STO-3G state after two warm-up steps.
+  - `"rhf: Float32 smoke"`: water/STO-3G in Float32 at the auto tolerances converges; the energy within the bound Task 11 derives (this item states the provisional form `|E32 − E64| ≤ c·eps(Float32)·S_abs` with `S_abs = ½Σ|P||H+F| + |V_nn|`, c derived in the comment; Task 11 owns the final derivation).
+- [ ] **Step 2: Run** `QUANTUMENGINE_ONLY=scf_rhf_tests`. Expected: FAIL.
+- [ ] **Step 3: Implement.** A failing parity item goes through R1b before anything else.
+- [ ] **Step 4: Run.** Expected: PASS; record iteration counts and the parity residuals in `docs/src/scf.md`.
+- [ ] **Step 5: Mutations:** the energy `½ tr(P(H+F))` → `tr(P F)` (`expect = "rhf: water sto-3g parity"`); the iteration-0 mix `½F + ½H` → unmixed (`expect` none: path only, so not added); the final diagonalization of the mixed instead of the unmixed F (`expect = "rhf: invariants"`).
+- [ ] **Step 6: Commit** `Add the restricted SCF loop`.
+
+### Task 7: Level shift, damping, stabilizer
+
+**Files:** Modify `src/scf/stabilize.jl`, `src/scf/state.jl`; create `test/scf_stabilize_tests.jl`.
+
+**Interfaces:**
+- Produces: `level_shift!(F, Shalf, P, shift, g, ws)`: `F += shift · X⁻ᵀ(I − Shalf P Shalf / g)X⁻¹` in the AO basis, equivalently the spec's orthogonal-basis form, applied for `iter > 0` with `shift = level_shift` if > 0, else 0.20 under oscillation (`sign_flips ≥ 8 && |ΔE| > 0.1`); `damping > 0` replaces the Fock schedule by `(1−d)F + dF_prev`; the stabilizer (spec Algorithm) as a small mutable field set of `SCFState` (`sign_flips`, `jumps`, current damping and shift) updated in `scf_step!`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"level shift: answer unchanged"`: water/6-31G with `level_shift = 0.3` converges to the unshifted energy within `2 energy_tol + class (b)` (derivation in the comment) and the returned ε equal the eigenvalues of the returned F.
+  - `"level shift: spectrum"`: at the converged P (Restricted, g = 2), the eigenvalues of the shifted F equal `ε_occ` for the occupied and `ε_virt + s` for the virtual orbitals within class (b); Unrestricted (g = 1) likewise per spin.
+  - `"damping: restricted works"`: `damping = 0.5` converges to the same energy within the derived bound and takes more iterations than `damping = 0`.
+  - `"stabilizer: triggers"`: a constructed energy sequence with a jump (relative > 0.01 after iteration 5) cuts the DIIS subspace to 6 and adds 0.15 damping; one with > 3 sign flips cuts to 4; caps 0.9 and 2.0 hold after repeated triggers.
+  - `"stabilize: allocation-free"`: `level_shift!`, `mix!`.
+- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Mutations:** occupied shift `/g` → `/1` (`expect = "level shift: spectrum"`); damping cap 0.9 → 0.95 (`expect = "stabilizer: triggers"`).
+- [ ] **Step 6: Commit** `Add level shift, damping and the stabilizer`.
+
+### Task 8: Unrestricted Hartree–Fock
+
+**Files:** Modify `src/scf/state.jl`, `src/scf/population.jl` (new: `spin_contamination` only here); create `test/scf_uhf_tests.jl`.
+
+**Interfaces:**
+- Consumes: Tasks 1–7; Task 0 capture `o2_uhf_631g`.
+- Produces: the `Unrestricted` paths of `SCFState`/`scf_step!` (per-spin DIIS from `diis_start[2]`, the spin-density level shift with g = 1, densities rebuilt from the final C); `spin_contamination(r::SCFResult{Unrestricted}, S) -> T` returning `⟨S²⟩ − S(S+1)` with `⟨S²⟩ = S(S+1) + n_β − Σ_ij |(C_αᵀ S C_β)_ij|²` over occupied pairs.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"uhf: o2 parity"`: `run_scf(Unrestricted(), o2_triplet, 6-31g, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1e-8))` within 1e-7 of `o2_uhf_631g`; `⟨S²⟩` within 0.05 of 2 (a UHF triplet's contamination on O2/6-31G is small; the measured value printed and the 0.05 justified as class (c) in the comment with the measurement).
+  - `"uhf: gwh guess"`: `guess = GWHGuess()` gives the same energy within 1e-7 or a documented second solution with its ⟨S²⟩ recorded in the comment.
+  - `"uhf: h2 equals rhf"`: H2/STO-3G Unrestricted vs Restricted within 1e-8 (class (a), the Rust test's tolerance).
+  - `"uhf: spin densities"`: `tr(P_σ S) == n_σ` within class (b) and `P_σ S P_σ = P_σ`.
+  - `"uhf: allocation-free step"`.
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Mutations:** `n_β` term of ⟨S²⟩ dropped (`expect = "uhf: o2 parity"`).
+- [ ] **Step 6: Commit** `Add unrestricted Hartree-Fock`.
+
+### Task 9: Density-fitted J and K paths
+
+**Files:** Modify `src/scf/fock.jl`; create `test/scf_ri_tests.jl`; modify `docs/src/parity.md`.
+
+**Interfaces:**
+- Consumes: step 03 `RIContext(bs, aux; memory_limit_bytes, max_occupied, nworkers)`, `ri_coulomb!`, `ri_exchange!`, `JKWorkspace(ctx.eng; …)`, `exchange!`, `coulomb!`; `build_basis(mol, "def2-universal-jkfit")`, the vendored `oracle-def2-svp-jkfit`; Task 0 RI captures.
+- Produces: `fock_builder` methods for `HartreeFock{RIJ}`, `{RIJK}`, `{RIK}`; RI-K orbitals `C_i √(occ_i / g)` for `occ_i > 0`, `max_occupied = nao` so smeared tails fit; Restricted `K = 2 ri_exchange!`; Unrestricted `K_σ = ri_exchange!(C_σ)`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"ri: rij parity"`: water/6-31G `RIJ(def2-universal-jkfit)` within 1e-9 of `water_rij_631g_universal`; `RIJ(oracle-def2-svp-jkfit)` against `water_rij_631g_svpjkfit`.
+  - `"ri: rijk parity"`: `RIJK(def2-universal-jkfit)` against `water_rijk_631g_universal`.
+  - `"ri: fitting error matches the oracle"` (Q-RIFIT): `(E_RIJ − E_exact)_QE − (E_RIJ − E_exact)_oracle` within 2e-9.
+  - `"ri: rik"` (R1): `RIK` converges on water/6-31G; `|E_RIK − E_exact|` within step 03's RI-K fitting bound measured there (cited) — class (c).
+  - `"ri: restricted factor"`: one `fock!` with `RIJK` and integer occupations equals `H + J_ri − ½·(2 ri_exchange)` formed in the test.
+  - `"ri: uhf"`: O2/6-31G `RIJK` Unrestricted converges and `⟨S²⟩` within 0.05 of 2.
+  - `"ri: allocation-free"`: `fock!` for the three paths.
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS). Add the `RIK` row to `docs/src/parity.md` ("beyond the oracle, which runs exact J/K when only `ri_k` is set").
+- [ ] **Step 5: Mutations:** Restricted factor 2 on `ri_exchange!` dropped (`expect = "ri: restricted factor"`).
+- [ ] **Step 6: Commit** `Add density-fitted Fock builders`.
+
+### Task 10: Threads and pool ownership
+
+**Files:** Modify `src/scf/state.jl`, `src/scf/fock.jl`; create `test/scf_threads_tests.jl` (run with `-t 4`, as step 03's `jk_threads_tests`).
+
+**Interfaces:**
+- Produces: `SCFState` computes S and H on a `OneElectronWorkspace(bs; nworkers)` and closes it before `fock_builder`; builders pass `nworkers` to their pools; `RIJ`/`RIK` with a direct context split `w_ri = cld(w + 1, 2)` and `w_jk = w + 1 − w_ri`, logged at `Normal` as `"scf: worker split: RI w_ri, J/K w_jk"`; `PackedJK` with `nworkers > 1` throws `ArgumentError("scf: PackedJK runs serially; use DirectJK for nworkers > 1")` if the store has no threaded path (check step 03's `packed.jl` first, S1).
+
+- [ ] **Step 1: Write the failing tests:**
+  - `"threads: pools released"` (Review Focus 2): under `-t 4`, `run_scf(…; options = SCFOptions(nworkers = 4))` on water/6-31G returns; then one that throws `SCFNotConverged` (`max_iterations = 1`), one cancelled, one floor error; after each `JKWorkspace(eng; nworkers = 4)` constructs and closes.
+  - `"threads: rij split"`: `RIJ` with `memory_limit_bytes = 0` (direct context) at `nworkers = 4` converges and the log holds the split line `RI 3, J/K 2`.
+  - `"threads: repeatable"`: two runs at `nworkers = 4` give `==` energies and densities (Deviation 2; if BLAS GEMM is not repeatable this fails: stop and report, since the rule is the spec's).
+  - `"threads: worker counts agree"`: `nworkers = 1` and 4 energies within the bound derived in the test from step 03's class-(b) J/K bound across worker counts propagated to E at first order, plus `2 energy_tol`.
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Commit** `Run the SCF on worker pools it owns`.
+
+### Task 11: Float32
+
+**Files:** Modify `src/scf/options.jl`, `src/scf/state.jl` as needed; create `test/scf_float32_tests.jl`; `docs/src/scf.md` (floors section).
+
+- [ ] **Step 1: Measure** (scratch, recorded in Evidence E3 and the docs): on water/STO-3G, water/6-31G and O2/6-31G in Float32, run 10 iterations past convergence and record max `|ΔE|`, commutator and `max|ΔP|` against each floor. If any exceeds its floor: stop (P1, the spec's constants).
+- [ ] **Step 2: Write the failing tests:**
+  - `"float32: rhf and uhf"`: water/STO-3G, water/6-31G RHF and O2 UHF in Float32 at the auto tolerances; `|E32 − E64| ≤ bound` with the bound derived in the comment: first-order propagation of the Float32 integral errors (step 03's Float32 per-entry bounds, cited) through `S_abs`, plus `FLOOR_MULTIPLE` × the energy floor.
+  - `"float32: below floor"`: `SCFOptions{Float32}(energy_tol = 1f-8, commutator_tol = 1f-3, density_tol = 1f-3)` throws the floor message (value converted to Float64 in the message).
+  - `"float32: ri"`: the system and auxiliary set of step 03's `"ri: Float32"` item, `RIJK`, converges with the derived bound; water + `def2-universal-jkfit` in Float32 throws step 03's `cond_kept` message at `SCFState`.
+- [ ] **Step 3–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Commit** `Support Float32 SCF with resolvable tolerance floors`.
+
+### Task 12: Smearing and `conv_tol_density`
+
+**Files:** Modify `src/scf/density.jl`, `src/scf/state.jl`; create `test/scf_smearing_tests.jl`; `docs/src/scf.md` (verify-then-port record).
+
+**Interfaces:**
+- Produces: `occupations!` with `:fermi_dirac` (`g f`, `f = 1/(1 + exp((ε−μ)/w))`, `−TS = w Σ g [f ln f + (1−f) ln(1−f)]`, terms with `f ∈ {0,1}` contributing 0) and `:gaussian` (`f = ½ erfc((ε−μ)/σ)`, the order-0 Methfessel–Paxton entropy term, recorded with its literature form in Step 1); μ by bisection on a bracket checked to contain the root (`NumericalError("scf: the Fermi level is not bracketed …")`), until the midpoint equals an endpoint; per spin for Unrestricted.
+
+- [ ] **Step 1: Verify-then-port record** in `docs/src/scf.md`: Mermin's functional and Methfessel–Paxton order 0 from the papers (check the citations), and the oracle's deviations (spec Facts: no spin factor, `T < 1 K` fallback, unchecked bisection exit, k_B constant).
+- [ ] **Step 2: Write the failing tests:**
+  - `"smearing: zero-width limit"`: water/6-31G with `smearing = :fermi_dirac, smearing_width = 1e-6` gives occupations `== [2,2,2,2,2,0,…]` and energy `==` the unsmeared run.
+  - `"smearing: electron count"`: H2/6-31G at 4 bohr, both kinds at 0.01 Ha: `|Σ occ − 2| ≤ 4 n eps · 2` (class (b)); degenerate orbitals equal occupations within class (b) (Review Focus 3).
+  - `"smearing: free energy derivative"`: at fixed orbital energies with μ re-solved, `∂(Σ ε_i g f_i − TS)/∂ε_k = g f_k` by central difference `h = 1e-5` within `10 h²·max|f''|`-style margin stated (class (c), measured); for both kinds.
+  - `"smearing: unrestricted"`: O2/6-31G Fermi–Dirac at 0.001 Ha keeps `Σ occ_α = 9`, `Σ occ_β = 7`.
+  - `"smearing: allocation-free"`: `occupations!`.
+- [ ] **Step 3–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Mutations:** entropy sign flipped (`expect = "smearing: free energy derivative"`); Gaussian erfc argument scaled by `√2` (same expect).
+- [ ] **Step 6: Commit** `Add Fermi-Dirac and Gaussian smearing`.
+
+### Task 13: Populations and the dipole
+
+**Files:** Modify `src/scf/population.jl`; create `test/scf_population_tests.jl`; `docs/src/scf.md`.
+
+**Interfaces:**
+- Produces: `Mulliken()`, `Lowdin()`, `Bloechl()`, `DDAPC()`, `OracleDDAPC()`; `population(::Mulliken, r, S, bs) -> Vector{T}` (per-atom charge), `population(::Lowdin, r, Shalf, bs)`, `population(::DDAPC, r, bs, mol)`, `population(::OracleDDAPC, r, bs, mol)` (the oracle's 26×4 points, radii H 1.20, C 1.70, N 1.55, O 1.52, else 1.80 Å, divided by 0.529177, Tikhonov 1e-8), `dipole_moment(r, dipole_ints, mol) -> SVector{3,T}`.
+- `Bloechl`: per the verify-then-port outcome of Step 1. If ½(Mulliken + Löwdin) is confirmed not to be Blöchl's charges, `population(::Bloechl, …)` implements the Gaussian-smeared fit and the oracle's value is not offered under that name. A Lebedev grid is generated in the package (no new dependency, a stop otherwise).
+
+- [ ] **Step 1: Verify-then-port** (Blöchl 1995, citation checked), recorded in `docs/src/scf.md` with the evidence.
+- [ ] **Step 2: Write the failing tests:**
+  - `"population: water mulliken and lowdin"`: water/6-31G RHF charges against the captured log (O −0.791805, H 0.395903; O −0.581565, H 0.290783) within `5e-7` (half a unit of the sixth printed decimal) plus the parity propagation stated in the comment.
+  - `"population: dipole"`: `|μ|` against 1.035118 au and μ_z against −1.035118 within the same form.
+  - `"population: charge sums"`: each kind sums to the molecular charge within class (b).
+  - `"population: oracle ddapc"`: `OracleDDAPC` against Evidence E2 to 5e-7.
+  - `"population: bloechl"`: per Step 1's outcome (the literature test case recorded there).
+- [ ] **Step 3–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Mutations:** Löwdin `Shalf P Shalf` → `P S` (`expect = "population: water mulliken and lowdin"`); OracleDDAPC 0.529177 → `Units` value (`expect = "population: oracle ddapc"`).
+- [ ] **Step 6: Commit** `Add population analysis and the dipole moment`.
+
+### Task 14: Checkpoint and restart
+
+**Files:** Create `src/io/container.jl` (in `IO`), `src/scf/checkpoint.jl`, `test/scf_checkpoint_tests.jl`. Modify `test/layers_tests.jl` if `IO` gains a module.
+
+**Interfaces:**
+- Consumes: `docs/superpowers/specs/2026-11-25-qe-checkpoint-formats.md` (the Q-CHK format; no container exists in `src/io` today, checked). This task builds the subset the SCF checkpoint needs (header, index, named groups of typed `Float64`/`Float32`/`Int`/`String` datasets with attributes), trim-safe.
+- Produces: `write_checkpoint(path, r::SCFResult, mol, bs)`; `read_checkpoint(path) -> (DensityGuess, Molecule, BasisRecord)`; `compatible(stored, mol, bs, ref)` with errors naming the mismatch; the driver path in Task 15 uses them.
+
+- [ ] **Step 1: Write the failing tests:** `"checkpoint: round trip"` (RHF and UHF: energy, P_α, P_β, C_α, C_β, ε, occupations, geometry, basis record `==`); `"checkpoint: incompatible"` (other basis, other multiplicity throw naming the field; `lenient` warns and converges from the default guess); `"checkpoint: restart"` (a compatible restart after a small geometry change converges in fewer iterations than the default guess); `"checkpoint: truncated file"` throws.
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Commit** `Add SCF checkpoints and restart`.
+
+### Task 15: Input conversion, unbuilt options, decorators
+
+**Files:** Create `src/scf/input.jl`, `src/scf/decorators.jl`, `test/scf_input_tests.jl`.
+
+**Interfaces:**
+- Produces: `scf_from_input(inp::InputFile, mol, bs, logger) -> SCFResult` (the `if` on multiplicity calling `run_scf` with `Restricted()` or `Unrestricted()`, each branch consuming; the J/K path chosen by an `if` per R8 and R1: `ri_j && ri_k → RIJK`, `ri_j → RIJ`, `ri_k → RIK`, else `PackedJK`/`DirectJK`); omitted `aux_basis` → `def2-universal-jkfit` with a logged note; `smearing <T>` → `:fermi_dirac`, width `k_B T` (`Units`); `conv_tol_density` → `density_tol`; `WithField(method, field::SVector{3})`, `WithHubbard(method, …)` per spec (verify-then-port of `hubbard.rs` recorded in `docs/src/scf.md`). Throws `NotImplemented` per spec "Unbuilt options" with the section names given there, and for `use_ecp` (`"14-embedding §ECP"`).
+
+- [ ] **Step 1: Write the failing tests:** one `@test_throws` item per unbuilt option with the exact section name; `"input: ecp"` for `ecp def2` and `ecp_name def2`; `"input: ri_k only"` builds `RIK`; `"input: aux default"` logs the alias note; `"input: smearing"` maps 1000 K to `k_B · 1000` Ha; `"input: conv_tol_density"` maps; `"input: multiplicity"` dispatches Restricted/Unrestricted (water, O2). `"field: dipole response"`: a field of 1e-4 au along z on water/6-31G changes E by `−μ_z f` within a second-order bound stated; parity against an oracle capture with `electric_field` (COORDINATOR STEP: add the capture to Task 0's list if the oracle's input has the keyword; S1 otherwise). `"hubbard"` per its verification.
+- [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
+- [ ] **Step 5: Commit** `Convert inputs to SCF runs and add field and Hubbard`.
+
+### Task 16: Benchmarks and the oracle speed gate
+
+**Files:** Modify `bench/oracle_gate.jl`, `bench/oracle_harness/src/main.rs` (coordinator), `bench/results/`, `docs/src/scf.md`.
+
+- [ ] **Step 1: COORDINATOR STEP — harness extension.** Add the kernels of spec 04 "Speed gate (a)" (`orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift`, `gwh`, `populations`) and the whole-SCF entries `scf_rhf`, `scf_uhf`, `scf_rij`, `scf_rijk` (`scf_dispatch` with `ScfOptions::from_input`, `OutputWriter::silent()`), printing the step-03 JSON line format with `check` = energy for the SCF rows. Build `release` and `native` as step 03. Record compile notes (the spec does not claim the calls compile as written).
+- [ ] **Step 2: QE arm.** Extend `oracle_gate.jl arm` with the same kernel names (spec table's QE column) and `run_scf` from in-memory S and H at QE's default criteria with `energy_tol` = the oracle's `scf_convergence`; `RIK` as its own row against the oracle's exact run. Agents write and run only `arm`.
+- [ ] **Step 3: Measurements before fixing choices** (reported, interleaved, 7 rounds): R11 — `symmetric_eigen!` against faer's eigen at n = 13 and 66; R8 — `PackedJK` vs `DirectJK` per SCF on water and benzene; Q-BLAS — whole-SCF OpenBLAS vs PureBLAS if PureBLAS loads as an LBT backend (S1 otherwise; report); Q-BENCHDENSITY — step 03's `jk!` benchmarks with converged RHF densities.
+- [ ] **Step 4: COORDINATOR STEP — run the gate** on the gate host with the clock lock verified before and after; 7 rounds, arms rotated; statistic and verdict as spec 04 "Speed gate"; guards: energies within 1e-9 (RHF) / 1e-7 (UHF) between arms. Results in `bench/results/oracle_gate_scf_<date>.json`.
+- [ ] **Step 5: COORDINATOR STEP — Mac check.** Same drive; a case at or below 1 is a stop.
+- [ ] **Step 6: Report** the tables in `docs/src/scf.md`.
+- [ ] **Step 7: Commit** `Add SCF benchmarks and the oracle speed gate`.
+
+### Task 17: Step completion gate
+
+- [ ] **Step 0:** Every row above applied; Task 16 passed on the gate host and the Mac; no `NotImplemented` remains for smearing or `conv_tol_density`.
+- [ ] **Step 1–6:** As step-03 Task 19: full suite under `--check-bounds=yes`, slow items, juliac item, coverage rows, mutations (full runner once, S6), docs build and `runic --check`.
+- [ ] **Step 7: Commit** `Complete QuantumEngine step 04`.
+- [ ] **Step 8: Review** (one) against spec 04, PLAN.md and this plan; fixes on the branch.
+- [ ] **Step 9: Report** to the coordinator: parity residuals, R1b uses, the Float32 measurements, the gate tables, shared files changed (AGENTS.md, `Errors`) for the notice.
+
+---
+
+## Self-review
+
+1. **Spec coverage.** Module and StrictMode (1), types and options (1), eigensolver (2, 16), orthogonalizer/guesses/density (3), DIIS (4), Fock builders and conventions (5, 9), state/loop/energies/cancellation/floors (6), mixing/level shift/stabilizer (6, 7), UHF and ⟨S²⟩ (8), RI incl. R1 and Q-RIFIT (9), pools R7 (10), Float32 R3 (11), smearing and `conv_tol_density` R9 (12), populations/dipole/verify-then-port (13), checkpoint/restart (14), input conversion/unbuilt options/ECP/decorators (15), speed gate R2/R8/R11/Q-BLAS/Q-BENCHDENSITY (16). EDIIS/ADIIS and ADMM are after the core steps by the user's decisions; their throws are in 6 and 15.
+2. **Not settled here:** whether the oracle harness calls compile as written (Task 16 Step 1); whether PackedERI has a threaded path (Task 10 checks); which system step 03 chose for Float32 RI (Task 11 reads it); whether threaded BLAS GEMM is repeatable (Task 10's test is the check).
+3. **Types.** `SCFOptions{T}`, `SCFState`, `SCFResult{R,N,T}`, `EnergyComponents{T}`, `IterationRecord{T}`, `EigenWorkspace{T}`, `DIIS{T}`, the five path types and `HartreeFock` are used with the same names throughout.
+
+## Appendix: Evidence
+
+**E1. Oracle captures at be9ed6b** (Task 0 Step 2; to be filled). Earlier values: water RHF/6-31G −75.983974472322 (4a78a1d, 12 iterations), O2 UHF/6-31G −149.545553662520 (4a78a1d, 11 iterations), water RHF/STO-3G −74.963023162178 and H2 RHF/STO-3G −1.116759307506 (commits unrecorded).
+
+**E2. Oracle DDAPC charges, water RHF/6-31G** (Task 0 Step 3; to be filled).
+
+**E3. Float32 iteration noise** (Task 11 Step 1; to be filled).
+
+**E4. Read at be9ed6b on 2026-12-02** (this plan's author): `occupations.rs` (83 lines, three functions, no Gaussian, no caller); `scf_cycle.rs:310-324` (`scf_dispatch`), `:575`, `:590-591`, `:616`; `uhf.rs:295`, `:391-392`; `utils.rs:234-240`, `:320-330`; `linalg.rs:184`, `:192`, `:219`, `:244`; `guess.rs:23`; `diis.rs:15`, `:34`, `:46`; `population.rs:102`; `io/writer.rs:25`, `:37`, `:62`; `captured/water_rhf_631g.log` (charges and dipole as quoted in Task 13).
