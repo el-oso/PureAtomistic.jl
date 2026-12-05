@@ -89,9 +89,11 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
-   boys_eri)` from the options, which may open a worker pool; nothing after it can throw, so a
-   throw of the constructor never leaves a pool open. An `RIJK` or `RIK` builder also takes
-   `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`.
+   boys_eri)` from the options, which may open a worker pool. Nothing after it can throw, and a
+   builder runs its checks before it opens a pool (`fock_builder`), so a throw of the constructor
+   leaves no pool open; the one exception is a pool whose workers do not start within their time
+   limit. An `RIJK` or `RIK` builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when
+   `options.smearing ≠ :none`.
 
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).

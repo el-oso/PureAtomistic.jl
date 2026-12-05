@@ -180,7 +180,9 @@ K by `ri_exchange!`, and [`RIK`](@ref QuantumEngine.SCF.RIK) J by the exact `cou
 the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` of the builder's
 `nao × max_occupied` buffer (`g` = 2 restricted, 1 unrestricted), the other columns are zero, and
 `ri_exchange!` of the whole buffer is the exchange of `P/2` (restricted, so K is twice it) or of
-`P_σ`. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
+`P_σ`. In an iteration whose input density is mixed (`½P_new + ½P`), RI-K reads the orbitals of
+`P_new` while J and the energy take the mixed density, as the oracle does (`scf_cycle.rs:437`,
+`:641-646`); at convergence the two agree. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
 `memory_limit_bytes` below the exchange scratch of its context before building it. The tests
 (`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J in oracle-Boys mode lies +1.4e-14 Ha
 (def2-universal-jkfit) and −8.8e-13 Ha (oracle-def2-svp-jkfit) from the captures; against the exact

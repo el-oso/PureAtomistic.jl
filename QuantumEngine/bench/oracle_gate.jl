@@ -70,7 +70,12 @@ const RI_KERNELS = (
 const SCF_STEP_KERNELS = (
     "orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "diis", "level_shift", "gwh", "populations",
 )
-const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
+const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
+
+# The whole-SCF kernels the oracle has no counterpart of, each timed against the oracle's run of another
+# kernel on the same case without an auxiliary set: `scf_rik` (RI-K on exact J) against the oracle's
+# exact `scf_rhf`, which the oracle runs when only `ri_k` is set.
+const ORACLE_STAND_IN = Dict("scf_rik" => "scf_rhf")
 
 # The SCF step kernels the QuantumEngine arm runs.
 const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift")
@@ -683,6 +688,7 @@ const WHOLE_SCF_ROWS = (
     ("water", nothing, "scf_rhf"), ("benzene", nothing, "scf_rhf"), ("o2", nothing, "scf_uhf"),
     ("water", "def2-universal-jkfit", "scf_rij"), ("water", "def2-svp-jkfit", "scf_rij"),
     ("water", "def2-universal-jkfit", "scf_rijk"), ("water", "def2-svp-jkfit", "scf_rijk"),
+    ("water", "def2-universal-jkfit", "scf_rik"),
 )
 
 const ROUNDS = 7
@@ -851,8 +857,12 @@ function qe_arm_lines(run, kernels, env)
     return json_lines(cmd)
 end
 
-# Runs one oracle build of `run`, writes its cache entry and returns the entry as read back.
+# Runs one oracle build of `oracle_run(run)`, writes its cache entry and returns the entry as read
+# back; an entry another row of the same oracle run has written meanwhile is returned as it is.
 function run_oracle_arm(run, build, binary, c, env, meta)
+    written = read_oracle_cache(c.path, c.key)
+    written === nothing || return written
+    run = oracle_run(run)
     ks = join(run.kernels, ',')
     cmd = Cmd(
         `$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $ks $(run_args(run)) --build $build`;
@@ -877,10 +887,31 @@ harness_binaries() = Dict(
     "native" => needenv("QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE"),
 )
 
+"""
+    oracle_run(run) -> run
+
+The run whose oracle arm times `run`: `run` itself, or for a whole-SCF kernel of `ORACLE_STAND_IN`
+the oracle's run of its stand-in kernel on the same case and threads without an auxiliary set.
+"""
+function oracle_run(run)
+    run.scf === nothing && return run
+    k = get(ORACLE_STAND_IN, only(run.kernels), nothing)
+    k === nothing && return run
+    return gate_run(run.case, nothing, run.threads, (k,); scf = scf_settings(run.case, k))
+end
+
+# The oracle's lines of `run`, with a stand-in kernel's lines labeled as the kernel of `run`.
+function oracle_lines(run, entry)
+    o = oracle_run(run)
+    o === run && return entry["lines"]
+    k, stand_in = only(run.kernels), only(o.kernels)
+    return [get(l, "kernel", "") == stand_in ? merge(l, Dict{String, Any}("kernel" => k)) : l for l in entry["lines"]]
+end
+
 function oracle_entries(runs, harness)
     oracle = Dict{Any, Any}()
     for run in runs, b in BUILDS
-        key = oracle_cache_key(harness[b], b, run)
+        key = oracle_cache_key(harness[b], b, oracle_run(run))
         path = oracle_cache_path(key)
         oracle[(run, b)] = (; key, path, entry = read_oracle_cache(path, key))
     end
@@ -903,7 +934,7 @@ function cells(runs, kernels_of, qe_lines, oracle)
         keep(l) = !haskey(l, "kernel") || l["kernel"] in kernels
         allrounds = filter(keep, qe_lines[run])
         for b in BUILDS
-            append!(allrounds, filter(keep, oracle[(run, b)].entry["lines"]))
+            append!(allrounds, filter(keep, oracle_lines(run, oracle[(run, b)].entry)))
         end
         problems = guard_group(allrounds, case, NOCC[case], threads)
         run.scf === nothing || append!(problems, whole_scf_guard(run, [l for l in allrounds if l["arm"] == "qe" && haskey(l, "kernel")]))
@@ -1099,6 +1130,18 @@ const RIJK_EXCHANGE_BOUND = Dict{String, Float64}(
     "def2-universal-jkfit" => 20 * 1.548545951e-5, "def2-svp-jkfit" => 20 * 5.345354529e-3,
 )
 
+# The `scf_rik` rows have no oracle energy either (the oracle has no RI-K on exact J), and are guarded
+# the same way: |E_RIK − E_exact| within the bound of the auxiliary set, 20 times the 3.8621889e-5 Ha
+# of the test item "ri: rik" (energy_tol 1e-10, class (c)). The timed run stops at
+# `SCF_CONVERGENCE`: on the gate's water the QuantumEngine arm measured E_RIK − E_RHF = 3.8626e-5 Ha
+# at energy_tol 1e-8 (def2-universal-jkfit), within the bound.
+const RIK_EXCHANGE_BOUND = Dict{String, Float64}("def2-universal-jkfit" => 20 * 3.862188885e-5)
+
+# The RI-exchange bounds of the whole-SCF kernels guarded against QuantumEngine's exact run.
+const EXCHANGE_BOUNDS = Dict(
+    "scf_rijk" => ("RIJK_EXCHANGE_BOUND", RIJK_EXCHANGE_BOUND), "scf_rik" => ("RIK_EXCHANGE_BOUND", RIK_EXCHANGE_BOUND),
+)
+
 const REFERENCES = joinpath(PROJECT_DIR, "test", "oracle", "references.toml")
 
 # The `@testmodule OracleBoys` of `test/reference/oracle_boys.jl` as a plain module, loaded once.
@@ -1141,7 +1184,7 @@ algorithm at the oracle's call sites.
 """
 function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations, oracle_boys::Bool)
     SCF = QuantumEngine.SCF
-    jk = kernel == "scf_rij" ? SCF.RIJ(aux) : kernel == "scf_rijk" ? SCF.RIJK(aux) : SCF.DirectJK()
+    jk = kernel == "scf_rij" ? SCF.RIJ(aux) : kernel == "scf_rijk" ? SCF.RIJK(aux) : kernel == "scf_rik" ? SCF.RIK(aux) : SCF.DirectJK()
     ref = kernel == "scf_uhf" ? SCF.UnrestrictedReference() : SCF.RestrictedReference()
     options = SCF.SCFOptions{Float64}(; energy_tol, max_iterations)
     kw = if oracle_boys
@@ -1160,14 +1203,16 @@ end
 
 Throw, naming every one, when a whole-SCF run among `runs` lacks what its guard needs: a guard
 capture in `refs` at `scf_convergence = GUARD_CONVERGENCE` (`guard_capture`), or, for `scf_rijk`,
-an entry of `RIJK_EXCHANGE_BOUND`. `drive` and `measure` call it before their first round.
+an entry of `RIJK_EXCHANGE_BOUND` and for `scf_rik` one of `RIK_EXCHANGE_BOUND`. `drive` and
+`measure` call it before their first round.
 """
 function check_guard_inputs(runs; refs = TOML.parsefile(REFERENCES))
     problems = String[]
     for row in unique((run.case, run.aux, only(run.kernels)) for run in runs if run.scf !== nothing)
         case, aux, kernel = row
-        if kernel == "scf_rijk"
-            haskey(RIJK_EXCHANGE_BOUND, aux) || push!(problems, "scf_rijk aux=$aux: RIJK_EXCHANGE_BOUND has no entry for $aux")
+        if haskey(EXCHANGE_BOUNDS, kernel)
+            name, bounds = EXCHANGE_BOUNDS[kernel]
+            haskey(bounds, aux) || push!(problems, "$kernel aux=$aux: $name has no entry for $aux")
         else
             try
                 guard_capture(case, aux, kernel; refs)
@@ -1193,9 +1238,10 @@ kernel lines of the run, every round. Empty when the guard passes.
 function whole_scf_guard(run, qe_rows)
     kernel = only(run.kernels)
     (; case, aux) = run
-    if kernel == "scf_rijk"
-        bound = get(RIJK_EXCHANGE_BOUND, aux, nothing)
-        bound === nothing && return ["scf_rijk aux=$aux: RIJK_EXCHANGE_BOUND has no entry for $aux"]
+    if haskey(EXCHANGE_BOUNDS, kernel)
+        name, bounds = EXCHANGE_BOUNDS[kernel]
+        bound = get(bounds, aux, nothing)
+        bound === nothing && return ["$kernel aux=$aux: $name has no entry for $aux"]
         e_exact = get!(GUARD_ENERGIES, (case, nothing, "exact")) do
             mol = scf_molecule(case)
             qe_scf_energy(mol, build_basis(mol, "6-31g"), "scf_rhf", nothing; energy_tol = GUARD_CONVERGENCE, max_iterations = 100, oracle_boys = false)
@@ -1203,7 +1249,7 @@ function whole_scf_guard(run, qe_rows)
         problems = String[]
         for l in qe_rows
             d = abs(l["check"] - e_exact)
-            d <= bound || push!(problems, "scf_rijk aux=$aux: |E_RIJK − E_exact| = $d above the RI fitting bound $bound (E_RIJK $(l["check"]), E_exact $e_exact)")
+            d <= bound || push!(problems, "$kernel aux=$aux: |E_RI − E_exact| = $d above the RI fitting bound $bound (E_RI $(l["check"]), E_exact $e_exact)")
         end
         return problems
     end
