@@ -1,0 +1,71 @@
+# Checks of the speed gate's guards on fixed JSON lines, without running either arm:
+#
+#     QUANTUM_ENGINE_BASIS_DIR=<dir> julia --project=QuantumEngine/bench --depwarn=error QuantumEngine/bench/oracle_gate_checks.jl
+#
+# The `scf_rik` row is compared with the oracle's `scf_rhf` lines (`ORACLE_STAND_IN`), so its
+# energy is checked by its RI-exchange bound alone; every other row keeps the `TOL_CHECK`
+# comparison of `guard_group`. The energies are the ones the gate measured on water
+# (QuantumEngine's RI-K at energy_tol 1e-8, the oracle's exact RHF).
+
+include(joinpath(@__DIR__, "oracle_gate.jl"))
+using Test
+
+const E_RIK = -75.98395783490373
+const E_ORACLE_RHF = -75.98399646745439
+const RIK_AUX = "def2-universal-jkfit"
+
+line(arm, build, aux, kernel, e) = Dict{String, Any}(
+    "arm" => arm, "build" => build, "aux" => aux, "kernel" => kernel, "count" => 0, "check" => e,
+)
+
+@testset "oracle gate guards" begin
+    rik = gate_run("water", RIK_AUX, 1, ("scf_rik",); scf = scf_settings("water", "scf_rik"))
+    stand_in = oracle_run(rik)
+    @test only(stand_in.kernels) == "scf_rhf" && stand_in.aux === nothing
+
+    # The oracle's lines as `oracle_lines` labels them: the stand-in's kernel renamed to `scf_rik`.
+    entry = Dict{String, Any}("lines" => [line("oracle", "release", nothing, "scf_rhf", E_ORACLE_RHF)])
+    lines = [line("qe", "julia", RIK_AUX, "scf_rik", E_RIK); oracle_lines(rik, entry)]
+    @test only(l["kernel"] for l in lines[2:end]) == "scf_rik"
+
+    @testset "scf_rik: no TOL_CHECK comparison" begin
+        @test !relclose(E_RIK, E_ORACLE_RHF, TOL_CHECK)
+        @test isempty(guard_group(lines, "water", NOCC["water"], 1))
+    end
+
+    @testset "scf_rik: the RI-exchange bound" begin
+        qe = [l for l in lines if l["arm"] == "qe"]
+        @test isempty(whole_scf_guard(rik, qe))
+        e_exact = GUARD_ENERGIES[("water", nothing, "exact")]
+        bound = RIK_EXCHANGE_BOUND[RIK_AUX]
+        @test abs(E_RIK - e_exact) <= bound
+        for e in (e_exact + 1.01 * bound, e_exact - 1.01 * bound)
+            problems = whole_scf_guard(rik, [line("qe", "julia", RIK_AUX, "scf_rik", e)])
+            @test length(problems) == 1 && occursin("RI fitting bound", only(problems))
+        end
+    end
+
+    @testset "other rows keep TOL_CHECK" begin
+        for (kernel, aux) in (("scf_rhf", nothing), ("scf_rij", RIK_AUX), ("roothaan", nothing))
+            ls = [line("qe", "julia", aux, kernel, E_RIK), line("oracle", "release", aux, kernel, E_ORACLE_RHF)]
+            problems = guard_group(ls, "water", NOCC["water"], 1)
+            @test length(problems) == 1 && startswith(only(problems), "$kernel check:")
+            ls[1]["check"] = E_ORACLE_RHF * (1 + TOL_CHECK / 2)
+            @test isempty(guard_group(ls, "water", NOCC["water"], 1))
+        end
+        # A known oracle defect row skips the check, as before.
+        ls = [line("qe", "julia", RIK_AUX, "scf_rijk", E_RIK), line("oracle", "release", RIK_AUX, "scf_rijk", E_ORACLE_RHF)]
+        @test isempty(guard_group(ls, "water", NOCC["water"], 1))
+        # The count is still compared on the stand-in row.
+        ls = deepcopy(lines)
+        ls[1]["count"] = 1
+        @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
+    end
+
+    @testset "scf_rhf: the oracle-Boys guard" begin
+        # Its untimed run reads the oracle-Boys module's functions, which are defined after
+        # `whole_scf_guard` is compiled; under `--depwarn=error` a stale-world access throws here.
+        rhf = gate_run("water", nothing, 1, ("scf_rhf",); scf = scf_settings("water", "scf_rhf"))
+        @test isempty(whole_scf_guard(rhf, Dict{String, Any}[]))
+    end
+end
