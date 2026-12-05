@@ -1,4 +1,4 @@
-# The checks of "ri: no pool after a workspace refusal", run as a script with two default threads and
+# The checks of "ri: pools under two threads", run as a script with two default threads and
 # no interactive one (`JULIA_NUM_THREADS=2,0`), because the refusal under test depends on the thread
 # count:
 #
@@ -29,7 +29,7 @@ benzene() = Molecule(only(read_xyz(IOBuffer(read(joinpath(pkgdir(QuantumEngine),
 # one thread besides the calling one, the workspace runs serially, and `close` releases the thread.
 # With an outside pool keeping that thread, the context refuses with its thread message before it
 # opens a pool, so no further thread stays held.
-let section = "ri threads: direct context and workspace threads"
+let section = "ri threads: direct context split"
     check(section, Threads.nthreads(:default) == 2, "the child runs 2 default threads")
     mol = benzene()
     bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")

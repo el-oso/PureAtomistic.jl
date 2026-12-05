@@ -31,11 +31,16 @@ _packed_index(ij::Int, kl::Int) = ij * (ij - 1) ÷ 2 + kl
 # The function pair of `μ, ν`, in either order.
 _pair(μ::Int, ν::Int) = μ >= ν ? μ * (μ - 1) ÷ 2 + ν : ν * (ν - 1) ÷ 2 + μ
 
-# Throws unless the packed store of `nao` functions in `T`, `npair(npair + 1)/2` integrals with
-# `npair = nao(nao + 1)/2`, fits `memory_limit_bytes`.
-function _check_packed_eri(::Type{T}, nao::Int, memory_limit_bytes::Int) where {T}
+# The bytes of the packed store of `nao` functions in `T`: `npair(npair + 1)/2` integrals with
+# `npair = nao(nao + 1)/2`.
+function _packed_eri_bytes(::Type{T}, nao::Int) where {T}
     npair = nao * (nao + 1) ÷ 2
-    bytes = widemul(widemul(npair, npair + 1) ÷ 2, sizeof(T))
+    return widemul(widemul(npair, npair + 1) ÷ 2, sizeof(T))
+end
+
+# Throws unless the packed store of `nao` functions in `T` fits `memory_limit_bytes`.
+function _check_packed_eri(::Type{T}, nao::Int, memory_limit_bytes::Int) where {T}
+    bytes = _packed_eri_bytes(T, nao)
     bytes <= memory_limit_bytes || throw(
         ArgumentError(
             @msg("integrals: PackedERI needs $(string(bytes)) bytes, above memory_limit_bytes = $(memory_limit_bytes)")

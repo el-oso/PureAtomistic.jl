@@ -17,6 +17,13 @@ The eigenvalue cutoff of every `V^{-1/2}` and `V^{-1}` of the metric `V = (A|B)`
 """
 const RI_INVSQRT_CUTOFF = 1.0e-12
 
+# Whether the context of `bs` and `aux` is in core: its packed three-center tensor,
+# `npairs · naux · sizeof(T)` bytes with `npairs = nao(nao + 1)/2`, fits `memory_limit_bytes`.
+function _ri_in_core(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int) where {T}
+    np = bs.nao * (bs.nao + 1) ÷ 2
+    return widemul(widemul(np, aux.nao), sizeof(T)) <= memory_limit_bytes
+end
+
 # Throws for an auxiliary shell above the supported angular momentum.
 function _check_aux_l(aux::BasisSet)
     for s in aux.shells
@@ -259,7 +266,7 @@ function RIContext(
     E = typeof(eng)
     nao, naux = bs.nao, aux.nao
     np = nao * (nao + 1) ÷ 2
-    in_core = widemul(widemul(np, naux), sizeof(T)) <= memory_limit_bytes
+    in_core = _ri_in_core(bs, aux, memory_limit_bytes)
     w = nworkers
     eris = [ERIWorkspace(eng, aux) for _ in 1:w]
     ncl = ncart(_lmax(aux))

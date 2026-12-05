@@ -7,8 +7,8 @@
 # Each section prints `FAIL <section>: <check>` for each check that fails and `DONE <section>` when
 # it has run to its end; the items read these lines.
 using QuantumEngine
-using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, PackedJK, RIJ, RIK, fock_builder
-using QuantumEngine.Integrals: MDEngine, JKWorkspace, overlap, core_hamiltonian, boys!, _HELD_THREADS
+using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, PackedJK, RIJ, RIK, DensityGuess, fock_builder
+using QuantumEngine.Integrals: MDEngine, JKWorkspace, RIContext, overlap, core_hamiltonian, boys!, _HELD_THREADS
 using QuantumEngine.IO: Logger, Normal
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using LinearAlgebra: BLAS
@@ -94,6 +94,28 @@ function constructor_throw()
     check(s, _HELD_THREADS[] == 1, "only the outside pool holds a thread")
     close(outside)
     check(s, pools_free(eng), "pools free after the thread refusal")
+    # A builder whose split cannot be logged (a closed stream) is closed before the error
+    # propagates: water/6-31G RIJ at two workers below the packed tensor, a direct context of 2
+    # workers and a serial workspace.
+    mol = water()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    closed = IOBuffer()
+    close(closed)
+    o = SCFOptions(nworkers = 2, memory_limit_bytes = 50_000)
+    got = message(() -> SCFState(R, mol, bs, HartreeFock(RIJ(aux)); options = o, logger = Logger(closed, devnull; verbosity = Normal)))
+    check(s, !isempty(got), "the closed logger throws")
+    check(s, _HELD_THREADS[] == 0, "the builder is closed after the log throws")
+    # When closing after an error throws too, the first error stays first.
+    ctx = RIContext(bs, aux)
+    @atomic ctx.busy = true
+    e = try
+        QuantumEngine.SCF._close_after(ctx, ErrorException("first"))
+    catch err
+        err
+    end
+    check(s, e isa CompositeException && e.exceptions[1] == ErrorException("first") && occursin("is in use", sprint(showerror, e.exceptions[2])), "the cleanup error follows the first, got: $e")
+    @atomic ctx.busy = false
+    close(ctx)
     return println("DONE ", s)
 end
 
@@ -101,7 +123,8 @@ end
 # workers leave free keeps the workspace's worker from starting, so `JKWorkspace` throws after its
 # time limit, with the context's pool open; the builder closes that pool before the error
 # propagates. Benzene/6-31G at a limit between the workspace's buffers and the packed three-center
-# tensor, so the context is direct.
+# tensor, so the context is direct. The spinner stops after 120 s whatever happens, so the child cannot hang
+# on it.
 function start_failure()
     s = "threads: worker start failure"
     mol = benzene()
@@ -111,7 +134,8 @@ function start_failure()
     started, stop = Threads.Atomic{Bool}(false), Threads.Atomic{Bool}(false)
     spinner = Threads.@spawn :default begin
         started[] = true
-        while !stop[]
+        t0 = time()
+        while !stop[] && time() - t0 < 120
             GC.safepoint()
         end
     end
@@ -185,26 +209,32 @@ function one_electron_order()
     return println("DONE ", s)
 end
 
-# Configurations the builder refuses throw before any one-electron integral: the Boys function the
-# state passes to its one-electron workspace counts its calls, and stays at zero through each
-# refusal, while a state that is built calls it. Water/6-31G with S and H not given: PackedJK at
-# four workers, a PackedERI store above the limit, a four-worker J/K workspace above the limit (the
-# one-electron workspace, 24008 bytes, fits 100000), and an RI-K exchange scratch above the limit.
+# Refused configurations throw before any one-electron integral: the Boys function the state passes
+# to its one-electron workspace counts its calls, and stays at zero through each refusal, while a
+# state that is built calls it. Water/6-31G with S or H not given: PackedJK at four workers, a
+# PackedERI store above the limit, a four-worker J/K workspace above the limit (the one-electron
+# workspace, 24008 bytes, fits 100000), an RI-K exchange scratch above the limit, a DensityGuess of
+# two spin channels and one of size 12, and a given H that is not finite with S computed.
 const BOYS_CALLS = Ref(0)
 counting_boys!(F, nmax, t) = (BOYS_CALLS[] += 1; boys!(F, nmax, t))
 function refusal_first()
     s = "threads: refusal before one-electron work"
     mol = water()
     bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    two = DensityGuess((zeros(13, 13), zeros(13, 13)), (zeros(13, 13), zeros(13, 13)), (zeros(13), zeros(13)))
+    small = DensityGuess((zeros(12, 12),), (zeros(12, 12),), (zeros(12),))
     cases = (
-        (HartreeFock(PackedJK()), SCFOptions(nworkers = 4), "scf: PackedJK runs serially"),
-        (HartreeFock(PackedJK()), SCFOptions(memory_limit_bytes = 1000), "integrals: PackedERI needs"),
-        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4, memory_limit_bytes = 100_000), "integrals: JKWorkspace needs"),
-        (HartreeFock(RIK(aux)), SCFOptions(memory_limit_bytes = 1000), "scf: RI exchange scratch needs"),
+        (HartreeFock(PackedJK()), SCFOptions(nworkers = 4), "scf: PackedJK runs serially", (;)),
+        (HartreeFock(PackedJK()), SCFOptions(memory_limit_bytes = 1000), "integrals: PackedERI needs", (;)),
+        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4, memory_limit_bytes = 100_000), "integrals: JKWorkspace needs", (;)),
+        (HartreeFock(RIK(aux)), SCFOptions(memory_limit_bytes = 1000), "scf: RI exchange scratch needs", (;)),
+        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4), "scf: a DensityGuess of 2 spin channels for a reference of 1", (; guess = two)),
+        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4), "scf: a DensityGuess of size 12 for a basis of 13 functions", (; guess = small)),
+        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4), "numerical: fock_builder needs a finite H", (; H = fill(NaN, 13, 13))),
     )
-    for (m, o, msg) in cases
+    for (m, o, msg, kw) in cases
         BOYS_CALLS[] = 0
-        got = message(() -> close(SCFState(R, mol, bs, m; options = o, boys = counting_boys!)))
+        got = message(() -> close(SCFState(R, mol, bs, m; options = o, boys = counting_boys!, kw...)))
         check(s, occursin(msg, got), "$msg, got: $got")
         check(s, BOYS_CALLS[] == 0, "$msg: no one-electron work, got $(BOYS_CALLS[]) Boys calls")
         check(s, _HELD_THREADS[] == 0, "$msg: no pool holds a thread")
