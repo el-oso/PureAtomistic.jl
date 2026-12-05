@@ -482,6 +482,20 @@ replace = 'λmin < -2t && throw'
 expect = "orthogonal: not positive definite"
 
 [[mutation]]
+name = "scf-density-overlap-tile-start"
+file = "src/scf/density.jl"
+find = 'if n - 7 >= j + 3'
+replace = 'if n - 7 >= j'
+expect = "density: formula and both reading paths"
+
+[[mutation]]
+name = "scf-density-diagonal-upper-mirror"
+file = "src/scf/density.jl"
+find = '= c1[2], c2[2], c2[3], c2[4]'
+replace = '= c2[1], c2[2], c2[3], c2[4]'
+expect = "density: formula and both reading paths"
+
+[[mutation]]
 name = "scf-diis-prune-factor"
 file = "src/scf/diis.jl"
 find = 'while d.count > 3 && _error_norm(d, _slot(d, 1)) > 20 * min_err'

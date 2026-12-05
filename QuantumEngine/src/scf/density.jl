@@ -187,13 +187,25 @@ function _density_block!(P::AbstractMatrix{T}, A::Matrix{T}, B::Matrix{T}, j::In
 end
 
 # Rows i:i+R-1 of columns j:j+3: `c[s][t] = Σ_r B[j+s−1, r] A[i+t−1, r]` (`muladd`, ascending r,
-# from zero), kept in registers through the whole sum.
+# from zero), kept in registers through the whole sum. The whole region the tile reads is checked
+# once on entry and the reads inside it are `@inbounds`. LLVM does not hoist the per-read checks out
+# of the loop, nor does it drop them for per-tile views iterated over their own axes or after an
+# explicit `checkbounds`; on a Zen 5 core at 2 GHz (n = 66, 21 occupied) they cost `density!` 9.5 µs
+# against 5.5 µs with the region checks, and 3.0 µs against 2.2 µs on an Apple M-series core.
+# `muladd` may be fused or not depending on the code around it, so the same tile can round
+# differently in the specializations of the caller for different `P` types; `fma` would pin the
+# rounding but makes `density!` 15 to 40 % slower on the Apple core. The tile and store code below
+# is written so that every array type gets results `==` to those of a `Matrix` (test item
+# "orthogonal: generic indexing", run with `--check-bounds=yes`).
 @inline function _density_tile(A::Matrix{T}, B::Matrix{T}, i::Int, j::Int, q::Int, ::Val{R}) where {T, R}
+    checkbounds(A, i:(i + R - 1), 1:q)
+    checkbounds(B, j:(j + 3), 1:q)
     z = ntuple(_ -> zero(T), Val(R))
     c = (z, z, z, z)
     for r in 1:q
-        a, b = view(A, i:(i + R - 1), r), view(B, j:(j + 3), r)
-        c = _tile_step(c, ntuple(t -> a[t], Val(R)), (b[1], b[2], b[3], b[4]))
+        x = ntuple(t -> @inbounds(A[i + t - 1, r]), Val(R))
+        y = ntuple(s -> @inbounds(B[j + s - 1, r]), Val(4))
+        c = _tile_step(c, x, y)
     end
     return c
 end
@@ -204,31 +216,32 @@ end
 
 # A tile at rows i ≥ j + 3, wholly on or below the diagonal, into `P`: rows i:i+R−1 of each column
 # j+s−1 and, mirrored, rows j:j+3 of each column i+t−1, each a contiguous segment of a column.
+# Both blocks are checked once on entry, the writes inside them are not.
 @inline function _store_tile!(P::AbstractMatrix{T}, c::NTuple{4, NTuple{R, T}}, i::Int, j::Int, rp::Int, cp::Int) where {T, R}
-    for s in 1:4
-        col, cs = view(P, (rp + i):(rp + i + R - 1), cp + j + s - 1), c[s]
-        for t in 1:R
-            col[t] = cs[t]
-        end
+    checkbounds(P, (rp + i):(rp + i + R - 1), (cp + j):(cp + j + 3))
+    checkbounds(P, (rp + j):(rp + j + 3), (cp + i):(cp + i + R - 1))
+    for s in 1:4, t in 1:R
+        @inbounds P[rp + i + t - 1, cp + j + s - 1] = c[s][t]
     end
-    for t in 1:R
-        col = view(P, (rp + j):(rp + j + 3), cp + i + t - 1)
-        col[1], col[2], col[3], col[4] = c[1][t], c[2][t], c[3][t], c[4][t]
+    for t in 1:R, s in 1:4
+        @inbounds P[rp + j + s - 1, cp + i + t - 1] = c[s][t]
     end
     return nothing
 end
 
 # The tile at rows j:j+R−1 of columns j:j+3, R = 4 or 8: in its 4 × 4 diagonal block, entry (t, s)
 # with t ≥ s is `c[s][t]` and the entry (s, t) above the diagonal is its mirror image; rows j+4:j+7
-# lie wholly below the diagonal.
+# lie wholly below the diagonal. The 16 entries are written as explicit tuple assignments: the same
+# stores written as a loop over (s, t) choosing `c[s][t]` or `c[t][s]` made one diagonal entry of a
+# padded-view `P` differ by one rounding from that of a `Matrix` under `--check-bounds=yes`.
 @inline function _store_diagonal!(P::AbstractMatrix{T}, c::NTuple{4, NTuple{R, T}}, j::Int, rp::Int, cp::Int) where {T, R}
+    checkbounds(P, (rp + j):(rp + j + 3), (cp + j):(cp + j + 3))
     c1, c2, c3, c4 = c
-    p1, p2 = view(P, (rp + j):(rp + j + 3), cp + j), view(P, (rp + j):(rp + j + 3), cp + j + 1)
-    p3, p4 = view(P, (rp + j):(rp + j + 3), cp + j + 2), view(P, (rp + j):(rp + j + 3), cp + j + 3)
-    p1[1], p1[2], p1[3], p1[4] = c1[1], c1[2], c1[3], c1[4]
-    p2[1], p2[2], p2[3], p2[4] = c1[2], c2[2], c2[3], c2[4]
-    p3[1], p3[2], p3[3], p3[4] = c1[3], c2[3], c3[3], c3[4]
-    p4[1], p4[2], p4[3], p4[4] = c1[4], c2[4], c3[4], c4[4]
+    r, k = rp + j, cp + j
+    @inbounds P[r, k], P[r + 1, k], P[r + 2, k], P[r + 3, k] = c1[1], c1[2], c1[3], c1[4]
+    @inbounds P[r, k + 1], P[r + 1, k + 1], P[r + 2, k + 1], P[r + 3, k + 1] = c1[2], c2[2], c2[3], c2[4]
+    @inbounds P[r, k + 2], P[r + 1, k + 2], P[r + 2, k + 2], P[r + 3, k + 2] = c1[3], c2[3], c3[3], c3[4]
+    @inbounds P[r, k + 3], P[r + 1, k + 3], P[r + 2, k + 3], P[r + 3, k + 3] = c1[4], c2[4], c3[4], c4[4]
     R == 8 && _store_tile!(P, map(x -> (x[5], x[6], x[7], x[8]), c), j + 4, j, rp, cp)
     return nothing
 end
