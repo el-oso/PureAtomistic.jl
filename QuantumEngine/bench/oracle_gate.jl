@@ -74,7 +74,8 @@ const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 
 # The whole-SCF kernels the oracle has no counterpart of, each timed against the oracle's run of another
 # kernel on the same case without an auxiliary set: `scf_rik` (RI-K on exact J) against the oracle's
-# exact `scf_rhf`, which the oracle runs when only `ri_k` is set.
+# exact `scf_rhf`, which the oracle runs when only `ri_k` is set. Its `check` is not compared with the
+# stand-in's: its whole-SCF guard checks its energy.
 const ORACLE_STAND_IN = Dict("scf_rik" => "scf_rhf")
 
 # The SCF step kernels the QuantumEngine arm runs.
@@ -774,7 +775,9 @@ function guard_group(lines, case, nocc, threads)
                 problems,
                 "$kernel count: $(ref["arm"])/$(ref["build"]) $(ref["count"]), $(l["arm"])/$(l["build"]) $(l["count"]), difference $(l["count"] - ref["count"])",
             )
-            (kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS && continue
+            # A kernel timed against an oracle stand-in has no oracle `check` of its own: its energy is
+            # checked by its whole-SCF guard (`whole_scf_guard`) alone.
+            ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel)) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
                 relclose(l[key], ref[key], TOL_CHECK) || push!(
@@ -1225,7 +1228,8 @@ function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations, oracle_
     options = SCF.SCFOptions{Float64}(; energy_tol, max_iterations)
     kw = if oracle_boys
         ob = oracle_boys_module()
-        (; boys = getfield(ob, :oracle_boys_per_order!), boys_eri = getfield(ob, :oracle_boys_eri!))
+        # `invokelatest`: the module's bindings are newer than this function's world.
+        (; boys = Base.invokelatest(getglobal, ob, :oracle_boys_per_order!), boys_eri = Base.invokelatest(getglobal, ob, :oracle_boys_eri!))
     else
         (;)
     end
