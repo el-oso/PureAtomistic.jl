@@ -158,9 +158,11 @@ The **loop form** does the same arithmetic in the same order as the unrolled for
 pairs from tables. The tables are built when the method is generated and stored as constants.
 For `isbits` coefficient types the result is written to a fixed-size array on the stack. The
 product kernels leave out the products of a block of coefficients that are exact zeros with a
-block of finite numbers; such a product would add a zero. The two forms therefore give equal
-results, bit for bit when no such block occurs, while a zero may differ in its sign; the tests
-compare them with `==`. The exception is `log` and `log1p`, computed by the recurrence above;
+block of finite numbers; such a product would add a zero, which changes a sum only in the sign of
+a zero sum, and where a sum comes out -0 the chain's sign is settled from the blocks left out or
+the chain runs again with every product. The two forms therefore give the same bits, the sign of
+a zero included; the tests compare them with `==`, and the products with blocks of zeros
+coefficient by coefficient with `===`. The exception is `log` and `log1p`, computed by the recurrence above;
 the tests compare them with the composed series in 512-bit `BigFloat`. How the loops are
 organized is on [Why it is fast](performance.md) (reason 7).
 
