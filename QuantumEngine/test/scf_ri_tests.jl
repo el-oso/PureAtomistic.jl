@@ -213,6 +213,19 @@ end
     close(bj)
 end
 
+# Smearing occupies orbitals beyond the electron count, so the state's RI-K builder holds every
+# orbital.
+@testitem "ri: max_occupied with smearing" setup = [Fixtures, RISCF] begin
+    using QuantumEngine.SCF: SCFState, HartreeFock, RIJK, RestrictedReference, SCFOptions
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.01)
+    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(RIJK(aux_set(mol, "universal"))); options)
+    @test size(st.builder.Cs[1], 2) == bs.nao
+    @test st.builder.ctx.max_occupied == bs.nao
+    close(st)
+end
+
 # The exchange scratch of an RI-K context, `(nao naux m + nao naux + nao m + nao²) · 8` bytes with
 # `m = max_occupied`, plus `nao² · 8` in core: a limit below it throws before the context, so before
 # any pool; RI-J needs none.

@@ -1,14 +1,31 @@
 """
     occupations!(occ, ε, nelec_σ::Int, g::Int, options::SCFOptions{T}, ws::EigenWorkspace{T}) -> entropy::T
 
-Integer occupations of the orbitals with energies `ε` into `occ`: `g` (2 for a restricted
-reference, 1 for an unrestricted spin channel) on the `nelec_σ ÷ g` lowest energies, equal energies
-taken in the order of their index, and zero on the others. Returns the entropy term, `zero(T)`.
-Both vectors are indexed through their axes. Allocates nothing.
+The occupations of the orbitals with energies `ε` into `occ`, `g` electrons per orbital at most (2
+for a restricted reference, 1 for an unrestricted spin channel), and the entropy term `−TS` of
+those occupations. Both vectors are indexed through their axes. Allocates nothing.
+
+With `options.smearing = :none` the occupations are integer: `g` on the `nelec_σ ÷ g` lowest
+energies, equal energies taken in the order of their index, and zero on the others; the entropy
+term is `zero(T)`.
+
+Otherwise each orbital holds `g f_i`, with `w = options.smearing_width` and
+`x_i = (ε_i − μ)/w`:
+- `:fermi_dirac`: `f = 1/(1 + e^{x})` and `−TS = w Σ_i g [f_i ln f_i + (1 − f_i) ln(1 − f_i)]`,
+  where a part with `f_i` or `1 − f_i` equal to zero contributes zero (Mermin's finite-temperature
+  functional, `w = k_B T`);
+- `:gaussian`: `f = ½ erfc(x)` and `−TS = −(w/(2√π)) Σ_i g e^{−x_i²}` (order-0 Methfessel–Paxton
+  smearing, `w = σ`).
+Both satisfy `∂(Σ ε g f − TS)/∂ε_k = g f_k` at fixed electron count. The Fermi level μ makes
+`Σ_i g f_i = nelec_σ`: it is found by bisection on `[min ε − c, max ε + c]`, `c = 40w + 1`, which
+is first checked to contain the root, halving until the electron count at the midpoint equals
+`nelec_σ` or the midpoint equals an endpoint; that midpoint is μ. With `nelec_σ = 0` every
+occupation is zero and the entropy term zero (the limit μ → −∞).
 
 Throws an `ArgumentError` when `nelec_σ` is negative or not a multiple of `g`, when `g < 1` or when
-the occupied orbitals outnumber the orbitals; a `DimensionMismatch` when `ε` or `occ` does not have
-length `ws.n`; and a `NumericalError` when `ε` has a non-finite entry.
+`nelec_σ ÷ g` exceeds the orbitals; a `DimensionMismatch` when `ε` or `occ` does not have length
+`ws.n`; and a `NumericalError` when `ε` has a non-finite entry or when the bracket does not contain
+the Fermi level (an end of the bracket not finite, or `ε` so large that adding `c` rounds away).
 """
 function occupations!(
         occ::AbstractVector{T}, ε::AbstractVector{T}, nelec_σ::Int, g::Int, options::SCFOptions{T},
@@ -24,6 +41,20 @@ function occupations!(
     nocc = nelec_σ ÷ g
     nocc <= n || throw(ArgumentError(@msg("scf: $(nocc) occupied orbitals exceed the $(n) orbitals")))
     all(isfinite, ε) || throw(NumericalError(@msg("occupations! needs finite orbital energies")))
+    smearing = options.smearing
+    smearing === :none && return _integer_occupations!(occ, ε, nocc, g)
+    if iszero(nelec_σ)
+        fill!(occ, zero(T))
+        return zero(T)
+    end
+    w = options.smearing_width
+    μ = _fermi_level(smearing, ε, nelec_σ, g, w)
+    return _smeared_terms(smearing, ε, μ, w, g, occ)
+end
+
+# `g` on the `nocc` lowest energies, equal ones in the order of their index, and zero elsewhere.
+function _integer_occupations!(occ::AbstractVector{T}, ε::AbstractVector{T}, nocc::Int, g::Int) where {T}
+    n = length(ε)
     e0, o0 = firstindex(ε) - 1, firstindex(occ) - 1
     for k in 1:n
         εk = ε[e0 + k]
@@ -36,6 +67,74 @@ function occupations!(
     end
     return zero(T)
 end
+
+# The fraction `f` of an orbital at `x = (ε − μ)/w`.
+@inline _fraction(smearing::Symbol, x) = smearing === :gaussian ? _gaussian(x) : _fermi_dirac(x)[1]
+
+@inline _gaussian(x) = erfc(x) / 2
+
+# The Fermi–Dirac `f = 1/(1 + e^x)` and `1 − f`, both from `e^{−|x|}`, which does not overflow, so
+# each keeps its relative accuracy where it is small.
+@inline function _fermi_dirac(x)
+    e = x > 0 ? exp(-x) : exp(x)
+    p, q = inv(1 + e), e / (1 + e)
+    return x > 0 ? (q, p) : (p, q)
+end
+
+# The electron count `Σ_i g f_i` at the Fermi level μ.
+function _electron_count(smearing::Symbol, ε::AbstractVector{T}, μ::T, w::T, g::Int) where {T}
+    s = zero(T)
+    for e in ε
+        s += _fraction(smearing, (e - μ) / w)
+    end
+    return T(g) * s
+end
+
+# The Fermi level of `nelec ≥ 1` electrons by bisection on `[min ε − c, max ε + c]`, `c = 40w + 1`,
+# until the count at the midpoint is `nelec` or the midpoint is an end of the bracket. A count that
+# is `nelec` exactly stops the bisection inside a range of such μ (a gap far wider than w), where the
+# occupations round to exactly `g` and 0; bisecting on would end at the edge of that range, where
+# the highest occupied orbital holds one rounding less than `g`. The bracket:
+# at the lower end every `(ε − μ)/w` is at least `40 + 1/w`, so the count is below `g n e^{−40}`, and
+# at the upper end above `g n (1 − e^{−40})`. The bracket is checked, since rounding can lose `c`.
+function _fermi_level(smearing::Symbol, ε::AbstractVector{T}, nelec::Int, g::Int, w::T) where {T}
+    εmin, εmax = extrema(ε)
+    c = 40 * w + 1
+    lo, hi = εmin - c, εmax + c
+    N = T(nelec)
+    (isfinite(lo) && isfinite(hi) && _electron_count(smearing, ε, lo, w, g) <= N <= _electron_count(smearing, ε, hi, w, g)) ||
+        throw(NumericalError(@msg("the Fermi level is not bracketed by [$(Float64(lo)), $(Float64(hi))] for $(nelec) electrons")))
+    m = lo / 2 + hi / 2
+    while lo < m < hi
+        n = _electron_count(smearing, ε, m, w, g)
+        n == N && break
+        n < N ? (lo = m) : (hi = m)
+        m = lo / 2 + hi / 2
+    end
+    return m
+end
+
+# The occupations `g f_i` at the Fermi level μ into `occ`, and the entropy term −TS. Generic in the
+# element types, so the orbital energies can be carried as Taylor numbers.
+function _smeared_terms(smearing::Symbol, ε::AbstractVector, μ, w, g::Int, occ::AbstractVector)
+    e0, o0 = firstindex(ε) - 1, firstindex(occ) - 1
+    s = zero(eltype(occ))
+    for k in 1:length(ε)
+        x = (ε[e0 + k] - μ) / w
+        if smearing === :gaussian
+            occ[o0 + k] = g * _gaussian(x)
+            s += exp(-x * x)
+        else
+            f, fb = _fermi_dirac(x)
+            occ[o0 + k] = g * f
+            s += _xlogx(f) + _xlogx(fb)
+        end
+    end
+    return smearing === :gaussian ? -(w / (2 * sqrt(oftype(w, π)))) * g * s : w * g * s
+end
+
+# x ln x, zero at x = 0.
+_xlogx(x) = iszero(x) ? zero(x) : x * log(x)
 
 """
     density!(P, C, occ, ws::EigenWorkspace{T}) -> P

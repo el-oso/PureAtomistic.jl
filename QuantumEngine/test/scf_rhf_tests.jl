@@ -351,15 +351,12 @@ end
 end
 
 @testitem "rhf: argument errors" setup = [Fixtures, RHFRef] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, DensityGuess
+    using QuantumEngine.SCF: SCFState, RestrictedReference, HartreeFock, DirectJK, DensityGuess
     using QuantumEngine.Integrals: overlap
     mol = Fixtures.water()
     bs = build_basis(mol, "sto-3g")
     m = HartreeFock(DirectJK())
     R = RestrictedReference()
-    @test_throws "not implemented (04-scf §Algorithm): smearing = :fermi_dirac is not built" SCFState(
-        R, mol, bs, m; options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.01)
-    )
     @test_throws "scf: a restricted reference needs equal α and β electron counts, got 9 and 7" SCFState(
         R, Fixtures.o2_triplet(), build_basis(Fixtures.o2_triplet(), "sto-3g"), m
     )
