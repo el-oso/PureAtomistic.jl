@@ -15,7 +15,8 @@ the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`)
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` with
 `fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
-with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`.
+with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
+unrestricted; and the spin contamination `spin_contamination` of an unrestricted result.
 """
 module SCF
 
@@ -39,6 +40,7 @@ include("diis.jl")
 include("fock.jl")
 include("stabilize.jl")
 include("state.jl")
+include("population.jl")
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, nspin
@@ -51,6 +53,7 @@ export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
+export spin_contamination
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

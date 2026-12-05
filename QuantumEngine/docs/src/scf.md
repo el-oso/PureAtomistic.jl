@@ -2,7 +2,8 @@
 
 `QuantumEngine.SCF` holds the options, references and result types of the self-consistent field,
 its symmetric eigensolver, the orthogonalizer, the Roothaan solve, the occupations and the density,
-the starting guesses, the DIIS extrapolation, the Fock builders and the restricted run.
+the starting guesses, the DIIS extrapolation, the Fock builders, the restricted and unrestricted
+runs, and the spin contamination of an unrestricted result.
 Its `ArgumentError` and `DimensionMismatch` messages start with `scf:`. The error type
 `SCFCancelled` (in `Errors`) prints as `scf: <msg>`.
 
@@ -171,11 +172,11 @@ the lower triangles (`½ tr(P J)` and `−¼ a_x tr(P K)`, or `½ Σ_σ tr(P_σ 
 `−½ a_x Σ_σ tr(P_σ K_σ)`); the caller adds the one-electron and nuclear terms. `close(b)` stops the
 builder's worker pool.
 
-## The restricted run
+## The run
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
 allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
-`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; an unrestricted reference and smearing throw
+`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; smearing throws
 `NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
 `Matrix{T}` or computes them, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
 takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
@@ -185,10 +186,11 @@ agree at the default 6).
 
 [`scf_step!`](@ref QuantumEngine.SCF.scf_step!)`(st)` is one iteration and allocates nothing: the
 Fock matrix of the input density and its energy, the DIIS error `FPS − SPF`, the DIIS push and,
-from iteration `diis_start` (0-based), the extrapolation, the oracle's mixing schedule
-([`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0, `0.7F + 0.3F_prev` at 1 and 2,
-`½F + ½F_prev` after them, a used extrapolation as it is, and a failed one mixed twice), the
-Roothaan solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
+from iteration `diis_start` (0-based), the extrapolation, the mixing (for a restricted run the
+oracle's RHF schedule, [`mix!`](@ref QuantumEngine.SCF.mix!): `½F + ½H` at iteration 0,
+`0.7F + 0.3F_prev` at 1 and 2, `½F + ½F_prev` after them, a used extrapolation as it is, and a
+failed one mixed twice; for an unrestricted run none, see "Unrestricted runs"), the Roothaan
+solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
 next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
 not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
 by the oracle's rule. Damping, the level shift and the stabilizer change this path as described
@@ -204,6 +206,36 @@ and density of that Fock matrix, as the oracle returns them. After `max_iteratio
 `SCFNotConverged` with the numbers of the last iteration.
 [`run_scf`](@ref QuantumEngine.SCF.run_scf) builds the state, runs it and closes it, whether the run
 returns or throws.
+
+### Unrestricted runs
+
+An unrestricted run has an α channel of `n_α` and a β channel of `n_β` electrons (`System.nalpha`,
+`System.nbeta`), one electron per orbital. Its default guess is the core guess in both channels, with
+column 1 of the β orbitals multiplied by `beta_break` when `n_α ≠ n_β`, as the oracle's
+(`uhf.rs:56-61`); `GWHGuess()` takes the GWH orbitals in both channels. `scf_step!` builds both
+Fock matrices with one `fock!` call and then treats each channel in turn: its own DIIS, pushed from
+iteration 0 and extrapolating from `diis_start[2]` (2 by default), the level shift with the
+channel's spin density, the Roothaan solve, the occupations, the density and the density mixing
+rule above, judged by that channel's extrapolation.
+
+The mixed Fock matrix of an unrestricted channel is its Fock matrix, or its DIIS extrapolation, as it
+is: the oracle's UHF passes it to the Roothaan solve without the RHF schedule (`uhf.rs:354-392`; the
+schedule is RHF-only, `scf_cycle.rs:543-559`). Damping `d > 0` applies to both references. The
+schedule matters here: with it, the O2 triplet (6-31G) goes from the core guess to a stationary state
+0.2422 Ha above the oracle's, with ⟨S²⟩ − 2 = 0.0288.
+
+The record of an iteration holds `√(Σ_σ ‖FPS − SPF‖_F²)` over the channels, the largest density
+change in either channel, and `diis_used` when either channel's extrapolation was used. The floors
+take `‖F‖_F` and `‖P‖_F` of both channels together and the largest entry of either density. With
+`converge_all = false` an unrestricted run stops on `|ΔE| < energy_tol` alone, the oracle's rule
+(`uhf.rs:291`). A channel without electrons (`n_β = 0`, the H atom) has a zero density throughout,
+so its DIIS errors are zero. The result holds both densities, rebuilt from the orbitals of the final
+unmixed Fock matrices; the oracle returns the iteration's input densities.
+
+[`spin_contamination`](@ref QuantumEngine.SCF.spin_contamination)`(r, S)` returns
+`⟨S²⟩ − S(S+1) = n_β − Σ_ij |(C_αᵀ S C_β)_ij|²` over the occupied α and β orbitals. It is zero for a
+spin-pure determinant and positive otherwise. The occupations must be 0 or 1, with `n_α` and `n_β`
+ones.
 
 ### Level shift, damping and the stabilizer
 
@@ -285,15 +317,21 @@ function and against the oracle's captures with the oracle's Boys algorithm at i
 | water RHF/6-31G | 18 | +7.1e-14 | 18 | −9.2e-13 |
 | H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | 2 | +2.3e-13 |
 
+The O2 triplet UHF/6-31G, default guess, `DirectJK`, accurate Boys function, against the 1e-10
+capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −4.77e-9 Ha in
+21 iterations, and at 1e-10 the same energy, −149.5455536891 Ha. The capture stops on `|ΔE| < 1e-10`
+alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture; the oracle's Boys algorithm moves this
+energy by +1.219e-9 Ha. ⟨S²⟩ − 2 = 0.03347. The GWH guess reaches the same state.
+
 The DIIS error is formed as `A − Aᵀ` with `A = (F P) S`, which equals `FPS − SPF` in exact
 arithmetic but is rounded differently from the oracle's two products; this changes only the path,
 and the converged energies above agree with the captures within 9.2e-13 Ha.
 
 ### Iteration noise against the floors
 
-Water RHF/STO-3G and 6-31G, Float64 converged at `energy_tol = 1e-10` and Float32 at the auto
-tolerances, then iterated on by `scf_step!`: the largest `|ΔE|`, `‖FPS − SPF‖` and `max|ΔP|` over a
-window, each divided by its floor computed with the constants 8, 4 and 4.
+Water RHF/STO-3G and 6-31G and the O2 triplet UHF/6-31G (both spin channels together), Float64
+converged at `energy_tol = 1e-10` and Float32 at the auto tolerances, then iterated on by
+`scf_step!`: the largest `|ΔE|`, `‖FPS − SPF‖` and `max|ΔP|` over a window, each divided by its floor computed with the constants 8, 4 and 4.
 In Float64 the commutator and the density change still fall geometrically for some 50 iterations
 after the stop, so the 10 iterations right after it measure convergence, not noise; the noise is
 the level they settle at (iterations 51 to 200 after the stop). `|ΔE|` is noise from the first.
@@ -306,11 +344,16 @@ the level they settle at (iterations 51 to 200 after the stop). `|ΔE|` is noise
 | 6-31G | Float64 | 51–200 after | 1.07 | 0.03 | 1.15 |
 | STO-3G | Float32 | 1–10 after | 0.75 | 0.021 | 1.82 |
 | 6-31G | Float32 | 1–10 after | 0.86 | 0.024 | 2.14 |
+| O2 UHF | Float64 | 1–10 after | 0.68 | 176.4 | 27077 |
+| O2 UHF | Float64 | 51–200 after | 1.13 | 0.016 | 1.68 |
+| O2 UHF | Float32 | 1–10 after | 0.45 | 0.015 | 4.31 |
+| O2 UHF | Float32 | 51–200 after | 0.56 | 0.005 | 0.51 |
 
 The Float64 energy constant is 32, the next power of two above 2 × 1.50 × 8, and the Float64
-density constant 16, the next above 2 × 1.15 × 4. The Float32 constants are 8, 4 and 4; its density
-noise reaches about twice that floor. The commutator noise is below 1/16 of its
-floor in every case.
+density constant 16, the next above 2 × 1.15 × 4; the O2 noise (2 × 1.13 × 8 = 18.1 and
+2 × 1.68 × 4 = 13.4) stays within them. The Float32 constants are 8, 4 and 4; its density noise
+reaches about twice that floor on water and 4.3 times on O2 in the first 10 iterations after the
+stop. The commutator noise is below 1/16 of its floor in every case.
 
 ## API
 
@@ -374,4 +417,5 @@ QuantumEngine.SCF.scf_step!
 QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
 Base.close(::QuantumEngine.SCF.SCFState)
+QuantumEngine.SCF.spin_contamination
 ```

@@ -351,14 +351,12 @@ end
 end
 
 @testitem "rhf: argument errors" setup = [Fixtures, RHFRef] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK,
-        DensityGuess
+    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, DensityGuess
     using QuantumEngine.Integrals: overlap
     mol = Fixtures.water()
     bs = build_basis(mol, "sto-3g")
     m = HartreeFock(DirectJK())
     R = RestrictedReference()
-    @test_throws "not implemented (04-scf §Algorithm): the unrestricted reference is not built" SCFState(UnrestrictedReference(), mol, bs, m)
     @test_throws "not implemented (04-scf §Algorithm): smearing = :fermi_dirac is not built" SCFState(
         R, mol, bs, m; options = SCFOptions(smearing = :fermi_dirac, smearing_width = 0.01)
     )

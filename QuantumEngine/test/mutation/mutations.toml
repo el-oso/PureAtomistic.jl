@@ -575,3 +575,19 @@ file = "src/scf/stabilize.jl"
 find = 'const STAB_DAMPING_MAX = 0.9'
 replace = 'const STAB_DAMPING_MAX = 0.95'
 expect = "stabilizer: triggers"
+
+# Unrestricted Hartree–Fock.
+
+[[mutation]]
+name = "scf-spin-contamination-drops-nbeta"
+file = "src/scf/population.jl"
+find = 'return T(r.n_beta) - s'
+replace = 'return -s'
+expect = "uhf: o2 parity"
+
+[[mutation]]
+name = "scf-uhf-takes-rhf-schedule"
+file = "src/scf/state.jl"
+find = '    return copyto!(Fp, F)'
+replace = '    return mix!(Fp, F, H, iter, attempted, used)'
+expect = "uhf: o2 parity"

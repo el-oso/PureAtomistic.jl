@@ -130,6 +130,9 @@
             const StD64 = SCFState{Float64, RestrictedReference, 1, HFD64}
             const StP64 = SCFState{Float64, RestrictedReference, 1, HFP64}
             const StD32 = SCFState{Float32, RestrictedReference, 1, HFD32}
+            const UtD64 = SCFState{Float64, UnrestrictedReference, 2, HFD64}
+            const UtP64 = SCFState{Float64, UnrestrictedReference, 2, HFP64}
+            const UtD32 = SCFState{Float32, UnrestrictedReference, 2, HFD32}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -580,5 +583,20 @@
         resume(StD32, LogN, Threads.Atomic{Bool}),
         whole(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}, LogN, Threads.Atomic{Bool}),
         Base.close(StD64),
+        # The unrestricted run of `SCF`: the state, one iteration, the loop and the whole run, in Float64
+        # and Float32, and the spin contamination of a result.
+        new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}),
+        new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}),
+        new_state(UnrestrictedReference, Mol, BasisSet{Float32}, HartreeFock{DirectJK}, SCFOptions{Float32}),
+        QuantumEngine.SCF.scf_step!(UtD64),
+        QuantumEngine.SCF.scf_step!(UtP64),
+        QuantumEngine.SCF.scf_step!(UtD32),
+        resume(UtD64, LogB, Threads.Atomic{Bool}),
+        resume(UtD32, LogN, Threads.Atomic{Bool}),
+        whole(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{PackedJK}, SCFOptions{Float64}, LogN, Threads.Atomic{Bool}),
+        Base.close(UtD64),
+        QuantumEngine.SCF.spin_contamination(U64, Matrix{Float64}),
+        QuantumEngine.SCF.spin_contamination(U64, SubM{Float64}),
+        QuantumEngine.SCF.spin_contamination(U32, Matrix{Float32}),
     )
 end
