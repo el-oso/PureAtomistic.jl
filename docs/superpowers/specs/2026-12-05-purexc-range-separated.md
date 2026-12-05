@@ -36,12 +36,30 @@ Read for this document (2026-12-05), with what was taken from each:
   damped atom–atom dispersion corrections", Phys. Chem. Chem. Phys. 10, 6615 (2008),
   doi:10.1039/B810189B. Preprint (OSTI 949212), Sec. II Eqs. (1)–(3) and Table I, the table read
   from the rendered page (the text layer drops every minus sign; the rendered page shows them).
-  The journal page was not re-read for this document; the room-1 spec read it.
+  The room-1 spec read the journal page; its text layer is checked below.
 - [MHG16] N. Mardirossian, M. Head-Gordon, "ωB97M-V: A combinatorially optimized,
   range-separated hybrid, meta-GGA density functional with VV10 nonlocal correlation",
   J. Chem. Phys. 144, 214110 (2016), doi:10.1063/1.4952647. Author manuscript (eScholarship,
   item 3q00h6bb), text layer. Eqs. (3)–(5), (9)–(15), (17), (29), Table 3 (final column and
   caption), the text on τ^UEG, on c_x,00 + c_x = 1 and on the provenance of ω, b, C.
+
+Re-read independently on 2026-12-05 to check this document (text layers of the PDFs):
+
+- [CHG08b], the copy on the first author's publication page: Eqs. (6), (7), (11)–(14), (16)–(19),
+  (20)–(26), (27)–(32) and Table I with its signs agree with sections 4 and 5 (γ_x = 0.004,
+  γ_ss = 0.2, γ_ab = 0.006, s_av² as the mean, c_cσσ,0 = c_cαβ,0 = 1, c_xσ,0 + c_x = 1, every
+  ωB97 and ωB97X coefficient of 5.2).
+- [CHG08a], the published article (copy on the same page) and the OSTI preprint: Table 1
+  magnitudes, a = 6.0, ω = 0.2, m = 4 and Eq. (3) agree with 5.2 and section 8; the table's caption
+  defines the parameters by Eq. (28) of [CHG08b]. Both text layers drop the minus signs, so the
+  signs still rest on the rendered page.
+- [MHG16], the OSTI copy (OSTI 1379385): Table 3's final column and caption agree with 6.2 entry
+  for entry and list no other c_ij; Eq. (11) (F in a′ = ω/k_Fσ) is the F of section 4 after
+  a′ = 2a (derived); τ^UEG = (3/5)(6π²)^{2/3} n_σ^{5/3}; c_x,00 + c_x = 1. Its table of compared
+  functionals lists the exact exchange of ωB97X-D as "22.2-100 (0.2)" and of ωB97M-V as
+  "15-100 (0.3)" (short-range and long-range percent, ω), the values of 3.2.
+- J.-D. Chai, M. Head-Gordon, Chem. Phys. Lett. 467, 176 (2008) (its DOI was not looked up),
+  Fig. 3: ωB97X at ω = 0.3 with c_x = 0.157706 and ωB97 at ω = 0.4, as 5.2 states.
 
 Cited by those papers and **not read**:
 
@@ -214,10 +232,12 @@ arithmetic erfcx needs no dedicated derivative rule beyond erfcx′(x) = 2x erfc
 plan measures it; Q9).
 
 Reference values of F in Float64, computed for this document from the closed form in
-12000-bit BigFloat with erf from its Maclaurin series: F(0.01) = 0.9535344573091863,
+12000-bit BigFloat with erf from its Maclaurin series (re-computed at 4000 bits with the same
+result for the values checked): F(0.01) = 0.9535344573091863,
 F(0.1) = 0.6062789730918632, F(0.25) = 0.2768827509742236, F(0.3) = 0.21728613318286807,
 F(0.5) = 0.09654935171923305, F(1) = 0.026772142179266236, F(10) = 0.00027767364830143926.
-erfcx in the same way: erfcx(5/3) = 0.2962874773692113 (at the Float64 5/3),
+erfcx in the same way: erfcx(0.5) = 0.6156903441929259, erfcx(1) = 0.427583576155807,
+erfcx(5/3) = 0.2962874773692113 (at the Float64 5/3),
 erfcx(2) = 0.25539567631050575, erfcx(3) = 0.17900115118138996, erfcx(4) = 0.13699945762506138,
 erfcx(6) = 0.09277656780053835, erfcx(10) = 0.05614099274382259,
 erfcx(26) = 0.021683584850562907, erfcx(30) = 0.01879588886141675,
@@ -332,7 +352,7 @@ Restricted: n_α = n_β = n/2, σ_σσ = σ/4, τ_σ = τ/2. No dependence on σ
 | c_x,00, c_x,10, c_x,01 | 0.85, 0.259, 1.007 | [MHG16] Table 3, final column |
 | c_ss,00, c_ss,10, c_ss,20, c_ss,43, c_ss,04 | 0.443, −4.535, −3.39, 4.278, −1.437 | [MHG16] Table 3, final column |
 | c_os,00, c_os,10, c_os,20, c_os,60, c_os,21, c_os,61 | 1, 1.358, 2.924, −1.39, −8.812, 9.142 | [MHG16] Table 3, final column |
-| every other c_ij | 0 | spec §5 ("12 linear parameters in all"); the count was not re-read in the paper |
+| every other c_ij | 0 | [MHG16] Table 3 lists no other c_ij (the 14 above and c_x); spec §5 |
 | γ_x, γ_c,ss, γ_c,os | 0.004, 0.2, 0.006 | [MHG16] Table 3 caption |
 | VV10 b, C | 6, 0.01 | [MHG16] Table 3 caption |
 | PW92 constants | those of `lda/lda_c_pw_mod.md` | the paper names PW92 only; settled by Libxc output (spec §8) |
@@ -545,7 +565,20 @@ Float32 facts measured for this document (Julia 1.13.4):
 - **Q13. One erf table or two.** QuantumEngine holds Cody's erf and erfc
   (`QuantumEngine/src/integrals/special.jl`, 1 ulp). PureXC cannot depend on QuantumEngine. The
   plan adds erfcx to PureTaylor; whether QuantumEngine's routines later move there is its
-  coordinator's decision.
+  coordinator's decision. Cody's paper was not read: the coefficients in `special.jl` have not
+  been checked against it, and their accuracy as erfcx is measured, not assumed.
 - **Q14. PW92 variants.** ωB97X-D with `lda_c_pw` and ωB97M-V with `lda_c_pw_mod` is settled only
   by Libxc output; neither paper says which constants were used, and what the authors' program
   uses was not checked.
+- **Q15. One Stoll split or two.** The M06 plan (`2026-12-05-purexc-m06.md`) adds
+  `src/mgga/stoll.jl` with `_ueg_same` and `_ueg_opposite` (its spec's form (A3), with an add-back
+  for screened channels) and `_b97_g` (u = γy/(1 + γy)); this document's plan adds `_stoll_same`,
+  `_stoll_opposite` (form (E10) of `hyb_gga_xc_wb97x_d.md`, a cut channel's T₂ dropped) and
+  `_b97_u` (two branches). Whether (A3) and (E10) are the same algebra, and whether one cut rule
+  can serve both functionals' thresholds, is **not checked**. The coordinator decides which
+  plan's helpers are the shared ones.
+- **Q16. Shape of `wb97m_v` for VV10.** The VV10 plan (`2026-12-05-purexc-vv10.md`) defines
+  `nlc_parameters` and `VV10Correlation(xc)` on an `XC` with an `nlc` pair and calls `wb97m_v` a
+  composite; this document's plan makes `wb97m_v` one `AbstractMGGA`, not an `XC`. Either
+  `WB97MV` gets methods of `nlc_parameters` and `VV10Correlation`, or `wb97m_v()` returns an `XC`
+  holding `WB97MV` with `nlc = (6, 0.01)` (then `exact_exchange` of that `XC` follows 3.3).
