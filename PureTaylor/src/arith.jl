@@ -159,6 +159,11 @@ end
     return bits
 end
 
+# The blocks of a factor whose coefficients all have the sign bit clear, and those whose
+# coefficients all have it set, for `_plus_mask`.
+@inline _sign_bits(x, vn::Val, vk::Val, vm::Val, ::Type{T}) where {T} =
+    (_block_bits(!signbit, x, vn, vk, vm, T), _block_bits(signbit, x, vn, vk, vm, T))
+
 # The flags (zero blocks, finite blocks) of the two factors x (mask M1) and y (mask M2) of a product
 # for `_skip_mask`. The finite blocks of one factor matter only where the other has a zero block,
 # and are left 0 otherwise.
@@ -183,9 +188,10 @@ end
 # coefficients of the other up to degree K - 2 are finite, otherwise by `_mul_chains!`. Both give
 # the `_fma` chain of each coefficient of the unrolled form, without the products of a block of
 # exact zeros with a block of finite numbers (`_skip_mask`); a chain starts from -0, and
-# `_fma(x, y, -0)` is x·y rounded once, with the sign of x·y when it is zero. The results equal
-# (`==`) those of the unrolled form, bit for bit when no such block occurs; a zero result may
-# differ in its sign. Not inlined: the product takes the same time either way (Apple M6, 3 and 5
+# `_fma(x, y, -0)` is x·y rounded once, with the sign of x·y when it is zero. A left-out product
+# changes a coefficient only where it is a zero, in its sign, and only a -0 can be wrong; such a
+# coefficient is formed again by its full chain (`_chain_steps`; after `_mul_linear!`,
+# `_full_negative_zeros!`). The results are those of the unrolled form, bit for bit. Not inlined: the product takes the same time either way (Apple M6, 3 and 5
 # variables, orders 5 to 10), and its callers compile without a copy of it.
 @noinline function _mul_into!(dest, x, y, vn::Val{N}, vk::Val{K}, vm1::Val{M1}, vm2::Val{M2}, ::Type{T}, skip0::Bool, D::Int) where {N, K, M1, M2, T}
     fx, fy = _block_flags(x, y, vn, vk, vm1, vm2, T)
@@ -193,8 +199,10 @@ end
     full = !skip0 && D >= K && K <= 63
     if full && fy[1] & high == high && fx[2] & low == low
         _mul_linear!(dest, y, x, vn, vk, vm2, vm1, T, Val(false), fy, fx)
+        _full_negative_zeros!(dest, x, y, vn, vk, vm1, vm2, T)
     elseif full && fx[1] & high == high && fy[2] & low == low
         _mul_linear!(dest, x, y, vn, vk, vm1, vm2, T, Val(true), fx, fy)
+        _full_negative_zeros!(dest, x, y, vn, vk, vm1, vm2, T)
     else
         _mul_chains!(dest, x, y, vn, vk, vm1, vm2, T, skip0, D, fx, fy)
     end
@@ -208,32 +216,40 @@ end
 # `_TwoPairs`), and those with |α| ≥ d start at `pairs[starts[(K + 2)·v + d + 1]]`. `lin[v]` is the
 # position of e_v in the linear factor, 0 where it is not stored.
 @generated function _shift_plan(::Val{N}, ::Val{K}, ::Val{Mx}, ::Val{Ml}) where {N, K, Mx, Ml}
-    idxx = stored_indices(Val(N), Val(K), Val(Mx))
-    posx = Dict(β => i for (i, β) in enumerate(idxx))
-    posl = Dict(γ => k for (k, γ) in enumerate(stored_indices(Val(N), Val(K), Val(Ml))))
-    idx = stored_indices(Val(N), Val(K), Val(Mx | Ml))
-    U, S = length(idx) <= 1 << 16 ? (UInt32, 16) : (UInt64, 32)
-    unit(v) = ntuple(k -> Int(k == v), N)
-    offs, starts, pairs = [1], Int[], U[]
-    for v in 0:N
-        degrees = Int[]
-        if v == 0 || isodd(Ml >> (v - 1))
-            for (j, α) in enumerate(idx)
-                β = α .- unit(v)
-                all(>=(0), β) && haskey(posx, β) || continue
-                push!(pairs, U(j - 1) << S | U(posx[β] - 1))
-                push!(degrees, sum(α))
+    # The tables of `_shift_plan` as vectors (pairs as UInt64, with the shift S), and whether the
+    # positions are within the series.
+    function tables(idxx::Vector{Vector{Int}}, idxl::Vector{Vector{Int}}, idx::Vector{Vector{Int}}, N::Int, K::Int, Ml::Int)
+        posx = Dict(β => i for (i, β) in enumerate(idxx))
+        posl = Dict(γ => k for (k, γ) in enumerate(idxl))
+        S = length(idx) <= 1 << 16 ? 16 : 32
+        unit(v) = [Int(k == v) for k in 1:N]
+        offs, starts, pairs = [1], Int[], UInt64[]
+        for v in 0:N
+            degrees = Int[]
+            if v == 0 || isodd(Ml >> (v - 1))
+                for (j, α) in enumerate(idx)
+                    β = α .- unit(v)
+                    all(>=(0), β) && haskey(posx, β) || continue
+                    push!(pairs, UInt64(j - 1) << S | UInt64(posx[β] - 1))
+                    push!(degrees, sum(α))
+                end
             end
+            append!(starts, offs[end] .+ [count(<(d), degrees) for d in 0:(K + 1)])
+            push!(offs, length(pairs) + 1)
         end
-        append!(starts, offs[end] .+ [count(<(d), degrees) for d in 0:(K + 1)])
-        push!(offs, length(pairs) + 1)
+        # The kernel reads these positions without bounds checks (see `_lane_step`).
+        mask = (UInt64(1) << S) - UInt64(1)
+        consistent = all(p -> p >> S < length(idx) && p & mask < length(idxx), pairs)
+        lin = [get(posl, unit(v), 0) for v in 1:N]
+        return (; offs, starts, pairs, shift = S, lin, consistent)
     end
-    # The kernel reads these positions without bounds checks (see `_lane_step`).
-    all(p -> p >> S < length(idx) && p & (U(1) << S - U(1)) < length(idxx), pairs) ||
-        error("PureTaylor: inconsistent shift plan for N = $N, K = $K, masks $Mx and $Ml")
-    lin = _int32_tuple(get(posl, unit(v), 0) for v in 1:N)
-    return (; offs = _int32_tuple(offs), starts = _int32_tuple(starts), pairs = Tuple(pairs), lin)
+    vec(M) = Vector{Int}[collect(α) for α in stored_indices(Val(N), Val(K), Val(M))]
+    t = tables(vec(Mx), vec(Ml), vec(Mx | Ml), N, K, Ml)
+    t.consistent || error("PureTaylor: inconsistent shift plan for N = $N, K = $K, masks $Mx and $Ml")
+    pairs = t.shift == 16 ? Tuple(UInt32.(t.pairs)) : Tuple(t.pairs)
+    return (; offs = _int32_tuple(t.offs), starts = _int32_tuple(t.starts), pairs, lin = _int32_tuple(t.lin))
 end
+
 
 # x·l over the union mask for a linear factor l (mask Ml), written to `dest`, with the `_fma` chain
 # of each coefficient that `_mul_chains!` forms when every product with a coefficient of degree ≥ 2
@@ -265,15 +281,41 @@ end
 end
 
 # dest[j] = _fma(y, x[i], dest[j]) (y first, `yfirst`) or _fma(x[i], y, dest[j]) for the pairs
-# (j, i) at positions `q0:q1 - 1`. The reads and writes are not bounds-checked, as in `_lane_step`:
-# with `--check-bounds=yes`, d·s (a dense series times a linear one, 5 variables, order 10) takes
-# 1.2 to 1.3 times as long (Apple M6, two runs).
+# (j, i) at positions `q0:q1 - 1`. The reads of `pairs` and x and the reads and writes of `dest` are
+# not bounds-checked: `_shift_plan` checks every j against the size of the union mask (the size of
+# `dest`) and every i against that of x when it is generated, and q runs within its pairs. Measured
+# on Apple M6 with these annotations removed and everything else equal (median of 3 interleaved
+# rounds): d·s (a dense series times a linear one) takes 1.30 times as long at 5 variables, order
+# 10; PureXC's `xc_derivatives` of polarized pbe_c 1.05, 1.02, 1.02, 1.02 and 1.03 times as long at
+# orders 6 to 10.
 @inline function _shift_fma!(dest, x, y::T, pairs, q0::Int, q1::Int, ::Val{yfirst}) where {T, yfirst}
     for q in q0:(q1 - 1)
         j, i = _pair(@inbounds pairs[q])
         xi = @inbounds _entry(x, i)
         acc = @inbounds _load(dest, j)
         @inbounds _store!(dest, j, yfirst ? _fma(y, xi, acc) : _fma(xi, y, acc))
+    end
+    return nothing
+end
+
+# After `_mul_linear!` for x·y: the groups of `_chain_plan` with a -0 output are formed again by
+# their full chains, as in `_chain_steps`.
+function _full_negative_zeros!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Type{T}) where {N, K, M1, M2, T}
+    _has_negative_zero_entry(dest, _nstored(Val(K), Val(M1 | M2))) || return nothing
+    plan = _chain_plan(Val(N), Val(K), Val(M1), Val(M2))
+    W = _lanes(plan)
+    q, r = 1, 1
+    for g in eachindex(plan.deg)
+        e = Int(plan.deg[g])
+        q1 = q + W * Int(plan.seg[r + e + 1])
+        if _has_negative_zero(ntuple(l -> _load(dest, Int(plan.out[W * (g - 1) + l])), Val(W)))
+            acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), x, y, plan.pairs, q, q1, 0)
+            for l in 1:W
+                _store!(dest, Int(plan.out[W * (g - 1) + l]), acc[l])
+            end
+        end
+        q = q1
+        r += e + 2
     end
     return nothing
 end
@@ -285,26 +327,17 @@ function _mul_chains!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Ty
     W = _lanes(plan)
     # Without a zero block in either factor, every product is kept and each chain is one loop.
     dense = iszero(fx[1]) && iszero(fy[1])
-    # The full product writes every coefficient: each has a pair, and each group stores its chains.
-    # Below degree zx + zy, with the lowest zx (zy) degrees of x (y) zero and the other factor
-    # finite, every product of every chain is left out, so those chains stay at their start, -0.
-    emin = 0
-    if !skip0 && D >= K
-        zx, zy = trailing_ones(fx[1]), trailing_ones(fy[1])
-        all_finite = (UInt64(2) << K) - UInt64(1)
-        if !dense && (iszero(zx) || fy[2] == all_finite) && (iszero(zy) || fx[2] == all_finite)
-            emin = min(zx + zy, K + 1)
-        end
-        for j in 1:(Int(_degree_starts(Val(N), Val(K), Val(M1 | M2))[emin + 1]) - 1)
-            _store!(dest, j, -zero(T))
-        end
-    else
+    # The full product writes every coefficient (each has a pair, and each group stores its chains);
+    # otherwise the coefficients without a stored chain are zero.
+    if skip0 || D < K
         for j in 1:_nstored(Val(K), Val(M1 | M2))
             _store!(dest, j, zero(T))
         end
     end
-    g0, q, r = Int.(plan.gstart[emin + 1])
-    for g in g0:length(plan.deg)
+    sx = dense ? (UInt64(0), UInt64(0)) : _sign_bits(x, Val(N), Val(K), Val(M1), T)
+    sy = dense ? (UInt64(0), UInt64(0)) : _sign_bits(y, Val(N), Val(K), Val(M2), T)
+    q, r = 1, 1
+    for g in eachindex(plan.deg)
         e = Int(plan.deg[g])
         e > D && break
         acc = ntuple(_ -> -zero(T), Val(W))
@@ -312,8 +345,8 @@ function _mul_chains!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Ty
         q1 = q + W * Int(plan.seg[r + e + 1])
         started = q1 > q0
         skip = dense ? UInt64(0) : _skip_mask(fx, fy, e)
-        acc = iszero(skip) ? _lane_steps(acc, x, y, plan.pairs, q0, q1, 0) :
-            _segment_steps(acc, x, y, plan.pairs, 0, plan.seg, r, q, Int(skip0), e, skip)
+        plus = iszero(skip) ? UInt64(0) : _plus_mask(sx, sy, e)
+        acc = _chain_steps(acc, x, y, plan.pairs, 0, plan.seg, r, q, q0, q1, Int(skip0), e, skip, plus)
         q = q1
         r += e + 2
         if started

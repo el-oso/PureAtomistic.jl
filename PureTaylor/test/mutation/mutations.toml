@@ -447,7 +447,7 @@ expect = "loop product equals the unrolled product"
 name = "loop-product-table-difference"
 file = "src/loops.jl"
 find = 'ch = [(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]'
-replace = 'ch = reverse([(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)])'
+replace = 'ch = [(i, pos2[β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, β)]'
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
@@ -460,8 +460,8 @@ expect = "loop kernels equal the unrolled kernels"
 [[mutation]]
 name = "loop-horner-degree-limit"
 file = "src/univariate.jl"
-find = '    off = e + v0 - 3'
-replace = '    off = e + v0 - 2'
+find = '        while v0 <= K - e + 1'
+replace = '        while v0 <= K - e'
 expect = "loop compose equals the unrolled compose"
 
 [[mutation]]
@@ -502,8 +502,8 @@ expect = "loop kernels equal the unrolled kernels"
 [[mutation]]
 name = "loop-substitute-pair-order"
 file = "src/substitute.jl"
-find = 'kind(B) = iszero(A) ? 0 : iszero(B & ~A) ? 1 : 2'
-replace = 'kind(B) = iszero(A) ? 0 : iszero(B & ~A) ? 0 : 2'
+find = '_Shifted(s, st[3]), _Shifted(s, st[4]), _Shifted(s, st[5]), Val($N2), Val(K), Val($Ma), Val($Mb)'
+replace = '_Shifted(s, st[3]), _Shifted(s, st[5]), _Shifted(s, st[4]), Val($N2), Val(K), Val($Mb), Val($Ma)'
 expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
@@ -515,6 +515,21 @@ expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
 name = "loop-substitute-term-store"
+file = "src/substitute.jl"
+find = '''
+    else
+        t
+    end
+'''
+replace = '''
+    else
+        @inbounds(_load(acc, p))
+    end
+'''
+expect = "loop substitute equals the unrolled substitute"
+
+[[mutation]]
+name = "loop-substitute-term-add"
 file = "src/substitute.jl"
 find = '''
         @inbounds(_load(acc, p)) + t
@@ -542,7 +557,7 @@ expect = "loop division equals the unrolled division"
 name = "loop-division-operand"
 file = "src/arith.jl"
 find = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 0)'
-replace = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 1)'
+replace = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q, q1, 0)'
 expect = "loop division equals the unrolled division"
 
 [[mutation]]
@@ -596,6 +611,27 @@ file = "src/univariate.jl"
 find = '_store!(R, j, u / T(k))'
 replace = '_store!(R, j, u / T(k + 1))'
 expect = "loop log and log1p agree with the composed series"
+
+[[mutation]]
+name = "loop-negative-zero-rerun"
+file = "src/loops.jl"
+find = '        _has_negative_zero(acc) || return acc'
+replace = '        return acc'
+expect = "loop product with sparse factors equals the unrolled product"
+
+[[mutation]]
+name = "loop-plus-segment-sign"
+file = "src/loops.jl"
+find = '    late = plus & skip & above'
+replace = '    late = skip & above'
+expect = "loop product with sparse factors equals the unrolled product"
+
+[[mutation]]
+name = "loop-linear-negative-zeros"
+file = "src/arith.jl"
+find = '    _has_negative_zero_entry(dest, _nstored(Val(K), Val(M1 | M2))) || return nothing'
+replace = '    return nothing'
+expect = "loop product with sparse factors equals the unrolled product"
 
 # The multiply-add of the kernels: one rounding for the IEEE floats and BigFloat.
 
