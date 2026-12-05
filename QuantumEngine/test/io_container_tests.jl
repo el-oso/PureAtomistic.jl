@@ -249,7 +249,7 @@ end
 end
 
 @testitem "container: extent overflow" setup = [QChkFiles] begin
-    using QuantumEngine.IO: QChkDataset, QChkGroup, QChkContainer
+    using QuantumEngine.IO: QChkDataset, QChkGroup, QChkContainer, read_dataset
     E = QChkFiles.Entries
     one(d) = QChkFiles.bytes(QChkContainer([QChkGroup("g", E(), E(["x" => d]))]))
     # Group "g" ends at byte 53 and dataset "x" at 58; the rank is at byte 59, the extents follow, then
@@ -269,6 +269,17 @@ end
     b = one(QChkDataset(zeros(Float32, 2)))
     b = patched(patched(b, 60, 2^62), 76, 0)
     @test_throws "qchk: dataset \"x\" records" QChkFiles.load(b)
+    # A zero extent beside a huge one holds no values, whichever comes first: the product saturates
+    # and then meets the zero, or meets the zero first.
+    b = patched(one(QChkDataset(zeros(0, 2))), 68, 2^62)
+    c = QChkFiles.load(b)
+    @test size(read_dataset(c, "g", "x", Matrix{Float64})) == (0, 2^62)
+    b = patched(one(QChkDataset(zeros(2, 0))), 60, 2^62)
+    c = QChkFiles.load(b)
+    @test size(read_dataset(c, "g", "x", Matrix{Float64})) == (2^62, 0)
+    b = patched(patched(one(QChkDataset(zeros(2, 2, 0))), 60, 2^62), 68, 2^62)
+    c = QChkFiles.load(b)
+    @test size(read_dataset(c, "g", "x", Array{Float64, 3})) == (2^62, 2^62, 0)
 end
 
 @testitem "container: chunked reads and files" setup = [QChkFiles] begin
@@ -315,4 +326,18 @@ end
     finally
         rm(path; force = true)
     end
+    # A rename that fails (the target is a directory) leaves no temporary file either.
+    dir = mktempdir()
+    try
+        @test_throws "illegal operation on a directory" write_qchk(dir, good)
+        @test !ispath(dir * ".tmp")
+    finally
+        rm(dir; recursive = true, force = true)
+    end
+end
+
+@testitem "container: kind codes" begin
+    # The code of each element type of the format.
+    kinds = Any[Float64, Float32, Int64, String]
+    @test [QuantumEngine.IO._kind(T) for T in kinds] == [0x01, 0x02, 0x03, 0x04]
 end

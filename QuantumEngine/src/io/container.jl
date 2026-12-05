@@ -7,7 +7,8 @@
 #            count, then its attribute entries and its dataset entries; an entry is UInt32 name
 #            length, name, UInt8 kind, UInt8 rank, rank UInt64 extents (column-major), UInt64
 #            payload offset from the start of the file, UInt64 payload byte count
-#   payload  the values of every entry in index order, column-major, each at its recorded offset (contiguous, in index order)
+#   payload  the values of every entry in index order, column-major, each at its recorded offset
+#            (contiguous, in index order)
 #
 # Kinds: 1 Float64, 2 Float32, 3 Int64, 4 String (rank 0, any byte count, UTF-8). Attributes have
 # rank 0.
@@ -19,10 +20,10 @@ const _QCHK_HEADER_BYTES = 40
 const _QCHK_MIN_GROUP = 13
 const _QCHK_MIN_ENTRY = 23
 
-_kind(::Type{Float64}) = 0x01
-_kind(::Type{Float32}) = 0x02
-_kind(::Type{Int64}) = 0x03
-_kind(::Type{String}) = 0x04
+# The element type of each kind code, in code order.
+const _KIND_TYPES = (Float64, Float32, Int64, String)
+
+_kind(::Type{T}) where {T} = UInt8(something(findfirst(==(T), _KIND_TYPES)))
 
 _elsize(kind::UInt8) = kind == 0x01 || kind == 0x03 ? 8 : kind == 0x02 ? 4 : kind == 0x04 ? 1 : 0
 
@@ -316,14 +317,16 @@ function write_qchk(path::AbstractString, c::QChkContainer)
     tmp = String(path) * ".tmp"
     io = open(tmp, "w")
     try
-        write_qchk(io, c)
+        try
+            write_qchk(io, c)
+        finally
+            close(io)
+        end
+        Base.rename(tmp, path)
     catch
-        close(io)
         rm(tmp; force = true)
         rethrow()
     end
-    close(io)
-    Base.rename(tmp, path)
     return nothing
 end
 

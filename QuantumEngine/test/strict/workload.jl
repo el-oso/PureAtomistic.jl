@@ -1486,6 +1486,32 @@ function run_workload()
         SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
         population_run(ru, S, bs, cation)
         population_run(SCFm.run_scf(R, water, bs, m; options = o), S, bs, water)
+        # The checkpoint: a restricted and an unrestricted result written and read back, the
+        # compatibility check, and each of its errors.
+        let path = tempname(), rc = SCFm.run_scf(R, water, bs, m; options = o)
+            SCFm.write_checkpoint(path, ru, cation, bs)
+            su = SCFm.read_checkpoint(path, U, T)
+            SCFm.compatible(su, cation, bs, U)
+            SCFm.write_checkpoint(path, rc, water, bs)
+            sr = SCFm.read_checkpoint(path, R, T)
+            SCFm.compatible(sr, water, bs, R)
+            SCFm.BasisRecord(bs) == sr[3]
+            for f in (
+                    () -> SCFm.read_checkpoint(path, U, T),
+                    () -> SCFm.read_checkpoint(path, R, T === Float64 ? Float32 : Float64),
+                    () -> SCFm.compatible(sr, cation, bs, R),
+                    () -> SCFm.compatible(sr, water, bs, U),
+                    () -> SCFm.write_checkpoint(path, rc, water, QuantumEngine.Basis.BasisSet(bs.shells[1:1], 1, "x")),
+                )
+                try
+                    f()
+                catch e
+                    e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                end
+            end
+            rm(path)
+        end
+
         for f in (
                 () -> SCFm.spin_contamination(ru, zeros(T, 2, 2)),
                 () -> SCFm.spin_contamination(ru, fill(T(NaN), n, n)),
