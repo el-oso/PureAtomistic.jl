@@ -31,8 +31,9 @@ _packed_index(ij::Int, kl::Int) = ij * (ij - 1) ÷ 2 + kl
 # The function pair of `μ, ν`, in either order.
 _pair(μ::Int, ν::Int) = μ >= ν ? μ * (μ - 1) ÷ 2 + ν : ν * (ν - 1) ÷ 2 + μ
 
-function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int) where {T <: AbstractFloat}
-    nao = eng.basis.nao
+# Throws unless the packed store of `nao` functions in `T`, `npair(npair + 1)/2` integrals with
+# `npair = nao(nao + 1)/2`, fits `memory_limit_bytes`.
+function _check_packed_eri(::Type{T}, nao::Int, memory_limit_bytes::Int) where {T}
     npair = nao * (nao + 1) ÷ 2
     bytes = widemul(widemul(npair, npair + 1) ÷ 2, sizeof(T))
     bytes <= memory_limit_bytes || throw(
@@ -40,6 +41,13 @@ function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int) where {T <: Abstra
             @msg("integrals: PackedERI needs $(string(bytes)) bytes, above memory_limit_bytes = $(memory_limit_bytes)")
         )
     )
+    return nothing
+end
+
+function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int) where {T <: AbstractFloat}
+    nao = eng.basis.nao
+    npair = nao * (nao + 1) ÷ 2
+    _check_packed_eri(T, nao, memory_limit_bytes)
     eri = zeros(T, npair * (npair + 1) ÷ 2)
     shells = eng.basis.shells
     lmax = 0

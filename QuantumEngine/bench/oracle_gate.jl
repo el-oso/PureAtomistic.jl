@@ -80,14 +80,37 @@ const ORACLE_STAND_IN = Dict("scf_rik" => "scf_rhf")
 # The SCF step kernels the QuantumEngine arm runs.
 const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift")
 
-# The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of the Fock builder of
-# `scf_rhf` and `scf_uhf`: `--jk` takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate
-# runs the default, `packed` at one thread and `direct` at more (`PackedJK` runs serially). Every
-# run takes `nworkers` = the arm's thread count. `scf_rij`, `scf_rijk` and `scf_rik` run `RIJ`,
-# `RIJK` and `RIK` on `--aux`; `scf_rik` has no oracle counterpart (the oracle runs exact J and K
-# when only `ri_k` is set).
+# The whole-SCF kernels the QuantumEngine arm runs. The J/K path of the Fock builder of `scf_rhf` and
+# `scf_uhf` is `--jk`: `packed` (`PackedJK`, which runs serially, so `nworkers = 1`), `direct`
+# (`DirectJK` with `nworkers` = the arm's thread count), or `auto`, the default, which the gate runs:
+# the faster of the two on that cell, measured in the untimed setup (`faster_jk_path`). `scf_rij`,
+# `scf_rijk` and `scf_rik` run `RIJ`, `RIJK` and `RIK` on `--aux` with `nworkers` = the thread count;
+# `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set). Each
+# whole-SCF line records its path as `jk`: `packed`, `direct`, `rij`, `rijk` or `rik`.
 const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
-const QE_SCF_JK = "packed"
+
+# Samples of each J/K path's whole SCF that `faster_jk_path` compares.
+const JK_CHOICE_SAMPLES = 3
+
+"""
+    faster_jk_path(packed, direct) -> String
+
+`"packed"` or `"direct"`: the J/K path whose whole SCF, `packed()` or `direct()`, has the smaller
+median of `JK_CHOICE_SAMPLES` calls after one warm-up call of each (`"packed"` on a tie). A packed
+store above its memory limit (`ArgumentError`) leaves `"direct"`.
+"""
+function faster_jk_path(packed, direct)
+    tp = try
+        packed()
+        time_calls(packed, JK_CHOICE_SAMPLES)[2]
+    catch e
+        e isa ArgumentError || rethrow()
+        typemax(Int)
+    end
+    direct()
+    td = time_calls(direct, JK_CHOICE_SAMPLES)[2]
+    return tp <= td ? "packed" : "direct"
+end
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
 const SCF_SETUP_ITERATIONS = 7
@@ -493,14 +516,24 @@ function _arm(args)
                 throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
             ref = kernel == "scf_uhf" ? UnrestrictedReference() : RestrictedReference()
             smol = Molecule(mol.atoms; multiplicity = mult)
-            jkname = getopt(args, "jk", threads == 1 ? QE_SCF_JK : "direct")
-            jkname in ("packed", "direct") || throw(ArgumentError("bench: --jk takes packed or direct, got $jkname"))
-            method = kernel == "scf_rij" ? HartreeFock(RIJ(aux)) : kernel == "scf_rijk" ? HartreeFock(RIJK(aux)) :
-                kernel == "scf_rik" ? HartreeFock(RIK(aux)) : HartreeFock(jkname == "packed" ? PackedJK() : DirectJK())
-            opts = SCFOptions(energy_tol = conv, nworkers = threads)
+            scf_run(m, w) = run_scf(ref, smol, bs, m; options = SCFOptions(energy_tol = conv, nworkers = w), S = g.S, H = g.H)
+            if kernel in ("scf_rhf", "scf_uhf")
+                jkname = getopt(args, "jk", "auto")
+                jkname in ("auto", "packed", "direct") ||
+                    throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
+                packed_run() = scf_run(HartreeFock(PackedJK()), 1)
+                direct_run() = scf_run(HartreeFock(DirectJK()), threads)
+                jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run))
+                f = jkname == "packed" ? packed_run : direct_run
+            else
+                jkname = kernel[5:end]
+                method = kernel == "scf_rij" ? HartreeFock(RIJ(aux)) : kernel == "scf_rijk" ? HartreeFock(RIJK(aux)) :
+                    HartreeFock(RIK(aux))
+                f = () -> scf_run(method, threads)
+            end
             local r
-            mn, md = time_calls(() -> (r = run_scf(ref, smol, bs, method; options = opts, S = g.S, H = g.H)), reps)
-            checks = (; check = r.energy, iterations = r.iterations)
+            mn, md = time_calls(() -> (r = f()), reps)
+            checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel == "ri_2c"
             local V2
             mn, md = time_calls(() -> (V2 = two_center(aux)), reps)

@@ -194,7 +194,9 @@ Worker pools: with `nworkers > 1` every pool takes `nworkers` workers, each keep
 `memory_limit_bytes`) splits them, `w_ri = cld(w + 1, 2)` for the context and `w + 1 − w_ri` for the
 `JKWorkspace` (`w = 4`: 3 and 2), and [`SCFState`](@ref QuantumEngine.SCF.SCFState) logs the split at
 `Normal`. A builder runs every check before it opens a pool and closes the context's pool when the
-workspace's workers do not start.
+workspace's workers do not start. `SCFState` runs the builder's checks that need neither `S` nor
+`H` (worker counts, store and scratch memory, pool threads) before it computes `S` and `H`, so a
+refused configuration computes no integral.
 
 ## The run
 

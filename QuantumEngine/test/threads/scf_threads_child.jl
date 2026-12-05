@@ -7,8 +7,8 @@
 # Each section prints `FAIL <section>: <check>` for each check that fails and `DONE <section>` when
 # it has run to its end; the items read these lines.
 using QuantumEngine
-using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, RIJ, fock_builder
-using QuantumEngine.Integrals: MDEngine, JKWorkspace, overlap, core_hamiltonian, _HELD_THREADS
+using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, PackedJK, RIJ, RIK, fock_builder
+using QuantumEngine.Integrals: MDEngine, JKWorkspace, overlap, core_hamiltonian, boys!, _HELD_THREADS
 using QuantumEngine.IO: Logger, Normal
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using LinearAlgebra: BLAS
@@ -162,26 +162,56 @@ function rij_split()
 end
 
 # S and H of the threaded one-electron workspace are `==` to `overlap` and `core_hamiltonian`. The
-# state opens that workspace: with too little memory it refuses with the workspace's message, and
-# with S and H given the J/K workspace refuses instead. A molecule whose atoms are not a
+# state computes them on a four-worker pool: the Boys function it passes records the threads held
+# while it runs, three for that pool's workers (the J/K engine, which calls it too, is built
+# before the J/K workspace opens its pool). A molecule whose atoms are not a
 # `Vector{Atom{Float64}}` is refused before the workspace opens.
+const HELD_SEEN = Threads.Atomic{Int}(0)
+held_boys!(F, nmax, t) = (Threads.atomic_max!(HELD_SEEN, _HELD_THREADS[]); boys!(F, nmax, t))
 function one_electron_order()
     s = "threads: one-electron order"
     mol = water()
     bs = build_basis(mol, "6-31g")
-    st = SCFState(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4))
+    HELD_SEEN[] = 0
+    st = SCFState(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4), boys = held_boys!)
+    check(s, HELD_SEEN[] == 3, "the one-electron integrals run on a four-worker pool, saw $(HELD_SEEN[]) held threads")
     close(st)
     check(s, st.S == overlap(bs), "S")
     check(s, st.H == core_hamiltonian(bs, mol), "H")
-    low = SCFOptions(nworkers = 4, memory_limit_bytes = 1000)
-    got = message(() -> SCFState(R, mol, bs, HartreeFock(DirectJK()); options = low))
-    check(s, occursin("integrals: OneElectronWorkspace needs", got), "the one-electron workspace refuses, got: $got")
-    got = message(() -> SCFState(R, mol, bs, HartreeFock(DirectJK()); options = low, S = st.S, H = st.H))
-    check(s, occursin("integrals: JKWorkspace needs", got), "with S and H given the J/K workspace refuses, got: $got")
     vmol = Molecule(view(mol.atoms, :))
     got = message(() -> close(SCFState(R, vmol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4))))
     check(s, occursin("integrals: a threaded OneElectronWorkspace takes a Molecule{Float64, Vector{Atom{Float64}}}", got), "the molecule type, got: $got")
     check(s, _HELD_THREADS[] == 0, "no pool holds a thread")
+    return println("DONE ", s)
+end
+
+# Configurations the builder refuses throw before any one-electron integral: the Boys function the
+# state passes to its one-electron workspace counts its calls, and stays at zero through each
+# refusal, while a state that is built calls it. Water/6-31G with S and H not given: PackedJK at
+# four workers, a PackedERI store above the limit, a four-worker J/K workspace above the limit (the
+# one-electron workspace, 24008 bytes, fits 100000), and an RI-K exchange scratch above the limit.
+const BOYS_CALLS = Ref(0)
+counting_boys!(F, nmax, t) = (BOYS_CALLS[] += 1; boys!(F, nmax, t))
+function refusal_first()
+    s = "threads: refusal before one-electron work"
+    mol = water()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    cases = (
+        (HartreeFock(PackedJK()), SCFOptions(nworkers = 4), "scf: PackedJK runs serially"),
+        (HartreeFock(PackedJK()), SCFOptions(memory_limit_bytes = 1000), "integrals: PackedERI needs"),
+        (HartreeFock(DirectJK()), SCFOptions(nworkers = 4, memory_limit_bytes = 100_000), "integrals: JKWorkspace needs"),
+        (HartreeFock(RIK(aux)), SCFOptions(memory_limit_bytes = 1000), "scf: RI exchange scratch needs"),
+    )
+    for (m, o, msg) in cases
+        BOYS_CALLS[] = 0
+        got = message(() -> close(SCFState(R, mol, bs, m; options = o, boys = counting_boys!)))
+        check(s, occursin(msg, got), "$msg, got: $got")
+        check(s, BOYS_CALLS[] == 0, "$msg: no one-electron work, got $(BOYS_CALLS[]) Boys calls")
+        check(s, _HELD_THREADS[] == 0, "$msg: no pool holds a thread")
+    end
+    BOYS_CALLS[] = 0
+    close(SCFState(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4), boys = counting_boys!))
+    check(s, BOYS_CALLS[] > 0, "a built state calls the Boys function")
     return println("DONE ", s)
 end
 
@@ -227,6 +257,7 @@ const SECTIONS = [
     "threads: constructor throw releases" => constructor_throw,
     "threads: worker start failure" => start_failure,
     "threads: one-electron order" => one_electron_order,
+    "threads: refusal before one-electron work" => refusal_first,
     "threads: repeatable" => repeatable,
     "threads: worker counts agree" => worker_counts,
     "threads: rij split" => rij_split,
