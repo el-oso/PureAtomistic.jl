@@ -31,6 +31,12 @@ end
 @strict_exempt :noalloc _loop_recurrence reason = "stack array: a Ref written through a pointer"
 @strict_exempt :noalloc _with_scratch reason = "stack array: a Ref written through a pointer"
 
+# Generating a table of the loop kernels compiles the code that builds it, which takes the
+# multi-indices as vectors and so is the same for every series; generated once here, that code is
+# in the package image.
+_chain_plan(Val(1), Val(1), Val(1), Val(1))
+_shift_plan(Val(1), Val(1), Val(1), Val(1))
+
 # Last statement: the policy checks the methods defined above it.
 @strict_policy (:typestable, :noalloc)
 
