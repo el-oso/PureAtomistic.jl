@@ -26,7 +26,7 @@
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )
-    const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!")
+    const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "SCF")
 end
 

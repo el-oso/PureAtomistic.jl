@@ -40,6 +40,7 @@
 "src/integrals/workers.jl" = 0.98
 "src/io/IO.jl" = 1.00
 "src/io/cif.jl" = 1.00
+"src/io/container.jl" = 1.00
 "src/io/format.jl" = 1.00
 "src/io/json.jl" = 1.00
 "src/io/lines.jl" = 1.00
