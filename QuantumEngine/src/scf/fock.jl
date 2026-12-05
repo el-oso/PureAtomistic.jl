@@ -218,10 +218,14 @@ end
 The density-fitted Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a
 `Matrix{T}` through its axes) on the auxiliary basis set of the path. It builds
 `RIContext(bs, aux; memory_limit_bytes, max_occupied, nworkers, boys)`, with `max_occupied = 0` for
-`RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `nworkers` workers
-and `memory_limit_bytes` on the context's engine, for the exact K (`exchange!`) and the exact J
-(`coulomb!`). `boys` is the Boys function of the context's engine, so of the three-center, two-center
-and exact four-center integrals alike; `boys_eri` is not read. The builder holds scratch for two
+`RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `memory_limit_bytes`
+on the context's engine, for the exact K (`exchange!`) and the exact J (`coulomb!`). An in-core
+context keeps no thread after its constructor, and the context and the workspace each take
+`nworkers` workers. A direct context (the packed three-center tensor above `memory_limit_bytes`)
+keeps its workers' threads, so with `w = nworkers` the context takes `w_ri = cld(w + 1, 2)` workers
+and the workspace `w + 1 − w_ri`, which keep `w − 1` threads together (`w = 4`: 3 and 2). `boys`
+is the Boys function of the context's engine, so of the three-center, two-center and exact
+four-center integrals alike; `boys_eri` is not read. The builder holds scratch for two
 densities whatever `ref`, and `Cs` of `nao × max_occupied` per density.
 
 Before building the `RIJK` or `RIK` context it computes the exchange scratch of the `RIContext`,
@@ -231,11 +235,12 @@ Before building the `RIJK` or `RIK` context it computes the exchange scratch of 
 (`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
 `memory_limit_bytes`.
 
-For `RIJ` and `RIK` with `nworkers > 1` it then runs the checks the `JKWorkspace` would fail (its
-buffers against `memory_limit_bytes`, `nworkers` against the default pool's threads, and the threads
-its workers need, counting the `nworkers − 1` that a direct context keeps), with the workspace's
-messages, before the context opens anything. So no throw follows the opening of a pool, except a
-`JKWorkspace` whose workers do not start within their time limit (`ErrorException`).
+For `RIJ` and `RIK` with a threaded workspace it then runs the checks the `JKWorkspace` would fail
+(its buffers against `memory_limit_bytes`, its workers against the default pool's threads, and the
+threads its workers need, counting those that a direct context keeps), with the workspace's
+messages, before the context opens anything. So no check fails after a pool opens; when the
+workers of the `JKWorkspace` do not start within their time limit (`ErrorException`), the builder
+closes the context, and with it the context's pool, before the error propagates.
 
 Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`; a `DimensionMismatch` when `S`
 or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry that is not finite in `T`; the
@@ -251,10 +256,10 @@ function fock_builder(
     Hm = _builder_H(T, n, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
     Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
-    _check_ri_workspace(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers, boys)
-    # The workspace opens a worker pool when `nworkers > 1`; its checks have run, and it is built last.
-    ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
+    w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
+    _check_ri_workspace(bs, m.jk.aux, w_ri, w_jk, memory_limit_bytes)
+    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers = w_ri, boys)
+    ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
@@ -275,10 +280,10 @@ function fock_builder(
         boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
     Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
-    _check_ri_workspace(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
-    # The workspace opens a worker pool when `nworkers > 1`; its checks have run, and it is built last.
-    ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
+    w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
+    _check_ri_workspace(bs, m.jk.aux, w_ri, w_jk, memory_limit_bytes)
+    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers = w_ri, boys)
+    ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
@@ -310,12 +315,34 @@ function _ri_in_core(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int) wh
     return widemul(widemul(np, aux.nao), sizeof(T)) <= memory_limit_bytes
 end
 
-# The checks of the `JKWorkspace` an RIJ or RIK builder builds on its context's engine, run before
-# the context: a direct context with `nworkers > 1` keeps `nworkers − 1` threads while the workspace
-# starts its workers.
-function _check_ri_workspace(bs::BasisSet, aux::BasisSet, nworkers::Int, memory_limit_bytes::Int)
-    held = _ri_in_core(bs, aux, memory_limit_bytes) ? 0 : nworkers - 1
-    return _check_jk_workspace(bs, nworkers, memory_limit_bytes; held)
+# The workers of the `RIContext` and of the `JKWorkspace` of an RIJ or RIK builder: `nworkers` each
+# with an in-core context, which keeps no thread; with a direct context, which keeps `w_ri − 1`
+# threads, `w_ri = cld(nworkers + 1, 2)` and `w_jk = nworkers + 1 − w_ri`, so the two pools keep
+# `nworkers − 1` threads together.
+function _ri_workers(bs::BasisSet, aux::BasisSet, nworkers::Int, memory_limit_bytes::Int)
+    _ri_in_core(bs, aux, memory_limit_bytes) && return nworkers, nworkers
+    w_ri = cld(nworkers + 1, 2)
+    return w_ri, nworkers + 1 - w_ri
+end
+
+# The checks of the `JKWorkspace` of `w_jk` workers an RIJ or RIK builder builds on its context's
+# engine, run before the context: a direct context of `w_ri` workers keeps `w_ri − 1` threads while
+# the workspace starts its workers.
+function _check_ri_workspace(bs::BasisSet, aux::BasisSet, w_ri::Int, w_jk::Int, memory_limit_bytes::Int)
+    held = _ri_in_core(bs, aux, memory_limit_bytes) ? 0 : w_ri - 1
+    return _check_jk_workspace(bs, w_jk, memory_limit_bytes; held)
+end
+
+# The `JKWorkspace` of `nworkers` workers on the engine of `ctx`, built last. Its checks have run, so
+# it throws only when its workers do not start; the context's pool is then closed before the error
+# propagates.
+function _context_workspace(ctx::RIContext, nworkers::Int, memory_limit_bytes::Int)
+    try
+        return JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
+    catch
+        close(ctx)
+        rethrow()
+    end
 end
 
 """

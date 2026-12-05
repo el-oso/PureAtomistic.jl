@@ -82,8 +82,10 @@ const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan"
 
 # The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of the Fock builder of
 # `scf_rhf` and `scf_uhf`: `--jk` takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate
-# runs the default. `scf_rij`, `scf_rijk` and `scf_rik` run `RIJ`, `RIJK` and `RIK` on `--aux`;
-# `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set).
+# runs the default, `packed` at one thread and `direct` at more (`PackedJK` runs serially). Every
+# run takes `nworkers` = the arm's thread count. `scf_rij`, `scf_rijk` and `scf_rik` run `RIJ`,
+# `RIJK` and `RIK` on `--aux`; `scf_rik` has no oracle counterpart (the oracle runs exact J and K
+# when only `ri_k` is set).
 const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 const QE_SCF_JK = "packed"
 
@@ -491,11 +493,11 @@ function _arm(args)
                 throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
             ref = kernel == "scf_uhf" ? UnrestrictedReference() : RestrictedReference()
             smol = Molecule(mol.atoms; multiplicity = mult)
-            jkname = getopt(args, "jk", QE_SCF_JK)
+            jkname = getopt(args, "jk", threads == 1 ? QE_SCF_JK : "direct")
             jkname in ("packed", "direct") || throw(ArgumentError("bench: --jk takes packed or direct, got $jkname"))
             method = kernel == "scf_rij" ? HartreeFock(RIJ(aux)) : kernel == "scf_rijk" ? HartreeFock(RIJK(aux)) :
                 kernel == "scf_rik" ? HartreeFock(RIK(aux)) : HartreeFock(jkname == "packed" ? PackedJK() : DirectJK())
-            opts = SCFOptions(energy_tol = conv)
+            opts = SCFOptions(energy_tol = conv, nworkers = threads)
             local r
             mn, md = time_calls(() -> (r = run_scf(ref, smol, bs, method; options = opts, S = g.S, H = g.H)), reps)
             checks = (; check = r.energy, iterations = r.iterations)

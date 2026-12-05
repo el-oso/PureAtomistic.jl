@@ -189,13 +189,21 @@ the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` 
 run RI-J+RI-K is +1.5485e-5 and +5.3454e-3 Ha above, RI-K +3.8622e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit).
 
+Worker pools: with `nworkers > 1` every pool takes `nworkers` workers, each keeping a thread until
+`close`. An `RIJ` or `RIK` builder with a direct context (the packed three-center tensor above
+`memory_limit_bytes`) splits them, `w_ri = cld(w + 1, 2)` for the context and `w + 1 − w_ri` for the
+`JKWorkspace` (`w = 4`: 3 and 2), and [`SCFState`](@ref QuantumEngine.SCF.SCFState) logs the split at
+`Normal`. A builder runs every check before it opens a pool and closes the context's pool when the
+workspace's workers do not start.
+
 ## The run
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
 allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
 `:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; smearing throws
 `NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
-`Matrix{T}` or computes them, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
+`Matrix{T}` or computes them on a `OneElectronWorkspace` with `nworkers` workers, closed
+before it goes on, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
 takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
 Fock builder, which may open a worker pool. The DIIS subspace is `diis_subspace` as given: the
 oracle caps its subspace at `min(max_vecs, 6)`, and QuantumEngine honors a larger value (the two

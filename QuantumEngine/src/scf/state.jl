@@ -74,9 +74,13 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    counts (`System.nalpha`, `System.nbeta`); it has one channel holding all of them, an
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
-   `Matrix{T}`; the missing ones are computed on a serial `OneElectronWorkspace(bs; boys)`: `S` by
-   `overlap!`, `H` as the kinetic matrix plus the nuclear attraction (`kinetic!`,
-   `nuclear_attraction!`, then `H .+= V`, as `core_hamiltonian` forms it).
+   `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,
+   memory_limit_bytes, boys)` with the options' worker count and memory limit: `S` by `overlap!`,
+   `H` as the kinetic matrix plus the nuclear attraction (`kinetic!`, `nuclear_attraction!`, then
+   `H .+= V`, as `core_hamiltonian` forms it, so `H` is `==` its result). With `nworkers > 1` the
+   workspace opens a worker pool, which is closed before the state goes on, also when a call throws;
+   computing `H` there needs a `Molecule{Float64, Vector{Atom{Float64}}}`, which is checked before
+   the workspace opens.
 3. `Vnn = T(nuclear_repulsion(mol))`; `X` and `Shalf` by `lowdin_orthogonalizer!` with
    `options.lenient`. When eigenvalues of `S` were raised to the threshold, a warning naming their
    count, the threshold and the smallest eigenvalue is logged on `logger`.
@@ -89,11 +93,13 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
-   boys_eri)` from the options, which may open a worker pool. Nothing after it can throw, and a
-   builder runs its checks before it opens a pool (`fock_builder`), so a throw of the constructor
-   leaves no pool open; the one exception is a pool whose workers do not start within their time
-   limit. An `RIJK` or `RIK` builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when
-   `options.smearing ≠ :none`.
+   boys_eri)` from the options, which may open worker pools. Nothing after it can throw, and a
+   builder runs its checks before it opens a pool and closes the pools it opened when a later one
+   throws (`fock_builder`), so a throw of the constructor leaves no pool open. An `RIJK` or `RIK`
+   builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`.
+   For `RIJ` and `RIK` with a direct context (the packed three-center tensor above
+   `memory_limit_bytes`) and `nworkers > 1`, the split of the workers between the context and the
+   `JKWorkspace` is logged at `Normal` on `logger` as `"scf: worker split: RI w_ri, J/K w_jk"`.
 
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
@@ -114,7 +120,7 @@ function SCFState(
     n = bs.nao
     _check_given(S, n, "S")
     _check_given(H, n, "H")
-    Sm, Hm = _one_electron(bs, mol, S, H, boys)
+    Sm, Hm = _one_electron(bs, mol, S, H, boys, options)
     Vnn = T(nuclear_repulsion(mol))
     ws = EigenWorkspace{T}(n)
     X, Shalf = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
@@ -135,7 +141,7 @@ function SCFState(
     FP, FPS = zeros(T, n, n), zeros(T, n, n)
     stab, history = Stabilizer{T}(), IterationRecord{T}[]
     # The builder may open a worker pool, so it comes after every allocation and check.
-    builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, boys, boys_eri)
+    builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, boys, boys_eri, logger)
     return SCFState{T, typeof(ref), length(P), typeof(builder)}(
         ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS,
         C, ε, occ, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
@@ -143,15 +149,43 @@ function SCFState(
 end
 
 # The Fock builder of a state. An RI-K builder holds `nalpha(mol)` occupied orbitals per channel, or
-# every orbital (`nao`) when smearing occupies more than the electron count.
-function _state_builder(m::HartreeFock{<:Union{RIJK, RIK}}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G) where {F, G}
-    max_occupied = o.smearing === :none ? nalpha(mol) : bs.nao
+# every orbital (`nao`) when smearing occupies more than the electron count. An RIJ or RIK builder
+# logs the split of its workers.
+function _state_builder(
+        m::HartreeFock{<:RIJ}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+    ) where {F, G}
+    _log_worker_split(logger, bs, m.jk.aux, o)
+    return fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
+end
+function _state_builder(
+        m::HartreeFock{<:RIK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+    ) where {F, G}
+    _log_worker_split(logger, bs, m.jk.aux, o)
     return fock_builder(
-        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, max_occupied, boys, boys_eri
+        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
+        max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
     )
 end
-_state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G) where {F, G} =
+function _state_builder(
+        m::HartreeFock{<:RIJK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+    ) where {F, G}
+    return fock_builder(
+        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
+        max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
+    )
+end
+_state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger) where {F, G} =
     fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
+
+_max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions) = o.smearing === :none ? nalpha(mol) : bs.nao
+
+# The split of the workers of an RIJ or RIK builder with a direct context, logged at `Normal`.
+function _log_worker_split(logger::Logger, bs::BasisSet, aux::BasisSet, o::SCFOptions)
+    (o.nworkers > 1 && !_ri_in_core(bs, aux, o.memory_limit_bytes)) || return nothing
+    w_ri, w_jk = _ri_workers(bs, aux, o.nworkers, o.memory_limit_bytes)
+    log_print(logger, Normal, @msg("scf: worker split: RI $(w_ri), J/K $(w_jk)"))
+    return nothing
+end
 
 # The spin channels of a reference and the electron count of each.
 _channels(::RestrictedReference) = Val(1)
@@ -188,20 +222,25 @@ function _check_given(A::AbstractMatrix, n::Int, name::String)
     return nothing
 end
 
-# S and H as `Matrix{T}`: the given ones copied through their axes, the others computed.
-function _one_electron(bs::BasisSet{T}, mol::Molecule, S, H, boys::F) where {T, F}
+# S and H as `Matrix{T}`: the given ones copied through their axes, the others computed on a
+# workspace with the options' workers, closed before it returns.
+function _one_electron(bs::BasisSet{T}, mol::Molecule, S, H, boys::F, o::SCFOptions) where {T, F}
     n = bs.nao
     Sm, Hm = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
     if isnothing(S) || isnothing(H)
-        ows = OneElectronWorkspace(bs; boys)
-        isnothing(S) && overlap!(Sm, bs, ows)
-        if isnothing(H)
-            V = Matrix{T}(undef, n, n)
-            kinetic!(Hm, bs, ows)
-            nuclear_attraction!(V, bs, mol, ows)
-            Hm .+= V
+        (o.nworkers > 1 && isnothing(H)) && _threaded_molecule(mol)
+        ows = OneElectronWorkspace(bs; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys)
+        try
+            isnothing(S) && overlap!(Sm, bs, ows)
+            if isnothing(H)
+                V = Matrix{T}(undef, n, n)
+                kinetic!(Hm, bs, ows)
+                nuclear_attraction!(V, bs, mol, ows)
+                Hm .+= V
+            end
+        finally
+            close(ows)
         end
-        close(ows)
     end
     _copy_given!(Sm, S)
     _copy_given!(Hm, H)

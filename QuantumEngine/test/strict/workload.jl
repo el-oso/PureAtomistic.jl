@@ -115,7 +115,7 @@ function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) whe
     end
     close(b)
     try
-        SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 2, memory_limit_bytes = 0)
+        SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 4, memory_limit_bytes = 0)
     catch e
         e isa ArgumentError || rethrow()
     end
