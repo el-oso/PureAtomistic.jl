@@ -30,7 +30,9 @@ _fma(x, y, z) = x * y + z
 # first calls of the product, `exp`, `log`, `inv` and the quotient at 3 variables, order 8 and at 5
 # variables, order 5, in a fresh process, take 1.34 s and allocate 452 MiB (maximum resident set
 # 387 MiB), `exp` 0.30 to 0.36 s of it; loops that run one chain at a time and keep every product
-# compile in 0.89 s and 194 MiB (355 MiB), and run 1.5 to 17 times slower above the threshold.
+# compile in 0.89 s and 194 MiB (355 MiB), and run 1.6 to 16.6 times slower above the threshold.
+# PureXC's test/pbe_tests.jl, run alone, peaks at 5.33 GB of resident memory with these loop forms
+# and at 4.69 GB with those loops (Apple M6, one run each, one after the other).
 const _UNROLL_MAX = 126
 
 # The most coefficients of a series for which the Taylor operations are forced inline (`compose`;
