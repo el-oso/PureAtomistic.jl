@@ -136,16 +136,22 @@ end
 # `_derivatives` by a loop: the same factors j·invscale_i, recomputed where they are used, applied
 # left to right in the same order.
 @noinline function _derivatives_loop(a::Taylor{N, K, M, T}, invscale::NTuple{N, T}) where {N, K, M, T}
-    idx = multi_indices(Val(N), Val(K))
-    pos = _derivatives_table(Val(N), Val(K), Val(M))
-    return _loop_tuple(q -> _derivative_entry(a, invscale, pos[q], idx[q]), T, Val(length(idx)))
+    vl = Val(_nstored(Val(K), Val((1 << N) - 1)))
+    return _with_scratch(T, vl, Val(:tuple), a.c, invscale, ()) do s, c, invscale, _
+        # The tables are read here, not captured by a closure: a capture is a copy.
+        idx = multi_indices(Val(N), Val(K))
+        pos = _derivatives_table(Val(N), Val(K), Val(M))
+        for q in eachindex(idx, pos)
+            _store!(s, q, _derivative_entry(c, invscale, pos[q], idx[q], T))
+        end
+    end
 end
 
-# One entry of `_derivatives_loop`: the coefficient at position `p` (0 where not stored) for the
-# multi-index α.
-@inline function _derivative_entry(a::Taylor{N, K, M, T}, invscale::NTuple{N, T}, p, α) where {N, K, M, T}
+# One entry of `_derivatives_loop`: the coefficient of `c` at position `p` (0 where not stored) for
+# the multi-index α.
+@inline function _derivative_entry(c, invscale::NTuple{N, T}, p, α, ::Type{T}) where {N, T}
     iszero(p) && return zero(T)
-    v = a.c[p]
+    v = c[p]
     for i in 1:N, j in 1:α[i]
         v *= isone(j) ? invscale[i] : T(j) * invscale[i]
     end
