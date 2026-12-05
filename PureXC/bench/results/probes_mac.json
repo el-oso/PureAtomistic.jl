@@ -1,0 +1,2429 @@
+{
+  "schema": "purexc-probes-v1",
+  "population": "grid",
+  "hardware": "Apple M6",
+  "os": "Darwin",
+  "julia_version": "1.13.4",
+  "purexc_commit": "261bba4c82ba",
+  "threads": 1,
+  "points": 1000000,
+  "seed": 20261121,
+  "probes": {
+    "method": "outside the rounds, in a child of its own with one thread, on each cell's PureXC points: each pass of xc_evaluate! and the full call the median over 9 interleaved rounds of one call each, the order rotating, after 2 warm-up calls of each; validation_plus_loop_over_full is the median over the rounds of the ratio; the vector width read from the optimized LLVM IR of _evaluate_points! (see PureXC/bench/passes.jl)",
+    "host": {
+      "cpu_name": "apple-m1",
+      "isa_level": "apple_m1",
+      "cpu_target": "native"
+    },
+    "cells": {
+      "b3lyp polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 43.684042,
+          "point loop": 39.630875,
+          "raise test": 0.108417,
+          "validation": 2.9755000000000003
+        },
+        "share_of_full": {
+          "point loop": 0.9072163010922846,
+          "raise test": 0.002481844514296548,
+          "validation": 0.06811411819446563
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9969108690771809,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b3lyp polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 57.708875000000006,
+          "point loop": 50.40475000000001,
+          "raise test": 0.27062500000000006,
+          "validation": 7.457625000000001
+        },
+        "share_of_full": {
+          "point loop": 0.8734315129172072,
+          "raise test": 0.004689486669078196,
+          "validation": 0.12922838991402968
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9823910673303992,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 81.829708,
+          "point loop": 77.866084,
+          "raise test": 0.388917,
+          "validation": 2.7647500000000003
+        },
+        "share_of_full": {
+          "point loop": 0.9515625303221172,
+          "raise test": 0.00475276045223087,
+          "validation": 0.033786629178732985
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9968532264409867,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b3lyp polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 75.887541,
+          "point loop": 66.41670900000001,
+          "raise test": 4.587792,
+          "validation": 7.122625000000001
+        },
+        "share_of_full": {
+          "point loop": 0.8751991186537459,
+          "raise test": 0.060455141114665975,
+          "validation": 0.09385763336303123
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 0.9693961412632892,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 124.98754100000002,
+          "point loop": 122.56462500000002,
+          "raise test": 0.812833,
+          "validation": 2.879417
+        },
+        "share_of_full": {
+          "point loop": 0.9806147398323486,
+          "raise test": 0.006503312198133412,
+          "validation": 0.023037632206877323
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 1.01819415418734,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 131.835708,
+          "point loop": 123.176375,
+          "raise test": 0.746834,
+          "validation": 6.792125
+        },
+        "share_of_full": {
+          "point loop": 0.9343172412742685,
+          "raise test": 0.005664884054022754,
+          "validation": 0.05151961561127279
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.991703798352125,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 27.547459000000003,
+          "point loop": 25.532917000000005,
+          "raise test": 0.044000000000000004,
+          "validation": 1.416542
+        },
+        "share_of_full": {
+          "point loop": 0.9268701334667564,
+          "raise test": 0.001597243506197795,
+          "validation": 0.05142187524446447
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9836191425132894,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b3lyp restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 28.847750000000005,
+          "point loop": 23.443750000000005,
+          "raise test": 0.104875,
+          "validation": 3.902458
+        },
+        "share_of_full": {
+          "point loop": 0.8126716988326647,
+          "raise test": 0.003635465504242098,
+          "validation": 0.1352777252992001
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9793580669710552,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 44.803541,
+          "point loop": 41.929042,
+          "raise test": 0.057333,
+          "validation": 1.599125
+        },
+        "share_of_full": {
+          "point loop": 0.9358421469410196,
+          "raise test": 0.0012796533202587715,
+          "validation": 0.03569193336749879
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9806030405779758,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b3lyp restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 35.788459,
+          "point loop": 31.813167000000004,
+          "raise test": 2.332792,
+          "validation": 4.75375
+        },
+        "share_of_full": {
+          "point loop": 0.8889225154958474,
+          "raise test": 0.06518280096944101,
+          "validation": 0.13282913354833187
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 1.0321656615810946,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 58.376583,
+          "point loop": 55.906083,
+          "raise test": 0.110959,
+          "validation": 1.387917
+        },
+        "share_of_full": {
+          "point loop": 0.9576799484820823,
+          "raise test": 0.0019007450299035147,
+          "validation": 0.02377523535421729
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9822460317692798,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b3lyp restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 61.38483300000001,
+          "point loop": 56.825958,
+          "raise test": 0.10558300000000001,
+          "validation": 4.190417
+        },
+        "share_of_full": {
+          "point loop": 0.9257328760672852,
+          "raise test": 0.001720017711867034,
+          "validation": 0.06826469659044278
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9906369542456847,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 7.7615,
+          "point loop": 6.90725,
+          "raise test": "none",
+          "validation": 1.8734580000000003
+        },
+        "share_of_full": {
+          "point loop": 0.8899375120788507,
+          "validation": 0.24137834181537077
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.1201012690845842,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 19.417083,
+          "point loop": 12.793083,
+          "raise test": "none",
+          "validation": 4.832417
+        },
+        "share_of_full": {
+          "point loop": 0.6588571002142803,
+          "validation": 0.24887450911138403
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9430186259063299,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 12.67175,
+          "point loop": 10.905917000000002,
+          "raise test": "none",
+          "validation": 2.252916
+        },
+        "share_of_full": {
+          "point loop": 0.860648055714483,
+          "validation": 0.1777904393631503
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0018572745199668,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 28.953542000000002,
+          "point loop": 23.474208,
+          "raise test": 3.7998330000000005,
+          "validation": 4.401667000000001
+        },
+        "share_of_full": {
+          "point loop": 0.8107542766270185,
+          "raise test": 0.1312389689662149,
+          "validation": 0.15202516500399157
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 0.9838408662305438,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 23.0645,
+          "point loop": 21.788458,
+          "raise test": "none",
+          "validation": 1.8676250000000003
+        },
+        "share_of_full": {
+          "point loop": 0.9446750634091352,
+          "validation": 0.08097400767413124
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.016685212617637,
+        "vector_width": {
+          "widest": "<24 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 53.233833,
+          "point loop": 49.506292,
+          "raise test": "none",
+          "validation": 4.948
+        },
+        "share_of_full": {
+          "point loop": 0.9299779709644428,
+          "validation": 0.09294840745358314
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0193814213897656,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 4.002125,
+          "point loop": 3.5411250000000005,
+          "raise test": "none",
+          "validation": 1.113125
+        },
+        "share_of_full": {
+          "point loop": 0.8848111940531592,
+          "validation": 0.2781334915825967
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0668287596340924,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 9.376375000000001,
+          "point loop": 6.833875000000001,
+          "raise test": "none",
+          "validation": 2.216542
+        },
+        "share_of_full": {
+          "point loop": 0.7288397701670422,
+          "validation": 0.23639647518363974
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.8935889402887576,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 8.034417,
+          "point loop": 6.479792000000001,
+          "raise test": "none",
+          "validation": 1.1081250000000002
+        },
+        "share_of_full": {
+          "point loop": 0.806504317612591,
+          "validation": 0.1379222661706506
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.918177203746982,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 18.282417000000002,
+          "point loop": 16.202333,
+          "raise test": 1.865791,
+          "validation": 2.411083
+        },
+        "share_of_full": {
+          "point loop": 0.8862248902866616,
+          "raise test": 0.10205384769420804,
+          "validation": 0.13187988218406788
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 0.9934545306564225,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "b88_x restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 12.135833,
+          "point loop": 12.120125,
+          "raise test": "none",
+          "validation": 1.116416
+        },
+        "share_of_full": {
+          "point loop": 0.998705651272558,
+          "validation": 0.0919933555446915
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.107476823945415,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "b88_x restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 30.710875000000005,
+          "point loop": 28.464709,
+          "raise test": "none",
+          "validation": 2.6997920000000004
+        },
+        "share_of_full": {
+          "point loop": 0.9268608921106937,
+          "validation": 0.0879099667463073
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0207350653473728,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 6.5458750000000006,
+          "point loop": 5.14125,
+          "raise test": "none",
+          "validation": 0.310666
+        },
+        "share_of_full": {
+          "point loop": 0.7854182977829548,
+          "validation": 0.047459812477323504
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9336656543114586,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 16.238833000000003,
+          "point loop": 14.578708000000002,
+          "raise test": "none",
+          "validation": 0.576209
+        },
+        "share_of_full": {
+          "point loop": 0.8977682078508967,
+          "validation": 0.03548339957680457
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9268185598805204,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 10.458417000000003,
+          "point loop": 10.923125,
+          "raise test": "none",
+          "validation": 0.29870900000000006
+        },
+        "share_of_full": {
+          "point loop": 1.0444338756046923,
+          "validation": 0.028561588240361806
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.052489329823851,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 23.821292,
+          "point loop": 23.415833,
+          "raise test": "none",
+          "validation": 0.46104200000000006
+        },
+        "share_of_full": {
+          "point loop": 0.9829791348009167,
+          "validation": 0.01935419791672089
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9892651258874048,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 41.677416,
+          "point loop": 42.54920800000001,
+          "raise test": "none",
+          "validation": 0.28375000000000006
+        },
+        "share_of_full": {
+          "point loop": 1.0209176115908913,
+          "validation": 0.0068082435820877195
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.013807375612654,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_pw polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 42.186709,
+          "point loop": 42.259792000000004,
+          "raise test": "none",
+          "validation": 0.5682500000000001
+        },
+        "share_of_full": {
+          "point loop": 1.0017323702590786,
+          "validation": 0.013469882184931753
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0050731937982147,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_pw restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 1.5372080000000001,
+          "point loop": 1.3099580000000002,
+          "raise test": "none",
+          "validation": 0.10783400000000001
+        },
+        "share_of_full": {
+          "point loop": 0.8521670457088436,
+          "validation": 0.07014925761510478
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9503422138491459,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 4.506125000000001,
+          "point loop": 4.048625,
+          "raise test": "none",
+          "validation": 0.28275
+        },
+        "share_of_full": {
+          "point loop": 0.8984715248689283,
+          "validation": 0.06274792643346555
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0241833653582213,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 2.7542910000000003,
+          "point loop": 2.985709,
+          "raise test": "none",
+          "validation": 0.10829200000000001
+        },
+        "share_of_full": {
+          "point loop": 1.0840208968478637,
+          "validation": 0.03931755940094928
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9393065698164602,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 7.517208,
+          "point loop": 6.193792,
+          "raise test": "none",
+          "validation": 0.381875
+        },
+        "share_of_full": {
+          "point loop": 0.8239484659730049,
+          "validation": 0.050800110892235524
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9382723778015688,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 10.676375,
+          "point loop": 8.774916,
+          "raise test": "none",
+          "validation": 0.10875
+        },
+        "share_of_full": {
+          "point loop": 0.8219003172893422,
+          "validation": 0.010186041610565385
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.8658573476876716,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 8.783,
+          "point loop": 10.120542000000002,
+          "raise test": "none",
+          "validation": 0.29229200000000005
+        },
+        "share_of_full": {
+          "point loop": 1.152287601047478,
+          "validation": 0.033279289536604806
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9933342833670203,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 6.926625000000001,
+          "point loop": 5.977542000000001,
+          "raise test": "none",
+          "validation": 0.29625
+        },
+        "share_of_full": {
+          "point loop": 0.8629804558497104,
+          "validation": 0.04276974717124141
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9200575495865416,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw_mod polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 15.558,
+          "point loop": 15.330792000000002,
+          "raise test": "none",
+          "validation": 0.611042
+        },
+        "share_of_full": {
+          "point loop": 0.9853960663324335,
+          "validation": 0.03927509962720144
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9889957812751072,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 10.651083,
+          "point loop": 10.848958,
+          "raise test": "none",
+          "validation": 0.310833
+        },
+        "share_of_full": {
+          "point loop": 1.0185779230149647,
+          "validation": 0.029183229536376722
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0752312476555788,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw_mod polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 24.128417000000002,
+          "point loop": 24.280584,
+          "raise test": "none",
+          "validation": 0.607416
+        },
+        "share_of_full": {
+          "point loop": 1.006306547172158,
+          "validation": 0.02517429966499667
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0114555799923328,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 43.639375,
+          "point loop": 41.690208,
+          "raise test": "none",
+          "validation": 0.24075000000000002
+        },
+        "share_of_full": {
+          "point loop": 0.9553346719562321,
+          "validation": 0.005516806782865246
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9675446085100898,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_pw_mod polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 42.433125,
+          "point loop": 41.501667000000005,
+          "raise test": "none",
+          "validation": 0.470333
+        },
+        "share_of_full": {
+          "point loop": 0.9780488003181478,
+          "validation": 0.011084099980852224
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9897240422429412,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_pw_mod restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 1.4735,
+          "point loop": 2.273208,
+          "raise test": "none",
+          "validation": 0.11237500000000002
+        },
+        "share_of_full": {
+          "point loop": 1.542726840855107,
+          "validation": 0.07626399728537496
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0888179728536407,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw_mod restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 4.601,
+          "point loop": 5.45475,
+          "raise test": "none",
+          "validation": 0.307708
+        },
+        "share_of_full": {
+          "point loop": 1.1855574875027168,
+          "validation": 0.0668785046728972
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.1774760675273088,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 2.30275,
+          "point loop": 3.3835840000000004,
+          "raise test": "none",
+          "validation": 0.10812500000000001
+        },
+        "share_of_full": {
+          "point loop": 1.46936662685919,
+          "validation": 0.04695472804255781
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.4477736083756607,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_pw_mod restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 8.162375,
+          "point loop": 7.218583000000001,
+          "raise test": "none",
+          "validation": 0.24050000000000002
+        },
+        "share_of_full": {
+          "point loop": 0.8843728694160706,
+          "validation": 0.029464463468046983
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.8792026639606311,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 10.361458,
+          "point loop": 10.082375000000003,
+          "raise test": "none",
+          "validation": 0.132333
+        },
+        "share_of_full": {
+          "point loop": 0.9730652771067547,
+          "validation": 0.012771658197137893
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9995395597500986,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_pw_mod restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 10.727208,
+          "point loop": 8.440625,
+          "raise test": "none",
+          "validation": 0.23075000000000004
+        },
+        "share_of_full": {
+          "point loop": 0.7868426714574752,
+          "validation": 0.021510723013854118
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9966962483498703,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 20.928125000000005,
+          "point loop": 20.054417,
+          "raise test": "none",
+          "validation": 0.230084
+        },
+        "share_of_full": {
+          "point loop": 0.9582519695385994,
+          "validation": 0.01099400925787666
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9629064489584327,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 49.65275,
+          "point loop": 49.031208,
+          "raise test": "none",
+          "validation": 0.72325
+        },
+        "share_of_full": {
+          "point loop": 0.9874822240459994,
+          "validation": 0.014566161995055662
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0261047646553336,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 24.190709,
+          "point loop": 22.906792000000003,
+          "raise test": "none",
+          "validation": 0.23075000000000004
+        },
+        "share_of_full": {
+          "point loop": 0.9469252017375762,
+          "validation": 0.009538786151327769
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9731188382985524,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 56.786584,
+          "point loop": 54.801,
+          "raise test": "none",
+          "validation": 0.5739590000000001
+        },
+        "share_of_full": {
+          "point loop": 0.9650342764058497,
+          "validation": 0.010107299287451417
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9744311700194879,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 29.972625000000004,
+          "point loop": 30.145208000000004,
+          "raise test": "none",
+          "validation": 0.307917
+        },
+        "share_of_full": {
+          "point loop": 1.005758020860702,
+          "validation": 0.010273274362856105
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0207129731846278,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<8 x float>"
+        }
+      },
+      "lda_c_vwn polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 68.676208,
+          "point loop": 67.651916,
+          "raise test": "none",
+          "validation": 0.580959
+        },
+        "share_of_full": {
+          "point loop": 0.9850851986469609,
+          "validation": 0.008459392516255411
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9762369378344243,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_vwn restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 7.449666000000001,
+          "point loop": 7.48325,
+          "raise test": "none",
+          "validation": 0.14962500000000004
+        },
+        "share_of_full": {
+          "point loop": 1.0045081215721616,
+          "validation": 0.020084793063205788
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.059365416168857,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 18.978083,
+          "point loop": 18.272625,
+          "raise test": "none",
+          "validation": 0.24225
+        },
+        "share_of_full": {
+          "point loop": 0.9628277524131389,
+          "validation": 0.012764724445561757
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9523808611128026,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 8.623459,
+          "point loop": 8.343167,
+          "raise test": "none",
+          "validation": 0.144875
+        },
+        "share_of_full": {
+          "point loop": 0.9674965695320173,
+          "validation": 0.016800103067690125
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9497454430977491,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 20.634792000000004,
+          "point loop": 20.994625000000003,
+          "raise test": "none",
+          "validation": 0.29637500000000006
+        },
+        "share_of_full": {
+          "point loop": 1.0174381694760966,
+          "validation": 0.014362877997510225
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.009181787261175,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 9.527334,
+          "point loop": 9.958042,
+          "raise test": "none",
+          "validation": 0.131208
+        },
+        "share_of_full": {
+          "point loop": 1.04520761001976,
+          "validation": 0.013771743490886328
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.1068083647583133,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 22.631292,
+          "point loop": 23.113792,
+          "raise test": "none",
+          "validation": 0.295375
+        },
+        "share_of_full": {
+          "point loop": 1.0213200377601066,
+          "validation": 0.013051618970759602
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.031244500888966,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 13.491917,
+          "point loop": 13.060708,
+          "raise test": "none",
+          "validation": 0.30775
+        },
+        "share_of_full": {
+          "point loop": 0.9680394565131107,
+          "validation": 0.02280995354477796
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0232789793834776,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 30.863666,
+          "point loop": 31.008875,
+          "raise test": "none",
+          "validation": 0.5855000000000001
+        },
+        "share_of_full": {
+          "point loop": 1.00470485262509,
+          "validation": 0.018970526702822666
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0120917080084206,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 15.113417,
+          "point loop": 15.400083,
+          "raise test": "none",
+          "validation": 0.2844590000000001
+        },
+        "share_of_full": {
+          "point loop": 1.0189676497379778,
+          "validation": 0.018821620550799334
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9919401722762015,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 36.319500000000005,
+          "point loop": 35.156792,
+          "raise test": "none",
+          "validation": 0.57625
+        },
+        "share_of_full": {
+          "point loop": 0.9679866738253554,
+          "validation": 0.01586613251834414
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9828700276881258,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 18.762291,
+          "point loop": 18.379209,
+          "raise test": "none",
+          "validation": 0.286875
+        },
+        "share_of_full": {
+          "point loop": 0.979582344181742,
+          "validation": 0.015289977114202099
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0016077317109662,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<8 x float>"
+        }
+      },
+      "lda_c_vwn_rpa polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 45.694625,
+          "point loop": 42.72166700000001,
+          "raise test": "none",
+          "validation": 0.4705000000000001
+        },
+        "share_of_full": {
+          "point loop": 0.9349385622488422,
+          "validation": 0.010296615849238286
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9572295316707288,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 5.136750000000001,
+          "point loop": 6.35675,
+          "raise test": "none",
+          "validation": 0.09875
+        },
+        "share_of_full": {
+          "point loop": 1.2375042585292255,
+          "validation": 0.01922421764734511
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.1537838328384789,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 15.064041,
+          "point loop": 15.639125,
+          "raise test": "none",
+          "validation": 0.290334
+        },
+        "share_of_full": {
+          "point loop": 1.038175944953947,
+          "validation": 0.019273314511026624
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0479676959729962,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 6.581208000000001,
+          "point loop": 6.674167000000001,
+          "raise test": "none",
+          "validation": 0.143459
+        },
+        "share_of_full": {
+          "point loop": 1.0141249144533953,
+          "validation": 0.02179827776298819
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9608035194546598,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 17.703417000000005,
+          "point loop": 18.332042,
+          "raise test": "none",
+          "validation": 0.308542
+        },
+        "share_of_full": {
+          "point loop": 1.0355086817420613,
+          "validation": 0.017428386847578633
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.092640377109111,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 7.748833,
+          "point loop": 8.533792,
+          "raise test": "none",
+          "validation": 0.103042
+        },
+        "share_of_full": {
+          "point loop": 1.1013002861205035,
+          "validation": 0.013297744318402527
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0024590891010066,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_c_vwn_rpa restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 19.580792,
+          "point loop": 18.777584,
+          "raise test": "none",
+          "validation": 0.3470420000000001
+        },
+        "share_of_full": {
+          "point loop": 0.9589798002042002,
+          "validation": 0.017723593611535225
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.007237915433384,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_x polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 1.7209590000000001,
+          "point loop": 1.578458,
+          "raise test": "none",
+          "validation": 0.283583
+        },
+        "share_of_full": {
+          "point loop": 0.9171967490219115,
+          "validation": 0.16478196168531614
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.953429489468047,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_x polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 4.999,
+          "point loop": 4.238416,
+          "raise test": "none",
+          "validation": 0.435458
+        },
+        "share_of_full": {
+          "point loop": 0.8478527705541108,
+          "validation": 0.08710902180436088
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9430178168649768,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_x polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 2.7816250000000005,
+          "point loop": 1.8574580000000003,
+          "raise test": "none",
+          "validation": 0.28333300000000006
+        },
+        "share_of_full": {
+          "point loop": 0.6677600323551881,
+          "validation": 0.10185880555430729
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.832830577708617,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_x polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 6.564,
+          "point loop": 4.832916000000001,
+          "raise test": "none",
+          "validation": 0.579167
+        },
+        "share_of_full": {
+          "point loop": 0.7362760511882999,
+          "validation": 0.08823385131017672
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.8337460390006094,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_x polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 2.800667,
+          "point loop": 3.482292,
+          "raise test": "none",
+          "validation": 0.23600000000000002
+        },
+        "share_of_full": {
+          "point loop": 1.243379523520647,
+          "validation": 0.08426564100623173
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0891639232562311,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<8 x float>"
+        }
+      },
+      "lda_x polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 7.203166,
+          "point loop": 6.879625,
+          "raise test": "none",
+          "validation": 0.580917
+        },
+        "share_of_full": {
+          "point loop": 0.9550835007828502,
+          "validation": 0.08064745418889416
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.1479659078299957,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lda_x restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 0.911167,
+          "point loop": 0.7792080000000001,
+          "raise test": "none",
+          "validation": 0.13175
+        },
+        "share_of_full": {
+          "point loop": 0.8551758349457345,
+          "validation": 0.1445947888806333
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9963591994389693,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_x restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 1.8162500000000001,
+          "point loop": 1.8201670000000003,
+          "raise test": "none",
+          "validation": 0.283166
+        },
+        "share_of_full": {
+          "point loop": 1.002156641431521,
+          "validation": 0.15590695113558153
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0828337208914018,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_x restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 1.237375,
+          "point loop": 1.1367080000000003,
+          "raise test": "none",
+          "validation": 0.139125
+        },
+        "share_of_full": {
+          "point loop": 0.9186447115870291,
+          "validation": 0.11243559955551066
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9625394421887732,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_x restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 2.2197090000000004,
+          "point loop": 2.3819170000000005,
+          "raise test": "none",
+          "validation": 0.221708
+        },
+        "share_of_full": {
+          "point loop": 1.0730762455799387,
+          "validation": 0.09988156105147115
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0251858608893956,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lda_x restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 1.6657080000000002,
+          "point loop": 1.056875,
+          "raise test": "none",
+          "validation": 0.114042
+        },
+        "share_of_full": {
+          "point loop": 0.6344899586242007,
+          "validation": 0.06846458082689162
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0313281691277334,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lda_x restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 2.7898330000000007,
+          "point loop": 3.7455,
+          "raise test": "none",
+          "validation": 0.2865
+        },
+        "share_of_full": {
+          "point loop": 1.3425534790075249,
+          "validation": 0.10269431897894964
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0443274662343187,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lyp_c polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 16.227208,
+          "point loop": 13.156834,
+          "raise test": 0.11683300000000002,
+          "validation": 1.755625
+        },
+        "share_of_full": {
+          "point loop": 0.8107885225850313,
+          "raise test": 0.0071998214357023105,
+          "validation": 0.10819020745897877
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9921025426701732,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lyp_c polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 15.396375,
+          "point loop": 10.997958,
+          "raise test": 0.287208,
+          "validation": 3.762333
+        },
+        "share_of_full": {
+          "point loop": 0.7143212606863629,
+          "raise test": 0.01865426114913413,
+          "validation": 0.24436485861119905
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 1.0091496645634719,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lyp_c polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 30.146875000000005,
+          "point loop": 25.998125,
+          "raise test": 0.375958,
+          "validation": 1.590833
+        },
+        "share_of_full": {
+          "point loop": 0.8623820876956566,
+          "raise test": 0.012470877993158495,
+          "validation": 0.05276941639888048
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9478976232814442,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<8 x float>"
+        }
+      },
+      "lyp_c polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 24.686333,
+          "point loop": 21.318667000000005,
+          "raise test": 0.928,
+          "validation": 3.958667
+        },
+        "share_of_full": {
+          "point loop": 0.8635817640473376,
+          "raise test": 0.037591650408345376,
+          "validation": 0.16035864864984198
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 0.9918206792038251,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lyp_c polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 42.534792,
+          "point loop": 39.898042,
+          "raise test": 0.817042,
+          "validation": 1.650875
+        },
+        "share_of_full": {
+          "point loop": 0.9380095710824212,
+          "raise test": 0.01920879265143697,
+          "validation": 0.03881234449201021
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9880423767495276,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lyp_c polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 45.110375,
+          "point loop": 40.704334,
+          "raise test": 0.9704170000000001,
+          "validation": 4.062042
+        },
+        "share_of_full": {
+          "point loop": 0.9023275466009759,
+          "raise test": 0.02151205792459052,
+          "validation": 0.09004673536852664
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.992879805067977,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "lyp_c restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 8.687042,
+          "point loop": 8.078041,
+          "raise test": 0.04845900000000001,
+          "validation": 0.8785840000000001
+        },
+        "share_of_full": {
+          "point loop": 0.929895469597131,
+          "raise test": 0.005578308473701405,
+          "validation": 0.10113730312343373
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9651240811766978,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lyp_c restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 7.170958000000001,
+          "point loop": 4.490166,
+          "raise test": 0.11875000000000001,
+          "validation": 2.256708
+        },
+        "share_of_full": {
+          "point loop": 0.6261598520030378,
+          "raise test": 0.01655985155679339,
+          "validation": 0.3147010483118155
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9974857376529382,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lyp_c restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 13.73625,
+          "point loop": 14.073916,
+          "raise test": 0.06354100000000001,
+          "validation": 1.126917
+        },
+        "share_of_full": {
+          "point loop": 1.0245821093821095,
+          "raise test": 0.004625789425789426,
+          "validation": 0.08203963963963964
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 1.0069932784228743,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "lyp_c restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 13.094833,
+          "point loop": 10.018166,
+          "raise test": 0.10250000000000001,
+          "validation": 2.778875
+        },
+        "share_of_full": {
+          "point loop": 0.7650472518435325,
+          "raise test": 0.007827514867887206,
+          "validation": 0.21221156466829322
+        },
+        "raise_test_mode": "in the loop",
+        "validation_plus_loop_over_full": 0.9999697841857255,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lyp_c restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 14.653250000000002,
+          "point loop": 13.5425,
+          "raise test": 0.123542,
+          "validation": 1.169541
+        },
+        "share_of_full": {
+          "point loop": 0.9241977035811167,
+          "raise test": 0.008431030658727585,
+          "validation": 0.07981444389469912
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.977320116697661,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "lyp_c restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 16.010292000000003,
+          "point loop": 12.891917000000001,
+          "raise test": 0.100209,
+          "validation": 2.5931250000000006
+        },
+        "share_of_full": {
+          "point loop": 0.8052268503285261,
+          "raise test": 0.006259036374851876,
+          "validation": 0.16196612778830016
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 1.00913445042726,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 20.183708,
+          "point loop": 14.118,
+          "raise test": "none",
+          "validation": 5.852042
+        },
+        "share_of_full": {
+          "point loop": 0.6994750419496754,
+          "validation": 0.2899388952713743
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9871123228633559,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 49.95637500000001,
+          "point loop": 36.991042,
+          "raise test": "none",
+          "validation": 11.875792000000002
+        },
+        "share_of_full": {
+          "point loop": 0.7404668973679535,
+          "validation": 0.23772325353871254
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9954560022415898,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 66.738667,
+          "point loop": 61.76216600000001,
+          "raise test": "none",
+          "validation": 5.008167
+        },
+        "share_of_full": {
+          "point loop": 0.9254330177137042,
+          "validation": 0.07504145984815669
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9882158387881514,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 78.78291700000001,
+          "point loop": 65.56554100000001,
+          "raise test": "none",
+          "validation": 12.512875000000001
+        },
+        "share_of_full": {
+          "point loop": 0.8322304313763857,
+          "validation": 0.1588272620065591
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9819362844724113,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 122.866208,
+          "point loop": 117.281042,
+          "raise test": "none",
+          "validation": 5.7892920000000005
+        },
+        "share_of_full": {
+          "point loop": 0.9545427006260337,
+          "validation": 0.04711866748585584
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9984397481969528,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 137.972417,
+          "point loop": 127.798042,
+          "raise test": "none",
+          "validation": 12.885916
+        },
+        "share_of_full": {
+          "point loop": 0.9262579055928257,
+          "validation": 0.09339487036745903
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.003095720211961,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 12.584416000000003,
+          "point loop": 10.351958000000002,
+          "raise test": "none",
+          "validation": 1.128875
+        },
+        "share_of_full": {
+          "point loop": 0.8226013825353518,
+          "validation": 0.08970420240398919
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.8199350455734398,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 32.302208,
+          "point loop": 26.467542,
+          "raise test": "none",
+          "validation": 2.7743330000000004
+        },
+        "share_of_full": {
+          "point loop": 0.8193725332955568,
+          "validation": 0.08588679139209308
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9262530793050051,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 44.09595900000001,
+          "point loop": 43.28216600000001,
+          "raise test": "none",
+          "validation": 1.5699160000000003
+        },
+        "share_of_full": {
+          "point loop": 0.9815449529060021,
+          "validation": 0.03560226459753376
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.012890723317512,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 45.068208000000006,
+          "point loop": 41.90366600000001,
+          "raise test": "none",
+          "validation": 3.778375
+        },
+        "share_of_full": {
+          "point loop": 0.9297832742761816,
+          "validation": 0.08383681463438705
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.013097769496404,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 62.294,
+          "point loop": 61.718208,
+          "raise test": "none",
+          "validation": 1.149417
+        },
+        "share_of_full": {
+          "point loop": 0.9907568626191929,
+          "validation": 0.018451488104793398
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0154223843624008,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 64.62583400000001,
+          "point loop": 61.538292,
+          "raise test": "none",
+          "validation": 3.779291
+        },
+        "share_of_full": {
+          "point loop": 0.9522243380255642,
+          "validation": 0.058479570259781864
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.028832878302332,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 16.410583,
+          "point loop": 11.951583,
+          "raise test": "none",
+          "validation": 3.269792
+        },
+        "share_of_full": {
+          "point loop": 0.728285095051163,
+          "validation": 0.19924898463387927
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9227630911963949,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_c polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 39.874292000000004,
+          "point loop": 32.083,
+          "raise test": "none",
+          "validation": 8.497416
+        },
+        "share_of_full": {
+          "point loop": 0.8046036278211535,
+          "validation": 0.2131051254778392
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9522312727823113,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 21.694500000000005,
+          "point loop": 17.956917000000004,
+          "raise test": 8.3e-5,
+          "validation": 3.6787910000000004
+        },
+        "share_of_full": {
+          "point loop": 0.8277174859987555,
+          "raise test": 3.825854479245892e-6,
+          "validation": 0.16957251838023463
+        },
+        "raise_test_mode": "flagged in the loop",
+        "validation_plus_loop_over_full": 1.0089348006441852,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_c polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 60.409833,
+          "point loop": 51.388792,
+          "raise test": "none",
+          "validation": 8.999125
+        },
+        "share_of_full": {
+          "point loop": 0.8506693272931246,
+          "validation": 0.14896788408602288
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.000939433154864,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 93.101667,
+          "point loop": 87.676792,
+          "raise test": "none",
+          "validation": 4.337000000000001
+        },
+        "share_of_full": {
+          "point loop": 0.9417317092721874,
+          "validation": 0.046583483838157275
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.98787069317762,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe_c polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 107.19375,
+          "point loop": 97.387917,
+          "raise test": "none",
+          "validation": 9.144083
+        },
+        "share_of_full": {
+          "point loop": 0.9085223438866539,
+          "validation": 0.08530425514547257
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.996266506156256,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<4 x double>"
+        }
+      },
+      "pbe_c restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 8.522041000000002,
+          "point loop": 6.714958,
+          "raise test": "none",
+          "validation": 0.8729580000000001
+        },
+        "share_of_full": {
+          "point loop": 0.7879518533177673,
+          "validation": 0.10243532036515665
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9451792159757108,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_c restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 24.893583,
+          "point loop": 22.592833000000002,
+          "raise test": "none",
+          "validation": 3.1275
+        },
+        "share_of_full": {
+          "point loop": 0.9075765830897065,
+          "validation": 0.12563478708549106
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9891084692972999,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 15.403375,
+          "point loop": 14.777167,
+          "raise test": 4.2000000000000004e-5,
+          "validation": 1.2655000000000003
+        },
+        "share_of_full": {
+          "point loop": 0.9593460524073458,
+          "raise test": 2.7266751604761945e-6,
+          "validation": 0.08215731941863391
+        },
+        "raise_test_mode": "flagged in the loop",
+        "validation_plus_loop_over_full": 1.0394066611522013,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_c restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 38.780625,
+          "point loop": 36.762875,
+          "raise test": "none",
+          "validation": 3.109
+        },
+        "share_of_full": {
+          "point loop": 0.9479701526213155,
+          "validation": 0.08016889877354995
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0326864124718216,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 50.263917000000006,
+          "point loop": 48.77975,
+          "raise test": "none",
+          "validation": 1.265625
+        },
+        "share_of_full": {
+          "point loop": 0.970472516099372,
+          "validation": 0.025179593544211842
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9920115802507892,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_c restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 51.268541,
+          "point loop": 48.876709000000005,
+          "raise test": "none",
+          "validation": 3.174333
+        },
+        "share_of_full": {
+          "point loop": 0.953346985239935,
+          "validation": 0.06191580524985098
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0048754849489476,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 5.8585,
+          "point loop": 3.513416,
+          "raise test": "none",
+          "validation": 2.031541
+        },
+        "share_of_full": {
+          "point loop": 0.599712554408125,
+          "validation": 0.3467681147051293
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.91835769273495,
+        "vector_width": {
+          "widest": "<8 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 11.554917000000001,
+          "point loop": 6.160208,
+          "raise test": "none",
+          "validation": 5.574083000000001
+        },
+        "share_of_full": {
+          "point loop": 0.5331243833252978,
+          "validation": 0.4823992245033002
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9710588967762525,
+        "vector_width": {
+          "widest": "<4 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 9.097417,
+          "point loop": 6.695375000000001,
+          "raise test": 0.704084,
+          "validation": 2.441333
+        },
+        "share_of_full": {
+          "point loop": 0.7359643951684308,
+          "raise test": 0.0773938360745693,
+          "validation": 0.26835452304758595
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 1.0287004954374874,
+        "vector_width": {
+          "widest": "<12 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 18.966625,
+          "point loop": 15.744250000000003,
+          "raise test": "none",
+          "validation": 5.193375
+        },
+        "share_of_full": {
+          "point loop": 0.8301028780818939,
+          "validation": 0.27381650662677204
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.0224559793261332,
+        "vector_width": {
+          "widest": "<6 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 14.898583000000002,
+          "point loop": 12.465416,
+          "raise test": 0.575,
+          "validation": 1.848
+        },
+        "share_of_full": {
+          "point loop": 0.836684669944786,
+          "raise test": 0.03859427436824025,
+          "validation": 0.12403864179566607
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9583841923999674,
+        "vector_width": {
+          "widest": "<24 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 32.889709,
+          "point loop": 27.184917000000002,
+          "raise test": "none",
+          "validation": 4.838791
+        },
+        "share_of_full": {
+          "point loop": 0.8265478116574397,
+          "validation": 0.14712173342731613
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.974689297206341,
+        "vector_width": {
+          "widest": "<12 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 2.7881670000000005,
+          "point loop": 1.3138750000000001,
+          "raise test": "none",
+          "validation": 1.165541
+        },
+        "share_of_full": {
+          "point loop": 0.47123253377577456,
+          "validation": 0.41803127287569214
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9006728583264769,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 5.549500000000001,
+          "point loop": 3.8350000000000004,
+          "raise test": "none",
+          "validation": 2.1068750000000005
+        },
+        "share_of_full": {
+          "point loop": 0.6910532480403639,
+          "validation": 0.37965131993873324
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9795261384737132,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 4.869541000000001,
+          "point loop": 4.136,
+          "raise test": 0.223625,
+          "validation": 1.2182920000000002
+        },
+        "share_of_full": {
+          "point loop": 0.8493613669132264,
+          "raise test": 0.045923219457439615,
+          "validation": 0.25018620851534057
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.9843455065179418,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 11.632625,
+          "point loop": 9.255584,
+          "raise test": "none",
+          "validation": 2.109292
+        },
+        "share_of_full": {
+          "point loop": 0.7956573860156242,
+          "validation": 0.1813255391624848
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 0.9189353265205236,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      },
+      "pbe_x restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 8.616792,
+          "point loop": 5.917916000000001,
+          "raise test": 0.22687500000000002,
+          "validation": 1.117292
+        },
+        "share_of_full": {
+          "point loop": 0.6867887724341032,
+          "raise test": 0.02632940426088967,
+          "validation": 0.12966449694967686
+        },
+        "raise_test_mode": "own pass",
+        "validation_plus_loop_over_full": 0.7760542983707487,
+        "vector_width": {
+          "widest": "<4 x float>",
+          "arithmetic": "<4 x float>"
+        }
+      },
+      "pbe_x restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 18.87975,
+          "point loop": 14.128000000000002,
+          "raise test": "none",
+          "validation": 2.817416
+        },
+        "share_of_full": {
+          "point loop": 0.7483149935777752,
+          "validation": 0.1492295183993432
+        },
+        "raise_test_mode": "none",
+        "validation_plus_loop_over_full": 1.005157642447596,
+        "vector_width": {
+          "widest": "<2 x double>",
+          "arithmetic": "<2 x double>"
+        }
+      }
+    }
+  }
+}

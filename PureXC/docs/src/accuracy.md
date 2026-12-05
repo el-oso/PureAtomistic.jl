@@ -147,8 +147,8 @@ The `Float32` rows are orders computed in `Float64` and rounded once (see
 
 ## Speed against Libxc and rustxc
 
-On the x86 computer, in `Float64`, PureXC is 3.35 to 22.88 times faster than Libxc 7.0.0 and
-4.61 to 45.21 times faster than rustxc. On Apple silicon it is 1.05 to 9.98 times faster than
+On the x86 computer, in `Float64`, PureXC is 3.33 to 22.75 times faster than Libxc 7.0.0 and
+4.59 to 45.44 times faster than rustxc. On Apple silicon it is 1.05 to 9.98 times faster than
 Libxc.
 
 A speed-up is the reference program's time divided by PureXC's time on the same computer; above
@@ -164,7 +164,7 @@ the black tick is their median.
 A speed-up compares two programs on one computer, not the two computers. The third plot
 compares the computers: PureXC's own time per point in `Float64`. PureXC is faster on Apple
 silicon in every `Float64` case measured on both, yet its speed-up there is lower, because Libxc
-gains more from that computer. For restricted `lda_x` at order 0, Libxc takes 18.0 ns per point
+gains more from that computer. For restricted `lda_x` at order 0, Libxc takes 18.1 ns per point
 on x86 and 2.0 ns on Apple silicon; PureXC takes 2.6 and 1.4 ns. The cause of Libxc's gap has
 not yet been measured. The x86 record states its processor clock (1970 MHz, read before and after
 the run); the Apple silicon record does not, so the times compare the computers as they ran.
@@ -192,29 +192,30 @@ k computes every order from 0 to k, and PureXC's time includes its input check.
 
 Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`
 through `PureXC/bench/remote_speed.sh`. Julia 1.13.4, Libxc 7.0.0 through Libxc.jl 0.3.27,
-rustxc (commit 03d7ff0) through Libxc's public C functions, PureXC at commit daadcd8. The
-processor clock read 1972 MHz before the run and 1971 MHz after it, against an expected 1970 MHz.
-A round starts only when the computer's 1-minute load is at most 4, and a calibration loop
-discards rounds in which the programs ran at different speeds; none was discarded.
+rustxc (commit 03d7ff0) through Libxc's public C functions, PureXC at commit 261bba4. The
+processor clock read 1970 MHz before the run and 1973 MHz after it, against an expected 1970 MHz.
+A round starts only when the computer's 1-minute load is at most 4. A round is discarded and run
+again when a calibration loop shows that the programs ran at different speeds or when the
+computer's swap use grew while it ran; 2 rounds were discarded, both for swap growth.
 
 The table gives the lowest and highest median speed-up of each functional over its spin cases
 and orders 0 to 2; the result file holds every case. The tests require at least 2 against Libxc
-and 1.05 against rustxc in every case and round. The lowest values in any round are 3.32
-(`Float64`) and 2.41 (`Float32`) against Libxc, and 4.56 and 2.08 against rustxc.
+and 1.05 against rustxc in every case and round. The lowest values in any round are 3.25
+(`Float64`) and 2.41 (`Float32`) against Libxc, and 4.52 and 2.08 against rustxc.
 
 | functional | Float64 vs Libxc | Float64 vs rustxc | Float32 vs Libxc | Float32 vs rustxc |
 |---|---|---|---|---|
-| `lda_x` | 7.05 to 14.02 | 22.56 to 45.21 | 17.98 to 33.84 | 54.76 to 110.19 |
-| `lda_c_pw` | 7.17 to 22.88 | 8.67 to 27.14 | 7.16 to 58.16 | 21.61 to 30.23 |
-| `lda_c_pw_mod` | 7.13 to 22.84 | 8.76 to 27.27 | 7.16 to 58.21 | 21.60 to 30.28 |
-| `lda_c_vwn` | 3.35 to 7.72 | 4.86 to 21.01 | 7.83 to 19.65 | 12.75 to 51.71 |
-| `lda_c_vwn_rpa` | 3.78 to 8.40 | 4.61 to 32.90 | 9.12 to 20.96 | 11.69 to 80.26 |
-| `pbe_x` | 3.46 to 7.70 | 13.25 to 24.81 | 7.45 to 16.97 | 26.45 to 55.79 |
-| `pbe_c` | 4.49 to 5.50 | 5.18 to 15.13 | 5.26 to 14.04 | 10.03 to 23.90 |
-| `pbe` | 4.95 to 5.87 | 7.83 to 17.68 | 5.08 to 14.57 | 8.15 to 32.54 |
-| `b88_x` | 4.11 to 7.24 | 7.48 to 15.00 | 9.36 to 16.72 | 17.02 to 37.61 |
-| `lyp_c` | 5.10 to 7.25 | 5.88 to 14.66 | 2.44 to 7.94 | 2.11 to 15.80 |
-| `b3lyp` | 5.63 to 6.98 | 8.09 to 21.63 | 3.63 to 7.00 | 8.67 to 22.56 |
+| `lda_x` | 7.00 to 14.08 | 22.56 to 45.44 | 17.96 to 32.63 | 54.31 to 103.38 |
+| `lda_c_pw` | 7.18 to 22.61 | 8.69 to 26.69 | 7.13 to 58.01 | 21.65 to 30.11 |
+| `lda_c_pw_mod` | 7.18 to 22.75 | 8.75 to 27.19 | 7.13 to 58.25 | 21.49 to 30.31 |
+| `lda_c_vwn` | 3.33 to 7.66 | 4.84 to 20.88 | 7.80 to 19.56 | 12.74 to 51.81 |
+| `lda_c_vwn_rpa` | 3.76 to 8.40 | 4.59 to 32.95 | 9.09 to 20.95 | 11.69 to 79.80 |
+| `pbe_x` | 3.48 to 7.61 | 13.24 to 24.85 | 7.48 to 16.70 | 26.32 to 55.73 |
+| `pbe_c` | 4.48 to 5.49 | 5.18 to 15.09 | 5.25 to 14.01 | 10.04 to 23.77 |
+| `pbe` | 4.94 to 5.87 | 7.83 to 17.72 | 5.08 to 14.59 | 8.17 to 32.70 |
+| `b88_x` | 4.11 to 7.19 | 7.51 to 15.01 | 9.31 to 16.57 | 17.01 to 37.75 |
+| `lyp_c` | 5.04 to 7.22 | 5.85 to 14.54 | 2.43 to 7.89 | 2.10 to 15.73 |
+| `b3lyp` | 5.64 to 7.00 | 8.08 to 21.64 | 3.61 to 7.02 | 8.63 to 22.59 |
 
 ### Apple silicon (Apple M6, macOS)
 
