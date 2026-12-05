@@ -124,6 +124,22 @@ Read from DFTK's source:
 - DFTK's source states that small negative densities can always occur. In the three runs of
   section 10 no density value was negative (minimum 1.15e-3).
 
+### 3.4 Reference rows recomputed from the papers' formulas
+
+The restricted rows at n = 0.5, σ = 0.9 that the plan uses as test targets were recomputed in
+256-bit `BigFloat` from the published forms alone, without PureXC (central differences, step
+1e-25): Dirac exchange e = −(3/4)(3/π)^{1/3} n^{4/3}; the G(r_s) of Perdew and Wang (1992), Eq. (10), with
+its Table I parameters (A = 0.031091 for `lda_c_pw`); PBE exchange F_x = 1 + κ − κ/(1 + μs²/κ)
+and PBE correlation H of Perdew, Burke and Ernzerhof (1996), Eqs. (7)–(8), with κ = 0.804, γ = (1 − ln 2)/π², and β, μ and
+the PW92 A of `gga/gga_x_pbe.md`, `gga/gga_c_pbe.md` and `lda/lda_c_pw_mod.md`
+(β = 0.06672455060314922, μ = βπ²/3, A = 0.0310907). Every e, ∂e/∂n and ∂e/∂σ of `lda_x`,
+`lda_c_pw`, `pbe_x` and `pbe_c` agrees with the plan's row once rounded to `Float64`. With the
+rounded β = 0.066725 printed in the PBE paper (and, for `pbe_c`, PW92's A = 0.031091), `pbe_x` e
+differs by 2.0e-7 and `pbe_c` e by 2.7e-6 relative; the functional specs record why the full
+values bind. The texts of these two papers are behind publisher
+logins and were not reopened for this check; the formulas and printed constants are those the
+functional specs cite.
+
 ## 4. The interface (DftFunctionals 0.3.3)
 
 `Functional{Family,Kind}` is an abstract type. `Family` is `:lda`, `:gga`, `:mgga` or
@@ -305,10 +321,18 @@ appended (DftFunctionals' convention for changed parameters).
 | `p86_c` (GGA-hybrids plan) | `gga_c_p86` | 132 | |
 | `tpss_x`, `tpss_c` (meta-GGA plan) | `mgga_x_tpss`, `mgga_c_tpss` | 202, 231 | |
 | `scan_x`, `scan_c` (meta-GGA plan) | `mgga_x_scan`, `mgga_c_scan` | 263, 267 | |
+| `m06l_x`, `m06l_c` (M06 plan) | `mgga_x_m06_l`, `mgga_c_m06_l` | 203, 233 | |
+| `m062x_x` (M06 plan) | `hyb_mgga_x_m06_2x` | 450 | (refused or semilocal part, Q2) |
+| `m062x_c` (M06 plan) | `mgga_c_m06_2x` | 236 | |
+| `lda_x_erf` (range-separated plan) | `lda_x_erf` | 546 | |
+| `wb97x_d` (range-separated plan) | `hyb_gga_xc_wb97x_d` | 471 | (refused or semilocal part, Q2, Q13) |
+| `wb97m_v` (range-separated plan) | `hyb_mgga_xc_wb97m_v` | 531 | (refused or semilocal part, Q2, Q13) |
 
-Any other `XC` (among them `pbe()`, for which Libxc's header has no single name) has the
-identifier `<family>_xc_custom` (open question Q6). The double hybrids of the GGA-hybrids
-plan follow `b3lyp`'s row; their Libxc names are in `PureXC/specs/hyb/`.
+The names and numbers of the M06 and range-separated rows are those the M06 and
+range-separated plans record from the public header. Any other `XC` (among them `pbe()`,
+`m06l()` and `m062x()`, for which Libxc's header has no single name) has the identifier
+`<family>_xc_custom` (open question Q6). The double hybrids of the GGA-hybrids plan follow
+`b3lyp`'s row; their Libxc names are in `PureXC/specs/hyb/`.
 
 DFTK's `LDA()` is `[:lda_x, :lda_c_pw]` and its `PBE()` is `[:gga_x_pbe, :gga_c_pbe]`, both
 evaluated by Libxc for `Float64`. These four Libxc functionals are the references of the
@@ -353,10 +377,24 @@ evaluation was checked (section 3.2); `xc_evaluate!` on `BigFloat` arrays was **
 
 DFTK reads the exact-exchange fraction only from its own Libxc wrapper (section 3.3), so a
 wrapped `b3lyp()` in DFTK would run without exact exchange and without any error. Proposed,
-to be confirmed (Q2): wrapping an `XC` with `exx_fraction ≠ 0` (or a nonzero PT2 fraction,
-once `XC` has them) throws `ArgumentError("xc: …")` naming the fraction, unless the keyword
-`semilocal_only = true` is given; with it the wrapper evaluates the semilocal part and the
-caller supplies the rest.
+to be confirmed (Q2): wrapping any functional, an `XC` or a single term such as `m062x_x`,
+with `exx_fraction ≠ 0` (or a nonzero PT2 fraction, once `XC` has them) throws
+`ArgumentError("xc: …")` naming the fraction, unless the keyword `semilocal_only = true` is
+given; with it the wrapper evaluates the semilocal part and the caller supplies the rest.
+
+Three further parts no output of PureXC holds, each with the same rule (Q13), once the plan
+that adds it has landed:
+
+- Range-separated exact exchange. The range-separated plan reports it as
+  `exact_exchange(f)` (ω, short-range and long-range fractions) and makes `exx_fraction`
+  throw for a range-separated functional. The refusal therefore reads `exact_exchange(f)`
+  when it exists (refused when either fraction is nonzero) and `exx_fraction` only otherwise;
+  the message names ω and both fractions.
+- VV10 nonlocal correlation (`nlc_parameters(f)` of the VV10 plan, nonzero for `wb97m_v`).
+  DftFunctionals has no nonlocal family; the message names b and C.
+- Atom-pair dispersion (the "-D" of `wb97x_d`). It is not data of any PureXC functional
+  (range-separated plan, its Q5), so the wrapper cannot detect it; the documentation of the
+  wrapper states that `semilocal_only = true` on `wb97x_d` also omits it.
 
 ### 9.4 Device arrays
 
@@ -502,3 +540,9 @@ by construction; that it is slower was not measured.
 - **Q12. Pins across machines.** The values of section 10 were measured once on one machine.
   Their spread across machines and thread counts is not known; the plan measures it before it
   fixes the pin tolerance.
+- **Q13. Range-separated, nonlocal and dispersion parts (9.3).** Refuse a functional with
+  nonzero `exact_exchange` fractions or nonzero `nlc_parameters` under the rule of Q2
+  (proposed), reading `exact_exchange` rather than `exx_fraction` because the
+  range-separated plan makes the latter throw for a range-separated functional? Which
+  functionals are affected depends on which of the M06, range-separated and VV10 plans have
+  landed when the wrapper is built.
