@@ -29,7 +29,7 @@ end
 # n eps ‖XᵀF′X‖_F ≤ n eps (‖F‖_F + 3s ‖Shalf‖²) / λ_min(S) (‖I − Shalf P Shalf‖ ≤ 3), counted twice;
 # the orbitals behind P are orthonormal within n eps κ(S), which moves Shalf P Shalf from the
 # projector by 2 n eps κ and the energies by s times that, counted twice. Measured: 3.6e-15
-# (total), 1.1e-14 (spin); the bound is 4.7e-12.
+# (total), 1.1e-14 (spin); the bound is 2.4e-12.
 @testitem "level shift: spectrum" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: SCFState, resume_scf, RestrictedReference, HartreeFock, DirectJK, EigenWorkspace,
         level_shift!, roothaan!
@@ -41,7 +41,7 @@ end
     F, P, ε = r.fock[1], r.density[1], r.mo_energies[1]
     n, nocc, s, u = size(F, 1), 5, 0.3, eps(Float64)
     ws = EigenWorkspace{Float64}(n)
-    bound = 4n * u * (norm(F) + 3s * opnorm(st.Shalf)^2) / eigmin(Symmetric(st.S)) + 4s * n * u * cond(st.S)
+    bound = 2n * u * (norm(F) + 3s * opnorm(st.Shalf)^2) / eigmin(Symmetric(st.S)) + 4s * n * u * cond(st.S)
     C, e = zeros(n, n), zeros(n)
     for (Pσ, occ_shift, label) in ((P, -s, "total"), (P / 2, 0.0, "spin"))
         Fs = copy(F)

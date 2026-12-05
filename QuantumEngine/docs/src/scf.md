@@ -220,7 +220,7 @@ rule above, judged by that channel's extrapolation.
 
 The mixed Fock matrix of an unrestricted channel is its Fock matrix, or its DIIS extrapolation, as it
 is: the oracle's UHF passes it to the Roothaan solve without the RHF schedule (`uhf.rs:354-392`; the
-schedule is RHF-only, `scf_cycle.rs:543-559`). Damping `d > 0` applies to both references. The
+schedule is RHF-only, `scf_cycle.rs:537-563`). Damping `d > 0` applies to both references. The
 schedule matters here: with it, the O2 triplet (6-31G) goes from the core guess to a stationary state
 0.2422 Ha above the oracle's, with ⟨S²⟩ − 2 = 0.0288.
 
@@ -304,6 +304,14 @@ Differences from the oracle's UHF, each changing the path only:
 - The oracle cuts the DIIS subspaces and resets `sign_flips` on a trigger even with
   `auto_stabilize = false` (`uhf.rs:273-276`); QuantumEngine calls `stabilize!` only under
   `auto_stabilize`, so without it nothing is cut or reset.
+- QuantumEngine pushes each spin's DIIS pair from iteration 0; the oracle's UHF pushes from
+  iteration 2 (`uhf.rs:358`).
+- QuantumEngine mixes each spin's density `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and
+  that spin's extrapolation was not used. The oracle's UHF has no such mixing; its only density
+  damping, `(1 − damping)P_new + damping P` without `use_fock_damping` (`uhf.rs:399-403`), is not
+  built.
+- QuantumEngine adds the oscillation shift (0.2 Ha) for both references; in the oracle it is
+  RHF-only, and its UHF shifts by `current_level_shift` alone (`uhf.rs:384`).
 
 ### Parity
 
