@@ -3,6 +3,8 @@
 #
 #   julia --check-bounds=yes --project=PureXC/test/libxc PureXC/test/libxc/runtests.jl
 #
+# PUREXC_LIBXC_ONLY (a comma-separated list of names) runs only those functionals and sample rows.
+#
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c and b3lyp(), which is compared with Libxc's single
 # hyb_gga_xc_b3lyp evaluated with the GGA inputs) and spin case, the grid points (polarized: with
@@ -31,6 +33,10 @@
 # The zero rule: where the BigFloat value of a component is exactly 0, a relative bound r·|x| is
 # replaced by r·m, with m the largest |BigFloat value| among the components of that field at that
 # point. The Richardson check also holds an entry below 1e-6·m to 1e-6·m (`richardson_relerr`).
+#
+# The sample rows (`SAMPLES`, `compare_sample`) compare a composite that Libxc does not have with the
+# sum of Libxc's components weighted by PureXC's Float64 weights, at orders 0 to 2 in Float64, on a
+# fraction of its above points.
 
 using Libxc: Libxc
 using PureXC
@@ -55,6 +61,19 @@ const FUNCTIONALS = (
     ("b3lyp", b3lyp, (:hyb_gga_xc_b3lyp,)),
 )
 const SPINS = (:restricted, :polarized)
+
+# The sample rows: composites with no Libxc functional of their own, compared at orders 0 to 2
+# with the sum of Libxc's components weighted by PureXC's Float64 weights (`compare_sample`), on
+# every SAMPLE_STRIDE-th point of the above population of their grid: (name, constructor, the
+# Libxc names of the terms in the order of the XC's terms).
+const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)),)
+const SAMPLE_STRIDE = 8
+
+# PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
+# (default: all).
+const ONLY = split(get(ENV, "PUREXC_LIBXC_ONLY", join([first.(FUNCTIONALS); first.(SAMPLES)], ",")), ','; keepempty = false)
+const RUN_FUNCTIONALS = filter(r -> r[1] in ONLY, FUNCTIONALS)
+const RUN_SAMPLES = filter(r -> r[1] in ONLY, SAMPLES)
 
 # Bound (a), the user's floor: relative difference from Libxc (orders 0 to 2) and from BigFloat
 # (orders 3 and 4), Float64.
@@ -235,8 +254,8 @@ nvars(family, spin) = (spin === :restricted ? 1 : 2, family === :lda ? 0 : (spin
 
 # Libxc's outputs at orders 0 to 2 at the points `pts`, as the components of each field of
 # `xc_derivatives` at order 2, in its order: e = n·zk, then the rows of each derivative. A sum of
-# functionals adds the outputs of its terms.
-function libxc_fields(ids, family, spin, pts)
+# functionals adds the outputs of its terms, each times its weight in `weights` (1 by default).
+function libxc_fields(ids, family, spin, pts; weights = map(_ -> 1, ids))
     pol = spin === :polarized
     rho = pol ? reduce(vcat, [collect(p[1]) for p in pts]) : [p[1] for p in pts]
     kw = if family === :lda
@@ -247,11 +266,11 @@ function libxc_fields(ids, family, spin, pts)
     names = family === :lda ? (:vrho, :v2rho2) : (:vrho, :vsigma, :v2rho2, :v2rhosigma, :v2sigma2)
     total = Dict{Symbol, Matrix{Float64}}()
     zk = zeros(length(pts))
-    for id in ids
+    for (id, w) in zip(ids, weights)
         r = Libxc.evaluate(Libxc.Functional(id; n_spin = pol ? 2 : 1); kw..., derivatives = 0:2)
-        zk .+= vec(r.zk)
+        zk .+= w .* vec(r.zk)
         for n in names
-            m = getfield(r, n)
+            m = w .* getfield(r, n)
             m = pol ? m : reshape(m, 1, :)
             total[n] = haskey(total, n) ? total[n] .+ m : copy(m)
         end
@@ -738,7 +757,7 @@ const COUNTS = Dict{Tuple{String, Symbol}, NamedTuple}()
 const KNOWN_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const TIES = Dict{Tuple{String, Symbol}, Vector{Any}}()
 
-for (name, build, ids) in FUNCTIONALS, spin in SPINS
+for (name, build, ids) in RUN_FUNCTIONALS, spin in SPINS
     f64, f32 = build(Float64), build(Float32)
     fb = exact_big(f64)
     sb = build(BigFloat)
@@ -768,6 +787,58 @@ for (name, build, ids) in FUNCTIONALS, spin in SPINS
     flush(stdout)
 end
 
+# A sample row: on every SAMPLE_STRIDE-th above point, item (A) at orders 0 to 2 against the sum of
+# Libxc's components weighted by the XC's Float64 weights, by the zero rule, with each entry below
+# ROUTE_THETA times the largest exact |entry| of its field compared with `spec_big` instead (the
+# composite inherits the rounding noise of Libxc's components there), and each point where Libxc's
+# error against `spec_big` over the other entries exceeds FLOOR a known difference, compared with
+# `spec_big` over every entry. Every comparison with `spec_big` is (a) FLOOR.
+function compare_sample(name, f, sb, ids, spin, pts, names, known)
+    ws = map(t -> Float64(t[1]), f.terms)
+    lx = libxc_fields(ids, family(f), spin, pts; weights = ws)
+    for (i, p) in pairs(pts)
+        jl2 = fields_at(f, 2, p)
+        if isnothing(jl2)
+            record!(result(name, spin, :rejected), 1.0 + result(name, spin, :rejected).value, p, :none)
+            continue
+        end
+        spec = bigfields(sb, 2, p)
+        routed = [findall(x -> abs(x) < ROUTE_THETA * maximum(abs, spec[k]), spec[k]) for k in eachindex(spec)]
+        kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(spec)]
+        if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
+            push!(known, p)
+            for k in eachindex(jl2)
+                record!(result(name, spin, :known_libxc), field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), p, names[k])
+                record!(result(name, spin, :known_jl), field_relerr(jl2[k], spec[k]), p, names[k])
+            end
+            continue
+        end
+        for k in eachindex(jl2)
+            record!(result(name, spin, :libxc), libxc_ratio(jl2[k][kept[k]], lx[i][k][kept[k]], spec[k][kept[k]]), p, names[k])
+            for c in routed[k]
+                record!(result(name, spin, :routed_count), 1.0 + result(name, spin, :routed_count).value, p, names[k])
+                record!(result(name, spin, :routed_jl), field_relerr([jl2[k][c]], [spec[k][c]]), p, names[k])
+            end
+        end
+    end
+    return
+end
+
+for (name, build, ids) in RUN_SAMPLES, spin in SPINS
+    f = build(Float64)
+    pts = grid_points(family(f), spin)
+    spin === :polarized && append!(pts, near_polarized_points(family(f)))
+    above = filter(p -> is_above(p, thresholds_of(f)), pts)
+    sample = above[1:SAMPLE_STRIDE:end]
+    known = Any[]
+    names = collect(keys(xc_derivatives(f, Val(2), first(sample)...)))
+    t = @elapsed compare_sample(name, f, build(BigFloat), ids, spin, sample, names, known)
+    KNOWN_POINTS[(name, spin)] = known
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), sample = length(sample), known = length(known))
+    @printf("%-13s %-10s grid %6d above %6d sample %6d known %4d  %.1f s\n", name, spin, length(pts), length(above), length(sample), length(known), t)
+    flush(stdout)
+end
+
 println("\nMeasured maxima (item, functional, spin: value at field, point)")
 for key in sort(collect(keys(RESULTS)); by = k -> (string(k[3]), k[1], string(k[2])))
     w = RESULTS[key]
@@ -788,7 +859,7 @@ flush(stdout)
 value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, spin, item)].value : 0.0
 
 @testset "PureXC against Libxc 7.0.0 and BigFloat" begin
-    for (name, _, _) in FUNCTIONALS, spin in SPINS
+    for (name, _, _) in RUN_FUNCTIONALS, spin in SPINS
         @testset "$name $spin" begin
             v(item) = value(name, spin, item)
             # No above point is a caller error.
@@ -823,6 +894,18 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
                 @test v(Symbol(:float32_order, j)) <= C_32[(name, spin)][1]
                 @test v(Symbol(:nonfinite32_order, j)) == 0
             end
+        end
+    end
+    # The sample rows: (A) against the weighted Libxc components, and the known differences and
+    # routed entries against spec_big, (a) FLOOR. Their counts are printed above, not gated: Libxc_jll
+    # builds differ in which near-polarized points of lyp_c exceed FLOOR (`LYP_C_KNOWN`).
+    for (name, _, _) in RUN_SAMPLES, spin in SPINS
+        @testset "$name $spin (sample)" begin
+            v(item) = value(name, spin, item)
+            @test v(:rejected) == 0
+            @test v(:libxc) <= 1
+            @test v(:known_jl) <= FLOOR
+            @test v(:routed_jl) <= FLOOR
         end
     end
 end

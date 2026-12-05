@@ -1,22 +1,26 @@
 # Sums of weighted functionals, such as PBE exchange plus PBE correlation.
 
 """
-    XC(terms; exx = 0)
+    XC(terms; exx = 0, pt2 = (0, 0))
 
-The functional Σ wᵢ·fᵢ over `terms = ((w₁, f₁), (w₂, f₂), …)`, with real weights wᵢ, and the
-fraction `exx` of exact (Hartree–Fock) exchange that a caller adds to it (see
-[`exx_fraction`](@ref)); no output includes exact exchange.
+The functional Σ wᵢ·fᵢ over `terms = ((w₁, f₁), (w₂, f₂), …)`, with real weights wᵢ, the fraction
+`exx` of exact (Hartree–Fock) exchange that a caller adds to it (see [`exx_fraction`](@ref)), and
+the fractions `pt2 = (c_os, c_ss)` of opposite-spin and same-spin second-order perturbative (PT2)
+correlation that a caller adds to it (see [`pt2_fractions`](@ref)); no output includes exact
+exchange or PT2 correlation.
 
 The terms may belong to different families. The XC is a GGA (`family`) when any term is one, and
 takes (ρ, σ); an LDA term in it, an XC of LDA terms included, is checked and evaluated at ρ alone,
 fills the output fields without a σ derivative and contributes an exact zero to every field with
 one. An XC of LDA terms alone is an LDA and takes ρ alone.
 
-The number type of the XC is the promotion of the number types of its terms and of every weight or
-`exx` that is a `Taylor`, where a `Taylor` type wins over a plain one, so that a `Taylor` term,
-weight or `exx` makes an `XC{<:Taylor}`; all `Taylor` numbers among them must share one type. Each
-other weight and `exx` is converted to the number type (a constant series where it is a `Taylor`),
-so that `XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with Float32 weights.
+The number type of the XC is the promotion of the number types of its terms and of every weight,
+`exx` or `pt2` fraction that is a `Taylor`, where a `Taylor` type wins over a plain one, so that a
+`Taylor` term, weight, `exx` or `pt2` fraction makes an `XC{<:Taylor}`; all `Taylor` numbers among
+them must share one type. Each other weight, `exx` and `pt2` fraction is converted to the number
+type (a constant series where it is a `Taylor`), and `exx` and the two `pt2` fractions are stored in
+one type, so that `XC(((0.5, lda_x(Float32)), (0.5, pbe_c(Float32))))` is an `XC{Float32}` with
+Float32 weights.
 
 `energy_density`, `xc_derivatives` and `xc_evaluate!` sum the weighted terms. Each term is evaluated
 by its own driver in its own evaluation type (`_evaluation_type`), or in Float64 when the XC is
@@ -27,26 +31,28 @@ its weighted sum, in the evaluation type of the outer XC, and rounded with the o
 struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
     terms::TS
     exx::E
-    function XC{T, TS, E}(terms, exx) where {T, TS <: Tuple, E}
+    pt2::NTuple{2, E}
+    function XC{T, TS, E}(terms, exx, pt2 = (zero(E), zero(E))) where {T, TS <: Tuple, E}
         isempty(terms) && _throw_empty_xc()
-        return new{T, TS, E}(terms, exx)
+        return new{T, TS, E}(terms, exx, pt2)
     end
 end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
 @noinline _throw_abstract_xc(T) = throw(ArgumentError("xc: the number type of an XC must be concrete, got $T"))
 @noinline _throw_mixed_taylor(A, B) = throw(ArgumentError(lazy"xc: the Taylor numbers of an XC must share one type, got $A and $B"))
-function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0)
+function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0, pt2::NTuple{2, Real} = (0, 0))
     isempty(terms) && _throw_empty_xc()
-    T = _join_weight(_terms_type(terms), exx)
+    T = _join_weight(_join_weight(_join_weight(_terms_type(terms), exx), pt2[1]), pt2[2])
     isconcretetype(T) || _throw_abstract_xc(T)
     ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
-    e = _xc_number(T, exx)
-    return XC{T, typeof(ws), typeof(e)}(ws, e)
+    e, p1, p2 = _xc_number(T, exx), _xc_number(T, pt2[1]), _xc_number(T, pt2[2])
+    E = _xc_join(_xc_join(typeof(e), typeof(p1)), typeof(p2))
+    return XC{T, typeof(ws), E}(ws, convert(E, e), (convert(E, p1), convert(E, p2)))
 end
 
-# The number type of an XC: the join of the number types of its terms and of each `Taylor` weight
-# or `exx`. A `Taylor` type wins the join with a plain type, keeping its coefficient type; two plain
-# types join by `promote_type`. Two `Taylor` types join by `promote_type` when they have the same
+# The number type of an XC: the join of the number types of its terms and of each `Taylor` weight,
+# `exx` or `pt2` fraction. A `Taylor` type wins the join with a plain type, keeping its coefficient
+# type; two plain types join by `promote_type`. Two `Taylor` types join by `promote_type` when they have the same
 # number of variables and order. Of any other pair PureTaylor's promotion throws its own error, so
 # the join refuses the pair with the XC's message before promoting.
 _xc_join(::Type{A}, ::Type{B}) where {A, B} = promote_type(A, B)
@@ -59,8 +65,8 @@ _join_weight(::Type{T}, w::Taylor) where {T} = _xc_join(T, typeof(w))
 _terms_type(terms::Tuple{Any}) = _join_weight(_number_type(terms[1][2]), terms[1][1])
 _terms_type(terms::Tuple) = _xc_join(_terms_type((terms[1],)), _terms_type(Base.tail(terms)))
 
-# A weight or `exx` in the number type T of the XC: a `Taylor` unchanged, any other converted
-# (`_to_number_type`: a constant series where T is a `Taylor`).
+# A weight, `exx` or `pt2` fraction in the number type T of the XC: a `Taylor` unchanged, any other
+# converted (`_to_number_type`: a constant series where T is a `Taylor`).
 _xc_number(::Type{T}, x::Real) where {T} = _to_number_type(T, x)
 _xc_number(::Type{T}, x::Taylor) where {T} = x
 
@@ -88,12 +94,28 @@ function b3lyp(::Type{T} = Float64; a0::Real = 0.2, ax::Real = 0.72, ac::Real = 
     return XC(terms; exx = a0s)
 end
 
+"""
+    b2plyp(T = Float64; ax = 0.53, c = 0.27)
+
+The semilocal part of the double hybrid B2PLYP in the number type `T`: the XC of `b88_x` and
+`lyp_c` with the weights 1 − ax and 1 − c, the exact-exchange fraction ax (`exx_fraction`) and the
+PT2 fractions (c, c) (`pt2_fractions`); no output includes exact exchange or PT2 correlation. Libxc
+has no B2PLYP. The weights and fractions are formed in the promotion of `T` and the types of ax and
+c, and then converted to the number type of the XC where they are not `Taylor` numbers; in Float64
+the weights are 0.47 and 0.73.
+"""
+function b2plyp(::Type{T} = Float64; ax::Real = 0.53, c::Real = 0.27) where {T}
+    S = promote_type(T, typeof(ax), typeof(c))
+    axs, cs = convert(S, ax), convert(S, c)
+    return XC(((1 - axs, b88_x(T)), (1 - cs, lyp_c(T))); exx = axs, pt2 = (cs, cs))
+end
+
 family(xc::XC) = _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = false
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
 kind(::XC) = :exchange_correlation
-_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx)
-@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx)
+_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
+@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
 
 """
     exx_fraction(f)
@@ -106,6 +128,29 @@ exx_fraction(::AbstractFunctional{T}) where {T} = zero(T)
 exx_fraction(xc::XC) = xc.exx + _exx_terms(xc.terms)
 _exx_terms(terms::Tuple{Any}) = terms[1][1] * exx_fraction(terms[1][2])
 _exx_terms(terms::Tuple) = _exx_terms((terms[1],)) + _exx_terms(Base.tail(terms))
+
+"""
+    pt2_fractions(f)
+
+The fractions `(c_os, c_ss)` of opposite-spin and same-spin second-order perturbative (PT2)
+correlation that a caller adds, with the PT2 correlation energy of the Kohn–Sham orbitals and
+eigenvalues, to the semilocal energy of the functional `f`: for an `XC`, its own `pt2` plus
+Σ wᵢ·pt2_fractions(fᵢ) over its terms, added in that order; `(0, 0)` in the number type of every
+other functional. No output of a functional includes PT2 correlation.
+"""
+pt2_fractions(::AbstractFunctional{T}) where {T} = (zero(T), zero(T))
+function pt2_fractions(xc::XC)
+    s = _pt2_terms(xc.terms)
+    return (xc.pt2[1] + s[1], xc.pt2[2] + s[2])
+end
+function _pt2_terms(terms::Tuple{Any})
+    p = pt2_fractions(terms[1][2])
+    return (terms[1][1] * p[1], terms[1][1] * p[2])
+end
+function _pt2_terms(terms::Tuple)
+    a, b = _pt2_terms((terms[1],)), _pt2_terms(Base.tail(terms))
+    return (a[1] + b[1], a[2] + b[2])
+end
 # An XC is evaluated in Float32 at order 0, and every term in Float64 above it. The orders of its
 # terms do not bound it: their outputs can cancel or overflow together. Measured for pbe(Float32)
 # over the accepted domain by `test/scans/xc_float32_order.jl` with the per-entry bounds (an order
@@ -128,6 +173,15 @@ _float32_max_order(::Type{<:XC}) = 0
 # while the weighted sum is 2.95e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26,
 # −3.0233635e-27, 3.5361475e-28)) likewise (exact 3.14e38).
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Real, B88Exchange}, Tuple{Real, VWNRPACorrelation}, Tuple{Real, LYPCorrelation}}}}) = 1
+# An XC of b88_x and lyp_c, in this order (`b2plyp`), is evaluated in Float32 to order 1. Measured
+# for b2plyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl` (`run b2plyp`)
+# with the per-entry bounds: at orders 0 and 1 every entry is within its bound (at most 0.40 of it)
+# and every bound is below 1 relative (at most 1.1e6 eps(Float32)), over 14179 and 12899 restricted
+# and 477006 and 427010 polarized points. At order 2 the entry v2sigma2 at (2.910383e-11, 1e-38) is
+# Inf in pure Float32: b88_x's term is 5.90e38, beyond floatmax(Float32), while the weighted sum is
+# 2.77e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26, −3.0233635e-27,
+# 3.5361475e-28)) likewise (exact 2.05e38).
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
 
 # The inputs of an XC are checked term by term. An XC of LDA terms alone takes ρ alone; an XC term
 # is checked through its terms, at the inputs of the outer XC.
@@ -232,7 +286,8 @@ _term_outputs(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any, N}) wh
 # The terms in the evaluation type S of the XC: unchanged where S is the result type R, each
 # in S otherwise (`_functional_in`: Float64 for a Float32 XC above `_float32_max_order`, through
 # `_widened`).
-# An XC with a `Taylor` term, weight or `exx` is refused (`_has_taylor`, a function of the type).
+# An XC with a `Taylor` term, weight, `exx` or `pt2` fraction is refused (`_has_taylor`, a function
+# of the type).
 @inline function _xc_derivatives_unchecked(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     _has_taylor(xc) && _throw_taylor_parameter()
     R = _result_type(xc, x...)
@@ -283,11 +338,11 @@ function xc_derivatives(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     return _xc_derivatives_unchecked(xc, k, x...)
 end
 
-# An XC with a `Taylor` term (directly or inside an XC term), weight or `exx` (`_has_taylor`):
-# Σ wᵢ·eᵢ over the energy densities of the terms, each a `Taylor` in the parameters of its own term
-# or weight, or a plain value, an LDA term at ρ alone. A plain weight scales a `Taylor` in its
-# coefficient type, which `*` converts it to. Every other XC sums its terms as `xc_derivatives`
-# does.
+# An XC with a `Taylor` term (directly or inside an XC term), weight, `exx` or `pt2` fraction
+# (`_has_taylor`): Σ wᵢ·eᵢ over the energy densities of the terms, each a `Taylor` in the parameters
+# of its own term or weight, or a plain value, an LDA term at ρ alone. A plain weight scales a
+# `Taylor` in its coefficient type, which `*` converts it to. Every other XC sums its terms as
+# `xc_derivatives` does.
 function energy_density(xc::XC, x::Vararg{Any, N}) where {N}
     _has_taylor(xc) || return xc_derivatives(xc, Val(0), x...).e
     _check_arity(xc, x...)
@@ -295,7 +350,7 @@ function energy_density(xc::XC, x::Vararg{Any, N}) where {N}
 end
 _taylor_term(t::Tuple) = _has_taylor(t[2]) | (t[1] isa Taylor)
 _has_taylor(f) = f isa AbstractFunctional{<:Taylor}
-_has_taylor(xc::XC) = any(_taylor_term, xc.terms) | (xc.exx isa Taylor)
+_has_taylor(xc::XC) = any(_taylor_term, xc.terms) | (xc.exx isa Taylor) | (xc.pt2[1] isa Taylor) | (xc.pt2[2] isa Taylor)
 _term_energy(terms::Tuple{Any}, x::Vararg{Any, N}) where {N} = _scale_energy(terms[1][1], _term_energy_density(terms[1][2], x...))
 _term_energy(terms::Tuple, x::Vararg{Any, N}) where {N} =
     _term_energy((terms[1],), x...) + _term_energy(Base.tail(terms), x...)

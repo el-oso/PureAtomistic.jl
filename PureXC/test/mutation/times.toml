@@ -182,4 +182,14 @@
 "b3lyp-weight-vwn" = 49
 "b3lyp-exx" = 32
 "xc-exx-of-terms" = 32
+# The b2plyp-weight, xc-pt2 and b2plyp-float32-order rows are measured on aarch64 macOS with one
+# runner.
+"b2plyp-weight-b88" = 21
+"b2plyp-weight-lyp" = 16
+"xc-pt2-of-terms" = 10
+"xc-pt2-terms-order" = 10
+"xc-pt2-own-first" = 11
+"xc-pt2-default" = 10
+"xc-pt2-widened" = 8
+"b2plyp-float32-order" = 17
 "xc-lda-term-sigma-zero" = 258

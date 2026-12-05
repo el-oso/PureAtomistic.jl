@@ -2,9 +2,9 @@
     using PureXC
     using Random
 
-    # Every shipped functional: the point functionals and the composites pbe and b3lyp.
+    # Every shipped functional: the point functionals and the composites pbe, b3lyp and b2plyp.
     functionals(T) = (
-        lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T),
+        lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T), b2plyp(T),
     )
     isgga(f) = PureXC.family(f) == :gga
 

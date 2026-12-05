@@ -673,9 +673,9 @@
         return entrywise((c, d) -> 1 / 2 + layers * c * (eps(Float64) / eps(Float32)) + d / eps(Float32), κ, widened_shift(f, k, x...))
     end
 
-    # An XC with its terms rebuilt by `exact_spec` and its weights and exact-exchange fraction
+    # An XC with its terms rebuilt by `exact_spec` and its weights, exact-exchange and PT2 fractions
     # converted exactly.
-    exact_spec(xc::PureXC.XC) = PureXC.XC(map(t -> (big(t[1]), exact_spec(t[2])), xc.terms); exx = big(xc.exx))
+    exact_spec(xc::PureXC.XC) = PureXC.XC(map(t -> (big(t[1]), exact_spec(t[2])), xc.terms); exx = big(xc.exx), pt2 = big.(xc.pt2))
 
     # The inputs of a term of a sum evaluated at `x`: an LDA (or an XC of LDA terms) in a GGA sum
     # takes ρ alone.
