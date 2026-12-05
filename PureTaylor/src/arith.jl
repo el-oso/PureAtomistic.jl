@@ -39,9 +39,17 @@ end
 end
 
 # `_addsub` by a loop: entry by entry when both masks are the same, otherwise over `_addsub_table`.
-# Inlined, so that the sum is written once into the caller's result rather than copied out of this
-# function: a sum of two 3003-coefficient series takes 0.87 µs inlined and 1.14 µs not (Apple M6).
-@inline function _addsub_loop(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, ::Val{sgn}) where {N, K, M1, M2, T, sgn}
+# Inlined for an `isbits` coefficient type, so that the sum is written once into the caller's result
+# rather than copied out of a function: a sum of two 3003-coefficient series takes 0.87 µs inlined
+# and 1.14 µs not (Apple M6). For other types, such as `BigFloat`, the copy is of references, and
+# the sum is not inlined: inlined, the BigFloat comparisons of PureXC's `blyp_sweep_tests.jl` peak
+# at 5.5 GB instead of 4.7 GB.
+@inline _addsub_loop(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, v::Val) where {N, K, M1, M2, T} =
+    isbitstype(T) ? _addsub_loop_body(a, b, v) : _addsub_loop_outlined(a, b, v)
+
+@noinline _addsub_loop_outlined(a, b, v) = _addsub_loop_body(a, b, v)
+
+@inline function _addsub_loop_body(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, ::Val{sgn}) where {N, K, M1, M2, T, sgn}
     c = _with_scratch(T, Val(_nstored(Val(K), Val(M1 | M2))), Val(:tuple), a.c, b.c, ()) do s, x, y, _
         if M1 == M2
             for j in eachindex(x, y)
