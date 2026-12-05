@@ -35,14 +35,17 @@
 #
 #   PURETAYLOR_LOOP_ROUNDS  rounds (default 5)
 #   PURETAYLOR_LOOP_SECONDS Chairmarks seconds per cell (default 0.3)
+#   PURETAYLOR_LOOP_SIZES   "all" (default), "high" or "low": the sizes above or at or below the
+#                           unroll limit only
 #   PURETAYLOR_LOOP_OUT     JSON output path (default: a new file under the system temp directory,
 #                           whose path is printed; pass PureTaylor/bench/results/... to keep a record)
 using Chairmarks, JSON, Printf, Statistics
 
 const MODE = get(ENV, "PURETAYLOR_LOOP_MODE", "taylor")
 const SECONDS = parse(Float64, get(ENV, "PURETAYLOR_LOOP_SECONDS", "0.3"))
-const HIGH = ((3, 8), (3, 9), (3, 10), (5, 5), (5, 6), (5, 7), (5, 8), (5, 9), (5, 10))
-const LOW = ((2, 10), (3, 6), (3, 7), (5, 2), (5, 3), (5, 4))
+const SIZES = get(ENV, "PURETAYLOR_LOOP_SIZES", "all")
+const HIGH = SIZES == "low" ? () : ((3, 8), (3, 9), (3, 10), (5, 5), (5, 6), (5, 7), (5, 8), (5, 9), (5, 10))
+const LOW = SIZES == "high" ? () : ((2, 10), (3, 6), (3, 7), (5, 2), (5, 3), (5, 4))
 const OPS = ("mul", "mul_dense", "exp", "log", "inv", "div", "add")
 const XC_ORDERS = 0:10
 const CAL_REPEATS = 30
@@ -132,25 +135,27 @@ function child_main(arm, values_wanted)
     Threads.nthreads() == 1 || error("expected 1 thread")
     include_string(Main, MODE == "xc" ? XC_CODE : arm == "ts" ? TS_CODE : PT_CODE)
     A = Base.invokelatest(getfield, Main, :Arm)
+    # The functions of `Arm` are newer than this method: each is read and called in the latest world.
+    call(name, args...) = Base.invokelatest(Base.invokelatest(getfield, A, name), args...)
     cal0 = calibrate()
     cells = Dict{String, Any}()
     vals = Dict{String, Vector{Float64}}()
     if MODE == "xc"
         for K in XC_ORDERS, f in ("pbe", "pbe_c", "lyp_c")
-            args, fun = Base.invokelatest(A.cell, f, K)
+            args, fun = call(:cell, f, K)
             r, t = Base.invokelatest(time_cell, args, fun)
             name = "$(f)_K$K"
             cells[name] = t
-            values_wanted && (vals[name] = Base.invokelatest(A.coeffs, r))
+            values_wanted && (vals[name] = call(:coeffs, r))
         end
     else
         sizes = arm == "ts" ? HIGH : (HIGH..., LOW...)
         for (N, K) in sizes, op in OPS
-            args, fun = Base.invokelatest(A.cell, N, K, op)
+            args, fun = call(:cell, N, K, op)
             r, t = Base.invokelatest(time_cell, args, fun)
             name = "$(op)_N$(N)_K$K"
             cells[name] = t
-            values_wanted && (vals[name] = arm == "ts" ? Base.invokelatest(A.coeffs, r, N, K) : Base.invokelatest(A.coeffs, r))
+            values_wanted && (vals[name] = arm == "ts" ? call(:coeffs, r, N, K) : call(:coeffs, r))
         end
     end
     cal1 = calibrate()
@@ -170,12 +175,16 @@ end
 
 function projects()
     MODE == "xc" && return Dict("new" => ENV["PURETAYLOR_LOOP_XC_NEW"], "ref" => ENV["PURETAYLOR_LOOP_XC_REF"])
-    return Dict("new" => Base.active_project(), "ref" => ENV["PURETAYLOR_LOOP_REF"], "ts" => ENV["PURETAYLOR_LOOP_TS"])
+    p = Dict("new" => Base.active_project(), "ref" => ENV["PURETAYLOR_LOOP_REF"])
+    # TaylorSeries runs only the sizes above the unroll limit.
+    SIZES == "low" || (p["ts"] = ENV["PURETAYLOR_LOOP_TS"])
+    return p
 end
 
 function run_child(arm, project, values_wanted)
     cmd = `$(Base.julia_cmd()) -t 1 --startup-file=no --project=$project $(@__FILE__) --child $arm $(values_wanted ? "values" : "")`
-    for line in split(read(addenv(cmd, "PURETAYLOR_LOOP_MODE" => MODE, "PURETAYLOR_LOOP_SECONDS" => string(SECONDS)), String), '\n')
+    env = ("PURETAYLOR_LOOP_MODE" => MODE, "PURETAYLOR_LOOP_SECONDS" => string(SECONDS), "PURETAYLOR_LOOP_SIZES" => SIZES)
+    for line in split(read(addenv(cmd, env...), String), '\n')
         startswith(line, "RESULT\t") || continue
         r = JSON.parse(line[8:end])
         r["arm"] == arm || error("the child for ", arm, " reported ", r["arm"])
