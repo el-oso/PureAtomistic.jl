@@ -130,7 +130,11 @@ The other operations are generated the same way:
 - **Elementary functions**: the numbers ``d_k`` are computed from the value (one call of the
   scalar `exp`, `log`, ...), and `compose` performs the ``K`` Horner steps. Step ``j`` uses a
   product limited to the degree that can still survive, and skips the constant term of ``h``,
-  which is zero.
+  which is zero. Above 126 coefficients `log` and `log1p` instead solve ``b\,L' = a'`` (``b = a``,
+  or ``1 + a`` for `log1p`) with Euler's operator: with ``u_\alpha = |\alpha|\,L_\alpha`` and
+  ``y = b_0``, ``u_\alpha = (|\alpha|\,a_\alpha - \sum_{\beta \ne 0} a_\beta\,u_{\alpha-\beta})/y``,
+  one product's worth of multiply-adds. Their coefficients then differ from the unrolled form in
+  the last bits.
 - **Integer powers**: for a literal exponent such as `x^3` the sequence of squarings and products
   is fixed when the method is generated.
 - **`substitute`**: the monomials ``\prod_i h_i^{\alpha_i}`` are built by products, each from a
@@ -152,8 +156,13 @@ made of many Taylor operations compiles to one block of arithmetic with no funct
 
 The **loop form** does the same arithmetic in the same order as the unrolled form, but reads the
 pairs from tables. The tables are built when the method is generated and stored as constants.
-For `isbits` coefficient types the result is written to a fixed-size array on the stack. The two forms give identical results;
-the tests compare them with `==`.
+For `isbits` coefficient types the result is written to a fixed-size array on the stack. The
+product kernels leave out the products of a block of coefficients that are exact zeros with a
+block of finite numbers; such a product would add a zero. The two forms therefore give equal
+results, bit for bit when no such block occurs, while a zero may differ in its sign; the tests
+compare them with `==`. The exception is `log` and `log1p`, computed by the recurrence above;
+the tests compare them with the composed series in 512-bit `BigFloat`. How the loops are
+organized is on [Why it is fast](performance.md) (reason 7).
 
 The reasons for the two limits, with their measurements, are on
 [Why it is fast](performance.md).
@@ -169,7 +178,7 @@ The reasons for the two limits, with their measurements, are on
 | `src/fast.jl` | the `fast_*` functions |
 | `src/substitute.jl` | change of variables |
 | `src/real.jl` | conversion, promotion and comparison, which make `Taylor` behave as a `Real` |
-| `src/loops.jl` | the size limits, `_fma`, and the stack arrays of the loop forms |
+| `src/loops.jl` | the size limits, `_fma`, the stack arrays and the chain tables of the loop forms |
 
 ## How the properties are checked
 
