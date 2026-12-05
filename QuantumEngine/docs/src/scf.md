@@ -230,10 +230,12 @@ path only.
 
 `damping = d > 0` replaces the Fock schedule of [`mix!`](@ref QuantumEngine.SCF.mix!) by
 `(1 − d)F + d F_prev` at every iteration (`F_prev` is `H` at iteration 0); the density mixing rule
-stays. The damping in effect is `options.damping` until the stabilizer has added some, then
-`min(options.damping + stab.damping, 0.9)`, which is the oracle's UHF `current_damping` after the
-same triggers (`uhf.rs:108`, `:281`). The oracle's RHF reads neither `damping` nor its stabilizer's
-damping.
+stays. The damping in effect is `options.damping` as given while the stabilizer has added nothing
+(`stab.damping == 0`), any value in `[0, 1)` included; once the stabilizer has added damping it is
+`min(options.damping + stab.damping, 0.9)`, so the cap bounds what the stabilizer adds and a
+configured `options.damping > 0.9` is lowered to 0.9 by the first trigger. This is the oracle's UHF
+`current_damping` after the same triggers (`uhf.rs:108`, `:281`). The oracle's RHF reads neither
+`damping` nor its stabilizer's damping.
 
 [`stabilize!`](@ref QuantumEngine.SCF.stabilize!) runs in every iteration of a run with
 `auto_stabilize` (the default), after the sign-flip count and before the DIIS push; Restricted and
@@ -251,11 +253,25 @@ Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
   `robust`, after it `jumps > 2` or `oscillations > 0`: the first oscillation trigger and every
   later trigger raise the shift, and jumps alone raise it from the third.
 
-Differences from the oracle, each changing the path only: the oracle's jump is the signed relative
-change, so only a rise in energy triggers, while QuantumEngine takes its magnitude; the oracle's
-`set_max_vecs` also lowers the DIIS capacity for later pushes, while `reset!` keeps the newest pairs
-and the subspace stays `diis_subspace`; and the stabilizer's shift adds to `level_shift` and is capped
-on its own, while the oracle caps their sum at 2.0.
+Differences from the oracle's UHF, each changing the path only:
+
+- The oracle's jump is the signed relative change (`uhf.rs:215-219`), so only a rise in energy
+  triggers; QuantumEngine takes its magnitude.
+- The oracle's `set_max_vecs` (`uhf.rs:273-274`) also lowers the DIIS capacity for later pushes;
+  `reset!` keeps the newest pairs and the subspace stays `diis_subspace`.
+- The stabilizer's shift adds to `level_shift` and is capped on its own; the oracle raises
+  `current_level_shift`, which starts at `level_shift`, and caps the sum at 2.0 (`uhf.rs:109`,
+  `:285`).
+- The oracle applies Fock damping only under `use_fock_damping || robust_convergence`
+  (`uhf.rs:371`); QuantumEngine applies it whenever the damping in effect is positive.
+- The oracle damps only from iteration 1 (`iter > 0`, `uhf.rs:371`) and its `F_prev` is the
+  previous unmixed Fock matrix (`uhf.rs:380`); QuantumEngine damps from iteration 0, with `F_prev = H`
+  there, and its `F_prev` is the previous mixed matrix `Fp`.
+- The oracle's robust minimums, damping at least 0.4 (`uhf.rs:370`) and level shift at least 0.1
+  (`uhf.rs:384`), are not built; `robust` only lets the first trigger raise the shift.
+- The oracle cuts the DIIS subspaces and resets `sign_flips` on a trigger even with
+  `auto_stabilize = false` (`uhf.rs:273-276`); QuantumEngine calls `stabilize!` only under
+  `auto_stabilize`, so without it nothing is cut or reset.
 
 ### Parity
 

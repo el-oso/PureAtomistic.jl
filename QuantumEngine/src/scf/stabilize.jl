@@ -58,8 +58,15 @@ _oscillating(s::Stabilizer{T}, dE::T) where {T} = s.sign_flips >= OSCILLATION_FL
 _total_shift(o::SCFOptions{T}, s::Stabilizer{T}, oscillating::Bool) where {T} =
     o.level_shift + (oscillating ? T(OSCILLATION_SHIFT) : zero(T)) + s.shift
 
-# The damping of an iteration: the configured damping until the stabilizer has added some, then
-# their sum capped at 0.9, which is the oracle's damping after `jumps` triggers.
+"""
+    _total_damping(options::SCFOptions{T}, stab::Stabilizer{T}) -> T
+
+The damping of an iteration. While the stabilizer has added nothing (`stab.damping == 0`) it is
+`options.damping` as given, any value the options accept (`[0, 1)`) included. Once the stabilizer
+has added damping it is `min(options.damping + stab.damping, 0.9)`: the cap bounds what the
+stabilizer adds, so a configured `options.damping > 0.9` is lowered to 0.9 by the first trigger,
+as the oracle's `current_damping = min(current_damping + 0.15, 0.9)` lowers it.
+"""
 _total_damping(o::SCFOptions{T}, s::Stabilizer{T}) where {T} =
     s.damping > 0 ? min(o.damping + s.damping, T(STAB_DAMPING_MAX)) : o.damping
 
@@ -152,7 +159,8 @@ overwritten. Allocates nothing.
 
 Throws a `DimensionMismatch` when `F`, `Shalf` or `P` does not have `ws.n` rows and columns, an
 `ArgumentError` when `Base.mightalias` finds one of them sharing memory with `ws.A`, `ws.B` or
-`ws.V`, and a `NumericalError` when `Shalf` or `P` has a non-finite entry.
+`ws.V`, and a `NumericalError`, before `F` is written, when `shift` is not finite or `F`, `Shalf` or
+`P` has a non-finite entry.
 """
 function level_shift!(
         F::AbstractMatrix{T}, Shalf::AbstractMatrix{T}, P::AbstractMatrix{T}, shift::T, ws::EigenWorkspace{T},
@@ -163,7 +171,9 @@ function level_shift!(
     _check_square(P, n, "level_shift!", "P")
     (_shares_ws(F, ws) || _shares_ws(Shalf, ws) || _shares_ws(P, ws)) &&
         throw(ArgumentError("scf: level_shift! needs F, Shalf and P that do not share memory with ws.A, ws.B or ws.V"))
+    isfinite(shift) || throw(NumericalError(@msg("level_shift! needs a finite shift, got $(Float64(shift))")))
     iszero(n) && return F
+    _all_finite(F) || throw(NumericalError(@msg("level_shift! needs a finite F")))
     A, B, V = ws.A, ws.B, ws.V
     finite = _copy_in!(V, Shalf)
     finite &= _copy_in!(B, P)
@@ -184,3 +194,11 @@ end
 
 _shares_ws(M::AbstractMatrix, ws::EigenWorkspace) =
     Base.mightalias(M, ws.A) || Base.mightalias(M, ws.B) || Base.mightalias(M, ws.V)
+
+# Whether every entry of `A` is finite.
+function _all_finite(A::AbstractMatrix)
+    for x in A
+        isfinite(x) || return false
+    end
+    return true
+end
