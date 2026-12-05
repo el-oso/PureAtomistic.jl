@@ -102,6 +102,8 @@ function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) whe
             () -> SCFm.fock!((Fa,), b, (P,), (C[:, 1:2],), (occ,)),
             () -> SCFm.fock!((Fa,), b, (P,), (C,), (fill(T(2), n),)),
             () -> SCFm.fock!((Fa,), b, (P,), (C,), (fill(T(NaN), n),)),
+            () -> SCFm.fock!((Fa,), b, (P,), (C,), (fill(T(3), n),)),
+            () -> SCFm.fock!((Fa,), b, (P,), (fill(T(NaN), n, n),), (occ,)),
             () -> SCFm.fock!((Fa,), b, (P,), (b.F[2],), (occ,)),
             () -> SCFm.fock!((b.Ptot,), b, (P,), (C,), (occ,)),
         )
@@ -112,6 +114,11 @@ function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) whe
         end
     end
     close(b)
+    try
+        SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 2, memory_limit_bytes = 0)
+    catch e
+        e isa ArgumentError || rethrow()
+    end
     m.jk isa SCFm.RIJ && return nothing
     close(SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8, max_occupied = n))
     for f in (

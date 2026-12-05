@@ -126,8 +126,11 @@ end
 
 # RI-K on exact J (R1), all runs at energy_tol = 1e-10 on water/6-31G with def2-universal-jkfit. With
 # the Coulomb metric the fitted exchange satisfies K_RI ⪯ K and the fitted Coulomb J_RI ⪯ J, so at
-# every density E_RIK ≥ E_exact and E_RIJ ≤ E_exact, and the minima keep the order. Each run stops
-# within its energy_tol, and 1e-9 Ha covers the two stopping errors; the class (b) term is the
+# every density E_RIK ≥ E_exact and E_RIJ ≤ E_exact, and the minima keep the order. The 1e-9 Ha
+# term is the spec's convergence allowance; the stopping rule does not bound a run's distance from
+# its fixed point, so the allowance rests on measurement: rerun to energy_tol 1e-12, E_RIK − E_exact
+# moves by 7.1e-12 Ha and E_RIJ − E_exact by 2.8e-14 Ha, and the measured differences lie 3.9e-5 and
+# 2.3e-5 Ha on the asserted side of zero. The class (b) term is the
 # `energy_rounding` bound of the two energies' sums (it does not bound the rounding inside the RI
 # fits, whose a-priori bound, 8 eps · naux · cond_kept with cond_kept = 4.63e11 for this set, exceeds
 # the energies). Measured: E_RIK − E_exact = +3.8621889e-5 Ha (18 iterations), E_RIJ − E_exact =
@@ -242,6 +245,45 @@ end
     close(b)
 end
 
+# The workspace of RI-J and RI-K with two workers, refused for its buffers: on water/6-31G a direct
+# context (a limit below the 91-pair packed tensor) leaves too little for the workspace's buffers
+# (286360 bytes for two workers), and the builder throws the workspace's message before the context,
+# whose pool would keep a thread, is built. `_HELD_THREADS` reads the same before and after, so no pool waits for the garbage collector.
+@testitem "ri: workspace refusal before the context" setup = [Fixtures, RISCF, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, RIJ, RIK, RestrictedReference, fock_builder
+    using QuantumEngine.Integrals: _HELD_THREADS
+    bs, mol, S, H = water_setup(Fixtures.water())
+    aux = aux_set(mol, "universal")
+    n, naux = bs.nao, aux.nao
+    scratch = (n * naux * 5 + n * naux + n * 5 + n^2) * 8
+    packed = (n * (n + 1) ÷ 2) * naux * 8
+    for (path, lim) in ((RIJ(aux), 0), (RIK(aux), (scratch + packed) ÷ 2))
+        held = _HELD_THREADS[]
+        @test_throws "integrals: JKWorkspace needs 286360 bytes for 2 workers, above memory_limit_bytes = $(lim)" fock_builder(
+            HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim
+        )
+        @test _HELD_THREADS[] == held
+    end
+end
+
+# The same refusal for the workspace's threads, in a child process with two default threads
+# (`test/threads/scf_ri_threads_child.jl`): on benzene/6-31G a direct context with two workers would
+# keep the one thread the workspace's worker needs, and the builder refuses before the context opens
+# its pool; with an in-core context the builder opens the workspace's pool and `close` releases it.
+@testitem "ri: no pool after a workspace refusal" begin
+    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "scf_ri_threads_child.jl")
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`
+    env = ("JULIA_NUM_THREADS" => "2,0", "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+    buf = IOBuffer()
+    run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
+    out = String(take!(buf))
+    for s in ("ri threads: direct context and workspace threads", "ri threads: in-core context")
+        ok = occursin("DONE $s\n", out) && !occursin("FAIL $s:", out)
+        ok || print(out)
+        @test ok
+    end
+end
+
 # O2 triplet RI-J+RI-K/6-31G, unrestricted, def2-universal-jkfit, energy_tol = 1e-8. The spin
 # contamination is a non-negative sum in exact arithmetic; the class (b) lower bound is that of
 # "uhf: o2 parity". Measured: 0.0334621631, pinned within 1e-6 (46 iterations).
@@ -302,6 +344,17 @@ end
         @test_throws NumericalError fock!((F,), b, (P,), (Cn,), (occ,))
         @test_throws "fock! needs finite orbitals and occupations" fock!((F,), b, (P,), (C,), ([k == 1 ? NaN : 0.0 for k in 1:n],))
         @test_throws "scf: fock! needs orbitals that share no memory with the builder" fock!((F,), b, (P,), (b.F[2],), (occ,))
+        # Occupations lie in [0, g]: g = 2 for one density, 1 for two.
+        @test_throws "scf: fock! needs occupations in [0, 2], got 2.5" fock!((F,), b, (P,), (C,), ([k == 1 ? 2.5 : 0.0 for k in 1:n],))
+        @test_throws "scf: fock! needs occupations in [0, 2], got -0.5" fock!((F,), b, (P,), (C,), ([k == 1 ? -0.5 : 0.0 for k in 1:n],))
+        occ1 = [k <= 5 ? 1.0 : 0.0 for k in 1:n]
+        @test_throws "scf: fock! needs occupations in [0, 1], got 2.0" fock!((F, zeros(n, n)), b, (P, P), (C, C), (occ1, occ))
+        # The orbitals are checked before any J or K is formed: the builder's J and K keep their values.
+        fill!(b.J[1], 7.0)
+        fill!(b.K[1], 7.0)
+        @test_throws NumericalError fock!((F,), b, (P,), (Cn,), (occ,))
+        @test_throws ArgumentError fock!((F,), b, (P,), (C,), ([k == 1 ? 2.5 : 0.0 for k in 1:n],))
+        @test all(==(7.0), b.J[1]) && all(==(7.0), b.K[1])
         close(b)
     end
 end

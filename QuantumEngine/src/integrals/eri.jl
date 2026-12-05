@@ -200,7 +200,7 @@ function MDEngine(
     for s in bs.shells
         lmax = max(lmax, s.l)
     end
-    ws = ERIWorkspace(4lmax + deriv_order, T)
+    ws = ERIWorkspace(_engine_L(lmax, deriv_order), T)
     t = thresholds
     th = IntegralThresholds{T}(t.schwarz, t.density, t.primitive, t.prefactor, t.exponent_cut)
     eng = MDEngine{T, F}(pairs, th, [ws], boys, bs)
@@ -216,6 +216,10 @@ function MDEngine(
     _schwarz!(MDEngine{T, F}(pairs, uncut, [ws], boys, bs), bufs)
     return eng
 end
+
+# The largest total angular momentum `L` of an engine's ERI workspaces: four shells of `lmax` and
+# `deriv_order` derivatives.
+_engine_L(lmax::Int, deriv_order::Int) = 4lmax + deriv_order
 
 # Q[a, b] = Q[b, a] = sqrt(max_{μ∈a, ν∈b} |(μν|μν)|), with `bufs[la + 1, lb + 1]` the block of
 # the shell pair.

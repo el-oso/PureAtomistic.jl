@@ -72,25 +72,11 @@ end
 function JKWorkspace(eng::MDEngine{T}; nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat}
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nao = eng.basis.nao
-    shells = eng.basis.shells
-    lmax = 0
-    for s in shells
-        lmax = max(lmax, s.l)
-    end
+    lmax = _lmax(eng.basis)
     n = ncart(lmax)
-    nsh = length(shells)
     L = eng.workspaces[1].L
     eri1 = ERIWorkspace(L, T)
-    if nworkers > 1
-        bytes = nworkers * (_buffer_bytes(eri1) + n^4 * sizeof(T) + 2 * sizeof(Int)) +
-            (4 * nworkers + 2) * nao * nao * sizeof(T) + nsh * nsh * sizeof(T)
-        bytes <= memory_limit_bytes || throw(
-            ArgumentError(
-                @msg("integrals: JKWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)")
-            )
-        )
-        _check_nworkers(nworkers)
-    end
+    nworkers > 1 && _check_jk_workspace(eri1, eng.basis, nworkers, memory_limit_bytes)
     eris = [k == 1 ? eri1 : ERIWorkspace(L, T) for k in 1:nworkers]
     blocks = [zeros(T, n, n, n, n) for _ in 1:nworkers]
     nacc = nworkers > 1 ? 2nworkers : 0
@@ -100,9 +86,42 @@ function JKWorkspace(eng::MDEngine{T}; nworkers::Int = 1, memory_limit_bytes::In
     E = typeof(eng)
     workers = nworkers > 1 ? ChunkWorkers{_JKJob{T, E}}(nworkers) : nothing
     return JKWorkspace{T, E}(
-        eng, nworkers, eris, blocks, zeros(T, nsh, nsh), accJ, accK, dens, zeros(Int, 2, nworkers),
+        eng, nworkers, eris, blocks, zeros(T, length(eng.basis.shells), length(eng.basis.shells)), accJ, accK, dens, zeros(Int, 2, nworkers),
         workers, 0, 0, false,
     )
+end
+
+# The checks of a threaded `JKWorkspace` (`nworkers > 1`) on the basis set `bs`, with `eri1` an ERI
+# workspace of its engine's size: its buffers against `memory_limit_bytes`, then `nworkers` against
+# the threads of the default pool. With `held > 0` it also checks the threads its workers need as if
+# other pools kept `held` more threads than now, for a caller that opens such a pool before the
+# workspace; without it the workers' own start checks them.
+function _check_jk_workspace(eri1::ERIWorkspace{T}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int; held::Int = 0) where {T}
+    nao = bs.nao
+    n = ncart(_lmax(bs))
+    nsh = length(bs.shells)
+    bytes = nworkers * (_buffer_bytes(eri1) + n^4 * sizeof(T) + 2 * sizeof(Int)) +
+        (4 * nworkers + 2) * nao * nao * sizeof(T) + nsh * nsh * sizeof(T)
+    bytes <= memory_limit_bytes || throw(
+        ArgumentError(
+            @msg("integrals: JKWorkspace needs $(bytes) bytes for $(nworkers) workers, above memory_limit_bytes = $(memory_limit_bytes)")
+        )
+    )
+    _check_nworkers(nworkers)
+    held > 0 && _check_threads(nworkers - 1; extra = held)
+    return nothing
+end
+
+"""
+    _check_jk_workspace(bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int; held::Int = 0) -> nothing
+
+Throws what `JKWorkspace(MDEngine(bs); nworkers, memory_limit_bytes)` would throw for its buffers
+and threads with `nworkers > 1`, when other pools keep `held` more threads than now, without
+building anything but an ERI workspace of the engine's size; nothing for `nworkers = 1`.
+"""
+function _check_jk_workspace(bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int; held::Int = 0) where {T <: AbstractFloat}
+    nworkers > 1 || return nothing
+    return _check_jk_workspace(ERIWorkspace(_engine_L(_lmax(bs), 0), T), bs, nworkers, memory_limit_bytes; held)
 end
 
 # Throws unless the default pool has a thread for each of `nworkers` chunks.

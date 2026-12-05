@@ -231,10 +231,16 @@ Before building the `RIJK` or `RIK` context it computes the exchange scratch of 
 (`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
 `memory_limit_bytes`.
 
+For `RIJ` and `RIK` with `nworkers > 1` it then runs the checks the `JKWorkspace` would fail (its
+buffers against `memory_limit_bytes`, `nworkers` against the default pool's threads, and the threads
+its workers need, counting the `nworkers − 1` that a direct context keeps), with the workspace's
+messages, before the context opens anything. So no throw follows the opening of a pool, except a
+`JKWorkspace` whose workers do not start within their time limit (`ErrorException`).
+
 Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`; a `DimensionMismatch` when `S`
 or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry that is not finite in `T`; the
-scratch error above, all before anything is built; and the errors of `RIContext` and
-`JKWorkspace`. The object that may hold a worker pool after its constructor returns is built last.
+scratch error and the workspace's errors above, all before anything is built; and the errors of
+`RIContext`.
 """
 function fock_builder(
         m::HartreeFock{<:RIJ}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
@@ -245,8 +251,9 @@ function fock_builder(
     Hm = _builder_H(T, n, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
     Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
+    _check_ri_workspace(bs, m.jk.aux, nworkers, memory_limit_bytes)
     ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers, boys)
-    # The workspace opens a worker pool when `nworkers > 1`; it is built last.
+    # The workspace opens a worker pool when `nworkers > 1`; its checks have run, and it is built last.
     ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
@@ -268,8 +275,9 @@ function fock_builder(
         boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
     Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
+    _check_ri_workspace(bs, m.jk.aux, nworkers, memory_limit_bytes)
     ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
-    # The workspace opens a worker pool when `nworkers > 1`; it is built last.
+    # The workspace opens a worker pool when `nworkers > 1`; its checks have run, and it is built last.
     ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
@@ -284,8 +292,7 @@ function _ri_k_buffers(
     max_occupied >= 0 || throw(ArgumentError(@msg("scf: fock_builder needs max_occupied ≥ 0, got $(max_occupied)")))
     n, naux = bs.nao, aux.nao
     Hm = _builder_H(T, n, S, H)
-    np = n * (n + 1) ÷ 2
-    in_core = widemul(widemul(np, naux), sizeof(T)) <= memory_limit_bytes
+    in_core = _ri_in_core(bs, aux, memory_limit_bytes)
     b = (n * naux * max_occupied + n * naux + n * max_occupied + n * n) * sizeof(T)
     in_core && (b += n * n * sizeof(T))
     b <= memory_limit_bytes || throw(
@@ -294,6 +301,21 @@ function _ri_k_buffers(
     P, J, K, Fb = _hf_buffers(Hm)
     Cs = (zeros(T, n, max_occupied), zeros(T, n, max_occupied))
     return Hm, P, J, K, Fb, zeros(T, n, n), Cs
+end
+
+# Whether the `RIContext` of `bs` and `aux` is in core: its packed three-center tensor fits
+# `memory_limit_bytes`, as the context decides it.
+function _ri_in_core(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int) where {T}
+    np = bs.nao * (bs.nao + 1) ÷ 2
+    return widemul(widemul(np, aux.nao), sizeof(T)) <= memory_limit_bytes
+end
+
+# The checks of the `JKWorkspace` an RIJ or RIK builder builds on its context's engine, run before
+# the context: a direct context with `nworkers > 1` keeps `nworkers − 1` threads while the workspace
+# starts its workers.
+function _check_ri_workspace(bs::BasisSet, aux::BasisSet, nworkers::Int, memory_limit_bytes::Int)
+    held = _ri_in_core(bs, aux, memory_limit_bytes) ? 0 : nworkers - 1
+    return _check_jk_workspace(bs, nworkers, memory_limit_bytes; held)
 end
 
 """
@@ -358,9 +380,10 @@ Throws an `ArgumentError` for other than one or two densities, or when `Base.mig
 memory with the builder's buffer of the other density; a `DimensionMismatch` when an `F` or `P`
 is not `nao × nao`; and a `NumericalError` when a density has an entry that is not finite in `T`.
 The RI-K builders also throw an `ArgumentError` when a `C[σ]` has other than `nao` rows and one
-column per entry of `occ[σ]`, when `C[σ]` shares memory with the builder's matrices, or when more
-orbitals are occupied than `Cs` has columns; and a `NumericalError` when an occupation or an entry
-of `C[σ]` is not finite in `T`. Nothing is written to `F` when it throws.
+column per entry of `occ[σ]`, when `C[σ]` shares memory with the builder's matrices, when an
+occupation is outside `[0, g]`, or when more orbitals are occupied than `Cs` has columns; and a
+`NumericalError` when an occupation or an entry of `C[σ]` is not finite in `T`. These checks run
+before any J or K is formed. Nothing is written to `F` when it throws.
 """
 function fock!(
         F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
@@ -379,7 +402,7 @@ function fock!(
         # be overwritten before it is read.
         Base.mightalias(P[σ], b.P[3 - σ]) &&
             throw(ArgumentError("scf: fock! needs a density that shares no memory with the builder's other density buffer"))
-        _check_orbitals(b, C[σ], occ[σ])
+        _check_orbitals(b, C[σ], occ[σ], _orbital_electrons(N))
     end
     N == 2 && Base.mightalias(F[1], F[N]) &&
         throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
@@ -481,31 +504,27 @@ function _scale_ri_exchange!(::Union{RIJK, RIK}, K::Matrix)
 end
 
 # `Cs` column by column: the orbitals of `C` with positive occupation, each scaled by `√(occ / g)`,
-# then zeros. `_check_orbitals` has checked the sizes and the count of occupied orbitals.
+# then zeros. `_check_orbitals` has checked the sizes, the values and the count of occupied orbitals.
 function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
     fill!(Cs, zero(T))
-    finite = true
     col = 0
     for (j, k) in zip(axes(C, 2), eachindex(occ))
         o = T(occ[k])
-        finite &= isfinite(o)
         o > 0 || continue
         col += 1
         s = sqrt(o / T(g))
         for (μ, i) in zip(axes(Cs, 1), axes(C, 1))
-            y = T(C[i, j])
-            finite &= isfinite(y)
-            Cs[μ, col] = y * s
+            Cs[μ, col] = T(C[i, j]) * s
         end
     end
-    finite || throw(NumericalError("fock! needs finite orbitals and occupations"))
     return nothing
 end
 
 # The orbitals and occupations an RI-K builder reads; the other builders read none.
-_check_orbitals(::HFBuilder, C::AbstractMatrix, occ::AbstractVector) = nothing
-_check_orbitals(b::RIBuilder{T, <:RIJ}, C::AbstractMatrix, occ::AbstractVector) where {T} = nothing
-function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix, occ::AbstractVector) where {T}
+# `g` is the electron count of a full orbital.
+_check_orbitals(::HFBuilder, C::AbstractMatrix, occ::AbstractVector, g::Int) = nothing
+_check_orbitals(b::RIBuilder{T, <:RIJ}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T} = nothing
+function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
     n, m = size(b.Cs[1])
     (size(C, 1) == n && size(C, 2) == length(occ)) || throw(
         ArgumentError(
@@ -513,9 +532,17 @@ function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix,
         )
     )
     _shares_memory(C, b) && throw(ArgumentError("scf: fock! needs orbitals that share no memory with the builder"))
+    finite = true
+    for x in C
+        finite &= isfinite(T(x))
+    end
+    finite || throw(NumericalError("fock! needs finite orbitals and occupations"))
     nocc = 0
     for x in occ
-        nocc += T(x) > 0
+        o = T(x)
+        isfinite(o) || throw(NumericalError("fock! needs finite orbitals and occupations"))
+        zero(T) <= o <= g || throw(ArgumentError(@msg("scf: fock! needs occupations in [0, $(g)], got $(Float64(o))")))
+        nocc += o > 0
     end
     nocc <= m || throw(ArgumentError(@msg("scf: fock! has $(nocc) occupied orbitals, above max_occupied = $(m) of the builder")))
     return nothing

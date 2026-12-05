@@ -167,11 +167,12 @@ const _START_SECONDS = 30
 const _HELD_THREADS = Threads.Atomic{Int}(0)
 
 # Throws unless `nw` more workers each find a thread: every thread of the default pool, less the
-# calling one when it is in that pool, less those that other pools' workers keep.
-function _check_threads(nw::Int)
+# calling one when it is in that pool, less those that other pools' workers keep, counted with `extra`
+# more for a pool the caller opens first.
+function _check_threads(nw::Int; extra::Int = 0)
     Sys.iswindows() && throw(ArgumentError("integrals: ChunkWorkers needs POSIX threads, which Windows does not provide"))
     caller = Threads.threadpool() === :default ? 1 : 0
-    held = _HELD_THREADS[]
+    held = _HELD_THREADS[] + extra
     free = Threads.nthreads(:default) - caller - held
     nw <= free || throw(
         ArgumentError(
