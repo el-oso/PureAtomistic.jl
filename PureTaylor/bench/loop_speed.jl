@@ -23,9 +23,10 @@
 #
 # Method, as in ab_speed.jl: each arm runs in its own child process with one thread; a round runs
 # one child per arm, the arm order rotating by one from round to round. A child times its first call
-# of each cell (compilation and one evaluation), warms up, and takes Chairmarks samples for
-# SECONDS per cell; the time of a cell in a round is the median of the samples (seconds per
-# evaluation). A speed-up is reference time / arm time per round (above 1: the arm is faster), and
+# of each cell (compilation and one evaluation), warms up, estimates the time of one evaluation,
+# and takes SAMPLES Chairmarks samples of a fixed number of evaluations each, chosen so that a
+# sample lasts about SAMPLE_SECONDS; the time of a cell in a round is the median of the samples
+# (seconds per evaluation). A speed-up is reference time / arm time per round (above 1: the arm is faster), and
 # the reported speed-up is the median over the rounds, with its minimum and maximum. Rounds are not
 # discarded; each child records a fixed scalar calibration loop before and after its cells, and
 # each round the 1-minute load average, so that a busy machine shows in the record. The values of
@@ -34,7 +35,7 @@
 # from "ts" over the entries.
 #
 #   PURETAYLOR_LOOP_ROUNDS  rounds (default 5)
-#   PURETAYLOR_LOOP_SECONDS Chairmarks seconds per cell (default 0.3)
+#   PURETAYLOR_LOOP_SAMPLES samples per cell (default 101)
 #   PURETAYLOR_LOOP_SIZES   "all" (default), "high" or "low": the sizes above or at or below the
 #                           unroll limit only
 #   PURETAYLOR_LOOP_OUT     JSON output path (default: a new file under the system temp directory,
@@ -42,7 +43,8 @@
 using Chairmarks, JSON, Printf, Statistics
 
 const MODE = get(ENV, "PURETAYLOR_LOOP_MODE", "taylor")
-const SECONDS = parse(Float64, get(ENV, "PURETAYLOR_LOOP_SECONDS", "0.3"))
+const SAMPLES = parse(Int, get(ENV, "PURETAYLOR_LOOP_SAMPLES", "101"))
+const SAMPLE_SECONDS = 1.0e-3
 const SIZES = get(ENV, "PURETAYLOR_LOOP_SIZES", "all")
 const HIGH = SIZES == "low" ? () : ((3, 8), (3, 9), (3, 10), (5, 5), (5, 6), (5, 7), (5, 8), (5, 9), (5, 10))
 const LOW = SIZES == "high" ? () : ((2, 10), (3, 6), (3, 7), (5, 2), (5, 3), (5, 4))
@@ -126,7 +128,9 @@ function time_cell(args, f::F) where {F}
     t0 = time_ns()
     r = f(args)
     first_call_s = (time_ns() - t0) / 1.0e9
-    b = @be args f seconds = SECONDS
+    estimate = median([s.time for s in (@be args f seconds = 0.05).samples])
+    evals = clamp(round(Int, SAMPLE_SECONDS / estimate), 1, 1_000_000)
+    b = @be args f evals = evals samples = SAMPLES seconds = 1000
     samples_s = [s.time for s in b.samples]
     return r, (; median_s = median(samples_s), first_call_s, evals = Int(first(b.samples).evals), samples_s)
 end
@@ -183,7 +187,7 @@ end
 
 function run_child(arm, project, values_wanted)
     cmd = `$(Base.julia_cmd()) -t 1 --startup-file=no --project=$project $(@__FILE__) --child $arm $(values_wanted ? "values" : "")`
-    env = ("PURETAYLOR_LOOP_MODE" => MODE, "PURETAYLOR_LOOP_SECONDS" => string(SECONDS), "PURETAYLOR_LOOP_SIZES" => SIZES)
+    env = ("PURETAYLOR_LOOP_MODE" => MODE, "PURETAYLOR_LOOP_SAMPLES" => string(SAMPLES), "PURETAYLOR_LOOP_SIZES" => SIZES)
     for line in split(read(addenv(cmd, env...), String), '\n')
         startswith(line, "RESULT\t") || continue
         r = JSON.parse(line[8:end])
@@ -250,7 +254,7 @@ function driver_main()
         julia_version = string(VERSION), chairmarks_version = string(pkgversion(Chairmarks)),
         commit, reference_commit = get(ENV, "PURETAYLOR_LOOP_REF_COMMIT", "unrecorded"),
         taylorseries = MODE == "xc" ? nothing : "TaylorSeries in the ts project (see its manifest)",
-        threads = 1, seconds_per_cell = SECONDS,
+        threads = 1, samples_per_cell = SAMPLES, sample_seconds = SAMPLE_SECONDS,
         speedup = "reference time / new time per round, each the median of the child's samples; above 1 means new is faster",
         order = "one child process per arm; the arm order rotates by one from round to round",
         maxreldiff = "largest |new - ref| / max(|ref|, eps·max|ref|) over the entries of the cell's values, recorded in round 1",
