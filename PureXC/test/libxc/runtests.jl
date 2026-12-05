@@ -69,6 +69,16 @@ const SPINS = (:restricted, :polarized)
 const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)),)
 const SAMPLE_STRIDE = 8
 
+# The known differences and routed entries of the sample rows per platform, functional and spin
+# case: (count of known differences, Libxc's largest relative error against `spec_big` over them,
+# count of entries routed to `spec_big`), measured. A platform without a measured row is a
+# KeyError.
+const SAMPLE_KNOWN = Dict(
+    (:Darwin, :aarch64) => Dict(
+        ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
+    ),
+)
+
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).
 const ONLY = split(get(ENV, "PUREXC_LIBXC_ONLY", join([first.(FUNCTIONALS); first.(SAMPLES)], ",")), ','; keepempty = false)
@@ -834,8 +844,9 @@ for (name, build, ids) in RUN_SAMPLES, spin in SPINS
     names = collect(keys(xc_derivatives(f, Val(2), first(sample)...)))
     t = @elapsed compare_sample(name, f, build(BigFloat), ids, spin, sample, names, known)
     KNOWN_POINTS[(name, spin)] = known
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), sample = length(sample), known = length(known))
-    @printf("%-13s %-10s grid %6d above %6d sample %6d known %4d  %.1f s\n", name, spin, length(pts), length(above), length(sample), length(known), t)
+    routed = haskey(RESULTS, (name, spin, :routed_count)) ? Int(RESULTS[(name, spin, :routed_count)].value) : 0
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), sample = length(sample), known = length(known), routed)
+    @printf("%-13s %-10s grid %6d above %6d sample %6d known %4d routed %6d  %.1f s\n", name, spin, length(pts), length(above), length(sample), length(known), routed, t)
     flush(stdout)
 end
 
@@ -896,15 +907,20 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             end
         end
     end
-    # The sample rows: (A) against the weighted Libxc components, and the known differences and
-    # routed entries against spec_big, (a) FLOOR. Their counts are printed above, not gated: Libxc_jll
-    # builds differ in which near-polarized points of lyp_c exceed FLOOR (`LYP_C_KNOWN`).
+    # The sample rows: (A) against the weighted Libxc components; the count of known differences,
+    # Libxc's largest error over them and the count of routed entries, measured per platform
+    # (`SAMPLE_KNOWN`); PureXC against spec_big at the known differences and routed entries, (a)
+    # FLOOR.
     for (name, _, _) in RUN_SAMPLES, spin in SPINS
         @testset "$name $spin (sample)" begin
             v(item) = value(name, spin, item)
+            n, e, r = SAMPLE_KNOWN[(Sys.KERNEL, Sys.ARCH)][(name, spin)]
             @test v(:rejected) == 0
             @test v(:libxc) <= 1
+            @test length(KNOWN_POINTS[(name, spin)]) == n
+            @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
             @test v(:known_jl) <= FLOOR
+            @test v(:routed_count) == r
             @test v(:routed_jl) <= FLOOR
         end
     end
