@@ -8,7 +8,7 @@
             using PureXC
             for T in (Float64, Float32), (name, build) in (
                         (:LX, lda_x), (:PW, lda_c_pw), (:PM, lda_c_pw_mod), (:VW, lda_c_vwn), (:VR, lda_c_vwn_rpa), (:BX, pbe_x), (:BC, pbe_c),
-                        (:B8, b88_x), (:LY, lyp_c), (:PB, pbe), (:BL, b3lyp),
+                        (:B8, b88_x), (:LY, lyp_c), (:PB, pbe), (:BL, b3lyp), (:B2, b2plyp),
                     )
                 s = T === Float64 ? "64" : "32"
                 f = build(T)
@@ -35,6 +35,7 @@
         energy_density(LY64, Float64, Float64), energy_density(LY64, NTuple{2, Float64}, NTuple{3, Float64}),
         energy_density(PB64, Float64, Float64), energy_density(PB64, NTuple{2, Float64}, NTuple{3, Float64}),
         energy_density(BL64, Float64, Float64), energy_density(BL64, NTuple{2, Float64}, NTuple{3, Float64}),
+        energy_density(B264, Float64, Float64), energy_density(B264, NTuple{2, Float64}, NTuple{3, Float64}),
         energy_density(LX32, Float32), energy_density(LX32, NTuple{2, Float32}),
         energy_density(PW32, Float32), energy_density(PW32, NTuple{2, Float32}),
         energy_density(PM32, Float32), energy_density(PM32, NTuple{2, Float32}),
@@ -46,6 +47,7 @@
         energy_density(LY32, Float32, Float32), energy_density(LY32, NTuple{2, Float32}, NTuple{3, Float32}),
         energy_density(PB32, Float32, Float32), energy_density(PB32, NTuple{2, Float32}, NTuple{3, Float32}),
         energy_density(BL32, Float32, Float32), energy_density(BL32, NTuple{2, Float32}, NTuple{3, Float32}),
+        energy_density(B232, Float32, Float32), energy_density(B232, NTuple{2, Float32}, NTuple{3, Float32}),
         xc_derivatives(LX64, Val{2}, Float64), xc_derivatives(LX64, Val{2}, NTuple{2, Float64}),
         xc_derivatives(PW64, Val{2}, Float64), xc_derivatives(PW64, Val{2}, NTuple{2, Float64}),
         xc_derivatives(PM64, Val{2}, Float64), xc_derivatives(PM64, Val{2}, NTuple{2, Float64}),
@@ -57,6 +59,7 @@
         xc_derivatives(LY64, Val{2}, Float64, Float64), xc_derivatives(LY64, Val{2}, NTuple{2, Float64}, NTuple{3, Float64}),
         xc_derivatives(PB64, Val{2}, Float64, Float64), xc_derivatives(PB64, Val{2}, NTuple{2, Float64}, NTuple{3, Float64}),
         xc_derivatives(BL64, Val{2}, Float64, Float64), xc_derivatives(BL64, Val{2}, NTuple{2, Float64}, NTuple{3, Float64}),
+        xc_derivatives(B264, Val{2}, Float64, Float64), xc_derivatives(B264, Val{2}, NTuple{2, Float64}, NTuple{3, Float64}),
         xc_derivatives(LX32, Val{2}, Float32), xc_derivatives(LX32, Val{2}, NTuple{2, Float32}),
         xc_derivatives(PW32, Val{2}, Float32), xc_derivatives(PW32, Val{2}, NTuple{2, Float32}),
         xc_derivatives(PM32, Val{2}, Float32), xc_derivatives(PM32, Val{2}, NTuple{2, Float32}),
@@ -68,6 +71,7 @@
         xc_derivatives(LY32, Val{2}, Float32, Float32), xc_derivatives(LY32, Val{2}, NTuple{2, Float32}, NTuple{3, Float32}),
         xc_derivatives(PB32, Val{2}, Float32, Float32), xc_derivatives(PB32, Val{2}, NTuple{2, Float32}, NTuple{3, Float32}),
         xc_derivatives(BL32, Val{2}, Float32, Float32), xc_derivatives(BL32, Val{2}, NTuple{2, Float32}, NTuple{3, Float32}),
+        xc_derivatives(B232, Val{2}, Float32, Float32), xc_derivatives(B232, Val{2}, NTuple{2, Float32}, NTuple{3, Float32}),
         xc_evaluate!(LXOR64, LX64, Val{2}, V64), xc_evaluate!(LXOP64, LX64, Val{2}, M64),
         xc_evaluate!(PWOR64, PW64, Val{2}, V64), xc_evaluate!(PWOP64, PW64, Val{2}, M64),
         xc_evaluate!(PMOR64, PM64, Val{2}, V64), xc_evaluate!(PMOP64, PM64, Val{2}, M64),
@@ -79,6 +83,7 @@
         xc_evaluate!(LYOR64, LY64, Val{2}, V64, V64), xc_evaluate!(LYOP64, LY64, Val{2}, M64, M64),
         xc_evaluate!(PBOR64, PB64, Val{2}, V64, V64), xc_evaluate!(PBOP64, PB64, Val{2}, M64, M64),
         xc_evaluate!(BLOR64, BL64, Val{2}, V64, V64), xc_evaluate!(BLOP64, BL64, Val{2}, M64, M64),
+        xc_evaluate!(B2OR64, B264, Val{2}, V64, V64), xc_evaluate!(B2OP64, B264, Val{2}, M64, M64),
         xc_evaluate!(LXOR32, LX32, Val{2}, V32), xc_evaluate!(LXOP32, LX32, Val{2}, M32),
         xc_evaluate!(PWOR32, PW32, Val{2}, V32), xc_evaluate!(PWOP32, PW32, Val{2}, M32),
         xc_evaluate!(PMOR32, PM32, Val{2}, V32), xc_evaluate!(PMOP32, PM32, Val{2}, M32),
@@ -90,5 +95,6 @@
         xc_evaluate!(LYOR32, LY32, Val{2}, V32, V32), xc_evaluate!(LYOP32, LY32, Val{2}, M32, M32),
         xc_evaluate!(PBOR32, PB32, Val{2}, V32, V32), xc_evaluate!(PBOP32, PB32, Val{2}, M32, M32),
         xc_evaluate!(BLOR32, BL32, Val{2}, V32, V32), xc_evaluate!(BLOP32, BL32, Val{2}, M32, M32),
+        xc_evaluate!(B2OR32, B232, Val{2}, V32, V32), xc_evaluate!(B2OP32, B232, Val{2}, M32, M32),
     )
 end

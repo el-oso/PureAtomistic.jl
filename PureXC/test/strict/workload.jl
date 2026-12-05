@@ -7,7 +7,7 @@ using TypeContracts: TypeContracts, interface_trait
 
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
-    lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T),
+    lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), pbe(T), b3lyp(T), b2plyp(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
@@ -68,6 +68,9 @@ function run_workload()
         PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
         XC(((1, pbe_x(T)), (1, pbe_c(T))))
         exx_fraction(b3lyp(T))
+        pt2_fractions(b2plyp(T))
+        pt2_fractions(lda_x(T))
+        pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
         # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
         # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
         nested = XC(((1, pbe(T)), (1, pbe_x(T))))
@@ -115,6 +118,13 @@ function run_workload()
     energy_density(hb, 0.3, 0.02)
     energy_density(hb, (0.3, 0.1), (0.02, 0.005, 0.01))
     exx_fraction(hb)
+    # B2PLYP with a series variable as its exact-exchange fraction ax and as its PT2 fraction c.
+    for h in (b2plyp(Float64; ax = w), b2plyp(Float64; c = w))
+        energy_density(h, 0.3, 0.02)
+        energy_density(h, (0.3, 0.1), (0.02, 0.005, 0.01))
+        exx_fraction(h)
+        pt2_fractions(h)
+    end
     return nothing
 end
 

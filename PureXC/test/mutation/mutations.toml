@@ -9,7 +9,7 @@
 "../PureTaylor/src/arith.jl" = ["array_tests.jl"]
 "../PureTaylor/src/loops.jl" = ["array_tests.jl"]
 "src/array.jl" = ["array_tests.jl"]
-"src/composite.jl" = ["hybrid_tests.jl", "per_entry_tests.jl"]
+"src/composite.jl" = ["double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl"]
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
@@ -1353,6 +1353,68 @@ file = "src/composite.jl"
 find = 'exx_fraction(xc::XC) = xc.exx + _exx_terms(xc.terms)'
 replace = 'exx_fraction(xc::XC) = xc.exx'
 expect = "exact-exchange fraction"
+
+# B2PLYP: the weights 1 − a_x and 1 − c of (E2) of `specs/hyb/hyb_gga_xc_b2plyp.md`, and the PT2
+# fractions of an XC: its own `pt2` plus Σ wᵢ·pt2_fractions(fᵢ), in that order, the default (0, 0),
+# and `pt2` kept by the conversions.
+
+[[mutation]]
+name = "b2plyp-weight-b88"
+file = "src/composite.jl"
+find = "(1 - axs, b88_x(T))"
+replace = "(axs, b88_x(T))"
+expect = "b2plyp reference values|b2plyp is the weighted sum of its components|b2plyp fractions"
+
+[[mutation]]
+name = "b2plyp-weight-lyp"
+file = "src/composite.jl"
+find = "(1 - cs, lyp_c(T))"
+replace = "(1 - axs, lyp_c(T))"
+expect = "b2plyp reference values|b2plyp is the weighted sum of its components|b2plyp fractions"
+
+[[mutation]]
+name = "xc-pt2-of-terms"
+file = "src/composite.jl"
+find = "return (xc.pt2[1] + s[1], xc.pt2[2] + s[2])"
+replace = "return xc.pt2"
+expect = "b2plyp fractions"
+
+[[mutation]]
+name = "xc-pt2-terms-order"
+file = "src/composite.jl"
+find = "s = _pt2_terms(xc.terms)"
+replace = "s = _pt2_terms(reverse(xc.terms))"
+expect = "b2plyp fractions"
+
+[[mutation]]
+name = "xc-pt2-own-first"
+file = "src/composite.jl"
+find = "return (xc.pt2[1] + s[1], xc.pt2[2] + s[2])"
+replace = "return (foldl((a, t) -> a + t[1] * pt2_fractions(t[2])[1], xc.terms; init = xc.pt2[1]), xc.pt2[2] + s[2])"
+expect = "b2plyp fractions"
+
+[[mutation]]
+name = "xc-pt2-default"
+file = "src/composite.jl"
+find = "pt2::NTuple{2, Real} = (0, 0)"
+replace = "pt2::NTuple{2, Real} = (0, 0.1)"
+expect = "b2plyp fractions"
+
+[[mutation]]
+name = "xc-pt2-widened"
+file = "src/composite.jl"
+find = "_widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)"
+replace = "_widened(t[2], S)), xc.terms); exx = xc.exx)"
+expect = "b2plyp number type"
+
+# The measured `_float32_max_order` of an XC of b88_x and lyp_c.
+
+[[mutation]]
+name = "b2plyp-float32-order"
+file = "src/composite.jl"
+find = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
+replace = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 2"
+expect = "b2plyp\\(Float32\\) stays Float32"
 
 # The σ fields of an LDA term in a GGA-family XC are exact zeros.
 
