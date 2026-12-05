@@ -182,31 +182,168 @@ function Base.close(b::HFBuilder)
 end
 
 """
+    RIBuilder{T<:AbstractFloat,R,C,W} <: AbstractFockBuilder{T}
+
+The Hartree–Fock builder on density-fitted J and K: the path `path` (an [`RIJ`](@ref),
+[`RIJK`](@ref) or [`RIK`](@ref)), its `RIContext` `ctx`, the `JKWorkspace` `jk` on `ctx.eng` of the
+exact half (exact K for `RIJ`, exact J for `RIK`; `nothing` for `RIJK`), the core Hamiltonian `H`
+and, for each of up to two densities, the buffers of the density `P`, its J and K and its Fock
+matrix `F`, all `Matrix{T}` of size `nao × nao`; the summed density `Ptot` of two densities; and
+per density the occupied-orbital buffer `Cs` (`nao × max_occupied`, `nao × 0` for `RIJ`) passed to
+`ri_exchange!`. [`fock_builder`](@ref) makes one and `close` stops the pools it owns.
+"""
+struct RIBuilder{T <: AbstractFloat, R <: AbstractJKPath, C <: RIContext{T}, W} <: AbstractFockBuilder{T}
+    path::R
+    ctx::C
+    jk::W
+    H::Matrix{T}
+    P::NTuple{2, Matrix{T}}
+    J::NTuple{2, Matrix{T}}
+    K::NTuple{2, Matrix{T}}
+    F::NTuple{2, Matrix{T}}
+    Ptot::Matrix{T}
+    Cs::NTuple{2, Matrix{T}}
+    RIBuilder{T, R, C, W}(path, ctx, jk, H, P, J, K, F, Ptot, Cs) where {T, R, C, W} =
+        new{T, R, C, W}(path, ctx, jk, H, P, J, K, F, Ptot, Cs)
+end
+
+"""
+    fock_builder(m::HartreeFock{<:RIJ}, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int,
+                 memory_limit_bytes::Int, boys = boys!, boys_eri = boys) -> RIBuilder{T}
+    fock_builder(m::HartreeFock{<:RIJK}, ref, bs, mol, S, H; nworkers, memory_limit_bytes,
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> RIBuilder{T}
+    fock_builder(m::HartreeFock{<:RIK}, ref, bs, mol, S, H; nworkers, memory_limit_bytes,
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> RIBuilder{T}
+
+The density-fitted Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a
+`Matrix{T}` through its axes) on the auxiliary basis set of the path. It builds
+`RIContext(bs, aux; memory_limit_bytes, max_occupied, nworkers, boys)`, with `max_occupied = 0` for
+`RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `nworkers` workers
+and `memory_limit_bytes` on the context's engine, for the exact K (`exchange!`) and the exact J
+(`coulomb!`). `boys` is the Boys function of the context's engine, so of the three-center, two-center
+and exact four-center integrals alike; `boys_eri` is not read. The builder holds scratch for two
+densities whatever `ref`, and `Cs` of `nao × max_occupied` per density.
+
+Before building the `RIJK` or `RIK` context it computes the exchange scratch of the `RIContext`,
+`b = (nao · naux · max_occupied + nao · naux + nao · max_occupied + nao²) · sizeof(T)` bytes, plus
+`nao² · sizeof(T)` when the context will be in core (`npairs · naux · sizeof(T) ≤ memory_limit_bytes`,
+`npairs = nao(nao + 1)/2`), and throws an `ArgumentError`
+(`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
+`memory_limit_bytes`.
+
+Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`; a `DimensionMismatch` when `S`
+or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry that is not finite in `T`; the
+scratch error above, all before anything is built; and the errors of `RIContext` and
+`JKWorkspace`. The object that may hold a worker pool after its constructor returns is built last.
+"""
+function fock_builder(
+        m::HartreeFock{<:RIJ}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
+        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
+    ) where {T <: AbstractFloat, F, G}
+    _check_nworkers(nworkers)
+    n = bs.nao
+    Hm = _builder_H(T, n, S, H)
+    P, J, K, Fb = _hf_buffers(Hm)
+    Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
+    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers, boys)
+    # The workspace opens a worker pool when `nworkers > 1`; it is built last.
+    ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
+    return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
+end
+
+function fock_builder(
+        m::HartreeFock{<:RIJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
+        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
+        boys_eri::G = boys,
+    ) where {T <: AbstractFloat, F, G}
+    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
+    # The context keeps a worker pool when it is direct with `nworkers > 1`; it is built last.
+    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
+    return RIBuilder{T, typeof(m.jk), typeof(ctx), Nothing}(m.jk, ctx, nothing, Hm, P, J, K, Fb, Ptot, Cs)
+end
+
+function fock_builder(
+        m::HartreeFock{<:RIK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
+        H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
+        boys_eri::G = boys,
+    ) where {T <: AbstractFloat, F, G}
+    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
+    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
+    # The workspace opens a worker pool when `nworkers > 1`; it is built last.
+    ws = JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
+    return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
+end
+
+# The checks and buffers of an RI-K builder, before its context: the worker count, `max_occupied`,
+# `S` and `H`, and the exchange scratch against `memory_limit_bytes`.
+function _ri_k_buffers(
+        ::Type{T}, bs::BasisSet{T}, aux::BasisSet, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int,
+        memory_limit_bytes::Int, max_occupied::Int,
+    ) where {T}
+    _check_nworkers(nworkers)
+    max_occupied >= 0 || throw(ArgumentError(@msg("scf: fock_builder needs max_occupied ≥ 0, got $(max_occupied)")))
+    n, naux = bs.nao, aux.nao
+    Hm = _builder_H(T, n, S, H)
+    np = n * (n + 1) ÷ 2
+    in_core = widemul(widemul(np, naux), sizeof(T)) <= memory_limit_bytes
+    b = (n * naux * max_occupied + n * naux + n * max_occupied + n * n) * sizeof(T)
+    in_core && (b += n * n * sizeof(T))
+    b <= memory_limit_bytes || throw(
+        ArgumentError(@msg("scf: RI exchange scratch needs $(b) bytes, above memory_limit_bytes = $(memory_limit_bytes)"))
+    )
+    P, J, K, Fb = _hf_buffers(Hm)
+    Cs = (zeros(T, n, max_occupied), zeros(T, n, max_occupied))
+    return Hm, P, J, K, Fb, zeros(T, n, n), Cs
+end
+
+"""
+    close(b::RIBuilder) -> nothing
+
+Stops the worker pools of the builder's `JKWorkspace` and `RIContext` (nothing to stop for serial
+or in-core ones). Throws as `close(::JKWorkspace)` and `close(::RIContext)` do.
+"""
+function Base.close(b::RIBuilder)
+    b.jk isa JKWorkspace && close(b.jk)
+    close(b.ctx)
+    return nothing
+end
+
+"""
     exact_exchange(b::AbstractFockBuilder{T}) -> T
 
 The fraction `a_x` of exact exchange in the builder's Fock matrix: `one(T)` for Hartree–Fock.
 """
-exact_exchange(::HFBuilder{T}) where {T} = one(T)
+exact_exchange(::Union{HFBuilder{T}, RIBuilder{T}}) where {T} = one(T)
 
 """
-    on_iteration!(b::HFBuilder, F, S, iter::Int) -> nothing
+    on_iteration!(b::Union{HFBuilder,RIBuilder}, F, S, iter::Int) -> nothing
 
-The builder's hook after each iteration; the Hartree–Fock builder does nothing.
+The builder's hook after each iteration; the Hartree–Fock builders do nothing.
 """
-on_iteration!(::HFBuilder, F, S, iter::Int) = nothing
+on_iteration!(::Union{HFBuilder, RIBuilder}, F, S, iter::Int) = nothing
 
 """
-    fock!(F::NTuple{N,AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N,AbstractMatrix},
+    fock!(F::NTuple{N,AbstractMatrix}, b::Union{HFBuilder{T},RIBuilder{T}}, P::NTuple{N,AbstractMatrix},
           C::NTuple{N,AbstractMatrix}, occ::NTuple{N,AbstractVector}) -> EnergyComponents{T}
 
 The Fock matrices of the densities `P` into `F` and the two-electron energy terms, for `N = 1`
 (a restricted reference, `P` the total density) or `N = 2` (unrestricted, `P = (P_α, P_β)`). The
-densities are copied into the builder's buffers through their axes and converted to `T`; J and K
-come from one `jk!` call on the builder's store, which reads the lower triangles. With
-`a_x = exact_exchange(b)`, on `i ≥ j`:
+densities are copied into the builder's buffers through their axes and converted to `T`. J and K:
+
+- `HFBuilder`: one `jk!` call on the builder's store, which reads the lower triangles; for `N = 2`
+  `J[i, j] = J_α[i, j] + J_β[i, j]`.
+- `RIBuilder`: J by `ri_coulomb!` (`RIJ`, `RIJK`) or `coulomb!` (`RIK`) of the density, for `N = 2`
+  of `P_α + P_β`; K by `exchange!` of each density (`RIJ`) or by `ri_exchange!` (`RIJK`, `RIK`) of
+  the orbital buffer `Cs[σ]`, whose column `i` is the `i`-th orbital `C_k` of positive occupation,
+  scaled by `√(occ_k / g)` (`g = 2` for `N = 1`, 1 for `N = 2`), and whose other columns are zero.
+  The whole buffer is passed; a zero column adds exactly 0 to K. For `N = 1` K is twice that of
+  `ri_exchange!`, which is the exchange of `Cs Csᵀ = P/2`. `C[σ]` and `occ[σ]` are read through their
+  axes, the `k`-th column of `C[σ]` with the `k`-th entry of `occ[σ]`.
+
+With `a_x = exact_exchange(b)`, on `i ≥ j`:
 
 - `N = 1`: `F[i, j] = (H[i, j] + J[i, j]) − (a_x/2) K[i, j]`;
-- `N = 2`: `F_σ[i, j] = (H[i, j] + J[i, j]) − a_x K_σ[i, j]` with `J[i, j] = J_α[i, j] + J_β[i, j]`;
+- `N = 2`: `F_σ[i, j] = (H[i, j] + J[i, j]) − a_x K_σ[i, j]`;
 
 and the upper triangle is the mirror of the lower one, so each `F` is exactly symmetric; it is
 written through its axes. With `tr(P, M) = Σ_j Σ_{i≥j} w_ij P[i, j] M[i, j]` (`w = 1` on the
@@ -214,17 +351,20 @@ diagonal, 2 off it, summed column by column with `i` ascending), the energy term
 `coulomb = tr(P, J)/2` and `exchange = −(a_x/4) tr(P, K)`; for `N = 2`,
 `coulomb = (tr(P_α, J) + tr(P_β, J))/2` and `exchange = −(a_x/2)(tr(P_α, K_α) + tr(P_β, K_β))`.
 Every other field is zero; the caller adds the one-electron, entropy and nuclear terms. `C` and
-`occ` are not read by the Hartree–Fock builder. Allocates nothing.
+`occ` are read only by the RI-K builders. Allocates nothing.
 
 Throws an `ArgumentError` for other than one or two densities, or when `Base.mightalias` finds an
 `F` sharing memory with the builder's matrices or with the other `F`, or a density `P[σ]` sharing
 memory with the builder's buffer of the other density; a `DimensionMismatch` when an `F` or `P`
 is not `nao × nao`; and a `NumericalError` when a density has an entry that is not finite in `T`.
-Nothing is written when it throws.
+The RI-K builders also throw an `ArgumentError` when a `C[σ]` has other than `nao` rows and one
+column per entry of `occ[σ]`, when `C[σ]` shares memory with the builder's matrices, or when more
+orbitals are occupied than `Cs` has columns; and a `NumericalError` when an occupation or an entry
+of `C[σ]` is not finite in `T`. Nothing is written to `F` when it throws.
 """
 function fock!(
-        F::NTuple{N, AbstractMatrix}, b::HFBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
-        occ::NTuple{N, AbstractVector},
+        F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
+        C::NTuple{N, AbstractMatrix}, occ::NTuple{N, AbstractVector},
     ) where {N, T}
     1 <= N <= 2 || throw(ArgumentError(@msg("scf: fock! takes one or two densities, got $(N)")))
     n = size(b.H, 1)
@@ -239,6 +379,7 @@ function fock!(
         # be overwritten before it is read.
         Base.mightalias(P[σ], b.P[3 - σ]) &&
             throw(ArgumentError("scf: fock! needs a density that shares no memory with the builder's other density buffer"))
+        _check_orbitals(b, C[σ], occ[σ])
     end
     N == 2 && Base.mightalias(F[1], F[N]) &&
         throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
@@ -252,8 +393,7 @@ function fock!(
         end
     end
     finite || throw(NumericalError("fock! needs a finite density"))
-    Ps, Js, Ks = _leading(b.P, Val(N)), _leading(b.J, Val(N)), _leading(b.K, Val(N))
-    _jk!(Js, Ks, b.jk, Ps)
+    _two_electron!(b, Val(N), C, occ)
     ax = exact_exchange(b)
     H = b.H
     if N == 1
@@ -265,10 +405,7 @@ function fock!(
         end
     else
         Pα, Pβ = b.P[1], b.P[2]
-        J1, J2, Kα, Kβ, Fα, Fβ = b.J[1], b.J[2], b.K[1], b.K[2], b.F[1], b.F[2]
-        for j in 1:n, i in j:n
-            J1[i, j] = J1[i, j] + J2[i, j]
-        end
+        J1, Kα, Kβ, Fα, Fβ = b.J[1], b.K[1], b.K[2], b.F[1], b.F[2]
         coulomb = (_tr_lower(Pα, J1) + _tr_lower(Pβ, J1)) / 2
         exchange = -(ax / 2) * (_tr_lower(Pα, Kα) + _tr_lower(Pβ, Kβ))
         for j in 1:n, i in j:n
@@ -288,14 +425,111 @@ function fock!(
     return EnergyComponents{T}(z, coulomb, exchange, z, z, z, z, z, z, z)
 end
 
+# J of the densities in `b.J[1]` and each density's K in `b.K[σ]`, from the densities in `b.P`.
+function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple) where {N}
+    _jk!(_leading(b.J, Val(N)), _leading(b.K, Val(N)), b.jk, _leading(b.P, Val(N)))
+    if N == 2
+        J1, J2 = b.J[1], b.J[2]
+        n = size(J1, 1)
+        for j in 1:n, i in j:n
+            J1[i, j] = J1[i, j] + J2[i, j]
+        end
+    end
+    return nothing
+end
+
+function _two_electron!(b::RIBuilder, ::Val{N}, C::Tuple, occ::Tuple) where {N}
+    _coulomb!(b.J[1], b, _density_sum!(b, Val(N)))
+    g = N == 1 ? 2 : 1
+    for σ in 1:N
+        _exchange!(b.K[σ], b, b.P[σ], b.Cs[σ], C[σ], occ[σ], g)
+    end
+    if N == 1
+        # `ri_exchange!` gives the exchange of `Cs Csᵀ = P/2`.
+        _scale_ri_exchange!(b.path, b.K[1])
+    end
+    return nothing
+end
+
+# The density J is formed from: `b.P[1]`, or `P_α + P_β` in `b.Ptot`.
+_density_sum!(b::RIBuilder, ::Val{1}) = b.P[1]
+function _density_sum!(b::RIBuilder, ::Val{2})
+    Pt, Pα, Pβ = b.Ptot, b.P[1], b.P[2]
+    for k in eachindex(Pt, Pα, Pβ)
+        Pt[k] = Pα[k] + Pβ[k]
+    end
+    return Pt
+end
+
+_coulomb!(J::Matrix, b::RIBuilder{T, <:Union{RIJ, RIJK}}, P::Matrix) where {T} = ri_coulomb!(J, b.ctx, P)
+_coulomb!(J::Matrix, b::RIBuilder{T, <:RIK}, P::Matrix) where {T} = coulomb!(J, b.jk, b.jk.eng, P)
+
+_exchange!(K::Matrix, b::RIBuilder{T, <:RIJ}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T} =
+    exchange!(K, b.jk, b.jk.eng, P)
+function _exchange!(K::Matrix, b::RIBuilder{T, <:Union{RIJK, RIK}}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T}
+    _occupied_columns!(Cs, C, occ, g)
+    ri_exchange!(K, b.ctx, Cs)
+    return nothing
+end
+
+_scale_ri_exchange!(::RIJ, K::Matrix) = nothing
+function _scale_ri_exchange!(::Union{RIJK, RIK}, K::Matrix)
+    for k in eachindex(K)
+        K[k] = 2 * K[k]
+    end
+    return nothing
+end
+
+# `Cs` column by column: the orbitals of `C` with positive occupation, each scaled by `√(occ / g)`,
+# then zeros. `_check_orbitals` has checked the sizes and the count of occupied orbitals.
+function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
+    fill!(Cs, zero(T))
+    finite = true
+    col = 0
+    for (j, k) in zip(axes(C, 2), eachindex(occ))
+        o = T(occ[k])
+        finite &= isfinite(o)
+        o > 0 || continue
+        col += 1
+        s = sqrt(o / T(g))
+        for (μ, i) in zip(axes(Cs, 1), axes(C, 1))
+            y = T(C[i, j])
+            finite &= isfinite(y)
+            Cs[μ, col] = y * s
+        end
+    end
+    finite || throw(NumericalError("fock! needs finite orbitals and occupations"))
+    return nothing
+end
+
+# The orbitals and occupations an RI-K builder reads; the other builders read none.
+_check_orbitals(::HFBuilder, C::AbstractMatrix, occ::AbstractVector) = nothing
+_check_orbitals(b::RIBuilder{T, <:RIJ}, C::AbstractMatrix, occ::AbstractVector) where {T} = nothing
+function _check_orbitals(b::RIBuilder{T, <:Union{RIJK, RIK}}, C::AbstractMatrix, occ::AbstractVector) where {T}
+    n, m = size(b.Cs[1])
+    (size(C, 1) == n && size(C, 2) == length(occ)) || throw(
+        ArgumentError(
+            @msg("scf: fock! needs orbitals with $(n) rows and one column per occupation, got $(size(C, 1)) × $(size(C, 2)) and $(length(occ))")
+        )
+    )
+    _shares_memory(C, b) && throw(ArgumentError("scf: fock! needs orbitals that share no memory with the builder"))
+    nocc = 0
+    for x in occ
+        nocc += T(x) > 0
+    end
+    nocc <= m || throw(ArgumentError(@msg("scf: fock! has $(nocc) occupied orbitals, above max_occupied = $(m) of the builder")))
+    return nothing
+end
+
 # Whether `A` may share memory with a matrix of the builder.
-function _shares_memory(A::AbstractMatrix, b::HFBuilder)
+function _shares_memory(A::AbstractMatrix, b::Union{HFBuilder, RIBuilder})
     Base.mightalias(A, b.H) && return true
     for k in 1:2
         (Base.mightalias(A, b.P[k]) || Base.mightalias(A, b.J[k]) || Base.mightalias(A, b.K[k]) || Base.mightalias(A, b.F[k])) &&
             return true
     end
-    return false
+    b isa RIBuilder || return false
+    return Base.mightalias(A, b.Ptot) || Base.mightalias(A, b.Cs[1]) || Base.mightalias(A, b.Cs[2])
 end
 
 # The first `N` of the builder's two buffers.

@@ -45,7 +45,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
-    DirectJK, level_shift!
+    DirectJK, RIJ, RIJK, RIK, level_shift!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -54,7 +54,7 @@ const KERNELS = (
 )
 const RI_KERNELS = (
     "ri_2c", "ri_3c_sweep", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "ri_mo", "g_ri_j", "g_ri_k",
-    "scf_rij", "scf_rijk",
+    "scf_rij", "scf_rijk", "scf_rik",
 )
 
 # The SCF kernels of the harness. The step kernels work on each arm's own iterates (QuantumEngine's
@@ -75,9 +75,11 @@ const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
 # The SCF step kernels the QuantumEngine arm runs.
 const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift")
 
-# The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of their Fock builder: `--jk`
-# takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate runs the default.
-const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf")
+# The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of the Fock builder of
+# `scf_rhf` and `scf_uhf`: `--jk` takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate
+# runs the default. `scf_rij`, `scf_rijk` and `scf_rik` run `RIJ`, `RIJK` and `RIK` on `--aux`;
+# `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set).
+const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 const QE_SCF_JK = "packed"
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
@@ -473,19 +475,21 @@ function _arm(args)
             end
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
-            # `scf_dispatch`: the state, its Fock builder (the packed integrals included) and the run,
-            # at QuantumEngine's default criteria with `energy_tol` = the oracle's `scf_convergence`;
-            # `scf_rhf` a restricted reference at multiplicity 1, `scf_uhf` an unrestricted one at the
-            # given multiplicity. The check is the total energy, as the harness's.
+            # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
+            # included) and the run, at QuantumEngine's default criteria with `energy_tol` = the
+            # oracle's `scf_convergence`; `scf_uhf` an unrestricted reference at the given
+            # multiplicity, the others a restricted one at multiplicity 1. The check is the total
+            # energy, as the harness's.
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
-            kernel == "scf_rhf" && mult != 1 &&
+            kernel != "scf_uhf" && mult != 1 &&
                 throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
             ref = kernel == "scf_uhf" ? UnrestrictedReference() : RestrictedReference()
             smol = Molecule(mol.atoms; multiplicity = mult)
             jkname = getopt(args, "jk", QE_SCF_JK)
             jkname in ("packed", "direct") || throw(ArgumentError("bench: --jk takes packed or direct, got $jkname"))
-            method = HartreeFock(jkname == "packed" ? PackedJK() : DirectJK())
+            method = kernel == "scf_rij" ? HartreeFock(RIJ(aux)) : kernel == "scf_rijk" ? HartreeFock(RIJK(aux)) :
+                kernel == "scf_rik" ? HartreeFock(RIK(aux)) : HartreeFock(jkname == "packed" ? PackedJK() : DirectJK())
             opts = SCFOptions(energy_tol = conv)
             local r
             mn, md = time_calls(() -> (r = run_scf(ref, smol, bs, method; options = opts, S = g.S, H = g.H)), reps)
@@ -1088,10 +1092,12 @@ const GUARD_TOL = Dict("scf_rhf" => 1.0e-9, "scf_rij" => 1.0e-9, "scf_uhf" => 1.
 # of the timed run is guarded by the RI fitting error instead: its distance from an untimed
 # QuantumEngine exact-exchange run (`DirectJK`) on the same case at `energy_tol = 1e-10` must be
 # within the RI fitting bound of the auxiliary set. Each entry is the bound that the test item
-# "ri: rijk against exact exchange" asserts for that set; the dictionary is empty while the test
-# suite has no such item, and `drive` and `measure` throw before their first round for a row
-# without an entry.
-const RIJK_EXCHANGE_BOUND = Dict{String, Float64}()
+# "ri: rijk against exact exchange" asserts for that set, 20 times the measured |E_RIJK − E_exact|
+# at energy_tol 1e-10; `drive` and `measure` throw before their first round for a row without an
+# entry.
+const RIJK_EXCHANGE_BOUND = Dict{String, Float64}(
+    "def2-universal-jkfit" => 20 * 1.548545951e-5, "def2-svp-jkfit" => 20 * 5.345354529e-3,
+)
 
 const REFERENCES = joinpath(PROJECT_DIR, "test", "oracle", "references.toml")
 

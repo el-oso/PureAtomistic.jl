@@ -90,7 +90,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
    boys_eri)` from the options, which may open a worker pool; nothing after it can throw, so a
-   throw of the constructor never leaves a pool open.
+   throw of the constructor never leaves a pool open. An `RIJK` or `RIK` builder also takes
+   `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`.
 
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
@@ -132,15 +133,23 @@ function SCFState(
     FP, FPS = zeros(T, n, n), zeros(T, n, n)
     stab, history = Stabilizer{T}(), IterationRecord{T}[]
     # The builder may open a worker pool, so it comes after every allocation and check.
-    builder = fock_builder(
-        method, ref, bs, mol, Sm, Hm; nworkers = options.nworkers, memory_limit_bytes = options.memory_limit_bytes,
-        boys, boys_eri,
-    )
+    builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, boys, boys_eri)
     return SCFState{T, typeof(ref), length(P), typeof(builder)}(
         ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS,
         C, ε, occ, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
     )
 end
+
+# The Fock builder of a state. An RI-K builder holds `nalpha(mol)` occupied orbitals per channel, or
+# every orbital (`nao`) when smearing occupies more than the electron count.
+function _state_builder(m::HartreeFock{<:Union{RIJK, RIK}}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G) where {F, G}
+    max_occupied = o.smearing === :none ? nalpha(mol) : bs.nao
+    return fock_builder(
+        m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, max_occupied, boys, boys_eri
+    )
+end
+_state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G) where {F, G} =
+    fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
 
 # The spin channels of a reference and the electron count of each.
 _channels(::RestrictedReference) = Val(1)

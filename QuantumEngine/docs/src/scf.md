@@ -172,6 +172,21 @@ the lower triangles (`½ tr(P J)` and `−¼ a_x tr(P K)`, or `½ Σ_σ tr(P_σ 
 `−½ a_x Σ_σ tr(P_σ K_σ)`); the caller adds the one-electron and nuclear terms. `close(b)` stops the
 builder's worker pool.
 
+The density-fitted paths build an [`RIBuilder`](@ref QuantumEngine.SCF.RIBuilder) on an `RIContext` of
+the auxiliary basis set: [`RIJ`](@ref QuantumEngine.SCF.RIJ) forms J by `ri_coulomb!` and K by the
+exact `exchange!` on the context's engine, [`RIJK`](@ref QuantumEngine.SCF.RIJK) J by `ri_coulomb!` and
+K by `ri_exchange!`, and [`RIK`](@ref QuantumEngine.SCF.RIK) J by the exact `coulomb!` and K by
+`ri_exchange!` (beyond the oracle, `parity.md`). Two densities take one J of `P_α + P_β`. RI-K reads
+the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` of the builder's
+`nao × max_occupied` buffer (`g` = 2 restricted, 1 unrestricted), the other columns are zero, and
+`ri_exchange!` of the whole buffer is the exchange of `P/2` (restricted, so K is twice it) or of
+`P_σ`. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
+`memory_limit_bytes` below the exchange scratch of its context before building it. The tests
+(`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J in oracle-Boys mode lies +1.4e-14 Ha
+(def2-universal-jkfit) and −8.8e-13 Ha (oracle-def2-svp-jkfit) from the captures; against the exact
+run RI-J+RI-K is +1.5485e-5 and +5.3454e-3 Ha above, RI-K +3.8622e-5 Ha and RI-J −2.3139e-5 Ha
+(def2-universal-jkfit).
+
 ## The run
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
@@ -411,11 +426,13 @@ QuantumEngine.SCF.AbstractMethod
 QuantumEngine.SCF.HartreeFock
 QuantumEngine.SCF.AbstractFockBuilder
 QuantumEngine.SCF.HFBuilder
+QuantumEngine.SCF.RIBuilder
 QuantumEngine.SCF.fock_builder
 QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange
 QuantumEngine.SCF.on_iteration!
 Base.close(::QuantumEngine.SCF.HFBuilder)
+Base.close(::QuantumEngine.SCF.RIBuilder)
 QuantumEngine.SCF.Stabilizer
 QuantumEngine.SCF.stabilize!
 QuantumEngine.SCF.mix!

@@ -31,7 +31,8 @@ using PureTaylor: Taylor
 # the density and the guesses of `SCF`, with matrix and view arguments and their errors, in Float64
 # and Float32; then DIIS of `SCF`, with matrix and view arguments and its errors, in Float64 and
 # Float32; then the Hartree–Fock Fock builders of `SCF`, packed and integral-direct, serial and
-# threaded, with matrix and view arguments and their errors, in Float64 and Float32.
+# threaded, with matrix and view arguments and their errors, in Float64 and Float32; then the
+# density-fitted Fock builders of `SCF` and their runs, in Float64 and Float32.
 # One unrestricted state with the guess `g`: the loop, one more iteration, the stop predicate and the
 # spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
 # for concrete argument types.
@@ -46,6 +47,83 @@ function unrestricted_run(mol, bs, m, o, g, lg, S)
     close(st)
     SCFm.spin_contamination(r, S)
     SCFm.spin_contamination(r, view(S, 1:n, 1:n))
+    return nothing
+end
+
+# The density-fitted Fock builders of `SCF` (RI-J, RI-J+RI-K, RI-K) in `T` on the vendored
+# oracle-def2-svp-jkfit: `fock!` with one and two densities, on matrices and on views,
+# `exact_exchange`, `on_iteration!`, `close`, a restricted and an unrestricted run, and the errors
+# of each. A function of its own, called once per `T`, so that each call compiles for concrete
+# argument types.
+function ri_builder_run(::Type{T}, water, data) where {T}
+    SCFm = QuantumEngine.SCF
+    Integrals = QuantumEngine.Integrals
+    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+    bs = build_basis(water, "6-31g", T; paths = data)
+    aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+    n = bs.nao
+    S, H = Integrals.overlap(bs), Integrals.core_hamiltonian(bs, water)
+    P = Matrix{T}(undef, n, n)
+    C = Matrix{T}(undef, n, n)
+    for j in 1:n, i in 1:n
+        P[i, j] = T(1) / (i + j)
+        C[i, j] = i == j ? one(T) : zero(T)
+    end
+    occ, occ1 = [T(k <= 5 ? 2 : 0) for k in 1:n], [T(k <= 5 ? 1 : 0) for k in 1:n]
+    refs = (SCFm.RestrictedReference(), SCFm.UnrestrictedReference())
+    for path in (SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)), ref in refs
+        ri_builder_calls(SCFm.HartreeFock(path), ref, bs, water, S, H, P, C, occ, occ1)
+    end
+    o = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-8) : SCFm.SCFOptions{Float32}()
+    st = SCFm.SCFState(refs[1], water, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o)
+    SCFm.resume_scf(st; logger = QuantumEngine.IO.Logger(devnull, devnull), cancel = Threads.Atomic{Bool}(false))
+    SCFm.scf_step!(st)
+    close(st)
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJ(aux)); options = o)
+    SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIK(aux)); options = o)
+    return nothing
+end
+
+# One density-fitted builder of the method `m` and reference `ref`, its `fock!` calls and errors, and
+# for the RI-K paths the `max_occupied` keyword and the builder's errors.
+function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) where {T}
+    SCFm = QuantumEngine.SCF
+    n = size(P, 1)
+    Fa, Fb = zeros(T, n, n), zeros(T, n, n)
+    vw(A) = view(A, 1:n, 1:n)
+    b = SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
+    SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ1, occ1))
+    SCFm.fock!((vw(Fa), vw(Fb)), b, (vw(P), vw(P)), (vw(C), vw(C)), (occ1, occ1))
+    SCFm.exact_exchange(b)
+    SCFm.on_iteration!(b, Fa, S, 1)
+    for f in (
+            () -> SCFm.fock!((Fa,), b, (P,), (C[:, 1:2],), (occ,)),
+            () -> SCFm.fock!((Fa,), b, (P,), (C,), (fill(T(2), n),)),
+            () -> SCFm.fock!((Fa,), b, (P,), (C,), (fill(T(NaN), n),)),
+            () -> SCFm.fock!((Fa,), b, (P,), (b.F[2],), (occ,)),
+            () -> SCFm.fock!((b.Ptot,), b, (P,), (C,), (occ,)),
+        )
+        try
+            f()
+        catch e
+            (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
+        end
+    end
+    close(b)
+    m.jk isa SCFm.RIJ && return nothing
+    close(SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8, max_occupied = n))
+    for f in (
+            () -> SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 0),
+            () -> SCFm.fock_builder(m, ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8, max_occupied = -1),
+        )
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
     return nothing
 end
 
@@ -1251,6 +1329,10 @@ function run_workload()
             end
         end
     end
+    # The density-fitted Fock builders of `SCF`, one call per element type so that each compiles for
+    # its own type.
+    ri_builder_run(Float64, water, data)
+    ri_builder_run(Float32, water, data)
     # The restricted run of `SCF`: states with each guess and with S and H given as matrices and
     # views, the iteration, the mixing, the loop with a logger, the whole run, the stop predicate,
     # the sign-flip count, and the errors of each.

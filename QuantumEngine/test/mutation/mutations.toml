@@ -530,6 +530,13 @@ find = 'Base.mightalias(P[σ], b.P[3 - σ]) &&'
 replace = 'false &&'
 expect = "fock: errors"
 
+[[mutation]]
+name = "scf-ri-restricted-exchange-factor"
+file = "src/scf/fock.jl"
+find = 'K[k] = 2 * K[k]'
+replace = 'K[k] = K[k]'
+expect = "ri: restricted factor"
+
 # The restricted SCF loop.
 
 [[mutation]]

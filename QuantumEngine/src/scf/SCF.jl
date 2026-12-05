@@ -12,7 +12,8 @@ Roothaan solve `roothaan!`, the occupations `occupations!` and the density `dens
 starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, with `gwh_guess!` and
 `core_guess!`; and the DIIS extrapolation `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
-`HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` with
+`HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
+`HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
 `fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
@@ -27,8 +28,8 @@ using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConver
 using ..System: Molecule, nalpha, nbeta, nuclear_repulsion
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..Basis: BasisSet
-using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, boys!, OneElectronWorkspace, overlap!, kinetic!,
-    nuclear_attraction!
+using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
+    kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!
 
 include("options.jl")
 include("results.jl")
@@ -51,7 +52,7 @@ export lowdin_orthogonalizer!, roothaan!, occupations!, density!
 export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
-export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
+export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export spin_contamination
 

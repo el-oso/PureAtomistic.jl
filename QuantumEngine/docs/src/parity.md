@@ -18,6 +18,12 @@ gives.
 |---|---|---|---|
 | an SMD solvation block without a probe radius | `probe_radius` = 0.40 Å = `0.7558904498503081` bohr | `0.7558903954315693` bohr, relative difference 7.2e-8 | QuantumEngine converts with `Units.ANGSTROM_TO_BOHR` (CODATA 2018, 0.529177210903 Å per bohr); the oracle's SMD module divides by its own constant, 0.529177249 Å per bohr (`smd.rs`), which it also uses for a YAML `probe_radius` and for the solvent-accessible surface's 1.4 Å probe |
 
+## Methods
+
+| input | QuantumEngine | oracle | cause |
+|---|---|---|---|
+| density-fitted exchange without density-fitted Coulomb (`ri_k` set, `ri_j` not), `HartreeFock(RIK(aux))` | exact J (`coulomb!`) and RI-K (`ri_exchange!`) on `aux` | exact J and K: `ri_k` is read only when `ri_j` is set (`scf/scf_cycle.rs:672-694`) | `RIK` is beyond the oracle, which runs exact J/K when only `ri_k` is set; it is tested against QuantumEngine's exact run ("ri: rik") |
+
 ## The parity harness
 
 The test suite compares QuantumEngine with outputs of the oracle stored in the repository, so
@@ -131,7 +137,11 @@ table with what is wrong, and `tolerance` throws for it. Its stored value is com
 defect is reproduced or re-captured: the live re-capture check (`==`), the oracle-Boys parity items
 and the speed gate's oracle-Boys guard (`bench/oracle_gate.jl`), the last two at the parity
 tolerance of the case. QuantumEngine's own energy of a case whose capture carries the Boys defect
-is compared with Fermi.jl (`test/reference/fermi/energies.toml`).
+is compared with Fermi.jl (`test/reference/fermi/energies.toml`). The defect also reaches the
+oracle's RI-J energies through its three- and two-center integrals (`integrals/eri/eri_3c2e.rs:43`,
+`eri_2c2e.rs:31`), by −5.216e-8 Ha on water/6-31G with def2-universal-jkfit against −6.598e-9 Ha
+on the exact run, so it does not cancel in a difference of RI and exact energies, and "ri: fitting
+error matches the oracle" compares that difference with both QuantumEngine runs in oracle-Boys mode.
 
 | case | quantity | oracle | why it is wrong |
 |---|---|---|---|
