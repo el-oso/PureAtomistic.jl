@@ -19,7 +19,8 @@ the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the s
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
 result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin` and `OracleDDAPC`, and the
-dipole moment `dipole_moment`.
+dipole moment `dipole_moment`; and the checkpoint: the basis summary `BasisRecord`, `write_checkpoint`,
+`read_checkpoint` and `compatible`.
 """
 module SCF
 
@@ -28,8 +29,9 @@ using LinearAlgebra: mul!
 using StaticArrays: SVector
 using TypeContracts: @contract, Self
 using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
-using ..System: Molecule, nalpha, nbeta, nuclear_repulsion
+using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
+using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute
 using ..Basis: BasisSet, ao_range, shell_pairs, ncart, primitive_norm
 using ..Integrals.Special: erfc
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
@@ -48,6 +50,7 @@ include("fock.jl")
 include("stabilize.jl")
 include("state.jl")
 include("population.jl")
+include("checkpoint.jl")
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, nspin
@@ -61,6 +64,7 @@ export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, Hartr
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, population, dipole_moment
+export BasisRecord, write_checkpoint, read_checkpoint, compatible
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

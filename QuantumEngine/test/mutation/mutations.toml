@@ -785,3 +785,115 @@ file = "src/io/container.jl"
 find = 'rm(tmp; force = true)'
 replace = 'nothing'
 expect = "container: chunked reads and files"
+
+[[mutation]]
+name = "qchk-zero-extent-ignored"
+file = "src/io/container.jl"
+find = 'numel = e == 0 ? 0 :'
+replace = 'numel = e == 0 ? numel :'
+expect = "container: extent overflow"
+
+[[mutation]]
+name = "ckpt-spin-treatment-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'stored == want ||'
+replace = 'true ||'
+expect = "checkpoint: wrong reference or type"
+
+[[mutation]]
+name = "ckpt-element-type-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'eltype_name == String(nameof(T)) ||'
+replace = 'true ||'
+expect = "checkpoint: wrong reference or type"
+
+[[mutation]]
+name = "ckpt-beta-density-read-as-alpha"
+file = "src/scf/checkpoint.jl"
+find = 'P = ntuple(σ -> read_dataset(c, "scf", _spin_name("density", Val(2), σ), Matrix{T}), 2)'
+replace = 'P = ntuple(σ -> read_dataset(c, "scf", _spin_name("density", Val(2), 1), Matrix{T}), 2)'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-mass-not-restored"
+file = "src/scf/checkpoint.jl"
+find = 'Atom(symbol, p; mass = mass[k])'
+replace = 'Atom(symbol, p)'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-ghost-flag-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'ghost[k] == 0 ? Atom'
+replace = 'true ? Atom'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-point-position-swapped"
+file = "src/scf/checkpoint.jl"
+find = 'SVector{3, Float64}(pposition[1, k], pposition[2, k], pposition[3, k])'
+replace = 'SVector{3, Float64}(pposition[2, k], pposition[1, k], pposition[3, k])'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-write-nao-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'size(r.density[1], 1) == bs.nao ||'
+replace = 'true ||'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-read-nao-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'size(guess.P[1], 1) == rec.nao ||'
+replace = 'true ||'
+expect = "checkpoint: corrupted file"
+
+[[mutation]]
+name = "ckpt-symbol-lengths-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'all(>=(0), lengths) && sum(lengths) == ncodeunits(symbols)'
+replace = 'true'
+expect = "checkpoint: corrupted file"
+
+[[mutation]]
+name = "ckpt-multiplicity-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'smol.multiplicity == mol.multiplicity ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-charge-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'smol.charge == mol.charge ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-basis-name-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'rec.name == now.name ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-shell-l-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'rec.l[k] == now.l[k] &&'
+replace = 'true &&'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-natoms-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'length(smol.atoms) == length(mol.atoms) ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-spin-channels-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'length(guess.P) == nspin(ref) ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"

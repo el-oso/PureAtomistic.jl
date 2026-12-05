@@ -116,6 +116,8 @@
             lowdin_kw(X, Sh, S, ws, t, l) = QuantumEngine.SCF.lowdin_orthogonalizer!(X, Sh, S, ws; tol = t, lenient = l)
             core_kw(C, e, H, X, ws, b) = QuantumEngine.SCF.core_guess!(C, e, H, X, ws; beta_break = b)
             new_dguess(P, C, o) = QuantumEngine.SCF.DensityGuess(P, C, o)
+            new_brecord(bs) = QuantumEngine.SCF.BasisRecord(bs)
+            new_brecord_fields(name, nao, a, l, n) = QuantumEngine.SCF.BasisRecord(name, nao, a, l, n)
             const SubV{T} = SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}
             const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
             using QuantumEngine.SCF: DIIS
@@ -672,5 +674,15 @@
         QuantumEngine.SCF.dipole_moment(R64, NTuple{3, Matrix{Float64}}, Mol),
         QuantumEngine.SCF.dipole_moment(U32, NTuple{3, Matrix{Float32}}, Mol),
         dipole_origin(R64, NTuple{3, Matrix{Float64}}, Mol, SVector{3, Float64}),
+        # The checkpoint: the basis record, the writer and the reader for each reference and element
+        # type, and the compatibility check.
+        new_brecord(BasisSet{Float64}),
+        new_brecord_fields(String, Int, Vector{Int}, Vector{Int}, Vector{Int}),
+        QuantumEngine.SCF.write_checkpoint(String, R64, Mol, BasisSet{Float64}),
+        QuantumEngine.SCF.write_checkpoint(String, U32, Mol, BasisSet{Float32}),
+        QuantumEngine.SCF.read_checkpoint(String, RestrictedReference, Type{Float64}),
+        QuantumEngine.SCF.read_checkpoint(String, UnrestrictedReference, Type{Float32}),
+        QuantumEngine.SCF.compatible(Tuple{DensityGuess{1, Float64}, Mol, QuantumEngine.SCF.BasisRecord}, Mol, BasisSet{Float64}, RestrictedReference),
+        QuantumEngine.SCF.compatible(Tuple{DensityGuess{2, Float32}, Mol, QuantumEngine.SCF.BasisRecord}, Mol, BasisSet{Float32}, UnrestrictedReference),
     )
 end
