@@ -65,23 +65,37 @@ threshold is defined as
 
 A Float32 run at the automatic thresholds agrees with the Float64 energy within
 
-    |E32 − E64| ≤ ε S_abs + FLOOR_MULTIPLE · energy_floor(Float32, E_1),
+    |E32 − E64| ≤ e1 + e2 + a + FLOOR_MULTIPLE · energy_floor(Float32, E_1).
 
-with `S_abs = ½ Σ_σ Σ_ij |P_σ,ij| |H_ij + F_σ,ij| + |V_nn|` the sum of the magnitudes of the terms of
-the energy. The first term is the Float32 rounding of the integrals propagated to the energy at first
-order (the energy is stationary in the density, so only the integral errors move it to first order):
-ε is the per-entry rounding bound of the integrals, `8 eps(Float32) K⁴` with `K` the longest
-contraction (`8 eps · N` relative to the magnitudes of an integral's `N` primitive terms, `N = K²`
-for one-electron and `K⁴` for two-electron integrals). With density fitting, ε is the larger of that
-and the fit's per-entry bound `8 eps(Float32) · naux · cond_kept`. The second term is the Float32
-energy threshold. Measured against Float64 runs at `energy_tol = 1e-10`:
+The energy is stationary in the density, so to first order the Float32 energy moves only by the
+errors of what it is assembled from, at the converged density, each bounded by the magnitudes of
+the parts that carry it:
+
+- `e1`, the one-electron integrals: `8 eps(Float32) K² (max|T| + max|V|) Σ_σ Σ_ij |P_σ,ij|`, with
+  `K` the longest contraction (K² primitive-pair terms of at most 8 roundings each);
+- `e2`, the two-electron integrals: each `(ij|kl)` is within `8 eps(Float32) · N · S_ijkl` of its
+  value, with `N` the number of its primitive-quartet products and `S_ijkl` the sum of their
+  magnitudes, weighted by `½ |P_ij| |P_kl|` (Coulomb, total density) and by `¼` or `½` per spin
+  (exchange); with density fitting, the fit's per-entry bound `8 eps(Float32) · naux · cond_kept`
+  times the sum of the magnitudes of the terms of J and K instead;
+- `a`, the run's own Float32 sums: `n² eps(Float32) Σ_σ Σ_ij |P_σ,ij| (2|H_ij| + 2 Σ_kl |(ij|kl)| |P_kl|
+  + 2 Σ_kl |(ik|jl)| |P_σ,kl|) + 2 eps(Float32) |V_nn|`, plus `2 n⁴ max|P| (density + (schwarz +
+  primitive) max|P|)` for the quartets the J/K screen skips;
+- the Float32 energy threshold, the run's distance from the fixed point.
+
+Measured against Float64 runs at `energy_tol = 1e-10`, the same to the last digit over repeated
+runs (1 and 4 threads); the tests also hold each difference within 20 times its measured value:
 
 | Case | iterations (Float32 / Float64) | `|E32 − E64|` (Ha) | bound (Ha) |
 |---|---|---|---|
-| water RHF/STO-3G | 10 / 16 | 4.8e-6 | 9.0e-3 |
-| water RHF/6-31G | 9 / 18 | 7.2e-5 | 0.133 |
-| O2 triplet UHF/6-31G | 9 / 30 | 4.0e-5 | 0.300 |
-| H atom UHF/6-31G, RI-J+RI-K (oracle-def2-svp-jkfit) | 2 / 2 | 1.4e-7 | 4.5e-3 |
+| water RHF/STO-3G | 10 / 16 | 4.8e-6 | 0.185 |
+| water RHF/6-31G | 9 / 18 | 7.2e-5 | 0.205 |
+| O2 triplet UHF/6-31G | 9 / 30 | 4.0e-5 | 0.464 |
+| H atom UHF/6-31G, RI-J+RI-K (oracle-def2-svp-jkfit) | 2 / 2 | 1.4e-7 | 1.43 |
+
+The bound is 3e3 to 1e7 times the measured difference. For the H atom it exceeds the energy itself:
+the fit's sum of term magnitudes is 159 against `tr P J = 0.63`, since `V⁺` has entries of both
+signs.
 
 The eigenvalue threshold of the overlap matrix is
 [`overlap_tol`](@ref QuantumEngine.SCF.overlap_tol)`(T, n, λ_max) = max(1e-10, n eps(T) λ_max)`,
