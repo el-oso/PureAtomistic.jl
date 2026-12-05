@@ -844,6 +844,20 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
                 scf_dispatch(sh, &st.atoms, st.nelec, &st.h, &st.s, &opts, &mut writer)
                     .unwrap_or_else(|e| fail(&format!("{k}: {e}")))
             });
+            // QE_HARNESS_PRINT_CHARGES=1 prints the oracle's per-atom charges of the last run to
+            // standard error: the reference values for QuantumEngine's population tests.
+            if std::env::var("QE_HARNESS_PRINT_CHARGES").as_deref() == Ok("1") {
+                for (name, q) in [
+                    ("mulliken", &r.mulliken_charges),
+                    ("lowdin", &r.lowdin_charges),
+                    ("ddapc", &r.ddapc_charges),
+                    ("bloechl", &r.bloechl_charges),
+                ] {
+                    let q = q.as_ref().unwrap_or_else(|| fail(&format!("{k}: no {name} charges")));
+                    let s: Vec<String> = q.iter().map(|v| format!("{v:.15e}")).collect();
+                    eprintln!("charges {name} {}", s.join(" "));
+                }
+            }
             (a, b, 0, vec![r.energy])
         }
         _ => unreachable!(),
