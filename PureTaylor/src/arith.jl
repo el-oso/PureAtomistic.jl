@@ -38,20 +38,29 @@ end
     return (_int32_tuple(get(pos1, α, 0) for α in idx), _int32_tuple(get(pos2, α, 0) for α in idx))
 end
 
-# `_addsub` by a loop over `_addsub_table`.
+# `_addsub` by a loop: entry by entry when both masks are the same, otherwise over `_addsub_table`.
 @noinline function _addsub_loop(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, ::Val{sgn}) where {N, K, M1, M2, T, sgn}
-    pos1, pos2 = _addsub_table(Val(N), Val(K), Val(M1), Val(M2))
-    L = length(pos1)
-    c = _loop_tuple(j -> _addsub_coefficient(a, b, pos1[j], pos2[j], Val(sgn)), T, Val(L))
-    return Taylor{N, K, M1 | M2, T, L}(c)
+    c = _with_scratch(T, Val(_nstored(Val(K), Val(M1 | M2))), Val(:tuple), a.c, b.c, ()) do s, x, y, _
+        if M1 == M2
+            for j in eachindex(x, y)
+                _store!(s, j, sgn == 1 ? x[j] + y[j] : x[j] - y[j])
+            end
+        else
+            pos1, pos2 = _addsub_table(Val(N), Val(K), Val(M1), Val(M2))
+            for j in eachindex(pos1, pos2)
+                _store!(s, j, _addsub_coefficient(x, y, Int(pos1[j]), Int(pos2[j]), Val(sgn), T))
+            end
+        end
+    end
+    return Taylor{N, K, M1 | M2, T, length(c)}(c)
 end
 
-# One coefficient of `_addsub_loop`, from the positions `i` in `a` and `k` in `b` (0 where not stored).
-@inline function _addsub_coefficient(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, i, k, ::Val{sgn}) where {N, K, M1, M2, T, sgn}
+# One coefficient of `_addsub_loop`, from the positions `i` in `x` and `k` in `y` (0 where not stored).
+@inline function _addsub_coefficient(x, y, i::Int, k::Int, ::Val{sgn}, ::Type{T}) where {sgn, T}
     iszero(i) && iszero(k) && return zero(T)
-    iszero(i) && return sgn == 1 ? b.c[k] : -b.c[k]
-    iszero(k) && return a.c[i]
-    return sgn == 1 ? a.c[i] + b.c[k] : a.c[i] - b.c[k]
+    iszero(i) && return sgn == 1 ? y[k] : -y[k]
+    iszero(k) && return x[i]
+    return sgn == 1 ? x[i] + y[k] : x[i] - y[k]
 end
 
 +(a::Taylor, b::Taylor) = _addsub(a, b, Val(1))
@@ -123,45 +132,184 @@ end
     a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}, ::Val{skip0}, ::Val{D}
 ) where {N, K, M1, M2, T, L1, L2, skip0, D} = _mul_unrolled_body(N, K, M1, M2, skip0, D)
 
-# For each multi-index α of the union mask, the pairs (i, k) of positions in `a` and `b` whose
-# multi-indices sum to α, in increasing i: those of output j are entries `offsets[j]:offsets[j+1]-1`
-# of `ia` and `ib`. `degree[j]` is the total degree of α.
-@generated function _mul_table(::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}) where {N, K, M1, M2}
-    idx1 = stored_indices(Val(N), Val(K), Val(M1))
-    pos2 = Dict(γ => k for (k, γ) in enumerate(stored_indices(Val(N), Val(K), Val(M2))))
-    idx = stored_indices(Val(N), Val(K), Val(M1 | M2))
-    offsets, ia, ib = [1], Int[], Int[]
-    for α in idx
-        for (i, β) in enumerate(idx1)
-            k = all(β .<= α) ? get(pos2, α .- β, 0) : 0
-            iszero(k) || (push!(ia, i); push!(ib, k))
+# Bit d is set when `pred` holds for every coefficient of degree d of the series x of mask M (a
+# coefficient tuple, or a series in a scratch array). It is 0 for a coefficient type without
+# `_skippable` and for K > 63, so that no product is left out.
+@inline function _block_bits(pred::P, x, ::Val{N}, ::Val{K}, ::Val{M}, ::Type{T}) where {P, N, K, M, T}
+    bits = UInt64(0)
+    _skippable(T) && K <= 63 || return bits
+    starts = _degree_starts(Val(N), Val(K), Val(M))
+    for d in 0:K
+        all_d = true
+        for j in starts[d + 1]:(starts[d + 2] - 1)
+            pred(_entry(x, j)) || (all_d = false; break)
         end
-        push!(offsets, length(ia) + 1)
+        bits |= UInt64(all_d) << d
     end
-    return (_int32_tuple(offsets), _int32_tuple(ia), _int32_tuple(ib), _int32_tuple(sum.(idx)))
+    return bits
 end
 
-# `mul_truncated` by a loop over `_mul_table`, with the same `_fma` chain per coefficient.
+# The flags (zero blocks, finite blocks) of the two factors x (mask M1) and y (mask M2) of a product
+# for `_skip_mask`. The finite blocks of one factor matter only where the other has a zero block,
+# and are left 0 otherwise.
+@inline function _block_flags(x, y, vn::Val, vk::Val, vm1::Val, vm2::Val, ::Type{T}) where {T}
+    zx, zy = _block_bits(iszero, x, vn, vk, vm1, T), _block_bits(iszero, y, vn, vk, vm2, T)
+    fx = iszero(zy) ? UInt64(0) : _block_bits(isfinite, x, vn, vk, vm1, T)
+    fy = iszero(zx) ? UInt64(0) : _block_bits(isfinite, y, vn, vk, vm2, T)
+    return (zx, fx), (zy, fy)
+end
+
+# `mul_truncated` by `_mul_into!` on the coefficient tuples.
 @noinline function _mul_loop(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, skip0::Bool, D::Int) where {N, K, M1, M2, T}
-    offsets, ia, ib, degree = _mul_table(Val(N), Val(K), Val(M1), Val(M2))
-    L = length(degree)
-    c = _loop_tuple(j -> _mul_coefficient(a, b, offsets, ia, ib, degree, skip0, D, j), T, Val(L))
-    return Taylor{N, K, M1 | M2, T, L}(c)
+    c = _with_scratch(T, Val(_nstored(Val(K), Val(M1 | M2))), Val(:tuple), a.c, b.c, (skip0, D)) do s, x, y, (skip0, D)
+        _mul_into!(s, x, y, Val(N), Val(K), Val(M1), Val(M2), T, skip0, D)
+    end
+    return Taylor{N, K, M1 | M2, T, length(c)}(c)
 end
 
-# Coefficient j of `_mul_loop`: the `_fma` chain over the pairs of `_mul_table` for output j.
-@inline function _mul_coefficient(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, offsets, ia, ib, degree, skip0, D, j) where {N, K, M1, M2, T}
-    acc = zero(T)
-    degree[j] <= D || return acc
-    first = true
-    for q in offsets[j]:(offsets[j + 1] - 1)
-        i = ia[q]
-        skip0 && isone(i) && continue
-        x, y = a.c[i], b.c[ib[q]]
-        acc = first ? x * y : _fma(x, y, acc)
-        first = false
+# x·y to degree D, without the products of x's constant term when `skip0`, for x of mask M1 and y
+# of mask M2 (coefficient tuples or series in a scratch array), written to `dest` over the union
+# mask: by `_mul_linear!` when one factor is linear (zero coefficients from degree 2) and the
+# coefficients of the other up to degree K - 2 are finite, otherwise by `_mul_chains!`. Both give
+# the `_fma` chain of each coefficient of the unrolled form, without the products of a block of
+# exact zeros with a block of finite numbers (`_skip_mask`); a chain starts from -0, and
+# `_fma(x, y, -0)` is x·y rounded once, with the sign of x·y when it is zero. The results equal
+# (`==`) those of the unrolled form, bit for bit when no such block occurs; a zero result may
+# differ in its sign.
+@inline function _mul_into!(dest, x, y, vn::Val{N}, vk::Val{K}, vm1::Val{M1}, vm2::Val{M2}, ::Type{T}, skip0::Bool, D::Int) where {N, K, M1, M2, T}
+    fx, fy = _block_flags(x, y, vn, vk, vm1, vm2, T)
+    high, low = ~UInt64(3) & ((UInt64(2) << K) - UInt64(1)), (UInt64(1) << (K - 1)) - UInt64(1)
+    full = !skip0 && D >= K && K <= 63
+    if full && fy[1] & high == high && fx[2] & low == low
+        _mul_linear!(dest, y, x, vn, vk, vm2, vm1, T, Val(false), fy, fx)
+    elseif full && fx[1] & high == high && fy[2] & low == low
+        _mul_linear!(dest, x, y, vn, vk, vm1, vm2, T, Val(true), fx, fy)
+    else
+        _mul_chains!(dest, x, y, vn, vk, vm1, vm2, T, skip0, D, fx, fy)
     end
-    return acc
+    return nothing
+end
+
+# For the product of a factor x (mask Mx) with a linear factor (mask Ml), over the union mask M: for
+# v = 1, …, N, the pairs (j, i) of the position j of α in M and the position i of α - e_v in x, for
+# every α with α_v ≥ 1 and α - e_v stored in x, in increasing j; for v = 0, those of α in M and in
+# x. The pairs of v are `pairs[offs[v + 1]:offs[v + 2] - 1]`, packed as in `_chain_plan` (without
+# `_TwoPairs`), and those with |α| ≥ d start at `pairs[starts[(K + 2)·v + d + 1]]`. `lin[v]` is the
+# position of e_v in the linear factor, 0 where it is not stored.
+@generated function _shift_plan(::Val{N}, ::Val{K}, ::Val{Mx}, ::Val{Ml}) where {N, K, Mx, Ml}
+    idxx = stored_indices(Val(N), Val(K), Val(Mx))
+    posx = Dict(β => i for (i, β) in enumerate(idxx))
+    posl = Dict(γ => k for (k, γ) in enumerate(stored_indices(Val(N), Val(K), Val(Ml))))
+    idx = stored_indices(Val(N), Val(K), Val(Mx | Ml))
+    U, S = length(idx) <= 1 << 16 ? (UInt32, 16) : (UInt64, 32)
+    unit(v) = ntuple(k -> Int(k == v), N)
+    offs, starts, pairs = [1], Int[], U[]
+    for v in 0:N
+        degrees = Int[]
+        if v == 0 || isodd(Ml >> (v - 1))
+            for (j, α) in enumerate(idx)
+                β = α .- unit(v)
+                all(>=(0), β) && haskey(posx, β) || continue
+                push!(pairs, U(j - 1) << S | U(posx[β] - 1))
+                push!(degrees, sum(α))
+            end
+        end
+        append!(starts, offs[end] .+ [count(<(d), degrees) for d in 0:(K + 1)])
+        push!(offs, length(pairs) + 1)
+    end
+    # The kernel reads these positions without bounds checks (see `_lane_step`).
+    all(p -> p >> S < length(idx) && p & (U(1) << S - U(1)) < length(idxx), pairs) ||
+        error("PureTaylor: inconsistent shift plan for N = $N, K = $K, masks $Mx and $Ml")
+    lin = _int32_tuple(get(posl, unit(v), 0) for v in 1:N)
+    return (; offs = _int32_tuple(offs), starts = _int32_tuple(starts), pairs = Tuple(pairs), lin)
+end
+
+# x·l over the union mask for a linear factor l (mask Ml), written to `dest`, with the `_fma` chain
+# of each coefficient that `_mul_chains!` forms when every product with a coefficient of degree ≥ 2
+# of l is left out. The chain of α runs over the positions of the first factor in increasing
+# order: with l first (`lfirst`), its constant term and then e_1, …, e_N; with l second, e_N, …,
+# e_1 and then its constant term. Where the coefficients of x below degree z are zero (`fx`), the
+# terms with them and a finite coefficient of l are left out, as `_skip_mask` leaves them out.
+function _mul_linear!(dest, l, x, ::Val{N}, ::Val{K}, ::Val{Ml}, ::Val{Mx}, ::Type{T}, ::Val{lfirst}, fl, fx) where {N, K, Ml, Mx, T, lfirst}
+    plan = _shift_plan(Val(N), Val(K), Val(Mx), Val(Ml))
+    for j in 1:_nstored(Val(K), Val(Mx | Ml))
+        _store!(dest, j, -zero(T))
+    end
+    z = min(trailing_ones(fx[1]), K + 1)
+    lfirst && _shift_term!(dest, x, _entry(l, 1), plan, 0, z, Val(K), Val(lfirst))
+    for w in 1:N
+        v = lfirst ? w : N + 1 - w
+        p = Int(plan.lin[v])
+        iszero(p) || _shift_term!(dest, x, _entry(l, p), plan, v, z + 1, Val(K), Val(lfirst))
+    end
+    lfirst || _shift_term!(dest, x, _entry(l, 1), plan, 0, z, Val(K), Val(lfirst))
+    return nothing
+end
+
+# The terms of variable v of `_shift_plan` (v = 0: the constant term of l) with the coefficient y of
+# l, from the outputs of degree d0 when y is finite (the outputs below read zeros of x).
+@inline function _shift_term!(dest, x, y::T, plan, v::Int, d0::Int, ::Val{K}, ::Val{yfirst}) where {T, K, yfirst}
+    q0 = _skippable(T) && isfinite(y) ? Int(plan.starts[(K + 2) * v + min(d0, K + 1) + 1]) : Int(plan.offs[v + 1])
+    return _shift_fma!(dest, x, y, plan.pairs, q0, Int(plan.offs[v + 2]), Val(yfirst))
+end
+
+# dest[j] = _fma(y, x[i], dest[j]) (y first, `yfirst`) or _fma(x[i], y, dest[j]) for the pairs
+# (j, i) at positions `q0:q1 - 1`. The reads and writes are not bounds-checked, as in `_lane_step`.
+@inline function _shift_fma!(dest, x, y::T, pairs, q0::Int, q1::Int, ::Val{yfirst}) where {T, yfirst}
+    for q in q0:(q1 - 1)
+        j, i = _pair(@inbounds pairs[q])
+        xi = @inbounds _entry(x, i)
+        acc = @inbounds _load(dest, j)
+        @inbounds _store!(dest, j, yfirst ? _fma(y, xi, acc) : _fma(xi, y, acc))
+    end
+    return nothing
+end
+
+# The chains of `_chain_plan` for x·y, written to `dest`; see `_mul_into!`. A coefficient without
+# pairs, or of degree above D, is `zero(T)`, as in the unrolled form.
+function _mul_chains!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Type{T}, skip0::Bool, D::Int, fx, fy) where {N, K, M1, M2, T}
+    plan = _chain_plan(Val(N), Val(K), Val(M1), Val(M2))
+    W = _LANES
+    # Without a zero block in either factor, every product is kept and each chain is one loop.
+    dense = iszero(fx[1]) && iszero(fy[1])
+    # The full product writes every coefficient: each has a pair, and each group stores its chains.
+    # Below degree zx + zy, with the lowest zx (zy) degrees of x (y) zero and the other factor
+    # finite, every product of every chain is left out, so those chains stay at their start, -0.
+    emin = 0
+    if !skip0 && D >= K
+        zx, zy = trailing_ones(fx[1]), trailing_ones(fy[1])
+        all_finite = (UInt64(2) << K) - UInt64(1)
+        if !dense && (iszero(zx) || fy[2] == all_finite) && (iszero(zy) || fx[2] == all_finite)
+            emin = min(zx + zy, K + 1)
+        end
+        for j in 1:(Int(_degree_starts(Val(N), Val(K), Val(M1 | M2))[emin + 1]) - 1)
+            _store!(dest, j, -zero(T))
+        end
+    else
+        for j in 1:_nstored(Val(K), Val(M1 | M2))
+            _store!(dest, j, zero(T))
+        end
+    end
+    g0, q, r = Int.(plan.gstart[emin + 1])
+    for g in g0:length(plan.deg)
+        e = Int(plan.deg[g])
+        e > D && break
+        acc = ntuple(_ -> -zero(T), Val(W))
+        q0 = skip0 ? q + W * Int(plan.seg[r + 1]) : q
+        q1 = q + W * Int(plan.seg[r + e + 1])
+        started = q1 > q0
+        skip = dense ? UInt64(0) : _skip_mask(fx, fy, e)
+        acc = iszero(skip) ? _lane_steps(acc, x, y, plan.pairs, q0, q1, 0) :
+            _segment_steps(acc, x, y, plan.pairs, 0, plan.seg, r, q, Int(skip0), e, skip)
+        q = q1
+        r += e + 2
+        if started
+            for l in 1:W
+                _store!(dest, Int(plan.out[W * (g - 1) + l]), acc[l])
+            end
+        end
+    end
+    return nothing
 end
 
 # The Taylor operations (`*`, `inv`, `compose`, `power_series` and the `fast_*` series methods) are
@@ -233,36 +381,37 @@ end
 @generated _div_unrolled(a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}) where {N, K, M1, M2, T, L1, L2} =
     _div_unrolled_body(N, K, M1, M2)
 
-# `_div` by a loop: the pairs of `_mul_table` for b times the result, without those of b's
-# constant term, and the positions of a in the union mask from `_addsub_table`.
+# `_div` by a loop: the chains of `_chain_plan` for b times the result, without the segment of b's
+# constant term, started from -0 as in `_mul_loop`, and the positions of a in the union mask from
+# `_addsub_table`. A coefficient reads only coefficients of lower degree, and the groups of the plan
+# are in increasing degree, so each one is in the scratch array when it is read.
 @noinline function _div_loop(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}) where {N, K, M1, M2, T}
-    M = M1 | M2
-    offsets, ia, ib, degree = _mul_table(Val(N), Val(K), Val(M2), Val(M))
-    pos1, _ = _addsub_table(Val(N), Val(K), Val(M1), Val(M2))
-    L = length(degree)
-    vl = Val(L)
-    c = _with_scratch(T, vl) do s
-        for j in 1:L
-            _store!(s, j, _div_coefficient(a, b, s, offsets, ia, ib, pos1[j], j))
-        end
-        return _scratch_tuple(s, T, 0, vl)
+    c = _with_scratch(T, Val(_nstored(Val(K), Val(M1 | M2))), Val(:tuple), a.c, b.c, ()) do s, x, y, _
+        _div_chains!(s, x, y, Val(N), Val(K), Val(M1), Val(M2), T)
     end
-    return Taylor{N, K, M, T, L}(c)
+    return Taylor{N, K, M1 | M2, T, length(c)}(c)
 end
 
-# Coefficient j of `_div_loop`, from the coefficients before it in the scratch array `s`.
-@inline function _div_coefficient(a::Taylor{N, K, M1, T}, b::Taylor{N, K, M2, T}, s, offsets, ia, ib, p, j) where {N, K, M1, M2, T}
-    acc = zero(T)
-    first = true
-    for q in offsets[j]:(offsets[j + 1] - 1)
-        i = ia[q]
-        isone(i) && continue
-        x, y = b.c[i], _load(s, ib[q])
-        acc = first ? x * y : _fma(x, y, acc)
-        first = false
+function _div_chains!(s, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Type{T}) where {N, K, M1, M2, T}
+    plan = _chain_plan(Val(N), Val(K), Val(M2), Val(M1 | M2))
+    pos1, _ = _addsub_table(Val(N), Val(K), Val(M1), Val(M2))
+    W = _LANES
+    q, r = 1, 1
+    for g in eachindex(plan.deg)
+        e = Int(plan.deg[g])
+        q0, q1 = q + W * Int(plan.seg[r + 1]), q + W * Int(plan.seg[r + e + 1])
+        started = q1 > q0
+        acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 0)
+        q = q1
+        r += e + 2
+        for l in 1:W
+            j = Int(plan.out[W * (g - 1) + l])
+            p = Int(pos1[j])
+            num = iszero(p) ? zero(T) : x[p]
+            _store!(s, j, (started ? num - acc[l] : num) / y[1])
+        end
     end
-    num = iszero(p) ? zero(T) : a.c[p]
-    return (first ? num : num - acc) / b.c[1]
+    return nothing
 end
 
 # Inlined, like `*`.
