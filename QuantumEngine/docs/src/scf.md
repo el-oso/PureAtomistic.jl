@@ -63,6 +63,26 @@ all three or none: with none, `auto_tolerances` is `true`, the stored thresholds
 threshold is defined as
 [`FLOOR_MULTIPLE`](@ref QuantumEngine.SCF.FLOOR_MULTIPLE)` = 10` times its floor.
 
+A Float32 run at the automatic thresholds agrees with the Float64 energy within
+
+    |E32 − E64| ≤ ε S_abs + FLOOR_MULTIPLE · energy_floor(Float32, E_1),
+
+with `S_abs = ½ Σ_σ Σ_ij |P_σ,ij| |H_ij + F_σ,ij| + |V_nn|` the sum of the magnitudes of the terms of
+the energy. The first term is the Float32 rounding of the integrals propagated to the energy at first
+order (the energy is stationary in the density, so only the integral errors move it to first order):
+ε is the per-entry rounding bound of the integrals, `8 eps(Float32) K⁴` with `K` the longest
+contraction (`8 eps · N` relative to the magnitudes of an integral's `N` primitive terms, `N = K²`
+for one-electron and `K⁴` for two-electron integrals). With density fitting, ε is the larger of that
+and the fit's per-entry bound `8 eps(Float32) · naux · cond_kept`. The second term is the Float32
+energy threshold. Measured against Float64 runs at `energy_tol = 1e-10`:
+
+| Case | iterations (Float32 / Float64) | `|E32 − E64|` (Ha) | bound (Ha) |
+|---|---|---|---|
+| water RHF/STO-3G | 10 / 16 | 4.8e-6 | 9.0e-3 |
+| water RHF/6-31G | 9 / 18 | 7.2e-5 | 0.133 |
+| O2 triplet UHF/6-31G | 9 / 30 | 4.0e-5 | 0.300 |
+| H atom UHF/6-31G, RI-J+RI-K (oracle-def2-svp-jkfit) | 2 / 2 | 1.4e-7 | 4.5e-3 |
+
 The eigenvalue threshold of the overlap matrix is
 [`overlap_tol`](@ref QuantumEngine.SCF.overlap_tol)`(T, n, λ_max) = max(1e-10, n eps(T) λ_max)`,
 the larger of the oracle's threshold and the backward error of a symmetric eigensolve in `T`.
