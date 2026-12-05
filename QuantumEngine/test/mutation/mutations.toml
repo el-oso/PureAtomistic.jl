@@ -549,8 +549,8 @@ expect = "rhf: water sto-3g against Fermi.jl"
 [[mutation]]
 name = "scf-rhf-final-diagonalization-mixed"
 file = "src/scf/state.jl"
-find = 'roothaan!(C, ε, F, st.X, st.ws)'
-replace = 'roothaan!(C, ε, st.Fp[1], st.X, st.ws)'
+find = 'roothaan!(st.C[σ], st.ε[σ], st.F[σ], st.X, st.ws)'
+replace = 'roothaan!(st.C[σ], st.ε[σ], st.Fp[σ], st.X, st.ws)'
 expect = "rhf: invariants"
 
 [[mutation]]
