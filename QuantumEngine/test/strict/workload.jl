@@ -32,6 +32,23 @@ using PureTaylor: Taylor
 # and Float32; then DIIS of `SCF`, with matrix and view arguments and its errors, in Float64 and
 # Float32; then the Hartree–Fock Fock builders of `SCF`, packed and integral-direct, serial and
 # threaded, with matrix and view arguments and their errors, in Float64 and Float32.
+# One unrestricted state with the guess `g`: the loop, one more iteration, the stop predicate and the
+# spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
+# for concrete argument types.
+function unrestricted_run(mol, bs, m, o, g, lg, S)
+    SCFm = QuantumEngine.SCF
+    U = SCFm.UnrestrictedReference()
+    n = size(S, 1)
+    st = SCFm.SCFState(U, mol, bs, m; options = o, guess = g)
+    r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+    SCFm.scf_step!(st)
+    SCFm._converged(r.history, o, U)
+    close(st)
+    SCFm.spin_contamination(r, S)
+    SCFm.spin_contamination(r, view(S, 1:n, 1:n))
+    return nothing
+end
+
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -1276,6 +1293,33 @@ function run_workload()
         SCFm._total_shift(o, s, true)
         SCFm._total_damping(o, s)
         SCFm._oscillating(s, T(1))
+        # The unrestricted run: the doublet water cation with each guess, on both J/K paths, damped and
+        # shifted, the loop, the stop predicate, and the spin contamination with its errors.
+        U = SCFm.UnrestrictedReference()
+        cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+        for path in (SCFm.DirectJK(), SCFm.PackedJK())
+            unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.DefaultGuess(), lg, S)
+            unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.GWHGuess(), lg, S)
+            unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.CoreGuess(), lg, S)
+        end
+        ru = SCFm.run_scf(U, cation, bs, m; options = od)
+        SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
+        for f in (
+                () -> SCFm.spin_contamination(ru, zeros(T, 2, 2)),
+                () -> SCFm.spin_contamination(ru, fill(T(NaN), n, n)),
+                () -> SCFm.spin_contamination(
+                    SCFm.SCFResult(
+                        U, ru.energy, ru.iterations, ru.density, ru.fock, ru.mo_coefficients, ru.mo_energies,
+                        (fill(T(0.5), n), ru.occupations[2]), ru.n_alpha, ru.n_beta, ru.energy_components, ru.history,
+                    ), S,
+                ),
+            )
+            try
+                f()
+            catch e
+                (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
+            end
+        end
         for f in (
                 () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(max_iterations = 1, energy_tol = T(1.0e-4), commutator_tol = T(1.0e-2), density_tol = T(1.0e-2))),
                 () -> SCFm.run_scf(R, water, bs, m; options = o, cancel = Threads.Atomic{Bool}(true)),
@@ -1283,7 +1327,6 @@ function run_workload()
                 () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1), commutator_tol = T(1.0e-30), density_tol = T(1))),
                 () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1), commutator_tol = T(1), density_tol = T(1.0e-30))),
                 () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(diis = :ediis)),
-                () -> SCFm.SCFState(SCFm.UnrestrictedReference(), water, bs, m; options = o),
                 () -> SCFm.level_shift!(zeros(T, 2, 2), S, H, T(0.2), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.level_shift!(zeros(T, n, n), S, fill(T(NaN), n, n), T(0.2), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.level_shift!(zeros(T, n, n), S, H, T(NaN), SCFm.EigenWorkspace{T}(n)),
