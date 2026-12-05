@@ -61,17 +61,20 @@ end
     @test abs(c - 0.0334683515) <= 1.0e-6
 end
 
-# The GWH guess against the default (core) guess, both at energy_tol = 1e-10: within 1e-7 Ha, the UHF
-# parity tolerance. Measured: ΔE 2.8e-14 Ha, ⟨S²⟩ − 2 of both 0.0334683 (the same state). The GWH run
-# takes 62 iterations, the core-guess run 30: from iteration 18 on, per-spin DIIS stalls for about five
-# iterations at a time (max|ΔP| falls to 1e-12 while ‖FPS − SPF‖ stays level) until a stored pair is
-# dropped, so it needs more than the default 50.
+# The GWH guess against the default (core) guess, both with the parity options (energy_tol = 1e-8):
+# within 1e-7 Ha, the UHF parity tolerance. Measured: ΔE −2.8e-14 Ha, ⟨S²⟩ − 2 of both 0.03347 (the same
+# state); 32 iterations against 21. At energy_tol = 1e-10 the GWH run takes 62 iterations and the
+# core-guess run 30: near convergence the per-spin DIIS sits at a fixed point of its own, where the
+# extrapolated F reproduces its density and each push adds a near-copy of the newest pair, so
+# ‖FPS − SPF‖ stays level while max|ΔP| falls to 1e-12, until a rejected solve or the subspace cap
+# drops the pair that sets the combination; each such drop cuts ‖FPS − SPF‖ by about 2.5.
 @testitem "uhf: gwh guess" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: GWHGuess, SCFOptions, spin_contamination
     using QuantumEngine.Integrals: overlap
     mol = Fixtures.o2_triplet()
-    r0 = uhf(mol, "6-31g")
-    rg = uhf(mol, "6-31g"; guess = GWHGuess(), options = SCFOptions(energy_tol = 1.0e-10, max_iterations = 100))
+    o = SCFOptions(energy_tol = 1.0e-8)
+    r0 = uhf(mol, "6-31g"; options = o)
+    rg = uhf(mol, "6-31g"; guess = GWHGuess(), options = o)
     println("uhf: o2 gwh guess, $(rg.iterations) iterations against $(r0.iterations), ΔE = $(rg.energy - r0.energy)")
     S = overlap(build_basis(mol, "6-31g"))
     println("uhf: o2 gwh guess, ⟨S²⟩ − 2 = $(spin_contamination(rg, S)) against $(spin_contamination(r0, S))")
@@ -142,7 +145,7 @@ end
 # by +s. Class (b), as in "level shift: spectrum": each Roothaan solve has eigenvalue error at most
 # n eps (‖F_σ‖_F + 3s ‖Shalf‖²) / λ_min(S), counted twice, and the orbitals behind P_σ are orthonormal
 # within n eps κ(S), which moves Shalf P_σ Shalf from the projector by 2 n eps κ and the energies by s
-# times that, counted twice. Measured: 1.1e-14 (α and β); the bound is 2.6e-11.
+# times that, counted twice. Measured: 1.1e-14 (α and β); the bound is 1.3e-11.
 @testitem "uhf: level shift spectrum" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: SCFState, resume_scf, UnrestrictedReference, HartreeFock, DirectJK, EigenWorkspace,
         level_shift!, roothaan!
@@ -156,7 +159,7 @@ end
     C, e = zeros(n, n), zeros(n)
     for (σ, nσ) in ((1, 9), (2, 7))
         F, P, ε = r.fock[σ], r.density[σ], r.mo_energies[σ]
-        bound = 4n * u * (norm(F) + 3s * opnorm(st.Shalf)^2) / eigmin(Symmetric(st.S)) + 4s * n * u * cond(st.S)
+        bound = 2n * u * (norm(F) + 3s * opnorm(st.Shalf)^2) / eigmin(Symmetric(st.S)) + 4s * n * u * cond(st.S)
         Fs = copy(F)
         level_shift!(Fs, st.Shalf, P, s, ws)
         roothaan!(C, e, Fs, st.X, ws)

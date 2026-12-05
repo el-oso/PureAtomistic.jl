@@ -365,9 +365,9 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
 end
 
 # The mixed Fock matrix of a channel into `Fp`. A restricted run takes the oracle's schedule of
-# `mix!` (`scf_cycle.rs:543-559`). An unrestricted run takes `F` as it is, the oracle's UHF rule
+# `mix!` (`scf_cycle.rs:537-563`). An unrestricted run takes `F` as it is, the oracle's UHF rule
 # (`uhf.rs:354-392`, no schedule); the schedule sends the O2 triplet from the core guess to a
-# stationary state 0.24 Ha above the ground state. Damping `d > 0` applies to both.
+# stationary state 0.24 Ha above the oracle's. Damping `d > 0` applies to both.
 _mix!(::RestrictedReference, Fp, F, H, iter::Int, attempted::Bool, used::Bool, d) = mix!(Fp, F, H, iter, attempted, used, d)
 function _mix!(::UnrestrictedReference, Fp::Matrix{T}, F::Matrix{T}, H::Matrix{T}, iter::Int, attempted::Bool, used::Bool, d::T) where {T}
     d > 0 && return mix!(Fp, F, H, iter, attempted, used, d)
