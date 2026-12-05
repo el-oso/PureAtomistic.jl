@@ -1,7 +1,7 @@
 # Interleaved timing of PureXC's `xc_evaluate!` against Libxc (`Libxc.evaluate!`) and, where
 # PUREXC_RUSTXC_LIB names its shared library, against rustxc through Libxc's public C functions.
 #
-#   julia --project=PureXC/bench PureXC/bench/libxc_speed.jl
+#   julia --project=PureXC/bench PureXC/bench/libxc_speed.jl [--probes]
 #
 # Runs on macOS and Linux and throws on any other system. Each arm runs in its own child process
 # with one thread (`-t 1`, `OMP_NUM_THREADS=1`); a round runs one child of each arm, and the arm
@@ -48,6 +48,18 @@
 # available; the components arm of `pbe()` equals the sum of the outputs of `gga_x_pbe` and
 # `gga_c_pbe` (`==`); and `remote_speed.sh` refuses to start with any of its environment variables
 # unset, naming it.
+#
+# The self-checks also run the probes of `passes.jl` (`selfcheck_passes`): on PASS_CHECK_POINTS
+# points of each cell of PASS_CHECK_CELLS, the validation pass and the point loop add up to the full
+# call within PASS_CHECK_TOLERANCE; the point loop of `lda_x` (restricted, order 0, Float64) has a
+# vector type and that of `scalar_recurrence!` (a loop-carried recurrence) is scalar; and the
+# per-pass probe throws when PureXC does not define the point loop.
+#
+# After the kept rounds a child of its own (`probes_main`) runs the probes of `passes.jl` on every
+# cell, on the cell's PureXC points: the per-pass split, each pass and the full call timed in
+# PASS_ROUNDS interleaved rounds (`interleaved_times`), and the vector width of the point loop. They
+# are recorded under "probes" and take no part in the rounds or the gate.
+# `--probes` runs the probes alone (no self-checks, no rounds) and writes a record of them only.
 #
 # A round is discarded, and run again, when swap usage grew while it ran, or when a fixed scalar
 # calibration loop (independent of the libraries) shows the children ran at different speeds:
@@ -258,6 +270,7 @@ function time_cell(run)
 end
 
 include(joinpath(@__DIR__, "rustxc.jl"))
+include(joinpath(@__DIR__, "passes.jl"))
 
 is_lda(id::Symbol) = startswith(string(id), "lda_")
 
@@ -378,11 +391,84 @@ function child_main(PX, LX, arm, npoints)
     return
 end
 
+# The probes of `passes.jl` on every cell, on the points of the PureXC arm: `PROBE <cell> <json>`
+# lines and one `HOST <json>` line.
+function probes_main(PX, npoints)
+    Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
+    println("HOST\t", JSON.json(host_target()))
+    for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
+        pops = populations(PX, name, spin)
+        for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
+            seed = SEED + 100 * fi + 10 * si + (prec == "Float32")
+            T = prec == "Float64" ? Float64 : Float32
+            x = draw(pop, npoints, T, spin, seed)
+            f = constructor(PX, name)(T)
+            for k in ORDERS
+                out = PX.xc_outputs(f, Val(k), x...)
+                t = pass_times(PX, interleaved_times, out, f, Val(k), x)
+                passes = ("full", "validation", "raise test", "point loop")
+                ns = Dict(p => (t[p] isa Real ? 1.0e9 * t[p] / npoints : t[p]) for p in passes)
+                share = Dict(p => t[p] / t["full"] for p in passes if t[p] isa Real && p != "full")
+                w = point_loop_width(PX, out, f, Val(k), x)
+                rec = (;
+                    ns_per_point = ns, share_of_full = share, raise_test_mode = t["raise test mode"],
+                    validation_plus_loop_over_full = t["validation plus loop over full"], vector_width = w,
+                )
+                println("PROBE\t", cell_key(name, spin, k, prec), "\t", JSON.json(rec))
+                flush(stdout)
+            end
+        end
+    end
+    return
+end
+
 # ---------------------------------------------------------------------------------------------
 # Self-checks: each child prints `CHECK <key> <value>` lines, which the driver compares.
 # ---------------------------------------------------------------------------------------------
 const SELFCHECK_FUNCTIONALS = ("lda_x", "pbe_x", "pbe_c")
 const SELFCHECK_ABSENT = :lda_c_1d_csc
+const PASS_ROUNDS = 9
+const PASS_CHECK_POINTS = 100_000
+const PASS_CHECK_TOLERANCE = 0.15
+const PASS_CHECK_CELLS = (("lda_x", :restricted, 0, Float64), ("pbe_x", :polarized, 1, Float32), ("lyp_c", :restricted, 2, Float64))
+
+# A loop the vectorizer cannot vectorize: each iterate depends on the one before through a
+# floating-point multiply-add, which it may not reassociate.
+@noinline function scalar_recurrence!(y::Vector{Float64}, x::Vector{Float64})
+    s = 0.0
+    for i in eachindex(y, x)
+        s = muladd(s, 0.5, x[i])
+        y[i] = s
+    end
+    return nothing
+end
+
+# The probes of `passes.jl` against known answers: `CHECK` lines for `run_selfchecks`.
+function selfcheck_passes(PX)
+    for (name, spin, k, T) in PASS_CHECK_CELLS
+        pops = populations(PX, name, spin)
+        pop = T === Float64 ? pops.f64 : pops.f32
+        x = draw(pop, PASS_CHECK_POINTS, T, spin, SEED)
+        f = constructor(PX, name)(T)
+        out = PX.xc_outputs(f, Val(k), x...)
+        t = pass_times(PX, interleaved_times, out, f, Val(k), x)
+        println("CHECK\tpasses ", cell_key(name, spin, k, T), "\t", repr(t["validation plus loop over full"]))
+    end
+    x = (rand(Xoshiro(SEED), 1000) .+ 0.1,)
+    f = PX.lda_x(Float64)
+    println("CHECK\twidth lda_x\t", point_loop_width(PX, PX.xc_outputs(f, Val(0), x...), f, Val(0), x).widest)
+    println("CHECK\twidth scalar_recurrence!\t", vector_width(optimized_ir(scalar_recurrence!, Tuple{Vector{Float64}, Vector{Float64}})).widest)
+    # A module without the point loop stands for a PureXC that does not define it.
+    nopass = Module(:NoPointLoop)
+    msg = try
+        pass_functions(nopass)
+        "no error"
+    catch err
+        sprint(showerror, err)
+    end
+    println("CHECK\tmissing point loop\t", msg)
+    return
+end
 const REMOTE_VARIABLES = (
     "PUREXC_SPEED_HOST", "PUREXC_SPEED_DIR", "PUREXC_SPEED_MHZ", "PUREXC_SPEED_LOCK", "PUREXC_RUSTXC_LIB",
     "PUREXC_RUSTXC_COMMIT",
@@ -487,6 +573,22 @@ function run_selfchecks()
         end
         println("self-check: ", length(entries), " rustxc values within ", SELFCHECK_RTOL, " of Libxc's; ", key, " ", r[key])
     end
+    p = selfcheck_child("passes")
+    for (name, spin, k, T) in PASS_CHECK_CELLS
+        key = "passes " * cell_key(name, spin, k, T)
+        ratio = parse(Float64, get(p, key, "NaN"))
+        abs(ratio - 1) <= PASS_CHECK_TOLERANCE ||
+            push!(failures, "$key: validation and point loop add up to $ratio of the full call")
+        @printf("self-check: %s: validation + point loop = %.3f of the full call\n", key, ratio)
+    end
+    w = get(p, "width lda_x", "nothing")
+    occursin(r"^<\d+ x double>$", w) || push!(failures, "width lda_x: the probe reports \"$w\", not a vector of double")
+    w = get(p, "width scalar_recurrence!", "nothing")
+    w == "scalar" || push!(failures, "width scalar_recurrence!: the probe reports \"$w\", not scalar")
+    msg = get(p, "missing point loop", "nothing")
+    occursin("_evaluate_points!, which is not defined", msg) ||
+        push!(failures, "missing point loop: the probe reported \"$msg\"")
+    println("self-check: vector width of lda_x ", p["width lda_x"], ", of scalar_recurrence! ", p["width scalar_recurrence!"], "; a missing point loop throws")
     isempty(failures) || error("self-checks failed:\n  ", join(failures, "\n  "))
     println("self-checks passed")
     flush(stdout)
@@ -534,6 +636,60 @@ function run_child(arm, npoints)
 end
 
 calibrations(r) = Dict(k => [v[2], v[3]] for (k, v) in r)
+
+# The probes of every cell, from a child of their own: (; host, cells).
+function run_probes(npoints)
+    cmd = setenv(
+        `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --probe-child $npoints`,
+        merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
+    )
+    host = nothing
+    cells = Dict{String, Any}()
+    for line in split(read(cmd, String), '\n')
+        f = split(line, '\t')
+        f[1] == "HOST" && (host = JSON.parse(f[2]))
+        f[1] == "PROBE" && (cells[f[2]] = JSON.parse(f[3]))
+    end
+    return (;
+        method = "outside the rounds, in a child of its own with one thread, on each cell's PureXC points: each pass of xc_evaluate! and the full call the median over $PASS_ROUNDS interleaved rounds of one call each, the order rotating, after $WARMUP_EVALS warm-up calls of each; validation_plus_loop_over_full is the median over the rounds of the ratio; the vector width read from the optimized LLVM IR of _evaluate_points! (see PureXC/bench/passes.jl)",
+        host, cells,
+    )
+end
+
+function print_probes(probes)
+    t = probes.host
+    println("probes: CPU ", t["cpu_name"], ", ISA level ", t["isa_level"], ", --cpu-target ", t["cpu_target"])
+    num(v) = v isa Real ? @sprintf("%7.3f", v) : lpad(v, 7)
+    for key in sort!(collect(keys(probes.cells)))
+        c = probes.cells[key]
+        ns = c["ns_per_point"]
+        @printf(
+            "%-36s full %s  validation %s  raise %s (%s)  loop %s ns/pt  sum/full %.3f  widest %s, arithmetic %s\n",
+            key, num(ns["full"]), num(ns["validation"]), num(ns["raise test"]), c["raise_test_mode"], num(ns["point loop"]),
+            c["validation_plus_loop_over_full"], c["vector_width"]["widest"], c["vector_width"]["arithmetic"],
+        )
+    end
+    return
+end
+
+# `--probes`: the probes alone, recorded without rounds.
+function probes_driver()
+    root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
+    npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
+    out = get(ENV, "PUREXC_SPEED_OUT", tempname() * "_purexc_probes.json")
+    head = commit_label(root)
+    println("PureXC at ", head, ", ", npoints, " points, probes only")
+    flush(stdout)
+    probes = run_probes(npoints)
+    doc = (;
+        schema = "purexc-probes-v1", population = POPULATION, hardware = hardware(), os = string(Sys.KERNEL),
+        julia_version = string(VERSION), purexc_commit = head, threads = 1, points = npoints, seed = SEED, probes,
+    )
+    open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
+    print_probes(probes)
+    println("results written to ", out)
+    return
+end
 
 const ARM_NAMES = Dict("purexc" => "PureXC", "libxc" => "Libxc", "rustxc" => "rustxc")
 
@@ -614,6 +770,7 @@ function driver_main()
     kept = Any[]
     discarded = Any[]
     last = Dict{String, Any}()
+    probes = nothing
     sw_first = swap_used_mb()
     pkg(arm, name) = get(get(last, arm, (; pkgs = Dict())).pkgs, name, nothing)
     write_doc = function (sw_last)
@@ -625,7 +782,7 @@ function driver_main()
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
             rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
-            self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable",
+            self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
@@ -645,6 +802,7 @@ function driver_main()
             ],
             discarded_rounds = discarded,
             cells = isempty(kept) ? [] : summarize(kept),
+            probes,
         )
         open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
         return doc
@@ -689,7 +847,11 @@ function driver_main()
         write_doc(swap_used_mb())
     end
     sw_last = swap_used_mb()
+    println("rounds done; running the probes")
+    flush(stdout)
+    probes = run_probes(npoints)
     doc = write_doc(sw_last)
+    print_probes(probes)
     for c in doc.cells
         @printf("%-13s %-10s k=%d %-7s", c.functional, c.spin, c.order, c.precision)
         for arm in REFERENCES
@@ -714,16 +876,23 @@ end
 
 # Included from another script (abspath(PROGRAM_FILE) differs), it only defines the functions.
 if abspath(PROGRAM_FILE) != @__FILE__
-elseif !isempty(ARGS) && ARGS[1] in ("--child", "--selfcheck")
+elseif !isempty(ARGS) && ARGS[1] in ("--child", "--selfcheck", "--probe-child")
     # Loaded at top level, so that the code compiled after this sees their methods.
     const PX = Base.require(Main, :PureXC)
     include(joinpath(@__DIR__, "..", "test", "libxc", "grid.jl"))
-    const LX = ARGS[2] == "libxc" ? Base.require(Main, :Libxc) : nothing
+    const LX = ARGS[1] != "--probe-child" && ARGS[2] == "libxc" ? Base.require(Main, :Libxc) : nothing
     if ARGS[1] == "--child"
         Base.invokelatest(child_main, PX, LX, ARGS[2], parse(Int, ARGS[3]))
+    elseif ARGS[1] == "--probe-child"
+        Base.invokelatest(probes_main, PX, parse(Int, ARGS[2]))
+    elseif ARGS[2] == "passes"
+        Base.invokelatest(selfcheck_passes, PX)
     else
         Base.invokelatest(selfcheck_main, PX, LX, ARGS[2])
     end
+elseif ARGS == ["--probes"]
+    probes_driver()
 else
+    isempty(ARGS) || error("usage: libxc_speed.jl [--probes]")
     driver_main()
 end
