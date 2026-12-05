@@ -12,8 +12,8 @@ using PureTaylor: Taylor
 # element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
 # electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
 # writer and the xyz, PDB and CIF readers of `IO`; then the formatters and the logger of `IO`; then
-# the Molden writer and reader and the Q-CHK container of `IO`; then the input types and the word lookups of `Input`; then
-# the `.inp` parser; then the structured readers; then `parse_input` on a
+# the Molden writer and reader and the Q-CHK container of `IO`; then the input types and the word
+# lookups of `Input`; then the `.inp` parser; then the structured readers; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
 # lookup; then the molecular basis; then the Boys function of `Integrals` and erf and erfc of

@@ -7,7 +7,7 @@
 #            count, then its attribute entries and its dataset entries; an entry is UInt32 name
 #            length, name, UInt8 kind, UInt8 rank, rank UInt64 extents (column-major), UInt64
 #            payload offset from the start of the file, UInt64 payload byte count
-#   payload  the values of every entry in index order, column-major, each at its recorded offset
+#   payload  the values of every entry in index order, column-major, each at its recorded offset (contiguous, in index order)
 #
 # Kinds: 1 Float64, 2 Float32, 3 Int64, 4 String (rank 0, any byte count, UTF-8). Attributes have
 # rank 0.
@@ -113,7 +113,7 @@ struct QChkGroup
         _check_names("attribute", String(name), an)
         _check_names("dataset", String(name), dn)
         for i in eachindex(an)
-            (isempty(av[i].dims) && av[i].kind != 0x00) ||
+            isempty(av[i].dims) ||
                 throw(ArgumentError(@msg("qchk: attribute $(repr(an[i])) of group $(repr(name)) is not a scalar")))
         end
         return new(String(name), an, av, dn, dv)
@@ -313,12 +313,17 @@ function write_qchk(io::Base.IO, c::QChkContainer)
 end
 
 function write_qchk(path::AbstractString, c::QChkContainer)
-    io = open(path, "w")
+    tmp = String(path) * ".tmp"
+    io = open(tmp, "w")
     try
         write_qchk(io, c)
-    finally
+    catch
         close(io)
+        rm(tmp; force = true)
+        rethrow()
     end
+    close(io)
+    Base.rename(tmp, path)
     return nothing
 end
 
@@ -353,7 +358,7 @@ function _index_name(bytes::Vector{UInt8}, pos::Int, last::Int, source::Abstract
 end
 
 function _index_entries(
-        bytes::Vector{UInt8}, pos::Int, last::Int, count::Int, attribute::Bool, payload::Int, file_len::Int,
+        bytes::Vector{UInt8}, pos::Int, last::Int, count::Int, attribute::Bool, running::Int, file_len::Int,
         source::AbstractString,
     )
     what = attribute ? "attribute" : "dataset"
@@ -379,18 +384,22 @@ function _index_entries(
         end
         offset, pos = _index_int(bytes, pos, last, 8, source)
         nbytes, pos = _index_int(bytes, pos, last, 8, source)
-        (offset >= payload && nbytes <= file_len - offset) ||
+        offset == running ||
+            _fail(source, @msg("qchk: $(what) $(repr(name)) records its values at byte $(offset), not at byte $(running) where the previous ones end"))
+        nbytes <= file_len - offset ||
             _fail(source, @msg("qchk: $(what) $(repr(name)) has its values outside the payload"))
-        kind == 0x04 || nbytes == numel * _elsize(kind) ||
+        expected = numel > typemax(Int) ÷ _elsize(kind) ? -1 : numel * _elsize(kind)
+        kind == 0x04 || nbytes == expected ||
             _fail(source, @msg("qchk: $(what) $(repr(name)) records $(nbytes) bytes, not those of its extents"))
         kind == 0x04 && !isvalid(String(bytes[(offset + 1):(offset + nbytes)])) &&
             _fail(source, @msg("qchk: string $(what) $(repr(name)) is not UTF-8"))
         push!(names, name)
         push!(ds, QChkDataset(kind, dims, bytes[(offset + 1):(offset + nbytes)]))
+        running += nbytes
     end
     i = _repeated(names)
     i == 0 || _fail(source, @msg("qchk: two $(what)s are named $(repr(names[i]))"))
-    return names, ds, pos
+    return names, ds, pos, running
 end
 
 """
@@ -426,15 +435,17 @@ function read_qchk(bytes::Vector{UInt8}; source::AbstractString = "<stream>")
         _fail(source, @msg("qchk: the header announces $(ngroups) groups, more than the index can hold"))
     groups = QChkGroup[]
     pos = first
+    running = last
     for _ in 1:Int(ngroups)
         name, pos = _index_name(bytes, pos, last, source)
         na, pos = _index_int(bytes, pos, last, 4, source)
         nd, pos = _index_int(bytes, pos, last, 4, source)
-        an, av, pos = _index_entries(bytes, pos, last, na, true, last, Int(file_len), source)
-        dn, dv, pos = _index_entries(bytes, pos, last, nd, false, last, Int(file_len), source)
+        an, av, pos, running = _index_entries(bytes, pos, last, na, true, running, Int(file_len), source)
+        dn, dv, pos, running = _index_entries(bytes, pos, last, nd, false, running, Int(file_len), source)
         push!(groups, QChkGroup(name, Pair{String, QChkDataset}[an[i] => av[i] for i in eachindex(an)], Pair{String, QChkDataset}[dn[i] => dv[i] for i in eachindex(dn)]))
     end
     pos == last + 1 || _fail(source, @msg("qchk: the index has $(last + 1 - pos) bytes past its last group"))
+    running == file_len || _fail(source, @msg("qchk: the payload holds $(file_len - running) bytes that no entry records"))
     names = String[g.name for g in groups]
     i = _repeated(names)
     i == 0 || _fail(source, @msg("qchk: two groups are named $(repr(names[i]))"))

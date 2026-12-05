@@ -192,7 +192,7 @@ end
     bad(24, 9999, "qchk: the header records an index that does not fit in the file"; width = 4)
     bad(32, 10, "qchk: the header records an index that does not fit in the file")
     bad(24, 1, "qchk: the header announces 1 groups, more than the index can hold")
-    bad(24, 87, "qchk: the index ends inside a record")
+    bad(24, 87, "qchk: attribute \"a\" records its values at byte 130, not at byte 127")
     # The group record.
     bad(40, 0, "qchk: the index holds an empty name"; width = 4)
     bad(40, 200, "qchk: the index ends inside a name"; width = 4)
@@ -203,8 +203,10 @@ end
     bad(58, 9, "qchk: attribute \"a\" has the unknown kind 9")
     bad(58, 0, "qchk: attribute \"a\" has the unknown kind 0")
     bad(59, 1, "qchk: attribute \"a\" is not a scalar")
-    bad(60, 20, "qchk: attribute \"a\" has its values outside the payload"; width = 8)
-    bad(60, 1_000_000, "qchk: attribute \"a\" has its values outside the payload"; width = 8)
+    bad(60, 20, "qchk: attribute \"a\" records its values at byte 20, not at byte 130 where the previous ones end"; width = 8)
+    bad(60, 1_000_000, "qchk: attribute \"a\" records its values at byte 1000000, not at byte 130"; width = 8)
+    bad(91, 130, "qchk: dataset \"x\" records its values at byte 130, not at byte 138 where the previous ones end"; width = 8)
+    bad(122, 100, "qchk: dataset \"s\" has its values outside the payload"; width = 8)
     bad(68, 4, "qchk: attribute \"a\" records 4 bytes, not those of its extents"; width = 8)
     bad(68, 0xffffffffffffffff, "qchk: the index holds the number 18446744073709551615, above 2^63 - 1"; width = 8)
     bad(81, 4, "qchk: string dataset \"x\" has a rank")
@@ -219,6 +221,10 @@ end
         padded[off + 1] += 4
     end
     @test_throws "qchk: the index has 4 bytes past its last group" QChkFiles.load(padded)
+    # A payload with bytes that no entry records.
+    extra = [good; zeros(UInt8, 4)]
+    extra[33] += 4
+    @test_throws "qchk: the payload holds 4 bytes that no entry records" QChkFiles.load(extra)
     # An index that ends right after the name of its last entry.
     long = "a"^30
     c2 = QChkContainer([QChkGroup("g", E(), E([long => QChkDataset(1.0)]))])
@@ -240,4 +246,73 @@ end
     @test_throws "qchk: two datasets are named \"aa\"" QChkFiles.load(renamed(dsets, "ab", "aa"))
     groups = QChkFiles.bytes(QChkContainer([QChkGroup("aa", E(), E()), QChkGroup("bb", E(), E())]))
     @test_throws "qchk: two groups are named \"aa\"" QChkFiles.load(renamed(groups, "bb", "aa"))
+end
+
+@testitem "container: extent overflow" setup = [QChkFiles] begin
+    using QuantumEngine.IO: QChkDataset, QChkGroup, QChkContainer
+    E = QChkFiles.Entries
+    one(d) = QChkFiles.bytes(QChkContainer([QChkGroup("g", E(), E(["x" => d]))]))
+    # Group "g" ends at byte 53 and dataset "x" at 58; the rank is at byte 59, the extents follow, then
+    # the payload offset and byte count.
+    function patched(b, offset, value)
+        b = copy(b)
+        for k in 0:7
+            b[offset + 1 + k] = UInt8((value >> (8k)) & 0xff)
+        end
+        return b
+    end
+    # The product of the extents wraps to zero once multiplied by the element size: a record of
+    # 2^62 values and no bytes is rejected.
+    b = one(QChkDataset(zeros(2, 2)))
+    b = patched(patched(patched(b, 60, 2^31), 68, 2^31), 84, 0)
+    @test_throws "qchk: dataset \"x\" records 0 bytes, not those of its extents" QChkFiles.load(b)
+    b = one(QChkDataset(zeros(Float32, 2)))
+    b = patched(patched(b, 60, 2^62), 76, 0)
+    @test_throws "qchk: dataset \"x\" records" QChkFiles.load(b)
+end
+
+@testitem "container: chunked reads and files" setup = [QChkFiles] begin
+    using QuantumEngine.IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk
+    E = QChkFiles.Entries
+    # Files longer than one 65536-byte read chunk, of sizes that are not multiples of it.
+    for n in (9_000, 17_001)
+        v = collect(range(0.0, 1.0; length = n))
+        c = QChkContainer([QChkGroup("g", E(), E(["x" => QChkDataset(v)]))])
+        b = QChkFiles.bytes(c)
+        @test length(b) > 65536 && length(b) % 65536 != 0
+        @test read_qchk(IOBuffer(b)) == c
+        path = tempname()
+        try
+            write_qchk(path, c)
+            @test read_qchk(path) == c
+            @test filesize(path) == length(b)
+        finally
+            rm(path; force = true)
+        end
+    end
+    # An empty file is a truncated one.
+    path = tempname()
+    try
+        write(path, UInt8[])
+        e = try
+            read_qchk(path)
+        catch err
+            err
+        end
+        @test e isa QuantumEngine.Errors.InputError && e.source == path && occursin("qchk: truncated file: 0 bytes", e.msg)
+    finally
+        rm(path; force = true)
+    end
+    # A failed write leaves an earlier file in place and no temporary file behind.
+    good = QChkContainer([QChkGroup("g", E(), E(["x" => QChkDataset([1.0])]))])
+    deep = QChkContainer([QChkGroup("g", E(), E(["x" => QChkDataset(zeros(Float64, ntuple(_ -> 1, 256)...))]))])
+    path = tempname()
+    try
+        write_qchk(path, good)
+        @test_throws "qchk: a dataset of rank 256" write_qchk(path, deep)
+        @test read_qchk(path) == good
+        @test !ispath(path * ".tmp")
+    finally
+        rm(path; force = true)
+    end
 end
