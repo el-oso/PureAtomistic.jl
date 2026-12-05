@@ -612,3 +612,14 @@ file = "src/scf/state.jl"
 find = '    return copyto!(Fp, F)'
 replace = '    return mix!(Fp, F, H, iter, attempted, used)'
 expect = "uhf: o2 parity"
+
+# Float32 accuracy.
+
+# The Gaussian product exponent in its expanded form, α|A|² + β|B|² − |αA + βB|²/p: it cancels to
+# αβ/p |A − B|² with an error of eps times α|A|², which Float32 shows and Float64 does not.
+[[mutation]]
+name = "scf-float32-gaussian-product-expanded"
+file = "src/integrals/one_electron.jl"
+find = 'Kab = exp(-(α * β / p) * R2)'
+replace = 'Kab = exp(-(α * sum(abs2, sa.center) + β * sum(abs2, sb.center) - sum(abs2, α * sa.center + β * sb.center) / p))'
+expect = "float32: rhf and uhf"
