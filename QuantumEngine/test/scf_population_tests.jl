@@ -192,22 +192,30 @@ end
 end
 
 # The fit's electronic potential Σ P_μν E_μν(r) from the Hermite density against `esp_matrix` (an
-# independent contraction of the same primitive integrals), at an atom and at two other points. Class
-# (c), relative to Σ|P_μν| |E_μν|: measured 4.1e-16 at most; the tolerance is 20 times that.
+# independent contraction of the same primitive integrals), at an atom and at two other points, on
+# water 6-31G with the SCF density and on 6-31G* (a Cartesian d shell, pairs up to L = 4) with a random
+# symmetric P. Class (c), relative to Σ|P_μν| |E_μν|: measured 4.1e-16 at most (9.8e-17 on 6-31G*); the
+# tolerance is 20 times that.
 @testitem "population: electronic potential" setup = [Fixtures] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, _hermite_density, _electronic_potential
     using QuantumEngine.Integrals: esp_matrix, OneElectronWorkspace, SVector
     using LinearAlgebra: dot
+    using Random: MersenneTwister
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     P = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK())).density[1]
-    ws = OneElectronWorkspace(bs)
-    hd = _hermite_density(P, bs, ws)
-    for c in (mol.atoms[2].position, SVector(0.0, 0.0, 4.5), SVector(1.0, -2.0, 0.5))
-        E = esp_matrix(bs, c)
-        d = (_electronic_potential(hd, c, ws) - dot(P, E)) / sum(abs.(P) .* abs.(E))
-        println("population: potential at $(c), relative difference $(d)")
-        @test abs(d) <= 20 * 4.1e-16
+    # 6-31G* adds a Cartesian d shell on O, so pairs up to L = 4; its P is symmetric and random.
+    bsd = build_basis(mol, "6-31g*")
+    A = rand(MersenneTwister(5), bsd.nao, bsd.nao) .- 0.5
+    for (b, Q) in ((bs, P), (bsd, A + A'))
+        ws = OneElectronWorkspace(b)
+        hd = _hermite_density(Q, b, ws)
+        for c in (mol.atoms[2].position, SVector(0.0, 0.0, 4.5), SVector(1.0, -2.0, 0.5))
+            E = esp_matrix(b, c)
+            d = (_electronic_potential(hd, c, ws) - dot(Q, E)) / sum(abs.(Q) .* abs.(E))
+            println("population: $(b.name) potential at $(c), relative difference $(d)")
+            @test abs(d) <= 20 * 4.1e-16
+        end
     end
 end
 
@@ -350,4 +358,68 @@ end
         r.n_alpha, r.n_beta, r.energy_components, r.history,
     )
     @test_throws "the DDAPC charges are not finite" population(OracleDDAPC(), rbad, bs, mol)
+end
+
+# The radius table of `OracleDDAPC` against the oracle's `get_vdw_radius` (`population.rs:248-256`):
+# H 1.20, C 1.70, N 1.55, O 1.52 and every other element 1.80 Å, each divided by 0.529177, the same
+# Float64 operations, so `==`. Then FCN/STO-3G (C, N and F, whose radius is the other-element one): the
+# charges sum to the molecular charge within the class (b) bound of "population: charge sums" (the
+# trace bound t, the diagonal products' rounding and the LU residual of the constraint row).
+@testitem "population: ddapc radii" begin
+    using QuantumEngine.SCF: _ddapc_radius, population, OracleDDAPC, run_scf, RestrictedReference, HartreeFock,
+        DirectJK, SCFOptions, _ddapc_system
+    using QuantumEngine.Integrals: overlap
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using LinearAlgebra: cond, lu
+    for (Z, a) in ((1, 1.2), (6, 1.7), (7, 1.55), (8, 1.52), (9, 1.8), (14, 1.8), (2, 1.8))
+        @test _ddapc_radius(Float64, Z) == a / 0.529177
+    end
+    @test _ddapc_radius(Float32, 6) == 1.7f0 / 0.529177f0
+    mol = Molecule([Atom("F", [0.0, 0.0, -1.26] .* ANGSTROM_TO_BOHR), Atom("C", [0.0, 0.0, 0.0]), Atom("N", [0.0, 0.0, 1.16] .* ANGSTROM_TO_BOHR)])
+    bs = build_basis(mol, "sto-3g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
+    S, P = overlap(bs), r.density[1]
+    n, N, u, na = bs.nao, 22, eps(Float64), 3
+    q = population(OracleDDAPC(), r, bs, mol)
+    K, b = _ddapc_system(P, bs, mol)
+    F = lu(K)
+    m = na + 1
+    t = N * n * u * cond(S) + n * u * sum(abs.(P) .* abs.(S))
+    bound = t + n * u * sum(abs.(P) .* abs.(S)) +
+        3m * u / (1 - 3m * u) * (F.P' * (abs.(F.L) * (abs.(F.U) * abs.(K \ b))))[m]
+    println("population: FCN OracleDDAPC charges $(q), sum $(sum(q)), bound $(bound)")
+    @test abs(sum(q)) <= bound
+end
+
+# The dipole about another origin O, on the water cation (UHF/STO-3G, net charge Q = ΣZ − tr(P S) ≈ 1):
+# with the integrals and the nuclei both taken about O, μ(O) = μ(0) − Q O. Q is 1 within the trace
+# bound of "rhf: invariants", N n u κ + n u Σ|P||S| with N = 9 electrons. Class (b), per axis k: the
+# integrals obey D_k(O) = D_k(0) − O_k S only to their rounding, so the test adds Σ_ij |P_ij| |D_k(O) −
+# D_k(0) + O_k S|_ij as evaluated, plus the rounding of the two dipoles, n² u Σ|P|(|D_k(0)| + |D_k(O)|)
+# + 2u Σ_A Z_A (|R_A,k| + |O_k|), and of Q O_k, n u |O_k| Σ|P||S| + u |Q O_k|. Without the keyword the
+# nuclei are taken about 0 and the electrons about O, and the result exceeds μ(O) by ΣZ O = 10 O.
+@testitem "population: dipole origin" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions, dipole_moment
+    using QuantumEngine.Integrals: dipole, overlap, SVector
+    using LinearAlgebra: cond
+    mol = Molecule(Fixtures.water().atoms; charge = 1, multiplicity = 2)
+    bs = build_basis(mol, "sto-3g")
+    r = run_scf(UnrestrictedReference(), mol, bs, HartreeFock(DirectJK()))
+    P = r.density[1] + r.density[2]
+    S = overlap(bs)
+    n, u = bs.nao, eps(Float64)
+    O = SVector(0.7, -1.3, 2.1)
+    D0, DO = dipole(bs), dipole(bs; origin = O)
+    Q = 10 - sum(P .* S)
+    μ0, μO = dipole_moment(r, D0, mol), dipole_moment(r, DO, mol; origin = O)
+    @test dipole_moment(r, D0, mol; origin = zero(O)) == μ0
+    nuc(k) = sum(a.Z * (abs(a.position[k]) + abs(O[k])) for a in mol.atoms)
+    b = [
+        sum(abs.(P) .* abs.(DO[k] .- D0[k] .+ O[k] .* S)) + n^2 * u * sum(abs.(P) .* (abs.(D0[k]) .+ abs.(DO[k]))) +
+            2u * nuc(k) + n * u * abs(O[k]) * sum(abs.(P) .* abs.(S)) + u * abs(Q * O[k]) for k in 1:3
+    ]
+    println("population: cation dipole about 0 $(μ0), about O $(μO), Q = $(Q), bound $(b)")
+    @test abs(Q - 1) <= 9 * n * u * cond(S) + n * u * sum(abs.(P) .* abs.(S))
+    @test all(abs.(μO .- (μ0 .- Q .* O)) .<= b)
+    @test all(abs.(dipole_moment(r, DO, mol) .- μO .- 10 .* O) .<= b)
 end

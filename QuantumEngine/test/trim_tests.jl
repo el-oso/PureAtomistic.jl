@@ -89,6 +89,7 @@
             const H64 = NTuple{9, Matrix{Float64}}
             new_hw(bs) = QuantumEngine.Integrals.HessianWorkspace(bs)
             nuc_hess_kw(d, bs, mol, a1, a2, hw, op) = QuantumEngine.Integrals.nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = op)
+            dipole_origin(r, D, mol, o) = QuantumEngine.SCF.dipole_moment(r, D, mol; origin = o)
             const S6 = Taylor{6, 2, 63, Float64, 28}
             const EngT = MDEngine{S6, typeof(boys!)}
             using QuantumEngine.SCF: SCFOptions, SCFResult, RestrictedReference, UnrestrictedReference,
@@ -634,5 +635,6 @@
         QuantumEngine.SCF.population(QuantumEngine.SCF.OracleDDAPC, U32, BasisSet{Float32}, Mol),
         QuantumEngine.SCF.dipole_moment(R64, NTuple{3, Matrix{Float64}}, Mol),
         QuantumEngine.SCF.dipole_moment(U32, NTuple{3, Matrix{Float32}}, Mol),
+        dipole_origin(R64, NTuple{3, Matrix{Float64}}, Mol, SVector{3, Float64}),
     )
 end

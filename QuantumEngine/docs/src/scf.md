@@ -329,6 +329,12 @@ for an unrestricted one), as the oracle's `run_population_analysis` (`population
 - `Mulliken()`: `q_A = Z_A − Σ_{μ on A} (P S)_μμ` (`population.rs:23-57`).
 - `Lowdin()`: `q_A = Z_A − Σ_{μ on A} (S½ P S½)_μμ`, with `S½` given; the oracle forms it with the
   orthogonalizer at tolerance 1e-12 (`population.rs:68`).
+
+  `SCF.Mulliken` and `SCF.Lowdin` share their names with the values `Input.Mulliken` and
+  `Input.Lowdin` of the input enum `PopulationKind`, which record the analyses an input file
+  requests (`population mulliken lowdin`); the `SCF` kinds select the analysis `population`
+  computes. `QuantumEngine` exports neither pair, so code that uses both modules qualifies them:
+  `population(SCF.Mulliken(), r, S, bs, mol)` and `Input.Mulliken in inp.population`.
 - `OracleDDAPC()`: the oracle's `ddapc_population` (`population.rs:154-256`), a least-squares fit of
   point charges on the atoms to the electrostatic potential `Σ_B Z_B/|r − R_B| − Σ P_μν ⟨μ|1/|r_e − r||ν⟩`
   at 26 × 4 points per atom: the 26 nonzero vectors of {−1, 0, 1}³, normalized, at 1.4, 1.6, 1.8
@@ -346,8 +352,9 @@ for an unrestricted one), as the oracle's `run_population_analysis` (`population
 
 The oracle's fourth set, "Bloechl", is `½(Mulliken + Löwdin)` (`population.rs:138-142`); it is not
 offered (below). [`dipole_moment`](@ref QuantumEngine.SCF.dipole_moment)`(r, dipole_ints, mol)` is
-`Σ_A Z_A R_A − Σ_ij P_ij D_ij` with the dipole matrices about the origin, the oracle's
-`calculate_dipole_moment` (`spectroscopy/dipole.rs:8-36`).
+`Σ_A Z_A (R_A − O) − Σ_ij P_ij D_ij` about the point `O` (keyword `origin`, default the coordinate
+origin, where it is the oracle's `calculate_dipole_moment`, `spectroscopy/dipole.rs:8-36`), with
+the dipole matrices `D` built about the same point (`dipole(bs; origin)`).
 
 Parity on water RHF/6-31G (`test/scf_population_tests.jl`). The oracle's printed charges and dipole
 (`test/oracle/captured/water_rhf_631g.log`) belong to its state at `|ΔE| < 1e-10` alone, which

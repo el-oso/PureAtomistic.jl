@@ -657,3 +657,10 @@ file = "src/scf/population.jl"
 find = 'Z == 1 ? T(1.2) :'
 replace = 'Z == 1 ? T(1.1) :'
 expect = "population: oracle ddapc"
+
+[[mutation]]
+name = "scf-oracle-ddapc-c-radius"
+file = "src/scf/population.jl"
+find = 'Z == 6 ? T(1.7) :'
+replace = 'Z == 6 ? T(1.6) :'
+expect = "population: ddapc radii"
