@@ -7,9 +7,10 @@
 # with one thread (`-t 1`, `OMP_NUM_THREADS=1`); a round runs one child of each arm, and the arm
 # order rotates by one from kept round to kept round (a discarded round is run again in its own
 # order) so that a steady drift of the machine does not favor one arm. The number of kept rounds is
-# a multiple of the number of arms, so that each arm runs first equally often. A child builds the inputs, warms up each cell, then reports
-# the median of three one-evaluation Chairmarks samples per cell. The speed-up of a round against a
-# reference is the reference's time over the PureXC time, so a value above 1 means PureXC is faster.
+# a multiple of the number of arms, so that each arm runs first equally often. A child builds the
+# inputs, warms up each cell, then reports the median of three one-evaluation Chairmarks samples
+# per cell. The speed-up of a round against a reference is the reference's time over the PureXC
+# time, so a value above 1 means PureXC is faster.
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
 # `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c` and `b3lyp()`), a spin case, a derivative order
@@ -42,10 +43,11 @@
 # Before the rounds the driver runs self-checks (`selfcheck_main`), each in its own child process,
 # and stops on any failure: rustxc's outputs of every order at three points of `lda_x`, `pbe_x` and
 # `pbe_c`, each spin case, agree with Libxc's within SELFCHECK_RTOL relative to the largest
-# magnitude of the output field at the point (a check of the arm's wiring, not a gate on rustxc); the probe reports `lda_c_1d_csc`, a Libxc functional the library
-# does not know, as not available; the components arm of `pbe()` equals the sum of the outputs of
-# `gga_x_pbe` and `gga_c_pbe` (`==`); and `remote_speed.sh` refuses to start with any of its
-# environment variables unset, naming it.
+# magnitude of the output field at the point (a check of the arm's wiring, not a gate on rustxc);
+# the probe reports `lda_c_1d_csc`, a Libxc functional the library does not know, as not
+# available; the components arm of `pbe()` equals the sum of the outputs of `gga_x_pbe` and
+# `gga_c_pbe` (`==`); and `remote_speed.sh` refuses to start with any of its environment variables
+# unset, naming it.
 #
 # A round is discarded, and run again, when swap usage grew while it ran, or when a fixed scalar
 # calibration loop (independent of the libraries) shows the children ran at different speeds:
@@ -54,7 +56,9 @@
 # 1-minute load average is at most PUREXC_SPEED_MAX_LOAD.
 #
 #   PUREXC_SPEED_OUT     JSON output path (default: a new file under the system temp directory,
-#                        whose path is printed; pass PureXC/bench/results/... to keep a record)
+#                        whose path is printed; pass PureXC/bench/results/... to keep a record).
+#                        The record is written after every kept round and when too many rounds
+#                        are discarded; `complete` is true only once every requested round is kept.
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
@@ -114,15 +118,11 @@ const RULE4_POINTS = 10_000
 spins() = POPULATION == "rule4" ? (:polarized,) : SPINS
 const ORDERS = (0, 1, 2)
 
-# On Linux, the swap of the bench's own control group (the driver and its children) where the
-# kernel reports it, and of the whole host otherwise: other jobs on a shared host swap out idle
-# pages of their own, which does not slow the bench.
+# The host's swap in use: `sysctl vm.swapusage` on macOS, SwapTotal - SwapFree of /proc/meminfo on
+# Linux.
 function swap_used_mb()
     check_os()
     Sys.isapple() && return parse(Float64, match(r"used = ([0-9.]+)M", read(`sysctl -n vm.swapusage`, String))[1])
-    m = match(r"^0::(.*)$"m, read("/proc/self/cgroup", String))
-    file = m === nothing ? "" : joinpath("/sys/fs/cgroup" * m[1], "memory.swap.current")
-    isfile(file) && return parse(Float64, readchomp(file)) / 2^20
     kb(key) = parse(Float64, match(Regex("^" * key * ":\\s+([0-9]+) kB", "m"), read("/proc/meminfo", String))[1])
     return (kb("SwapTotal") - kb("SwapFree")) / 1024
 end
@@ -624,6 +624,7 @@ function driver_main()
             libxc_jl_version = pkg("libxc", "Libxc"), libxc_jll_version = pkg("libxc", "Libxc_jll"),
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
+            rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
             self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
