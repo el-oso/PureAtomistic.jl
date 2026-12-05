@@ -79,6 +79,8 @@ end
     @test_throws "scf: diis_reset_threshold must be positive, got 0.0" SCFOptions(diis_reset_threshold = 0)
     @test_throws "scf: diis_reset_threshold must be positive, got 0.0" SCFOptions{Float32}(diis_reset_threshold = 0.0f0)
     @test_throws "scf: smearing_width must be ≥ 0, got -0.01" SCFOptions(smearing_width = -0.01)
+    @test_throws "scf: smearing_width must be finite, got Inf" SCFOptions(smearing = :fermi_dirac, smearing_width = Inf)
+    @test_throws "scf: smearing_width must be finite, got Inf" SCFOptions{Float32}(smearing = :gaussian, smearing_width = Inf32)
     @test_throws "scf: smearing_width must be positive when smearing = fermi_dirac" SCFOptions(smearing = :fermi_dirac)
     @test_throws "scf: smearing_width must be positive when smearing = fermi_dirac" SCFOptions{Float32}(smearing = :fermi_dirac, smearing_width = 0.0f0)
     @test_throws "scf: smearing_width must be positive when smearing = gaussian" SCFOptions(smearing = :gaussian)

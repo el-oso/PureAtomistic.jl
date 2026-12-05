@@ -28,8 +28,8 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
 - `diis_reset_threshold` (> 0): the stabilizer's trigger on a relative energy jump, applied as
   `min(diis_reset_threshold, 0.01)`, so values above 0.01, the default 0.1 among them, act as 0.01.
 - `beta_break`: the β column-0 scaling of the core guess of an unrestricted reference; 1 disables it.
-- `smearing`: `:none`, `:fermi_dirac` or `:gaussian`; `smearing_width` (Ha, ≥ 0, and > 0 when
-  `smearing` is not `:none`): `k_B T` for Fermi–Dirac, σ for Gaussian.
+- `smearing`: `:none`, `:fermi_dirac` or `:gaussian`; `smearing_width` (Ha, finite, ≥ 0, and > 0
+  when `smearing` is not `:none`): `k_B T` for Fermi–Dirac, σ for Gaussian.
 - `nworkers` (≥ 1): the workers of every pool a run opens; `memory_limit_bytes` (≥ 0): the limit of
   each in-memory store.
 - `lenient`: a nearly linearly dependent basis is a logged warning instead of an error.
@@ -135,6 +135,8 @@ function _validate(o::SCFOptions{T}) where {T}
         throw(ArgumentError(@msg("scf: unknown smearing method :$(o.smearing) (expected :none, :fermi_dirac or :gaussian)")))
     o.smearing_width >= 0 ||
         throw(ArgumentError(@msg("scf: smearing_width must be ≥ 0, got $(Float64(o.smearing_width))")))
+    isfinite(o.smearing_width) ||
+        throw(ArgumentError(@msg("scf: smearing_width must be finite, got $(Float64(o.smearing_width))")))
     (o.smearing === :none || o.smearing_width > 0) ||
         throw(ArgumentError(@msg("scf: smearing_width must be positive when smearing = $(o.smearing)")))
     o.nworkers >= 1 || throw(ArgumentError(@msg("scf: nworkers must be ≥ 1, got $(o.nworkers)")))

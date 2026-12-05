@@ -1241,6 +1241,7 @@ function run_workload()
         end
         for f in (
                 () -> SCFm.occupations!(occ, ε, 3, 2, SCFm.SCFOptions{T}(), ws),
+                () -> SCFm.occupations!(occ, occ, 4, 2, SCFm.SCFOptions{T}(), ws),
                 () -> SCFm.DensityGuess((P,), (C,), (zeros(T, 2),)),
                 () -> SCFm.DensityGuess((P,), (Float16.(C),), (occ,)),
             )

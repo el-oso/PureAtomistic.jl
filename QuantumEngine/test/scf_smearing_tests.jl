@@ -29,16 +29,26 @@
     end
 
     """
-        count_bound(smearing, g, n, μ, w, T = Float64) -> T
+        count_bound(smearing, g, n, N, μ, w, T = Float64) -> T
 
-    Class (b) bound on `|Σ occ − N|` after the bisection: `g n eps(T) (1 + s |μ| / w)`. The bisection
-    stops at adjacent floats, so μ is within `eps(T) |μ|` of the root, and `|dN/dμ| ≤ g n s / w` with
-    `s = max f(1 − f) = ¼` for Fermi–Dirac and `s = max e^{−x²}/√π = 1/√π` for Gaussian smearing
-    (`f = ½ erfc(x)`, `df/dx = −e^{−x²}/√π`); the `n` occupations `g f`, each within its own
-    rounding, and their sum add at most `g n eps(T)`.
+    Class (b) bound on `|Σ occ − N|` after `occupations!` on `n` orbitals of `g` electrons with `N`
+    electrons, to first order in `eps = eps(T)`: the sum of three terms.
+    - `g n s |μ| eps / w`, from the bisection. It stops at adjacent floats or at an exact count, so μ
+      is within `ulp(μ) ≤ eps |μ|` of where the computed count crosses N, and `|dN/dμ| ≤ g n s / w`
+      with `s = max f(1 − f) = ¼` for Fermi–Dirac and `s = max e^{−x²}/√π = 1/√π` for Gaussian
+      smearing (`f = ½ erfc(x)`, `df/dx = −e^{−x²}/√π`).
+    - `g n eps`, from the rounding of `x = (ε − μ)/w`: two operations, `|Δx| ≤ 2 eps |x|`, which move
+      each `g f` by at most `2 eps g max|x f′(x)| ≤ ½ g eps` (`max|x f′| = 0.224` for Fermi–Dirac and
+      `1/√(2πe) = 0.242` for Gaussian smearing), counted twice: in the count the bisection compares
+      and in the returned `occ`.
+    - `2 (n + 3) N eps`, from evaluation and summation: each `f` is within `4 eps` relative of its
+      value at the rounded x (exp, `1 + e` and the quotient, or erfc within 1 ulp), and a sum of `n`
+      non-negative terms totalling N is within `(n − 1) eps N`; again counted twice.
     """
-    count_bound(smearing::Symbol, g, n, μ, w, ::Type{T} = Float64) where {T} =
-        g * n * eps(T) * (1 + (smearing === :gaussian ? 1 / sqrt(T(π)) : T(1 // 4)) * abs(μ) / w)
+    function count_bound(smearing::Symbol, g, n, N, μ, w, ::Type{T} = Float64) where {T}
+        s = smearing === :gaussian ? 1 / sqrt(T(π)) : T(1 // 4)
+        return eps(T) * (g * n * s * abs(μ) / w + g * n + 2 * (n + 3) * N)
+    end
 
     # `erfc` on a first-order Taylor number in one variable: `erfc(v + d u) = erfc(v) − (2/√π) e^{−v²} d u`.
     Special.erfc(x::Taylor{1, 1, M, Float64, 2}) where {M} =
@@ -61,7 +71,7 @@ end
 end
 
 # Class (b), `count_bound` (SmearRef), on H2/6-31G at 4 bohr (σ_g to σ_u 0.33 Ha) with w = 0.01 Ha.
-# Measured: Σ occ = 2 exactly for both kinds (bounds 1.1e-14 Fermi–Dirac, 2.1e-14 Gaussian); the
+# Measured: Σ occ = 2 exactly for both kinds (bounds 1.7e-14 Fermi–Dirac, 2.7e-14 Gaussian); the
 # σ_u occupation is 1.3e-7 (Fermi–Dirac) and 1.8e-105 (Gaussian).
 @testitem "smearing: electron count" setup = [SmearRef] begin
     using QuantumEngine.SCF: _fermi_level
@@ -69,7 +79,7 @@ end
         r = smeared(h2_stretched(), "6-31g", kind, 0.01)
         ε, occ = r.mo_energies[1], r.occupations[1]
         μ = _fermi_level(kind, ε, 2, 2, 0.01)
-        @test abs(sum(occ) - 2) <= count_bound(kind, 2, length(ε), μ, 0.01)
+        @test abs(sum(occ) - 2) <= count_bound(kind, 2, length(ε), 2, μ, 0.01)
         @test r.energy_components.entropy < 0
     end
 end
@@ -134,21 +144,21 @@ end
 end
 
 # O2/6-31G triplet, unrestricted, Fermi–Dirac at 0.001 Ha: each spin keeps its own count, within
-# `count_bound` (SmearRef) with g = 1 and that spin's μ. Measured: both counts exact (bounds 3.6e-13
-# and 3.1e-13), 19 iterations.
+# `count_bound` (SmearRef) with g = 1 and that spin's μ. Measured: both counts exact (bounds 4.4e-13
+# and 3.8e-13), 19 iterations.
 @testitem "smearing: unrestricted" setup = [Fixtures, SmearRef] begin
     using QuantumEngine.SCF: UnrestrictedReference, _fermi_level
     r = smeared(Fixtures.o2_triplet(), "6-31g", :fermi_dirac, 0.001; ref = UnrestrictedReference(), energy_tol = 1.0e-8)
     for (σ, N) in ((1, 9), (2, 7))
         ε, occ = r.mo_energies[σ], r.occupations[σ]
         μ = _fermi_level(:fermi_dirac, ε, N, 1, 0.001)
-        @test abs(sum(occ) - N) <= count_bound(:fermi_dirac, 1, length(ε), μ, 0.001)
+        @test abs(sum(occ) - N) <= count_bound(:fermi_dirac, 1, length(ε), N, μ, 0.001)
         @test all(o -> 0 <= o <= 1, occ)
     end
 end
 
-# The edges of `occupations!` under smearing: no electrons, every orbital full, Float32, views, and a
-# bracket that rounding leaves without the root.
+# The edges of `occupations!` under smearing: no electrons, every orbital full, Float32, views, a
+# bracket that rounding leaves without the root, and aliased arguments.
 @testitem "smearing: edges" setup = [SmearRef] begin
     using QuantumEngine.SCF: EigenWorkspace, SCFOptions, occupations!, _fermi_level
     using QuantumEngine: NumericalError
@@ -166,7 +176,7 @@ end
         occ32 = zeros(Float32, 4)
         @test occupations!(occ32, ε32, 4, 2, o32, EigenWorkspace{Float32}(4)) isa Float32
         μ32 = _fermi_level(kind, ε32, 4, 2, 0.01f0)
-        @test abs(sum(occ32) - 4) <= count_bound(kind, 2, 4, μ32, 0.01f0, Float32)
+        @test abs(sum(occ32) - 4) <= count_bound(kind, 2, 4, 4, μ32, 0.01f0, Float32)
         vocc = view(zeros(Float32, 5), 2:5)
         @test occupations!(vocc, view([0.0f0; ε32], 2:5), 4, 2, o32, EigenWorkspace{Float32}(4)) ==
             occupations!(occ32, ε32, 4, 2, o32, EigenWorkspace{Float32}(4))
@@ -175,6 +185,14 @@ end
         @test_throws NumericalError occupations!(zeros(3), fill(1.0e30, 3), 1, 1, o, ws)
         @test_throws "numerical: the Fermi level is not bracketed" occupations!(zeros(3), fill(1.0e30, 3), 1, 1, o, ws)
     end
+    # occ and ε that share memory are refused, overlapping views of one array included; disjoint
+    # views of one array are accepted.
+    v = [-1.0, 0.0, 1.0]
+    @test_throws "scf: occupations! needs occ and ε that do not share memory" occupations!(v, v, 2, 2, SCFOptions(), ws)
+    a = [-1.0, 0.0, 1.0, 2.0, 0.0, 0.0]
+    @test_throws ArgumentError occupations!(view(a, 1:3), view(a, 2:4), 2, 2, SCFOptions(), ws)
+    occupations!(view(a, 4:6), view(a, 1:3), 2, 2, SCFOptions(), ws)
+    @test a[4:6] == [2.0, 0.0, 0.0]
 end
 
 @testitem "smearing: allocation-free" tags = [:checks] begin
