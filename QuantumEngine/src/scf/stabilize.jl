@@ -178,16 +178,13 @@ function level_shift!(
     finite = _copy_in!(V, Shalf)
     finite &= _copy_in!(B, P)
     finite || throw(NumericalError(@msg("level_shift! needs a finite Shalf and P")))
-    mul!(A, V, B)
-    mul!(B, A, V)
-    for j in axes(B, 2), i in axes(B, 1)
-        B[i, j] = (i == j ? one(T) : zero(T)) - B[i, j]
-    end
-    mul!(A, V, B)
-    mul!(B, A, V)
+    # X⁻ᵀ(I − Shalf P Shalf)X⁻¹ = S − S P S with S = Shalf², three products.
+    mul!(A, V, V)
+    mul!(V, A, B)
+    mul!(B, V, A)
     r0, c0 = first(axes(F, 1)) - 1, first(axes(F, 2)) - 1
     for j in axes(B, 2), i in axes(B, 1)
-        F[r0 + i, c0 + j] += shift * B[i, j]
+        F[r0 + i, c0 + j] += shift * (A[i, j] - B[i, j])
     end
     return F
 end
@@ -197,8 +194,9 @@ _shares_ws(M::AbstractMatrix, ws::EigenWorkspace) =
 
 # Whether every entry of `A` is finite.
 function _all_finite(A::AbstractMatrix)
+    finite = true
     for x in A
-        isfinite(x) || return false
+        finite &= isfinite(x)
     end
-    return true
+    return finite
 end

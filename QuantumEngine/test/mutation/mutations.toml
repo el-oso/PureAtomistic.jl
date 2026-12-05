@@ -463,7 +463,7 @@ expect = "eigen: signed zeros"
 [[mutation]]
 name = "scf-eigen-nonfinite-input"
 file = "src/scf/eigen.jl"
-find = 'isfinite(amax) ||'
+find = 'finite ||'
 replace = 'true ||'
 expect = "eigen: errors"
 
@@ -579,8 +579,8 @@ expect = "scf floors"
 [[mutation]]
 name = "scf-level-shift-projector-half"
 file = "src/scf/stabilize.jl"
-find = 'B[i, j] = (i == j ? one(T) : zero(T)) - B[i, j]'
-replace = 'B[i, j] = (i == j ? one(T) : zero(T)) - B[i, j] / 2'
+find = 'F[r0 + i, c0 + j] += shift * (A[i, j] - B[i, j])'
+replace = 'F[r0 + i, c0 + j] += shift * (A[i, j] - B[i, j] / 2)'
 expect = "level shift: spectrum"
 
 [[mutation]]

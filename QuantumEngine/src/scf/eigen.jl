@@ -59,39 +59,46 @@ end
 
 # Golub & Van Loan, Matrix Computations, 4th ed., §8.3 (the symmetric QR algorithm, in its QL form).
 
-# The lower triangle of `A` into `W`, scaled by a power of two that brings the largest magnitude
-# into [1, 2), so the sums of squares of the reflectors neither overflow nor underflow. Returns the
-# inverse factor, by which the eigenvalues are scaled back; a power of two, so the scaling is exact.
-# Throws a `NumericalError` when an entry is not finite.
+# The lower triangle of `A` into both triangles of `W`, scaled by a power of two that brings the
+# largest magnitude into [1, 2), so the sums of squares of the reflectors neither overflow nor
+# underflow. Returns the inverse factor, by which the eigenvalues are scaled back; a power of two, so
+# the scaling is exact. Throws a `NumericalError` when an entry is not finite.
 function _copy_lower_scaled!(W::Matrix{T}, A::AbstractMatrix{T}) where {T}
     r0, c0 = first(axes(A, 1)) - 1, first(axes(A, 2)) - 1
-    amax = zero(T)
+    # The largest magnitude by comparison and finiteness by a separate flag: `max`, which also
+    # orders NaN and signed zeros, is several times slower per entry on x86.
+    amax, finite = zero(T), true
     for j in axes(W, 2)
         for i in j:lastindex(W, 1)
             a = A[r0 + i, c0 + j]
             W[i, j] = a
-            amax = max(amax, abs(a))
+            finite &= isfinite(a)
+            amax = ifelse(abs(a) > amax, abs(a), amax)
         end
     end
-    isfinite(amax) ||
+    finite ||
         throw(NumericalError(@msg("the symmetric eigensolver needs a finite matrix; the lower triangle of A has a non-finite entry")))
+    for j in axes(W, 2), i in (j + 1):lastindex(W, 1)
+        W[j, i] = W[i, j]
+    end
     iszero(amax) && return one(T)
     k = exponent(amax)
     # 2^−k in two factors, each finite: 2^−k itself overflows when amax is subnormal. Each product
     # is exact except where an entry ends below floatmin(T).
     h = -k ÷ 2
     s1, s2 = ldexp(one(T), h), ldexp(one(T), -k - h)
-    for j in axes(W, 2)
-        for i in j:lastindex(W, 1)
-            W[i, j] = W[i, j] * s1 * s2
-        end
+    for i in eachindex(W)
+        W[i] = W[i] * s1 * s2
     end
     return ldexp(one(T), k)
 end
 
-# The lower triangle of `ws.A` reduced to the tridiagonal `ws.d`, `ws.e` by the reflectors
-# `I − τ v vᵀ`, one per column k ≤ n − 2: `v` (with `v[k+1] = 1`) is stored below the diagonal of
-# column k of `ws.A` and `τ` in `ws.tau[k]`. `ws.λ` holds the vector `p = τ A v`, then `w`.
+# The symmetric `ws.A`, held in both triangles, reduced to the tridiagonal `ws.d`, `ws.e` by the
+# reflectors `I − τ v vᵀ`, one per column k ≤ n − 2: `v` (with `v[k+1] = 1`) is stored below the
+# diagonal of column k of `ws.A` and `τ` in `ws.tau[k]`. `ws.λ` holds the vector `p = τ A v`, then
+# `w`. The trailing block is updated in both triangles, so `A v` is a sum of its columns, with no dot
+# products: the compiler does not reorder a floating-point sum, so a dot product does not use the
+# full vector width that a sum of columns uses.
 #
 # Each reflector is built as LAPACK's `dlarfg` builds it: from the column scaled by the power of
 # two that brings its largest magnitude into [1, 2), so no square that matters underflows (a
@@ -103,9 +110,12 @@ function _tridiagonalize!(ws::EigenWorkspace{T}) where {T}
     n, a, d, e, tau, p = ws.n, ws.A, ws.d, ws.e, ws.tau, ws.λ
     for k in 1:(n - 2)
         x1 = a[k + 1, k]
+        # Every entry is finite (`_copy_lower_scaled!` checks the input, and the orthogonal updates
+        # keep every entry below n times the largest), so the comparison maximum is the maximum.
         cmax = abs(x1)
         for i in (k + 2):n
-            cmax = max(cmax, abs(a[i, k]))
+            x = abs(a[i, k])
+            cmax = ifelse(x > cmax, x, cmax)
         end
         s = cmax >= floatmin(T) ? ldexp(one(T), -exponent(cmax)) : zero(T)
         σ = zero(T)
@@ -127,24 +137,18 @@ function _tridiagonalize!(ws::EigenWorkspace{T}) where {T}
         end
         tau[k] = β
         e[k] = μ / s
-        _lower_symv!(p, a, k)
+        _symv!(p, a, k)
         pv = zero(T)
         for i in (k + 1):n
             p[i] *= β
             pv += p[i] * a[i, k]
         end
-        # w = p − (β pᵀv / 2) v, then A₂₂ ← A₂₂ − v wᵀ − w vᵀ on the lower triangle.
+        # w = p − (β pᵀv / 2) v, then A₂₂ ← A₂₂ − v wᵀ − w vᵀ.
         c = β * pv / 2
         for i in (k + 1):n
             p[i] -= c * a[i, k]
         end
-        for j in (k + 1):n
-            vj, wj = a[j, k], p[j]
-            aj, vk, pj = view(a, j:n, j), view(a, j:n, k), view(p, j:n)
-            for i in eachindex(aj)
-                aj[i] -= vk[i] * wj + pj[i] * vj
-            end
-        end
+        _rank2_update!(a, p, k)
     end
     for k in 1:n
         d[k] = a[k, k]
@@ -154,67 +158,50 @@ function _tridiagonalize!(ws::EigenWorkspace{T}) where {T}
     return nothing
 end
 
-# `p[k+1:n] = A₂₂ v`, with A₂₂ the lower triangle of `a[k+1:n, k+1:n]` and `v = a[k+1:n, k]`. Column
-# j adds `a[i, j] v[j]` to `p[i]` below the diagonal and its dot product with `v` to `p[j]`. The
-# first (n − k) mod 4 columns are taken one at a time, then four per pass, whose four dot products
-# are independent sums. A pass takes the rows two at a time, with a separate sum for each row
-# parity: the compiler does not reorder a floating-point sum, so the two-row step is what lets it
-# use vector instructions for the dot products.
-function _lower_symv!(p::Vector{T}, a::Matrix{T}, k::Int) where {T}
+# `p[k+1:n] = A₂₂ v`, with A₂₂ = `a[k+1:n, k+1:n]` (both triangles) and `v = a[k+1:n, k]`: the
+# columns of A₂₂ times the entries of `v`, added four columns per pass over the rows.
+function _symv!(p::Vector{T}, a::Matrix{T}, k::Int) where {T}
     n = size(a, 1)
-    for i in (k + 1):n
-        p[i] = zero(T)
+    pk = view(p, (k + 1):n)
+    fill!(pk, zero(T))
+    for j in (k + 1):4:(n - 3)
+        v0, v1, v2, v3 = a[j, k], a[j + 1, k], a[j + 2, k], a[j + 3, k]
+        c0, c1, c2, c3 = view(a, (k + 1):n, j), view(a, (k + 1):n, j + 1), view(a, (k + 1):n, j + 2), view(a, (k + 1):n, j + 3)
+        for i in eachindex(pk)
+            pk[i] = muladd(c3[i], v3, muladd(c2[i], v2, muladd(c1[i], v1, muladd(c0[i], v0, pk[i]))))
+        end
     end
-    for j in (k + 1):(k + (n - k) % 4)
-        vj = a[j, k]
-        s = a[j, j] * vj
-        for i in (j + 1):n
-            aij = a[i, j]
-            p[i] += aij * vj
-            s += aij * a[i, k]
+    for j in (n - (n - k) % 4 + 1):n
+        vj, cj = a[j, k], view(a, (k + 1):n, j)
+        for i in eachindex(pk)
+            pk[i] = muladd(cj[i], vj, pk[i])
         end
-        p[j] += s
     end
-    for j in (k + 1 + (n - k) % 4):4:n
-        j1, j2, j3 = j + 1, j + 2, j + 3
-        v0, v1, v2, v3 = a[j, k], a[j1, k], a[j2, k], a[j3, k]
-        # The lower triangle of the 4×4 diagonal block.
-        s0 = a[j, j] * v0 + a[j1, j] * v1 + a[j2, j] * v2 + a[j3, j] * v3
-        s1 = a[j1, j1] * v1 + a[j2, j1] * v2 + a[j3, j1] * v3
-        s2 = a[j2, j2] * v2 + a[j3, j2] * v3
-        s3 = a[j3, j3] * v3
-        p[j1] += a[j1, j] * v0
-        p[j2] += a[j2, j] * v0 + a[j2, j1] * v1
-        p[j3] += a[j3, j] * v0 + a[j3, j1] * v1 + a[j3, j2] * v2
-        c0, c1, c2, c3 = view(a, (j + 4):n, j), view(a, (j + 4):n, j1), view(a, (j + 4):n, j2), view(a, (j + 4):n, j3)
-        vk, pk = view(a, (j + 4):n, k), view(p, (j + 4):n)
-        t0, t1, t2, t3 = zero(T), zero(T), zero(T), zero(T)
-        i = firstindex(vk)
-        while i + 1 <= lastindex(vk)
-            x, y = vk[i], vk[i + 1]
-            a0, b0, a1, b1, a2, b2, a3, b3 = c0[i], c0[i + 1], c1[i], c1[i + 1], c2[i], c2[i + 1], c3[i], c3[i + 1]
-            pa = muladd(a3, v3, muladd(a2, v2, muladd(a1, v1, muladd(a0, v0, pk[i]))))
-            pb = muladd(b3, v3, muladd(b2, v2, muladd(b1, v1, muladd(b0, v0, pk[i + 1]))))
-            s0, t0 = muladd(a0, x, s0), muladd(b0, y, t0)
-            s1, t1 = muladd(a1, x, s1), muladd(b1, y, t1)
-            s2, t2 = muladd(a2, x, s2), muladd(b2, y, t2)
-            s3, t3 = muladd(a3, x, s3), muladd(b3, y, t3)
-            pk[i], pk[i + 1] = pa, pb
-            i += 2
+    return nothing
+end
+
+# `A₂₂ ← A₂₂ − v wᵀ − w vᵀ` on both triangles of `a[k+1:n, k+1:n]`, with `v = a[k+1:n, k]` and
+# `w = p[k+1:n]`, four columns per pass over the rows.
+function _rank2_update!(a::Matrix{T}, p::Vector{T}, k::Int) where {T}
+    n = size(a, 1)
+    vk, pk = view(a, (k + 1):n, k), view(p, (k + 1):n)
+    for j in (k + 1):4:(n - 3)
+        v0, v1, v2, v3 = a[j, k], a[j + 1, k], a[j + 2, k], a[j + 3, k]
+        w0, w1, w2, w3 = p[j], p[j + 1], p[j + 2], p[j + 3]
+        c0, c1, c2, c3 = view(a, (k + 1):n, j), view(a, (k + 1):n, j + 1), view(a, (k + 1):n, j + 2), view(a, (k + 1):n, j + 3)
+        for i in eachindex(vk)
+            x, y = vk[i], pk[i]
+            c0[i] -= x * w0 + y * v0
+            c1[i] -= x * w1 + y * v1
+            c2[i] -= x * w2 + y * v2
+            c3[i] -= x * w3 + y * v3
         end
-        if i <= lastindex(vk)
-            x = vk[i]
-            a0, a1, a2, a3 = c0[i], c1[i], c2[i], c3[i]
-            pk[i] += a0 * v0 + a1 * v1 + a2 * v2 + a3 * v3
-            s0 += a0 * x
-            s1 += a1 * x
-            s2 += a2 * x
-            s3 += a3 * x
+    end
+    for j in (n - (n - k) % 4 + 1):n
+        vj, wj, cj = a[j, k], p[j], view(a, (k + 1):n, j)
+        for i in eachindex(vk)
+            cj[i] -= vk[i] * wj + pk[i] * vj
         end
-        p[j] += s0 + t0
-        p[j1] += s1 + t1
-        p[j2] += s2 + t2
-        p[j3] += s3 + t3
     end
     return nothing
 end
@@ -294,7 +281,8 @@ end
 # q − s v_k − t v_{k−1} with s = τ_k x and t = τ_{k−1} (y − γ s): both dot products come from one
 # pass over q, and the update from a second. The first (n − k + 1) mod 4 columns are taken one at a
 # time, then four per pass; a pass takes the rows two at a time, with a separate sum for each row
-# parity, as in `_lower_symv!`.
+# parity: the compiler does not reorder a floating-point sum, so the two-row step is what lets it
+# use vector instructions for the dot products.
 function _apply_reflector_pair!(a::Matrix{T}, tau::Vector{T}, w::Vector{T}, k::Int) where {T}
     n = size(a, 1)
     β1, β2 = tau[k], tau[k - 1]
@@ -403,7 +391,7 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
                 # r = √(f² + g²) directly when f² + g² is a normal number: the rounding error of each square,
                 # normal or subnormal, is then at most eps(T)/2 times the sum. Otherwise, as for entries far
                 # below the largest one, the rotation comes from f and g scaled by a power of two.
-                h = f * f + g * g
+                h = muladd(g, g, f * f)
                 if floatmin(T) <= h <= floatmax(T)
                     r = sqrt(h)
                     s, c = f / r, g / r
@@ -418,11 +406,14 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
                     last = i + 1
                     break
                 end
+                # The recurrence is one chain of dependent operations; each fused multiply-add
+                # (here and in `h`) is one operation on it instead of two, and `2b`, which does not
+                # depend on this rotation, keeps the doubling off it.
                 g = d[i + 1] - p
-                r = (d[i] - g) * s + 2 * c * b
+                r = muladd(d[i] - g, s, c * (2 * b))
                 p = s * r
                 d[i + 1] = g + p
-                g = c * r - b
+                g = muladd(c, r, -b)
                 cs[i], sn[i] = c, s
             end
             while phi >= plo
