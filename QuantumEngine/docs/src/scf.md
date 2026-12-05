@@ -31,7 +31,7 @@ concrete, and the constructor checks each value and throws an `ArgumentError` na
 | `diis_reset_threshold` | 0.1 | stabilizer trigger on a relative energy jump, applied as `min(diis_reset_threshold, 0.01)` (> 0) |
 | `beta_break` | 0.99 | β column-0 scaling of the unrestricted core guess; 1 disables it |
 | `smearing` | `:none` | `:none`, `:fermi_dirac` or `:gaussian` |
-| `smearing_width` | 0 | `k_B T` or σ, Ha; positive when `smearing` is not `:none` |
+| `smearing_width` | 0 | `k_B T` or σ, Ha; finite, and positive when `smearing` is not `:none` |
 | `nworkers` | 1 | workers of every pool a run opens |
 | `memory_limit_bytes` | 512 000 000 | limit of each in-memory store |
 | `lenient` | `false` | a nearly linearly dependent basis is a warning, not an error |
@@ -403,7 +403,9 @@ With `smearing = :fermi_dirac` or `:gaussian` and width `w = smearing_width` (Ha
 `g f_i` (`g = 2` restricted, 1 per spin unrestricted), with `x_i = (ε_i − μ)/w` and the Fermi level
 μ set so that `Σ_i g f_i` is the channel's electron count; an unrestricted run has one μ per spin,
 each spin keeping its own count. The run's energy is then the free energy `E − TS`, and
-`energy_components.entropy` holds `−TS` of the occupations that built the input density.
+`energy_components.entropy` holds `−TS` of the occupations of the last diagonalization. While the
+density mixing `½P_new + ½P` is active, the input density also carries the earlier occupations, so
+the term belongs to the newest of them only; at convergence `P = P_new` and the two agree.
 
 | `smearing` | `f(x)` | `−TS` |
 |---|---|---|
@@ -424,10 +426,26 @@ that round to exactly `g` and 0, and bisecting on would end at the lower edge of
 the highest occupied orbital holds one rounding less than `g`. Water/6-31G (gap 0.7 Ha) at
 `w = 1e-6` Ha gives occupations exactly 2 and 0, an entropy term of 0 and the energy and iteration
 count of the unsmeared run ("smearing: zero-width limit"). Otherwise the bisection stops at
-adjacent floats, μ within `eps |μ|` of the root, and since `|df/dμ| ≤ 1/(4w)` (Fermi–Dirac,
-`max f(1 − f) = ¼`) or `1/(√π w)` (Gaussian, `max e^{−x²}/√π`), the count is within
-`g n eps (1 + s|μ|/w)` of the electron count, `s` that constant ("smearing: electron count"). A
-channel without electrons has zero occupations and a zero entropy term, the limit μ → −∞.
+adjacent floats. The returned occupations then hold the electron count N within, to first order in
+`eps`, the sum of three terms ("smearing: electron count"; the measured error is 0 in every case
+tested):
+
+- `g n s |μ| eps / w` from the bisection: μ lies within `ulp(μ) ≤ eps |μ|` of where the computed
+  count crosses N, and `|dN/dμ| ≤ g n s / w` with `s = max f(1 − f) = ¼` for Fermi–Dirac and
+  `s = max e^{−x²}/√π = 1/√π` for Gaussian smearing;
+- `g n eps` from the rounding of `x = (ε − μ)/w` (`|Δx| ≤ 2 eps |x|`, which moves each `g f` by at
+  most `2 eps g max|x f′(x)| ≤ ½ g eps`; `max|x f′|` is 0.224 for Fermi–Dirac and
+  `1/√(2πe) = 0.242` for Gaussian smearing), once in the count the bisection compares and once in
+  the occupations;
+- `2 (n + 3) N eps` from evaluating each `f` (within `4 eps` relative) and summing the `n`
+  non-negative terms (within `(n − 1) eps N`), again once in each.
+
+The bisection takes at most 127 passes (Float64; 70 in Float32) on constructed spectra of 2 to 4
+orbitals with the Fermi level near 0, where `ulp(μ)` is smallest, at widths from 1e-6 to 1 Ha and
+with energies up to ±1000 Ha: near the root the computed count equals N over a range of μ about
+`eps N / |dN/dμ|` wide, and a midpoint in that range stops it before the bracket reaches `ulp(μ)`.
+
+A channel without electrons has zero occupations and a zero entropy term, the limit μ → −∞.
 
 **The literature.** The Fermi–Dirac form is the independent-particle case of Mermin's
 finite-temperature density functional (N. D. Mermin, "Thermal properties of the inhomogeneous
@@ -453,7 +471,8 @@ derivative" checks it by automatic differentiation (PureTaylor) for every orbita
 **The oracle.** `src/scf/occupations.rs` holds `find_fermi_level` (`:10-46`),
 `fermi_dirac_occupations` (`:49-65`) and `calculate_electronic_entropy` (`:68-83`), none of which is
 called elsewhere in the oracle; its input keyword `smearing`/`smear <T>` (kelvin) sets
-`smearing_temp` (`parser.rs:165-166`), which no computation reads. It has Fermi–Dirac only: Gaussian
+`smearing_temp` (`parser.rs:165-166`; the structured input's `scf.smearing` sets it too, `parser.rs:766`),
+which no computation reads. It has Fermi–Dirac only: Gaussian
 smearing is named in the module comment (`:4`) and has no function and no keyword. Where the two
 differ:
 

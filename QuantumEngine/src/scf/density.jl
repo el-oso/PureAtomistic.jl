@@ -22,10 +22,12 @@ is first checked to contain the root, halving until the electron count at the mi
 `nelec_σ` or the midpoint equals an endpoint; that midpoint is μ. With `nelec_σ = 0` every
 occupation is zero and the entropy term zero (the limit μ → −∞).
 
-Throws an `ArgumentError` when `nelec_σ` is negative or not a multiple of `g`, when `g < 1` or when
-`nelec_σ ÷ g` exceeds the orbitals; a `DimensionMismatch` when `ε` or `occ` does not have length
-`ws.n`; and a `NumericalError` when `ε` has a non-finite entry or when the bracket does not contain
-the Fermi level (an end of the bracket not finite, or `ε` so large that adding `c` rounds away).
+Throws an `ArgumentError` when `Base.mightalias` finds `occ` and `ε` sharing memory (views of one
+array whose indices may overlap count as sharing), when `nelec_σ` is negative or not a multiple
+of `g`, when `g < 1` or when `nelec_σ ÷ g` exceeds the orbitals; a `DimensionMismatch` when `ε`
+or `occ` does not have length `ws.n`; and a `NumericalError` when `ε` has a non-finite entry or when
+the bracket does not contain the Fermi level (an end of the bracket not finite, or `ε` so large that
+adding `c` rounds away).
 """
 function occupations!(
         occ::AbstractVector{T}, ε::AbstractVector{T}, nelec_σ::Int, g::Int, options::SCFOptions{T},
@@ -34,6 +36,7 @@ function occupations!(
     n = ws.n
     length(ε) == n || throw(DimensionMismatch(@msg("scf: occupations! needs ε of length $(n), got $(length(ε))")))
     length(occ) == n || throw(DimensionMismatch(@msg("scf: occupations! needs occ of length $(n), got $(length(occ))")))
+    Base.mightalias(occ, ε) && throw(ArgumentError("scf: occupations! needs occ and ε that do not share memory"))
     g >= 1 || throw(ArgumentError(@msg("scf: the occupation of an orbital must be at least 1, got $(g)")))
     nelec_σ >= 0 || throw(ArgumentError(@msg("scf: the electron count must be non-negative, got $(nelec_σ)")))
     iszero(nelec_σ % g) ||
