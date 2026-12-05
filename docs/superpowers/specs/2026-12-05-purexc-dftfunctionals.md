@@ -136,7 +136,16 @@ the PW92 A of `gga/gga_x_pbe.md`, `gga/gga_c_pbe.md` and `lda/lda_c_pw_mod.md`
 `lda_c_pw`, `pbe_x` and `pbe_c` agrees with the plan's row once rounded to `Float64`. With the
 rounded β = 0.066725 printed in the PBE paper (and, for `pbe_c`, PW92's A = 0.031091), `pbe_x` e
 differs by 2.0e-7 and `pbe_c` e by 2.7e-6 relative; the functional specs record why the full
-values bind. The texts of these two papers are behind publisher
+values bind.
+
+The polarized rows at ρ = (0.3, 0.2), σ = (0.2, 0.1, 0.3) were recomputed the same way: `lda_x`
+by the exact spin scaling [OP]; `lda_c_pw` by PW92's spin interpolation, Eq. (8), with the
+printed f''(0) = 1.709921 that `lda/lda_c_pw.md` binds; `pbe_x` by spin scaling; `pbe_c` with
+φ, t and k_s of the PBE paper over the PW92 parameters of `lda/lda_c_pw_mod.md`. The e, Vρ and
+the αβ entry of Vρρ of both LDAs, e of `pbe_x` and `pbe_c`, Vρ_α and Vσ_αβ of `pbe_c`, and the
+directional derivative of e along δx = (1, −0.5, 0.25, 0.125, −0.75) for `pbe_x` and `pbe_c`
+(the plan's dual partials) all agree with the plan's values once rounded to `Float64`. With the
+exact f''(0) instead, `lda_c_pw`'s polarized e differs by 5.2e-10 relative. The texts of these two papers are behind publisher
 logins and were not reopened for this check; the formulas and printed constants are those the
 functional specs cite.
 
@@ -546,3 +555,8 @@ by construction; that it is slower was not measured.
   range-separated plan makes the latter throw for a range-separated functional? Which
   functionals are affected depends on which of the M06, range-separated and VV10 plans have
   landed when the wrapper is built.
+- **Q14. Obligations of later plans.** The M06, range-separated and VV10 plans list
+  DftFunctionals as out of their scope and carry no task that adds identifier rows (section 8)
+  or refusal items (9.3). A plan that lands after the wrapper breaks its identifier test
+  through new exported constructors but adds no refusal item. Add that obligation to each
+  plan's last task (proposed), or leave it to the wrapper plan's gates task?
