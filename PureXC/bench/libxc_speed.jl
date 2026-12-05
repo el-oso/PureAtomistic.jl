@@ -3,10 +3,11 @@
 #
 #   julia --project=PureXC/bench PureXC/bench/libxc_speed.jl
 #
-# Runs on macOS and Linux. Each arm runs in its own child process with one thread (`-t 1`,
-# `OMP_NUM_THREADS=1`); a round runs one child of each arm, and the arm order rotates from kept
-# round to kept round (a discarded round is run again in its own order) so that a steady drift of
-# the machine does not favor one arm. A child builds the inputs, warms up each cell, then reports
+# Runs on macOS and Linux and throws on any other system. Each arm runs in its own child process
+# with one thread (`-t 1`, `OMP_NUM_THREADS=1`); a round runs one child of each arm, and the arm
+# order rotates by one from kept round to kept round (a discarded round is run again in its own
+# order) so that a steady drift of the machine does not favor one arm. The number of kept rounds is
+# a multiple of the number of arms, so that each arm runs first equally often. A child builds the inputs, warms up each cell, then reports
 # the median of three one-evaluation Chairmarks samples per cell. The speed-up of a round against a
 # reference is the reference's time over the PureXC time, so a value above 1 means PureXC is faster.
 #
@@ -16,10 +17,13 @@
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
 # (`pbe()`, `b3lyp()`) in each of the forms it has, and its time is that of the faster form: as its
 # component functionals with PureXC's Float64 weights, including the weighted sum into one set of
-# outputs (`COMPONENTS`), and as one functional of its own where the reference has one (`b3lyp` as
-# `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as PureXC's). rustxc exports no call
-# that returns orders 0 to 2 together, so its arm at k = 2 calls `xc_*_exc_vxc` and then
-# `xc_*_fxc`.
+# outputs (`component_ids`, from the terms of PureXC's XC), and as one functional of its own where
+# the reference has one (`b3lyp` as `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as
+# PureXC's). rustxc is called through `rustxc.jl`; it has no call that returns orders 0 to 2
+# together, so its arm at k = 2 calls `xc_*_exc_vxc` and then `xc_*_fxc`. A rustxc form whose
+# functionals the library does not evaluate at the order (`rustxc_probe`: its name lookup,
+# initialization result and capability flags) is not timed; a cell with no such form is "not
+# available" against rustxc.
 #
 # The inputs are POINTS points drawn with replacement (fixed seed) from the "above" population of
 # the oracle grid (`PureXC/test/libxc/grid.jl`) of the functional and spin case. The Float64 cells
@@ -30,8 +34,18 @@
 # are the references of the Float32 speed-ups.
 #
 # Gate: in every cell, Float64 and Float32, the minimum speed-up over the kept rounds is at least
-# LIBXC_TARGET against Libxc and at least RUSTXC_TARGET against rustxc; the bench marks a cell below
-# either FAIL.
+# LIBXC_TARGET against Libxc and at least RUSTXC_TARGET against rustxc; the bench prints FAIL after
+# each reference a cell is below. The minimum against rustxc is also compared with RUSTXC_GOAL and
+# reported per cell. A cell that is not available against rustxc is gated against Libxc only.
+# Without PUREXC_RUSTXC_LIB the rustxc arm is "not configured" and the run is not a gate run.
+#
+# Before the rounds the driver runs self-checks (`selfcheck_main`), each in its own child process,
+# and stops on any failure: rustxc's outputs of every order at three points of `lda_x`, `pbe_x` and
+# `pbe_c`, each spin case, agree with Libxc's within SELFCHECK_RTOL relative to the largest
+# magnitude of the output field at the point (a check of the arm's wiring, not a gate on rustxc); the probe reports `lda_c_1d_csc`, a Libxc functional the library
+# does not know, as not available; the components arm of `pbe()` equals the sum of the outputs of
+# `gga_x_pbe` and `gga_c_pbe` (`==`); and `remote_speed.sh` refuses to start with any of its
+# environment variables unset, naming it.
 #
 # A round is discarded, and run again, when swap usage grew while it ran, or when a fixed scalar
 # calibration loop (independent of the libraries) shows the children ran at different speeds:
@@ -41,11 +55,12 @@
 #
 #   PUREXC_SPEED_OUT     JSON output path (default: a new file under the system temp directory,
 #                        whose path is printed; pass PureXC/bench/results/... to keep a record)
-#   PUREXC_SPEED_ROUNDS  kept rounds (default 7)
+#   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
+#                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all eleven)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
-#   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the bench has no rustxc arm
+#   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
 #                        required with PUREXC_RUSTXC_LIB
 #   PUREXC_SPEED_MAX_LOAD  Linux: the largest 1-minute load average at which a round starts
@@ -68,6 +83,8 @@ const CAL_REPEATS = 30
 const SEED = 20261121
 const LIBXC_TARGET = 2.0
 const RUSTXC_TARGET = 1.05
+const RUSTXC_GOAL = 2.0
+const SELFCHECK_RTOL = 1.0e-6
 const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
 const MAX_LOAD = parse(Float64, get(ENV, "PUREXC_SPEED_MAX_LOAD", "4"))
@@ -87,11 +104,9 @@ const NATIVE_IDS = Dict(
     "pbe_x" => :gga_x_pbe, "pbe_c" => :gga_c_pbe, "b88_x" => :gga_x_b88, "lyp_c" => :gga_c_lyp,
     "b3lyp" => :hyb_gga_xc_b3lyp,
 )
-# The components of a composite, in the order of the terms of PureXC's XC.
-const COMPONENTS = Dict(
-    "pbe" => (:gga_x_pbe, :gga_c_pbe),
-    "b3lyp" => (:lda_x, :gga_x_b88, :lda_c_vwn_rpa, :gga_c_lyp),
-)
+# The functionals that are composites (`XC`s) in PureXC; a reference times them through
+# `component_ids` and, where NATIVE_IDS has one, its own functional.
+const COMPOSITES = ("pbe", "b3lyp")
 const SPINS = (:restricted, :polarized)
 const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
 POPULATION in ("grid", "rule4") || error("PUREXC_SPEED_POPULATION must be grid or rule4, got ", POPULATION)
@@ -103,6 +118,7 @@ const ORDERS = (0, 1, 2)
 # kernel reports it, and of the whole host otherwise: other jobs on a shared host swap out idle
 # pages of their own, which does not slow the bench.
 function swap_used_mb()
+    check_os()
     Sys.isapple() && return parse(Float64, match(r"used = ([0-9.]+)M", read(`sysctl -n vm.swapusage`, String))[1])
     m = match(r"^0::(.*)$"m, read("/proc/self/cgroup", String))
     file = m === nothing ? "" : joinpath("/sys/fs/cgroup" * m[1], "memory.swap.current")
@@ -114,10 +130,14 @@ end
 load1() = Sys.islinux() ? parse(Float64, split(read("/proc/loadavg", String))[1]) : NaN
 
 function hardware()
+    check_os()
     Sys.isapple() && return strip(read(`sysctl -n machdep.cpu.brand_string`, String))
     m = match(r"^model name\s*:\s*(.*)$"m, read("/proc/cpuinfo", String))
-    return m === nothing ? string(Sys.CPU_NAME) : strip(m[1])
+    m === nothing && error("/proc/cpuinfo has no \"model name\" line")
+    return strip(m[1])
 end
+
+check_os() = Sys.isapple() || Sys.islinux() || error("the speed bench runs on macOS and Linux, not ", Sys.KERNEL)
 
 selected_functionals() = Tuple(split(get(ENV, "PUREXC_SPEED_ONLY", join(FUNCTIONALS, ",")), ','))
 
@@ -192,15 +212,17 @@ function rule4_populations(PX, name)
 end
 
 # POINTS draws from `pop` as the arrays of the arm's inputs, in the type T.
-function draw(pop, npoints, ::Type{T}, spin, seed) where {T}
-    idx = rand(Xoshiro(seed), eachindex(pop), npoints)
+draw(pop, npoints, ::Type{T}, spin, seed) where {T} = arrays(pop, rand(Xoshiro(seed), eachindex(pop), npoints), T, spin)
+
+# The points pop[idx] as the arrays of the arm's inputs, in the type T.
+function arrays(pop, idx, ::Type{T}, spin) where {T}
     gga = length(first(pop)) == 2
     if spin === :restricted
         ρ = T[pop[i][1] for i in idx]
         return gga ? (ρ, T[pop[i][2] for i in idx]) : (ρ,)
     end
-    ρ = Matrix{T}(undef, 2, npoints)
-    σ = Matrix{T}(undef, 3, npoints)
+    ρ = Matrix{T}(undef, 2, length(idx))
+    σ = Matrix{T}(undef, 3, length(idx))
     for (j, i) in pairs(idx)
         ρ[:, j] .= pop[i][1]
         gga && (σ[:, j] .= pop[i][2])
@@ -235,60 +257,7 @@ function time_cell(run)
     return t, cal0, cal1
 end
 
-
-# rustxc through Libxc's public C functions, by the path of its shared library.
-struct CLibrary
-    alloc::Ptr{Cvoid}
-    init::Ptr{Cvoid}
-    number::Ptr{Cvoid}
-    lda::NTuple{3, Ptr{Cvoid}}
-    gga::NTuple{3, Ptr{Cvoid}}
-end
-function CLibrary(path)
-    h = dlopen(path, RTLD_LOCAL | RTLD_NOW)
-    s(x) = dlsym(h, x)
-    return CLibrary(
-        s(:xc_func_alloc), s(:xc_func_init), s(:xc_functional_get_number),
-        (s(:xc_lda_exc), s(:xc_lda_exc_vxc), s(:xc_lda_fxc)), (s(:xc_gga_exc), s(:xc_gga_exc_vxc), s(:xc_gga_fxc)),
-    )
-end
-function c_functional(L::CLibrary, id::Symbol, nspin)
-    n = ccall(L.number, Cint, (Cstring,), string(id))
-    n > 0 || error("rustxc does not know ", id)
-    p = ccall(L.alloc, Ptr{Cvoid}, ())
-    r = ccall(L.init, Cint, (Ptr{Cvoid}, Cint, Cint), p, n, nspin)
-    r == 0 || error("rustxc: xc_func_init(", id, ", ", nspin, ") returned ", r)
-    return p
-end
-
-
-function c_evaluate!(L::CLibrary, p, gga::Bool, k, rho, sigma, o)
-    n = size(rho, ndims(rho))
-    GC.@preserve rho sigma o begin
-        if !gga
-            if k == 0
-                ccall(L.lda[1], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}), p, n, rho, o.zk)
-            else
-                ccall(L.lda[2], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}), p, n, rho, o.zk, o.vrho)
-            end
-            k >= 2 && ccall(L.lda[3], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}), p, n, rho, o.v2rho2)
-        else
-            if k == 0
-                ccall(L.gga[1], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}), p, n, rho, sigma, o.zk)
-            else
-                ccall(
-                    L.gga[2], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-                    p, n, rho, sigma, o.zk, o.vrho, o.vsigma,
-                )
-            end
-            k >= 2 && ccall(
-                L.gga[3], Cvoid, (Ptr{Cvoid}, Csize_t, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-                p, n, rho, sigma, o.v2rho2, o.v2rhosigma, o.v2sigma2,
-            )
-        end
-    end
-    return nothing
-end
+include(joinpath(@__DIR__, "rustxc.jl"))
 
 is_lda(id::Symbol) = startswith(string(id), "lda_")
 
@@ -314,8 +283,23 @@ function sum_outputs!(tot, ws, outs)
     return nothing
 end
 
-# The forms in which a reference arm evaluates a functional: (label, run) pairs, where `run()`
-# evaluates the cell at order k on the inputs x.
+# The Libxc names of the terms of the XC `xc`, in the order of its terms: each term is the
+# PureXC functional of a single-functional entry of NATIVE_IDS that is identical to it in Float64.
+function component_ids(PX, xc)
+    singles = [(name, id) for (name, id) in NATIVE_IDS if !(name in COMPOSITES)]
+    return map(xc.terms) do (_, f)
+        i = findfirst(s -> constructor(PX, first(s))(Float64) === f, singles)
+        i === nothing && error("no single functional of NATIVE_IDS is the term ", f)
+        last(singles[i])
+    end
+end
+
+# PureXC's weights of the terms of `xc`, in Float64.
+component_weights(xc) = map(t -> Float64(t[1]), xc.terms)
+
+# The forms in which a reference arm evaluates a functional: (label, run, outputs) triples, where
+# `run()` evaluates the cell at order k on the inputs x into `outputs`. A rustxc form with a
+# functional that `rustxc_probe` reports not available at order k is left out.
 function reference_forms(PX, LX, L, arm, name, spin, k, x)
     nspin = spin === :restricted ? 1 : 2
     gga = length(x) == 2
@@ -328,31 +312,34 @@ function reference_forms(PX, LX, L, arm, name, spin, k, x)
             kw = g ? (; rho = x[1], sigma = x[2]) : (; rho = x[1])
             return o, () -> LX.evaluate!(f; kw..., o...)
         else
-            p = c_functional(L, id, nspin)
+            rustxc_probe(L, id, nspin, k) == "available" || return nothing
+            f = rustxc_init(L, id, nspin)
             rho, sigma = x[1], g ? x[2] : nothing
-            return o, () -> c_evaluate!(L, p, g, k, rho, sigma, o)
+            return o, () -> rustxc_evaluate!(f, k, rho, sigma, o)
         end
     end
-    forms = Tuple{String, Any}[]
+    forms = Tuple{String, Any, Any}[]
     if haskey(NATIVE_IDS, name)
-        _, run = one(NATIVE_IDS[name])
-        push!(forms, ("native", run))
+        part = one(NATIVE_IDS[name])
+        part === nothing || push!(forms, ("native", last(part), first(part)))
     end
-    if haskey(COMPONENTS, name)
-        parts = map(one, COMPONENTS[name])
-        outs = map(first, parts)
-        runs = map(last, parts)
-        ws = Float64[Float64(t[1]) for t in constructor(PX, name)(Float64).terms]
-        length(ws) == length(outs) || error("the weights of ", name, " do not match its components")
-        tot = libxc_outputs(spin, gga, k, npoints)
-        push!(forms, ("components", () -> (foreach(r -> r(), runs); sum_outputs!(tot, ws, outs))))
+    if name in COMPOSITES
+        xc = constructor(PX, name)(Float64)
+        parts = map(one, component_ids(PX, xc))
+        if !any(isnothing, parts)
+            outs = map(first, parts)
+            runs = map(last, parts)
+            ws = collect(component_weights(xc))
+            tot = libxc_outputs(spin, gga, k, npoints)
+            push!(forms, ("components", () -> (foreach(r -> r(), runs); sum_outputs!(tot, ws, outs)), tot))
+        end
     end
     return forms
 end
 
 function child_main(PX, LX, arm, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
-    L = arm == "rustxc" ? CLibrary(RUSTXC_LIB) : nothing
+    L = arm == "rustxc" ? RustXC(RUSTXC_LIB) : nothing
     for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
         pops = populations(PX, name, spin)
         println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
@@ -372,8 +359,15 @@ function child_main(PX, LX, arm, npoints)
             else
                 x = draw(pop, npoints, Float64, spin, seed)
                 for k in ORDERS
-                    timed = [(label, time_cell(run)) for (label, run) in reference_forms(PX, LX, L, arm, name, spin, k, x)]
-                    label, r = timed[argmin([t[2][1] for t in timed])]
+                    forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
+                    if isempty(forms)
+                        arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
+                        # Not timed; the calibration still runs, so the discard rules see this child.
+                        label, r = "not available", (NaN, calibrate(), calibrate())
+                    else
+                        timed = [(label, time_cell(run)) for (label, run, _) in forms]
+                        label, r = timed[argmin([t[2][1] for t in timed])]
+                    end
                     println("RESULT\t", cell_key(name, spin, k, prec), "\t", join(r, '\t'), "\t", label)
                     flush(stdout)
                 end
@@ -383,6 +377,122 @@ function child_main(PX, LX, arm, npoints)
     println("PKG\t", join(("$(v.name)=$(v.version)" for (_, v) in Pkg.dependencies() if v.version !== nothing), ","))
     return
 end
+
+# ---------------------------------------------------------------------------------------------
+# Self-checks: each child prints `CHECK <key> <value>` lines, which the driver compares.
+# ---------------------------------------------------------------------------------------------
+const SELFCHECK_FUNCTIONALS = ("lda_x", "pbe_x", "pbe_c")
+const SELFCHECK_ABSENT = :lda_c_1d_csc
+const REMOTE_VARIABLES = (
+    "PUREXC_SPEED_HOST", "PUREXC_SPEED_DIR", "PUREXC_SPEED_MHZ", "PUREXC_SPEED_LOCK", "PUREXC_RUSTXC_LIB",
+    "PUREXC_RUSTXC_COMMIT",
+)
+
+# Three points of ordinary densities, ρ = 0.02, 0.3 and 4, at reduced gradients s = 0.5, 1 and 2
+# (σ = 4 (3π²)^(2/3) s² ρ^(8/3)); polarized, ρ is split 0.6 : 0.4 with parallel gradients.
+function selfcheck_points(PX, name, spin)
+    ρ = [0.02, 0.3, 4.0]
+    σ = @. 4 * cbrt(3 * pi^2)^2 * [0.5, 1.0, 2.0]^2 * ρ^(8 / 3)
+    gga = PX.family(constructor(PX, name)(Float64)) === :gga
+    spin === :restricted && return gga ? (ρ, σ) : (ρ,)
+    ρs = permutedims(hcat(0.6 .* ρ, 0.4 .* ρ))
+    σs = permutedims(hcat(0.36 .* σ, 0.24 .* σ, 0.16 .* σ))
+    return gga ? (ρs, σs) : (ρs,)
+end
+
+function selfcheck_main(PX, LX, arm)
+    L = arm == "rustxc" ? RustXC(RUSTXC_LIB) : nothing
+    k = last(ORDERS)
+    for name in SELFCHECK_FUNCTIONALS, spin in SPINS
+        x = selfcheck_points(PX, name, spin)
+        forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
+        i = findfirst(f -> f[1] == "native", forms)
+        i === nothing && error(ARM_NAMES[arm], " does not evaluate ", NATIVE_IDS[name], " at order ", k)
+        _, run, o = forms[i]
+        run()
+        for field in keys(o), j in CartesianIndices(o[field])
+            # The scale of an entry is the largest magnitude of its field at its point.
+            scale = maximum(abs, selectdim(o[field], ndims(o[field]), last(Tuple(j))))
+            println("CHECK\t", name, " ", spin, " ", field, " ", Tuple(j), "\t", repr(o[field][j]), " ", repr(scale))
+        end
+    end
+    if arm == "rustxc"
+        println("CHECK\tprobe ", SELFCHECK_ABSENT, "\t", rustxc_probe(L, SELFCHECK_ABSENT, 1, 0))
+    else
+        # The components arm of pbe() against gga_x_pbe + gga_c_pbe, both evaluated by Libxc.
+        for spin in SPINS
+            x = selfcheck_points(PX, "pbe", spin)
+            forms = reference_forms(PX, LX, L, arm, "pbe", spin, k, x)
+            _, run, tot = only(f for f in forms if f[1] == "components")
+            run()
+            ox = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
+            oc = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
+            nspin = spin === :restricted ? 1 : 2
+            LX.evaluate!(LX.Functional(:gga_x_pbe; n_spin = nspin); rho = x[1], sigma = x[2], ox...)
+            LX.evaluate!(LX.Functional(:gga_c_pbe; n_spin = nspin); rho = x[1], sigma = x[2], oc...)
+            ok = component_weights(constructor(PX, "pbe")(Float64)) == (1.0, 1.0) &&
+                all(tot[f] == ox[f] .+ oc[f] for f in keys(tot))
+            println("CHECK\tpbe components ", spin, "\t", ok ? "equal" : "different")
+        end
+    end
+    return
+end
+
+function selfcheck_child(arm)
+    cmd = `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --selfcheck $arm`
+    out = read(setenv(cmd, merge(ENV, Dict("OMP_NUM_THREADS" => "1"))), String)
+    return Dict(f[2] => f[3] for f in (split(l, '\t') for l in split(out, '\n')) if f[1] == "CHECK")
+end
+
+# remote_speed.sh, started with each of its environment variables unset in turn (the others set
+# to placeholders), must exit with an error that names the unset variable.
+function selfcheck_remote()
+    script = joinpath(@__DIR__, "remote_speed.sh")
+    failures = String[]
+    for v in REMOTE_VARIABLES
+        env = filter(kv -> !(first(kv) in REMOTE_VARIABLES), ENV)
+        for w in REMOTE_VARIABLES
+            w == v || (env[w] = "placeholder")
+        end
+        err = IOBuffer()
+        p = run(pipeline(setenv(`sh $script start HEAD`, env); stdout = devnull, stderr = err); wait = false)
+        wait(p)
+        msg = String(take!(err))
+        (success(p) || !occursin(v, msg)) && push!(failures, "$v unset: exit $(p.exitcode), message \"$(strip(msg))\"")
+    end
+    return failures
+end
+
+function run_selfchecks()
+    failures = selfcheck_remote()
+    l = selfcheck_child("libxc")
+    for spin in SPINS
+        key = "pbe components $spin"
+        get(l, key, "") == "equal" || push!(failures, "$key: the components arm differs from gga_x_pbe + gga_c_pbe")
+    end
+    if "rustxc" in ARMS
+        r = selfcheck_child("rustxc")
+        key = "probe $SELFCHECK_ABSENT"
+        get(r, key, "") == "not available" || push!(failures, "$key reported \"$(get(r, key, "nothing"))\"")
+        entries = [k for k in keys(l) if !startswith(k, "pbe components")]
+        sort!(entries)
+        isempty(entries) && push!(failures, "Libxc printed no values")
+        for key in entries
+            if !haskey(r, key)
+                push!(failures, "$key: rustxc printed no value")
+                continue
+            end
+            (a, scale), b = parse.(Float64, split(l[key])), parse(Float64, first(split(r[key])))
+            abs(b - a) <= SELFCHECK_RTOL * scale || push!(failures, "$key: Libxc $a, rustxc $b, scale $scale")
+        end
+        println("self-check: ", length(entries), " rustxc values within ", SELFCHECK_RTOL, " of Libxc's; ", key, " ", r[key])
+    end
+    isempty(failures) || error("self-checks failed:\n  ", join(failures, "\n  "))
+    println("self-checks passed")
+    flush(stdout)
+    return
+end
+
 
 # ---------------------------------------------------------------------------------------------
 # Driver
@@ -453,19 +563,27 @@ end
 
 target(arm) = arm == "libxc" ? LIBXC_TARGET : RUSTXC_TARGET
 
+# Every cell is gated: against each reference that evaluates it, its minimum speed-up over the kept
+# rounds must reach the reference's target. A cell that is not available against rustxc has no
+# speed-up there and is gated against Libxc only.
 function summarize(kept)
     return map(cells()) do c
         key = cell_key(c.functional, c.spin, c.order, c.precision)
         tp = [r.purexc.results[key][1] for r in kept]
         refs = map(REFERENCES) do arm
+            forms = [getfield(r, Symbol(arm)).forms[key] for r in kept]
+            na = forms .== "not available"
+            any(na) && !all(na) && error(key, ": ", ARM_NAMES[arm], " is not available in some rounds only")
+            all(na) && return arm => (; status = "not available", forms, target = target(arm), pass = nothing)
             t = [getfield(r, Symbol(arm)).results[key][1] for r in kept]
             s = t ./ tp
+            goal = arm == "rustxc" ? (; goal = RUSTXC_GOAL, meets_goal = minimum(s) >= RUSTXC_GOAL) : (;)
             arm => (;
-                speedups = s, median = median(s), min = minimum(s), max = maximum(s), seconds = t,
-                forms = [getfield(r, Symbol(arm)).forms[key] for r in kept], target = target(arm), pass = minimum(s) >= target(arm),
+                status = "available", speedups = s, median = median(s), min = minimum(s), max = maximum(s), seconds = t,
+                forms, target = target(arm), pass = minimum(s) >= target(arm), goal...,
             )
         end
-        (; c..., purexc_s = tp, references = Dict(refs), pass = all(last(x).pass for x in refs))
+        (; c..., gated = true, purexc_s = tp, references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
     end
 end
 
@@ -483,12 +601,16 @@ function driver_main()
     isempty(RUSTXC_LIB) || !isempty(RUSTXC_COMMIT) ||
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
-    nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", "7"))
+    nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", string(length(ARMS) * cld(7, length(ARMS)))))
+    nrounds > 0 && nrounds % length(ARMS) == 0 ||
+        error("PUREXC_SPEED_ROUNDS must be a positive multiple of the number of arms (", length(ARMS), "), got ", nrounds)
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
     out = get(ENV, "PUREXC_SPEED_OUT", tempname() * "_libxc_speed.json")
     head = commit_label(root)
     println("PureXC at ", head, ", ", npoints, " points, ", nrounds, " rounds, arms ", join(ARMS, ", "))
+    isempty(RUSTXC_LIB) && println("rustxc: not configured (PUREXC_RUSTXC_LIB is unset); this is not a gate run")
     flush(stdout)
+    run_selfchecks()
     kept = Any[]
     discarded = Any[]
     last = Dict{String, Any}()
@@ -500,15 +622,17 @@ function driver_main()
             julia_version = string(VERSION), purexc_commit = head,
             purexc_version = pkg("purexc", "PureXC"), puretaylor_version = pkg("purexc", "PureTaylor"),
             libxc_jl_version = pkg("libxc", "Libxc"), libxc_jll_version = pkg("libxc", "Libxc_jll"),
-            rustxc = isempty(RUSTXC_LIB) ? nothing : "shared library called through Libxc's public C functions",
+            rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
+            gate_run = !isempty(RUSTXC_LIB),
+            self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
             samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS,
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
-            gate = "every cell: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; Float32 cells against the references' Float64 time on the same points",
+            gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
             composites = "a reference's time of pbe and b3lyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
-            order = "the arm order rotates by one from kept round to kept round",
+            order = "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
             max_load = Sys.islinux() ? MAX_LOAD : nothing,
             calibration = "seconds of a fixed scalar loop before and after each cell; rounds are discarded when two children's medians differ by more than $(100 * CAL_PAIR_TOLERANCE)% or one child varies by more than $(100 * CAL_WITHIN_TOLERANCE)%",
             populations = get(last, "purexc", (; pops = Dict())).pops,
@@ -547,7 +671,7 @@ function driver_main()
             push!(
                 discarded, (;
                     round = attempt, order = orderstr, reason, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1,
-                    seconds = Dict(arm => Dict(k => v[1] for (k, v) in r[arm].results) for arm in ARMS),
+                    seconds = Dict(arm => Dict(k => (isnan(v[1]) ? nothing : v[1]) for (k, v) in r[arm].results) for arm in ARMS),
                     calibration_s = Dict(arm => calibrations(r[arm].results) for arm in ARMS),
                 )
             )
@@ -569,10 +693,19 @@ function driver_main()
         @printf("%-13s %-10s k=%d %-7s", c.functional, c.spin, c.order, c.precision)
         for arm in REFERENCES
             s = c.references[arm]
+            if s.status == "not available"
+                @printf("  %s not available", ARM_NAMES[arm])
+                continue
+            end
             @printf("  %s median %6.3f min %6.3f max %6.3f", ARM_NAMES[arm], s.median, s.min, s.max)
+            s.pass || print(" FAIL")
+            arm == "rustxc" && !s.meets_goal && print(" (below goal ", RUSTXC_GOAL, ")")
         end
-        println(c.pass ? "" : "  FAIL")
+        println()
     end
+    nfail = count(c -> !c.pass, doc.cells)
+    isempty(RUSTXC_LIB) && println("rustxc not configured: not a gate run")
+    println(nfail, " of ", length(doc.cells), " cells below a target")
     @printf("%d rounds kept, %d discarded; swap at start %.2f MB, at end %.2f MB\n", length(kept), length(discarded), sw_first, sw_last)
     println("results written to ", out)
     return
@@ -580,12 +713,16 @@ end
 
 # Included from another script (abspath(PROGRAM_FILE) differs), it only defines the functions.
 if abspath(PROGRAM_FILE) != @__FILE__
-elseif !isempty(ARGS) && ARGS[1] == "--child"
+elseif !isempty(ARGS) && ARGS[1] in ("--child", "--selfcheck")
     # Loaded at top level, so that the code compiled after this sees their methods.
     const PX = Base.require(Main, :PureXC)
     include(joinpath(@__DIR__, "..", "test", "libxc", "grid.jl"))
     const LX = ARGS[2] == "libxc" ? Base.require(Main, :Libxc) : nothing
-    Base.invokelatest(child_main, PX, LX, ARGS[2], parse(Int, ARGS[3]))
+    if ARGS[1] == "--child"
+        Base.invokelatest(child_main, PX, LX, ARGS[2], parse(Int, ARGS[3]))
+    else
+        Base.invokelatest(selfcheck_main, PX, LX, ARGS[2])
+    end
 else
     driver_main()
 end
