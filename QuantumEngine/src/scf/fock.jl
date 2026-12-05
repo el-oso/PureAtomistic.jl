@@ -107,10 +107,14 @@ store within `memory_limit_bytes`, or, for `DirectJK`, a `JKWorkspace` with `nwo
 integrals, which the exact-J/K builders do not compute. `mol` and `ref` are not read and `S` only
 for its size; the builder holds scratch for two densities whatever `ref`.
 
-Throws an `ArgumentError` when `nworkers < 1`, and for `PackedJK` with `nworkers > 1`
-(`"scf: PackedJK runs serially; use DirectJK for nworkers > 1"`), before anything is built; a
-`DimensionMismatch` when `S` or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry
-that is not finite in `T`; and the errors of `PackedERI` and `JKWorkspace`. The `JKWorkspace` is
+Before anything is built it runs the checks that need neither `S` nor `H` (`_check_builder`, which
+`SCFState` also runs before it computes `S` or `H`): an `ArgumentError` when `nworkers < 1`; for
+`PackedJK` with `nworkers > 1` (`"scf: PackedJK runs serially; use DirectJK for nworkers > 1"`)
+and for a `PackedERI` store above `memory_limit_bytes`, with the store's message; for `DirectJK`
+the `JKWorkspace`'s checks of its buffers against `memory_limit_bytes` and of its workers against
+the default pool's threads and the threads other pools keep, with the workspace's messages. It
+then throws a `DimensionMismatch` when `S` or `H` is not `nao × nao`, a `NumericalError` when `H`
+has an entry that is not finite in `T`, and the other errors of `PackedERI` and `JKWorkspace`. The `JKWorkspace` is
 built last, after every check and every other allocation, so no throw can follow the opening of its
 pool.
 """
@@ -118,8 +122,7 @@ function fock_builder(
         m::HartreeFock{PackedJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    _check_nworkers(nworkers)
-    nworkers == 1 || throw(ArgumentError("scf: PackedJK runs serially; use DirectJK for nworkers > 1"))
+    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
     Hm = _builder_H(T, bs.nao, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
     store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes)
@@ -130,7 +133,7 @@ function fock_builder(
         m::HartreeFock{DirectJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    _check_nworkers(nworkers)
+    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
     Hm = _builder_H(T, bs.nao, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
     eng = MDEngine(bs; boys = boys_eri)
@@ -235,29 +238,31 @@ Before building the `RIJK` or `RIK` context it computes the exchange scratch of 
 (`"scf: RI exchange scratch needs b bytes, above memory_limit_bytes = m"`) when `b` is above
 `memory_limit_bytes`.
 
-For `RIJ` and `RIK` with a threaded workspace it then runs the checks the `JKWorkspace` would fail
-(its buffers against `memory_limit_bytes`, its workers against the default pool's threads, and the
-threads its workers need, counting those that a direct context keeps), with the workspace's
-messages, before the context opens anything. So no check fails after a pool opens; when the
-workers of the `JKWorkspace` do not start within their time limit (`ErrorException`), the builder
-closes the context, and with it the context's pool, before the error propagates.
+For `RIJ` and `RIK` it then runs the checks the `JKWorkspace` would fail (its buffers against
+`memory_limit_bytes`, its workers against the default pool's threads, and the threads its workers
+need, counting those that a direct context keeps), with the workspace's messages; and for every RI
+path the context's checks of the auxiliary set's angular momenta (`l ≤ 5`) and of the threads its
+pool needs, with the context's messages. All of these run before anything is built
+(`_check_builder`, which `SCFState` also runs before it computes `S` or `H`), so no check fails
+after a pool opens; when the workers of the `JKWorkspace` do not start within their time limit
+(`ErrorException`), the builder closes the context, and with it the context's pool, before the
+error propagates.
 
-Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`; a `DimensionMismatch` when `S`
-or `H` is not `nao × nao`; a `NumericalError` when `H` has an entry that is not finite in `T`; the
-scratch error and the workspace's errors above, all before anything is built; and the errors of
-`RIContext`.
+Throws an `ArgumentError` when `nworkers < 1` or `max_occupied < 0`, the scratch error and the
+workspace's and context's errors above, all before anything is built; then a `DimensionMismatch`
+when `S` or `H` is not `nao × nao`, a `NumericalError` when `H` has an entry that is not finite in
+`T`, and the other errors of `RIContext`.
 """
 function fock_builder(
         m::HartreeFock{<:RIJ}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    _check_nworkers(nworkers)
+    _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
     n = bs.nao
     Hm = _builder_H(T, n, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
     Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
     w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    _check_ri_workspace(bs, m.jk.aux, w_ri, w_jk, memory_limit_bytes)
     ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers = w_ri, boys)
     ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
@@ -268,7 +273,8 @@ function fock_builder(
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
         boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
+    _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
+    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
     # The context keeps a worker pool when it is direct with `nworkers > 1`; it is built last.
     ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), Nothing}(m.jk, ctx, nothing, Hm, P, J, K, Fb, Ptot, Cs)
@@ -279,33 +285,87 @@ function fock_builder(
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!,
         boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
-    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, m.jk.aux, S, H, nworkers, memory_limit_bytes, max_occupied)
+    _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
+    Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
     w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    _check_ri_workspace(bs, m.jk.aux, w_ri, w_jk, memory_limit_bytes)
     ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers = w_ri, boys)
     ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
-# The checks and buffers of an RI-K builder, before its context: the worker count, `max_occupied`,
-# `S` and `H`, and the exchange scratch against `memory_limit_bytes`.
-function _ri_k_buffers(
-        ::Type{T}, bs::BasisSet{T}, aux::BasisSet, S::AbstractMatrix, H::AbstractMatrix, nworkers::Int,
-        memory_limit_bytes::Int, max_occupied::Int,
-    ) where {T}
-    _check_nworkers(nworkers)
-    max_occupied >= 0 || throw(ArgumentError(@msg("scf: fock_builder needs max_occupied ≥ 0, got $(max_occupied)")))
-    n, naux = bs.nao, aux.nao
+# The buffers of an RI-K builder, before its context, after the size and finiteness checks of `S`
+# and `H`.
+function _ri_k_buffers(::Type{T}, bs::BasisSet{T}, S::AbstractMatrix, H::AbstractMatrix, max_occupied::Int) where {T}
+    n = bs.nao
     Hm = _builder_H(T, n, S, H)
-    in_core = _ri_in_core(bs, aux, memory_limit_bytes)
-    b = (n * naux * max_occupied + n * naux + n * max_occupied + n * n) * sizeof(T)
-    in_core && (b += n * n * sizeof(T))
-    b <= memory_limit_bytes || throw(
-        ArgumentError(@msg("scf: RI exchange scratch needs $(b) bytes, above memory_limit_bytes = $(memory_limit_bytes)"))
-    )
     P, J, K, Fb = _hf_buffers(Hm)
     Cs = (zeros(T, n, max_occupied), zeros(T, n, max_occupied))
     return Hm, P, J, K, Fb, zeros(T, n, n), Cs
+end
+
+# The checks of a builder that need neither `S` nor `H`, in the order `fock_builder` runs them before
+# it builds anything; `SCFState` runs them before it computes `S` or `H`, so a refused configuration
+# does no integral work. `max_occupied` is read by the RI-K builders only.
+function _check_builder(::HartreeFock{PackedJK}, bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) where {T}
+    _check_nworkers(nworkers)
+    nworkers == 1 || throw(ArgumentError("scf: PackedJK runs serially; use DirectJK for nworkers > 1"))
+    _check_packed_eri(T, bs.nao, memory_limit_bytes)
+    return nothing
+end
+
+function _check_builder(::HartreeFock{DirectJK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+    _check_nworkers(nworkers)
+    _check_jk_workspace(bs, nworkers, memory_limit_bytes)
+    _check_pool_threads(nworkers)
+    return nothing
+end
+
+function _check_builder(m::HartreeFock{<:RIJ}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+    _check_nworkers(nworkers)
+    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, true)
+end
+
+function _check_builder(m::HartreeFock{<:RIK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+    _check_nworkers(nworkers)
+    _check_ri_scratch(bs, m.jk.aux, memory_limit_bytes, max_occupied)
+    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, true)
+end
+
+function _check_builder(m::HartreeFock{<:RIJK}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+    _check_nworkers(nworkers)
+    _check_ri_scratch(bs, m.jk.aux, memory_limit_bytes, max_occupied)
+    return _check_ri_pools(bs, m.jk.aux, nworkers, memory_limit_bytes, false)
+end
+
+# `max_occupied` and the exchange scratch of an RI-K context against `memory_limit_bytes`.
+function _check_ri_scratch(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int, max_occupied::Int) where {T}
+    max_occupied >= 0 || throw(ArgumentError(@msg("scf: fock_builder needs max_occupied ≥ 0, got $(max_occupied)")))
+    n, naux = bs.nao, aux.nao
+    b = (n * naux * max_occupied + n * naux + n * max_occupied + n * n) * sizeof(T)
+    _ri_in_core(bs, aux, memory_limit_bytes) && (b += n * n * sizeof(T))
+    b <= memory_limit_bytes || throw(
+        ArgumentError(@msg("scf: RI exchange scratch needs $(b) bytes, above memory_limit_bytes = $(memory_limit_bytes)"))
+    )
+    return nothing
+end
+
+# The auxiliary set's angular momenta, the `JKWorkspace` of an RIJ or RIK builder (`workspace`) at
+# the split worker counts, and the threads of the context's pool.
+function _check_ri_pools(bs::BasisSet, aux::BasisSet, nworkers::Int, memory_limit_bytes::Int, workspace::Bool)
+    _check_aux_l(aux)
+    workspace || return _check_pool_threads(nworkers)
+    w_ri, w_jk = _ri_workers(bs, aux, nworkers, memory_limit_bytes)
+    _check_ri_workspace(bs, aux, w_ri, w_jk, memory_limit_bytes)
+    return _check_pool_threads(w_ri)
+end
+
+# The threads a pool of `w` workers needs: `w` against the default pool's threads, and `w − 1`
+# threads not kept by other pools.
+function _check_pool_threads(w::Int)
+    w > 1 || return nothing
+    _check_default_threads(w)
+    _check_threads(w - 1)
+    return nothing
 end
 
 # Whether the `RIContext` of `bs` and `aux` is in core: its packed three-center tensor fits

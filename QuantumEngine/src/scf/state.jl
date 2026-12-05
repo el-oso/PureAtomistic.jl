@@ -73,6 +73,10 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    `NotImplemented("04-scf §Algorithm", …)`. A restricted reference needs equal α and β electron
    counts (`System.nalpha`, `System.nbeta`); it has one channel holding all of them, an
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
+   The builder's checks that need neither `S` nor `H` (its worker count, the memory of its stores
+   and scratch, and the threads of its pools; see `fock_builder`) run after the size checks of a
+   given `S` and `H` (step 2) and before anything is computed, so a configuration the builder
+   refuses throws before any integral is computed.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,
    memory_limit_bytes, boys)` with the options' worker count and memory limit: `S` by `overlap!`,
@@ -120,6 +124,8 @@ function SCFState(
     n = bs.nao
     _check_given(S, n, "S")
     _check_given(H, n, "H")
+    # A configuration the builder refuses is refused before any integral is computed.
+    _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, _max_occupied(bs, mol, options))
     Sm, Hm = _one_electron(bs, mol, S, H, boys, options)
     Vnn = T(nuclear_repulsion(mol))
     ws = EigenWorkspace{T}(n)

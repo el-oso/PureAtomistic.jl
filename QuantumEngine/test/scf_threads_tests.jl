@@ -57,3 +57,7 @@ end
     s = "threads: rij split"
     @test SCFThreads.passed(s, SCFThreads.run_child(s))
 end
+
+@testitem "threads: refusal before one-electron work" setup = [SCFThreads] begin
+    @test SCFThreads.passed("threads: refusal before one-electron work")
+end

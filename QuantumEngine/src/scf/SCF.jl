@@ -29,7 +29,8 @@ using ..System: Molecule, nalpha, nbeta, nuclear_repulsion
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..Basis: BasisSet
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
-    kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule
+    kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
+    _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads
 
 include("options.jl")
 include("results.jl")
