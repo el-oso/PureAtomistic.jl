@@ -65,7 +65,7 @@ end
 function _compose_chains!(sc, t::Taylor{N, K, M, T}, d::NTuple{K1, T}) where {N, K, M, T, K1}
     plan = _chain_plan(Val(N), Val(K), Val(M), Val(M), Val(true))
     rows = _version_rows(Val(N), Val(K), Val(M))
-    W = _LANES
+    W = _lanes(plan)
     # Zero blocks of t past its constant term (whose segment is not in the chains); where there are
     # any, the degrees of the partial sums with a non-finite coefficient are tracked in `nonfinite`.
     zt = _block_bits(iszero, t.c, Val(N), Val(K), Val(M), T) & ~UInt64(1)
@@ -120,7 +120,7 @@ end
 # bits of `skip` (products of a zero block of t with a finite block of the partial sums) are left
 # out, as in `_mul_into!`.
 @inline function _compose_pass(::Val{C}, sc, t::Taylor{N, K, M, T}, plan, rows, nonfinite::UInt64, track::Bool, skip::UInt64, q::Int, q0::Int, q1::Int, r::Int, g::Int, e::Int, v0::Int, started::Bool) where {C, N, K, M, T}
-    W = _LANES
+    W = _lanes(plan)
     acc = ntuple(_ -> ntuple(_ -> -zero(T), Val(C)), Val(W))
     off = e + v0 - 3
     acc = iszero(skip) ? _lane_steps(acc, t.c, sc, plan.pairs, q0, q1, off) :
@@ -134,6 +134,54 @@ end
         end
     end
     return nonfinite
+end
+
+# log(a) above `_UNROLL_MAX` coefficients (log1p: a replaced by 1 + a), from b·L' = a' with b = a,
+# b_0 = y (log1p: b = 1 + a, b_0 = y = 1 + value(a)). Applied with Euler's operator, with
+# u_α = |α|·L_α, it gives, for |α| = k ≥ 1, u_α = (k·a_α - Σ_{β ≠ 0} a_β·u_{α-β}) / y, the sum by
+# the pairs of `_chain_plan` without its segment of a's constant term, in its order, and u_0 = 0;
+# then L_α = u_α / k. The result's value is v. Products of a zero block of a with a finite block of u are
+# left out, as in `_mul_into!`.
+@noinline function _log_loop(a::Taylor{N, K, M, T, L}, v::T, y::T) where {N, K, M, T, L}
+    c = _with_scratch(T, Val(2 * L), a.c, (v, y), ()) do s, x, (v, y), _
+        _log_chains!(s, x, y, Val(N), Val(K), Val(M), T)
+        _store!(s, L + 1, v)
+        return _scratch_tuple(s, T, L, Val(L))
+    end
+    return Taylor{N, K, M, T, L}(c)
+end
+
+# u in the scratch entries 1:L, L in the entries L + 1:2L.
+function _log_chains!(s, x, y::T, ::Val{N}, ::Val{K}, ::Val{M}, ::Type{T}) where {N, K, M, T}
+    plan = _chain_plan(Val(N), Val(K), Val(M), Val(M))
+    L = _nstored(Val(K), Val(M))
+    U, R = _Shifted(s, 0), _Shifted(s, L)
+    _store!(U, 1, zero(T))
+    za = _block_bits(iszero, x, Val(N), Val(K), Val(M), T) & ~UInt64(1)
+    track = _skippable(T) && !iszero(za)
+    nonfinite = UInt64(0)
+    W = _lanes(plan)
+    q, r = 1, 1
+    for g in eachindex(plan.deg)
+        k = Int(plan.deg[g])
+        q0, q1 = q + W * Int(plan.seg[r + 1]), q + W * Int(plan.seg[r + k + 1])
+        if k > 0
+            skip = track ? _skip_mask((za, UInt64(0)), (UInt64(0), ~nonfinite), k) : UInt64(0)
+            acc = ntuple(_ -> -zero(T), Val(W))
+            acc = iszero(skip) ? _lane_steps(acc, x, U, plan.pairs, q0, q1, 0) :
+                _segment_steps(acc, x, U, plan.pairs, 0, plan.seg, r, q, 1, k, skip)
+            for l in 1:W
+                j = Int(plan.out[W * (g - 1) + l])
+                u = (T(k) * x[j] - acc[l]) / y
+                track && (nonfinite |= UInt64(!isfinite(u)) << k)
+                _store!(U, j, u)
+                _store!(R, j, u / T(k))
+            end
+        end
+        q = q1
+        r += k + 2
+    end
+    return nothing
 end
 
 # Reached when the series coefficients `d` or the scale `s` are not of the coefficient type of `a`,
@@ -244,8 +292,10 @@ The series of `exp(a) - 1`, with its value from Base's `expm1`.
 """
 expm1(a::Taylor) = _exp_taylor(a, expm1(value(a)), exp(value(a)))
 
-# log(y + h) = log(y) + Σₖ₌₁ (-1)ᵏ⁻¹/k·(h/y)ᵏ, at y = x for log and y = 1 + x for log1p.
-@inline function _log_series(a::Taylor{N, K, M, T}, v, y) where {N, K, M, T}
+# log(y + h) = log(y) + Σₖ₌₁ (-1)ᵏ⁻¹/k·(h/y)ᵏ, at y = x for log and y = 1 + x for log1p. Above
+# `_UNROLL_MAX` coefficients, by the recurrence of `_log_loop`.
+@inline function _log_series(a::Taylor{N, K, M, T, L}, v, y) where {N, K, M, T, L}
+    _use_loop(L) && v isa T && y isa T && return _log_loop(a, v, y)
     d = ntuple(i -> i == 1 ? v : (iseven(i) ? one(T) : -one(T)) / T(i - 1), Val(K + 1))
     return compose(a, d, inv(y))
 end

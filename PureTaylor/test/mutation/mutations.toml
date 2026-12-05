@@ -213,6 +213,7 @@ expect = "cbrt Float64|invcbrt Float64"
 # The final Newton step of fast_cbrt corrects an error of about one ulp, so the tests see its factor
 # 1/3 only when it is far off: measured over 10^6 log-uniform Float64 points, the factor 1/2 gives
 # 3.1 ulps, inside the 4-ulp tolerance, and the sign flip -1/3 gives 8.4 ulps.
+
 [[mutation]]
 name = "cbrt-newton-step-sign"
 file = "src/fast.jl"
@@ -293,6 +294,7 @@ expect = "expm1 Float64"
 # LN2_LO is computed from LN2_HI, so a change of LN2_HI alone keeps LN2_HI + LN2_LO = ln 2. The
 # LN2_HI entries therefore edit both lines: LN2_HI changes (keeping its trailing zero bits) and
 # LN2_LO stays the value derived from the correct LN2_HI, so the sum is no longer ln 2.
+
 [[mutation]]
 name = "ln2-high-part-64"
 file = "src/fast.jl"
@@ -418,44 +420,48 @@ expect = "kernels switch to the loop form above the threshold"
 
 [[mutation]]
 name = "loop-product-pair-index"
-file = "src/arith.jl"
-find = 'x, y = a.c[i], b.c[ib[q]]'
-replace = 'x, y = a.c[i], b.c[ia[q]]'
+file = "src/loops.jl"
+find = 'A <: Tuple || return :(_fma($xi, @inbounds(_entry(y, $k + off)), acc[$l]))'
+replace = 'A <: Tuple || return :(_fma($xi, @inbounds(_entry(y, $i + off)), acc[$l]))'
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
 name = "loop-product-skip-constant-term"
 file = "src/arith.jl"
-find = 'skip0 && isone(i) && continue'
-replace = 'skip0 && isone(q) && continue'
+find = 'q0 = skip0 ? q + W * Int(plan.seg[r + 1]) : q'
+replace = 'q0 = skip0 ? q + W * Int(plan.seg[r + 2]) : q'
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
 name = "loop-product-degree-limit"
 file = "src/arith.jl"
-find = 'degree[j] <= D || return acc'
-replace = 'degree[j] < D || return acc'
+find = '''
+        e > D && break
+        acc = ntuple(_ -> -zero(T), Val(W))'''
+replace = '''
+        e >= D && break
+        acc = ntuple(_ -> -zero(T), Val(W))'''
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
 name = "loop-product-table-difference"
-file = "src/arith.jl"
-find = 'k = all(β .<= α) ? get(pos2, α .- β, 0) : 0'
-replace = 'k = all(β .<= α) ? get(pos2, β, 0) : 0'
+file = "src/loops.jl"
+find = 'ch = [(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]'
+replace = 'ch = reverse([(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)])'
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
 name = "loop-sum-sign"
 file = "src/arith.jl"
-find = 'iszero(i) && return sgn == 1 ? b.c[k] : -b.c[k]'
-replace = 'iszero(i) && return sgn == 1 ? b.c[k] : b.c[k]'
+find = 'iszero(i) && return sgn == 1 ? y[k] : -y[k]'
+replace = 'iszero(i) && return sgn == 1 ? y[k] : y[k]'
 expect = "loop kernels equal the unrolled kernels"
 
 [[mutation]]
 name = "loop-horner-degree-limit"
 file = "src/univariate.jl"
-find = 'p = _mul_loop(t, p, true, K - j) + d[j + 1]'
-replace = 'p = _mul_loop(t, p, true, K - j - 1) + d[j + 1]'
+find = '    off = e + v0 - 3'
+replace = '    off = e + v0 - 2'
 expect = "loop compose equals the unrolled compose"
 
 [[mutation]]
@@ -489,60 +495,107 @@ expect = "loop kernels equal the unrolled kernels"
 [[mutation]]
 name = "loop-scale-degree-bound"
 file = "src/substitute.jl"
-find = 'degree[j] < D ? zero(T) : m.c[j] * r'
-replace = 'degree[j] <= D ? zero(T) : m.c[j] * r'
+find = '_store!(s, j, degree[j] < D ? zero(T) : c[j] * r)'
+replace = '_store!(s, j, degree[j] <= D ? zero(T) : c[j] * r)'
 expect = "loop kernels equal the unrolled kernels"
 
 [[mutation]]
 name = "loop-substitute-pair-order"
 file = "src/substitute.jl"
-find = 'iszero(k) || (push!(via, i); push!(vib, k))'
-replace = 'iszero(k) || (push!(via, k); push!(vib, i))'
+find = 'kind(B) = iszero(A) ? 0 : iszero(B & ~A) ? 1 : 2'
+replace = 'kind(B) = iszero(A) ? 0 : iszero(B & ~A) ? 0 : 2'
 expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
 name = "loop-substitute-product-operand"
 file = "src/substitute.jl"
-find = 'x, y = _load(s, oa + via[q]), _load(s, ob + vib[q])'
-replace = 'x, y = _load(s, oa + via[q]), _load(s, oa + vib[q])'
+find = '_Shifted(s, st[4]), _Shifted(s, st[5]), Val($N2)'
+replace = '_Shifted(s, st[4]), _Shifted(s, st[4]), Val($N2)'
 expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
 name = "loop-substitute-term-store"
 file = "src/substitute.jl"
-find = '_store!(s, acc + p, inA ? _load(s, acc + p) + t : t)'
-replace = '_store!(s, acc + p, inA ? _load(s, acc + p) + t : _load(s, acc + p))'
+find = '''
+        @inbounds(_load(acc, p)) + t
+'''
+replace = '''
+        @inbounds(_load(acc, p)) - t
+'''
 expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
 name = "loop-substitute-term-degree"
 file = "src/substitute.jl"
-find = 't = wdeg[p] < D ? zero(T) : _load(s, om + q) * r'
-replace = 't = wdeg[p] <= D ? zero(T) : _load(s, om + q) * r'
+find = '        t = q < qD ? zero(T) : @inbounds(_load(m, q)) * r'
+replace = '        t = q <= qD ? zero(T) : @inbounds(_load(m, q)) * r'
 expect = "loop substitute equals the unrolled substitute"
 
 [[mutation]]
 name = "loop-division-sign"
 file = "src/arith.jl"
-find = 'return (first ? num : num - acc) / b.c[1]'
-replace = 'return (first ? num : num + acc) / b.c[1]'
+find = '_store!(s, j, (started ? num - acc[l] : num) / y[1])'
+replace = '_store!(s, j, (started ? num + acc[l] : num) / y[1])'
 expect = "loop division equals the unrolled division"
 
 [[mutation]]
 name = "loop-division-operand"
 file = "src/arith.jl"
-find = 'x, y = b.c[i], _load(s, ib[q])'
-replace = 'x, y = b.c[i], _load(s, max(ib[q] - 1, 1))'
+find = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 0)'
+replace = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 1)'
 expect = "loop division equals the unrolled division"
 
 [[mutation]]
 name = "loop-product-unfused-add"
-file = "src/arith.jl"
-find = '''        x, y = a.c[i], b.c[ib[q]]
-        acc = first ? x * y : _fma(x, y, acc)'''
-replace = '''        x, y = a.c[i], b.c[ib[q]]
-        acc = first ? x * y : x * y + acc'''
+file = "src/loops.jl"
+find = 'A <: Tuple || return :(_fma($xi, @inbounds(_entry(y, $k + off)), acc[$l]))'
+replace = 'A <: Tuple || return :($xi * @inbounds(_entry(y, $k + off)) + acc[$l])'
 expect = "loop product equals the unrolled product"
+
+# The loop kernels added with the chain tables: the linear factor, the blocks of zeros left out,
+# the steps of `compose` run together, the fused substitute terms and the recurrence of `log`.
+
+[[mutation]]
+name = "loop-linear-variable-order"
+file = "src/arith.jl"
+find = 'v = lfirst ? w : N + 1 - w'
+replace = 'v = w'
+expect = "loop product with sparse factors equals the unrolled product"
+
+[[mutation]]
+name = "loop-skip-keeps-nan"
+file = "src/loops.jl"
+find = 'skip = (zero_a & (bitreverse(finite_b) >>> s)) | ((bitreverse(zero_b) >>> s) & finite_a)'
+replace = 'skip = zero_a | (bitreverse(zero_b) >>> s)'
+expect = "loop product with sparse factors equals the unrolled product"
+
+[[mutation]]
+name = "loop-compose-version-row"
+file = "src/univariate.jl"
+find = '_store!(sc, Int(rows[j]) + v0 + v - 1, x)'
+replace = '_store!(sc, Int(rows[j]) + v0 + v, x)'
+expect = "loop compose equals the unrolled compose"
+
+[[mutation]]
+name = "loop-outer-term-scale"
+file = "src/substitute.jl"
+find = 't = (@inbounds(_load(x, i)) * @inbounds(_load(y, k))) * r'
+replace = 't = @inbounds(_load(x, i)) * (@inbounds(_load(y, k)) * r)'
+expect = "loop substitute equals the unrolled substitute"
+
+[[mutation]]
+name = "loop-log-numerator"
+file = "src/univariate.jl"
+find = 'u = (T(k) * x[j] - acc[l]) / y'
+replace = 'u = (x[j] - acc[l]) / y'
+expect = "loop log and log1p agree with the composed series"
+
+[[mutation]]
+name = "loop-log-scale"
+file = "src/univariate.jl"
+find = '_store!(R, j, u / T(k))'
+replace = '_store!(R, j, u / T(k + 1))'
+expect = "loop log and log1p agree with the composed series"
 
 # The multiply-add of the kernels: one rounding for the IEEE floats and BigFloat.
 
@@ -610,6 +663,7 @@ replace = 'const TAN_PI_8_64 = Float64(tan(big(π) / 7))'
 expect = "atan Float64"
 
 # The Taylor coefficient 1/9 in place of the minimax one.
+
 [[mutation]]
 name = "atan-polynomial-coefficient"
 file = "src/fast.jl"
