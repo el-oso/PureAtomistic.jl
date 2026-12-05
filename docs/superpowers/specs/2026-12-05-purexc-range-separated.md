@@ -35,7 +35,8 @@ Read for this document (2026-12-05), with what was taken from each:
 - [CHG08a] J.-D. Chai, M. Head-Gordon, "Long-range corrected hybrid density functionals with
   damped atom–atom dispersion corrections", Phys. Chem. Chem. Phys. 10, 6615 (2008),
   doi:10.1039/B810189B. Preprint (OSTI 949212), Sec. II Eqs. (1)–(3) and Table I, the table read
-  from the rendered page (the text layer drops every minus sign; the rendered page shows them).
+  from the rendered page. The text layer of this copy as macOS PDFKit extracts it carries every
+  minus sign of Table I, and those signs agree with the rendered page.
   The room-1 spec read the journal page; its text layer is checked below.
 - [MHG16] N. Mardirossian, M. Head-Gordon, "ωB97M-V: A combinatorially optimized,
   range-separated hybrid, meta-GGA density functional with VV10 nonlocal correlation",
@@ -51,8 +52,8 @@ Re-read independently on 2026-12-05 to check this document (text layers of the P
   ωB97 and ωB97X coefficient of 5.2).
 - [CHG08a], the published article (copy on the same page) and the OSTI preprint: Table 1
   magnitudes, a = 6.0, ω = 0.2, m = 4 and Eq. (3) agree with 5.2 and section 8; the table's caption
-  defines the parameters by Eq. (28) of [CHG08b]. Both text layers drop the minus signs, so the
-  signs still rest on the rendered page.
+  defines the parameters by Eq. (28) of [CHG08b]. The signs agree between the rendered page and
+  the PDFKit text layer of the preprint.
 - [MHG16], the OSTI copy (OSTI 1379385): Table 3's final column and caption agree with 6.2 entry
   for entry and list no other c_ij; Eq. (11) (F in a′ = ω/k_Fσ) is the F of section 4 after
   a′ = 2a (derived); τ^UEG = (3/5)(6π²)^{2/3} n_σ^{5/3}; c_x,00 + c_x = 1. Its table of compared
@@ -308,6 +309,9 @@ this step (Q1).
 Caller errors: negative or non-finite n or σ; |σ_αβ| beyond √σ_αα·√σ_ββ within the rounding
 bound (although e ignores σ_αβ); ω ≤ 0. Thresholds: n_thr = 1e-14, σ_thr = n_thr^{4/3} =
 2.1544346900318888e-19 (floor σ_thr² = 4.6415888336128007e-38), ε_ζ = 2.220446049250313e-16.
+σ_thr is the Float64 result of `1e-14^(4/3)` and the floor its Float64 square (measured in
+Julia); the correctly rounded n_thr^{4/3} is 2.1544346900318837e-19, a different double. The
+literals bind.
 
 1. n < n_thr (strict): everything zero.
 2. Polarized: each channel raised to n_thr; derivatives are those at the raised density; zk
@@ -372,7 +376,9 @@ p_s ≤ p_l the two p_σ.
 
 Caller errors as 5.4 plus negative or non-finite τ; τ below the von Weizsäcker value is not an
 error. Thresholds: n_thr = 1e-13, σ_thr = n_thr^{4/3} = 4.641588833612789e-18 (floor
-2.1544346900318932e-35), τ_thr = 1e-20, ε_ζ = 2.220446049250313e-16. The rule differs between
+2.1544346900318932e-35), τ_thr = 1e-20, ε_ζ = 2.220446049250313e-16 (σ_thr is the Float64
+`1e-13^(4/3)` and the floor its Float64 square; the correctly rounded n_thr^{4/3} is
+4.641588833612779e-18; the literals bind). The rule differs between
 the spin cases (R1–R4 restricted, P1–P5 polarized, in the spec): zero below n_thr; σ and τ
 raised to their floors and σ then lowered to 8nτ (σ_σσ to 8 n_σ τ_σ); a channel at or below
 n_thr cut as in 5.4 rule 3; polarized channels raised and zk formed with the raised total; the
