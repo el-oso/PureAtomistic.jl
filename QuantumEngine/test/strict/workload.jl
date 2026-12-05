@@ -1255,11 +1255,27 @@ function run_workload()
             SCFm.run_scf(R, water, bs, m; options = o, guess = g, S = view(S, 1:n, 1:n), H = H, logger = lg)
             SCFm.run_scf(R, water, bs, m; options = o, guess = SCFm.CoreGuess(), S = S)
             SCFm.mix!(zeros(T, n, n), S, H, 3, true, false)
+            SCFm.mix!(zeros(T, n, n), S, H, 3, true, false, T(0.5))
         end
         s = SCFm.Stabilizer{T}()
         SCFm._count_sign_flip!(s, 2, T(1))
         SCFm._count_sign_flip!(s, 3, T(-1))
         m = SCFm.HartreeFock(SCFm.DirectJK())
+        # Damping, the level shift and the stabilizer: a damped and shifted run, the shift on
+        # matrices and views, and the stabilizer's triggers on one and two DIIS.
+        od = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-8, damping = 0.2, level_shift = 0.1) :
+            SCFm.SCFOptions{Float32}(damping = 0.2f0, level_shift = 0.1f0)
+        SCFm.run_scf(R, water, bs, m; options = od)
+        ews = SCFm.EigenWorkspace{T}(n)
+        SCFm.level_shift!(zeros(T, n, n), S, H, T(0.2), ews)
+        SCFm.level_shift!(view(zeros(T, n, n), 1:n, 1:n), view(S, 1:n, 1:n), view(H, 1:n, 1:n), T(0.2), ews)
+        for d in ((SCFm.DIIS{T}(n, 8),), (SCFm.DIIS{T}(n, 8), SCFm.DIIS{T}(n, 8)))
+            SCFm.stabilize!(s, d, T(-70), T(-76), 6, o)
+            SCFm.stabilize!(SCFm.Stabilizer{T}(), d, T(-76), T(-76), 6, SCFm.SCFOptions{T}(robust = true))
+        end
+        SCFm._total_shift(o, s, true)
+        SCFm._total_damping(o, s)
+        SCFm._oscillating(s, T(1))
         for f in (
                 () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(max_iterations = 1, energy_tol = T(1.0e-4), commutator_tol = T(1.0e-2), density_tol = T(1.0e-2))),
                 () -> SCFm.run_scf(R, water, bs, m; options = o, cancel = Threads.Atomic{Bool}(true)),
@@ -1268,7 +1284,9 @@ function run_workload()
                 () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(energy_tol = T(1), commutator_tol = T(1), density_tol = T(1.0e-30))),
                 () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(diis = :ediis)),
                 () -> SCFm.SCFState(SCFm.UnrestrictedReference(), water, bs, m; options = o),
-                () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(damping = T(0.2))),
+                () -> SCFm.level_shift!(zeros(T, 2, 2), S, H, T(0.2), SCFm.EigenWorkspace{T}(n)),
+                () -> SCFm.level_shift!(zeros(T, n, n), S, fill(T(NaN), n, n), T(0.2), SCFm.EigenWorkspace{T}(n)),
+                () -> SCFm.mix!(zeros(T, n, n), S, H, 1, false, false, T(1)),
                 () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.1))),
                 () -> SCFm.SCFState(R, Molecule(water.atoms; charge = 1, multiplicity = 2), bs, m; options = o),
                 () -> SCFm.SCFState(R, water, bs, m; options = o, S = zeros(T, 2, 2)),

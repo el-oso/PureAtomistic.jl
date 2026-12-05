@@ -44,7 +44,8 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
-    density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, HartreeFock, PackedJK, DirectJK
+    density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, HartreeFock, PackedJK, DirectJK,
+    level_shift!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -72,7 +73,7 @@ const SCF_STEP_KERNELS = (
 const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk")
 
 # The SCF step kernels the QuantumEngine arm runs.
-const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis")
+const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift")
 
 # The whole-SCF kernels the QuantumEngine arm runs, and the J/K path of their Fock builder: `--jk`
 # takes `packed` (`PackedJK`) or `direct` (`DirectJK`), and the gate runs the default.
@@ -86,6 +87,9 @@ const SCF_SETUP_ITERATIONS = 7
 # the setup runs at most while it fills them, as in the harness.
 const DIIS_STORED = 6
 const DIIS_SETUP_MAX_ITERATIONS = 100
+
+# The shift (Ha) of the `level_shift` kernel, as in the harness.
+const LEVEL_SHIFT = 0.2
 
 # Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the harness.
 const SCHWARZ_CUT = 1.0e-12
@@ -418,6 +422,22 @@ function _arm(args)
             mn, md, Fx = time_diis(scf_iterates(ob.eng, g.S, ob.H, nocc, threads; diis = true), reps)
             count = DIIS_STORED
             checks = (; check = sum_squares(Fx))
+        elseif kernel == "level_shift"
+            # `level_shift!` of `F_7` with `P_6` and the shift `LEVEL_SHIFT`, then `roothaan!` of the
+            # shifted matrix, as the harness's `apply_level_shift`; `F_7` is copied in untimed before
+            # each call. The check is the harness's Σ ε² with the virtual energies moved back by the
+            # shift and the occupied ones left shifted, as `apply_level_shift` returns them. Inputs
+            # from the oracle's Boys algorithm (`oracle_boys_inputs`).
+            ob = oracle_boys_inputs(bs, mol)
+            ows = EigenWorkspace{Float64}(n)
+            Xo, Sh = zeros(n, n), zeros(n, n)
+            lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
+            it = scf_iterates(ob.eng, g.S, ob.H, nocc, threads)
+            F7, P6 = it.F[SCF_SETUP_ITERATIONS], roothaan_density(it.F[SCF_SETUP_ITERATIONS - 1], it.X, nocc)
+            Fc, Co, εo = zeros(n, n), zeros(n, n), zeros(n)
+            s = LEVEL_SHIFT
+            mn, md = time_calls(() -> copyto!(Fc, F7), F -> (level_shift!(F, Sh, P6, s, ows); roothaan!(Co, εo, F, Xo, ows)), reps)
+            checks = (; check = sum_squares([k <= nocc ? εo[k] : εo[k] - s for k in eachindex(εo)]))
         elseif kernel in ("orthogonalizer", "roothaan_x", "roothaan", "density", "gwh")
             # The orthogonalizer X of S is built once outside the timed call, except in
             # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the
