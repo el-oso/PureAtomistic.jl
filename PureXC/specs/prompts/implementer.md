@@ -49,7 +49,8 @@ coordinator sends the question back to the spec writer and returns an amended sp
 ## Rules of the repository
 
 - No Python in any form.
-- Every module ends with `@strict_policy (:typestable, :noalloc)`.
+- Every module ends with `@strict_policy (:typestable, :noboxing)` then
+  `@strict_policy :noalloc only = r"!$"`, and has no `@strict_exempt`.
 - Caller errors throw `ArgumentError` with the message prefix `"xc: "`; nothing clamps a
   caller error. Each functional follows its spec's thresholds rule exactly.
 - A functional built for `Float32` and given `Float32` inputs evaluates in Float32 at orders up

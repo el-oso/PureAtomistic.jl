@@ -5,11 +5,14 @@
 # every compiled specialization of the package. Each guarantee is judged on its own, by two
 # engines: the proof (`test_compiled`, JET for `:typestable` and AllocCheck for `:noalloc` and
 # `:noboxing`) and the value-free scan that `@strict_policy` itself applies (`audit` with
-# `sweep = true`, for `:noalloc` and `:noboxing`).
+# `sweep = true`, for `:noalloc` and `:noboxing`). `:noalloc` is judged only on functions whose
+# names end in `!`, as the package policy states; the control adds such a function,
+# `_control_value!`, which allocates.
 #
 # The module sweeps judge the functions the package owns. The methods it adds to functions it does
 # not own are judged afterwards, each compiled specialization against the guarantees
-# `OTHER_METHODS` lists for it, with JET and AllocCheck (`test_signatures`).
+# `OTHER_METHODS` lists for it (`:typestable` and `:noboxing`), with JET and AllocCheck
+# (`test_signatures`).
 #
 # Prints one line per finding and a summary line per gate. Each finding's text carries the guarantee
 # and code the finding itself reports, as `[✗ <guarantee> <code>]`:
@@ -29,13 +32,22 @@ CONTROL ? run_control_workload() : run_workload()
 
 const P = PureXC
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
+# `:noalloc` is judged only on functions whose names end in `!`.
+const NOALLOC_ONLY = r"!$"
+only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
+
+# The failing control of the `:noalloc` gates: a function whose name ends in `!` that allocates.
+if CONTROL
+    @eval P _control_value!(t::Thresholds) = [t.density][1] * t.density
+    Base.invokelatest(P._control_value!, P.Thresholds{Real}(1.0e-15, 1.0e-20, 2.220446049250313e-16))
+end
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 println("POLICY ", join(StrictMode.module_policy(P), ","))
 
 for g in GUARANTEES
     n = try
-        length(test_compiled(P; guarantees = (g,)))
+        length(test_compiled(P; guarantees = (g,), only = only_for(g)))
     catch err
         err isa StrictMode.StrictViolation || rethrow()
         println("FAIL proof ", g, " ", oneline(err))
@@ -45,7 +57,7 @@ for g in GUARANTEES
 end
 
 for g in (:noalloc, :noboxing)
-    fs = audit(P; sweep = true, guarantees = (g,), dispatch_suggest = false)
+    fs = audit(P; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
     for f in fs
         f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
@@ -53,12 +65,13 @@ for g in (:noalloc, :noboxing)
 end
 
 # Every function of another package the package adds methods to (the methods `@contract` writes),
-# with the guarantees its methods are held to. A method of a function missing here fails the item,
-# so a new one is listed when it is written.
+# with the guarantees its methods are held to: none of them ends in `!`, so `:noalloc` is not one.
+# A method of a function missing here fails the item, so a new one is listed when it is written.
 const OTHER_FUNCTIONS = (
     TypeContracts.interface_trait, TypeContracts._contract_specs, TypeContracts._contract_desc,
 )
-const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => GUARANTEES for f in OTHER_FUNCTIONS)
+const OTHER_GUARANTEES = (:typestable, :noboxing)
+const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
 
 # The function of method `m` when the package does not own it, `:swept` for a function the
 # package owns, or `:skip` for a method that no listing can name (keyword sorters and
@@ -80,7 +93,7 @@ if CONTROL
     Base.invokelatest(TypeContracts.interface_trait, P.Thresholds{Real}(1.0e-15, 1.0e-20, 2.220446049250313e-16))
 end
 
-nother = Dict(g => 0 for g in GUARANTEES)
+nother = Dict(g => 0 for g in OTHER_GUARANTEES)
 judged = Set{Any}()
 Base.visit(Core.methodtable) do m
     m isa Method && Base.moduleroot(m.module) === P || return nothing
@@ -107,7 +120,7 @@ Base.visit(Core.methodtable) do m
     end
     return nothing
 end
-for g in GUARANTEES
+for g in OTHER_GUARANTEES
     println("CHECKED other ", g, " ", nother[g])
 end
 for f in judged
