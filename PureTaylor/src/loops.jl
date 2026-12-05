@@ -162,8 +162,8 @@ _int32_tuple(v) = Tuple(Int32(x) for x in v)
     return _int32_tuple(something(findfirst(>=(d), degree), length(degree) + 1) for d in 0:(K + 1))
 end
 
-# The number of lanes of a group of `_chain_plan`, an even number. The chain of one output is a
-# sequential `_fma` chain; a group runs `_LANES` independent chains together, so that the latency of
+# The largest number of lanes of a group of `_chain_plan`. The chain of one output is a sequential
+# `_fma` chain; a group runs the independent chains of its lanes together, so that the latency of
 # one multiply-add overlaps with the others. Measured on Apple M-series on the 5-variable order-10
 # product: 0.42 ns per multiply-add with one chain at a time, 0.22 ns with 4 lanes; 6 and 8 lanes
 # are no faster, as the loads of the pairs and coefficients then bound the loop.
@@ -172,13 +172,13 @@ const _LANES = 4
 # The chains of the product of `a` (mask M1) and `b` (mask M2): for each multi-index α of the union
 # mask, the pairs (i, k) of positions in `a` and `b` whose multi-indices β and α - β sum to α, in
 # increasing i. A chain falls into segments by the degree of β, 0 to |α| in increasing order, since
-# positions are graded by degree. The outputs are grouped in `_LANES` lanes: the outputs of one group
-# have the same degree and the same number of pairs in each segment, so their chains advance
-# together. A class of such outputs whose size is not a multiple of `_LANES` fills its last group by
-# repeating its last output; the repeated lane computes the same value and stores it to the same
-# position. Groups are in increasing degree.
+# positions are graded by degree. The outputs are grouped in W lanes (`lanes = Val(W)`, W of 1, 2 or
+# `_LANES`, chosen below): the outputs of one group have the same degree and the same number of
+# pairs in each segment, so their chains advance together. A class of such outputs whose size is
+# not a multiple of W fills its last group by repeating its last output; the repeated lane computes
+# the same value and stores it to the same position. Groups are in increasing degree.
 #
-# `out[_LANES·(g-1) + l]` is the output position of lane l of group g and `deg[g]` the degree e of its
+# `out[W·(g-1) + l]` is the output position of lane l of group g and `deg[g]` the degree e of its
 # outputs. `seg` holds, group after group, the e + 2 numbers of steps before each segment and in all:
 # with r the position of the group's first number, segment d is steps `seg[r + d] + 1:seg[r + d + 1]`
 # of the group. `gstart[e + 1]` is (g, q, r) for the first group g of degree ≥ e, e = 0, …, K + 1:
@@ -189,7 +189,6 @@ const _LANES = 4
 # with `rows` the position `_version_rows(Val(N), Val(K), Val(M2))[k] - |α - β| + 1`, from which
 # `_compose_loop` reads the versions of coefficient k.
 @generated function _chain_plan(::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Val{rows} = Val(false)) where {N, K, M1, M2, rows}
-    W = _LANES
     idx1 = stored_indices(Val(N), Val(K), Val(M1))
     idx2 = stored_indices(Val(N), Val(K), Val(M2))
     pos2 = Dict(γ => k for (k, γ) in enumerate(idx2))
@@ -205,6 +204,12 @@ const _LANES = 4
         push!(classes[key], j)
     end
     sort!(order; by = first)
+    # The number of lanes W of least estimated time: the pairs with the repeated lanes, times the
+    # time of a pair relative to 4 lanes, measured on Apple M6 on the 5-variable order-10 product:
+    # 1.75 with one lane (the latency of the chain), 1.25 with two, 1 with four (0.42, 0.29 and 0.24
+    # ns per pair). One variable (a single output of each degree) takes one lane.
+    work(w) = sum(cld(length(classes[key]), w) * w * sum(key[2]) for key in order)
+    W = argmin(w -> work(w) * (w == 1 ? 1.75 : w == 2 ? 1.25 : 1.0), (_LANES, 2, 1))
     deg2 = [sum(γ) for γ in idx2]
     second = rows ? cumsum([0; [K - g + 1 for g in deg2]])[1:(end - 1)] .- deg2 .+ 1 : collect(eachindex(idx2))
     U, S = max(length(idx1), maximum(second)) <= 1 << 16 ? (UInt32, 16) : (UInt64, 32)
@@ -234,15 +239,19 @@ const _LANES = 4
     # reads are at k′ + V for versions V ≤ K - 1.
     limit = rows ? sum(K - g + 1 for g in deg2) - K + 1 : length(idx2)
     total = sum(seg[sum(deg[1:g]) + 2g] for g in eachindex(deg); init = 0)
-    iseven(W) && all(p -> p >> S < length(idx1) && p & (U(1) << S - U(1)) < limit, pairs) && length(pairs) == W * total ||
+    all(p -> p >> S < length(idx1) && p & (U(1) << S - U(1)) < limit, pairs) && length(pairs) == W * total ||
         error("PureTaylor: inconsistent chain plan for N = $N, K = $K, masks $M1 and $M2")
     # One 64-bit load reads the pairs of two lanes.
-    packed = U === UInt32 ? Tuple(_TwoPairs(UInt64(pairs[j]) | UInt64(pairs[j + 1]) << 32) for j in 1:2:length(pairs)) : Tuple(pairs)
+    packed = U === UInt32 && iseven(W) ? Tuple(_TwoPairs(UInt64(pairs[j]) | UInt64(pairs[j + 1]) << 32) for j in 1:2:length(pairs)) : Tuple(pairs)
     return (;
         out = _int32_tuple(out), deg = _int32_tuple(deg), seg = _int32_tuple(seg), pairs = packed,
-        gstart = Tuple(Int32.(g) for g in gstart),
+        gstart = Tuple(Int32.(g) for g in gstart), lanes = Val(W),
     )
 end
+
+# The number of lanes of a plan of `_chain_plan`, as a constant of the compiled code.
+_lanes(plan) = _lanes(plan.lanes)
+_lanes(::Val{W}) where {W} = W
 
 # The packed pairs of two lanes of `_chain_plan`, the first in the low 32 bits.
 struct _TwoPairs
@@ -282,10 +291,12 @@ Base.@propagate_inbounds _entry(s, i::Int) = _load(s, i)
 # The reads are not bounds-checked (outside `--check-bounds=yes`): the positions are those of
 # `_chain_plan`, which checks them against the sizes of both inputs when it is generated, and its
 # callers keep q within the pairs of the segments they walk. The check costs a compare and a branch
-# per read: measured on Apple M-series with `--check-bounds=yes`, the 5-variable order-10 product
-# takes 1.4 times as long and `exp` 1.8 times. Written out lane by lane, without a closure: a closure
-# over the coefficient tuples and `pairs` that the compiler does not inline copies them at every
-# step.
+# per read: measured on Apple M6 with `--check-bounds=yes`, at 5 variables, order 10, the product of
+# two dense series takes 1.35 to 1.4 times as long, `exp` 1.7 to 1.85 times and `log` 1.5 to 1.6
+# times (two runs each). The positions of every table are tested by the item "loop tables hold
+# positions within their series" (test/loop_tests.jl). Written out lane by lane, without a
+# closure: a closure over the coefficient tuples and `pairs` that the compiler does not inline
+# copies them at every step.
 @generated function _lane_step(acc::NTuple{W}, x, y, pairs, q::Int, off::Int) where {W}
     A = eltype(acc)
     body = Expr(:block, Expr(:meta, :inline))
