@@ -163,7 +163,10 @@ function child_main(arm, values_wanted)
         end
     end
     cal1 = calibrate()
-    println("RESULT\t", JSON.json((; arm, calibration_s = [cal0, cal1], cells, values = vals)))
+    # The version of the package under test in this arm's project.
+    pkg = MODE == "xc" ? :PureXC : arm == "ts" ? :TaylorSeries : :PureTaylor
+    version = string(Base.invokelatest(pkgversion, Base.invokelatest(getfield, A, pkg)))
+    println("RESULT\t", JSON.json((; arm, version, calibration_s = [cal0, cal1], cells, values = vals)))
     return
 end
 
@@ -253,14 +256,15 @@ function driver_main()
         machine = strip(first(Sys.cpu_info()).model), os = string(Sys.KERNEL), arch = string(Sys.ARCH),
         julia_version = string(VERSION), chairmarks_version = string(pkgversion(Chairmarks)),
         commit, reference_commit = get(ENV, "PURETAYLOR_LOOP_REF_COMMIT", "unrecorded"),
-        taylorseries = MODE == "xc" ? nothing : "TaylorSeries in the ts project (see its manifest)",
+        versions = Dict(arm => rounds[1].arms[arm]["version"] for arm in arms),
         threads = 1, samples_per_cell = SAMPLES, sample_seconds = SAMPLE_SECONDS,
         speedup = "reference time / new time per round, each the median of the child's samples; above 1 means new is faster",
         order = "one child process per arm; the arm order rotates by one from round to round",
         maxreldiff = "largest |new - ref| / max(|ref|, eps·max|ref|) over the entries of the cell's values, recorded in round 1",
         summary, rounds,
     )
-    open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
+    # Written compactly: the raw samples make a record of megabytes.
+    open(io -> (JSON.json(io, doc); println(io)), out, "w")
     for row in summary
         line = @sprintf("%-22s new %10.3f µs", row["cell"], 1.0e6 * row["new_s"])
         for ref in filter(!=("new"), arms)
