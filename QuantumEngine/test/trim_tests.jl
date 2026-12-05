@@ -133,6 +133,13 @@
             const UtD64 = SCFState{Float64, UnrestrictedReference, 2, HFD64}
             const UtP64 = SCFState{Float64, UnrestrictedReference, 2, HFP64}
             const UtD32 = SCFState{Float32, UnrestrictedReference, 2, HFD32}
+            using QuantumEngine.SCF: RIBuilder, RIJ, RIJK, RIK
+            ri_k_builder(m, ref, bs, mol, S, H, w, mem, mo) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem, max_occupied = mo)
+            const RIJ64 = RIBuilder{Float64, RIJ{BasisSet{Float64}}, Ctx64, JKW}
+            const RIJK64 = RIBuilder{Float64, RIJK{BasisSet{Float64}}, Ctx64, Nothing}
+            const RIK64 = RIBuilder{Float64, RIK{BasisSet{Float64}}, Ctx64, JKW}
+            const StRIJK64 = SCFState{Float64, RestrictedReference, 1, RIJK64}
+            const UtRIK64 = SCFState{Float64, UnrestrictedReference, 2, RIK64}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -559,6 +566,26 @@
         QuantumEngine.SCF.on_iteration!(HFD64, Matrix{Float64}, Matrix{Float64}, Int),
         Base.close(HFD64),
         Base.close(HFP64),
+        # The density-fitted Fock builders of `SCF`: the builders, `fock!` with one and two densities
+        # on matrices and on views, `exact_exchange`, `close`, and a state's iteration and loop.
+        hf_builder(HartreeFock{RIJ{BasisSet{Float64}}}, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        hf_builder(HartreeFock{RIJK{BasisSet{Float64}}}, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        ri_k_builder(HartreeFock{RIK{BasisSet{Float64}}}, UnrestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int, Int),
+        QuantumEngine.SCF.fock!(M1, RIJ64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, RIJ64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M1, RIJK64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, RIJK64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M1, RIK64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, RIK64, NTuple{2, SubM{Float64}}, NTuple{2, SubM{Float64}}, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.exact_exchange(RIJK64),
+        Base.close(RIJ64),
+        Base.close(RIJK64),
+        Base.close(RIK64),
+        new_state(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{RIJK{BasisSet{Float64}}}, SCFOptions{Float64}),
+        new_state(UnrestrictedReference, Mol, BasisSet{Float64}, HartreeFock{RIK{BasisSet{Float64}}}, SCFOptions{Float64}),
+        QuantumEngine.SCF.scf_step!(StRIJK64),
+        QuantumEngine.SCF.scf_step!(UtRIK64),
+        resume(StRIJK64, LogN, Threads.Atomic{Bool}),
         # The restricted run of `SCF`: the state with the default and the given guesses, S, H and
         # logger, one iteration, the mixing, the loop, the whole run and `close`, in Float64 and
         # Float32.
