@@ -228,7 +228,7 @@ end
     lim = scratch - 1
     for path in (RIJK(aux), RIK(aux))
         @test_throws "scf: RI exchange scratch needs $(scratch) bytes, above memory_limit_bytes = $(lim)" fock_builder(
-            HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim
+            HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 4, memory_limit_bytes = lim
         )
         @test QuantumEngine.Integrals._HELD_THREADS[] == 0
         # At a limit equal to the packed tensor the context is in core and adds the nao² buffer of its
@@ -245,9 +245,9 @@ end
     close(b)
 end
 
-# The workspace of RI-J and RI-K with two workers, refused for its buffers: on water/6-31G a direct
-# context (a limit below the 91-pair packed tensor) leaves too little for the workspace's buffers
-# (286360 bytes for two workers), and the builder throws the workspace's message before the context,
+# The workspace of RI-J and RI-K, refused for its buffers: on water/6-31G with four workers a direct
+# context (a limit below the 91-pair packed tensor) takes 3 of them and the workspace 2, whose
+# buffers (286360 bytes) do not fit, and the builder throws the workspace's message before the context,
 # whose pool would keep a thread, is built. `_HELD_THREADS` reads the same before and after, so no pool waits for the garbage collector.
 @testitem "ri: workspace refusal before the context" setup = [Fixtures, RISCF, FockRef] begin
     using QuantumEngine.SCF: HartreeFock, RIJ, RIK, RestrictedReference, fock_builder
@@ -260,16 +260,17 @@ end
     for (path, lim) in ((RIJ(aux), 0), (RIK(aux), (scratch + packed) ÷ 2))
         held = _HELD_THREADS[]
         @test_throws "integrals: JKWorkspace needs 286360 bytes for 2 workers, above memory_limit_bytes = $(lim)" fock_builder(
-            HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim
+            HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 4, memory_limit_bytes = lim
         )
         @test _HELD_THREADS[] == held
     end
 end
 
-# The same refusal for the workspace's threads, in a child process with two default threads
-# (`test/threads/scf_ri_threads_child.jl`): on benzene/6-31G a direct context with two workers would
-# keep the one thread the workspace's worker needs, and the builder refuses before the context opens
-# its pool; with an in-core context the builder opens the workspace's pool and `close` releases it.
+# The pools of RI-J and RI-K under two default threads, in a child process
+# (`test/threads/scf_ri_threads_child.jl`): on benzene/6-31G a direct context takes both workers and
+# the workspace runs serially, and `close` releases the context's thread; with an outside pool keeping
+# that thread the context refuses before it opens its pool; with an in-core context the builder opens
+# the workspace's pool and `close` releases it.
 @testitem "ri: no pool after a workspace refusal" begin
     child = joinpath(pkgdir(QuantumEngine), "test", "threads", "scf_ri_threads_child.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`

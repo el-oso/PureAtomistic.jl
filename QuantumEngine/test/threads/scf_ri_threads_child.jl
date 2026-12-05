@@ -8,7 +8,7 @@
 # it has run to its end; the item reads these lines.
 using QuantumEngine
 using QuantumEngine.SCF: HartreeFock, RIJ, RIK, RestrictedReference, fock_builder
-using QuantumEngine.Integrals: overlap, core_hamiltonian, _HELD_THREADS
+using QuantumEngine.Integrals: MDEngine, JKWorkspace, overlap, core_hamiltonian, _HELD_THREADS
 
 const FAILS = String[]
 check(section, ok::Bool, what) = (ok || push!(FAILS, "FAIL $section: $what"); nothing)
@@ -25,9 +25,10 @@ finish(section) = (foreach(println, FAILS); empty!(FAILS); println("DONE $sectio
 benzene() = Molecule(only(read_xyz(IOBuffer(read(joinpath(pkgdir(QuantumEngine), "test", "oracle", "inputs", "examples", "benzene.xyz"), String)))).atoms)
 
 # Benzene/6-31G with def2-universal-jkfit: at a limit between the RI-K exchange scratch and the packed
-# three-center tensor the context is direct, and with two workers it would keep the one thread
-# besides the calling one that the workspace's worker needs. The builder refuses with the
-# workspace's thread message before the context opens its pool, so no thread stays held.
+# three-center tensor the context is direct. With two workers the context takes both and keeps the
+# one thread besides the calling one, the workspace runs serially, and `close` releases the thread.
+# With an outside pool keeping that thread, the context refuses with its thread message before it
+# opens a pool, so no further thread stays held.
 let section = "ri threads: direct context and workspace threads"
     check(section, Threads.nthreads(:default) == 2, "the child runs 2 default threads")
     mol = benzene()
@@ -40,10 +41,17 @@ let section = "ri threads: direct context and workspace threads"
     lim = scratch + (packed - scratch) ÷ 2
     msg = "integrals: 2 receiver chunks need 1 worker threads besides the calling one, and 0 are free: Julia runs 2 default threads, the calling task holds 1 and other ChunkWorkers hold 1."
     for path in (RIJ(aux), RIK(aux))
-        held = _HELD_THREADS[]
+        name = nameof(typeof(path))
+        b = fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim)
+        check(section, !b.ctx.in_core && b.ctx.nworkers == 2 && b.jk.nworkers == 1, "$(name): the context takes both workers")
+        check(section, _HELD_THREADS[] == 1, "$(name): the context holds one thread")
+        close(b)
+        check(section, _HELD_THREADS[] == 0, "$(name): close releases it")
+        outside = JKWorkspace(MDEngine(bs); nworkers = 2)
         got = message(() -> fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = lim))
-        check(section, occursin(msg, got), "$(nameof(typeof(path))) refuses with the workspace's thread message, got: $got")
-        check(section, _HELD_THREADS[] == held, "$(nameof(typeof(path))) leaves no thread held")
+        check(section, occursin(msg, got), "$(name) refuses with the context's thread message, got: $got")
+        check(section, _HELD_THREADS[] == 1, "$(name): only the outside pool holds a thread")
+        close(outside)
     end
     finish(section)
 end

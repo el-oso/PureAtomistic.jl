@@ -1,0 +1,240 @@
+# The checks of the "threads:" items of `scf_threads_tests.jl`, run as a script with four default
+# threads and no interactive one, because every worker of a pool needs a thread of its own:
+#
+#   JULIA_NUM_THREADS=4,0 julia --project=<test environment> scf_threads_child.jl [section ...]
+#
+# With section names as arguments only those sections run, otherwise all but "threads: rij split".
+# Each section prints `FAIL <section>: <check>` for each check that fails and `DONE <section>` when
+# it has run to its end; the items read these lines.
+using QuantumEngine
+using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, RIJ, fock_builder
+using QuantumEngine.Integrals: MDEngine, JKWorkspace, overlap, core_hamiltonian, _HELD_THREADS
+using QuantumEngine.IO: Logger, Normal
+using QuantumEngine.Units: ANGSTROM_TO_BOHR
+using LinearAlgebra: BLAS
+
+const FAILS = String[]
+check(section, ok::Bool, what) = (ok || push!(FAILS, "FAIL $section: $what"); nothing)
+function message(f)
+    try
+        f()
+    catch e
+        return sprint(showerror, e)
+    end
+    return ""
+end
+
+water() = Molecule(
+    [
+        Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
+        Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+    ]
+)
+benzene() = Molecule(only(read_xyz(IOBuffer(read(joinpath(pkgdir(QuantumEngine), "test", "oracle", "inputs", "examples", "benzene.xyz"), String)))).atoms)
+
+const R = RestrictedReference()
+
+# Whether no pool holds a thread and a new four-worker workspace on `eng` opens; it is closed again.
+function pools_free(eng)
+    _HELD_THREADS[] == 0 || return false
+    ws = JKWorkspace(eng; nworkers = 4)
+    ok = _HELD_THREADS[] == 3
+    close(ws)
+    return ok && _HELD_THREADS[] == 0
+end
+
+# `run_scf` at four workers returns, and throws `SCFNotConverged`, `SCFCancelled` and the floor
+# error; after each, no pool holds a thread.
+function pools_released()
+    s = "threads: pools released"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    eng = MDEngine(bs)
+    m = HartreeFock(DirectJK())
+    r = run_scf(R, mol, bs, m; options = SCFOptions(nworkers = 4))
+    check(s, r.energy < -75.9, "the run converges")
+    check(s, pools_free(eng), "pools free after a return")
+    got = message(() -> run_scf(R, mol, bs, m; options = SCFOptions(nworkers = 4, max_iterations = 1)))
+    check(s, occursin("scf: not converged after 1 iterations", got), "SCFNotConverged, got: $got")
+    check(s, pools_free(eng), "pools free after SCFNotConverged")
+    got = message(() -> run_scf(R, mol, bs, m; options = SCFOptions(nworkers = 4), cancel = Threads.Atomic{Bool}(true)))
+    check(s, occursin("scf: cancelled before iteration 1", got), "SCFCancelled, got: $got")
+    check(s, pools_free(eng), "pools free after SCFCancelled")
+    got = message(() -> run_scf(R, mol, bs, m; options = SCFOptions(nworkers = 4, energy_tol = 1.0e-15)))
+    check(s, occursin("scf: energy_tol = 1.0e-15 is below the resolvable floor", got), "the floor error, got: $got")
+    check(s, pools_free(eng), "pools free after the floor error")
+    return println("DONE ", s)
+end
+
+# RIJ at four workers with S, H given, so no one-electron workspace opens. Water/6-31G with
+# `memory_limit_bytes = 0`: the context is direct, so the workspace takes 2 of the 4 workers, and
+# the builder refuses the workspace's buffers before the context opens a pool. Benzene/6-31G at a
+# limit between the workspace's buffers and the packed three-center tensor, with an outside pool
+# keeping one thread: the workspace's 1 worker, counted with the 2 threads the direct context would
+# keep, finds none free, and the builder refuses with the thread message before the context opens.
+# After each, no pool of the builder holds a thread and a new workspace opens.
+function constructor_throw()
+    s = "threads: constructor throw releases"
+    mol = water()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    eng = MDEngine(bs)
+    m = HartreeFock(RIJ(aux))
+    got = message(() -> SCFState(R, mol, bs, m; options = SCFOptions(nworkers = 4, memory_limit_bytes = 0), S, H))
+    check(s, occursin("integrals: JKWorkspace needs", got) && occursin("for 2 workers", got), "the workspace's memory refusal, got: $got")
+    check(s, pools_free(eng), "pools free after the memory refusal")
+    mol = benzene()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    lim = (bs.nao * (bs.nao + 1) ÷ 2) * aux.nao * 8 - 1
+    outside = JKWorkspace(eng; nworkers = 2)
+    got = message(() -> SCFState(R, mol, bs, HartreeFock(RIJ(aux)); options = SCFOptions(nworkers = 4, memory_limit_bytes = lim), S, H))
+    check(s, occursin("integrals: 2 receiver chunks need 1 worker threads besides the calling one, and 0 are free", got), "the workspace's thread refusal, got: $got")
+    check(s, _HELD_THREADS[] == 1, "only the outside pool holds a thread")
+    close(outside)
+    check(s, pools_free(eng), "pools free after the thread refusal")
+    return println("DONE ", s)
+end
+
+# A workspace whose worker does not start: a task spinning on the one thread the context's two
+# workers leave free keeps the workspace's worker from starting, so `JKWorkspace` throws after its
+# time limit, with the context's pool open; the builder closes that pool before the error
+# propagates. Benzene/6-31G at a limit between the workspace's buffers and the packed three-center
+# tensor, so the context is direct.
+function start_failure()
+    s = "threads: worker start failure"
+    mol = benzene()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    lim = (bs.nao * (bs.nao + 1) ÷ 2) * aux.nao * 8 - 1
+    started, stop = Threads.Atomic{Bool}(false), Threads.Atomic{Bool}(false)
+    spinner = Threads.@spawn :default begin
+        started[] = true
+        while !stop[]
+            GC.safepoint()
+        end
+    end
+    while !started[]
+        yield()
+    end
+    got = try
+        message(() -> fock_builder(HartreeFock(RIJ(aux)), R, bs, mol, S, H; nworkers = 4, memory_limit_bytes = lim))
+    finally
+        stop[] = true
+        wait(spinner)
+    end
+    check(s, occursin("integrals: 1 chunk workers did not all start within 30 s", got), "the start failure, got: $got")
+    check(s, pools_free(MDEngine(bs)), "pools free after the start failure")
+    return println("DONE ", s)
+end
+
+# RIJ on benzene/6-31G at four workers with a direct context: the context takes 3 workers and the
+# workspace 2, and the split is logged. The limit is one byte below the packed three-center tensor,
+# 11567952 bytes; the workspace's buffers for 2 workers are 634784 bytes and the one-electron
+# workspace's for 4 workers 157992 bytes. Water/6-31G has no such limit: its tensor, 96824 bytes,
+# is below the workspace's 286360.
+function rij_split()
+    s = "threads: rij split"
+    mol = benzene()
+    bs, aux = build_basis(mol, "6-31g"), build_basis(mol, "def2-universal-jkfit")
+    n, naux = bs.nao, aux.nao
+    packed = (n * (n + 1) ÷ 2) * naux * 8
+    jk_bytes = parse(Int, match(r"needs (\d+) bytes", message(() -> JKWorkspace(MDEngine(bs); nworkers = 2, memory_limit_bytes = 0))).captures[1])
+    one_bytes = parse(Int, match(r"needs (\d+) bytes", message(() -> QuantumEngine.Integrals.OneElectronWorkspace(bs; nworkers = 4, memory_limit_bytes = 0))).captures[1])
+    println("threads: rij split, JK buffers $jk_bytes, one-electron buffers $one_bytes, packed tensor $packed bytes")
+    m = packed - 1
+    check(s, jk_bytes <= m && one_bytes <= m, "the window exists")
+    buf = IOBuffer()
+    st = SCFState(R, mol, bs, HartreeFock(RIJ(aux)); options = SCFOptions(nworkers = 4, memory_limit_bytes = m), logger = Logger(buf, devnull; verbosity = Normal))
+    r = try
+        check(s, !st.builder.ctx.in_core, "the context is direct")
+        check(s, _HELD_THREADS[] == 3, "the two pools hold three threads")
+        QuantumEngine.SCF.resume_scf(st)
+    finally
+        close(st)
+    end
+    check(s, r.energy < -230.0, "the run converges")
+    logged = String(take!(buf))
+    check(s, occursin("scf: worker split: RI 3, J/K 2\n", logged), "the split is logged, got: $(first(logged, 300))")
+    check(s, _HELD_THREADS[] == 0, "close releases the threads")
+    return println("DONE ", s)
+end
+
+# S and H of the threaded one-electron workspace are `==` to `overlap` and `core_hamiltonian`. The
+# state opens that workspace: with too little memory it refuses with the workspace's message, and
+# with S and H given the J/K workspace refuses instead. A molecule whose atoms are not a
+# `Vector{Atom{Float64}}` is refused before the workspace opens.
+function one_electron_order()
+    s = "threads: one-electron order"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    st = SCFState(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4))
+    close(st)
+    check(s, st.S == overlap(bs), "S")
+    check(s, st.H == core_hamiltonian(bs, mol), "H")
+    low = SCFOptions(nworkers = 4, memory_limit_bytes = 1000)
+    got = message(() -> SCFState(R, mol, bs, HartreeFock(DirectJK()); options = low))
+    check(s, occursin("integrals: OneElectronWorkspace needs", got), "the one-electron workspace refuses, got: $got")
+    got = message(() -> SCFState(R, mol, bs, HartreeFock(DirectJK()); options = low, S = st.S, H = st.H))
+    check(s, occursin("integrals: JKWorkspace needs", got), "with S and H given the J/K workspace refuses, got: $got")
+    vmol = Molecule(view(mol.atoms, :))
+    got = message(() -> close(SCFState(R, vmol, bs, HartreeFock(DirectJK()); options = SCFOptions(nworkers = 4))))
+    check(s, occursin("integrals: a threaded OneElectronWorkspace takes a Molecule{Float64, Vector{Atom{Float64}}}", got), "the molecule type, got: $got")
+    check(s, _HELD_THREADS[] == 0, "no pool holds a thread")
+    return println("DONE ", s)
+end
+
+# Two runs at four workers give `==` energies and densities, with BLAS on four threads.
+function repeatable()
+    s = "threads: repeatable"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    o = SCFOptions(nworkers = 4)
+    r1 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = o)
+    r2 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = o)
+    check(s, r1.energy == r2.energy, "energies")
+    check(s, r1.density == r2.density, "densities")
+    return println("DONE ", s)
+end
+
+# One and four workers, both at energy_tol = 1e-10: the J/K sums differ in order only. Class (c):
+# measured E(1) − E(4) = −5.7e-14 Ha (BLAS on four threads); the bound is about 18 times that.
+const WORKER_BOUND = 1.0e-12
+function worker_counts()
+    s = "threads: worker counts agree"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    r1 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
+    r4 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10, nworkers = 4))
+    println("threads: worker counts, E(1) − E(4) = $(r1.energy - r4.energy)")
+    check(s, abs(r1.energy - r4.energy) <= WORKER_BOUND, "energies within $(WORKER_BOUND)")
+    return println("DONE ", s)
+end
+
+# Runs one section; an error ends the section as a failing check of it.
+function section(f, s)
+    try
+        f()
+    catch e
+        push!(FAILS, "FAIL $s: " * replace(sprint(showerror, e, catch_backtrace()), '\n' => " | "))
+    end
+    return nothing
+end
+
+const SECTIONS = [
+    "threads: pools released" => pools_released,
+    "threads: constructor throw releases" => constructor_throw,
+    "threads: worker start failure" => start_failure,
+    "threads: one-electron order" => one_electron_order,
+    "threads: repeatable" => repeatable,
+    "threads: worker counts agree" => worker_counts,
+    "threads: rij split" => rij_split,
+]
+
+check("child", Threads.nthreads(:default) == 4 && Threads.nthreads(:interactive) == 0, "the child runs 4 default threads and no interactive one")
+BLAS.set_num_threads(4)
+for (name, f) in SECTIONS
+    (isempty(ARGS) ? name != "threads: rij split" : name in ARGS) && section(f, name)
+end
+foreach(println, FAILS)
