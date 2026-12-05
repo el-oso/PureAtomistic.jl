@@ -125,6 +125,13 @@ number of AOs of `bs` is not the size of the matrices of `r`.
 function write_checkpoint(path::AbstractString, r::SCFResult, mol::Molecule, bs::BasisSet)
     size(r.density[1], 1) == bs.nao ||
         throw(DimensionMismatch(@msg("scf: the result holds $(size(r.density[1], 1)) AOs, the basis $(bs.nao)")))
+    natoms = length(mol.atoms)
+    for (k, s) in enumerate(bs.shells)
+        1 <= s.atom <= natoms ||
+            throw(DimensionMismatch(@msg("scf: shell $(k) of the basis is on atom $(s.atom), the molecule has $(natoms) atoms")))
+    end
+    (nalpha(mol) == r.n_alpha && nbeta(mol) == r.n_beta) ||
+        throw(DimensionMismatch(@msg("scf: the result holds n_alpha = $(r.n_alpha) and n_beta = $(r.n_beta), the molecule $(nalpha(mol)) and $(nbeta(mol))")))
     c = QChkContainer(QChkGroup[_scf_group(r), _molecule_group(mol), _basis_group(BasisRecord(bs))])
     write_qchk(path, c)
     return nothing
@@ -204,6 +211,11 @@ function _read_basis(c::QChkContainer)
     )
     read_attribute(c, "basis", "nshells", Int) == length(rec.l) ||
         throw(ArgumentError("scf: checkpoint field nshells differs from the length of shell_l"))
+    natoms = read_attribute(c, "molecule", "natoms", Int)
+    all(a -> 1 <= a <= natoms, rec.atom) ||
+        throw(ArgumentError(@msg("scf: checkpoint field shell_atom holds an index outside 1:$(natoms)")))
+    all(>=(0), rec.l) || throw(ArgumentError("scf: checkpoint field shell_l holds a negative angular momentum"))
+    all(>=(1), rec.nprimitives) || throw(ArgumentError("scf: checkpoint field shell_nprimitives holds a count below 1"))
     return rec
 end
 
@@ -234,7 +246,7 @@ end
 Whether the `stored` triple of [`read_checkpoint`](@ref) can start a run of `mol` in `bs` with `ref`:
 the same number of spin channels, the same elements and ghost flags atom by atom, the same charge and
 multiplicity, and the same basis (name, `nao` and every shell's atom, `l` and primitive count). The
-geometry may differ. Returns `true`, or throws an `ArgumentError` naming the first field that
+geometry and the point charges may differ. Returns `true`, or throws an `ArgumentError` naming the first field that
 differs.
 """
 function compatible(stored::Tuple{DensityGuess, Molecule, BasisRecord}, mol::Molecule, bs::BasisSet, ref::AbstractReference)

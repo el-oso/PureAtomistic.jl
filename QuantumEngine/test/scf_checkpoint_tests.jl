@@ -117,6 +117,9 @@ end
         @test rec == BasisRecord(bs2)
         # The result and the basis must agree on the number of AOs.
         @test_throws "scf: the result holds" write_checkpoint(path, r, mol, bs2)
+        # The molecule must match the result's electron counts and carry every atom the basis uses.
+        @test_throws "scf: the result holds n_alpha = 5 and n_beta = 5, the molecule 4 and 4" write_checkpoint(path, r, Molecule(water.atoms; charge = 2), bs)
+        @test_throws "scf: shell 5 of the basis is on atom 3, the molecule has 2 atoms" write_checkpoint(path, r, Molecule(water.atoms[1:2]), bs)
     finally
         rm(path; force = true)
     end
@@ -137,8 +140,7 @@ end
 @testitem "checkpoint: wrong reference or type" setup = [Fixtures, CkptRef] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, write_checkpoint, read_checkpoint
     water = Fixtures.water()
-    cation = Fixtures.water()
-    cation = QuantumEngine.System.Molecule(cation.atoms; charge = 1, multiplicity = 2)
+    cation = QuantumEngine.System.Molecule(water.atoms; charge = 1, multiplicity = 2)
     rhf = CkptRef.run(RestrictedReference(), water, "sto-3g")
     uhf = CkptRef.run(UnrestrictedReference(), cation, "sto-3g")
     bs = build_basis(water, "sto-3g")
@@ -209,7 +211,7 @@ end
 
 @testitem "checkpoint: corrupted file" setup = [Fixtures, CkptRef] begin
     using QuantumEngine.SCF: RestrictedReference, write_checkpoint, read_checkpoint
-    using QuantumEngine.IO: read_qchk, write_qchk, QChkDataset
+    using QuantumEngine.IO: read_qchk, write_qchk, read_dataset, QChkDataset
     water = Fixtures.water()
     bs = build_basis(water, "sto-3g")
     r = CkptRef.run(RestrictedReference(), water, "sto-3g")
@@ -232,6 +234,13 @@ end
     @test_throws "scf: checkpoint field ghost is inconsistent" reads(CkptRef.with_entry(good, "molecule", "ghost", QChkDataset([0, 0])))
     @test_throws "scf: checkpoint field symbol_lengths is inconsistent" reads(CkptRef.with_entry(good, "molecule", "symbol_lengths", QChkDataset([1, 1, 2])))
     @test_throws "scf: checkpoint field nao is 99, the density has 7 rows" reads(CkptRef.with_entry(good, "basis", "nao", QChkDataset(99)))
+    shells = read_dataset(good, "basis", "shell_atom", Vector{Int})
+    ls = read_dataset(good, "basis", "shell_l", Vector{Int})
+    prims = read_dataset(good, "basis", "shell_nprimitives", Vector{Int})
+    @test_throws "scf: checkpoint field shell_atom holds an index outside 1:3" reads(CkptRef.with_entry(good, "basis", "shell_atom", QChkDataset([4; shells[2:end]])))
+    @test_throws "scf: checkpoint field shell_atom holds an index outside 1:3" reads(CkptRef.with_entry(good, "basis", "shell_atom", QChkDataset([0; shells[2:end]])))
+    @test_throws "scf: checkpoint field shell_l holds a negative" reads(CkptRef.with_entry(good, "basis", "shell_l", QChkDataset([-1; ls[2:end]])))
+    @test_throws "scf: checkpoint field shell_nprimitives holds a count below 1" reads(CkptRef.with_entry(good, "basis", "shell_nprimitives", QChkDataset([0; prims[2:end]])))
     @test_throws "scf: checkpoint field nshells differs" reads(CkptRef.with_entry(good, "basis", "nshells", QChkDataset(1)))
     @test_throws "qchk: dataset \"scf/density\" holds Float32" reads(CkptRef.with_entry(good, "scf", "density", QChkDataset(Float32[1 2; 3 4])))
     E = Vector{Pair{String, QChkDataset}}
