@@ -340,4 +340,5 @@ end
     # The code of each element type of the format.
     kinds = Any[Float64, Float32, Int64, String]
     @test [QuantumEngine.IO._kind(T) for T in kinds] == [0x01, 0x02, 0x03, 0x04]
+    @test_throws "qchk: no dataset kind for the type Float16" QuantumEngine.IO._kind(Float16)
 end

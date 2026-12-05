@@ -23,7 +23,11 @@ const _QCHK_MIN_ENTRY = 23
 # The element type of each kind code, in code order.
 const _KIND_TYPES = (Float64, Float32, Int64, String)
 
-_kind(::Type{T}) where {T} = UInt8(something(findfirst(==(T), _KIND_TYPES)))
+function _kind(::Type{T}) where {T}
+    i = findfirst(==(T), _KIND_TYPES)
+    isnothing(i) && throw(ArgumentError(@msg("qchk: no dataset kind for the type $(nameof(T))")))
+    return UInt8(i)
+end
 
 _elsize(kind::UInt8) = kind == 0x01 || kind == 0x03 ? 8 : kind == 0x02 ? 4 : kind == 0x04 ? 1 : 0
 

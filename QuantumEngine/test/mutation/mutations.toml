@@ -897,3 +897,80 @@ file = "src/scf/checkpoint.jl"
 find = 'length(guess.P) == nspin(ref) ||'
 replace = 'true ||'
 expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-shell-atom-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'rec.atom[k] == now.atom[k] &&'
+replace = 'true &&'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-shell-nprimitives-ignored"
+file = "src/scf/checkpoint.jl"
+find = '&& rec.nprimitives[k] == now.nprimitives[k])'
+replace = '&& true)'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-nshells-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'length(rec.l) == length(now.l) ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-nao-compat-ignored"
+file = "src/scf/checkpoint.jl"
+find = 'rec.nao == now.nao ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-atom-ghost-ignored"
+file = "src/scf/checkpoint.jl"
+find = '(a.Z == b.Z && a.ghost == b.ghost) ||'
+replace = 'true ||'
+expect = "checkpoint: incompatible"
+
+[[mutation]]
+name = "ckpt-write-atoms-unchecked"
+file = "src/scf/checkpoint.jl"
+find = '1 <= s.atom <= natoms ||'
+replace = 'true ||'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-write-electrons-unchecked"
+file = "src/scf/checkpoint.jl"
+find = '(nalpha(mol) == r.n_alpha && nbeta(mol) == r.n_beta) ||'
+replace = 'true ||'
+expect = "checkpoint: round trip"
+
+[[mutation]]
+name = "ckpt-read-shell-atom-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'all(a -> 1 <= a <= natoms, rec.atom) ||'
+replace = 'true ||'
+expect = "checkpoint: corrupted file"
+
+[[mutation]]
+name = "ckpt-read-shell-l-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'all(>=(0), rec.l) ||'
+replace = 'true ||'
+expect = "checkpoint: corrupted file"
+
+[[mutation]]
+name = "ckpt-read-nprimitives-unchecked"
+file = "src/scf/checkpoint.jl"
+find = 'all(>=(1), rec.nprimitives) ||'
+replace = 'true ||'
+expect = "checkpoint: corrupted file"
+
+[[mutation]]
+name = "qchk-kind-unsupported-silent"
+file = "src/io/container.jl"
+find = 'isnothing(i) && throw('
+replace = 'false && throw('
+expect = "container: kind codes"
