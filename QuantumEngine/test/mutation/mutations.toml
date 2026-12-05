@@ -664,3 +664,89 @@ file = "src/scf/population.jl"
 find = 'Z == 6 ? T(1.7) :'
 replace = 'Z == 6 ? T(1.6) :'
 expect = "population: ddapc radii"
+
+# Q-CHK container.
+
+[[mutation]]
+name = "qchk-file-length-not-checked"
+file = "src/io/container.jl"
+find = 'n >= file_len || _fail('
+replace = 'true || _fail('
+expect = "container: truncated file"
+
+[[mutation]]
+name = "qchk-trailing-bytes-accepted"
+file = "src/io/container.jl"
+find = 'n == file_len || _fail('
+replace = 'true || _fail('
+expect = "container: truncated file"
+
+[[mutation]]
+name = "qchk-magic-not-checked"
+file = "src/io/container.jl"
+find = 'bytes[k] == _QCHK_MAGIC[k] ||'
+replace = 'true ||'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-version-not-checked"
+file = "src/io/container.jl"
+find = 'version == _QCHK_VERSION ||'
+replace = 'true ||'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-byte-count-not-checked"
+file = "src/io/container.jl"
+find = 'kind == 0x04 || nbytes == numel * _elsize(kind) ||'
+replace = 'true ||'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-payload-bounds-not-checked"
+file = "src/io/container.jl"
+find = '(offset >= payload && nbytes <= file_len - offset) ||'
+replace = 'true ||'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-entry-count-not-bounded"
+file = "src/io/container.jl"
+find = 'count <= (last + 1 - pos) ÷ _QCHK_MIN_ENTRY ||'
+replace = 'true ||'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-attribute-rank-accepted"
+file = "src/io/container.jl"
+find = 'attribute && rank > 0 &&'
+replace = 'false &&'
+expect = "container: malformed file"
+
+[[mutation]]
+name = "qchk-rank-not-checked-on-read"
+file = "src/io/container.jl"
+find = '(d.kind == k && length(d.dims) == N) ||'
+replace = '(d.kind == k) ||'
+expect = "container: wrong type"
+
+[[mutation]]
+name = "qchk-scalar-rank-not-checked-on-read"
+file = "src/io/container.jl"
+find = '(d.kind == _kind(T) && isempty(d.dims)) ||'
+replace = '(d.kind == _kind(T)) ||'
+expect = "container: wrong type"
+
+[[mutation]]
+name = "qchk-repeated-name-accepted"
+file = "src/io/container.jl"
+find = 'names[i] == names[j] && return i'
+replace = 'false && return i'
+expect = "container: construction errors"
+
+[[mutation]]
+name = "qchk-values-big-endian"
+file = "src/io/container.jl"
+find = 'r[i] = htol(x)'
+replace = 'r[i] = bswap(htol(x))'
+expect = "container: byte layout"

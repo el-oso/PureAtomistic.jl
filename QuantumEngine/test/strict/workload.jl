@@ -12,7 +12,7 @@ using PureTaylor: Taylor
 # element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
 # electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
 # writer and the xyz, PDB and CIF readers of `IO`; then the formatters and the logger of `IO`; then
-# the Molden writer and reader of `IO`; then the input types and the word lookups of `Input`; then
+# the Molden writer and reader and the Q-CHK container of `IO`; then the input types and the word lookups of `Input`; then
 # the `.inp` parser; then the structured readers; then `parse_input` on a
 # file of each format; then the shell geometry and the basis types of `Basis` in Float64 and
 # Float32; then the `.gbs` and ECP JSON readers; then the basis names, the search path and the file
@@ -289,6 +289,56 @@ function run_workload()
     catch e
         e isa InputError || rethrow()
         showerror(io, e)
+    end
+    # The Q-CHK container: groups of every dataset kind, written to a stream and a file, read back from a
+    # stream, bytes and a path, every typed read, and a reader error and a lookup error, rendered.
+    let
+        Entries = Vector{Pair{String, IOm.QChkDataset}}
+        grp = IOm.QChkGroup(
+            "scf", Entries(["e" => IOm.QChkDataset(-1.5), "n" => IOm.QChkDataset(3), "s" => IOm.QChkDataset(1.5f0), "t" => IOm.QChkDataset("rhf")]),
+            Entries(
+                [
+                    "p" => IOm.QChkDataset([1.0 2.0; 3.0 4.0]), "v" => IOm.QChkDataset(Float32[1, 2]),
+                    "i" => IOm.QChkDataset([1, 2, 3]), "c" => IOm.QChkDataset(ones(2, 2, 2)), "name" => IOm.QChkDataset("w"),
+                ]
+            )
+        )
+        c = IOm.QChkContainer([grp])
+        m = IOBuffer()
+        IOm.write_qchk(m, c)
+        bytes = take!(m)
+        IOm.read_qchk(IOBuffer(bytes))
+        IOm.read_qchk(IOBuffer(bytes); source = "w.qchk")
+        back = IOm.read_qchk(bytes)
+        path = tempname()
+        IOm.write_qchk(path, c)
+        IOm.read_qchk(path)
+        rm(path)
+        IOm.qchk_groups(back)
+        IOm.qchk_datasets(back, "scf")
+        IOm.qchk_attributes(back, "scf")
+        IOm.read_dataset(back, "scf", "p", Matrix{Float64})
+        IOm.read_dataset(back, "scf", "v", Vector{Float32})
+        IOm.read_dataset(back, "scf", "i", Vector{Int})
+        IOm.read_dataset(back, "scf", "c", Array{Float64, 3})
+        IOm.read_dataset(back, "scf", "name", String)
+        IOm.read_attribute(back, "scf", "e", Float64)
+        IOm.read_attribute(back, "scf", "n", Int)
+        IOm.read_attribute(back, "scf", "s", Float32)
+        IOm.read_attribute(back, "scf", "t", String)
+        back == c
+        try
+            IOm.read_dataset(back, "scf", "p", Matrix{Float32})
+        catch e
+            e isa ArgumentError || rethrow()
+            showerror(io, e)
+        end
+        try
+            IOm.read_qchk(bytes[1:(end - 1)])
+        catch e
+            e isa InputError || rethrow()
+            showerror(io, e)
+        end
     end
     # The input types, built with their defaults and with keywords; each word lookup on a `String`
     # and on a `SubString` token, as the parsers pass it, and `method_word` on vectors and views of

@@ -7,7 +7,8 @@ that is not valid is an `InputError`, or in lenient mode, where it takes the ora
 records an `InputWarning`. Positions are in bohr; the files hold Å. The `Logger`, which writes
 each line to standard output and to the log file, the oracle's fixed output lines, and the
 Rust-compatible number formats they are built from. The Molden data types, with their writer and
-reader.
+reader. The Q-CHK checkpoint container, a flat binary tree of named groups of typed datasets and
+attributes.
 """
 module IO
 
@@ -27,6 +28,7 @@ include("format.jl")
 include("logger.jl")
 include("molden.jl")
 include("json.jl")
+include("container.jl")
 
 export XYZFrame, read_xyz, write_xyz, read_pdb, read_cif
 export Verbosity, Silent, Low, Normal, High, verbosity_from_input, Logger, log_print, log_success,
@@ -35,6 +37,7 @@ export Verbosity, Silent, Low, Normal, High, verbosity_from_input, Logger, log_p
 public input_line, is_decimal_int, reject_or_warn, parse_coordinate, is_path_separator, fmt_fixed, fmt_exp, fmt_int, fmt_str, FORMAT_PRECISIONS, log_path, output_base
 public MoldenShell, MoldenOrbitals, MoldenData, write_molden, read_molden
 public JSONKind, JSONValue, parse_json_value
+public QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_groups, qchk_datasets, qchk_attributes
 
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.

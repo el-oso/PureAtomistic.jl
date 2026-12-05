@@ -86,7 +86,7 @@ end
 # stops worker tasks and is held to type stability here. `length` and `push!` of `SCF.DIIS` are held
 # to type stability here; `push!` forwards to `_push!`, which the module sweep holds to every
 # guarantee, `:noalloc` included.
-const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!)
+const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!, Base.:(==))
 const OTHER_GUARANTEES = (:typestable,)
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
 

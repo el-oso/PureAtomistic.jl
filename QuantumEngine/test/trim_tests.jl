@@ -27,6 +27,11 @@
             new_orbitals(e, o, c) = MoldenOrbitals(e, o, c)
             new_data(title, atoms, shells, alpha, beta) = MoldenData(title, atoms, shells, alpha, beta)
             read_molden_kw(io, source) = QuantumEngine.IO.read_molden(io; source)
+            read_qchk_kw(io, source) = QuantumEngine.IO.read_qchk(io; source)
+            new_dataset(x) = QuantumEngine.IO.QChkDataset(x)
+            new_qgroup(name, attributes, datasets) = QuantumEngine.IO.QChkGroup(name, attributes, datasets)
+            new_qcontainer(groups) = QuantumEngine.IO.QChkContainer(groups)
+            const QEntries = Vector{Pair{String, QuantumEngine.IO.QChkDataset}}
             new_input() = InputFile()
             new_solvation() = SolvationSpec()
             new_parsed(inp, warnings) = ParsedInput(inp, warnings)
@@ -213,6 +218,37 @@
         QuantumEngine.IO.write_molden(IOBuffer, MoldenData{Float32}),
         QuantumEngine.IO.read_molden(IOBuffer),
         read_molden_kw(IOBuffer, String),
+        # The Q-CHK container: its dataset, group and container constructors, the writer on a stream and a
+        # path, the readers on a stream, bytes and a path, the listings and every typed read.
+        new_dataset(Float64),
+        new_dataset(Float32),
+        new_dataset(Int),
+        new_dataset(String),
+        new_dataset(Vector{Float64}),
+        new_dataset(Matrix{Float64}),
+        new_dataset(Vector{Float32}),
+        new_dataset(Vector{Int}),
+        new_dataset(Array{Float64, 3}),
+        new_qgroup(String, QEntries, QEntries),
+        new_qcontainer(Vector{QuantumEngine.IO.QChkGroup}),
+        QuantumEngine.IO.write_qchk(IOBuffer, QuantumEngine.IO.QChkContainer),
+        QuantumEngine.IO.write_qchk(String, QuantumEngine.IO.QChkContainer),
+        QuantumEngine.IO.read_qchk(IOBuffer),
+        QuantumEngine.IO.read_qchk(Vector{UInt8}),
+        QuantumEngine.IO.read_qchk(String),
+        read_qchk_kw(IOBuffer, String),
+        QuantumEngine.IO.qchk_groups(QuantumEngine.IO.QChkContainer),
+        QuantumEngine.IO.qchk_datasets(QuantumEngine.IO.QChkContainer, String),
+        QuantumEngine.IO.qchk_attributes(QuantumEngine.IO.QChkContainer, String),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{Vector{Float64}}),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{Matrix{Float64}}),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{Vector{Float32}}),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{Vector{Int}}),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{Float64}),
+        QuantumEngine.IO.read_dataset(QuantumEngine.IO.QChkContainer, String, String, Type{String}),
+        QuantumEngine.IO.read_attribute(QuantumEngine.IO.QChkContainer, String, String, Type{Float64}),
+        QuantumEngine.IO.read_attribute(QuantumEngine.IO.QChkContainer, String, String, Type{Int}),
+        QuantumEngine.IO.read_attribute(QuantumEngine.IO.QChkContainer, String, String, Type{String}),
         # The word lookups of `Input` on `String` and `SubString{String}` words, `method_word` on
         # vectors and views of both, the word lists, the input types' default constructors and
         # `use_fock_damping`.
