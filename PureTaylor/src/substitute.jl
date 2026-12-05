@@ -3,7 +3,9 @@
 # the monomials in the layout of their own mask, the partial sum in the layout of the mask of the
 # result, where the entries outside the mask of a partial sum are zero. Each step performs the
 # arithmetic of the corresponding unrolled statement on the entries of its masks, in the same
-# order.
+# order; the products are those of `_mul_into!`, which leave out the products of a block of exact
+# zeros with a block of finite numbers (the coefficients of a monomial of degree d below degree d
+# are such zeros), so a zero coefficient may differ in its sign from the unrolled form.
 
 # For each variable i of E, the mask of the nilpotent part hᵢ = u[i] - value(u[i]), or -1 when
 # variable i does not enter: u[i] is a plain number, or E does not depend on variable i.
@@ -17,13 +19,12 @@ end
 # The steps of the loop form of `substitute`, computed when the method is generated, or `nothing`
 # when the result is the constant term alone. Fields:
 #   h      (i, offset) for each hᵢ: copy hᵢ to the scratch entries offset + 1:offset + length;
-#   steps  (1, out, a, b, base, n, 0, 0): the product of the monomials at offsets a and b, of n
-#          coefficients, with the pairs of `voff[base + p]:voff[base + p + 1] - 1` (`via`, `vib`)
-#          for coefficient p, written at offset out; or (2, m, j, D, base, n, A, first): the term
-#          _scale_from(monomial, E.c[j], D) of the monomial at offset m, whose coefficient q goes to
-#          position `cmap[base + q]` of the partial sum, added to the partial sum of mask A unless
-#          `first` is 1;
-#   wdeg, wsupp  the total degree and the mask of the variables of each multi-index of the result;
+#   steps  (1, v, out, a, b, …): the product of the monomials at offsets a and b, of the masks
+#          `products[v]`, written at offset out; (2, v, m, j, D, A, …): the term
+#          _scale_from(monomial, E.c[j], D) of the monomial at offset m, of the mask and kind
+#          `terms[v]`, added to the partial sum of mask A (see `_substitute_term!`); or
+#          (3, v, a, b, j, D, A, …): both, for the product of the monomials at offsets a and b, of
+#          the disjoint masks and the kind `outers[v]`, when the term is its only use;
 #   S      the scratch entries for hᵢ and the monomials (the partial sum follows them);
 #   Mall, Lall  the mask and the length of the result.
 function _substitute_plan(N, K, M, N2, umasks)
@@ -59,11 +60,10 @@ function _substitute_plan(N, K, M, N2, umasks)
         any(i -> α[i] > 0 && iszero(hid[i]), 1:N) && continue
         push!(ops, (:t, mono(α), j, sum(α)))
     end
-    terms = filter(op -> op[1] === :t, ops)
-    isempty(terms) && return nothing
-    Mall = reduce(|, (mmask[op[2]] for op in terms))
+    termops = filter(op -> op[1] === :t, ops)
+    isempty(termops) && return nothing
+    Mall = reduce(|, (mmask[op[2]] for op in termops))
     idxw = stored_indices(Val(N2), Val(K), Val(Mall))
-    posw = Dict(α => p for (p, α) in enumerate(idxw))
 
     # Scratch offsets: a monomial's entries are reused, by one of the same length, after its last use.
     operands(op) = op[1] === :p ? (op[3], op[4]) : op[1] === :t ? (op[2],) : ()
@@ -87,61 +87,56 @@ function _substitute_plan(N, K, M, N2, umasks)
     end
     release(id, s) = get(last, id, 0) <= s && push!(free[len(mmask[id])], offset[id])
 
-    voff, via, vib = Int[], Int[], Int[]
-    variants = Dict{Tuple{Int, Int}, Int}()
-    function variant(Ma, Mb)
-        return get!(variants, (Ma, Mb)) do
-            base = length(voff)
-            idx1 = stored_indices(Val(N2), Val(K), Val(Ma))
-            pos2 = Dict(γ => k for (k, γ) in enumerate(stored_indices(Val(N2), Val(K), Val(Mb))))
-            push!(voff, length(via) + 1)
-            for α in stored_indices(Val(N2), Val(K), Val(Ma | Mb))
-                for (i, β) in enumerate(idx1)
-                    k = all(β .<= α) ? get(pos2, α .- β, 0) : 0
-                    iszero(k) || (push!(via, i); push!(vib, k))
-                end
-                push!(voff, length(via) + 1)
-            end
-            base
-        end
-    end
-    cmap = Int[]
-    classes = Dict{Int, Int}()
-    class(B) = get!(classes, B) do
-        base = length(cmap)
-        append!(cmap, (posw[α] for α in stored_indices(Val(N2), Val(K), Val(B))))
-        base
-    end
+    products, terms, outers = Tuple{Int, Int}[], Tuple{Int, Int}[], Tuple{Int, Int, Int}[]
+    variant(list, key) = something(findfirst(==(key), list), (push!(list, key); length(list)))
 
     h = Tuple{Int, Int}[]
     steps = NTuple{8, Int}[]
     A = 0
-    for (s, op) in enumerate(ops)
+    # The kind of a term of mask B (see `_substitute_term!`): 0, the first; 1, every coefficient
+    # within the partial sum (B ⊆ A); 2, some within it and some not.
+    kind(B) = iszero(A) ? 0 : iszero(B & ~A) ? 1 : 2
+    s = 0
+    while s < length(ops)
+        s += 1
+        op = ops[s]
         if op[1] === :h
             push!(h, (op[3], alloc(op[2])))
             release(op[2], s)
         elseif op[1] === :p
             id, a, b = op[2], op[3], op[4]
+            Ma, Mb = mmask[a], mmask[b]
+            if iszero(Ma & Mb) && s < length(ops) && ops[s + 1][1] === :t && ops[s + 1][2] == id && last[id] == s + 1
+                # A product of factors over disjoint variables whose only use is the next term.
+                _, _, j, D = ops[s + 1]
+                push!(steps, (3, variant(outers, (Ma, Mb, kind(Ma | Mb))), offset[a], offset[b], j, D, A, 0))
+                A |= Ma | Mb
+                release(a, s)
+                a == b || release(b, s)
+                s += 1
+                continue
+            end
             out = alloc(id)
-            push!(steps, (1, out, offset[a], offset[b], variant(mmask[a], mmask[b]), len(mmask[id]), 0, 0))
+            push!(steps, (1, variant(products, (Ma, Mb)), out, offset[a], offset[b], 0, 0, 0))
             release(a, s)
             a == b || release(b, s)
             release(id, s)
         else
             m, j, D = op[2], op[3], op[4]
             B = mmask[m]
-            push!(steps, (2, offset[m], j, D, class(B), len(B), A, iszero(A) ? 1 : 0))
+            push!(steps, (2, variant(terms, (B, kind(B))), offset[m], j, D, A, 0, 0))
             A |= B
             release(m, s)
         end
     end
-    # An unused table holds one entry, so that no table is the empty tuple.
-    _table(v) = _int32_tuple(isempty(v) ? (0,) : v)
-    wdeg = _int32_tuple(sum.(idxw))
-    wsupp = Tuple(reduce(|, (α[i] > 0 ? 1 << (i - 1) : 0 for i in 1:N2); init = 0) for α in idxw)
+    # The kernels read and write the scratch entries of these offsets without bounds checks (see
+    # `_lane_step`): every series lies within the S entries before the partial sum.
+    all(((i, o),) -> o + len(umasks[i]) <= top, h) && all(o -> 0 <= o <= top, values(offset)) &&
+        all(id -> offset[id] + len(mmask[id]) <= top, keys(offset)) ||
+        error("PureTaylor: inconsistent substitute plan")
     return (;
-        h = Tuple(h), steps = Tuple(steps), voff = _table(voff), via = _table(via), vib = _table(vib),
-        cmap = _table(cmap), wdeg, wsupp, S = top, Mall, Lall = length(idxw),
+        h = Tuple(h), steps = Tuple(steps), products = Tuple(products), terms = Tuple(terms), outers = Tuple(outers),
+        S = top, Mall, Lall = length(idxw),
     )
 end
 
@@ -248,9 +243,12 @@ end
 
 # `_scale_from` by a loop over the degrees of the stored multi-indices.
 @noinline function _scale_from_loop(m::Taylor{N, K, M, T, L}, r::T, D::Int) where {N, K, M, T, L}
-    degree = _degrees(Val(N), Val(K), Val(M))
-    c = _loop_tuple(T, Val(L)) do j
-        degree[j] < D ? zero(T) : m.c[j] * r
+    c = _with_scratch(T, Val(L), Val(:tuple), m.c, r, (D,)) do s, c, r, (D,)
+        # The table is read here, not captured by a closure: a capture is a copy.
+        degree = _degrees(Val(N), Val(K), Val(M))
+        for j in eachindex(c, degree)
+            _store!(s, j, degree[j] < D ? zero(T) : c[j] * r)
+        end
     end
     return Taylor{N, K, M, T, L}(c)
 end
@@ -262,8 +260,8 @@ end
     return quote
         $(Expr(:meta, :noinline))
         c = _substitute_run(
-            E, u, $hoff, $(plan.steps), $(plan.voff), $(plan.via), $(plan.vib), $(plan.cmap), $(plan.wdeg),
-            $(plan.wsupp), Val($(plan.S)), Val($(plan.Lall)),
+            E, u, $hoff, $(plan.steps), Val($(plan.products)), Val($(plan.terms)), Val($(plan.outers)), Val($N2),
+            Val($(plan.Mall)), Val($(plan.S)), Val($(plan.Lall)),
         )
         return Taylor{$N2, K, $(plan.Mall), T, $(plan.Lall)}(c) + E.c[1]
     end
@@ -271,14 +269,14 @@ end
 
 # The coefficients of the partial sum after the last step of `_substitute_plan`.
 function _substitute_run(
-        E::Taylor{N, K, M, T}, u, hoff, steps, voff, via, vib, cmap, wdeg, wsupp, ::Val{S}, ::Val{Lall}
+        E::Taylor{N, K, M, T}, u, hoff, steps, products, terms, outers, n2::Val, mall::Val, ::Val{S}, ::Val{Lall}
     ) where {N, K, M, T, S, Lall}
     return _with_scratch(T, Val(S + Lall)) do s
         for p in 1:Lall
             _store!(s, S + p, zero(T))
         end
         _substitute_h!(s, hoff, u)
-        _substitute_steps!(s, E, steps, voff, via, vib, cmap, wdeg, wsupp, S)
+        _substitute_steps!(s, E, steps, products, terms, outers, n2, mall, S)
         return _scratch_tuple(s, T, S, Val(Lall))
     end
 end
@@ -300,31 +298,109 @@ function _substitute_h1!(s, offset::Int, ui::Taylor{N, K, M, T, L}) where {N, K,
 end
 
 # The products and the terms of `_substitute_plan`, in order, on the scratch array `s` whose partial
-# sum starts after entry `acc`.
-function _substitute_steps!(s, E::Taylor{N, K, M, T}, steps, voff, via, vib, cmap, wdeg, wsupp, acc::Int) where {N, K, M, T}
-    for st in steps
-        if isone(st[1])
-            out, oa, ob, base, n = st[2], st[3], st[4], st[5], st[6]
-            for p in 1:n
-                v = zero(T)
-                first = true
-                for q in voff[base + p]:(voff[base + p + 1] - 1)
-                    x, y = _load(s, oa + via[q]), _load(s, ob + vib[q])
-                    v = first ? x * y : _fma(x, y, v)
-                    first = false
-                end
-                _store!(s, out + p, v)
-            end
-        else
-            om, j, D, base, n, A, first = st[2], st[3], st[4], st[5], st[6], st[7], st[8]
-            r = E.c[j]
-            for q in 1:n
-                p = cmap[base + q]
-                t = wdeg[p] < D ? zero(T) : _load(s, om + q) * r
-                inA = !isone(first) && iszero(wsupp[p] & ~A)
-                _store!(s, acc + p, inA ? _load(s, acc + p) + t : t)
-            end
+# sum starts after entry `acc`. A step names its masks by their position v in `products` or
+# `terms`; the code below is a chain of comparisons of v with each position, so that each step runs
+# the kernel compiled for its masks.
+@generated function _substitute_steps!(
+        s, E::Taylor{N, K, M, T}, steps, ::Val{products}, ::Val{terms}, ::Val{outers}, ::Val{N2}, ::Val{Mall}, acc::Int
+    ) where {N, K, M, T, products, terms, outers, N2, Mall}
+    product = :(nothing)
+    for (v, (Ma, Mb)) in reverse(collect(enumerate(products)))
+        call = :(_mul_into!(_Shifted(s, st[3]), _Shifted(s, st[4]), _Shifted(s, st[5]), Val($N2), Val(K), Val($Ma), Val($Mb), T, false, K))
+        product = :(st[2] == $v ? $call : $product)
+    end
+    term = :(nothing)
+    for (v, (B, kind)) in reverse(collect(enumerate(terms)))
+        call = :(_substitute_term!(_Shifted(s, acc), _Shifted(s, st[3]), E.c[st[4]], st[5], st[6], Val($N2), Val(K), Val($B), Val($Mall), Val($kind)))
+        term = :(st[2] == $v ? $call : $term)
+    end
+    outer = :(nothing)
+    for (v, (Ma, Mb, kind)) in reverse(collect(enumerate(outers)))
+        call = :(_outer_term!(_Shifted(s, acc), _Shifted(s, st[3]), _Shifted(s, st[4]), E.c[st[5]], st[6], st[7], Val($N2), Val(K), Val($Ma), Val($Mb), Val($Mall), Val($kind)))
+        outer = :(st[2] == $v ? $call : $outer)
+    end
+    return quote
+        for st in steps
+            st[1] == 1 ? $product : st[1] == 2 ? $term : $outer
         end
+        return nothing
+    end
+end
+
+# The positions, among the stored multi-indices of mask Mall, of those of mask B ⊆ Mall, and the mask
+# of the variables of each multi-index of Mall.
+@generated _term_positions(::Val{N}, ::Val{K}, ::Val{B}, ::Val{Mall}) where {N, K, B, Mall} =
+    _int32_tuple(findfirst(==(α), stored_indices(Val(N), Val(K), Val(Mall))) for α in stored_indices(Val(N), Val(K), Val(B)))
+@generated _supports(::Val{N}, ::Val{K}, ::Val{M}) where {N, K, M} =
+    Tuple(reduce(|, (α[i] > 0 ? 1 << (i - 1) : 0 for i in 1:N); init = 0) for α in stored_indices(Val(N), Val(K), Val(M)))
+
+# The partial sum `acc` (mask A, in the layout of mask Mall) plus `_scale_from(m, r, Val(D))` for the
+# monomial m of mask B: coefficient q of m, at position p of `acc`, contributes t = m[q]·r, or
+# `zero(T)` below degree D (`_add_term!`). The reads and writes are not bounds-checked: the
+# positions are those of the masks, within the series that `_substitute_plan` places in the scratch
+# array.
+function _substitute_term!(acc, m, r::T, D::Int, A::Int, ::Val{N}, ::Val{K}, ::Val{B}, ::Val{Mall}, vkind::Val) where {T, N, K, B, Mall}
+    pos = _term_positions(Val(N), Val(K), Val(B), Val(Mall))
+    supp = _supports(Val(N), Val(K), Val(Mall))
+    qD = Int(_degree_starts(Val(N), Val(K), Val(B))[min(max(D, 0), K + 1) + 1])
+    for q in 1:_nstored(Val(K), Val(B))
+        p = B == Mall ? q : Int(@inbounds pos[q])
+        t = q < qD ? zero(T) : @inbounds(_load(m, q)) * r
+        _add_term!(acc, p, t, A, supp, vkind)
     end
     return nothing
+end
+
+# The term of the product m = x·y of factors over the disjoint masks Ma and Mb, added to the partial
+# sum as by `_substitute_term!` without storing m: coefficient q of m has one pair (i, k), so the
+# unrolled chain is m[q] = x[i]·y[k].
+function _outer_term!(acc, x, y, r::T, D::Int, A::Int, ::Val{N}, ::Val{K}, ::Val{Ma}, ::Val{Mb}, ::Val{Mall}, vkind::Val) where {T, N, K, Ma, Mb, Mall}
+    B = Ma | Mb
+    pairs = _outer_plan(Val(N), Val(K), Val(Ma), Val(Mb))
+    pos = _term_positions(Val(N), Val(K), Val(B), Val(Mall))
+    supp = _supports(Val(N), Val(K), Val(Mall))
+    qD = Int(_degree_starts(Val(N), Val(K), Val(B))[min(max(D, 0), K + 1) + 1])
+    for q in 1:_nstored(Val(K), Val(B))
+        p = B == Mall ? q : Int(@inbounds pos[q])
+        if q < qD
+            t = zero(T)
+        else
+            i, k = _pair(@inbounds pairs[q])
+            t = (@inbounds(_load(x, i)) * @inbounds(_load(y, k))) * r
+        end
+        _add_term!(acc, p, t, A, supp, vkind)
+    end
+    return nothing
+end
+
+# acc[p] for the term t of kind 0 (the first term): t; kind 1 (every coefficient of the term's mask
+# within the partial sum's mask A): acc[p] + t; kind 2: acc[p] + t where the variables of
+# multi-index p lie in A and t elsewhere, as the sum of two series over different masks has it.
+@inline function _add_term!(acc, p::Int, t, A::Int, supp, ::Val{kind}) where {kind}
+    x = if iszero(kind)
+        t
+    elseif isone(kind) || iszero(@inbounds(supp[p]) & ~A)
+        @inbounds(_load(acc, p)) + t
+    else
+        t
+    end
+    @inbounds _store!(acc, p, x)
+    return nothing
+end
+
+# For x of mask Ma times y of mask Mb, Ma and Mb disjoint: the positions (i, k) in x and y of the one
+# pair of each multi-index of Ma | Mb, packed as in `_chain_plan` (without `_TwoPairs`).
+@generated function _outer_plan(::Val{N}, ::Val{K}, ::Val{Ma}, ::Val{Mb}) where {N, K, Ma, Mb}
+    idxa, idxb = stored_indices(Val(N), Val(K), Val(Ma)), stored_indices(Val(N), Val(K), Val(Mb))
+    posa = Dict(β => i for (i, β) in enumerate(idxa))
+    posb = Dict(γ => k for (k, γ) in enumerate(idxb))
+    U, S = max(length(idxa), length(idxb)) <= 1 << 16 ? (UInt32, 16) : (UInt64, 32)
+    pairs = map(stored_indices(Val(N), Val(K), Val(Ma | Mb))) do α
+        β = ntuple(i -> isodd(Ma >> (i - 1)) ? α[i] : 0, N)
+        U(posa[β] - 1) << S | U(posb[α .- β] - 1)
+    end
+    # The kernel reads these positions without bounds checks (see `_lane_step`).
+    iszero(Ma & Mb) && all(p -> p >> S < length(idxa) && p & (U(1) << S - U(1)) < length(idxb), pairs) ||
+        error("PureTaylor: inconsistent outer plan for N = $N, K = $K, masks $Ma and $Mb")
+    return Tuple(pairs)
 end

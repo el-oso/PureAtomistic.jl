@@ -44,14 +44,96 @@ end
 @generated _compose_unrolled(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1} =
     _compose_unrolled_body(K, L <= _INLINE_MAX)
 
-# `compose` with its Horner steps as a loop, for `K1 == K + 1`: every partial sum has the type of `a`.
-@noinline function _compose_loop(a::Taylor{N, K, M, T}, d::NTuple{K1, T}, s::T) where {N, K, M, T, K1}
-    t = _scaled_nilpotent(a, s)
-    p = _constant_like(a, d[K1])
-    for j in (K - 1):-1:0
-        p = _mul_loop(t, p, true, K - j) + d[j + 1]
+# `compose` by its Horner steps, for `K1 == K + 1`, with the same arithmetic as the unrolled form.
+# Step D (D = 1, …, K) forms the partial sum p_D = t·p_{D-1} + d[K - D + 1] to degree D, from
+# p_0 = d[K + 1]. A coefficient of degree e of p_D reads only coefficients of degree below e of
+# p_{D-1}, and it is zero for D < e; so the steps run together, degree by degree: for each group of
+# `_chain_plan` (degree e), the chains of all steps D = e, …, K pass over the pairs once, reading
+# each coefficient of t once for all of them. The scratch array holds versions e to K of each
+# coefficient of degree e (`_version_rows`); version K is the result.
+@noinline function _compose_loop(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1}
+    c = _with_scratch(T, Val(_version_size(Val(N), Val(K), Val(M))), _scaled_nilpotent(a, s), d, ()) do sc, t, d, _
+        _compose_chains!(sc, t, d)
+        # The tables are read inside the closure, not captured by it: a capture is a copy.
+        return _loop_tuple(T, Val(L)) do j
+            _load(sc, Int(_version_rows(Val(N), Val(K), Val(M))[j]) + K - Int(_degrees(Val(N), Val(K), Val(M))[j]) + 1)
+        end
     end
-    return p
+    return Taylor{N, K, M, T, L}(c)
+end
+
+function _compose_chains!(sc, t::Taylor{N, K, M, T}, d::NTuple{K1, T}) where {N, K, M, T, K1}
+    plan = _chain_plan(Val(N), Val(K), Val(M), Val(M), Val(true))
+    rows = _version_rows(Val(N), Val(K), Val(M))
+    W = _LANES
+    # Zero blocks of t past its constant term (whose segment is not in the chains); where there are
+    # any, the degrees of the partial sums with a non-finite coefficient are tracked in `nonfinite`.
+    zt = _block_bits(iszero, t.c, Val(N), Val(K), Val(M), T) & ~UInt64(1)
+    track = _skippable(T) && !iszero(zt)
+    nonfinite = UInt64(0)
+    # The constant term: p_0 = d[K + 1], and each step adds d[K - D + 1] to the zero constant term
+    # of the product (the constant term of t is left out).
+    for D in 0:K
+        x = iszero(D) ? d[K + 1] : zero(T) + d[K - D + 1]
+        track && (nonfinite |= UInt64(!isfinite(x)))
+        _store!(sc, D + 1, x)
+    end
+    q, r = 1, 1
+    for g in eachindex(plan.deg)
+        e = Int(plan.deg[g])
+        q0, q1 = q + W * Int(plan.seg[r + 1]), q + W * Int(plan.seg[r + e + 1])
+        if iszero(e)
+            q, r = q1, r + 2
+            continue
+        end
+        started = q1 > q0
+        skip = track ? _skip_mask((zt, UInt64(0)), (UInt64(0), ~nonfinite), e) : UInt64(0)
+        # Versions v0 to v0 + C - 1 of each output in one pass, C ≤ 4; a pass of one version reads as
+        # many entries as it multiplies, so 5 versions run as 3 and 2 rather than 4 and 1.
+        v0 = 1
+        while v0 <= K - e + 1
+            n = K - e + 2 - v0
+            if n == 4 || n >= 6
+                nonfinite = _compose_pass(Val(4), sc, t, plan, rows, nonfinite, track, skip, q, q0, q1, r, g, e, v0, started)
+                v0 += 4
+            elseif n >= 3
+                nonfinite = _compose_pass(Val(3), sc, t, plan, rows, nonfinite, track, skip, q, q0, q1, r, g, e, v0, started)
+                v0 += 3
+            elseif n == 2
+                nonfinite = _compose_pass(Val(2), sc, t, plan, rows, nonfinite, track, skip, q, q0, q1, r, g, e, v0, started)
+                v0 += 2
+            else
+                nonfinite = _compose_pass(Val(1), sc, t, plan, rows, nonfinite, track, skip, q, q0, q1, r, g, e, v0, started)
+                v0 += 1
+            end
+        end
+        q = q1
+        r += e + 2
+    end
+    return nothing
+end
+
+# Versions v0 to v0 + C - 1 (steps D = e + v - 1) of the outputs of group g of degree e ≥ 1, whose
+# pairs start at `q` and, past those of t's constant term, are `q0:q1 - 1`; returns the bits of the
+# degrees with a non-finite coefficient so far (when `track`). Version v of an output reads version
+# D - 1 of the partial sums, at position k′ + D - 1 (`_chain_plan` with `rows`). The segments of the
+# bits of `skip` (products of a zero block of t with a finite block of the partial sums) are left
+# out, as in `_mul_into!`.
+@inline function _compose_pass(::Val{C}, sc, t::Taylor{N, K, M, T}, plan, rows, nonfinite::UInt64, track::Bool, skip::UInt64, q::Int, q0::Int, q1::Int, r::Int, g::Int, e::Int, v0::Int, started::Bool) where {C, N, K, M, T}
+    W = _LANES
+    acc = ntuple(_ -> ntuple(_ -> -zero(T), Val(C)), Val(W))
+    off = e + v0 - 3
+    acc = iszero(skip) ? _lane_steps(acc, t.c, sc, plan.pairs, q0, q1, off) :
+        _segment_steps(acc, t.c, sc, plan.pairs, off, plan.seg, r, q, 1, e, skip)
+    for l in 1:W
+        j = Int(plan.out[W * (g - 1) + l])
+        for v in 1:C
+            x = started ? acc[l][v] : zero(T)
+            track && (nonfinite |= UInt64(!isfinite(x)) << e)
+            _store!(sc, Int(rows[j]) + v0 + v - 1, x)
+        end
+    end
+    return nonfinite
 end
 
 # Reached when the series coefficients `d` or the scale `s` are not of the coefficient type of `a`,
