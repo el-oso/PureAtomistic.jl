@@ -155,15 +155,23 @@ function _builder_H(::Type{T}, n::Int, S::AbstractMatrix, H::AbstractMatrix) whe
             @msg("scf: fock_builder needs S and H of size $(n) × $(n), got $(size(S, 1)) × $(size(S, 2)) and $(size(H, 1)) × $(size(H, 2))")
         )
     )
+    _check_finite_H(T, H)
     Hm = Matrix{T}(undef, n, n)
-    finite = true
     for (k, x) in zip(eachindex(Hm), H)
-        y = T(x)
-        finite &= isfinite(y)
-        Hm[k] = y
+        Hm[k] = T(x)
+    end
+    return Hm
+end
+
+# Throws a `NumericalError` unless every entry of `H` is finite in `T`; `SCFState` checks a given `H`
+# with it before it computes anything.
+function _check_finite_H(::Type{T}, H::AbstractMatrix) where {T}
+    finite = true
+    for x in H
+        finite &= isfinite(T(x))
     end
     finite || throw(NumericalError("fock_builder needs a finite H"))
-    return Hm
+    return nothing
 end
 
 # The density, J, K and Fock buffers of a builder, two of each, the size of `H`.
@@ -368,13 +376,6 @@ function _check_pool_threads(w::Int)
     return nothing
 end
 
-# Whether the `RIContext` of `bs` and `aux` is in core: its packed three-center tensor fits
-# `memory_limit_bytes`, as the context decides it.
-function _ri_in_core(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int) where {T}
-    np = bs.nao * (bs.nao + 1) ÷ 2
-    return widemul(widemul(np, aux.nao), sizeof(T)) <= memory_limit_bytes
-end
-
 # The workers of the `RIContext` and of the `JKWorkspace` of an RIJ or RIK builder: `nworkers` each
 # with an in-core context, which keeps no thread; with a direct context, which keeps `w_ri − 1`
 # threads, `w_ri = cld(nworkers + 1, 2)` and `w_jk = nworkers + 1 − w_ri`, so the two pools keep
@@ -394,15 +395,26 @@ function _check_ri_workspace(bs::BasisSet, aux::BasisSet, w_ri::Int, w_jk::Int, 
 end
 
 # The `JKWorkspace` of `nworkers` workers on the engine of `ctx`, built last. Its checks have run, so
-# it throws only when its workers do not start; the context's pool is then closed before the error
+# it throws only when its workers do not start; the context's pool is then closed before that error
 # propagates.
 function _context_workspace(ctx::RIContext, nworkers::Int, memory_limit_bytes::Int)
     try
         return JKWorkspace(ctx.eng; nworkers, memory_limit_bytes)
-    catch
-        close(ctx)
+    catch err
+        _close_after(ctx, err)
         rethrow()
     end
+end
+
+# Closes `x` after the error `err`. When `close` throws too, both propagate as a `CompositeException`
+# with `err` first, so the error that started the cleanup stays the primary one.
+function _close_after(x, err)
+    try
+        close(x)
+    catch closeerr
+        throw(CompositeException(Any[err, closeerr]))
+    end
+    return nothing
 end
 
 """

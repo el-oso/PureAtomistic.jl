@@ -93,23 +93,23 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 const JK_CHOICE_SAMPLES = 3
 
 """
-    faster_jk_path(packed, direct) -> String
+    faster_jk_path(packed, direct, packed_fits::Bool) -> String
 
 `"packed"` or `"direct"`: the J/K path whose whole SCF, `packed()` or `direct()`, has the smaller
-median of `JK_CHOICE_SAMPLES` calls after one warm-up call of each (`"packed"` on a tie). A packed
-store above its memory limit (`ArgumentError`) leaves `"direct"`.
+median of `JK_CHOICE_SAMPLES` calls, after one warm-up call of each, the samples of the two paths
+alternating (`"packed"` on a tie). With `packed_fits = false` (the packed store above the run's
+memory limit) it is `"direct"` without a call. Every error of either path propagates.
 """
-function faster_jk_path(packed, direct)
-    tp = try
-        packed()
-        time_calls(packed, JK_CHOICE_SAMPLES)[2]
-    catch e
-        e isa ArgumentError || rethrow()
-        typemax(Int)
-    end
+function faster_jk_path(packed, direct, packed_fits::Bool)
+    packed_fits || return "direct"
+    packed()
     direct()
-    td = time_calls(direct, JK_CHOICE_SAMPLES)[2]
-    return tp <= td ? "packed" : "direct"
+    tp, td = Int[], Int[]
+    for _ in 1:JK_CHOICE_SAMPLES
+        push!(tp, time_calls(packed, 1)[2])
+        push!(td, time_calls(direct, 1)[2])
+    end
+    return sorted_median(sort!(tp)) <= sorted_median(sort!(td)) ? "packed" : "direct"
 end
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
@@ -523,7 +523,8 @@ function _arm(args)
                     throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
                 packed_run() = scf_run(HartreeFock(PackedJK()), 1)
                 direct_run() = scf_run(HartreeFock(DirectJK()), threads)
-                jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run))
+                fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
+                jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run, fits))
                 f = jkname == "packed" ? packed_run : direct_run
             else
                 jkname = kernel[5:end]

@@ -271,14 +271,14 @@ end
 # the workspace runs serially, and `close` releases the context's thread; with an outside pool keeping
 # that thread the context refuses before it opens its pool; with an in-core context the builder opens
 # the workspace's pool and `close` releases it.
-@testitem "ri: no pool after a workspace refusal" begin
+@testitem "ri: pools under two threads" begin
     child = joinpath(pkgdir(QuantumEngine), "test", "threads", "scf_ri_threads_child.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`
     env = ("JULIA_NUM_THREADS" => "2,0", "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
     buf = IOBuffer()
     run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
     out = String(take!(buf))
-    for s in ("ri threads: direct context and workspace threads", "ri threads: in-core context")
+    for s in ("ri threads: direct context split", "ri threads: in-core context")
         ok = occursin("DONE $s\n", out) && !occursin("FAIL $s:", out)
         ok || print(out)
         @test ok

@@ -189,14 +189,23 @@ the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` 
 run RI-J+RI-K is +1.5485e-5 and +5.3454e-3 Ha above, RI-K +3.8622e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit).
 
-Worker pools: with `nworkers > 1` every pool takes `nworkers` workers, each keeping a thread until
-`close`. An `RIJ` or `RIK` builder with a direct context (the packed three-center tensor above
+Worker pools: with `nworkers > 1` every pool takes `nworkers` workers and keeps `nworkers − 1`
+threads until `close` (the calling task runs one chunk); an in-core RI context's pool closes inside
+its constructor. An `RIJ` or `RIK` builder with a direct context (the packed three-center tensor above
 `memory_limit_bytes`) splits them, `w_ri = cld(w + 1, 2)` for the context and `w + 1 − w_ri` for the
 `JKWorkspace` (`w = 4`: 3 and 2), and [`SCFState`](@ref QuantumEngine.SCF.SCFState) logs the split at
 `Normal`. A builder runs every check before it opens a pool and closes the context's pool when the
 workspace's workers do not start. `SCFState` runs the builder's checks that need neither `S` nor
 `H` (worker counts, store and scratch memory, pool threads) before it computes `S` and `H`, so a
 refused configuration computes no integral.
+
+The default J/K path: the rule for the input driver is that the default J/K path is `PackedJK`,
+serial in J/K, whenever the packed store fits `memory_limit_bytes`, and `DirectJK` otherwise, so a
+default run is the configuration the speed gate times. The gate's `--jk auto`
+selection measures both paths on each cell and is the justification: on an Apple M6 (OpenBLAS,
+medians of 10 whole SCFs, `energy_tol = 1e-8`) serial `PackedJK` took 0.92 ms (water/6-31G) and
+286 ms (benzene/6-31G), against 3.05 ms and 831 ms for `DirectJK` on four workers and 8.44 ms and
+2538 ms for `DirectJK` serially, and `auto` chose `PackedJK` at one and at four threads.
 
 ## The run
 

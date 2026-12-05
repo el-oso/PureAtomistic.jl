@@ -73,10 +73,11 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    `NotImplemented("04-scf §Algorithm", …)`. A restricted reference needs equal α and β electron
    counts (`System.nalpha`, `System.nbeta`); it has one channel holding all of them, an
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
-   The builder's checks that need neither `S` nor `H` (its worker count, the memory of its stores
-   and scratch, and the threads of its pools; see `fock_builder`) run after the size checks of a
-   given `S` and `H` (step 2) and before anything is computed, so a configuration the builder
-   refuses throws before any integral is computed.
+   Then, before anything is computed: the sizes of a given `S` and `H` (step 2), the finiteness of
+   a given `H` in `T` (`NumericalError`, the message of `fock_builder`), the spin-channel count and
+   size of a `DensityGuess`, and the builder's checks that need neither `S` nor `H` (its worker
+   count, the memory of its stores and scratch, and the threads of its pools; see
+   `fock_builder`). So a configuration that is refused throws before any integral is computed.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,
    memory_limit_bytes, boys)` with the options' worker count and memory limit: `S` by `overlap!`,
@@ -93,24 +94,27 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    those of `core_guess!`, with column 1 of the β orbitals multiplied by `options.beta_break` when
    `n_α ≠ n_β`; each channel then takes the integer occupations of `occupations!` (2 electrons per
    orbital restricted, 1 unrestricted) and the density of `density!`. `DensityGuess(P, C, occ)` is
-   copied (its spin-channel count must be `N` and its size `nao`).
+   copied.
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
-   boys_eri)` from the options, which may open worker pools. Nothing after it can throw, and a
-   builder runs its checks before it opens a pool and closes the pools it opened when a later one
-   throws (`fock_builder`), so a throw of the constructor leaves no pool open. An `RIJK` or `RIK`
+   boys_eri)` from the options, which may open worker pools. A builder runs its checks before it
+   opens a pool and closes the pools it opened when a later one throws (`fock_builder`), and the
+   state closes the builder when logging its split throws, so a throw of the constructor leaves no
+   pool open. An `RIJK` or `RIK`
    builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`.
    For `RIJ` and `RIK` with a direct context (the packed three-center tensor above
    `memory_limit_bytes`) and `nworkers > 1`, the split of the workers between the context and the
-   `JKWorkspace` is logged at `Normal` on `logger` as `"scf: worker split: RI w_ri, J/K w_jk"`.
+   `JKWorkspace` is read from the built builder and logged at `Normal` on `logger` as
+   `"scf: worker split: RI w_ri, J/K w_jk"`.
 
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
 
 Throws the `NotImplemented` errors above; an `ArgumentError` for unequal α and β counts of a
 restricted reference or a `DensityGuess` with another spin-channel count; a `DimensionMismatch`
-when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; and the errors of
+when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
+when a given `H` has an entry that is not finite in `T`; and the errors of
 `lowdin_orthogonalizer!`, the guesses and `fock_builder`.
 """
 function SCFState(
@@ -124,6 +128,8 @@ function SCFState(
     n = bs.nao
     _check_given(S, n, "S")
     _check_given(H, n, "H")
+    isnothing(H) || _check_finite_H(T, H)
+    _check_guess(guess, ref, n)
     # A configuration the builder refuses is refused before any integral is computed.
     _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, _max_occupied(bs, mol, options))
     Sm, Hm = _one_electron(bs, mol, S, H, boys, options)
@@ -155,22 +161,24 @@ function SCFState(
 end
 
 # The Fock builder of a state. An RI-K builder holds `nalpha(mol)` occupied orbitals per channel, or
-# every orbital (`nao`) when smearing occupies more than the electron count. An RIJ or RIK builder
-# logs the split of its workers.
+# every orbital (`nao`) when smearing occupies more than the electron count. An RIJ or RIK builder,
+# once built, logs the split of its workers.
 function _state_builder(
         m::HartreeFock{<:RIJ}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
-    _log_worker_split(logger, bs, m.jk.aux, o)
-    return fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
+    b = fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
+    _log_worker_split(logger, b, o)
+    return b
 end
 function _state_builder(
         m::HartreeFock{<:RIK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
-    _log_worker_split(logger, bs, m.jk.aux, o)
-    return fock_builder(
+    b = fock_builder(
         m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
         max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
     )
+    _log_worker_split(logger, b, o)
+    return b
 end
 function _state_builder(
         m::HartreeFock{<:RIJK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
@@ -185,11 +193,16 @@ _state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCF
 
 _max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions) = o.smearing === :none ? nalpha(mol) : bs.nao
 
-# The split of the workers of an RIJ or RIK builder with a direct context, logged at `Normal`.
-function _log_worker_split(logger::Logger, bs::BasisSet, aux::BasisSet, o::SCFOptions)
-    (o.nworkers > 1 && !_ri_in_core(bs, aux, o.memory_limit_bytes)) || return nothing
-    w_ri, w_jk = _ri_workers(bs, aux, o.nworkers, o.memory_limit_bytes)
-    log_print(logger, Normal, @msg("scf: worker split: RI $(w_ri), J/K $(w_jk)"))
+# The split of the workers of a built RIJ or RIK builder with a direct context, read from its pools
+# and logged at `Normal`. When the log throws, the builder is closed before the error propagates.
+function _log_worker_split(logger::Logger, b::RIBuilder, o::SCFOptions)
+    (o.nworkers > 1 && !b.ctx.in_core) || return nothing
+    try
+        log_print(logger, Normal, @msg("scf: worker split: RI $(b.ctx.nworkers), J/K $(b.jk.nworkers)"))
+    catch err
+        _close_after(b, err)
+        rethrow()
+    end
     return nothing
 end
 
@@ -218,6 +231,17 @@ function _check_built(o::SCFOptions)
     o.diis in (:ediis, :adiis) &&
         throw(NotImplemented("04-scf §EDIIS", @msg("diis = :$(o.diis) is not built; use :cdiis or :none")))
     o.smearing === :none || throw(NotImplemented("04-scf §Algorithm", @msg("smearing = :$(o.smearing) is not built")))
+    return nothing
+end
+
+# The spin-channel count and size of a `DensityGuess` against the reference and the basis; other
+# guesses need no check.
+_check_guess(g, ref::AbstractReference, n::Int) = nothing
+function _check_guess(g::DensityGuess{M}, ref::AbstractReference, n::Int) where {M}
+    N = nspin(ref)
+    M == N || throw(ArgumentError(@msg("scf: a DensityGuess of $(M) spin channels for a reference of $(N)")))
+    size(g.P[1], 1) == n ||
+        throw(DimensionMismatch(@msg("scf: a DensityGuess of size $(size(g.P[1], 1)) for a basis of $(n) functions")))
     return nothing
 end
 
@@ -295,10 +319,6 @@ function _guess!(P, C, ε, occ, ::CoreGuess, S, H, X, ws::EigenWorkspace{T}, nel
 end
 
 function _guess!(P, C, ε, occ, g::DensityGuess{M}, S, H, X, ws::EigenWorkspace{T}, nelec, o) where {M, T}
-    M == length(P) ||
-        throw(ArgumentError(@msg("scf: a DensityGuess of $(M) spin channels for a reference of $(length(P))")))
-    size(g.P[1], 1) == ws.n ||
-        throw(DimensionMismatch(@msg("scf: a DensityGuess of size $(size(g.P[1], 1)) for a basis of $(ws.n) functions")))
     for s in 1:M
         copyto!(P[s], g.P[s])
         copyto!(C[s], g.C[s])
