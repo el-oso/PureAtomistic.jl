@@ -1286,6 +1286,8 @@ function run_workload()
                 () -> SCFm.SCFState(SCFm.UnrestrictedReference(), water, bs, m; options = o),
                 () -> SCFm.level_shift!(zeros(T, 2, 2), S, H, T(0.2), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.level_shift!(zeros(T, n, n), S, fill(T(NaN), n, n), T(0.2), SCFm.EigenWorkspace{T}(n)),
+                () -> SCFm.level_shift!(zeros(T, n, n), S, H, T(NaN), SCFm.EigenWorkspace{T}(n)),
+                () -> SCFm.level_shift!(fill(T(NaN), n, n), S, H, T(0.2), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.mix!(zeros(T, n, n), S, H, 1, false, false, T(1)),
                 () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.1))),
                 () -> SCFm.SCFState(R, Molecule(water.atoms; charge = 1, multiplicity = 2), bs, m; options = o),

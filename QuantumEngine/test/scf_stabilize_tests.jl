@@ -72,7 +72,7 @@ end
 # The damped mix, and converged energies with damping 0.5 and without. Class (c): 20 times the
 # measured difference, 1.4e-14 Ha (30 iterations against 18), rounded up to 3e-13.
 @testitem "damping: mix" setup = [Fixtures, RHFRef] begin
-    using QuantumEngine.SCF: SCFOptions, Stabilizer, mix!, _total_damping
+    using QuantumEngine.SCF: SCFOptions, Stabilizer, DIIS, mix!, stabilize!, _total_damping
     F, Fp0, H = [1.0 2.0; 3.0 4.0], [0.5 -1.0; 0.25 8.0], [9.0 9.0; 9.0 9.0]
     for iter in (0, 1, 5), (attempted, used) in ((false, false), (true, false), (true, true))
         Fp = copy(Fp0)
@@ -96,6 +96,14 @@ end
     stab.damping = 0.9
     @test _total_damping(SCFOptions(damping = 0.3), stab) == 0.9
     @test _total_damping(SCFOptions(damping = 0.95), stab) == 0.9
+    # A configured damping above 0.9 is honored while the stabilizer has added nothing, and the first
+    # trigger lowers it to min(0.95 + 0.15, 0.9).
+    o95 = SCFOptions(damping = 0.95)
+    stab = Stabilizer{Float64}()
+    @test _total_damping(o95, stab) == 0.95
+    stabilize!(stab, (DIIS{Float64}(2, 8),), -70.0, -76.0, 6, o95)
+    @test stab.jumps == 1 && stab.damping == 0.15
+    @test _total_damping(o95, stab) == min(0.95 + 0.15, 0.9) == 0.9
     mol = Fixtures.water()
     r0 = rhf(mol, "6-31g")
     r = rhf(mol, "6-31g"; options = SCFOptions(energy_tol = 1.0e-10, damping = 0.5))
@@ -203,6 +211,14 @@ end
     @test_throws msg level_shift!(F, Sh, ws.V, 0.1, ws)
     @test_throws NumericalError level_shift!(F, Sh, fill(NaN, n, n), 0.1, ws)
     @test_throws "numerical: level_shift! needs a finite Shalf and P" level_shift!(F, Sh, fill(Inf, n, n), 0.1, ws)
+    # A non-finite shift or F throws before F is written.
+    @test_throws "numerical: level_shift! needs a finite shift, got NaN" level_shift!(F, Sh, P, NaN, ws)
+    @test_throws "numerical: level_shift! needs a finite shift, got Inf" level_shift!(F, Sh, P, Inf, ws)
+    Fbad = zeros(n, n)
+    Fbad[2, 3] = NaN
+    @test_throws "numerical: level_shift! needs a finite F" level_shift!(Fbad, Sh, P, 0.1, ws)
+    @test isequal(Fbad, [i == 2 && j == 3 ? NaN : 0.0 for i in 1:n, j in 1:n])
+    @test F == zeros(n, n)
     # With Shalf = I and P = 0 the shift adds s I; an OffsetArray and a view give `==` results.
     @test level_shift!(F, Sh, P, 0.25, ws) == 0.25 * Matrix(1.0I, n, n)
     Fo = OffsetArray(zeros(n, n), -1, 2)
