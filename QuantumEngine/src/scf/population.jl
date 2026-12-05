@@ -47,6 +47,11 @@ _unit_occupations(occ::Vector{T}, n::Int) where {T} = all(x -> iszero(x) || ison
 The Mulliken population analysis: the charge of atom `A` is `q_A = Z_A − Σ_{μ on A} (P S)_μμ`, with
 `P` the total density and `S` the overlap matrix, as the oracle's `mulliken_population`
 (`population.rs:23-57`). See [`population`](@ref).
+
+The input layer has a value of the same name, `QuantumEngine.Input.Mulliken`, a `PopulationKind`
+that records which analyses an input file requests; `SCF.Mulliken()` is the kind `population`
+computes. `QuantumEngine` exports neither, and a module that loads both `SCF` and `Input` names them
+qualified (`SCF.Mulliken()`, `Input.Mulliken`).
 """
 struct Mulliken end
 
@@ -56,6 +61,11 @@ struct Mulliken end
 The Löwdin population analysis: the charge of atom `A` is `q_A = Z_A − Σ_{μ on A} (S½ P S½)_μμ`, with
 `P` the total density and `S½ = S^{1/2}`, as the oracle's `lowdin_population` (`population.rs:61-99`).
 See [`population`](@ref).
+
+The input layer has a value of the same name, `QuantumEngine.Input.Lowdin`, a `PopulationKind`
+that records which analyses an input file requests; `SCF.Lowdin()` is the kind `population`
+computes. `QuantumEngine` exports neither, and a module that loads both `SCF` and `Input` names them
+qualified (`SCF.Lowdin()`, `Input.Lowdin`).
 """
 struct Lowdin end
 
@@ -112,18 +122,22 @@ function population(::OracleDDAPC, r::SCFResult{R, N, T}, bs::BasisSet{T}, mol::
 end
 
 """
-    dipole_moment(r::SCFResult{R,N,T}, dipole_ints, mol) -> SVector{3,T}
+    dipole_moment(r::SCFResult{R,N,T}, dipole_ints, mol; origin = zero(SVector{3,T})) -> SVector{3,T}
 
-The dipole moment `μ_k = Σ_A Z_A R_A,k − Σ_ij P_ij D_k,ij` (atomic units) of the total density `P` of
-`r` and the nuclei of `mol`, with `dipole_ints = (D_x, D_y, D_z)` the dipole matrices about the
-origin, as [`dipole`](@ref QuantumEngine.Integrals.dipole)`(bs)` returns them; the oracle's
-`calculate_dipole_moment` (`spectroscopy/dipole.rs:8-36`). Each `D_k` is read through its axes and
-converted to `T`.
+The dipole moment `μ_k = Σ_A Z_A (R_A,k − O_k) − Σ_ij P_ij D_k,ij` (atomic units) of the total density
+`P` of `r` and the nuclei of `mol` about the point `O = origin` (bohr, converted to `SVector{3,T}`),
+with `dipole_ints = (D_x, D_y, D_z)` the dipole matrices about the same point, as
+[`dipole`](@ref QuantumEngine.Integrals.dipole)`(bs; origin)` returns them. With the default origin
+this is the oracle's `calculate_dipole_moment` (`spectroscopy/dipole.rs:8-36`). The dipole of a
+neutral molecule does not depend on the origin; that of an ion with net charge `Q` moves by `−Q ΔO`.
+Each `D_k` is read through its axes and converted to `T`.
 
 Throws a `DimensionMismatch` when a `D_k` is not the size of the density, and a `NumericalError` when
 `μ` is not finite.
 """
-function dipole_moment(r::SCFResult{R, N, T}, dipole_ints::NTuple{3, AbstractMatrix}, mol::Molecule) where {R, N, T}
+function dipole_moment(
+        r::SCFResult{R, N, T}, dipole_ints::NTuple{3, AbstractMatrix}, mol::Molecule; origin::SVector{3} = zero(SVector{3, T})
+    ) where {R, N, T}
     P = _total(r.density)
     n = size(P, 1)
     for D in dipole_ints
@@ -131,20 +145,21 @@ function dipole_moment(r::SCFResult{R, N, T}, dipole_ints::NTuple{3, AbstractMat
             DimensionMismatch(@msg("scf: dipole_moment needs dipole matrices of size $(n) × $(n), got $(size(D, 1)) × $(size(D, 2))"))
         )
     end
-    μ = SVector{3, T}(ntuple(k -> _dipole_axis(P, dipole_ints[k], mol, k), Val(3)))
+    O = SVector{3, T}(origin)
+    μ = SVector{3, T}(ntuple(k -> _dipole_axis(P, dipole_ints[k], mol, k, O[k]), Val(3)))
     all(isfinite, μ) || throw(NumericalError("the dipole moment is not finite"))
     return μ
 end
 
-# Σ_A Z_A R_A,k − Σ_ij P_ij D_ij for the axis `k`.
-function _dipole_axis(P::Matrix{T}, D::AbstractMatrix, mol::Molecule, k::Int) where {T}
+# Σ_A Z_A (R_A,k − O_k) − Σ_ij P_ij D_ij for the axis `k`, with `o = O_k`.
+function _dipole_axis(P::Matrix{T}, D::AbstractMatrix, mol::Molecule, k::Int, o::T) where {T}
     e = zero(T)
     for (p, d) in zip(P, D)
         e -= p * T(d)
     end
     nuc = zero(T)
     for a in mol.atoms
-        nuc += T(a.Z) * T(a.position[k])
+        nuc += T(a.Z) * (T(a.position[k]) - o)
     end
     return nuc + e
 end

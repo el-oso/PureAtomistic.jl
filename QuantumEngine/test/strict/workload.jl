@@ -52,6 +52,7 @@ function population_run(r, S::Matrix{T}, bs, mol) where {T}
     SCFm.population(SCFm.OracleDDAPC(), r, bs, mol)
     SCFm.dipole_moment(r, D, mol)
     SCFm.dipole_moment(r, map(v, D), mol)
+    SCFm.dipole_moment(r, D, mol; origin = SVector{3, T}(1, 0, 0))
     for f in (
             () -> SCFm.population(SCFm.Mulliken(), r, zeros(T, 2, 2), bs, mol),
             () -> SCFm.population(SCFm.Lowdin(), r, fill(T(NaN), n, n), bs, mol),
