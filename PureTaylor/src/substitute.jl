@@ -336,10 +336,14 @@ end
 
 # The partial sum `acc` (mask A, in the layout of mask Mall) plus `_scale_from(m, r, Val(D))` for the
 # monomial m of mask B: coefficient q of m, at position p of `acc`, contributes t = m[q]·r, or
-# `zero(T)` below degree D (`_add_term!`). The reads and writes are not bounds-checked: the
-# positions are those of the masks, within the series that `_substitute_plan` places in the scratch
-# array (it checks the offsets when it is generated). With `--check-bounds=yes` the substitution of
-# test/loop_tests.jl at order 10 (3 variables into 5) takes 1.5 times as long (Apple M6, two runs).
+# `zero(T)` below degree D (`_add_term!`). The reads of `pos`, `supp` and m and the reads and writes
+# of `acc` here, in `_outer_term!` and in `_add_term!` are not bounds-checked: the positions are those
+# of the masks (`_term_positions` and `_outer_plan`, generated from them), within the series that
+# `_substitute_plan` places in the scratch array, whose offsets it checks when it is generated.
+# Measured on Apple M6 with these annotations removed and everything else equal (median of 3
+# interleaved rounds): the substitution of test/loop_tests.jl at order 10 (3 variables into 5) takes
+# 1.41 times as long; PureXC's `xc_derivatives` of polarized pbe_c 1.22, 1.23, 1.25, 1.29 and 1.33
+# times as long at orders 6 to 10.
 function _substitute_term!(acc, m, r::T, D::Int, A::Int, ::Val{N}, ::Val{K}, ::Val{B}, ::Val{Mall}, vkind::Val) where {T, N, K, B, Mall}
     pos = _term_positions(Val(N), Val(K), Val(B), Val(Mall))
     supp = _supports(Val(N), Val(K), Val(Mall))
