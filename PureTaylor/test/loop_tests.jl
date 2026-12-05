@@ -192,3 +192,90 @@ end
         @test x.c == y.c
     end
 end
+
+# Products whose factors have blocks of exact zeros take other paths in the loop form: the linear
+# factor of `_mul_linear!`, and the segments that `_skip_mask` leaves out. Oracle: the unrolled
+# product, equal (`==`; a zero may differ in its sign); a zero times an infinity still gives the NaN
+# of the unrolled form. Then `compose` of a linear series, whose blocks of zeros are left out.
+@testitem "loop product with sparse factors equals the unrolled product" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P, series
+    for T in (Float64, Float32), (N, K, M) in ((3, 8, 7), (5, 5, 31))
+        s = sum(ntuple(i -> variable(Val(N), Val(K), Val(i), T(1 + i / 10)), Val(N)))
+        d = series(Val(N), Val(K), T, M, 0.4)
+        for (a, b) in ((d, s), (s, d), (s, s), (s * s, d), (d, s - value(s)))
+            for (skip0, D) in ((false, K), (true, K), (true, K - 2))
+                @test P._mul_loop(a, b, skip0, D).c == P._mul_unrolled(a, b, Val(skip0), Val(D)).c
+            end
+        end
+        dinf = typeof(d)(ntuple(i -> i == 2 ? T(Inf) : d.c[i], Val(length(d.c))))
+        for (a, b) in ((dinf, s), (s, dinf), (dinf, s * s))
+            x, y = P._mul_loop(a, b, false, K), P._mul_unrolled(a, b, Val(false), Val(K))
+            @test isnan.(x.c) == isnan.(y.c)
+            @test all(i -> isnan(x.c[i]) || x.c[i] == y.c[i], eachindex(x.c))
+        end
+        dd = ntuple(i -> T(-1)^i * T(7) / (i + 2), Val(K + 1))
+        @test P._compose_loop(s, dd, T(-0.8)).c == P._compose_unrolled(s, dd, T(-0.8)).c
+    end
+end
+
+# The loop kernels read their tables without bounds checks (outside `--check-bounds=yes`); every
+# position a table holds must lie within the series it indexes.
+@testitem "loop tables hold positions within their series" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P
+    decode(p::P._TwoPairs) = (P._pair(p.w % UInt32), P._pair((p.w >> 32) % UInt32))
+    decode(p::Unsigned) = (P._pair(p),)
+    pairs(plan) = reduce(vcat, [collect(decode(p)) for p in plan.pairs])
+    len(N, K, M) = length(P.stored_indices(Val(N), Val(K), Val(M)))
+    for (N, K, M1, M2) in ((3, 8, 7, 3), (5, 5, 31, 31), (5, 6, 31, 7), (3, 10, 6, 7), (5, 4, 5, 26), (1, 130, 1, 1))
+        L1, L2, L = len(N, K, M1), len(N, K, M2), len(N, K, M1 | M2)
+        plan = P._chain_plan(Val(N), Val(K), Val(M1), Val(M2))
+        ps = pairs(plan)
+        @test all(((i, k),) -> 1 <= i <= L1 && 1 <= k <= L2, ps)
+        @test all(j -> 1 <= j <= L, plan.out)
+        # The steps of the groups, from `seg`, cover the pairs exactly.
+        r, steps = 1, 0
+        for e in plan.deg
+            steps += plan.seg[r + e + 1]
+            r += e + 2
+        end
+        @test length(ps) == P._lanes(plan) * steps
+        if M1 == M2
+            # With `rows`, the reads at k′ + V, V ≤ K - 1, lie within the versions.
+            size = P._version_size(Val(N), Val(K), Val(M1))
+            @test all(((i, k),) -> 1 <= i <= L1 && k >= 1 && k + K - 1 <= size, pairs(P._chain_plan(Val(N), Val(K), Val(M1), Val(M2), Val(true))))
+        end
+        shift = P._shift_plan(Val(N), Val(K), Val(M1), Val(M2))
+        @test all(p -> ((j, i) = P._pair(p); 1 <= j <= L && 1 <= i <= L1), shift.pairs)
+        if iszero(M1 & M2)
+            @test all(p -> ((i, k) = P._pair(p); 1 <= i <= L1 && 1 <= k <= L2), P._outer_plan(Val(N), Val(K), Val(M1), Val(M2)))
+        end
+    end
+end
+
+# Above the threshold, `log` and `log1p` solve a·L' = a' instead of composing their series (see
+# `_log_loop`). Oracle: the composed series in 512-bit BigFloat, which the BigFloat loop matches to
+# its rounding; in Float64, every coefficient within 100 eps of the largest coefficient of the
+# oracle.
+@testitem "loop log and log1p agree with the composed series" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P, series
+    composed(a::Taylor{N, K, M, T}, v, y) where {N, K, M, T} =
+        P.compose(a, ntuple(i -> i == 1 ? v : (iseven(i) ? one(T) : -one(T)) / T(i - 1), Val(K + 1)), inv(y))
+    tobig(a::Taylor{N, K, M, T, L}) where {N, K, M, T, L} = Taylor{N, K, M, BigFloat, L}(BigFloat.(a.c))
+    setprecision(BigFloat, 512) do
+        x = sum(ntuple(i -> variable(Val(5), Val(6), Val(i), 1.0 + i / 10), Val(5)))   # linear
+        for a in (series(Val(3), Val(8), Float64, 7, 0.4), series(Val(5), Val(5), Float64, 31, 0.4), series(Val(3), Val(10), Float64, 7, 0.4) + 2, x)
+            @test P._use_loop(length(a.c))
+            b = tobig(a)
+            for (f, ref) in ((log, composed(b, log(value(b)), value(b))), (log1p, composed(b, log1p(value(b)), 1 + value(b))))
+                scale = maximum(abs, ref.c)
+                @test maximum(abs, f(b).c .- ref.c) <= 1.0e-140 * scale
+                @test maximum(abs, BigFloat.(f(a).c) .- ref.c) <= 100 * eps() * scale
+            end
+            # The same coefficients from the value of `fast_log`, which differs in the value only.
+            @test fast_log(a).c[2:end] == log(a).c[2:end]
+        end
+    end
+end
