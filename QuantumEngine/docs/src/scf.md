@@ -169,7 +169,8 @@ caller logs it. Unlike the oracle, which raises them silently, no such floor hap
 arguments whatever the input array type, and `C = X C′` is copied out through the axes of `C`.
 [`occupations!`](@ref QuantumEngine.SCF.occupations!)`(occ, ε, nelec_σ, g, options, ws)` puts `g`
 electrons (2 restricted, 1 unrestricted) on each of the `nelec_σ ÷ g` lowest orbitals, equal energies
-in index order, and returns the entropy term, zero for integer occupations.
+in index order, and returns the entropy term, zero for integer occupations; with `smearing` it sets
+the fractional occupations and entropy term of "Smearing" below.
 [`density!`](@ref QuantumEngine.SCF.density!)`(P, C, occ, ws)` forms `Σ_k occ[k] C[:, k] C[:, k]ᵀ`:
 each entry of the lower triangle is summed in ascending `k`, in register tiles, and mirrored, so `P`
 is exactly symmetric and every occupation and array type takes the same arithmetic.
@@ -258,8 +259,7 @@ medians of 10 whole SCFs, `energy_tol = 1e-8`) serial `PackedJK` took 0.92 ms (w
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
 allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
-`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; smearing throws
-`NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
+`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`), copies a given `S` and `H` into
 `Matrix{T}` or computes them on a `OneElectronWorkspace` with `nworkers` workers, closed
 before it goes on, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
 takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
@@ -395,6 +395,87 @@ Differences from the oracle's UHF, each changing the path only:
   built.
 - QuantumEngine adds the oscillation shift (0.2 Ha) for both references; in the oracle it is
   RHF-only, and its UHF shifts by `current_level_shift` alone (`uhf.rs:384`).
+
+### Smearing
+
+With `smearing = :fermi_dirac` or `:gaussian` and width `w = smearing_width` (Ha),
+[`occupations!`](@ref QuantumEngine.SCF.occupations!) gives orbital `i` of a channel the occupation
+`g f_i` (`g = 2` restricted, 1 per spin unrestricted), with `x_i = (ε_i − μ)/w` and the Fermi level
+μ set so that `Σ_i g f_i` is the channel's electron count; an unrestricted run has one μ per spin,
+each spin keeping its own count. The run's energy is then the free energy `E − TS`, and
+`energy_components.entropy` holds `−TS` of the occupations that built the input density.
+
+| `smearing` | `f(x)` | `−TS` |
+|---|---|---|
+| `:fermi_dirac` (`w = k_B T`) | `1/(1 + e^x)` | `w Σ_i g [f_i ln f_i + (1 − f_i) ln(1 − f_i)]` |
+| `:gaussian` (`w = σ`) | `½ erfc(x)` | `−(w/(2√π)) Σ_i g e^{−x_i²}` |
+
+A Fermi–Dirac part with `f_i` or `1 − f_i` equal to zero contributes zero; both are computed from
+`e^{−|x|}`, so neither overflows and each keeps its relative accuracy where it is small.
+
+**The Fermi level.** μ is found by bisection on `[min ε − c, max ε + c]`, `c = 40w + 1`. At the
+lower end every `x_i ≥ 40 + 1/w`, so the count is below `g n e^{−40}`; at the upper end it is above
+`g n (1 − e^{−40})`. The bracket is checked before the bisection, and a bracket that does not contain
+the root (an end not finite, or `|ε|` so large that adding `c` rounds away) throws a
+`NumericalError`. The bisection halves the bracket until the count at the midpoint equals the
+electron count or the midpoint equals an end, and that midpoint is μ. The first condition matters
+when the gap is far wider than `w`: every μ in the gap then gives the exact count, with occupations
+that round to exactly `g` and 0, and bisecting on would end at the lower edge of that range, where
+the highest occupied orbital holds one rounding less than `g`. Water/6-31G (gap 0.7 Ha) at
+`w = 1e-6` Ha gives occupations exactly 2 and 0, an entropy term of 0 and the energy and iteration
+count of the unsmeared run ("smearing: zero-width limit"). Otherwise the bisection stops at
+adjacent floats, μ within `eps |μ|` of the root, and since `|df/dμ| ≤ 1/(4w)` (Fermi–Dirac,
+`max f(1 − f) = ¼`) or `1/(√π w)` (Gaussian, `max e^{−x²}/√π`), the count is within
+`g n eps (1 + s|μ|/w)` of the electron count, `s` that constant ("smearing: electron count"). A
+channel without electrons has zero occupations and a zero entropy term, the limit μ → −∞.
+
+**The literature.** The Fermi–Dirac form is the independent-particle case of Mermin's
+finite-temperature density functional (N. D. Mermin, "Thermal properties of the inhomogeneous
+electron gas", Phys. Rev. 137, A1441 (1965)): the grand potential `Ω = Σ_i g f_i ε_i − TS − μ Σ_i g f_i`
+with the entropy of independent fermions, `S = −k_B Σ_i g [f_i ln f_i + (1 − f_i) ln(1 − f_i)]`, is
+stationary in `f_i` exactly at the Fermi–Dirac occupations. The Gaussian form is order 0 of the
+smearing of M. Methfessel and A. T. Paxton ("High-precision sampling for Brillouin-zone integration
+in metals", Phys. Rev. B 40, 3616 (1989)), whose order-0 step function is `½ erfc(x)`. The two
+citations were checked against the publisher's records; the entropy terms are derived here from the
+property below rather than copied from the papers' text.
+
+**The derivative property.** At fixed μ, `∂Ω/∂ε_k = g f_k + g (ε_k − μ) f_k′ + ∂(−TS)/∂ε_k`, with
+`f′ = df/dε`. For Fermi–Dirac, `f′ = −f(1 − f)/w` and `ln(f/(1 − f)) = −x`, so
+`∂(−TS)/∂ε_k = w g f_k′ [ln f_k − ln(1 − f_k)] = −g (ε_k − μ) f_k′`. For the Gaussian,
+`f′ = −e^{−x²}/(√π w)`, so `g (ε_k − μ) f_k′ = −g x_k e^{−x_k²}/√π`, and
+`∂(−TS)/∂ε_k = −(w/(2√π)) g (−2 x_k/w) e^{−x_k²} = g x_k e^{−x_k²}/√π`. In both, the last two terms
+cancel and `∂Ω/∂ε_k = g f_k`. At a fixed electron count μ depends on ε, and
+`∂(Σ ε g f − TS)/∂ε_k = ∂Ω/∂ε_k + (∂Ω/∂μ + N) ∂μ/∂ε_k`; the bracket is zero (`∂Ω/∂μ = −N` by the
+same cancellation), so `∂(Σ ε g f − TS)/∂ε_k = g f_k`: the free energy's change with an orbital
+energy is that orbital's occupation, as for integer occupations. The item "smearing: free energy
+derivative" checks it by automatic differentiation (PureTaylor) for every orbital and both kinds.
+
+**The oracle.** `src/scf/occupations.rs` holds `find_fermi_level` (`:10-46`),
+`fermi_dirac_occupations` (`:49-65`) and `calculate_electronic_entropy` (`:68-83`), none of which is
+called elsewhere in the oracle; its input keyword `smearing`/`smear <T>` (kelvin) sets
+`smearing_temp` (`parser.rs:165-166`), which no computation reads. It has Fermi–Dirac only: Gaussian
+smearing is named in the module comment (`:4`) and has no function and no keyword. Where the two
+differ:
+
+- No spin factor: occupations and the entropy sum are per orbital in `[0, 1]`
+  (`kT Σ_i [n_i ln n_i + (1 − n_i) ln(1 − n_i)]`, `:76-82`), so a closed-shell caller would pass
+  `N/2` and double them. QuantumEngine carries `g`.
+- Below 1 K (`:17-20`) `find_fermi_level` returns `ε[round(n) − 1]` (0-based) without bisecting, and
+  the entropy is 0 (`:72`). QuantumEngine has no such switch: a width `w > 0` is always smeared, and
+  a small one gives integer occupations by rounding, as above.
+- The bisection (`:26-45`) runs on the fixed bracket `[ε_1 − 1, ε_last + 1]`, which is not checked
+  and does not contain the root when `k_B T` is not small against 1 Ha; it stops at
+  `|Σ f − n| < 1e-9`, and after `max_iter` halvings returns the midpoint without an error. With
+  `n < 1e-10` it returns `ε_1 − 1` (`:16`). QuantumEngine checks its wider bracket and bisects until
+  the count is exact or the bracket cannot shrink.
+- `k_B = 3.166811563e-6` Ha/K (`:22`, `:54`, `:73`); CODATA 2018 gives
+  `Units.BOLTZMANN_K / Units.HARTREE_TO_JOULE` = 3.166811563455608e-6, a relative difference of
+  −1.4e-10. QuantumEngine takes the width in Ha and uses `Units`' constants.
+- Occupations are set to exactly 0 and 1 beyond `|β(ε − μ)| > 50` (`:60-61`), and the entropy sums
+  only `1e-12 < n_i < 1 − 1e-12` (`:78`). QuantumEngine evaluates every orbital, with exact zeros
+  only where `e^{−|x|}` underflows.
+
+Gaussian smearing is beyond the oracle and reachable from the Julia API only (`docs/src/parity.md`).
 
 ### Parity
 

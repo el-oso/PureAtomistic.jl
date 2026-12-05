@@ -496,6 +496,20 @@ replace = '= c2[1], c2[2], c2[3], c2[4]'
 expect = "density: formula and both reading paths"
 
 [[mutation]]
+name = "scf-smearing-entropy-sign"
+file = "src/scf/density.jl"
+find = 'return smearing === :gaussian ? -(w / (2 * sqrt(oftype(w, π)))) * g * s : w * g * s'
+replace = 'return smearing === :gaussian ? (w / (2 * sqrt(oftype(w, π)))) * g * s : -w * g * s'
+expect = "smearing: free energy derivative"
+
+[[mutation]]
+name = "scf-smearing-gaussian-erfc-argument"
+file = "src/scf/density.jl"
+find = '@inline _gaussian(x) = erfc(x) / 2'
+replace = '@inline _gaussian(x) = erfc(x / 1.4142135623730951) / 2'
+expect = "smearing: free energy derivative"
+
+[[mutation]]
 name = "scf-diis-prune-factor"
 file = "src/scf/diis.jl"
 find = 'while d.count > 3 && _error_norm(d, _slot(d, 1)) > 20 * min_err'

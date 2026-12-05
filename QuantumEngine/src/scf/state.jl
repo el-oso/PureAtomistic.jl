@@ -69,8 +69,7 @@ end
 The state of a run of `method` on `mol` in the basis `bs`, ready for its first iteration. In order:
 
 1. The options are checked against what is built: `diis = :ediis` or `:adiis` throws
-   `NotImplemented("04-scf §EDIIS", …)` and `smearing ≠ :none` throws
-   `NotImplemented("04-scf §Algorithm", …)`. A restricted reference needs equal α and β electron
+   `NotImplemented("04-scf §EDIIS", …)`. A restricted reference needs equal α and β electron
    counts (`System.nalpha`, `System.nbeta`); it has one channel holding all of them, an
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
    Then, before anything is computed: the sizes of a given `S` and `H` (step 2), the finiteness of
@@ -92,9 +91,10 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 4. The guess: `GWHGuess()`, and `DefaultGuess()` of a restricted reference, take the orbitals of
    `gwh_guess!` in every channel; `CoreGuess()`, and `DefaultGuess()` of an unrestricted reference,
    those of `core_guess!`, with column 1 of the β orbitals multiplied by `options.beta_break` when
-   `n_α ≠ n_β`; each channel then takes the integer occupations of `occupations!` (2 electrons per
-   orbital restricted, 1 unrestricted) and the density of `density!`. `DensityGuess(P, C, occ)` is
-   copied.
+   `n_α ≠ n_β`; each channel then takes the occupations of `occupations!` (at most 2 electrons per
+   orbital restricted, 1 unrestricted; fractional with smearing), whose entropy terms are summed
+   into `entropy`, and the density of `density!`. `DensityGuess(P, C, occ)` is
+   copied, with an entropy term of zero (it enters the energy of the first iteration only).
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
@@ -111,7 +111,7 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
 
-Throws the `NotImplemented` errors above; an `ArgumentError` for unequal α and β counts of a
+Throws the `NotImplemented` error above; an `ArgumentError` for unequal α and β counts of a
 restricted reference or a `DensityGuess` with another spin-channel count; a `DimensionMismatch`
 when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
 when a given `H` has an entry that is not finite in `T`; and the errors of
@@ -233,7 +233,6 @@ _check_counts(::UnrestrictedReference, na::Int, nb::Int) = nothing
 function _check_built(o::SCFOptions)
     o.diis in (:ediis, :adiis) &&
         throw(NotImplemented("04-scf §EDIIS", @msg("diis = :$(o.diis) is not built; use :cdiis or :none")))
-    o.smearing === :none || throw(NotImplemented("04-scf §Algorithm", @msg("smearing = :$(o.smearing) is not built")))
     return nothing
 end
 

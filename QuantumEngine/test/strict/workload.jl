@@ -1207,6 +1207,12 @@ function run_workload()
         SCFm.roothaan!(vC, vε, view(H, 1:n, 1:n), vX, ws)
         SCFm.occupations!(occ, ε, 4, 2, SCFm.SCFOptions{T}(), ws)
         SCFm.occupations!(view(zeros(T, n + 1), 2:(n + 1)), vε, 3, 1, SCFm.SCFOptions{T}(), ws)
+        for kind in (:fermi_dirac, :gaussian)
+            so = SCFm.SCFOptions{T}(smearing = kind, smearing_width = T(0.01))
+            SCFm.occupations!(occ, ε, 4, 2, so, ws)
+            SCFm.occupations!(view(zeros(T, n + 1), 2:(n + 1)), vε, 3, 1, so, ws)
+            SCFm.occupations!(occ, ε, 0, 2, so, ws)
+        end
         SCFm.density!(P, C, occ, ws)
         SCFm.density!(P, C, T[0, 2, 0, 1, 0], ws)
         SCFm.density!(view(zeros(T, n + 1, n + 1), 2:(n + 1), 1:n), vC, view(occ, 1:n), ws)
@@ -1225,6 +1231,7 @@ function run_workload()
                 () -> SCFm.roothaan!(C, ε, fill(T(NaN), n, n), X, ws),
                 () -> SCFm.density!(P, fill(T(NaN), n, n), occ, ws),
                 () -> SCFm.occupations!(occ, fill(T(NaN), n), 4, 2, SCFm.SCFOptions{T}(), ws),
+                () -> SCFm.occupations!(occ, fill(T(1.0e30), n), 1, 1, SCFm.SCFOptions{T}(smearing = :fermi_dirac, smearing_width = T(0.01)), ws),
             )
             try
                 f()
@@ -1421,7 +1428,7 @@ function run_workload()
                 () -> SCFm.level_shift!(zeros(T, n, n), S, H, T(NaN), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.level_shift!(fill(T(NaN), n, n), S, H, T(0.2), SCFm.EigenWorkspace{T}(n)),
                 () -> SCFm.mix!(zeros(T, n, n), S, H, 1, false, false, T(1)),
-                () -> SCFm.SCFState(R, water, bs, m; options = SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.1))),
+                () -> SCFm.run_scf(R, water, bs, m; options = SCFm.SCFOptions{T}(smearing = :gaussian, smearing_width = T(0.1))),
                 () -> SCFm.SCFState(R, Molecule(water.atoms; charge = 1, multiplicity = 2), bs, m; options = o),
                 () -> SCFm.SCFState(R, water, bs, m; options = o, S = zeros(T, 2, 2)),
                 () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.DensityGuess((S, S), (S, S), (zeros(T, n), zeros(T, n)))),
