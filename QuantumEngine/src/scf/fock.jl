@@ -408,7 +408,7 @@ end
 
 # Closes `x` after the error `err`. When `close` throws too, both propagate as a `CompositeException`
 # with `err` first, so the error that started the cleanup stays the primary one.
-function _close_after(x, err)
+function _close_after(x, @nospecialize(err))
     try
         close(x)
     catch closeerr
