@@ -20,11 +20,14 @@
 # Julia is 1.13, instantiates the bench environment, and starts the bench detached from the ssh
 # session. Once the lock is held, the host reads its CPU clock, runs the bench in a transient
 # systemd scope with 12 GB of memory and no swap (the bench runs each child with one thread),
-# reads the clock again, and writes both readings into the record. A reading that differs from
-# PUREXC_SPEED_MHZ by more than CLOCK_TOLERANCE_PERCENT marks the record invalid ("valid": false),
-# and `fetch` then fails. The record is labeled with the commit. The VAR=value arguments of `start`
-# (PUREXC_SPEED_ROUNDS, PUREXC_SPEED_ONLY, ...) are passed to the bench. The bench waits before
-# each round until the host's 1-minute load is at most PUREXC_SPEED_MAX_LOAD (default 4).
+# reads the clock again, and writes both readings and the bench's exit status into the record.
+# The record is valid ("valid": true) only when both readings are within CLOCK_TOLERANCE_PERCENT of
+# PUREXC_SPEED_MHZ, the bench exited with status 0, and the record holds every requested round
+# ("complete", and as many kept rounds as "rounds_requested"); otherwise `fetch` fails. A run
+# stopped by discards leaves a record of the rounds kept so far, which is never valid. The
+# record is labeled with the commit. The VAR=value arguments of `start` (PUREXC_SPEED_ROUNDS,
+# PUREXC_SPEED_ONLY, ...) are passed to the bench. The bench waits before each round until the
+# host's 1-minute load is at most PUREXC_SPEED_MAX_LOAD (default 4).
 #
 # The clock is the cycles per microsecond of a one-second busy loop on CPU 0, counted by
 # `perf stat` (user-mode cycles over the loop's task clock).
@@ -96,16 +99,19 @@ systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args jul
 status=\$?
 after=\$(clock)
 echo "clock after: \$after MHz (expected $PUREXC_SPEED_MHZ)"
-valid=\$(awk -v b="\$before" -v a="\$after" -v e=$PUREXC_SPEED_MHZ -v t=$CLOCK_TOLERANCE_PERCENT 'BEGIN { d = e * t / 100; print (b - e <= d && e - b <= d && a - e <= d && e - a <= d) ? "true" : "false" }')
+clock_ok=\$(awk -v b="\$before" -v a="\$after" -v e=$PUREXC_SPEED_MHZ -v t=$CLOCK_TOLERANCE_PERCENT 'BEGIN { d = e * t / 100; print (b - e <= d && e - b <= d && a - e <= d && e - a <= d) ? "true" : "false" }')
+valid=false
 if [ -f speed.json ]; then
-    julia --project=PureXC/bench -e 'using JSON
-f, b, a, e, t, v = ARGS
+    valid=\$(julia --project=PureXC/bench -e 'using JSON
+f, b, a, e, t, c, s = ARGS
 d = JSON.parsefile(f)
 d["clock"] = Dict("expected_mhz" => parse(Int, e), "before_mhz" => parse(Int, b), "after_mhz" => parse(Int, a), "tolerance_percent" => parse(Float64, t))
-d["valid"] = v == "true"
-open(io -> (JSON.json(io, d; pretty = true); println(io)), f, "w")' speed.json "\$before" "\$after" $PUREXC_SPEED_MHZ $CLOCK_TOLERANCE_PERCENT "\$valid" || status=1
+d["bench_exit_status"] = parse(Int, s)
+d["valid"] = c == "true" && s == "0" && get(d, "complete", false) === true && length(d["rounds"]) == d["rounds_requested"]
+open(io -> (JSON.json(io, d; pretty = true); println(io)), f, "w")
+print(d["valid"])' speed.json "\$before" "\$after" $PUREXC_SPEED_MHZ $CLOCK_TOLERANCE_PERCENT "\$clock_ok" "\$status") || { valid=false; status=1; }
 fi
-echo "record valid: \$valid"
+echo "clock within tolerance: \$clock_ok; bench exit status: \$status; record valid: \$valid"
 echo \$status >run.status
 RUN
 julia --project=PureXC/bench -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >instantiate.log 2>&1 || { cat instantiate.log; exit 1; }
@@ -129,7 +135,7 @@ fetch)
     ssh "$PUREXC_SPEED_HOST" bash -c "'cat \"\$HOME/$dir/speed.json\"'" >"$out"
     echo "record copied to $out"
     if ! grep -q '"valid": true' "$out"; then
-        echo "remote_speed.sh: the record is not valid: the clock moved, or it was not read (see \"clock\")" >&2
+        echo "remote_speed.sh: the record is not valid: the clock moved or was not read (see \"clock\"), or the bench failed or kept fewer rounds than requested (see \"bench_exit_status\", \"rounds_kept\")" >&2
         exit 1
     fi
     ;;
