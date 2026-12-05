@@ -641,3 +641,19 @@ file = "src/integrals/one_electron.jl"
 find = 'Kab = exp(-(α * β / p) * R2)'
 replace = 'Kab = exp(-(α * sum(abs2, sa.center) + β * sum(abs2, sb.center) - sum(abs2, α * sa.center + β * sb.center) / p))'
 expect = "float32: rhf and uhf"
+
+# Populations.
+
+[[mutation]]
+name = "scf-lowdin-takes-mulliken-product"
+file = "src/scf/population.jl"
+find = '_diag_product(Sh, P * Sh)'
+replace = '_diag_product(P, Sh * Sh)'
+expect = "population: water mulliken and lowdin"
+
+[[mutation]]
+name = "scf-oracle-ddapc-h-radius"
+file = "src/scf/population.jl"
+find = 'Z == 1 ? T(1.2) :'
+replace = 'Z == 1 ? T(1.1) :'
+expect = "population: oracle ddapc"

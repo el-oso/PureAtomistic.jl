@@ -625,5 +625,14 @@
         QuantumEngine.SCF.spin_contamination(U64, Matrix{Float64}),
         QuantumEngine.SCF.spin_contamination(U64, SubM{Float64}),
         QuantumEngine.SCF.spin_contamination(U32, Matrix{Float32}),
+        # The populations and the dipole moment of a restricted and an unrestricted result.
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Mulliken, R64, Matrix{Float64}, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Mulliken, U64, SubM{Float64}, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Lowdin, R64, Matrix{Float64}, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.Lowdin, R32, Matrix{Float32}, BasisSet{Float32}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.OracleDDAPC, R64, BasisSet{Float64}, Mol),
+        QuantumEngine.SCF.population(QuantumEngine.SCF.OracleDDAPC, U32, BasisSet{Float32}, Mol),
+        QuantumEngine.SCF.dipole_moment(R64, NTuple{3, Matrix{Float64}}, Mol),
+        QuantumEngine.SCF.dipole_moment(U32, NTuple{3, Matrix{Float32}}, Mol),
     )
 end
