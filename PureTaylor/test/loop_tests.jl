@@ -194,28 +194,62 @@ end
 end
 
 # Products whose factors have blocks of exact zeros take other paths in the loop form: the linear
-# factor of `_mul_linear!`, and the segments that `_skip_mask` leaves out. Oracle: the unrolled
-# product, equal (`==`; a zero may differ in its sign); a zero times an infinity still gives the NaN
-# of the unrolled form. Then `compose` of a linear series, whose blocks of zeros are left out.
+# factor of `_mul_linear!`, and the segments that `_skip_mask` leaves out, with the chains formed
+# again where a sum is -0 (`_chain_steps`). Oracle: the unrolled product, bit for bit (`===` on each
+# coefficient, so that the sign of a zero and a NaN count): zeros of either sign, blocks of one sign
+# and of mixed signs, an infinity, and `compose` of a linear series with non-finite coefficients.
 @testitem "loop product with sparse factors equals the unrolled product" setup = [LoopCases] begin
-    using PureTaylor
+    using PureTaylor, Random
     using .LoopCases: P, series
-    for T in (Float64, Float32), (N, K, M) in ((3, 8, 7), (5, 5, 31))
+    same(x, y) = all(i -> x[i] === y[i], eachindex(x, y))
+    N, K, M = 3, 8, 7
+    # A series with the blocks of the degrees in `zeros` set to zeros; signs by `mode`: 1 mixed,
+    # 2 zeros +0 and values positive (and some other coefficients +0), 3 zeros -0 and values
+    # negative, 4 zeros +0 and values of mixed sign.
+    function sparse(::Type{T}, zeros, mode, rng) where {T}
+        idx = P.stored_indices(Val(N), Val(K), Val(M))
+        z() = mode == 1 ? (rand(rng, Bool) ? zero(T) : -zero(T)) : mode == 3 ? -zero(T) : zero(T)
+        v() = mode == 3 ? -T(rand(rng) + 0.1) : mode == 2 ? T(rand(rng) + 0.1) : T(randn(rng))
+        c = ntuple(j -> sum(idx[j]) in zeros ? z() : mode == 2 && rand(rng) < 0.3 ? zero(T) : v(), Val(length(idx)))
+        return Taylor{N, K, M, T, length(idx)}(c)
+    end
+    for T in (Float64, Float32)
+        rng = Xoshiro(7)
         s = sum(ntuple(i -> variable(Val(N), Val(K), Val(i), T(1 + i / 10)), Val(N)))
         d = series(Val(N), Val(K), T, M, 0.4)
-        for (a, b) in ((d, s), (s, d), (s, s), (s * s, d), (d, s - value(s)))
-            for (skip0, D) in ((false, K), (true, K), (true, K - 2))
-                @test P._mul_loop(a, b, skip0, D).c == P._mul_unrolled(a, b, Val(skip0), Val(D)).c
-            end
-        end
         dinf = typeof(d)(ntuple(i -> i == 2 ? T(Inf) : d.c[i], Val(length(d.c))))
-        for (a, b) in ((dinf, s), (s, dinf), (dinf, s * s))
-            x, y = P._mul_loop(a, b, false, K), P._mul_unrolled(a, b, Val(false), Val(K))
-            @test isnan.(x.c) == isnan.(y.c)
-            @test all(i -> isnan(x.c[i]) || x.c[i] == y.c[i], eachindex(x.c))
+        pairs = Any[(d, s), (s, d), (s, s), (s * s, d), (d, s - value(s)), (dinf, s), (s, dinf), (dinf, s * s)]
+        for mode in 1:4, za in ((), (0,), (0, 2, 3), Tuple(2:K), (1,)), zb in ((0,), Tuple(3:K))
+            push!(pairs, (sparse(T, za, mode, rng), sparse(T, zb, rand(rng, 1:4), rng)))
         end
-        dd = ntuple(i -> T(-1)^i * T(7) / (i + 2), Val(K + 1))
-        @test P._compose_loop(s, dd, T(-0.8)).c == P._compose_unrolled(s, dd, T(-0.8)).c
+        for (a, b) in pairs, (skip0, D) in ((false, K), (true, K), (true, K - 2))
+            @test same(P._mul_loop(a, b, skip0, D).c, P._mul_unrolled(a, b, Val(skip0), Val(D)).c)
+        end
+        for dd in (ntuple(i -> T(-1)^i * T(7) / (i + 2), Val(K + 1)), ntuple(i -> i == 4 ? T(Inf) : T(i), Val(K + 1)), ntuple(i -> i == 3 ? T(NaN) : T(i), Val(K + 1)))
+            @test same(P._compose_loop(s, dd, T(-0.8)).c, P._compose_unrolled(s, dd, T(-0.8)).c)
+        end
+        @test same(P._compose_loop(dinf - value(d), ntuple(i -> T(i), Val(K + 1)), T(0.5)).c, P._compose_unrolled(dinf - value(d), ntuple(i -> T(i), Val(K + 1)), T(0.5)).c)
+    end
+end
+
+# A product with a zero value: x (a variable at 0) times a positive y, and that times y again. The
+# zero coefficients have the sign of the unrolled chain (+0), at 56 coefficients (unrolled) and 165
+# (loop form), and `inv` of the product has value +Inf.
+@testitem "products with a zero value keep the sign of the unrolled chain" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P
+    same(x, y) = all(i -> isequal(x[i], y[i]), eachindex(x, y))
+    for K in (5, 8)
+        x = variable(Val(3), Val(K), Val(1), 0.0)
+        s = sum(ntuple(i -> variable(Val(3), Val(K), Val(i), 1.0 + i / 10), Val(3)))
+        y = s * s + 1
+        xy = x * y
+        @test same(xy.c, P._mul_unrolled(x, y, Val(false), Val(K)).c)
+        xyy = xy * y
+        @test same(xyy.c, P._mul_unrolled(xy, y, Val(false), Val(K)).c)
+        @test !signbit(value(xyy))
+        @test value(inv(xyy)) === Inf
+        @test same(inv(xyy).c, P._div_unrolled(one(xyy), xyy).c)
     end
 end
 
@@ -277,5 +311,35 @@ end
             # The same coefficients from the value of `fast_log`, which differs in the value only.
             @test fast_log(a).c[2:end] == log(a).c[2:end]
         end
+    end
+end
+
+# The recurrence of `_log_loop` leaves out the products of a zero block of a with a finite block of
+# u. Oracle: the same recurrence with every product, in the order of the chains, bit for bit
+# (`isequal`), on series with blocks of zeros and an infinity or a NaN.
+@testitem "loop log equals its recurrence with every product" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P
+    function recurrence(a::Taylor{N, K, M, T, L}, y) where {N, K, M, T, L}
+        idx = P.stored_indices(Val(N), Val(K), Val(M))
+        pos = Dict(α => j for (j, α) in enumerate(idx))
+        u, c = zeros(T, L), zeros(T, L)
+        for (j, α) in enumerate(idx)
+            k = sum(α)
+            iszero(k) && continue
+            acc = -zero(T)
+            for (i, β) in enumerate(idx)
+                i > 1 && all(β .<= α) && (acc = P._fma(a.c[i], u[pos[α .- β]], acc))
+            end
+            u[j] = (T(k) * a.c[j] - acc) / y
+            c[j] = u[j] / T(k)
+        end
+        return c
+    end
+    s = sum(ntuple(i -> variable(Val(3), Val(8), Val(i), 1.0 + i / 10), Val(3)))
+    with(a, j, x) = typeof(a)(ntuple(i -> i == j ? x : a.c[i], Val(length(a.c))))
+    for a in (s, with(s, 2, Inf), with(s, 3, NaN), with(s * s, 5, -Inf), with(s, 1, 0.0))
+        c = recurrence(a, value(a))
+        @test all(j -> isequal(log(a).c[j], c[j]), 2:length(c))
     end
 end
