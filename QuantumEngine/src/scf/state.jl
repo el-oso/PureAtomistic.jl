@@ -115,7 +115,10 @@ Throws the `NotImplemented` errors above; an `ArgumentError` for unequal α and 
 restricted reference or a `DensityGuess` with another spin-channel count; a `DimensionMismatch`
 when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
 when a given `H` has an entry that is not finite in `T`; and the errors of
-`lowdin_orthogonalizer!`, the guesses and `fock_builder`.
+`lowdin_orthogonalizer!`, the guesses and `fock_builder`. Among the latter, a `Float32` RI method
+whose auxiliary metric has `eps(Float32) · cond_kept ≥ 1` throws the `ArgumentError` of
+`RIContext`: density fitting in `Float32` has no error bound there (water with
+`def2-universal-jkfit` is such a case; a `Float64` state works).
 """
 function SCFState(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod;
