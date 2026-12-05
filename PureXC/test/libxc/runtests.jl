@@ -77,6 +77,9 @@ const SAMPLE_KNOWN = Dict(
     (:Darwin, :aarch64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
     ),
+    (:Linux, :x86_64) => Dict(
+        ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
+    ),
 )
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
