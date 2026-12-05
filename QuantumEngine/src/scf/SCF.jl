@@ -13,9 +13,9 @@ starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, wit
 `core_guess!`; and the DIIS extrapolation `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` with
-`fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule `mix!` and the
-`Stabilizer` record, the state `SCFState` with its iteration `scf_step!`, the loop `resume_scf` and
-the whole run `run_scf`.
+`fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule and damping `mix!`,
+the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
+with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`.
 """
 module SCF
 
@@ -50,7 +50,7 @@ export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export AbstractFockBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
-export Stabilizer, mix!, SCFState, scf_step!, resume_scf, run_scf
+export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

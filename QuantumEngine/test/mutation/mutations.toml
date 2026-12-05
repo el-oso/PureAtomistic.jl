@@ -552,3 +552,26 @@ file = "src/scf/options.jl"
 find = 'const _DENSITY_FLOOR_C64 = 16'
 replace = 'const _DENSITY_FLOOR_C64 = 4'
 expect = "scf floors"
+
+# Level shift, damping and the stabilizer.
+
+[[mutation]]
+name = "scf-level-shift-projector-half"
+file = "src/scf/stabilize.jl"
+find = 'B[i, j] = (i == j ? one(T) : zero(T)) - B[i, j]'
+replace = 'B[i, j] = (i == j ? one(T) : zero(T)) - B[i, j] / 2'
+expect = "level shift: spectrum"
+
+[[mutation]]
+name = "scf-total-shift-drops-stabilizer"
+file = "src/scf/stabilize.jl"
+find = 'o.level_shift + (oscillating ? T(OSCILLATION_SHIFT) : zero(T)) + s.shift'
+replace = 'o.level_shift + (oscillating ? T(OSCILLATION_SHIFT) : zero(T))'
+expect = "level shift: shifts add"
+
+[[mutation]]
+name = "scf-stabilizer-damping-cap"
+file = "src/scf/stabilize.jl"
+find = 'const STAB_DAMPING_MAX = 0.9'
+replace = 'const STAB_DAMPING_MAX = 0.95'
+expect = "stabilizer: triggers"

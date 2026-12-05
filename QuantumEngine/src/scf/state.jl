@@ -69,9 +69,8 @@ end
 The state of a run of `method` on `mol` in the basis `bs`, ready for its first iteration. In order:
 
 1. The options are checked against what is built: `diis = :ediis` or `:adiis` throws
-   `NotImplemented("04-scf §EDIIS", …)`; an `UnrestrictedReference`, `damping > 0`,
-   `level_shift > 0` or `smearing ≠ :none` throws `NotImplemented("04-scf §Algorithm", …)`. A
-   restricted reference needs equal α and β electron counts (`System.nalpha`, `System.nbeta`).
+   `NotImplemented("04-scf §EDIIS", …)`; an `UnrestrictedReference` or `smearing ≠ :none` throws
+   `NotImplemented("04-scf §Algorithm", …)`. A restricted reference needs equal α and β electron counts (`System.nalpha`, `System.nbeta`).
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a serial `OneElectronWorkspace(bs; boys)`: `S` by
    `overlap!`, `H` as the kinetic matrix plus the nuclear attraction (`kinetic!`,
@@ -147,8 +146,6 @@ function _check_built(ref::AbstractReference, o::SCFOptions)
     o.diis in (:ediis, :adiis) &&
         throw(NotImplemented("04-scf §EDIIS", @msg("diis = :$(o.diis) is not built; use :cdiis or :none")))
     ref isa UnrestrictedReference && throw(NotImplemented("04-scf §Algorithm", "the unrestricted reference is not built"))
-    (o.damping > 0 || o.level_shift > 0) &&
-        throw(NotImplemented("04-scf §Algorithm", "damping and the level shift are not built"))
     o.smearing === :none || throw(NotImplemented("04-scf §Algorithm", @msg("smearing = :$(o.smearing) is not built")))
     return nothing
 end
@@ -236,13 +233,20 @@ One iteration of a restricted run, with `iter = st.iter` (0-based):
 1. `F = fock!` of the input density `P`; the energy terms are those of the builder with
    `one_electron = tr(P, H)` (the lower-triangle trace of the builder), `entropy = st.entropy` and
    `nuclear = Vnn`, and the energy is their [`total`](@ref); `ΔE` is the change from the last
-   iteration (zero at iteration 0). The [`Stabilizer`](@ref) counts the sign flips of ΔE.
+   iteration (zero at iteration 0). The [`Stabilizer`](@ref) counts the sign flips of ΔE, after
+   which the iteration oscillates when `sign_flips ≥ 8` and `|ΔE| > 0.1`; then, with
+   `auto_stabilize`, [`stabilize!`](@ref) runs on the energy.
 2. The DIIS error `FPS − SPF`, formed as `A − Aᵀ` with `A = (F P) S`, and its Frobenius norm.
 3. With `diis = :cdiis` the pair `(F, error)` is pushed, and from iteration `diis_start[1]` on
    `extrapolate!` is tried.
-4. [`mix!`](@ref) forms the mixed Fock matrix in `Fp` by the oracle's schedule; `roothaan!` on it
-   with `X` gives `C` and `ε`; `occupations!` (the entropy term is kept for the next iteration) and
-   `density!` give the output density `Pnew`, and `max|ΔP| = max |Pnew − P|`.
+4. [`mix!`](@ref) forms the mixed Fock matrix in `Fp` by the oracle's schedule, or with the
+   damping `d` when it is positive: `options.damping` until the stabilizer has added damping, then
+   `min(options.damping + stab.damping, 0.9)`. From iteration 1 on, when the level shift
+   `options.level_shift + s_osc + stab.shift` (`s_osc = 0.2` when the iteration oscillates, else 0)
+   is not zero, `Fp` is copied into `Fx` and [`level_shift!`](@ref) shifts the copy with the input
+   density `P`; `Fp` stays unshifted for the next mixing. `roothaan!` on the shifted copy, or on
+   `Fp`, with `X` gives `C` and `ε`; `occupations!` (the entropy term is kept for the next
+   iteration) and `density!` give the output density `Pnew`, and `max|ΔP| = max |Pnew − P|`.
 5. The next input density is `½Pnew + ½P` when `(sign_flips ≥ 2 || iter < 3)` and the DIIS
    extrapolation was not used, otherwise `Pnew`.
 
@@ -262,7 +266,10 @@ function scf_step!(st::SCFState{T, RestrictedReference}) where {T}
     energy = total(comps)
     iter == 0 && (st.floor_inputs = (energy, _frobenius(F), nP, maxP))
     dE = iter > 0 ? energy - st.energy_old : zero(T)
-    _count_sign_flip!(st.stabilizer, iter, dE)
+    stab = st.stabilizer
+    _count_sign_flip!(stab, iter, dE)
+    oscillating = _oscillating(stab, dE)
+    o.auto_stabilize && stabilize!(stab, st.diis, energy, st.energy_old, iter, o)
     commutator = _commutator!(e, F, P, st.S, st.FP, st.FPS)
     attempted, used = false, false
     if o.diis === :cdiis
@@ -272,8 +279,15 @@ function scf_step!(st::SCFState{T, RestrictedReference}) where {T}
             used = extrapolate!(Fx, st.diis[1])
         end
     end
-    mix!(Fp, used ? Fx : F, st.H, iter, attempted, used)
-    roothaan!(C, ε, Fp, st.X, st.ws)
+    mix!(Fp, used ? Fx : F, st.H, iter, attempted, used, _total_damping(o, stab))
+    shift = _total_shift(o, stab, oscillating)
+    if iter > 0 && !iszero(shift)
+        copyto!(Fx, Fp)
+        level_shift!(Fx, st.Shalf, P, shift, st.ws)
+        roothaan!(C, ε, Fx, st.X, st.ws)
+    else
+        roothaan!(C, ε, Fp, st.X, st.ws)
+    end
     st.entropy = occupations!(occ, ε, st.nelec[1], 2, o, st.ws)
     density!(Pn, C, occ, st.ws)
     dP = zero(T)
@@ -281,7 +295,7 @@ function scf_step!(st::SCFState{T, RestrictedReference}) where {T}
         dP = max(dP, abs(Pn[k] - P[k]))
     end
     half = T(0.5)
-    mixP = (st.stabilizer.sign_flips >= 2 || iter < 3) && !used
+    mixP = (stab.sign_flips >= 2 || iter < 3) && !used
     for k in eachindex(P, Pn)
         P[k] = mixP ? half * Pn[k] + half * P[k] : Pn[k]
     end

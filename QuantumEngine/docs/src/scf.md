@@ -175,8 +175,8 @@ builder's worker pool.
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
 allocates every buffer of a run: it checks the options against what is built (`diis = :ediis` or
-`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; an unrestricted reference, damping, a level
-shift and smearing throw `NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
+`:adiis` throws `NotImplemented("04-scf §EDIIS", …)`; an unrestricted reference and smearing throw
+`NotImplemented("04-scf §Algorithm", …)`), copies a given `S` and `H` into
 `Matrix{T}` or computes them, forms `X` and `S^{1/2}` (logging the eigenvalues `lenient` raised),
 takes the guess, builds one [`DIIS`](@ref QuantumEngine.SCF.DIIS) per spin channel and, last, the
 Fock builder, which may open a worker pool. The DIIS subspace is `diis_subspace` as given: the
@@ -191,7 +191,8 @@ from iteration `diis_start` (0-based), the extrapolation, the oracle's mixing sc
 Roothaan solve of the mixed Fock matrix, the occupations, the density and the three criteria. The
 next input density is `½P_new + ½P` while `(sign_flips ≥ 2 || iter < 3)` and the extrapolation was
 not used. The sign flips of ΔE are counted in the [`Stabilizer`](@ref QuantumEngine.SCF.Stabilizer)
-by the oracle's rule.
+by the oracle's rule. Damping, the level shift and the stabilizer change this path as described
+under "Level shift, damping and the stabilizer".
 
 [`resume_scf`](@ref QuantumEngine.SCF.resume_scf)`(st; logger, cancel)` runs the iterations: it
 checks `cancel` before each, logs one line per iteration at `Normal`, evaluates the floors after the
@@ -203,6 +204,58 @@ and density of that Fock matrix, as the oracle returns them. After `max_iteratio
 `SCFNotConverged` with the numbers of the last iteration.
 [`run_scf`](@ref QuantumEngine.SCF.run_scf) builds the state, runs it and closes it, whether the run
 returns or throws.
+
+### Level shift, damping and the stabilizer
+
+These change the iteration path only: the returned orbitals and energies come from the unshifted,
+unmixed Fock matrix of the last input density, so a converged answer does not depend on them
+(measured on water/6-31G at `energy_tol = 1e-10`: 9.9e-14 Ha with `level_shift = 0.3`, 1.4e-14 Ha
+with `damping = 0.5`).
+
+[`level_shift!`](@ref QuantumEngine.SCF.level_shift!)`(F, Shalf, P, shift, ws)` adds
+`shift · X⁻ᵀ(I − Shalf P Shalf)X⁻¹` to `F` in the AO basis, the oracle's form (`utils.rs:320-367`)
+with `X⁻¹ = Shalf`. With the total density of a restricted run (occupation 2) the occupied orbitals
+of `P` move by `−shift` and the virtual ones by `+shift`; with the spin density of one channel of an
+unrestricted run (occupation 1) the occupied ones stay and the virtual ones move by `+shift`, as the
+oracle's RHF and UHF apply it. `scf_step!` applies it from iteration 1 on to a copy of the mixed
+Fock matrix, with the input density, whenever the shift of the iteration is not zero:
+
+    shift = options.level_shift + s_osc + stab.shift
+
+`s_osc = 0.20` Ha when the iteration oscillates (`sign_flips ≥ 8` and `|ΔE| > 0.1`, judged after the
+sign-flip count and before the stabilizer resets it) and 0 otherwise, and `stab.shift` is the
+stabilizer's. The oracle's RHF uses `level_shift` alone when it is positive and the oscillation
+shift only otherwise (`scf_cycle.rs:567-572`), and it has no stabilizer shift; the sum changes the
+path only.
+
+`damping = d > 0` replaces the Fock schedule of [`mix!`](@ref QuantumEngine.SCF.mix!) by
+`(1 − d)F + d F_prev` at every iteration (`F_prev` is `H` at iteration 0); the density mixing rule
+stays. The damping in effect is `options.damping` until the stabilizer has added some, then
+`min(options.damping + stab.damping, 0.9)`, which is the oracle's UHF `current_damping` after the
+same triggers (`uhf.rs:108`, `:281`). The oracle's RHF reads neither `damping` nor its stabilizer's
+damping.
+
+[`stabilize!`](@ref QuantumEngine.SCF.stabilize!) runs in every iteration of a run with
+`auto_stabilize` (the default), after the sign-flip count and before the DIIS push; Restricted and
+Unrestricted share the oracle's UHF stabilizer (`uhf.rs:215-289`):
+
+- It triggers on an energy jump, with DIIS on, from iteration 6 (0-based `iter > 5`) and
+  `|E_old| > 1e-10`, when the relative change `|E − E_old| / |E_old|` exceeds
+  `min(diis_reset_threshold, 0.01)`; or on an oscillation, `sign_flips ≥ 2` from iteration 6.
+- A trigger keeps the newest 4 pairs of every DIIS (both spins under Unrestricted) when
+  `sign_flips > 3`, otherwise the newest 6, and sets `sign_flips` to 0.
+- Each trigger counts one jump (`jumps`, the oracle's `n_jumps`, which counts every trigger, an
+  oscillation included) and raises the damping by 0.15 up to 0.9. An oscillation also counts one
+  oscillation (`oscillations`, the oracle's `n_oscillations`, raised only on a trigger whose
+  oscillation condition holds). The level shift rises by 0.1 Ha up to 2.0 Ha on a trigger when
+  `robust`, after it `jumps > 2` or `oscillations > 0`: the first oscillation trigger and every
+  later trigger raise the shift, and jumps alone raise it from the third.
+
+Differences from the oracle, each changing the path only: the oracle's jump is the signed relative
+change, so only a rise in energy triggers, while QuantumEngine takes its magnitude; the oracle's
+`set_max_vecs` also lowers the DIIS capacity for later pushes, while `reset!` keeps the newest pairs
+and the subspace stays `diis_subspace`; and the stabilizer's shift adds to `level_shift` and is capped
+on its own, while the oracle caps their sum at 2.0.
 
 ### Parity
 
@@ -297,7 +350,9 @@ QuantumEngine.SCF.exact_exchange
 QuantumEngine.SCF.on_iteration!
 Base.close(::QuantumEngine.SCF.HFBuilder)
 QuantumEngine.SCF.Stabilizer
+QuantumEngine.SCF.stabilize!
 QuantumEngine.SCF.mix!
+QuantumEngine.SCF.level_shift!
 QuantumEngine.SCF.SCFState
 QuantumEngine.SCF.scf_step!
 QuantumEngine.SCF.resume_scf
