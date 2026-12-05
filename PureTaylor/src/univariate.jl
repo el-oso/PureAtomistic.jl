@@ -123,8 +123,7 @@ end
     W = _lanes(plan)
     acc = ntuple(_ -> ntuple(_ -> -zero(T), Val(C)), Val(W))
     off = e + v0 - 3
-    acc = iszero(skip) ? _lane_steps(acc, t.c, sc, plan.pairs, q0, q1, off) :
-        _segment_steps(acc, t.c, sc, plan.pairs, off, plan.seg, r, q, 1, e, skip)
+    acc = _chain_steps(acc, t.c, sc, plan.pairs, off, plan.seg, r, q, q0, q1, 1, e, skip, UInt64(0))
     for l in 1:W
         j = Int(plan.out[W * (g - 1) + l])
         for v in 1:C
@@ -168,8 +167,7 @@ function _log_chains!(s, x, y::T, ::Val{N}, ::Val{K}, ::Val{M}, ::Type{T}) where
         if k > 0
             skip = track ? _skip_mask((za, UInt64(0)), (UInt64(0), ~nonfinite), k) : UInt64(0)
             acc = ntuple(_ -> -zero(T), Val(W))
-            acc = iszero(skip) ? _lane_steps(acc, x, U, plan.pairs, q0, q1, 0) :
-                _segment_steps(acc, x, U, plan.pairs, 0, plan.seg, r, q, 1, k, skip)
+            acc = _chain_steps(acc, x, U, plan.pairs, 0, plan.seg, r, q, q0, q1, 1, k, skip, UInt64(0))
             for l in 1:W
                 j = Int(plan.out[W * (g - 1) + l])
                 u = (T(k) * x[j] - acc[l]) / y

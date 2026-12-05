@@ -3,9 +3,10 @@
 # runs a loop over index tables that are computed when the method is generated and returned as
 # constant tuples, so that its compiled code has a fixed size and its stack frame holds the result
 # and a scratch array of O(L) entries. Each loop form performs the same arithmetic in the same order
-# as the unrolled form, except that the product kernels leave out products of a block of exact zeros
-# with a block of finite numbers (`_skip_mask`). The two forms therefore give equal results (`==`),
-# bit for bit when no such block occurs; a zero result may differ in its sign. The coefficient kernels
+# as the unrolled form. The product kernels leave out products of a block of exact zeros with a
+# block of finite numbers (`_skip_mask`) and form again by the full chain each coefficient where
+# that leaves a zero (`_chain_steps`), so the two forms give the same bits; `log` and `log1p` take
+# another algorithm above the threshold (`_log_loop`). The coefficient kernels
 # accumulate with `_fma`, not `muladd`: `muladd` lets LLVM fuse each multiply-add or not, decided at
 # each call site, so the same kernel would round differently inlined, out of line, unrolled and
 # looped.
@@ -25,7 +26,11 @@ _fma(x, y, z) = x * y + z
 # `substitute` to five), compiled and called once in a fresh process at order 8, takes 15.5 s with
 # this value and 25.0 s with 165, for an evaluation 1.4 times faster (79 against 109 µs); measured
 # with a 1-minute load average of 5 to 6 on the 12 cores. Every series of PureXC at orders 0 to 2
-# (at most 21 coefficients) stays unrolled.
+# (at most 21 coefficients) stays unrolled. The loop forms are not free to compile either: the
+# first calls of the product, `exp`, `log`, `inv` and the quotient at 3 variables, order 8 and at 5
+# variables, order 5, in a fresh process, take 1.34 s and allocate 452 MiB (maximum resident set
+# 387 MiB), `exp` 0.30 to 0.36 s of it; loops that run one chain at a time and keep every product
+# compile in 0.89 s and 194 MiB (355 MiB), and run 1.5 to 17 times slower above the threshold.
 const _UNROLL_MAX = 126
 
 # The most coefficients of a series for which the Taylor operations are forced inline (`compose`;
@@ -181,73 +186,75 @@ const _LANES = 4
 # `out[W·(g-1) + l]` is the output position of lane l of group g and `deg[g]` the degree e of its
 # outputs. `seg` holds, group after group, the e + 2 numbers of steps before each segment and in all:
 # with r the position of the group's first number, segment d is steps `seg[r + d] + 1:seg[r + d + 1]`
-# of the group. `gstart[e + 1]` is (g, q, r) for the first group g of degree ≥ e, e = 0, …, K + 1:
-# the positions of its first pair and its first number (g past the last group when there is none).
-# `pairs` holds, group after group, segment after segment and step after step, the
+# of the group. `pairs` holds, group after group, segment after segment and step after step, the
 # pair of each lane, packed as `(i - 1) << S | (k′ - 1)`: with S = 16 when both fields are below 2^16,
 # two lanes to a `_TwoPairs` word, and otherwise with S = 32, one lane to a `UInt64`. k′ is k, or
 # with `rows` the position `_version_rows(Val(N), Val(K), Val(M2))[k] - |α - β| + 1`, from which
 # `_compose_loop` reads the versions of coefficient k.
 @generated function _chain_plan(::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Val{rows} = Val(false)) where {N, K, M1, M2, rows}
-    idx1 = stored_indices(Val(N), Val(K), Val(M1))
-    idx2 = stored_indices(Val(N), Val(K), Val(M2))
-    pos2 = Dict(γ => k for (k, γ) in enumerate(idx2))
-    chains = map(stored_indices(Val(N), Val(K), Val(M1 | M2))) do α
-        ch = [(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]
-        (sum(α), [count(p -> sum(idx1[p[1]]) == d, ch) for d in 0:sum(α)], ch)
-    end
-    classes = Dict{Tuple{Int, Vector{Int}}, Vector{Int}}()
-    order = Tuple{Int, Vector{Int}}[]
-    for (j, (e, lengths, _)) in enumerate(chains)
-        key = (e, lengths)
-        haskey(classes, key) || (classes[key] = Int[]; push!(order, key))
-        push!(classes[key], j)
-    end
-    sort!(order; by = first)
-    # The number of lanes W of least estimated time: the pairs with the repeated lanes, times the
-    # time of a pair relative to 4 lanes, measured on Apple M6 on the 5-variable order-10 product:
-    # 1.75 with one lane (the latency of the chain), 1.25 with two, 1 with four (0.42, 0.29 and 0.24
-    # ns per pair). One variable (a single output of each degree) takes one lane.
-    work(w) = sum(cld(length(classes[key]), w) * w * sum(key[2]) for key in order)
-    W = argmin(w -> work(w) * (w == 1 ? 1.75 : w == 2 ? 1.25 : 1.0), (_LANES, 2, 1))
-    deg2 = [sum(γ) for γ in idx2]
-    second = rows ? cumsum([0; [K - g + 1 for g in deg2]])[1:(end - 1)] .- deg2 .+ 1 : collect(eachindex(idx2))
-    U, S = max(length(idx1), maximum(second)) <= 1 << 16 ? (UInt32, 16) : (UInt64, 32)
-    out, deg, seg, pairs = Int[], Int[], Int[], U[]
-    gstart = Tuple{Int, Int, Int}[]
-    for (e, lengths) in order
-        js = classes[(e, lengths)]
-        starts = cumsum([0; lengths])
-        while length(gstart) <= e
-            push!(gstart, (length(deg) + 1, length(pairs) + 1, length(seg) + 1))
+    # The tables for the multi-indices `idx1` and `idx2` of the two factors and `idx` of the union
+    # mask, as vectors (pairs as UInt64, with the shift S), and whether the positions are within the
+    # factors and the pairs are those of the groups' steps. The multi-indices are vectors rather
+    # than tuples, so that this code compiles once for every number of variables (see the plans
+    # generated in `PureTaylor.jl`).
+    function tables(idx1::Vector{Vector{Int}}, idx2::Vector{Vector{Int}}, idx::Vector{Vector{Int}}, K::Int, rows::Bool)
+        pos2 = Dict(γ => k for (k, γ) in enumerate(idx2))
+        chains = map(idx) do α
+            ch = Tuple{Int, Int}[(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]
+            (sum(α), [count(p -> sum(idx1[p[1]]) == d, ch) for d in 0:sum(α)], ch)
         end
-        for g in 1:cld(length(js), W)
-            lanes = [js[min(W * (g - 1) + l, length(js))] for l in 1:W]
-            append!(out, lanes)
-            push!(deg, e)
-            append!(seg, starts)
-            for (d, n) in enumerate(lengths), t in 1:n, l in 1:W
-                i, k = chains[lanes[l]][3][starts[d] + t]
-                push!(pairs, U(i - 1) << S | U(second[k] - 1))
+        classes = Dict{Tuple{Int, Vector{Int}}, Vector{Int}}()
+        order = Tuple{Int, Vector{Int}}[]
+        for (j, (e, lengths, _)) in enumerate(chains)
+            key = (e, lengths)
+            haskey(classes, key) || (classes[key] = Int[]; push!(order, key))
+            push!(classes[key], j)
+        end
+        sort!(order; by = first)
+        # The number of lanes W of least estimated time: the pairs with the repeated lanes, times the
+        # time of a pair relative to 4 lanes, measured on Apple M6 on the 5-variable order-10 product:
+        # 1.75 with one lane (the latency of the chain), 1.25 with two, 1 with four (0.42, 0.29 and 0.24
+        # ns per pair). One variable (a single output of each degree) takes one lane.
+        work(w) = sum(cld(length(classes[key]), w) * w * sum(key[2]) for key in order)
+        W = argmin(w -> work(w) * (w == 1 ? 1.75 : w == 2 ? 1.25 : 1.0), (_LANES, 2, 1))
+        deg2 = [sum(γ) for γ in idx2]
+        second = rows ? cumsum([0; [K - g + 1 for g in deg2]])[1:(end - 1)] .- deg2 .+ 1 : collect(eachindex(idx2))
+        S = max(length(idx1), maximum(second)) <= 1 << 16 ? 16 : 32
+        out, deg, seg, pairs = Int[], Int[], Int[], UInt64[]
+        for (e, lengths) in order
+            js = classes[(e, lengths)]
+            starts = cumsum([0; lengths])
+            for g in 1:cld(length(js), W)
+                lanes = [js[min(W * (g - 1) + l, length(js))] for l in 1:W]
+                append!(out, lanes)
+                push!(deg, e)
+                append!(seg, starts)
+                for (d, n) in enumerate(lengths), t in 1:n, l in 1:W
+                    i, k = chains[lanes[l]][3][starts[d] + t]
+                    push!(pairs, UInt64(i - 1) << S | UInt64(second[k] - 1))
+                end
             end
         end
+        # The kernels read these positions without bounds checks (see `_lane_step`): with `rows`, the
+        # reads are at k′ + V for versions V ≤ K - 1. A kernel walks the groups in order, advancing its
+        # pair position by W times each group's number of steps, so that the pairs it reads are within
+        # `pairs` when the steps of all groups add up to the length of `pairs`.
+        limit = rows ? sum(K - g + 1 for g in deg2) - K + 1 : length(idx2)
+        total = sum(seg[sum(deg[1:g]) + 2g] for g in eachindex(deg); init = 0)
+        mask = (UInt64(1) << S) - UInt64(1)
+        consistent = all(p -> p >> S < length(idx1) && p & mask < limit, pairs) && length(pairs) == W * total
+        return (; out, deg, seg, pairs, lanes = W, shift = S, consistent)
     end
-    while length(gstart) <= K + 1
-        push!(gstart, (length(deg) + 1, length(pairs) + 1, length(seg) + 1))
-    end
-    # The kernels read these positions without bounds checks (see `_lane_step`): with `rows`, the
-    # reads are at k′ + V for versions V ≤ K - 1.
-    limit = rows ? sum(K - g + 1 for g in deg2) - K + 1 : length(idx2)
-    total = sum(seg[sum(deg[1:g]) + 2g] for g in eachindex(deg); init = 0)
-    all(p -> p >> S < length(idx1) && p & (U(1) << S - U(1)) < limit, pairs) && length(pairs) == W * total ||
-        error("PureTaylor: inconsistent chain plan for N = $N, K = $K, masks $M1 and $M2")
+    vec(M) = Vector{Int}[collect(α) for α in stored_indices(Val(N), Val(K), Val(M))]
+    t = tables(vec(M1), vec(M2), vec(M1 | M2), K, rows)
+    t.consistent || error("PureTaylor: inconsistent chain plan for N = $N, K = $K, masks $M1 and $M2")
+    W, pairs = t.lanes, t.pairs
     # One 64-bit load reads the pairs of two lanes.
-    packed = U === UInt32 && iseven(W) ? Tuple(_TwoPairs(UInt64(pairs[j]) | UInt64(pairs[j + 1]) << 32) for j in 1:2:length(pairs)) : Tuple(pairs)
-    return (;
-        out = _int32_tuple(out), deg = _int32_tuple(deg), seg = _int32_tuple(seg), pairs = packed,
-        gstart = Tuple(Int32.(g) for g in gstart), lanes = Val(W),
-    )
+    packed = t.shift == 32 ? Tuple(pairs) : iseven(W) ? Tuple(_TwoPairs(pairs[j] | pairs[j + 1] << 32) for j in 1:2:length(pairs)) :
+        Tuple(UInt32.(pairs))
+    return (; out = _int32_tuple(t.out), deg = _int32_tuple(t.deg), seg = _int32_tuple(t.seg), pairs = packed, lanes = Val(W))
 end
+
 
 # The number of lanes of a plan of `_chain_plan`, as a constant of the compiled code.
 _lanes(plan) = _lanes(plan.lanes)
@@ -288,13 +295,15 @@ Base.@propagate_inbounds _entry(s, i::Int) = _load(s, i)
 # accumulator of a lane is a C-tuple (the versions of `_compose_loop`), with entries `k + off + v`,
 # v = 1, …, C, into its entries v.
 #
-# The reads are not bounds-checked (outside `--check-bounds=yes`): the positions are those of
-# `_chain_plan`, which checks them against the sizes of both inputs when it is generated, and its
-# callers keep q within the pairs of the segments they walk. The check costs a compare and a branch
-# per read: measured on Apple M6 with `--check-bounds=yes`, at 5 variables, order 10, the product of
-# two dense series takes 1.35 to 1.4 times as long, `exp` 1.7 to 1.85 times and `log` 1.5 to 1.6
-# times (two runs each). The positions of every table are tested by the item "loop tables hold
-# positions within their series" (test/loop_tests.jl). Written out lane by lane, without a
+# The reads are not bounds-checked (outside `--check-bounds=yes`). The positions in `pairs` are
+# checked against the sizes of both inputs when `_chain_plan` is generated; the range of q is not
+# checked there per read but follows from the tables: the callers walk the groups in order and
+# advance q by the group's steps, whose sum over the groups the generation checks against the length
+# of `pairs`. The item "loop tables hold positions within their series" (test/loop_tests.jl) tests
+# both. Measured on Apple M6 with these annotations removed and everything else equal (median of 3
+# interleaved rounds): at 5 variables, order 10, the product of two dense series takes 1.48 times
+# as long, `exp` 1.82 times and `log` 1.61 times; PureXC's `xc_derivatives` of polarized pbe_c
+# takes 1.04, 1.00, 1.10, 1.10 and 1.12 times as long at orders 6 to 10. Written out lane by lane, without a
 # closure: a closure over the coefficient tuples and `pairs` that the compiler does not inline
 # copies them at every step.
 @generated function _lane_step(acc::NTuple{W}, x, y, pairs, q::Int, off::Int) where {W}
@@ -336,6 +345,68 @@ end
         keep &= ~((UInt64(1) << d2) - UInt64(1))
     end
     return acc
+end
+
+# The chains of a group from pair `q0` to before pair `q1` (segments `d0:e`, segment d0 first at
+# `q0`), without the segments whose bit is set in `skip` (`_skip_mask`), with the sums of the full
+# chains, bit for bit. A left-out product is a zero (a zero times a finite number), and a chain
+# started from -0 has the value of the full chain at every step except in the sign of a zero. At a
+# zero sum the full chain's sign is -0 only where the sum without the left-out products is -0 and
+# the left-out products after the last step that made the sum a zero are -0 too. So where a lane's
+# sum is -0: if a left-out segment past every kept one has products and its products are all +0
+# (bit set in `plus`, `_plus_mask`), the sum is +0; otherwise the chains run again with every
+# product.
+@inline function _chain_steps(acc0, x, y, pairs, off::Int, seg, r::Int, q::Int, q0::Int, q1::Int, d0::Int, e::Int, skip::UInt64, plus::UInt64)
+    # One call of `_lane_steps` for the chains without a left-out segment and for the chains run
+    # again: each call is a copy of the loop in the compiled kernel.
+    if !iszero(skip)
+        acc = _segment_steps(acc0, x, y, pairs, off, seg, r, q, d0, e, skip)
+        _has_negative_zero(acc) || return acc
+        _plus_last(skip, plus, seg, r, d0, e) && return _positive_zeros(acc)
+    end
+    return _lane_steps(acc0, x, y, pairs, q0, q1, off)
+end
+
+# Whether a segment of `d0:e` past the last segment not in `skip` is in `skip` and in `plus` and has
+# products (the numbers of a group start at `seg[r]`).
+@inline function _plus_last(skip::UInt64, plus::UInt64, seg, r::Int, d0::Int, e::Int)
+    range = ((UInt64(2) << e) - UInt64(1)) & ~((UInt64(1) << d0) - UInt64(1))
+    keep = ~skip & range
+    above = iszero(keep) ? range : range & ~((UInt64(2) << (63 - leading_zeros(keep))) - UInt64(1))
+    late = plus & skip & above
+    while !iszero(late)
+        d = trailing_zeros(late)
+        seg[r + d + 1] > seg[r + d] && return true
+        late &= late - UInt64(1)
+    end
+    return false
+end
+
+# The lane tuple with each -0 replaced by +0.
+_positive_zeros(acc::Tuple) = map(_positive_zeros, acc)
+_positive_zeros(x) = iszero(x) ? zero(x) : x
+
+# Whether any entry of a lane tuple (of numbers, or of C-tuples of versions) is -0.
+_has_negative_zero(acc::Tuple) = any(_has_negative_zero, acc)
+_has_negative_zero(x) = iszero(x) && signbit(x)
+
+# Whether any of the entries 1:n of a scratch array is -0.
+function _has_negative_zero_entry(s, n::Int)
+    found = false
+    for j in 1:n
+        found |= _has_negative_zero(_load(s, j))
+    end
+    return found
+end
+
+# The segments of a chain of degree e ≤ 63 whose products all have the sign bit clear, from the sign
+# bits (`_sign_bits`) `sa` and `sb` of the two factors: bit d is set when the coefficients of
+# degree d of the first factor and of degree e - d of the second all have the sign bit clear, or
+# all have it set.
+@inline function _plus_mask(sa, sb, e::Int)
+    s = UInt(63 - e) & 0x3f
+    m = (sa[1] & (bitreverse(sb[1]) >>> s)) | (sa[2] & (bitreverse(sb[2]) >>> s))
+    return m & ((UInt64(2) << (UInt(e) & 0x3f)) - UInt64(1))
 end
 
 # Whether coefficient type T has the `iszero` and `isfinite` that `_block_flags` reads.
