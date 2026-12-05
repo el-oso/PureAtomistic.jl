@@ -6,7 +6,9 @@ one. Each has a "Source" line naming the measurement, test or check behind it.
 
 A speed-up on this page is a reference time divided by the PureTaylor time, so a number above 1
 means PureTaylor is faster. The two timings of reasons 4 and 6 come from the committed record
-`PureTaylor/bench/results/ab_speed_mac.json`, written by `PureTaylor/bench/ab_speed.jl`. The checks
+`PureTaylor/bench/results/ab_speed_mac.json`, written by `PureTaylor/bench/ab_speed.jl`; those of
+reason 7 from the records `PureTaylor/bench/results/loop_speed_*.json`, written by
+`PureTaylor/bench/loop_speed.jl`. The checks
 marked "run for this page" are inspections of types and compiled code, not timings; they were
 made with Julia 1.13.4 on an Apple M6, and the code is shown so that they can be repeated.
 
@@ -59,11 +61,11 @@ Source: `@code_llvm` of `*` for two `Taylor{2, 2, 3, Float64, 6}`, run for this 
 `fast_exp` and `fast_log` on that type, and of `*` for 21 coefficients, also shows no branch and
 no such call.
 
-The loop form used above 126 coefficients is slower than unrolled code at the same size: the
-unrolled product is 6 to 9 times faster than the loop product at every size measured from 28 to
-462 coefficients.
+The loop form used above 126 coefficients (reason 7) is slower than unrolled code at the same
+size: the unrolled product is 5.6 times faster than the loop product at 126 coefficients and 3.8
+times at 252, the unrolled quotient 4.6 and 3.6 times.
 
-Source: the measurement recorded in `src/loops.jl` at `_UNROLL_MAX` (Apple M-series, Julia 1.13).
+Source: the measurement recorded in `src/loops.jl` at `_UNROLL_MAX` (Apple M6, Julia 1.13).
 The limit of 126 exists for compile time, not run time: the same record gives 0.15 to 0.19 s to
 compile one unrolled product of 126 coefficients and 0.48 s at 165.
 
@@ -82,7 +84,8 @@ Number of multiplications in one product at order 2, counted from the package's 
 
 At order 4 in 5 variables the two rows are 15 and 1001.
 
-Source: the lengths of the pair lists of `PureTaylor._mul_table`, run for this page.
+Source: the multiplications in the expression that `PureTaylor._mul_unrolled_body` generates
+for each product, run for this page.
 
 Timed for 5 variables at order 2: the product `x * y` of two seeds takes 6 coefficients and 6
 multiplications with masks; the same two values converted to the full 21-coefficient type take
@@ -171,6 +174,82 @@ is the loop with `kern_base`. That the results of the two loops agree to a relat
 The `fast_*` functions pay for this with unchecked domains and a slightly larger rounding error
 than Base's functions; see [Fast functions](fast.md).
 
+## 7. Above 126 coefficients, the loops are built for the processor
+
+A series of more than 126 coefficients (5 variables from order 5, 3 variables from order 8) uses
+the loop form. Each output coefficient of a product, a quotient, `compose` or `substitute` is
+still the multiply-add chain of the unrolled form, in the same order, so both forms round alike.
+What the loops change is how the chains are fed:
+
+- **Up to four chains at once.** The outputs with the same pattern of index pairs are grouped up
+  to four to a group, and a loop step advances all the chains of a group, so that each
+  multiply-add does not wait for the one before it in its own chain. On the order-10 product in 5
+  variables the time per multiply-add is 0.42 ns with one chain at a time, 0.29 ns with two and
+  0.24 ns with four. Where few outputs share a pattern (one variable, or two), a group of four
+  would mostly repeat its last output, and the table takes two chains or one, whichever is
+  estimated fastest.
+- **Compact tables, no bounds checks inside.** The index pairs of two chains share one 64-bit
+  word, and the positions are checked against the sizes of the series once, when the table is
+  generated. Measured with the checks forced on (`--check-bounds=yes`), the order-10 product in 5
+  variables takes 1.35 to 1.4 times as long, `exp` 1.7 to 1.85 times and `log` 1.5 to 1.6 times.
+- **Blocks of zeros are skipped.** A block of coefficients of one degree that are all exact zeros,
+  times a block of finite numbers, can only add zeros; those products are left out. A factor whose
+  coefficients are zero from degree 2 on (a sum of variables) takes a path of a few
+  multiply-adds per coefficient.
+- **`exp` and the other functions run their Horner steps together.** A coefficient of degree e of
+  one Horner step depends only on lower degrees of the step before, so the steps run degree by
+  degree, and one pass over the pairs feeds up to four steps.
+- **`log` and `log1p` solve a recurrence** instead: with b the argument (`log1p`: 1 + the
+  argument) and L the result, b·L′ = b′, which with Euler's operator gives each coefficient of L
+  from those of lower degree in about one product's worth of multiply-adds, against about 1.9
+  products for the Horner steps at order 10. It is also more accurate: on the series of the fma
+  reference test (3 variables, order 8), the largest error against a 2048-bit evaluation is 60 to
+  170 times smaller than that of the Horner steps, in `Float32`, `Float64` and `BigFloat`.
+- **`substitute`** runs each step with code compiled for its masks, and a product over disjoint
+  sets of variables whose only use is the next term is folded into that term.
+
+Speed-up against TaylorSeries.jl 0.23.5 (median of 7 rounds; lowest and highest in brackets),
+with the operands of the comparison: s = Σᵢ xᵢ (a linear series in all variables) and
+d = exp(s/10)·s (all coefficients nonzero). `mul` is d·s and `mul_dense` d·d.
+
+| N | K | coefficients | `mul` | `mul_dense` | `exp` | `log` | `inv` | `d/(d + 1)` | `d + s` |
+|--:|--:|--:|:--|:--|:--|:--|:--|:--|:--|
+| 3 | 8 | 165 | 1.81 [1.63–1.86] | 1.37 [1.34–1.61] | 0.92 [0.86–1.06] | 1.45 [1.41–1.47] | 1.81 [1.74–2.27] | 1.82 [1.80–1.95] | 2.67 [2.27–2.98] |
+| 3 | 9 | 220 | 1.79 [1.50–1.86] | 1.35 [1.32–1.40] | 0.92 [0.87–0.94] | 1.42 [1.06–1.47] | 1.65 [1.61–1.70] | 1.65 [1.64–1.79] | 2.53 [2.09–3.01] |
+| 3 | 10 | 286 | 1.72 [1.47–2.06] | 1.32 [1.30–1.57] | 0.89 [0.85–0.93] | 1.44 [1.39–1.50] | 1.57 [1.53–1.63] | 1.63 [1.56–1.66] | 2.11 [1.90–2.14] |
+| 5 | 5 | 252 | 1.37 [1.30–1.53] | 1.41 [1.13–1.45] | 0.94 [0.89–1.18] | 1.35 [1.08–1.77] | 1.92 [1.37–2.03] | 1.97 [1.38–2.17] | 1.95 [1.80–2.16] |
+| 5 | 6 | 462 | 1.31 [1.16–1.60] | 1.53 [1.42–1.57] | 1.03 [0.97–1.07] | 1.50 [1.37–1.61] | 1.87 [1.79–2.32] | 1.88 [1.81–1.93] | 1.45 [1.27–1.55] |
+| 5 | 7 | 792 | 1.35 [1.24–1.60] | 1.52 [1.49–1.85] | 1.09 [1.02–1.21] | 1.45 [1.05–1.70] | 1.72 [1.70–1.78] | 1.79 [1.51–2.32] | 1.38 [1.33–1.68] |
+| 5 | 8 | 1287 | 1.29 [1.24–1.39] | 1.49 [1.38–1.53] | 1.12 [1.07–1.20] | 1.48 [1.41–1.79] | 1.62 [1.59–1.89] | 1.64 [1.20–2.04] | 1.61 [1.41–1.63] |
+| 5 | 9 | 2002 | 1.27 [0.90–1.46] | 1.46 [1.12–1.72] | 1.21 [0.85–1.32] | 1.54 [1.18–1.81] | 1.57 [1.17–1.82] | 1.56 [1.51–1.77] | 1.23 [1.08–1.36] |
+| 5 | 10 | 3003 | 1.19 [1.08–1.24] | 1.53 [1.43–1.78] | 1.22 [1.15–1.33] | 1.61 [1.53–1.97] | 1.55 [1.49–2.03] | 1.58 [1.53–2.00] | 1.24 [1.14–1.79] |
+
+The coefficients agree with TaylorSeries to a relative difference of at most 8.0e-15 (in `exp` at
+5 variables, order 10).
+
+TaylorSeries' `exp` is faster at 3 variables and at 5 variables, order 5, because it does less
+arithmetic: it solves a recurrence that costs about one product, while PureTaylor's `exp` takes
+the Horner steps, about 1.9 products at order 10. PureTaylor's multiply-adds are faster, which wins
+from order 6 in 5 variables. The recurrences for `exp` that were tried, with weights rounded or
+exact, are less accurate than the Horner steps at some of the points tested (up to 1.7 times the
+error in `Float32`), and `exp` keeps the Horner steps.
+
+Against the previous commit (1fedce5), the same operations above 126 coefficients are 1.5 to 16.9
+times faster: at 5 variables, order 10, `mul` 16.9, `mul_dense` 2.6, `exp` 6.9, `log` 8.9, `inv`
+2.9, the quotient 3.0 and the sum 4.8 times. Every coefficient except those of `log` is unchanged:
+the largest relative difference from the previous commit is 0, and 8.4e-14 in `log` at 5
+variables, order 10. At or below 126 coefficients, where the code did not change, the medians are
+0.96 to 1.04; in two repeat runs of those cells alone (7 rounds each) every median is 0.98 to
+1.01, the two cells below 0.98 in the record (the quotient, 0.96, and `exp`, 0.97, at 3
+variables, order 6) at 1.00 in both.
+
+Source: `PureTaylor/bench/results/loop_speed_mac.json` (Apple M6, Julia 1.13.4, Chairmarks
+1.3.1, PureTaylor at commit 5f9489a against 1fedce5 and TaylorSeries 0.23.5, one thread; each arm
+in its own process, the arm order rotating from round to round; the 1-minute load average was 4.2
+to 5.4 on the 12 cores). The times per multiply-add are the measurement recorded in
+`src/loops.jl` at `_chain_plan`, those of the bounds checks the one at `_lane_step`; the accuracy
+of `log` is recorded in the commit that introduced the recurrence.
+
 ## What the reasons add up to
 
 PureXC, the package of exchange-correlation functionals in this repository, computes all its
@@ -186,6 +265,18 @@ Source: the page "Accuracy and speed" of the
 [PureXC documentation](https://el-oso.github.io/PureAtomistic.jl/PureXC/), from the
 records `PureXC/bench/results/libxc_speed_linux.json` and `libxc_speed_mac_532a2e4.json`.
 
+Those comparisons stop at order 2. At higher orders PureXC's series pass 126 coefficients, and
+reason 7 applies: one call of `xc_derivatives` at one polarized point is, against PureTaylor at
+the previous commit (1fedce5), 2.8 to 4.5 times faster for `pbe` and `pbe_c` and 1.15 to 1.5
+times for `lyp_c` at orders 5 to 10 (`pbe_c` at order 10: 301 µs against 1.36 ms). The outputs
+are the same bits, except at orders 8 to 10 of `pbe` and `pbe_c`, where a `log` of more than 126
+coefficients is taken by the recurrence: there they differ by at most 6.4e-14 relative. At orders
+0 to 4 the code is the same, and the medians are 0.99 to 1.02.
+
+Source: `PureTaylor/bench/results/loop_speed_xc_mac.json` (`PureTaylor/bench/loop_speed.jl` with
+`PURETAYLOR_LOOP_MODE=xc`; Apple M6, Julia 1.13.4, 7 rounds, PureTaylor at commit 5f9489a against
+1fedce5, ρ = (0.31, 0.17), σ = (0.052, 0.018, 0.031); load average 2.7 to 4.7).
+
 ## What costs time
 
 - **Compilation.** Every combination of `N`, `K`, masks and coefficient type gets its own
@@ -193,5 +284,7 @@ records `PureXC/bench/results/libxc_speed_linux.json` and `libxc_speed_mac_532a2
   of coefficients; the limits of 21 and 126 keep them bounded.
 - **High orders in many variables.** A full product costs ``\binom{2n + K}{K}`` multiplications.
   Masks remove the pairs that are known to be zero, not the ones that are needed.
-- **Series above 126 coefficients** use the loop form, which the record above puts at 6 to 9
-  times slower per product than unrolled code.
+- **Series above 126 coefficients** use the loop form, which reads its index pairs from tables:
+  the measurement under reason 3 puts it at 3.8 times slower per product than unrolled code at
+  252 coefficients. Its `exp` is 0.89 to 0.94 times the speed of TaylorSeries' at 3 variables,
+  orders 8 to 10, and at 5 variables, order 5 (reason 7).
