@@ -25,171 +25,171 @@ circle:hover,path.m1:hover,path.m2:hover{stroke:var(--ink);stroke-width:2}
 <line class="g" x1="56" x2="964" y1="36.0" y2="36.0"/><text x="48" y="40.0" text-anchor="end">128×</text>
 <text x="62" y="272.83221263010125">1× = same speed</text>
 <text class="fn" x="97.27272727272728" y="306" text-anchor="middle">lda_x</text>
-<line class="b1" x1="85.71636363636364" x2="85.71636363636364" y1="44.586631639706596" y2="123.47329365706331"/>
-<circle class="m1" cx="85.71636363636364" cy="107.0844741600994" r="4.5"><title>x86: lda_x, restricted, Float64, order 0: 30.9×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="123.47329365706331" r="4.5"><title>x86: lda_x, restricted, Float64, order 1: 22.3×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="103.09803404976068" r="4.5"><title>x86: lda_x, restricted, Float64, order 2: 33.5×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="59.77595970185518" r="4.5"><title>x86: lda_x, restricted, Float32, order 0: 79.6×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="78.73554282710502" r="4.5"><title>x86: lda_x, restricted, Float32, order 1: 54.5×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="57.819348774323544" r="4.5"><title>x86: lda_x, restricted, Float32, order 2: 82.8×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="108.42211541055474" r="4.5"><title>x86: lda_x, polarized, Float64, order 0: 30.1×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="94.29639507121072" r="4.5"><title>x86: lda_x, polarized, Float64, order 1: 39.9×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="88.42929433610985" r="4.5"><title>x86: lda_x, polarized, Float64, order 2: 44.9×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="63.41013304160919" r="4.5"><title>x86: lda_x, polarized, Float32, order 0: 74.0×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="46.96922766370382" r="4.5"><title>x86: lda_x, polarized, Float32, order 1: 102.8×</title></circle>
-<circle class="m1" cx="85.71636363636364" cy="44.586631639706596" r="4.5"><title>x86: lda_x, polarized, Float32, order 2: 107.8×</title></circle>
-<line class="med" x1="77.71636363636364" x2="93.71636363636364" y1="88.42929433610985" y2="88.42929433610985"><title>x86: lda_x, median of the 12 cells 44.9×</title></line>
+<line class="b1" x1="85.71636363636364" x2="85.71636363636364" y1="43.496124573748475" y2="122.87782261443921"/>
+<circle class="m1" cx="85.71636363636364" cy="106.76544667153857" r="4.5"><title>x86: lda_x, restricted, Float64, order 0: 31.1×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="122.87782261443921" r="4.5"><title>x86: lda_x, restricted, Float64, order 1: 22.6×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="102.56471088980311" r="4.5"><title>x86: lda_x, restricted, Float64, order 2: 33.9×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="59.518839051722" r="4.5"><title>x86: lda_x, restricted, Float32, order 0: 80.0×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="78.49673282921124" r="4.5"><title>x86: lda_x, restricted, Float32, order 1: 54.8×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="57.60835175167924" r="4.5"><title>x86: lda_x, restricted, Float32, order 2: 83.1×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="108.89138606225063" r="4.5"><title>x86: lda_x, polarized, Float64, order 0: 29.8×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="94.74812469189999" r="4.5"><title>x86: lda_x, polarized, Float64, order 1: 39.6×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="88.08381824633545" r="4.5"><title>x86: lda_x, polarized, Float64, order 2: 45.2×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="63.04988723357447" r="4.5"><title>x86: lda_x, polarized, Float32, order 0: 74.6×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="47.12339858638769" r="4.5"><title>x86: lda_x, polarized, Float32, order 1: 102.5×</title></circle>
+<circle class="m1" cx="85.71636363636364" cy="43.496124573748475" r="4.5"><title>x86: lda_x, polarized, Float32, order 2: 110.2×</title></circle>
+<line class="med" x1="77.71636363636364" x2="93.71636363636364" y1="88.08381824633545" y2="88.08381824633545"><title>x86: lda_x, median of the 12 cells 45.2×</title></line>
 <text class="fn" x="179.81818181818184" y="306" text-anchor="middle">lda_c_pw</text>
-<line class="b1" x1="168.2618181818182" x2="168.2618181818182" y1="108.45812988788812" y2="170.73707451419492"/>
-<circle class="m1" cx="168.2618181818182" cy="155.13336905560985" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 0: 11.8×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="170.73707451419492" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 1: 8.67×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="113.81823344263184" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 2: 27.0×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="108.45812988788812" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 0: 30.1×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="124.97238155834351" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 1: 21.6×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="113.17291054368233" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 2: 27.4×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="151.60377926142172" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 0: 12.7×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="160.47945159724105" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 1: 10.6×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="119.0792374529718" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 2: 24.3×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="111.62183313078876" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 0: 28.2×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="117.59624554523306" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 1: 25.1×</title></circle>
-<circle class="m1" cx="168.2618181818182" cy="119.37843487022636" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 2: 24.2×</title></circle>
-<line class="med" x1="160.2618181818182" x2="176.2618181818182" y1="119.37843487022636" y2="119.37843487022636"><title>x86: lda_c_pw, median of the 12 cells 24.2×</title></line>
+<line class="b1" x1="168.2618181818182" x2="168.2618181818182" y1="108.23651643172032" y2="170.73251765070924"/>
+<circle class="m1" cx="168.2618181818182" cy="155.24056123211466" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 0: 11.8×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="170.73251765070924" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 1: 8.67×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="113.63323990970902" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 2: 27.1×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="108.23651643172032" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 0: 30.2×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="125.02047658485169" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 1: 21.6×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="113.27129638126893" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 2: 27.3×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="151.6003452269793" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 0: 12.7×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="160.388972422768" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 1: 10.7×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="118.97697153121345" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 2: 24.4×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="111.16101358136424" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 0: 28.5×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="117.36985529507277" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 1: 25.2×</title></circle>
+<circle class="m1" cx="168.2618181818182" cy="119.25528710779889" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 2: 24.3×</title></circle>
+<line class="med" x1="160.2618181818182" x2="176.2618181818182" y1="119.25528710779889" y2="119.25528710779889"><title>x86: lda_c_pw, median of the 12 cells 24.3×</title></line>
 <text class="fn" x="262.3636363636364" y="306" text-anchor="middle">lda_c_pw_mod</text>
-<line class="b1" x1="250.80727272727273" x2="250.80727272727273" y1="108.26259491980288" y2="170.54754710520203"/>
-<circle class="m1" cx="250.80727272727273" cy="155.31118559925306" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 0: 11.8×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="170.54754710520203" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 1: 8.70×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="113.79767124140021" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 2: 27.0×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="108.26259491980288" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 0: 30.2×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="125.06982162370119" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 1: 21.6×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="113.38961092005168" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 2: 27.3×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="151.93387054828116" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 0: 12.6×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="161.02224422540365" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 1: 10.5×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="118.99402491246599" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 2: 24.4×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="111.3702127410632" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 0: 28.4×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="117.47596755506675" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 1: 25.1×</title></circle>
-<circle class="m1" cx="250.80727272727273" cy="119.33299883077167" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 2: 24.2×</title></circle>
-<line class="med" x1="242.80727272727273" x2="258.80727272727273" y1="119.33299883077167" y2="119.33299883077167"><title>x86: lda_c_pw_mod, median of the 12 cells 24.2×</title></line>
+<line class="b1" x1="250.80727272727273" x2="250.80727272727273" y1="108.13877176442998" y2="170.23497259756584"/>
+<circle class="m1" cx="250.80727272727273" cy="155.13614496695288" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 0: 11.8×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="170.23497259756584" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 1: 8.76×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="113.38337094249121" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 2: 27.3×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="108.13877176442998" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 0: 30.3×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="125.04867221746876" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 1: 21.6×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="113.12927089736017" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 2: 27.4×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="151.51827252555316" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 0: 12.7×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="160.25151748317018" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 1: 10.7×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="119.1078238343536" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 2: 24.3×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="111.18894394848293" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 0: 28.5×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="117.39425004237475" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 1: 25.2×</title></circle>
+<circle class="m1" cx="250.80727272727273" cy="119.33349120690897" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 2: 24.2×</title></circle>
+<line class="med" x1="242.80727272727273" x2="258.80727272727273" y1="119.33349120690897" y2="119.33349120690897"><title>x86: lda_c_pw_mod, median of the 12 cells 24.2×</title></line>
 <text class="fn" x="344.9090909090909" y="306" text-anchor="middle">lda_c_vwn</text>
-<line class="b1" x1="333.35272727272724" x2="333.35272727272724" y1="81.51118960606512" y2="199.7791371149409"/>
-<circle class="m1" cx="333.35272727272724" cy="193.97825481019234" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 0: 5.45×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="199.7791371149409" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 1: 4.85×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="164.8982725654617" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 2: 9.74×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="147.64425863842283" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 0: 13.8×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="151.62133988060972" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 1: 12.7×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="118.1232875923326" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 2: 24.8×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="180.02910593684229" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 0: 7.20×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="137.51233765571666" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 1: 16.8×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="126.70063145732092" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 2: 20.9×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="136.95393089089464" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 0: 17.0×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="90.86334815889967" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 1: 42.8×</title></circle>
-<circle class="m1" cx="333.35272727272724" cy="81.51118960606512" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 2: 51.6×</title></circle>
-<line class="med" x1="325.35272727272724" x2="341.35272727272724" y1="147.64425863842283" y2="147.64425863842283"><title>x86: lda_c_vwn, median of the 12 cells 13.8×</title></line>
+<line class="b1" x1="333.35272727272724" x2="333.35272727272724" y1="81.3584518423672" y2="199.7484440220868"/>
+<circle class="m1" cx="333.35272727272724" cy="193.97426795870834" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 0: 5.45×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="199.7484440220868" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 1: 4.86×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="164.9064744507591" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 2: 9.74×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="147.57749244276573" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 0: 13.8×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="151.4261968905555" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 1: 12.8×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="117.9171836846611" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 2: 24.9×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="179.91983555083686" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 0: 7.22×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="137.29026146912423" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 1: 16.9×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="126.44633613330399" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 2: 21.0×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="136.77356123495542" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 0: 17.1×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="90.75574513905175" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 1: 42.9×</title></circle>
+<circle class="m1" cx="333.35272727272724" cy="81.3584518423672" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 2: 51.7×</title></circle>
+<line class="med" x1="325.35272727272724" x2="341.35272727272724" y1="147.57749244276573" y2="147.57749244276573"><title>x86: lda_c_vwn, median of the 12 cells 13.8×</title></line>
 <text class="fn" x="427.45454545454544" y="306" text-anchor="middle">lda_c_vwn_rpa</text>
-<line class="b1" x1="415.8981818181818" x2="415.8981818181818" y1="59.237417999512566" y2="202.29830260846026"/>
-<circle class="m1" cx="415.8981818181818" cy="197.83828356718894" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 0: 5.04×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="202.29830260846026" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 1: 4.61×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="168.04857775309608" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 2: 9.15×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="151.20650372594582" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 0: 12.8×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="155.89175383650104" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 1: 11.7×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="122.12422933307445" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 2: 22.9×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="158.08516841709144" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 0: 11.2×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="114.76893923538839" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 1: 26.5×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="104.07310119018126" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 2: 32.8×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="113.49159185552097" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 0: 27.2×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="68.01647416959017" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 1: 67.5×</title></circle>
-<circle class="m1" cx="415.8981818181818" cy="59.237417999512566" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 2: 80.5×</title></circle>
-<line class="med" x1="407.8981818181818" x2="423.8981818181818" y1="151.20650372594582" y2="151.20650372594582"><title>x86: lda_c_vwn_rpa, median of the 12 cells 12.8×</title></line>
+<line class="b1" x1="415.8981818181818" x2="415.8981818181818" y1="59.361310670228804" y2="202.35953654090565"/>
+<circle class="m1" cx="415.8981818181818" cy="197.8371158729754" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 0: 5.04×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="202.35953654090565" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 1: 4.61×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="167.70001808212666" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 2: 9.21×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="151.2550443679043" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 0: 12.8×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="155.76759984941475" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 1: 11.7×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="121.99893988365982" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 2: 23.0×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="158.08492762445923" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 0: 11.2×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="114.18938359729866" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 1: 26.8×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="103.99946911310292" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 2: 32.9×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="113.33566603691273" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 0: 27.3×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="68.11282607238846" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 1: 67.4×</title></circle>
+<circle class="m1" cx="415.8981818181818" cy="59.361310670228804" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 2: 80.3×</title></circle>
+<line class="med" x1="407.8981818181818" x2="423.8981818181818" y1="151.2550443679043" y2="151.2550443679043"><title>x86: lda_c_vwn_rpa, median of the 12 cells 12.8×</title></line>
 <text class="fn" x="510.0" y="306" text-anchor="middle">pbe_x</text>
-<line class="b1" x1="498.44363636363636" x2="498.44363636363636" y1="77.64094402243185" y2="149.64113000943172"/>
-<circle class="m1" cx="498.44363636363636" cy="123.75739011004225" r="4.5"><title>x86: pbe_x, restricted, Float64, order 0: 22.2×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="149.64113000943172" r="4.5"><title>x86: pbe_x, restricted, Float64, order 1: 13.2×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="118.09438645391383" r="4.5"><title>x86: pbe_x, restricted, Float64, order 2: 24.8×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="77.64094402243185" r="4.5"><title>x86: pbe_x, restricted, Float32, order 0: 55.7×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="110.598521417897" r="4.5"><title>x86: pbe_x, restricted, Float32, order 1: 28.8×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="79.42148089851236" r="4.5"><title>x86: pbe_x, restricted, Float32, order 2: 53.8×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="128.08464422681493" r="4.5"><title>x86: pbe_x, polarized, Float64, order 0: 20.3×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="144.83222095738085" r="4.5"><title>x86: pbe_x, polarized, Float64, order 1: 14.5×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="121.6993119348181" r="4.5"><title>x86: pbe_x, polarized, Float64, order 2: 23.1×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="89.62339205624366" r="4.5"><title>x86: pbe_x, polarized, Float32, order 0: 43.8×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="115.49710670504018" r="4.5"><title>x86: pbe_x, polarized, Float32, order 1: 26.1×</title></circle>
-<circle class="m1" cx="498.44363636363636" cy="88.57232241077428" r="4.5"><title>x86: pbe_x, polarized, Float32, order 2: 44.8×</title></circle>
-<line class="med" x1="490.44363636363636" x2="506.44363636363636" y1="118.09438645391383" y2="118.09438645391383"><title>x86: pbe_x, median of the 12 cells 24.8×</title></line>
+<line class="b1" x1="498.44363636363636" x2="498.44363636363636" y1="77.5652622722985" y2="149.50636218834703"/>
+<circle class="m1" cx="498.44363636363636" cy="123.68742400558882" r="4.5"><title>x86: pbe_x, restricted, Float64, order 0: 22.2×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="149.50636218834703" r="4.5"><title>x86: pbe_x, restricted, Float64, order 1: 13.3×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="118.10819139755795" r="4.5"><title>x86: pbe_x, restricted, Float64, order 2: 24.8×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="77.5652622722985" r="4.5"><title>x86: pbe_x, restricted, Float32, order 0: 55.8×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="110.71647095947012" r="4.5"><title>x86: pbe_x, restricted, Float32, order 1: 28.8×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="79.51219436558199" r="4.5"><title>x86: pbe_x, restricted, Float32, order 2: 53.7×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="128.22965455252955" r="4.5"><title>x86: pbe_x, polarized, Float64, order 0: 20.3×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="144.88065494653455" r="4.5"><title>x86: pbe_x, polarized, Float64, order 1: 14.5×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="121.63311963747373" r="4.5"><title>x86: pbe_x, polarized, Float64, order 2: 23.1×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="89.27073032226872" r="4.5"><title>x86: pbe_x, polarized, Float32, order 0: 44.2×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="114.9179811354114" r="4.5"><title>x86: pbe_x, polarized, Float32, order 1: 26.4×</title></circle>
+<circle class="m1" cx="498.44363636363636" cy="88.22994089386745" r="4.5"><title>x86: pbe_x, polarized, Float32, order 2: 45.1×</title></circle>
+<line class="med" x1="490.44363636363636" x2="506.44363636363636" y1="118.10819139755795" y2="118.10819139755795"><title>x86: pbe_x, median of the 12 cells 24.8×</title></line>
 <text class="fn" x="592.5454545454545" y="306" text-anchor="middle">pbe_c</text>
-<line class="b1" x1="580.9890909090909" x2="580.9890909090909" y1="119.98815862925322" y2="196.4202978835761"/>
-<circle class="m1" cx="580.9890909090909" cy="190.35753437988512" r="4.5"><title>x86: pbe_c, restricted, Float64, order 0: 5.86×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="196.4202978835761" r="4.5"><title>x86: pbe_c, restricted, Float64, order 1: 5.19×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="165.47037074421067" r="4.5"><title>x86: pbe_c, restricted, Float64, order 2: 9.63×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="143.49658436374727" r="4.5"><title>x86: pbe_c, restricted, Float32, order 0: 14.9×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="150.23376999471293" r="4.5"><title>x86: pbe_c, restricted, Float32, order 1: 13.1×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="163.3587238147945" r="4.5"><title>x86: pbe_c, restricted, Float32, order 2: 10.0×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="162.55889923234614" r="4.5"><title>x86: pbe_c, polarized, Float64, order 0: 10.2×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="166.34901827535612" r="4.5"><title>x86: pbe_c, polarized, Float64, order 1: 9.46×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="142.90827080344832" r="4.5"><title>x86: pbe_c, polarized, Float64, order 2: 15.1×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="119.98815862925322" r="4.5"><title>x86: pbe_c, polarized, Float32, order 0: 23.9×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="120.72899137922285" r="4.5"><title>x86: pbe_c, polarized, Float32, order 1: 23.5×</title></circle>
-<circle class="m1" cx="580.9890909090909" cy="139.54468919176202" r="4.5"><title>x86: pbe_c, polarized, Float32, order 2: 16.2×</title></circle>
-<line class="med" x1="572.9890909090909" x2="588.9890909090909" y1="162.55889923234614" y2="162.55889923234614"><title>x86: pbe_c, median of the 12 cells 10.2×</title></line>
+<line class="b1" x1="580.9890909090909" x2="580.9890909090909" y1="119.98710272065944" y2="196.5534795497431"/>
+<circle class="m1" cx="580.9890909090909" cy="190.45874234838925" r="4.5"><title>x86: pbe_c, restricted, Float64, order 0: 5.85×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="196.5534795497431" r="4.5"><title>x86: pbe_c, restricted, Float64, order 1: 5.18×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="165.57062815014652" r="4.5"><title>x86: pbe_c, restricted, Float64, order 2: 9.61×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="143.3263864922684" r="4.5"><title>x86: pbe_c, restricted, Float32, order 0: 15.0×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="150.24868303233745" r="4.5"><title>x86: pbe_c, restricted, Float32, order 1: 13.1×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="163.4305651823978" r="4.5"><title>x86: pbe_c, restricted, Float32, order 2: 10.0×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="162.55399613124519" r="4.5"><title>x86: pbe_c, polarized, Float64, order 0: 10.2×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="166.5225745025376" r="4.5"><title>x86: pbe_c, polarized, Float64, order 1: 9.43×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="142.87563735342792" r="4.5"><title>x86: pbe_c, polarized, Float64, order 2: 15.1×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="119.98710272065944" r="4.5"><title>x86: pbe_c, polarized, Float32, order 0: 23.9×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="120.61730444605753" r="4.5"><title>x86: pbe_c, polarized, Float32, order 1: 23.6×</title></circle>
+<circle class="m1" cx="580.9890909090909" cy="139.66782529913127" r="4.5"><title>x86: pbe_c, polarized, Float32, order 2: 16.1×</title></circle>
+<line class="med" x1="572.9890909090909" x2="588.9890909090909" y1="162.55399613124519" y2="162.55399613124519"><title>x86: pbe_c, median of the 12 cells 10.2×</title></line>
 <text class="fn" x="675.0909090909091" y="306" text-anchor="middle">pbe</text>
-<line class="b1" x1="663.5345454545455" x2="663.5345454545455" y1="104.59676897710963" y2="175.69075550120888"/>
-<circle class="m1" cx="663.5345454545455" cy="166.51022428392642" r="4.5"><title>x86: pbe, restricted, Float64, order 0: 9.43×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="175.69075550120888" r="4.5"><title>x86: pbe, restricted, Float64, order 1: 7.85×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="148.45802993579534" r="4.5"><title>x86: pbe, restricted, Float64, order 2: 13.5×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="116.74996029144253" r="4.5"><title>x86: pbe, restricted, Float32, order 0: 25.5×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="173.66593438631907" r="4.5"><title>x86: pbe, restricted, Float32, order 1: 8.18×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="147.10215983537816" r="4.5"><title>x86: pbe, restricted, Float32, order 2: 13.9×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="147.84902157457933" r="4.5"><title>x86: pbe, polarized, Float64, order 0: 13.7×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="156.73200328782417" r="4.5"><title>x86: pbe, polarized, Float64, order 1: 11.5×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="135.0378531433676" r="4.5"><title>x86: pbe, polarized, Float64, order 2: 17.7×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="104.59676897710963" r="4.5"><title>x86: pbe, polarized, Float32, order 0: 32.5×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="151.52179181935804" r="4.5"><title>x86: pbe, polarized, Float32, order 1: 12.7×</title></circle>
-<circle class="m1" cx="663.5345454545455" cy="131.39400219904024" r="4.5"><title>x86: pbe, polarized, Float32, order 2: 19.0×</title></circle>
-<line class="med" x1="655.5345454545455" x2="671.5345454545455" y1="148.45802993579534" y2="148.45802993579534"><title>x86: pbe, median of the 12 cells 13.5×</title></line>
+<line class="b1" x1="663.5345454545455" x2="663.5345454545455" y1="104.54528852690723" y2="175.8180965104648"/>
+<circle class="m1" cx="663.5345454545455" cy="166.44803266154656" r="4.5"><title>x86: pbe, restricted, Float64, order 0: 9.45×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="175.8180965104648" r="4.5"><title>x86: pbe, restricted, Float64, order 1: 7.83×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="148.4862875538863" r="4.5"><title>x86: pbe, restricted, Float64, order 2: 13.5×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="116.72479064789214" r="4.5"><title>x86: pbe, restricted, Float32, order 0: 25.5×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="173.80299885811604" r="4.5"><title>x86: pbe, restricted, Float32, order 1: 8.15×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="147.07427088369332" r="4.5"><title>x86: pbe, restricted, Float32, order 2: 13.9×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="147.90182746757014" r="4.5"><title>x86: pbe, polarized, Float64, order 0: 13.7×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="156.74496025848816" r="4.5"><title>x86: pbe, polarized, Float64, order 1: 11.5×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="135.0689307290316" r="4.5"><title>x86: pbe, polarized, Float64, order 2: 17.7×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="104.54528852690723" r="4.5"><title>x86: pbe, polarized, Float32, order 0: 32.5×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="151.49362375569166" r="4.5"><title>x86: pbe, polarized, Float32, order 1: 12.7×</title></circle>
+<circle class="m1" cx="663.5345454545455" cy="131.43464969877073" r="4.5"><title>x86: pbe, polarized, Float32, order 2: 19.0×</title></circle>
+<line class="med" x1="655.5345454545455" x2="671.5345454545455" y1="148.4862875538863" y2="148.4862875538863"><title>x86: pbe, median of the 12 cells 13.5×</title></line>
 <text class="fn" x="757.6363636363636" y="306" text-anchor="middle">b88_x</text>
-<line class="b1" x1="746.08" x2="746.08" y1="97.3933378252594" y2="177.89494965096273"/>
-<circle class="m1" cx="746.08" cy="149.82420476977552" r="4.5"><title>x86: b88_x, restricted, Float64, order 0: 13.2×</title></circle>
-<circle class="m1" cx="746.08" cy="177.89494965096273" r="4.5"><title>x86: b88_x, restricted, Float64, order 1: 7.51×</title></circle>
-<circle class="m1" cx="746.08" cy="143.1939846623224" r="4.5"><title>x86: b88_x, restricted, Float64, order 2: 15.0×</title></circle>
-<circle class="m1" cx="746.08" cy="103.31514981918878" r="4.5"><title>x86: b88_x, restricted, Float32, order 0: 33.3×</title></circle>
-<circle class="m1" cx="746.08" cy="137.03410893676616" r="4.5"><title>x86: b88_x, restricted, Float32, order 1: 17.0×</title></circle>
-<circle class="m1" cx="746.08" cy="97.3933378252594" r="4.5"><title>x86: b88_x, restricted, Float32, order 2: 37.5×</title></circle>
-<circle class="m1" cx="746.08" cy="160.53036744775648" r="4.5"><title>x86: b88_x, polarized, Float64, order 0: 10.6×</title></circle>
-<circle class="m1" cx="746.08" cy="168.7385564587532" r="4.5"><title>x86: b88_x, polarized, Float64, order 1: 9.02×</title></circle>
-<circle class="m1" cx="746.08" cy="144.20320730592135" r="4.5"><title>x86: b88_x, polarized, Float64, order 2: 14.7×</title></circle>
-<circle class="m1" cx="746.08" cy="119.83477086742359" r="4.5"><title>x86: b88_x, polarized, Float32, order 0: 24.0×</title></circle>
-<circle class="m1" cx="746.08" cy="131.20993678493443" r="4.5"><title>x86: b88_x, polarized, Float32, order 1: 19.1×</title></circle>
-<circle class="m1" cx="746.08" cy="98.46437028041558" r="4.5"><title>x86: b88_x, polarized, Float32, order 2: 36.7×</title></circle>
-<line class="med" x1="738.08" x2="754.08" y1="143.1939846623224" y2="143.1939846623224"><title>x86: b88_x, median of the 12 cells 15.0×</title></line>
+<line class="b1" x1="746.08" x2="746.08" y1="97.29726808034255" y2="178.12164958593974"/>
+<circle class="m1" cx="746.08" cy="149.95927717126074" r="4.5"><title>x86: b88_x, restricted, Float64, order 0: 13.1×</title></circle>
+<circle class="m1" cx="746.08" cy="178.12164958593974" r="4.5"><title>x86: b88_x, restricted, Float64, order 1: 7.48×</title></circle>
+<circle class="m1" cx="746.08" cy="143.3028739656075" r="4.5"><title>x86: b88_x, restricted, Float64, order 2: 15.0×</title></circle>
+<circle class="m1" cx="746.08" cy="103.06525199584196" r="4.5"><title>x86: b88_x, restricted, Float32, order 0: 33.5×</title></circle>
+<circle class="m1" cx="746.08" cy="136.97479992193186" r="4.5"><title>x86: b88_x, restricted, Float32, order 1: 17.0×</title></circle>
+<circle class="m1" cx="746.08" cy="97.29726808034255" r="4.5"><title>x86: b88_x, restricted, Float32, order 2: 37.6×</title></circle>
+<circle class="m1" cx="746.08" cy="160.16825501235672" r="4.5"><title>x86: b88_x, polarized, Float64, order 0: 10.7×</title></circle>
+<circle class="m1" cx="746.08" cy="168.82106191094022" r="4.5"><title>x86: b88_x, polarized, Float64, order 1: 9.01×</title></circle>
+<circle class="m1" cx="746.08" cy="144.259502340084" r="4.5"><title>x86: b88_x, polarized, Float64, order 2: 14.7×</title></circle>
+<circle class="m1" cx="746.08" cy="119.23357573516307" r="4.5"><title>x86: b88_x, polarized, Float32, order 0: 24.3×</title></circle>
+<circle class="m1" cx="746.08" cy="131.22854678706508" r="4.5"><title>x86: b88_x, polarized, Float32, order 1: 19.1×</title></circle>
+<circle class="m1" cx="746.08" cy="98.42592585381027" r="4.5"><title>x86: b88_x, polarized, Float32, order 2: 36.8×</title></circle>
+<line class="med" x1="738.08" x2="754.08" y1="143.3028739656075" y2="143.3028739656075"><title>x86: b88_x, median of the 12 cells 15.0×</title></line>
 <text class="fn" x="840.1818181818181" y="306" text-anchor="middle">lyp_c</text>
-<line class="b1" x1="828.6254545454545" x2="828.6254545454545" y1="140.75791615669732" y2="241.60603919587237"/>
-<circle class="m1" cx="828.6254545454545" cy="174.53782634664353" r="4.5"><title>x86: lyp_c, restricted, Float64, order 0: 8.04×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="178.45734141120337" r="4.5"><title>x86: lyp_c, restricted, Float64, order 1: 7.43×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="144.655033831828" r="4.5"><title>x86: lyp_c, restricted, Float64, order 2: 14.6×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="183.22588060000615" r="4.5"><title>x86: lyp_c, restricted, Float32, order 0: 6.76×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="189.71127155649097" r="4.5"><title>x86: lyp_c, restricted, Float32, order 1: 5.93×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="140.75791615669732" r="4.5"><title>x86: lyp_c, restricted, Float32, order 2: 15.8×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="176.9659064350947" r="4.5"><title>x86: lyp_c, polarized, Float64, order 0: 7.66×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="190.17936589337288" r="4.5"><title>x86: lyp_c, polarized, Float64, order 1: 5.88×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="162.90194618823773" r="4.5"><title>x86: lyp_c, polarized, Float64, order 2: 10.1×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="181.74013761136598" r="4.5"><title>x86: lyp_c, polarized, Float32, order 0: 6.96×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="241.60603919587237" r="4.5"><title>x86: lyp_c, polarized, Float32, order 1: 2.10×</title></circle>
-<circle class="m1" cx="828.6254545454545" cy="158.4456830694199" r="4.5"><title>x86: lyp_c, polarized, Float32, order 2: 11.1×</title></circle>
-<line class="med" x1="820.6254545454545" x2="836.6254545454545" y1="178.45734141120337" y2="178.45734141120337"><title>x86: lyp_c, median of the 12 cells 7.43×</title></line>
+<line class="b1" x1="828.6254545454545" x2="828.6254545454545" y1="140.70328746998092" y2="241.4572082049658"/>
+<circle class="m1" cx="828.6254545454545" cy="174.6673968420522" r="4.5"><title>x86: lyp_c, restricted, Float64, order 0: 8.02×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="178.45394033682697" r="4.5"><title>x86: lyp_c, restricted, Float64, order 1: 7.43×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="144.43259207312016" r="4.5"><title>x86: lyp_c, restricted, Float64, order 2: 14.7×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="183.3279176596176" r="4.5"><title>x86: lyp_c, restricted, Float32, order 0: 6.74×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="190.0056006061203" r="4.5"><title>x86: lyp_c, restricted, Float32, order 1: 5.90×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="140.70328746998092" r="4.5"><title>x86: lyp_c, restricted, Float32, order 2: 15.8×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="176.74245430240708" r="4.5"><title>x86: lyp_c, polarized, Float64, order 0: 7.69×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="190.20822365906983" r="4.5"><title>x86: lyp_c, polarized, Float64, order 1: 5.88×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="162.90778193022317" r="4.5"><title>x86: lyp_c, polarized, Float64, order 2: 10.1×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="181.87913493918578" r="4.5"><title>x86: lyp_c, polarized, Float32, order 0: 6.94×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="241.4572082049658" r="4.5"><title>x86: lyp_c, polarized, Float32, order 1: 2.11×</title></circle>
+<circle class="m1" cx="828.6254545454545" cy="158.46117520376154" r="4.5"><title>x86: lyp_c, polarized, Float32, order 2: 11.1×</title></circle>
+<line class="med" x1="820.6254545454545" x2="836.6254545454545" y1="178.45394033682697" y2="178.45394033682697"><title>x86: lyp_c, median of the 12 cells 7.43×</title></line>
 <text class="fn" x="922.7272727272727" y="306" text-anchor="middle">b3lyp</text>
-<line class="b1" x1="911.1709090909092" x2="911.1709090909092" y1="122.85032898298164" y2="174.15600969457353"/>
-<circle class="m1" cx="911.1709090909092" cy="164.1633739674651" r="4.5"><title>x86: b3lyp, restricted, Float64, order 0: 9.89×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="174.15600969457353" r="4.5"><title>x86: b3lyp, restricted, Float64, order 1: 8.10×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="144.2767573855698" r="4.5"><title>x86: b3lyp, restricted, Float64, order 2: 14.7×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="160.20784169435262" r="4.5"><title>x86: b3lyp, restricted, Float32, order 0: 10.7×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="170.84586542934207" r="4.5"><title>x86: b3lyp, restricted, Float32, order 1: 8.65×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="142.75942210619723" r="4.5"><title>x86: b3lyp, restricted, Float32, order 2: 15.2×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="149.64145476187292" r="4.5"><title>x86: b3lyp, polarized, Float64, order 0: 13.2×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="131.6174940399153" r="4.5"><title>x86: b3lyp, polarized, Float64, order 1: 18.9×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="124.91456135734309" r="4.5"><title>x86: b3lyp, polarized, Float64, order 2: 21.7×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="149.2099962774233" r="4.5"><title>x86: b3lyp, polarized, Float32, order 0: 13.3×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="163.34295483213194" r="4.5"><title>x86: b3lyp, polarized, Float32, order 1: 10.1×</title></circle>
-<circle class="m1" cx="911.1709090909092" cy="122.85032898298164" r="4.5"><title>x86: b3lyp, polarized, Float32, order 2: 22.6×</title></circle>
-<line class="med" x1="903.1709090909092" x2="919.1709090909092" y1="149.64145476187292" y2="149.64145476187292"><title>x86: b3lyp, median of the 12 cells 13.2×</title></line>
-<circle class="m1" cx="62" cy="334" r="4.5"/><text x="72" y="338">x86: AMD Ryzen AI 7 350, Linux, PureXC 8ee2280</text>
+<line class="b1" x1="911.1709090909092" x2="911.1709090909092" y1="122.87711416342216" y2="174.20971266134742"/>
+<circle class="m1" cx="911.1709090909092" cy="164.2918047769113" r="4.5"><title>x86: b3lyp, restricted, Float64, order 0: 9.86×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="174.20971266134742" r="4.5"><title>x86: b3lyp, restricted, Float64, order 1: 8.09×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="144.4658908109218" r="4.5"><title>x86: b3lyp, restricted, Float64, order 2: 14.7×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="160.29249584421729" r="4.5"><title>x86: b3lyp, restricted, Float32, order 0: 10.7×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="170.74019139505936" r="4.5"><title>x86: b3lyp, restricted, Float32, order 1: 8.67×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="142.80379847181945" r="4.5"><title>x86: b3lyp, restricted, Float32, order 2: 15.1×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="149.3500872019338" r="4.5"><title>x86: b3lyp, polarized, Float64, order 0: 13.3×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="131.70923655010841" r="4.5"><title>x86: b3lyp, polarized, Float64, order 1: 18.9×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="124.97771305456072" r="4.5"><title>x86: b3lyp, polarized, Float64, order 2: 21.6×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="149.143320886404" r="4.5"><title>x86: b3lyp, polarized, Float32, order 0: 13.3×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="163.1615640199687" r="4.5"><title>x86: b3lyp, polarized, Float32, order 1: 10.1×</title></circle>
+<circle class="m1" cx="911.1709090909092" cy="122.87711416342216" r="4.5"><title>x86: b3lyp, polarized, Float32, order 2: 22.6×</title></circle>
+<line class="med" x1="903.1709090909092" x2="919.1709090909092" y1="149.3500872019338" y2="149.3500872019338"><title>x86: b3lyp, median of the 12 cells 13.3×</title></line>
+<circle class="m1" cx="62" cy="334" r="4.5"/><text x="72" y="338">x86: AMD Ryzen AI 7 350, Linux, PureXC daadcd8</text>
 <path class="m2" d="M386 328.5L391.5 334 L386 339.5L380.5 334 Z"/><text x="396" y="338">Apple silicon: Apple M6, macOS, PureXC 532a2e4</text>
 <line class="med" x1="762" x2="778" y1="334" y2="334"/><text x="784" y="338">median of the 12 cells</text>
 </svg>
