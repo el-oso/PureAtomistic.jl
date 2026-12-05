@@ -320,6 +320,74 @@ unmixed Fock matrices; the oracle returns the iteration's input densities.
 spin-pure determinant and positive otherwise. The occupations must be 0 or 1, with `n_α` and `n_β`
 ones.
 
+### Populations and the dipole moment
+
+[`population`](@ref QuantumEngine.SCF.population) returns one charge per atom of the molecule, in
+the iteration order of `mol.atoms`, from the total density of a result (both spin densities summed
+for an unrestricted one), as the oracle's `run_population_analysis` (`population.rs:102-151`) does:
+
+- `Mulliken()`: `q_A = Z_A − Σ_{μ on A} (P S)_μμ` (`population.rs:23-57`).
+- `Lowdin()`: `q_A = Z_A − Σ_{μ on A} (S½ P S½)_μμ`, with `S½` given; the oracle forms it with the
+  orthogonalizer at tolerance 1e-12 (`population.rs:68`).
+- `OracleDDAPC()`: the oracle's `ddapc_population` (`population.rs:154-256`), a least-squares fit of
+  point charges on the atoms to the electrostatic potential `Σ_B Z_B/|r − R_B| − Σ P_μν ⟨μ|1/|r_e − r||ν⟩`
+  at 26 × 4 points per atom: the 26 nonzero vectors of {−1, 0, 1}³, normalized, at 1.4, 1.6, 1.8
+  and 2.0 times the atom's radius, H 1.20, C 1.70, N 1.55, O 1.52 and every other element 1.80 Å,
+  each divided by 0.529177 (`:248-256`; not `Units`' 0.529177210903). No point is dropped, also not
+  one inside another atom's sphere, although the oracle's comment says "outside VdW radii" (`:161`).
+  The normal equations `Σ_i w_ia w_ib` (`w_ia = 1/max(|r_i − R_a|, 1e-12)`, `:224`) carry `1e-8` on
+  the diagonal (`:237`) and a Lagrange row for the total charge `ΣZ − tr(P S)`, with `S` rebuilt
+  from the shells (`:208-211`), not the molecule's charge; the system is solved by LU. The oracle's
+  zero-charge fallback after the solve (`:244`) is unreachable, since `faer_solve_linear` returns
+  `Some`. The potential uses the Hermite form of the density: for each primitive pair the
+  coefficients `(2π/p) K_ab Σ_μν P_μν s_μ s_ν E^x_t E^y_u E^z_v` are formed once, and each point needs
+  only the pair's Hermite Coulomb table, `Σ_tuv D_tuv R_tuv(p, P − r)`, instead of a full
+  `esp_matrix` per point as the oracle builds it (`integrals/esp.rs:90-125`).
+
+The oracle's fourth set, "Bloechl", is `½(Mulliken + Löwdin)` (`population.rs:138-142`); it is not
+offered (below). [`dipole_moment`](@ref QuantumEngine.SCF.dipole_moment)`(r, dipole_ints, mol)` is
+`Σ_A Z_A R_A − Σ_ij P_ij D_ij` with the dipole matrices about the origin, the oracle's
+`calculate_dipole_moment` (`spectroscopy/dipole.rs:8-36`).
+
+Parity on water RHF/6-31G (`test/scf_population_tests.jl`). The oracle's printed charges and dipole
+(`test/oracle/captured/water_rhf_631g.log`) belong to its state at `|ΔE| < 1e-10` alone, which
+QuantumEngine reproduces with the oracle's Boys algorithm and stopping rule (`converge_all = false`,
+12 iterations): there the Mulliken and Löwdin charges equal the harness's full-precision values
+within 3.2e-14 and `OracleDDAPC` within 3.4e-9 (the accurate Boys function in the potential; with
+the oracle's Boys algorithm in the potential as well, a scratch run gave 1.3e-14). QuantumEngine's own
+converged state lies 3.1e-7 from the oracle's in `max|ΔP|`: its O Mulliken charge is −0.7918058,
+which prints as −0.791806, as the oracle's 1e-12 capture also prints it
+(`captured/water_rhf_631g_1e12.log`). The tests bound that difference by its linear propagation
+through each charge and the dipole.
+
+#### Blöchl's charges
+
+P. E. Blöchl, "Electrostatic decoupling of periodic images of plane-wave-expanded densities and
+derived atomic point charges", *J. Chem. Phys.* **103**, 7422–7428 (1995),
+doi:[10.1063/1.470314](https://doi.org/10.1063/1.470314); the citation is checked against Crossref's
+record of that DOI. Its abstract: the density of a molecule is fitted by atom-centered Gaussians
+"which reproduces the long-range electrostatic potential of the original density", and "an atomic
+point charge model of the charge density is obtained". CP2K implements these charges under the name
+DDAPC ("Bloechl charges or density derived atomic point charges", input section
+`FORCE_EVAL/DFT/DENSITY_FITTING`, citing Blöchl 1995): `NUM_GAUSS` Gaussians per atom (3), radii from
+`MIN_RADIUS` (0.5 bohr) by the factor `PFACTOR` (1.5), fitted in reciprocal space below `GCUT`
+(√6 bohr⁻¹). The full text of the paper was not read (it is not openly available), so the fit's
+functional and weighting are not recorded here.
+
+Verdict: `½(Mulliken + Löwdin)` is not Blöchl's charges. Blöchl's charges are fitted to the
+density's electrostatics; Mulliken and Löwdin charges are partitions of `tr(P S)` by basis function,
+which involve no electrostatics, and their mean is no fit. The oracle's own comment calls it an
+approximation ("approximated via symmetric Mulliken-Löwdin projection", `population.rs:138`). The
+oracle's DDAPC is a fit to the potential, but of point charges on a 26-point cube-and-octahedron set,
+not Blöchl's Gaussian fit.
+
+A corrected `DDAPC()` and `Bloechl()` need: the fit's functional and its weighting
+from the full text of Blöchl 1995 (or from CP2K's description of it); a molecular, non-periodic form
+of it on a Gaussian basis — either the reciprocal-space fit of Gaussian charges to the density, or a
+least-squares fit to the potential on Lebedev spheres (step 05's tables); the Gaussian widths
+(CP2K's defaults above as the starting point); the charge constraint; a `NumericalError` for a failed
+fit; and a literature value for a test molecule (system, charges and source); none is recorded yet.
+
 ### Level shift, damping and the stabilizer
 
 These change the iteration path only: the returned orbitals and energies come from the unshifted,
@@ -611,4 +679,9 @@ QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
 Base.close(::QuantumEngine.SCF.SCFState)
 QuantumEngine.SCF.spin_contamination
+QuantumEngine.SCF.Mulliken
+QuantumEngine.SCF.Lowdin
+QuantumEngine.SCF.OracleDDAPC
+QuantumEngine.SCF.population
+QuantumEngine.SCF.dipole_moment
 ```

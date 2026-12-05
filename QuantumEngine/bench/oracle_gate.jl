@@ -45,7 +45,8 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
-    DirectJK, RIJ, RIJK, RIK, level_shift!
+    DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
+    IterationRecord
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -79,7 +80,9 @@ const SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 const ORACLE_STAND_IN = Dict("scf_rik" => "scf_rhf")
 
 # The SCF step kernels the QuantumEngine arm runs.
-const QE_SCF_STEP_KERNELS = ("orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift")
+const QE_SCF_STEP_KERNELS = (
+    "orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "gwh", "diis", "level_shift", "populations",
+)
 
 # The whole-SCF kernels the QuantumEngine arm runs. The J/K path of the Fock builder of `scf_rhf` and
 # `scf_uhf` is `--jk`: `packed` (`PackedJK`, which runs serially, so `nworkers = 1`), `direct`
@@ -172,6 +175,24 @@ function aux_basis(mol, name::AbstractString)
 end
 
 sum_squares(X) = sum(abs2, X)
+
+"""
+    population_set!(Xp, Sh, ews, r, S, bs, mol) -> Float64
+
+The default population set of the result `r`, as the oracle's `run_population_analysis` computes it in
+each call: `S½` into `Sh` from `lowdin_orthogonalizer!` at the oracle's tolerance 1e-12 (`Xp` and
+`ews` its scratch), the Mulliken, Löwdin and `OracleDDAPC` charges, and the oracle's "Bloechl" mean
+½(Mulliken + Löwdin). Returns the harness's check, Σq² of the Mulliken, Löwdin and DDAPC charges.
+"""
+function population_set!(Xp, Sh, ews, r, S, bs, mol)
+    lowdin_orthogonalizer!(Xp, Sh, S, ews; tol = 1.0e-12)
+    qm = population(Mulliken(), r, S, bs, mol)
+    ql = population(Lowdin(), r, Sh, bs, mol)
+    qd = population(OracleDDAPC(), r, bs, mol)
+    qb = (qm .+ ql) ./ 2
+    all(isfinite, qb) || error("bench: populations: a charge is not finite")
+    return sum_squares(qm) + sum_squares(ql) + sum_squares(qd)
+end
 half_trace(P, X) = sum(P .* X) / 2
 
 """
@@ -471,6 +492,25 @@ function _arm(args)
             s = LEVEL_SHIFT
             mn, md = time_calls(() -> copyto!(Fc, F7), F -> (level_shift!(F, Sh, P6, s, ows); roothaan!(Co, εo, F, Xo, ows)), reps)
             checks = (; check = sum_squares([k <= nocc ? εo[k] : εo[k] - s for k in eachindex(εo)]))
+        elseif kernel == "populations"
+            # The default population set (`population_set!`) of `P_7`, the density of the orbitals of
+            # `F_7` with 2 on the lowest `nocc`, from the iterates built with the oracle's Boys algorithm
+            # (`oracle_boys_inputs`); `S½` is formed in each call, as the oracle forms it. The density is
+            # held in a restricted `SCFResult` whose other fields are not read. The check is the
+            # harness's, Σq² of the Mulliken, Löwdin and DDAPC charges.
+            ob = oracle_boys_inputs(bs, mol)
+            it = scf_iterates(ob.eng, g.S, ob.H, nocc, threads)
+            P7 = roothaan_density(it.F[SCF_SETUP_ITERATIONS], it.X, nocc)
+            z = zeros(n, n)
+            r7 = SCFResult(
+                RestrictedReference(), 0.0, 0, (P7,), (z,), (z,), (zeros(n),), (zeros(n),), nocc, nocc,
+                EnergyComponents{Float64}(ntuple(_ -> 0.0, 10)...), IterationRecord{Float64}[],
+            )
+            ows = EigenWorkspace{Float64}(n)
+            Xp, Sh = zeros(n, n), zeros(n, n)
+            local qc
+            mn, md = time_calls(() -> (qc = population_set!(Xp, Sh, ows, r7, g.S, bs, mol)), reps)
+            checks = (; check = qc)
         elseif kernel in ("orthogonalizer", "roothaan_x", "roothaan", "density", "gwh")
             # The orthogonalizer X of S is built once outside the timed call, except in
             # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the
@@ -507,10 +547,10 @@ function _arm(args)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
-            # included) and the run, at QuantumEngine's default criteria with `energy_tol` = the
-            # oracle's `scf_convergence`; `scf_uhf` an unrestricted reference at the given
-            # multiplicity, the others a restricted one at multiplicity 1. The check is the total
-            # energy, as the harness's.
+            # included), the run and its default population set (`population_set!`), at QuantumEngine's
+            # default criteria with `energy_tol` = the oracle's `scf_convergence`; `scf_uhf` an
+            # unrestricted reference at the given multiplicity, the others a restricted one at
+            # multiplicity 1. The check is the total energy, as the harness's.
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
             kernel != "scf_uhf" && mult != 1 &&
@@ -533,8 +573,11 @@ function _arm(args)
                     HartreeFock(RIK(aux))
                 f = () -> scf_run(method, threads)
             end
+            # The populations of each run, as the oracle runs them inside its cycle.
+            pws = EigenWorkspace{Float64}(n)
+            Xp, Sh = zeros(n, n), zeros(n, n)
             local r
-            mn, md = time_calls(() -> (r = f()), reps)
+            mn, md = time_calls(() -> (r = f(); population_set!(Xp, Sh, pws, r, g.S, bs, smol)), reps)
             checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel == "ri_2c"
             local V2

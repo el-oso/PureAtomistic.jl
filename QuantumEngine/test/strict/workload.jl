@@ -36,6 +36,37 @@ using PureTaylor: Taylor
 # One unrestricted state with the guess `g`: the loop, one more iteration, the stop predicate and the
 # spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
 # for concrete argument types.
+# The populations and the dipole moment of the result `r` on `bs` and `mol`, with `S`, `S½` and the
+# dipole matrices as matrices and views, and their errors. A function of its own, so that each call
+# compiles for concrete argument types.
+function population_run(r, S::Matrix{T}, bs, mol) where {T}
+    SCFm = QuantumEngine.SCF
+    n = size(S, 1)
+    Sh = sqrt(S)
+    D = QuantumEngine.Integrals.dipole(bs)
+    v(A) = view(A, 1:n, 1:n)
+    for A in (S, v(S))
+        SCFm.population(SCFm.Mulliken(), r, A, bs, mol)
+        SCFm.population(SCFm.Lowdin(), r, A, bs, mol)
+    end
+    SCFm.population(SCFm.OracleDDAPC(), r, bs, mol)
+    SCFm.dipole_moment(r, D, mol)
+    SCFm.dipole_moment(r, map(v, D), mol)
+    for f in (
+            () -> SCFm.population(SCFm.Mulliken(), r, zeros(T, 2, 2), bs, mol),
+            () -> SCFm.population(SCFm.Lowdin(), r, fill(T(NaN), n, n), bs, mol),
+            () -> SCFm.population(SCFm.Mulliken(), r, S, bs, Molecule(mol.atoms[1:1])),
+            () -> SCFm.dipole_moment(r, (D[1], D[2], zeros(T, 2, 2)), mol),
+        )
+        try
+            f()
+        catch e
+            (e isa DimensionMismatch || e isa QuantumEngine.NumericalError) || rethrow()
+        end
+    end
+    return nothing
+end
+
 function unrestricted_run(mol, bs, m, o, g, lg, S)
     SCFm = QuantumEngine.SCF
     U = SCFm.UnrestrictedReference()
@@ -1391,7 +1422,8 @@ function run_workload()
         SCFm._total_damping(o, s)
         SCFm._oscillating(s, T(1))
         # The unrestricted run: the doublet water cation with each guess, on both J/K paths, damped and
-        # shifted, the loop, the stop predicate, and the spin contamination with its errors.
+        # shifted, the loop, the stop predicate, and the spin contamination with its errors; the
+        # populations and the dipole moment of it and of a restricted result.
         U = SCFm.UnrestrictedReference()
         cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
         for path in (SCFm.DirectJK(), SCFm.PackedJK())
@@ -1401,6 +1433,8 @@ function run_workload()
         end
         ru = SCFm.run_scf(U, cation, bs, m; options = od)
         SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
+        population_run(ru, S, bs, cation)
+        population_run(SCFm.run_scf(R, water, bs, m; options = o), S, bs, water)
         for f in (
                 () -> SCFm.spin_contamination(ru, zeros(T, 2, 2)),
                 () -> SCFm.spin_contamination(ru, fill(T(NaN), n, n)),

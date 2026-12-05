@@ -17,19 +17,23 @@ the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`)
 `fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
-unrestricted; and the spin contamination `spin_contamination` of an unrestricted result.
+unrestricted; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
+result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin` and `OracleDDAPC`, and the
+dipole moment `dipole_moment`.
 """
 module SCF
 
 using StrictMode: @strict_policy
 using LinearAlgebra: mul!
+using StaticArrays: SVector
 using TypeContracts: @contract, Self
 using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
 using ..System: Molecule, nalpha, nbeta, nuclear_repulsion
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
-using ..Basis: BasisSet
+using ..Basis: BasisSet, ao_range, shell_pairs, ncart, primitive_norm
 using ..Integrals.Special: erfc
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
+    hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
 
@@ -56,7 +60,7 @@ export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
-export spin_contamination
+export spin_contamination, Mulliken, Lowdin, OracleDDAPC, population, dipole_moment
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
