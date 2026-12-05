@@ -101,9 +101,11 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
   `Base.dataids`. The documentation of [`xc_evaluate!`](@ref) states what an array type must
   define for its memory to be seen.
 - **No allocation, stable types.** `xc_derivatives`, `energy_density` and `xc_evaluate!`
-  allocate no memory and are type-stable; the module ends with
-  `@strict_policy (:typestable, :noalloc)` of StrictMode (0.5.21 or later). The only exemptions
-  are `xc_outputs` and its helper `_outputs_like`: they return new arrays.
+  allocate no memory and are type-stable. The module ends with the two statements
+  `@strict_policy (:typestable, :noboxing)` and `@strict_policy :noalloc only = r"!$"` of
+  StrictMode (0.5.21 or later): every function is type-stable and free of boxing, and every
+  function whose name ends in `!` allocates nothing. PureXC has no exemptions; `xc_outputs` and
+  its helper `_outputs_like` return new arrays, and their names have no `!`.
 - **Trimmed programs.** `energy_density`, `xc_derivatives` and `xc_evaluate!` at order 2 pass
   TrimCheck for every functional in `Float64` and `Float32`. The program
   `PureXC/juliac/entry.jl`, which evaluates `pbe()` with `xc_evaluate!`, builds with

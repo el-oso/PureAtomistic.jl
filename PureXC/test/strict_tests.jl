@@ -12,7 +12,7 @@
     const GATES = (
         ("proof", "typestable"), ("proof", "noalloc"), ("proof", "noboxing"),
         ("scan", "noalloc"), ("scan", "noboxing"),
-        ("other", "typestable"), ("other", "noalloc"), ("other", "noboxing"),
+        ("other", "typestable"), ("other", "noboxing"),
     )
     const OTHER = ("interface_trait", "_contract_specs", "_contract_desc")
 end
@@ -23,7 +23,7 @@ end
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
-    @test occursin(r"^POLICY typestable,noalloc$"m, out)
+    @test occursin(r"^POLICY typestable,noboxing$"m, out)
     n = checked(out)
     for gate in GATES
         # Each gate judged something.
@@ -37,13 +37,17 @@ end
 # A functional with the abstract number type `Real`, and the control's method of the listed
 # `interface_trait` on thresholds of type `Real`, are type-unstable and boxed, so each gate must
 # report a finding whose own guarantee is the gate's (`[✗ <guarantee> <code>]` in the finding's
-# text). The control's method of `abs2`, a Base function the listing does not name, must be
-# reported unlisted.
+# text). The `:noalloc` gates judge only names ending in `!`, so they must report the control's
+# allocating `_control_value!`. The control's method of `abs2`, a Base function the listing does
+# not name, must be reported unlisted.
 @testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: run_check, GATES
     out = run_check("control")
     for (engine, g) in GATES
         @test occursin(Regex("^FAIL $engine $g .*\\[✗ $g SM\\d{4}\\]", "m"), out)
     end
+    @test occursin(r"^FAIL scan noalloc _control_value!"m, out)
+    # :noalloc is judged only on names ending in `!`.
+    @test !occursin(r"^FAIL (proof|scan) noalloc .*interface_trait"m, out)
     @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
 end

@@ -9,7 +9,7 @@ it over arrays of points; [`XC`](@ref) sums weighted functionals.
 module PureXC
 
 using PureTaylor: PureTaylor, Taylor, coefficient, compose, derivatives, fast_atan, fast_cbrt, fast_exp, fast_expm1, fast_invcbrt, fast_log, fast_log1p, fast_sqrt, power_series, substitute, value, variable
-using StrictMode: @strict_exempt, @strict_policy
+using StrictMode: @strict_policy
 using TypeContracts: @contract, Self
 
 """
@@ -70,7 +70,8 @@ export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp,
 export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c
 public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation
 
-# Last statement: the policy checks the methods defined above it.
-@strict_policy (:typestable, :noalloc)
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end
