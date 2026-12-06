@@ -11,7 +11,7 @@
 # - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
 #   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
 # - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
-#   `_lyp_exp_bound` and `_lyp_x_bound`, `_lyp_plain_default`, `_test_in_loop`, `_lyp_may_split`),
+#   `_lyp_exp_bound` and `_lyp_x_bound`, `_lyp_plain_default`, `_lyp_may_split`),
 #   and the tuple and number methods of `_lyp_finite`, whose lines record no count although the
 #   field-by-field merge that calls them is covered.
 # - src/gga/p86_c.jl: the method of `_p86_shift_form1` for types other than Float32 and Float64, whose

@@ -1,8 +1,8 @@
 # Measured wall time in seconds of each entry of mutations.toml: one item-filtered run of run.jl
 # (copy, precompile, the items that `expect` names), on a Linux x86-64 host (AMD Ryzen AI 7 350,
 # clock locked at 2 GHz) with four runners in parallel. MUTATION_SHARD balances the shards by these
-# times; a new entry needs a row, measured the same way. The two b88-x-h rows are the exception noted
-# beside them.
+# times; a new entry needs a row, measured the same way. The two b88-x-h rows and the last eleven rows
+# are the exceptions noted beside them.
 [seconds]
 "lda-x-prefactor-restricted" = 29
 "lda-x-prefactor-polarized" = 29
@@ -231,3 +231,17 @@
 "p86-rule5-floor" = 276
 "p86-rule4-strict" = 10
 "p86-large-phi-flag" = 12
+
+# These eleven rows were measured on Apple M-series (one runner, other jobs on the machine), not on the
+# Linux host.
+"loop-input-flag-dropped" = 203
+"loop-input-key-dropped" = 206
+"loop-input-flag-dropped-blocks" = 203
+"loop-input-flag-dropped-checked" = 111
+"loop-throw-before-last-block" = 204
+"exchange-predicate-density-bound" = 203
+"merged-test-excess-dropped" = 68
+"lda-key-density-bound" = 183
+"sigma-ab-sure-margin" = 66
+"ratio-excess-margin" = 67
+"loop-raised-flag-ignored" = 224

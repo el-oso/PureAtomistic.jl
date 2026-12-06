@@ -107,16 +107,205 @@ end
     end
 end
 
-@testitem "array layer validates before writing" setup = [ArrayFixtures] begin
+# The inputs are checked inside the point loop, and the call throws after it: the outputs are then
+# unspecified, and the docstring says so.
+@testitem "xc_evaluate! documents unspecified outputs after a throw" begin
+    using PureXC
+    doc = string(@doc xc_evaluate!)
+    @test occursin("the contents of the output arrays are then unspecified", doc)
+end
+
+@testmodule InvalidFixtures begin
+    using PureXC
+    using OffsetArrays
+
+    isgga(f) = PureXC.family(f) == :gga
+    pt(ρ::AbstractVector, i) = ρ[i]
+    pt(ρ::AbstractMatrix, i) = Tuple(ρ[:, i])
+
+    # The error a call throws, as (type, message), or `nothing` when it returns.
+    function thrown(g)
+        try
+            g()
+        catch err
+            return (typeof(err), sprint(showerror, err))
+        end
+        return nothing
+    end
+
+    # The inputs of point j as the arguments of the point layer.
+    point(f, ρ, σ, j) = isgga(f) ? (pt(ρ, j), pt(σ, j)) : (pt(ρ, j),)
+
+    # The arrays of a call in three kinds: `Array`s (the dense loop), views and `OffsetArray`s (the
+    # loop with checked loads; the point axis offset by 5).
+    function wrap(kind, x)
+        kind === :dense && return x
+        kind === :view && return map(a -> view(a, axes(a)...), x)
+        return map(a -> a isa AbstractVector ? OffsetArray(a, 5) : OffsetArray(a, 0, 5), x)
+    end
+
+    # The error of `xc_evaluate!` on the inputs (ρ, σ) as arrays of the given kind, and that of
+    # `_check_inputs` at the points in order (the first point it rejects), or `nothing` for each.
+    function errors(f, k, ρ, σ, kind)
+        x = wrap(kind, isgga(f) ? (ρ, σ) : (ρ,))
+        out = xc_outputs(f, k, x...)
+        got = thrown(() -> xc_evaluate!(out, f, k, x...))
+        expected = nothing
+        for j in axes(ρ, ndims(ρ))
+            expected = thrown(() -> PureXC._check_inputs(f, k, point(f, ρ, σ, j)...))
+            isnothing(expected) || break
+        end
+        return got, expected
+    end
+
+    # Invalid values of one input component, for a type T: signs, finiteness, the density limits
+    # (2^382 beyond n_max of the GGAs alone in Float64, 2^768 beyond that of every functional;
+    # 2^46 and 2^96 in Float32) and a reduced gradient beyond the limits (σ of 1e300 or 1e36 at a
+    # density near 1e-3).
+    big_density(T) = T === Float32 ? (2.0f0^46, 2.0f0^96) : (2.0^382, 2.0^768)
+    big_sigma(T) = T === Float32 ? 1.0f36 : 1.0e300
+
+    # The cases of a spin case: (name, function that sets the bad value at point j of copies of ρ, σ).
+    function cases(T, polarized)
+        c = Pair{String, Function}[]
+        for (name, v) in (("negative", T(-1)), ("NaN", T(NaN)), ("infinite", T(Inf)))
+            if polarized
+                push!(c, "ρα $name" => (ρ, σ, j) -> (ρ[1, j] = v))
+                push!(c, "ρβ $name" => (ρ, σ, j) -> (ρ[2, j] = v))
+                push!(c, "σαα $name" => (ρ, σ, j) -> (σ[1, j] = v))
+                name == "negative" || push!(c, "σαβ $name" => (ρ, σ, j) -> (σ[2, j] = v))
+                push!(c, "σββ $name" => (ρ, σ, j) -> (σ[3, j] = v))
+            else
+                push!(c, "ρ $name" => (ρ, σ, j) -> (ρ[j] = v))
+                push!(c, "σ $name" => (ρ, σ, j) -> (σ[j] = v))
+            end
+        end
+        for (i, n) in enumerate(big_density(T))
+            push!(c, "density limit $i" => (ρ, σ, j) -> (polarized ? (ρ[:, j] .= n / 2) : (ρ[j] = n)))
+        end
+        push!(c, "reduced gradient limit" => (ρ, σ, j) -> (polarized ? (ρ[:, j] .= T(1.0e-3); σ[:, j] .= (big_sigma(T), 0, big_sigma(T))) : (ρ[j] = T(1.0e-3); σ[j] = big_sigma(T))))
+        polarized && push!(c, "σαβ beyond its bound" => (ρ, σ, j) -> (σ[2, j] = 2 * sqrt(σ[1, j] * σ[3, j])))
+        return c
+    end
+end
+
+# For every shipped functional and composite, every invalid input throws the error of
+# `_check_inputs` at the first invalid point, at orders 0 to 2, Float64 and Float32, restricted and
+# polarized, with the invalid point first, in the middle, and in the ragged last block of the loop
+# (209 points: blocks of 64, the last of 17), and with `Array`, view and `OffsetArray` inputs.
+@testitem "array layer throws the input error of the first invalid point" setup = [ArrayFixtures, InvalidFixtures] begin
+    using .ArrayFixtures, .InvalidFixtures
+    n = 209
+    @test PureXC._block_shift(n) == 6
+    invalid = Dict{String, Int}()
+    for T in (Float64, Float32), polarized in (false, true)
+        ρ0, σ0 = ArrayFixtures.inputs(T, n; polarized)
+        for (name, set!) in InvalidFixtures.cases(T, polarized), j in (1, 105, 200, n)
+            ρ, σ = copy(ρ0), copy(σ0)
+            set!(ρ, σ, j)
+            for f in ArrayFixtures.functionals(T), K in 0:2, kind in (:dense, :view, :offset)
+                got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, kind)
+                @test got == expected
+                isnothing(expected) || (invalid[name] = get(invalid, name, 0) + 1)
+            end
+        end
+    end
+    # Every case is invalid for some functional.
+    for T in (Float64, Float32), polarized in (false, true), (name, _) in InvalidFixtures.cases(T, polarized)
+        @test get(invalid, name, 0) > 0
+    end
+    # Two invalid points: the error names the first.
+    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T), kind in (:dense, :view)
+        ρ, σ = ArrayFixtures.inputs(T, n; polarized)
+        polarized ? (ρ[1, 150] = T(NaN); ρ[2, 30] = -1) : (ρ[150] = T(NaN); ρ[30] = -1)
+        got, expected = InvalidFixtures.errors(f, Val(1), ρ, σ, kind)
+        @test got == expected
+        @test occursin("negative", expected[2])
+    end
+end
+
+# The test inside the point loop accepts exactly the points `_check_inputs` accepts: the edge
+# values of "the input predicate agrees with the input checks", each as the last point of an array
+# of valid points (in the ragged last block of 70 points), make the call throw exactly where
+# `_check_inputs` throws, with its error.
+@testitem "the loop's input test agrees with the input checks" setup = [ArrayFixtures, InvalidFixtures] begin
+    using .ArrayFixtures, .InvalidFixtures
+    using Random
+    ρs = (
+        0.0, -0.0, -1.0e-300, 1.0e-300, 1.0e-16, 2.0e-15, 1.0e-12, 1.5e-12, 0.3, 1.0e3, 2.0^45, 2.0^46,
+        2.0^95, 2.0^96, 2.0^381, 2.0^382, 2.0^767, 2.0^768, floatmax(Float64), Inf, -Inf, NaN,
+    )
+    σs = (
+        0.0, -0.0, -1.0e-300, 1.0e-45, 1.0e-40, 1.0e-32, 1.0e-20, 0.01, 1.0, 1.0e10, 1.0e40, 1.0e300,
+        floatmax(Float64), Inf, -Inf, NaN,
+    )
+    n = 70
+    rng = Xoshiro(20261205)
+    for T in (Float64, Float32), polarized in (false, true)
+        ρ0, σ0 = ArrayFixtures.inputs(T, n; polarized)
+        conv(x) = convert(T, x)
+        points = if polarized
+            map(1:300) do _
+                aa, bb = conv(rand(rng, σs)), conv(rand(rng, σs))
+                edge = sqrt(abs(aa)) * sqrt(abs(bb))
+                ab = conv(rand(rng, (rand(rng, σs), -rand(rng, σs), edge, -edge, edge * (1 + 16 * eps(T)), -edge * (1 + 16 * eps(T)))))
+                (conv.((rand(rng, ρs), rand(rng, ρs))), (aa, ab, bb))
+            end
+        else
+            vec([(conv(ρ), conv(σ)) for ρ in ρs, σ in σs])
+        end
+        for (ρj, σj) in points
+            ρ, σ = copy(ρ0), copy(σ0)
+            polarized ? (ρ[:, n] .= ρj; σ[:, n] .= σj) : (ρ[n] = ρj; σ[n] = σj)
+            for f in ArrayFixtures.functionals(T), K in 0:3
+                got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, :dense)
+                @test got == expected
+            end
+        end
+    end
+end
+
+# The same on the whole oracle grid, in Float64 and rounded to Float32, at orders 0 to 3: the
+# points `_check_inputs` accepts evaluate together without an error, and each point it rejects,
+# as the last of an array of accepted points, throws its error.
+@testitem "the loop's input test agrees with the input checks on the whole grid" tags = [:exhaustive] setup = [ArrayFixtures, InvalidFixtures, Order3Fixtures] begin
+    using .ArrayFixtures, .InvalidFixtures, .Order3Fixtures
+    columns(ps, i) = ps[1][i] isa Tuple ? reduce(hcat, [collect(p[i]) for p in ps]) : [p[i] for p in ps]
+    for T in (Float64, Float32), spin in (:restricted, :polarized), f in ArrayFixtures.functionals(T)
+        family = ArrayFixtures.isgga(f) ? :gga : :lda
+        pts = Order3Fixtures.grid_points(family, spin)
+        T === Float32 && (pts = map(Order3Fixtures.to_float32, pts))
+        for K in 0:3
+            ok = [isnothing(InvalidFixtures.thrown(() -> PureXC._check_inputs(f, Val(K), p...))) for p in pts]
+            good = pts[ok]
+            x = ntuple(i -> columns(good, i), length(good[1]))
+            out = xc_outputs(f, Val(K), x...)
+            @test isnothing(InvalidFixtures.thrown(() -> xc_evaluate!(out, f, Val(K), x...)))
+            head = good[1:min(end, 66)]
+            for p in pts[.!ok]
+                ps = [head; [p]]
+                y = ntuple(i -> columns(ps, i), length(p))
+                σ = length(y) == 2 ? y[2] : y[1]
+                got, expected = InvalidFixtures.errors(f, Val(K), y[1], σ, :dense)
+                @test got == expected
+                @test !isnothing(got)
+            end
+        end
+    end
+end
+
+# Valid inputs over several blocks of the loop and a ragged last block (209 points), restricted
+# and polarized, as `Array`s and as views: the outputs equal the point calls (==).
+@testitem "array layer equals the point calls over several blocks" setup = [ArrayFixtures] begin
     using .ArrayFixtures
-    n = 1000
-    for f in (lda_x(), pbe_c()), polarized in (false, true)
-        ρ, σ = ArrayFixtures.inputs(Float64, n; polarized)
-        polarized ? (ρ[2, 500] = -1.0) : (ρ[500] = -1.0)
-        args = ArrayFixtures.call(f, Val(1), ρ, σ)
-        out = map(a -> fill!(similar(a), 42.0), xc_outputs(args...))
-        @test_throws "xc: ρ" xc_evaluate!(out, args...)
-        @test all(a -> all(==(42.0), a), out)
+    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T), K in 0:2
+        ρ, σ = ArrayFixtures.inputs(T, 209; polarized)
+        args = ArrayFixtures.call(f, Val(K), ρ, σ)
+        out = xc_evaluate!(xc_outputs(args...), args...)
+        @test ArrayFixtures.agrees(out, f, Val(K), ρ, σ, axes(ρ, ndims(ρ)))
+        vargs = (args[1], args[2], map(a -> view(a, axes(a)...), args[3:end])...)
+        outv = xc_evaluate!(xc_outputs(vargs...), vargs...)
+        @test all(n -> outv[n] == out[n], keys(out))
     end
 end
 
@@ -313,8 +502,8 @@ end
 @testitem "array layer allocates nothing" tags = [:checks] setup = [ArrayFixtures] begin
     using .ArrayFixtures
     using StrictModeTest
-    for polarized in (false, true), f in ArrayFixtures.functionals(Float64)
-        ρ, σ = ArrayFixtures.inputs(Float64, 50; polarized)
+    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T)
+        ρ, σ = ArrayFixtures.inputs(T, 50; polarized)
         k = Val(1)
         args = ArrayFixtures.call(f, k, ρ, σ)
         out = xc_outputs(args...)
@@ -453,15 +642,102 @@ end
     end
 end
 
+# The input test of the dense loop (`_inputs_excess` and `_inputs_key`, merged by `_merged_test`) must
+# imply `_inputs_ok` at every input (for an LDA: be equivalent to it, except at −0.0): checked
+# at random densities over the whole exponent range of the type with σ components whose reduced
+# gradients fall near every domain limit, and at edge values. It must also pass at ordinary inputs,
+# so that the dense loop does not fall back to `_all_inputs_ok` there.
+@testitem "the loop's input excess implies the input predicate" setup = [ArrayFixtures] begin
+    using .ArrayFixtures
+    using Random
+    # The dense loop's test at one point, as the loop forms it (`_merged_test`).
+    function pass(f, k, x...)
+        e, key = PureXC._inputs_excess(f, k, x...), PureXC._inputs_key(f, k, x...)
+        limits = PureXC._merged_limits(PureXC._merged_type(e, key), PureXC._inputs_key_limit(f, k, x...))
+        return PureXC._merged_test(e, key, limits) <= limits[1]
+    end
+    rng = Xoshiro(20261205)
+    for T in (Float64, Float32)
+        emin, emax = exponent(floatmin(T)) - precision(T), exponent(floatmax(T))
+        edges = T[0, -0.0, 1.0e-16, 2.0e-15, 1.0e-14, 1.0e-12, 1.5e-12, 1.0e-40, 1.0e-32, floatmax(T), Inf, -1, NaN]
+        # A random mantissa in [1, 2), 1 or 2 − eps, times 2^e.
+        num(e) = ldexp(rand(rng, (one(T), prevfloat(T(2)), one(T) + rand(rng, T))), clamp(e, emin, emax))
+        # A density, mostly a random power of two of the type.
+        density() = rand(rng) < 0.1 ? rand(rng, edges) : num(rand(rng, emin:emax))
+        # A σ component whose reduced gradient σ/n^(p/3) at the density n lies near 2^d, with p 7 or 8 and
+        # d over the range of the domain limits; or an edge value.
+        component(n) = rand(rng) < 0.1 ? rand(rng, edges) : num(fld(rand(rng, 7:8) * exponent(isfinite(n) ? max(abs(n), floatmin(T)) : one(T)), 3) + rand(rng, -16:(emax + 8)))
+        for f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 7, 10)
+            k = Val(K)
+            bad = 0
+            if !ArrayFixtures.isgga(f)
+                # Equal, except that −0.0 is left to `_inputs_ok`.
+                lda_bad(ρ) = pass(f, k, ρ...) != (PureXC._inputs_ok(f, k, ρ...) & !any(x -> x === -zero(T), Iterators.flatten(ρ)))
+                for _ in 1:100_000
+                    bad += lda_bad((density(),)) + lda_bad(((density(), density()),))
+                end
+                @test bad == 0
+                continue
+            end
+            for _ in 1:100_000
+                ρ = density()
+                σ = component(ρ)
+                bad += pass(f, k, ρ, σ) & !PureXC._inputs_ok(f, k, ρ, σ)
+                ρ = (density(), density())
+                aa, bb = component(ρ[1]), component(ρ[2])
+                edge = sqrt(abs(aa)) * sqrt(abs(bb))
+                ab = T(rand(rng, (component(ρ[1]), -component(ρ[2]), min(aa, bb), -min(aa, bb), edge, -edge, prevfloat(edge), nextfloat(edge), edge * (1 + 8 * eps(T)), edge * (1 + 16 * eps(T)))))
+                σ = (aa, ab, bb)
+                bad += pass(f, k, ρ, σ) & !PureXC._inputs_ok(f, k, ρ, σ)
+            end
+            @test bad == 0
+            # The valid points of the array suite above the density thresholds.
+            ρ0, σ0 = ArrayFixtures.inputs(T, 400; polarized = false)
+            @test all(j -> pass(f, k, ρ0[j], σ0[j]), 4:400)
+            ρ1, σ1 = ArrayFixtures.inputs(T, 400; polarized = true)
+            @test all(j -> pass(f, k, (ρ1[1, j], ρ1[2, j]), (σ1[1, j], σ1[2, j], σ1[3, j])), 5:400)
+            # σαβ at ±√σαα·√σββ, as a computed geometric mean gives it.
+            sure = map(1:1000) do _
+                aa, bb = T(exp10(60 * rand(rng) - 30)), T(exp10(60 * rand(rng) - 30))
+                edge = sqrt(aa) * sqrt(bb)
+                PureXC._sigma_ab_sure(aa, edge, bb) & PureXC._sigma_ab_sure(aa, -edge, bb)
+            end
+            @test all(sure)
+        end
+    end
+end
+
+# Other number types: inputs that are not IEEE floats take the excess of `_inputs_ok` (−1 or 1) and
+# keys zero with the limits typemax(UInt64); a functional whose domain type is not an IEEE float
+# (BigFloat) is never sure of a reduced-gradient limit, so that `_inputs_ok` decides.
+@testitem "the loop's input test of other number types" begin
+    using PureXC
+    P = PureXC
+    for f in (pbe_x(), lyp_c(), lda_x())
+        x = P.family(f) == :gga ? (big(1.0), big(0.5)) : (big(1.0),)
+        bad = P.family(f) == :gga ? (big(-1.0), big(0.5)) : (big(-1.0),)
+        @test P._inputs_excess(f, Val(1), x...) == -1
+        @test P._inputs_excess(f, Val(1), bad...) == 1
+        @test P._inputs_key(f, Val(1), x...) == (0, 0)
+        @test P._inputs_key_limit(f, Val(1), x...) == (typemax(UInt64), typemax(UInt64))
+    end
+    for f in (pbe_x(BigFloat), pbe_c(BigFloat), lyp_c(BigFloat))
+        @test P._inputs_ok(f, Val(1), 1.0, 0.5)
+        @test P._inputs_excess(f, Val(1), 1.0, 0.5) > 0
+    end
+end
+
 @testitem "array layer reports a predicate that disagrees with the checks" begin
     using PureXC
-    # A functional whose predicate rejects every point that its checks accept.
+    # A functional whose predicate, and the input test of the dense loop, reject every point that its
+    # checks accept.
     struct _Disagreeing <: PureXC.AbstractLDA{Float64}
         thresholds::PureXC.Thresholds{Float64}
     end
     PureXC._energy_density(::_Disagreeing, ρ) = ρ
     PureXC._cutoff(::_Disagreeing, ρ) = false
     PureXC._inputs_ok(::_Disagreeing, ::Val, ρ::Real) = false
+    PureXC._inputs_excess(::_Disagreeing, ::Val, ρ::Float64) = Int32(1)
     f = _Disagreeing(PureXC.Thresholds{Float64}(1.0e-15, 0.0, eps(Float64)))
     ρ = [0.1, 0.2]
     @test_throws "xc: _inputs_ok rejects a point that _check_inputs accepts" xc_evaluate!(xc_outputs(f, Val(0), ρ), f, Val(0), ρ)

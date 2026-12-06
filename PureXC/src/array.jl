@@ -101,19 +101,15 @@ end
     return Expr(:block, (:(_store!(out.$n, r.$n, j)) for n in names)..., :(return nothing))
 end
 
-# Every point is first tested by the branch-free `_inputs_ok`, which vectorizes; only when a point
-# fails are the points checked again in order by `_check_inputs`, which throws at the first invalid
-# one. `_inputs_ok` is the negation of the throwing conditions of `_check_inputs`, so the second
-# pass always throws; if it does not, the two disagree and that is an error of the package.
-function _validate(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
-    _all_inputs_ok(f, k, x...) && return nothing
-    for j in _points(x[1])
-        _check_inputs(f, k, _inputs(x..., j)...)
-    end
-    throw(ErrorException("xc: _inputs_ok rejects a point that _check_inputs accepts"))
-end
-
-function _all_inputs_ok(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
+# The point loops test every point as they evaluate it: the checked loop by the branch-free
+# `_inputs_ok` of `f`, reduced with `&`; the dense loop by `_inputs_excess` and `_inputs_key`, merged
+# and reduced with `max`, which imply `_inputs_ok` at every point where they pass. Where the test
+# fails at some point, `xc_evaluate!` tests every point by `_inputs_ok` (`_all_inputs_ok`), and where
+# that fails too, the points are checked again in order by `_check_inputs`, which throws at the first
+# invalid one with its message. `_inputs_ok` is the negation of the throwing conditions of
+# `_check_inputs`, so that pass always throws; if it does not, the two disagree and that is an error
+# of the package.
+@noinline function _all_inputs_ok(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
     ok = true
     for j in _points(x[1])
         ok &= _inputs_ok(f, k, _inputs(x..., j)...)
@@ -121,18 +117,11 @@ function _all_inputs_ok(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
     return ok
 end
 
-# Dense inputs read through raw pointers, as in the dense point loop; the same checks have
-# established the index range.
-function _all_inputs_ok(f, k::Val, ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}) where {M}
-    ok = true
-    n = size(ρ, ndims(ρ))
-    GC.@preserve ρ σ begin
-        px = map(pointer, (ρ, σ...))
-        @simd for j in Base.OneTo(n)
-            ok &= _inputs_ok(f, k, _dense_inputs(px, (ρ, σ...), j)...)
-        end
+@noinline function _throw_invalid(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
+    for j in _points(x[1])
+        _check_inputs(f, k, _inputs(x..., j)...)
     end
-    return ok
+    throw(ErrorException("xc: _inputs_ok rejects a point that _check_inputs accepts"))
 end
 
 """
@@ -144,9 +133,11 @@ Write the energy per volume of the functional `f` and its derivatives to order `
 `out`, which has exactly the fields of `xc_derivatives`. Restricted inputs are vectors; polarized
 inputs are a `2 × n` matrix ρ and a `3 × n` matrix σ with the spin on dimension 1. Each output
 field is a matrix with one row per component of the field (see `xc_derivatives`; one row for a
-scalar field) and the point axis of the inputs as its columns. All inputs are validated before the first
-output is written; an invalid input throws the `ArgumentError` of `xc_derivatives`, and
-mismatched axes throw a `DimensionMismatch`.
+scalar field) and the point axis of the inputs as its columns. Mismatched axes throw a
+`DimensionMismatch` before any output is written. The input points are checked as they are
+evaluated: an invalid input throws the `ArgumentError` of `xc_derivatives` for the first invalid
+point, and the contents of the output arrays are then unspecified (some or all points may have
+been written).
 
 Every view, at any level between an input or output and its root, must lie in bounds of its
 parent: a view whose indices fail `checkbounds(Bool, parent, indices...)` (one made by
@@ -184,13 +175,42 @@ function xc_evaluate!(out::NamedTuple, f::AbstractFunctional, k::Val, ρ::Abstra
     _check_out(out, _point_type(f, k, ρ, σ...), ρ)
     _check_views_in_bounds(values(out)..., ρ, σ...)
     _check_no_overlap(values(out), (ρ, σ...))
-    _validate(f, k, ρ, σ...)
-    _evaluate_points!(out, f, k, ρ, σ...)
+    _inputs_pass(_evaluate_points!(out, f, k, ρ, σ...)) || _all_inputs_ok(f, k, ρ, σ...) || _throw_invalid(f, k, ρ, σ...)
     return out
 end
 
-# The point loop, after the axes, the outputs and the inputs have been checked.
-_evaluate_points!(out::NamedTuple, f, k::Val, x::Vararg{AbstractArray, N}) where {N} = _evaluate_points_checked!(out, f, k, x...)
+# The point loop, after the axes and the outputs have been checked. Returns the maximum over the
+# points of the loop's input test as one unsigned integer (`_merged_test`; the checked loop: 0 where
+# every point passes `_inputs_ok`, 1 elsewhere) and its limit, which pass (`_inputs_pass`) where the
+# test holds at every point; where they do not, the caller decides by `_all_inputs_ok`, and where a
+# point is invalid the outputs are unspecified. The caller compares the maximum: in the function of
+# the loop, LLVM rewrites the reduction and the comparison into a form its loop vectorizer rejects
+# (the loop of pbe(Float32) then runs scalar, measured on Apple M-series), so neither function is
+# inlined into the other.
+@noinline _evaluate_points!(out::NamedTuple, f, k::Val, x::Vararg{AbstractArray, N}) where {N} =
+    (UInt32(!_evaluate_points_checked!(out, f, k, x...)), UInt32(0))
+
+@inline _inputs_pass((test, limit)::Tuple) = test <= limit
+
+# The input test of the dense loop at one point as one unsigned integer of type U: the excess e (see
+# `_inputs_excess`) as reinterpret(U, max(e, −L)) + L, the first key as it is, and the second key
+# lowered by D = lim₂ − lim₁ (and raised to it first, so that it does not wrap around), of which the
+# largest is at most L = lim₁ exactly where e ≤ 0 and each key is at most its limit lim₁, lim₂. U is
+# at least as wide as e, and L < 2^(w − 1) for U of w bits, so that e + L does not wrap around (e is
+# below 2^(w − 1) as well). Where no key has a limit (lim₁ = typemax(UInt64), the keys are zero), L
+# is 2^(w − 2). `_merged_limits` gives L and D.
+@inline function _merged_test(e::Signed, key::Tuple, (L, D)::Tuple{U, U}) where {U <: Unsigned}
+    ue = reinterpret(U, max(signed(U)(e), -signed(L))) + L
+    return max(U(key[1]), max(U(key[2]), D) - D, ue)
+end
+
+@inline _merged_type(e::Signed, key::Tuple) = promote_type(typeof(key[1]), typeof(key[2]), unsigned(typeof(e)))
+
+@inline function _merged_limits(::Type{U}, lim::Tuple) where {U <: Unsigned}
+    l1, l2 = UInt64(lim[1]), UInt64(lim[2])
+    L = l1 == typemax(UInt64) ? one(U) << (8 * sizeof(U) - 2) : U(l1)
+    return L, U(min(l2 - min(l1, l2), UInt64(typemax(U))))
+end
 
 # The result type R of the points of `f` and the functional `fe` the point loop evaluates: `f` in its
 # evaluation type (`_functional_in`), converted once before the loop. The outputs of `fe` rounded to
@@ -202,33 +222,24 @@ _evaluate_points!(out::NamedTuple, f, k::Val, x::Vararg{AbstractArray, N}) where
     return R, _functional_in(f, R, _evaluation_type(f, R, k))
 end
 
-# The loops at the default seeds. Where a functional that `fe` evaluates can raise a seed
-# (`_raise_tested` is not empty), the points are first evaluated at the default seeds
-# (`_xc_derivatives_default`) and tested, free of branches so that the loop still vectorizes: by
+# One loop over the points evaluates each point, tests its inputs (see `_throw_invalid`) and, where a
+# functional that `fe` evaluates can raise a seed (`_raise_tested` is not empty), tests whether it
+# raises one. The points are then evaluated at the default seeds (`_xc_derivatives_default`) and
+# tested free of branches, so that the loop still vectorizes: by
 # `_seeds_raised` from the inputs, or, for a functional for which `_raise_flagged` holds, by the flag
 # `_xc_derivatives_default` returns. Wherever the test is false those outputs are those of
-# `_xc_derivatives_unchecked`, bit for bit. The test runs inside the loop at the default seeds,
-# where it shares the work of the point, or, where `_test_in_loop` is false for every tested
-# functional and none is flagged, in a loop of its own before it (in a sum of terms the loop at the
-# default seeds is larger, and one term that tests inside it keeps the test there). The mask of
-# `_any_raised` marks the blocks of points that hold a point where the test is true: with a flagged
-# functional the loop at the default seeds forms it; otherwise `_any_raised` does, in the loop of its
-# own or, after a loop that tests inside, only where the test held at some point. A second loop
-# (`_raised_points_checked!`, `_raised_points_dense!`) tests the points of each marked block again by
-# `_seeds_raised`, which is true at every point for a flagged functional, and overwrites the outputs
-# of each point where it holds with those of `_xc_derivatives_unchecked`, so that the cost of a
-# raised point is that of its block. Elsewhere the loop runs once, with
+# `_xc_derivatives_unchecked`, bit for bit. The loop runs block by block, blocks of 2^s points
+# (`_block_shift`), with one reduction of the test in each: a mask bit shifted by the block of
+# each point inside one loop over all points keeps that loop from vectorizing. Bit b of the mask
+# the loop returns marks block b when it holds a point where the test is true. After the loop (the
+# checked loop: when every input is valid), a second loop (`_raised_points_checked!`,
+# `_raised_points_dense!`) tests the points of each marked block again by `_seeds_raised`, which is
+# true at every point for a flagged functional, and overwrites the outputs of each point where it
+# holds with those of `_xc_derivatives_unchecked`, so that the cost of a raised point is that of its
+# block. Where no functional is tested the loop runs once over all points, with
 # `_xc_derivatives_unchecked`.
 @inline _tested_functionals(fe, k::Val, x::Vararg{AbstractArray, N}) where {N} =
     _raise_tested(fe, k, promote_type(map(eltype, x)...))
-
-@inline _any_test_in_loop(fs::Tuple{}, k::Val) = false
-@inline _any_test_in_loop(fs::Tuple, k::Val) = _test_in_loop(fs[1], k) | _any_test_in_loop(Base.tail(fs), k)
-
-# Whether `xc_evaluate!` tests the points of `f` for a raised seed (`_seeds_raised`) inside the loop
-# at the default seeds (true), or in a loop of its own before it (false), where `f` is the only
-# tested functional or every one prefers its own loop: true unless a functional defines a method.
-@inline _test_in_loop(f, ::Val) = true
 
 # The smallest s ≥ 6 with 64·2^s ≥ n: n points in blocks of 2^s fill at most the 64 bits of a mask,
 # and a block holds at least 64 points, so that the loop over a block keeps the speed of a loop over
@@ -238,63 +249,30 @@ end
     return max(6, m <= 1 ? 0 : 64 - leading_zeros(m - 1))
 end
 
-# The mask of the blocks of 2^s points (`_block_shift`), bit b for the points from 2^s·b on, that
-# hold a point where `_seeds_raised` holds for one of `fs`; zero where there is none.
-function _any_raised(fs, k::Val, x::Vararg{AbstractArray, N}) where {N}
-    pts = _points(x[1])
-    s = _block_shift(length(pts))
-    mask = UInt64(0)
-    for j in pts
-        mask |= UInt64(_any_seeds_raised(fs, k, _inputs(x..., j)...)) << ((j - first(pts)) >> s)
-    end
-    return mask
-end
-
-# Dense inputs read through raw pointers, as in `_all_inputs_ok`, block by block.
-function _any_raised(fs, k::Val, ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}) where {M}
-    n = size(ρ, ndims(ρ))
-    s = _block_shift(n)
-    mask = UInt64(0)
-    GC.@preserve ρ σ begin
-        px = map(pointer, (ρ, σ...))
-        for b in 0:(cld(n, 1 << s) - 1)
-            raised = false
-            @simd for j in (1 + (b << s)):min((b + 1) << s, n)
-                raised |= _any_seeds_raised(fs, k, _dense_inputs(px, (ρ, σ...), j)...)
-            end
-            mask |= UInt64(raised) << b
-        end
-    end
-    return mask
-end
+# The block shift of the point loop: `_block_shift` where functionals are tested, and one block of
+# all points (2^62 is above the length of any array) where none is.
+@inline _loop_shift(::Tuple{}, n::Int) = 62
+@inline _loop_shift(::Tuple, n::Int) = _block_shift(n)
 
 @inline _point_derivatives(::Tuple{}, fe, k, x::Vararg{Any, N}) where {N} = (_xc_derivatives_unchecked(fe, k, x...), false)
 @inline _point_derivatives(::Tuple, fe, k, x::Vararg{Any, N}) where {N} = _xc_derivatives_default(fe, k, x...)
-@inline _point_raised(::Val{true}, fs, k, x::Vararg{Any, N}) where {N} = _any_inputs_raised(fs, k, x...)
-@inline _point_raised(::Val{false}, fs, k, x::Vararg{Any, N}) where {N} = false
 
-# Whether `_raise_flagged` holds for one of `fs`: a function of the types.
-@inline _any_flagged(fs::Tuple{}) = false
-@inline _any_flagged(fs::Tuple) = _raise_flagged(fs[1]) | _any_flagged(Base.tail(fs))
+# The inputs at which the checked loop evaluates a point: the inputs where they are valid, and ones
+# elsewhere, so that the functional is never evaluated at an input it rejects (an evaluation in a
+# generic number type, `BigFloat` for one, may throw there).
+@inline _valid_inputs(ok::Bool, x::Tuple) = map(v -> ifelse(ok, v, _one_like(v)), x)
+@inline _one_like(v::Real) = one(v)
+@inline _one_like(v::Tuple) = map(one, v)
 
-# The point loop with checked loads.
-function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {M}
+# The point loop with checked loads; returns whether every point passes `_inputs_ok`. It is not
+# inlined, so that the conversion of its result stays outside the function of the loop (see
+# `_evaluate_points!`).
+@noinline function _evaluate_points_checked!(out::NamedTuple, f, k::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {M}
     R, fe = _loop_functional(f, k, ρ, σ...)
     fs = _tested_functionals(fe, k, ρ, σ...)
-    if fs isa Tuple{}
-        _point_loop_checked!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _any_flagged(fs)
-        mask = _point_loop_masked_checked!(out, R, fe, k, fs, ρ, σ...)
-        iszero(mask) || _raised_points_checked!(out, R, fe, k, fs, mask, ρ, σ...)
-    elseif _any_test_in_loop(fs, k)
-        _point_loop_checked!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
-            _raised_points_checked!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
-    else
-        mask = _any_raised(fs, k, ρ, σ...)
-        _point_loop_checked!(out, R, fe, k, fs, Val(false), ρ, σ...)
-        iszero(mask) || _raised_points_checked!(out, R, fe, k, fs, mask, ρ, σ...)
-    end
-    return nothing
+    ok, mask = _point_loop_checked!(out, R, f, fe, k, fs, ρ, σ...)
+    ok & !iszero(mask) && _raised_points_checked!(out, R, fe, k, fs, mask, ρ, σ...)
+    return ok
 end
 
 # The outputs of `_xc_derivatives_unchecked` at every point of a block marked in `mask` where
@@ -314,34 +292,28 @@ end
     return nothing
 end
 
-# With `fs` empty, `_xc_derivatives_unchecked` at every point; otherwise `_xc_derivatives_default`.
-# Returns whether the test `_any_inputs_raised` (where `test`) or the flag of
-# `_xc_derivatives_default` holds at some point.
-@inline function _point_loop_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, test::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
-    raised = false
-    for j in _points(ρ)
-        x = _inputs(ρ, σ..., j)
-        r, flag = _point_derivatives(fs, fe, k, x...)
-        _store_all!(out, _outputs_in(R, r), j)
-        raised |= flag | _point_raised(test, fs, k, x...)
-    end
-    return raised
-end
-
-# `_point_loop_checked!` with the test, for a tested functional whose default path flags its
-# points (`_any_flagged`): the flag cannot be formed again from the inputs, so the loop returns the
-# mask of the blocks of `_any_raised` that hold a point where the test or the flag holds.
-@inline function _point_loop_masked_checked!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
+# Whether every point passes `_inputs_ok` of `f`, and the mask of the blocks that hold a point where
+# the flag of `_xc_derivatives_default` or the test `_any_inputs_raised` holds.
+@inline function _point_loop_checked!(out::NamedTuple, ::Type{R}, f, fe, k::Val, fs::Tuple, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {R, M}
     pts = _points(ρ)
-    s = _block_shift(length(pts))
+    s = _loop_shift(fs, length(pts))
+    ok = true
     mask = UInt64(0)
-    for j in pts
-        x = _inputs(ρ, σ..., j)
-        r, flag = _point_derivatives(fs, fe, k, x...)
-        _store_all!(out, _outputs_in(R, r), j)
-        mask |= UInt64(flag | _point_raised(Val(true), fs, k, x...)) << ((j - first(pts)) >> s)
+    for b in 0:(cld(length(pts), 1 << s) - 1)
+        raised = false
+        a = first(pts) + (b << s)
+        for j in a:min(a + (1 << s) - 1, last(pts))
+            x = _inputs(ρ, σ..., j)
+            okj = _inputs_ok(f, k, x...)
+            xv = _valid_inputs(okj, x)
+            r, flag = _point_derivatives(fs, fe, k, xv...)
+            _store_all!(out, _outputs_in(R, r), j)
+            ok &= okj
+            raised |= flag | _any_inputs_raised(fs, k, xv...)
+        end
+        mask |= UInt64(raised) << b
     end
-    return mask
+    return ok, mask
 end
 
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
@@ -351,27 +323,19 @@ end
 # and `_check_out` have established that restricted inputs are vectors, a polarized ρ has 2 rows
 # and σ 3, and each output field has `c` rows (its number of components), all over the same
 # n = size(ρ, ndims(ρ)) points; an `Array` stores column j of a c-row matrix at the linear indices
-# c(j − 1) + 1 to c·j.
-function _evaluate_points!(
+# c(j − 1) + 1 to c·j (the loop indexes from 1, as every `Array` does). The functional is evaluated
+# at every point as loaded, valid or not, in the point loop and in the raised-point pass: at the
+# IEEE types its kernels return a value at any input, and the call throws after the loop.
+@noinline function _evaluate_points!(
         out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val,
         ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}
     ) where {names, M}
+    Base.require_one_based_indexing(values(out)..., ρ, σ...)
     R, fe = _loop_functional(f, k, ρ, σ...)
     fs = _tested_functionals(fe, k, ρ, σ...)
-    if fs isa Tuple{}
-        _point_loop_dense!(out, R, fe, k, (), Val(false), ρ, σ...)
-    elseif _any_flagged(fs)
-        mask = _point_loop_masked_dense!(out, R, fe, k, fs, ρ, σ...)
-        iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
-    elseif _any_test_in_loop(fs, k)
-        _point_loop_dense!(out, R, fe, k, fs, Val(true), ρ, σ...) &&
-            _raised_points_dense!(out, R, fe, k, fs, _any_raised(fs, k, ρ, σ...), ρ, σ...)
-    else
-        mask = _any_raised(fs, k, ρ, σ...)
-        _point_loop_dense!(out, R, fe, k, fs, Val(false), ρ, σ...)
-        iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
-    end
-    return nothing
+    test, limit, mask = _point_loop_dense!(out, R, f, fe, k, fs, ρ, σ...)
+    iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
+    return test, limit
 end
 
 # `_raised_points_checked!` through raw pointers, as in `_point_loop_dense!`.
@@ -394,44 +358,58 @@ end
     return nothing
 end
 
-@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, test::Val, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+# `_point_loop_checked!` through raw pointers, with the input test `_inputs_excess` and
+# `_inputs_key` merged into one unsigned integer (`_merged_test`) and reduced by `max`, so that the
+# loop carries one reduction for it: with three (the excess and two keys) the loop of b3lyp at order
+# 2 ran about 18 % slower on x86 (AVX-512). The maximum starts at 0 in the type of the test at zero
+# inputs, so that its type does not change in the loop. The raised test is reduced as an integer,
+# `|` of 0 and 1, and each block runs over `Base.OneTo` of its length.
+@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f, fe, k::Val, fs::Tuple, ρ::Array, σ::Vararg{Array, M}) where {R, M}
     n = size(ρ, ndims(ρ))
-    raised = false
-    GC.@preserve out ρ σ begin
-        po = map(pointer, values(out))
-        px = map(pointer, (ρ, σ...))
-        @simd ivdep for j in Base.OneTo(n)
-            x = _dense_inputs(px, (ρ, σ...), j)
-            r, flag = _point_derivatives(fs, fe, k, x...)
-            _store_all_dense!(fe, po, _outputs_in(R, r), j)
-            raised |= flag | _point_raised(test, fs, k, x...)
-        end
-    end
-    return raised
-end
-
-# `_point_loop_masked_checked!` through raw pointers, as in `_point_loop_dense!`, with one loop per
-# block of `_any_raised` and a Bool reduction in each: a mask bit shifted by the block of each point
-# inside one loop over all points keeps that loop from vectorizing.
-@inline function _point_loop_masked_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, ρ::Array, σ::Vararg{Array, M}) where {R, M}
-    n = size(ρ, ndims(ρ))
-    s = _block_shift(n)
+    s = _loop_shift(fs, n)
+    z = _zero_inputs((ρ, σ...))
+    U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
+    limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
+    test = zero(U)
     mask = UInt64(0)
     GC.@preserve out ρ σ begin
         po = map(pointer, values(out))
         px = map(pointer, (ρ, σ...))
         for b in 0:(cld(n, 1 << s) - 1)
-            raised = false
-            @simd ivdep for j in (1 + (b << s)):min((b + 1) << s, n)
+            raised = UInt32(0)
+            a = b << s
+            @simd ivdep for i in Base.OneTo(min(1 << s, n - a))
+                j = a + i
                 x = _dense_inputs(px, (ρ, σ...), j)
                 r, flag = _point_derivatives(fs, fe, k, x...)
                 _store_all_dense!(fe, po, _outputs_in(R, r), j)
-                raised |= flag | _point_raised(Val(true), fs, k, x...)
+                test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))
+                raised |= UInt32(flag | _any_inputs_raised(fs, k, x...))
             end
             mask |= UInt64(raised) << b
         end
     end
-    return mask
+    return test, limits[1], mask
+end
+
+# Where no functional is tested, one loop over all points with no block structure: an outer loop over
+# blocks around it slows the loop of b88_x by about 15 % (Apple M-series).
+@inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f, fe, k::Val, fs::Tuple{}, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+    n = size(ρ, ndims(ρ))
+    z = _zero_inputs((ρ, σ...))
+    U = _merged_type(_inputs_excess(f, k, z...), _inputs_key(f, k, z...))
+    limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
+    test = zero(U)
+    GC.@preserve out ρ σ begin
+        po = map(pointer, values(out))
+        px = map(pointer, (ρ, σ...))
+        @simd ivdep for j in Base.OneTo(n)
+            x = _dense_inputs(px, (ρ, σ...), j)
+            _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
+            test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))
+        end
+    end
+    return test, limits[1], UInt64(0)
 end
 
 # Whether every view between an array and its root, at any level, indexes its parent in bounds. A
@@ -612,6 +590,12 @@ _steps(r::AbstractRange{<:Integer}) =
 @inline _dense_inputs(p::Tuple, ::Tuple{Vector, Vector}, j) = (unsafe_load(p[1], j), unsafe_load(p[2], j))
 @inline _dense_inputs(p::Tuple, ::Tuple{Matrix}, j) = (_dense_column(p[1], Val(2), j),)
 @inline _dense_inputs(p::Tuple, ::Tuple{Matrix, Matrix}, j) = (_dense_column(p[1], Val(2), j), _dense_column(p[2], Val(3), j))
+
+# Zeros of the types `_dense_inputs` returns for the arrays x.
+@inline _zero_inputs(x::Tuple{Vector}) = (zero(eltype(x[1])),)
+@inline _zero_inputs(x::Tuple{Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])))
+@inline _zero_inputs(x::Tuple{Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)),)
+@inline _zero_inputs(x::Tuple{Matrix, Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)), ntuple(_ -> zero(eltype(x[2])), Val(3)))
 @inline _dense_column(p::Ptr, ::Val{N}, j) where {N} = ntuple(t -> unsafe_load(p, N * (j - 1) + t), Val(N))
 
 @inline _store_dense!(p::Ptr, v::Real, j) = (unsafe_store!(p, v, j); nothing)

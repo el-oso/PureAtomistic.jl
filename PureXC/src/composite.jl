@@ -205,12 +205,34 @@ _check_term(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _check_terms(xc.terms
 @inline _terms_ok(terms::Tuple, k, x::Vararg{Any, N}) where {N} = _term_ok(terms[1][2], k, x...) & _terms_ok(Base.tail(terms), k, x...)
 @inline _term_ok(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_ok(f, k, x...)
 @inline _term_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_ok(xc.terms, k, x...)
+@inline _inputs_excess(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = max(_excess((N == 1) | _any_gga(xc.terms)), _terms_excess(xc.terms, k, x...))
+@inline _terms_excess(::Tuple{}, k, x::Vararg{Any, N}) where {N} = Int32(-1)
+@inline _terms_excess(terms::Tuple, k, x::Vararg{Any, N}) where {N} = max(_term_excess(terms[1][2], k, x...), _terms_excess(Base.tail(terms), k, x...))
+@inline _term_excess(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_excess(f, k, x...)
+@inline _term_excess(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_excess(xc.terms, k, x...)
+# The keys of an XC are the largest of its terms' keys and its limits the smallest of their limits.
+@inline _inputs_key(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_key(xc.terms, k, x...)
+@inline _terms_key(::Tuple{}, k, x::Vararg{Any, N}) where {N} = (UInt32(0), UInt32(0))
+@inline _terms_key(terms::Tuple, k, x::Vararg{Any, N}) where {N} = map(max, _term_key(terms[1][2], k, x...), _terms_key(Base.tail(terms), k, x...))
+@inline _term_key(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_key(f, k, x...)
+@inline _term_key(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_key(xc.terms, k, x...)
+@inline _inputs_key_limit(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_key_limit(xc.terms, k, x...)
+@inline _terms_key_limit(::Tuple{}, k, x::Vararg{Any, N}) where {N} = (typemax(UInt64), typemax(UInt64))
+@inline _terms_key_limit(terms::Tuple, k, x::Vararg{Any, N}) where {N} = map(min, _term_key_limit(terms[1][2], k, x...), _terms_key_limit(Base.tail(terms), k, x...))
+@inline _term_key_limit(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_key_limit(f, k, x...)
+@inline _term_key_limit(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_key_limit(xc.terms, k, x...)
 
 # An LDA term of a GGA sum, given (ρ, σ), is checked at ρ alone.
 _check_inputs(f::AbstractLDA, k::Val, ρ::Real, ::Real) = _check_inputs(f, k, ρ)
 _check_inputs(f::AbstractLDA, k::Val, ρ::NTuple{2, Real}, ::NTuple{3, Real}) = _check_inputs(f, k, ρ)
 @inline _inputs_ok(f::AbstractLDA, k::Val, ρ::Real, ::Real) = _inputs_ok(f, k, ρ)
 @inline _inputs_ok(f::AbstractLDA, k::Val, ρ::NTuple{2, Real}, ::NTuple{3, Real}) = _inputs_ok(f, k, ρ)
+@inline _inputs_excess(f::AbstractLDA, k::Val, ρ::Base.IEEEFloat, ::Base.IEEEFloat) = _inputs_excess(f, k, ρ)
+@inline _inputs_excess(f::AbstractLDA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, ::NTuple{3, Base.IEEEFloat}) = _inputs_excess(f, k, ρ)
+@inline _inputs_key(f::AbstractLDA, k::Val, ρ::Base.IEEEFloat, ::Base.IEEEFloat) = _inputs_key(f, k, ρ)
+@inline _inputs_key(f::AbstractLDA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, ::NTuple{3, Base.IEEEFloat}) = _inputs_key(f, k, ρ)
+@inline _inputs_key_limit(f::AbstractLDA, k::Val, ρ::Base.IEEEFloat, ::Base.IEEEFloat) = _inputs_key_limit(f, k, ρ)
+@inline _inputs_key_limit(f::AbstractLDA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, ::NTuple{3, Base.IEEEFloat}) = _inputs_key_limit(f, k, ρ)
 
 # The inputs at which a term is evaluated: an LDA given (ρ, σ) takes ρ alone.
 @inline _term_inputs(f, x::Vararg{Any, N}) where {N} = x

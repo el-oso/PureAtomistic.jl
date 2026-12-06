@@ -59,16 +59,16 @@ least 1/eps(Float32) relative through the cancellation of the sum alone
 
 ## Arrays of points
 
-[`xc_evaluate!`](@ref) checks everything before it writes anything, so an invalid input leaves
-the output arrays untouched. It works in this order:
+[`xc_evaluate!`](@ref) works in this order:
 
 1. it checks that the axes of the arrays match and that the output fields are the expected ones;
 2. it checks that no view lies outside its parent array, and that no output shares memory with
    an input or another output;
-3. it checks every input point;
-4. it evaluates the points.
+3. it evaluates the points, checking each input point in the same pass;
+4. if an input point is invalid, it throws an error that names the first such point.
 
-If an input point is invalid, the error names the first such point.
+Errors of steps 1 and 2 leave the output arrays untouched. After an invalid input point (step 4)
+the contents of the output arrays are unspecified: some or all points may have been written.
 
 **Shared memory.** No output may share memory with an input or another output, and no output may
 receive results from two points at one memory location. Otherwise `xc_evaluate!` throws

@@ -512,11 +512,6 @@ end
     n = max(convert(R, ρ), convert(R, f.thresholds.density))
     return _lyp_plain_default(R, k) & (n < 2 * (convert(R, value(f.c)) / _lyp_x_bound(R))^3)
 end
-# The test runs inside the loop at the default seeds only in Float64 at order 1. In Float32, and in
-# Float64 from order 2, it makes the polarized array call slower there than in a loop of its own.
-@inline _test_in_loop(::LYPCorrelation, ::Val{K}) where {K} = false
-@inline _test_in_loop(::LYPCorrelation{Float64}, ::Val{1}) = true
-
 @inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
     R = _result_type(f, ρ, σ)
     r = (convert(R, ρ[1]), convert(R, ρ[2]))
@@ -680,4 +675,28 @@ end
     m = _lyp_c_s2_max(R, Val(K))
     ok = (_lyp_c_s2(n, max(convert(R, σ[1]), thr.sigma_floor)) <= m) & (_lyp_c_s2(n, max(convert(R, σ[3]), thr.sigma_floor)) <= m)
     return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | ok)
+end
+
+# The reduced-gradient limits of `_gga_domain_ok` as an excess: each limit on s² = σ/(c·n^(8/3)),
+# c = `_pbe_x_c3`, decided by `_ratio_excess`; polarized, one bound on the larger of the two σ
+# components covers both. Where the limit decides (n at least n_thr), the raised density is at most
+# n_max restricted and 2·n_max polarized.
+@inline function _gga_domain_excess(f::LYPCorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _domain_type(f, (ρ, σ))
+    thr = _thresholds_in(R, f.thresholds)
+    n = convert(R, ρ)
+    nmax = _gga_density_max(f, R, Val(K))
+    s2 = _ratio_excess(convert(R, σ), n, Val(8), Val(4), _pbe_x_c3(R), exponent(_lyp_c_s2_max(R, Val(K))), nmax; σfloor = thr.sigma_floor, nfloor = thr.density)
+    return ifelse(n < thr.density, oftype(s2, -1), s2)
+end
+
+@inline function _gga_domain_excess(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ...))
+    thr = _thresholds_in(R, f.thresholds)
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    n = max(a, thr.density) + max(b, thr.density)
+    g = max(convert(R, σ[1]), convert(R, σ[3]), thr.sigma_floor)
+    nmax = _gga_density_max(f, R, Val(K))
+    s2 = _ratio_excess(g, n, Val(8), Val(4), _pbe_x_c3(R), exponent(_lyp_c_s2_max(R, Val(K))), 2 * nmax)
+    return ifelse(_sum_below(a, b, thr.density), oftype(s2, -1), s2)
 end

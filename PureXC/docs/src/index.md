@@ -93,9 +93,9 @@ xc_evaluate!(out, lda_c_pw(), Val(1), ρ)
 size(out.vrho)                    # (2, 1000)
 ```
 
-It checks every input before it writes the first output, and it allocates no memory. See
-[Outputs and layout](outputs.md) for the array shapes and [Evaluation](evaluation.md) for the
-rules on views and shared memory.
+It checks every input point as it evaluates it, throws for the first invalid one (the outputs are
+then unspecified), and it allocates no memory. See [Outputs and layout](outputs.md) for the array
+shapes and [Evaluation](evaluation.md) for the rules on views and shared memory.
 
 **3. Derivatives with respect to a functional's parameters.** A functional is an immutable
 object that holds its parameters and thresholds: [`PureXC.PBEExchange`](@ref)`{T}` holds κ, μ

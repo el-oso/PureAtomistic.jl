@@ -657,3 +657,30 @@ end
     t2ok = t2 <= _pbe_c_t2_max(R, Val(K))
     return !(a + b > _gga_density_max(f, R, Val(K))) & (_sum_below(a, b, thr.density) | t2ok)
 end
+
+# The reduced-gradient limit of `_gga_domain_ok` as an excess: the limit on t² = σ/(c·φ²·n^(7/3)),
+# c = 16·(3π²)^(1/3)/π of `_pbe_t_scale`, decided by `_ratio_excess`. φ = 1 restricted; polarized
+# φ ≥ 2^(−1/3), so φ² > 0.62, and σ_tot (and the σ_tot/4 of `_pbe_c_t2_total`) is at most 4s, s the
+# largest of σαα, |σαβ|, σββ and the floor, which `_ratio_excess` takes as s with the factor 0.62·c/4.
+# Where the limit decides (n at least n_thr), the raised density is at most n_max restricted and
+# 2·n_max polarized.
+@inline _pbe_t_factor(::Type{R}) where {R} = 16 * cbrt(3 * convert(R, π)^2) / convert(R, π)
+
+@inline function _gga_domain_excess(f::PBECorrelation, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _domain_type(f, (ρ, σ))
+    n = convert(R, ρ)
+    nmax = _gga_density_max(f, R, Val(K))
+    t2 = _ratio_excess(convert(R, σ), n, Val(7), Val(7), _pbe_t_factor(R), exponent(_pbe_c_t2_max(R, Val(K))), nmax; σfloor = convert(R, f.thresholds.sigma_floor))
+    return ifelse(n < f.thresholds.density, oftype(t2, -1), t2)
+end
+
+@inline function _gga_domain_excess(f::PBECorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ...))
+    thr = _thresholds_in(R, f.thresholds)
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    n = max(a, thr.density) + max(b, thr.density)
+    s = max(convert(R, σ[1]), abs(convert(R, σ[2])), convert(R, σ[3]), thr.sigma_floor)
+    nmax = _gga_density_max(f, R, Val(K))
+    t2 = _ratio_excess(s, n, Val(7), Val(7), convert(R, 0.62) * _pbe_t_factor(R) / 4, exponent(_pbe_c_t2_max(R, Val(K))), 2 * nmax)
+    return ifelse(_sum_below(a, b, thr.density), oftype(t2, -1), t2)
+end
