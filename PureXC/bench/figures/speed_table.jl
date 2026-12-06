@@ -13,8 +13,9 @@ fmt(v) = v < 10 ? @sprintf("%.2f", v) : @sprintf("%.1f", v)
 refs = [r for r in ("libxc", "rustxc") if !isnothing(refval(cell(fns[1], cols[1]...), r))]
 name = Dict("libxc" => "Libxc $(replace(d["libxc_jll_version"], r"\+.*" => ""))", "rustxc" => "rustxc")
 println("### ", title, "\n")
-rc = haskey(d, "rustxc_commit") ? ", rustxc `$(first(d["rustxc_commit"], 7))`" : ""
-println("$(d["hardware"]), $(get(d, "os", "macOS")), one thread, $(d["points"]) points per cell, $(length(d["rounds"])) rounds with the order of the codes rotated; PureXC `$(first(d["purexc_commit"], 7))`, Julia $(d["julia_version"])$(rc). Each entry is the median speed-up over the rounds: the reference's time divided by PureXC's, so above 1 means PureXC is faster. Float32 entries compare PureXC in Float32 with the reference's Float64 time on the same points.\n")
+short(x) = x isa AbstractString ? first(x, 7) : "unknown"
+rc = isnothing(get(d, "rustxc_commit", nothing)) ? "" : ", rustxc `$(short(d["rustxc_commit"]))`"
+println("$(d["hardware"]), $(get(d, "os", "macOS")), one thread, $(d["points"]) points per cell, $(length(d["rounds"])) rounds with the order of the codes rotated; PureXC `$(short(get(d, "purexc_commit", nothing)))`, Julia $(d["julia_version"])$(rc). Each entry is the median speed-up over the rounds: the reference's time divided by PureXC's, so above 1 means PureXC is faster. Float32 entries compare PureXC in Float32 with the reference's Float64 time on the same points.\n")
 for r in refs
     vals = [refval(cell(f, c...), r) for f in fns for c in cols]
     lo = argmin(i -> vals[i], eachindex(vals))

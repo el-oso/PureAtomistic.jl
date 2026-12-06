@@ -174,6 +174,34 @@ the run); the Apple silicon record does not, so the times compare the computers 
 The plots are made from the result files by `PureXC/bench/figures/speed_plot.jl` and
 `speed_svg_files.jl`; `speed_table.jl` prints the full tables.
 
+### Run the benchmark yourself
+
+The benchmark needs Julia 1.13 and a clone of the repository; it installs Libxc 7.0.0 (through
+Libxc.jl) in its own environment, `PureXC/bench`. From the root of the clone:
+
+```sh
+git clone https://github.com/el-oso/PureAtomistic.jl
+cd PureAtomistic.jl
+julia --project=PureXC/bench -e 'using Pkg; Pkg.instantiate()'
+PUREXC_SPEED_OUT=my_speed.json julia --project=PureXC/bench PureXC/bench/libxc_speed.jl
+julia --project=PureXC/bench PureXC/bench/figures/speed_table.jl my_speed.json "My computer" > my_speed.md
+```
+
+A full run times every functional, spin case, number type and order 0 to 2 at 10^6 points, in 8
+rounds against Libxc alone. These settings shorten it:
+
+- `PUREXC_SPEED_ONLY=pbe_x,pbe_c` runs only the named functionals;
+- `PUREXC_SPEED_POINTS=100000` takes fewer points per case;
+- `PUREXC_SPEED_ROUNDS=4` keeps fewer rounds (a multiple of the number of programs timed).
+
+The run checks itself before it starts and stops on any failure. A case marked FAIL in its output
+is below this project's own target (at least 2 times Libxc), not an error of the run. Every program runs on one core
+(`-t 1`, `OMP_NUM_THREADS=1`). For stable numbers, close other programs, keep the computer on
+mains power and, on Linux, fix the processor clock; a round is run again when a calibration
+loop shows that the programs ran at different speeds. To time rustxc as well, set
+`PUREXC_RUSTXC_LIB` to the path of its shared library and `PUREXC_RUSTXC_COMMIT` to the commit
+it was built from. The header of `PureXC/bench/libxc_speed.jl` lists every setting.
+
 ### How the times are measured
 
 Each program evaluates 10^6 points of the test grid on one processor core. There are 9
