@@ -621,6 +621,40 @@ density constant 16, the next above 2 × 1.15 × 4; the O2 noise (2 × 1.13 × 8
 reaches about twice that floor on water and 4.3 times on O2 in the first 10 iterations after the
 stop. The commutator noise is below 1/16 of its floor in every case.
 
+## Input conversion
+
+[`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input)`(f, inp, mol, bs, logger)` runs the
+Hartree–Fock calculation of an `InputFile`, calls `f(result)` on the full
+[`SCFResult`](@ref QuantumEngine.SCF.SCFResult) and returns the
+[`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary). The reference, the J/K path and the starting
+guess are values of the input, and each is an `if` whose branches call the next stage, so the
+function has a concrete return type.
+
+The options map one to one: `scf_convergence` is `energy_tol`, `conv_tol_density` is `density_tol`
+(the commutator threshold keeps its default; another element type takes the commutator threshold as 100 and the density threshold as 10 times `scf_convergence`), `diis_reset_threshold`, `max_iterations`, `damping`
+(when above `1e-10`), `level_shift`, `auto_stabilize` and `robust_convergence` carry over, and a
+`smearing` temperature `T` in K is Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T`
+in Ha. An `AutoReference` is restricted for a singlet and unrestricted otherwise; an explicit `uhf`
+on a singlet runs the unrestricted reference (`parity.md`).
+
+The J/K path without density fitting is `PackedJK` when the packed integral store fits
+`memory_limit_bytes`, and `DirectJK` otherwise, whatever the worker count: `PackedJK` runs serially
+inside J/K, and a run on it takes one worker throughout. The test of the choice runs water/6-31G at
+`memory_limit_bytes` equal to the store's size (`PackedJK`) and one byte below (`DirectJK`). With
+density fitting the path follows `use_ri_j` and `use_ri_k` (`RIJK`, `RIJ`, `RIK`) on `aux_basis`, and
+an omitted `aux_basis` is `def2-universal-jkfit`, with a logged note.
+
+With `load_checkpoint` the run starts from the checkpoint file `checkpoint` when
+[`compatible`](@ref QuantumEngine.SCF.compatible) says so. An incompatible, unreadable or missing
+file throws the error of the mismatch, or, with `lenient`, logs a warning and starts from the
+default guess.
+
+An input that asks for what is not built throws `NotImplemented` before anything is computed, naming
+the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
+(`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
+(`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
+(`16-gpu`) and a lattice (`15-planewaves`).
+
 ## API
 
 ```@docs
@@ -691,4 +725,5 @@ QuantumEngine.SCF.Lowdin
 QuantumEngine.SCF.OracleDDAPC
 QuantumEngine.SCF.population
 QuantumEngine.SCF.dipole_moment
+QuantumEngine.SCF.scf_from_input
 ```

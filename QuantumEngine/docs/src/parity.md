@@ -24,6 +24,7 @@ gives.
 |---|---|---|---|
 | density-fitted exchange without density-fitted Coulomb (`ri_k` set, `ri_j` not), `HartreeFock(RIK(aux))` | exact J (`coulomb!`) and RI-K (`ri_exchange!`) on `aux` | exact J and K: `ri_k` is read only when `ri_j` is set (`scf/scf_cycle.rs:672-694`) | `RIK` is beyond the oracle, which runs exact J/K when only `ri_k` is set; it is tested against QuantumEngine's exact run ("ri: rik") |
 | Gaussian smearing: beyond the oracle (Fermi–Dirac only, no smearing-type keyword); Julia API only, `SCFOptions(smearing = :gaussian, smearing_width = σ)` | occupations `½ erfc((ε − μ)/σ)` with the order-0 Methfessel–Paxton entropy term (`docs/src/scf.md`, "Smearing") | none: `scf/occupations.rs` has Fermi–Dirac functions only, Gaussian smearing is named only in its module comment (`:4`), and the keyword `smearing`/`smear <T>` takes a temperature, with no smearing-type keyword (`input/parser.rs:165-166`; the structured input's `scf.smearing` likewise, `input/parser.rs:766`) | the step-04 decision to build Gaussian smearing; an input keyword for it would be a change to the input format |
+| an explicit `uhf` method on a singlet (`scf_from_input`) | the unrestricted reference runs; the closed-shell energy equals the restricted one within 1e-8 Ha | the oracle runs RHF on a singlet whatever the method word | QuantumEngine takes the reference from the input's method (`restricted`, `unrestricted` or the automatic one by multiplicity); the oracle chooses by multiplicity alone (`parser.rs:1127`) |
 
 ## The parity harness
 
