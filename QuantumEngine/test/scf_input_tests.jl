@@ -508,8 +508,7 @@ end
 # difference has truncation error f² E‴/6 and the converged energies carry the 1e-10 stopping error,
 # which the difference divides by 2f. Measured: central difference − tr(P₀ D_z) = -2.40e-8, which
 # scales as f² (-5.3e-9, -2.40e-8 and -9.7e-8 at f = 5e-5, 1e-4 and 2e-4), so it is the truncation, bounded here by 4e-8.
-# The derivative runs through the converged SCF, where automatic differentiation does not reach, so
-# it is a finite difference.
+# The derivative runs through the converged SCF, where automatic differentiation does not reach: a finite difference.
 @testitem "field: dipole response" setup = [Fixtures, FieldRef] begin
     using QuantumEngine.SCF: RestrictedReference, run_scf, HartreeFock, DirectJK
     using QuantumEngine.Integrals: dipole
@@ -627,6 +626,7 @@ end
 end
 
 @testitem "field: argument errors" setup = [Fixtures, FockRef] begin
+    using OffsetArrays: OffsetArray
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithField, fock_builder, fock!, SCFOptions, run_scf
     using StaticArrays: SVector
     bs, mol, S, H = water_setup(Fixtures.water())
@@ -636,8 +636,10 @@ end
     b = fock_builder(WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
     P, C, occ = zeros(n, n), zeros(n, n), zeros(n)
     @test_throws "scf: fock! needs F that shares no memory with the builder" fock!((b.D[3],), b, (P,), (C,), (occ,))
+    @test_throws "scf: fock! needs F of axes" fock!((zeros(2, 2),), b, (P,), (C,), (occ,))
+    @test_throws "scf: fock! needs F of axes" fock!((OffsetArray(zeros(n, n), 0:(n - 1), 0:(n - 1)),), b, (P,), (C,), (occ,))
     # The checks of the inner builder run through the wrapper.
-    @test_throws "scf: fock! needs F and P of size" fock!((zeros(2, 2),), b, (P,), (C,), (occ,))
+    @test_throws "scf: fock! needs F and P of size" fock!((zeros(n, n),), b, (zeros(2, 2),), (C,), (occ,))
     close(b)
     # The checks of the inner builder's configuration run before any integral.
     @test_throws "scf: fock_builder needs nworkers ≥ 1" fock_builder(
@@ -686,4 +688,34 @@ end
         @test (@test_noalloc fock!(F, b, P, C, occ)) isa EnergyComponents{Float64}
         close(b)
     end
+end
+
+# A decorator wraps a decorated builder: two nested fields act as their sum. Class (b): the F
+# difference is a sum of products with one rounding each, 8 eps |F| per entry, and the energy term
+# is two sums of n² products, 2 n² eps Σ|P D_k f_k|.
+@testitem "field: nested" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithField, FieldBuilder, fock_builder, fock!
+    using QuantumEngine.Integrals: dipole
+    using StaticArrays: SVector
+    using Random: MersenneTwister
+    bs, mol, S, H = water_setup(Fixtures.water())
+    n = bs.nao
+    D = dipole(bs)
+    f1, f2 = SVector(0.003, -0.002, 0.01), SVector(-0.001, 0.004, 0.002)
+    kw = (nworkers = 1, memory_limit_bytes = 10^8)
+    ref = RestrictedReference()
+    nested = fock_builder(WithField(WithField(HartreeFock(DirectJK()), f1), f2), ref, bs, mol, S, H; kw...)
+    single = fock_builder(WithField(HartreeFock(DirectJK()), f1 + f2), ref, bs, mol, S, H; kw...)
+    @test nested isa FieldBuilder{Float64, <:FieldBuilder}
+    A = rand(MersenneTwister(3), n, n)
+    P = (A + A') / 20
+    C, occ = (zeros(n, n),), (zeros(n),)
+    Fn, Fs = (zeros(n, n),), (zeros(n, n),)
+    en = fock!(Fn, nested, (P,), C, occ)
+    es = fock!(Fs, single, (P,), C, occ)
+    println("field: nested − summed field term = $(en.field - es.field), F difference max = $(maximum(abs, Fn[1] - Fs[1]))")
+    @test abs(en.field - es.field) <= 2 * n^2 * eps() * sum(abs(f) * sum(abs.(P .* D[k])) for (k, f) in enumerate(abs.(f1) + abs.(f2)))
+    @test all(abs.(Fn[1] .- Fs[1]) .<= 8 * eps() .* (abs.(Fn[1]) .+ abs.(Fs[1])))
+    close(nested)
+    close(single)
 end

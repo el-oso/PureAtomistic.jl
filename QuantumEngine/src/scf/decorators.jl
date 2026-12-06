@@ -28,7 +28,7 @@ The builder of a [`WithField`](@ref) method: the builder `inner` of the wrapped 
 matrices `D = (D_x, D_y, D_z)` (`Matrix{T}`, origin 0) and the field `f` in `T`.
 [`fock_builder`](@ref) makes one and `close` closes `inner`.
 """
-struct FieldBuilder{T <: AbstractFloat, B <: Union{HFBuilder{T}, RIBuilder{T}}} <: AbstractFockBuilder{T}
+struct FieldBuilder{T <: AbstractFloat, B <: AbstractFockBuilder{T}} <: AbstractFockBuilder{T}
     inner::B
     D::NTuple{3, Matrix{T}}
     f::SVector{3, T}
@@ -62,6 +62,16 @@ function _state_builder(
     return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))
 end
 
+# The axes of `A` as text, in a message.
+function _axes_text(A::AbstractMatrix)
+    r, c = axes(A)
+    return @msg("$(Int(first(r))):$(Int(last(r))) × $(Int(first(c))):$(Int(last(c)))")
+end
+
+# The builder's converted densities, which the field term is traced against.
+_densities(b::Union{HFBuilder, RIBuilder}) = b.P
+_densities(b::FieldBuilder) = _densities(b.inner)
+
 Base.close(b::FieldBuilder) = close(b.inner)
 
 exact_exchange(b::FieldBuilder) = exact_exchange(b.inner)
@@ -71,10 +81,9 @@ on_iteration!(b::FieldBuilder, F, S, iter::Int) = on_iteration!(b.inner, F, S, i
 """
     fock!(F, b::FieldBuilder{T}, P, C, occ) -> EnergyComponents{T}
 
-`fock!` of the inner builder, then `F_σ += Σ_k f_k D_k` for every channel, and the `field` term
-`Σ_σ Σ_k f_k tr(P_σ, D_k)` (the lower-triangle trace of [`fock!`](@ref), on the densities as the
+`fock!` of the inner builder, then `F_σ += Σ_k f_k D_k` for every channel, and the `field` term: the inner builder's plus `Σ_σ Σ_k f_k tr(P_σ, D_k)` (the lower-triangle trace of [`fock!`](@ref), on the densities as the
 inner builder converted them to `T`). The other terms are the inner builder's. Throws the errors of
-the inner `fock!`, and an `ArgumentError` when an `F` shares memory with a dipole matrix; nothing is
+the inner `fock!`, and an `ArgumentError` when an `F` shares memory with a dipole matrix; a `DimensionMismatch` when an `F` does not have the axes of the dipole matrices; nothing is
 written to `F` when it throws. Allocates nothing.
 """
 function fock!(
@@ -85,11 +94,17 @@ function fock!(
         Base.mightalias(F[σ], b.D[k]) &&
             throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
     end
+    for σ in 1:N, k in 1:3
+        axes(F[σ]) == axes(b.D[k]) || throw(
+            DimensionMismatch(@msg("scf: fock! needs F of axes $(_axes_text(b.D[k])), got $(_axes_text(F[σ]))")),
+        )
+    end
     c = fock!(F, b.inner, P, C, occ)
-    field = zero(T)
+    field = c.field
+    Pin = _densities(b)
     for σ in 1:N, k in 1:3
         fk, Dk, Fσ = b.f[k], b.D[k], F[σ]
-        field += fk * _tr_lower(b.inner.P[σ], Dk)
+        field += fk * _tr_lower(Pin[σ], Dk)
         for (x, i) in zip(Dk, eachindex(Fσ))
             Fσ[i] += fk * x
         end
