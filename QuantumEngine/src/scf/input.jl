@@ -1,0 +1,225 @@
+# The conversion of a parsed input file into a self-consistent field run. Each choice that fixes a
+# type (the reference, the J/K path, the starting guess) is an `if` whose branches call the next
+# stage, so every stage is a generic function with a concrete return type.
+
+const AUX_BASIS_DEFAULT = "def2-universal-jkfit"
+
+# The conversions of the input file that no code of this build implements throw `NotImplemented`.
+function _check_input_built(inp::Input.InputFile)
+    inp.method.kind === Input.HF ||
+        throw(NotImplemented("05-dft", @msg("method $(Symbol(inp.method.kind)) is not Hartree–Fock; only Hartree–Fock is built")))
+    inp.use_ecp && throw(
+        NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")
+    )
+    inp.solvation.model === Input.NoSolvation ||
+        throw(NotImplemented("11-solvation", @msg("solvation model $(Symbol(inp.solvation.model)) is requested")))
+    (inp.dispersion || inp.vdw_kernel !== nothing) &&
+        throw(NotImplemented("14-embedding §dispersion", "a dispersion correction is requested"))
+    inp.use_dmft && throw(NotImplemented("09-post-hf §DMFT", "dynamical mean-field theory is requested"))
+    inp.admm && throw(NotImplemented("04-scf §ADMM", "the auxiliary density matrix method is requested"))
+    inp.diis_method === Input.CDIIS ||
+        throw(NotImplemented("04-scf §EDIIS", @msg("diis method $(Symbol(inp.diis_method)) is requested; only CDIIS is built")))
+    inp.compute_mode === Input.CPU ||
+        throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
+    inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
+    return nothing
+end
+
+# The three thresholds of the input: `Float64` leaves the commutator threshold, and the density
+# threshold the input does not give, to the options' defaults; any other type, which needs all three,
+# takes the commutator threshold as 100 times and the density threshold as 10 times the energy one.
+function _input_tolerances(::Type{T}, inp::Input.InputFile) where {T <: AbstractFloat}
+    e = inp.scf_convergence
+    d = inp.conv_tol_density
+    if T === Float64
+        t = d === nothing ? _tolerances(T, e, nothing, nothing) : _tolerances(T, e, nothing, d)
+        return (t[1], t[2], t[3])
+    end
+    return (T(e), T(100 * e), T(d === nothing ? 10 * e : d))
+end
+
+# The options of a run of the input `inp` in `T`. Smearing is Fermi–Dirac with `k_B T` in Ha for the
+# input's temperature in K.
+function _input_options(
+        ::Type{T}, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, lenient::Bool
+    ) where {T <: AbstractFloat}
+    e, c, d = _input_tolerances(T, inp)
+    smeared = inp.smearing != 0
+    return SCFOptions{T}(;
+        max_iterations = inp.max_iterations, energy_tol = e, commutator_tol = c, density_tol = d,
+        diis = :cdiis, damping = Input.use_fock_damping(inp) ? T(inp.damping) : zero(T), level_shift = inp.level_shift,
+        auto_stabilize = inp.auto_stabilize, robust = inp.robust_convergence,
+        diis_reset_threshold = inp.diis_reset_threshold, smearing = smeared ? :fermi_dirac : :none,
+        smearing_width = smeared ? T(BOLTZMANN_K / HARTREE_TO_JOULE * inp.smearing) : zero(T), nworkers,
+        memory_limit_bytes, lenient,
+    )
+end
+
+"""
+    scf_from_input(f, inp::InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger;
+                   nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false,
+                   cancel = Threads.Atomic{Bool}(false)) -> SCFSummary{T}
+
+Runs the Hartree–Fock calculation that the input `inp` asks for on `mol` in `bs`, calls `f(result)`
+on the full [`SCFResult`](@ref) (`f` returns `nothing`) and returns its [`SCFSummary`](@ref).
+
+The input's `scf_convergence` is the energy threshold, `conv_tol_density` the density threshold,
+and `max_iterations`, `damping`, `level_shift`, `auto_stabilize`, `robust_convergence` and
+`diis_reset_threshold` are the options of the same names. Another type than `Float64` takes the
+commutator threshold as 100 and the density threshold, when the input gives none, as 10 times
+`scf_convergence`. A `smearing` temperature in K is
+Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T` Ha. `lenient` is the option of
+that name, and also lets an unusable restart checkpoint fall back to the default guess.
+
+The reference is that of `inp.method`: restricted, unrestricted, or, for `AutoReference`, restricted
+for a singlet `mol` and unrestricted otherwise.
+
+The J/K path: `use_ri_j` and `use_ri_k` give `RIJK`, `use_ri_j` alone `RIJ` and `use_ri_k` alone
+`RIK`, on `inp.aux_basis` (`def2-universal-jkfit`, with a logged note, when the input names none).
+Without density fitting the path is `PackedJK`, serial inside J/K whatever `nworkers` is, when the
+packed integral store fits `memory_limit_bytes`, and `DirectJK` otherwise. With `PackedJK` the
+whole run is serial: the one-electron integrals take one worker too. The chosen path is logged at
+`Normal`.
+
+With `inp.load_checkpoint` the run starts from the checkpoint file `inp.checkpoint` when it is
+[`compatible`](@ref) with `mol`, `bs` and the reference. Otherwise it throws the error of the
+mismatch, or, under `lenient`, logs a warning and starts from the default guess.
+
+Throws `NotImplemented` for an input that asks for what is not built: a method other than
+Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`), solvation
+(`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
+(`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
+lattice (`"15-planewaves"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
+checkpoint; and the errors of [`run_scf`](@ref).
+"""
+function scf_from_input(
+        f::F, inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger;
+        nworkers::Int = 1, memory_limit_bytes::Int = 512_000_000, lenient::Bool = false,
+        cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false),
+    ) where {F, T <: AbstractFloat}
+    _check_input_built(inp)
+    options = _input_options(T, inp, nworkers, memory_limit_bytes, lenient)
+    r = inp.method.reference
+    if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
+        return _stage_path(f, RestrictedReference(), inp, mol, bs, logger, options, cancel)
+    else
+        return _stage_path(f, UnrestrictedReference(), inp, mol, bs, logger, options, cancel)
+    end
+end
+
+function _aux_basis(inp::Input.InputFile, mol::Molecule, ::Type{T}, logger::Logger) where {T}
+    name = inp.aux_basis
+    if name === nothing
+        log_print(logger, Normal, @msg("scf: aux_basis is not given; using $(AUX_BASIS_DEFAULT)"))
+        return build_basis(mol, AUX_BASIS_DEFAULT, T; logger)
+    end
+    return build_basis(mol, name, T; logger)
+end
+
+# Whether the packed store of the basis fits the memory limit.
+_packed_fits(::Type{T}, bs::BasisSet, memory_limit_bytes::Int) where {T} =
+    _packed_eri_bytes(T, bs.nao) <= memory_limit_bytes
+
+function _log_path(logger::Logger, name::String)
+    log_print(logger, Normal, @msg("scf: J/K path $(name)"))
+    return nothing
+end
+
+# The J/K path of the input and the options it runs with.
+function _stage_path(
+        f::F, ref::AbstractReference, inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger,
+        options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
+    if inp.use_ri_j && inp.use_ri_k
+        _log_path(logger, "RIJK")
+        return _stage_start(f, ref, RIJK(_aux_basis(inp, mol, T, logger)), inp, mol, bs, logger, options, cancel)
+    elseif inp.use_ri_j
+        _log_path(logger, "RIJ")
+        return _stage_start(f, ref, RIJ(_aux_basis(inp, mol, T, logger)), inp, mol, bs, logger, options, cancel)
+    elseif inp.use_ri_k
+        _log_path(logger, "RIK")
+        return _stage_start(f, ref, RIK(_aux_basis(inp, mol, T, logger)), inp, mol, bs, logger, options, cancel)
+    elseif _packed_fits(T, bs, options.memory_limit_bytes)
+        _log_path(logger, "PackedJK")
+        serial = _input_options(T, inp, 1, options.memory_limit_bytes, options.lenient)
+        return _stage_start(f, ref, PackedJK(), inp, mol, bs, logger, serial, cancel)
+    else
+        _log_path(logger, "DirectJK")
+        return _stage_start(f, ref, DirectJK(), inp, mol, bs, logger, options, cancel)
+    end
+end
+
+# The starting guess of the checkpoint `path`, which must be compatible with `mol`, `bs` and `ref`.
+function _read_restart(path::String, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}) where {T}
+    stored = read_checkpoint(path, ref, T)
+    compatible(stored, mol, bs, ref)
+    return stored[1]
+end
+
+# The restart guess of the input's checkpoint: one element when the checkpoint is readable and
+# compatible, none when it is not and `lenient` logs the reason instead of throwing. Under `lenient`
+# the read runs in a task, whose failure `wait(…; throw = false)` leaves to be inspected: a function
+# that handles an exception and goes on cannot satisfy the policy's `:noboxing`, which rejects the
+# exception stack's indexing. An error that a checkpoint read does not throw is thrown. `read` is the
+# function that reads and checks the checkpoint.
+function _restart_guesses(
+        inp::Input.InputFile, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, logger::Logger, lenient::Bool;
+        read::R = _read_restart,
+    ) where {T, R}
+    path = inp.checkpoint
+    path === nothing && throw(ArgumentError("scf: load_checkpoint is set but the input names no checkpoint"))
+    guesses = DensityGuess{nspin(ref), T}[]
+    if !lenient
+        push!(guesses, read(path, ref, mol, bs))
+        return guesses
+    end
+    task = Task(() -> read(path, ref, mol, bs))
+    schedule(task)
+    wait(task; throw = false)
+    if !istaskfailed(task)
+        push!(guesses, task.result::DensityGuess{nspin(ref), T})
+        return guesses
+    end
+    e = task.result
+    if e isa Union{ArgumentError, DimensionMismatch}
+        _log_unused_checkpoint(logger, path, e.msg isa String ? e.msg : "unreadable")
+    elseif e isa InputError
+        io = IOBuffer()
+        showerror(io, e)
+        _log_unused_checkpoint(logger, path, String(take!(io)))
+    elseif e isa SystemError
+        prefix = e.prefix isa String ? e.prefix : "unreadable"
+        _log_unused_checkpoint(logger, path, @msg("$(prefix): $(Libc.strerror(e.errnum))"))
+    else
+        throw(e)
+    end
+    return guesses
+end
+
+function _log_unused_checkpoint(logger::Logger, path::String, reason::String)
+    log_warning(logger, @msg("scf: checkpoint $(path) is not used: $(reason); starting from the default guess"))
+    return nothing
+end
+
+# The starting guess: the checkpoint's when the input restarts and it is usable, else the default.
+function _stage_start(
+        f::F, ref::AbstractReference, path::AbstractJKPath, inp::Input.InputFile, mol::Molecule,
+        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
+    method = HartreeFock(path)
+    guesses = inp.load_checkpoint ? _restart_guesses(inp, ref, mol, bs, logger, options.lenient) : DensityGuess{nspin(ref), T}[]
+    if isempty(guesses)
+        return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)
+    else
+        return _stage_run(f, ref, method, guesses[1], mol, bs, logger, options, cancel)
+    end
+end
+
+function _stage_run(
+        f::F, ref::AbstractReference, method::AbstractMethod, guess, mol::Molecule, bs::BasisSet{T},
+        logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
+    result = run_scf(ref, mol, bs, method; options, guess, logger, cancel)
+    f(result)::Nothing
+    return SCFSummary{T}(result.energy, result.iterations, result.n_alpha, result.n_beta, nspin(ref))
+end

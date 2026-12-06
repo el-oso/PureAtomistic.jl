@@ -974,3 +974,229 @@ file = "src/io/container.jl"
 find = 'isnothing(i) && throw('
 replace = 'false && throw('
 expect = "container: kind codes"
+
+# The conversion of an input file into an SCF run.
+
+[[mutation]]
+name = "input-smearing-constant"
+file = "src/scf/input.jl"
+find = 'BOLTZMANN_K / HARTREE_TO_JOULE * inp.smearing'
+replace = 'BOLTZMANN_K * HARTREE_TO_JOULE * inp.smearing'
+expect = "input: smearing"
+
+[[mutation]]
+name = "input-smearing-ignored"
+file = "src/scf/input.jl"
+find = 'smearing = smeared ? :fermi_dirac : :none'
+replace = 'smearing = :none'
+expect = "input: (smearing|options)"
+
+[[mutation]]
+name = "input-conv-tol-density-dropped"
+file = "src/scf/input.jl"
+find = 't = d === nothing ? _tolerances(T, e, nothing, nothing) : _tolerances(T, e, nothing, d)'
+replace = 't = _tolerances(T, e, nothing, nothing)'
+expect = "input: (conv_tol_density|options)"
+
+[[mutation]]
+name = "input-diis-reset-threshold-dropped"
+file = "src/scf/input.jl"
+find = 'diis_reset_threshold = inp.diis_reset_threshold,'
+replace = 'diis_reset_threshold = 0.1,'
+expect = "input: (diis_reset_threshold|options)"
+
+[[mutation]]
+name = "input-damping-gate"
+file = "src/scf/input.jl"
+find = 'Input.use_fock_damping(inp) ? T(inp.damping) : zero(T)'
+replace = 'T(inp.damping)'
+expect = "input: options"
+
+[[mutation]]
+name = "input-auto-reference-multiplicity"
+file = "src/scf/input.jl"
+find = '(r === Input.AutoReference && mol.multiplicity == 1)'
+replace = '(r === Input.AutoReference && mol.multiplicity != 1)'
+expect = "input: reference"
+
+[[mutation]]
+name = "input-explicit-restricted"
+file = "src/scf/input.jl"
+find = 'if r === Input.Restricted ||'
+replace = 'if false ||'
+expect = "input: reference"
+
+[[mutation]]
+name = "input-ri-k-path"
+file = "src/scf/input.jl"
+find = "elseif inp.use_ri_k\n"
+replace = "elseif false\n"
+expect = "input: ri_k only"
+
+[[mutation]]
+name = "input-ri-j-path"
+file = "src/scf/input.jl"
+find = "elseif inp.use_ri_j\n"
+replace = "elseif false\n"
+expect = "input: ri_j and ri_j with ri_k"
+
+[[mutation]]
+name = "input-ri-jk-path"
+file = "src/scf/input.jl"
+find = "if inp.use_ri_j && inp.use_ri_k\n"
+replace = "if false\n"
+expect = "input: ri_j and ri_j with ri_k"
+
+[[mutation]]
+name = "input-packed-boundary"
+file = "src/scf/input.jl"
+find = ') <= memory_limit_bytes'
+replace = ') < memory_limit_bytes'
+expect = "input: J/K path"
+
+[[mutation]]
+name = "input-packed-serial-workers"
+file = "src/scf/input.jl"
+find = '_input_options(T, inp, 1, options.memory_limit_bytes, options.lenient)'
+replace = '_input_options(T, inp, options.nworkers, options.memory_limit_bytes, options.lenient)'
+expect = "input: J/K path"
+
+[[mutation]]
+name = "input-aux-default-basis"
+file = "src/scf/input.jl"
+find = 'build_basis(mol, AUX_BASIS_DEFAULT, T; logger)'
+replace = "build_basis(mol, \"6-31g\", T; logger)"
+expect = "input: aux default"
+
+[[mutation]]
+name = "input-aux-default-note"
+file = "src/scf/input.jl"
+find = "if name === nothing\n"
+replace = "if false\n"
+expect = "input: aux default"
+
+[[mutation]]
+name = "input-ecp-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.use_ecp && throw('
+replace = 'false && throw('
+expect = "input: ecp"
+
+[[mutation]]
+name = "input-non-hf-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.method.kind === Input.HF ||'
+replace = 'true ||'
+expect = "input: non-HF method"
+
+[[mutation]]
+name = "input-solvation-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.solvation.model === Input.NoSolvation ||'
+replace = 'true ||'
+expect = "input: solvation"
+
+[[mutation]]
+name = "input-dispersion-vdw-kernel"
+file = "src/scf/input.jl"
+find = '(inp.dispersion || inp.vdw_kernel !== nothing) &&'
+replace = 'inp.dispersion &&'
+expect = "input: dispersion"
+
+[[mutation]]
+name = "input-dmft-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.use_dmft && throw('
+replace = 'false && throw('
+expect = "input: dmft"
+
+[[mutation]]
+name = "input-admm-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.admm && throw('
+replace = 'false && throw('
+expect = "input: admm"
+
+[[mutation]]
+name = "input-ediis-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.diis_method === Input.CDIIS ||'
+replace = 'true ||'
+expect = "input: ediis"
+
+[[mutation]]
+name = "input-compute-mode-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.compute_mode === Input.CPU ||'
+replace = 'true ||'
+expect = "input: compute mode"
+
+[[mutation]]
+name = "input-lattice-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.lattice === nothing ||'
+replace = 'true ||'
+expect = "input: lattice"
+
+[[mutation]]
+name = "input-restart-compatible-skipped"
+file = "src/scf/input.jl"
+find = "    compatible(stored, mol, bs, ref)\n"
+replace = "    nothing\n"
+expect = "input: lenient restart fallback"
+
+[[mutation]]
+name = "input-restart-lenient-ignored"
+file = "src/scf/input.jl"
+find = "if !lenient\n"
+replace = "if true\n"
+expect = "input: lenient restart fallback"
+
+[[mutation]]
+name = "input-restart-error-class"
+file = "src/scf/input.jl"
+find = 'elseif e isa SystemError'
+replace = 'elseif false'
+expect = "input: lenient restart fallback"
+
+[[mutation]]
+name = "input-restart-guess-unused"
+file = "src/scf/input.jl"
+find = 'return _stage_run(f, ref, method, guesses[1], mol, bs, logger, options, cancel)'
+replace = 'return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)'
+expect = "input: checkpoint restart"
+
+[[mutation]]
+name = "input-restart-no-file"
+file = "src/scf/input.jl"
+find = 'path === nothing && throw('
+replace = 'false && throw('
+expect = "input: checkpoint restart"
+
+[[mutation]]
+name = "input-nspin-summary"
+file = "src/scf/input.jl"
+find = 'result.n_beta, nspin(ref))'
+replace = 'result.n_beta, 1)'
+expect = "input: reference"
+
+[[mutation]]
+name = "input-restart-input-error"
+file = "src/scf/input.jl"
+find = 'elseif e isa InputError'
+replace = 'elseif false'
+expect = "input: lenient restart fallback"
+
+[[mutation]]
+name = "input-restart-dimension-mismatch"
+file = "src/scf/input.jl"
+find = 'if e isa Union{ArgumentError, DimensionMismatch}'
+replace = 'if e isa ArgumentError'
+expect = "input: restart with an inconsistent checkpoint"
+
+[[mutation]]
+name = "input-restart-foreign-error"
+file = "src/scf/input.jl"
+find = 'throw(e)'
+replace = 'nothing'
+expect = "input: restart with an inconsistent checkpoint"

@@ -117,6 +117,8 @@
             core_kw(C, e, H, X, ws, b) = QuantumEngine.SCF.core_guess!(C, e, H, X, ws; beta_break = b)
             new_dguess(P, C, o) = QuantumEngine.SCF.DensityGuess(P, C, o)
             new_brecord(bs) = QuantumEngine.SCF.BasisRecord(bs)
+            drop_result(r) = nothing
+            const DropT = typeof(drop_result)
             new_brecord_fields(name, nao, a, l, n) = QuantumEngine.SCF.BasisRecord(name, nao, a, l, n)
             const SubV{T} = SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}
             const SubM{T} = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
@@ -684,5 +686,9 @@
         QuantumEngine.SCF.read_checkpoint(String, UnrestrictedReference, Type{Float32}),
         QuantumEngine.SCF.compatible(Tuple{DensityGuess{1, Float64}, Mol, QuantumEngine.SCF.BasisRecord}, Mol, BasisSet{Float64}, RestrictedReference),
         QuantumEngine.SCF.compatible(Tuple{DensityGuess{2, Float32}, Mol, QuantumEngine.SCF.BasisRecord}, Mol, BasisSet{Float32}, UnrestrictedReference),
+        # The conversion of an input file into a run, in Float64 and Float32. Its keyword call is not
+        # validated: TrimCheck rejects the keyword call of any function that calls a function argument.
+        QuantumEngine.SCF.scf_from_input(DropT, InputFile, Mol, BasisSet{Float64}, LogN),
+        QuantumEngine.SCF.scf_from_input(DropT, InputFile, Mol, BasisSet{Float32}, LogN),
     )
 end
