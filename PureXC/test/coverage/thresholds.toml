@@ -15,7 +15,8 @@
 #   and the tuple and number methods of `_lyp_finite`, whose lines record no count although the
 #   field-by-field merge that calls them is covered.
 # - src/gga/p86_c.jl: the method of `_p86_shift_form1` for types other than Float32 and Float64 and
-#   the method of `_p86_order` for a number, whose bodies read a constant and record no count.
+#   the method of `_p86_order` for a number, which no shipped type reaches: Φ is a series at every
+#   order, and other types take `_p86_scaled` only where Φ > 50, which does not use form 1.
 # - src/gga/mpw91_x.jl: the methods of `_mpw91_c` and `_mpw91_beta` for types other than Float32,
 #   Float64 and BigFloat, which no shipped type reaches, and the line of the BigFloat constant
 #   `_MPW91_CP_BIG`, whose closure records no count.

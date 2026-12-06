@@ -66,7 +66,7 @@
     zeros_at(f, K, x...) = all(x -> all(iszero, flat(x)), values(xc_derivatives(f, Val(K), x...)))
 
     # The points of the per-entry items: densities over the domain at the order K, each at σ of 0
-    # and at the per-channel s² of `S2` (powers of two, each where σ is finite in T), restricted and
+    # and at the per-channel s² of `qs` (powers of two, each where σ is finite in T), restricted and
     # at the splits (n/2, n/2), (3n/4, n/4) and (n(1 − 10⁻⁶), 10⁻⁶·n). The s² span the small-x
     # range, the switch of `_mpw91_large_p` (2^6 at orders from 3: s² = 2^6/c₆ ≈ 2^0.07; 2^38:
     # s² ≈ 2^32.07), the overflow of p^(d/2) (2^63 in Float32, 2^545 in Float64), the underflow of
