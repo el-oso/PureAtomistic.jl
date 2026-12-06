@@ -33,7 +33,7 @@ end
     p86_c(T = Float64)
 
 P86 correlation, Libxc's `gga_c_p86`: a = 0.001667, b = 0.002568, α = 0.023266, β = 7.389e-6,
-γ = 8.723, δ = 0.472 and f̃_P = 1.745·0.11 = 0.19195, on [`lda_c_pz`](@ref), with the default
+γ = 8.723, δ = 0.472 and `f̃_P` = 1.745·0.11 = 0.19195, on [`lda_c_pz`](@ref), with the default
 thresholds, in the number type `T`. In BigFloat the parameters are these decimals (to 256 bits),
 in other types their Float64 values converted.
 """

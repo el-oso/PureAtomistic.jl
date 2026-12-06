@@ -12,7 +12,7 @@ Modified Perdew–Wang 1991 exchange, Libxc's `gga_x_mpw91`, with the enhancemen
 per spin channel. `b`, `c` and `β` are in the number type `T`; the exponent `d` and the thresholds
 are in its value type `V` (`T` itself, or the coefficient type of a `Taylor` number type, so that
 `b`, `c` or `β` can be a series variable; a plain parameter given for a `Taylor` number type is a
-constant series), as is C_x = (3/4)(6/π)^(1/3). Built by [`mpw91_x`](@ref).
+constant series), as is `C_x` = (3/4)(6/π)^(1/3). Built by [`mpw91_x`](@ref).
 """
 struct MPW91Exchange{T, V} <: AbstractGGA{T}
     b::T
