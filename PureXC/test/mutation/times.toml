@@ -232,7 +232,7 @@
 "p86-rule4-strict" = 10
 "p86-large-phi-flag" = 12
 
-# These eleven rows were measured on Apple M-series (one runner, other jobs on the machine), not on the
+# These fourteen rows were measured on Apple M-series (one runner, other jobs on the machine), not on the
 # Linux host.
 "loop-input-flag-dropped" = 203
 "loop-input-key-dropped" = 206
@@ -245,3 +245,6 @@
 "sigma-ab-sure-margin" = 66
 "ratio-excess-margin" = 67
 "loop-raised-flag-ignored" = 224
+"gga-sigma-key-own-width" = 567
+"checked-block-end-overflows" = 15
+"raised-block-end-overflows" = 15
