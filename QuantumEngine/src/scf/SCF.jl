@@ -14,7 +14,8 @@ starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, wit
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
-`fock!`, `exact_exchange` and `on_iteration!`; and the run: the mixing schedule and damping `mix!`,
+`fock!`, `exact_exchange` and `on_iteration!`; the method decorator `WithField`, whose builder is a
+`FieldBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
@@ -37,7 +38,7 @@ using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_d
 using ..Basis: BasisSet, build_basis, ao_range, shell_pairs, ncart, primitive_norm
 using ..Integrals.Special: erfc
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
-    hermite_E!, hermite_index, hermite_R!, _comp_offset,
+    dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
     _packed_eri_bytes, _check_packed_eri, _check_aux_l, _check_threads, _check_nworkers as _check_default_threads, _ri_in_core
 
@@ -49,6 +50,7 @@ include("density.jl")
 include("guess.jl")
 include("diis.jl")
 include("fock.jl")
+include("decorators.jl")
 include("stabilize.jl")
 include("state.jl")
 include("population.jl")
@@ -64,6 +66,7 @@ export lowdin_orthogonalizer!, roothaan!, occupations!, density!
 export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
+export WithField, FieldBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, population, dipole_moment

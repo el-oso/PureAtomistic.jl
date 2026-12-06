@@ -183,6 +183,16 @@ function input_run(::Type{T}, mol) where {T}
     run(inp(mol; method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)))
     run(inp(mol; method = In.MethodSpec(In.HF, In.Restricted, (0, 0), 0.0)))
     run(inp(mol; smearing = 5000.0, damping = 0.2, conv_tol_density = 10 * tol))
+    if T === Float64
+        field = SVector(0.0, 0.0, 0.01)
+        run(inp(mol; electric_field = field))
+        run(inp(cation; electric_field = field), cation)
+    end
+    try
+        SCFm.WithField(SCFm.HartreeFock(SCFm.DirectJK()), SVector(0.0, NaN, 0.0))
+    catch e
+        e isa ArgumentError || rethrow()
+    end
     run(inp(mol); nworkers = 2, lenient = true)
     bs = build_basis(mol, "sto-3g", T)
     run(inp(mol); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)

@@ -50,6 +50,7 @@
 "src/io/xyz.jl" = 1.00
 "src/scf/SCF.jl" = 1.00
 "src/scf/checkpoint.jl" = 1.00
+"src/scf/decorators.jl" = 1.00
 "src/scf/density.jl" = 1.00
 "src/scf/diis.jl" = 1.00
 "src/scf/eigen.jl" = 1.00
