@@ -431,12 +431,13 @@ end
     expect_section(() -> run_input(mk(h2; electric_field = SVector(0.0, 0.0, 0.01))), "04-scf §WithField")
     expect_section(() -> run_input(mk(h2; hubbard = [HubbardU("H", 0.1)])), "04-scf §WithHubbard")
     expect_section(() -> run_input(mk(h2; use_f12 = true)), "09-post-hf §F12")
+    expect_section(() -> run_input(mk(h2; zora = true)), "99-open-questions §Q-SCOPE")
     spec = MethodSpec(HF, AutoReference, (0, 0), 0.0)
     expect_section(() -> run_input(mk(h2; oniom = ONIOMSpec(spec, spec, [1], nothing, nothing))), "14-embedding §ONIOM")
 end
 
-# Every field of `InputFile` is read by the conversion, left to the driver, rejected as unbuilt, or
-# has no owning specification section and is not read. A new field is in none and fails here.
+# Every field of `InputFile` is read by the conversion, left to the driver, or rejected as unbuilt.
+# A new field is in none and fails here.
 @testitem "input: every InputFile field is classified" begin
     using QuantumEngine.Input: InputFile
     read_fields = (
@@ -448,7 +449,7 @@ end
         :diis_method, :electric_field, :hubbard, :solvation, :dispersion, :vdw_kernel, :compute_mode,
         :admm, :admm_basis, :use_ecp, :ecp_name, :use_dmft, :dmft_temperature, :dmft_n_freq, :dmft_n_bath,
         :dmft_u, :dmft_j, :lattice, :pbc, :pw_cutoff, :kpoints, :dos_k_grid, :dos_sigma, :kpath,
-        :use_f12, :f12_gamma, :f12_model, :oniom,
+        :use_f12, :f12_gamma, :f12_model, :oniom, :zora,
     )
     driver_fields = (
         :product_atoms, :title, :run_mode, :grid_level, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
@@ -456,8 +457,7 @@ end
         :export_cube, :export_wfx, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
         :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments,
     )
-    unowned_fields = (:zora,)
-    sets = (read_fields, thrown_fields, driver_fields, unowned_fields)
+    sets = (read_fields, thrown_fields, driver_fields)
     all_fields = Tuple(fieldnames(InputFile))
     @test isempty(setdiff(all_fields, Iterators.flatten(sets)))
     @test isempty(setdiff(Iterators.flatten(sets), all_fields))
