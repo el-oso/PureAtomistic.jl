@@ -323,6 +323,7 @@ end
 end
 
 @testitem "input: inferred" setup = [Fixtures, InputRef] begin
+    using StaticArrays: SVector
     using QuantumEngine.SCF: scf_from_input, SCFSummary
     using QuantumEngine.IO: Logger
     inp = mk(Fixtures.h2(); basis = "sto-3g")
@@ -333,6 +334,8 @@ end
     @test (@inferred scf_from_input(drop, inp, mol, bs, lg)) isa SCFSummary{Float64}
     @test (@inferred scf_from_input(drop, inp, mol, bs, lg; nworkers = 1, memory_limit_bytes = 10^8, lenient = true)) isa SCFSummary{Float64}
     @test_throws TypeError scf_from_input(r -> 1, inp, mol, bs, lg)
+    finp = mk(Fixtures.h2(); basis = "sto-3g", electric_field = SVector(0.0, 0.0, 0.01))
+    @test (@inferred scf_from_input(drop, finp, mol, bs, lg)) isa SCFSummary{Float64}
 end
 
 @testitem "input: lenient restart fallback" setup = [Fixtures, InputRef] begin
@@ -424,11 +427,9 @@ end
     end
 end
 
-@testitem "input: unbuilt field and Hubbard" setup = [Fixtures, InputRef] begin
+@testitem "input: unbuilt Hubbard, F12, ZORA and ONIOM" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: HubbardU, ONIOMSpec, MethodSpec, HF, AutoReference
-    using StaticArrays: SVector
     h2 = Fixtures.h2()
-    expect_section(() -> run_input(mk(h2; electric_field = SVector(0.0, 0.0, 0.01))), "04-scf §WithField")
     expect_section(() -> run_input(mk(h2; hubbard = [HubbardU("H", 0.1)])), "04-scf §WithHubbard")
     expect_section(() -> run_input(mk(h2; use_f12 = true)), "09-post-hf §F12")
     expect_section(() -> run_input(mk(h2; zora = true)), "99-open-questions §Q-SCOPE")
@@ -443,10 +444,10 @@ end
     read_fields = (
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
-        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint,
+        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field,
     )
     thrown_fields = (
-        :diis_method, :electric_field, :hubbard, :solvation, :dispersion, :vdw_kernel, :compute_mode,
+        :diis_method, :hubbard, :solvation, :dispersion, :vdw_kernel, :compute_mode,
         :admm, :admm_basis, :use_ecp, :ecp_name, :use_dmft, :dmft_temperature, :dmft_n_freq, :dmft_n_bath,
         :dmft_u, :dmft_j, :lattice, :pbc, :pw_cutoff, :kpoints, :dos_k_grid, :dos_sigma, :kpath,
         :use_f12, :f12_gamma, :f12_model, :oniom, :zora,
@@ -462,4 +463,227 @@ end
     @test isempty(setdiff(all_fields, Iterators.flatten(sets)))
     @test isempty(setdiff(Iterators.flatten(sets), all_fields))
     @test length(unique(collect(Iterators.flatten(sets)))) == sum(length, sets)
+end
+
+@testmodule FieldRef begin
+    using QuantumEngine
+    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions, WithField
+    using StaticArrays: SVector
+
+    export OPTIONS, field_run, FIELD_Z
+
+    "The options of the converged runs."
+    const OPTIONS = SCFOptions(energy_tol = 1.0e-10)
+
+    "The field of the oracle's capture: 0.01 au along z."
+    const FIELD_Z = SVector(0.0, 0.0, 0.01)
+
+    """
+        field_run(ref, mol, basis, field; options = OPTIONS, kw...) -> SCFResult
+
+    The Hartree–Fock run of `mol` in `basis` on `DirectJK` in the uniform field `field`.
+    """
+    field_run(ref, mol, basis::AbstractString, field; options = OPTIONS, kw...) =
+        run_scf(ref, mol, build_basis(mol, basis), WithField(HartreeFock(DirectJK()), field); options, kw...)
+end
+
+# Class (a): 1e-9 Ha, the HF parity tolerance, stated here because `tolerance` throws for the water
+# captures (listed oracle defects of the Boys function). The run uses the oracle's Boys algorithm at
+# the oracle's call sites. Measured, run minus capture: -7.2e-13 Ha (19 iterations); the oracle-Boys run minus
+# the default run: -6.65e-9 Ha.
+@testitem "field: oracle parity in oracle-Boys mode" setup = [Fixtures, FieldRef, OracleBoys, OracleHarness] begin
+    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+    using QuantumEngine.SCF: RestrictedReference
+    mol = Fixtures.water()
+    r = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z; boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
+    d = r.energy - OracleHarness.reference("water_rhf_631g_field_1e10", "total_energy")
+    e0 = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z).energy
+    println("field: oracle-Boys run, $(r.iterations) iterations, E − capture = $(d), oracle-Boys − default = $(r.energy - e0)")
+    @test abs(d) <= 1.0e-9
+    @test r.energy_components.field != 0
+end
+
+# The derivative of the energy of the converged run with respect to the field is the electronic
+# dipole tr(P D_z) (Hellmann–Feynman), the term the field adds to F. Class (c): the central
+# difference has truncation error f² E‴/6 and the converged energies carry the 1e-10 stopping error,
+# which the difference divides by 2f. Measured: central difference − tr(P₀ D_z) = -2.40e-8, which
+# scales as f² (-5.3e-9, -2.40e-8 and -9.7e-8 at f = 5e-5, 1e-4 and 2e-4), so it is the truncation, bounded here by 4e-8.
+# The derivative runs through the converged SCF, where automatic differentiation does not reach, so
+# it is a finite difference.
+@testitem "field: dipole response" setup = [Fixtures, FieldRef] begin
+    using QuantumEngine.SCF: RestrictedReference, run_scf, HartreeFock, DirectJK
+    using QuantumEngine.Integrals: dipole
+    using StaticArrays: SVector
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    f = 1.0e-4
+    r0 = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = OPTIONS)
+    Dz = dipole(bs)[3]
+    μ = sum(r0.density[1] .* Dz)
+    Ep = field_run(RestrictedReference(), mol, "6-31g", SVector(0.0, 0.0, f)).energy
+    Em = field_run(RestrictedReference(), mol, "6-31g", SVector(0.0, 0.0, -f)).energy
+    fd = (Ep - Em) / (2f)
+    println("field: dipole response, (E(+f) − E(−f))/2f = $(fd), tr(P0 D_z) = $(μ), difference = $(fd - μ)")
+    @test abs(fd - μ) <= 4.0e-8
+end
+
+# Closed-shell water: the unrestricted run with the field is the restricted run, class (c) 1e-8 Ha
+# (both at 1e-10; the oracle has no UHF field). Measured: -4.3e-14 Ha.
+@testitem "field: unrestricted" setup = [Fixtures, FieldRef] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    mol = Fixtures.water()
+    ru = field_run(UnrestrictedReference(), mol, "6-31g", FIELD_Z)
+    rr = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z)
+    println("field: unrestricted − restricted = $(ru.energy - rr.energy)")
+    @test abs(ru.energy - rr.energy) <= 1.0e-8
+    @test ru.energy_components.field ≈ rr.energy_components.field atol = 1.0e-8
+end
+
+# The input's field is the run of `WithField` in that field, for every J/K path and both
+# references; a zero field is the field-free run.
+@testitem "field: input stage" setup = [Fixtures, InputRef, FieldRef] begin
+    using QuantumEngine.SCF: run_scf, HartreeFock, RIJK, PackedJK, WithField, SCFOptions, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.Input: MethodSpec, HF, Unrestricted
+    using StaticArrays: SVector
+    water = Fixtures.water()
+    inp = mk(water; basis = "6-31g", scf_convergence = 1.0e-10, electric_field = FIELD_Z)
+    s, r, log = run_input(inp)
+    # The water store fits `memory_limit_bytes`, so the input runs on `PackedJK`.
+    direct = run_scf(
+        RestrictedReference(), water, build_basis(water, "6-31g"), WithField(HartreeFock(PackedJK()), FIELD_Z); options = SCFOptions(energy_tol = 1.0e-10),
+    )
+    println("field: input stage energy − direct run = $(s.energy - direct.energy)")
+    @test s.energy == direct.energy
+    @test r.energy_components.field == direct.energy_components.field
+    @test occursin("scf: uniform electric field (0.0, 0.0, 0.01) au", log)
+    # The field-free input logs no field line, and a zero field is the field-free energy.
+    s0, _, log0 = run_input(mk(water; basis = "6-31g", scf_convergence = 1.0e-10))
+    @test !occursin("electric field", log0)
+    sz, rz, _ = run_input(mk(water; basis = "6-31g", scf_convergence = 1.0e-10, electric_field = SVector(0.0, 0.0, 0.0)))
+    @test sz.energy == s0.energy
+    @test rz.energy_components.field == 0
+    # Both spins, and a density-fitted path (`WithField` around an `RIJK` builder).
+    uspec = MethodSpec(HF, Unrestricted, (0, 0), 0.0)
+    su, ru, _ = run_input(mk(water; basis = "6-31g", scf_convergence = 1.0e-10, electric_field = FIELD_Z, method = uspec))
+    @test abs(su.energy - s.energy) <= 1.0e-8
+    @test length(ru.density) == 2
+    rinp = mk(water; basis = "6-31g", scf_convergence = 1.0e-10, electric_field = FIELD_Z, use_ri_j = true, use_ri_k = true)
+    sr, _, rlog = run_input(rinp)
+    bs = build_basis(water, "6-31g")
+    aux = build_basis(water, "def2-universal-jkfit")
+    rdirect = run_scf(RestrictedReference(), water, bs, WithField(HartreeFock(RIJK(aux)), FIELD_Z); options = SCFOptions(energy_tol = 1.0e-10))
+    @test sr.energy == rdirect.energy
+    @test occursin("scf: uniform electric field", rlog)
+    # The RI energy in the field differs from the exact one by the fitting error, not by the field.
+    @test abs(sr.energy - s.energy) < 1.0e-3
+end
+
+# The builder adds Σ_k f_k D_k to F and reports Σ_k f_k tr(P D_k), on the densities the inner builder
+# converted; the other terms are the inner builder's. Class (b): the added term is a sum of three
+# products with one rounding each, 4 eps |F| per entry after the addition; the energy is a sum of n²
+# products per axis, n² eps Σ|P D_k f_k|.
+@testitem "field: builder" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, WithField,
+        FieldBuilder, HFBuilder, fock_builder, fock!, exact_exchange, on_iteration!
+    using QuantumEngine.Integrals: dipole
+    using StaticArrays: SVector
+    using Random: MersenneTwister
+    using LinearAlgebra: Symmetric
+    bs, mol, S, H = water_setup(Fixtures.water())
+    n = bs.nao
+    D = dipole(bs)
+    f = SVector(0.003, -0.002, 0.01)
+    rng = MersenneTwister(7)
+    sym() = (A = rand(rng, n, n); (A + A') / 20)
+    kw = (nworkers = 1, memory_limit_bytes = 10^8)
+    for path in (DirectJK(), PackedJK()), N in (1, 2)
+        ref = N == 1 ? RestrictedReference() : UnrestrictedReference()
+        inner = fock_builder(HartreeFock(path), ref, bs, mol, S, H; kw...)
+        b = fock_builder(WithField(HartreeFock(path), f), ref, bs, mol, S, H; kw...)
+        @test b isa FieldBuilder{Float64}
+        @test b.inner isa HFBuilder
+        @test exact_exchange(b) === 1.0
+        @test on_iteration!(b, nothing, nothing, 1) === nothing
+        Ps = ntuple(_ -> sym(), N)
+        C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
+        F0, F1 = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n, n), N)
+        e0 = fock!(F0, inner, Ps, C, occ)
+        e1 = fock!(F1, b, Ps, C, occ)
+        for σ in 1:N
+            added = f[1] .* D[1] .+ f[2] .* D[2] .+ f[3] .* D[3]
+            @test all(abs.((F1[σ] .- F0[σ]) .- added) .<= 8 * eps() .* (abs.(F1[σ]) .+ abs.(F0[σ])))
+            @test F1[σ] == F1[σ]'
+        end
+        ref_field = sum(f[k] * sum(Ps[σ] .* D[k]) for σ in 1:N, k in 1:3)
+        bound = n^2 * eps() * sum(abs(f[k]) * sum(abs.(Ps[σ] .* D[k])) for σ in 1:N, k in 1:3)
+        println("field: builder N = $(N), $(nameof(typeof(path))): field term − Σ f tr(P D) = $(e1.field - ref_field), bound $(bound)")
+        @test abs(e1.field - ref_field) <= bound
+        @test (e1.one_electron, e1.coulomb, e1.exchange, e1.xc, e1.hubbard, e1.vdw, e1.solvation, e1.entropy, e1.nuclear) ==
+            (e0.one_electron, e0.coulomb, e0.exchange, e0.xc, e0.hubbard, e0.vdw, e0.solvation, e0.entropy, e0.nuclear)
+        @test e0.field == 0
+        close(inner)
+        close(b)
+    end
+end
+
+@testitem "field: argument errors" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithField, fock_builder, fock!, SCFOptions, run_scf
+    using StaticArrays: SVector
+    bs, mol, S, H = water_setup(Fixtures.water())
+    n = bs.nao
+    @test_throws "scf: WithField needs a finite field" WithField(HartreeFock(DirectJK()), SVector(0.0, NaN, 0.0))
+    @test_throws "scf: WithField needs a finite field" WithField(HartreeFock(DirectJK()), SVector(Inf, 0.0, 0.0))
+    b = fock_builder(WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    P, C, occ = zeros(n, n), zeros(n, n), zeros(n)
+    @test_throws "scf: fock! needs F that shares no memory with the builder" fock!((b.D[3],), b, (P,), (C,), (occ,))
+    # The checks of the inner builder run through the wrapper.
+    @test_throws "scf: fock! needs F and P of size" fock!((zeros(2, 2),), b, (P,), (C,), (occ,))
+    close(b)
+    # The checks of the inner builder's configuration run before any integral.
+    @test_throws "scf: fock_builder needs nworkers ≥ 1" fock_builder(
+        WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8,
+    )
+    @test_throws "scf: PackedJK runs serially" run_scf(
+        RestrictedReference(), mol, bs, WithField(HartreeFock(QuantumEngine.SCF.PackedJK()), SVector(0.0, 0.0, 0.01));
+        options = SCFOptions(nworkers = 2),
+    )
+end
+
+# The field of the builder in `Float32`: the dipole matrices and the field are converted to the
+# builder's type, the Fock matrices are `Float32`.
+@testitem "field: Float32" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, WithField, fock_builder, fock!, EnergyComponents
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using StaticArrays: SVector
+    mol = Fixtures.h2()
+    bs = build_basis(mol, "sto-3g", Float32)
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    b = fock_builder(WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    @test b.f isa SVector{3, Float32} && eltype(b.D[1]) === Float32
+    P = Float32[0.5 0.5; 0.5 0.5]
+    F = zeros(Float32, 2, 2)
+    e = fock!((F,), b, (P,), (zeros(Float32, 2, 2),), (zeros(Float32, 2),))
+    @test e isa EnergyComponents{Float32}
+    @test e.field ≈ 0.01f0 * sum(P .* b.D[3]) rtol = 1.0f-5
+    close(b)
+end
+
+@testitem "field: allocation-free" tags = [:checks] setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, WithField,
+        fock_builder, fock!, EnergyComponents
+    using StrictModeTest
+    using StaticArrays: SVector
+    bs, mol, S, H = water_setup(Fixtures.water())
+    n = bs.nao
+    for path in (DirectJK(), PackedJK()), ref in (RestrictedReference(), UnrestrictedReference())
+        N = QuantumEngine.SCF.nspin(ref)
+        b = fock_builder(WithField(HartreeFock(path), SVector(0.0, 0.0, 0.01)), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+        P = ntuple(_ -> fill(0.05, n, n), N)
+        C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
+        F = ntuple(_ -> zeros(n, n), N)
+        fock!(F, b, P, C, occ)
+        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+        @test (@test_noalloc fock!(F, b, P, C, occ)) isa EnergyComponents{Float64}
+        close(b)
+    end
 end

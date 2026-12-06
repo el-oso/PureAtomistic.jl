@@ -143,6 +143,11 @@
             const UtD64 = SCFState{Float64, UnrestrictedReference, 2, HFD64}
             const UtP64 = SCFState{Float64, UnrestrictedReference, 2, HFP64}
             const UtD32 = SCFState{Float32, UnrestrictedReference, 2, HFD32}
+            using QuantumEngine.SCF: WithField, FieldBuilder
+            const WFD = WithField{HartreeFock{DirectJK}, Float64}
+            const FLD64 = FieldBuilder{Float64, HFD64}
+            const StFld64 = SCFState{Float64, RestrictedReference, 1, FLD64}
+            const UtFld64 = SCFState{Float64, UnrestrictedReference, 2, FLD64}
             using QuantumEngine.SCF: RIBuilder, RIJ, RIJK, RIK
             ri_k_builder(m, ref, bs, mol, S, H, w, mem, mo) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem, max_occupied = mo)
             const RIJ64 = RIBuilder{Float64, RIJ{BasisSet{Float64}}, Ctx64, JKW}
@@ -635,6 +640,18 @@
         new_state(RestrictedReference, Mol, BasisSet{Float32}, HartreeFock{DirectJK}, SCFOptions{Float32}),
         new_state_given(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}, CoreGuess, Matrix{Float64}, Matrix{Float64}, LogB),
         new_state_given(RestrictedReference, Mol, BasisSet{Float64}, HartreeFock{DirectJK}, SCFOptions{Float64}, DensityGuess{1, Float64}, SubM{Float64}, Nothing, LogN),
+        # The uniform electric field of `SCF`: the builder, `fock!` with one and two densities,
+        # `exact_exchange`, `on_iteration!`, `close`, and a state's iteration.
+        hf_builder(WFD, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        QuantumEngine.SCF.fock!(M1, FLD64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, FLD64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.exact_exchange(FLD64),
+        QuantumEngine.SCF.on_iteration!(FLD64, Matrix{Float64}, Matrix{Float64}, Int),
+        Base.close(FLD64),
+        new_state(RestrictedReference, Mol, BasisSet{Float64}, WFD, SCFOptions{Float64}),
+        new_state(UnrestrictedReference, Mol, BasisSet{Float64}, WFD, SCFOptions{Float64}),
+        QuantumEngine.SCF.scf_step!(StFld64),
+        QuantumEngine.SCF.scf_step!(UtFld64),
         QuantumEngine.SCF.scf_step!(StD64),
         QuantumEngine.SCF.scf_step!(StP64),
         QuantumEngine.SCF.scf_step!(StD32),

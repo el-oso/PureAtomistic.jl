@@ -220,6 +220,14 @@ the lower triangles (`½ tr(P J)` and `−¼ a_x tr(P K)`, or `½ Σ_σ tr(P_σ 
 `−½ a_x Σ_σ tr(P_σ K_σ)`); the caller adds the one-electron and nuclear terms. `close(b)` stops the
 builder's worker pool.
 
+[`WithField`](@ref QuantumEngine.SCF.WithField)`(method, field)` puts `method` in a uniform electric field `f` (atomic
+units): its [`FieldBuilder`](@ref QuantumEngine.SCF.FieldBuilder) runs the inner builder, adds `Σ_k f_k D_k` to each Fock matrix
+(`D_k` the dipole matrices about the origin) and returns `field = Σ_σ Σ_k f_k tr(P_σ D_k)`, which
+`scf_step!` sums into the energy. Only the electrons couple to the field (the oracle's `scf_cycle.rs:339-346`),
+and both spins of an unrestricted reference feel it. The oracle adds the field to the core Hamiltonian, so its
+first-iteration mixing `½F + ½H` and its guesses see it; here `H` is the field-free core Hamiltonian
+and the field enters `F` only, which changes the path of the iterations and not the converged state.
+
 The density-fitted paths build an [`RIBuilder`](@ref QuantumEngine.SCF.RIBuilder) on an `RIContext` of
 the auxiliary basis set: [`RIJ`](@ref QuantumEngine.SCF.RIJ) forms J by `ri_coulomb!` and K by the
 exact `exchange!` on the context's engine, [`RIJK`](@ref QuantumEngine.SCF.RIJK) J by `ri_coulomb!` and
@@ -655,7 +663,7 @@ An input that asks for what is not built throws `NotImplemented` before anything
 the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
 (`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
-(`16-gpu`), a lattice (`15-planewaves`), a uniform field (`04-scf §WithField`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
+(`16-gpu`), a lattice (`15-planewaves`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 
 ## API
 
@@ -706,6 +714,8 @@ QuantumEngine.SCF.HartreeFock
 QuantumEngine.SCF.AbstractFockBuilder
 QuantumEngine.SCF.HFBuilder
 QuantumEngine.SCF.RIBuilder
+QuantumEngine.SCF.WithField
+QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.fock_builder
 QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange

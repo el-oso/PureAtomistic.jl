@@ -1195,13 +1195,6 @@ replace = "false ?"
 expect = "input: J/K path"
 
 [[mutation]]
-name = "input-field-unchecked"
-file = "src/scf/input.jl"
-find = "inp.electric_field === nothing ||"
-replace = "true ||"
-expect = "input: unbuilt field and Hubbard"
-
-[[mutation]]
 name = "input-hubbard-unchecked"
 file = "src/scf/input.jl"
 find = "isempty(inp.hubbard) ||"
@@ -1235,3 +1228,68 @@ file = "src/scf/input.jl"
 find = 'inp.zora && throw('
 replace = 'false && throw('
 expect = "input: unbuilt field and Hubbard"
+
+# The uniform electric field.
+
+[[mutation]]
+name = "field-fock-sign"
+file = "src/scf/decorators.jl"
+find = "Fσ[i] += fk * x"
+replace = "Fσ[i] -= fk * x"
+expect = "field: builder|field: oracle parity|field: dipole response"
+
+[[mutation]]
+name = "field-fock-axis"
+file = "src/scf/decorators.jl"
+find = "fk, Dk, Fσ = b.f[k], b.D[k], F[σ]"
+replace = "fk, Dk, Fσ = b.f[k], b.D[1], F[σ]"
+expect = "field: builder|field: oracle parity"
+
+[[mutation]]
+name = "field-energy-sign"
+file = "src/scf/decorators.jl"
+find = "field += fk * _tr_lower(b.inner.P[σ], Dk)"
+replace = "field -= fk * _tr_lower(b.inner.P[σ], Dk)"
+expect = "field: builder|field: oracle parity|field: input stage"
+
+[[mutation]]
+name = "field-energy-one-spin"
+file = "src/scf/decorators.jl"
+find = "    for σ in 1:N, k in 1:3\n        fk, Dk, Fσ"
+replace = "    for σ in 1:1, k in 1:3\n        fk, Dk, Fσ"
+expect = "field: builder|field: unrestricted"
+
+[[mutation]]
+name = "field-energy-dropped"
+file = "src/scf/decorators.jl"
+find = "c.solvation, field, c.entropy, c.nuclear,"
+replace = "c.solvation, c.field, c.entropy, c.nuclear,"
+expect = "field: builder|field: oracle parity"
+
+[[mutation]]
+name = "field-alias-unchecked"
+file = "src/scf/decorators.jl"
+find = "Base.mightalias(F[σ], b.D[k]) &&"
+replace = "false &&"
+expect = "field: argument errors"
+
+[[mutation]]
+name = "field-finite-unchecked"
+file = "src/scf/decorators.jl"
+find = "all(isfinite, field) ||"
+replace = "true ||"
+expect = "field: argument errors"
+
+[[mutation]]
+name = "field-input-ignored"
+file = "src/scf/input.jl"
+find = "return _stage_guess(f, ref, WithField(method, field), inp"
+replace = "return _stage_guess(f, ref, method, inp"
+expect = "field: input stage|input: inferred"
+
+[[mutation]]
+name = "field-state-builder-unwrapped"
+file = "src/scf/decorators.jl"
+find = "return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
+replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
+expect = "field: oracle parity|field: dipole response|field: input stage"
