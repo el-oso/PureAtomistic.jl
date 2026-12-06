@@ -1,4 +1,5 @@
-# The measurement of the domain limits of `b88_x` (`src/gga/b88_x.jl`): s²_max(T, K), the largest
+# The measurement of the domain limits of `b88_x` (`src/gga/b88_x.jl`; the modes `p86-…` measure
+# those of `p86_c`, see `p86_scan` below): s²_max(T, K), the largest
 # power of two of the PBE reduced gradient s² (restricted) or s_σ² (per channel) at which every
 # output at order K is within its bound against the same functional in 256-bit BigFloat, at every
 # power of two up to it; n_max(T, K), checked at the family value `_gga_density_max(T, Val(K))`;
@@ -15,6 +16,8 @@
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl entry-summary entry_*.txt
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl b88-switch
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl b88-large
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl p86-run W NW > p86_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl p86-summary p86_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs.
@@ -771,6 +774,78 @@ function scan_entry_summary(files)
     return
 end
 
+# The domain of `p86_c` (`src/gga/p86_c.jl`): for T ∈ {Float32, Float64} and K = 0 … 10, the
+# per-entry error of `PerEntry.entry_errors` (each entry against its own exact value, `exact_spec`
+# at 512 bits) over its bound (`p86_bound`: 1e-6 in Float64; in Float32 `float32_bound`, of the
+# evaluation `xc_derivatives` makes, times eps(Float32)), at the densities n = 2^p for p from P − 3
+# to P (P the exponent of the family n_max) and at 1e-15, 2^−20 and 1, restricted and at (3n/4, n/4)
+# with parallel gradients, at σ = 0 and at the PBE reduced gradient s² = 2^q for q from −64 to
+# exponent(floatmax(T)) in steps of 8 where σ is finite in T. `p86-summary` prints per type and
+# order the largest error over its bound, the point, and the largest q with every point up to it
+# within the bound (the measured s²_max; "none" where every q passes).
+function p86_bound(f, k, x, T)
+    T === Float64 && return nothing
+    return PerEntry.float32_bound(f, k, x...)
+end
+
+function p86_points()
+    pts = Any[]
+    for T in (Float32, Float64), K in ORDERS
+        P = exponent(PureXC._gga_density_max(T, Val(K)))
+        c3 = 4 * cbrt(3 * big(π)^2)^2
+        for n in vcat(T[1.0e-15, 2.0^-20, 1], [ldexp(one(T), p) for p in (P - 3):P]), q in vcat(-1000, -64:8:exponent(floatmax(T)))
+            σn = q == -1000 ? big(0) : big(2.0)^q * c3 * big(n)^(8 // 3)
+            σ = T(σn)
+            isfinite(σ) || continue
+            push!(pts, (T, K, q, n, σ))
+            a, b = T(n * 3 / 4), T(n / 4)
+            saa, sbb = T(σn * 9 / 16), T(σn / 16)
+            push!(pts, (T, K, q, (a, b), (saa, T(sqrt(big(saa)) * sqrt(big(sbb)), RoundDown), sbb)))
+        end
+    end
+    return pts
+end
+
+function p86_scan(w, nw)
+    pts = p86_points()
+    for i in eachindex(pts)
+        (i - 1) % nw == w || continue
+        T, K, q, ρ, σ = pts[i]
+        f = p86_c(T)
+        x = (ρ, σ)
+        got = PureXC._xc_derivatives_unchecked(f, Val(K), x...)
+        err = PerEntry.entry_errors(f, Val(K), x...; got)
+        bnd = p86_bound(f, Val(K), x, T)
+        worst = 0.0
+        for name in keys(err)
+            for (j, e) in enumerate(PerEntry.flat(err[name]))
+                b = isnothing(bnd) ? 1.0e-6 : PerEntry.flat(bnd[name])[j] * eps(Float32)
+                worst = max(worst, iszero(e) ? 0.0 : e / b)
+            end
+        end
+        println("P86\t", T, "\t", K, "\t", q, "\t", worst, "\t", repr(x))
+        flush(stdout)
+    end
+    return
+end
+
+function p86_summary(files)
+    res = Dict{Tuple{String, Int}, Vector{Tuple{Int, Float64, String}}}()
+    for file in files, line in eachline(file)
+        startswith(line, "P86\t") || continue
+        c = split(line, '\t')
+        push!(get!(res, (c[2], parse(Int, c[3])), Tuple{Int, Float64, String}[]), (parse(Int, c[4]), parse(Float64, c[5]), c[6]))
+    end
+    println("type\tK\tpoints\tmax error/bound\tat\tmeasured s²_max exponent")
+    for (k, v) in sort(collect(res); by = first)
+        m = argmax(t -> t[2], v)
+        bad = filter(t -> !(t[2] <= 1), v)
+        lim = isempty(bad) ? "none" : string(maximum(t -> t[1], filter(t -> t[1] < minimum(b -> b[1], bad), v); init = -10000))
+        println(k[1], "\t", k[2], "\t", length(v), "\t", @sprintf("%.4g", m[2]), "\t", m[3], "\t", lim)
+    end
+    return
+end
+
 if ARGS[1] == "margins"
     scan_margins()
 elseif ARGS[1] == "composition"
@@ -803,8 +878,14 @@ elseif ARGS[1] == "entry-summary"
     scan_entry_summary(ARGS[2:end])
 elseif ARGS[1] == "entry-count"
     println(length(entry_points(ARGS[2])), " points")
+elseif ARGS[1] == "p86-run"
+    p86_scan(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
+elseif ARGS[1] == "p86-summary"
+    p86_summary(ARGS[2:end])
+elseif ARGS[1] == "p86-count"
+    println(length(p86_points()), " points")
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F | b88-switch | b88-large")
+    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F | b88-switch | b88-large | p86-run W NW | p86-summary files... | p86-count")
 end

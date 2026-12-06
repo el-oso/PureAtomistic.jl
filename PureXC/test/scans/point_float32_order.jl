@@ -174,7 +174,7 @@ end
 
 scan_points(w, nw, builds = BUILDS) = scan(builds, [build -> (x,) for x in all_points()], w, nw, "lda")
 
-const GGA_BUILDS = (pbe_x, pbe_c, b88_x, lyp_c)
+const GGA_BUILDS = (pbe_x, pbe_c, b88_x, lyp_c, p86_c)
 const GGA_S2 = (0, 2.0^-10, 1, 2.0^10, 2.0^30, 2.0^60, 2.0^100, 2.0^126)
 
 # The j-th σ of `sigma_ab_variants` at the reduced gradient g of the functional's domain limit

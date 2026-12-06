@@ -13,6 +13,7 @@
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
+"src/gga/p86_c.jl" = ["p86_tests.jl"]
 "src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
@@ -1576,3 +1577,112 @@ file = "src/lda/zeta_lda.jl"
 find = 'ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
 replace = 'ifelse(value(y) <= εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
 expect = "PZ81 ζ-factor kept at u± = ε_ζ"
+
+# P86: the constants of section 5 of `specs/gga/gga_c_p86.md` (a, b, α, β, γ, δ, 10⁴β and f̃_P), the
+# exponents 5/3 and 1/2 of d(ζ) in (E4), σ_tot as the prefactor of the gradient term (not
+# (√σ_tot)²), the floor of rule 5, the rule-4 comparison and the selection of the large-Φ form.
+
+[[mutation]]
+name = "p86-a"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001668, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-b"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002569, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-alpha"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023267, 7.389e-6, 8.723, 0.472, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-beta"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.388e-6, 8.723, 0.472, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-gamma"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.724, 0.472, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-delta"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.473, 0.19195)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-ftilde"
+file = "src/gga/p86_c.jl"
+find = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)'
+replace = '_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19196)'
+expect = "reference values of p86_c|P86 constants"
+
+[[mutation]]
+name = "p86-1e4-beta"
+file = "src/gga/p86_c.jl"
+find = '(10000 * f.β) * (rs2 * rs)'
+replace = '(1000 * f.β) * (rs2 * rs)'
+expect = "reference values of p86_c"
+
+[[mutation]]
+name = "p86-d-exponent-series"
+file = "src/gga/p86_c.jl"
+find = '@inline _pow53(x::Taylor) = power_series(x, convert(typeof(value(x)), 5) / 3, _pow53(value(x)))'
+replace = '@inline _pow53(x::Taylor) = power_series(x, convert(typeof(value(x)), 4) / 3, _pow53(value(x)))'
+expect = "reference values of p86_c"
+
+[[mutation]]
+name = "p86-d-exponent-value"
+file = "src/gga/p86_c.jl"
+find = '@inline _pow53(x::Real) = x * _pow23(x)'
+replace = '@inline _pow53(x::Real) = x * fast_cbrt(x)'
+expect = "reference values of p86_c"
+
+[[mutation]]
+name = "p86-d-half"
+file = "src/gga/p86_c.jl"
+find = '@inline _p86_invsqrt(x::Taylor) = power_series(x, -inv(convert(typeof(value(x)), 2)), _p86_invsqrt(value(x)))'
+replace = '@inline _p86_invsqrt(x::Taylor) = power_series(x, -inv(convert(typeof(value(x)), 3)), _p86_invsqrt(value(x)))'
+expect = "reference values of p86_c"
+
+[[mutation]]
+name = "p86-prefactor-sqrt-squared"
+file = "src/gga/p86_c.jl"
+find = 'return p.g * (p.K * fast_exp(_raise(-p.Φ, -_p86_phi_split(R))))'
+replace = 'return (fast_sqrt(p.g) * fast_sqrt(p.g)) * (p.K * fast_exp(_raise(-p.Φ, -_p86_phi_split(R))))'
+expect = "P86 thresholds rule 3|P86 thresholds rules 4 and 5"
+
+[[mutation]]
+name = "p86-rule5-floor"
+file = "src/gga/p86_c.jl"
+find = 'return _raise(_sigma_total(_raise(σ[1], fl), σ[2], _raise(σ[3], fl)), fl)'
+replace = 'return _sigma_total(_raise(σ[1], fl), σ[2], _raise(σ[3], fl))'
+expect = "P86 thresholds rules 4 and 5"
+
+[[mutation]]
+name = "p86-rule4-strict"
+file = "src/gga/p86_c.jl"
+find = 'return ifelse(value(y) < εζ, zero(t) + _pow53(εζ), t)'
+replace = 'return ifelse(value(y) <= εζ, zero(t) + _pow53(εζ), t)'
+expect = "P86 ζ-factor kept at u± = ε_ζ"
+
+[[mutation]]
+name = "p86-large-phi-flag"
+file = "src/gga/p86_c.jl"
+find = 'return (Φ > _p86_phi_split(R)) | low'
+replace = 'return low'
+expect = "P86 at large Φ"

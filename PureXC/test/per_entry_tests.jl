@@ -20,6 +20,7 @@
     defaults(::PureXC.PBECorrelation) = (pbe_c,)
     defaults(::PureXC.B88Exchange) = (b88_x,)
     defaults(::PureXC.LYPCorrelation) = (lyp_c,)
+    defaults(::PureXC.P86Correlation) = (p86_c,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -31,6 +32,7 @@
     parameters(f::PureXC.PBECorrelation) = (f.β, f.γ, f.B, parameters(f.pw)...)
     parameters(f::PureXC.B88Exchange) = (f.β, f.γ)
     parameters(f::PureXC.LYPCorrelation) = (f.a, f.b, f.c, f.d)
+    parameters(f::PureXC.P86Correlation) = (f.a, f.b, f.α, f.β, f.γ, f.δ, f.ftilde, parameters(f.pz)...)
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -43,6 +45,9 @@
         PureXC.PBECorrelation{BigFloat}(g.β, g.γ, g.B, with_thresholds(g.pw, f.pw), big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.B88Exchange, f) = PureXC.B88Exchange{BigFloat}(g.β, g.γ, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.LYPCorrelation, f) = PureXC.LYPCorrelation{BigFloat}(g.a, g.b, g.c, g.d, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.P86Correlation, f) = PureXC.P86Correlation{BigFloat}(
+        g.a, g.b, g.α, g.β, g.γ, g.δ, g.ftilde, with_thresholds(g.pz, f), big_thresholds(f.thresholds)
+    )
 
     """
         exact_spec(f)
@@ -217,32 +222,32 @@
     end
 
     """
-        sigma_total_exact(f::PBECorrelation, σ)
+        sigma_total_exact(f::Union{PBECorrelation, P86Correlation}, σ)
 
-    Whether σ_tot = σαα + 2σαβ + σββ of polarized `pbe_c`, formed in the type of σ as the
+    Whether σ_tot = σαα + 2σαβ + σββ of polarized `pbe_c` or `p86_c`, formed in the type of σ as the
     evaluation forms it (`float_sigma_total` of a = max(σαα, σ_floor) and b = max(σββ, σ_floor)),
     equals the exact sum of the same terms.
     """
-    function sigma_total_exact(f::PureXC.PBECorrelation, σ::Tuple)
+    function sigma_total_exact(f::Union{PureXC.PBECorrelation, PureXC.P86Correlation}, σ::Tuple)
         T = typeof(σ[1])
         fl = convert(T, f.thresholds.sigma_floor)
         a, b = max(σ[1], fl), max(σ[3], fl)
         return big(float_sigma_total(a, σ[2], b)) == big(a) + 2 * big(σ[2]) + big(b)
     end
 
-    # σ_tot = a + 2ab + b as polarized `pbe_c` forms it in the type of its arguments:
+    # σ_tot = a + 2ab + b as polarized `pbe_c` and `p86_c` form it in the type of its arguments:
     # (a + 2ab) + b where 2ab is finite, (a + ab) + (ab + b) where it overflows.
     float_sigma_total(a, ab, b) = isfinite(2 * ab) ? (a + 2 * ab) + b : (a + ab) + (ab + b)
 
     # The total σ_tot of `sigma_total_exact`, exact and raised to σ_floor as the evaluation raises
     # it.
-    function sigma_total(f::PureXC.PBECorrelation, σ::Tuple)
+    function sigma_total(f::Union{PureXC.PBECorrelation, PureXC.P86Correlation}, σ::Tuple)
         fl = big(f.thresholds.sigma_floor)
         return max(max(big(σ[1]), fl) + 2 * big(σ[2]) + max(big(σ[3]), fl), fl)
     end
 
-    # Polarized pbe_c depends on σ only through σ_tot, so ∂out/∂σ_tot = ∂out/∂σαα.
-    function condition_in(f::PureXC.PBECorrelation, k::Val, ρ::Tuple, σ::Tuple)
+    # Polarized pbe_c and p86_c depend on σ only through σ_tot, so ∂out/∂σ_tot = ∂out/∂σαα.
+    function condition_in(f::Union{PureXC.PBECorrelation, PureXC.P86Correlation}, k::Val, ρ::Tuple, σ::Tuple)
         sigma_total_exact(f, σ) || return raw_condition_in(f, k, ρ, σ)
         xs = (big(ρ[1]), big(ρ[2]), sigma_total(f, σ))
         return condition_terms(f, k, (ρ, σ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
@@ -674,6 +679,22 @@
     # lyp_c: the input condition, and the coefficients of the σ variables (`lyp_sigma_coefficients`).
     kappa(f::PureXC.LYPCorrelation, k::Val, ρ, σ) = entrymax(at_least_one(condition_in(f, k, ρ, σ)), lyp_sigma_coefficients(f, k, ρ, σ))
 
+    # p86_c: e = n·ε_c^PZ + T is the sum of the PZ81 part, which carries its own factor κ_PZ (`kappa` of
+    # `lda_c_pz` at the same densities and thresholds), and the gradient term T, formed without
+    # cancellation. A rounding of each part reaches an entry relative to that part, so
+    # κ = max(κ_in, (κ_PZ·|E_PZ| + |E_T|)/|E|), E_PZ the entry of the PZ81 part (zero for a σ
+    # derivative), E_T = E − E_PZ.
+    function kappa(f::PureXC.P86Correlation, k::Val, ρ, σ)
+        pz = PureXC.PZ81Correlation{typeof(f.thresholds.density)}(f.pz.U, f.pz.P, f.thresholds)
+        E = exact_at(exact_spec, f, k, (ρ, σ), 512)
+        Epz = in_layout(exact_at(exact_spec, pz, k, (ρ,), 512), E)
+        κpz = in_layout(kappa(pz, k, ρ), E)
+        all3(nt) = collect(Iterators.flatten(map(flat, values(nt))))
+        es, ps, cs = all3(E), all3(Epz), all3(κpz)
+        sums = relayout(E, [iszero(es[i]) ? 1.0 : Float64((cs[i] * abs(ps[i]) + abs(es[i] - ps[i])) / abs(es[i])) for i in eachindex(es)])
+        return entrymax(at_least_one(condition_in(f, k, ρ, σ)), at_least_one(sums))
+    end
+
     # The shift δ_w of the default constants rounded to Float64, with which a Float32 functional
     # above `_float32_max_order` evaluates (`PureXC._widened`), against `exact_spec`.
     function widened_shift(f, k::Val, x...)
@@ -858,7 +879,7 @@ end
     @test !entries_ok(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,)))
     @test !entries_ok(f, Val(3), n; got = merge(got, (e = NaN,)))
     # exact_spec is the default constructor in BigFloat, whatever the type of the functional.
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c), T in (Float64, Float32)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c), T in (Float64, Float32)
         g, ref = exact_spec(build(T)), build(BigFloat)
         @test PerEntry.parameters(g) == PerEntry.parameters(ref)
         @test typeof(g) == typeof(ref)
@@ -944,7 +965,7 @@ end
     using .PerEntry: exact_spec, parameters
     W = PureXC._functional_in
     fields(t) = ntuple(i -> getfield(t, i), fieldcount(typeof(t)))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c)
         f32 = build(Float32)
         w = W(f32, Float32, Float64)
         @test typeof(w) == typeof(build(Float64))
@@ -999,7 +1020,7 @@ end
         push!(lda_points, (n, n / 2))
         push!(gga_points, ((n, n / 2), (0.0f0, 0.0f0, 0.0f0)))
     end
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c)
         f = build(Float32)
         k = PureXC._float32_max_order(typeof(f))
         lda = f isa PureXC.AbstractLDA
@@ -1035,7 +1056,7 @@ end
     using .PerEntry: flat
     straddle(t) = (p = prevfloat(t); (p, (t - p) * 3 / 4))
     zeros_at(f, K, x...) = all(iszero, Iterators.flatten(map(flat, values(xc_derivatives(f, Val(K), x...)))))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c), T in (Float32, Float64)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c), T in (Float32, Float64)
         f = build(T)
         t = f.thresholds.density
         pairs = [straddle(t), reverse(straddle(t))]

@@ -215,3 +215,19 @@
 "pz81-cutoff-restricted" = 10
 "pz81-cutoff-polarized" = 10
 "pz81-zeta-factor-strict" = 8
+# The p86 rows are measured on aarch64 macOS with one runner.
+"p86-a" = 12
+"p86-b" = 12
+"p86-alpha" = 11
+"p86-beta" = 11
+"p86-gamma" = 12
+"p86-delta" = 11
+"p86-ftilde" = 12
+"p86-1e4-beta" = 11
+"p86-d-exponent-series" = 11
+"p86-d-exponent-value" = 11
+"p86-d-half" = 11
+"p86-prefactor-sqrt-squared" = 274
+"p86-rule5-floor" = 276
+"p86-rule4-strict" = 10
+"p86-large-phi-flag" = 12
