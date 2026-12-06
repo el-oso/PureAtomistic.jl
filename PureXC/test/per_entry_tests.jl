@@ -601,7 +601,16 @@
 
     # PZ81: ε_c^U and ε_c^P of (E1) or (E2), each without cancellation, then their difference
     # ε_c^P − ε_c^U of (E3) (`eps_difference`), then the (n, ζ) chain rule (`chain_nzeta`), as for
-    # PW92: κ = max(κ_in, κ_Δ·κ_nζ).
+    # PW92: κ = max(κ_in, κ_Δ·κ_nζ). The numerator of f(ζ), u₊^(4/3) + u₋^(4/3) − 2, cancels as
+    # ζ → 0 (it is (4/9)ζ² + O(ζ⁴)), so the Float32 error of f(ζ) is absolute, not relative to f:
+    # at most 4.7 eps(Float32) for its value at the points below. It multiplies ε_c^P − ε_c^U and
+    # reaches the entries through the ζ terms of the (n, ζ) chain rule, whose sum κ_nζ counts, so
+    # it is of the order of the roundings the bound already counts. Measured
+    # (`test/scans/pz81_fzeta_numerator.jl`, against the same evaluation with the numerator formed
+    # in Float64): at (0.3, 0.3(1 + 4 eps)) it raises v2rho2_αα from 0.34 to 5.4 eps (bound
+    # 109 eps); over (a, a(1 + 2^-j)), a from 1e-12 to 1e4, j = 1 … 23, it raises an entry by at most
+    # 154 eps (v2rho2_ββ at (1e-12, 1.125e-12), bound 1.5e4 eps), at most 0.081 of its bound at any
+    # entry.
     kappa(f::PureXC.PZ81Correlation, k::Val, ρ) =
         entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
 
