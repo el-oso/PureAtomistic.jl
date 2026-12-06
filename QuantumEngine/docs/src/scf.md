@@ -655,7 +655,7 @@ An input that asks for what is not built throws `NotImplemented` before anything
 the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
 (`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
-(`16-gpu`), a lattice (`15-planewaves`), a uniform field (`04-scf §WithField`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). `nbo` and `fragments` are the driver's, and `zora` is not read: no specification section owns it.
+(`16-gpu`), a lattice (`15-planewaves`), a uniform field (`04-scf §WithField`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 
 ## API
 

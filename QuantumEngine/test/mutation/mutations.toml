@@ -1228,3 +1228,10 @@ file = "src/scf/input.jl"
 find = "path === nothing && throw(ArgumentError(\"scf: load_checkpoint"
 replace = "false && throw(ArgumentError(\"scf: load_checkpoint"
 expect = "input: checkpoint restart"
+
+[[mutation]]
+name = "input-zora-unchecked"
+file = "src/scf/input.jl"
+find = 'inp.zora && throw('
+replace = 'false && throw('
+expect = "input: unbuilt field and Hubbard"

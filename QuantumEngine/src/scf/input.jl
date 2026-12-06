@@ -26,6 +26,7 @@ function _check_input_built(inp::Input.InputFile)
     isempty(inp.hubbard) || throw(NotImplemented("04-scf §WithHubbard", "a Hubbard U is requested"))
     inp.use_f12 && throw(NotImplemented("09-post-hf §F12", "an explicitly correlated method is requested"))
     inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested"))
+    inp.zora && throw(NotImplemented("99-open-questions §Q-SCOPE", "a ZORA calculation is requested; ZORA is deferred until after the core steps"))
     return nothing
 end
 
@@ -97,8 +98,7 @@ always throws the error of the read. An incompatible one throws the error of the
 under `lenient`, logs a warning and starts from the default guess. The file `inp.checkpoint` is
 read for the restart and never written by this function.
 
-The input's `nbo` and `fragments` belong to the driver and are not read here, and `zora` is not read: no
-specification section owns it. The fields the
+The input's `nbo` and `fragments` belong to the driver and are not read here. The fields the
 function reads, those it leaves to the driver and those it rejects are listed in
 `test/scf_input_tests.jl`, which fails when a field of `InputFile` is in none of them.
 
@@ -107,7 +107,7 @@ Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`
 (`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), a uniform field (`"04-scf §WithField"`), a Hubbard U
-(`"04-scf §WithHubbard"`), F12 (`"09-post-hf §F12"`) and ONIOM (`"14-embedding §ONIOM"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
+(`"04-scf §WithHubbard"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
 """
 function scf_from_input(
