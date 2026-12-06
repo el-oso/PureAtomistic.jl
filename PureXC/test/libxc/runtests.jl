@@ -69,7 +69,7 @@ const SPINS = (:restricted, :polarized)
 # of Libxc's components weighted by PureXC's Float64 weights, and single functionals that have no
 # row in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of the
 # terms in the order of the XC's terms, or of the functional).
-const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)))
+const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)))
 const SAMPLE_STRIDE = 8
 
 # The known differences and routed entries of the sample rows per platform, functional and spin
@@ -80,10 +80,12 @@ const SAMPLE_KNOWN = Dict(
     (:Darwin, :aarch64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
+        ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
     ),
     (:Linux, :x86_64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
+        ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
     ),
 )
 
@@ -101,8 +103,17 @@ function in_zeta_band(f::PureXC.PZ81Correlation, p::Tuple{NTuple{2, Real}})
     u = 2 * min(a, b) / n
     return big(0.45) * ε <= u <= (1 + big(1.0e-3)) * ε
 end
+# The same band of `gga/gga_c_p86.md` (section 7, Libxc behavior), and a polarized point whose σ_tot
+# = σ_αα + 2σ_αβ + σ_ββ, with σ_αα and σ_ββ raised to the floor, is below the floor (rule 5: Libxc
+# gives v2sigma2 = −Inf there).
+function in_zeta_band(f::PureXC.P86Correlation, p::Tuple{NTuple{2, Real}, NTuple{3, Real}})
+    fl = big(f.thresholds.sigma_floor)
+    σ = p[2]
+    max(big(σ[1]), fl) + 2 * big(σ[2]) + max(big(σ[3]), fl) < fl && return true
+    return in_zeta_band(PureXC.PZ81Correlation{Float64}(f.pz.U, f.pz.P, f.thresholds), (p[1],))
+end
 in_zeta_band(f, p) = false
-const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6)
+const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) => 180)
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).
@@ -248,7 +259,7 @@ end
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4), and
 # the thresholds of those terms of a functional: the tie points are taken over them alone.
-has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation}
+has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation, PureXC.P86Correlation}
 zeta_thresholds(f::PureXC.XC) = Tuple(t[2].thresholds for t in f.terms if has_zeta_rule(t[2]))
 zeta_thresholds(f::PureXC.AbstractFunctional) = has_zeta_rule(f) ? f.thresholds : ()
 
