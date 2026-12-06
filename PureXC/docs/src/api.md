@@ -43,6 +43,9 @@ lyp_c
 p86_c
 b3lyp
 b2plyp
+dsd_pbep86
+DSD_PBEP86_SET_A
+mpw2plyp
 XC
 exx_fraction
 pt2_fractions
