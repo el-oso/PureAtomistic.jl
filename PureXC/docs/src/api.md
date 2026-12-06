@@ -24,22 +24,28 @@ zk
 ## Functionals
 
 Each of these functions creates a functional. `XC` builds a weighted sum, and `exx_fraction`
-returns the fraction of exact exchange of a hybrid functional.
+returns the fraction of exact exchange of a hybrid functional and `pt2_fractions` the
+fractions of second-order correlation of a double hybrid.
 
 ```@docs
 lda_x
 lda_c_pw
 lda_c_pw_mod
+lda_c_pz
 pbe_x
 pbe_c
 pbe
 lda_c_vwn
 lda_c_vwn_rpa
 b88_x
+mpw91_x
 lyp_c
+p86_c
 b3lyp
+b2plyp
 XC
 exx_fraction
+pt2_fractions
 ```
 
 ## Functional types
@@ -55,12 +61,15 @@ family
 kind
 PureXC.LDAExchange
 PureXC.PW92Correlation
+PureXC.PZ81Correlation
 PureXC.PBEExchange
 PureXC.PBECorrelation
 PureXC.VWNCorrelation
 PureXC.VWNRPACorrelation
 PureXC.B88Exchange
 PureXC.LYPCorrelation
+PureXC.P86Correlation
+PureXC.MPW91Exchange
 ```
 
 ## Thresholds
