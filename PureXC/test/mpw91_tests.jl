@@ -193,7 +193,7 @@ end
         @test zeros_at(f, K, ρ, (0.0, 0.0, 0.0))
     end
     @test reldiff(xc_derivatives(f, Val(0), (1.0005e-15, 1.0005e-15), (0.0, 0.0, 0.0)).e / 2.001e-15, -9.343936946268306e-6) <= 1.0e-6
-    # A channel at or below n_thr contributes nothing: its entries are exact zeros (S4), not Libxc's
+    # A channel at or below n_thr contributes nothing: its entries are exact zeros, not Libxc's
     # rounding noise (7.8e-17 for vrho_β).
     σ = (1.0e-3, 0.0, 0.0)
     for ρβ in (0.0, 5.0e-16, 1.0e-15)
@@ -234,7 +234,7 @@ end
 end
 
 # Spec section 4: e does not depend on σ_αβ. Bit-identical outputs for σ_αβ ∈ {−1e-3, 0, 3e-4}, and
-# every entry with a σ_αβ derivative at orders 1 to 4 is an exact zero (S4).
+# every entry with a σ_αβ derivative at orders 1 to 4 is an exact zero.
 @testitem "mPW91 σ_αβ independence" begin
     f = mpw91_x()
     for K in 1:4, ρ in ((0.3, 0.1), (0.02, 1.0e-3))
@@ -361,7 +361,7 @@ end
     end
 end
 
-# The parameter gradient (D4): b, c or β a Taylor variable gives ∂e/∂p; oracle the same functional in
+# The parameter gradient: b, c or β a Taylor variable gives ∂e/∂p; oracle the same functional in
 # BigFloat with the same Taylor{BigFloat} parameter (the exact derivative of the function the code
 # evaluates). Bound (b): c·eps·N relative to |∂e/∂p| + |e|, c = 1, N = 1000, at points of the small
 # form and of the large form (s² = 2^40).
