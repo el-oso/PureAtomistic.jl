@@ -728,4 +728,9 @@ QuantumEngine.SCF.OracleDDAPC
 QuantumEngine.SCF.population
 QuantumEngine.SCF.dipole_moment
 QuantumEngine.SCF.scf_from_input
+QuantumEngine.SCF.BasisRecord
+QuantumEngine.SCF.write_checkpoint
+QuantumEngine.SCF.read_checkpoint
+QuantumEngine.SCF.compatible
+QuantumEngine.SCF.incompatibility
 ```
