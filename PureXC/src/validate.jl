@@ -55,16 +55,17 @@ n_max(R, K), the largest total density an LDA accepts at derivative order `K` in
   smaller channel seeded at (1 − |ζ|)·n (`_seed_scales` of the ζ-LDAs) that coefficient stays in
   range, and p(K) is a limit the ζ-LDAs meet with margin.
 
-For Float32 and Float64 every output of `lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn` and
-`lda_c_vwn_rpa` at order `K` is within its bound against the same functional in BigFloat (or the
-infinity of its sign where the exact value exceeds floatmax(R)) at the splits below of the three
-largest powers of two up to n_max (`test/scans/lda_density_max.jl`); for the ζ-LDAs in Float64 the
-largest error is 0.012 of its bound. The splits are n, (n, 0), (0, n), (n/2, n/2),
-(3n/4, n/4), (n, x) and (x, n) for x ∈ {2e-15, 1e-6, 1}, and (n, r·n) for r log-spaced over
-[1e-9, 1] (Float32) or [1e-17, 1] (Float64); for PW92 and VWN in Float64 also (n, r·n), (n/2, r·n/2)
-and their mirrors for r every 5e-18 over [5e-17, 4.5e-16] and every 1e-18 over [9e-17, 1.3e-16],
-across ε_ζ/2 and ε_ζ, and r log-spaced over [1e-17, 1e-14]. The bound is 2100 eps(R) at K ≤ 3 and
-1000 eps(R) above; a Float32 call evaluated in Float64 has the bound 5 eps(Float32).
+For Float32 and Float64 every output of `lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`,
+`lda_c_vwn_rpa` and `lda_c_pz` at order `K` is within its bound against the same functional in
+BigFloat (or the infinity of its sign where the exact value exceeds floatmax(R)) at the splits
+below of the three largest powers of two up to n_max (`test/scans/lda_density_max.jl`); for the
+ζ-LDAs in Float64 the largest error is 0.012 of its bound. The splits are n, (n, 0), (0, n),
+(n/2, n/2), (3n/4, n/4), (n, x) and (x, n) for x ∈ {2e-15, 1e-6, 1}, and (n, r·n) for r log-spaced
+over [1e-9, 1] (Float32) or [1e-17, 1] (Float64); for PW92, VWN and PZ81 in Float64 also (n, r·n),
+(n/2, r·n/2) and their mirrors for r every 5e-18 over [5e-17, 4.5e-16] and every 1e-18 over [9e-17, 1.3e-16],
+across ε_ζ/2 and ε_ζ, and r log-spaced over [1e-17, 1e-14]. The bound is `point_bound` of the LDA
+tests: 2100 eps(R) at K ≤ 3 (3400 for VWN, 1200 for PZ81) and 1000 eps(R) above; a Float32 call
+evaluated in Float64 has the bound 5 eps(Float32).
 Measured: Float64 2^767 for K = 0 to 6, then 2^731, 679, 627, 575 for K = 7 to 10; Float32 2^95 for
 K = 0 to 10. For other types and above K = 10 it is not measured. BigFloat and the other types use
 the Float64 p(K), so that, for example, BigFloat at K = 7 rejects n > 2^731.

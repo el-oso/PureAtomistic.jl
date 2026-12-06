@@ -35,8 +35,10 @@
 # point. The Richardson check also holds an entry below 1e-6·m to 1e-6·m (`richardson_relerr`).
 #
 # The sample rows (`SAMPLES`, `compare_sample`) compare a composite that Libxc does not have with the
-# sum of Libxc's components weighted by PureXC's Float64 weights, at orders 0 to 2 in Float64, on a
-# fraction of its above points.
+# sum of Libxc's components weighted by PureXC's Float64 weights, or a single functional with its
+# Libxc functional, at orders 0 to 2 in Float64, on a fraction of its above points. Polarized points
+# in the ε_ζ band of a functional (`ZETA_BAND`) and the tie points are compared with `spec_big`
+# entry by entry, (a) FLOOR, not with Libxc.
 
 using Libxc: Libxc
 using PureXC
@@ -62,11 +64,12 @@ const FUNCTIONALS = (
 )
 const SPINS = (:restricted, :polarized)
 
-# The sample rows: composites with no Libxc functional of their own, compared at orders 0 to 2
-# with the sum of Libxc's components weighted by PureXC's Float64 weights (`compare_sample`), on
-# every SAMPLE_STRIDE-th point of the above population of their grid: (name, constructor, the
-# Libxc names of the terms in the order of the XC's terms).
-const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)),)
+# The sample rows, compared at orders 0 to 2 on every SAMPLE_STRIDE-th point of the above population
+# of their grid (`compare_sample`): composites with no Libxc functional of their own, against the sum
+# of Libxc's components weighted by PureXC's Float64 weights, and single functionals whose full row
+# is not yet in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of
+# the terms in the order of the XC's terms, or of the functional).
+const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)))
 const SAMPLE_STRIDE = 8
 
 # The known differences and routed entries of the sample rows per platform, functional and spin
@@ -76,11 +79,30 @@ const SAMPLE_STRIDE = 8
 const SAMPLE_KNOWN = Dict(
     (:Darwin, :aarch64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
+        ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
     ),
     (:Linux, :x86_64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
+        ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
     ),
 )
+
+# The ε_ζ band of `lda/lda_c_pz.md` (section 7, Libxc behavior), where Libxc, which forms 1 ± ζ from
+# the rounded ζ, and PureXC can decide rule 3 differently: a polarized point with a channel raised to
+# n_thr and n_r in [2n_thr/ε_ζ·(1 − 1e-3), 20], or with no raised channel and the smaller
+# u = 2n_σ/n_r in [0.45 ε_ζ, (1 + 1e-3) ε_ζ]. Such a point is compared with `spec_big`, (a) FLOOR,
+# entry by entry, as is a tie point (`zeta_tie`); the count of both per spin case is fixed by the grid
+# (`SAMPLE_BAND`, measured).
+function in_zeta_band(f::PureXC.PZ81Correlation, p::Tuple{NTuple{2, Real}})
+    t, ε = f.thresholds.density, big(f.thresholds.zeta)
+    a, b = max(big(p[1][1]), big(t)), max(big(p[1][2]), big(t))
+    n = a + b
+    min(p[1]...) < t && return 2 * big(t) / ε * (1 - big(1.0e-3)) <= n <= 20
+    u = 2 * min(a, b) / n
+    return big(0.45) * ε <= u <= (1 + big(1.0e-3)) * ε
+end
+in_zeta_band(f, p) = false
+const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6)
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).
@@ -226,7 +248,7 @@ end
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4), and
 # the thresholds of those terms of a functional: the tie points are taken over them alone.
-has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PBECorrelation}
+has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation}
 zeta_thresholds(f::PureXC.XC) = Tuple(t[2].thresholds for t in f.terms if has_zeta_rule(t[2]))
 zeta_thresholds(f::PureXC.AbstractFunctional) = has_zeta_rule(f) ? f.thresholds : ()
 
@@ -800,14 +822,20 @@ for (name, build, ids) in RUN_FUNCTIONALS, spin in SPINS
     flush(stdout)
 end
 
-# A sample row: on every SAMPLE_STRIDE-th above point, item (A) at orders 0 to 2 against the sum of
-# Libxc's components weighted by the XC's Float64 weights, by the zero rule, with each entry below
-# ROUTE_THETA times the largest exact |entry| of its field compared with `spec_big` instead (the
-# composite inherits the rounding noise of Libxc's components there), and each point where Libxc's
-# error against `spec_big` over the other entries exceeds FLOOR a known difference, compared with
-# `spec_big` over every entry. Every comparison with `spec_big` is (a) FLOOR.
+# The weights of the Libxc terms of a sample row: the XC's in Float64, or 1 for a single functional.
+sample_weights(f::PureXC.XC) = map(t -> Float64(t[1]), f.terms)
+sample_weights(f::PureXC.AbstractFunctional) = (1.0,)
+
+# A sample row: on every SAMPLE_STRIDE-th above point outside the ε_ζ band and the ties, item (A) at
+# orders 0 to 2 against the sum of Libxc's components weighted by the XC's Float64 weights (1 for a
+# single functional), by the zero rule, with each entry below ROUTE_THETA times the largest exact
+# |entry| of its field compared with `spec_big` instead (the composite inherits the rounding noise
+# of Libxc's components there), and each point where Libxc's error against `spec_big` over the other
+# entries exceeds FLOOR a known difference, compared with `spec_big` over every entry. The points in
+# the ε_ζ band and the tie points are compared with `spec_big` over every entry. Every comparison
+# with `spec_big` is (a) FLOOR.
 function compare_sample(name, f, sb, ids, spin, pts, names, known)
-    ws = map(t -> Float64(t[1]), f.terms)
+    ws = sample_weights(f)
     lx = libxc_fields(ids, family(f), spin, pts; weights = ws)
     for (i, p) in pairs(pts)
         jl2 = fields_at(f, 2, p)
@@ -816,6 +844,13 @@ function compare_sample(name, f, sb, ids, spin, pts, names, known)
             continue
         end
         spec = bigfields(sb, 2, p)
+        if in_zeta_band(f, p) || zeta_tie(p, zeta_thresholds(f))
+            record!(result(name, spin, :band_count), 1.0 + result(name, spin, :band_count).value, p, :none)
+            for k in eachindex(jl2)
+                record!(result(name, spin, :band_jl), field_relerr(jl2[k], spec[k]), p, names[k])
+            end
+            continue
+        end
         routed = [findall(x -> abs(x) < ROUTE_THETA * maximum(abs, spec[k]), spec[k]) for k in eachindex(spec)]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(spec)]
         if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
@@ -925,6 +960,10 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             @test v(:known_jl) <= FLOOR
             @test v(:routed_count) == r
             @test v(:routed_jl) <= FLOOR
+            # The ε_ζ band and the ties: their count (`SAMPLE_BAND`) and PureXC against spec_big,
+            # (a) FLOOR.
+            @test v(:band_count) == get(SAMPLE_BAND, (name, spin), 0)
+            @test v(:band_jl) <= FLOOR
         end
     end
 end

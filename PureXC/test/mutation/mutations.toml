@@ -17,8 +17,9 @@
 "src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
 "src/lda/pw92.jl" = ["lda_tests.jl"]
+"src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
-"src/lda/zeta_lda.jl" = ["lda_tests.jl", "vwn_tests.jl"]
+"src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 
@@ -1424,3 +1425,154 @@ file = "src/composite.jl"
 find = 'z = :(zero(typeof(r.e)))'
 replace = 'z = :(one(typeof(r.e)))'
 expect = "mixed-family layout|PerEntry: the σ entries of an LDA term in a GGA sum"
+
+# PZ81: the constants of section 5 of `specs/lda/lda_c_pz.md` (sets U and P), 2^(4/3) − 2 of (E3) and
+# its rounding, the branch test r_s ≥ 1 of rule 4, the shared inverse of the two denominators of
+# (E1), and the rule-1 and rule-3 comparisons of `zeta_lda.jl` as lda_c_pz takes them.
+
+[[mutation]]
+name = "pz81-gamma-u"
+file = "src/lda/pz81.jl"
+find = 'big"-0.1423"'
+replace = 'big"-0.1433"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-beta1-u"
+file = "src/lda/pz81.jl"
+find = 'big"1.0529"'
+replace = 'big"1.0539"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-beta2-u"
+file = "src/lda/pz81.jl"
+find = 'big"0.3334"'
+replace = 'big"0.3344"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-a-u"
+file = "src/lda/pz81.jl"
+find = 'big"0.0311"'
+replace = 'big"0.0321"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-b-u"
+file = "src/lda/pz81.jl"
+find = 'big"-0.048"'
+replace = 'big"-0.049"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-c-u"
+file = "src/lda/pz81.jl"
+find = 'big"0.0020"'
+replace = 'big"0.0030"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-d-u"
+file = "src/lda/pz81.jl"
+find = 'big"-0.0116"'
+replace = 'big"-0.0126"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-gamma-p"
+file = "src/lda/pz81.jl"
+find = 'big"-0.0843"'
+replace = 'big"-0.0853"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-beta1-p"
+file = "src/lda/pz81.jl"
+find = 'big"1.3981"'
+replace = 'big"1.3991"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-beta2-p"
+file = "src/lda/pz81.jl"
+find = 'big"0.2611"'
+replace = 'big"0.2621"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-a-p"
+file = "src/lda/pz81.jl"
+find = 'big"0.01555"'
+replace = 'big"0.01565"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-b-p"
+file = "src/lda/pz81.jl"
+find = 'big"-0.0269"'
+replace = 'big"-0.0279"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-c-p"
+file = "src/lda/pz81.jl"
+find = 'big"0.0007"'
+replace = 'big"0.0017"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-d-p"
+file = "src/lda/pz81.jl"
+find = 'big"-0.0048"'
+replace = 'big"-0.0058"'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-fz-denominator"
+file = "src/lda/pz81.jl"
+find = 'const _PZ81_FZ_DENOMINATOR_FLOAT64 = Float64(cbrt(big(16)) - 2)'
+replace = 'const _PZ81_FZ_DENOMINATOR_FLOAT64 = Float64(cbrt(big(17)) - 2)'
+expect = "reference values of lda_c_pz|PZ81 constants"
+
+[[mutation]]
+name = "pz81-fz-denominator-float32-rounding"
+file = "src/lda/pz81.jl"
+find = 'const _PZ81_FZ_DENOMINATOR_FLOAT32 = Float32(cbrt(big(16)) - 2)'
+replace = 'const _PZ81_FZ_DENOMINATOR_FLOAT32 = cbrt(16.0f0) - 2'
+expect = "PZ81 constants"
+
+[[mutation]]
+name = "pz81-branch-strict"
+file = "src/lda/pz81.jl"
+find = 'ifelse(value(rs) >= 1, low, high)'
+replace = 'ifelse(value(rs) > 1, low, high)'
+expect = "PZ81 branch at r_s = 1"
+
+[[mutation]]
+name = "pz81-shared-inverse"
+file = "src/lda/pz81.jl"
+find = 'εU = _pz_select(rs, U[1] * (qP * w), _pz_high(U, rs, lr))'
+replace = 'εU = _pz_select(rs, U[1] * (qU * w), _pz_high(U, rs, lr))'
+expect = "reference values of lda_c_pz"
+
+[[mutation]]
+name = "pz81-cutoff-restricted"
+file = "src/lda/zeta_lda.jl"
+find = '_cutoff(f::_ZetaLDA, ρ::Real) = ρ < f.thresholds.density'
+replace = '_cutoff(f::_ZetaLDA, ρ::Real) = ρ <= f.thresholds.density'
+expect = "PZ81 thresholds rules 1 and 2"
+
+[[mutation]]
+name = "pz81-cutoff-polarized"
+file = "src/lda/zeta_lda.jl"
+find = '_cutoff(f::_ZetaLDA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density)'
+replace = '_cutoff(f::_ZetaLDA, ρ::Tuple) = _sum_below(ρ[1], ρ[2], f.thresholds.density) | (ρ[1] + ρ[2] == f.thresholds.density)'
+expect = "PZ81 thresholds rules 1 and 2"
+
+[[mutation]]
+name = "pz81-zeta-factor-strict"
+file = "src/lda/zeta_lda.jl"
+find = 'ifelse(value(y) < εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
+replace = 'ifelse(value(y) <= εζ, zero(t) + εζ * fast_cbrt(εζ), t)'
+expect = "PZ81 ζ-factor kept at u± = ε_ζ"

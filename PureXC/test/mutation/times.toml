@@ -193,3 +193,25 @@
 "xc-pt2-widened" = 8
 "b2plyp-float32-order" = 17
 "xc-lda-term-sigma-zero" = 258
+# The pz81 rows are measured on aarch64 macOS with one runner.
+"pz81-gamma-u" = 8
+"pz81-beta1-u" = 9
+"pz81-beta2-u" = 11
+"pz81-a-u" = 10
+"pz81-b-u" = 9
+"pz81-c-u" = 9
+"pz81-d-u" = 9
+"pz81-gamma-p" = 9
+"pz81-beta1-p" = 8
+"pz81-beta2-p" = 9
+"pz81-a-p" = 9
+"pz81-b-p" = 8
+"pz81-c-p" = 8
+"pz81-d-p" = 9
+"pz81-fz-denominator" = 10
+"pz81-fz-denominator-float32-rounding" = 9
+"pz81-branch-strict" = 9
+"pz81-shared-inverse" = 9
+"pz81-cutoff-restricted" = 10
+"pz81-cutoff-polarized" = 10
+"pz81-zeta-factor-strict" = 8

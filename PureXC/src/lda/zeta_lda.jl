@@ -1,7 +1,7 @@
 # The LDA correlations that are functions of the total density n and the spin polarization ζ, PW92
-# (`lda/lda_c_pw.md`) and VWN (`lda/lda_c_vwn.md`, `lda/lda_c_vwn_rpa.md`): their thresholds rules
-# 1 to 3, which the three specs state alike, the spin interpolation f(ζ) of (E3), and the evaluation
-# of e = n·ε_c(r_s, ζ) of (E5). Each type defines `_eps_c`.
+# (`lda/lda_c_pw.md`), VWN (`lda/lda_c_vwn.md`, `lda/lda_c_vwn_rpa.md`) and PZ81 (`lda/lda_c_pz.md`):
+# their thresholds rules 1 to 3, which the four specs state alike, the spin interpolation f(ζ) of
+# (E3), and the evaluation of e = n·ε_c(r_s, ζ) of (E5). Each type defines `_eps_c`.
 
 """
     _ZetaLDA
@@ -11,7 +11,7 @@ The LDA correlations of the total density and ζ. Each defines `_eps_c(f, rs)`, 
 threshold `εζ`, where `up` and `um` are the values of 1 + ζ and 1 − ζ formed from the channels
 (`_zeta_parts`).
 """
-const _ZetaLDA = Union{PW92Correlation, VWNCorrelation, VWNRPACorrelation}
+const _ZetaLDA = Union{PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation}
 
 # Rule 1: the total density below n_thr (strict); polarized, the exact sum n_α + n_β (`_sum_below`).
 @inline _cutoff(f::_ZetaLDA, ρ::Real) = ρ < f.thresholds.density

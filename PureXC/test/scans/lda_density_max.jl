@@ -1,15 +1,16 @@
 # The measurement of whether `_lda_density_max` (`src/validate.jl`), set by lda_x and PW92, holds for
-# the VWN functionals: at each order K from 0 to 10, in Float32 and Float64, whether every output of
-# lda_c_vwn and lda_c_vwn_rpa through `xc_derivatives` stays within `point_bound` of LDAReference
-# against the same functional converted exactly to 256-bit BigFloat, at the densities 2^p for the
-# three largest p up to n_max. lda_c_pw and lda_c_pw_mod are evaluated at the same points as the
+# the VWN functionals and lda_c_pz: at each order K from 0 to 10, in Float32 and Float64, whether
+# every output of lda_c_vwn, lda_c_vwn_rpa and lda_c_pz through `xc_derivatives` stays within
+# `point_bound` of LDAReference against the same functional converted exactly to 256-bit BigFloat, at
+# the densities 2^p for the three largest p up to n_max. lda_c_pw and lda_c_pw_mod are evaluated at the same points as the
 # control: the limit is theirs. Not run by the test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/lda_density_max.jl run W NW > out_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/lda_density_max.jl run W NW [NAME,…] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/lda_density_max.jl summary out_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
-# cover every point once; `summary` merges their outputs and prints, per functional, type, order and
+# cover every point once (a comma-separated list of names restricts it to those functionals);
+# `summary` merges their outputs and prints, per functional, type, order and
 # set of splits, whether the limit holds and the worst point.
 #
 # Two sets of splits of n = 2^p, each point kept only where the input check at order K accepts it:
@@ -37,7 +38,7 @@ const L = LDAReference
 
 setprecision(BigFloat, 256)
 
-const BUILDS = (lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa)
+const BUILDS = (lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz)
 const ORDERS = 0:10
 
 function ratios(T)
@@ -69,12 +70,12 @@ function total_splits(T, n)
     return out
 end
 
-function all_points()
+function all_points(builds = BUILDS)
     pts = Any[]
     for T in (Float32, Float64), K in ORDERS
         P = exponent(PureXC._lda_density_max(T, Val(K)))
         for p in (P - 2):P, (set, splits) in (("docstring", docstring_splits), ("total n", total_splits))
-            for x in splits(T, ldexp(one(T), p)), build in BUILDS
+            for x in splits(T, ldexp(one(T), p)), build in builds
                 push!(pts, (build, T, K, set, p, x))
             end
         end
@@ -99,8 +100,8 @@ mutable struct Tally
 end
 Tally() = Tally(0, 0, 0, 0.0, nothing)
 
-function scan_points(w, nw)
-    pts = all_points()
+function scan_points(w, nw, builds = BUILDS)
+    pts = all_points(builds)
     res = Dict{Tuple{String, String, Int, String}, Tally}()
     t0 = time()
     for i in eachindex(pts)
@@ -146,11 +147,11 @@ function scan_summary(files)
 end
 
 if ARGS[1] == "run"
-    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]))
+    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]), length(ARGS) >= 4 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[4], ',')) : BUILDS)
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: lda_density_max.jl run W NW | summary files... | count")
+    error("usage: lda_density_max.jl run W NW [NAME,…] | summary files... | count")
 end

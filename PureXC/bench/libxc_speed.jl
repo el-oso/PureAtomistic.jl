@@ -13,7 +13,8 @@
 # time, so a value above 1 means PureXC is faster.
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
-# `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()` and `b2plyp()`), a spin case, a derivative order
+# `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()` and `lda_c_pz`), a spin case,
+# a derivative order
 # k ∈ {0, 1, 2} (every arm computes every order 0 to k into preallocated outputs) and a precision of
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
 # (`pbe()`, `b3lyp()`, `b2plyp()`) in each of the forms it has, and its time is that of the faster form: as its
@@ -74,7 +75,7 @@
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
-#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all twelve)
+#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all thirteen)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
@@ -110,7 +111,7 @@ const ARMS = isempty(RUSTXC_LIB) ? ("purexc", "libxc") : ("purexc", "libxc", "ru
 const REFERENCES = Base.tail(ARMS)
 const FUNCTIONALS = (
     "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
-    "b88_x", "lyp_c", "b3lyp", "b2plyp",
+    "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz",
 )
 # The functionals of the references that a cell is timed with, in Libxc's names: one functional of
 # the reference's own, where it has one.
@@ -118,7 +119,7 @@ const NATIVE_IDS = Dict(
     "lda_x" => :lda_x, "lda_c_pw" => :lda_c_pw, "lda_c_pw_mod" => :lda_c_pw_mod,
     "lda_c_vwn" => :lda_c_vwn, "lda_c_vwn_rpa" => :lda_c_vwn_rpa,
     "pbe_x" => :gga_x_pbe, "pbe_c" => :gga_c_pbe, "b88_x" => :gga_x_b88, "lyp_c" => :gga_c_lyp,
-    "b3lyp" => :hyb_gga_xc_b3lyp,
+    "b3lyp" => :hyb_gga_xc_b3lyp, "lda_c_pz" => :lda_c_pz,
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
