@@ -2,17 +2,20 @@
 # and test/lda_tests.jl: for every point that each bound covers, the error the tests compare with
 # it. Not run by the test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/point_bounds.jl run W NW [bound] > out_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/point_bounds.jl run W NW [bound [NAME,…]] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_bounds.jl summary out_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once, and `bound`, one of the names below, restricts the run to the points of
-# that bound; `summary` merges their outputs. The bounds and the points they cover:
+# that bound, and a comma-separated list of names after it to those functionals; `summary` merges
+# their outputs. The bounds and the points they cover:
 #
 # - "pbe Float32": the Float32 bound of pbe_x and pbe_c above `_float32_max_order` (orders 4 to 10);
 # - "pbe 4-7" and "pbe 8-10": the Float64 bounds of pbe_x and pbe_c at orders 4 to 7 and 8 to 10;
-# - "lda Float32": the Float32 bound of PW92 and VWN above `_float32_max_order` (orders 3 to 10);
-# - "lda 4-10": the bound at orders 4 to 10 of lda_x (Float64 and Float32), PW92 and VWN (Float64).
+# - "lda Float32": the Float32 bound of PW92, VWN and lda_c_pz above `_float32_max_order` (orders 3
+#   to 10);
+# - "lda 4-10": the bound at orders 4 to 10 of lda_x (Float64 and Float32), PW92, VWN and lda_c_pz
+#   (Float64).
 #
 # PBE points (restricted and polarized): those of "PBE functionals at orders 0 to 3" and "PBE
 # functionals at orders 4 to 10" (every point of `sweep_points` at s² or t² of 0, 1 and the order's
@@ -21,8 +24,9 @@
 # to 10", and every row of the t² scan of pbe_c (`pbe_c_t2_max.jl`) at t² = 2^q for q from 0 to the
 # order's limit. LDA points: those of "LDA functionals at orders 0 to 3", "LDA functionals at
 # orders 4 to 10" and "LDA functionals at uneven splits", and for VWN those of "VWN functionals at
-# orders 0 to 3", "VWN functionals at orders 4 to 10" and "VWN functionals at uneven splits", the
-# same points.
+# orders 0 to 3", "VWN functionals at orders 4 to 10" and "VWN functionals at uneven splits", and for
+# lda_c_pz those of "lda_c_pz at orders 0 to 3", "lda_c_pz at orders 4 to 10" and "lda_c_pz at
+# uneven splits", the same points.
 #
 # The error is `point_error` of PBEReference (in eps of the order scale) and `error_eps` of
 # LDAReference (relative to the largest entry of each output), each against the `oracle` of its
@@ -124,7 +128,7 @@ function all_points()
             end
         end
     end
-    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa), K in 0:10
+    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz), K in 0:10
         g = build(T)
         isnothing(bucket(g, T, K)) && continue
         Pn = exponent(PureXC._lda_density_max(T, Val(K)))
@@ -187,9 +191,10 @@ mutable struct Max
 end
 Max() = Max(-Inf, nothing, -Inf, nothing, 0, 0, Any[])
 
-function scan_points(w, nw, only = nothing)
+function scan_points(w, nw, only = nothing, names = nothing)
     pts = all_points()
     isnothing(only) || filter!(p -> bucket(p[1](p[2]), p[2], p[3]) == only, pts)
+    isnothing(names) || filter!(p -> string(p[1]) in names, pts)
     res = Dict{Tuple{String, String, String, Symbol, Int}, Max}()
     t0 = time()
     for i in eachindex(pts)
@@ -266,7 +271,7 @@ function scan_summary(files)
 end
 
 if ARGS[1] == "run"
-    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]), get(ARGS, 4, nothing))
+    scan_points(parse(Int, ARGS[2]), parse(Int, ARGS[3]), get(ARGS, 4, nothing), length(ARGS) >= 5 ? split(ARGS[5], ',') : nothing)
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "count"
@@ -275,5 +280,5 @@ elseif ARGS[1] == "count"
         println(b, " ", count(p -> bucket(p[1](p[2]), p[2], p[3]) == b, pts))
     end
 else
-    error("usage: point_bounds.jl run W NW | summary files... | count")
+    error("usage: point_bounds.jl run W NW [bound [NAME,…]] | summary files... | count")
 end

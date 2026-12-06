@@ -56,6 +56,7 @@ include("driver.jl")
 include("lda/lda_x.jl")
 include("lda/pw92.jl")
 include("lda/vwn.jl")
+include("lda/pz81.jl")
 include("lda/zeta_lda.jl")
 include("gga/pbe_x.jl")
 include("gga/pbe_c.jl")
@@ -67,8 +68,8 @@ include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, exx_fraction, pt2_fractions, zk
-export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c
-public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation
+export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c
+public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

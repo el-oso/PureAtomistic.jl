@@ -6,8 +6,8 @@
 #   identity `_series_with_value(::Real, v)` are called, but folded into their callers, so their lines
 #   never record a count. They are the only uncovered lines of src/PureXC.jl, src/array.jl,
 #   src/composite.jl, src/gga/pbe_x.jl, src/lda/lda_x.jl and src/validate.jl. In src/driver.jl,
-#   src/gga/pbe_c.jl, src/lda/pw92.jl and src/thresholds.jl every such method evaluates an
-#   expression or reads a named constant, so their lines record counts.
+#   src/gga/pbe_c.jl, src/lda/pw92.jl, src/lda/pz81.jl and src/thresholds.jl every such method
+#   evaluates an expression or reads a named constant, so their lines record counts.
 # - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
 #   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
 # - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
@@ -25,6 +25,7 @@
 "src/gga/pbe_x.jl" = 0.97
 "src/lda/lda_x.jl" = 0.90
 "src/lda/pw92.jl" = 1.00
+"src/lda/pz81.jl" = 1.00
 "src/lda/vwn.jl" = 0.94
 "src/lda/zeta_lda.jl" = 1.00
 "src/thresholds.jl" = 1.00

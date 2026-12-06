@@ -10,7 +10,7 @@
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
-# comma-separated list of names after `gga` to those GGAs); `summary` merges their outputs and
+# comma-separated list of names after either to those functionals); `summary` merges their outputs and
 # prints, per functional and order, whether it passes, its worst entry (its error over its bound,
 # at most which every entry of that order stays), its largest bound in eps(Float32), the number of
 # entries whose bound is at least 1/eps(Float32), the number of entries whose condition in the
@@ -64,7 +64,7 @@ using .PerEntry: PerEntry
 const B = BLYPReference
 const E = PerEntry
 
-const BUILDS = (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa)
+const BUILDS = (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz)
 orders(build) = build === lda_x ? (0:10) : (0:4)
 
 function splits(n)
@@ -172,7 +172,7 @@ function scan(builds, points, w, nw, label)
     return
 end
 
-scan_points(w, nw) = scan(BUILDS, [build -> (x,) for x in all_points()], w, nw, "lda")
+scan_points(w, nw, builds = BUILDS) = scan(builds, [build -> (x,) for x in all_points()], w, nw, "lda")
 
 const GGA_BUILDS = (pbe_x, pbe_c, b88_x, lyp_c)
 const GGA_S2 = (0, 2.0^-10, 1, 2.0^10, 2.0^30, 2.0^60, 2.0^100, 2.0^126)
@@ -274,9 +274,9 @@ end
 if ARGS[1] == "run"
     w, nw = parse(Int, ARGS[2]), parse(Int, ARGS[3])
     which = length(ARGS) >= 4 ? ARGS[4] : "all"
-    which in ("all", "lda") && scan_points(w, nw)
-    names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : GGA_BUILDS
-    which in ("all", "gga") && scan_gga_points(w, nw, names)
+    names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : nothing
+    which in ("all", "lda") && scan_points(w, nw, something(names, BUILDS))
+    which in ("all", "gga") && scan_gga_points(w, nw, something(names, GGA_BUILDS))
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "failures"

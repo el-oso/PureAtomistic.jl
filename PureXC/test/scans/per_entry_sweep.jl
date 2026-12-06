@@ -10,7 +10,7 @@
 # type, spin case and order, the points checked, skipped and rejected, the entries above their
 # bound by class, and every failing entry. The modes:
 #
-# - `functional`: every shipped functional (`FUNCTIONALS`) in Float64 and Float32 at orders 0 to 4,
+# - `functional`: every shipped functional (`ALL_FUNCTIONALS`) in Float64 and Float32 at orders 0 to 4,
 #   restricted and polarized, on the grid of `points` below;
 # - `xc`: the sums `XC_SUMS` (`pbe()`, `b2plyp()` and two two-term sums) in Float64 and Float32 at
 #   orders 0 to 4, on the same grid;
@@ -146,6 +146,22 @@ module Spec
     end
     vwn_eps0(rpa, n) = vwn_G(sqrt(rs(n)), (rpa ? rpa_sets() : vwn_sets())[1])
 
+    # PZ81, (E1)–(E4) of `lda/lda_c_pz.md`: (E1) for r_s ≥ 1 and (E2) below, on the exact r_s.
+    pz_sets() = (
+        (d("-0.1423"), d("1.0529"), d("0.3334"), d("0.0311"), d("-0.048"), d("0.0020"), d("-0.0116")),
+        (d("-0.0843"), d("1.3981"), d("0.2611"), d("0.01555"), d("-0.0269"), d("0.0007"), d("-0.0048")),
+    )
+    function pz_G(r, (γ, β₁, β₂, A, B, C, D))
+        r >= 1 && return γ / (1 + β₁ * sqrt(r) + β₂ * r)
+        return A * log(r) + B + C * r * log(r) + D * r
+    end
+    function pz_eps(n, up, um, kp, km, ez)
+        r = rs(n)
+        eU, eP = pz_G(r, pz_sets()[1]), pz_G(r, pz_sets()[2])
+        return eU + fzeta(up, um, kp, km, ez) * (eP - eU)
+    end
+    pz_eps0(n) = pz_G(rs(n), pz_sets()[1])
+
     # LDA exchange, (E2)–(E3) of `lda/lda_x.md`, one channel.
     ldax(n) = -(big(3) / 4) * cbrt(6 / big(π)) * n^third(4)
 
@@ -212,7 +228,7 @@ module Spec
         return P0 - a * b * ω * (caa * saa + cab * sab + cbb * sbb)
     end
 
-    const ZETA = (:lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :pbe_c)
+    const ZETA = (:lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_c)
     const CHANNEL = (:lda_x, :pbe_x, :b88_x)
     const GGA = (:pbe_x, :pbe_c, :b88_x, :lyp_c)
 
@@ -229,6 +245,7 @@ module Spec
             ρ < nt && return nothing
             g = name in (:lda_c_pw, :lda_c_pw_mod) ? (x -> x[1] * pw_eps0(name === :lda_c_pw_mod, x[1])) :
                 name in (:lda_c_vwn, :lda_c_vwn_rpa) ? (x -> x[1] * vwn_eps0(name === :lda_c_vwn_rpa, x[1])) :
+                name === :lda_c_pz ? (x -> x[1] * pz_eps0(x[1])) :
                 name === :pbe_c ? (x -> x[1] * pbec(x[1], zero(x[1]), one(x[1]), one(x[1]), x[2], true, true, ez)) :
                 (x -> lyp(x[1] / 2, x[1] / 2, x[2] / 4, x[2] / 4, x[2] / 4))
         end
@@ -265,6 +282,9 @@ module Spec
                 m * (pw ? pw_eps(name === :lda_c_pw_mod, m, ζ, up, um, kp, km, ez) : vwn_eps(name === :lda_c_vwn_rpa, m, ζ, up, um, kp, km, ez))
             )
             x0 = (a, b)
+        elseif name === :lda_c_pz
+            g = x -> ((m, ζ, up, um) = parts(x); m * pz_eps(m, up, um, kp, km, ez))
+            x0 = (a, b)
         elseif name === :pbe_c
             saa, sab, sbb = max(σ[1][1], fl), σ[1][2], max(σ[1][3], fl)
             tot = saa + 2sab + sbb
@@ -296,7 +316,10 @@ module Spec
     end
 end
 
-const FUNCTIONALS = (:lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :pbe_x, :pbe_c, :b88_x, :lyp_c)
+const ALL_FUNCTIONALS = (:lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_x, :pbe_c, :b88_x, :lyp_c)
+# PER_ENTRY_ONLY, a comma-separated list of names of ALL_FUNCTIONALS, restricts the modes
+# `functional`, `array`, `orders` and `thresholds` to those functionals (default: all).
+const FUNCTIONALS = haskey(ENV, "PER_ENTRY_ONLY") ? Tuple(Symbol.(split(ENV["PER_ENTRY_ONLY"], ','))) : ALL_FUNCTIONALS
 build(name, T) = getfield(PureXC, name)(T)
 isgga(name::Symbol) = name in Spec.GGA
 
@@ -358,7 +381,7 @@ end
 # ------------------------------------------------------------------------------------------------
 # The per-entry judgement.
 
-const ZETA_TYPES = Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PBECorrelation}
+const ZETA_TYPES = Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation}
 
 # Whether u± of the raised channels, formed in S as `_zeta_parts` forms it and exactly, lie on
 # different sides of ε_ζ.
@@ -615,10 +638,10 @@ function oracle_check(name, f::PureXC.XC, Ko, x)
     return gap
 end
 
-# The name in `FUNCTIONALS` of a functional built by its default constructor.
+# The name in `ALL_FUNCTIONALS` of a functional built by its default constructor.
 function term_name(f)
     T = typeof(f.thresholds.density)
-    for name in FUNCTIONALS
+    for name in ALL_FUNCTIONALS
         g = build(name, T)
         typeof(g) == typeof(f) && E.parameters(g) == E.parameters(f) && return name
     end
@@ -631,6 +654,7 @@ with_thr(f::PureXC.LDAExchange{T}, t) where {T} = PureXC.LDAExchange{T}(t)
 with_thr(f::PureXC.PW92Correlation{T}, t) where {T} = PureXC.PW92Correlation{T}(f.params, f.fz20, t)
 with_thr(f::PureXC.VWNCorrelation{T}, t) where {T} = PureXC.VWNCorrelation{T}(f.sets, f.fz20, t)
 with_thr(f::PureXC.VWNRPACorrelation{T}, t) where {T} = PureXC.VWNRPACorrelation{T}(f.sets, t)
+with_thr(f::PureXC.PZ81Correlation{T}, t) where {T} = PureXC.PZ81Correlation{T}(f.U, f.P, t)
 with_thr(f::PureXC.PBEExchange{T}, t) where {T} = PureXC.PBEExchange{T}(f.κ, f.μ, t)
 with_thr(f::PureXC.PBECorrelation{T}, t) where {T} = PureXC.PBECorrelation{T}(f.β, f.γ, f.B, with_thr(f.pw, t), t)
 with_thr(f::PureXC.B88Exchange{T}, t) where {T} = PureXC.B88Exchange{T}(f.β, f.γ, t)

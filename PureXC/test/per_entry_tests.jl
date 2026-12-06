@@ -15,6 +15,7 @@
     defaults(::PureXC.PW92Correlation) = (lda_c_pw, lda_c_pw_mod)
     defaults(::PureXC.VWNCorrelation) = (lda_c_vwn,)
     defaults(::PureXC.VWNRPACorrelation) = (lda_c_vwn_rpa,)
+    defaults(::PureXC.PZ81Correlation) = (lda_c_pz,)
     defaults(::PureXC.PBEExchange) = (pbe_x,)
     defaults(::PureXC.PBECorrelation) = (pbe_c,)
     defaults(::PureXC.B88Exchange) = (b88_x,)
@@ -25,6 +26,7 @@
     parameters(f::PureXC.PW92Correlation) = (f.params, f.fz20)
     parameters(f::PureXC.VWNCorrelation) = (f.sets, f.fz20)
     parameters(f::PureXC.VWNRPACorrelation) = (f.sets,)
+    parameters(f::PureXC.PZ81Correlation) = (f.U, f.P)
     parameters(f::PureXC.PBEExchange) = (f.κ, f.μ)
     parameters(f::PureXC.PBECorrelation) = (f.β, f.γ, f.B, parameters(f.pw)...)
     parameters(f::PureXC.B88Exchange) = (f.β, f.γ)
@@ -35,6 +37,7 @@
     with_thresholds(g::PureXC.PW92Correlation, f) = PureXC.PW92Correlation{BigFloat}(g.params, g.fz20, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.VWNCorrelation, f) = PureXC.VWNCorrelation{BigFloat}(g.sets, g.fz20, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.VWNRPACorrelation, f) = PureXC.VWNRPACorrelation{BigFloat}(g.sets, big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.PZ81Correlation, f) = PureXC.PZ81Correlation{BigFloat}(g.U, g.P, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.PBEExchange, f) = PureXC.PBEExchange{BigFloat}(g.κ, g.μ, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.PBECorrelation, f) =
         PureXC.PBECorrelation{BigFloat}(g.β, g.γ, g.B, with_thresholds(g.pw, f.pw), big_thresholds(f.thresholds))
@@ -382,7 +385,8 @@
     raised_total(f, ρ::Tuple) = sum(r -> max(big(r), big(f.thresholds.density)), ρ)
 
     # The cancellation ratio (|ε_P| + |ε_F|)/|ε_F − ε_P| of the difference ε_F − ε_P of (E4) of
-    # `lda/lda_c_pw.md`, `lda/lda_c_vwn.md` and `lda/lda_c_vwn_rpa.md`, at the Seitz
+    # `lda/lda_c_pw.md`, `lda/lda_c_vwn.md` and `lda/lda_c_vwn_rpa.md` (ε_c^P − ε_c^U of (E3) of
+    # `lda/lda_c_pz.md`), at the Seitz
     # radius of the raised total density, with the parameters of `exact_spec(f)`; 1 restricted,
     # where ε_c is ε_P alone.
     eps_difference(f, ρ::Real) = 1.0
@@ -398,6 +402,14 @@
         return setprecision(BigFloat, 512) do
             x = sqrt(PureXC._seitz_radius(raised_total(f, ρ)))
             difference_ratio(PureXC._vwn_G(x, g.sets[1]), PureXC._vwn_G(x, g.sets[2]))
+        end
+    end
+
+    function eps_difference(f::PureXC.PZ81Correlation, ρ::Tuple)
+        g = exact_spec(f)
+        return setprecision(BigFloat, 512) do
+            rs = PureXC._seitz_radius(raised_total(f, ρ))
+            difference_ratio(PureXC._pz_eps(g.U, rs), PureXC._pz_eps(g.P, rs))
         end
     end
 
@@ -585,6 +597,12 @@
     # then the difference ε_F − ε_P (`eps_difference`), then the (n, ζ) chain rule (`chain_nzeta`),
     # as for PW92: κ = max(κ_in, κ_Δ·κ_nζ).
     kappa(f::Union{PureXC.VWNCorrelation, PureXC.VWNRPACorrelation}, k::Val, ρ) =
+        entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
+
+    # PZ81: ε_c^U and ε_c^P of (E1) or (E2), each without cancellation, then their difference
+    # ε_c^P − ε_c^U of (E3) (`eps_difference`), then the (n, ζ) chain rule (`chain_nzeta`), as for
+    # PW92: κ = max(κ_in, κ_Δ·κ_nζ).
+    kappa(f::PureXC.PZ81Correlation, k::Val, ρ) =
         entrymax(at_least_one(condition_in(f, k, ρ)), entryscale(max(1, eps_difference(f, ρ)), at_least_one(chain_nzeta(f, k, ρ))))
 
     # pbe_c: ε_c carries the difference ε_F − ε_P of its PW92 part (`eps_difference`, κ_Δ) and passes
@@ -831,7 +849,7 @@ end
     @test !entries_ok(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,)))
     @test !entries_ok(f, Val(3), n; got = merge(got, (e = NaN,)))
     # exact_spec is the default constructor in BigFloat, whatever the type of the functional.
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c), T in (Float64, Float32)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c), T in (Float64, Float32)
         g, ref = exact_spec(build(T)), build(BigFloat)
         @test PerEntry.parameters(g) == PerEntry.parameters(ref)
         @test typeof(g) == typeof(ref)
@@ -917,7 +935,7 @@ end
     using .PerEntry: exact_spec, parameters
     W = PureXC._functional_in
     fields(t) = ntuple(i -> getfield(t, i), fieldcount(typeof(t)))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c)
         f32 = build(Float32)
         w = W(f32, Float32, Float64)
         @test typeof(w) == typeof(build(Float64))
@@ -972,7 +990,7 @@ end
         push!(lda_points, (n, n / 2))
         push!(gga_points, ((n, n / 2), (0.0f0, 0.0f0, 0.0f0)))
     end
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c)
         f = build(Float32)
         k = PureXC._float32_max_order(typeof(f))
         lda = f isa PureXC.AbstractLDA
@@ -1008,7 +1026,7 @@ end
     using .PerEntry: flat
     straddle(t) = (p = prevfloat(t); (p, (t - p) * 3 / 4))
     zeros_at(f, K, x...) = all(iszero, Iterators.flatten(map(flat, values(xc_derivatives(f, Val(K), x...)))))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, pbe_x, pbe_c, b88_x, lyp_c), T in (Float32, Float64)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c), T in (Float32, Float64)
         f = build(T)
         t = f.thresholds.density
         pairs = [straddle(t), reverse(straddle(t))]
