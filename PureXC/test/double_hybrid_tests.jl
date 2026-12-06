@@ -478,8 +478,8 @@ end
     end
 end
 
-# Spec sections 5 and 6: the weights derived from the fractions (D6: 1 − ax in the promoted type,
-# c_C as given; 1 − c), and the exact-exchange and PT2 fractions as stored; `==`, exact by
+# Spec sections 5 and 6: the weights derived from the fractions: 1 − ax in the promoted type,
+# c_C as given; 1 − c; and the exact-exchange and PT2 fractions as stored; `==`, exact by
 # construction. In Float64, 1 − 0.70 is 0.30000000000000004, 1 − 0.68 is 0.31999999999999995 and
 # 1 − 0.55 is 0.44999999999999996.
 @testitem "dsd_pbep86 and mpw2plyp weights and fractions" begin
