@@ -426,18 +426,22 @@ end
     lt = _exponent2(g) + _exponent2(abs(k)) - Φ / log(convert(R, 2)) + _exponent2(min(Φ, one(R)))
     return unsafe_trunc(Int, clamp(ceil(target - lt), zero(R), convert(R, exponent(floatmax(R)))))
 end
-@inline _p86_shift_form1(g, k, Φ, target) = 0
+@inline _p86_shift_form1(g, k, Φ, target) = _P86_NO_SHIFT
 
 # K times the difference of the exponents of the inverse density seeds `is[1]` and `is[2]`
 # (polarized), and 0 restricted or for a type other than Float32 and Float64.
-@inline _p86_seed_spread(is::NTuple{2}, K) = 0
+@inline _p86_seed_spread(is::NTuple{2}, K) = _P86_NO_SHIFT
 @inline _p86_seed_spread(is::NTuple{3, R}, K) where {R <: Union{Float32, Float64}} =
     K * (_exponent2(max(is[1], is[2])) - _exponent2(min(is[1], is[2])))
-@inline _p86_seed_spread(is::NTuple{3}, K) = 0
+@inline _p86_seed_spread(is::NTuple{3}, K) = _P86_NO_SHIFT
 
 # The order K of a series, 0 for a number.
 @inline _p86_order(::Taylor{N, K}) where {N, K} = K
-@inline _p86_order(::Real) = 0
+@inline _p86_order(::Real) = _P86_NO_SHIFT
+
+# The 0 those of the methods above return that have no other value: a named constant, as
+# `_FLOAT32_MAX_ORDER` (driver.jl), so that their lines record a coverage count.
+const _P86_NO_SHIFT = 0
 
 # log₂ of the size M brings the tested coefficients to: `_coefficient_floor` times
 # 2^(`_P86_FLAG_MARGIN` + 8); for other types than Float32 and Float64, the same in Float64.

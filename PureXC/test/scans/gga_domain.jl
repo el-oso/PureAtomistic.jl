@@ -1,5 +1,5 @@
-# The measurement of the domain limits of `b88_x` (`src/gga/b88_x.jl`; the modes `p86-…` measure
-# those of `p86_c`, see `p86_scan` below): s²_max(T, K), the largest
+# The measurement of the domain limits of `b88_x` (`src/gga/b88_x.jl`; the modes `p86-…` and
+# `mpw91-…` measure those of `p86_c` and `mpw91_x`, see `p86_scan` below): s²_max(T, K), the largest
 # power of two of the PBE reduced gradient s² (restricted) or s_σ² (per channel) at which every
 # output at order K is within its bound against the same functional in 256-bit BigFloat, at every
 # power of two up to it; n_max(T, K), checked at the family value `_gga_density_max(T, Val(K))`;
@@ -18,6 +18,8 @@
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl b88-large
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl p86-run W NW > p86_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl p86-summary p86_*.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl mpw91-run W NW > mpw91_W.txt
+#     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl mpw91-summary mpw91_*.txt
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs.
@@ -774,7 +776,8 @@ function scan_entry_summary(files)
     return
 end
 
-# The domain of `p86_c` (`src/gga/p86_c.jl`): for T ∈ {Float32, Float64} and K = 0 … 10, the
+# The domain of `p86_c` (`src/gga/p86_c.jl`), and with the modes `mpw91-…` that of `mpw91_x`
+# (`src/gga/mpw91_x.jl`): for T ∈ {Float32, Float64} and K = 0 … 10, the
 # per-entry error of `PerEntry.entry_errors` (each entry against its own exact value, `exact_spec`
 # at 512 bits) over its bound (`p86_bound`: 1e-6 in Float64; in Float32 `float32_bound`, of the
 # evaluation `xc_derivatives` makes, times eps(Float32)), at the densities n = 2^p for p from P − 3
@@ -788,7 +791,7 @@ function p86_bound(f, k, x, T)
     return PerEntry.float32_bound(f, k, x...)
 end
 
-function p86_points()
+function p86_points(build = p86_c)
     pts = Any[]
     for T in (Float32, Float64), K in ORDERS
         P = exponent(PureXC._gga_density_max(T, Val(K)))
@@ -806,12 +809,12 @@ function p86_points()
     return pts
 end
 
-function p86_scan(w, nw)
-    pts = p86_points()
+function p86_scan(w, nw, build = p86_c, label = "P86")
+    pts = p86_points(build)
     for i in eachindex(pts)
         (i - 1) % nw == w || continue
         T, K, q, ρ, σ = pts[i]
-        f = p86_c(T)
+        f = build(T)
         x = (ρ, σ)
         got = PureXC._xc_derivatives_unchecked(f, Val(K), x...)
         err = PerEntry.entry_errors(f, Val(K), x...; got)
@@ -823,16 +826,16 @@ function p86_scan(w, nw)
                 worst = max(worst, iszero(e) ? 0.0 : e / b)
             end
         end
-        println("P86\t", T, "\t", K, "\t", q, "\t", worst, "\t", repr(x))
+        println(label, "\t", T, "\t", K, "\t", q, "\t", worst, "\t", repr(x))
         flush(stdout)
     end
     return
 end
 
-function p86_summary(files)
+function p86_summary(files, label = "P86")
     res = Dict{Tuple{String, Int}, Vector{Tuple{Int, Float64, String}}}()
     for file in files, line in eachline(file)
-        startswith(line, "P86\t") || continue
+        startswith(line, label * "\t") || continue
         c = split(line, '\t')
         push!(get!(res, (c[2], parse(Int, c[3])), Tuple{Int, Float64, String}[]), (parse(Int, c[4]), parse(Float64, c[5]), c[6]))
     end
@@ -884,8 +887,14 @@ elseif ARGS[1] == "p86-summary"
     p86_summary(ARGS[2:end])
 elseif ARGS[1] == "p86-count"
     println(length(p86_points()), " points")
+elseif ARGS[1] == "mpw91-run"
+    p86_scan(parse(Int, ARGS[2]), parse(Int, ARGS[3]), mpw91_x, "MPW91")
+elseif ARGS[1] == "mpw91-summary"
+    p86_summary(ARGS[2:end], "MPW91")
+elseif ARGS[1] == "mpw91-count"
+    println(length(p86_points(mpw91_x)), " points")
 elseif ARGS[1] == "count"
     println(length(all_points()), " points")
 else
-    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F | b88-switch | b88-large | p86-run W NW | p86-summary files... | p86-count")
+    error("usage: gga_domain.jl run W NW | summary files... | count | floor | underflow | composition | margins | lyp-run W NW | lyp-summary files... | lyp-count | lyp-composition | lyp-margins | entry F W NW | entry-summary files... | entry-count F | b88-switch | b88-large | p86-run W NW | p86-summary files... | p86-count | mpw91-run W NW | mpw91-summary files... | mpw91-count")
 end

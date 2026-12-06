@@ -13,6 +13,7 @@
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
+"src/gga/mpw91_x.jl" = ["mpw91_tests.jl"]
 "src/gga/p86_c.jl" = ["p86_tests.jl"]
 "src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
@@ -362,22 +363,29 @@ find = 'elseif α[1] == α[3] == α[4] == 0'
 replace = 'elseif α[1] == α[3] == 0'
 expect = "pbe_x polarized entries that couple the channels are zero"
 
-# The dense stores of pbe_x and b88_x go round robin over the fields; stored field by field, the
-# polarized order-2 loop does not vectorize. Each entry drops one of the two from the round-robin
-# method, which sends it to the field-by-field stores.
+# The dense stores of pbe_x, b88_x and mpw91_x go round robin over the fields; stored field by
+# field, the polarized order-2 loop does not vectorize. Each entry drops one of the three from the
+# round-robin method, which sends it to the field-by-field stores.
 
 [[mutation]]
 name = "pbe-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
-replace = '_store_all_dense!(::B88Exchange, p::Tuple'
+find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
+replace = '_store_all_dense!(::Union{B88Exchange, MPW91Exchange}, p::Tuple'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "b88-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
-replace = '_store_all_dense!(::PBEExchange, p::Tuple'
+find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
+replace = '_store_all_dense!(::Union{PBEExchange, MPW91Exchange}, p::Tuple'
+expect = "array loop vectorizes"
+
+[[mutation]]
+name = "mpw91-x-dense-store-order"
+file = "src/array.jl"
+find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
+replace = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
 expect = "array loop vectorizes"
 
 [[mutation]]
@@ -1793,3 +1801,72 @@ file = "src/array.jl"
 find = "for j in a:(a + min((1 << s) - 1, last(pts) - a))\n            x = _inputs(ρ, σ..., j)\n            _any_seeds_raised"
 replace = "for j in a:min(a + (1 << s) - 1, last(pts))\n            x = _inputs(ρ, σ..., j)\n            _any_seeds_raised"
 expect = "array layer on OffsetArrays near the top of Int"
+
+# mPW91: the constants of section 5 of `specs/gga/gga_x_mpw91.md` (b, d, c, β, the 10⁻⁶ of the x^d
+# term and the 6 of 6b), the form of the exponential term (1 − exp(−cp) as −expm1(−cp)), C_x in the
+# denominator term 10⁻⁶·p^(d/2)/C_x, and the selection of the form for large p.
+
+[[mutation]]
+name = "mpw91-b"
+file = "src/gga/mpw91_x.jl"
+find = '_mpw91_params(::Type{V}) where {V} = (0.00426, _mpw91_c(V), 3.72, _mpw91_beta(V))'
+replace = '_mpw91_params(::Type{V}) where {V} = (0.0046, _mpw91_c(V), 3.72, _mpw91_beta(V))'
+expect = "reference values of mpw91_x|mPW91 constants"
+
+[[mutation]]
+name = "mpw91-d"
+file = "src/gga/mpw91_x.jl"
+find = '_mpw91_params(::Type{V}) where {V} = (0.00426, _mpw91_c(V), 3.72, _mpw91_beta(V))'
+replace = '_mpw91_params(::Type{V}) where {V} = (0.00426, _mpw91_c(V), 3.73, _mpw91_beta(V))'
+expect = "reference values of mpw91_x|mPW91 constants"
+
+[[mutation]]
+name = "mpw91-c"
+file = "src/gga/mpw91_x.jl"
+find = 'const _MPW91_C64 = Float64(_MPW91_C_BIG)'
+replace = 'const _MPW91_C64 = 1.6455'
+expect = "reference values of mpw91_x|mPW91 constants"
+
+[[mutation]]
+name = "mpw91-beta"
+file = "src/gga/mpw91_x.jl"
+find = 'const _MPW91_BETA64 = Float64(_MPW91_BETA_BIG)'
+replace = 'const _MPW91_BETA64 = Float64(_MPW91_BETA_BIG * 1.0001)'
+expect = "reference values of mpw91_x|mPW91 constants"
+
+[[mutation]]
+name = "mpw91-1e-6"
+file = "src/gga/mpw91_x.jl"
+find = 'const _MPW91_CP64 = Float64(_MPW91_CP_BIG)'
+replace = 'const _MPW91_CP64 = Float64(_MPW91_CP_BIG * 10)'
+expect = "reference values of mpw91_x|mPW91 constants"
+
+[[mutation]]
+name = "mpw91-six-b"
+file = "src/gga/mpw91_x.jl"
+find = '''    A = 1 + (6 * b) * (p * _b88_h(p))
+    N = p * (β'''
+replace = '''    A = 1 + (5 * b) * (p * _b88_h(p))
+    N = p * (β'''
+expect = "reference values of mpw91_x"
+
+[[mutation]]
+name = "mpw91-expm1-form"
+file = "src/gga/mpw91_x.jl"
+find = '    N = p * (β - (b - β) * _mpw91_expm1(-(f.c * p)))'
+replace = '    N = p * (β - (b - β) * (_mpw91_expm1(-(f.c * p)) + 1))'
+expect = "reference values of mpw91_x"
+
+[[mutation]]
+name = "mpw91-cx-denominator"
+file = "src/gga/mpw91_x.jl"
+find = '@inline _mpw91_cp(::Type{Float64}) = _MPW91_CP64'
+replace = '@inline _mpw91_cp(::Type{Float64}) = _MPW91_CP64 * _lda_x_cx(Float64)'
+expect = "reference values of mpw91_x"
+
+[[mutation]]
+name = "mpw91-large-p-selection"
+file = "src/gga/mpw91_x.jl"
+find = '_mpw91_large_at(Val(K), value(n), value(σ)) && return _mpw91_large(f, n, σ)'
+replace = 'false && return _mpw91_large(f, n, σ)'
+expect = "mPW91 at large p"
