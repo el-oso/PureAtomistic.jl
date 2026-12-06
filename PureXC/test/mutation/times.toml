@@ -231,6 +231,7 @@
 "p86-rule5-floor" = 276
 "p86-rule4-strict" = 10
 "p86-large-phi-flag" = 12
+"p86-shift-on-k" = 14
 
 # These fourteen rows were measured on Apple M-series (one runner, other jobs on the machine), not on the
 # Linux host.

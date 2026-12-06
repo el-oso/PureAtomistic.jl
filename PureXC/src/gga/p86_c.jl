@@ -416,17 +416,21 @@ end
         keep = (M <= _P86_MAX_SHIFT) & (value(x) >= -_seed_exp_bound(R))
         return ifelse(keep, fast_exp(_raise(x, -_seed_exp_bound(R))), zero(x)), M
     end
-    M = _p86_shift_form1(value(p.g), value(p.K), Φ, target)
-    return p.g * ((p.K * ldexp(one(R), M)) * fast_exp(-p.Φ)), M
+    M, Mg = _p86_shift_form1(value(p.g), value(p.K), Φ, target)
+    return (p.g * ldexp(one(R), Mg)) * ((p.K * ldexp(one(R), M - Mg)) * fast_exp(-p.Φ)), M
 end
 
 # M for form 1 (Φ ≤ 50) from the exponents of σ_tot, K, exp(−Φ) and min(Φ, 1), at most the largest
-# exponent of R; 0 for a type other than Float32 and Float64, which is not flagged for it.
+# exponent of R, and the part Mg ≤ M of it that multiplies σ_tot: as much of M as brings σ_tot up to
+# [1, 2), the rest multiplying K. Neither partial product leaves the range: at σ_tot near floatmin and
+# Φ near 0, M is near the largest exponent, so that K·2^M alone exceeds floatmax. (0, 0) for a type
+# other than Float32 and Float64, which is not flagged for it.
 @inline function _p86_shift_form1(g::R, k::R, Φ::R, target::R) where {R <: Union{Float32, Float64}}
     lt = _exponent2(g) + _exponent2(abs(k)) - Φ / log(convert(R, 2)) + _exponent2(min(Φ, one(R)))
-    return unsafe_trunc(Int, clamp(ceil(target - lt), zero(R), convert(R, exponent(floatmax(R)))))
+    M = unsafe_trunc(Int, clamp(ceil(target - lt), zero(R), convert(R, exponent(floatmax(R)))))
+    return M, clamp(-unsafe_trunc(Int, _exponent2(g)), 0, M)
 end
-@inline _p86_shift_form1(g, k, Φ, target) = _P86_NO_SHIFT
+@inline _p86_shift_form1(g, k, Φ, target) = (_P86_NO_SHIFT, _P86_NO_SHIFT)
 
 # K times the difference of the exponents of the inverse density seeds `is[1]` and `is[2]`
 # (polarized), and 0 restricted or for a type other than Float32 and Float64.

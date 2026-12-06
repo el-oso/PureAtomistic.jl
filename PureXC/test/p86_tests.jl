@@ -360,6 +360,39 @@ end
     end
 end
 
+# Float32 order 1, polarized, one channel empty (raised to n_thr) and σ_tot raised to the floor: for
+# n in about [2.6e-3, 9.3e-3] the flag of `_p86_flag` takes these points to `_p86_scaled`, where the
+# shift 2^M of the gradient term is near floatmax(Float32) and σ_tot near floatmin(Float32). Point
+# and array path: every output finite on 4000 log-spaced n in [1e-12, 1e4] at four σ (three at or below
+# the floor, 1e-20 above it), the array equal to the point outputs; per entry against BigFloat (bound
+# (b) of `PerEntry`) at every 100th grid point for each σ, at every grid point in [2e-3, 1.2e-2] for
+# σ = 0, and at n = 2^−8, σ_αα = 1e-40.
+@testitem "p86_c(Float32) order 1 at an empty channel and σ at the floor" setup = [P86Reference, PerEntry] begin
+    using .P86Reference: allfinite
+    f = p86_c(Float32)
+    @test allfinite(xc_derivatives(f, Val(1), (0.00390625f0, 0.0f0), (1.0f-40, 0.0f0, 0.0f0)))
+    @test PerEntry.entries_ok(f, Val(1), (0.00390625f0, 0.0f0), (1.0f-40, 0.0f0, 0.0f0))
+    ns = Float32.(exp10.(range(-12, 4; length = 4000)))
+    for s in (0.0f0, 1.0f-40, floatmin(Float32), 1.0f-20), a in (true, false)
+        ρ = a ? vcat(ns', zeros(Float32, 1, length(ns))) : vcat(zeros(Float32, 1, length(ns)), ns')
+        σ = a ? vcat(fill(s, 1, length(ns)), zeros(Float32, 2, length(ns))) : vcat(zeros(Float32, 2, length(ns)), fill(s, 1, length(ns)))
+        out = xc_evaluate!(xc_outputs(f, Val(1), ρ, σ), f, Val(1), ρ, σ)
+        nonfinite = 0
+        unequal = 0
+        for j in eachindex(ns)
+            r = xc_derivatives(f, Val(1), (ρ[1, j], ρ[2, j]), (σ[1, j], σ[2, j], σ[3, j]))
+            nonfinite += !allfinite(r) + !all(nm -> all(isfinite, view(out[nm], :, j)), keys(out))
+            unequal += !all(nm -> isequal(vec(out[nm][:, j]), [P86Reference.flat(r[nm])...]), keys(out))
+        end
+        @test nonfinite == 0
+        @test unequal == 0
+        for (j, n) in pairs(ns)
+            (iszero(s) && 2.0f-3 <= n <= 1.2f-2) || j % 100 == 0 || continue
+            @test PerEntry.entries_ok(f, Val(1), (ρ[1, j], ρ[2, j]), (σ[1, j], σ[2, j], σ[3, j]))
+        end
+    end
+end
+
 # The parameter gradient (D4): each parameter a Taylor variable gives ∂e/∂p exactly; oracle the
 # same functional in BigFloat with the same Taylor{BigFloat} parameter. Bound (b): c·eps·N relative
 # to |∂e/∂p| + |e|, c = 1, N = N_B = 2500 (`N_B` of P86Reference).

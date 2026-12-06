@@ -1695,6 +1695,15 @@ find = 'return (Φ > _p86_phi_split(R)) | low'
 replace = 'return low'
 expect = "P86 at large Φ"
 
+# The shift 2^M of the form-1 term applied to K alone, so that K·2^M overflows where σ_tot is near
+# floatmin and Φ near 0.
+[[mutation]]
+name = "p86-shift-on-k"
+file = "src/gga/p86_c.jl"
+find = 'return (p.g * ldexp(one(R), Mg)) * ((p.K * ldexp(one(R), M - Mg)) * fast_exp(-p.Φ)), M'
+replace = 'return p.g * ((p.K * ldexp(one(R), M)) * fast_exp(-p.Φ)), M'
+expect = "p86_c\\(Float32\\) order 1 at an empty channel and σ at the floor"
+
 # The input tests of the point loops: an input flag dropped from the reduction (the excess and the
 # keys of the unblocked dense loop, the blocked dense loop, the checked loop, and the excess in their
 # merged form), the flags of the last block left out (the throw decided before the last block), the
