@@ -32,7 +32,10 @@
 # or below 1 or a guard fails. It needs the same environment variables as `drive`:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl measure --kernels eigen,roothaan
-#         [--case water] [--threads 1] [--aux none]
+#         [--case water] [--threads 1] [--aux none] [--lock "<result>"]
+#
+# With `--lock` it also writes `bench/results/oracle_gate_scf_measure_<date>.json`: the cells, the
+# clock-lock verification verbatim and every QuantumEngine call's raw `samples_ns`.
 
 include(joinpath(@__DIR__, "common.jl"))
 using LinearAlgebra: dot
@@ -1177,6 +1180,21 @@ function measure(args)
     table, failed_guards = cells(runs, kernels_of, qe_lines, oracle)
     for row in table
         println(json_line(row))
+    end
+    lock = getopt(args, "lock", "")
+    if !isempty(lock)
+        qe_samples = [
+            (; case = run.case, aux = run.aux, threads = run.threads, line = l) for run in runs for l in qe_lines[run] if haskey(l, "kernel")
+        ]
+        path = write_results(
+            "oracle_gate_scf_measure", (
+                oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), oracle_builds = BUILDS, julia = string(VERSION),
+                cpu = Sys.cpu_info()[1].model, qe_commit = env["QUANTUMENGINE_COMMIT"], lock, rounds = ROUNDS, reps = REPS,
+                kernels = String.(kernels), statistic = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls; t_oracle over the cached process of the build with the lower median; speed-up = t_oracle / t_QE",
+                rows = table, guard_failures = failed_guards, qe_samples,
+            )
+        )
+        println(stderr, "wrote ", path)
     end
     verdict(table, failed_guards)
     return nothing
