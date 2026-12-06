@@ -66,9 +66,9 @@ const SPINS = (:restricted, :polarized)
 
 # The sample rows, compared at orders 0 to 2 on every SAMPLE_STRIDE-th point of the above population
 # of their grid (`compare_sample`): composites with no Libxc functional of their own, against the sum
-# of Libxc's components weighted by PureXC's Float64 weights, and single functionals whose full row
-# is not yet in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of
-# the terms in the order of the XC's terms, or of the functional).
+# of Libxc's components weighted by PureXC's Float64 weights, and single functionals that have no
+# row in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of the
+# terms in the order of the XC's terms, or of the functional).
 const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)))
 const SAMPLE_STRIDE = 8
 
