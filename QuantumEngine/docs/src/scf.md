@@ -631,29 +631,31 @@ guess are values of the input, and each is an `if` whose branches call the next 
 function has a concrete return type.
 
 The options map one to one: `scf_convergence` is `energy_tol`, `conv_tol_density` is `density_tol`
-(the commutator threshold keeps its default; another element type takes the commutator threshold as 100 and the density threshold as 10 times `scf_convergence`), `diis_reset_threshold`, `max_iterations`, `damping`
+(the commutator threshold keeps its default), `diis_reset_threshold`, `max_iterations`, `damping`
 (when above `1e-10`), `level_shift`, `auto_stabilize` and `robust_convergence` carry over, and a
 `smearing` temperature `T` in K is Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T`
-in Ha. An `AutoReference` is restricted for a singlet and unrestricted otherwise; an explicit `uhf`
+in Ha. Another element type than `Float64` takes the commutator threshold as 100 and the density threshold, when `conv_tol_density` is absent, as 10 times `scf_convergence`, each capped at the larger of `1e-5` and `FLOOR_MULTIPLE` times the type's floor for a basis of unit norms; a threshold below the floor of the system then throws as in `SCFState`. An `AutoReference` is restricted for a singlet and unrestricted otherwise; an explicit `uhf`
 on a singlet runs the unrestricted reference (`parity.md`).
 
 The J/K path without density fitting is `PackedJK` when the packed integral store fits
 `memory_limit_bytes`, and `DirectJK` otherwise, whatever the worker count: `PackedJK` runs serially
-inside J/K, and a run on it takes one worker throughout. The test of the choice runs water/6-31G at
+inside J/K, and a run on it takes one worker throughout (the log line names the requested count). The test of the choice runs water/6-31G at
 `memory_limit_bytes` equal to the store's size (`PackedJK`) and one byte below (`DirectJK`). With
 density fitting the path follows `use_ri_j` and `use_ri_k` (`RIJK`, `RIJ`, `RIK`) on `aux_basis`, and
 an omitted `aux_basis` is `def2-universal-jkfit`, with a logged note.
 
 With `load_checkpoint` the run starts from the checkpoint file `checkpoint` when
-[`compatible`](@ref QuantumEngine.SCF.compatible) says so. An incompatible, unreadable or missing
-file throws the error of the mismatch, or, with `lenient`, logs a warning and starts from the
-default guess.
+[`compatible`](@ref QuantumEngine.SCF.compatible) says so. A missing, unreadable or corrupt file, or one
+of the other spin treatment or element type, always throws the error of the read. An incompatible
+checkpoint (another molecule, charge, multiplicity or basis) throws the error of the mismatch or,
+with `lenient`, logs a warning and starts from the default guess. The function reads `checkpoint` and
+never writes it.
 
 An input that asks for what is not built throws `NotImplemented` before anything is computed, naming
 the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
 (`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
-(`16-gpu`) and a lattice (`15-planewaves`).
+(`16-gpu`), a lattice (`15-planewaves`), a uniform field (`04-scf §WithField`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). `nbo` and `fragments` are the driver's, and `zora` is not read: no specification section owns it.
 
 ## API
 

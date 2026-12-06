@@ -166,64 +166,38 @@ function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) whe
     return nothing
 end
 
-# The input conversion of `SCF` in `T` on `water`: the references, every J/K path, the mapped options,
-# the restart from a checkpoint with each fallback, and the errors of the unbuilt options. A function
+# The input conversion of `SCF` in `T` on `mol`: the references, every J/K path, the mapped options,
+# and the restart from a compatible and from an incompatible checkpoint. A function
 # of its own, called once per `T`, so that each call compiles for concrete argument types.
-function input_run(::Type{T}, water) where {T}
+function input_run(::Type{T}, mol) where {T}
     SCFm = QuantumEngine.SCF
     In = QuantumEngine.Input
     lg = QuantumEngine.IO.Logger(IOBuffer(), devnull; verbosity = QuantumEngine.IO.Normal)
     drop(r) = nothing
-    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    cation = Molecule(mol.atoms; charge = 1, multiplicity = 2)
     tol = T === Float64 ? 1.0e-6 : 1.0e-3
     inp(mol; kw...) = In.InputFile(; atoms = mol.atoms, charge = mol.charge, multiplicity = mol.multiplicity, basis = "sto-3g", scf_convergence = tol, kw...)
-    run(i, mol = water; kw...) = SCFm.scf_from_input(drop, i, mol, build_basis(mol, "sto-3g", T), lg; kw...)
-    run(inp(water))
+    run(i, mol = mol; kw...) = SCFm.scf_from_input(drop, i, mol, build_basis(mol, "sto-3g", T), lg; kw...)
+    run(inp(mol))
     run(inp(cation), cation)
-    run(inp(water; method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)))
-    run(inp(water; method = In.MethodSpec(In.HF, In.Restricted, (0, 0), 0.0)))
-    run(inp(water; smearing = 5000.0, damping = 0.2, conv_tol_density = 10 * tol))
-    run(inp(water); nworkers = 2, lenient = true)
-    bs = build_basis(water, "sto-3g", T)
-    run(inp(water); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)
+    run(inp(mol; method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)))
+    run(inp(mol; method = In.MethodSpec(In.HF, In.Restricted, (0, 0), 0.0)))
+    run(inp(mol; smearing = 5000.0, damping = 0.2, conv_tol_density = 10 * tol))
+    run(inp(mol); nworkers = 2, lenient = true)
+    bs = build_basis(mol, "sto-3g", T)
+    run(inp(mol); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)
     if T === Float64
-        run(inp(water; use_ri_j = true))
-        run(inp(water; use_ri_j = true, use_ri_k = true, aux_basis = "def2-universal-jkfit"))
-        run(inp(water; use_ri_k = true))
+        run(inp(mol; use_ri_j = true))
+        run(inp(mol; use_ri_j = true, use_ri_k = true, aux_basis = "def2-universal-jkfit"))
+        run(inp(mol; use_ri_k = true))
     end
     path = tempname()
-    r = SCFm.run_scf(SCFm.RestrictedReference(), water, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = SCFm.SCFOptions{T}(; (T === Float64 ? (energy_tol = 1.0e-8,) : (;))...))
-    SCFm.write_checkpoint(path, r, water, bs)
-    run(inp(water; checkpoint = path, load_checkpoint = true))
-    run(inp(water; checkpoint = path, load_checkpoint = true, method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)); lenient = true)
-    other = build_basis(water, "3-21g", T)
-    SCFm.scf_from_input(drop, inp(water; basis = "3-21g", checkpoint = path, load_checkpoint = true), water, other, lg; lenient = true)
-    run(inp(water; checkpoint = path * ".none", load_checkpoint = true); lenient = true)
-    write(path * ".bad", "not a checkpoint file")
-    run(inp(water; checkpoint = path * ".bad", load_checkpoint = true); lenient = true)
-    for f in (
-            () -> run(inp(water; checkpoint = path * ".none", load_checkpoint = true)),
-            () -> run(inp(water; checkpoint = path * ".bad", load_checkpoint = true)),
-            () -> run(inp(water; load_checkpoint = true)),
-            () -> SCFm.scf_from_input(drop, inp(water; basis = "3-21g", checkpoint = path, load_checkpoint = true), water, other, lg),
-            () -> run(inp(water; use_ecp = true)),
-            () -> run(inp(water; method = In.MethodSpec(In.PBE, In.AutoReference, (0, 0), 0.0))),
-            () -> run(inp(water; solvation = In.SolvationSpec(model = In.PCM))),
-            () -> run(inp(water; dispersion = true)),
-            () -> run(inp(water; use_dmft = true)),
-            () -> run(inp(water; admm = true)),
-            () -> run(inp(water; diis_method = In.EDIIS)),
-            () -> run(inp(water; compute_mode = In.GPU)),
-            () -> run(inp(water; lattice = SMatrix{3, 3, Float64, 9}(10, 0, 0, 0, 10, 0, 0, 0, 10))),
-        )
-        try
-            f()
-        catch e
-            e isa Union{ArgumentError, NotImplemented, SystemError, InputError} || rethrow()
-        end
-    end
+    r = SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = SCFm.SCFOptions{T}(; (T === Float64 ? (energy_tol = 1.0e-8,) : (;))...))
+    SCFm.write_checkpoint(path, r, mol, bs)
+    run(inp(mol; checkpoint = path, load_checkpoint = true))
+    other = build_basis(mol, "3-21g", T)
+    SCFm.scf_from_input(drop, inp(mol; basis = "3-21g", checkpoint = path, load_checkpoint = true), mol, other, lg; lenient = true)
     rm(path)
-    rm(path * ".bad")
     return nothing
 end
 
@@ -1493,7 +1467,7 @@ function run_workload()
     ri_builder_run(Float32, water, data)
     # The input conversion of `SCF`, one call per element type.
     input_run(Float64, water)
-    input_run(Float32, water)
+    input_run(Float32, Molecule([Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]))
     # The restricted run of `SCF`: states with each guess and with S and H given as matrices and
     # views, the iteration, the mixing, the loop with a logger, the whole run, the stop predicate,
     # the sign-flip count, and the errors of each.

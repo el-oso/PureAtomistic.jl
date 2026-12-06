@@ -28,7 +28,7 @@ using StrictMode: @strict_policy
 using LinearAlgebra: mul!
 using StaticArrays: SVector
 using TypeContracts: @contract, Self
-using ..Errors: @msg, InputError, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
+using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE

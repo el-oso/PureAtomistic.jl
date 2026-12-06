@@ -994,7 +994,7 @@ expect = "input: (smearing|options)"
 [[mutation]]
 name = "input-conv-tol-density-dropped"
 file = "src/scf/input.jl"
-find = 't = d === nothing ? _tolerances(T, e, nothing, nothing) : _tolerances(T, e, nothing, d)'
+find = 't = _tolerances(T, e, nothing, d)'
 replace = 't = _tolerances(T, e, nothing, nothing)'
 expect = "input: (conv_tol_density|options)"
 
@@ -1057,8 +1057,8 @@ expect = "input: J/K path"
 [[mutation]]
 name = "input-packed-serial-workers"
 file = "src/scf/input.jl"
-find = '_input_options(T, inp, 1, options.memory_limit_bytes, options.lenient)'
-replace = '_input_options(T, inp, options.nworkers, options.memory_limit_bytes, options.lenient)'
+find = '_input_options(T, inp, bs.nao, 1, options.memory_limit_bytes, options.lenient)'
+replace = '_input_options(T, inp, bs.nao, options.nworkers, options.memory_limit_bytes, options.lenient)'
 expect = "input: J/K path"
 
 [[mutation]]
@@ -1141,28 +1141,21 @@ expect = "input: lattice"
 [[mutation]]
 name = "input-restart-compatible-skipped"
 file = "src/scf/input.jl"
-find = "    compatible(stored, mol, bs, ref)\n"
-replace = "    nothing\n"
+find = 'isempty(why) && return [stored[1]]'
+replace = 'return [stored[1]]'
 expect = "input: lenient restart fallback"
 
 [[mutation]]
 name = "input-restart-lenient-ignored"
 file = "src/scf/input.jl"
-find = "if !lenient\n"
-replace = "if true\n"
-expect = "input: lenient restart fallback"
-
-[[mutation]]
-name = "input-restart-error-class"
-file = "src/scf/input.jl"
-find = 'elseif e isa SystemError'
-replace = 'elseif false'
+find = 'lenient || throw(ArgumentError(why))'
+replace = 'throw(ArgumentError(why))'
 expect = "input: lenient restart fallback"
 
 [[mutation]]
 name = "input-restart-guess-unused"
 file = "src/scf/input.jl"
-find = 'return _stage_run(f, ref, method, guesses[1], mol, bs, logger, options, cancel)'
+find = 'return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)'
 replace = 'return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)'
 expect = "input: checkpoint restart"
 
@@ -1181,22 +1174,57 @@ replace = 'result.n_beta, 1)'
 expect = "input: reference"
 
 [[mutation]]
-name = "input-restart-input-error"
+name = "input-thresholds-uncapped"
 file = "src/scf/input.jl"
-find = 'elseif e isa InputError'
-replace = 'elseif false'
-expect = "input: lenient restart fallback"
+find = "min(100 * e, cap_c)"
+replace = "100 * e"
+expect = "input: options"
 
 [[mutation]]
-name = "input-restart-dimension-mismatch"
+name = "input-density-threshold-uncapped"
 file = "src/scf/input.jl"
-find = 'if e isa Union{ArgumentError, DimensionMismatch}'
-replace = 'if e isa ArgumentError'
-expect = "input: restart with an inconsistent checkpoint"
+find = "min(10 * e, cap_d)"
+replace = "10 * e"
+expect = "input: options"
 
 [[mutation]]
-name = "input-restart-foreign-error"
+name = "input-packed-serial-log"
 file = "src/scf/input.jl"
-find = 'throw(e)'
-replace = 'nothing'
-expect = "input: restart with an inconsistent checkpoint"
+find = "options.nworkers > 1 ?"
+replace = "false ?"
+expect = "input: J/K path"
+
+[[mutation]]
+name = "input-field-unchecked"
+file = "src/scf/input.jl"
+find = "inp.electric_field === nothing ||"
+replace = "true ||"
+expect = "input: unbuilt field and Hubbard"
+
+[[mutation]]
+name = "input-hubbard-unchecked"
+file = "src/scf/input.jl"
+find = "isempty(inp.hubbard) ||"
+replace = "true ||"
+expect = "input: unbuilt field and Hubbard"
+
+[[mutation]]
+name = "input-f12-unchecked"
+file = "src/scf/input.jl"
+find = "inp.use_f12 &&"
+replace = "false &&"
+expect = "input: unbuilt field and Hubbard"
+
+[[mutation]]
+name = "input-oniom-unchecked"
+file = "src/scf/input.jl"
+find = "inp.oniom === nothing ||"
+replace = "true ||"
+expect = "input: unbuilt field and Hubbard"
+
+[[mutation]]
+name = "input-restart-read-unchecked"
+file = "src/scf/input.jl"
+find = "path === nothing && throw(ArgumentError(\"scf: load_checkpoint"
+replace = "false && throw(ArgumentError(\"scf: load_checkpoint"
+expect = "input: checkpoint restart"

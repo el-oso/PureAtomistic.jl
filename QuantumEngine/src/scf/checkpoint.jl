@@ -250,29 +250,41 @@ geometry and the point charges may differ. Returns `true`, or throws an `Argumen
 differs.
 """
 function compatible(stored::Tuple{DensityGuess, Molecule, BasisRecord}, mol::Molecule, bs::BasisSet, ref::AbstractReference)
+    why = incompatibility(stored, mol, bs, ref)
+    isempty(why) || throw(ArgumentError(why))
+    return true
+end
+
+"""
+    incompatibility(stored, mol::Molecule, bs::BasisSet, ref::AbstractReference) -> String
+
+The message [`compatible`](@ref) throws for the first field of `stored` that differs from `mol`, `bs`
+and `ref`, or the empty string when `stored` can start the run. Throws nothing itself.
+"""
+function incompatibility(stored::Tuple{DensityGuess, Molecule, BasisRecord}, mol::Molecule, bs::BasisSet, ref::AbstractReference)
     guess, smol, rec = stored
     length(guess.P) == nspin(ref) ||
-        throw(ArgumentError(@msg("scf: checkpoint field spin channels is $(length(guess.P)), the reference needs $(nspin(ref))")))
+        return @msg("scf: checkpoint field spin channels is $(length(guess.P)), the reference needs $(nspin(ref))")
     length(smol.atoms) == length(mol.atoms) ||
-        throw(ArgumentError(@msg("scf: checkpoint field natoms is $(length(smol.atoms)), the molecule has $(length(mol.atoms))")))
+        return @msg("scf: checkpoint field natoms is $(length(smol.atoms)), the molecule has $(length(mol.atoms))")
     for (k, (a, b)) in enumerate(zip(smol.atoms, mol.atoms))
         (a.Z == b.Z && a.ghost == b.ghost) ||
-            throw(ArgumentError(@msg("scf: checkpoint field symbol of atom $(k) is $(a.symbol), the molecule has $(b.symbol)")))
+            return @msg("scf: checkpoint field symbol of atom $(k) is $(a.symbol), the molecule has $(b.symbol)")
     end
     smol.charge == mol.charge ||
-        throw(ArgumentError(@msg("scf: checkpoint field charge is $(smol.charge), the molecule has $(mol.charge)")))
+        return @msg("scf: checkpoint field charge is $(smol.charge), the molecule has $(mol.charge)")
     smol.multiplicity == mol.multiplicity ||
-        throw(ArgumentError(@msg("scf: checkpoint field multiplicity is $(smol.multiplicity), the molecule has $(mol.multiplicity)")))
+        return @msg("scf: checkpoint field multiplicity is $(smol.multiplicity), the molecule has $(mol.multiplicity)")
     now = BasisRecord(bs)
     rec.name == now.name ||
-        throw(ArgumentError(@msg("scf: checkpoint field basis name is $(rec.name), the basis is $(now.name)")))
+        return @msg("scf: checkpoint field basis name is $(rec.name), the basis is $(now.name)")
     rec.nao == now.nao ||
-        throw(ArgumentError(@msg("scf: checkpoint field nao is $(rec.nao), the basis has $(now.nao)")))
+        return @msg("scf: checkpoint field nao is $(rec.nao), the basis has $(now.nao)")
     length(rec.l) == length(now.l) ||
-        throw(ArgumentError(@msg("scf: checkpoint field nshells is $(length(rec.l)), the basis has $(length(now.l))")))
+        return @msg("scf: checkpoint field nshells is $(length(rec.l)), the basis has $(length(now.l))")
     for k in eachindex(rec.l)
         (rec.atom[k] == now.atom[k] && rec.l[k] == now.l[k] && rec.nprimitives[k] == now.nprimitives[k]) ||
-            throw(ArgumentError(@msg("scf: checkpoint field shell $(k) is (atom $(rec.atom[k]), l $(rec.l[k]), $(rec.nprimitives[k]) primitives), the basis has (atom $(now.atom[k]), l $(now.l[k]), $(now.nprimitives[k]) primitives)")))
+            return @msg("scf: checkpoint field shell $(k) is (atom $(rec.atom[k]), l $(rec.l[k]), $(rec.nprimitives[k]) primitives), the basis has (atom $(now.atom[k]), l $(now.l[k]), $(now.nprimitives[k]) primitives)")
     end
-    return true
+    return ""
 end

@@ -22,28 +22,36 @@ function _check_input_built(inp::Input.InputFile)
     inp.compute_mode === Input.CPU ||
         throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
     inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
+    inp.electric_field === nothing || throw(NotImplemented("04-scf §WithField", "a uniform electric field is requested"))
+    isempty(inp.hubbard) || throw(NotImplemented("04-scf §WithHubbard", "a Hubbard U is requested"))
+    inp.use_f12 && throw(NotImplemented("09-post-hf §F12", "an explicitly correlated method is requested"))
+    inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested"))
     return nothing
 end
 
-# The three thresholds of the input: `Float64` leaves the commutator threshold, and the density
-# threshold the input does not give, to the options' defaults; any other type, which needs all three,
-# takes the commutator threshold as 100 times and the density threshold as 10 times the energy one.
-function _input_tolerances(::Type{T}, inp::Input.InputFile) where {T <: AbstractFloat}
+# The three thresholds of the input in `T` for a basis of `nao` functions. `Float64` leaves the
+# commutator threshold, and the density threshold the input does not give, to the options' defaults.
+# Another type, which needs all three, follows the same rule with the 1e-5 cap raised to the
+# thresholds the type's floors resolve: the commutator and density floors of a basis of `nao`
+# functions with unit norms, times `FLOOR_MULTIPLE`.
+function _input_tolerances(::Type{T}, inp::Input.InputFile, nao::Int) where {T <: AbstractFloat}
     e = inp.scf_convergence
     d = inp.conv_tol_density
     if T === Float64
-        t = d === nothing ? _tolerances(T, e, nothing, nothing) : _tolerances(T, e, nothing, d)
+        t = _tolerances(T, e, nothing, d)
         return (t[1], t[2], t[3])
     end
-    return (T(e), T(100 * e), T(d === nothing ? 10 * e : d))
+    cap_c = max(1.0e-5, Float64(FLOOR_MULTIPLE * commutator_floor(T, nao, 1, 1, 1)))
+    cap_d = max(1.0e-5, Float64(FLOOR_MULTIPLE * density_floor(T, nao, 1)))
+    return (T(e), T(min(100 * e, cap_c)), T(d === nothing ? min(10 * e, cap_d) : d))
 end
 
-# The options of a run of the input `inp` in `T`. Smearing is Fermi–Dirac with `k_B T` in Ha for the
-# input's temperature in K.
+# The options of a run of the input `inp` in a basis of `nao` functions in `T`. Smearing is
+# Fermi–Dirac with `k_B T` in Ha for the input's temperature in K.
 function _input_options(
-        ::Type{T}, inp::Input.InputFile, nworkers::Int, memory_limit_bytes::Int, lenient::Bool
+        ::Type{T}, inp::Input.InputFile, nao::Int, nworkers::Int, memory_limit_bytes::Int, lenient::Bool
     ) where {T <: AbstractFloat}
-    e, c, d = _input_tolerances(T, inp)
+    e, c, d = _input_tolerances(T, inp, nao)
     smeared = inp.smearing != 0
     return SCFOptions{T}(;
         max_iterations = inp.max_iterations, energy_tol = e, commutator_tol = c, density_tol = d,
@@ -65,11 +73,13 @@ on the full [`SCFResult`](@ref) (`f` returns `nothing`) and returns its [`SCFSum
 
 The input's `scf_convergence` is the energy threshold, `conv_tol_density` the density threshold,
 and `max_iterations`, `damping`, `level_shift`, `auto_stabilize`, `robust_convergence` and
-`diis_reset_threshold` are the options of the same names. Another type than `Float64` takes the
-commutator threshold as 100 and the density threshold, when the input gives none, as 10 times
-`scf_convergence`. A `smearing` temperature in K is
-Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T` Ha. `lenient` is the option of
-that name, and also lets an unusable restart checkpoint fall back to the default guess.
+`diis_reset_threshold` are the options of the same names. The commutator threshold, and the density
+threshold when the input gives none, are the options' defaults for `Float64`. Another type takes
+100 and 10 times `scf_convergence`, each capped at the larger of `1e-5` and `FLOOR_MULTIPLE` times
+the type's floor for a basis of unit norms (the cap of the `Float64` defaults is `1e-5`); a
+threshold below the floor of the system then throws as in `SCFState`. A `smearing` temperature in K
+is Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T` Ha. `lenient` is the option of
+that name, and also lets an incompatible restart checkpoint fall back to the default guess.
 
 The reference is that of `inp.method`: restricted, unrestricted, or, for `AutoReference`, restricted
 for a singlet `mol` and unrestricted otherwise.
@@ -82,14 +92,22 @@ whole run is serial: the one-electron integrals take one worker too. The chosen 
 `Normal`.
 
 With `inp.load_checkpoint` the run starts from the checkpoint file `inp.checkpoint` when it is
-[`compatible`](@ref) with `mol`, `bs` and the reference. Otherwise it throws the error of the
-mismatch, or, under `lenient`, logs a warning and starts from the default guess.
+[`compatible`](@ref) with `mol`, `bs` and the reference. A missing, unreadable or corrupt file
+always throws the error of the read. An incompatible one throws the error of the mismatch, or,
+under `lenient`, logs a warning and starts from the default guess. The file `inp.checkpoint` is
+read for the restart and never written by this function.
+
+The input's `nbo` and `fragments` belong to the driver and are not read here, and `zora` is not read: no
+specification section owns it. The fields the
+function reads, those it leaves to the driver and those it rejects are listed in
+`test/scf_input_tests.jl`, which fails when a field of `InputFile` is in none of them.
 
 Throws `NotImplemented` for an input that asks for what is not built: a method other than
 Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`), solvation
 (`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
-lattice (`"15-planewaves"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
+lattice (`"15-planewaves"`), a uniform field (`"04-scf §WithField"`), a Hubbard U
+(`"04-scf §WithHubbard"`), F12 (`"09-post-hf §F12"`) and ONIOM (`"14-embedding §ONIOM"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
 """
 function scf_from_input(
@@ -98,7 +116,7 @@ function scf_from_input(
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false),
     ) where {F, T <: AbstractFloat}
     _check_input_built(inp)
-    options = _input_options(T, inp, nworkers, memory_limit_bytes, lenient)
+    options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)
     r = inp.method.reference
     if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
         return _stage_path(f, RestrictedReference(), inp, mol, bs, logger, options, cancel)
@@ -140,8 +158,8 @@ function _stage_path(
         _log_path(logger, "RIK")
         return _stage_start(f, ref, RIK(_aux_basis(inp, mol, T, logger)), inp, mol, bs, logger, options, cancel)
     elseif _packed_fits(T, bs, options.memory_limit_bytes)
-        _log_path(logger, "PackedJK")
-        serial = _input_options(T, inp, 1, options.memory_limit_bytes, options.lenient)
+        _log_path(logger, options.nworkers > 1 ? @msg("PackedJK (serial; nworkers = $(options.nworkers) requested)") : "PackedJK")
+        serial = _input_options(T, inp, bs.nao, 1, options.memory_limit_bytes, options.lenient)
         return _stage_start(f, ref, PackedJK(), inp, mol, bs, logger, serial, cancel)
     else
         _log_path(logger, "DirectJK")
@@ -149,56 +167,21 @@ function _stage_path(
     end
 end
 
-# The starting guess of the checkpoint `path`, which must be compatible with `mol`, `bs` and `ref`.
-function _read_restart(path::String, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}) where {T}
-    stored = read_checkpoint(path, ref, T)
-    compatible(stored, mol, bs, ref)
-    return stored[1]
-end
-
-# The restart guess of the input's checkpoint: one element when the checkpoint is readable and
-# compatible, none when it is not and `lenient` logs the reason instead of throwing. Under `lenient`
-# the read runs in a task, whose failure `wait(…; throw = false)` leaves to be inspected: a function
-# that handles an exception and goes on cannot satisfy the policy's `:noboxing`, which rejects the
-# exception stack's indexing. An error that a checkpoint read does not throw is thrown. `read` is the
-# function that reads and checks the checkpoint.
-function _restart_guesses(
-        inp::Input.InputFile, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, logger::Logger, lenient::Bool;
-        read::R = _read_restart,
-    ) where {T, R}
+# The starting guess of the input's checkpoint as a vector of one element, or an empty one when
+# `lenient` and the checkpoint is incompatible with `mol`, `bs` and `ref`, which it logs. A vector
+# keeps the return type concrete, which a `Union` with `Nothing` does not under the policy's
+# `:typestable`. An unreadable file throws.
+function _restart_guess(
+        inp::Input.InputFile, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, logger::Logger, lenient::Bool,
+    ) where {T}
     path = inp.checkpoint
     path === nothing && throw(ArgumentError("scf: load_checkpoint is set but the input names no checkpoint"))
-    guesses = DensityGuess{nspin(ref), T}[]
-    if !lenient
-        push!(guesses, read(path, ref, mol, bs))
-        return guesses
-    end
-    task = Task(() -> read(path, ref, mol, bs))
-    schedule(task)
-    wait(task; throw = false)
-    if !istaskfailed(task)
-        push!(guesses, task.result::DensityGuess{nspin(ref), T})
-        return guesses
-    end
-    e = task.result
-    if e isa Union{ArgumentError, DimensionMismatch}
-        _log_unused_checkpoint(logger, path, e.msg isa String ? e.msg : "unreadable")
-    elseif e isa InputError
-        io = IOBuffer()
-        showerror(io, e)
-        _log_unused_checkpoint(logger, path, String(take!(io)))
-    elseif e isa SystemError
-        prefix = e.prefix isa String ? e.prefix : "unreadable"
-        _log_unused_checkpoint(logger, path, @msg("$(prefix): $(Libc.strerror(e.errnum))"))
-    else
-        throw(e)
-    end
-    return guesses
-end
-
-function _log_unused_checkpoint(logger::Logger, path::String, reason::String)
-    log_warning(logger, @msg("scf: checkpoint $(path) is not used: $(reason); starting from the default guess"))
-    return nothing
+    stored = read_checkpoint(path, ref, T)
+    why = incompatibility(stored, mol, bs, ref)
+    isempty(why) && return [stored[1]]
+    lenient || throw(ArgumentError(why))
+    log_warning(logger, @msg("scf: checkpoint $(path) is not used: $(why); starting from the default guess"))
+    return DensityGuess{nspin(ref), T}[]
 end
 
 # The starting guess: the checkpoint's when the input restarts and it is usable, else the default.
@@ -207,11 +190,11 @@ function _stage_start(
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     method = HartreeFock(path)
-    guesses = inp.load_checkpoint ? _restart_guesses(inp, ref, mol, bs, logger, options.lenient) : DensityGuess{nspin(ref), T}[]
+    guesses = inp.load_checkpoint ? _restart_guess(inp, ref, mol, bs, logger, options.lenient) : DensityGuess{nspin(ref), T}[]
     if isempty(guesses)
         return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)
     else
-        return _stage_run(f, ref, method, guesses[1], mol, bs, logger, options, cancel)
+        return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)
     end
 end
 
