@@ -8,7 +8,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run NAME W NW > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl summary out_*.txt
 #
-# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`). `run NAME W NW` evaluates the points whose index is W
+# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`). `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
 # its bound), its largest bound in eps(Float32), the number of entries whose bound is at least

@@ -69,7 +69,11 @@ const SPINS = (:restricted, :polarized)
 # of Libxc's components weighted by PureXC's Float64 weights, and single functionals that have no
 # row in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of the
 # terms in the order of the XC's terms, or of the functional).
-const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)), ("mpw91_x", mpw91_x, (:gga_x_mpw91,)))
+const SAMPLES = (
+    ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)),
+    ("mpw91_x", mpw91_x, (:gga_x_mpw91,)), ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
+    ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)),
+)
 const SAMPLE_STRIDE = 8
 
 # The known differences and routed entries of the sample rows per platform, functional and spin
@@ -82,12 +86,16 @@ const SAMPLE_KNOWN = Dict(
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
         ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
         ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
+        ("dsd_pbep86", :restricted) => (0, 0.0, 0), ("dsd_pbep86", :polarized) => (49, 1.859e-3, 2807),
+        ("mpw2plyp", :restricted) => (0, 0.0, 0), ("mpw2plyp", :polarized) => (0, 0.0, 20379),
     ),
     (:Linux, :x86_64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
         ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
         ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
+        ("dsd_pbep86", :restricted) => (0, 0.0, 0), ("dsd_pbep86", :polarized) => (49, 1.859e-3, 2807),
+        ("mpw2plyp", :restricted) => (0, 0.0, 0), ("mpw2plyp", :polarized) => (0, 0.0, 20379),
     ),
 )
 
@@ -114,6 +122,8 @@ function in_zeta_band(f::PureXC.P86Correlation, p::Tuple{NTuple{2, Real}, NTuple
     max(big(σ[1]), fl) + 2 * big(σ[2]) + max(big(σ[3]), fl) < fl && return true
     return in_zeta_band(PureXC.PZ81Correlation{Float64}(f.pz.U, f.pz.P, f.thresholds), (p[1],))
 end
+# A composite: a point in the band of any of its terms.
+in_zeta_band(f::PureXC.XC, p) = any(t -> in_zeta_band(t[2], p), f.terms)
 in_zeta_band(f, p) = false
 
 # The entries of a sample row compared with `spec_big` at FLOOR instead of Libxc, besides those below
@@ -123,6 +133,8 @@ in_zeta_band(f, p) = false
 # from the formula (by up to 1.8e-3); and every entry of a weak channel, whose Libxc error the spec
 # bounds by eps·n/(2n_σ), where that bound exceeds FLOOR/100 (n_σ/n < 1.1e-8).
 sample_routed(f, p, name) = Int[]
+# A composite: the entries that any of its terms routes, each term as its own row routes them.
+sample_routed(f::PureXC.XC, p, name) = sort!(union(Int[], (sample_routed(t[2], p, name) for t in f.terms)...))
 function sample_routed(f::PureXC.MPW91Exchange, p, name)
     t, fl = big(f.thresholds.density), big(f.thresholds.sigma_floor)
     x2(n, σ) = max(big(σ), fl) / max(big(n), t)^(big(8) / 3)
@@ -149,7 +161,7 @@ function sample_routed(f::PureXC.MPW91Exchange, p, name)
     weak(nb) && append!(out, involve[name][2])
     return sort!(unique!(out))
 end
-const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) => 180)
+const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) => 180, ("dsd_pbep86", :polarized) => 180)
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).

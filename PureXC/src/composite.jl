@@ -110,6 +110,51 @@ function b2plyp(::Type{T} = Float64; ax::Real = 0.53, c::Real = 0.27) where {T}
     return XC(((1 - axs, b88_x(T)), (1 - cs, lyp_c(T))); exx = axs, pt2 = (cs, cs))
 end
 
+"""
+    dsd_pbep86(T = Float64; ax = 0.70, cc = 0.43, co = 0.53, cs = 0.25)
+
+The semilocal part of the spin-component-scaled double hybrid DSD-PBEP86 in the number type `T`:
+the XC of `pbe_x` and `p86_c` with the weights 1 − ax and cc, the exact-exchange fraction ax
+(`exx_fraction`) and the PT2 fractions (co, cs), opposite-spin and same-spin (`pt2_fractions`); no
+output includes exact exchange, PT2 correlation or a dispersion correction. The defaults are the
+parameter set B of Kozuch and Martin (2011), the set recommended with D3BJ dispersion;
+[`DSD_PBEP86_SET_A`](@ref) is their set A. The correlation weight cc is its own parameter, not tied
+to co or cs. Libxc has no DSD-PBEP86. The weights and fractions are formed in the promotion of `T`
+and the types of the fractions, and then converted to the number type of the XC where they are not
+`Taylor` numbers; in Float64 the set-B weights are 0.30000000000000004 and 0.43.
+"""
+function dsd_pbep86(::Type{T} = Float64; ax::Real = 0.7, cc::Real = 0.43, co::Real = 0.53, cs::Real = 0.25) where {T}
+    S = promote_type(T, typeof(ax), typeof(cc), typeof(co), typeof(cs))
+    axs, ccs, cos, css = convert(S, ax), convert(S, cc), convert(S, co), convert(S, cs)
+    return XC(((1 - axs, pbe_x(T)), (ccs, p86_c(T))); exx = axs, pt2 = (cos, css))
+end
+
+"""
+    DSD_PBEP86_SET_A
+
+The parameter set A of DSD-PBEP86 (Kozuch and Martin 2011, Table 1, fitted with D2 dispersion),
+`(ax = 0.68, cc = 0.45, co = 0.51, cs = 0.23)`, for `dsd_pbep86(; DSD_PBEP86_SET_A...)`: the
+exact-exchange fraction ax, the correlation weight cc and the PT2 fractions co and cs. In Float64
+the weights are 0.31999999999999995 and 0.45.
+"""
+const DSD_PBEP86_SET_A = (ax = 0.68, cc = 0.45, co = 0.51, cs = 0.23)
+
+"""
+    mpw2plyp(T = Float64; ax = 0.55, c = 0.25)
+
+The semilocal part of the double hybrid mPW2PLYP in the number type `T`: the XC of `mpw91_x` and
+`lyp_c` with the weights 1 − ax and 1 − c, the exact-exchange fraction ax (`exx_fraction`) and the
+PT2 fractions (c, c) (`pt2_fractions`); no output includes exact exchange or PT2 correlation. Libxc
+has no mPW2PLYP. The weights and fractions are formed in the promotion of `T` and the types of ax
+and c, and then converted to the number type of the XC where they are not `Taylor` numbers; in
+Float64 the weights are 0.44999999999999996 and 0.75.
+"""
+function mpw2plyp(::Type{T} = Float64; ax::Real = 0.55, c::Real = 0.25) where {T}
+    S = promote_type(T, typeof(ax), typeof(c))
+    axs, cs = convert(S, ax), convert(S, c)
+    return XC(((1 - axs, mpw91_x(T)), (1 - cs, lyp_c(T))); exx = axs, pt2 = (cs, cs))
+end
+
 family(xc::XC) = _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = false
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
@@ -182,6 +227,18 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Re
 # 2.77e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26, −3.0233635e-27,
 # 3.5361475e-28)) likewise (exact 2.05e38).
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
+# An XC of mpw91_x and lyp_c, in this order (`mpw2plyp`), is evaluated in Float32 to order 1, the
+# largest order either term evaluates in Float32. Measured for mpw2plyp(Float32) at its default
+# fractions by `test/scans/xc_float32_order.jl` (`run mpw2plyp`) with the per-entry bounds: at orders
+# 0 and 1 every entry is within its bound (at most 0.71 of it) and every bound is below 1 relative
+# (at most 5.3e5 eps(Float32)), over 14203 and 14179 restricted and 477522 and 477106 polarized
+# points.
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
+# An XC of pbe_x and p86_c (`dsd_pbep86`) takes the default order 0, measured for dsd_pbep86(Float32)
+# by `test/scans/xc_float32_order.jl` (`run dsd_pbep86`): at order 0 every entry is within its bound
+# (at most 0.36 of it, bounds at most 3.2e4 eps(Float32)) over 14384 restricted and 483354 polarized
+# points; at order 1 the polarized entries at ((0.00390625, 0), (1e-40, 0, 0)) are not finite in pure
+# Float32, where p86_c's own outputs are not (e = Inf32).
 
 # The inputs of an XC are checked term by term. An XC of LDA terms alone takes ρ alone; an XC term
 # is checked through its terms, at the inputs of the outer XC.

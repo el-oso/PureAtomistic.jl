@@ -12,8 +12,8 @@
 #
 # - `functional`: every shipped functional (`ALL_FUNCTIONALS`) in Float64 and Float32 at orders 0 to 4,
 #   restricted and polarized, on the grid of `points` below;
-# - `xc`: the sums `XC_SUMS` (`pbe()`, `b2plyp()` and two two-term sums) in Float64 and Float32 at
-#   orders 0 to 4, on the same grid;
+# - `xc`: the sums `XC_SUMS` (`pbe()`, `b2plyp()`, `dsd_pbep86()`, `mpw2plyp()` and two two-term
+#   sums) in Float64 and Float32 at orders 0 to 4, on the same grid;
 # - `array`: `xc_evaluate!` of every functional and sum with `Array`, `view`, `OffsetArray` and
 #   `reshape` outputs, each against `xc_derivatives` at every point of the call, with `==`;
 # - `orders`: every functional at orders 5 to 10, and at order 11 (whose domain limits take the
@@ -323,12 +323,14 @@ const FUNCTIONALS = haskey(ENV, "PER_ENTRY_ONLY") ? Tuple(Symbol.(split(ENV["PER
 build(name, T) = getfield(PureXC, name)(T)
 isgga(name::Symbol) = name in Spec.GGA
 
-# The two-term sums of the `xc` mode, by name: `pbe()`, `b2plyp()` and two XCs of two terms of one
-# family with weights not 1.
-const XC_SUMS = (:pbe, :b2plyp, :blyp_sum, :lda_sum)
+# The two-term sums of the `xc` mode, by name: `pbe()`, `b2plyp()`, `dsd_pbep86()`, `mpw2plyp()`
+# and two XCs of two terms of one family with weights not 1.
+const XC_SUMS = (:pbe, :b2plyp, :dsd_pbep86, :mpw2plyp, :blyp_sum, :lda_sum)
 function build_xc(name, ::Type{T}) where {T}
     name === :pbe && return pbe(T)
     name === :b2plyp && return b2plyp(T)
+    name === :dsd_pbep86 && return dsd_pbep86(T)
+    name === :mpw2plyp && return mpw2plyp(T)
     name === :blyp_sum && return XC(((T(0.75), b88_x(T)), (T(0.81), lyp_c(T))))
     return XC(((T(1.5), lda_x(T)), (T(-0.25), lda_c_vwn(T))))
 end

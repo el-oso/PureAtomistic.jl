@@ -1426,6 +1426,69 @@ find = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
 replace = "Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 2"
 expect = "b2plyp\\(Float32\\) stays Float32"
 
+# DSD-PBEP86 and mPW2PLYP: the weights 1 − a_x and c_C of (E2) of
+# `specs/hyb/hyb_gga_xc_dsd_pbep86.md` (c_C its own parameter), 1 − a_x and 1 − c of (E2) of
+# `specs/hyb/hyb_gga_xc_mpw2plyp.md`, the set-A constant, and the order (c_O, c_S) of the PT2
+# fractions.
+
+[[mutation]]
+name = "dsd-weight-pbe"
+file = "src/composite.jl"
+find = "(1 - axs, pbe_x(T))"
+replace = "(axs, pbe_x(T))"
+expect = "dsd_pbep86 reference values|dsd_pbep86 and mpw2plyp weights and fractions"
+
+[[mutation]]
+name = "dsd-weight-p86"
+file = "src/composite.jl"
+find = "(ccs, p86_c(T))"
+replace = "(1 - ccs, p86_c(T))"
+expect = "dsd_pbep86 reference values|dsd_pbep86 and mpw2plyp weights and fractions"
+
+[[mutation]]
+name = "dsd-cc-tied"
+file = "src/composite.jl"
+find = "(ccs, p86_c(T))"
+replace = "(cos, p86_c(T))"
+expect = "dsd_pbep86 reference values|dsd_pbep86 correlation weight is independent"
+
+[[mutation]]
+name = "dsd-set-a"
+file = "src/composite.jl"
+find = "const DSD_PBEP86_SET_A = (ax = 0.68, cc = 0.45, co = 0.51, cs = 0.23)"
+replace = "const DSD_PBEP86_SET_A = (ax = 0.68, cc = 0.43, co = 0.51, cs = 0.23)"
+expect = "dsd_pbep86 reference values|dsd_pbep86 and mpw2plyp weights and fractions"
+
+[[mutation]]
+name = "dsd-pt2-order"
+file = "src/composite.jl"
+find = "pt2 = (cos, css)"
+replace = "pt2 = (css, cos)"
+expect = "dsd_pbep86 and mpw2plyp weights and fractions|dsd_pbep86 correlation weight is independent"
+
+[[mutation]]
+name = "mpw2plyp-weight-mpw91"
+file = "src/composite.jl"
+find = "(1 - axs, mpw91_x(T))"
+replace = "(axs, mpw91_x(T))"
+expect = "mpw2plyp reference values|dsd_pbep86 and mpw2plyp weights and fractions"
+
+[[mutation]]
+name = "mpw2plyp-weight-lyp"
+file = "src/composite.jl"
+find = "mpw91_x(T)), (1 - cs, lyp_c(T))"
+replace = "mpw91_x(T)), (1 - axs, lyp_c(T))"
+expect = "mpw2plyp reference values|dsd_pbep86 and mpw2plyp weights and fractions"
+
+# The measured `_float32_max_order` of an XC of mpw91_x and lyp_c.
+
+[[mutation]]
+name = "mpw2plyp-float32-order"
+file = "src/composite.jl"
+find = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
+replace = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 0"
+expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
+
 # The σ fields of an LDA term in a GGA-family XC are exact zeros.
 
 [[mutation]]

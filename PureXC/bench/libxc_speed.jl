@@ -13,11 +13,13 @@
 # time, so a value above 1 means PureXC is faster.
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
-# `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c` and `mpw91_x`), a spin case,
+# `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c`, `mpw91_x`,
+# `dsd_pbep86()` and `mpw2plyp()`), a spin case,
 # a derivative order
 # k ∈ {0, 1, 2} (every arm computes every order 0 to k into preallocated outputs) and a precision of
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
-# (`pbe()`, `b3lyp()`, `b2plyp()`) in each of the forms it has, and its time is that of the faster form: as its
+# (`pbe()`, `b3lyp()`, `b2plyp()`, `dsd_pbep86()`, `mpw2plyp()`) in each of the forms it has, and its
+# time is that of the faster form: as its
 # component functionals with PureXC's Float64 weights, including the weighted sum into one set of
 # outputs (`component_ids`, from the terms of PureXC's XC), and as one functional of its own where
 # the reference has one (`b3lyp` as `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as
@@ -75,7 +77,7 @@
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
-#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all fifteen)
+#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all seventeen)
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
@@ -111,7 +113,7 @@ const ARMS = isempty(RUSTXC_LIB) ? ("purexc", "libxc") : ("purexc", "libxc", "ru
 const REFERENCES = Base.tail(ARMS)
 const FUNCTIONALS = (
     "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
-    "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x",
+    "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x", "dsd_pbep86", "mpw2plyp",
 )
 # The functionals of the references that a cell is timed with, in Libxc's names: one functional of
 # the reference's own, where it has one.
@@ -123,7 +125,7 @@ const NATIVE_IDS = Dict(
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
-const COMPOSITES = ("pbe", "b3lyp", "b2plyp")
+const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp")
 const SPINS = (:restricted, :polarized)
 const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
 POPULATION in ("grid", "rule4") || error("PUREXC_SPEED_POPULATION must be grid or rule4, got ", POPULATION)
@@ -790,7 +792,7 @@ function driver_main()
             samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS,
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
             gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
-            composites = "a reference's time of pbe, b3lyp and b2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
+            composites = "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
             order = "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
             max_load = Sys.islinux() ? MAX_LOAD : nothing,
             calibration = "seconds of a fixed scalar loop before and after each cell; rounds are discarded when two children's medians differ by more than $(100 * CAL_PAIR_TOLERANCE)% or one child varies by more than $(100 * CAL_WITHIN_TOLERANCE)%",

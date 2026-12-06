@@ -192,6 +192,16 @@
 "xc-pt2-default" = 10
 "xc-pt2-widened" = 8
 "b2plyp-float32-order" = 17
+# The dsd, mpw2plyp-weight and mpw2plyp-float32-order rows are measured on aarch64 macOS with one
+# runner.
+"dsd-weight-pbe" = 17
+"dsd-weight-p86" = 17
+"dsd-cc-tied" = 13
+"dsd-set-a" = 16
+"dsd-pt2-order" = 16
+"mpw2plyp-weight-mpw91" = 16
+"mpw2plyp-weight-lyp" = 16
+"mpw2plyp-float32-order" = 30
 "xc-lda-term-sigma-zero" = 258
 # The pz81 rows are measured on aarch64 macOS with one runner.
 "pz81-gamma-u" = 8
