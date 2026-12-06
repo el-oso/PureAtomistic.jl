@@ -280,9 +280,6 @@ end
 end
 
 @inline _may_raise(::PBEExchange, ::Type{S}, ::Val{K}) where {S, K} = (K >= 1) & _pbe_x_raises(S)
-# The test runs in a loop of its own: inside the loop at the default seeds it makes the array call
-# slower than there.
-@inline _test_in_loop(::PBEExchange{Float32}, ::Val) = false
 @inline _default_seed_scales(f::PBEExchange, k::Val, ρ, σ) = _exchange_seed_scales(f, k, ρ, σ)
 @inline _derivatives_default(f::PBEExchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 
@@ -362,6 +359,8 @@ _check_gga_domain(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _check_exchange_
 _check_gga_domain(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _check_exchange_domain(f, k, ρ, σ)
 @inline _gga_domain_ok(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_ok(f, k, ρ, σ)
 @inline _gga_domain_ok(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_ok(f, k, ρ, σ)
+@inline _gga_domain_excess(f::PBEExchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_excess(f, k, ρ, σ)
+@inline _gga_domain_excess(f::PBEExchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_excess(f, k, ρ, σ)
 _exchange_s2_max(::PBEExchange, ::Type{R}, k::Val) where {R} = _pbe_x_s2_max(R, k)
 
 # The domain check and predicate of a per-channel GGA exchange: n_max of `_gga_density_max(f, …)` and
@@ -399,6 +398,26 @@ end
     oka = !(a > t) | (_pbe_x_s2_unchecked(a, convert(R, σ[1]), c) <= m)
     okb = !(b > t) | (_pbe_x_s2_unchecked(b, convert(R, σ[3]), c) <= m)
     return !(a + b > _gga_density_max(f, R, Val(K))) & oka & okb
+end
+
+# The reduced-gradient limits of `_exchange_domain_ok` as an excess (see `_gga_domain_excess`), each
+# decided by `_ratio_excess`: s² = σ/(c·n^(8/3)) with c = `_pbe_x_c3` (restricted) or `_pbe_x_c6`
+# (each channel).
+@inline function _exchange_domain_excess(f::AbstractGGA, ::Val{K}, ρ::Real, σ::Real) where {K}
+    R = _domain_type(f, (ρ, σ))
+    n = convert(R, ρ)
+    nmax = _gga_density_max(f, R, Val(K))
+    s2 = _ratio_excess(convert(R, σ), n, Val(8), Val(4), _pbe_x_c3(R), exponent(_exchange_s2_max(f, R, Val(K))), nmax)
+    return ifelse(n / 2 > f.thresholds.density, s2, oftype(s2, -1))
+end
+
+@inline function _exchange_domain_excess(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _domain_type(f, (ρ..., σ...))
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    c, M, t, nmax = _pbe_x_c6(R), exponent(_exchange_s2_max(f, R, Val(K))), f.thresholds.density, _gga_density_max(f, R, Val(K))
+    ra, rb = _ratio_excess(convert(R, σ[1]), a, Val(8), Val(4), c, M, nmax), _ratio_excess(convert(R, σ[3]), b, Val(8), Val(4), c, M, nmax)
+    sa, sb = ifelse(a > t, ra, oftype(ra, -1)), ifelse(b > t, rb, oftype(rb, -1))
+    return max(sa, sb)
 end
 
 # s² = σ/(c·n^(8/3)) as (√σ/(√c·n^(4/3)))², for a density above n_thr.

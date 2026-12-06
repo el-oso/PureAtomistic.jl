@@ -1686,3 +1686,86 @@ file = "src/gga/p86_c.jl"
 find = 'return (Φ > _p86_phi_split(R)) | low'
 replace = 'return low'
 expect = "P86 at large Φ"
+
+# The input tests of the point loops: an input flag dropped from the reduction (the excess and the
+# keys of the unblocked dense loop, the blocked dense loop, the checked loop, and the excess in their
+# merged form), the flags of the last block left out (the throw decided before the last block), the
+# exact predicate and the dense loop's test restated with a wrong density bound (the exact predicate
+# of pbe_x, the key of an LDA), a wrong reduced-gradient margin or a wrong σαβ margin, and the raised
+# flag ignored.
+[[mutation]]
+name = "loop-input-flag-dropped"
+file = "src/array.jl"
+find = "x...)), j)\n            test = max(test, _merged_test(_inputs_excess(f, k, x...),"
+replace = "x...)), j)\n            test = max(test, _merged_test(Int32(-1),"
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+
+[[mutation]]
+name = "loop-input-key-dropped"
+file = "src/array.jl"
+find = "x...)), j)\n            test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...),"
+replace = "x...)), j)\n            test = max(test, _merged_test(_inputs_excess(f, k, x...), map(zero, _inputs_key(f, k, x...)),"
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+
+[[mutation]]
+name = "loop-input-flag-dropped-blocks"
+file = "src/array.jl"
+find = '                test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))'
+replace = '                test = max(test, zero(test))'
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+
+[[mutation]]
+name = "loop-input-flag-dropped-checked"
+file = "src/array.jl"
+find = '            ok &= okj'
+replace = '            ok &= true'
+expect = "array layer throws the input error of the first invalid point"
+
+[[mutation]]
+name = "loop-throw-before-last-block"
+file = "src/array.jl"
+find = '                test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))'
+replace = '                test = max(test, ifelse(b == cld(n, 1 << s) - 1, zero(test), _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits)))'
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+
+[[mutation]]
+name = "exchange-predicate-density-bound"
+file = "src/gga/pbe_x.jl"
+find = '    return !(n > _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _exchange_s2_max(f, R, Val(K))))'
+replace = '    return !(n > 2 * _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _exchange_s2_max(f, R, Val(K))))'
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+
+[[mutation]]
+name = "merged-test-excess-dropped"
+file = "src/array.jl"
+find = '    return max(U(key[1]), max(U(key[2]), D) - D, ue)'
+replace = '    return max(U(key[1]), max(U(key[2]), D) - D)'
+expect = "the loop's input excess implies the input predicate"
+
+[[mutation]]
+name = "lda-key-density-bound"
+file = "src/validate.jl"
+find = '(_ubits(_lda_density_max(_domain_type(f, ρ), Val(K))), typemax(UInt64))'
+replace = '(_ubits(2 * _lda_density_max(_domain_type(f, ρ), Val(K))), typemax(UInt64))'
+expect = "array layer throws the input error of the first invalid point|the loop's input excess implies the input predicate"
+
+[[mutation]]
+name = "sigma-ab-sure-margin"
+file = "src/validate.jl"
+find = 'x * x <= p * (1 + 8 * eps(S))'
+replace = 'x * x <= p * (1 + 64 * eps(S))'
+expect = "the loop's input excess implies the input predicate"
+
+[[mutation]]
+name = "ratio-excess-margin"
+file = "src/validate.jl"
+find = 'log2(Float64(c)) - 0.0961)'
+replace = 'log2(Float64(c)) + 0.05)'
+expect = "the loop's input excess implies the input predicate"
+
+[[mutation]]
+name = "loop-raised-flag-ignored"
+file = "src/array.jl"
+find = '                raised |= UInt32(flag | _any_inputs_raised(fs, k, x...))'
+replace = '                raised |= UInt32(false)'
+expect = "the loop at the default seeds tests every point that differs|array layer equals the point calls at the reproducer points"

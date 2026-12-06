@@ -425,3 +425,5 @@ _check_gga_domain(f::B88Exchange, k::Val, ρ::Real, σ::Real) = _check_exchange_
 _check_gga_domain(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _check_exchange_domain(f, k, ρ, σ)
 @inline _gga_domain_ok(f::B88Exchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_ok(f, k, ρ, σ)
 @inline _gga_domain_ok(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_ok(f, k, ρ, σ)
+@inline _gga_domain_excess(f::B88Exchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_excess(f, k, ρ, σ)
+@inline _gga_domain_excess(f::B88Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_excess(f, k, ρ, σ)
