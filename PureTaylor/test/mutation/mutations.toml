@@ -446,8 +446,8 @@ expect = "loop product equals the unrolled product"
 [[mutation]]
 name = "loop-product-table-difference"
 file = "src/loops.jl"
-find = 'ch = [(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]'
-replace = 'ch = [(i, pos2[β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, β)]'
+find = 'ch = Tuple{Int, Int}[(i, pos2[α .- β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, α .- β)]'
+replace = 'ch = Tuple{Int, Int}[(i, pos2[β]) for (i, β) in enumerate(idx1) if all(β .<= α) && haskey(pos2, β)]'
 expect = "loop product equals the unrolled product"
 
 [[mutation]]
@@ -556,8 +556,8 @@ expect = "loop division equals the unrolled division"
 [[mutation]]
 name = "loop-division-operand"
 file = "src/arith.jl"
-find = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q0, q1, 0)'
-replace = 'acc = _lane_steps(ntuple(_ -> -zero(T), Val(W)), y, s, plan.pairs, q, q1, 0)'
+find = '_store!(s, j, (started ? num - acc[l] : num) / y[1])'
+replace = '_store!(s, j, (started ? num - acc[l] : num) / x[1])'
 expect = "loop division equals the unrolled division"
 
 [[mutation]]
@@ -588,7 +588,7 @@ expect = "loop product with sparse factors equals the unrolled product"
 name = "loop-compose-version-row"
 file = "src/univariate.jl"
 find = '_store!(sc, Int(rows[j]) + v0 + v - 1, x)'
-replace = '_store!(sc, Int(rows[j]) + v0 + v, x)'
+replace = '_store!(sc, Int(rows[j]) + v0 + C - v, x)'
 expect = "loop compose equals the unrolled compose"
 
 [[mutation]]
