@@ -4,7 +4,7 @@
 
     # Every shipped functional: the point functionals and the composites pbe, b3lyp and b2plyp.
     functionals(T) = (
-        lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), pbe(T), b3lyp(T), b2plyp(T),
+        lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T),
     )
     isgga(f) = PureXC.family(f) == :gga
 
@@ -623,13 +623,13 @@ end
     # The point loops of xc_evaluate!: the dense loop of `Array`s, restricted and polarized, and the
     # loop with checked loads that other arrays (here a view) take, for pbe_x at order 1; the dense
     # restricted loop at order 2 of lda_c_pw, pbe_x and pbe_c; and the dense polarized loop at order 2
-    # of pbe_x and b88_x.
+    # of pbe_x, b88_x and mpw91_x.
     for (loop, f, k, x) in (
             (PureXC._evaluate_points!, pbe_x(), Val(1), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(1), (ρp, σp)),
             (PureXC._evaluate_points_checked!, pbe_x(), Val(1), (view(ρ, :), σ)),
             (PureXC._evaluate_points!, lda_c_pw(), Val(2), (ρ,)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρ, σ)),
             (PureXC._evaluate_points!, pbe_c(), Val(2), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρp, σp)),
-            (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)),
+            (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)), (PureXC._evaluate_points!, mpw91_x(), Val(2), (ρp, σp)),
         )
         out = xc_outputs(f, k, x...)
         code_llvm(stdout, loop, typeof.((out, f, k, x...)); optimize = true, debuginfo = :none)
@@ -637,16 +637,19 @@ end
     end
     """
     out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
-    irs = split(out, "END OF LOOP")[1:8]
+    irs = split(out, "END OF LOOP")[1:9]
     # `vector.body` is the block the loop vectorizer emits; a vector of doubles (`<2 x double>` on
     # 128-bit SIMD, `<4 x double>` on AVX2) alone also appears when only the SLP vectorizer has
     # combined scalar operations. At order 2 the Taylor operations of
     # PureTaylor must be inlined (`_INLINE_MAX`): a call to a Julia function in the loop keeps it
-    # scalar.
-    for ir in irs
+    # scalar. mpw91_x (the last loop) tests its points for another form inside the loop: the one call
+    # in its function is to `_any_raised`, which runs after the loop, and only where the loop has
+    # reported such a point.
+    for (i, ir) in enumerate(irs)
         @test occursin("vector.body", ir)
         @test occursin(r"<\d+ x double>", ir)
-        @test !occursin(r"call [^@\n]*@j_", ir)
+        calls = [m.match for m in eachmatch(r"call [^@\n]*@j_[^(\s]*", ir)]
+        @test i == length(irs) ? all(c -> occursin(r"@j__any_raised_\d+$", c), calls) : isempty(calls)
     end
 end
 

@@ -616,13 +616,13 @@ end
     return Expr(:block, Expr(:meta, :inline), (:(_store_dense!(p[$i], r.$(names[i]), j)) for i in eachindex(names))..., :(return nothing))
 end
 
-# The stores of `_store_all_dense!` for the loop functional fe. For `PBEExchange` and `B88Exchange`
-# they go round robin over the fields (component t of every field before component t + 1 of any):
-# their polarized outputs from order 2 hold runs of constant zeros (the derivatives that mix the two
-# channels of an exchange summed over them), which stored field by field LLVM merges into a memset
-# that keeps the point loop from vectorizing.
+# The stores of `_store_all_dense!` for the loop functional fe. For `PBEExchange`, `B88Exchange` and
+# `MPW91Exchange` they go round robin over the fields (component t of every field before component
+# t + 1 of any): their polarized outputs from order 2 hold runs of constant zeros (the derivatives
+# that mix the two channels of an exchange summed over them), which stored field by field LLVM
+# merges into a memset that keeps the point loop from vectorizing.
 @inline _store_all_dense!(fe, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)
-@inline _store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)
+@inline _store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)
 
 @generated function _store_round_robin_dense!(p::Tuple, r::NamedTuple{names, V}, j) where {names, V}
     nc(T) = T <: Tuple ? fieldcount(T) : 0

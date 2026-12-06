@@ -248,3 +248,15 @@
 "gga-sigma-key-own-width" = 567
 "checked-block-end-overflows" = 15
 "raised-block-end-overflows" = 15
+
+# The mpw91 rows are measured on aarch64 macOS with one runner.
+"mpw91-x-dense-store-order" = 12
+"mpw91-b" = 10
+"mpw91-d" = 10
+"mpw91-c" = 10
+"mpw91-beta" = 10
+"mpw91-1e-6" = 10
+"mpw91-six-b" = 10
+"mpw91-expm1-form" = 11
+"mpw91-cx-denominator" = 11
+"mpw91-large-p-selection" = 23

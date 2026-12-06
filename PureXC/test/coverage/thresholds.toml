@@ -14,8 +14,11 @@
 #   `_lyp_exp_bound` and `_lyp_x_bound`, `_lyp_plain_default`, `_lyp_may_split`),
 #   and the tuple and number methods of `_lyp_finite`, whose lines record no count although the
 #   field-by-field merge that calls them is covered.
-# - src/gga/p86_c.jl: the method of `_p86_shift_form1` for types other than Float32 and Float64, whose
-#   body is a constant.
+# - src/gga/p86_c.jl: the method of `_p86_shift_form1` for types other than Float32 and Float64 and
+#   the method of `_p86_order` for a number, whose bodies read a constant and record no count.
+# - src/gga/mpw91_x.jl: the methods of `_mpw91_c` and `_mpw91_beta` for types other than Float32,
+#   Float64 and BigFloat, which no shipped type reaches, and the line of the BigFloat constant
+#   `_MPW91_CP_BIG`, whose closure records no count.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.94
 "src/composite.jl" = 0.94
@@ -23,6 +26,7 @@
 "src/driver.jl" = 1.00
 "src/gga/b88_x.jl" = 0.96
 "src/gga/lyp_c.jl" = 0.96
+"src/gga/mpw91_x.jl" = 0.98
 "src/gga/p86_c.jl" = 0.99
 "src/gga/pbe_c.jl" = 1.00
 "src/gga/pbe_x.jl" = 0.97

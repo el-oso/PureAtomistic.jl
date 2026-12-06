@@ -69,7 +69,7 @@ const SPINS = (:restricted, :polarized)
 # of Libxc's components weighted by PureXC's Float64 weights, and single functionals that have no
 # row in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of the
 # terms in the order of the XC's terms, or of the functional).
-const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)))
+const SAMPLES = (("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)), ("mpw91_x", mpw91_x, (:gga_x_mpw91,)))
 const SAMPLE_STRIDE = 8
 
 # The known differences and routed entries of the sample rows per platform, functional and spin
@@ -81,11 +81,13 @@ const SAMPLE_KNOWN = Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
         ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
+        ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
     ),
     (:Linux, :x86_64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
         ("lda_c_pz", :restricted) => (0, 0.0, 0), ("lda_c_pz", :polarized) => (8, 1.481e-4, 34),
         ("p86_c", :restricted) => (0, 0.0, 0), ("p86_c", :polarized) => (30, 1.481e-4, 63),
+        ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
     ),
 )
 
@@ -113,6 +115,40 @@ function in_zeta_band(f::PureXC.P86Correlation, p::Tuple{NTuple{2, Real}, NTuple
     return in_zeta_band(PureXC.PZ81Correlation{Float64}(f.pz.U, f.pz.P, f.thresholds), (p[1],))
 end
 in_zeta_band(f, p) = false
+
+# The entries of a sample row compared with `spec_big` at FLOOR instead of Libxc, besides those below
+# ROUTE_THETA of their field (`compare_sample`), as component indices of the field `name` in Libxc's
+# layout. For `mpw91_x` (spec `gga/gga_x_mpw91.md`, section 7, Libxc behavior), by the channel values
+# raised as the evaluation raises them: v2sigma2 of a channel with x_σ < 1e-11, where Libxc departs
+# from the formula (by up to 1.8e-3); and every entry of a weak channel, whose Libxc error the spec
+# bounds by eps·n/(2n_σ), where that bound exceeds FLOOR/100 (n_σ/n < 1.1e-8).
+sample_routed(f, p, name) = Int[]
+function sample_routed(f::PureXC.MPW91Exchange, p, name)
+    t, fl = big(f.thresholds.density), big(f.thresholds.sigma_floor)
+    x2(n, σ) = max(big(σ), fl) / max(big(n), t)^(big(8) / 3)
+    if p[1] isa Real
+        y = max(big(p[2]), fl) / 4 / max(big(p[1]) / 2, t)^(big(8) / 3)
+        return name === :v2sigma2 && y < big(1.0e-22) ? [1] : Int[]
+    end
+    (na, nb), σ = p
+    n = big(na) + big(nb)
+    out = Int[]
+    if name === :v2sigma2
+        x2(na, σ[1]) < big(1.0e-22) && push!(out, 1)
+        x2(nb, σ[3]) < big(1.0e-22) && push!(out, 6)
+    end
+    weak(c) = eps(Float64) * n / (2 * big(c)) > FLOOR / 100
+    # The components of each field that involve the α (1) or β (2) channel.
+    involve = Dict(
+        :vrho => ((1,), (2,)), :vsigma => ((1,), (3,)), :v2rho2 => ((1, 2), (2, 3)),
+        :v2rhosigma => ((1, 2, 3, 4), (3, 4, 5, 6)),
+        :v2sigma2 => ((1, 2, 3), (3, 5, 6)),
+    )
+    haskey(involve, name) || return out
+    weak(na) && append!(out, involve[name][1])
+    weak(nb) && append!(out, involve[name][2])
+    return sort!(unique!(out))
+end
 const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) => 180)
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
@@ -862,7 +898,7 @@ function compare_sample(name, f, sb, ids, spin, pts, names, known)
             end
             continue
         end
-        routed = [findall(x -> abs(x) < ROUTE_THETA * maximum(abs, spec[k]), spec[k]) for k in eachindex(spec)]
+        routed = [union(findall(x -> abs(x) < ROUTE_THETA * maximum(abs, spec[k]), spec[k]), sample_routed(f, p, names[k])) for k in eachindex(spec)]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(spec)]
         if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
             push!(known, p)
