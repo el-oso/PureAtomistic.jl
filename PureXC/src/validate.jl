@@ -221,14 +221,15 @@ The first key of an LDA with IEEE float inputs is the bit pattern of the density
 largest of those of the channels and their sum) with the limit that of n_max, which decides
 `_inputs_ok` exactly except at −0.0 (a negative input, −0.0 included, has the sign bit set and lies
 above the limit); its excess is −1. A GGA with IEEE float inputs has the same first key with the
-limit n_max of `_gga_density_max`, and as second key the bit pattern of σ (polarized: the largest of
-those of σαα, |σαβ| and σββ) with the limit floatmax; its excess decides the bound on a polarized
-σαβ without square roots (`_sigma_ab_sure`) and each reduced-gradient limit from the bit patterns of
-the inputs (`_gga_domain_excess`). Every other functional and input type has the excess −1 where
-`_inputs_ok` holds and 1 elsewhere, and keys zero, whose limits are typemax(UInt64), so that the
-limits of a sum (the smallest of its terms') are those of its other terms. The integers are as wide
-as the floats they come from (`Int32` and `UInt32` for `Float32`), so that a vectorized loop keeps
-its lanes; a combination of widths takes the wider.
+limit n_max of `_gga_density_max`, and as second key the bit pattern of σ converted to the domain
+type R (polarized: the largest of those of σαα, |σαβ| and σββ) with the limit floatmax(R); its
+excess decides the bound on a polarized σαβ without square roots (`_sigma_ab_sure`) and each
+reduced-gradient limit from the bit patterns of the inputs (`_gga_domain_excess`). Every other
+functional and input type has the excess −1 where `_inputs_ok` holds and 1 elsewhere, and keys
+zero, whose limits are typemax(UInt64), so that the limits of a sum (the smallest of its terms')
+are those of its other terms. The excess is as wide as the floats it comes from (`Int32` for
+`Float32`) and the keys as the domain type, so that a vectorized loop keeps its lanes; a
+combination of widths takes the wider.
 """
 @inline _inputs_excess(f, k::Val, x::Vararg{Any, N}) where {N} = _excess(_inputs_ok(f, k, x...))
 @inline _inputs_key(f, k::Val, x::Vararg{Any, N}) where {N} = (UInt32(0), UInt32(0))
@@ -254,6 +255,7 @@ end
 # NaN with the sign bit clear above +Inf, and every x with the sign bit set above all of these.
 @inline _ubits(x::Float64) = reinterpret(UInt64, x)
 @inline _ubits(x::Float32) = reinterpret(UInt32, x)
+@inline _ubits(x::Float16) = reinterpret(UInt16, x)
 
 @inline function _inputs_excess(f::AbstractGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat)
     return _gga_domain_excess(f, k, ρ, σ)
@@ -267,21 +269,24 @@ end
 
 # The densities of a GGA are decided by the first key, as for an LDA, with the limit n_max of
 # `_gga_density_max`, and the σ components by the second (σαβ by its absolute value) with the limit
-# floatmax.
-@inline _inputs_key(f::AbstractGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat) = (_ubits(convert(_domain_type(f, (ρ, σ)), ρ)), _ubits(σ))
+# floatmax, both keys in the domain type R, so that the two limits are in one width and n_max ≤
+# floatmax(R) orders them (`_merged_limits`). Converting σ to R keeps its sign and finiteness.
+@inline function _inputs_key(f::AbstractGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat)
+    R = _domain_type(f, (ρ, σ))
+    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))
+end
 
 @inline function _inputs_key(f::AbstractGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat})
     R = _domain_type(f, (ρ..., σ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
-    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
-    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    aa, ab, bb = convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3])
     return (max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb)))
 end
 
 @inline _inputs_key_limit(f::AbstractGGA, ::Val{K}, ρ::Base.IEEEFloat, σ::Base.IEEEFloat) where {K} =
-    (R = _domain_type(f, (ρ, σ)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(σ))))
+    (R = _domain_type(f, (ρ, σ)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 @inline _inputs_key_limit(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}) where {K} =
-    (R = _domain_type(f, (ρ..., σ...)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(float(promote_type(map(typeof, σ)...))))))
+    (R = _domain_type(f, (ρ..., σ...)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 
 # Whether |σαβ| ≤ √σαα·√σββ·(1 + 8·eps(S)), the bound of `_inputs_ok`, holds, decided without square
 # roots for finite σαα, σββ ≥ 0 (where it fails, `_inputs_ok` decides): σαβ = 0; or |σαβ| is at most

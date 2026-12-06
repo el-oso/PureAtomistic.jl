@@ -198,7 +198,8 @@ end
 # largest is at most L = lim₁ exactly where e ≤ 0 and each key is at most its limit lim₁, lim₂. U is
 # at least as wide as e, and L < 2^(w − 1) for U of w bits, so that e + L does not wrap around (e is
 # below 2^(w − 1) as well). Where no key has a limit (lim₁ = typemax(UInt64), the keys are zero), L
-# is 2^(w − 2). `_merged_limits` gives L and D.
+# is 2^(w − 2). `_merged_limits` gives L and D; it requires lim₂ ≥ lim₁, since with D = 0 a second key
+# between lim₂ and lim₁ would pass.
 @inline function _merged_test(e::Signed, key::Tuple, (L, D)::Tuple{U, U}) where {U <: Unsigned}
     ue = reinterpret(U, max(signed(U)(e), -signed(L))) + L
     return max(U(key[1]), max(U(key[2]), D) - D, ue)
@@ -208,9 +209,13 @@ end
 
 @inline function _merged_limits(::Type{U}, lim::Tuple) where {U <: Unsigned}
     l1, l2 = UInt64(lim[1]), UInt64(lim[2])
+    l2 >= l1 || _throw_merged_limits(l1, l2)
     L = l1 == typemax(UInt64) ? one(U) << (8 * sizeof(U) - 2) : U(l1)
-    return L, U(min(l2 - min(l1, l2), UInt64(typemax(U))))
+    return L, U(min(l2 - l1, UInt64(typemax(U))))
 end
+
+@noinline _throw_merged_limits(l1::UInt64, l2::UInt64) =
+    throw(ArgumentError(lazy"xc: the second key limit $l2 of the loop's input test is below the first, $l1"))
 
 # The result type R of the points of `f` and the functional `fe` the point loop evaluates: `f` in its
 # evaluation type (`_functional_in`), converted once before the loop. The outputs of `fe` rounded to
@@ -284,7 +289,7 @@ end
         b = trailing_zeros(mask)
         mask &= mask - one(mask)
         a = first(pts) + (b << s)
-        for j in a:min(a + (1 << s) - 1, last(pts))
+        for j in a:(a + min((1 << s) - 1, last(pts) - a))
             x = _inputs(ρ, σ..., j)
             _any_seeds_raised(fs, k, x...) && _store_all!(out, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
         end
@@ -302,7 +307,7 @@ end
     for b in 0:(cld(length(pts), 1 << s) - 1)
         raised = false
         a = first(pts) + (b << s)
-        for j in a:min(a + (1 << s) - 1, last(pts))
+        for j in a:(a + min((1 << s) - 1, last(pts) - a))
             x = _inputs(ρ, σ..., j)
             okj = _inputs_ok(f, k, x...)
             xv = _valid_inputs(okj, x)
@@ -360,10 +365,10 @@ end
 
 # `_point_loop_checked!` through raw pointers, with the input test `_inputs_excess` and
 # `_inputs_key` merged into one unsigned integer (`_merged_test`) and reduced by `max`, so that the
-# loop carries one reduction for it: with three (the excess and two keys) the loop of b3lyp at order
-# 2 ran about 18 % slower on x86 (AVX-512). The maximum starts at 0 in the type of the test at zero
-# inputs, so that its type does not change in the loop. The raised test is reduced as an integer,
-# `|` of 0 and 1, and each block runs over `Base.OneTo` of its length.
+# loop carries one reduction for it: three reductions (the excess and two keys) make the loop of
+# b3lyp at order 2 about 18 % slower on x86 (AVX-512). The maximum starts at 0 in the type of the
+# test at zero inputs, so that its type does not change in the loop. The raised test is reduced as
+# an integer, `|` of 0 and 1, and each block runs over `Base.OneTo` of its length.
 @inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f, fe, k::Val, fs::Tuple, ρ::Array, σ::Vararg{Array, M}) where {R, M}
     n = size(ρ, ndims(ρ))
     s = _loop_shift(fs, n)

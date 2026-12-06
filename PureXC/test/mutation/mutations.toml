@@ -1769,3 +1769,27 @@ file = "src/array.jl"
 find = '                raised |= UInt32(flag | _any_inputs_raised(fs, k, x...))'
 replace = '                raised |= UInt32(false)'
 expect = "the loop at the default seeds tests every point that differs|array layer equals the point calls at the reproducer points"
+
+# The keys of a GGA in the domain type of the call: the σ key in σ's own width (the Float32 σ of a
+# Float64 functional, whose sign bit lies below the Float64 limit), and the blocks of the loop with
+# checked loads, and of its raised-point pass, ending past the top of `Int`.
+[[mutation]]
+name = "gga-sigma-key-own-width"
+file = "src/validate.jl"
+find = '    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))'
+replace = '    return (_ubits(convert(R, ρ)), _ubits(σ))'
+expect = "the loop's input test on mixed input and functional types"
+
+[[mutation]]
+name = "checked-block-end-overflows"
+file = "src/array.jl"
+find = "for j in a:(a + min((1 << s) - 1, last(pts) - a))\n            x = _inputs(ρ, σ..., j)\n            okj"
+replace = "for j in a:min(a + (1 << s) - 1, last(pts))\n            x = _inputs(ρ, σ..., j)\n            okj"
+expect = "array layer on OffsetArrays near the top of Int"
+
+[[mutation]]
+name = "raised-block-end-overflows"
+file = "src/array.jl"
+find = "for j in a:(a + min((1 << s) - 1, last(pts) - a))\n            x = _inputs(ρ, σ..., j)\n            _any_seeds_raised"
+replace = "for j in a:min(a + (1 << s) - 1, last(pts))\n            x = _inputs(ρ, σ..., j)\n            _any_seeds_raised"
+expect = "array layer on OffsetArrays near the top of Int"

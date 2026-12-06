@@ -265,6 +265,67 @@ end
     end
 end
 
+# Input arrays of element types other than the functional's, and ρ and σ of different types: the
+# dense loop tests the keys of ρ and σ in the domain type of the call (Float64 for a Float64
+# functional on Float32 or Float16 arrays). Every invalid case, as the last point of 70, throws the
+# error of `_check_inputs`, restricted and polarized, orders 0 to 2, with `Array` and view inputs;
+# valid inputs evaluate, and the dense loop's outputs equal (==) those of the loop with checked loads.
+@testitem "the loop's input test on mixed input and functional types" setup = [ArrayFixtures, InvalidFixtures] begin
+    using .ArrayFixtures, .InvalidFixtures
+    n = 70
+    # A second key limit below the first would pass every second key between them.
+    @test_throws "below the first" PureXC._merged_limits(UInt64, (UInt64(10), UInt64(5)))
+    types = ((Float32, Float32), (Float64, Float32), (Float32, Float64), (Float16, Float16), (Float16, Float32))
+    for F in (Float64, Float32), (Tρ, Tσ) in types, polarized in (false, true)
+        ρ0, _ = ArrayFixtures.inputs(Tρ, n; polarized)
+        _, σ0 = ArrayFixtures.inputs(Tσ, n; polarized)
+        for f in ArrayFixtures.functionals(F), K in 0:2
+            x = ArrayFixtures.isgga(f) ? (ρ0, σ0) : (ρ0,)
+            out = xc_outputs(f, Val(K), x...)
+            @test isnothing(InvalidFixtures.thrown(() -> xc_evaluate!(out, f, Val(K), x...)))
+            xv = map(a -> view(a, axes(a)...), x)
+            outv = xc_outputs(f, Val(K), xv...)
+            xc_evaluate!(outv, f, Val(K), xv...)
+            @test all(out[m] == outv[m] for m in keys(out))
+        end
+        for (name, set!) in InvalidFixtures.cases(Tσ, polarized)
+            ρ, σ = copy(ρ0), copy(σ0)
+            set!(ρ, σ, n)
+            for f in ArrayFixtures.functionals(F), K in 0:2, kind in (:dense, :view)
+                got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, kind)
+                @test got == expected
+                startswith(name, "σ") && ArrayFixtures.isgga(f) && @test !isnothing(got)
+            end
+        end
+    end
+end
+
+# Point axes near the top of `Int`: the blocks of the loop with checked loads and of its raised-point
+# pass end at the last point without overflowing, so that every point is evaluated and an invalid one
+# throws. For b88_x the last point raises a seed at order 1 (y above 2^639), in the last block.
+@testitem "array layer on OffsetArrays near the top of Int" setup = [ArrayFixtures] begin
+    using .ArrayFixtures
+    using OffsetArrays
+    for offset in (2^62, typemax(Int) - 100, typemax(Int) - 70), f in (lda_x(), b88_x(), pbe_c(), pbe()), K in 0:2
+        ρ0, σ0 = ArrayFixtures.inputs(Float64, 70; polarized = false)
+        if f isa PureXC.B88Exchange && K == 1
+            ρ0[70], σ0[70] = 1.0, 1.0e206
+            @test PureXC._seeds_raised(f, Val(1), ρ0[70], σ0[70])
+        end
+        x = ArrayFixtures.isgga(f) ? (ρ0, σ0) : (ρ0,)
+        xo = map(a -> OffsetArray(a, offset), x)
+        ref = xc_outputs(f, Val(K), x...)
+        xc_evaluate!(ref, f, Val(K), x...)
+        out = xc_outputs(f, Val(K), xo...)
+        foreach(a -> fill!(a, 7), values(out))
+        xc_evaluate!(out, f, Val(K), xo...)
+        @test all(parent(out[m]) == ref[m] for m in keys(out))
+        ρb = copy(xo[1])
+        ρb[offset + 3] = -1
+        @test_throws "xc: ρ = -1.0 is negative" xc_evaluate!(out, f, Val(K), ρb, Base.tail(xo)...)
+    end
+end
+
 # The same on the whole oracle grid, in Float64 and rounded to Float32, at orders 0 to 3: the
 # points `_check_inputs` accepts evaluate together without an error, and each point it rejects,
 # as the last of an array of accepted points, throws its error.
