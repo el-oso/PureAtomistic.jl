@@ -1293,3 +1293,17 @@ file = "src/scf/decorators.jl"
 find = "return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
 replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
 expect = "field: oracle parity|field: dipole response|field: input stage"
+
+[[mutation]]
+name = "field-nested-inner-dropped"
+file = "src/scf/decorators.jl"
+find = "    field = c.field\n"
+replace = "    field = zero(T)\n"
+expect = "field: nested"
+
+[[mutation]]
+name = "field-axes-unchecked"
+file = "src/scf/decorators.jl"
+find = "axes(F[σ]) == axes(b.D[k]) ||"
+replace = "true ||"
+expect = "field: argument errors"

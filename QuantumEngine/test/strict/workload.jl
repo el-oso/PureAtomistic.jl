@@ -106,6 +106,9 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     for path in (SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)), ref in refs
         ri_builder_calls(SCFm.HartreeFock(path), ref, bs, water, S, H, P, C, occ, occ1)
     end
+    for m in (SCFm.HartreeFock(SCFm.DirectJK()), SCFm.HartreeFock(SCFm.RIJK(aux))), ref in refs
+        field_builder_calls(m, ref, bs, water, S, H, P, C, occ, occ1)
+    end
     o = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-8) : SCFm.SCFOptions{Float32}()
     st = SCFm.SCFState(refs[1], water, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o)
     SCFm.resume_scf(st; logger = QuantumEngine.IO.Logger(devnull, devnull), cancel = Threads.Atomic{Bool}(false))
@@ -114,6 +117,21 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJ(aux)); options = o)
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIK(aux)); options = o)
+    return nothing
+end
+
+# One builder of `m` in a uniform field and its `fock!` calls with one and two densities, for the
+# strict proofs of the `FieldBuilder` specializations on each builder type and element type.
+function field_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) where {T}
+    SCFm = QuantumEngine.SCF
+    n = size(P, 1)
+    Fa, Fb = zeros(T, n, n), zeros(T, n, n)
+    b = SCFm.fock_builder(SCFm.WithField(m, SVector(0.0, 0.0, 0.01)), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
+    SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ1, occ1))
+    SCFm.exact_exchange(b)
+    SCFm.on_iteration!(b, Fa, S, 1)
+    close(b)
     return nothing
 end
 
@@ -187,11 +205,6 @@ function input_run(::Type{T}, mol) where {T}
         field = SVector(0.0, 0.0, 0.01)
         run(inp(mol; electric_field = field))
         run(inp(cation; electric_field = field), cation)
-    end
-    try
-        SCFm.WithField(SCFm.HartreeFock(SCFm.DirectJK()), SVector(0.0, NaN, 0.0))
-    catch e
-        e isa ArgumentError || rethrow()
     end
     run(inp(mol); nworkers = 2, lenient = true)
     bs = build_basis(mol, "sto-3g", T)
