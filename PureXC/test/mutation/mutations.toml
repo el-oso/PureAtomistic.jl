@@ -1513,6 +1513,15 @@ find = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1"
 replace = "Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 0"
 expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
 
+# The measured `_float32_max_order` of an XC of pbe_x and p86_c.
+
+[[mutation]]
+name = "dsd-float32-order"
+file = "src/composite.jl"
+find = "Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1"
+replace = "Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 0"
+expect = "dsd_pbep86\\(Float32\\) and mpw2plyp\\(Float32\\) stay Float32"
+
 # The σ fields of an LDA term in a GGA-family XC are exact zeros.
 
 [[mutation]]

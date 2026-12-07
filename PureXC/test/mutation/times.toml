@@ -194,6 +194,7 @@
 "b2plyp-float32-order" = 17
 # The dsd, mpw2plyp-weight and mpw2plyp-float32-order rows are measured on aarch64 macOS with one
 # runner.
+"dsd-float32-order" = 28
 "dsd-weight-pbe" = 17
 "dsd-weight-p86" = 17
 "dsd-cc-tied" = 13

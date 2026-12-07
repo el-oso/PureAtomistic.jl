@@ -32,9 +32,9 @@
 # - the points ((0, 1.1215681e-12), (0, −0, 0)) and (1e-12, 0).
 # A polarized point is skipped where the thresholds rule of a term applies to one evaluation and
 # not to the other: where its total density, summed exactly and in Float32, lies on different sides
-# of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs and `pbe_c`), where the smaller of
-# u± = 2n_σ/n_r of the raised channels, formed in Float32 and exactly, lies on different sides of
-# its ε_ζ; or, for `pbe_c`, where the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to
+# of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs, `lda_c_pz`, `pbe_c` and
+# `p86_c`), where the smaller of u± = 2n_σ/n_r of the raised channels, formed in Float32 and
+# exactly, lies on different sides of its ε_ζ; or, for `pbe_c`, where the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to
 # σ_floor, formed in Float32 as the evaluation forms it (`float_sigma_total` of PerEntry) and
 # exactly, lies on different sides of
 # σ_floor, where the evaluation raises it (counted apart).
@@ -105,7 +105,10 @@ function all_points(xc)
     return pts
 end
 
-const ZETA_TERMS = Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PBECorrelation}
+const ZETA_TERMS = Union{
+    PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation,
+    PureXC.PBECorrelation, PureXC.P86Correlation,
+}
 
 # Whether the rule on the total density (rule 1), or a rule on u± of a term with a ζ factor,
 # decides differently in Float32 and exactly.

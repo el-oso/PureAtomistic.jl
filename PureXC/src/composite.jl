@@ -234,11 +234,14 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, B88Exchange}, Tuple{Re
 # (at most 5.3e5 eps(Float32)), over 14203 and 14179 restricted and 477522 and 477106 polarized
 # points.
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
-# An XC of pbe_x and p86_c (`dsd_pbep86`) takes the default order 0, measured for dsd_pbep86(Float32)
-# by `test/scans/xc_float32_order.jl` (`run dsd_pbep86`): at order 0 every entry is within its bound
-# (at most 0.36 of it, bounds at most 3.2e4 eps(Float32)) over 14384 restricted and 483354 polarized
-# points; at order 1 the polarized entries at ((0.00390625, 0), (1e-40, 0, 0)) are not finite in pure
-# Float32, where p86_c's own outputs are not (e = Inf32).
+# An XC of pbe_x and p86_c, in this order (`dsd_pbep86`), is evaluated in Float32 to order 1, the
+# largest order p86_c evaluates in Float32. Measured for dsd_pbep86(Float32) at its default
+# fractions by `test/scans/xc_float32_order.jl` (`run dsd_pbep86`) with the per-entry bounds: at
+# orders 0 and 1 every entry is within its bound (at most 0.49 of it) and every bound is below 1
+# relative (at most 6.2e5 eps(Float32)), over 14384 restricted and 482324 polarized points. At order
+# 2 the entry v2sigma2 at (1e-12, 0) is Inf in pure Float32, where pbe_x's term is Inf32; polarized,
+# v2sigma2[6] at ((1e-15, 2e-15), (1e-36, 2.5198423e-36, 6.3496045e-36)) is Inf as well.
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1
 
 # The inputs of an XC are checked term by term. An XC of LDA terms alone takes ρ alone; an XC term
 # is checked through its terms, at the inputs of the outer XC.

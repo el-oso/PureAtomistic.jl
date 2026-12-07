@@ -569,14 +569,14 @@ end
 end
 
 # `dsd_pbep86(Float32)` and `mpw2plyp(Float32)` with Float32 inputs are Float32 and evaluate in
-# Float32 up to their `_float32_max_order` (0 and 1, measured by `test/scans/xc_float32_order.jl`)
+# Float32 up to their `_float32_max_order` (1 for both, measured by `test/scans/xc_float32_order.jl`)
 # and in Float64 above it; at the band points of the Libxc runner below its grid no output at
 # orders 0 to 3 is NaN, and an output is infinite only where its exact value exceeds floatmax(Float32). Oracle
 # of a non-finite output: the function the call evaluates, in 256-bit BigFloat.
 @testitem "dsd_pbep86(Float32) and mpw2plyp(Float32) stay Float32" setup = [HybridReference] begin
     using .HybridReference: HybridReference as H
     using Test
-    for (f, k32) in ((dsd_pbep86(Float32), 0), (mpw2plyp(Float32), 1))
+    for (f, k32) in ((dsd_pbep86(Float32), 1), (mpw2plyp(Float32), 1))
         @test PureXC._float32_max_order(typeof(f)) == k32
         for K in 0:2
             @test PureXC._evaluation_type(f, Float32, Val(K)) === (K <= k32 ? Float32 : Float64)
