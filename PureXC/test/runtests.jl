@@ -19,8 +19,9 @@ using Test
 #
 # The items that start Julia processes of their own run next, before the other items, so that those
 # processes run while this process holds only what it has loaded so far: the items of
-# strict_tests.jl (test/strict/check.jl, about 11 GB with coverage), "Aqua" (its stale-deps and
-# persistent-task checks load PureXC in new processes) and "core closure is binary-free".
+# strict_tests.jl (test/strict/check.jl, about 11 GB with coverage), the TrimCheck item (its
+# `@validate` runs in a Distributed worker), "Aqua" (its stale-deps and persistent-task checks load
+# PureXC in new processes) and "core closure is binary-free".
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
 const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
@@ -45,7 +46,7 @@ else
     true
 end
 
-run_early(ti) = basename(ti.filename) == "strict_tests.jl" || ti.name in ("Aqua", "core closure is binary-free")
+run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "core closure is binary-free")
 
 early_passed = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && run_early(ti))

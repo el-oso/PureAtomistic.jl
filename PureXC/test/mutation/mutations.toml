@@ -1402,8 +1402,8 @@ expect = "b2plyp reference values|b2plyp is the weighted sum of its components|b
 [[mutation]]
 name = "b2plyp-weight-lyp"
 file = "src/composite.jl"
-find = "(1 - cs, lyp_c(T))"
-replace = "(1 - axs, lyp_c(T))"
+find = "b88_x(T)), (1 - cs, lyp_c(T))"
+replace = "b88_x(T)), (1 - axs, lyp_c(T))"
 expect = "b2plyp reference values|b2plyp is the weighted sum of its components|b2plyp fractions"
 
 [[mutation]]

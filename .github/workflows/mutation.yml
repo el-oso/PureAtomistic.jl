@@ -2,9 +2,9 @@ name: Mutation
 # Run by hand: each mutation runs the full test suite. For PureAtomistic that is 282 s per run, control
 # included, so its 163 entries are split into four shards of about 41 entries (about 200 minutes
 # each, under the 360-minute job limit). PureXC runs only the items that each entry's `expect`
-# names; its shards are balanced by the per-entry times of PureXC/test/mutation/times.toml (177
-# entries, 202.8 minutes in all, measured on a 2 GHz Linux host with four runs in parallel, not on
-# the CI runner). With 19 shards the largest is estimated at 21.7 minutes (10.8 of entries plus its
+# names; its shards are balanced by the per-entry times of PureXC/test/mutation/times.toml (258
+# entries, 264.2 minutes in all, measured on a 2 GHz Linux host with four runs in parallel, not on
+# the CI runner). With 24 shards the largest is estimated at 22.2 minutes (11.1 of entries plus its
 # control, estimated as a cover of its items by its entries' times), under 45 minutes with a 2x
 # margin. QuantumEngine runs unsharded.
 on:
@@ -24,25 +24,30 @@ jobs:
           - {package: PureAtomistic, shard: 3/4}
           - {package: PureAtomistic, shard: 4/4}
           - {package: PureTaylor, shard: ''}
-          - {package: PureXC, shard: 1/19}
-          - {package: PureXC, shard: 2/19}
-          - {package: PureXC, shard: 3/19}
-          - {package: PureXC, shard: 4/19}
-          - {package: PureXC, shard: 5/19}
-          - {package: PureXC, shard: 6/19}
-          - {package: PureXC, shard: 7/19}
-          - {package: PureXC, shard: 8/19}
-          - {package: PureXC, shard: 9/19}
-          - {package: PureXC, shard: 10/19}
-          - {package: PureXC, shard: 11/19}
-          - {package: PureXC, shard: 12/19}
-          - {package: PureXC, shard: 13/19}
-          - {package: PureXC, shard: 14/19}
-          - {package: PureXC, shard: 15/19}
-          - {package: PureXC, shard: 16/19}
-          - {package: PureXC, shard: 17/19}
-          - {package: PureXC, shard: 18/19}
-          - {package: PureXC, shard: 19/19}
+          - {package: PureXC, shard: 1/24}
+          - {package: PureXC, shard: 2/24}
+          - {package: PureXC, shard: 3/24}
+          - {package: PureXC, shard: 4/24}
+          - {package: PureXC, shard: 5/24}
+          - {package: PureXC, shard: 6/24}
+          - {package: PureXC, shard: 7/24}
+          - {package: PureXC, shard: 8/24}
+          - {package: PureXC, shard: 9/24}
+          - {package: PureXC, shard: 10/24}
+          - {package: PureXC, shard: 11/24}
+          - {package: PureXC, shard: 12/24}
+          - {package: PureXC, shard: 13/24}
+          - {package: PureXC, shard: 14/24}
+          - {package: PureXC, shard: 15/24}
+          - {package: PureXC, shard: 16/24}
+          - {package: PureXC, shard: 17/24}
+          - {package: PureXC, shard: 18/24}
+          - {package: PureXC, shard: 19/24}
+          - {package: PureXC, shard: 20/24}
+          - {package: PureXC, shard: 21/24}
+          - {package: PureXC, shard: 22/24}
+          - {package: PureXC, shard: 23/24}
+          - {package: PureXC, shard: 24/24}
           - {package: QuantumEngine, shard: ''}
     steps:
       - uses: actions/checkout@v4

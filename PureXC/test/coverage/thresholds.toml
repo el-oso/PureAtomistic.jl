@@ -21,8 +21,8 @@
 #   Float64 and BigFloat, which no shipped type reaches, and the line of the BigFloat constant
 #   `_MPW91_CP_BIG`, whose closure records no count.
 "src/PureXC.jl" = 0.00
-"src/array.jl" = 0.94
-"src/composite.jl" = 0.94
+"src/array.jl" = 0.96
+"src/composite.jl" = 0.95
 "src/contracts.jl" = 1.00
 "src/driver.jl" = 1.00
 "src/gga/b88_x.jl" = 0.96
@@ -37,4 +37,4 @@
 "src/lda/vwn.jl" = 0.94
 "src/lda/zeta_lda.jl" = 1.00
 "src/thresholds.jl" = 1.00
-"src/validate.jl" = 0.98
+"src/validate.jl" = 0.99

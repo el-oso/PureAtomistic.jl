@@ -1,9 +1,10 @@
-# juliac entry point: evaluate `pbe()` and `b3lyp()` with `xc_evaluate!` at order 2 on fixed inputs.
+# juliac entry point: evaluate `pbe()`, `b3lyp()` and `dsd_pbep86()` with `xc_evaluate!` at order 2
+# on fixed inputs.
 #   xc_eval <out.bin>
-# Writes, for `pbe()` and then `b3lyp()`, the output fields of the restricted and then the polarized
-# evaluation, each field's Float64 values in column-major order, to `out.bin`. Run untrimmed
-# (`julia entry.jl <out.bin>`) it writes the same file. A wrong argument count prints a usage line
-# to stderr and exits with 1.
+# Writes, for `pbe()`, `b3lyp()` and then `dsd_pbep86()`, the output fields of the restricted and
+# then the polarized evaluation, each field's Float64 values in column-major order, to `out.bin`.
+# Run untrimmed (`julia entry.jl <out.bin>`) it writes the same file. A wrong argument count prints
+# a usage line to stderr and exits with 1.
 using PureXC
 
 # n points with densities from 0.05 to about 1.6 and σαβ inside its bound.
@@ -42,6 +43,7 @@ function (@main)(args::Vector{String})::Cint
     try
         write_order2(io, pbe(), ρ, σ, ρp, σp)
         write_order2(io, b3lyp(), ρ, σ, ρp, σp)
+        write_order2(io, dsd_pbep86(), ρ, σ, ρp, σp)
     finally
         close(io)
     end
