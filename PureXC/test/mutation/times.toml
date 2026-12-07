@@ -202,6 +202,10 @@
 "mpw2plyp-weight-mpw91" = 16
 "mpw2plyp-weight-lyp" = 16
 "mpw2plyp-float32-order" = 30
+# The derive rows are measured on aarch64 macOS with one runner.
+"derive-outlined-order" = 22
+"derive-inlined-order" = 20
+"derive-outlined-inlined" = 21
 "xc-lda-term-sigma-zero" = 258
 # The pz81 rows are measured on aarch64 macOS with one runner.
 "pz81-gamma-u" = 8

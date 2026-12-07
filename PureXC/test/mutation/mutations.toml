@@ -533,6 +533,30 @@ find = 'if isempty(r) || r[1] >= i]'
 replace = 'if isempty(r) || r[1] <= i]'
 expect = "polarized layout"
 
+# Above order 3 the derivatives are one compiled method shared by every caller; to order 3 they are
+# inlined into the caller.
+
+[[mutation]]
+name = "derive-outlined-order"
+file = "src/driver.jl"
+find = 'K > 3 ? _derive_outlined('
+replace = 'K > 4 ? _derive_outlined('
+expect = "derivatives above order 3 are one method shared by the callers"
+
+[[mutation]]
+name = "derive-inlined-order"
+file = "src/driver.jl"
+find = 'K > 3 ? _derive_default_outlined('
+replace = 'K > 2 ? _derive_default_outlined('
+expect = "derivatives above order 3 are one method shared by the callers"
+
+[[mutation]]
+name = "derive-outlined-inlined"
+file = "src/driver.jl"
+find = '@noinline _derive_outlined('
+replace = '@inline _derive_outlined('
+expect = "derivatives above order 3 are one method shared by the callers"
+
 # The change of variables to (n, ζ) of the polarized correlations: the series of ζ = (n_α − n_β)/n_r in
 # the channel densities, and the scales of the substitution. The sign of ζ has no entry: ε_c and φ
 # are even in ζ, so ζ = (n_β − n_α)/n_r gives the same function.

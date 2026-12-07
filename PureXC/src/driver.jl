@@ -70,13 +70,29 @@ end
 
 # The derivatives to order K at the input values x, seeded with the scales s, grouped as nρ density
 # and nσ σ inputs, mapped to the output fields. The scale changes only the representation of the
-# series, not the derivatives.
+# series, not the derivatives. To order 3 the evaluation is inlined into the caller; above it, it
+# is one compiled method per functional, order and input types (`_derive_outlined`), which the
+# functional alone, every XC holding it and every array loop share: the code of one high-order
+# evaluation is large, and a copy inlined into each caller multiplies the compiled code.
 @inline _derive(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    K > 3 ? _derive_outlined(f, Val(K), gρ, gσ, x, s) : _derive_inlined(f, Val(K), gρ, gσ, x, s)
+
+@noinline _derive_outlined(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derive_inlined(f, Val(K), gρ, gσ, x, s)
+
+@inline _derive_inlined(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
     _derived(f, Val(K), gρ, gσ, x, s, _energy_density(f, _group(gρ, gσ, _seed(Val(K), x, s))...))
 
 # `_derive` at the default seeds `s`, with the energy density `_energy_density_default`: the
-# outputs and the flag that `_energy_density_default` returns with the energy.
-@inline function _derive_default(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N}
+# outputs and the flag that `_energy_density_default` returns with the energy. Above order 3 it is
+# one compiled method, as `_derive`.
+@inline _derive_default(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    K > 3 ? _derive_default_outlined(f, Val(K), gρ, gσ, x, s) : _derive_default_inlined(f, Val(K), gρ, gσ, x, s)
+
+@noinline _derive_default_outlined(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derive_default_inlined(f, Val(K), gρ, gσ, x, s)
+
+@inline function _derive_default_inlined(f, ::Val{K}, gρ::Val, gσ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N}
     e, raised = _energy_density_default(f, _group(gρ, gσ, _seed(Val(K), x, s))...)
     return _derived(f, Val(K), gρ, gσ, x, s, e), raised
 end

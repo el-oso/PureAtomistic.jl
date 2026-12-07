@@ -515,3 +515,27 @@ end
     end
     @test_throws "xc: ρ = -1.0 is negative" energy_density(nested, -1.0, 0.0)
 end
+
+# Above order 3 the derivatives of a functional are one compiled method per functional, order and
+# input types (`_derive_outlined`, `_derive_default_outlined`), which every caller invokes; to order
+# 3 they are inlined into the caller, with no such call.
+@testitem "derivatives above order 3 are one method shared by the callers" begin
+    callee(x::Core.MethodInstance) = x.def.name
+    callee(x) = callee(x.def)
+    invoked(f, types) = Set(callee(s.args[1]) for s in first(only(code_typed(f, types))).code if Meta.isexpr(s, :invoke))
+    cases = (
+        (PureXC._derivatives_at, (typeof(lda_x()), Float64), :_derive_outlined),
+        (PureXC._derivatives_at, (typeof(lda_x()), NTuple{2, Float64}), :_derive_outlined),
+        (PureXC._derivatives_at, (typeof(pbe_x()), Float64, Float64), :_derive_outlined),
+        (PureXC._derivatives_at, (typeof(pbe_c()), NTuple{2, Float64}, NTuple{3, Float64}), :_derive_outlined),
+        (PureXC._derivatives_default, (typeof(pbe_x()), Float64, Float64), :_derive_default_outlined),
+        (PureXC._derivatives_default, (typeof(pbe_c()), NTuple{2, Float64}, NTuple{3, Float64}), :_derive_default_outlined),
+    )
+    for (f, (F, X...), name) in cases
+        @test name ∉ invoked(f, (F, Val{3}, X...))
+        @test name ∈ invoked(f, (F, Val{4}, X...))
+    end
+    x = ((0.3, 0.1), (0.02, 0.005, 0.01))
+    @test PureXC._derivatives_at(pbe_c(), Val(4), x...) ===
+        PureXC._derive_inlined(pbe_c(), Val(4), Val(2), Val(3), (0.3, 0.1, 0.02, 0.005, 0.01), PureXC._seed_scales(pbe_c(), Val(4), x...))
+end
