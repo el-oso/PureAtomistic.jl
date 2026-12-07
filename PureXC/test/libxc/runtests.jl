@@ -6,8 +6,10 @@
 # PUREXC_LIBXC_ONLY (a comma-separated list of names) runs only those functionals and sample rows.
 #
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
-# lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c and b3lyp(), which is compared with Libxc's single
-# hyb_gga_xc_b3lyp evaluated with the GGA inputs) and spin case, the grid points (polarized: with
+# lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c, b3lyp(), which is compared with Libxc's single
+# hyb_gga_xc_b3lyp evaluated with the GGA inputs, lda_c_pz, p86_c, mpw91_x, and b2plyp(),
+# dsd_pbep86() and mpw2plyp(), which are compared with the sum of Libxc's components weighted by
+# PureXC's Float64 weights, `references`) and spin case, the grid points (polarized: with
 # `near_polarized_points`) are labeled above or below the thresholds (`is_above`). Every gated item
 # takes the above points; the below points are printed, not gated (the rule items of the main suite
 # gate them). For a functional with a ζ-factor rule (`has_zeta_rule`), the polarized points where
@@ -20,7 +22,10 @@
 # orders 0 to 2. There PureXC is compared with `spec_big` instead of Libxc, (a) FLOOR; the run
 # prints and asserts their count and Libxc's largest error. Single entries far below the largest
 # entry of their field, where Libxc's value is its rounding noise, are compared with `spec_big` at
-# FLOOR at every point, and the other entries of the point keep the Libxc items (`ROUTED`).
+# FLOOR at every point, and the other entries of the point keep the Libxc items (`ROUTED`); so are
+# the entries where Libxc departs from mPW91's formula (`sample_routed`), in mpw91_x and in the sums
+# with an mPW91 term. Above points in the ε_ζ band of a PZ81 or P86 term that are not tie points
+# (`in_zeta_band`) are compared with `spec_big` as the tie points are.
 #
 # Oracles: Libxc's outputs (orders 0 to 2, Float64; Libxc 7.0.0 is built without third
 # derivatives), and the same functional converted exactly to BigFloat at 256 bits (`exact_big`),
@@ -37,8 +42,9 @@
 # The sample rows (`SAMPLES`, `compare_sample`) compare a composite that Libxc does not have with the
 # sum of Libxc's components weighted by PureXC's Float64 weights, or a single functional with its
 # Libxc functional, at orders 0 to 2 in Float64, on a fraction of its above points. Polarized points
-# in the ε_ζ band of a functional (`ZETA_BAND`) and the tie points are compared with `spec_big`
-# entry by entry, (a) FLOOR, not with Libxc.
+# in the ε_ζ band of a functional (`in_zeta_band`) and the tie points are compared with `spec_big`
+# entry by entry, (a) FLOOR, not with Libxc. Their results are recorded apart from the full rows
+# (`sample_key`).
 
 using Libxc: Libxc
 using PureXC
@@ -49,29 +55,48 @@ include("grid.jl")
 
 setprecision(BigFloat, 256)
 
+# The rows of the full-grid comparison: (name, constructor, reference). The reference is one Libxc
+# name, compared with weight 1 (b3lyp() with Libxc's single hyb_gga_xc_b3lyp, evaluated with the GGA
+# inputs), or a tuple of Libxc names, one per term of the XC in the order of its terms, summed with
+# the XC's Float64 weights (`references`).
 const FUNCTIONALS = (
-    ("lda_x", lda_x, (:lda_x,)),
-    ("lda_c_pw", lda_c_pw, (:lda_c_pw,)),
-    ("lda_c_pw_mod", lda_c_pw_mod, (:lda_c_pw_mod,)),
-    ("pbe_x", pbe_x, (:gga_x_pbe,)),
-    ("pbe_c", pbe_c, (:gga_c_pbe,)),
+    ("lda_x", lda_x, :lda_x),
+    ("lda_c_pw", lda_c_pw, :lda_c_pw),
+    ("lda_c_pw_mod", lda_c_pw_mod, :lda_c_pw_mod),
+    ("pbe_x", pbe_x, :gga_x_pbe),
+    ("pbe_c", pbe_c, :gga_c_pbe),
     ("pbe", pbe, (:gga_x_pbe, :gga_c_pbe)),
-    ("lda_c_vwn", lda_c_vwn, (:lda_c_vwn,)),
-    ("lda_c_vwn_rpa", lda_c_vwn_rpa, (:lda_c_vwn_rpa,)),
-    ("b88_x", b88_x, (:gga_x_b88,)),
-    ("lyp_c", lyp_c, (:gga_c_lyp,)),
-    ("b3lyp", b3lyp, (:hyb_gga_xc_b3lyp,)),
+    ("lda_c_vwn", lda_c_vwn, :lda_c_vwn),
+    ("lda_c_vwn_rpa", lda_c_vwn_rpa, :lda_c_vwn_rpa),
+    ("b88_x", b88_x, :gga_x_b88),
+    ("lyp_c", lyp_c, :gga_c_lyp),
+    ("b3lyp", b3lyp, :hyb_gga_xc_b3lyp),
+    ("lda_c_pz", lda_c_pz, :lda_c_pz),
+    ("p86_c", p86_c, :gga_c_p86),
+    ("mpw91_x", mpw91_x, :gga_x_mpw91),
+    ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)),
+    ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
+    ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)),
 )
 const SPINS = (:restricted, :polarized)
 
+"""
+    references(f, reference)
+
+The Libxc reference of a row as (weight, Libxc name) pairs: `((1.0, id),)` for one Libxc name, and
+`((w₁, id₁), (w₂, id₂), …)` for a tuple of names, with wᵢ the Float64 weight of term i of the XC `f`.
+"""
+references(f, id::Symbol) = ((1.0, id),)
+function references(f::PureXC.XC, ids::Tuple)
+    length(ids) == length(f.terms) || throw(ArgumentError("libxc: $(length(ids)) Libxc names for $(length(f.terms)) terms"))
+    return map((t, id) -> (Float64(t[1]), id), f.terms, ids)
+end
+
 # The sample rows, compared at orders 0 to 2 on every SAMPLE_STRIDE-th point of the above population
-# of their grid (`compare_sample`): composites with no Libxc functional of their own, against the sum
-# of Libxc's components weighted by PureXC's Float64 weights, and single functionals that have no
-# row in FUNCTIONALS, against their Libxc functional: (name, constructor, the Libxc names of the
-# terms in the order of the XC's terms, or of the functional).
+# of their grid (`compare_sample`), with a reference as in FUNCTIONALS.
 const SAMPLES = (
-    ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, (:lda_c_pz,)), ("p86_c", p86_c, (:gga_c_p86,)),
-    ("mpw91_x", mpw91_x, (:gga_x_mpw91,)), ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
+    ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, :lda_c_pz), ("p86_c", p86_c, :gga_c_p86),
+    ("mpw91_x", mpw91_x, :gga_x_mpw91), ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
     ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)),
 )
 const SAMPLE_STRIDE = 8
@@ -162,6 +187,9 @@ function sample_routed(f::PureXC.MPW91Exchange, p, name)
     return sort!(unique!(out))
 end
 const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) => 180, ("dsd_pbep86", :polarized) => 180)
+# The count of above points in the ε_ζ band per full row and spin case (`in_zeta_band`), measured;
+# a row without an entry has none.
+const BAND_COUNT = Dict{Tuple{String, Symbol}, Int}()
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).
@@ -186,6 +214,12 @@ const RICHARDSON_TOL = 1.0e-3
 # (n, ζ) chain rule (κ_nζ 2.5): κ = κ_Δ·κ_nζ = 12.9, 2.8 ulps per unit of κ. This κ is
 # `PerEntry.kappa`, the factor the PW92 and VWN per-entry tests of the main suite use for the same
 # chain.
+# The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids: each c is about 10 times its
+# measurement. One maximum is above those of the other LDAs: lda_c_pz polarized, v2rho2_αα at
+# (1.5699290196934888e-9, 9.419574118160932e-10), an error of 133 ulps (Libxc's 8.2) at condition
+# number 19.5 in the inputs (`PerEntry.condition_in`), with ε_c^P − ε_c^U of (E3) (κ_Δ 5.5) carried
+# through the (n, ζ) chain rule (κ_nζ 51.7): κ = κ_Δ·κ_nζ = 286 (`PerEntry.kappa`), 0.46 ulps per
+# unit of κ. The GGA maxima are within those of pbe_x, pbe_c, pbe() and b3lyp.
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
     ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
@@ -198,6 +232,12 @@ const C_B = Dict(
     ("b88_x", :restricted) => (51, 5.131), ("b88_x", :polarized) => (99, 9.906),
     ("lyp_c", :restricted) => (210, 21.49), ("lyp_c", :polarized) => (320, 31.54),
     ("b3lyp", :restricted) => (1300, 133.6), ("b3lyp", :polarized) => (310, 31.44),
+    ("lda_c_pz", :restricted) => (14, 1.37), ("lda_c_pz", :polarized) => (160, 16.1),
+    ("p86_c", :restricted) => (700, 69.91), ("p86_c", :polarized) => (2000, 203.8),
+    ("mpw91_x", :restricted) => (600, 60.3), ("mpw91_x", :polarized) => (2000, 202.3),
+    ("b2plyp", :restricted) => (120, 12.42), ("b2plyp", :polarized) => (480, 48.12),
+    ("dsd_pbep86", :restricted) => (1500, 153.9), ("dsd_pbep86", :polarized) => (1600, 161.8),
+    ("mpw2plyp", :restricted) => (1300, 126.5), ("mpw2plyp", :polarized) => (1300, 126.7),
 )
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
@@ -220,6 +260,9 @@ const C_B = Dict(
 # ulp. lda_c_vwn, v2rho2_ββ at (3.8815448f-10, 9.952679f-12): 50.9 eps(Float32) at κ 19.9 (κ_Δ 6.0,
 # κ_nζ 3.3), 2.6 per unit of κ. lda_c_vwn_rpa, v2rho2_αα at (5.0f-6, 5.0f-6): 92.9 eps(Float32) at
 # κ 98.8 (condition number 6.7 in the inputs, κ_Δ 10.8, κ_nζ 9.1), 0.94 per unit of κ.
+# The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids: each c is about 10 times its
+# measurement over orders 0 to 4; every maximum is within those of the shipped functionals of its
+# family, and above `_float32_max_order` (an evaluation in Float64 rounded once) at most 0.50.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
     ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
@@ -232,13 +275,20 @@ const C_32 = Dict(
     ("b88_x", :restricted) => (220, 21.81), ("b88_x", :polarized) => (880, 88.08),
     ("lyp_c", :restricted) => (160, 16.2), ("lyp_c", :polarized) => (840, 84.31),
     ("b3lyp", :restricted) => (270, 27.24), ("b3lyp", :polarized) => (740, 74.06),
+    ("lda_c_pz", :restricted) => (47, 4.713), ("lda_c_pz", :polarized) => (270, 26.52),
+    ("p86_c", :restricted) => (2200, 223.8), ("p86_c", :polarized) => (1100, 108.6),
+    ("mpw91_x", :restricted) => (410, 40.62), ("mpw91_x", :polarized) => (550, 55.44),
+    ("b2plyp", :restricted) => (510, 50.88), ("b2plyp", :polarized) => (510, 50.88),
+    ("dsd_pbep86", :restricted) => (870, 87.33), ("dsd_pbep86", :polarized) => (5200, 518.4),
+    ("mpw2plyp", :restricted) => (410, 40.6), ("mpw2plyp", :polarized) => (1300, 126.9),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
 # it is not raised and u is eps: 2·21 points (n ≥ 10, LDA n_thr = 1e-15) for PW92 and both VWNs;
 # 2·21·42 for b3lyp (the 42 reduced gradients of each point, through its lda_c_vwn_rpa term); none
 # for pbe_c (and pbe), whose n_thr = 1e-12 raises that channel at every n of the grid; none for
-# lda_x, pbe_x, b88_x and lyp_c, which have no ζ-factor rule.
+# lda_x, pbe_x, b88_x and lyp_c, which have no ζ-factor rule. lda_c_pz: 2·21, as PW92; p86_c and
+# dsd_pbep86 (through its p86_c term): 2·21·42; none for mpw91_x, b2plyp and mpw2plyp.
 const TIE_COUNT = Dict(
     ("lda_x", :restricted) => 0, ("lda_x", :polarized) => 0,
     ("lda_c_pw", :restricted) => 0, ("lda_c_pw", :polarized) => 42,
@@ -251,6 +301,12 @@ const TIE_COUNT = Dict(
     ("b88_x", :restricted) => 0, ("b88_x", :polarized) => 0,
     ("lyp_c", :restricted) => 0, ("lyp_c", :polarized) => 0,
     ("b3lyp", :restricted) => 0, ("b3lyp", :polarized) => 1764,
+    ("lda_c_pz", :restricted) => 0, ("lda_c_pz", :polarized) => 42,
+    ("p86_c", :restricted) => 0, ("p86_c", :polarized) => 1764,
+    ("mpw91_x", :restricted) => 0, ("mpw91_x", :polarized) => 0,
+    ("b2plyp", :restricted) => 0, ("b2plyp", :polarized) => 0,
+    ("dsd_pbep86", :restricted) => 0, ("dsd_pbep86", :polarized) => 1764,
+    ("mpw2plyp", :restricted) => 0, ("mpw2plyp", :polarized) => 0,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -266,7 +322,9 @@ const TIE_COUNT = Dict(
 # is checked in the main suite ("PW92 ζ-factor decided on the channels"). Libxc_jll's lyp_c builds
 # differ at u = 1e-9: five points are known differences only on aarch64 macOS and six only on
 # x86_64 Linux. Its count is measured per platform (`LYP_C_KNOWN`); a platform without a measured
-# count is a KeyError.
+# count is a KeyError. lda_c_pz 64 and p86_c 244 (u = 1e-12), dsd_pbep86 306 (62 at 1e-9, 244 at
+# 1e-12), b2plyp 902 (586 at u = 2.2e-16, 124 at 1e-9, 192 at 1e-12), none for mpw91_x and
+# mpw2plyp; PureXC is within 3.2e-13 of `spec_big` there.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -280,13 +338,21 @@ const KNOWN = Dict(
     ("b88_x", :restricted) => (0, 0.0), ("b88_x", :polarized) => (1748, 5.98e5),
     ("lyp_c", :restricted) => (0, 0.0), ("lyp_c", :polarized) => (LYP_C_KNOWN[(Sys.KERNEL, Sys.ARCH)], 6.858e15),
     ("b3lyp", :restricted) => (0, 0.0), ("b3lyp", :polarized) => (332, 7.219e-3),
+    ("lda_c_pz", :restricted) => (0, 0.0), ("lda_c_pz", :polarized) => (64, 1.481e-4),
+    ("p86_c", :restricted) => (0, 0.0), ("p86_c", :polarized) => (244, 1.481e-4),
+    ("mpw91_x", :restricted) => (0, 0.0), ("mpw91_x", :polarized) => (0, 0.0),
+    ("b2plyp", :restricted) => (0, 0.0), ("b2plyp", :polarized) => (902, 304.1),
+    ("dsd_pbep86", :restricted) => (0, 0.0), ("dsd_pbep86", :polarized) => (306, 1.859e-3),
+    ("mpw2plyp", :restricted) => (0, 0.0), ("mpw2plyp", :polarized) => (0, 0.0),
 )
 
-# Entries compared with `spec_big` instead of Libxc, per functional and spin case: (field, the
-# candidate components in Libxc's layout, the count over the above points that are not known
-# differences, measured). A candidate goes to `spec_big` at a point where its exact value
-# (`spec_big`) is below ROUTE_THETA times the largest exact |entry| of its field there; every other
-# entry of the point keeps the Libxc items.
+# Entries compared with `spec_big` instead of Libxc, per functional and spin case: a list of routed
+# populations, each (field, the candidate components in Libxc's layout, the count over the above
+# points that are not known differences, measured). A candidate goes to `spec_big` at a point where
+# its exact value (`spec_big`) is below ROUTE_THETA times the largest exact |entry| of its field
+# there, or where the functional's own rule routes it (`sample_routed`: mPW91's v2sigma2 at small
+# x_σ and its weak channels, also as a term of a composite); every other entry of the point keeps
+# the Libxc items.
 # B3LYP polarized v2rhosigma α-ββ (3) and β-αα (4): the exact entry is LYP's alone (B88 exchange is
 # spin-separable, so its cross entries are 0), and at low density LYP's is far below the field's
 # largest entry (3.1e-213 at a field of 1e21 at ((9.75e-11, 2.5e-12), …)); Libxc's gga_x_b88 leaves
@@ -294,16 +360,59 @@ const KNOWN = Dict(
 # Libxc's value. The selection of an entry uses its exact values only. ROUTE_THETA, bound (c), is
 # about 10 times that noise over FLOOR: on an entry above ROUTE_THETA times the largest the noise is
 # at most 6.1e-8 of its value.
+# The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids take every component of every field at
+# orders 0 to 2 as a candidate (`every_component`).
 const ROUTE_THETA = 1.0e-7
-const ROUTED = Dict(("b3lyp", :polarized) => (:v2rhosigma, (3, 4), 18249))
 
-# The components of field k of `names` at a point that go to `spec_big`, from its exact fields.
-function routed_components(name, spin, names, k, spec)
-    r = get(ROUTED, (name, spin), nothing)
-    (isnothing(r) || names[k] !== r[1]) && return Int[]
-    m = maximum(abs, spec[k])
-    return [i for i in r[2] if abs(spec[k][i]) < ROUTE_THETA * m]
+# The components of each field at orders 0 to 2 in Libxc's layout, per family and spin case.
+const FIELD_SIZES = Dict(
+    (:lda, :restricted) => (e = 1, vrho = 1, v2rho2 = 1),
+    (:lda, :polarized) => (e = 1, vrho = 2, v2rho2 = 3),
+    (:gga, :restricted) => (e = 1, vrho = 1, vsigma = 1, v2rho2 = 1, v2rhosigma = 1, v2sigma2 = 1),
+    (:gga, :polarized) => (e = 1, vrho = 2, vsigma = 3, v2rho2 = 3, v2rhosigma = 6, v2sigma2 = 6),
+)
+# One routed population per field of a family and spin case, every component a candidate, with
+# the measured count of each field in `counts` (a NamedTuple over the fields of FIELD_SIZES).
+function every_component(family, spin, counts::NamedTuple)
+    sizes = FIELD_SIZES[(family, spin)]
+    keys(counts) == keys(sizes) || throw(ArgumentError("libxc: counts of $(keys(counts)) for the fields $(keys(sizes))"))
+    return [(field = k, components = Tuple(1:sizes[k]), count = counts[k]) for k in keys(sizes)]
 end
+
+const ROUTED = Dict(
+    ("b3lyp", :polarized) => [(field = :v2rhosigma, components = (3, 4), count = 18249)],
+    ("lda_c_pz", :restricted) => every_component(:lda, :restricted, (e = 0, vrho = 0, v2rho2 = 0)),
+    ("lda_c_pz", :polarized) => every_component(:lda, :polarized, (e = 0, vrho = 0, v2rho2 = 244)),
+    ("p86_c", :restricted) => every_component(:gga, :restricted, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 0, v2rhosigma = 0, v2sigma2 = 0)),
+    ("p86_c", :polarized) => every_component(:gga, :polarized, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 800, v2rhosigma = 0, v2sigma2 = 0)),
+    ("mpw91_x", :restricted) => every_component(:gga, :restricted, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 0, v2rhosigma = 0, v2sigma2 = 0)),
+    ("mpw91_x", :polarized) => every_component(:gga, :polarized, (e = 0, vrho = 2490, vsigma = 30794, v2rho2 = 29194, v2rhosigma = 105476, v2sigma2 = 105476)),
+    ("b2plyp", :restricted) => every_component(:gga, :restricted, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 0, v2rhosigma = 0, v2sigma2 = 0)),
+    ("b2plyp", :polarized) => every_component(:gga, :polarized, (e = 0, vrho = 0, vsigma = 10396, v2rho2 = 440, v2rhosigma = 37616, v2sigma2 = 93356)),
+    ("dsd_pbep86", :restricted) => every_component(:gga, :restricted, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 0, v2rhosigma = 0, v2sigma2 = 0)),
+    ("dsd_pbep86", :polarized) => every_component(:gga, :polarized, (e = 0, vrho = 0, vsigma = 3566, v2rho2 = 636, v2rhosigma = 9193, v2sigma2 = 10704)),
+    ("mpw2plyp", :restricted) => every_component(:gga, :restricted, (e = 0, vrho = 0, vsigma = 0, v2rho2 = 0, v2rhosigma = 0, v2sigma2 = 0)),
+    ("mpw2plyp", :polarized) => every_component(:gga, :polarized, (e = 0, vrho = 1546, vsigma = 13616, v2rho2 = 4048, v2rhosigma = 43637, v2sigma2 = 99412)),
+)
+
+# The components of field k of `names` at the point p that go to `spec_big`, from its exact fields
+# `spec` and the functional f's own routing rule (`sample_routed`).
+function routed_components(name, spin, f, p, names, k, spec)
+    m = maximum(abs, spec[k])
+    out = Int[]
+    for r in get(ROUTED, (name, spin), ())
+        names[k] === r.field || continue
+        own = sample_routed(f, p, r.field)
+        append!(out, (i for i in r.components if abs(spec[k][i]) < ROUTE_THETA * m || i in own))
+    end
+    return sort!(unique!(out))
+end
+
+# The functionals whose outputs depend on a non-integer power of σ, alone or as a term of a sum (P86:
+# Φ ∝ √σ_tot; mPW91: the term x_σ^d, d = 3.72, a power σ^1.86): their Richardson steps in σ are on
+# the scale of σ itself (`richardson_order3`).
+sigma_own_scale(f) = f isa Union{PureXC.P86Correlation, PureXC.MPW91Exchange}
+sigma_own_scale(f::PureXC.XC) = any(t -> sigma_own_scale(t[2]), f.terms)
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4), and
 # the thresholds of those terms of a functional: the tie points are taken over them alone.
@@ -347,9 +456,10 @@ nvars(family, spin) = (spin === :restricted ? 1 : 2, family === :lda ? 0 : (spin
 # ---------------------------------------------------------------------------------------------
 
 # Libxc's outputs at orders 0 to 2 at the points `pts`, as the components of each field of
-# `xc_derivatives` at order 2, in its order: e = n·zk, then the rows of each derivative. A sum of
-# functionals adds the outputs of its terms, each times its weight in `weights` (1 by default).
-function libxc_fields(ids, family, spin, pts; weights = map(_ -> 1, ids))
+# `xc_derivatives` at order 2, in its order: e = n·zk, then the rows of each derivative. `refs` are
+# (weight, Libxc name) pairs (`references`); a sum adds the outputs of its terms in Float64, each
+# times its weight.
+function libxc_fields(refs, family, spin, pts)
     pol = spin === :polarized
     rho = pol ? reduce(vcat, [collect(p[1]) for p in pts]) : [p[1] for p in pts]
     kw = if family === :lda
@@ -360,7 +470,7 @@ function libxc_fields(ids, family, spin, pts; weights = map(_ -> 1, ids))
     names = family === :lda ? (:vrho, :v2rho2) : (:vrho, :vsigma, :v2rho2, :v2rhosigma, :v2sigma2)
     total = Dict{Symbol, Matrix{Float64}}()
     zk = zeros(length(pts))
-    for (id, w) in zip(ids, weights)
+    for (w, id) in refs
         r = Libxc.evaluate(Libxc.Functional(id; n_spin = pol ? 2 : 1); kw..., derivatives = 0:2)
         zk .+= w .* vec(r.zk)
         for n in names
@@ -409,11 +519,13 @@ end
 # their differences carry into the small entries: at ((388, 9.95), (3.07e10, 2.32e8, 1.76e6)),
 # gga_x_pbe's v2rhosigma_αββ, exactly 0, is −7.4e-24 beside −1.8e-7 in the same field, and its
 # difference in σββ adds 1.2e-27 (1.8% relative) to the v3rhosigma2 entry 6.9e-26 of pbe(), whose
-# field's largest entry is 1.8e-13. A field whose BigFloat values are all 0 must be exactly 0.
+# field's largest entry is 1.8e-13. A field whose BigFloat values are all 0 must be exactly 0. An
+# entry of `got` that is `nothing` (no difference formed, `richardson_order3`) is skipped.
 function richardson_relerr(got, want::Vector{BigFloat})
     m = maximum(abs, want)
     worst = 0.0
     for i in eachindex(want)
+        isnothing(got[i]) && continue
         g = big(got[i])
         isfinite(g) || return Inf
         d = abs(g - want[i])
@@ -520,15 +632,25 @@ end
 # the total density). At σ ≪ σ₁ a step of 1e-3·σ changes the outputs by less than their rounding,
 # and a step of 1e-3 of the larger of the two scales has a truncation error near 1e-3 where the
 # other is far smaller. For σαβ, h = 1e-3·max(|σαβ|, √(σ₁α·σ₁β)), at most
-# (σαβ + √σαα·√σββ)/4, so that σαβ − 2h stays within the bound.
+# (σαβ + √σαα·√σββ)/4, so that σαβ − 2h stays within the bound. A functional whose outputs depend on
+# a non-integer power of σ (`sigma_own_scale`) varies on the scale of σ itself, so with `sigma_own`
+# each σ input takes h = 1e-3·|σ| (σαβ: at most (σαβ + √σαα·√σββ)/4): its order-3 σ entries grow
+# without bound as σ → 0, and a step of the scale σ₁ ≫ σ has a truncation error of the order of the
+# entry.
 #
 # Of the inputs i of the component, the one whose order-2 component g has the smallest |g|/h_i is
 # taken, with g the BigFloat value at that point (`wants`, the BigFloat fields of each point to
 # order 2 or more): the differences of g over the steps are of size h_i·|∂_i g|, so |g|/h_i
 # measures the digits they lose to cancellation, for each i against the same ∂_i g. A large
 # order-2 component loses most of them: for example a v3sigma3 entry that only correlation
-# contributes to, taken from the exchange part of v2sigma2.
-function richardson_order3(ids, family, spin, pts, wants)
+# contributes to, taken from the exchange part of v2sigma2. Only inputs whose order-2 component the
+# functional's own rule does not route to `spec_big` at the point (`routed`, per point those
+# components of each field to order 2, `sample_routed`) are candidates: Libxc departs from the
+# formula there, so its differences do not estimate the entry. An order-3 component with no
+# candidate is `nothing` (its comparison with BigFloat is the order-3 item). An entry routed for
+# being below ROUTE_THETA of its field stays a candidate: `richardson_relerr` holds the order-3
+# entries its differences give to 1e-6·m where they are below it.
+function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sigma_own = false)
     nρ, nσ = nvars(family, spin)
     N = nρ + nσ
     lay2 = layout(nρ, nσ, 2)
@@ -549,6 +671,10 @@ function richardson_order3(ids, family, spin, pts, wants)
     sigma_t(n) = 16 * cbrt(3π^2 * n) * n^2 / π
     function step(x, i)
         i <= nρ && return 1.0e-3 * x[i]
+        if sigma_own
+            spin === :polarized && i == nρ + 2 && return min(1.0e-3 * abs(x[i]), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
+            return 1.0e-3 * x[i]
+        end
         spin === :restricted && return 1.0e-3 * max(x[i], min(_sigma_restricted(x[1], 1), sigma_t(x[1])))
         st = sigma_t(x[1] + x[2]) / 4
         s1a, s1b = min(_sigma_channel(x[1], 1), st), min(_sigma_channel(x[2], 1), st)
@@ -559,9 +685,9 @@ function richardson_order3(ids, family, spin, pts, wants)
     hs = [[step(x, i) for i in 1:N] for x in xs]
     direction(i) = i <= nρ ? 0 : (spin === :polarized && i == nρ + 2 ? -1 : 1)
     # Libxc order 2 at the points shifted by t·h_i in input i
-    shifted(i, t) = libxc_fields(ids, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt][i], i)) for (pt, x) in pairs(xs)])
+    shifted(i, t) = libxc_fields(refs, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt][i], i)) for (pt, x) in pairs(xs)])
     deriv = Vector{Any}(undef, N)
-    base = libxc_fields(ids, family, spin, pts)
+    base = libxc_fields(refs, family, spin, pts)
     for i in 1:N
         s = direction(i)
         if s == 0
@@ -588,7 +714,10 @@ function richardson_order3(ids, family, spin, pts, wants)
             map(αs) do α
                 below(i) = pos2[Base.setindex(α, α[i] - 1, i)]
                 cost(i) = iszero(hs[pt][i]) ? big(Inf) : abs(wants[pt][below(i)[1]][below(i)[2]]) / hs[pt][i]
-                i = argmin(cost, [i for i in 1:N if α[i] > 0])
+                ok(i) = isnothing(routed) || !(below(i)[2] in routed[pt][below(i)[1]])
+                cands = [i for i in 1:N if α[i] > 0 && ok(i)]
+                isempty(cands) && return nothing
+                i = argmin(cost, cands)
                 fi, ci = below(i)
                 deriv[i](pt, fi, ci)
             end
@@ -629,11 +758,14 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # eps/(1 − |ζ|) = 2.2e-4 at 1 − |ζ| = 1e-12), and 2.0e4 for pbe_c at v3sigma3 at
 # ((3.15e-7, 631), (2.8e-14, 0.071, 1.8e11)), where a step of 1e-3 to 1e-1 of σαα changes
 # v2sigma2 (8e-26) by far less than its rounding, so the differences are its rounding alone.
-function compare_float64(name, ids, f, fb, sb, spin, above, names, known, near)
+function compare_float64(name, refs, f, fb, sb, spin, above, names, known, near)
     fam = family(f)
-    lx = libxc_fields(ids, fam, spin, above)
+    lx = libxc_fields(refs, fam, spin, above)
     wants = [bigfields(fb, 3, p) for p in above]
-    rich = richardson_order3(ids, fam, spin, above, wants)
+    specs = [bigfields(sb, 2, p) for p in above]
+    routes = [[routed_components(name, spin, f, p, names, k, specs[i]) for k in eachindex(specs[i])] for (i, p) in pairs(above)]
+    own = [[sample_routed(f, p, names[k]) for k in eachindex(specs[i])] for (i, p) in pairs(above)]
+    rich = richardson_order3(refs, fam, spin, above, wants; routed = own, sigma_own = sigma_own_scale(f))
     for (i, p) in pairs(above)
         jl2 = fields_at(f, 2, p)
         jl3 = fields_at(f, 3, p)
@@ -643,25 +775,29 @@ function compare_float64(name, ids, f, fb, sb, spin, above, names, known, near)
             continue
         end
         length(jl2) == length(lx[i]) || error("$name $spin: $(length(jl2)) fields at order 2, Libxc gives $(length(lx[i]))")
-        spec = bigfields(sb, 2, p)
-        routed = [routed_components(name, spin, names, k, spec) for k in eachindex(jl2)]
+        spec, routed = specs[i], routes[i]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(jl2)]
         if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
             push!(known, p)
-            record_known!(name, spin, p, jl2, lx[i], spec, names)
+            record_known!(name, spin, f, p, jl2, lx[i], spec, names)
             continue
         end
         for k in eachindex(jl2)
             length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
-            # The routed entries are below 1e-7 of the field's largest entry, so the largest entry
-            # of the kept ones, the m of the zero rule, is that of the field.
+            # The m of the zero rule is the largest exact entry of the kept ones: that of the field
+            # where only entries below ROUTE_THETA of it are routed, and no larger where a
+            # functional's own rule routes a larger one.
             g, l, w = jl2[k][kept[k]], lx[i][k][kept[k]], want[k][kept[k]]
-            record!(result(name, spin, :libxc), libxc_ratio(g, l, w), p, names[k])
-            record!(result(name, spin, :conditioning), conditioning_ratio(g, l, w), p, names[k])
-            record!(result(name, spin, :libxc_vs_big), field_relerr(l, w), p, names[k])
+            if !isempty(w)
+                record!(result(name, spin, :libxc), libxc_ratio(g, l, w), p, names[k])
+                record!(result(name, spin, :conditioning), conditioning_ratio(g, l, w), p, names[k])
+                record!(result(name, spin, :libxc_vs_big), field_relerr(l, w), p, names[k])
+            end
             record!(result(name, spin, :jl_vs_big), field_relerr(jl2[k], want[k]), p, names[k])
             for c in routed[k]
                 record!(result(name, spin, :routed_count), 1.0 + result(name, spin, :routed_count).value, p, names[k])
+                item = Symbol(:routed_count_, names[k])
+                record!(result(name, spin, item), 1.0 + result(name, spin, item).value, p, names[k])
                 record!(result(name, spin, :routed_jl), field_relerr([jl2[k][c]], [spec[k][c]]), p, names[k])
                 record!(result(name, spin, :routed_libxc), field_relerr([lx[i][k][c]], [spec[k][c]]), p, names[k])
             end
@@ -670,6 +806,8 @@ function compare_float64(name, ids, f, fb, sb, spin, above, names, known, near)
         for k in (n2 + 1):length(jl3)
             record!(result(name, spin, :order3), field_relerr(jl3[k], want[k]), p, names[k])
             record!(result(name, spin, p in near ? :richardson_near : :richardson), richardson_relerr(rich[i][k - n2], want[k]), p, names[k])
+            skipped = count(isnothing, rich[i][k - n2])
+            skipped > 0 && record!(result(name, spin, :richardson_routed), skipped + result(name, spin, :richardson_routed).value, p, names[k])
         end
     end
     for p in subgrid(above)
@@ -684,9 +822,9 @@ end
 
 # A known difference: Libxc's error against `spec_big` over the entries not routed to it
 # (`routed_components`) and PureXC's over every entry, per field at orders 0 to 2 by the zero rule.
-function record_known!(name, spin, p, jl2, lx, spec, names)
+function record_known!(name, spin, f, p, jl2, lx, spec, names)
     for k in eachindex(jl2)
-        kept = setdiff(eachindex(spec[k]), routed_components(name, spin, names, k, spec))
+        kept = setdiff(eachindex(spec[k]), routed_components(name, spin, f, p, names, k, spec))
         record!(result(name, spin, :known_libxc), field_relerr(lx[k][kept], spec[k][kept]), p, names[k])
         record!(result(name, spin, :known_jl), field_relerr(jl2[k], spec[k]), p, names[k])
     end
@@ -694,30 +832,34 @@ function record_known!(name, spin, p, jl2, lx, spec, names)
 end
 
 # The points where Libxc and PureXC decide the ζ-factor rule differently, all known differences.
-function compare_straddles(name, ids, f, sb, spin, pop, names, known)
+function compare_straddles(name, refs, f, sb, spin, pop, names, known)
     isempty(pop) && return
-    lx = libxc_fields(ids, family(f), spin, pop)
+    lx = libxc_fields(refs, family(f), spin, pop)
     for (i, p) in pairs(pop)
         jl2 = fields_at(f, 2, p)
         isnothing(jl2) && continue
         push!(known, p)
-        record_known!(name, spin, p, jl2, lx[i], bigfields(sb, 2, p), names)
+        record_known!(name, spin, f, p, jl2, lx[i], bigfields(sb, 2, p), names)
     end
     return
 end
 
-# The tie points: PureXC against `spec_big` (gated, (a) FLOOR) and against Libxc (printed), per
-# field at orders 0 to 2 by the zero rule.
-function compare_ties(name, ids, f, sb, spin, pop, names)
+# The tie points (`item` :tie) and the points of the ε_ζ band (:band): PureXC against `spec_big`
+# (gated, (a) FLOOR) and against Libxc (printed), per field at orders 0 to 2 by the zero rule.
+function compare_bigfloat(name, refs, f, sb, spin, pop, names, item)
     isempty(pop) && return
-    lx = libxc_fields(ids, family(f), spin, pop)
+    lx = libxc_fields(refs, family(f), spin, pop)
     for (i, p) in pairs(pop)
         got = fields_at(f, 2, p)
-        isnothing(got) && continue
+        if isnothing(got)
+            r = Symbol(item, :_rejected)
+            record!(result(name, spin, r), 1.0 + result(name, spin, r).value, p, :none)
+            continue
+        end
         spec = bigfields(sb, 2, p)
         for k in eachindex(got)
-            record!(result(name, spin, :tie_jl), field_relerr(got[k], spec[k]), p, names[k])
-            record!(result(name, spin, :tie_libxc), field_relerr(got[k], lx[i][k]), p, names[k])
+            record!(result(name, spin, Symbol(item, :_jl)), field_relerr(got[k], spec[k]), p, names[k])
+            record!(result(name, spin, Symbol(item, :_libxc)), field_relerr(got[k], lx[i][k]), p, names[k])
         end
     end
     return
@@ -725,9 +867,9 @@ end
 
 # Below points: the largest relative difference of the outputs at orders 0 to 2
 # from Libxc and from BigFloat, per the zero rule. Printed, not gated.
-function compare_ungated(name, ids, f, fb, spin, pop, item, names)
+function compare_ungated(name, refs, f, fb, spin, pop, item, names)
     isempty(pop) && return
-    lx = libxc_fields(ids, family(f), spin, pop)
+    lx = libxc_fields(refs, family(f), spin, pop)
     for (i, p) in pairs(pop)
         got = fields_at(f, 2, p)
         isnothing(got) && continue
@@ -850,9 +992,14 @@ end
 const COUNTS = Dict{Tuple{String, Symbol}, NamedTuple}()
 const KNOWN_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const TIES = Dict{Tuple{String, Symbol}, Vector{Any}}()
+const BANDS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 
-for (name, build, ids) in RUN_FUNCTIONALS, spin in SPINS
+# The populations of a row: the tie points; the above points in the ε_ζ band of a PZ81 or P86 term
+# (`in_zeta_band`), compared with `spec_big` as the ties are; the straddles; the other above points;
+# and the below points.
+for (name, build, ref) in RUN_FUNCTIONALS, spin in SPINS
     f64, f32 = build(Float64), build(Float32)
+    refs = references(f64, ref)
     fb = exact_big(f64)
     sb = build(BigFloat)
     t64, z64 = thresholds_of(f64), zeta_thresholds(f64)
@@ -862,28 +1009,28 @@ for (name, build, ids) in RUN_FUNCTIONALS, spin in SPINS
     append!(pts, near_pts)
     ties = filter(p -> zeta_tie(p, z64), pts)
     rest = filter(p -> !zeta_tie(p, z64), pts)
+    band = filter(p -> is_above(p, t64) && in_zeta_band(f64, p), rest)
+    rest = filter(p -> !(is_above(p, t64) && in_zeta_band(f64, p)), rest)
     straddles = filter(p -> libxc_straddles(p, z64) && is_above(p, t64), rest)
     above = filter(p -> is_above(p, t64) && !libxc_straddles(p, z64), rest)
     below = filter(p -> !is_above(p, t64), rest)
     known = Any[]
     names = collect(keys(xc_derivatives(f64, Val(4), first(above)...)))
     t = @elapsed begin
-        compare_float64(name, ids, f64, fb, sb, spin, above, names, known, near)
-        compare_straddles(name, ids, f64, sb, spin, straddles, names, known)
-        compare_ungated(name, ids, f64, fb, spin, below, :below, names)
-        compare_ties(name, ids, f64, sb, spin, ties, names)
+        compare_float64(name, refs, f64, fb, sb, spin, above, names, known, near)
+        compare_straddles(name, refs, f64, sb, spin, straddles, names, known)
+        compare_ungated(name, refs, f64, fb, spin, below, :below, names)
+        compare_bigfloat(name, refs, f64, sb, spin, ties, names, :tie)
+        compare_bigfloat(name, refs, f64, sb, spin, band, names, :band)
         above32 = compare_float32(name, f64, f32, fb, spin, pts, names)
     end
     KNOWN_POINTS[(name, spin)] = known
     TIES[(name, spin)] = ties
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), ties = length(ties), above32)
-    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d ties %5d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(ties), above32, t)
+    BANDS[(name, spin)] = band
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), ties = length(ties), band = length(band), above32)
+    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d ties %5d band %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(ties), length(band), above32, t)
     flush(stdout)
 end
-
-# The weights of the Libxc terms of a sample row: the XC's in Float64, or 1 for a single functional.
-sample_weights(f::PureXC.XC) = map(t -> Float64(t[1]), f.terms)
-sample_weights(f::PureXC.AbstractFunctional) = (1.0,)
 
 # A sample row: on every SAMPLE_STRIDE-th above point outside the ε_ζ band and the ties, item (A) at
 # orders 0 to 2 against the sum of Libxc's components weighted by the XC's Float64 weights (1 for a
@@ -893,9 +1040,8 @@ sample_weights(f::PureXC.AbstractFunctional) = (1.0,)
 # entries exceeds FLOOR a known difference, compared with `spec_big` over every entry. The points in
 # the ε_ζ band and the tie points are compared with `spec_big` over every entry. Every comparison
 # with `spec_big` is (a) FLOOR.
-function compare_sample(name, f, sb, ids, spin, pts, names, known)
-    ws = sample_weights(f)
-    lx = libxc_fields(ids, family(f), spin, pts; weights = ws)
+function compare_sample(name, f, sb, refs, spin, pts, names, known)
+    lx = libxc_fields(refs, family(f), spin, pts)
     for (i, p) in pairs(pts)
         jl2 = fields_at(f, 2, p)
         if isnothing(jl2)
@@ -931,19 +1077,23 @@ function compare_sample(name, f, sb, ids, spin, pts, names, known)
     return
 end
 
-for (name, build, ids) in RUN_SAMPLES, spin in SPINS
+# A sample row records its results under `sample_key(name)`, apart from the full row of the same
+# functional.
+sample_key(name) = name * " (sample)"
+for (name, build, ref) in RUN_SAMPLES, spin in SPINS
     f = build(Float64)
+    key = sample_key(name)
     pts = grid_points(family(f), spin)
     spin === :polarized && append!(pts, near_polarized_points(family(f)))
     above = filter(p -> is_above(p, thresholds_of(f)), pts)
     sample = above[1:SAMPLE_STRIDE:end]
     known = Any[]
     names = collect(keys(xc_derivatives(f, Val(2), first(sample)...)))
-    t = @elapsed compare_sample(name, f, build(BigFloat), ids, spin, sample, names, known)
-    KNOWN_POINTS[(name, spin)] = known
-    routed = haskey(RESULTS, (name, spin, :routed_count)) ? Int(RESULTS[(name, spin, :routed_count)].value) : 0
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), sample = length(sample), known = length(known), routed)
-    @printf("%-13s %-10s grid %6d above %6d sample %6d known %4d routed %6d  %.1f s\n", name, spin, length(pts), length(above), length(sample), length(known), routed, t)
+    t = @elapsed compare_sample(key, f, build(BigFloat), references(f, ref), spin, sample, names, known)
+    KNOWN_POINTS[(key, spin)] = known
+    routed = haskey(RESULTS, (key, spin, :routed_count)) ? Int(RESULTS[(key, spin, :routed_count)].value) : 0
+    COUNTS[(key, spin)] = (; grid = length(pts), above = length(above), sample = length(sample), known = length(known), routed)
+    @printf("%-22s %-10s grid %6d above %6d sample %6d known %4d routed %6d  %.1f s\n", key, spin, length(pts), length(above), length(sample), length(known), routed, t)
     flush(stdout)
 end
 
@@ -957,6 +1107,11 @@ for ((name, spin), pts) in sort(collect(KNOWN_POINTS); by = first)
     lxe = haskey(RESULTS, (name, spin, :known_libxc)) ? RESULTS[(name, spin, :known_libxc)].value : 0.0
     jle = haskey(RESULTS, (name, spin, :known_jl)) ? RESULTS[(name, spin, :known_jl)].value : 0.0
     @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts), ", "))
+end
+println("\nRouted entries (count per field)")
+for key in sort(collect(keys(RESULTS)); by = k -> (k[1], string(k[2]), string(k[3])))
+    startswith(string(key[3]), "routed_count_") || continue
+    @printf("%-13s %-10s %-12s %d\n", key[1], key[2], string(key[3])[14:end], Int(RESULTS[key].value))
 end
 println("\nTie points (u within a few roundings of ε_ζ): count")
 for ((name, spin), pts) in sort(collect(TIES); by = first)
@@ -979,16 +1134,24 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             @test all(p -> abs(1 - abs((big(p[1][1]) - big(p[1][2])) / (big(p[1][1]) + big(p[1][2])))) < 4 * big(eps(1.0)), ties)
             # The tie points against spec_big, (a) FLOOR.
             @test v(:tie_jl) <= FLOOR
+            # The points of the ε_ζ band: their count, measured (`BAND_COUNT`); none a caller error;
+            # PureXC against spec_big, (a) FLOOR.
+            @test length(BANDS[(name, spin)]) == get(BAND_COUNT, (name, spin), 0)
+            @test v(:band_rejected) == 0
+            @test v(:band_jl) <= FLOOR
             # Known differences: their count and Libxc's largest error, measured (`KNOWN`); PureXC
             # against spec_big within FLOOR, (a).
             n, e = KNOWN[(name, spin)]
             @test length(KNOWN_POINTS[(name, spin)]) == n
             @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
             @test v(:known_jl) <= FLOOR
-            # Entries routed to spec_big: their count, measured (`ROUTED`); PureXC against spec_big
-            # within FLOOR, (a).
-            r = get(ROUTED, (name, spin), nothing)
-            @test v(:routed_count) == (isnothing(r) ? 0 : r[3])
+            # Entries routed to spec_big: their count per routed population and in all, measured
+            # (`ROUTED`); PureXC against spec_big within FLOOR, (a).
+            pops = get(ROUTED, (name, spin), ())
+            for r in pops
+                @test v(Symbol(:routed_count_, r.field)) == r.count
+            end
+            @test v(:routed_count) == sum(r -> r.count, pops; init = 0)
             @test v(:routed_jl) <= FLOOR
             # Float64, orders 0 to 2: (A) against Libxc, (B) against BigFloat.
             @test v(:libxc) <= 1
@@ -1010,11 +1173,11 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
     # FLOOR.
     for (name, _, _) in RUN_SAMPLES, spin in SPINS
         @testset "$name $spin (sample)" begin
-            v(item) = value(name, spin, item)
+            v(item) = value(sample_key(name), spin, item)
             n, e, r = SAMPLE_KNOWN[(Sys.KERNEL, Sys.ARCH)][(name, spin)]
             @test v(:rejected) == 0
             @test v(:libxc) <= 1
-            @test length(KNOWN_POINTS[(name, spin)]) == n
+            @test length(KNOWN_POINTS[(sample_key(name), spin)]) == n
             @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
             @test v(:known_jl) <= FLOOR
             @test v(:routed_count) == r
