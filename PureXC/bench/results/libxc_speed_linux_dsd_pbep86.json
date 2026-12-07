@@ -1,0 +1,2969 @@
+{
+  "schema": "purexc-libxc-speed-v2",
+  "population": "grid",
+  "hardware": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "os": "Linux",
+  "julia_version": "1.13.4",
+  "purexc_commit": "b7c28eb60101",
+  "purexc_version": "0.1.0",
+  "puretaylor_version": "0.2.0",
+  "libxc_jl_version": "0.3.27",
+  "libxc_jll_version": "7.0.0+2",
+  "rustxc": "shared library called through Libxc's public C functions",
+  "gate_run": true,
+  "rounds_requested": 9,
+  "rounds_kept": 9,
+  "complete": true,
+  "self_checks": "passed before the rounds: rustxc's outputs at three points of lda_x, pbe_x and pbe_c within 1.0e-6 of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports lda_c_1d_csc not available; the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on 100000 points of three cells the validation pass and the point loop add up to the full call within 15.0%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
+  "rustxc_commit": "03d7ff0",
+  "chairmarks_version": "1.3.1",
+  "threads": 1,
+  "omp_num_threads": 1,
+  "points": 1000000,
+  "seed": 20261121,
+  "samples_per_cell": 3,
+  "warmup_evaluations": 2,
+  "speedup": "reference time / PureXC time per round; above 1 means PureXC is faster",
+  "gate": "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least 2.0 against Libxc and at least 1.05 against rustxc; the rustxc goal of 2.0 is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points",
+  "composites": "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
+  "order": "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
+  "max_load": 4.0,
+  "calibration": "seconds of a fixed scalar loop before and after each cell; rounds are discarded when two children's medians differ by more than 1.0% or one child varies by more than 3.0%",
+  "populations": {
+    "dsd_pbep86 polarized": [
+      44016,
+      22854,
+      21484
+    ],
+    "dsd_pbep86 restricted": [
+      5502,
+      5371,
+      5371
+    ]
+  },
+  "populations_columns": [
+    "grid points",
+    "above (Float64 cells)",
+    "above in Float32 too (Float32 cells)"
+  ],
+  "swap_first_start_mb": 1.40625,
+  "swap_last_end_mb": 1.34375,
+  "rounds": [
+    {
+      "round": 1,
+      "order": "PureXC,Libxc,rustxc",
+      "load_at_start": 1.02,
+      "swap_before_mb": 1.40625,
+      "swap_after_mb": 1.40625,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020626,
+            0.002020073
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002020506,
+            0.002020604
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002019822,
+            0.002020301
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020283,
+            0.002018718
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.00202075,
+            0.002018694
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020228,
+            0.002020487
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020386,
+            0.002019564
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020022,
+            0.002019821
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020215,
+            0.002019552
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002019639,
+            0.002019828
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020243,
+            0.002018177
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020027,
+            0.002020267
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020669,
+            0.002020418
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002019708,
+            0.002019628
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002021267,
+            0.002020425
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020113,
+            0.002020264
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002019481,
+            0.002020531
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020281,
+            0.00202058
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020253,
+            0.00201867
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002016953,
+            0.002020461
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002019739,
+            0.00201998
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002019928,
+            0.002020949
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002019748,
+            0.002019968
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020275,
+            0.002020235
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020321,
+            0.002015921
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002018995,
+            0.002020956
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002018295,
+            0.002019365
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020714,
+            0.002021203
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020101,
+            0.002021264
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002021526,
+            0.002017626
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020777,
+            0.002020675
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002021548,
+            0.002020474
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020574,
+            0.002019962
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020012,
+            0.002020933
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.00202109,
+            0.002021133
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002021137,
+            0.002020288
+          ]
+        }
+      }
+    },
+    {
+      "round": 2,
+      "order": "rustxc,PureXC,Libxc",
+      "load_at_start": 1.14,
+      "swap_before_mb": 1.40625,
+      "swap_after_mb": 1.546875,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002007949,
+            0.00200824
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010655,
+            0.002007349
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010053,
+            0.002011525
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002006787,
+            0.002010545
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002007497,
+            0.002008229
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002009693,
+            0.00200793
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002011046,
+            0.002010716
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002009304,
+            0.002011709
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010336,
+            0.002010827
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002011739,
+            0.002010857
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.00200728,
+            0.00200784
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002011077,
+            0.002012169
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002008245,
+            0.002013785
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002018104,
+            0.002016982
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002013985,
+            0.002010288
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002007765,
+            0.002017593
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002013645,
+            0.002012392
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002021801,
+            0.002021771
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002017164,
+            0.002016693
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002011985,
+            0.002009831
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002018787,
+            0.002017515
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020881,
+            0.002011844
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002022734,
+            0.002018536
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002015581,
+            0.00202002
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002022078,
+            0.002020836
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002019801,
+            0.002021431
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002022228,
+            0.002016706
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.00202093,
+            0.002020227
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020346,
+            0.002017978
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020014,
+            0.002019805
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020613,
+            0.002021494
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002019789,
+            0.002020633
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020723,
+            0.002020361
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002021133,
+            0.00202006
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020178,
+            0.002019532
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020197,
+            0.002020743
+          ]
+        }
+      }
+    },
+    {
+      "round": 3,
+      "order": "Libxc,rustxc,PureXC",
+      "load_at_start": 3.06,
+      "swap_before_mb": 1.546875,
+      "swap_after_mb": 1.375,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002012282,
+            0.00201066
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002009779,
+            0.00201085
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.00201078,
+            0.002011611
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002007394,
+            0.002011993
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002011611,
+            0.002010819
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002012593,
+            0.002011201
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002006693,
+            0.002007045
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002010612,
+            0.002009479
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.00200976,
+            0.002006954
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002008899,
+            0.002011102
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002007826,
+            0.002017624
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002005592,
+            0.002008938
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010542,
+            0.002010272
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010894,
+            0.002010442
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010161,
+            0.002010502
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002010703,
+            0.002011624
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002010552,
+            0.002009791
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002011784,
+            0.002011033
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002010493,
+            0.002010363
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002010783,
+            0.002010573
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010893,
+            0.002010793
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002010382,
+            0.002010072
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002010663,
+            0.002011314
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002009942,
+            0.002010322
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010797,
+            0.002010958
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002006446,
+            0.002010062
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002009755,
+            0.002010276
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.0020085,
+            0.002010032
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002011076,
+            0.002010233
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002009068,
+            0.002010157
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002008823,
+            0.002008372
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.00201185,
+            0.002009836
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010315,
+            0.002010966
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002010287,
+            0.002008083
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002010235,
+            0.002010063
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002010547,
+            0.002010466
+          ]
+        }
+      }
+    },
+    {
+      "round": 4,
+      "order": "PureXC,Libxc,rustxc",
+      "load_at_start": 1.14,
+      "swap_before_mb": 1.375,
+      "swap_after_mb": 1.375,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002011583,
+            0.002011292
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002011573,
+            0.002011993
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002011503,
+            0.002012253
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002010852,
+            0.002011202
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002011853,
+            0.002012064
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002010391,
+            0.002011332
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002012384,
+            0.002012123
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002012224,
+            0.002011272
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002012504,
+            0.002011593
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002011533,
+            0.002012013
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002011723,
+            0.002011262
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002011723,
+            0.002011874
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010231,
+            0.002010512
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010321,
+            0.002010722
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010271,
+            0.002010261
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002010852,
+            0.002010562
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.00200999,
+            0.002011062
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002010762,
+            0.002010642
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002011374,
+            0.002010782
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002010081,
+            0.002010301
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010612,
+            0.002010321
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002010121,
+            0.002010492
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002010882,
+            0.002010061
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002011122,
+            0.002011543
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010658,
+            0.002010728
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010419,
+            0.002009858
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010107,
+            0.002010047
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002010189,
+            0.002011651
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002011068,
+            0.002012441
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002010439,
+            0.002009006
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002011711,
+            0.002012073
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002011792,
+            0.002012204
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010289,
+            0.002009578
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002011732,
+            0.002011742
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.00201065,
+            0.00201077
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002011462,
+            0.00201049
+          ]
+        }
+      }
+    },
+    {
+      "round": 5,
+      "order": "rustxc,PureXC,Libxc",
+      "load_at_start": 1.28,
+      "swap_before_mb": 1.375,
+      "swap_after_mb": 1.3671875,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020415,
+            0.002016837
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002016577,
+            0.002013371
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002021296,
+            0.002015865
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002016897,
+            0.002011818
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020154,
+            0.002020444
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020104,
+            0.002019953
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.00201281,
+            0.002012069
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002014343,
+            0.002012109
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020704,
+            0.002011417
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002016938,
+            0.00201288
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002013792,
+            0.002014773
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002013952,
+            0.002017279
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002012409,
+            0.00201257
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010746,
+            0.002011537
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010426,
+            0.002009984
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002011087,
+            0.002011607
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002010315,
+            0.002011167
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002012499,
+            0.002011728
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002011087,
+            0.002011167
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002011268,
+            0.002010456
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010646,
+            0.002012329
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002010585,
+            0.002012139
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002010946,
+            0.002012168
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002010967,
+            0.002010375
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010646,
+            0.002010165
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002010507,
+            0.002008683
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002010275,
+            0.002011217
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002010127,
+            0.002011088
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002011247,
+            0.002011096
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002011318,
+            0.002010365
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002010697,
+            0.002010728
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002011389,
+            0.002011118
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002010317,
+            0.002011579
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002010828,
+            0.002010267
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002011288,
+            0.002011769
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002010377,
+            0.002010668
+          ]
+        }
+      }
+    },
+    {
+      "round": 6,
+      "order": "Libxc,rustxc,PureXC",
+      "load_at_start": 1.24,
+      "swap_before_mb": 1.3671875,
+      "swap_after_mb": 1.3671875,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002021006,
+            0.002020434
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002021906,
+            0.002020243
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002021025,
+            0.002020875
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020584,
+            0.002021005
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002019913,
+            0.002019403
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020524,
+            0.002020945
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002019683,
+            0.002019662
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002019983,
+            0.002020244
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002017639,
+            0.002020244
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020424,
+            0.002019482
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020464,
+            0.002020834
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002019983,
+            0.002020063
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020294,
+            0.002019873
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002019853,
+            0.002017098
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002019742,
+            0.002019573
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002019512,
+            0.002019993
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002019132,
+            0.002018741
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020384,
+            0.002020915
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002021436,
+            0.002016797
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.00201297,
+            0.002013081
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002017078,
+            0.002015686
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002012189,
+            0.002011057
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002017408,
+            0.002016407
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002015615,
+            0.002015495
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002010896,
+            0.002010055
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002015324,
+            0.002020695
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002009384,
+            0.002010316
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020655,
+            0.002012119
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002009755,
+            0.002010796
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002010846,
+            0.002011608
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020184,
+            0.002020154
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002016617,
+            0.002021166
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002016377,
+            0.002019693
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020003,
+            0.002020855
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002013031,
+            0.002014393
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020384,
+            0.002020665
+          ]
+        }
+      }
+    },
+    {
+      "round": 7,
+      "order": "PureXC,Libxc,rustxc",
+      "load_at_start": 1.41,
+      "swap_before_mb": 1.3671875,
+      "swap_after_mb": 1.36328125,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020745,
+            0.002020004
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002020805,
+            0.002021156
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020063,
+            0.002020945
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020705,
+            0.002019843
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002021667,
+            0.002021707
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020224,
+            0.002020474
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020985,
+            0.002021116
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020804,
+            0.002019122
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002021997,
+            0.002021165
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020634,
+            0.002021396
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020334,
+            0.002019823
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002021847,
+            0.002020144
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002018911,
+            0.002018721
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002018771,
+            0.002019342
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002019943,
+            0.002020394
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002019783,
+            0.002019663
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002016997,
+            0.002019592
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020133,
+            0.002017479
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020224,
+            0.002020233
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002019963,
+            0.002020064
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020184,
+            0.002020434
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002018801,
+            0.002020113
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002019783,
+            0.002019572
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002019152,
+            0.002019532
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002013451,
+            0.002018301
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002020334,
+            0.002020554
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020574,
+            0.002020214
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020464,
+            0.002020093
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002014674,
+            0.002021025
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020655,
+            0.002021226
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020704,
+            0.002020464
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002021957,
+            0.002021015
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002019282,
+            0.002020434
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020585,
+            0.002021736
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002019583,
+            0.002020755
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020414,
+            0.002020334
+          ]
+        }
+      }
+    },
+    {
+      "round": 8,
+      "order": "rustxc,PureXC,Libxc",
+      "load_at_start": 1.17,
+      "swap_before_mb": 1.36328125,
+      "swap_after_mb": 1.3515625,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020697,
+            0.002020516
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002019958,
+            0.002019918
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020115,
+            0.002020444
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020319,
+            0.002020579
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020084,
+            0.002020423
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020017,
+            0.002020868
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020583,
+            0.002020973
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020946,
+            0.002020535
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002020142,
+            0.002020903
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020454,
+            0.002020344
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020121,
+            0.002020752
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002021305,
+            0.002020954
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020863,
+            0.002021245
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002015336,
+            0.002019534
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020271,
+            0.002020061
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020865,
+            0.002019712
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020511,
+            0.00202023
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.0020187,
+            0.002020273
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002019548,
+            0.002019228
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002018848,
+            0.00201937
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002019857,
+            0.002019958
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.00202002,
+            0.002019519
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002020187,
+            0.002019497
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002019087,
+            0.00202031
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002017008,
+            0.002016543
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002020254,
+            0.002021613
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020098,
+            0.002020336
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020998,
+            0.002017767
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020424,
+            0.00201655
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020455,
+            0.002019715
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002020023,
+            0.002018862
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020013,
+            0.002020104
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002018932,
+            0.002020573
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020254,
+            0.002019883
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002018062,
+            0.002020103
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002019172,
+            0.002020103
+          ]
+        }
+      }
+    },
+    {
+      "round": 9,
+      "order": "Libxc,rustxc,PureXC",
+      "load_at_start": 1.08,
+      "swap_before_mb": 1.3515625,
+      "swap_after_mb": 1.34375,
+      "calibration_s": {
+        "libxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002020892,
+            0.002020451
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002017248,
+            0.002020324
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002020241,
+            0.002020801
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002020403,
+            0.002020293
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.00202085,
+            0.0020209
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002020773,
+            0.00201998
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002019576,
+            0.002019996
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020379,
+            0.002019767
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002019635,
+            0.002020086
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020609,
+            0.002019817
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002019975,
+            0.002021067
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002021099,
+            0.002019535
+          ]
+        },
+        "purexc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.002019673,
+            0.002020145
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002019645,
+            0.002019765
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002021117,
+            0.002020245
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002019504,
+            0.002019524
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002021537,
+            0.002020545
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002019393,
+            0.002019774
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002019955,
+            0.002020106
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002020838,
+            0.002020366
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002019685,
+            0.002019755
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002019094,
+            0.002020046
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.002019996,
+            0.002020607
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002019535,
+            0.002020827
+          ]
+        },
+        "rustxc": {
+          "dsd_pbep86 polarized k=0 Float32": [
+            0.00202,
+            0.002019578
+          ],
+          "dsd_pbep86 polarized k=0 Float64": [
+            0.002018469,
+            0.002016966
+          ],
+          "dsd_pbep86 polarized k=1 Float32": [
+            0.002019999,
+            0.00202047
+          ],
+          "dsd_pbep86 polarized k=1 Float64": [
+            0.002019389,
+            0.002021201
+          ],
+          "dsd_pbep86 polarized k=2 Float32": [
+            0.002020225,
+            0.002019306
+          ],
+          "dsd_pbep86 polarized k=2 Float64": [
+            0.002019522,
+            0.00201984
+          ],
+          "dsd_pbep86 restricted k=0 Float32": [
+            0.002016432,
+            0.002020158
+          ],
+          "dsd_pbep86 restricted k=0 Float64": [
+            0.002019895,
+            0.002019924
+          ],
+          "dsd_pbep86 restricted k=1 Float32": [
+            0.002016711,
+            0.002016631
+          ],
+          "dsd_pbep86 restricted k=1 Float64": [
+            0.002020535,
+            0.002019713
+          ],
+          "dsd_pbep86 restricted k=2 Float32": [
+            0.00201706,
+            0.00201823
+          ],
+          "dsd_pbep86 restricted k=2 Float64": [
+            0.002020022,
+            0.002016692
+          ]
+        }
+      }
+    }
+  ],
+  "discarded_rounds": [],
+  "cells": [
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.015675422,
+        0.015615823000000001,
+        0.015622857,
+        0.015627620000000002,
+        0.015609899000000002,
+        0.015613446000000001,
+        0.015613867000000002,
+        0.015625736,
+        0.015559713000000001
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            9.21694274004234,
+            9.342412436411452,
+            9.22927086895822,
+            9.135021903527216,
+            9.334532401522905,
+            9.177267593585682,
+            9.203663000331693,
+            9.174562913388527,
+            9.223311445397483
+          ],
+          "median": 9.21694274004234,
+          "min": 9.135021903527216,
+          "max": 9.342412436411452,
+          "seconds": [
+            0.144479467,
+            0.145889459,
+            0.144187579,
+            0.14275865100000001,
+            0.145711108,
+            0.143288772,
+            0.14370477,
+            0.143359298,
+            0.14351207900000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            26.83732827097095,
+            27.036548377885687,
+            26.93386901000246,
+            26.75175388190908,
+            26.761726517256772,
+            26.91233184525697,
+            26.943281507393394,
+            26.851927870789574,
+            26.934762614194746
+          ],
+          "median": 26.91233184525697,
+          "min": 26.75175388190908,
+          "max": 27.036548377885687,
+          "seconds": [
+            0.42068644600000005,
+            0.42219795400000004,
+            0.420783984,
+            0.41806624400000003,
+            0.41774784800000003,
+            0.42019424000000005,
+            0.420688814,
+            0.419581136,
+            0.419097176
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.028424653,
+        0.028348442,
+        0.028016055,
+        0.028294748,
+        0.028169321,
+        0.028398746000000002,
+        0.028467493000000003,
+        0.028484389000000002,
+        0.028281817
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            7.1239573619421135,
+            7.06375253356075,
+            7.224277543715559,
+            7.064662282908475,
+            7.126297683923585,
+            7.055477414390057,
+            7.052213062808164,
+            7.054331514711444,
+            7.103969522184519
+          ],
+          "median": 7.064662282908475,
+          "min": 7.052213062808164,
+          "max": 7.224277543715559,
+          "seconds": [
+            0.202496016,
+            0.200246379,
+            0.202395757,
+            0.19989283900000002,
+            0.20074296700000002,
+            0.200366711,
+            0.200758826,
+            0.200938323,
+            0.200913166
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            15.485655743976894,
+            15.51270249701906,
+            15.653874644378018,
+            15.43410554495838,
+            15.494918425616294,
+            15.46026049882625,
+            15.419396994319097,
+            15.37963492915365,
+            15.55321491543489
+          ],
+          "median": 15.485655743976894,
+          "min": 15.37963492915365,
+          "max": 15.653874644378018,
+          "seconds": [
+            0.44017439100000005,
+            0.439760947,
+            0.438559813,
+            0.43670412700000005,
+            0.43648133100000003,
+            0.439052011,
+            0.438951576,
+            0.438079504,
+            0.43987317800000003
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.044339534,
+        0.049109621000000006,
+        0.044124611,
+        0.044323319,
+        0.044098141,
+        0.044600730000000005,
+        0.044375574,
+        0.044288151000000005,
+        0.044288135
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            6.703952143475392,
+            6.072435399165471,
+            6.706199268249639,
+            6.698154937359272,
+            6.722399499788438,
+            6.660147109699774,
+            6.689801105445983,
+            6.704741342667478,
+            6.74739428517367
+          ],
+          "median": 6.703952143475392,
+          "min": 6.072435399165471,
+          "max": 6.74739428517367,
+          "seconds": [
+            0.297250114,
+            0.29821500100000004,
+            0.295908434,
+            0.296884458,
+            0.29644532100000004,
+            0.29704742300000003,
+            0.29686376400000003,
+            0.29694059700000003,
+            0.298829509
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            60.85082306007095,
+            55.06859085717643,
+            61.53837342611361,
+            60.52217003424315,
+            60.81845007933554,
+            60.440393845571585,
+            60.83866565872477,
+            60.97185276486254,
+            61.186715561628425
+          ],
+          "median": 60.83866565872477,
+          "min": 55.06859085717643,
+          "max": 61.53837342611361,
+          "seconds": [
+            2.698097138,
+            2.704397626,
+            2.7153567890000003,
+            2.682543449,
+            2.681980587,
+            2.695685687,
+            2.69975071,
+            2.700330622,
+            2.7098455190000004
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.006377276,
+        0.006505369,
+        0.006402505,
+        0.006372145,
+        0.006350377000000001,
+        0.0064082440000000004,
+        0.006388487,
+        0.006393511,
+        0.006408515
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            22.576038264613295,
+            22.219508532106325,
+            22.407301204762824,
+            22.529183657936223,
+            22.967067152076165,
+            22.4822900001935,
+            22.53928371459471,
+            22.47648295279386,
+            22.44820945257989
+          ],
+          "median": 22.4822900001935,
+          "min": 22.219508532106325,
+          "max": 22.967067152076165,
+          "seconds": [
+            0.14397362700000002,
+            0.144546102,
+            0.143462858,
+            0.143559225,
+            0.145849535,
+            0.144072,
+            0.14399192100000002,
+            0.14370364100000002,
+            0.143859687
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            65.92629846975417,
+            64.80576197906683,
+            66.0726745234873,
+            65.54959672135521,
+            65.9172814464401,
+            65.4292409901995,
+            65.78471851003219,
+            65.78386914482513,
+            66.24337978455227
+          ],
+          "median": 65.78471851003219,
+          "min": 64.80576197906683,
+          "max": 66.24337978455227,
+          "seconds": [
+            0.420430201,
+            0.42158539500000003,
+            0.42303062900000005,
+            0.417691535,
+            0.418599588,
+            0.419286541,
+            0.420264819,
+            0.42058989100000005,
+            0.42452169300000003
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.012190403,
+        0.012035276000000001,
+        0.011943414000000001,
+        0.012032694,
+        0.012032629000000001,
+        0.012077371,
+        0.012107877000000001,
+        0.012073277,
+        0.012083746000000001
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            16.522951374126023,
+            16.789031261102778,
+            16.801610745470263,
+            16.64945954746294,
+            16.70392621595829,
+            16.66375753464889,
+            16.518906658863482,
+            16.647865032832428,
+            16.595374397972282
+          ],
+          "median": 16.64945954746294,
+          "min": 16.518906658863482,
+          "max": 16.801610745470263,
+          "seconds": [
+            0.201421436,
+            0.20206062500000002,
+            0.200668593,
+            0.200337852,
+            0.200992147,
+            0.201254382,
+            0.20000889000000002,
+            0.20099428600000002,
+            0.200534289
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            36.13315244787231,
+            36.56061414794309,
+            36.61236259582059,
+            36.37285906215183,
+            36.09078207264597,
+            36.38588398087631,
+            36.276923031180445,
+            36.30593284656685,
+            36.62453307111884
+          ],
+          "median": 36.37285906215183,
+          "min": 36.09078207264597,
+          "max": 36.62453307111884,
+          "seconds": [
+            0.44047769000000003,
+            0.440017082,
+            0.437276604,
+            0.437663483,
+            0.43426699100000005,
+            0.43944582000000004,
+            0.439236522,
+            0.43833158400000005,
+            0.44256155500000005
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.045553728,
+        0.046100379000000004,
+        0.045173991000000004,
+        0.045127335000000005,
+        0.04540716,
+        0.045422388,
+        0.045322804,
+        0.045245134,
+        0.045305858000000004
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            6.529582211141973,
+            6.506757829474677,
+            6.737113574932974,
+            6.5723962427650555,
+            6.538493730944635,
+            6.545854260238365,
+            6.567904867492312,
+            6.55720555496642,
+            6.5491794902107365
+          ],
+          "median": 6.5491794902107365,
+          "min": 6.506757829474677,
+          "max": 6.737113574932974,
+          "seconds": [
+            0.297446812,
+            0.299964002,
+            0.304342308,
+            0.296594727,
+            0.296894431,
+            0.29732833200000003,
+            0.29767586500000004,
+            0.296681644,
+            0.29671619600000004
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            59.27513078622238,
+            58.56978928524644,
+            59.75715344699121,
+            59.522077738470486,
+            59.08643793181516,
+            59.18996792947126,
+            59.46360456868468,
+            59.68207040783656,
+            59.70199434254175
+          ],
+          "median": 59.46360456868468,
+          "min": 58.56978928524644,
+          "max": 59.75715344699121,
+          "seconds": [
+            2.7002031850000003,
+            2.7000894840000003,
+            2.699469112,
+            2.6860727420000003,
+            2.682947341,
+            2.6885496890000002,
+            2.6950572950000002,
+            2.700323273,
+            2.704850078
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.028014820000000003,
+        0.028383845,
+        0.02784276,
+        0.028299252,
+        0.028313689000000003,
+        0.028231346,
+        0.028577736000000003,
+        0.028237564000000003,
+        0.028264189000000002
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            10.332855895558136,
+            10.219548760923686,
+            10.415957397901645,
+            10.188948563022091,
+            10.269559364023529,
+            10.321942141901417,
+            10.10820836192202,
+            10.214260337754347,
+            10.21410481652242
+          ],
+          "median": 10.219548760923686,
+          "min": 10.10820836192202,
+          "max": 10.415957397901645,
+          "seconds": [
+            0.28947309800000004,
+            0.290070088,
+            0.290009002,
+            0.28833962300000004,
+            0.29076911,
+            0.29140232,
+            0.28886971,
+            0.28842583,
+            0.288693389
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            38.53276779932907,
+            38.04532740366924,
+            39.04288138101251,
+            37.862337032795075,
+            37.852711739540545,
+            38.18793414950885,
+            37.61927032988198,
+            38.1377843357876,
+            38.224770468383156
+          ],
+          "median": 38.1377843357876,
+          "min": 37.61927032988198,
+          "max": 39.04288138101251,
+          "seconds": [
+            1.079488554,
+            1.0798726760000001,
+            1.087061576,
+            1.071475817,
+            1.0717499080000001,
+            1.078096782,
+            1.075073576,
+            1.076918126,
+            1.080392137
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.058416297000000006,
+        0.058098019,
+        0.057245675,
+        0.057908118,
+        0.05790975600000001,
+        0.058261988,
+        0.058158116,
+        0.058109812000000004,
+        0.057622096000000005
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            6.898259008098373,
+            6.992790528709766,
+            7.067982742801093,
+            6.889650774007195,
+            6.913778569538438,
+            6.864270937682388,
+            6.893903303195034,
+            6.899034348966746,
+            6.948335999440214
+          ],
+          "median": 6.899034348966746,
+          "min": 6.864270937682388,
+          "max": 7.067982742801093,
+          "seconds": [
+            0.402970747,
+            0.40626727700000004,
+            0.404611443,
+            0.39896671,
+            0.40037523,
+            0.39992607100000005,
+            0.400936428,
+            0.400901589,
+            0.400377684
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            19.02596420995326,
+            19.15307160473062,
+            19.469721529181022,
+            19.06413069753018,
+            19.048091948444746,
+            19.01775066446411,
+            19.052560299580545,
+            19.091767015181535,
+            19.259767798103006
+          ],
+          "median": 19.06413069753018,
+          "min": 19.01775066446411,
+          "max": 19.469721529181022,
+          "seconds": [
+            1.111426376,
+            1.1127555180000002,
+            1.114557351,
+            1.10396793,
+            1.103070357,
+            1.108011961,
+            1.108061012,
+            1.1094189920000002,
+            1.109788189
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.109167471,
+        0.108651065,
+        0.108101047,
+        0.108459675,
+        0.10836870300000001,
+        0.108601313,
+        0.11503826,
+        0.10961478100000001,
+        0.10865039300000001
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            5.770804134502667,
+            5.825975125048245,
+            5.824122711780951,
+            5.782195862194866,
+            5.792778732435323,
+            5.796814703336045,
+            5.437375521848122,
+            5.730319134606491,
+            5.785552308126488
+          ],
+          "median": 5.785552308126488,
+          "min": 5.437375521848122,
+          "max": 5.825975125048245,
+          "seconds": [
+            0.629984093,
+            0.632998402,
+            0.629593763,
+            0.6271350840000001,
+            0.6277559180000001,
+            0.629541688,
+            0.625506219,
+            0.628127677,
+            0.628602532
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            157.72103977749927,
+            158.61814393627895,
+            158.3113609343673,
+            157.68948751690434,
+            157.96280179712033,
+            157.68374092309546,
+            149.43165291269185,
+            156.90433067598795,
+            158.20275555745116
+          ],
+          "median": 157.72103977749927,
+          "min": 149.43165291269185,
+          "max": 158.61814393627895,
+          "seconds": [
+            17.218007036,
+            17.234030267,
+            17.113623869,
+            17.102950567,
+            17.118223953,
+            17.124661303,
+            17.190357340000002,
+            17.199033845000002,
+            17.188791565000002
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.01208613,
+        0.012174573000000001,
+        0.011903508,
+        0.012013507000000001,
+        0.012050571000000001,
+        0.012110772,
+        0.012089063,
+        0.012111744,
+        0.012090271000000001
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            23.867005484799517,
+            23.670394682425414,
+            24.136879481242,
+            23.89708692058031,
+            24.042100826591536,
+            24.103508182632783,
+            23.783722526716918,
+            23.820142169451405,
+            23.766594975414527
+          ],
+          "median": 23.867005484799517,
+          "min": 23.670394682425414,
+          "max": 24.136879481242,
+          "seconds": [
+            0.288459731,
+            0.28817694800000004,
+            0.28731353800000003,
+            0.287087821,
+            0.289721043,
+            0.291912092,
+            0.28752292,
+            0.28850346400000004,
+            0.287344574
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            87.31632209814059,
+            86.52797646373305,
+            87.87036611392205,
+            87.05638103844281,
+            87.05628148242933,
+            86.41136849079481,
+            87.01048220197049,
+            86.85529325917061,
+            86.93963807759148
+          ],
+          "median": 87.01048220197049,
+          "min": 86.41136849079481,
+          "max": 87.87036611392205,
+          "seconds": [
+            1.05531642,
+            1.053441166,
+            1.045965606,
+            1.045852443,
+            1.049077901,
+            1.046508382,
+            1.051875201,
+            1.051969077,
+            1.0511237850000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.025763561,
+        0.026074251000000003,
+        0.025595576000000002,
+        0.025607918,
+        0.025655366000000002,
+        0.025657620000000003,
+        0.025568074000000003,
+        0.02588642,
+        0.025739056000000003
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            15.491660256126861,
+            15.526921099286803,
+            15.703867066714967,
+            15.49964296199324,
+            15.51259592242808,
+            15.549202770950695,
+            15.544996623523538,
+            15.404045789259388,
+            15.4692175190885
+          ],
+          "median": 15.51259592242808,
+          "min": 15.404045789259388,
+          "max": 15.703867066714967,
+          "seconds": [
+            0.399120334,
+            0.40485283800000005,
+            0.40194952300000003,
+            0.39691358600000004,
+            0.397981326,
+            0.398955536,
+            0.397455624,
+            0.398755599,
+            0.398163056
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            42.302001885531276,
+            41.70265976192374,
+            42.232915524151515,
+            42.11088519574297,
+            42.24219915630905,
+            41.91601399506268,
+            42.45055814528696,
+            41.92454649967049,
+            42.072425499987254
+          ],
+          "median": 42.11088519574297,
+          "min": 41.70265976192374,
+          "max": 42.45055814528696,
+          "seconds": [
+            1.0898502060000002,
+            1.087365618,
+            1.080975799,
+            1.078372095,
+            1.08373908,
+            1.0754651590000002,
+            1.085379012,
+            1.0852764190000002,
+            1.0829045160000002
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "functional": "dsd_pbep86",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.10714515000000001,
+        0.11005097200000001,
+        0.10647656100000001,
+        0.10642258800000001,
+        0.10636667300000001,
+        0.10723573900000001,
+        0.107212387,
+        0.107005423,
+        0.10701421600000001
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            5.857084403727093,
+            5.734239439520806,
+            5.881066913872247,
+            5.8554164365933286,
+            5.873673194610496,
+            5.827149472994259,
+            5.8225326519406755,
+            5.83626615821144,
+            5.854899352811219
+          ],
+          "median": 5.854899352811219,
+          "min": 5.734239439520806,
+          "max": 5.881066913872247,
+          "seconds": [
+            0.627558187,
+            0.631058624,
+            0.6261957800000001,
+            0.623148571,
+            0.624763076,
+            0.62487868,
+            0.624247624,
+            0.6245121290000001,
+            0.626557464
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 2.0,
+          "pass": true
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            156.93356361907186,
+            153.68592454594585,
+            157.06224456291372,
+            156.9263773119293,
+            157.11517780573996,
+            155.67715970139398,
+            156.28344764863783,
+            156.72172742123547,
+            156.70116551617778
+          ],
+          "median": 156.72172742123547,
+          "min": 153.68592454594585,
+          "max": 157.11517780573996,
+          "seconds": [
+            16.814670214,
+            16.913285379,
+            16.723447664000002,
+            16.700511199,
+            16.711818741000002,
+            16.694155266000003,
+            16.755521471,
+            16.770074736,
+            16.769252374
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true
+        }
+      },
+      "pass": true
+    }
+  ],
+  "probes": {
+    "method": "outside the rounds, in a child of its own with one thread, on each cell's PureXC points: each pass of xc_evaluate! and the full call the median over 9 interleaved rounds of one call each, the order rotating, after 2 warm-up calls of each; validation_plus_loop_over_full is the median over the rounds of the ratio; the vector width read from the optimized LLVM IR of _evaluate_points! (see PureXC/bench/passes.jl)",
+    "host": {
+      "cpu_name": "znver5",
+      "isa_level": "skylake_avx512",
+      "cpu_target": "native"
+    },
+    "cells": {
+      "dsd_pbep86 polarized k=0 Float32": {
+        "ns_per_point": {
+          "full": 11.95204,
+          "point loop": 11.927044000000002,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.9979086415373443
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.9984562581621663,
+        "vector_width": {
+          "widest": "<48 x float>",
+          "arithmetic": "<16 x double>"
+        }
+      },
+      "dsd_pbep86 polarized k=0 Float64": {
+        "ns_per_point": {
+          "full": 28.176888,
+          "point loop": 28.292102000000003,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 1.0040889540392113
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.001045021848157,
+        "vector_width": {
+          "widest": "<24 x double>",
+          "arithmetic": "<24 x double>"
+        }
+      },
+      "dsd_pbep86 polarized k=1 Float32": {
+        "ns_per_point": {
+          "full": 25.829674,
+          "point loop": 25.728576000000004,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.9960859746042479
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.9965929496438863,
+        "vector_width": {
+          "widest": "<48 x float>",
+          "arithmetic": "<32 x float>"
+        }
+      },
+      "dsd_pbep86 polarized k=1 Float64": {
+        "ns_per_point": {
+          "full": 58.244177,
+          "point loop": 58.171813,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.998757575371011
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.9978996555096833,
+        "vector_width": {
+          "widest": "<24 x double>",
+          "arithmetic": "<24 x double>"
+        }
+      },
+      "dsd_pbep86 polarized k=2 Float32": {
+        "ns_per_point": {
+          "full": 106.84112500000002,
+          "point loop": 106.866688,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 1.000239261801109
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.999400652768949,
+        "vector_width": {
+          "widest": "<32 x double>",
+          "arithmetic": "<16 x double>"
+        }
+      },
+      "dsd_pbep86 polarized k=2 Float64": {
+        "ns_per_point": {
+          "full": 108.149781,
+          "point loop": 107.93756700000002,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.9980377768864831
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.997631339401451,
+        "vector_width": {
+          "widest": "<48 x double>",
+          "arithmetic": "<24 x double>"
+        }
+      },
+      "dsd_pbep86 restricted k=0 Float32": {
+        "ns_per_point": {
+          "full": 6.384760000000001,
+          "point loop": 6.378418,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.999006697197702
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 0.9994457237043146,
+        "vector_width": {
+          "widest": "<16 x float>",
+          "arithmetic": "<16 x float>"
+        }
+      },
+      "dsd_pbep86 restricted k=0 Float64": {
+        "ns_per_point": {
+          "full": 15.605123,
+          "point loop": 15.592249,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.9991750145128623
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.0000624697171299,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<8 x double>"
+        }
+      },
+      "dsd_pbep86 restricted k=1 Float32": {
+        "ns_per_point": {
+          "full": 12.105877000000001,
+          "point loop": 12.085679,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 0.9983315541699291
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.0002006081970463,
+        "vector_width": {
+          "widest": "<16 x float>",
+          "arithmetic": "<16 x float>"
+        }
+      },
+      "dsd_pbep86 restricted k=1 Float64": {
+        "ns_per_point": {
+          "full": 28.323399000000002,
+          "point loop": 28.335702,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 1.0004343758317988
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.000569450192854,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<8 x double>"
+        }
+      },
+      "dsd_pbep86 restricted k=2 Float32": {
+        "ns_per_point": {
+          "full": 45.42248700000001,
+          "point loop": 45.503327,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 1.001779735222336
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.0014239077471263,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<8 x double>"
+        }
+      },
+      "dsd_pbep86 restricted k=2 Float64": {
+        "ns_per_point": {
+          "full": 44.301868,
+          "point loop": 44.361982,
+          "raise test": "absent",
+          "validation": "absent"
+        },
+        "share_of_full": {
+          "point loop": 1.0013569179520827
+        },
+        "raise_test_mode": "absent",
+        "validation_plus_loop_over_full": 1.0006770012806807,
+        "vector_width": {
+          "widest": "<8 x double>",
+          "arithmetic": "<8 x double>"
+        }
+      }
+    }
+  },
+  "clock": {
+    "after_mhz": 1975,
+    "before_mhz": 1980,
+    "expected_mhz": 1970,
+    "tolerance_percent": 1.0
+  },
+  "bench_exit_status": 0,
+  "valid": true
+}
