@@ -34,9 +34,9 @@
 # not to the other: where its total density, summed exactly and in Float32, lies on different sides
 # of the term's n_thr, or, for a term with a ζ factor (the ζ-LDAs, `lda_c_pz`, `pbe_c` and
 # `p86_c`), where the smaller of u± = 2n_σ/n_r of the raised channels, formed in Float32 and
-# exactly, lies on different sides of its ε_ζ; or, for `pbe_c`, where the total σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to
-# σ_floor, formed in Float32 as the evaluation forms it (`float_sigma_total` of PerEntry) and
-# exactly, lies on different sides of
+# exactly, lies on different sides of its ε_ζ; or, for `pbe_c`, where the total
+# σ_tot = σ_αα + 2σ_αβ + σ_ββ of the components raised to σ_floor, formed in Float32 as the
+# evaluation forms it (`float_sigma_total` of PerEntry) and exactly, lies on different sides of
 # σ_floor, where the evaluation raises it (counted apart).
 #
 # The criterion is that of `entries_ok` of PerEntry in Float32: each entry's error against
