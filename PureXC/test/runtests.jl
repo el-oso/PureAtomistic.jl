@@ -1,5 +1,6 @@
 using TestItemRunner
 using PureXC
+using Test
 
 # The items tagged :exhaustive take tens of minutes; PUREXC_EXHAUSTIVE=1 runs only them, otherwise
 # they are skipped. The juliac build is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged
@@ -15,6 +16,10 @@ using PureXC
 # compiles until the process exits, and the sweep compiles every functional again at each order
 # from 4 to 10; one process running the whole suite with coverage peaks above 16 GB. Waiting for
 # the sweep process before running any item keeps this process small while that one runs.
+#
+# The items of strict_tests.jl run next, before the other items: each starts its own Julia process
+# (test/strict/check.jl, about 11 GB with coverage), which runs while this process holds only what
+# it has loaded so far.
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
 const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
@@ -39,6 +44,17 @@ else
     true
 end
 
-@run_package_tests filter = selected
+strict_first(ti) = basename(ti.filename) == "strict_tests.jl"
+
+strict_passed = try
+    TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && strict_first(ti))
+    true
+catch err
+    err isa Test.TestSetException || rethrow()
+    false
+end
+
+TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && !strict_first(ti))
 
 sweep_passed || error("the :sweep items failed; their test summary is above")
+strict_passed || error("the items of strict_tests.jl failed; their test summary is above")
