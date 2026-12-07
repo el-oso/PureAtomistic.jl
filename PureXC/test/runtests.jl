@@ -9,10 +9,12 @@ using PureXC
 # only the items of those files, and PUREXC_TEST_ITEMS, a newline-separated list of item names, only
 # the items of those names (the mutation runner sets both).
 #
-# The selected :sweep items run after the others, in a second Julia process with this process's
-# options and threads and PUREXC_SWEEP=only, which selects only them. Julia keeps the code it
+# With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
+# options and threads and PUREXC_SWEEP=only, which selects only them; this process runs the other
+# items once that process has exited, and the suite fails if either fails. Julia keeps the code it
 # compiles until the process exits, and the sweep compiles every functional again at each order
-# from 4 to 10; one process running the whole suite with coverage peaks above 16 GB.
+# from 4 to 10; one process running the whole suite with coverage peaks above 16 GB. Waiting for
+# the sweep process before running any item keeps this process small while that one runs.
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
 const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
@@ -20,7 +22,6 @@ const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
 const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
-const SWEEP_SELECTED = Ref(false)
 
 function selected(ti)
     (:exhaustive in ti.tags) == EXHAUSTIVE || return false
@@ -28,16 +29,16 @@ function selected(ti)
     (:checks in ti.tags) && !CHECKS && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false
     isempty(ITEMS) || ti.name in ITEMS || return false
-    if :sweep in ti.tags
-        SWEEP_SELECTED[] |= SWEEP
-        return SWEEP_ONLY
-    end
-    return !SWEEP_ONLY
+    return (:sweep in ti.tags) == SWEEP_ONLY
+end
+
+sweep_passed = if SWEEP
+    threads = "$(Threads.threadpoolsize(:default)),$(Threads.threadpoolsize(:interactive))"
+    success(run(ignorestatus(addenv(`$(Base.julia_cmd()) --threads=$threads --project=$(Base.active_project()) $(@__FILE__)`, "PUREXC_SWEEP" => "only"))))
+else
+    true
 end
 
 @run_package_tests filter = selected
 
-if SWEEP_SELECTED[]
-    threads = "$(Threads.threadpoolsize(:default)),$(Threads.threadpoolsize(:interactive))"
-    run(addenv(`$(Base.julia_cmd()) --threads=$threads --project=$(Base.active_project()) $(@__FILE__)`, "PUREXC_SWEEP" => "only"))
-end
+sweep_passed || error("the :sweep items failed; their test summary is above")
