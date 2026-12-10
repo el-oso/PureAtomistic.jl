@@ -193,7 +193,11 @@ const BAND_COUNT = Dict{Tuple{String, Symbol}, Int}()
 
 # PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
 # (default: all).
-const ONLY = split(get(ENV, "PUREXC_LIBXC_ONLY", join([first.(FUNCTIONALS); first.(SAMPLES)], ",")), ','; keepempty = false)
+const NAMES = String[r[1] for r in (FUNCTIONALS..., SAMPLES...)]
+const ONLY = split(get(ENV, "PUREXC_LIBXC_ONLY", join(NAMES, ",")), ','; keepempty = false)
+for name in ONLY
+    name in NAMES || error("PUREXC_LIBXC_ONLY names \"$name\", which is no functional or sample row")
+end
 const RUN_FUNCTIONALS = filter(r -> r[1] in ONLY, FUNCTIONALS)
 const RUN_SAMPLES = filter(r -> r[1] in ONLY, SAMPLES)
 
