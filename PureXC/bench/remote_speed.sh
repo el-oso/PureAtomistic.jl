@@ -85,7 +85,13 @@ case "\$(julia --version)" in
 *) echo "the host's Julia is \$(julia --version), not 1.13" >&2; exit 1 ;;
 esac
 command -v perf >/dev/null || { echo "perf is needed to read the clock" >&2; exit 1; }
-rm -rf PureXC PureTaylor speed.json run.log run.status run.sh
+# An earlier record and its log are kept under a name with the time they were set aside.
+if [ -f speed.json ]; then
+    stamp=\$(date -u +%Y%m%dT%H%M%SZ)
+    mv -n speed.json "speed_\$stamp.json"
+    [ -f run.log ] && mv -n run.log "run_\$stamp.log"
+fi
+rm -rf PureXC PureTaylor run.log run.status run.sh
 EOF
     git -C "$root" archive --format=tar "$sha" PureXC PureTaylor |
         ssh "$PUREXC_SPEED_HOST" bash -c "'cd \"\$HOME/$dir\" && tar -xf -'"

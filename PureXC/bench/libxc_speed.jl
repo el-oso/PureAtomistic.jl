@@ -77,6 +77,11 @@
 #                        are discarded; `complete` is true only once every requested round is kept.
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
+#   PUREXC_SPEED_FIRST_ROUND  number of the first round (default 1); the arm order of round n is
+#                        the order of round n of a run that starts at 1, so the rounds of a run
+#                        stopped early can be completed by a run that starts after them and the two
+#                        records joined by `merge_rounds.jl`. The first round minus one plus
+#                        PUREXC_SPEED_ROUNDS is a multiple of the number of arms.
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all seventeen)
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
@@ -128,6 +133,7 @@ const RUSTXC_GOAL = 2.0
 const SELFCHECK_RTOL = 1.0e-6
 const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
+const FIRST_ROUND = parse(Int, get(ENV, "PUREXC_SPEED_FIRST_ROUND", "1"))
 const MAX_LOAD = parse(Float64, get(ENV, "PUREXC_SPEED_MAX_LOAD", "4"))
 const RUSTXC_LIB = get(ENV, "PUREXC_RUSTXC_LIB", "")
 const RUSTXC_COMMIT = get(ENV, "PUREXC_RUSTXC_COMMIT", "")
@@ -871,8 +877,8 @@ function driver_main()
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
     nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", string(length(ARMS) * cld(7, length(ARMS)))))
-    nrounds > 0 && nrounds % length(ARMS) == 0 ||
-        error("PUREXC_SPEED_ROUNDS must be a positive multiple of the number of arms (", length(ARMS), "), got ", nrounds)
+    nrounds > 0 && (FIRST_ROUND - 1 + nrounds) % length(ARMS) == 0 ||
+        error("PUREXC_SPEED_FIRST_ROUND - 1 + PUREXC_SPEED_ROUNDS must be a multiple of the number of arms (", length(ARMS), "), got ", FIRST_ROUND - 1, " + ", nrounds)
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
     out = get(ENV, "PUREXC_SPEED_OUT", tempname() * "_libxc_speed.json")
     head = commit_label(root)
@@ -901,7 +907,7 @@ function driver_main()
             libxc_jl_version = deps["Libxc"], libxc_jll_version = deps["Libxc_jll"],
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
-            rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
+            first_round = FIRST_ROUND, rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
             self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
@@ -941,7 +947,7 @@ function driver_main()
         while length(kept) < nrounds
             attempt += 1
             # The order follows the kept rounds, so a rerun of a discarded round keeps its order.
-            order = [a for a in circshift(collect(ARMS), length(kept)) if a == "purexc" || !isempty(plan[a])]
+            order = [a for a in circshift(collect(ARMS), FIRST_ROUND - 1 + length(kept)) if a == "purexc" || !isempty(plan[a])]
             l = wait_for_load()
             sw0 = swap_used_mb()
             r = Dict{String, Any}()
