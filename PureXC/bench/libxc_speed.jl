@@ -1,5 +1,8 @@
 # Interleaved timing of PureXC's `xc_evaluate!` against Libxc (`Libxc.evaluate!`) and, where
 # PUREXC_RUSTXC_LIB names its shared library, against rustxc through Libxc's public C functions.
+# Where PUREXC_LIBXC_LIB names a Libxc shared library, the Libxc arm times that library through the
+# same C functions instead of Libxc.jl. Both libraries are opened with RTLD_DEEPBIND on Linux, so
+# they call the system libm.
 #
 #   julia --project=PureXC/bench PureXC/bench/libxc_speed.jl [--probes]
 #
@@ -25,9 +28,9 @@
 # component functionals with PureXC's Float64 weights, including the weighted sum into one set of
 # outputs (`component_ids`, from the terms of PureXC's XC), and as one functional of its own where
 # the reference has one (`b3lyp` as `hyb_gga_xc_b3lyp`, whose outputs are the semilocal part, as
-# PureXC's). rustxc is called through `rustxc.jl`; it has no call that returns orders 0 to 2
+# PureXC's). rustxc is called through `xclib.jl`; it has no call that returns orders 0 to 2
 # together, so its arm at k = 2 calls `xc_*_exc_vxc` and then `xc_*_fxc`. A rustxc form whose
-# functionals the library does not evaluate at the order (`rustxc_probe`: its name lookup,
+# functionals the library does not evaluate at the order (`xclib_probe`: its name lookup,
 # initialization result and capability flags) is not timed; a cell with no such form is "not
 # available" against rustxc.
 #
@@ -84,6 +87,10 @@
 #                        `update_reference_cache.jl` merges it
 #   PUREXC_SPEED_CAL_TOLERANCE  "<check>,<calibration>" fractions (default "0.03,0.01"): the cache drift
 #                        tolerances for a check cell's median and for an arm's median calibration
+#   PUREXC_LIBXC_LIB     path of a Libxc shared library for the Libxc arm; without it the arm is
+#                        Libxc.jl with Libxc_jll
+#   PUREXC_LIBXC_BUILD   build label of that library, without spaces (for example "7.0.0_O3_march=native");
+#                        required with PUREXC_LIBXC_LIB
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
 #                        required with PUREXC_RUSTXC_LIB
@@ -103,7 +110,8 @@
 # `PureXC/bench/results/reference_times_<hw>.json` (see `update_reference_cache.jl`, which merges a
 # complete record into it). A reference arm times only the cells the cache lacks and the CHECK_CELLS
 # (those of them in the run); PureXC times every cell. The run stops with an error before any timing
-# when the cache's points, seed, population, Libxc_jll version or rustxc commit differ from the
+# when the cache's points, seed, population, Libxc identity (the loaded library's version string and
+# its build label) or rustxc commit differ from the
 # run's. An arm drifts when its median calibration over the run's cells differs from the median of
 # the cached cells' calibration by more than CAL_PAIR_TOLERANCE, or when the median over the kept
 # rounds of a check cell differs from its cached median by more than CAL_WITHIN_TOLERANCE; a
@@ -125,6 +133,8 @@ const SELFCHECK_RTOL = 1.0e-6
 const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
 const MAX_LOAD = parse(Float64, get(ENV, "PUREXC_SPEED_MAX_LOAD", "4"))
+const LIBXC_LIB = get(ENV, "PUREXC_LIBXC_LIB", "")
+const LIBXC_BUILD = get(ENV, "PUREXC_LIBXC_BUILD", "")
 const RUSTXC_LIB = get(ENV, "PUREXC_RUSTXC_LIB", "")
 const RUSTXC_COMMIT = get(ENV, "PUREXC_RUSTXC_COMMIT", "")
 const ARMS = isempty(RUSTXC_LIB) ? ("purexc", "libxc") : ("purexc", "libxc", "rustxc")
@@ -286,7 +296,7 @@ function time_cell(run)
     return median([s.time for s in samples]), cal0, cal1, length(samples)
 end
 
-include(joinpath(@__DIR__, "rustxc.jl"))
+include(joinpath(@__DIR__, "xclib.jl"))
 include(joinpath(@__DIR__, "passes.jl"))
 
 is_lda(id::Symbol) = startswith(string(id), "lda_")
@@ -327,26 +337,34 @@ end
 # PureXC's weights of the terms of `xc`, in Float64.
 component_weights(xc) = map(t -> Float64(t[1]), xc.terms)
 
+# The closure that evaluates the Libxc functional `id` at order k on x into the outputs o, or
+# nothing when the library `L` does not evaluate it at that order.
+function reference_run(LX, L, id, nspin, k, x, o)
+    g = !is_lda(id)
+    if isnothing(L)
+        f = LX.Functional(id; n_spin = nspin)
+        kw = g ? (; rho = x[1], sigma = x[2]) : (; rho = x[1])
+        return () -> LX.evaluate!(f; kw..., o...)
+    end
+    xclib_probe(L, id, nspin, k) == "available" || return nothing
+    f = xclib_init(L, id, nspin)
+    rho, sigma = x[1], g ? x[2] : nothing
+    return () -> xclib_evaluate!(f, k, rho, sigma, o)
+end
+
 # The forms in which a reference arm evaluates a functional: (label, run, outputs) triples, where
-# `run()` evaluates the cell at order k on the inputs x into `outputs`. A rustxc form with a
-# functional that `rustxc_probe` reports not available at order k is left out.
-function reference_forms(PX, LX, L, arm, name, spin, k, x)
+# `run()` evaluates the cell at order k on the inputs x into `outputs`. A form with a functional
+# that `xclib_probe` reports not available at order k is left out. `L` is the C-interface library
+# of the arm, or nothing for Libxc.jl (`LX`).
+function reference_forms(PX, LX, L, name, spin, k, x)
     nspin = spin === :restricted ? 1 : 2
     gga = length(x) == 2
     npoints = size(x[1], ndims(x[1]))
     function one(id)
         g = !is_lda(id)
         o = libxc_outputs(spin, g, k, npoints)
-        if arm == "libxc"
-            f = LX.Functional(id; n_spin = nspin)
-            kw = g ? (; rho = x[1], sigma = x[2]) : (; rho = x[1])
-            return o, () -> LX.evaluate!(f; kw..., o...)
-        else
-            rustxc_probe(L, id, nspin, k) == "available" || return nothing
-            f = rustxc_init(L, id, nspin)
-            rho, sigma = x[1], g ? x[2] : nothing
-            return o, () -> rustxc_evaluate!(f, k, rho, sigma, o)
-        end
+        run = reference_run(LX, L, id, nspin, k, x, o)
+        return isnothing(run) ? nothing : (o, run)
     end
     forms = Tuple{String, Any, Any}[]
     if haskey(NATIVE_IDS, name)
@@ -367,9 +385,12 @@ function reference_forms(PX, LX, L, arm, name, spin, k, x)
     return forms
 end
 
+# The C-interface library of an arm, or nothing for Libxc.jl.
+arm_library(arm) = arm == "rustxc" ? XCLib(RUSTXC_LIB) : arm == "libxc" && !isempty(LIBXC_LIB) ? XCLib(LIBXC_LIB) : nothing
+
 function child_main(PX, LX, arm, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
-    L = arm == "rustxc" ? RustXC(RUSTXC_LIB) : nothing
+    L = arm_library(arm)
     # A reference child times the cells listed in the plan file; the PureXC child times every cell.
     wanted = arm == "purexc" ? nothing : Set(readlines(ENV["PUREXC_SPEED_PLAN"]))
     wants(name, spin, k, prec) = isnothing(wanted) || cell_key(name, spin, k, prec) in wanted
@@ -396,7 +417,7 @@ function child_main(PX, LX, arm, npoints)
                 x = draw(pop, npoints, Float64, spin, seed)
                 for k in ORDERS
                     wants(name, spin, k, prec) || continue
-                    forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
+                    forms = reference_forms(PX, LX, L, name, spin, k, x)
                     if isempty(forms)
                         arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
                         # Not timed; the calibration still runs, so the calibration of this child is recorded.
@@ -511,14 +532,15 @@ function selfcheck_points(PX, name, spin)
     return gga ? (ρs, σs) : (ρs,)
 end
 
+# `arm` is "rustxc", "libxc" (the configured Libxc) or "libxcjl" (Libxc.jl).
 function selfcheck_main(PX, LX, arm)
-    L = arm == "rustxc" ? RustXC(RUSTXC_LIB) : nothing
+    L = arm == "libxcjl" ? nothing : arm_library(arm)
     k = last(ORDERS)
     for name in SELFCHECK_FUNCTIONALS, spin in SPINS
         x = selfcheck_points(PX, name, spin)
-        forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
+        forms = reference_forms(PX, LX, L, name, spin, k, x)
         i = findfirst(f -> f[1] == "native", forms)
-        i === nothing && error(ARM_NAMES[arm], " does not evaluate ", NATIVE_IDS[name], " at order ", k)
+        i === nothing && error(arm, " does not evaluate ", NATIVE_IDS[name], " at order ", k)
         _, run, o = forms[i]
         run()
         for field in keys(o), j in CartesianIndices(o[field])
@@ -528,19 +550,22 @@ function selfcheck_main(PX, LX, arm)
         end
     end
     if arm == "rustxc"
-        println("CHECK\tprobe ", SELFCHECK_ABSENT, "\t", rustxc_probe(L, SELFCHECK_ABSENT, 1, 0))
+        println("CHECK\tprobe ", SELFCHECK_ABSENT, "\t", xclib_probe(L, SELFCHECK_ABSENT, 1, 0))
     else
-        # The components arm of pbe() against gga_x_pbe + gga_c_pbe, both evaluated by Libxc.
+        # The components arm of pbe() against gga_x_pbe + gga_c_pbe, both evaluated by the same Libxc.
         for spin in SPINS
             x = selfcheck_points(PX, "pbe", spin)
-            forms = reference_forms(PX, LX, L, arm, "pbe", spin, k, x)
+            forms = reference_forms(PX, LX, L, "pbe", spin, k, x)
             _, run, tot = only(f for f in forms if f[1] == "components")
             run()
             ox = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
             oc = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
             nspin = spin === :restricted ? 1 : 2
-            LX.evaluate!(LX.Functional(:gga_x_pbe; n_spin = nspin); rho = x[1], sigma = x[2], ox...)
-            LX.evaluate!(LX.Functional(:gga_c_pbe; n_spin = nspin); rho = x[1], sigma = x[2], oc...)
+            for (id, o) in ((:gga_x_pbe, ox), (:gga_c_pbe, oc))
+                r = reference_run(LX, L, id, nspin, k, x, o)
+                isnothing(r) && error("the Libxc arm has no form of ", id, " at order ", k)
+                r()
+            end
             ok = component_weights(constructor(PX, "pbe")(Float64)) == (1.0, 1.0) &&
                 all(tot[f] == ox[f] .+ oc[f] for f in keys(tot))
             println("CHECK\tpbe components ", spin, "\t", ok ? "equal" : "different")
@@ -574,6 +599,22 @@ function selfcheck_remote()
     return failures
 end
 
+# Appends to `failures` each value of `b` that differs from the reference `a` by more than
+# SELFCHECK_RTOL of the scale `a` holds; returns the number of values compared.
+function compare_checks!(failures, a, b, aname, bname)
+    entries = sort!([k for k in keys(a) if !startswith(k, "pbe components")])
+    isempty(entries) && push!(failures, "$aname printed no values")
+    for key in entries
+        if !haskey(b, key)
+            push!(failures, "$key: $bname printed no value")
+            continue
+        end
+        (x, scale), y = parse.(Float64, split(a[key])), parse(Float64, first(split(b[key])))
+        abs(y - x) <= SELFCHECK_RTOL * scale || push!(failures, "$key: $aname $x, $bname $y, scale $scale")
+    end
+    return length(entries)
+end
+
 function run_selfchecks()
     failures = selfcheck_remote()
     l = selfcheck_child("libxc")
@@ -581,22 +622,17 @@ function run_selfchecks()
         key = "pbe components $spin"
         get(l, key, "") == "equal" || push!(failures, "$key: the components arm differs from gga_x_pbe + gga_c_pbe")
     end
+    if !isempty(LIBXC_LIB)
+        j = selfcheck_child("libxcjl")
+        n = compare_checks!(failures, j, l, "Libxc.jl", "configured Libxc")
+        println("self-check: ", n, " values of the configured Libxc within ", SELFCHECK_RTOL, " of Libxc.jl's")
+    end
     if "rustxc" in ARMS
         r = selfcheck_child("rustxc")
         key = "probe $SELFCHECK_ABSENT"
         get(r, key, "") == "not available" || push!(failures, "$key reported \"$(get(r, key, "nothing"))\"")
-        entries = [k for k in keys(l) if !startswith(k, "pbe components")]
-        sort!(entries)
-        isempty(entries) && push!(failures, "Libxc printed no values")
-        for key in entries
-            if !haskey(r, key)
-                push!(failures, "$key: rustxc printed no value")
-                continue
-            end
-            (a, scale), b = parse.(Float64, split(l[key])), parse(Float64, first(split(r[key])))
-            abs(b - a) <= SELFCHECK_RTOL * scale || push!(failures, "$key: Libxc $a, rustxc $b, scale $scale")
-        end
-        println("self-check: ", length(entries), " rustxc values within ", SELFCHECK_RTOL, " of Libxc's; ", key, " ", r[key])
+        n = compare_checks!(failures, l, r, "Libxc", "rustxc")
+        println("self-check: ", n, " rustxc values within ", SELFCHECK_RTOL, " of Libxc's; ", key, " ", r[key])
     end
     p = selfcheck_child("passes")
     for (name, spin, k, T) in PASS_CHECK_CELLS
@@ -783,11 +819,11 @@ function wait_for_load()
     return load1()
 end
 
-function load_reference_cache(npoints, libxc_jll)
+function load_reference_cache(npoints, libxc)
     path = reference_cache_path(hardware())
     isfile(path) || return nothing
     cache = JSON.parsefile(path)
-    check_cache_run(cache, path; points = npoints, seed = SEED, population = POPULATION, libxc_jll, rustxc = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT)
+    check_cache_run(cache, path; points = npoints, seed = SEED, population = POPULATION, libxc = (libxc.version, libxc.build), rustxc = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT)
     return cache
 end
 
@@ -845,7 +881,18 @@ function drifted_arms(cache, retimed, kept)
     return drifted
 end
 
+# The version string of the loaded Libxc library and its build label: the configured library's and
+# PUREXC_LIBXC_BUILD, or Libxc_jll's and "Libxc_jll <version>".
+function libxc_identity(deps)
+    isempty(LIBXC_LIB) &&
+        return (; version = xclib_version(XCLib(Base.require(Main, :Libxc_jll).libxc_path)), build = "Libxc_jll " * deps["Libxc_jll"])
+    return (; version = xclib_version(XCLib(LIBXC_LIB)), build = LIBXC_BUILD)
+end
+
 function driver_main()
+    isempty(LIBXC_LIB) || !isempty(LIBXC_BUILD) ||
+        error("PUREXC_LIBXC_LIB is set but PUREXC_LIBXC_BUILD is not: set it to the build label of the library, for example \"7.0.0_O3_march=native\"")
+    occursin(r"\s", LIBXC_BUILD) && error("PUREXC_LIBXC_BUILD must not contain spaces (remote_speed.sh passes it as one word): ", repr(LIBXC_BUILD))
     isempty(RUSTXC_LIB) || !isempty(RUSTXC_COMMIT) ||
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
@@ -859,7 +906,9 @@ function driver_main()
     isempty(RUSTXC_LIB) && println("rustxc: not configured (PUREXC_RUSTXC_LIB is unset); this is not a gate run")
     flush(stdout)
     deps = Dict(v.name => string(v.version) for (_, v) in Pkg.dependencies() if !isnothing(v.version))
-    cache = RETIME ? nothing : load_reference_cache(npoints, deps["Libxc_jll"])
+    libxc = libxc_identity(deps)
+    println("Libxc arm: ", isempty(LIBXC_LIB) ? "Libxc.jl with Libxc_jll" : LIBXC_LIB, ", version ", libxc.version, ", build ", libxc.build)
+    cache = RETIME ? nothing : load_reference_cache(npoints, libxc)
     RETIME && println("reference-time cache ignored: every cell of every arm is timed")
     isnothing(cache) || println("reference-time cache: ", length(cache["cells"]["libxc"]), " Libxc and ", length(cache["cells"]["rustxc"]), " rustxc cells")
     run_selfchecks()
@@ -877,11 +926,12 @@ function driver_main()
             schema = "purexc-libxc-speed-v2", population = POPULATION, hardware = hardware(), os = string(Sys.KERNEL),
             julia_version = string(VERSION), purexc_commit = head,
             purexc_version = pkg("purexc", "PureXC"), puretaylor_version = pkg("purexc", "PureTaylor"),
-            libxc_jl_version = deps["Libxc"], libxc_jll_version = deps["Libxc_jll"],
+            libxc_jl_version = deps["Libxc"], libxc_jll_version = deps["Libxc_jll"], libxc_version = libxc.version, libxc_build = libxc.build,
+            libxc_arm = isempty(LIBXC_LIB) ? "Libxc.jl" : "shared library called through Libxc's public C functions",
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
             rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
-            self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
+            self_checks = "passed before the rounds: " * (isempty(LIBXC_LIB) ? "" : "the configured Libxc's outputs at the same points within $SELFCHECK_RTOL of Libxc.jl's; ") * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
@@ -994,7 +1044,7 @@ elseif !isempty(ARGS) && ARGS[1] in ("--child", "--selfcheck", "--probe-child")
     # Loaded at top level, so that the code compiled after this sees their methods.
     const PX = Base.require(Main, :PureXC)
     include(joinpath(@__DIR__, "..", "test", "libxc", "grid.jl"))
-    const LX = ARGS[1] != "--probe-child" && ARGS[2] == "libxc" ? Base.require(Main, :Libxc) : nothing
+    const LX = ARGS[1] != "--probe-child" && (ARGS[2] == "libxcjl" || ARGS[2] == "libxc" && isempty(LIBXC_LIB)) ? Base.require(Main, :Libxc) : nothing
     if ARGS[1] == "--child"
         Base.invokelatest(child_main, PX, LX, ARGS[2], parse(Int, ARGS[3]))
     elseif ARGS[1] == "--probe-child"

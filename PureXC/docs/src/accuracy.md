@@ -202,6 +202,15 @@ when the computer's swap use grew while it ran. To time rustxc as well, set
 `PUREXC_RUSTXC_LIB` to the path of its shared library and `PUREXC_RUSTXC_COMMIT` to the commit
 it was built from. The header of `PureXC/bench/libxc_speed.jl` lists every setting.
 
+The reference Libxc is Libxc 7.0.0 built from the release tarball (sha256
+`8d4e343041c9cd869833822f57744872076ae709a613c118d70605539fb13a77`) with CMake Release, C only,
+`-O3 -march=native` (GCC) or `-O3 -mcpu=native` (Apple clang), `-DDISABLE_KXC=ON -DDISABLE_LXC=ON`
+and, for CMake 4, `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, without fast-math. Set `PUREXC_LIBXC_LIB` to
+its shared library and `PUREXC_LIBXC_BUILD` to a one-word label of the build to time it instead of Libxc.jl;
+the version string of the loaded library and the label identify the Libxc of the reference-time
+cache. Both reference libraries are opened with `RTLD_DEEPBIND` on Linux, so that they call the
+system libm and not the libopenlibm that Julia has loaded.
+
 ### How the times are measured
 
 Each program evaluates 10^6 points of the test grid on one processor core. There are 9

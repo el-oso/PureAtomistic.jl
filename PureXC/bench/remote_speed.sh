@@ -15,6 +15,11 @@
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library on the host
 #   PUREXC_RUSTXC_COMMIT the rustxc commit that library was built from (recorded in the JSON)
 #
+# Optional, passed as VAR=value arguments of `start`:
+#   PUREXC_LIBXC_LIB     path of a Libxc shared library on the host; the Libxc arm then times it
+#                        through Libxc's public C functions instead of Libxc.jl
+#   PUREXC_LIBXC_BUILD   build label of that library (one word, no spaces), recorded in the JSON; required with the path
+#
 # `start` copies the tree of the given commit's PureXC and PureTaylor to the host with
 # `git archive` over ssh, so the host builds exactly the committed tree, checks that the host's
 # Julia is 1.13, instantiates the bench environment, and starts the bench detached from the ssh

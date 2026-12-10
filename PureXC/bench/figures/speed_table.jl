@@ -11,7 +11,7 @@ refval(c, ref) = haskey(c, "references") ? (haskey(c["references"], ref) ? c["re
 fmt_or_dash(v) = isnothing(v) ? "–" : fmt(v)
 fmt(v) = v < 10 ? @sprintf("%.2f", v) : @sprintf("%.1f", v)
 refs = [r for r in ("libxc", "rustxc") if !isnothing(refval(cell(fns[1], cols[1]...), r))]
-name = Dict("libxc" => "Libxc $(replace(d["libxc_jll_version"], r"\+.*" => ""))", "rustxc" => "rustxc")
+name = Dict("libxc" => haskey(d, "libxc_version") ? "Libxc $(d["libxc_version"]) ($(d["libxc_build"]))" : "Libxc $(replace(d["libxc_jll_version"], r"\+.*" => ""))", "rustxc" => "rustxc")
 println("### ", title, "\n")
 short(x) = x isa AbstractString ? first(x, 7) : "unknown"
 rc = isnothing(get(d, "rustxc_commit", nothing)) ? "" : ", rustxc `$(short(d["rustxc_commit"]))`"

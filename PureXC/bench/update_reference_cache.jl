@@ -7,10 +7,11 @@
 # "hardware" in lowercase with every run of other characters replaced by one underscore. It holds,
 # per reference arm and per cell key (see `cell_key`), the kept per-round seconds, the forms timed
 # the median calibration time around the cell and the record and PureXC commit the cell came from; and for the whole file the points, seed and
-# population of the run, the Libxc_jll version and the rustxc commit. The script refuses a record
+# population of the run, the Libxc identity (the loaded library's version string and its build
+# label) and the rustxc commit. The script refuses a record
 # that is not `complete`, that holds fewer kept rounds than `rounds_requested`, or whose
 # `bench_exit_status` (present only in a record written by remote_speed.sh) is not 0, and a record
-# whose points, seed, population, Libxc_jll version or rustxc commit differ from the cache's. Only the reference cells a record
+# whose points, seed, population, Libxc identity or rustxc commit differ from the cache's. Only the reference cells a record
 # marks `cache_update` are written (a record without the mark, as in older records, updates every
 # available or unavailable reference cell). A record of a run with PUREXC_SPEED_RETIME is merged
 # the same way: its cells overwrite the cached ones and the cells it does not hold stay, unless the
@@ -30,10 +31,14 @@ reference_cache_path(hw) = joinpath(@__DIR__, "results", "reference_times_$(hard
 
 # A message naming both values when the run differs from the cache in a quantity the cached times
 # depend on, else nothing. `rustxc` is nothing when the run has no rustxc arm.
-function cache_mismatch(cache, path; points, seed, population, libxc_jll, rustxc)
+# `libxc` is the (version, build) of the run. A cache without `libxc_version` holds the times of a
+# Libxc_jll run, whose build is not recorded.
+function cache_mismatch(cache, path; points, seed, population, libxc, rustxc)
+    cached = haskey(cache, "libxc_version") ? (cache["libxc_version"], cache["libxc_build"]) : (cache["libxc_jll_version"], "no build recorded")
     fields = (
         "points" => (cache["points"], points), "seed" => (cache["seed"], seed),
-        "population" => (cache["population"], population), "Libxc_jll version" => (cache["libxc_jll_version"], libxc_jll),
+        "population" => (cache["population"], population),
+        "Libxc" => ("$(cached[1]) ($(cached[2]))", "$(libxc[1]) ($(libxc[2]))"),
     )
     for (what, (cached, now)) in fields
         cached == now || return string(basename(path), " holds times with ", what, " ", cached, ", this run has ", now)
@@ -63,7 +68,7 @@ function update_reference_cache(recpath)
     override = get(get(rec, "reference_cache", Dict()), "retime_override", false) === true
     cur = (;
         points = rec["points"], seed = rec["seed"], population = rec["population"],
-        libxc_jll = rec["libxc_jll_version"], rustxc = rec["rustxc_commit"],
+        libxc = (rec["libxc_version"], rec["libxc_build"]), rustxc = rec["rustxc_commit"],
     )
     old = isfile(path) ? JSON.parsefile(path) : nothing
     # A re-timed record may replace a cache whose pinned values it differs from; any other must match.
@@ -79,7 +84,8 @@ function update_reference_cache(recpath)
     cache["schema"] = CACHE_SCHEMA
     cache["hardware"] = rec["hardware"]
     cache["points"], cache["seed"], cache["population"] = cur.points, cur.seed, cur.population
-    cache["libxc_jll_version"] = cur.libxc_jll
+    delete!(cache, "libxc_jll_version")
+    cache["libxc_version"], cache["libxc_build"] = cur.libxc
     cache["rustxc_commit"] = first_given(cur.rustxc, get(cache, "rustxc_commit", nothing))
     source = Dict("record" => basename(recpath), "purexc_commit" => rec["purexc_commit"])
     written = Dict("libxc" => 0, "rustxc" => 0)
