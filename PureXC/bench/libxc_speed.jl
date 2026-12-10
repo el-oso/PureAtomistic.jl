@@ -9,7 +9,8 @@
 # order) so that a steady drift of the machine does not favor one arm. The number of kept rounds is
 # a multiple of the number of arms, so that each arm runs first equally often. A child builds the
 # inputs, warms up each cell, then reports the median of three one-evaluation Chairmarks samples
-# per cell. The speed-up of a round against a reference is the reference's time over the PureXC
+# per cell; a cell whose first warm-up run takes LONG_CASE_SECONDS or more has no second warm-up and
+# one sample. The speed-up of a round against a reference is the reference's time over the PureXC
 # time, so a value above 1 means PureXC is faster.
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
@@ -114,6 +115,10 @@ include(joinpath(@__DIR__, "update_reference_cache.jl"))
 
 const SAMPLES = 3
 const WARMUP_EVALS = 2
+# A case whose first warm-up run takes this many seconds or more gets no second warm-up and one timed
+# run: its spread across rounds is a few percent, far inside the gate targets, and three timed runs
+# in every round would dominate the run time.
+const LONG_CASE_SECONDS = 1.0
 const MAX_DISCARDS = 20
 const CAL_REPEATS = 30
 const SEED = 20261121
@@ -279,14 +284,14 @@ function libxc_outputs(spin, gga, k, npoints)
     return (; o...)
 end
 
+# (median time, calibration before, calibration after, number of timed runs) of `run`.
 function time_cell(run)
-    for _ in 1:WARMUP_EVALS
-        run()
-    end
+    long = @elapsed(run()) >= LONG_CASE_SECONDS
+    long || foreach(_ -> run(), 2:WARMUP_EVALS)
     cal0 = calibrate()
-    t = median([s.time for s in (@be run() evals = 1 samples = SAMPLES seconds = 600).samples])
+    samples = (@be run() evals = 1 samples = (long ? 1 : SAMPLES) seconds = 600).samples
     cal1 = calibrate()
-    return t, cal0, cal1
+    return median([s.time for s in samples]), cal0, cal1, length(samples)
 end
 
 include(joinpath(@__DIR__, "rustxc.jl"))
@@ -403,7 +408,7 @@ function child_main(PX, LX, arm, npoints)
                     if isempty(forms)
                         arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
                         # Not timed; the calibration still runs, so the discard rules see this child.
-                        label, r = "not available", (NaN, calibrate(), calibrate())
+                        label, r = "not available", (NaN, calibrate(), calibrate(), 0)
                     else
                         timed = [(label, time_cell(run)) for (label, run, _) in forms]
                         label, r = timed[argmin([t[2][1] for t in timed])]
@@ -643,13 +648,15 @@ function run_child(arm, npoints, planfile)
     out = read(cmd, String)
     results = Dict{String, NTuple{3, Float64}}()
     forms = Dict{String, String}()
+    samples = Dict{String, Int}()
     pops = Dict{String, Vector{Int}}()
     pkgs = Dict{String, String}()
     for line in split(out, '\n')
         f = split(line, '\t')
         if f[1] == "RESULT"
             results[f[2]] = (parse(Float64, f[3]), parse(Float64, f[4]), parse(Float64, f[5]))
-            forms[f[2]] = f[6]
+            samples[f[2]] = parse(Int, f[6])
+            forms[f[2]] = f[7]
         elseif f[1] == "POPULATION"
             pops[f[2]] = parse.(Int, f[3:5])
         elseif f[1] == "PKG"
@@ -659,7 +666,7 @@ function run_child(arm, npoints, planfile)
             end
         end
     end
-    return (; results, forms, pops, pkgs)
+    return (; results, forms, samples, pops, pkgs)
 end
 
 calibrations(r) = Dict(k => [v[2], v[3]] for (k, v) in r)
@@ -774,7 +781,7 @@ function summarize(kept, cache, plan, retimed)
                 t = Float64.(e["seconds"])
                 return arm => (; available(arm, median(t) ./ tp, t, String.(e["forms"]))..., reuse...)
             end
-            timed = (; reused = false, cache_update = isnothing(e) || arm in retimed)
+            timed = (; reused = false, cache_update = isnothing(e) || arm in retimed, samples = [getfield(r, Symbol(arm)).samples[key] for r in kept])
             forms = [getfield(r, Symbol(arm)).forms[key] for r in kept]
             na = forms .== "not available"
             any(na) && !all(na) && error(key, ": ", ARM_NAMES[arm], " is not available in some rounds only")
@@ -782,7 +789,7 @@ function summarize(kept, cache, plan, retimed)
             t = [getfield(r, Symbol(arm)).results[key][1] for r in kept]
             arm => (; available(arm, t ./ tp, t, forms)..., timed...)
         end
-        (; c..., gated = true, purexc_s = tp, references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
+        (; c..., gated = true, purexc_s = tp, purexc_samples = [r.purexc.samples[key] for r in kept], references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
     end
 end
 
@@ -898,7 +905,8 @@ function driver_main()
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
-            samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS,
+            samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS, long_case_seconds = LONG_CASE_SECONDS,
+            samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one per kept round; absent for a cached reference): $SAMPLES, or 1 when the first warm-up run took $LONG_CASE_SECONDS s or more",
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
             gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
             composites = "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
@@ -940,7 +948,7 @@ function driver_main()
                 r[arm] = run_child(arm, npoints, planfiles[arm])
             end
             for arm in ARMS
-                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
+                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
             end
             sw1 = swap_used_mb()
             orderstr = join((ARM_NAMES[a] for a in order), ",")
