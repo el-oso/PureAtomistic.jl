@@ -78,6 +78,9 @@
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all seventeen)
+#   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
+#                        record then overwrites those cells of the cache when
+#                        `update_reference_cache.jl` merges it
 #   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
@@ -93,7 +96,21 @@
 #                        σ_αα = σ_αβ = σ_ββ at a log-uniform t² in [0.5, 16], where pbe_c may take the
 #                        split form of H (y ≤ 1, X > 1), which from order 3 the array layer
 #                        evaluates again after its default pass.
+#
+# Reference-time cache: Libxc and rustxc are pinned, so their times are kept in
+# `PureXC/bench/results/reference_times_<hw>.json` (see `update_reference_cache.jl`, which merges a
+# valid record into it). A reference arm times only the cells the cache lacks and the CHECK_CELLS
+# (those of them in the run); PureXC times every cell. The run stops with an error before any timing
+# when the cache's points, seed, population, Libxc_jll version or rustxc commit differ from the
+# run's. An arm drifts when its median calibration over the run's cells differs from the median of
+# the cached cells' calibration by more than CAL_PAIR_TOLERANCE, or when the median over the kept
+# rounds of a check cell differs from its cached median by more than CAL_WITHIN_TOLERANCE; a
+# drifted arm is timed on every cell in a second pass over the rounds. The speed-up of
+# a cached cell in round i is the cached median over PureXC's time of round i; its record entry has
+# `reused = true` and `source`. A record entry has `cache_update = true` for the cells that the
+# updater writes into the cache.
 using Chairmarks, JSON, Libdl, Pkg, Printf, Random, Statistics
+include(joinpath(@__DIR__, "update_reference_cache.jl"))
 
 const SAMPLES = 3
 const WARMUP_EVALS = 2
@@ -127,6 +144,8 @@ const NATIVE_IDS = Dict(
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
 const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp")
 const SPINS = (:restricted, :polarized)
+const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
+const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
 const POPULATION = get(ENV, "PUREXC_SPEED_POPULATION", "grid")
 POPULATION in ("grid", "rule4") || error("PUREXC_SPEED_POPULATION must be grid or rule4, got ", POPULATION)
 const RULE4_POINTS = 10_000
@@ -245,8 +264,6 @@ function arrays(pop, idx, ::Type{T}, spin) where {T}
     return gga ? (ρ, σ) : (ρ,)
 end
 
-cell_key(name, spin, k, prec) = "$name $spin k=$k $prec"
-
 function libxc_outputs(spin, gga, k, npoints)
     pol = spin === :polarized
     o = Dict{Symbol, Array{Float64}}(:zk => zeros(npoints))
@@ -356,11 +373,17 @@ end
 function child_main(PX, LX, arm, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
     L = arm == "rustxc" ? RustXC(RUSTXC_LIB) : nothing
+    # A reference child times the cells listed in the plan file; the PureXC child times every cell.
+    wanted = arm == "purexc" ? nothing : Set(readlines(ENV["PUREXC_SPEED_PLAN"]))
+    wants(name, spin, k, prec) = isnothing(wanted) || cell_key(name, spin, k, prec) in wanted
+    wants(name, spin, prec) = any(k -> wants(name, spin, k, prec), ORDERS)
     for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
+        wants(name, spin, "Float64") || wants(name, spin, "Float32") || continue
         pops = populations(PX, name, spin)
         println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
         flush(stdout)
         for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
+            wants(name, spin, prec) || continue
             seed = SEED + 100 * fi + 10 * si + (prec == "Float32")
             T = prec == "Float64" ? Float64 : Float32
             if arm == "purexc"
@@ -375,6 +398,7 @@ function child_main(PX, LX, arm, npoints)
             else
                 x = draw(pop, npoints, Float64, spin, seed)
                 for k in ORDERS
+                    wants(name, spin, k, prec) || continue
                     forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
                     if isempty(forms)
                         arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
@@ -610,11 +634,11 @@ function commit_label(dir)
     return isempty(git(dir, "status", "--porcelain", "--untracked-files=no", "--", "PureXC", "PureTaylor")) ? sha : sha * "-dirty"
 end
 
-function run_child(arm, npoints)
+function run_child(arm, npoints, planfile)
     env = joinpath(@__DIR__)
     cmd = setenv(
         `$(Base.julia_cmd()) -t 1 --project=$env $(@__FILE__) --child $arm $npoints`,
-        merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
+        merge(ENV, Dict("OMP_NUM_THREADS" => "1", "PUREXC_SPEED_PLAN" => planfile)),
     )
     out = read(cmd, String)
     results = Dict{String, NTuple{3, Float64}}()
@@ -699,12 +723,13 @@ const ARM_NAMES = Dict("purexc" => "PureXC", "libxc" => "Libxc", "rustxc" => "ru
 function discard_reason(r, sw0, sw1)
     sw1 > sw0 + 1 && return "swap usage grew during the round"
     cals(x) = [c for v in values(x) for c in v[2:3]]
-    c = Dict(arm => cals(r[arm].results) for arm in ARMS)
-    for arm in ARMS
+    ran = [arm for arm in ARMS if !isempty(r[arm].results)]
+    c = Dict(arm => cals(r[arm].results) for arm in ran)
+    for arm in ran
         spread = maximum(c[arm]) / minimum(c[arm]) - 1
         spread > CAL_WITHIN_TOLERANCE && return @sprintf("calibration varied by %.1f%% within the %s child", 100 * spread, ARM_NAMES[arm])
     end
-    for a in ARMS, b in ARMS
+    for a in ran, b in ran
         a < b || continue
         d = median(c[a]) / median(c[b]) - 1
         abs(d) > CAL_PAIR_TOLERANCE &&
@@ -725,22 +750,37 @@ target(arm) = arm == "libxc" ? LIBXC_TARGET : RUSTXC_TARGET
 # Every cell is gated: against each reference that evaluates it, its minimum speed-up over the kept
 # rounds must reach the reference's target. A cell that is not available against rustxc has no
 # speed-up there and is gated against Libxc only.
-function summarize(kept)
+function summarize(kept, cache, plan, retimed)
+    cached(arm, key) = isnothing(cache) ? nothing : get(get(cache["cells"], arm, Dict{String, Any}()), key, nothing)
+    # The speed-ups of one round each, from reference seconds `t` (one per round, or the cached
+    # median repeated).
+    function available(arm, s, t, forms)
+        goal = arm == "rustxc" ? (; goal = RUSTXC_GOAL, meets_goal = minimum(s) >= RUSTXC_GOAL) : (;)
+        return (;
+            status = "available", speedups = s, median = median(s), min = minimum(s), max = maximum(s), seconds = t,
+            forms, target = target(arm), pass = minimum(s) >= target(arm), goal...,
+        )
+    end
     return map(cells()) do c
         key = cell_key(c.functional, c.spin, c.order, c.precision)
         tp = [r.purexc.results[key][1] for r in kept]
         refs = map(REFERENCES) do arm
+            e = cached(arm, key)
+            if !(key in plan[arm])
+                isnothing(e) && error(key, ": ", ARM_NAMES[arm], " is neither timed in this run nor in the cache")
+                reuse = (; reused = true, source = e["source"]["record"] * " " * e["source"]["purexc_commit"], cache_update = false)
+                e["status"] == "not available" &&
+                    return arm => (; status = "not available", forms = fill("not available", length(kept)), target = target(arm), pass = nothing, reuse...)
+                t = Float64.(e["seconds"])
+                return arm => (; available(arm, median(t) ./ tp, t, String.(e["forms"]))..., reuse...)
+            end
+            timed = (; reused = false, cache_update = isnothing(e) || arm in retimed)
             forms = [getfield(r, Symbol(arm)).forms[key] for r in kept]
             na = forms .== "not available"
             any(na) && !all(na) && error(key, ": ", ARM_NAMES[arm], " is not available in some rounds only")
-            all(na) && return arm => (; status = "not available", forms, target = target(arm), pass = nothing)
+            all(na) && return arm => (; status = "not available", forms, target = target(arm), pass = nothing, timed...)
             t = [getfield(r, Symbol(arm)).results[key][1] for r in kept]
-            s = t ./ tp
-            goal = arm == "rustxc" ? (; goal = RUSTXC_GOAL, meets_goal = minimum(s) >= RUSTXC_GOAL) : (;)
-            arm => (;
-                status = "available", speedups = s, median = median(s), min = minimum(s), max = maximum(s), seconds = t,
-                forms, target = target(arm), pass = minimum(s) >= target(arm), goal...,
-            )
+            arm => (; available(arm, t ./ tp, t, forms)..., timed...)
         end
         (; c..., gated = true, purexc_s = tp, references = Dict(refs), pass = all(last(x).pass !== false for x in refs))
     end
@@ -756,6 +796,68 @@ function wait_for_load()
     return load1()
 end
 
+function load_reference_cache(npoints, libxc_jll)
+    path = reference_cache_path(hardware())
+    isfile(path) || return nothing
+    cache = JSON.parsefile(path)
+    check_cache_run(cache, path; points = npoints, seed = SEED, population = POPULATION, libxc_jll, rustxc = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT)
+    return cache
+end
+
+check_keys() = [k for k in (cell_key(c...) for c in CHECK_CELLS) if k in Set(cell_key(c.functional, c.spin, c.order, c.precision) for c in cells())]
+
+# The cells each reference arm times: every cell when there is no cache or the arm is re-timed;
+# otherwise the cells the cache lacks and the check cells the cache holds as available.
+function reference_plan(cache, retimed)
+    all_keys = [cell_key(c.functional, c.spin, c.order, c.precision) for c in cells()]
+    return Dict(
+        arm => begin
+            cached = isnothing(cache) ? Dict{String, Any}() : get(cache["cells"], arm, Dict{String, Any}())
+            full = isnothing(cache) || arm in retimed
+            checks = Set(check_keys())
+            Set(
+                k for k in all_keys
+                    if full || !haskey(cached, k) || (k in checks && cached[k]["status"] == "available")
+            )
+        end for arm in REFERENCES
+    )
+end
+
+# The reference arms that drifted from the cache, by either rule (a re-timed arm is not checked):
+# the median of the arm's calibration over this run's cells differs from the median of the cached
+# cells' calibration by more than CAL_PAIR_TOLERANCE, or the median over the kept rounds of a check
+# cell differs from its cached median by more than CAL_WITHIN_TOLERANCE. One line names the rule.
+function drifted_arms(cache, retimed, kept)
+    drifted = String[]
+    isnothing(cache) && return drifted
+    for arm in REFERENCES
+        arm in retimed && continue
+        cells_of_arm = cache["cells"][arm]
+        reason = nothing
+        cached_cal = [Float64(e["calibration_s"]) for e in values(cells_of_arm) if haskey(e, "calibration_s")]
+        if !isempty(cached_cal)
+            now_cal = median([c for r in kept for v in values(getfield(r, Symbol(arm)).results) for c in v[2:3]])
+            d = now_cal / median(cached_cal) - 1
+            abs(d) > CAL_PAIR_TOLERANCE &&
+                (reason = @sprintf("calibration median %.6g s, cached %.6g s, differ by %.2f%% (tolerance %.0f%%)", now_cal, median(cached_cal), 100 * d, 100 * CAL_PAIR_TOLERANCE))
+        end
+        for key in check_keys()
+            isnothing(reason) || break
+            e = get(cells_of_arm, key, nothing)
+            (isnothing(e) || e["status"] != "available") && continue
+            t = median([getfield(r, Symbol(arm)).results[key][1] for r in kept])
+            d = t / median(Float64.(e["seconds"])) - 1
+            abs(d) > CAL_WITHIN_TOLERANCE &&
+                (reason = @sprintf("check cell %s median %.6g s, cached %.6g s, differ by %.2f%% (tolerance %.0f%%)", key, t, median(Float64.(e["seconds"])), 100 * d, 100 * CAL_WITHIN_TOLERANCE))
+        end
+        isnothing(reason) && continue
+        println(ARM_NAMES[arm], " drifted: ", reason, "; re-timing every ", ARM_NAMES[arm], " cell")
+        flush(stdout)
+        push!(drifted, arm)
+    end
+    return drifted
+end
+
 function driver_main()
     isempty(RUSTXC_LIB) || !isempty(RUSTXC_COMMIT) ||
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
@@ -769,6 +871,10 @@ function driver_main()
     println("PureXC at ", head, ", ", npoints, " points, ", nrounds, " rounds, arms ", join(ARMS, ", "))
     isempty(RUSTXC_LIB) && println("rustxc: not configured (PUREXC_RUSTXC_LIB is unset); this is not a gate run")
     flush(stdout)
+    deps = Dict(v.name => string(v.version) for (_, v) in Pkg.dependencies() if !isnothing(v.version))
+    cache = RETIME ? nothing : load_reference_cache(npoints, deps["Libxc_jll"])
+    RETIME && println("reference-time cache ignored: every cell of every arm is timed")
+    isnothing(cache) || println("reference-time cache: ", length(cache["cells"]["libxc"]), " Libxc and ", length(cache["cells"]["rustxc"]), " rustxc cells")
     run_selfchecks()
     kept = Any[]
     discarded = Any[]
@@ -776,12 +882,15 @@ function driver_main()
     probes = nothing
     sw_first = swap_used_mb()
     pkg(arm, name) = get(get(last, arm, (; pkgs = Dict())).pkgs, name, nothing)
+    retimed = Set{String}()
+    plan = Dict{String, Set{String}}()
+    planfiles = Dict{String, String}()
     write_doc = function (sw_last)
         doc = (;
             schema = "purexc-libxc-speed-v2", population = POPULATION, hardware = hardware(), os = string(Sys.KERNEL),
             julia_version = string(VERSION), purexc_commit = head,
             purexc_version = pkg("purexc", "PureXC"), puretaylor_version = pkg("purexc", "PureTaylor"),
-            libxc_jl_version = pkg("libxc", "Libxc"), libxc_jll_version = pkg("libxc", "Libxc_jll"),
+            libxc_jl_version = deps["Libxc"], libxc_jll_version = deps["Libxc_jll"],
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
             rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
@@ -804,50 +913,64 @@ function driver_main()
                     for r in kept
             ],
             discarded_rounds = discarded,
-            cells = isempty(kept) ? [] : summarize(kept),
+            reference_cache = (; used = !isnothing(cache), retime_override = RETIME, retimed_arms = sort!(collect(retimed)), check_cells = [cell_key(c...) for c in CHECK_CELLS]),
+            cells = isempty(kept) ? [] : summarize(kept, cache, plan, retimed),
             probes,
         )
         open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
         return doc
     end
     attempt = 0
-    while length(kept) < nrounds
-        attempt += 1
-        # The order follows the kept rounds, so a rerun of a discarded round keeps its order.
-        order = circshift(collect(ARMS), length(kept))
-        l = wait_for_load()
-        sw0 = swap_used_mb()
-        r = Dict{String, Any}()
-        for arm in order
-            r[arm] = run_child(arm, npoints)
+    while true
+        plan = reference_plan(cache, retimed)
+        for arm in REFERENCES
+            println(ARM_NAMES[arm], ": timing ", length(plan[arm]), " of ", length(cells()), " cells", arm in retimed ? " (re-time)" : "")
+            planfiles[arm] = tempname()
+            write(planfiles[arm], join(sort!(collect(plan[arm])), '\n'))
         end
-        for arm in ARMS
-            last[arm] = r[arm]
-        end
-        sw1 = swap_used_mb()
-        orderstr = join((ARM_NAMES[a] for a in order), ",")
-        reason = discard_reason(r, sw0, sw1)
-        if reason !== nothing
-            println("round discarded: ", reason)
-            flush(stdout)
-            push!(
-                discarded, (;
-                    round = attempt, order = orderstr, reason, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1,
-                    seconds = Dict(arm => Dict(k => (isnan(v[1]) ? nothing : v[1]) for (k, v) in r[arm].results) for arm in ARMS),
-                    calibration_s = Dict(arm => calibrations(r[arm].results) for arm in ARMS),
-                )
-            )
-            if length(discarded) >= MAX_DISCARDS
-                write_doc(swap_used_mb())
-                println("results written to ", out)
-                error(length(discarded), " discards (swap growth or calibration): the machine is too busy")
+        planfiles["purexc"] = ""
+        while length(kept) < nrounds
+            attempt += 1
+            # The order follows the kept rounds, so a rerun of a discarded round keeps its order.
+            order = [a for a in circshift(collect(ARMS), length(kept)) if a == "purexc" || !isempty(plan[a])]
+            l = wait_for_load()
+            sw0 = swap_used_mb()
+            r = Dict{String, Any}()
+            for arm in order
+                r[arm] = run_child(arm, npoints, planfiles[arm])
             end
-            continue
+            for arm in ARMS
+                haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
+            end
+            sw1 = swap_used_mb()
+            orderstr = join((ARM_NAMES[a] for a in order), ",")
+            reason = discard_reason(r, sw0, sw1)
+            if !isnothing(reason)
+                println("round discarded: ", reason)
+                flush(stdout)
+                push!(
+                    discarded, (;
+                        round = attempt, order = orderstr, reason, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1,
+                        seconds = Dict(arm => Dict(k => (isnan(v[1]) ? nothing : v[1]) for (k, v) in r[arm].results) for arm in ARMS),
+                        calibration_s = Dict(arm => calibrations(r[arm].results) for arm in ARMS),
+                    )
+                )
+                if length(discarded) >= MAX_DISCARDS
+                    write_doc(swap_used_mb())
+                    println("results written to ", out)
+                    error(length(discarded), " discards (swap growth or calibration): the machine is too busy")
+                end
+                continue
+            end
+            push!(kept, (; round = attempt, order = orderstr, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, (Symbol(arm) => r[arm] for arm in ARMS)...))
+            @printf("round %d kept (%s)\n", length(kept), orderstr)
+            flush(stdout)
+            write_doc(swap_used_mb())
         end
-        push!(kept, (; round = attempt, order = orderstr, load_at_start = l, swap_before_mb = sw0, swap_after_mb = sw1, (Symbol(arm) => r[arm] for arm in ARMS)...))
-        @printf("round %d kept (%s)\n", length(kept), orderstr)
-        flush(stdout)
-        write_doc(swap_used_mb())
+        drifted = drifted_arms(cache, retimed, kept)
+        isempty(drifted) && break
+        union!(retimed, drifted)
+        empty!(kept)
     end
     sw_last = swap_used_mb()
     println("rounds done; running the probes")
@@ -860,10 +983,10 @@ function driver_main()
         for arm in REFERENCES
             s = c.references[arm]
             if s.status == "not available"
-                @printf("  %s not available", ARM_NAMES[arm])
+                @printf("  %s not available%s", ARM_NAMES[arm], s.reused ? " (cached)" : "")
                 continue
             end
-            @printf("  %s median %6.3f min %6.3f max %6.3f", ARM_NAMES[arm], s.median, s.min, s.max)
+            @printf("  %s median %6.3f min %6.3f max %6.3f%s", ARM_NAMES[arm], s.median, s.min, s.max, s.reused ? " (cached)" : "")
             s.pass || print(" FAIL")
             arm == "rustxc" && !s.meets_goal && print(" (below goal ", RUSTXC_GOAL, ")")
         end

@@ -3,7 +3,8 @@
 #
 #   PureXC/bench/remote_speed.sh start <commit> [VAR=value ...]   copy the commit's tree, start the bench
 #   PureXC/bench/remote_speed.sh wait [seconds]                   wait for it (default 840 s), print its log
-#   PureXC/bench/remote_speed.sh fetch <local path>               copy its JSON record back
+#   PureXC/bench/remote_speed.sh fetch <local path>               copy its JSON record back; a valid
+#                                                                 record is merged into the cache
 #
 # The environment names the host and the files on it; none of them is stored in the repository.
 # The script refuses to run when any of these is unset:
@@ -28,6 +29,11 @@
 # record is labeled with the commit. The VAR=value arguments of `start` (PUREXC_SPEED_ROUNDS,
 # PUREXC_SPEED_ONLY, ...) are passed to the bench. The bench waits before each round until the
 # host's 1-minute load is at most PUREXC_SPEED_MAX_LOAD (default 4).
+#
+# The copy carries the committed reference-time cache (PureXC/bench/results/reference_times_<hw>.json),
+# from which the bench reuses the Libxc and rustxc times of cells it holds; `fetch` merges the newly
+# timed cells of a valid record into the local cache with update_reference_cache.jl. Pass
+# PUREXC_SPEED_RETIME=1 to `start` to time every cell instead.
 #
 # The clock is the cycles per microsecond of a one-second busy loop on CPU 0, counted by
 # `perf stat` (user-mode cycles over the loop's task clock).
@@ -138,6 +144,8 @@ fetch)
         echo "remote_speed.sh: the record is not valid: the clock moved or was not read (see \"clock\"), or the bench failed or kept fewer rounds than requested (see \"bench_exit_status\", \"rounds_kept\")" >&2
         exit 1
     fi
+    # Only a valid record updates the reference-time cache of its hardware class.
+    julia --project="$(dirname "$0")" "$(dirname "$0")/update_reference_cache.jl" "$out"
     ;;
 *)
     echo "usage: remote_speed.sh start|wait|fetch" >&2
