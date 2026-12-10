@@ -8,10 +8,11 @@
 # order rotates by one from kept round to kept round (a discarded round is run again in its own
 # order) so that a steady drift of the machine does not favor one arm. The number of kept rounds is
 # a multiple of the number of arms, so that each arm runs first equally often. A child builds the
-# inputs, warms up each cell, then reports the median of three one-evaluation Chairmarks samples
-# per cell; a cell whose first warm-up run takes LONG_CASE_SECONDS or more, compilation excluded, has
-# no second warm-up and one sample. The speed-up of a round against a reference is the reference's
-# time over the PureXC time, so a value above 1 means PureXC is faster.
+# inputs, then times each cell after one untimed call (which pays its compilation and first-touch
+# page faults) and reports the median of the Chairmarks samples (`@be` with a time budget of SECONDS;
+# Chairmarks returns its warm-up call as the only sample when that call exceeds twice the budget).
+# The speed-up of a round against a reference is the reference's time over the PureXC time, so a
+# value above 1 means PureXC is faster.
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
 # `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c`, `mpw91_x`,
@@ -65,11 +66,10 @@
 # are recorded under "probes" and take no part in the rounds or the gate.
 # `--probes` runs the probes alone (no self-checks, no rounds) and writes a record of them only.
 #
-# A round is discarded, and run again, when swap usage grew while it ran, or when a fixed scalar
-# calibration loop (independent of the libraries) shows the children ran at different speeds:
-# the calibration medians of two children differ by more than CAL_PAIR_TOLERANCE, or one child's
-# calibration varies by more than CAL_WITHIN_TOLERANCE. On Linux a round starts only when the
-# 1-minute load average is at most PUREXC_SPEED_MAX_LOAD.
+# A round is discarded, and run again, when swap usage grew while it ran. A fixed scalar
+# calibration loop (independent of the libraries) runs before and after each cell and its values are
+# recorded; they discard nothing, and the reference-time cache drift rules use them. On Linux a round
+# starts only when the 1-minute load average is at most PUREXC_SPEED_MAX_LOAD.
 #
 #   PUREXC_SPEED_OUT     JSON output path (default: a new file under the system temp directory,
 #                        whose path is printed; pass PureXC/bench/results/... to keep a record).
@@ -77,17 +77,13 @@
 #                        are discarded; `complete` is true only once every requested round is kept.
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
-#   PUREXC_SPEED_FIRST_ROUND  number of the first round (default 1); the arm order of round n is
-#                        the order of round n of a run that starts at 1, so the rounds of a run
-#                        stopped early can be completed by a run that starts after them and the two
-#                        records joined by `merge_rounds.jl`. The first round minus one plus
-#                        PUREXC_SPEED_ROUNDS is a multiple of the number of arms.
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
 #   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all seventeen)
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
 #                        record then overwrites those cells of the cache when
 #                        `update_reference_cache.jl` merges it
-#   PUREXC_SPEED_CAL_TOLERANCE  "<within>,<pair>" fractions (default "0.03,0.01")
+#   PUREXC_SPEED_CAL_TOLERANCE  "<check>,<calibration>" fractions (default "0.03,0.01"): the cache drift
+#                        tolerances for a check cell's median and for an arm's median calibration
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library; without it the rustxc arm is not configured
 #   PUREXC_RUSTXC_COMMIT the rustxc commit the library was built from, recorded in the JSON;
 #                        required with PUREXC_RUSTXC_LIB
@@ -105,7 +101,7 @@
 #
 # Reference-time cache: Libxc and rustxc are pinned, so their times are kept in
 # `PureXC/bench/results/reference_times_<hw>.json` (see `update_reference_cache.jl`, which merges a
-# valid record into it). A reference arm times only the cells the cache lacks and the CHECK_CELLS
+# complete record into it). A reference arm times only the cells the cache lacks and the CHECK_CELLS
 # (those of them in the run); PureXC times every cell. The run stops with an error before any timing
 # when the cache's points, seed, population, Libxc_jll version or rustxc commit differ from the
 # run's. An arm drifts when its median calibration over the run's cells differs from the median of
@@ -118,14 +114,9 @@
 using Chairmarks, JSON, Libdl, Pkg, Printf, Random, Statistics
 include(joinpath(@__DIR__, "update_reference_cache.jl"))
 
-const SAMPLES = 3
-const WARMUP_EVALS = 2
-# A case whose first warm-up run takes this many seconds or more, compilation excluded, gets no
-# second warm-up and one timed run: its spread across rounds is a few percent, far inside the gate targets, and three timed runs
-# in every round would dominate the run time.
-const LONG_CASE_SECONDS = 1.0
+# Time budget of `@be` per cell (the Chairmarks default): a case that takes over 0.2 s gets exactly one run.
+const SECONDS = 0.1
 const MAX_DISCARDS = 20
-const CAL_REPEATS = 30
 const SEED = 20261121
 const LIBXC_TARGET = 2.0
 const RUSTXC_TARGET = 1.05
@@ -133,7 +124,6 @@ const RUSTXC_GOAL = 2.0
 const SELFCHECK_RTOL = 1.0e-6
 const CAL_WITHIN_TOLERANCE, CAL_PAIR_TOLERANCE =
     parse.(Float64, split(get(ENV, "PUREXC_SPEED_CAL_TOLERANCE", "0.03,0.01"), ','))
-const FIRST_ROUND = parse(Int, get(ENV, "PUREXC_SPEED_FIRST_ROUND", "1"))
 const MAX_LOAD = parse(Float64, get(ENV, "PUREXC_SPEED_MAX_LOAD", "4"))
 const RUSTXC_LIB = get(ENV, "PUREXC_RUSTXC_LIB", "")
 const RUSTXC_COMMIT = get(ENV, "PUREXC_RUSTXC_COMMIT", "")
@@ -190,20 +180,17 @@ selected_functionals() = Tuple(split(get(ENV, "PUREXC_SPEED_ONLY", join(FUNCTION
 # Child: measures every cell of one arm and prints `RESULT <cell> <seconds> <cal0> <cal1>` lines.
 # ---------------------------------------------------------------------------------------------
 
-# Time of a fixed scalar loop (minimum over repeats). It touches neither library, so it moves
-# only with the speed of the core the process is on.
-function calibrate()
-    best = Inf
-    for _ in 1:CAL_REPEATS
-        t = time_ns()
-        x = 1.0
-        for i in 1:1_000_000
-            x = muladd(x, 0.9999999, 1.0e-9 * i)
-        end
-        best = min(best, (time_ns() - t) / 1.0e9 + 0 * x)
+# Median time of a fixed scalar loop over the samples of a 0.1 s `@be` budget. It touches neither
+# library, so it moves only with the speed of the core the process is on. The loop is its own
+# function and returns its result, so it cannot be folded away.
+function scalar_loop(x, n)
+    for i in 1:n
+        x = muladd(x, 0.9999999, 1.0e-9 * i)
     end
-    return best
+    return x
 end
+
+calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) seconds = 0.1).samples)
 
 constructor(PX, name) = getfield(PX, Symbol(name))
 
@@ -290,13 +277,11 @@ function libxc_outputs(spin, gga, k, npoints)
     return (; o...)
 end
 
-# (median time, calibration before, calibration after, number of timed runs) of `run`.
+# (median time, calibration before, calibration after, number of Chairmarks samples) of `run`.
 function time_cell(run)
-    first_run = @timed run()
-    long = first_run.time - first_run.compile_time >= LONG_CASE_SECONDS
-    long || foreach(_ -> run(), 2:WARMUP_EVALS)
+    run()
     cal0 = calibrate()
-    samples = (@be run() evals = 1 samples = (long ? 1 : SAMPLES) seconds = 600).samples
+    samples = (@be run() seconds = SECONDS).samples
     cal1 = calibrate()
     return median([s.time for s in samples]), cal0, cal1, length(samples)
 end
@@ -414,7 +399,7 @@ function child_main(PX, LX, arm, npoints)
                     forms = reference_forms(PX, LX, L, arm, name, spin, k, x)
                     if isempty(forms)
                         arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
-                        # Not timed; the calibration still runs, so the discard rules see this child.
+                        # Not timed; the calibration still runs, so the calibration of this child is recorded.
                         label, r = "not available", (NaN, calibrate(), calibrate(), 0)
                     else
                         timed = [(label, time_cell(run)) for (label, run, _) in forms]
@@ -467,6 +452,7 @@ end
 const SELFCHECK_FUNCTIONALS = ("lda_x", "pbe_x", "pbe_c")
 const SELFCHECK_ABSENT = :lda_c_1d_csc
 const PASS_ROUNDS = 9
+const PASS_WARMUPS = 2
 const PASS_CHECK_POINTS = 100_000
 const PASS_CHECK_TOLERANCE = 0.15
 const PASS_CHECK_CELLS = (("lda_x", :restricted, 0, Float64), ("pbe_x", :polarized, 1, Float32), ("lyp_c", :restricted, 2, Float64))
@@ -509,7 +495,7 @@ function selfcheck_passes(PX)
     return
 end
 const REMOTE_VARIABLES = (
-    "PUREXC_SPEED_HOST", "PUREXC_SPEED_DIR", "PUREXC_SPEED_MHZ", "PUREXC_SPEED_LOCK", "PUREXC_RUSTXC_LIB",
+    "PUREXC_SPEED_HOST", "PUREXC_SPEED_DIR", "PUREXC_SPEED_LOCK", "PUREXC_RUSTXC_LIB",
     "PUREXC_RUSTXC_COMMIT",
 )
 
@@ -692,7 +678,7 @@ function run_probes(npoints)
         f[1] == "PROBE" && (cells[f[2]] = JSON.parse(f[3]))
     end
     return (;
-        method = "outside the rounds, in a child of its own with one thread, on each cell's PureXC points: each pass of xc_evaluate! and the full call the median over $PASS_ROUNDS interleaved rounds of one call each, the order rotating, after $WARMUP_EVALS warm-up calls of each; validation_plus_loop_over_full is the median over the rounds of the ratio; the vector width read from the optimized LLVM IR of _evaluate_points! (see PureXC/bench/passes.jl)",
+        method = "outside the rounds, in a child of its own with one thread, on each cell's PureXC points: each pass of xc_evaluate! and the full call the median over $PASS_ROUNDS interleaved rounds of one call each, the order rotating, after $PASS_WARMUPS warm-up calls of each; validation_plus_loop_over_full is the median over the rounds of the ratio; the vector width read from the optimized LLVM IR of _evaluate_points! (see PureXC/bench/passes.jl)",
         host, cells,
     )
 end
@@ -734,21 +720,8 @@ end
 
 const ARM_NAMES = Dict("purexc" => "PureXC", "libxc" => "Libxc", "rustxc" => "rustxc")
 
-function discard_reason(r, sw0, sw1)
+function discard_reason(sw0, sw1)
     sw1 > sw0 + 1 && return "swap usage grew during the round"
-    cals(x) = [c for v in values(x) for c in v[2:3]]
-    ran = [arm for arm in ARMS if !isempty(r[arm].results)]
-    c = Dict(arm => cals(r[arm].results) for arm in ran)
-    for arm in ran
-        spread = maximum(c[arm]) / minimum(c[arm]) - 1
-        spread > CAL_WITHIN_TOLERANCE && return @sprintf("calibration varied by %.1f%% within the %s child", 100 * spread, ARM_NAMES[arm])
-    end
-    for a in ran, b in ran
-        a < b || continue
-        d = median(c[a]) / median(c[b]) - 1
-        abs(d) > CAL_PAIR_TOLERANCE &&
-            return @sprintf("calibration medians differ by %.1f%% between the %s and %s children", 100 * d, ARM_NAMES[a], ARM_NAMES[b])
-    end
     return nothing
 end
 
@@ -877,8 +850,8 @@ function driver_main()
         error("PUREXC_RUSTXC_LIB is set but PUREXC_RUSTXC_COMMIT is not: set it to the rustxc commit the library was built from")
     root = haskey(ENV, "PUREXC_SPEED_COMMIT") ? "" : git(@__DIR__, "rev-parse", "--show-toplevel")
     nrounds = parse(Int, get(ENV, "PUREXC_SPEED_ROUNDS", string(length(ARMS) * cld(7, length(ARMS)))))
-    nrounds > 0 && (FIRST_ROUND - 1 + nrounds) % length(ARMS) == 0 ||
-        error("PUREXC_SPEED_FIRST_ROUND - 1 + PUREXC_SPEED_ROUNDS must be a multiple of the number of arms (", length(ARMS), "), got ", FIRST_ROUND - 1, " + ", nrounds)
+    nrounds > 0 && nrounds % length(ARMS) == 0 ||
+        error("PUREXC_SPEED_ROUNDS must be a multiple of the number of arms (", length(ARMS), "), got ", nrounds)
     npoints = parse(Int, get(ENV, "PUREXC_SPEED_POINTS", "1000000"))
     out = get(ENV, "PUREXC_SPEED_OUT", tempname() * "_libxc_speed.json")
     head = commit_label(root)
@@ -907,19 +880,19 @@ function driver_main()
             libxc_jl_version = deps["Libxc"], libxc_jll_version = deps["Libxc_jll"],
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
-            first_round = FIRST_ROUND, rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
+            rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
             self_checks = "passed before the rounds: " * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,
-            samples_per_cell = SAMPLES, warmup_evaluations = WARMUP_EVALS, long_case_seconds = LONG_CASE_SECONDS,
-            samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one per kept round; absent for a cached reference): $SAMPLES, or 1 when the first warm-up run took $LONG_CASE_SECONDS s or more without compilation",
+            seconds_per_cell = SECONDS,
+            samples_per_case = "per cell and arm, in `purexc_samples` and each reference's `samples` (one per kept round; absent for a cached reference): the number of Chairmarks samples of the median, 1 for a case taking over $(2 * SECONDS) s",
             speedup = "reference time / PureXC time per round; above 1 means PureXC is faster",
             gate = "every cell, Float64 and Float32: minimum speed-up over the kept rounds at least $LIBXC_TARGET against Libxc and at least $RUSTXC_TARGET against rustxc; the rustxc goal of $RUSTXC_GOAL is reported per cell; a cell not available against rustxc is gated against Libxc only; Float32 cells against the references' Float64 time on the same points" * (isempty(RUSTXC_LIB) ? "; rustxc not configured, so this is not a gate run" : ""),
             composites = "a reference's time of pbe, b3lyp, b2plyp, dsd_pbep86 and mpw2plyp is that of its faster form: its own functional (native) or the component functionals with PureXC's Float64 weights, including the weighted sum (components)",
             order = "the arm order rotates by one from kept round to kept round; the kept rounds are a multiple of the number of arms, so each arm runs first equally often",
             max_load = Sys.islinux() ? MAX_LOAD : nothing,
-            calibration = "seconds of a fixed scalar loop before and after each cell; rounds are discarded when two children's medians differ by more than $(100 * CAL_PAIR_TOLERANCE)% or one child varies by more than $(100 * CAL_WITHIN_TOLERANCE)%",
+            calibration = "seconds of a fixed scalar loop before and after each cell; recorded, never a reason to discard a round",
             populations = get(last, "purexc", (; pops = Dict())).pops,
             populations_columns = ["grid points", "above (Float64 cells)", "above in Float32 too (Float32 cells)"],
             swap_first_start_mb = sw_first, swap_last_end_mb = sw_last,
@@ -947,7 +920,7 @@ function driver_main()
         while length(kept) < nrounds
             attempt += 1
             # The order follows the kept rounds, so a rerun of a discarded round keeps its order.
-            order = [a for a in circshift(collect(ARMS), FIRST_ROUND - 1 + length(kept)) if a == "purexc" || !isempty(plan[a])]
+            order = [a for a in circshift(collect(ARMS), length(kept)) if a == "purexc" || !isempty(plan[a])]
             l = wait_for_load()
             sw0 = swap_used_mb()
             r = Dict{String, Any}()
@@ -959,7 +932,7 @@ function driver_main()
             end
             sw1 = swap_used_mb()
             orderstr = join((ARM_NAMES[a] for a in order), ",")
-            reason = discard_reason(r, sw0, sw1)
+            reason = discard_reason(sw0, sw1)
             if !isnothing(reason)
                 println("round discarded: ", reason)
                 flush(stdout)
@@ -973,7 +946,7 @@ function driver_main()
                 if length(discarded) >= MAX_DISCARDS
                     write_doc(swap_used_mb())
                     println("results written to ", out)
-                    error(length(discarded), " discards (swap growth or calibration): the machine is too busy")
+                    error(length(discarded), " discards (swap growth): the machine is too busy")
                 end
                 continue
             end

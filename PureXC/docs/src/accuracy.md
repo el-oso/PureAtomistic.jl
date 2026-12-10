@@ -197,8 +197,8 @@ rounds against Libxc alone. These settings shorten it:
 The run checks itself before it starts and stops on any failure. A case marked FAIL in its output
 is below this project's own target (at least 2 times Libxc), not an error of the run. Every program runs on one core
 (`-t 1`, `OMP_NUM_THREADS=1`). For stable numbers, close other programs, keep the computer on
-mains power and, on Linux, fix the processor clock; a round is run again when a calibration
-loop shows that the programs ran at different speeds. To time rustxc as well, set
+mains power and, on Linux, fix the processor clock; a round is run again
+when the computer's swap use grew while it ran. To time rustxc as well, set
 `PUREXC_RUSTXC_LIB` to the path of its shared library and `PUREXC_RUSTXC_COMMIT` to the commit
 it was built from. The header of `PureXC/bench/libxc_speed.jl` lists every setting.
 
@@ -221,10 +221,9 @@ k computes every order from 0 to k, and PureXC's time includes its input check.
 Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`
 through `PureXC/bench/remote_speed.sh`. Julia 1.13.4, Libxc 7.0.0 through Libxc.jl 0.3.27,
 rustxc (commit 03d7ff0) through Libxc's public C functions, PureXC at commit 261bba4. The
-processor clock read 1970 MHz before the run and 1973 MHz after it, against an expected 1970 MHz.
+processor clock read 1970 MHz before the run and 1973 MHz after it.
 A round starts only when the computer's 1-minute load is at most 4. A round is discarded and run
-again when a calibration loop shows that the programs ran at different speeds or when the
-computer's swap use grew while it ran; 2 rounds were discarded, both for swap growth.
+again when the computer's swap use grew while it ran; 2 rounds were discarded, both for swap growth.
 
 The table gives the lowest and highest median speed-up of each functional over its spin cases
 and orders 0 to 2; the result file holds every case. The tests require at least 2 against Libxc

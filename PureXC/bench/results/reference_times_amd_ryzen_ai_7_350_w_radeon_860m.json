@@ -7925,7 +7925,6 @@
       }
     }
   },
-  "expected_mhz": 1970,
   "hardware": "AMD Ryzen AI 7 350 w/ Radeon 860M",
   "libxc_jll_version": "7.0.0+2",
   "points": 1000000,

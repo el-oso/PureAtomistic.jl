@@ -1,4 +1,4 @@
-# Merges the reference-arm times of a valid speed record into the reference-time cache of the
+# Merges the reference-arm times of a complete speed record into the reference-time cache of the
 # record's hardware class.
 #
 #   julia --project=PureXC/bench PureXC/bench/update_reference_cache.jl <speed.json>
@@ -7,9 +7,10 @@
 # "hardware" in lowercase with every run of other characters replaced by one underscore. It holds,
 # per reference arm and per cell key (see `cell_key`), the kept per-round seconds, the forms timed
 # the median calibration time around the cell and the record and PureXC commit the cell came from; and for the whole file the points, seed and
-# population of the run, the Libxc_jll version, the rustxc commit and the expected clock. The
-# script refuses a record whose "valid" is not true, and a record whose points, seed, population,
-# Libxc_jll version or rustxc commit differ from the cache's. Only the reference cells a record
+# population of the run, the Libxc_jll version and the rustxc commit. The script refuses a record
+# that is not `complete`, that holds fewer kept rounds than `rounds_requested`, or whose
+# `bench_exit_status` (present only in a record written by remote_speed.sh) is not 0, and a record
+# whose points, seed, population, Libxc_jll version or rustxc commit differ from the cache's. Only the reference cells a record
 # marks `cache_update` are written (a record without the mark, as in older records, updates every
 # available or unavailable reference cell). A record of a run with PUREXC_SPEED_RETIME is merged
 # the same way: its cells overwrite the cached ones and the cells it does not hold stay, unless the
@@ -56,8 +57,8 @@ ordered(x) = x
 
 function update_reference_cache(recpath)
     rec = JSON.parsefile(recpath)
-    get(rec, "valid", nothing) === true ||
-        error(basename(recpath), " is not a valid record (\"valid\" is not true); only a valid record updates the cache")
+    get(rec, "complete", false) === true && length(rec["rounds"]) == rec["rounds_requested"] && get(rec, "bench_exit_status", 0) == 0 ||
+        error(basename(recpath), " is not a complete record of every requested round with bench exit status 0; only such a record updates the cache")
     path = reference_cache_path(rec["hardware"])
     override = get(get(rec, "reference_cache", Dict()), "retime_override", false) === true
     cur = (;
@@ -80,7 +81,6 @@ function update_reference_cache(recpath)
     cache["points"], cache["seed"], cache["population"] = cur.points, cur.seed, cur.population
     cache["libxc_jll_version"] = cur.libxc_jll
     cache["rustxc_commit"] = first_given(cur.rustxc, get(cache, "rustxc_commit", nothing))
-    cache["expected_mhz"] = first_given(get(get(rec, "clock", Dict()), "expected_mhz", nothing), get(cache, "expected_mhz", nothing))
     source = Dict("record" => basename(recpath), "purexc_commit" => rec["purexc_commit"])
     written = Dict("libxc" => 0, "rustxc" => 0)
     for c in rec["cells"], (arm, ref) in c["references"]

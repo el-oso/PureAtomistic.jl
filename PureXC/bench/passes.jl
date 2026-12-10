@@ -53,12 +53,12 @@ function raise_test(PX, f, k, x)
 end
 
 # Seconds per call of each of `runs` (label => function), timed in PASS_ROUNDS interleaved rounds:
-# after WARMUP_EVALS warm-up calls of each, every round times one call of each in turn (one
+# after PASS_WARMUPS warm-up calls of each, every round times one call of each in turn (one
 # one-evaluation Chairmarks sample), and the order rotates by one from round to round, so that a
 # change of the core's speed during the probe reaches every run alike. Returns label => the
 # seconds of each round.
 function interleaved_times(runs::Vector{<:Pair})
-    for (_, run) in runs, _ in 1:WARMUP_EVALS
+    for (_, run) in runs, _ in 1:PASS_WARMUPS
         run()
     end
     t = Dict(label => Float64[] for (label, _) in runs)

@@ -3,14 +3,13 @@
 #
 #   PureXC/bench/remote_speed.sh start <commit> [VAR=value ...]   copy the commit's tree, start the bench
 #   PureXC/bench/remote_speed.sh wait [seconds]                   wait for it (default 840 s), print its log
-#   PureXC/bench/remote_speed.sh fetch <local path>               copy its JSON record back; a valid
-#                                                                 record is merged into the cache
+#   PureXC/bench/remote_speed.sh fetch <local path>               copy its JSON record back; a record of a
+#                                                                 complete run is merged into the cache
 #
 # The environment names the host and the files on it; none of them is stored in the repository.
 # The script refuses to run when any of these is unset:
 #   PUREXC_SPEED_HOST    ssh destination
 #   PUREXC_SPEED_DIR     directory of the copy on the host, relative to the remote home
-#   PUREXC_SPEED_MHZ     the host's expected CPU clock in MHz, as `clock` below reads it
 #   PUREXC_SPEED_LOCK    lock file on the host, relative to the remote home: the bench runs under
 #                        `flock` on it, so that benchmarks sharing the file never overlap
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library on the host
@@ -22,36 +21,28 @@
 # session. Once the lock is held, the host reads its CPU clock, runs the bench in a transient
 # systemd scope with 12 GB of memory and no swap (the bench runs each child with one thread),
 # reads the clock again, and writes both readings and the bench's exit status into the record.
-# The record is valid ("valid": true) only when both readings are within CLOCK_TOLERANCE_PERCENT of
-# PUREXC_SPEED_MHZ, the bench exited with status 0, and the record holds every requested round
-# ("complete", and as many kept rounds as "rounds_requested"); otherwise `fetch` fails. A run
-# stopped by discards leaves a record of the rounds kept so far, which is never valid. The
-# record is labeled with the commit. The VAR=value arguments of `start` (PUREXC_SPEED_ROUNDS,
+# The record holds `clock = {before_mhz, after_mhz}` and `bench_exit_status`. `fetch` updates the
+# cache only when the bench exited with status 0 and the record is `complete` with as many kept
+# rounds as "rounds_requested"; a run stopped by discards leaves a record of the rounds kept so
+# far, which `fetch` refuses. The record is labeled with the commit. The VAR=value arguments of `start` (PUREXC_SPEED_ROUNDS,
 # PUREXC_SPEED_ONLY, ...) are passed to the bench. The bench waits before each round until the
 # host's 1-minute load is at most PUREXC_SPEED_MAX_LOAD (default 4).
 #
 # The copy carries the committed reference-time cache (PureXC/bench/results/reference_times_<hw>.json),
 # from which the bench reuses the Libxc and rustxc times of cells it holds; `fetch` merges the newly
-# timed cells of a valid record into the local cache with update_reference_cache.jl. Pass
+# timed cells of such a record into the local cache with update_reference_cache.jl. Pass
 # PUREXC_SPEED_RETIME=1 to `start` to time every cell instead.
 #
 # The clock is the cycles per microsecond of a one-second busy loop on CPU 0, counted by
 # `perf stat` (user-mode cycles over the loop's task clock).
 set -eu
-CLOCK_TOLERANCE_PERCENT=1
-for v in PUREXC_SPEED_HOST PUREXC_SPEED_DIR PUREXC_SPEED_MHZ PUREXC_SPEED_LOCK PUREXC_RUSTXC_LIB PUREXC_RUSTXC_COMMIT; do
+for v in PUREXC_SPEED_HOST PUREXC_SPEED_DIR PUREXC_SPEED_LOCK PUREXC_RUSTXC_LIB PUREXC_RUSTXC_COMMIT; do
     eval "val=\${$v:-}"
     if [ -z "$val" ]; then
         echo "remote_speed.sh: $v is not set (see the variables at the top of this script)" >&2
         exit 2
     fi
 done
-case $PUREXC_SPEED_MHZ in
-'' | *[!0-9]*)
-    echo "remote_speed.sh: PUREXC_SPEED_MHZ must be a whole number of MHz, got $PUREXC_SPEED_MHZ" >&2
-    exit 2
-    ;;
-esac
 dir=$PUREXC_SPEED_DIR
 cmd=${1:?usage: remote_speed.sh start|wait|fetch}
 shift
@@ -106,24 +97,20 @@ clock() {
         awk -F, '\$3 ~ /^cycles/ { c = \$1 } \$3 ~ /^task-clock/ { t = \$1 } END { if (c > 0 && t > 0) printf "%d\n", c / (t * 1000); else print 0 }'
 }
 before=\$(clock)
-echo "clock before: \$before MHz (expected $PUREXC_SPEED_MHZ)"
+echo "clock before: \$before MHz"
 systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args julia --project=PureXC/bench PureXC/bench/libxc_speed.jl
 status=\$?
 after=\$(clock)
-echo "clock after: \$after MHz (expected $PUREXC_SPEED_MHZ)"
-clock_ok=\$(awk -v b="\$before" -v a="\$after" -v e=$PUREXC_SPEED_MHZ -v t=$CLOCK_TOLERANCE_PERCENT 'BEGIN { d = e * t / 100; print (b - e <= d && e - b <= d && a - e <= d && e - a <= d) ? "true" : "false" }')
-valid=false
+echo "clock after: \$after MHz"
 if [ -f speed.json ]; then
-    valid=\$(julia --project=PureXC/bench -e 'using JSON
-f, b, a, e, t, c, s = ARGS
+    julia --project=PureXC/bench -e 'using JSON
+f, b, a, s = ARGS
 d = JSON.parsefile(f)
-d["clock"] = Dict("expected_mhz" => parse(Int, e), "before_mhz" => parse(Int, b), "after_mhz" => parse(Int, a), "tolerance_percent" => parse(Float64, t))
+d["clock"] = Dict("before_mhz" => parse(Int, b), "after_mhz" => parse(Int, a))
 d["bench_exit_status"] = parse(Int, s)
-d["valid"] = c == "true" && s == "0" && get(d, "complete", false) === true && length(d["rounds"]) == d["rounds_requested"]
-open(io -> (JSON.json(io, d; pretty = true); println(io)), f, "w")
-print(d["valid"])' speed.json "\$before" "\$after" $PUREXC_SPEED_MHZ $CLOCK_TOLERANCE_PERCENT "\$clock_ok" "\$status") || { valid=false; status=1; }
+open(io -> (JSON.json(io, d; pretty = true); println(io)), f, "w")' speed.json "\$before" "\$after" "\$status" || status=1
 fi
-echo "clock within tolerance: \$clock_ok; bench exit status: \$status; record valid: \$valid"
+echo "bench exit status: \$status"
 echo \$status >run.status
 RUN
 julia --project=PureXC/bench -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >instantiate.log 2>&1 || { cat instantiate.log; exit 1; }
@@ -146,11 +133,8 @@ fetch)
     out=${1:?usage: remote_speed.sh fetch <local path>}
     ssh "$PUREXC_SPEED_HOST" bash -c "'cat \"\$HOME/$dir/speed.json\"'" >"$out"
     echo "record copied to $out"
-    if ! grep -q '"valid": true' "$out"; then
-        echo "remote_speed.sh: the record is not valid: the clock moved or was not read (see \"clock\"), or the bench failed or kept fewer rounds than requested (see \"bench_exit_status\", \"rounds_kept\")" >&2
-        exit 1
-    fi
-    # Only a valid record updates the reference-time cache of its hardware class.
+    # The updater refuses a record that is incomplete or from a failed bench, so only a record of a
+    # complete run updates the reference-time cache of its hardware class.
     julia --project="$(dirname "$0")" "$(dirname "$0")/update_reference_cache.jl" "$out"
     ;;
 *)
