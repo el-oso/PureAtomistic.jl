@@ -589,8 +589,10 @@ _coulomb!(J::Matrix, b::RIBuilder{T, <:RIK}, P::Matrix) where {T} = coulomb!(J, 
 _exchange!(K::Matrix, b::RIBuilder{T, <:RIJ}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T} =
     exchange!(K, b.jk, b.jk.eng, P)
 function _exchange!(K::Matrix, b::RIBuilder{T, <:Union{RIJK, RIK}}, P::Matrix, Cs::Matrix, C, occ, g::Int) where {T}
-    _occupied_columns!(Cs, C, occ, g)
-    ri_exchange!(K, b.ctx, Cs)
+    nocc = _occupied_columns!(Cs, C, occ, g)
+    # Only the occupied columns go to `ri_exchange!`, so its products are the same BLAS calls for every
+    # buffer width: a BLAS column of a product can differ in the last bits with the width of the call.
+    ri_exchange!(K, b.ctx, view(Cs, :, 1:nocc))
     return nothing
 end
 
@@ -603,7 +605,8 @@ function _scale_ri_exchange!(::Union{RIJK, RIK}, K::Matrix)
 end
 
 # `Cs` column by column: the orbitals of `C` with positive occupation, each scaled by `√(occ / g)`,
-# then zeros. `_check_orbitals` has checked the sizes, the values and the count of occupied orbitals.
+# then zeros; returns the count of occupied orbitals, which `_check_orbitals` has checked along with
+# the sizes and the values.
 function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVector, g::Int) where {T}
     fill!(Cs, zero(T))
     col = 0
@@ -616,7 +619,7 @@ function _occupied_columns!(Cs::Matrix{T}, C::AbstractMatrix, occ::AbstractVecto
             Cs[μ, col] = T(C[i, j]) * s
         end
     end
-    return nothing
+    return col
 end
 
 # The orbitals and occupations an RI-K builder reads; the other builders read none.
