@@ -253,11 +253,15 @@ orders, or not at order 2, defines a method (an `XC` defines 0, in `composite.jl
 _float32_max_order(::Type{<:AbstractFunctional}) = _FLOAT32_MAX_ORDER
 
 # A trait method whose body is a literal compiles to no code and so never records a coverage count.
-# These constants are the default values that `_float32_max_order` (above), `_may_raise` and
-# `_raise_flagged` (below) read.
+# These constants are the default values that `_float32_max_order` (above), `_may_raise`,
+# `_raise_flagged`, `_raised_split`, `_raised_split_possible`, `_may_raised_split` and
+# `_raised_scalar` (below) read, and the end of the recursion `_any_seeds_raised_split`.
 const _FLOAT32_MAX_ORDER = 2
 const _MAY_RAISE = false
 const _RAISE_FLAGGED = false
+const _RAISED_SPLIT = false
+const _RAISED_SCALAR = false
+const _NO_SEEDS_RAISED_SPLIT = (false, false)
 
 # The derivatives of `f` at the inputs `x`, evaluated in S = `_evaluation_type(f, R, k)` with the
 # functional converted to S, and returned in the result type R. Converting an output beyond
@@ -446,17 +450,17 @@ one side of it, and methods of `_raised_split` and `_may_raised_split`.
 For `f` in its evaluation type: true at least wherever `_derivatives_raised` may differ from
 `_derivatives_at` (it may be true elsewhere, which costs time only). Free of branches.
 """
-@inline _raised_split(f, k::Val, x::Vararg{Any, N}) where {N} = false
+@inline _raised_split(f, k::Val, x::Vararg{Any, N}) where {N} = _RAISED_SPLIT
 
 # A test that holds wherever `_raised_split` does and costs less: the raised pass evaluates
 # `_raised_split` only at the points where this test holds.
-@inline _raised_split_possible(f, k::Val, x::Vararg{Any, N}) where {N} = false
+@inline _raised_split_possible(f, k::Val, x::Vararg{Any, N}) where {N} = _RAISED_SPLIT
 
 # `_seeds_raised` and `_raised_split_possible` at once, which a functional whose two tests share
 # their work defines, so that the work is done once.
 @inline _seeds_raised_split(f, k::Val, x::Vararg{Any, N}) where {N} = (_seeds_raised(f, k, x...), _raised_split_possible(f, k, x...))
 # `_seeds_raised_split` over the tested functionals `fs`, each test combined by `|`.
-@inline _any_seeds_raised_split(fs::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = (false, false)
+@inline _any_seeds_raised_split(fs::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = _NO_SEEDS_RAISED_SPLIT
 @inline function _any_seeds_raised_split(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N}
     r, p = _seeds_raised_split(fs[1], k, x...)
     rr, pp = _any_seeds_raised_split(Base.tail(fs), k, x...)
@@ -465,7 +469,7 @@ end
 
 # Whether `_raised_split` can hold for `f` at order K with a first input of the type X: a function
 # of the types.
-@inline _may_raised_split(f, ::Val, ::Type) = false
+@inline _may_raised_split(f, ::Val, ::Type) = _RAISED_SPLIT
 
 # `_evaluate_unrounded` and `_xc_derivatives_unchecked` with `_derivatives_raised`.
 @inline function _evaluate_unrounded_raised(f, k::Val, x::Vararg{Any, N}) where {N}
@@ -478,7 +482,7 @@ end
 # Whether a loop over the points where `_seeds_raised` holds stays scalar for `f` at order K with a
 # first input of the type X: a function of the types. The raised pass then tests and evaluates each
 # point in one loop (`_raised_points_fused!`).
-@inline _raised_scalar(f, ::Val, ::Type) = false
+@inline _raised_scalar(f, ::Val, ::Type) = _RAISED_SCALAR
 @inline _any_raised_scalar(fs::Tuple, k::Val, ::Type{X}) where {X} =
     !isempty(fs) && (_raised_scalar(fs[1], k, X) | _any_raised_scalar(Base.tail(fs), k, X))
 

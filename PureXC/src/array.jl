@@ -520,16 +520,16 @@ const _RAISED_CHUNK = 256
                     if np == l
                         _unchecked_points!(po, px, x, R, fe, k, c, l)
                         continue
-                    elseif !iszero(np)
+                    else
                         q = 0
                         z = 0
                         for t in Base.OneTo(m)
                             o = whole ? (t - 1) % Int32 : unsafe_load(pidx, t)
-                            b = (unsafe_load(pc, Int(o) + 1) >> 1) & 0x01
+                            sp = (unsafe_load(pc, Int(o) + 1) >> 1) & 0x01
                             unsafe_store!(pidx, o, q + 1)
                             unsafe_store!(psplit, o, z + 1)
-                            q += 1 - b
-                            z += b
+                            q += 1 - sp
+                            z += sp
                         end
                         _unchecked_points!(po, px, x, R, fe, k, c, psplit, z)
                         whole = false
