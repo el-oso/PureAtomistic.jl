@@ -353,7 +353,10 @@ function child_main(PX, LX, arm, npoints)
     wanted = arm == "purexc" ? nothing : Set(readlines(ENV["PUREXC_SPEED_PLAN"]))
     wants(name, spin, k, prec) = isnothing(wanted) || cell_key(name, spin, k, prec) in wanted
     wants(name, spin, prec) = any(k -> wants(name, spin, k, prec), ORDERS)
-    for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
+    for name in selected_functionals(), (si, spin) in enumerate(spins())
+        # The seed follows the position in FUNCTIONALS, so a PUREXC_SPEED_ONLY run draws the same points.
+        fi = findfirst(==(name), FUNCTIONALS)
+        isnothing(fi) && error(lazy"unknown functional $name")
         wants(name, spin, "Float64") || wants(name, spin, "Float32") || continue
         pops = populations(PX, name, spin)
         println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
@@ -399,7 +402,10 @@ end
 function probes_main(PX, npoints)
     Threads.nthreads() == 1 || error("expected one thread, got ", Threads.nthreads())
     println("HOST\t", JSON.json(host_target()))
-    for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
+    for name in selected_functionals(), (si, spin) in enumerate(spins())
+        # The seed follows the position in FUNCTIONALS, so a PUREXC_SPEED_ONLY run draws the same points.
+        fi = findfirst(==(name), FUNCTIONALS)
+        isnothing(fi) && error(lazy"unknown functional $name")
         pops = populations(PX, name, spin)
         for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
             seed = cell_seed(fi, si, prec)
