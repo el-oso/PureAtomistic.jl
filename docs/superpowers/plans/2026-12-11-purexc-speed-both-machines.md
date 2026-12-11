@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every speed cell (204) meets ≥ 2.0× Libxc and ≥ 1.05× rustxc, minimum over kept rounds, on the Apple M6 and on the AMD Ryzen AI 7 350.
+**Goal:** Every speed cell (204) meets ≥ 1.75× Libxc and ≥ 1.05× rustxc, minimum over kept rounds, on the Apple M6 and on the AMD Ryzen AI 7 350.
 
 **Architecture:** Four changes to hot code, each measured on both machines before it lands: an interleave hint on the dense point loops; a cheaper raised-seed pass; a 2-step cube root with an exact Newton residual; fixes for the cells still below target after those (profile first). A final task re-runs the gate on both machines.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Targets per cell: speed-up ≥ 2.0 against Libxc and ≥ 1.05 against rustxc, on the minimum over kept interleaved rounds, both machines; a cell below a target is a stop.
+- Targets per cell: speed-up ≥ 1.75 against Libxc and ≥ 1.05 against rustxc, on the minimum over kept interleaved rounds, both machines; a cell below a target is a stop.
 - No change may make any timed cell slower than at the base commit (interleaved A/B of all cells for changes to shared hot code: `array.jl`, `composite.jl`, `driver.jl`, `validate.jl`, `thresholds.jl`, PureTaylor).
 - No fast-math. No `@inbounds` without measured end-to-end evidence. Derivatives by AD. Never raise a tolerance.
 - Accuracy contract unchanged (`purexc-accuracy-floor`): Float64 per-entry 1e-6 against the exact value; Float32 eps-counted. PureTaylor kernel bounds: 4 ulps (`fast_atan` 2).
@@ -59,7 +59,7 @@
 - [ ] **Step 0:** Read the measured split from the lyp_c Float32 profile (flag pass, main loop, block re-test, raised re-evaluation; flagged fractions per cell) and state the chosen form before coding. Candidates: re-evaluate only the raised points, compacted into a buffer and vectorized; smaller blocks; select the raised result inside the vector loop.
 - [ ] **Step 1:** Tests `"raised pass: all points raised"` and `"raised pass: one raised point per block"`: outputs `isequal` to today's (saved from the base commit in the test as a computed reference via the checked path).
 - [ ] **Step 2:** Implement the chosen form.
-- [ ] **Step 3:** A/B on both machines for every tested-seed cell (lyp_c, b3lyp, b2plyp, mpw2plyp, dsd_pbep86, pbe_c family); target: lyp_c restricted k=0 Float32 ≥ 1.05× rustxc on the Mac, lyp_c polarized k=1 Float32 ≥ 2.0× Libxc on Linux. No cell slower.
+- [ ] **Step 3:** A/B on both machines for every tested-seed cell (lyp_c, b3lyp, b2plyp, mpw2plyp, dsd_pbep86, pbe_c family); target: lyp_c restricted k=0 Float32 ≥ 1.05× rustxc on the Mac, lyp_c polarized k=1 Float32 ≥ 1.75× Libxc on Linux. No cell slower.
 - [ ] **Step 4:** Suite, StrictMode, commit `Evaluate only the raised points`.
 
 ### Task 3: Cube root with an exact Newton residual

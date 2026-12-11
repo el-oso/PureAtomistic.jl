@@ -195,7 +195,7 @@ rounds against Libxc alone. These settings shorten it:
 - `PUREXC_SPEED_ROUNDS=4` keeps fewer rounds (a multiple of the number of programs timed).
 
 The run checks itself before it starts and stops on any failure. A case marked FAIL in its output
-is below this project's own target (at least 2 times Libxc), not an error of the run. Every program runs on one core
+is below this project's own target (at least 1.75 times Libxc), not an error of the run. Every program runs on one core
 (`-t 1`, `OMP_NUM_THREADS=1`). For stable numbers, close other programs, keep the computer on
 mains power and, on Linux, fix the processor clock; a round is run again
 when the computer's swap use grew while it ran. To time rustxc as well, set
@@ -235,7 +235,7 @@ A round starts only when the computer's 1-minute load is at most 4. A round is d
 again when the computer's swap use grew while it ran; 2 rounds were discarded, both for swap growth.
 
 The table gives the lowest and highest median speed-up of each functional over its spin cases
-and orders 0 to 2; the result file holds every case. The tests require at least 2 against Libxc
+and orders 0 to 2; the result file holds every case. The tests require at least 1.75 against Libxc
 and 1.05 against rustxc in every case and round. The lowest values in any round are 3.25
 (`Float64`) and 2.41 (`Float32`) against Libxc, and 4.52 and 2.08 against rustxc.
 

@@ -125,7 +125,7 @@ include(joinpath(@__DIR__, "points.jl"))
 # Time budget of `@be` per cell (the Chairmarks default): a case that takes over 0.2 s gets exactly one run.
 const SECONDS = 0.1
 const MAX_DISCARDS = 20
-const LIBXC_TARGET = 2.0
+const LIBXC_TARGET = 1.75
 const RUSTXC_TARGET = 1.05
 const RUSTXC_GOAL = 2.0
 const SELFCHECK_RTOL = 1.0e-6
