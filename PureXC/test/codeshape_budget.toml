@@ -1,0 +1,1230 @@
+# Operation budget of the dense point loop of every speed-bench cell, per instruction set
+# (architecture and vector register width in bits), checked by the item "point loop operation
+# budget" of codeshape_tests.jl. Each count is per iteration of the vectorized loop: `fdiv`
+# instructions, `llvm.sqrt` calls, calls other than LLVM intrinsics, and branches. A count
+# above its entry fails. `CodeShape.write_budget()` writes the host's section; a commit that
+# changes an entry states why.
+
+[aarch64-128."b2plyp polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 16
+
+[aarch64-128."b2plyp polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 16
+
+[aarch64-128."b2plyp polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 208
+sqrt = 24
+
+[aarch64-128."b2plyp polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 168
+sqrt = 16
+
+[aarch64-128."b2plyp polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 74
+sqrt = 6
+
+[aarch64-128."b2plyp polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 74
+sqrt = 6
+
+[aarch64-128."b2plyp restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 8
+
+[aarch64-128."b2plyp restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 8
+
+[aarch64-128."b2plyp restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 96
+sqrt = 12
+
+[aarch64-128."b2plyp restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 76
+sqrt = 8
+
+[aarch64-128."b2plyp restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 33
+sqrt = 3
+
+[aarch64-128."b2plyp restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 33
+sqrt = 3
+
+[aarch64-128."b3lyp polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 168
+sqrt = 52
+
+[aarch64-128."b3lyp polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 168
+sqrt = 52
+
+[aarch64-128."b3lyp polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 380
+sqrt = 60
+
+[aarch64-128."b3lyp polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 340
+sqrt = 52
+
+[aarch64-128."b3lyp polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 254
+sqrt = 30
+
+[aarch64-128."b3lyp polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 254
+sqrt = 30
+
+[aarch64-128."b3lyp restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 32
+
+[aarch64-128."b3lyp restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 32
+
+[aarch64-128."b3lyp restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 176
+sqrt = 36
+
+[aarch64-128."b3lyp restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 156
+sqrt = 32
+
+[aarch64-128."b3lyp restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 224
+sqrt = 36
+
+[aarch64-128."b3lyp restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 224
+sqrt = 36
+
+[aarch64-128."b88_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 16
+
+[aarch64-128."b88_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 16
+
+[aarch64-128."b88_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 144
+sqrt = 24
+
+[aarch64-128."b88_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 104
+sqrt = 16
+
+[aarch64-128."b88_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 52
+sqrt = 6
+
+[aarch64-128."b88_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 52
+sqrt = 6
+
+[aarch64-128."b88_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 8
+
+[aarch64-128."b88_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 8
+
+[aarch64-128."b88_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 72
+sqrt = 12
+
+[aarch64-128."b88_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 52
+sqrt = 8
+
+[aarch64-128."b88_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 26
+sqrt = 3
+
+[aarch64-128."b88_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 26
+sqrt = 3
+
+[aarch64-128."dsd_pbep86 polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 12
+
+[aarch64-128."dsd_pbep86 polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 12
+
+[aarch64-128."dsd_pbep86 polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 180
+sqrt = 12
+
+[aarch64-128."dsd_pbep86 polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 180
+sqrt = 12
+
+[aarch64-128."dsd_pbep86 polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 142
+sqrt = 6
+
+[aarch64-128."dsd_pbep86 polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 142
+sqrt = 6
+
+[aarch64-128."dsd_pbep86 restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 28
+sqrt = 8
+
+[aarch64-128."dsd_pbep86 restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 28
+sqrt = 8
+
+[aarch64-128."dsd_pbep86 restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 88
+sqrt = 8
+
+[aarch64-128."dsd_pbep86 restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 88
+sqrt = 8
+
+[aarch64-128."dsd_pbep86 restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 31
+sqrt = 2
+
+[aarch64-128."dsd_pbep86 restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 31
+sqrt = 2
+
+[aarch64-128."lda_c_pw polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 4
+
+[aarch64-128."lda_c_pw polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 4
+
+[aarch64-128."lda_c_pw polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 112
+sqrt = 4
+
+[aarch64-128."lda_c_pw polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 112
+sqrt = 4
+
+[aarch64-128."lda_c_pw polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 42
+sqrt = 1
+
+[aarch64-128."lda_c_pw polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 42
+sqrt = 1
+
+[aarch64-128."lda_c_pw restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 4
+
+[aarch64-128."lda_c_pw restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 4
+
+[aarch64-128."lda_c_pw restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 4
+
+[aarch64-128."lda_c_pw restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 4
+
+[aarch64-128."lda_c_pw restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 9
+sqrt = 1
+
+[aarch64-128."lda_c_pw restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 9
+sqrt = 1
+
+[aarch64-128."lda_c_pw_mod polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 112
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 112
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 42
+sqrt = 1
+
+[aarch64-128."lda_c_pw_mod polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 42
+sqrt = 1
+
+[aarch64-128."lda_c_pw_mod restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 4
+
+[aarch64-128."lda_c_pw_mod restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 9
+sqrt = 1
+
+[aarch64-128."lda_c_pw_mod restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 9
+sqrt = 1
+
+[aarch64-128."lda_c_pz polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 4
+
+[aarch64-128."lda_c_pz polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 4
+
+[aarch64-128."lda_c_pz polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 4
+
+[aarch64-128."lda_c_pz polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 4
+
+[aarch64-128."lda_c_pz polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 1
+
+[aarch64-128."lda_c_pz polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 1
+
+[aarch64-128."lda_c_pz restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 4
+
+[aarch64-128."lda_c_pz restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 4
+
+[aarch64-128."lda_c_pz restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 4
+
+[aarch64-128."lda_c_pz restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 4
+
+[aarch64-128."lda_c_pz restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 7
+sqrt = 1
+
+[aarch64-128."lda_c_pz restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 7
+sqrt = 1
+
+[aarch64-128."lda_c_vwn polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 176
+sqrt = 48
+
+[aarch64-128."lda_c_vwn polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 176
+sqrt = 48
+
+[aarch64-128."lda_c_vwn polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 236
+sqrt = 48
+
+[aarch64-128."lda_c_vwn polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 236
+sqrt = 48
+
+[aarch64-128."lda_c_vwn polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 284
+sqrt = 48
+
+[aarch64-128."lda_c_vwn polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 284
+sqrt = 48
+
+[aarch64-128."lda_c_vwn restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 24
+
+[aarch64-128."lda_c_vwn restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 56
+sqrt = 24
+
+[aarch64-128."lda_c_vwn restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+
+[aarch64-128."lda_c_vwn restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+
+[aarch64-128."lda_c_vwn restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 23
+sqrt = 6
+
+[aarch64-128."lda_c_vwn restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 23
+sqrt = 6
+
+[aarch64-128."lda_c_vwn_rpa polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 104
+sqrt = 36
+
+[aarch64-128."lda_c_vwn_rpa polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 104
+sqrt = 36
+
+[aarch64-128."lda_c_vwn_rpa polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 156
+sqrt = 36
+
+[aarch64-128."lda_c_vwn_rpa polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 156
+sqrt = 36
+
+[aarch64-128."lda_c_vwn_rpa polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 49
+sqrt = 9
+
+[aarch64-128."lda_c_vwn_rpa polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 49
+sqrt = 9
+
+[aarch64-128."lda_c_vwn_rpa restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 24
+
+[aarch64-128."lda_c_vwn_rpa restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 24
+
+[aarch64-128."lda_c_vwn_rpa restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 72
+sqrt = 24
+
+[aarch64-128."lda_c_vwn_rpa restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 72
+sqrt = 24
+
+[aarch64-128."lda_c_vwn_rpa restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 21
+sqrt = 6
+
+[aarch64-128."lda_c_vwn_rpa restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 21
+sqrt = 6
+
+[aarch64-128."lda_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+
+[aarch64-128."lda_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+
+[aarch64-128."lda_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
+
+[aarch64-128."lda_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
+
+[aarch64-128."lda_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lda_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lda_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+
+[aarch64-128."lda_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+
+[aarch64-128."lda_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lda_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lda_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 4
+sqrt = 0
+
+[aarch64-128."lda_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 4
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 0
+
+[aarch64-128."lyp_c polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 8
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 7
+sqrt = 0
+
+[aarch64-128."lyp_c restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 7
+sqrt = 0
+
+[aarch64-128."mpw2plyp polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+
+[aarch64-128."mpw2plyp polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+
+[aarch64-128."mpw2plyp polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 184
+sqrt = 24
+
+[aarch64-128."mpw2plyp polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 184
+sqrt = 24
+
+[aarch64-128."mpw2plyp polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 66
+sqrt = 6
+
+[aarch64-128."mpw2plyp polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 66
+sqrt = 6
+
+[aarch64-128."mpw2plyp restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 12
+
+[aarch64-128."mpw2plyp restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 12
+
+[aarch64-128."mpw2plyp restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 84
+sqrt = 12
+
+[aarch64-128."mpw2plyp restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 84
+sqrt = 12
+
+[aarch64-128."mpw2plyp restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 29
+sqrt = 3
+
+[aarch64-128."mpw2plyp restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 29
+sqrt = 3
+
+[aarch64-128."mpw91_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 24
+
+[aarch64-128."mpw91_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 24
+
+[aarch64-128."mpw91_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 120
+sqrt = 24
+
+[aarch64-128."mpw91_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 120
+sqrt = 24
+
+[aarch64-128."mpw91_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 6
+
+[aarch64-128."mpw91_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 6
+
+[aarch64-128."mpw91_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+
+[aarch64-128."mpw91_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+
+[aarch64-128."mpw91_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 12
+
+[aarch64-128."mpw91_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 12
+
+[aarch64-128."mpw91_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 3
+
+[aarch64-128."mpw91_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 3
+
+[aarch64-128."p86_c polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+
+[aarch64-128."p86_c polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+
+[aarch64-128."p86_c polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 100
+sqrt = 12
+
+[aarch64-128."p86_c polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 100
+sqrt = 12
+
+[aarch64-128."p86_c polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 39
+sqrt = 3
+
+[aarch64-128."p86_c polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 39
+sqrt = 3
+
+[aarch64-128."p86_c restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 8
+
+[aarch64-128."p86_c restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 8
+
+[aarch64-128."p86_c restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 8
+
+[aarch64-128."p86_c restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 48
+sqrt = 8
+
+[aarch64-128."p86_c restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 15
+sqrt = 2
+
+[aarch64-128."p86_c restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 15
+sqrt = 2
+
+[aarch64-128."pbe polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 124
+sqrt = 8
+
+[aarch64-128."pbe polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 124
+sqrt = 8
+
+[aarch64-128."pbe polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 352
+sqrt = 8
+
+[aarch64-128."pbe polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 352
+sqrt = 8
+
+[aarch64-128."pbe polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 286
+sqrt = 4
+
+[aarch64-128."pbe polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 286
+sqrt = 4
+
+[aarch64-128."pbe restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 72
+sqrt = 8
+
+[aarch64-128."pbe restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 72
+sqrt = 8
+
+[aarch64-128."pbe restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 204
+sqrt = 8
+
+[aarch64-128."pbe restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 204
+sqrt = 8
+
+[aarch64-128."pbe restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 73
+sqrt = 2
+
+[aarch64-128."pbe restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 73
+sqrt = 2
+
+[aarch64-128."pbe_c polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 100
+sqrt = 8
+
+[aarch64-128."pbe_c polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 100
+sqrt = 8
+
+[aarch64-128."pbe_c polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 272
+sqrt = 8
+
+[aarch64-128."pbe_c polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 272
+sqrt = 8
+
+[aarch64-128."pbe_c polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 222
+sqrt = 4
+
+[aarch64-128."pbe_c polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 222
+sqrt = 4
+
+[aarch64-128."pbe_c restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 8
+
+[aarch64-128."pbe_c restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 8
+
+[aarch64-128."pbe_c restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 164
+sqrt = 8
+
+[aarch64-128."pbe_c restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 164
+sqrt = 8
+
+[aarch64-128."pbe_c restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 57
+sqrt = 2
+
+[aarch64-128."pbe_c restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 57
+sqrt = 2
+
+[aarch64-128."pbe_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 0
+
+[aarch64-128."pbe_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 24
+sqrt = 0
+
+[aarch64-128."pbe_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 0
+
+[aarch64-128."pbe_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 0
+
+[aarch64-128."pbe_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 0
+
+[aarch64-128."pbe_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 12
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
+
+[aarch64-128."pbe_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 16
+sqrt = 0
