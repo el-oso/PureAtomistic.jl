@@ -353,21 +353,24 @@ end
 # is read from the host CPU when the package is compiled, so that the count is a compile-time
 # constant of each loop; a package image used on another CPU keeps the value it was compiled with,
 # which changes the speed of the loops, not their results.
-function _vector_bits()
-    Sys.ARCH === :x86_64 || return 128
+function _vector_bits(arch::Symbol, isa)
+    arch === :x86_64 || return 128
     levels = Base.BinaryPlatforms.arch_march_isa_mapping["x86_64"]
-    isa = Base.BinaryPlatforms.CPUID.cpu_isa()
     any(p -> p.first == "avx512" && isa >= p.second, levels) && return 512
     any(p -> p.first == "avx2" && isa >= p.second, levels) && return 256
     return 128
 end
 
+_vector_bits() = _vector_bits(Sys.ARCH, Sys.ARCH === :x86_64 ? Base.BinaryPlatforms.CPUID.cpu_isa() : nothing)
+
 const _VECTOR_BITS = _vector_bits()
 
 # The interleave count of the point loops. On 128-bit vectors: 4 at orders 0 and 1, none above. On
 # wider vectors: `_wide_interleave`.
-function _interleave_count(f, ::Val{K}, ρ::Array{<:Any, N}) where {K, N}
-    _VECTOR_BITS <= 128 && return Val(K <= 1 ? 4 : 1)
+_interleave_count(f, k::Val, ρ::Array) = _interleave_count(_VECTOR_BITS, f, k, ρ)
+
+function _interleave_count(bits::Integer, f, ::Val{K}, ::Array{<:Any, N}) where {K, N}
+    bits <= 128 && return Val(K <= 1 ? 4 : 1)
     return _wide_interleave(f, Val(K), Val(N))
 end
 

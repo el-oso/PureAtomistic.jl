@@ -1681,3 +1681,52 @@ end
         end
     end
 end
+
+@testitem "vector width and interleave count by instruction-set level" begin
+    levels = Base.BinaryPlatforms.arch_march_isa_mapping["x86_64"]
+    isa_of(name) = last(p for p in levels if p.first == name).second
+    lowest = first(levels).second
+    @test PureXC._vector_bits(:aarch64, nothing) == 128
+    @test PureXC._vector_bits(:x86_64, lowest) == 128
+    @test PureXC._vector_bits(:x86_64, isa_of("avx2")) == 256
+    @test PureXC._vector_bits(:x86_64, isa_of("avx512")) == 512
+    @test PureXC._vector_bits() in (128, 256, 512)
+
+    ρ = ones(4)
+    ρ2 = ones(2, 4)
+    f = PureXC.lda_x(Float64)
+    k0, k1, k2 = Val(0), Val(1), Val(2)
+    # 128-bit vectors: 4 chains at orders 0 and 1, none above.
+    @test PureXC._interleave_count(128, f, k0, ρ) === Val(4)
+    @test PureXC._interleave_count(128, f, k1, ρ) === Val(4)
+    @test PureXC._interleave_count(128, f, k2, ρ) === Val(1)
+    # Wider vectors: 4 ÷ (K + 1) for a point functional, at least 1.
+    @test PureXC._interleave_count(256, f, k0, ρ) === Val(4)
+    @test PureXC._interleave_count(256, f, k1, ρ) === Val(2)
+    @test PureXC._interleave_count(512, f, k2, ρ) === Val(1)
+    # A composite also divides by the number of density components.
+    c = PureXC.pbe(Float64)
+    @test PureXC._interleave_count(256, c, k0, ρ) === Val(4)
+    @test PureXC._interleave_count(256, c, k0, ρ2) === Val(2)
+    @test PureXC._interleave_count(f, k1, ρ) === PureXC._interleave_count(PureXC._VECTOR_BITS, f, k1, ρ)
+end
+
+@testitem "interleave macro marks the loop with each count" begin
+    loopinfos(e) = e isa Expr ? vcat(e.head === :loopinfo ? [e] : Expr[], reduce(vcat, loopinfos.(e.args); init = Expr[])) : Expr[]
+    counts(e) = sort!([last(li.args)[2] for li in loopinfos(e) if last(li.args) isa Tuple])
+    ex = macroexpand(PureXC, Meta.parse("PureXC.@interleave count Base.@simd ivdep for i in 1:n; s += i; end"))
+    @test counts(ex) == [2, 4]
+    @test length(loopinfos(ex)) == 3  # counts 4, 2 and the plain loop
+    @test all(li -> li.args[1] === Symbol("julia.simdloop"), loopinfos(ex))
+
+    @eval function interleaved_sum(count, n)
+        s = 0
+        PureXC.@interleave count Base.@simd ivdep for i in 1:n
+            s += i
+        end
+        return s
+    end
+    for count in (Val(1), Val(2), Val(4))
+        @test interleaved_sum(count, 100) == 5050
+    end
+end
