@@ -444,3 +444,8 @@ _check_gga_domain(f::MPW91Exchange, k::Val, ρ::Real, σ::Real) = _check_exchang
 _check_gga_domain(f::MPW91Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _check_exchange_domain(f, k, ρ, σ)
 @inline _gga_domain_ok(f::MPW91Exchange, k::Val, ρ::Real, σ::Real) = _exchange_domain_ok(f, k, ρ, σ)
 @inline _gga_domain_ok(f::MPW91Exchange, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _exchange_domain_ok(f, k, ρ, σ)
+
+# The interleave count of the polarized order-0 loop in Float64 on vectors wider than 128 bits: the
+# plain loop. This kernel's plain loop already spills vector registers, and four interleaved chains
+# cost 1.6 to 2.8 % more time on AVX-512 (the Float32 loop gains from them).
+_wide_interleave(::MPW91Exchange{Float64}, ::Val{0}, ::Val{2}) = Val(1)

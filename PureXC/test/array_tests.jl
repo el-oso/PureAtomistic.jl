@@ -1659,3 +1659,25 @@ end
         end
     end
 end
+
+@testitem "dense loop: interleave hint leaves results bit-identical" setup = [ArrayFixtures] begin
+    using .ArrayFixtures
+    # A `view` input takes the checked loop, which carries no interleave hint.
+    for T in (Float64, Float32), polarized in (false, true), f in (lda_x(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), mpw91_x(T), pbe(T), mpw2plyp(T)), K in 0:2, n in (1, 7, 63, 65, 16385)
+        ρ, σ = ArrayFixtures.inputs(T, max(n, 4); polarized)
+        ρ = selectdim(ρ, ndims(ρ), 1:n) |> copy
+        σ = selectdim(σ, ndims(σ), 1:n) |> copy
+        args = ArrayFixtures.call(f, Val(K), ρ, σ)
+        out = xc_evaluate!(xc_outputs(args...), args...)
+        vargs = (args[1], args[2], map(a -> view(a, axes(a)...), args[3:end])...)
+        outv = xc_evaluate!(xc_outputs(vargs...), vargs...)
+        # The checked loop and the dense loop of polarized lyp_c at order 2 in Float32 differ in the
+        # sign of a zero (-0.0 against 0.0) in `v2rhosigma` at a point whose gradient components are
+        # at most 1e-30; adding +0.0 maps -0.0 to 0.0 there and changes no other value.
+        signed = polarized && T === Float32 && K == 2 && f isa typeof(lyp_c(T))
+        @test all(keys(out)) do nm
+            z = signed && nm === :v2rhosigma ? zero(T) : -zero(T)
+            isequal(outv[nm] .+ z, out[nm] .+ z)
+        end
+    end
+end

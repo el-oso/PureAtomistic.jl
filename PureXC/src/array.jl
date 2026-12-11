@@ -321,6 +321,62 @@ end
     return ok, mask
 end
 
+"""
+    @interleave count @simd ivdep for ... end
+
+Expand the `@simd ivdep` loop with LLVM's interleave count `count` (a `Val{1}`, `Val{2}` or `Val{4}`)
+in its loop metadata; `Val{1}` leaves the loop as `@simd ivdep` emits it. The count is a type, so
+the branches fold at compile time.
+"""
+macro interleave(count, loop)
+    plain = macroexpand(__module__, loop)
+    function with_count(e, c)
+        e isa Expr || return e
+        e.head === :loopinfo && return Expr(:loopinfo, e.args..., (Symbol("llvm.loop.interleave.count"), c))
+        return Expr(e.head, map(x -> with_count(x, c), e.args)...)
+    end
+    c = gensym(:count)
+    return quote
+        $c = $(esc(count))
+        if $c isa Val{4}
+            $(esc(with_count(plain, 4)))
+        elseif $c isa Val{2}
+            $(esc(with_count(plain, 2)))
+        else
+            $(esc(plain))
+        end
+    end
+end
+
+# The width in bits of the host's widest vector registers that the vectorizer uses for these loops:
+# 512 where the CPU has AVX-512, 256 with AVX2, and 128 otherwise (NEON on aarch64). It is read from
+# the CPU's instruction-set level when the package is compiled, so that the interleave count
+# below is a compile-time constant of each loop.
+function _vector_bits()
+    Sys.ARCH === :x86_64 || return 128
+    levels = Base.BinaryPlatforms.arch_march_isa_mapping["x86_64"]
+    isa = Base.BinaryPlatforms.CPUID.cpu_isa()
+    any(p -> p.first == "avx512" && isa >= p.second, levels) && return 512
+    any(p -> p.first == "avx2" && isa >= p.second, levels) && return 256
+    return 128
+end
+
+const _VECTOR_BITS = _vector_bits()
+
+# The interleave count of the point loops. On 128-bit vectors: 4 at orders 0 and 1, none above. On
+# wider vectors: `_wide_interleave`.
+function _interleave_count(f, ::Val{K}, ρ::Array{<:Any, N}) where {K, N}
+    _VECTOR_BITS <= 128 && return Val(K <= 1 ? 4 : 1)
+    return _wide_interleave(f, Val(K), Val(N))
+end
+
+# The count on vectors wider than 128 bits, by the order K and the number of density components N
+# (1 restricted, 2 polarized): 4 divided by the kernel size, at least 1, where the size is the order
+# plus one, times N for a composite functional. The smallest kernels take four chains, the next size
+# two, and larger ones the loop as the vectorizer emits it: more chains slow the larger composite
+# kernels. A kernel whose measured speed differs adds a more specific method.
+_wide_interleave(f, ::Val{K}, ::Val{N}) where {K, N} = Val(max(4 ÷ ((K + 1) * (f isa XC ? N : 1)), 1))
+
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
 # raw pointers under `@simd ivdep`, which lets LLVM vectorize the polarized loop (its checked loads
 # keep it scalar). The iterations are independent: `_check_no_overlap` has established that no
@@ -368,7 +424,8 @@ end
 # loop carries one reduction for it: three reductions (the excess and two keys) make the loop of
 # b3lyp at order 2 about 18 % slower on x86 (AVX-512). The maximum starts at 0 in the type of the
 # test at zero inputs, so that its type does not change in the loop. The raised test is reduced as
-# an integer, `|` of 0 and 1, and each block runs over `Base.OneTo` of its length.
+# an integer, `|` of 0 and 1, and each block runs over `Base.OneTo` of its length. The block loop
+# carries the same interleave hint as the loop below (see `_interleave_count`).
 @inline function _point_loop_dense!(out::NamedTuple, ::Type{R}, f, fe, k::Val, fs::Tuple, ρ::Array, σ::Vararg{Array, M}) where {R, M}
     n = size(ρ, ndims(ρ))
     s = _loop_shift(fs, n)
@@ -383,7 +440,7 @@ end
         for b in 0:(cld(n, 1 << s) - 1)
             raised = UInt32(0)
             a = b << s
-            @simd ivdep for i in Base.OneTo(min(1 << s, n - a))
+            @interleave _interleave_count(fe, k, ρ) @simd ivdep for i in Base.OneTo(min(1 << s, n - a))
                 j = a + i
                 x = _dense_inputs(px, (ρ, σ...), j)
                 r, flag = _point_derivatives(fs, fe, k, x...)
@@ -408,7 +465,7 @@ end
     GC.@preserve out ρ σ begin
         po = map(pointer, values(out))
         px = map(pointer, (ρ, σ...))
-        @simd ivdep for j in Base.OneTo(n)
+        @interleave _interleave_count(fe, k, ρ) @simd ivdep for j in Base.OneTo(n)
             x = _dense_inputs(px, (ρ, σ...), j)
             _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, x...)), j)
             test = max(test, _merged_test(_inputs_excess(f, k, x...), _inputs_key(f, k, x...), limits))
