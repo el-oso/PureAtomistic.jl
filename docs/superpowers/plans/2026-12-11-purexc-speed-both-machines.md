@@ -103,3 +103,16 @@ return fma(((x - c3) - c3l) * (y * y), 1/3, c)
 - [ ] **Step 1:** Mac: full bench, 3 rounds, `PUREXC_SPEED_CAL_TOLERANCE=1.0,1.0`, references as in the Spec line. Linux: `remote_speed.sh start <commit> PUREXC_SPEED_ROUNDS=3 PUREXC_LIBXC_LIB=… PUREXC_LIBXC_BUILD=7.0.0_O3_march=native_aocl-libm-6.0.0`.
 - [ ] **Step 2:** 204/204 on both machines. Otherwise stop with the list.
 - [ ] **Step 3:** Commit both records, update the speed table in `PureXC/docs/src/accuracy.md` (median [min, max] per reference and machine); commit `Re-run the speed gate with PZ81, P86, mPW91 and the double hybrids` (GGA-hybrid Task 8), then GGA-hybrid Task 9.
+
+### Task 6: Remove PureTaylor's StrictMode exemptions
+
+The rule "no `@strict_exempt`" covers every package of the repository, PureTaylor included (user, 2026-12-11).
+
+**Files:**
+- Modify: `PureTaylor/src/PureTaylor.jl:26` (`@strict_exempt` on generated functions, "code generation: runs when a method is generated") and `:30` (`@strict_exempt :noalloc _loop_tuple`, "stack array: a Ref written through a pointer"), and the code they cover.
+- Test: PureTaylor's StrictModeTest proofs.
+
+- [ ] **Step 1:** Remove both lines; run the StrictMode audit and list what fails.
+- [ ] **Step 2:** Fix each failure at its cause (for `_loop_tuple`: a non-allocating form, e.g. an `NTuple` built without a heap `Ref`; for the generator: code that passes the policy). Never remove a `!` to dodge `:noalloc`; a `!` function that cannot stop allocating is a stop.
+- [ ] **Step 3:** PureTaylor and PureXC suites with `--check-bounds=yes`; A/B of all cells on both machines (PureTaylor is shared hot code): no cell slower.
+- [ ] **Step 4:** Commit `Remove PureTaylor's StrictMode exemptions`.
