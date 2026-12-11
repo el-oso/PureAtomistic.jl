@@ -63,11 +63,10 @@
 # vector type and that of `scalar_recurrence!` (a loop-carried recurrence) is scalar; and the
 # per-pass probe throws when PureXC does not define the point loop.
 #
-# After the kept rounds a child of its own (`probes_main`) runs the probes of `passes.jl` on every
-# cell, on the cell's PureXC points: the per-pass split, each pass and the full call timed in
-# PASS_ROUNDS interleaved rounds (`interleaved_times`), and the vector width of the point loop. They
-# are recorded under "probes" and take no part in the rounds or the gate.
-# `--probes` runs the probes alone (no self-checks, no rounds) and writes a record of them only.
+# `--probes` runs, in a child of its own (`probes_main`), the probes of `passes.jl` on every cell, on
+# the cell's PureXC points: the per-pass split, each pass and the full call timed in PASS_ROUNDS
+# interleaved rounds (`interleaved_times`), and the vector width of the point loop. It runs no
+# self-checks and no rounds, and writes a record of the probes only; the gate run does not probe.
 #
 # A round is discarded, and run again, when swap usage grew while it ran. A fixed scalar
 # calibration loop (independent of the libraries) runs before and after each cell and its values are
@@ -915,7 +914,6 @@ function driver_main()
     kept = Any[]
     discarded = Any[]
     last = Dict{String, Any}()
-    probes = nothing
     sw_first = swap_used_mb()
     pkg(arm, name) = get(get(last, arm, (; pkgs = Dict())).pkgs, name, nothing)
     retimed = Set{String}()
@@ -953,7 +951,6 @@ function driver_main()
             discarded_rounds = discarded,
             reference_cache = (; used = !isnothing(cache), retime_override = RETIME, retimed_arms = sort!(collect(retimed)), check_cells = [cell_key(c...) for c in CHECK_CELLS]),
             cells = isempty(kept) ? [] : summarize(kept, cache, plan, retimed),
-            probes,
         )
         open(io -> (JSON.json(io, doc; pretty = true); println(io)), out, "w")
         return doc
@@ -1011,11 +1008,7 @@ function driver_main()
         empty!(kept)
     end
     sw_last = swap_used_mb()
-    println("rounds done; running the probes")
-    flush(stdout)
-    probes = run_probes(npoints)
     doc = write_doc(sw_last)
-    print_probes(probes)
     for c in doc.cells
         @printf("%-13s %-10s k=%d %-7s", c.functional, c.spin, c.order, c.precision)
         for arm in REFERENCES
