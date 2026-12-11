@@ -116,3 +116,15 @@ The rule "no `@strict_exempt`" covers every package of the repository, PureTaylo
 - [ ] **Step 2:** Fix each failure at its cause (for `_loop_tuple`: a non-allocating form, e.g. an `NTuple` built without a heap `Ref`; for the generator: code that passes the policy). Never remove a `!` to dodge `:noalloc`; a `!` function that cannot stop allocating is a stop.
 - [ ] **Step 3:** PureTaylor and PureXC suites with `--check-bounds=yes`; A/B of all cells on both machines (PureTaylor is shared hot code): no cell slower.
 - [ ] **Step 4:** Commit `Remove PureTaylor's StrictMode exemptions`.
+
+### Task 1b: Code-shape guarantees as tests (after Task 1)
+
+Noise-free checks that every later speed change keeps (user, 2026-12-11).
+
+**Files:**
+- Create: `PureXC/test/codeshape_tests.jl` (one `@testitem` per guarantee), helpers beside the bench's `point_loop_width` (`PureXC/bench/passes.jl`) or in the test file.
+
+- [ ] **Step 1: Vectorized loops.** For every functional × spin × order × precision, the optimized LLVM IR of `_point_loop_dense!` (and of the raised-point kernel) contains vector arithmetic at the host's width for that type (`<2 x double>`/`<4 x float>` on aarch64, `<8 x double>`/`<16 x float>` with AVX-512). A cell that does not vectorize today is listed in a `known_scalar` table with the measured reason, and the test fails if the table grows (it may only shrink).
+- [ ] **Step 2: Dense = checked, bit for bit.** For every functional × spin × order × precision on the bench's population at 4096 points plus n ∈ (1, 7, 65): `isequal` outputs of the `Array` path and the checked (`view`) path.
+- [ ] **Step 3: Operation budget.** Per cell, counts in the loop IR of `fdiv`, `sqrt`, calls and branches per iteration, compared with a committed table (`PureXC/test/codeshape_budget.toml`); a count above its table entry fails; regenerate the table only in a commit that states why.
+- [ ] **Step 4:** Run on both architectures (Mac locally; Linux via a CI job or the speed host), commit `Test the shape of the point loops`.
