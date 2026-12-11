@@ -89,10 +89,10 @@ fast_cbrt(x::Real) = cbrt(x)
 
 `∛x` as `fast_cbrt`, with y = x^(-1/3) from two steps of the inverse-cube-root iteration instead
 of three in `Float64`: the guess, within about 0.039 relative, is within about 1e-10 after two
-steps, and the Newton step of the cube root squares that error. It costs 0.01 to 0.03 ulps of
-accuracy: the largest error measured over the sampled `Float64` test points is 1.3637 ulps
-(`fast_cbrt` 1.3249), within the 4-ulp bound of the tests. In `Float32` and other `Real`s it is
-`fast_cbrt`. Domain for `Float32` and `Float64`: positive normal `x`.
+steps, and the Newton step of the cube root squares that error. The largest error measured over
+the sampled `Float64` test points is 1.3637 ulps, against 1.3249 for `fast_cbrt`, within the
+4-ulp bound of the tests. In `Float32` and other `Real`s it is `fast_cbrt`.
+Domain for `Float32` and `Float64`: positive normal `x`.
 """
 @inline function fast_cbrt_twostep(x::Float64)
     y = _invcbrt_step(x, _invcbrt_step(x, _invcbrt_guess(x)))

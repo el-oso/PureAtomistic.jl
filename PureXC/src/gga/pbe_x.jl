@@ -318,6 +318,12 @@ end
     return ((a > t) & _pbe_x_low(f, a, convert(R, σ[1]), c)) | ((b > t) & _pbe_x_low(f, b, convert(R, σ[3]), c))
 end
 
+# ∛ of the raised density in the restricted σ seed of `_exchange_seed_scales`: for pbe_x at orders 0
+# and 1 the `fast_cbrt_twostep` of its term (`_xpow43`), so that the loop forms one cube root of the
+# density.
+@inline _seed_cbrt(f, ::Val{K}, x) where {K} = fast_cbrt(x)
+@inline _seed_cbrt(f::PBEExchange, ::Val{K}, x) where {K} = K <= 1 ? fast_cbrt_twostep(x) : fast_cbrt(x)
+
 """
     _exchange_seed_scales(f, Val(K), ρ, σ)
 
@@ -334,12 +340,6 @@ at max(|σ_σσ|, r, m) with r = 4(6π²)^(2/3)·n_σr^(8/3) at the raised chann
 the σ at which that channel's s is 1. e does not depend on σ_αβ, so its scale only needs to be
 normal.
 """
-# ∛ of the raised density in the restricted σ seed of `_exchange_seed_scales`: for pbe_x at orders 0
-# and 1 the `fast_cbrt_twostep` of its term (`_xpow43`), so that the loop forms one cube root of the
-# density.
-@inline _seed_cbrt(f, ::Val{K}, x) where {K} = fast_cbrt(x)
-@inline _seed_cbrt(f::PBEExchange, ::Val{K}, x) where {K} = K <= 1 ? fast_cbrt_twostep(x) : fast_cbrt(x)
-
 @inline function _exchange_seed_scales(f::AbstractGGA, ::Val{K}, ρ::R, σ::R) where {K, R}
     m = _seed_minimum(R)
     t = convert(R, f.thresholds.density)
