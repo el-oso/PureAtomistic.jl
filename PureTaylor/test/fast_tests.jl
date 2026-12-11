@@ -6,6 +6,7 @@
     # are closed and do not cross zero; together they cover the domain.
     const KERNELS = (
         (:cbrt, fast_cbrt, cbrt, ((floatmin(Float32), floatmax(Float32)),), ((floatmin(Float64), floatmax(Float64)),)),
+        (:cbrt_twostep, PureTaylor.fast_cbrt_twostep, cbrt, ((floatmin(Float32), floatmax(Float32)),), ((floatmin(Float64), floatmax(Float64)),)),
         (:invcbrt, fast_invcbrt, x -> inv(cbrt(x)), ((floatmin(Float32), floatmax(Float32)),), ((floatmin(Float64), floatmax(Float64)),)),
         (:log, fast_log, log, ((floatmin(Float32), floatmax(Float32)),), ((floatmin(Float64), floatmax(Float64)),)),
         (:log1p, fast_log1p, log1p, ((nextfloat(-1.0f0), -0.0f0), (0.0f0, floatmax(Float32))), ((nextfloat(-1.0), -0.0), (0.0, floatmax(Float64)))),
@@ -116,7 +117,7 @@
 end
 
 @testitem "fast kernels keep the precision of their argument" begin
-    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
+    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
         @test f(1.5f0) isa Float32
         @test f(1.5) isa Float64
     end
@@ -125,6 +126,7 @@ end
 @testitem "fast kernels fall back to Base for other Reals" begin
     using ForwardDiff
     @test fast_cbrt(big"2.0") == cbrt(big"2.0")                    # exact: the same Base call
+    @test PureTaylor.fast_cbrt_twostep(big"2.0") == cbrt(big"2.0")    # exact: the same Base call
     for (f, g) in ((fast_sqrt, sqrt), (fast_invcbrt, x -> inv(cbrt(x))), (fast_log, log), (fast_log1p, log1p), (fast_exp, exp), (fast_expm1, expm1), (fast_atan, atan))
         @test f(big"0.7") == g(big"0.7")                            # exact: the same Base call
     end
@@ -134,7 +136,7 @@ end
 # The property the kernels exist for: a loop calling them can be vectorized.
 @testitem "fast kernels compile to branch-free code without calls" begin
     using InteractiveUtils: code_llvm
-    for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan), T in (Float32, Float64)
+    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan), T in (Float32, Float64)
         io = IOBuffer()
         code_llvm(io, f, (T,); debuginfo = :none, optimize = true)
         ir = String(take!(io))
@@ -182,8 +184,8 @@ end
 # in Float64 and rounded to Float32.
 # Bound (c), measured margin: 4 ulps for every kernel but fast_sqrt, which is correctly rounded and
 # equals Base's sqrt exactly. Largest error measured with this seed (Apple M-series, Julia 1.13), in
-# ulps of the rounded reference: cbrt 1, invcbrt 1, log 1, log1p 1, exp 1, expm1 2, the same as over
-# the whole domain. The tolerance, 4 ulps, is at most 4 times (≤ 100 times) each of them.
+# ulps of the rounded reference: cbrt 1, cbrt_twostep 1, invcbrt 1, log 1, log1p 1, exp 1, expm1 2,
+# the same as over the whole domain. The tolerance, 4 ulps, is at most 4 times (≤ 100 times) each of them.
 @testitem "fast kernels: Float32 accuracy, sampled" setup = [FastKernels] begin
     using .FastKernels: KERNELS, max_error, mismatches, points32, ref32, refbig, ATAN_TOL, atan_boundary_points
     using Random: Xoshiro
@@ -232,8 +234,8 @@ end
         @test mismatches(fast_sqrt, sqrt, points64(0.0, Inf, n, Xoshiro(20261120))) == 0           # exact
     end
     # Largest error measured with this seed (Apple M-series, Julia 1.13), in ulps: cbrt 1.3249,
-    # invcbrt 1.5603, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The tolerance, 4 ulps, is at
-    # most 5 times (≤ 100 times) each of them.
+    # cbrt_twostep 1.3637, invcbrt 1.5603, log 0.8489, log1p 1.4369, exp 1.0404, expm1 2.2245. The
+    # tolerance, 4 ulps, is at most 5 times (≤ 100 times) each of them.
     tol = 4.0
     for (name, f, g, _, iv64) in KERNELS
         rng = Xoshiro(20261120)

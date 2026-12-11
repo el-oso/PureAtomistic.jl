@@ -1,8 +1,9 @@
 # API
 
 The documentation of each function. `Taylor`, `variable`, `constant`, `value`, `derivatives`,
-`substitute` and the `fast_*` functions are exported. `coefficient`, `power_series` and `compose`
-are public but not exported: call them as `PureTaylor.coefficient`, and so on.
+`substitute` and the `fast_*` functions other than `fast_cbrt_twostep` are exported.
+`coefficient`, `power_series`, `compose` and `fast_cbrt_twostep` are public but not exported: call
+them as `PureTaylor.coefficient`, and so on.
 
 ## Construction and read-out
 
@@ -59,6 +60,7 @@ Domains and measured accuracy are on [Fast functions](fast.md).
 fast_sqrt
 fast_cbrt
 fast_invcbrt
+PureTaylor.fast_cbrt_twostep
 fast_log
 fast_log1p
 fast_exp
