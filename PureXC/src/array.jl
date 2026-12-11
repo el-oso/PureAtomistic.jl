@@ -348,10 +348,11 @@ macro interleave(count, loop)
     end
 end
 
-# The width in bits of the host's widest vector registers that the vectorizer uses for these loops:
-# 512 where the CPU has AVX-512, 256 with AVX2, and 128 otherwise (NEON on aarch64). It is read from
-# the CPU's instruction-set level when the package is compiled, so that the interleave count
-# below is a compile-time constant of each loop.
+# The vector width in bits of the host's instruction-set level: 512 with AVX-512, 256 with AVX2, and
+# 128 otherwise (NEON on aarch64). The interleave count below distinguishes only 128 from wider. It
+# is read from the host CPU when the package is compiled, so that the count is a compile-time
+# constant of each loop; a package image used on another CPU keeps the value it was compiled with,
+# which changes the speed of the loops, not their results.
 function _vector_bits()
     Sys.ARCH === :x86_64 || return 128
     levels = Base.BinaryPlatforms.arch_march_isa_mapping["x86_64"]
