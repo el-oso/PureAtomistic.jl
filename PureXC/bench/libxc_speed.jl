@@ -120,11 +120,11 @@
 # updater writes into the cache.
 using Chairmarks, JSON, Libdl, Pkg, Printf, Random, Statistics
 include(joinpath(@__DIR__, "update_reference_cache.jl"))
+include(joinpath(@__DIR__, "points.jl"))
 
 # Time budget of `@be` per cell (the Chairmarks default): a case that takes over 0.2 s gets exactly one run.
 const SECONDS = 0.1
 const MAX_DISCARDS = 20
-const SEED = 20261121
 const LIBXC_TARGET = 2.0
 const RUSTXC_TARGET = 1.05
 const RUSTXC_GOAL = 2.0
@@ -138,10 +138,6 @@ const RUSTXC_LIB = get(ENV, "PUREXC_RUSTXC_LIB", "")
 const RUSTXC_COMMIT = get(ENV, "PUREXC_RUSTXC_COMMIT", "")
 const ARMS = isempty(RUSTXC_LIB) ? ("purexc", "libxc") : ("purexc", "libxc", "rustxc")
 const REFERENCES = Base.tail(ARMS)
-const FUNCTIONALS = (
-    "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
-    "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x", "dsd_pbep86", "mpw2plyp",
-)
 # The functionals of the references that a cell is timed with, in Libxc's names: one functional of
 # the reference's own, where it has one.
 const NATIVE_IDS = Dict(
@@ -203,27 +199,9 @@ calibrate() = median(sample.time for sample in (@be scalar_loop(1.0, 1_000_000) 
 
 constructor(PX, name) = getfield(PX, Symbol(name))
 
-# The two populations of a functional and spin case: points above the Float64 thresholds, and the
-# subset of those that stay above, and accepted, in Float32.
-function populations(PX, name, spin)
-    POPULATION == "rule4" && return rule4_populations(PX, name)
-    f64, f32 = constructor(PX, name)(Float64), constructor(PX, name)(Float32)
-    pts = Main.grid_points(PX.family(f64), spin)
-    above = filter(p -> Main.is_above(p, Main.thresholds_of(f64)), pts)
-    to32(p) = map(x -> x isa Tuple ? Float32.(x) : Float32(x), p)
-    function ok32(p)
-        q = to32(p)
-        Main.is_above(q, Main.thresholds_of(f32)) || return false
-        try
-            PX.xc_derivatives(f32, Val(2), q...)
-        catch err
-            err isa ArgumentError || rethrow()
-            return false
-        end
-        return true
-    end
-    return (; f64 = above, f32 = filter(ok32, above), grid = length(pts))
-end
+# The two populations of a functional and spin case: the grid populations of `points.jl`, or the
+# "rule4" populations.
+populations(PX, name, spin) = POPULATION == "rule4" ? rule4_populations(PX, name) : grid_populations(PX, name, spin)
 
 # The "rule4" populations (see PUREXC_SPEED_POPULATION): the Float64 points and, separately drawn,
 # the Float32 points, each accepted by the functional of its type at order 2.
@@ -250,25 +228,6 @@ function rule4_populations(PX, name)
         return pts
     end
     return (; f64 = draw_points(Float64, 4, 8), f32 = draw_points(Float32, -4, 1), grid = RULE4_POINTS)
-end
-
-# POINTS draws from `pop` as the arrays of the arm's inputs, in the type T.
-draw(pop, npoints, ::Type{T}, spin, seed) where {T} = arrays(pop, rand(Xoshiro(seed), eachindex(pop), npoints), T, spin)
-
-# The points pop[idx] as the arrays of the arm's inputs, in the type T.
-function arrays(pop, idx, ::Type{T}, spin) where {T}
-    gga = length(first(pop)) == 2
-    if spin === :restricted
-        ρ = T[pop[i][1] for i in idx]
-        return gga ? (ρ, T[pop[i][2] for i in idx]) : (ρ,)
-    end
-    ρ = Matrix{T}(undef, 2, length(idx))
-    σ = Matrix{T}(undef, 3, length(idx))
-    for (j, i) in pairs(idx)
-        ρ[:, j] .= pop[i][1]
-        gga && (σ[:, j] .= pop[i][2])
-    end
-    return gga ? (ρ, σ) : (ρ,)
 end
 
 function libxc_outputs(spin, gga, k, npoints)
@@ -401,7 +360,7 @@ function child_main(PX, LX, arm, npoints)
         flush(stdout)
         for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
             wants(name, spin, prec) || continue
-            seed = SEED + 100 * fi + 10 * si + (prec == "Float32")
+            seed = cell_seed(fi, si, prec)
             T = prec == "Float64" ? Float64 : Float32
             if arm == "purexc"
                 x = draw(pop, npoints, T, spin, seed)
@@ -443,7 +402,7 @@ function probes_main(PX, npoints)
     for (fi, name) in enumerate(selected_functionals()), (si, spin) in enumerate(spins())
         pops = populations(PX, name, spin)
         for (prec, pop) in (("Float64", pops.f64), ("Float32", pops.f32))
-            seed = SEED + 100 * fi + 10 * si + (prec == "Float32")
+            seed = cell_seed(fi, si, prec)
             T = prec == "Float64" ? Float64 : Float32
             x = draw(pop, npoints, T, spin, seed)
             f = constructor(PX, name)(T)

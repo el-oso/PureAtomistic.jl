@@ -1,0 +1,55 @@
+# The functionals and points of the speed bench's cells, shared by `libxc_speed.jl` and the
+# code-shape items (`PureXC/test/codeshape_tests.jl`). The population functions call the oracle grid
+# (`PureXC/test/libxc/grid.jl`), which the including script loads into `Main`; `PX` is the PureXC
+# module.
+using Random: Xoshiro
+
+const FUNCTIONALS = (
+    "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
+    "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x", "dsd_pbep86", "mpw2plyp",
+)
+const SEED = 20261121
+
+# The seed of the draw of a cell: functional `fi` and spin case `si` (their indices in the run's
+# lists) at the precision `prec` ("Float64" or "Float32").
+cell_seed(fi, si, prec) = SEED + 100 * fi + 10 * si + (prec == "Float32")
+
+# The two populations of a functional and spin case on the oracle grid: points above the Float64
+# thresholds, and the subset of those that stay above, and accepted, in Float32.
+function grid_populations(PX, name, spin)
+    f64, f32 = getfield(PX, Symbol(name))(Float64), getfield(PX, Symbol(name))(Float32)
+    pts = Main.grid_points(PX.family(f64), spin)
+    above = filter(p -> Main.is_above(p, Main.thresholds_of(f64)), pts)
+    to32(p) = map(x -> x isa Tuple ? Float32.(x) : Float32(x), p)
+    function ok32(p)
+        q = to32(p)
+        Main.is_above(q, Main.thresholds_of(f32)) || return false
+        try
+            PX.xc_derivatives(f32, Val(2), q...)
+        catch err
+            err isa ArgumentError || rethrow()
+            return false
+        end
+        return true
+    end
+    return (; f64 = above, f32 = filter(ok32, above), grid = length(pts))
+end
+
+# `npoints` draws from `pop` as the arrays of the arm's inputs, in the type T.
+draw(pop, npoints, ::Type{T}, spin, seed) where {T} = arrays(pop, rand(Xoshiro(seed), eachindex(pop), npoints), T, spin)
+
+# The points pop[idx] as the arrays of the arm's inputs, in the type T.
+function arrays(pop, idx, ::Type{T}, spin) where {T}
+    gga = length(first(pop)) == 2
+    if spin === :restricted
+        ρ = T[pop[i][1] for i in idx]
+        return gga ? (ρ, T[pop[i][2] for i in idx]) : (ρ,)
+    end
+    ρ = Matrix{T}(undef, 2, length(idx))
+    σ = Matrix{T}(undef, 3, length(idx))
+    for (j, i) in pairs(idx)
+        ρ[:, j] .= pop[i][1]
+        gga && (σ[:, j] .= pop[i][2])
+    end
+    return gga ? (ρ, σ) : (ρ,)
+end
