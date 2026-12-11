@@ -1232,26 +1232,26 @@ sqrt = 0
 [x86_64-512-znver5."b2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 64
-sqrt = 16
+fdiv = 32
+sqrt = 8
 
 [x86_64-512-znver5."b2plyp polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 64
-sqrt = 16
+fdiv = 32
+sqrt = 8
 
 [x86_64-512-znver5."b2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 208
-sqrt = 24
+fdiv = 52
+sqrt = 6
 
 [x86_64-512-znver5."b2plyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 168
-sqrt = 16
+fdiv = 42
+sqrt = 4
 
 [x86_64-512-znver5."b2plyp polarized 2 Float32"]
 branches = 1
@@ -1280,14 +1280,14 @@ sqrt = 8
 [x86_64-512-znver5."b2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 96
-sqrt = 12
+fdiv = 48
+sqrt = 6
 
 [x86_64-512-znver5."b2plyp restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 76
-sqrt = 8
+fdiv = 38
+sqrt = 4
 
 [x86_64-512-znver5."b2plyp restricted 2 Float32"]
 branches = 1
@@ -1304,26 +1304,26 @@ sqrt = 3
 [x86_64-512-znver5."b3lyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 168
-sqrt = 52
+fdiv = 84
+sqrt = 26
 
 [x86_64-512-znver5."b3lyp polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 168
-sqrt = 52
+fdiv = 84
+sqrt = 26
 
 [x86_64-512-znver5."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 380
-sqrt = 60
+fdiv = 95
+sqrt = 15
 
 [x86_64-512-znver5."b3lyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 340
-sqrt = 52
+fdiv = 85
+sqrt = 13
 
 [x86_64-512-znver5."b3lyp polarized 2 Float32"]
 branches = 1
@@ -1352,14 +1352,14 @@ sqrt = 32
 [x86_64-512-znver5."b3lyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 176
-sqrt = 36
+fdiv = 88
+sqrt = 18
 
 [x86_64-512-znver5."b3lyp restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 32
+fdiv = 78
+sqrt = 16
 
 [x86_64-512-znver5."b3lyp restricted 2 Float32"]
 branches = 1
@@ -1388,14 +1388,14 @@ sqrt = 16
 [x86_64-512-znver5."b88_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 144
-sqrt = 24
+fdiv = 72
+sqrt = 12
 
 [x86_64-512-znver5."b88_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 104
-sqrt = 16
+fdiv = 52
+sqrt = 8
 
 [x86_64-512-znver5."b88_x polarized 2 Float32"]
 branches = 1
@@ -1424,14 +1424,14 @@ sqrt = 8
 [x86_64-512-znver5."b88_x restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 72
-sqrt = 12
+fdiv = 36
+sqrt = 6
 
 [x86_64-512-znver5."b88_x restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 52
-sqrt = 8
+fdiv = 26
+sqrt = 4
 
 [x86_64-512-znver5."b88_x restricted 2 Float32"]
 branches = 1
@@ -1448,26 +1448,26 @@ sqrt = 3
 [x86_64-512-znver5."dsd_pbep86 polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 12
+fdiv = 28
+sqrt = 6
 
 [x86_64-512-znver5."dsd_pbep86 polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 12
+fdiv = 28
+sqrt = 6
 
 [x86_64-512-znver5."dsd_pbep86 polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 180
-sqrt = 12
+fdiv = 45
+sqrt = 3
 
 [x86_64-512-znver5."dsd_pbep86 polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 180
-sqrt = 12
+fdiv = 45
+sqrt = 3
 
 [x86_64-512-znver5."dsd_pbep86 polarized 2 Float32"]
 branches = 1
@@ -1496,14 +1496,14 @@ sqrt = 8
 [x86_64-512-znver5."dsd_pbep86 restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 88
-sqrt = 8
+fdiv = 44
+sqrt = 4
 
 [x86_64-512-znver5."dsd_pbep86 restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 88
-sqrt = 8
+fdiv = 44
+sqrt = 4
 
 [x86_64-512-znver5."dsd_pbep86 restricted 2 Float32"]
 branches = 1
@@ -1532,14 +1532,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pw polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 4
+fdiv = 56
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 4
+fdiv = 56
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw polarized 2 Float32"]
 branches = 1
@@ -1568,14 +1568,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pw restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
-sqrt = 4
+fdiv = 16
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 32
-sqrt = 4
+fdiv = 16
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw restricted 2 Float32"]
 branches = 1
@@ -1604,14 +1604,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pw_mod polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 4
+fdiv = 56
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw_mod polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 4
+fdiv = 56
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw_mod polarized 2 Float32"]
 branches = 1
@@ -1640,14 +1640,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pw_mod restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
-sqrt = 4
+fdiv = 16
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw_mod restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 32
-sqrt = 4
+fdiv = 16
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pw_mod restricted 2 Float32"]
 branches = 1
@@ -1676,14 +1676,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pz polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 4
+fdiv = 28
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pz polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 4
+fdiv = 28
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pz polarized 2 Float32"]
 branches = 1
@@ -1712,14 +1712,14 @@ sqrt = 4
 [x86_64-512-znver5."lda_c_pz restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 24
-sqrt = 4
+fdiv = 12
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pz restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 24
-sqrt = 4
+fdiv = 12
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_pz restricted 2 Float32"]
 branches = 1
@@ -1748,14 +1748,14 @@ sqrt = 48
 [x86_64-512-znver5."lda_c_vwn polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 236
-sqrt = 48
+fdiv = 118
+sqrt = 24
 
 [x86_64-512-znver5."lda_c_vwn polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 236
-sqrt = 48
+fdiv = 118
+sqrt = 24
 
 [x86_64-512-znver5."lda_c_vwn polarized 2 Float32"]
 branches = 1
@@ -1784,14 +1784,14 @@ sqrt = 24
 [x86_64-512-znver5."lda_c_vwn restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 40
+sqrt = 12
 
 [x86_64-512-znver5."lda_c_vwn restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 40
+sqrt = 12
 
 [x86_64-512-znver5."lda_c_vwn restricted 2 Float32"]
 branches = 1
@@ -1820,14 +1820,14 @@ sqrt = 36
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 36
+fdiv = 78
+sqrt = 18
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 36
+fdiv = 78
+sqrt = 18
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 2 Float32"]
 branches = 1
@@ -1856,14 +1856,14 @@ sqrt = 24
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 72
-sqrt = 24
+fdiv = 36
+sqrt = 12
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 72
-sqrt = 24
+fdiv = 36
+sqrt = 12
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 2 Float32"]
 branches = 1
@@ -1892,13 +1892,13 @@ sqrt = 0
 [x86_64-512-znver5."lda_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 8
 sqrt = 0
 
 [x86_64-512-znver5."lda_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 8
 sqrt = 0
 
 [x86_64-512-znver5."lda_x polarized 2 Float32"]
@@ -1928,13 +1928,13 @@ sqrt = 0
 [x86_64-512-znver5."lda_x restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 4
 sqrt = 0
 
 [x86_64-512-znver5."lda_x restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 4
 sqrt = 0
 
 [x86_64-512-znver5."lda_x restricted 2 Float32"]
@@ -1964,13 +1964,13 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 64
+fdiv = 32
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 64
+fdiv = 32
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c polarized 2 Float32"]
@@ -2000,13 +2000,13 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 24
+fdiv = 12
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 24
+fdiv = 12
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c restricted 2 Float32"]
@@ -2024,26 +2024,26 @@ sqrt = 0
 [x86_64-512-znver5."mpw2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 40
+sqrt = 12
 
 [x86_64-512-znver5."mpw2plyp polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 40
+sqrt = 12
 
 [x86_64-512-znver5."mpw2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 184
-sqrt = 24
+fdiv = 46
+sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 184
-sqrt = 24
+fdiv = 46
+sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp polarized 2 Float32"]
 branches = 1
@@ -2072,14 +2072,14 @@ sqrt = 12
 [x86_64-512-znver5."mpw2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 84
-sqrt = 12
+fdiv = 42
+sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 84
-sqrt = 12
+fdiv = 42
+sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp restricted 2 Float32"]
 branches = 1
@@ -2102,20 +2102,20 @@ sqrt = 24
 [x86_64-512-znver5."mpw91_x polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 64
-sqrt = 24
+fdiv = 16
+sqrt = 6
 
 [x86_64-512-znver5."mpw91_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 120
-sqrt = 24
+fdiv = 60
+sqrt = 12
 
 [x86_64-512-znver5."mpw91_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 120
-sqrt = 24
+fdiv = 60
+sqrt = 12
 
 [x86_64-512-znver5."mpw91_x polarized 2 Float32"]
 branches = 1
@@ -2144,14 +2144,14 @@ sqrt = 12
 [x86_64-512-znver5."mpw91_x restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 60
-sqrt = 12
+fdiv = 30
+sqrt = 6
 
 [x86_64-512-znver5."mpw91_x restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 60
-sqrt = 12
+fdiv = 30
+sqrt = 6
 
 [x86_64-512-znver5."mpw91_x restricted 2 Float32"]
 branches = 1
@@ -2180,14 +2180,14 @@ sqrt = 12
 [x86_64-512-znver5."p86_c polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 100
-sqrt = 12
+fdiv = 50
+sqrt = 6
 
 [x86_64-512-znver5."p86_c polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 100
-sqrt = 12
+fdiv = 50
+sqrt = 6
 
 [x86_64-512-znver5."p86_c polarized 2 Float32"]
 branches = 1
@@ -2216,14 +2216,14 @@ sqrt = 8
 [x86_64-512-znver5."p86_c restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 8
+fdiv = 24
+sqrt = 4
 
 [x86_64-512-znver5."p86_c restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 8
+fdiv = 24
+sqrt = 4
 
 [x86_64-512-znver5."p86_c restricted 2 Float32"]
 branches = 1
@@ -2240,26 +2240,26 @@ sqrt = 2
 [x86_64-512-znver5."pbe polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 124
-sqrt = 8
+fdiv = 62
+sqrt = 4
 
 [x86_64-512-znver5."pbe polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 124
-sqrt = 8
+fdiv = 62
+sqrt = 4
 
 [x86_64-512-znver5."pbe polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 352
-sqrt = 8
+fdiv = 88
+sqrt = 2
 
 [x86_64-512-znver5."pbe polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 352
-sqrt = 8
+fdiv = 88
+sqrt = 2
 
 [x86_64-512-znver5."pbe polarized 2 Float32"]
 branches = 1
@@ -2288,14 +2288,14 @@ sqrt = 8
 [x86_64-512-znver5."pbe restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 204
-sqrt = 8
+fdiv = 102
+sqrt = 4
 
 [x86_64-512-znver5."pbe restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 204
-sqrt = 8
+fdiv = 102
+sqrt = 4
 
 [x86_64-512-znver5."pbe restricted 2 Float32"]
 branches = 1
@@ -2324,14 +2324,14 @@ sqrt = 8
 [x86_64-512-znver5."pbe_c polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 272
-sqrt = 8
+fdiv = 136
+sqrt = 4
 
 [x86_64-512-znver5."pbe_c polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 272
-sqrt = 8
+fdiv = 136
+sqrt = 4
 
 [x86_64-512-znver5."pbe_c polarized 2 Float32"]
 branches = 1
@@ -2360,14 +2360,14 @@ sqrt = 8
 [x86_64-512-znver5."pbe_c restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 164
-sqrt = 8
+fdiv = 82
+sqrt = 4
 
 [x86_64-512-znver5."pbe_c restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 164
-sqrt = 8
+fdiv = 82
+sqrt = 4
 
 [x86_64-512-znver5."pbe_c restricted 2 Float32"]
 branches = 1
@@ -2396,13 +2396,13 @@ sqrt = 0
 [x86_64-512-znver5."pbe_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
+fdiv = 40
 sqrt = 0
 
 [x86_64-512-znver5."pbe_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
+fdiv = 40
 sqrt = 0
 
 [x86_64-512-znver5."pbe_x polarized 2 Float32"]
@@ -2432,13 +2432,13 @@ sqrt = 0
 [x86_64-512-znver5."pbe_x restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 40
+fdiv = 20
 sqrt = 0
 
 [x86_64-512-znver5."pbe_x restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 40
+fdiv = 20
 sqrt = 0
 
 [x86_64-512-znver5."pbe_x restricted 2 Float32"]
