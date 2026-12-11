@@ -572,11 +572,12 @@ end
 
 # h(p) = atanh(p) − p of `_vwn_G_value` above the series cut (`_vwn_hp`), at the p = (b x + c)/(x² +
 # X) of the five parameter sets for 4001 values of x = r_s^(1/2) log-spaced over [0.01, 250] and
-# rounded to Float32. Identity: the halvings of `_vwn_halvings` with h(t₃) taken exactly equal
-# atanh(p) − p, in 512-bit BigFloat on the scalar x and on the series of x at order 3; bound (c),
-# largest measured 1.1e-148 relative, bound 1e-147. Rounding: `_vwn_hp` against atanh(p) − p in 512
-# bits at the same rounded constants; bound (c), largest measured 7.23 eps(Float64) and 7.32
-# eps(Float32) relative, bound 73 (the direct difference reaches 414 and 25).
+# rounded to Float32. Identity: the halvings of `_vwn_halvings`, the form of `_vwn_hp` in number
+# types other than Float32 and Float64, with h(t₃) taken exactly equal atanh(p) − p, in 512-bit
+# BigFloat on the scalar x and on the series of x at order 3; bound (c), largest measured 1.1e-148
+# relative, bound 1e-147. Rounding: `_vwn_hp` in Float64 and Float32, which is `_vwn_h`, against
+# atanh(p) − p in 512 bits at the same rounded constants; bound (c), largest measured 4.2
+# eps(Float64) and 5.15 eps(Float32) relative, bound 73 (the direct difference reaches 414 and 25).
 @testitem "VWN h(p) above the series cut agrees with BigFloat" begin
     using PureTaylor: PureTaylor, fast_log1p
     parts(x, s) = (X = x * (x + s[3]) + s[4]; n = s[3] * x + s[4]; (X, n, n * inv(x * x + X)))
@@ -606,6 +607,94 @@ end
                 _, _, pb = parts(big(T(x)), sb)
                 hb = atanh(pb) - pb
                 @test abs(PureXC._vwn_hp(T(x), X, n, p) - hb) <= 73 * eps(T) * hb
+            end
+        end
+    end
+end
+
+# h(q) = atanh(q) − q of `_vwn_G_value` (`_vwn_hq`, in Float64 and Float32 the kernel `_vwn_h`), at
+# the q = (β x + c − x₀²)/(X + D) of the five parameter sets for 4001 values of x = r_s^(1/2)
+# log-spaced over [0.01, 250] and rounded to Float32 (q from 0.0023 to 0.99997). Oracle: atanh(q) − q
+# in 512-bit BigFloat at the same rounded constants. Bound (c): largest measured 7.66 eps(Float64)
+# and 6.01 eps(Float32) relative; tolerance 77 and 61.
+@testitem "VWN h(q) agrees with BigFloat" begin
+    function parts(x, s)
+        A, x₀, b, c = s
+        X = x * (x + b) + c
+        d = x - x₀
+        nq = (b + 2x₀) * x + (c - x₀ * x₀)
+        return X, d, nq, nq * inv(X + d * d)
+    end
+    xs = unique(Float32.(exp.(range(log(0.01), log(250.0); length = 4001))))
+    setprecision(BigFloat, 512) do
+        for (T, tol) in ((Float64, 77), (Float32, 61)), s in PureXC._VWN_BIG
+            sT = map(T, s)
+            sb = map(BigFloat, sT)
+            for x in xs
+                X, d, nq, q = parts(T(x), sT)
+                qb = parts(big(T(x)), sb)[4]
+                hb = atanh(qb) - qb
+                @test abs(PureXC._vwn_hq(X, d, nq, q) - hb) <= tol * eps(T) * hb
+            end
+        end
+    end
+end
+
+# h(z) = atanh(z) − z by `_vwn_h` at z = n/(n + 2m), X = n + m, across the switches of its integer
+# e = log₂(X/m) rounded: X/m from 2^(j + 0.35) to 2^(j + 0.65), j = 0 to 6, 3001 points each, for
+# m = 1 and 0.37 (and 1234.5 and 3e-5 at even j): both sides of the switch from K = 1 (e ≤ 1,
+# z ≤ 1/2) to K = 4 (e = 2), of the switches of h(a) from its rounded values at e = 2, 3, 4 to its
+# form in ln2 from e = 5, and of every other change of K up to e = 7. Oracle: atanh(z) − z at
+# z = n/(n + 2m) from the rounded n and m, in 512-bit BigFloat. Bound (c): largest measured 3.50
+# eps(Float64) and 3.45 eps(Float32) relative, both at e = 0; tolerance 35.
+@testitem "VWN h(z) agrees with BigFloat across the switches of e" begin
+    setprecision(BigFloat, 512) do
+        for T in (Float64, Float32)
+            I = PureXC._vwn_int(T)
+            p = Base.significand_bits(T)
+            es = Set{Int}()
+            for m in T.((1.0, 0.37, 1234.5, 3.0e-5)), j in 0:6, f in range(-0.15, 0.15; length = 3001)
+                (m == 1 || m == T(0.37) || iseven(j)) || continue
+                n = T(m * (2.0^(j + 0.5 + f) - 1))
+                X = n + m
+                z = n / (n + 2m)
+                zb = big(n) / (big(n) + 2 * big(m))
+                hb = atanh(zb) - zb
+                push!(es, (reinterpret(I, X) - reinterpret(I, m) + (one(I) << (p - 1))) >> p)
+                @test abs(PureXC._vwn_h(z, n, m, X) - hb) <= 35 * eps(T) * hb
+            end
+            # Every e from 0 to 7 is reached.
+            @test es == Set(0:7)
+        end
+    end
+end
+
+# g(y) = y − atan(y) by `_vwn_gy` in Float64 and Float32: on 20001 values of y log-spaced over
+# [1e-3, 1e4], and at the 200 floats below and above each center boundary b[i] = tan(c − 0.15) and
+# 2001 points over b[i]·[0.98, 1.02], so on both sides of each change of center. Oracle: y − atan(y)
+# in 512-bit BigFloat. Bound (c): largest measured 3.73 eps(Float64) and 3.56 eps(Float32) relative,
+# both next to the last boundary; tolerance 38 and 36.
+@testitem "VWN g(y) agrees with BigFloat across the center boundaries" begin
+    setprecision(BigFloat, 512) do
+        for (T, tol) in ((Float64, 38), (Float32, 36))
+            b = PureXC._VWN_ATAN_CENTERS[T === Float64 ? 1 : 2][1]
+            ys = T.(exp.(range(log(1.0e-3), log(1.0e4); length = 20001)))
+            for bi in b
+                y = bi
+                for _ in 1:200
+                    push!(ys, y)
+                    y = prevfloat(y)
+                end
+                y = nextfloat(bi)
+                for _ in 1:200
+                    push!(ys, y)
+                    y = nextfloat(y)
+                end
+                append!(ys, T.(range(Float64(bi) * 0.98, Float64(bi) * 1.02; length = 2001)))
+            end
+            for y in ys
+                gb = big(y) - atan(big(y))
+                @test abs(PureXC._vwn_gy(y) - gb) <= tol * eps(T) * gb
             end
         end
     end

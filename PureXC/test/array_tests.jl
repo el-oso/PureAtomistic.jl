@@ -1347,9 +1347,10 @@ end
 # (3n/4, n/4), (n(1 − 1e-6), n·1e-6) and (n, 2n_thr), and at (n, 0) and (n_thr/2, n) with a
 # gradient in both channels, for every functional and order that can raise a seed (and b88_x in
 # Float64 at order 1, whose default path is `_b88_small` at every point), each with points that
-# differ. From `_LYP_FINITE_ORDER` on, lyp_c's default path is `_derivatives_at` itself, and no
-# point of it is tested. Arrays with a raised point among default ones, restricted and polarized,
-# as `Array`s and as views (the loop with checked loads), equal the point calls (==).
+# differ (lyp_c in Float32 at order 1 only). From `_LYP_FINITE_ORDER` on, lyp_c's default path is
+# `_derivatives_at` itself, and no point of it is tested. Arrays with a raised point among default
+# ones, restricted and polarized, as `Array`s and as views (the loop with checked loads), equal the
+# point calls (==).
 @testitem "the loop at the default seeds tests every point that differs" begin
     for T in (Float32, Float64), K in PureXC._LYP_FINITE_ORDER:11
         @test isempty(PureXC._raise_tested(lyp_c(T), Val(K), T))
@@ -1375,11 +1376,16 @@ end
     limit(f::PureXC.XC, T, K) = minimum(t -> limit(t[2], T, K), f.terms)
     base(f::PureXC.XC) = f.terms[2][2]
     base(f) = f
+    # Each case: the functional, its type, the orders, and the orders at which points differ.
+    # lyp_c in Float32 at orders 2 and 3: no point of this population takes the split of polarized
+    # derivatives, so the default path (`_derivatives_raised`) equals `_xc_derivatives_unchecked`
+    # there and no point differs.
     cases = (
-        (pbe_x(Float32), Float32, 1:3), (pbe_c(Float32), Float32, 1:1), (pbe_c(), Float64, 5:6),
-        (lyp_c(Float32), Float32, 1:1), (lyp_c(), Float64, 1:3), (pbe(), Float64, 5:6), (b88_x(), Float64, 1:1),
+        (pbe_x(Float32), Float32, 1:3, 1:3), (pbe_c(Float32), Float32, 1:1, 1:1), (pbe_c(), Float64, 5:6, 5:6),
+        (lyp_c(Float32), Float32, 1:3, 1:1), (lyp_c(), Float64, 1:3, 1:3), (pbe(), Float64, 5:6, 5:6),
+        (b88_x(), Float64, 1:1, 1:1),
     )
-    for (f, T, Ks) in cases, K in Ks
+    for (f, T, Ks, Kd) in cases, K in Ks
         fs = PureXC._raise_tested(f, Val(K), T)
         @test !isempty(fs)
         thr = base(f).thresholds.density
@@ -1415,6 +1421,7 @@ end
         @test missed_seed == 0
         @test (seeded > 0) == any(fe -> fe isa PureXC.PBECorrelation, fs)
         @test total > flagged
+        K in Kd || continue
         @test differ > 0
         # An array with a raised point (restricted) among default ones.
         if !isnothing(example)
@@ -1860,4 +1867,28 @@ end
         end
     end
     @test tested[] >= 10
+end
+
+# Arrays of 16384 copies of one polarized lyp_c point where `_raised_split` holds: blocks and
+# chunks of the raised pass of 256 points, every point of each a split point, so that the pass
+# evaluates whole chunks by `_xc_derivatives_unchecked`. Equal to the loop with checked loads and
+# to the point call.
+@testitem "raised pass: every point of a chunk splits" setup = [RaisedFixtures] begin
+    using .RaisedFixtures
+    for T in (Float64, Float32)
+        f = lyp_c(T)
+        K = 1
+        fs = PureXC._raise_tested(f, Val(K), T)
+        raised, _ = RaisedFixtures.split_points(f, K, T, true)
+        splits = filter(x -> PureXC._any_raised_split(fs, Val(K), x...), raised)
+        @test !isempty(splits)
+        p = first(splits)
+        N = 64 * PureXC._RAISED_CHUNK
+        @test 1 << PureXC._block_shift(N) == PureXC._RAISED_CHUNK
+        x = RaisedFixtures.arrays(fill(p, N), T)
+        @test RaisedFixtures.dense_equals_checked(f, K, x)
+        out = xc_evaluate!(xc_outputs(f, Val(K), x...), f, Val(K), x...)
+        r = xc_derivatives(f, Val(K), p...)
+        @test all(nm -> all(j -> vec(out[nm][:, j]) == [r[nm]...], 1:N), keys(out))
+    end
 end
