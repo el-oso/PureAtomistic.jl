@@ -457,6 +457,9 @@ const _P86_NO_SHIFT = 0
 @inline _raise_flagged(::P86Correlation) = _P86_RAISE_FLAGGED
 const _P86_RAISE_FLAGGED = true
 @inline _seeds_raised(f::P86Correlation, ::Val, ρ, σ) = _raise_flagged(f)
+# Its evaluation calls `_p86_scaled_restricted` or `_p86_scaled_polarized`, not inlined, which keeps
+# a loop over the points scalar.
+@inline _raised_scalar(::P86Correlation, ::Val, ::Type) = true
 
 # The domain is the GGA family's n_max with no limit on σ: every output at orders 0 to 10, Float32 and
 # Float64, restricted and at (3n/4, n/4), is within its per-entry bound at the four largest powers

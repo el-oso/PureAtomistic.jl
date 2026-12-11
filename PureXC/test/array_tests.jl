@@ -1730,3 +1730,134 @@ end
         @test interleaved_sum(count, 100) == 5050
     end
 end
+
+# The points of the Libxc oracle grid (`test/libxc/grid.jl`) in the type T, polarized with the
+# points near full polarization and, for a functional with an lyp_c term, the sweep of `lyp_sweep`,
+# that `f` accepts at order K, split by whether a functional the point loop tests raises a seed
+# there (`_any_seeds_raised`). The arrays hold N points: blocks of 512 points (`_block_shift`), each
+# several chunks of `_RAISED_CHUNK` points. A `view` input takes the checked loop, whose raised pass
+# tests and evaluates the points one by one.
+@testmodule RaisedFixtures begin
+    using PureXC
+    include(joinpath(pkgdir(PureXC), "test", "libxc", "grid.jl"))
+
+    const N = 20000
+    point(p) = p isa Tuple ? p : (p,)
+    in_type(T, p) = map(v -> v isa Tuple ? T.(v) : T(v), point(p))
+
+    function split_points(f, K, T, polarized)
+        fs = PureXC._raise_tested(f, Val(K), T)
+        family = PureXC.family(f)
+        pts = polarized ? [grid_points(family, :polarized); near_polarized_points(family)] : grid_points(family, :restricted)
+        polarized && has_lyp(f) && append!(pts, lyp_sweep(T, K))
+        xs = [in_type(T, p) for p in pts]
+        filter!(x -> all(v -> all(isfinite, v), x) && PureXC._inputs_ok(f, Val(K), x...), xs)
+        raised = [PureXC._any_seeds_raised(fs, Val(K), x...) for x in xs]
+        return xs[raised], xs[.!raised]
+    end
+
+    has_lyp(f::PureXC.XC) = any(t -> has_lyp(t[2]), f.terms)
+    has_lyp(f) = f isa PureXC.LYPCorrelation
+
+    # Polarized points over total densities from 1e-12 to 1e114 and reduced gradients up to the
+    # limit of lyp_c at order K, among them nearly polarized points at large densities, where
+    # lyp_c raises the seed of the smaller channel and takes its split path (where
+    # `_raised_split` holds), in Float64 at orders 1 to 3 and in Float32 at order 1.
+    function lyp_sweep(T, K)
+        f = lyp_c(T)
+        thr = Float64(f.thresholds.density)
+        nmax = Float64(PureXC._gga_density_max(f, T, Val(K)))
+        lim = exponent(PureXC._lyp_c_s2_max(T, Val(K)))
+        pts = Any[]
+        for n in [exp10.(-12:20); exp10.(24:6:114)], q in [-4:8:lim; lim]
+            thr < n <= nmax || continue
+            g = 2.0^q * PureXC._pbe_x_c3(Float64) * n^(8 / 3)
+            push!(
+                pts, ((n / 2, n / 2), (g / 4, g / 4, g / 4)), ((0.75n, 0.25n), (g / 2, 0.0, g / 8)),
+                ((n * (1 - 1.0e-6), n * 1.0e-6), (g, 0.0, 0.0)), ((n, 2thr), (g, 0.0, 0.0)), ((n, 0.0), (g, 0.0, g)),
+            )
+        end
+        return pts
+    end
+
+    column(v::Tuple) = collect(v)
+    column(v::Real) = v
+    function arrays(pts, T)
+        polarized = pts[1][1] isa Tuple
+        return ntuple(length(pts[1])) do i
+            polarized ? reduce(hcat, (column(p[i]) for p in pts)) : T[p[i] for p in pts]
+        end
+    end
+
+    # The dense and checked loops of polarized lyp_c in Float32 at order 2 differ in the sign of a
+    # zero of `v2rhosigma` at points of `lyp_sweep` (as in the item "dense loop: interleave hint
+    # leaves results bit-identical"); adding +0.0 maps -0.0 to 0.0 there and changes no other value.
+    function dense_equals_checked(f, K, x)
+        out = xc_evaluate!(xc_outputs(f, Val(K), x...), f, Val(K), x...)
+        v = map(a -> view(a, axes(a)...), x)
+        outv = xc_evaluate!(xc_outputs(f, Val(K), v...), f, Val(K), v...)
+        T = eltype(x[1])
+        signed = x[1] isa AbstractMatrix && T === Float32 && K == 2 && has_lyp(f)
+        return all(keys(out)) do nm
+            z = signed && nm === :v2rhosigma ? zero(T) : -zero(T)
+            isequal(out[nm] .+ z, outv[nm] .+ z)
+        end
+    end
+
+    # Orders 0 to 2 of every functional, and order 3 of polarized lyp_c and its hybrids.
+    cases() = [
+        (f, K, T, polarized) for T in (Float64, Float32) for polarized in (false, true)
+            for f in (lda_x(T), lda_c_pw(T), lda_c_vwn(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T))
+            for K in (polarized && has_lyp(f) ? (0:3) : (0:2)) if !isempty(PureXC._raise_tested(f, Val(K), T))
+    ]
+end
+
+@testitem "raised pass: all points raised" setup = [RaisedFixtures] begin
+    using .RaisedFixtures
+    tested = Ref(0)
+    for (f, K, T, polarized) in RaisedFixtures.cases()
+        raised, _ = RaisedFixtures.split_points(f, K, T, polarized)
+        isempty(raised) && continue
+        tested[] += 1
+        x = RaisedFixtures.arrays(raised[mod1.(1:RaisedFixtures.N, length(raised))], T)
+        @test RaisedFixtures.dense_equals_checked(f, K, x)
+    end
+    @test tested[] >= 20
+end
+
+@testitem "raised pass: one raised point per block" setup = [RaisedFixtures] begin
+    using .RaisedFixtures
+    N = RaisedFixtures.N
+    len = 1 << PureXC._block_shift(N)
+    tested = Ref(0)
+    for (f, K, T, polarized) in RaisedFixtures.cases()
+        raised, plain = RaisedFixtures.split_points(f, K, T, polarized)
+        (isempty(raised) || isempty(plain)) && continue
+        tested[] += 1
+        pts = plain[mod1.(1:N, length(plain))]
+        for (b, a) in enumerate(1:len:N)
+            pts[min(a + (131 * b) % len, N)] = raised[mod1(b, length(raised))]
+        end
+        @test RaisedFixtures.dense_equals_checked(f, K, RaisedFixtures.arrays(pts, T))
+    end
+    @test tested[] >= 10
+end
+
+# Arrays of 4096 and 8192 points, blocks of 64 and 128 points (`_block_shift`), each one chunk of
+# the raised pass, in which every third point raises a seed: chunks where more than one point and
+# fewer than all raise one.
+@testitem "raised pass: mixed chunks of small blocks" setup = [RaisedFixtures] begin
+    using .RaisedFixtures
+    tested = Ref(0)
+    for (f, K, T, polarized) in RaisedFixtures.cases()
+        raised, plain = RaisedFixtures.split_points(f, K, T, polarized)
+        (isempty(raised) || isempty(plain)) && continue
+        tested[] += 1
+        for n in (4096, 8192)
+            @test 1 << PureXC._block_shift(n) == n ÷ 64
+            pts = [j % 3 == 0 ? raised[mod1(j ÷ 3, length(raised))] : plain[mod1(j, length(plain))] for j in 1:n]
+            @test RaisedFixtures.dense_equals_checked(f, K, RaisedFixtures.arrays(pts, T))
+        end
+    end
+    @test tested[] >= 10
+end

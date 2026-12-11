@@ -48,8 +48,12 @@
 
     # The loops that are allowed not to vectorize, as "<kernel> <cell>" => (reason, hosts on which
     # the loop was measured scalar). The kernel is `dense` (the dense point loop of
-    # `_evaluate_points!`) or `raised` (`_raised_points_dense!`, which runs only on the blocks where a
-    # point raised a seed). A reason is the loop-vectorize remarks LLVM emits when it compiles the
+    # `_evaluate_points!`), `raised` or `gathered`, the two evaluation loops of `_raised_points_dense!`,
+    # or `fused`, the loop of `_raised_points_fused!`. The raised pass runs only on the blocks where a
+    # point raised a seed; it is `_raised_points_fused!` where a tested functional has
+    # `_raised_scalar`, and `_raised_points_dense!` otherwise. `gathered` is the loop over the raising
+    # points of a chunk, which `@marked gathered` marks in the IR, and `raised` the loop over a whole
+    # chunk, marked `chunk`. A reason is the loop-vectorize remarks LLVM emits when it compiles the
     # kernel (`JULIA_LLVM_ARGS="-pass-remarks-missed=loop-vectorize -pass-remarks-analysis=loop-vectorize"`),
     # with the call the optimizer leaves out of line in the loop where there is one, as measured on
     # M1. The table may only shrink: on a vetted host, a loop that does not vectorize and whose entry
@@ -58,102 +62,72 @@
     # hold no more than KNOWN_SCALAR_MAX entries.
     const COST = "LLVM: the cost-model indicates that vectorization is not beneficial"
     const SELECT = "LLVM: Control flow cannot be substituted for a select; call instruction cannot be vectorized; instruction cannot be vectorized"
-    const CALL_P86_RESTRICTED = "calls `_p86_scaled_restricted`, not inlined; " * SELECT
-    const CALL_P86_POLARIZED = "calls `_p86_scaled_polarized`, not inlined; " * SELECT
-    const CALL_LYP_SPLIT = "calls `_lyp_split_derive`, not inlined; " * SELECT
+    const CONTROL = "LLVM: Control flow cannot be substituted for a select"
+    const CALL_P86_RESTRICTED = "calls `_p86_scaled_restricted`, not inlined; " * CONTROL
+    const CALL_P86_POLARIZED = "calls `_p86_scaled_polarized`, not inlined; " * CONTROL
+    const INSTRUCTION = "LLVM: instruction cannot be vectorized"
+    const NEVER_RAISED = "restricted lyp_c in Float32 raises no seed (`_seeds_raised` is false), and LLVM leaves the unused raised pass without a vector loop"
     const AARCH64 = (M1,)
     const BOTH = (M1, ZNVER5)
     const KNOWN_SCALAR = Dict{String, Tuple{String, Tuple{Vararg{String}}}}(
-        "raised pbe_x restricted 1 Float32" => ("LLVM: Cannot vectorize early exit loop with more than one early exit; Control flow cannot be substituted for a select; could not determine number of loop iterations; the cost-model indicates that vectorization is not beneficial; value that could not be identified as reduction is used outside the loop", AARCH64),
-        "raised pbe_x restricted 2 Float32" => (COST, AARCH64),
-        "raised pbe_x polarized 1 Float32" => (COST, AARCH64),
-        "raised pbe_x polarized 2 Float32" => ("LLVM: Control flow cannot be substituted for a select; call instruction cannot be vectorized; instruction cannot be vectorized; the cost-model indicates that vectorization is not beneficial", AARCH64),
         "raised pbe_c restricted 1 Float32" => (SELECT, BOTH),
         "raised pbe_c polarized 1 Float32" => (SELECT, BOTH),
-        "raised b88_x restricted 1 Float64" => (COST, AARCH64),
-        "raised b88_x polarized 1 Float64" => (COST, AARCH64),
-        "raised lyp_c restricted 0 Float64" => (COST, AARCH64),
-        "raised lyp_c restricted 0 Float32" => (COST, AARCH64),
-        "raised lyp_c restricted 1 Float64" => (COST, AARCH64),
-        "raised lyp_c restricted 1 Float32" => (COST, AARCH64),
-        "raised lyp_c restricted 2 Float64" => (COST, AARCH64),
-        "raised lyp_c restricted 2 Float32" => (COST, AARCH64),
-        "raised lyp_c polarized 0 Float64" => (COST, AARCH64),
-        "raised lyp_c polarized 0 Float32" => (COST, AARCH64),
-        "raised lyp_c polarized 1 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised lyp_c polarized 1 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised lyp_c polarized 2 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised lyp_c polarized 2 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised b3lyp restricted 0 Float64" => (COST, AARCH64),
-        "raised b3lyp restricted 0 Float32" => (COST, AARCH64),
-        "raised b3lyp restricted 1 Float64" => (COST, AARCH64),
-        "raised b3lyp restricted 1 Float32" => (COST, AARCH64),
-        "raised b3lyp restricted 2 Float64" => (COST, AARCH64),
-        "raised b3lyp restricted 2 Float32" => (COST, AARCH64),
-        "raised b3lyp polarized 0 Float64" => (COST, AARCH64),
-        "raised b3lyp polarized 0 Float32" => (COST, AARCH64),
-        "raised b3lyp polarized 1 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised b3lyp polarized 1 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised b3lyp polarized 2 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised b3lyp polarized 2 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised b2plyp restricted 0 Float64" => (COST, AARCH64),
-        "raised b2plyp restricted 0 Float32" => (COST, AARCH64),
-        "raised b2plyp restricted 1 Float64" => (COST, AARCH64),
-        "raised b2plyp restricted 1 Float32" => (COST, AARCH64),
-        "raised b2plyp restricted 2 Float64" => (COST, AARCH64),
-        "raised b2plyp restricted 2 Float32" => (COST, AARCH64),
-        "raised b2plyp polarized 0 Float64" => (COST, AARCH64),
-        "raised b2plyp polarized 0 Float32" => (COST, AARCH64),
-        "raised b2plyp polarized 1 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised b2plyp polarized 1 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised b2plyp polarized 2 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised b2plyp polarized 2 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised p86_c restricted 0 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c restricted 0 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c restricted 1 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c restricted 1 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c restricted 2 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c restricted 2 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised p86_c polarized 0 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised p86_c polarized 0 Float32" => (CALL_P86_POLARIZED, BOTH),
-        "raised p86_c polarized 1 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised p86_c polarized 1 Float32" => (CALL_P86_POLARIZED, BOTH),
-        "raised p86_c polarized 2 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised p86_c polarized 2 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "raised lyp_c restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "raised b3lyp restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "raised b2plyp restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "gathered pbe_c restricted 1 Float32" => (INSTRUCTION, BOTH),
+        "gathered pbe_c polarized 1 Float32" => (INSTRUCTION, BOTH),
+        "gathered b88_x polarized 1 Float64" => (COST, AARCH64),
+        "gathered lyp_c restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "gathered b3lyp restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "gathered b2plyp restricted 1 Float32" => (NEVER_RAISED, BOTH),
+        "fused p86_c restricted 0 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c restricted 0 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c restricted 1 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c restricted 1 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c restricted 2 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c restricted 2 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused p86_c polarized 0 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused p86_c polarized 0 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "fused p86_c polarized 1 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused p86_c polarized 1 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "fused p86_c polarized 2 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused p86_c polarized 2 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 restricted 0 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 restricted 0 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 restricted 1 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 restricted 1 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 restricted 2 Float32" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 restricted 2 Float64" => (CALL_P86_RESTRICTED, BOTH),
+        "fused dsd_pbep86 polarized 0 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 polarized 0 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 polarized 1 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 polarized 1 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 polarized 2 Float32" => (CALL_P86_POLARIZED, BOTH),
+        "fused dsd_pbep86 polarized 2 Float64" => (CALL_P86_POLARIZED, BOTH),
+        "gathered mpw91_x restricted 0 Float64" => (COST, AARCH64),
         "raised mpw91_x restricted 0 Float32" => (COST, BOTH),
-        "raised mpw91_x restricted 1 Float64" => (COST, AARCH64),
-        "raised mpw91_x restricted 1 Float32" => (COST, AARCH64),
-        "raised mpw91_x restricted 2 Float64" => ("LLVM: Control flow cannot be substituted for a select; call instruction cannot be vectorized; cannot prove it is safe to reorder floating-point operations; instruction cannot be vectorized; the cost-model indicates that vectorization is not beneficial", BOTH),
-        "raised mpw91_x restricted 2 Float32" => (SELECT, BOTH),
-        "raised mpw91_x polarized 0 Float64" => (COST, AARCH64),
-        "raised mpw91_x polarized 1 Float64" => (COST, AARCH64),
-        "raised mpw91_x polarized 1 Float32" => (COST, AARCH64),
-        "raised mpw91_x polarized 2 Float64" => (SELECT, BOTH),
-        "raised mpw91_x polarized 2 Float32" => (SELECT, BOTH),
-        "raised dsd_pbep86 restricted 0 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 restricted 0 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 restricted 1 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 restricted 1 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 restricted 2 Float64" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 restricted 2 Float32" => (CALL_P86_RESTRICTED, BOTH),
-        "raised dsd_pbep86 polarized 0 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised dsd_pbep86 polarized 0 Float32" => (CALL_P86_POLARIZED, BOTH),
-        "raised dsd_pbep86 polarized 1 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised dsd_pbep86 polarized 1 Float32" => (CALL_P86_POLARIZED, BOTH),
-        "raised dsd_pbep86 polarized 2 Float64" => (CALL_P86_POLARIZED, BOTH),
-        "raised dsd_pbep86 polarized 2 Float32" => (CALL_P86_POLARIZED, BOTH),
-        "raised mpw2plyp restricted 0 Float64" => (COST, AARCH64),
-        "raised mpw2plyp restricted 1 Float64" => (COST, AARCH64),
-        "raised mpw2plyp restricted 1 Float32" => (COST, AARCH64),
-        "raised mpw2plyp restricted 2 Float64" => (SELECT, BOTH),
-        "raised mpw2plyp restricted 2 Float32" => (SELECT, BOTH),
-        "raised mpw2plyp polarized 0 Float64" => (COST, AARCH64),
-        "raised mpw2plyp polarized 1 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised mpw2plyp polarized 1 Float32" => (CALL_LYP_SPLIT, BOTH),
-        "raised mpw2plyp polarized 2 Float64" => (CALL_LYP_SPLIT, BOTH),
-        "raised mpw2plyp polarized 2 Float32" => (CALL_LYP_SPLIT, BOTH),
+        "gathered mpw91_x restricted 0 Float32" => (COST, BOTH),
+        "gathered mpw91_x polarized 0 Float64" => (COST, AARCH64),
+        "gathered mpw91_x polarized 0 Float32" => (COST, AARCH64),
+        "fused mpw91_x restricted 1 Float32" => (COST, AARCH64),
+        "fused mpw91_x restricted 1 Float64" => (COST, AARCH64),
+        "fused mpw91_x restricted 2 Float32" => (INSTRUCTION, BOTH),
+        "fused mpw91_x restricted 2 Float64" => (INSTRUCTION, BOTH),
+        "fused mpw91_x polarized 1 Float32" => (COST, AARCH64),
+        "fused mpw91_x polarized 1 Float64" => (COST, AARCH64),
+        "fused mpw91_x polarized 2 Float32" => (INSTRUCTION, BOTH),
+        "fused mpw91_x polarized 2 Float64" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp restricted 1 Float32" => (COST, AARCH64),
+        "fused mpw2plyp restricted 1 Float64" => (COST, AARCH64),
+        "fused mpw2plyp restricted 2 Float32" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp restricted 2 Float64" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp polarized 1 Float32" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp polarized 1 Float64" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp polarized 2 Float32" => (INSTRUCTION, BOTH),
+        "fused mpw2plyp polarized 2 Float64" => (INSTRUCTION, BOTH),
     )
-    const KNOWN_SCALAR_MAX = 88
+    const KNOWN_SCALAR_MAX = 56
 
     # The output of the child process, run once per process (`shape`).
     const SHAPE = Ref{Any}(nothing)
@@ -164,7 +138,9 @@
     # bench's points: whether the outputs of `xc_evaluate!` with `Array` inputs (the dense loop)
     # and with views of them (the checked loop) are `isequal`, at POINTS and at each n of SMALL; the
     # evaluation type of the cell; and the optimized LLVM IR of `_evaluate_points!` and, where the
-    # cell tests functionals for a raised seed, of `_raised_points_dense!`, written to `dir`.
+    # cell tests functionals for a raised seed, of its raised pass (`_raised_points_fused!` or
+    # `_raised_points_dense!`, as `_evaluate_points!` chooses) with its metadata (`raw`,
+    # `dump_module`), written to `dir`.
     function child_script(dir)
         return """
         using PureXC, InteractiveUtils
@@ -179,9 +155,9 @@
             xc_evaluate!(out, f, k, x...)
             return out
         end
-        function ir(g, types)
+        function ir(g, types; raw = false)
             io = IOBuffer()
-            code_llvm(io, g, types; optimize = true, debuginfo = :none)
+            code_llvm(io, g, types; optimize = true, debuginfo = :none, raw, dump_module = raw)
             return String(take!(io))
         end
         for (fi, name) in enumerate($(FUNCTIONALS)), (si, spin) in enumerate($(SPINS))
@@ -202,7 +178,11 @@
                     out = xc_outputs(f, Val(k), x...)
                     println("EVALTYPE\\t", key, "\\t", PureXC._evaluation_type(f, R, Val(k)))
                     write(joinpath($(repr(dir)), "dense " * key * ".ll"), ir(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
-                    fs isa Tuple{} || write(joinpath($(repr(dir)), "raised " * key * ".ll"), ir(PureXC._raised_points_dense!, Base.typesof(out, R, fe, Val(k), fs, UInt64(0), x...)))
+                    if !(fs isa Tuple{})
+                        fused = PureXC._any_raised_scalar(fs, Val(k), typeof(first(PureXC._zero_inputs(x))))
+                        g = fused ? PureXC._raised_points_fused! : PureXC._raised_points_dense!
+                        write(joinpath($(repr(dir)), (fused ? "fused " : "raised ") * key * ".ll"), ir(g, Base.typesof(out, R, fe, Val(k), fs, UInt64(0), x...); raw = true))
+                    end
                 end
             end
         end
@@ -251,14 +231,36 @@
     end
 
     # The lane counts of the floating-point arithmetic (an IEEE operation, or an fma, fmuladd or
-    # sqrt intrinsic) on vectors of the type `T` in the vectorized loop bodies of `ir`.
-    function arithmetic_lanes(ir::AbstractString, T::Type)
+    # sqrt intrinsic) on vectors of the type `T` in the vectorized loop bodies `regions` (of `ir`).
+    function arithmetic_lanes(regions, T::Type)
         name = T === Float64 ? "double" : T === Float32 ? "float" : error("codeshape: no IR name for ", T)
         arith = Regex("= (?:fadd|fsub|fmul|fdiv|fneg)(?: [a-z]+)* <(\\d+) x $name>|= (?:tail )?call(?: [a-z]+)* <(\\d+) x $name> @llvm\\.(?:fma|fmuladd|sqrt)\\.")
-        return Set(parse(Int, something(m[1], m[2])) for r in vector_regions(ir) for l in r for m in eachmatch(arith, l))
+        return Set(parse(Int, something(m[1], m[2])) for r in regions for l in r for m in eachmatch(arith, l))
     end
-    # Whether that arithmetic fills a register of `bits` bits.
-    vectorized_at(ir::AbstractString, T::Type, bits::Int) = bits ÷ (8 * sizeof(T)) in arithmetic_lanes(ir, T)
+    arithmetic_lanes(ir::AbstractString, T::Type) = arithmetic_lanes(vector_regions(ir), T)
+
+    # The loop-ID nodes of an IR with its metadata whose loop metadata holds `!{!"purexc.<name>"}`
+    # (`@marked`); the vectorized loop keeps the entry of the loop it vectorizes.
+    function marked_loops(ir::AbstractString, name)
+        m = match(Regex("^(!\\d+) = !\\{!\"purexc\\.$name\"\\}\$", "m"), ir)
+        isnothing(m) && return Set{String}()
+        return Set(x[1] for x in eachmatch(Regex("^(!\\d+) = distinct !\\{[^\\n]*\\Q$(m[1])\\E(?=[,}])", "m"), ir))
+    end
+
+    # The vectorized loop bodies of the loop `kernel`: every one in the IR of a `dense` or `fused`
+    # loop; of the IR of `_raised_points_dense!`, the ones whose back edge carries a loop marked
+    # `gathered` (`gathered`) or `chunk` (`raised`).
+    function kernel_regions(ir::AbstractString, kernel)
+        kernel in ("dense", "fused") && return vector_regions(ir)
+        ids = marked_loops(ir, kernel == "gathered" ? "gathered" : "chunk")
+        return filter(r -> any(l -> (m = match(r"!llvm\.loop (!\d+)", l); !isnothing(m) && m[1] in ids), r), vector_regions(ir))
+    end
+
+    # The IR file of the loop `kernel` of a cell: the two loops of `_raised_points_dense!` share one.
+    ir_file(kernel, key) = (kernel in ("dense", "fused") ? kernel * " " : "raised ") * key
+
+    # Whether the arithmetic of `regions` fills a register of `bits` bits.
+    vectorized_at(regions, T::Type, bits::Int) = bits ÷ (8 * sizeof(T)) in arithmetic_lanes(regions, T)
 
     # Counts in one iteration of the vectorized point loop (all its vector bodies), or in the whole
     # function where nothing is vectorized: `fdiv` instructions, `llvm.sqrt` calls, calls of anything
@@ -311,10 +313,11 @@ end
         E = s.evaltype[key] == "Float64" ? Float64 : Float32
         @test s.evaltype[key] in ("Float64", "Float32")
         any(>=(2), CodeShape.arithmetic_lanes(s.ir["dense " * key], E)) || push!(scalar_dense, "dense " * key)
-        for kernel in ("dense", "raised")
+        for kernel in ("dense", "raised", "gathered", "fused")
             loop = kernel * " " * key
-            haskey(s.ir, loop) || continue
-            vectorized = CodeShape.vectorized_at(s.ir[loop], E, bits)
+            file = CodeShape.ir_file(kernel, key)
+            haskey(s.ir, file) || continue
+            vectorized = CodeShape.vectorized_at(CodeShape.kernel_regions(s.ir[file], kernel), E, bits)
             listed = haskey(CodeShape.KNOWN_SCALAR, loop) && host in CodeShape.KNOWN_SCALAR[loop][2]
             !vectorized && !listed && push!(unlisted, loop)
             vectorized && listed && push!(stale, loop)
@@ -324,7 +327,7 @@ end
     # that test a raised seed.
     @test count(startswith("dense "), keys(s.ir)) == length(CodeShape.cells())
     @test isempty(scalar_dense)
-    @test all(k -> haskey(s.ir, k), keys(CodeShape.KNOWN_SCALAR))
+    @test all(k -> haskey(s.ir, CodeShape.ir_file(split(k, ' '; limit = 2)...)), keys(CodeShape.KNOWN_SCALAR))
     @test all(e -> all(in(CodeShape.VETTED), e[2]), values(CodeShape.KNOWN_SCALAR))
     @test length(CodeShape.KNOWN_SCALAR) <= CodeShape.KNOWN_SCALAR_MAX
     isempty(scalar_dense) || println("dense loops with no vector arithmetic:\n  ", join(scalar_dense, "\n  "))

@@ -8,7 +8,7 @@
 [aarch64-128-apple-m1."b2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 64
+fdiv = 68
 sqrt = 16
 
 [aarch64-128-apple-m1."b2plyp polarized 0 Float64"]
@@ -20,7 +20,7 @@ sqrt = 16
 [aarch64-128-apple-m1."b2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 208
+fdiv = 232
 sqrt = 24
 
 [aarch64-128-apple-m1."b2plyp polarized 1 Float64"]
@@ -44,7 +44,7 @@ sqrt = 6
 [aarch64-128-apple-m1."b2plyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
+fdiv = 36
 sqrt = 8
 
 [aarch64-128-apple-m1."b2plyp restricted 0 Float64"]
@@ -56,7 +56,7 @@ sqrt = 8
 [aarch64-128-apple-m1."b2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 96
+fdiv = 112
 sqrt = 12
 
 [aarch64-128-apple-m1."b2plyp restricted 1 Float64"]
@@ -80,7 +80,7 @@ sqrt = 3
 [aarch64-128-apple-m1."b3lyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 168
+fdiv = 172
 sqrt = 52
 
 [aarch64-128-apple-m1."b3lyp polarized 0 Float64"]
@@ -92,7 +92,7 @@ sqrt = 52
 [aarch64-128-apple-m1."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 380
+fdiv = 404
 sqrt = 60
 
 [aarch64-128-apple-m1."b3lyp polarized 1 Float64"]
@@ -116,7 +116,7 @@ sqrt = 30
 [aarch64-128-apple-m1."b3lyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
+fdiv = 84
 sqrt = 32
 
 [aarch64-128-apple-m1."b3lyp restricted 0 Float64"]
@@ -128,7 +128,7 @@ sqrt = 32
 [aarch64-128-apple-m1."b3lyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 176
+fdiv = 192
 sqrt = 36
 
 [aarch64-128-apple-m1."b3lyp restricted 1 Float64"]
@@ -728,7 +728,7 @@ sqrt = 0
 [aarch64-128-apple-m1."lyp_c polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 20
 sqrt = 0
 
 [aarch64-128-apple-m1."lyp_c polarized 0 Float64"]
@@ -740,7 +740,7 @@ sqrt = 0
 [aarch64-128-apple-m1."lyp_c polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 60
+fdiv = 84
 sqrt = 0
 
 [aarch64-128-apple-m1."lyp_c polarized 1 Float64"]
@@ -764,7 +764,7 @@ sqrt = 0
 [aarch64-128-apple-m1."lyp_c restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 12
 sqrt = 0
 
 [aarch64-128-apple-m1."lyp_c restricted 0 Float64"]
@@ -776,7 +776,7 @@ sqrt = 0
 [aarch64-128-apple-m1."lyp_c restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 24
+fdiv = 40
 sqrt = 0
 
 [aarch64-128-apple-m1."lyp_c restricted 1 Float64"]
@@ -800,7 +800,7 @@ sqrt = 0
 [aarch64-128-apple-m1."mpw2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
+fdiv = 84
 sqrt = 24
 
 [aarch64-128-apple-m1."mpw2plyp polarized 0 Float64"]
@@ -812,7 +812,7 @@ sqrt = 24
 [aarch64-128-apple-m1."mpw2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 184
+fdiv = 208
 sqrt = 24
 
 [aarch64-128-apple-m1."mpw2plyp polarized 1 Float64"]
@@ -836,7 +836,7 @@ sqrt = 6
 [aarch64-128-apple-m1."mpw2plyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 40
+fdiv = 44
 sqrt = 12
 
 [aarch64-128-apple-m1."mpw2plyp restricted 0 Float64"]
@@ -848,7 +848,7 @@ sqrt = 12
 [aarch64-128-apple-m1."mpw2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 84
+fdiv = 100
 sqrt = 12
 
 [aarch64-128-apple-m1."mpw2plyp restricted 1 Float64"]
@@ -1232,7 +1232,7 @@ sqrt = 0
 [x86_64-512-znver5."b2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
+fdiv = 34
 sqrt = 8
 
 [x86_64-512-znver5."b2plyp polarized 0 Float64"]
@@ -1244,7 +1244,7 @@ sqrt = 8
 [x86_64-512-znver5."b2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 52
+fdiv = 58
 sqrt = 6
 
 [x86_64-512-znver5."b2plyp polarized 1 Float64"]
@@ -1268,7 +1268,7 @@ sqrt = 6
 [x86_64-512-znver5."b2plyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
+fdiv = 36
 sqrt = 8
 
 [x86_64-512-znver5."b2plyp restricted 0 Float64"]
@@ -1280,7 +1280,7 @@ sqrt = 8
 [x86_64-512-znver5."b2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 48
+fdiv = 56
 sqrt = 6
 
 [x86_64-512-znver5."b2plyp restricted 1 Float64"]
@@ -1304,7 +1304,7 @@ sqrt = 3
 [x86_64-512-znver5."b3lyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 84
+fdiv = 86
 sqrt = 26
 
 [x86_64-512-znver5."b3lyp polarized 0 Float64"]
@@ -1316,7 +1316,7 @@ sqrt = 26
 [x86_64-512-znver5."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 95
+fdiv = 101
 sqrt = 15
 
 [x86_64-512-znver5."b3lyp polarized 1 Float64"]
@@ -1340,7 +1340,7 @@ sqrt = 15
 [x86_64-512-znver5."b3lyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
+fdiv = 84
 sqrt = 32
 
 [x86_64-512-znver5."b3lyp restricted 0 Float64"]
@@ -1352,7 +1352,7 @@ sqrt = 32
 [x86_64-512-znver5."b3lyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 88
+fdiv = 96
 sqrt = 18
 
 [x86_64-512-znver5."b3lyp restricted 1 Float64"]
@@ -1952,7 +1952,7 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 20
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c polarized 0 Float64"]
@@ -1964,7 +1964,7 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 32
+fdiv = 44
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c polarized 1 Float64"]
@@ -1988,7 +1988,7 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 12
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c restricted 0 Float64"]
@@ -2000,7 +2000,7 @@ sqrt = 0
 [x86_64-512-znver5."lyp_c restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 12
+fdiv = 20
 sqrt = 0
 
 [x86_64-512-znver5."lyp_c restricted 1 Float64"]
@@ -2024,7 +2024,7 @@ sqrt = 0
 [x86_64-512-znver5."mpw2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 40
+fdiv = 42
 sqrt = 12
 
 [x86_64-512-znver5."mpw2plyp polarized 0 Float64"]
@@ -2036,7 +2036,7 @@ sqrt = 12
 [x86_64-512-znver5."mpw2plyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 46
+fdiv = 52
 sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp polarized 1 Float64"]
@@ -2060,7 +2060,7 @@ sqrt = 6
 [x86_64-512-znver5."mpw2plyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 40
+fdiv = 44
 sqrt = 12
 
 [x86_64-512-znver5."mpw2plyp restricted 0 Float64"]
@@ -2072,7 +2072,7 @@ sqrt = 12
 [x86_64-512-znver5."mpw2plyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 42
+fdiv = 50
 sqrt = 6
 
 [x86_64-512-znver5."mpw2plyp restricted 1 Float64"]

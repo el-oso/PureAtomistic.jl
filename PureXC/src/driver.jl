@@ -430,6 +430,64 @@ end
     return _outputs_in(_result_type(f, x...), r), raised
 end
 
+"""
+    _derivatives_raised(f, Val(K), ρ[, σ])
+
+`_derivatives_at` free of branches, for the pass over the points where `_seeds_raised` holds: the
+outputs equal those of `_derivatives_at`, bit for bit, wherever `_raised_split` is false. A
+functional whose `_derivatives_at` takes a branch at those points defines a method that evaluates
+one side of it, and methods of `_raised_split` and `_may_raised_split`.
+"""
+@inline _derivatives_raised(f, k::Val, x::Vararg{Any, N}) where {N} = _derivatives_at(f, k, x...)
+
+"""
+    _raised_split(f, Val(K), ρ[, σ])
+
+For `f` in its evaluation type: true at least wherever `_derivatives_raised` may differ from
+`_derivatives_at` (it may be true elsewhere, which costs time only). Free of branches.
+"""
+@inline _raised_split(f, k::Val, x::Vararg{Any, N}) where {N} = false
+
+# A test that holds wherever `_raised_split` does and costs less: the raised pass evaluates
+# `_raised_split` only at the points where this test holds.
+@inline _raised_split_possible(f, k::Val, x::Vararg{Any, N}) where {N} = false
+
+# `_seeds_raised` and `_raised_split_possible` at once, which a functional whose two tests share
+# their work defines, so that the work is done once.
+@inline _seeds_raised_split(f, k::Val, x::Vararg{Any, N}) where {N} = (_seeds_raised(f, k, x...), _raised_split_possible(f, k, x...))
+# `_seeds_raised_split` over the tested functionals `fs`, each test combined by `|`.
+@inline _any_seeds_raised_split(fs::Tuple{}, k::Val, x::Vararg{Any, N}) where {N} = (false, false)
+@inline function _any_seeds_raised_split(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N}
+    r, p = _seeds_raised_split(fs[1], k, x...)
+    rr, pp = _any_seeds_raised_split(Base.tail(fs), k, x...)
+    return r | rr, p | pp
+end
+
+# Whether `_raised_split` can hold for `f` at order K with a first input of the type X: a function
+# of the types.
+@inline _may_raised_split(f, ::Val, ::Type) = false
+
+# `_evaluate_unrounded` and `_xc_derivatives_unchecked` with `_derivatives_raised`.
+@inline function _evaluate_unrounded_raised(f, k::Val, x::Vararg{Any, N}) where {N}
+    R = _result_type(f, x...)
+    return _derivatives_raised(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+end
+@inline _xc_derivatives_raised(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N} =
+    _outputs_in(_result_type(f, x...), _evaluate_unrounded_raised(f, k, x...))
+
+# Whether a loop over the points where `_seeds_raised` holds stays scalar for `f` at order K with a
+# first input of the type X: a function of the types. The raised pass then tests and evaluates each
+# point in one loop (`_raised_points_fused!`).
+@inline _raised_scalar(f, ::Val, ::Type) = false
+@inline _any_raised_scalar(fs::Tuple, k::Val, ::Type{X}) where {X} =
+    !isempty(fs) && (_raised_scalar(fs[1], k, X) | _any_raised_scalar(Base.tail(fs), k, X))
+
+# `_raised_split` and `_may_raised_split` over the tested functionals `fs` (`_raise_tested`).
+@inline _any_raised_split(fs::Tuple, k::Val, x::Vararg{Any, N}) where {N} =
+    !isempty(fs) && (_raised_split(fs[1], k, x...) | _any_raised_split(Base.tail(fs), k, x...))
+@inline _any_may_raised_split(fs::Tuple, k::Val, ::Type{X}) where {X} =
+    !isempty(fs) && (_may_raised_split(fs[1], k, X) | _any_may_raised_split(Base.tail(fs), k, X))
+
 # The functionals whose seeds `_seeds_raised` tests where the point loop evaluates `f` at order K
 # with inputs of the element type I: each functional that `_evaluate_unrounded` evaluates, in its
 # evaluation type, for which `_may_raise` holds (an `XC` gives those of its terms). Whether the tuple

@@ -337,6 +337,11 @@ end
 @inline _derivatives_default(f::MPW91Exchange, k::Val, ρ, σ) = _gga_derivatives_default(f, k, ρ, σ)
 @inline _energy_density_default(f::MPW91Exchange, ρ, σ) = (_mpw91_energy(f, ρ, σ, Val(false)), false)
 
+# At the points where `_seeds_raised` holds, `_mpw91_term` chooses among three forms per channel,
+# which keeps a loop over those points scalar from order 1; at order 0 the vector test pass of the
+# raised pass costs less than the test in the scalar loop (measured on all-raised arrays).
+@inline _raised_scalar(::MPW91Exchange, ::Val{K}, ::Type) where {K} = K >= 1
+
 # The raised values of the restricted channel and of the polarized channels, as `_mpw91_energy`
 # forms them.
 @inline _mpw91_values(f::MPW91Exchange, ρ::R, σ::R) where {R} =

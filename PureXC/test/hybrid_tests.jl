@@ -380,7 +380,7 @@ end
     κ = variable(Val(1), Val(1), Val(1), pbe_x().κ)
     fκ = PureXC.PBEExchange{typeof(κ)}(κ, pbe_x().μ, pbe_x().thresholds)
     @test_throws "xc: xc_derivatives needs a functional" PureXC._term_outputs(PureXC._evaluate_unrounded, fκ, Val(0), 0.3, 0.02)
-    @test_throws "xc: xc_derivatives needs a functional" PureXC._term_outputs_default(fκ, Val(0), 0.3, 0.02)
+    @test_throws "xc: xc_derivatives needs a functional" PureXC._term_outputs_flagged(PureXC._evaluate_unrounded_default, fκ, Val(0), 0.3, 0.02)
     terms = ((2.0, fκ),)
     x = PureXC.XC{typeof(κ), typeof(terms), Float64}(terms, 0.0)
     @test energy_density(x, 0.3, 0.02) == energy_density(fκ, 0.3, 0.02) * 2.0

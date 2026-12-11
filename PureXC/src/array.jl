@@ -381,6 +381,29 @@ end
 # kernels. A kernel whose measured speed differs adds a more specific method.
 _wide_interleave(f, ::Val{K}, ::Val{N}) where {K, N} = Val(max(4 ÷ ((K + 1) * (f isa XC ? N : 1)), 1))
 
+"""
+    @marked name @simd ivdep for ... end
+
+Expand the `@simd ivdep` loop and add the entry `!{!"purexc.<name>"}` to its loop metadata. No LLVM
+pass reads the entry, so the code is that of the plain loop; the vectorized loop keeps it, which
+lets the code-shape tests (`test/codeshape_tests.jl`) tell that loop apart from the others of its
+function in the optimized IR.
+"""
+macro marked(name::Symbol, loop)
+    found = Ref(false)
+    walk(e) = e
+    function walk(e::Expr)
+        if e.head === :loopinfo
+            found[] = true
+            return Expr(:loopinfo, e.args..., (Symbol("purexc.", name),))
+        end
+        return Expr(e.head, map(walk, e.args)...)
+    end
+    ex = walk(macroexpand(__module__, loop))
+    found[] || error("@marked: no loop metadata in the expansion of the loop")
+    return esc(ex)
+end
+
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
 # raw pointers under `@simd ivdep`, which lets LLVM vectorize the polarized loop (its checked loads
 # keep it scalar). The iterations are independent: `_check_no_overlap` has established that no
@@ -399,12 +422,141 @@ _wide_interleave(f, ::Val{K}, ::Val{N}) where {K, N} = Val(max(4 ÷ ((K + 1) * (
     R, fe = _loop_functional(f, k, ρ, σ...)
     fs = _tested_functionals(fe, k, ρ, σ...)
     test, limit, mask = _point_loop_dense!(out, R, f, fe, k, fs, ρ, σ...)
-    iszero(mask) || _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
+    iszero(mask) && return test, limit
+    if _any_raised_scalar(fs, k, typeof(first(_zero_inputs((ρ, σ...)))))
+        _raised_points_fused!(out, R, fe, k, fs, mask, ρ, σ...)
+    else
+        _raised_points_dense!(out, R, fe, k, fs, mask, ρ, σ...)
+    end
     return test, limit
 end
 
-# `_raised_points_checked!` through raw pointers, as in `_point_loop_dense!`.
+# The number of points of a chunk of `_raised_points_dense!`. Its buffers, which do not escape, stay
+# on the stack below 2 KiB each (Julia 1.13 allocates a `Memory` of 2 KiB on the heap).
+const _RAISED_CHUNK = 256
+
+# `_raised_points_checked!` through raw pointers, as in `_point_loop_dense!`, chunk by chunk of
+# `_RAISED_CHUNK` points of each marked block, in four steps.
+#
+# 1. A loop over the chunk writes to a byte buffer, for each point, whether `_seeds_raised` holds
+#    (bit 0) and whether `_raised_split_possible` does (bit 2), and counts both
+#    (`_any_seeds_raised_split`). It vectorizes.
+# 2. Unless `_seeds_raised` holds at every point, a scalar loop writes the offsets in the chunk of
+#    the points where it holds to an `Int32` buffer.
+# 3. A loop over the points where bit 2 holds writes `_raised_split` to bit 1; then a scalar loop
+#    evaluates the points where bit 1 holds by `_xc_derivatives_unchecked` and keeps the offsets of
+#    the others. Each point is evaluated once.
+# 4. A loop evaluates the remaining points by `_xc_derivatives_raised`, which has no branch, so that
+#    it vectorizes: over the chunk itself where every point is in it (contiguous loads and stores
+#    cost less than gathered ones), and over the gathered offsets otherwise.
+#
+# The scalar evaluation loops are functions of their own: inside `_raised_points_dense!`, LLVM
+# compiles the same loop 3.5 ns per point slower for mpw91_x at order 0 in Float64 (measured). The
+# offsets are distinct, so the iterations are independent (`ivdep`). The buffers are read and
+# written through pointers: a checked index into a buffer, which `--check-bounds=yes` imposes even
+# under `@inbounds`, keeps a `BoundsError` path that holds it, and Julia then allocates it on the
+# heap (1088 bytes per call, measured), where `xc_evaluate!` allocates nothing. The evaluation
+# loops carry `@marked chunk` and `@marked gathered` for the code-shape tests. Two choices keep the
+# loop over gathered points vectorized at the full register width (measured on Apple M-series,
+# Julia 1.13): the offsets are `Int32`, since LLVM caps the vector width by the widest type the
+# loop loads, and `Int` offsets halve it for Float32; and the stores are those of
+# `_store_round_robin_dense!`, one per component at a constant offset, since with the loop of
+# `_store_dense!` over a tuple field the loop stays scalar (polarized lyp_c at order 1).
 @noinline function _raised_points_dense!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, mask::UInt64, ρ::Array, σ::Vararg{Array, M}) where {R, M}
+    n = size(ρ, ndims(ρ))
+    s = _block_shift(n)
+    x = (ρ, σ...)
+    X = typeof(first(_zero_inputs(x)))
+    split = _any_may_raised_split(fs, k, X)
+    idx = Memory{Int32}(undef, _RAISED_CHUNK)
+    code = Memory{UInt8}(undef, _RAISED_CHUNK)
+    splits = Memory{Int32}(undef, _RAISED_CHUNK)
+    GC.@preserve out ρ σ idx code splits begin
+        po = map(pointer, values(out))
+        px = map(pointer, x)
+        pidx = pointer(idx)
+        pc = pointer(code)
+        psplit = pointer(splits)
+        while !iszero(mask)
+            b = trailing_zeros(mask)
+            mask &= mask - one(mask)
+            a = 1 + (b << s)
+            e = min(a + (1 << s) - 1, n)
+            for c in a:_RAISED_CHUNK:e
+                l = min(_RAISED_CHUNK, e - c + 1)
+                m = 0
+                nq = 0
+                @simd ivdep for i in Base.OneTo(l)
+                    r, p = _any_seeds_raised_split(fs, k, _dense_inputs(px, x, c + i - 1)...)
+                    p &= split & r
+                    unsafe_store!(pc, UInt8(r) | (UInt8(p) << 2), i)
+                    m += r
+                    nq += p
+                end
+                whole = m == l
+                if !whole
+                    q = 0
+                    for i in Base.OneTo(l)
+                        unsafe_store!(pidx, (i - 1) % Int32, q + 1)
+                        q += unsafe_load(pc, i) & 0x01
+                    end
+                end
+                np = 0
+                if !iszero(nq)
+                    z = 0
+                    for t in Base.OneTo(m)
+                        o = whole ? (t - 1) % Int32 : unsafe_load(pidx, t)
+                        unsafe_store!(psplit, o, z + 1)
+                        z += (unsafe_load(pc, Int(o) + 1) >> 2) & 0x01
+                    end
+                    @simd ivdep for t in Base.OneTo(z)
+                        o = Int(unsafe_load(psplit, t))
+                        r = _any_raised_split(fs, k, _dense_inputs(px, x, c + o)...)
+                        unsafe_store!(pc, 0x01 | (UInt8(r) << 1), o + 1)
+                        np += r
+                    end
+                end
+                if !iszero(np)
+                    if np == l
+                        _unchecked_points!(po, px, x, R, fe, k, c, l)
+                        continue
+                    elseif !iszero(np)
+                        q = 0
+                        z = 0
+                        for t in Base.OneTo(m)
+                            o = whole ? (t - 1) % Int32 : unsafe_load(pidx, t)
+                            b = (unsafe_load(pc, Int(o) + 1) >> 1) & 0x01
+                            unsafe_store!(pidx, o, q + 1)
+                            unsafe_store!(psplit, o, z + 1)
+                            q += 1 - b
+                            z += b
+                        end
+                        _unchecked_points!(po, px, x, R, fe, k, c, psplit, z)
+                        whole = false
+                        m = q
+                    end
+                end
+                if whole
+                    @marked chunk @simd ivdep for j in c:(c + l - 1)
+                        _raised_point!(po, px, x, R, fe, k, j)
+                    end
+                else
+                    @marked gathered @simd ivdep for t in Base.OneTo(m)
+                        _raised_point!(po, px, x, R, fe, k, c + Int(unsafe_load(pidx, t)))
+                    end
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+# The raised pass where `_raised_scalar` holds for a tested functional, whose evaluation stays
+# scalar: one loop per marked block tests each point and evaluates it by
+# `_xc_derivatives_unchecked` where `_seeds_raised` holds. The test then costs little beside the
+# evaluation, while a pass of its own costs it in full (mpw2plyp at order 1 in Float64: 3.7 ns per
+# point, of 101.8 for the loop, measured).
+@noinline function _raised_points_fused!(out::NamedTuple, ::Type{R}, fe, k::Val, fs::Tuple, mask::UInt64, ρ::Array, σ::Vararg{Array, M}) where {R, M}
     n = size(ρ, ndims(ρ))
     s = _block_shift(n)
     GC.@preserve out ρ σ begin
@@ -420,6 +572,28 @@ end
             end
         end
     end
+    return nothing
+end
+
+# The outputs of `_xc_derivatives_unchecked` at the l points from c, and at the z offsets from c at
+# `pidx`.
+@noinline function _unchecked_points!(po::Tuple, px::Tuple, x::Tuple, ::Type{R}, fe, k::Val, c::Int, l::Int) where {R}
+    for j in c:(c + l - 1)
+        _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _dense_inputs(px, x, j)...)), j)
+    end
+    return nothing
+end
+@noinline function _unchecked_points!(po::Tuple, px::Tuple, x::Tuple, ::Type{R}, fe, k::Val, c::Int, pidx::Ptr{Int32}, z::Int) where {R}
+    for t in Base.OneTo(z)
+        j = c + Int(unsafe_load(pidx, t))
+        _store_all_dense!(fe, po, _outputs_in(R, _xc_derivatives_unchecked(fe, k, _dense_inputs(px, x, j)...)), j)
+    end
+    return nothing
+end
+
+# Stores the outputs of `_xc_derivatives_raised` at point j.
+@inline function _raised_point!(po::Tuple, px::Tuple, x::Tuple, ::Type{R}, fe, k::Val, j::Int) where {R}
+    _store_round_robin_dense!(po, _outputs_in(R, _xc_derivatives_raised(fe, k, _dense_inputs(px, x, j)...)), j)
     return nothing
 end
 

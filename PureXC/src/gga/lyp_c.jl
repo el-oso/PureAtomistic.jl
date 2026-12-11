@@ -343,10 +343,14 @@ end
 # It is the smaller channel of a nearly polarized point at a large total density that is raised:
 # its default seed is n_σ or n_thr, and (n_σ/n)^k falls below L/w.
 @inline function _lyp_channel_seed(k::Val, n::R, w::R, s::R) where {R}
-    a = convert(R, 5) / 3
+    _lyp_channel_low(k, n, w, s) || return s
+    return _raised_seed(k, convert(R, 5) / 3, n, fast_log(w), s, n)
+end
+
+# Whether `_lyp_channel_seed` raises the seed s.
+@inline function _lyp_channel_low(k::Val, n::R, w::R, s::R) where {R}
     L = _coefficient_floor(R)
-    ((w >= L) & _coefficients_low(k, a, s / n, w, L)) || return s
-    return _raised_seed(k, a, n, fast_log(w), s, n)
+    return (w >= L) & _coefficients_low(k, convert(R, 5) / 3, s / n, w, L)
 end
 
 # The density seeds of a polarized point at order K with the default seeds s (`_seed_scales`),
@@ -356,6 +360,14 @@ end
     n = max(ρ[1], t) + max(ρ[2], t)
     w = _lyp_w(f, n)
     return _lyp_channel_seed(k, n, w, s[1]), _lyp_channel_seed(k, n, w, s[2])
+end
+
+# Whether `_lyp_density_seeds` raises one of the seeds `s`, free of branches.
+@inline function _lyp_density_low(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, s::Tuple) where {R}
+    t = convert(R, f.thresholds.density)
+    n = max(ρ[1], t) + max(ρ[2], t)
+    w = _lyp_w(f, n)
+    return _lyp_channel_low(k, n, w, s[1]) | _lyp_channel_low(k, n, w, s[2])
 end
 
 # Polarized derivatives. Where neither density seed is raised (`_lyp_density_seeds`), the series of
@@ -389,6 +401,25 @@ end
     ((sa == s[1]) & (sb == s[2])) && return _lyp_derive_unsplit(f, Val(K), x, s)
     return _lyp_split_derive(f, Val(K), x, (sa, sb, s[3], s[4], s[5]), s, sb != s[2])
 end
+
+# `_lyp_derivatives_at` on the unsplit side of `_lyp_derive_polarized`. `_raised_split` holds where
+# `_lyp_density_low` does: at least every point where it splits (`_raised_seed` may still return the
+# seed unchanged).
+@inline function _derivatives_raised(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    _may_raised_split(f, Val(K), typeof(ρ)) || return _derivatives_at(f, Val(K), ρ, σ)
+    R = _result_type(f, ρ, σ)
+    r = (convert(R, ρ[1]), convert(R, ρ[2]))
+    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+    return _lyp_derive_unsplit(f, Val(K), (r..., g...), _seed_scales(f, Val(K), r, g))
+end
+@inline function _raised_split(f::LYPCorrelation, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K}
+    R = _result_type(f, ρ, σ)
+    r = (convert(R, ρ[1]), convert(R, ρ[2]))
+    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
+    return _may_raised_split(f, Val(K), typeof(ρ)) & _lyp_density_low(f, Val(K), r, _seed_scales(f, Val(K), r, g))
+end
+@inline _may_raised_split(f::LYPCorrelation, k::Val{K}, ::Type{X}) where {K, X <: NTuple{2, Real}} =
+    (K < _LYP_FINITE_ORDER) & _lyp_may_split(promote_type(_number_type(f), eltype(X)), k)
 
 # `_derive` polarized. Above order 4 the output fields are formed from the energy series in a
 # function of their own (`_lyp_derived_called`). With the two in one function, LLVM's optimization
@@ -487,35 +518,52 @@ end
 # From `_LYP_FINITE_ORDER` on the default path is `_derivatives_at` itself, and no point is tested.
 @inline _may_raise(::LYPCorrelation, ::Type{S}, k::Val{K}) where {S, K} =
     (K < _LYP_FINITE_ORDER) & (_lyp_may_split(S, k) | _lyp_plain_default(S, k))
-@inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) where {K} =
-    K < _LYP_FINITE_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
-# In Float32 and Float64 below `_LYP_FINITE_ORDER` the default path, restricted and polarized, has
-# neither the deficit of `_lyp_exponential` nor the σ seed of `_lyp_sigma_seed`, and `_seeds_raised`
-# is true below n_d = 2·(c/D_X)³ (9.5e-11 in Float64, 4.2e-7 in Float32) at the total density n of
-# the raised channels. At n ≥ n_d, c·n^(−1/3) is at most 2^(−1/3)·D_X, so Δ = 0; and the σ seed of
+@inline _derivatives_default(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _lyp_derivatives_default(f, k, ρ, σ)
+# In Float64 below `_LYP_FINITE_ORDER` the default path, restricted and polarized, has neither the
+# deficit of `_lyp_exponential` nor the σ seed of `_lyp_sigma_seed` (`_lyp_plain_default`), and
+# `_seeds_raised` is true below n_d = 2·(c/D_X)³ = 9.5e-11 at the total density n of the raised
+# channels. At n ≥ n_d, c·n^(−1/3) is at most 2^(−1/3)·D_X, so Δ = 0; and the σ seed of
 # `_lyp_sigma_seed`, e^L, is below every default σ seed, which is at least 4(3π²)^(2/3)·n^(8/3):
 # L − log(4(3π²)^(2/3)·n^(8/3)) = 32·log 2 + log floatmin − log(4(3π²)^(2/3)) + c·n^(−1/3) − log n
 # − log v₀ falls with n but for −log v₀, which rises by less than 0.5 from n_d up (to
 # −log(3ab/72) = 8.2), and is −104 at n_d in Float64 and −12.5 in Float32. Both seeds and the
 # energy are then those of `_derivatives_at`.
 @inline _lyp_plain_default(::Type, ::Val) = false
-@inline _lyp_plain_default(::Type{<:Union{Float32, Float64}}, ::Val{K}) where {K} = K < _LYP_FINITE_ORDER
+@inline _lyp_plain_default(::Type{Float64}, ::Val{K}) where {K} = K < _LYP_FINITE_ORDER
+# In Float32, n_d = 4.2e-7 lies inside the densities of a grid: about 28 % of the points of the
+# speed bench's grid draw are below it, and testing them and evaluating them again costs more than
+# the deficit and the σ seed at every point. The default path is then `_derivatives_raised`, free of
+# branches: `_derivatives_at` but for the split of polarized derivatives, whose points
+# `_seeds_raised` tests (`_raised_split_possible`).
+@inline function _lyp_derivatives_default(f::LYPCorrelation, k::Val{K}, x::Vararg{Any, N}) where {K, N}
+    K < _LYP_FINITE_ORDER || return (_derivatives_at(f, k, x...), false)
+    _lyp_plain_default(_result_type(f, x...), k) && return _gga_derivatives_default(f, k, x...)
+    return (_derivatives_raised(f, k, x...), false)
+end
 @inline _default_seed_scales(f::LYPCorrelation, k::Val, ρ::R, σ::R) where {R} = @invoke _seed_scales(f::AbstractGGA, k::Val, ρ::R, σ::R)
 @inline function _default_seed_scales(f::LYPCorrelation, k::Val, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {R}
     t = convert(R, f.thresholds.density)
     return @invoke _seed_scales(f::AbstractGGA, k::Val, (max(ρ[1], t), max(ρ[2], t))::NTuple{2, R}, σ::NTuple{3, R})
 end
-@inline _derivatives_default(f::LYPCorrelation, k::Val{K}, ρ::Real, σ::Real) where {K} =
-    K < _LYP_FINITE_ORDER ? _gga_derivatives_default(f, k, ρ, σ) : (_derivatives_at(f, k, ρ, σ), false)
+@inline _derivatives_default(f::LYPCorrelation, k::Val, ρ::Real, σ::Real) = _lyp_derivatives_default(f, k, ρ, σ)
 @inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::Real, σ::Real)
     R = _result_type(f, ρ, σ)
     n = max(convert(R, ρ), convert(R, f.thresholds.density))
     return _lyp_plain_default(R, k) & (n < 2 * (convert(R, value(f.c)) / _lyp_x_bound(R))^3)
 end
-@inline function _seeds_raised(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+@inline _seeds_raised(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = first(_seeds_raised_split(f, k, ρ, σ))
+@inline function _seeds_raised_split(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
+    p, lowd = _lyp_seed_tests(f, k, ρ, σ)
+    return p | (_lyp_plain_default(_result_type(f, ρ, σ), k) & lowd), p
+end
+@inline _raised_split_possible(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = first(_lyp_seed_tests(f, k, ρ, σ))
+
+# The two parts of `_seeds_raised`, from one computation: the test of the density seeds of
+# `_lyp_channel_seed` (`_raised_split_possible`), true wherever `_lyp_density_low` is, so wherever
+# `_raised_split` is; and whether n is in the band n < 2·(c/D_X)³.
+@inline function _lyp_seed_tests(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real})
     R = _result_type(f, ρ, σ)
     r = (convert(R, ρ[1]), convert(R, ρ[2]))
-    g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
     t = convert(R, f.thresholds.density)
     m = _seed_minimum(R)
     ra, rb = max(r[1], t), max(r[2], t)
@@ -529,7 +577,7 @@ end
     # The coefficients of `_coefficients_low` grow with r, and the seed with the channel: the smaller
     # channel decides.
     x = min(ra, rb)
-    return (_lyp_may_split(R, k) & (_lyp_band_raised(f, k, n, x, m, lowd) | (!lowd & low(x)))) | (_lyp_plain_default(R, k) & lowd)
+    return _lyp_may_split(R, k) & (_lyp_band_raised(f, k, n, x, m, lowd) | (!lowd & low(x))), lowd
 end
 
 # `_seeds_raised` in the band n < 2·(c/D_X)³ (`lowd`), where Δ may be positive: true there. In
