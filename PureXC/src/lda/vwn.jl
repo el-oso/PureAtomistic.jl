@@ -186,8 +186,9 @@ end
 # with h(p) = atanh(p) − p and g(y) = y − atan(y). In every set x₀ < 0 < β, c > x₀² and r₀ < 0, so
 # p, q and y are positive and the five terms have one sign. As printed, (E1) at large x is a
 # remainder of order 1/x² of terms −b/x and +b/x, whose rounding relative to G grows like x·eps.
-# 2 atanh(p) = log1p((b x + c)/x²) and 2 atanh(q) = −log1p(−(β x + c − x₀²)/X) are formed from x,
-# not from p and q, which lose their distance from 1 as p, q → 1 at small x.
+# h(p), h(q) and g(y) come from `_vwn_hp`, `_vwn_hq` and `_vwn_gy`: in Float32 and Float64 from the
+# addition theorems of atanh and atan (`_vwn_h`), in other types from series and logarithms formed
+# from x, not from p and q, which lose their distance from 1 as p, q → 1 at small x.
 @inline function _vwn_G_value(x, (A, x₀, b, c, Q, r₀), ::Val{Y}) where {Y}
     β = b + 2x₀
     X = x * (x + b) + c
@@ -201,8 +202,8 @@ end
     q = nq * v
     y = Q * w
     hp = _vwn_hp(x, X, np, p)
-    hq = _vwn_select(q, _atanh_excess(q), -fast_log1p(-nq / X) / 2 - q)
-    gy = Y ? _atan_deficit(y) : _vwn_select(y, _atan_deficit(y), y - fast_atan(y))
+    hq = _vwn_hq(X, d, nq, q)
+    gy = Y ? _atan_deficit(y) : _vwn_gy(y)
     rational = (-4c * x * u + 4b * x₀ * d * v) * w
     return A * (rational - 2hp + 2r₀ * hq - 2(b - r₀ * β) / Q * gy)
 end
@@ -223,7 +224,8 @@ const _VWN_SERIES_TERMS = 8
 @inline _vwn_series_cut(::Type{Float64}) = 0.10511205190671431
 @inline _vwn_series_cut(::Type{Float32}) = 0.36920655f0
 
-# h(p) of `_vwn_G_value` at p = n/(x² + X) with n = X − x² = b x + c > 0. At p at most the series
+# h(p) of `_vwn_G_value` at p = n/(x² + X) with n = X − x² = b x + c > 0, in number types other than
+# Float32 and Float64. At p at most the series
 # cut it is the series; above it, where the direct difference loses up to 543 eps of h in Float64,
 # atanh is halved three times. With t₀ = p and tₖ = tanh(atanh(p)/2ᵏ), p = 2t/(1 + t²) gives
 #     h(tₖ₋₁) = 2h(tₖ) + tₖ₋₁·tₖ²,
@@ -244,6 +246,55 @@ const _VWN_SERIES_TERMS = 8
     return ifelse(small, s, ifelse((t3 <= cut) & (p <= _VWN_HALVED_MAX), m + 8s, direct))
 end
 const _VWN_HALVED_MAX = 0.68
+
+# h(q) of `_vwn_G_value` at q = nq/(X + D), D = d², from its series or the direct difference, in number
+# types other than Float32 and Float64.
+@inline _vwn_hq(X, d, nq, q) = _vwn_select(q, _atanh_excess(q), -fast_log1p(-nq / X) / 2 - q)
+
+# h(p) and h(q) in Float32 and Float64, from one kernel `_vwn_h`. Both arguments have the form
+# z = n/(n + 2m) with n, m > 0 formed from x without differences: n = b x + c and m = x² for p,
+# n = β x + c − x₀² and m = D for q, and in both n + m = X, so r = (1 + z)/(1 − z) = X/m.
+@inline _vwn_hp(x::T, X::T, n::T, p::T) where {T <: Union{Float32, Float64}} = _vwn_h(p, n, x * x, X)
+@inline _vwn_hq(X::T, d::T, nq::T, q::T) where {T <: Union{Float32, Float64}} = _vwn_h(q, nq, d * d, X)
+
+# h(z) = atanh(z) − z at z = n/(n + 2m), X = n + m. With a = (K − 1)/(K + 1) = tanh(e·ln2/2) for
+# K = 2ᵉ and t = (z − a)/(1 − a z) = (n − (K − 1)m)/(n + (K + 1)m), the addition theorem of atanh
+# gives
+#     h(z) = h(a) + a·z·t + h(t),
+# with h(t) = t³·P(t²) (`_vwn_h_poly`). The integer e is log₂(X/m) rounded, read from the bits of X
+# and m (their difference is log₂(X/m) to within 0.087), so ½·ln(X/m) − e·ln2/2 = atanh(t) is at
+# most 0.586·ln2/2 in magnitude and |t| ≤ 0.2. For e ≤ 1 the kernel takes K = 1, so a = 0 and t = z,
+# with z ≤ 1/2: at e = 1 h(a) would exceed h(z) by up to 13 times, and the difference would carry
+# that factor on the rounding of its terms. h(a) is rounded once from its exact value for e = 2, 3, 4
+# (`_vwn_h_at`); from e = 5 the difference e·ln2/2 − a is at least 1/2.2 of e·ln2/2. Every K is a
+# normal number: e is at most about 262 in Float64 and 39 in Float32, at the smallest x of the
+# domain (`_lda_density_max`).
+@inline function _vwn_h(z::T, n::T, m::T, X::T) where {T <: Union{Float32, Float64}}
+    I = _vwn_int(T)
+    p = Base.significand_bits(T)
+    e = (reinterpret(I, X) - reinterpret(I, m) + (one(I) << (p - 1))) >> p
+    e = ifelse(e <= 1, zero(I), e)
+    K = reinterpret(T, (e + I(Base.exponent_bias(T))) << p)
+    kp, km = K + one(T), K - one(T)
+    t = fma(-km, m, n) / fma(kp, m, n)
+    a = km / kp
+    return _vwn_h_at(e, a, T) + z * (a * t) + t * (t * t) * _vwn_h_poly(t * t)
+end
+_vwn_int(::Type{Float64}) = Int64
+_vwn_int(::Type{Float32}) = Int32
+
+# h(a) = e·ln2/2 − a at a = (2ᵉ − 1)/(2ᵉ + 1): rounded once from 256-bit values for e = 2, 3, 4;
+# otherwise from ln2/2 in two parts (zero at e = 0, where a = 0).
+const _VWN_H_AT = let
+    h(e) = e * log(big(2)) / 2 - (big(2)^e - 1) / (big(2)^e + 1)
+    l = log(big(2)) / 2
+    (Float64.((h(2), h(3), h(4), l, l - Float64(l))), Float32.((h(2), h(3), h(4), l, l - Float32(l))))
+end
+@inline function _vwn_h_at(e, a, ::Type{T}) where {T}
+    h2, h3, h4, hi, lo = _VWN_H_AT[T === Float64 ? 1 : 2]
+    E = T(e)
+    return ifelse(e == 2, h2, ifelse(e == 3, h3, ifelse(e == 4, h4, (fma(E, hi, -a) + E * lo))))
+end
 
 # t₃ and m = h(p) − 8h(t₃) = t₀t₁² + 2t₁t₂² + 4t₂t₃² of `_vwn_hp`.
 @inline function _vwn_halvings(x, X, n, p)
@@ -302,3 +353,70 @@ end
     εF = _vwn_G(x, f.sets[2], ys)
     return εP + (εF - εP) * _zeta_f(ζ, convert(R, up), convert(R, um), convert(R, εζ))
 end
+
+# h(t)/t³ = Σₖ w^k/(2k + 3), w = t², for `_vwn_h`: the minimax polynomial P on w ∈ [0, 1/4]
+# relative to the sum (`test/scans/vwn_poly_coefficients.jl`), its coefficients (w⁰ first) rounded
+# to the type, evaluated by Horner's rule with fused multiply-adds. Largest relative error of the
+# rounded polynomial: 0.25 eps (Float64, 14 coefficients) and 0.26 eps (Float32, 7); of t³·P(t²)
+# evaluated in the type for t ≤ 1/2, against atanh(t) − t: 1.6 and 1.7 eps.
+const _VWN_H_COEFFS64 = (
+    0.3333333333333333, 0.20000000000000906, 0.14285714285480958, 0.11111111134750959,
+    0.09090907844101767, 0.07692346964757973, 0.06665868360722553, 0.05893311223681473,
+    0.051590691764064445, 0.054512949837895085, 0.011943473172689746, 0.13641611406007373,
+    -0.14567359271459665, 0.21170247614912188,
+)
+const _VWN_H_COEFFS32 = (
+    0.33333334f0, 0.19999959f0, 0.14288354f0, 0.11049663f0, 0.097610354f0, 0.040590208f0, 0.1567293f0,
+)
+@inline _vwn_horner(w, c::Tuple{Any}) = c[1]
+@inline _vwn_horner(w, c::Tuple) = fma(w, _vwn_horner(w, Base.tail(c)), c[1])
+@inline _vwn_h_poly(w::Float64) = _vwn_horner(w, _VWN_H_COEFFS64)
+@inline _vwn_h_poly(w::Float32) = _vwn_horner(w, _VWN_H_COEFFS32)
+
+# g(y) of `_vwn_G_value` at y ≥ 0, from its series or the direct difference, in number types other
+# than Float32 and Float64.
+@inline _vwn_gy(y) = _vwn_select(y, _atan_deficit(y), y - fast_atan(y))
+
+# g(y) = y − atan(y) in Float32 and Float64. With a center a and t = (y − a)/(1 + a y), the addition
+# theorem of atan gives
+#     g(y) = g(a) + a·y·t + g(t),
+# with g(t) = t³·P(t²) (`_vwn_g_poly`). The centers are a = 0 for atan(y) < 0.405 and a = tan(c) for
+# c = 0.555, 0.855, 1.155, 1.455 above, each taken from atan(y) = c − 0.15 upward (the boundaries
+# tan(c − 0.15)), so |atan(t)| ≤ 0.405 and t² ≤ tan²(0.405) for every y ≥ 0; as y → ∞,
+# t → 1/a. Each a is the center rounded to the type and g(a) is rounded once from 256 bits at that
+# a. Where a ≠ 0, g(a) is at most 2.7 times g(y), at the lower boundary of the first center.
+const _VWN_ATAN_CENTERS = let
+    centers = big.((555, 855, 1155, 1455)) ./ 1000
+    deficit(a) = a - atan(big(a))
+    parts(T) = (
+        map(c -> T(tan(c - big(15) / 100)), centers),
+        map(c -> T(tan(c)), centers),
+        map(c -> T(deficit(T(tan(c)))), centers),
+    )
+    (parts(Float64), parts(Float32))
+end
+@inline function _vwn_gy(y::T) where {T <: Union{Float32, Float64}}
+    b, A, g = _VWN_ATAN_CENTERS[T === Float64 ? 1 : 2]
+    pick(v) = ifelse(
+        y >= b[4], v[4], ifelse(y >= b[3], v[3], ifelse(y >= b[2], v[2], ifelse(y >= b[1], v[1], zero(T))))
+    )
+    a = pick(A)
+    t = (y - a) / fma(a, y, one(T))
+    return pick(g) + a * y * t + t * (t * t) * _vwn_g_poly(t * t)
+end
+
+# g(t)/t³ = Σₖ (−1)ᵏ w^k/(2k + 3), w = t², for `_vwn_gy`: the minimax polynomial on
+# w ∈ [0, tan²(0.405)] relative to the sum (`test/scans/vwn_poly_coefficients.jl`), coefficients
+# (w⁰ first) rounded to the type. Largest relative error of the rounded polynomial: 0.25 eps
+# (Float64, 12 coefficients) and 0.27 eps (Float32, 7); of t³·P(t²) evaluated in the type, against
+# t − atan(t): 1.6 and 1.6 eps.
+const _VWN_G_COEFFS64 = (
+    0.3333333333333333, -0.19999999999999615, 0.14285714285614182, -0.11111111100853983,
+    0.09090908546595597, -0.07692290592741284, 0.06666324501257095, -0.058778132571524054,
+    0.05222509626597552, -0.04516550743984658, 0.03369893350938486, -0.01535129341944196,
+)
+const _VWN_G_COEFFS32 = (
+    0.33333334f0, -0.19999999f0, 0.14285578f0, -0.1110654f0, 0.090174705f0, -0.070719615f0, 0.039134867f0,
+)
+@inline _vwn_g_poly(w::Float64) = _vwn_horner(w, _VWN_G_COEFFS64)
+@inline _vwn_g_poly(w::Float32) = _vwn_horner(w, _VWN_G_COEFFS32)
