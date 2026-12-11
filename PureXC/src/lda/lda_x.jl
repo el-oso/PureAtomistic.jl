@@ -33,6 +33,13 @@ _float32_max_order(::Type{<:LDAExchange}) = 10
 @inline _pow43(x::Real) = x * fast_cbrt(x)
 @inline _pow43(x::Taylor) = power_series(x, convert(typeof(value(x)), 4) / 3, _pow43(value(x)))
 
+# x^(4/3) of lda_x and pbe_x: for a series of order 0 or 1, with the value x·∛x from
+# `fast_cbrt_twostep`, measured faster in their point loops (Apple M-series) and within its 4-ulp
+# bound; at higher orders, and for a scalar, `_pow43`.
+@inline _xpow43(x::Real) = _pow43(x)
+@inline _xpow43(x::Taylor{N, K}) where {N, K} =
+    K <= 1 ? power_series(x, convert(typeof(value(x)), 4) / 3, value(x) * fast_cbrt_twostep(value(x))) : _pow43(x)
+
 # Rule 3: restricted input is n_α = n_β = n/2, so rule 2 cuts off n/2 ≤ n_thr, which includes
 # rule 1 (n < n_thr).
 @inline _cutoff(f::LDAExchange, ρ::Real) = ρ / 2 <= f.thresholds.density
@@ -44,7 +51,7 @@ _float32_max_order(::Type{<:LDAExchange}) = 10
 @inline function _energy_density(f::LDAExchange, ρ)
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
-    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _pow43(n)
+    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _xpow43(n)
 end
 
 # (E3): e(n_α, n_β) = −(3/4)(6/π)^(1/3) (n_α^(4/3) + n_β^(4/3)), channel by channel.
@@ -58,6 +65,6 @@ end
 # fast_cbrt stays in its domain where the term is discarded.
 @inline function _lda_x_channel(ρσ, thr)
     x = _raise(ρσ, thr)
-    t = _pow43(x)
+    t = _xpow43(x)
     return ifelse(value(ρσ) <= thr, zero(t), t)
 end

@@ -54,9 +54,27 @@ end
 @inline _powm43(x::Real) = inv(_pow43(x))
 @inline _powm43(x::Taylor) = power_series(x, -convert(typeof(value(x)), 4) / 3, _powm43(value(x)))
 
+# x^(−4/3) and x^(2/3) of `_pbe_x_term`, as `_xpow43`: from `fast_cbrt_twostep` for a series of
+# order 0 or 1, otherwise `_powm43` and `_pow23`.
+@inline _xpowm43(x::Real) = _powm43(x)
+@inline function _xpowm43(x::Taylor{N, K}) where {N, K}
+    K <= 1 || return _powm43(x)
+    v = value(x)
+    return power_series(x, -convert(typeof(v), 4) / 3, inv(v * fast_cbrt_twostep(v)))
+end
+@inline _xpow23(x::Real) = _pow23(x)
+@inline _xpow23(x::Taylor{N, K}) where {N, K} =
+    K <= 1 ? power_series(x, convert(typeof(value(x)), 2) / 3, fast_cbrt_twostep(value(x))^2) : _pow23(x)
+
 # s² = σ/(c·n^(8/3)) as (σ·q)·q with q = n^(−4/3)/√c, so that no power of n beyond n^(±4/3) is formed.
 @inline function _reduced_gradient2(n, σ, c)
     q = _powm43(n) * inv(sqrt(c))
+    return (σ * q) * q
+end
+
+# `_reduced_gradient2` with n^(−4/3) from `_xpowm43`.
+@inline function _xreduced_gradient2(n, σ, c)
+    q = _xpowm43(n) * inv(sqrt(c))
     return (σ * q) * q
 end
 
@@ -78,14 +96,17 @@ end
 #   by 1/n², would overflow first. The constants multiply T before the powers of n, so that no
 #   intermediate is smaller than w or P. The value of P may itself be subnormal, where it is
 #   negligible against (1 + κ)·n^(4/3).
-@inline function _pbe_x_term(f::PBEExchange, n, σ, c)
+# With `Val(true)` (restricted) the powers of n come from `_xpow43`, `_xpowm43` and `_xpow23`; with
+# `Val(false)` (each channel of the polarized form) from `_pow43`, `_powm43` and `_pow23`, whose cube root
+# the polarized σ seed shares.
+@inline function _pbe_x_term(f::PBEExchange, n, σ, c, ::Val{X}) where {X}
     κ, μ = f.κ, f.μ
-    n43 = _pow43(n)
-    μs2 = μ * _reduced_gradient2(n, σ, c)
+    n43 = X ? _xpow43(n) : _pow43(n)
+    μs2 = μ * (X ? _xreduced_gradient2(n, σ, c) : _reduced_gradient2(n, σ, c))
     x = μs2 / κ
     n2 = n * n
     T = n2 / σ
-    w = ((κ * c / μ) * T) * _pow23(n)
+    w = ((κ * c / μ) * T) * (X ? _xpow23(n) : _pow23(n))
     P = ((κ^2 * c / μ) * T) * n2
     # One division serves the form selected: μs²/(1 + x) or P/(1 + w).
     sm = value(x) <= 1
@@ -100,7 +121,7 @@ end
     R = typeof(value(ρ))
     n = _raise(ρ, f.thresholds.density)
     g = _raise(σ, f.thresholds.sigma_floor)
-    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _pbe_x_term(f, n, g, _pbe_x_c3(R))
+    return -(convert(R, 3) / 4 * cbrt(3 / convert(R, π))) * _pbe_x_term(f, n, g, _pbe_x_c3(R), Val(true))
 end
 
 # (E4): e = −(3/4)(6/π)^(1/3) Σ_σ n_σ^(4/3) F_x(s_σ), channel by channel; σ_αβ does not enter. It
@@ -121,7 +142,7 @@ end
 # channel is raised to n_thr first so that fast_cbrt stays in its domain where the term is discarded.
 @inline function _pbe_x_channel(f::PBEExchange, ρσ, σσ, c)
     thr = f.thresholds
-    t = _pbe_x_term(f, _raise(ρσ, thr.density), _raise(σσ, thr.sigma_floor), c)
+    t = _pbe_x_term(f, _raise(ρσ, thr.density), _raise(σσ, thr.sigma_floor), c, Val(false))
     return ifelse(value(ρσ) <= thr.density, zero(t), t)
 end
 
@@ -313,10 +334,16 @@ at max(|σ_σσ|, r, m) with r = 4(6π²)^(2/3)·n_σr^(8/3) at the raised chann
 the σ at which that channel's s is 1. e does not depend on σ_αβ, so its scale only needs to be
 normal.
 """
+# ∛ of the raised density in the restricted σ seed of `_exchange_seed_scales`: for pbe_x at orders 0
+# and 1 the `fast_cbrt_twostep` of its term (`_xpow43`), so that the loop forms one cube root of the
+# density.
+@inline _seed_cbrt(f, ::Val{K}, x) where {K} = fast_cbrt(x)
+@inline _seed_cbrt(f::PBEExchange, ::Val{K}, x) where {K} = K <= 1 ? fast_cbrt_twostep(x) : fast_cbrt(x)
+
 @inline function _exchange_seed_scales(f::AbstractGGA, ::Val{K}, ρ::R, σ::R) where {K, R}
     m = _seed_minimum(R)
     t = convert(R, f.thresholds.density)
-    return (_density_seed(f, ρ, m), max(abs(σ), _pbe_x_c3(R) * _pow8(fast_cbrt(max(ρ, t))), m))
+    return (_density_seed(f, ρ, m), max(abs(σ), _pbe_x_c3(R) * _pow8(_seed_cbrt(f, Val(K), max(ρ, t))), m))
 end
 
 @inline function _exchange_seed_scales(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}) where {K, R}
