@@ -467,3 +467,9 @@ The energy per particle `e/ρ`, or zero where the density ρ is zero. For a pola
 """
 zk(e::Real, ρ::Real) = iszero(ρ) ? zero(e / one(ρ)) : e / ρ
 zk(e::Real, ρ::Tuple) = zk(e, sum(ρ))
+
+# pbe() on Float64 polarized inputs, at order 1 on 128-bit vectors: the point loop with two chains,
+# measured faster than with four or one (Apple M-series); the other composites and Float32 measure
+# slower with two (see `_interleave_count`).
+const _PBE64 = XC{Float64, Tuple{Tuple{Float64, PBEExchange{Float64, Float64}}, Tuple{Float64, PBECorrelation{Float64}}}, Float64}
+_interleave_count(f::_PBE64, ::Val{1}, ρ::Matrix{Float64}) = _VECTOR_BITS <= 128 ? Val(2) : _wide_interleave(f, Val(1), Val(2))
