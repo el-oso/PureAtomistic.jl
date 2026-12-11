@@ -1,0 +1,7360 @@
+{
+  "cells": {
+    "libxc": {
+      "b2plyp polarized k=0 Float32": {
+        "calibration_s": 0.0020178292500000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.259268123,
+          0.25783653500000003,
+          0.258553462
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=0 Float64": {
+        "calibration_s": 0.00201553025,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.262502966,
+          0.25659855600000003,
+          0.25750873700000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=1 Float32": {
+        "calibration_s": 0.002018087,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.40381157100000004,
+          0.399491586,
+          0.40070932600000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=1 Float64": {
+        "calibration_s": 0.002015828,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.40264775500000005,
+          0.398472017,
+          0.398273233
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=2 Float32": {
+        "calibration_s": 0.002017952,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.0886761870000001,
+          1.086164363,
+          1.086717139
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=2 Float64": {
+        "calibration_s": 0.0020165645,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.0933941630000001,
+          1.084662789,
+          1.089823014
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=0 Float32": {
+        "calibration_s": 0.00201627925,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.09578803250000001,
+          0.094512227,
+          0.095203934
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=0 Float64": {
+        "calibration_s": 0.00201593075,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.09664962,
+          0.096115749,
+          0.095827196
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=1 Float32": {
+        "calibration_s": 0.002016607,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.15812293200000002,
+          0.156563333,
+          0.15812062500000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=1 Float64": {
+        "calibration_s": 0.0020184702500000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.15931519900000002,
+          0.158636744,
+          0.158623851
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=2 Float32": {
+        "calibration_s": 0.0020170530000000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.399233508,
+          0.39699109000000005,
+          0.400757487
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=2 Float64": {
+        "calibration_s": 0.00201567275,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.39965572600000004,
+          0.39684204,
+          0.39870518600000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=0 Float32": {
+        "calibration_s": 0.0020156730000000004,
+        "forms": [
+          "components",
+          "components",
+          "native"
+        ],
+        "seconds": [
+          0.443714003,
+          0.436608851,
+          0.437028648
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=0 Float64": {
+        "calibration_s": 0.002016787,
+        "forms": [
+          "components",
+          "native",
+          "components"
+        ],
+        "seconds": [
+          0.43556238100000005,
+          0.435019492,
+          0.434577527
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=1 Float32": {
+        "calibration_s": 0.002016935,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.643371959,
+          0.628951789,
+          0.63136137
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=1 Float64": {
+        "calibration_s": 0.0020165895000000002,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.6348506270000001,
+          0.6298403730000001,
+          0.633381402
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=2 Float32": {
+        "calibration_s": 0.002014987,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.7308441700000001,
+          1.6768247330000001,
+          1.6832723580000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=2 Float64": {
+        "calibration_s": 0.00201832775,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.7044271190000002,
+          1.6797338720000001,
+          1.6859473150000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=0 Float32": {
+        "calibration_s": 0.0020216285,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.21260662700000002,
+          0.21059142800000002,
+          0.20933363000000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=0 Float64": {
+        "calibration_s": 0.0020151815,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.212257715,
+          0.21029468,
+          0.21045838600000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=1 Float32": {
+        "calibration_s": 0.00202157575,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.297414827,
+          0.29989920800000003,
+          0.297104884
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=1 Float64": {
+        "calibration_s": 0.0020146350000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.296351531,
+          0.296822539,
+          0.294465878
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=2 Float32": {
+        "calibration_s": 0.0020176312500000005,
+        "forms": [
+          "components",
+          "components",
+          "native"
+        ],
+        "seconds": [
+          0.746326758,
+          0.749147022,
+          0.759491266
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=2 Float64": {
+        "calibration_s": 0.0020206210000000002,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.7478254440000001,
+          0.746956162,
+          0.7470902930000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=0 Float32": {
+        "calibration_s": 0.0020171885000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.14947906300000002,
+          0.14934059400000002,
+          0.157264866
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=0 Float64": {
+        "calibration_s": 0.0020211730000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.153834767,
+          0.151305601,
+          0.149010885
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=1 Float32": {
+        "calibration_s": 0.0020182897500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20886152900000002,
+          0.20560168,
+          0.208982681
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=1 Float64": {
+        "calibration_s": 0.00201772425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20855108600000002,
+          0.20665987200000002,
+          0.20619864200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=2 Float32": {
+        "calibration_s": 0.00201707325,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.506993596,
+          0.499525987,
+          0.49987161900000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=2 Float64": {
+        "calibration_s": 0.0020180275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.503959247,
+          0.49898723300000003,
+          0.49533289900000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=0 Float32": {
+        "calibration_s": 0.00201647425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0567331935,
+          0.05614883500000001,
+          0.056426920500000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=0 Float64": {
+        "calibration_s": 0.0020156780000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.05923785100000001,
+          0.055714808000000005,
+          0.0561737735
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=1 Float32": {
+        "calibration_s": 0.002014879,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.075992221,
+          0.07597119000000001,
+          0.07645035250000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=1 Float64": {
+        "calibration_s": 0.0020149210000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0764765795,
+          0.0756366455,
+          0.07619466600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=2 Float32": {
+        "calibration_s": 0.0020148760000000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.201997155,
+          0.198737564,
+          0.19820973900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=2 Float64": {
+        "calibration_s": 0.00201567275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.200721103,
+          0.199104584,
+          0.19823748200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=0 Float32": {
+        "calibration_s": 0.0020166059999999998,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.24323566300000002,
+          0.24194464000000002,
+          0.24560203000000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=0 Float64": {
+        "calibration_s": 0.0020157710000000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.24298789,
+          0.24511996500000002,
+          0.242850213
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=1 Float32": {
+        "calibration_s": 0.0020192697500000002,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.34751848100000005,
+          0.34540068,
+          0.34595440600000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=1 Float64": {
+        "calibration_s": 0.0020155725,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.349930085,
+          0.34747150600000004,
+          0.347417589
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=2 Float32": {
+        "calibration_s": 0.002015307,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.8781656790000001,
+          0.8752461730000001,
+          0.874465975
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=2 Float64": {
+        "calibration_s": 0.00201600325,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.8808978120000001,
+          0.877661138,
+          0.882262957
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=0 Float32": {
+        "calibration_s": 0.00201921975,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.12478217700000001,
+          0.12453994300000001,
+          0.12487195200000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=0 Float64": {
+        "calibration_s": 0.0020181332500000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.125041446,
+          0.124192699,
+          0.12467401900000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=1 Float32": {
+        "calibration_s": 0.0020159047500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.177241119,
+          0.176830296,
+          0.176821782
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=1 Float64": {
+        "calibration_s": 0.0020179645000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.17744726900000002,
+          0.176501718,
+          0.17452557100000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=2 Float32": {
+        "calibration_s": 0.002018881,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.428770401,
+          0.427939762,
+          0.42814068000000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=2 Float64": {
+        "calibration_s": 0.00201944625,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.42847565000000004,
+          0.425853456,
+          0.428888747
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=0 Float32": {
+        "calibration_s": 0.0020201807500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.22807465500000002,
+          0.229360062,
+          0.229231295
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=0 Float64": {
+        "calibration_s": 0.0020234167500000006,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.23048701100000002,
+          0.22525596,
+          0.226135981
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=1 Float32": {
+        "calibration_s": 0.00202383225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.30695147700000003,
+          0.30675333600000004,
+          0.304793737
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=1 Float64": {
+        "calibration_s": 0.002020486,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.306733299,
+          0.30411921000000003,
+          0.30459795900000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=2 Float32": {
+        "calibration_s": 0.0020156085,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.734278043,
+          0.7352199730000001,
+          0.7344697910000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=2 Float64": {
+        "calibration_s": 0.002020666,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.744374198,
+          0.734221043,
+          0.7321599950000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=0 Float32": {
+        "calibration_s": 0.0020214447500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.14567353700000002,
+          0.142883969,
+          0.14422309900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=0 Float64": {
+        "calibration_s": 0.00201985725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.14376202800000001,
+          0.146532565,
+          0.143849166
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=1 Float32": {
+        "calibration_s": 0.00202135275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.180701463,
+          0.179495912,
+          0.179984199
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=1 Float64": {
+        "calibration_s": 0.002024105,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.17964997300000002,
+          0.17942552,
+          0.17912672600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=2 Float32": {
+        "calibration_s": 0.0020245247500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.410243835,
+          0.405118032,
+          0.407085216
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=2 Float64": {
+        "calibration_s": 0.00202397975,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.405895728,
+          0.405387449,
+          0.40665343400000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=0 Float32": {
+        "calibration_s": 0.0020160580000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.228079465,
+          0.228778277,
+          0.227968318
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=0 Float64": {
+        "calibration_s": 0.0020147280000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.22493299000000003,
+          0.226081934,
+          0.227177761
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=1 Float32": {
+        "calibration_s": 0.00201430025,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.305074679,
+          0.30679099600000004,
+          0.30473817200000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=1 Float64": {
+        "calibration_s": 0.002014686,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.30266708800000003,
+          0.30412936700000004,
+          0.311521867
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=2 Float32": {
+        "calibration_s": 0.0020152765,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.730545132,
+          0.7339455410000001,
+          0.7318561410000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=2 Float64": {
+        "calibration_s": 0.0020158535,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.726397308,
+          0.728886192,
+          0.734922201
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=0 Float32": {
+        "calibration_s": 0.00202313825,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.144011831,
+          0.142901462,
+          0.142526075
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=0 Float64": {
+        "calibration_s": 0.00202139725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.14436474700000002,
+          0.143302005,
+          0.142812664
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=1 Float32": {
+        "calibration_s": 0.0020165085,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.17744789500000002,
+          0.178582663,
+          0.178418402
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=1 Float64": {
+        "calibration_s": 0.00202041625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.17880969200000002,
+          0.17989359100000002,
+          0.178681257
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=2 Float32": {
+        "calibration_s": 0.0020157524999999997,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.4036941,
+          0.40395891,
+          0.40368807300000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=2 Float64": {
+        "calibration_s": 0.0020212677500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.40515880200000004,
+          0.40621268000000005,
+          0.403157825
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=0 Float32": {
+        "calibration_s": 0.00201725775,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.089992575,
+          0.0894282955,
+          0.09004089850000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=0 Float64": {
+        "calibration_s": 0.0020175062500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0923838025,
+          0.09194538700000002,
+          0.0945502885
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=1 Float32": {
+        "calibration_s": 0.00201641375,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.111604303,
+          0.110911991,
+          0.11346165300000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=1 Float64": {
+        "calibration_s": 0.0020201610000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.11490167300000001,
+          0.113926863,
+          0.11466986600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=2 Float32": {
+        "calibration_s": 0.0020196175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.262719643,
+          0.26128856100000003,
+          0.26541944100000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=2 Float64": {
+        "calibration_s": 0.0020212997500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.268518544,
+          0.26698667200000004,
+          0.269449323
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=0 Float32": {
+        "calibration_s": 0.00201622075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.047497555000000004,
+          0.047285757000000005,
+          0.047543098000000006
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=0 Float64": {
+        "calibration_s": 0.00201517925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.047571805,
+          0.046982265,
+          0.047576862000000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=1 Float32": {
+        "calibration_s": 0.002016667,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.065351869,
+          0.06459216200000001,
+          0.066311123
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=1 Float64": {
+        "calibration_s": 0.00201615625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0652202265,
+          0.06507196400000001,
+          0.06520661999999999
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=2 Float32": {
+        "calibration_s": 0.0020178545,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.152286697,
+          0.15173514700000001,
+          0.157192558
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=2 Float64": {
+        "calibration_s": 0.0020170727500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.15193035700000002,
+          0.152100003,
+          0.150744656
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=0 Float32": {
+        "calibration_s": 0.0020173507500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.191012082,
+          0.19192302500000002,
+          0.19519301500000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=0 Float64": {
+        "calibration_s": 0.0020148712500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19045392200000003,
+          0.190900181,
+          0.19002090400000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=1 Float32": {
+        "calibration_s": 0.00201633175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.252423112,
+          0.254009465,
+          0.25355720600000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=1 Float64": {
+        "calibration_s": 0.0020163192500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.252881338,
+          0.255503696,
+          0.255003949
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=2 Float32": {
+        "calibration_s": 0.0020167795000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.6778183050000001,
+          0.679818126,
+          0.6788593580000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=2 Float64": {
+        "calibration_s": 0.00201571275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.6744247210000001,
+          0.6815364500000001,
+          0.677502685
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=0 Float32": {
+        "calibration_s": 0.00201776425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.123191962,
+          0.12359574200000001,
+          0.124581168
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=0 Float64": {
+        "calibration_s": 0.0020163132500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.122727499,
+          0.12435489100000001,
+          0.12338202200000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=1 Float32": {
+        "calibration_s": 0.0020158785,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.147389916,
+          0.14791441400000002,
+          0.147750174
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=1 Float64": {
+        "calibration_s": 0.002015976,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.148313718,
+          0.148619721,
+          0.150963661
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=2 Float32": {
+        "calibration_s": 0.0020161662500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.370164312,
+          0.37401337900000003,
+          0.37162925700000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=2 Float64": {
+        "calibration_s": 0.00201881875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.370414677,
+          0.37194924500000004,
+          0.375077306
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=0 Float32": {
+        "calibration_s": 0.0020173805,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.127430799,
+          0.126197839,
+          0.128055677
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=0 Float64": {
+        "calibration_s": 0.0020203812499999998,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.125162878,
+          0.12719876200000002,
+          0.13028008200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=1 Float32": {
+        "calibration_s": 0.00201792925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.158901168,
+          0.160703008,
+          0.163506503
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=1 Float64": {
+        "calibration_s": 0.0020257815,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.15906376500000002,
+          0.160211493,
+          0.16590153900000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=2 Float32": {
+        "calibration_s": 0.002023057,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.40988699300000003,
+          0.412746692,
+          0.43062728100000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=2 Float64": {
+        "calibration_s": 0.002016446,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.411979036,
+          0.41090636900000005,
+          0.41327314600000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=0 Float32": {
+        "calibration_s": 0.0020218645,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0986728835,
+          0.0998850955,
+          0.10086671150000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=0 Float64": {
+        "calibration_s": 0.002016098,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09806129250000001,
+          0.10081836100000001,
+          0.0989477255
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=1 Float32": {
+        "calibration_s": 0.0020200725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.116531513,
+          0.11620115700000001,
+          0.116188286
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=1 Float64": {
+        "calibration_s": 0.00201730325,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.116001346,
+          0.11913759300000001,
+          0.11735218600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=2 Float32": {
+        "calibration_s": 0.00201819225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.304840949,
+          0.308689135,
+          0.304687356
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=2 Float64": {
+        "calibration_s": 0.0020171305,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.31108545200000004,
+          0.305794128,
+          0.30416385100000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=0 Float32": {
+        "calibration_s": 0.002020731,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.049793838,
+          0.0502438705,
+          0.0507034715
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=0 Float64": {
+        "calibration_s": 0.00201866575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.050956994000000005,
+          0.049797225,
+          0.050802914000000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=1 Float32": {
+        "calibration_s": 0.002020544,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.06911818050000001,
+          0.069693545,
+          0.069598731
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=1 Float64": {
+        "calibration_s": 0.0020196757500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09090092500000001,
+          0.0708018305,
+          0.071389175
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=2 Float32": {
+        "calibration_s": 0.0020195465000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.179708465,
+          0.17995128000000002,
+          0.179781338
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=2 Float64": {
+        "calibration_s": 0.00201978025,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.18287075300000002,
+          0.18249642900000002,
+          0.182793125
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=0 Float32": {
+        "calibration_s": 0.0020223427500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015204047000000002,
+          0.015144749,
+          0.015238334000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=0 Float64": {
+        "calibration_s": 0.0020182475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015200822000000001,
+          0.015080187,
+          0.015277236000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=1 Float32": {
+        "calibration_s": 0.002020452,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.019565937999999998,
+          0.021176739,
+          0.0194108645
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=1 Float64": {
+        "calibration_s": 0.0020188012500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.019577981,
+          0.019313262,
+          0.0199388435
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=2 Float32": {
+        "calibration_s": 0.002017609,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.040273607,
+          0.040744109,
+          0.041203662
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=2 Float64": {
+        "calibration_s": 0.0020225885000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.041874012,
+          0.040437042,
+          0.042477689000000006
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=0 Float32": {
+        "calibration_s": 0.002017294,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.108658788,
+          0.107336414,
+          0.10697416700000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=0 Float64": {
+        "calibration_s": 0.0020174935,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.11335342000000001,
+          0.10742137500000001,
+          0.11032138500000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=1 Float32": {
+        "calibration_s": 0.00201670125,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19432196300000001,
+          0.18563546900000003,
+          0.18653275700000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=1 Float64": {
+        "calibration_s": 0.0020166347500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.187797598,
+          0.18673444800000003,
+          0.187138186
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=2 Float32": {
+        "calibration_s": 0.0020151067500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.59839502,
+          0.57265938,
+          0.578416451
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=2 Float64": {
+        "calibration_s": 0.0020155965000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.577725051,
+          0.5759142460000001,
+          0.57076318
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=0 Float32": {
+        "calibration_s": 0.0020178870000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.037576442,
+          0.037199178,
+          0.037328108000000006
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=0 Float64": {
+        "calibration_s": 0.00201625625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.036987513,
+          0.037233331,
+          0.037910804
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=1 Float32": {
+        "calibration_s": 0.0020179217500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0782488035,
+          0.07608453250000001,
+          0.077725181
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=1 Float64": {
+        "calibration_s": 0.0020187925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.07689852150000001,
+          0.07600965700000001,
+          0.0759001165
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=2 Float32": {
+        "calibration_s": 0.0020170855000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.194896908,
+          0.190029668,
+          0.19271591100000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=2 Float64": {
+        "calibration_s": 0.0020186985,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19335426500000003,
+          0.18998145800000002,
+          0.19459030900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=0 Float32": {
+        "calibration_s": 0.00201552375,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.371308419,
+          0.366746654,
+          0.368786887
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=0 Float64": {
+        "calibration_s": 0.002015233,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.370663199,
+          0.36885156500000005,
+          0.368094464
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=1 Float32": {
+        "calibration_s": 0.0020156135,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.53968178,
+          0.5387992300000001,
+          0.5386063630000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=1 Float64": {
+        "calibration_s": 0.002014999,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.540468269,
+          0.5392970970000001,
+          0.533798667
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=2 Float32": {
+        "calibration_s": 0.00201639525,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.4005778830000002,
+          1.402347647,
+          1.422409615
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=2 Float64": {
+        "calibration_s": 0.0020160807500000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.406576105,
+          1.401112755,
+          1.402605522
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=0 Float32": {
+        "calibration_s": 0.00201501675,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.15034291900000002,
+          0.150541959,
+          0.150308734
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=0 Float64": {
+        "calibration_s": 0.0020164405,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.151428304,
+          0.15315805300000002,
+          0.154877181
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=1 Float32": {
+        "calibration_s": 0.00201510275,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.26934492800000004,
+          0.273382615,
+          0.26840379400000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=1 Float64": {
+        "calibration_s": 0.0020155437500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.268958443,
+          0.26769875000000004,
+          0.269190885
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=2 Float32": {
+        "calibration_s": 0.002014811,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.624602903,
+          0.626900467,
+          0.6258967910000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=2 Float64": {
+        "calibration_s": 0.00201533825,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.626758286,
+          0.625208414,
+          0.6257614260000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=0 Float32": {
+        "calibration_s": 0.0020178955,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.258188436,
+          0.259466311,
+          0.25913979400000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=0 Float64": {
+        "calibration_s": 0.002018368,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.260379704,
+          0.258019308,
+          0.261080916
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=1 Float32": {
+        "calibration_s": 0.00201925675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.345159361,
+          0.34325861,
+          0.34387964200000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=1 Float64": {
+        "calibration_s": 0.00202199725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.346939797,
+          0.344857509,
+          0.34768883
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=2 Float32": {
+        "calibration_s": 0.0020186145,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.817594402,
+          0.812211185,
+          0.81307408
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=2 Float64": {
+        "calibration_s": 0.002018394,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.813985484,
+          0.8128642540000001,
+          0.820775702
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=0 Float32": {
+        "calibration_s": 0.00202101525,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.11211791600000001,
+          0.11216634,
+          0.112013398
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=0 Float64": {
+        "calibration_s": 0.00201666475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.113025315,
+          0.111755698,
+          0.11345491
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=1 Float32": {
+        "calibration_s": 0.002020681,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.189939085,
+          0.18968611800000001,
+          0.1879278
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=1 Float64": {
+        "calibration_s": 0.00201626525,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.186656034,
+          0.186672107,
+          0.18802569400000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=2 Float32": {
+        "calibration_s": 0.0020201162500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.43278829100000005,
+          0.42882962700000005,
+          0.427919003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=2 Float64": {
+        "calibration_s": 0.0020191357500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.429002296,
+          0.42712953800000003,
+          0.428171148
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=0 Float32": {
+        "calibration_s": 0.0020188112500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.135758441,
+          0.139018257,
+          0.13686548
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=0 Float64": {
+        "calibration_s": 0.002016349,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.13898964600000002,
+          0.136881937,
+          0.138750577
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=1 Float32": {
+        "calibration_s": 0.0020153195000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.200030108,
+          0.20023337400000002,
+          0.198925824
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=1 Float64": {
+        "calibration_s": 0.00201747875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.203016893,
+          0.20037669400000002,
+          0.202976495
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=2 Float32": {
+        "calibration_s": 0.00201576825,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.504928752,
+          0.501706368,
+          0.501101957
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=2 Float64": {
+        "calibration_s": 0.00201555275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.5123863270000001,
+          0.5047520590000001,
+          0.509595389
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=0 Float32": {
+        "calibration_s": 0.0020171707500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10089342400000001,
+          0.09963764050000001,
+          0.100157008
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=0 Float64": {
+        "calibration_s": 0.002016697,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10026478100000001,
+          0.09954149500000001,
+          0.100346985
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=1 Float32": {
+        "calibration_s": 0.00201728575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.134467371,
+          0.132829843,
+          0.132896061
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=1 Float64": {
+        "calibration_s": 0.0020154572500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.13403700200000002,
+          0.132179229,
+          0.132998113
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=2 Float32": {
+        "calibration_s": 0.00201806725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.322836285,
+          0.32137540400000003,
+          0.323020845
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=2 Float64": {
+        "calibration_s": 0.0020151315000000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.323860405,
+          0.32064658300000004,
+          0.32333442500000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=0 Float32": {
+        "calibration_s": 0.00202073225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.31713800400000003,
+          0.321239316,
+          0.31756833
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=0 Float64": {
+        "calibration_s": 0.00201610625,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.32078770300000004,
+          0.314647312,
+          0.31373343400000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=1 Float32": {
+        "calibration_s": 0.00201662225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.47317018200000005,
+          0.46245715600000004,
+          0.465326408
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=1 Float64": {
+        "calibration_s": 0.00201784125,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.46462625,
+          0.46332280600000003,
+          0.468532952
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=2 Float32": {
+        "calibration_s": 0.0020171270000000005,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.3099355650000002,
+          1.308698488,
+          1.3179598190000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=2 Float64": {
+        "calibration_s": 0.00201785225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.3373367580000002,
+          1.324738753,
+          1.3099588750000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=0 Float32": {
+        "calibration_s": 0.00201704775,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.17758954200000002,
+          0.17741071500000002,
+          0.175646404
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=0 Float64": {
+        "calibration_s": 0.0020172085,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.19596833600000002,
+          0.176427675,
+          0.179047394
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=1 Float32": {
+        "calibration_s": 0.0020221040000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.246666249,
+          0.24486747800000003,
+          0.24362086800000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=1 Float64": {
+        "calibration_s": 0.002017936,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.25207081000000003,
+          0.24440460800000002,
+          0.247735591
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=2 Float32": {
+        "calibration_s": 0.0020158909999999997,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.601545576,
+          0.604012282,
+          0.6077312340000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=2 Float64": {
+        "calibration_s": 0.002017028,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.602471465,
+          0.604386316,
+          0.6087143340000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=0 Float32": {
+        "calibration_s": 0.00201505175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20845660800000002,
+          0.20693112400000002,
+          0.20717037200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=0 Float64": {
+        "calibration_s": 0.00201657725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.206697459,
+          0.207498281,
+          0.20776960900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=1 Float32": {
+        "calibration_s": 0.002015703,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.325063779,
+          0.316953323,
+          0.31823225
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=1 Float64": {
+        "calibration_s": 0.00201560525,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.317050453,
+          0.31950823100000003,
+          0.317570576
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=2 Float32": {
+        "calibration_s": 0.0020162767500000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.000530552,
+          0.9432275470000001,
+          0.940065079
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=2 Float64": {
+        "calibration_s": 0.0020175112500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.9411152190000001,
+          0.939050648,
+          0.940083113
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=0 Float32": {
+        "calibration_s": 0.0020159195000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.152579995,
+          0.152331774,
+          0.150726885
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=0 Float64": {
+        "calibration_s": 0.0020158840000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.153598924,
+          0.15291637500000002,
+          0.150755268
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=1 Float32": {
+        "calibration_s": 0.0020160150000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20211913,
+          0.20324482800000002,
+          0.202993623
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=1 Float64": {
+        "calibration_s": 0.0020162977500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.203387321,
+          0.20379543400000003,
+          0.202202304
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=2 Float32": {
+        "calibration_s": 0.002016253,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.493258813,
+          0.495070579,
+          0.49604665600000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=2 Float64": {
+        "calibration_s": 0.0020168217500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.494554888,
+          0.49747305,
+          0.494485628
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=0 Float32": {
+        "calibration_s": 0.00201659075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.105730715,
+          0.10561867400000001,
+          0.10486378800000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=0 Float64": {
+        "calibration_s": 0.002016384,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.104198149,
+          0.105767895,
+          0.10554079000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=1 Float32": {
+        "calibration_s": 0.0020177175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.138344286,
+          0.13832528900000002,
+          0.137775375
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=1 Float64": {
+        "calibration_s": 0.0020161475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.13726137800000002,
+          0.137484667,
+          0.13738260600000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=2 Float32": {
+        "calibration_s": 0.00201675075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.352929007,
+          0.35892371100000003,
+          0.353465939
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=2 Float64": {
+        "calibration_s": 0.002017705,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.35540765700000004,
+          0.357503889,
+          0.35402367900000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=0 Float32": {
+        "calibration_s": 0.0020149715,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.023133869,
+          0.02325525,
+          0.023270878000000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=0 Float64": {
+        "calibration_s": 0.0020237905000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.02321387,
+          0.023227688,
+          0.02405879
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=1 Float32": {
+        "calibration_s": 0.0020158247500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.038034633000000005,
+          0.038528831,
+          0.038097917
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=1 Float64": {
+        "calibration_s": 0.002020101,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.03752922,
+          0.038491771,
+          0.038277645
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=2 Float32": {
+        "calibration_s": 0.00201890675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.097742382,
+          0.09876972650000002,
+          0.101211775
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=2 Float64": {
+        "calibration_s": 0.0020174075000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0983062495,
+          0.0981895145,
+          0.097728085
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      }
+    },
+    "rustxc": {
+      "b2plyp polarized k=0 Float32": {
+        "calibration_s": 0.0020143047500000002,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.21075648700000002,
+          0.20813007300000003,
+          0.208293144
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=0 Float64": {
+        "calibration_s": 0.0020147565,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.21099030800000002,
+          0.208867021,
+          0.20887870600000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=1 Float32": {
+        "calibration_s": 0.00201488975,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.295155339,
+          0.29605776,
+          0.294585511
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=1 Float64": {
+        "calibration_s": 0.00201544225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.29661927600000004,
+          0.295815255,
+          0.294678406
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=2 Float32": {
+        "calibration_s": 0.0020160875000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.9411564130000001,
+          0.94004025,
+          0.9330908720000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp polarized k=2 Float64": {
+        "calibration_s": 0.0020150545,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.9408717040000001,
+          0.9359918340000001,
+          0.9330018050000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=0 Float32": {
+        "calibration_s": 0.0020159492500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.105746818,
+          0.10482595900000001,
+          0.10465291500000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=0 Float64": {
+        "calibration_s": 0.00201570075,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.10552499100000001,
+          0.107768848,
+          0.10520430200000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=1 Float32": {
+        "calibration_s": 0.00201589475,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.16249080300000002,
+          0.16089630200000002,
+          0.159987963
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=1 Float64": {
+        "calibration_s": 0.0020157490000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.161818649,
+          0.16086207700000002,
+          0.16151625900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=2 Float32": {
+        "calibration_s": 0.002014651,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.4378075,
+          0.433031302,
+          0.429536095
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b2plyp restricted k=2 Float64": {
+        "calibration_s": 0.002016125,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.43567075000000005,
+          0.42876752900000004,
+          0.43286401700000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=0 Float32": {
+        "calibration_s": 0.0020153047500000004,
+        "forms": [
+          "native",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.46035618100000003,
+          0.460370881,
+          0.45878285700000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=0 Float64": {
+        "calibration_s": 0.0020154735,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.46142415400000003,
+          0.45973177400000004,
+          0.45710123300000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=1 Float32": {
+        "calibration_s": 0.00201500675,
+        "forms": [
+          "components",
+          "native",
+          "components"
+        ],
+        "seconds": [
+          1.004508293,
+          1.0039993390000002,
+          1.00027609
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=1 Float64": {
+        "calibration_s": 0.002015303,
+        "forms": [
+          "components",
+          "native",
+          "components"
+        ],
+        "seconds": [
+          1.001371637,
+          1.001907586,
+          0.999952433
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=2 Float32": {
+        "calibration_s": 0.00201603675,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          2.0246463610000003,
+          2.0190666100000003,
+          2.0160294700000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp polarized k=2 Float64": {
+        "calibration_s": 0.00201531325,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          2.0084892290000003,
+          2.024521913,
+          2.0130658770000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=0 Float32": {
+        "calibration_s": 0.0020164072500000003,
+        "forms": [
+          "components",
+          "components",
+          "native"
+        ],
+        "seconds": [
+          0.215377443,
+          0.21532009300000002,
+          0.21704609500000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=0 Float64": {
+        "calibration_s": 0.00201757975,
+        "forms": [
+          "native",
+          "components",
+          "native"
+        ],
+        "seconds": [
+          0.21547964900000002,
+          0.21492936,
+          0.21803861200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=1 Float32": {
+        "calibration_s": 0.002015589,
+        "forms": [
+          "components",
+          "native",
+          "components"
+        ],
+        "seconds": [
+          0.276001586,
+          0.27638669,
+          0.27130006900000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=1 Float64": {
+        "calibration_s": 0.0020175755,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.274670533,
+          0.27834262400000004,
+          0.275246806
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=2 Float32": {
+        "calibration_s": 0.002016215,
+        "forms": [
+          "components",
+          "native",
+          "components"
+        ],
+        "seconds": [
+          0.6768012670000001,
+          0.678072404,
+          0.672275084
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b3lyp restricted k=2 Float64": {
+        "calibration_s": 0.00201616775,
+        "forms": [
+          "native",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.6743541710000001,
+          0.675801804,
+          0.6731074210000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=0 Float32": {
+        "calibration_s": 0.002015938,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.086969236,
+          0.08944977700000001,
+          0.087952321
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=0 Float64": {
+        "calibration_s": 0.0020160165,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0878496145,
+          0.0881904215,
+          0.08808202100000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=1 Float32": {
+        "calibration_s": 0.0020161285000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10909555400000001,
+          0.11187433000000001,
+          0.11428031000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=1 Float64": {
+        "calibration_s": 0.0020164715000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10958951400000001,
+          0.115434912,
+          0.11096379
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=2 Float32": {
+        "calibration_s": 0.0020162065,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.331341636,
+          0.338572712,
+          0.336297389
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x polarized k=2 Float64": {
+        "calibration_s": 0.002016214,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.33157753100000004,
+          0.332559215,
+          0.334467636
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=0 Float32": {
+        "calibration_s": 0.0020446025,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0542017865,
+          0.055635182000000005,
+          0.057059108000000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=0 Float64": {
+        "calibration_s": 0.0020148095,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.054627838,
+          0.054633692,
+          0.0543900155
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=1 Float32": {
+        "calibration_s": 0.0020279405000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0639566755,
+          0.06494050000000001,
+          0.0667059545
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=1 Float64": {
+        "calibration_s": 0.0020157185000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.06479206800000001,
+          0.0645422305,
+          0.06482271550000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=2 Float32": {
+        "calibration_s": 0.0020274305,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.18352179400000002,
+          0.19637146700000002,
+          0.187853506
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "b88_x restricted k=2 Float64": {
+        "calibration_s": 0.00201847575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.182234151,
+          0.18297876100000002,
+          0.18720708
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=0 Float32": {
+        "calibration_s": 0.00201532675,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.34583931700000003,
+          0.342461191,
+          0.34209598500000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=0 Float64": {
+        "calibration_s": 0.00201475875,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.34826801500000004,
+          0.35057755900000004,
+          0.34833677700000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=1 Float32": {
+        "calibration_s": 0.00201448075,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.366599673,
+          0.365981123,
+          0.36339357800000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=1 Float64": {
+        "calibration_s": 0.002014391,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.37206135,
+          0.37463569300000005,
+          0.37279285300000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=2 Float32": {
+        "calibration_s": 0.0020148385000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          6.051593261000001,
+          6.066588662,
+          6.0621947160000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 polarized k=2 Float64": {
+        "calibration_s": 0.0020170315,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          6.1536733130000005,
+          6.150391455,
+          6.146445066
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=0 Float32": {
+        "calibration_s": 0.00201450425,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.161502178,
+          0.160158712,
+          0.1601466
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=0 Float64": {
+        "calibration_s": 0.00201485225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.160172706,
+          0.160191534,
+          0.15892651400000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=1 Float32": {
+        "calibration_s": 0.0020148722500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.171199871,
+          0.17165672,
+          0.170818421
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=1 Float64": {
+        "calibration_s": 0.00201451675,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.170974538,
+          0.173150832,
+          0.17086820400000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=2 Float32": {
+        "calibration_s": 0.0020152775,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.250579931,
+          1.25870133,
+          1.2518224470000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "dsd_pbep86 restricted k=2 Float64": {
+        "calibration_s": 0.0020145740000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.251159028,
+          1.260103513,
+          1.250917284
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=0 Float32": {
+        "calibration_s": 0.002016541,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.159637794,
+          0.159574129,
+          0.158396692
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=0 Float64": {
+        "calibration_s": 0.00201554925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.15780235,
+          0.158481864,
+          0.156559786
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=1 Float32": {
+        "calibration_s": 0.0020153035,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19967157700000002,
+          0.19758656300000002,
+          0.19729955200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=1 Float64": {
+        "calibration_s": 0.00201500225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19824249800000002,
+          0.197367451,
+          0.195432449
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=2 Float32": {
+        "calibration_s": 0.00201570925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.6934745200000001,
+          0.693891451,
+          0.6900736740000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw polarized k=2 Float64": {
+        "calibration_s": 0.002016191,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.693078159,
+          0.6983523890000001,
+          0.691110145
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=0 Float32": {
+        "calibration_s": 0.0020156225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.07908134,
+          0.0790979475,
+          0.0790891905
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=0 Float64": {
+        "calibration_s": 0.0020160200000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.079300062,
+          0.081107656,
+          0.0792289685
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=1 Float32": {
+        "calibration_s": 0.0020154165,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.08948230200000001,
+          0.08901738750000002,
+          0.088738592
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=1 Float64": {
+        "calibration_s": 0.00201546575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0887616205,
+          0.09171635750000001,
+          0.08890555150000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=2 Float32": {
+        "calibration_s": 0.0020155517500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.249727321,
+          0.24865515200000002,
+          0.24759318600000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw restricted k=2 Float64": {
+        "calibration_s": 0.0020156287500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.24899489300000002,
+          0.248708854,
+          0.248038634
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=0 Float32": {
+        "calibration_s": 0.0020163505,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.158917795,
+          0.16294624300000002,
+          0.158270834
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=0 Float64": {
+        "calibration_s": 0.0020154862500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.156596687,
+          0.158260686,
+          0.15668952
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=1 Float32": {
+        "calibration_s": 0.0020163205,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20059526100000002,
+          0.198349236,
+          0.19757412900000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=1 Float64": {
+        "calibration_s": 0.0020151935000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.19614832100000001,
+          0.198289714,
+          0.196132987
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=2 Float32": {
+        "calibration_s": 0.002015213,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.692531058,
+          0.691215747,
+          0.689560488
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod polarized k=2 Float64": {
+        "calibration_s": 0.002014668,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.695341325,
+          0.711998675,
+          0.691552897
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=0 Float32": {
+        "calibration_s": 0.00201661125,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.07961644000000001,
+          0.0793524165,
+          0.079027715
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=0 Float64": {
+        "calibration_s": 0.002015209,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0789674085,
+          0.079332759,
+          0.07900868900000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=1 Float32": {
+        "calibration_s": 0.00201554925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.08947593300000001,
+          0.08897296800000001,
+          0.088829453
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=1 Float64": {
+        "calibration_s": 0.0020158610000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0891750815,
+          0.08971036600000001,
+          0.08950541950000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=2 Float32": {
+        "calibration_s": 0.0020156040000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.250241533,
+          0.24797059100000002,
+          0.24822254000000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pw_mod restricted k=2 Float64": {
+        "calibration_s": 0.002015775,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.24776545200000002,
+          0.249549343,
+          0.24776523900000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=0 Float32": {
+        "calibration_s": 0.0020156937500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.118474172,
+          0.11690592100000001,
+          0.11684722900000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=0 Float64": {
+        "calibration_s": 0.00201611675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.12209595200000001,
+          0.11928522000000001,
+          0.11890571200000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=1 Float32": {
+        "calibration_s": 0.002015752,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.352198948,
+          0.348892078,
+          0.350448984
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=1 Float64": {
+        "calibration_s": 0.0020152075000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.35112424000000003,
+          0.346690386,
+          0.350916544
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=2 Float32": {
+        "calibration_s": 0.0020150800000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.34602404,
+          3.367717788,
+          3.328513039
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz polarized k=2 Float64": {
+        "calibration_s": 0.0020152860000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.329546397,
+          3.339302013,
+          3.314547414
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=0 Float32": {
+        "calibration_s": 0.00201658275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.053481518000000006,
+          0.05232210300000001,
+          0.0521074955
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=0 Float64": {
+        "calibration_s": 0.002015316,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.052615047,
+          0.05224648550000001,
+          0.0520992745
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=1 Float32": {
+        "calibration_s": 0.00201560175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.053440625500000005,
+          0.0539025925,
+          0.05298721000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=1 Float64": {
+        "calibration_s": 0.002015506,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.05377396350000001,
+          0.053268654500000005,
+          0.053059972500000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=2 Float32": {
+        "calibration_s": 0.00201537775,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.268813841,
+          0.26630094800000004,
+          0.27684489100000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_pz restricted k=2 Float64": {
+        "calibration_s": 0.00201652725,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.267980883,
+          0.26718430000000004,
+          0.265415616
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=0 Float32": {
+        "calibration_s": 0.00201598175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21328343400000002,
+          0.21699520700000002,
+          0.213056651
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=0 Float64": {
+        "calibration_s": 0.0020143595,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21094679700000002,
+          0.21417850600000002,
+          0.21049040200000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=1 Float32": {
+        "calibration_s": 0.0020152077500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.620234711,
+          0.6337194650000001,
+          0.617940515
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=1 Float64": {
+        "calibration_s": 0.00201460975,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.6156494840000001,
+          0.619072049,
+          0.614368094
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=2 Float32": {
+        "calibration_s": 0.00201556425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.957422953,
+          0.955557375,
+          0.9486556740000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn polarized k=2 Float64": {
+        "calibration_s": 0.00201562675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.952613016,
+          0.94057475,
+          0.9413381460000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=0 Float32": {
+        "calibration_s": 0.0020169665,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10732570100000001,
+          0.10817293300000001,
+          0.106244241
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=0 Float64": {
+        "calibration_s": 0.00201538175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.10647265500000001,
+          0.109942575,
+          0.106342665
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=1 Float32": {
+        "calibration_s": 0.00201623075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.108850241,
+          0.11101252800000001,
+          0.10876503400000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=1 Float64": {
+        "calibration_s": 0.0020158132500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.108916387,
+          0.11010335700000001,
+          0.108675646
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=2 Float32": {
+        "calibration_s": 0.00201524625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.23527662300000002,
+          0.235461044,
+          0.234031177
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn restricted k=2 Float64": {
+        "calibration_s": 0.0020162955,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.23766594200000002,
+          0.23931279400000002,
+          0.23452150900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=0 Float32": {
+        "calibration_s": 0.0020173295,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.218408858,
+          0.22259218900000002,
+          0.223163157
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=0 Float64": {
+        "calibration_s": 0.00201659825,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21656385600000003,
+          0.221825727,
+          0.21881803100000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=1 Float32": {
+        "calibration_s": 0.00201608875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.646659332,
+          0.649733636,
+          0.654381823
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=1 Float64": {
+        "calibration_s": 0.00201570325,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.653521938,
+          0.644105616,
+          0.639852555
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=2 Float32": {
+        "calibration_s": 0.00201753575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.0047024370000002,
+          0.994199449,
+          1.02682709
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa polarized k=2 Float64": {
+        "calibration_s": 0.00201556225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.993272487,
+          0.985194545,
+          0.9924409590000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=0 Float32": {
+        "calibration_s": 0.0020146917500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.093228177,
+          0.09301511900000001,
+          0.09304110800000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=0 Float64": {
+        "calibration_s": 0.0020148170000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09339087900000001,
+          0.09316824200000001,
+          0.093063319
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=1 Float32": {
+        "calibration_s": 0.002015169,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09703984300000001,
+          0.09638685450000001,
+          0.0967535025
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=1 Float64": {
+        "calibration_s": 0.0020154862500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.096584502,
+          0.096712883,
+          0.09656961150000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=2 Float32": {
+        "calibration_s": 0.0020160095,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.208894518,
+          0.20844963200000002,
+          0.210520437
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_c_vwn_rpa restricted k=2 Float64": {
+        "calibration_s": 0.0020149905,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20781971500000002,
+          0.20812337800000003,
+          0.207882054
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=0 Float32": {
+        "calibration_s": 0.00201541625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0319604335,
+          0.038083709,
+          0.03143291000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=0 Float64": {
+        "calibration_s": 0.0020154315,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0317415265,
+          0.0316234445,
+          0.0315174785
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=1 Float32": {
+        "calibration_s": 0.002015895,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.063387092,
+          0.062044091,
+          0.061824620500000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=1 Float64": {
+        "calibration_s": 0.0020161475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.06260256,
+          0.06203318000000001,
+          0.06191023650000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=2 Float32": {
+        "calibration_s": 0.0020152465000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09338209950000001,
+          0.0935264545,
+          0.092192221
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x polarized k=2 Float64": {
+        "calibration_s": 0.00201523125,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09291479550000001,
+          0.09368427200000001,
+          0.0925832315
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=0 Float32": {
+        "calibration_s": 0.00201547925,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015404924,
+          0.015296200000000001,
+          0.015327149000000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=0 Float64": {
+        "calibration_s": 0.0020150130000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015310537,
+          0.015287383000000002,
+          0.015280332
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=1 Float32": {
+        "calibration_s": 0.00201622,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015915064,
+          0.015897322000000002,
+          0.015660247000000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=1 Float64": {
+        "calibration_s": 0.002015872,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.015840504000000002,
+          0.015831568,
+          0.015761437
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=2 Float32": {
+        "calibration_s": 0.0020153212500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0313817545,
+          0.0319763495,
+          0.031153745000000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lda_x restricted k=2 Float64": {
+        "calibration_s": 0.0020158090000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.031077236,
+          0.0310513735,
+          0.030970595000000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=0 Float32": {
+        "calibration_s": 0.002016744,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.119395682,
+          0.11912826100000001,
+          0.11955631800000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=0 Float64": {
+        "calibration_s": 0.00201545375,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.120740675,
+          0.11997287100000001,
+          0.118728621
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=1 Float32": {
+        "calibration_s": 0.0020159204999999998,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.17791004500000002,
+          0.17889537300000002,
+          0.176459737
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=1 Float64": {
+        "calibration_s": 0.0020153325,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.17877848100000002,
+          0.17857462100000002,
+          0.179630173
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=2 Float32": {
+        "calibration_s": 0.0020158715000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.5841870600000001,
+          0.5872756720000001,
+          0.5907864460000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c polarized k=2 Float64": {
+        "calibration_s": 0.0020158322500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.586938943,
+          0.5886947530000001,
+          0.584743586
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=0 Float32": {
+        "calibration_s": 0.0020187665,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.050809058500000004,
+          0.049414399000000005,
+          0.049437592
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=0 Float64": {
+        "calibration_s": 0.0020153875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.049144515,
+          0.049174167000000005,
+          0.0512959735
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=1 Float32": {
+        "calibration_s": 0.002016585,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0919645385,
+          0.0941575315,
+          0.0914934195
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=1 Float64": {
+        "calibration_s": 0.00201707175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09139360900000001,
+          0.09201438850000002,
+          0.09905885450000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=2 Float32": {
+        "calibration_s": 0.0020157940000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.241291113,
+          0.242285295,
+          0.24114243500000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "lyp_c restricted k=2 Float64": {
+        "calibration_s": 0.0020160167500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.240907531,
+          0.24187253,
+          0.251514191
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=0 Float32": {
+        "calibration_s": 0.0020151,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.301145951,
+          0.301878062,
+          0.303523255
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=0 Float64": {
+        "calibration_s": 0.0020145185,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.307091467,
+          0.301862465,
+          0.302079849
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=1 Float32": {
+        "calibration_s": 0.0020148892500000005,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.40993570300000004,
+          0.408172052,
+          0.424480387
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=1 Float64": {
+        "calibration_s": 0.0020147412500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.422590407,
+          0.40715927900000004,
+          0.40906362900000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=2 Float32": {
+        "calibration_s": 0.00201555075,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          5.142327045,
+          5.111541635,
+          5.1289710500000005
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp polarized k=2 Float64": {
+        "calibration_s": 0.0020150172500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          5.112939081,
+          5.095946153000001,
+          5.110047037
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=0 Float32": {
+        "calibration_s": 0.00201544575,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.14984338600000002,
+          0.148062895,
+          0.147528838
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=0 Float64": {
+        "calibration_s": 0.0020158165,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.148339085,
+          0.149354927,
+          0.148118027
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=1 Float32": {
+        "calibration_s": 0.0020152850000000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.21162793600000002,
+          0.211237111,
+          0.211079454
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=1 Float64": {
+        "calibration_s": 0.0020160017500000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.212798651,
+          0.21352975600000001,
+          0.211611296
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=2 Float32": {
+        "calibration_s": 0.0020154152500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.2443938460000001,
+          1.231987608,
+          1.233040324
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw2plyp restricted k=2 Float64": {
+        "calibration_s": 0.002015345,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.2381016390000001,
+          1.2610695,
+          1.234012093
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=0 Float32": {
+        "calibration_s": 0.0020148675000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.18096373300000002,
+          0.182183332,
+          0.179760576
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=0 Float64": {
+        "calibration_s": 0.0020148572500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.180332137,
+          0.18352910600000003,
+          0.179761167
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=1 Float32": {
+        "calibration_s": 0.002014772,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.223122648,
+          0.223621123,
+          0.22253302700000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=1 Float64": {
+        "calibration_s": 0.002015118,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.22106971700000003,
+          0.22299453600000002,
+          0.22192409100000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=2 Float32": {
+        "calibration_s": 0.00201491225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          4.500708955,
+          4.54402011,
+          4.510103051000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x polarized k=2 Float64": {
+        "calibration_s": 0.00201470425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          4.4805247800000005,
+          4.499715106,
+          4.479449166
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=0 Float32": {
+        "calibration_s": 0.0020147895,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.097787936,
+          0.0979274815,
+          0.096787084
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=0 Float64": {
+        "calibration_s": 0.0020153155,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09663704000000001,
+          0.096941972,
+          0.09676309400000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=1 Float32": {
+        "calibration_s": 0.0020149647499999998,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.11524117800000001,
+          0.11614861200000001,
+          0.11549597600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=1 Float64": {
+        "calibration_s": 0.00201569075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.115462726,
+          0.11616331,
+          0.11517205700000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=2 Float32": {
+        "calibration_s": 0.002014928,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.985345647,
+          0.9894166870000001,
+          0.9851016910000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "mpw91_x restricted k=2 Float64": {
+        "calibration_s": 0.002015203,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.984984222,
+          0.986352263,
+          0.981794017
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=0 Float32": {
+        "calibration_s": 0.002015243,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.264940222,
+          0.268765327,
+          0.270211639
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=0 Float64": {
+        "calibration_s": 0.002015022,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.270836426,
+          0.26955982500000003,
+          0.27600679300000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=1 Float32": {
+        "calibration_s": 0.002015503,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.268305016,
+          0.27254883700000004,
+          0.270322187
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=1 Float64": {
+        "calibration_s": 0.002014866,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.27345968400000004,
+          0.27466247800000004,
+          0.28419709400000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=2 Float32": {
+        "calibration_s": 0.00201487225,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          5.824002804,
+          5.811408523000001,
+          5.744713145
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c polarized k=2 Float64": {
+        "calibration_s": 0.00201473175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          5.855520287,
+          5.921979617000001,
+          5.841959079
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=0 Float32": {
+        "calibration_s": 0.0020151695000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.12121316600000001,
+          0.12116159900000001,
+          0.12199565600000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=0 Float64": {
+        "calibration_s": 0.0020162275000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.122157052,
+          0.121621855,
+          0.12135520100000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=1 Float32": {
+        "calibration_s": 0.002014769,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.12391645300000001,
+          0.12357272600000001,
+          0.12297563
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=1 Float64": {
+        "calibration_s": 0.0020161567500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.124101283,
+          0.12384603200000001,
+          0.122792727
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=2 Float32": {
+        "calibration_s": 0.002015717,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.1140942500000002,
+          1.1203519050000001,
+          1.1145951280000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "p86_c restricted k=2 Float64": {
+        "calibration_s": 0.00201437825,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.1155540240000001,
+          1.1144761410000001,
+          1.1111988270000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=0 Float32": {
+        "calibration_s": 0.0020163067500000003,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.39467248800000004,
+          0.394473073,
+          0.39040652200000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=0 Float64": {
+        "calibration_s": 0.00201715725,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.39362425,
+          0.39654763000000004,
+          0.390505347
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=1 Float32": {
+        "calibration_s": 0.00201628725,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.502540934,
+          0.5016087450000001,
+          0.5035015620000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=1 Float64": {
+        "calibration_s": 0.00201559275,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.503012827,
+          0.5049111940000001,
+          0.499808654
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=2 Float32": {
+        "calibration_s": 0.002015621,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.509183972,
+          1.5040129530000002,
+          1.513290086
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe polarized k=2 Float64": {
+        "calibration_s": 0.002015515,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.528672185,
+          1.509077723,
+          1.502704118
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=0 Float32": {
+        "calibration_s": 0.0020154780000000002,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.20815914200000002,
+          0.206220287,
+          0.205938426
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=0 Float64": {
+        "calibration_s": 0.0020185065000000004,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.207351684,
+          0.208067734,
+          0.205945599
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=1 Float32": {
+        "calibration_s": 0.002015426,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.25652609600000004,
+          0.255475497,
+          0.256049385
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=1 Float64": {
+        "calibration_s": 0.0020170842500000005,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.25977526500000003,
+          0.25933247600000003,
+          0.263572651
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=2 Float32": {
+        "calibration_s": 0.00201503975,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.716967062,
+          0.716942217,
+          0.714147085
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe restricted k=2 Float64": {
+        "calibration_s": 0.002015845,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.715712596,
+          0.728090882,
+          0.72347675
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=0 Float32": {
+        "calibration_s": 0.0020152452500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.3124697,
+          0.31405915700000003,
+          0.311194336
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=0 Float64": {
+        "calibration_s": 0.0020157955000000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.31633908800000005,
+          0.311271422,
+          0.31127254400000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=1 Float32": {
+        "calibration_s": 0.0020182685,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.404441784,
+          0.40133480400000004,
+          0.40586647200000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=1 Float64": {
+        "calibration_s": 0.0020152335,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.40788857700000003,
+          0.403777323,
+          0.40116023700000003
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=2 Float32": {
+        "calibration_s": 0.002015847,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.2347039640000002,
+          1.229694982,
+          1.236565963
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c polarized k=2 Float64": {
+        "calibration_s": 0.00201554025,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.229265427,
+          1.2250467600000001,
+          1.223270557
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=0 Float32": {
+        "calibration_s": 0.00201633275,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.16798712400000002,
+          0.167584546,
+          0.166169907
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=0 Float64": {
+        "calibration_s": 0.0020155385,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.16729933000000002,
+          0.167824097,
+          0.166889902
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=1 Float32": {
+        "calibration_s": 0.0020164075,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.20990662200000001,
+          0.20908932000000002,
+          0.20929861900000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=1 Float64": {
+        "calibration_s": 0.002016034,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21044635,
+          0.20806058500000002,
+          0.20855868600000002
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=2 Float32": {
+        "calibration_s": 0.0020170837500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.5829484530000001,
+          0.5747260740000001,
+          0.5729223360000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_c restricted k=2 Float64": {
+        "calibration_s": 0.00201612475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.5781114,
+          0.573981504,
+          0.5727384400000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=0 Float32": {
+        "calibration_s": 0.002015373,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.07821222350000001,
+          0.0771067305,
+          0.07762482000000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=0 Float64": {
+        "calibration_s": 0.0020153807500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.078326755,
+          0.0785179365,
+          0.07817800550000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=1 Float32": {
+        "calibration_s": 0.00201559375,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09068082250000001,
+          0.09004292750000001,
+          0.0910051265
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=1 Float64": {
+        "calibration_s": 0.0020164625000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0930874985,
+          0.0903019,
+          0.09077625550000001
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=2 Float32": {
+        "calibration_s": 0.002015575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.262159606,
+          0.258977295,
+          0.259404568
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x polarized k=2 Float64": {
+        "calibration_s": 0.00201529575,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.25979060800000003,
+          0.259099525,
+          0.260100057
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=0 Float32": {
+        "calibration_s": 0.0020161832500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.037757634000000005,
+          0.037536036,
+          0.039300889000000006
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=0 Float64": {
+        "calibration_s": 0.0020170745,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.037478598,
+          0.03760157,
+          0.038764440000000004
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=1 Float32": {
+        "calibration_s": 0.0020170812500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.044962147,
+          0.043300375,
+          0.045797573
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=1 Float64": {
+        "calibration_s": 0.0020174322500000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.043454128,
+          0.043181571,
+          0.04508381
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=2 Float32": {
+        "calibration_s": 0.00201682175,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.130536382,
+          0.130943997,
+          0.133948188
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      },
+      "pbe_x restricted k=2 Float64": {
+        "calibration_s": 0.0020161535000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.132013503,
+          0.130708664,
+          0.136726065
+        ],
+        "source": {
+          "purexc_commit": "cf3111a10ed1",
+          "record": "purexc_speed_linux_cf3111a1.json"
+        },
+        "status": "available"
+      }
+    }
+  },
+  "hardware": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "libxc_build": "7.0.0_O3_march=native_aocl-libm-6.0.0",
+  "libxc_version": "7.0.0",
+  "points": 1000000,
+  "population": "grid",
+  "rustxc_commit": "03d7ff0",
+  "schema": "purexc-reference-times-v1",
+  "seed": 20261121
+}
