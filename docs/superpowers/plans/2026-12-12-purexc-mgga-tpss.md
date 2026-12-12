@@ -167,6 +167,7 @@ Tasks run one after another; each starts from the `main` its predecessor pushed.
   - limits: σ = 0, τ = τ_unif gives `lda_x` within (b); the parameter-domain errors;
   - Review Focus 2, 3, 5; near-full-polarization points of §7 against BigFloat;
   - BigFloat at orders 0–10 both spins (`point_bound`), per-entry items, ∂e/∂μ with μ a `Taylor` variable against BigFloat (b), result types, `@test_noalloc` at `Val(2)`;
+  - seeds per entry at skewed τ splits, each channel at its own extreme (for example τα = 1e-20 with τβ = 2, and the mirror), both precisions, orders 0–10, next to the balanced splits;
   - Libxc sample row: `tpss_x` against `:mgga_x_tpss` at orders 0–2 on a 1/8 sample of the above population, (A) 1e-6.
 - [ ] **Step 2: Implement** (E1)–(E5) with the forms of section 4, citing the spec labels.
 - [ ] **Step 3: Measure** n_max and s² limits per order with `mgga_domain.jl` (a limit below the grid is fixed by a form, not by lowering it), the vtau zero zone at α = 1 with `tpss_x_entry_zeros.jl`, and `_float32_max_order` with `point_float32_order.jl`.
@@ -196,7 +197,7 @@ Tasks run one after another; each starts from the `main` its predecessor pushed.
   - the held `PBECorrelation`'s seeds at TPSS's thresholds and at a single channel (φ = 2^{−1/3}), orders 0–10, within bound;
   - the Float32 paragraph of section 7, each rule and range as an item;
   - Review Focus 4, 5, 6; D6 for the order-10 polarized items (tag `:exhaustive` if beyond the main suite's budget);
-  - the usual items as in Task 5 (no parameter gradient);
+  - the usual items as in Task 5 (no parameter gradient), the skewed τ splits of the seeds included;
   - Libxc sample row on a 1/8 sample, (A) 1e-6, cap-with-σαβ entries to BigFloat.
 - [ ] **Step 2: Implement** (E1)–(E7) with forms 1–6 of section 4 and rules 1–11 in order; τ = τα + τβ formed once after the floors.
 - [ ] **Step 3: Measure** domain limits and `_float32_max_order`.
