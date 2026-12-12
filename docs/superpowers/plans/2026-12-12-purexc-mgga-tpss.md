@@ -26,7 +26,7 @@ Rows carried from the 2026-12-03 plan keep their number; "changed" marks a row t
 | D4 | `mgga_c_tpss.md` rule 8 (ε_σ at exact ζ = 1) | Kept; rule-8 entries of the Libxc rows are compared with BigFloat and counted under their own label `RULE8`, apart from `KNOWN` | 6, 7 |
 | D5 (changed) | Oracle grid | ρ = `GRID_RHO`, s = `GRID_S` (ruled), ζ = `GRID_ZETA`; τ_σ = τ^W_σ + α·τ^unif_σ per channel, α ∈ {0.01, 0.1, 0.5, 0.9, 0.97, 0.99, 1, 1.005, 1.1, 2, 5, 10}. The cap (τ < τ^W) and α = 0 are rule items, not grid points. A point with any τ_σ raised by the τ floor is below threshold | 4 |
 | D6 | Orders 0–10 for polarized TPSS correlation | Measured in Task 2 (output layer at K = 2…10, 19448 entries at K = 10 over seven inputs) and again in Task 6 (the functional). If an order cannot be compiled and run within the job-memory cap, **stop** and report the measured limit; never lower the order | 2, 6 |
-| D8 | rustxc cells | A functional or order rustxc does not provide is reported "not available" and gates against Libxc only; every cell it provides gates | 5–8 |
+| D8 | rustxc cells | A functional or order rustxc does not provide is reported "not available" and gates against Libxc only; every cell it provides gates. rustxc provides 202 and 231, both spins, orders 0–2, and stays a timing arm for the tpss cells (1.05× gate unchanged), although its outputs disagree with Libxc's on much of the meta-GGA grid (`test/scans/rustxc_mgga_disagreement.jl`): the bench self-check enforces Libxc against PureXC for tpss and records rustxc-against-Libxc disagreement counts per field for the tpss cells as a measured disagreement, not an error of either library, without failing on them. Which side is right is decided in Tasks 5–6 against BigFloat; rustxc's per-entry accuracy goes in the Task 7 commit body | 4–8 |
 | D9 | Float32 cells | Every timed cell gates, Float32 included, against both references | 5–8 |
 | D10 | Composite | `tpss()` = `XC(((1, tpss_x()), (1, tpss_c())))`; reference arm by the bench's composite convention (the faster of a native id, which Libxc lacks here, and the component calls with PureXC's Float64 weights including the sum); `"tpss"` joins `COMPOSITES` | 7 |
 | D11 | Design doc "for meta-GGAs τ is raised to the von Weizsäcker bound" | The specs bind (they lower σ to 8nτ); Task 9 amends the sentence and reports it to the user | 9 |
@@ -143,8 +143,13 @@ Tasks run one after another; each starts from the `main` its predecessor pushed.
 
 - [ ] **Step 1: Failing tests** (Libxc environment): the layout map on Libxc's `mgga_x_tpss` outputs at the §9 reference rows of `mgga_x_tpss.md` reproduces the rows to 1e-6 (a); every Libxc lapl output is `== 0`.
 - [ ] **Step 2: Implement.** Probe the C arm on Libxc and rustxc for ids 202 and 231 at orders 0–2 and record which are available.
-- [ ] **Step 3: Runtime projection:** time the Libxc suite on a 1/8 sample of the meta-GGA grid for one functional and project three functionals plus the composite onto the current `purexc-libxc` job time. At or above 360 minutes, split the job by functional group (exchange, correlation, composite), never by fewer points or orders.
+- [ ] **Step 3: Runtime projection:** deferred to Task 5 (coordinator ruling 2026-12-12): no PureXC meta-GGA exists before `tpss_x`, so the projection is made there from the real `tpss_x` 1/8-sample row, with no proxy.
 - [ ] **Step 4:** No `src/` change, so no hash proof. Commit `Compare and bench meta-GGA inputs`.
+
+Notes (coordinator rulings 2026-12-12):
+- Laplacian buffers: Libxc's C functions and Libxc.jl leave every Laplacian output of a τ-only functional untouched, so the buffers are zeroed once at allocation, outside the timed region; `== 0` is asserted on the Libxc arms only. rustxc writes the Laplacian outputs (nonzero at order 2); they are ignored there and their size recorded in `test/scans/rustxc_mgga_disagreement.jl`, not checked. The C arms pass every Laplacian output of the order; the Libxc.jl arm passes none (it evaluates without them). Both pass a Laplacian input of zeros.
+- `richardson_order3` throws for `:mgga`: the τ steps (scale, direction near the cap τ ≥ τ^W) are designed in Task 7.
+- rustxc's meta-GGA outputs disagree with Libxc's: see D8 and the scan, whose counts and four example points Task 5 rechecks against BigFloat.
 
 ### Task 5: TPSS exchange (`tpss_x`, Libxc 202)
 
@@ -169,6 +174,9 @@ Tasks run one after another; each starts from the `main` its predecessor pushed.
   - BigFloat at orders 0–10 both spins (`point_bound`), per-entry items, ∂e/∂μ with μ a `Taylor` variable against BigFloat (b), result types, `@test_noalloc` at `Val(2)`;
   - seeds per entry at skewed τ splits, each channel at its own extreme (for example τα = 1e-20 with τβ = 2, and the mirror), both precisions, orders 0–10, next to the balanced splits;
   - Libxc sample row: `tpss_x` against `:mgga_x_tpss` at orders 0–2 on a 1/8 sample of the above population, (A) 1e-6.
+  - The runtime projection deferred from Task 4 Step 3: time this sample row and project three functionals plus the composite onto the current `purexc-libxc` job time; at or above 360 minutes, split the job by functional group (exchange, correlation, composite), never by fewer points or orders.
+  - The τ floor's restricted form decides `is_above`: `test/libxc/grid.jl` now labels a restricted point above when the total τ > τ_thr (spec rule 3 as written: restricted τ raised to max(τ, τ_thr)), and a polarized point when each τ_σ > τ_thr. If the implementation floors the restricted τ per channel (τ/2 against τ_thr) instead, `is_above` changes with it in this task, so that no point the implementation raises is labeled above.
+  - The rustxc disagreements of `test/scans/rustxc_mgga_disagreement.jl` (counts and its four example points) rechecked against BigFloat of the spec; Task 6 does the same for `tpss_c`.
 - [ ] **Step 2: Implement** (E1)–(E5) with the forms of section 4, citing the spec labels.
 - [ ] **Step 3: Measure** n_max and s² limits per order with `mgga_domain.jl` (a limit below the grid is fixed by a form, not by lowering it), the vtau zero zone at α = 1 with `tpss_x_entry_zeros.jl`, and `_float32_max_order` with `point_float32_order.jl`.
 - [ ] **Step 4: Gates of the new cells:** StrictMode workload, TrimCheck loop, contracts and `ArrayFixtures.functionals(T)` include `tpss_x`; codeshape budget sections on both hosts; every new loop vectorizes; allocation item covers the 12 new cells.
@@ -213,7 +221,7 @@ Tasks run one after another; each starts from the `main` its predecessor pushed.
 - Rows `("tpss_x", tpss_x, (:mgga_x_tpss,))`, `("tpss_c", tpss_c, (:mgga_c_tpss,))`, `("tpss", tpss, ((1, :mgga_x_tpss), (1, :mgga_c_tpss)))` on the full grid.
 
 - [ ] **Step 1:** `tpss` and tests: outputs equal the sum of the terms within (b) relative to Σ|terms|; `_float32_max_order` measured with `xc_float32_order.jl`.
-- [ ] **Step 2: Libxc suite** on the full grid: (A) 1e-6 at orders 0–2; (B) `C_B` against BigFloat; orders 3–4 within 1e-6 of BigFloat; Float32 within `C_32`. `KNOWN` and `RULE8` counts and Libxc's largest error recorded. An (A) failure where Libxc's own error is ≤ 1e-6 is a PureXC failure: fix it.
+- [ ] **Step 2: Libxc suite** on the full grid (first define the Richardson steps in τ of `richardson_order3`, which throws for `:mgga` until then: the step scale and its direction near the cap τ ≥ τ^W): (A) 1e-6 at orders 0–2; (B) `C_B` against BigFloat; orders 3–4 within 1e-6 of BigFloat; Float32 within `C_32`. `KNOWN` and `RULE8` counts and Libxc's largest error recorded. An (A) failure where Libxc's own error is ≤ 1e-6 is a PureXC failure: fix it.
 - [ ] **Step 3: Bounds:** each new `C_B`/`C_32` set near ten times its measured maximum with the condition stated; the job's wall time against the Task 4 projection (split rule applies).
 - [ ] **Step 4: Gates of the new cells** as Task 5 Step 4.
 - [ ] **Step 5: Speed:** the 12 composite cells on the Mac (binding) and Linux; every cell meets the targets; hashes of every existing cell (`composite.jl` changes). rustxc accuracy against BigFloat per entry at the above points, reported in the commit body only. Commit `Add the TPSS composite and Libxc rows`.
