@@ -11,6 +11,11 @@
 #     step4()
 #     step5()          # PUREXC_LIBXC_LIB (Libxc 7.0.0 built as the bench's) and PUREXC_RUSTXC_LIB set
 #     step6_ir()       # at the default --check-bounds
+#     step6_accuracy()
+#
+# For the StrictMode policy of `SCANKernels` to act, run in the test environment (StrictMode checks
+# enabled) with the bench environment on the load path:
+# JULIA_LOAD_PATH="@:PureXC/bench:@stdlib" julia --project=PureXC/test.
 #
 # The functionals below follow the specs' equations and PureXC rules with the switch in the form
 # `scan_switch` (one series division by a denominator replaced by 1 where cut = !(q₀ ≤ X), one
@@ -104,54 +109,75 @@
 # 63254–89703, order-2 107077–195179. At the worst points BigFloat agrees with Libxc (≤ 4.5e-10)
 # and differs from rustxc (up to 1.4e10). A measured disagreement of the two libraries.
 #
-# Step 6, the plain kernels below (`step6_ir`): every point loop of both functionals, both spins,
-# orders 0–2, has a vector body of 2 doubles or 4 floats and calls nothing. That holds because
-# PureTaylor declares its products with a scalar, `r / a` and `_scaled_nilpotent` `@inline`; left to
-# the compiler, the order-2 loops of scan_c polarized (both types) and restricted (Float32) call
-# `/(::Real, ::Taylor)` (−b₁c/(1 + b₂c√r_s + b₃c r_s)), `*` with a scalar (c₁c·α and s·e in the
-# switch) and `_scaled_nilpotent` (its exponential), and stay scalar.
+# Step 6, kernels. The plain kernels below (no input validation, so a lower bound on a cell's time)
+# evaluate each cell in two forms: `:spec`, the functionals as written above, and `:fast`, the same
+# functionals in the forms that the profile below selected:
+#   - powers of n as compositions of n from one cube root (`powser`): at order ≤ 1 the root from
+#     `fast_cbrt_twostep` and 1/n^(1/3) by one division, at order 2 both from `fast_cbrt_pair`;
+#     the values that a rule or F_x reads (p, α, u± = 2n_σ/n) by one scalar division each: formed
+#     from products of the root they move by up to 30 eps (zk) and up to 7× in vtau, through the
+#     switch's condition, and u± from a composed 1/n can fall on the other side of ε_ζ;
+#   - scan_x: the functions of p alone (g_x, μp + the b₄ term) and of α alone (the b₃ term, f) as
+#     univariate series composed once (`through`); the rule-8 cut as a factor 0 or 1;
+#   - scan_c restricted at ζ = 0 in closed form (one cube root, the paramagnetic PW92 fit only:
+#     5 log1p instead of 7); polarized u±, (u±)^(1/3) and f(ζ) from three cube roots;
+#   - 1 − (1 + x)^(−1/4) as x/((1 + x)(1 + q)(1 + q²)), q = (1 + x)^(−1/4), plus one composition
+#     (`om14`), in place of a log1p and an expm1;
+#   - polarized scan_x at order 1 in Float64 as two passes, one per channel (`loop_px2!`); the
+#     other cells in one pass, which measured faster for them.
+# Every kernel and loop lies in the module `SCANKernels`, under PureXC's StrictMode policy with the
+# timed instantiations declared (`@strict_function`); loaded in the test environment (checks
+# enabled) the policy passes at declaration, and StrictModeTest's `test_signatures` passes for all
+# 120 timed signatures ((:typestable, :noboxing), and :noalloc on the loops). `step6_ir`: every
+# point loop of both forms, and the two-pass loop, has a vector body of 2 doubles or 4 floats and
+# calls nothing (with PureTaylor's products with a scalar, `r / a` and `_scaled_nilpotent`
+# `@inline`; left to the compiler, three scan_c loops at order 2 call them and stay scalar).
+# `step6_accuracy` (2000 grid points and the section 9 rows, against BigFloat under each type's
+# rules): every `:fast` cell's worst entry is within 1.6 times its `:spec` cell's worst entry.
 #
-# Step 6, time: the plain kernels (no input validation, so a lower bound on the cell's time)
-# against Libxc 7.0.0 (built as the bench's Libxc, through its C functions) and rustxc 7.1.2, on
-# 10^6 points drawn as the bench draws a cell (seed `cell_seed` at positions 21 and 22 of the
-# functional list; the Float32 points those above the Float32 thresholds), the references in
-# Float64 on the same points. One-thread child per arm per round, 3 rounds, arm order rotating;
-# Apple M6, Julia 1.13.5. ns per point of the kernel (median), and speed-up (reference/kernel)
-# median [min, max] over the rounds:
+# Step 6, cost of the series operations (`oploop!` of a separate profile, Float64, 3 variables,
+# order 0/1/2, ns per point in a vectorized loop): cbrt 2.4/3.8/7.3, exp 2.4/3.2/5.5, expm1
+# 2.5/3.3/5.6, log1p 2.6/3.4/5.9, sqrt 0.1/0.4/4.0, division 0.05/0.3/5.8. The `:spec` scan_c
+# restricted order 1 (7 log1p, 4 expm1, 1 exp, 6 cbrt ≈ 54 ns against 51.6 measured) is bound by
+# its transcendental kernels, which the `:fast` forms remove or move to univariate series.
 #
-#   cell                      ns/pt   Libxc               rustxc
-#   scan_x restricted 0 F64    10.1   2.49 [2.48, 2.57]    5.60 [5.56, 5.60]
-#   scan_x restricted 1 F64    21.5   1.61 [1.60, 1.68]    2.63 [2.61, 2.63]
-#   scan_x restricted 2 F64    41.0   2.60 [2.60, 2.73]   23.34 [23.33, 23.36]
-#   scan_x restricted 0 F32     3.8   6.66 [6.64, 6.90]   15.09 [15.07, 15.16]
-#   scan_x restricted 1 F32     9.0   3.86 [3.85, 4.06]    6.34 [6.31, 6.35]
-#   scan_x restricted 2 F32    17.9   5.95 [5.79, 5.98]   53.67 [51.92, 53.76]
-#   scan_x polarized 0 F64     20.8   2.14 [2.13, 2.15]    5.04 [5.04, 5.05]
-#   scan_x polarized 1 F64     42.5   1.55 [1.54, 1.56]    2.47 [2.46, 2.47]
-#   scan_x polarized 2 F64    113.0   1.96 [1.95, 1.99]   35.07 [35.01, 35.42]
-#   scan_x polarized 0 F32      8.4   5.31 [5.30, 5.41]   12.46 [12.43, 12.53]
-#   scan_x polarized 1 F32     17.7   3.74 [3.74, 3.75]    5.94 [5.92, 5.94]
-#   scan_x polarized 2 F32     45.1   4.89 [4.81, 4.93]   88.82 [86.41, 89.74]
-#   scan_c restricted 0 F64    35.3   1.67 [1.65, 1.68]    2.42 [2.39, 2.42]
-#   scan_c restricted 1 F64    51.6   1.40 [1.39, 1.41]    1.72 [1.72, 1.74]
-#   scan_c restricted 2 F64    64.6   2.81 [2.78, 2.82]   21.27 [21.05, 21.39]
-#   scan_c restricted 0 F32    13.4   4.42 [4.33, 4.42]    6.39 [6.28, 6.40]
-#   scan_c restricted 1 F32    18.5   3.92 [3.87, 3.92]    4.80 [4.74, 4.81]
-#   scan_c restricted 2 F32    27.1   6.70 [6.68, 6.76]   51.00 [50.92, 51.30]
-#   scan_c polarized 0 F64     41.1   1.97 [1.97, 1.97]    4.15 [4.03, 4.17]
-#   scan_c polarized 1 F64     58.7   1.71 [1.66, 1.71]    2.92 [2.92, 2.92]
-#   scan_c polarized 2 F64    113.4   3.38 [3.32, 3.40]   53.18 [53.08, 53.91]
-#   scan_c polarized 0 F32     14.1   5.72 [5.64, 5.79]   11.71 [11.66, 11.72]
-#   scan_c polarized 1 F32     23.1   4.34 [4.16, 4.38]    7.38 [7.15, 7.40]
-#   scan_c polarized 2 F32     50.7   7.50 [6.32, 7.55]  119.86 [101.37, 123.64]
+# Step 6, time: against Libxc 7.0.0 (built as the bench's Libxc, through its C functions) and
+# rustxc 7.1.2, on 10^6 points drawn as the bench draws a cell (seed `cell_seed` at positions 21
+# and 22 of the functional list; the Float32 points those above the Float32 thresholds), the
+# references in Float64 on the same points. One-thread child per arm per round, arm order
+# rotating, no other process above 5% CPU; Apple M6, Julia 1.13.5. ns per point (median) and
+# speed-up (reference/kernel) median [min] over the rounds; `:spec` over 3 rounds, `:fast` over 8:
 #
-# Five Float64 cells are below 1.75 against Libxc in this kernel already: scan_x restricted 1,
-# scan_x polarized 1, scan_c restricted 0 and 1, scan_c polarized 1. Every cell is above 1.05
-# against rustxc. Elementary operations per point, counted from the code (series operations):
-# scan_x per channel: 1 cbrt, 2 sqrt, 3 exp (switch, b₄ and b₃ terms), 1 expm1 (g_x), 6 series
-# divisions or inverses; scan_c (both spins): 1 inverse cbrt and 5 cbrt (r_s, u±, n_α, n_β, n),
-# 2 sqrt, 7 log1p (three PW92 fits, two each in H₁ and H₀), 4 expm1 (w₁, 1 − g, w₀, 1 − g_∞),
-# 1 exp (switch), about 10 series divisions.
+#   cell                       :spec          :fast            rustxc (:fast)
+#   scan_x restricted 0 F64   10.1  2.49     9.2  2.71 [2.70]    6.09
+#   scan_x restricted 1 F64   21.5  1.61    16.5  2.10 [2.10]    3.42
+#   scan_x restricted 2 F64   41.0  2.60    30.2  3.52 [3.51]   31.42
+#   scan_x restricted 0 F32    3.8  6.66     3.8  6.63 [6.60]   14.92
+#   scan_x restricted 1 F32    9.0  3.86     7.3  4.76 [4.73]    7.77
+#   scan_x restricted 2 F32   17.9  5.95    12.9  8.20 [8.17]   73.53
+#   scan_x polarized 0 F64    20.8  2.14    19.1  2.34 [2.33]    5.46
+#   scan_x polarized 1 F64    42.5  1.55    34.8  1.88 [1.88]    2.99   (two passes)
+#   scan_x polarized 2 F64   113.0  1.96    61.6  3.57 [3.53]   63.93
+#   scan_x polarized 0 F32     8.4  5.31     8.4  5.33 [5.30]   12.42
+#   scan_x polarized 1 F32    17.7  3.74    16.2  4.04 [4.03]    6.42
+#   scan_x polarized 2 F32    45.1  4.89    27.3  8.06 [8.05]  144.17
+#   scan_c restricted 0 F64   35.3  1.67    22.0  2.68 [2.66]    3.90
+#   scan_c restricted 1 F64   51.6  1.40    27.9  2.60 [2.59]    3.19
+#   scan_c restricted 2 F64   64.6  2.81    43.3  4.10 [3.96]   31.04
+#   scan_c restricted 0 F32   13.4  4.42     7.4  8.01 [7.86]   11.63
+#   scan_c restricted 1 F32   18.5  3.92    11.0  6.57 [6.55]    8.09
+#   scan_c restricted 2 F32   27.1  6.70    16.9 10.77 [10.64]  81.12
+#   scan_c polarized 0 F64    41.1  1.97    29.9  2.71 [2.70]    5.58
+#   scan_c polarized 1 F64    58.7  1.71    50.5  2.00 [1.99]    3.42
+#   scan_c polarized 2 F64   113.4  3.38   106.4  3.58 [3.53]   57.32
+#   scan_c polarized 0 F32    14.1  5.72    11.7  6.90 [6.87]   14.17
+#   scan_c polarized 1 F32    23.1  4.34    20.6  4.87 [4.75]    8.33
+#   scan_c polarized 2 F32    50.7  7.50    44.7  8.50 [8.37]  136.75
+#
+# Every `:fast` cell is at least 1.88 against Libxc and 2.99 against rustxc. Two passes for
+# polarized scan_x at order 1 in Float64: 1.74 [1.73] in one pass, 1.88 in two; a pass per channel
+# blocked by 512 points measured 1–3% slower than unblocked. tpss_x polarized (Float64) in the same
+# comparison: one pass 3.23, 1.94, 2.41 at orders 0, 1, 2; two passes 2.91, 1.90, 2.79.
 
 
 using PureXC, PureTaylor, Printf
@@ -159,295 +185,846 @@ using PureXC, PureTaylor, Printf
 const PX = PureXC
 isdefined(Main, :grid_points) || include(joinpath(@__DIR__, "..", "libxc", "grid.jl"))
 
-# ---------------------------------------------------------------------------------------------
-# The two functionals, written from `specs/mgga/mgga_x_scan.md` and `mgga_c_scan.md` with the
-# switching helper below, generic in the number type (Float64, Float32, BigFloat; plain or Taylor).
-# ---------------------------------------------------------------------------------------------
+# The functionals, kernels and point loops, under PureXC's StrictMode policy: (:typestable,
+# :noboxing) on every method and :noalloc on names ending in !, declared as the module's last
+# statements, with no exemption. StrictModeTest's `test_signatures` judges each timed signature.
+module SCANKernels
 
-# The cutoff X of the switching function and of the tails, per value type.
-cutoff_x(::Type{Float32}) = 85.0f0
-cutoff_x(::Type{T}) where {T} = T(200)
+    using PureXC, PureTaylor
+    using PureTaylor: compose
+    const StrictMode = Base.require(Base.PkgId(Base.UUID("0e98b4f4-d0e6-42ac-af0a-707c24852f32"), "StrictMode"))
+    const PX = PureXC
 
-vtype(x) = typeof(value(x))
-const BIG = 512
+    export BIG, KC, KC32, KC64, KX, KX32, KX64, PMerge, PW, PW32, PW64, bigc, cbrt_c_y, cbrt_pair, cell_outputs, chx, chx_fast, cseeds, cutoff_x, derivs, driver_seeds, field_indices, fields, kc, kernel, kx, loop_p!, loop_px2!, loop_px2b!, loop_r!, merge_c, merge_x, om14, order_of, pc, pc_fast, powser, pw92_G, pwmod, px, px_fast, raise, rc, rc_fast, relerr, rseeds, run_cell!, rx, rx_fast, scan_c_constants, scan_c_eps, scan_c_piece, scan_c_piece_fast, scan_c_piece_inputs, scan_c_piece_values, scan_c_polarized, scan_c_restricted, scan_c_restricted_fast, scan_fx, scan_gx, scan_inputs, scan_switch, scan_x_channel, scan_x_channel_fast, scan_x_constants, scan_x_polarized, scan_x_raw, scan_x_raw_fast, scan_x_restricted, scan_x_restricted_fast, seed_vars, store_channel!, store_fields!, store_rr!, switch_no_cut, switch_q0, switch_two_branch, through, vtype, with_value
 
-# Constants: each rational or derived one in BigFloat, rounded once to T.
-bigc(s) = parse(BigFloat, s)
-function scan_x_constants(::Type{T}) where {T}
-    return setprecision(BigFloat, BIG) do
-        μ = big(10) / 81
-        k1 = bigc("0.065")
-        b2 = sqrt(big(5913) / 405000)
-        b1 = (big(511) / 13500) / (2b2)
-        b4 = μ^2 / k1 - big(1606) / 18225 - b1^2
-        c = (;
-            c1 = bigc("0.667"), c2 = bigc("0.8"), d = bigc("1.24"), k1, h0 = bigc("1.174"), a1 = bigc("4.9479"),
-            μ, b1, b2, b3 = bigc("0.5"), b4,
-            cx = 3 / big(4) * cbrt(3 / big(π)), cp = 4 * cbrt(3 * big(π)^2)^2, ct = 3 * cbrt(3 * big(π)^2)^2 / 10,
-        )
-        map(T, c)
+
+    # ---------------------------------------------------------------------------------------------
+    # The two functionals, written from `specs/mgga/mgga_x_scan.md` and `mgga_c_scan.md` with the
+    # switching helper below, generic in the number type (Float64, Float32, BigFloat; plain or Taylor).
+    # ---------------------------------------------------------------------------------------------
+
+    # The cutoff X of the switching function and of the tails, per value type.
+    cutoff_x(::Type{Float32}) = 85.0f0
+    cutoff_x(::Type{T}) where {T} = T(200)
+
+    vtype(x) = typeof(value(x))
+    const BIG = 512
+
+    # Constants: each rational or derived one in BigFloat, rounded once to T.
+    bigc(s) = parse(BigFloat, s)
+    function scan_x_constants(::Type{T}) where {T}
+        return setprecision(BigFloat, BIG) do
+            μ = big(10) / 81
+            k1 = bigc("0.065")
+            b2 = sqrt(big(5913) / 405000)
+            b1 = (big(511) / 13500) / (2b2)
+            b4 = μ^2 / k1 - big(1606) / 18225 - b1^2
+            c = (;
+                c1 = bigc("0.667"), c2 = bigc("0.8"), d = bigc("1.24"), k1, h0 = bigc("1.174"), a1 = bigc("4.9479"),
+                μ, b1, b2, b3 = bigc("0.5"), b4,
+                cx = 3 / big(4) * cbrt(3 / big(π)), cp = 4 * cbrt(3 * big(π)^2)^2, ct = 3 * cbrt(3 * big(π)^2)^2 / 10,
+            )
+            map(T, c)
+        end
     end
-end
-function scan_c_constants(::Type{T}) where {T}
-    return setprecision(BigFloat, BIG) do
-        c = (;
-            c1 = bigc("0.64"), c2 = bigc("1.5"), d = bigc("0.7"), b1c = bigc("0.0285764"), b2c = bigc("0.0889"),
-            b3c = bigc("0.125541"), β0 = bigc("0.06672455060314922"), βa = bigc("0.1"), βb = bigc("0.1778"),
-            γ = (1 - log(big(2))) / big(π)^2, χ = bigc("0.12802585262625815"), G = bigc("2.363"),
-            cp = 4 * cbrt(3 * big(π)^2)^2, ct6 = 3 * cbrt(6 * big(π)^2)^2 / 10,
-            t2c = cbrt(3 * big(π)^2 / 16)^2, rsc = cbrt(3 / (4 * big(π))),
-        )
-        map(T, c)
+    function scan_c_constants(::Type{T}) where {T}
+        return setprecision(BigFloat, BIG) do
+            c = (;
+                c1 = bigc("0.64"), c2 = bigc("1.5"), d = bigc("0.7"), b1c = bigc("0.0285764"), b2c = bigc("0.0889"),
+                b3c = bigc("0.125541"), β0 = bigc("0.06672455060314922"), βa = bigc("0.1"), βb = bigc("0.1778"),
+                γ = (1 - log(big(2))) / big(π)^2, χ = bigc("0.12802585262625815"), G = bigc("2.363"),
+                cp = 4 * cbrt(3 * big(π)^2)^2, ct6 = 3 * cbrt(6 * big(π)^2)^2 / 10,
+                t2c = cbrt(3 * big(π)^2 / 16)^2, rsc = cbrt(3 / (4 * big(π))),
+            )
+            map(T, c)
+        end
     end
+
+    const KX = Dict{DataType, Any}()
+    const KC = Dict{DataType, Any}()
+    kx(::Type{T}) where {T} = get!(() -> scan_x_constants(T), KX, T)
+    const KX64, KX32, KC64, KC32 = scan_x_constants(Float64), scan_x_constants(Float32), scan_c_constants(Float64), scan_c_constants(Float32)
+    kx(::Type{Float64}) = KX64
+    kx(::Type{Float32}) = KX32
+    kc(::Type{Float64}) = KC64
+    kc(::Type{Float32}) = KC32
+    const PW = Dict{DataType, Any}()
+    const PW64, PW32 = PX.lda_c_pw_mod(Float64), PX.lda_c_pw_mod(Float32)
+    pwmod(::Type{T}) where {T} = get!(() -> PX.lda_c_pw_mod(T), PW, T)
+    pwmod(::Type{Float64}) = PW64
+    pwmod(::Type{Float32}) = PW32
+    kc(::Type{T}) where {T} = get!(() -> scan_c_constants(T), KC, T)
+
+    # (α < 1, q₀): the branch and the value of q, c₁α/(1 − α) or c₂/(α − 1); q₀ is Inf at α = 1.
+    @inline function switch_q0(a0, c1, c2)
+        left = a0 < 1
+        return left, ifelse(left, c1 * a0 / (1 - a0), c2 / (a0 - 1))
+    end
+
+    # The switch: cut = !(q₀ ≤ X) on the value (true at α = 1 and for NaN), one series division by a
+    # denominator replaced by 1 where cut, one exponential of −ifelse(cut, 0, q), f = ifelse(cut, 0, s·e)
+    # with s = 1 (α < 1) or −d (α > 1). `rec` receives the value passed to the exponential.
+    @inline function scan_switch(α, c1, c2, d, X; rec = nothing)
+        a0 = value(α)
+        left, q0 = switch_q0(a0, c1, c2)
+        cut = !(q0 <= X)
+        o = one(α)
+        num = ifelse(left, c1 * α, c2 + zero(α))
+        den = ifelse(cut, o, ifelse(left, o - α, α - o))
+        q = num / den
+        arg = -ifelse(cut, zero(q), q)
+        isnothing(rec) || rec(value(arg))
+        e = fast_exp(arg)
+        s = ifelse(left, one(a0), -d)
+        return ifelse(cut, zero(e), s * e)
+    end
+
+    # Alternative A: both branch series evaluated, then selected; `rec` receives both exponential
+    # arguments. Returns the selected f and the two branches.
+    @inline function switch_two_branch(α, c1, c2, d, X; rec = nothing)
+        a0 = value(α)
+        o = one(α)
+        qL = c1 * α / (o - α)
+        qR = c2 / (α - o)
+        isnothing(rec) || (rec(-value(qL)); rec(-value(qR)))
+        fL = fast_exp(-qL)
+        fR = -d * fast_exp(-qR)
+        left, q0 = switch_q0(a0, c1, c2)
+        return ifelse(!(q0 <= X), zero(fL), ifelse(left, fL, fR)), (fL, fR)
+    end
+
+    # Alternative B: `scan_switch` without the value-level cut of the denominator and the argument.
+    # Returns the selected f and the unselected exponential.
+    @inline function switch_no_cut(α, c1, c2, d, X; rec = nothing)
+        a0 = value(α)
+        left, q0 = switch_q0(a0, c1, c2)
+        o = one(α)
+        num = ifelse(left, c1 * α, c2 + zero(α))
+        den = ifelse(left, o - α, α - o)
+        q = num / den
+        isnothing(rec) || rec(-value(q))
+        e = fast_exp(-q)
+        s = ifelse(left, one(a0), -d)
+        return ifelse(!(q0 <= X), zero(e), s * e), e
+    end
+
+    # g_x of rule 7 in the −expm1 form, cut where a₁p^(−1/4) > X (p replaced by 1 there); `rule =
+    # false` evaluates it without the cut.
+    @inline function scan_gx(p, a1, X; rule = true)
+        o = one(p)
+        z0 = a1 / fast_sqrt(fast_sqrt(value(p)))
+        cut = rule & !(z0 <= X)
+        pg = ifelse(cut, o, p)
+        g = -fast_expm1(-(a1 * inv(fast_sqrt(fast_sqrt(pg)))))
+        return ifelse(cut, o, g)
+    end
+
+    # F_x(p, α) of (E2)–(E5) with rules 6–9.
+    @inline function scan_fx(p, α, ::Type{T}; X = cutoff_x(T), rule7 = true) where {T}
+        c = kx(T)
+        o = one(p + α)
+        # rule 8: the b₄ term b₄p²·exp(−|b₄|p/μ)
+        u = abs(c.b4) * p / c.μ
+        cut4 = !(value(u) <= X)
+        # The cut as a factor 0 or 1 (no select): a select of a constant argument lets LLVM thread the
+        # loop into two paths, which keeps it scalar.
+        m4 = convert(T, !cut4)
+        t4 = (((c.b4 * p) * p) * fast_exp(-(u * m4))) * m4
+        # rule 9: the b₃ term b₂(1 − α)·exp(−b₃(1 − α)²)
+        v = o - α
+        w = (c.b3 * v) * v
+        cut3 = !(value(w) <= X)
+        t3 = ifelse(cut3, zero(o), (c.b2 * v) * fast_exp(-ifelse(cut3, zero(w), w)))
+        b = c.b1 * p + t3
+        y = (c.μ * p + t4) + b * b
+        h1 = o + c.k1 * y / (c.k1 + y)
+        f = scan_switch(α, c.c1, c.c2, c.d, X)
+        gx = scan_gx(p + zero(o), c.a1, X; rule = rule7)
+        return (h1 + f * (c.h0 - h1)) * gx
+    end
+
+    raise(x::Real, f) = max(x, convert(typeof(x), f))
+    raise(x::Taylor, f) = PX._raise(x, f)
+    with_value(x::Real, v) = convert(typeof(x), v)
+    with_value(x::Taylor, v) = PX._with_value(x, v)
+
+    # Rules 3–5 on one channel (or the restricted input): σ raised to σ_thr², τ to τ_thr, then σ
+    # lowered to 8nτ (value only, so the derivatives are partials at the modified inputs).
+    @inline function scan_inputs(n, σ, τ, ::Type{T}) where {T}
+        sfl = T == Float32 ? floatmin(Float32) : T(1.0000000000000027e-20)^2
+        σ = raise(σ, sfl)
+        τ = raise(τ, T(1.0e-20))
+        cap = 8 * value(n) * value(τ)
+        σ = ifelse(value(σ) > cap, with_value(σ, cap), σ)
+        return σ, τ
+    end
+
+    # e(n, σ, τ) of (E1) after the rules.
+    @inline function scan_x_raw(n, σ, τ, ::Type{T}; kw...) where {T}
+        c = kx(T)
+        n13 = fast_cbrt(n)
+        n43 = n * n13
+        p = σ / ((c.cp * n43) * n43)
+        α = (τ - σ / (8n)) / (((c.ct * n) * n13) * n13)
+        return (-c.cx * n43) * scan_fx(p, α, T; kw...)
+    end
+
+    # Restricted scan_x (rule 2: zero for n ≤ 2 n_thr; the density is raised there only to keep the
+    # discarded evaluation finite).
+    @inline function scan_x_restricted(n, σ, τ; T = vtype(n), kw...)
+        cut = value(n) <= 2 * T(1.0e-15)
+        nr = raise(n, 2 * T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        e = scan_x_raw(nr, σ, τ, T; kw...)
+        return ifelse(cut, zero(e), e)
+    end
+
+    # One polarized channel: ½ e(2n_σ, 4σ_σσ, 2τ_σ), zero at n_σ ≤ n_thr.
+    @inline function scan_x_channel(n, σ, τ; T = vtype(n), kw...)
+        cut = value(n) <= T(1.0e-15)
+        nr = raise(n, T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        e = scan_x_raw(2nr, 4σ, 2τ, T; kw...) / 2
+        return ifelse(cut, zero(e), e)
+    end
+
+    # scan_c: ε_c of (E1)–(E4) on the raised channels a, b (rules 2 and 7), σ_tot after rules 3–6 and
+    # 8, τ_tot = τα + τβ. Restricted: a = b = n/2.
+    @inline function scan_c_eps(a, b, σt, τt, ::Type{T}; X = cutoff_x(T), εζ = T == Float32 ? eps(Float32) : T(2.220446049250313e-16)) where {T}
+        εζ = T(εζ)
+        c = kc(T)
+        pw = pwmod(T)
+        n = a + b
+        ζ, up, um = PX._zeta_parts(a, b)
+        up0, um0 = value(up), value(um)
+        rs = c.rsc * PX.fast_invcbrt(n)
+        εL = PX._pw92_eps(pw, rs, ζ, up0, um0, εζ)
+        p, m = PX._zeta_factors(ζ, up0, um0)
+        pr, mr = raise(p, εζ), raise(m, εζ)
+        cp, cm = fast_cbrt(pr), fast_cbrt(mr)
+        e13 = cbrt(εζ)
+        p23 = ifelse(up0 < εζ, zero(cp) + e13 * e13, cp * cp)
+        m23 = ifelse(um0 < εζ, zero(cm) + e13 * e13, cm * cm)
+        p43 = ifelse(up0 < εζ, zero(cp) + εζ * e13, pr * cp)
+        m43 = ifelse(um0 < εζ, zero(cm) + εζ * e13, mr * cm)
+        φ = (p23 + m23) / 2
+        dx = (p43 + m43) / 2
+        pmr = ifelse(up0 < εζ, zero(p) + εζ, p) * ifelse(um0 < εζ, zero(m) + εζ, m)
+        ζ2 = ζ * ζ
+        ζ4 = ζ2 * ζ2
+        omz12 = (pmr * (1 + ζ2)) * ((1 + ζ4) + ζ4 * ζ4)
+        ca, cb = fast_cbrt(a), fast_cbrt(b)
+        tud = c.ct6 * ((a * ca) * ca + (b * cb) * cb)
+        nc = fast_cbrt(n)
+        n43 = n * nc
+        s2 = σt / ((c.cp * n43) * n43)
+        t2 = (c.t2c * s2) / ((φ * φ) * rs)
+        α = (τt - σt / (8n)) / tud
+        φ3 = (φ * φ) * φ
+        β = (c.β0 * (1 + c.βa * rs)) / (1 + c.βb * rs)
+        w1 = fast_expm1(-εL / (c.γ * φ3))
+        A = β / (c.γ * w1)
+        omg = -fast_expm1(-fast_log1p(4A * t2) / 4)
+        ε1 = εL + (c.γ * φ3) * fast_log1p(w1 * omg)
+        εL0 = -c.b1c / ((1 + c.b2c * fast_sqrt(rs)) + c.b3c * rs)
+        w0 = fast_expm1(-εL0 / c.b1c)
+        omgi = -fast_expm1(-fast_log1p((4 * c.χ) * s2) / 4)
+        ε0 = ((εL0 + c.b1c * fast_log1p(w0 * omgi)) * (1 - c.G * (dx - 1))) * omz12
+        fc = scan_switch(α, c.c1, c.c2, c.d, X)
+        return ε1 + fc * (ε0 - ε1)
+    end
+
+    # Restricted scan_c (rule 1, strict).
+    @inline function scan_c_restricted(n, σ, τ; T = vtype(n), kw...)
+        cut = value(n) < T(1.0e-15)
+        nr = raise(n, T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        h = nr / 2
+        e = nr * scan_c_eps(h, h, σ, τ, T; kw...)
+        return ifelse(cut, zero(e), e)
+    end
+
+    # The 4-variable piece of polarized scan_c, at the values of `scan_c_piece_values`.
+    @inline scan_c_piece(a, b, σt, τt; T = vtype(a), kw...) = (a + b) * scan_c_eps(a, b, σt, τt, T; kw...)
+
+    # Polarized scan_c rules 1–6 and 8 at value level: (cut, raised n_α, raised n_β, σ_tot, τ_tot).
+    @inline function scan_c_piece_values(ρ, σ, τ, ::Type{T}) where {T}
+        nthr = T(1.0e-15)
+        cut = ρ[1] + ρ[2] < nthr
+        a, b = max(ρ[1], nthr), max(ρ[2], nthr)
+        sfl = T == Float32 ? floatmin(Float32) : T(1.0000000000000027e-20)^2
+        ta, tb = max(τ[1], T(1.0e-20)), max(τ[2], T(1.0e-20))
+        saa, sbb = max(σ[1], sfl), max(σ[3], sfl)
+        caa, cbb = min(saa, 8a * ta), min(sbb, 8b * tb)
+        sab = σ[2] * ifelse(caa == saa, one(T), fast_sqrt(caa / saa)) * ifelse(cbb == sbb, one(T), fast_sqrt(cbb / sbb))
+        return cut, a, b, max(caa + 2sab + cbb, sfl), ta + tb
+    end
+    function scan_c_piece_inputs(ρ, σ, τ, ::Type{T}) where {T}
+        cut, v... = scan_c_piece_values(ρ, σ, τ, T)
+        return cut ? nothing : v
+    end
+
+    # ---------------------------------------------------------------------------------------------
+    # Evaluation helpers
+    # ---------------------------------------------------------------------------------------------
+
+    @generated seed_vars(::Val{K}, x::NTuple{N, Any}, s::NTuple{N, Any}) where {K, N} =
+        Expr(:tuple, (:(variable(Val($N), Val($K), Val($i), x[$i], s[$i])) for i in 1:N)...)
+
+    # The derivatives of orders 0 to K of `f` at x with seed scales s, in the order of the variables.
+    derivs(f, ::Val{K}, x, s; kw...) where {K} = derivatives(f(seed_vars(Val(K), x, s)...; kw...), map(inv, s))
+
+    relerr(a, b) = iszero(b) ? (iszero(a) ? 0.0 : Inf) : Float64(abs((a - b) / b))
+
+    # Polarized scan_x and scan_c over the seven inputs (ρα, ρβ, σαα, σαβ, σββ, τα, τβ).
+    scan_x_polarized(ra, rb, saa, sab, sbb, ta, tb; T = vtype(ra), kw...) =
+        scan_x_channel(ra, saa, ta; T, kw...) + scan_x_channel(rb, sbb, tb; T, kw...) + 0 * sab
+    function scan_c_polarized(ra, rb, saa, sab, sbb, ta, tb; T = vtype(ra), kw...)
+        v = scan_c_piece_inputs(value.((ra, rb)), value.((saa, sab, sbb)), value.((ta, tb)), T)
+        isnothing(v) && return zero(ra + rb + saa + sab + sbb + ta + tb)
+        a, b, st, tt = v
+        σt = PX._with_value(saa + 2sab + sbb, st)
+        τt = PX._with_value(ta + tb, tt)
+        return scan_c_piece(PX._with_value(ra, a), PX._with_value(rb, b), σt, τt; T, kw...)
+    end
+    # The driver's seed scales: a density at itself (at least n_thr), a σ at max(|σ|, 4(3π²)^(2/3)n^(8/3))
+    # with n the total density, τ at max(|τ_tot|, τ_unif(n)) (polarized: τα and τβ share it).
+    function driver_seeds(x::NTuple{3, T}) where {T}
+        m = floatmin(T)
+        return (max(x[1], T(1.0e-15), m), max(abs(x[2]), PX._sigma_size(x[1]), m), max(x[3], PX._tau_size(x[1]), m))
+    end
+    function driver_seeds(x::NTuple{7, T}) where {T}
+        m = floatmin(T)
+        n = x[1] + x[2]
+        t = max(x[6] + x[7], PX._tau_size(n), m)
+        sg(v) = max(abs(v), PX._sigma_size(n), m)
+        return (max(x[1], T(1.0e-15), m), max(x[2], T(1.0e-15), m), sg(x[3]), sg(x[4]), sg(x[5]), t, t)
+    end
+
+    # ---------------------------------------------------------------------------------------------
+    # Step 6: plain kernels for the profile. Dense loops over points with no input validation, in the
+    # forms: scan_x per channel in (n_σ, σ_σσ, τ_σ), merged into the seven-input layout;
+    # scan_c restricted in (n, σ, τ) and polarized as the piece in (n_α, n_β, σ_tot, τ_tot), merged
+    # by exact replication. Outputs are one matrix per Libxc field.
+    # ---------------------------------------------------------------------------------------------
+
+
+    # Restricted seeds: density at itself, σ at 4(3π²)^(2/3)n^(8/3), τ at max(τ, τ_unif(n)).
+    @inline function rseeds(n::T, σ::T, τ::T) where {T}
+        m = floatmin(T)
+        nr = max(n, T(1.0e-15))
+        return (max(n, nr, m), max(σ, PX._sigma_size(nr), m), max(τ, PX._tau_size(nr), m))
+    end
+    # Channel seeds (exchange): σ_σσ at 4(6π²)^(2/3)n_σ^(8/3), τ_σ at max(τ_σ, τ_unif,σ).
+    @inline function cseeds(n::T, σ::T, τ::T) where {T}
+        m = floatmin(T)
+        nr = max(n, T(1.0e-15))
+        return (max(n, nr, m), max(σ, PX._sigma_size(2nr) / 4, m), max(τ, PX._tau_size(2nr) / 2, m))
+    end
+
+    @inline rx(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_x_restricted(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+    @inline rc(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_c_restricted(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+    @inline chx(::Val{K}, n, σ, τ) where {K} = (s = cseeds(n, σ, τ); derivatives(scan_x_channel(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+
+    # The 7-input layout from two channel derivative tuples (variables 1, 3, 6 and 2, 5, 7).
+    @generated function merge_x(::Val{K}, a::NTuple{L, T}, b::NTuple{L, T}) where {K, L, T}
+        i3 = PureTaylor.multi_indices(Val(3), Val(K))
+        pos = Dict(α => j for (j, α) in enumerate(i3))
+        terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
+            if iszero(sum(α))
+                :(a[1] + b[1])
+            elseif all(iszero, (α[2], α[4], α[5], α[7]))
+                :(a[$(pos[(α[1], α[3], α[6])])])
+            elseif all(iszero, (α[1], α[3], α[4], α[6]))
+                :(b[$(pos[(α[2], α[5], α[7])])])
+            else
+                :(zero(T))
+            end
+        end
+        return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    end
+
+    # The 7-input layout of the 4-variable piece (n_α, n_β, σ_tot, τ_tot): ∂σαβ contributes 2.
+    @generated function merge_c(::Val{K}, d::NTuple{L, T}) where {K, L, T}
+        i4 = PureTaylor.multi_indices(Val(4), Val(K))
+        pos = Dict(α => j for (j, α) in enumerate(i4))
+        terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
+            j = pos[(α[1], α[2], α[3] + α[4] + α[5], α[6] + α[7])]
+            iszero(α[4]) ? :(d[$j]) : :($(T(2)^α[4]) * d[$j])
+        end
+        return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    end
+
+    @inline px(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K} = merge_x(Val(K), chx(Val(K), ra, saa, ta), chx(Val(K), rb, sbb, tb))
+
+    @inline function pc(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K}
+        T = typeof(ra)
+        cut, a, b, st, tt = scan_c_piece_values((ra, rb), (saa, sab, sbb), (ta, tb), T)
+        m = floatmin(T)
+        n = a + b
+        s = (a, b, max(st, PX._sigma_size(n), m), max(tt, PX._tau_size(n), m))
+        e = scan_c_piece(seed_vars(Val(K), (a, b, st, tt), s)...)
+        d = derivatives(e, map(inv, s))
+        return merge_c(Val(K), map(v -> ifelse(cut, zero(v), v), d))
+    end
+
+    # The derivative tuple `d` (multi-index order of N variables, orders 0 to K) as the tuple of output
+    # fields in Libxc's layout: restricted (N = 3) each entry its own field; polarized (N = 7, groups
+    # ρ = 1:2, σ = 3:5, τ = 6:7) the field of each split over (ρ, σ, τ), in Libxc's component order.
+    @generated function fields(::Val{N}, ::Val{K}, d::NTuple{L, T}) where {N, K, L, T}
+        idx = PureTaylor.multi_indices(Val(N), Val(K))
+        pos = Dict(α => j for (j, α) in enumerate(idx))
+        groups = N == 3 ? ((1,), (2,), (3,)) : ((1, 2), (3, 4, 5), (6, 7))
+        e(vs...) = ntuple(k -> count(==(k), vs), Val(N))
+        fs = Expr[]
+        push!(fs, :((d[1],)))
+        K >= 1 && for g in groups
+            push!(fs, Expr(:tuple, (:(d[$(pos[e(i)])]) for i in g)...))
+        end
+        if K >= 2
+            for a in 1:3, b in a:3
+                ga, gb = groups[a], groups[b]
+                prs = a == b ? [(ga[i], ga[j]) for i in eachindex(ga) for j in i:length(ga)] : [(x, y) for x in ga for y in gb]
+                push!(fs, Expr(:tuple, (:(d[$(pos[e(x, y)])]) for (x, y) in prs)...))
+            end
+        end
+        return Expr(:block, Expr(:meta, :inline), Expr(:tuple, fs...))
+    end
+
+    @inline store_fields!(::Tuple{}, ::Tuple{}, j) = nothing
+    @inline function store_fields!(ps::Tuple, f::Tuple, j)
+        fk = first(f)
+        p = first(ps)
+        for i in 1:length(fk)
+            unsafe_store!(p, @inbounds(fk[i]), length(fk) * (j - 1) + i)
+        end
+        return store_fields!(Base.tail(ps), Base.tail(f), j)
+    end
+
+    # Output matrices of one cell, one per field.
+    function cell_outputs(::Type{T}, spin, K, npoints) where {T}
+        N = spin === :restricted ? 3 : 7
+        rows = map(length, fields(Val(N), Val(K), ntuple(_ -> zero(T), binomial(N + K, K))))
+        return Tuple(Matrix{T}(undef, r, npoints) for r in rows)
+    end
+
+    # Dense loops through raw pointers under `@simd ivdep`, as PureXC's `_point_loop_dense!` (no checks
+    # inside; the arrays are freshly allocated, disjoint and sized for the points).
+    @noinline function loop_r!(out::Tuple, g::F, ::Val{K}, n::Vector{T}, σ::Vector{T}, τ::Vector{T}) where {T, F, K}
+        ps, pn, pσ, pτ = map(pointer, out), pointer(n), pointer(σ), pointer(τ)
+        GC.@preserve out n σ τ begin
+            @simd ivdep for j in 1:length(n)
+                d = g(Val(K), unsafe_load(pn, j), unsafe_load(pσ, j), unsafe_load(pτ, j))
+                store_fields!(ps, fields(Val(3), Val(K), d), j)
+            end
+        end
+        return out
+    end
+
+    # Round-robin stores (component t of every field before component t + 1 of any), as PureXC's
+    # `_store_round_robin_dense!`: field-by-field stores of the exchange merge's runs of constant zeros
+    # become a memset that keeps the loop scalar.
+    @generated function store_rr!(ps::Tuple, f::Tuple, j)
+        stores = Expr[]
+        V = f.parameters
+        for t in 1:maximum(fieldcount, V), i in eachindex(V)
+            c = fieldcount(V[i])
+            t <= c && push!(stores, :(unsafe_store!(ps[$i], f[$i][$t], $c * (j - 1) + $t)))
+        end
+        return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
+    end
+
+    @noinline function loop_p!(out::Tuple, g::F, ::Val{K}, ρ::Matrix{T}, σ::Matrix{T}, τ::Matrix{T}) where {T, F, K}
+        ps, pρ, pσ, pτ = map(pointer, out), pointer(ρ), pointer(σ), pointer(τ)
+        GC.@preserve out ρ σ τ begin
+            @simd ivdep for j in 1:size(ρ, 2)
+                d = g(
+                    Val(K), unsafe_load(pρ, 2j - 1), unsafe_load(pρ, 2j), unsafe_load(pσ, 3j - 2), unsafe_load(pσ, 3j - 1),
+                    unsafe_load(pσ, 3j), unsafe_load(pτ, 2j - 1), unsafe_load(pτ, 2j),
+                )
+                store_rr!(ps, fields(Val(7), Val(K), d), j)
+            end
+        end
+        return out
+    end
+
+    kernel(f, spin) = spin === :restricted ? (f === :x ? rx : rc) : (f === :x ? px : pc)
+    function run_cell!(out, f, spin, ::Val{K}, x) where {K}
+        g = kernel(f, spin)
+        return spin === :restricted ? loop_r!(out, g, Val(K), x...) : loop_p!(out, g, Val(K), x...)
+    end
+
+    # ---------------------------------------------------------------------------------------------
+    # Step 6, faster forms of the same functionals for the plain kernels (`kernel(f, spin, :fast)`).
+    # Each is algebraically the rule-applied functional above; `step6_check` compares them with it.
+    # ---------------------------------------------------------------------------------------------
+
+    # x^p of a series with value x₀ as one composition: the coefficients v·C(p, k), v = x₀^p, applied to
+    # (x − x₀)·ix with ix = 1/x₀ given, so that no division is formed. A scalar x gives v.
+    @inline function powser(x::Taylor{N, K}, p, v::R, ix::R) where {N, K, R}
+        d = ntuple(Val(K + 1)) do k
+            b = one(R)
+            for j in 0:(k - 2)
+                b *= (convert(R, p) - j) / (j + 1)
+            end
+            v * b
+        end
+        return compose(x, d, ix)
+    end
+    @inline powser(x::Real, p, v, ix) = v
+
+    # 1 − (1 + x)^(−1/4) for x ≥ 0 without cancellation: its value as x/((1 + x)(1 + q)(1 + q²)), q =
+    # (1 + x)^(−1/4) (from 1 − q⁴ = x/(1 + x)), and its series part that of −(1 + x)^(−1/4), one
+    # composition whose coefficients carry no difference.
+    @inline function om14(x::Taylor)
+        x0 = value(x)
+        u0 = 1 + x0
+        iu = inv(u0)
+        q = fast_sqrt(fast_sqrt(iu))
+        v = (x0 * iu) / ((1 + q) * (1 + q * q))
+        return with_value(-powser(1 + x, -one(x0) / 4, q, iu), v)
+    end
+    @inline function om14(x::Real)
+        iu = inv(1 + x)
+        q = fast_sqrt(fast_sqrt(iu))
+        return (x * iu) / ((1 + q) * (1 + q * q))
+    end
+
+    # The cube root and inverse cube root of a value: the pair from one inverse cube root.
+    @inline cbrt_pair(x::Base.IEEEFloat) = PureTaylor.fast_cbrt_pair(x)
+    @inline cbrt_pair(x::Real) = (c = cbrt(x); (c, inv(c)))
+
+    # e(n, σ, τ) of (E1) after the rules, with n^(4/3), n^(−8/3) and n^(−5/3) as compositions of n from
+    # one cube-root pair (no series division), p^(−1/4) as one composition whose value also decides rule
+    # 7, and α = τ·n^(−5/3)/c_t − (c_p/(8c_t))·p.
+    @inline function scan_x_raw_fast(n, σ, τ, ::Type{T}) where {T}
+        c = kx(T)
+        X = cutoff_x(T)
+        n0 = value(n)
+        # At order ≤ 1 the cube root from two steps of the inverse-root iteration (as lda_x) and y = 1/c by
+        # one division; at order 2 both from one cube-root pair. The powers of n are products of c and y.
+        cn, y = cbrt_c_y(n0, Val(order_of(n)))
+        y2 = y * y
+        ix = y2 * y
+        y4 = y2 * y2
+        v8, v5 = y4 * y4, y4 * y
+        # p's value from one division, w43 = n^(−4/3): F_x and the rule-7 test read it.
+        w43 = inv(n0 * cn)
+        p = with_value((σ * powser(n, T(-8) / 3, v8, ix)) * inv(c.cp), ((value(σ) * w43) * w43) * inv(c.cp))
+        # α's value by one scalar division, (τ − σ/(8n))/(c_t n·n^(2/3)), rounded fewer times than the
+        # products of the series: the switch amplifies its rounding by up to 6e4 near the band edges.
+        α = with_value((τ * powser(n, T(-5) / 3, v5, ix)) * inv(c.ct) - p * (c.cp / (8 * c.ct)), (value(τ) - value(σ) / (8 * n0)) / ((c.ct * n0) * (cn * cn)))
+        o = one(p + α)
+        # The functions of p alone (g_x and μp + the b₄ term) and of α alone (the b₃ term and f) are
+        # univariate series composed once into the variables of p and α (`through`).
+        gx = through(p) do u
+            @inline
+            # rule 7 on the value of a₁p^(−1/4); where it cuts, p is replaced by 1
+            ip = inv(value(u))
+            q0 = fast_sqrt(fast_sqrt(ip))
+            cut7 = !(c.a1 * q0 <= X)
+            ug = ifelse(cut7, one(u), u)
+            g = -fast_expm1(-(c.a1 * powser(ug, T(-1) / 4, ifelse(cut7, one(T), q0), ifelse(cut7, one(T), ip))))
+            ifelse(cut7, one(u), g)
+        end
+        ap = through(p) do u
+            @inline
+            # rule 8 as a factor 0 or 1 (a select of a constant argument lets LLVM split the loop in two)
+            uu = (abs(c.b4) / c.μ) * u
+            m4 = convert(T, value(uu) <= X)
+            c.μ * u + (((c.b4 * u) * u) * fast_exp(-(uu * m4))) * m4
+        end
+        t3 = through(α) do a
+            @inline
+            v = one(a) - a
+            w = (c.b3 * v) * v
+            cut3 = !(value(w) <= X)
+            ifelse(cut3, zero(a), (c.b2 * v) * fast_exp(-ifelse(cut3, zero(w), w)))
+        end
+        f = through(@inline(a -> scan_switch(a, c.c1, c.c2, c.d, X)), α)
+        b = c.b1 * p + t3
+        yy = ap + b * b
+        h1 = o + c.k1 * yy / (c.k1 + yy)
+        F = (h1 + f * (c.h0 - h1)) * gx
+        return (-c.cx * powser(n, T(4) / 3, n0 * cn, ix)) * F
+    end
+
+    @inline function scan_x_restricted_fast(n, σ, τ; T = vtype(n))
+        cut = value(n) <= 2 * T(1.0e-15)
+        nr = raise(n, 2 * T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        e = scan_x_raw_fast(nr, σ, τ, T)
+        return ifelse(cut, zero(e), e)
+    end
+
+    @inline function scan_x_channel_fast(n, σ, τ; T = vtype(n))
+        cut = value(n) <= T(1.0e-15)
+        nr = raise(n, T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        e = scan_x_raw_fast(2nr, 4σ, 2τ, T) / 2
+        return ifelse(cut, zero(e), e)
+    end
+
+    # g(x) for a series x: g evaluated on a univariate series in the increment of x and composed once,
+    # so that each operation of g costs a univariate series.
+    @inline function through(g::F, x::Taylor{N, K, M, T}) where {F, N, K, M, T}
+        u = variable(Val(1), Val(K), Val(1), value(x), one(T))
+        return compose(x, g(u).c, one(T))
+    end
+    @inline through(g::F, x::Real) where {F} = g(x)
+
+    # PW92's fitting function G of `lda/lda_c_pw.md` (E1) in the log1p form, with r = √r_s given.
+    @inline pw92_G(rs, r, (A, α₁, β₁, β₂, β₃, β₄)) = (-2A * (1 + α₁ * rs)) * fast_log1p(inv((2A) * (r * (β₁ + r * (β₂ + r * (β₃ + r * β₄))))))
+
+    # Restricted scan_c at ζ = 0: φ = d_x = d_s = G_c = 1 and f(ζ) = 0, so ε_c^LSDA1 is the paramagnetic
+    # fit alone and every factor of ζ drops; r_s, √r_s, n^(−8/3), n^(−5/3) and 1/r_s are compositions of
+    # n from one cube-root pair, and √r_s is shared by PW92 and ε_c^LDA0.
+    @inline function scan_c_restricted_fast(n, σ, τ; T = vtype(n))
+        c = kc(T)
+        pw = pwmod(T)
+        X = cutoff_x(T)
+        cut = value(n) < T(1.0e-15)
+        nr = raise(n, T(1.0e-15))
+        σ, τ = scan_inputs(nr, σ, τ, T)
+        n0 = value(nr)
+        cn, y = cbrt_pair(n0)
+        y2 = y * y
+        y4 = y2 * y2
+        ix = inv(n0)
+        # n^(−8/3) and n^(−5/3) by one scalar division each: the switch amplifies their rounding in vtau.
+        i43 = inv(n0 * cn)
+        v8, v5 = i43 * i43, inv(n0 * (cn * cn))
+        rs = c.rsc * powser(nr, T(-1) / 3, y, ix)
+        sy = fast_sqrt(y)
+        r = fast_sqrt(c.rsc) * powser(nr, T(-1) / 6, sy, ix)
+        εL = pw92_G(rs, r, pw.params[1])
+        ct = kx(T).ct
+        s2 = (σ * powser(nr, T(-8) / 3, v8, ix)) * inv(c.cp)
+        t2 = ((c.t2c / c.rsc) * s2) * powser(nr, T(1) / 3, cn, ix)
+        α = with_value((τ * powser(nr, T(-5) / 3, v5, ix)) * inv(ct) - s2 * (c.cp / (8 * ct)), (value(τ) - value(σ) * ix / 8) / ((ct * n0) * (cn * cn)))
+        w1 = fast_expm1(-εL * inv(c.γ))
+        A = (c.β0 * (1 + c.βa * rs)) / ((c.γ * w1) * (1 + c.βb * rs))
+        omg = om14((4 * A) * t2)
+        ε1 = εL + c.γ * fast_log1p(w1 * omg)
+        εL0 = -c.b1c / ((1 + c.b2c * r) + c.b3c * rs)
+        w0 = fast_expm1(-εL0 * inv(c.b1c))
+        omgi = om14((4 * c.χ) * s2)
+        ε0 = εL0 + c.b1c * fast_log1p(w0 * omgi)
+        fc = scan_switch(α, c.c1, c.c2, c.d, X)
+        e = nr * (ε1 + fc * (ε0 - ε1))
+        return ifelse(cut, zero(e), e)
+    end
+
+    # The polarized piece in (n_α, n_β, σ_tot, τ_tot) with three cube-root pairs (n_α, n_β, n): u± and
+    # their powers, r_s, √r_s, n^(−8/3), 1/n and 1/r_s are compositions; f(ζ) of PW92 is formed from the
+    # same (u±)^(4/3) as d_x (rule 7 replaces both alike); 1/φ is one inverse.
+    @inline function scan_c_piece_fast(a, b, σt, τt; T = vtype(a))
+        c = kc(T)
+        pw = pwmod(T)
+        X = cutoff_x(T)
+        εζ = T == Float32 ? eps(Float32) : T(2.220446049250313e-16)
+        n = a + b
+        a0, b0, n0 = value(a), value(b), value(n)
+        ca, ya = cbrt_pair(a0)
+        cb, yb = cbrt_pair(b0)
+        cn, y = cbrt_pair(n0)
+        ix = inv(n0)
+        a13 = powser(a, T(1) / 3, ca, (ya * ya) * ya)
+        b13 = powser(b, T(1) / 3, cb, (yb * yb) * yb)
+        n13i = powser(n, T(-1) / 3, y, ix)
+        ni = powser(n, -one(T), ix, ix)
+        # u± take the values 2n_σ/n of one scalar division each, as the spec form decides rule 7 on them;
+        # a value from the composed 1/n can fall on the other side of ε_ζ at a channel near ε_ζ·n/2.
+        up = with_value((2 * a) * ni, 2 * a0 / n0)
+        um = with_value((2 * b) * ni, 2 * b0 / n0)
+        up0, um0 = value(up), value(um)
+        ζ = ifelse(a0 >= b0, 1 - um, up - 1)
+        k2 = cbrt(T(2))
+        p13, m13 = (k2 * a13) * n13i, (k2 * b13) * n13i
+        e13 = cbrt(εζ)
+        p23 = ifelse(up0 < εζ, zero(p13) + e13 * e13, p13 * p13)
+        m23 = ifelse(um0 < εζ, zero(m13) + e13 * e13, m13 * m13)
+        p43 = ifelse(up0 < εζ, zero(p13) + εζ * e13, up * p13)
+        m43 = ifelse(um0 < εζ, zero(m13) + εζ * e13, um * m13)
+        φ = (p23 + m23) / 2
+        dx = (p43 + m43) / 2
+        ζ2 = ζ * ζ
+        ζ4 = ζ2 * ζ2
+        pmr = ifelse(up0 < εζ, zero(up) + εζ, up) * ifelse(um0 < εζ, zero(um) + εζ, um)
+        omz12 = (pmr * (1 + ζ2)) * ((1 + ζ4) + ζ4 * ζ4)
+        rs = c.rsc * n13i
+        r = fast_sqrt(rs)
+        g0, g1, g2 = pw92_G(rs, r, pw.params[1]), pw92_G(rs, r, pw.params[2]), pw92_G(rs, r, pw.params[3])
+        fz = (2dx - 2) * inv(2 * k2 - 2)
+        εL = g0 + ((-g2) * fz * inv(pw.fz20)) * ((um * up) * (1 + ζ2)) + ((g1 - g0) * fz) * ζ4
+        tud = c.ct6 * (a * (a13 * a13) + b * (b13 * b13))
+        s2 = (σt * powser(n, T(-8) / 3, (i43 = inv(n0 * cn); i43 * i43), ix)) * inv(c.cp)
+        iφ = inv(φ)
+        iφ2 = iφ * iφ
+        t2 = (((c.t2c / c.rsc) * s2) * powser(n, T(1) / 3, cn, ix)) * iφ2
+        α = (τt - (σt * ni) / 8) / tud
+        iφ3 = iφ2 * iφ
+        w1 = fast_expm1(-(εL * iφ3) * inv(c.γ))
+        A = (c.β0 * (1 + c.βa * rs)) / ((c.γ * w1) * (1 + c.βb * rs))
+        omg = om14((4 * A) * t2)
+        φ3 = (φ * φ) * φ
+        ε1 = εL + (c.γ * φ3) * fast_log1p(w1 * omg)
+        εL0 = -c.b1c / ((1 + c.b2c * r) + c.b3c * rs)
+        w0 = fast_expm1(-εL0 * inv(c.b1c))
+        omgi = om14((4 * c.χ) * s2)
+        ε0 = ((εL0 + c.b1c * fast_log1p(w0 * omgi)) * (1 - c.G * (dx - 1))) * omz12
+        fc = scan_switch(α, c.c1, c.c2, c.d, X)
+        return n * (ε1 + fc * (ε0 - ε1))
+    end
+
+    @inline rx_fast(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_x_restricted_fast(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+    @inline rc_fast(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_c_restricted_fast(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+    @inline chx_fast(::Val{K}, n, σ, τ) where {K} = (s = cseeds(n, σ, τ); derivatives(scan_x_channel_fast(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
+    @inline px_fast(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K} =
+        merge_x(Val(K), chx_fast(Val(K), ra, saa, ta), chx_fast(Val(K), rb, sbb, tb))
+    @inline function pc_fast(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K}
+        T = typeof(ra)
+        cut, a, b, st, tt = scan_c_piece_values((ra, rb), (saa, sab, sbb), (ta, tb), T)
+        m = floatmin(T)
+        n = a + b
+        s = (a, b, max(st, PX._sigma_size(n), m), max(tt, PX._tau_size(n), m))
+        d = derivatives(scan_c_piece_fast(seed_vars(Val(K), (a, b, st, tt), s)...), map(inv, s))
+        return merge_c(Val(K), map(v -> ifelse(cut, zero(v), v), d))
+    end
+
+    kernel(f, spin, form) = form === :spec ? kernel(f, spin) :
+        spin === :restricted ? (f === :x ? rx_fast : rc_fast) : (f === :x ? px_fast : pc_fast)
+
+    # The seven-input multi-index of every output component, field by field in Libxc's layout (the
+    # components of `fields(Val(7), Val(K), d)`).
+    function field_indices(K)
+        groups = ((1, 2), (3, 4, 5), (6, 7))
+        e(vs...) = ntuple(k -> count(==(k), vs), 7)
+        fs = Vector{Vector{NTuple{7, Int}}}()
+        push!(fs, [e()])
+        K >= 1 && for g in groups
+            push!(fs, [e(i) for i in g])
+        end
+        if K >= 2
+            for a in 1:3, b in a:3
+                ga, gb = groups[a], groups[b]
+                push!(fs, a == b ? [e(ga[i], ga[j]) for i in eachindex(ga) for j in i:length(ga)] : [e(x, y) for x in ga for y in gb])
+            end
+        end
+        return fs
+    end
+
+    # Stores channel `ch`'s derivatives `d` (over its n_σ, σ_σσ, τ_σ) into the seven-input outputs at
+    # point j, round robin: channel 1 writes its own components, the zero components (σ_αβ and the
+    # cross terms) and the energy; channel 2 writes its own components and adds its energy.
+    @generated function store_channel!(ps::Tuple, ::Val{ch}, ::Val{K}, d::NTuple{L, T}, j) where {ch, K, L, T}
+        fs = field_indices(K)
+        pos = Dict(α => q for (q, α) in enumerate(PureTaylor.multi_indices(Val(3), Val(K))))
+        own = ch == 1 ? (1, 3, 6) : (2, 5, 7)
+        other = ch == 1 ? (2, 4, 5, 7) : (1, 3, 4, 6)
+        stores = Expr[]
+        for t in 1:maximum(length, fs), (k, f) in pairs(fs)
+            t <= length(f) || continue
+            α = f[t]
+            c = length(f)
+            at = :($c * (j - 1) + $t)
+            if iszero(sum(α))
+                push!(stores, ch == 1 ? :(unsafe_store!(ps[$k], d[1], $at)) : :(unsafe_store!(ps[$k], unsafe_load(ps[$k], $at) + d[1], $at)))
+            elseif all(iszero, map(i -> α[i], other))
+                push!(stores, :(unsafe_store!(ps[$k], d[$(pos[(α[own[1]], α[own[2]], α[own[3]])])], $at)))
+            elseif ch == 1 && !all(iszero, map(i -> α[i], (1, 3, 4, 6)))
+                # σ_αβ and the cross components are zero, written once; the other channel's own are its
+                push!(stores, :(unsafe_store!(ps[$k], zero(T), $at)))
+            end
+        end
+        return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
+    end
+
+    # The polarized scan_x point loop as two passes, one per channel, each the size of a restricted
+    # loop: one pass over twice the work keeps more values live per iteration.
+    @noinline function loop_px2!(out::Tuple, ch::C, ::Val{K}, ρ::Matrix{T}, σ::Matrix{T}, τ::Matrix{T}) where {T, C, K}
+        ps, pρ, pσ, pτ = map(pointer, out), pointer(ρ), pointer(σ), pointer(τ)
+        GC.@preserve out ρ σ τ begin
+            @simd ivdep for j in 1:size(ρ, 2)
+                d = ch(Val(K), unsafe_load(pρ, 2j - 1), unsafe_load(pσ, 3j - 2), unsafe_load(pτ, 2j - 1))
+                store_channel!(ps, Val(1), Val(K), d, j)
+            end
+            @simd ivdep for j in 1:size(ρ, 2)
+                d = ch(Val(K), unsafe_load(pρ, 2j), unsafe_load(pσ, 3j), unsafe_load(pτ, 2j))
+                store_channel!(ps, Val(2), Val(K), d, j)
+            end
+        end
+        return out
+    end
+
+    # `loop_px2!` block by block of B points, so that the second pass reads the block's inputs and
+    # outputs from cache.
+    @noinline function loop_px2b!(out::Tuple, ch::C, ::Val{K}, ρ::Matrix{T}, σ::Matrix{T}, τ::Matrix{T}, ::Val{B}) where {T, C, K, B}
+        ps, pρ, pσ, pτ = map(pointer, out), pointer(ρ), pointer(σ), pointer(τ)
+        n = size(ρ, 2)
+        GC.@preserve out ρ σ τ begin
+            for a in 0:B:(n - 1)
+                m = min(B, n - a)
+                @simd ivdep for i in Base.OneTo(m)
+                    j = a + i
+                    d = ch(Val(K), unsafe_load(pρ, 2j - 1), unsafe_load(pσ, 3j - 2), unsafe_load(pτ, 2j - 1))
+                    store_channel!(ps, Val(1), Val(K), d, j)
+                end
+                @simd ivdep for i in Base.OneTo(m)
+                    j = a + i
+                    d = ch(Val(K), unsafe_load(pρ, 2j), unsafe_load(pσ, 3j), unsafe_load(pτ, 2j))
+                    store_channel!(ps, Val(2), Val(K), d, j)
+                end
+            end
+        end
+        return out
+    end
+
+    # The one-pass polarized loop's kernel for a channel kernel `ch`: both channels and the merge.
+    struct PMerge{C}
+        ch::C
+    end
+    @inline (p::PMerge)(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K} =
+        merge_x(Val(K), p.ch(Val(K), ra, saa, ta), p.ch(Val(K), rb, sbb, tb))
+
+    order_of(::Taylor{N, K}) where {N, K} = K
+    order_of(::Real) = 0
+    @inline cbrt_c_y(x::Base.IEEEFloat, ::Val{K}) where {K} =
+        K <= 1 ? (c = PureTaylor.fast_cbrt_twostep(x); (c, inv(c))) : PureTaylor.fast_cbrt_pair(x)
+    @inline cbrt_c_y(x::Real, ::Val) = cbrt_pair(x)
+
+    # The instantiations the profile times, declared so that the policy judges them: every cell's
+    # point loop (both forms, and the two-pass and blocked polarized exchange loops) and every kernel.
+    const CELL_TYPES = [(T, f, spin, K) for T in (Float64, Float32) for f in (:x, :c) for spin in (:restricted, :polarized) for K in 0:2]
+    inputs_of(T, spin) = spin === :restricted ? (Vector{T}, Vector{T}, Vector{T}) : (Matrix{T}, Matrix{T}, Matrix{T})
+    outs_of(T, spin, K) = typeof(cell_outputs(T, spin, K, 1))
+    const R_LOOPS = [(outs_of(T, s, K), typeof(kernel(f, s, form)), Val{K}, inputs_of(T, s)...) for (T, f, s, K) in CELL_TYPES for form in (:spec, :fast) if s === :restricted]
+    const P_LOOPS = vcat(
+        [(outs_of(T, s, K), typeof(kernel(f, s, form)), Val{K}, inputs_of(T, s)...) for (T, f, s, K) in CELL_TYPES for form in (:spec, :fast) if s === :polarized],
+        [(outs_of(T, s, K), PMerge{typeof(chx_fast)}, Val{K}, inputs_of(T, s)...) for (T, f, s, K) in CELL_TYPES if s === :polarized && f === :x],
+    )
+    const PX2_LOOPS = [(outs_of(T, s, K), typeof(chx_fast), Val{K}, inputs_of(T, s)...) for (T, f, s, K) in CELL_TYPES if s === :polarized && f === :x]
+    const PX2B_LOOPS = [(t..., Val{512}) for t in PX2_LOOPS]
+    const R_KERNELS = [(Val{K}, T, T, T) for T in (Float64, Float32) for K in 0:2]
+    const P_KERNELS = [(Val{K}, T, T, T, T, T, T, T) for T in (Float64, Float32) for K in 0:2]
+    StrictMode.@strict_function signatures = R_LOOPS loop_r!
+    StrictMode.@strict_function signatures = P_LOOPS loop_p!
+    StrictMode.@strict_function signatures = PX2_LOOPS loop_px2!
+    StrictMode.@strict_function signatures = PX2B_LOOPS loop_px2b!
+    for k in (:rx, :rc, :rx_fast, :rc_fast, :chx, :chx_fast)
+        @eval StrictMode.@strict_function signatures = R_KERNELS $k
+    end
+    for k in (:px, :pc, :px_fast, :pc_fast)
+        @eval StrictMode.@strict_function signatures = P_KERNELS $k
+    end
+
+    # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+    StrictMode.@strict_policy (:typestable, :noboxing)
+    StrictMode.@strict_policy :noalloc only = r"!$"
+
 end
 
-const KX = Dict{DataType, Any}()
-const KC = Dict{DataType, Any}()
-kx(::Type{T}) where {T} = get!(() -> scan_x_constants(T), KX, T)
-const KX64, KX32, KC64, KC32 = scan_x_constants(Float64), scan_x_constants(Float32), scan_c_constants(Float64), scan_c_constants(Float32)
-kx(::Type{Float64}) = KX64
-kx(::Type{Float32}) = KX32
-kc(::Type{Float64}) = KC64
-kc(::Type{Float32}) = KC32
-const PW = Dict{DataType, Any}()
-const PW64, PW32 = PX.lda_c_pw_mod(Float64), PX.lda_c_pw_mod(Float32)
-pwmod(::Type{T}) where {T} = get!(() -> PX.lda_c_pw_mod(T), PW, T)
-pwmod(::Type{Float64}) = PW64
-pwmod(::Type{Float32}) = PW32
-kc(::Type{T}) where {T} = get!(() -> scan_c_constants(T), KC, T)
-
-# (α < 1, q₀): the branch and the value of q, c₁α/(1 − α) or c₂/(α − 1); q₀ is Inf at α = 1.
-@inline function switch_q0(a0, c1, c2)
-    left = a0 < 1
-    return left, ifelse(left, c1 * a0 / (1 - a0), c2 / (a0 - 1))
-end
-
-# The switch: cut = !(q₀ ≤ X) on the value (true at α = 1 and for NaN), one series division by a
-# denominator replaced by 1 where cut, one exponential of −ifelse(cut, 0, q), f = ifelse(cut, 0, s·e)
-# with s = 1 (α < 1) or −d (α > 1). `rec` receives the value passed to the exponential.
-@inline function scan_switch(α, c1, c2, d, X; rec = nothing)
-    a0 = value(α)
-    left, q0 = switch_q0(a0, c1, c2)
-    cut = !(q0 <= X)
-    o = one(α)
-    num = ifelse(left, c1 * α, c2 + zero(α))
-    den = ifelse(cut, o, ifelse(left, o - α, α - o))
-    q = num / den
-    arg = -ifelse(cut, zero(q), q)
-    isnothing(rec) || rec(value(arg))
-    e = fast_exp(arg)
-    s = ifelse(left, one(a0), -d)
-    return ifelse(cut, zero(e), s * e)
-end
-
-# Alternative A: both branch series evaluated, then selected; `rec` receives both exponential
-# arguments. Returns the selected f and the two branches.
-@inline function switch_two_branch(α, c1, c2, d, X; rec = nothing)
-    a0 = value(α)
-    o = one(α)
-    qL = c1 * α / (o - α)
-    qR = c2 / (α - o)
-    isnothing(rec) || (rec(-value(qL)); rec(-value(qR)))
-    fL = fast_exp(-qL)
-    fR = -d * fast_exp(-qR)
-    left, q0 = switch_q0(a0, c1, c2)
-    return ifelse(!(q0 <= X), zero(fL), ifelse(left, fL, fR)), (fL, fR)
-end
-
-# Alternative B: `scan_switch` without the value-level cut of the denominator and the argument.
-# Returns the selected f and the unselected exponential.
-@inline function switch_no_cut(α, c1, c2, d, X; rec = nothing)
-    a0 = value(α)
-    left, q0 = switch_q0(a0, c1, c2)
-    o = one(α)
-    num = ifelse(left, c1 * α, c2 + zero(α))
-    den = ifelse(left, o - α, α - o)
-    q = num / den
-    isnothing(rec) || rec(-value(q))
-    e = fast_exp(-q)
-    s = ifelse(left, one(a0), -d)
-    return ifelse(!(q0 <= X), zero(e), s * e), e
-end
-
-# g_x of rule 7 in the −expm1 form, cut where a₁p^(−1/4) > X (p replaced by 1 there); `rule =
-# false` evaluates it without the cut.
-@inline function scan_gx(p, a1, X; rule = true)
-    o = one(p)
-    z0 = a1 / fast_sqrt(fast_sqrt(value(p)))
-    cut = rule & !(z0 <= X)
-    pg = ifelse(cut, o, p)
-    g = -fast_expm1(-(a1 * inv(fast_sqrt(fast_sqrt(pg)))))
-    return ifelse(cut, o, g)
-end
-
-# F_x(p, α) of (E2)–(E5) with rules 6–9.
-@inline function scan_fx(p, α, ::Type{T}; X = cutoff_x(T), rule7 = true) where {T}
-    c = kx(T)
-    o = one(p + α)
-    # rule 8: the b₄ term b₄p²·exp(−|b₄|p/μ)
-    u = abs(c.b4) * p / c.μ
-    cut4 = !(value(u) <= X)
-    # The cut as a factor 0 or 1 (no select): a select of a constant argument lets LLVM thread the
-    # loop into two paths, which keeps it scalar.
-    m4 = convert(T, !cut4)
-    t4 = (((c.b4 * p) * p) * fast_exp(-(u * m4))) * m4
-    # rule 9: the b₃ term b₂(1 − α)·exp(−b₃(1 − α)²)
-    v = o - α
-    w = (c.b3 * v) * v
-    cut3 = !(value(w) <= X)
-    t3 = ifelse(cut3, zero(o), (c.b2 * v) * fast_exp(-ifelse(cut3, zero(w), w)))
-    b = c.b1 * p + t3
-    y = (c.μ * p + t4) + b * b
-    h1 = o + c.k1 * y / (c.k1 + y)
-    f = scan_switch(α, c.c1, c.c2, c.d, X)
-    gx = scan_gx(p + zero(o), c.a1, X; rule = rule7)
-    return (h1 + f * (c.h0 - h1)) * gx
-end
-
-raise(x::Real, f) = max(x, convert(typeof(x), f))
-raise(x::Taylor, f) = PX._raise(x, f)
-with_value(x::Real, v) = convert(typeof(x), v)
-with_value(x::Taylor, v) = PX._with_value(x, v)
-
-# Rules 3–5 on one channel (or the restricted input): σ raised to σ_thr², τ to τ_thr, then σ
-# lowered to 8nτ (value only, so the derivatives are partials at the modified inputs).
-@inline function scan_inputs(n, σ, τ, ::Type{T}) where {T}
-    sfl = T == Float32 ? floatmin(Float32) : T(1.0000000000000027e-20)^2
-    σ = raise(σ, sfl)
-    τ = raise(τ, T(1.0e-20))
-    cap = 8 * value(n) * value(τ)
-    σ = ifelse(value(σ) > cap, with_value(σ, cap), σ)
-    return σ, τ
-end
-
-# e(n, σ, τ) of (E1) after the rules.
-@inline function scan_x_raw(n, σ, τ, ::Type{T}; kw...) where {T}
-    c = kx(T)
-    n13 = fast_cbrt(n)
-    n43 = n * n13
-    p = σ / ((c.cp * n43) * n43)
-    α = (τ - σ / (8n)) / (((c.ct * n) * n13) * n13)
-    return (-c.cx * n43) * scan_fx(p, α, T; kw...)
-end
-
-# Restricted scan_x (rule 2: zero for n ≤ 2 n_thr; the density is raised there only to keep the
-# discarded evaluation finite).
-@inline function scan_x_restricted(n, σ, τ; T = vtype(n), kw...)
-    cut = value(n) <= 2 * T(1.0e-15)
-    nr = raise(n, 2 * T(1.0e-15))
-    σ, τ = scan_inputs(nr, σ, τ, T)
-    e = scan_x_raw(nr, σ, τ, T; kw...)
-    return ifelse(cut, zero(e), e)
-end
-
-# One polarized channel: ½ e(2n_σ, 4σ_σσ, 2τ_σ), zero at n_σ ≤ n_thr.
-@inline function scan_x_channel(n, σ, τ; T = vtype(n), kw...)
-    cut = value(n) <= T(1.0e-15)
-    nr = raise(n, T(1.0e-15))
-    σ, τ = scan_inputs(nr, σ, τ, T)
-    e = scan_x_raw(2nr, 4σ, 2τ, T; kw...) / 2
-    return ifelse(cut, zero(e), e)
-end
-
-# scan_c: ε_c of (E1)–(E4) on the raised channels a, b (rules 2 and 7), σ_tot after rules 3–6 and
-# 8, τ_tot = τα + τβ. Restricted: a = b = n/2.
-@inline function scan_c_eps(a, b, σt, τt, ::Type{T}; X = cutoff_x(T), εζ = T == Float32 ? eps(Float32) : T(2.220446049250313e-16)) where {T}
-    εζ = T(εζ)
-    c = kc(T)
-    pw = pwmod(T)
-    n = a + b
-    ζ, up, um = PX._zeta_parts(a, b)
-    up0, um0 = value(up), value(um)
-    rs = c.rsc * PX.fast_invcbrt(n)
-    εL = PX._pw92_eps(pw, rs, ζ, up0, um0, εζ)
-    p, m = PX._zeta_factors(ζ, up0, um0)
-    pr, mr = raise(p, εζ), raise(m, εζ)
-    cp, cm = fast_cbrt(pr), fast_cbrt(mr)
-    e13 = cbrt(εζ)
-    p23 = ifelse(up0 < εζ, zero(cp) + e13 * e13, cp * cp)
-    m23 = ifelse(um0 < εζ, zero(cm) + e13 * e13, cm * cm)
-    p43 = ifelse(up0 < εζ, zero(cp) + εζ * e13, pr * cp)
-    m43 = ifelse(um0 < εζ, zero(cm) + εζ * e13, mr * cm)
-    φ = (p23 + m23) / 2
-    dx = (p43 + m43) / 2
-    pmr = ifelse(up0 < εζ, zero(p) + εζ, p) * ifelse(um0 < εζ, zero(m) + εζ, m)
-    ζ2 = ζ * ζ
-    ζ4 = ζ2 * ζ2
-    omz12 = (pmr * (1 + ζ2)) * ((1 + ζ4) + ζ4 * ζ4)
-    ca, cb = fast_cbrt(a), fast_cbrt(b)
-    tud = c.ct6 * ((a * ca) * ca + (b * cb) * cb)
-    nc = fast_cbrt(n)
-    n43 = n * nc
-    s2 = σt / ((c.cp * n43) * n43)
-    t2 = (c.t2c * s2) / ((φ * φ) * rs)
-    α = (τt - σt / (8n)) / tud
-    φ3 = (φ * φ) * φ
-    β = (c.β0 * (1 + c.βa * rs)) / (1 + c.βb * rs)
-    w1 = fast_expm1(-εL / (c.γ * φ3))
-    A = β / (c.γ * w1)
-    omg = -fast_expm1(-fast_log1p(4A * t2) / 4)
-    ε1 = εL + (c.γ * φ3) * fast_log1p(w1 * omg)
-    εL0 = -c.b1c / ((1 + c.b2c * fast_sqrt(rs)) + c.b3c * rs)
-    w0 = fast_expm1(-εL0 / c.b1c)
-    omgi = -fast_expm1(-fast_log1p((4 * c.χ) * s2) / 4)
-    ε0 = ((εL0 + c.b1c * fast_log1p(w0 * omgi)) * (1 - c.G * (dx - 1))) * omz12
-    fc = scan_switch(α, c.c1, c.c2, c.d, X)
-    return ε1 + fc * (ε0 - ε1)
-end
-
-# Restricted scan_c (rule 1, strict).
-@inline function scan_c_restricted(n, σ, τ; T = vtype(n), kw...)
-    cut = value(n) < T(1.0e-15)
-    nr = raise(n, T(1.0e-15))
-    σ, τ = scan_inputs(nr, σ, τ, T)
-    h = nr / 2
-    e = nr * scan_c_eps(h, h, σ, τ, T; kw...)
-    return ifelse(cut, zero(e), e)
-end
-
-# The 4-variable piece of polarized scan_c, at the values of `scan_c_piece_values`.
-@inline scan_c_piece(a, b, σt, τt; T = vtype(a), kw...) = (a + b) * scan_c_eps(a, b, σt, τt, T; kw...)
-
-# Polarized scan_c rules 1–6 and 8 at value level: (cut, raised n_α, raised n_β, σ_tot, τ_tot).
-@inline function scan_c_piece_values(ρ, σ, τ, ::Type{T}) where {T}
-    nthr = T(1.0e-15)
-    cut = ρ[1] + ρ[2] < nthr
-    a, b = max(ρ[1], nthr), max(ρ[2], nthr)
-    sfl = T == Float32 ? floatmin(Float32) : T(1.0000000000000027e-20)^2
-    ta, tb = max(τ[1], T(1.0e-20)), max(τ[2], T(1.0e-20))
-    saa, sbb = max(σ[1], sfl), max(σ[3], sfl)
-    caa, cbb = min(saa, 8a * ta), min(sbb, 8b * tb)
-    sab = σ[2] * ifelse(caa == saa, one(T), fast_sqrt(caa / saa)) * ifelse(cbb == sbb, one(T), fast_sqrt(cbb / sbb))
-    return cut, a, b, max(caa + 2sab + cbb, sfl), ta + tb
-end
-function scan_c_piece_inputs(ρ, σ, τ, ::Type{T}) where {T}
-    cut, v... = scan_c_piece_values(ρ, σ, τ, T)
-    return cut ? nothing : v
-end
-
-# ---------------------------------------------------------------------------------------------
-# Evaluation helpers
-# ---------------------------------------------------------------------------------------------
-
-@generated seed_vars(::Val{K}, x::NTuple{N, Any}, s::NTuple{N, Any}) where {K, N} =
-    Expr(:tuple, (:(variable(Val($N), Val($K), Val($i), x[$i], s[$i])) for i in 1:N)...)
-
-# The derivatives of orders 0 to K of `f` at x with seed scales s, in the order of the variables.
-derivs(f, ::Val{K}, x, s; kw...) where {K} = derivatives(f(seed_vars(Val(K), x, s)...; kw...), map(inv, s))
-
-relerr(a, b) = iszero(b) ? (iszero(a) ? 0.0 : Inf) : Float64(abs((a - b) / b))
-
-# Polarized scan_x and scan_c over the seven inputs (ρα, ρβ, σαα, σαβ, σββ, τα, τβ).
-scan_x_polarized(ra, rb, saa, sab, sbb, ta, tb; T = vtype(ra), kw...) =
-    scan_x_channel(ra, saa, ta; T, kw...) + scan_x_channel(rb, sbb, tb; T, kw...) + 0 * sab
-function scan_c_polarized(ra, rb, saa, sab, sbb, ta, tb; T = vtype(ra), kw...)
-    v = scan_c_piece_inputs(value.((ra, rb)), value.((saa, sab, sbb)), value.((ta, tb)), T)
-    isnothing(v) && return zero(ra + rb + saa + sab + sbb + ta + tb)
-    a, b, st, tt = v
-    σt = PX._with_value(saa + 2sab + sbb, st)
-    τt = PX._with_value(ta + tb, tt)
-    return scan_c_piece(PX._with_value(ra, a), PX._with_value(rb, b), σt, τt; T, kw...)
-end
+using .SCANKernels
 
 # Libxc's order-2 layout of the seven-input derivatives `d` (multi-index order of PureTaylor).
 function libxc_layout(d, ::Val{N}) where {N}
@@ -634,19 +1211,6 @@ function step2(::Type{T}, ::Val{K}) where {T, K}
     return nothing
 end
 
-# The driver's seed scales: a density at itself (at least n_thr), a σ at max(|σ|, 4(3π²)^(2/3)n^(8/3))
-# with n the total density, τ at max(|τ_tot|, τ_unif(n)) (polarized: τα and τβ share it).
-function driver_seeds(x::NTuple{3, T}) where {T}
-    m = floatmin(T)
-    return (max(x[1], T(1.0e-15), m), max(abs(x[2]), PX._sigma_size(x[1]), m), max(x[3], PX._tau_size(x[1]), m))
-end
-function driver_seeds(x::NTuple{7, T}) where {T}
-    m = floatmin(T)
-    n = x[1] + x[2]
-    t = max(x[6] + x[7], PX._tau_size(n), m)
-    sg(v) = max(abs(v), PX._sigma_size(n), m)
-    return (max(x[1], T(1.0e-15), m), max(x[2], T(1.0e-15), m), sg(x[3]), sg(x[4]), sg(x[5]), t, t)
-end
 
 # The scaled series coefficients (seeded as the driver seeds) of functional `f` at point p in T.
 function scaled_series(f::Symbol, p, ::Type{T}, ::Val{K}; kw...) where {T, K}
@@ -929,176 +1493,142 @@ function step5(; grid = true)
     return nothing
 end
 
-# ---------------------------------------------------------------------------------------------
-# Step 6: plain kernels for the profile. Dense loops over points with no input validation, in the
-# forms: scan_x per channel in (n_σ, σ_σσ, τ_σ), merged into the seven-input layout;
-# scan_c restricted in (n, σ, τ) and polarized as the piece in (n_α, n_β, σ_tot, τ_tot), merged
-# by exact replication. Outputs are one matrix per Libxc field.
-# ---------------------------------------------------------------------------------------------
-
-
-# Restricted seeds: density at itself, σ at 4(3π²)^(2/3)n^(8/3), τ at max(τ, τ_unif(n)).
-@inline function rseeds(n::T, σ::T, τ::T) where {T}
-    m = floatmin(T)
-    nr = max(n, T(1.0e-15))
-    return (max(n, nr, m), max(σ, PX._sigma_size(nr), m), max(τ, PX._tau_size(nr), m))
-end
-# Channel seeds (exchange): σ_σσ at 4(6π²)^(2/3)n_σ^(8/3), τ_σ at max(τ_σ, τ_unif,σ).
-@inline function cseeds(n::T, σ::T, τ::T) where {T}
-    m = floatmin(T)
-    nr = max(n, T(1.0e-15))
-    return (max(n, nr, m), max(σ, PX._sigma_size(2nr) / 4, m), max(τ, PX._tau_size(2nr) / 2, m))
-end
-
-@inline rx(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_x_restricted(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
-@inline rc(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(scan_c_restricted(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
-@inline chx(::Val{K}, n, σ, τ) where {K} = (s = cseeds(n, σ, τ); derivatives(scan_x_channel(seed_vars(Val(K), (n, σ, τ), s)...), map(inv, s)))
-
-# The 7-input layout from two channel derivative tuples (variables 1, 3, 6 and 2, 5, 7).
-@generated function merge_x(::Val{K}, a::NTuple{L, T}, b::NTuple{L, T}) where {K, L, T}
-    i3 = PureTaylor.multi_indices(Val(3), Val(K))
-    pos = Dict(α => j for (j, α) in enumerate(i3))
-    terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
-        if iszero(sum(α))
-            :(a[1] + b[1])
-        elseif all(iszero, (α[2], α[4], α[5], α[7]))
-            :(a[$(pos[(α[1], α[3], α[6])])])
-        elseif all(iszero, (α[1], α[3], α[4], α[6]))
-            :(b[$(pos[(α[2], α[5], α[7])])])
-        else
-            :(zero(T))
-        end
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
-end
-
-# The 7-input layout of the 4-variable piece (n_α, n_β, σ_tot, τ_tot): ∂σαβ contributes 2.
-@generated function merge_c(::Val{K}, d::NTuple{L, T}) where {K, L, T}
-    i4 = PureTaylor.multi_indices(Val(4), Val(K))
-    pos = Dict(α => j for (j, α) in enumerate(i4))
-    terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
-        j = pos[(α[1], α[2], α[3] + α[4] + α[5], α[6] + α[7])]
-        iszero(α[4]) ? :(d[$j]) : :($(T(2)^α[4]) * d[$j])
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
-end
-
-@inline px(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K} = merge_x(Val(K), chx(Val(K), ra, saa, ta), chx(Val(K), rb, sbb, tb))
-
-@inline function pc(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K}
-    T = typeof(ra)
-    cut, a, b, st, tt = scan_c_piece_values((ra, rb), (saa, sab, sbb), (ta, tb), T)
-    m = floatmin(T)
-    n = a + b
-    s = (a, b, max(st, PX._sigma_size(n), m), max(tt, PX._tau_size(n), m))
-    e = scan_c_piece(seed_vars(Val(K), (a, b, st, tt), s)...)
-    d = derivatives(e, map(inv, s))
-    return merge_c(Val(K), map(v -> ifelse(cut, zero(v), v), d))
-end
-
-# The derivative tuple `d` (multi-index order of N variables, orders 0 to K) as the tuple of output
-# fields in Libxc's layout: restricted (N = 3) each entry its own field; polarized (N = 7, groups
-# ρ = 1:2, σ = 3:5, τ = 6:7) the field of each split over (ρ, σ, τ), in Libxc's component order.
-@generated function fields(::Val{N}, ::Val{K}, d::NTuple{L, T}) where {N, K, L, T}
-    idx = PureTaylor.multi_indices(Val(N), Val(K))
-    pos = Dict(α => j for (j, α) in enumerate(idx))
-    groups = N == 3 ? ((1,), (2,), (3,)) : ((1, 2), (3, 4, 5), (6, 7))
-    e(vs...) = ntuple(k -> count(==(k), vs), Val(N))
-    fs = Expr[]
-    push!(fs, :((d[1],)))
-    K >= 1 && for g in groups
-        push!(fs, Expr(:tuple, (:(d[$(pos[e(i)])]) for i in g)...))
-    end
-    if K >= 2
-        for a in 1:3, b in a:3
-            ga, gb = groups[a], groups[b]
-            prs = a == b ? [(ga[i], ga[j]) for i in eachindex(ga) for j in i:length(ga)] : [(x, y) for x in ga for y in gb]
-            push!(fs, Expr(:tuple, (:(d[$(pos[e(x, y)])]) for (x, y) in prs)...))
-        end
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, fs...))
-end
-
-@inline store_fields!(::Tuple{}, ::Tuple{}, j) = nothing
-@inline function store_fields!(ps::Tuple, f::Tuple, j)
-    fk = first(f)
-    p = first(ps)
-    for i in 1:length(fk)
-        unsafe_store!(p, @inbounds(fk[i]), length(fk) * (j - 1) + i)
-    end
-    return store_fields!(Base.tail(ps), Base.tail(f), j)
-end
-
-# Output matrices of one cell, one per field.
-function cell_outputs(::Type{T}, spin, K, npoints) where {T}
-    N = spin === :restricted ? 3 : 7
-    rows = map(length, fields(Val(N), Val(K), ntuple(_ -> zero(T), binomial(N + K, K))))
-    return Tuple(Matrix{T}(undef, r, npoints) for r in rows)
-end
-
-# Dense loops through raw pointers under `@simd ivdep`, as PureXC's `_point_loop_dense!` (no checks
-# inside; the arrays are freshly allocated, disjoint and sized for the points).
-@noinline function loop_r!(out::Tuple, g::F, ::Val{K}, n::Vector{T}, σ::Vector{T}, τ::Vector{T}) where {T, F, K}
-    ps, pn, pσ, pτ = map(pointer, out), pointer(n), pointer(σ), pointer(τ)
-    GC.@preserve out n σ τ begin
-        @simd ivdep for j in 1:length(n)
-            d = g(Val(K), unsafe_load(pn, j), unsafe_load(pσ, j), unsafe_load(pτ, j))
-            store_fields!(ps, fields(Val(3), Val(K), d), j)
-        end
-    end
-    return out
-end
-
-# Round-robin stores (component t of every field before component t + 1 of any), as PureXC's
-# `_store_round_robin_dense!`: field-by-field stores of the exchange merge's runs of constant zeros
-# become a memset that keeps the loop scalar.
-@generated function store_rr!(ps::Tuple, f::Tuple, j)
-    stores = Expr[]
-    V = f.parameters
-    for t in 1:maximum(fieldcount, V), i in eachindex(V)
-        c = fieldcount(V[i])
-        t <= c && push!(stores, :(unsafe_store!(ps[$i], f[$i][$t], $c * (j - 1) + $t)))
-    end
-    return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
-end
-
-@noinline function loop_p!(out::Tuple, g::F, ::Val{K}, ρ::Matrix{T}, σ::Matrix{T}, τ::Matrix{T}) where {T, F, K}
-    ps, pρ, pσ, pτ = map(pointer, out), pointer(ρ), pointer(σ), pointer(τ)
-    GC.@preserve out ρ σ τ begin
-        @simd ivdep for j in 1:size(ρ, 2)
-            d = g(
-                Val(K), unsafe_load(pρ, 2j - 1), unsafe_load(pρ, 2j), unsafe_load(pσ, 3j - 2), unsafe_load(pσ, 3j - 1),
-                unsafe_load(pσ, 3j), unsafe_load(pτ, 2j - 1), unsafe_load(pτ, 2j),
-            )
-            store_rr!(ps, fields(Val(7), Val(K), d), j)
-        end
-    end
-    return out
-end
-
-kernel(f, spin) = spin === :restricted ? (f === :x ? rx : rc) : (f === :x ? px : pc)
-function run_cell!(out, f, spin, ::Val{K}, x) where {K}
-    g = kernel(f, spin)
-    return spin === :restricted ? loop_r!(out, g, Val(K), x...) : loop_p!(out, g, Val(K), x...)
-end
-
 # Step 6, code shape: for each cell, whether the optimized point loop has a vector body, the vector
 # types inside it, and the calls it makes to Julia functions (LLVM intrinsics excluded). Run at the
 # default --check-bounds.
 function step6_ir()
     InteractiveUtils = Base.require(Base.PkgId(Base.UUID("b77e0a4c-d291-57a0-90e8-8db25a27a240"), "InteractiveUtils"))
-    for T in (Float64, Float32), f in (:x, :c), spin in (:restricted, :polarized), K in 0:2
-        g = kernel(f, spin)
+    for T in (Float64, Float32), f in (:x, :c), spin in (:restricted, :polarized), K in 0:2, form in (:spec, :fast, :twopass)
+        form === :twopass && (f, spin) != (:x, :polarized) && continue
         O = typeof(cell_outputs(T, spin, K, 1))
         X = spin === :restricted ? Vector{T} : Matrix{T}
-        ir = sprint(io -> InteractiveUtils.code_llvm(io, spin === :restricted ? loop_r! : loop_p!, (O, typeof(g), Val{K}, X, X, X); debuginfo = :none))
+        fn, g = form === :twopass ? (loop_px2!, chx_fast) : (spin === :restricted ? loop_r! : loop_p!, kernel(f, spin, form))
+        ir = sprint(io -> InteractiveUtils.code_llvm(io, fn, (O, typeof(g), Val{K}, X, X, X); debuginfo = :none))
         i = findfirst("vector.body:", ir)
         body = isnothing(i) ? "" : ir[first(i):end]
         j = findfirst("\n\n", body)
         body = isnothing(j) ? body : body[1:first(j)]
         widths = join(sort(unique(m.match for m in eachmatch(r"<\d+ x (double|float)>", body))), ",")
         calls = filter(c -> !startswith(c, "llvm."), unique(m.captures[1] for m in eachmatch(r"call [^@\n]*@(\"[^\"]+\"|[\w\.\$]+)", ir)))
-        @printf("%s scan_%s %-10s order %d: vector body %-5s widths %-40s calls %s\n", T, f, spin, K, !isnothing(i), widths, isempty(calls) ? "none" : join(calls, " "))
+        @printf("%s scan_%s %-10s order %d %-8s: vector body %-5s widths %-40s calls %s\n", T, f, spin, K, form, !isnothing(i), widths, isempty(calls) ? "none" : join(calls, " "))
     end
     return nothing
+end
+
+# The fast forms against the BigFloat evaluation of the spec forms at `npoints` drawn grid points
+# per spin case (orders 0–2): the largest |fast − BigFloat| relative to the largest |entry| of the
+# point, in T, and the same for the spec forms in T.
+function step6_check(T = Float64, npoints = 300)
+    setprecision(BigFloat, 256) do
+        thr = (; thresholds = PX.default_thresholds(Float64, 1.0e-15, 1.0000000000000027e-20, eps(Float64)), tau = 1.0e-20)
+        for f in (:x, :c), spin in (:restricted, :polarized)
+            pop = filter(p -> is_above(p, thr), grid_points(:mgga, spin))
+            x = Bench.draw(pop, npoints, T, spin, 7)
+            outs = map((:spec, :fast)) do form
+                o = cell_outputs(T, spin, 2, npoints)
+                g = kernel(f, spin, form)
+                spin === :restricted ? loop_r!(o, g, Val(2), x...) : loop_p!(o, g, Val(2), x...)
+                reduce(vcat, o)
+            end
+            gb = kernel(f, spin, :spec)
+            xb = map(a -> BigFloat.(a), x)
+            ob = cell_outputs(BigFloat, spin, 2, npoints)
+            for j in 1:npoints
+                d = spin === :restricted ? gb(Val(2), xb[1][j], xb[2][j], xb[3][j]) :
+                    gb(Val(2), xb[1][1, j], xb[1][2, j], xb[2][1, j], xb[2][2, j], xb[2][3, j], xb[3][1, j], xb[3][2, j])
+                fl = fields(Val(spin === :restricted ? 3 : 7), Val(2), d)
+                for (k, v) in pairs(fl)
+                    ob[k][:, j] .= collect(v)
+                end
+            end
+            B = reduce(vcat, ob)
+            err(O) = maximum(j -> (m = maximum(abs, B[:, j]); iszero(m) ? 0.0 : Float64(maximum(abs.(BigFloat.(O[:, j]) .- B[:, j])) / m)), 1:npoints)
+            @printf("%s scan_%s %-10s: spec %.2e  fast %.2e (largest error relative to the point's largest entry)\n", T, f, spin, err(outs[1]), err(outs[2]))
+        end
+    end
+    return nothing
+end
+
+# The fast kernels of every cell (functional, spin, order 0–2, Float64 and Float32) against the
+# BigFloat evaluation of the spec forms at the inputs rounded to the cell's type: at the section 9
+# rows of both specs and at `npoints` grid points per spin case. Per cell, the largest relative error
+# of an entry whose exact magnitude is at least `floor` times the largest |entry| of its field at the
+# point, with the entry and the point.
+function step6_accuracy(npoints = 2000; floor = 1.0e-8)
+    thr = (; thresholds = PX.default_thresholds(Float64, 1.0e-15, 1.0000000000000027e-20, eps(Float64)), tau = 1.0e-20)
+    setprecision(BigFloat, 256) do
+        for f in (:x, :c), spin in (:restricted, :polarized)
+            pop = filter(p -> is_above(p, thr), grid_points(:mgga, spin))
+            rows = filter(p -> (p[1] isa Tuple) == (spin === :polarized), SPEC_ROWS)
+            N = spin === :restricted ? 3 : 7
+            for T in (Float64, Float32)
+                x0 = Bench.draw(pop, npoints, T, spin, 11)
+                xr = Bench.arrays(rows, eachindex(rows), T, spin)
+                x = map((a, b) -> cat(a, b; dims = ndims(a)), xr, x0)
+                if T == Float32
+                    # the Float32 floors applied beforehand, so that the BigFloat evaluation sees the same inputs
+                    s = copy(x[2]); t = max.(x[3], 1.0f-20)
+                    spin === :restricted ? (s .= max.(s, floatmin(Float32))) : (s[1, :] .= max.(s[1, :], floatmin(Float32)); s[3, :] .= max.(s[3, :], floatmin(Float32)))
+                    x = (x[1], s, t)
+                end
+                np = size(x[1], ndims(x[1]))
+                ref = cell_outputs(BigFloat, spin, 2, np)
+                kw = T == Float32 ? (f === :x ? (; X = big(85)) : (; X = big(85), εζ = eps(Float32))) : (;)
+                gb = spec_kernel(f, spin; kw...)
+                for j in 1:np
+                    args = spin === :restricted ? (BigFloat(x[1][j]), BigFloat(x[2][j]), BigFloat(x[3][j])) :
+                        (BigFloat.((x[1][1, j], x[1][2, j], x[2][1, j], x[2][2, j], x[2][3, j], x[3][1, j], x[3][2, j]))...,)
+                    for (k, v) in pairs(fields(Val(N), Val(2), gb(Val(2), args...)))
+                        ref[k][:, j] .= collect(v)
+                    end
+                end
+                for K in 0:2, form in (:spec, :fast)
+                    out = cell_outputs(T, spin, K, np)
+                    g = kernel(f, spin, form)
+                    spin === :restricted ? loop_r!(out, g, Val(K), x...) : loop_p!(out, g, Val(K), x...)
+                    worst = (0.0, 0, 0, 0)
+                    for k in eachindex(out), j in 1:np
+                        m = maximum(abs, view(ref[k], :, j))
+                        for i in axes(out[k], 1)
+                            r = ref[k][i, j]
+                            (iszero(m) || abs(r) < floor * m) && continue
+                            e = Float64(abs((out[k][i, j] - r) / r))
+                            e > worst[1] && (worst = (e, k, i, j))
+                        end
+                    end
+                    e, k, i, j = worst
+                    where = j <= length(rows) ? "row $j" : "grid"
+                    pt = spin === :restricted ? (x[1][j], x[2][j], x[3][j]) : (Tuple(x[1][:, j]), Tuple(x[2][:, j]), Tuple(x[3][:, j]))
+                    @printf(
+                        "%s scan_%s %-10s order %d %-4s: worst %.2e (%.2e eps) field %d component %d (%s) at %s\n",
+                        T, f, spin, K, form, e, e / eps(T), k, i, where, pt
+                    )
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+# The spec-form kernel of a cell with keyword rules passed through (the cutoff X and, for scan_c,
+# ε_ζ), for a BigFloat reference under another number type's rules.
+function spec_kernel(f, spin; kw...)
+    if spin === :restricted
+        g = f === :x ? scan_x_restricted : scan_c_restricted
+        r(::Val{K}, n, σ, τ) where {K} = (s = rseeds(n, σ, τ); derivatives(g(seed_vars(Val(K), (n, σ, τ), s)...; kw...), map(inv, s)))
+        return r
+    elseif f === :x
+        ch(::Val{K}, n, σ, τ) where {K} = (s = cseeds(n, σ, τ); derivatives(scan_x_channel(seed_vars(Val(K), (n, σ, τ), s)...; kw...), map(inv, s)))
+        px_k(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K} = merge_x(Val(K), ch(Val(K), ra, saa, ta), ch(Val(K), rb, sbb, tb))
+        return px_k
+    end
+    function pc_k(::Val{K}, ra, rb, saa, sab, sbb, ta, tb) where {K}
+        T = typeof(ra)
+        cut, a, b, st, tt = scan_c_piece_values((ra, rb), (saa, sab, sbb), (ta, tb), T)
+        n = a + b
+        s = (a, b, max(st, PX._sigma_size(n), floatmin(T)), max(tt, PX._tau_size(n), floatmin(T)))
+        d = derivatives(scan_c_piece(seed_vars(Val(K), (a, b, st, tt), s)...; kw...), map(inv, s))
+        return merge_c(Val(K), map(v -> ifelse(cut, zero(v), v), d))
+    end
+    return pc_k
 end
