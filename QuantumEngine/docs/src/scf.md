@@ -414,10 +414,11 @@ for an unrestricted one), as the oracle's `run_population_analysis` (`population
   `population(SCF.Mulliken(), r, S, bs, mol)` and `Input.Mulliken in inp.population`.
 - `OracleDDAPC()`: the oracle's `ddapc_population` (`population.rs:154-256`), a least-squares fit of
   point charges on the atoms to the electrostatic potential `Σ_B Z_B/|r − R_B| − Σ P_μν ⟨μ|1/|r_e − r||ν⟩`
-  at 26 × 4 points per atom: the 26 nonzero vectors of {−1, 0, 1}³, normalized, at 1.4, 1.6, 1.8
-  and 2.0 times the atom's radius, H 1.20, C 1.70, N 1.55, O 1.52 and every other element 1.80 Å,
-  each divided by 0.529177 (`:248-256`; not `Units`' 0.529177210903). No point is dropped, also not
-  one inside another atom's sphere, although the oracle's comment says "outside VdW radii" (`:161`).
+  at up to 26 × 4 points per atom: the 26 nonzero vectors of {−1, 0, 1}³, normalized, at 1.4, 1.6,
+  1.8 and 2.0 times the atom's van der Waals radius (`get_vdw_radius`, `:258-267`; the table is in
+  "The oracle's DDAPC fit" below), divided by `Units.BOHR_TO_ANGSTROM` = 0.529177210903, the oracle's
+  constant (`system/units.rs:7`). A point strictly inside another atom's sphere of its van der Waals
+  radius, `|r − R_B|² < r_B²`, is dropped (`:183-190`).
   The normal equations `Σ_i w_ia w_ib` (`w_ia = 1/max(|r_i − R_a|, 1e-12)`, `:224`) carry `1e-8` on
   the diagonal (`:237`) and a Lagrange row for the total charge `ΣZ − tr(P S)`, with `S` rebuilt
   from the shells (`:208-211`), not the molecule's charge; the system is solved by LU. The oracle's
@@ -435,14 +436,41 @@ the dipole matrices `D` built about the same point (`dipole(bs; origin)`).
 
 Parity on water RHF/6-31G (`test/scf_population_tests.jl`). The oracle's printed charges and dipole
 (`test/oracle/captured/water_rhf_631g.log`) belong to its state at `|ΔE| < 1e-10` alone, which
-QuantumEngine reproduces with the oracle's Boys algorithm and stopping rule (`converge_all = false`,
-12 iterations): there the Mulliken and Löwdin charges equal the harness's full-precision values
-within 3.2e-14 and `OracleDDAPC` within 3.4e-9 (the accurate Boys function in the potential; with
-the oracle's Boys algorithm in the potential as well, a scratch run gave 1.3e-14). QuantumEngine's own
+QuantumEngine reproduces with the oracle's stopping rule (`converge_all = false`, 12 iterations):
+there the Mulliken and Löwdin charges equal the 8871d5f1 harness's full-precision values within
+5.0e-14 and `OracleDDAPC` within 2.2e-14. QuantumEngine's own
 converged state lies 3.1e-7 from the oracle's in `max|ΔP|`: its O Mulliken charge is −0.7918058,
 which prints as −0.791806, as the oracle's 1e-12 capture also prints it
 (`captured/water_rhf_631g_1e12.log`). The tests bound that difference by its linear propagation
-through each charge and the dipole.
+through each charge and the dipole. Its `OracleDDAPC` charges lie within 4.0e-7 of the oracle's.
+
+#### The oracle's DDAPC fit
+
+The oracle's fit is a least-squares fit of atom-centered point charges to the electrostatic
+potential, with the total charge as a constraint, on points around the molecule, not Blöchl's fit
+(below). The two choices that changed at 8871d5f1 were compared with the literature:
+
+- The radii. The oracle names its table "Bondi van der Waals radii" (`population.rs:259`). The
+  values were compared with A. Bondi, "van der Waals Volumes and Radii", *J. Phys. Chem.* **68**,
+  441 (1964), doi:10.1021/j100785a001, and M. Mantina, A. C. Chamberlin, R. Valero, C. J. Cramer and
+  D. G. Truhlar, "Consistent van der Waals Radii for the Whole Main Group", *J. Phys. Chem. A*
+  **113**, 5806 (2009), doi:10.1021/jp8111556, through the tables of Wikipedia's "Van der Waals
+  radius" article, which cite both; the papers' full texts were not reachable. By that source the
+  values of H 1.20, Li 1.82, C 1.70, N 1.55, O 1.52, F 1.47, Na 2.27, Mg 1.73, Si 2.10, P 1.80, S
+  1.80, Cl 1.75, K 2.75, Cu 1.40, Zn 1.39 and Br 1.85 Å are Bondi's, and those of Be 1.53, B 1.92, Al
+  1.84 and Ca 2.31 Å are Mantina's, not Bondi's. He 1.40, Ne 1.54, Ar 1.88 and Kr 2.02 Å match the
+  article's main table, which it does not attribute to either paper, and Fe 2.00 Å is not confirmed by
+  either source. Every other element takes 1.80 Å. The tests' molecules use H, C, N, O and F, whose
+  values are Bondi's.
+- The excluded points. The oracle's comment gives the reason, "to prevent 1/r nuclear
+  singularities" (`population.rs:182`): a point near a nucleus samples the steep nuclear potential.
+  No literature source for the rule was read. It drops a point inside another atom's sphere of 1
+  times its radius, while each atom's own points lie at 1.4 to 2.0 times its radius, so a point that
+  lies between 1 and 1.4 times another atom's radius is kept. This is the oracle's rule, ported as it
+  is.
+
+`OracleDDAPC` ports both. At be9ed6b the oracle used H 1.20, C 1.70, N 1.55, O 1.52 and 1.80 Å for
+every other element, divided by 0.529177, and kept every point.
 
 #### Blöchl's charges
 

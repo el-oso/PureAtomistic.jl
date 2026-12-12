@@ -73,13 +73,14 @@ struct Lowdin end
     OracleDDAPC()
 
 The oracle's "DDAPC" charges (`ddapc_population`, `population.rs:154-256`): point charges `q_A` on
-the atoms fitted by least squares to the molecule's electrostatic potential at 104 points around
-each atom, 26 directions (the nonzero vectors of {−1, 0, 1}³, normalized) on spheres of 1.4, 1.6,
-1.8 and 2.0 times the atom's radius (H 1.20, C 1.70, N 1.55, O 1.52, every other element 1.80 Å,
-each divided by 0.529177 bohr/Å), with the total charge `ΣZ − tr(P S)` as a constraint and `1e-8`
-added to the diagonal of the normal equations. Every point of every atom is used, also points
-inside another atom's sphere. This is not Blöchl's fit (`docs/src/scf.md`, "Blöchl's charges"); it
-is kept to compare with the oracle. See [`population`](@ref).
+the atoms fitted by least squares to the molecule's electrostatic potential at up to 104 points
+around each atom, 26 directions (the nonzero vectors of {−1, 0, 1}³, normalized) on spheres of 1.4,
+1.6, 1.8 and 2.0 times the atom's van der Waals radius (Bondi's, H 1.20, C 1.70, N 1.55, O 1.52 Å,
+with the table of `docs/src/scf.md`, "The oracle's DDAPC fit", and 1.80 Å for the elements it does
+not list), with the total charge `ΣZ − tr(P S)` as a constraint and `1e-8` added to the diagonal of
+the normal equations. A point strictly inside another atom's van der Waals sphere is dropped.
+This is not Blöchl's fit (`docs/src/scf.md`, "Blöchl's charges"); it is kept to compare
+with the oracle. See [`population`](@ref).
 """
 struct OracleDDAPC end
 
@@ -222,17 +223,32 @@ function _charges(d::Vector{T}, bs::BasisSet, mol::Molecule, kind::String) where
     return q
 end
 
-# The radius (bohr) of the oracle's DDAPC spheres for atomic number `Z` (`population.rs:248-256`).
+# The radii (Å) of the oracle's DDAPC spheres, `(Z, radius)` (`population.rs:258-267`): Bondi's
+# van der Waals radii (J. Phys. Chem. 68, 441 (1964)) for H, Li, C, N, O, F, Na, Mg, Si, P, S, Cl,
+# K, Cu, Zn and Br, those of Mantina et al. (J. Phys. Chem. A 113, 5806 (2009)) for Be, B, Al and
+# Ca; He, Ne, Ar, Kr and Fe are the oracle's (docs/src/scf.md, "The oracle's DDAPC fit"). Every
+# other element takes 1.80 Å.
+const _DDAPC_RADII = (
+    (1, 1.2), (2, 1.4), (3, 1.82), (4, 1.53), (5, 1.92), (6, 1.7), (7, 1.55), (8, 1.52), (9, 1.47), (10, 1.54),
+    (11, 2.27), (12, 1.73), (13, 1.84), (14, 2.1), (15, 1.8), (16, 1.8), (17, 1.75), (18, 1.88),
+    (19, 2.75), (20, 2.31), (26, 2.0), (29, 1.4), (30, 1.39), (35, 1.85), (36, 2.02),
+)
+
+# The radius (bohr) of the oracle's DDAPC spheres for atomic number `Z`.
 function _ddapc_radius(::Type{T}, Z::Int) where {T}
-    a = Z == 1 ? T(1.2) : Z == 6 ? T(1.7) : Z == 7 ? T(1.55) : Z == 8 ? T(1.52) : T(1.8)
-    return a / T(0.529177)
+    a = 1.8
+    for (z, r) in _DDAPC_RADII
+        z == Z && (a = r)
+    end
+    return T(a) / T(BOHR_TO_ANGSTROM)
 end
 
 const _DDAPC_SCALES = (1.4, 1.6, 1.8, 2.0)
 const _DDAPC_STEPS = (-1, 1, 0)
 
 # The normal equations of the oracle's DDAPC fit with the charge constraint, K [q; λ] = b, in the
-# order of `ddapc_population`: K[a, b] = Σ_i w_ia w_ib + 1e-8 δ_ab and b[a] = Σ_i w_ia V_i, with
+# order of `ddapc_population`, over the points outside every other atom's sphere:
+# K[a, b] = Σ_i w_ia w_ib + 1e-8 δ_ab and b[a] = Σ_i w_ia V_i, with
 # w_ia = 1/max(|r_i − R_a|, 1e-12) and V_i the potential of the nuclei and the density `P` at the
 # point r_i; the last row and column hold the constraint Σ q = ΣZ − tr(P S).
 function _ddapc_system(P::Matrix{T}, bs::BasisSet{T}, mol::Molecule) where {T}
@@ -259,6 +275,7 @@ function _ddapc_system(P::Matrix{T}, bs::BasisSet{T}, mol::Molecule) where {T}
             (dx == 0 && dy == 0 && dz == 0) && continue
             len = sqrt(T(dx * dx + dy * dy + dz * dz))
             c = R[a] + SVector{3, T}(dx / len * rad, dy / len * rad, dz / len * rad)
+            _inside_other_sphere(c, a, R, radius) && continue
             vn = zero(T)
             for k in eachindex(R)
                 dist = sqrt(sum(abs2, R[k] - c))
@@ -283,6 +300,16 @@ function _ddapc_system(P::Matrix{T}, bs::BasisSet{T}, mol::Molecule) where {T}
     end
     b[na + 1] = sum(Z) - sum(_diag_product(P, S))
     return K, b
+end
+
+# Whether the point `c` of atom `a`'s spheres lies strictly inside the sphere of another atom `k`
+# (`|c − R_k|² < radius_k²`), as `ddapc_population` drops such points.
+function _inside_other_sphere(c, a, R, radius)
+    for k in eachindex(R)
+        k == a && continue
+        sum(abs2, c - R[k]) < radius[k] * radius[k] && return true
+    end
+    return false
 end
 
 # The density `P` in Hermite form, one record per primitive pair of each shell pair `(i, j)`, `i ≥ j`:
