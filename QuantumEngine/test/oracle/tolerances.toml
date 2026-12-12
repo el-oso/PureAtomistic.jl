@@ -4,7 +4,7 @@
 # precision, (b) a rounding bound, (c) a measured margin).
 #
 # A quantity whose row is absent here is not compared: `OracleHarness.tolerance` throws for it.
-# The DFT rows are added with their measured angular-table defect.
+# The DFT rows are added with their measured angular-grid difference to the oracle.
 
 [hf.energy]
 value = 1e-9
@@ -26,6 +26,3 @@ basis = "kind (a): the AGENTS.md parity tolerance for geometries, in Å"
 value = 1.0
 basis = "kind (a): the AGENTS.md parity tolerance for frequencies, in cm⁻¹"
 
-[nuclear_repulsion.energy]
-value = 5e-13
-basis = "kind (a): half a unit in the last printed digit; the `Total Energy:` line (runners/context.rs:29, {:20.12}) and the `SCF converged … E =` line (scf/scf_cycle.rs:586, {:.12}) both print 12 decimals, in hartree"

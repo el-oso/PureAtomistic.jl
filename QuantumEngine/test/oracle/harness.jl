@@ -507,19 +507,6 @@
     end
 
     """
-        nuclear_repulsion_from(log) -> Float64
-
-    The nuclear repulsion of a closed-shell run: the last `Total Energy:` value
-    (`runners/context.rs:29`, 12 decimals) minus the last `SCF converged … E =` value, which
-    excludes it (`scf/scf_cycle.rs:586`, `{:.12}`). An unrestricted run prints no such line
-    (`scf/uhf.rs:292`), so this throws for it.
-    """
-    function nuclear_repulsion_from(log::AbstractString)
-        e_scf = _float(_last_match(r"^SCF converged in \d+ iterations  E = (\S+)$", log, "SCF converged … E =")[1])
-        return total_energy(log) - e_scf
-    end
-
-    """
         echoed_settings(stdout) -> Dict{String,Any}
 
     The settings the oracle echoes in its `Calculation Summary` (`runners/mod.rs:352-362`): `title`,
@@ -658,7 +645,6 @@
     function quantity_extractor(key::AbstractString)
         key in ("total_energy", "mp2_correlation", "ccsd_correlation", "frequencies") && return String(key)
         key == "fallback_total_energy" && return "total_energy"
-        key == "nuclear_repulsion" && return "nuclear_repulsion_from"
         key in ("opt_energy", "opt_gnorm") && return "opt_steps"
         startswith(key, "ext_report.") && return "ext_report"
         error("oracle: no extractor for the quantity $key")
@@ -673,7 +659,6 @@
     """
     function quantity(case::AbstractString, key::AbstractString, log::AbstractString, stdout::AbstractString, dir::AbstractString)
         key == "total_energy" && return total_energy(log)
-        key == "nuclear_repulsion" && return nuclear_repulsion_from(log)
         key == "mp2_correlation" && return mp2_correlation(stdout)
         key == "ccsd_correlation" && return ccsd_correlation(stdout)
         key == "opt_energy" && return last(opt_steps(log)).energy

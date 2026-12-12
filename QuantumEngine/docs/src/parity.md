@@ -117,10 +117,12 @@ for a quantity in the case's `defects` table (see below).
   in the log: `Total MP2 Correlation:` (`correlation/mp2.rs:69`) and `FINAL CCSD CORRELATION:`
   (`correlation/ccsd.rs:499`).
 - The `SCF converged … E =` line includes the nuclear repulsion (`scf/scf_cycle.rs:600-601`), so
-  it equals the `Total Energy:` line. The harness reads the total energy only from the `Total
-  Energy:` line. Its `nuclear_repulsion_from` extractor takes the difference of the two lines,
-  which was the nuclear repulsion while the `SCF converged` line excluded it (up to be9ed6b) and is
-  0 in the captures at 8871d5f1.
+  it equals the `Total Energy:` line; the item "harness: nuclear repulsion and the converged line"
+  checks this in every restricted capture. The harness reads the total energy only from the `Total
+  Energy:` line. The oracle prints the nuclear repulsion nowhere, so it is not a captured quantity;
+  the same item checks QuantumEngine's nuclear repulsion of the water capture against a BigFloat
+  sum over the capture's geometry. (Up to be9ed6b the `SCF converged` line excluded the nuclear
+  repulsion, and the harness read it as the difference of the two lines.)
 - The restricted `SCF iter` lines include the nuclear repulsion (`scf/scf_cycle.rs:495-498`); the
   unrestricted `UHF iter` lines do not (`scf/uhf.rs:252`). An unrestricted run prints no `SCF
   converged … E =` line.
@@ -171,10 +173,19 @@ compared again at the parity tolerance of their case:
   restricted energy is the Dudarev energy: `water_rhf_631gs_hubbard_1e10` is −75.978873882782 Ha
   (−75.968510663143 at be9ed6b, −0.0103632 Ha = −½ tr(P V)).
 
-At 8871d5f1 these captures also changed for reasons not studied here: `water_pbe_631g` total
-energy −76.298104171112 Ha (+1.166e-3 from be9ed6b; the exchange-correlation backend changed from
-Libxc to `rustxc`, and `dft/lebedev.rs`, `dft/vxc.rs` and the grid AO values of `basis/shell.rs`
-changed); `water_optfreq` (PBE0 is now the single functional ID 406, `scf/scf_cycle.rs:223`)
+The `water_pbe_631g` total energy is −76.298104171112 Ha at 8871d5f1, +1.166e-3 Ha from be9ed6b
+(−76.299269743150). The shift is the oracle's fix of its Lebedev L110 and L302 tables
+(`dft/lebedev.rs:251-332`): at be9ed6b L110 built three of its point sets with the wrong generator
+(`(a, b, 0)` points instead of `(a, a, b)`, one of them with the parameter 0.4950341775791724 in
+place of 0.3956894730559419), and L302 swapped those two generators and wrote one
+parameter as 0.9618308522614784 instead of 0.09618308522614784, so be9ed6b's angular tables were
+defective. Oracle builds of be9ed6b patched with single files of 8871d5f1, all run on the case's
+input: with the 8871d5f1 `lebedev.rs` alone, −76.298104177444 Ha (+1.1655657e-3 of the shift);
+with `basis/shell.rs` and `basis/primitive.rs` as well, the same energy (the shells are s and p);
+8871d5f1 itself, −76.298104171111 Ha. The remaining +6.3e-9 Ha is close to the Boys fix's
++6.6e-9 Ha on the RHF water energy at this geometry, so the new exchange-correlation backend
+(`rustxc`) moves this energy by a few times 1e-10 Ha at most; that bound was not measured
+directly. Also at 8871d5f1: `water_optfreq` (PBE0 is now the single functional ID 406, `scf/scf_cycle.rs:223`)
 optimized energy −75.2542820402 Ha (−6.59e-4) and frequencies 2038.4949, 3718.514, 3947.9974 cm⁻¹
 (−30.15, +4.57, +1.80); `water_ccsd` `ccsd_correlation` −0.1396483927 (−0.1227819979; the CCSD
 module was rewritten, `correlation/ccsd.rs`).
@@ -202,7 +213,6 @@ critical point's ρ, Laplacian, `R_e`, `R_b`, `Delta_R` and ellipticity) are ref
 | `uhf.energy` | 1e-7 Ha | AGENTS.md parity tolerance for UHF energies |
 | `geometry.angstrom` | 1e-4 Å | AGENTS.md parity tolerance for geometries |
 | `frequency.cm1` | 1 cm⁻¹ | AGENTS.md parity tolerance for frequencies |
-| `nuclear_repulsion.energy` | 5e-13 Ha | half a unit in the last of the 12 decimals the `Total Energy:` and `SCF converged … E =` lines print |
 
 `tolerances.toml` has no rows for DFT energies, `ccsd.energy`, `gradient.norm` or `qtaim.*`; a comparison
 of one of these quantities throws for its missing row.

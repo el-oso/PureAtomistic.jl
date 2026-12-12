@@ -486,11 +486,10 @@ max_iterations 100
 '''
 source = "derived from examples/h2o_631g_sp.inp: method pbe (line 12), export_molden true added as line 13"
 command = "run"
-extract = ["total_energy", "nuclear_repulsion_from"]
+extract = ["total_energy"]
 exports = ["molden"]
-tolerance = {nuclear_repulsion = "nuclear_repulsion.energy", total_energy = "dft_closed.energy"}
+tolerance = {total_energy = "dft_closed.energy"}
 basis_file = "6-31g.gbs"
-nuclear_repulsion = 0.0
 total_energy = -76.298104171112
 
 [case.water_pbe_631g.sha256]
