@@ -54,7 +54,13 @@ constants `C_B`, `C_32` and `KNOWN` of `PureXC/test/libxc/runtests.jl`. "Float64
 largest ratio of PureXC's error to the larger of Libxc's error and 4 rounding units (orders 0
 to 2); "Float32" the largest error in `Float32` rounding units, allowing for how strongly the
 entry depends on its inputs (orders 0 to 4); "known" the number of known differences (next
-section). Each test allows about 10 times the value measured. `b2plyp`, `dsd_pbep86` and
+section). Most tests allow about 10 times the value measured. The exceptions, each explained
+next to the constants, are `pbe_c` in `Float64` (about 27 times restricted and 92 times
+polarized) and, polarized in `Float32`, `pbe` (12.5 times), `lda_c_pw` (1.4), `lda_c_pw_mod`
+(4.1) and `lda_c_vwn` (3.6). For polarized `lda_c_pw`, `lda_c_pw_mod` and `pbe_c` the `Float32`
+value leaves out order 3, which the file states apart (0.49, 0.45 and 870.5) and which the test
+holds to the same multiple; the order-3 values of `lda_c_vwn`, `lda_c_vwn_rpa`, `b88_x`,
+`lyp_c` and `b3lyp` are at most 0.50. `b2plyp`, `dsd_pbep86` and
 `mpw2plyp`, which Libxc does not have, are compared with the sum of Libxc's component
 functionals weighted by PureXC's `Float64` weights.
 
@@ -95,11 +101,16 @@ Libxc, and so is `v2sigma2` of `mpw91_x` at very small reduced gradient, where L
 from the formula (see [Two-room process](process.md)). A composite inherits the treatment of
 its terms.
 
-A factor (1 ± ζ)^p is replaced by a constant when 1 ± ζ is below a threshold. PureXC decides
-on 1 ± ζ formed from the spin densities, Libxc on the rounded ζ, so within a rounding of that
-threshold the two can decide differently. No test point lies there except the points with
-1 ± ζ exactly at the threshold, which are compared with the exact value and counted separately
-(`TIE_COUNT`).
+A factor (1 ± ζ)^p is replaced by a constant when 1 ± ζ is below the threshold ε_ζ. PureXC
+decides on 1 ± ζ formed from the spin densities, Libxc on the rounded ζ, and near full
+polarization the two can decide differently over a band, not only within a rounding of ε_ζ.
+For PZ81 and P86 the specifications measure the band as 1 ± ζ from 0.45 ε_ζ to (1 + 1e-3) ε_ζ,
+and, where a channel is raised to the density threshold, total densities from
+2n_thr/ε_ζ·(1 − 1e-3) (about 9.0) to 20. The full-grid comparison has no point in the band;
+the points with 1 ± ζ exactly at ε_ζ are compared with the exact value and counted
+(`TIE_COUNT`). The sample comparisons of `lda_c_pz`, `p86_c` and `dsd_pbep86` (every eighth point of the
+grid with points near full polarization added) have 6, 180 and 180 polarized points in the band, compared entry by
+entry with the exact value within 1e-6 (`SAMPLE_BAND`).
 
 ## Entries near their own zeros
 

@@ -72,7 +72,8 @@ PT2 correlation or a dispersion correction. `mpw2plyp` uses `mpw91_x` as its exc
 `dsd_pbep86` has two parameter sets, each fitted together with its own dispersion correction.
 For a program that adds the correction, the parameters are (information only; they are not
 fields of the functional, and the specification `PureXC/specs/hyb/hyb_gga_xc_dsd_pbep86.md`
-gives their sources):
+gives their sources; it records s₆ and a₂ of set B as read from the paper by its writer and not
+checked again by its final reviewer):
 
 | set | exact exchange | `pbe_x` weight | `p86_c` weight | PT2 opposite-spin, same-spin | dispersion |
 |---|---|---|---|---|---|
