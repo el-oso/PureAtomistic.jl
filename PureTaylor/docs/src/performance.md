@@ -263,16 +263,16 @@ to 5.6 on the 12 cores). The times per multiply-add are the measurement recorded
 
 PureXC, the package of exchange-correlation functionals in this repository, computes all its
 derivatives with PureTaylor and is timed against two other libraries, Libxc and rustxc. In
-`Float64` on its x86 test computer, PureXC is 3.34 to 22.62
-times faster than Libxc 7.0.0 and 4.58 to 49.20 times faster than rustxc; on Apple silicon it is
-1.05 to 9.98 times faster than Libxc.
+`Float64` on its x86 test computer, PureXC is 4.33 to 30.4
+times faster than Libxc 7.0.0 and 3.49 to 91.2 times faster than rustxc; on Apple silicon it is
+1.79 to 12.2 times faster than Libxc and 1.48 to 30.1 times faster than rustxc.
 
 These figures measure PureXC as a whole, including its own input checks and loop over points, not
 PureTaylor alone.
 
 Source: the page "Accuracy and speed" of the
 [PureXC documentation](https://el-oso.github.io/PureAtomistic.jl/PureXC/), from the
-records `PureXC/bench/results/libxc_speed_linux.json` and `libxc_speed_mac_532a2e4.json`.
+records `PureXC/bench/results/libxc_speed_linux.json` and `libxc_speed_mac.json`.
 
 Those comparisons stop at order 2. At higher orders PureXC's series pass 126 coefficients, and
 reason 7 applies: one call of `xc_derivatives` at one polarized point is, against PureTaylor at

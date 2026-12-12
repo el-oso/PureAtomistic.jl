@@ -7,9 +7,9 @@ using JSON, Printf
 machines = [(JSON.parsefile(ARGS[1]), "x86", "m1", "circle"), (JSON.parsefile(ARGS[2]), "Apple silicon", "m2", "diamond")]
 fns = unique(c["functional"] for c in machines[1][1]["cells"])
 refs = [("libxc", "Libxc 7.0.0"), ("rustxc", "rustxc")]
-W, H = 980, 360
-L, R, T, B = 56, 16, 36, 70
-ymin, ymax = 0.8, 128.0
+W, H = 980, 390
+L, R, T, B = 56, 16, 36, 100
+ymin, ymax = 0.8, 256.0
 ylog(v) = T + (H - T - B) * (log2(ymax) - log2(v)) / (log2(ymax) - log2(ymin))
 gw = (W - L - R) / length(fns)
 esc(s) = replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
@@ -42,14 +42,14 @@ println(
 for (ref, rname) in refs
     println(io, """<svg viewBox="0 0 $W $H" role="img" aria-label="PureXC speed-up against $rname on x86 and Apple silicon, per functional">""")
     println(io, """<text class="t" x="$L" y="20">Speed-up against $rname (higher is faster; log scale)$(any(m -> !any(c -> !isnothing(refval(c, ref)), m[1]["cells"]), machines) ? " — " * join([m[2] for m in machines if !any(c -> !isnothing(refval(c, ref)), m[1]["cells"])], ", ") * " not measured against " * rname : "")</text>""")
-    for v in (1, 2, 4, 8, 16, 32, 64, 128)
+    for v in (1, 2, 4, 8, 16, 32, 64, 128, 256)
         y = ylog(v)
         println(io, """<line class="$(v == 1 ? "one" : "g")" x1="$L" x2="$(W - R)" y1="$y" y2="$y"/><text x="$(L - 8)" y="$(y + 4)" text-anchor="end">$(v)×</text>""")
     end
     println(io, """<text x="$(L + 6)" y="$(ylog(1) - 6)">1× = same speed</text>""")
     for (i, f) in enumerate(fns)
         x0 = L + (i - 1) * gw
-        println(io, """<text class="fn" x="$(x0 + gw / 2)" y="$(H - B + 16)" text-anchor="middle">$(esc(f))</text>""")
+        println(io, """<text class="fn" x="$(x0 + gw / 2 + 4)" y="$(H - B + 14)" text-anchor="end" transform="rotate(-40 $(x0 + gw / 2 + 4) $(H - B + 14))">$(esc(f))</text>""")
         for (j, (d, mname, cls, shape)) in enumerate(machines)
             cs = [c for c in d["cells"] if c["functional"] == f]
             vs = [v for v in (refval(c, ref) for c in cs) if !isnothing(v)]
@@ -95,7 +95,7 @@ for v in (1, 2, 4, 8, 16, 32, 64, 128, 256)
 end
 for (i, f) in enumerate(fns)
     x0 = L + (i - 1) * gw
-    println(io, """<text class="fn" x="$(x0 + gw / 2)" y="$(H - B + 16)" text-anchor="middle">$(esc(f))</text>""")
+    println(io, """<text class="fn" x="$(x0 + gw / 2 + 4)" y="$(H - B + 14)" text-anchor="end" transform="rotate(-40 $(x0 + gw / 2 + 4) $(H - B + 14))">$(esc(f))</text>""")
     for (j, (d, mname, cls, shape)) in enumerate(machines)
         cs = [c for c in d["cells"] if c["functional"] == f && c["precision"] == "Float64"]
         x = x0 + gw * (j == 1 ? 0.36 : 0.64)
