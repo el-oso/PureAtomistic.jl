@@ -324,6 +324,56 @@ total_energy = -149.545553687795
 log = "29ec78227ecb35c62d95a20b38505146c3a3f749c10106d951030223498e2d86"
 stdout = "73d21db5ba8a6beb392db478147440a60e74ae228fce021fb7532fd404b16c5b"
 
+[case.o2_uhf_631gs_hubbard_1e10]
+input = '''
+# Oxygen molecule - triplet ground state (UHF), Hubbard U on O
+charge 0
+multiplicity 3
+basis 6-31g*
+method uhf
+scf_convergence 1e-10
+max_iterations 100
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+hubbard
+O 4.0
+end
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g*, method uhf, scf_convergence 1e-10, max_iterations 100, hubbard O 4.0 as tests/fixtures/o2_hubbard.in (parser.rs:280, :564-567)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "uhf.energy"}
+
+[case.o2_uhf_631gs_hubbard_1e12]
+input = '''
+# Oxygen molecule - triplet ground state (UHF), Hubbard U on O
+charge 0
+multiplicity 3
+basis 6-31g*
+method uhf
+scf_convergence 1e-12
+max_iterations 100
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+hubbard
+O 4.0
+end
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g*, method uhf, scf_convergence 1e-12, max_iterations 100, hubbard O 4.0 as tests/fixtures/o2_hubbard.in (parser.rs:280, :564-567)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "uhf.energy"}
+
 [case.water_ccsd]
 input = '''
 title "H2O CCSD(T) Test"
@@ -577,6 +627,60 @@ total_energy = -75.973846240415
 [case.water_rhf_631g_field_1e12.sha256]
 log = "27ad134472177ff0029d14215a1933bdbd4deb21e2e3687bc1c95c07798b7d1d"
 stdout = "b332f9f5a840d0f2a6510ee85b830bcb9912ad035b3e753e9a31620b62638910"
+
+[case.water_rhf_631gs_hubbard_1e10]
+input = '''
+# Water RHF/6-31G* with Hubbard U on O
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g*
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+
+hubbard
+O 4.0
+end
+'''
+source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-10, hubbard O 4.0 (parser.rs:280, :564-567); the restricted +U energy is an oracle defect (docs/src/scf.md, Hubbard +U)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {}
+
+[case.water_rhf_631gs_hubbard_1e12]
+input = '''
+# Water RHF/6-31G* with Hubbard U on O
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g*
+method rhf
+scf_convergence 1e-12
+max_iterations 100
+
+hubbard
+O 4.0
+end
+'''
+source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-12, hubbard O 4.0 (parser.rs:280, :564-567); the restricted +U energy is an oracle defect (docs/src/scf.md, Hubbard +U)"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {}
 
 [case.water_rhf_sto3g_1e10]
 input = '''
