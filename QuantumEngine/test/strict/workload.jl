@@ -109,6 +109,10 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     for m in (SCFm.HartreeFock(SCFm.DirectJK()), SCFm.HartreeFock(SCFm.RIJK(aux))), ref in refs
         field_builder_calls(m, ref, bs, water, S, H, P, C, occ, occ1)
     end
+    bsd = build_basis(water, "6-31g*", T; paths = data)
+    for m in (SCFm.HartreeFock(SCFm.DirectJK()), SCFm.HartreeFock(SCFm.RIJK(aux))), ref in refs
+        hubbard_builder_calls(m, ref, bsd, water)
+    end
     o = T === Float64 ? SCFm.SCFOptions(energy_tol = 1.0e-8) : SCFm.SCFOptions{Float32}()
     st = SCFm.SCFState(refs[1], water, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o)
     SCFm.resume_scf(st; logger = QuantumEngine.IO.Logger(devnull, devnull), cancel = Threads.Atomic{Bool}(false))
@@ -127,6 +131,30 @@ function field_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) 
     n = size(P, 1)
     Fa, Fb = zeros(T, n, n), zeros(T, n, n)
     b = SCFm.fock_builder(SCFm.WithField(m, SVector(0.0, 0.0, 0.01)), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
+    SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ1, occ1))
+    SCFm.exact_exchange(b)
+    SCFm.on_iteration!(b, Fa, S, 1)
+    close(b)
+    return nothing
+end
+
+# One builder of `m` with a Hubbard U on O in a basis with d shells, and its `fock!` calls with one
+# and two densities, for the strict proofs of the `HubbardBuilder` specializations on each builder
+# type and element type.
+function hubbard_builder_calls(m, ref, bs::QuantumEngine.Basis.BasisSet{T}, mol) where {T}
+    SCFm = QuantumEngine.SCF
+    Integrals = QuantumEngine.Integrals
+    n = bs.nao
+    S, H = Integrals.overlap(bs), Integrals.core_hamiltonian(bs, mol)
+    P = Matrix{T}(undef, n, n)
+    for j in 1:n, i in 1:n
+        P[i, j] = T(1) / (i + j)
+    end
+    C = zeros(T, n, n)
+    occ, occ1 = [T(k <= 5 ? 2 : 0) for k in 1:n], [T(k <= 5 ? 1 : 0) for k in 1:n]
+    Fa, Fb = zeros(T, n, n), zeros(T, n, n)
+    b = SCFm.fock_builder(SCFm.WithHubbard(m, ["O" => 0.15]), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
     SCFm.fock!((Fa,), b, (P,), (C,), (occ,))
     SCFm.fock!((Fa, Fb), b, (P, P), (C, C), (occ1, occ1))
     SCFm.exact_exchange(b)
@@ -205,6 +233,7 @@ function input_run(::Type{T}, mol) where {T}
         field = SVector(0.0, 0.0, 0.01)
         run(inp(mol; electric_field = field))
         run(inp(cation; electric_field = field), cation)
+        run(inp(mol; hubbard = [In.HubbardU("O", 4.0)], electric_field = field))
     end
     run(inp(mol); nworkers = 2, lenient = true)
     bs = build_basis(mol, "sto-3g", T)

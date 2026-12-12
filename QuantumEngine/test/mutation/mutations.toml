@@ -1195,25 +1195,18 @@ replace = "false ?"
 expect = "input: J/K path"
 
 [[mutation]]
-name = "input-hubbard-unchecked"
-file = "src/scf/input.jl"
-find = "isempty(inp.hubbard) ||"
-replace = "true ||"
-expect = "input: unbuilt field and Hubbard"
-
-[[mutation]]
 name = "input-f12-unchecked"
 file = "src/scf/input.jl"
 find = "inp.use_f12 &&"
 replace = "false &&"
-expect = "input: unbuilt field and Hubbard"
+expect = "input: unbuilt F12, ZORA and ONIOM"
 
 [[mutation]]
 name = "input-oniom-unchecked"
 file = "src/scf/input.jl"
 find = "inp.oniom === nothing ||"
 replace = "true ||"
-expect = "input: unbuilt field and Hubbard"
+expect = "input: unbuilt F12, ZORA and ONIOM"
 
 [[mutation]]
 name = "input-restart-read-unchecked"
@@ -1227,7 +1220,7 @@ name = "input-zora-unchecked"
 file = "src/scf/input.jl"
 find = 'inp.zora && throw('
 replace = 'false && throw('
-expect = "input: unbuilt field and Hubbard"
+expect = "input: unbuilt F12, ZORA and ONIOM"
 
 # The uniform electric field.
 
@@ -1248,8 +1241,8 @@ expect = "field: builder|field: oracle parity"
 [[mutation]]
 name = "field-energy-sign"
 file = "src/scf/decorators.jl"
-find = "field += fk * _tr_lower(b.inner.P[σ], Dk)"
-replace = "field -= fk * _tr_lower(b.inner.P[σ], Dk)"
+find = "field += fk * _tr_lower(Pin[σ], Dk)"
+replace = "field -= fk * _tr_lower(Pin[σ], Dk)"
 expect = "field: builder|field: oracle parity|field: input stage"
 
 [[mutation]]
@@ -1307,3 +1300,82 @@ file = "src/scf/decorators.jl"
 find = "axes(F[σ]) == axes(b.D[k]) ||"
 replace = "true ||"
 expect = "field: argument errors"
+
+# The Hubbard +U decorator.
+
+[[mutation]]
+name = "hubbard-occupation-sign"
+file = "src/scf/decorators.jl"
+find = "trn += f * M[j, j]"
+replace = "trn -= f * M[j, j]"
+expect = "hubbard: builder|hubbard: parity|hubbard: restricted oracle energy"
+
+[[mutation]]
+name = "hubbard-potential-sign"
+file = "src/scf/decorators.jl"
+find = "Vk[i, j] = (i == j ? ua * half : zero(T)) - ua * nij"
+replace = "Vk[i, j] = (i == j ? ua * half : zero(T)) + ua * nij"
+expect = "hubbard: builder|hubbard: Fock is the energy derivative|hubbard: parity"
+
+[[mutation]]
+name = "hubbard-restricted-spin-factor"
+file = "src/scf/decorators.jl"
+find = "f = N == 1 ? half : one(T)"
+replace = "f = one(T)"
+expect = "hubbard: builder|hubbard: unrestricted|hubbard: restricted oracle energy"
+
+[[mutation]]
+name = "hubbard-restricted-spin-count"
+file = "src/scf/decorators.jl"
+find = "spins = N == 1 ? 2 : 1"
+replace = "spins = 1"
+expect = "hubbard: builder|hubbard: unrestricted|hubbard: Fock is the energy derivative"
+
+[[mutation]]
+name = "hubbard-projection-set"
+file = "src/scf/decorators.jl"
+find = "sh.atom == a && (sh.l == 2 || sh.l == 3)"
+replace = "sh.atom == a && sh.l >= 1"
+expect = "hubbard: builder|hubbard: parity|hubbard: zero U"
+
+[[mutation]]
+name = "hubbard-ghost-selected"
+file = "src/scf/decorators.jl"
+find = "        atom.ghost && continue\n        k = findfirst"
+replace = "        k = findfirst"
+expect = "hubbard: builder"
+
+[[mutation]]
+name = "hubbard-finite-unchecked"
+file = "src/scf/decorators.jl"
+find = "isfinite(u[i]) ||"
+replace = "true ||"
+expect = "hubbard: argument errors"
+
+[[mutation]]
+name = "hubbard-duplicate-unchecked"
+file = "src/scf/decorators.jl"
+find = "s[j] == s[i] && throw"
+replace = "false && throw"
+expect = "hubbard: argument errors"
+
+[[mutation]]
+name = "hubbard-state-builder-unwrapped"
+file = "src/scf/decorators.jl"
+find = "return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
+replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
+expect = "hubbard: parity|hubbard: restricted oracle energy|hubbard: input stage"
+
+[[mutation]]
+name = "hubbard-input-units"
+file = "src/scf/input.jl"
+find = "h.symbol => h.U / HARTREE_TO_EV"
+replace = "h.symbol => h.U * HARTREE_TO_EV"
+expect = "hubbard: input stage"
+
+[[mutation]]
+name = "hubbard-input-threshold"
+file = "src/scf/input.jl"
+find = "for h in inp.hubbard if abs(h.U) >= 1.0e-10]"
+replace = "for h in inp.hubbard]"
+expect = "hubbard: input stage"

@@ -113,3 +113,197 @@ function fock!(
         c.one_electron, c.coulomb, c.exchange, c.xc, c.hubbard, c.vdw, c.solvation, field, c.entropy, c.nuclear,
     )
 end
+
+"""
+    WithHubbard(method::AbstractMethod, U)
+
+`method` with Dudarev's rotationally invariant +U (Phys. Rev. B 57, 1505 (1998)) on the atoms
+named in `U`, a collection of `symbol => U` pairs with `U` in hartree. On each non-ghost atom whose
+symbol equals a key of `U`, case included, the correlated orbitals are the Cartesian components of
+its d and f shells, and `n_σ` is the block of the Löwdin density `S^{1/2} P_σ S^{1/2}` on them
+(with one density, the total `P`, each spin takes half of it). The builder adds
+`S^{1/2} V_σ S^{1/2}`, `V_σ = U (½ I − n_σ)` on the block, to the Fock matrix of each spin (with one
+density, the potential of one spin, which is `∂E_U/∂P`) and reports
+`hubbard = Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)`. An atom with no d or f shell, or with `U` equal to
+zero, adds nothing. Throws an `ArgumentError` for a `U` that is not finite and for a symbol given
+twice.
+"""
+struct WithHubbard{M <: AbstractMethod} <: AbstractMethod
+    method::M
+    symbols::Vector{String}
+    U::Vector{Float64}
+    function WithHubbard{M}(method, symbols, U) where {M}
+        s = Vector{String}(symbols)
+        u = Vector{Float64}(U)
+        length(s) == length(u) ||
+            throw(ArgumentError(@msg("scf: WithHubbard needs one U per symbol, got $(length(s)) symbols and $(length(u)) values")))
+        for i in eachindex(s, u)
+            isfinite(u[i]) || throw(ArgumentError(@msg("scf: WithHubbard needs a finite U for $(s[i]), got $(u[i])")))
+            for j in firstindex(s):(i - 1)
+                s[j] == s[i] && throw(ArgumentError(@msg("scf: WithHubbard gives $(s[i]) twice")))
+            end
+        end
+        return new{M}(method, s, u)
+    end
+end
+WithHubbard(method::AbstractMethod, U) =
+    WithHubbard{typeof(method)}(method, String[String(first(p)) for p in U], Float64[Float64(last(p)) for p in U])
+
+"""
+    HubbardBuilder{T,B} <: AbstractFockBuilder{T}
+
+The builder of a [`WithHubbard`](@ref) method: the builder `inner` of the wrapped method and, for
+the `K` correlated orbitals of all atoms with a nonzero `U`, their AO indices `idx` (block `a` is
+`idx[ptr[a]:ptr[a+1]-1]`, its `U` in `u[a]`), the columns `Sc = S^{1/2}[:, idx]` and the scratch
+`W` (`nao × K`), `M`, `Vk` (`K × K`) and `G` (`nao × nao`). [`fock_builder`](@ref) makes one and
+`close` closes `inner`.
+"""
+struct HubbardBuilder{T <: AbstractFloat, B <: AbstractFockBuilder{T}} <: AbstractFockBuilder{T}
+    inner::B
+    idx::Vector{Int}
+    ptr::Vector{Int}
+    u::Vector{T}
+    Sc::Matrix{T}
+    W::Matrix{T}
+    M::Matrix{T}
+    Vk::Matrix{T}
+    G::Matrix{T}
+    HubbardBuilder{T, B}(inner, idx, ptr, u, Sc, W, M, Vk, G) where {T, B} = new{T, B}(inner, idx, ptr, u, Sc, W, M, Vk, G)
+end
+
+"""
+    fock_builder(m::WithHubbard, ref, bs::BasisSet{T}, mol, S, H; kw...) -> HubbardBuilder{T}
+
+`S^{1/2}` of `S` by [`lowdin_orthogonalizer!`](@ref) (whose `NumericalError` a nearly linearly
+dependent basis throws), the correlated orbitals of `m` in `bs` and `mol`, and the builder of
+`m.method` (`fock_builder(m.method, ref, bs, mol, S, H; kw...)`), wrapped. Everything of the
+decorator is computed first, so no pool of the inner builder is open when it throws.
+"""
+function fock_builder(
+        m::WithHubbard, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix; kw...
+    ) where {T <: AbstractFloat}
+    Shalf = _hubbard_shalf(T, bs.nao, S, false)
+    idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
+    return _hubbard_builder(Shalf, idx, ptr, u, fock_builder(m.method, ref, bs, mol, S, H; kw...))
+end
+
+_check_builder(m::WithHubbard, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) =
+    _check_builder(m.method, bs, nworkers, memory_limit_bytes, max_occupied)
+
+# In a state, S^{1/2} is formed as the state forms its own: the same `lowdin_orthogonalizer!` call on
+# the same S under the run's `lenient`, so the two are equal.
+function _state_builder(
+        m::WithHubbard, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+    ) where {F, G}
+    T = _options_type(o)
+    Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient)
+    idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
+    return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))
+end
+
+_options_type(::SCFOptions{T}) where {T} = T
+
+function _hubbard_shalf(::Type{T}, n::Int, S::AbstractMatrix, lenient::Bool) where {T}
+    _check_square(S, n, "fock_builder", "S")
+    Sm = Matrix{T}(undef, n, n)
+    copyto!(Sm, S)
+    X, Shalf = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
+    lowdin_orthogonalizer!(X, Shalf, Sm, EigenWorkspace{T}(n); lenient)
+    return Shalf
+end
+
+# The AO indices of the d and f shells of each non-ghost atom whose symbol has a nonzero U, one block
+# per atom in the order of `mol.atoms`.
+function _hubbard_blocks(::Type{T}, m::WithHubbard, bs::BasisSet, mol::Molecule) where {T}
+    idx, ptr, u = Int[], Int[1], T[]
+    for (a, atom) in enumerate(mol.atoms)
+        atom.ghost && continue
+        k = findfirst(==(atom.symbol), m.symbols)
+        (isnothing(k) || iszero(m.U[k])) && continue
+        n0 = length(idx)
+        for sh in bs.shells
+            sh.atom == a && (sh.l == 2 || sh.l == 3) && append!(idx, ao_range(sh))
+        end
+        length(idx) == n0 && continue
+        push!(ptr, length(idx) + 1)
+        push!(u, T(m.U[k]))
+    end
+    return idx, ptr, u
+end
+
+function _hubbard_builder(Shalf::Matrix{T}, idx::Vector{Int}, ptr::Vector{Int}, u::Vector{T}, inner::B) where {T, B}
+    n, K = size(Shalf, 1), length(idx)
+    Sc = Shalf[:, idx]
+    return HubbardBuilder{T, B}(inner, idx, ptr, u, Sc, zeros(T, n, K), zeros(T, K, K), zeros(T, K, K), zeros(T, n, n))
+end
+
+_densities(b::HubbardBuilder) = _densities(b.inner)
+
+Base.close(b::HubbardBuilder) = close(b.inner)
+
+exact_exchange(b::HubbardBuilder) = exact_exchange(b.inner)
+
+on_iteration!(b::HubbardBuilder, F, S, iter::Int) = on_iteration!(b.inner, F, S, iter)
+
+"""
+    fock!(F, b::HubbardBuilder{T}, P, C, occ) -> EnergyComponents{T}
+
+`fock!` of the inner builder, then for each channel the +U terms of [`WithHubbard`](@ref) on the
+densities as the inner builder converted them to `T`: `M = Scᵀ P_σ Sc` (the correlated block of
+`S^{1/2} P_σ S^{1/2}`, mirrored from its lower triangle so it is exactly symmetric, halved for one
+density), `V` block by block, and `F_σ += Sc V Scᵀ`, mirrored from its lower triangle. The
+`hubbard` term is the inner builder's plus `Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)`; the other terms are
+the inner builder's. Throws the errors of the inner `fock!`, an `ArgumentError` when an `F` shares
+memory with the builder's scratch and a `DimensionMismatch` when an `F` is not `nao × nao`; nothing
+is written to `F` when it throws. Allocates nothing.
+"""
+function fock!(
+        F::NTuple{N, AbstractMatrix}, b::HubbardBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
+        occ::NTuple{N, AbstractVector},
+    ) where {N, T}
+    G = b.G
+    for σ in 1:N
+        Base.mightalias(F[σ], G) &&
+            throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
+        axes(F[σ]) == axes(G) ||
+            throw(DimensionMismatch(@msg("scf: fock! needs F of axes $(_axes_text(G)), got $(_axes_text(F[σ]))")))
+    end
+    c = fock!(F, b.inner, P, C, occ)
+    hubbard = c.hubbard
+    isempty(b.idx) && return c
+    Pin = _densities(b)
+    Sc, W, M, Vk = b.Sc, b.W, b.M, b.Vk
+    half = T(1) / 2
+    # One density is the total of two equal spins: each takes half, and the energy counts both.
+    f = N == 1 ? half : one(T)
+    spins = N == 1 ? 2 : 1
+    for σ in 1:N
+        mul!(W, Pin[σ], Sc)
+        mul!(M, transpose(Sc), W)
+        _mirror_lower!(M)
+        fill!(Vk, zero(T))
+        for a in eachindex(b.u)
+            ua, r = b.u[a], b.ptr[a]:(b.ptr[a + 1] - 1)
+            trn, trn2 = zero(T), zero(T)
+            for j in r
+                trn += f * M[j, j]
+                for i in r
+                    nij = f * M[i, j]
+                    trn2 += nij * nij
+                    Vk[i, j] = (i == j ? ua * half : zero(T)) - ua * nij
+                end
+            end
+            hubbard += spins * (ua / 2) * (trn - trn2)
+        end
+        mul!(W, Sc, Vk)
+        mul!(G, W, transpose(Sc))
+        _mirror_lower!(G)
+        Fσ = F[σ]
+        for (x, i) in zip(G, eachindex(Fσ))
+            Fσ[i] += x
+        end
+    end
+    return EnergyComponents{T}(
+        c.one_electron, c.coulomb, c.exchange, c.xc, hubbard, c.vdw, c.solvation, c.field, c.entropy, c.nuclear,
+    )
+end

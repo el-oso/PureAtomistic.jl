@@ -22,7 +22,6 @@ function _check_input_built(inp::Input.InputFile)
     inp.compute_mode === Input.CPU ||
         throw(NotImplemented("16-gpu", @msg("compute mode $(Symbol(inp.compute_mode)) is requested; only CPU is built")))
     inp.lattice === nothing || throw(NotImplemented("15-planewaves", "a periodic lattice is requested"))
-    isempty(inp.hubbard) || throw(NotImplemented("04-scf §WithHubbard", "a Hubbard U is requested"))
     inp.use_f12 && throw(NotImplemented("09-post-hf §F12", "an explicitly correlated method is requested"))
     inp.oniom === nothing || throw(NotImplemented("14-embedding §ONIOM", "an ONIOM calculation is requested"))
     inp.zora && throw(NotImplemented("99-open-questions §Q-SCOPE", "a ZORA calculation is requested; ZORA is deferred until after the core steps"))
@@ -89,7 +88,10 @@ The J/K path: `use_ri_j` and `use_ri_k` give `RIJK`, `use_ri_j` alone `RIJ` and 
 Without density fitting the path is `PackedJK`, serial inside J/K whatever `nworkers` is, when the
 packed integral store fits `memory_limit_bytes`, and `DirectJK` otherwise. With `PackedJK` the
 whole run is serial: the one-electron integrals take one worker too. The chosen path is logged at
-`Normal`. With `inp.electric_field` the method is [`WithField`](@ref) in that field, logged at `Normal` too.
+`Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
+hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
+kept U logged at `Normal`. With `inp.electric_field` the method, so decorated, is
+[`WithField`](@ref) in that field, logged at `Normal` too.
 
 With `inp.load_checkpoint` the run starts from the checkpoint file `inp.checkpoint` when it is
 [`compatible`](@ref) with `mol`, `bs` and the reference. A missing, unreadable or corrupt file
@@ -105,7 +107,7 @@ Throws `NotImplemented` for an input that asks for what is not built: a method o
 Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`), solvation
 (`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
-lattice (`"15-planewaves"`), a Hubbard U (`"04-scf §WithHubbard"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
+lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
 checkpoint; and the errors of [`run_scf`](@ref).
 """
 function scf_from_input(
@@ -182,12 +184,30 @@ function _restart_guess(
     return DensityGuess{nspin(ref), T}[]
 end
 
-# The method: Hartree–Fock on the path, in the input's uniform electric field when it gives one.
+# The method: Hartree–Fock on the path, with the input's Hubbard U when it gives one. Each U is
+# converted from eV as the oracle converts it, and a U below 1e-10 eV in magnitude is dropped, as
+# the oracle skips it (`hubbard.rs:57-59`).
 function _stage_start(
         f::F, ref::AbstractReference, path::AbstractJKPath, inp::Input.InputFile, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     method = HartreeFock(path)
+    U = Pair{String, Float64}[h.symbol => h.U / HARTREE_TO_EV for h in inp.hubbard if abs(h.U) >= 1.0e-10]
+    if isempty(U)
+        return _stage_field(f, ref, method, inp, mol, bs, logger, options, cancel)
+    else
+        for h in inp.hubbard
+            abs(h.U) >= 1.0e-10 && log_print(logger, Normal, @msg("scf: Hubbard U $(h.symbol) $(h.U) eV"))
+        end
+        return _stage_field(f, ref, WithHubbard(method, U), inp, mol, bs, logger, options, cancel)
+    end
+end
+
+# The method in the input's uniform electric field when it gives one.
+function _stage_field(
+        f::F, ref::AbstractReference, method::AbstractMethod, inp::Input.InputFile, mol::Molecule,
+        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
     field = inp.electric_field
     if field === nothing
         return _stage_guess(f, ref, method, inp, mol, bs, logger, options, cancel)
