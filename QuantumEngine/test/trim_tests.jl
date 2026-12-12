@@ -148,6 +148,11 @@
             const FLD64 = FieldBuilder{Float64, HFD64}
             const StFld64 = SCFState{Float64, RestrictedReference, 1, FLD64}
             const UtFld64 = SCFState{Float64, UnrestrictedReference, 2, FLD64}
+            using QuantumEngine.SCF: WithHubbard, HubbardBuilder
+            const WHD = WithHubbard{HartreeFock{DirectJK}}
+            const HUB64 = HubbardBuilder{Float64, HFD64}
+            const StHub64 = SCFState{Float64, RestrictedReference, 1, HUB64}
+            const UtHub64 = SCFState{Float64, UnrestrictedReference, 2, HUB64}
             using QuantumEngine.SCF: RIBuilder, RIJ, RIJK, RIK
             ri_k_builder(m, ref, bs, mol, S, H, w, mem, mo) = fock_builder(m, ref, bs, mol, S, H; nworkers = w, memory_limit_bytes = mem, max_occupied = mo)
             const RIJ64 = RIBuilder{Float64, RIJ{BasisSet{Float64}}, Ctx64, JKW}
@@ -652,6 +657,19 @@
         new_state(UnrestrictedReference, Mol, BasisSet{Float64}, WFD, SCFOptions{Float64}),
         QuantumEngine.SCF.scf_step!(StFld64),
         QuantumEngine.SCF.scf_step!(UtFld64),
+        # The Hubbard +U decorator of `SCF`: the builder, `fock!` with one and two densities,
+        # `exact_exchange`, `on_iteration!`, `close`, and a state's iteration. The input stage that
+        # wraps it is reached from the `scf_from_input` roots below.
+        hf_builder(WHD, RestrictedReference, BasisSet{Float64}, Mol, Matrix{Float64}, Matrix{Float64}, Int, Int),
+        QuantumEngine.SCF.fock!(M1, HUB64, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, HUB64, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.exact_exchange(HUB64),
+        QuantumEngine.SCF.on_iteration!(HUB64, Matrix{Float64}, Matrix{Float64}, Int),
+        Base.close(HUB64),
+        new_state(RestrictedReference, Mol, BasisSet{Float64}, WHD, SCFOptions{Float64}),
+        new_state(UnrestrictedReference, Mol, BasisSet{Float64}, WHD, SCFOptions{Float64}),
+        QuantumEngine.SCF.scf_step!(StHub64),
+        QuantumEngine.SCF.scf_step!(UtHub64),
         QuantumEngine.SCF.scf_step!(StD64),
         QuantumEngine.SCF.scf_step!(StP64),
         QuantumEngine.SCF.scf_step!(StD32),

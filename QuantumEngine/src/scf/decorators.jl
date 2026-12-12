@@ -212,6 +212,18 @@ function _hubbard_shalf(::Type{T}, n::Int, S::AbstractMatrix, lenient::Bool) whe
     return Shalf
 end
 
+# Whether `sh` is a correlated shell (d or f) of atom `a`.
+_correlated(sh, a::Int) = sh.atom == a && (sh.l == 2 || sh.l == 3)
+
+# Whether a non-ghost atom of `mol` with symbol `sym` has a d or f shell in `bs`.
+function _hubbard_selects(sym::AbstractString, mol::Molecule, bs::BasisSet)
+    for (a, atom) in enumerate(mol.atoms)
+        (atom.ghost || atom.symbol != sym) && continue
+        any(sh -> _correlated(sh, a), bs.shells) && return true
+    end
+    return false
+end
+
 # The AO indices of the d and f shells of each non-ghost atom whose symbol has a nonzero U, one block
 # per atom in the order of `mol.atoms`.
 function _hubbard_blocks(::Type{T}, m::WithHubbard, bs::BasisSet, mol::Molecule) where {T}
@@ -222,7 +234,7 @@ function _hubbard_blocks(::Type{T}, m::WithHubbard, bs::BasisSet, mol::Molecule)
         (isnothing(k) || iszero(m.U[k])) && continue
         n0 = length(idx)
         for sh in bs.shells
-            sh.atom == a && (sh.l == 2 || sh.l == 3) && append!(idx, ao_range(sh))
+            _correlated(sh, a) && append!(idx, ao_range(sh))
         end
         length(idx) == n0 && continue
         push!(ptr, length(idx) + 1)
@@ -253,9 +265,10 @@ densities as the inner builder converted them to `T`: `M = Scᵀ P_σ Sc` (the c
 `S^{1/2} P_σ S^{1/2}`, mirrored from its lower triangle so it is exactly symmetric, halved for one
 density), `V` block by block, and `F_σ += Sc V Scᵀ`, mirrored from its lower triangle. The
 `hubbard` term is the inner builder's plus `Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)`; the other terms are
-the inner builder's. Throws the errors of the inner `fock!`, an `ArgumentError` when an `F` shares
-memory with the builder's scratch and a `DimensionMismatch` when an `F` is not `nao × nao`; nothing
-is written to `F` when it throws. Allocates nothing.
+the inner builder's. Throws the errors of the inner `fock!`, an `ArgumentError` when `Base.mightalias`
+finds an `F` sharing memory with the builder's `nao × nao` scratch `G` (the only scratch an `F` of
+the checked axes can be), and a `DimensionMismatch` when an `F` does not have the axes of `G`
+(`1:nao × 1:nao`); nothing is written to `F` when it throws. Allocates nothing.
 """
 function fock!(
         F::NTuple{N, AbstractMatrix}, b::HubbardBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
@@ -264,7 +277,7 @@ function fock!(
     G = b.G
     for σ in 1:N
         Base.mightalias(F[σ], G) &&
-            throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
+            throw(ArgumentError("scf: fock! needs F that shares no memory with the builder's scratch G"))
         axes(F[σ]) == axes(G) ||
             throw(DimensionMismatch(@msg("scf: fock! needs F of axes $(_axes_text(G)), got $(_axes_text(F[σ]))")))
     end
