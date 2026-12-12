@@ -140,7 +140,7 @@
     # evaluation type of the cell; and the optimized LLVM IR of `_evaluate_points!` and, where the
     # cell tests functionals for a raised seed, of its raised pass (`_raised_points_fused!` or
     # `_raised_points_dense!`, as `_evaluate_points!` chooses) with its metadata (`raw`,
-    # `dump_module`), written to `dir`.
+    # `dump_module`), and the native code of `_evaluate_points!` in AT&T syntax, written to `dir`.
     function child_script(dir)
         return """
         using PureXC, InteractiveUtils
@@ -158,6 +158,11 @@
         function ir(g, types; raw = false)
             io = IOBuffer()
             code_llvm(io, g, types; optimize = true, debuginfo = :none, raw, dump_module = raw)
+            return String(take!(io))
+        end
+        function native(g, types)
+            io = IOBuffer()
+            code_native(io, g, types; syntax = :att, debuginfo = :none)
             return String(take!(io))
         end
         for (fi, name) in enumerate($(FUNCTIONALS)), (si, spin) in enumerate($(SPINS))
@@ -178,6 +183,7 @@
                     out = xc_outputs(f, Val(k), x...)
                     println("EVALTYPE\\t", key, "\\t", PureXC._evaluation_type(f, R, Val(k)))
                     write(joinpath($(repr(dir)), "dense " * key * ".ll"), ir(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
+                    write(joinpath($(repr(dir)), "dense " * key * ".s"), native(PureXC._evaluate_points!, Base.typesof(out, f, Val(k), x...)))
                     if !(fs isa Tuple{})
                         fused = PureXC._any_raised_scalar(fs, Val(k), typeof(first(PureXC._zero_inputs(x))))
                         g = fused ? PureXC._raised_points_fused! : PureXC._raised_points_dense!
@@ -189,7 +195,8 @@
         """
     end
 
-    # (; equal = key => [(n, isequal)], evaltype = key => type, ir = "<kernel> <key>" => optimized IR).
+    # (; equal = key => [(n, isequal)], evaltype = key => type, ir = "<kernel> <key>" => optimized IR,
+    # native = "dense <key>" => native code).
     function shape()
         isnothing(SHAPE[]) || return SHAPE[]
         dir = mktempdir()
@@ -204,9 +211,11 @@
                 evaltype[f[2]] = f[3]
             end
         end
-        ir = Dict(chopsuffix(file, ".ll") => read(joinpath(dir, file), String) for file in readdir(dir))
+        files = readdir(dir)
+        ir = Dict(chopsuffix(file, ".ll") => read(joinpath(dir, file), String) for file in files if endswith(file, ".ll"))
+        native = Dict(chopsuffix(file, ".s") => read(joinpath(dir, file), String) for file in files if endswith(file, ".s"))
         rm(dir; recursive = true)
-        return SHAPE[] = (; equal, evaltype, ir)
+        return SHAPE[] = (; equal, evaltype, ir, native)
     end
 
     # The vectorized loop bodies of an optimized IR: each runs from a block labeled `vector.body`
@@ -277,8 +286,60 @@
         )
     end
 
-    # The operation counts of every cell's dense point loop on this host.
-    budget_section() = Dict(key => operation_counts(shape().ir["dense " * key]) for key in (cell_key(c...) for c in cells()))
+    # The native-code lines of the vectorized loop bodies of `asm`, the regions of `vector_regions` in
+    # native code: each runs from the block whose label comment names the IR block `vector.body` (with
+    # a number where there are several) to the one naming the next `middle.block`.
+    function native_vector_lines(asm::AbstractString)
+        lines = SubString{String}[]
+        inside = false
+        for line in split(asm, '\n')
+            m = match(r"^(?:\.?L\w+:|(?:;|#|//) %bb\.\d+:)\s+(?:;|#|//) %([A-Za-z0-9_.$-]+)", line)
+            if !isnothing(m)
+                occursin(r"^vector\.body\d*$", m[1]) && (inside = true)
+                occursin(r"^middle\.block\d*$", m[1]) && (inside = false)
+            end
+            inside && push!(lines, line)
+        end
+        inside && error("codeshape: a native vector body is not followed by a `middle.block`")
+        return lines
+    end
+
+    # Stack loads and stores in one iteration of the vectorized point loop of the native code `asm`
+    # (AT&T syntax on x86-64), or in the whole function where nothing is vectorized: instructions that
+    # address the stack or frame pointer (`[sp`, `[x29` on aarch64; `(%rsp`, `(%rbp` on x86-64; `lea`
+    # computes an address and accesses nothing), and instructions LLVM marks as a spill or reload
+    # whatever their address register. A spill is a store and a reload a load; otherwise a store is an
+    # aarch64 instruction whose mnemonic starts with `st` or an x86-64 one whose last operand is the
+    # stack slot.
+    function stack_counts(asm::AbstractString)
+        lines = native_vector_lines(asm)
+        isempty(lines) && (lines = split(asm, '\n'))
+        aarch64 = Sys.ARCH === :aarch64
+        comment = aarch64 ? r"\s*(?:;|//).*$" : r"\s*#.*$"
+        slot = aarch64 ? r"\[(?:sp|x29)\b" : r"\(%r[sb]p[,)]"
+        loads = stores = 0
+        for line in lines
+            m = match(r"^\s+([a-z][\w.]*)", line)
+            isnothing(m) && continue
+            code = replace(line, comment => "")
+            marked = match(r"\d+-byte (?:Folded )?(Spill|Reload)", line)
+            if !isnothing(marked)
+                marked[1] == "Spill" ? (stores += 1) : (loads += 1)
+            elseif occursin(slot, code) && !startswith(m[1], "lea")
+                store = aarch64 ? startswith(m[1], "st") : occursin(r"\(%r[sb]p[^)]*\)\s*$", code)
+                store ? (stores += 1) : (loads += 1)
+            end
+        end
+        return Dict("stack_loads" => loads, "stack_stores" => stores)
+    end
+
+    # The operation counts of every cell's dense point loop on this host: those of the optimized IR
+    # (`operation_counts`) and of the native code (`stack_counts`).
+    const BUDGETED = (OPERATIONS..., "stack_loads", "stack_stores")
+    function budget_section()
+        s = shape()
+        return Dict(key => merge(operation_counts(s.ir["dense " * key]), stack_counts(s.native["dense " * key])) for key in (cell_key(c...) for c in cells()))
+    end
 
     # Writes this host's section of BUDGET from its current counts, keeping the other sections. A
     # commit that changes the table states why.
@@ -289,9 +350,10 @@
         # Operation budget of the dense point loop of every speed-bench cell, per host (architecture,
         # vector register width in bits and LLVM's CPU name), checked by the item "point loop
         # operation budget" of codeshape_tests.jl. Each count is per iteration of the vectorized
-        # loop: `fdiv` instructions, `llvm.sqrt` calls, calls other than LLVM intrinsics, and branches.
-        # A count above its entry fails. `CodeShape.write_budget()` writes the host's section; a commit that
-        # changes an entry states why.
+        # loop: `fdiv` instructions, `llvm.sqrt` calls, calls other than LLVM intrinsics, and branches
+        # in the optimized IR, and stack loads and stores (`stack_loads`, `stack_stores`: spills and
+        # reloads) in the native code. A count above its entry fails. `CodeShape.write_budget()`
+        # writes the host's section; a commit that changes an entry states why.
         """
         open(BUDGET, "w") do io
             print(io, header)
@@ -371,8 +433,11 @@ end
         section = budget[host]
         counts = CodeShape.budget_section()
         @test sort(collect(keys(section))) == sort(collect(keys(counts)))
+        # The stack counts cover the vector body wherever the IR counts do.
+        s = CodeShape.shape()
+        @test all(k -> isempty(CodeShape.vector_regions(s.ir[k])) == isempty(CodeShape.native_vector_lines(s.native[k])), keys(s.native))
         over = String[]
-        for (key, c) in counts, op in CodeShape.OPERATIONS
+        for (key, c) in counts, op in CodeShape.BUDGETED
             haskey(section, key) || continue
             limit = section[key][op]
             c[op] > limit && push!(over, string(key, ": ", op, " ", c[op], " > ", limit))
