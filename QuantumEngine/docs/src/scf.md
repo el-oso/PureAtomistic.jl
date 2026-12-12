@@ -263,6 +263,66 @@ medians of 10 whole SCFs, `energy_tol = 1e-8`) serial `PackedJK` took 0.92 ms (w
 286 ms (benzene/6-31G), against 3.05 ms and 831 ms for `DirectJK` on four workers and 8.44 ms and
 2538 ms for `DirectJK` serially, and `auto` chose `PackedJK` at one and at four threads.
 
+### Hubbard +U: the oracle's form against the literature
+
+This record compares the oracle's `src/scf/hubbard.rs` at be9ed6b (115 lines; callers
+`scf_cycle.rs:654-716` and `:465` for RHF, `uhf.rs:170-208` for UHF) with the published form, and
+fixes the form the `WithHubbard` decorator ports.
+
+**Literature.** Dudarev, Botton, Savrasov, Humphreys and Sutton, *Phys. Rev. B* **57**, 1505 (1998),
+doi:10.1103/PhysRevB.57.1505 (bibliographic record checked against Crossref): the rotationally
+invariant simplified +U energy `E_U = (U − J)/2 Σ_σ [tr n^σ − tr(n^σ n^σ)]` and its potential
+`V^σ = (U − J)(½ I − n^σ)`, with `n^σ` the on-site occupation matrix of the correlated shell. The
+oracle's `U` is the effective `U − J`. The equation is quoted in this form throughout the
+DFT+U literature; the paper's text was not re-read here. The occupation matrices come from
+symmetric (Löwdin) orthogonalization, Löwdin, *J. Chem. Phys.* **18**, 365 (1950),
+doi:10.1063/1.1747632 (checked against Crossref): `P′ = S^{1/2} P S^{1/2}` is the density in the
+Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's correlated orbitals.
+
+**The oracle's form** (every item read in the source):
+
+- Projection set: on each atom whose geometry symbol is a key of the `hubbard` map, the atomic
+  orbitals of its shells with `l = 2` or `l = 3`, Cartesian components (6 per d shell, 10 per f
+  shell; `hubbard.rs:19-33`). s, p and `l ≥ 4` shells are not projected, so an atom with no d or f
+  shell contributes nothing. The map's keys are compared with `Atom.symbol` as written, case
+  included (`:56`; the parser keeps the case, `parser.rs:564-567`); a ghost atom's symbol (`Bq…`,
+  `…@`) never matches an element.
+- Units: `U` is read in eV and divided by 27.211386245988 (`:59`), which is `Units.HARTREE_TO_EV`.
+  An atom with `|U| < 1e-10` eV is skipped (`:57`); a negative `U` is accepted.
+- `S^{1/2}`: `faer_symmetric_orthogonalizer(S, 1e-12).1` (`:15`), rebuilt on every Fock build
+  (`:49`). Each eigenvalue `λ < −1e-12` panics; each `λ ∈ [−1e-12, 1e-12)` is replaced by 1e-12, so
+  its square root is 1e-6 (`math/linalg.rs:192-215`). `lowdin_population` uses the same call with the
+  same floor and panic (`population.rs:68`).
+- Restricted spin factor: with one density (the total `P`), both spins take `n = ½ (S^{1/2} P S^{1/2})_AA`
+  (`:76`); with two, `n^σ = (S^{1/2} P_σ S^{1/2})_AA`.
+- Energy: `E_U = Σ_A Σ_σ (U_A/2)(tr n_A^σ − tr(n_A^σ n_A^σ))` (`:81-86`), so restricted
+  `E_U = Σ_A U_A (tr n_A − tr n_A²)`.
+- Fock: `V_A^σ = U_A(½ I − n_A^σ)` on the block, zero elsewhere, mapped back as
+  `S^{1/2} V^σ S^{1/2}` (`:88-105`). Restricted adds the α potential once to `F` (`scf_cycle.rs:712`),
+  which is `∂E_U/∂P` (both spins' `½ S^{1/2} V S^{1/2}`). Unrestricted adds `V^σ` to `F_σ`
+  (`uhf.rs:177-178`), `∂E_U/∂P_σ`.
+- Total energy, unrestricted: `½ Σ_σ tr(P_σ (H + F_σ)) − ½ Σ_σ tr(P_σ V^σ) + E_U` (`uhf.rs:198-208`),
+  the Dudarev energy.
+- Total energy, restricted: `½ tr(P (H + F)) + E_U` with the +U potential inside `F`
+  (`scf_cycle.rs:465`), with no `−½ tr(P V)` term. The printed energy therefore exceeds the Dudarev
+  energy of the same density by `½ tr(P S^{1/2} V S^{1/2}) = Σ_A U_A (½ tr n_A − tr n_A²)`. The Fock
+  matrix is the derivative of the Dudarev energy, so the converged density is the Dudarev one;
+  only the printed restricted energy carries the extra term. This is an oracle defect.
+
+**The port.** `WithHubbard` takes the projection set, the eV conversion, the `|U| < 1e-10` eV skip,
+the spin factors, `E_U` and the Fock terms above unchanged, for both references, and returns `E_U`
+in the `hubbard` energy component. Two departures:
+
+- The total energy is the Dudarev energy under both references. The restricted oracle energy
+  differs by the term above, and `parity.md` lists it as a defect.
+- `S^{1/2}` is the `Shalf` that `lowdin_orthogonalizer!` forms once per geometry for the run.
+  An overlap eigenvalue below its threshold throws a `NumericalError`, or is raised to the
+  threshold with `lenient` and logged. The oracle's silent 1e-12 floor and its panic do not occur.
+  For a well-conditioned basis the two `S^{1/2}` agree to rounding.
+
+Parity therefore uses an unrestricted case, whose oracle energy is the Dudarev energy: O2 triplet,
+6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0`.
+
 ## The run
 
 [`SCFState`](@ref QuantumEngine.SCF.SCFState)`(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)`
