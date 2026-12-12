@@ -10,13 +10,14 @@
     return ntuple(t -> x[i + t - 1, j], Val(N))
 end
 
-# The restricted loads and all stores of the point loop use `@inbounds`: its indices come from
+# The restricted loads of ρ and σ and all stores of the point loop use `@inbounds`: its indices come from
 # `_points(ρ)`, and `_check_axes` and `_check_out` have established beforehand that every input and
 # output field has those points (and the row counts the loop reads). A bounds check in the loop is an
 # early exit that keeps LLVM from vectorizing it. The polarized loads (`_point`) keep their checks:
 # measured on Apple M-series, Julia 1.13, 4096 points, `@inbounds` there makes polarized pbe_x at
 # order 1 slower (36.6 against 29.1 ns per point) and changes lda_x and pbe_x at orders 0 to 2 by at
-# most 2%. On the tuple stores it makes polarized lda_x at order 1 faster (4.0 against 4.6 ns).
+# most 2%. On the tuple stores it makes polarized lda_x at order 1 faster (4.0 against 4.6 ns). The
+# restricted τ load keeps its check: no measurement shows `@inbounds` there to be faster.
 
 # The points of an input: its indices restricted, its columns polarized.
 _points(x::AbstractVector) = eachindex(x)
@@ -27,6 +28,8 @@ _points(x::AbstractMatrix) = axes(x, 2)
 @inline _inputs(ρ::AbstractMatrix, j) = (_point(ρ, j, Val(2)),)
 @inline _inputs(ρ::AbstractVector, σ::AbstractVector, j) = (@inbounds(ρ[j]), @inbounds(σ[j]))
 @inline _inputs(ρ::AbstractMatrix, σ::AbstractMatrix, j) = (_point(ρ, j, Val(2)), _point(σ, j, Val(3)))
+@inline _inputs(ρ::AbstractVector, σ::AbstractVector, τ::AbstractVector, j) = (_inputs(ρ, σ, j)..., τ[j])
+@inline _inputs(ρ::AbstractMatrix, σ::AbstractMatrix, τ::AbstractMatrix, j) = (_inputs(ρ, σ, j)..., _point(τ, j, Val(2)))
 
 @noinline _throw_axes(msg) = throw(DimensionMismatch(msg))
 
@@ -142,17 +145,18 @@ end
 """
     xc_evaluate!(out, f, Val(k), ρ)
     xc_evaluate!(out, f, Val(k), ρ, σ)
+    xc_evaluate!(out, f, Val(k), ρ, σ, τ)
 
 Write the energy per volume of the functional `f` and its derivatives to order `k`
-(`xc_derivatives`) at every point of the arrays ρ (and σ) into the arrays of the `NamedTuple`
-`out`, which has exactly the fields of `xc_derivatives`. Restricted inputs are vectors; polarized
-inputs are a `2 × n` matrix ρ and a `3 × n` matrix σ with the spin on dimension 1. Each output
-field is a matrix with one row per component of the field (see `xc_derivatives`; one row for a
-scalar field) and the point axis of the inputs as its columns. Mismatched axes throw a
-`DimensionMismatch` before any output is written. The input points are checked as they are
-evaluated: an invalid input throws the `ArgumentError` of `xc_derivatives` for the first invalid
-point, and the contents of the output arrays are then unspecified (some or all points may have
-been written).
+(`xc_derivatives`) at every point of the arrays ρ (and σ, and for a meta-GGA τ) into the arrays of
+the `NamedTuple` `out`, which has exactly the fields of `xc_derivatives`. Restricted inputs are
+vectors; polarized inputs are a `2 × n` matrix ρ, a `3 × n` matrix σ and a `2 × n` matrix τ with
+the spin on dimension 1. Each output field is a matrix with one row per component of the field
+(see `xc_derivatives`; one row for a scalar field) and the point axis of the inputs as its
+columns. Mismatched axes throw a `DimensionMismatch` before any output is written. The input
+points are checked as they are evaluated: an invalid input throws the `ArgumentError` of
+`xc_derivatives` for the first invalid point, and the contents of the output arrays are then
+unspecified (some or all points may have been written).
 
 Every view, at any level between an input or output and its root, must lie in bounds of its
 parent: a view whose indices fail `checkbounds(Bool, parent, indices...)` (one made by
@@ -423,8 +427,8 @@ end
 # raw pointers under `@simd ivdep`, which lets LLVM vectorize the polarized loop (its checked loads
 # keep it scalar). The iterations are independent: `_check_no_overlap` has established that no
 # output shares memory with an input or with another output. Every index is in range: `_check_axes`
-# and `_check_out` have established that restricted inputs are vectors, a polarized ρ has 2 rows
-# and σ 3, and each output field has `c` rows (its number of components), all over the same
+# and `_check_out` have established that restricted inputs are vectors, a polarized ρ and τ have 2
+# rows and σ 3, and each output field has `c` rows (its number of components), all over the same
 # n = size(ρ, ndims(ρ)) points; an `Array` stores column j of a c-row matrix at the linear indices
 # c(j − 1) + 1 to c·j (the loop indexes from 1, as every `Array` does). The functional is evaluated
 # at every point as loaded, valid or not, in the point loop and in the raised-point pass: at the
@@ -840,17 +844,22 @@ _steps(r::AbstractRange{<:Integer}) =
     iszero(step(r)) ? _steps(first(r)) : StepRange{Int, Int}(first(r), step(r), last(r))
 
 # The inputs of point j through the pointers p of the inputs: numbers of vectors (restricted),
-# columns of a 2-row ρ and a 3-row σ (polarized).
+# columns of a 2-row ρ, a 3-row σ and a 2-row τ (polarized).
 @inline _dense_inputs(p::Tuple, ::Tuple{Vector}, j) = (unsafe_load(p[1], j),)
 @inline _dense_inputs(p::Tuple, ::Tuple{Vector, Vector}, j) = (unsafe_load(p[1], j), unsafe_load(p[2], j))
 @inline _dense_inputs(p::Tuple, ::Tuple{Matrix}, j) = (_dense_column(p[1], Val(2), j),)
 @inline _dense_inputs(p::Tuple, ::Tuple{Matrix, Matrix}, j) = (_dense_column(p[1], Val(2), j), _dense_column(p[2], Val(3), j))
+@inline _dense_inputs(p::Tuple, ::Tuple{Vector, Vector, Vector}, j) = (unsafe_load(p[1], j), unsafe_load(p[2], j), unsafe_load(p[3], j))
+@inline _dense_inputs(p::Tuple, ::Tuple{Matrix, Matrix, Matrix}, j) =
+    (_dense_column(p[1], Val(2), j), _dense_column(p[2], Val(3), j), _dense_column(p[3], Val(2), j))
 
 # Zeros of the types `_dense_inputs` returns for the arrays x.
 @inline _zero_inputs(x::Tuple{Vector}) = (zero(eltype(x[1])),)
 @inline _zero_inputs(x::Tuple{Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])))
 @inline _zero_inputs(x::Tuple{Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)),)
 @inline _zero_inputs(x::Tuple{Matrix, Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)), ntuple(_ -> zero(eltype(x[2])), Val(3)))
+@inline _zero_inputs(x::Tuple{Vector, Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])), zero(eltype(x[3])))
+@inline _zero_inputs(x::Tuple{Matrix, Matrix, Matrix}) = (_zero_inputs((x[1], x[2]))..., ntuple(_ -> zero(eltype(x[3])), Val(2)))
 @inline _dense_column(p::Ptr, ::Val{N}, j) where {N} = ntuple(t -> unsafe_load(p, N * (j - 1) + t), Val(N))
 
 @inline _store_dense!(p::Ptr, v::Real, j) = (unsafe_store!(p, v, j); nothing)
