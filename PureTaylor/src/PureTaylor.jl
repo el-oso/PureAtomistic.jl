@@ -25,11 +25,6 @@ for f in (
     )
     @eval @strict_exempt $f reason = "code generation: runs when a method is generated"
 end
-# The stack arrays of the loop kernels (see `loops.jl`); their `:noalloc` is proved by AllocCheck on
-# the kernels that call them.
-@strict_exempt :noalloc _loop_tuple reason = "stack array: a Ref written through a pointer"
-@strict_exempt :noalloc _loop_recurrence reason = "stack array: a Ref written through a pointer"
-@strict_exempt :noalloc _with_scratch reason = "stack array: a Ref written through a pointer"
 
 # Generating a table of the loop kernels compiles the code that builds it, which takes the
 # multi-indices as vectors and so is the same for every series; generated once here, that code is

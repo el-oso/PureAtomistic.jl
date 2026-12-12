@@ -46,11 +46,10 @@ const _INLINE_MAX = 21
 # Whether a kernel with `n` output coefficients uses its loop form.
 _use_loop(n::Integer) = n > _UNROLL_MAX
 
-# The stack arrays below are `Ref`s written through a pointer. LLVM places such a `Ref` on the stack,
-# which the proofs of `:noalloc` (AllocCheck, on every kernel that calls these functions) establish;
-# the value-free scan of `@strict_policy` counts the pointer write as an escape, so these three
-# functions are exempt from its `:noalloc` scan (see `PureTaylor.jl`). They are not inlined, so that
-# each `Ref` is a statement of one of these exempt functions and of no caller.
+# The stack arrays below are `Ref`s written through a pointer. LLVM places such a `Ref` on the stack;
+# the proofs of `:noalloc` and the value-free scan of `@strict_policy` judge each compiled
+# specialization of these three functions free of allocation. They are not inlined, so each `Ref`
+# is a statement of one of them and is judged there rather than in each caller.
 
 # The tuple (f(1), f(2), …, f(L)) of type NTuple{L,T}, built by a loop. For an isbits T the entries
 # are written to a stack array; any other T goes through a Vector.
