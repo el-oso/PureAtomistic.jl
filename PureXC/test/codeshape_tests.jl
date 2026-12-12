@@ -459,3 +459,39 @@ end
         isempty(over) || println("counts above the budget of ", host, ":\n  ", join(over, "\n  "))
     end
 end
+
+# Every cell of the speed bench on its own draw of points: `@allocated` of `xc_evaluate!`, measured
+# inside a compiled function after a first call, is 0, and AllocCheck proves the call for the cell's
+# argument types. `grid_populations` reads the oracle grid from `Main`.
+@testitem "every bench cell allocates nothing" tags = [:checks] setup = [CodeShape] begin
+    using .CodeShape
+    using StrictModeTest: @test_noalloc
+    Base.include(Main, CodeShape.GRID)
+    function allocated(out, f, k, x)
+        xc_evaluate!(out, f, k, x...)
+        return @allocated xc_evaluate!(out, f, k, x...)
+    end
+    allocating, seen = String[], String[]
+    for (fi, name) in enumerate(CodeShape.FUNCTIONALS), (si, spin) in enumerate(CodeShape.SPINS)
+        pops = CodeShape.grid_populations(PureXC, name, spin)
+        for T in CodeShape.PRECISIONS
+            x = CodeShape.draw(T === Float64 ? pops.f64 : pops.f32, CodeShape.POINTS, T, spin, CodeShape.cell_seed(fi, si, string(T)))
+            f = getfield(PureXC, Symbol(name))(T)
+            for k in CodeShape.ORDERS
+                out = xc_outputs(f, Val(k), x...)
+                bytes = allocated(out, f, Val(k), x)
+                bytes == 0 || push!(allocating, string(CodeShape.cell_key(name, spin, k, T), ": ", bytes, " bytes"))
+                # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+                if length(x) == 1
+                    @test (@test_noalloc xc_evaluate!(out, f, Val(k), x[1])) === out
+                else
+                    @test (@test_noalloc xc_evaluate!(out, f, Val(k), x[1], x[2])) === out
+                end
+                push!(seen, CodeShape.cell_key(name, spin, k, T))
+            end
+        end
+    end
+    @test length(seen) == length(CodeShape.cells())
+    @test isempty(allocating)
+    isempty(allocating) || println("cells whose xc_evaluate! allocates:\n  ", join(allocating, "\n  "))
+end
