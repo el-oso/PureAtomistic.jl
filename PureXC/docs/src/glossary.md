@@ -30,6 +30,10 @@ not.
 **Domain limit.** The largest input for which a functional's results are accurate. PureXC stops
 with an error above it.
 
+**Double hybrid.** A hybrid that also adds fractions of second-order perturbative (PT2)
+correlation, computed from the orbitals and their energies, such as B2PLYP. PureXC returns its
+semilocal part and the fractions (`exx_fraction`, `pt2_fractions`).
+
 **Energy per volume (`e`).** The XC energy density: its integral over space is the XC energy.
 Libxc returns the energy per particle ε (`zk`) instead; e = ρ·ε.
 
@@ -84,6 +88,9 @@ the density.
 **Overflow.** A result too large for its number type; it becomes infinity.
 
 **Potential.** The first derivatives of the energy per volume (derivative order 1).
+
+**PT2.** Second-order perturbation theory; PT2 correlation is the correlation energy of
+second-order Møller–Plesset form evaluated with Kohn–Sham orbitals. See *double hybrid*.
 
 **PureTaylor.** The Julia package that provides the Taylor numbers PureXC uses.
 

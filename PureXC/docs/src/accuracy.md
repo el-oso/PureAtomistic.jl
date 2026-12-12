@@ -47,13 +47,59 @@ loses digits. An infinite result is accepted only where the exact value exceeds 
 `Float32` number, with the same sign. The multiples and the largest values measured are the
 constant `C_32` in that file.
 
+## Per functional
+
+The largest values measured over the test points, per functional and spin case, from the
+constants `C_B`, `C_32` and `KNOWN` of `PureXC/test/libxc/runtests.jl`. "Float64" is the
+largest ratio of PureXC's error to the larger of Libxc's error and 4 rounding units (orders 0
+to 2); "Float32" the largest error in `Float32` rounding units, allowing for how strongly the
+entry depends on its inputs (orders 0 to 4); "known" the number of known differences (next
+section). Each test allows about 10 times the value measured. `b2plyp`, `dsd_pbep86` and
+`mpw2plyp`, which Libxc does not have, are compared with the sum of Libxc's component
+functionals weighted by PureXC's `Float64` weights.
+
+| functional | Float64, res | Float64, pol | Float32, res | Float32, pol | known, pol |
+|---|---|---|---|---|---|
+| `lda_x` | 1.25 | 1.32 | 3.27 | 4.43 | 42 |
+| `lda_c_pw` | 2.02 | 5.29 | 7.82 | 234.6 | 64 |
+| `lda_c_pw_mod` | 2.15 | 6.59 | 7.24 | 53.8 | 64 |
+| `lda_c_vwn` | 1.15 | 9.12 | 4.06 | 67.2 | 64 |
+| `lda_c_vwn_rpa` | 1.13 | 14.1 | 3.60 | 55.4 | 64 |
+| `lda_c_pz` | 1.37 | 16.1 | 4.71 | 26.5 | 64 |
+| `pbe_x` | 48.9 | 68.2 | 160.0 | 159.0 | 1630 |
+| `pbe_c` | 35.1 | 36.8 | 1736 | 208.7 | 198 |
+| `pbe` | 1121 | 133.7 | 4653 | 439.7 | 1314 |
+| `b88_x` | 5.13 | 9.91 | 21.8 | 88.1 | 1748 |
+| `mpw91_x` | 60.3 | 202.3 | 40.6 | 55.4 | 0 |
+| `lyp_c` | 21.5 | 31.5 | 16.2 | 84.3 | 2059 or 2060 |
+| `p86_c` | 69.9 | 203.8 | 223.8 | 108.6 | 244 |
+| `b3lyp` | 133.6 | 31.4 | 27.2 | 74.1 | 332 |
+| `b2plyp` | 12.4 | 48.1 | 50.9 | 50.9 | 902 |
+| `dsd_pbep86` | 153.9 | 161.8 | 87.3 | 518.4 | 306 |
+| `mpw2plyp` | 126.5 | 126.7 | 40.6 | 126.9 | 0 |
+
+The spin-restricted cases have no known differences. The count of `lyp_c` is 2059 on Apple
+silicon and 2060 on x86 Linux: the two Libxc builds differ at a few points.
+
 ## Known differences
 
-At some spin-polarized points PureXC and Libxc differ by more than 1e-6, for a known reason. A
-factor (1 ± ζ)^p is replaced by a constant when 1 ± ζ is below a threshold. Within one rounding
-of that threshold, one program keeps the factor and the other replaces it, so their derivatives
-differ. These points are excluded from the comparisons above and counted separately in the
-constant `KNOWN` of `PureXC/test/libxc/runtests.jl`. Spin-restricted calculations have none.
+At some spin-polarized points near full polarization Libxc's own error against the exact value
+exceeds 1e-6. These points are excluded from the comparisons with Libxc above, compared with the
+exact value instead (PureXC is within 1.3e-10 of it there) and counted in the constant `KNOWN`
+of `PureXC/test/libxc/runtests.jl`. Spin-restricted calculations have none.
+
+For the functionals and fields listed in the constant `ROUTED` of that file (among them every field of
+`lda_c_pz`, `p86_c`, `mpw91_x` and the double hybrids), an entry whose exact value is below 1e-7
+of the largest entry of its field at that point is compared with the exact value instead of
+Libxc, and so is `v2sigma2` of `mpw91_x` at very small reduced gradient, where Libxc departs
+from the formula (see [Two-room process](process.md)). A composite inherits the treatment of
+its terms.
+
+A factor (1 ± ζ)^p is replaced by a constant when 1 ± ζ is below a threshold. PureXC decides
+on 1 ± ζ formed from the spin densities, Libxc on the rounded ζ, so within a rounding of that
+threshold the two can decide differently. No test point lies there except the points with
+1 ± ζ exactly at the threshold, which are compared with the exact value and counted separately
+(`TIE_COUNT`).
 
 ## Entries near their own zeros
 
@@ -144,6 +190,14 @@ PBE (`PureXC/test/pbe_tests.jl`):
 
 The `Float32` rows are orders computed in `Float64` and rounded once (see
 [Evaluation](evaluation.md)). The bounds also hold near full spin polarization.
+
+`lda_c_pz` is held to the LDA bounds above (`PureXC/test/pz_tests.jl`). `p86_c`, `mpw91_x`,
+`b2plyp`, `dsd_pbep86` and `mpw2plyp` are held per entry at orders 0 to 10, in `Float64` and
+`Float32`: in `Float64` every entry within 1e-6 relative of its own exact value, in `Float32`
+within a count of `Float32` rounding units set by the number of roundings and the condition of
+the entry (the `PerEntry` module of `PureXC/test/per_entry_tests.jl`, used by `p86_tests.jl`,
+`mpw91_tests.jl` and `double_hybrid_tests.jl`). An entry of a sum is held to 1e-6 where its
+terms are less than 1e9 times larger than the sum (see "Entries of a sum near its own zero").
 
 ## Speed against Libxc and rustxc
 

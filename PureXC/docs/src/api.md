@@ -25,7 +25,8 @@ zk
 
 Each of these functions creates a functional. `XC` builds a weighted sum, and `exx_fraction`
 returns the fraction of exact exchange of a hybrid functional and `pt2_fractions` the
-fractions of second-order correlation of a double hybrid.
+fractions of second-order correlation of a double hybrid. No output includes exact exchange,
+second-order correlation or a dispersion correction; the calling program adds them.
 
 ```@docs
 lda_x

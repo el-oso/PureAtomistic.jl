@@ -13,7 +13,9 @@ correlation, from the electrons' correlated motion beyond the mean field. An XC 
 approximates it as E_xc = ∫ e(ρ, ∇ρ, …) dr. The energy per volume e depends on the local density
 in the LDA and also on the density gradient in a GGA. A hybrid such as B3LYP adds a fraction of
 exact (Hartree–Fock) exchange, which the SCF program computes from the orbitals; PureXC supplies
-the density-dependent part. Its first derivatives, such as ∂e/∂ρ, give the XC potential in the
+the density-dependent part. A double hybrid such as B2PLYP also adds fractions of second-order
+perturbative (PT2) correlation, which the program computes from the orbitals and their energies.
+The first derivatives of e, such as ∂e/∂ρ, give the XC potential in the
 Kohn–Sham equations; its second derivatives give the kernel for response properties.
 
 PureXC is written entirely in Julia, under the MIT license. The derivatives come from the
@@ -57,10 +59,28 @@ kernel. The results are named as in Libxc ([Outputs and layout](outputs.md)).
 | [`pbe`](@ref) | `pbe_x` + `pbe_c` | `gga_x_pbe` + `gga_c_pbe` | GGA | exchange-correlation |
 
 The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
-`b88_x`, `lyp_c` and `b3lyp`.
+`lda_c_pz` (Perdew–Zunger 1981), `b88_x`, `mpw91_x` (modified Perdew–Wang 1991 exchange),
+`lyp_c`, `p86_c` (Perdew 1986 correlation), the hybrid `b3lyp` and the double hybrids `b2plyp`,
+`dsd_pbep86` and `mpw2plyp`.
+
+For a hybrid or double hybrid PureXC computes the semilocal part only. [`exx_fraction`](@ref)
+gives the fraction of exact exchange and [`pt2_fractions`](@ref) the opposite-spin and same-spin
+fractions of PT2 correlation that the calling program adds; no output includes exact exchange,
+PT2 correlation or a dispersion correction. `mpw2plyp` uses `mpw91_x` as its exchange, not
+`b88_x`.
+
+`dsd_pbep86` has two parameter sets, each fitted together with its own dispersion correction.
+For a program that adds the correction, the parameters are (information only; they are not
+fields of the functional, and the specification `PureXC/specs/hyb/hyb_gga_xc_dsd_pbep86.md`
+gives their sources):
+
+| set | exact exchange | `pbe_x` weight | `p86_c` weight | PT2 opposite-spin, same-spin | dispersion |
+|---|---|---|---|---|---|
+| B (default) | 0.70 | 0.30 | 0.43 | 0.53, 0.25 | D3 with Becke–Johnson damping, s₆ = 0.418, a₂ = 5.65, a₁ = 0, s₈ = 0 |
+| A ([`DSD_PBEP86_SET_A`](@ref)) | 0.68 | 0.32 | 0.45 | 0.51, 0.23 | D2, s₆ = 0.29 |
 
 Each constructor takes the number type, `Float64` by default: `pbe_c(Float32)`, `lda_x(BigFloat)`.
-[`XC`](@ref) builds any weighted sum of functionals of one family:
+[`XC`](@ref) builds any weighted sum of functionals, LDA and GGA terms mixed:
 
 ```julia
 f = XC(((0.75, lda_x()), (1.0, lda_c_pw())))   # terms (weight, functional)

@@ -19,6 +19,9 @@ Each functional follows its own threshold rule, the "PureXC rule" of its specifi
 | `lda_c_pw`, `lda_c_pw_mod` | 1e-15 | (none) | 2.220446049250313e-16 |
 | `pbe_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
 | `pbe_c` | 1e-12 | 1.0000000000000021e-16 | 2.220446049250313e-16 |
+| `lda_c_pz` | 1e-15 | (none) | 2.220446049250313e-16 |
+| `p86_c` | 1e-15 | 1.0000000000000027e-20 | 2.220446049250313e-16 |
+| `mpw91_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
 
 These are Libxc 7.0.0's default values, as its public interface reports them. For `Float32`
 ([`PureXC.default_thresholds`](@ref)), ε_ζ is `eps(Float32)`, and a density threshold or
@@ -78,10 +81,43 @@ Two rules hold for every functional:
 Libxc limits σαβ to ±(σαα + σββ)/2; PureXC does not, and throws instead for |σαβ| beyond
 √σαα·√σββ·(1 + 8·eps).
 
+### `lda_c_pz`
+
+Rules 1 to 3 of `lda_c_pw`, and:
+
+4. The branch of the correlation energy, r_s ≥ 1 or r_s < 1, is chosen on r_s of the raised
+   total density as formed in the evaluation's number type; the derivatives are those of the
+   branch chosen.
+
+### `p86_c`
+
+1. A total density n < n_thr (strictly below) gives zero energy and zero derivatives. Restricted
+   input is cut off at n < n_thr and is not raised.
+2. Otherwise, polarized, each channel is raised to max(n_σ, n_thr) before r_s, ζ, 1 ± ζ and the
+   powers of n are formed, with derivatives and energy as in rule 2 of `lda_c_pw`; this holds for
+   the σ derivatives as well.
+3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_floor), with σ_floor = σ_thr·σ_thr formed in
+   the number type: 1.0000000000000052e-40 in `Float64`. Libxc's floor is one `Float64` step
+   above it, 1.0000000000000054e-40, so for σ between the two the results differ by about 1e-16
+   relative.
+4. In f(ζ) of `lda_c_pz` and in d(ζ), 1 ± ζ are u± of the raised channels, and a factor
+   (1 ± ζ)^p with u± < ε_ζ (strictly below) is replaced by the constant ε_ζ^p.
+5. Polarized, the total σαα + 2σαβ + σββ is raised to σ_floor. The total is zero when
+   ∇ρα = −∇ρβ, where the second σ derivative is infinite; Libxc returns −Inf there for
+   `v2sigma2`, PureXC the finite value at σ_floor. This rule is PureXC's own and not checked
+   against Libxc.
+
+The local part of P86 is PZ81 correlation (`lda_c_pz`).
+
+### `mpw91_x`
+
+Rules 1 to 3 of `pbe_x`. The energy does not depend on σαβ, but σαβ is still checked against
+√σαα·√σββ·(1 + 8·eps). ε_ζ is stored and not used.
+
 ### Sums
 
-An [`XC`](@ref) applies the rule of each term to that term, and checks its inputs against every
-term.
+An [`XC`](@ref) has no thresholds of its own: it applies the rule of each term to that term, and
+checks its inputs against every term.
 
 ## Domain limits
 
@@ -96,8 +132,10 @@ above 10 are not measured.
 | total density of an LDA, `_lda_density_max` | 2^767 at orders 0 to 6; 2^731, 2^679, 2^627, 2^575 at orders 7 to 10 | 2^95 |
 | total density of a GGA, `_gga_density_max` | 2^381 | 2^45 |
 | s² of `pbe_x`, per channel, `_pbe_x_s2_max` | 2^1023 | 2^127 |
+| s² of `mpw91_x`, per channel, `_mpw91_x_s2_max` | 2^1023 | 2^127 |
 | t² of `pbe_c`, `_pbe_c_t2_max` | 2^131 | 2^19 at orders 0 to 3; 2^127 at 4 and 5; 2^17, 2^17, 2^16, 2^14, 2^13 at 6 to 10 |
 
 For the LDA, 2^767 is ⌊3e/4⌋ with e = exponent(floatmax), where n^(4/3) of `lda_x` overflows;
 the decrease from order 7 comes from PW92 near full polarization. `BigFloat` and the other types
-use the `Float64` values.
+use the `Float64` values. `lda_c_pz` takes the LDA density limit, and `p86_c` the GGA density
+limit with no limit on σ.

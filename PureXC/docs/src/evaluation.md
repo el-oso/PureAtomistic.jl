@@ -26,11 +26,12 @@ once to `Float32`.
 |---|---|
 | `lda_x` | 10 |
 | `lda_c_pw`, `lda_c_pw_mod` | 1 |
-| `lda_c_vwn`, `lda_c_vwn_rpa` | 2 |
+| `lda_c_vwn`, `lda_c_vwn_rpa`, `lda_c_pz` | 2 |
 | `pbe_x` | 3 |
-| `pbe_c`, `lyp_c` | 1 |
+| `pbe_c`, `lyp_c`, `p86_c`, `mpw91_x` | 1 |
 | `b88_x` | 2 |
-| `XC`, including `pbe` | 0 |
+| `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp` | 1 |
+| any other `XC`, including `pbe` | 0 |
 
 The order in the table (`_float32_max_order` in the source) is the largest measured order at
 which every output stays within its error bound when computed purely in `Float32`, and at which
@@ -47,7 +48,7 @@ becomes the infinity of its sign. The choice depends only on the number types, s
 once, before the calculation runs.
 
 An [`XC`](@ref) evaluates each term in that term's own number type (every term in `Float64`
-when a `Float32` XC is above order 0), adds the weighted terms in the widest of those types and
+when a `Float32` XC is above its order in the table), adds the weighted terms in the widest of those types and
 rounds each output once. If the terms were rounded first, two terms beyond `floatmax(Float32)`
 with opposite signs would give `Inf - Inf = NaN` where their sum fits.
 
@@ -108,7 +109,8 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
   its helper `_outputs_like` return new arrays, and their names have no `!`.
 - **Trimmed programs.** `energy_density`, `xc_derivatives` and `xc_evaluate!` at order 2 pass
   TrimCheck for every functional in `Float64` and `Float32`. The program
-  `PureXC/juliac/entry.jl`, which evaluates `pbe()` with `xc_evaluate!`, builds with
+  `PureXC/juliac/entry.jl`, which evaluates `pbe()`, `b3lyp()` and `dsd_pbep86()` with
+  `xc_evaluate!`, builds with
   `juliac --trim=safe` and writes the same output as the untrimmed run, bit for bit.
 - **Interface of a functional.** The methods a functional type must define (`family`, `kind`,
   `_with_number_type`, `_float32_max_order`, and `_energy_density` and `_cutoff` for each spin
