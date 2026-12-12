@@ -80,74 +80,74 @@ sqrt = 3
 [aarch64-128-apple-m1."b3lyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 172
-sqrt = 52
+fdiv = 132
+sqrt = 20
 
 [aarch64-128-apple-m1."b3lyp polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 168
-sqrt = 52
+fdiv = 128
+sqrt = 20
 
 [aarch64-128-apple-m1."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 404
-sqrt = 60
+fdiv = 364
+sqrt = 28
 
 [aarch64-128-apple-m1."b3lyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 340
-sqrt = 52
+fdiv = 300
+sqrt = 20
 
 [aarch64-128-apple-m1."b3lyp polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 254
-sqrt = 30
+fdiv = 234
+sqrt = 14
 
 [aarch64-128-apple-m1."b3lyp polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 254
-sqrt = 30
+fdiv = 234
+sqrt = 14
 
 [aarch64-128-apple-m1."b3lyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 84
-sqrt = 32
+fdiv = 64
+sqrt = 12
 
 [aarch64-128-apple-m1."b3lyp restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 32
+fdiv = 60
+sqrt = 12
 
 [aarch64-128-apple-m1."b3lyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 192
-sqrt = 36
+fdiv = 172
+sqrt = 16
 
 [aarch64-128-apple-m1."b3lyp restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 32
+fdiv = 136
+sqrt = 12
 
 [aarch64-128-apple-m1."b3lyp restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 224
-sqrt = 36
+fdiv = 204
+sqrt = 16
 
 [aarch64-128-apple-m1."b3lyp restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 224
-sqrt = 36
+fdiv = 204
+sqrt = 16
 
 [aarch64-128-apple-m1."b88_x polarized 0 Float32"]
 branches = 1
@@ -512,146 +512,146 @@ sqrt = 1
 [aarch64-128-apple-m1."lda_c_vwn polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 176
-sqrt = 48
+fdiv = 104
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 176
-sqrt = 48
+fdiv = 104
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 236
-sqrt = 48
+fdiv = 164
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 236
-sqrt = 48
+fdiv = 164
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 284
-sqrt = 48
+fdiv = 212
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 284
-sqrt = 48
+fdiv = 212
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 24
+fdiv = 32
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 24
+fdiv = 32
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 56
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 24
+fdiv = 56
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 23
-sqrt = 6
+fdiv = 17
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_c_vwn restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 23
-sqrt = 6
+fdiv = 17
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 104
-sqrt = 36
+fdiv = 64
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 104
-sqrt = 36
+fdiv = 64
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 36
+fdiv = 116
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 156
-sqrt = 36
+fdiv = 116
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 49
-sqrt = 9
+fdiv = 39
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 49
-sqrt = 9
+fdiv = 39
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 24
+fdiv = 28
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 24
+fdiv = 28
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 72
-sqrt = 24
+fdiv = 52
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 72
-sqrt = 24
+fdiv = 52
+sqrt = 4
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 21
-sqrt = 6
+fdiv = 16
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_c_vwn_rpa restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 21
-sqrt = 6
+fdiv = 16
+sqrt = 1
 
 [aarch64-128-apple-m1."lda_x polarized 0 Float32"]
 branches = 1
@@ -1034,8 +1034,8 @@ sqrt = 8
 [aarch64-128-apple-m1."pbe polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 352
-sqrt = 8
+fdiv = 176
+sqrt = 4
 
 [aarch64-128-apple-m1."pbe polarized 2 Float32"]
 branches = 1
@@ -1304,74 +1304,74 @@ sqrt = 3
 [x86_64-512-znver5."b3lyp polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 86
-sqrt = 26
+fdiv = 66
+sqrt = 10
 
 [x86_64-512-znver5."b3lyp polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 84
-sqrt = 26
+fdiv = 64
+sqrt = 10
 
 [x86_64-512-znver5."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 101
-sqrt = 15
+fdiv = 91
+sqrt = 7
 
 [x86_64-512-znver5."b3lyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 85
-sqrt = 13
+fdiv = 75
+sqrt = 5
 
 [x86_64-512-znver5."b3lyp polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 127
-sqrt = 15
+fdiv = 117
+sqrt = 7
 
 [x86_64-512-znver5."b3lyp polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 127
-sqrt = 15
+fdiv = 117
+sqrt = 7
 
 [x86_64-512-znver5."b3lyp restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 84
-sqrt = 32
+fdiv = 64
+sqrt = 12
 
 [x86_64-512-znver5."b3lyp restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 80
-sqrt = 32
+fdiv = 60
+sqrt = 12
 
 [x86_64-512-znver5."b3lyp restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 96
-sqrt = 18
+fdiv = 86
+sqrt = 8
 
 [x86_64-512-znver5."b3lyp restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 78
-sqrt = 16
+fdiv = 68
+sqrt = 6
 
 [x86_64-512-znver5."b3lyp restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 18
+fdiv = 102
+sqrt = 8
 
 [x86_64-512-znver5."b3lyp restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 112
-sqrt = 18
+fdiv = 102
+sqrt = 8
 
 [x86_64-512-znver5."b88_x polarized 0 Float32"]
 branches = 1
@@ -1736,146 +1736,146 @@ sqrt = 1
 [x86_64-512-znver5."lda_c_vwn polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 176
-sqrt = 48
+fdiv = 104
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 176
-sqrt = 48
+fdiv = 104
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 118
-sqrt = 24
+fdiv = 82
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 118
-sqrt = 24
+fdiv = 82
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 142
-sqrt = 24
+fdiv = 106
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 142
-sqrt = 24
+fdiv = 106
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 24
+fdiv = 32
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 56
-sqrt = 24
+fdiv = 32
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 40
-sqrt = 12
+fdiv = 28
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 40
-sqrt = 12
+fdiv = 28
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 23
-sqrt = 6
+fdiv = 17
+sqrt = 1
 
 [x86_64-512-znver5."lda_c_vwn restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 23
-sqrt = 6
+fdiv = 17
+sqrt = 1
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 104
-sqrt = 36
+fdiv = 64
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 104
-sqrt = 36
+fdiv = 64
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 78
-sqrt = 18
+fdiv = 58
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 78
-sqrt = 18
+fdiv = 58
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 49
-sqrt = 9
+fdiv = 39
+sqrt = 1
 
 [x86_64-512-znver5."lda_c_vwn_rpa polarized 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 49
-sqrt = 9
+fdiv = 39
+sqrt = 1
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 0 Float32"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 24
+fdiv = 28
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 0 Float64"]
 branches = 1
 calls = 0
-fdiv = 48
-sqrt = 24
+fdiv = 28
+sqrt = 4
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 36
-sqrt = 12
+fdiv = 26
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 36
-sqrt = 12
+fdiv = 26
+sqrt = 2
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 21
-sqrt = 6
+fdiv = 16
+sqrt = 1
 
 [x86_64-512-znver5."lda_c_vwn_rpa restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 21
-sqrt = 6
+fdiv = 16
+sqrt = 1
 
 [x86_64-512-znver5."lda_x polarized 0 Float32"]
 branches = 1
