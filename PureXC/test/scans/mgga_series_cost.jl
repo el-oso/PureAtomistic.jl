@@ -30,7 +30,9 @@
 #      9  11440          34.78  1533 |          39.71   4.56e-04  1978 |           59.20   1.97e-02  2611
 #     10  19448          67.12  2275 |          78.98   1.09e-03  3384 |          133.03   4.19e-02  4459
 #
-# Every order to 10 compiles and runs within the cap.
+# Every order to 10 compiles and runs within the cap. The BigFloat first call at K = 8 is above
+# those at K = 9 and 10 in a second fresh process as well (267.23 s, 3346 MiB); its cause is not
+# known.
 
 using PureXC, Printf, Chairmarks
 
