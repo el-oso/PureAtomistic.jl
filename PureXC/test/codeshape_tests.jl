@@ -491,7 +491,9 @@ end
             end
         end
     end
-    @test length(seen) == length(CodeShape.cells())
+    # 17 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional appended to
+    # FUNCTIONALS adds 12.
+    @test length(seen) == length(CodeShape.cells()) == 204
     @test isempty(allocating)
     isempty(allocating) || println("cells whose xc_evaluate! allocates:\n  ", join(allocating, "\n  "))
 end
