@@ -136,7 +136,7 @@ end
 # The property the kernels exist for: a loop calling them can be vectorized.
 @testitem "fast kernels compile to branch-free code without calls" begin
     using InteractiveUtils: code_llvm
-    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan), T in (Float32, Float64)
+    for f in (fast_sqrt, fast_cbrt, PureTaylor.fast_cbrt_twostep, PureTaylor.fast_cbrt_pair, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan), T in (Float32, Float64)
         io = IOBuffer()
         code_llvm(io, f, (T,); debuginfo = :none, optimize = true)
         ir = String(take!(io))

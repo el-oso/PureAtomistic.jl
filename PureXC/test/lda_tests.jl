@@ -261,6 +261,35 @@ end
     end
 end
 
+# Oracle: x₀^(4/3), (4/3)·x₀^(1/3) and (2/9)·x₀^(-2/3) in 256-bit BigFloat at the rounded point x₀,
+# the coefficients of the series of order 1 (polarized channels) and 2 (restricted density) that
+# lda_x forms without a division. Points: the density threshold and 2000 log-uniform densities from
+# it to 1e230 (Float64) and 1e28 (Float32), the LDA domain. Bound, in units of eps(T) of each
+# reference: 2.5 for the value and the order-1 coefficient, 5 for the order-2 coefficient. Largest
+# measured over 3·10⁴ log-uniform points per type over these ranges and 10⁵ over [1e-10, 1e10]
+# (Float64) and [1e-5, 1e5] (Float32): 1.91 (value), 2.24 (order 1) and 4.45 (order 2).
+@testitem "lda_x's division-free n^(4/3) series against BigFloat" begin
+    using Random
+    using PureTaylor: variable
+    ref(x, k) = setprecision(BigFloat, 256) do
+        p = big(4) / 3
+        return prod((p - (j - 1)) / j for j in 1:k; init = big(1)) * big(x)^(p - k)
+    end
+    hi(::Type{Float64}) = 230
+    hi(::Type{Float32}) = 28
+    for T in (Float32, Float64), K in (1, 2)
+        rng = Xoshiro(20261212)
+        xs = [T(1.0e-15); [T(exp10(-15 + (hi(T) + 15) * rand(rng))) for _ in 1:2000]]
+        for x0 in xs
+            got = PureXC._lda_x_pow43(variable(Val(1), Val(K), Val(1), x0), Val(K))
+            for k in 0:K
+                r = ref(x0, k)
+                @test abs(big(got.c[k + 1]) - r) <= (k == 2 ? 5 : 2.5) * eps(T(r))
+            end
+        end
+    end
+end
+
 # Spec lda_x, section 7: a channel with n_σ ≤ n_thr contributes zero (rule 2), so the restricted
 # energy is zero for n ≤ 2 n_thr (rule 3).
 @testitem "lda_x per-channel rule" begin

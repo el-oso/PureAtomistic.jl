@@ -40,13 +40,12 @@ _float32_max_order(::Type{<:LDAExchange}) = 10
 @inline _xpow43(x::Taylor{N, K}) where {N, K} =
     K <= 1 ? power_series(x, convert(typeof(value(x)), 4) / 3, value(x) * fast_cbrt_twostep(value(x))) : _pow43(x)
 
-# x^(4/3) of lda_x: `_xpow43`, except for a series of order L, whose coefficients are x₀·c, (4/3)·c
-# and, at order 2, (2/9)·y² with c = ∛x₀ and y = x₀^(-1/3), so that no division by x₀ is formed: c
-# from `fast_cbrt_twostep` at order 1 (as `_xpow43`), c and y from `fast_cbrt_pair` at order 2. The
-# restricted density takes L = 2 and the polarized channels L = 1: there it is measured faster than
-# `_xpow43` in the point loops of lda_x and b3lyp (Apple M-series), while restricted at order 1 and
-# polarized at order 2 b3lyp in Float64 was slower. In the power series of the other functionals
-# the same form was not faster, so they keep `power_series`.
+# x^(4/3) of lda_x. A series of order L, 2 for the restricted density and 1 for the polarized
+# channels, has the coefficients x₀·c, (4/3)·c and, at order 2, (2/9)·y², with c = ∛x₀ from
+# `fast_cbrt_twostep` at order 1 (as `_xpow43`) and c and y = x₀^(-1/3) from `fast_cbrt_pair` at
+# order 2, so that no division by x₀ is formed. Every other order is `_xpow43`; restricted at order
+# 1 and polarized at order 2 the division-free form makes the point loop of b3lyp, which contains
+# lda_x, slower.
 @inline _lda_x_pow43(x::Real, ::Val) = _xpow43(x)
 @inline function _lda_x_pow43(x::Taylor{N, K}, ::Val{L}) where {N, K, L}
     x0 = value(x)
