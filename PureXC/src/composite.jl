@@ -12,7 +12,8 @@ exchange or PT2 correlation.
 The terms may belong to different families. The XC is a GGA (`family`) when any term is one, and
 takes (ρ, σ); an LDA term in it, an XC of LDA terms included, is checked and evaluated at ρ alone,
 fills the output fields without a σ derivative and contributes an exact zero to every field with
-one. An XC of LDA terms alone is an LDA and takes ρ alone.
+one. An XC of LDA terms alone is an LDA and takes ρ alone. An XC of meta-GGA terms is a meta-GGA
+and takes (ρ, σ, τ); a meta-GGA term cannot be summed with an LDA or GGA term (an `ArgumentError`).
 
 The number type of the XC is the promotion of the number types of its terms and of every weight,
 `exx` or `pt2` fraction that is a `Taylor`, where a `Taylor` type wins over a plain one, so that a
@@ -34,10 +35,12 @@ struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
     pt2::NTuple{2, E}
     function XC{T, TS, E}(terms, exx, pt2 = (zero(E), zero(E))) where {T, TS <: Tuple, E}
         isempty(terms) && _throw_empty_xc()
+        _any_mgga(terms) & !_all_mgga(terms) && _throw_mixed_mgga()
         return new{T, TS, E}(terms, exx, pt2)
     end
 end
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
+@noinline _throw_mixed_mgga() = throw(ArgumentError("xc: an XC of meta-GGA terms cannot hold an LDA or GGA term"))
 @noinline _throw_abstract_xc(T) = throw(ArgumentError("xc: the number type of an XC must be concrete, got $T"))
 @noinline _throw_mixed_taylor(A, B) = throw(ArgumentError(lazy"xc: the Taylor numbers of an XC must share one type, got $A and $B"))
 function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0, pt2::NTuple{2, Real} = (0, 0))
@@ -155,9 +158,17 @@ function mpw2plyp(::Type{T} = Float64; ax::Real = 0.55, c::Real = 0.25) where {T
     return XC(((1 - axs, mpw91_x(T)), (1 - cs, lyp_c(T))); exx = axs, pt2 = (cs, cs))
 end
 
-family(xc::XC) = _any_gga(xc.terms) ? :gga : :lda
+family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = false
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
+@inline _any_mgga(::Tuple{}) = false
+@inline _any_mgga(terms::Tuple) = (family(terms[1][2]) === :mgga) | _any_mgga(Base.tail(terms))
+@inline _all_mgga(::Tuple{}) = true
+@inline _all_mgga(terms::Tuple) = (family(terms[1][2]) === :mgga) & _all_mgga(Base.tail(terms))
+
+# Whether an XC with the terms `terms` takes N inputs: ρ alone, or (ρ, σ) when a term is a GGA, or
+# (ρ, σ, τ) when its terms are meta-GGAs.
+@inline _arity_ok(terms::Tuple, ::Val{N}) where {N} = _any_mgga(terms) ? N == 3 : (N == 1) | ((N == 2) & _any_gga(terms))
 kind(::XC) = :exchange_correlation
 _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
 @inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
@@ -243,7 +254,7 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{
 # v2sigma2[6] at ((1e-15, 2e-15), (1e-36, 2.5198423e-36, 6.3496045e-36)) is Inf as well.
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1
 
-# The inputs of an XC are checked term by term. An XC of LDA terms alone takes ρ alone; an XC term
+# The inputs of an XC are checked term by term, after the number of inputs (`_arity_ok`); an XC term
 # is checked through its terms, at the inputs of the outer XC.
 function _check_inputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     _check_arity(xc, x...)
@@ -251,8 +262,10 @@ function _check_inputs(xc::XC, k::Val, x::Vararg{Any, N}) where {N}
     return nothing
 end
 function _check_arity(xc::XC, x::Vararg{Any, N}) where {N}
-    N == 2 && !_any_gga(xc.terms) && _throw_input("xc: an XC of LDA terms takes ρ alone")
-    return nothing
+    _arity_ok(xc.terms, Val(N)) && return nothing
+    _any_mgga(xc.terms) && _throw_input("xc: an XC of meta-GGA terms takes (ρ, σ, τ)")
+    _any_gga(xc.terms) && _throw_input("xc: an XC with a GGA term takes ρ or (ρ, σ), not τ")
+    return _throw_input("xc: an XC of LDA terms takes ρ alone")
 end
 function _check_terms(terms::Tuple, k::Val, x::Vararg{Any, N}) where {N}
     foreach(t -> _check_term(t[2], k, x...), terms)
@@ -260,12 +273,12 @@ function _check_terms(terms::Tuple, k::Val, x::Vararg{Any, N}) where {N}
 end
 _check_term(f, k::Val, x::Vararg{Any, N}) where {N} = _check_inputs(f, k, x...)
 _check_term(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _check_terms(xc.terms, k, x...)
-@inline _inputs_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = ((N == 1) | _any_gga(xc.terms)) & _terms_ok(xc.terms, k, x...)
+@inline _inputs_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _arity_ok(xc.terms, Val(N)) & _terms_ok(xc.terms, k, x...)
 @inline _terms_ok(::Tuple{}, k, x::Vararg{Any, N}) where {N} = true
 @inline _terms_ok(terms::Tuple, k, x::Vararg{Any, N}) where {N} = _term_ok(terms[1][2], k, x...) & _terms_ok(Base.tail(terms), k, x...)
 @inline _term_ok(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_ok(f, k, x...)
 @inline _term_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_ok(xc.terms, k, x...)
-@inline _inputs_excess(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = max(_excess((N == 1) | _any_gga(xc.terms)), _terms_excess(xc.terms, k, x...))
+@inline _inputs_excess(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = max(_excess(_arity_ok(xc.terms, Val(N))), _terms_excess(xc.terms, k, x...))
 @inline _terms_excess(::Tuple{}, k, x::Vararg{Any, N}) where {N} = Int32(-1)
 @inline _terms_excess(terms::Tuple, k, x::Vararg{Any, N}) where {N} = max(_term_excess(terms[1][2], k, x...), _terms_excess(Base.tail(terms), k, x...))
 @inline _term_excess(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_excess(f, k, x...)

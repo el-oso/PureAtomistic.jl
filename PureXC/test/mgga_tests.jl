@@ -4,13 +4,14 @@
     using PureXC: PureTaylor
     using PureTaylor: Taylor, fast_cbrt
 
-    # The cube root of a series, or of a plain number (BigFloat, a ForwardDiff dual).
-    tcbrt(x::Taylor) = fast_cbrt(x)
+    # The cube root of a series, or of a plain number (BigFloat, a ForwardDiff dual). The toys are
+    # inlined, as the package's functionals are, so that the point loops of the array layer vectorize.
+    @inline tcbrt(x::Taylor) = fast_cbrt(x)
     tcbrt(x) = cbrt(x)
 
     # e(n, σ, τ) = n^(5/3)·(a + b·τ/n^(5/3) + c·σ/n^(8/3))², with σ/n^(8/3) formed as (σ/n)/n^(5/3):
     # in Float32 at n = 1e-15, n^(8/3) and the products of the expanded square are below floatmin.
-    function toy(a, b, c, n, σ, τ)
+    @inline function toy(a, b, c, n, σ, τ)
         m = tcbrt(n)
         m2 = m * m
         n53 = m2 * m2 * m
@@ -33,8 +34,8 @@
     PureXC.kind(::ToyTau) = :exchange
     PureXC._with_number_type(f::ToyTau, ::Type{S}) where {S} =
         ToyTau{S}(f.a, f.b, f.c, PureXC._thresholds_in(S, f.thresholds), f.tau_threshold)
-    PureXC._energy_density(f::ToyTau, ρ, σ, τ) = toy(f.a, f.b, f.c, ρ, σ, τ)
-    PureXC._energy_density(f::ToyTau, ρ::Tuple, σ::Tuple, τ::Tuple) =
+    @inline PureXC._energy_density(f::ToyTau, ρ, σ, τ) = toy(f.a, f.b, f.c, ρ, σ, τ)
+    @inline PureXC._energy_density(f::ToyTau, ρ::Tuple, σ::Tuple, τ::Tuple) =
         (toy(f.a, f.b, f.c, 2 * ρ[1], 4 * σ[1], 2 * τ[1]) + toy(f.a, f.b, f.c, 2 * ρ[2], 4 * σ[3], 2 * τ[2])) / 2
     PureXC._cutoff(::ToyTau, ρ, σ, τ) = false
 
@@ -52,8 +53,8 @@
     PureXC.kind(::ToyCoupled) = :correlation
     PureXC._with_number_type(f::ToyCoupled, ::Type{S}) where {S} =
         ToyCoupled{S}(f.a, f.b, f.c, f.d, PureXC._thresholds_in(S, f.thresholds), f.tau_threshold)
-    PureXC._energy_density(f::ToyCoupled, ρ, σ, τ) = toy(f.a, f.b, f.c, ρ, σ, τ)
-    function PureXC._energy_density(f::ToyCoupled, ρ::Tuple, σ::Tuple, τ::Tuple)
+    @inline PureXC._energy_density(f::ToyCoupled, ρ, σ, τ) = toy(f.a, f.b, f.c, ρ, σ, τ)
+    @inline function PureXC._energy_density(f::ToyCoupled, ρ::Tuple, σ::Tuple, τ::Tuple)
         n = ρ[1] + ρ[2]
         ζ = (ρ[1] - ρ[2]) / n
         return (1 + f.d * ζ * ζ) * toy(f.a, f.b, f.c, n, σ[1] + 2 * σ[2] + σ[3], τ[1] + τ[2])
@@ -440,4 +441,266 @@ end
 @testitem "meta-GGA seeds per entry at order 10" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
     MGGAFixtures.perentry!(PerEntry)
     MGGASeeds.check(Val(10), PerEntry, MGGAFixtures)
+end
+
+# Inputs of the array layer for the toys: n points with positive densities (the toys are defined
+# there), σ within its bounds, τ from 0 (point 1) to above the uniform-gas value, and τ below the
+# von Weizsäcker bound σ/(8ρ) at point 2.
+@testmodule MGGAArrays begin
+    using PureXC
+    using Random
+    using ..MGGAFixtures: ToyTau, ToyCoupled
+
+    # The toys, an XC of the two and the XC of two ToyTau of the sum item.
+    second(::Type{T}) where {T} = ToyTau{T}(0.5, -0.25, 0.03125, ToyTau(T).thresholds, 1.0e-20)
+    functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))))
+
+    function inputs(::Type{T}, n; polarized) where {T}
+        rng = MersenneTwister(7)
+        if polarized
+            ρ = T.(0.01 .+ 2 .* rand(rng, 2, n))
+            σ = T.(rand(rng, 3, n))
+            σ[2, :] .= T(-0.5) .* sqrt.(σ[1, :] .* σ[3, :])
+            τ = T.(2 .* rand(rng, 2, n))
+            τ[:, 1] .= 0
+            n >= 2 && (τ[:, 2] .= σ[[1, 3], 2] ./ (16 .* ρ[:, 2]))
+            return ρ, σ, τ
+        end
+        ρ = T.(0.01 .+ 2 .* rand(rng, n))
+        σ = T.(rand(rng, n))
+        τ = T.(2 .* rand(rng, n))
+        τ[1] = 0
+        n >= 2 && (τ[2] = σ[2] / (16 * ρ[2]))
+        return ρ, σ, τ
+    end
+
+    pt(x::AbstractVector, i) = x[i]
+    pt(x::AbstractMatrix, i) = Tuple(x[:, i])
+
+    # Whether a filled output equals the point calls at every point, exactly.
+    function agrees(out, f, k, ρ, σ, τ)
+        ok = true
+        for i in axes(ρ, ndims(ρ))
+            r = xc_derivatives(f, k, pt(ρ, i), pt(σ, i), pt(τ, i))
+            for n in keys(r)
+                a = out[n]
+                ok &= (r[n] isa Real ? a[first(axes(a, 1)), i] : Tuple(a[:, i])) == r[n]
+            end
+        end
+        return ok
+    end
+end
+
+@testitem "meta-GGA array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays] begin
+    using OffsetArrays
+    using .MGGAArrays: functionals, inputs, agrees
+    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2
+        x = inputs(T, 30; polarized)
+        k = Val(K)
+        out = xc_outputs(f, k, x...)
+        @test xc_evaluate!(out, f, k, x...) === out
+        @test agrees(out, f, k, x...)
+        # Views of a larger buffer with a stride, inputs and outputs.
+        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
+        xv = map(sv, x)
+        outv = map(sv, xc_outputs(f, k, xv...))
+        xc_evaluate!(outv, f, k, xv...)
+        @test agrees(outv, f, k, xv...)
+        # OffsetArrays: offset points, and an offset spin dimension.
+        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
+        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
+        xc_evaluate!(outo, f, k, xo...)
+        @test all(n -> parent(outo[n]) == out[n], keys(out))
+        @test axes(xc_outputs(f, k, xo...).e, 2) == axes(xo[1], ndims(xo[1]))
+        # Reshaped views of vectors.
+        rs(a) = reshape(view(vec(copy(a)), :), size(a))
+        xr = map(rs, x)
+        outr = map(rs, xc_outputs(f, k, x...))
+        xc_evaluate!(outr, f, k, xr...)
+        @test all(n -> outr[n] == out[n], keys(out))
+    end
+end
+
+# The dense loop (`Array`s) and the checked loop (views of them) give the same outputs, bit for
+# bit, at point counts that are not multiples of the vector width times the interleave count, and
+# over several blocks of the raised-seed test.
+@testitem "meta-GGA dense and checked loops agree" setup = [MGGAFixtures, MGGAArrays] begin
+    using .MGGAArrays: functionals, inputs
+    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2, n in (1, 7, 63, 65, 16385)
+        x = inputs(T, n; polarized)
+        k = Val(K)
+        dense = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
+        xv = map(a -> view(a, axes(a)...), x)
+        checked = xc_evaluate!(xc_outputs(f, k, xv...), f, k, xv...)
+        @test isequal(dense, checked)
+    end
+end
+
+@testitem "meta-GGA array layer rejects mismatched τ and outputs over τ" setup = [MGGAFixtures, MGGAArrays] begin
+    using .MGGAFixtures: ToyTau
+    using .MGGAArrays: inputs
+    f = ToyTau()
+    ρ, σ, τ = inputs(Float64, 10; polarized = false)
+    out = xc_outputs(f, Val(1), ρ, σ, τ)
+    @test_throws "ρ and τ must have the same axes" xc_evaluate!(out, f, Val(1), ρ, σ, τ[1:9])
+    @test_throws "must all be vectors" xc_evaluate!(out, f, Val(1), ρ, σ, reshape(repeat(τ, 2), 2, :))
+    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; vtau = reshape(τ, 1, :))), f, Val(1), ρ, σ, τ)
+    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; e = reshape(view(τ, :), 1, :))), f, Val(1), ρ, σ, τ)
+    ρp, σp, τp = inputs(Float64, 10; polarized = true)
+    outp = xc_outputs(f, Val(1), ρp, σp, τp)
+    @test_throws DimensionMismatch xc_evaluate!(outp, f, Val(1), ρp, σp, τp[:, 1:9])
+    @test_throws "a polarized τ has two rows" xc_evaluate!(outp, f, Val(1), ρp, σp, τp[1:1, :])
+    @test_throws "must all be vectors" xc_evaluate!(outp, f, Val(1), ρp, σp, τ)
+    @test_throws "xc: an output shares memory" xc_evaluate!(merge(outp, (; vrho = τp)), f, Val(1), ρp, σp, τp)
+    @test_throws "xc: an output shares memory" xc_evaluate!(merge(outp, (; vtau = view(τp, :, :))), f, Val(1), ρp, σp, τp)
+    # Disjoint rows of one matrix are not shared memory.
+    buf = zeros(4, 10)
+    @test xc_evaluate!(merge(outp, (; vrho = view(buf, 1:2, :), vtau = view(buf, 3:4, :))), f, Val(1), ρp, σp, τp) isa NamedTuple
+end
+
+# An invalid τ at a point throws the message of `xc_derivatives` for the first invalid point, from
+# the dense loop and from the checked one.
+@testitem "meta-GGA array layer throws the input error of the first invalid τ" setup = [MGGAFixtures, MGGAArrays] begin
+    using .MGGAArrays: functionals, inputs
+    for T in (Float64, Float32), f in functionals(T)
+        ρ, σ, τ = inputs(T, 70; polarized = false)
+        τ[66], τ[68] = T(-1), T(NaN)
+        @test_throws "xc: τ = -1.0 is negative" xc_evaluate!(xc_outputs(f, Val(1), ρ, σ, τ), f, Val(1), ρ, σ, τ)
+        @test_throws "xc: τ = -1.0 is negative" xc_evaluate!(xc_outputs(f, Val(1), ρ, σ, τ), f, Val(1), ρ, σ, view(τ, :))
+        ρp, σp, τp = inputs(T, 70; polarized = true)
+        τp[2, 66], τp[1, 68] = T(-Inf), T(-1)
+        @test_throws "xc: τβ = -Inf is not finite" xc_evaluate!(xc_outputs(f, Val(1), ρp, σp, τp), f, Val(1), ρp, σp, τp)
+        @test_throws "xc: τβ = -Inf is not finite" xc_evaluate!(xc_outputs(f, Val(1), ρp, σp, τp), f, Val(1), ρp, σp, view(τp, :, :))
+    end
+end
+
+@testitem "meta-GGA array layer allocates nothing" tags = [:checks] setup = [MGGAFixtures, MGGAArrays] begin
+    using StrictModeTest
+    using .MGGAArrays: functionals, inputs
+    # A function barrier, so that `@allocated` measures the call alone.
+    allocated(out, f, k, x) = @allocated xc_evaluate!(out, f, k, x...)
+    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), wrap in (identity, a -> view(a, axes(a)...))
+        ρ, σ, τ = map(wrap, inputs(T, 50; polarized))
+        out = xc_outputs(f, Val(2), ρ, σ, τ)
+        xc_evaluate!(out, f, Val(2), ρ, σ, τ)
+        @test allocated(out, f, Val(2), (ρ, σ, τ)) == 0
+        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+        @test (@test_noalloc xc_evaluate!(out, f, Val(2), ρ, σ, τ)) === out
+    end
+end
+
+@testitem "meta-GGA XC family, arity and sum of its terms" setup = [MGGAFixtures, MGGAArrays] begin
+    using .MGGAFixtures: ToyTau, ToyCoupled
+    using .MGGAArrays: inputs, second
+    xc = XC(((1, ToyTau()), (0.5, ToyCoupled())))
+    @test family(xc) === :mgga
+    @test family(XC(((1, xc), (1, ToyTau())))) === :mgga
+    @test family(pbe()) === :gga && family(XC(((1, lda_x()),))) === :lda
+    for mixed in (((1, ToyTau()), (1, lda_x())), ((1, pbe_x()), (1, ToyTau())), ((1, pbe()), (1, ToyTau())), ((1, xc), (1, lda_x())))
+        @test_throws "xc: an XC of meta-GGA terms cannot hold an LDA or GGA term" XC(mixed)
+    end
+    x = (0.3, 0.02, 0.5)
+    xp = ((0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
+    @test_throws "xc: an XC of meta-GGA terms takes (ρ, σ, τ)" xc_derivatives(xc, Val(1), x[1], x[2])
+    @test_throws "xc: an XC of meta-GGA terms takes (ρ, σ, τ)" xc_derivatives(xc, Val(1), xp[1])
+    @test_throws "xc: an XC of meta-GGA terms takes (ρ, σ, τ)" energy_density(xc, x[1], x[2])
+    @test_throws "xc: an XC with a GGA term takes ρ or (ρ, σ), not τ" xc_derivatives(pbe(), Val(1), x...)
+    @test_throws "xc: an XC of LDA terms takes ρ alone" xc_derivatives(XC(((1, lda_x()),)), Val(1), x...)
+    @test_throws "xc: τ = -1.0 is negative" xc_derivatives(xc, Val(1), x[1], x[2], -1.0)
+    @test_throws "xc: τα = NaN is not finite" xc_derivatives(xc, Val(1), xp[1], xp[2], (NaN, 0.15))
+
+    # The loop's input test of an XC agrees with `_check_inputs` on every invalid τ.
+    throws(f, k, x...) =
+    try
+        PureXC._check_inputs(f, k, x...)
+        false
+    catch err
+        err isa ArgumentError || rethrow()
+        true
+    end
+    for T in (Float32, Float64)
+        f = XC(((1, ToyTau(T)), (0.5, ToyCoupled(T))))
+        tiny = T === Float64 ? -1.0e-300 : -nextfloat(0.0f0)
+        ρ, σ = T(0.3), T(0.02)
+        ρp, σp = (T(0.2), T(0.1)), (T(0.01), T(0.002), T(0.005))
+        for bad in (tiny, T(-Inf), T(NaN)), y in ((ρ, σ, bad), (ρp, σp, (bad, T(0.15))), (ρp, σp, (T(0.25), bad)))
+            @test throws(f, Val(2), y...)
+            @test !PureXC._inputs_ok(f, Val(2), y...)
+            @test PureXC._inputs_excess(f, Val(2), y...) > 0
+        end
+        for y in ((ρ, σ, T(0.5)), (ρp, σp, (T(0.25), T(0.15))))
+            @test !throws(f, Val(2), y...)
+            @test PureXC._inputs_ok(f, Val(2), y...)
+            @test PureXC._inputs_excess(f, Val(2), y...) <= 0
+        end
+    end
+
+    # An XC of two ToyTau equals its weighted terms, each evaluated in the evaluation type of the XC
+    # and the sum rounded once to the result type. Exact: the XC forms the same operations, 1·a
+    # and 0.5·b exact, one rounding of the sum, then one to T.
+    for T in (Float64, Float32), polarized in (false, true), K in 0:2
+        a, b = ToyTau(T), second(T)
+        f = XC(((1, a), (0.5, b)))
+        S = PureXC._evaluation_type(f, T, Val(K))
+        ae, be = PureXC._functional_in(a, T, S), PureXC._functional_in(b, T, S)
+        y = inputs(T, 20; polarized)
+        out = xc_evaluate!(xc_outputs(f, Val(K), y...), f, Val(K), y...)
+        oa = xc_evaluate!(xc_outputs(ae, Val(K), y...), ae, Val(K), y...)
+        ob = xc_evaluate!(xc_outputs(be, Val(K), y...), be, Val(K), y...)
+        @test all(n -> out[n] == T.(oa[n] .+ T(0.5) .* ob[n]), keys(out))
+        p = map(v -> v isa AbstractVector ? v[7] : Tuple(v[:, 7]), y)
+        @test energy_density(f, p...) == energy_density(a, p...) + T(0.5) * energy_density(b, p...)
+    end
+end
+
+# The dense point loop of the toys and of an XC of them computes in vectors: at the host's full
+# width on a vetted host (see CodeShape), and with no call left in the function. At polarized order
+# 2 the loop of every toy and of the XC is scalar: the toys' series in the seven polarized variables
+# has 36 coefficients, above PureTaylor's `_INLINE_MAX` of 21, so the extraction of its derivatives
+# (`_derivatives`) stays a call. The item asserts that they are scalar, so that it fails when that
+# changes and the exclusion goes. The exclusion covers these test-only toys alone. The IR comes
+# from a child process at `--check-bounds=auto` without coverage (see "array loop vectorizes"); the
+# toys are the body of `MGGAFixtures`, parsed from this file.
+@testitem "meta-GGA dense loop vectorizes" setup = [CodeShape] begin
+    using .CodeShape
+    script = """
+    using PureXC, InteractiveUtils
+    iszero(Base.JLOptions().check_bounds) || error("the child process does not run with --check-bounds=auto")
+    iszero(Base.JLOptions().code_coverage) || error("the child process runs with code coverage")
+    src = Meta.parseall(read($(repr(@__FILE__)), String))
+    isfixture(e) = e isa Expr && e.head === :macrocall && e.args[1] === Symbol("@testmodule") && e.args[3] === :MGGAFixtures
+    M = Module(:MGGAFixtures)
+    Core.eval(M, only(filter(isfixture, src.args)).args[4])
+    for T in (Float64, Float32), (name, f) in (("ToyTau", M.ToyTau(T)), ("ToyCoupled", M.ToyCoupled(T)), ("XC", XC(((1, M.ToyTau(T)), (0.5, M.ToyCoupled(T)))))), polarized in (false, true), K in 0:2
+        x = polarized ? (rand(T, 2, 64), rand(T, 3, 64), rand(T, 2, 64)) : (rand(T, 64), rand(T, 64), rand(T, 64))
+        out = xc_outputs(f, Val(K), x...)
+        R, _ = PureXC._loop_functional(f, Val(K), x...)
+        io = IOBuffer()
+        code_llvm(io, PureXC._evaluate_points!, Base.typesof(out, f, Val(K), x...); optimize = true, debuginfo = :none)
+        println("CASE\\t", name, " ", polarized ? "polarized" : "restricted", " ", K, " ", T, "\\t", PureXC._evaluation_type(f, R, Val(K)))
+        print(String(take!(io)))
+    end
+    println("CASE\\tend\\tend")
+    """
+    out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
+    parts = split(out, r"^CASE\t"m)[2:end]
+    cases = [(first(split(p, '\n'; limit = 2)), last(split(p, '\n'; limit = 2))) for p in parts[1:(end - 1)]]
+    @test length(cases) == 2 * 3 * 6
+    bits = CodeShape.vector_bits(CodeShape.isa_key())
+    vetted = CodeShape.host_key() in CodeShape.VETTED
+    for (head, ir) in cases
+        key, evaltype = split(head, '\t')
+        E = evaltype == "Float64" ? Float64 : Float32
+        regions = CodeShape.vector_regions(ir)
+        if occursin(" polarized 2 ", key)
+            scalar = isempty(regions) && occursin(r"call [^@\n]*@j__derivatives_\d+", ir)
+            scalar || println("meta-GGA dense loop at polarized order 2 no longer scalar: ", key)
+            @test scalar
+            continue
+        end
+        ok = any(>=(2), CodeShape.arithmetic_lanes(regions, E)) && (!vetted || CodeShape.vectorized_at(regions, E, bits)) &&
+            !occursin(r"call [^@\n]*@j_", ir)
+        ok || println("meta-GGA dense loop not vectorized: ", key)
+        @test ok
+    end
 end
