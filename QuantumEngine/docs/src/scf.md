@@ -240,9 +240,9 @@ the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` 
 `P_new` while J and the energy take the mixed density, as the oracle does (`scf_cycle.rs:437`,
 `:641-646`); at convergence the two agree. `max_occupied` is `nalpha(mol)`, or `nao` with smearing; the builder refuses a
 `memory_limit_bytes` below the exchange scratch of its context before building it. The tests
-(`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J in oracle-Boys mode lies +1.4e-14 Ha
-(def2-universal-jkfit) and −8.8e-13 Ha (oracle-def2-svp-jkfit) from the captures; against the exact
-run RI-J+RI-K is +1.5485e-5 and +5.3454e-3 Ha above, RI-K +3.8622e-5 Ha and RI-J −2.3139e-5 Ha
+(`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J lies −7.4e-13 Ha
+(def2-universal-jkfit) and −4.3e-14 Ha (oracle-def2-svp-jkfit) from the captures, RI-J+RI-K −6.3e-12
+Ha (def2-universal-jkfit); against the exact run RI-J+RI-K is +1.5485e-5 and +5.3454e-3 Ha above, RI-K +3.8622e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit).
 
 Worker pools: with `nworkers > 1` every pool takes `nworkers` workers and keeps `nworkers − 1`
@@ -319,8 +319,8 @@ effect). Its
 `S^{1/2} P S^{1/2}` and the potential `S^{1/2} V S^{1/2}` from the `K` correlated columns of `S^{1/2}`
 only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:
 
-- The total energy is the Dudarev energy under both references. The restricted oracle energy
-  differs by the term above, and `parity.md` lists it as a defect.
+- The total energy is the Dudarev energy under both references, as the oracle's at 8871d5f1; at
+  be9ed6b the restricted oracle energy carried the term above (`parity.md`, "Known oracle defects").
 - `S^{1/2}` is the `Shalf` that `lowdin_orthogonalizer!` forms once per geometry for the run.
   An overlap eigenvalue below its threshold throws a `NumericalError`, or is raised to the
   threshold with `lenient` and logged. The oracle's silent 1e-12 floor and its panic do not occur.
@@ -329,9 +329,8 @@ only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two
 Parity therefore uses an unrestricted case, whose oracle energy is the Dudarev energy: O2 triplet,
 6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0` (`test/scf_input_tests.jl`,
 `energy_tol = 1e-10`): run minus the `o2_uhf_631gs_hubbard_1e10` capture -1.45e-9 Ha, within the
-UHF tolerance 1e-7 Ha. The restricted defect is checked on water RHF/6-31G* with `O 4.0` in
-oracle-Boys mode: the run plus `½ tr(P V)` minus the `water_rhf_631gs_hubbard_1e10` capture is
--3.5e-11 Ha, with `½ tr(P V)` = 0.0103632 Ha.
+UHF tolerance 1e-7 Ha. The restricted energy is checked on water RHF/6-31G* with `O 4.0`: run
+minus the `water_rhf_631gs_hubbard_1e10` capture −1.1e-12 Ha, within the HF tolerance 1e-9 Ha.
 
 ## The run
 
@@ -651,25 +650,23 @@ Gaussian smearing is beyond the oracle and reachable from the Julia API only (`d
 
 ### Parity
 
-Each run at `energy_tol = 1e-10` (`DirectJK`, one thread), against Fermi.jl with the accurate Boys
-function and against the oracle's captures with the oracle's Boys algorithm at its call sites
-(`test/scf_rhf_tests.jl`):
+Each run at `energy_tol = 1e-10` (`DirectJK`, one thread), against Fermi.jl and against the oracle's
+captures (`test/scf_rhf_tests.jl`):
 
-| Case | Iterations | E − Fermi.jl (Ha) | Iterations, oracle Boys | E − capture (Ha) |
-|---|---|---|---|---|
-| water RHF/STO-3G | 16 | −1.6e-13 | 16 | +4.0e-13 |
-| water RHF/6-31G | 18 | +7.1e-14 | 18 | −9.2e-13 |
-| H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | 2 | +2.3e-13 |
+| Case | Iterations | E − Fermi.jl (Ha) | E − capture (Ha) |
+|---|---|---|---|
+| water RHF/STO-3G | 16 | −1.6e-13 | +1.4e-13 |
+| water RHF/6-31G | 18 | +7.1e-14 | −8.4e-13 |
+| H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | +2.3e-13 |
 
 The O2 triplet UHF/6-31G, default guess, `DirectJK`, accurate Boys function, against the 1e-10
-capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −4.77e-9 Ha in
+capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −3.55e-9 Ha in
 21 iterations, and at 1e-10 the same energy, −149.5455536891 Ha. The capture stops on `|ΔE| < 1e-10`
-alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture; the oracle's Boys algorithm moves this
-energy by +1.219e-9 Ha. ⟨S²⟩ − 2 = 0.03347. The GWH guess reaches the same state.
+alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture. ⟨S²⟩ − 2 = 0.03347. The GWH guess reaches the same state.
 
 The DIIS error is formed as `A − Aᵀ` with `A = (F P) S`, which equals `FPS − SPF` in exact
 arithmetic but is rounded differently from the oracle's two products; this changes only the path,
-and the converged energies above agree with the captures within 9.2e-13 Ha.
+and the converged energies above agree with the captures within 8.4e-13 Ha.
 
 ### Iteration noise against the floors
 

@@ -22,10 +22,8 @@
 end
 
 # Class (a): the UHF parity tolerance, 1e-7 Ha (spec 01, `tolerance`), against the 1e-10 capture.
-# The run uses the accurate Boys function; the oracle's Boys algorithm at its call sites moves the
-# O2 UHF/6-31G energy by +1.219e-9 Ha (E1c, "oracle boys: call-site energies"), far inside the
-# tolerance. Measured: E − capture = −4.77e-9 Ha (21 iterations); the capture stops on |ΔE| < 1e-10
-# alone, and the oracle's 1e-12 capture is 3.45e-9 lower. Without the oracle's RHF Fock schedule, which
+# Measured: E − capture = −3.55e-9 Ha (21 iterations); the capture stops on |ΔE| < 1e-10 alone, and
+# the oracle's 1e-12 capture is 3.45e-9 lower. Without the oracle's RHF Fock schedule, which
 # an unrestricted run does not take (`uhf.rs:354-392`), this core-guess run reaches the capture's state;
 # with it the run ends in a stationary state 0.2422 Ha higher (⟨S²⟩ − 2 = 0.0288).
 #

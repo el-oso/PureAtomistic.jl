@@ -25,9 +25,8 @@ gives.
 | density-fitted exchange without density-fitted Coulomb (`ri_k` set, `ri_j` not), `HartreeFock(RIK(aux))` | exact J (`coulomb!`) and RI-K (`ri_exchange!`) on `aux` | exact J and K: `ri_k` is read only when `ri_j` is set (`scf/scf_cycle.rs:672-694`) | `RIK` is beyond the oracle, which runs exact J/K when only `ri_k` is set; it is tested against QuantumEngine's exact run ("ri: rik") |
 | Gaussian smearing: beyond the oracle (Fermi–Dirac only, no smearing-type keyword); Julia API only, `SCFOptions(smearing = :gaussian, smearing_width = σ)` | occupations `½ erfc((ε − μ)/σ)` with the order-0 Methfessel–Paxton entropy term (`docs/src/scf.md`, "Smearing") | none: `scf/occupations.rs` has Fermi–Dirac functions only, Gaussian smearing is named only in its module comment (`:4`), and the keyword `smearing`/`smear <T>` takes a temperature, with no smearing-type keyword (`input/parser.rs:165-166`; the structured input's `scf.smearing` likewise, `input/parser.rs:766`) | the step-04 decision to build Gaussian smearing; an input keyword for it would be a change to the input format |
 | an explicit `uhf` method on a singlet (`scf_from_input`) | the unrestricted reference runs; the closed-shell energy equals the restricted one within 1e-8 Ha | the oracle runs RHF on a singlet whatever the method word | QuantumEngine takes the reference from the input's method (`restricted`, `unrestricted` or the automatic one by multiplicity); the oracle chooses by multiplicity alone (`parser.rs:1127`) |
-| a uniform electric field (`field`, `electric_field`) | the field enters F only: `F += Σ_k f_k D_k` with `D_k` the dipole matrices about the origin, the one-electron energy stays field-free, and `field = Σ_k f_k tr(P D_k)` is its own energy term; the core and GWH guesses and the iteration-0 mix `½F + ½H` do not see it | the oracle adds `Σ_k f_k D_k` to the core Hamiltonian before the cycle (`scf/scf_cycle.rs:339-346`), so its guesses and the iteration-0 mix see the field | converged energies agree: water/6-31G at 0.01 au along z, `energy_tol = 1e-10`, oracle-Boys run minus capture -7.2e-13 Ha (item "field: oracle parity in oracle-Boys mode"); only the iteration path differs |
+| a uniform electric field (`field`, `electric_field`) | the field enters F only: `F += Σ_k f_k D_k` with `D_k` the dipole matrices about the origin, the one-electron energy stays field-free, and `field = Σ_k f_k tr(P D_k)` is its own energy term; the core and GWH guesses and the iteration-0 mix `½F + ½H` do not see it | the oracle adds `Σ_k f_k D_k` to the core Hamiltonian before the cycle (`scf/scf_cycle.rs:339-346`), so its guesses and the iteration-0 mix see the field | converged energies agree: water/6-31G at 0.01 au along z, `energy_tol = 1e-10`, run minus capture −7.7e-13 Ha (item "field: oracle parity"); only the iteration path differs |
 | a uniform electric field under an unrestricted reference or density fitting | `WithField` applies the field to both spins and to every J/K path | the oracle reads `electric_field` in `scf/scf_cycle.rs` only (parsed at `input/parser.rs:194-200`, `:772-777`), the restricted cycle, so its unrestricted cycle (`scf/uhf.rs`) does not apply it; not confirmed by running the oracle | beyond the oracle; closed-shell water with the field, unrestricted minus restricted -4.3e-14 Ha (item "field: unrestricted") |
-| a Hubbard U (`hubbard`) under a restricted reference | the total energy is Dudarev's: `E_U = Σ_A U_A (tr n_A − tr n_A²)` in the `hubbard` term, with `n_A = ½ (S^{1/2} P S^{1/2})_AA` on the d and f components of atom A | the printed energy is `½ tr(P (H + F)) + E_U` with the +U potential `V` inside `F` (`scf/scf_cycle.rs:465`, `:710-714`), so it exceeds the Dudarev energy of the same density by `½ tr(P V) = Σ_A U_A (½ tr n_A − tr n_A²)`; the Fock matrix is the derivative of the Dudarev energy, so the converged density is the same | an oracle defect at be9ed6b (docs/src/scf.md, "Hubbard +U"), fixed at 8871d5f1 ("Known oracle defects" below); water RHF/6-31G* with `O 4.0`, oracle-Boys run plus `½ tr(P V)` minus capture -3.5e-11 Ha, with `½ tr(P V)` = 0.0103632 Ha (item "hubbard: restricted oracle energy") |
 | a Hubbard U on a nearly linearly dependent basis | `S^{1/2}` is the run's Löwdin `Shalf`: an overlap eigenvalue below the orthogonalizer's threshold throws a `NumericalError`, or is raised to the threshold and logged under `lenient` | `S^{1/2}` with eigenvalues in `[−1e-12, 1e-12)` raised to 1e-12 and a panic below −1e-12, on every Fock build (`scf/hubbard.rs:15`, `math/linalg.rs:192-215`) | the orthogonalizer rules of `docs/src/scf.md`; the two `S^{1/2}` agree to rounding for a well-conditioned basis |
 
 ## The parity harness
@@ -140,28 +139,37 @@ for a quantity in the case's `defects` table (see below).
 
 ### Known oracle defects
 
-The defects in the table below are those of be9ed6b, the oracle commit the parity items were
-written against; the oracle-Boys parity items still reproduce that commit's Boys algorithm.
-The captures at 8871d5f1 no longer show these defects:
+A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
+table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
+defect is reproduced or re-captured, such as the live re-capture check (`==`). No quantity of the
+captures at 8871d5f1 is listed.
 
-- Boys function: `integrals/boys.rs` starts the downward recurrence at order
-  `max(n + ⌈2t⌉ + 35, 40)` for t ≤ 25 and recurs upward from `F_0` above it (`boys.rs:8`,
-  `:48-59`). The water RHF captures equal the Fermi.jl values: 6-31G −75.983974465724
-  (−75.983974465725 at `1e-12`), STO-3G −74.963023162867. The other captures move by the same
-  cause: water RI-J +6.68e-9 (def2-SVP-JKFIT) and +5.216e-8 Ha (def2-universal-jkfit), water with
-  the field +6.65e-9, benzene −3.07e-7, O2 UHF −1.22e-9, O2 UHF +U −1.39e-9, the 6-31G* fallback
-  self-check −8.8e-9 Ha.
-- RI-K: `scf/scf_cycle.rs:689-709` scales `build_k_ri_mode` by 2. `water_rijk_631g_universal_*`
-  is −75.983958980264 Ha (−71.572641242797 at be9ed6b), 1.55e-5 Ha above the exact RHF energy.
-- QTAIM: `h2_qtaim` reports `n_nacp` = 2 and a satisfied Poincaré–Hopf line; `bcp1.r_b` is 1.4
-  (0.76 at be9ed6b).
-- Restricted Hubbard +U: `scf/scf_cycle.rs:477-479` subtracts `½ tr(P V)`, so the restricted
-  energy is the Dudarev energy. `water_rhf_631gs_hubbard_1e10` is −75.978873882782 Ha
-  (−75.968510663143 at be9ed6b, a change of −0.0103632 Ha = −½ tr(P V)).
+The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
+compared again at the parity tolerance of their case:
 
-`capture.jl` still writes the Boys entries of its `KNOWN_DEFECTS` into the `defects` tables of
-the water RHF cases, and the RI-K and `n_nacp` entries are kept from the earlier capture, so those
-tables describe be9ed6b, not the stored values.
+- Boys function. At be9ed6b `integrals/boys.rs` started its downward recurrence from zero at order
+  `max(n + ⌊t⌋ + 45, 50)`, too low for 15 ≤ t ≤ 60 (relative error −2.8e-10 at t = 40, −7e-9 at
+  t = 50; `test/reference/fermi/GAP.md`), and the error reached the energies through the
+  nuclear-attraction and RI integrals. At 8871d5f1 the recurrence starts at
+  `max(n + ⌈2t⌉ + 35, 40)` for t ≤ 25 and runs upward from `F_0` above it (`boys.rs:8`, `:48-59`).
+  The water RHF captures equal the Fermi.jl values: 6-31G −75.983974465724 (−75.983974465725 at
+  `1e-12`; −75.983974472322 at be9ed6b), STO-3G −74.963023162867 (−74.963023162178). The other
+  captures moved by the same cause: water RI-J +6.68e-9 (def2-SVP-JKFIT) and +5.216e-8 Ha
+  (def2-universal-jkfit), water with the field +6.65e-9, benzene −3.07e-7, O2 UHF −1.22e-9, O2 UHF
+  +U −1.39e-9, the 6-31G* fallback self-check −8.8e-9 Ha. The emulation of the be9ed6b algorithm
+  (`test/reference/oracle_boys.jl`) remains for the speed gate's SCF step kernels, whose oracle
+  timings stand at be9ed6b (`bench/oracle_gate.jl`, `step_inputs`).
+- RI-K. At be9ed6b RI-K built K from `C_occ` without the factor 2 of `P = 2 C_occ C_occᵀ`
+  (`scf/ri_k.rs:78-140`), so the Fock matrix carried half the exchange (−71.572641242797 Ha, 4.41
+  Ha above the exact RHF energy). At 8871d5f1 `scf/scf_cycle.rs:689-709` scales it by 2:
+  `water_rijk_631g_universal_*` is −75.983958980264 Ha, 1.55e-5 Ha above the exact RHF energy.
+- QTAIM. At be9ed6b `h2_qtaim` reported 4 nuclear attractors for the two nuclei, and its
+  Poincaré–Hopf line read `N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]`. At
+  8871d5f1 it reports 2 and a satisfied line; `bcp1.r_b` is 1.4 (0.76 at be9ed6b).
+- Restricted Hubbard +U. At be9ed6b the restricted energy carried an extra `½ tr(P V)`
+  (`docs/src/scf.md`, "Hubbard +U"). At 8871d5f1 `scf/scf_cycle.rs:477-479` subtracts it, so the
+  restricted energy is the Dudarev energy: `water_rhf_631gs_hubbard_1e10` is −75.978873882782 Ha
+  (−75.968510663143 at be9ed6b, −0.0103632 Ha = −½ tr(P V)).
 
 At 8871d5f1 these captures also changed for reasons not studied here: `water_pbe_631g` total
 energy −76.298104171112 Ha (+1.166e-3 from be9ed6b; the exchange-correlation backend changed from
@@ -170,23 +178,6 @@ changed); `water_optfreq` (PBE0 is now the single functional ID 406, `scf/scf_cy
 optimized energy −75.2542820402 Ha (−6.59e-4) and frequencies 2038.4949, 3718.514, 3947.9974 cm⁻¹
 (−30.15, +4.57, +1.80); `water_ccsd` `ccsd_correlation` −0.1396483927 (−0.1227819979; the CCSD
 module was rewritten, `correlation/ccsd.rs`).
-
-A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
-table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
-defect is reproduced or re-captured: the live re-capture check (`==`), the oracle-Boys parity items
-and the speed gate's oracle-Boys guard (`bench/oracle_gate.jl`), the last two at the parity
-tolerance of the case. QuantumEngine's own energy of a case whose capture carries the Boys defect
-is compared with Fermi.jl (`test/reference/fermi/energies.toml`). The defect also reaches the
-oracle's RI-J energies through its three- and two-center integrals (`integrals/eri/eri_3c2e.rs:43`,
-`eri_2c2e.rs:31`), by −5.216e-8 Ha on water/6-31G with def2-universal-jkfit against −6.598e-9 Ha
-on the exact run, so it does not cancel in a difference of RI and exact energies, and "ri: fitting
-error matches the oracle" compares that difference with both QuantumEngine runs in oracle-Boys mode.
-
-| case | quantity | oracle | why it is wrong |
-|---|---|---|---|
-| `h2_qtaim` | `ext_report.n_nacp` | 4 | H2 has two nuclei, and the report's own Poincaré–Hopf line reads `N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]` (`analysis/aim.rs:229-237`) instead of 1. The correct count is decided with the QTAIM analysis. |
-| `water_rhf_631g`, `water_rhf_631g_1e12`, `water_rhf_sto3g_1e10`, `water_rhf_sto3g_1e12` | `total_energy` | 6-31G −75.983974472322 Ha, STO-3G −74.963023162178 Ha | The oracle's Boys function is inaccurate for 15 ≤ t ≤ 60: `src/integrals/boys.rs` starts its downward recurrence from zero at order `max(n + ⌊t⌋ + 45, 50)`, too low for large t (relative error −2.8e-10 at t = 40, −7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals. Fermi.jl (libcint), run from the comparison environment `test/reference/fermi`, gives −75.983974465725 (6-31G) and −74.963023162867 (STO-3G) (both bases have no d shells, so spherical and Cartesian functions coincide); the oracle is off by −6.6e-9 and +6.9e-10 Ha. The analysis is in `test/reference/fermi/GAP.md`. These captures stay stored as captured. QuantumEngine's own energy of these cases is compared with the Fermi.jl values; a QuantumEngine run with the oracle's Boys algorithm at the oracle's call sites (the oracle-Boys parity items and the speed gate's guard) is compared with the captures. |
-| `water_rijk_631g_universal_1e10`, `water_rijk_631g_universal_1e12` | `total_energy` | −71.5726 Ha | RI-K builds K from `C_occ` without the factor 2 of `P = 2 C_occ C_occᵀ` (`scf/ri_k.rs:78-140`), while `scf/scf_cycle.rs:672-697` subtracts `0.5 a_x K` for both the exact and the RI-K builder, so the Fock matrix carries half the exchange. The energy is 4.41 Ha above the exact RHF energy, −75.9840 Ha. |
 
 The speed gate (`bench/oracle_gate.jl`) also compares a `check` value per kernel between
 the arms. Some oracle kernels are inaccurate there, so their `check` is listed in

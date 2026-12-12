@@ -608,10 +608,8 @@
     The parity tolerance of the quantity `key` of `case`: the row its `tolerance` map names, read
     from `tolerances.toml`. A quantity with no entry in the map, or an entry naming a row that does
     not exist, throws: no row, no comparison. A quantity listed in the case's `defects` throws as
-    well. A defect's stored value is compared only where the defect is reproduced or re-captured:
-    the live re-capture check (equality), the oracle-Boys parity items and the speed gate's
-    oracle-Boys guard, the last two stating their bound themselves. QuantumEngine's own energy of
-    a case whose capture carries the Boys defect is compared with Fermi.jl.
+    well. A defect's stored value is compared only where the defect is reproduced or re-captured,
+    such as the live re-capture check (equality).
     """
     function tolerance(
             case::AbstractString, key::AbstractString, refs = references(), tolerances = TOML.parsefile(TOLERANCES)
@@ -637,9 +635,8 @@
     The quantities `capture.jl` stores for `case`, sorted: the keys of its `tolerance` map, the
     compared quantities, and of its `defects` table, the quantities in which the oracle's output is
     known to be wrong. A defect's stored value is the oracle's, and [`tolerance`](@ref) throws for
-    it. It is compared only where the defect is reproduced or re-captured: the live re-capture check
-    (equality), the oracle-Boys parity items and the speed gate's oracle-Boys guard. QuantumEngine's
-    own energy of a case whose capture carries the Boys defect is compared with Fermi.jl.
+    it. It is compared only where the defect is reproduced or re-captured, such as the live
+    re-capture check (equality).
     A case with `fallback = true` also stores `fallback_total_energy`, the total energy of its run
     with `run_oracle(case; fallback = true)`. Throws if a key is in both.
     """
@@ -710,9 +707,7 @@
     const DEFECTS_COMMENT = """
     # Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
     # The value stays as captured and tolerance() throws for it. It is compared only where the defect
-    # is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-    # and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-    # compared with Fermi.jl.
+    # is reproduced or re-captured, such as the live re-capture check (equality).
     """
 
     const _CASE_HEAD = ("input", "source", "command", "extract", "exports", "tolerance")

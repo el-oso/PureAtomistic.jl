@@ -164,7 +164,7 @@ source = "derived from examples/h2.inp: `run qtaim` added as line 8"
 command = "aimext"
 extract = ["ext_report"]
 exports = ["ext"]
-tolerance = {"ext_report.bcp1.delta_r" = "qtaim.bcp1.delta_r", "ext_report.bcp1.ellipticity" = "qtaim.bcp1.ellipticity", "ext_report.bcp1.laplacian" = "qtaim.bcp1.laplacian", "ext_report.bcp1.r_b" = "qtaim.bcp1.r_b", "ext_report.bcp1.r_e" = "qtaim.bcp1.r_e", "ext_report.bcp1.rho" = "qtaim.bcp1.rho", "ext_report.n_bcp" = "qtaim.n_bcp", "ext_report.n_ccp" = "qtaim.n_ccp", "ext_report.n_rcp" = "qtaim.n_rcp"}
+tolerance = {"ext_report.bcp1.delta_r" = "qtaim.bcp1.delta_r", "ext_report.bcp1.ellipticity" = "qtaim.bcp1.ellipticity", "ext_report.bcp1.laplacian" = "qtaim.bcp1.laplacian", "ext_report.bcp1.r_b" = "qtaim.bcp1.r_b", "ext_report.bcp1.r_e" = "qtaim.bcp1.r_e", "ext_report.bcp1.rho" = "qtaim.bcp1.rho", "ext_report.n_bcp" = "qtaim.n_bcp", "ext_report.n_ccp" = "qtaim.n_ccp", "ext_report.n_nacp" = "qtaim.n_nacp", "ext_report.n_rcp" = "qtaim.n_rcp"}
 basis_file = "sto-3g.gbs"
 "ext_report.bcp1.delta_r" = 0.0
 "ext_report.bcp1.ellipticity" = 0.0
@@ -176,14 +176,6 @@ basis_file = "sto-3g.gbs"
 "ext_report.n_ccp" = 0.0
 "ext_report.n_nacp" = 2.0
 "ext_report.n_rcp" = 0.0
-
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.h2_qtaim.defects]
-"ext_report.n_nacp" = "aimext reports 4 nuclear attractors for the 2 nuclei, and its own Poincaré-Hopf line reads N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]; the QTAIM step decides the correct count"
 
 [case.h2_qtaim.sha256]
 ext = "5dde74d2a8a48e3d1122e9668aaf7c5d3a082b9bab3bd61f1941258e19d9febd"
@@ -527,21 +519,13 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf (line 12)"
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g.gbs"
 total_energy = -75.983974465724
 
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rhf_631g.defects]
-total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
-
 [case.water_rhf_631g.sha256]
-log = "c5db9fd42e2236dbffcacc53cad336b6eca09d6c38b333317e3690ecf5ec4dce"
-stdout = "033171e78a9e77138b71685871bc54ee3e52796a13212d85d24e4f548e3e2d0c"
+log = "89be6fe7fc61f3f3be0fb25bba1dd1054d44b96f3ed8b89936ed8a7d865ff2be"
+stdout = "05a7f4347c2e8b4f56c920b2d10857b9e3486758e43969d3fae1e959f6f1cded"
 
 [case.water_rhf_631g_1e12]
 input = '''
@@ -564,21 +548,13 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf, scf_convergence 1e-
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g.gbs"
 total_energy = -75.983974465725
 
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rhf_631g_1e12.defects]
-total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -75.983974465725, so the capture is off by -6.6e-9 Ha (test/reference/fermi/GAP.md)"
-
 [case.water_rhf_631g_1e12.sha256]
-log = "bea9ba300536e761fdc1f137bbca302b6f7b07df1aee4111924b809b8844777e"
-stdout = "b96df3c2fc0b217a57d5a64e74ca9f969070cb5662929e84343fc644afacac3d"
+log = "c7e0dca9bd5d2324875222b2e702a5f512aa9e7d6ffc6a2d727c6a7f137d61e4"
+stdout = "c745df4298ff8475c51747f37fc59da8ae569699e4b3c5b43e37e4a56cf3b15a"
 
 [case.water_rhf_631g_field_1e10]
 input = '''
@@ -661,16 +637,17 @@ hubbard
 O 4.0
 end
 '''
-source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-10, hubbard O 4.0 (parser.rs:280, :564-567); the restricted +U energy is an oracle defect (docs/src/scf.md, Hubbard +U)"
+source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-10, hubbard O 4.0 (parser.rs:280, :564-567)"
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g_star.gbs"
+total_energy = -75.978873882782
 
 [case.water_rhf_631gs_hubbard_1e10.sha256]
-log = "409fee9325b51c9dace4e132c814a762a77e425e01cb053178ca4510dd19bef9"
-stdout = "78deb65e40b1a03b8e25e32a5d52646842d7d6b9d4000374889859c791bdd9d3"
+log = "0778214266ce4f781e8e021309be9e802e13acdde5c8c8e20ad95668531cce84"
+stdout = "359ea9aad2efdf201e66961503487503a6d39ee38a1544a6674c5583ee93530b"
 
 [case.water_rhf_631gs_hubbard_1e12]
 input = '''
@@ -693,16 +670,17 @@ hubbard
 O 4.0
 end
 '''
-source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-12, hubbard O 4.0 (parser.rs:280, :564-567); the restricted +U energy is an oracle defect (docs/src/scf.md, Hubbard +U)"
+source = "derived from examples/h2o_631g_sp.inp: basis 6-31g*, method rhf, scf_convergence 1e-12, hubbard O 4.0 (parser.rs:280, :564-567)"
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "6-31g_star.gbs"
+total_energy = -75.978873882783
 
 [case.water_rhf_631gs_hubbard_1e12.sha256]
-log = "de438771a6f2f2963e43661c9b36ac7feaee3f62c6d0806dfecf7b315c8fa295"
-stdout = "0b4e08698f58c4077a966fb58fb9afb47d576782bd244641548429aafa8b8902"
+log = "ae5f07a152fc73f9f4216d3c9d740c5a1a8b671e4d0e3edb10527b70bd2fe39e"
+stdout = "189ae7818155ede6ef429927104bb00ccddd5e385c4e995c549fce36fc239119"
 
 [case.water_rhf_sto3g_1e10]
 input = '''
@@ -725,17 +703,9 @@ source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_c
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "sto-3g.gbs"
 total_energy = -74.963023162867
-
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rhf_sto3g_1e10.defects]
-total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_sto3g_1e10.sha256]
 log = "3e6034295821ab14b1d81054071d1dbff2e352c620637c3efe066de479f580b2"
@@ -762,17 +732,9 @@ source = "derived from examples/h2o_631g_sp.inp: basis sto-3g, method rhf, scf_c
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 basis_file = "sto-3g.gbs"
 total_energy = -74.963023162867
-
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rhf_sto3g_1e12.defects]
-total_energy = "the oracle's Boys function is inaccurate for 15 <= t <= 60 (src/integrals/boys.rs starts its downward recurrence from zero at order max(n + floor(t) + 45, 50); relative error -2.8e-10 at t = 40, -7e-9 at t = 50), and the error reaches the energy through the nuclear-attraction integrals; Fermi.jl gives -74.963023162867, so the capture is off by +6.9e-10 Ha (test/reference/fermi/GAP.md)"
 
 [case.water_rhf_sto3g_1e12.sha256]
 log = "16d764dc76056e245608e2c9ebd327e1e5de68f491ad6c6b1d3d5d2553fb9c63"
@@ -930,18 +892,10 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, ri_k, aux_bas
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 aux_basis_file = "def2-universal-jkfit.gbs"
 basis_file = "6-31g.gbs"
 total_energy = -75.983958980264
-
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rijk_631g_universal_1e10.defects]
-total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
 
 [case.water_rijk_631g_universal_1e10.sha256]
 log = "918a7a71958e7fb6b6c685d0c353e50f58b0f2eeecf3f0db948128eb108bca6c"
@@ -971,18 +925,10 @@ source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, ri_k, aux_bas
 command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
-tolerance = {}
+tolerance = {total_energy = "hf.energy"}
 aux_basis_file = "def2-universal-jkfit.gbs"
 basis_file = "6-31g.gbs"
 total_energy = -75.983958980276
-
-# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
-# The value stays as captured and tolerance() throws for it. It is compared only where the defect
-# is reproduced or re-captured: the live re-capture check (equality), the oracle-Boys parity items
-# and the speed gate's oracle-Boys guard. QuantumEngine's own energy of a Boys-defect case is
-# compared with Fermi.jl.
-[case.water_rijk_631g_universal_1e12.defects]
-total_energy = "RI-K builds K from C_occ without the factor 2 of P = 2 C_occ C_occ^T (scf/ri_k.rs:78-140 contracts mo_coeffs over n_occ), while scf/scf_cycle.rs:672-697 subtracts 0.5 a_x K for both the exact and the RI-K builder, so the Fock matrix carries half the exchange; the energy is 4.41 Ha above the exact RHF energy (-71.5726 against -75.9840)"
 
 [case.water_rijk_631g_universal_1e12.sha256]
 log = "728635d84221e68d04c952e7dc795f195adb3f5625dea609b6151a3d61101663"
