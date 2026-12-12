@@ -284,11 +284,15 @@ _vwn_int(::Type{Float64}) = Int64
 _vwn_int(::Type{Float32}) = Int32
 
 # h(a) = e·ln2/2 − a at a = (2ᵉ − 1)/(2ᵉ + 1): rounded once from 256-bit values for e = 2, 3, 4;
-# otherwise from ln2/2 in two parts (zero at e = 0, where a = 0).
+# otherwise from ln2/2 in two parts (zero at e = 0, where a = 0). The block defines no function: a
+# function defined in it records no coverage count.
 const _VWN_H_AT = let
-    h(e) = e * log(big(2)) / 2 - (big(2)^e - 1) / (big(2)^e + 1)
+    h = BigFloat[]
+    for e in 2:4
+        push!(h, e * log(big(2)) / 2 - (big(2)^e - 1) / (big(2)^e + 1))
+    end
     l = log(big(2)) / 2
-    (Float64.((h(2), h(3), h(4), l, l - Float64(l))), Float32.((h(2), h(3), h(4), l, l - Float32(l))))
+    (Float64.((h[1], h[2], h[3], l, l - Float64(l))), Float32.((h[1], h[2], h[3], l, l - Float32(l))))
 end
 @inline function _vwn_h_at(e, a, ::Type{T}) where {T}
     h2, h3, h4, hi, lo = _VWN_H_AT[T === Float64 ? 1 : 2]
@@ -385,15 +389,16 @@ const _VWN_H_COEFFS32 = (
 # tan(c − 0.15)), so |atan(t)| ≤ 0.405 and t² ≤ tan²(0.405) for every y ≥ 0; as y → ∞,
 # t → 1/a. Each a is the center rounded to the type and g(a) is rounded once from 256 bits at that
 # a. Where a ≠ 0, g(a) is at most 2.7 times g(y), at the lower boundary of the first center.
+# Per type: the boundaries, the centers and g at the centers. The block defines no function, as
+# `_VWN_H_AT`.
 const _VWN_ATAN_CENTERS = let
     centers = big.((555, 855, 1155, 1455)) ./ 1000
-    deficit(a) = a - atan(big(a))
-    parts(T) = (
-        map(c -> T(tan(c - big(15) / 100)), centers),
-        map(c -> T(tan(c)), centers),
-        map(c -> T(deficit(T(tan(c)))), centers),
+    b, a = tan.(centers .- big(15) / 100), tan.(centers)
+    a64, a32 = Float64.(a), Float32.(a)
+    (
+        (Float64.(b), a64, Float64.(big.(a64) .- atan.(big.(a64)))),
+        (Float32.(b), a32, Float32.(big.(a32) .- atan.(big.(a32)))),
     )
-    (parts(Float64), parts(Float32))
 end
 @inline function _vwn_gy(y::T) where {T <: Union{Float32, Float64}}
     b, A, g = _VWN_ATAN_CENTERS[T === Float64 ? 1 : 2]
