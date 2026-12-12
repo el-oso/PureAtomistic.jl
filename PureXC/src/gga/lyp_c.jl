@@ -556,7 +556,6 @@ end
     p, lowd = _lyp_seed_tests(f, k, ρ, σ)
     return p | (_lyp_plain_default(_result_type(f, ρ, σ), k) & lowd), p
 end
-@inline _raised_split_possible(f::LYPCorrelation, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = first(_lyp_seed_tests(f, k, ρ, σ))
 
 # The two parts of `_seeds_raised`, from one computation: the test of the density seeds of
 # `_lyp_channel_seed` (`_raised_split_possible`), true wherever `_lyp_density_low` is, so wherever
