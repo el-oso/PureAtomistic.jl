@@ -40,16 +40,16 @@ System:
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664956522248  ΔE =  0.000e0
-SCF iter   2  E = -74.242428454442  ΔE = 4.225e-1
-SCF iter   3  E = -74.488220761355  ΔE = 2.458e-1
-SCF iter   4  E = -74.712307952242  ΔE = 2.241e-1
-SCF iter   5  E = -74.952422058555  ΔE = 2.401e-1
-SCF iter   6  E = -74.962738588921  ΔE = 1.032e-2
-SCF iter   7  E = -74.962936049815  ΔE = 1.975e-4
-SCF iter   8  E = -74.962946228386  ΔE = 1.018e-5
-SCF iter   9  E = -74.962946673715  ΔE = 4.453e-7
-SCF converged in 9 iterations  E = -84.156859834043
+SCF iter   1  E = -74.664956522737  ΔE =  0.000e0
+SCF iter   2  E = -74.242428454842  ΔE = 4.225e-1
+SCF iter   3  E = -74.488220761854  ΔE = 2.458e-1
+SCF iter   4  E = -74.712307952825  ΔE = 2.241e-1
+SCF iter   5  E = -74.952422059223  ΔE = 2.401e-1
+SCF iter   6  E = -74.962738589587  ΔE = 1.032e-2
+SCF iter   7  E = -74.962936050480  ΔE = 1.975e-4
+SCF iter   8  E = -74.962946229051  ΔE = 1.018e-5
+SCF iter   9  E = -74.962946674381  ΔE = 4.453e-7
+SCF converged in 9 iterations  E = -74.962946674381
 
 Starting Post-SCF Correlation...
 Starting RI-MP2 Calculation...
@@ -58,7 +58,7 @@ Starting RI-MP2 Calculation...
   Building RI-MO tensors...
   Total MP2 Correlation: -0.0352584030 Hartree
   MP2 Correlation:            -0.0352584030 Hartree
-  Total MP2 Energy:          -74.9982050767 Hartree
+  Total MP2 Energy:          -74.9982050774 Hartree
 ╚════════════════════════════════════════╝
 
 
@@ -66,7 +66,7 @@ Starting RI-MP2 Calculation...
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -74.962946673715 Hartree
+  Total Energy:      -74.962946674381 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
@@ -117,7 +117,7 @@ DIPOLE MOMENT
 -------------
 
   X:     0.000000 au
-  Y:    -0.000000 au
+  Y:     0.000000 au
   Z:    -0.678932 au
   Total:     0.678932 au    (1.7257 Debye)
 

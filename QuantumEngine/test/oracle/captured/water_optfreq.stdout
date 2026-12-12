@@ -40,57 +40,57 @@ Initial Geometry (Bohr)
 Starting geometry optimization...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.968679919590  ΔE =  0.000e0
-SCF iter   2  E = -74.516870066909  ΔE = 4.518e-1
-SCF iter   3  E = -74.788484424204  ΔE = 2.716e-1
-SCF iter   4  E = -75.042246255592  ΔE = 2.538e-1
-SCF iter   5  E = -75.242201921777  ΔE = 2.000e-1
-SCF iter   6  E = -75.245771911955  ΔE = 3.570e-3
-SCF iter   7  E = -75.245877536851  ΔE = 1.056e-4
-SCF iter   8  E = -75.245883300830  ΔE = 5.764e-6
-SCF iter   9  E = -75.245883680114  ΔE = 3.793e-7
-SCF converged in 9 iterations  E = -84.439796840442
-[OPT] Step   1: E =    -75.2458836801 |grad| = 1.296e-1
+SCF iter   1  E = -74.967555165954  ΔE =  0.000e0
+SCF iter   2  E = -74.515308561978  ΔE = 4.522e-1
+SCF iter   3  E = -74.787635568594  ΔE = 2.723e-1
+SCF iter   4  E = -75.041780317742  ΔE = 2.541e-1
+SCF iter   5  E = -75.241887259512  ΔE = 2.001e-1
+SCF iter   6  E = -75.245453307644  ΔE = 3.566e-3
+SCF iter   7  E = -75.245558247479  ΔE = 1.049e-4
+SCF iter   8  E = -75.245563968945  ΔE = 5.721e-6
+SCF iter   9  E = -75.245564361760  ΔE = 3.928e-7
+SCF converged in 9 iterations  E = -75.245564361760
+[OPT] Step   1: E =    -75.2455643618 |grad| = 1.374e-1
 
 Starting SCF Cycle...
-SCF iter   1  E = -75.252855533642  ΔE = 6.972e-3
-SCF iter   2  E = -74.690470779597  ΔE = 5.624e-1
-SCF iter   3  E = -74.853654338685  ΔE = 1.632e-1
-SCF iter   4  E = -75.079334898770  ΔE = 2.257e-1
-SCF iter   5  E = -75.250409979800  ΔE = 1.711e-1
-SCF iter   6  E = -75.253432142437  ΔE = 3.022e-3
-SCF iter   7  E = -75.253544403548  ΔE = 1.123e-4
-SCF iter   8  E = -75.253547937458  ΔE = 3.534e-6
-SCF iter   9  E = -75.253548090715  ΔE = 1.533e-7
-SCF converged in 9 iterations  E = -83.901155917641
-[OPT] Step   2: E =    -75.2535480907 |grad| = 1.164e-2
+SCF iter   1  E = -75.253457673586  ΔE = 7.893e-3
+SCF iter   2  E = -74.690103595704  ΔE = 5.634e-1
+SCF iter   3  E = -74.852403558303  ΔE = 1.623e-1
+SCF iter   4  E = -75.079501461005  ΔE = 2.271e-1
+SCF iter   5  E = -75.250936137675  ΔE = 1.714e-1
+SCF iter   6  E = -75.254079522044  ΔE = 3.143e-3
+SCF iter   7  E = -75.254198109611  ΔE = 1.186e-4
+SCF iter   8  E = -75.254202057893  ΔE = 3.948e-6
+SCF iter   9  E = -75.254202244151  ΔE = 1.863e-7
+SCF converged in 9 iterations  E = -75.254202244151
+[OPT] Step   2: E =    -75.2542022442 |grad| = 1.136e-2
 
 Starting SCF Cycle...
-SCF iter   1  E = -75.253617247240  ΔE = 6.916e-5
-SCF iter   2  E = -74.686956278111  ΔE = 5.667e-1
-SCF iter   3  E = -74.855088433958  ΔE = 1.681e-1
-SCF iter   4  E = -75.080195779741  ΔE = 2.251e-1
-SCF iter   5  E = -75.251069988888  ΔE = 1.709e-1
-SCF iter   6  E = -75.253509983067  ΔE = 2.440e-3
-SCF iter   7  E = -75.253617710760  ΔE = 1.077e-4
-SCF iter   8  E = -75.253621241885  ΔE = 3.531e-6
-SCF iter   9  E = -75.253621437533  ΔE = 1.956e-7
-SCF converged in 9 iterations  E = -83.939912065500
-[OPT] Step   3: E =    -75.2536214375 |grad| = 1.692e-3
+SCF iter   1  E = -75.254276478938  ΔE = 7.423e-5
+SCF iter   2  E = -74.686152998327  ΔE = 5.681e-1
+SCF iter   3  E = -74.854118595097  ΔE = 1.680e-1
+SCF iter   4  E = -75.080690077482  ΔE = 2.266e-1
+SCF iter   5  E = -75.251727074734  ΔE = 1.710e-1
+SCF iter   6  E = -75.254167680257  ΔE = 2.441e-3
+SCF iter   7  E = -75.254274572850  ΔE = 1.069e-4
+SCF iter   8  E = -75.254278196066  ΔE = 3.623e-6
+SCF iter   9  E = -75.254278413829  ΔE = 2.178e-7
+SCF converged in 9 iterations  E = -75.254278413829
+[OPT] Step   3: E =    -75.2542784138 |grad| = 1.979e-3
 
 Starting SCF Cycle...
-SCF iter   1  E = -75.253623213666  ΔE = 1.776e-6
-SCF iter   2  E = -74.687345500652  ΔE = 5.663e-1
-SCF iter   3  E = -74.855416632252  ΔE = 1.681e-1
-SCF iter   4  E = -75.080201393399  ΔE = 2.248e-1
-SCF iter   5  E = -75.251103332745  ΔE = 1.709e-1
-SCF iter   6  E = -75.253515852422  ΔE = 2.413e-3
-SCF iter   7  E = -75.253618035174  ΔE = 1.022e-4
-SCF iter   8  E = -75.253623044623  ΔE = 5.009e-6
-SCF iter   9  E = -75.253623296336  ΔE = 2.517e-7
-SCF converged in 9 iterations  E = -83.950534248034
-[OPT] Step   4: E =    -75.2536232963 |grad| = 4.040e-4
-✓ Geometry optimization CONVERGED at Step 4. Final E = -75.2536232963
+SCF iter   1  E = -75.254281674902  ΔE = 3.261e-6
+SCF iter   2  E = -74.686494428296  ΔE = 5.678e-1
+SCF iter   3  E = -74.854355805509  ΔE = 1.679e-1
+SCF iter   4  E = -75.080606560022  ΔE = 2.263e-1
+SCF iter   5  E = -75.251729074312  ΔE = 1.711e-1
+SCF iter   6  E = -75.254170521180  ΔE = 2.441e-3
+SCF iter   7  E = -75.254276118163  ΔE = 1.056e-4
+SCF iter   8  E = -75.254281740341  ΔE = 5.622e-6
+SCF iter   9  E = -75.254282040217  ΔE = 2.999e-7
+SCF converged in 9 iterations  E = -75.254282040217
+[OPT] Step   4: E =    -75.2542820402 |grad| = 5.402e-4
+✓ Geometry optimization CONVERGED at Step 4. Final E = -75.2542820402
 
 ╔════════════════════════════════════════╗
 ║      STEP 2: HESSIAN & FREQUENCIES     ║
@@ -98,16 +98,16 @@ SCF converged in 9 iterations  E = -83.950534248034
 
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.900693824373  ΔE =  0.000e0
-SCF iter   2  E = -74.459562829526  ΔE = 4.411e-1
-SCF iter   3  E = -74.764582216242  ΔE = 3.050e-1
-SCF iter   4  E = -75.046419449291  ΔE = 2.818e-1
-SCF iter   5  E = -75.249355276996  ΔE = 2.029e-1
-SCF iter   6  E = -75.253518698182  ΔE = 4.163e-3
-SCF iter   7  E = -75.253618089585  ΔE = 9.939e-5
-SCF iter   8  E = -75.253622932490  ΔE = 4.843e-6
-SCF iter   9  E = -75.253623285841  ΔE = 3.534e-7
-SCF converged in 9 iterations  E = -83.950534237538
+SCF iter   1  E = -74.895324541890  ΔE =  0.000e0
+SCF iter   2  E = -74.454450663577  ΔE = 4.409e-1
+SCF iter   3  E = -74.762407671695  ΔE = 3.080e-1
+SCF iter   4  E = -75.046656852222  ΔE = 2.842e-1
+SCF iter   5  E = -75.249972600088  ΔE = 2.033e-1
+SCF iter   6  E = -75.254177370425  ΔE = 4.205e-3
+SCF iter   7  E = -75.254276814768  ΔE = 9.944e-5
+SCF iter   8  E = -75.254281659145  ΔE = 4.844e-6
+SCF iter   9  E = -75.254282030339  ΔE = 3.712e-7
+SCF converged in 9 iterations  E = -75.254282030339
 Computing Numerical Hessian in parallel (9 displacement cycles)...
 
 ╔════════════════════════════════════════════════════╗
@@ -115,15 +115,15 @@ Computing Numerical Hessian in parallel (9 displacement cycles)...
 ╠══════╤══════════════════╤══════════╤═══════════════╣
 ║ Mode │ Frequency (cm^-1) │  Type    │  Eigenvalue   ║
 ╟──────┼──────────────────┼──────────┼───────────────╢
-║    1 │          -0.0000 │ T/R      │     -0.000000 ║
+║    1 │          -0.0001 │ T/R      │     -0.000000 ║
 ║    2 │          -0.0000 │ T/R      │     -0.000000 ║
 ║    3 │          -0.0000 │ T/R      │     -0.000000 ║
 ║    4 │          -0.0000 │ T/R      │     -0.000000 ║
 ║    5 │           0.0000 │ T/R      │      0.000000 ║
 ║    6 │           0.0000 │ T/R      │      0.000000 ║
-║    7 │        2068.6483 │ Vib      │      0.161944 ║
-║    8 │        3713.9460 │ Vib      │      0.521991 ║
-║    9 │        3946.1935 │ Vib      │      0.589316 ║
+║    7 │        2038.4949 │ Vib      │      0.157257 ║
+║    8 │        3718.5140 │ Vib      │      0.523275 ║
+║    9 │        3947.9974 │ Vib      │      0.589855 ║
 ╚══════╧══════════════════╧══════════╧═══════════════╝
 ✓ Local Minimum verified (zero imaginary frequencies).
 
@@ -142,19 +142,19 @@ Multiplicity:    1
 ╠══════════════════════════════════════════════════════╣
 ║ Energy Components           Hartree      kcal/mol    ║
 ╟──────────────────────────────────────────────────────╢
-║ Zero-Point Energy (ZPE)     0.022164        13.908 ║
-║ Internal Energy (U)       -75.229099    -47206.936 ║
-║ Enthalpy (H)              -75.228154    -47206.344 ║
-║ Gibbs Free Energy (G)     -75.248553    -47219.144 ║
+║ Zero-Point Energy (ZPE)     0.022110        13.874 ║
+║ Internal Energy (U)       -75.229811    -47207.384 ║
+║ Enthalpy (H)              -75.228867    -47206.791 ║
+║ Gibbs Free Energy (G)     -75.249275    -47219.597 ║
 ╠══════════════════════════════════════════════════════╣
 ║ Entropy Components (S)      J/(mol·K)   cal/(mol·K)  ║
 ╟──────────────────────────────────────────────────────╢
 ║ Translational               144.8041       34.6090 ║
-║ Rotational                   34.8212        8.3225 ║
-║ Vibrational                   0.0042        0.0010 ║
+║ Rotational                   34.9013        8.3416 ║
+║ Vibrational                   0.0048        0.0012 ║
 ║ Electronic                    0.0000        0.0000 ║
 ╟──────────────────────────────────────────────────────╢
-║ TOTAL ENTROPY               179.6295       42.9325 ║
+║ TOTAL ENTROPY               179.7102       42.9518 ║
 ╚══════════════════════════════════════════════════════╝
 Calculation completed successfully.
 

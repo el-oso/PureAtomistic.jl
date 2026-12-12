@@ -29,19 +29,19 @@ Initial Geometry (Bohr)
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664549930803  ΔE =  0.000e0
-SCF iter   2  E = -74.242068343534  ΔE = 4.225e-1
-SCF iter   3  E = -74.488001690088  ΔE = 2.459e-1
-SCF iter   4  E = -74.712255402239  ΔE = 2.243e-1
-SCF iter   5  E = -74.952518800938  ΔE = 2.403e-1
-SCF iter   6  E = -74.962815098736  ΔE = 1.030e-2
-SCF iter   7  E = -74.963012531950  ΔE = 1.974e-4
-SCF iter   8  E = -74.963022708402  ΔE = 1.018e-5
-SCF iter   9  E = -74.963023155622  ΔE = 4.472e-7
-SCF iter  10  E = -74.963023161911  ΔE = 6.289e-9
-SCF iter  11  E = -74.963023162173  ΔE = 2.629e-10
-SCF iter  12  E = -74.963023162178  ΔE = 4.192e-12
-SCF converged in 12 iterations  E = -84.152556924817
+SCF iter   1  E = -74.664549931310  ΔE =  0.000e0
+SCF iter   2  E = -74.242068343952  ΔE = 4.225e-1
+SCF iter   3  E = -74.488001690606  ΔE = 2.459e-1
+SCF iter   4  E = -74.712255402844  ΔE = 2.243e-1
+SCF iter   5  E = -74.952518801629  ΔE = 2.403e-1
+SCF iter   6  E = -74.962815099425  ΔE = 1.030e-2
+SCF iter   7  E = -74.963012532639  ΔE = 1.974e-4
+SCF iter   8  E = -74.963022709091  ΔE = 1.018e-5
+SCF iter   9  E = -74.963023156311  ΔE = 4.472e-7
+SCF iter  10  E = -74.963023162600  ΔE = 6.289e-9
+SCF iter  11  E = -74.963023162863  ΔE = 2.628e-10
+SCF iter  12  E = -74.963023162867  ΔE = 4.150e-12
+SCF converged in 12 iterations  E = -74.963023162867
 ╚════════════════════════════════════════╝
 
 
@@ -49,7 +49,7 @@ SCF converged in 12 iterations  E = -84.152556924817
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -74.963023162178 Hartree
+  Total Energy:      -74.963023162867 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
