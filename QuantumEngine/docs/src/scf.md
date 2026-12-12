@@ -312,7 +312,9 @@ Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's corre
 **The port.** [`WithHubbard`](@ref QuantumEngine.SCF.WithHubbard)`(method, U)` takes `symbol => U` pairs in hartree and
 keeps the projection set, the spin factors, `E_U` and the Fock terms above, for both references,
 returning `E_U` in the `hubbard` energy component; an atom with `U = 0` adds nothing. The input
-conversion applies the eV conversion and the `|U| < 1e-10` eV skip. Its
+conversion applies the eV conversion and the `|U| < 1e-10` eV skip, and logs a warning naming the
+symbol and the basis for a U that selects no orbital (the oracle applies such a U silently, to no
+effect). Its
 [`HubbardBuilder`](@ref QuantumEngine.SCF.HubbardBuilder) forms the correlated block of
 `S^{1/2} P S^{1/2}` and the potential `S^{1/2} V S^{1/2}` from the `K` correlated columns of `S^{1/2}`
 only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:

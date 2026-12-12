@@ -90,7 +90,8 @@ packed integral store fits `memory_limit_bytes`, and `DirectJK` otherwise. With 
 whole run is serial: the one-electron integrals take one worker too. The chosen path is logged at
 `Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
-kept U logged at `Normal`. With `inp.electric_field` the method, so decorated, is
+applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
+`bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
 [`WithField`](@ref) in that field, logged at `Normal` too.
 
 With `inp.load_checkpoint` the run starts from the checkpoint file `inp.checkpoint` when it is
@@ -186,19 +187,29 @@ end
 
 # The method: Hartree–Fock on the path, with the input's Hubbard U when it gives one. Each U is
 # converted from eV as the oracle converts it, and a U below 1e-10 eV in magnitude is dropped, as
-# the oracle skips it (`hubbard.rs:57-59`).
+# the oracle skips it (`hubbard.rs:57-59`). A U whose symbol names no non-ghost atom with a d or f
+# shell in `bs` adds nothing, as in the oracle; it is logged as a warning instead of applied.
 function _stage_start(
         f::F, ref::AbstractReference, path::AbstractJKPath, inp::Input.InputFile, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     method = HartreeFock(path)
-    U = Pair{String, Float64}[h.symbol => h.U / HARTREE_TO_EV for h in inp.hubbard if abs(h.U) >= 1.0e-10]
+    U = Pair{String, Float64}[]
+    for h in inp.hubbard
+        abs(h.U) >= 1.0e-10 || continue
+        if _hubbard_selects(h.symbol, mol, bs)
+            log_print(logger, Normal, @msg("scf: Hubbard U $(h.symbol) $(h.U) eV"))
+            push!(U, h.symbol => h.U / HARTREE_TO_EV)
+        else
+            log_warning(
+                logger,
+                @msg("scf: Hubbard U $(h.symbol) $(h.U) eV selects no orbital: no atom $(h.symbol) has a d or f shell in basis $(bs.name)"),
+            )
+        end
+    end
     if isempty(U)
         return _stage_field(f, ref, method, inp, mol, bs, logger, options, cancel)
     else
-        for h in inp.hubbard
-            abs(h.U) >= 1.0e-10 && log_print(logger, Normal, @msg("scf: Hubbard U $(h.symbol) $(h.U) eV"))
-        end
         return _stage_field(f, ref, WithHubbard(method, U), inp, mol, bs, logger, options, cancel)
     end
 end

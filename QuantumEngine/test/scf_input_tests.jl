@@ -743,18 +743,18 @@ end
         run_scf(ref, mol, build_basis(mol, basis), WithHubbard(HartreeFock(DirectJK()), U); options, kw...)
 
     """
-        hubbard_terms(bs, mol, S, P, U) -> (E_U, V)
+        hubbard_terms(bs, mol, S, P, U; floor = 0.0) -> (E_U, V)
 
     Dudarev's +U energy and its Fock terms, formed here from their definitions: `S½` from the
-    eigenpairs of `S`, `P′_σ = S½ P_σ S½`, on each non-ghost atom whose symbol is a key of `U` the
+    eigenpairs of `S`, each eigenvalue raised to `floor`, `P′_σ = S½ P_σ S½`, on each non-ghost atom whose symbol is a key of `U` the
     block `n_σ` of `P′_σ` on the Cartesian components of its d and f shells (with one density `P`,
     the total, both spins take `n = P′/2`), `E_U = Σ_A Σ_σ (U_A/2)(tr n_σ − tr n_σ²)` and
     `V_σ = S½ V_A,σ S½` with `V_A,σ = U_A (½ I − n_σ)` on the block. With one density `V[1]` is
     `∂E_U/∂P` (the α copy, as the oracle adds it, `scf_cycle.rs:712`).
     """
-    function hubbard_terms(bs, mol, S, P::Tuple, U)
+    function hubbard_terms(bs, mol, S, P::Tuple, U; floor = 0.0)
         e = eigen(Symmetric(Matrix(S)))
-        Sh = e.vectors * Diagonal(sqrt.(e.values)) * e.vectors'
+        Sh = e.vectors * Diagonal(sqrt.(max.(e.values, floor))) * e.vectors'
         Sh = (Sh + Sh') / 2
         restricted = length(P) == 1
         Pp = [Sh * Matrix(p) * Sh for p in P]
@@ -839,24 +839,33 @@ end
 end
 
 # Closed-shell water: the unrestricted +U run is the restricted one (n = P′/2 per spin), class (c)
-# 1e-8 Ha, both at 1e-10. Measured: 7.1e-14 Ha.
+# 1e-11 Ha, both at 1e-10; a wrong spin factor moves the energy by the order of E_U (0.03 Ha). Measured:
+# 7.1e-14 Ha. The E_U term is first order in the difference of the two converged densities, where the
+# total energy is second order: measured 5.4e-12 Ha, bounded by 1e-10.
 @testitem "hubbard: unrestricted" setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
     mol = Fixtures.water()
     ru = hubbard_run(UnrestrictedReference(), mol, "6-31g*", U_O)
     rr = hubbard_run(RestrictedReference(), mol, "6-31g*", U_O)
-    println("hubbard: unrestricted − restricted = $(ru.energy - rr.energy)")
-    @test abs(ru.energy - rr.energy) <= 1.0e-8
-    @test ru.energy_components.hubbard ≈ rr.energy_components.hubbard atol = 1.0e-8
+    println("hubbard: unrestricted − restricted = $(ru.energy - rr.energy), E_U difference = $(ru.energy_components.hubbard - rr.energy_components.hubbard)")
+    @test abs(ru.energy - rr.energy) <= 1.0e-11
+    @test abs(ru.energy_components.hubbard - rr.energy_components.hubbard) <= 1.0e-10
 end
 
 # The builder adds the +U Fock terms to the inner builder's F and reports E_U; the other terms are
 # the inner builder's. Compared with `hubbard_terms`, whose S½ comes from another eigensolver.
-# Class (c): measured E_U differences 2.1e-17 and 6.2e-17 Ha (one and two densities) and largest F
-# differences 7.8e-16 and 9.8e-16, bounded by 1e-15 and 1e-14.
+# Class (b): both sides form S½ from a backward-stable eigensolver (relative backward error a few
+# n eps in S), and S½ amplifies a relative perturbation of S by at most √κ(S)/2; the products with
+# V and P add ‖S½‖² = λ_max(S). So the F difference is bounded by c n eps √κ λ_max max|V| and the
+# E_U difference, whose first-order change is tr(V δP′), by c n eps √κ Σ_σ Σ|V_σ ∘ P_σ|, with c = 4
+# for the two solvers and the matrix-product sums (whose order differs between BLAS libraries).
+# Water/6-31G*: n = 19, κ = 210; the bounds are 7.7e-14 and 8.4e-14 for F, 1.5e-14 and 3.2e-14 for
+# E_U; measured 7.8e-16 and 9.8e-16 for F, 2.1e-17 and 6.2e-17 Ha for E_U (one and two densities).
+# F, the correlated block and the +U term stay exactly symmetric.
 @testitem "hubbard: builder" setup = [Fixtures, HubbardRef] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, UnrestrictedReference, WithHubbard, fock_builder, fock!
     using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using LinearAlgebra: Symmetric, eigvals
     using Random: MersenneTwister
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g*")
@@ -878,8 +887,13 @@ end
         E_U, V = hubbard_terms(bs, mol, S, P, U_O)
         dV = maximum(maximum(abs, F[σ] - F0[σ] - V[σ]) for σ in 1:N)
         println("hubbard: builder, N = $(N), E_U − reference = $(e.hubbard - E_U), max |ΔF − V| = $(dV)")
-        @test abs(e.hubbard - E_U) <= 1.0e-15
-        @test dV <= 1.0e-14
+        λ = eigvals(Symmetric(S))
+        c = 4 * n * eps() * sqrt(λ[end] / λ[1])
+        @test abs(e.hubbard - E_U) <= c * sum(sum(abs.(V[σ] .* P[σ])) for σ in 1:N)
+        @test dV <= c * λ[end] * maximum(maximum(abs, V[σ]) for σ in 1:N)
+        @test all(F[σ] == transpose(F[σ]) for σ in 1:N)
+        # The scratch holds the last channel's correlated block and +U term, each exactly symmetric.
+        @test b.M == transpose(b.M) && b.G == transpose(b.G)
         @test (e.one_electron, e.coulomb, e.exchange, e.field) == (e0.one_electron, e0.coulomb, e0.exchange, e0.field)
         close(b)
         close(b0)
@@ -997,4 +1011,97 @@ end
         @test (@test_noalloc fock!(F, b, P, C, occ)) isa EnergyComponents{Float64}
         close(b)
     end
+end
+
+# A field around the Hubbard decorator, and the Hubbard decorator around a field: at one density each
+# nesting reports the field term of the field-only builder and the Hubbard term of the Hubbard-only
+# builder (`==`: each term is formed from the same density by the same operations), and adds the
+# sum of their Fock terms. Class (b): F and the sum differ by the rounding of three additions,
+# 4 eps (|F_field| + |F_Hubbard| + |F_0|) per entry; measured at most 3.6e-15.
+@testitem "hubbard: with a field" setup = [Fixtures, HubbardRef] begin
+    using QuantumEngine.SCF: HartreeFock, DirectJK, RestrictedReference, UnrestrictedReference, WithHubbard, WithField, fock_builder, fock!
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using StaticArrays: SVector
+    using Random: MersenneTwister
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g*")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    n = bs.nao
+    kw = (nworkers = 1, memory_limit_bytes = 10^8)
+    f = SVector(0.003, -0.002, 0.01)
+    hf = HartreeFock(DirectJK())
+    for ref in (RestrictedReference(), UnrestrictedReference())
+        N = QuantumEngine.SCF.nspin(ref)
+        P = ntuple(N) do σ
+            A = rand(MersenneTwister(10 + σ), n, n)
+            (A + A') / 20
+        end
+        C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
+        run(m) = (b = fock_builder(m, ref, bs, mol, S, H; kw...); F = ntuple(_ -> zeros(n, n), N); e = fock!(F, b, P, C, occ); close(b); (e, F))
+        e0, F0 = run(hf)
+        ef, Ff = run(WithField(hf, f))
+        eh, Fh = run(WithHubbard(hf, U_O))
+        for m in (WithField(WithHubbard(hf, U_O), f), WithHubbard(WithField(hf, f), U_O))
+            e, F = run(m)
+            dF = maximum(maximum(abs, F[σ] - (Ff[σ] + Fh[σ] - F0[σ])) for σ in 1:N)
+            println("hubbard: with a field, $(typeof(m).name.name), N = $(N), field − $(e.field - ef.field), hubbard − $(e.hubbard - eh.hubbard), max F difference $(dF)")
+            @test e.field == ef.field
+            @test e.hubbard == eh.hubbard
+            @test all(all(abs.(F[σ] .- (Ff[σ] .+ Fh[σ] .- F0[σ])) .<= 4 * eps() .* (abs.(Ff[σ]) .+ abs.(Fh[σ]) .+ abs.(F0[σ]))) for σ in 1:N)
+        end
+    end
+end
+
+# A basis with the first O shell duplicated is nearly linearly dependent (the case of "rhf: lenient
+# redundant basis"). The Hubbard builder takes S½ under the run's `lenient`: without it the run
+# throws the orthogonalizer's NumericalError, and so does a builder made directly; with it the
+# eigenvalue is raised to t = 1e-10, logged once by the state, and the run converges. Löwdin
+# occupations depend on the basis, so E_U differs from the run without the duplicate (measured
+# -1.34e-4 Ha); the builder of a lenient state is checked against the definition with S½ from the
+# eigenvalues raised to t, at the converged density. Class (c): measured 1.4e-17 Ha, bounded by
+# 1e-14 (the raised direction enters S½ as √t v vᵀ in both, with v fixed by the duplicate).
+@testitem "hubbard: nearly linearly dependent basis" setup = [Fixtures, HubbardRef, OrthoSetup] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, SCFState, WithHubbard, fock_builder, fock!
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using QuantumEngine: NumericalError
+    using QuantumEngine.IO: Logger, Normal
+    mol = Fixtures.water()
+    bs = duplicated_first_shell(build_basis(mol, "6-31g*"), 1.0)
+    m = WithHubbard(HartreeFock(DirectJK()), U_O)
+    @test_throws NumericalError run_scf(RestrictedReference(), mol, bs, m; options = OPTIONS_U)
+    @test_throws "the basis is nearly linearly dependent" fock_builder(
+        m, RestrictedReference(), bs, mol, overlap(bs), core_hamiltonian(bs, mol); nworkers = 1, memory_limit_bytes = 10^8,
+    )
+    io = IOBuffer()
+    r = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true), logger = Logger(io, devnull; verbosity = Normal))
+    log = String(take!(io))
+    E_U, _ = hubbard_terms(bs, mol, overlap(bs), r.density, U_O; floor = 1.0e-10)
+    st = SCFState(RestrictedReference(), mol, bs, m; options = SCFOptions(lenient = true))
+    nao = bs.nao
+    d = fock!((zeros(nao, nao),), st.builder, r.density, (zeros(nao, nao),), (zeros(nao),)).hubbard - E_U
+    close(st)
+    println("hubbard: lenient duplicated shell, $(r.iterations) iterations, E_U = $(r.energy_components.hubbard), E_U − definition = $(d)")
+    @test count("eigenvalues below", log) == 1
+    @test occursin("they were raised to 1.0e-10 (lenient)", log)
+    @test abs(d) <= 1.0e-14
+end
+
+# A U whose symbol selects no orbital (no atom of that symbol, or none with a d or f shell in the
+# basis) is not applied, as in the oracle, and is logged as a warning naming the symbol and the
+# basis; the info line names only the applied U.
+@testitem "hubbard: input U that selects nothing" setup = [Fixtures, InputRef] begin
+    using QuantumEngine.Input: HubbardU
+    water = Fixtures.water()
+    s0, _, _ = run_input(mk(water; basis = "6-31g", scf_convergence = 1.0e-10))
+    s, r, log = run_input(mk(water; basis = "6-31g", scf_convergence = 1.0e-10, hubbard = [HubbardU("O", 4.0)]))
+    @test s.energy == s0.energy
+    @test r.energy_components.hubbard == 0
+    @test occursin("⚠ Warning: scf: Hubbard U O 4.0 eV selects no orbital: no atom O has a d or f shell in basis 6-31g", log)
+    @test !occursin("scf: Hubbard U O 4.0 eV\n", log)
+    _, r2, log2 = run_input(mk(water; basis = "6-31g*", scf_convergence = 1.0e-10, hubbard = [HubbardU("H", 2.0), HubbardU("O", 4.0), HubbardU("Fe", 5.0)]))
+    @test occursin("scf: Hubbard U O 4.0 eV\n", log2)
+    @test occursin("Warning: scf: Hubbard U H 2.0 eV selects no orbital: no atom H has a d or f shell in basis 6-31g*", log2)
+    @test occursin("Warning: scf: Hubbard U Fe 5.0 eV selects no orbital: no atom Fe has a d or f shell in basis 6-31g*", log2)
+    @test !occursin("scf: Hubbard U H 2.0 eV\n", log2) && !occursin("scf: Hubbard U Fe 5.0 eV\n", log2)
+    @test r2.energy_components.hubbard != 0
 end

@@ -1334,8 +1334,8 @@ expect = "hubbard: builder|hubbard: unrestricted|hubbard: Fock is the energy der
 [[mutation]]
 name = "hubbard-projection-set"
 file = "src/scf/decorators.jl"
-find = "sh.atom == a && (sh.l == 2 || sh.l == 3)"
-replace = "sh.atom == a && sh.l >= 1"
+find = "_correlated(sh, a::Int) = sh.atom == a && (sh.l == 2 || sh.l == 3)"
+replace = "_correlated(sh, a::Int) = sh.atom == a && sh.l >= 1"
 expect = "hubbard: builder|hubbard: parity|hubbard: zero U"
 
 [[mutation]]
@@ -1376,6 +1376,48 @@ expect = "hubbard: input stage"
 [[mutation]]
 name = "hubbard-input-threshold"
 file = "src/scf/input.jl"
-find = "for h in inp.hubbard if abs(h.U) >= 1.0e-10]"
-replace = "for h in inp.hubbard]"
+find = "abs(h.U) >= 1.0e-10 || continue"
+replace = "true || continue"
 expect = "hubbard: input stage"
+
+[[mutation]]
+name = "hubbard-state-lenient-dropped"
+file = "src/scf/decorators.jl"
+find = "Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient)"
+replace = "Shalf = _hubbard_shalf(T, bs.nao, S, false)"
+expect = "hubbard: nearly linearly dependent basis"
+
+[[mutation]]
+name = "hubbard-alias-unchecked"
+file = "src/scf/decorators.jl"
+find = "Base.mightalias(F[σ], G) &&"
+replace = "false &&"
+expect = "hubbard: argument errors"
+
+[[mutation]]
+name = "hubbard-axes-unchecked"
+file = "src/scf/decorators.jl"
+find = "axes(F[σ]) == axes(G) ||"
+replace = "true ||"
+expect = "hubbard: argument errors"
+
+[[mutation]]
+name = "hubbard-fock-unmirrored"
+file = "src/scf/decorators.jl"
+find = "        mul!(G, W, transpose(Sc))\n        _mirror_lower!(G)\n"
+replace = "        mul!(G, W, transpose(Sc))\n"
+expect = "hubbard: builder"
+
+[[mutation]]
+name = "hubbard-unselected-applied"
+file = "src/scf/input.jl"
+find = "if _hubbard_selects(h.symbol, mol, bs)"
+replace = "if true"
+expect = "hubbard: input U that selects nothing"
+
+[[mutation]]
+name = "hubbard-occupation-unmirrored"
+file = "src/scf/decorators.jl"
+find = "        mul!(M, transpose(Sc), W)\n        _mirror_lower!(M)\n"
+replace = "        mul!(M, transpose(Sc), W)\n"
+expect = "hubbard: builder"
