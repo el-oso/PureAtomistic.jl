@@ -1308,7 +1308,7 @@ name = "hubbard-occupation-sign"
 file = "src/scf/decorators.jl"
 find = "trn += f * M[j, j]"
 replace = "trn -= f * M[j, j]"
-expect = "hubbard: builder|hubbard: parity|hubbard: restricted oracle energy"
+expect = "hubbard: builder|hubbard: parity|hubbard: restricted parity"
 
 [[mutation]]
 name = "hubbard-potential-sign"
@@ -1322,7 +1322,7 @@ name = "hubbard-restricted-spin-factor"
 file = "src/scf/decorators.jl"
 find = "f = N == 1 ? half : one(T)"
 replace = "f = one(T)"
-expect = "hubbard: builder|hubbard: unrestricted|hubbard: restricted oracle energy"
+expect = "hubbard: builder|hubbard: unrestricted|hubbard: restricted parity"
 
 [[mutation]]
 name = "hubbard-restricted-spin-count"
@@ -1364,7 +1364,7 @@ name = "hubbard-state-builder-unwrapped"
 file = "src/scf/decorators.jl"
 find = "return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
 replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
-expect = "hubbard: parity|hubbard: restricted oracle energy|hubbard: input stage"
+expect = "hubbard: parity|hubbard: restricted parity|hubbard: input stage"
 
 [[mutation]]
 name = "hubbard-input-units"

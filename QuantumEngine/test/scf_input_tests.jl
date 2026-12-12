@@ -486,19 +486,15 @@ end
         run_scf(ref, mol, build_basis(mol, basis), WithField(HartreeFock(DirectJK()), field); options, kw...)
 end
 
-# Class (a): 1e-9 Ha, the HF parity tolerance, stated here because `tolerance` throws for the water
-# captures (listed oracle defects of the Boys function). The run uses the oracle's Boys algorithm at
-# the oracle's call sites. Measured, run minus capture: -7.2e-13 Ha (19 iterations); the oracle-Boys run minus
-# the default run: -6.65e-9 Ha.
-@testitem "field: oracle parity in oracle-Boys mode" setup = [Fixtures, FieldRef, OracleBoys, OracleHarness] begin
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+# Class (a): the HF parity tolerance, `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha).
+# Measured, run minus capture: −7.7e-13 Ha (19 iterations).
+@testitem "field: oracle parity" setup = [Fixtures, FieldRef, OracleHarness] begin
     using QuantumEngine.SCF: RestrictedReference
-    mol = Fixtures.water()
-    r = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z; boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
-    d = r.energy - OracleHarness.reference("water_rhf_631g_field_1e10", "total_energy")
-    e0 = field_run(RestrictedReference(), mol, "6-31g", FIELD_Z).energy
-    println("field: oracle-Boys run, $(r.iterations) iterations, E − capture = $(d), oracle-Boys − default = $(r.energy - e0)")
-    @test abs(d) <= 1.0e-9
+    case = "water_rhf_631g_field_1e10"
+    r = field_run(RestrictedReference(), Fixtures.water(), "6-31g", FIELD_Z)
+    d = r.energy - OracleHarness.reference(case, "total_energy")
+    println("field: $(r.iterations) iterations, E − capture = $(d)")
+    @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
     @test r.energy_components.field != 0
 end
 
@@ -798,27 +794,17 @@ end
     @test r.energy_components.hubbard != 0
 end
 
-# The oracle's restricted +U energy is `½ tr(P (H + F)) + E_U` with the +U potential inside F
-# (`scf_cycle.rs:465`), so it exceeds the Dudarev energy of the same density by `½ tr(P V)`
-# (docs/src/scf.md, "Hubbard +U"). Class (a): 1e-9 Ha, the HF parity tolerance, stated here because
-# the water case maps no tolerance row (water RHF also carries the Boys defect, so the run uses the
-# oracle's Boys algorithm at the oracle's call sites). Measured: run + ½ tr(P V) minus capture
-# -3.45e-11 Ha (17 iterations), with ½ tr(P V) = 0.0103632 Ha and E_U = 0.0314543 Ha.
-@testitem "hubbard: restricted oracle energy" setup = [Fixtures, HubbardRef, OracleBoys, OracleHarness] begin
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+# The oracle's restricted +U energy is the Dudarev energy `½ tr(P (H + F)) − ½ tr(P V) + E_U`
+# (`scf_cycle.rs:477-479`), as QuantumEngine's. Class (a): the HF parity tolerance,
+# `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha). Measured: run minus capture −1.1e-12 Ha (17 iterations).
+@testitem "hubbard: restricted parity" setup = [Fixtures, HubbardRef, OracleHarness] begin
     using QuantumEngine.SCF: RestrictedReference
-    using QuantumEngine.Integrals: overlap
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g*")
-    r = hubbard_run(RestrictedReference(), mol, "6-31g*", U_O; boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
-    E_U, V = hubbard_terms(bs, mol, overlap(bs), r.density, U_O)
-    extra = sum(r.density[1] .* V[1]) / 2
-    # The case maps no tolerance row, so capture.jl stores no value; the energy is read from its log.
-    E_oracle = OracleHarness.total_energy(read(OracleHarness.captured("water_rhf_631gs_hubbard_1e10.log"), String))
-    d = r.energy + extra - E_oracle
-    println("hubbard: water RHF/6-31G*, $(r.iterations) iterations, E + ½tr(PV) − capture = $(d), ½tr(PV) = $(extra), E_U = $(E_U)")
-    @test abs(d) <= 1.0e-9
-    @test extra != 0
+    case = "water_rhf_631gs_hubbard_1e10"
+    r = hubbard_run(RestrictedReference(), Fixtures.water(), "6-31g*", U_O)
+    d = r.energy - OracleHarness.reference(case, "total_energy")
+    println("hubbard: water RHF/6-31G*, $(r.iterations) iterations, E − capture = $(d), E_U = $(r.energy_components.hubbard)")
+    @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
+    @test r.energy_components.hubbard != 0
 end
 
 # U = 0 skips the atom, and an atom with no d or f shell has nothing to project: both runs are the

@@ -1,5 +1,5 @@
-# The restricted self-consistent field of `SCF`: the energies against Fermi.jl and, with the
-# oracle's Boys algorithm, against the oracle's captures; the invariants of a converged result; the
+# The restricted self-consistent field of `SCF`: the energies against Fermi.jl and against the
+# oracle's captures; the invariants of a converged result; the
 # stopping rule, the floors, cancellation and non-convergence; the sign-flip count and the mixing
 # schedule; determinism at a degenerate frontier; S and H given in memory; the guesses; a nearly
 # linearly dependent basis; the errors; allocation; Float32.
@@ -56,20 +56,18 @@ end
     @test abs(d) <= 1.0e-9
 end
 
-# Class (a): 1e-9 Ha, the HF parity tolerance, stated here because `tolerance` throws for the water
-# captures (listed oracle defects of the Boys function). The runs use the oracle's Boys algorithm at
-# the oracle's call sites. Measured, run minus capture: water/STO-3G +4.0e-13, water/6-31G −9.2e-13,
-# H2/STO-3G +2.3e-13 Ha. The oracle-Boys run minus the default run: +6.89e-10, −6.598e-9 and 0 Ha.
-@testitem "rhf: oracle parity in oracle-Boys mode" setup = [Fixtures, RHFRef, OracleBoys, OracleHarness] begin
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+# Class (a): the HF parity tolerance, `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha), against
+# the oracle's captures. Measured, run minus capture: water/STO-3G +1.4e-13 Ha (16 iterations),
+# water/6-31G −8.4e-13 Ha (18), H2/STO-3G +2.3e-13 Ha (2).
+@testitem "rhf: oracle parity" setup = [Fixtures, RHFRef, OracleHarness] begin
     for (case, mol, basis) in (
             ("water_rhf_sto3g_1e10", Fixtures.water(), "sto-3g"), ("water_rhf_631g", Fixtures.water(), "6-31g"),
             ("h2_rhf_sto3g_1e10", Fixtures.h2(), "sto-3g"),
         )
-        r = rhf(mol, basis; boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
+        r = rhf(mol, basis)
         d = r.energy - OracleHarness.reference(case, "total_energy")
-        println("rhf: $(case) in oracle-Boys mode, $(r.iterations) iterations, E − capture = $(d)")
-        @test abs(d) <= 1.0e-9
+        println("rhf: $(case), $(r.iterations) iterations, E − capture = $(d)")
+        @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
     end
 end
 

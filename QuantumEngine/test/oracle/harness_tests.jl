@@ -14,9 +14,9 @@ end
 @testitem "harness: captured energies equal the oracle's printed values" setup = [OracleHarness] begin
     using .OracleHarness: captured, total_energy
     energy(case) = total_energy(read(captured(case * ".log"), String))
-    @test energy("water_pbe_631g") == -76.29926974315  # water PBE/6-31G
-    @test energy("water_rhf_631g") == -75.983974472322  # water RHF/6-31G
-    @test energy("o2_uhf_631g") == -149.54555366252    # O2 triplet UHF/6-31G
+    @test energy("water_pbe_631g") == -76.298104171112  # water PBE/6-31G
+    @test energy("water_rhf_631g") == -75.983974465724  # water RHF/6-31G
+    @test energy("o2_uhf_631g") == -149.545553663739   # O2 triplet UHF/6-31G
 end
 
 @testitem "harness: the other reference energies" setup = [OracleHarness] begin
@@ -99,11 +99,10 @@ end
     @test length(ν) == 3 && all(≥(0), ν)
     @test ν == reference_vector("water_optfreq", "frequencies")
     ext = OracleHarness.ext_report(captured("h2_qtaim.ext"))
-    # The oracle's count of nuclear attractors for the two nuclei is 4, and its report says the
-    # Poincaré–Hopf sum is not 1; the case lists the count as a defect.
-    @test ext["n_nacp"] == reference("h2_qtaim", "ext_report.n_nacp") == 4
-    @test occursin("N_NACP - N_BCP + N_RCP - N_CCP = 3 [INCOMPLETE / NON-CONVERGED]", read(captured("h2_qtaim.ext"), String))
-    @test OracleHarness.captured_quantities("h2_qtaim") == sort!(["ext_report.n_nacp"; collect(keys(OracleHarness.case_table("h2_qtaim")["tolerance"]))])
+    # One nuclear attractor per nucleus, and the report's Poincaré–Hopf sum is 1.
+    @test ext["n_nacp"] == reference("h2_qtaim", "ext_report.n_nacp") == 2
+    @test occursin("N_NACP - N_BCP + N_RCP - N_CCP = 1 [SATISFIED (= 1)]", read(captured("h2_qtaim.ext"), String))
+    @test OracleHarness.captured_quantities("h2_qtaim") == sort!(collect(keys(OracleHarness.case_table("h2_qtaim")["tolerance"])))
     @test ext["n_bcp"] == reference("h2_qtaim", "ext_report.n_bcp")
 end
 
@@ -140,13 +139,14 @@ end
         "water_pbe_631g", "mp2_correlation"
     )
     @test_throws "oracle: no case nosuch in references.toml" tolerance("nosuch", "total_energy")
-    # A known oracle defect is never compared.
-    @test_throws "oracle: h2_qtaim.ext_report.n_nacp is a known oracle defect, not a parity reference: aimext reports 4 nuclear attractors" tolerance(
-        "h2_qtaim", "ext_report.n_nacp"
+    # A known oracle defect is never compared, even with a tolerance row.
+    drefs = Dict("case" => Dict("d" => Dict(
+        "tolerance" => Dict("total_energy" => "hf.energy"), "defects" => Dict("total_energy" => "wrong because"),
+    )))
+    @test_throws "oracle: d.total_energy is a known oracle defect, not a parity reference: wrong because" tolerance(
+        "d", "total_energy", drefs
     )
-    @test_throws "oracle: water_rhf_631g.total_energy is a known oracle defect, not a parity reference: the oracle's Boys function" tolerance(
-        "water_rhf_631g", "total_energy"
-    )
+    @test tolerance("water_rhf_631g", "total_energy") == 1.0e-9
     @test tolerance("h2_rhf_sto3g_1e10", "total_energy") == 1.0e-9
     @test tolerance("water_mp2", "mp2_correlation") == 1.0e-9
     @test tolerance("o2_uhf_631g", "total_energy") == 1.0e-7

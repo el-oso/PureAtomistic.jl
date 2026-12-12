@@ -1,7 +1,7 @@
-# The density-fitted Fock builders of `SCF`: RI-J against the oracle's captures, RI-J+RI-K and RI-K
-# against exact exchange, the RI fitting error against the oracle's, the restricted factor of RI-K,
-# the occupied-orbital buffers, the exchange scratch limit, an unrestricted RI-J+RI-K run, the
-# errors and allocation.
+# The density-fitted Fock builders of `SCF`: RI-J and RI-J+RI-K against the oracle's captures,
+# RI-J+RI-K and RI-K against exact exchange, the RI fitting error against the oracle's, the restricted
+# factor of RI-K, the occupied-orbital buffers, the exchange scratch limit, an unrestricted RI-J+RI-K
+# run, the errors and allocation.
 
 @testmodule RISCF begin
     using QuantumEngine
@@ -55,29 +55,27 @@
     end
 end
 
-# Class (a): the HF parity tolerance, 1e-9 Ha (spec 01), against the oracle's RI-J captures at
-# scf_convergence 1e-10, with the oracle's Boys algorithm at its call sites: `oracle_boys_per_order!`
-# for the one-electron integrals and the builder's context, whose engine computes the three-center,
-# two-center and exact-exchange integrals (an RI builder does not read `boys_eri`). Measured:
-# def2-universal-jkfit +1.4e-14 Ha (18 iterations), oracle-def2-svp-jkfit −8.8e-13 Ha (19
-# iterations); the oracle-Boys run minus the default run −5.216e-8 and −6.685e-9 Ha.
-@testitem "ri: rij oracle parity in oracle-Boys mode" setup = [Fixtures, RISCF, OracleBoys, OracleHarness] begin
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, RIJ
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
+# Class (a): the HF parity tolerance, `tolerance(case, "total_energy")` (hf.energy, 1e-9 Ha), against
+# the oracle's RI-J and RI-J+RI-K captures at scf_convergence 1e-10. Measured, run minus capture:
+# def2-universal-jkfit RI-J −7.4e-13 Ha (18 iterations), oracle-def2-svp-jkfit RI-J −4.3e-14 Ha (19),
+# def2-universal-jkfit RI-J+RI-K −6.3e-12 Ha (18).
+@testitem "ri: oracle parity" setup = [Fixtures, RISCF, OracleHarness] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, RIJ, RIJK
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
-    for (case, name) in (("water_rij_631g_universal_1e10", "universal"), ("water_rij_631g_svpjkfit_1e10", "svp"))
-        m = HartreeFock(RIJ(aux_set(mol, name)))
-        r = run_scf(RestrictedReference(), mol, bs, m; options = OPTIONS, boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
-        r0 = run_scf(RestrictedReference(), mol, bs, m; options = OPTIONS)
+    for (case, path) in (
+            ("water_rij_631g_universal_1e10", RIJ(aux_set(mol, "universal"))),
+            ("water_rij_631g_svpjkfit_1e10", RIJ(aux_set(mol, "svp"))),
+            ("water_rijk_631g_universal_1e10", RIJK(aux_set(mol, "universal"))),
+        )
+        r = run_scf(RestrictedReference(), mol, bs, HartreeFock(path); options = OPTIONS)
         d = r.energy - OracleHarness.reference(case, "total_energy")
-        println("ri: $(case) in oracle-Boys mode, $(r.iterations) iterations, E − capture = $(d), oracle Boys − default = $(r.energy - r0.energy)")
-        @test abs(d) <= 1.0e-9
+        println("ri: $(case), $(r.iterations) iterations, E − capture = $(d)")
+        @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
     end
 end
 
-# RI-J+RI-K against exact J and K (`DirectJK`), both at energy_tol = 1e-10. The oracle's RI-J+RI-K
-# capture is a listed oracle defect (half the exchange), so the exact run is the reference.
+# RI-J+RI-K against exact J and K (`DirectJK`), both at energy_tol = 1e-10.
 # Measured E_RIJK − E_exact: def2-universal-jkfit +1.5485460e-5 Ha (18 iterations, exact 18),
 # oracle-def2-svp-jkfit +5.3453545e-3 Ha (19 iterations).
 # - The RI fitting error bound of each set is 20 times its measured |E_RIJK − E_exact| (class (c)):
@@ -102,21 +100,13 @@ end
 
 # Q-RIFIT: the RI-J fitting error at convergence against the oracle's, within the sum of the two
 # parity tolerances (2e-9 Ha). The oracle's is the difference of its captures
-# water_rij_631g_universal_1e10 and water_rhf_631g (−2.3185e-5 Ha, E1). Both captures carry the
-# oracle's Boys defect, and it does not cancel in the difference: the oracle's three- and two-center
-# integrals call its Boys function per order (`eri_3c2e.rs:43`, `eri_2c2e.rs:31`, the recurrence of
-# `boys.rs:53`), so the RI-J energy carries a defect of its own. Measured (oracle Boys minus accurate
-# Boys): exact run −6.598e-9 Ha, RI-J run −5.216e-8 Ha (−4.558e-8 of it from the RI context alone);
-# with the accurate Boys function the fitting errors differ by +4.557e-8 Ha. Both QuantumEngine runs
-# therefore use the oracle's Boys algorithm at its call sites, at energy_tol = 1e-10. Measured: QE
-# minus oracle 9.4e-13 Ha.
-@testitem "ri: fitting error matches the oracle" setup = [Fixtures, RISCF, OracleBoys, OracleHarness] begin
+# water_rij_631g_universal_1e10 and water_rhf_631g, both runs at energy_tol = 1e-10. Measured: QE
+# minus oracle +9.9e-14 Ha.
+@testitem "ri: fitting error matches the oracle" setup = [Fixtures, RISCF, OracleHarness] begin
     using QuantumEngine.SCF: RIJ, DirectJK
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
     mol = Fixtures.water()
-    kw = (boys = oracle_boys_per_order!, boys_eri = oracle_boys_eri!)
-    re, _ = converged(mol, DirectJK(); kw...)
-    rj, _ = converged(mol, RIJ(aux_set(mol, "universal")); kw...)
+    re, _ = converged(mol, DirectJK())
+    rj, _ = converged(mol, RIJ(aux_set(mol, "universal")))
     oracle = OracleHarness.reference("water_rij_631g_universal_1e10", "total_energy") -
         OracleHarness.reference("water_rhf_631g", "total_energy")
     d = (rj.energy - re.energy) - oracle
