@@ -121,18 +121,18 @@ stack_stores = 393
 [aarch64-128-apple-m1."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 364
+fdiv = 356
 sqrt = 28
-stack_loads = 2074
-stack_stores = 636
+stack_loads = 2055
+stack_stores = 655
 
 [aarch64-128-apple-m1."b3lyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 300
+fdiv = 292
 sqrt = 20
-stack_loads = 2084
-stack_stores = 629
+stack_loads = 2109
+stack_stores = 646
 
 [aarch64-128-apple-m1."b3lyp polarized 2 Float32"]
 branches = 1
@@ -185,18 +185,18 @@ stack_stores = 455
 [aarch64-128-apple-m1."b3lyp restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 204
+fdiv = 200
 sqrt = 16
-stack_loads = 928
-stack_stores = 650
+stack_loads = 878
+stack_stores = 612
 
 [aarch64-128-apple-m1."b3lyp restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 204
+fdiv = 200
 sqrt = 16
-stack_loads = 873
-stack_stores = 618
+stack_loads = 854
+stack_stores = 596
 
 [aarch64-128-apple-m1."b88_x polarized 0 Float32"]
 branches = 1
@@ -889,18 +889,18 @@ stack_stores = 11
 [aarch64-128-apple-m1."lda_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 8
 sqrt = 0
-stack_loads = 30
-stack_stores = 23
+stack_loads = 22
+stack_stores = 10
 
 [aarch64-128-apple-m1."lda_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 16
+fdiv = 8
 sqrt = 0
-stack_loads = 31
-stack_stores = 24
+stack_loads = 27
+stack_stores = 15
 
 [aarch64-128-apple-m1."lda_x polarized 2 Float32"]
 branches = 1
@@ -953,7 +953,7 @@ stack_stores = 0
 [aarch64-128-apple-m1."lda_x restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 4
+fdiv = 2
 sqrt = 0
 stack_loads = 0
 stack_stores = 0
@@ -961,7 +961,7 @@ stack_stores = 0
 [aarch64-128-apple-m1."lda_x restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 4
+fdiv = 2
 sqrt = 0
 stack_loads = 0
 stack_stores = 0
@@ -1753,18 +1753,18 @@ stack_stores = 189
 [x86_64-512-znver5."b3lyp polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 91
+fdiv = 89
 sqrt = 7
-stack_loads = 318
-stack_stores = 206
+stack_loads = 324
+stack_stores = 208
 
 [x86_64-512-znver5."b3lyp polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 75
+fdiv = 73
 sqrt = 5
-stack_loads = 320
-stack_stores = 199
+stack_loads = 308
+stack_stores = 189
 
 [x86_64-512-znver5."b3lyp polarized 2 Float32"]
 branches = 1
@@ -1817,18 +1817,18 @@ stack_stores = 175
 [x86_64-512-znver5."b3lyp restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 102
+fdiv = 100
 sqrt = 8
-stack_loads = 296
-stack_stores = 220
+stack_loads = 300
+stack_stores = 222
 
 [x86_64-512-znver5."b3lyp restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 102
+fdiv = 100
 sqrt = 8
-stack_loads = 373
-stack_stores = 284
+stack_loads = 321
+stack_stores = 245
 
 [x86_64-512-znver5."b88_x polarized 0 Float32"]
 branches = 1
@@ -2521,7 +2521,7 @@ stack_stores = 9
 [x86_64-512-znver5."lda_x polarized 1 Float32"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 4
 sqrt = 0
 stack_loads = 8
 stack_stores = 0
@@ -2529,7 +2529,7 @@ stack_stores = 0
 [x86_64-512-znver5."lda_x polarized 1 Float64"]
 branches = 1
 calls = 0
-fdiv = 8
+fdiv = 4
 sqrt = 0
 stack_loads = 8
 stack_stores = 0
@@ -2585,7 +2585,7 @@ stack_stores = 0
 [x86_64-512-znver5."lda_x restricted 2 Float32"]
 branches = 1
 calls = 0
-fdiv = 4
+fdiv = 2
 sqrt = 0
 stack_loads = 0
 stack_stores = 0
@@ -2593,7 +2593,7 @@ stack_stores = 0
 [x86_64-512-znver5."lda_x restricted 2 Float64"]
 branches = 1
 calls = 0
-fdiv = 4
+fdiv = 2
 sqrt = 0
 stack_loads = 0
 stack_stores = 0

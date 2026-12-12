@@ -75,14 +75,26 @@ fast_invcbrt(x::Real) = inv(cbrt(x))
 
 `∛x`. Domain for `Float32` and `Float64`: positive normal `x`. Other `Real`s use Base's `cbrt`.
 """
-@inline function fast_cbrt(x::T) where {T <: _FastFloat}
+@inline fast_cbrt(x::_FastFloat) = first(fast_cbrt_pair(x))
+fast_cbrt(x::Real) = cbrt(x)
+
+"""
+    fast_cbrt_pair(x)
+
+`(fast_cbrt(x), fast_invcbrt(x))`, from the one inverse cube root that `fast_cbrt` is formed from.
+Domain for `Float32` and `Float64`: positive normal `x`. Other `Real`s use `(cbrt(x), inv(cbrt(x)))`.
+"""
+@inline function fast_cbrt_pair(x::T) where {T <: _FastFloat}
     # c = x·y² with y = x^(-1/3), then one Newton step c ← c + (x - c³)·y²/3.
     # The step is written as (x·y - c²·(c·y))·y/3 because c³ overflows for x near floatmax.
     y = fast_invcbrt(x)
     c = x * (y * y)
-    return _fma((x * y - c * c * (c * y)) * y, T(1 / 3), c)
+    return _fma((x * y - c * c * (c * y)) * y, T(1 / 3), c), y
 end
-fast_cbrt(x::Real) = cbrt(x)
+function fast_cbrt_pair(x::Real)
+    c = cbrt(x)
+    return c, inv(c)
+end
 
 """
     fast_cbrt_twostep(x)

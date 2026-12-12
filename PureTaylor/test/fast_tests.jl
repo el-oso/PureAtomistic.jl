@@ -279,3 +279,10 @@ end
     @test mismatches(nan_sqrt, sqrt, float32_bits(1.5f0, 3.0f0); decode = decode32) == 1
     @test mismatches(nan_sqrt, sqrt, xs) == 1
 end
+
+@testitem "fast_cbrt_pair is fast_cbrt and fast_invcbrt" begin
+    for T in (Float32, Float64), x in (floatmin(T), T(1.0e-7), T(0.3), one(T), T(1.7), T(5.0e6), floatmax(T))
+        @test PureTaylor.fast_cbrt_pair(x) === (fast_cbrt(x), fast_invcbrt(x))
+    end
+    @test PureTaylor.fast_cbrt_pair(big"2.0") == (cbrt(big"2.0"), inv(cbrt(big"2.0")))   # exact: the same Base calls
+end

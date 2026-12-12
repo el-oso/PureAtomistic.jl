@@ -54,5 +54,8 @@ boundary.
 step fewer in `Float64`, for loops where that step is measured to matter: 1.3637 ulps over the
 same `Float64` samples. In `Float32` it is `fast_cbrt`.
 
+`PureTaylor.fast_cbrt_pair` (public, not exported) returns `(fast_cbrt(x), fast_invcbrt(x))` from
+the one inverse cube root `fast_cbrt` is formed from, for code that needs both powers of one `x`.
+
 Source: the test items "fast kernels: Float32 accuracy, exhaustive", "fast kernels: Float32
 accuracy, sampled" and "fast kernels: Float64 accuracy, sampled" in `test/fast_tests.jl`.
