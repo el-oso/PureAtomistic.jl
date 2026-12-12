@@ -1,0 +1,524 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" role="img" aria-label="PureXC speed-up against rustxc on x86 and Apple silicon, per functional"><style>svg{--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--m1:#2a78d6;--m2:#eb6834;background:var(--surface)}@media (prefers-color-scheme: dark){svg{--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--m1:#3987e5;--m2:#d95926}}
+
+
+
+text{font:12px system-ui,sans-serif;fill:var(--ink2)}
+.t{font-size:14px;font-weight:600;fill:var(--ink)}
+.fn{font:11px ui-monospace,monospace;fill:var(--ink2)}
+.m1{fill:var(--m1);stroke:var(--surface);stroke-width:1.5}
+.m2{fill:var(--m2);stroke:var(--surface);stroke-width:1.5}
+.b1{stroke:var(--m1);stroke-width:2}
+.b2{stroke:var(--m2);stroke-width:2}
+.med{stroke:var(--ink);stroke-width:2}
+.g{stroke:var(--grid);stroke-width:1}
+.one{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:5 4}
+circle:hover,path.m1:hover,path.m2:hover{stroke:var(--ink);stroke-width:2}
+</style>
+<text class="t" x="56" y="20">Speed-up against rustxc (higher is faster; log scale)</text>
+<line class="one" x1="56" x2="964" y1="280.174183774596" y2="280.174183774596"/><text x="48" y="284.174183774596" text-anchor="end">1×</text>
+<line class="g" x1="56" x2="964" y1="249.65241080277147" y2="249.65241080277147"/><text x="48" y="253.65241080277147" text-anchor="end">2×</text>
+<line class="g" x1="56" x2="964" y1="219.13063783094697" y2="219.13063783094697"/><text x="48" y="223.13063783094697" text-anchor="end">4×</text>
+<line class="g" x1="56" x2="964" y1="188.6088648591225" y2="188.6088648591225"/><text x="48" y="192.6088648591225" text-anchor="end">8×</text>
+<line class="g" x1="56" x2="964" y1="158.087091887298" y2="158.087091887298"/><text x="48" y="162.087091887298" text-anchor="end">16×</text>
+<line class="g" x1="56" x2="964" y1="127.56531891547348" y2="127.56531891547348"/><text x="48" y="131.56531891547348" text-anchor="end">32×</text>
+<line class="g" x1="56" x2="964" y1="97.043545943649" y2="97.043545943649"/><text x="48" y="101.043545943649" text-anchor="end">64×</text>
+<line class="g" x1="56" x2="964" y1="66.5217729718245" y2="66.5217729718245"/><text x="48" y="70.5217729718245" text-anchor="end">128×</text>
+<line class="g" x1="56" x2="964" y1="36.0" y2="36.0"/><text x="48" y="40.0" text-anchor="end">256×</text>
+<text x="62" y="274.174183774596">1× = same speed</text>
+<text class="fn" x="86.70588235294117" y="304" text-anchor="end" transform="rotate(-40 86.70588235294117 304)">lda_x</text>
+<line class="b1" x1="75.22823529411764" x2="75.22823529411764" y1="139.29637338659023" y2="202.8246407036332"/>
+<circle class="m1" cx="75.22823529411764" cy="182.5571238293191" r="4.5"><title>x86: lda_x, restricted, Float64, order 0: 9.18×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="202.8246407036332" r="4.5"><title>x86: lda_x, restricted, Float64, order 1: 5.79×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="192.58482379774145" r="4.5"><title>x86: lda_x, restricted, Float64, order 2: 7.31×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="151.74835211829927" r="4.5"><title>x86: lda_x, restricted, Float32, order 0: 18.5×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="170.26700067774652" r="4.5"><title>x86: lda_x, restricted, Float32, order 1: 12.1×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="153.82031995848217" r="4.5"><title>x86: lda_x, restricted, Float32, order 2: 17.6×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="185.64714173502378" r="4.5"><title>x86: lda_x, polarized, Float64, order 0: 8.56×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="176.90240404892978" r="4.5"><title>x86: lda_x, polarized, Float64, order 1: 10.4×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="175.17761229894828" r="4.5"><title>x86: lda_x, polarized, Float64, order 2: 10.9×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="154.9581228891545" r="4.5"><title>x86: lda_x, polarized, Float32, order 0: 17.2×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="145.3121199303458" r="4.5"><title>x86: lda_x, polarized, Float32, order 1: 21.4×</title></circle>
+<circle class="m1" cx="75.22823529411764" cy="139.29637338659023" r="4.5"><title>x86: lda_x, polarized, Float32, order 2: 24.5×</title></circle>
+<line class="med" x1="67.22823529411764" x2="83.22823529411764" y1="175.17761229894828" y2="175.17761229894828"><title>x86: lda_x, median of the 12 cells 10.9×</title></line>
+<line class="b2" x1="90.18352941176471" x2="90.18352941176471" y1="172.1845422365289" y2="234.45713746742922"/>
+<path class="m2" d="M90.18352941176471 216.06026528149718L95.68352941176471 221.56026528149718 L90.18352941176471 227.06026528149718L84.68352941176471 221.56026528149718 Z"><title>Apple silicon: lda_x, restricted, Float64, order 0: 3.79×</title></path>
+<path class="m2" d="M90.18352941176471 228.95713746742922L95.68352941176471 234.45713746742922 L90.18352941176471 239.95713746742922L84.68352941176471 234.45713746742922 Z"><title>Apple silicon: lda_x, restricted, Float64, order 1: 2.82×</title></path>
+<path class="m2" d="M90.18352941176471 216.9291049067954L95.68352941176471 222.4291049067954 L90.18352941176471 227.9291049067954L84.68352941176471 222.4291049067954 Z"><title>Apple silicon: lda_x, restricted, Float64, order 2: 3.71×</title></path>
+<path class="m2" d="M90.18352941176471 184.44136818144145L95.68352941176471 189.94136818144145 L90.18352941176471 195.44136818144145L84.68352941176471 189.94136818144145 Z"><title>Apple silicon: lda_x, restricted, Float32, order 0: 7.76×</title></path>
+<path class="m2" d="M90.18352941176471 197.30513844833027L95.68352941176471 202.80513844833027 L90.18352941176471 208.30513844833027L84.68352941176471 202.80513844833027 Z"><title>Apple silicon: lda_x, restricted, Float32, order 1: 5.80×</title></path>
+<path class="m2" d="M90.18352941176471 178.2981020645347L95.68352941176471 183.7981020645347 L90.18352941176471 189.2981020645347L84.68352941176471 183.7981020645347 Z"><title>Apple silicon: lda_x, restricted, Float32, order 2: 8.92×</title></path>
+<path class="m2" d="M90.18352941176471 219.6264163369424L95.68352941176471 225.1264163369424 L90.18352941176471 230.6264163369424L84.68352941176471 225.1264163369424 Z"><title>Apple silicon: lda_x, polarized, Float64, order 0: 3.49×</title></path>
+<path class="m2" d="M90.18352941176471 202.30954178640968L95.68352941176471 207.80954178640968 L90.18352941176471 213.30954178640968L84.68352941176471 207.80954178640968 Z"><title>Apple silicon: lda_x, polarized, Float64, order 1: 5.17×</title></path>
+<path class="m2" d="M90.18352941176471 203.82169397434558L95.68352941176471 209.32169397434558 L90.18352941176471 214.82169397434558L84.68352941176471 209.32169397434558 Z"><title>Apple silicon: lda_x, polarized, Float64, order 2: 5.00×</title></path>
+<path class="m2" d="M90.18352941176471 188.12057974164856L95.68352941176471 193.62057974164856 L90.18352941176471 199.12057974164856L84.68352941176471 193.62057974164856 Z"><title>Apple silicon: lda_x, polarized, Float32, order 0: 7.14×</title></path>
+<path class="m2" d="M90.18352941176471 170.699069808966L95.68352941176471 176.199069808966 L90.18352941176471 181.699069808966L84.68352941176471 176.199069808966 Z"><title>Apple silicon: lda_x, polarized, Float32, order 1: 10.6×</title></path>
+<path class="m2" d="M90.18352941176471 166.6845422365289L95.68352941176471 172.1845422365289 L90.18352941176471 177.6845422365289L84.68352941176471 172.1845422365289 Z"><title>Apple silicon: lda_x, polarized, Float32, order 2: 11.6×</title></path>
+<line class="med" x1="82.18352941176471" x2="98.18352941176471" y1="207.80954178640968" y2="207.80954178640968"><title>Apple silicon: lda_x, median of the 12 cells 5.17×</title></line>
+<text class="fn" x="140.11764705882354" y="304" text-anchor="end" transform="rotate(-40 140.11764705882354 304)">lda_c_pw</text>
+<line class="b1" x1="128.64" x2="128.64" y1="116.87350403863833" y2="198.2179237215826"/>
+<circle class="m1" cx="128.64" cy="159.3128353680167" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 0: 15.6×</title></circle>
+<circle class="m1" cx="128.64" cy="176.922503051412" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 1: 10.4×</title></circle>
+<circle class="m1" cx="128.64" cy="151.6301496129066" r="4.5"><title>x86: lda_c_pw, restricted, Float64, order 2: 18.5×</title></circle>
+<circle class="m1" cx="128.64" cy="116.87350403863833" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 0: 40.8×</title></circle>
+<circle class="m1" cx="128.64" cy="138.03386360046568" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 1: 25.2×</title></circle>
+<circle class="m1" cx="128.64" cy="152.2836432995048" r="4.5"><title>x86: lda_c_pw, restricted, Float32, order 2: 18.3×</title></circle>
+<circle class="m1" cx="128.64" cy="180.48934867635586" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 0: 9.62×</title></circle>
+<circle class="m1" cx="128.64" cy="198.2179237215826" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 1: 6.43×</title></circle>
+<circle class="m1" cx="128.64" cy="172.90665042594557" r="4.5"><title>x86: lda_c_pw, polarized, Float64, order 2: 11.4×</title></circle>
+<circle class="m1" cx="128.64" cy="140.5292099315884" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 0: 23.8×</title></circle>
+<circle class="m1" cx="128.64" cy="160.3652104471276" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 1: 15.2×</title></circle>
+<circle class="m1" cx="128.64" cy="172.60567884466295" r="4.5"><title>x86: lda_c_pw, polarized, Float32, order 2: 11.5×</title></circle>
+<line class="med" x1="120.63999999999999" x2="136.64" y1="160.3652104471276" y2="160.3652104471276"><title>x86: lda_c_pw, median of the 12 cells 15.2×</title></line>
+<line class="b2" x1="143.59529411764706" x2="143.59529411764706" y1="173.71269120226737" y2="234.18251401971634"/>
+<path class="m2" d="M143.59529411764706 210.75594684057575L149.09529411764706 216.25594684057575 L143.59529411764706 221.75594684057575L138.09529411764706 216.25594684057575 Z"><title>Apple silicon: lda_c_pw, restricted, Float64, order 0: 4.27×</title></path>
+<path class="m2" d="M143.59529411764706 220.67988266860206L149.09529411764706 226.17988266860206 L143.59529411764706 231.67988266860206L138.09529411764706 226.17988266860206 Z"><title>Apple silicon: lda_c_pw, restricted, Float64, order 1: 3.41×</title></path>
+<path class="m2" d="M143.59529411764706 187.285828576395L149.09529411764706 192.785828576395 L143.59529411764706 198.285828576395L138.09529411764706 192.785828576395 Z"><title>Apple silicon: lda_c_pw, restricted, Float64, order 2: 7.28×</title></path>
+<path class="m2" d="M143.59529411764706 168.21269120226737L149.09529411764706 173.71269120226737 L143.59529411764706 179.21269120226737L138.09529411764706 173.71269120226737 Z"><title>Apple silicon: lda_c_pw, restricted, Float32, order 0: 11.2×</title></path>
+<path class="m2" d="M143.59529411764706 182.09033381618966L149.09529411764706 187.59033381618966 L143.59529411764706 193.09033381618966L138.09529411764706 187.59033381618966 Z"><title>Apple silicon: lda_c_pw, restricted, Float32, order 1: 8.19×</title></path>
+<path class="m2" d="M143.59529411764706 188.43553210412747L149.09529411764706 193.93553210412747 L143.59529411764706 199.43553210412747L138.09529411764706 193.93553210412747 Z"><title>Apple silicon: lda_c_pw, restricted, Float32, order 2: 7.09×</title></path>
+<path class="m2" d="M143.59529411764706 220.58535413859317L149.09529411764706 226.08535413859317 L143.59529411764706 231.58535413859317L138.09529411764706 226.08535413859317 Z"><title>Apple silicon: lda_c_pw, polarized, Float64, order 0: 3.42×</title></path>
+<path class="m2" d="M143.59529411764706 228.68251401971634L149.09529411764706 234.18251401971634 L143.59529411764706 239.68251401971634L138.09529411764706 234.18251401971634 Z"><title>Apple silicon: lda_c_pw, polarized, Float64, order 1: 2.84×</title></path>
+<path class="m2" d="M143.59529411764706 204.95735651106844L149.09529411764706 210.45735651106844 L143.59529411764706 215.95735651106844L138.09529411764706 210.45735651106844 Z"><title>Apple silicon: lda_c_pw, polarized, Float64, order 2: 4.87×</title></path>
+<path class="m2" d="M143.59529411764706 182.76765298752372L149.09529411764706 188.26765298752372 L143.59529411764706 193.76765298752372L138.09529411764706 188.26765298752372 Z"><title>Apple silicon: lda_c_pw, polarized, Float32, order 0: 8.06×</title></path>
+<path class="m2" d="M143.59529411764706 194.03258218517956L149.09529411764706 199.53258218517956 L143.59529411764706 205.03258218517956L138.09529411764706 199.53258218517956 Z"><title>Apple silicon: lda_c_pw, polarized, Float32, order 1: 6.24×</title></path>
+<path class="m2" d="M143.59529411764706 205.71103713490018L149.09529411764706 211.21103713490018 L143.59529411764706 216.71103713490018L138.09529411764706 211.21103713490018 Z"><title>Apple silicon: lda_c_pw, polarized, Float32, order 2: 4.79×</title></path>
+<line class="med" x1="135.59529411764706" x2="151.59529411764706" y1="210.45735651106844" y2="210.45735651106844"><title>Apple silicon: lda_c_pw, median of the 12 cells 4.87×</title></line>
+<text class="fn" x="193.52941176470588" y="304" text-anchor="end" transform="rotate(-40 193.52941176470588 304)">lda_c_pw_mod</text>
+<line class="b1" x1="182.05176470588233" x2="182.05176470588233" y1="116.69811650057946" y2="197.94494341416808"/>
+<circle class="m1" cx="182.05176470588233" cy="159.20992152776222" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 0: 15.6×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="176.85208226491673" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 1: 10.4×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="151.73170908912488" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float64, order 2: 18.5×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="116.69811650057946" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 0: 41.0×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="137.93529747036388" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 1: 25.3×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="152.15324523042267" r="4.5"><title>x86: lda_c_pw_mod, restricted, Float32, order 2: 18.3×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="180.56366458372503" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 0: 9.60×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="197.94494341416808" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 1: 6.47×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="172.53640347215995" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float64, order 2: 11.5×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="140.46762639126774" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 0: 23.9×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="160.51978575460657" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 1: 15.1×</title></circle>
+<circle class="m1" cx="182.05176470588233" cy="172.26924975503704" r="4.5"><title>x86: lda_c_pw_mod, polarized, Float32, order 2: 11.6×</title></circle>
+<line class="med" x1="174.05176470588233" x2="190.05176470588233" y1="160.51978575460657" y2="160.51978575460657"><title>x86: lda_c_pw_mod, median of the 12 cells 15.1×</title></line>
+<line class="b2" x1="197.0070588235294" x2="197.0070588235294" y1="173.72749332557044" y2="234.04924455595994"/>
+<path class="m2" d="M197.0070588235294 211.19383386513408L202.5070588235294 216.69383386513408 L197.0070588235294 222.19383386513408L191.5070588235294 216.69383386513408 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float64, order 0: 4.23×</title></path>
+<path class="m2" d="M197.0070588235294 220.4059822569414L202.5070588235294 225.9059822569414 L197.0070588235294 231.4059822569414L191.5070588235294 225.9059822569414 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float64, order 1: 3.43×</title></path>
+<path class="m2" d="M197.0070588235294 187.1711655390235L202.5070588235294 192.6711655390235 L197.0070588235294 198.1711655390235L191.5070588235294 192.6711655390235 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float64, order 2: 7.29×</title></path>
+<path class="m2" d="M197.0070588235294 168.22749332557044L202.5070588235294 173.72749332557044 L197.0070588235294 179.22749332557044L191.5070588235294 173.72749332557044 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float32, order 0: 11.2×</title></path>
+<path class="m2" d="M197.0070588235294 181.8042589226111L202.5070588235294 187.3042589226111 L197.0070588235294 192.8042589226111L191.5070588235294 187.3042589226111 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float32, order 1: 8.24×</title></path>
+<path class="m2" d="M197.0070588235294 188.39205627558005L202.5070588235294 193.89205627558005 L197.0070588235294 199.39205627558005L191.5070588235294 193.89205627558005 Z"><title>Apple silicon: lda_c_pw_mod, restricted, Float32, order 2: 7.10×</title></path>
+<path class="m2" d="M197.0070588235294 220.62532432801328L202.5070588235294 226.12532432801328 L197.0070588235294 231.62532432801328L191.5070588235294 226.12532432801328 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float64, order 0: 3.41×</title></path>
+<path class="m2" d="M197.0070588235294 228.54924455595994L202.5070588235294 234.04924455595994 L197.0070588235294 239.54924455595994L191.5070588235294 234.04924455595994 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float64, order 1: 2.85×</title></path>
+<path class="m2" d="M197.0070588235294 204.95003590550888L202.5070588235294 210.45003590550888 L197.0070588235294 215.95003590550888L191.5070588235294 210.45003590550888 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float64, order 2: 4.87×</title></path>
+<path class="m2" d="M197.0070588235294 182.72788881118888L202.5070588235294 188.22788881118888 L197.0070588235294 193.72788881118888L191.5070588235294 188.22788881118888 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float32, order 0: 8.07×</title></path>
+<path class="m2" d="M197.0070588235294 194.0751237090726L202.5070588235294 199.5751237090726 L197.0070588235294 205.0751237090726L191.5070588235294 199.5751237090726 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float32, order 1: 6.24×</title></path>
+<path class="m2" d="M197.0070588235294 205.87676045460816L202.5070588235294 211.37676045460816 L197.0070588235294 216.87676045460816L191.5070588235294 211.37676045460816 Z"><title>Apple silicon: lda_c_pw_mod, polarized, Float32, order 2: 4.77×</title></path>
+<line class="med" x1="189.0070588235294" x2="205.0070588235294" y1="210.45003590550888" y2="210.45003590550888"><title>Apple silicon: lda_c_pw_mod, median of the 12 cells 4.87×</title></line>
+<text class="fn" x="246.94117647058826" y="304" text-anchor="end" transform="rotate(-40 246.94117647058826 304)">lda_c_vwn</text>
+<line class="b1" x1="235.4635294117647" x2="235.4635294117647" y1="120.32596355493703" y2="196.5543332625505"/>
+<circle class="m1" cx="235.4635294117647" cy="179.48398135758455" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 0: 9.84×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="189.71650566023416" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 1: 7.80×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="171.36551217808426" r="4.5"><title>x86: lda_c_vwn, restricted, Float64, order 2: 11.8×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="137.00561071670788" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 0: 25.8×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="148.336192960161" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 1: 20.0×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="127.76365694733258" r="4.5"><title>x86: lda_c_vwn, restricted, Float32, order 2: 31.9×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="196.5543332625505" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 0: 6.68×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="162.43517392464838" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 1: 14.5×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="158.46161434101833" r="4.5"><title>x86: lda_c_vwn, polarized, Float64, order 2: 15.9×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="155.5228386995741" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 0: 17.0×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="122.53740436061555" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 1: 35.9×</title></circle>
+<circle class="m1" cx="235.4635294117647" cy="120.32596355493703" r="4.5"><title>x86: lda_c_vwn, polarized, Float32, order 2: 37.7×</title></circle>
+<line class="med" x1="227.4635294117647" x2="243.4635294117647" y1="158.46161434101833" y2="158.46161434101833"><title>x86: lda_c_vwn, median of the 12 cells 15.9×</title></line>
+<line class="b2" x1="250.41882352941178" x2="250.41882352941178" y1="162.9720467515751" y2="233.6562181004207"/>
+<path class="m2" d="M250.41882352941178 211.19936253771485L255.91882352941178 216.69936253771485 L250.41882352941178 222.19936253771485L244.91882352941178 216.69936253771485 Z"><title>Apple silicon: lda_c_vwn, restricted, Float64, order 0: 4.23×</title></path>
+<path class="m2" d="M250.41882352941178 217.79653458339124L255.91882352941178 223.29653458339124 L250.41882352941178 228.79653458339124L244.91882352941178 223.29653458339124 Z"><title>Apple silicon: lda_c_vwn, restricted, Float64, order 1: 3.64×</title></path>
+<path class="m2" d="M250.41882352941178 204.46080285203942L255.91882352941178 209.96080285203942 L250.41882352941178 215.46080285203942L244.91882352941178 209.96080285203942 Z"><title>Apple silicon: lda_c_vwn, restricted, Float64, order 2: 4.93×</title></path>
+<path class="m2" d="M250.41882352941178 171.84790724224573L255.91882352941178 177.34790724224573 L250.41882352941178 182.84790724224573L244.91882352941178 177.34790724224573 Z"><title>Apple silicon: lda_c_vwn, restricted, Float32, order 0: 10.3×</title></path>
+<path class="m2" d="M250.41882352941178 179.463910094407L255.91882352941178 184.963910094407 L250.41882352941178 190.463910094407L244.91882352941178 184.963910094407 Z"><title>Apple silicon: lda_c_vwn, restricted, Float32, order 1: 8.69×</title></path>
+<path class="m2" d="M250.41882352941178 161.6084446986653L255.91882352941178 167.1084446986653 L250.41882352941178 172.6084446986653L244.91882352941178 167.1084446986653 Z"><title>Apple silicon: lda_c_vwn, restricted, Float32, order 2: 13.0×</title></path>
+<path class="m2" d="M250.41882352941178 228.1562181004207L255.91882352941178 233.6562181004207 L250.41882352941178 239.1562181004207L244.91882352941178 233.6562181004207 Z"><title>Apple silicon: lda_c_vwn, polarized, Float64, order 0: 2.88×</title></path>
+<path class="m2" d="M250.41882352941178 197.8958680624867L255.91882352941178 203.3958680624867 L250.41882352941178 208.8958680624867L244.91882352941178 203.3958680624867 Z"><title>Apple silicon: lda_c_vwn, polarized, Float64, order 1: 5.72×</title></path>
+<path class="m2" d="M250.41882352941178 192.9450121686735L255.91882352941178 198.4450121686735 L250.41882352941178 203.9450121686735L244.91882352941178 198.4450121686735 Z"><title>Apple silicon: lda_c_vwn, polarized, Float64, order 2: 6.40×</title></path>
+<path class="m2" d="M250.41882352941178 190.21983769542072L255.91882352941178 195.71983769542072 L250.41882352941178 201.21983769542072L244.91882352941178 195.71983769542072 Z"><title>Apple silicon: lda_c_vwn, polarized, Float32, order 0: 6.81×</title></path>
+<path class="m2" d="M250.41882352941178 159.8845343815955L255.91882352941178 165.3845343815955 L250.41882352941178 170.8845343815955L244.91882352941178 165.3845343815955 Z"><title>Apple silicon: lda_c_vwn, polarized, Float32, order 1: 13.6×</title></path>
+<path class="m2" d="M250.41882352941178 157.4720467515751L255.91882352941178 162.9720467515751 L250.41882352941178 168.4720467515751L244.91882352941178 162.9720467515751 Z"><title>Apple silicon: lda_c_vwn, polarized, Float32, order 2: 14.3×</title></path>
+<line class="med" x1="242.41882352941178" x2="258.4188235294118" y1="198.4450121686735" y2="198.4450121686735"><title>Apple silicon: lda_c_vwn, median of the 12 cells 6.40×</title></line>
+<text class="fn" x="300.35294117647055" y="304" text-anchor="end" transform="rotate(-40 300.35294117647055 304)">lda_c_vwn_rpa</text>
+<line class="b1" x1="288.87529411764706" x2="288.87529411764706" y1="103.08292824804137" y2="192.73718591364238"/>
+<circle class="m1" cx="288.87529411764706" cy="181.55824000901157" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 0: 9.39×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="192.73718591364238" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 1: 7.28×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="171.5180662977055" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float64, order 2: 11.8×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="141.7382856707224" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 0: 23.2×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="152.70919690510277" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 1: 18.1×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="131.87619970729764" r="4.5"><title>x86: lda_c_vwn_rpa, restricted, Float32, order 2: 29.0×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="179.9930423873354" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 0: 9.73×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="144.9171229774671" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 1: 21.6×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="140.74492934743327" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float64, order 2: 23.7×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="140.119339021715" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 0: 24.1×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="105.80298956602712" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 1: 52.5×</title></circle>
+<circle class="m1" cx="288.87529411764706" cy="103.08292824804137" r="4.5"><title>x86: lda_c_vwn_rpa, polarized, Float32, order 2: 55.8×</title></circle>
+<line class="med" x1="280.87529411764706" x2="296.87529411764706" y1="144.9171229774671" y2="144.9171229774671"><title>x86: lda_c_vwn_rpa, median of the 12 cells 21.6×</title></line>
+<line class="b2" x1="303.8305882352941" x2="303.8305882352941" y1="146.0125180478383" y2="257.1533627131199"/>
+<path class="m2" d="M303.8305882352941 245.3585543854059L309.3305882352941 250.8585543854059 L303.8305882352941 256.3585543854059L298.3305882352941 250.8585543854059 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float64, order 0: 1.95×</title></path>
+<path class="m2" d="M303.8305882352941 251.65336271311992L309.3305882352941 257.1533627131199 L303.8305882352941 262.6533627131199L298.3305882352941 257.1533627131199 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float64, order 1: 1.69×</title></path>
+<path class="m2" d="M303.8305882352941 229.66078897006102L309.3305882352941 235.16078897006102 L303.8305882352941 240.66078897006102L298.3305882352941 235.16078897006102 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float64, order 2: 2.78×</title></path>
+<path class="m2" d="M303.8305882352941 206.91967560029119L309.3305882352941 212.41967560029119 L303.8305882352941 217.91967560029119L298.3305882352941 212.41967560029119 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float32, order 0: 4.66×</title></path>
+<path class="m2" d="M303.8305882352941 213.8907831428156L309.3305882352941 219.3907831428156 L303.8305882352941 224.8907831428156L298.3305882352941 219.3907831428156 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float32, order 1: 3.98×</title></path>
+<path class="m2" d="M303.8305882352941 189.78204320889878L309.3305882352941 195.28204320889878 L303.8305882352941 200.78204320889878L298.3305882352941 195.28204320889878 Z"><title>Apple silicon: lda_c_vwn_rpa, restricted, Float32, order 2: 6.88×</title></path>
+<path class="m2" d="M303.8305882352941 206.62184444280365L309.3305882352941 212.12184444280365 L303.8305882352941 217.62184444280365L298.3305882352941 212.12184444280365 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float64, order 0: 4.69×</title></path>
+<path class="m2" d="M303.8305882352941 175.52642876000556L309.3305882352941 181.02642876000556 L303.8305882352941 186.52642876000556L298.3305882352941 181.02642876000556 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float64, order 1: 9.50×</title></path>
+<path class="m2" d="M303.8305882352941 179.0002015707716L309.3305882352941 184.5002015707716 L303.8305882352941 190.0002015707716L298.3305882352941 184.5002015707716 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float64, order 2: 8.78×</title></path>
+<path class="m2" d="M303.8305882352941 171.11951566085244L309.3305882352941 176.61951566085244 L303.8305882352941 182.11951566085244L298.3305882352941 176.61951566085244 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float32, order 0: 10.5×</title></path>
+<path class="m2" d="M303.8305882352941 142.34525288998515L309.3305882352941 147.84525288998515 L303.8305882352941 153.34525288998515L298.3305882352941 147.84525288998515 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float32, order 1: 20.2×</title></path>
+<path class="m2" d="M303.8305882352941 140.5125180478383L309.3305882352941 146.0125180478383 L303.8305882352941 151.5125180478383L298.3305882352941 146.0125180478383 Z"><title>Apple silicon: lda_c_vwn_rpa, polarized, Float32, order 2: 21.0×</title></path>
+<line class="med" x1="295.8305882352941" x2="311.8305882352941" y1="212.12184444280365" y2="212.12184444280365"><title>Apple silicon: lda_c_vwn_rpa, median of the 12 cells 4.69×</title></line>
+<text class="fn" x="353.7647058823529" y="304" text-anchor="end" transform="rotate(-40 353.7647058823529 304)">pbe_x</text>
+<line class="b1" x1="342.28705882352943" x2="342.28705882352943" y1="148.27130544061276" y2="213.21543483440712"/>
+<circle class="m1" cx="342.28705882352943" cy="181.3178573959299" r="4.5"><title>x86: pbe_x, restricted, Float64, order 0: 9.44×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="211.7925796705914" r="4.5"><title>x86: pbe_x, restricted, Float64, order 1: 4.73×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="193.3784428722387" r="4.5"><title>x86: pbe_x, restricted, Float64, order 2: 7.18×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="148.27130544061276" r="4.5"><title>x86: pbe_x, restricted, Float32, order 0: 20.0×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="178.84845001372955" r="4.5"><title>x86: pbe_x, restricted, Float32, order 1: 9.99×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="159.91134176902415" r="4.5"><title>x86: pbe_x, restricted, Float32, order 2: 15.4×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="191.96697084216055" r="4.5"><title>x86: pbe_x, polarized, Float64, order 0: 7.41×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="213.21543483440712" r="4.5"><title>x86: pbe_x, polarized, Float64, order 1: 4.58×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="195.8775228638241" r="4.5"><title>x86: pbe_x, polarized, Float64, order 2: 6.78×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="157.59702830936462" r="4.5"><title>x86: pbe_x, polarized, Float32, order 0: 16.2×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="181.14325688589753" r="4.5"><title>x86: pbe_x, polarized, Float32, order 1: 9.48×</title></circle>
+<circle class="m1" cx="342.28705882352943" cy="162.05184406422785" r="4.5"><title>x86: pbe_x, polarized, Float32, order 2: 14.6×</title></circle>
+<line class="med" x1="334.28705882352943" x2="350.28705882352943" y1="181.3178573959299" y2="181.3178573959299"><title>x86: pbe_x, median of the 12 cells 9.44×</title></line>
+<line class="b2" x1="357.2423529411765" x2="357.2423529411765" y1="191.39490381445364" y2="251.6738496608461"/>
+<path class="m2" d="M357.2423529411765 220.38997866420513L362.7423529411765 225.88997866420513 L357.2423529411765 231.38997866420513L351.7423529411765 225.88997866420513 Z"><title>Apple silicon: pbe_x, restricted, Float64, order 0: 3.43×</title></path>
+<path class="m2" d="M357.2423529411765 240.15903042876707L362.7423529411765 245.65903042876707 L357.2423529411765 251.15903042876707L351.7423529411765 245.65903042876707 Z"><title>Apple silicon: pbe_x, restricted, Float64, order 1: 2.19×</title></path>
+<path class="m2" d="M357.2423529411765 223.83239808426055L362.7423529411765 229.33239808426055 L357.2423529411765 234.83239808426055L351.7423529411765 229.33239808426055 Z"><title>Apple silicon: pbe_x, restricted, Float64, order 2: 3.17×</title></path>
+<path class="m2" d="M357.2423529411765 185.89490381445364L362.7423529411765 191.39490381445364 L357.2423529411765 196.89490381445364L351.7423529411765 191.39490381445364 Z"><title>Apple silicon: pbe_x, restricted, Float32, order 0: 7.51×</title></path>
+<path class="m2" d="M357.2423529411765 213.7291868364579L362.7423529411765 219.2291868364579 L357.2423529411765 224.7291868364579L351.7423529411765 219.2291868364579 Z"><title>Apple silicon: pbe_x, restricted, Float32, order 1: 3.99×</title></path>
+<path class="m2" d="M357.2423529411765 190.09586215165652L362.7423529411765 195.59586215165652 L357.2423529411765 201.09586215165652L351.7423529411765 195.59586215165652 Z"><title>Apple silicon: pbe_x, restricted, Float32, order 2: 6.83×</title></path>
+<path class="m2" d="M357.2423529411765 229.52611869490795L362.7423529411765 235.02611869490795 L357.2423529411765 240.52611869490795L351.7423529411765 235.02611869490795 Z"><title>Apple silicon: pbe_x, polarized, Float64, order 0: 2.79×</title></path>
+<path class="m2" d="M357.2423529411765 246.1738496608461L362.7423529411765 251.6738496608461 L357.2423529411765 257.1738496608461L351.7423529411765 251.6738496608461 Z"><title>Apple silicon: pbe_x, polarized, Float64, order 1: 1.91×</title></path>
+<path class="m2" d="M357.2423529411765 228.17735278464528L362.7423529411765 233.67735278464528 L357.2423529411765 239.17735278464528L351.7423529411765 233.67735278464528 Z"><title>Apple silicon: pbe_x, polarized, Float64, order 2: 2.87×</title></path>
+<path class="m2" d="M357.2423529411765 191.70973334474323L362.7423529411765 197.20973334474323 L357.2423529411765 202.70973334474323L351.7423529411765 197.20973334474323 Z"><title>Apple silicon: pbe_x, polarized, Float32, order 0: 6.58×</title></path>
+<path class="m2" d="M357.2423529411765 213.46711726886952L362.7423529411765 218.96711726886952 L357.2423529411765 224.46711726886952L351.7423529411765 218.96711726886952 Z"><title>Apple silicon: pbe_x, polarized, Float32, order 1: 4.01×</title></path>
+<path class="m2" d="M357.2423529411765 194.82114100279912L362.7423529411765 200.32114100279912 L357.2423529411765 205.82114100279912L351.7423529411765 200.32114100279912 Z"><title>Apple silicon: pbe_x, polarized, Float32, order 2: 6.13×</title></path>
+<line class="med" x1="349.2423529411765" x2="365.2423529411765" y1="225.88997866420513" y2="225.88997866420513"><title>Apple silicon: pbe_x, median of the 12 cells 3.43×</title></line>
+<text class="fn" x="407.1764705882353" y="304" text-anchor="end" transform="rotate(-40 407.1764705882353 304)">pbe_c</text>
+<line class="b1" x1="395.6988235294118" x2="395.6988235294118" y1="137.0934722382234" y2="205.6979525235609"/>
+<circle class="m1" cx="395.6988235294118" cy="178.98925948979158" r="4.5"><title>x86: pbe_c, restricted, Float64, order 0: 9.95×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="205.6979525235609" r="4.5"><title>x86: pbe_c, restricted, Float64, order 1: 5.43×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="180.7305953096781" r="4.5"><title>x86: pbe_c, restricted, Float64, order 2: 9.57×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="137.0934722382234" r="4.5"><title>x86: pbe_c, restricted, Float32, order 0: 25.8×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="164.82752225586816" r="4.5"><title>x86: pbe_c, restricted, Float32, order 1: 13.7×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="180.83437408718453" r="4.5"><title>x86: pbe_c, restricted, Float32, order 2: 9.54×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="185.21542103615784" r="4.5"><title>x86: pbe_c, polarized, Float64, order 0: 8.64×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="199.16982869274963" r="4.5"><title>x86: pbe_c, polarized, Float64, order 1: 6.29×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="181.75269886139168" r="4.5"><title>x86: pbe_c, polarized, Float64, order 2: 9.35×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="142.5013078410139" r="4.5"><title>x86: pbe_c, polarized, Float32, order 0: 22.8×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="160.43824010080414" r="4.5"><title>x86: pbe_c, polarized, Float32, order 1: 15.2×</title></circle>
+<circle class="m1" cx="395.6988235294118" cy="181.15746426129982" r="4.5"><title>x86: pbe_c, polarized, Float32, order 2: 9.48×</title></circle>
+<line class="med" x1="387.6988235294118" x2="403.6988235294118" y1="180.83437408718453" y2="180.83437408718453"><title>x86: pbe_c, median of the 12 cells 9.54×</title></line>
+<line class="b2" x1="410.65411764705885" x2="410.65411764705885" y1="190.44154695554636" y2="263.02403813670577"/>
+<path class="m2" d="M410.65411764705885 237.2502565233924L416.15411764705885 242.7502565233924 L410.65411764705885 248.2502565233924L405.15411764705885 242.7502565233924 Z"><title>Apple silicon: pbe_c, restricted, Float64, order 0: 2.34×</title></path>
+<path class="m2" d="M410.65411764705885 257.52403813670577L416.15411764705885 263.02403813670577 L410.65411764705885 268.52403813670577L405.15411764705885 263.02403813670577 Z"><title>Apple silicon: pbe_c, restricted, Float64, order 1: 1.48×</title></path>
+<path class="m2" d="M410.65411764705885 231.6282895502358L416.15411764705885 237.1282895502358 L410.65411764705885 242.6282895502358L405.15411764705885 237.1282895502358 Z"><title>Apple silicon: pbe_c, restricted, Float64, order 2: 2.66×</title></path>
+<path class="m2" d="M410.65411764705885 196.18262049260196L416.15411764705885 201.68262049260196 L410.65411764705885 207.18262049260196L405.15411764705885 201.68262049260196 Z"><title>Apple silicon: pbe_c, restricted, Float32, order 0: 5.94×</title></path>
+<path class="m2" d="M410.65411764705885 219.6214194747636L416.15411764705885 225.1214194747636 L410.65411764705885 230.6214194747636L405.15411764705885 225.1214194747636 Z"><title>Apple silicon: pbe_c, restricted, Float32, order 1: 3.49×</title></path>
+<path class="m2" d="M410.65411764705885 231.57183897877596L416.15411764705885 237.07183897877596 L410.65411764705885 242.57183897877596L405.15411764705885 237.07183897877596 Z"><title>Apple silicon: pbe_c, restricted, Float32, order 2: 2.66×</title></path>
+<path class="m2" d="M410.65411764705885 226.9355140202055L416.15411764705885 232.4355140202055 L410.65411764705885 237.9355140202055L405.15411764705885 232.4355140202055 Z"><title>Apple silicon: pbe_c, polarized, Float64, order 0: 2.96×</title></path>
+<path class="m2" d="M410.65411764705885 234.64059618450696L416.15411764705885 240.14059618450696 L410.65411764705885 245.64059618450696L405.15411764705885 240.14059618450696 Z"><title>Apple silicon: pbe_c, polarized, Float64, order 1: 2.48×</title></path>
+<path class="m2" d="M410.65411764705885 218.24562326812094L416.15411764705885 223.74562326812094 L410.65411764705885 229.24562326812094L405.15411764705885 223.74562326812094 Z"><title>Apple silicon: pbe_c, polarized, Float64, order 2: 3.60×</title></path>
+<path class="m2" d="M410.65411764705885 184.94154695554636L416.15411764705885 190.44154695554636 L410.65411764705885 195.94154695554636L405.15411764705885 190.44154695554636 Z"><title>Apple silicon: pbe_c, polarized, Float32, order 0: 7.67×</title></path>
+<path class="m2" d="M410.65411764705885 198.2484767176611L416.15411764705885 203.7484767176611 L410.65411764705885 209.2484767176611L405.15411764705885 203.7484767176611 Z"><title>Apple silicon: pbe_c, polarized, Float32, order 1: 5.67×</title></path>
+<path class="m2" d="M410.65411764705885 218.74256027883533L416.15411764705885 224.24256027883533 L410.65411764705885 229.74256027883533L405.15411764705885 224.24256027883533 Z"><title>Apple silicon: pbe_c, polarized, Float32, order 2: 3.56×</title></path>
+<line class="med" x1="402.65411764705885" x2="418.65411764705885" y1="232.4355140202055" y2="232.4355140202055"><title>Apple silicon: pbe_c, median of the 12 cells 2.96×</title></line>
+<text class="fn" x="460.5882352941176" y="304" text-anchor="end" transform="rotate(-40 460.5882352941176 304)">pbe</text>
+<line class="b1" x1="449.11058823529413" x2="449.11058823529413" y1="141.71791003037765" y2="203.69495553143298"/>
+<circle class="m1" cx="449.11058823529413" cy="181.10647239733743" r="4.5"><title>x86: pbe, restricted, Float64, order 0: 9.49×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="203.3549143650985" r="4.5"><title>x86: pbe, restricted, Float64, order 1: 5.72×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="181.6179317900948" r="4.5"><title>x86: pbe, restricted, Float64, order 2: 9.38×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="141.71791003037765" r="4.5"><title>x86: pbe, restricted, Float32, order 0: 23.2×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="203.69495553143298" r="4.5"><title>x86: pbe, restricted, Float32, order 1: 5.68×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="182.00869261806997" r="4.5"><title>x86: pbe, restricted, Float32, order 2: 9.29×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="181.67037286799362" r="4.5"><title>x86: pbe, polarized, Float64, order 0: 9.37×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="202.2713205271619" r="4.5"><title>x86: pbe, polarized, Float64, order 1: 5.87×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="182.03672774099385" r="4.5"><title>x86: pbe, polarized, Float64, order 2: 9.29×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="144.22139444683233" r="4.5"><title>x86: pbe, polarized, Float32, order 0: 21.9×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="201.6552738819551" r="4.5"><title>x86: pbe, polarized, Float32, order 1: 5.95×</title></circle>
+<circle class="m1" cx="449.11058823529413" cy="181.80987115723698" r="4.5"><title>x86: pbe, polarized, Float32, order 2: 9.34×</title></circle>
+<line class="med" x1="441.11058823529413" x2="457.11058823529413" y1="182.00869261806997" y2="182.00869261806997"><title>x86: pbe, median of the 12 cells 9.29×</title></line>
+<line class="b2" x1="464.0658823529412" x2="464.0658823529412" y1="189.71639580587316" y2="259.02682368845615"/>
+<path class="m2" d="M464.0658823529412 230.75784515129217L469.5658823529412 236.25784515129217 L464.0658823529412 241.75784515129217L458.5658823529412 236.25784515129217 Z"><title>Apple silicon: pbe, restricted, Float64, order 0: 2.71×</title></path>
+<path class="m2" d="M464.0658823529412 253.52682368845615L469.5658823529412 259.02682368845615 L464.0658823529412 264.52682368845615L458.5658823529412 259.02682368845615 Z"><title>Apple silicon: pbe, restricted, Float64, order 1: 1.62×</title></path>
+<path class="m2" d="M464.0658823529412 227.82240326217948L469.5658823529412 233.32240326217948 L464.0658823529412 238.82240326217948L458.5658823529412 233.32240326217948 Z"><title>Apple silicon: pbe, restricted, Float64, order 2: 2.90×</title></path>
+<path class="m2" d="M464.0658823529412 192.84189061204845L469.5658823529412 198.34189061204845 L464.0658823529412 203.84189061204845L458.5658823529412 198.34189061204845 Z"><title>Apple silicon: pbe, restricted, Float32, order 0: 6.41×</title></path>
+<path class="m2" d="M464.0658823529412 253.2898254951L469.5658823529412 258.7898254951 L464.0658823529412 264.2898254951L458.5658823529412 258.7898254951 Z"><title>Apple silicon: pbe, restricted, Float32, order 1: 1.63×</title></path>
+<path class="m2" d="M464.0658823529412 227.3999528385968L469.5658823529412 232.8999528385968 L464.0658823529412 238.3999528385968L458.5658823529412 232.8999528385968 Z"><title>Apple silicon: pbe, restricted, Float32, order 2: 2.93×</title></path>
+<path class="m2" d="M464.0658823529412 223.93694711344864L469.5658823529412 229.43694711344864 L464.0658823529412 234.93694711344864L458.5658823529412 229.43694711344864 Z"><title>Apple silicon: pbe, polarized, Float64, order 0: 3.17×</title></path>
+<path class="m2" d="M464.0658823529412 240.91265275698288L469.5658823529412 246.41265275698288 L464.0658823529412 251.91265275698288L458.5658823529412 246.41265275698288 Z"><title>Apple silicon: pbe, polarized, Float64, order 1: 2.15×</title></path>
+<path class="m2" d="M464.0658823529412 219.38977961443558L469.5658823529412 224.88977961443558 L464.0658823529412 230.38977961443558L458.5658823529412 224.88977961443558 Z"><title>Apple silicon: pbe, polarized, Float64, order 2: 3.51×</title></path>
+<path class="m2" d="M464.0658823529412 184.21639580587316L469.5658823529412 189.71639580587316 L464.0658823529412 195.21639580587316L458.5658823529412 189.71639580587316 Z"><title>Apple silicon: pbe, polarized, Float32, order 0: 7.80×</title></path>
+<path class="m2" d="M464.0658823529412 234.2927101268688L469.5658823529412 239.7927101268688 L464.0658823529412 245.2927101268688L458.5658823529412 239.7927101268688 Z"><title>Apple silicon: pbe, polarized, Float32, order 1: 2.50×</title></path>
+<path class="m2" d="M464.0658823529412 217.05394169066386L469.5658823529412 222.55394169066386 L464.0658823529412 228.05394169066386L458.5658823529412 222.55394169066386 Z"><title>Apple silicon: pbe, polarized, Float32, order 2: 3.70×</title></path>
+<line class="med" x1="456.0658823529412" x2="472.0658823529412" y1="233.32240326217948" y2="233.32240326217948"><title>Apple silicon: pbe, median of the 12 cells 2.90×</title></line>
+<text class="fn" x="514.0" y="304" text-anchor="end" transform="rotate(-40 514.0 304)">b88_x</text>
+<line class="b1" x1="502.5223529411765" x2="502.5223529411765" y1="156.49252402476753" y2="225.1318364530543"/>
+<circle class="m1" cx="502.5223529411765" cy="198.54083475497583" r="4.5"><title>x86: b88_x, restricted, Float64, order 0: 6.38×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="222.92872121991002" r="4.5"><title>x86: b88_x, restricted, Float64, order 1: 3.67×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="205.7292329636834" r="4.5"><title>x86: b88_x, restricted, Float64, order 2: 5.42×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="156.49252402476753" r="4.5"><title>x86: b88_x, restricted, Float32, order 0: 16.6×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="187.32131491349543" r="4.5"><title>x86: b88_x, restricted, Float32, order 1: 8.24×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="164.56449799066849" r="4.5"><title>x86: b88_x, restricted, Float32, order 2: 13.8×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="209.12658599813741" r="4.5"><title>x86: b88_x, polarized, Float64, order 0: 5.02×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="225.1318364530543" r="4.5"><title>x86: b88_x, polarized, Float64, order 1: 3.49×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="209.13161106931807" r="4.5"><title>x86: b88_x, polarized, Float64, order 2: 5.02×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="168.57401934007686" r="4.5"><title>x86: b88_x, polarized, Float32, order 0: 12.6×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="191.5338423590763" r="4.5"><title>x86: b88_x, polarized, Float32, order 1: 7.49×</title></circle>
+<circle class="m1" cx="502.5223529411765" cy="168.96852555534682" r="4.5"><title>x86: b88_x, polarized, Float32, order 2: 12.5×</title></circle>
+<line class="med" x1="494.5223529411765" x2="510.5223529411765" y1="198.54083475497583" y2="198.54083475497583"><title>x86: b88_x, median of the 12 cells 6.38×</title></line>
+<line class="b2" x1="517.4776470588235" x2="517.4776470588235" y1="181.67586591224193" y2="257.9548624293709"/>
+<path class="m2" d="M517.4776470588235 214.62940695147017L522.9776470588235 220.12940695147017 L517.4776470588235 225.62940695147017L511.97764705882355 220.12940695147017 Z"><title>Apple silicon: b88_x, restricted, Float64, order 0: 3.91×</title></path>
+<path class="m2" d="M517.4776470588235 243.88599438118328L522.9776470588235 249.38599438118328 L517.4776470588235 254.88599438118328L511.97764705882355 249.38599438118328 Z"><title>Apple silicon: b88_x, restricted, Float64, order 1: 2.01×</title></path>
+<path class="m2" d="M517.4776470588235 232.62898089698317L522.9776470588235 238.12898089698317 L517.4776470588235 243.62898089698317L511.97764705882355 238.12898089698317 Z"><title>Apple silicon: b88_x, restricted, Float64, order 2: 2.60×</title></path>
+<path class="m2" d="M517.4776470588235 176.17586591224193L522.9776470588235 181.67586591224193 L517.4776470588235 187.17586591224193L511.97764705882355 181.67586591224193 Z"><title>Apple silicon: b88_x, restricted, Float32, order 0: 9.36×</title></path>
+<path class="m2" d="M517.4776470588235 208.35496557603105L522.9776470588235 213.85496557603105 L517.4776470588235 219.35496557603105L511.97764705882355 213.85496557603105 Z"><title>Apple silicon: b88_x, restricted, Float32, order 1: 4.51×</title></path>
+<path class="m2" d="M517.4776470588235 193.12650162166076L522.9776470588235 198.62650162166076 L517.4776470588235 204.12650162166076L511.97764705882355 198.62650162166076 Z"><title>Apple silicon: b88_x, restricted, Float32, order 2: 6.37×</title></path>
+<path class="m2" d="M517.4776470588235 230.28309605050487L522.9776470588235 235.78309605050487 L517.4776470588235 241.28309605050487L511.97764705882355 235.78309605050487 Z"><title>Apple silicon: b88_x, polarized, Float64, order 0: 2.74×</title></path>
+<path class="m2" d="M517.4776470588235 252.4548624293709L522.9776470588235 257.9548624293709 L517.4776470588235 263.4548624293709L511.97764705882355 257.9548624293709 Z"><title>Apple silicon: b88_x, polarized, Float64, order 1: 1.66×</title></path>
+<path class="m2" d="M517.4776470588235 239.25487604733453L522.9776470588235 244.75487604733453 L517.4776470588235 250.25487604733453L511.97764705882355 244.75487604733453 Z"><title>Apple silicon: b88_x, polarized, Float64, order 2: 2.24×</title></path>
+<path class="m2" d="M517.4776470588235 190.57117282269252L522.9776470588235 196.07117282269252 L517.4776470588235 201.57117282269252L511.97764705882355 196.07117282269252 Z"><title>Apple silicon: b88_x, polarized, Float32, order 0: 6.75×</title></path>
+<path class="m2" d="M517.4776470588235 216.56711858428395L522.9776470588235 222.06711858428395 L517.4776470588235 227.56711858428395L511.97764705882355 222.06711858428395 Z"><title>Apple silicon: b88_x, polarized, Float32, order 1: 3.74×</title></path>
+<path class="m2" d="M517.4776470588235 199.48517209759748L522.9776470588235 204.98517209759748 L517.4776470588235 210.48517209759748L511.97764705882355 204.98517209759748 Z"><title>Apple silicon: b88_x, polarized, Float32, order 2: 5.52×</title></path>
+<line class="med" x1="509.47764705882355" x2="525.4776470588235" y1="222.06711858428395" y2="222.06711858428395"><title>Apple silicon: b88_x, median of the 12 cells 3.74×</title></line>
+<text class="fn" x="567.4117647058824" y="304" text-anchor="end" transform="rotate(-40 567.4117647058824 304)">lyp_c</text>
+<line class="b1" x1="555.9341176470589" x2="555.9341176470589" y1="163.68578985960568" y2="199.60577602084535"/>
+<circle class="m1" cx="555.9341176470589" cy="179.72333542235162" r="4.5"><title>x86: lyp_c, restricted, Float64, order 0: 9.79×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="186.49974113889542" r="4.5"><title>x86: lyp_c, restricted, Float64, order 1: 8.39×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="163.68578985960568" r="4.5"><title>x86: lyp_c, restricted, Float64, order 2: 14.1×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="183.15323244140802" r="4.5"><title>x86: lyp_c, restricted, Float32, order 0: 9.06×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="182.3891706712342" r="4.5"><title>x86: lyp_c, restricted, Float32, order 1: 9.21×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="164.98174447293226" r="4.5"><title>x86: lyp_c, restricted, Float32, order 2: 13.7×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="185.25927568031108" r="4.5"><title>x86: lyp_c, polarized, Float64, order 0: 8.63×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="199.60577602084535" r="4.5"><title>x86: lyp_c, polarized, Float64, order 1: 6.23×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="180.06564334664802" r="4.5"><title>x86: lyp_c, polarized, Float64, order 2: 9.71×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="167.5506757373026" r="4.5"><title>x86: lyp_c, polarized, Float32, order 0: 12.9×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="187.64957197062145" r="4.5"><title>x86: lyp_c, polarized, Float32, order 1: 8.18×</title></circle>
+<circle class="m1" cx="555.9341176470589" cy="178.55544720959105" r="4.5"><title>x86: lyp_c, polarized, Float32, order 2: 10.1×</title></circle>
+<line class="med" x1="547.9341176470589" x2="563.9341176470589" y1="182.3891706712342" y2="182.3891706712342"><title>x86: lyp_c, median of the 12 cells 9.21×</title></line>
+<line class="b2" x1="570.889411764706" x2="570.889411764706" y1="215.34686746632931" y2="261.8270822515573"/>
+<path class="m2" d="M570.889411764706 256.3270822515573L576.389411764706 261.8270822515573 L570.889411764706 267.3270822515573L565.389411764706 261.8270822515573 Z"><title>Apple silicon: lyp_c, restricted, Float64, order 0: 1.52×</title></path>
+<path class="m2" d="M570.889411764706 241.5474387793313L576.389411764706 247.0474387793313 L570.889411764706 252.5474387793313L565.389411764706 247.0474387793313 Z"><title>Apple silicon: lyp_c, restricted, Float64, order 1: 2.12×</title></path>
+<path class="m2" d="M570.889411764706 209.84686746632931L576.389411764706 215.34686746632931 L570.889411764706 220.84686746632931L565.389411764706 215.34686746632931 Z"><title>Apple silicon: lyp_c, restricted, Float64, order 2: 4.36×</title></path>
+<path class="m2" d="M570.889411764706 256.2033400983806L576.389411764706 261.7033400983806 L570.889411764706 267.2033400983806L565.389411764706 261.7033400983806 Z"><title>Apple silicon: lyp_c, restricted, Float32, order 0: 1.52×</title></path>
+<path class="m2" d="M570.889411764706 236.9620189962384L576.389411764706 242.4620189962384 L570.889411764706 247.9620189962384L565.389411764706 242.4620189962384 Z"><title>Apple silicon: lyp_c, restricted, Float32, order 1: 2.35×</title></path>
+<path class="m2" d="M570.889411764706 211.6831620017266L576.389411764706 217.1831620017266 L570.889411764706 222.6831620017266L565.389411764706 217.1831620017266 Z"><title>Apple silicon: lyp_c, restricted, Float32, order 2: 4.18×</title></path>
+<path class="m2" d="M570.889411764706 252.1918678119556L576.389411764706 257.6918678119556 L570.889411764706 263.1918678119556L565.389411764706 257.6918678119556 Z"><title>Apple silicon: lyp_c, polarized, Float64, order 0: 1.67×</title></path>
+<path class="m2" d="M570.889411764706 255.7354951950125L576.389411764706 261.2354951950125 L570.889411764706 266.7354951950125L565.389411764706 261.2354951950125 Z"><title>Apple silicon: lyp_c, polarized, Float64, order 1: 1.54×</title></path>
+<path class="m2" d="M570.889411764706 223.2822986178191L576.389411764706 228.7822986178191 L570.889411764706 234.2822986178191L565.389411764706 228.7822986178191 Z"><title>Apple silicon: lyp_c, polarized, Float64, order 2: 3.21×</title></path>
+<path class="m2" d="M570.889411764706 235.6380376078361L576.389411764706 241.1380376078361 L570.889411764706 246.6380376078361L565.389411764706 241.1380376078361 Z"><title>Apple silicon: lyp_c, polarized, Float32, order 0: 2.43×</title></path>
+<path class="m2" d="M570.889411764706 240.5813032620847L576.389411764706 246.0813032620847 L570.889411764706 251.5813032620847L565.389411764706 246.0813032620847 Z"><title>Apple silicon: lyp_c, polarized, Float32, order 1: 2.17×</title></path>
+<path class="m2" d="M570.889411764706 222.8180836433489L576.389411764706 228.3180836433489 L570.889411764706 233.8180836433489L565.389411764706 228.3180836433489 Z"><title>Apple silicon: lyp_c, polarized, Float32, order 2: 3.25×</title></path>
+<line class="med" x1="562.889411764706" x2="578.889411764706" y1="246.0813032620847" y2="246.0813032620847"><title>Apple silicon: lyp_c, median of the 12 cells 2.17×</title></line>
+<text class="fn" x="620.8235294117648" y="304" text-anchor="end" transform="rotate(-40 620.8235294117648 304)">b3lyp</text>
+<line class="b1" x1="609.3458823529412" x2="609.3458823529412" y1="152.4090829306851" y2="200.6410687769524"/>
+<circle class="m1" cx="609.3458823529412" cy="184.25022613061816" r="4.5"><title>x86: b3lyp, restricted, Float64, order 0: 8.83×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="200.6410687769524" r="4.5"><title>x86: b3lyp, restricted, Float64, order 1: 6.09×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="178.8608210797337" r="4.5"><title>x86: b3lyp, restricted, Float64, order 2: 9.98×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="157.00645853835312" r="4.5"><title>x86: b3lyp, restricted, Float32, order 0: 16.4×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="171.89586269062053" r="4.5"><title>x86: b3lyp, restricted, Float32, order 1: 11.7×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="181.5223910245073" r="4.5"><title>x86: b3lyp, restricted, Float32, order 2: 9.40×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="188.93104690044976" r="4.5"><title>x86: b3lyp, polarized, Float64, order 0: 7.94×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="176.05343884890033" r="4.5"><title>x86: b3lyp, polarized, Float64, order 1: 10.6×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="170.14408274372315" r="4.5"><title>x86: b3lyp, polarized, Float64, order 2: 12.2×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="155.63184815783586" r="4.5"><title>x86: b3lyp, polarized, Float32, order 0: 16.9×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="152.4090829306851" r="4.5"><title>x86: b3lyp, polarized, Float32, order 1: 18.2×</title></circle>
+<circle class="m1" cx="609.3458823529412" cy="169.3129524939221" r="4.5"><title>x86: b3lyp, polarized, Float32, order 2: 12.4×</title></circle>
+<line class="med" x1="601.3458823529412" x2="617.3458823529412" y1="176.05343884890033" y2="176.05343884890033"><title>x86: b3lyp, median of the 12 cells 10.6×</title></line>
+<line class="b2" x1="624.3011764705882" x2="624.3011764705882" y1="189.01160768399072" y2="247.25891707923162"/>
+<path class="m2" d="M624.3011764705882 228.76713686254467L629.8011764705882 234.26713686254467 L624.3011764705882 239.76713686254467L618.8011764705882 234.26713686254467 Z"><title>Apple silicon: b3lyp, restricted, Float64, order 0: 2.84×</title></path>
+<path class="m2" d="M624.3011764705882 241.75891707923162L629.8011764705882 247.25891707923162 L624.3011764705882 252.75891707923162L618.8011764705882 247.25891707923162 Z"><title>Apple silicon: b3lyp, restricted, Float64, order 1: 2.11×</title></path>
+<path class="m2" d="M624.3011764705882 212.3277090866744L629.8011764705882 217.8277090866744 L624.3011764705882 223.3277090866744L618.8011764705882 217.8277090866744 Z"><title>Apple silicon: b3lyp, restricted, Float64, order 2: 4.12×</title></path>
+<path class="m2" d="M624.3011764705882 205.35278057773803L629.8011764705882 210.85278057773803 L624.3011764705882 216.35278057773803L618.8011764705882 210.85278057773803 Z"><title>Apple silicon: b3lyp, restricted, Float32, order 0: 4.83×</title></path>
+<path class="m2" d="M624.3011764705882 218.06211752991624L629.8011764705882 223.56211752991624 L624.3011764705882 229.06211752991624L618.8011764705882 223.56211752991624 Z"><title>Apple silicon: b3lyp, restricted, Float32, order 1: 3.62×</title></path>
+<path class="m2" d="M624.3011764705882 213.11379351751353L629.8011764705882 218.61379351751353 L624.3011764705882 224.11379351751353L618.8011764705882 218.61379351751353 Z"><title>Apple silicon: b3lyp, restricted, Float32, order 2: 4.05×</title></path>
+<path class="m2" d="M624.3011764705882 218.2895599093127L629.8011764705882 223.7895599093127 L624.3011764705882 229.2895599093127L618.8011764705882 223.7895599093127 Z"><title>Apple silicon: b3lyp, polarized, Float64, order 0: 3.60×</title></path>
+<path class="m2" d="M624.3011764705882 211.83927108097024L629.8011764705882 217.33927108097024 L624.3011764705882 222.83927108097024L618.8011764705882 217.33927108097024 Z"><title>Apple silicon: b3lyp, polarized, Float64, order 1: 4.17×</title></path>
+<path class="m2" d="M624.3011764705882 203.80305604069295L629.8011764705882 209.30305604069295 L624.3011764705882 214.80305604069295L618.8011764705882 209.30305604069295 Z"><title>Apple silicon: b3lyp, polarized, Float64, order 2: 5.00×</title></path>
+<path class="m2" d="M624.3011764705882 187.35371326412258L629.8011764705882 192.85371326412258 L624.3011764705882 198.35371326412258L618.8011764705882 192.85371326412258 Z"><title>Apple silicon: b3lyp, polarized, Float32, order 0: 7.26×</title></path>
+<path class="m2" d="M624.3011764705882 183.51160768399072L629.8011764705882 189.01160768399072 L624.3011764705882 194.51160768399072L618.8011764705882 189.01160768399072 Z"><title>Apple silicon: b3lyp, polarized, Float32, order 1: 7.93×</title></path>
+<path class="m2" d="M624.3011764705882 202.73312015641596L629.8011764705882 208.23312015641596 L624.3011764705882 213.73312015641596L618.8011764705882 208.23312015641596 Z"><title>Apple silicon: b3lyp, polarized, Float32, order 2: 5.12×</title></path>
+<line class="med" x1="616.3011764705882" x2="632.3011764705882" y1="217.8277090866744" y2="217.8277090866744"><title>Apple silicon: b3lyp, median of the 12 cells 4.12×</title></line>
+<text class="fn" x="674.2352941176471" y="304" text-anchor="end" transform="rotate(-40 674.2352941176471 304)">b2plyp</text>
+<line class="b1" x1="662.7576470588235" x2="662.7576470588235" y1="168.0969552205068" y2="207.78374733763061"/>
+<circle class="m1" cx="662.7576470588235" cy="187.65166719385658" r="4.5"><title>x86: b2plyp, restricted, Float64, order 0: 8.18×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="200.26613173625546" r="4.5"><title>x86: b2plyp, restricted, Float64, order 1: 6.14×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="182.2929296819252" r="4.5"><title>x86: b2plyp, restricted, Float64, order 2: 9.23×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="168.0969552205068" r="4.5"><title>x86: b2plyp, restricted, Float32, order 0: 12.7×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="181.78207428285785" r="4.5"><title>x86: b2plyp, restricted, Float32, order 1: 9.34×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="185.50049816075972" r="4.5"><title>x86: b2plyp, restricted, Float32, order 2: 8.59×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="192.74635129620322" r="4.5"><title>x86: b2plyp, polarized, Float64, order 0: 7.28×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="207.78374733763061" r="4.5"><title>x86: b2plyp, polarized, Float64, order 1: 5.18×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="187.90495678745728" r="4.5"><title>x86: b2plyp, polarized, Float64, order 2: 8.13×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="168.3896281148219" r="4.5"><title>x86: b2plyp, polarized, Float32, order 0: 12.7×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="189.4710034240074" r="4.5"><title>x86: b2plyp, polarized, Float32, order 1: 7.84×</title></circle>
+<circle class="m1" cx="662.7576470588235" cy="187.81005076459064" r="4.5"><title>x86: b2plyp, polarized, Float32, order 2: 8.15×</title></circle>
+<line class="med" x1="654.7576470588235" x2="670.7576470588235" y1="187.81005076459064" y2="187.81005076459064"><title>x86: b2plyp, median of the 12 cells 8.15×</title></line>
+<line class="b2" x1="677.7129411764706" x2="677.7129411764706" y1="214.8619120084084" y2="257.7897952742327"/>
+<path class="m2" d="M677.7129411764706 222.246601217968L683.2129411764706 227.746601217968 L677.7129411764706 233.246601217968L672.2129411764706 227.746601217968 Z"><title>Apple silicon: b2plyp, restricted, Float64, order 0: 3.29×</title></path>
+<path class="m2" d="M677.7129411764706 242.52222947683015L683.2129411764706 248.02222947683015 L677.7129411764706 253.52222947683015L672.2129411764706 248.02222947683015 Z"><title>Apple silicon: b2plyp, restricted, Float64, order 1: 2.08×</title></path>
+<path class="m2" d="M677.7129411764706 222.8871505209752L683.2129411764706 228.3871505209752 L677.7129411764706 233.8871505209752L672.2129411764706 228.3871505209752 Z"><title>Apple silicon: b2plyp, restricted, Float64, order 2: 3.24×</title></path>
+<path class="m2" d="M677.7129411764706 210.89310737575687L683.2129411764706 216.39310737575687 L677.7129411764706 221.89310737575687L672.2129411764706 216.39310737575687 Z"><title>Apple silicon: b2plyp, restricted, Float32, order 0: 4.26×</title></path>
+<path class="m2" d="M677.7129411764706 223.11322815915312L683.2129411764706 228.61322815915312 L677.7129411764706 234.11322815915312L672.2129411764706 228.61322815915312 Z"><title>Apple silicon: b2plyp, restricted, Float32, order 1: 3.23×</title></path>
+<path class="m2" d="M677.7129411764706 223.9515385417507L683.2129411764706 229.4515385417507 L677.7129411764706 234.9515385417507L672.2129411764706 229.4515385417507 Z"><title>Apple silicon: b2plyp, restricted, Float32, order 2: 3.16×</title></path>
+<path class="m2" d="M677.7129411764706 235.19106394543985L683.2129411764706 240.69106394543985 L677.7129411764706 246.19106394543985L672.2129411764706 240.69106394543985 Z"><title>Apple silicon: b2plyp, polarized, Float64, order 0: 2.45×</title></path>
+<path class="m2" d="M677.7129411764706 252.2897952742327L683.2129411764706 257.7897952742327 L677.7129411764706 263.2897952742327L672.2129411764706 257.7897952742327 Z"><title>Apple silicon: b2plyp, polarized, Float64, order 1: 1.66×</title></path>
+<path class="m2" d="M677.7129411764706 225.93837428292144L683.2129411764706 231.43837428292144 L677.7129411764706 236.93837428292144L672.2129411764706 231.43837428292144 Z"><title>Apple silicon: b2plyp, polarized, Float64, order 2: 3.02×</title></path>
+<path class="m2" d="M677.7129411764706 209.3619120084084L683.2129411764706 214.8619120084084 L677.7129411764706 220.3619120084084L672.2129411764706 214.8619120084084 Z"><title>Apple silicon: b2plyp, polarized, Float32, order 0: 4.41×</title></path>
+<path class="m2" d="M677.7129411764706 228.66319973814768L683.2129411764706 234.16319973814768 L677.7129411764706 239.66319973814768L672.2129411764706 234.16319973814768 Z"><title>Apple silicon: b2plyp, polarized, Float32, order 1: 2.84×</title></path>
+<path class="m2" d="M677.7129411764706 225.7858779134198L683.2129411764706 231.2858779134198 L677.7129411764706 236.7858779134198L672.2129411764706 231.2858779134198 Z"><title>Apple silicon: b2plyp, polarized, Float32, order 2: 3.04×</title></path>
+<line class="med" x1="669.7129411764706" x2="685.7129411764706" y1="231.2858779134198" y2="231.2858779134198"><title>Apple silicon: b2plyp, median of the 12 cells 3.04×</title></line>
+<text class="fn" x="727.6470588235295" y="304" text-anchor="end" transform="rotate(-40 727.6470588235295 304)">lda_c_pz</text>
+<line class="b1" x1="716.169411764706" x2="716.169411764706" y1="46.04437152522331" y2="193.3994053218695"/>
+<circle class="m1" cx="716.169411764706" cy="170.1000831821983" r="4.5"><title>x86: lda_c_pz, restricted, Float64, order 0: 12.2×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="193.3994053218695" r="4.5"><title>x86: lda_c_pz, restricted, Float64, order 1: 7.18×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="136.08812922642636" r="4.5"><title>x86: lda_c_pz, restricted, Float64, order 2: 26.4×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="128.40284109156775" r="4.5"><title>x86: lda_c_pz, restricted, Float32, order 0: 31.4×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="152.1426649459392" r="4.5"><title>x86: lda_c_pz, restricted, Float32, order 1: 18.3×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="98.3964811186749" r="4.5"><title>x86: lda_c_pz, restricted, Float32, order 2: 62.1×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="173.9971787138951" r="4.5"><title>x86: lda_c_pz, polarized, Float64, order 0: 11.1×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="154.03358123441024" r="4.5"><title>x86: lda_c_pz, polarized, Float64, order 1: 17.5×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="81.42896051811239" r="4.5"><title>x86: lda_c_pz, polarized, Float64, order 2: 91.2×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="136.10142892898403" r="4.5"><title>x86: lda_c_pz, polarized, Float32, order 0: 26.4×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="116.26932100192012" r="4.5"><title>x86: lda_c_pz, polarized, Float32, order 1: 41.4×</title></circle>
+<circle class="m1" cx="716.169411764706" cy="46.04437152522331" r="4.5"><title>x86: lda_c_pz, polarized, Float32, order 2: 203.8×</title></circle>
+<line class="med" x1="708.169411764706" x2="724.169411764706" y1="136.10142892898403" y2="136.10142892898403"><title>x86: lda_c_pz, median of the 12 cells 26.4×</title></line>
+<line class="b2" x1="731.124705882353" x2="731.124705882353" y1="94.31469347272522" y2="248.5000237237747"/>
+<path class="m2" d="M731.124705882353 230.0663458471019L736.624705882353 235.5663458471019 L731.124705882353 241.0663458471019L725.624705882353 235.5663458471019 Z"><title>Apple silicon: lda_c_pz, restricted, Float64, order 0: 2.75×</title></path>
+<path class="m2" d="M731.124705882353 243.0000237237747L736.624705882353 248.5000237237747 L731.124705882353 254.0000237237747L725.624705882353 248.5000237237747 Z"><title>Apple silicon: lda_c_pz, restricted, Float64, order 1: 2.05×</title></path>
+<path class="m2" d="M731.124705882353 201.41441711900492L736.624705882353 206.91441711900492 L731.124705882353 212.41441711900492L725.624705882353 206.91441711900492 Z"><title>Apple silicon: lda_c_pz, restricted, Float64, order 2: 5.28×</title></path>
+<path class="m2" d="M731.124705882353 187.69815543562714L736.624705882353 193.19815543562714 L731.124705882353 198.69815543562714L725.624705882353 193.19815543562714 Z"><title>Apple silicon: lda_c_pz, restricted, Float32, order 0: 7.21×</title></path>
+<path class="m2" d="M731.124705882353 203.7962675094496L736.624705882353 209.2962675094496 L731.124705882353 214.7962675094496L725.624705882353 209.2962675094496 Z"><title>Apple silicon: lda_c_pz, restricted, Float32, order 1: 5.00×</title></path>
+<path class="m2" d="M731.124705882353 161.79518373694287L736.624705882353 167.29518373694287 L731.124705882353 172.79518373694287L725.624705882353 167.29518373694287 Z"><title>Apple silicon: lda_c_pz, restricted, Float32, order 2: 13.0×</title></path>
+<path class="m2" d="M731.124705882353 212.2884462860702L736.624705882353 217.7884462860702 L731.124705882353 223.2884462860702L725.624705882353 217.7884462860702 Z"><title>Apple silicon: lda_c_pz, polarized, Float64, order 0: 4.12×</title></path>
+<path class="m2" d="M731.124705882353 193.21805244540457L736.624705882353 198.71805244540457 L731.124705882353 204.21805244540457L725.624705882353 198.71805244540457 Z"><title>Apple silicon: lda_c_pz, polarized, Float64, order 1: 6.36×</title></path>
+<path class="m2" d="M731.124705882353 124.75721437150116L736.624705882353 130.25721437150116 L731.124705882353 135.75721437150116L725.624705882353 130.25721437150116 Z"><title>Apple silicon: lda_c_pz, polarized, Float64, order 2: 30.1×</title></path>
+<path class="m2" d="M731.124705882353 172.9906544182563L736.624705882353 178.4906544182563 L731.124705882353 183.9906544182563L725.624705882353 178.4906544182563 Z"><title>Apple silicon: lda_c_pz, polarized, Float32, order 0: 10.1×</title></path>
+<path class="m2" d="M731.124705882353 158.77126904410548L736.624705882353 164.27126904410548 L731.124705882353 169.77126904410548L725.624705882353 164.27126904410548 Z"><title>Apple silicon: lda_c_pz, polarized, Float32, order 1: 13.9×</title></path>
+<path class="m2" d="M731.124705882353 88.81469347272522L736.624705882353 94.31469347272522 L731.124705882353 99.81469347272522L725.624705882353 94.31469347272522 Z"><title>Apple silicon: lda_c_pz, polarized, Float32, order 2: 68.1×</title></path>
+<line class="med" x1="723.124705882353" x2="739.124705882353" y1="198.71805244540457" y2="198.71805244540457"><title>Apple silicon: lda_c_pz, median of the 12 cells 6.36×</title></line>
+<text class="fn" x="781.0588235294118" y="304" text-anchor="end" transform="rotate(-40 781.0588235294118 304)">p86_c</text>
+<line class="b1" x1="769.5811764705883" x2="769.5811764705883" y1="89.07647573535371" y2="190.55330638417047"/>
+<circle class="m1" cx="769.5811764705883" cy="161.0279188435914" r="4.5"><title>x86: p86_c, restricted, Float64, order 0: 15.0×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="188.8960186936164" r="4.5"><title>x86: p86_c, restricted, Float64, order 1: 7.95×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="113.26475184264741" r="4.5"><title>x86: p86_c, restricted, Float64, order 2: 44.3×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="119.24100541444706" r="4.5"><title>x86: p86_c, restricted, Float32, order 0: 38.7×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="150.0844445755869" r="4.5"><title>x86: p86_c, restricted, Float32, order 1: 19.2×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="116.93158245812442" r="4.5"><title>x86: p86_c, restricted, Float32, order 2: 40.7×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="160.44549853206107" r="4.5"><title>x86: p86_c, polarized, Float64, order 0: 15.2×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="190.55330638417047" r="4.5"><title>x86: p86_c, polarized, Float64, order 1: 7.65×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="90.70857878551729" r="4.5"><title>x86: p86_c, polarized, Float64, order 2: 73.9×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="122.10056987634047" r="4.5"><title>x86: p86_c, polarized, Float32, order 0: 36.2×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="156.03682814954237" r="4.5"><title>x86: p86_c, polarized, Float32, order 1: 16.8×</title></circle>
+<circle class="m1" cx="769.5811764705883" cy="89.07647573535371" r="4.5"><title>x86: p86_c, polarized, Float32, order 2: 76.7×</title></circle>
+<line class="med" x1="761.5811764705883" x2="777.5811764705883" y1="150.0844445755869" y2="150.0844445755869"><title>x86: p86_c, median of the 12 cells 19.2×</title></line>
+<line class="b2" x1="784.5364705882353" x2="784.5364705882353" y1="135.83238307551468" y2="236.47807900233323"/>
+<path class="m2" d="M784.5364705882353 214.90471825889156L790.0364705882353 220.40471825889156 L784.5364705882353 225.90471825889156L779.0364705882353 220.40471825889156 Z"><title>Apple silicon: p86_c, restricted, Float64, order 0: 3.89×</title></path>
+<path class="m2" d="M784.5364705882353 230.97807900233323L790.0364705882353 236.47807900233323 L784.5364705882353 241.97807900233323L779.0364705882353 236.47807900233323 Z"><title>Apple silicon: p86_c, restricted, Float64, order 1: 2.70×</title></path>
+<path class="m2" d="M784.5364705882353 165.55865798320406L790.0364705882353 171.05865798320406 L784.5364705882353 176.55865798320406L779.0364705882353 171.05865798320406 Z"><title>Apple silicon: p86_c, restricted, Float64, order 2: 11.9×</title></path>
+<path class="m2" d="M784.5364705882353 169.8561529179668L790.0364705882353 175.3561529179668 L784.5364705882353 180.8561529179668L779.0364705882353 175.3561529179668 Z"><title>Apple silicon: p86_c, restricted, Float32, order 0: 10.8×</title></path>
+<path class="m2" d="M784.5364705882353 196.44393283691917L790.0364705882353 201.94393283691917 L784.5364705882353 207.44393283691917L779.0364705882353 201.94393283691917 Z"><title>Apple silicon: p86_c, restricted, Float32, order 1: 5.91×</title></path>
+<path class="m2" d="M784.5364705882353 166.49735811452084L790.0364705882353 171.99735811452084 L784.5364705882353 177.49735811452084L779.0364705882353 171.99735811452084 Z"><title>Apple silicon: p86_c, restricted, Float32, order 2: 11.7×</title></path>
+<path class="m2" d="M784.5364705882353 206.76874556766583L790.0364705882353 212.26874556766583 L784.5364705882353 217.76874556766583L779.0364705882353 212.26874556766583 Z"><title>Apple silicon: p86_c, polarized, Float64, order 0: 4.67×</title></path>
+<path class="m2" d="M784.5364705882353 228.7683700975464L790.0364705882353 234.2683700975464 L784.5364705882353 239.7683700975464L779.0364705882353 234.2683700975464 Z"><title>Apple silicon: p86_c, polarized, Float64, order 1: 2.84×</title></path>
+<path class="m2" d="M784.5364705882353 130.33238307551468L790.0364705882353 135.83238307551468 L784.5364705882353 141.33238307551468L779.0364705882353 135.83238307551468 Z"><title>Apple silicon: p86_c, polarized, Float64, order 2: 26.5×</title></path>
+<path class="m2" d="M784.5364705882353 164.80021051531364L790.0364705882353 170.30021051531364 L784.5364705882353 175.80021051531364L779.0364705882353 170.30021051531364 Z"><title>Apple silicon: p86_c, polarized, Float32, order 0: 12.1×</title></path>
+<path class="m2" d="M784.5364705882353 194.5149596906369L790.0364705882353 200.0149596906369 L784.5364705882353 205.5149596906369L779.0364705882353 200.0149596906369 Z"><title>Apple silicon: p86_c, polarized, Float32, order 1: 6.17×</title></path>
+<path class="m2" d="M784.5364705882353 130.6512482026356L790.0364705882353 136.1512482026356 L784.5364705882353 141.6512482026356L779.0364705882353 136.1512482026356 Z"><title>Apple silicon: p86_c, polarized, Float32, order 2: 26.3×</title></path>
+<line class="med" x1="776.5364705882353" x2="792.5364705882353" y1="200.0149596906369" y2="200.0149596906369"><title>Apple silicon: p86_c, median of the 12 cells 6.17×</title></line>
+<text class="fn" x="834.4705882352941" y="304" text-anchor="end" transform="rotate(-40 834.4705882352941 304)">mpw91_x</text>
+<line class="b1" x1="822.9929411764706" x2="822.9929411764706" y1="98.45299219564058" y2="212.95578894246603"/>
+<circle class="m1" cx="822.9929411764706" cy="194.3233501121016" r="4.5"><title>x86: mpw91_x, restricted, Float64, order 0: 7.03×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="212.95578894246603" r="4.5"><title>x86: mpw91_x, restricted, Float64, order 1: 4.60×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="139.2538333506102" r="4.5"><title>x86: mpw91_x, restricted, Float64, order 2: 24.5×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="152.26682231568532" r="4.5"><title>x86: mpw91_x, restricted, Float32, order 0: 18.3×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="170.4206161697788" r="4.5"><title>x86: mpw91_x, restricted, Float32, order 1: 12.1×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="140.27084557529122" r="4.5"><title>x86: mpw91_x, restricted, Float32, order 2: 24.0×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="201.5998305369273" r="4.5"><title>x86: mpw91_x, polarized, Float64, order 0: 5.96×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="212.42114635423513" r="4.5"><title>x86: mpw91_x, polarized, Float64, order 1: 4.66×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="102.92550412208371" r="4.5"><title>x86: mpw91_x, polarized, Float64, order 2: 56.0×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="160.54858699272677" r="4.5"><title>x86: mpw91_x, polarized, Float32, order 0: 15.1×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="167.4739546971819" r="4.5"><title>x86: mpw91_x, polarized, Float32, order 1: 12.9×</title></circle>
+<circle class="m1" cx="822.9929411764706" cy="98.45299219564058" r="4.5"><title>x86: mpw91_x, polarized, Float32, order 2: 62.0×</title></circle>
+<line class="med" x1="814.9929411764706" x2="830.9929411764706" y1="167.4739546971819" y2="167.4739546971819"><title>x86: mpw91_x, median of the 12 cells 12.9×</title></line>
+<line class="b2" x1="837.9482352941177" x2="837.9482352941177" y1="139.53756305734095" y2="243.62119094969427"/>
+<path class="m2" d="M837.9482352941177 224.7292914223966L843.4482352941177 230.2292914223966 L837.9482352941177 235.7292914223966L832.4482352941177 230.2292914223966 Z"><title>Apple silicon: mpw91_x, restricted, Float64, order 0: 3.11×</title></path>
+<path class="m2" d="M837.9482352941177 234.02135491927442L843.4482352941177 239.52135491927442 L837.9482352941177 245.02135491927442L832.4482352941177 239.52135491927442 Z"><title>Apple silicon: mpw91_x, restricted, Float64, order 1: 2.52×</title></path>
+<path class="m2" d="M837.9482352941177 171.0909176067555L843.4482352941177 176.5909176067555 L837.9482352941177 182.0909176067555L832.4482352941177 176.5909176067555 Z"><title>Apple silicon: mpw91_x, restricted, Float64, order 2: 10.5×</title></path>
+<path class="m2" d="M837.9482352941177 183.2728856039609L843.4482352941177 188.7728856039609 L837.9482352941177 194.2728856039609L832.4482352941177 188.7728856039609 Z"><title>Apple silicon: mpw91_x, restricted, Float32, order 0: 7.97×</title></path>
+<path class="m2" d="M837.9482352941177 194.06568376274237L843.4482352941177 199.56568376274237 L837.9482352941177 205.06568376274237L832.4482352941177 199.56568376274237 Z"><title>Apple silicon: mpw91_x, restricted, Float32, order 1: 6.24×</title></path>
+<path class="m2" d="M837.9482352941177 173.4811671769184L843.4482352941177 178.9811671769184 L837.9482352941177 184.4811671769184L832.4482352941177 178.9811671769184 Z"><title>Apple silicon: mpw91_x, restricted, Float32, order 2: 9.96×</title></path>
+<path class="m2" d="M837.9482352941177 237.45577905532033L843.4482352941177 242.95577905532033 L837.9482352941177 248.45577905532033L832.4482352941177 242.95577905532033 Z"><title>Apple silicon: mpw91_x, polarized, Float64, order 0: 2.33×</title></path>
+<path class="m2" d="M837.9482352941177 238.12119094969427L843.4482352941177 243.62119094969427 L837.9482352941177 249.12119094969427L832.4482352941177 243.62119094969427 Z"><title>Apple silicon: mpw91_x, polarized, Float64, order 1: 2.29×</title></path>
+<path class="m2" d="M837.9482352941177 136.63220892199442L843.4482352941177 142.13220892199442 L837.9482352941177 147.63220892199442L832.4482352941177 142.13220892199442 Z"><title>Apple silicon: mpw91_x, polarized, Float64, order 2: 23.0×</title></path>
+<path class="m2" d="M837.9482352941177 195.26150290409996L843.4482352941177 200.76150290409996 L837.9482352941177 206.26150290409996L832.4482352941177 200.76150290409996 Z"><title>Apple silicon: mpw91_x, polarized, Float32, order 0: 6.07×</title></path>
+<path class="m2" d="M837.9482352941177 197.04670522219996L843.4482352941177 202.54670522219996 L837.9482352941177 208.04670522219996L832.4482352941177 202.54670522219996 Z"><title>Apple silicon: mpw91_x, polarized, Float32, order 1: 5.83×</title></path>
+<path class="m2" d="M837.9482352941177 134.03756305734095L843.4482352941177 139.53756305734095 L837.9482352941177 145.03756305734095L832.4482352941177 139.53756305734095 Z"><title>Apple silicon: mpw91_x, polarized, Float32, order 2: 24.4×</title></path>
+<line class="med" x1="829.9482352941177" x2="845.9482352941177" y1="200.76150290409996" y2="200.76150290409996"><title>Apple silicon: mpw91_x, median of the 12 cells 6.07×</title></line>
+<text class="fn" x="887.8823529411766" y="304" text-anchor="end" transform="rotate(-40 887.8823529411766 304)">dsd_pbep86</text>
+<line class="b1" x1="876.404705882353" x2="876.404705882353" y1="102.02406051831532" y2="195.4283845044796"/>
+<circle class="m1" cx="876.404705882353" cy="167.28464865195792" r="4.5"><title>x86: dsd_pbep86, restricted, Float64, order 0: 13.0×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="192.48255377427844" r="4.5"><title>x86: dsd_pbep86, restricted, Float64, order 1: 7.33×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="132.50363594620177" r="4.5"><title>x86: dsd_pbep86, restricted, Float64, order 2: 28.6×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="130.46302340453235" r="4.5"><title>x86: dsd_pbep86, restricted, Float32, order 0: 30.0×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="156.48580683447864" r="4.5"><title>x86: dsd_pbep86, restricted, Float32, order 1: 16.6×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="133.39352017715822" r="4.5"><title>x86: dsd_pbep86, restricted, Float32, order 2: 28.0×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="168.46945976705092" r="4.5"><title>x86: dsd_pbep86, polarized, Float64, order 0: 12.6×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="195.4283845044796" r="4.5"><title>x86: dsd_pbep86, polarized, Float64, order 1: 6.85×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="102.8097516705027" r="4.5"><title>x86: dsd_pbep86, polarized, Float64, order 2: 56.1×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="131.85824565881518" r="4.5"><title>x86: dsd_pbep86, polarized, Float32, order 0: 29.0×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="161.6187429294259" r="4.5"><title>x86: dsd_pbep86, polarized, Float32, order 1: 14.8×</title></circle>
+<circle class="m1" cx="876.404705882353" cy="102.02406051831532" r="4.5"><title>x86: dsd_pbep86, polarized, Float32, order 2: 57.2×</title></circle>
+<line class="med" x1="868.404705882353" x2="884.404705882353" y1="156.48580683447864" y2="156.48580683447864"><title>x86: dsd_pbep86, median of the 12 cells 16.6×</title></line>
+<line class="b2" x1="891.3600000000001" x2="891.3600000000001" y1="145.04559407326565" y2="238.4380776537074"/>
+<path class="m2" d="M891.3600000000001 211.81850918573375L896.8600000000001 217.31850918573375 L891.3600000000001 222.81850918573375L885.8600000000001 217.31850918573375 Z"><title>Apple silicon: dsd_pbep86, restricted, Float64, order 0: 4.17×</title></path>
+<path class="m2" d="M891.3600000000001 232.9380776537074L896.8600000000001 238.4380776537074 L891.3600000000001 243.9380776537074L885.8600000000001 238.4380776537074 Z"><title>Apple silicon: dsd_pbep86, restricted, Float64, order 1: 2.58×</title></path>
+<path class="m2" d="M891.3600000000001 180.20603204585512L896.8600000000001 185.70603204585512 L891.3600000000001 191.20603204585512L885.8600000000001 185.70603204585512 Z"><title>Apple silicon: dsd_pbep86, restricted, Float64, order 2: 8.55×</title></path>
+<path class="m2" d="M891.3600000000001 174.1251386724477L896.8600000000001 179.6251386724477 L891.3600000000001 185.1251386724477L885.8600000000001 179.6251386724477 Z"><title>Apple silicon: dsd_pbep86, restricted, Float32, order 0: 9.81×</title></path>
+<path class="m2" d="M891.3600000000001 199.67345063168978L896.8600000000001 205.17345063168978 L891.3600000000001 210.67345063168978L885.8600000000001 205.17345063168978 Z"><title>Apple silicon: dsd_pbep86, restricted, Float32, order 1: 5.49×</title></path>
+<path class="m2" d="M891.3600000000001 180.17566231474453L896.8600000000001 185.67566231474453 L891.3600000000001 191.17566231474453L885.8600000000001 185.67566231474453 Z"><title>Apple silicon: dsd_pbep86, restricted, Float32, order 2: 8.55×</title></path>
+<path class="m2" d="M891.3600000000001 210.2573837496852L896.8600000000001 215.7573837496852 L891.3600000000001 221.2573837496852L885.8600000000001 215.7573837496852 Z"><title>Apple silicon: dsd_pbep86, polarized, Float64, order 0: 4.32×</title></path>
+<path class="m2" d="M891.3600000000001 232.31857226184297L896.8600000000001 237.81857226184297 L891.3600000000001 243.31857226184297L885.8600000000001 237.81857226184297 Z"><title>Apple silicon: dsd_pbep86, polarized, Float64, order 1: 2.62×</title></path>
+<path class="m2" d="M891.3600000000001 139.54559407326565L896.8600000000001 145.04559407326565 L891.3600000000001 150.54559407326565L885.8600000000001 145.04559407326565 Z"><title>Apple silicon: dsd_pbep86, polarized, Float64, order 2: 21.5×</title></path>
+<path class="m2" d="M891.3600000000001 168.83911788272584L896.8600000000001 174.33911788272584 L891.3600000000001 179.83911788272584L885.8600000000001 174.33911788272584 Z"><title>Apple silicon: dsd_pbep86, polarized, Float32, order 0: 11.1×</title></path>
+<path class="m2" d="M891.3600000000001 198.7617188989047L896.8600000000001 204.2617188989047 L891.3600000000001 209.7617188989047L885.8600000000001 204.2617188989047 Z"><title>Apple silicon: dsd_pbep86, polarized, Float32, order 1: 5.61×</title></path>
+<path class="m2" d="M891.3600000000001 140.5880086489231L896.8600000000001 146.0880086489231 L891.3600000000001 151.5880086489231L885.8600000000001 146.0880086489231 Z"><title>Apple silicon: dsd_pbep86, polarized, Float32, order 2: 21.0×</title></path>
+<line class="med" x1="883.3600000000001" x2="899.3600000000001" y1="204.2617188989047" y2="204.2617188989047"><title>Apple silicon: dsd_pbep86, median of the 12 cells 5.61×</title></line>
+<text class="fn" x="941.2941176470589" y="304" text-anchor="end" transform="rotate(-40 941.2941176470589 304)">mpw2plyp</text>
+<line class="b1" x1="929.8164705882353" x2="929.8164705882353" y1="117.45486383087857" y2="204.03577899906554"/>
+<circle class="m1" cx="929.8164705882353" cy="194.5678586003344" r="4.5"><title>x86: mpw2plyp, restricted, Float64, order 0: 6.99×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="199.4976902176068" r="4.5"><title>x86: mpw2plyp, restricted, Float64, order 1: 6.25×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="142.52255791561424" r="4.5"><title>x86: mpw2plyp, restricted, Float64, order 2: 22.8×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="163.7593894580869" r="4.5"><title>x86: mpw2plyp, restricted, Float32, order 0: 14.1×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="173.14639372638138" r="4.5"><title>x86: mpw2plyp, restricted, Float32, order 1: 11.4×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="141.8250170258259" r="4.5"><title>x86: mpw2plyp, restricted, Float32, order 2: 23.1×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="192.3951885537775" r="4.5"><title>x86: mpw2plyp, polarized, Float64, order 0: 7.34×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="204.03577899906554" r="4.5"><title>x86: mpw2plyp, polarized, Float64, order 1: 5.64×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="119.40271132234835" r="4.5"><title>x86: mpw2plyp, polarized, Float64, order 2: 38.5×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="163.05958275144374" r="4.5"><title>x86: mpw2plyp, polarized, Float32, order 0: 14.3×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="178.57414378609303" r="4.5"><title>x86: mpw2plyp, polarized, Float32, order 1: 10.0×</title></circle>
+<circle class="m1" cx="929.8164705882353" cy="117.45486383087857" r="4.5"><title>x86: mpw2plyp, polarized, Float32, order 2: 40.3×</title></circle>
+<line class="med" x1="921.8164705882353" x2="937.8164705882353" y1="173.14639372638138" y2="173.14639372638138"><title>x86: mpw2plyp, median of the 12 cells 11.4×</title></line>
+<line class="b2" x1="944.7717647058823" x2="944.7717647058823" y1="154.4448893663546" y2="251.3492489554012"/>
+<path class="m2" d="M944.7717647058823 230.29696156527444L950.2717647058823 235.79696156527444 L944.7717647058823 241.29696156527444L939.2717647058823 235.79696156527444 Z"><title>Apple silicon: mpw2plyp, restricted, Float64, order 0: 2.74×</title></path>
+<path class="m2" d="M944.7717647058823 234.91911018580856L950.2717647058823 240.41911018580856 L944.7717647058823 245.91911018580856L939.2717647058823 240.41911018580856 Z"><title>Apple silicon: mpw2plyp, restricted, Float64, order 1: 2.47×</title></path>
+<path class="m2" d="M944.7717647058823 179.7328746973542L950.2717647058823 185.2328746973542 L944.7717647058823 190.7328746973542L939.2717647058823 185.2328746973542 Z"><title>Apple silicon: mpw2plyp, restricted, Float64, order 2: 8.64×</title></path>
+<path class="m2" d="M944.7717647058823 203.98573320789663L950.2717647058823 209.48573320789663 L944.7717647058823 214.98573320789663L939.2717647058823 209.48573320789663 Z"><title>Apple silicon: mpw2plyp, restricted, Float32, order 0: 4.98×</title></path>
+<path class="m2" d="M944.7717647058823 210.60639844139152L950.2717647058823 216.10639844139152 L944.7717647058823 221.60639844139152L939.2717647058823 216.10639844139152 Z"><title>Apple silicon: mpw2plyp, restricted, Float32, order 1: 4.28×</title></path>
+<path class="m2" d="M944.7717647058823 179.3283270769477L950.2717647058823 184.8283270769477 L944.7717647058823 190.3283270769477L939.2717647058823 184.8283270769477 Z"><title>Apple silicon: mpw2plyp, restricted, Float32, order 2: 8.72×</title></path>
+<path class="m2" d="M944.7717647058823 240.97442903100207L950.2717647058823 246.47442903100207 L944.7717647058823 251.97442903100207L939.2717647058823 246.47442903100207 Z"><title>Apple silicon: mpw2plyp, polarized, Float64, order 0: 2.15×</title></path>
+<path class="m2" d="M944.7717647058823 245.8492489554012L950.2717647058823 251.3492489554012 L944.7717647058823 256.8492489554012L939.2717647058823 251.3492489554012 Z"><title>Apple silicon: mpw2plyp, polarized, Float64, order 1: 1.92×</title></path>
+<path class="m2" d="M944.7717647058823 150.0204595501972L950.2717647058823 155.5204595501972 L944.7717647058823 161.0204595501972L939.2717647058823 155.5204595501972 Z"><title>Apple silicon: mpw2plyp, polarized, Float64, order 2: 17.0×</title></path>
+<path class="m2" d="M944.7717647058823 206.49348483379964L950.2717647058823 211.99348483379964 L944.7717647058823 217.49348483379964L939.2717647058823 211.99348483379964 Z"><title>Apple silicon: mpw2plyp, polarized, Float32, order 0: 4.70×</title></path>
+<path class="m2" d="M944.7717647058823 215.77110554390217L950.2717647058823 221.27110554390217 L944.7717647058823 226.77110554390217L939.2717647058823 221.27110554390217 Z"><title>Apple silicon: mpw2plyp, polarized, Float32, order 1: 3.81×</title></path>
+<path class="m2" d="M944.7717647058823 148.9448893663546L950.2717647058823 154.4448893663546 L944.7717647058823 159.9448893663546L939.2717647058823 154.4448893663546 Z"><title>Apple silicon: mpw2plyp, polarized, Float32, order 2: 17.4×</title></path>
+<line class="med" x1="936.7717647058823" x2="952.7717647058823" y1="216.10639844139152" y2="216.10639844139152"><title>Apple silicon: mpw2plyp, median of the 12 cells 4.28×</title></line>
+<circle class="m1" cx="62" cy="364" r="4.5"/><text x="72" y="368">x86: AMD Ryzen AI 7 350, Linux, PureXC b994f69</text>
+<path class="m2" d="M386 358.5L391.5 364 L386 369.5L380.5 364 Z"/><text x="396" y="368">Apple silicon: Apple M6, Darwin, PureXC b994f69</text>
+<line class="med" x1="762" x2="778" y1="364" y2="364"/><text x="784" y="368">median of the 12 cells</text>
+</svg>
