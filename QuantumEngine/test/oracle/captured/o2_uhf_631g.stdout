@@ -38,17 +38,17 @@ System:
 
 Running SCF Single Point...
 UHF starting: N_alpha = 9, N_beta = 7
-UHF iter   1  E =  -169.842347293498  ΔE = 1.698e2
-UHF iter   2  E =  -176.325331577142  ΔE = 6.483e0
-UHF iter   3  E =  -177.464598345994  ΔE = 1.139e0
-UHF iter   4  E =  -177.570681825904  ΔE = 1.061e-1
-UHF iter   5  E =  -177.580883227726  ΔE = 1.020e-2
-UHF iter   6  E =  -177.581409593111  ΔE = 5.264e-4
-UHF iter   7  E =  -177.581426295872  ΔE = 1.670e-5
-UHF iter   8  E =  -177.581431569579  ΔE = 5.274e-6
-UHF iter   9  E =  -177.581432262687  ΔE = 6.931e-7
-UHF iter  10  E =  -177.581432386754  ΔE = 1.241e-7
-UHF iter  11  E =  -177.581432385858  ΔE = 8.963e-10
+UHF iter   1  E =  -169.842347296028  ΔE = 1.698e2
+UHF iter   2  E =  -176.325331578849  ΔE = 6.483e0
+UHF iter   3  E =  -177.464598347227  ΔE = 1.139e0
+UHF iter   4  E =  -177.570681827123  ΔE = 1.061e-1
+UHF iter   5  E =  -177.580883228945  ΔE = 1.020e-2
+UHF iter   6  E =  -177.581409594330  ΔE = 5.264e-4
+UHF iter   7  E =  -177.581426297091  ΔE = 1.670e-5
+UHF iter   8  E =  -177.581431570798  ΔE = 5.274e-6
+UHF iter   9  E =  -177.581432263907  ΔE = 6.931e-7
+UHF iter  10  E =  -177.581432387974  ΔE = 1.241e-7
+UHF iter  11  E =  -177.581432387077  ΔE = 8.965e-10
 UHF converged in 11 iterations
 ╚════════════════════════════════════════╝
 
@@ -57,7 +57,7 @@ UHF converged in 11 iterations
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:     -149.545553662520 Hartree
+  Total Energy:     -149.545553663739 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)

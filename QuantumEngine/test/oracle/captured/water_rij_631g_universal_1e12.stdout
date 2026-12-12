@@ -40,20 +40,20 @@ System:
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.781308581371  ΔE =  0.000e0
-SCF iter   2  E = -73.625575769789  ΔE =  1.156e0
-SCF iter   3  E = -74.907280583171  ΔE =  1.282e0
-SCF iter   4  E = -75.508927938637  ΔE = 6.016e-1
-SCF iter   5  E = -75.983806524048  ΔE = 4.749e-1
-SCF iter   6  E = -75.983980556793  ΔE = 1.740e-4
-SCF iter   7  E = -75.983997363009  ΔE = 1.681e-5
-SCF iter   8  E = -75.983997604871  ΔE = 2.419e-7
-SCF iter   9  E = -75.983997655085  ΔE = 5.021e-8
-SCF iter  10  E = -75.983997656689  ΔE = 1.605e-9
-SCF iter  11  E = -75.983997656879  ΔE = 1.901e-10
-SCF iter  12  E = -75.983997656895  ΔE = 1.548e-11
-SCF iter  13  E = -75.983997656895  ΔE = 4.974e-13
-SCF converged in 13 iterations  E = -85.173531419535
+SCF iter   1  E = -74.781308605837  ΔE =  0.000e0
+SCF iter   2  E = -73.625575769621  ΔE =  1.156e0
+SCF iter   3  E = -74.907280572026  ΔE =  1.282e0
+SCF iter   4  E = -75.508927904663  ΔE = 6.016e-1
+SCF iter   5  E = -75.983806470759  ΔE = 4.749e-1
+SCF iter   6  E = -75.983980504588  ΔE = 1.740e-4
+SCF iter   7  E = -75.983997310846  ΔE = 1.681e-5
+SCF iter   8  E = -75.983997552708  ΔE = 2.419e-7
+SCF iter   9  E = -75.983997602922  ΔE = 5.021e-8
+SCF iter  10  E = -75.983997604527  ΔE = 1.605e-9
+SCF iter  11  E = -75.983997604717  ΔE = 1.900e-10
+SCF iter  12  E = -75.983997604732  ΔE = 1.539e-11
+SCF iter  13  E = -75.983997604733  ΔE = 7.674e-13
+SCF converged in 13 iterations  E = -75.983997604733
 ╚════════════════════════════════════════╝
 
 
@@ -61,7 +61,7 @@ SCF converged in 13 iterations  E = -85.173531419535
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -75.983997656895 Hartree
+  Total Energy:      -75.983997604733 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
@@ -119,8 +119,8 @@ DIPOLE MOMENT
 
   X:     0.000000 au
   Y:     0.000000 au
-  Z:    -1.035090 au
-  Total:     1.035090 au    (2.6309 Debye)
+  Z:    -1.035091 au
+  Total:     1.035091 au    (2.6309 Debye)
 
 Calculation completed successfully.
 

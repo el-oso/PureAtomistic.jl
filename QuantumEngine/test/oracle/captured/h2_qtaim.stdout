@@ -8,7 +8,7 @@ No checkpoint found. Computing ground state SCF wavefunction...
 Starting SCF Cycle...
 SCF iter   1  E =  -1.116714325176  ΔE =  0.000e0
 SCF iter   2  E =  -1.116714325176  ΔE =  0.000e0
-SCF converged in 2 iterations  E = -1.831000039461
+SCF converged in 2 iterations  E = -1.116714325176
 
 ================================================================================
               QUANTUM ENGINE - AIMEXT (CRITICAL POINT ANALYSIS)
@@ -29,11 +29,11 @@ Target: h2_qtaim | Atoms: 2 | Resolution: 0.150 bohr
 ║ ─────────────────────────────────────────────────────────────────────────────────────────────
 ║  Atom   N_elec    Bader Charge  |Dipole| (D)   E_atom (Ha)   LI(A)   V_0.001 (bohr³)  V_tot (bohr³)
 ║ ─────────────────────────────────────────────────────────────────────────────────────────────
-║  1 H      0.8603       0.1397         0.367        -0.49136    0.370         37.57         178.94
-║  2 H      1.1394      -0.1394         0.129        -0.55221    0.649         73.66         449.38
+║  1 H      0.8603       0.1397         0.367        -0.50985    0.370         37.57         178.94
+║  2 H      1.1394      -0.1394         0.129        -0.69081    0.649         73.66         449.38
 ║ ─────────────────────────────────────────────────────────────────────────────────────────────
 ║  Total N_elec integrated :    1.99973  |  Net Molecular Charge:   0.0003
-║  Total Atomic Energy (Ha):   -1.04357
+║  Total Atomic Energy (Ha):   -1.20066
 ║
 ║ 2. DELOCALIZATION INDEX MATRIX δ(A, B) [Bond Sharing]
 ║ ──────────────────────────────────────────────────────────
@@ -49,6 +49,6 @@ Target: h2_qtaim | Atoms: 2 | Resolution: 0.150 bohr
 ║ NACP ( 0.00, 0.00, 0.33)   0.3613  -6.2093   -1.052  -2.8886     167.91     1.22   Shared (Covalent / Polar-Covalent)
 ║ BCP  ( 0.00, 0.00, 0.00)   0.2559  -0.8408    3.347  -1.4312     163.89     1.01   Shared (Covalent / Polar-Covalent)
 ║ ─────────────────────────────────────────────────────────────────────────────────────────────
-║ Poincaré-Hopf Euler Rule: N_NACP(4) - N_BCP(1) + N_RCP(0) - N_CCP(0) = 3 [⚠ Incomplete Set]
+║ Poincaré-Hopf Euler Rule: N_NACP(2) - N_BCP(1) + N_RCP(0) - N_CCP(0) = 1 [✓ Satisfied]
 ╚══════════════════════════════════════════════════════════╝
 ✓ Wrote AIMExt report: h2_qtaim.ext

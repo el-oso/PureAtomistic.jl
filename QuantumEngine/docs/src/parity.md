@@ -27,7 +27,7 @@ gives.
 | an explicit `uhf` method on a singlet (`scf_from_input`) | the unrestricted reference runs; the closed-shell energy equals the restricted one within 1e-8 Ha | the oracle runs RHF on a singlet whatever the method word | QuantumEngine takes the reference from the input's method (`restricted`, `unrestricted` or the automatic one by multiplicity); the oracle chooses by multiplicity alone (`parser.rs:1127`) |
 | a uniform electric field (`field`, `electric_field`) | the field enters F only: `F += Σ_k f_k D_k` with `D_k` the dipole matrices about the origin, the one-electron energy stays field-free, and `field = Σ_k f_k tr(P D_k)` is its own energy term; the core and GWH guesses and the iteration-0 mix `½F + ½H` do not see it | the oracle adds `Σ_k f_k D_k` to the core Hamiltonian before the cycle (`scf/scf_cycle.rs:339-346`), so its guesses and the iteration-0 mix see the field | converged energies agree: water/6-31G at 0.01 au along z, `energy_tol = 1e-10`, oracle-Boys run minus capture -7.2e-13 Ha (item "field: oracle parity in oracle-Boys mode"); only the iteration path differs |
 | a uniform electric field under an unrestricted reference or density fitting | `WithField` applies the field to both spins and to every J/K path | the oracle reads `electric_field` in `scf/scf_cycle.rs` only (parsed at `input/parser.rs:194-200`, `:772-777`), the restricted cycle, so its unrestricted cycle (`scf/uhf.rs`) does not apply it; not confirmed by running the oracle | beyond the oracle; closed-shell water with the field, unrestricted minus restricted -4.3e-14 Ha (item "field: unrestricted") |
-| a Hubbard U (`hubbard`) under a restricted reference | the total energy is Dudarev's: `E_U = Σ_A U_A (tr n_A − tr n_A²)` in the `hubbard` term, with `n_A = ½ (S^{1/2} P S^{1/2})_AA` on the d and f components of atom A | the printed energy is `½ tr(P (H + F)) + E_U` with the +U potential `V` inside `F` (`scf/scf_cycle.rs:465`, `:710-714`), so it exceeds the Dudarev energy of the same density by `½ tr(P V) = Σ_A U_A (½ tr n_A − tr n_A²)`; the Fock matrix is the derivative of the Dudarev energy, so the converged density is the same | an oracle defect (docs/src/scf.md, "Hubbard +U"); water RHF/6-31G* with `O 4.0`, oracle-Boys run plus `½ tr(P V)` minus capture -3.5e-11 Ha, with `½ tr(P V)` = 0.0103632 Ha (item "hubbard: restricted oracle energy") |
+| a Hubbard U (`hubbard`) under a restricted reference | the total energy is Dudarev's: `E_U = Σ_A U_A (tr n_A − tr n_A²)` in the `hubbard` term, with `n_A = ½ (S^{1/2} P S^{1/2})_AA` on the d and f components of atom A | the printed energy is `½ tr(P (H + F)) + E_U` with the +U potential `V` inside `F` (`scf/scf_cycle.rs:465`, `:710-714`), so it exceeds the Dudarev energy of the same density by `½ tr(P V) = Σ_A U_A (½ tr n_A − tr n_A²)`; the Fock matrix is the derivative of the Dudarev energy, so the converged density is the same | an oracle defect at be9ed6b (docs/src/scf.md, "Hubbard +U"), fixed at 8871d5f1 ("Known oracle defects" below); water RHF/6-31G* with `O 4.0`, oracle-Boys run plus `½ tr(P V)` minus capture -3.5e-11 Ha, with `½ tr(P V)` = 0.0103632 Ha (item "hubbard: restricted oracle energy") |
 | a Hubbard U on a nearly linearly dependent basis | `S^{1/2}` is the run's Löwdin `Shalf`: an overlap eigenvalue below the orthogonalizer's threshold throws a `NumericalError`, or is raised to the threshold and logged under `lenient` | `S^{1/2}` with eigenvalues in `[−1e-12, 1e-12)` raised to 1e-12 and a panic below −1e-12, on every Fock build (`scf/hubbard.rs:15`, `math/linalg.rs:192-215`) | the orthogonalizer rules of `docs/src/scf.md`; the two `S^{1/2}` agree to rounding for a well-conditioned basis |
 
 ## The parity harness
@@ -70,26 +70,26 @@ and stores their echoed settings. A capture at a commit other than the stored on
 case and `--fixtures`, so the file never mixes two oracle commits. The captured files are
 committed.
 
-The stored outputs are those of the oracle at commit be9ed6baac193ca15f1fc5faeafd7db4eb44d984
+The stored outputs are those of the oracle at commit 8871d5f15a937a6a950df38dfbbd979ca714d9a9
 (`meta.oracle_commit`, on the upstream `main` branch), built from a clean checkout of that
 commit on Linux x86-64 with `cargo build --release` and rustc 1.97.1, without extra `rustflags`
-(not the oracle's `bench-native` alias, which adds `-C target-cpu=native`), and linked against
-Libxc 7.1.2 (shared library version 15). At this commit the oracle's default Cargo features are
-empty, so the build has no GUI.
+(not the oracle's `bench-native` alias, which adds `-C target-cpu=native`). At this commit the
+oracle computes exchange-correlation with the Rust crate `rustxc` 0.1.2 from crates.io and links
+no Libxc, and its default Cargo features are empty, so the build has no GUI. The captures were
+taken with `RAYON_NUM_THREADS=4`.
 
-Two references are those of this Linux x86-64 build and differ beyond their tolerance from a
-macOS arm64 build of the earlier oracle commit 4a78a1d: `water_mp2` `mp2_correlation`
-−0.035258403 (−0.035258239 there) and the `water_optfreq` frequencies 2068.6483, 3713.946 and
-3946.1935 cm⁻¹ (2061.916, 3711.841 and 3946.0942 there). Both the commit and the platform
-contribute: 4a78a1d built the same way on Linux x86-64 gives −0.0352584149 and a lowest frequency
-of 2057.9152 cm⁻¹, so the commit moves `mp2_correlation` by 1.2e-8 and the lowest frequency by
-10.7 cm⁻¹, and the platform moves them by 1.8e-7 and 4.0 cm⁻¹ at 4a78a1d. Both exceed the
-tolerances (1e-9 and 1 cm⁻¹), so the live items for these two cases may fail against an oracle
-built on another platform.
+The `water_mp2` `mp2_correlation` −0.035258403 is that of a Linux x86-64 build, and differs beyond
+its tolerance from a macOS arm64 build of the earlier oracle commit 4a78a1d (−0.035258239 there).
+Both the commit and the platform contribute: 4a78a1d built the same way on Linux x86-64 gives
+−0.0352584149, so the commit moves it by 1.2e-8 and the platform by 1.8e-7 at 4a78a1d. Both
+exceed the 1e-9 tolerance, so the live item for this case may fail against an oracle built on
+another platform. The `water_optfreq` frequencies showed the same platform dependence (4.0 cm⁻¹
+on the lowest frequency at 4a78a1d, against a 1 cm⁻¹ tolerance); it has not been measured at
+8871d5f1.
 
 The case `o2_uhf_631g` sets `scf_convergence 1e-8`, the convergence of the oracle's reference
-value −149.545553662520; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
-stops at −149.545553539350, 1.2e-7 Ha away and beyond the `uhf.energy` tolerance.
+value −149.545553663739; with the `1e-6` of its source file `examples/o2_triplet.inp` the oracle
+stops at −149.545553540569, 1.2e-7 Ha away and beyond the `uhf.energy` tolerance.
 
 The live items (tag `:oracle`) run only when `QUANTUM_ENGINE_ORACLE` names the binary. They re-run
 every case and check that each compared quantity is still within its tolerance of
@@ -115,11 +115,13 @@ for a quantity in the case's `defects` table (see below).
 
 - For MP2 and CCSD runs the `Total Energy:` line is the SCF energy. The correlation energies are
   printed with `println!` by the post-SCF modules, so they appear only in the standard output, not
-  in the log: `Total MP2 Correlation:` (`scf/mp2.rs:63`) and `FINAL CCSD CORRELATION:`
-  (`scf/ccsd.rs:309`).
-- The `SCF converged … E =` line excludes the nuclear repulsion (`scf/scf_cycle.rs:586`); the
-  harness reads the total energy only from the `Total Energy:` line, and the nuclear repulsion of
-  a closed-shell run as the difference of the two.
+  in the log: `Total MP2 Correlation:` (`correlation/mp2.rs:69`) and `FINAL CCSD CORRELATION:`
+  (`correlation/ccsd.rs:499`).
+- The `SCF converged … E =` line includes the nuclear repulsion (`scf/scf_cycle.rs:600-601`), so
+  it equals the `Total Energy:` line. The harness reads the total energy only from the `Total
+  Energy:` line. Its `nuclear_repulsion_from` extractor takes the difference of the two lines,
+  which was the nuclear repulsion while the `SCF converged` line excluded it (up to be9ed6b) and is
+  0 in the captures at 8871d5f1.
 - The restricted `SCF iter` lines include the nuclear repulsion (`scf/scf_cycle.rs:495-498`); the
   unrestricted `UHF iter` lines do not (`scf/uhf.rs:252`). An unrestricted run prints no `SCF
   converged … E =` line.
@@ -137,6 +139,37 @@ for a quantity in the case's `defects` table (see below).
   `h2_qtaim.ext`. The input's `run qtaim` line has no effect on `aimext`.
 
 ### Known oracle defects
+
+The defects in the table below are those of be9ed6b, the oracle commit the parity items were
+written against; the oracle-Boys parity items still reproduce that commit's Boys algorithm.
+The captures at 8871d5f1 no longer show these defects:
+
+- Boys function: `integrals/boys.rs` starts the downward recurrence at order
+  `max(n + ⌈2t⌉ + 35, 40)` for t ≤ 25 and recurs upward from `F_0` above it (`boys.rs:8`,
+  `:48-59`). The water RHF captures equal the Fermi.jl values: 6-31G −75.983974465724
+  (−75.983974465725 at `1e-12`), STO-3G −74.963023162867. The other captures move by the same
+  cause: water RI-J +6.68e-9 (def2-SVP-JKFIT) and +5.216e-8 Ha (def2-universal-jkfit), water with
+  the field +6.65e-9, benzene −3.07e-7, O2 UHF −1.22e-9, O2 UHF +U −1.39e-9, the 6-31G* fallback
+  self-check −8.8e-9 Ha.
+- RI-K: `scf/scf_cycle.rs:689-709` scales `build_k_ri_mode` by 2. `water_rijk_631g_universal_*`
+  is −75.983958980264 Ha (−71.572641242797 at be9ed6b), 1.55e-5 Ha above the exact RHF energy.
+- QTAIM: `h2_qtaim` reports `n_nacp` = 2 and a satisfied Poincaré–Hopf line; `bcp1.r_b` is 1.4
+  (0.76 at be9ed6b).
+- Restricted Hubbard +U: `scf/scf_cycle.rs:477-479` subtracts `½ tr(P V)`, so the restricted
+  energy is the Dudarev energy. `water_rhf_631gs_hubbard_1e10` is −75.978873882782 Ha
+  (−75.968510663143 at be9ed6b, a change of −0.0103632 Ha = −½ tr(P V)).
+
+`capture.jl` still writes the Boys entries of its `KNOWN_DEFECTS` into the `defects` tables of
+the water RHF cases, and the RI-K and `n_nacp` entries are kept from the earlier capture, so those
+tables describe be9ed6b, not the stored values.
+
+At 8871d5f1 these captures also changed for reasons not studied here: `water_pbe_631g` total
+energy −76.298104171112 Ha (+1.166e-3 from be9ed6b; the exchange-correlation backend changed from
+Libxc to `rustxc`, and `dft/lebedev.rs`, `dft/vxc.rs` and the grid AO values of `basis/shell.rs`
+changed); `water_optfreq` (PBE0 is now the single functional ID 406, `scf/scf_cycle.rs:223`)
+optimized energy −75.2542820402 Ha (−6.59e-4) and frequencies 2038.4949, 3718.514, 3947.9974 cm⁻¹
+(−30.15, +4.57, +1.80); `water_ccsd` `ccsd_correlation` −0.1396483927 (−0.1227819979; the CCSD
+module was rewritten, `correlation/ccsd.rs`).
 
 A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
 table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the

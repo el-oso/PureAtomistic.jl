@@ -40,16 +40,16 @@ System:
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.781297884570  ΔE =  0.000e0
-SCF iter   2  E = -73.625562851096  ΔE =  1.156e0
-SCF iter   3  E = -74.907264176244  ΔE =  1.282e0
-SCF iter   4  E = -75.508908333109  ΔE = 6.016e-1
-SCF iter   5  E = -75.983783404387  ΔE = 4.749e-1
-SCF iter   6  E = -75.983957378474  ΔE = 1.740e-4
-SCF iter   7  E = -75.983974178439  ΔE = 1.680e-5
-SCF iter   8  E = -75.983974420299  ΔE = 2.419e-7
-SCF iter   9  E = -75.983974470511  ΔE = 5.021e-8
-SCF converged in 9 iterations  E = -85.173508233151
+SCF iter   1  E = -74.781297878037  ΔE =  0.000e0
+SCF iter   2  E = -73.625562845118  ΔE =  1.156e0
+SCF iter   3  E = -74.907264170431  ΔE =  1.282e0
+SCF iter   4  E = -75.508908326914  ΔE = 6.016e-1
+SCF iter   5  E = -75.983783397784  ΔE = 4.749e-1
+SCF iter   6  E = -75.983957371875  ΔE = 1.740e-4
+SCF iter   7  E = -75.983974171841  ΔE = 1.680e-5
+SCF iter   8  E = -75.983974413701  ΔE = 2.419e-7
+SCF iter   9  E = -75.983974463913  ΔE = 5.021e-8
+SCF converged in 9 iterations  E = -75.983974463913
 
 Starting Post-SCF Correlation...
 Starting RI-CCSD Calculation...
@@ -61,23 +61,27 @@ Starting RI-CCSD Calculation...
   MP2 Correlation Energy: -0.1280754001
   Iterating CCSD equations...
     Iter  1 | E corr =      -0.1280754001 | dE = 0.00e0
-    Iter  2 | E corr =      -0.1081439323 | dE = 1.99e-2
-    Iter  3 | E corr =      -0.1287308260 | dE = 2.06e-2
-    Iter  4 | E corr =      -0.1225485073 | dE = 6.18e-3
-    Iter  5 | E corr =      -0.1226639075 | dE = 1.15e-4
-    Iter  6 | E corr =      -0.1227396797 | dE = 7.58e-5
-    Iter  7 | E corr =      -0.1227809232 | dE = 4.12e-5
-    Iter  8 | E corr =      -0.1227820323 | dE = 1.11e-6
-    Iter  9 | E corr =      -0.1227819979 | dE = 3.44e-8
+    Iter  2 | E corr =      -0.1196928797 | dE = 8.38e-3
+    Iter  3 | E corr =      -0.1273410721 | dE = 7.65e-3
+    Iter  4 | E corr =      -0.1395341705 | dE = 1.22e-2
+    Iter  5 | E corr =      -0.1394555654 | dE = 7.86e-5
+    Iter  6 | E corr =      -0.1396385837 | dE = 1.83e-4
+    Iter  7 | E corr =      -0.1396673481 | dE = 2.88e-5
+    Iter  8 | E corr =      -0.1396512185 | dE = 1.61e-5
+    Iter  9 | E corr =      -0.1396482378 | dE = 2.98e-6
+    Iter 10 | E corr =      -0.1396498432 | dE = 1.61e-6
+    Iter 11 | E corr =      -0.1396476501 | dE = 2.19e-6
+    Iter 12 | E corr =      -0.1396484545 | dE = 8.04e-7
+    Iter 13 | E corr =      -0.1396483927 | dE = 6.18e-8
   CCSD Converged!
   Executing High-Accuracy (T) Correction (O(N^7) scale)...
-  FINAL CCSD CORRELATION:       -0.1227819979 Hartree
-  FINAL (T) CORRECTION:          0.0000220183 Hartree
-  TOTAL CCSD(T) ENERGY:        -76.1067344502 Hartree
-  CCSD Correlation:           -0.1227819979 Hartree
-  Total CCSD Energy:         -76.1067564684 Hartree
-  (T) Correction:              0.0000220183 Hartree
-  Total CCSD(T) Energy:      -76.1067344502 Hartree
+  FINAL CCSD CORRELATION:       -0.1396483927 Hartree
+  FINAL (T) CORRECTION:         -0.0010357715 Hartree
+  TOTAL CCSD(T) ENERGY:        -76.1246586281 Hartree
+  CCSD Correlation:           -0.1396483927 Hartree
+  Total CCSD Energy:         -76.1236228566 Hartree
+  (T) Correction:             -0.0010357715 Hartree
+  Total CCSD(T) Energy:      -76.1246586281 Hartree
 ╚════════════════════════════════════════╝
 
 
@@ -85,7 +89,7 @@ Starting RI-CCSD Calculation...
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -75.983974470511 Hartree
+  Total Energy:      -75.983974463913 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
@@ -141,7 +145,7 @@ BLOECHL LOCALIZED CHARGES
 DIPOLE MOMENT
 -------------
 
-  X:     0.000000 au
+  X:    -0.000000 au
   Y:    -0.000000 au
   Z:    -1.035109 au
   Total:     1.035109 au    (2.6310 Debye)

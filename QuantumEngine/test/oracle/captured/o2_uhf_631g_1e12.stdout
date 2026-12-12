@@ -38,27 +38,27 @@ System:
 
 Running SCF Single Point...
 UHF starting: N_alpha = 9, N_beta = 7
-UHF iter   1  E =  -169.842347293498  ΔE = 1.698e2
-UHF iter   2  E =  -176.325331577142  ΔE = 6.483e0
-UHF iter   3  E =  -177.464598345994  ΔE = 1.139e0
-UHF iter   4  E =  -177.570681825904  ΔE = 1.061e-1
-UHF iter   5  E =  -177.580883227726  ΔE = 1.020e-2
-UHF iter   6  E =  -177.581409593111  ΔE = 5.264e-4
-UHF iter   7  E =  -177.581426295872  ΔE = 1.670e-5
-UHF iter   8  E =  -177.581431569579  ΔE = 5.274e-6
-UHF iter   9  E =  -177.581432262687  ΔE = 6.931e-7
-UHF iter  10  E =  -177.581432386754  ΔE = 1.241e-7
-UHF iter  11  E =  -177.581432385858  ΔE = 8.963e-10
-UHF iter  12  E =  -177.581432406713  ΔE = 2.085e-8
-UHF iter  13  E =  -177.581432407648  ΔE = 9.353e-10
-UHF iter  14  E =  -177.581432407681  ΔE = 3.280e-11
-UHF iter  15  E =  -177.581432407678  ΔE = 2.188e-12
-UHF iter  16  E =  -177.581432410602  ΔE = 2.924e-9
-UHF iter  17  E =  -177.581432410662  ΔE = 5.980e-11
-UHF iter  18  E =  -177.581432410670  ΔE = 7.560e-12
-UHF iter  19  E =  -177.581432411125  ΔE = 4.549e-10
-UHF iter  20  E =  -177.581432411133  ΔE = 8.299e-12
-UHF iter  21  E =  -177.581432411132  ΔE = 5.400e-13
+UHF iter   1  E =  -169.842347296028  ΔE = 1.698e2
+UHF iter   2  E =  -176.325331578849  ΔE = 6.483e0
+UHF iter   3  E =  -177.464598347227  ΔE = 1.139e0
+UHF iter   4  E =  -177.570681827123  ΔE = 1.061e-1
+UHF iter   5  E =  -177.580883228945  ΔE = 1.020e-2
+UHF iter   6  E =  -177.581409594330  ΔE = 5.264e-4
+UHF iter   7  E =  -177.581426297091  ΔE = 1.670e-5
+UHF iter   8  E =  -177.581431570798  ΔE = 5.274e-6
+UHF iter   9  E =  -177.581432263907  ΔE = 6.931e-7
+UHF iter  10  E =  -177.581432387974  ΔE = 1.241e-7
+UHF iter  11  E =  -177.581432387077  ΔE = 8.965e-10
+UHF iter  12  E =  -177.581432407932  ΔE = 2.085e-8
+UHF iter  13  E =  -177.581432408867  ΔE = 9.355e-10
+UHF iter  14  E =  -177.581432408900  ΔE = 3.280e-11
+UHF iter  15  E =  -177.581432408898  ΔE = 2.103e-12
+UHF iter  16  E =  -177.581432411822  ΔE = 2.924e-9
+UHF iter  17  E =  -177.581432411882  ΔE = 6.008e-11
+UHF iter  18  E =  -177.581432411889  ΔE = 7.446e-12
+UHF iter  19  E =  -177.581432412344  ΔE = 4.549e-10
+UHF iter  20  E =  -177.581432412352  ΔE = 8.129e-12
+UHF iter  21  E =  -177.581432412352  ΔE = 4.263e-13
 UHF converged in 21 iterations
 ╚════════════════════════════════════════╝
 
@@ -67,7 +67,7 @@ UHF converged in 21 iterations
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:     -149.545553687795 Hartree
+  Total Energy:     -149.545553689014 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
@@ -136,7 +136,7 @@ DIPOLE MOMENT
 
   X:    -7.989762 au
   Y:    -0.000000 au
-  Z:    -0.000000 au
+  Z:     0.000000 au
   Total:     7.989762 au    (20.3079 Debye)
 
 Calculation completed successfully.

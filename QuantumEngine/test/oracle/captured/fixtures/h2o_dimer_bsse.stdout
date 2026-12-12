@@ -43,79 +43,79 @@ Initial Geometry (Bohr)
 Step 1: Calculating Dimer Energy (E_AB^{AB})
 
 Starting SCF Cycle...
-SCF iter   1  E = -149.345416585720  ΔE =  0.000e0
-SCF iter   2  E = -148.467568647281  ΔE = 8.778e-1
-SCF iter   3  E = -148.957480234115  ΔE = 4.899e-1
-SCF iter   4  E = -149.413369854282  ΔE = 4.559e-1
-SCF iter   5  E = -149.901227277261  ΔE = 4.879e-1
-SCF iter   6  E = -149.921983801653  ΔE = 2.076e-2
-SCF iter   7  E = -149.922404985926  ΔE = 4.212e-4
-SCF iter   8  E = -149.922431178606  ΔE = 2.619e-5
-SCF iter   9  E = -149.922432086976  ΔE = 9.084e-7
-SCF converged in 9 iterations  E = -186.222008418106
+SCF iter   1  E = -149.345416650760  ΔE =  0.000e0
+SCF iter   2  E = -148.467568716636  ΔE = 8.778e-1
+SCF iter   3  E = -148.957480307572  ΔE = 4.899e-1
+SCF iter   4  E = -149.413369927626  ΔE = 4.559e-1
+SCF iter   5  E = -149.901227350029  ΔE = 4.879e-1
+SCF iter   6  E = -149.921983874171  ΔE = 2.076e-2
+SCF iter   7  E = -149.922405058420  ΔE = 4.212e-4
+SCF iter   8  E = -149.922431251098  ΔE = 2.619e-5
+SCF iter   9  E = -149.922432159468  ΔE = 9.084e-7
+SCF converged in 9 iterations  E = -149.922432159468
 
 Fragment 1: Indices [0, 1, 2]
   -> Calculating Fragment 1 in full basis (E_1^{AB})
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664714400537  ΔE =  0.000e0
-SCF iter   2  E = -74.242231940047  ΔE = 4.225e-1
-SCF iter   3  E = -74.488239273206  ΔE = 2.460e-1
-SCF iter   4  E = -74.712494176032  ΔE = 2.243e-1
-SCF iter   5  E = -74.952713116983  ΔE = 2.402e-1
-SCF iter   6  E = -74.963000656485  ΔE = 1.029e-2
-SCF iter   7  E = -74.963198832288  ΔE = 1.982e-4
-SCF iter   8  E = -74.963209253048  ΔE = 1.042e-5
-SCF iter   9  E = -74.963209714336  ΔE = 4.613e-7
-SCF converged in 9 iterations  E = -84.157122874664
+SCF iter   1  E = -74.664714401026  ΔE =  0.000e0
+SCF iter   2  E = -74.242231940448  ΔE = 4.225e-1
+SCF iter   3  E = -74.488239273704  ΔE = 2.460e-1
+SCF iter   4  E = -74.712494176616  ΔE = 2.243e-1
+SCF iter   5  E = -74.952713117651  ΔE = 2.402e-1
+SCF iter   6  E = -74.963000657151  ΔE = 1.029e-2
+SCF iter   7  E = -74.963198832954  ΔE = 1.982e-4
+SCF iter   8  E = -74.963209253714  ΔE = 1.042e-5
+SCF iter   9  E = -74.963209715002  ΔE = 4.613e-7
+SCF converged in 9 iterations  E = -74.963209715002
   -> Calculating Fragment 1 in isolated basis (E_1^{1})
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664956522248  ΔE =  0.000e0
-SCF iter   2  E = -74.242428454442  ΔE = 4.225e-1
-SCF iter   3  E = -74.488220761355  ΔE = 2.458e-1
-SCF iter   4  E = -74.712307952242  ΔE = 2.241e-1
-SCF iter   5  E = -74.952422058555  ΔE = 2.401e-1
-SCF iter   6  E = -74.962738588921  ΔE = 1.032e-2
-SCF iter   7  E = -74.962936049815  ΔE = 1.975e-4
-SCF iter   8  E = -74.962946228386  ΔE = 1.018e-5
-SCF iter   9  E = -74.962946673715  ΔE = 4.453e-7
-SCF converged in 9 iterations  E = -84.156859834043
+SCF iter   1  E = -74.664956522737  ΔE =  0.000e0
+SCF iter   2  E = -74.242428454842  ΔE = 4.225e-1
+SCF iter   3  E = -74.488220761854  ΔE = 2.458e-1
+SCF iter   4  E = -74.712307952825  ΔE = 2.241e-1
+SCF iter   5  E = -74.952422059223  ΔE = 2.401e-1
+SCF iter   6  E = -74.962738589587  ΔE = 1.032e-2
+SCF iter   7  E = -74.962936050480  ΔE = 1.975e-4
+SCF iter   8  E = -74.962946229051  ΔE = 1.018e-5
+SCF iter   9  E = -74.962946674381  ΔE = 4.453e-7
+SCF converged in 9 iterations  E = -74.962946674381
 
 Fragment 2: Indices [3, 4, 5]
   -> Calculating Fragment 2 in full basis (E_2^{AB})
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664714400537  ΔE =  0.000e0
-SCF iter   2  E = -74.242231940047  ΔE = 4.225e-1
-SCF iter   3  E = -74.488239273206  ΔE = 2.460e-1
-SCF iter   4  E = -74.712494176032  ΔE = 2.243e-1
-SCF iter   5  E = -74.952713116983  ΔE = 2.402e-1
-SCF iter   6  E = -74.963000656485  ΔE = 1.029e-2
-SCF iter   7  E = -74.963198832288  ΔE = 1.982e-4
-SCF iter   8  E = -74.963209253048  ΔE = 1.042e-5
-SCF iter   9  E = -74.963209714336  ΔE = 4.613e-7
-SCF converged in 9 iterations  E = -84.157122874664
+SCF iter   1  E = -74.664714401026  ΔE =  0.000e0
+SCF iter   2  E = -74.242231940448  ΔE = 4.225e-1
+SCF iter   3  E = -74.488239273704  ΔE = 2.460e-1
+SCF iter   4  E = -74.712494176616  ΔE = 2.243e-1
+SCF iter   5  E = -74.952713117651  ΔE = 2.402e-1
+SCF iter   6  E = -74.963000657151  ΔE = 1.029e-2
+SCF iter   7  E = -74.963198832954  ΔE = 1.982e-4
+SCF iter   8  E = -74.963209253714  ΔE = 1.042e-5
+SCF iter   9  E = -74.963209715002  ΔE = 4.613e-7
+SCF converged in 9 iterations  E = -74.963209715002
   -> Calculating Fragment 2 in isolated basis (E_2^{2})
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.664956522248  ΔE =  0.000e0
-SCF iter   2  E = -74.242428454442  ΔE = 4.225e-1
-SCF iter   3  E = -74.488220761355  ΔE = 2.458e-1
-SCF iter   4  E = -74.712307952242  ΔE = 2.241e-1
-SCF iter   5  E = -74.952422058555  ΔE = 2.401e-1
-SCF iter   6  E = -74.962738588921  ΔE = 1.032e-2
-SCF iter   7  E = -74.962936049815  ΔE = 1.975e-4
-SCF iter   8  E = -74.962946228386  ΔE = 1.018e-5
-SCF iter   9  E = -74.962946673715  ΔE = 4.453e-7
-SCF converged in 9 iterations  E = -84.156859834043
+SCF iter   1  E = -74.664956522737  ΔE =  0.000e0
+SCF iter   2  E = -74.242428454842  ΔE = 4.225e-1
+SCF iter   3  E = -74.488220761854  ΔE = 2.458e-1
+SCF iter   4  E = -74.712307952825  ΔE = 2.241e-1
+SCF iter   5  E = -74.952422059223  ΔE = 2.401e-1
+SCF iter   6  E = -74.962738589587  ΔE = 1.032e-2
+SCF iter   7  E = -74.962936050480  ΔE = 1.975e-4
+SCF iter   8  E = -74.962946229051  ΔE = 1.018e-5
+SCF iter   9  E = -74.962946674381  ΔE = 4.453e-7
+SCF converged in 9 iterations  E = -74.962946674381
 
 BSSE Summary:
-  Dimer Energy (E_AB):         -149.92243209 Hartree
+  Dimer Energy (E_AB):         -149.92243216 Hartree
   Sum Isolated Fragments:      -149.92589335 Hartree
-  Raw Binding Energy:             0.00346126 Hartree
+  Raw Binding Energy:             0.00346119 Hartree
   Total BSSE Correction:          0.00052608 Hartree (0.33 kcal/mol)
-  Corrected Binding Energy:       0.00398734 Hartree
+  Corrected Binding Energy:       0.00398727 Hartree
 ╚════════════════════════════════════════╝
 
 Calculation completed successfully.

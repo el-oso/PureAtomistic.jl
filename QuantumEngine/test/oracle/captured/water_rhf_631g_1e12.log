@@ -29,20 +29,20 @@ Initial Geometry (Bohr)
 Running SCF Single Point...
 
 Starting SCF Cycle...
-SCF iter   1  E = -74.781297884570  ΔE =  0.000e0
-SCF iter   2  E = -73.625562851096  ΔE =  1.156e0
-SCF iter   3  E = -74.907264176244  ΔE =  1.282e0
-SCF iter   4  E = -75.508908333109  ΔE = 6.016e-1
-SCF iter   5  E = -75.983783404387  ΔE = 4.749e-1
-SCF iter   6  E = -75.983957378474  ΔE = 1.740e-4
-SCF iter   7  E = -75.983974178439  ΔE = 1.680e-5
-SCF iter   8  E = -75.983974420299  ΔE = 2.419e-7
-SCF iter   9  E = -75.983974470511  ΔE = 5.021e-8
-SCF iter  10  E = -75.983974472117  ΔE = 1.605e-9
-SCF iter  11  E = -75.983974472307  ΔE = 1.901e-10
-SCF iter  12  E = -75.983974472322  ΔE = 1.562e-11
-SCF iter  13  E = -75.983974472323  ΔE = 5.969e-13
-SCF converged in 13 iterations  E = -85.173508234963
+SCF iter   1  E = -74.781297878037  ΔE =  0.000e0
+SCF iter   2  E = -73.625562845118  ΔE =  1.156e0
+SCF iter   3  E = -74.907264170431  ΔE =  1.282e0
+SCF iter   4  E = -75.508908326914  ΔE = 6.016e-1
+SCF iter   5  E = -75.983783397784  ΔE = 4.749e-1
+SCF iter   6  E = -75.983957371875  ΔE = 1.740e-4
+SCF iter   7  E = -75.983974171841  ΔE = 1.680e-5
+SCF iter   8  E = -75.983974413701  ΔE = 2.419e-7
+SCF iter   9  E = -75.983974463913  ΔE = 5.021e-8
+SCF iter  10  E = -75.983974465518  ΔE = 1.605e-9
+SCF iter  11  E = -75.983974465709  ΔE = 1.902e-10
+SCF iter  12  E = -75.983974465724  ΔE = 1.549e-11
+SCF iter  13  E = -75.983974465725  ΔE = 5.826e-13
+SCF converged in 13 iterations  E = -75.983974465725
 ╚════════════════════════════════════════╝
 
 
@@ -50,7 +50,7 @@ SCF converged in 13 iterations  E = -85.173508234963
 ║  FINAL RESULTS  ║
 ╚═════════════════╝
 
-  Total Energy:      -75.983974472323 Hartree
+  Total Energy:      -75.983974465725 Hartree
 
 
 Final Coordinates (Bohr/Angstrom)
@@ -106,7 +106,7 @@ BLOECHL LOCALIZED CHARGES
 DIPOLE MOMENT
 -------------
 
-  X:    -0.000000 au
+  X:     0.000000 au
   Y:    -0.000000 au
   Z:    -1.035118 au
   Total:     1.035118 au    (2.6310 Debye)
