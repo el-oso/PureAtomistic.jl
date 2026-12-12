@@ -54,15 +54,15 @@ end
 @inline _powm43(x::Real) = inv(_pow43(x))
 @inline _powm43(x::Taylor) = power_series(x, -convert(typeof(value(x)), 4) / 3, _powm43(value(x)))
 
-# x^(−4/3) and x^(2/3) of `_pbe_x_term`, as `_xpow43`: from `fast_cbrt_twostep` for a series of
-# order 0 or 1, otherwise `_powm43` and `_pow23`.
-@inline _xpowm43(x::Real) = _powm43(x)
+# x^(−4/3) and x^(2/3) of `_pbe_x_term`, as `_xpow43`: from `fast_cbrt_twostep` for a scalar and for
+# a series of order 0 or 1, otherwise `_powm43` and `_pow23`.
+@inline _xpowm43(x::Real) = inv(x * fast_cbrt_twostep(x))
 @inline function _xpowm43(x::Taylor{N, K}) where {N, K}
     K <= 1 || return _powm43(x)
     v = value(x)
     return power_series(x, -convert(typeof(v), 4) / 3, inv(v * fast_cbrt_twostep(v)))
 end
-@inline _xpow23(x::Real) = _pow23(x)
+@inline _xpow23(x::Real) = fast_cbrt_twostep(x)^2
 @inline _xpow23(x::Taylor{N, K}) where {N, K} =
     K <= 1 ? power_series(x, convert(typeof(value(x)), 2) / 3, fast_cbrt_twostep(value(x))^2) : _pow23(x)
 

@@ -33,10 +33,10 @@ _float32_max_order(::Type{<:LDAExchange}) = 10
 @inline _pow43(x::Real) = x * fast_cbrt(x)
 @inline _pow43(x::Taylor) = power_series(x, convert(typeof(value(x)), 4) / 3, _pow43(value(x)))
 
-# x^(4/3) of lda_x and pbe_x: for a series of order 0 or 1, with the value x·∛x from
-# `fast_cbrt_twostep`, measured faster in their point loops (Apple M-series) and within its 4-ulp
-# bound; at higher orders, and for a scalar, `_pow43`.
-@inline _xpow43(x::Real) = _pow43(x)
+# x^(4/3) of lda_x and pbe_x: for a scalar and for a series of order 0 or 1, with the value x·∛x
+# from `fast_cbrt_twostep`, measured faster in their point loops (Apple M-series) and within its
+# 4-ulp bound; at higher orders `_pow43`. The scalar and the series of order 0 or 1 share the value.
+@inline _xpow43(x::Real) = x * fast_cbrt_twostep(x)
 @inline _xpow43(x::Taylor{N, K}) where {N, K} =
     K <= 1 ? power_series(x, convert(typeof(value(x)), 4) / 3, value(x) * fast_cbrt_twostep(value(x))) : _pow43(x)
 
