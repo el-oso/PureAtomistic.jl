@@ -1,7 +1,8 @@
 import Base: sqrt, cbrt, exp, expm1, log, log1p, atan
 
-# s·(a - value(a)): the part of `a` without constant term, scaled by `s`.
-function _scaled_nilpotent(a::Taylor{N, K, M, T, L}, s::T) where {N, K, M, T, L}
+# s·(a - value(a)): the part of `a` without constant term, scaled by `s`. Inlined at every size, like
+# the products with a scalar.
+@inline function _scaled_nilpotent(a::Taylor{N, K, M, T, L}, s::T) where {N, K, M, T, L}
     return Taylor{N, K, M, T, L}(ntuple(i -> i == 1 ? zero(T) : s * a.c[i], Val(L)))
 end
 

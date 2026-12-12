@@ -370,11 +370,14 @@ end
     _mul_operation(Val(max(L, length(b.c)) <= _INLINE_MAX), a, b)
 @inline _mul_operation(::Val{true}, a::Taylor{N, K}, b) where {N, K} = mul_truncated(a, b, Val(false), Val(K))
 _mul_operation(::Val{false}, a::Taylor{N, K}, b) where {N, K} = mul_truncated(a, b, Val(false), Val(K))
-function *(a::Taylor{N, K, M, T, L}, r::Real) where {N, K, M, T, L}
+# The products with a scalar, and `r / a` below, are forced inline at every size: their code
+# grows only linearly with the number of coefficients, and in a long series functional the
+# compiler otherwise leaves them out of line, which keeps a loop over points from vectorizing.
+@inline function *(a::Taylor{N, K, M, T, L}, r::Real) where {N, K, M, T, L}
     s = convert(T, r)
     return Taylor{N, K, M, T, L}(ntuple(i -> a.c[i] * s, Val(L)))
 end
-*(r::Real, a::Taylor) = a * r
+@inline *(r::Real, a::Taylor) = a * r
 
 # Division a/b solves b·c = a degree by degree: c_α = (a_α − Σ_{0<β≤α} b_β c_{α−β}) / b₀, in the
 # order of the stored multi-indices of the union mask (graded by total degree, so each c_{α−β} is
@@ -470,7 +473,7 @@ _inv_operation(::Val{false}, a) = _div(one(a), a)
 @inline _div_operation(::Val{true}, a, b) = _div(a, b)
 _div_operation(::Val{false}, a, b) = _div(a, b)
 /(a::Taylor{N, K, M, T}, r::Real) where {N, K, M, T} = a * inv(convert(T, r))
-/(r::Real, a::Taylor) = r * inv(a)
+@inline /(r::Real, a::Taylor) = r * inv(a)
 
 # Product of `|n|` copies of `a` by repeated squaring; `isodd` and `÷ 2` act on the magnitude, so a
 # negative `n` (including `typemin`) is handled without negating it.

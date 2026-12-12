@@ -171,3 +171,21 @@ end
         @test_noalloc subst(b, u)
     end
 end
+
+# The products with a scalar, the quotient of a scalar by a series and `_scaled_nilpotent` carry the
+# inline hint at every size, below and above `_INLINE_MAX` (L = 10 and L = 165).
+@testitem "products with a scalar are inlined at every size" begin
+    using PureTaylor
+    P = PureTaylor
+    lowered(f, types) = only(code_lowered(f, types))
+    @test P._INLINE_MAX == 21
+    for K in (2, 8)
+        a = variable(Val(3), Val(K), Val(1), 0.5) + variable(Val(3), Val(K), Val(2), 0.25) + variable(Val(3), Val(K), Val(3), 2.0)
+        A = typeof(a)
+        @test length(a.c) == (K == 2 ? 10 : 165)
+        @test lowered(*, (A, Float64)).inlining == 1
+        @test lowered(*, (Float64, A)).inlining == 1
+        @test lowered(/, (Float64, A)).inlining == 1
+        @test lowered(P._scaled_nilpotent, (A, Float64)).inlining == 1
+    end
+end
