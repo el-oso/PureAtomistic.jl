@@ -348,6 +348,12 @@ command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
 tolerance = {total_energy = "uhf.energy"}
+basis_file = "6-31g_star.gbs"
+total_energy = -149.543179390094
+
+[case.o2_uhf_631gs_hubbard_1e10.sha256]
+log = "d703e7aec3b8dce71dba3a32e0f010b02178334a7d1ff6520abf8bbd3635fbd6"
+stdout = "6fd897b5c59b684cb6e011433dd7e889ed90d70234ae29f7f8f546b4b7c1c881"
 
 [case.o2_uhf_631gs_hubbard_1e12]
 input = '''
@@ -373,6 +379,12 @@ command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
 tolerance = {total_energy = "uhf.energy"}
+basis_file = "6-31g_star.gbs"
+total_energy = -149.543179390099
+
+[case.o2_uhf_631gs_hubbard_1e12.sha256]
+log = "d57c2ceaea7062e8ad67c1044310f890d9c0076b3e9faa90ce5226fbc6e579c4"
+stdout = "ef112d01bfc864c652c6bafe1b59477cb8577814035aa4d997c0f6d7fce0de63"
 
 [case.water_ccsd]
 input = '''
@@ -654,6 +666,11 @@ command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
 tolerance = {}
+basis_file = "6-31g_star.gbs"
+
+[case.water_rhf_631gs_hubbard_1e10.sha256]
+log = "3e585aa0da6045689cb3622ca50a1b85129fe8e240bcabb1195e289605965c59"
+stdout = "4295f50b697c5c2cb6561672addcad893223d6f72820262f4aa26efd55126726"
 
 [case.water_rhf_631gs_hubbard_1e12]
 input = '''
@@ -681,6 +698,11 @@ command = "run"
 extract = ["total_energy", "scf_iterations"]
 exports = []
 tolerance = {}
+basis_file = "6-31g_star.gbs"
+
+[case.water_rhf_631gs_hubbard_1e12.sha256]
+log = "a1c637e823aa1c05a3309194a75c1c295613daceaa3b49b737b37614890dbe65"
+stdout = "c054ed7c9a843c804a156fdbd9e8e7b9ef2213e4393153092e74230d9b3a2348"
 
 [case.water_rhf_sto3g_1e10]
 input = '''
