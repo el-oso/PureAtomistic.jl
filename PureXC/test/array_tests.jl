@@ -1738,6 +1738,26 @@ end
     end
 end
 
+# `@marked` adds its name to the loop metadata of the `@simd` loop and to nothing else, and refuses
+# a loop without loop metadata.
+@testitem "marked macro names the loop" begin
+    loopinfos(e) = e isa Expr ? vcat(e.head === :loopinfo ? [e] : Expr[], reduce(vcat, loopinfos.(e.args); init = Expr[])) : Expr[]
+    ex = macroexpand(PureXC, Meta.parse("PureXC.@marked chunk Base.@simd ivdep for i in 1:n; s += i; end"))
+    plain = macroexpand(PureXC, Meta.parse("Base.@simd ivdep for i in 1:n; s += i; end"))
+    infos = loopinfos(ex)
+    @test length(infos) == 1
+    @test infos[1].args == [only(loopinfos(plain)).args..., (Symbol("purexc.chunk"),)]
+    @test_throws "@marked: no loop metadata in the expansion of the loop" macroexpand(PureXC, Meta.parse("PureXC.@marked chunk for i in 1:n; s += i; end"))
+    @eval function marked_sum(n)
+        s = 0
+        PureXC.@marked chunk Base.@simd ivdep for i in 1:n
+            s += i
+        end
+        return s
+    end
+    @test marked_sum(100) == 5050
+end
+
 # The points of the Libxc oracle grid (`test/libxc/grid.jl`) in the type T, polarized with the
 # points near full polarization and, for a functional with an lyp_c term, the sweep of `lyp_sweep`,
 # that `f` accepts at order K, split by whether a functional the point loop tests raises a seed
