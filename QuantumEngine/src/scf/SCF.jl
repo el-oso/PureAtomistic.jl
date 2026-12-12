@@ -14,8 +14,8 @@ starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, wit
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
-`fock!`, `exact_exchange` and `on_iteration!`; the method decorator `WithField`, whose builder is a
-`FieldBuilder`; and the run: the mixing schedule and damping `mix!`,
+`fock!`, `exact_exchange` and `on_iteration!`; the method decorators `WithField`, whose builder is a
+`FieldBuilder`, and `WithHubbard`, whose builder is a `HubbardBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
 unrestricted; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
@@ -32,7 +32,7 @@ using TypeContracts: @contract, Self
 using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
-using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE
+using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute
 using ..Basis: BasisSet, build_basis, ao_range, shell_pairs, ncart, primitive_norm
@@ -66,7 +66,7 @@ export lowdin_orthogonalizer!, roothaan!, occupations!, density!
 export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
-export WithField, FieldBuilder
+export WithField, FieldBuilder, WithHubbard, HubbardBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, population, dipole_moment

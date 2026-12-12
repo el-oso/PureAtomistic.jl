@@ -309,9 +309,13 @@ Löwdin-orthogonalized atomic orbitals, and `n_A` is its block on atom A's corre
   matrix is the derivative of the Dudarev energy, so the converged density is the Dudarev one;
   only the printed restricted energy carries the extra term. This is an oracle defect.
 
-**The port.** `WithHubbard` takes the projection set, the eV conversion, the `|U| < 1e-10` eV skip,
-the spin factors, `E_U` and the Fock terms above unchanged, for both references, and returns `E_U`
-in the `hubbard` energy component. Two departures:
+**The port.** [`WithHubbard`](@ref QuantumEngine.SCF.WithHubbard)`(method, U)` takes `symbol => U` pairs in hartree and
+keeps the projection set, the spin factors, `E_U` and the Fock terms above, for both references,
+returning `E_U` in the `hubbard` energy component; an atom with `U = 0` adds nothing. The input
+conversion applies the eV conversion and the `|U| < 1e-10` eV skip. Its
+[`HubbardBuilder`](@ref QuantumEngine.SCF.HubbardBuilder) forms the correlated block of
+`S^{1/2} P S^{1/2}` and the potential `S^{1/2} V S^{1/2}` from the `K` correlated columns of `S^{1/2}`
+only (`O(n² K)` per spin, not the `O(n³)` products of the whole matrices). Two departures:
 
 - The total energy is the Dudarev energy under both references. The restricted oracle energy
   differs by the term above, and `parity.md` lists it as a defect.
@@ -321,7 +325,11 @@ in the `hubbard` energy component. Two departures:
   For a well-conditioned basis the two `S^{1/2}` agree to rounding.
 
 Parity therefore uses an unrestricted case, whose oracle energy is the Dudarev energy: O2 triplet,
-6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0`.
+6-31G* (a Cartesian d shell on each O), `hubbard` with `O 4.0` (`test/scf_input_tests.jl`,
+`energy_tol = 1e-10`): run minus the `o2_uhf_631gs_hubbard_1e10` capture -1.45e-9 Ha, within the
+UHF tolerance 1e-7 Ha. The restricted defect is checked on water RHF/6-31G* with `O 4.0` in
+oracle-Boys mode: the run plus `½ tr(P V)` minus the `water_rhf_631gs_hubbard_1e10` capture is
+-3.5e-11 Ha, with `½ tr(P V)` = 0.0103632 Ha.
 
 ## The run
 
@@ -723,7 +731,7 @@ An input that asks for what is not built throws `NotImplemented` before anything
 the specification section: a method other than Hartree–Fock (`05-dft`), an effective core potential
 (`14-embedding §ECP`), solvation (`11-solvation`), dispersion (`14-embedding §dispersion`), DMFT
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
-(`16-gpu`), a lattice (`15-planewaves`), a Hubbard U (`04-scf §WithHubbard`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
+(`16-gpu`), a lattice (`15-planewaves`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 
 ## API
 
@@ -776,6 +784,8 @@ QuantumEngine.SCF.HFBuilder
 QuantumEngine.SCF.RIBuilder
 QuantumEngine.SCF.WithField
 QuantumEngine.SCF.FieldBuilder
+QuantumEngine.SCF.WithHubbard
+QuantumEngine.SCF.HubbardBuilder
 QuantumEngine.SCF.fock_builder
 QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange

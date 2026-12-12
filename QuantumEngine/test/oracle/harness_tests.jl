@@ -41,6 +41,8 @@ end
             "water_rijk_631g_universal_1e10", "water_rijk_631g_universal_1e12",
             "water_rhf_631g_field_1e10", "water_rhf_631g_field_1e12",
             "benzene_rhf_631g", "benzene_rhf_631g_1e10",
+            "o2_uhf_631gs_hubbard_1e10", "o2_uhf_631gs_hubbard_1e12",
+            "water_rhf_631gs_hubbard_1e10", "water_rhf_631gs_hubbard_1e12",
         ]
     )
     @testset "$case" for case in names
