@@ -150,10 +150,31 @@ end
     _check_mgga_domain(f, Val(K), ρ, σ, τ)
 
 Throw an `ArgumentError` with the prefix `"xc: "` for inputs outside the domain limits of the
-meta-GGA `f` at order `K`, given inputs that pass the sign, finiteness and σαβ checks. A meta-GGA
-without limits accepts every such input.
+meta-GGA `f` at order `K`, given inputs that pass the sign, finiteness and σαβ checks. The default
+rejects a total density above `_mgga_density_max`; a functional with further limits defines a
+method.
 """
-_check_mgga_domain(::AbstractMGGA, ::Val, ρ, σ, τ) = nothing
+function _check_mgga_domain(f::AbstractMGGA, ::Val{K}, ρ, σ, τ) where {K}
+    R = _domain_type(f, (ρ..., σ..., τ...))
+    n = _total_density(R, ρ)
+    m = _mgga_density_max(f, R, Val(K))
+    n > m && _throw_input(lazy"xc: total density n = $n exceeds $m, the largest a meta-GGA accepts at order $K in $R")
+    return nothing
+end
+
+# The total density in the type R: ρ restricted, ρα + ρβ polarized.
+@inline _total_density(::Type{R}, ρ::Real) where {R} = convert(R, ρ)
+@inline _total_density(::Type{R}, ρ::NTuple{2, Real}) where {R} = convert(R, ρ[1]) + convert(R, ρ[2])
+
+"""
+    _mgga_density_max(f, R, Val(K))
+
+n_max(R, K) of the meta-GGA `f`, the largest total density it accepts at order `K` in the type `R`.
+The default is the GGA family value `_gga_density_max(R, Val(K))`, below which the σ scale
+4(3π²)^(2/3)·n^(8/3) and the τ scale (3/10)(3π²)^(2/3)·n^(5/3) of the seeds are finite; a
+functional whose measured limit is below it defines its own method.
+"""
+_mgga_density_max(::AbstractMGGA, ::Type{R}, k::Val) where {R} = _gga_density_max(R, k)
 
 """
     _gga_density_max(R, Val(K))
@@ -260,7 +281,10 @@ end
 Whether `_check_mgga_domain(f, Val(K), ρ, σ, τ)` returns without throwing, without branches (see
 `_inputs_ok`); it may assume nothing about the signs of the inputs.
 """
-@inline _mgga_domain_ok(::AbstractMGGA, ::Val, ρ, σ, τ) = true
+@inline function _mgga_domain_ok(f::AbstractMGGA, ::Val{K}, ρ, σ, τ) where {K}
+    R = _domain_type(f, (ρ..., σ..., τ...))
+    return !(_total_density(R, ρ) > _mgga_density_max(f, R, Val(K)))
+end
 
 """
     _inputs_excess(f, Val(k), ρ[, σ[, τ]])
@@ -344,16 +368,21 @@ end
 @inline _inputs_key_limit(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}) where {K} =
     (R = _domain_type(f, (ρ..., σ...)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 
-# A meta-GGA with IEEE float inputs: the keys of a GGA, with the limit floatmax(R) for both; the
-# excess decides τ (each τ finite and nonnegative), the bound on a polarized σαβ (`_sigma_ab_sure`)
-# and `_mgga_domain_ok`.
-@inline _inputs_excess(f::AbstractMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat) =
-    _excess(_nonnegative_ok(τ) & _mgga_domain_ok(f, k, ρ, σ, τ))
+# A meta-GGA with IEEE float inputs: the keys of a GGA in the domain type R, the first with the limit
+# n_max of `_mgga_density_max` and the second with floatmax(R); the excess decides each τ converted to
+# R (finite and nonnegative there, as the second key decides σ), the bound on a polarized σαβ
+# (`_sigma_ab_sure`) and `_mgga_domain_ok`.
+@inline function _inputs_excess(f::AbstractMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat)
+    R = _domain_type(f, (ρ, σ, τ))
+    return _excess(_nonnegative_ok(convert(R, τ)) & _mgga_domain_ok(f, k, ρ, σ, τ))
+end
 
 @inline function _inputs_excess(f::AbstractMGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat})
+    R = _domain_type(f, (ρ..., σ..., τ...))
     S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
     aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
-    return _excess(_sigma_ab_sure(aa, ab, bb) & _nonnegative_ok(τ[1]) & _nonnegative_ok(τ[2]) & _mgga_domain_ok(f, k, ρ, σ, τ))
+    τok = _nonnegative_ok(convert(R, τ[1])) & _nonnegative_ok(convert(R, τ[2]))
+    return _excess(_sigma_ab_sure(aa, ab, bb) & τok & _mgga_domain_ok(f, k, ρ, σ, τ))
 end
 
 @inline function _inputs_key(f::AbstractMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat)
@@ -368,10 +397,10 @@ end
     return (max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb)))
 end
 
-@inline _inputs_key_limit(f::AbstractMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat) =
-    (R = _domain_type(f, (ρ, σ, τ)); (_ubits(floatmax(R)), _ubits(floatmax(R))))
-@inline _inputs_key_limit(f::AbstractMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}) =
-    (R = _domain_type(f, (ρ..., σ..., τ...)); (_ubits(floatmax(R)), _ubits(floatmax(R))))
+@inline _inputs_key_limit(f::AbstractMGGA, ::Val{K}, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat) where {K} =
+    (R = _domain_type(f, (ρ, σ, τ)); (_ubits(_mgga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
+@inline _inputs_key_limit(f::AbstractMGGA, ::Val{K}, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}) where {K} =
+    (R = _domain_type(f, (ρ..., σ..., τ...)); (_ubits(_mgga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 
 # Whether |σαβ| ≤ √σαα·√σββ·(1 + 8·eps(S)), the bound of `_inputs_ok`, holds, decided without square
 # roots for finite σαα, σββ ≥ 0 (where it fails, `_inputs_ok` decides): σαβ = 0; or |σαβ| is at most

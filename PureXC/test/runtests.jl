@@ -11,8 +11,9 @@ using Test
 # the items of those names (the mutation runner sets both).
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
-# options and threads and PUREXC_SWEEP=only, which selects only them; this process runs the other
-# items once that process has exited, and the suite fails if either fails. Julia keeps the code it
+# options and threads and PUREXC_SWEEP=only, which selects only them (the items of `SWEEP_ALONE`
+# each run after it in a process of their own, with PUREXC_SWEEP=item); this process runs the other
+# items once those processes have exited, and the suite fails if any fails. Julia keeps the code it
 # compiles until the process exits, and the sweep compiles every functional again at each order
 # from 4 to 10; one process running the whole suite with coverage peaks above 16 GB. Waiting for
 # the sweep process before running any item keeps this process small while that one runs.
@@ -27,8 +28,13 @@ const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
 const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
 const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
+const SWEEP_ITEM = get(ENV, "PUREXC_SWEEP", "") == "item"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
+
+# The :sweep items that run each in a Julia process of their own, by file and name: the meta-GGA
+# seeds at one order each, whose BigFloat evaluations above order 6 compile to gigabytes per order.
+const SWEEP_ALONE = [("mgga_tests.jl", "meta-GGA seeds per entry at order $K") for K in 4:10]
 
 function selected(ti)
     (:exhaustive in ti.tags) == EXHAUSTIVE || return false
@@ -36,12 +42,19 @@ function selected(ti)
     (:checks in ti.tags) && !CHECKS && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false
     isempty(ITEMS) || ti.name in ITEMS || return false
-    return (:sweep in ti.tags) == SWEEP_ONLY
+    SWEEP_ONLY && (basename(ti.filename), ti.name) in SWEEP_ALONE && return false
+    return (:sweep in ti.tags) == (SWEEP_ONLY || SWEEP_ITEM)
 end
 
+# With PUREXC_SWEEP=1: one process (PUREXC_SWEEP=only) for the :sweep items outside SWEEP_ALONE,
+# then one process (PUREXC_SWEEP=item) for each selected item of SWEEP_ALONE, in turn.
 sweep_passed = if SWEEP
     threads = "$(Threads.threadpoolsize(:default)),$(Threads.threadpoolsize(:interactive))"
-    success(run(ignorestatus(addenv(`$(Base.julia_cmd()) --threads=$threads --project=$(Base.active_project()) $(@__FILE__)`, "PUREXC_SWEEP" => "only"))))
+    sweep_cmd(env...) = addenv(`$(Base.julia_cmd()) --threads=$threads --project=$(Base.active_project()) $(@__FILE__)`, env...)
+    alone = [name for (file, name) in SWEEP_ALONE if (isempty(FILES) || file in FILES) && (isempty(ITEMS) || name in ITEMS)]
+    cmds = [sweep_cmd("PUREXC_SWEEP" => "only"); [sweep_cmd("PUREXC_SWEEP" => "item", "PUREXC_TEST_ITEMS" => name) for name in alone]]
+    # `map`, not `all`: every process runs, also after one has failed.
+    all(map(cmd -> success(run(ignorestatus(cmd))), cmds))
 else
     true
 end

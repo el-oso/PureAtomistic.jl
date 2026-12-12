@@ -78,9 +78,33 @@
     bigin(x::Tuple) = map(big, x)
 
     # The derivatives of the BigFloat functional built by `build` from `f`, at `prec` bits, at the
-    # inputs `x` taken exactly.
-    exact_at(build, f, k::Val, x, prec) = setprecision(BigFloat, prec) do
+    # inputs `x` taken exactly. Inside `with_exact_cache` each distinct evaluation runs once and its
+    # outputs are shared by every check that asks for it.
+    function exact_at(build, f, k::Val, x, prec)
+        cache = EXACT_CACHE[]
+        isnothing(cache) && return exact_at_uncached(build, f, k, x, prec)
+        return get!(() -> exact_at_uncached(build, f, k, x, prec), cache, (build, f, k, x, prec))
+    end
+    exact_at_uncached(build, f, k::Val, x, prec) = setprecision(BigFloat, prec) do
         U(build(f), k, map(bigin, x)...)
+    end
+
+    const EXACT_CACHE = Ref{Union{Nothing, Dict{Any, Any}}}(nothing)
+
+    """
+        with_exact_cache(g)
+
+    `g()` with the evaluations of `exact_at` memoized, so that the checks of one point
+    (`entry_errors`, `float32_bound` with `condition_in`, `param_shift` and `widened_shift`) evaluate
+    each exact value once. The cache is dropped when `g` returns.
+    """
+    function with_exact_cache(g)
+        EXACT_CACHE[] = Dict{Any, Any}()
+        try
+            return g()
+        finally
+            EXACT_CACHE[] = nothing
+        end
     end
 
     # The error of one output entry `g` of type T against its exact value `w`.

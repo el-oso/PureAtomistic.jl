@@ -251,6 +251,57 @@ end
     end
 end
 
+# The family's density limit: n_max of `_gga_density_max` at each order, below which the σ and τ
+# seed scales are finite. At n_max the inputs pass, the loop's input test passes and no output is
+# NaN; the next float above it, restricted or as a polarized total, throws and fails the loop's test.
+@testitem "meta-GGA domain limits" setup = [MGGAFixtures] begin
+    using .MGGAFixtures: ToyTau, ToyCoupled
+    flat(x) = x isa Tuple ? x : (x,)
+    passes(f, k, x...) = PureXC._inputs_excess(f, k, x...) <= 0 &&
+        all(map(<=, map(UInt64, PureXC._inputs_key(f, k, x...)), map(UInt64, PureXC._inputs_key_limit(f, k, x...))))
+    for T in (Float32, Float64), K in 0:3, build in (ToyTau, ToyCoupled)
+        f = build(T)
+        n = PureXC._gga_density_max(T, Val(K))
+        z = zero(T)
+        for x in ((n, z, z), ((n / 2, n / 2), (z, z, z), (z, z)), (n, T(1), T(1)))
+            @test PureXC._inputs_ok(f, Val(K), x...)
+            @test isnothing(PureXC._check_inputs(f, Val(K), x...))
+            @test passes(f, Val(K), x...)
+            @test all(isfinite, PureXC._seed_scales(f, Val(K), x...))
+            @test !any(v -> any(isnan, flat(v)), values(xc_derivatives(f, Val(K), x...)))
+        end
+        for x in ((nextfloat(n), z, z), ((n, n), (z, z, z), (z, z)))
+            @test !PureXC._inputs_ok(f, Val(K), x...)
+            @test !passes(f, Val(K), x...)
+            @test_throws "xc: total density" xc_derivatives(f, Val(K), x...)
+        end
+    end
+end
+
+# τ is decided in the domain type R, the promotion of the functional's and the inputs' types, as σ
+# is: a Float32 functional given a Float64 τ beyond floatmax(Float32) is evaluated in Float64, with
+# finite outputs, and only a τ that is not finite in R is rejected.
+@testitem "meta-GGA τ in a wider input type" setup = [MGGAFixtures] begin
+    using .MGGAFixtures: ToyTau
+    f = ToyTau(Float32)
+    passes(f, k, x...) = PureXC._inputs_excess(f, k, x...) <= 0 &&
+        all(map(<=, map(UInt64, PureXC._inputs_key(f, k, x...)), map(UInt64, PureXC._inputs_key_limit(f, k, x...))))
+    for x in ((0.3f0, 0.02f0, 1.0e39), ((0.2f0, 0.1f0), (0.01f0, 0.0f0, 0.005f0), (1.0e39, 0.15)))
+        @test PureXC._domain_type(f, (Iterators.flatten(x)...,)) === Float64
+        @test PureXC._inputs_ok(f, Val(1), x...)
+        @test passes(f, Val(1), x...)
+        r = xc_derivatives(f, Val(1), x...)
+        @test r.e isa Float64
+        @test all(v -> all(isfinite, v isa Tuple ? v : (v,)), values(r))
+    end
+    for x in ((0.3f0, 0.02f0, Inf), ((0.2f0, 0.1f0), (0.01f0, 0.0f0, 0.005f0), (0.25, Inf)))
+        @test !PureXC._inputs_ok(f, Val(1), x...)
+        @test !passes(f, Val(1), x...)
+        @test_throws "is not finite" xc_derivatives(f, Val(1), x...)
+    end
+end
+
+
 @testitem "meta-GGA result types and xc_outputs" setup = [MGGAFixtures] begin
     using .MGGAFixtures: ToyTau
     @test (@inferred xc_derivatives(ToyTau(), Val(2), 0.3f0, 0.02f0, 0.5f0)).v2tau2 isa Float64
@@ -304,6 +355,7 @@ end
 
 @testmodule MGGASeeds begin
     using PureXC
+    using Test
 
     # The densities and τ of the seed items: n from n_thr to 1e3, and τ = τα + τβ from τ_thr to
     # 1e6·τ_unif(n) (τ_unif from `tau_unif` of MGGAFixtures, passed as `tu`).
@@ -323,42 +375,69 @@ end
         end
         return pts
     end
+
+    # Bound (b): each entry within N·eps(T), N = 8(K + 1)·κ + δ_p/eps(T) (`float32_bound` of PerEntry,
+    # whose first form is the rounding count c·R with c = 8 roundings per Taylor layer and R = K + 1
+    # layers, times the entry's condition κ in its inputs; the parameters are exact in Float32, so δ_p
+    # is 0). In Float64 the same N in eps(Float64). Above `_float32_max_order` a Float32 call is
+    # evaluated in Float64 and judged with the second form of `float32_bound`. An error of 0 passes,
+    # as in `entries_ok` (an exact zero entry has no condition number). PE is PerEntry and MF
+    # MGGAFixtures, whose `perentry!(PE)` the caller has run.
+    function check(::Val{K}, PE::Module, MF::Module) where {K}
+        for T in (Float64, Float32), build in (MF.ToyTau, MF.ToyCoupled), x in points(T, MF.tau_unif)
+            f = build(T)
+            ok = PE.with_exact_cache() do
+                err = PE.entry_errors(f, Val(K), x...)
+                N = T === Float64 ? PE.float32_bound(f, Val(K), x...; in_float32 = true) : PE.float32_bound(f, Val(K), x...)
+                all(iszero(e) || e <= b * eps(T) for (fe, fb) in zip(values(err), values(N)) for (e, b) in zip(PE.flat(fe), PE.flat(fb)))
+            end
+            ok || println("meta-GGA seeds: ", nameof(build), "{", T, "} K = ", K, " at ", x)
+            @test ok
+        end
+        return nothing
+    end
 end
 
-# Bound (b): each entry within N·eps(T), N = 8(K + 1)·κ + δ_p/eps(T) (`float32_bound` of PerEntry,
-# whose first form is the rounding count c·R with c = 8 roundings per Taylor layer and R = K + 1
-# layers, times the entry's condition κ in its inputs; the parameters are exact in Float32, so δ_p
-# is 0). In Float64 the same N in eps(Float64). Above `_float32_max_order` a Float32 call is
-# evaluated in Float64 and judged with the second form of `float32_bound`. An error of 0 passes, as
-# in `entries_ok` (an exact zero entry has no condition number).
 @testitem "meta-GGA seeds per entry at orders 0 to 3" setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    using .MGGAFixtures: ToyTau, ToyCoupled, tau_unif, perentry!
-    using .MGGASeeds: points
-    using .PerEntry: entry_errors, float32_bound, flat
-    perentry!(PerEntry)
-    for T in (Float64, Float32), build in (ToyTau, ToyCoupled), x in points(T, tau_unif), K in 0:3
-        f = build(T)
-        err = entry_errors(f, Val(K), x...)
-        N = T === Float64 ? float32_bound(f, Val(K), x...; in_float32 = true) : float32_bound(f, Val(K), x...)
-        ok = all(iszero(e) || e <= b * eps(T) for (fe, fb) in zip(values(err), values(N)) for (e, b) in zip(flat(fe), flat(fb)))
-        ok || println("meta-GGA seeds: ", nameof(build), "{", T, "} K = ", K, " at ", x)
-        @test ok
+    MGGAFixtures.perentry!(PerEntry)
+    for K in 0:3
+        MGGASeeds.check(Val(K), PerEntry, MGGAFixtures)
     end
 end
 
-# The seeds item above order 3, with the same points and bound. Above `_float32_max_order` a Float32
-# call is evaluated in Float64 and judged with the second form of `float32_bound`.
-@testitem "meta-GGA seeds per entry at orders 4 to 10" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    using .MGGAFixtures: ToyTau, ToyCoupled, tau_unif, perentry!
-    using .MGGASeeds: points
-    using .PerEntry: entry_errors, float32_bound, flat
-    perentry!(PerEntry)
-    for K in 4:10, build in (ToyTau, ToyCoupled), T in (Float64, Float32), x in points(T, tau_unif)
-        f = build(T)
-        err = entry_errors(f, Val(K), x...)
-        N = T === Float64 ? float32_bound(f, Val(K), x...; in_float32 = true) : float32_bound(f, Val(K), x...)
-        ok = all(iszero(e) || e <= b * eps(T) for (fe, fb) in zip(values(err), values(N)) for (e, b) in zip(flat(fe), flat(fb)))
-        ok || println("meta-GGA seeds: ", nameof(build), "{", T, "} K = ", K, " at ", x)
-        @test ok
-    end
+# Above order 3, one item per order: `runtests.jl` runs each in a Julia process of its own
+# (`SWEEP_ALONE`), so that the compiled code of one order is released before the next compiles.
+@testitem "meta-GGA seeds per entry at order 4" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(4), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 5" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(5), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 6" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(6), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 7" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(7), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 8" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(8), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 9" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(9), PerEntry, MGGAFixtures)
+end
+
+@testitem "meta-GGA seeds per entry at order 10" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
+    MGGAFixtures.perentry!(PerEntry)
+    MGGASeeds.check(Val(10), PerEntry, MGGAFixtures)
 end
