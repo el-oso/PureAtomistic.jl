@@ -106,12 +106,34 @@ end
     @test ext["n_bcp"] == reference("h2_qtaim", "ext_report.n_bcp")
 end
 
-# Kind (a): the two printed values have 12 decimals, each ±5e-13, plus the Float64 sum of the 3
-# pair terms (~6e-15), within 2e-12.
-@testitem "harness: nuclear repulsion cross-check" setup = [OracleHarness, Fixtures] begin
+# The oracle prints no nuclear repulsion, and its restricted `SCF converged … E =` line includes it
+# (`scf/scf_cycle.rs:600-601`), so the line equals the `Total Energy:` line in every restricted
+# capture that prints one (an optimization prints a converged line per step and no `Total Energy:`).
+# QuantumEngine's nuclear repulsion of the water/6-31G capture's molecule is checked against
+# Σ Z_A Z_B / R_AB in 256-bit BigFloat from the capture's own geometry lines (Å, converted with
+# 0.529177210903 Å per bohr, the oracle's and `Units`' constant). Class (b): three pair terms, each
+# a few roundings of eps relative, so 1e-12 relative is far above the rounding.
+@testitem "harness: nuclear repulsion and the converged line" setup = [OracleHarness] begin
     using QuantumEngine
-    e_nuc = OracleHarness.nuclear_repulsion_from(read(OracleHarness.captured("water_pbe_631g.log"), String))
-    @test abs(nuclear_repulsion(Fixtures.water()) - e_nuc) ≤ 2.0e-12
+    using QuantumEngine.Input: parse_inp, molecule
+    using .OracleHarness: captured, total_energy, case_names, case_table
+    for case in case_names()
+        isfile(captured(case * ".log")) || continue
+        log = read(captured(case * ".log"), String)
+        m = collect(eachmatch(r"^SCF converged in \d+ iterations  E = (\S+)$"m, log))
+        isempty(m) && continue
+        occursin(r"^  Total Energy:"m, log) || continue
+        @test parse(Float64, last(m)[1]) == total_energy(log)
+    end
+    input = case_table("water_pbe_631g")["input"]
+    Z = Dict("O" => 8, "H" => 1)
+    atoms = [(Z[m[1]], parse.(BigFloat, (m[2], m[3], m[4])) ./ big"0.529177210903")
+        for m in eachmatch(r"^\s*([A-Z][a-z]?)\s+(\S+)\s+(\S+)\s+(\S+)\s*$"m, input)]
+    @test length(atoms) == 3
+    vnn = sum(za * zb / sqrt(sum(abs2, ra .- rb)) for (i, (za, ra)) in enumerate(atoms) for (zb, rb) in atoms[(i + 1):end])
+    e = nuclear_repulsion(molecule(parse_inp(input; source = "water_pbe_631g.inp").input))
+    println("harness: water nuclear repulsion, QuantumEngine − BigFloat = $(Float64(e - vnn))")
+    @test abs(e - vnn) <= 1.0e-12 * vnn
 end
 
 @testitem "harness: captured files match their SHA-256" setup = [OracleHarness] begin
@@ -151,7 +173,6 @@ end
     @test tolerance("water_mp2", "mp2_correlation") == 1.0e-9
     @test tolerance("o2_uhf_631g", "total_energy") == 1.0e-7
     @test tolerance("water_optfreq", "frequencies") == 1.0
-    @test tolerance("water_pbe_631g", "nuclear_repulsion") == 5.0e-13
     # A map entry that names a class table rather than a row, or that is not a string, is a
     # missing row too.
     refs = Dict("case" => Dict("c" => Dict("tolerance" => Dict("class" => "hf", "number" => 1))))
@@ -194,7 +215,6 @@ end
     )
     @test H.total_energy(log) == -76.25
     @test H.scf_iterations(log) == [-75.5]
-    @test H.nuclear_repulsion_from(log) == -76.25 - -85.123456789012
     @test H.scf_iterations("UHF iter   2  E = " * fmt_fixed(-1.5, 18, 12) * "  ΔE = 1.000e-3") == [-1.5]
     # io/writer.rs:56.
     opt = "[OPT] Step   0: E = " * fmt_fixed(-1.1, 17, 10) * " |grad| = 2.500e-4\n" *
@@ -248,9 +268,6 @@ end
     @test_throws "oracle stdout: no `Calculation Summary` heading" H.echoed_settings("Title: a")
     # The missing-line errors.
     @test_throws "oracle log: no `Total Energy:` line" H.total_energy("SCF converged in 9 iterations  E = -1.0")
-    @test_throws "oracle log: no `SCF converged … E =` line" H.nuclear_repulsion_from(
-        "UHF converged in 9 iterations\n  Total Energy:  " * fmt_fixed(-1.0, 20, 12) * " Hartree"
-    )
     @test_throws "oracle log: no `SCF iter` or `UHF iter` line" H.scf_iterations("")
     @test_throws "oracle log: no `[OPT] Step` line" H.opt_steps("")
     @test_throws "oracle stdout: no `Total MP2 Correlation:` line" H.mp2_correlation("")
