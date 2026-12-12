@@ -88,7 +88,7 @@ function run_workload()
         end
     end
     # The methods `@contract` adds to TypeContracts functions, for each interface.
-    for I in (AbstractFunctional, AbstractLDA, AbstractGGA)
+    for I in (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA)
         TypeContracts._contract_specs(I)
         TypeContracts._contract_desc(I)
         for f in functionals(Float64)

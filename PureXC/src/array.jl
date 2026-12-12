@@ -1,9 +1,9 @@
 # The array layer: a functional evaluated at every point of an array of inputs.
 #
-# Restricted inputs are vectors (ρ[, σ]). Polarized inputs are matrices with the spin on dimension
-# 1: ρ is 2 × n and σ is 3 × n, in the order (α, β) and (αα, αβ, ββ). An output field is a matrix
-# whose first dimension has one row per component of the field (1 for a scalar field) and whose
-# last axis is the point axis of the inputs.
+# Restricted inputs are vectors (ρ[, σ[, τ]]). Polarized inputs are matrices with the spin on
+# dimension 1: ρ and τ are 2 × n and σ is 3 × n, in the order (α, β) and (αα, αβ, ββ). An output
+# field is a matrix whose first dimension has one row per component of the field (1 for a scalar
+# field) and whose last axis is the point axis of the inputs.
 
 @inline function _point(x::AbstractMatrix, j, ::Val{N}) where {N}
     i = first(axes(x, 1))
@@ -50,6 +50,20 @@ end
 function _check_axes(ρ::AbstractArray, σ::AbstractArray)
     _throw_axes("xc: ρ and σ must both be vectors (restricted) or both be matrices (polarized)")
 end
+function _check_axes(ρ::AbstractVector, σ::AbstractVector, τ::AbstractVector)
+    _check_axes(ρ, σ)
+    axes(ρ) == axes(τ) || _throw_axes(lazy"xc: ρ and τ must have the same axes: $(axes(ρ)) vs $(axes(τ))")
+    return nothing
+end
+function _check_axes(ρ::AbstractMatrix, σ::AbstractMatrix, τ::AbstractMatrix)
+    _check_axes(ρ, σ)
+    size(τ, 1) == 2 || _throw_axes(lazy"xc: a polarized τ has two rows (α, β), got $(size(τ, 1))")
+    axes(ρ, 2) == axes(τ, 2) || _throw_axes(lazy"xc: ρ and τ must have the same points: $(axes(ρ, 2)) vs $(axes(τ, 2))")
+    return nothing
+end
+function _check_axes(ρ::AbstractArray, σ::AbstractArray, τ::AbstractArray)
+    _throw_axes("xc: ρ, σ and τ must all be vectors (restricted) or all be matrices (polarized)")
+end
 
 _ncomp(::Type{<:Real}) = 1
 _ncomp(::Type{T}) where {T <: Tuple} = fieldcount(T)
@@ -59,6 +73,7 @@ _point_input_type(x::AbstractVector, ::Val) = eltype(x)
 _point_input_type(x::AbstractMatrix, ::Val{N}) where {N} = NTuple{N, eltype(x)}
 _point_input_types(ρ) = (_point_input_type(ρ, Val(2)),)
 _point_input_types(ρ, σ) = (_point_input_type(ρ, Val(2)), _point_input_type(σ, Val(3)))
+_point_input_types(ρ, σ, τ) = (_point_input_type(ρ, Val(2)), _point_input_type(σ, Val(3)), _point_input_type(τ, Val(2)))
 
 # The result type of one point: a `NamedTuple` type.
 function _point_type(f, k::Val, x::Vararg{AbstractArray, N}) where {N}
@@ -876,6 +891,7 @@ end
 """
     xc_outputs(f, Val(k), ρ)
     xc_outputs(f, Val(k), ρ, σ)
+    xc_outputs(f, Val(k), ρ, σ, τ)
 
 The `NamedTuple` of arrays that `xc_evaluate!` fills, allocated with `similar` so that the array
 type and the point axis follow the inputs.

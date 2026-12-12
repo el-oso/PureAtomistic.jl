@@ -35,12 +35,22 @@ A functional of the density and the squared density gradient.
 abstract type AbstractGGA{T} <: AbstractFunctional{T} end
 
 """
+    AbstractMGGA{T}
+
+A meta-GGA: a functional of the density, the squared density gradient σ and the kinetic-energy
+density τ. A concrete meta-GGA holds its τ threshold in a field `tau_threshold::T`, which
+`_tau_threshold` reads.
+"""
+abstract type AbstractMGGA{T} <: AbstractFunctional{T} end
+
+"""
     family(f)
 
-`:lda` or `:gga`, the family of the functional `f`.
+`:lda`, `:gga` or `:mgga`, the family of the functional `f`.
 """
 family(::AbstractLDA) = :lda
 family(::AbstractGGA) = :gga
+family(::AbstractMGGA) = :mgga
 
 """
     kind(f)
@@ -68,7 +78,7 @@ include("array.jl")
 include("composite.jl")
 include("contracts.jl")
 
-export AbstractFunctional, AbstractLDA, AbstractGGA, family, kind
+export AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, dsd_pbep86, DSD_PBEP86_SET_A, mpw2plyp, exx_fraction, pt2_fractions, zk
 export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x
 public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation, P86Correlation, MPW91Exchange

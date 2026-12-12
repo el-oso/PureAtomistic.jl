@@ -137,31 +137,36 @@
     end
 
     # The multi-index α (the count of derivatives in each input variable) of each entry of each
-    # output field, in the layout of `xc_derivatives`, for nρ density and nσ σ variables to order K.
-    function make_layout(nρ, nσ, K)
-        ms(n, m) = m == 0 ? [()] : [(i, r...) for i in 1:n for r in ms(n, m - 1) if isempty(r) || r[1] >= i]
+    # output field, in the layout of `xc_derivatives`, for nρ density, nσ σ and nτ τ variables to
+    # order K.
+    function make_layout(nρ, nσ, K, nτ = 0)
+        ms(n, m) = iszero(m) ? [()] : [(i, r...) for i in 1:n for r in ms(n, m - 1) if isempty(r) || r[1] >= i]
         cnt(s, n) = ntuple(i -> count(==(i), s), n)
-        out = Vector{Vector{NTuple{nρ + nσ, Int}}}([[ntuple(_ -> 0, nρ + nσ)]])
-        for j in 1:K, a in j:-1:(nσ == 0 ? j : 0)
-            push!(out, [(cnt(r, nρ)..., cnt(s, nσ)...) for r in ms(nρ, a) for s in ms(nσ, j - a)])
+        N = nρ + nσ + nτ
+        out = Vector{Vector{NTuple{N, Int}}}([[ntuple(_ -> 0, N)]])
+        for j in 1:K, a in j:-1:(iszero(nσ) ? j : 0), b in (j - a):-1:(iszero(nτ) ? j - a : 0)
+            push!(out, [(cnt(r, nρ)..., cnt(s, nσ)..., cnt(t, nτ)...) for r in ms(nρ, a) for s in ms(nσ, b) for t in ms(nτ, j - a - b)])
         end
         return out
     end
 
     nvars(ρ::Real) = 1
     nvars(ρ::Tuple) = length(ρ)
+    # The σ and τ variable counts of the inputs x = (ρ[, σ[, τ]]).
+    nsigma(x) = length(x) >= 2 ? nvars(x[2]) : 0
+    ntau(x) = length(x) == 3 ? nvars(x[3]) : 0
     variables(x) = map(big, Tuple(Iterators.flatten(x)))
 
     # The exact derivatives of every entry of order ≤ K, by multi-index, from one evaluation at
     # order K + 1.
     function derivatives_by_index(f, ::Val{K}, x) where {K}
         hi = exact_at(exact_spec, f, Val(K + 1), x, 512)
-        nσ = length(x) == 2 ? nvars(x[2]) : 0
-        lay = make_layout(nvars(x[1]), nσ, K + 1)
+        nσ, nτ = nsigma(x), ntau(x)
+        lay = make_layout(nvars(x[1]), nσ, K + 1, nτ)
         length(lay) == length(hi) || error("PerEntry: layout mismatch")
         all(length(αs) == length(flat(field)) for (αs, field) in zip(lay, values(hi))) ||
             error("PerEntry: layout mismatch in the entries of a field")
-        D = Dict{NTuple{nvars(x[1]) + nσ, Int}, BigFloat}()
+        D = Dict{NTuple{nvars(x[1]) + nσ + nτ, Int}, BigFloat}()
         for (αs, field) in zip(lay, values(hi))
             for (α, v) in zip(αs, field isa Tuple ? field : (field,))
                 D[α] = v
@@ -182,7 +187,7 @@
     end
 
     """
-        condition_in(f, Val(K), ρ[, σ])
+        condition_in(f, Val(K), ρ[, σ[, τ]])
 
     For each entry of order ≤ K, its condition number in the variables the evaluation forms
     exactly from the inputs, κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out|, with ∂out/∂xᵢ read from the order-K+1
@@ -214,10 +219,10 @@
     up(α, i) = ntuple(j -> α[j] + (j == i), length(α))
 
     """
-        raw_condition_in(f, Val(K), ρ[, σ])
+        raw_condition_in(f, Val(K), ρ[, σ[, τ]])
 
     For each entry of order ≤ K, its condition number in the inputs themselves,
-    κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out| over ρ and σ as given.
+    κ_in = Σᵢ|xᵢ·∂out/∂xᵢ|/|out| over every input variable (ρ, σ and τ) as given.
     """
     function raw_condition_in(f, k::Val, x...)
         xs = variables(x)
@@ -314,9 +319,9 @@
     # The normalized Taylor coefficients, by multi-index, of the outputs `want` at order K at the
     # point x, with the layout and `want`.
     function coefficients_of(want, ::Val{K}, x) where {K}
-        nσ = length(x) == 2 ? nvars(x[2]) : 0
-        lay = make_layout(nvars(x[1]), nσ, K)
-        c = Poly{nvars(x[1]) + nσ}()
+        nσ, nτ = nsigma(x), ntau(x)
+        lay = make_layout(nvars(x[1]), nσ, K, nτ)
+        c = Poly{nvars(x[1]) + nσ + nτ}()
         for (αs, field) in zip(lay, values(want)), (α, v) in zip(αs, flat(field))
             c[α] = v / prod(a -> factorial(big(a)), α)
         end

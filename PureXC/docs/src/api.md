@@ -61,6 +61,7 @@ changing a functional's parameters or adding a functional.
 AbstractFunctional
 AbstractLDA
 AbstractGGA
+AbstractMGGA
 family
 kind
 PureXC.LDAExchange

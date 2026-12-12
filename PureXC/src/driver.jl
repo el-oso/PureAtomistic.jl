@@ -3,7 +3,9 @@
 # `_cutoff(f, ρ, σ)` (GGA). `_energy_density` takes, restricted, `Taylor` numbers ρ and σ; polarized,
 # tuples ρ = (ρα, ρβ) and σ = (σαα, σαβ, σββ) of them. It returns e, the energy per volume, as a
 # `Taylor` over the same variables. It is evaluated at every point, including those `_cutoff`
-# selects, so it must not throw for nonnegative inputs.
+# selects, so it must not throw for nonnegative inputs. A concrete meta-GGA has the methods
+# `_energy_density(f, ρ, σ, τ)` and `_cutoff(f, ρ, σ, τ)`, with τ a number restricted and the tuple
+# τ = (τα, τβ) polarized, and a field `tau_threshold::T` besides `thresholds`.
 
 """
     _energy_density(f, ρ[, σ])
@@ -42,6 +44,8 @@ end
 @inline _group(::Val{1}, ::Val{1}, t) = (t[1], t[2])
 @inline _group(::Val{2}, ::Val{0}, t) = ((t[1], t[2]),)
 @inline _group(::Val{2}, ::Val{3}, t) = ((t[1], t[2]), (t[3], t[4], t[5]))
+@inline _group(::Val{1}, ::Val{1}, ::Val{1}, t) = (t[1], t[2], t[3])
+@inline _group(::Val{2}, ::Val{3}, ::Val{2}, t) = ((t[1], t[2]), (t[3], t[4], t[5]), (t[6], t[7]))
 
 # The output fields from the partial derivatives `d` in `PureTaylor.multi_indices` order, over
 # `nρ` density variables followed by `nσ` σ variables. Order 0 is `e`; order j has one field per
@@ -62,6 +66,30 @@ end
         b > 0 && iszero(nσ) && continue
         push!(names, Symbol("v", j > 1 ? j : "", a > 0 ? "rho" : "", a > 1 ? a : "", b > 0 ? "sigma" : "", b > 1 ? b : ""))
         αs = [(counts(r, nρ)..., counts(s, nσ)...) for r in multisets(nρ, a) for s in multisets(nσ, b)]
+        terms = [:(d[$(pos[α])]) for α in αs]
+        push!(vals, nρ == 1 ? only(terms) : Expr(:tuple, terms...))
+    end
+    return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
+end
+
+# The meta-GGA output fields, over `nρ` density, `nσ` σ and `nτ` τ variables. Order j has one field
+# per split a + b + d = j over (rho, sigma, tau), in descending lexicographic order of (a, b, d),
+# named v[j]rho[a]sigma[b]tau[d] with each exponent shown above 1. With two density variables a
+# field is a tuple over the density multisets of size a, then the σ multisets of size b, then the τ
+# multisets of size d (outer to inner), each in lexicographic order.
+@generated function _outputs(::Val{K}, ::Val{nρ}, ::Val{nσ}, ::Val{nτ}, d::NTuple{L}) where {K, nρ, nσ, nτ, L}
+    N = nρ + nσ + nτ
+    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(N), Val(K))))
+    length(pos) == L || error("PureXC: $L derivatives given for $N variables at order $K")
+    multisets(n, m) = iszero(m) ? [()] : [(i, r...) for i in 1:n for r in multisets(n, m - 1) if isempty(r) || r[1] >= i]
+    counts(seq, n) = ntuple(i -> count(==(i), seq), n)
+    exponent(x) = x > 1 ? x : ""
+    names = Symbol[:e]
+    vals = Any[:(d[$(pos[ntuple(_ -> 0, N)])])]
+    for j in 1:K, a in j:-1:0, b in (j - a):-1:0
+        c = j - a - b
+        push!(names, Symbol("v", exponent(j), a > 0 ? "rho" : "", exponent(a), b > 0 ? "sigma" : "", exponent(b), c > 0 ? "tau" : "", exponent(c)))
+        αs = [(counts(r, nρ)..., counts(s, nσ)..., counts(t, nτ)...) for r in multisets(nρ, a) for s in multisets(nσ, b) for t in multisets(nτ, c)]
         terms = [:(d[$(pos[α])]) for α in αs]
         push!(vals, nρ == 1 ? only(terms) : Expr(:tuple, terms...))
     end
@@ -102,6 +130,34 @@ end
     d = derivatives(e, map(inv, s))
     cut = _cutoff(f, _group(gρ, gσ, x)...)
     return _outputs(Val(K), gρ, gσ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
+end
+
+# `_derive`, `_derive_default` and `_derived` of a meta-GGA, with the inputs grouped as nρ density,
+# nσ σ and nτ τ inputs.
+@inline _derive(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    K > 3 ? _derive_outlined(f, Val(K), gρ, gσ, gτ, x, s) : _derive_inlined(f, Val(K), gρ, gσ, gτ, x, s)
+
+@noinline _derive_outlined(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derive_inlined(f, Val(K), gρ, gσ, gτ, x, s)
+
+@inline _derive_inlined(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derived(f, Val(K), gρ, gσ, gτ, x, s, _energy_density(f, _group(gρ, gσ, gτ, _seed(Val(K), x, s))...))
+
+@inline _derive_default(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    K > 3 ? _derive_default_outlined(f, Val(K), gρ, gσ, gτ, x, s) : _derive_default_inlined(f, Val(K), gρ, gσ, gτ, x, s)
+
+@noinline _derive_default_outlined(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N} =
+    _derive_default_inlined(f, Val(K), gρ, gσ, gτ, x, s)
+
+@inline function _derive_default_inlined(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}) where {K, N}
+    e, raised = _energy_density_default(f, _group(gρ, gσ, gτ, _seed(Val(K), x, s))...)
+    return _derived(f, Val(K), gρ, gσ, gτ, x, s, e), raised
+end
+
+@inline function _derived(f, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}, e) where {K, N}
+    d = derivatives(e, map(inv, s))
+    cut = _cutoff(f, _group(gρ, gσ, gτ, x)...)
+    return _outputs(Val(K), gρ, gσ, gτ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
 end
 
 # The smallest seed scale m = floatmin(R): a scale is positive and normal, so 1/s is finite.
@@ -181,6 +237,25 @@ end
 # |x| covers a negative σαβ.
 @inline _sigma_seed(x::R, n::R, m::R) where {R} = max(abs(x), _sigma_size(n), m)
 
+# The natural size of τ at total density n: τ_unif = (3/10)(3π²)^(2/3)·n^(5/3), the τ of the uniform
+# electron gas. The density is raised to floatmin so that fast_cbrt stays in its domain.
+@inline function _tau_size(n::R) where {R <: Real}
+    c = fast_cbrt(max(n, floatmin(R)))
+    c2 = c * c
+    return 3 * cbrt(3 * convert(R, π)^2)^2 / 10 * (c2 * c2 * c)
+end
+
+# The seed scale of τ = τα + τβ at total density n: max(|τ|, `_tau_size(n)`, m). Polarized, τα and
+# τβ share it, so that a functional of τα + τβ has equal series coefficients in the two.
+@inline _tau_seed(x::R, n::R, m::R) where {R} = max(abs(x), _tau_size(n), m)
+
+"""
+    _tau_threshold(f)
+
+The τ threshold of the meta-GGA `f`, in its number type: the field `tau_threshold`.
+"""
+@inline _tau_threshold(f::AbstractMGGA) = f.tau_threshold
+
 """
     _seed_scales(f, Val(K), ρ[, σ])
 
@@ -192,7 +267,9 @@ in the result type R, and m = `_seed_minimum(R)` = floatmin(R). Every scale is a
 The default suits a functional that is a sum of per-channel powers of the densities: each density
 x has the scale max(|x|, n_thr, m), the value at which it is evaluated, and each σ component x has
 max(|x|, r, m), with r = 4(3π²)^(2/3)·n^(8/3) at the total density n. A functional of the total
-density and ζ defines a method that seeds each density at the total of the raised channels.
+density and ζ defines a method that seeds each density at the total of the raised channels. A
+meta-GGA, `_seed_scales(f, Val(K), ρ, σ, τ)`, appends one scale for τ (polarized, the same scale for
+τα and τβ): max(|τα + τβ|, τ_unif, m), with τ_unif = (3/10)(3π²)^(2/3)·n^(5/3).
 """
 @inline function _seed_scales(f::AbstractLDA, ::Val{K}, ρ::Real) where {K}
     return (_density_seed(f, ρ, _seed_minimum(typeof(ρ))),)
@@ -217,6 +294,24 @@ end
     )
 end
 
+# A meta-GGA: the densities and σ components as for a GGA, and τ (polarized: τα and τβ alike) at
+# `_tau_seed` of the total τ and the total density.
+@inline function _seed_scales(f::AbstractMGGA, ::Val{K}, ρ::R, σ::R, τ::R) where {K, R}
+    m = _seed_minimum(R)
+    return (_density_seed(f, ρ, m), _sigma_seed(σ, ρ, m), _tau_seed(τ, ρ, m))
+end
+
+@inline function _seed_scales(f::AbstractMGGA, ::Val{K}, ρ::NTuple{2, R}, σ::NTuple{3, R}, τ::NTuple{2, R}) where {K, R}
+    m = _seed_minimum(R)
+    n = ρ[1] + ρ[2]
+    t = _tau_seed(τ[1] + τ[2], n, m)
+    return (
+        _density_seed(f, ρ[1], m), _density_seed(f, ρ[2], m),
+        _sigma_seed(σ[1], n, m), _sigma_seed(σ[2], n, m), _sigma_seed(σ[3], n, m),
+        t, t,
+    )
+end
+
 """
     _xc_derivatives_unchecked(f, Val(k), ρ[, σ])
 
@@ -227,6 +322,8 @@ evaluated in `_evaluation_type(f, R, Val(k))`.
 @inline _xc_derivatives_unchecked(f::AbstractLDA, k::Val, ρ::NTuple{2, Real}) = _evaluate(f, k, ρ)
 @inline _xc_derivatives_unchecked(f::AbstractGGA, k::Val, ρ::Real, σ::Real) = _evaluate(f, k, ρ, σ)
 @inline _xc_derivatives_unchecked(f::AbstractGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) = _evaluate(f, k, ρ, σ)
+@inline _xc_derivatives_unchecked(f::AbstractMGGA, k::Val, ρ::Real, σ::Real, τ::Real) = _evaluate(f, k, ρ, σ, τ)
+@inline _xc_derivatives_unchecked(f::AbstractMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) = _evaluate(f, k, ρ, σ, τ)
 
 """
     _evaluation_type(f, R, Val(K))
@@ -350,6 +447,21 @@ end
     return _derive(f, Val(K), Val(2), Val(3), (r..., g...), _seed_scales(f, Val(K), r, g))
 end
 
+@inline function _derivatives_at(f::AbstractMGGA, ::Val{K}, ρ::Real, σ::Real, τ::Real) where {K}
+    x = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    return _derive(f, Val(K), Val(1), Val(1), Val(1), x, _seed_scales(f, Val(K), x...))
+end
+
+@inline function _derivatives_at(f::AbstractMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) where {K}
+    r, g, t = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    return _derive(f, Val(K), Val(2), Val(3), Val(2), (r..., g..., t...), _seed_scales(f, Val(K), r, g, t))
+end
+
+# The meta-GGA inputs converted to the result type R.
+@inline _mgga_point(::Type{R}, ρ::Real, σ::Real, τ::Real) where {R} = (convert(R, ρ), convert(R, σ), convert(R, τ))
+@inline _mgga_point(::Type{R}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) where {R} =
+    (map(x -> convert(R, x), ρ), map(x -> convert(R, x), σ), map(x -> convert(R, x), τ))
+
 # The default seeds. Some functionals raise a seed above its default at a point where a normalized
 # coefficient on the path of an output would otherwise leave the normal range (`_coefficients_low`).
 # The test of each point costs time, and its branch keeps the loop over points from vectorizing.
@@ -370,6 +482,7 @@ its energy density defines to keep the default there, and a flag: for a function
 false for every other functional.
 """
 @inline _energy_density_default(f, ρ, σ) = (_energy_density(f, ρ, σ), false)
+@inline _energy_density_default(f, ρ, σ, τ) = (_energy_density(f, ρ, σ, τ), false)
 
 """
     _may_raise(f, S, Val(K))
@@ -421,6 +534,17 @@ end
     r = (convert(R, ρ[1]), convert(R, ρ[2]))
     g = (convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3]))
     return _derive_default(f, Val(K), Val(2), Val(3), (r..., g...), _default_seed_scales(f, Val(K), r, g))
+end
+
+# A meta-GGA at its seeds `_seed_scales`, with the energy density `_energy_density_default`.
+@inline function _derivatives_default(f::AbstractMGGA, ::Val{K}, ρ::Real, σ::Real, τ::Real) where {K}
+    x = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    return _derive_default(f, Val(K), Val(1), Val(1), Val(1), x, _seed_scales(f, Val(K), x...))
+end
+
+@inline function _derivatives_default(f::AbstractMGGA, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) where {K}
+    r, g, t = _mgga_point(_result_type(f, ρ, σ, τ), ρ, σ, τ)
+    return _derive_default(f, Val(K), Val(2), Val(3), Val(2), (r..., g..., t...), _seed_scales(f, Val(K), r, g, t))
 end
 
 # `_evaluate_unrounded` and `_xc_derivatives_unchecked` at the default seeds, each with the flag of
@@ -540,7 +664,31 @@ function xc_derivatives(f::AbstractGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{
 end
 
 """
-    energy_density(f, ρ[, σ])
+    xc_derivatives(f::AbstractMGGA, Val(k), ρ, σ, τ)
+
+The energy per volume `e` of the meta-GGA `f` and all its partial derivatives up to order `k`, as a
+`NamedTuple`. A restricted input is three numbers; a polarized input is ρ = (ρα, ρβ),
+σ = (σαα, σαβ, σββ) and τ = (τα, τβ). Order j ≥ 1 has one field per split a + b + d = j over
+(rho, sigma, tau) in descending lexicographic order, named `v[j]rho[a]sigma[b]tau[d]` with each
+exponent shown above 1 (`vtau`, `v2rhotau`, `v2sigmatau`, `v2tau2`). Polarized fields are tuples over
+the density multisets of size a, then the σ multisets of size b, then the τ multisets of size d,
+each in lexicographic order: `v2rhotau` is (α·α, α·β, β·α, β·β). Invalid inputs throw an
+`ArgumentError`.
+"""
+function xc_derivatives(f::AbstractMGGA, k::Val, ρ::Real, σ::Real, τ::Real)
+    _check_inputs(f, k, ρ, σ, τ)
+    return _xc_derivatives_unchecked(f, k, ρ, σ, τ)
+end
+
+function xc_derivatives(f::AbstractMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real})
+    _check_inputs(f, k, ρ, σ, τ)
+    return _xc_derivatives_unchecked(f, k, ρ, σ, τ)
+end
+
+xc_derivatives(::AbstractMGGA, ::Val, ρ, σ) = _throw_input("xc: a meta-GGA takes (ρ, σ, τ): call xc_derivatives(f, Val(k), ρ, σ, τ)")
+
+"""
+    energy_density(f, ρ[, σ[, τ]])
 
 The energy per volume `e` of the functional `f`; the inputs are those of `xc_derivatives`. For a
 functional whose number type is a `Taylor` (a parameter carried as a series variable), `e` is a
@@ -581,3 +729,15 @@ _xc_derivatives_unchecked(::AbstractLDA{<:Taylor}, ::Val, ::Real) = _throw_taylo
 _xc_derivatives_unchecked(::AbstractLDA{<:Taylor}, ::Val, ::NTuple{2, Real}) = _throw_taylor_parameter()
 _xc_derivatives_unchecked(::AbstractGGA{<:Taylor}, ::Val, ::Real, ::Real) = _throw_taylor_parameter()
 _xc_derivatives_unchecked(::AbstractGGA{<:Taylor}, ::Val, ::NTuple{2, Real}, ::NTuple{3, Real}) = _throw_taylor_parameter()
+
+function energy_density(f::AbstractMGGA{<:Taylor}, ρ::Real, σ::Real, τ::Real)
+    _check_inputs(f, Val(0), ρ, σ, τ)
+    return _plain_energy(f, ρ, σ, τ)
+end
+function energy_density(f::AbstractMGGA{<:Taylor}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real})
+    _check_inputs(f, Val(0), ρ, σ, τ)
+    return _plain_energy(f, ρ, σ, τ)
+end
+
+_xc_derivatives_unchecked(::AbstractMGGA{<:Taylor}, ::Val, ::Real, ::Real, ::Real) = _throw_taylor_parameter()
+_xc_derivatives_unchecked(::AbstractMGGA{<:Taylor}, ::Val, ::NTuple{2, Real}, ::NTuple{3, Real}, ::NTuple{2, Real}) = _throw_taylor_parameter()

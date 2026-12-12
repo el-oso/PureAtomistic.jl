@@ -13,12 +13,12 @@ function _check_finite(x, name)
 end
 
 """
-    _check_inputs(f, Val(k), ρ[, σ])
+    _check_inputs(f, Val(k), ρ[, σ[, τ]])
 
 Throw an `ArgumentError` with the prefix `"xc: "` for an input the functional `f` does not accept
-at derivative order `k`: a NaN or infinite input, a negative density or σ, a total density above
+at derivative order `k`: a NaN or infinite input, a negative density, σ or τ, a total density above
 the domain limit of an LDA (see `_lda_density_max`), an input outside the domain limits of a GGA
-(see `_check_gga_domain`), or a polarized `σαβ` with
+(see `_check_gga_domain`) or a meta-GGA (see `_check_mgga_domain`), or a polarized `σαβ` with
 `|σαβ| > √σαα·√σββ·(1 + 8·eps(S))` in the type `S` of the σ inputs. Otherwise return `nothing`.
 """
 function _check_inputs(f::AbstractLDA, k::Val, ρ::Real)
@@ -120,6 +120,41 @@ that pass the sign, finiteness and σαβ checks. A GGA without limits accepts e
 """
 _check_gga_domain(::AbstractGGA, ::Val, ρ, σ) = nothing
 
+# A meta-GGA: ρ and σ as for a GGA, τ finite and nonnegative (named τ, τα, τβ), then the domain
+# limits of `_check_mgga_domain`. τ below the von Weizsäcker bound σ/(8ρ) is accepted.
+function _check_inputs(f::AbstractMGGA, k::Val, ρ::Real, σ::Real, τ::Real)
+    _check_nonnegative(ρ, :ρ)
+    _check_nonnegative(σ, :σ)
+    _check_nonnegative(τ, :τ)
+    _check_mgga_domain(f, k, ρ, σ, τ)
+    return nothing
+end
+
+function _check_inputs(f::AbstractMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real})
+    _check_nonnegative(ρ[1], :ρα)
+    _check_nonnegative(ρ[2], :ρβ)
+    _check_nonnegative(σ[1], :σαα)
+    _check_finite(σ[2], :σαβ)
+    _check_nonnegative(σ[3], :σββ)
+    _check_nonnegative(τ[1], :τα)
+    _check_nonnegative(τ[2], :τβ)
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 8 * eps(S)) &&
+        _throw_input(lazy"xc: σαβ = $(σ[2]) exceeds √(σαα·σββ) for σαα = $(σ[1]), σββ = $(σ[3])")
+    _check_mgga_domain(f, k, ρ, σ, τ)
+    return nothing
+end
+
+"""
+    _check_mgga_domain(f, Val(K), ρ, σ, τ)
+
+Throw an `ArgumentError` with the prefix `"xc: "` for inputs outside the domain limits of the
+meta-GGA `f` at order `K`, given inputs that pass the sign, finiteness and σαβ checks. A meta-GGA
+without limits accepts every such input.
+"""
+_check_mgga_domain(::AbstractMGGA, ::Val, ρ, σ, τ) = nothing
+
 """
     _gga_density_max(R, Val(K))
 
@@ -159,9 +194,9 @@ function _check_reduced_gradient(name::Symbol, x::R, m::R, ::Val{K}) where {R, K
 end
 
 """
-    _inputs_ok(f, Val(k), ρ[, σ])
+    _inputs_ok(f, Val(k), ρ[, σ[, τ]])
 
-Whether `_check_inputs(f, Val(k), ρ[, σ])` returns without throwing, computed without branches
+Whether `_check_inputs(f, Val(k), ρ[, σ[, τ]])` returns without throwing, computed without branches
 or throws, so that a loop over many points can be vectorized. Each condition is the negation of
 one throwing condition of `_check_inputs`, with the same comparison in the same type; a square
 root is taken of `abs` of its argument, which equals the argument wherever the condition decides
@@ -206,10 +241,31 @@ Whether `_check_gga_domain(f, Val(K), ρ, σ)` returns without throwing, without
 """
 @inline _gga_domain_ok(::AbstractGGA, ::Val, ρ, σ) = true
 
+@inline function _inputs_ok(f::AbstractMGGA, k::Val, ρ::Real, σ::Real, τ::Real)
+    return _nonnegative_ok(ρ) & _nonnegative_ok(σ) & _nonnegative_ok(τ) & _mgga_domain_ok(f, k, ρ, σ, τ)
+end
+
+@inline function _inputs_ok(f::AbstractMGGA, k::Val, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real})
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    signs = _nonnegative_ok(ρ[1]) & _nonnegative_ok(ρ[2]) & _nonnegative_ok(σ[1]) & isfinite(σ[2]) & _nonnegative_ok(σ[3]) &
+        _nonnegative_ok(τ[1]) & _nonnegative_ok(τ[2])
+    bound = !(abs(ab) > fast_sqrt(abs(aa)) * fast_sqrt(abs(bb)) * (1 + 8 * eps(S)))
+    return signs & bound & _mgga_domain_ok(f, k, ρ, σ, τ)
+end
+
 """
-    _inputs_excess(f, Val(k), ρ[, σ])
-    _inputs_key(f, Val(k), ρ[, σ])
-    _inputs_key_limit(f, Val(k), ρ[, σ])
+    _mgga_domain_ok(f, Val(K), ρ, σ, τ)
+
+Whether `_check_mgga_domain(f, Val(K), ρ, σ, τ)` returns without throwing, without branches (see
+`_inputs_ok`); it may assume nothing about the signs of the inputs.
+"""
+@inline _mgga_domain_ok(::AbstractMGGA, ::Val, ρ, σ, τ) = true
+
+"""
+    _inputs_excess(f, Val(k), ρ[, σ[, τ]])
+    _inputs_key(f, Val(k), ρ[, σ[, τ]])
+    _inputs_key_limit(f, Val(k), ρ[, σ[, τ]])
 
 The input test of the dense point loop, which reduces each over its points by `max`, reductions that
 cost less in a vectorized loop than one of `Bool`s: where the maximum of `_inputs_excess`, a signed
@@ -287,6 +343,35 @@ end
     (R = _domain_type(f, (ρ, σ)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
 @inline _inputs_key_limit(f::AbstractGGA, ::Val{K}, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}) where {K} =
     (R = _domain_type(f, (ρ..., σ...)); (_ubits(_gga_density_max(f, R, Val(K))), _ubits(floatmax(R))))
+
+# A meta-GGA with IEEE float inputs: the keys of a GGA, with the limit floatmax(R) for both; the
+# excess decides τ (each τ finite and nonnegative), the bound on a polarized σαβ (`_sigma_ab_sure`)
+# and `_mgga_domain_ok`.
+@inline _inputs_excess(f::AbstractMGGA, k::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat) =
+    _excess(_nonnegative_ok(τ) & _mgga_domain_ok(f, k, ρ, σ, τ))
+
+@inline function _inputs_excess(f::AbstractMGGA, k::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat})
+    S = float(promote_type(typeof(σ[1]), typeof(σ[2]), typeof(σ[3])))
+    aa, ab, bb = convert(S, σ[1]), convert(S, σ[2]), convert(S, σ[3])
+    return _excess(_sigma_ab_sure(aa, ab, bb) & _nonnegative_ok(τ[1]) & _nonnegative_ok(τ[2]) & _mgga_domain_ok(f, k, ρ, σ, τ))
+end
+
+@inline function _inputs_key(f::AbstractMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat)
+    R = _domain_type(f, (ρ, σ, τ))
+    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))
+end
+
+@inline function _inputs_key(f::AbstractMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat})
+    R = _domain_type(f, (ρ..., σ..., τ...))
+    a, b = convert(R, ρ[1]), convert(R, ρ[2])
+    aa, ab, bb = convert(R, σ[1]), convert(R, σ[2]), convert(R, σ[3])
+    return (max(_ubits(a), _ubits(b), _ubits(a + b)), max(_ubits(aa), _ubits(abs(ab)), _ubits(bb)))
+end
+
+@inline _inputs_key_limit(f::AbstractMGGA, ::Val, ρ::Base.IEEEFloat, σ::Base.IEEEFloat, τ::Base.IEEEFloat) =
+    (R = _domain_type(f, (ρ, σ, τ)); (_ubits(floatmax(R)), _ubits(floatmax(R))))
+@inline _inputs_key_limit(f::AbstractMGGA, ::Val, ρ::NTuple{2, Base.IEEEFloat}, σ::NTuple{3, Base.IEEEFloat}, τ::NTuple{2, Base.IEEEFloat}) =
+    (R = _domain_type(f, (ρ..., σ..., τ...)); (_ubits(floatmax(R)), _ubits(floatmax(R))))
 
 # Whether |σαβ| ≤ √σαα·√σββ·(1 + 8·eps(S)), the bound of `_inputs_ok`, holds, decided without square
 # roots for finite σαα, σββ ≥ 0 (where it fails, `_inputs_ok` decides): σαβ = 0; or |σαβ| is at most

@@ -4,6 +4,7 @@
     # No method of the functional contract is defined for these types.
     struct NoMethodsLDA <: PureXC.AbstractLDA{Float64} end
     struct NoMethodsGGA <: PureXC.AbstractGGA{Float64} end
+    struct NoMethodsMGGA <: PureXC.AbstractMGGA{Float64} end
 
     # Every method of the contracts but `kind`.
     struct NoKind <: PureXC.AbstractLDA{Float64} end
@@ -20,6 +21,10 @@
     PureXC.kind(::NoCutoffGGA) = :exchange
     PureXC._with_number_type(f::NoCutoffGGA, ::Type) = f
     PureXC._energy_density(::NoCutoffGGA, ρ, σ) = ρ * σ
+    struct NoCutoffMGGA <: PureXC.AbstractMGGA{Float64} end
+    PureXC.kind(::NoCutoffMGGA) = :exchange
+    PureXC._with_number_type(f::NoCutoffMGGA, ::Type) = f
+    PureXC._energy_density(::NoCutoffMGGA, ρ, σ, τ) = ρ * σ * τ
 end
 
 @testitem "shipped functionals satisfy their contracts" begin
@@ -44,28 +49,31 @@ end
 
 @testitem "an incomplete functional fails its contract" setup = [IncompleteFunctionals] begin
     using TypeContracts
-    using .IncompleteFunctionals: NoMethodsLDA, NoMethodsGGA, NoKind, NoCutoffLDA, NoCutoffGGA
-    for F in (NoMethodsLDA, NoMethodsGGA, NoKind)
+    using .IncompleteFunctionals: NoMethodsLDA, NoMethodsGGA, NoMethodsMGGA, NoKind, NoCutoffLDA, NoCutoffGGA, NoCutoffMGGA
+    for F in (NoMethodsLDA, NoMethodsGGA, NoMethodsMGGA, NoKind)
         @test_throws "does not satisfy interface contract" check_contract(F)
         @test !implements(F, AbstractFunctional)
     end
     @test_throws "kind(::Self) :: Symbol" check_contract(NoKind)
     @test !implements(NoMethodsLDA, AbstractLDA)
     @test !implements(NoMethodsGGA, AbstractGGA)
-    for F in (NoCutoffLDA, NoCutoffGGA)
+    @test !implements(NoMethodsMGGA, AbstractMGGA)
+    for F in (NoCutoffLDA, NoCutoffGGA, NoCutoffMGGA)
         @test_throws "does not satisfy interface contract" check_contract(F)
         @test implements(F, AbstractFunctional)
     end
     @test !implements(NoCutoffLDA, AbstractLDA)
     @test !implements(NoCutoffGGA, AbstractGGA)
+    @test !implements(NoCutoffMGGA, AbstractMGGA)
     @test_throws "_cutoff(::Self, ::Real)" check_contract(NoCutoffLDA)
     @test_throws "_cutoff(::Self, ::Real, ::Real)" check_contract(NoCutoffGGA)
+    @test_throws "_cutoff(::Self, ::Real, ::Real, ::Real)" check_contract(NoCutoffMGGA)
 end
 
 @testitem "contract specs allocate nothing" tags = [:checks] begin
     using TypeContracts
     using StrictModeTest
-    for T in (AbstractFunctional, AbstractLDA, AbstractGGA)
+    for T in (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA)
         # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
         @test (@test_noalloc TypeContracts._contract_specs(T)) isa TypeContracts._SpecList
     end
