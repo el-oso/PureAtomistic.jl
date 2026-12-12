@@ -29,7 +29,7 @@ function proto_cells(PX, LX, arm, npoints)
         if arm == "libxc"
             x = draw(pop, npoints, Float64, :polarized, seed)
             g = LX.Functional(:gga_c_pbe; n_spin = 2)
-            o = libxc_outputs(:polarized, true, k, npoints)
+            o = libxc_outputs(:polarized, :gga, k, npoints)
             r = time_cell(() -> LX.evaluate!(g; rho = x[1], sigma = x[2], o...))
         else
             T = prec == "Float64" ? Float64 : Float32

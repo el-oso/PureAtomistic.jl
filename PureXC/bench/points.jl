@@ -38,18 +38,16 @@ end
 # `npoints` draws from `pop` as the arrays of the arm's inputs, in the type T.
 draw(pop, npoints, ::Type{T}, spin, seed) where {T} = arrays(pop, rand(Xoshiro(seed), eachindex(pop), npoints), T, spin)
 
-# The points pop[idx] as the arrays of the arm's inputs, in the type T.
+# The points pop[idx] as the arrays of the arm's inputs, in the type T: (ρ,), (ρ, σ) or (ρ, σ, τ),
+# restricted as vectors and polarized as matrices of 2, 3 and 2 rows, one column per point.
 function arrays(pop, idx, ::Type{T}, spin) where {T}
-    gga = length(first(pop)) == 2
-    if spin === :restricted
-        ρ = T[pop[i][1] for i in idx]
-        return gga ? (ρ, T[pop[i][2] for i in idx]) : (ρ,)
+    nin = length(first(pop))
+    spin === :restricted && return ntuple(j -> T[pop[i][j] for i in idx], nin)
+    return ntuple(nin) do j
+        a = Matrix{T}(undef, (2, 3, 2)[j], length(idx))
+        for (c, i) in pairs(idx)
+            a[:, c] .= pop[i][j]
+        end
+        a
     end
-    ρ = Matrix{T}(undef, 2, length(idx))
-    σ = Matrix{T}(undef, 3, length(idx))
-    for (j, i) in pairs(idx)
-        ρ[:, j] .= pop[i][1]
-        gga && (σ[:, j] .= pop[i][2])
-    end
-    return gga ? (ρ, σ) : (ρ,)
 end

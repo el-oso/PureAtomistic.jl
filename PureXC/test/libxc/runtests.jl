@@ -45,6 +45,11 @@
 # in the ε_ζ band of a functional (`in_zeta_band`) and the tie points are compared with `spec_big`
 # entry by entry, (a) FLOOR, not with Libxc. Their results are recorded apart from the full rows
 # (`sample_key`).
+#
+# The check `mgga_layout` maps Libxc's mgga_x_tpss outputs at the reference rows of
+# `mgga/mgga_x_tpss.md` (section 9) into the meta-GGA layout (`libxc_fields`) and compares them
+# with the rows; a meta-GGA's Laplacian input is 0 and its Laplacian outputs, which Libxc leaves
+# untouched for a functional of τ only, are asserted 0 and not compared further.
 
 using Libxc: Libxc
 using PureXC
@@ -191,12 +196,13 @@ const SAMPLE_BAND = Dict(("lda_c_pz", :polarized) => 6, ("p86_c", :polarized) =>
 # a row without an entry has none.
 const BAND_COUNT = Dict{Tuple{String, Symbol}, Int}()
 
-# PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS and SAMPLES, runs only those
-# (default: all).
-const NAMES = String[r[1] for r in (FUNCTIONALS..., SAMPLES...)]
+# PUREXC_LIBXC_ONLY, a comma-separated list of names of FUNCTIONALS, SAMPLES and CHECKS, runs only
+# those (default: all).
+const CHECKS = ("mgga_layout",)
+const NAMES = String[[r[1] for r in (FUNCTIONALS..., SAMPLES...)]; CHECKS...]
 const ONLY = split(get(ENV, "PUREXC_LIBXC_ONLY", join(NAMES, ",")), ','; keepempty = false)
 for name in ONLY
-    name in NAMES || error("PUREXC_LIBXC_ONLY names \"$name\", which is no functional or sample row")
+    name in NAMES || error("PUREXC_LIBXC_ONLY names \"$name\", which is no functional, sample row or check")
 end
 const RUN_FUNCTIONALS = filter(r -> r[1] in ONLY, FUNCTIONALS)
 const RUN_SAMPLES = filter(r -> r[1] in ONLY, SAMPLES)
@@ -374,6 +380,8 @@ const FIELD_SIZES = Dict(
     (:lda, :polarized) => (e = 1, vrho = 2, v2rho2 = 3),
     (:gga, :restricted) => (e = 1, vrho = 1, vsigma = 1, v2rho2 = 1, v2rhosigma = 1, v2sigma2 = 1),
     (:gga, :polarized) => (e = 1, vrho = 2, vsigma = 3, v2rho2 = 3, v2rhosigma = 6, v2sigma2 = 6),
+    (:mgga, :restricted) => (e = 1, vrho = 1, vsigma = 1, vtau = 1, v2rho2 = 1, v2rhosigma = 1, v2rhotau = 1, v2sigma2 = 1, v2sigmatau = 1, v2tau2 = 1),
+    (:mgga, :polarized) => (e = 1, vrho = 2, vsigma = 3, vtau = 2, v2rho2 = 3, v2rhosigma = 6, v2rhotau = 4, v2sigma2 = 6, v2sigmatau = 6, v2tau2 = 3),
 )
 # One routed population per field of a family and spin case, every component a candidate, with
 # the measured count of each field in `counts` (a NamedTuple over the fields of FIELD_SIZES).
@@ -439,21 +447,36 @@ field_order(name::Symbol) = name === :e ? 0 : (s = String(name); isdigit(s[2]) ?
 components(x::Real) = [x]
 components(x::Tuple) = collect(x)
 
-# The multi-index α (counts over the nρ density and nσ σ inputs) of each component of each output
-# field to order K, in the output layout of `xc_derivatives`.
-function layout(nρ, nσ, K)
-    ms(n, m) = m == 0 ? [()] : [(i, r...) for i in 1:n for r in ms(n, m - 1) if isempty(r) || r[1] >= i]
+# The multi-index α (counts over the nρ density, nσ σ and nτ τ inputs) of each component of each
+# output field to order K, in the output layout of `xc_derivatives`: order j has one field per
+# split a + b + d = j in descending lexicographic order, each field's components over the density
+# multisets, then the σ multisets, then the τ multisets.
+function layout(nρ, nσ, nτ, K)
+    ms(n, m) = iszero(m) ? [()] : [(i, r...) for i in 1:n for r in ms(n, m - 1) if isempty(r) || r[1] >= i]
     cnt(s, n) = ntuple(i -> count(==(i), s), n)
-    out = Vector{Vector{NTuple{nρ + nσ, Int}}}([[ntuple(_ -> 0, nρ + nσ)]])
-    for j in 1:K, a in j:-1:0
-        b = j - a
-        b > 0 && iszero(nσ) && continue
-        push!(out, [(cnt(r, nρ)..., cnt(s, nσ)...) for r in ms(nρ, a) for s in ms(nσ, b)])
+    N = nρ + nσ + nτ
+    out = Vector{Vector{NTuple{N, Int}}}([[ntuple(_ -> 0, N)]])
+    for (a, b, d) in layout_splits(nσ, nτ, K)
+        push!(out, [(cnt(r, nρ)..., cnt(s, nσ)..., cnt(t, nτ)...) for r in ms(nρ, a) for s in ms(nσ, b) for t in ms(nτ, d)])
     end
     return out
 end
+layout(nρ, nσ, K) = layout(nρ, nσ, 0, K)
+
+# The splits (a, b, d) over (ρ, σ, τ) of the output fields of orders 1 to K, in their order; a
+# family without σ (or τ) has no split with b > 0 (or d > 0).
+layout_splits(nσ, nτ, K) =
+    [(a, b, j - a - b) for j in 1:K for a in j:-1:0 for b in (j - a):-1:0 if (iszero(b) || nσ > 0) && (iszero(j - a - b) || nτ > 0)]
+
+# The output field name of a split, as `xc_derivatives` names it: `v[j]rho[a]sigma[b]tau[d]`.
+function split_name((a, b, d))
+    part(s, e) = iszero(e) ? "" : isone(e) ? s : string(s, e)
+    j = a + b + d
+    return Symbol("v", isone(j) ? "" : string(j), part("rho", a), part("sigma", b), part("tau", d))
+end
 
 nvars(family, spin) = (spin === :restricted ? 1 : 2, family === :lda ? 0 : (spin === :restricted ? 1 : 3))
+ntau(family, spin) = family === :mgga ? (spin === :restricted ? 1 : 2) : 0
 
 # ---------------------------------------------------------------------------------------------
 # Libxc
@@ -462,20 +485,42 @@ nvars(family, spin) = (spin === :restricted ? 1 : 2, family === :lda ? 0 : (spin
 # Libxc's outputs at orders 0 to 2 at the points `pts`, as the components of each field of
 # `xc_derivatives` at order 2, in its order: e = n·zk, then the rows of each derivative. `refs` are
 # (weight, Libxc name) pairs (`references`); a sum adds the outputs of its terms in Float64, each
-# times its weight.
+# times its weight. A meta-GGA is evaluated with the Laplacian input 0 and every Laplacian output
+# passed as a zeroed buffer, which Libxc leaves untouched for a functional of τ only; a nonzero
+# Laplacian output throws, and the Laplacian outputs are not compared further.
+const LAPL_SIZES = (
+    restricted = (vlapl = 1, v2rholapl = 1, v2sigmalapl = 1, v2lapl2 = 1, v2lapltau = 1),
+    polarized = (vlapl = 2, v2rholapl = 4, v2sigmalapl = 6, v2lapl2 = 3, v2lapltau = 4),
+)
+
+# Libxc's outputs of orders 0 to 2 of the functional `id` at `np` points of the inputs `kw`, and its
+# Laplacian outputs (none for an LDA or GGA). A meta-GGA's outputs are written into zeroed
+# buffers, its Laplacian outputs included.
+function libxc_evaluate(id, family, pol, kw, np)
+    f = Libxc.Functional(id; n_spin = pol ? 2 : 1)
+    family === :mgga || return Libxc.evaluate(f; kw..., derivatives = 0:2), (;)
+    spin = pol ? :polarized : :restricted
+    buffer(c) = pol ? zeros(c, np) : zeros(np)
+    fields = (; zk = zeros(np), (k => buffer(c) for (k, c) in pairs(FIELD_SIZES[(:mgga, spin)]) if k !== :e)...)
+    lapl = map(buffer, LAPL_SIZES[spin])
+    Libxc.evaluate!(f; kw..., fields..., lapl...)
+    return fields, lapl
+end
+
 function libxc_fields(refs, family, spin, pts)
     pol = spin === :polarized
-    rho = pol ? reduce(vcat, [collect(p[1]) for p in pts]) : [p[1] for p in pts]
-    kw = if family === :lda
-        (; rho)
-    else
-        (; rho, sigma = pol ? reduce(vcat, [collect(p[2]) for p in pts]) : [p[2] for p in pts])
-    end
-    names = family === :lda ? (:vrho, :v2rho2) : (:vrho, :vsigma, :v2rho2, :v2rhosigma, :v2sigma2)
+    input(j) = pol ? reduce(vcat, [collect(p[j]) for p in pts]) : [p[j] for p in pts]
+    rho = input(1)
+    kw = family === :lda ? (; rho) : family === :gga ? (; rho, sigma = input(2)) :
+        (; rho, sigma = input(2), lapl = zero(input(3)), tau = input(3))
+    names = Tuple(split_name(s) for s in layout_splits(nvars(family, spin)[2], ntau(family, spin), 2))
     total = Dict{Symbol, Matrix{Float64}}()
     zk = zeros(length(pts))
     for (w, id) in refs
-        r = Libxc.evaluate(Libxc.Functional(id; n_spin = pol ? 2 : 1); kw..., derivatives = 0:2)
+        r, lapl = libxc_evaluate(id, family, pol, kw, length(pts))
+        for (k, v) in pairs(lapl)
+            all(iszero, v) || error("libxc: $id returned a nonzero Laplacian output $k")
+        end
         zk .+= w .* vec(r.zk)
         for n in names
             m = w .* getfield(r, n)
@@ -655,6 +700,7 @@ end
 # being below ROUTE_THETA of its field stays a candidate: `richardson_relerr` holds the order-3
 # entries its differences give to 1e-6·m where they are below it.
 function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sigma_own = false)
+    family === :mgga && throw(ArgumentError("libxc: the Richardson steps in τ are not defined, so richardson_order3 is not defined for :mgga"))
     nρ, nσ = nvars(family, spin)
     N = nρ + nσ
     lay2 = layout(nρ, nσ, 2)
@@ -1190,6 +1236,101 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             # (a) FLOOR.
             @test v(:band_count) == get(SAMPLE_BAND, (name, spin), 0)
             @test v(:band_jl) <= FLOOR
+        end
+    end
+end
+
+# The reference rows of `mgga/mgga_x_tpss.md` (section 9), Libxc 7.0.0: the point and the outputs
+# of orders 0 to 2 in the order of `layout_splits` (zk, then vrho, vsigma, vtau, v2rho2, v2rhosigma,
+# v2rhotau, v2sigma2, v2sigmatau, v2tau2), each a tuple of its components in Libxc's layout.
+const MGGA_X_TPSS_ROWS = (
+    (
+        (1.0e-6, 1.0e-14, 2.0e-9),
+        (
+            (-0.009315968074692066,), (-0.008238912494936374,), (-166520.10955851976,), (0.0774473950722437,),
+            (-2350.5937857017984,), (-6.823926993851791e10,), (427201.04572504526,), (1.269664659031772e19,),
+            (-1.449334791757849e13,), (-1.9958269884110007e7,),
+        ),
+    ),
+    (
+        (0.01, 0.001, 0.05),
+        (
+            (-0.22825726994550086,), (-0.1995672045223114,), (-0.3958396213022526,), (9.376923306930966e-5,),
+            (14.165722096164657,), (-79.65204489728285,), (0.05070996708404607,), (498.33642264435974,),
+            (-0.05508619610953601,), (-0.004697514706857614,),
+        ),
+    ),
+    (
+        (1.0, 0.5, 0.3),
+        (
+            (-0.7565568218934684,), (-0.9973104261775326,), (-0.025902339406592718,), (0.04620889905673011,),
+            (-0.3403911409750944,), (0.011454834888410353,), (-0.014637561870593977,), (-0.030905914310199154,),
+            (0.12857900680129095,), (-0.344408160433408,),
+        ),
+    ),
+    (
+        (100.0, 1.0e4, 200.0),
+        (
+            (-3.483425934921989,), (-4.638338170051875,), (-0.0001008985089845997,), (0.006202957765534789,),
+            (-0.015450424131050411,), (-1.8928667804573796e-8,), (-1.696637312386017e-6,), (-2.8318782043990468e-9,),
+            (6.358228926316947e-7,), (-5.655979798235456e-5,),
+        ),
+    ),
+    (
+        ((0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05)),
+        (
+            (-0.5848454357223708,), (-0.8429365291630762, -0.5770300680831014),
+            (-0.04418984708480127, 0.0, -0.1429992157343097), (0.014565419530911962, 0.028907210171050687),
+            (-0.9396605686175941, 0.0, -2.165228452204076),
+            (0.03540125244380407, 0.0, 0.0, 0.0, 0.0, 1.155749781945165),
+            (-0.005812435596500538, 0.0, 0.0, -0.07968605990996708),
+            (-0.7876872355153048, 0.0, 0.0, 0.0, 0.0, -8.809217013744647),
+            (0.5418564376444602, 0.0, 0.0, 0.0, 0.0, 3.7200371578130453),
+            (-0.1920625150343502, 0.0, -1.2104174592924168),
+        ),
+    ),
+    (
+        ((1.0, 0.001), (0.5, 1.0e-4, 1.0e-6), (0.3, 1.0e-3)),
+        (
+            (-0.9527935536204559,), (-1.2571260077836202, -0.10013868491778742),
+            (-0.03134414307036131, 0.0, -16.115039690117378), (0.054797272486535806, 0.000526915694243862),
+            (-0.42628619946602003, 0.0, -84.34321569440766),
+            (0.011287821354429588, 0.0, 0.0, 0.0, 0.0, 18561.168822273452),
+            (-0.015612463202185806, 0.0, 0.0, 0.8803223174497318),
+            (-0.0361865885897639, 0.0, 0.0, 0.0, 0.0, 753831.2282700929),
+            (0.15750630838480806, 0.0, 0.0, 0.0, 0.0, 549.2004934992143),
+            (-0.4253234109461404, 0.0, -1.512297318917367),
+        ),
+    ),
+)
+
+# The meta-GGA layout: the fields `libxc_fields` returns for a meta-GGA, named by `split_name`, are
+# those of FIELD_SIZES in its order, each with as many components as `layout` gives it; mapped by
+# `libxc_fields`, Libxc's mgga_x_tpss reproduces the reference rows, (a) FLOOR by the zero rule
+# (Libxc leaves rounding noise where the rows have exact zeros); and every Laplacian output of
+# mgga_x_tpss, a functional of τ only, stays 0.
+if "mgga_layout" in ONLY
+    @testset "Libxc meta-GGA layout (mgga_x_tpss reference rows)" begin
+        for spin in SPINS
+            sizes = FIELD_SIZES[(:mgga, spin)]
+            nρ, nσ = nvars(:mgga, spin)
+            splits = layout_splits(nσ, ntau(:mgga, spin), 2)
+            @test [:e; map(split_name, splits)] == collect(keys(sizes))
+            @test map(length, layout(nρ, nσ, ntau(:mgga, spin), 2)) == collect(values(sizes))
+        end
+        for (p, row) in MGGA_X_TPSS_ROWS
+            spin = p[1] isa Tuple ? :polarized : :restricted
+            lx = only(libxc_fields(((1.0, :mgga_x_tpss),), :mgga, spin, [p]))
+            n = p[1] isa Tuple ? big(p[1][1]) + big(p[1][2]) : big(p[1])
+            want = [isone(k) ? [n * big(row[1][1])] : big.(collect(row[k])) for k in eachindex(row)]
+            @test length(lx) == length(want)
+            @test all(k -> length(lx[k]) == length(want[k]), eachindex(want))
+            @test maximum(k -> field_relerr(lx[k], want[k]), eachindex(want)) <= FLOOR
+            pol = spin === :polarized
+            input(j) = pol ? collect(p[j]) : [p[j]]
+            _, lapl = libxc_evaluate(:mgga_x_tpss, :mgga, pol, (; rho = input(1), sigma = input(2), lapl = zero(input(3)), tau = input(3)), 1)
+            @test keys(lapl) == keys(LAPL_SIZES[spin])
+            @test all(v -> all(iszero, v), lapl)
         end
     end
 end

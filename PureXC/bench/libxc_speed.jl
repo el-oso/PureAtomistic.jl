@@ -32,7 +32,9 @@
 # together, so its arm at k = 2 calls `xc_*_exc_vxc` and then `xc_*_fxc`. A rustxc form whose
 # functionals the library does not evaluate at the order (`xclib_probe`: its name lookup,
 # initialization result and capability flags) is not timed; a cell with no such form is "not
-# available" against rustxc.
+# available" against rustxc. A meta-GGA reference is called with a Laplacian input of zeros; the C
+# functions also take a buffer for each Laplacian output of the order (`libxc_outputs`), which
+# Libxc.jl does without.
 #
 # The inputs are POINTS points drawn with replacement (fixed seed) from the "above" population of
 # the oracle grid (`PureXC/test/libxc/grid.jl`) of the functional and spin case. The Float64 cells
@@ -54,8 +56,11 @@
 # magnitude of the output field at the point (a check of the arm's wiring, not a gate on rustxc);
 # the probe reports `lda_c_1d_csc`, a Libxc functional the library does not know, as not
 # available; the components arm of `pbe()` equals the sum of the outputs of `gga_x_pbe` and
-# `gga_c_pbe` (`==`); and `remote_speed.sh` refuses to start with any of its environment variables
-# unset, naming it.
+# `gga_c_pbe` (`==`); the meta-GGA self-check points have the shapes of `arrays` and τ_σ ≥ τ^W_σ;
+# at those points the Libxc arm leaves the Laplacian outputs of `mgga_x_tpss` and `mgga_c_tpss` at
+# 0 (Libxc.jl passes none); and `remote_speed.sh` refuses to start with any of its environment
+# variables unset, naming it. A reference child of the configured Libxc also checks, after timing
+# each cell, that its Laplacian outputs are 0 (`check_lapl_zero`).
 #
 # The self-checks also run the probes of `passes.jl` (`selfcheck_passes`): on PASS_CHECK_POINTS
 # points of each cell of PASS_CHECK_CELLS, the validation pass and the point loop add up to the full
@@ -230,17 +235,34 @@ function rule4_populations(PX, name)
     return (; f64 = draw_points(Float64, 4, 8), f32 = draw_points(Float32, -4, 1), grid = RULE4_POINTS)
 end
 
-function libxc_outputs(spin, gga, k, npoints)
+# The output arrays of orders 0 to k of a functional of the family `fam` (:lda, :gga or :mgga). A
+# meta-GGA's Laplacian outputs are included with `lapl`: the C functions of `xclib.jl` take a
+# pointer for every output of their order, whereas Libxc.jl evaluates without them. The arrays
+# are zeroed once here; Libxc leaves the Laplacian outputs of a functional of τ only untouched, so
+# no call zeroes them again.
+function libxc_outputs(spin, fam, k, npoints; lapl = false)
+    fam in (:lda, :gga, :mgga) || throw(ArgumentError("libxc_outputs: the family must be :lda, :gga or :mgga, got $fam"))
     pol = spin === :polarized
+    gga, mgga = fam !== :lda, fam === :mgga
+    lapl = lapl && mgga
     o = Dict{Symbol, Array{Float64}}(:zk => zeros(npoints))
     if k >= 1
         o[:vrho] = zeros(pol ? 2 : 1, npoints)
         gga && (o[:vsigma] = zeros(pol ? 3 : 1, npoints))
+        lapl && (o[:vlapl] = zeros(pol ? 2 : 1, npoints))
+        mgga && (o[:vtau] = zeros(pol ? 2 : 1, npoints))
     end
     if k >= 2
         o[:v2rho2] = zeros(pol ? 3 : 1, npoints)
         gga && (o[:v2rhosigma] = zeros(pol ? 6 : 1, npoints))
+        lapl && (o[:v2rholapl] = zeros(pol ? 4 : 1, npoints))
+        mgga && (o[:v2rhotau] = zeros(pol ? 4 : 1, npoints))
         gga && (o[:v2sigma2] = zeros(pol ? 6 : 1, npoints))
+        lapl && (o[:v2sigmalapl] = zeros(pol ? 6 : 1, npoints))
+        mgga && (o[:v2sigmatau] = zeros(pol ? 6 : 1, npoints))
+        lapl && (o[:v2lapl2] = zeros(pol ? 3 : 1, npoints))
+        lapl && (o[:v2lapltau] = zeros(pol ? 4 : 1, npoints))
+        mgga && (o[:v2tau2] = zeros(pol ? 3 : 1, npoints))
     end
     return (; o...)
 end
@@ -256,8 +278,6 @@ end
 
 include(joinpath(@__DIR__, "xclib.jl"))
 include(joinpath(@__DIR__, "passes.jl"))
-
-is_lda(id::Symbol) = startswith(string(id), "lda_")
 
 # a .= Σ ws[t]·os[t], entry by entry.
 @noinline function weighted_sum!(a::Array{Float64, N}, ws::NTuple{M, Float64}, os::NTuple{M, Array{Float64, N}}) where {M, N}
@@ -297,16 +317,21 @@ component_weights(xc) = map(t -> Float64(t[1]), xc.terms)
 
 # The closure that evaluates the Libxc functional `id` at order k on x into the outputs o, or
 # nothing when the library `L` does not evaluate it at that order.
+# A meta-GGA is called with a Laplacian input of zeros, allocated here, outside the timed call.
 function reference_run(LX, L, id, nspin, k, x, o)
-    g = !is_lda(id)
+    fam = xclib_family(id)
+    rho = x[1]
+    sigma = fam === :lda ? nothing : x[2]
+    tau = fam === :mgga ? x[3] : nothing
+    lapl = fam === :mgga ? zero(tau) : nothing
     if isnothing(L)
         f = LX.Functional(id; n_spin = nspin)
-        kw = g ? (; rho = x[1], sigma = x[2]) : (; rho = x[1])
+        kw = fam === :lda ? (; rho) : fam === :gga ? (; rho, sigma) : (; rho, sigma, lapl, tau)
         return () -> LX.evaluate!(f; kw..., o...)
     end
     xclib_probe(L, id, nspin, k) == "available" || return nothing
     f = xclib_init(L, id, nspin)
-    rho, sigma = x[1], g ? x[2] : nothing
+    fam === :mgga && return () -> xclib_evaluate!(f, k, rho, sigma, lapl, tau, o)
     return () -> xclib_evaluate!(f, k, rho, sigma, o)
 end
 
@@ -316,11 +341,11 @@ end
 # of the arm, or nothing for Libxc.jl (`LX`).
 function reference_forms(PX, LX, L, name, spin, k, x)
     nspin = spin === :restricted ? 1 : 2
-    gga = length(x) == 2
+    fam = (:lda, :gga, :mgga)[length(x)]
+    lapl = !isnothing(L)
     npoints = size(x[1], ndims(x[1]))
     function one(id)
-        g = !is_lda(id)
-        o = libxc_outputs(spin, g, k, npoints)
+        o = libxc_outputs(spin, xclib_family(id), k, npoints; lapl)
         run = reference_run(LX, L, id, nspin, k, x, o)
         return isnothing(run) ? nothing : (o, run)
     end
@@ -336,7 +361,7 @@ function reference_forms(PX, LX, L, name, spin, k, x)
             outs = map(first, parts)
             runs = map(last, parts)
             ws = collect(component_weights(xc))
-            tot = libxc_outputs(spin, gga, k, npoints)
+            tot = libxc_outputs(spin, fam, k, npoints; lapl)
             push!(forms, ("components", () -> (foreach(r -> r(), runs); sum_outputs!(tot, ws, outs)), tot))
         end
     end
@@ -385,6 +410,7 @@ function child_main(PX, LX, arm, npoints)
                         label, r = "not available", (NaN, calibrate(), calibrate(), 0)
                     else
                         timed = [(label, time_cell(run)) for (label, run, _) in forms]
+                        check_lapl_zero(arm, L, forms)
                         label, r = timed[argmin([t[2][1] for t in timed])]
                     end
                     println("RESULT\t", cell_key(name, spin, k, prec), "\t", join(r, '\t'), "\t", label)
@@ -436,6 +462,7 @@ end
 # ---------------------------------------------------------------------------------------------
 const SELFCHECK_FUNCTIONALS = ("lda_x", "pbe_x", "pbe_c")
 const SELFCHECK_ABSENT = :lda_c_1d_csc
+const MGGA_SELFCHECK_IDS = (:mgga_x_tpss, :mgga_c_tpss)
 const PASS_ROUNDS = 9
 const PASS_WARMUPS = 2
 const PASS_CHECK_POINTS = 100_000
@@ -485,15 +512,51 @@ const REMOTE_VARIABLES = (
 )
 
 # Three points of ordinary densities, ρ = 0.02, 0.3 and 4, at reduced gradients s = 0.5, 1 and 2
-# (σ = 4 (3π²)^(2/3) s² ρ^(8/3)); polarized, ρ is split 0.6 : 0.4 with parallel gradients.
-function selfcheck_points(PX, name, spin)
+# (σ = 4 (3π²)^(2/3) s² ρ^(8/3)); polarized, ρ is split 0.6 : 0.4 with parallel gradients. A
+# meta-GGA point adds τ = τ^W + α·τ^unif at α = 0.5, 1 and 2, with τ^W = σ/(8ρ) and
+# τ^unif = (3/10)(3π²)^(2/3)·ρ^(5/3); polarized, each channel's τ_σ from its ρσ and σσσ, with
+# (6π²)^(2/3).
+selfcheck_points(PX, name, spin) = selfcheck_points(PX.family(constructor(PX, name)(Float64)), spin)
+function selfcheck_points(fam::Symbol, spin)
+    fam in (:lda, :gga, :mgga) || throw(ArgumentError("selfcheck_points: the family must be :lda, :gga or :mgga, got $fam"))
     ρ = [0.02, 0.3, 4.0]
     σ = @. 4 * cbrt(3 * pi^2)^2 * [0.5, 1.0, 2.0]^2 * ρ^(8 / 3)
-    gga = PX.family(constructor(PX, name)(Float64)) === :gga
-    spin === :restricted && return gga ? (ρ, σ) : (ρ,)
+    α = [0.5, 1.0, 2.0]
+    tau(n, σσ, c) = @. σσ / (8n) + α * 3 / 10 * cbrt(c * pi^2)^2 * n^(5 / 3)
+    if spin === :restricted
+        fam === :lda && return (ρ,)
+        fam === :gga && return (ρ, σ)
+        return (ρ, σ, tau(ρ, σ, 3))
+    end
     ρs = permutedims(hcat(0.6 .* ρ, 0.4 .* ρ))
     σs = permutedims(hcat(0.36 .* σ, 0.24 .* σ, 0.16 .* σ))
-    return gga ? (ρs, σs) : (ρs,)
+    fam === :lda && return (ρs,)
+    fam === :gga && return (ρs, σs)
+    return (ρs, σs, permutedims(hcat(tau(0.6 .* ρ, 0.36 .* σ, 6), tau(0.4 .* ρ, 0.16 .* σ, 6))))
+end
+
+# Whether the meta-GGA self-check points have the shapes of `arrays` and τ_σ ≥ τ^W_σ = σσσ/(8ρσ)
+# in every channel.
+function mgga_points_ok(spin)
+    ρ, σ, τ = selfcheck_points(:mgga, spin)
+    rows = spin === :restricted ? (1, 1, 1) : (2, 3, 2)
+    shapes = all(((a, r),) -> (r == 1 ? size(a) == (3,) : size(a) == (r, 3)), zip((ρ, σ, τ), rows))
+    ρm, σm, τm = (reshape(a, :, 3) for a in (ρ, σ, τ))
+    channels = spin === :restricted ? ((1, 1),) : ((1, 1), (2, 3))
+    bound = all(τm[c, j] >= σm[s, j] / (8 * ρm[c, j]) for (c, s) in channels for j in 1:3)
+    return shapes && bound
+end
+
+# A Libxc build leaves the Laplacian outputs of a functional of τ only untouched, so the zeroed
+# buffers of the C arm stay 0; a build that writes them throws. The rustxc arm writes them and is
+# not checked.
+function check_lapl_zero(arm, L, forms)
+    (arm == "libxc" && !isnothing(L)) || return nothing
+    for (label, _, o) in forms, f in keys(o)
+        occursin("lapl", string(f)) || continue
+        all(iszero, o[f]) || error("the configured Libxc wrote a nonzero Laplacian output ", f, " (form ", label, ")")
+    end
+    return nothing
 end
 
 # `arm` is "rustxc", "libxc" (the configured Libxc) or "libxcjl" (Libxc.jl).
@@ -522,8 +585,8 @@ function selfcheck_main(PX, LX, arm)
             forms = reference_forms(PX, LX, L, "pbe", spin, k, x)
             _, run, tot = only(f for f in forms if f[1] == "components")
             run()
-            ox = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
-            oc = libxc_outputs(spin, true, k, size(x[1], ndims(x[1])))
+            ox = libxc_outputs(spin, :gga, k, size(x[1], ndims(x[1])))
+            oc = libxc_outputs(spin, :gga, k, size(x[1], ndims(x[1])))
             nspin = spin === :restricted ? 1 : 2
             for (id, o) in ((:gga_x_pbe, ox), (:gga_c_pbe, oc))
                 r = reference_run(LX, L, id, nspin, k, x, o)
@@ -533,6 +596,21 @@ function selfcheck_main(PX, LX, arm)
             ok = component_weights(constructor(PX, "pbe")(Float64)) == (1.0, 1.0) &&
                 all(tot[f] == ox[f] .+ oc[f] for f in keys(tot))
             println("CHECK\tpbe components ", spin, "\t", ok ? "equal" : "different")
+        end
+        # The meta-GGA points, and the Laplacian outputs of the TPSS functionals there: "zero"
+        # where the arm passes Laplacian buffers (the C arm), "none" where it passes none (Libxc.jl).
+        for spin in SPINS
+            println("CHECK\tmgga points ", spin, "\t", mgga_points_ok(spin) ? "ok" : "wrong")
+            x = selfcheck_points(:mgga, spin)
+            for id in MGGA_SELFCHECK_IDS
+                o = libxc_outputs(spin, :mgga, k, size(x[1], ndims(x[1])); lapl = !isnothing(L))
+                r = reference_run(LX, L, id, spin === :restricted ? 1 : 2, k, x, o)
+                isnothing(r) && error("the Libxc arm has no form of ", id, " at order ", k)
+                r()
+                lapl = [f for f in keys(o) if occursin("lapl", string(f))]
+                v = isempty(lapl) ? "none" : all(f -> all(iszero, o[f]), lapl) ? "zero" : "nonzero"
+                println("CHECK\tmgga lapl ", id, " ", spin, "\t", v)
+            end
         end
     end
     return
@@ -566,7 +644,7 @@ end
 # Appends to `failures` each value of `b` that differs from the reference `a` by more than
 # SELFCHECK_RTOL of the scale `a` holds; returns the number of values compared.
 function compare_checks!(failures, a, b, aname, bname)
-    entries = sort!([k for k in keys(a) if !startswith(k, "pbe components")])
+    entries = sort!([k for k in keys(a) if !startswith(k, "pbe components") && !startswith(k, "mgga ")])
     isempty(entries) && push!(failures, "$aname printed no values")
     for key in entries
         if !haskey(b, key)
@@ -585,6 +663,13 @@ function run_selfchecks()
     for spin in SPINS
         key = "pbe components $spin"
         get(l, key, "") == "equal" || push!(failures, "$key: the components arm differs from gga_x_pbe + gga_c_pbe")
+        key = "mgga points $spin"
+        get(l, key, "") == "ok" || push!(failures, "$key: the meta-GGA self-check points have the wrong shape or τ below τ^W")
+        want = isempty(LIBXC_LIB) ? "none" : "zero"
+        for id in MGGA_SELFCHECK_IDS
+            key = "mgga lapl $id $spin"
+            get(l, key, "") == want || push!(failures, "$key: the Laplacian outputs are \"$(get(l, key, "nothing"))\", not \"$want\"")
+        end
     end
     if !isempty(LIBXC_LIB)
         j = selfcheck_child("libxcjl")
@@ -894,7 +979,7 @@ function driver_main()
             rustxc = isempty(RUSTXC_LIB) ? "not configured" : "shared library called through Libxc's public C functions",
             gate_run = !isempty(RUSTXC_LIB),
             rounds_requested = nrounds, rounds_kept = length(kept), complete = length(kept) == nrounds,
-            self_checks = "passed before the rounds: " * (isempty(LIBXC_LIB) ? "" : "the configured Libxc's outputs at the same points within $SELFCHECK_RTOL of Libxc.jl's; ") * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
+            self_checks = "passed before the rounds: " * (isempty(LIBXC_LIB) ? "" : "the configured Libxc's outputs at the same points within $SELFCHECK_RTOL of Libxc.jl's; ") * (isempty(RUSTXC_LIB) ? "" : "rustxc's outputs at three points of lda_x, pbe_x and pbe_c within $SELFCHECK_RTOL of Libxc's, relative to the largest magnitude of the output field at the point; the probe reports $SELFCHECK_ABSENT not available; ") * "the components arm of pbe equals gga_x_pbe + gga_c_pbe; the meta-GGA self-check points have τ ≥ τ^W and the Libxc arm leaves the Laplacian outputs of mgga_x_tpss and mgga_c_tpss at 0; remote_speed.sh refuses each unset variable; on $PASS_CHECK_POINTS points of three cells the validation pass and the point loop add up to the full call within $(100 * PASS_CHECK_TOLERANCE)%; the vector-width probe reports a vector of double for lda_x and scalar for a loop-carried recurrence; the per-pass probe throws without the point loop",
             rustxc_commit = isempty(RUSTXC_LIB) ? nothing : RUSTXC_COMMIT,
             chairmarks_version = pkg("purexc", "Chairmarks"),
             threads = 1, omp_num_threads = 1, points = npoints, seed = SEED,

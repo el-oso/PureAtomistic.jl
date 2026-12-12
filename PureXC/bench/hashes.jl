@@ -241,7 +241,8 @@ end
 function row(name, spin, kk, T)
     f = getfield(PX, Symbol(name))(T)
     k = Val(kk)
-    x = PX.family(f) === :gga ? (inputs(T, spin, 2), inputs(T, spin, 3)) : (inputs(T, spin, 2),)
+    nin = findfirst(==(PX.family(f)), (:lda, :gga, :mgga))
+    x = (inputs(T, spin, 2), inputs(T, spin, 3), inputs(T, spin, 2))[1:nin]
     o = PX.xc_outputs(f, k, x...)
     R, fe = PX._loop_functional(f, k, x...)
     fs = PX._tested_functionals(fe, k, x...)
