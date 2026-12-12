@@ -1,5 +1,5 @@
 # The population analysis and the dipole moment of `SCF`: the Mulliken and Löwdin charges and the
-# dipole of water RHF/6-31G against the oracle's be9ed6b capture, the oracle's DDAPC charges against
+# dipole of water RHF/6-31G against the oracle's capture, the oracle's DDAPC charges against
 # its harness, the charge sums, the electronic potential against `esp_matrix`, unrestricted results,
 # array and molecule axes, Float32, and the errors.
 
@@ -12,7 +12,7 @@
 
     """
     The oracle's printed charges of water RHF/6-31G, O, H, H (`test/oracle/captured/water_rhf_631g.log`,
-    the be9ed6b capture at `scf_convergence 1e-10`; plan Evidence E2), to 6 decimals.
+    the 8871d5f1 capture at `scf_convergence 1e-10`), to 6 decimals.
     """
     const MULLIKEN_LOG = (-0.791805, 0.395903, 0.395903)
     const LOWDIN_LOG = (-0.581565, 0.290783, 0.290783)
@@ -21,27 +21,24 @@
     const DIPOLE_LOG = (-0.0, 0.0, -1.035118)
 
     """
-    The oracle's DDAPC charges, O, H, H, of the same run, printed by the harness at full precision
-    (`QE_HARNESS_PRINT_CHARGES=1`, `run_population_analysis`; plan Evidence E2).
+    The oracle's DDAPC charges, O, H, H, of the same run, printed by the 8871d5f1 harness at full
+    precision (`QE_HARNESS_PRINT_CHARGES=1`, whole `scf_rhf` on the capture's geometry at
+    `scf_convergence 1e-10`, `run_population_analysis`).
     """
-    const DDAPC_HARNESS = (-1.479919681208792, 0.7399598406043908, 0.7399598406043923)
+    const DDAPC_HARNESS = (-0.9387478094516792, 0.4693739047258412, 0.469373904725831)
 
     """
-        water_states(oracle_boys_per_order!, oracle_boys_eri!) -> (; mol, bs, r, ro)
+        water_states(mol) -> (; mol, bs, r, ro)
 
-    Water RHF/6-31G on `DirectJK` at `energy_tol = 1e-10`: `r` at the default criteria with the
-    accurate Boys function, and `ro`, the oracle's state: the oracle's Boys algorithm at its call
-    sites and its stopping rule `|ΔE| < energy_tol` alone (`converge_all = false`), which stops after
-    the oracle's 12 iterations.
+    Water RHF/6-31G on `DirectJK` at `energy_tol = 1e-10`: `r` at the default criteria, and `ro`,
+    the oracle's state: its stopping rule `|ΔE| < energy_tol` alone (`converge_all = false`), which
+    stops after the oracle's 12 iterations.
     """
-    function water_states(boys_one, boys_eri, mol)
+    function water_states(mol)
         bs = build_basis(mol, "6-31g")
         m = HartreeFock(DirectJK())
         r = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10))
-        ro = run_scf(
-            RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10, converge_all = false),
-            boys = boys_one, boys_eri,
-        )
+        ro = run_scf(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10, converge_all = false))
         return (; mol, bs, r, ro)
     end
 
@@ -58,27 +55,26 @@
     end
 end
 
-# Oracle: the be9ed6b capture's log, printed to 6 decimals, so each printed charge is within 5e-7
+# Oracle: the capture's log, printed to 6 decimals, so each printed charge is within 5e-7
 # (half a unit of the sixth decimal) of the oracle's value. That value belongs to the oracle's state,
 # which stops on |ΔE| < 1e-10 alone; QuantumEngine's run stops on all three criteria, so its density
 # P differs from the oracle's density P_o at first order while the energies agree within the parity
-# tolerance (the energy is stationary in P). `ro` reproduces the oracle's state (the oracle's Boys
-# algorithm and stopping rule; its charges equal the harness's full-precision values within 3.2e-14,
-# checked below). The parity propagation: both charges are linear in P, so with ΔP = P − P_o,
+# tolerance (the energy is stationary in P). `ro` reproduces the oracle's state (its stopping rule;
+# its charges equal the harness's full-precision values within 5.0e-14, checked below).
+# The parity propagation: both charges are linear in P, so with ΔP = P − P_o,
 #   Mulliken |Δq_A| ≤ max|ΔP| Σ_{μ∈A} Σ_ν |S_νμ|,
 #   Löwdin   |Δq_A| ≤ max|ΔP| Σ_{μ∈A} (|S½| 𝟙 |S½|)_μμ  (𝟙 the all-ones matrix),
 # plus the class (b) rounding of the two evaluations, 2 · 2n eps Σ_{μ∈A} (|A| |P| |B|)_μμ with
 # (A, B) = (I, S) or (S½, S½): each diagonal entry is a sum of at most n² products of three factors.
 # Measured: max|ΔP| 3.1e-7; Mulliken O against the log 8.4e-7 (bound 7.4e-6), Löwdin O 4.5e-7
 # (bound 8.2e-6).
-# The oracle's state against the harness's full-precision charges: class (c), measured 3.2e-14 at
-# most; the tolerance is 20 times that.
-@testitem "population: water mulliken and lowdin" setup = [Fixtures, PopRef, OracleBoys] begin
+# The oracle's state against the harness's full-precision charges (the 8871d5f1 harness, as for
+# `DDAPC_HARNESS`): class (c), measured 5.0e-14 at most; the tolerance is 20 times that.
+@testitem "population: water mulliken and lowdin" setup = [Fixtures, PopRef] begin
     using QuantumEngine.SCF: population, Mulliken, Lowdin
     using QuantumEngine.Basis: ao_range
     using QuantumEngine.Integrals: overlap
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
-    w = water_states(oracle_boys_per_order!, oracle_boys_eri!, Fixtures.water())
+    w = water_states(Fixtures.water())
     S = overlap(w.bs)
     Sh = shalf(S)
     n, u = w.bs.nao, eps(Float64)
@@ -99,11 +95,11 @@ end
     qmo, qlo = population(Mulliken(), w.ro, S, w.bs, w.mol), population(Lowdin(), w.ro, Sh, w.bs, w.mol)
     @test all(abs.(qmo .- MULLIKEN_LOG) .<= 5.0e-7)
     @test all(abs.(qlo .- LOWDIN_LOG) .<= 5.0e-7)
-    E2m = (-0.7918053732931334, 0.3959026866465584, 0.395902686646563)
-    E2l = (-0.5815651246622213, 0.2907825623311011, 0.2907825623311032)
+    E2m = (-0.7918053762832358, 0.3959026881416142, 0.3959026881416143)
+    E2l = (-0.5815651244614042, 0.2907825622306958, 0.2907825622306965)
     println("population: oracle state − harness, Mulliken $(qmo .- E2m), Löwdin $(qlo .- E2l)")
-    @test all(abs.(qmo .- E2m) .<= 20 * 3.2e-14)
-    @test all(abs.(qlo .- E2l) .<= 20 * 3.2e-14)
+    @test all(abs.(qmo .- E2m) .<= 20 * 5.0e-14)
+    @test all(abs.(qlo .- E2l) .<= 20 * 5.0e-14)
 end
 
 # Oracle: the capture's printed dipole, X −0.000000, Y 0.000000, Z −1.035118 au, and |μ| = 1.035118 au
@@ -112,12 +108,11 @@ end
 # Z_A |R_A,k| of the two evaluations. For |μ|: ||μ| − |μ_o|| ≤ ‖μ − μ_o‖₂, and |μ_o| exceeds |μ_o,z|
 # by at most (μ_o,x² + μ_o,y²)/(2|μ_o,z|) ≤ 2.5e-13 with the printed X and Y. Measured: μ_z − log
 # 1.6e-8 (QuantumEngine's state), 4.5e-7 (the oracle's).
-@testitem "population: dipole" setup = [Fixtures, PopRef, OracleBoys] begin
+@testitem "population: dipole" setup = [Fixtures, PopRef] begin
     using QuantumEngine.SCF: dipole_moment
     using QuantumEngine.Integrals: dipole, SVector
     using LinearAlgebra: norm
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
-    w = water_states(oracle_boys_per_order!, oracle_boys_eri!, Fixtures.water())
+    w = water_states(Fixtures.water())
     D = dipole(w.bs)
     n, u = w.bs.nao, eps(Float64)
     P, Po = w.r.density[1], w.ro.density[1]
@@ -177,13 +172,11 @@ end
 end
 
 # Oracle: the oracle's DDAPC charges from its harness at full precision, on the oracle's state, within
-# 5e-7. The fit's points, radii, conversion and regularization are the oracle's; the electronic
-# potential here uses the accurate Boys function, the oracle's its own (inaccurate for 15 ≤ t ≤ 60):
-# measured 3.4e-9 at most (QuantumEngine's state: 1.4e-7).
-@testitem "population: oracle ddapc" setup = [Fixtures, PopRef, OracleBoys] begin
+# 5e-7. The fit's points, radii, conversion and regularization are the oracle's: measured
+# 2.2e-14 at most on the oracle's state, 4.0e-7 on QuantumEngine's.
+@testitem "population: oracle ddapc" setup = [Fixtures, PopRef] begin
     using QuantumEngine.SCF: population, OracleDDAPC
-    using .OracleBoys: oracle_boys_per_order!, oracle_boys_eri!
-    w = water_states(oracle_boys_per_order!, oracle_boys_eri!, Fixtures.water())
+    w = water_states(Fixtures.water())
     qo, q = population(OracleDDAPC(), w.ro, w.bs, w.mol), population(OracleDDAPC(), w.r, w.bs, w.mol)
     @test qo isa Vector{Float64}
     println("population: OracleDDAPC − harness $(qo .- DDAPC_HARNESS) (oracle state), $(q .- DDAPC_HARNESS)")
@@ -360,10 +353,10 @@ end
     @test_throws "the DDAPC charges are not finite" population(OracleDDAPC(), rbad, bs, mol)
 end
 
-# The radius table of `OracleDDAPC` against the oracle's `get_vdw_radius` (`population.rs:248-256`):
-# H 1.20, C 1.70, N 1.55, O 1.52 and every other element 1.80 Å, each divided by 0.529177, the same
-# Float64 operations, so `==`. Then FCN/STO-3G (C, N and F, whose radius is the other-element one): the
-# charges sum to the molecular charge within the class (b) bound of "population: charge sums" (the
+# The radius table of `OracleDDAPC` against the oracle's `get_vdw_radius` (`population.rs:258-267`),
+# written out from the oracle's source, each divided by `BOHR_TO_ANGSTROM` = 0.529177210903, the
+# same Float64 operations, so `==`; an element the table does not list takes 1.80 Å. Then FCN/STO-3G:
+# the charges sum to the molecular charge within the class (b) bound of "population: charge sums" (the
 # trace bound t, the diagonal products' rounding and the LU residual of the constraint row).
 @testitem "population: ddapc radii" begin
     using QuantumEngine.SCF: _ddapc_radius, population, OracleDDAPC, run_scf, RestrictedReference, HartreeFock,
@@ -371,10 +364,15 @@ end
     using QuantumEngine.Integrals: overlap
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using LinearAlgebra: cond, lu
-    for (Z, a) in ((1, 1.2), (6, 1.7), (7, 1.55), (8, 1.52), (9, 1.8), (14, 1.8), (2, 1.8))
-        @test _ddapc_radius(Float64, Z) == a / 0.529177
+    oracle = Dict(
+        1 => 1.20, 2 => 1.40, 3 => 1.82, 4 => 1.53, 5 => 1.92, 6 => 1.70, 7 => 1.55, 8 => 1.52, 9 => 1.47, 10 => 1.54,
+        11 => 2.27, 12 => 1.73, 13 => 1.84, 14 => 2.10, 15 => 1.80, 16 => 1.80, 17 => 1.75, 18 => 1.88,
+        19 => 2.75, 20 => 2.31, 26 => 2.00, 29 => 1.40, 30 => 1.39, 35 => 1.85, 36 => 2.02,
+    )
+    for Z in 1:118
+        @test _ddapc_radius(Float64, Z) == get(oracle, Z, 1.80) / 0.529177210903
     end
-    @test _ddapc_radius(Float32, 6) == 1.7f0 / 0.529177f0
+    @test _ddapc_radius(Float32, 6) == 1.7f0 / Float32(0.529177210903)
     mol = Molecule([Atom("F", [0.0, 0.0, -1.26] .* ANGSTROM_TO_BOHR), Atom("C", [0.0, 0.0, 0.0]), Atom("N", [0.0, 0.0, 1.16] .* ANGSTROM_TO_BOHR)])
     bs = build_basis(mol, "sto-3g")
     r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
@@ -389,6 +387,21 @@ end
         3m * u / (1 - 3m * u) * (F.P' * (abs.(F.L) * (abs.(F.U) * abs.(K \ b))))[m]
     println("population: FCN OracleDDAPC charges $(q), sum $(sum(q)), bound $(bound)")
     @test abs(sum(q)) <= bound
+end
+
+# The oracle drops a DDAPC point of atom a that lies strictly inside the sphere of another atom k,
+# `|c − R_k|² < r_k²` (`population.rs:183-190`): a point on that sphere is kept, the sphere of a itself
+# never drops its own points, and a point inside the sphere of any one other atom is dropped.
+@testitem "population: ddapc points inside other spheres" begin
+    using QuantumEngine.SCF: _inside_other_sphere
+    using QuantumEngine.Integrals: SVector
+    R = [SVector(0.0, 0.0, 0.0), SVector(0.0, 0.0, 3.0), SVector(0.0, 4.0, 0.0)]
+    radius = [2.0, 1.0, 1.5]
+    @test !_inside_other_sphere(SVector(0.0, 0.0, 1.5), 1, R, [2.0, 1.5, 1.5])  # on atom 2's sphere
+    @test _inside_other_sphere(SVector(0.0, 0.0, 2.5), 1, R, radius)            # inside atom 2's
+    @test !_inside_other_sphere(SVector(0.0, 0.0, 1.0), 1, R, radius)           # inside only its own
+    @test _inside_other_sphere(SVector(0.0, 3.0, 0.0), 2, R, radius)            # inside atom 3's
+    @test !_inside_other_sphere(SVector(5.0, 5.0, 5.0), 1, R, radius)
 end
 
 # The dipole about another origin O, on the water cation (UHF/STO-3G, net charge Q = ΣZ − tr(P S) ≈ 1):
