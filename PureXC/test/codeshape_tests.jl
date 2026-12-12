@@ -286,34 +286,40 @@
         )
     end
 
-    # The native-code lines of the vectorized loop bodies of `asm`, the regions of `vector_regions` in
-    # native code: each runs from the block whose label comment names the IR block `vector.body` (with
-    # a number where there are several) to the one naming the next `middle.block`.
-    function native_vector_lines(asm::AbstractString)
-        lines = SubString{String}[]
-        inside = false
+    # The vectorized loop bodies of the native code `asm`, the regions of `vector_regions` in native
+    # code: each runs from the block whose label comment names the IR block `vector.body` (with a
+    # number where there are several) to the one naming the next `middle.block`. A `vector.body`
+    # before the `middle.block` of the previous one, or one with no `middle.block` after it, throws,
+    # since the region would otherwise run on into the code after the loop.
+    function native_vector_regions(asm::AbstractString)
+        regions = Vector{Vector{SubString{String}}}()
+        current = nothing
         for line in split(asm, '\n')
             m = match(r"^(?:\.?L\w+:|(?:;|#|//) %bb\.\d+:)\s+(?:;|#|//) %([A-Za-z0-9_.$-]+)", line)
             if !isnothing(m)
-                occursin(r"^vector\.body\d*$", m[1]) && (inside = true)
-                occursin(r"^middle\.block\d*$", m[1]) && (inside = false)
+                if occursin(r"^vector\.body\d*$", m[1])
+                    isnothing(current) || error("codeshape: a native `", m[1], "` starts inside another vector body")
+                    current = SubString{String}[]
+                    push!(regions, current)
+                elseif occursin(r"^middle\.block\d*$", m[1])
+                    current = nothing
+                end
             end
-            inside && push!(lines, line)
+            isnothing(current) || push!(current, line)
         end
-        inside && error("codeshape: a native vector body is not followed by a `middle.block`")
-        return lines
+        isnothing(current) || error("codeshape: a native vector body is not followed by a `middle.block`")
+        return regions
     end
 
-    # Stack loads and stores in one iteration of the vectorized point loop of the native code `asm`
-    # (AT&T syntax on x86-64), or in the whole function where nothing is vectorized: instructions that
-    # address the stack or frame pointer (`[sp`, `[x29` on aarch64; `(%rsp`, `(%rbp` on x86-64; `lea`
-    # computes an address and accesses nothing), and instructions LLVM marks as a spill or reload
-    # whatever their address register. A spill is a store and a reload a load; otherwise a store is an
-    # aarch64 instruction whose mnemonic starts with `st` or an x86-64 one whose last operand is the
-    # stack slot.
-    function stack_counts(asm::AbstractString)
-        lines = native_vector_lines(asm)
-        isempty(lines) && (lines = split(asm, '\n'))
+    # Stack loads and stores in the native vector bodies `regions` of the native code `asm` (AT&T
+    # syntax on x86-64), or in the whole function where there is none: instructions that address the
+    # stack or frame pointer (`[sp`, `[x29` on aarch64; `(%rsp`, `(%rbp` on x86-64; `lea` computes an
+    # address and accesses nothing), and instructions LLVM marks as a spill or reload whatever their
+    # address register. A spill is a store and a reload a load; otherwise a store is an aarch64
+    # instruction whose mnemonic starts with `st`, or an x86-64 one other than a compare or test whose
+    # last operand, before an AVX-512 mask `{%k…}`, is the stack slot.
+    function stack_counts(asm::AbstractString, regions)
+        lines = isempty(regions) ? split(asm, '\n') : reduce(vcat, regions)
         aarch64 = Sys.ARCH === :aarch64
         comment = aarch64 ? r"\s*(?:;|//).*$" : r"\s*#.*$"
         slot = aarch64 ? r"\[(?:sp|x29)\b" : r"\(%r[sb]p[,)]"
@@ -326,7 +332,8 @@
             if !isnothing(marked)
                 marked[1] == "Spill" ? (stores += 1) : (loads += 1)
             elseif occursin(slot, code) && !startswith(m[1], "lea")
-                store = aarch64 ? startswith(m[1], "st") : occursin(r"\(%r[sb]p[^)]*\)\s*$", code)
+                store = aarch64 ? startswith(m[1], "st") :
+                    !occursin(r"^v?u?(?:cmp|comi|test)", m[1]) && occursin(r"\(%r[sb]p[^)]*\)(?:\s*\{%k\d\})?\s*$", code)
                 store ? (stores += 1) : (loads += 1)
             end
         end
@@ -334,11 +341,20 @@
     end
 
     # The operation counts of every cell's dense point loop on this host: those of the optimized IR
-    # (`operation_counts`) and of the native code (`stack_counts`).
+    # (`operation_counts`) and of the native code (`stack_counts`). The native code must have as many
+    # vector bodies as the IR, or the two would count different code; otherwise this throws.
     const BUDGETED = (OPERATIONS..., "stack_loads", "stack_stores")
     function budget_section()
         s = shape()
-        return Dict(key => merge(operation_counts(s.ir["dense " * key]), stack_counts(s.native["dense " * key])) for key in (cell_key(c...) for c in cells()))
+        section = Dict{String, Dict{String, Int}}()
+        for key in (cell_key(c...) for c in cells())
+            ir, asm = s.ir["dense " * key], s.native["dense " * key]
+            regions = native_vector_regions(asm)
+            n = length(vector_regions(ir))
+            length(regions) == n || error("codeshape: ", key, " has ", length(regions), " native vector bodies and ", n, " in the IR")
+            section[key] = merge(operation_counts(ir), stack_counts(asm, regions))
+        end
+        return section
     end
 
     # Writes this host's section of BUDGET from its current counts, keeping the other sections. A
@@ -433,9 +449,6 @@ end
         section = budget[host]
         counts = CodeShape.budget_section()
         @test sort(collect(keys(section))) == sort(collect(keys(counts)))
-        # The stack counts cover the vector body wherever the IR counts do.
-        s = CodeShape.shape()
-        @test all(k -> isempty(CodeShape.vector_regions(s.ir[k])) == isempty(CodeShape.native_vector_lines(s.native[k])), keys(s.native))
         over = String[]
         for (key, c) in counts, op in CodeShape.BUDGETED
             haskey(section, key) || continue
