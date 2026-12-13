@@ -6,8 +6,6 @@
 # reloads) in the native code. A count above its entry fails. `CodeShape.write_budget()`
 # writes the host's section; a commit that changes an entry states why.
 
-
-
 [aarch64-128-apple-m1."b2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
@@ -3751,6 +3749,102 @@ fdiv = 16
 sqrt = 0
 stack_loads = 34
 stack_stores = 5
+
+[x86_64-512-znver5."scan_c polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 128
+sqrt = 28
+stack_loads = 588
+stack_stores = 242
+
+[x86_64-512-znver5."scan_c polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 128
+sqrt = 28
+stack_loads = 527
+stack_stores = 216
+
+[x86_64-512-znver5."scan_c polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 132
+sqrt = 14
+stack_loads = 497
+stack_stores = 236
+
+[x86_64-512-znver5."scan_c polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 132
+sqrt = 14
+stack_loads = 492
+stack_stores = 218
+
+[x86_64-512-znver5."scan_c polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 102
+sqrt = 7
+stack_loads = 511
+stack_stores = 227
+
+[x86_64-512-znver5."scan_c polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 102
+sqrt = 7
+stack_loads = 543
+stack_stores = 221
+
+[x86_64-512-znver5."scan_c restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 20
+stack_loads = 219
+stack_stores = 77
+
+[x86_64-512-znver5."scan_c restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 20
+stack_loads = 264
+stack_stores = 86
+
+[x86_64-512-znver5."scan_c restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 76
+sqrt = 10
+stack_loads = 214
+stack_stores = 56
+
+[x86_64-512-znver5."scan_c restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 76
+sqrt = 10
+stack_loads = 210
+stack_stores = 56
+
+[x86_64-512-znver5."scan_c restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 52
+sqrt = 5
+stack_loads = 189
+stack_stores = 42
+
+[x86_64-512-znver5."scan_c restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 52
+sqrt = 5
+stack_loads = 189
+stack_stores = 39
 
 [x86_64-512-znver5."scan_x polarized 0 Float32"]
 branches = 1
