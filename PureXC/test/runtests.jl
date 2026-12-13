@@ -55,7 +55,7 @@ TPSS_C_ALONE(k) = 14 + k - 3
 const HELD_ALONE = 22
 const SHARDS = [
     (files = ["array_tests.jl", "blyp_tests.jl", "blyp_sweep_tests.jl"], alone = [TPSS_X_ALONE(9)]),
-    (files = String[], alone = [TPSS_C_ALONE(10)]),
+    (files = ["scan_c_rules_tests.jl"], alone = [TPSS_C_ALONE(10)]),
     (files = ["tpss_c_rules_tests.jl"], alone = [TPSS_X_ALONE(10)]),
     (files = ["pbe_tests.jl", "p86_tests.jl", "double_hybrid_tests.jl", "mpw91_tests.jl"], alone = [HELD_ALONE]),
     (

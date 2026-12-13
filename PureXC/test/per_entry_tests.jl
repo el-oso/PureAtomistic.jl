@@ -24,6 +24,7 @@
     defaults(::PureXC.MPW91Exchange) = (mpw91_x,)
     defaults(::PureXC.TPSSExchange) = (tpss_x,)
     defaults(::PureXC.TPSSCorrelation) = (tpss_c,)
+    defaults(::PureXC.SCANCorrelation) = (scan_c,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -39,6 +40,7 @@
     parameters(f::PureXC.MPW91Exchange) = (f.b, f.c, f.d, f.β)
     parameters(f::PureXC.TPSSExchange) = (f.κ, f.μ, f.c, f.e, f.b)
     parameters(f::PureXC.TPSSCorrelation) = (f.β, f.d, f.C0, parameters(f.pbe)...)
+    parameters(::PureXC.SCANCorrelation) = ()
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -60,6 +62,7 @@
     with_thresholds(g::PureXC.TPSSCorrelation, f) = PureXC.TPSSCorrelation{BigFloat}(
         g.β, g.d, g.C0, with_thresholds(g.pbe, f.pbe), big_thresholds(f.thresholds), big(f.tau_threshold)
     )
+    with_thresholds(::PureXC.SCANCorrelation, f) = PureXC.SCANCorrelation{BigFloat}(big_thresholds(f.thresholds), big(f.tau_threshold))
 
     """
         exact_spec(f)
@@ -298,14 +301,14 @@
         return condition_terms(f, k, (ρ, σ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
     end
 
-    # Restricted TPSS terms evaluate at the inputs after rules 3 and 4 (`PureXC._mgga_floors`): τ
+    # Restricted TPSS terms and scan_c evaluate at the inputs after rules 3 and 4 (`PureXC._mgga_floors`): τ
     # raised to τ_thr, σ raised to σ_floor and capped at 8nτ. A raise or a cap keeps the series part
     # of its input, so the order-K+1 entries are the partials of the formula at the inputs after
     # the rules. An input raised to a constant carries no rounding for the condition to amplify. A
     # capped σ is σ_eff = 8n·τ, whatever the σ given: its rounding and the variation of n reach the
     # entry through ∂out/∂σ times σ_eff, once through n and once more through τ where τ is not
     # raised, by |n·8τ·∂out/∂σ| = |τ·8n·∂out/∂σ| = |σ_eff·∂out/∂σ|.
-    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
+    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
         n, s, t = big(ρ), big(σ), big(τ)
         thr = big(PureXC._tau_threshold(f))
         raised_τ = t < thr

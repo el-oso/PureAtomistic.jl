@@ -26,6 +26,32 @@
     return ifelse(cut, zero(s * e), s * e)
 end
 
+# (f, 1 − f) with f of `_scan_switch` at α = t/u (u > 0), whose value α₀ is given, each without
+# cancellation: one expm1 of −q gives m = e − 1, so that f = s·e and 1 − f = −m for α < 1,
+# 1 + d·e for α > 1, and 1 where the cut (decided on α₀) holds; e is 1 + m with the value exp(−q₀)
+# of one scalar exponential, since 1 + m rounds to 0 for q₀ above about 37. Near α = 0, where f is
+# near 1, 1 − f formed from f would carry the rounding of f relative to 1. q is c₁t/(u − t) or
+# c₂u/(t − u): where α behaves as a negative power of the density (u ∝ n^(5/3)), the series of
+# 1/(α − 1) formed from α loses many digits in its mixed coefficients, and these forms divide by no
+# such series.
+@inline function _scan_switch_pair(t, u, a0, c1, c2, d, X)
+    # One series type for both, so that each `ifelse` below picks between values of one type.
+    t, u = promote(t, u)
+    left = a0 < 1
+    q0 = ifelse(left, value(c1) * a0 / (1 - a0), value(c2) / (a0 - 1))
+    cut = !(q0 <= X)
+    num = ifelse(left, c1 * t, c2 * u)
+    den = ifelse(cut, u, ifelse(left, u - t, t - u))
+    q = num / den
+    qc = ifelse(cut, zero(q), q)
+    m = fast_expm1(-qc)
+    e = _scan_value_as(1 + m, fast_exp(-value(qc)))
+    s = ifelse(left, one(d), -d)
+    f = s * e
+    g = ifelse(left, -m, 1 + d * e)
+    return ifelse(cut, zero(f), f), ifelse(cut, zero(g) + 1, g)
+end
+
 # Series helpers of the SCAN functionals.
 
 # A series x whose value is replaced by v: the value of a quantity formed by fewer roundings than

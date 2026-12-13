@@ -45,6 +45,7 @@ p86_c
 tpss_x
 tpss_c
 tpss
+scan_c
 b3lyp
 b2plyp
 dsd_pbep86
@@ -80,6 +81,7 @@ PureXC.P86Correlation
 PureXC.MPW91Exchange
 PureXC.TPSSExchange
 PureXC.TPSSCorrelation
+PureXC.SCANCorrelation
 ```
 
 ## Thresholds

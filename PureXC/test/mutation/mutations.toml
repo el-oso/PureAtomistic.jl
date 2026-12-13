@@ -23,6 +23,8 @@
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
 "src/mgga/mgga_rules.jl" = ["tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
+"src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
+"src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl"]
 "src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
@@ -2323,3 +2325,94 @@ file = "src/mgga/tpss_c.jl"
 find = '    mb = fast_invcbrt(2 * v)'
 replace = '    mb = fast_invcbrt(max(2 * v, convert(R, thr.zeta)))'
 expect = "tpss_c rules 5 to 10"
+
+# scan_c (`specs/mgga/mgga_c_scan.md`): constants of section 5.
+
+[[mutation]]
+name = "scan-c-c1"
+file = "src/mgga/scan_c.jl"
+find = 'c1 = big"0.64"'
+replace = 'c1 = big"0.65"'
+expect = "scan_c reference rows"
+
+[[mutation]]
+name = "scan-c-G"
+file = "src/mgga/scan_c.jl"
+find = 'G = big"2.363"'
+replace = 'G = big"2.3631"'
+expect = "scan_c reference rows"
+
+[[mutation]]
+name = "scan-c-chi"
+file = "src/mgga/scan_c.jl"
+find = 'χ = big"0.12802585262625815"'
+replace = 'χ = big"0.13"'
+expect = "scan_c reference rows"
+
+[[mutation]]
+name = "scan-c-beta-rs"
+file = "src/mgga/scan_c.jl"
+find = 'βb = big"0.1778"'
+replace = 'βb = big"0.1"'
+expect = "scan_c reference rows"
+
+# Rule 1 is strict; rule 7 replaces u± in φ and in the factor u₋u₊ of 1 − ζ¹².
+
+[[mutation]]
+name = "scan-c-rule1-strict"
+file = "src/mgga/scan_c.jl"
+find = '_cutoff(f::SCANCorrelation, ρ::Real, σ::Real, τ::Real) = ρ < f.thresholds.density'
+replace = '_cutoff(f::SCANCorrelation, ρ::Real, σ::Real, τ::Real) = ρ <= f.thresholds.density'
+expect = "scan_c rules 1 to 5"
+
+[[mutation]]
+name = "scan-c-rule7-phi"
+file = "src/mgga/scan_c.jl"
+find = 'p23 = ifelse(pcut, zero(p13) + e13 * e13, p13 * p13)'
+replace = 'p23 = p13 * p13'
+expect = "scan_c rule 7 near full polarization"
+
+[[mutation]]
+name = "scan-c-rule7-zeta12"
+file = "src/mgga/scan_c.jl"
+find = 'pmr = ifelse(pcut, zero(up) + εζ, up) * ifelse(mcut, zero(um) + εζ, um)'
+replace = 'pmr = up * um'
+expect = "scan_c rule 7 near full polarization"
+
+# Accurate forms: 1 − f_c from expm1 and e's value from exp; τ − τ^W from fma; w₁(1 − g) without w₁;
+# the larger channel's u as 2 minus the smaller.
+
+[[mutation]]
+name = "scan-c-switch-complement"
+file = "src/mgga/scan_switch.jl"
+find = 'g = ifelse(left, -m, 1 + d * e)'
+replace = 'g = 1 - s * e'
+expect = "scan_c switch band and complement"
+
+[[mutation]]
+name = "scan-c-switch-value"
+file = "src/mgga/scan_switch.jl"
+find = 'e = _scan_value_as(1 + m, fast_exp(-value(qc)))'
+replace = 'e = 1 + m'
+expect = "scan_c switch band and complement"
+
+[[mutation]]
+name = "scan-c-tau-excess"
+file = "src/mgga/scan_c.jl"
+find = 'max(fma(8 * n, τ, -σ), zero(n))'
+replace = 'max(8 * n * τ - σ, zero(n))'
+expect = "scan_c rules 1 to 5"
+
+[[mutation]]
+name = "scan-c-h1-form"
+file = "src/mgga/scan_c.jl"
+find = '(t2 * _scan_through(_scan_c_h14, y))'
+replace = '(t2 * (_scan_c_om14(y) / y))'
+expect = "scan_c per entry at orders 0 to 3"
+
+[[mutation]]
+name = "scan-c-larger-u"
+file = "src/mgga/scan_c.jl"
+find = 'ul = _scan_value_as(2 - us, '
+replace = 'ul = _scan_value_as((2 * ifelse(alarger, a, b)) * ni, '
+expect = "scan_c per entry at orders 0 to 3"
