@@ -54,3 +54,28 @@ end
         end
     end
 end
+
+# Every `(@ref)` in a docstring parses as a Markdown link. Underscores before a link can pair with
+# those inside its text as emphasis, so the link is never parsed and its raw text reaches the docs,
+# where VitePress fails the build on the dead link.
+@testitem "docstring @ref links parse" begin
+    using Markdown
+    unparsed = String[]
+    for (binding, multidoc) in Base.Docs.meta(PureXC), docstr in values(multidoc.docs)
+        text = join(string.(docstr.text))
+        refs = count("(@ref", text)
+        refs == 0 && continue
+        links = Ref(0)
+        walk(x) = begin
+            x isa AbstractVector && return foreach(walk, x)
+            x isa Markdown.Link && startswith(x.url, "@ref") && (links[] += 1)
+            for f in (:content, :text, :items, :rows)
+                hasproperty(x, f) && (v = getproperty(x, f); v isa AbstractVector && foreach(walk, v))
+            end
+        end
+        foreach(walk, Markdown.parse(text).content)
+        links[] == refs || push!(unparsed, "$binding: $refs `(@ref` in the text, $(links[]) parsed links")
+    end
+    @test isempty(unparsed)
+    isempty(unparsed) || foreach(println, unparsed)
+end
