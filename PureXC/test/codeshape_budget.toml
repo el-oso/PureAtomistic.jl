@@ -1661,16 +1661,16 @@ branches = 1
 calls = 0
 fdiv = 264
 sqrt = 28
-stack_loads = 1492
-stack_stores = 837
+stack_loads = 1515
+stack_stores = 831
 
 [aarch64-128-apple-m1."scan_c polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 264
 sqrt = 28
-stack_loads = 1539
-stack_stores = 835
+stack_loads = 1529
+stack_stores = 830
 
 [aarch64-128-apple-m1."scan_c polarized 2 Float32"]
 branches = 1
