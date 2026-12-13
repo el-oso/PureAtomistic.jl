@@ -294,6 +294,25 @@
         return condition_terms(f, k, (ρ, σ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
     end
 
+    # Restricted TPSS terms evaluate at the inputs after rules 3 and 4 (`PureXC._mgga_floors`): τ
+    # raised to τ_thr, σ raised to σ_floor and capped at 8nτ. A raise or a cap keeps the series part
+    # of its input, so the order-K+1 entries are the partials of the formula at the inputs after
+    # the rules. An input raised to a constant carries no rounding for the condition to amplify. A
+    # capped σ is σ_eff = 8n·τ, whatever the σ given: its rounding and the variation of n reach the
+    # entry through ∂out/∂σ times σ_eff, once through n and once more through τ where τ is not
+    # raised, by |n·8τ·∂out/∂σ| = |τ·8n·∂out/∂σ| = |σ_eff·∂out/∂σ|.
+    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
+        n, s, t = big(ρ), big(σ), big(τ)
+        thr = big(PureXC._tau_threshold(f))
+        raised_τ = t < thr
+        te = max(t, thr)
+        g = max(s, big(f.thresholds.sigma_floor))
+        cap = 8 * n * te
+        ws = g > cap ? cap * (raised_τ ? 1 : 2) : (s < g ? big(0) : s)
+        xs = (n, ws, raised_τ ? big(0) : t)
+        return condition_terms(f, k, (ρ, σ, τ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
+    end
+
     """
         param_shift(f, Val(K), ρ[, σ])
 
@@ -968,6 +987,26 @@ end
     z = ((0.5f0, 0.5f0), (1.0f0, 1.0f-4, 3.0f-8))
     @test !sigma_total_exact(f, z[2])
     @test condition_in(f, Val(0), z...) == raw_condition_in(f, Val(0), z...)
+end
+
+# Restricted TPSS terms at τ = 0, raised to τ_thr, with σ beyond the cap 8n·τ_thr: e takes σ_eff =
+# 8n·τ_thr whatever the σ given, so its condition in the inputs after the rules is that of n and
+# σ_eff alone (`condition_in`), about 3.4 for tpss_c, where the raw condition in the σ given is
+# 1.3e6 (vsigma is the partial at σ_eff, times a σ 1.3e6 times larger). Below the cap and above
+# τ_thr nothing is replaced and the two conditions agree within eps(Float64) relative, (b).
+@testitem "PerEntry: κ_in of restricted TPSS after rules 3 and 4" setup = [PerEntry] begin
+    using .PerEntry: condition_in, raw_condition_in, entries_ok, flat
+    x = (1.0f-12, 1.0339758f-25, 0.0f0)
+    for f in (tpss_c(Float32), tpss_x(Float32))
+        @test raw_condition_in(f, Val(0), x...).e > 1.0e5
+        @test condition_in(f, Val(0), x...).e < 10
+        @test entries_ok(f, Val(0), x...; got = PureXC._derivatives_at(f, Val(0), x...), in_float32 = true)
+        y = (0.3f0, 0.01f0, 0.5f0)
+        raw, refined = raw_condition_in(f, Val(1), y...), condition_in(f, Val(1), y...)
+        for name in keys(raw), (a, b) in zip(flat(raw[name]), flat(refined[name]))
+            @test abs(a - b) <= eps(Float64) * abs(a)
+        end
+    end
 end
 
 # An LDA term of a GGA sum is evaluated at ρ alone and contributes an exact zero to every σ entry,
