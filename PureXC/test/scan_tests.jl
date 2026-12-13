@@ -499,3 +499,38 @@ end
         end
     end
 end
+
+# scan() is scan_x + scan_c with weights 1: each output entry is the sum of the two terms, each
+# evaluated in the evaluation type S of the XC at that order (Float64 for Float32 above
+# `_float32_max_order`), rounded once to T. Bound (b), per entry: |out − (x + c)| ≤ eps(T)·(|x| + |c|),
+# with x + c formed exactly, which covers the rounding of the sum in S and the rounding to T (each
+# within eps/2 of |x| + |c|); measured against |x| + |c|, not the result, which exchange and
+# correlation of opposite signs can make far smaller. Where both terms are 0 the entry must be 0; where
+# x + c is beyond floatmax(T) the entry is the infinity of its sign. floatmin(T) is subtracted from
+# each difference: an entry far below it rounds to 0 or a subnormal.
+@testitem "scan equals the sum of its terms" setup = [SCANCReference] begin
+    @test family(scan()) === :mgga
+    @test scan() === XC(((1, scan_x()), (1, scan_c())))
+    @test scan(Float32) isa PureXC.XC{Float32}
+    flat(v) = v isa Tuple ? v : (v,)
+    for T in (Float64, Float32), K in 0:3, x in SCANCReference.points()
+        f = scan(T)
+        S = PureXC._evaluation_type(f, T, Val(K))
+        xt = map(a -> a isa Tuple ? T.(a) : T(a), x)
+        xs = map(a -> a isa Tuple ? S.(a) : S(a), xt)
+        PureXC._inputs_ok(f, Val(K), xt...) || continue
+        out = xc_derivatives(f, Val(K), xt...)
+        rx = xc_derivatives(PureXC._functional_in(scan_x(T), T, S), Val(K), xs...)
+        rc = xc_derivatives(PureXC._functional_in(scan_c(T), T, S), Val(K), xs...)
+        @test keys(out) == keys(rx) == keys(rc)
+        ok = true
+        for n in keys(out), (g, a, b) in zip(flat(out[n]), flat(rx[n]), flat(rc[n]))
+            want, scale = big(a) + big(b), abs(big(a)) + abs(big(b))
+            over = abs(want) > floatmax(T)
+            good = over ? isinf(g) && sign(g) == sign(want) : max(abs(big(g) - want) - floatmin(T), 0) <= eps(T) * scale
+            good || println("scan{", T, "} K = ", K, " ", n, " at ", xt, ": ", g, " against ", Float64(want))
+            ok &= good
+        end
+        @test ok
+    end
+end
