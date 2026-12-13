@@ -534,3 +534,24 @@ end
         @test ok
     end
 end
+
+# A Float32 call of scan() is evaluated in Float64 at every order and rounded once
+# (`_float32_max_order`), also at points of the accepted domain where a pure Float32 order-0
+# evaluation is out of its bound (σ = 1.5e24, τ = 1.9e38).
+@testitem "scan evaluates Float32 calls in Float64" begin
+    f32 = scan(Float32)
+    f64 = PureXC._functional_in(f32, Float32, Float64)
+    @test PureXC._float32_max_order(typeof(f32)) == -1
+    for x in (
+            (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0),
+            ((5.0f-16, 5.0f-16), (1.5231511f24, 0.0f0, 1.5231511f24), (1.9039388f38, 1.9039388f38)),
+            ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
+        ), K in 0:2
+        PureXC._inputs_ok(f32, Val(K), x...) || continue
+        got = xc_derivatives(f32, Val(K), x...)
+        want = xc_derivatives(f64, Val(K), map(a -> a isa Tuple ? Float64.(a) : Float64(a), x)...)
+        for n in keys(got), (g, w) in zip(got[n] isa Tuple ? got[n] : (got[n],), want[n] isa Tuple ? want[n] : (want[n],))
+            @test isequal(g, Float32(w))
+        end
+    end
+end
