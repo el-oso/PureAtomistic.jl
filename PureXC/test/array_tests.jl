@@ -577,6 +577,12 @@ end
             @test (@test_noalloc xc_evaluate!(out, f, k, ρ)) === out
         end
     end
+    # The dense point loop that `xc_evaluate!` calls.
+    f = pbe_x()
+    ρ, σ = ArrayFixtures.inputs(Float64, 50; polarized = false)
+    out = xc_outputs(f, Val(1), ρ, σ)
+    PureXC._evaluate_points!(out, f, Val(1), ρ, σ)
+    @test_noalloc PureXC._evaluate_points!(out, f, Val(1), ρ, σ)
 end
 
 # Outputs that are not `Matrix`es take the checked point loop: views, `OffsetArray`s (with offset

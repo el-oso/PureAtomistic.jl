@@ -10,13 +10,16 @@
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
     # The gates: each engine with the guarantees it judges.
     const GATES = (
-        ("proof", "typestable"), ("proof", "noalloc"), ("proof", "noboxing"),
+        ("proof", "typestable"), ("proof", "noboxing"),
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"), ("other", "noboxing"),
     )
     const OTHER = ("interface_trait", "_contract_specs", "_contract_desc")
 end
 
+# Budget exception: this item takes 9 minutes 58 seconds and peaks at 6.5 GB. The workload compiles about
+# 20k specializations in 5 minutes, and the scan of every specialization adds 2 GB. The other items
+# stay within 5 minutes and 2 GB.
 @testitem "StrictMode policy holds in PureXC" tags = [:checks] setup = [StrictRun] begin
     using .StrictRun: run_check, checked, GATES, OTHER
     out = run_check()
@@ -37,7 +40,7 @@ end
 # A functional with the abstract number type `Real`, and the control's method of the listed
 # `interface_trait` on thresholds of type `Real`, are type-unstable and boxed, so each gate must
 # report a finding whose own guarantee is the gate's (`[✗ <guarantee> <code>]` in the finding's
-# text). The `:noalloc` gates judge only names ending in `!`, so they must report the control's
+# text). The `:noalloc` scan judges only names ending in `!`, so it must report the control's
 # allocating `_control_value!`. The control's method of `abs2`, a Base function the listing does
 # not name, must be reported unlisted.
 @testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin

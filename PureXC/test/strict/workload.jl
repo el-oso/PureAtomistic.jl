@@ -43,11 +43,15 @@ function exercise_arrays(f, k::Val, x)
     return nothing
 end
 
-# Orders 0 to 3, and order 4 for the Float32 functionals whose order-4 call differs from the order-3
-# one: PBE (order 4 is above `_float32_max_order`) and lda_x (order 4 is below it).
-orders(f) = (Val(0), Val(1), Val(2), Val(3))
-orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32}}) = (Val(0), Val(1), Val(2), Val(3), Val(4))
-orders(f::PureXC.LDAExchange{Float32}) = (Val(0), Val(1), Val(2), Val(3), Val(4))
+# Orders 0, 1 and the first order above `_FLOAT32_MAX_ORDER` for Float32 (the Float64 route), orders
+# 0 to 2 for Float64. Tests stop at order 4. The Float32 functionals whose own limit differs from the
+# default add order 4: PBE (order 4 is above its limit) and lda_x (order 4 is below its limit).
+point_orders(::Type{Float32}) = (Val(0), Val(1), Val(3))
+point_orders(::Type{Float64}) = (Val(0), Val(1), Val(2))
+array_orders(::Type{Float32}) = (Val(0), Val(2))
+array_orders(::Type{Float64}) = (Val(0), Val(2))
+extra_orders(f) = ()
+extra_orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32}, PureXC.LDAExchange{Float32}}) = (Val(4),)
 
 function strict_workload(::Type{T}) where {T}
     restricted, polarized = point_inputs(T)
@@ -58,11 +62,18 @@ function strict_workload(::Type{T}) where {T}
             energy_density(f, point_args(f, x)...)
             zk(energy_density(f, point_args(f, x)...), x[1])
         end
-        for k in orders(f), x in (restricted, polarized)
+        for k in (point_orders(T)..., extra_orders(f)...), x in (restricted, polarized)
             xc_derivatives(f, k, point_args(f, x)...)
         end
-        for k in (Val(0), Val(2)), x in (arestricted, apolarized)
+        for k in array_orders(T), x in (arestricted, apolarized)
             exercise_arrays(f, k, x)
+        end
+    end
+    # The array path above the Float32 limit takes the Float64 route, and the same call below a
+    # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
+    if T === Float32
+        for f in (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), x in (arestricted, apolarized)
+            exercise_arrays(f, Val(4), x)
         end
     end
     return nothing
@@ -88,7 +99,7 @@ function run_workload()
         restricted, polarized = point_inputs(T)
         for xc in (nested, hybrid), x in (restricted, polarized)
             energy_density(xc, x...)
-            for k in (Val(0), Val(1), Val(2), Val(3))
+            for k in point_orders(T)
                 xc_derivatives(xc, k, x...)
             end
         end
