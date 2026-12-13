@@ -229,6 +229,12 @@ exact result exceeds floatmax(Float32). Whether an intermediate overflows where 
 outputs are in range is **not checked**; the implementer measures it and sets
 `_float32_max_order`.
 
+Domain limits. The largest accepted squared reduced gradient s² of a channel above n_thr, per
+derivative order, measured at orders 0 to 4 (`test/scans/mgga_domain.jl`, restricted and
+polarized, the smaller kept): Float64 2^512, 2^512, 2^344, 2^112, 2^96; Float32 2^64, 2^48, 2^124,
+2^100, 2^76 (from order 2 a Float32 call evaluates in Float64). No limit on α was found up to
+α = 1e30. Tests prove orders 0 to 4 only; an order above 4 takes the limit of order 4.
+
 No ζ threshold enters: each channel is formed from its own density (E6). Libxc's
 ζ threshold (2.220446049250313e-16) has an effect only on channels with n_σ/n < 1.1e-16
 (below).
