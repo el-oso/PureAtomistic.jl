@@ -435,3 +435,17 @@ end
     iszero(StrictModeTest.StrictMode.nfailures(scan)) ||
         println(StrictModeTest.StrictMode.format_findings(filter(f -> f.status === :fail, scan); format = :text))
 end
+
+# `xc_evaluate!` of the SCAN functionals, on dense arrays of both number types and spin cases.
+@testitem "scan_x and scan_c xc_evaluate! allocates nothing" tags = [:checks] begin
+    using StrictModeTest
+    for T in (Float64, Float32), f in (scan_x(T), scan_c(T)), polarized in (false, true)
+        ρ = polarized ? repeat(T[0.2, 0.1], 1, 8) : fill(T(0.3), 8)
+        σ = polarized ? repeat(T[0.01, 0.002, 0.005], 1, 8) : fill(T(0.02), 8)
+        τ = polarized ? repeat(T[0.25, 0.15], 1, 8) : fill(T(0.5), 8)
+        out = xc_outputs(f, Val(1), ρ, σ, τ)
+        xc_evaluate!(out, f, Val(1), ρ, σ, τ)
+        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
+        @test (@test_noalloc xc_evaluate!(out, f, Val(1), ρ, σ, τ)) === out
+    end
+end
