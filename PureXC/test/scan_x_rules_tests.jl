@@ -286,8 +286,8 @@ end
 # α from fma(8n, τ, −σ) at τ − τ^W = 1e-18·τ (the plain τ − σ/(8n) puts α on the wrong side of the
 # band and e 26% off); h_x¹ − 1 = k₁ − k₁²/(k₁ + y) at y ≫ k₁ in Float32 (y/(k₁ + y) loses vtau to
 # cancellation); n^(−4/3) twice in Float32 at n near n_thr (n^(−8/3) overflows); g_x = −expm1(−x)
-# at s = 1e4, within 4 eps of BigFloat (1 − exp(−x) is 20 eps off there); and b₄ < 0 (k₁ = 0.2),
-# where the exponential of the b₄ term must decay with |b₄|.
+# within 1 eps of BigFloat at p = 1e8, 1e12 and 1e16 (1 − exp(−x) is 1.5, 17 and 184 eps off
+# there); and b₄ < 0 (k₁ = 0.2), where the exponential of the b₄ term must decay with |b₄|.
 @testitem "scan_x accurate forms" setup = [PerEntry] begin
     using .PerEntry: entries_ok
     for K in 0:1
@@ -297,10 +297,11 @@ end
     @test entries_ok(scan_x(Float32), Val(1), q...)
     @test entries_ok(scan_x(Float32), Val(1), 2.5f-15, 0.0f0, 0.0f0)
     c = PureXC._scan_x_constants(Float64)
-    p = 1.0e8 * 1.0
-    g = PureXC._scan_gx(p, c.a1, 200.0)
-    gb = setprecision(() -> -expm1(-big(c.a1) * big(p)^(-big(1) / 4)), BigFloat, 256)
-    @test abs(g - gb) <= 4 * eps() * gb
+    for p in (1.0e8, 1.0e12, 1.0e16)
+        g = PureXC._scan_gx(p, c.a1, 200.0)
+        gb = setprecision(() -> -expm1(-big(c.a1) * big(p)^(-big(1) / 4)), BigFloat, 256)
+        @test abs(g - gb) <= eps() * gb
+    end
     f0 = scan_x()
     f = PureXC.SCANExchange{Float64}(f0.c1, f0.c2, f0.d, 0.2, f0.thresholds, f0.tau_threshold)
     @test f.b4 < 0
