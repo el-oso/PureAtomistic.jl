@@ -515,7 +515,11 @@ end
             sb = map(big, s)
             derivatives(PureXC._tpss_c_channel(fb.pbe, PureXC._seed(Val(K), (big(n), big(σ)), sb)...), map(inv, sb))
         end
-        ok = all(((a, b),) -> iszero(b) ? iszero(a) : abs(a - b) <= 1.0e-6 * abs(b), zip(d, db))
+        # An exact value beyond floatmax(Float64) rounds to the infinity of its sign (the σ
+        # derivatives near n_thr at orders 9 and 10, about q^(2K) with q² ≈ n^(−7/3)).
+        entry_ok(a, b) = iszero(b) ? iszero(a) :
+            abs(b) > floatmax(Float64) ? isinf(a) && sign(a) == sign(b) : abs(a - b) <= 1.0e-6 * abs(b)
+        ok = all(((a, b),) -> entry_ok(a, b), zip(d, db))
         ok || println("tpss_c channel K = ", K, " at ", (n, σ))
         return ok
     end
