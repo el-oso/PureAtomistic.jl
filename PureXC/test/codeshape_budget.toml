@@ -7,6 +7,7 @@
 # writes the host's section; a commit that changes an entry states why.
 
 
+
 [aarch64-128-apple-m1."b2plyp polarized 0 Float32"]
 branches = 1
 calls = 0
@@ -1734,6 +1735,7 @@ fdiv = 52
 sqrt = 5
 stack_loads = 164
 stack_stores = 68
+
 [aarch64-128-apple-m1."scan_x polarized 0 Float32"]
 branches = 1
 calls = 0
@@ -3749,6 +3751,102 @@ fdiv = 16
 sqrt = 0
 stack_loads = 34
 stack_stores = 5
+
+[x86_64-512-znver5."scan_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 24
+stack_loads = 307
+stack_stores = 138
+
+[x86_64-512-znver5."scan_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 64
+sqrt = 24
+stack_loads = 386
+stack_stores = 196
+
+[x86_64-512-znver5."scan_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 12
+stack_loads = 352
+stack_stores = 149
+
+[x86_64-512-znver5."scan_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 12
+stack_loads = 428
+stack_stores = 222
+
+[x86_64-512-znver5."scan_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 46
+sqrt = 6
+stack_loads = 336
+stack_stores = 156
+
+[x86_64-512-znver5."scan_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 46
+sqrt = 6
+stack_loads = 377
+stack_stores = 148
+
+[x86_64-512-znver5."scan_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+stack_loads = 108
+stack_stores = 40
+
+[x86_64-512-znver5."scan_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 32
+sqrt = 12
+stack_loads = 174
+stack_stores = 68
+
+[x86_64-512-znver5."scan_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 34
+sqrt = 6
+stack_loads = 142
+stack_stores = 67
+
+[x86_64-512-znver5."scan_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 34
+sqrt = 6
+stack_loads = 170
+stack_stores = 76
+
+[x86_64-512-znver5."scan_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 23
+sqrt = 3
+stack_loads = 143
+stack_stores = 50
+
+[x86_64-512-znver5."scan_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 23
+sqrt = 3
+stack_loads = 148
+stack_stores = 53
 
 [x86_64-512-znver5."tpss polarized 0 Float32"]
 branches = 1
