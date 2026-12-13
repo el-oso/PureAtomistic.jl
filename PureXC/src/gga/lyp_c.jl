@@ -33,7 +33,7 @@ lyp_c(::Type{T} = Float64) where {T} = LYPCorrelation{T}(
 )
 
 # a, b, c and d of spec section 5.
-_lyp_c_params(::Type) = (0.04918, 0.132, 0.2533, 0.349)
+_lyp_c_params(::Type{T}) where {T} = (0.04918, 0.132, 0.2533, 0.349)
 _lyp_c_params(::Type{BigFloat}) = (big"0.04918", big"0.132", big"0.2533", big"0.349")
 
 kind(::LYPCorrelation) = :correlation

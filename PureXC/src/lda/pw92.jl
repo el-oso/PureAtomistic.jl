@@ -66,11 +66,11 @@ const _PW92_ALPHA_BETA_DECIMAL = (
 _pw92_params(::Type{BigFloat}, A) = ntuple(i -> (A[i], _PW92_ALPHA_BETA_DECIMAL[i]...), Val(3))
 
 # A of the three sets and f''(0) of `lda_c_pw`, and A of `lda_c_pw_mod` (spec section 5 of each).
-_pw92_a(::Type) = (0.031091, 0.015545, 0.016887)
+_pw92_a(::Type{T}) where {T} = (0.031091, 0.015545, 0.016887)
 _pw92_a(::Type{BigFloat}) = (big"0.031091", big"0.015545", big"0.016887")
 _pw92_fz20(::Type{T}) where {T} = convert(T, 1.709921)
 _pw92_fz20(::Type{BigFloat}) = big"1.709921"
-_pw92_mod_a(::Type) = (0.0310907, 0.01554535, 0.0168869)
+_pw92_mod_a(::Type{T}) where {T} = (0.0310907, 0.01554535, 0.0168869)
 _pw92_mod_a(::Type{BigFloat}) = (big"0.0310907", big"0.01554535", big"0.0168869")
 
 # An LDA has no σ threshold.

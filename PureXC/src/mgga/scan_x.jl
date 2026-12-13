@@ -40,7 +40,7 @@ scan_x(::Type{T} = Float64) where {T} = SCANExchange{T}(
 )
 
 # c₁, c₂, d and k₁ of spec section 5.
-_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)
+_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.065)
 _scan_x_params(::Type{BigFloat}) = (big"0.667", big"0.8", big"1.24", big"0.065")
 
 # Section 7: c₁, c₂, d, k₁ > 0 and finite.

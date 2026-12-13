@@ -67,3 +67,26 @@ end
     @test !isnothing(m) && parse(Int, m[1]) > 0
     @test !occursin(r"^FAIL "m, out)
 end
+
+# The constant-parameter helpers of the functionals: every compiled instance of each (those of the
+# package image and those the constructors compile here) passes StrictMode's value-free scan. An
+# instance on the bare argument type `Type`, which Julia compiles for a method that does not
+# specialize on its type argument, has no concrete return type and fails it.
+@testitem "parameter helpers compile only specialized instances" tags = [:checks] begin
+    using StrictMode, StrictModeTest
+    P = PureXC
+    for T in (Float64, Float32, BigFloat)
+        scan_x(T), tpss_x(T), tpss_c(T), lda_c_pw(T), lda_c_pw_mod(T), p86_c(T), pbe_x(T), b88_x(T), lyp_c(T), mpw91_x(T)
+    end
+    helpers = (
+        P._scan_x_params, P._tpss_x_params, P._tpss_c_params, P._pw92_a, P._pw92_mod_a, P._p86_params,
+        P._pbe_x_params, P._b88_x_beta, P._lyp_c_params, P._mpw91_forms,
+    )
+    failing = String[]
+    for h in helpers, m in methods(h), mi in Base.specializations(m)
+        fs = findings(mi.specTypes; guarantees = (:typestable, :noboxing))
+        any(f -> f.status !== :pass, fs) && push!(failing, string(mi.specTypes))
+    end
+    isempty(failing) || println("instances failing the scan:\n  ", join(failing, "\n  "))
+    @test isempty(failing)
+end

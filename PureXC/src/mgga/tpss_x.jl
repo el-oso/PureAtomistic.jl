@@ -42,7 +42,7 @@ tpss_x(::Type{T} = Float64) where {T} = TPSSExchange{T}(
 )
 
 # κ, μ, c, e and b of spec section 5.
-_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)
+_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)
 _tpss_x_params(::Type{BigFloat}) = (big"0.804", big"0.21951", big"1.59096", big"1.537", big"0.4")
 
 # The parameter domain of spec section 7: κ > 0, μ > 0, c ≥ 0, 0 ≤ b < 4, (P1) and (P2), every
