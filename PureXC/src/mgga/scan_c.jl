@@ -166,7 +166,10 @@ end
     n13i = _scan_power(n, -one(R) / 3, y, ix)
     ni = _scan_power(n, -one(R), ix, ix)
     alarger = a0 >= b0
-    us = _scan_value_as((2 * ifelse(alarger, b, a)) * ni, 2 * ifelse(alarger, b0, a0) / n0)
+    # a and b are seeded along different directions, so they are of different series types; the
+    # smaller channel is chosen after its product with n⁻¹, whose type covers both directions, so
+    # that both branches return one concrete type.
+    us = _scan_value_as(alarger ? (2 * b) * ni : (2 * a) * ni, 2 * ifelse(alarger, b0, a0) / n0)
     ul = _scan_value_as(2 - us, 2 * ifelse(alarger, a0, b0) / n0)
     up, um = ifelse(alarger, ul, us), ifelse(alarger, us, ul)
     up0, um0 = value(up), value(um)
