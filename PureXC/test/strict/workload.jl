@@ -8,7 +8,7 @@ using TypeContracts: TypeContracts, interface_trait
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
-    tpss_x(T), tpss_c(T), tpss(T), scan_c(T),
+    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
@@ -113,6 +113,12 @@ function run_workload()
     ft = PureXC.TPSSExchange{typeof(μ)}(t0.κ, μ, t0.c, t0.e, t0.b, t0.thresholds, t0.tau_threshold)
     energy_density(ft, 0.3, 0.02, 0.1)
     energy_density(ft, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+    # The energy density of SCAN exchange in k₁ (b₄ follows k₁).
+    s0 = scan_x()
+    k1 = variable(Val(1), Val(1), Val(1), s0.k1)
+    fs = PureXC.SCANExchange{typeof(k1)}(s0.c1, s0.c2, s0.d, k1, s0.thresholds, s0.tau_threshold)
+    energy_density(fs, 0.3, 0.02, 0.1)
+    energy_density(fs, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))

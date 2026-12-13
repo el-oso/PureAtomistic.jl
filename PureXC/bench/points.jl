@@ -7,7 +7,7 @@ using Random: Xoshiro
 const FUNCTIONALS = (
     "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
     "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x", "dsd_pbep86", "mpw2plyp",
-    "tpss_x", "tpss_c", "tpss", "scan_c",
+    "tpss_x", "tpss_c", "tpss", "scan_x", "scan_c",
 )
 const SEED = 20261121
 
