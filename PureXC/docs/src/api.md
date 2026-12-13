@@ -45,6 +45,7 @@ p86_c
 tpss_x
 tpss_c
 tpss
+scan_x
 scan_c
 b3lyp
 b2plyp
@@ -81,6 +82,7 @@ PureXC.P86Correlation
 PureXC.MPW91Exchange
 PureXC.TPSSExchange
 PureXC.TPSSCorrelation
+PureXC.SCANExchange
 PureXC.SCANCorrelation
 ```
 
