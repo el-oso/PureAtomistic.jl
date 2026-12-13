@@ -5,6 +5,9 @@
 #
 #     PUREXC_RUSTXC_LIB=<path to librustxc> julia --project=PureXC/bench PureXC/test/scans/rustxc_mgga_disagreement.jl
 #
+# With PUREXC_SCAN_BIGFLOAT=1 it also checks both libraries against BigFloat for mgga_x_tpss
+# (`bigfloat_check`, at the end).
+#
 # Libxc is evaluated through Libxc.jl, rustxc through the C functions of `bench/xclib.jl`, both by
 # `reference_run` of `bench/libxc_speed.jl`, on every grid point above the thresholds n_thr = 1e-15,
 # σ_thr² = 1.0000000000000052e-40, ε_ζ = 2.220446049250313e-16 and τ_thr = 1e-20 (`is_above`). An
@@ -25,6 +28,21 @@
 #   mgga_c_tpss polarized  258593  zk 6488, vrho 7362, vsigma 12274, vtau 11995; v2rho2 109177,
 #                                  v2rhosigma 194457, v2rhotau 177346, v2sigma2 192472,
 #                                  v2sigmatau 200614, v2tau2 132222
+#
+# mgga_x_tpss against BigFloat (`bigfloat_check`, Libxc 7.0.0 through Libxc.jl and rustxc as above,
+# on x86-64 Linux; points where Libxc is off / rustxc is off / rustxc is off and Libxc is not):
+#
+#   restricted  every field of orders 0 and 1: 0 / 0 / 0; v2rho2 0 / 24156 / 24156, v2rhosigma
+#               0 / 37949 / 37949, v2rhotau 0 / 32062 / 32062, v2sigma2 0 / 35939 / 35939,
+#               v2sigmatau 0 / 35589 / 35589, v2tau2 0 / 32245 / 32245
+#   polarized   zk, vsigma, vtau 0 / 0 / 0; vrho 878 / 0 / 0; v2rho2 878 / 112182 / 111304,
+#               v2rhosigma 878 / 164620 / 163742, v2rhotau 878 / 141770 / 140892, v2sigma2
+#               0 / 157164 / 157164, v2sigmatau 0 / 156202 / 156202, v2tau2 0 / 142155 / 142155
+#
+# rustxc is off at every point of the disagreement counts above, and Libxc is not, except at 878
+# polarized points where Libxc is off in vrho and three order-2 fields and rustxc in the order-2
+# fields only (section 7 of `mgga/mgga_x_tpss.md` describes Libxc's weak-channel error near full
+# polarization; these points were not identified one by one).
 #
 # rustxc's Laplacian outputs at order 2 reach 8.1e2 (mgga_x_tpss restricted), 1.0e5 (polarized),
 # 2.5e1 (mgga_c_tpss restricted) and 5.2e4 (polarized); at order 1, vlapl is 0.
@@ -121,3 +139,34 @@ for (id, p) in EXAMPLES
         println("  ", f, "  Libxc ", vec(lx[f]), "  rustxc ", vec(rx[f]))
     end
 end
+
+# mgga_x_tpss against BigFloat: at every above point, each library's outputs of orders 0 to 2 against
+# `tpss_x(BigFloat)` at 256 bits on the same inputs (the spec's (E1)–(E5) after its rules; zk against
+# e/n; unchecked: σ_αβ at its bound in Float64 may exceed it in BigFloat by a rounding), field by
+# field, relative to the largest |BigFloat entry| of the field at the point. Printed:
+# per spin case and field, the count of points where each library is off by more than 1e-6, and the
+# count where rustxc is off and Libxc is not.
+function bigfloat_check(spin)
+    pop = filter(p -> is_above(p, THRESHOLDS), grid_points(:mgga, spin))
+    lx, rx = outputs(:mgga_x_tpss, spin, pop)
+    f = tpss_x(BigFloat)
+    off = Dict{Symbol, NTuple{3, Int}}()
+    for (j, p) in pairs(pop)
+        bp = map(x -> x isa Tuple ? big.(x) : big(x), p)
+        r = setprecision(() -> PureXC._xc_derivatives_unchecked(f, Val(2), bp...), BigFloat, 256)
+        n = p[1] isa Tuple ? big(p[1][1]) + big(p[1][2]) : big(p[1])
+        for name in keys(lx)
+            want = name === :zk ? [r.e / n] : collect(r[name] isa Tuple ? r[name] : (r[name],))
+            m = maximum(abs, want)
+            iszero(m) && continue
+            el = maximum(abs.(big.(columns(lx[name])[:, j]) .- want)) / m > 1.0e-6
+            er = maximum(abs.(big.(columns(rx[name])[:, j]) .- want)) / m > 1.0e-6
+            c = get(off, name, (0, 0, 0))
+            off[name] = (c[1] + el, c[2] + er, c[3] + (er & !el))
+        end
+    end
+    println("mgga_x_tpss ", spin, " against BigFloat, ", length(pop), " points; per field (Libxc off, rustxc off, rustxc off where Libxc is not): ", [k => off[k] for k in keys(lx) if haskey(off, k)])
+    return
+end
+
+get(ENV, "PUREXC_SCAN_BIGFLOAT", "") == "1" && foreach(bigfloat_check, (:restricted, :polarized))

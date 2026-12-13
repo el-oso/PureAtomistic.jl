@@ -7,6 +7,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW [lda|gga [NAME,…]] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
@@ -271,12 +272,44 @@ function gga_failures(build, K, w, nw)
     return
 end
 
+# `mgga`: `tpss_x` over the points of `TPSSReference.sweep` (`tpss_tests.jl`) in Float32, orders 0
+# to 2: per order the count of points with an entry beyond its pure-Float32 bound, and per output
+# field the largest error over its bound.
+function scan_mgga()
+    ex = Meta.parseall(read(joinpath(dirname(@__DIR__), "tpss_tests.jl"), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == :TPSSReference, ex.args))
+    R = Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
+    for K in 0:2
+        worst = Dict{Symbol, Float64}()
+        failing, total = 0, 0
+        Base.invokelatest(
+            Base.invokelatest(getproperty, R, :sweep), Float32, K, (f, k, x...) -> begin
+                total += 1
+                got = PureXC._derivatives_at(f, k, x...)
+                err = E.entry_errors(f, k, x...; got)
+                b = E.float32_bound(f, k, x...; in_float32 = true)
+                over = false
+                for nm in keys(err), (e, bb) in zip(E.flat(err[nm]), E.flat(b[nm]))
+                    r = iszero(e) ? 0.0 : e / (bb * eps(Float32))
+                    worst[nm] = max(get(worst, nm, 0.0), r)
+                    over |= r > 1
+                end
+                failing += over
+            end
+        )
+        @printf("tpss_x K=%d: %d of %d points with an entry beyond its bound; worst error/bound per field: %s\n", K, failing, total, join(("$k $(round(v; sigdigits = 3))" for (k, v) in sort(collect(worst))), ", "))
+    end
+    return
+end
+
 if ARGS[1] == "run"
     w, nw = parse(Int, ARGS[2]), parse(Int, ARGS[3])
     which = length(ARGS) >= 4 ? ARGS[4] : "all"
     names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : nothing
     which in ("all", "lda") && scan_points(w, nw, something(names, BUILDS))
     which in ("all", "gga") && scan_gga_points(w, nw, something(names, GGA_BUILDS))
+elseif ARGS[1] == "mgga"
+    scan_mgga()
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "failures"
@@ -284,5 +317,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga | summary files... | failures NAME K W NW | count")
 end
