@@ -242,7 +242,10 @@
         for αs in lay[1:length(like)]
             for α in αs
                 s = sum(i -> term(D, α, i), 1:nterms)
-                push!(vals, Float64(s / abs(D[α])))
+                # An entry that is exactly zero (a channel cut off by rule 1 or 2) is checked against
+                # its exact zero absolutely, within floatmin (`entry_error`): its condition is 0 where
+                # every term is 0, and infinite where a nonzero derivative would move it.
+                push!(vals, iszero(D[α]) ? (iszero(s) ? 0.0 : Inf) : Float64(s / abs(D[α])))
             end
         end
         return relayout(like, vals)
@@ -1007,6 +1010,21 @@ end
             @test abs(a - b) <= eps(Float64) * abs(a)
         end
     end
+end
+
+# A restricted tpss_x at n = n_thr: n/2 is at the threshold, so rule 2 cuts the channel off and e
+# is exactly 0, as is every derivative. Its condition is 0, not 0/0, and its bound is finite; the
+# Float32 result is that exact zero.
+@testitem "PerEntry: the bound of an entry cut off to zero" setup = [PerEntry] begin
+    using .PerEntry: condition_in, float32_bound, exact_entry, entries_ok
+    f = tpss_x(Float32)
+    x = (f.thresholds.density, 1.0f-32, 1.2500029f-18)
+    @test iszero(exact_entry(f, Val(0), x, :e))
+    @test PureXC._derivatives_at(f, Val(0), x...).e === 0.0f0
+    @test condition_in(f, Val(0), x...).e === 0.0
+    @test isfinite(float32_bound(f, Val(0), x...; in_float32 = true).e)
+    @test entries_ok(f, Val(0), x...; got = PureXC._derivatives_at(f, Val(0), x...), in_float32 = true)
+    @test isfinite(float32_bound(tpss(Float32), Val(0), x...; in_float32 = true).e)
 end
 
 # An LDA term of a GGA sum is evaluated at ρ alone and contributes an exact zero to every σ entry,
