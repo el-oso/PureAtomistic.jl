@@ -29,7 +29,7 @@ b88_x(::Type{T} = Float64) where {T} = B88Exchange{T}(
 )
 
 # β of spec section 5.
-_b88_x_beta(::Type) = 0.0042
+_b88_x_beta(::Type{T}) where {T} = 0.0042
 _b88_x_beta(::Type{BigFloat}) = big"0.0042"
 
 kind(::B88Exchange) = :exchange

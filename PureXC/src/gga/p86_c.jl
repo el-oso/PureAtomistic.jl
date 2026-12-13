@@ -43,7 +43,7 @@ p86_c(::Type{T} = Float64) where {T} = P86Correlation{T}(
 )
 
 # a, b, α, β, γ, δ and f̃_P of spec section 5.
-_p86_params(::Type) = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)
+_p86_params(::Type{T}) where {T} = (0.001667, 0.002568, 0.023266, 7.389e-6, 8.723, 0.472, 0.19195)
 _p86_params(::Type{BigFloat}) =
     (big"0.001667", big"0.002568", big"0.023266", big"7.389e-6", big"8.723", big"0.472", big"0.19195")
 

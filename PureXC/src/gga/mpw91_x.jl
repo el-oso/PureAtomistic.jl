@@ -87,7 +87,7 @@ const _MPW91_CP32 = Float32(_MPW91_CP_BIG)
 
 # Whether `R` selects among the forms of a channel term (`_mpw91_term`): the IEEE types. In a type of
 # runtime precision (BigFloat) every input takes the form of `_mpw91_small` with `_mpw91_pow`.
-@inline _mpw91_forms(::Type) = _MPW91_NO_FORMS
+@inline _mpw91_forms(::Type{T}) where {T} = _MPW91_NO_FORMS
 @inline _mpw91_forms(::Type{<:Union{Float32, Float64}}) = _MPW91_FORMS
 # Named constants, as `_FLOAT32_MAX_ORDER` (driver.jl), so that these lines record a coverage count.
 const _MPW91_FORMS = true

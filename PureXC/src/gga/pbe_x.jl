@@ -29,7 +29,7 @@ pbe_x(::Type{T} = Float64) where {T} = PBEExchange{T}(
 )
 
 # κ and μ of spec section 5.
-_pbe_x_params(::Type) = (0.804, 0.2195149727645171)
+_pbe_x_params(::Type{T}) where {T} = (0.804, 0.2195149727645171)
 _pbe_x_params(::Type{BigFloat}) = (big"0.804", big"0.2195149727645171")
 
 kind(::PBEExchange) = :exchange

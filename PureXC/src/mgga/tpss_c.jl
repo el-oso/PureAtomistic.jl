@@ -46,7 +46,7 @@ function tpss_c(::Type{T} = Float64) where {T}
 end
 
 # d and c₀…c₃ of spec section 5.
-_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))
+_tpss_c_params(::Type{T}) where {T} = (2.8, (0.53, 0.87, 0.5, 2.26))
 _tpss_c_params(::Type{BigFloat}) = (big"2.8", (big"0.53", big"0.87", big"0.5", big"2.26"))
 
 kind(::TPSSCorrelation) = :correlation
