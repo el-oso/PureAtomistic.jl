@@ -227,7 +227,11 @@ domain. f_c follows `mgga/mgga_x_scan.md` section 7, "Float32": in a Float32 eva
 cutoff of rule 9 is q > 85, so f_c = 0 exactly for 0.9925269 < α < 1.0176471. Discarded at
 q = 85 (512-bit BigFloat, larger branch): |f_c^{(k)}| ≤ 1.6e-29 for k ≤ 2, ≤ 1.9e-13 for k ≤ 4;
 the implementer measures `_float32_max_order` at orders 0 to 4, and a Float32 call above it is
-evaluated in Float64 (where q > 200 applies).
+evaluated in Float64 (where q > 200 applies). Measured (`test/scans/point_float32_order.jl`, mode
+`scan_c`, 1500 restricted and 1500 polarized grid points): in pure Float32 the energy exceeds its
+per-entry bound at order 0 on 2 points (at most 1.40 times), and the order 1 entries on 9 points
+(vtau up to 27.3 times at n = 5e-10), so `_float32_max_order` = −1: every Float32 order is
+evaluated in Float64.
 A relative error δ of α changes f_c by at most 1.14 δ (left branch, q ≈ 1.7) and 0.47 δ (right
 branch, d_c q(q + c₂c) e^{−q}/c₂c). Output range, measured as for `mgga/mgga_x_scan.md`
 (1024-bit BigFloat, restricted): orders 0 and 1 inside Float32's range (largest |first
@@ -338,11 +342,14 @@ formula (next item), so checks at these points compare against a BigFloat evalua
   Rule 7 acts in the rows n_α = 10 and 100 (u₋ = 2.0e-16 and 2.0e-17 < ε_ζ); in the rows
   n_α ≤ 1 it does not, and the reference is the same with or without it. At n_α = 10 PureXC
   replaces u₋ while Libxc's outputs follow the unreplaced factor: PureXC's vrho_β =
-  −0.28885763270940845 and v2rho2_ββ = 498.35993764368953 against Libxc's 664.6199707520647
+  −0.17866137457598766 and v2rho2_ββ = 498.2721966742087 against Libxc's 664.6199707520647
   and −9.981833857219659e16. The two sides of the switch differ, as in `lda/lda_c_pw.md`
   rule 3: a known difference, checked against BigFloat only. At n_α = 100 PureXC's
-  vrho_β = −0.3438163452563669 (Libxc −0.34578235078783787), vtau_β =
-  −0.00045205901686415795 (Libxc 0) and v2rho2_ββ = 114.46188891901778 (Libxc NaN).
+  vrho_β = −0.21665088108209052 (Libxc −0.34578235078783787), vtau_β =
+  −0.00045205901686415795 (Libxc 0) and v2rho2_ββ = 114.4587522913394 (Libxc NaN). These vrho_β
+  and v2rho2_ββ values follow from (E1)–(E4) with rule 7; the test checks PureXC's values against
+  central differences of an independent BigFloat transcription of (E1)–(E4) with rule 7 (512-bit,
+  step 1e-50 at n_β = 1e-15).
 
   At n_α = 0.01 Libxc gives vtau = (−0.08936912891953563, −0.08925010936723374) where the
   formula gives −0.08936912891952238 for both. So for this functional the derivatives with
