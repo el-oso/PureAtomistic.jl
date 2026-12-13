@@ -242,9 +242,10 @@
         for αs in lay[1:length(like)]
             for α in αs
                 s = sum(i -> term(D, α, i), 1:nterms)
-                # An entry that is exactly zero (a channel cut off by rule 1 or 2) is checked against
-                # its exact zero absolutely, within floatmin (`entry_error`): its condition is 0 where
-                # every term is 0, and infinite where a nonzero derivative would move it.
+                # An entry that is exactly zero (a channel cut off by rule 1 or 2, or tpss_c at z = 1
+                # with both channels screened by rule 9) is checked against its exact zero absolutely,
+                # within floatmin (`entry_error`): its condition is 0 where every term is 0, and
+                # infinite where a nonzero derivative would move it.
                 push!(vals, iszero(D[α]) ? (iszero(s) ? 0.0 : Inf) : Float64(s / abs(D[α])))
             end
         end
@@ -861,6 +862,9 @@
             # A term whose exact entry is 0 adds nothing; its own bound is not defined there.
             term(p) = iszero(p[2][j]) ? big(0) : abs(p[1] * p[2][j]) * (in_float32 ? p[3][j] + m : p[3][j] - 1 / 2 + m * eps(Float64) / eps(Float32))
             num = sum(term, parts)
+            # An exactly zero sum of exactly zero terms is checked against its exact zero absolutely,
+            # as a zero entry of a single functional (`condition_terms`): 0, not 0/0.
+            iszero(s[j]) && return iszero(num) ? 0.0 : Inf
             Float64((in_float32 ? 0 : 1 // 2) + num / abs(s[j]))
         end
         return relayout(S, vals)
@@ -1079,6 +1083,18 @@ end
     @test isfinite(float32_bound(f, Val(0), x...; in_float32 = true).e)
     @test entries_ok(f, Val(0), x...; got = PureXC._derivatives_at(f, Val(0), x...), in_float32 = true)
     @test isfinite(float32_bound(tpss(Float32), Val(0), x...; in_float32 = true).e)
+    # At n = n_thr with z = 1 (σ = 8nτ, or τ = 0 raised to τ_thr with σ beyond the cap) tpss_c is
+    # exactly 0 as well (both channels screened by rule 9, y = 0), with nonzero derivatives, so its
+    # own bound is infinite; the sum tpss() is an exact zero of exact zeros, bound 0, and every
+    # result is exactly 0.
+    for p in ((1.0f-15, 1.0f-29, 1.25f-15), (1.0f-15, 1.0f-34, 0.0f0), (1.0f-15, 1.0f-34, 6.2500002f-21), (1.0f-15, 1.0f-31, 1.2499999f-17))
+        c = tpss_c(Float32)
+        @test iszero(exact_entry(c, Val(0), p, :e))
+        @test PureXC._derivatives_at(c, Val(0), p...).e === 0.0f0
+        @test float32_bound(c, Val(0), p...; in_float32 = true).e == Inf
+        @test float32_bound(tpss(Float32), Val(0), p...; in_float32 = true).e === 0.0
+        @test xc_derivatives(tpss(Float32), Val(0), p...).e === 0.0f0
+    end
 end
 
 # An LDA term of a GGA sum is evaluated at ρ alone and contributes an exact zero to every σ entry,
