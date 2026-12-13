@@ -1,7 +1,7 @@
 # PureXC
 
 PureXC computes exchange-correlation (XC) functionals. Given the electron density at a point
-(and, for a GGA, its gradient), it returns the XC energy per volume and its partial derivatives
+(and, for a GGA, its gradient, and for a meta-GGA also the kinetic-energy density τ), it returns the XC energy per volume and its partial derivatives
 to any order: the potential, the kernel and beyond. It handles spin-restricted and
 spin-polarized densities and works in any floating-point number type.
 
@@ -29,11 +29,11 @@ Terms in this documentation are explained in the [Glossary](glossary.md).
 
 ## What works
 
-LDA and GGA functionals, spin-restricted and spin-polarized, in `Float64`, `Float32`, `BigFloat`
+LDA, GGA and meta-GGA functionals, spin-restricted and spin-polarized, in `Float64`, `Float32`, `BigFloat`
 or any other floating-point type. The energy per volume and every partial derivative to any
-order are available. Derivatives are tested against 256-bit `BigFloat` values up to order 10 and
-against Libxc up to order 2 (see [Accuracy and speed](accuracy.md)). Meta-GGA functionals are
-not implemented.
+order are available. The tests prove derivative orders 0 to 4 only; higher orders come from the same automatic
+differentiation code but are not tested. The comparison with Libxc covers orders 0 to 2 only (see
+[Accuracy and speed](accuracy.md)). The one meta-GGA family is TPSS.
 
 The example evaluates PBE at one point and returns the energy and its first derivatives:
 
@@ -47,6 +47,14 @@ xc_derivatives(f, Val(1), 0.3, 0.1)                  # (e, vrho, vsigma) at ρ =
 `Val(k)` sets the highest derivative order: 0 for the energy, 1 for the potential, 2 for the
 kernel. The results are named as in Libxc ([Outputs and layout](outputs.md)).
 
+A meta-GGA takes the kinetic-energy density τ as a third input ([Outputs and layout](outputs.md)
+states its convention):
+
+```julia
+xc_derivatives(tpss(), Val(1), 0.3, 0.1, 0.4)        # ρ = 0.3, σ = 0.1, τ = 0.4
+# (e = -0.16616097403155955, vrho = -0.7338912090880254, vsigma = 0.0020677364567786485, vtau = 0.002729643111726112)
+```
+
 ## Functionals
 
 | constructor | functional | Libxc identifier | family | kind |
@@ -57,6 +65,9 @@ kernel. The results are named as in Libxc ([Outputs and layout](outputs.md)).
 | [`pbe_x`](@ref) | Perdew–Burke–Ernzerhof exchange | `gga_x_pbe` | GGA | exchange |
 | [`pbe_c`](@ref) | Perdew–Burke–Ernzerhof correlation | `gga_c_pbe` | GGA | correlation |
 | [`pbe`](@ref) | `pbe_x` + `pbe_c` | `gga_x_pbe` + `gga_c_pbe` | GGA | exchange-correlation |
+| [`tpss_x`](@ref) | Tao–Perdew–Staroverov–Scuseria exchange | `mgga_x_tpss` | meta-GGA | exchange |
+| [`tpss_c`](@ref) | Tao–Perdew–Staroverov–Scuseria correlation | `mgga_c_tpss` | meta-GGA | correlation |
+| [`tpss`](@ref) | `tpss_x` + `tpss_c` | `mgga_x_tpss` + `mgga_c_tpss` | meta-GGA | exchange-correlation |
 
 The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
 `lda_c_pz` (Perdew–Zunger 1981), `b88_x`, `mpw91_x` (modified Perdew–Wang 1991 exchange),
@@ -139,7 +150,7 @@ the parameter's variables and the inputs' variables in one series.
 PureXC stops with an error on invalid input instead of returning a number. These inputs throw an
 `ArgumentError` whose message starts with `"xc: "`:
 
-- a negative or non-finite density or σ;
+- a negative or non-finite density, σ or τ;
 - a spin-polarized σαβ beyond √σαα·√σββ·(1 + 8·eps);
 - an input beyond the domain limits of a functional (see [Thresholds and domain](thresholds.md));
 - a `Taylor` parameter passed to `xc_derivatives`.
