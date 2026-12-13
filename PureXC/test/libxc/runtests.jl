@@ -102,7 +102,7 @@ end
 const SAMPLES = (
     ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)), ("lda_c_pz", lda_c_pz, :lda_c_pz), ("p86_c", p86_c, :gga_c_p86),
     ("mpw91_x", mpw91_x, :gga_x_mpw91), ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
-    ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)),
+    ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)), ("tpss_x", tpss_x, :mgga_x_tpss),
 )
 const SAMPLE_STRIDE = 8
 
@@ -118,6 +118,7 @@ const SAMPLE_KNOWN = Dict(
         ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
         ("dsd_pbep86", :restricted) => (0, 0.0, 0), ("dsd_pbep86", :polarized) => (49, 1.859e-3, 2807),
         ("mpw2plyp", :restricted) => (0, 0.0, 0), ("mpw2plyp", :polarized) => (0, 0.0, 20379),
+        ("tpss_x", :restricted) => (0, 0.0, 0), ("tpss_x", :polarized) => (555, 3.27e5, 591594),
     ),
     (:Linux, :x86_64) => Dict(
         ("b2plyp", :restricted) => (0, 0.0, 0), ("b2plyp", :polarized) => (111, 304.1, 17796),
@@ -126,6 +127,7 @@ const SAMPLE_KNOWN = Dict(
         ("mpw91_x", :restricted) => (0, 0.0, 0), ("mpw91_x", :polarized) => (0, 0.0, 34260),
         ("dsd_pbep86", :restricted) => (0, 0.0, 0), ("dsd_pbep86", :polarized) => (49, 1.859e-3, 2807),
         ("mpw2plyp", :restricted) => (0, 0.0, 0), ("mpw2plyp", :polarized) => (0, 0.0, 20379),
+        ("tpss_x", :restricted) => (0, 0.0, 0), ("tpss_x", :polarized) => (555, 3.27e5, 591594),
     ),
 )
 

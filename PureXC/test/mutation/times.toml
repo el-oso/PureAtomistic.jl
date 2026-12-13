@@ -276,3 +276,33 @@
 "mpw91-expm1-form" = 11
 "mpw91-cx-denominator" = 11
 "mpw91-large-p-selection" = 23
+
+# The tpss-x rows are measured on the Linux x86-64 host with one runner.
+"tpss-x-kappa" = 21
+"tpss-x-mu-pbe" = 21
+"tpss-x-c" = 21
+"tpss-x-e" = 21
+"tpss-x-b" = 21
+"tpss-x-10-81" = 21
+"tpss-x-146-2025" = 21
+"tpss-x-73-405" = 21
+"tpss-x-tau-floor-squared" = 20
+"tpss-x-sigma-floor-unsquared" = 20
+"tpss-x-channel-cut-strict" = 22
+"tpss-x-restricted-cut-strict" = 22
+"tpss-x-cap" = 24
+"tpss-x-form-2" = 19
+"tpss-x-prefactor-restricted" = 20
+"tpss-x-prefactor-polarized" = 20
+"tpss-x-p-constant-restricted" = 20
+"tpss-x-p-constant-polarized" = 20
+"tpss-x-tau-unif-restricted" = 20
+"tpss-x-tau-unif-polarized" = 20
+"tpss-x-cap-before-tau-floor" = 24
+"tpss-x-switch-big-alpha" = 32
+"tpss-x-switch-big-r" = 83
+"tpss-x-switch-small-x" = 32
+"tpss-x-h2-division" = 20
+"tpss-x-cap-plain" = 24
+"tpss-x-domain-beta-check" = 131
+"tpss-x-domain-beta-predicate" = 129

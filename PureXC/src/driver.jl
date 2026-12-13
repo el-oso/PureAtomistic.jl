@@ -5,7 +5,8 @@
 # `Taylor` over the same variables. It is evaluated at every point, including those `_cutoff`
 # selects, so it must not throw for nonnegative inputs. A concrete meta-GGA has the methods
 # `_energy_density(f, ρ, σ, τ)` and `_cutoff(f, ρ, σ, τ)`, with τ a number restricted and the tuple
-# τ = (τα, τβ) polarized, and a field `tau_threshold::T` besides `thresholds`.
+# τ = (τα, τβ) polarized, and a field `tau_threshold`, in the value type of its thresholds, besides
+# `thresholds`.
 
 """
     _energy_density(f, ρ[, σ])
@@ -252,7 +253,8 @@ end
 """
     _tau_threshold(f)
 
-The τ threshold of the meta-GGA `f`, in its number type: the field `tau_threshold`.
+The τ threshold of the meta-GGA `f`, in the value type of its thresholds (its number type, or the
+coefficient type of a `Taylor` number type): the field `tau_threshold`.
 """
 @inline _tau_threshold(f::AbstractMGGA) = f.tau_threshold
 

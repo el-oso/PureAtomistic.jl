@@ -22,6 +22,8 @@
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
+"src/mgga/mgga_rules.jl" = ["tpss_x_rules_tests.jl"]
+"src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 
@@ -1975,3 +1977,208 @@ file = "src/gga/mpw91_x.jl"
 find = '_mpw91_large_at(Val(K), value(n), value(σ)) && return _mpw91_large(f, n, σ)'
 replace = 'false && return _mpw91_large(f, n, σ)'
 expect = "mPW91 at large p"
+
+# TPSS exchange: the constants of section 5 of `specs/mgga/mgga_x_tpss.md` (κ, μ, c, e, b and the
+# rationals 10/81, 146/2025, 73/405), the thresholds of rules 2–4 (the channel cut at n_thr, the
+# τ floor τ_thr not squared, the σ floor σ_thr², the cap 8nτ) and form 2 of section 4.
+
+[[mutation]]
+name = "tpss-x-kappa"
+file = "src/mgga/tpss_x.jl"
+find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type) = (0.805, 0.21951, 1.59096, 1.537, 0.4)'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-mu-pbe"
+file = "src/mgga/tpss_x.jl"
+find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type) = (0.804, 0.2195149727645171, 1.59096, 1.537, 0.4)'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-c"
+file = "src/mgga/tpss_x.jl"
+find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.6, 1.537, 0.4)'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-e"
+file = "src/mgga/tpss_x.jl"
+find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.54, 0.4)'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-b"
+file = "src/mgga/tpss_x.jl"
+find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.41)'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-10-81"
+file = "src/mgga/tpss_x.jl"
+find = 'big(10) / 81, big(146) / 2025, big(73) / 405,'
+replace = 'big(10) / 80, big(146) / 2025, big(73) / 405,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-146-2025"
+file = "src/mgga/tpss_x.jl"
+find = 'big(10) / 81, big(146) / 2025, big(73) / 405,'
+replace = 'big(10) / 81, big(146) / 2000, big(73) / 405,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-73-405"
+file = "src/mgga/tpss_x.jl"
+find = 'big(10) / 81, big(146) / 2025, big(73) / 405,'
+replace = 'big(10) / 81, big(146) / 2025, big(73) / 400,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-tau-floor-squared"
+file = "src/mgga/tpss_x.jl"
+find = '    convert(_value_type(T), 1.0e-20),'
+replace = '    convert(_value_type(T), 1.0e-40),'
+expect = "tpss_x rule 3 floors"
+
+[[mutation]]
+name = "tpss-x-sigma-floor-unsquared"
+file = "src/mgga/mgga_rules.jl"
+find = '    g = _raise(σ, f.thresholds.sigma_floor)'
+replace = '    g = _raise(σ, f.thresholds.sigma)'
+expect = "tpss_x rule 3 floors"
+
+[[mutation]]
+name = "tpss-x-channel-cut-strict"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_channel_cut(f::AbstractMGGA, n) = value(n) <= f.thresholds.density'
+replace = '_mgga_channel_cut(f::AbstractMGGA, n) = value(n) < f.thresholds.density'
+expect = "tpss_x rules 1 and 2"
+
+[[mutation]]
+name = "tpss-x-restricted-cut-strict"
+file = "src/mgga/tpss_x.jl"
+find = '_cutoff(f::TPSSExchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 <= f.thresholds.density'
+replace = '_cutoff(f::TPSSExchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 < f.thresholds.density'
+expect = "tpss_x rules 1 and 2"
+
+[[mutation]]
+name = "tpss-x-cap"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (8 * n) * t))'
+replace = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (4 * n) * t))'
+expect = "tpss_x rule 4 cap"
+
+[[mutation]]
+name = "tpss-x-form-2"
+file = "src/mgga/tpss_x.jl"
+find = '    root = ifelse(big_r, (3 * z) / 5, p + zero(z)) * fast_sqrt((1 + t * t) / 2)'
+replace = '    root = fast_sqrt((((3 * z) / 5) * ((3 * z) / 5) + p * p) / 2)'
+expect = "tpss_x v2sigma2 at small s"
+
+# TPSS exchange: the derived constants of section 5 and (E1)–(E5) (the prefactors (3/4)(k/π)^(1/3),
+# 1/(4(kπ²)^(2/3)) of p and (3/10)(kπ²)^(2/3) of τ_unif, k = 3 restricted and 6 per channel), the
+# order of rules 3 and 4, the switches between the alternate forms, the division of (E4) by
+# (1 + √e·p)², the plain-number cap, and the domain check of the β channel.
+
+[[mutation]]
+name = "tpss-x-prefactor-restricted"
+file = "src/mgga/tpss_x.jl"
+find = '3 * cbrt(3 / big(π)) / 4, 3 * cbrt(6 / big(π)) / 4,'
+replace = '3 * cbrt(3.01 / big(π)) / 4, 3 * cbrt(6 / big(π)) / 4,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-prefactor-polarized"
+file = "src/mgga/tpss_x.jl"
+find = '3 * cbrt(3 / big(π)) / 4, 3 * cbrt(6 / big(π)) / 4,'
+replace = '3 * cbrt(3 / big(π)) / 4, 3 * cbrt(6.01 / big(π)) / 4,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-p-constant-restricted"
+file = "src/mgga/tpss_x.jl"
+find = '1 / (4 * cbrt(3 * π2)^2), 1 / (4 * cbrt(6 * π2)^2),'
+replace = '1 / (4 * cbrt(3.01 * π2)^2), 1 / (4 * cbrt(6 * π2)^2),'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-p-constant-polarized"
+file = "src/mgga/tpss_x.jl"
+find = '1 / (4 * cbrt(3 * π2)^2), 1 / (4 * cbrt(6 * π2)^2),'
+replace = '1 / (4 * cbrt(3 * π2)^2), 1 / (4 * cbrt(6.01 * π2)^2),'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-tau-unif-restricted"
+file = "src/mgga/tpss_x.jl"
+find = '3 * cbrt(3 * π2)^2 / 10, 3 * cbrt(6 * π2)^2 / 10,'
+replace = '3 * cbrt(3.01 * π2)^2 / 10, 3 * cbrt(6 * π2)^2 / 10,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-tau-unif-polarized"
+file = "src/mgga/tpss_x.jl"
+find = '3 * cbrt(3 * π2)^2 / 10, 3 * cbrt(6 * π2)^2 / 10,'
+replace = '3 * cbrt(3 * π2)^2 / 10, 3 * cbrt(6.01 * π2)^2 / 10,'
+expect = "reference values of tpss_x|tpss_x constants"
+
+[[mutation]]
+name = "tpss-x-cap-before-tau-floor"
+file = "src/mgga/mgga_rules.jl"
+find = '    return _mgga_cap(g, value(n), value(t)), t'
+replace = '    return _mgga_cap(g, value(n), value(τ)), t'
+expect = "tpss_x rule 4 cap"
+
+[[mutation]]
+name = "tpss-x-switch-big-alpha"
+file = "src/mgga/tpss_x.jl"
+find = '    big_α = value(αm1) > 1'
+replace = '    big_α = false'
+expect = "tpss_x forms on both sides of their switches"
+
+[[mutation]]
+name = "tpss-x-switch-big-r"
+file = "src/mgga/tpss_x.jl"
+find = '    big_r = value(r) > 1'
+replace = '    big_r = false'
+expect = "tpss_x per entry at orders 0 to 3"
+
+[[mutation]]
+name = "tpss-x-switch-small-x"
+file = "src/mgga/tpss_x.jl"
+find = '    small_x = value(x) <= value(κ)'
+replace = '    small_x = true'
+expect = "tpss_x forms on both sides of their switches"
+
+[[mutation]]
+name = "tpss-x-h2-division"
+file = "src/mgga/tpss_x.jl"
+find = '    u = inv(1 + se * p)'
+replace = '    u = inv(1 + p)'
+expect = "reference values of tpss_x"
+
+[[mutation]]
+name = "tpss-x-cap-plain"
+file = "src/mgga/mgga_rules.jl"
+find = '@inline _mgga_cap(g::Real, n::Real, t::Real) = min(g, (8 * n) * t)'
+replace = '@inline _mgga_cap(g::Real, n::Real, t::Real) = min(g, (4 * n) * t)'
+expect = "tpss_x rule 4 cap"
+
+[[mutation]]
+name = "tpss-x-domain-beta-check"
+file = "src/mgga/tpss_x.jl"
+find = '    b > t && _check_reduced_gradient(:s²_β, _tpss_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c), s, Val(K))'
+replace = '    b > t && nothing'
+expect = "tpss_x domain limits"
+
+[[mutation]]
+name = "tpss-x-domain-beta-predicate"
+file = "src/mgga/tpss_x.jl"
+find = '    okb = !(b > t) | (_tpss_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c) <= s)'
+replace = '    okb = true'
+expect = "tpss_x domain limits"

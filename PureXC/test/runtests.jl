@@ -33,8 +33,12 @@ const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 
 # The :sweep items that run each in a Julia process of their own, by file and name: the meta-GGA
-# seeds at one order each, whose BigFloat evaluations above order 6 compile to gigabytes per order.
-const SWEEP_ALONE = [("mgga_tests.jl", "meta-GGA seeds per entry at order $K") for K in 4:10]
+# seeds and tpss_x per entry at one order each, whose BigFloat evaluations above order 6 compile to
+# gigabytes per order.
+const SWEEP_ALONE = [
+    [("mgga_tests.jl", "meta-GGA seeds per entry at order $K") for K in 4:10];
+    [("tpss_tests.jl", "tpss_x per entry at order $K") for K in 4:10]
+]
 
 function selected(ti)
     (:exhaustive in ti.tags) == EXHAUSTIVE || return false

@@ -8,13 +8,19 @@ using TypeContracts: TypeContracts, interface_trait
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
+    tpss_x(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
 point_inputs(::Type{T}) where {T} = ((T(0.3), T(0.02)), ((T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))))
 
-# The point inputs of a functional: ρ alone for an LDA, (ρ, σ) for a GGA.
-point_args(f, x) = PureXC.family(f) === :gga ? x : (x[1],)
+# The point inputs of a functional: ρ alone for an LDA, (ρ, σ) for a GGA, and (ρ, σ, τ) for a
+# meta-GGA with τ = 0.1 restricted and (0.1, 0.05) polarized.
+point_args(f, x) = PureXC.family(f) === :gga ? x : PureXC.family(f) === :mgga ? (x..., tau_input(x[1])) : (x[1],)
+tau_input(ρ::T) where {T <: Real} = T(0.1)
+tau_input(ρ::NTuple{2, T}) where {T} = (T(0.1), T(0.05))
+tau_input(ρ::Vector{T}) where {T} = fill(T(0.1), length(ρ))
+tau_input(ρ::Matrix{T}) where {T} = repeat([T(0.1), T(0.05)], 1, size(ρ, 2))
 
 # Array inputs over `n` points: restricted vectors, polarized `2 × n` and `3 × n` matrices.
 function array_inputs(::Type{T}, n) where {T}
@@ -101,6 +107,12 @@ function run_workload()
     f = PureXC.PBEExchange{typeof(κ)}(κ, f0.μ, f0.thresholds)
     energy_density(f, 0.3, 0.02)
     energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
+    # The energy density of TPSS exchange in μ.
+    t0 = tpss_x()
+    μ = variable(Val(1), Val(1), Val(1), t0.μ)
+    ft = PureXC.TPSSExchange{typeof(μ)}(t0.κ, μ, t0.c, t0.e, t0.b, t0.thresholds, t0.tau_threshold)
+    energy_density(ft, 0.3, 0.02, 0.1)
+    energy_density(ft, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))

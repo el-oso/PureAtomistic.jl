@@ -484,16 +484,18 @@ end
                 # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
                 if length(x) == 1
                     @test (@test_noalloc xc_evaluate!(out, f, Val(k), x[1])) === out
-                else
+                elseif length(x) == 2
                     @test (@test_noalloc xc_evaluate!(out, f, Val(k), x[1], x[2])) === out
+                else
+                    @test (@test_noalloc xc_evaluate!(out, f, Val(k), x[1], x[2], x[3])) === out
                 end
                 push!(seen, CodeShape.cell_key(name, spin, k, T))
             end
         end
     end
-    # 17 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional appended to
+    # 18 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional appended to
     # FUNCTIONALS adds 12.
-    @test length(seen) == length(CodeShape.cells()) == 204
+    @test length(seen) == length(CodeShape.cells()) == 216
     @test isempty(allocating)
     isempty(allocating) || println("cells whose xc_evaluate! allocates:\n  ", join(allocating, "\n  "))
 end
