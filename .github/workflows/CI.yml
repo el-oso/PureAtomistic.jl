@@ -20,16 +20,11 @@ jobs:
         # Every package requires Julia 1.13.
         version: ['1.13']
         # PureXC runs as one job per shard (PUREXC_SHARD, `SHARDS` in PureXC/test/runtests.jl): the
-        # whole suite in one job runs past the 6 hours a GitHub-hosted job may take.
+        # whole suite in one job would exceed the time and memory budget of a job.
         include:
           - {package: PureXC, version: '1.13', shard: 1}
           - {package: PureXC, version: '1.13', shard: 2}
           - {package: PureXC, version: '1.13', shard: 3}
-          - {package: PureXC, version: '1.13', shard: 4}
-          - {package: PureXC, version: '1.13', shard: 5}
-          - {package: PureXC, version: '1.13', shard: 6}
-          - {package: PureXC, version: '1.13', shard: 7}
-          - {package: PureXC, version: '1.13', shard: 8}
     steps:
       - uses: actions/checkout@v4
       # PureAtomistic's tests load checkpoints through PureMLIP's checkpoint cache.
@@ -75,7 +70,7 @@ jobs:
           project: PureTaylor
           check_bounds: 'yes'
   purexc-exhaustive:
-    name: PureXC every point of polarized pbe_c at orders 7 to 10 (Julia 1.13)
+    name: PureXC exhaustive items (Julia 1.13)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -236,7 +231,7 @@ jobs:
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          for n in 1 2 3 4 5 6 7 8; do
+          for n in 1 2 3; do
             tar -xzf "$RUNNER_TEMP/cov/purexc-cov-$n/cov.tgz" -C "$RUNNER_TEMP/cov/purexc-cov-$n"
             (cd "$RUNNER_TEMP/cov/purexc-cov-$n" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}

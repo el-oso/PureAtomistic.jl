@@ -112,7 +112,7 @@ the 1 of "1 + …/…"). PureXC evaluates (E2a), for three reasons, each measure
   the series converges for |p| < 1. All derivatives of g with respect to p are then finite at
   p = 0. The series is used below a switch point p_s and a closed form above it. The switch
   point and the number of terms are chosen together, for the highest derivative order used
-  (up to 10 for the BigFloat gate): at p ≤ p_s the first omitted term of each Taylor
+  (up to 4 for the BigFloat gate): at p ≤ p_s the first omitted term of each Taylor
   coefficient of h at p, up to that order, must be below eps of that coefficient. A criterion
   on the value alone is not enough, since the k-th Taylor coefficient is a series in the
   later a_j with growing binomial weights. Above p_s the derivatives of h must not be

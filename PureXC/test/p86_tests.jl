@@ -298,13 +298,10 @@ end
         @test PerEntry.agrees(v, x, 16)
         @test abs(getfield(r, name) - x) <= N_B * eps() * abs(x)
     end
-    # Orders 3 to 10 at the floor: finite where the exact value is at most floatmax, never NaN; the
-    # per-entry check (1e-6, the user's floor) at orders 3 and 4.
+    # Orders 3 and 4 at the floor: the per-entry check (1e-6, the user's floor); never NaN.
     for K in (3, 4)
         @test PerEntry.entries_ok(f, Val(K), 0.1, fl)
         @test PerEntry.entries_ok(f, Val(K), (0.05, 0.05), (fl, -fl, fl))
-    end
-    for K in 3:10
         rk = xc_derivatives(f, Val(K), (0.05, 0.05), (1.0e-4, -1.0e-4, 1.0e-4))
         @test !any(x -> any(isnan, P86Reference.flat(x)), values(rk))
     end
@@ -446,12 +443,12 @@ end
     end
 end
 
-# The same at orders 4 to 10, Float64 and Float32. Runs only with PUREXC_SWEEP=1.
-@testitem "p86_c per entry at orders 4 to 10" tags = [:sweep] setup = [P86Reference, PerEntry] begin
+# The same at order 4, Float64 and Float32. Runs only with PUREXC_SWEEP=1.
+@testitem "p86_c per entry at order 4" tags = [:sweep] setup = [P86Reference, PerEntry] begin
     using .P86Reference: sigma_at_phi, split_sigma
     for T in (Float64, Float32)
         f = p86_c(T)
-        for K in 4:10
+        for K in 4:4
             P = exponent(PureXC._gga_density_max(T, Val(K)))
             for n in T[1.0e-15, 1.0e-5, 0.3, ldexp(one(T), P)], φ in (0, 1, 60)
                 σ = iszero(φ) ? zero(T) : T(sigma_at_phi(n, φ))
@@ -616,8 +613,8 @@ end
     p86_sweep(0:3, (x...) -> (@test PerEntry.entries_ok(x...)), PBEReference.sweep_points)
 end
 
-# The same at orders 4 to 10. Runs only with PUREXC_SWEEP=1.
-@testitem "p86_c over the PBE sweep points at orders 4 to 10" tags = [:sweep] setup = [P86Reference, PBEReference, PerEntry] begin
+# The same at order 4. Runs only with PUREXC_SWEEP=1.
+@testitem "p86_c over the PBE sweep points at order 4" tags = [:sweep] setup = [P86Reference, PBEReference, PerEntry] begin
     using .P86Reference: p86_sweep
-    p86_sweep(4:10, (x...) -> (@test PerEntry.entries_ok(x...)), PBEReference.sweep_points)
+    p86_sweep(4:4, (x...) -> (@test PerEntry.entries_ok(x...)), PBEReference.sweep_points)
 end

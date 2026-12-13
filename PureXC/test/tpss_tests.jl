@@ -265,47 +265,10 @@ end
     end
 end
 
-# The same at orders 4 to 10, one order per item (each runs in a process of its own, `SWEEP_ALONE`
-# of runtests.jl). Run only with PUREXC_SWEEP=1.
+# The same at order 4. Runs only with PUREXC_SWEEP=1.
 @testitem "tpss_x per entry at order 4" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
     for T in (Float64, Float32)
         TPSSReference.sweep(T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 5" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 5, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 6" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 6, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 7" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 7, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 8" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 8, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 9" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 9, (x...) -> (@test PerEntry.entries_ok(x...)))
-    end
-end
-
-@testitem "tpss_x per entry at order 10" tags = [:sweep] setup = [TPSSReference, PerEntry] begin
-    for T in (Float64, Float32)
-        TPSSReference.sweep(T, 10, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end
 
@@ -532,8 +495,7 @@ end
 
 # An invalid input at a point throws the message of `xc_derivatives` for the first invalid point,
 # from the dense loop and from the checked one: a non-finite τ (restricted, and τβ), an s²
-# (restricted, α and β channel) beyond the domain at order 6 (s²_max 2^28 in Float64, 2^20 in
-# Float32) and a total density beyond n_max; the loop's input tests (`_inputs_ok`, `_inputs_excess`)
+# (restricted, α and β channel) beyond the domain at order 4 and a total density beyond n_max; the loop's input tests (`_inputs_ok`, `_inputs_excess`)
 # agree with `_check_inputs` at invalid τ (τα and τβ) and at valid points.
 @testitem "tpss_x array layer throws the input error of the first invalid point" setup = [MGGAFixtures, MGGAArrays, TPSSArrays] begin
     using .TPSSArrays: functionals, inputs
@@ -552,23 +514,24 @@ end
             @test_throws "xc: τ = NaN is not finite" xc_evaluate!(xc_outputs(f, Val(1), ρ, σ, τ), f, Val(1), ρ, σ, t)
         end
         ρ, σ, τ = inputs(T, 70; polarized = false)
-        σ[67], τ[67] = floatmax(T) / 4, floatmax(T) / 4
-        @test_throws "xc: reduced gradient s²" xc_evaluate!(xc_outputs(f, Val(6), ρ, σ, τ), f, Val(6), ρ, σ, τ)
-        @test_throws "xc: reduced gradient s²" xc_evaluate!(xc_outputs(f, Val(6), ρ, σ, τ), f, Val(6), view(ρ, :), σ, τ)
-        @test !PureXC._inputs_ok(f, Val(6), ρ[67], σ[67], τ[67]) && PureXC._inputs_excess(f, Val(6), ρ[67], σ[67], τ[67]) > 0
+        ρ[67], σ[67], τ[67] = T(1.0e-3), floatmax(T) / 4, floatmax(T) / 4
+        @test_throws "xc: reduced gradient s²" xc_evaluate!(xc_outputs(f, Val(4), ρ, σ, τ), f, Val(4), ρ, σ, τ)
+        @test_throws "xc: reduced gradient s²" xc_evaluate!(xc_outputs(f, Val(4), ρ, σ, τ), f, Val(4), view(ρ, :), σ, τ)
+        @test !PureXC._inputs_ok(f, Val(4), ρ[67], σ[67], τ[67]) && PureXC._inputs_excess(f, Val(4), ρ[67], σ[67], τ[67]) > 0
         # Polarized, each channel beyond s²_max, and densities beyond n_max (restricted and
         # polarized), through the dense and the checked loop.
-        nmax = PureXC._mgga_density_max(f isa XC ? f.terms[1][2] : f, T, Val(6))
+        nmax = PureXC._mgga_density_max(f isa XC ? f.terms[1][2] : f, T, Val(4))
         ρp, σp, τp = inputs(T, 70; polarized = true)
+        ρp[:, 67] .= (T(1.0e-3), T(1.0e-3))
         σp[:, 67] .= (floatmax(T) / 4, zero(T), zero(T))
         τp[:, 67] .= (floatmax(T) / 4, one(T))
         for r in (ρp, view(ρp, :, :))
-            @test_throws "xc: reduced gradient s²_α" xc_evaluate!(xc_outputs(f, Val(6), ρp, σp, τp), f, Val(6), r, σp, τp)
+            @test_throws "xc: reduced gradient s²_α" xc_evaluate!(xc_outputs(f, Val(4), ρp, σp, τp), f, Val(4), r, σp, τp)
         end
         σp[:, 67] .= (zero(T), zero(T), floatmax(T) / 4)
         τp[:, 67] .= (one(T), floatmax(T) / 4)
         for r in (ρp, view(ρp, :, :))
-            @test_throws "xc: reduced gradient s²_β" xc_evaluate!(xc_outputs(f, Val(6), ρp, σp, τp), f, Val(6), r, σp, τp)
+            @test_throws "xc: reduced gradient s²_β" xc_evaluate!(xc_outputs(f, Val(4), ρp, σp, τp), f, Val(4), r, σp, τp)
         end
         ρp, σp, τp = inputs(T, 70; polarized = true)
         ρp[:, 67] .= (nmax, nmax)

@@ -462,7 +462,7 @@ const _P86_RAISE_FLAGGED = true
 @inline _raised_scalar(::P86Correlation, ::Val, ::Type) = _P86_RAISED_SCALAR
 const _P86_RAISED_SCALAR = true
 
-# The domain is the GGA family's n_max with no limit on σ: every output at orders 0 to 10, Float32 and
+# The domain is the GGA family's n_max with no limit on σ: every output at orders 0 to 4, Float32 and
 # Float64, restricted and at (3n/4, n/4), is within its per-entry bound at the four largest powers
 # of two up to n_max and at 1e-15, 2^−20 and 1, at σ = 0 and at every eighth power of two of s² from
 # 2^−64 up to where σ overflows (`test/scans/gga_domain.jl`, modes `p86-run` and `p86-summary`; at

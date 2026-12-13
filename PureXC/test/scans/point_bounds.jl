@@ -1,4 +1,4 @@
-# The measurement behind the accuracy bounds above order 3 of `point_bound` in test/pbe_tests.jl
+# The measurement behind the accuracy bounds at order 4 of `point_bound` in test/pbe_tests.jl
 # and test/lda_tests.jl: for every point that each bound covers, the error the tests compare with
 # it. Not run by the test suite.
 #
@@ -10,22 +10,19 @@
 # that bound, and a comma-separated list of names after it to those functionals; `summary` merges
 # their outputs. The bounds and the points they cover:
 #
-# - "pbe Float32": the Float32 bound of pbe_x and pbe_c above `_float32_max_order` (orders 4 to 10);
-# - "pbe 4-7" and "pbe 8-10": the Float64 bounds of pbe_x and pbe_c at orders 4 to 7 and 8 to 10;
+# - "pbe Float32": the Float32 bound of pbe_x and pbe_c above `_float32_max_order` (order 4);
+# - "pbe 4": the Float64 bound of pbe_x and pbe_c at order 4;
 # - "lda Float32": the Float32 bound of PW92, VWN and lda_c_pz above `_float32_max_order` (orders 3
-#   to 10);
-# - "lda 4-10": the bound at orders 4 to 10 of lda_x (Float64 and Float32), PW92, VWN and lda_c_pz
-#   (Float64).
+#   and 4);
+# - "lda 4": the bound at order 4 of lda_x (Float64 and Float32), PW92, VWN and lda_c_pz (Float64).
 #
 # PBE points (restricted and polarized): those of "PBE functionals at orders 0 to 3" and "PBE
-# functionals at orders 4 to 10" (every point of `sweep_points` at s² or t² of 0, 1 and the order's
-# limit, including the polarized pbe_c points of the item "polarized pbe_c at orders 7 to 10, every
-# point"), the extra t² of 2^14, 2^22 and 2^30 of the Float64 subset of "PBE functionals at orders 4
-# to 10", and every row of the t² scan of pbe_c (`pbe_c_t2_max.jl`) at t² = 2^q for q from 0 to the
+# functionals at order 4" (every point of `sweep_points` at s² or t² of 0, 1 and the order's
+# limit), and every row of the t² scan of pbe_c (`pbe_c_t2_max.jl`) at t² = 2^q for q from 0 to the
 # order's limit. LDA points: those of "LDA functionals at orders 0 to 3", "LDA functionals at
-# orders 4 to 10" and "LDA functionals at uneven splits", and for VWN those of "VWN functionals at
-# orders 0 to 3", "VWN functionals at orders 4 to 10" and "VWN functionals at uneven splits", and for
-# lda_c_pz those of "lda_c_pz at orders 0 to 3", "lda_c_pz at orders 4 to 10" and "lda_c_pz at
+# order 4" and "LDA functionals at uneven splits", and for VWN those of "VWN functionals at
+# orders 0 to 3", "VWN functionals at order 4" and "VWN functionals at uneven splits", and for
+# lda_c_pz those of "lda_c_pz at orders 0 to 3", "lda_c_pz at order 4" and "lda_c_pz at
 # uneven splits", the same points.
 #
 # The error is `point_error` of PBEReference (in eps of the order scale) and `error_eps` of
@@ -55,22 +52,20 @@ function bucket(f, T, K)
     k32 = PureXC._float32_max_order(typeof(f))
     if family(f) === :gga
         T === Float32 && K > k32 && return "pbe Float32"
-        T === Float64 && 4 <= K <= 7 && return "pbe 4-7"
-        T === Float64 && K >= 8 && return "pbe 8-10"
+        T === Float64 && K == 4 && return "pbe 4"
         return nothing
     end
     T === Float32 && K > k32 && return "lda Float32"
-    K >= 4 && return "lda 4-10"
+    K >= 4 && return "lda 4"
     return nothing
 end
 
 # The constant of each bound, as `point_bound` returns it.
 const CONSTANT = Dict(
-    "pbe Float32" => () -> P.point_bound(pbe_x(Float32), 1.0f0, Float32, 10),
-    "pbe 4-7" => () -> P.point_bound(pbe_x(), 1.0, Float64, 4),
-    "pbe 8-10" => () -> P.point_bound(pbe_x(), 1.0, Float64, 8),
-    "lda Float32" => () -> L.point_bound(lda_c_pw(Float32), 1.0f0, Float32, 10),
-    "lda 4-10" => () -> L.point_bound(lda_x(), 1.0, Float64, 4),
+    "pbe Float32" => () -> P.point_bound(pbe_x(Float32), 1.0f0, Float32, 4),
+    "pbe 4" => () -> P.point_bound(pbe_x(), 1.0, Float64, 4),
+    "lda Float32" => () -> L.point_bound(lda_c_pw(Float32), 1.0f0, Float32, 4),
+    "lda 4" => () -> L.point_bound(lda_x(), 1.0, Float64, 4),
 )
 
 # ---------------------------------------------------------------------------------------------
@@ -113,12 +108,11 @@ end
 # and `nothing` for an LDA. Repeated points are kept once.
 function all_points()
     pts = Any[]
-    for T in (Float32, Float64), build in (pbe_x, pbe_c), K in 0:10
+    for T in (Float32, Float64), build in (pbe_x, pbe_c), K in 0:4
         f = build(T)
         isnothing(bucket(f, T, K)) && continue
         lim = build === pbe_x ? PureXC._pbe_x_s2_max(T, Val(K)) : PureXC._pbe_c_t2_max(T, Val(K))
         gs = Any[big(0), big(1), big(lim) * (1 - big(2.0)^-10)]
-        T === Float64 && build === pbe_c && K >= 7 && append!(gs, (big(2.0)^14, big(2.0)^22, big(2.0)^30))
         for ρ in P.sweep_points(build, T, K), g in gs
             push!(pts, (build, T, K, ρ, g))
         end
@@ -128,7 +122,7 @@ function all_points()
             end
         end
     end
-    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz), K in 0:10
+    for T in (Float32, Float64), build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz), K in 0:4
         g = build(T)
         isnothing(bucket(g, T, K)) && continue
         Pn = exponent(PureXC._lda_density_max(T, Val(K)))

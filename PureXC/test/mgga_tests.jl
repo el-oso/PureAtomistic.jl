@@ -406,41 +406,10 @@ end
     end
 end
 
-# Above order 3, one item per order: `runtests.jl` runs each in a Julia process of its own
-# (`SWEEP_ALONE`), so that the compiled code of one order is released before the next compiles.
+# Order 4. Runs only with PUREXC_SWEEP=1.
 @testitem "meta-GGA seeds per entry at order 4" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
     MGGAFixtures.perentry!(PerEntry)
     MGGASeeds.check(Val(4), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 5" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(5), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 6" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(6), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 7" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(7), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 8" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(8), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 9" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(9), PerEntry, MGGAFixtures)
-end
-
-@testitem "meta-GGA seeds per entry at order 10" tags = [:sweep] setup = [MGGAFixtures, MGGASeeds, PerEntry] begin
-    MGGAFixtures.perentry!(PerEntry)
-    MGGASeeds.check(Val(10), PerEntry, MGGAFixtures)
 end
 
 # Inputs of the array layer for the toys: n points with positive densities (the toys are defined

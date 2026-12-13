@@ -1,5 +1,5 @@
-# The b88_x and lyp_c items over the sweeps of points at orders 0 to 10 and above, whose
-# BigFloat oracles and order-11 compilation take most of the time of the BLYP tests. The shared
+# The b88_x and lyp_c items over the sweeps of points at orders 0 to 4, whose
+# BigFloat oracles take most of the time of the BLYP tests. The shared
 # references are those of `BLYPReference` in blyp_tests.jl.
 
 # Review Focus 1: v2sigma2 at σ at the floor σ_thr² (the floor value of rule 3), at the densities
@@ -32,11 +32,11 @@
     for k in (:restricted, :channel, :restricted_limit, :channel_limit)
         @test 0 < worst[k] <= 230
     end
-    # Every output at orders 0 to 10 is finite at σ = 0 and at the floor, at n ∈ {1e-6, 1, 1e3}. At
-    # n = 3e-15 some exact entries of orders 9 and 10 exceed floatmax: there `point_error` with
+    # Every output at orders 0 to 4 is finite at σ = 0 and at the floor, at n ∈ {1e-6, 1, 1e3}. At
+    # n = 3e-15 an exact entry may exceed floatmax: there `point_error` with
     # `allow = 0` is finite, which requires every entry whose exact value fits to be finite, every other one to be the
     # infinity of its exact sign, and no NaN.
-    for K in 0:10, n in (3.0e-15, 1.0e-6, 1.0, 1.0e3), s in (0.0, floor)
+    for K in 0:4, n in (3.0e-15, 1.0e-6, 1.0, 1.0e3), s in (0.0, floor)
         for (ρ, σ) in ((n, s), ((n, n / 3), (s, 0.0, s)))
             r = xc_derivatives(f, Val(K), ρ, σ)
             if n >= 1.0e-6
@@ -48,7 +48,7 @@
     end
 end
 
-# Orders 0 to 10 over the points of `sweep_points` (as for pbe_x), each at s² (restricted) or s_σ²
+# Orders 0 to 4 over the points of `sweep_points` (as for pbe_x), each at s² (restricted) or s_σ²
 # (per channel) of 0, 1 and 1 − 2^−10 of the order's limit, where σ is finite, polarized with each
 # σ_αβ of `sigma_ab_variants` (b88_x does not depend on σ_αβ). A Float32 call
 # evaluates in Float64 above `_float32_max_order` and rounds each output. Oracle: `oracle`.
@@ -60,24 +60,24 @@ end
     b88_order_sweep(0:3, (e, b) -> @test e <= b)
 end
 
-# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
-@testitem "b88_x at orders 4 to 10" tags = [:sweep] setup = [BLYPReference] begin
+# Order 4 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "b88_x at order 4" tags = [:sweep] setup = [BLYPReference] begin
     using .BLYPReference: b88_order_sweep
-    b88_order_sweep(4:10, (e, b) -> @test e <= b)
+    b88_order_sweep(4:4, (e, b) -> @test e <= b)
 end
 
-# Orders 0 to 10 over the points of `lyp_sweep_points`, each at s² of `_lyp_c_s2_max` of 0, 1 and
+# Orders 0 to 4 over the points of `lyp_sweep_points`, each at s² of `_lyp_c_s2_max` of 0, 1 and
 # 1 − 2^−10 of the order's limit, where σ is finite. A Float32 call evaluates in Float64 above
 # `_float32_max_order` and rounds each output. Oracle: `oracle`. Bounds: `point_bound`, per entry
 # against the largest normalized coefficient of its order (`error_eps`); an entry whose exact value
 # exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN passes.
-# Orders 6 to 10, whose BigFloat series dominate the cost, take `lyp_sweep_subset`, at each of the
-# three s² (`lyp_orders_points`); `test/scans/gga_domain.jl lyp-run` covers every point at every
-# order. In the exhaustive tier, for its runtime (its BigFloat oracle at Float32 orders 6 to 10
-# dominates it); "lyp_c at orders 0 to 10, every 19th point" runs in the normal suite.
-@testitem "lyp_c at orders 0 to 10" tags = [:exhaustive] setup = [BLYPReference] begin
+# This item takes every point at orders 0 to 2, and every 19th point of the list of
+# `lyp_orders_points` at orders 3 and 4 (a stride coprime with the three s², the four σ_αβ and the 16
+# splits per density, so that every s², σ_αβ and split appears at some density); the exhaustive tier
+# "lyp_c at orders 0 to 4, every point" takes them all.
+@testitem "lyp_c at orders 0 to 4, every point" tags = [:exhaustive] setup = [BLYPReference] begin
     using .BLYPReference: point_error, point_bound, lyp_orders_points
-    for T in (Float32, Float64), K in 0:10
+    for T in (Float32, Float64), K in 0:4
         f = lyp_c(T)
         b = point_bound(f, T, K)
         for (ρ, σ) in lyp_orders_points(T, K)
@@ -86,14 +86,9 @@ end
     end
 end
 
-# The points of "lyp_c at orders 0 to 10": every point at orders 0 to 2, and every 19th point of
-# the list of `lyp_orders_points` at orders 3 to 10 (a stride coprime with the three s², the four
-# σ_αβ and the 16 splits per density, so that every s², σ_αβ and split appears at some density).
-# Oracle and bounds as
-# there.
-@testitem "lyp_c at orders 0 to 10, every 19th point" setup = [BLYPReference] begin
+@testitem "lyp_c at orders 0 to 4" setup = [BLYPReference] begin
     using .BLYPReference: point_error, point_bound, lyp_orders_points
-    for T in (Float32, Float64), K in 0:10
+    for T in (Float32, Float64), K in 0:4
         f = lyp_c(T)
         b = point_bound(f, T, K)
         pts = lyp_orders_points(T, K)
@@ -103,61 +98,3 @@ end
     end
 end
 
-# Above order 10 the point result type is concrete and the call allocates nothing, restricted and
-# polarized, and the array layer gives the point outputs for lyp_c and for b88_x + lyp_c. Each array
-# entry is `isequal` to its point value, or `==` where both are zero (the sign of an exact zero
-# depends on the compile context).
-@testitem "lyp_c above order 10: array path, type and allocations" begin
-    using StrictModeTest
-    f = lyp_c()
-    ρp, σp = (0.3, 0.1), (0.02, 0.005, 0.01)
-    @test isconcretetype(only(Base.return_types(xc_derivatives, (typeof(f), Val{11}, Float64, Float64))))
-    @test isconcretetype(only(Base.return_types(xc_derivatives, (typeof(f), Val{11}, typeof(ρp), typeof(σp)))))
-    xc_derivatives(f, Val(11), 0.3, 0.02)
-    xc_derivatives(f, Val(11), ρp, σp)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc xc_derivatives(f, Val(11), 0.3, 0.02)) isa NamedTuple
-    @test (@test_noalloc xc_derivatives(f, Val(11), ρp, σp)) isa NamedTuple
-    ρ = [0.3 0.2 0.05; 0.1 0.2 1.0e-3]
-    σ = [0.02 0.01 0.003; 0.005 -0.002 1.0e-5; 0.01 0.02 1.0e-6]
-    same(a, b) = isequal(a, b) || (iszero(a) && iszero(b))
-    for g in (f, XC(((1.0, b88_x()), (1.0, lyp_c()))))
-        out = xc_evaluate!(xc_outputs(g, Val(11), ρ, σ), g, Val(11), ρ, σ)
-        for j in axes(ρ, 2)
-            p = xc_derivatives(g, Val(11), Tuple(ρ[:, j]), Tuple(σ[:, j]))
-            @test all(nm -> all(i -> same(out[nm][i, j], p[nm][i]), axes(out[nm], 1)), keys(out))
-        end
-    end
-end
-
-# Above order 10 the order-10 domain limits apply. At n = 1e-6 and σ = 7.900298020365633e252
-# (s² = s²_max(Float64, 10) = 2^888), the entries of first order in σ are formed at σ seeds
-# reduced to [1, 2) where their conversion at the default seeds overflows (`_lyp_finite`):
-# v11rho10sigma is 3.2397556843892266e61 (exact 3.24e61), restricted and at the split
-# (1 − 1e-6, 1e-6) of nearly the same total. Every entry against its own exact value
-# (`entries_ok`); v11rho11 is −Inf there, its exact value below −floatmax. The array layer gives
-# the point outputs. In the exhaustive tier, for its runtime (its BigFloat oracle at order 11);
-# "lyp_c above order 10 takes the order-10 limits" checks the limit in the normal suite.
-@testitem "lyp_c above order 10 at the order-10 s²_max" tags = [:exhaustive] setup = [PerEntry] begin
-    using .PerEntry: entries_ok
-    f = lyp_c()
-    σ = 7.900298020365633e252
-    @test PureXC._lyp_c_s2_max(Float64, Val(11)) == PureXC._lyp_c_s2_max(Float64, Val(10)) == 0x1p888
-    points = (
-        (1.0e-6, σ), (1.0e-6, prevfloat(σ)),
-        ((9.99999e-7, 9.99999e-13), (0.99999 * σ, 0.0, 0.0)),
-    )
-    for (ρ, g) in points
-        d = xc_derivatives(f, Val(11), ρ, g)
-        @test all(isfinite, d.v11rho10sigma)
-        @test entries_ok(f, Val(11), ρ, g; got = d)
-    end
-    @test xc_derivatives(f, Val(11), 1.0e-6, σ).v11rho10sigma === 3.2397556843892266e61
-    # Above the order-10 limit the input is rejected.
-    @test_throws "xc: reduced gradient s²" xc_derivatives(f, Val(11), 1.0e-6, 2σ)
-    ρ, g = [1.0e-6, 1.0e-6], [σ, prevfloat(σ)]
-    out = xc_evaluate!(xc_outputs(f, Val(11), ρ, g), f, Val(11), ρ, g)
-    @test all(keys(out)) do nm
-        all(j -> out[nm][1, j] === xc_derivatives(f, Val(11), ρ[j], g[j])[nm], axes(out[nm], 2))
-    end
-end

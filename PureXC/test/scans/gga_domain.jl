@@ -24,7 +24,7 @@
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once; `summary` merges their outputs.
 #
-# Points, for T ∈ {Float32, Float64} and K = 0 … 10, evaluated without the input check (so that
+# Points, for T ∈ {Float32, Float64} and K = 0 … 4, evaluated without the input check (so that
 # points beyond the limits in src are measured too), each with the error of `point_error` of
 # BLYPReference (per entry against the largest normalized Taylor coefficient of its order, in
 # eps(T); a Float32 call above `_float32_max_order` evaluates in Float64 and rounds):
@@ -38,7 +38,7 @@
 #   points below each power of two are sampled too;
 # - "nmax": n = 2^p for p from P − 3 to P, P = exponent of the family n_max, restricted and at the
 #   splits of `sweep_points`, at s² ∈ {0, 1, 2^8, 2^32};
-# - "items": the points of "b88_x at orders 0 to 3" and "b88_x at orders 4 to 10" (`sweep_points`
+# - "items": the points of "b88_x at orders 0 to 3" and "b88_x at order 4" (`sweep_points`
 #   at s² of 0, 1 and 1 − 2^−10 of the limit in src, recorded as 0, 1 and 2).
 #
 # `summary` prints, per type and order: the basis of `point_bound`, the largest error of "s2" with
@@ -60,7 +60,7 @@ const B = BLYPReference
 
 setprecision(BigFloat, 256)
 
-const ORDERS = 0:10
+const ORDERS = 0:4
 
 function densities(T, K)
     f = b88_x(T)
@@ -221,7 +221,7 @@ end
 function scan_underflow()
     for T in (Float32, Float64)
         qs = map(K -> underflow_q(T, K), ORDERS)
-        println(T, ": largest q with |c_K| ≥ floatmin, K = 0 … 10: ", Tuple(qs))
+        println(T, ": largest q with |c_K| ≥ floatmin, K = 0 … 4: ", Tuple(qs))
     end
     return
 end
@@ -233,7 +233,7 @@ end
 # error of the terms relative to the result.
 function scan_composition()
     y0 = 3 * 4 * cbrt(6 * big(π)^2)^2
-    println("cancellation of h(y(n)) per order 0 … 10 at n_σ = 1/2, s_σ² = 3: ", join((@sprintf("%.3g", x) for x in composition_factors(y0, 10)), " "))
+    println("cancellation of h(y(n)) per order 0 … 4 at n_σ = 1/2, s_σ² = 3: ", join((@sprintf("%.3g", x) for x in composition_factors(y0, 4)), " "))
     return
 end
 
@@ -314,7 +314,7 @@ end
 # - "nmax": as for `b88_x`, with `lyp_sweep_points`;
 # - a polarized point whose total density, summed exactly and in T, lies on different sides of
 #   n_thr is skipped (`straddles`): rule 1 cuts it off in one evaluation and not in the other;
-# - "items": the points of "lyp_c at orders 0 to 10" (`lyp_sweep_points` at s² of 0, 1 and
+# - "items": the points of "lyp_c at orders 0 to 4" (`lyp_sweep_points` at s² of 0, 1 and
 #   1 − 2^−10 of the limit in src, recorded as 0, 1 and 2).
 #
 #     julia --project=PureXC/test PureXC/test/scans/gga_domain.jl lyp-run W NW > lyp_W.txt
@@ -462,19 +462,19 @@ end
 
 # The cancellation in the series of e^(−cm), m = n^(−1/3), in the density, at n = 1e-6, 1e-8 and
 # 5e-11: the composite exp(y(n)), y = −c·n^(−1/3), with seed scale n, in 256-bit BigFloat. Per order
-# 0 … 10, the ratio of the composite of e^(y₀) with the magnitudes of the coefficients of y − y₀ to
+# 0 … 4, the ratio of the composite of e^(y₀) with the magnitudes of the coefficients of y − y₀ to
 # the magnitude of the composite: the growth of a rounding error of the terms relative to the result.
 function lyp_scan_composition()
     c = big(lyp_c().c)
     for n0 in (1.0e-6, 1.0e-8, 5.0e-11)
         nb = big(n0)
-        u = variable(Val(1), Val(10), Val(1), nb, nb)
+        u = variable(Val(1), Val(4), Val(1), nb, nb)
         y = -c * u^(-1 // 3)
         y0 = PureTaylor.value(y)
         t = y - y0
-        tabs = typeof(t)(ntuple(i -> abs(t.c[i]), Val(11)))
+        tabs = typeof(t)(ntuple(i -> abs(t.c[i]), Val(5)))
         h, habs = exp(y), exp(y0) * exp(tabs)
-        @printf("n = %.3g (cm = %.4g): cancellation of e^(−cm) per order 0 … 10: %s\n", n0, Float64(-y0), join((@sprintf("%.3g", Float64(habs.c[i] / abs(h.c[i]))) for i in 1:11), " "))
+        @printf("n = %.3g (cm = %.4g): cancellation of e^(−cm) per order 0 … 4: %s\n", n0, Float64(-y0), join((@sprintf("%.3g", Float64(habs.c[i] / abs(h.c[i]))) for i in 1:5), " "))
     end
     return
 end
@@ -574,8 +574,7 @@ end
 # `lyp_densities`), restricted and at the splits (n, 0), (n/2, n/2), (3n/4, n/4) and (n, 1e-6); and
 # n = 2^p for p ∈ {P − 1, P}, P the exponent of n_max, restricted and at the splits of
 # `sweep_points`, at the gradients 0, 1 and 2^8 ("nmax"). Polarized points are taken at orders 0 to
-# 4 only (`ENTRY_POLARIZED_ORDERS`): the oracle of an order-10 polarized point, a series of 3003
-# coefficients in BigFloat, takes minutes. A point is evaluated in the domain only (`_inputs_ok`).
+# 4 (`ENTRY_POLARIZED_ORDERS`). A point is evaluated in the domain only (`_inputs_ok`).
 # `entry F W NW` prints, for the points of index W modulo NW, one line per failing point with its
 # worst entry, and per (kind, T, K) the count of points and failures; `entry-summary files...`
 # merges them.
@@ -777,7 +776,7 @@ function scan_entry_summary(files)
 end
 
 # The domain of `p86_c` (`src/gga/p86_c.jl`), and with the modes `mpw91-…` that of `mpw91_x`
-# (`src/gga/mpw91_x.jl`): for T ∈ {Float32, Float64} and K = 0 … 10, the
+# (`src/gga/mpw91_x.jl`): for T ∈ {Float32, Float64} and K = 0 … 4, the
 # per-entry error of `PerEntry.entry_errors` (each entry against its own exact value, `exact_spec`
 # at 512 bits) over its bound (`p86_bound`: 1e-6 in Float64; in Float32 `float32_bound`, of the
 # evaluation `xc_derivatives` makes, times eps(Float32)), at the densities n = 2^p for p from P − 3

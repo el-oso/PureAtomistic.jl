@@ -1,7 +1,7 @@
 # The measurement of the centered terms M_j = `_B88_H_TERMS_FLOAT64` and `_B88_H_TERMS_FLOAT32` of
 # `_b88_h` (`src/gga/b88_x.jl`) at the switch y_s = `_B88_H_SWITCH`, and of the errors of its
 # coefficients, against h(y) = sinh⁻¹(√y)/√y and its coefficients in 2000-bit BigFloat (`h_exact`
-# of BLYPReference), at orders 0 to 10. Not run by the test suite.
+# of BLYPReference), at orders 0 to 4. Not run by the test suite.
 #
 #     julia --project=PureXC/test PureXC/test/scans/b88_h_switch.jl terms
 #     julia --project=PureXC/test PureXC/test/scans/b88_h_switch.jl src

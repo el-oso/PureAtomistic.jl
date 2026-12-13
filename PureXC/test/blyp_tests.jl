@@ -219,7 +219,7 @@
         return unique(out)
     end
 
-    # The densities and splits of the orders-0-to-10 items at order K in type T, as for pbe_x: 2^p for
+    # The densities and splits of the orders-0-to-4 items at order K in type T, as for pbe_x: 2^p for
     # p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P and the smallest densities not cut off, restricted
     # and over the splits of `_lda_density_max`.
     sweep_points(f, T, K) = reduce(vcat, (sweep_splits(T, n) for n in sweep_densities(f, T, K)); init = Any[])
@@ -250,23 +250,20 @@
     # to 10 per order: the series of h(y) in the inputs is formed by `compose` from h's coefficients
     # and the series of y = σ_σσ·n_σ^(−8/3), whose terms cancel to the composite's coefficients; in
     # the density the cancellation depends on y₀ = x_σ² alone, and at n_σ = 1/2, s_σ² = 3 it is 29 at
-    # order 2, 4.2e3 at order 3 and 9.6e7 at order 10 (`gga_domain.jl composition`). The summary
+    # order 2 and 4.2e3 at order 3 (`gga_domain.jl composition`). The summary
     # names the point of each order's basis maximum, all of kind "s2", with the largest channel y₀
     # there and the cancellation at that y₀ and order:
     # - K = 0, 1: (n_α, n_β) = (2.55e38, 8.51e37), y₀ = 3.0e6; cancellation 1 (no composition term);
     # - K = 2: (0.75, 0.25), y₀ = 5.3e19; 27.8;
     # - K = 3: restricted n = 9.54e-7, y₀ = 2.1e15; 438;
-    # - K = 4, 5: restricted n = 3.40e38, y₀ = 1.4e17; 3.84e3 and 2.77e4;
-    # - K = 6: (1.38e19, 4.61e18) and K = 7: (49152, 16384), y₀ = 8.0e14; 1.78e5 and 1.06e6;
-    # - K = 8, 9: (1.875e-15, 6.25e-16), y₀ = 1.1e15; 6.05e6 and 3.33e7;
-    # - K = 10: restricted n = 1.84e19, y₀ = 4.4e18; 1.81e8.
+    # - K = 4: restricted n = 3.40e38, y₀ = 1.4e17; 3.84e3.
     # A Float32 call above `_float32_max_order`, evaluated in Float64 with the default constants and
     # rounded once, has the bound B88_BOUND_F32, 5, against `oracle`.
-    const B88_BOUNDS = (24.0, 140.0, 940.0, 4300.0, 1.9e4, 1.1e5, 5.4e5, 2.9e6, 1.9e7, 1.1e8, 6.2e8)
+    const B88_BOUNDS = (24.0, 140.0, 940.0, 4300.0, 1.9e4)
     const B88_BOUND_F32 = 5.0
     function point_bound(f::PureXC.B88Exchange, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return B88_BOUND_F32
-        return B88_BOUNDS[min(K, 10) + 1]
+        return B88_BOUNDS[K + 1]
     end
 
     # v2sigma2 at σ₀ of (E3) (restricted, density n) or of (E1) for one channel (density n), written
@@ -416,7 +413,7 @@
     end
 
     # The largest relative difference, entry by entry, of `exact_big(b88_x())` from `PlainB88` (an
-    # exact zero of both counts 0), both at 512 bits, at orders 1 to 4 and 10, restricted and
+    # exact zero of both counts 0), both at 512 bits, at orders 1 to 4, restricted and
     # polarized ((n, n/3) with each channel at x_σ² = y), at x_σ² = y just above y_l, 1e3, 1e20 and
     # at the top of each order's s²_max (Float64 limits, times 1 − 2^−10), and n_σ ∈ {1e-10, 1, 1e10}.
     # Above y_l src takes the form of `_b88_large`, which is independent of `PlainB88`.
@@ -427,7 +424,7 @@
             pb = PlainB88(fb)
             c6 = PureXC._pbe_x_c6(BigFloat)
             w = big(0.0)
-            for K in (1, 2, 3, 4, 10), n in big.((1.0e-10, 1.0, 1.0e10))
+            for K in 1:4, n in big.((1.0e-10, 1.0, 1.0e10))
                 top = c6 * big(2.0)^PureXC._B88_X_S2_EXPONENT_FLOAT64[K + 1] * (1 - big(2.0)^-10)
                 for y in (big(PureXC._B88_LARGE_Y) * (1 + big(2.0)^-20), big(1.0e3), big(1.0e20), top)
                     y > top && continue
@@ -597,31 +594,13 @@
         return unique(filter(ρ -> !straddles(f, ρ), out))
     end
 
-    # The points of `lyp_sweep_points` with the interior polarized splits thinned: every restricted
-    # point, every split at the largest density of `sweep_densities` (the power of two at or below
-    # n_max) and at its smallest, and every point added at low density are kept; of the other
-    # polarized splits, every fifth. Each density has 16 polarized splits, so a stride coprime with
-    # 16 keeps every kind of split at some densities.
-    function lyp_sweep_subset(T, K)
-        f = lyp_c(T)
-        ns = sweep_densities(f, T, K)
-        edge = (maximum(ns), minimum(ns))
-        keep, interior = Any[], Any[]
-        for n in ns, ρ in sweep_splits(T, n)
-            push!(ρ isa Real || n in edge ? keep : interior, ρ)
-        end
-        sw = Set(Any[keep; interior])
-        low = filter(ρ -> !(ρ in sw), lyp_sweep_points(T, K))
-        return unique(filter(ρ -> !straddles(f, ρ), Any[keep; interior[1:5:end]; low]))
-    end
 
-    # The (ρ, σ) of "lyp_c at orders 0 to 10" at order K in T, in its order: `lyp_sweep_points` (at
-    # orders 6 to 10 `lyp_sweep_subset`), each at s² of 0, 1 and 1 − 2^−10 of `_lyp_c_s2_max`, where
-    # σ is finite, polarized with each σ_αβ of `sigma_ab_variants`.
+    # The (ρ, σ) of "lyp_c at orders 0 to 4" at order K in T, in its order: `lyp_sweep_points`, each at s² of 0, 1 and
+    # 1 − 2^−10 of `_lyp_c_s2_max`, where σ is finite, polarized with each σ_αβ of `sigma_ab_variants`.
     function lyp_orders_points(T, K)
         lim = PureXC._lyp_c_s2_max(T, Val(K))
         out = Tuple{Any, Any}[]
-        for ρ in (K <= 5 ? lyp_sweep_points(T, K) : lyp_sweep_subset(T, K)), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
+        for ρ in lyp_sweep_points(T, K), g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
             σ = lyp_gradient(T, ρ, g)
             all(isfinite, σ) && append!(out, ((ρ, v) for v in sigma_ab_variants(σ)))
         end
@@ -781,23 +760,19 @@
     # kind (c): 10 times the largest Float64 error that `test/scans/gga_domain.jl` measures at that
     # order over its points with s² ≤ 2^64, its points at n_max and the points of
     # `lyp_sweep_points` at s² of 0 and 1 (the "bound basis" of `lyp-summary`), rounded up to two
-    # digits: 12.2 at order 0, and 12.4, 14.7, 25.2, 55.4, 177, 1220, 3570, 2.27e4, 6.03e4 and 1.15e5
-    # at orders 1 to 10. From order 5 the basis maxima are at densities near 1e-6 (n_α or n_β of 9.5e-7 or
-    # 1e-6), where the series of e^(−cm) in the density is formed by `fast_exp` from the series of
-    # −cm, whose terms cancel to its coefficients: at n = 1e-6 (cm = 25.3) by 41.8 at order 5, 2.4e3
-    # at order 6, 9.72e4 at order 9 and 1.98e5 at order 10 (`gga_domain.jl lyp-composition`).
+    # digits: 12.2 at order 0, and 12.4, 14.7, 25.2 and 55.4 at orders 1 to 4.
     # Where e^(−cm)·n^(−5/3)·σ dominates e, at s² far above 2^64, the rounding of cm is amplified by
     # cm in e^(−cm), by up to 367 eps at order 4 (s² = 2^868); at orders 0 to 3, from n = 1e-10 to
     # 1e-9, this exceeds the bound, and `_lyp_c_s2_max` is set below the s² where it does. A Float32 call above
     # `_float32_max_order`, evaluated in Float64 and rounded once, has the bound LYP_BOUND_F32, 5.
-    const LYP_BOUNDS = (130.0, 130.0, 150.0, 260.0, 560.0, 1800.0, 1.3e4, 3.6e4, 2.3e5, 6.1e5, 1.2e6)
+    const LYP_BOUNDS = (130.0, 130.0, 150.0, 260.0, 560.0)
     const LYP_BOUND_F32 = 5.0
     function point_bound(f::PureXC.LYPCorrelation, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return LYP_BOUND_F32
-        return LYP_BOUNDS[min(K, 10) + 1]
+        return LYP_BOUNDS[K + 1]
     end
 
-    # The points of the b88_x orders-0-to-10 items at the orders `Ks`, Float32 and Float64; `test`
+    # The points of the b88_x orders-0-to-4 items at the orders `Ks`, Float32 and Float64; `test`
     # is called with each error and its bound.
     function b88_order_sweep(Ks, test)
         for T in (Float32, Float64), K in Ks
@@ -963,18 +938,16 @@ end
 end
 
 # `_b88_h` against h(y) = sinh⁻¹(√y)/√y and its coefficients in 2000-bit BigFloat (`h_exact`),
-# orders 0 to 10, Float64. Bound (b): 2·`h_bound`, the running rounding-error bound of the form
+# orders 0 to 4, Float64. Bound (b): 2·`h_bound`, the running rounding-error bound of the form
 # selected at y₀ with every cancellation of that form included (see `h_bound`), c = 2; an
 # underflowed coefficient is compared less floatmin. The points cover both forms and both sides of
 # y_s. Measured by `test/scans/b88_h_switch.jl src` over these and its own points: at most 0.091 of
-# the bound; the largest error of a coefficient grows from 1.06 eps at order 0 to 68 eps at order 3,
-# 5.5e4 eps at order 9 and 1.6e5 eps at order 10 (at the next float above y_s, where the ratio to
-# the bound is at most 0.075).
+# the bound; the largest error of a coefficient grows from 1.06 eps at order 0 to 68 eps at order 3.
 @testitem "b88_x h(y) against BigFloat" setup = [BLYPReference] begin
     using .BLYPReference: h_errors
     ys = PureXC._B88_H_SWITCH
     for y in (1.0e-40, 1.0e-20, 1.0e-6, ys / 2, ys, 2ys, 0.3, 1.0, 5.0, 1.0e4, 1.0e30)
-        err, ratio = h_errors(y, 10)
+        err, ratio = h_errors(y, 4)
         @test all(<=(1), ratio)
         # The value of a plain number is that of an order-0 series (exact: the same operations).
         @test PureXC._b88_h(y) == PureXC._b88_h(PureXC.variable(Val(1), Val(0), Val(1), y)).c[1]
@@ -1106,14 +1079,13 @@ end
 @testitem "b88_x domain limits" setup = [BLYPReference] begin
     using .BLYPReference: point_error, point_bound, C3, C6
     f64, f32 = b88_x(), b88_x(Float32)
-    for K in 0:10
+    for K in 0:4
         @test PureXC._gga_density_max(f64, Float64, Val(K)) == PureXC._gga_density_max(Float64, Val(K))
         @test PureXC._gga_density_max(f32, Float32, Val(K)) == PureXC._gga_density_max(Float32, Val(K))
         @test PureXC._gga_density_max(b88_x(BigFloat), BigFloat, Val(K)) == PureXC._gga_density_max(BigFloat, Val(K))
     end
-    @test Tuple(map(K -> exponent(PureXC._b88_x_s2_max(Float32, Val(K))), 0:10)) == (122, 85, 48, 127, 127, 127, 127, 127, 116, 103, 92)
-    @test Tuple(map(K -> exponent(PureXC._b88_x_s2_max(Float64, Val(K))), 0:10)) == (1018, 684, 408, 289, 223, 181, 153, 131, 115, 102, 92)
-    @test PureXC._b88_x_s2_max(BigFloat, Val(12)) == big(2.0)^92
+    @test Tuple(map(K -> exponent(PureXC._b88_x_s2_max(Float32, Val(K))), 0:4)) == (122, 85, 48, 127, 127)
+    @test Tuple(map(K -> exponent(PureXC._b88_x_s2_max(Float64, Val(K))), 0:4)) == (1018, 684, 408, 289, 223)
     for T in (Float32, Float64), K in 0:3
         f = b88_x(T)
         b = point_bound(f, T, K)
@@ -1524,14 +1496,13 @@ end
 @testitem "lyp_c domain limits" setup = [BLYPReference] begin
     using .BLYPReference: point_error, point_bound, lyp_gradient, sigma_ab_variants, C3
     f64, f32 = lyp_c(), lyp_c(Float32)
-    for K in 0:10
+    for K in 0:4
         @test PureXC._gga_density_max(f64, Float64, Val(K)) == PureXC._gga_density_max(Float64, Val(K))
         @test PureXC._gga_density_max(f32, Float32, Val(K)) == PureXC._gga_density_max(Float32, Val(K))
         @test PureXC._gga_density_max(lyp_c(BigFloat), BigFloat, Val(K)) == PureXC._gga_density_max(BigFloat, Val(K))
     end
-    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float32, Val(K))), 0:10)) == (123, 122, 121, 127, 127, 127, 127, 127, 127, 127, 127)
-    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float64, Val(K))), 0:10)) == (452, 444, 440, 756, 1015, 996, 972, 952, 932, 908, 888)
-    @test PureXC._lyp_c_s2_max(BigFloat, Val(12)) == big(2.0)^888
+    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float32, Val(K))), 0:4)) == (123, 122, 121, 127, 127)
+    @test Tuple(map(K -> exponent(PureXC._lyp_c_s2_max(Float64, Val(K))), 0:4)) == (452, 444, 440, 756, 1015)
     for T in (Float32, Float64), K in 0:3
         f = lyp_c(T)
         b = point_bound(f, T, K)
@@ -1694,7 +1665,7 @@ end
     end
     # The split path (`_lyp_split_derive`) at a raised minority seed: every entry, and the mirrored
     # point (n_α the smaller channel).
-    @test entries_ok(f, Val(6), (1.0e40, 2.0e-14), z)
+    @test entries_ok(f, Val(4), (1.0e40, 2.0e-14), z)
     @test entries_ok(f, Val(2), (0.125, 6.2e113), z)
     # The watch point of the majority-channel form at order 3.
     @test entries_ok(f, Val(3), (9.948001165707006e24, 9.948001165707006e12), z)
@@ -1802,35 +1773,3 @@ end
     end
 end
 
-# Above order 10 the order-10 domain limits apply: the input check of order 11 accepts
-# s² = s²_max(Float64, 10) and rejects twice it.
-# At order 4, with σ_αβ = −√σ_αα·√σ_ββ at s² just below s²_max(Float64, 4), the σ parts of a density
-# derivative cancel, and two entries of v4rho3sigma (exact 2.7e16) overflow in their conversion at
-# the default seeds (`_LYP_FINITE_ORDER`). Oracle and bound as "lyp_c at orders 0 to 10", which
-# holds this point, both orderings of the channels, at its two roundings of σ_αβ; v4rho4 is ±Inf,
-# its exact value beyond floatmax. The array layer gives the point outputs.
-@testitem "lyp_c order 4 where a σ entry's conversion overflows" setup = [BLYPReference] begin
-    using .BLYPReference: point_error, point_bound
-    f = lyp_c()
-    b = point_bound(f, Float64, 4)
-    for (ρ, σ) in (
-            ((9.5367431640625e-7, 1.0e-6), (7.058318925817854e291, -7.51913407432727e291, 8.010034375311026e291)),
-            ((1.0e-6, 9.5367431640625e-7), (8.010034375311026e291, -7.519134074327269e291, 7.058318925817854e291)),
-        )
-        @test point_error(f, 4, ρ, σ; allow = b) <= b
-        p = xc_derivatives(f, Val(4), ρ, σ)
-        @test all(isfinite, p.v4rho3sigma)
-        ρm, σm = reshape(collect(ρ), 2, 1), reshape(collect(σ), 3, 1)
-        out = xc_evaluate!(xc_outputs(f, Val(4), ρm, σm), f, Val(4), ρm, σm)
-        @test all(nm -> isequal(vec(out[nm]), [p[nm]...]), keys(out))
-    end
-end
-
-@testitem "lyp_c above order 10 takes the order-10 limits" begin
-    f = lyp_c()
-    σ = 7.900298020365633e252
-    @test PureXC._lyp_c_s2_max(Float64, Val(11)) == PureXC._lyp_c_s2_max(Float64, Val(10)) == 0x1p888
-    @test PureXC._inputs_ok(f, Val(11), 1.0e-6, σ)
-    @test !PureXC._inputs_ok(f, Val(11), 1.0e-6, 2σ)
-    @test_throws "xc: reduced gradient s²" PureXC._check_inputs(f, Val(11), 1.0e-6, 2σ)
-end

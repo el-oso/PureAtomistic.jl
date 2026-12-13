@@ -585,7 +585,7 @@ name = "pw92-smaller-channel-seed"
 file = "src/lda/zeta_lda.jl"
 find = 'return a >= b ? (s, small) : (small, s)'
 replace = 'return (s, s)'
-expect = "(LDA|VWN) functionals at orders (0 to 3|4 to 10)"
+expect = "(LDA|VWN) functionals at (orders 0 to 3|order 4)"
 
 [[mutation]]
 name = "pbe-c-zeta-variable"
