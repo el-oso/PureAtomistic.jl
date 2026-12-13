@@ -9,7 +9,7 @@
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c, b3lyp(), which is compared with Libxc's single
 # hyb_gga_xc_b3lyp evaluated with the GGA inputs, lda_c_pz, p86_c, mpw91_x, and b2plyp(),
-# dsd_pbep86(), mpw2plyp() and tpss(), which are compared with the sum of Libxc's components weighted
+# dsd_pbep86(), mpw2plyp(), tpss() and scan(), which are compared with the sum of Libxc's components weighted
 # by PureXC's Float64 weights, `references`, and the meta-GGAs tpss_x and tpss_c) and spin case, the
 # grid points (polarized: with
 # `near_polarized_points`) are labeled above or below the thresholds (`is_above`). Every gated item
@@ -251,7 +251,10 @@ const FLOOR = 1.0e-6
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 2, per functional and spin case:
 # (c, the measured maximum over the above points and the orders 0 to 2). pbe() above order 1, and
 # the TPSS rows above order 0, evaluate their terms in Float64 and round once, so their maxima are
-# at most 0.50.
+# at most 0.50. scan_x is limited by the condition of its entries: its worst entries, vtau of
+# the restricted row at (1.5848932e-10, 1.1211765e-30, 1.3327177e-16) (BigFloat condition in the
+# inputs 5.2e5) and vsigma_αα, vsigma_ββ of the polarized row at ((31.70, 126.79), (9.69e5, 6.15e6,
+# 3.91e7), (5269.3, 53111)) (condition 3.6e4), are at order 1.
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 2.452), ("lda_x", :polarized) => (39, 3.409),
     ("lda_c_pw", :restricted) => (79, 2.93), ("lda_c_pw", :polarized) => (320, 10.38),
@@ -273,7 +276,9 @@ const C_32 = Dict(
     ("tpss_x", :restricted) => (5, 0.4992), ("tpss_x", :polarized) => (5, 0.4992),
     ("tpss_c", :restricted) => (5, 0.4993), ("tpss_c", :polarized) => (5, 0.4998),
     ("tpss", :restricted) => (5, 0.4986), ("tpss", :polarized) => (5, 0.4996),
-    ("scan_x", :restricted) => (1e9, 0.0), ("scan_x", :polarized) => (1e9, 0.0), ("scan_c", :restricted) => (1e9, 0.0), ("scan_c", :polarized) => (1e9, 0.0), ("scan", :restricted) => (1e9, 0.0), ("scan", :polarized) => (1e9, 0.0),
+    ("scan_x", :restricted) => (7.7e5, 7.734e4), ("scan_x", :polarized) => (8.3e4, 8346),
+    ("scan_c", :restricted) => (5, 0.497), ("scan_c", :polarized) => (5, 0.499),
+    ("scan", :restricted) => (5, 0.498), ("scan", :polarized) => (5, 0.4997),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -305,7 +310,9 @@ const TIE_COUNT = Dict(
     ("tpss_x", :restricted) => 0, ("tpss_x", :polarized) => 0,
     ("tpss_c", :restricted) => 0, ("tpss_c", :polarized) => 21168,
     ("tpss", :restricted) => 0, ("tpss", :polarized) => 21168,
-    ("scan_x", :restricted) => 0, ("scan_x", :polarized) => 0, ("scan_c", :restricted) => 0, ("scan_c", :polarized) => 0, ("scan", :restricted) => 0, ("scan", :polarized) => 0,
+    ("scan_x", :restricted) => 0, ("scan_x", :polarized) => 0,
+    ("scan_c", :restricted) => 0, ("scan_c", :polarized) => 0,
+    ("scan", :restricted) => 0, ("scan", :polarized) => 0,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -326,6 +333,8 @@ const TIE_COUNT = Dict(
 # mpw2plyp; PureXC is within 3.2e-13 of `spec_big` there.
 # tpss_x 4420, tpss_c 14175 and tpss 32207, polarized; none restricted. The counts are those of the
 # GitHub Actions runner (x86_64 Linux); other CPUs measure other counts.
+# scan_x 2990, scan_c 11356 and scan 17898, polarized; none restricted (the points of `SWITCH` are not
+# among them), measured on an x86_64 Linux host.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -348,7 +357,9 @@ const KNOWN = Dict(
     ("tpss_x", :restricted) => (0, 0.0), ("tpss_x", :polarized) => (4420, 3.31e5),
     ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14175, 4.151e11),
     ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32207, 2.617e9),
-    ("scan_x", :restricted) => (0, 0.0), ("scan_x", :polarized) => (0, 0.0), ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (0, 0.0), ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (0, 0.0),
+    ("scan_x", :restricted) => (0, 0.0), ("scan_x", :polarized) => (2990, 2.556e6),
+    ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (11356, 3.244e12),
+    ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (17898, 1.227e24),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
@@ -362,7 +373,9 @@ const RULE8 = Dict(
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
 # entry has none.
 const SWITCH = Dict{Tuple{String, Symbol}, Tuple{Int, Float64}}(
-    )
+    ("scan_c", :restricted) => (5371, 1.0), ("scan_c", :polarized) => (24426, 1.001),
+    ("scan", :polarized) => (24426, 2.62e61),
+)
 
 # Entries compared with `spec_big` instead of Libxc, per functional and spin case: a list of routed
 # populations, each (field, the candidate components in Libxc's layout, the count over the above
