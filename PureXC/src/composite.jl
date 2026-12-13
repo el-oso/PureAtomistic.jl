@@ -158,6 +158,14 @@ function mpw2plyp(::Type{T} = Float64; ax::Real = 0.55, c::Real = 0.25) where {T
     return XC(((1 - axs, mpw91_x(T)), (1 - cs, lyp_c(T))); exx = axs, pt2 = (cs, cs))
 end
 
+"""
+    tpss(T = Float64)
+
+TPSS exchange plus TPSS correlation, Libxc's `mgga_x_tpss` + `mgga_c_tpss`, in the number type `T`:
+a meta-GGA, evaluated at (ρ, σ, τ).
+"""
+tpss(::Type{T} = Float64) where {T} = XC(((1, tpss_x(T)), (1, tpss_c(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = false
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
@@ -220,6 +228,17 @@ end
 # Float32 σ_tot = σαα + 2σαβ + σββ is exact; at 2010 polarized entries the condition in σαα, σαβ
 # and σββ as given is at least 1/eps(Float32), where σ_tot nearly cancels.
 _float32_max_order(::Type{<:XC}) = 0
+
+# An XC stores its outputs round robin (`_store_all_dense!`) when a term needs it there
+# (`_round_robin_in_xc`): TPSS exchange, whose polarized zeros keep an XC's Float64 point loop at
+# orders 1 and 2 scalar when stored field by field. A GGA exchange does not: pbe, b3lyp, b2plyp,
+# dsd_pbep86 and mpw2plyp vectorize field by field, and round robin doubles the fdiv and sqrt of
+# their polarized order-2 loops (`test/codeshape_tests.jl`).
+_round_robin_stores(xc::XC) = any(t -> _round_robin_in_xc(t[2]), xc.terms)
+_round_robin_in_xc(f) = false
+_round_robin_in_xc(::TPSSExchange) = true
+_round_robin_in_xc(xc::XC) = _round_robin_stores(xc)
+
 # An XC of lda_x, b88_x, lda_c_vwn_rpa and lyp_c, in this order (`b3lyp`), is evaluated in Float32
 # to order 1. Measured for b3lyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl`
 # (`run b3lyp`) with the per-entry bounds: at orders 0 and 1 every entry is within its bound (at most
@@ -433,6 +452,15 @@ _term_outputs_flagged(ev::E, ::AbstractFunctional{<:Taylor}, ::Val, ::Vararg{Any
     return _terms_raise_tested(_terms_in(xc, R, _evaluation_type(xc, R, k)), k, I)
 end
 @inline _term_raise_tested(xc::XC, k::Val, ::Type{I}) where {I} = _terms_raise_tested(xc.terms, k, I)
+
+# On restricted inputs an XC tests only the functionals that test restricted points as functionals
+# of their own (`_tested_functionals` of each, at the same inputs): `tpss_c` tests none there, and
+# an XC that tested it would carry a raised pass that never runs and does not vectorize.
+@inline _tested_functionals(xc::XC, k::Val, ρ::AbstractVector, x::Vararg{AbstractVector, N}) where {N} =
+    _restricted_tested(_raise_tested(xc, k, promote_type(eltype(ρ), map(eltype, x)...)), k, ρ, x...)
+@inline _restricted_tested(::Tuple{}, ::Val, x::Vararg{AbstractVector, N}) where {N} = ()
+@inline _restricted_tested(fs::Tuple, k::Val, x::Vararg{AbstractVector, N}) where {N} =
+    ((_tested_functionals(fs[1], k, x...) isa Tuple{} ? () : (fs[1],))..., _restricted_tested(Base.tail(fs), k, x...)...)
 @inline _terms_raise_tested(::Tuple{}, ::Val, ::Type) = ()
 @inline _terms_raise_tested(terms::Tuple, k::Val, ::Type{I}) where {I} =
     (_term_raise_tested(terms[1][2], k, I)..., _terms_raise_tested(Base.tail(terms), k, I)...)

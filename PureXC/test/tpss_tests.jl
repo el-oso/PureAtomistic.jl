@@ -654,3 +654,39 @@ end
         end
     end
 end
+
+# tpss() is tpss_x + tpss_c with weights 1: each output entry is the sum of the two terms, each
+# evaluated in the evaluation type S of the XC at that order (Float64 for Float32 above
+# `_float32_max_order`), rounded once to T. Bound (b), per entry: |out − (x + c)| ≤ eps(T)·(|x| + |c|),
+# with x + c formed exactly, which covers the rounding of the sum in S and the rounding to T (each
+# within eps/2 of |x| + |c|); measured against |x| + |c|, not the result, which exchange and
+# correlation of opposite signs can make far smaller. Where both terms are 0 the entry must be 0; where
+# x + c is beyond floatmax(T) the entry is the infinity of its sign. floatmin(T) is subtracted from
+# each difference: an entry far below it (5e-50 against Float32) rounds to 0 or a subnormal.
+@testitem "tpss equals the sum of its terms" setup = [TPSSCReference] begin
+    @test family(tpss()) === :mgga
+    @test tpss() === XC(((1, tpss_x()), (1, tpss_c())))
+    @test tpss(Float32) isa PureXC.XC{Float32}
+    flat(v) = v isa Tuple ? v : (v,)
+    for T in (Float64, Float32), K in 0:3, x in TPSSCReference.points()
+        f = tpss(T)
+        S = PureXC._evaluation_type(f, T, Val(K))
+        xt = map(a -> a isa Tuple ? T.(a) : T(a), x)
+        xs = map(a -> a isa Tuple ? S.(a) : S(a), xt)
+        PureXC._inputs_ok(f, Val(K), xt...) || continue
+        out = xc_derivatives(f, Val(K), xt...)
+        rx = xc_derivatives(PureXC._functional_in(tpss_x(T), T, S), Val(K), xs...)
+        rc = xc_derivatives(PureXC._functional_in(tpss_c(T), T, S), Val(K), xs...)
+        @test keys(out) == keys(rx) == keys(rc)
+        ok = true
+        for n in keys(out), (g, a, b) in zip(flat(out[n]), flat(rx[n]), flat(rc[n]))
+            want, scale = big(a) + big(b), abs(big(a)) + abs(big(b))
+            # A sum beyond floatmax(T) rounds to the infinity of its sign.
+            over = abs(want) > floatmax(T)
+            good = over ? isinf(g) && sign(g) == sign(want) : max(abs(big(g) - want) - floatmin(T), 0) <= eps(T) * scale
+            good || println("tpss{", T, "} K = ", K, " ", n, " at ", xt, ": ", g, " against ", Float64(want))
+            ok &= good
+        end
+        @test ok
+    end
+end

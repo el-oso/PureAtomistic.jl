@@ -155,8 +155,8 @@ the spin on dimension 1. Each output field is a matrix with one row per componen
 (see `xc_derivatives`; one row for a scalar field) and the point axis of the inputs as its
 columns. Mismatched axes throw a `DimensionMismatch` before any output is written. The input
 points are checked as they are evaluated: an invalid input throws the `ArgumentError` of
-`xc_derivatives` for the first invalid point, and the contents of the output arrays are then
-unspecified (some or all points may have been written).
+`xc_derivatives` for the first invalid point, and
+the contents of the output arrays are then unspecified (some or all points may have been written).
 
 Every view, at any level between an input or output and its root, must lie in bounds of its
 parent: a view whose indices fail `checkbounds(Bool, parent, indices...)` (one made by
@@ -876,12 +876,17 @@ end
 end
 
 # The stores of `_store_all_dense!` for the loop functional fe. For `PBEExchange`, `B88Exchange`,
-# `MPW91Exchange` and `TPSSExchange` they go round robin over the fields (component t of every
-# field before component t + 1 of any): their polarized outputs from order 2 hold runs of constant
-# zeros (the derivatives that mix the two channels of an exchange summed over them), which stored
-# field by field LLVM merges into a memset that keeps the point loop from vectorizing.
-@inline _store_all_dense!(fe, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)
-@inline _store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)
+# `MPW91Exchange` and `TPSSExchange`, and an XC with a term that needs it (`_round_robin_stores`),
+# they go round robin over the fields (component t of every field before component t + 1 of any): their
+# polarized outputs hold runs of constant zeros (the derivatives that mix the two channels of an
+# exchange summed over them), which stored field by field LLVM merges into a memset that keeps the
+# point loop from vectorizing.
+@inline _store_all_dense!(fe, p::Tuple, r::NamedTuple, j) = _store_all_dense!(Val(_round_robin_stores(fe)), p, r, j)
+@inline _store_all_dense!(::Val{false}, p::Tuple, r::NamedTuple, j) = _store_all_dense!(p, r, j)
+@inline _store_all_dense!(::Val{true}, p::Tuple, r::NamedTuple, j) = _store_round_robin_dense!(p, r, j)
+
+_round_robin_stores(f) = false
+_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true
 
 @generated function _store_round_robin_dense!(p::Tuple, r::NamedTuple{names, V}, j) where {names, V}
     nc(T) = T <: Tuple ? fieldcount(T) : 0
