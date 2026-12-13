@@ -14,8 +14,8 @@
 # the point, output and index, its error and bound in eps(Float32), each term's bound and the raw
 # condition.
 #
-# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`), or of a
-# functional, scanned as the XC of that one term with weight 1 (`tpss_x`, `tpss_c`); a meta-GGA
+# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`, `scan`), or of a
+# functional, scanned as the XC of that one term with weight 1 (`tpss_x`, `tpss_c`, `scan_x`, `scan_c`); a meta-GGA
 # XC takes the τ of `taus` at each point. `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
@@ -137,7 +137,7 @@ end
 
 const ZETA_TERMS = Union{
     PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation,
-    PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation,
+    PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation, PureXC.SCANCorrelation,
 }
 
 # Whether the rule on the total density (rule 1), or a rule on u± of a term with a ζ factor,
@@ -162,7 +162,7 @@ function sigma_straddles(xc, p)
     p[1] isa Tuple || return false
     σ = p[2]
     for (_, f) in xc.terms
-        f isa Union{PureXC.PBECorrelation, PureXC.TPSSCorrelation} || continue
+        f isa Union{PureXC.PBECorrelation, PureXC.TPSSCorrelation, PureXC.SCANCorrelation} || continue
         fl = f.thresholds.sigma_floor
         a, b = max(σ[1], fl), max(σ[3], fl)
         (E.float_sigma_total(a, σ[2], b) < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl)) && return true
