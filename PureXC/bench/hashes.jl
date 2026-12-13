@@ -80,17 +80,24 @@ function mask_addresses!(lines)
         for i in idx
             lines[i] = replace(lines[i], r"#\d+" => "#A"; count = 1)
         end
+        # An offset added to the address next is an `orr` where the address's low bits are clear
+        # and an `add` otherwise, so it depends on the address: written as the `add`.
+        j = last(idx) + 1
+        m = j in eachindex(lines) ? match(Regex("^orr (x\\d+), x$reg, #0x([0-9a-f]+)\$"), lines[j]) : nothing
+        isnothing(m) || (lines[j] = "add $(m[1]), x$reg, #$(parse(UInt64, m[2]; base = 16))")
         return
     end
     for i in eachindex(lines)
-        m = match(r"^mov (x\d+), #(\d+)$", lines[i])
+        # A `mov` into the w or x view of a register starts its chain: `mov w8, #4` then `movk x8, …`
+        # forms one value, and ends any chain already open in x8.
+        m = match(r"^mov [wx](\d+), #(\d+)$", lines[i])
         if !isnothing(m)
             haskey(chains, m[1]) && finish(m[1])
             v = tryparse(UInt64, m[2])
             isnothing(v) || (chains[m[1]] = ([i], v))
             continue
         end
-        m = match(r"^movk (x\d+), #(\d+)(?:, lsl #(\d+))?$", lines[i])
+        m = match(r"^movk x(\d+), #(\d+)(?:, lsl #(\d+))?$", lines[i])
         (isnothing(m) || !haskey(chains, m[1])) && continue
         idx, value = chains[m[1]]
         shift = isnothing(m[3]) ? 0 : parse(Int, m[3])

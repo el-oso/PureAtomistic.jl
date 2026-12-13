@@ -42,6 +42,7 @@ b88_x
 mpw91_x
 lyp_c
 p86_c
+tpss_c
 b3lyp
 b2plyp
 dsd_pbep86
@@ -75,6 +76,7 @@ PureXC.B88Exchange
 PureXC.LYPCorrelation
 PureXC.P86Correlation
 PureXC.MPW91Exchange
+PureXC.TPSSCorrelation
 ```
 
 ## Thresholds

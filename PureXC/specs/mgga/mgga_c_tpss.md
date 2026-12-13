@@ -158,6 +158,59 @@ following forms are algebraically identical to (E2)–(E6) and are required:
    still cancel where σ_αβ is near 4(n_ατ_β + n_βτ_α), which needs both channels at the cap
    with parallel gradients and n_ατ_β = n_βτ_α; that cancellation is not removed by this form
    and is not measured here.
+7. The bracket ε_c^PBE − ε_m of the larger channel m (n_m ≥ n_o, the other channel o) near
+   full polarization as a sum of differences. Reason: as u = 2n_o/n → 0 (n = n_m + n_o, the
+   channels after rule 2), ε_c^PBE(n_α, n_β, σ_tot) → ε_m, and the plain difference subtracts two
+   numbers of the size of ε_c that agree to a factor of order u^{2/3}; where the bracket is
+   negative (the branch of form 3 that keeps it) its value and its derivatives in n_m and σ_mm
+   carry the rounding of the operands divided by that factor. With l = log(n_m/n) =
+   log1p(−u/2), ζ = 1 − u for the larger channel, r_s,m = r_s(n_m), φ_m = φ(1) = 2^{−1/3}
+   (rule 8) and G_i the PW92 function (E1) of `lda/lda_c_pw.md` with set i, all exact
+   identities of (E6):
+
+       r_s − r_s,m = r_s,m · expm1(l/3)
+       ε_PW(r_s, ζ) − ε_m,PW = [G₁(r_s) − G₁(r_s,m)] + (G₀ − G₁)(r_s)·[(1 − f) + f·(1 − ζ⁴)]
+                               + α_c(r_s)·f·(1 − ζ⁴)/f″(0)
+       1 − f = [−2^{4/3}·expm1(4l/3) − u^{4/3}]/(2^{4/3} − 2),   1 − ζ⁴ = u·(2 − u)·(1 + ζ²)
+       G(x) − G(y) = −2A[α₁(x − y)·L(x) + (1 + α₁y)·(L(x) − L(y))],   L = log1p(1/(2AQ))
+       L(x) − L(y) = log1p( −(Q(x) − Q(y)) / (2A·Q(x)·Q(y)) / (1 + 1/(2A·Q(y))) )
+       Q(x) − Q(y) = (√x − √y)·[β₁ + β₂(√x + √y) + β₃(x + √(xy) + y) + β₄(√x + √y)(x + y)]
+       φ − φ_m = [2^{2/3}·expm1(2l/3) + u^{2/3}]/2,   φ³ − φ_m³ = (φ − φ_m)(φ² + φφ_m + φ_m²)
+       z − z_m = [−(ε − ε_m)φ_m³ + ε_m(φ³ − φ_m³)]/(γφ³φ_m³),   z = −ε/(γφ³)
+       E − E_m = e^{z_m}·expm1(z − z_m),   A − A_m = −(β/γ)(E − E_m)/(E·E_m),   E = expm1(z)
+       t² − t_m² = (σ_tot − σ_mm)·c n^{−7/3}/φ² + t_m²·expm1( (7/3)l − 2·log1p((φ − φ_m)/φ_m) )
+       y − y_m = (A − A_m)t² + A_m(t² − t_m²),   y = A t²,   R(y) = (1 + y)/(1 + y + y²)
+       R(y) − R(y_m) = −(y − y_m)(y + y_m + y y_m)/[(1 + y + y²)(1 + y_m + y_m²)]
+       X − X_m = (β/γ)[(t² − t_m²)R(y) + t_m²(R(y) − R(y_m))],   X = (β/γ)t²R(y)
+       H − H_m = γ[(φ³ − φ_m³)·log1p(X) + φ_m³·log1p((X − X_m)/(1 + X_m))]
+       ε_c^PBE − ε_m = (ε_PW(r_s, ζ) − ε_m,PW) + (H − H_m)
+
+   The form of t² − t_m² is linear in the σ components; one through log(σ_tot/σ_mm) has σ
+   derivatives that grow as 1/σ_mm and at the σ floor lose every digit (v4sigma4_αααα at
+   (n_α, n_β) = (3.9810697e-5, 1.9905359e-11), σ = 0, τ = (1.05777076e-7, 3.3317718e-18): 1.66e51
+   against the exact 7.0e34). Where the form is not selected its value is discarded; it needs no
+   guard there, since σ_mm + (σ_tot − σ_mm) is at least σ_thr² up to rounding, so t² is not
+   negative beyond rounding and every intermediate is finite.
+   With σ_tot − σ_mm = 2σ_αβ + σ_oo after rules 3–5, or σ_thr² − σ_mm where rule 6 raises σ_tot
+   (the σ_tot of the plain form, so that the two forms stay one function at the σ floor), and
+   u^{2/3}, u^{4/3} replaced by ε_ζ^{2/3},
+   ε_ζ^{4/3} where u < ε_ζ (rule 7, as in ε_c^PBE itself). The form is used for the larger
+   channel's bracket where 2·min(n_α, n_β) < (n_α + n_β)/64 with the caller's densities (before
+   rule 2); the smaller channel's bracket, and the larger one's elsewhere, are the plain
+   difference. The two forms are one function, so the switch may be decided on any inputs; with
+   the caller's densities it needs no threshold of the functional. For 1/64 ≤ u the plain
+   difference cancels by a factor of at most about u^{−2/3} ≈ 16; the per-entry items
+   (`tpss_c_rules_tests.jl`) hold every entry within its bound at orders 0 to 10, Float64 and
+   Float32, at u ∈ {0.012, 0.0175, 0.03, 0.05} (n = 0.1) and {0.0175, 0.05} (n = 10) in either
+   channel. Measured (512-bit BigFloat, n_α = 0.1, σ_αα = 1e-3,
+   σ_ββ = σ_αα(n_β/n_α)^{8/3}, σ_αβ = ½√(σ_αα σ_ββ), n_β ∈ {1e-13, 1e-7, 1e-4, 3e-3, 1e-2, 0.1},
+   and (n_α, n_β) = (20, 1e-15) with σ_αα = 0.1 n_α^{8/3}, σ_ββ at the floor, where rule 7
+   replaces u^{2/3} and u^{4/3}): the two forms agree to 1e-60 relative in BigFloat, inside and
+   outside the switch; in Float64 the form above is within 8 eps of the exact value at every
+   point, while the plain difference has relative error 2.4e-7 at n_β = 1e-13, 2.1e-10 at 1e-7
+   and 1.2e-13 at 1e-4. At ((0.1, 1e-7), σ = (1e-3, 5e-12, 1e-19), τ = (2.5e-3, 2.5e-13)), the
+   Float32 inputs of the per-entry sweep, the worst order-5 entry (v5rho3sigma2, ρ_αρ_β²σ_αασ_αβ)
+   has relative error 1.17e-7 with the plain difference and 9.4e-13 with this form.
 
 ## 5. Constants
 
@@ -225,10 +278,13 @@ this order:
    for that functional's n_thr = 1e-12 and does not carry over.) The derivatives with respect
    to the raised channel jump across this switch. Measured (256-bit BigFloat, this rule set,
    at (n_α, 0), σ_αα = 0.1 n_α^{8/3}, σ_αβ = σ_ββ = 0, τ_α = 2τ^W_α, τ_β = 0): vrho_β =
-   72.07836507815433 at n_α = 9.0, 72.1160867023012 at 9.007, −0.5192231790662937 at 9.008,
-   −0.5197496475319241 at 9.1, −0.5610243721783907 at 20, −0.6479631265909008 at 100,
-   −0.7770181685145018 at 1000. Without the replacement vrho_β would be about 197.6 at 9.1
-   and 993.8 at 100. Libxc switches elsewhere (section 7, Libxc behavior).
+   72.07836507815433 at n_α = 9.0, 72.1160867023012 at 9.007, −0.3205221244415634 at 9.008,
+   −0.32087540666437786 at 9.1, −0.34864441279806657 at 20, −0.40754203864300215 at 100,
+   −0.49576815580435124 at 1000. Without the replacement vrho_β would be about 72.6 at 9.1
+   and 365.3 at 100. Libxc switches elsewhere (section 7, Libxc behavior). Past the switch both
+   brackets of form 3 are zero, so C does not enter; the derivatives by automatic
+   differentiation equal a central difference of the BigFloat energy (at n_α = 20, n_β = 2e-15,
+   σ_ββ = 1e-30, τ_β = 1e-15, the rest as above: −0.41128481751647256 both).
 8. ε_σ is evaluated at ζ = 1 exactly: φ = 2^{−1/3}, f = 1, no ε_ζ replacement. **Differs
    from Libxc** at every point, not only near z = 1: on the restricted grid of section 9 by
    up to 6.5e-11 (zk), 4.2e-11 (vrho), 7.3e-11 (vsigma) and 1.7e-7 (vtau) relative (below);
@@ -330,17 +386,17 @@ checked**; the implementer measures it and sets `_float32_max_order`.
   | n_α | Libxc vrho_β | formula vrho_β | Libxc vtau_α, vtau_β | formula vtau_α = vtau_β |
   |---|---|---|---|---|
   | 9.0 | 62.94259739982172 | 72.07836507815433 | −0.2209683, −0.4337471 | −0.22096825393572078 |
-  | 9.1 | 63.17832256348958 | −0.5197496475319241 | −0.2195794, −0.4390321 | −0.2195793570588096 |
-  | 20 | −0.7724226650918848 | −0.5610243721783907 | −0.1397803, 0.0 | −0.13978032796904974 |
-  | 100 | −0.9088672287924149 | −0.6479631265909008 | −0.0547772, 0.0 | −0.0547772249258433 |
-  | 1000 | −1.1163590192728843 | −0.7770181685145018 | −0.0139017, 0.0 | −0.013901711277389579 |
+  | 9.1 | 63.17832256348958 | −0.32087540666437786 | −0.2195794, −0.4390321 | −0.2195793570588096 |
+  | 20 | −0.7724226650918848 | −0.34864441279806657 | −0.1397803, 0.0 | −0.13978032796904974 |
+  | 100 | −0.9088672287924149 | −0.40754203864300215 | −0.0547772, 0.0 | −0.0547772249258433 |
+  | 1000 | −1.1163590192728843 | −0.49576815580435124 | −0.0139017, 0.0 | −0.013901711277389579 |
 
   e depends on τ_α, τ_β only through τ, so vtau_α = vtau_β exactly; Libxc reports
   vtau_β = 0 exactly from n_α = 16 on (bisected: nonzero at 16.0, zero at
   16.000000000000004; 16 is where n_α + 1e-15 rounds to n_α in Float64, so the switch is
   consistent with a ζ that rounds to 1; Libxc's code there was not read). Libxc's vsigma_ββ
-  differs from the formula's there too (1.86343e-3 against 1.79011e-3 at n_α = 20; the
-  formula's vsigma_ββ is not equal to vsigma_αα, since σ_ββ enters ξ² with weight n_α²). The
+  differs from the formula's there too (1.86343e-3 against 1.7899667157629967e-3 at n_α = 20,
+  equal to the formula's vsigma_αα: with both brackets of form 3 zero, C and ξ² do not enter). The
   α entries agree to ≤ 1e-15. Tested and ruled out as explanations (256-bit BigFloat): the
   ε_ζ replacement of 1 ± ζ in C (rule 7) and Libxc's undamped C (next bullet) each change
   the formula's derivatives at these points by less than 1e-12 relative; keeping the
@@ -350,8 +406,8 @@ checked**; the implementer measures it and sets `_float32_max_order`.
   +1.6e-14 to +8.3e-14 at n_α ∈ [0.1, 1000] (above, BigFloat), at least 2000 ulps of
   ε_c^PBE, so the zero branch of form 3 is taken without ambiguity in Float64. With
   Libxc's ε_ζ in ε_α the same difference is +4.1e-17 at n_α = 20, +7.9e-17 at 100 and
-  +1.0e-16 at 1000, a few ulps; the other branch would change vrho_β from −0.561 to −1.418
-  and vsigma_ββ from 1.79e-3 to −126.5 at n_α = 20.
+  +1.0e-16 at 1000, a few ulps; the other branch would change vrho_β from −0.349 to −1.418
+  and vsigma_ββ from 1.79e-3 to −126.5 at n_α = 20 (−1.418 and −126.5 not rechecked).
 - Libxc additionally sets C = c₀ + c₁ + c₂ + c₃ (undamped) when 1 − |ζ| ≤ 1e-12 (read in its
   source). Its effect was **not** seen in outputs: at the points above (including the
   n_α ≥ 9 table), the equations with and without that replacement agree with each other to
