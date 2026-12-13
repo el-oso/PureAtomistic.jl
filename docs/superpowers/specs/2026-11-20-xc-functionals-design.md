@@ -192,8 +192,8 @@ Two kinds, kept apart:
   thresholds: total density below the density threshold gives zero energy and zero
   derivatives; otherwise each spin channel is raised to the density threshold; σ is raised to
   the square of the reported σ threshold; a factor (1 ± ζ)^p with 1 ± ζ ≤ ε_ζ becomes ε_ζ^p;
-  derivatives at a raised value are those at the floor; for meta-GGAs τ is raised to the von
-  Weizsäcker bound. Each spec's "PureXC rule" section gives the exact rule for its functional.
+  derivatives at a raised value are those at the floor; for meta-GGAs τ is raised to the τ
+  threshold and σ is then lowered to the von Weizsäcker bound 8nτ. Each spec's "PureXC rule" section gives the exact rule for its functional.
   Thresholds are parameters of the functional, typed in its number type, with defaults taken
   from Libxc's public API values (density 1e-15 for PBE exchange and 1e-12 for PBE
   correlation; σ 1e-20 and 1e-16; ζ 2.2e-16 = eps(Float64), measured) and scaled for Float32.
