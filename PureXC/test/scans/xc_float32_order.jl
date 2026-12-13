@@ -53,6 +53,7 @@
 # an infinity of the wrong sign), within `float32_bound` of the XC in its pure Float32 form
 # (`in_float32 = true`, every term in its pure Float32 form) at every order; and every such
 # entry's bound below 1 relative, fewer than 1/eps(Float32) eps(Float32).
+# A NaN bound, of the XC or of one of its terms, stops the scan (`nan_check`).
 
 using PureXC, Printf
 
@@ -185,6 +186,13 @@ mutable struct Tally
 end
 Tally() = Tally(0, 0, 0.0, nothing, 0.0, nothing, 0, 0, 0.0, nothing, 0, 0)
 
+# Throws where the bound of the XC or of a term is NaN at an entry: a bound the scan cannot judge.
+function nan_check(xc, ::Val{K}, x, bound, terms) where {K}
+    nan(N) = any(isnan, Iterators.flatten(map(E.flat, values(N))))
+    (nan(bound) || any(nan, terms)) && error("xc_float32_order: a NaN bound at K = $K, $x")
+    return nothing
+end
+
 # For the entries of `xc` at order K and point x: the largest error over bound and its entry, the
 # largest bound in eps(Float32) and its entry, and the number of entries whose bound is at least
 # 1/eps(Float32), over the entries whose exact value is within the normal range of Float32; of
@@ -206,6 +214,7 @@ function worst_entry(xc, ::Val{K}, x) where {K}
         N = E.float32_bound(t[2], Val(K), xt...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2])))
         length(xt) == length(x) ? N : E.in_layout(N, want)
     end
+    nan_check(xc, Val(K), x, bound, terms)
     raw = E.raw_condition_in(xc, Val(K), x...)
     raw_no_bits = 0
     worst, at = 0.0, nothing
@@ -291,6 +300,7 @@ function scan_entries(name, w, nw, K)
         err = E.entrywise((g, v) -> E.entry_error(g, v, Float32) / eps(Float32), got, want)
         bound = E.float32_bound(xc, Val(K), x...; in_float32 = true)
         terms = map(t -> E.float32_bound(t[2], Val(K), x...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2]))), xc.terms)
+        nan_check(xc, Val(K), x, bound, terms)
         raw = E.raw_condition_in(xc, Val(K), x...)
         for out in keys(err), (j, e) in enumerate(E.flat(err[out]))
             floatmin(Float32) <= abs(E.flat(want[out])[j]) <= floatmax(Float32) || continue
