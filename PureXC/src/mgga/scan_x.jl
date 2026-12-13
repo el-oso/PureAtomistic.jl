@@ -286,8 +286,8 @@ _float32_max_order(::Type{<:SCANExchange}) = 1
 # the smaller of the restricted and polarized values. Float64: at order 0 and 1 (b₁p + t₃)² overflows
 # above 2^512; from order 2 the high entries lose their bound first. Float32: at order 0 the square
 # overflows above 2^64, at order 1 vtau loses its bound above 2^48, and from order 2 the evaluation
-# is in Float64 (`_float32_max_order`). No limit on α was found for α up to 1e30. Orders above 4 are
-# not measured and take the limit of order 4.
+# is in Float64 (`_float32_max_order`). No limit on α was found for α up to 1e30. Tests prove orders 0
+# to 4 only; an order above 4 takes the limit of order 4.
 const _SCAN_X_S2_EXPONENT_FLOAT64 = (512, 512, 344, 112, 96)
 const _SCAN_X_S2_EXPONENT_FLOAT32 = (64, 48, 124, 100, 76)
 _scan_x_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _SCAN_X_S2_EXPONENT_FLOAT64[min(K, 4) + 1])
