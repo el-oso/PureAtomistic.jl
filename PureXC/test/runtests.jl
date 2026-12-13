@@ -54,16 +54,17 @@ TPSS_X_ALONE(k) = 7 + k - 3
 TPSS_C_ALONE(k) = 14 + k - 3
 const HELD_ALONE = 22
 const SHARDS = [
-    (files = ["array_tests.jl", "blyp_tests.jl", "blyp_sweep_tests.jl"], alone = [MGGA_ALONE(10)]),
-    (files = ["codeshape_tests.jl"], alone = [TPSS_C_ALONE(10)]),
-    (files = ["tpss_c_rules_tests.jl"], alone = [TPSS_X_ALONE(10); TPSS_C_ALONE(9)]),
+    (files = ["array_tests.jl", "blyp_tests.jl", "blyp_sweep_tests.jl"], alone = [TPSS_X_ALONE(9)]),
+    (files = String[], alone = [TPSS_C_ALONE(10)]),
+    (files = ["tpss_c_rules_tests.jl"], alone = [TPSS_X_ALONE(10)]),
     (files = ["pbe_tests.jl", "p86_tests.jl", "double_hybrid_tests.jl", "mpw91_tests.jl"], alone = [HELD_ALONE]),
     (
         files = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl", "hybrid_tests.jl", "driver_tests.jl", "contract_tests.jl", "per_entry_tests.jl"],
-        alone = MGGA_ALONE.(4:9),
+        alone = [MGGA_ALONE.(4:9); TPSS_C_ALONE(8)],
     ),
-    (files = ["mgga_tests.jl", "tpss_tests.jl", "tpss_x_rules_tests.jl"], alone = [TPSS_X_ALONE.(4:7); TPSS_C_ALONE.(4:8)]),
-    (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl"], alone = TPSS_X_ALONE.(8:9)),
+    (files = ["mgga_tests.jl", "tpss_tests.jl", "tpss_x_rules_tests.jl", "codeshape_tests.jl"], alone = [TPSS_X_ALONE.(4:7); TPSS_C_ALONE.(4:7)]),
+    (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl"], alone = [TPSS_X_ALONE(8); MGGA_ALONE(10)]),
+    (files = String[], alone = [TPSS_C_ALONE(9)]),
 ]
 
 const SHARD = parse(Int, get(ENV, "PUREXC_SHARD", "0"))
