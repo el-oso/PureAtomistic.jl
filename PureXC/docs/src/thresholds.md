@@ -30,9 +30,10 @@ lower bound on τ, not squared.
 | `mpw91_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
 | `tpss_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
 | `tpss_c` | 1e-15 | 1.0000000000000027e-20 | 2.220446049250313e-16 |
+| `scan_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
 | `scan_c` | 1e-15 | 1.0000000000000027e-20 | 2.220446049250313e-16 |
 
-For `tpss_x`, `tpss_c` and `scan_c`, τ_thr = 1e-20.
+For `tpss_x`, `tpss_c`, `scan_x` and `scan_c`, τ_thr = 1e-20.
 
 These are Libxc 7.0.0's default values, as its public interface reports them. For `Float32`
 ([`PureXC.default_thresholds`](@ref)), ε_ζ is `eps(Float32)`, and a density threshold or

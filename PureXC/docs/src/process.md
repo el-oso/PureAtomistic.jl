@@ -51,6 +51,7 @@ The instructions for the three roles are `PureXC/specs/prompts/spec_writer.md`,
 | `mpw2plyp` | `PureXC/specs/hyb/hyb_gga_xc_mpw2plyp.md` |
 | `tpss_x` | `PureXC/specs/mgga/mgga_x_tpss.md` |
 | `tpss_c` | `PureXC/specs/mgga/mgga_c_tpss.md` |
+| `scan_x` | `PureXC/specs/mgga/mgga_x_scan.md` |
 | `scan_c` | `PureXC/specs/mgga/mgga_c_scan.md` |
 
 `PureXC/specs/notes/zk-normalization.md` states how the energy per particle zk = e/n is formed
