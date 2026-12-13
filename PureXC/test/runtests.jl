@@ -62,7 +62,7 @@ const SHARDS = [
         files = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl", "hybrid_tests.jl", "driver_tests.jl", "contract_tests.jl", "per_entry_tests.jl"],
         alone = [MGGA_ALONE.(4:9); TPSS_C_ALONE(8)],
     ),
-    (files = ["mgga_tests.jl", "tpss_tests.jl", "tpss_x_rules_tests.jl", "codeshape_tests.jl"], alone = [TPSS_X_ALONE.(4:7); TPSS_C_ALONE.(4:7)]),
+    (files = ["mgga_tests.jl", "tpss_tests.jl", "tpss_x_rules_tests.jl", "codeshape_tests.jl", "scan_switch_tests.jl"], alone = [TPSS_X_ALONE.(4:7); TPSS_C_ALONE.(4:7)]),
     (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl"], alone = [TPSS_X_ALONE(8); MGGA_ALONE(10)]),
     (files = String[], alone = [TPSS_C_ALONE(9)]),
 ]
