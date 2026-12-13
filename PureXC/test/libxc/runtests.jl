@@ -172,6 +172,29 @@ in_zeta_band(f, p) = false
 # from the formula (by up to 1.8e-3); and every entry of a weak channel, whose Libxc error the spec
 # bounds by eps·n/(2n_σ), where that bound exceeds FLOOR/100 (n_σ/n < 1.1e-8).
 sample_routed(f, p, name) = Int[]
+
+# The vtau entries of a TPSS exchange term at the uniform gas: a channel at σ_σσ at or below the
+# σ floor whose α_σ = (τ − τ^W)/τ_unif of its spin-scaled inputs (2n_σ, 4σ_σσ, 2τ_σ), τ_σ raised to
+# τ_thr as the evaluation raises it, lies within TPSS_X_UNIFORM_ZONE of 1. There vtau is proportional to α − 1 with condition about 1/|α − 1| in
+# the inputs, so no Float64 evaluation reaches FLOOR (`tpss_tests.jl`, "tpss_x vtau at the uniform
+# gas"; `test/scans/tpss_x_entry_zeros.jl` measures the error as 0.8·eps(Float64)/|α − 1|, above
+# FLOOR for |α − 1| below 2e-10). The tie and band items leave these entries out of their gate and
+# print their count and largest error. Component indices of the field `name`, polarized only.
+const TPSS_X_UNIFORM_ZONE = 2.5e-10
+uniform_gas_entries(f, p, name) = Int[]
+uniform_gas_entries(f::PureXC.XC, p, name) = sort!(union(Int[], (uniform_gas_entries(t[2], p, name) for t in f.terms)...))
+function uniform_gas_entries(f::PureXC.TPSSExchange, p, name)
+    (name === :vtau && !(p[1] isa Real)) || return Int[]
+    τu(n) = 3 * cbrt(3 * big(π)^2)^2 / 10 * n^(big(5) / 3)
+    out = Int[]
+    for (c, (n, σ, τ)) in enumerate(((p[1][1], p[2][1], p[3][1]), (p[1][2], p[2][3], p[3][2])))
+        n2 = 2 * big(n)
+        (iszero(n2) || big(σ) > big(f.thresholds.sigma_floor)) && continue
+        α = (2 * max(big(τ), big(f.tau_threshold)) - 4 * big(σ) / (8 * n2)) / τu(n2)
+        abs(α - 1) < TPSS_X_UNIFORM_ZONE && push!(out, c)
+    end
+    return out
+end
 # A composite: the entries that any of its terms routes, each term as its own row routes them.
 sample_routed(f::PureXC.XC, p, name) = sort!(union(Int[], (sample_routed(t[2], p, name) for t in f.terms)...))
 function sample_routed(f::PureXC.MPW91Exchange, p, name)
@@ -239,6 +262,14 @@ const RICHARDSON_TOL = 1.0e-3
 # number 19.5 in the inputs (`PerEntry.condition_in`), with ε_c^P − ε_c^U of (E3) (κ_Δ 5.5) carried
 # through the (n, ζ) chain rule (κ_nζ 51.7): κ = κ_Δ·κ_nζ = 286 (`PerEntry.kappa`), 0.46 ulps per
 # unit of κ. The GGA maxima are within those of pbe_x, pbe_c, pbe() and b3lyp.
+# The TPSS rows: each c is about 10 times its measurement. The maxima of tpss_x and tpss are at vtau
+# at the uniform gas, where vtau is proportional to α − 1 and its condition in the inputs is about
+# 1/|α − 1|: restricted at (630.957344480193, 17769.450231950457, 133274.39707471692), α − 1 =
+# 6.3e-16; polarized at ((1.0023744672545445, 4.009497869018178), (0.001536174825159611,
+# 0.009754102133861726, 0.06193468795318945), (4.576042956097046, 46.12362276487865)), α − 1 = −1.4e-16
+# and 1.2e-16 in the two channels. Those of tpss_c are at v2sigma2 at small σ: (0.0007943282347242813,
+# 8.247848177605936e-13, 3.912310884757636e-5) and, polarized, n_σ = 0.0062946270589708374,
+# σ_σσ' = 1.3010100959545132e-10, τ_σ = 0.0009780770599415222 in both channels.
 const C_B = Dict(
     ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
     ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
@@ -257,6 +288,9 @@ const C_B = Dict(
     ("b2plyp", :restricted) => (120, 12.42), ("b2plyp", :polarized) => (480, 48.12),
     ("dsd_pbep86", :restricted) => (1500, 153.9), ("dsd_pbep86", :polarized) => (1600, 161.8),
     ("mpw2plyp", :restricted) => (1300, 126.5), ("mpw2plyp", :polarized) => (1300, 126.7),
+    ("tpss_x", :restricted) => (1.2e4, 1245), ("tpss_x", :polarized) => (5.0e4, 4962),
+    ("tpss_c", :restricted) => (330, 33.11), ("tpss_c", :polarized) => (1900, 191.3),
+    ("tpss", :restricted) => (1.2e4, 1242), ("tpss", :polarized) => (4.8e4, 4811),
 )
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
@@ -282,6 +316,9 @@ const C_B = Dict(
 # The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids: each c is about 10 times its
 # measurement over orders 0 to 4; every maximum is within those of the shipped functionals of its
 # family, and above `_float32_max_order` (an evaluation in Float64 rounded once) at most 0.50.
+# The TPSS rows: each c is about 10 times its measurement over orders 0 to 4. Every term is
+# evaluated in Float32 at order 0 and in Float64 rounded once above it, so every maximum is at most
+# 0.50 (tpss_x 0.4992 and 0.4993, tpss_c 0.4996 and 0.4998, tpss 0.4986 and 0.4997).
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
     ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
@@ -300,6 +337,9 @@ const C_32 = Dict(
     ("b2plyp", :restricted) => (510, 50.88), ("b2plyp", :polarized) => (510, 50.88),
     ("dsd_pbep86", :restricted) => (870, 87.33), ("dsd_pbep86", :polarized) => (5200, 518.4),
     ("mpw2plyp", :restricted) => (410, 40.6), ("mpw2plyp", :polarized) => (1300, 126.9),
+    ("tpss_x", :restricted) => (5, 0.4992), ("tpss_x", :polarized) => (5, 0.4993),
+    ("tpss_c", :restricted) => (5, 0.4996), ("tpss_c", :polarized) => (5, 0.4998),
+    ("tpss", :restricted) => (5, 0.4986), ("tpss", :polarized) => (5, 0.4997),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -308,6 +348,8 @@ const C_32 = Dict(
 # for pbe_c (and pbe), whose n_thr = 1e-12 raises that channel at every n of the grid; none for
 # lda_x, pbe_x, b88_x and lyp_c, which have no ζ-factor rule. lda_c_pz: 2·21, as PW92; p86_c and
 # dsd_pbep86 (through its p86_c term): 2·21·42; none for mpw91_x, b2plyp and mpw2plyp.
+# tpss_c (n_thr = 1e-15) and tpss (through its tpss_c term): 2·21·504 (the 42 reduced gradients and
+# 12 values of α of each point); none for tpss_x, which has no ζ-factor rule.
 const TIE_COUNT = Dict(
     ("lda_x", :restricted) => 0, ("lda_x", :polarized) => 0,
     ("lda_c_pw", :restricted) => 0, ("lda_c_pw", :polarized) => 42,
@@ -326,6 +368,9 @@ const TIE_COUNT = Dict(
     ("b2plyp", :restricted) => 0, ("b2plyp", :polarized) => 0,
     ("dsd_pbep86", :restricted) => 0, ("dsd_pbep86", :polarized) => 1764,
     ("mpw2plyp", :restricted) => 0, ("mpw2plyp", :polarized) => 0,
+    ("tpss_x", :restricted) => 0, ("tpss_x", :polarized) => 0,
+    ("tpss_c", :restricted) => 0, ("tpss_c", :polarized) => 21168,
+    ("tpss", :restricted) => 0, ("tpss", :polarized) => 21168,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -344,6 +389,7 @@ const TIE_COUNT = Dict(
 # count is a KeyError. lda_c_pz 64 and p86_c 244 (u = 1e-12), dsd_pbep86 306 (62 at 1e-9, 244 at
 # 1e-12), b2plyp 902 (586 at u = 2.2e-16, 124 at 1e-9, 192 at 1e-12), none for mpw91_x and
 # mpw2plyp; PureXC is within 3.2e-13 of `spec_big` there.
+# tpss_x 4420, tpss_c 14232 and tpss 32275, polarized; none restricted.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -363,11 +409,17 @@ const KNOWN = Dict(
     ("b2plyp", :restricted) => (0, 0.0), ("b2plyp", :polarized) => (902, 304.1),
     ("dsd_pbep86", :restricted) => (0, 0.0), ("dsd_pbep86", :polarized) => (306, 1.859e-3),
     ("mpw2plyp", :restricted) => (0, 0.0), ("mpw2plyp", :polarized) => (0, 0.0),
+    ("tpss_x", :restricted) => (0, 0.0), ("tpss_x", :polarized) => (4420, 3.31e5),
+    ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14232, 2.681e11),
+    ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32275, 2.617e9),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
 # entry has none.
-const RULE8 = Dict{Tuple{String, Symbol}, Tuple{Int, Float64}}()
+const RULE8 = Dict(
+    ("tpss_c", :restricted) => (2, 3.904e-6), ("tpss_c", :polarized) => (120, 2.96e-4),
+    ("tpss", :polarized) => (124, 2.863e-4),
+)
 
 # Entries compared with `spec_big` instead of Libxc, per functional and spin case: a list of routed
 # populations, each (field, the candidate components in Libxc's layout, the count over the above
@@ -740,14 +792,18 @@ end
 # scale, where a step of 1e-3·σ is lost in Libxc's rounding of its order-2 entries (1.4e-10 relative
 # for mgga_x_tpss's v2sigma2 at n = 1.6e-7, s = 1e-3). At the grid's smallest α = 0.01 and largest
 # s = 10, τ^W/τ ≈ 1 − 6e-5, so the cap limits a step to about 3e-5 of its input there.
+# Each of these base steps is one rung of a ladder of five, the step times 10^k for k = −2, …, 2,
+# each at most the bound that keeps the shifted points on the side of the cap (or of σαβ's range) of
+# the point: the scale on which a component varies is not known in advance at every point.
 #
-# For a meta-GGA, of the estimators (input and step) of the component, the one with the smallest
-# (|D(h) − D(h/2)| + eps·|g|/h)/|value| is taken, with g the BigFloat value of the order-2 component
-# that it differentiates: the first term estimates the truncation error from Libxc's values, the
-# second the rounding of the differences. For an LDA or GGA, of the inputs i of the component, the
-# one whose order-2 component g has the smallest |g|/h_i is
-# taken, with g the BigFloat value at that point (`wants`, the BigFloat fields of each point to
-# order 2 or more): the differences of g over the steps are of size h_i·|∂_i g|, so |g|/h_i
+# For a meta-GGA, of the estimators (input and rung) of the component, the one whose Richardson
+# value R(h) has the smallest estimated error relative to it is taken, the larger of the truncation
+# |R(10h) − R(h)|/10³ and the rounding |R(h) − R(h/10)|/11, from its neighbors on the ladder; the
+# rungs at either end, and a rung with a neighbor of the same step at the point, are not taken.
+# This uses Libxc's values alone: Libxc's order-2 error at a point can exceed eps·|g| by orders of
+# magnitude, so a rounding estimate from g does not bound it. For an LDA or GGA, of the inputs i of
+# the component, the one whose order-2 component g has the smallest |g|/h_i is taken, with g the
+# BigFloat value at that point (`wants`, the BigFloat fields of each point to order 2 or more): the differences of g over the steps are of size h_i·|∂_i g|, so |g|/h_i
 # measures the digits they lose to cancellation, for each i against the same ∂_i g. A large
 # order-2 component loses most of them: for example a v3sigma3 entry that only correlation
 # contributes to, taken from the exchange part of v2sigma2. Only inputs whose order-2 component the
@@ -793,25 +849,30 @@ function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sig
     tau_of(x, c) = x[nρ + nσ + c]
     # The scale of α in a channel relative to τ: min(1, τ^unif/τ).
     alpha_ratio(x, c) = min(1, tau_unif(x, c) / tau_of(x, c))
-    # The steps of input i at the point x: one, or for a meta-GGA's σ two (`step`).
+    # The steps of input i at the point x: one for an LDA or GGA; for a meta-GGA the base steps
+    # below, each times 10^k for k = −2, …, 2, at most the bound of the input at the point.
+    ladder(hs, lim) = Tuple(min(h * 10.0^k, lim) for h in hs for k in -2:2)
     function steps(x, i)
         family === :mgga || return (gga_step(x, i),)
         if i > nρ + nσ
             c = i - nρ - nσ
-            return (1.0e-3 * min(x[i], tau_unif(x, c)),)
+            return ladder((1.0e-3 * min(x[i], tau_unif(x, c)),), Inf)
         end
-        i <= nρ && return (min(alpha_ratio(x, i) * gga_step(x, i), (x[i] - (pol ? x[2i + 1] : x[2]) / (8 * tau_of(x, i))) / 2),)
+        if i <= nρ
+            lim = (x[i] - (pol ? x[2i + 1] : x[2]) / (8 * tau_of(x, i))) / 2
+            return ladder((min(alpha_ratio(x, i) * gga_step(x, i), lim),), lim)
+        end
         if pol && i == nρ + 2
             lim = min((x[i] + sqrt(x[3]) * sqrt(x[5])) / 4, 1.0e-3 * 8 * min(alpha_ratio(x, 1), alpha_ratio(x, 2)) * sqrt(x[1] * x[6] * x[2] * x[7]))
-            return (min(gga_step(x, i), lim), min(1.0e-2 * abs(x[i]), lim))
+            return ladder((min(gga_step(x, i), lim), min(1.0e-2 * abs(x[i]), lim)), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
         end
         c = pol ? (i - 1) ÷ 2 : 1
         n, σ, τ = x[c], x[i], tau_of(x, c)
         lim = min(1.0e-3 * 8n * min(τ, tau_unif(x, c)), (8n * τ - σ) / 4)
-        return (min(gga_step(x, i), lim), min(1.0e-2 * σ, lim))
+        return ladder((min(gga_step(x, i), lim), min(1.0e-2 * σ, lim)), (8n * τ - σ) / 4)
     end
     # The estimators: (input i, its step at each point), one per step of `steps`.
-    est = [(i, [steps(x, i)[j] for x in xs]) for i in 1:N for j in eachindex(steps(xs[1], i))]
+    est = [(i, [steps(x, i)[j] for x in xs], j) for i in 1:N for j in eachindex(steps(xs[1], i))]
     direction(i) = i <= nρ ? 0 : (pol && i == nρ + 2 ? -1 : 1)
     # Libxc order 2 at the points shifted by t·h in input i, with h the steps `hs` of the points
     shifted(i, hs, t) = libxc_fields(refs, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt], i)) for (pt, x) in pairs(xs)])
@@ -846,12 +907,19 @@ function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sig
                 isempty(cands) && return nothing
                 at(e) = deriv[e](pt, below(est[e][1])...)
                 if family === :mgga
-                    # |D(h) − D(h/2)| estimates the truncation error and eps·|g|/h the rounding of the
-                    # differences, both relative to the value.
+                    # The error of the value from its neighbors on the ladder (the same input and base
+                    # step, the step times 10^±1): truncation, |R(10h) − R(h)|/10³ (the Richardson
+                    # values have an error of order h³ or smaller), and rounding, |R(h) − R(h/10)|/11
+                    # (the rounding of R(h/10) is ten times that of R(h)), relative to the value. A
+                    # neighbor with the same step at the point (both at the limit) is none, and an
+                    # estimator without both neighbors is not taken.
                     function rel(e)
-                        v = at(e)
-                        g = wants[pt][below(est[e][1])[1]][below(est[e][1])[2]]
-                        return iszero(v[1]) ? big(Inf) : (v[2] + eps(Float64) * abs(g) / est[e][2][pt]) / abs(v[1])
+                        v = first(at(e))
+                        k = (est[e][3] - 1) % 5
+                        (iszero(v) || k == 0 || k == 4) && return big(Inf)
+                        h = est[e][2][pt]
+                        (est[e - 1][2][pt] == h || est[e + 1][2][pt] == h) && return big(Inf)
+                        return max(abs(first(at(e + 1)) - v) / 1000, abs(v - first(at(e - 1))) / 11) / abs(v)
                     end
                     return first(at(argmin(rel, cands)))
                 end
@@ -1014,7 +1082,14 @@ function compare_bigfloat(name, refs, f, sb, spin, pop, names, item)
         end
         spec = bigfields(sb, 2, p)
         for k in eachindex(got)
-            record!(result(name, spin, Symbol(item, :_jl)), field_relerr(got[k], spec[k]), p, names[k])
+            u = uniform_gas_entries(f, p, names[k])
+            kept = setdiff(eachindex(spec[k]), u)
+            record!(result(name, spin, Symbol(item, :_jl)), field_relerr(got[k][kept], spec[k][kept]), p, names[k])
+            for c in u
+                r = Symbol(item, :_uniform)
+                record!(result(name, spin, r), 1.0 + result(name, spin, r).value, p, names[k])
+                record!(result(name, spin, Symbol(item, :_uniform_jl)), field_relerr([got[k][c]], [spec[k][c]]), p, names[k])
+            end
             record!(result(name, spin, Symbol(item, :_libxc)), field_relerr(got[k], lx[i][k]), p, names[k])
         end
     end
