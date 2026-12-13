@@ -3579,8 +3579,8 @@ branches = 1
 calls = 0
 fdiv = 269
 sqrt = 16
-stack_loads = 528
-stack_stores = 281
+stack_loads = 531
+stack_stores = 282
 
 [x86_64-512-znver5."tpss polarized 1 Float64"]
 branches = 1
@@ -3595,16 +3595,16 @@ branches = 1
 calls = 0
 fdiv = 475
 sqrt = 16
-stack_loads = 1532
-stack_stores = 984
+stack_loads = 1564
+stack_stores = 988
 
 [x86_64-512-znver5."tpss polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 475
 sqrt = 16
-stack_loads = 1711
-stack_stores = 1111
+stack_loads = 1715
+stack_stores = 1122
 
 [x86_64-512-znver5."tpss restricted 0 Float32"]
 branches = 1
@@ -3612,7 +3612,7 @@ calls = 0
 fdiv = 172
 sqrt = 28
 stack_loads = 399
-stack_stores = 156
+stack_stores = 157
 
 [x86_64-512-znver5."tpss restricted 0 Float64"]
 branches = 1
@@ -3627,7 +3627,7 @@ branches = 1
 calls = 0
 fdiv = 260
 sqrt = 16
-stack_loads = 597
+stack_loads = 598
 stack_stores = 207
 
 [x86_64-512-znver5."tpss restricted 1 Float64"]
@@ -3651,8 +3651,8 @@ branches = 1
 calls = 0
 fdiv = 213
 sqrt = 8
-stack_loads = 609
-stack_stores = 302
+stack_loads = 639
+stack_stores = 311
 
 [x86_64-512-znver5."tpss_c polarized 0 Float32"]
 branches = 1
@@ -3772,7 +3772,7 @@ calls = 0
 fdiv = 164
 sqrt = 16
 stack_loads = 306
-stack_stores = 185
+stack_stores = 187
 
 [x86_64-512-znver5."tpss_x polarized 1 Float64"]
 branches = 1
@@ -3795,7 +3795,7 @@ branches = 1
 calls = 0
 fdiv = 160
 sqrt = 8
-stack_loads = 505
+stack_loads = 511
 stack_stores = 295
 
 [x86_64-512-znver5."tpss_x restricted 0 Float32"]
@@ -3827,16 +3827,16 @@ branches = 1
 calls = 0
 fdiv = 82
 sqrt = 8
-stack_loads = 141
-stack_stores = 78
+stack_loads = 143
+stack_stores = 79
 
 [x86_64-512-znver5."tpss_x restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 4
-stack_loads = 188
-stack_stores = 98
+stack_loads = 190
+stack_stores = 104
 
 [x86_64-512-znver5."tpss_x restricted 2 Float64"]
 branches = 1

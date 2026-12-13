@@ -7,9 +7,16 @@
 #
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run NAME W NW > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl summary out_*.txt
+#     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl entries NAME W NW K > out_W.txt
 #
-# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`); a
-# meta-GGA XC takes the τ of `taus` at each point. `run NAME W NW` evaluates the points whose index is W
+# `entries` prints, at order K, each restricted entry within the normal range of Float32 whose
+# bound reaches 1/eps(Float32) through a term while its `raw_condition_in` is below 1/eps(Float32):
+# the point, output and index, its error and bound in eps(Float32), each term's bound and the raw
+# condition.
+#
+# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`), or of a
+# functional, scanned as the XC of that one term with weight 1 (`tpss_x`, `tpss_c`); a meta-GGA
+# XC takes the τ of `taus` at each point. `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
 # its bound), its largest bound in eps(Float32), the number of entries whose bound is at least
@@ -56,6 +63,12 @@ for (file, name) in (("blyp_tests.jl", :BLYPReference), ("per_entry_tests.jl", :
 end
 using .PerEntry: PerEntry
 const E = PerEntry
+
+# The XC of NAME: an XC constructor's, or the XC of one functional with weight 1.
+function xc_of(name)
+    f = getfield(PureXC, Symbol(name))(Float32)
+    return f isa PureXC.XC ? f : PureXC.XC(((1, f),))
+end
 
 # The outputs of `xc` (Float32) at order K with every term and the sum in Float32.
 pure32(xc, ::Val{K}, x...) where {K} = PureXC._outputs_in(Float32, PureXC._term_sum(PureXC._evaluate_unrounded, xc.terms, Val(K), x...))
@@ -222,7 +235,7 @@ function worst_entry(xc, ::Val{K}, x) where {K}
 end
 
 function scan_points(name, w, nw)
-    xc = getfield(PureXC, Symbol(name))(Float32)
+    xc = xc_of(name)
     pts = all_points(xc)
     res = Dict{Tuple{Symbol, Int}, Tally}()
     t0 = time()
@@ -265,6 +278,31 @@ function scan_points(name, w, nw)
     return
 end
 
+# The restricted entries of `entries` (above) at order K over the points W modulo NW.
+function scan_entries(name, w, nw, K)
+    xc = xc_of(name)
+    pts = all_points(xc)
+    for i in eachindex(pts)
+        mod(i, nw) == w || continue
+        x = pts[i]
+        x[1] isa Real && PureXC._inputs_ok(xc, Val(K), x...) || continue
+        got = pure32(xc, Val(K), x...)
+        want = E.exact_at(E.exact_spec, xc, Val(K), x, 256)
+        err = E.entrywise((g, v) -> E.entry_error(g, v, Float32) / eps(Float32), got, want)
+        bound = E.float32_bound(xc, Val(K), x...; in_float32 = true)
+        terms = map(t -> E.float32_bound(t[2], Val(K), x...; in_float32 = K <= PureXC._float32_max_order(typeof(t[2]))), xc.terms)
+        raw = E.raw_condition_in(xc, Val(K), x...)
+        for out in keys(err), (j, e) in enumerate(E.flat(err[out]))
+            floatmin(Float32) <= abs(E.flat(want[out])[j]) <= floatmax(Float32) || continue
+            r = E.flat(raw[out])[j]
+            tb = map(N -> E.flat(N[out])[j], terms)
+            (r < 1 / eps(Float32) && any(>=(1 / eps(Float32)), tb)) || continue
+            println("ENTRY\t", repr(x), "\t", out, "\t", j, "\t", e, "\t", E.flat(bound[out])[j], "\t", repr(tb), "\t", r)
+        end
+    end
+    return
+end
+
 function scan_summary(files)
     res = Dict{Tuple{String, String, Int}, Any}()
     for file in files, line in eachline(file)
@@ -295,7 +333,7 @@ function scan_summary(files)
     end
     println()
     for name in sort(unique(first.(collect(keys(res)))))
-        xc = getfield(PureXC, Symbol(name))(Float32)
+        xc = xc_of(name)
         k32 = -1
         for K in orders(xc)
             all(spin -> haskey(res, (name, spin, K)) && passes(res[(name, spin, K)]), ("restricted", "polarized")) || break
@@ -308,10 +346,12 @@ end
 
 if ARGS[1] == "run"
     scan_points(ARGS[2], parse(Int, ARGS[3]), parse(Int, ARGS[4]))
+elseif ARGS[1] == "entries"
+    scan_entries(ARGS[2], parse(Int, ARGS[3]), parse(Int, ARGS[4]), parse(Int, ARGS[5]))
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "count"
-    println(length(all_points(getfield(PureXC, Symbol(ARGS[2]))(Float32))), " points")
+    println(length(all_points(xc_of(ARGS[2]))), " points")
 else
-    error("usage: xc_float32_order.jl run NAME W NW | summary files... | count NAME")
+    error("usage: xc_float32_order.jl run NAME W NW | entries NAME W NW K | summary files... | count NAME")
 end
