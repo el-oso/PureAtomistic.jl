@@ -313,7 +313,38 @@
         cap = 8 * n * te
         ws = g > cap ? cap * (raised_τ ? 1 : 2) : (s < g ? big(0) : s)
         xs = (n, ws, raised_τ ? big(0) : t)
-        return condition_terms(f, k, (ρ, σ, τ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
+        κ = condition_terms(f, k, (ρ, σ, τ), 3, (D, α, i) -> abs(xs[i] * D[up(α, i)]))
+        f isa PureXC.TPSSCorrelation || return κ
+        return merge(κ, (e = min(κ.e, tpss_c_condition_y(f, ρ, σ, τ)),))
+    end
+
+    # The condition of restricted tpss_c's e in the variables its evaluation forms, n, σ, τ and
+    # y = 1 − z (z = σ/(8nτ)), where none of σ and τ is replaced by rules 3 and 4 and the density is
+    # at least n_thr (else Inf, and the condition in the inputs holds). Form 6 forms y from
+    # fma(8n, τ, −σ), one rounding, and divides it by 8nτ, so y carries a few roundings relative to
+    # itself however near z is to 1, where the condition in (n, σ, τ) grows as 1/(1 − z). With
+    # e = G(n, σ, τ, y) = nε(1 + dεz³), nε = E_P·y(1 + z) + X·z² (`_tpss_c_outer`),
+    # ∂G/∂y = E_P(1 + z)(1 + 2dεz³), and the partials of G in x = n, σ, τ at fixed y are
+    # ∂e/∂x − ∂G/∂y·∂y/∂x, with x·∂y/∂x = z, −z, z. E_P, X and ε are evaluated in BigFloat from the
+    # same pieces, and e from them must equal the exact e.
+    tpss_c_condition_y(f::PureXC.TPSSCorrelation, ρ::Real, σ::Real, τ::Real) = setprecision(() -> tpss_c_condition_y_at(f, ρ, σ, τ), BigFloat, 512)
+    function tpss_c_condition_y_at(f, ρ, σ, τ)
+        g = exact_spec(f)
+        thr = g.thresholds
+        n, s, t = big(ρ), big(σ), big(τ)
+        (n >= thr.density && s >= thr.sigma_floor && t >= PureXC._tau_threshold(g) && s < 8 * n * t) || return Inf
+        P = PureXC._tpss_c_pbe(g.pbe, n, s)
+        B = PureXC._tpss_c_bracket(P - PureXC._tpss_c_channel(g.pbe, n / 2, s / 4), n <= 2 * thr.density)
+        z = s / (8 * n * t)
+        EP, X = n * P, (1 + g.C0[1]) * n * B
+        nε = EP * (1 - z) * (1 + z) + X * z^2
+        ε = nε / n
+        d1 = exact_at(exact_spec, f, Val(1), (ρ, σ, τ), 512)
+        e = nε * (1 + g.d * ε * z^3)
+        abs(e - d1.e) <= big(2.0)^-400 * abs(d1.e) || error("PerEntry: tpss_c pieces give e = $e, exact $(d1.e) at $((ρ, σ, τ))")
+        Gy = EP * (1 + z) * (1 + 2 * g.d * ε * z^3)
+        terms = (n * d1.vrho - Gy * z, s * d1.vsigma + Gy * z, t * d1.vtau - Gy * z)
+        return Float64((sum(abs, terms) + abs((1 - z) * Gy)) / abs(d1.e))
     end
 
     """
@@ -1010,6 +1041,29 @@ end
             @test abs(a - b) <= eps(Float64) * abs(a)
         end
     end
+end
+
+# Restricted tpss_c just below the cap at n = n_thr, 1 − z = 2.3e-6: the condition of e in (n, σ, τ)
+# is 1.3e6, about 1/(1 − z), but form 6 forms y = 1 − z with one rounding of fma(8n, τ, −σ), and in
+# (n, σ, τ, y) the condition is 9.2 (`tpss_c_condition_y`). Moving σ toward the cap leaves it there
+# while the condition in the inputs doubles at each halving of 1 − z; the Float32 errors stay within
+# the bound it gives. At a point away from the cap the smaller of the two is the condition in the
+# inputs.
+@testitem "PerEntry: κ_in of restricted tpss_c in y = 1 − z" setup = [PerEntry] begin
+    using .PerEntry: condition_in, raw_condition_in, tpss_c_condition_y, entries_ok
+    f = tpss_c(Float32)
+    n, τ = 1.0f-15, 1.2500029f-18
+    cap = 8 * big(n) * big(τ)
+    for j in (10, 16, 21)
+        x = (n, Float32(cap * (1 - big(2.0)^-j)), τ)
+        @test raw_condition_in(f, Val(0), x...).e > 2.0^j
+        @test 9 < condition_in(f, Val(0), x...).e < 10
+        @test entries_ok(f, Val(0), x...; got = PureXC._derivatives_at(f, Val(0), x...), in_float32 = true)
+    end
+    @test condition_in(f, Val(0), 1.0f-15, 1.0f-32, τ).e < 10
+    y = (0.3f0, 0.01f0, 0.5f0)
+    @test condition_in(f, Val(0), y...).e == raw_condition_in(f, Val(0), y...).e < tpss_c_condition_y(f, y...)
+    @test tpss_c_condition_y(f, 1.0f-12, 1.0339758f-25, 0.0f0) == Inf
 end
 
 # A restricted tpss_x at n = n_thr: n/2 is at the threshold, so rule 2 cuts the channel off and e
