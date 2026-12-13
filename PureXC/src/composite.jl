@@ -166,6 +166,14 @@ a meta-GGA, evaluated at (ρ, σ, τ).
 """
 tpss(::Type{T} = Float64) where {T} = XC(((1, tpss_x(T)), (1, tpss_c(T))))
 
+"""
+    scan(T = Float64)
+
+SCAN exchange plus SCAN correlation, Libxc's `mgga_x_scan` + `mgga_c_scan`, in the number type `T`:
+a meta-GGA, evaluated at (ρ, σ, τ).
+"""
+scan(::Type{T} = Float64) where {T} = XC(((1, scan_x(T)), (1, scan_c(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = false
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))

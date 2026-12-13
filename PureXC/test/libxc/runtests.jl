@@ -90,6 +90,9 @@ const FUNCTIONALS = (
     ("tpss_x", tpss_x, :mgga_x_tpss),
     ("tpss_c", tpss_c, :mgga_c_tpss),
     ("tpss", tpss, (:mgga_x_tpss, :mgga_c_tpss)),
+    ("scan_x", scan_x, :mgga_x_scan),
+    ("scan_c", scan_c, :mgga_c_scan),
+    ("scan", scan, (:mgga_x_scan, :mgga_c_scan)),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -270,6 +273,7 @@ const C_32 = Dict(
     ("tpss_x", :restricted) => (5, 0.4992), ("tpss_x", :polarized) => (5, 0.4992),
     ("tpss_c", :restricted) => (5, 0.4993), ("tpss_c", :polarized) => (5, 0.4998),
     ("tpss", :restricted) => (5, 0.4986), ("tpss", :polarized) => (5, 0.4996),
+    ("scan_x", :restricted) => (1e9, 0.0), ("scan_x", :polarized) => (1e9, 0.0), ("scan_c", :restricted) => (1e9, 0.0), ("scan_c", :polarized) => (1e9, 0.0), ("scan", :restricted) => (1e9, 0.0), ("scan", :polarized) => (1e9, 0.0),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -301,6 +305,7 @@ const TIE_COUNT = Dict(
     ("tpss_x", :restricted) => 0, ("tpss_x", :polarized) => 0,
     ("tpss_c", :restricted) => 0, ("tpss_c", :polarized) => 21168,
     ("tpss", :restricted) => 0, ("tpss", :polarized) => 21168,
+    ("scan_x", :restricted) => 0, ("scan_x", :polarized) => 0, ("scan_c", :restricted) => 0, ("scan_c", :polarized) => 0, ("scan", :restricted) => 0, ("scan", :polarized) => 0,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -343,6 +348,7 @@ const KNOWN = Dict(
     ("tpss_x", :restricted) => (0, 0.0), ("tpss_x", :polarized) => (4420, 3.31e5),
     ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14175, 4.151e11),
     ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32207, 2.617e9),
+    ("scan_x", :restricted) => (0, 0.0), ("scan_x", :polarized) => (0, 0.0), ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (0, 0.0), ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (0, 0.0),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
@@ -351,6 +357,12 @@ const RULE8 = Dict(
     ("tpss_c", :restricted) => (2, 3.904e-6), ("tpss_c", :polarized) => (120, 2.96e-4),
     ("tpss", :polarized) => (124, 2.863e-4),
 )
+
+# The switch points per functional and spin case (`in_switch_band`): (count, Libxc's largest relative
+# error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
+# entry has none.
+const SWITCH = Dict{Tuple{String, Symbol}, Tuple{Int, Float64}}(
+    )
 
 # Entries compared with `spec_big` instead of Libxc, per functional and spin case: a list of routed
 # populations, each (field, the candidate components in Libxc's layout, the count over the above
@@ -440,6 +452,37 @@ function rule8_big(sb, p)
 end
 has_rule8(f) = f isa PureXC.TPSSCorrelation
 has_rule8(f::PureXC.XC) = any(t -> has_rule8(t[2]), f.terms)
+
+# The switching function of SCAN is cut off in Libxc at machine epsilon: f = 0 for α_L < α < α_R,
+# α_L = L/(L + c₁), α_R = (L_d + c₂)/L_d, L = −ln ε, L_d = L + ln|d|, ε = 2^−52; PureXC cuts it off
+# at X = 200 (`mgga_x_scan.md` rule 6, `mgga_c_scan.md` rule 9), inside Libxc's band. A point where
+# the α of a channel (scan_x) or of the total (scan_c) lies between the two cutoffs and Libxc's error
+# against `spec_big` exceeds FLOOR is a switch point (`SWITCH`): PureXC is compared with `spec_big`
+# there, (a) FLOOR, and the count and Libxc's largest error are recorded apart from the known
+# differences. `in_switch_band(f, p)` tests the α of the point p in Float64.
+in_switch_band(f, p) = false
+in_switch_band(f::PureXC.XC, p) = any(t -> in_switch_band(t[2], p), f.terms)
+function outside_switch_cutoffs(α, c1, c2, d, X)
+    L = 52 * log(2.0)
+    αL, αR = L / (L + c1), (L + log(abs(d)) + c2) / (L + log(abs(d)))
+    return αL < α < 200 / (200 + c1) || 1 + c2 / X < α < αR
+end
+tau_unif(n) = 3 * cbrt(3 * big(π)^2)^2 / 10 * big(n)^(big(5) / 3)
+function in_switch_band(f::PureXC.SCANExchange, p)
+    c(n, σ, τ) = n > f.thresholds.density && outside_switch_cutoffs(Float64((max(big(τ), big(f.tau_threshold)) - big(σ) / (8 * big(n))) / tau_unif(n)), f.c1, f.c2, f.d, 200)
+    p[1] isa Real && return c(p[1] / 2, p[2] / 4, p[3] / 2)
+    return c(p[1][1], p[2][1], p[3][1]) || c(p[1][2], p[2][3], p[3][2])
+end
+function in_switch_band(f::PureXC.SCANCorrelation, p)
+    p[1] isa Real && return big(p[1]) > f.thresholds.density && outside_switch_cutoffs(Float64((max(big(p[3]), big(f.tau_threshold)) - big(p[2]) / (8 * big(p[1]))) / tau_unif(p[1])), 0.64, 1.5, 0.7, 200)
+    n = big(p[1][1]) + big(p[1][2])
+    n > f.thresholds.density || return false
+    ζ = (big(p[1][1]) - big(p[1][2])) / n
+    ds = ((1 + ζ)^(big(5) / 3) + (1 - ζ)^(big(5) / 3)) / 2
+    σ = big(p[2][1]) + 2 * big(p[2][2]) + big(p[2][3])
+    τ = big(p[3][1]) + big(p[3][2])
+    return outside_switch_cutoffs(Float64((τ - σ / (8 * n)) / (tau_unif(n) * ds)), 0.64, 1.5, 0.7, 200)
+end
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4,
 # tpss_c rule 7), and the thresholds of those terms of a functional: the tie points are taken over
@@ -699,7 +742,7 @@ function agreement_ratio(got, lx)
     return worst
 end
 
-function compare_float64(name, refs, f, sb, spin, above, names, known, rule8)
+function compare_float64(name, refs, f, sb, spin, above, names, known, rule8, switch)
     lx = libxc_fields(refs, family(f), spin, above)
     for (i, p) in pairs(above)
         jl2 = fields_at(f, 2, p)
@@ -726,6 +769,14 @@ function compare_float64(name, refs, f, sb, spin, above, names, known, rule8)
                 for k in eachindex(jl2)
                     record!(result(name, spin, :rule8_libxc), field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), p, names[k])
                     record!(result(name, spin, :rule8_jl), field_relerr(jl2[k], spec[k]), p, names[k])
+                end
+                continue
+            end
+            if in_switch_band(f, p)
+                push!(switch, p)
+                for k in eachindex(jl2)
+                    record!(result(name, spin, :switch_libxc), field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), p, names[k])
+                    record!(result(name, spin, :switch_jl), field_relerr(jl2[k], spec[k]), p, names[k])
                 end
                 continue
             end
@@ -954,6 +1005,7 @@ end
 const COUNTS = Dict{Tuple{String, Symbol}, NamedTuple}()
 const KNOWN_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const RULE8_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
+const SWITCH_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const TIES = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const BANDS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 
@@ -970,6 +1022,7 @@ if !isempty(STATE_FILE) && isfile(STATE_FILE)
         merge!(RESULTS, s.results)
         merge!(KNOWN_POINTS, s.known)
         merge!(RULE8_POINTS, s.rule8)
+        merge!(SWITCH_POINTS, s.switch)
         merge!(ABOVE32, s.above32)
     end
     println("resumed from ", STATE_FILE, ": ", length(DONE), " steps done")
@@ -980,7 +1033,7 @@ function step!(body, key)
     push!(DONE, key)
     if !isempty(STATE_FILE)
         tmp = STATE_FILE * ".tmp"
-        serialize(tmp, (; done = DONE, results = RESULTS, known = KNOWN_POINTS, rule8 = RULE8_POINTS, above32 = ABOVE32))
+        serialize(tmp, (; done = DONE, results = RESULTS, known = KNOWN_POINTS, rule8 = RULE8_POINTS, switch = SWITCH_POINTS, above32 = ABOVE32))
         mv(tmp, STATE_FILE; force = true)
     end
     return
@@ -1007,11 +1060,12 @@ for (name, build, ref) in RUN_FUNCTIONALS, spin in RUN_SPINS
     below = filter(p -> !is_above(p, t64), rest)
     known = get!(Vector{Any}, KNOWN_POINTS, (name, spin))
     rule8 = get!(Vector{Any}, RULE8_POINTS, (name, spin))
+    switch = get!(Vector{Any}, SWITCH_POINTS, (name, spin))
     get!(ABOVE32, (name, spin), 0)
     names = collect(keys(xc_derivatives(f64, Val(4), first(above)...)))
     t = @elapsed begin
         for (c, chunk) in enumerate(Iterators.partition(above, CHUNK))
-            step!(() -> compare_float64(name, refs, f64, sb, spin, chunk, names, known, rule8), (name, spin, :float64, c))
+            step!(() -> compare_float64(name, refs, f64, sb, spin, chunk, names, known, rule8, switch), (name, spin, :float64, c))
         end
         step!(() -> compare_straddles(name, refs, f64, sb, spin, straddles, names, known), (name, spin, :straddles))
         for (c, chunk) in enumerate(Iterators.partition(below, CHUNK))
@@ -1029,8 +1083,8 @@ for (name, build, ref) in RUN_FUNCTIONALS, spin in RUN_SPINS
     above32 = ABOVE32[(name, spin)]
     TIES[(name, spin)] = ties
     BANDS[(name, spin)] = band
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), rule8 = length(rule8), ties = length(ties), band = length(band), above32)
-    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d rule8 %5d ties %5d band %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(rule8), length(ties), length(band), above32, t)
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), rule8 = length(rule8), switch = length(switch), ties = length(ties), band = length(band), above32)
+    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d rule8 %5d switch %5d ties %5d band %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(rule8), length(switch), length(ties), length(band), above32, t)
     flush(stdout)
 end
 
@@ -1116,6 +1170,12 @@ for ((name, spin), pts) in sort(collect(RULE8_POINTS); by = first)
     jle = haskey(RESULTS, (name, spin, :rule8_jl)) ? RESULTS[(name, spin, :rule8_jl)].value : 0.0
     @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts[1:min(end, 20)]), ", "))
 end
+println("\nSwitch points (count, Libxc's largest error against spec_big, PureXC's largest error)")
+for ((name, spin), pts) in sort(collect(SWITCH_POINTS); by = first)
+    lxe = haskey(RESULTS, (name, spin, :switch_libxc)) ? RESULTS[(name, spin, :switch_libxc)].value : 0.0
+    jle = haskey(RESULTS, (name, spin, :switch_jl)) ? RESULTS[(name, spin, :switch_jl)].value : 0.0
+    @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g\n", name, spin, length(pts), lxe, jle)
+end
 println("\nRouted entries (count per field)")
 for key in sort(collect(keys(RESULTS)); by = k -> (k[1], string(k[2]), string(k[3])))
     startswith(string(key[3]), "routed_count_") || continue
@@ -1159,6 +1219,12 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             @test length(RULE8_POINTS[(name, spin)]) == n8
             @test iszero(n8) ? iszero(v(:rule8_libxc)) : isapprox(v(:rule8_libxc), e8; rtol = 1.0e-3)
             @test v(:rule8_jl) <= FLOOR
+            # Switch points: their count and Libxc's largest error against spec_big, measured (`SWITCH`);
+            # PureXC against spec_big within FLOOR, (a).
+            ns, es = get(SWITCH, (name, spin), (0, 0.0))
+            @test length(SWITCH_POINTS[(name, spin)]) == ns
+            @test iszero(ns) ? iszero(v(:switch_libxc)) : isapprox(v(:switch_libxc), es; rtol = 1.0e-3)
+            @test v(:switch_jl) <= FLOOR
             # Entries routed to spec_big: their count per routed population and in all, measured
             # (`ROUTED`); PureXC against spec_big within FLOOR, (a).
             pops = get(ROUTED, (name, spin), ())
