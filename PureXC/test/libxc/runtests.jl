@@ -716,9 +716,10 @@ end
 # |big| replaced by m by the zero rule. floatmin(Float32) is the absolute accuracy to which a Float32
 # output can hold a value, as in the error metric of the main suite: an exact value below it
 # underflows. An infinity is accepted, with ratio 0, only where |big32| > floatmax(Float32) with the
-# same sign; a NaN or another infinity is Inf.
-function float32_ratio(got32, got64, want32::Vector{BigFloat}, want64::Vector{BigFloat})
-    mag32, mag64 = magnitudes(want32), magnitudes(want64)
+# same sign; a NaN or another infinity is Inf. With `want64` `nothing`, κ̂ = 0: an upper bound of the ratio.
+function float32_ratio(got32, got64, want32::Vector{BigFloat}, want64::Union{Nothing, Vector{BigFloat}})
+    mag32 = magnitudes(want32)
+    mag64 = isnothing(want64) ? nothing : magnitudes(want64)
     worst = 0.0
     for i in eachindex(want32)
         g = got32[i]
@@ -728,7 +729,7 @@ function float32_ratio(got32, got64, want32::Vector{BigFloat}, want64::Vector{Bi
         end
         d = max(abs(big(g) - want32[i]) - big(floatmin(Float32)), 0)
         iszero(mag32[i]) && (iszero(d) ? continue : return Inf)
-        κ = iszero(mag64[i]) ? 0.0 : Float64(abs(big(got64[i]) - want64[i]) / (big(eps(Float64)) * mag64[i]))
+        κ = isnothing(want64) || iszero(mag64[i]) ? 0.0 : Float64(abs(big(got64[i]) - want64[i]) / (big(eps(Float64)) * mag64[i]))
         worst = max(worst, Float64(d / (big(eps(Float32)) * max(1, κ) * mag32[i])))
     end
     return worst
@@ -970,14 +971,15 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # The row loop passes the above points in chunks of CHUNK: the BigFloat fields and Libxc's shifted
 # fields of the Richardson differences are held for one chunk at a time (a polarized meta-GGA row
 # has about 2.8e5 above points, whose order-3 BigFloat fields alone take several gigabytes).
-const CHUNK = 4096
+const CHUNK = 512
+# Every PARAM32_STRIDE-th point of a Float32 pass records the difference of the exact functions
+# of the Float32 and Float64 functionals (`param32`, printed, not gated).
+const PARAM32_STRIDE = 16
 function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8, near)
     fam = family(f)
     lx = libxc_fields(refs, fam, spin, above)
     wants = [bigfields(fb, 3, p) for p in above]
-    specs = [bigfields(sb, 2, p) for p in above]
-    routes = [[routed_components(name, spin, f, p, names, k, specs[i]) for k in eachindex(specs[i])] for (i, p) in pairs(above)]
-    own = [[sample_routed(f, p, names[k]) for k in eachindex(specs[i])] for (i, p) in pairs(above)]
+    own = [[sample_routed(f, p, names[k]) for k in eachindex(wants[i])] for (i, p) in pairs(above)]
     rich = richardson_order3(refs, fam, spin, above, wants; routed = own, sigma_own = sigma_own_scale(f))
     for (i, p) in pairs(above)
         jl2 = fields_at(f, 2, p)
@@ -988,9 +990,14 @@ function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8
             continue
         end
         length(jl2) == length(lx[i]) || error("$name $spin: $(length(jl2)) fields at order 2, Libxc gives $(length(lx[i]))")
-        spec, routed = specs[i], routes[i]
+        # `spec_big` decides only where Libxc is not already within FLOOR/2 of the exact function of the
+        # Float64 functional (`want`; the two exact functions differ by the rounding of the parameters,
+        # about 1e-16), and in the rows that route entries to it, which select them by its values.
+        decided = !haskey(ROUTED, (name, spin)) && maximum(k -> field_relerr(lx[i][k], want[k]), eachindex(jl2)) <= FLOOR / 2
+        spec = decided ? want : bigfields(sb, 2, p)
+        routed = [decided ? Int[] : routed_components(name, spin, f, p, names, k, spec) for k in eachindex(jl2)]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(jl2)]
-        if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
+        if !decided && maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
             s8 = has_rule8(f) ? rule8_big(sb, p) : nothing
             if !isnothing(s8) && maximum(k -> field_relerr(lx[i][k][kept[k]], s8[k][kept[k]]), eachindex(jl2)) <= FLOOR
                 push!(rule8, p)
@@ -1133,10 +1140,23 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
     fb32, fw = exact_big(f32), PureXC._widened(f32, BigFloat)
     oracle32(K) = K > PureXC._float32_max_order(typeof(f32)) ? fw : fb32
     isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_tie(q, z64) && !zeta_tie(q, z32) && !libxc_straddles(q, z64)
+    # Each exact function is evaluated once per point, at the highest order any check of the point
+    # needs, and the lower orders are read from that result (they are its leading fields).
+    topK(o) = o === fb ? 3 : maximum(K for K in 1:3 if oracle32(K) === o; init = 0)
     above32 = 0
-    for p in points
+    for (index, p) in enumerate(points)
         q = to_float32(p)
         ab = isabove(q)
+        exact = IdDict{Any, Tuple{Int, Any}}()
+        function exact_fields(o, K)
+            Kc, r = get(exact, o, (-1, nothing))
+            if Kc < K
+                Kc = ab ? max(K, topK(o)) : K
+                r = bigfields(o, Kc, q)
+                exact[o] = (Kc, r)
+            end
+            return r[1:count(k -> field_order(names[k]) <= K, eachindex(names))]
+        end
         # Each order is read from the call of that order (orders 0 and 1 from an order-1 call), so
         # that it is measured in the evaluation type of that call: an XC is evaluated in Float32
         # only to order 1.
@@ -1147,12 +1167,19 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
                 continue
             end
             # The exact values are needed only where an output is not finite, or at an above point.
-            want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(oracle32(K), K, q)
+            want32 = all(c -> all(isfinite, c), got) ? nothing : exact_fields(oracle32(K), K)
             record_nonfinite32!(name, spin, got, want32, names, orders, q)
             ab && K <= 3 || continue
-            want32 = something(want32, bigfields(oracle32(K), K, q))
+            want32 = something(want32, exact_fields(oracle32(K), K))
             K == 2 && (above32 += 1)
-            want64 = bigfields(fb, K, q)
+            # κ̂ ≥ 0 only enlarges the allowance max(1, κ̂), so the ratio with κ̂ = 0 bounds the ratio
+            # above; the Float64 functional's exact function and its error are evaluated only where
+            # that bound exceeds the largest ratio recorded so far (the ratio then can change the
+            # maximum), and, for the printed `param32` difference, on every PARAM32_STRIDE-th point.
+            ratio0(k) = float32_ratio(got[k], nothing, want32[k], nothing)
+            need = index % PARAM32_STRIDE == 1 || any(k -> field_order(names[k]) in orders && ratio0(k) > result(name, spin, Symbol(:float32_order, field_order(names[k]))).value, eachindex(got))
+            need || continue
+            want64 = exact_fields(fb, K)
             ref = fields_at(f64, K, q)
             for k in eachindex(got)
                 j = field_order(names[k])
