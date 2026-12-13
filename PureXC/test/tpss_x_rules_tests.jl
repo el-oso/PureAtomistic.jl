@@ -148,6 +148,18 @@ end
     @test abs(w) > floatmax(Float32)
     @test xc_derivatives(f, Val(2), x...).v2sigma2 === copysign(Inf32, Float32(sign(w)))
     @test isfinite(xc_derivatives(f, Val(2), 1.0f0, 0.0f0, 0.0f0).v2sigma2)
+    # p = σ·((q·c)·q), q = n^(−4/3): (q·c)·q is normal and finite in Float32 from n_thr to the
+    # largest accepted density, for both constants c, so that σ near floatmax(Float32), where σ·q
+    # overflows, still gives p (at most s²_max).
+    k = PureXC._tpss_x_constants(Float32)
+    for n in (f.thresholds.density, PureXC._mgga_density_max(f, Float32, Val(0))), c in (k[6], k[7])
+        q = inv(n * cbrt(n))
+        @test floatmin(Float32) <= (q * c) * q < floatmax(Float32)
+    end
+    x = ((0.5f0, 0.0f0), (1.7014118f38, 0.0f0, 0.0f0), (4.2535296f37, 0.0f0))
+    @test !isfinite(1.7014118f38 * inv(0.5f0 * cbrt(0.5f0)))
+    w = exact_entry(f, Val(0), x, :e)
+    @test abs(xc_derivatives(f, Val(0), x...).e - w) <= 4 * eps(Float32) * abs(w)
 end
 
 # Restricted against polarized at (n/2, n/2, σ/4 ×3, τ/2 ×2): equal within (b) (4 eps relative

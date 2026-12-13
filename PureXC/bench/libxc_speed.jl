@@ -910,7 +910,9 @@ function drifted_arms(cache, retimed, kept)
         reason = nothing
         cached_cal = [Float64(e["calibration_s"]) for e in values(cells_of_arm) if haskey(e, "calibration_s")]
         if !isempty(cached_cal)
-            now_cal = median([c for r in kept for v in values(getfield(r, Symbol(arm)).results) for c in v[2:3]])
+            cal = [c for r in kept for v in values(getfield(r, Symbol(arm)).results) for c in v[2:3]]
+            isempty(cal) && error("$(ARM_NAMES[arm]) timed no cell, so its drift from the cache cannot be checked: PUREXC_SPEED_ONLY must include a functional of CHECK_CELLS ($(join(unique(first.(CHECK_CELLS)), ", "))) or a cell the cache lacks")
+            now_cal = median(cal)
             d = now_cal / median(cached_cal) - 1
             abs(d) > CAL_PAIR_TOLERANCE &&
                 (reason = @sprintf("calibration median %.6g s, cached %.6g s, differ by %.2f%% (tolerance %.0f%%)", now_cal, median(cached_cal), 100 * d, 100 * CAL_PAIR_TOLERANCE))

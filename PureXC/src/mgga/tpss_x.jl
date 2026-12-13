@@ -98,9 +98,12 @@ const _TPSS_X_FLOAT32 = map(Float32, _TPSS_X_EXACT)
 
 # n^(4/3)·F_x of (E1)–(E4) at the density n, σ and τ after rules 3 and 4, with the constants of
 # k = 3 (restricted, `Val(true)`) or k = 6 (a channel of (E5), `Val(false)`). One cube root of n
-# gives n^(4/3) and n^(5/3); p = σ/(4(kπ²)^(2/3)·n^(8/3)) is formed as (σ·q)·(q·c) with
+# gives n^(4/3) and n^(5/3); p = σ/(4(kπ²)^(2/3)·n^(8/3)) is formed as σ·((q·c)·q) with
 # q = n^(−4/3), so that no power of n beyond n^(±4/3) is formed (n^(8/3) is below floatmin(Float32)
-# at n_thr).
+# at n_thr). In Float32, (q·c)·q lies between 1.2e-38 (n = 2^45, the largest accepted density) and
+# 2.7e38 (n = n_thr), normal and finite, and σ·((q·c)·q) is p, at most s²_max of the domain: no
+# intermediate overflows (σ·q does, at σ near floatmax(Float32) and n below 1).
+
 @inline function _tpss_x_term(f::TPSSExchange, n, σ, τ, ::Val{X}) where {X}
     κ, μ, c, e, b = f.κ, f.μ, f.c, f.e, f.b
     k10_81, k146, k73, _, _, cp3, cp6, cu3, cu6 = _tpss_x_constants(typeof(value(n)))
@@ -108,7 +111,7 @@ const _TPSS_X_FLOAT32 = map(Float32, _TPSS_X_EXACT)
     m = fast_cbrt(n)
     n43 = n * m
     q = inv(n43)
-    p = (σ * q) * (q * cp)
+    p = σ * ((q * cp) * q)
     U = cu * (n43 * m)
     iU = inv(U)
     iτ = inv(τ)
