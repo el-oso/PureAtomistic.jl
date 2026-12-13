@@ -24,6 +24,7 @@
     defaults(::PureXC.MPW91Exchange) = (mpw91_x,)
     defaults(::PureXC.TPSSExchange) = (tpss_x,)
     defaults(::PureXC.TPSSCorrelation) = (tpss_c,)
+    defaults(::PureXC.SCANExchange) = (scan_x,)
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
 
     # Every parameter of a functional, its thresholds excepted.
@@ -40,6 +41,7 @@
     parameters(f::PureXC.MPW91Exchange) = (f.b, f.c, f.d, f.β)
     parameters(f::PureXC.TPSSExchange) = (f.κ, f.μ, f.c, f.e, f.b)
     parameters(f::PureXC.TPSSCorrelation) = (f.β, f.d, f.C0, parameters(f.pbe)...)
+    parameters(f::PureXC.SCANExchange) = (f.c1, f.c2, f.d, f.k1)
     parameters(::PureXC.SCANCorrelation) = ()
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
@@ -62,6 +64,8 @@
     with_thresholds(g::PureXC.TPSSCorrelation, f) = PureXC.TPSSCorrelation{BigFloat}(
         g.β, g.d, g.C0, with_thresholds(g.pbe, f.pbe), big_thresholds(f.thresholds), big(f.tau_threshold)
     )
+    with_thresholds(g::PureXC.SCANExchange, f) =
+        PureXC.SCANExchange{BigFloat}(g.c1, g.c2, g.d, g.k1, big_thresholds(f.thresholds), big(f.tau_threshold))
     with_thresholds(::PureXC.SCANCorrelation, f) = PureXC.SCANCorrelation{BigFloat}(big_thresholds(f.thresholds), big(f.tau_threshold))
 
     """
@@ -308,7 +312,7 @@
     # capped σ is σ_eff = 8n·τ, whatever the σ given: its rounding and the variation of n reach the
     # entry through ∂out/∂σ times σ_eff, once through n and once more through τ where τ is not
     # raised, by |n·8τ·∂out/∂σ| = |τ·8n·∂out/∂σ| = |σ_eff·∂out/∂σ|.
-    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
+    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANExchange, PureXC.SCANCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
         n, s, t = big(ρ), big(σ), big(τ)
         thr = big(PureXC._tau_threshold(f))
         raised_τ = t < thr

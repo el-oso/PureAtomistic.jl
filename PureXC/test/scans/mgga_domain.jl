@@ -1,10 +1,10 @@
-# The domain of `tpss_x` per order: the largest power of two s²_max of the reduced gradient p = s²
+# The domain of `tpss_x` (or, with `scan_x`, of `scan_x`) per order: the largest power of two s²_max of the reduced gradient p = s²
 # (restricted; polarized each channel's s_σ²) at which every output entry at order K is within its
 # bound against `exact_spec` (PerEntry: 1e-6 relative in Float64, `float32_bound` in Float32, at
 # 512 bits), at densities up to n_max of the meta-GGA family (`_mgga_density_max`). Not run by the
 # test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/mgga_domain.jl K [polarized]
+#     julia --project=PureXC/test PureXC/test/scans/mgga_domain.jl K [polarized] [scan_x]
 #
 # Points, in the type T, for s² = 2^j (j = 0, 4, 8, … while σ is finite in T): densities n = 1.37·2^p,
 # p ∈ {−48, −30, −10, 0, 10, 30, 44, 100, 200, 300, 380} below n_max, and τ = λ·τ^W + α·τ_unif with
@@ -44,6 +44,21 @@
 # `_xc_derivatives_unchecked` of the Float32 functional), so a Float32 limit of 2^124 at orders 1
 # to 5 states that every entry of those calls is within its bound up to s² = 2^124.
 # `_tpss_x_s2_max` takes the smaller of the restricted and polarized values at each order.
+#
+# `scan_x` adds the τ rules (1, 1e4), (1, 1e12) and (1, 1e30), α far above the band of its switching
+# function. Measured with Julia 1.13.5 (Apple M6), orders 0 to 4, s²_max as powers of two,
+# restricted / polarized, and the ill-conditioned Float64 entries skipped:
+#
+#    K   Float64       Float32       ill-conditioned
+#    0   512 / 512     64 / 64       585 / 1097
+#    1   512 / 512     48 / 48       2356 / 4443
+#    2   344 / 344     124 / 124     3865 / 7377
+#    3   116 / 112     112 / 100     1995 / 3729
+#    4   96 / 96       84 / 76       2560 / 5036
+#
+# Float64 orders 0 and 1 end where (b₁p + t₃)² overflows; Float32 order 0 where it overflows in
+# Float32, and order 1 where vtau loses its bound (Float32 orders from 2 are evaluated in Float64).
+# No α limit appears up to α = 1e30. `_scan_x_s2_max` takes the smaller value at each order.
 
 using PureXC, Printf
 
@@ -82,13 +97,13 @@ function check(f, K, x)
     return ill == length(bad), ill
 end
 
-function scan(::Type{T}, K, polarized) where {T}
-    f = tpss_x(T)
+function scan(::Type{T}, K, polarized, build) where {T}
+    f = build(T)
     P = exponent(PureXC._mgga_density_max(f, T, Val(K)))
     J = T === Float64 ? 1020 : 124
     ill = 0
     for j in 0:4:J
-        for p in (-48, -30, -10, 0, 10, 30, 44, 100, 200, 300, 380), (λ, α) in ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10))
+        for p in (-48, -30, -10, 0, 10, 30, 44, 100, 200, 300, 380), (λ, α) in TAU_RULES[build]
             p >= P && continue
             n = 1.37 * 2.0^p
             λ == 1 && α > 0 && big(2.0)^j * 5 / 3 > 1.0e3 * α && continue
@@ -106,9 +121,16 @@ function scan(::Type{T}, K, polarized) where {T}
     return J, ill
 end
 
+# The τ rules of each functional: `scan_x` adds α far above the band of its switching function.
+const TAU_RULES = Dict(
+    tpss_x => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10)),
+    scan_x => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10), (1, 1.0e4), (1, 1.0e12), (1, 1.0e30)),
+)
+
 K = parse(Int, ARGS[1])
-polarized = length(ARGS) > 1 && ARGS[2] == "polarized"
+polarized = "polarized" in ARGS[2:end]
+functional = "scan_x" in ARGS[2:end] ? scan_x : tpss_x
 for T in (Float64, Float32)
-    j, ill = scan(T, K, polarized)
-    @printf("RESULT %-7s K=%2d %-10s s²_max = 2^%d  ill-conditioned entries skipped: %d\n", T, K, polarized ? "polarized" : "restricted", j, ill)
+    j, ill = scan(T, K, polarized, functional)
+    @printf("RESULT %s %-7s K=%2d %-10s s²_max = 2^%d  ill-conditioned entries skipped: %d\n", functional, T, K, polarized ? "polarized" : "restricted", j, ill)
 end

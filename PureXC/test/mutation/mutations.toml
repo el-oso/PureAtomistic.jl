@@ -22,9 +22,10 @@
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
-"src/mgga/mgga_rules.jl" = ["tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
+"src/mgga/mgga_rules.jl" = ["scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
-"src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl"]
+"src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl", "scan_switch_tests.jl"]
+"src/mgga/scan_x.jl" = ["scan_tests.jl", "scan_x_rules_tests.jl"]
 "src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
@@ -2416,3 +2417,215 @@ file = "src/mgga/scan_c.jl"
 find = 'ul = _scan_value_as(2 - us, '
 replace = 'ul = _scan_value_as((2 * ifelse(alarger, a, b)) * ni, '
 expect = "scan_c per entry at orders 0 to 3"
+# The SCAN switching function (`specs/mgga/mgga_x_scan.md` rule 6 and its Float32 paragraph,
+# `specs/mgga/mgga_c_scan.md` rule 9): the cutoff X of each type and the sides of the step.
+
+[[mutation]]
+name = "scan-switch-cutoff"
+file = "src/mgga/scan_switch.jl"
+find = '@inline _scan_cutoff(::Type{R}) where {R} = convert(R, 200)'
+replace = '@inline _scan_cutoff(::Type{R}) where {R} = convert(R, 199)'
+expect = "SCAN switch band ends"
+
+[[mutation]]
+name = "scan-switch-cutoff-float32"
+file = "src/mgga/scan_switch.jl"
+find = '@inline _scan_cutoff(::Type{Float32}) = 85.0f0'
+replace = '@inline _scan_cutoff(::Type{Float32}) = 84.0f0'
+expect = "SCAN switch band ends"
+
+[[mutation]]
+name = "scan-switch-step-sides"
+file = "src/mgga/scan_switch.jl"
+find = '''
+    s = ifelse(left, one(d), -d)
+    return ifelse(cut, zero(s * e), s * e)'''
+replace = '''
+    s = ifelse(left, -d, one(d))
+    return ifelse(cut, zero(s * e), s * e)'''
+expect = "SCAN switch against BigFloat"
+
+# SCAN exchange (`specs/mgga/mgga_x_scan.md`): the constants of section 5, rule 2's comparison, the
+# comparisons of rules 8 and 9, the forms of g_x, h_x¹, α and p, and the |b₄| of rule 8.
+
+[[mutation]]
+name = "scan-x-c1"
+file = "src/mgga/scan_x.jl"
+find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type) = (0.668, 0.8, 1.24, 0.065)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-c2"
+file = "src/mgga/scan_x.jl"
+find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type) = (0.667, 0.81, 1.24, 0.065)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-d"
+file = "src/mgga/scan_x.jl"
+find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type) = (0.667, 0.8, 1.25, 0.065)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-k1"
+file = "src/mgga/scan_x.jl"
+find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.066)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-h0"
+file = "src/mgga/scan_x.jl"
+find = 'h0 = big"1.174"'
+replace = 'h0 = big"1.175"'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-a1"
+file = "src/mgga/scan_x.jl"
+find = 'a1 = big"4.9479"'
+replace = 'a1 = big"4.948"'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-mu"
+file = "src/mgga/scan_x.jl"
+find = '    μ = big(10) / 81'
+replace = '    μ = big(10) / 80'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-b2"
+file = "src/mgga/scan_x.jl"
+find = 'b2 = sqrt(big(5913) / 405000)'
+replace = 'b2 = sqrt(big(5914) / 405000)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-b1"
+file = "src/mgga/scan_x.jl"
+find = 'b1 = (big(511) / 13500) / (2 * b2)'
+replace = 'b1 = (big(512) / 13500) / (2 * b2)'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-b3"
+file = "src/mgga/scan_x.jl"
+find = 'b3 = big"0.5"'
+replace = 'b3 = big"0.51"'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-c4"
+file = "src/mgga/scan_x.jl"
+find = 'c4 = big(1606) / 18225 + b1^2'
+replace = 'c4 = big(1607) / 18225 + b1^2'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-b4-default"
+file = "src/mgga/scan_x.jl"
+find = 'b4 = μ^2 / big"0.065" - c4'
+replace = 'b4 = μ^2 / big"0.066" - c4'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-prefactor-restricted"
+file = "src/mgga/scan_x.jl"
+find = 'cx3 = 3 * cbrt(3 / big(π)) / 4'
+replace = 'cx3 = 3 * cbrt(4 / big(π)) / 4'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-prefactor-polarized"
+file = "src/mgga/scan_x.jl"
+find = 'cx6 = 3 * cbrt(6 / big(π)) / 4'
+replace = 'cx6 = 3 * cbrt(7 / big(π)) / 4'
+expect = "reference values of scan_x|scan_x constants"
+
+[[mutation]]
+name = "scan-x-rule2-comparison"
+file = "src/mgga/scan_x.jl"
+find = '@inline _cutoff(f::SCANExchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 <= f.thresholds.density'
+replace = '@inline _cutoff(f::SCANExchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 < f.thresholds.density'
+expect = "scan_x rules 1 and 2"
+
+[[mutation]]
+name = "scan-x-rule8-comparison"
+file = "src/mgga/scan_x.jl"
+find = 'm = convert(typeof(value(p)), value(u) <= X)'
+replace = 'm = convert(typeof(value(p)), value(u) < X)'
+expect = "scan_x rules 8 and 9 at the cutoff"
+
+[[mutation]]
+name = "scan-x-rule9-comparison"
+file = "src/mgga/scan_x.jl"
+find = 'cut = !(value(z) <= X)'
+replace = 'cut = !(value(z) < X)'
+expect = "scan_x rules 8 and 9 at the cutoff"
+
+[[mutation]]
+name = "scan-x-rule8-abs-b4"
+file = "src/mgga/scan_x.jl"
+find = 'u = (abs(b4) / μ) * p'
+replace = 'u = (b4 / μ) * p'
+expect = "scan_x accurate forms"
+
+[[mutation]]
+name = "scan-x-gx-expm1"
+file = "src/mgga/scan_x.jl"
+find = 'g = -fast_expm1(-(a1 * _scan_power('
+replace = 'g = 1 - fast_exp(-(a1 * _scan_power('
+expect = "scan_x accurate forms"
+
+[[mutation]]
+name = "scan-x-alpha-fma"
+file = "src/mgga/scan_x.jl"
+find = 'dτ = fma(n8, value(τ), -value(σ))'
+replace = 'dτ = n8 * value(τ) - value(σ)'
+expect = "scan_x accurate forms"
+
+[[mutation]]
+name = "scan-x-h1-form"
+file = "src/mgga/scan_x.jl"
+find = 'h1 = ifelse(value(yy) < value(k1), 1 + (yy - (yy * yy) * r), (1 + k1) - (k1 * k1) * r)'
+replace = 'h1 = 1 + (k1 * yy) * r'
+expect = "scan_x accurate forms"
+
+[[mutation]]
+name = "scan-x-p-float32"
+file = "src/mgga/scan_x.jl"
+find = '    sp = if R === Float32'
+replace = '    sp = if false'
+expect = "scan_x accurate forms"
+
+[[mutation]]
+name = "scan-x-tau-floor-squared"
+file = "src/mgga/scan_x.jl"
+find = '    convert(_value_type(T), 1.0e-20),'
+replace = '    convert(_value_type(T), 1.0e-40),'
+expect = "scan_x rules 3 and 4 floors"
+
+[[mutation]]
+name = "scan-x-sigma-floor-unsquared"
+file = "src/mgga/mgga_rules.jl"
+find = '    g = _raise(σ, f.thresholds.sigma_floor)'
+replace = '    g = _raise(σ, f.thresholds.sigma)'
+expect = "scan_x rules 3 and 4 floors"
+
+[[mutation]]
+name = "scan-x-cap"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (8 * n) * t))'
+replace = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (4 * n) * t))'
+expect = "scan_x rule 5 cap"
+
+[[mutation]]
+name = "scan-x-h1-form-small-y"
+file = "src/mgga/scan_x.jl"
+find = 'h1 = ifelse(value(yy) < value(k1), 1 + (yy - (yy * yy) * r), (1 + k1) - (k1 * k1) * r)'
+replace = 'h1 = (1 + k1) - (k1 * k1) * r'
+expect = "scan_x parameter gradients"

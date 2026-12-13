@@ -19,7 +19,7 @@
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
 # `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c`, `mpw91_x`,
-# `dsd_pbep86()`, `mpw2plyp()`, `tpss_x`, `tpss_c`, `tpss()` and `scan_c`), a spin case,
+# `dsd_pbep86()`, `mpw2plyp()`, `tpss_x`, `tpss_c`, `tpss()`, `scan_x` and `scan_c`), a spin case,
 # a derivative order
 # k ∈ {0, 1, 2} (every arm computes every order 0 to k into preallocated outputs) and a precision of
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
@@ -85,7 +85,7 @@
 #   PUREXC_SPEED_ROUNDS  kept rounds, a multiple of the number of arms (default 9 with three arms,
 #                        8 with two)
 #   PUREXC_SPEED_POINTS  points per cell (default 1000000)
-#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all nineteen)
+#   PUREXC_SPEED_ONLY    comma-separated functional names to run (default: all of them)
 #   PUREXC_SPEED_RETIME  "1": ignore the reference-time cache and time every cell of every arm; the
 #                        record then overwrites those cells of the cache when
 #                        `update_reference_cache.jl` merges it
@@ -152,6 +152,7 @@ const NATIVE_IDS = Dict(
     "b3lyp" => :hyb_gga_xc_b3lyp, "lda_c_pz" => :lda_c_pz, "p86_c" => :gga_c_p86, "mpw91_x" => :gga_x_mpw91,
     "tpss_x" => :mgga_x_tpss,
     "tpss_c" => :mgga_c_tpss,
+    "scan_x" => :mgga_x_scan,
     "scan_c" => :mgga_c_scan,
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through

@@ -7,7 +7,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW [lda|gga [NAME,…]] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
-#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga [tpss_x|scan_x]
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl scan_c
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
@@ -273,32 +273,37 @@ function gga_failures(build, K, w, nw)
     return
 end
 
-# `mgga`: `tpss_x` over the points of `TPSSReference.sweep` (`tpss_tests.jl`) in Float32, orders 0
-# to 2: per order the count of points with an entry beyond its pure-Float32 bound, and per output
-# field the largest error over its bound.
-function scan_mgga()
-    ex = Meta.parseall(read(joinpath(dirname(@__DIR__), "tpss_tests.jl"), String))
-    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == :TPSSReference, ex.args))
+# `mgga [NAME]`: `tpss_x` (the default) over the points of `TPSSReference.sweep` (`tpss_tests.jl`),
+# orders 0 to 2, or `scan_x` over those of `SCANReference.sweep` and `SCANReference.skewed`
+# (`scan_tests.jl`), orders 0 to 4, in Float32: per order the count of points with an entry beyond
+# its pure-Float32 bound, and per output field the largest error over its bound.
+function scan_mgga(name = "tpss_x")
+    file, mod, orders, sweeps = name == "tpss_x" ? ("tpss_tests.jl", :TPSSReference, 0:2, (:sweep,)) :
+        name == "scan_x" ? ("scan_tests.jl", :SCANReference, 0:4, (:sweep, :skewed)) : error("mgga: no points for $name")
+    ex = Meta.parseall(read(joinpath(dirname(@__DIR__), file), String))
+    modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == mod, ex.args))
     R = Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
-    for K in 0:2
+    for K in orders
         worst = Dict{Symbol, Float64}()
         failing, total = 0, 0
-        Base.invokelatest(
-            Base.invokelatest(getproperty, R, :sweep), Float32, K, (f, k, x...) -> begin
-                total += 1
-                got = PureXC._derivatives_at(f, k, x...)
-                err = E.entry_errors(f, k, x...; got)
-                b = E.float32_bound(f, k, x...; in_float32 = true)
-                over = false
-                for nm in keys(err), (e, bb) in zip(E.flat(err[nm]), E.flat(b[nm]))
-                    r = iszero(e) ? 0.0 : e / (bb * eps(Float32))
-                    worst[nm] = max(get(worst, nm, 0.0), r)
-                    over |= r > 1
+        for s in sweeps
+            Base.invokelatest(
+                Base.invokelatest(getproperty, R, s), Float32, K, (f, k, x...) -> begin
+                    total += 1
+                    got = PureXC._derivatives_at(f, k, x...)
+                    err = E.entry_errors(f, k, x...; got)
+                    b = E.float32_bound(f, k, x...; in_float32 = true)
+                    over = false
+                    for nm in keys(err), (e, bb) in zip(E.flat(err[nm]), E.flat(b[nm]))
+                        r = iszero(e) ? 0.0 : e / (bb * eps(Float32))
+                        worst[nm] = max(get(worst, nm, 0.0), r)
+                        over |= r > 1
+                    end
+                    failing += over
                 end
-                failing += over
-            end
-        )
-        @printf("tpss_x K=%d: %d of %d points with an entry beyond its bound; worst error/bound per field: %s\n", K, failing, total, join(("$k $(round(v; sigdigits = 3))" for (k, v) in sort(collect(worst))), ", "))
+            )
+        end
+        @printf("%s K=%d: %d of %d points with an entry beyond its bound; worst error/bound per field: %s\n", name, K, failing, total, join(("$k $(round(v; sigdigits = 3))" for (k, v) in sort(collect(worst))), ", "))
     end
     return
 end
@@ -347,7 +352,7 @@ if ARGS[1] == "run"
 elseif ARGS[1] == "scan_c"
     scan_scan_c()
 elseif ARGS[1] == "mgga"
-    scan_mgga()
+    scan_mgga(get(ARGS, 2, "tpss_x"))
 elseif ARGS[1] == "summary"
     scan_summary(ARGS[2:end])
 elseif ARGS[1] == "failures"
@@ -355,5 +360,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga | scan_c | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x] | scan_c | summary files... | failures NAME K W NW | count")
 end
