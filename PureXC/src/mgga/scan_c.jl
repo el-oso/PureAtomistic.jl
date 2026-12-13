@@ -21,11 +21,11 @@ end
 """
     scan_c(T = Float64)
 
-SCAN correlation, Libxc's `mgga_c_scan`: c₁c = 0.64, c₂c = 1.5, d_c = 0.7, b₁c = 0.0285764,
-b₂c = 0.0889, b₃c = 0.125541, β₀ = 0.06672455060314922, β(r_s) = β₀(1 + 0.1r_s)/(1 + 0.1778r_s),
-γ = (1 − ln 2)/π², χ_∞ = 0.12802585262625815, G = 2.363 and PW92 with the constants of
-[`lda_c_pw_mod`](@ref), with the thresholds n_thr = 1e-15, σ_thr = 1.0000000000000027e-20,
-ε_ζ = 2.220446049250313e-16 and τ_thr = 1e-20, in the number type `T`.
+SCAN correlation, Libxc's `mgga_c_scan`, on PW92 with the constants of [`lda_c_pw_mod`](@ref):
+c₁c = 0.64, c₂c = 1.5, d_c = 0.7, b₁c = 0.0285764, b₂c = 0.0889, b₃c = 0.125541,
+β₀ = 0.06672455060314922, β(r_s) = β₀(1 + 0.1r_s)/(1 + 0.1778r_s), γ = (1 − ln 2)/π²,
+χ_∞ = 0.12802585262625815 and G = 2.363, with the thresholds n_thr = 1e-15,
+σ_thr = 1.0000000000000027e-20, ε_ζ = 2.220446049250313e-16 and τ_thr = 1e-20, in the number type `T`.
 """
 scan_c(::Type{T} = Float64) where {T} = SCANCorrelation{T}(
     default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16), convert(T, 1.0e-20)
