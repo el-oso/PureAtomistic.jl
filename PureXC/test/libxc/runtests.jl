@@ -319,7 +319,8 @@ const TIE_COUNT = Dict(
 # count is a KeyError. lda_c_pz 64 and p86_c 244 (u = 1e-12), dsd_pbep86 306 (62 at 1e-9, 244 at
 # 1e-12), b2plyp 902 (586 at u = 2.2e-16, 124 at 1e-9, 192 at 1e-12), none for mpw91_x and
 # mpw2plyp; PureXC is within 3.2e-13 of `spec_big` there.
-# tpss_x 4420, tpss_c 14232 and tpss 32275, polarized; none restricted.
+# tpss_x 4420, tpss_c 14175 and tpss 32207, polarized; none restricted. The counts are those of the
+# GitHub Actions runner (x86_64 Linux); other CPUs measure other counts.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -340,8 +341,8 @@ const KNOWN = Dict(
     ("dsd_pbep86", :restricted) => (0, 0.0), ("dsd_pbep86", :polarized) => (306, 1.859e-3),
     ("mpw2plyp", :restricted) => (0, 0.0), ("mpw2plyp", :polarized) => (0, 0.0),
     ("tpss_x", :restricted) => (0, 0.0), ("tpss_x", :polarized) => (4420, 3.31e5),
-    ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14232, 2.681e11),
-    ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32275, 2.617e9),
+    ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14175, 4.151e11),
+    ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32207, 2.617e9),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
@@ -1107,7 +1108,7 @@ println("\nKnown differences (count, Libxc's largest error against spec_big, Pur
 for ((name, spin), pts) in sort(collect(KNOWN_POINTS); by = first)
     lxe = haskey(RESULTS, (name, spin, :known_libxc)) ? RESULTS[(name, spin, :known_libxc)].value : 0.0
     jle = haskey(RESULTS, (name, spin, :known_jl)) ? RESULTS[(name, spin, :known_jl)].value : 0.0
-    @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts), ", "))
+    @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts[1:min(end, 20)]), ", "))
 end
 println("\nRule-8 points (count, Libxc's largest error against spec_big, PureXC's largest error)")
 for ((name, spin), pts) in sort(collect(RULE8_POINTS); by = first)
