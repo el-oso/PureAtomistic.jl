@@ -13,10 +13,12 @@
 #
 # `drive` runs the gate over one set of groups, `integrals` (the default) or `scf`: 7 rounds of the
 # QuantumEngine arm for every group, each a separate process. The oracle's `release` and `native`
-# builds run once per group and are cached in `bench/results/oracle_cache/` (see
-# `ORACLE_CACHE_DIR`); a group whose oracle arms are not cached runs them in the first round,
-# beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle arms that are not
-# cached, once each, writes their entries and stops. It needs
+# builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
+# `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
+# first round, beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle on the
+# kernels that are not cached, once per group and build, writes their entries and stops. The
+# oracle harness must be built on the commit whose timing of each such kernel stands
+# (`kernel_oracle_commit`), and QUANTUM_ENGINE_ORACLE_COMMIT must name it. It needs
 # QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE, QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE,
 # QUANTUM_ENGINE_ORACLE_COMMIT and QUANTUM_ENGINE_BASIS_DIR, and records `--lock` (the clock-lock
 # verification) verbatim, in the results and in each oracle cache entry it writes:
@@ -27,9 +29,10 @@
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
 # the groups without one) gets 7 rounds of the QuantumEngine arm on those kernels; the oracle arms
-# are read from the cache and never run, and a group without both cached builds is an error naming
-# its key. It prints one JSON line per cell with its speed-up, and exits with 1 when a cell is at
-# or below 1 or a guard fails. It needs the same environment variables as `drive`:
+# are read from the cache and never run, and a kernel without both cached builds is an error naming
+# its key. It prints one JSON line per cell with its speed-up, and exits with 1 when a cell is at or
+# below 1 or a guard fails. It needs QUANTUM_ENGINE_BASIS_DIR, and QUANTUM_ENGINE_ORACLE_COMMIT with
+# `--lock`, and no harness binary:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl measure --kernels eigen,roothaan
 #         [--case water] [--threads 1] [--aux none] [--lock "<result>"]
@@ -62,7 +65,8 @@ const RI_KERNELS = (
 )
 
 # The SCF kernels of the harness. The step kernels work on each arm's own iterates (QuantumEngine's
-# built with the oracle's Boys algorithm, `oracle_boys_inputs`): plain Roothaan
+# built by `step_inputs` with the Boys algorithm of the oracle commit the kernel's timing stands at):
+# plain Roothaan
 # iterations from the GWH density, `F_k = H + J − ½K` of `P_{k−1}` and the error
 # `F_k P_{k−1} S − S P_{k−1} F_k`, for k = 1…7; `eigen` diagonalizes `Xᵀ F_7 X`, `roothaan_x`,
 # `roothaan` and `level_shift` (shift 0.2 Ha, with `P_6`) solve with `F_7`, `density` builds `P_7`
@@ -310,20 +314,28 @@ function oracle_diis_push!(stored, k, norms)
 end
 
 """
-    oracle_boys_inputs(bs, mol) -> (; H, eng)
+    step_inputs(bs, mol, kernel) -> (; H, eng)
 
-The core Hamiltonian and the ERI engine behind the SCF step kernels' inputs, with the oracle's Boys
-algorithm at the oracle's call sites (`oracle_boys_per_order!` in the nuclear attraction,
-`oracle_boys_eri!` in the four-center integrals, `test/reference/oracle_boys.jl`), as the harness
-builds them with the oracle itself, so both arms time the same inputs. `arm` loads the module first.
+The core Hamiltonian and the ERI engine behind the inputs of the SCF step `kernel`, as the harness
+builds them with the oracle commit whose timing of `kernel` stands (`kernel_oracle_commit`), so both
+arms time the same inputs: at be9ed6b with that commit's Boys algorithm at its call sites
+(`oracle_boys_per_order!` in the nuclear attraction, `oracle_boys_eri!` in the four-center integrals,
+`test/reference/oracle_boys.jl`), whose results differ from the accurate Boys function for
+15 ≤ t ≤ 60; at 8871d5f1 with this package's Boys function. `arm` loads the module first.
 """
-function oracle_boys_inputs(bs, mol)
-    ob = oracle_boys_module()
+function step_inputs(bs, mol, kernel)
     n = bs.nao
-    ws = OneElectronWorkspace(bs; boys = getfield(ob, :oracle_boys_per_order!))
+    if kernel_oracle_commit(kernel) == ORACLE_BE9ED6B
+        ob = oracle_boys_module()
+        ws = OneElectronWorkspace(bs; boys = getfield(ob, :oracle_boys_per_order!))
+        eng = MDEngine(bs; boys = getfield(ob, :oracle_boys_eri!))
+    else
+        ws = OneElectronWorkspace(bs)
+        eng = MDEngine(bs)
+    end
     H = kinetic!(Matrix{Float64}(undef, n, n), bs, ws)
     H .+= nuclear_attraction!(Matrix{Float64}(undef, n, n), bs, mol, ws)
-    return (; H, eng = MDEngine(bs; boys = getfield(ob, :oracle_boys_eri!)))
+    return (; H, eng)
 end
 
 # The oracle-Boys module is defined at run time; `invokelatest` lets `_arm` call its functions.
@@ -460,10 +472,9 @@ function _arm(args)
             mn, md = time_calls(f, reps)
             checks = (; check = sum_squares(G))
         elseif kernel == "eigen"
-            # `Xᵀ F_7 X` from the plain Roothaan iterations from the GWH density, built with the oracle's
-            # Boys algorithm (`oracle_boys_inputs`); the check is the sum of the squares of the
-            # eigenvalues, as the harness's.
-            ob = oracle_boys_inputs(bs, mol)
+            # `Xᵀ F_7 X` from the plain Roothaan iterations from the GWH density (`step_inputs`); the
+            # check is the sum of the squares of the eigenvalues, as the harness's.
+            ob = step_inputs(bs, mol, kernel)
             it = scf_iterates(ob.eng, g.S, ob.H, nocc, threads)
             Fo = it.X' * it.F[SCF_SETUP_ITERATIONS] * it.X
             ews = EigenWorkspace{Float64}(n)
@@ -473,9 +484,9 @@ function _arm(args)
         elseif kernel == "diis"
             # A `DIIS` holding the `DIIS_STORED` pairs of the iterations `pairs` (refilled untimed
             # before each call, as the harness builds a fresh `Diis` for each), then the timed push of
-            # the next iteration's pair and the extrapolation. Inputs from the oracle's Boys
-            # algorithm (`oracle_boys_inputs`); the check is Σ F², the harness's.
-            ob = oracle_boys_inputs(bs, mol)
+            # the next iteration's pair and the extrapolation. Inputs from `step_inputs`; the check is
+            # Σ F², the harness's.
+            ob = step_inputs(bs, mol, kernel)
             mn, md, Fx = time_diis(scf_iterates(ob.eng, g.S, ob.H, nocc, threads; diis = true), reps)
             count = DIIS_STORED
             checks = (; check = sum_squares(Fx))
@@ -484,8 +495,8 @@ function _arm(args)
             # shifted matrix, as the harness's `apply_level_shift`; `F_7` is copied in untimed before
             # each call. The check is the harness's Σ ε² with the virtual energies moved back by the
             # shift and the occupied ones left shifted, as `apply_level_shift` returns them. Inputs
-            # from the oracle's Boys algorithm (`oracle_boys_inputs`).
-            ob = oracle_boys_inputs(bs, mol)
+            # from `step_inputs`.
+            ob = step_inputs(bs, mol, kernel)
             ows = EigenWorkspace{Float64}(n)
             Xo, Sh = zeros(n, n), zeros(n, n)
             lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
@@ -497,11 +508,11 @@ function _arm(args)
             checks = (; check = sum_squares([k <= nocc ? εo[k] : εo[k] - s for k in eachindex(εo)]))
         elseif kernel == "populations"
             # The default population set (`population_set!`) of `P_7`, the density of the orbitals of
-            # `F_7` with 2 on the lowest `nocc`, from the iterates built with the oracle's Boys algorithm
-            # (`oracle_boys_inputs`); `S½` is formed in each call, as the oracle forms it. The density is
+            # `F_7` with 2 on the lowest `nocc`, from the iterates of `step_inputs`; `S½` is formed in
+            # each call, as the oracle forms it. The density is
             # held in a restricted `SCFResult` whose other fields are not read. The check is the
             # harness's, Σq² of the Mulliken, Löwdin and DDAPC charges.
-            ob = oracle_boys_inputs(bs, mol)
+            ob = step_inputs(bs, mol, kernel)
             it = scf_iterates(ob.eng, g.S, ob.H, nocc, threads)
             P7 = roothaan_density(it.F[SCF_SETUP_ITERATIONS], it.X, nocc)
             z = zeros(n, n)
@@ -519,9 +530,9 @@ function _arm(args)
             # `orthogonalizer`: `roothaan` times `roothaan!` with X given, as the SCF calls it, while the
             # oracle's `solve_roothaan` rebuilds X in each call. `roothaan_x` and `roothaan` solve with
             # `F_7`; `density` builds P from the orbitals of `F_7` with 2 on the lowest `nocc`; `gwh`
-            # times `gwh_guess!` and `density!`. H and the iterates use the oracle's Boys algorithm
-            # (`oracle_boys_inputs`). The checks are the harness's: Σ X², Σ ε², Σ P².
-            ob = oracle_boys_inputs(bs, mol)
+            # times `gwh_guess!` and `density!`. H and the iterates come from `step_inputs`. The checks
+            # are the harness's: Σ X², Σ ε², Σ P².
+            ob = step_inputs(bs, mol, kernel)
             ows = EigenWorkspace{Float64}(n)
             Xo, Sh = zeros(n, n), zeros(n, n)
             Co, εo, occ, Pd = zeros(n, n), zeros(n), zeros(n), zeros(n, n)
@@ -836,14 +847,37 @@ function guard_group(lines, case, nocc, threads)
     return problems
 end
 
-# The oracle's timings depend only on its harness binary, the machine and the inputs, so each oracle
-# arm runs once per key and its JSON lines are kept in `ORACLE_CACHE_DIR`; later drives reuse them
-# and rerun only the QuantumEngine arm. The key holds the git object hash of the harness binary
-# (which fixes the oracle commit, rustc and build flags), the CPU model, the arguments, and the git
-# object hashes of every input file the harness reads. A whole-SCF group's key also holds its SCF
-# settings (`scf`: reference, multiplicity, scf_convergence), and an open-shell case's key its (α, β)
-# occupied counts (`occupied`); the other keys have neither field.
+# The oracle's timings depend only on the oracle code its timed call reaches, its build, the machine
+# and the inputs, so each oracle kernel is timed once per key and its JSON lines are kept in
+# `ORACLE_CACHE_DIR`, one file per kernel; later drives reuse them and rerun only the QuantumEngine
+# arm. The key holds `oracle_commit`, the commit whose timing of the kernel stands
+# (`kernel_oracle_commit`), the build, the CPU model, the arguments, the kernel, and the git object
+# hashes of every input file the harness reads. A whole-SCF kernel's key also holds its SCF settings
+# (`scf`: reference, multiplicity, scf_convergence), and an open-shell case's key its (α, β) occupied
+# counts (`occupied`); the other keys have neither field. Each entry records the git object hash of
+# the harness binary that timed it and the toolchain.
 const ORACLE_CACHE_DIR = joinpath(RESULTS_DIR, "oracle_cache")
+
+# The oracle commits whose timings the cache holds.
+const ORACLE_BE9ED6B = "be9ed6baac193ca15f1fc5faeafd7db4eb44d984"
+const ORACLE_8871D5F = "8871d5f15a937a6a950df38dfbbd979ca714d9a9"
+
+# The kernels whose timed oracle call reaches no function that changed from be9ed6b to 8871d5f1
+# (`git diff be9ed6b 8871d5f1 -- src` of the oracle): their be9ed6b timings stand. Every other
+# kernel's call reaches the changed Boys function (`integrals/boys.rs`), the changed ERI quartet
+# (`integrals/eri/eri_contracted.rs`) or the changed DDAPC fit (`scf/population.rs`).
+const UNCHANGED_SINCE_BE9ED6B = (
+    "overlap", "kinetic", "h_overlap", "h_kinetic", "g_pulay", "ri_j", "ri_j_direct",
+    "orthogonalizer", "eigen", "roothaan_x", "roothaan", "density", "diis", "level_shift", "gwh",
+)
+
+"""
+    kernel_oracle_commit(kernel) -> String
+
+The oracle commit whose timing of `kernel` stands: the last pinned commit that changed a function
+the kernel's timed oracle call reaches.
+"""
+kernel_oracle_commit(kernel) = kernel in UNCHANGED_SINCE_BE9ED6B ? ORACLE_BE9ED6B : ORACLE_8871D5F
 
 git_hash(path) = readchomp(`git hash-object --no-filters $path`)
 
@@ -860,13 +894,13 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing) =
 scf_settings(case, kernel) =
     (reference = kernel == "scf_uhf" ? "uhf" : "rhf", multiplicity = MULTIPLICITY[case], scf_convergence = SCF_CONVERGENCE)
 
-function oracle_cache_key(binary, build, run)
+function oracle_cache_key(build, run, kernel)
     basis = needenv("QUANTUM_ENGINE_BASIS_DIR")
-    (; case, aux, threads, kernels, orb, scf) = run
+    (; case, aux, threads, orb, scf) = run
     files = aux === nothing ? ["6-31g.gbs"] : ["6-31g.gbs", "$aux.gbs"]
     key = (
-        harness = git_hash(binary), build, cpu = Sys.cpu_info()[1].model, case, aux, threads,
-        kernels = collect(kernels), nocc = NOCC[case], reps = REPS, xyz = git_hash(case_path(case)),
+        oracle_commit = kernel_oracle_commit(kernel), build, cpu = Sys.cpu_info()[1].model, case, aux, threads,
+        kernel, nocc = NOCC[case], reps = REPS, xyz = git_hash(case_path(case)),
         basis = [git_hash(joinpath(basis, f)) for f in files], orbitals = isempty(orb) ? "" : git_hash(orb),
     )
     scf === nothing || (key = merge(key, (; scf)))
@@ -942,27 +976,46 @@ function qe_arm_lines(run, kernels, env)
     return json_lines(cmd)
 end
 
-# Runs one oracle build of `oracle_run(run)`, writes its cache entry and returns the entry as read
-# back; an entry another row of the same oracle run has written meanwhile is returned as it is.
+# Runs one oracle build of the kernels of `oracle_run(run)` that `c` holds no entry for, writes one
+# cache entry per kernel (the process's lines without a kernel, then the kernel's line) and returns
+# `c` with every entry read back; an entry another row of the same oracle run has written meanwhile is
+# kept as it is. Throws for a kernel whose timing stands at another commit than the binary's.
 function run_oracle_arm(run, build, binary, c, env, meta)
-    written = read_oracle_cache(c.path, c.key)
-    written === nothing || return written
+    parts = [(; p.kernel, p.key, p.path, entry = read_oracle_cache(p.path, p.key)) for p in c.parts]
+    todo = [p.kernel for p in parts if p.entry === nothing]
+    isempty(todo) && return oracle_group(parts)
+    for k in todo
+        kernel_oracle_commit(k) == meta.oracle_commit ||
+            error("bench: the oracle timing of $k stands at $(kernel_oracle_commit(k)); this harness is built on $(meta.oracle_commit)")
+    end
     run = oracle_run(run)
-    ks = join(run.kernels, ',')
+    harness = git_hash(binary)
     cmd = Cmd(
-        `$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $ks $(run_args(run)) --build $build`;
+        `$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $(join(todo, ',')) $(run_args(run)) --build $build`;
         dir = oracle_workdir(), env,
     )
     started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
     lines = json_lines(cmd)
-    git_hash(binary) == c.key.harness || error("bench: $binary changed during the drive")
-    entry = Dict{String, Any}(
-        "key" => c.key, "measured" => started, "toolchain" => meta.rustc, "oracle_commit" => meta.oracle_commit,
-        "lock" => meta.lock, "lines" => lines,
-    )
+    git_hash(binary) == harness || error("bench: $binary changed during the drive")
+    header = [l for l in lines if !haskey(l, "kernel")]
     mkpath(ORACLE_CACHE_DIR)
-    open(io -> (write_json(io, entry); println(io)), c.path, "w")
-    return read_oracle_cache(c.path, c.key)
+    for p in parts
+        p.kernel in todo || continue
+        entry = Dict{String, Any}(
+            "key" => p.key, "measured" => started, "harness" => harness, "toolchain" => meta.rustc,
+            "lock" => meta.lock, "lines" => [header; [l for l in lines if get(l, "kernel", "") == p.kernel]],
+        )
+        open(io -> (write_json(io, entry); println(io)), p.path, "w")
+    end
+    return oracle_group([(; p.kernel, p.key, p.path, entry = read_oracle_cache(p.path, p.key)) for p in parts])
+end
+
+# The oracle arm of one group and build from its kernels' cache entries `parts`: `entry` merges
+# their lines, or is `nothing` while one is missing.
+function oracle_group(parts)
+    entry = any(p -> p.entry === nothing, parts) ? nothing :
+        Dict{String, Any}("lines" => reduce(vcat, [p.entry["lines"] for p in parts]))
+    return (; parts, entry)
 end
 
 const BUILDS = ("release", "native")
@@ -993,15 +1046,21 @@ function oracle_lines(run, entry)
     return [get(l, "kernel", "") == stand_in ? merge(l, Dict{String, Any}("kernel" => k)) : l for l in entry["lines"]]
 end
 
-function oracle_entries(runs, harness)
+function oracle_entries(runs)
     oracle = Dict{Any, Any}()
     for run in runs, b in BUILDS
-        key = oracle_cache_key(harness[b], b, oracle_run(run))
-        path = oracle_cache_path(key)
-        oracle[(run, b)] = (; key, path, entry = read_oracle_cache(path, key))
+        parts = map(oracle_run(run).kernels) do kernel
+            key = oracle_cache_key(b, oracle_run(run), kernel)
+            path = oracle_cache_path(key)
+            (; kernel, key, path, entry = read_oracle_cache(path, key))
+        end
+        oracle[(run, b)] = oracle_group(parts)
     end
     return oracle
 end
+
+# The cache entry of `kernel` (or its stand-in) in the oracle arm `c` of `run`.
+oracle_part(run, c, kernel) = only(p for p in c.parts if p.kernel == (oracle_run(run) === run ? kernel : only(oracle_run(run).kernels)))
 
 """
     cells(runs, kernels_of, qe_lines, oracle) -> (table, failed_guards)
@@ -1039,12 +1098,12 @@ function cells(runs, kernels_of, qe_lines, oracle)
             t_build = Dict(b => pooled_median([l for l in or if l["build"] == b]) for b in BUILDS)
             build = argmin(b -> t_build[b], collect(BUILDS))
             t_or = t_build[build]
-            measured = oracle[(run, build)].entry
+            part = oracle_part(run, oracle[(run, build)], kernel)
             push!(
                 table, (
                     case, aux, kernel, threads, shared_orbitals = !isempty(orb), t_qe_ns = t_qe, t_oracle_ns = t_or, oracle_build = build,
-                    oracle_measured = measured["measured"], oracle_lock = measured["lock"],
-                    oracle_cache = basename(oracle[(run, build)].path),
+                    oracle_commit = part.key.oracle_commit, oracle_measured = part.entry["measured"], oracle_lock = part.entry["lock"],
+                    oracle_cache = basename(part.path),
                     speedup = t_or / t_qe,
                     t_oracle_release_ns = t_build["release"], t_oracle_native_ns = t_build["native"],
                     min_qe_ns = minimum(l["min_ns"] for l in qe), min_oracle_ns = minimum(l["min_ns"] for l in or),
@@ -1079,7 +1138,7 @@ function drive(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     runs = groups == "integrals" ? integral_runs(mktempdir()) : scf_runs()
-    oracle = oracle_entries(runs, harness)
+    oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
     oracle_only || check_guard_inputs(runs)
@@ -1087,8 +1146,9 @@ function drive(args)
         for run in runs, b in BUILDS
             c = oracle[(run, b)]
             c.entry === nothing || continue
-            oracle[(run, b)] = (; c.key, c.path, entry = run_oracle_arm(run, b, harness[b], c, env, meta))
-            println(stderr, "wrote $(basename(c.path)): $b $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(run.kernels, ','))")
+            todo = [p.kernel for p in c.parts if p.entry === nothing]
+            oracle[(run, b)] = run_oracle_arm(run, b, harness[b], c, env, meta)
+            println(stderr, "wrote $b $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(todo, ','))")
         end
         return nothing
     end
@@ -1099,8 +1159,7 @@ function drive(args)
             if a == "qe"
                 append!(qe_lines[run], qe_arm_lines(run, run.kernels, env))
             else
-                c = oracle[(run, a)]
-                oracle[(run, a)] = (; c.key, c.path, entry = run_oracle_arm(run, a, harness[a], c, env, meta))
+                oracle[(run, a)] = run_oracle_arm(run, a, harness[a], oracle[(run, a)], env, meta)
             end
         end
         println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) $(isempty(run.orb) ? "" : "shared orbitals ")done")
@@ -1141,9 +1200,14 @@ function measure_runs(kernels, case, threads, aux, runs)
     ]
 end
 
-# The error for the cache entries `missing` lacks: each run and build, with its key and file.
+# The error for the cache entries `missing` lacks: each run, build and kernel, with its key and file.
 function missing_entries_error(missing)
-    msg = join(("$(b) $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(run.kernels, ',')): key $(json_line(c.key)) ($(c.path))" for (run, b, c) in missing), "\n  ")
+    msg = join(
+        (
+            "$(b) $(run.case) aux=$(run.aux) threads=$(run.threads) $(p.kernel): key $(json_line(p.key)) ($(p.path))"
+                for (run, b, c) in missing for p in c.parts if p.entry === nothing
+        ), "\n  "
+    )
     return ErrorException("bench: no oracle cache entry for\n  $msg\nrun `oracle_gate.jl drive --groups <integrals|scf> --oracle-only --lock <result>` to write the missing entries")
 end
 
@@ -1159,14 +1223,13 @@ function measure(args)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
-    harness = harness_binaries()
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs()])
     isempty(runs) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
-    oracle = oracle_entries(runs, harness)
+    oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
     check_guard_inputs(runs)
@@ -1201,13 +1264,10 @@ function measure(args)
 end
 
 # The whole-SCF guard. The timed rows run at `SCF_CONVERGENCE`, where the stopping rule does not
-# fix the energy to the parity tolerance, and the oracle's energies carry its Boys defect
-# (docs/src/parity.md), so the timed energies are not the parity check. Instead each row's guard
-# capture (references.toml, at scf_convergence 1e-10, on the capture's own input) is compared with
-# an untimed QuantumEngine run on the same input at `energy_tol = 1e-10` that uses the oracle's
-# Boys algorithm at the oracle's call sites (`oracle_boys_per_order!` for the one-electron and RI
-# integrals, `oracle_boys_eri!` for the four-center ones, from `test/reference/oracle_boys.jl`),
-# within the parity tolerance of the case: 1e-9 Ha (RHF), 1e-7 Ha (UHF).
+# fix the energy to the parity tolerance, so the timed energies are not the parity check. Instead
+# each row's guard capture (references.toml, at scf_convergence 1e-10, on the capture's own input)
+# is compared with an untimed QuantumEngine run on the same input at `energy_tol = 1e-10`, within
+# the parity tolerance of the case: 1e-9 Ha (RHF), 1e-7 Ha (UHF).
 const GUARD_CAPTURES = Dict(
     ("water", nothing, "scf_rhf") => "water_rhf_631g",
     ("benzene", nothing, "scf_rhf") => "benzene_rhf_631g_1e10",
@@ -1218,8 +1278,8 @@ const GUARD_CAPTURES = Dict(
 const GUARD_CONVERGENCE = 1.0e-10
 const GUARD_TOL = Dict("scf_rhf" => 1.0e-9, "scf_rij" => 1.0e-9, "scf_uhf" => 1.0e-7)
 
-# The oracle's RI-J+RI-K energy is a known oracle defect (half the exchange; docs/src/parity.md),
-# so the `scf_rijk` rows have no oracle energy to guard against. QuantumEngine's RI-J+RI-K energy
+# The oracle has an RI-J+RI-K capture for def2-universal-jkfit only, so the `scf_rijk` rows are
+# guarded without one. QuantumEngine's RI-J+RI-K energy
 # of the timed run is guarded by the RI fitting error instead: its distance from an untimed
 # QuantumEngine exact-exchange run (`DirectJK`) on the same case at `energy_tol = 1e-10` must be
 # within the RI fitting bound of the auxiliary set. Each entry is the bound that the test item
@@ -1276,26 +1336,17 @@ function guard_capture(case, aux, kernel; refs = TOML.parsefile(REFERENCES))
 end
 
 """
-    qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations, oracle_boys) -> Float64
+    qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations) -> Float64
 
 The total energy of one untimed QuantumEngine SCF of the whole-SCF `kernel` on `mol` in `bs`
-(`aux` its auxiliary set or `nothing`); with `oracle_boys` the integrals use the oracle's Boys
-algorithm at the oracle's call sites.
+(`aux` its auxiliary set or `nothing`).
 """
-function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations, oracle_boys::Bool)
+function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations)
     SCF = QuantumEngine.SCF
     jk = kernel == "scf_rij" ? SCF.RIJ(aux) : kernel == "scf_rijk" ? SCF.RIJK(aux) : kernel == "scf_rik" ? SCF.RIK(aux) : SCF.DirectJK()
     ref = kernel == "scf_uhf" ? SCF.UnrestrictedReference() : SCF.RestrictedReference()
     options = SCF.SCFOptions{Float64}(; energy_tol, max_iterations)
-    kw = if oracle_boys
-        ob = oracle_boys_module()
-        # `invokelatest`: the module's bindings are newer than this function's world.
-        (; boys = Base.invokelatest(getglobal, ob, :oracle_boys_per_order!), boys_eri = Base.invokelatest(getglobal, ob, :oracle_boys_eri!))
-    else
-        (;)
-    end
-    # `invokelatest`: the oracle-Boys module is defined after this function was compiled.
-    result = Base.invokelatest(SCF.run_scf, ref, mol, bs, SCF.HartreeFock(jk); options, kw...)
+    result = SCF.run_scf(ref, mol, bs, SCF.HartreeFock(jk); options)
     return Float64(result.energy)
 end
 
@@ -1345,7 +1396,7 @@ function whole_scf_guard(run, qe_rows)
         bound === nothing && return ["$kernel aux=$aux: $name has no entry for $aux"]
         e_exact = get!(GUARD_ENERGIES, (case, nothing, "exact")) do
             mol = scf_molecule(case)
-            qe_scf_energy(mol, build_basis(mol, "6-31g"), "scf_rhf", nothing; energy_tol = GUARD_CONVERGENCE, max_iterations = 100, oracle_boys = false)
+            qe_scf_energy(mol, build_basis(mol, "6-31g"), "scf_rhf", nothing; energy_tol = GUARD_CONVERGENCE, max_iterations = 100)
         end
         problems = String[]
         for l in qe_rows
@@ -1359,12 +1410,12 @@ function whole_scf_guard(run, qe_rows)
         mol = molecule(cap.input)
         bs = build_basis(mol, cap.input.basis)
         auxbs = aux === nothing ? nothing : aux_basis(mol, aux)
-        qe_scf_energy(mol, bs, kernel, auxbs; energy_tol = GUARD_CONVERGENCE, cap.input.max_iterations, oracle_boys = true)
+        qe_scf_energy(mol, bs, kernel, auxbs; energy_tol = GUARD_CONVERGENCE, cap.input.max_iterations)
     end
     tol = GUARD_TOL[kernel]
     d = abs(e_qe - cap.energy)
     return d <= tol ? String[] :
-        ["$kernel guard: QuantumEngine (oracle Boys) $e_qe against the capture $(cap.name) $(cap.energy), difference $d above $tol"]
+        ["$kernel guard: QuantumEngine $e_qe against the capture $(cap.name) $(cap.energy), difference $d above $tol"]
 end
 
 """
