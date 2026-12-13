@@ -3557,3 +3557,291 @@ fdiv = 16
 sqrt = 0
 stack_loads = 34
 stack_stores = 5
+
+[x86_64-512-znver5."tpss polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 170
+sqrt = 28
+stack_loads = 414
+stack_stores = 174
+
+[x86_64-512-znver5."tpss polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 170
+sqrt = 28
+stack_loads = 481
+stack_stores = 184
+
+[x86_64-512-znver5."tpss polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 269
+sqrt = 16
+stack_loads = 528
+stack_stores = 281
+
+[x86_64-512-znver5."tpss polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 269
+sqrt = 16
+stack_loads = 505
+stack_stores = 240
+
+[x86_64-512-znver5."tpss polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 475
+sqrt = 16
+stack_loads = 1532
+stack_stores = 984
+
+[x86_64-512-znver5."tpss polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 475
+sqrt = 16
+stack_loads = 1711
+stack_stores = 1111
+
+[x86_64-512-znver5."tpss restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 172
+sqrt = 28
+stack_loads = 399
+stack_stores = 156
+
+[x86_64-512-znver5."tpss restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 172
+sqrt = 28
+stack_loads = 507
+stack_stores = 161
+
+[x86_64-512-znver5."tpss restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 260
+sqrt = 16
+stack_loads = 597
+stack_stores = 207
+
+[x86_64-512-znver5."tpss restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 260
+sqrt = 16
+stack_loads = 549
+stack_stores = 191
+
+[x86_64-512-znver5."tpss restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 213
+sqrt = 8
+stack_loads = 581
+stack_stores = 275
+
+[x86_64-512-znver5."tpss restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 213
+sqrt = 8
+stack_loads = 609
+stack_stores = 302
+
+[x86_64-512-znver5."tpss_c polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 260
+sqrt = 32
+stack_loads = 634
+stack_stores = 295
+
+[x86_64-512-znver5."tpss_c polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 260
+sqrt = 32
+stack_loads = 758
+stack_stores = 274
+
+[x86_64-512-znver5."tpss_c polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 378
+sqrt = 16
+stack_loads = 1006
+stack_stores = 603
+
+[x86_64-512-znver5."tpss_c polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 374
+sqrt = 16
+stack_loads = 848
+stack_stores = 411
+
+[x86_64-512-znver5."tpss_c polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 319
+sqrt = 8
+stack_loads = 1016
+stack_stores = 689
+
+[x86_64-512-znver5."tpss_c polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 1260
+sqrt = 32
+stack_loads = 5900
+stack_stores = 3352
+
+[x86_64-512-znver5."tpss_c restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 132
+sqrt = 16
+stack_loads = 268
+stack_stores = 103
+
+[x86_64-512-znver5."tpss_c restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 132
+sqrt = 16
+stack_loads = 373
+stack_stores = 116
+
+[x86_64-512-znver5."tpss_c restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 178
+sqrt = 8
+stack_loads = 456
+stack_stores = 156
+
+[x86_64-512-znver5."tpss_c restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 178
+sqrt = 8
+stack_loads = 459
+stack_stores = 155
+
+[x86_64-512-znver5."tpss_c restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 133
+sqrt = 4
+stack_loads = 391
+stack_stores = 162
+
+[x86_64-512-znver5."tpss_c restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 133
+sqrt = 4
+stack_loads = 370
+stack_stores = 149
+
+[x86_64-512-znver5."tpss_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+stack_loads = 277
+stack_stores = 148
+
+[x86_64-512-znver5."tpss_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 24
+stack_loads = 265
+stack_stores = 152
+
+[x86_64-512-znver5."tpss_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 164
+sqrt = 16
+stack_loads = 306
+stack_stores = 185
+
+[x86_64-512-znver5."tpss_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 164
+sqrt = 16
+stack_loads = 361
+stack_stores = 192
+
+[x86_64-512-znver5."tpss_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 160
+sqrt = 8
+stack_loads = 478
+stack_stores = 283
+
+[x86_64-512-znver5."tpss_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 160
+sqrt = 8
+stack_loads = 505
+stack_stores = 295
+
+[x86_64-512-znver5."tpss_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 12
+stack_loads = 89
+stack_stores = 42
+
+[x86_64-512-znver5."tpss_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 12
+stack_loads = 85
+stack_stores = 38
+
+[x86_64-512-znver5."tpss_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 82
+sqrt = 8
+stack_loads = 136
+stack_stores = 70
+
+[x86_64-512-znver5."tpss_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 82
+sqrt = 8
+stack_loads = 141
+stack_stores = 78
+
+[x86_64-512-znver5."tpss_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 4
+stack_loads = 188
+stack_stores = 98
+
+[x86_64-512-znver5."tpss_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 80
+sqrt = 4
+stack_loads = 191
+stack_stores = 109
