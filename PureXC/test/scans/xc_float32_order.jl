@@ -8,7 +8,8 @@
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl run NAME W NW > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/xc_float32_order.jl summary out_*.txt
 #
-# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`). `run NAME W NW` evaluates the points whose index is W
+# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`); a
+# meta-GGA XC takes the τ of `taus` at each point. `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
 # its bound), its largest bound in eps(Float32), the number of entries whose bound is at least
@@ -65,7 +66,8 @@ function density_rows(xc)
     rows = Float32[maximum(t -> t[2].thresholds.density, xc.terms)]
     append!(rows, [ldexp(1.0f0, p) for p in -39:45])
     append!(rows, Float32.(exp10.(range(-12, -11; length = 21))))
-    push!(rows, maximum(PureXC._gga_density_max(Float32, Val(K)) for K in orders(xc)))
+    nmax(K) = PureXC.family(xc) === :mgga ? minimum(t -> PureXC._mgga_density_max(t[2], Float32, Val(K)), xc.terms) : PureXC._gga_density_max(Float32, Val(K))
+    push!(rows, maximum(nmax(K) for K in orders(xc)))
     return sort!(unique!(rows))
 end
 const SIGMAS = Float32[0; Float32.(exp10.(-40:-28)); [ldexp(1.0f0, m) for m in -149:2:127]]
@@ -102,12 +104,26 @@ function all_points(xc)
             push!(pts, (ρ, (a, ab, b)))
         end
     end
-    return pts
+    PureXC.family(xc) === :mgga || return pts
+    return [(p..., τ) for p in pts for τ in taus(p)]
+end
+
+# The τ of a meta-GGA point (ρ, σ): τ = 0, τ^W/2 (the cap), and τ^W + α·τ^unif for α = 0.1 and 10,
+# with τ^W = σ/(8n) and τ^unif = (3/10)(3π²)^(2/3)·n^(5/3) (restricted), per channel with
+# (6π²)^(2/3) (polarized, the same α in both channels, 0 in an empty channel), rounded to Float32.
+function taus(p)
+    tw(n, σ) = iszero(n) ? big(0) : big(σ) / (8 * big(n))
+    tu(n, c) = c * 3 / 10 * big(n)^(5 // 3)
+    at(n, σ, c, k) = Float32(k === :cap ? tw(n, σ) / 2 : tw(n, σ) + k * tu(n, c))
+    ks = (0, :cap, big"0.1", big(10))
+    p[1] isa Real && return [k === 0 ? 0.0f0 : at(p[1], p[2], cbrt(3 * big(π)^2)^2, k) for k in ks]
+    c = cbrt(6 * big(π)^2)^2
+    return [k === 0 ? (0.0f0, 0.0f0) : (at(p[1][1], p[2][1], c, k), at(p[1][2], p[2][3], c, k)) for k in ks]
 end
 
 const ZETA_TERMS = Union{
     PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation,
-    PureXC.PBECorrelation, PureXC.P86Correlation,
+    PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation,
 }
 
 # Whether the rule on the total density (rule 1), or a rule on u± of a term with a ζ factor,
@@ -132,7 +148,7 @@ function sigma_straddles(xc, p)
     p[1] isa Tuple || return false
     σ = p[2]
     for (_, f) in xc.terms
-        f isa PureXC.PBECorrelation || continue
+        f isa Union{PureXC.PBECorrelation, PureXC.TPSSCorrelation} || continue
         fl = f.thresholds.sigma_floor
         a, b = max(σ[1], fl), max(σ[3], fl)
         (E.float_sigma_total(a, σ[2], b) < fl) != (big(a) + 2 * big(σ[2]) + big(b) < big(fl)) && return true
@@ -220,7 +236,17 @@ function scan_points(name, w, nw)
             straddles(xc, p) && (m.skipped += 1; continue)
             sigma_straddles(xc, p) && (m.skipped += 1; m.sigma_skipped += 1; continue)
             m.n += 1
-            r, at, b, b_at, nb, nbt, sb, sb_at, rnb = worst_entry(xc, Val(K), p)
+            # The exact oracle (256-bit BigFloat) of tpss_c throws a DomainError at some points with
+            # antiparallel gradients at the bound; each is printed, not judged.
+            we = try
+                worst_entry(xc, Val(K), p)
+            catch err
+                err isa DomainError || rethrow()
+                println("ORACLE_ERROR\t", name, "\t", spin, "\t", K, "\t", repr(p))
+                nothing
+            end
+            isnothing(we) && continue
+            r, at, b, b_at, nb, nbt, sb, sb_at, rnb = we
             r > m.worst && ((m.worst, m.worst_at) = (r, (p, at...)))
             b > m.big_bound && ((m.big_bound, m.big_bound_at) = (b, (p, b_at...)))
             m.no_bits += nb

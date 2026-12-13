@@ -32,8 +32,7 @@ end
     for T in (Float64, Float32)
         for f in (
                 lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
-                tpss_x(T),
-                tpss_c(T),
+                tpss_x(T), tpss_c(T), tpss(T),
             )
             F = typeof(f)
             @test isconcretetype(F)

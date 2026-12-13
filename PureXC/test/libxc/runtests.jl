@@ -8,8 +8,9 @@
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c, b3lyp(), which is compared with Libxc's single
 # hyb_gga_xc_b3lyp evaluated with the GGA inputs, lda_c_pz, p86_c, mpw91_x, and b2plyp(),
-# dsd_pbep86() and mpw2plyp(), which are compared with the sum of Libxc's components weighted by
-# PureXC's Float64 weights, `references`) and spin case, the grid points (polarized: with
+# dsd_pbep86(), mpw2plyp() and tpss(), which are compared with the sum of Libxc's components weighted
+# by PureXC's Float64 weights, `references`, and the meta-GGAs tpss_x and tpss_c) and spin case, the
+# grid points (polarized: with
 # `near_polarized_points`) are labeled above or below the thresholds (`is_above`). Every gated item
 # takes the above points; the below points are printed, not gated (the rule items of the main suite
 # gate them). For a functional with a ζ-factor rule (`has_zeta_rule`), the polarized points where
@@ -25,7 +26,9 @@
 # FLOOR at every point, and the other entries of the point keep the Libxc items (`ROUTED`); so are
 # the entries where Libxc departs from mPW91's formula (`sample_routed`), in mpw91_x and in the sums
 # with an mPW91 term. Above points in the ε_ζ band of a PZ81 or P86 term that are not tie points
-# (`in_zeta_band`) are compared with `spec_big` as the tie points are.
+# (`in_zeta_band`) are compared with `spec_big` as the tie points are. In a row with a tpss_c term,
+# a point that would be a known difference but where Libxc agrees with `spec_big` evaluated with
+# Libxc's ε_σ (`rule8_big`) is a rule-8 point, counted apart (`RULE8`).
 #
 # Oracles: Libxc's outputs (orders 0 to 2, Float64; Libxc 7.0.0 is built without third
 # derivatives), and the same functional converted exactly to BigFloat at 256 bits (`exact_big`),
@@ -54,6 +57,7 @@
 using Libxc: Libxc
 using PureXC
 using Printf
+using Serialization: deserialize, serialize
 using Test
 
 include("grid.jl")
@@ -82,6 +86,9 @@ const FUNCTIONALS = (
     ("b2plyp", b2plyp, (:gga_x_b88, :gga_c_lyp)),
     ("dsd_pbep86", dsd_pbep86, (:gga_x_pbe, :gga_c_p86)),
     ("mpw2plyp", mpw2plyp, (:gga_x_mpw91, :gga_c_lyp)),
+    ("tpss_x", tpss_x, :mgga_x_tpss),
+    ("tpss_c", tpss_c, :mgga_c_tpss),
+    ("tpss", tpss, (:mgga_x_tpss, :mgga_c_tpss)),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -357,6 +364,10 @@ const KNOWN = Dict(
     ("dsd_pbep86", :restricted) => (0, 0.0), ("dsd_pbep86", :polarized) => (306, 1.859e-3),
     ("mpw2plyp", :restricted) => (0, 0.0), ("mpw2plyp", :polarized) => (0, 0.0),
 )
+# The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
+# error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
+# entry has none.
+const RULE8 = Dict{Tuple{String, Symbol}, Tuple{Int, Float64}}()
 
 # Entries compared with `spec_big` instead of Libxc, per functional and spin case: a list of routed
 # populations, each (field, the candidate components in Libxc's layout, the count over the above
@@ -428,9 +439,35 @@ end
 sigma_own_scale(f) = f isa Union{PureXC.P86Correlation, PureXC.MPW91Exchange}
 sigma_own_scale(f::PureXC.XC) = any(t -> sigma_own_scale(t[2]), f.terms)
 
-# The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4), and
-# the thresholds of those terms of a functional: the tie points are taken over them alone.
-has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation, PureXC.P86Correlation}
+# Rule 8 of `mgga/mgga_c_tpss.md`: PureXC evaluates ε_σ at ζ = 1 exactly, φ = 2^(−1/3); Libxc with
+# 1 − ζ replaced by ε_ζ, φ = (2^(2/3) + ε_ζ^(2/3))/2 (spec section 7, Libxc behavior). While
+# LIBXC_PHI[] is set, a BigFloat TPSS correlation takes Libxc's φ in ε_σ, in the ε_σ of the larger
+# channel of form 7 included; every other evaluation is unchanged. `rule8_big(sb, p)` gives the
+# outputs to order 2 of the BigFloat functional `sb` evaluated so at the point p. A point where
+# Libxc's error against `spec_big` exceeds FLOOR but its error against `rule8_big` does not is a
+# rule-8 point (`RULE8`): PureXC is compared with `spec_big` there, (a) FLOOR, and the count and
+# Libxc's largest error are recorded apart from the known differences.
+const LIBXC_PHI = Ref(false)
+function PureXC._tpss_c_constants(::Type{BigFloat})
+    c = map(BigFloat, PureXC._TPSS_C_EXACT)
+    LIBXC_PHI[] || return c
+    return ((cbrt(big(2))^2 + cbrt(big(eps(Float64)))^2) / 2, Base.tail(c)...)
+end
+function rule8_big(sb, p)
+    LIBXC_PHI[] = true
+    try
+        return bigfields(sb, 2, p)
+    finally
+        LIBXC_PHI[] = false
+    end
+end
+has_rule8(f) = f isa PureXC.TPSSCorrelation
+has_rule8(f::PureXC.XC) = any(t -> has_rule8(t[2]), f.terms)
+
+# The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4,
+# tpss_c rule 7), and the thresholds of those terms of a functional: the tie points are taken over
+# them alone.
+has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation}
 zeta_thresholds(f::PureXC.XC) = Tuple(t[2].thresholds for t in f.terms if has_zeta_rule(t[2]))
 zeta_thresholds(f::PureXC.AbstractFunctional) = has_zeta_rule(f) ? f.thresholds : ()
 
@@ -671,25 +708,44 @@ end
 # Richardson differences of Libxc's order 2 for the order-3 components at the points `pts`: each
 # order-3 component ∂_i∂_j∂_k e is the derivative in input i of the order-2 component ∂_j∂_k e.
 #
-# A density input takes central differences D(h) = (f(x + h) − f(x − h))/(2h); a σ input,
+# A density input takes central differences D(h) = (f(x + h) − f(x − h))/(2h); a σ or τ input,
 # one-sided second-order differences D(h) = s·(−3f(x) + 4f(x + s·h) − f(x + 2s·h))/(2h), forward
-# for σαα, σββ and restricted σ and backward for σαβ (the grid's parallel gradients put σαβ at its
-# bound √σαα·√σββ, which an increase of σαβ or a decrease of σαα or σββ would cross). The value is
-# the Richardson extrapolation (4D(h/2) − D(h))/3.
+# for σαα, σββ, restricted σ and every τ, and backward for σαβ (the grid's parallel gradients put
+# σαβ at its bound √σαα·√σββ, which an increase of σαβ or a decrease of σαα or σββ would cross). The
+# value is the Richardson extrapolation (4D(h/2) − D(h))/3.
 #
-# The step h is 1e-3 of the scale on which the input varies: x for a density; for σ (restricted,
-# σαα and σββ) max(σ, σ₁), with σ₁ the smaller of the σ at which the reduced gradient s of its
-# channel (restricted: of n) is 1 and the σ at which t is 1 (φ = 1; polarized, a quarter of it, at
-# the total density). At σ ≪ σ₁ a step of 1e-3·σ changes the outputs by less than their rounding,
-# and a step of 1e-3 of the larger of the two scales has a truncation error near 1e-3 where the
-# other is far smaller. For σαβ, h = 1e-3·max(|σαβ|, √(σ₁α·σ₁β)), at most
+# The step h is 1e-3 of the scale on which the input varies: x for a density and for τ; for σ
+# (restricted, σαα and σββ) max(σ, σ₁), with σ₁ the smaller of the σ at which the reduced gradient s
+# of its channel (restricted: of n) is 1 and the σ at which t is 1 (φ = 1; polarized, a quarter of
+# it, at the total density). At σ ≪ σ₁ a step of 1e-3·σ changes the outputs by less than their
+# rounding, and a step of 1e-3 of the larger of the two scales has a truncation error near 1e-3
+# where the other is far smaller. For σαβ, h = 1e-3·max(|σαβ|, √(σ₁α·σ₁β)), at most
 # (σαβ + √σαα·√σββ)/4, so that σαβ − 2h stays within the bound. A functional whose outputs depend on
 # a non-integer power of σ (`sigma_own_scale`) varies on the scale of σ itself, so with `sigma_own`
 # each σ input takes h = 1e-3·|σ| (σαβ: at most (σαβ + √σαα·√σββ)/4): its order-3 σ entries grow
 # without bound as σ → 0, and a step of the scale σ₁ ≫ σ has a truncation error of the order of the
 # entry.
 #
-# Of the inputs i of the component, the one whose order-2 component g has the smallest |g|/h_i is
+# A meta-GGA (per channel σ_σσ, n_σ, τ_σ; restricted σ, n, τ) varies with α = (τ − τ^W)/τ^unif,
+# τ^W = σ/(8n), by 1 over a change of τ^unif in τ, of 8n·τ^unif in σ and of n·τ^unif/τ in n, and
+# follows a different formula where σ > 8nτ (the cap, which lowers σ), where Libxc's derivatives at
+# z = σ/(8nτ) = 1 depend on the rounding of z. τ steps forward, h = 1e-3·min(τ, τ^unif); a density
+# step is the GGA's times min(1, τ^unif/τ), at most (n − σ/(8τ))/2, so that n − h stays below the cap
+# by half its distance; σαβ takes the GGA's step, at most 1e-3·8·√(n_ατ_α·n_βτ_β)·min over the
+# channels of min(1, τ^unif/τ). σ (restricted, σαα and σββ) takes two estimators, one of the GGA's
+# step and one of h = 1e-2·σ, each at most 1e-3·8n·min(τ, τ^unif) and (8nτ − σ)/4, so that σ + 2h
+# stays below the cap by half its distance. The τ-derivatives of z² and z³ vanish as powers of σ at
+# σ → 0, so those order-3 entries vary on the scale of σ itself, where the GGA's step, far larger,
+# has a truncation error of the order of the entry; the exchange entries at small σ vary on the GGA's
+# scale, where a step of 1e-3·σ is lost in Libxc's rounding of its order-2 entries (1.4e-10 relative
+# for mgga_x_tpss's v2sigma2 at n = 1.6e-7, s = 1e-3). At the grid's smallest α = 0.01 and largest
+# s = 10, τ^W/τ ≈ 1 − 6e-5, so the cap limits a step to about 3e-5 of its input there.
+#
+# For a meta-GGA, of the estimators (input and step) of the component, the one with the smallest
+# (|D(h) − D(h/2)| + eps·|g|/h)/|value| is taken, with g the BigFloat value of the order-2 component
+# that it differentiates: the first term estimates the truncation error from Libxc's values, the
+# second the rounding of the differences. For an LDA or GGA, of the inputs i of the component, the
+# one whose order-2 component g has the smallest |g|/h_i is
 # taken, with g the BigFloat value at that point (`wants`, the BigFloat fields of each point to
 # order 2 or more): the differences of g over the steps are of size h_i·|∂_i g|, so |g|/h_i
 # measures the digits they lose to cancellation, for each i against the same ∂_i g. A large
@@ -702,62 +758,82 @@ end
 # being below ROUTE_THETA of its field stays a candidate: `richardson_relerr` holds the order-3
 # entries its differences give to 1e-6·m where they are below it.
 function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sigma_own = false)
-    family === :mgga && throw(ArgumentError("libxc: the Richardson steps in τ are not defined, so richardson_order3 is not defined for :mgga"))
     nρ, nσ = nvars(family, spin)
-    N = nρ + nσ
-    lay2 = layout(nρ, nσ, 2)
-    lay3 = layout(nρ, nσ, 3)
+    nτ = ntau(family, spin)
+    N = nρ + nσ + nτ
+    lay2 = layout(nρ, nσ, nτ, 2)
+    lay3 = layout(nρ, nσ, nτ, 3)
     # position of each order-2 multi-index: (field index, component index) in the fields to order 2
     pos2 = Dict{NTuple{N, Int}, Tuple{Int, Int}}()
     for (fi, αs) in enumerate(lay2), (ci, α) in enumerate(αs)
         sum(α) == 2 && (pos2[α] = (fi, ci))
     end
-    flat(p) = (spin === :restricted ? (p[1],) : p[1])..., (nσ == 0 ? () : spin === :restricted ? (p[2],) : p[2])...
-    unflat(v) = if spin === :restricted
-        nσ == 0 ? (v[1],) : (v[1], v[2])
-    else
-        nσ == 0 ? ((v[1], v[2]),) : ((v[1], v[2]), (v[3], v[4], v[5]))
-    end
+    pol = spin === :polarized
+    flat(p) = Tuple(Iterators.flatten(map(x -> pol ? x : (x,), p)))
+    unflat(v) = pol ? (nσ == 0 ? ((v[1], v[2]),) : nτ == 0 ? ((v[1], v[2]), (v[3], v[4], v[5])) : ((v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]))) : Tuple(v)
     xs = [collect(flat(p)) for p in pts]
     # σ at t = 1 (φ = 1) at the total density n, 16·k_F·n²/π.
     sigma_t(n) = 16 * cbrt(3π^2 * n) * n^2 / π
-    function step(x, i)
+    function gga_step(x, i)
         i <= nρ && return 1.0e-3 * x[i]
         if sigma_own
-            spin === :polarized && i == nρ + 2 && return min(1.0e-3 * abs(x[i]), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
+            pol && i == nρ + 2 && return min(1.0e-3 * abs(x[i]), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
             return 1.0e-3 * x[i]
         end
-        spin === :restricted && return 1.0e-3 * max(x[i], min(_sigma_restricted(x[1], 1), sigma_t(x[1])))
+        pol || return 1.0e-3 * max(x[i], min(_sigma_restricted(x[1], 1), sigma_t(x[1])))
         st = sigma_t(x[1] + x[2]) / 4
         s1a, s1b = min(_sigma_channel(x[1], 1), st), min(_sigma_channel(x[2], 1), st)
         i == nρ + 1 && return 1.0e-3 * max(x[i], s1a)
         i == nρ + 3 && return 1.0e-3 * max(x[i], s1b)
         return min(1.0e-3 * max(abs(x[i]), sqrt(s1a * s1b)), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
     end
-    hs = [[step(x, i) for i in 1:N] for x in xs]
-    direction(i) = i <= nρ ? 0 : (spin === :polarized && i == nρ + 2 ? -1 : 1)
-    # Libxc order 2 at the points shifted by t·h_i in input i
-    shifted(i, t) = libxc_fields(refs, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt][i], i)) for (pt, x) in pairs(xs)])
-    deriv = Vector{Any}(undef, N)
+    # τ^unif of a channel (restricted: of n), and its τ_σ (restricted: τ): α = (τ − τ^W)/τ^unif
+    # varies by 1 over a change of τ^unif in τ, and of 8n·τ^unif in σ.
+    tau_unif(x, c) = (pol ? cbrt(6π^2)^2 : cbrt(3π^2)^2) * 3 / 10 * x[c]^(5 / 3)
+    tau_of(x, c) = x[nρ + nσ + c]
+    # The scale of α in a channel relative to τ: min(1, τ^unif/τ).
+    alpha_ratio(x, c) = min(1, tau_unif(x, c) / tau_of(x, c))
+    # The steps of input i at the point x: one, or for a meta-GGA's σ two (`step`).
+    function steps(x, i)
+        family === :mgga || return (gga_step(x, i),)
+        if i > nρ + nσ
+            c = i - nρ - nσ
+            return (1.0e-3 * min(x[i], tau_unif(x, c)),)
+        end
+        i <= nρ && return (min(alpha_ratio(x, i) * gga_step(x, i), (x[i] - (pol ? x[2i + 1] : x[2]) / (8 * tau_of(x, i))) / 2),)
+        if pol && i == nρ + 2
+            lim = min((x[i] + sqrt(x[3]) * sqrt(x[5])) / 4, 1.0e-3 * 8 * min(alpha_ratio(x, 1), alpha_ratio(x, 2)) * sqrt(x[1] * x[6] * x[2] * x[7]))
+            return (min(gga_step(x, i), lim), min(1.0e-2 * abs(x[i]), lim))
+        end
+        c = pol ? (i - 1) ÷ 2 : 1
+        n, σ, τ = x[c], x[i], tau_of(x, c)
+        lim = min(1.0e-3 * 8n * min(τ, tau_unif(x, c)), (8n * τ - σ) / 4)
+        return (min(gga_step(x, i), lim), min(1.0e-2 * σ, lim))
+    end
+    # The estimators: (input i, its step at each point), one per step of `steps`.
+    est = [(i, [steps(x, i)[j] for x in xs]) for i in 1:N for j in eachindex(steps(xs[1], i))]
+    direction(i) = i <= nρ ? 0 : (pol && i == nρ + 2 ? -1 : 1)
+    # Libxc order 2 at the points shifted by t·h in input i, with h the steps `hs` of the points
+    shifted(i, hs, t) = libxc_fields(refs, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt], i)) for (pt, x) in pairs(xs)])
     base = libxc_fields(refs, family, spin, pts)
-    for i in 1:N
+    # Each estimator gives, at a point and order-2 component, the Richardson value and |D(h) − D(h/2)|.
+    deriv = map(est) do (i, hs)
         s = direction(i)
         if s == 0
-            fp1, fm1, fph, fmh = shifted(i, 1), shifted(i, -1), shifted(i, 0.5), shifted(i, -0.5)
-            deriv[i] = (pt, f2, c) -> begin
-                h = big(hs[pt][i])
+            fp1, fm1, fph, fmh = shifted(i, hs, 1), shifted(i, hs, -1), shifted(i, hs, 0.5), shifted(i, hs, -0.5)
+            return (pt, f2, c) -> begin
+                h = big(hs[pt])
                 D1 = (fp1[pt][f2][c] - fm1[pt][f2][c]) / (2h)
                 Dh = (fph[pt][f2][c] - fmh[pt][f2][c]) / h
-                (4Dh - D1) / 3
+                ((4Dh - D1) / 3, abs(Dh - D1))
             end
-        else
-            f1, f2s, fh = shifted(i, s), shifted(i, 2s), shifted(i, s / 2)
-            deriv[i] = (pt, f2, c) -> begin
-                h = big(hs[pt][i])
-                D1 = s * (-3 * base[pt][f2][c] + 4 * f1[pt][f2][c] - f2s[pt][f2][c]) / (2h)
-                Dh = s * (-3 * base[pt][f2][c] + 4 * fh[pt][f2][c] - f1[pt][f2][c]) / h
-                (4Dh - D1) / 3
-            end
+        end
+        f1, f2s, fh = shifted(i, hs, s), shifted(i, hs, 2s), shifted(i, hs, s / 2)
+        return (pt, f2, c) -> begin
+            h = big(hs[pt])
+            D1 = s * (-3 * base[pt][f2][c] + 4 * f1[pt][f2][c] - f2s[pt][f2][c]) / (2h)
+            Dh = s * (-3 * base[pt][f2][c] + 4 * fh[pt][f2][c] - f1[pt][f2][c]) / h
+            ((4Dh - D1) / 3, abs(Dh - D1))
         end
     end
     order3 = filter(αs -> sum(first(αs)) == 3, lay3)
@@ -765,13 +841,22 @@ function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sig
         map(order3) do αs
             map(αs) do α
                 below(i) = pos2[Base.setindex(α, α[i] - 1, i)]
-                cost(i) = iszero(hs[pt][i]) ? big(Inf) : abs(wants[pt][below(i)[1]][below(i)[2]]) / hs[pt][i]
                 ok(i) = isnothing(routed) || !(below(i)[2] in routed[pt][below(i)[1]])
-                cands = [i for i in 1:N if α[i] > 0 && ok(i)]
+                cands = [e for e in eachindex(est) if α[est[e][1]] > 0 && ok(est[e][1])]
                 isempty(cands) && return nothing
-                i = argmin(cost, cands)
-                fi, ci = below(i)
-                deriv[i](pt, fi, ci)
+                at(e) = deriv[e](pt, below(est[e][1])...)
+                if family === :mgga
+                    # |D(h) − D(h/2)| estimates the truncation error and eps·|g|/h the rounding of the
+                    # differences, both relative to the value.
+                    function rel(e)
+                        v = at(e)
+                        g = wants[pt][below(est[e][1])[1]][below(est[e][1])[2]]
+                        return iszero(v[1]) ? big(Inf) : (v[2] + eps(Float64) * abs(g) / est[e][2][pt]) / abs(v[1])
+                    end
+                    return first(at(argmin(rel, cands)))
+                end
+                cost(e) = (h = est[e][2][pt]; iszero(h) ? big(Inf) : abs(wants[pt][below(est[e][1])[1]][below(est[e][1])[2]]) / h)
+                return first(at(argmin(cost, cands)))
             end
         end
     end
@@ -810,7 +895,12 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # eps/(1 − |ζ|) = 2.2e-4 at 1 − |ζ| = 1e-12), and 2.0e4 for pbe_c at v3sigma3 at
 # ((3.15e-7, 631), (2.8e-14, 0.071, 1.8e11)), where a step of 1e-3 to 1e-1 of σαα changes
 # v2sigma2 (8e-26) by far less than its rounding, so the differences are its rounding alone.
-function compare_float64(name, refs, f, fb, sb, spin, above, names, known, near)
+#
+# The row loop passes the above points in chunks of CHUNK: the BigFloat fields and Libxc's shifted
+# fields of the Richardson differences are held for one chunk at a time (a polarized meta-GGA row
+# has about 2.8e5 above points, whose order-3 BigFloat fields alone take several gigabytes).
+const CHUNK = 4096
+function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8, near)
     fam = family(f)
     lx = libxc_fields(refs, fam, spin, above)
     wants = [bigfields(fb, 3, p) for p in above]
@@ -830,6 +920,15 @@ function compare_float64(name, refs, f, fb, sb, spin, above, names, known, near)
         spec, routed = specs[i], routes[i]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(jl2)]
         if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
+            s8 = has_rule8(f) ? rule8_big(sb, p) : nothing
+            if !isnothing(s8) && maximum(k -> field_relerr(lx[i][k][kept[k]], s8[k][kept[k]]), eachindex(jl2)) <= FLOOR
+                push!(rule8, p)
+                for k in eachindex(jl2)
+                    record!(result(name, spin, :rule8_libxc), field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), p, names[k])
+                    record!(result(name, spin, :rule8_jl), field_relerr(jl2[k], spec[k]), p, names[k])
+                end
+                continue
+            end
             push!(known, p)
             record_known!(name, spin, f, p, jl2, lx[i], spec, names)
             continue
@@ -862,6 +961,11 @@ function compare_float64(name, refs, f, fb, sb, spin, above, names, known, near)
             skipped > 0 && record!(result(name, spin, :richardson_routed), skipped + result(name, spin, :richardson_routed).value, p, names[k])
         end
     end
+    return
+end
+
+# Order 4 against BigFloat, on ten points spread over the above points (`subgrid`).
+function compare_order4(name, f, fb, spin, above, names)
     for p in subgrid(above)
         got = fields_at(f, 4, p)
         want = bigfields(fb, 4, p)
@@ -943,14 +1047,16 @@ end
 # (`PureXC._widened(f32, BigFloat)`, the `exact_spec` of the per-entry tests); κ̂ comes from the Float64 functional and its exact function at the same point.
 # The difference of the two exact functions (the rounding of the parameters) is recorded per order,
 # not gated.
-function compare_float32(name, f64, f32, fb, spin, pts, names)
+# With `points`, the per-point items run over those points (a part of `pts`) and, with `tail`, the
+# order-4 subgrid and `band_points` follow; it returns the number of above points of `points`.
+function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tail = true)
     t64, t32 = thresholds_of(f64), thresholds_of(f32)
     z64, z32 = zeta_thresholds(f64), zeta_thresholds(f32)
     fb32, fw = exact_big(f32), PureXC._widened(f32, BigFloat)
     oracle32(K) = K > PureXC._float32_max_order(typeof(f32)) ? fw : fb32
     isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_tie(q, z64) && !zeta_tie(q, z32) && !libxc_straddles(q, z64)
     above32 = 0
-    for p in pts
+    for p in points
         q = to_float32(p)
         ab = isabove(q)
         # Each order is read from the call of that order (orders 0 and 1 from an order-1 call), so
@@ -978,6 +1084,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names)
             end
         end
     end
+    tail || return above32
     for p in subgrid(filter(p -> isabove(to_float32(p)), pts))
         q = to_float32(p)
         got = fields_at(f32, 4, q)
@@ -1014,11 +1121,13 @@ function record_nonfinite32!(name, spin, got, want32, names, orders, q)
 end
 
 # Float32 points of the finiteness item below the grid, at the smallest accepted densities and σ:
-# n = 1e-12 and 21 log-spaced values over [1e-12, 1e-11]; for a GGA, σ = 0 and 10^m for
+# n = 1e-12 and 21 log-spaced values over [1e-12, 1e-11]; for a GGA or meta-GGA, σ = 0 and 10^m for
 # m = −40 … −28 (restricted σ; polarized σ_cc in each channel that is not empty, with σαβ =
-# ±√σαα·√σββ). Polarized splits: one channel empty in either order, equal channels and 9:1. There,
-# at order 2, pbe_x(Float32) and pbe_c(Float32) give v2sigma2 entries beyond floatmax(Float32) of
-# opposite signs, while their exact sum is beyond floatmax(Float32) too (at (1e-12, 0), 5.93e43).
+# ±√σαα·√σββ); for a meta-GGA, τ = 0, 1e-20 and 1e-12 (restricted τ; polarized τ_σ in each channel
+# that is not empty, 0 in an empty one). Polarized splits: one channel empty in either order, equal
+# channels and 9:1. There, at order 2, pbe_x(Float32) and pbe_c(Float32) give v2sigma2 entries
+# beyond floatmax(Float32) of opposite signs, while their exact sum is beyond floatmax(Float32) too
+# (at (1e-12, 0), 5.93e43).
 function band_points(fam, spin)
     ns = unique(Float32[1.0f-12; Float32.(exp10.(range(-12, -11; length = 21)))])
     splits(n) = ((n, 0.0f0), (0.0f0, n), (n / 2, n / 2), (Float32(0.9 * n), Float32(0.1 * n)))
@@ -1027,14 +1136,20 @@ function band_points(fam, spin)
         return [(ρ,) for n in ns for ρ in splits(n)]
     end
     σs = Float32[0; Float32.(exp10.(-40:-28))]
-    spin === :restricted && return [(n, σ) for n in ns for σ in σs]
+    τs = (0.0f0, 1.0f-20, 1.0f-12)
+    if spin === :restricted
+        fam === :gga && return [(n, σ) for n in ns for σ in σs]
+        return [(n, σ, τ) for n in ns for σ in σs for τ in τs]
+    end
     pts = Tuple{NTuple{2, Float32}, NTuple{3, Float32}}[((0.0f0, 1.1215681f-12), (0.0f0, -0.0f0, 0.0f0))]
     for n in ns, ρ in splits(n), σ in σs
         a, b = iszero(ρ[1]) ? 0.0f0 : σ, iszero(ρ[2]) ? 0.0f0 : σ
         c = sqrt(a) * sqrt(b)
         push!(pts, (ρ, (a, c, b)), (ρ, (a, -c, b)))
     end
-    return pts
+    fam === :gga && return pts
+    channel(ρ, τ) = (iszero(ρ[1]) ? 0.0f0 : τ, iszero(ρ[2]) ? 0.0f0 : τ)
+    return [(p..., channel(p[1], τ)) for p in pts for τ in τs]
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -1043,8 +1158,38 @@ end
 
 const COUNTS = Dict{Tuple{String, Symbol}, NamedTuple}()
 const KNOWN_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
+const RULE8_POINTS = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const TIES = Dict{Tuple{String, Symbol}, Vector{Any}}()
 const BANDS = Dict{Tuple{String, Symbol}, Vector{Any}}()
+
+# PUREXC_LIBXC_STATE, a file path, makes the run resumable: each step of a row (`step!`: a chunk of
+# the above points, of the below points or of the grid's Float32 points, or one of the other items)
+# is recorded there when it completes, with the results so far, and a run that finds the file skips
+# the steps it records and continues from them. Default: no file, nothing recorded.
+const STATE_FILE = get(ENV, "PUREXC_LIBXC_STATE", "")
+const DONE = Set{Any}()
+const ABOVE32 = Dict{Tuple{String, Symbol}, Int}()
+if !isempty(STATE_FILE) && isfile(STATE_FILE)
+    let s = deserialize(STATE_FILE)
+        union!(DONE, s.done)
+        merge!(RESULTS, s.results)
+        merge!(KNOWN_POINTS, s.known)
+        merge!(RULE8_POINTS, s.rule8)
+        merge!(ABOVE32, s.above32)
+    end
+    println("resumed from ", STATE_FILE, ": ", length(DONE), " steps done")
+end
+function step!(body, key)
+    key in DONE && return
+    body()
+    push!(DONE, key)
+    if !isempty(STATE_FILE)
+        tmp = STATE_FILE * ".tmp"
+        serialize(tmp, (; done = DONE, results = RESULTS, known = KNOWN_POINTS, rule8 = RULE8_POINTS, above32 = ABOVE32))
+        mv(tmp, STATE_FILE; force = true)
+    end
+    return
+end
 
 # The populations of a row: the tie points; the above points in the ε_ζ band of a PZ81 or P86 term
 # (`in_zeta_band`), compared with `spec_big` as the ties are; the straddles; the other above points;
@@ -1066,21 +1211,33 @@ for (name, build, ref) in RUN_FUNCTIONALS, spin in SPINS
     straddles = filter(p -> libxc_straddles(p, z64) && is_above(p, t64), rest)
     above = filter(p -> is_above(p, t64) && !libxc_straddles(p, z64), rest)
     below = filter(p -> !is_above(p, t64), rest)
-    known = Any[]
+    known = get!(Vector{Any}, KNOWN_POINTS, (name, spin))
+    rule8 = get!(Vector{Any}, RULE8_POINTS, (name, spin))
+    get!(ABOVE32, (name, spin), 0)
     names = collect(keys(xc_derivatives(f64, Val(4), first(above)...)))
     t = @elapsed begin
-        compare_float64(name, refs, f64, fb, sb, spin, above, names, known, near)
-        compare_straddles(name, refs, f64, sb, spin, straddles, names, known)
-        compare_ungated(name, refs, f64, fb, spin, below, :below, names)
-        compare_bigfloat(name, refs, f64, sb, spin, ties, names, :tie)
-        compare_bigfloat(name, refs, f64, sb, spin, band, names, :band)
-        above32 = compare_float32(name, f64, f32, fb, spin, pts, names)
+        for (c, chunk) in enumerate(Iterators.partition(above, CHUNK))
+            step!(() -> compare_float64(name, refs, f64, fb, sb, spin, chunk, names, known, rule8, near), (name, spin, :float64, c))
+        end
+        step!(() -> compare_order4(name, f64, fb, spin, above, names), (name, spin, :order4))
+        step!(() -> compare_straddles(name, refs, f64, sb, spin, straddles, names, known), (name, spin, :straddles))
+        for (c, chunk) in enumerate(Iterators.partition(below, CHUNK))
+            step!(() -> compare_ungated(name, refs, f64, fb, spin, chunk, :below, names), (name, spin, :below, c))
+        end
+        step!(() -> compare_bigfloat(name, refs, f64, sb, spin, ties, names, :tie), (name, spin, :tie))
+        step!(() -> compare_bigfloat(name, refs, f64, sb, spin, band, names, :band), (name, spin, :band))
+        for (c, chunk) in enumerate(Iterators.partition(pts, CHUNK))
+            step!((name, spin, :float32, c)) do
+                ABOVE32[(name, spin)] += compare_float32(name, f64, f32, fb, spin, pts, names; points = chunk, tail = false)
+            end
+        end
+        step!(() -> compare_float32(name, f64, f32, fb, spin, pts, names; points = Any[]), (name, spin, :float32_tail))
     end
-    KNOWN_POINTS[(name, spin)] = known
+    above32 = ABOVE32[(name, spin)]
     TIES[(name, spin)] = ties
     BANDS[(name, spin)] = band
-    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), ties = length(ties), band = length(band), above32)
-    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d ties %5d band %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(ties), length(band), above32, t)
+    COUNTS[(name, spin)] = (; grid = length(pts), above = length(above), below = length(below), known = length(known), rule8 = length(rule8), ties = length(ties), band = length(band), above32)
+    @printf("%-13s %-10s grid %6d above %6d below %6d known %4d rule8 %5d ties %5d band %4d above32 %6d  %.1f s\n", name, spin, length(pts), length(above), length(below), length(known), length(rule8), length(ties), length(band), above32, t)
     flush(stdout)
 end
 
@@ -1160,6 +1317,12 @@ for ((name, spin), pts) in sort(collect(KNOWN_POINTS); by = first)
     jle = haskey(RESULTS, (name, spin, :known_jl)) ? RESULTS[(name, spin, :known_jl)].value : 0.0
     @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts), ", "))
 end
+println("\nRule-8 points (count, Libxc's largest error against spec_big, PureXC's largest error)")
+for ((name, spin), pts) in sort(collect(RULE8_POINTS); by = first)
+    lxe = haskey(RESULTS, (name, spin, :rule8_libxc)) ? RESULTS[(name, spin, :rule8_libxc)].value : 0.0
+    jle = haskey(RESULTS, (name, spin, :rule8_jl)) ? RESULTS[(name, spin, :rule8_jl)].value : 0.0
+    @printf("%-13s %-10s %d points, Libxc %.4g, PureXC %.4g: %s\n", name, spin, length(pts), lxe, jle, join(string.(pts[1:min(end, 20)]), ", "))
+end
 println("\nRouted entries (count per field)")
 for key in sort(collect(keys(RESULTS)); by = k -> (k[1], string(k[2]), string(k[3])))
     startswith(string(key[3]), "routed_count_") || continue
@@ -1197,6 +1360,12 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             @test length(KNOWN_POINTS[(name, spin)]) == n
             @test iszero(n) ? v(:known_libxc) == 0 : isapprox(v(:known_libxc), e; rtol = 1.0e-3)
             @test v(:known_jl) <= FLOOR
+            # Rule-8 points: their count and Libxc's largest error against spec_big, measured
+            # (`RULE8`); PureXC against spec_big within FLOOR, (a).
+            n8, e8 = get(RULE8, (name, spin), (0, 0.0))
+            @test length(RULE8_POINTS[(name, spin)]) == n8
+            @test iszero(n8) ? iszero(v(:rule8_libxc)) : isapprox(v(:rule8_libxc), e8; rtol = 1.0e-3)
+            @test v(:rule8_jl) <= FLOOR
             # Entries routed to spec_big: their count per routed population and in all, measured
             # (`ROUTED`); PureXC against spec_big within FLOOR, (a).
             pops = get(ROUTED, (name, spin), ())
