@@ -4,6 +4,8 @@
 # module.
 using Random: Xoshiro
 
+# New functionals go at the end: a cell's seed follows its position here, and the reference-time
+# cache is keyed by cell name.
 const FUNCTIONALS = (
     "lda_x", "lda_c_pw", "lda_c_pw_mod", "lda_c_vwn", "lda_c_vwn_rpa", "pbe_x", "pbe_c", "pbe",
     "b88_x", "lyp_c", "b3lyp", "b2plyp", "lda_c_pz", "p86_c", "mpw91_x", "dsd_pbep86", "mpw2plyp",
