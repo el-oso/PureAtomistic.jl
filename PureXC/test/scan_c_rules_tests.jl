@@ -428,4 +428,10 @@ end
     @test count(s -> s[1] === PureXC._derivatives_at, sigs) >= 10
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
     @test length(fs) == 3 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
+    # The value-free scan that `@strict_policy` applies, on the same signatures: it also rejects a
+    # non-concrete value that the optimizer leaves in the code, where the proofs above see no call.
+    scan = reduce(vcat, [StrictModeTest.StrictMode.findings(g, s; guarantees = (:typestable, :noboxing)) for (g, s) in sigs])
+    @test iszero(StrictModeTest.StrictMode.nfailures(scan))
+    iszero(StrictModeTest.StrictMode.nfailures(scan)) ||
+        println(StrictModeTest.StrictMode.format_findings(filter(f -> f.status === :fail, scan); format = :text))
 end
