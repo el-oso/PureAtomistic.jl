@@ -170,15 +170,15 @@ n_thr = 1e-15; σ threshold σ_thr = 1.0000000000000027e-20 (Float64); τ thresh
    evaluated as in (E5) for every α, except that f_x and all its derivatives are zero where
    q > X_f, with X_f = 200, that is for 200/(200 + c₁) < α < 1 + c₂/200
    (0.99667608525567 < α < 1.004 for the default c₁, c₂), and at α = 1. Reason: at
-   q = 200 every derivative of f_x up to order 10 is below 6e-40 in magnitude (measured in
-   512-bit BigFloat: 5.6e-40 on the left branch, 1.0e-40 on the right), while Libxc's cutoff
+   q = 200 every derivative of f_x of orders 0 to 4 is below 6e-40 in magnitude (measured in
+   512-bit BigFloat: below 5.6e-40 on the left branch, 1.0e-40 on the right), while Libxc's cutoff
    (below) discards derivatives of order 4 and higher that are O(10⁻³) to O(10¹⁶). The
    threshold stops the evaluation of 1/(1 − α) at α = 1, where it is infinite, and keeps the
    Taylor coefficients of exp(−q) finite.
 7. Tail of g_x (a PureXC rule, not checked against Libxc): g_x and all its derivatives with
    respect to p are taken as 1 and 0 where a₁ p^{−1/4} > X_g, with X_g = 200, that is for
    p < (a₁/200)^4 = 3.74596462783001e-7 (s < 6.12e-4). Reason: at a₁ p^{−1/4} = 200 every
-   scaled derivative p^k ∂^k/∂p^k exp(−a₁ p^{−1/4}), k ≤ 10, is below 3.9e-71 (measured, 512-bit
+   scaled derivative p^k ∂^k/∂p^k exp(−a₁ p^{−1/4}), k ≤ 4, is below 3.9e-71 (measured, 512-bit
    BigFloat), while near the σ floor (p ≈ 2.6e-50 at σ = 1e-40, n = 1e3) the unscaled
    σ-derivatives of p^{−1/4} exceed floatmax(Float64) from order 8 on, and a product with
    the underflowed exp(−a₁ p^{−1/4}) = 0 would give 0 × Inf. (Whether a given Taylor
@@ -207,15 +207,14 @@ is exact there: f_x = 0, g_x = 1, and the two terms of rules 8–9 are 0, each w
 derivatives zero.
 - f_x (rule 6) is then 0 for 85/(85 + c₁) < α < 1 + c₂/85, i.e. 0.9922140 < α < 1.0094118 for
   the defaults. Discarded at q = 85 (512-bit BigFloat, the larger of the two branches):
-  |f_x^{(k)}| ≤ 1.4e-29 for k ≤ 2, ≤ 1.5e-13 for k ≤ 6, 1.4e-9 at k = 7, 1.3e-5 at k = 8,
-  0.11 at k = 9, 9.7e2 at k = 10. Against eps(Float32) = 1.2e-7 the Float32 cutoff is
-  admissible up to order 7 only: a Float32 call evaluates orders ≥ 8 in Float64 (where
-  X_f = 200 applies), so `_float32_max_order` of this functional is at most 7 (other causes may
-  lower it).
+  |f_x^{(k)}| ≤ 1.4e-29 for k ≤ 2, ≤ 1.5e-13 for k ≤ 4. Against eps(Float32) = 1.2e-7 the
+  Float32 cutoff is admissible at orders 0 to 4; a Float32 call above `_float32_max_order`
+  evaluates in Float64 (where X_f = 200 applies), and the implementer measures
+  `_float32_max_order` at orders 0 to 4.
 - g_x (rule 7) is then 1 for a₁p^{−1/4} > 85, i.e. p < (a₁/85)⁴ = 1.1481746e-5 (s < 3.39e-3);
-  the discarded scaled derivatives p^k ∂^k/∂p^k exp(−a₁p^{−1/4}), k ≤ 10, are at most 6.3e-26.
-- Rule 8: p > 86.134 (s > 9.28); discarded ≤ 2.1e-18 relative (k ≤ 10). Rule 9: |1 − α| >
-  13.04; discarded ≤ 1.6e-25 (k ≤ 10).
+  the discarded scaled derivatives p^k ∂^k/∂p^k exp(−a₁p^{−1/4}), k ≤ 4, are at most 6.3e-26.
+- Rule 8: p > 86.134 (s > 9.28); discarded ≤ 2.1e-18 relative (k ≤ 4). Rule 9: |1 − α| >
+  13.04; discarded ≤ 1.6e-25 (k ≤ 4).
 Conditioning of f_x in α (both types): a relative error δ of α changes f_x on the left branch by
 δ·α q′(α) f_x = δ·q(q + c₁) e^{−q}/c₁, at most 1.10 δ (q ≈ 1.7), and on the right branch by
 δ·d q(q + c₂) e^{−q}/c₂, at most 1.20 δ, for the defaults; how much the derivatives of f_x
@@ -228,7 +227,7 @@ stay inside Float32's range (largest |first derivative| 2.45e16, vsigma at n = 1
 α ∈ {0, 0.5, 1.5, 10}; above floatmax for n ≲ 4e-11 on that grid). Such points are values whose
 exact result exceeds floatmax(Float32). Whether an intermediate overflows where the exact
 outputs are in range is **not checked**; the implementer measures it and sets
-`_float32_max_order` (at most 7, above).
+`_float32_max_order`.
 
 No ζ threshold enters: each channel is formed from its own density (E6). Libxc's
 ζ threshold (2.220446049250313e-16) has an effect only on channels with n_σ/n < 1.1e-16

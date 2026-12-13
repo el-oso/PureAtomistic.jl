@@ -214,7 +214,7 @@ this order (rules 1–5 checked against Libxc, rule 6 a PureXC rule, see below):
 9. Switching function near α = 1: `mgga/mgga_x_scan.md` rule 6 with c₁c, c₂c: f_c and all its
    derivatives are zero for q > 200, that is 200/200.64 = 0.9968102073365231 < α <
    1 + 1.5/200 = 1.0075, and at α = 1. Measured in 512-bit BigFloat: at q = 200 every
-   derivative of f_c up to order 10 is below 8.4e-40 (left) and 1.1e-43 (right).
+   derivative of f_c of orders 0 to 4 is below 8.4e-40 (left) and 1.1e-43 (right).
 
 Float32. Thresholds as `mgga/mgga_x_tpss.md` section 7, "Float32", and ε_ζ = eps(Float32) =
 1.1920929f-7, so rule 7 replaces the factor of a raised empty channel for
@@ -225,9 +225,9 @@ has an argument of 12.4 (ζ = 0) and 12.5 (ζ = 1) at n = 2^45 and 25.0 and 25.2
 assuming |ε_c(r_s, ζ)| ≤ |ε_c(r_s, 0)| (**not checked** for every ζ), and w₀ = expm1(−ε_c^{LDA0}/b₁c) one in (0, 1]; both lie inside every exponential's
 domain. f_c follows `mgga/mgga_x_scan.md` section 7, "Float32": in a Float32 evaluation the
 cutoff of rule 9 is q > 85, so f_c = 0 exactly for 0.9925269 < α < 1.0176471. Discarded at
-q = 85 (512-bit BigFloat, larger branch): |f_c^{(k)}| ≤ 1.6e-29 for k ≤ 2, ≤ 1.9e-13 for k ≤ 6,
-1.9e-9 at k = 7, 1.8e-5 at k = 8, 0.16 at k = 9, 1.5e3 at k = 10; so orders ≥ 8 of a Float32
-call are evaluated in Float64 (where q > 200 applies) and `_float32_max_order` is at most 7.
+q = 85 (512-bit BigFloat, larger branch): |f_c^{(k)}| ≤ 1.6e-29 for k ≤ 2, ≤ 1.9e-13 for k ≤ 4;
+the implementer measures `_float32_max_order` at orders 0 to 4, and a Float32 call above it is
+evaluated in Float64 (where q > 200 applies).
 A relative error δ of α changes f_c by at most 1.14 δ (left branch, q ≈ 1.7) and 0.47 δ (right
 branch, d_c q(q + c₂c) e^{−q}/c₂c). Output range, measured as for `mgga/mgga_x_scan.md`
 (1024-bit BigFloat, restricted): orders 0 and 1 inside Float32's range (largest |first
@@ -307,8 +307,7 @@ formula (next item), so checks at these points compare against a BigFloat evalua
   rounding.
 - Libxc's switching function has the cutoff of `mgga/mgga_x_scan.md`, with c₁c, c₂c, d_c:
   α_L = 0.9825535370424728, α_R = 1.0420321379212383. Discarded derivatives at α_L and α_R
-  (512-bit BigFloat): order 2: 9.3e-10 and −1.5e-10; order 4: 3.0e-3 and −8.0e-5; order 6:
-  7.3e3 and −31; order 10: 1.0e16 and −9.9e11. Measured difference between rule 9 and Libxc
+  (512-bit BigFloat): order 2: 9.3e-10 and −1.5e-10; order 4: 3.0e-3 and −8.0e-5. Measured difference between rule 9 and Libxc
   at orders 0–2 (restricted, n ∈ {1e-6, 1e-2, 1, 1e3}, s ∈ {0.01, 0.3, 1, 3}, 57 values of α in
   [0.975, 1.045]): ≤ 7.3e-15 (zk), 2.6e-12 (first derivatives), 2.3e-8 (second derivatives,
   v2sigma2 at n = 1e-6, s = 3, α = 0.98375). In the band, f_c = 0 in Libxc makes its vtau

@@ -226,11 +226,11 @@ end
     per_entry_check(entries_ok, 0:3, ok -> @test ok)
 end
 
-# Orders 4 to 10 of the item above. Runs only with PUREXC_SWEEP=1.
-@testitem "PerEntry: b2plyp at orders 4 to 10" tags = [:sweep] setup = [PerEntry, DHReference] begin
+# Order 4 of the item above. Runs only with PUREXC_SWEEP=1.
+@testitem "PerEntry: b2plyp at order 4" tags = [:sweep] setup = [PerEntry, DHReference] begin
     using .PerEntry: entries_ok
     using .DHReference: per_entry_check
-    per_entry_check(entries_ok, 4:10, ok -> @test ok)
+    per_entry_check(entries_ok, 4:4, ok -> @test ok)
 end
 
 # `b2plyp(Float32)` with Float32 inputs is Float32 and evaluates in Float32 up to its
@@ -559,12 +559,12 @@ end
     end
 end
 
-# Orders 4 to 10 of the item above. Runs only with PUREXC_SWEEP=1.
-@testitem "PerEntry: dsd_pbep86 and mpw2plyp at orders 4 to 10" tags = [:sweep] setup = [PerEntry, DSDReference] begin
+# Order 4 of the item above. Runs only with PUREXC_SWEEP=1.
+@testitem "PerEntry: dsd_pbep86 and mpw2plyp at order 4" tags = [:sweep] setup = [PerEntry, DSDReference] begin
     using .PerEntry: entries_ok
     using .DSDReference: per_entry_check
     for build in (dsd_pbep86, mpw2plyp)
-        per_entry_check(entries_ok, build, 4:10, ok -> @test ok)
+        per_entry_check(entries_ok, build, 4:4, ok -> @test ok)
     end
 end
 

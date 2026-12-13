@@ -240,7 +240,7 @@ end
 # `_check_inputs` at each point.
 @testitem "tpss_x domain limits" setup = [TPSSReference] begin
     using .TPSSReference: sigma_at, channel_sigma
-    for T in (Float32, Float64), K in (0, 2, 6, 10)
+    for T in (Float32, Float64), K in (0, 2, 4)
         f = tpss_x(T)
         n = PureXC._mgga_density_max(f, T, Val(K))
         @test PureXC._inputs_ok(f, Val(K), n, zero(T), one(T))

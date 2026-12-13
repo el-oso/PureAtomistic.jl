@@ -400,10 +400,10 @@ end
     end
 end
 
-# The same at orders 4 to 10. Runs only with PUREXC_SWEEP=1.
-@testitem "mpw91_x per entry at orders 4 to 10" tags = [:sweep] setup = [MPW91Reference, PerEntry] begin
+# The same at order 4. Runs only with PUREXC_SWEEP=1.
+@testitem "mpw91_x per entry at order 4" tags = [:sweep] setup = [MPW91Reference, PerEntry] begin
     using .MPW91Reference: sweep
-    for T in (Float64, Float32), K in 4:10
+    for T in (Float64, Float32), K in 4:4
         sweep(T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
     end
 end

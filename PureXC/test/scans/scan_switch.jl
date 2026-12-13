@@ -5,9 +5,9 @@
 # in the bench environment:
 #
 #     include("PureXC/test/scans/scan_switch.jl")
-#     step1(); step2(Float64, Val(10)); step2(Float32, Val(7))
-#     step3_gx(); step3_terms(Float64, Val(10)); step3_terms(Float32, Val(7))
-#     step3_alpha(Float64, Val(10)); step3_alpha(Float32, Val(7)); step3_f32()
+#     step1(); step2(Float64, Val(4)); step2(Float32, Val(4))
+#     step3_gx(); step3_terms(Float64, Val(4)); step3_terms(Float32, Val(4))
+#     step3_alpha(Float64, Val(4)); step3_alpha(Float32, Val(4)); step3_f32()
 #     step4()
 #     step5()          # PUREXC_LIBXC_LIB (Libxc 7.0.0 built as the bench's) and PUREXC_RUSTXC_LIB set
 #     step6_ir()       # at the default --check-bounds
@@ -1084,7 +1084,7 @@ function step1()
         for name in (:x, :c), X in (200, 85)
             c1, c2, _ = switch_constants(name, BigFloat)
             for (side, α) in (("left", X / (X + c1)), ("right", 1 + c2 / X))
-                f = switch_derivs_big(name, α, 10)
+                f = switch_derivs_big(name, α, 4)
                 m = abs.(f)
                 @printf(
                     "f_%s X=%3d %-5s α=%.10f  max|f^(k)| k≤2 %.2e  k≤6 %.2e  k=7 %.2e  k=8 %.2e  k=9 %.2e  k=10 %.2e  k≤10 %.2e\n",
@@ -1100,8 +1100,8 @@ function step1()
                 ("edge R 85", 1 + c2 / 85), [(string(a), big(a)) for a in (0.9, 0.97, 0.99, 1.005, 1.01, 1.02)]...,
             ]
             for (label, α) in pts
-                f = switch_derivs_big(name, BigFloat(α), 11)
-                κ = [Float64(abs(α * f[k + 2] / f[k + 1])) for k in 0:10]
+                f = switch_derivs_big(name, BigFloat(α), 5)
+                κ = [Float64(abs(α * f[k + 2] / f[k + 1])) for k in 0:4]
                 @printf("f_%s %-11s κ: %s\n", name, label, join((@sprintf("%.1e", v) for v in κ), " "))
             end
         end
@@ -1225,7 +1225,7 @@ function step3_gx()
     for rule7 in (false, true), α in (0.5, 1.0)
         n = 1.0e3
         τ = Float64(kx(Float64).ct) * n^(5 / 3) * α
-        c = scaled_series(:x, (n, 0.0, τ), Float64, Val(10); rule7)
+        c = scaled_series(:x, (n, 0.0, τ), Float64, Val(4); rule7)
         bad = count(!isfinite, c)
         @printf(
             "g_x rule 7 %-5s n=1e3 σ=0 (floor) α=%.1f order 10: %d of %d scaled coefficients non-finite (NaN %d)\n",
@@ -1234,7 +1234,7 @@ function step3_gx()
     end
     # p^(−1/4) alone at the floor, p seeded at scale 1 (σ at 4(3π²)^(2/3)n^(8/3))
     p0 = 1.0000000000000052e-40 / Float64(kx(Float64).cp * 1.0e3^(8 / 3))
-    pv = variable(Val(1), Val(10), Val(1), p0, 1.0)
+    pv = variable(Val(1), Val(4), Val(1), p0, 1.0)
     z = kx(Float64).a1 * inv(sqrt(sqrt(pv)))
     @printf(
         "  p = %.3g: a₁p^(−1/4) series: first non-finite order %s; exp(−a₁p^(−1/4)) value %.3g\n",
@@ -1372,8 +1372,8 @@ function step4()
                     ts = seed === :shared ? t : max(τσ, PX._tau_size(2nσ) / 2, floatmin(Float64))
                     x = (nσ, σσ, τσ)
                     sc = (max(nσ, 1.0e-15), max(σσ, PX._sigma_size(2 * max(nσ, 1.0e-15)) / 4), ts)
-                    c64 = scan_x_channel(seed_vars(Val(10), x, sc)...; T = Float64).c
-                    cb = scan_x_channel(seed_vars(Val(10), BigFloat.(x), BigFloat.(sc))...; T = BigFloat).c
+                    c64 = scan_x_channel(seed_vars(Val(4), x, sc)...; T = Float64).c
+                    cb = scan_x_channel(seed_vars(Val(4), BigFloat.(x), BigFloat.(sc))...; T = BigFloat).c
                     all(isfinite, c64) || (nonfin += 1; println("    non-finite: ", (na, nb, split, s, nσ == na ? :α : :β), " first at multi-index ", PureTaylor.multi_indices(Val(3), Val(10))[findfirst(!isfinite, c64)]); continue)
                     m = maximum(abs, cb)
                     maxc = max(maxc, Float64(m))

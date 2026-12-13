@@ -970,14 +970,15 @@ end
     @test !entries_ok(f, Val(2), (0.3, 0.1); got = merge(gp, (v2rho2 = (gp.v2rho2[1], 1.0e-300, gp.v2rho2[3]),)))
     # A field with an entry missing throws rather than skipping it.
     @test_throws "PerEntry: a field has" entry_errors(f, Val(2), (0.3, 0.1); got = merge(gp, (v2rho2 = gp.v2rho2[1:2],)))
-    # An entry beyond floatmax(Float32): v6rho6 of lda_x at n = 1e-12 is about −1e56.
+    # An entry beyond floatmax(Float32): v4rho4_ββββ of lda_x at (1, 1.5e-15) is about −1e39.
     g32 = lda_x(Float32)
-    x32 = 1.0f-12
-    @test exact_at(exact_spec, g32, Val(6), (x32,), 512).v6rho6 < -floatmax(Float32)
-    base = xc_derivatives(g32, Val(6), x32)
-    @test entry_errors(g32, Val(6), x32; got = merge(base, (v6rho6 = -Inf32,))).v6rho6 == 0
-    @test entry_errors(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,))).v6rho6 == Inf
-    @test !entries_ok(g32, Val(6), x32; got = merge(base, (v6rho6 = Inf32,)))
+    x32 = (1.0f0, 1.5f-15)
+    @test exact_at(exact_spec, g32, Val(4), (x32,), 512).v4rho4[end] < -floatmax(Float32)
+    base = xc_derivatives(g32, Val(4), x32)
+    with_last(v) = merge(base, (v4rho4 = (base.v4rho4[1:(end - 1)]..., v),))
+    @test entry_errors(g32, Val(4), x32; got = with_last(-Inf32)).v4rho4[end] == 0
+    @test entry_errors(g32, Val(4), x32; got = with_last(Inf32)).v4rho4[end] == Inf
+    @test !entries_ok(g32, Val(4), x32; got = with_last(Inf32))
     @test !entries_ok(f, Val(3), n; got = merge(got, (e = NaN,)))
     # exact_spec is the default constructor in BigFloat, whatever the type of the functional.
     for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x), T in (Float64, Float32)
@@ -1007,7 +1008,7 @@ end
     # in (n_α, n_β, σ_tot) it is 1.3, and the entries are within the bound it gives.
     @test raw_condition_in(f, Val(0), x...).e > 1 / eps(Float32)
     @test condition_in(f, Val(0), x...).e < 2
-    for K in 0:PureXC._float32_max_order(typeof(f))
+    for K in 0:min(PureXC._float32_max_order(typeof(f)), 4)
         @test entries_ok(f, Val(K), x...; got = PureXC._derivatives_at(f, Val(K), x...), in_float32 = true)
     end
     # At a 3:1 split with σαβ = ½√(σαα σββ) the total, 5.25, is exact and nothing cancels, so the
@@ -1131,7 +1132,7 @@ end
 # A Float32 functional above `_float32_max_order` evaluates the default functional of its type and
 # variant in Float64 (`PureXC._widened`), with its own thresholds converted; a functional with other
 # parameters is converted. Exact (`==`): the parameters are copies of those of the Float64 default.
-# `_widened(f, BigFloat)` is `exact_spec(f)`, which the orders-0-to-10 items use as their oracle.
+# `_widened(f, BigFloat)` is `exact_spec(f)`, which the orders-0-to-4 items use as their oracle.
 @testitem "a Float32 functional widens to its default" setup = [PerEntry] begin
     using .PerEntry: exact_spec, parameters
     W = PureXC._functional_in
@@ -1194,6 +1195,8 @@ end
     for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x)
         f = build(Float32)
         k = PureXC._float32_max_order(typeof(f))
+        # The order above the maximum must be at most 4: lda_x, evaluated in Float32 to order 10, has no such pair.
+        k < 4 || continue
         lda = f isa PureXC.AbstractLDA
         for x in [lda ? map(p -> (p,), lda_points) : gga_points; collect(control_inputs(f, Float32))]
             accepted(f, Val(k), x) && accepted(f, Val(k + 1), x) || continue

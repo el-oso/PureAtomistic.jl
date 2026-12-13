@@ -200,7 +200,7 @@ following forms are algebraically identical to (E2)–(E6) and are required:
    difference. The two forms are one function, so the switch may be decided on any inputs; with
    the caller's densities it needs no threshold of the functional. For 1/64 ≤ u the plain
    difference cancels by a factor of at most about u^{−2/3} ≈ 16; the per-entry items
-   (`tpss_c_rules_tests.jl`) hold every entry within its bound at orders 0 to 10, Float64 and
+   (`tpss_c_rules_tests.jl`) hold every entry within its bound at orders 0 to 4, Float64 and
    Float32, at u ∈ {0.012, 0.0175, 0.03, 0.05} (n = 0.1) and {0.0175, 0.05} (n = 10) in either
    channel. Measured (512-bit BigFloat, n_α = 0.1, σ_αα = 1e-3,
    σ_ββ = σ_αα(n_β/n_α)^{8/3}, σ_αβ = ½√(σ_αα σ_ββ), n_β ∈ {1e-13, 1e-7, 1e-4, 3e-3, 1e-2, 0.1},

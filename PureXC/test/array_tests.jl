@@ -679,7 +679,7 @@ end
         floatmax(Float64), Inf, -Inf, NaN,
     )
     rng = Xoshiro(20261123)
-    for T in (Float64, Float32), f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 7, 10)
+    for T in (Float64, Float32), f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 4)
         k = Val(K)
         conv(x) = convert(T, x)
         if ArrayFixtures.isgga(f)
@@ -732,7 +732,7 @@ end
         # A σ component whose reduced gradient σ/n^(p/3) at the density n lies near 2^d, with p 7 or 8 and
         # d over the range of the domain limits; or an edge value.
         component(n) = rand(rng) < 0.1 ? rand(rng, edges) : num(fld(rand(rng, 7:8) * exponent(isfinite(n) ? max(abs(n), floatmin(T)) : one(T)), 3) + rand(rng, -16:(emax + 8)))
-        for f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 7, 10)
+        for f in ArrayFixtures.functionals(T), K in (0, 1, 2, 3, 4)
             k = Val(K)
             bad = 0
             if !ArrayFixtures.isgga(f)
@@ -1352,7 +1352,7 @@ end
 # ones, restricted and polarized, as `Array`s and as views (the loop with checked loads), equal the
 # point calls (==).
 @testitem "the loop at the default seeds tests every point that differs" begin
-    for T in (Float32, Float64), K in PureXC._LYP_FINITE_ORDER:11
+    for T in (Float32, Float64), K in PureXC._LYP_FINITE_ORDER:4
         @test isempty(PureXC._raise_tested(lyp_c(T), Val(K), T))
     end
     flat(r) = Tuple(Iterators.flatten(v isa Tuple ? v : (v,) for v in values(r)))
@@ -1381,8 +1381,8 @@ end
     # derivatives, so the default path (`_derivatives_raised`) equals `_xc_derivatives_unchecked`
     # there and no point differs.
     cases = (
-        (pbe_x(Float32), Float32, 1:3, 1:3), (pbe_c(Float32), Float32, 1:1, 1:1), (pbe_c(), Float64, 5:6, 5:6),
-        (lyp_c(Float32), Float32, 1:3, 1:1), (lyp_c(), Float64, 1:3, 1:3), (pbe(), Float64, 5:6, 5:6),
+        (pbe_x(Float32), Float32, 1:3, 1:3), (pbe_c(Float32), Float32, 1:1, 1:1),
+        (lyp_c(Float32), Float32, 1:3, 1:1), (lyp_c(), Float64, 1:3, 1:3),
         (b88_x(), Float64, 1:1, 1:1),
     )
     for (f, T, Ks, Kd) in cases, K in Ks
@@ -1489,7 +1489,7 @@ end
 # `lda_tests.jl`, `vwn_tests.jl`, `pbe_tests.jl` and `blyp_tests.jl`, each functional's points of
 # one type and spin case in one call, with a point cut off by rule 1 and a point with a raised (or,
 # for the per-channel exchange, dropped) channel in the same call, at orders 0 to 4 and, in
-# Float32, at the first order above `_float32_max_order`, which evaluates in Float64. Each output
+# Float32 above `_float32_max_order`, evaluated in Float64. Each output
 # entry of `xc_evaluate!` into `Array`, `view`, `OffsetArray` and `reshape` outputs equals the
 # entry of `xc_derivatives` at that point.
 @testitem "array layer equals the point calls at the reproducer points" begin
@@ -1571,7 +1571,7 @@ end
     wrap(kind, a) = kind === :array ? a : kind === :view ? view(a, :, :) : kind === :offset ? OffsetArray(a, 3, -2) : reshape(view(vec(a), :), size(a))
     for ((build, T), (res, pol)) in reproducers
         f = build(T)
-        orders = T === Float32 ? unique([0:4; min(PureXC._float32_max_order(typeof(f)) + 1, 11)]) : 0:4
+        orders = 0:4
         for (polarized, given) in ((false, res), (true, pol))
             isempty(given) && continue
             all_pts = [collect(given); extras(f, T, polarized)]

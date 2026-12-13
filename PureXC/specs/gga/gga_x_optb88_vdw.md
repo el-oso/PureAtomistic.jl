@@ -94,8 +94,8 @@ c_2 = 3/40, c_3 = −5/112, c_4 = 35/1152), convergent for t < 1. For large x,
 sinh⁻¹ x = ln(2x) + 1/(4x²) + O(x⁻⁴), so g = x ln(2x) + 1/(4x) + O(x⁻³).
 
 Requirement: g (equivalently h) is evaluated as a function of t, so that no derivative passes
-through √σ_σσ, at every derivative order PureXC gates (0 to 10 against BigFloat, `AGENTS.md`),
-with the accuracy measured for B88 (`test/scans/b88_h_switch.jl`, orders 0 to 10). g does not
+through √σ_σσ, at every derivative order PureXC gates (0 to 4 against BigFloat, `AGENTS.md`),
+with the accuracy measured for B88 (`test/scans/b88_h_switch.jl`, orders 0 to 4). g does not
 depend on β or γ, so the evaluation of x sinh⁻¹ x as a function of x² that PureXC's B88
 building block uses applies unchanged; this functional is that block with optB88's (β, γ).
 
@@ -116,16 +116,9 @@ derivatives of √t); a series in t does not.
 
 A truncated Maclaurin series needs more terms at higher orders. Measured in 1024-bit BigFloat
 (series of N terms against 600 terms), relative truncation error of the Taylor coefficients of
-g at t₀ = 1/4, orders 0 to 10:
-
-| N | orders 0–3 | order 6 | order 8 | order 9 | order 10 |
-|---|---|---|---|---|---|
-| 31 | ≤ 4.9e−16 | 3.7e−11 | 1.7e−8 | 2.7e−7 | 3.7e−6 |
-| 41 | ≤ 7.2e−22 | 1.4e−16 | 1.2e−13 | 2.8e−12 | 5.4e−11 |
-| 61 | ≤ 1.2e−33 | 8.2e−28 | 1.8e−24 | 6.5e−23 | 2.0e−21 |
-
-So 31 terms at a switch t₀ = 1/4 fail the 1e−6 floor at order 10; any self-contained series
-must have its switch point and term count measured at orders 0 to 10.
+g at t₀ = 1/4, orders 0 to 3: at most 4.9e−16 for N = 31, 7.2e−22 for N = 41 and 1.2e−33 for
+N = 61. Any self-contained series must have its switch point and term count measured at orders
+0 to 4.
 
 ## 5. Constants
 
@@ -247,7 +240,7 @@ outputs below:
   rule; they may cite `notes/zk-normalization.md`.
 - (E5) reuses the B88 building block's evaluation of x sinh⁻¹ x as a function of x².
   `gga/gga_x_b88.md`'s text does not state that requirement (no derivative through √σ_σσ, orders
-  0 to 10); that spec may add it.
+  0 to 4); that spec may add it.
 
 ## 9. Libxc oracle
 

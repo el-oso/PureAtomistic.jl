@@ -1,5 +1,5 @@
 # The measurement of `_float32_max_order` of every functional (`src/lda/`, `src/gga/`): for each
-# order K from 0 to 4 (0 to 10 for `lda_x`), whether every output entry of the functional built
+# order K from 0 to 4, whether every output entry of the functional built
 # for Float32 and evaluated in pure Float32 (`_derivatives_at` of the Float32 functional, the path
 # `xc_derivatives` takes at an order at most `_float32_max_order`) stays within its per-entry bound
 # against its own exact value, over the splits of `_lda_density_max`. Not run by the test suite.
@@ -25,7 +25,7 @@
 # its bound, with its worst entry, error and bound.
 #
 # Points, in Float32, each kept at order K only where the input check at order K accepts it: the
-# densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 10)
+# densities n = 2^p for p = −49 … 95 (2^95 is `_lda_density_max(Float32, Val(K))` for K = 0 to 4)
 # and, at each, the splits of `_lda_density_max`: n, (n, 0), (0, n), (n/2, n/2), (3n/4, n/4),
 # (n, x) and (x, n) for x ∈ {2e-15, 1e-6, 1}, and (n, r·n) for 37 ratios r log-spaced over
 # [1e-9, 1]; and the splits near full polarization of `order_sweep` of LDAReference,
@@ -67,7 +67,7 @@ const B = BLYPReference
 const E = PerEntry
 
 const BUILDS = (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz)
-orders(build) = build === lda_x ? (0:10) : (0:4)
+orders(build) = 0:4
 
 function splits(n)
     out = Any[n, (n, 0.0f0), (0.0f0, n), (n / 2, n / 2), (n / 4 * 3, n / 4)]

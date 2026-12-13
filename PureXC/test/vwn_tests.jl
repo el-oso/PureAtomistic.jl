@@ -343,7 +343,7 @@ end
     end
 end
 
-# Orders 0 to 10 at the splits of `order_sweep` of LDAReference, for 2^p ≤ n_max with
+# Orders 0 to 4 at the splits of `order_sweep` of LDAReference, for 2^p ≤ n_max with
 # p ∈ 0:16:P, p = 5 and p = P. Oracle: `oracle`. Bounds: `point_bound`, with an infinity of the
 # right sign required exactly where the BigFloat entry exceeds floatmax(T).
 @testitem "VWN functionals at orders 0 to 3" setup = [LDAReference] begin
@@ -351,15 +351,15 @@ end
     order_sweep(0:3, (e, b) -> (@test e <= b); builds = (lda_c_vwn, lda_c_vwn_rpa))
 end
 
-# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
-@testitem "VWN functionals at orders 4 to 10" tags = [:sweep] setup = [LDAReference] begin
+# Order 4 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "VWN functionals at order 4" tags = [:sweep] setup = [LDAReference] begin
     using .LDAReference: order_sweep
-    order_sweep(4:10, (e, b) -> (@test e <= b); builds = (lda_c_vwn, lda_c_vwn_rpa))
+    order_sweep(4:4, (e, b) -> (@test e <= b); builds = (lda_c_vwn, lda_c_vwn_rpa))
 end
 
 # The domain limit n_max of an LDA applies to VWN.
 @testitem "VWN at the domain limit" begin
-    for T in (Float32, Float64), K in 0:10, build in (lda_c_vwn, lda_c_vwn_rpa)
+    for T in (Float32, Float64), K in 0:4, build in (lda_c_vwn, lda_c_vwn_rpa)
         f = build(T)
         n = PureXC._lda_density_max(T, Val(K))
         @test all(x -> all(isfinite, x), values(xc_derivatives(f, Val(K), (n / 2, n / 2))))

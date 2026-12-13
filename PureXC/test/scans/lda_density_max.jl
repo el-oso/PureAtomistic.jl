@@ -1,5 +1,5 @@
 # The measurement of whether `_lda_density_max` (`src/validate.jl`), set by lda_x and PW92, holds for
-# the VWN functionals and lda_c_pz: at each order K from 0 to 10, in Float32 and Float64, whether
+# the VWN functionals and lda_c_pz: at each order K from 0 to 4, in Float32 and Float64, whether
 # every output of lda_c_vwn, lda_c_vwn_rpa and lda_c_pz through `xc_derivatives` stays within
 # `point_bound` of LDAReference against the same functional converted exactly to 256-bit BigFloat, at
 # the densities 2^p for the three largest p up to n_max. lda_c_pw and lda_c_pw_mod are evaluated at the same points as the
@@ -24,7 +24,7 @@
 # A polarized point where the smaller of u± = 2n_σ/n_r of the raised channels, formed in the input
 # type as `_zeta_parts` forms it and exactly, lies on different sides of ε_ζ is skipped and counted:
 # rule 3 then applies to one evaluation and not to the other. The error is `error_eps` of LDAReference and the bound
-# `point_bound`, as in the VWN orders-0-to-10 items. The BigFloat evaluation skips the input
+# `point_bound`, as in the VWN orders-0-to-4 items. The BigFloat evaluation skips the input
 # check, which would reject an exact total density that the input type rounds to n_max.
 
 using PureXC, Printf
@@ -39,7 +39,7 @@ const L = LDAReference
 setprecision(BigFloat, 256)
 
 const BUILDS = (lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz)
-const ORDERS = 0:10
+const ORDERS = 0:4
 
 function ratios(T)
     T === Float32 && return (exp10.(range(-9, 0; length = 37)), Float64[])

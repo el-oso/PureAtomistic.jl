@@ -43,11 +43,11 @@ function exercise_arrays(f, k::Val, x)
     return nothing
 end
 
-# Orders 0 to 3, and the first order above `_float32_max_order` of every Float32 functional whose
-# limit is 3 or more (below it the order-3 calls already take the Float64 path).
+# Orders 0 to 3, and order 4 for the Float32 functionals whose order-4 call differs from the order-3
+# one: PBE (order 4 is above `_float32_max_order`) and lda_x (order 4 is below it).
 orders(f) = (Val(0), Val(1), Val(2), Val(3))
 orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32}}) = (Val(0), Val(1), Val(2), Val(3), Val(4))
-orders(f::PureXC.LDAExchange{Float32}) = (Val(0), Val(1), Val(2), Val(3), Val(11))
+orders(f::PureXC.LDAExchange{Float32}) = (Val(0), Val(1), Val(2), Val(3), Val(4))
 
 function strict_workload(::Type{T}) where {T}
     restricted, polarized = point_inputs(T)

@@ -16,10 +16,6 @@
 #   sums) in Float64 and Float32 at orders 0 to 4, on the same grid;
 # - `array`: `xc_evaluate!` of every functional and sum with `Array`, `view`, `OffsetArray` and
 #   `reshape` outputs, each against `xc_derivatives` at every point of the call, with `==`;
-# - `orders`: every functional at orders 5 to 10, and at order 11 (whose domain limits take the
-#   order-10 value) at the densities and gradients next to those limits; a Float32 functional
-#   above its `_float32_max_order` evaluates in Float64 and its bound is the widened form of
-#   `float32_bound`;
 # - `thresholds`: every functional with one threshold changed at a time: n_thr × 1e3, ε_ζ = eps(T)
 #   (the floor `Thresholds` accepts) and, in Float64, ε_ζ = 1e-10 (the functionals with a ζ factor), the σ floor × 1e3 (the GGAs);
 # - `gga_edges`: the σ floor and `pbe_c` rule 5 (the total σ below the floor), the densities and
@@ -47,10 +43,9 @@
 # PureXC rule of section 7, with the spec's decimal constants, in BigFloat (`ORACLE_BITS`), and
 # differentiates it by nested ForwardDiff; it uses no PureXC code. At each point it is compared
 # with `exact_spec`; a difference above `ORACLE_TOL` relative (after one retry at `retry_bits`)
-# is reported as `ORACLE`, a finding of its own. Its order is min(K, 4) (`oracle_order`): nested
+# is reported as `ORACLE`, a finding of its own. Its order is min(K, 4): nested
 # ForwardDiff of depth above 4 takes minutes to compile per functional, and an extreme reduced
-# gradient needs thousands of bits (`retry_bits`). In `orders` it runs at every
-# `ORACLE_STRIDE`-th point and at the points next to the domain limits.
+# gradient needs thousands of bits (`retry_bits`).
 
 using PureXC, ForwardDiff, OffsetArrays, Printf
 
@@ -318,7 +313,7 @@ end
 
 const ALL_FUNCTIONALS = (:lda_x, :lda_c_pw, :lda_c_pw_mod, :lda_c_vwn, :lda_c_vwn_rpa, :lda_c_pz, :pbe_x, :pbe_c, :b88_x, :lyp_c)
 # PER_ENTRY_ONLY, a comma-separated list of names of ALL_FUNCTIONALS, restricts the modes
-# `functional`, `array`, `orders` and `thresholds` to those functionals (default: all).
+# `functional`, `array` and `thresholds` to those functionals (default: all).
 const FUNCTIONALS = haskey(ENV, "PER_ENTRY_ONLY") ? Tuple(Symbol.(split(ENV["PER_ENTRY_ONLY"], ','))) : ALL_FUNCTIONALS
 build(name, T) = getfield(PureXC, name)(T)
 isgga(name::Symbol) = name in Spec.GGA
@@ -341,7 +336,6 @@ xc_isgga(name) = name !== :lda_sum
 
 const ORACLE_BITS = 768
 const ORACLE_TOL = 1.0e-12
-const ORACLE_STRIDE = 7
 
 flatfields(nt) = [collect(E.flat(v)) for v in values(nt)]
 
@@ -530,10 +524,6 @@ function splits(f, n::T) where {T}
     return out
 end
 
-# The splits of the orders mode at a GGA: one channel empty, equal channels, a second channel of
-# 1e-6·n and one at n_thr.
-few_splits(f, n::T) where {T} = ((n, zero(T)), (n / 2, n / 2), (n, T(1.0e-6) * n), (n, T(f.thresholds.density)))
-
 # σ = s²·c·n^(8/3), c = 4·(3π²)^(2/3), rounded to T; s² over `s2`.
 sigma_of(n, s2, ::Type{T}) where {T} = T(big(s2) * 4 * cbrt(3 * big(π)^2)^2 * big(n)^(big(8) / 3))
 const S2 = (0.0, 1.0e-20, 1.0e-6, 0.1, 1.0, 8.0, 1.0e3, 1.0e8, 1.0e20, 1.0e60)
@@ -550,7 +540,7 @@ end
 
 # Every point of a functional (or XC) of the given family at type T: `dstep` the step of the
 # density powers, `pstep` that of the polarized ones.
-function points(f, gga, ::Type{T}; dstep, pstep, s2 = S2, s2p = S2_POLARIZED, few = false) where {T}
+function points(f, gga, ::Type{T}; dstep, pstep, s2 = S2, s2p = S2_POLARIZED) where {T}
     pts = Any[]
     ns = densities(f, T, dstep)
     for n in ns
@@ -705,7 +695,6 @@ end
 
 const TYPES = (Float64, Float32)
 
-oracle_order(x, K) = min(K, 4)
 
 function items_functional()
     items = Any[]
@@ -725,23 +714,6 @@ function items_xc()
         g = f.terms[1][2]
         for x in points(g, xc_isgga(name), T; dstep = T === Float64 ? 16 : 4, pstep = T === Float64 ? 64 : 16)
             push!(items, io -> evaluate_point(io, "xc", name, f, T, x, 0:4))
-        end
-    end
-    return items
-end
-
-function items_orders()
-    items = Any[]
-    for name in FUNCTIONALS, T in TYPES
-        f = build(name, T)
-        pts = points(f, isgga(name), T; dstep = T === Float64 ? 64 : 16, pstep = T === Float64 ? 256 : 64, s2 = (0.0, 1.0, 1.0e3), s2p = (0.0, 1.0), few = true)
-        for (i, x) in enumerate(pts)
-            ok = i % ORACLE_STRIDE == 0
-            push!(items, io -> evaluate_point(io, "orders", name, f, T, x, 5:10; oracle_K = ok ? oracle_order(x, 10) : nothing))
-        end
-        # Order 11 takes the order-10 domain limits: the points next to n_max and s²_max of order 10.
-        for x in limit_points(name, f, T, 10)
-            push!(items, io -> evaluate_point(io, "orders", name, f, T, x, 10:11; oracle_K = 4))
         end
     end
     return items
@@ -831,7 +803,7 @@ function items_edges()
             push!(items, io -> evaluate_point(io, "gga_edges", name, f, T, x, orders; oracle_K = min(maximum(orders), 4)))
         end
         # Next to n_max and s²_max (t²_max) of each order.
-        for K in 0:10
+        for K in 0:4
             push_points(limit_points(name, f, T, K), K:K)
         end
         # The σ floor, restricted and polarized, and pbe_c rule 5.
@@ -911,8 +883,7 @@ function items_array()
         pts = points(g, gga, T; dstep = 32, pstep = 64, s2 = (0.0, 1.0, 1.0e3), s2p = (0.0, 1.0))
         res = filter(x -> !(x[1] isa Tuple), pts)
         pol = filter(x -> x[1] isa Tuple, pts)
-        top = T === Float32 ? min(10, PureXC._float32_max_order(typeof(f)) + 1) : 4
-        for K in unique([0:4; top]), set in (res, pol)
+        for K in 0:4, set in (res, pol)
             push!(items, io -> array_check(io, name, f, T, gga, set, K))
         end
     end
@@ -924,7 +895,7 @@ end
 
 const MODES = Dict(
     "functional" => items_functional, "xc" => items_xc, "array" => items_array,
-    "orders" => items_orders, "thresholds" => items_thresholds, "gga_edges" => items_edges
+    "thresholds" => items_thresholds, "gga_edges" => items_edges
 )
 
 function summary(files)

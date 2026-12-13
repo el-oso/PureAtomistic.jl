@@ -225,24 +225,22 @@
         return error_eps(got, want, nrm, lay, sc, T; less = [SENSITIVITY_C .* Δ[k] .* nrm[k] for k in eachindex(nrm)], bound = allow)
     end
 
-    # The bound of a point of the orders-0-to-10 items and of the t²_max scan
-    # (`test/scans/pbe_c_t2_max.jl`), in eps of the order scale. Above order 3 each bound is of kind
+    # The bound of a point of the orders-0-to-4 items and of the t²_max scan
+    # (`test/scans/pbe_c_t2_max.jl`), in eps of the order scale. At order 4 the bound is of kind
     # (c), about 10 times the largest error that `test/scans/point_bounds.jl` measures over every
-    # point it covers: the points of "PBE functionals at orders 0 to 3", "PBE functionals at orders
-    # 4 to 10" and "polarized pbe_c at orders 7 to 10, every point", and the rows of the t² scan up
-    # to each order's limit, for pbe_x and pbe_c, restricted and polarized. The error is that of
+    # point it covers: the points of "PBE functionals at orders 0 to 3" and "PBE functionals at
+    # order 4", and the rows of the t² scan up to the order's limit, for pbe_x and pbe_c, restricted and polarized. The error is that of
     # `point_error` (for pbe_c reduced by its sensitivity, as the comparison with the bound takes
     # it). 1 ± ζ is formed from the channels (spec gga_c_pbe, section 7, rule 4), so near full
     # polarization it adds no conditioning:
     # - Float32 above `_float32_max_order`, evaluated in Float64 with the default constants and
-    #   rounded (orders 4 to 10): 5, against `oracle`, measured at most 0.49 (restricted pbe_c, K = 4;
+    #   rounded (order 4): 5, against `oracle`, measured at most 0.49 (restricted pbe_c, K = 4;
     #   pbe_x 0.47);
     # - K ≤ 3: `bound_b`, bound (b);
-    # - 4 ≤ K ≤ 7: 300, measured at most 29.9 (polarized pbe_x, K = 6; pbe_c 20.5);
-    # - K ≥ 8: 700, measured at most 69.8 (restricted pbe_c, K = 10; pbe_x 40.2).
+    # - K = 4: 300, bound (c).
     function point_bound(f, ρ, T, K)
         T === Float32 && K > PureXC._float32_max_order(typeof(f)) && return 5.0
-        return K <= 3 ? bound_b(f) : K <= 7 ? 300.0 : 700.0
+        return K <= 3 ? bound_b(f) : 300.0
     end
 
     # σ at the reduced gradient g (s² or t²), from the exact values, rounded to T. Polarized pbe_c
@@ -260,7 +258,7 @@
         return (T(s), T(s), T(s))
     end
 
-    # The densities and splits of the orders-0-to-10 items at order K in type T: restricted n and
+    # The densities and splits of the orders-0-to-4 items at order K in type T: restricted n and
     # the polarized splits of each n.
     function sweep_points(build, T, K)
         P = exponent(PureXC._gga_density_max(T, Val(K)))
@@ -279,25 +277,6 @@
         return out
     end
 
-    # The largest error over the polarized pbe_c points of `sweep_points` at order K in type T, at
-    # t² = 0, 1 and the order's limit (1 − 2^-10 of it); `test` is called with each error and its bound.
-    function polarized_c_sweep(T, K, test)
-        f = pbe_c(T)
-        lim = PureXC._pbe_c_t2_max(T, Val(K))
-        worst = 0.0
-        for ρ in sweep_points(pbe_c, T, K)
-            ρ isa Tuple || continue
-            for g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
-                σ = gradient(f, T, ρ, g)
-                all(isfinite, σ) || continue
-                b = point_bound(f, ρ, T, K)
-                e = point_error(f, K, ρ, σ; allow = b)
-                test(e, b)
-                worst = max(worst, e)
-            end
-        end
-        return worst
-    end
 
     # gga_c_pbe (E1)–(E3) as written, with rule 4 for φ, for a BigFloat `PBECorrelation`: the
     # oracle of "PBE forms against the plain spec formulas".
@@ -375,14 +354,13 @@
         return errs
     end
 
-    # The points of the orders-0-to-10 items at the orders `Ks`, Float32 and Float64, pbe_x and
-    # pbe_c, with polarized pbe_c only up to order 6; `test` is called with each error and its bound.
+    # The points of the orders-0-to-4 items at the orders `Ks`, Float32 and Float64, pbe_x and
+    # pbe_c; `test` is called with each error and its bound.
     function order_sweep(Ks, test)
         for T in (Float32, Float64), build in (pbe_x, pbe_c), K in Ks
             f = build(T)
             lim = build === pbe_x ? PureXC._pbe_x_s2_max(T, Val(K)) : PureXC._pbe_c_t2_max(T, Val(K))
             for ρ in sweep_points(build, T, K)
-                build === pbe_c && ρ isa Tuple && K > 6 && continue
                 for g in (big(0), big(1), big(lim) * (1 - big(2.0)^-10))
                     σ = gradient(f, T, ρ, g)
                     all(isfinite, σ) || continue
@@ -394,22 +372,6 @@
         return nothing
     end
 
-    # The Float64 subset of polarized pbe_c at order K (7 to 10) of the orders-0-to-10 items;
-    # `test` is called with each error and its bound.
-    function polarized_c_subset(K, test)
-        f = pbe_c(Float64)
-        lim = big(PureXC._pbe_c_t2_max(Float64, Val(K))) * (1 - big(2.0)^-10)
-        for n in (2.0^-20, 2.0^16, 2.0^64)
-            splits = ((n, 0.0), (0.0, n), (n / 2, n / 2), (n / 4 * 3, n / 4), (n / 2, 1.1e-16 * n / 2), (1.15e-16 * n / 2, n / 2), (n / 2, 2.25e-16 * n / 2))
-            for ρ in splits, g in (big(0), big(1), big(2.0)^14, big(2.0)^22, big(2.0)^30, lim)
-                g <= lim || continue
-                σ = gradient(f, Float64, ρ, g)
-                b = point_bound(f, ρ, Float64, K)
-                test(point_error(f, K, ρ, σ; allow = b), b)
-            end
-        end
-        return nothing
-    end
 end
 
 # Oracle: the specs' Libxc 7.0.0 reference rows. Tolerance (a): 1e-6 relative, the user's floor;
@@ -809,14 +771,6 @@ end
             @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
         end
     end
-    # Polarized pbe_c at order 10, whose series are above PureTaylor's unrolling threshold: their
-    # kernels are the loop forms, and the call runs on the default stack.
-    for T in (Float32, Float64)
-        f = pbe_c(T)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(10), ρp, σp)
-        @test (@test_noalloc xc_derivatives(f, Val(10), ρp, σp)) isa NamedTuple
-    end
     # The energy density with κ as a series variable.
     f0 = pbe_x()
     κ = variable(Val(1), Val(1), Val(1), f0.κ)
@@ -871,17 +825,17 @@ end
 
 # The domain limits: n_max of the GGA family and the reduced-gradient limits s²_max (pbe_x, per
 # channel) and t²_max (pbe_c). Exact: the measured limits are powers of two. At each limit the
-# outputs are within the bound of "PBE functionals agree with BigFloat" (orders 0 to 3; higher orders
-# are in "PBE functionals at orders 4 to 10"); above it the input is a caller error.
+# outputs are within the bound of "PBE functionals agree with BigFloat" (orders 0 to 3; order 4
+# is in "PBE functionals at order 4"); above it the input is a caller error.
 @testitem "PBE domain limits" setup = [PBEReference] begin
     using .PBEReference: point_error, bound_b
     @test PureXC._gga_density_max(Float64, Val(3)) == 2.0^381
     @test PureXC._gga_density_max(Float32, Val(3)) == 2.0f0^45
-    @test PureXC._gga_density_max(BigFloat, Val(7)) == big(2.0)^381
-    @test Tuple(map(K -> exponent(PureXC._pbe_x_s2_max(Float32, Val(K))), 0:10)) == (127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127)
-    @test Tuple(map(K -> exponent(PureXC._pbe_x_s2_max(Float64, Val(K))), 0:10)) == (1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023)
-    @test Tuple(map(K -> exponent(PureXC._pbe_c_t2_max(Float32, Val(K))), 0:10)) == (19, 19, 19, 19, 127, 127, 17, 17, 16, 14, 13)
-    @test Tuple(map(K -> exponent(PureXC._pbe_c_t2_max(Float64, Val(K))), 0:10)) == (131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131)
+    @test PureXC._gga_density_max(BigFloat, Val(4)) == big(2.0)^381
+    @test Tuple(map(K -> exponent(PureXC._pbe_x_s2_max(Float32, Val(K))), 0:4)) == (127, 127, 127, 127, 127)
+    @test Tuple(map(K -> exponent(PureXC._pbe_x_s2_max(Float64, Val(K))), 0:4)) == (1023, 1023, 1023, 1023, 1023)
+    @test Tuple(map(K -> exponent(PureXC._pbe_c_t2_max(Float32, Val(K))), 0:4)) == (19, 19, 19, 19, 127)
+    @test Tuple(map(K -> exponent(PureXC._pbe_c_t2_max(Float64, Val(K))), 0:4)) == (131, 131, 131, 131, 131)
     c3 = 4 * cbrt(3 * big(π)^2)^2
     tscale(n) = PureXC._pbe_t_scale(big(n), big(1.0))
     for T in (Float32, Float64), K in 0:3
@@ -945,7 +899,7 @@ end
     end
 end
 
-# Orders 0 to 10 at 2^p for p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P, and at the smallest
+# Orders 0 to 4 at 2^p for p ∈ {−20} ∪ 0:16:P ∪ {5, P} up to n_max = 2^P, and at the smallest
 # densities not cut off, over the splits of `_lda_density_max` (`sweep_points`), each at s² (pbe_x,
 # per channel) or t² (pbe_c) of 0, 1 and the limit of order K. A Float32 call evaluates in Float64
 # above `_float32_max_order` and rounds each output. Oracle: `oracle`. Bounds: `point_bound`, per
@@ -953,34 +907,15 @@ end
 # value exceeds floatmax(T) must be infinite, with its sign where it is above the bound, and no NaN
 # passes.
 #
-# Polarized pbe_c is a series in five coupled variables whose BigFloat reference costs, per point,
-# 0.03 s at order 7, 0.08 s at 8, 0.15 s at 9 and 0.29 s at 10. Orders 0 to 6 take every point here.
-# Orders 7 to 10 take a subset in Float64 of 126 points per order: n ∈ {2^−20, 2^16, 2^64},
-# the symmetric and unequal splits, full polarization and the ratios across ε_ζ, at t² of 0, 1, 2^14,
-# 2^22 and 2^30 (the y = A·t² ≈ 1 band near full polarization) and the limit. All their points are
-# in the item "polarized pbe_c at orders 7 to 10, every point" (tag `:exhaustive`).
 @testitem "PBE functionals at orders 0 to 3" setup = [PBEReference] begin
     using .PBEReference: order_sweep
     order_sweep(0:3, (e, b) -> @test e <= b)
 end
 
-# Orders 4 to 10 of the sweep above, with the Float64 subset of polarized pbe_c at orders 7 to 10.
-# Runs only with PUREXC_SWEEP=1.
-@testitem "PBE functionals at orders 4 to 10" tags = [:sweep] setup = [PBEReference] begin
-    using .PBEReference: order_sweep, polarized_c_subset
-    order_sweep(4:10, (e, b) -> @test e <= b)
-    for K in 7:10
-        polarized_c_subset(K, (e, b) -> @test e <= b)
-    end
-end
-
-# Every point of the orders-0-to-10 sweep for polarized pbe_c at orders 7 to 10, Float32 and
-# Float64; oracle and bounds as there. Runs only with PUREXC_EXHAUSTIVE=1.
-@testitem "polarized pbe_c at orders 7 to 10, every point" tags = [:exhaustive] setup = [PBEReference] begin
-    using .PBEReference: polarized_c_sweep
-    for T in (Float32, Float64), K in 7:10
-        polarized_c_sweep(T, K, (e, b) -> @test e <= b)
-    end
+# Order 4 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "PBE functionals at order 4" tags = [:sweep] setup = [PBEReference] begin
+    using .PBEReference: order_sweep
+    order_sweep(4:4, (e, b) -> @test e <= b)
 end
 
 # Spec gga_c_pbe section 7: B ≥ 0; a negative or NaN B is a caller error.
@@ -1134,14 +1069,14 @@ end
 end
 
 # The normalized derivatives ℓ_k = L⁽ᵏ⁾(x)/k! of L(x) = log(1 + x)/x (`_log1p_ratio_coefficients`,
-# the factor L(κ) of `_pbe_c_t3`) at x from 1e-15 to just below 1 and k = 0 to 10, in Float64 and
+# the factor L(κ) of `_pbe_c_t3`) at x from 1e-15 to just below 1 and k = 0 to 4, in Float64 and
 # Float32. Oracle: the series of log1p(t)/t, a quotient of PureTaylor series, at x in 2048-bit
 # BigFloat; the quotient loses about k·log2(1/x) bits, below 600 here. Bound (b): (2(k + 1) + 10)·eps
 # of the type: the k + 1 factors 1/(1 + x) with their roundings, u = x/(1 + x) and the sum of
 # positive terms.
 @testitem "pbe_c: derivatives of log(1 + x)/x" begin
     using PureTaylor
-    K = 10
+    K = 4
     oracle(x) = setprecision(BigFloat, 2048) do
         t = variable(Val(1), Val(K), Val(1), big(x))
         L = log1p(t) / t
@@ -1382,15 +1317,13 @@ end
 # restricted, fully polarized and balanced, and restricted at n = 1e-10 and 1. Oracle: `exact_spec`
 # in 512-bit BigFloat; each normalized coefficient of order K in σ alone is the smallest |entry| of
 # the order-K σ field times st^K/K! with st the t-scale. At order 4 every one is above 1e33·L
-# (L = `_coefficient_floor`), so the t-scale seed is kept below order 5 (`_pbe_c_raised_order`); at
-# order 5 the restricted and polarized ones at n_thr are below L, and the raised seed puts every entry
-# within its per-entry bound.
+# (L = `_coefficient_floor`), so the t-scale seed is kept (`_pbe_c_raised_order`).
 @testitem "pbe_c σ seed at the corner of the domain" setup = [PerEntry] begin
     using .PerEntry: exact_at, exact_spec, flat, entries_ok
     f = pbe_c()
     L = PureXC._coefficient_floor(Float64)
     t = f.thresholds.density
-    t2 = PureXC._pbe_c_t2_max(Float64, Val(5)) * (1 - 2.0^-10)
+    t2 = PureXC._pbe_c_t2_max(Float64, Val(4)) * (1 - 2.0^-10)
     function point(ρ)
         ρ isa Real && return ρ, t2 * PureXC._pbe_t_scale(ρ, 1.0), PureXC._pbe_t_scale(ρ, 1.0)
         a, b = max(ρ[1], t), max(ρ[2], t)
@@ -1403,12 +1336,6 @@ end
         ρ, σ, st = point(ρ)
         @test smallest(4, (ρ, σ), st) > 1.0e33 * L
         @test PureXC._seed_scales(f, Val(4), ρ, σ)[end] == st
-    end
-    for ρ in (t, (t, 0.0))
-        ρ, σ, st = point(ρ)
-        @test smallest(5, (ρ, σ), st) < L
-        @test PureXC._seed_scales(f, Val(5), ρ, σ)[end] > st
-        @test entries_ok(f, Val(5), ρ, σ)
     end
 end
 

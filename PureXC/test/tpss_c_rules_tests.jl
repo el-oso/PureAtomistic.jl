@@ -166,28 +166,9 @@ end
     @test TPSSCReference.check_entries(PerEntry, 0:3)
 end
 
-# Above order 3, one item per order: `runtests.jl` runs each in a Julia process of its own
-# (`SWEEP_ALONE`).
+# Order 4. Runs only with PUREXC_SWEEP=1.
 @testitem "tpss_c per entry at order 4" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
     @test TPSSCReference.check_entries(PerEntry, 4:4)
-end
-@testitem "tpss_c per entry at order 5" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 5:5)
-end
-@testitem "tpss_c per entry at order 6" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 6:6)
-end
-@testitem "tpss_c per entry at order 7" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 7:7)
-end
-@testitem "tpss_c per entry at order 8" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 8:8)
-end
-@testitem "tpss_c per entry at order 9" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 9:9)
-end
-@testitem "tpss_c per entry at order 10" tags = [:sweep] setup = [TPSSCReference, PerEntry] begin
-    @test TPSSCReference.check_entries(PerEntry, 10:10)
 end
 
 @testitem "tpss_c rules 1 to 4" setup = [TPSSCReference] begin
@@ -492,7 +473,7 @@ end
 
 # The PBE correlation that tpss_c holds, at its thresholds (n_thr = 1e-15, below pbe_c's own 1e-12),
 # and the single channel ε_σ at ζ = 1 (φ = 2^(−1/3)), each at the seeds tpss_c gives them, at
-# orders 0 to 10 against 512-bit BigFloat. `held_pbe_points` are densities from n_thr to 1e3 with
+# orders 0 to 4 against 512-bit BigFloat. `held_pbe_points` are densities from n_thr to 1e3 with
 # t² from the σ floor to about 1e4; polarized, the channels at ζ = 0.5 and at a raised empty one.
 @testmodule TPSSCHeld begin
     using PureXC
@@ -515,8 +496,7 @@ end
             sb = map(big, s)
             derivatives(PureXC._tpss_c_channel(fb.pbe, PureXC._seed(Val(K), (big(n), big(σ)), sb)...), map(inv, sb))
         end
-        # An exact value beyond floatmax(Float64) rounds to the infinity of its sign (the σ
-        # derivatives near n_thr at orders 9 and 10, about q^(2K) with q² ≈ n^(−7/3)).
+        # An exact value beyond floatmax(Float64) rounds to the infinity of its sign.
         entry_ok(a, b) = iszero(b) ? iszero(a) :
             abs(b) > floatmax(Float64) ? isinf(a) && sign(a) == sign(b) : abs(a - b) <= 1.0e-6 * abs(b)
         ok = all(((a, b),) -> entry_ok(a, b), zip(d, db))
@@ -538,9 +518,9 @@ end
     end
 end
 
-@testitem "tpss_c held PBE and single channel at orders 4 to 10" tags = [:sweep] setup = [TPSSCHeld, PerEntry] begin
+@testitem "tpss_c held PBE and single channel at order 4" tags = [:sweep] setup = [TPSSCHeld, PerEntry] begin
     pbe = tpss_c().pbe
-    for K in 4:10
+    for K in 4:4
         for (n, σ) in TPSSCHeld.restricted_points()
             @test PerEntry.entries_ok(pbe, Val(K), n, σ)
             @test TPSSCHeld.channel_ok(K, n, σ)

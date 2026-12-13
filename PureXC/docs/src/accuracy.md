@@ -210,7 +210,7 @@ Entries that the `Float32` inputs do not determine, counted but not held to a bo
 
 ## Higher orders
 
-The main test suite compares every functional with the exact value at orders 0 to 10, over
+The main test suite compares every functional with the exact value at orders 0 to 4, over
 densities, spin polarizations and reduced gradients up to the domain limits. Errors are in
 rounding units (`eps`) of the number type: for the LDA relative to the largest entry of each
 output, for PBE per entry against the scale of its order. "Measured" is the largest error found
@@ -221,23 +221,22 @@ LDA (`PureXC/test/lda_tests.jl`):
 | orders | allowed | measured |
 |---|---|---|
 | 0 to 3 | 2100 | a rounding bound, not a measurement |
-| 4 to 10 | 1000 | at most 12.5, 15.6, 15.6, 43.5, 43.5, 58.6, 58.6 at orders 4 to 10 |
-| `Float32`, PW92, 3 to 10 | 5 | at most 0.49 |
+| 4 | 1000 | at most 12.5 |
+| `Float32`, PW92, 3 and 4 | 5 | at most 0.49 |
 
 PBE (`PureXC/test/pbe_tests.jl`):
 
 | orders | allowed | measured |
 |---|---|---|
 | 0 to 3 | 760 (`pbe_x`), 7800 (`pbe_c`) | a rounding bound, not a measurement |
-| 4 to 7 | 300 | at most 29.9 (polarized `pbe_x`, order 6; `pbe_c` 20.5) |
-| 8 to 10 | 700 | at most 69.8 (restricted `pbe_c`, order 10; `pbe_x` 40.2) |
-| `Float32`, 4 to 10 | 5 | at most 0.50 (polarized `pbe_c`, order 4; `pbe_x` 0.47) |
+| 4 | 300 | bound (c) |
+| `Float32`, 4 | 5 | at most 0.50 (polarized `pbe_c`, order 4; `pbe_x` 0.47) |
 
 The `Float32` rows are orders computed in `Float64` and rounded once (see
 [Evaluation](evaluation.md)). The bounds also hold near full spin polarization.
 
 `lda_c_pz` is held to the LDA bounds above (`PureXC/test/pz_tests.jl`). `p86_c`, `mpw91_x`,
-`b2plyp`, `dsd_pbep86` and `mpw2plyp` are held per entry at orders 0 to 10, in `Float64` and
+`b2plyp`, `dsd_pbep86` and `mpw2plyp` are held per entry at orders 0 to 4, in `Float64` and
 `Float32`: in `Float64` every entry within 1e-6 relative of its own exact value, in `Float32`
 within a count of `Float32` rounding units set by the number of roundings and the condition of
 the entry (the `PerEntry` module of `PureXC/test/per_entry_tests.jl`, used by `p86_tests.jl`,

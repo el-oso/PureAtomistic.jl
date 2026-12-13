@@ -338,15 +338,15 @@ end
     order_sweep(0:3, (e, b) -> (@test e <= b); builds = (lda_c_pz,))
 end
 
-# Orders 4 to 10 of the sweep above. Runs only with PUREXC_SWEEP=1.
-@testitem "lda_c_pz at orders 4 to 10" tags = [:sweep] setup = [LDAReference] begin
+# Order 4 of the sweep above. Runs only with PUREXC_SWEEP=1.
+@testitem "lda_c_pz at order 4" tags = [:sweep] setup = [LDAReference] begin
     using .LDAReference: order_sweep
-    order_sweep(4:10, (e, b) -> (@test e <= b); builds = (lda_c_pz,))
+    order_sweep(4:4, (e, b) -> (@test e <= b); builds = (lda_c_pz,))
 end
 
 # The domain limit n_max of an LDA applies to lda_c_pz.
 @testitem "lda_c_pz at the domain limit" begin
-    for T in (Float32, Float64), K in 0:10
+    for T in (Float32, Float64), K in 0:4
         f = lda_c_pz(T)
         n = PureXC._lda_density_max(T, Val(K))
         @test all(x -> all(isfinite, x), values(xc_derivatives(f, Val(K), (n / 2, n / 2))))

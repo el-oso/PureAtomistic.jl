@@ -41,7 +41,7 @@ const _PZ81_FLOAT32_MAX_ORDER = 2
 
 # The density limit `_lda_density_max` holds for PZ81: every output at the splits of its docstring
 # and with the total held at n is within `point_bound` at the three largest powers of two up to
-# n_max, at orders 0 to 10 in Float32 and Float64 (`test/scans/lda_density_max.jl`; at most 0.13 of
+# n_max, at orders 0 to 4 in Float32 and Float64 (`test/scans/lda_density_max.jl`; at most 0.13 of
 # the bound in Float32 and 0.0074 in Float64).
 
 # The sets U and P of spec section 5 ([PZ] Table XII, Ceperley–Alder, and Eqs. (C7), (C11)) as

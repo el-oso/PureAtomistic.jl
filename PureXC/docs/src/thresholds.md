@@ -205,21 +205,21 @@ checks its inputs against every term.
 Above these limits the outputs lose their accuracy, so the functionals throw an `ArgumentError`
 there. Each limit is a power of two: the largest at which every output of that derivative order
 is within its test bound against the 256-bit `BigFloat` value. The table names the internal
-function that holds each limit; its documentation in the source gives the measurement. Orders
-above 10 are not measured.
+function that holds each limit; its documentation in the source gives the measurement. The tests
+check orders 0 to 4; higher orders run the same code and are not tested.
 
 | limit | Float64 (and other types) | Float32 |
 |---|---|---|
-| total density of an LDA, `_lda_density_max` | 2^767 at orders 0 to 6; 2^731, 2^679, 2^627, 2^575 at orders 7 to 10 | 2^95 |
+| total density of an LDA, `_lda_density_max` | 2^767 at orders 0 to 4 | 2^95 |
 | total density of a GGA, `_gga_density_max` | 2^381 | 2^45 |
 | s² of `pbe_x`, per channel, `_pbe_x_s2_max` | 2^1023 | 2^127 |
 | s² of `mpw91_x`, per channel, `_mpw91_x_s2_max` | 2^1023 | 2^127 |
-| s² of `b88_x`, per channel, `_b88_x_s2_max` | 2^1018, 2^684, 2^408, 2^289, 2^223, 2^181, 2^153, 2^131, 2^115, 2^102, 2^92 at orders 0 to 10 | 2^122, 2^85, 2^48 at orders 0 to 2; 2^127 at 3 to 7; 2^116, 2^103, 2^92 at 8 to 10 |
-| s² of `lyp_c`, each σ component at the total density, `_lyp_c_s2_max` | 2^452, 2^444, 2^440, 2^756, 2^1015, 2^996, 2^972, 2^952, 2^932, 2^908, 2^888 at orders 0 to 10 | 2^123, 2^122, 2^121 at orders 0 to 2; 2^127 at 3 to 10 |
-| t² of `pbe_c`, `_pbe_c_t2_max` | 2^131 | 2^19 at orders 0 to 3; 2^127 at 4 and 5; 2^17, 2^17, 2^16, 2^14, 2^13 at 6 to 10 |
+| s² of `b88_x`, per channel, `_b88_x_s2_max` | 2^1018, 2^684, 2^408, 2^289, 2^223 at orders 0 to 4 | 2^122, 2^85, 2^48 at orders 0 to 2; 2^127 at 3 and 4 |
+| s² of `lyp_c`, each σ component at the total density, `_lyp_c_s2_max` | 2^452, 2^444, 2^440, 2^756, 2^1015 at orders 0 to 4 | 2^123, 2^122, 2^121 at orders 0 to 2; 2^127 at 3 and 4 |
+| t² of `pbe_c`, `_pbe_c_t2_max` | 2^131 | 2^19 at orders 0 to 3; 2^127 at 4 |
 
 For the LDA, 2^767 is ⌊3e/4⌋ with e = exponent(floatmax), where n^(4/3) of `lda_x` overflows;
-the decrease from order 7 comes from PW92 near full polarization. `BigFloat` and the other types
+`BigFloat` and the other types
 use the `Float64` values. `lda_c_vwn`, `lda_c_vwn_rpa` and `lda_c_pz` take the LDA density
 limit, `b88_x`, `lyp_c` and `mpw91_x` the GGA density limit as well as their s² limit, and
 `p86_c` the GGA density limit with no limit on σ.
