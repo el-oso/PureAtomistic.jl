@@ -3,7 +3,8 @@
 #
 #   julia --check-bounds=yes --project=PureXC/test/libxc PureXC/test/libxc/runtests.jl
 #
-# PUREXC_LIBXC_ONLY (a comma-separated list of names) runs only those functionals and sample rows.
+# PUREXC_LIBXC_ONLY (a comma-separated list of names) runs only those functionals and sample rows;
+# PUREXC_LIBXC_SPINS (restricted, polarized) restricts the spin cases.
 #
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c, b3lyp(), which is compared with Libxc's single
@@ -238,6 +239,8 @@ for name in ONLY
 end
 const RUN_FUNCTIONALS = filter(r -> r[1] in ONLY, FUNCTIONALS)
 const RUN_SAMPLES = filter(r -> r[1] in ONLY, SAMPLES)
+# PUREXC_LIBXC_SPINS (a comma-separated list of restricted, polarized) runs only those spin cases.
+const RUN_SPINS = filter(s -> String(s) in split(get(ENV, "PUREXC_LIBXC_SPINS", join(SPINS, ",")), ','), SPINS)
 
 # Bound (a), the user's floor: relative difference from Libxc (orders 0 to 2) and from BigFloat
 # (orders 3 and 4), Float64.
@@ -1269,7 +1272,7 @@ end
 # The populations of a row: the tie points; the above points in the ε_ζ band of a PZ81 or P86 term
 # (`in_zeta_band`), compared with `spec_big` as the ties are; the straddles; the other above points;
 # and the below points.
-for (name, build, ref) in RUN_FUNCTIONALS, spin in SPINS
+for (name, build, ref) in RUN_FUNCTIONALS, spin in RUN_SPINS
     f64, f32 = build(Float64), build(Float32)
     refs = references(f64, ref)
     fb = exact_big(f64)
@@ -1364,7 +1367,7 @@ end
 # A sample row records its results under `sample_key(name)`, apart from the full row of the same
 # functional.
 sample_key(name) = name * " (sample)"
-for (name, build, ref) in RUN_SAMPLES, spin in SPINS
+for (name, build, ref) in RUN_SAMPLES, spin in RUN_SPINS
     f = build(Float64)
     key = sample_key(name)
     pts = grid_points(family(f), spin)
@@ -1412,7 +1415,7 @@ flush(stdout)
 value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, spin, item)].value : 0.0
 
 @testset "PureXC against Libxc 7.0.0 and BigFloat" begin
-    for (name, _, _) in RUN_FUNCTIONALS, spin in SPINS
+    for (name, _, _) in RUN_FUNCTIONALS, spin in RUN_SPINS
         @testset "$name $spin" begin
             v(item) = value(name, spin, item)
             # No above point is a caller error.
@@ -1467,7 +1470,7 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
     # Libxc's largest error over them and the count of routed entries, measured per platform
     # (`SAMPLE_KNOWN`); PureXC against spec_big at the known differences and routed entries, (a)
     # FLOOR.
-    for (name, _, _) in RUN_SAMPLES, spin in SPINS
+    for (name, _, _) in RUN_SAMPLES, spin in RUN_SPINS
         @testset "$name $spin (sample)" begin
             v(item) = value(sample_key(name), spin, item)
             n, e, r = SAMPLE_KNOWN[(Sys.KERNEL, Sys.ARCH)][(name, spin)]
