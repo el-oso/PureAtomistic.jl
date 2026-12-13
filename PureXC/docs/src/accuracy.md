@@ -83,8 +83,20 @@ functionals weighted by PureXC's `Float64` weights.
 | `b2plyp` | 12.4 | 48.1 | 50.9 | 50.9 | 902 |
 | `dsd_pbep86` | 153.9 | 161.8 | 87.3 | 518.4 | 306 |
 | `mpw2plyp` | 126.5 | 126.7 | 40.6 | 126.9 | 0 |
+| `tpss_x` | 1245 | 4962 | 0.4992 | 0.4993 | 4420 |
+| `tpss_c` | 33.1 | 191.3 | 0.4996 | 0.4998 | 14232 |
+| `tpss` | 1242 | 4811 | 0.4986 | 0.4997 | 32275 |
 
-The spin-restricted cases have no known differences. The count of `lyp_c` is 2059 on Apple
+The TPSS functionals are meta-GGAs: the grid adds twelve values of α = (τ − τ^W)/τ^unif to each
+point, and the comparison with Libxc covers orders 0 to 2. Their `Float32` values are at most
+0.4998 because every TPSS term is evaluated in `Float32` at order 0 and in `Float64`, rounded
+once, above it (see [Evaluation](evaluation.md)). The largest `Float64` values of `tpss_x` and
+`tpss` are at `vtau` at the uniform gas (α − 1 of order 1e-16), where the entry's condition in
+its inputs is about 1/|α − 1|; those of `tpss_c` are at `v2sigma2` at small σ. The tests prove
+derivative orders 0 to 4 only; higher orders come from the same automatic differentiation code
+but are not tested.
+
+The spin-restricted cases have no known differences, except for the TPSS rules below. The count of `lyp_c` is 2059 on Apple
 silicon and 2060 on x86 Linux: the two Libxc builds differ at a few points.
 
 ## Known differences
@@ -126,6 +138,13 @@ is not, although TPSS depends only on τ↑ + τ↓, and `vsigma` differs betwee
 the energy is symmetric in them. Points where Libxc's error exceeds 1e-6 are compared with the
 exact value, not with Libxc, and counted with the known differences (`KNOWN`, and `SAMPLE_KNOWN`
 for the sample comparison of `tpss_c`).
+
+Rule 8 of `tpss_c` (ε_σ at ζ = 1 exactly) differs from Libxc at every point. The points where
+Libxc's error against the exact value exceeds 1e-6 but Libxc agrees with the exact function
+evaluated with Libxc's ε_σ are compared with the exact value and counted (`RULE8`): 2 restricted points of `tpss_c` (Libxc's largest relative error
+3.9e-6) and 120 polarized ones (2.96e-4), 124 polarized for `tpss` (2.9e-4). The polarized points
+within rounding of the ζ switch of rule 7 are tie points, compared with the exact value within
+1e-6 (21168 for `tpss_c` and for `tpss`).
 
 ## Entries near their own zeros
 

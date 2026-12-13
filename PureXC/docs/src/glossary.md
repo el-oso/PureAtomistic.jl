@@ -123,6 +123,10 @@ memory.
 **Taylor number.** A truncated Taylor series treated as a number. Arithmetic on it produces the
 series of the result, from which the derivatives are read.
 
+**τ.** The kinetic-energy density of the occupied Kohn–Sham orbitals, τ_σ = ½ Σᵢ |∇ψᵢσ|²,
+the input of a meta-GGA besides ρ and σ. Restricted: τ = τα + τβ. The von Weizsäcker value
+τ^W = σ/(8ρ) is the smallest τ a density with gradient σ can have.
+
 **Threshold.** A small density or gradient below which a functional is set to zero or held
 constant.
 

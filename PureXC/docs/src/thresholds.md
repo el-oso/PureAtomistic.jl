@@ -13,6 +13,9 @@ Each functional follows its own threshold rule, the "PureXC rule" of its specifi
 - σ_thr, the reported gradient threshold; its square σ_thr² is the smallest σ used;
 - ε_ζ, the spin-polarization threshold.
 
+A meta-GGA also has the τ threshold τ_thr, stored in the functional as `tau_threshold`. It is a
+lower bound on τ, not squared.
+
 | functional | n_thr | σ_thr | ε_ζ |
 |---|---|---|---|
 | `lda_x` | 1e-15 | (not used) | (not used) |
@@ -25,10 +28,16 @@ Each functional follows its own threshold rule, the "PureXC rule" of its specifi
 | `lyp_c` | 1e-14 | 2.1544346900318888e-19 | (not used) |
 | `p86_c` | 1e-15 | 1.0000000000000027e-20 | 2.220446049250313e-16 |
 | `mpw91_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
+| `tpss_x` | 1e-15 | 1.0000000000000027e-20 | (not used) |
+| `tpss_c` | 1e-15 | 1.0000000000000027e-20 | 2.220446049250313e-16 |
+
+For `tpss_x` and `tpss_c`, τ_thr = 1e-20.
 
 These are Libxc 7.0.0's default values, as its public interface reports them. For `Float32`
 ([`PureXC.default_thresholds`](@ref)), ε_ζ is `eps(Float32)`, and a density threshold or
-smallest σ below `floatmin(Float32)` is raised to `floatmin(Float32)`.
+smallest σ below `floatmin(Float32)` is raised to `floatmin(Float32)`. In `Float32` the smallest σ
+of the TPSS functionals is `floatmin(Float32)` (σ_thr² = 1e-40 is subnormal), τ_thr is
+`1.0f-20` and n_thr is `1.0f-15`.
 
 ε_ζ must be at least `eps(T)` for the number type `T` of the thresholds. For a smaller ε_ζ, or
 one that is not a number, `PureXC.Thresholds{T}` throws an `ArgumentError` that names the value
@@ -140,6 +149,51 @@ The local part of P86 is PZ81 correlation (`lda_c_pz`).
 Rules 1 to 3 of `pbe_x`. The energy does not depend on σαβ, but σαβ is still checked against
 √σαα·√σββ·(1 + 8·eps). ε_ζ is stored and not used.
 
+### `tpss_x`
+
+Rules 1 and 2 of `pbe_x`, then:
+
+3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²) and τ_σ (restricted: τ) to
+   max(τ_σ, τ_thr). The minimum of τ is τ_thr itself, not its square.
+4. σ_σσ is then lowered to min(σ_σσ, 8·n_σ·τ_σ) with the values of rule 3 (restricted:
+   min(σ, 8nτ)), which keeps z = σ/(8nτ) at most 1. The `Float32` σ floor is never undone by this
+   cap, since 8·n_thr·τ_thr is above `floatmin(Float32)`.
+5. Every derivative is the partial derivative at the values after rules 3 and 4. At a lowered σ,
+   ∂e/∂σ is the partial at 8nτ, not zero, and ∂e/∂τ has no contribution through the cap.
+
+ε_ζ is stored and not used. τ below the von Weizsäcker value σ/(8n) is not an error: rule 4
+handles it.
+
+### `tpss_c`
+
+1. A total density n < n_thr (strictly below) gives zero energy and zero derivatives. There is no
+   per-channel cutoff: restricted input is cut off at n < n_thr.
+2. Polarized, each channel is raised to max(n_σ, n_thr), with derivatives and energy as in rule 2
+   of `pbe_c`.
+3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²) and τ_σ (restricted: τ) to
+   max(τ_σ, τ_thr), τ_thr not squared.
+4. σ_σσ is lowered to min(σ_σσ, 8·n_σ·τ_σ) with the values of rules 2 and 3 (restricted:
+   min(σ, 8nτ)).
+5. If rule 4 lowered σαα or σββ, σαβ is multiplied by √(σ'αα/σαα)·√(σ'ββ/σββ), where the primes
+   mark the values after rule 4. Each gradient is shortened with its direction kept, so that
+   σαβ² ≤ σαα·σββ still holds. This rule is PureXC's own; Libxc clamps σαβ instead.
+6. The total σαα + 2σαβ + σββ is raised to σ_thr².
+7. A factor (1 ± ζ)^p of the PBE correlation with u± < ε_ζ is replaced by ε_ζ^p, as in rule 4 of
+   `pbe_c`. With n_thr = 1e-15 a raised channel has u below ε_ζ for a total density above
+   2·n_thr/ε_ζ ≈ 9.0072 in `Float64` (1.6777e-8 in `Float32`), and the derivatives with respect
+   to that channel jump there. Libxc switches elsewhere, at n_α = 16.
+8. ε_σ, the PBE correlation per electron of a single fully polarized channel, is evaluated at
+   ζ = 1 exactly, φ = 2^(−1/3), with no ε_ζ replacement. Libxc replaces 1 − ζ by ε_ζ there, so the two
+   differ at every point, by at most 6.5e-11 in `zk`, 4.2e-11 in `vrho`, 7.3e-11 in `vsigma` and
+   1.7e-7 in `vtau` relative on the restricted grid.
+9. A channel whose density the caller gave at or below n_thr (restricted: n at or below 2·n_thr)
+   has ε̃_σ = ε_c^PBE, so its term is zero.
+10. z = σ_tot/(8nτ) is used as computed and is not capped at 1; after rules 4 and 5 it is at most
+    1 up to rounding. Libxc caps z.
+11. Every derivative is the partial derivative at the values after rules 2 to 6.
+
+In `Float32` ε_ζ is `eps(Float32)`, and the thresholds are those above.
+
 ### Sums
 
 An [`XC`](@ref) has no thresholds of its own: it applies the rule of each term to that term, and
@@ -168,3 +222,12 @@ the decrease from order 7 comes from PW92 near full polarization. `BigFloat` and
 use the `Float64` values. `lda_c_vwn`, `lda_c_vwn_rpa` and `lda_c_pz` take the LDA density
 limit, `b88_x`, `lyp_c` and `mpw91_x` the GGA density limit as well as their s² limit, and
 `p86_c` the GGA density limit with no limit on σ.
+
+`tpss_c` takes the GGA density limit only. `tpss_x` takes it too, and limits s² of each channel
+at the density above n_thr (`_tpss_x_s2_max`), by derivative order k:
+
+| k | 0, 1 | 2 to 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|
+| Float64 (and other types) | 2^1020 | 2^60 | 2^28 | 2^24 | 2^20 | 2^16 | 2^12 |
+| Float32 | 2^124 | 2^124 | 2^20 | 2^20 | 2^16 | 2^12 | 2^8 |
+

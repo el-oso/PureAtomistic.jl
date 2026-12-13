@@ -30,8 +30,9 @@ once to `Float32`.
 | `pbe_x` | 3 |
 | `pbe_c`, `lyp_c`, `p86_c`, `mpw91_x` | 1 |
 | `b88_x` | 2 |
+| `tpss_x`, `tpss_c` | 0 |
 | `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp` | 1 |
-| any other `XC`, including `pbe` | 0 |
+| any other `XC`, including `pbe` and `tpss` | 0 |
 
 The order in the table (`_float32_max_order` in the source) is the largest measured order at
 which every output stays within its error bound when computed purely in `Float32`, and at which
@@ -115,4 +116,4 @@ are separate. The full rule is in the documentation of [`xc_evaluate!`](@ref).
 - **Interface of a functional.** The methods a functional type must define (`family`, `kind`,
   `_with_number_type`, `_float32_max_order`, and `_energy_density` and `_cutoff` for each spin
   case) are TypeContracts (0.14.7 or later) contracts of [`AbstractFunctional`](@ref),
-  [`AbstractLDA`](@ref) and [`AbstractGGA`](@ref); `check_contract` reports a missing method.
+  [`AbstractLDA`](@ref), [`AbstractGGA`](@ref) and [`AbstractMGGA`](@ref); `check_contract` reports a missing method.

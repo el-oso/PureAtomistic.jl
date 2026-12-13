@@ -49,6 +49,8 @@ The instructions for the three roles are `PureXC/specs/prompts/spec_writer.md`,
 | `b2plyp` | `PureXC/specs/hyb/hyb_gga_xc_b2plyp.md` |
 | `dsd_pbep86` | `PureXC/specs/hyb/hyb_gga_xc_dsd_pbep86.md` |
 | `mpw2plyp` | `PureXC/specs/hyb/hyb_gga_xc_mpw2plyp.md` |
+| `tpss_x` | `PureXC/specs/mgga/mgga_x_tpss.md` |
+| `tpss_c` | `PureXC/specs/mgga/mgga_c_tpss.md` |
 
 `PureXC/specs/notes/zk-normalization.md` states how the energy per particle zk = e/n is formed
 with the caller's n.
@@ -90,6 +92,27 @@ with the caller's n.
     exchange functionals only. The comparison with Libxc leaves out the points where a channel is
     at or below its threshold, where the normalization matters, so no comparison of the other
     functionals depends on it.
+
+## What the specifications of `tpss_x` and `tpss_c` state
+
+1. Both specifications give the inputs (ρ, σ, τ) with the τ convention of
+   [Outputs and layout](outputs.md), checked against Libxc's outputs.
+2. `tpss_x` has no misprint to resolve; its formulas reproduce Libxc's reference rows to 3.3e-16
+   in `zk`.
+3. The specification of `tpss_c` did not read the detailed construction paper (Perdew, Tao,
+   Staroverov and Scuseria, J. Chem. Phys. 120, 6898, 2004); a refinement stated only there is
+   not reflected. Its formulas reproduce Libxc's outputs to the agreement its section 9 records.
+4. Rule 5 (the rescaling of σαβ after the cap) and rule 8 (ε_σ at ζ = 1 exactly) of `tpss_c` are
+   PureXC's choices and differ from Libxc, rule 5 by up to 2e-3 where τ_σ is below τ^W_σ and σαβ
+   is near its bound, rule 8 at every point (see [Thresholds and domain](thresholds.md)). The
+   comparison with Libxc therefore uses the exact evaluation of PureXC's equations where Libxc's
+   own error or its ε_σ makes the difference (see [Accuracy and speed](accuracy.md)).
+5. Libxc caps z at 1, so at z = 1 and at every point the cap lowers, its derivatives depend on the
+   last bit of its z. PureXC does not cap z in `tpss_c`, and the comparison with Libxc uses only
+   points with τ above τ^W.
+6. In `Float32`, an entry whose exact value exceeds `floatmax(Float32)` is an infinity of its
+   sign, as in the other functionals. Whether an intermediate overflows where every exact output
+   is in range is not covered by the specifications; `_float32_max_order` of both functionals is 0.
 
 Libxc itself is called only through Libxc.jl's `Libxc.Functional`, `evaluate` and `evaluate!`,
 and only in the comparison tests (`PureXC/test/libxc/`) and the speed benchmark
