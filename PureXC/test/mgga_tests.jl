@@ -451,9 +451,9 @@ end
     using Random
     using ..MGGAFixtures: ToyTau, ToyCoupled
 
-    # The toys, an XC of the two and the XC of two ToyTau of the sum item.
+    # The toys, an XC of the two, the XC of two ToyTau of the sum item, and the shipped meta-GGAs.
     second(::Type{T}) where {T} = ToyTau{T}(0.5, -0.25, 0.03125, ToyTau(T).thresholds, 1.0e-20)
-    functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))))
+    functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))), tpss_x(T), tpss_c(T))
 
     function inputs(::Type{T}, n; polarized) where {T}
         rng = MersenneTwister(7)

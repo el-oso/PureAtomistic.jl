@@ -20,3 +20,10 @@ end
 
 @inline _mgga_cap(g::Real, n::Real, t::Real) = min(g, (8 * n) * t)
 @inline _mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (8 * n) * t))
+
+# Rule 5 of `mgga/mgga_c_tpss.md`: σ_αβ times √(σ'αα/σαα)·√(σ'ββ/σββ), with `ga`, `gb` the
+# components after the cap and `fa`, `fb` their values after the floor, before it. Each ∇n_σ is
+# shortened with its direction kept, so that σ_αβ² ≤ σ_αα·σ_ββ still holds; where the cap leaves both
+# components the factor is exactly 1.
+@inline _mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab * (fast_sqrt(value(ga) / fa) * fast_sqrt(value(gb) / fb))
+@inline _mgga_sigma_ab(ab::Taylor, ga, fa, gb, fb) = _with_value(ab, value(_mgga_sigma_ab(value(ab), ga, fa, gb, fb)))

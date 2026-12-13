@@ -23,6 +23,7 @@
     defaults(::PureXC.P86Correlation) = (p86_c,)
     defaults(::PureXC.MPW91Exchange) = (mpw91_x,)
     defaults(::PureXC.TPSSExchange) = (tpss_x,)
+    defaults(::PureXC.TPSSCorrelation) = (tpss_c,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -37,6 +38,7 @@
     parameters(f::PureXC.P86Correlation) = (f.a, f.b, f.α, f.β, f.γ, f.δ, f.ftilde, parameters(f.pz)...)
     parameters(f::PureXC.MPW91Exchange) = (f.b, f.c, f.d, f.β)
     parameters(f::PureXC.TPSSExchange) = (f.κ, f.μ, f.c, f.e, f.b)
+    parameters(f::PureXC.TPSSCorrelation) = (f.β, f.d, f.C0, parameters(f.pbe)...)
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -55,6 +57,9 @@
     with_thresholds(g::PureXC.MPW91Exchange, f) = PureXC.MPW91Exchange{BigFloat}(g.b, g.c, g.d, g.β, big_thresholds(f.thresholds))
     with_thresholds(g::PureXC.TPSSExchange, f) =
         PureXC.TPSSExchange{BigFloat}(g.κ, g.μ, g.c, g.e, g.b, big_thresholds(f.thresholds), big(f.tau_threshold))
+    with_thresholds(g::PureXC.TPSSCorrelation, f) = PureXC.TPSSCorrelation{BigFloat}(
+        g.β, g.d, g.C0, with_thresholds(g.pbe, f.pbe), big_thresholds(f.thresholds), big(f.tau_threshold)
+    )
 
     """
         exact_spec(f)

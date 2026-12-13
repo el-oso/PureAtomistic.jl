@@ -15,15 +15,16 @@
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
 "src/gga/mpw91_x.jl" = ["mpw91_tests.jl"]
 "src/gga/p86_c.jl" = ["p86_tests.jl"]
-"src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl"]
+"src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
 "src/lda/pw92.jl" = ["lda_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
-"src/mgga/mgga_rules.jl" = ["tpss_x_rules_tests.jl"]
+"src/mgga/mgga_rules.jl" = ["tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
+"src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 
@@ -2182,3 +2183,143 @@ file = "src/mgga/tpss_x.jl"
 find = '    okb = !(b > t) | (_tpss_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c) <= s)'
 replace = '    okb = true'
 expect = "tpss_x domain limits"
+# TPSS correlation: the constants of section 5 of `specs/mgga/mgga_c_tpss.md` (c₀…c₃, d), the bracket
+# of form 3 and its strict tie, the screen n_σ ≤ n_thr of rule 9, φ(1) of rule 8, and the σ_αβ
+# rescale of rule 5.
+
+[[mutation]]
+name = "tpss-c-c0"
+file = "src/mgga/tpss_c.jl"
+find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type) = (2.8, (0.54, 0.87, 0.5, 2.26))'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-c1"
+file = "src/mgga/tpss_c.jl"
+find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.88, 0.5, 2.26))'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-c2"
+file = "src/mgga/tpss_c.jl"
+find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.51, 2.26))'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-c3"
+file = "src/mgga/tpss_c.jl"
+find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.27))'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-d"
+file = "src/mgga/tpss_c.jl"
+find = '_tpss_c_params(::Type) = (2.8, (0.53, 0.87, 0.5, 2.26))'
+replace = '_tpss_c_params(::Type) = (2.9, (0.53, 0.87, 0.5, 2.26))'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-bracket-tie"
+file = "src/mgga/tpss_c.jl"
+find = 'ifelse(screened | !(value(d) < 0), zero(d), d)'
+replace = 'ifelse(screened | !(value(d) <= 0), zero(d), d)'
+expect = "tpss_c form 3 near full polarization"
+
+[[mutation]]
+name = "tpss-c-bracket-sign"
+file = "src/mgga/tpss_c.jl"
+find = 'ifelse(screened | !(value(d) < 0), zero(d), d)'
+replace = 'ifelse(screened | !(value(d) > 0), zero(d), d)'
+expect = "tpss_c reference rows"
+
+[[mutation]]
+name = "tpss-c-screen"
+file = "src/mgga/tpss_c.jl"
+find = 'Bb = _tpss_c_bracket(db, value(ρ[2]) <= thr.density)'
+replace = 'Bb = _tpss_c_bracket(db, value(ρ[2]) < thr.density)'
+expect = "tpss_c rules 1 to 4"
+
+[[mutation]]
+name = "tpss-c-rule8-phi"
+file = "src/mgga/tpss_c.jl"
+find = '(inv(cbrt(big(2))), inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)), cbrt(big(16)))'
+replace = '((cbrt(big(2))^2 + cbrt(big(2.220446049250313e-16))^2) / 2, inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)), cbrt(big(16)))'
+expect = "tpss_c rule 8 at the second-order rows"
+
+[[mutation]]
+name = "mgga-sigma-ab-rescale"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab * (fast_sqrt(value(ga) / fa) * fast_sqrt(value(gb) / fb))'
+replace = '_mgga_sigma_ab(ab::Real, ga, fa, gb, fb) = ab'
+expect = "tpss_c rules 5 to 10"
+
+# TPSS correlation, form 7: the switch to the difference form, and one of its differences.
+
+[[mutation]]
+name = "tpss-c-form7-off"
+file = "src/mgga/tpss_c.jl"
+find = 'const _TPSS_C_FORM7_SHARE = 0.015625'
+replace = 'const _TPSS_C_FORM7_SHARE = 0.0'
+expect = "tpss_c form 7"
+
+[[mutation]]
+name = "tpss-c-form7-dphi"
+file = "src/mgga/tpss_c.jl"
+find = 'dφ = (c23 * fast_expm1(l * (2 * third)) + _pbe_pow23(u, εζ)) * half'
+replace = 'dφ = (c23 * fast_expm1(l * (2 * third)) - _pbe_pow23(u, εζ)) * half'
+expect = "tpss_c form 7"
+
+[[mutation]]
+name = "tpss-c-form7-raised"
+file = "src/mgga/tpss_c.jl"
+find = '    return _tpss_c_form7(convert(R, ρ[1]), convert(R, ρ[2]))'
+replace = '    return false'
+expect = "tpss_c form 7 in the array layer"
+
+[[mutation]]
+name = "tpss-c-form7-dt2"
+file = "src/mgga/tpss_c.jl"
+find = '    dt2 = (dS * q) * q / (φ * φ) + tm2 * fast_expm1((convert(R, 7) / 3) * l - 2 * fast_log1p(dφ * inv(φm)))'
+replace = '    dt2 = t2 - tm2'
+expect = "tpss_c form 7"
+
+[[mutation]]
+name = "tpss-c-form7-raised-total"
+file = "src/mgga/tpss_c.jl"
+find = '    dS = ifelse(value(_sigma_total(ga, gab, gb)) < fl, _series_with_value(dS, fl - value(gm)), dS)'
+replace = ''
+expect = "tpss_c form 7"
+
+[[mutation]]
+name = "tpss-c-form7-rule7-phi"
+file = "src/mgga/tpss_c.jl"
+find = 'dφ = (c23 * fast_expm1(l * (2 * third)) + _pbe_pow23(u, εζ)) * half'
+replace = 'dφ = (c23 * fast_expm1(l * (2 * third)) + _pbe_pow23(u, zero(εζ))) * half'
+expect = "tpss_c form 7"
+
+[[mutation]]
+name = "tpss-c-form7-rule7-f"
+file = "src/mgga/tpss_c.jl"
+find = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)'
+replace = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)'
+expect = "tpss_c form 7"
+
+# Rule 7: the replacement is strict (u± == ε_ζ keeps the factor) and does not act in C.
+
+[[mutation]]
+name = "tpss-c-rule7-tie"
+file = "src/gga/pbe_c.jl"
+find = 'return ifelse(value(y) < εζ, zero(t) + _pow23(εζ), t)'
+replace = 'return ifelse(value(y) <= εζ, zero(t) + _pow23(εζ), t)'
+expect = "tpss_c within rounding of a switch"
+
+[[mutation]]
+name = "tpss-c-rule7-in-c"
+file = "src/mgga/tpss_c.jl"
+find = '    mb = fast_invcbrt(2 * v)'
+replace = '    mb = fast_invcbrt(max(2 * v, convert(R, thr.zeta)))'
+expect = "tpss_c rules 5 to 10"

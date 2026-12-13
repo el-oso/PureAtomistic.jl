@@ -112,6 +112,21 @@ the points with 1 ± ζ exactly at ε_ζ are compared with the exact value and c
 grid with points near full polarization added) have 6, 180 and 180 polarized points in the band, compared entry by
 entry with the exact value within 1e-6 (`SAMPLE_BAND`).
 
+TPSS correlation near full polarization. Where a spin channel is nearly empty, the exact
+derivative of the TPSS correlation with respect to that channel's density is infinite: the factor
+(1 − ζ)^(2/3) of PBE correlation contributes a term in n_σ^(−1/3). PureXC replaces only the
+factors (1 ± ζ)^p below ε_ζ, so its value equals the finite part of the exact derivative: for
+example vrho_β = −0.3486 at n_α = 20, n_β = 1e-15, where the exact value is
+0.0012373·n_β^(−1/3) − 0.3486, measured over twelve decades of n_β
+(`PureXC/test/scans/tpss_c_rule7_switch.jl`). The TPSS paper (Tao, Perdew, Staroverov and
+Scuseria, Phys. Rev. Lett. 91, 146401, 2003) uses standard PBE correlation and sets no cutoff.
+Libxc 7.0.0 (`mgga_c_tpss`) switches at n_α = 16 instead, and past that point its outputs are not
+the derivatives of one energy: `vtau` of the empty channel is exactly 0 while the other channel's
+is not, although TPSS depends only on τ↑ + τ↓, and `vsigma` differs between the channels where
+the energy is symmetric in them. Points where Libxc's error exceeds 1e-6 are compared with the
+exact value, not with Libxc, and counted with the known differences (`KNOWN`, and `SAMPLE_KNOWN`
+for the sample comparison of `tpss_c`).
+
 ## Entries near their own zeros
 
 Where an entry passes through zero, its relative error exceeds 1e-6 in a very narrow range
