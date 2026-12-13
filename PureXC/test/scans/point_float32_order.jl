@@ -8,6 +8,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl scan_c
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
@@ -53,7 +54,7 @@
 # The bound is formed at every point; an entry whose exact value is outside the normal range of
 # Float32 is judged absolutely by `entry_error` and has no relative bound.
 
-using PureXC, Printf
+using PureXC, Printf, Random
 
 for (file, name) in (("blyp_tests.jl", :BLYPReference), ("per_entry_tests.jl", :PerEntry))
     ex = Meta.parseall(read(joinpath(dirname(@__DIR__), file), String))
@@ -302,12 +303,49 @@ function scan_mgga()
     return
 end
 
+# `scan_c`: `scan_c` in pure Float32 at 1500 restricted and 1500 polarized points of the meta-GGA
+# oracle grid (`grid.jl`, above the Float64 and Float32 thresholds, drawn with Xoshiro(3)), orders 0
+# to 2: per order the count of points with an entry beyond its pure-Float32 bound, and the worst
+# entry. Measured on Julia 1.13.5: order 0, 2 points (1.40 times, e at ((0.5023773, 2.009509),
+# (611.5622, 3883.178, 24656.643), (166.63718, 1679.5975))); order 1, 9 points (27.3 times, vtau at
+# ((1.0023744e-10, 4.0094977e-10), (3.3095883e-26, 2.1014577e-25, 1.3343424e-24), (1.403485e-16,
+# 1.4146243e-15))); order 2, 29 points (18.6 times).
+function scan_scan_c()
+    isdefined(Main, :grid_points) || Core.eval(Main, :(include($(joinpath(dirname(@__DIR__), "libxc", "grid.jl")))))
+    f64, f32 = scan_c(), scan_c(Float32)
+    to32(p) = map(x -> x isa Tuple ? Float32.(x) : Float32(x), p)
+    above(p) = Main.is_above(p, Main.thresholds_of(f64)) && Main.is_above(to32(p), Main.thresholds_of(f32))
+    gr = filter(above, Main.grid_points(:mgga, :restricted))
+    gp = filter(above, Main.grid_points(:mgga, :polarized))
+    rng = Random.Xoshiro(3)
+    pts = vcat(gr[rand(rng, eachindex(gr), 1500)], gp[rand(rng, eachindex(gp), 1500)])
+    for K in 0:2
+        failing, worst, at = 0, 0.0, nothing
+        for p in pts
+            x = to32(p)
+            r = E.with_exact_cache() do
+                got = PureXC._derivatives_at(f32, Val(K), x...)
+                err = E.entry_errors(f32, Val(K), x...; got)
+                b = E.float32_bound(f32, Val(K), x...; in_float32 = true)
+                maximum(iszero(e) ? 0.0 : e / (bb * eps(Float32)) for nm in keys(err) for (e, bb) in zip(E.flat(err[nm]), E.flat(b[nm])))
+            end
+            failing += r > 1
+            r > worst && ((worst, at) = (r, x))
+        end
+        @printf("scan_c K=%d: %d of %d points with an entry beyond its bound; worst error/bound %.3g at %s\n", K, failing, length(pts), worst, at)
+        flush(stdout)
+    end
+    return
+end
+
 if ARGS[1] == "run"
     w, nw = parse(Int, ARGS[2]), parse(Int, ARGS[3])
     which = length(ARGS) >= 4 ? ARGS[4] : "all"
     names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : nothing
     which in ("all", "lda") && scan_points(w, nw, something(names, BUILDS))
     which in ("all", "gga") && scan_gga_points(w, nw, something(names, GGA_BUILDS))
+elseif ARGS[1] == "scan_c"
+    scan_scan_c()
 elseif ARGS[1] == "mgga"
     scan_mgga()
 elseif ARGS[1] == "summary"
@@ -317,5 +355,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga | scan_c | summary files... | failures NAME K W NW | count")
 end

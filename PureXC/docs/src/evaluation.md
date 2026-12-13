@@ -31,6 +31,7 @@ once to `Float32`.
 | `pbe_c`, `lyp_c`, `p86_c`, `mpw91_x` | 1 |
 | `b88_x` | 2 |
 | `tpss_x`, `tpss_c` | 0 |
+| `scan_c` | none: every order in Float64 |
 | `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp` | 1 |
 | any other `XC`, including `pbe` and `tpss` | 0 |
 

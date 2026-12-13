@@ -68,6 +68,7 @@ xc_derivatives(tpss(), Val(1), 0.3, 0.1, 0.4)        # ρ = 0.3, σ = 0.1, τ = 
 | [`tpss_x`](@ref) | Tao–Perdew–Staroverov–Scuseria exchange | `mgga_x_tpss` | meta-GGA | exchange |
 | [`tpss_c`](@ref) | Tao–Perdew–Staroverov–Scuseria correlation | `mgga_c_tpss` | meta-GGA | correlation |
 | [`tpss`](@ref) | `tpss_x` + `tpss_c` | `mgga_x_tpss` + `mgga_c_tpss` | meta-GGA | exchange-correlation |
+| [`scan_c`](@ref) | Sun–Ruzsinszky–Perdew SCAN correlation | `mgga_c_scan` | meta-GGA | correlation |
 
 The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
 `lda_c_pz` (Perdew–Zunger 1981), `b88_x`, `mpw91_x` (modified Perdew–Wang 1991 exchange),
