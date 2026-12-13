@@ -245,41 +245,19 @@ const RUN_SPINS = filter(s -> String(s) in split(get(ENV, "PUREXC_LIBXC_SPINS", 
 # Bound (a), the user's floor: relative difference from Libxc (orders 0 to 2), Float64.
 const FLOOR = 1.0e-6
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
-# c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
-# (c, the measured maximum over the above points and the orders 0 to 4, except order 3 of polarized
-# correlation). Each c is about 10 times its measurement (pbe polarized 12.5 times), except
-# polarized lda_c_pw (1.4 times) and lda_c_pw_mod (4.1 times). Their maxima, at v2rho2_αα at
-# (9.905582f-10, 5.9433497f-10) and v2rho2_ββ at (2.5178508f-6, 1.0071403f-5), are entries
-# ill-conditioned in the inputs, with condition numbers 58.3 and 12.6 (`PerEntry.condition_in`),
-# where the Float64 error κ̂ is 1.0 and 0.59 ulps. The order-3 maxima of polarized correlation are
-# within c: lda_c_pw 0.49, lda_c_pw_mod 0.45, pbe_c 870.5.
-# pbe() above order 1, where it evaluates its terms in Float64 and rounds once: at most 0.50
-# (restricted and polarized); its maxima are at order 1, at vsigma. The largest pbe_c
-# values, 1736 (restricted) and 870.5 (polarized), both at v3rho3, are at outputs that are
-# ill-conditioned in the inputs: their condition numbers Σ_i |x_i ∂out/∂x_i| / |out|, measured in
-# BigFloat, are 142.5 and 974.
-# The VWN, B88, LYP and B3LYP rows: each c is about 10 times its measurement over orders 0 to 4
-# (their order-3 maxima are at most 0.50), except polarized lda_c_vwn (3.6 times). The polarized VWN
-# maxima are at v2rho2 at order 2, where ε_F − ε_P of (E4) and the (n, ζ) chain rule amplify the
-# rounding (κ = κ_Δ·κ_nζ, `PerEntry.kappa`) and the Float64 error κ̂ of the denominator is about one
-# ulp. lda_c_vwn, v2rho2_ββ at (3.8815448f-10, 9.952679f-12): 50.9 eps(Float32) at κ 19.9 (κ_Δ 6.0,
-# κ_nζ 3.3), 2.6 per unit of κ. lda_c_vwn_rpa, v2rho2_αα at (5.0f-6, 5.0f-6): 92.9 eps(Float32) at
-# κ 98.8 (condition number 6.7 in the inputs, κ_Δ 10.8, κ_nζ 9.1), 0.94 per unit of κ.
-# The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids: each c is about 10 times its
-# measurement over orders 0 to 4; every maximum is within those of the shipped functionals of its
-# family, and above `_float32_max_order` (an evaluation in Float64 rounded once) at most 0.50.
-# The TPSS rows: each c is about 10 times its measurement over orders 0 to 4. Every term is
-# evaluated in Float32 at order 0 and in Float64 rounded once above it, so every maximum is at most
-# 0.50 (tpss_x 0.4992 and 0.4993, tpss_c 0.4996 and 0.4998, tpss 0.4986 and 0.4997).
+# c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 2, per functional and spin case:
+# (c, the measured maximum over the above points and the orders 0 to 2). pbe() above order 1, and
+# the TPSS rows above order 0, evaluate their terms in Float64 and round once, so their maxima are
+# at most 0.50.
 const C_32 = Dict(
-    ("lda_x", :restricted) => (33, 3.266), ("lda_x", :polarized) => (39, 4.425),
-    ("lda_c_pw", :restricted) => (79, 7.818), ("lda_c_pw", :polarized) => (320, 234.6),
-    ("lda_c_pw_mod", :restricted) => (73, 7.236), ("lda_c_pw_mod", :polarized) => (220, 53.81),
-    ("pbe_x", :restricted) => (1600, 160.0), ("pbe_x", :polarized) => (1600, 159.0),
-    ("pbe_c", :restricted) => (1.8e4, 1736), ("pbe_c", :polarized) => (1900, 208.7),
-    ("pbe", :restricted) => (4.7e4, 4653), ("pbe", :polarized) => (5500, 439.7),
-    ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 67.18),
-    ("lda_c_vwn_rpa", :restricted) => (36, 3.596), ("lda_c_vwn_rpa", :polarized) => (990, 55.43),
+    ("lda_x", :restricted) => (33, 2.452), ("lda_x", :polarized) => (39, 3.409),
+    ("lda_c_pw", :restricted) => (79, 2.93), ("lda_c_pw", :polarized) => (320, 10.38),
+    ("lda_c_pw_mod", :restricted) => (73, 3.348), ("lda_c_pw_mod", :polarized) => (220, 6.392),
+    ("pbe_x", :restricted) => (1600, 160), ("pbe_x", :polarized) => (1600, 159),
+    ("pbe_c", :restricted) => (1.8e4, 11.7), ("pbe_c", :polarized) => (1900, 27.74),
+    ("pbe", :restricted) => (4.7e4, 0.4971), ("pbe", :polarized) => (5500, 0.4981),
+    ("lda_c_vwn", :restricted) => (41, 4.06), ("lda_c_vwn", :polarized) => (240, 23.24),
+    ("lda_c_vwn_rpa", :restricted) => (36, 3.596), ("lda_c_vwn_rpa", :polarized) => (990, 41.34),
     ("b88_x", :restricted) => (220, 21.81), ("b88_x", :polarized) => (880, 88.08),
     ("lyp_c", :restricted) => (160, 16.2), ("lyp_c", :polarized) => (840, 84.31),
     ("b3lyp", :restricted) => (270, 27.24), ("b3lyp", :polarized) => (740, 74.06),
@@ -289,9 +267,9 @@ const C_32 = Dict(
     ("b2plyp", :restricted) => (510, 50.88), ("b2plyp", :polarized) => (510, 50.88),
     ("dsd_pbep86", :restricted) => (870, 87.33), ("dsd_pbep86", :polarized) => (5200, 518.4),
     ("mpw2plyp", :restricted) => (410, 40.6), ("mpw2plyp", :polarized) => (1300, 126.9),
-    ("tpss_x", :restricted) => (5, 0.4992), ("tpss_x", :polarized) => (5, 0.4993),
-    ("tpss_c", :restricted) => (5, 0.4996), ("tpss_c", :polarized) => (5, 0.4998),
-    ("tpss", :restricted) => (5, 0.4986), ("tpss", :polarized) => (5, 0.4997),
+    ("tpss_x", :restricted) => (5, 0.4992), ("tpss_x", :polarized) => (5, 0.4992),
+    ("tpss_c", :restricted) => (5, 0.4993), ("tpss_c", :polarized) => (5, 0.4998),
+    ("tpss", :restricted) => (5, 0.4986), ("tpss", :polarized) => (5, 0.4996),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -691,9 +669,10 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # (`record_known!`); the other points take the items below, with their routed entries compared with
 # `spec_big` (`routed_jl`) instead of Libxc.
 #
-# A point where every entry of PureXC is within FLOOR/2 of Libxc's, relative to Libxc's entry, is
-# an agreement: item (A) is its largest ratio and no BigFloat is evaluated. Libxc's error there
-# is at most FLOOR/2 + PureXC's, so a known difference needs a point of the other kind. A point
+# A point where every entry of PureXC is within AGREE·FLOOR of Libxc's, relative to Libxc's entry,
+# is an agreement: item (A) is its largest ratio and no BigFloat is evaluated. Libxc's error
+# against `spec_big` at such a point exceeds FLOOR only if PureXC's own exceeds (1 − AGREE)·FLOOR,
+# which `known_jl` bounds by FLOOR; AGREE keeps that window narrow. A point
 # that has an entry where either value is not finite, or Libxc's is exactly 0 and PureXC's is not,
 # is not an agreement, and neither is any point of a row that routes entries to `spec_big`
 # (`ROUTED`), which selects them by its values.
@@ -701,6 +680,7 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # The row loop passes the above points in chunks of CHUNK, so that the BigFloat fields of the
 # points that need them are held for one chunk at a time.
 const CHUNK = 512
+const AGREE = 0.1
 # Every PARAM32_STRIDE-th point of a Float32 pass records the difference of the exact functions
 # of the Float32 and Float64 functionals (`param32`, printed, not gated).
 const PARAM32_STRIDE = 16
@@ -731,7 +711,7 @@ function compare_float64(name, refs, f, sb, spin, above, names, known, rule8)
             length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
         end
         ratio = haskey(ROUTED, (name, spin)) ? Inf : agreement_ratio(jl2, lx[i])
-        if ratio <= 0.5
+        if ratio <= AGREE
             record!(result(name, spin, :libxc), ratio, p, :none)
             continue
         end
@@ -834,7 +814,7 @@ function compare_ungated(name, refs, f, fb, spin, pop, item, names)
             record!(result(name, spin, Symbol(item, :_libxc)), field_relerr(got[k], lx[i][k]), p, names[k])
         end
         # The exact values are evaluated only where PureXC and Libxc do not agree (`agreement_ratio`).
-        agreement_ratio(got, lx[i]) <= 0.5 && continue
+        agreement_ratio(got, lx[i]) <= AGREE && continue
         want = bigfields(fb, 2, p)
         for k in eachindex(got)
             record!(result(name, spin, Symbol(item, :_big)), field_relerr(got[k], want[k]), p, names[k])
