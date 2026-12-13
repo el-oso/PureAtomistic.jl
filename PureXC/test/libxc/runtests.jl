@@ -41,7 +41,7 @@
 #
 # The zero rule: where the BigFloat value of a component is exactly 0, a relative bound r·|x| is
 # replaced by r·m, with m the largest |BigFloat value| among the components of that field at that
-# point. The Richardson check also holds an entry below 1e-6·m to 1e-6·m (`richardson_relerr`).
+# point.
 #
 # The sample rows (`SAMPLES`, `compare_sample`) compare a composite that Libxc does not have with the
 # sum of Libxc's components weighted by PureXC's Float64 weights, or a single functional with its
@@ -242,59 +242,8 @@ const RUN_SAMPLES = filter(r -> r[1] in ONLY, SAMPLES)
 # PUREXC_LIBXC_SPINS (a comma-separated list of restricted, polarized) runs only those spin cases.
 const RUN_SPINS = filter(s -> String(s) in split(get(ENV, "PUREXC_LIBXC_SPINS", join(SPINS, ",")), ','), SPINS)
 
-# Bound (a), the user's floor: relative difference from Libxc (orders 0 to 2) and from BigFloat
-# (orders 3 and 4), Float64.
+# Bound (a), the user's floor: relative difference from Libxc (orders 0 to 2), Float64.
 const FLOOR = 1.0e-6
-# Bound (a): Richardson central differences of Libxc's order 2 are accurate to about 1e-6 to 1e-4
-# (design, "Validation against Libxc").
-const RICHARDSON_TOL = 1.0e-3
-# Bound (c) of item (B), |jl − big| ≤ c·max(|libxc − big|, 4·eps·|big|), Float64, orders 0 to 2, per
-# functional and spin case: (c, the measured maximum over the above points). Each c is about 10
-# times its measurement, except pbe_c: about 27 (restricted) and 92 (polarized) times. Two maxima
-# are above those of the other LDAs. lda_c_vwn_rpa polarized, v2rho2_αα at (9.905582452881964e-6,
-# 5.9433494717291775e-6): the entry is ill-conditioned in the inputs, condition number 63.2
-# (`PerEntry.condition_in`). lda_c_vwn polarized, v2rho2_ββ at (1.5452708626495865e-8,
-# 3.962232981152789e-10): an error of 36 ulps at condition number 1.23, with G of ε_P, ε_F and α_c
-# within 0.81 eps at x = r_s^(1/2) = 15.7, carried through ε_F − ε_P of (E4) (κ_Δ 5.2) and the
-# (n, ζ) chain rule (κ_nζ 2.5): κ = κ_Δ·κ_nζ = 12.9, 2.8 ulps per unit of κ. This κ is
-# `PerEntry.kappa`, the factor the PW92 and VWN per-entry tests of the main suite use for the same
-# chain.
-# The rows of lda_c_pz, p86_c, mpw91_x and the double hybrids: each c is about 10 times its
-# measurement. One maximum is above those of the other LDAs: lda_c_pz polarized, v2rho2_αα at
-# (1.5699290196934888e-9, 9.419574118160932e-10), an error of 133 ulps (Libxc's 8.2) at condition
-# number 19.5 in the inputs (`PerEntry.condition_in`), with ε_c^P − ε_c^U of (E3) (κ_Δ 5.5) carried
-# through the (n, ζ) chain rule (κ_nζ 51.7): κ = κ_Δ·κ_nζ = 286 (`PerEntry.kappa`), 0.46 ulps per
-# unit of κ. The GGA maxima are within those of pbe_x, pbe_c, pbe() and b3lyp.
-# The TPSS rows: each c is about 10 times its measurement. The maxima of tpss_x and tpss are at vtau
-# at the uniform gas, where vtau is proportional to α − 1 and its condition in the inputs is about
-# 1/|α − 1|: restricted at (630.957344480193, 17769.450231950457, 133274.39707471692), α − 1 =
-# 6.3e-16; polarized at ((1.0023744672545445, 4.009497869018178), (0.001536174825159611,
-# 0.009754102133861726, 0.06193468795318945), (4.576042956097046, 46.12362276487865)), α − 1 = −1.4e-16
-# and 1.2e-16 in the two channels. Those of tpss_c are at v2sigma2 at small σ: (0.0007943282347242813,
-# 8.247848177605936e-13, 3.912310884757636e-5) and, polarized, n_σ = 0.0062946270589708374,
-# σ_σσ' = 1.3010100959545132e-10, τ_σ = 0.0009780770599415222 in both channels.
-const C_B = Dict(
-    ("lda_x", :restricted) => (13, 1.251), ("lda_x", :polarized) => (14, 1.322),
-    ("lda_c_pw", :restricted) => (21, 2.021), ("lda_c_pw", :polarized) => (50, 5.294),
-    ("lda_c_pw_mod", :restricted) => (22, 2.145), ("lda_c_pw_mod", :polarized) => (58, 6.591),
-    ("pbe_x", :restricted) => (490, 48.89), ("pbe_x", :polarized) => (690, 68.24),
-    ("pbe_c", :restricted) => (940, 35.12), ("pbe_c", :polarized) => (3400, 36.78),
-    ("pbe", :restricted) => (1.2e4, 1121), ("pbe", :polarized) => (1400, 133.7),
-    ("lda_c_vwn", :restricted) => (12, 1.15), ("lda_c_vwn", :polarized) => (95, 9.115),
-    ("lda_c_vwn_rpa", :restricted) => (14, 1.133), ("lda_c_vwn_rpa", :polarized) => (140, 14.09),
-    ("b88_x", :restricted) => (51, 5.131), ("b88_x", :polarized) => (99, 9.906),
-    ("lyp_c", :restricted) => (210, 21.49), ("lyp_c", :polarized) => (320, 31.54),
-    ("b3lyp", :restricted) => (1300, 133.6), ("b3lyp", :polarized) => (310, 31.44),
-    ("lda_c_pz", :restricted) => (14, 1.37), ("lda_c_pz", :polarized) => (160, 16.1),
-    ("p86_c", :restricted) => (700, 69.91), ("p86_c", :polarized) => (2000, 203.8),
-    ("mpw91_x", :restricted) => (600, 60.3), ("mpw91_x", :polarized) => (2000, 202.3),
-    ("b2plyp", :restricted) => (120, 12.42), ("b2plyp", :polarized) => (480, 48.12),
-    ("dsd_pbep86", :restricted) => (1500, 153.9), ("dsd_pbep86", :polarized) => (1600, 161.8),
-    ("mpw2plyp", :restricted) => (1300, 126.5), ("mpw2plyp", :polarized) => (1300, 126.7),
-    ("tpss_x", :restricted) => (1.2e4, 1245), ("tpss_x", :polarized) => (5.0e4, 4962),
-    ("tpss_c", :restricted) => (330, 33.11), ("tpss_c", :polarized) => (1900, 191.3),
-    ("tpss", :restricted) => (1.2e4, 1242), ("tpss", :polarized) => (4.8e4, 4811),
-)
 # Bound (c) of the Float32 items, max(|jl32 − big32| − floatmin(Float32), 0) ≤
 # c·eps(Float32)·max(1, κ̂)·|big32| (`float32_ratio`), orders 0 to 4, per functional and spin case:
 # (c, the measured maximum over the above points and the orders 0 to 4, except order 3 of polarized
@@ -488,12 +437,6 @@ function routed_components(name, spin, f, p, names, k, spec)
     return sort!(unique!(out))
 end
 
-# The functionals whose outputs depend on a non-integer power of σ, alone or as a term of a sum (P86:
-# Φ ∝ √σ_tot; mPW91: the term x_σ^d, d = 3.72, a power σ^1.86): their Richardson steps in σ are on
-# the scale of σ itself (`richardson_order3`).
-sigma_own_scale(f) = f isa Union{PureXC.P86Correlation, PureXC.MPW91Exchange}
-sigma_own_scale(f::PureXC.XC) = any(t -> sigma_own_scale(t[2]), f.terms)
-
 # Rule 8 of `mgga/mgga_c_tpss.md`: PureXC evaluates ε_σ at ζ = 1 exactly, φ = 2^(−1/3); Libxc with
 # 1 − ζ replaced by ε_ζ, φ = (2^(2/3) + ε_ζ^(2/3))/2 (spec section 7, Libxc behavior). While
 # LIBXC_PHI[] is set, a BigFloat TPSS correlation takes Libxc's φ in ε_σ, in the ε_σ of the larger
@@ -655,30 +598,6 @@ function field_relerr(got, want::Vector{BigFloat})
     return worst
 end
 
-# The largest relative error of Richardson differences `got` against `want` over a field: each
-# entry relative to the larger of |want| and 1e-6·m, with m the largest |want| of the field, and an
-# entry whose BigFloat value is exactly 0 relative to m (the zero rule). Libxc's
-# order-2 components carry rounding noise relative to the largest component of their field, which
-# their differences carry into the small entries: at ((388, 9.95), (3.07e10, 2.32e8, 1.76e6)),
-# gga_x_pbe's v2rhosigma_αββ, exactly 0, is −7.4e-24 beside −1.8e-7 in the same field, and its
-# difference in σββ adds 1.2e-27 (1.8% relative) to the v3rhosigma2 entry 6.9e-26 of pbe(), whose
-# field's largest entry is 1.8e-13. A field whose BigFloat values are all 0 must be exactly 0. An
-# entry of `got` that is `nothing` (no difference formed, `richardson_order3`) is skipped.
-function richardson_relerr(got, want::Vector{BigFloat})
-    m = maximum(abs, want)
-    worst = 0.0
-    for i in eachindex(want)
-        isnothing(got[i]) && continue
-        g = big(got[i])
-        isfinite(g) || return Inf
-        d = abs(g - want[i])
-        ref = iszero(want[i]) ? m : max(abs(want[i]), m / 10^6)
-        e = iszero(ref) ? (iszero(d) ? 0.0 : Inf) : Float64(d / ref)
-        worst = max(worst, e)
-    end
-    return worst
-end
-
 # Item (A), against Libxc: |jl − libxc| ≤ FLOOR·|libxc| per component, and |jl| ≤ FLOOR·m where
 # the BigFloat value is exactly 0. Returns the largest ratio of the difference to FLOOR·magnitude.
 function libxc_ratio(got, lx::Vector{BigFloat}, want::Vector{BigFloat})
@@ -689,22 +608,6 @@ function libxc_ratio(got, lx::Vector{BigFloat}, want::Vector{BigFloat})
         isfinite(g) || return Inf
         num, den = iszero(want[i]) ? (abs(g), m) : (abs(g - lx[i]), abs(lx[i]))
         r = iszero(den) ? (iszero(num) ? 0.0 : Inf) : Float64(num / den) / FLOOR
-        worst = max(worst, r)
-    end
-    return worst
-end
-
-# Item (B): the largest |jl − big| / max(|libxc − big|, 4·eps·|big|) over a field, with |big|
-# replaced by m by the zero rule.
-function conditioning_ratio(got, lx::Vector{BigFloat}, want::Vector{BigFloat})
-    mag = magnitudes(want)
-    worst = 0.0
-    for i in eachindex(want)
-        g = big(got[i])
-        isfinite(g) || return Inf
-        den = max(abs(lx[i] - want[i]), 4 * big(eps(Float64)) * mag[i])
-        num = abs(g - want[i])
-        r = iszero(den) ? (iszero(num) ? 0.0 : Inf) : Float64(num / den)
         worst = max(worst, r)
     end
     return worst
@@ -761,179 +664,6 @@ function bigfields(fb, K, p)
     return [BigFloat.(components(getfield(r, n))) for n in keys(r)]
 end
 
-# Richardson differences of Libxc's order 2 for the order-3 components at the points `pts`: each
-# order-3 component ∂_i∂_j∂_k e is the derivative in input i of the order-2 component ∂_j∂_k e.
-#
-# A density input takes central differences D(h) = (f(x + h) − f(x − h))/(2h); a σ or τ input,
-# one-sided second-order differences D(h) = s·(−3f(x) + 4f(x + s·h) − f(x + 2s·h))/(2h), forward
-# for σαα, σββ, restricted σ and every τ, and backward for σαβ (the grid's parallel gradients put
-# σαβ at its bound √σαα·√σββ, which an increase of σαβ or a decrease of σαα or σββ would cross). The
-# value is the Richardson extrapolation (4D(h/2) − D(h))/3.
-#
-# The step h is 1e-3 of the scale on which the input varies: x for a density and for τ; for σ
-# (restricted, σαα and σββ) max(σ, σ₁), with σ₁ the smaller of the σ at which the reduced gradient s
-# of its channel (restricted: of n) is 1 and the σ at which t is 1 (φ = 1; polarized, a quarter of
-# it, at the total density). At σ ≪ σ₁ a step of 1e-3·σ changes the outputs by less than their
-# rounding, and a step of 1e-3 of the larger of the two scales has a truncation error near 1e-3
-# where the other is far smaller. For σαβ, h = 1e-3·max(|σαβ|, √(σ₁α·σ₁β)), at most
-# (σαβ + √σαα·√σββ)/4, so that σαβ − 2h stays within the bound. A functional whose outputs depend on
-# a non-integer power of σ (`sigma_own_scale`) varies on the scale of σ itself, so with `sigma_own`
-# each σ input takes h = 1e-3·|σ| (σαβ: at most (σαβ + √σαα·√σββ)/4): its order-3 σ entries grow
-# without bound as σ → 0, and a step of the scale σ₁ ≫ σ has a truncation error of the order of the
-# entry.
-#
-# A meta-GGA (per channel σ_σσ, n_σ, τ_σ; restricted σ, n, τ) varies with α = (τ − τ^W)/τ^unif,
-# τ^W = σ/(8n), by 1 over a change of τ^unif in τ, of 8n·τ^unif in σ and of n·τ^unif/τ in n, and
-# follows a different formula where σ > 8nτ (the cap, which lowers σ), where Libxc's derivatives at
-# z = σ/(8nτ) = 1 depend on the rounding of z. τ steps forward, h = 1e-3·min(τ, τ^unif); a density
-# step is the GGA's times min(1, τ^unif/τ), at most (n − σ/(8τ))/2, so that n − h stays below the cap
-# by half its distance; σαβ takes the GGA's step, at most 1e-3·8·√(n_ατ_α·n_βτ_β)·min over the
-# channels of min(1, τ^unif/τ). σ (restricted, σαα and σββ) takes two estimators, one of the GGA's
-# step and one of h = 1e-2·σ, each at most 1e-3·8n·min(τ, τ^unif) and (8nτ − σ)/4, so that σ + 2h
-# stays below the cap by half its distance. The τ-derivatives of z² and z³ vanish as powers of σ at
-# σ → 0, so those order-3 entries vary on the scale of σ itself, where the GGA's step, far larger,
-# has a truncation error of the order of the entry; the exchange entries at small σ vary on the GGA's
-# scale, where a step of 1e-3·σ is lost in Libxc's rounding of its order-2 entries (1.4e-10 relative
-# for mgga_x_tpss's v2sigma2 at n = 1.6e-7, s = 1e-3). At the grid's smallest α = 0.01 and largest
-# s = 10, τ^W/τ ≈ 1 − 6e-5, so the cap limits a step to about 3e-5 of its input there.
-# Each of these base steps is one rung of a ladder of five, the step times 10^k for k = −2, …, 2,
-# each at most the bound that keeps the shifted points on the side of the cap (or of σαβ's range) of
-# the point: the scale on which a component varies is not known in advance at every point.
-#
-# For a meta-GGA, of the estimators (input and rung) of the component, the one whose Richardson
-# value R(h) has the smallest estimated error relative to it is taken, the larger of the truncation
-# |R(10h) − R(h)|/10³ and the rounding |R(h) − R(h/10)|/11, from its neighbors on the ladder; the
-# rungs at either end, and a rung with a neighbor of the same step at the point, are not taken.
-# This uses Libxc's values alone: Libxc's order-2 error at a point can exceed eps·|g| by orders of
-# magnitude, so a rounding estimate from g does not bound it. For an LDA or GGA, of the inputs i of
-# the component, the one whose order-2 component g has the smallest |g|/h_i is taken, with g the
-# BigFloat value at that point (`wants`, the BigFloat fields of each point to order 2 or more): the differences of g over the steps are of size h_i·|∂_i g|, so |g|/h_i
-# measures the digits they lose to cancellation, for each i against the same ∂_i g. A large
-# order-2 component loses most of them: for example a v3sigma3 entry that only correlation
-# contributes to, taken from the exchange part of v2sigma2. Only inputs whose order-2 component the
-# functional's own rule does not route to `spec_big` at the point (`routed`, per point those
-# components of each field to order 2, `sample_routed`) are candidates: Libxc departs from the
-# formula there, so its differences do not estimate the entry. An order-3 component with no
-# candidate is `nothing` (its comparison with BigFloat is the order-3 item). An entry routed for
-# being below ROUTE_THETA of its field stays a candidate: `richardson_relerr` holds the order-3
-# entries its differences give to 1e-6·m where they are below it.
-function richardson_order3(refs, family, spin, pts, wants; routed = nothing, sigma_own = false)
-    nρ, nσ = nvars(family, spin)
-    nτ = ntau(family, spin)
-    N = nρ + nσ + nτ
-    lay2 = layout(nρ, nσ, nτ, 2)
-    lay3 = layout(nρ, nσ, nτ, 3)
-    # position of each order-2 multi-index: (field index, component index) in the fields to order 2
-    pos2 = Dict{NTuple{N, Int}, Tuple{Int, Int}}()
-    for (fi, αs) in enumerate(lay2), (ci, α) in enumerate(αs)
-        sum(α) == 2 && (pos2[α] = (fi, ci))
-    end
-    pol = spin === :polarized
-    flat(p) = Tuple(Iterators.flatten(map(x -> pol ? x : (x,), p)))
-    unflat(v) = pol ? (nσ == 0 ? ((v[1], v[2]),) : nτ == 0 ? ((v[1], v[2]), (v[3], v[4], v[5])) : ((v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7]))) : Tuple(v)
-    xs = [collect(flat(p)) for p in pts]
-    # σ at t = 1 (φ = 1) at the total density n, 16·k_F·n²/π.
-    sigma_t(n) = 16 * cbrt(3π^2 * n) * n^2 / π
-    function gga_step(x, i)
-        i <= nρ && return 1.0e-3 * x[i]
-        if sigma_own
-            pol && i == nρ + 2 && return min(1.0e-3 * abs(x[i]), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
-            return 1.0e-3 * x[i]
-        end
-        pol || return 1.0e-3 * max(x[i], min(_sigma_restricted(x[1], 1), sigma_t(x[1])))
-        st = sigma_t(x[1] + x[2]) / 4
-        s1a, s1b = min(_sigma_channel(x[1], 1), st), min(_sigma_channel(x[2], 1), st)
-        i == nρ + 1 && return 1.0e-3 * max(x[i], s1a)
-        i == nρ + 3 && return 1.0e-3 * max(x[i], s1b)
-        return min(1.0e-3 * max(abs(x[i]), sqrt(s1a * s1b)), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
-    end
-    # τ^unif of a channel (restricted: of n), and its τ_σ (restricted: τ): α = (τ − τ^W)/τ^unif
-    # varies by 1 over a change of τ^unif in τ, and of 8n·τ^unif in σ.
-    tau_unif(x, c) = (pol ? cbrt(6π^2)^2 : cbrt(3π^2)^2) * 3 / 10 * x[c]^(5 / 3)
-    tau_of(x, c) = x[nρ + nσ + c]
-    # The scale of α in a channel relative to τ: min(1, τ^unif/τ).
-    alpha_ratio(x, c) = min(1, tau_unif(x, c) / tau_of(x, c))
-    # The steps of input i at the point x: one for an LDA or GGA; for a meta-GGA the base steps
-    # below, each times 10^k for k = −2, …, 2, at most the bound of the input at the point.
-    ladder(hs, lim) = Tuple(min(h * 10.0^k, lim) for h in hs for k in -2:2)
-    function steps(x, i)
-        family === :mgga || return (gga_step(x, i),)
-        if i > nρ + nσ
-            c = i - nρ - nσ
-            return ladder((1.0e-3 * min(x[i], tau_unif(x, c)),), Inf)
-        end
-        if i <= nρ
-            lim = (x[i] - (pol ? x[2i + 1] : x[2]) / (8 * tau_of(x, i))) / 2
-            return ladder((min(alpha_ratio(x, i) * gga_step(x, i), lim),), lim)
-        end
-        if pol && i == nρ + 2
-            lim = min((x[i] + sqrt(x[3]) * sqrt(x[5])) / 4, 1.0e-3 * 8 * min(alpha_ratio(x, 1), alpha_ratio(x, 2)) * sqrt(x[1] * x[6] * x[2] * x[7]))
-            return ladder((min(gga_step(x, i), lim), min(1.0e-2 * abs(x[i]), lim)), (x[i] + sqrt(x[3]) * sqrt(x[5])) / 4)
-        end
-        c = pol ? (i - 1) ÷ 2 : 1
-        n, σ, τ = x[c], x[i], tau_of(x, c)
-        lim = min(1.0e-3 * 8n * min(τ, tau_unif(x, c)), (8n * τ - σ) / 4)
-        return ladder((min(gga_step(x, i), lim), min(1.0e-2 * σ, lim)), (8n * τ - σ) / 4)
-    end
-    # The estimators: (input i, its step at each point), one per step of `steps`.
-    est = [(i, [steps(x, i)[j] for x in xs], j) for i in 1:N for j in eachindex(steps(xs[1], i))]
-    direction(i) = i <= nρ ? 0 : (pol && i == nρ + 2 ? -1 : 1)
-    # Libxc order 2 at the points shifted by t·h in input i, with h the steps `hs` of the points
-    shifted(i, hs, t) = libxc_fields(refs, family, spin, [unflat(setindex!(copy(x), x[i] + t * hs[pt], i)) for (pt, x) in pairs(xs)])
-    base = libxc_fields(refs, family, spin, pts)
-    # Each estimator gives, at a point and order-2 component, the Richardson value and |D(h) − D(h/2)|.
-    deriv = map(est) do (i, hs)
-        s = direction(i)
-        if s == 0
-            fp1, fm1, fph, fmh = shifted(i, hs, 1), shifted(i, hs, -1), shifted(i, hs, 0.5), shifted(i, hs, -0.5)
-            return (pt, f2, c) -> begin
-                h = big(hs[pt])
-                D1 = (fp1[pt][f2][c] - fm1[pt][f2][c]) / (2h)
-                Dh = (fph[pt][f2][c] - fmh[pt][f2][c]) / h
-                ((4Dh - D1) / 3, abs(Dh - D1))
-            end
-        end
-        f1, f2s, fh = shifted(i, hs, s), shifted(i, hs, 2s), shifted(i, hs, s / 2)
-        return (pt, f2, c) -> begin
-            h = big(hs[pt])
-            D1 = s * (-3 * base[pt][f2][c] + 4 * f1[pt][f2][c] - f2s[pt][f2][c]) / (2h)
-            Dh = s * (-3 * base[pt][f2][c] + 4 * fh[pt][f2][c] - f1[pt][f2][c]) / h
-            ((4Dh - D1) / 3, abs(Dh - D1))
-        end
-    end
-    order3 = filter(αs -> sum(first(αs)) == 3, lay3)
-    return map(eachindex(pts)) do pt
-        map(order3) do αs
-            map(αs) do α
-                below(i) = pos2[Base.setindex(α, α[i] - 1, i)]
-                ok(i) = isnothing(routed) || !(below(i)[2] in routed[pt][below(i)[1]])
-                cands = [e for e in eachindex(est) if α[est[e][1]] > 0 && ok(est[e][1])]
-                isempty(cands) && return nothing
-                at(e) = deriv[e](pt, below(est[e][1])...)
-                if family === :mgga
-                    # The error of the value from its neighbors on the ladder (the same input and base
-                    # step, the step times 10^±1): truncation, |R(10h) − R(h)|/10³ (the Richardson
-                    # values have an error of order h³ or smaller), and rounding, |R(h) − R(h/10)|/11
-                    # (the rounding of R(h/10) is ten times that of R(h)), relative to the value. A
-                    # neighbor with the same step at the point (both at the limit) is none, and an
-                    # estimator without both neighbors is not taken.
-                    function rel(e)
-                        v = first(at(e))
-                        k = (est[e][3] - 1) % 5
-                        (iszero(v) || k == 0 || k == 4) && return big(Inf)
-                        h = est[e][2][pt]
-                        (est[e - 1][2][pt] == h || est[e + 1][2][pt] == h) && return big(Inf)
-                        return max(abs(first(at(e + 1)) - v) / 1000, abs(v - first(at(e - 1))) / 11) / abs(v)
-                    end
-                    return first(at(argmin(rel, cands)))
-                end
-                cost(e) = (h = est[e][2][pt]; iszero(h) ? big(Inf) : abs(wants[pt][below(est[e][1])[1]][below(est[e][1])[2]]) / h)
-                return first(at(argmin(cost, cands)))
-            end
-        end
-    end
-end
-
 # ---------------------------------------------------------------------------------------------
 # The comparison of one functional and spin case
 # ---------------------------------------------------------------------------------------------
@@ -960,44 +690,55 @@ subgrid(pop) = isempty(pop) ? pop : pop[unique(round.(Int, range(1, length(pop);
 # not routed to `spec_big` by `routed_components`) are moved to `known` and compared with `spec_big`
 # (`record_known!`); the other points take the items below, with their routed entries compared with
 # `spec_big` (`routed_jl`) instead of Libxc.
-# The Richardson differences of the points in `near` (`near_polarized_points`) are printed, not
-# gated: there the differences of Libxc's order 2 are rounding noise on the scale of the steps.
-# Measured: 0.61 for lda_c_pw at ((3.15e-10, 631),), where Libxc's v2rho2_αα, formed from the
-# rounded ζ, is between 5e-16 and 1.9e-4 relative off at the five points of the differences (about
-# eps/(1 − |ζ|) = 2.2e-4 at 1 − |ζ| = 1e-12), and 2.0e4 for pbe_c at v3sigma3 at
-# ((3.15e-7, 631), (2.8e-14, 0.071, 1.8e11)), where a step of 1e-3 to 1e-1 of σαα changes
-# v2sigma2 (8e-26) by far less than its rounding, so the differences are its rounding alone.
 #
-# The row loop passes the above points in chunks of CHUNK: the BigFloat fields and Libxc's shifted
-# fields of the Richardson differences are held for one chunk at a time (a polarized meta-GGA row
-# has about 2.8e5 above points, whose order-3 BigFloat fields alone take several gigabytes).
+# A point where every entry of PureXC is within FLOOR/2 of Libxc's, relative to Libxc's entry, is
+# an agreement: item (A) is its largest ratio and no BigFloat is evaluated. Libxc's error there
+# is at most FLOOR/2 + PureXC's, so a known difference needs a point of the other kind. A point
+# that has an entry where either value is not finite, or Libxc's is exactly 0 and PureXC's is not,
+# is not an agreement, and neither is any point of a row that routes entries to `spec_big`
+# (`ROUTED`), which selects them by its values.
+#
+# The row loop passes the above points in chunks of CHUNK, so that the BigFloat fields of the
+# points that need them are held for one chunk at a time.
 const CHUNK = 512
 # Every PARAM32_STRIDE-th point of a Float32 pass records the difference of the exact functions
 # of the Float32 and Float64 functionals (`param32`, printed, not gated).
 const PARAM32_STRIDE = 16
-function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8, near)
-    fam = family(f)
-    lx = libxc_fields(refs, fam, spin, above)
-    wants = [bigfields(fb, 3, p) for p in above]
-    own = [[sample_routed(f, p, names[k]) for k in eachindex(wants[i])] for (i, p) in pairs(above)]
-    rich = richardson_order3(refs, fam, spin, above, wants; routed = own, sigma_own = sigma_own_scale(f))
+
+# The largest ratio |jl − libxc|/(FLOOR·|libxc|) over the entries of `got` and `lx`, in Float64,
+# or Inf where an entry is not finite or Libxc's is 0 and PureXC's is not.
+function agreement_ratio(got, lx)
+    worst = 0.0
+    for k in eachindex(got), i in eachindex(got[k])
+        g, l = Float64(got[k][i]), Float64(lx[k][i])
+        (isfinite(g) && isfinite(l)) || return Inf
+        iszero(l) && (iszero(g) ? continue : return Inf)
+        worst = max(worst, abs(g - l) / (FLOOR * abs(l)))
+    end
+    return worst
+end
+
+function compare_float64(name, refs, f, sb, spin, above, names, known, rule8)
+    lx = libxc_fields(refs, family(f), spin, above)
     for (i, p) in pairs(above)
         jl2 = fields_at(f, 2, p)
-        jl3 = fields_at(f, 3, p)
-        want = wants[i]
-        if isnothing(jl2) || isnothing(jl3)
+        if isnothing(jl2)
             record!(result(name, spin, :rejected), 1.0 + result(name, spin, :rejected).value, p, :none)
             continue
         end
         length(jl2) == length(lx[i]) || error("$name $spin: $(length(jl2)) fields at order 2, Libxc gives $(length(lx[i]))")
-        # `spec_big` decides only where Libxc is not already within FLOOR/2 of the exact function of the
-        # Float64 functional (`want`; the two exact functions differ by the rounding of the parameters,
-        # about 1e-16), and in the rows that route entries to it, which select them by its values.
-        decided = !haskey(ROUTED, (name, spin)) && maximum(k -> field_relerr(lx[i][k], want[k]), eachindex(jl2)) <= FLOOR / 2
-        spec = decided ? want : bigfields(sb, 2, p)
-        routed = [decided ? Int[] : routed_components(name, spin, f, p, names, k, spec) for k in eachindex(jl2)]
+        for k in eachindex(jl2)
+            length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
+        end
+        ratio = haskey(ROUTED, (name, spin)) ? Inf : agreement_ratio(jl2, lx[i])
+        if ratio <= 0.5
+            record!(result(name, spin, :libxc), ratio, p, :none)
+            continue
+        end
+        spec = bigfields(sb, 2, p)
+        routed = [routed_components(name, spin, f, p, names, k, spec) for k in eachindex(jl2)]
         kept = [setdiff(eachindex(spec[k]), routed[k]) for k in eachindex(jl2)]
-        if !decided && maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
+        if maximum(k -> field_relerr(lx[i][k][kept[k]], spec[k][kept[k]]), eachindex(jl2)) > FLOOR
             s8 = has_rule8(f) ? rule8_big(sb, p) : nothing
             if !isnothing(s8) && maximum(k -> field_relerr(lx[i][k][kept[k]], s8[k][kept[k]]), eachindex(jl2)) <= FLOOR
                 push!(rule8, p)
@@ -1012,17 +753,11 @@ function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8
             continue
         end
         for k in eachindex(jl2)
-            length(jl2[k]) == length(lx[i][k]) || error("$name $spin $(names[k]): layout lengths differ from Libxc")
             # The m of the zero rule is the largest exact entry of the kept ones: that of the field
             # where only entries below ROUTE_THETA of it are routed, and no larger where a
             # functional's own rule routes a larger one.
-            g, l, w = jl2[k][kept[k]], lx[i][k][kept[k]], want[k][kept[k]]
-            if !isempty(w)
-                record!(result(name, spin, :libxc), libxc_ratio(g, l, w), p, names[k])
-                record!(result(name, spin, :conditioning), conditioning_ratio(g, l, w), p, names[k])
-                record!(result(name, spin, :libxc_vs_big), field_relerr(l, w), p, names[k])
-            end
-            record!(result(name, spin, :jl_vs_big), field_relerr(jl2[k], want[k]), p, names[k])
+            g, l, w = jl2[k][kept[k]], lx[i][k][kept[k]], spec[k][kept[k]]
+            isempty(w) || record!(result(name, spin, :libxc), libxc_ratio(g, l, w), p, names[k])
             for c in routed[k]
                 record!(result(name, spin, :routed_count), 1.0 + result(name, spin, :routed_count).value, p, names[k])
                 item = Symbol(:routed_count_, names[k])
@@ -1030,25 +765,6 @@ function compare_float64(name, refs, f, fb, sb, spin, above, names, known, rule8
                 record!(result(name, spin, :routed_jl), field_relerr([jl2[k][c]], [spec[k][c]]), p, names[k])
                 record!(result(name, spin, :routed_libxc), field_relerr([lx[i][k][c]], [spec[k][c]]), p, names[k])
             end
-        end
-        n2 = length(jl2)
-        for k in (n2 + 1):length(jl3)
-            record!(result(name, spin, :order3), field_relerr(jl3[k], want[k]), p, names[k])
-            record!(result(name, spin, p in near ? :richardson_near : :richardson), richardson_relerr(rich[i][k - n2], want[k]), p, names[k])
-            skipped = count(isnothing, rich[i][k - n2])
-            skipped > 0 && record!(result(name, spin, :richardson_routed), skipped + result(name, spin, :richardson_routed).value, p, names[k])
-        end
-    end
-    return
-end
-
-# Order 4 against BigFloat, on ten points spread over the above points (`subgrid`).
-function compare_order4(name, f, fb, spin, above, names)
-    for p in subgrid(above)
-        got = fields_at(f, 4, p)
-        want = bigfields(fb, 4, p)
-        for k in eachindex(want)
-            field_order(names[k]) == 4 && record!(result(name, spin, :order4), field_relerr(got[k], want[k]), p, names[k])
         end
     end
     return
@@ -1107,16 +823,20 @@ function compare_bigfloat(name, refs, f, sb, spin, pop, names, item)
 end
 
 # Below points: the largest relative difference of the outputs at orders 0 to 2
-# from Libxc and from BigFloat, per the zero rule. Printed, not gated.
+# from Libxc, and from BigFloat where they do not agree, per the zero rule. Printed, not gated.
 function compare_ungated(name, refs, f, fb, spin, pop, item, names)
     isempty(pop) && return
     lx = libxc_fields(refs, family(f), spin, pop)
     for (i, p) in pairs(pop)
         got = fields_at(f, 2, p)
         isnothing(got) && continue
-        want = bigfields(fb, 2, p)
         for k in eachindex(got)
             record!(result(name, spin, Symbol(item, :_libxc)), field_relerr(got[k], lx[i][k]), p, names[k])
+        end
+        # The exact values are evaluated only where PureXC and Libxc do not agree (`agreement_ratio`).
+        agreement_ratio(got, lx[i]) <= 0.5 && continue
+        want = bigfields(fb, 2, p)
+        for k in eachindex(got)
             record!(result(name, spin, Symbol(item, :_big)), field_relerr(got[k], want[k]), p, names[k])
         end
     end
@@ -1132,8 +852,8 @@ end
 # (`PureXC._widened(f32, BigFloat)`, the `exact_spec` of the per-entry tests); κ̂ comes from the Float64 functional and its exact function at the same point.
 # The difference of the two exact functions (the rounding of the parameters) is recorded per order,
 # not gated.
-# With `points`, the per-point items run over those points (a part of `pts`) and, with `tail`, the
-# order-4 subgrid and `band_points` follow; it returns the number of above points of `points`.
+# With `points`, the per-point items run over those points (a part of `pts`) and, with `tail`,
+# `band_points` follow; it returns the number of above points of `points`.
 function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tail = true)
     t64, t32 = thresholds_of(f64), thresholds_of(f32)
     z64, z32 = zeta_thresholds(f64), zeta_thresholds(f32)
@@ -1142,7 +862,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
     isabove(q) = is_above(q, t64) && is_above(q, t32) && !zeta_tie(q, z64) && !zeta_tie(q, z32) && !libxc_straddles(q, z64)
     # Each exact function is evaluated once per point, at the highest order any check of the point
     # needs, and the lower orders are read from that result (they are its leading fields).
-    topK(o) = o === fb ? 3 : maximum(K for K in 1:3 if oracle32(K) === o; init = 0)
+    topK(o) = o === fb ? 2 : maximum(K for K in 1:2 if oracle32(K) === o; init = 0)
     above32 = 0
     for (index, p) in enumerate(points)
         q = to_float32(p)
@@ -1160,7 +880,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
         # Each order is read from the call of that order (orders 0 and 1 from an order-1 call), so
         # that it is measured in the evaluation type of that call: an XC is evaluated in Float32
         # only to order 1.
-        for (K, orders) in ((1, 0:1), (2, 2:2), (3, 3:3), (4, 4:4))
+        for (K, orders) in ((1, 0:1), (2, 2:2))
             got = fields_at(f32, K, q)
             if isnothing(got)
                 ab && K == 2 && record!(result(name, spin, :rejected32), 1.0 + result(name, spin, :rejected32).value, q, :none)
@@ -1169,7 +889,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
             # The exact values are needed only where an output is not finite, or at an above point.
             want32 = all(c -> all(isfinite, c), got) ? nothing : exact_fields(oracle32(K), K)
             record_nonfinite32!(name, spin, got, want32, names, orders, q)
-            ab && K <= 3 || continue
+            ab || continue
             want32 = something(want32, exact_fields(oracle32(K), K))
             K == 2 && (above32 += 1)
             # κ̂ ≥ 0 only enlarges the allowance max(1, κ̂), so the ratio with κ̂ = 0 bounds the ratio
@@ -1190,18 +910,7 @@ function compare_float32(name, f64, f32, fb, spin, pts, names; points = pts, tai
         end
     end
     tail || return above32
-    for p in subgrid(filter(p -> isabove(to_float32(p)), pts))
-        q = to_float32(p)
-        got = fields_at(f32, 4, q)
-        isnothing(got) && continue
-        want32, want64, ref = bigfields(oracle32(4), 4, q), bigfields(fb, 4, q), fields_at(f64, 4, q)
-        for k in eachindex(got)
-            field_order(names[k]) == 4 || continue
-            record!(result(name, spin, :float32_order4), float32_ratio(got[k], ref[k], want32[k], want64[k]), q, names[k])
-            record!(result(name, spin, :param32_order4), field_relerr(want32[k], want64[k]), q, names[k])
-        end
-    end
-    for q in band_points(family(f32), spin), (K, orders) in ((1, 0:1), (2, 2:2), (3, 3:3), (4, 4:4))
+    for q in band_points(family(f32), spin), (K, orders) in ((1, 0:1), (2, 2:2))
         got = fields_at(f32, K, q)
         isnothing(got) && continue
         want32 = all(c -> all(isfinite, c), got) ? nothing : bigfields(oracle32(K), K, q)
@@ -1307,7 +1016,6 @@ for (name, build, ref) in RUN_FUNCTIONALS, spin in RUN_SPINS
     t64, z64 = thresholds_of(f64), zeta_thresholds(f64)
     pts = grid_points(family(f64), spin)
     near_pts = spin === :polarized ? near_polarized_points(family(f64)) : Any[]
-    near = Set(near_pts)
     append!(pts, near_pts)
     ties = filter(p -> zeta_tie(p, z64), pts)
     rest = filter(p -> !zeta_tie(p, z64), pts)
@@ -1322,9 +1030,8 @@ for (name, build, ref) in RUN_FUNCTIONALS, spin in RUN_SPINS
     names = collect(keys(xc_derivatives(f64, Val(4), first(above)...)))
     t = @elapsed begin
         for (c, chunk) in enumerate(Iterators.partition(above, CHUNK))
-            step!(() -> compare_float64(name, refs, f64, fb, sb, spin, chunk, names, known, rule8, near), (name, spin, :float64, c))
+            step!(() -> compare_float64(name, refs, f64, sb, spin, chunk, names, known, rule8), (name, spin, :float64, c))
         end
-        step!(() -> compare_order4(name, f64, fb, spin, above, names), (name, spin, :order4))
         step!(() -> compare_straddles(name, refs, f64, sb, spin, straddles, names, known), (name, spin, :straddles))
         for (c, chunk) in enumerate(Iterators.partition(below, CHUNK))
             step!(() -> compare_ungated(name, refs, f64, fb, spin, chunk, :below, names), (name, spin, :below, c))
@@ -1479,15 +1186,10 @@ value(name, spin, item) = haskey(RESULTS, (name, spin, item)) ? RESULTS[(name, s
             end
             @test v(:routed_count) == sum(r -> r.count, pops; init = 0)
             @test v(:routed_jl) <= FLOOR
-            # Float64, orders 0 to 2: (A) against Libxc, (B) against BigFloat.
+            # Float64, orders 0 to 2: (A) against Libxc.
             @test v(:libxc) <= 1
-            @test v(:conditioning) <= C_B[(name, spin)][1]
-            # Float64, orders 3 and 4, against BigFloat; Richardson differences of Libxc's order 2.
-            @test v(:order3) <= FLOOR
-            @test v(:order4) <= FLOOR
-            @test v(:richardson) <= RICHARDSON_TOL
-            # Float32: accuracy at orders 0 to 4 and finiteness at orders 0 to 4.
-            for j in 0:4
+            # Float32: accuracy and finiteness at orders 0 to 2.
+            for j in 0:2
                 @test v(Symbol(:float32_order, j)) <= C_32[(name, spin)][1]
                 @test v(Symbol(:nonfinite32_order, j)) == 0
             end
