@@ -9,7 +9,7 @@
 # For each functional (lda_x, lda_c_pw, lda_c_pw_mod, pbe_x, pbe_c, pbe() = pbe_x + pbe_c,
 # lda_c_vwn, lda_c_vwn_rpa, b88_x, lyp_c, b3lyp(), which is compared with Libxc's single
 # hyb_gga_xc_b3lyp evaluated with the GGA inputs, lda_c_pz, p86_c, mpw91_x, and b2plyp(),
-# dsd_pbep86(), mpw2plyp(), tpss() and scan(), which are compared with the sum of Libxc's components weighted
+# dsd_pbep86(), mpw2plyp(), tpss(), scan() and m06l(), which are compared with the sum of Libxc's components weighted
 # by PureXC's Float64 weights, `references`, and the meta-GGAs tpss_x and tpss_c) and spin case, the
 # grid points (polarized: with
 # `near_polarized_points`) are labeled above or below the thresholds (`is_above`). Every gated item
@@ -93,6 +93,9 @@ const FUNCTIONALS = (
     ("scan_x", scan_x, :mgga_x_scan),
     ("scan_c", scan_c, :mgga_c_scan),
     ("scan", scan, (:mgga_x_scan, :mgga_c_scan)),
+    ("m06l_x", m06l_x, :mgga_x_m06_l),
+    ("m06l_c", m06l_c, :mgga_c_m06_l),
+    ("m06l", m06l, (:mgga_x_m06_l, :mgga_c_m06_l)),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -279,6 +282,9 @@ const C_32 = Dict(
     ("scan_x", :restricted) => (7.7e5, 7.734e4), ("scan_x", :polarized) => (8.3e4, 8346),
     ("scan_c", :restricted) => (5, 0.497), ("scan_c", :polarized) => (5, 0.499),
     ("scan", :restricted) => (5, 0.498), ("scan", :polarized) => (5, 0.4997),
+    ("m06l_x", :restricted) => (1e9, 0.0), ("m06l_x", :polarized) => (1e9, 0.0),
+    ("m06l_c", :restricted) => (1e9, 0.0), ("m06l_c", :polarized) => (1e9, 0.0),
+    ("m06l", :restricted) => (1e9, 0.0), ("m06l", :polarized) => (1e9, 0.0),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -313,6 +319,9 @@ const TIE_COUNT = Dict(
     ("scan_x", :restricted) => 0, ("scan_x", :polarized) => 0,
     ("scan_c", :restricted) => 0, ("scan_c", :polarized) => 0,
     ("scan", :restricted) => 0, ("scan", :polarized) => 0,
+    ("m06l_x", :restricted) => 0, ("m06l_x", :polarized) => 0,
+    ("m06l_c", :restricted) => 0, ("m06l_c", :polarized) => 0,
+    ("m06l", :restricted) => 0, ("m06l", :polarized) => 0,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -360,6 +369,9 @@ const KNOWN = Dict(
     ("scan_x", :restricted) => (0, 0.0), ("scan_x", :polarized) => (2990, 2.556e6),
     ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (11362, 3.244e12),
     ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (17916, 1.227e24),
+    ("m06l_x", :restricted) => (0, 0.0), ("m06l_x", :polarized) => (0, 0.0),
+    ("m06l_c", :restricted) => (0, 0.0), ("m06l_c", :polarized) => (0, 0.0),
+    ("m06l", :restricted) => (0, 0.0), ("m06l", :polarized) => (0, 0.0),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
@@ -498,9 +510,9 @@ function in_switch_band(f::PureXC.SCANCorrelation, p)
 end
 
 # The functionals whose thresholds rule has a ζ-factor rule (PW92 and VWN rule 3, pbe_c rule 4,
-# tpss_c rule 7), and the thresholds of those terms of a functional: the tie points are taken over
+# tpss_c rule 7, m06l_c rule 6), and the thresholds of those terms of a functional: the tie points are taken over
 # them alone.
-has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation}
+has_zeta_rule(f) = f isa Union{PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation, PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation, PureXC.M06Correlation}
 zeta_thresholds(f::PureXC.XC) = Tuple(t[2].thresholds for t in f.terms if has_zeta_rule(t[2]))
 zeta_thresholds(f::PureXC.AbstractFunctional) = has_zeta_rule(f) ? f.thresholds : ()
 
