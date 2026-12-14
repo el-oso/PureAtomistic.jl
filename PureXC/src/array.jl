@@ -905,5 +905,5 @@ function xc_outputs(f::AbstractFunctional, k::Val, ρ::AbstractArray, σ::Vararg
 end
 
 @generated function _outputs_like(::Type{NamedTuple{names, V}}, ρ::AbstractArray) where {names, V}
-    return CodeGen._outputs_like(names, V)
+    return CodeGen._outputs_like(names, V, _ncomp)
 end

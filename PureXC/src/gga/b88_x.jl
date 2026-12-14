@@ -248,7 +248,7 @@ _b88_h_terms(::Type{Float32}, j::Int) = _B88_H_TERMS_FLOAT32[min(j, 10)]
 # c_j = Σ_{i=0}^{M_j} d_{j+i}·binomial(j + i, j)·xⁱ, x = y₀ − y_c, for j = 1, …, K, each product
 # d_{j+i}·binomial(j + i, j) rounded once to T, by `_b88_h_poly`.
 @generated function _b88_h_centered(y0::T, ::Val{K}) where {T, K}
-    return CodeGen._b88_h_centered(T, K)
+    return CodeGen._b88_h_centered(T, K, _b88_h_terms, _B88_H_SWITCH)
 end
 
 # Σ_{i=0}^{L−1} w_{i+1}·xⁱ as four Horner chains in x⁴, one per residue of i modulo 4, combined as
