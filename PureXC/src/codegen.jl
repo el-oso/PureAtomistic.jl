@@ -8,9 +8,17 @@ in the generated code itself, only when a function is generated or a macro expan
 """
 module CodeGen
 
-import ..PureXC
 using PureTaylor: PureTaylor, Taylor
 using StrictMode: @strict_policy
+
+# The entry points PureXC's generators and macros call, qualified as `CodeGen._name`. They are not
+# part of PureXC's API.
+public _seed, _outputs, _outputs_in, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
+    _store_all_dense, _store_round_robin_dense, _outputs_like, _interleave, _marked,
+    _tpss_c_chain, _m06_c_scaled, _scan_c_merge, _tpss_x_merge, _p86_expand,
+    _p86_shifted_derivatives, _pbe_x_merge, _pbe_x_embed, _pbe_c_mu_series, _lyp_finite,
+    _lyp_all_finite, _mpw91_pow_coefficients, _mpw91_h_scaled, _b88_phi, _b88_h_centered,
+    _b88_h_poly, _b88_h_recurrence
 
 # --- driver.jl --------------------------------------------------------------------------------
 
@@ -122,14 +130,14 @@ function _store_round_robin_dense(names, V)
     return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
 end
 
-# The allocation of the output array of one entry of type t.
-function output_array(t)
+# The allocation of the output array of one entry of type t, of ncomp(t) components.
+function output_array(t, ncomp)
     R = t <: Tuple ? eltype(t) : t
-    c = PureXC._ncomp(t)
+    c = ncomp(t)
     return :(similar(ρ, $R, (Base.OneTo($c), axes(ρ, ndims(ρ)))))
 end
 
-_outputs_like(names, V) = :(NamedTuple{$names}($(Expr(:tuple, map(i -> output_array(fieldtype(V, i)), eachindex(names))...))))
+_outputs_like(names, V, ncomp) = :(NamedTuple{$names}($(Expr(:tuple, map(i -> output_array(fieldtype(V, i), ncomp), eachindex(names))...))))
 
 # The expansion `e` with the entry `(Symbol("llvm.loop.interleave.count"), c)` appended to each of
 # its loop metadata expressions.
@@ -423,26 +431,26 @@ function b88_h_center_recurrence(d, y, n)
 end
 
 """
-    b88_h_center_terms(n)
+    b88_h_center_terms(n, y_s)
 
 The Taylor coefficients d_m = h⁽ᵐ⁾(y_c)/m!, m = 0, …, n, of h at y_c = y_s/2 in 512-bit BigFloat:
 d₀ and d₁ in closed form and the forward recurrence of `_b88_h_recurrence`, whose growth
 ((1 + y_c)/y_c)ᵐ ≈ 4.2ᵐ leaves more than 300 bits at m ≤ 60.
 """
-function b88_h_center_terms(n)
+function b88_h_center_terms(n, y_s)
     return setprecision(BigFloat, 512) do
-        b88_h_center_recurrence(Vector{BigFloat}(undef, n + 1), BigFloat(PureXC._B88_H_SWITCH) / 2, n)
+        b88_h_center_recurrence(Vector{BigFloat}(undef, n + 1), BigFloat(y_s) / 2, n)
     end
 end
 
-function _b88_h_centered(T, K)
-    M = [PureXC._b88_h_terms(T, j) for j in 1:K]
-    d = b88_h_center_terms(K + maximum(M; init = 0))
+function _b88_h_centered(T, K, terms, y_s)
+    M = [terms(T, j) for j in 1:K]
+    d = b88_h_center_terms(K + maximum(M; init = 0), y_s)
     w(j, i) = T(d[j + i + 1] * binomial(big(j + i), big(j)))
     cs = [:(_b88_h_poly(x, x2, x4, $(Expr(:tuple, (w(j, i) for i in 0:M[j])...)))) for j in 1:K]
     return quote
         $(Expr(:meta, :inline))
-        x = y0 - $(T(PureXC._B88_H_SWITCH / 2))
+        x = y0 - $(T(y_s / 2))
         x2 = x * x
         x4 = x2 * x2
         $(Expr(:tuple, cs...))
