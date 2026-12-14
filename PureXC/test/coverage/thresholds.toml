@@ -36,6 +36,7 @@
 #   is called but folded into its callers, so its line records no count.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.96
+"src/codegen.jl" = 1.00
 "src/composite.jl" = 0.96
 "src/contracts.jl" = 1.00
 "src/driver.jl" = 1.00
