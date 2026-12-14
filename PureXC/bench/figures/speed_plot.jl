@@ -18,6 +18,8 @@ esc(s) = replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
 refval(c, ref) = haskey(c, "references") ? (haskey(c["references"], ref) ? c["references"][ref]["median"] : nothing) : (ref == "libxc" ? c["median"] : nothing)
 osname(d) = get(d, "os", Sys.iswindows() ? "Windows" : "macOS")
 short(h) = replace(h, r" w/ .*" => "")
+# A merged record (merge_speed.jl) has a commit per cell; its top-level commit is that of one run.
+commits(d) = any(c -> haskey(c, "purexc_commit"), d["cells"]) ? "commit per cell" : first(d["purexc_commit"], 7)
 fmt(v) = v < 10 ? @sprintf("%.2f", v) : @sprintf("%.1f", v)
 io = stdout
 println(
@@ -77,9 +79,9 @@ for (ref, rname) in refs
     end
     # Legend: shape and color both name the machine.
     ly = H - 22
-    println(io, """<circle class="m1" cx="$(L + 6)" cy="$(ly - 4)" r="4.5"/><text x="$(L + 16)" y="$ly">x86: $(esc(short(machines[1][1]["hardware"]))), $(osname(machines[1][1])), PureXC $(first(machines[1][1]["purexc_commit"], 7))</text>""")
+    println(io, """<circle class="m1" cx="$(L + 6)" cy="$(ly - 4)" r="4.5"/><text x="$(L + 16)" y="$ly">x86: $(esc(short(machines[1][1]["hardware"]))), $(osname(machines[1][1])), PureXC $(commits(machines[1][1]))</text>""")
     lx = L + 330
-    println(io, """<path class="m2" d="M$lx $(ly - 9.5)L$(lx + 5.5) $(ly - 4) L$lx $(ly + 1.5)L$(lx - 5.5) $(ly - 4) Z"/><text x="$(lx + 10)" y="$ly">Apple silicon: $(esc(short(machines[2][1]["hardware"]))), $(osname(machines[2][1])), PureXC $(first(machines[2][1]["purexc_commit"], 7))</text>""")
+    println(io, """<path class="m2" d="M$lx $(ly - 9.5)L$(lx + 5.5) $(ly - 4) L$lx $(ly + 1.5)L$(lx - 5.5) $(ly - 4) Z"/><text x="$(lx + 10)" y="$ly">Apple silicon: $(esc(short(machines[2][1]["hardware"]))), $(osname(machines[2][1])), PureXC $(commits(machines[2][1]))</text>""")
     println(io, """<line class="med" x1="$(L + 706)" x2="$(L + 722)" y1="$(ly - 4)" y2="$(ly - 4)"/><text x="$(L + 728)" y="$ly">median of the 12 cells</text>""")
     println(io, "</svg>")
 end
@@ -119,9 +121,9 @@ for (i, f) in enumerate(fns)
     end
 end
 ly = H - 22
-println(io, """<circle class="m1" cx="$(L + 6)" cy="$(ly - 4)" r="4.5"/><text x="$(L + 16)" y="$ly">x86: $(esc(short(machines[1][1]["hardware"]))), $(osname(machines[1][1])), PureXC $(first(machines[1][1]["purexc_commit"], 7))</text>""")
+println(io, """<circle class="m1" cx="$(L + 6)" cy="$(ly - 4)" r="4.5"/><text x="$(L + 16)" y="$ly">x86: $(esc(short(machines[1][1]["hardware"]))), $(osname(machines[1][1])), PureXC $(commits(machines[1][1]))</text>""")
 lx = L + 330
-println(io, """<path class="m2" d="M$lx $(ly - 9.5)L$(lx + 5.5) $(ly - 4) L$lx $(ly + 1.5)L$(lx - 5.5) $(ly - 4) Z"/><text x="$(lx + 10)" y="$ly">Apple silicon: $(esc(short(machines[2][1]["hardware"]))), $(osname(machines[2][1])), PureXC $(first(machines[2][1]["purexc_commit"], 7))</text>""")
+println(io, """<path class="m2" d="M$lx $(ly - 9.5)L$(lx + 5.5) $(ly - 4) L$lx $(ly + 1.5)L$(lx - 5.5) $(ly - 4) Z"/><text x="$(lx + 10)" y="$ly">Apple silicon: $(esc(short(machines[2][1]["hardware"]))), $(osname(machines[2][1])), PureXC $(commits(machines[2][1]))</text>""")
 println(io, """<text x="$(L + 706)" y="$ly">6 Float64 cells each</text>""")
 println(io, "</svg>")
 println(io, "</div>")
