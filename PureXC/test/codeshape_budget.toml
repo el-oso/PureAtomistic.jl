@@ -4204,15 +4204,15 @@ calls = 0
 fdiv = 260
 sqrt = 16
 stack_loads = 599
-stack_stores = 208
+stack_stores = 213
 
 [x86_64-512-znver5."tpss restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 260
 sqrt = 16
-stack_loads = 542
-stack_stores = 186
+stack_loads = 549
+stack_stores = 213
 
 [x86_64-512-znver5."tpss restricted 2 Float32"]
 branches = 1
@@ -4260,7 +4260,7 @@ calls = 0
 fdiv = 374
 sqrt = 16
 stack_loads = 848
-stack_stores = 411
+stack_stores = 413
 
 [x86_64-512-znver5."tpss_c polarized 2 Float32"]
 branches = 1
