@@ -8,7 +8,7 @@ using TypeContracts: TypeContracts, interface_trait
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
-    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T),
+    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
@@ -161,6 +161,12 @@ function run_workload()
     fs = PureXC.SCANExchange{typeof(k1)}(s0.c1, s0.c2, s0.d, k1, s0.thresholds, s0.tau_threshold)
     energy_density(fs, 0.3, 0.02, 0.1)
     energy_density(fs, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+    # The energy density of M06-L exchange in d₁.
+    m0 = m06l_x()
+    d1 = variable(Val(1), Val(1), Val(1), m0.d[2])
+    fm = PureXC.M06Exchange{typeof(d1)}(m0.a, Base.setindex(m0.d, d1, 2), m0.αx, m0.κ, m0.μ, m0.exx, m0.thresholds, m0.tau_threshold)
+    energy_density(fm, 0.3, 0.02, 0.1)
+    energy_density(fm, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))
