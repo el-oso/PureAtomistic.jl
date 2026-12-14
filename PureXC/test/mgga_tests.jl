@@ -422,7 +422,7 @@ end
 
     # The toys, an XC of the two, the XC of two ToyTau of the sum item, and the shipped meta-GGAs.
     second(::Type{T}) where {T} = ToyTau{T}(0.5, -0.25, 0.03125, ToyTau(T).thresholds, 1.0e-20)
-    functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))), tpss_x(T), tpss_c(T), scan_c(T))
+    functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))), tpss_x(T), tpss_c(T), scan_c(T), m06l_c(T))
 
     # With `thresholds`, the points at the density thresholds that the shipped meta-GGAs accept and the
     # toys do not (they divide by the density): a zero density at point 3, a density below n_thr at

@@ -1,7 +1,7 @@
 # The zones around the zeros of vtau and v2tau2 of restricted `m06l_x()` (Float64) at σ = 0 in which
 # they exceed 1e-6 relative against `exact_spec`. Not run by the test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/m06_entry_zeros.jl
+#     julia --project=PureXC/test PureXC/test/scans/m06_entry_zeros.jl [m06l_x]
 #
 # At σ = 0 (raised to σ_thr²) F_x = 1 and x² ≈ 0, so e/e^LSDA = f(w) + h(0, z) depends on τ only
 # through t̃ = τ/n^(5/3): with τ = λ·τ^LSDA(n) the zeros of vtau and v2tau2 lie at the same λ at every
@@ -29,6 +29,22 @@
 # The error is at most 7.4·eps(Float64) times the condition at every zero and d: the zones in which
 # vtau and v2tau2 exceed 1e-6 are |τ/τ* − 1| below about 1e-9, set by the condition of the entries,
 # not by the evaluation.
+#
+# The entry-zero zones of `m06l_c`: around the zeros of g_αβ (u ≈ 0.93373) and g_σσ (u ≈ 0.16062),
+# where a term of e changes sign and an entry can cross zero, the points at which some output entry
+# at order K exceeds its per-entry bound (PerEntry: 1e-6 relative in Float64 against `exact_spec`,
+# `float32_bound` in Float32). Not run by the test suite.
+#
+#     julia --project=PureXC/test PureXC/test/scans/m06_entry_zeros.jl m06l_c
+#
+# Points: u = u₀(1 + δ) with u₀ the zero (bisected in Float64) and δ = ±10^−q, q = 1, 1.5, …, 9,
+# and δ = 0, at restricted densities n ∈ {1e-4, 1e-2, 1, 1e2} and τ = τ^W + a·τ^LSDA, a ∈ {0.5, 2,
+# 10}; for g_αβ, Y = 2x_σ² is set from u, for g_σσ, x_σ². Orders 0 to 4, Float64 and Float32.
+# For each zero, order and type the scan prints the number of failing points, the largest
+# |δ| among them (the zone's half-width) and the entries that fail.
+#
+# Measured with Julia 1.13.5 (x86-64 Linux): no failing point at either zero, any order 0 to 4, in
+# Float64 or Float32 (Float32 is evaluated in Float64, `_float32_max_order`): the zones are empty.
 
 using PureXC
 
@@ -90,7 +106,70 @@ module M06EntryZeros
     @strict_policy (:typestable, :noboxing)
 end
 
-setprecision(BigFloat, 256) do
-    M06EntryZeros.report(Val(:vtau))
-    M06EntryZeros.report(Val(:v2tau2))
+module M06CEntryZeros
+
+using StrictMode: @strict_function, @strict_policy
+
+g(c, u) = evalpoly(u, c)
+
+function zero_of(c, lo, hi)
+    for _ in 1:100
+        m = (lo + hi) / 2
+        sign(g(c, m)) == sign(g(c, lo)) ? (lo = m) : (hi = m)
+    end
+    return (lo + hi) / 2
+end
+
+@strict_function signatures = [(NTuple{5, Float64}, Float64)] g
+@strict_function signatures = [(NTuple{5, Float64}, Float64, Float64)] zero_of
+@strict_policy (:typestable, :noboxing)
+
+end
+
+using .M06CEntryZeros: g, zero_of
+using Printf
+const E = PerEntry
+
+function zones(name)
+    name == "m06l_c" || error("m06_entry_zeros.jl: no zeros for $name")
+    p = PureXC._m06_c_parameters(m06l_c())
+    css, cab, γss, γab = p[1], p[2], big(p[5]), big(p[6])
+    kls = 3 * cbrt(6 * big(π)^2)^2 / 10
+    zs = (("g_αβ", big(zero_of(cab, 0.9, 0.95)), γab, 2), ("g_σσ", big(zero_of(css, 0.15, 0.17)), γss, 1))
+    δs = vcat([big(0)], [s * big(10)^(-q) for q in 1:0.5:9 for s in (-1, 1)])
+    for (zn, u0, γ, m) in zs, T in (Float64, Float32), K in 0:4
+        f = m06l_c(T)
+        fails, widest, names = 0, big(0), Set{Symbol}()
+        for n in (1.0e-4, 1.0e-2, 1.0, 1.0e2), a in (0.5, 2, 10), δ in δs
+            u = u0 * (1 + δ)
+            x2 = u / (γ * (1 - u)) / m                # x_σ² of each channel
+            nσ = big(n) / 2
+            σ = 4 * x2 * nσ^(big(8) / 3)              # restricted σ = 4σ_σσ
+            τ = σ / (8 * big(n)) + 2 * a * kls * nσ^(big(5) / 3)
+            x = (T(n), T(σ), T(τ))
+            got = PureXC._xc_derivatives_unchecked(f, Val(K), x...)
+            if T === Float64
+                err = E.entry_errors(f, Val(K), x...; got)
+                bad = [nm for nm in keys(err) if any(e -> !(e <= 1.0e-6), E.flat(err[nm]))]
+            else
+                bad = E.entries_ok(f, Val(K), x...; got) ? Symbol[] : [:any]
+            end
+            isempty(bad) && continue
+            fails += 1
+            widest = max(widest, abs(δ))
+            union!(names, bad)
+        end
+        @printf("%s %-5s %-7s K=%d: %d failing points, half-width |δ| ≤ %.1e, entries %s\n", name, zn, T, K, fails, Float64(widest), join(sort!(collect(names)), ","))
+        flush(stdout)
+    end
+    return
+end
+
+if get(ARGS, 1, "m06l_x") == "m06l_x"
+    setprecision(BigFloat, 256) do
+        M06EntryZeros.report(Val(:vtau))
+        M06EntryZeros.report(Val(:v2tau2))
+    end
+else
+    zones(ARGS[1])
 end
