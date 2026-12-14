@@ -254,14 +254,14 @@ end
     @test isinf((8 * (3.3737967805662775e114 / 2)) * (2.179411125807359e195 / 2))
 end
 
-# The domain: n_max of the meta-GGA family and s²_max of `_m06_c_s2_max` per channel above n_thr,
+# The domain of `m06l_c` and `m062x_c` (the s²_max of both is `_m06_c_s2_max`): n_max of the meta-GGA family and s²_max per channel above n_thr,
 # of σ after rules 2–4 (a σ that the cap lowers is accepted); `_inputs_ok` agrees with
 # `_check_inputs` at each point.
 @testitem "m06l_c domain limits" begin
     sigma_at(n, s2) = setprecision(() -> s2 * 4 * cbrt(3 * big(π)^2)^2 * big(n)^(8 // 3), BigFloat, 256)
     channel_sigma(n, s2) = setprecision(() -> s2 * 4 * cbrt(6 * big(π)^2)^2 * big(n)^(8 // 3), BigFloat, 256)
-    for T in (Float32, Float64), K in 0:4
-        f = m06l_c(T)
+    for T in (Float32, Float64), build in (m06l_c, m062x_c), K in 0:4
+        f = build(T)
         n = PureXC._mgga_density_max(f, T, Val(K))
         @test PureXC._inputs_ok(f, Val(K), n, zero(T), one(T))
         @test !PureXC._inputs_ok(f, Val(K), nextfloat(n), zero(T), one(T))

@@ -95,6 +95,7 @@ const FUNCTIONALS = (
     ("scan", scan, (:mgga_x_scan, :mgga_c_scan)),
     ("m06l_x", m06l_x, :mgga_x_m06_l),
     ("m06l_c", m06l_c, :mgga_c_m06_l),
+    ("m062x_c", m062x_c, :mgga_c_m06_2x),
     ("m06l", m06l, (:mgga_x_m06_l, :mgga_c_m06_l)),
     ("m062x_x", m062x_x, :hyb_mgga_x_m06_2x),
 )
@@ -292,6 +293,7 @@ const C_32 = Dict(
     ("scan", :restricted) => (5, 0.498), ("scan", :polarized) => (5, 0.4997),
     ("m06l_x", :restricted) => (5500, 551.9), ("m06l_x", :polarized) => (6700, 667),
     ("m06l_c", :restricted) => (5, 0.497), ("m06l_c", :polarized) => (5, 0.4997),
+    ("m062x_c", :restricted) => (5, 0.4973), ("m062x_c", :polarized) => (5, 0.4998),
     ("m06l", :restricted) => (5, 0.4993), ("m06l", :polarized) => (5, 0.4995),
     ("m062x_x", :restricted) => (5, 0.4992), ("m062x_x", :polarized) => (5, 0.4992),
 )
@@ -330,6 +332,7 @@ const TIE_COUNT = Dict(
     ("scan", :restricted) => 0, ("scan", :polarized) => 0,
     ("m06l_x", :restricted) => 0, ("m06l_x", :polarized) => 0,
     ("m06l_c", :restricted) => 0, ("m06l_c", :polarized) => 0,
+    ("m062x_c", :restricted) => 0, ("m062x_c", :polarized) => 0,
     ("m06l", :restricted) => 0, ("m06l", :polarized) => 0,
     ("m062x_x", :restricted) => 0, ("m062x_x", :polarized) => 0,
 )
@@ -354,8 +357,8 @@ const TIE_COUNT = Dict(
 # GitHub Actions runner (x86_64 Linux); other CPUs measure other counts.
 # scan_x 2990, scan_c 11362 and scan 17916, polarized; none restricted (the points of `SWITCH` are not
 # among them); the counts of the GitHub Actions runner.
-# m06l_x 3024, m06l_c 3927, m06l 3924 and m062x_x 3024, polarized; none restricted; measured on the
-# x86_64 Linux speed host (AMD Ryzen AI 7 350, Zen 5); other CPUs measure other counts.
+# m06l_x 3024, m06l_c 3927, m06l 3924, m062x_x 3024 and m062x_c 3572, polarized; none restricted; measured on
+# the x86_64 Linux speed host (AMD Ryzen AI 7 350, Zen 5); other CPUs measure other counts.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -383,6 +386,7 @@ const KNOWN = Dict(
     ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (17916, 1.227e24),
     ("m06l_x", :restricted) => (0, 0.0), ("m06l_x", :polarized) => (3024, 1.464e7),
     ("m06l_c", :restricted) => (0, 0.0), ("m06l_c", :polarized) => (3927, 0.02299),
+    ("m062x_c", :restricted) => (0, 0.0), ("m062x_c", :polarized) => (3572, 0.03079),
     ("m06l", :restricted) => (0, 0.0), ("m06l", :polarized) => (3924, 0.02349),
     ("m062x_x", :restricted) => (0, 0.0), ("m062x_x", :polarized) => (3024, 1.103e6),
 )

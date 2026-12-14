@@ -34,7 +34,7 @@ const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 # The shards of the suite, by test file. Every test file with an item is in exactly one shard;
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
-    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl"],),
+    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl"],),
     (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl", "meta_scan_scan_float32_tests.jl", "meta_scan_scan_float64_tests.jl", "meta_scan_tpss_3_float32_tests.jl", "meta_scan_tpss_3_float64_tests.jl", "meta_scan_tpss_4_array_float32_tests.jl", "meta_scan_tpss_4_array_float64_tests.jl", "meta_scan_tpss_4_point_float32_tests.jl", "meta_scan_tpss_4_point_float64_tests.jl", "meta_scan_tpss_c_3_float32_tests.jl", "meta_scan_tpss_c_3_float64_tests.jl", "meta_scan_tpss_c_4_float32_tests.jl", "meta_scan_tpss_c_4_float64_tests.jl", "meta_scan_tpss_float64_tests.jl", "meta_scan_tpss_low_float32_tests.jl", "meta_scan_tpss_low_float64_tests.jl", "meta_scan_tpss_x_c_low_float32_tests.jl"],),
     # The suite files that run longest are spread over shards 1, 3, 5, 6 and 7 by the time of each file's items, so
     # that no job exceeds 30 minutes.
@@ -45,7 +45,7 @@ const SHARDS = [
         ],
     ),
     (files = ["array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"],),
-    (files = ["tpss_c_rules_tests.jl", "pbe_tests.jl", "m06_kernels_tests.jl", "per_entry_tests.jl"],),
+    (files = ["tpss_c_rules_tests.jl", "pbe_tests.jl", "per_entry_tests.jl"],),
     (
         files = [
             "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl", "m06_tests.jl", "m06_checks_tests.jl", "scan_tests.jl",

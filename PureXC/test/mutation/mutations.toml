@@ -22,7 +22,7 @@
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
-"src/mgga/m06_c.jl" = ["m06_tests.jl", "m06l_c_rules_tests.jl"]
+"src/mgga/m06_c.jl" = ["m06_tests.jl", "m06l_c_rules_tests.jl", "m062x_c_rules_tests.jl"]
 "src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "m06l_x_rules_tests.jl"]
 "src/mgga/m06_x.jl" = ["m06_tests.jl", "m06l_x_rules_tests.jl", "m062x_x_rules_tests.jl"]
 "src/mgga/mgga_rules.jl" = ["m06l_x_rules_tests.jl", "scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
@@ -3410,3 +3410,145 @@ file = "src/mgga/m06_c.jl"
 find = '_scan_order(x2) < 3 && return'
 replace = '_scan_order(x2) < 5 && return'
 expect = "m06l_c σ²τ entries at large x²"
+
+# m062x_c (`specs/mgga/mgga_c_m06_2x.md`): each c and d coefficient of section 5.
+
+[[mutation]]
+name = "m062x-c-css0"
+file = "src/mgga/m06_c.jl"
+find = '    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),'
+replace = '    (0.34076405, -5.528642, 13.4742, -32.13623, 28.46742),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-css1"
+file = "src/mgga/m06_c.jl"
+find = '    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),'
+replace = '    (0.3097855, -6.0815062, 13.4742, -32.13623, 28.46742),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-css2"
+file = "src/mgga/m06_c.jl"
+find = '    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),'
+replace = '    (0.3097855, -5.528642, 14.82162, -32.13623, 28.46742),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-css3"
+file = "src/mgga/m06_c.jl"
+find = '    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),'
+replace = '    (0.3097855, -5.528642, 13.4742, -35.349853, 28.46742),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-css4"
+file = "src/mgga/m06_c.jl"
+find = '    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),'
+replace = '    (0.3097855, -5.528642, 13.4742, -32.13623, 31.314162),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-cab0"
+file = "src/mgga/m06_c.jl"
+find = '    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),'
+replace = '    (0.97169556, 33.57972, -70.43548, 49.78271, -18.52891),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-cab1"
+file = "src/mgga/m06_c.jl"
+find = '    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),'
+replace = '    (0.8833596, 36.937692, -70.43548, 49.78271, -18.52891),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-cab2"
+file = "src/mgga/m06_c.jl"
+find = '    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),'
+replace = '    (0.8833596, 33.57972, -77.479028, 49.78271, -18.52891),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-cab3"
+file = "src/mgga/m06_c.jl"
+find = '    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),'
+replace = '    (0.8833596, 33.57972, -70.43548, 54.760981, -18.52891),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-cab4"
+file = "src/mgga/m06_c.jl"
+find = '    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),'
+replace = '    (0.8833596, 33.57972, -70.43548, 49.78271, -20.381801),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dss0"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+replace = '    (0.75923595, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dss1"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+replace = '    (0.6902145, 0.108319244, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dss2"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+replace = '    (0.6902145, 0.09847204, 0.24362767, -0.001968264, -0.006775479, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dss3"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+replace = '    (0.6902145, 0.09847204, 0.2214797, -0.0021650904, -0.006775479, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dss4"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),'
+replace = '    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.0074530269, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dab0"
+file = "src/mgga/m06_c.jl"
+find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+replace = '    (0.12830444, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dab1"
+file = "src/mgga/m06_c.jl"
+find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+replace = '    (0.1166404, -0.100329317, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dab2"
+file = "src/mgga/m06_c.jl"
+find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+replace = '    (0.1166404, -0.09120847, -0.073988079, 6.72058e-5, 0.0008448011, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dab3"
+file = "src/mgga/m06_c.jl"
+find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+replace = '    (0.1166404, -0.09120847, -0.06726189, 7.392638e-05, 0.0008448011, 0.0),'
+expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "m062x-c-dab4"
+file = "src/mgga/m06_c.jl"
+find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
+replace = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.00092928121, 0.0),'
+expect = "m062x_c reference rows"

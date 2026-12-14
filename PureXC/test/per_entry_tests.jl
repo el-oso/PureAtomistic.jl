@@ -27,7 +27,7 @@
     defaults(::PureXC.SCANExchange) = (scan_x,)
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
     defaults(::PureXC.M06Exchange) = (m06l_x, m062x_x)
-    defaults(::PureXC.M06Correlation) = (m06l_c,)
+    defaults(::PureXC.M06Correlation) = (m06l_c, m062x_c)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()

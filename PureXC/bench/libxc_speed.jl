@@ -161,6 +161,7 @@ const NATIVE_IDS = Dict(
     "m06l_x" => :mgga_x_m06_l,
     "m06l_c" => :mgga_c_m06_l,
     "m062x_x" => :hyb_mgga_x_m06_2x,
+    "m062x_c" => :mgga_c_m06_2x,
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
@@ -477,7 +478,7 @@ end
 # ---------------------------------------------------------------------------------------------
 const SELFCHECK_FUNCTIONALS = ("lda_x", "pbe_x", "pbe_c")
 const SELFCHECK_ABSENT = :lda_c_1d_csc
-const MGGA_SELFCHECK_IDS = (:mgga_x_tpss, :mgga_c_tpss, :mgga_c_scan, :mgga_c_m06_l)
+const MGGA_SELFCHECK_IDS = (:mgga_x_tpss, :mgga_c_tpss, :mgga_c_scan, :mgga_c_m06_l, :mgga_c_m06_2x)
 const PASS_ROUNDS = 9
 const PASS_WARMUPS = 2
 const PASS_CHECK_POINTS = 100_000
