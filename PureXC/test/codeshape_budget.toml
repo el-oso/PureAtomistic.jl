@@ -5381,3 +5381,219 @@ fdiv = 78
 sqrt = 4
 stack_loads = 481
 stack_stores = 236
+
+
+[aarch64-128-apple-m1."m062x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 152
+sqrt = 28
+stack_loads = 920
+stack_stores = 505
+
+
+[aarch64-128-apple-m1."m062x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 152
+sqrt = 28
+stack_loads = 879
+stack_stores = 464
+
+
+[aarch64-128-apple-m1."m062x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 404
+sqrt = 28
+stack_loads = 2646
+stack_stores = 1251
+
+
+[aarch64-128-apple-m1."m062x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 404
+sqrt = 28
+stack_loads = 2656
+stack_stores = 988
+
+
+[aarch64-128-apple-m1."m062x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 294
+sqrt = 14
+stack_loads = 3773
+stack_stores = 1639
+
+
+[aarch64-128-apple-m1."m062x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 294
+sqrt = 14
+stack_loads = 3842
+stack_stores = 1599
+
+
+[aarch64-128-apple-m1."m062x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 16
+stack_loads = 341
+stack_stores = 228
+
+
+[aarch64-128-apple-m1."m062x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 16
+stack_loads = 324
+stack_stores = 210
+
+
+[aarch64-128-apple-m1."m062x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 184
+sqrt = 16
+stack_loads = 958
+stack_stores = 720
+
+
+[aarch64-128-apple-m1."m062x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 184
+sqrt = 16
+stack_loads = 1047
+stack_stores = 694
+
+
+[aarch64-128-apple-m1."m062x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 272
+sqrt = 16
+stack_loads = 2798
+stack_stores = 1924
+
+
+[aarch64-128-apple-m1."m062x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 272
+sqrt = 16
+stack_loads = 2907
+stack_stores = 1952
+
+
+[x86_64-512-znver5."m062x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 76
+sqrt = 14
+stack_loads = 369
+stack_stores = 208
+
+
+[x86_64-512-znver5."m062x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 76
+sqrt = 14
+stack_loads = 349
+stack_stores = 185
+
+
+[x86_64-512-znver5."m062x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 101
+sqrt = 7
+stack_loads = 397
+stack_stores = 219
+
+
+[x86_64-512-znver5."m062x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 101
+sqrt = 7
+stack_loads = 405
+stack_stores = 218
+
+
+[x86_64-512-znver5."m062x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 147
+sqrt = 7
+stack_loads = 849
+stack_stores = 512
+
+
+[x86_64-512-znver5."m062x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 147
+sqrt = 7
+stack_loads = 1334
+stack_stores = 661
+
+
+[x86_64-512-znver5."m062x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 16
+stack_loads = 398
+stack_stores = 205
+
+
+[x86_64-512-znver5."m062x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 16
+stack_loads = 391
+stack_stores = 182
+
+
+[x86_64-512-znver5."m062x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 92
+sqrt = 8
+stack_loads = 380
+stack_stores = 175
+
+
+[x86_64-512-znver5."m062x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 92
+sqrt = 8
+stack_loads = 369
+stack_stores = 164
+
+
+[x86_64-512-znver5."m062x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 4
+stack_loads = 389
+stack_stores = 179
+
+
+[x86_64-512-znver5."m062x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 68
+sqrt = 4
+stack_loads = 393
+stack_stores = 180
