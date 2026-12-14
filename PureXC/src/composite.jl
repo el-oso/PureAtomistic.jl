@@ -261,6 +261,11 @@ _round_robin_in_xc(xc::XC) = _round_robin_stores(xc)
 # σ = 1.5e24, τ = 1.9e38, where the bounds reach 1e75 eps), and the measured limit is -1.
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, SCANExchange}, Tuple{Real, SCANCorrelation}}}}) = _XC_FLOAT32_NONE
 
+# An XC of m06l_x and m06l_c (`m06l`) is evaluated in Float64 at every order of a Float32 call:
+# its pure Float32 form evaluates m06l_c in pure Float32, which exceeds the per-entry bound already
+# at order 0 (`_float32_max_order(::Type{<:M06Correlation})`).
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, M06Exchange}, Tuple{Real, M06Correlation}}}}) = _XC_FLOAT32_NONE
+
 # An XC of lda_x, b88_x, lda_c_vwn_rpa and lyp_c, in this order (`b3lyp`), is evaluated in Float32
 # to order 1. Measured for b3lyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl`
 # (`run b3lyp`) with the per-entry bounds: at orders 0 and 1 every entry is within its bound (at most

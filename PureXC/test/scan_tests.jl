@@ -543,10 +543,10 @@ end
     f64 = PureXC._functional_in(f32, Float32, Float64)
     @test PureXC._float32_max_order(typeof(f32)) == -1
     for x in (
-            (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0),
-            ((5.0f-16, 5.0f-16), (1.5231511f24, 0.0f0, 1.5231511f24), (1.9039388f38, 1.9039388f38)),
-            ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
-        ), K in 0:2
+                (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0),
+                ((5.0f-16, 5.0f-16), (1.5231511f24, 0.0f0, 1.5231511f24), (1.9039388f38, 1.9039388f38)),
+                ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
+            ), K in 0:2
         PureXC._inputs_ok(f32, Val(K), x...) || continue
         got = xc_derivatives(f32, Val(K), x...)
         want = xc_derivatives(f64, Val(K), map(a -> a isa Tuple ? Float64.(a) : Float64(a), x)...)
