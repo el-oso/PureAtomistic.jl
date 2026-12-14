@@ -26,7 +26,7 @@
     defaults(::PureXC.TPSSCorrelation) = (tpss_c,)
     defaults(::PureXC.SCANExchange) = (scan_x,)
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
-    defaults(::PureXC.M06Exchange) = (m06l_x,)
+    defaults(::PureXC.M06Exchange) = (m06l_x, m062x_x)
     defaults(::PureXC.M06Correlation) = (m06l_c,)
 
     # Every parameter of a functional, its thresholds excepted.
@@ -821,7 +821,7 @@
                 x2 = s / n^(big(8) / 3)
                 u = x2 / (4 * cbrt(6 * big(π)^2)^2)
                 Fx = 1 + g.κ * g.μ * u / (g.κ + g.μ * u)
-                h = PureXC._vs98_h(g.αx, g.d, x2, 2 * tt - CF)
+                h = isnothing(g.d) ? zero(x2) : PureXC._vs98_h(g.αx, g.d, x2, 2 * tt - CF)
                 ex = n^(big(4) / 3)
                 num += ex * (Fx * sum(abs(g.a[i + 1]) * abs(w)^i for i in 0:11) + abs(h))
                 den += ex * (Fx * evalpoly(w, g.a) + h)

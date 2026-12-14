@@ -18,7 +18,7 @@ f(w) = Σ aᵢwⁱ, the VS98 coefficients `d` (an `NTuple{6}`, d₀ … d₅) of
 (see [`exx_fraction`](@ref); no output includes it). Parameters in the number type `T`; the
 thresholds and the τ threshold in its value type (`T` itself, or the coefficient type of a `Taylor`
 number type, so that a parameter can be a series variable). Throws an `ArgumentError` unless every
-parameter is finite, κ > 0, μ ≥ 0, αx ≥ 0 and 0 ≤ exx ≤ 1. Built by [`m06l_x`](@ref).
+parameter is finite, κ > 0, μ ≥ 0, αx ≥ 0 and 0 ≤ exx ≤ 1. Built by [`m06l_x`](@ref) and [`m062x_x`](@ref).
 """
 struct M06Exchange{T, V, D} <: AbstractMGGA{T}
     a::NTuple{12, T}
@@ -69,6 +69,34 @@ _m06l_x_params(::Type{BigFloat}) = (
     big"0.00186726", big"0.804", big"0.2195149727645171", big"0.0",
 )
 
+"""
+    m062x_x(T = Float64)
+
+M06-2X exchange, Libxc's `hyb_mgga_x_m06_2x`: the a coefficients of Zhao and Truhlar's Table 2, no
+VS98 term (`d = nothing`), κ = 0.804 and μ = 0.2195149727645171 of PBE, and the exact-exchange
+fraction 0.54 that [`exx_fraction`](@ref) reports and no output includes, with the default
+thresholds of [`m06l_x`](@ref), in the number type `T`. In BigFloat the parameters are these decimals
+(to 256 bits), in other types their Float64 values converted.
+"""
+m062x_x(::Type{T} = Float64) where {T} = M06Exchange{T}(
+    _m062x_x_params(T)...,
+    default_thresholds(T, 1.0e-15, 1.0000000000000027e-20, 2.220446049250313e-16),
+    convert(_value_type(T), 1.0e-20),
+)
+
+# a, d, α_x, κ, μ and exx of the M06-2X column of spec section 6; h_x is absent.
+_m062x_x_params(::Type{T}) where {T} = (
+    (0.46, -0.2206052, -0.09431788, 2.164494, -2.556466, -14.22133, 15.55044, 35.98078, -27.22754, -39.24093, 15.22808, 15.22227),
+    nothing, 0.0, 0.804, 0.2195149727645171, 0.54,
+)
+_m062x_x_params(::Type{BigFloat}) = (
+    (
+        big"0.46", big"-0.2206052", big"-0.09431788", big"2.164494", big"-2.556466", big"-14.22133",
+        big"15.55044", big"35.98078", big"-27.22754", big"-39.24093", big"15.22808", big"15.22227",
+    ),
+    nothing, big"0.0", big"0.804", big"0.2195149727645171", big"0.54",
+)
+
 # The parameter domain: every parameter finite, κ > 0, μ ≥ 0, α_x ≥ 0, 0 ≤ exx ≤ 1.
 function _check_m06_x_parameters(a, d, αx, κ, μ, exx)
     all(isfinite, (a..., d..., αx, κ, μ, exx)) || _throw_input(lazy"xc: M06 exchange parameters must be finite, got a = $a, d = $d, αx = $αx, κ = $κ, μ = $μ, exx = $exx")
@@ -88,16 +116,29 @@ _with_number_type(f::M06Exchange, ::Type{S}) where {S} = M06Exchange{S}(
     _thresholds_in(S, f.thresholds), convert(_value_type(S), f.tau_threshold),
 )
 
-# `m06l_x` built in S where `f` holds its parameters (`_widened`).
+# The default constructor of `f`'s variant: M06-2X has no VS98 term.
+_m06_x_default(::M06Exchange{<:Any, <:Any, Nothing}) = m062x_x
+_m06_x_default(::M06Exchange{<:Any, <:Any, <:NTuple{6}}) = m06l_x
+
+# The name of `f`'s variant in error messages.
+_m06_x_name(::M06Exchange{<:Any, <:Any, Nothing}) = "m062x_x"
+_m06_x_name(::M06Exchange{<:Any, <:Any, <:NTuple{6}}) = "m06l_x"
+
+# The default of `f`'s variant built in S where `f` holds its parameters (`_widened`).
 @inline function _widened(f::M06Exchange, ::Type{S}) where {S}
-    d = m06l_x(_number_type(f))
+    build = _m06_x_default(f)
+    d = build(_number_type(f))
     (f.a, f.d, f.αx, f.κ, f.μ, f.exx) === (d.a, d.d, d.αx, d.κ, d.μ, d.exx) || return _with_number_type(f, S)
-    w = m06l_x(S)
+    w = build(S)
     return M06Exchange{S}(w.a, w.d, w.αx, w.κ, w.μ, w.exx, _thresholds_in(S, f.thresholds), convert(_value_type(S), f.tau_threshold))
 end
 
 # h of (X5) with the functional's α_x and d.
 @inline _m06_h(f::M06Exchange{T, V, <:NTuple{6}}, y, z) where {T, V} = _vs98_h(f.αx, f.d, y, z)
+
+# The channel's bracket of (X6): F_x·f(w) plus h, which M06-2X does not have.
+@inline _m06_x_tail(f::M06Exchange{T, V, <:NTuple{6}}, Fxfw, x2, z) where {T, V} = Fxfw + _m06_h(f, x2, z)
+@inline _m06_x_tail(::M06Exchange{T, V, Nothing}, Fxfw, x2, z) where {T, V} = Fxfw
 
 # F_x(s²) = 1 + κμs²/(κ + μs²) of (X3), with u = s², as 1 + κμu/(κ + μu) for μu < κ and
 # (1 + κ) − κ²/(κ + μu) otherwise: each form keeps both its u- and its κ-derivatives free of
@@ -129,7 +170,7 @@ end
     κμ, κ, μ, K, a = f.κ * f.μ, f.κ, f.μ, k.K, f.a
     Fx = _scan_through(@inline(u -> _m06_pbe_fx(u, κ, μ, κμ)), x2 * k.cs)
     fw = _scan_through(@inline(s -> _m06_poly(a, _m06_w(s, K))), t)
-    v = Fx * fw + _m06_h(f, x2, _m06_z(t, k.CF))
+    v = _m06_x_tail(f, Fx * fw, x2, _m06_z(t, k.CF))
     return -k.cx * (_scan_power(n, convert(R, 4) / 3, n0 * cn, ix) * v)
 end
 
@@ -214,7 +255,11 @@ end
 # `M06Reference.skewed`; at orders 2, 3 and 4, 35, 26 and 130 of the 853 points exceed theirs, by up to
 # 8.1e4 (v2sigmatau), 5.3e5 and overflow (order 2: τ cross entries near 1e-27 and 1e-17 at a channel
 # near n_thr with τ ≫ τ^LSDA). Orders from 2 are evaluated in Float64.
-_float32_max_order(::Type{<:M06Exchange}) = 1
+# `mgga m062x_x`, the same points: order 0 stays within its bounds (the worst entry at 0.16 of its bound);
+# at orders 1, 2, 3 and 4, 21, 44, 28 and 170 of the 853 points exceed theirs, at order 1 by up to 1.45 (vrho,
+# vsigma and vtau, at a channel near n_thr). Orders from 1 are evaluated in Float64.
+_float32_max_order(::Type{<:M06Exchange{<:Any, <:Any, Nothing}}) = 0
+_float32_max_order(::Type{<:M06Exchange{<:Any, <:Any, <:NTuple{6}}}) = 1
 
 # s²_max of p = s² at orders 0 to 4, measured by `test/scans/mgga_domain.jl` (`K [polarized] m06l_x`),
 # restricted and polarized alike. Float64: at order 0 x² overflows above 2^1016;
@@ -223,10 +268,17 @@ _float32_max_order(::Type{<:M06Exchange}) = 1
 # above 2^60, and from order 2 the evaluation is in Float64 (`_float32_max_order`): no limit up to
 # 2^124. No limit on α was found for α up to 1e30. Tests prove orders 0 to 4 only; an order above 4
 # takes the limit of order 4.
-const _M06_X_S2_EXPONENT_FLOAT64 = (1016, 524, 344, 256, 204)
-const _M06_X_S2_EXPONENT_FLOAT32 = (120, 60, 124, 124, 124)
-_m06_x_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _M06_X_S2_EXPONENT_FLOAT64[min(K, 4) + 1])
-_m06_x_s2_max(::Type{Float32}, ::Val{K}) where {K} = ldexp(1.0f0, _M06_X_S2_EXPONENT_FLOAT32[min(K, 4) + 1])
+const _M06L_X_S2_EXPONENT_FLOAT64 = (1016, 524, 344, 256, 204)
+const _M06L_X_S2_EXPONENT_FLOAT32 = (120, 60, 124, 124, 124)
+# The same scan with `m062x_x`: the Float64 limits are those below; Float32 at order 0 as for `m06l_x`, and
+# from order 1 the evaluation is in Float64 (`_float32_max_order`): no limit up to 2^124.
+const _M062X_X_S2_EXPONENT_FLOAT64 = (1016, 528, 344, 256, 204)
+const _M062X_X_S2_EXPONENT_FLOAT32 = (120, 124, 124, 124, 124)
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, <:NTuple{6}}, ::Type) = _M06L_X_S2_EXPONENT_FLOAT64
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, <:NTuple{6}}, ::Type{Float32}) = _M06L_X_S2_EXPONENT_FLOAT32
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, Nothing}, ::Type) = _M062X_X_S2_EXPONENT_FLOAT64
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, Nothing}, ::Type{Float32}) = _M062X_X_S2_EXPONENT_FLOAT32
+_m06_x_s2_max(f::M06Exchange, ::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _m06_x_s2_exponents(f, R)[min(K, 4) + 1])
 
 # p = s² of a density n (restricted, or one channel) at σ after rules 3–4, with the p constant c of
 # `_pbe_x_c3` or `_pbe_x_c6`, from square roots of `abs` so that it throws for no input.
@@ -242,9 +294,9 @@ function _check_mgga_domain(f::M06Exchange, ::Val{K}, ρ::Real, σ::Real, τ::Re
     R = _domain_type(f, (ρ, σ, τ))
     n = convert(R, ρ)
     m = _mgga_density_max(f, R, Val(K))
-    n > m && _throw_input(lazy"xc: m06l_x: total density n = $n exceeds $m, the largest a meta-GGA accepts at order $K in $R")
+    n > m && _throw_input(lazy"xc: $(_m06_x_name(f)): total density n = $n exceeds $m, the largest a meta-GGA accepts at order $K in $R")
     n / 2 > f.thresholds.density || return nothing
-    _check_m06_x_s2(:s², _m06_x_s2(f, n, convert(R, σ), convert(R, τ), _pbe_x_c3(R)), _m06_x_s2_max(R, Val(K)), Val(K))
+    _check_m06_x_s2(f, :s², _m06_x_s2(f, n, convert(R, σ), convert(R, τ), _pbe_x_c3(R)), _m06_x_s2_max(f, R, Val(K)), Val(K))
     return nothing
 end
 
@@ -252,10 +304,10 @@ function _check_mgga_domain(f::M06Exchange, ::Val{K}, ρ::NTuple{2, Real}, σ::N
     R = _domain_type(f, (ρ..., σ..., τ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
     m = _mgga_density_max(f, R, Val(K))
-    a + b > m && _throw_input(lazy"xc: m06l_x: total density n = $(a + b) exceeds $m, the largest a meta-GGA accepts at order $K in $R")
-    c, s, t = _pbe_x_c6(R), _m06_x_s2_max(R, Val(K)), f.thresholds.density
-    a > t && _check_m06_x_s2(:s²_α, _m06_x_s2(f, a, convert(R, σ[1]), convert(R, τ[1]), c), s, Val(K))
-    b > t && _check_m06_x_s2(:s²_β, _m06_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c), s, Val(K))
+    a + b > m && _throw_input(lazy"xc: $(_m06_x_name(f)): total density n = $(a + b) exceeds $m, the largest a meta-GGA accepts at order $K in $R")
+    c, s, t = _pbe_x_c6(R), _m06_x_s2_max(f, R, Val(K)), f.thresholds.density
+    a > t && _check_m06_x_s2(f, :s²_α, _m06_x_s2(f, a, convert(R, σ[1]), convert(R, τ[1]), c), s, Val(K))
+    b > t && _check_m06_x_s2(f, :s²_β, _m06_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c), s, Val(K))
     return nothing
 end
 
@@ -263,20 +315,20 @@ end
     R = _domain_type(f, (ρ, σ, τ))
     n = convert(R, ρ)
     s2 = _m06_x_s2(f, n, convert(R, σ), convert(R, τ), _pbe_x_c3(R))
-    return !(n > _mgga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _m06_x_s2_max(R, Val(K))))
+    return !(n > _mgga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _m06_x_s2_max(f, R, Val(K))))
 end
 
 @inline function _mgga_domain_ok(f::M06Exchange, ::Val{K}, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) where {K}
     R = _domain_type(f, (ρ..., σ..., τ...))
     a, b = convert(R, ρ[1]), convert(R, ρ[2])
-    c, s, t = _pbe_x_c6(R), _m06_x_s2_max(R, Val(K)), f.thresholds.density
+    c, s, t = _pbe_x_c6(R), _m06_x_s2_max(f, R, Val(K)), f.thresholds.density
     oka = !(a > t) | (_m06_x_s2(f, a, convert(R, σ[1]), convert(R, τ[1]), c) <= s)
     okb = !(b > t) | (_m06_x_s2(f, b, convert(R, σ[3]), convert(R, τ[2]), c) <= s)
     return !(a + b > _mgga_density_max(f, R, Val(K))) & oka & okb
 end
 
-function _check_m06_x_s2(name::Symbol, x::R, m::R, ::Val{K}) where {R, K}
-    x <= m || _throw_input(lazy"xc: m06l_x: reduced gradient $name = $x exceeds $m, the largest accepted at order $K in $R")
+function _check_m06_x_s2(f::M06Exchange, name::Symbol, x::R, m::R, ::Val{K}) where {R, K}
+    x <= m || _throw_input(lazy"xc: $(_m06_x_name(f)): reduced gradient $name = $x exceeds $m, the largest accepted at order $K in $R")
     return nothing
 end
 
@@ -284,13 +336,12 @@ end
 _round_robin_stores(::M06Exchange) = true
 _round_robin_in_xc(::M06Exchange) = true
 
-# The instantiations the StrictMode policy checks, at the default functional in Float64 and Float32:
+# The instantiations the StrictMode policy checks, at the default functionals in Float64 and Float32:
 # plain values, and series of orders 1 to 4 over the three variables (n_σ, σ_σσ, τ_σ) of one channel
 # (the restricted point, or one channel of the polarized case), each variable alone (`V1`–`V3`) and
 # the three together (`S`). Built by a top-level loop, which defines no method of the package.
-const _M06_X_SIGNATURES = let s = (term = [], fx = [], channel = [], energy = [], h = [], seeds = [], scales = [], polarized = [], at = [], cutoff = [], s2 = [], check_s2 = [], s2_max = [], domain = [], domain_ok = [])
+const _M06_X_SIGNATURES = let s = (term = [], fx = [], channel = [], energy = [], h = [], tail = [], name = [], default = [], seeds = [], scales = [], polarized = [], at = [], cutoff = [], s2 = [], check_s2 = [], s2_max = [], domain = [], domain_ok = [])
     for T in (Float64, Float32)
-        F = typeof(m06l_x(T))
         types = Any[(T, T, T, T)]
         push!(s.fx, (T, T, T, T))
         for K in 1:4
@@ -300,27 +351,32 @@ const _M06_X_SIGNATURES = let s = (term = [], fx = [], channel = [], energy = []
             push!(s.fx, (typeof(variable(Val(1), Val(K), Val(1), one(T))), T, T, T))
             push!(types, (typeof(V1), typeof(V2), typeof(V3), typeof(V1 + V2 + V3)))
         end
-        for (V1, V2, V3, S) in types
+        for F in (typeof(m06l_x(T)), typeof(m062x_x(T))), (V1, V2, V3, S) in types
             push!(s.term, (F, V1, V2, V3))
             push!(s.channel, (F, V1, V2, V3))
             push!(s.energy, (F, V1, V2, V3))
-            push!(s.h, (F, S, S))
+            F === typeof(m06l_x(T)) && push!(s.h, (F, S, S))
+            push!(s.tail, (F, S, S, S))
         end
-        push!(s.energy, (F, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
-        push!(s.seeds, (F, T, T, T))
-        push!(s.cutoff, (F, T, T, T))
-        push!(s.cutoff, (F, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
-        push!(s.s2, (F, T, T, T, T))
-        for K in 0:4
-            push!(s.scales, (F, Val{K}, T, T, T))
-            push!(s.scales, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
-            push!(s.polarized, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{7, T}))
-            push!(s.at, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
-            push!(s.check_s2, (Symbol, T, T, Val{K}))
-            push!(s.s2_max, (Type{T}, Val{K}))
-            for d in (s.domain, s.domain_ok)
-                push!(d, (F, Val{K}, T, T, T))
-                push!(d, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+        for F in (typeof(m06l_x(T)), typeof(m062x_x(T)))
+            push!(s.name, (F,))
+            push!(s.default, (F,))
+            push!(s.energy, (F, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+            push!(s.seeds, (F, T, T, T))
+            push!(s.cutoff, (F, T, T, T))
+            push!(s.cutoff, (F, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+            push!(s.s2, (F, T, T, T, T))
+            for K in 0:4
+                push!(s.scales, (F, Val{K}, T, T, T))
+                push!(s.scales, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+                push!(s.polarized, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}, NTuple{7, T}))
+                push!(s.at, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+                push!(s.check_s2, (F, Symbol, T, T, Val{K}))
+                push!(s.s2_max, (F, Type{T}, Val{K}))
+                for d in (s.domain, s.domain_ok)
+                    push!(d, (F, Val{K}, T, T, T))
+                    push!(d, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+                end
             end
         end
     end
@@ -331,6 +387,9 @@ end
 @strict_function signatures = _M06_X_SIGNATURES.channel _m06_x_channel
 @strict_function signatures = _M06_X_SIGNATURES.energy _energy_density
 @strict_function signatures = _M06_X_SIGNATURES.h _m06_h
+@strict_function signatures = _M06_X_SIGNATURES.tail _m06_x_tail
+@strict_function signatures = _M06_X_SIGNATURES.name _m06_x_name
+@strict_function signatures = _M06_X_SIGNATURES.default _m06_x_default
 @strict_function signatures = _M06_X_SIGNATURES.seeds _m06_x_seeds
 @strict_function signatures = _M06_X_SIGNATURES.scales _seed_scales
 @strict_function signatures = _M06_X_SIGNATURES.polarized _m06_x_polarized

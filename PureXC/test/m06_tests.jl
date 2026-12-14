@@ -27,6 +27,25 @@
         ),
     )
 
+    # `hyb_mgga_x_m06_2x.md` section 9, Libxc 7.0.0, Float64: restricted rows (n, σ, τ, (zk, vrho, vsigma,
+    # vtau)) and polarized rows.
+    const X2_RESTRICTED = (
+        (1.0e-6, 1.0e-14, 1.0e-8, (-0.010213243699076962, -0.002848036908769921, -149496.20216687402, -0.4069833579329215)),
+        (0.01, 0.001, 0.05, (-0.2523737128684536, -0.08886272789383914, -0.32586925315436316, -0.01928845061074974)),
+        (1.0, 0.5, 3.0, (-0.3442402326654205, -0.3248192516628192, -0.00195428419435387, -0.02631240259305391)),
+        (100.0, 1.0e4, 1.0e4, (-1.652506979496377, -2.4166780563647903, -4.394037691713867e-6, 0.0012870429625244692)),
+    )
+    const X2_POLARIZED = (
+        (
+            ((0.3, 0.1), (0.02, 0.005, 0.01), (0.5, 0.2)),
+            (-0.2570742161361159, (-0.2658188914129828, -0.2851985922586423), (-0.007306922370679586, 0.0, -0.03281573595305375), (-0.03519340665733918, 0.005255717230392686)),
+        ),
+        (
+            ((1.0, 0.001), (0.5, 1.0e-4, 1.0e-6), (1.5, 0.001)),
+            (-0.3307134785296624, (-0.33983718973116445, -0.020535466315445363), (-0.0011879441034657143, 0.0, -13.55731254047206), (-0.039935933142598815, -0.04477179133005052)),
+        ),
+    )
+
     reldiff(got::Real, want::Real) = iszero(want) ? (iszero(got) ? 0.0 : Inf) : abs(got - want) / abs(want)
     reldiff(got::Tuple, want::Tuple) = maximum(map(reldiff, got, want))
     total(ρ::Real) = ρ
@@ -39,6 +58,13 @@
         a = parse.(BigFloat, ("0.3987756", "0.2548219", "0.3923994", "-2.103655", "-6.302147", "10.97615", "30.97273", "-23.18489", "-56.73480", "21.60364", "34.21814", "-9.049762")),
         d = parse.(BigFloat, ("0.6012244", "0.004748822", "-0.008635108", "-9.308062e-6", "4.482811e-5", "0")),
         αx = big"0.00186726", κ = big"0.804", μ = big"0.2195149727645171",
+    )
+
+    # Spec section 6, M06-2X column: no h term (d = 0, α_x = 0).
+    const X2_PARAMS = (
+        a = parse.(BigFloat, ("0.46", "-0.2206052", "-0.09431788", "2.164494", "-2.556466", "-14.22133", "15.55044", "35.98078", "-27.22754", "-39.24093", "15.22808", "15.22227")),
+        d = zeros(BigFloat, 6),
+        αx = big"0.0", κ = big"0.804", μ = big"0.2195149727645171",
     )
 
     # e_σ of (X1)–(X6) at a channel's (n, σ, τ), written from the spec independently of the package's
@@ -59,12 +85,13 @@
         return -3 * cbrt(6 / big(π)) / 4 * n^(big(4) / 3) * (Fx * fw + h)
     end
     # (X6) at a restricted (n, σ, τ) or over the seven polarized inputs, no rule active.
-    spec_e(v::AbstractVector) = length(v) == 3 ? 2 * spec_channel(v[1] / 2, v[2] / 4, v[3] / 2) :
-        spec_channel(v[1], v[3], v[6]) + spec_channel(v[2], v[5], v[7])
+    spec_e(v::AbstractVector; p = X_PARAMS) = length(v) == 3 ? 2 * spec_channel(v[1] / 2, v[2] / 4, v[3] / 2; p) :
+        spec_channel(v[1], v[3], v[6]; p) + spec_channel(v[2], v[5], v[7]; p)
 
-    function spec_outputs(x)
+    function spec_outputs(x; p = X_PARAMS)
         v = big.(collect(Iterators.flatten(x)))
-        return spec_e(v), ForwardDiff.gradient(spec_e, v), ForwardDiff.hessian(spec_e, v)
+        e = u -> spec_e(u; p)
+        return e(v), ForwardDiff.gradient(e, v), ForwardDiff.hessian(e, v)
     end
     const PAIRS3 = [(1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)]
     const PAIRS7 = [
@@ -75,8 +102,8 @@
         r.e, collect(Iterators.flatten(map(flat, (r.vrho, r.vsigma, r.vtau)))),
         collect(Iterators.flatten(map(flat, (r.v2rho2, r.v2rhosigma, r.v2rhotau, r.v2sigma2, r.v2sigmatau, r.v2tau2)))),
     )
-    function flat_spec(x)
-        e, g, H = setprecision(() -> spec_outputs(x), BigFloat, 512)
+    function flat_spec(x; p = X_PARAMS)
+        e, g, H = setprecision(() -> spec_outputs(x; p), BigFloat, 512)
         return e, g, [H[i, j] for (i, j) in (length(g) == 3 ? PAIRS3 : PAIRS7)]
     end
 
@@ -458,12 +485,131 @@ end
     @test PureXC._widened(g, Float64).κ == Float64(0.9f0)
 end
 
+# The Libxc 7.0.0 reference rows of `m062x_x` (`hyb_mgga_x_m06_2x.md` section 9), orders 0 to 2, (a)
+# 1e-6 relative; the spec measured (E1)–(E5) in BigFloat against them at ≤ 4.8e-11. vsigma_αβ is an
+# exact zero.
+@testitem "reference values of m062x_x" setup = [M06Reference] begin
+    using .M06Reference: X2_RESTRICTED, X2_POLARIZED, reldiff, total
+    f = m062x_x()
+    for (n, σ, τ, w) in X2_RESTRICTED, K in 0:2
+        r = xc_derivatives(f, Val(K), n, σ, τ)
+        @test reldiff(r.e / n, w[1]) <= 1.0e-6
+        K >= 1 && @test reldiff((r.vrho, r.vsigma, r.vtau), w[2:4]) <= 1.0e-6
+    end
+    for (x, w) in X2_POLARIZED, K in 0:2
+        r = xc_derivatives(f, Val(K), x...)
+        @test reldiff(r.e / total(x[1]), w[1]) <= 1.0e-6
+        K >= 1 && @test all(reldiff.((r.vrho, r.vsigma, r.vtau), w[2:4]) .<= 1.0e-6)
+        K >= 1 && @test r.vsigma[2] === 0.0
+    end
+end
+
+# The code in BigFloat against (E1)–(E5) written independently from the spec at 512 bits, orders 0 to
+# 2, at the section-9 rows and at points with w near ±1: bound (b) 64·2^-256 relative to the largest
+# entry of each order; in Float64 every entry within 1e-6 relative of the spec formula, (a).
+@testitem "m062x_x in BigFloat equals the spec formula" setup = [M06Reference] begin
+    using .M06Reference: X2_RESTRICTED, X2_POLARIZED, X2_PARAMS, flat_outputs, flat_spec, sigma_at, tau_at
+    σ1 = Float64(sigma_at(1, 0.3))
+    pts = Any[[(r[1], r[2], r[3]) for r in X2_RESTRICTED]; [p[1] for p in X2_POLARIZED]]
+    push!(pts, (1.0, σ1, Float64(tau_at(1, σ1, 1.0e-3))), (1.0, σ1, Float64(tau_at(1, σ1, 1.0e4))))
+    scaled(a, b) = Float64(maximum(abs.(big.(a isa Real ? [a] : a) .- b)) / maximum(abs, b))
+    for x in pts
+        want = flat_spec(x; p = X2_PARAMS)
+        bx = map(y -> y isa Tuple ? big.(y) : big(y), x)
+        r = setprecision(() -> xc_derivatives(m062x_x(BigFloat), Val(2), bx...), BigFloat, 256)
+        @test all(map((a, b) -> scaled(a, b isa Real ? [b] : b), flat_outputs(r), want) .<= 64 * ldexp(1.0, -256))
+        got = flat_outputs(xc_derivatives(m062x_x(), Val(2), x...))
+        for (a, b) in zip(got, want), (u, v) in zip(a isa Real ? (a,) : a, b isa Real ? (b,) : b)
+            @test iszero(v) ? iszero(u) : abs(big(u) - v) <= 1.0e-6 * abs(v)
+        end
+    end
+end
+
+# Spec section 5: the parameters are the decimals rounded once to the type (BigFloat: to 256 bits);
+# no h term, and the exact-exchange fraction 0.54 is data of the functional.
+@testitem "m062x_x constants" setup = [M06Reference] begin
+    using .M06Reference: X2_PARAMS
+    for T in (Float64, Float32)
+        f = m062x_x(T)
+        @test f.a === map(T, Float64.(X2_PARAMS.a))
+        @test isnothing(f.d)
+        @test (f.αx, f.κ, f.μ, f.exx) === map(T, (0.0, 0.804, 0.2195149727645171, 0.54))
+        @test f.tau_threshold === T(1.0e-20)
+        @test exx_fraction(f) === T(0.54)
+    end
+    b = m062x_x(BigFloat)
+    @test b.a == X2_PARAMS.a && isnothing(b.d) && (b.κ, b.μ, b.exx) == (X2_PARAMS.κ, X2_PARAMS.μ, big"0.54")
+    @test exx_fraction(m062x_x()) == 0.54
+    # a₀ + X = 1 holds in the decimals; Σ aᵢ = f(1) and f(−1) of the spec.
+    @test b.a[1] + b.exx == 1
+    @test isapprox(sum(b.a), big"1.04487492"; rtol = 1.0e-70) && isapprox(sum(i -> (-1)^(i - 1) * b.a[i], 1:12), big"1.67551732"; rtol = 1.0e-70)
+end
+
+@testitem "m062x_x per entry at orders 0 to 3" setup = [M06Reference, PerEntry] begin
+    using .M06Reference: sweep, skewed
+    for T in (Float64, Float32), K in 0:3
+        sweep(m062x_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
+        skewed(m062x_x, T, K, (x...) -> (@test PerEntry.entries_ok(x...)))
+    end
+end
+
+@testitem "m062x_x per entry at order 4" tags = [:sweep] setup = [M06Reference, PerEntry] begin
+    for T in (Float64, Float32)
+        M06Reference.sweep(m062x_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
+        M06Reference.skewed(m062x_x, T, 4, (x...) -> (@test PerEntry.entries_ok(x...)))
+    end
+end
+
+# ∂e/∂a₃ with a₃ a Taylor variable; oracle the same functional in BigFloat with the same
+# Taylor{BigFloat} parameter, (b), as for `m06l_x`.
+@testitem "m062x_x parameter gradient" setup = [PerEntry] begin
+    using PureTaylor
+    using .PerEntry: m06_x_ratio, exact_spec
+    function build(v)
+        d = m062x_x(PureTaylor.value(v) isa BigFloat ? BigFloat : Float64)
+        return PureXC.M06Exchange{typeof(v)}(Base.setindex(d.a, v, 4), d.d, d.αx, d.κ, d.μ, d.exx, d.thresholds, d.tau_threshold)
+    end
+    p = m062x_x().a[4]
+    f = build(variable(Val(1), Val(1), Val(1), p))
+    fb = build(variable(Val(1), Val(1), Val(1), big(p)))
+    for x in ((0.01, 1.0e-3, 0.05), (1.0, 0.5, 3.0), ((0.3, 0.1), (0.02, 0.005, 0.01), (0.5, 0.2)))
+        e = energy_density(f, x...)
+        eb = energy_density(fb, map(y -> y isa Tuple ? big.(y) : big(y), x)...)
+        @test e isa Taylor
+        d, db = PureTaylor.coefficient(e, (1,)), PureTaylor.coefficient(eb, (1,))
+        @test !iszero(db) && abs(d - db) <= 100 * eps() * abs(db)
+        @test abs(PureTaylor.value(e) - PureTaylor.value(eb)) <= 8 * m06_x_ratio(exact_spec(m062x_x()), x...) * eps() * abs(PureTaylor.value(eb))
+    end
+end
+
+@testitem "m062x_x result types" begin
+    x = ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.1f0, 0.05f0))
+    r = @inferred xc_derivatives(m062x_x(Float32), Val(3), x...)
+    @test r.e isa Float32 && all(v -> v isa Tuple{Vararg{Float32}}, values(r)[2:end])
+    @test (@inferred xc_derivatives(m062x_x(Float32), Val(1), 0.3f0, 0.02f0, 0.1f0)).vtau isa Float32
+    @test (@inferred xc_derivatives(m062x_x(), Val(2), 0.3f0, 0.02f0, 0.1f0)).v2tau2 isa Float64
+    @test (@inferred energy_density(m062x_x(Float32), 0.3f0, 0.02f0, 0.1f0)) isa Float32
+    @test (@inferred xc_derivatives(m062x_x(BigFloat), Val(2), 0.3, 0.02, 0.1)).v2tau2 isa BigFloat
+    @test family(m062x_x()) === :mgga && kind(m062x_x()) === :exchange
+end
+
+# A widened `m062x_x` is `m062x_x` in the wider type (not `m06l_x`), and keeps a changed parameter.
+@testitem "m062x_x widens to its default" begin
+    f = m062x_x(Float32)
+    w = PureXC._widened(f, Float64)
+    d = m062x_x()
+    @test (w.a, w.d, w.αx, w.κ, w.μ, w.exx) === (d.a, d.d, d.αx, d.κ, d.μ, d.exx)
+    @test w.thresholds == PureXC._thresholds_in(Float64, f.thresholds)
+    g = PureXC.M06Exchange{Float32}(f.a, f.d, f.αx, f.κ, f.μ, 0.3f0, f.thresholds, f.tau_threshold)
+    @test PureXC._widened(g, Float64).exx == Float64(0.3f0)
+end
+
 # The array layer for the M06 functionals: the meta-GGA inputs of `MGGAArrays` with points at the
 # density thresholds (a zero density, a density at n_thr, an empty β channel).
 @testmodule M06Arrays begin
     using PureXC
     using ..MGGAArrays: MGGAArrays
-    functionals(T) = (m06l_x(T), XC(((1, m06l_x(T)), (0.5, m06l_x(T)))))
+    functionals(T) = (m06l_x(T), XC(((1, m06l_x(T)), (0.5, m06l_x(T)))), m062x_x(T))
     function inputs(::Type{T}, n; polarized) where {T}
         x = MGGAArrays.inputs(T, n; polarized)
         n >= 5 || return x

@@ -292,6 +292,16 @@
       66024,
       64452,
       64452
+    ],
+    "m062x_x polarized": [
+      528192,
+      258593,
+      257715
+    ],
+    "m062x_x restricted": [
+      66024,
+      64452,
+      64452
     ]
   },
   "populations_columns": [
@@ -33066,6 +33076,1108 @@
       },
       "pass": true,
       "purexc_commit": "9ca216773687",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.0051636040000000005,
+        0.005158604000000001,
+        0.005158333
+      ],
+      "purexc_samples": [
+        20,
+        20,
+        20
+      ],
+      "modes": [
+        "back to back",
+        "back to back",
+        "back to back"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            1.9932178184074534,
+            1.9930173938530655,
+            1.9935219381920477
+          ],
+          "median": 1.9932178184074534,
+          "min": 1.9930173938530655,
+          "max": 1.9935219381920477,
+          "seconds": [
+            0.010292187500000001,
+            0.0102811875,
+            0.01028325
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            true,
+            true,
+            true
+          ],
+          "cached_seconds": [
+            0.010511375,
+            0.010246875,
+            0.010264812500000001
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            7.362695125342687,
+            7.374386752695109,
+            7.379378570557581
+          ],
+          "median": 7.374386752695109,
+          "min": 7.362695125342687,
+          "max": 7.379378570557581,
+          "seconds": [
+            0.038018042,
+            0.038041541000000005,
+            0.038065292
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            true,
+            true,
+            true
+          ],
+          "cached_seconds": [
+            0.037686208000000006,
+            0.0377995,
+            0.037816458000000004
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.009522583000000001,
+        0.009505334,
+        0.009519625
+      ],
+      "purexc_samples": [
+        11,
+        11,
+        11
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            2.619833715285023,
+            2.6245878366820143,
+            2.620647767112675
+          ],
+          "median": 2.620647767112675,
+          "min": 2.619833715285023,
+          "max": 2.6245878366820143,
+          "seconds": [
+            0.024886167,
+            0.024947584000000002,
+            0.024984458
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            3.9713927408141254,
+            3.97859948950768,
+            3.972626757881744
+          ],
+          "median": 3.972626757881744,
+          "min": 3.9713927408141254,
+          "max": 3.97859948950768,
+          "seconds": [
+            0.037625167,
+            0.037817917,
+            0.037942833
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.018679375,
+        0.0186625205,
+        0.0186787495
+      ],
+      "purexc_samples": [
+        6,
+        6,
+        6
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            4.763614066316459,
+            4.7679161825970935,
+            4.763773586663283
+          ],
+          "median": 4.763773586663283,
+          "min": 4.763614066316459,
+          "max": 4.7679161825970935,
+          "seconds": [
+            0.0889739795,
+            0.08898133350000001,
+            0.08939220850000001
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            36.17240496536956,
+            36.2050729964369,
+            36.17361627982644
+          ],
+          "median": 36.17361627982644,
+          "min": 36.17240496536956,
+          "max": 36.2050729964369,
+          "seconds": [
+            0.6714504170000001,
+            0.675677917,
+            0.6766380000000001
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.0024271040000000002,
+        0.0024076460000000003,
+        0.002410458
+      ],
+      "purexc_samples": [
+        42,
+        42,
+        42
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            4.220633520442469,
+            4.254743637561336,
+            4.249780124772969
+          ],
+          "median": 4.249780124772969,
+          "min": 4.220633520442469,
+          "max": 4.254743637561336,
+          "seconds": [
+            0.0101766665,
+            0.0102439165,
+            0.0102537505
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            15.60479443814521,
+            15.730908530573014,
+            15.712557115701664
+          ],
+          "median": 15.712557115701664,
+          "min": 15.60479443814521,
+          "max": 15.730908530573014,
+          "seconds": [
+            0.037682208,
+            0.037906458000000004,
+            0.037874459
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.009174,
+        0.009181583,
+        0.009178208
+      ],
+      "purexc_samples": [
+        11,
+        11,
+        11
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            2.7321619795073038,
+            2.7299055075796845,
+            2.7309093452665274
+          ],
+          "median": 2.7309093452665274,
+          "min": 2.7299055075796845,
+          "max": 2.7321619795073038,
+          "seconds": [
+            0.0254164375,
+            0.025017271,
+            0.025064854000000004
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            4.1296236102027475,
+            4.126212985277158,
+            4.127730271530129
+          ],
+          "median": 4.127730271530129,
+          "min": 4.126212985277158,
+          "max": 4.1296236102027475,
+          "seconds": [
+            0.038524791,
+            0.037848625000000004,
+            0.037885167000000004
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.019270125,
+        0.0190605005,
+        0.019067729000000002
+      ],
+      "purexc_samples": [
+        6,
+        6,
+        6
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            4.6690818819286335,
+            4.720431737875929,
+            4.718642241034577
+          ],
+          "median": 4.718642241034577,
+          "min": 4.6690818819286335,
+          "max": 4.720431737875929,
+          "seconds": [
+            0.09077704150000002,
+            0.089822125,
+            0.08997379150000001
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            35.055199849507986,
+            35.440731632414376,
+            35.427296192430674
+          ],
+          "median": 35.427296192430674,
+          "min": 35.055199849507986,
+          "max": 35.440731632414376,
+          "seconds": [
+            0.6841165410000001,
+            0.6747762500000001,
+            0.675518083
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.009245583,
+        0.009235542000000001,
+        0.0092425
+      ],
+      "purexc_samples": [
+        11,
+        11,
+        11
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            2.421282357207761,
+            2.4239148065159575,
+            2.422090018934271
+          ],
+          "median": 2.422090018934271,
+          "min": 2.421282357207761,
+          "max": 2.4239148065159575,
+          "seconds": [
+            0.022358667000000002,
+            0.022386167000000002,
+            0.022452792000000003
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            8.111652667008668,
+            8.120471760076452,
+            8.114358452799566
+          ],
+          "median": 8.114358452799566,
+          "min": 8.111652667008668,
+          "max": 8.120471760076452,
+          "seconds": [
+            0.074681521,
+            0.074996958,
+            0.075077083
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.016495709,
+        0.016511208,
+        0.016508417
+      ],
+      "purexc_samples": [
+        7,
+        7,
+        7
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            3.227137220958493,
+            3.2241079211163717,
+            3.2246530057969824
+          ],
+          "median": 3.2246530057969824,
+          "min": 3.2241079211163717,
+          "max": 3.227137220958493,
+          "seconds": [
+            0.05318597900000001,
+            0.053233916500000006,
+            0.0536211875
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            4.546234053959124,
+            4.5419665235880995,
+            4.542734412390964
+          ],
+          "median": 4.542734412390964,
+          "min": 4.5419665235880995,
+          "max": 4.546234053959124,
+          "seconds": [
+            0.0749608335,
+            0.07499335400000001,
+            0.075295
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.03923625,
+        0.039379167,
+        0.039345458
+      ],
+      "purexc_samples": [
+        3,
+        3,
+        3
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            4.596767453566536,
+            4.580084616822901,
+            4.584008578575957
+          ],
+          "median": 4.584008578575957,
+          "min": 4.580084616822901,
+          "max": 4.596767453566536,
+          "seconds": [
+            0.180268709,
+            0.180359917,
+            0.180370667
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            73.23770215043487,
+            72.97190392574835,
+            73.03442219429749
+          ],
+          "median": 73.03442219429749,
+          "min": 72.97190392574835,
+          "max": 73.23770215043487,
+          "seconds": [
+            2.873572791,
+            2.871904459,
+            2.8808891670000003
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.004199729,
+        0.0041961875,
+        0.00419075
+      ],
+      "purexc_samples": [
+        24,
+        24,
+        24
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            5.3365645735712945,
+            5.341068529468714,
+            5.347998568275369
+          ],
+          "median": 5.341068529468714,
+          "min": 5.3365645735712945,
+          "max": 5.347998568275369,
+          "seconds": [
+            0.022287917,
+            0.022448250000000003,
+            0.022412125
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            17.899746269342618,
+            17.91485330433876,
+            17.938097834516494
+          ],
+          "median": 17.91485330433876,
+          "min": 17.899746269342618,
+          "max": 17.938097834516494,
+          "seconds": [
+            0.074813,
+            0.07517531250000001,
+            0.0751740835
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.016920604500000002,
+        0.016919375,
+        0.016918125000000003
+      ],
+      "purexc_samples": [
+        6,
+        6,
+        6
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            3.1512578347895315,
+            3.1514868309260837,
+            3.151719679337988
+          ],
+          "median": 3.1514868309260837,
+          "min": 3.1512578347895315,
+          "max": 3.151719679337988,
+          "seconds": [
+            0.053828479,
+            0.05325745850000001,
+            0.053321187500000006
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            4.441144788887418,
+            4.4414675187469985,
+            4.441795677712512
+          ],
+          "median": 4.4414675187469985,
+          "min": 4.441144788887418,
+          "max": 4.441795677712512,
+          "seconds": [
+            0.07506802100000001,
+            0.0751468545,
+            0.0753654165
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
+      "clock": null
+    },
+    {
+      "functional": "m062x_x",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.035275084000000005,
+        0.035279500000000005,
+        0.03527725
+      ],
+      "purexc_samples": [
+        3,
+        3,
+        3
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            5.12674424814977,
+            5.126102524128743,
+            5.126429469417259
+          ],
+          "median": 5.126429469417259,
+          "min": 5.126102524128743,
+          "max": 5.12674424814977,
+          "seconds": [
+            0.18039554200000002,
+            0.180846334,
+            0.18103295900000002
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            81.51315342013076,
+            81.50295026856956,
+            81.50814856600218
+          ],
+          "median": 81.50814856600218,
+          "min": 81.50295026856956,
+          "max": 81.51315342013076,
+          "seconds": [
+            2.869308916,
+            2.8753833340000003,
+            2.8804363750000004
+          ],
+          "forms": [
+            "native",
+            "native",
+            "native"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "back_to_back": [
+            false,
+            false,
+            false
+          ],
+          "reused": true,
+          "source": "m062x_mac_S2.json fc6eb7051da0",
+          "cache_update": false
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c71e772e01fb",
       "clock": null
     }
   ]

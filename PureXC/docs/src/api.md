@@ -51,6 +51,7 @@ scan
 m06l_x
 m06l_c
 m06l
+m062x_x
 b3lyp
 b2plyp
 dsd_pbep86

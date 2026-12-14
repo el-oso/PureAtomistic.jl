@@ -24,7 +24,7 @@
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
 "src/mgga/m06_c.jl" = ["m06_tests.jl", "m06l_c_rules_tests.jl"]
 "src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "m06l_x_rules_tests.jl"]
-"src/mgga/m06_x.jl" = ["m06_tests.jl", "m06l_x_rules_tests.jl"]
+"src/mgga/m06_x.jl" = ["m06_tests.jl", "m06l_x_rules_tests.jl", "m062x_x_rules_tests.jl"]
 "src/mgga/mgga_rules.jl" = ["m06l_x_rules_tests.jl", "scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
 "src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl", "scan_switch_tests.jl"]
@@ -2918,15 +2918,15 @@ expect = "reference values of m06l_x"
 [[mutation]]
 name = "m06l-x-h-times-fw"
 file = "src/mgga/m06_x.jl"
-find = 'v = Fx * fw + _m06_h(f, x2, _m06_z(t, k.CF))'
-replace = 'v = Fx * (fw + _m06_h(f, x2, _m06_z(t, k.CF)))'
+find = '@inline _m06_x_tail(f::M06Exchange{T, V, <:NTuple{6}}, Fxfw, x2, z) where {T, V} = Fxfw + _m06_h(f, x2, z)'
+replace = '@inline _m06_x_tail(f::M06Exchange{T, V, <:NTuple{6}}, Fxfw, x2, z) where {T, V} = Fxfw * (1 + _m06_h(f, x2, z))'
 expect = "reference values of m06l_x"
 
 [[mutation]]
 name = "m06l-x-h-times-fx"
 file = "src/mgga/m06_x.jl"
-find = 'v = Fx * fw + _m06_h(f, x2, _m06_z(t, k.CF))'
-replace = 'v = fw * (Fx + _m06_h(f, x2, _m06_z(t, k.CF)))'
+find = '@inline _m06_x_tail(f::M06Exchange{T, V, <:NTuple{6}}, Fxfw, x2, z) where {T, V} = Fxfw + _m06_h(f, x2, z)'
+replace = '@inline _m06_x_tail(f::M06Exchange{T, V, <:NTuple{6}}, Fxfw, x2, z) where {T, V} = Fxfw + Fxfw * _m06_h(f, x2, z)'
 expect = "reference values of m06l_x"
 
 [[mutation]]
@@ -2998,6 +2998,107 @@ file = "src/mgga/m06_kernels.jl"
 find = 'return ig * (d[1] + (d[2] * Y + d[3] * Z) + ((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z))'
 replace = 'return ig * (d[1] + ig * ((d[2] * y + d[3] * z) + ig * ((d[4] * y) * y + (d[5] * y) * z + (d[6] * z) * z)))'
 expect = "m06l_x domain limits"
+
+# m062x_x (`specs/hyb/hyb_mgga_x_m06_2x.md`): the a_i of section 5, the exact-exchange fraction that
+# no output may include, and the variant a widened functional rebuilds.
+
+[[mutation]]
+name = "m062x-x-a0"
+file = "src/mgga/m06_x.jl"
+find = '(0.46, '
+replace = '(0.47, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a1"
+file = "src/mgga/m06_x.jl"
+find = '-0.2206052, '
+replace = '-0.2206053, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a2"
+file = "src/mgga/m06_x.jl"
+find = '-0.09431788, '
+replace = '-0.09431789, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a3"
+file = "src/mgga/m06_x.jl"
+find = '2.164494, '
+replace = '2.164495, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a4"
+file = "src/mgga/m06_x.jl"
+find = '-2.556466, '
+replace = '-2.556467, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a5"
+file = "src/mgga/m06_x.jl"
+find = '-14.22133, '
+replace = '-14.22134, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a6"
+file = "src/mgga/m06_x.jl"
+find = '15.55044, '
+replace = '15.55045, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a7"
+file = "src/mgga/m06_x.jl"
+find = '35.98078, '
+replace = '35.98079, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a8"
+file = "src/mgga/m06_x.jl"
+find = '-27.22754, '
+replace = '-27.22755, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a9"
+file = "src/mgga/m06_x.jl"
+find = '-39.24093, '
+replace = '-39.24094, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a10"
+file = "src/mgga/m06_x.jl"
+find = '15.22808, '
+replace = '15.22809, '
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-a11"
+file = "src/mgga/m06_x.jl"
+find = '15.22227),'
+replace = '15.22228),'
+expect = "reference values of m062x_x|m062x_x constants"
+
+[[mutation]]
+name = "m062x-x-exx-in-output"
+file = "src/mgga/m06_x.jl"
+find = '@inline _m06_x_tail(::M06Exchange{T, V, Nothing}, Fxfw, x2, z) where {T, V} = Fxfw'
+replace = '@inline _m06_x_tail(f::M06Exchange{T, V, Nothing}, Fxfw, x2, z) where {T, V} = Fxfw * (1 - f.exx)'
+expect = "reference values of m062x_x|m062x_x exact-exchange fraction"
+
+[[mutation]]
+name = "m062x-x-default-variant"
+file = "src/mgga/m06_x.jl"
+find = '_m06_x_default(::M06Exchange{<:Any, <:Any, Nothing}) = m062x_x'
+replace = '_m06_x_default(::M06Exchange{<:Any, <:Any, Nothing}) = m06l_x'
+expect = "m062x_x widens to its default"
 
 # m06l_c (`specs/mgga/mgga_c_m06_l.md`): the parameters of section 6, the variables of (C2), the
 # factors D_σ and F_σ, the screening of rule 5, rule 6 and the uniform-gas parts of (C8) and (A3).
