@@ -2377,6 +2377,222 @@
         },
         "status": "available"
       },
+      "m06l polarized k=0 Float32": {
+        "calibration_s": 0.0008126045,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.253348985,
+          0.26631113,
+          0.25477378
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=0 Float64": {
+        "calibration_s": 0.000813248,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.255023905,
+          0.25475773,
+          0.259356238
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=1 Float32": {
+        "calibration_s": 0.00081223075,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.44054907200000004,
+          0.45928488700000003,
+          0.45504390400000005
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=1 Float64": {
+        "calibration_s": 0.00081190025,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.45582260700000005,
+          0.45466815400000005,
+          0.443155513
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=2 Float32": {
+        "calibration_s": 0.0008117665000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.588439088,
+          1.614608067,
+          1.603673574
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=2 Float64": {
+        "calibration_s": 0.0008123765,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          1.5840902650000002,
+          1.615062086,
+          1.619340795
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=0 Float32": {
+        "calibration_s": 0.000813744,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.125021282,
+          0.131381306,
+          0.12628772900000002
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=0 Float64": {
+        "calibration_s": 0.000812377,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.12564350600000002,
+          0.124592642,
+          0.126058361
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=1 Float32": {
+        "calibration_s": 0.0008120565000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.212146417,
+          0.215377798,
+          0.212412808
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=1 Float64": {
+        "calibration_s": 0.0008112620000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.210531203,
+          0.21365197300000002,
+          0.217617626
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=2 Float32": {
+        "calibration_s": 0.00081140225,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.622415903,
+          0.6282506880000001,
+          0.6311205670000001
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=2 Float64": {
+        "calibration_s": 0.000812702,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.632661755,
+          0.6162057040000001,
+          0.629275417
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
       "mpw2plyp polarized k=0 Float32": {
         "calibration_s": 0.002014288,
         "forms": [
@@ -7344,6 +7560,222 @@
         "source": {
           "purexc_commit": "e78653a63a05",
           "record": "libxc_speed_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=0 Float32": {
+        "calibration_s": 0.0008137835,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.644353162,
+          0.6567718840000001,
+          0.6722370910000001
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=0 Float64": {
+        "calibration_s": 0.0008114200000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.6551270490000001,
+          0.6440556900000001,
+          0.6736853140000001
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=1 Float32": {
+        "calibration_s": 0.0008125215,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.6711694300000001,
+          0.6620293180000001,
+          0.6733010610000001
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=1 Float64": {
+        "calibration_s": 0.0008120755000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.6835576250000001,
+          0.662864687,
+          0.658511154
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=2 Float32": {
+        "calibration_s": 0.0008129825,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          24.824131461,
+          24.640581096000002,
+          24.774868206
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l polarized k=2 Float64": {
+        "calibration_s": 0.00081300025,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          24.541649697,
+          24.896977707,
+          24.778486507
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=0 Float32": {
+        "calibration_s": 0.0008125675000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.23563051000000002,
+          0.241108755,
+          0.24091941500000003
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=0 Float64": {
+        "calibration_s": 0.0008117600000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.24416322000000001,
+          0.24166901400000002,
+          0.23778896100000002
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=1 Float32": {
+        "calibration_s": 0.0008106935000000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.24581628000000003,
+          0.259422363,
+          0.24443771600000003
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=1 Float64": {
+        "calibration_s": 0.0008114905,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          0.251212413,
+          0.2478264,
+          0.246257043
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=2 Float32": {
+        "calibration_s": 0.0008101052500000001,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          4.100406373,
+          4.186780629,
+          4.154035179
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
+        },
+        "status": "available"
+      },
+      "m06l restricted k=2 Float64": {
+        "calibration_s": 0.00081022325,
+        "forms": [
+          "components",
+          "components",
+          "components"
+        ],
+        "seconds": [
+          4.097477963,
+          4.151030611,
+          4.1293532090000005
+        ],
+        "source": {
+          "purexc_commit": "9ca216773687",
+          "record": "m06l_t4_linux.json"
         },
         "status": "available"
       },
