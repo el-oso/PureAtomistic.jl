@@ -1835,96 +1835,96 @@ branches = 1
 calls = 0
 fdiv = 340
 sqrt = 56
-stack_loads = 1467
-stack_stores = 370
+stack_loads = 1534
+stack_stores = 367
 
 [aarch64-128-apple-m1."tpss polarized 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 340
 sqrt = 56
-stack_loads = 1506
-stack_stores = 392
+stack_loads = 1513
+stack_stores = 390
 
 [aarch64-128-apple-m1."tpss polarized 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 1076
 sqrt = 64
-stack_loads = 3812
-stack_stores = 1966
+stack_loads = 3758
+stack_stores = 1945
 
 [aarch64-128-apple-m1."tpss polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 1076
 sqrt = 64
-stack_loads = 4863
-stack_stores = 1866
+stack_loads = 5047
+stack_stores = 1844
 
 [aarch64-128-apple-m1."tpss polarized 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 950
 sqrt = 32
-stack_loads = 7523
-stack_stores = 3355
+stack_loads = 7535
+stack_stores = 3351
 
 [aarch64-128-apple-m1."tpss polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 950
 sqrt = 32
-stack_loads = 7887
-stack_stores = 3223
+stack_loads = 7521
+stack_stores = 3216
 
 [aarch64-128-apple-m1."tpss restricted 0 Float32"]
 branches = 1
 calls = 0
 fdiv = 172
 sqrt = 28
-stack_loads = 528
-stack_stores = 174
+stack_loads = 314
+stack_stores = 173
 
 [aarch64-128-apple-m1."tpss restricted 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 172
 sqrt = 28
-stack_loads = 455
-stack_stores = 196
+stack_loads = 456
+stack_stores = 192
 
 [aarch64-128-apple-m1."tpss restricted 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 520
 sqrt = 32
-stack_loads = 1479
-stack_stores = 512
+stack_loads = 1460
+stack_stores = 504
 
 [aarch64-128-apple-m1."tpss restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 520
 sqrt = 32
-stack_loads = 1455
-stack_stores = 502
+stack_loads = 1459
+stack_stores = 504
 
 [aarch64-128-apple-m1."tpss restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 852
 sqrt = 32
-stack_loads = 2895
-stack_stores = 1750
+stack_loads = 2860
+stack_stores = 1728
 
 [aarch64-128-apple-m1."tpss restricted 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 852
 sqrt = 32
-stack_loads = 2968
-stack_stores = 1764
+stack_loads = 2992
+stack_stores = 1731
 
 [aarch64-128-apple-m1."tpss_c polarized 0 Float32"]
 branches = 1
@@ -2027,63 +2027,63 @@ branches = 1
 calls = 0
 fdiv = 80
 sqrt = 24
-stack_loads = 206
-stack_stores = 133
+stack_loads = 349
+stack_stores = 128
 
 [aarch64-128-apple-m1."tpss_x polarized 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 24
-stack_loads = 192
-stack_stores = 108
+stack_loads = 190
+stack_stores = 107
 
 [aarch64-128-apple-m1."tpss_x polarized 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 328
 sqrt = 32
-stack_loads = 856
-stack_stores = 447
+stack_loads = 846
+stack_stores = 436
 
 [aarch64-128-apple-m1."tpss_x polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 328
 sqrt = 32
-stack_loads = 893
-stack_stores = 534
+stack_loads = 1040
+stack_stores = 538
 
 [aarch64-128-apple-m1."tpss_x polarized 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 160
 sqrt = 8
-stack_loads = 1271
-stack_stores = 440
+stack_loads = 1259
+stack_stores = 430
 
 [aarch64-128-apple-m1."tpss_x polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 160
 sqrt = 8
-stack_loads = 772
-stack_stores = 394
+stack_loads = 743
+stack_stores = 357
 
 [aarch64-128-apple-m1."tpss_x restricted 0 Float32"]
 branches = 1
 calls = 0
 fdiv = 40
 sqrt = 12
-stack_loads = 48
-stack_stores = 30
+stack_loads = 55
+stack_stores = 32
 
 [aarch64-128-apple-m1."tpss_x restricted 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 40
 sqrt = 12
-stack_loads = 44
+stack_loads = 42
 stack_stores = 27
 
 [aarch64-128-apple-m1."tpss_x restricted 1 Float32"]
@@ -2091,32 +2091,32 @@ branches = 1
 calls = 0
 fdiv = 164
 sqrt = 16
-stack_loads = 225
-stack_stores = 132
+stack_loads = 237
+stack_stores = 138
 
 [aarch64-128-apple-m1."tpss_x restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 164
 sqrt = 16
-stack_loads = 229
-stack_stores = 134
+stack_loads = 219
+stack_stores = 132
 
 [aarch64-128-apple-m1."tpss_x restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 4
-stack_loads = 158
-stack_stores = 114
+stack_loads = 139
+stack_stores = 99
 
 [aarch64-128-apple-m1."tpss_x restricted 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 4
-stack_loads = 157
-stack_stores = 109
+stack_loads = 143
+stack_stores = 96
 
 [x86_64-512-znver5."b2plyp polarized 0 Float32"]
 branches = 1
@@ -3947,96 +3947,96 @@ branches = 1
 calls = 0
 fdiv = 170
 sqrt = 28
-stack_loads = 414
-stack_stores = 174
+stack_loads = 377
+stack_stores = 143
 
 [x86_64-512-znver5."tpss polarized 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 170
 sqrt = 28
-stack_loads = 481
-stack_stores = 184
+stack_loads = 446
+stack_stores = 154
 
 [x86_64-512-znver5."tpss polarized 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 269
 sqrt = 16
-stack_loads = 531
-stack_stores = 282
+stack_loads = 530
+stack_stores = 283
 
 [x86_64-512-znver5."tpss polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 269
 sqrt = 16
-stack_loads = 505
-stack_stores = 240
+stack_loads = 496
+stack_stores = 235
 
 [x86_64-512-znver5."tpss polarized 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 475
 sqrt = 16
-stack_loads = 1564
-stack_stores = 988
+stack_loads = 1529
+stack_stores = 981
 
 [x86_64-512-znver5."tpss polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 475
 sqrt = 16
-stack_loads = 1715
-stack_stores = 1122
+stack_loads = 1675
+stack_stores = 1103
 
 [x86_64-512-znver5."tpss restricted 0 Float32"]
 branches = 1
 calls = 0
 fdiv = 172
 sqrt = 28
-stack_loads = 399
-stack_stores = 157
+stack_loads = 363
+stack_stores = 112
 
 [x86_64-512-znver5."tpss restricted 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 172
 sqrt = 28
-stack_loads = 507
-stack_stores = 161
+stack_loads = 465
+stack_stores = 119
 
 [x86_64-512-znver5."tpss restricted 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 260
 sqrt = 16
-stack_loads = 598
-stack_stores = 207
+stack_loads = 599
+stack_stores = 208
 
 [x86_64-512-znver5."tpss restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 260
 sqrt = 16
-stack_loads = 549
-stack_stores = 191
+stack_loads = 542
+stack_stores = 186
 
 [x86_64-512-znver5."tpss restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 213
 sqrt = 8
-stack_loads = 581
-stack_stores = 275
+stack_loads = 551
+stack_stores = 252
 
 [x86_64-512-znver5."tpss restricted 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 213
 sqrt = 8
-stack_loads = 639
-stack_stores = 311
+stack_loads = 621
+stack_stores = 299
 
 [x86_64-512-znver5."tpss_c polarized 0 Float32"]
 branches = 1
@@ -4139,16 +4139,16 @@ branches = 1
 calls = 0
 fdiv = 80
 sqrt = 24
-stack_loads = 277
-stack_stores = 148
+stack_loads = 220
+stack_stores = 93
 
 [x86_64-512-znver5."tpss_x polarized 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 24
-stack_loads = 265
-stack_stores = 152
+stack_loads = 202
+stack_stores = 93
 
 [x86_64-512-znver5."tpss_x polarized 1 Float32"]
 branches = 1
@@ -4156,76 +4156,76 @@ calls = 0
 fdiv = 164
 sqrt = 16
 stack_loads = 306
-stack_stores = 187
+stack_stores = 190
 
 [x86_64-512-znver5."tpss_x polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 164
 sqrt = 16
-stack_loads = 361
-stack_stores = 192
+stack_loads = 332
+stack_stores = 168
 
 [x86_64-512-znver5."tpss_x polarized 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 160
 sqrt = 8
-stack_loads = 478
-stack_stores = 283
+stack_loads = 443
+stack_stores = 260
 
 [x86_64-512-znver5."tpss_x polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 160
 sqrt = 8
-stack_loads = 511
-stack_stores = 295
+stack_loads = 487
+stack_stores = 281
 
 [x86_64-512-znver5."tpss_x restricted 0 Float32"]
 branches = 1
 calls = 0
 fdiv = 40
 sqrt = 12
-stack_loads = 89
-stack_stores = 42
+stack_loads = 82
+stack_stores = 35
 
 [x86_64-512-znver5."tpss_x restricted 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 40
 sqrt = 12
-stack_loads = 85
-stack_stores = 38
+stack_loads = 81
+stack_stores = 36
 
 [x86_64-512-znver5."tpss_x restricted 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 82
 sqrt = 8
-stack_loads = 136
-stack_stores = 70
+stack_loads = 133
+stack_stores = 68
 
 [x86_64-512-znver5."tpss_x restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 82
 sqrt = 8
-stack_loads = 143
-stack_stores = 79
+stack_loads = 137
+stack_stores = 78
 
 [x86_64-512-znver5."tpss_x restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 4
-stack_loads = 190
-stack_stores = 104
+stack_loads = 170
+stack_stores = 83
 
 [x86_64-512-znver5."tpss_x restricted 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 80
 sqrt = 4
-stack_loads = 191
-stack_stores = 109
+stack_loads = 167
+stack_stores = 95
