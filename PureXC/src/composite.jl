@@ -175,17 +175,17 @@ a meta-GGA, evaluated at (ρ, σ, τ).
 scan(::Type{T} = Float64) where {T} = XC(((1, scan_x(T)), (1, scan_c(T))))
 
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
-@inline _any_gga(::Tuple{}) = false
+@inline _any_gga(::Tuple{}) = _EMPTY_ANY
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
-@inline _any_mgga(::Tuple{}) = false
+@inline _any_mgga(::Tuple{}) = _EMPTY_ANY
 @inline _any_mgga(terms::Tuple) = (family(terms[1][2]) === :mgga) | _any_mgga(Base.tail(terms))
-@inline _all_mgga(::Tuple{}) = true
+@inline _all_mgga(::Tuple{}) = _EMPTY_ALL
 @inline _all_mgga(terms::Tuple) = (family(terms[1][2]) === :mgga) & _all_mgga(Base.tail(terms))
 
 # Whether an XC with the terms `terms` takes N inputs: ρ alone, or (ρ, σ) when a term is a GGA, or
 # (ρ, σ, τ) when its terms are meta-GGAs.
 @inline _arity_ok(terms::Tuple, ::Val{N}) where {N} = _any_mgga(terms) ? N == 3 : (N == 1) | ((N == 2) & _any_gga(terms))
-kind(::XC) = :exchange_correlation
+kind(::XC) = _XC_KIND
 _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
 @inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
 
@@ -235,7 +235,7 @@ end
 # (c = √σαα·√σββ), where pbe_c's input condition is taken in (n_α, n_β, σ_tot) wherever its
 # Float32 σ_tot = σαα + 2σαβ + σββ is exact; at 2010 polarized entries the condition in σαα, σαβ
 # and σββ as given is at least 1/eps(Float32), where σ_tot nearly cancels.
-_float32_max_order(::Type{<:XC}) = 0
+_float32_max_order(::Type{<:XC}) = _XC_FLOAT32_ORDER
 
 # An XC stores its outputs round robin (`_store_all_dense!`) when a term needs it there
 # (`_round_robin_in_xc`): TPSS exchange, whose polarized zeros keep an XC's Float64 point loop at
@@ -243,15 +243,15 @@ _float32_max_order(::Type{<:XC}) = 0
 # dsd_pbep86 and mpw2plyp vectorize field by field, and round robin doubles the fdiv and sqrt of
 # their polarized order-2 loops (`test/codeshape_tests.jl`).
 _round_robin_stores(xc::XC) = any(t -> _round_robin_in_xc(t[2]), xc.terms)
-_round_robin_in_xc(f) = false
-_round_robin_in_xc(::TPSSExchange) = true
+_round_robin_in_xc(f) = _ROUND_ROBIN_NO
+_round_robin_in_xc(::TPSSExchange) = _ROUND_ROBIN_YES
 _round_robin_in_xc(xc::XC) = _round_robin_stores(xc)
 
 # An XC of scan_x and scan_c (`scan`) is evaluated in Float64 at every order of a Float32 call.
 # Measured for scan(Float32) by `test/scans/xc_float32_order.jl` (`run scan`) with the per-entry
 # bounds: already at order 0 entries are out of their bound over the accepted domain (the worst at
 # σ = 1.5e24, τ = 1.9e38, where the bounds reach 1e75 eps), and the measured limit is -1.
-_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, SCANExchange}, Tuple{Real, SCANCorrelation}}}}) = -1
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, SCANExchange}, Tuple{Real, SCANCorrelation}}}}) = _XC_FLOAT32_NONE
 
 # An XC of lda_x, b88_x, lda_c_vwn_rpa and lyp_c, in this order (`b3lyp`), is evaluated in Float32
 # to order 1. Measured for b3lyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl`
@@ -261,7 +261,7 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, SCANExchange}, Tuple{R
 # (1e-14, 4.038968e-28) is Inf in pure Float32: b88_x's term is 4.10e38, beyond floatmax(Float32),
 # while the weighted sum is 2.95e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26,
 # −3.0233635e-27, 3.5361475e-28)) likewise (exact 3.14e38).
-_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Real, B88Exchange}, Tuple{Real, VWNRPACorrelation}, Tuple{Real, LYPCorrelation}}}}) = 1
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Real, B88Exchange}, Tuple{Real, VWNRPACorrelation}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE
 # An XC of b88_x and lyp_c, in this order (`b2plyp`), is evaluated in Float32 to order 1. Measured
 # for b2plyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl` (`run b2plyp`)
 # with the per-entry bounds: at orders 0 and 1 every entry is within its bound (at most 0.40 of it)
@@ -270,14 +270,14 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, LDAExchange}, Tuple{Re
 # Inf in pure Float32: b88_x's term is 5.90e38, beyond floatmax(Float32), while the weighted sum is
 # 2.77e38; polarized, v2sigma2[6] at ((1e-14, 2e-15), (2.5849394e-26, −3.0233635e-27,
 # 3.5361475e-28)) likewise (exact 2.05e38).
-_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, B88Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE
 # An XC of mpw91_x and lyp_c, in this order (`mpw2plyp`), is evaluated in Float32 to order 1, the
 # largest order either term evaluates in Float32. Measured for mpw2plyp(Float32) at its default
 # fractions by `test/scans/xc_float32_order.jl` (`run mpw2plyp`) with the per-entry bounds: at orders
 # 0 and 1 every entry is within its bound (at most 0.71 of it) and every bound is below 1 relative
 # (at most 5.3e5 eps(Float32)), over 14203 and 14179 restricted and 477522 and 477106 polarized
 # points.
-_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = 1
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{Real, LYPCorrelation}}}}) = _XC_FLOAT32_ORDER_ONE
 # An XC of pbe_x and p86_c, in this order (`dsd_pbep86`), is evaluated in Float32 to order 1, the
 # largest order p86_c evaluates in Float32. Measured for dsd_pbep86(Float32) at its default
 # fractions by `test/scans/xc_float32_order.jl` (`run dsd_pbep86`) with the per-entry bounds: at
@@ -285,7 +285,7 @@ _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, MPW91Exchange}, Tuple{
 # relative (at most 6.2e5 eps(Float32)), over 14384 restricted and 482324 polarized points. At order
 # 2 the entry v2sigma2 at (1e-12, 0) is Inf in pure Float32, where pbe_x's term is Inf32; polarized,
 # v2sigma2[6] at ((1e-15, 2e-15), (1e-36, 2.5198423e-36, 6.3496045e-36)) is Inf as well.
-_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = 1
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, PBEExchange}, Tuple{Real, P86Correlation}}}}) = _XC_FLOAT32_ORDER_ONE
 
 # The inputs of an XC are checked term by term, after the number of inputs (`_arity_ok`); an XC term
 # is checked through its terms, at the inputs of the outer XC.
@@ -307,7 +307,7 @@ end
 _check_term(f, k::Val, x::Vararg{Any, N}) where {N} = _check_inputs(f, k, x...)
 _check_term(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _check_terms(xc.terms, k, x...)
 @inline _inputs_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _arity_ok(xc.terms, Val(N)) & _terms_ok(xc.terms, k, x...)
-@inline _terms_ok(::Tuple{}, k, x::Vararg{Any, N}) where {N} = true
+@inline _terms_ok(::Tuple{}, k, x::Vararg{Any, N}) where {N} = _EMPTY_ALL
 @inline _terms_ok(terms::Tuple, k, x::Vararg{Any, N}) where {N} = _term_ok(terms[1][2], k, x...) & _terms_ok(Base.tail(terms), k, x...)
 @inline _term_ok(f, k::Val, x::Vararg{Any, N}) where {N} = _inputs_ok(f, k, x...)
 @inline _term_ok(xc::XC, k::Val, x::Vararg{Any, N}) where {N} = _terms_ok(xc.terms, k, x...)
@@ -528,3 +528,14 @@ zk(e::Real, ρ::Tuple) = zk(e, sum(ρ))
 # slower with two (see `_interleave_count`).
 const _PBE64 = XC{Float64, Tuple{Tuple{Float64, PBEExchange{Float64, Float64}}, Tuple{Float64, PBECorrelation{Float64}}}, Float64}
 _interleave_count(f::_PBE64, ::Val{1}, ρ::Matrix{Float64}) = _VECTOR_BITS <= 128 ? Val(2) : _wide_interleave(f, Val(1), Val(2))
+
+# A trait method whose body is a literal compiles to no code and so never records a coverage count;
+# the trait methods above read these constants instead.
+const _EMPTY_ANY = false
+const _EMPTY_ALL = true
+const _XC_KIND = :exchange_correlation
+const _XC_FLOAT32_ORDER = 0
+const _XC_FLOAT32_ORDER_ONE = 1
+const _ROUND_ROBIN_NO = false
+const _ROUND_ROBIN_YES = true
+const _XC_FLOAT32_NONE = -1

@@ -731,3 +731,9 @@ end
         @test entries_ok(build(T), Val(3), x...)
     end
 end
+
+@testitem "lda_x at a plain density and the Float16 key bits" begin
+    @test energy_density(lda_x(), 0.3) ≈ xc_derivatives(lda_x(), Val(0), 0.3).e rtol = 1.0e-14
+    @test PureXC._energy_density(lda_x(), 0.3) ≈ energy_density(lda_x(), 0.3) rtol = 1.0e-14
+    @test PureXC._ubits(Float16(1)) === 0x3c00
+end

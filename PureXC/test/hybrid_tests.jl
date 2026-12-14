@@ -385,3 +385,32 @@ end
     x = PureXC.XC{typeof(κ), typeof(terms), Float64}(terms, 0.0)
     @test energy_density(x, 0.3, 0.02) == energy_density(fκ, 0.3, 0.02) * 2.0
 end
+
+# An XC term inside an XC with a `Taylor` weight: the inner XC has no `Taylor` number, so its energy
+# density is its `xc_derivatives` value, scaled by the weight; its terms are checked and tested
+# like those of the outer XC.
+@testitem "an XC term in an XC with a Taylor weight" begin
+    using PureTaylor
+    w = variable(Val(1), Val(1), Val(1), 0.5)
+    inner = b3lyp()
+    f = XC(((1, inner), (w, pbe_x())))
+    for x in ((0.3, 0.02), ((0.3, 0.1), (0.02, 0.005, 0.01)))
+        e = energy_density(f, x...)
+        @test e isa Taylor
+        @test value(e) ≈ energy_density(inner, x...) + 0.5 * energy_density(pbe_x(), x...) rtol = 1.0e-14
+    end
+    @test_throws "xc: ρ = -1.0 is negative" energy_density(f, -1.0, 0.02)
+    # The inner constructor keeps a plain weight next to a `Taylor` term; the series of the term
+    # is then scaled by the weight and the plain value of the XC term by its weight.
+    κ = variable(Val(1), Val(1), Val(1), pbe_x().κ)
+    fκ = PureXC.PBEExchange{typeof(κ)}(κ, pbe_x().μ, pbe_x().thresholds)
+    terms = ((2.0, fκ), (0.5, inner))
+    g = PureXC.XC{typeof(κ), typeof(terms), Float64}(terms, 0.0)
+    @test energy_density(g, 0.3, 0.02) ≈ 2 * energy_density(fκ, 0.3, 0.02) + 0.5 * energy_density(inner, 0.3, 0.02) rtol = 1.0e-14
+    nested = XC(((1, inner), (0.5, pbe_x())))
+    for x in ((0.3, 0.02), ((0.3, 0.1), (0.02, 0.005, 0.01)))
+        @test PureXC._inputs_ok(nested, Val(1), x...)
+        @test xc_derivatives(nested, Val(0), x...).e ≈ energy_density(inner, x...) + 0.5 * energy_density(pbe_x(), x...) rtol = 1.0e-14
+    end
+    @test !PureXC._inputs_ok(nested, Val(1), 0.3, -1.0)
+end
