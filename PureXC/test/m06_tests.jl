@@ -766,58 +766,89 @@ end
     end
 end
 
-# m06l() is m06l_x + m06l_c with weights 1: each output entry is the sum of the two terms, each
-# evaluated in the evaluation type S of the XC at that order (Float64 for Float32 above
-# `_float32_max_order`), rounded once to T. Bound (b), per entry: |out − (x + c)| ≤ eps(T)·(|x| + |c|),
-# with x + c formed exactly, which covers the rounding of the sum in S and the rounding to T (each
-# within eps/2 of |x| + |c|); measured against |x| + |c|, not the result, which exchange and
-# correlation of opposite signs can make far smaller. Where both terms are 0 the entry must be 0; where
-# x + c is beyond floatmax(T) the entry is the infinity of its sign. floatmin(T) is subtracted from
-# each difference: an entry far below it rounds to 0 or a subnormal.
-@testitem "m06l equals the sum of its terms" setup = [M06Reference] begin
+# A composite of exchange and correlation with weights 1 (`m06l()`, `m062x()`): each output entry is
+# the sum of the two terms, each evaluated in the evaluation type S of the XC at that order (Float64
+# for Float32 above `_float32_max_order`), rounded once to T. Bound (b), per entry: |out − (x + c)| ≤
+# eps(T)·(|x| + |c|), with x + c formed exactly, which covers the rounding of the sum in S and the
+# rounding to T (each within eps/2 of |x| + |c|); measured against |x| + |c|, not the result, which
+# exchange and correlation of opposite signs can make far smaller. Where both terms are 0 the entry
+# must be 0; where x + c is beyond floatmax(T) the entry is the infinity of its sign. floatmin(T) is
+# subtracted from each difference: an entry far below it rounds to 0 or a subnormal.
+@testmodule M06Composite begin
+    using PureXC
+    inT(x, T) = map(a -> a isa Tuple ? T.(a) : T(a), x)
+    flat(v) = v isa Tuple ? v : (v,)
+
+    function sum_ok(composite, xterm, cterm, points)
+        ok = true
+        for T in (Float64, Float32), K in 0:3, x in points
+            f = composite(T)
+            S = PureXC._evaluation_type(f, T, Val(K))
+            xt = inT(x, T)
+            xs = inT(xt, S)
+            PureXC._inputs_ok(f, Val(K), xt...) || continue
+            out = xc_derivatives(f, Val(K), xt...)
+            rx = xc_derivatives(PureXC._functional_in(xterm(T), T, S), Val(K), xs...)
+            rc = xc_derivatives(PureXC._functional_in(cterm(T), T, S), Val(K), xs...)
+            keys(out) == keys(rx) == keys(rc) || return false
+            for n in keys(out), (g, a, b) in zip(flat(out[n]), flat(rx[n]), flat(rc[n]))
+                want, scale = big(a) + big(b), abs(big(a)) + abs(big(b))
+                over = abs(want) > floatmax(T)
+                good = over ? isinf(g) && sign(g) == sign(want) : max(abs(big(g) - want) - floatmin(T), 0) <= eps(T) * scale
+                good || println(composite, "{", T, "} K = ", K, " ", n, " at ", xt, ": ", g, " against ", Float64(want))
+                ok &= good
+            end
+        end
+        return ok
+    end
+
+    # A Float32 call is the Float32 rounding of the Float64 evaluation at every order.
+    function float32_in_float64(composite)
+        f32 = composite(Float32)
+        f64 = PureXC._functional_in(f32, Float32, Float64)
+        PureXC._float32_max_order(typeof(f32)) == -1 || return false
+        ok = true
+        for x in (
+                    (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0), (1.0f0, 0.5f0, 0.0f0),
+                    ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
+                    ((0.3f0, 1.0f0), (0.02f0, 0.0f0, 0.0f0), (0.5f0, 1.0f-10)),
+                ), K in 0:2
+            PureXC._inputs_ok(f32, Val(K), x...) || continue
+            got = xc_derivatives(f32, Val(K), x...)
+            want = xc_derivatives(f64, Val(K), map(a -> a isa Tuple ? Float64.(a) : Float64(a), x)...)
+            for n in keys(got), (g, w) in zip(flat(got[n]), flat(want[n]))
+                ok &= isequal(g, Float32(w))
+            end
+        end
+        return ok
+    end
+end
+
+@testitem "m06l equals the sum of its terms" setup = [M06Reference, M06Composite] begin
     @test family(m06l()) === :mgga
     @test m06l() === XC(((1, m06l_x()), (1, m06l_c())))
     @test m06l(Float32) isa PureXC.XC{Float32}
     @test iszero(exx_fraction(m06l()))
-    flat(v) = v isa Tuple ? v : (v,)
-    for T in (Float64, Float32), K in 0:3, x in M06Reference.points()
-        f = m06l(T)
-        S = PureXC._evaluation_type(f, T, Val(K))
-        xt = M06Reference.inT(x, T)
-        xs = M06Reference.inT(xt, S)
-        PureXC._inputs_ok(f, Val(K), xt...) || continue
-        out = xc_derivatives(f, Val(K), xt...)
-        rx = xc_derivatives(PureXC._functional_in(m06l_x(T), T, S), Val(K), xs...)
-        rc = xc_derivatives(PureXC._functional_in(m06l_c(T), T, S), Val(K), xs...)
-        @test keys(out) == keys(rx) == keys(rc)
-        ok = true
-        for n in keys(out), (g, a, b) in zip(flat(out[n]), flat(rx[n]), flat(rc[n]))
-            want, scale = big(a) + big(b), abs(big(a)) + abs(big(b))
-            over = abs(want) > floatmax(T)
-            good = over ? isinf(g) && sign(g) == sign(want) : max(abs(big(g) - want) - floatmin(T), 0) <= eps(T) * scale
-            good || println("m06l{", T, "} K = ", K, " ", n, " at ", xt, ": ", g, " against ", Float64(want))
-            ok &= good
-        end
-        @test ok
-    end
+    @test M06Composite.sum_ok(m06l, m06l_x, m06l_c, M06Reference.points())
 end
 
 # A Float32 call of m06l() is evaluated in Float64 at every order and rounded once
 # (`_float32_max_order`), as m06l_c is.
-@testitem "m06l evaluates Float32 calls in Float64" begin
-    f32 = m06l(Float32)
-    f64 = PureXC._functional_in(f32, Float32, Float64)
-    @test PureXC._float32_max_order(typeof(f32)) == -1
-    for x in (
-                (1.0f-12, 1.0f10, 1.0f20), (2.0f0, 1.0f3, 5.0f0), (1.0f0, 0.5f0, 0.0f0),
-                ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0), (0.05f0, 0.02f0)),
-                ((0.3f0, 1.0f0), (0.02f0, 0.0f0, 0.0f0), (0.5f0, 1.0f-10)),
-            ), K in 0:2
-        PureXC._inputs_ok(f32, Val(K), x...) || continue
-        got = xc_derivatives(f32, Val(K), x...)
-        want = xc_derivatives(f64, Val(K), map(a -> a isa Tuple ? Float64.(a) : Float64(a), x)...)
-        for n in keys(got), (g, w) in zip(got[n] isa Tuple ? got[n] : (got[n],), want[n] isa Tuple ? want[n] : (want[n],))
-            @test isequal(g, Float32(w))
-        end
-    end
+@testitem "m06l evaluates Float32 calls in Float64" setup = [M06Composite] begin
+    @test M06Composite.float32_in_float64(m06l)
+end
+
+# m062x() carries the exact-exchange fraction 0.54 of m062x_x; m06l() carries none.
+@testitem "m062x equals the sum of its terms" setup = [M06Reference, M062XReference, M06Composite] begin
+    @test family(m062x()) === :mgga
+    @test m062x() === XC(((1, m062x_x()), (1, m062x_c())))
+    @test m062x(Float32) isa PureXC.XC{Float32}
+    @test exx_fraction(m062x()) == 0.54
+    @test exx_fraction(m062x(Float32)) == 0.54f0
+    @test iszero(exx_fraction(m06l()))
+    @test M06Composite.sum_ok(m062x, m062x_x, m062x_c, M062XReference.all_points())
+end
+
+@testitem "m062x evaluates Float32 calls in Float64" setup = [M06Composite] begin
+    @test M06Composite.float32_in_float64(m062x)
 end

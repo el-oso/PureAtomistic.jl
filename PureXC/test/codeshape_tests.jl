@@ -493,9 +493,9 @@ end
             end
         end
     end
-    # 28 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional appended to
+    # 29 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional appended to
     # FUNCTIONALS adds 12.
-    @test length(seen) == length(CodeShape.cells()) == 336
+    @test length(seen) == length(CodeShape.cells()) == 348
     @test isempty(allocating)
     isempty(allocating) || println("cells whose xc_evaluate! allocates:\n  ", join(allocating, "\n  "))
 end

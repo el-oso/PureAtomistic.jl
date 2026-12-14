@@ -182,6 +182,15 @@ M06-L exchange plus M06-L correlation, Libxc's `mgga_x_m06_l` + `mgga_c_m06_l`, 
 """
 m06l(::Type{T} = Float64) where {T} = XC(((1, m06l_x(T)), (1, m06l_c(T))))
 
+"""
+    m062x(T = Float64)
+
+M06-2X exchange plus M06-2X correlation, Libxc's `hyb_mgga_x_m06_2x` + `mgga_c_m06_2x`, in the number
+type `T`: a meta-GGA, evaluated at (ρ, σ, τ). The exact-exchange fraction 0.54 that a caller adds is
+reported by [`exx_fraction`](@ref) from the exchange term; no output includes it.
+"""
+m062x(::Type{T} = Float64) where {T} = XC(((1, m062x_x(T)), (1, m062x_c(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = _EMPTY_ANY
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
