@@ -181,6 +181,35 @@ end
     @test P._recurrence(g, 1.0, Val(126)) == P._loop_recurrence(g, 1.0, Val(127))
 end
 
+# A coefficient type that is not `isbits` unrolls only up to `_UNROLL_MAX_BOXED` coefficients: its
+# kernels are the loop forms, and agree exactly with the unrolled forms, from the first size above
+# it; an `isbits` type is unchanged.
+@testitem "kernels of a boxed coefficient type switch to the loop form at a lower size" setup = [LoopCases] begin
+    using PureTaylor
+    using .LoopCases: P, series
+    lowered(f, types) = only(code_lowered(f, types))
+    same(f, g, types) = lowered(f, types).code == lowered(g, types).code
+    @test P._UNROLL_MAX_BOXED == 10
+    @test !P._use_loop(10, BigFloat) && P._use_loop(11, BigFloat)
+    @test !P._use_loop(126, Float64) && P._use_loop(127, Float64) && !P._use_loop(126, Float32)
+    @test P._use_loop(35, BigFloat) && !P._use_loop(35, Float64) && P._use_loop(35, Rational{BigInt})
+    setprecision(BigFloat, 128) do
+        small = series(Val(2), Val(2), BigFloat, 3, 0.4)                       # L = 6
+        mid = series(Val(3), Val(4), BigFloat, 7, 0.4)                         # L = 35
+        A, B = typeof(small), typeof(mid)
+        @test same(P.mul_truncated, P._mul_unrolled, (A, A, Val{false}, Val{2}))
+        @test same(P._addsub, P._addsub_unrolled, (A, A, Val{1}))
+        @test same(P._div, P._div_unrolled, (A, A))
+        @test !same(P.mul_truncated, P._mul_unrolled, (B, B, Val{false}, Val{4}))
+        @test !same(P._addsub, P._addsub_unrolled, (B, B, Val{1}))
+        @test !same(P._div, P._div_unrolled, (B, B))
+        @test (mid * mid).c == P._mul_loop(mid, mid, false, 4).c
+        @test (mid * mid).c == P._mul_unrolled(mid, mid, Val(false), Val(4)).c      # exact: the same operations
+        @test (mid + mid).c == P._addsub_unrolled(mid, mid, Val(1)).c
+        @test inv(mid).c == P._div_unrolled(one(mid), mid).c
+    end
+end
+
 # Oracle: the unrolled division, exact.
 @testitem "loop division equals the unrolled division" setup = [LoopCases] begin
     using PureTaylor
