@@ -4252,7 +4252,7 @@ calls = 0
 fdiv = 400
 sqrt = 52
 stack_loads = 2710
-stack_stores = 1334
+stack_stores = 1342
 
 [aarch64-128-apple-m1."scan polarized 1 Float64"]
 branches = 1
