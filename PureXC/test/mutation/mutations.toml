@@ -1992,36 +1992,36 @@ expect = "mPW91 at large p"
 [[mutation]]
 name = "tpss-x-kappa"
 file = "src/mgga/tpss_x.jl"
-find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
-replace = '_tpss_x_params(::Type) = (0.805, 0.21951, 1.59096, 1.537, 0.4)'
+find = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type{T}) where {T} = (0.805, 0.21951, 1.59096, 1.537, 0.4)'
 expect = "reference values of tpss_x|tpss_x constants"
 
 [[mutation]]
 name = "tpss-x-mu-pbe"
 file = "src/mgga/tpss_x.jl"
-find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
-replace = '_tpss_x_params(::Type) = (0.804, 0.2195149727645171, 1.59096, 1.537, 0.4)'
+find = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.2195149727645171, 1.59096, 1.537, 0.4)'
 expect = "reference values of tpss_x|tpss_x constants"
 
 [[mutation]]
 name = "tpss-x-c"
 file = "src/mgga/tpss_x.jl"
-find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
-replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.6, 1.537, 0.4)'
+find = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.6, 1.537, 0.4)'
 expect = "reference values of tpss_x|tpss_x constants"
 
 [[mutation]]
 name = "tpss-x-e"
 file = "src/mgga/tpss_x.jl"
-find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
-replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.54, 0.4)'
+find = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.54, 0.4)'
 expect = "reference values of tpss_x|tpss_x constants"
 
 [[mutation]]
 name = "tpss-x-b"
 file = "src/mgga/tpss_x.jl"
-find = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
-replace = '_tpss_x_params(::Type) = (0.804, 0.21951, 1.59096, 1.537, 0.41)'
+find = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.4)'
+replace = '_tpss_x_params(::Type{T}) where {T} = (0.804, 0.21951, 1.59096, 1.537, 0.41)'
 expect = "reference values of tpss_x|tpss_x constants"
 
 [[mutation]]
@@ -2144,8 +2144,8 @@ expect = "tpss_x rule 4 cap"
 [[mutation]]
 name = "tpss-x-switch-big-alpha"
 file = "src/mgga/tpss_x.jl"
-find = '    big_α = value(αm1) > 1'
-replace = '    big_α = false'
+find = '    g = if value(αm1) > 1'
+replace = '    g = if false'
 expect = "tpss_x forms on both sides of their switches"
 
 [[mutation]]
