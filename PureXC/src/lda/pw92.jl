@@ -146,7 +146,7 @@ end
 @inline _eps_c(pw::PW92Correlation, rs, ζ, up, um, εζ) = _pw92_eps(pw, rs, ζ, up, um, εζ)
 
 # 2^(4/3) of f(ζ) (E3), in 256-bit BigFloat and rounded once to Float64 and Float32 at load.
-const _PW92_C43_EXACT = setprecision(() -> cbrt(big(16)), BigFloat, 256)
+const _PW92_C43_EXACT = cbrt(BigFloat(16; precision = 256))
 const _PW92_C43_FLOAT64 = Float64(_PW92_C43_EXACT)
 const _PW92_C43_FLOAT32 = Float32(_PW92_C43_EXACT)
 @inline _pw92_c43(::Type{R}) where {R} = convert(R, _PW92_C43_EXACT)
