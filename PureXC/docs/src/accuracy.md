@@ -284,10 +284,10 @@ terms are less than 1e9 times larger than the sum (see "Entries of a sum near it
 
 ## Speed against Libxc and rustxc
 
-In `Float64`, PureXC is 4.18 to 30.0 times faster than Libxc 7.0.0 and 3.51 to 229 times faster
+In `Float64`, PureXC is 4.18 to 30.0 times faster than Libxc 7.0.0 and 3.51 to 237 times faster
 than rustxc on the x86 computer, and 1.80 to 11.9 times faster than Libxc and 1.52 to 87.4 times
-faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 156 `Float64`
-cases of 26 functionals on each computer).
+faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 174 `Float64`
+cases of 29 functionals on each computer).
 
 A speed-up is the reference program's time divided by PureXC's time on the same computer; above
 1 means PureXC is faster. In the plots, x86 is blue circles and Apple silicon orange diamonds.
@@ -383,13 +383,15 @@ sampler read every core's clock every 2 s during the run, and in 127 of its 1568
 core was above 2010 MHz, at most 2293 MHz, so the clock was not held exactly). The cells of
 `m06l_x`, `m06l_c` and `m06l`, and the order-1 cells of `pbe`, `pbe_c`, `tpss` and `tpss_c` whose
 compiled code changed after that run, come from later runs without the clock held (those that record it
-read about 4760 MHz at the start; one ended at 1979 MHz). Reference times are the saved times of
+read about 4760 MHz at the start; one ended at 1979 MHz). The cells of `m062x_x`, `m062x_c` and `m062x`
+were timed under `xcjob`, which caps the clock at 2000 MHz and checks it under load before and after the job
+(1972 to 1979 MHz in the logs of those runs); the record holds no clock for them (`null`). Reference times are the saved times of
 `PureXC/bench/results/reference_times_amd_ryzen_ai_7_350_w_radeon_860m.json` where they apply;
 a run timed the references of the cells that file lacked, and all of them when its calibration
 differed from the file's. Each run kept 3 rounds and discarded none.
 
 The targets are at least 1.75 against Libxc and at least 1.05 against rustxc in every case; all
-312 cases (26 functionals, 2 spin cases, orders 0 to 2, `Float64` and `Float32`) meet them against
+348 cases (29 functionals, 2 spin cases, orders 0 to 2, `Float64` and `Float32`) meet them against
 both references on the median and on the minimum over the kept rounds. The rustxc goal of 2.0 is
 reported per case in the record. The lowest minima over the kept rounds are 3.54 (`Float64`) and
 4.73 (`Float32`) against Libxc, and 3.51 and 4.51 against rustxc. The tables give the median
@@ -426,6 +428,9 @@ Against Libxc:
 | `m06l_x` | 6.81 | 5.85 | 10.1 | 14.8 | 12.7 | 10.5 | 10.3 | 7.31 | 12.5 | 23.2 | 16.5 | 12.5 |
 | `m06l_c` | 11.2 | 8.21 | 12.0 | 11.2 | 8.13 | 11.8 | 7.38 | 6.94 | 13.3 | 8.63 | 7.39 | 12.9 |
 | `m06l` | 9.83 | 7.78 | 11.5 | 10.6 | 7.86 | 11.9 | 9.29 | 7.15 | 11.7 | 9.26 | 7.30 | 13.8 |
+| `m062x_x` | 6.60 | 6.71 | 13.2 | 14.5 | 6.99 | 13.4 | 10.3 | 8.69 | 16.9 | 22.9 | 9.85 | 16.5 |
+| `m062x_c` | 11.5 | 8.19 | 12.0 | 11.2 | 8.07 | 11.8 | 7.42 | 6.95 | 13.3 | 8.86 | 7.43 | 12.9 |
+| `m062x` | 9.72 | 8.25 | 13.0 | 10.6 | 8.33 | 13.0 | 9.30 | 7.52 | 12.8 | 9.15 | 7.59 | 14.5 |
 
 Against rustxc:
 
@@ -457,6 +462,9 @@ Against rustxc:
 | `m06l_x` | 17.4 | 6.72 | 64.6 | 38.0 | 14.7 | 65.6 | 17.1 | 7.47 | 153.0 | 38.7 | 16.9 | 149.5 |
 | `m06l_c` | 19.5 | 9.44 | 82.6 | 19.6 | 9.28 | 81.1 | 19.0 | 11.9 | 229.0 | 26.6 | 12.5 | 219.1 |
 | `m06l` | 18.8 | 9.07 | 74.2 | 20.3 | 9.11 | 78.7 | 23.7 | 10.6 | 181.9 | 24.0 | 10.8 | 215.9 |
+| `m062x_x` | 18.5 | 8.05 | 97.2 | 41.2 | 8.52 | 99.5 | 18.5 | 9.66 | 236.6 | 42.1 | 10.9 | 229.6 |
+| `m062x_c` | 19.8 | 9.43 | 82.6 | 19.6 | 9.31 | 81.9 | 22.4 | 12.0 | 227.0 | 26.7 | 12.7 | 221.4 |
+| `m062x` | 18.9 | 9.57 | 90.8 | 20.6 | 9.77 | 90.1 | 24.7 | 11.5 | 207.9 | 24.2 | 11.7 | 235.5 |
 
 ### Apple silicon (Apple M6, macOS)
 
@@ -464,14 +472,14 @@ Source: `PureXC/bench/results/libxc_speed_mac.json`. Julia 1.13.5, Libxc 7.0.0 b
 `-O3 -mcpu=native` (label `7.0.0_O3_mcpu=native`), rustxc (commit 03d7ff0) through Libxc's public
 C functions. The record merges runs, each cell carrying its own `purexc_commit` and `clock` as on
 x86; no run on this computer records a processor clock. Most cells come from the run at commit
-a58f2db (tag `archive/pbeH-gate-a58f2db4`, the tree of 1d854d0); the cells of `m06l_c` and `m06l`,
+a58f2db (tag `archive/pbeH-gate-a58f2db4`, the tree of 1d854d0); the cells of `m06l_c`, `m06l`, `m062x_x`, `m062x_c` and `m062x`,
 and the cells of `tpss` and `tpss_c` whose compiled code changed after that run, come from later
 runs. The saved reference times of `PureXC/bench/results/reference_times_apple_m6.json` were
 used, and a run timed the references of the cells that file lacked. Each run kept 3 rounds and
 discarded none, with `PUREXC_SPEED_CAL_TOLERANCE=1.0,1.0` (the Apple
 silicon computer's calibration spread is not a reason to discard a round).
 
-All 312 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
+All 348 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
 minimum over the rounds. The lowest minima are 1.80 (`Float64`, `lda_c_vwn_rpa`, spin-polarized,
 order 0) and 2.06 (`Float32`, `tpss_x`, spin-restricted, order 1) against Libxc, and 1.52
 (`Float64`, `lyp_c`, spin-restricted, order 0) and 1.51 (`Float32`, `lyp_c`, spin-restricted,
@@ -507,6 +515,9 @@ Against Libxc:
 | `m06l_x` | 2.20 | 2.54 | 3.77 | 4.63 | 5.40 | 4.37 | 2.37 | 3.01 | 4.10 | 5.38 | 6.43 | 3.88 |
 | `m06l_c` | 3.48 | 3.73 | 5.24 | 3.57 | 3.57 | 5.27 | 2.81 | 2.84 | 4.73 | 2.79 | 2.68 | 4.93 |
 | `m06l` | 3.31 | 3.33 | 5.14 | 3.37 | 3.29 | 4.88 | 2.90 | 2.71 | 4.44 | 2.77 | 2.85 | 4.49 |
+| `m062x_x` | 1.99 | 2.62 | 4.76 | 4.25 | 2.73 | 4.72 | 2.42 | 3.22 | 4.58 | 5.34 | 3.15 | 5.13 |
+| `m062x_c` | 3.51 | 3.69 | 5.24 | 3.57 | 3.57 | 5.25 | 2.83 | 2.86 | 4.72 | 2.79 | 2.69 | 4.96 |
+| `m062x` | 3.32 | 3.46 | 5.54 | 3.42 | 3.42 | 5.57 | 2.99 | 2.72 | 4.87 | 2.87 | 2.94 | 4.80 |
 
 Against rustxc:
 
@@ -538,3 +549,6 @@ Against rustxc:
 | `m06l_x` | 8.08 | 3.78 | 27.9 | 17.0 | 8.02 | 32.1 | 8.49 | 4.07 | 62.3 | 19.3 | 8.69 | 58.8 |
 | `m06l_c` | 6.59 | 3.70 | 29.8 | 6.71 | 3.61 | 29.9 | 10.4 | 5.39 | 87.4 | 10.2 | 5.06 | 90.4 |
 | `m06l` | 7.62 | 3.81 | 31.7 | 7.76 | 3.78 | 30.0 | 10.6 | 4.63 | 76.4 | 10.1 | 4.86 | 77.5 |
+| `m062x_x` | 7.37 | 3.97 | 36.2 | 15.7 | 4.13 | 35.4 | 8.11 | 4.54 | 73.0 | 17.9 | 4.44 | 81.5 |
+| `m062x_c` | 6.57 | 3.71 | 29.8 | 6.73 | 3.61 | 29.8 | 10.4 | 5.43 | 87.1 | 10.2 | 5.05 | 91.3 |
+| `m062x` | 7.47 | 3.91 | 34.0 | 7.69 | 3.86 | 34.3 | 10.7 | 4.80 | 86.0 | 10.3 | 5.19 | 84.5 |
