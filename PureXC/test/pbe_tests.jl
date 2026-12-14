@@ -1404,3 +1404,13 @@ end
         end
     end
 end
+
+# `_pbe_H` takes log(1 + X) as log1p(X) at order 1; the order of its density is that of a series,
+# or 0 for a number.
+@testitem "_pbe_order is the order of a series and 0 for a number" begin
+    using PureXC
+    using PureTaylor: variable
+    @test PureXC._pbe_order(0.3) == 0
+    @test PureXC._pbe_order(variable(Val(1), Val(1), Val(1), 0.3)) == 1
+    @test PureXC._pbe_order(variable(Val(1), Val(2), Val(1), 0.3)) == 2
+end
