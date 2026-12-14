@@ -14,8 +14,8 @@
 # the point, output and index, its error and bound in eps(Float32), each term's bound and the raw
 # condition.
 #
-# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`, `scan`), or of a
-# functional, scanned as the XC of that one term with weight 1 (`tpss_x`, `tpss_c`, `scan_x`, `scan_c`); a meta-GGA
+# NAME is the constructor of the XC (`pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86`, `mpw2plyp`, `tpss`, `scan`, `m06l`), or of a
+# functional, scanned as the XC of that one term with weight 1 (`tpss_x`, `tpss_c`, `scan_x`, `scan_c`, `m06l_x`, `m06l_c`); a meta-GGA
 # XC takes the τ of `taus` at each point. `run NAME W NW` evaluates the points whose index is W
 # modulo NW (W = 0 … NW − 1), so NW processes cover every point once; `summary` merges their
 # outputs and prints, per spin case and order, whether it passes, its worst entry (its error over
@@ -137,7 +137,7 @@ end
 
 const ZETA_TERMS = Union{
     PureXC.PW92Correlation, PureXC.VWNCorrelation, PureXC.VWNRPACorrelation, PureXC.PZ81Correlation,
-    PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation, PureXC.SCANCorrelation,
+    PureXC.PBECorrelation, PureXC.P86Correlation, PureXC.TPSSCorrelation, PureXC.SCANCorrelation, PureXC.M06Correlation,
 }
 
 # Whether the rule on the total density (rule 1), or a rule on u± of a term with a ζ factor,

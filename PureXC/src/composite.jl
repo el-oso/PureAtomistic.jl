@@ -174,6 +174,14 @@ a meta-GGA, evaluated at (ρ, σ, τ).
 """
 scan(::Type{T} = Float64) where {T} = XC(((1, scan_x(T)), (1, scan_c(T))))
 
+"""
+    m06l(T = Float64)
+
+M06-L exchange plus M06-L correlation, Libxc's `mgga_x_m06_l` + `mgga_c_m06_l`, in the number type
+`T`: a meta-GGA, evaluated at (ρ, σ, τ).
+"""
+m06l(::Type{T} = Float64) where {T} = XC(((1, m06l_x(T)), (1, m06l_c(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = _EMPTY_ANY
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))

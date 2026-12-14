@@ -619,3 +619,39 @@ end
         @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
     end
 end
+
+# m06l() is m06l_x + m06l_c with weights 1: each output entry is the sum of the two terms, each
+# evaluated in the evaluation type S of the XC at that order (Float64 for Float32 above
+# `_float32_max_order`), rounded once to T. Bound (b), per entry: |out − (x + c)| ≤ eps(T)·(|x| + |c|),
+# with x + c formed exactly, which covers the rounding of the sum in S and the rounding to T (each
+# within eps/2 of |x| + |c|); measured against |x| + |c|, not the result, which exchange and
+# correlation of opposite signs can make far smaller. Where both terms are 0 the entry must be 0; where
+# x + c is beyond floatmax(T) the entry is the infinity of its sign. floatmin(T) is subtracted from
+# each difference: an entry far below it rounds to 0 or a subnormal.
+@testitem "m06l equals the sum of its terms" setup = [M06Reference] begin
+    @test family(m06l()) === :mgga
+    @test m06l() === XC(((1, m06l_x()), (1, m06l_c())))
+    @test m06l(Float32) isa PureXC.XC{Float32}
+    @test iszero(exx_fraction(m06l()))
+    flat(v) = v isa Tuple ? v : (v,)
+    for T in (Float64, Float32), K in 0:3, x in M06Reference.points()
+        f = m06l(T)
+        S = PureXC._evaluation_type(f, T, Val(K))
+        xt = M06Reference.inT(x, T)
+        xs = M06Reference.inT(xt, S)
+        PureXC._inputs_ok(f, Val(K), xt...) || continue
+        out = xc_derivatives(f, Val(K), xt...)
+        rx = xc_derivatives(PureXC._functional_in(m06l_x(T), T, S), Val(K), xs...)
+        rc = xc_derivatives(PureXC._functional_in(m06l_c(T), T, S), Val(K), xs...)
+        @test keys(out) == keys(rx) == keys(rc)
+        ok = true
+        for n in keys(out), (g, a, b) in zip(flat(out[n]), flat(rx[n]), flat(rc[n]))
+            want, scale = big(a) + big(b), abs(big(a)) + abs(big(b))
+            over = abs(want) > floatmax(T)
+            good = over ? isinf(g) && sign(g) == sign(want) : max(abs(big(g) - want) - floatmin(T), 0) <= eps(T) * scale
+            good || println("m06l{", T, "} K = ", K, " ", n, " at ", xt, ": ", g, " against ", Float64(want))
+            ok &= good
+        end
+        @test ok
+    end
+end
