@@ -518,8 +518,8 @@ expect = "the σαβ bound"
 [[mutation]]
 name = "sigma-ab-bound-predicate"
 file = "src/validate.jl"
-find = 'fast_sqrt(abs(bb)) * (1 + 8 * eps(S))'
-replace = 'fast_sqrt(abs(bb)) * (1 + 32 * eps(S))'
+find = "_nonnegative_ok(σ[3])\n    bound = !(abs(ab) > fast_sqrt(abs(aa)) * fast_sqrt(abs(bb)) * (1 + 8 * eps(S)))"
+replace = "_nonnegative_ok(σ[3])\n    bound = !(abs(ab) > fast_sqrt(abs(aa)) * fast_sqrt(abs(bb)) * (1 + 32 * eps(S)))"
 expect = "the input predicate agrees with the input checks"
 
 # The output layout: field order by descending density order, and the polarized entries in
@@ -1852,7 +1852,7 @@ name = "exchange-predicate-density-bound"
 file = "src/gga/pbe_x.jl"
 find = '    return !(n > _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _exchange_s2_max(f, R, Val(K))))'
 replace = '    return !(n > 2 * _gga_density_max(f, R, Val(K))) & (!(n / 2 > f.thresholds.density) | (s2 <= _exchange_s2_max(f, R, Val(K))))'
-expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks"
+expect = "array layer throws the input error of the first invalid point|the loop's input test agrees with the input checks|the input predicate agrees with the input checks"
 
 [[mutation]]
 name = "merged-test-excess-dropped"
@@ -1895,8 +1895,8 @@ expect = "the loop at the default seeds tests every point that differs|array lay
 [[mutation]]
 name = "gga-sigma-key-own-width"
 file = "src/validate.jl"
-find = '    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))'
-replace = '    return (_ubits(convert(R, ρ)), _ubits(σ))'
+find = "R = _domain_type(f, (ρ, σ))\n    return (_ubits(convert(R, ρ)), _ubits(convert(R, σ)))"
+replace = "R = _domain_type(f, (ρ, σ))\n    return (_ubits(convert(R, ρ)), _ubits(σ))"
 expect = "the loop's input test on mixed input and functional types"
 
 [[mutation]]

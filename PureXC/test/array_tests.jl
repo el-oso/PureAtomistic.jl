@@ -7,6 +7,11 @@
     functionals(T) = (
         lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
     )
+    # One functional per code path of the point loop's input test: an LDA, a GGA with reduced-gradient
+    # limits, and a sum of an LDA and a GGA term (the merged keys and limits of a sum). The domain code
+    # of each shipped functional is checked per point by "the input predicate agrees with the input
+    # checks" and "the loop's input excess implies the input predicate".
+    loop_functionals(T) = (lda_x(T), lyp_c(T), XC(((1, lda_x(T)), (1, lyp_c(T)))))
     isgga(f) = PureXC.family(f) == :gga
 
     # n ≥ 4 points: restricted vectors, polarized matrices with σαβ inside its bound. Point 1 has
@@ -204,7 +209,7 @@ end
         for (name, set!) in InvalidFixtures.cases(T, polarized), j in (1, 105, 200, n)
             ρ, σ = copy(ρ0), copy(σ0)
             set!(ρ, σ, j)
-            for f in ArrayFixtures.functionals(T), K in 0:2, kind in (:dense, :view, :offset)
+            for f in ArrayFixtures.loop_functionals(T), K in 0:2, kind in (:dense, :view, :offset)
                 got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, kind)
                 @test got == expected
                 isnothing(expected) || (invalid[name] = get(invalid, name, 0) + 1)
@@ -216,7 +221,7 @@ end
         @test get(invalid, name, 0) > 0
     end
     # Two invalid points: the error names the first.
-    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.functionals(T), kind in (:dense, :view)
+    for T in (Float64, Float32), polarized in (false, true), f in ArrayFixtures.loop_functionals(T), kind in (:dense, :view)
         ρ, σ = ArrayFixtures.inputs(T, n; polarized)
         polarized ? (ρ[1, 150] = T(NaN); ρ[2, 30] = -1) : (ρ[150] = T(NaN); ρ[30] = -1)
         got, expected = InvalidFixtures.errors(f, Val(1), ρ, σ, kind)
@@ -258,7 +263,7 @@ end
         for (ρj, σj) in points
             ρ, σ = copy(ρ0), copy(σ0)
             polarized ? (ρ[:, n] .= ρj; σ[:, n] .= σj) : (ρ[n] = ρj; σ[n] = σj)
-            for f in ArrayFixtures.functionals(T), K in 0:3
+            for f in ArrayFixtures.loop_functionals(T), K in 0:3
                 got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, :dense)
                 @test got == expected
             end
@@ -280,7 +285,7 @@ end
     for F in (Float64, Float32), (Tρ, Tσ) in types, polarized in (false, true)
         ρ0, _ = ArrayFixtures.inputs(Tρ, n; polarized)
         _, σ0 = ArrayFixtures.inputs(Tσ, n; polarized)
-        for f in ArrayFixtures.functionals(F), K in 0:2
+        for f in ArrayFixtures.loop_functionals(F), K in 0:2
             x = ArrayFixtures.isgga(f) ? (ρ0, σ0) : (ρ0,)
             out = xc_outputs(f, Val(K), x...)
             @test isnothing(InvalidFixtures.thrown(() -> xc_evaluate!(out, f, Val(K), x...)))
@@ -292,7 +297,7 @@ end
         for (name, set!) in InvalidFixtures.cases(Tσ, polarized)
             ρ, σ = copy(ρ0), copy(σ0)
             set!(ρ, σ, n)
-            for f in ArrayFixtures.functionals(F), K in 0:2, kind in (:dense, :view)
+            for f in ArrayFixtures.loop_functionals(F), K in 0:2, kind in (:dense, :view)
                 got, expected = InvalidFixtures.errors(f, Val(K), ρ, σ, kind)
                 @test got == expected
                 startswith(name, "σ") && ArrayFixtures.isgga(f) && @test !isnothing(got)
