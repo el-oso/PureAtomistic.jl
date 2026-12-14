@@ -116,6 +116,37 @@ with the caller's n.
    sign, as in the other functionals. Whether an intermediate overflows where every exact output
    is in range is not covered by the specifications; `_float32_max_order` of both functionals is 0.
 
+## What the specifications of `scan_x` and `scan_c` state
+
+1. Both give the inputs (ρ, σ, τ) with the τ convention of [Outputs and layout](outputs.md),
+   checked against Libxc's outputs. Their equations are taken from the arXiv manuscript of Sun,
+   Ruzsinszky and Perdew; a comparison with the printed letter is not made.
+2. `scan_x` keeps |b₄| as printed in the paper's equation (7), which differs from b₄ only for a k₁
+   that makes b₄ negative, and takes f = 0 at α = 1, where the paper leaves f to the step
+   functions.
+3. `scan_c` uses G = 2.363, as Libxc's polarized outputs do (to 6.2e-15 in `zk`), not the 2.3631
+   that two papers print (1.1e-5 in `zk`); where 2.363 comes from is not checked. Its β(r_s) uses
+   0.06672455060314922 and its χ_∞ the rounded 0.066725, γ is (1 − ln 2)/π², and ε_c^LSDA1 is
+   `lda_c_pw_mod`, all as Libxc's outputs require.
+4. The cutoff of the switching function at q = 200 (85 in `Float32`), the tails of g_x and the two
+   exponential terms of `scan_x` are PureXC's rules, not Libxc's. Libxc cuts the switching
+   function off at machine epsilon, so between the two cutoffs Libxc discards derivatives of
+   order 4 and higher that are as large as 1e-3 (its vtau of `scan_c` there is exactly zero).
+   Points in that band where Libxc's error exceeds 1e-6 are compared with the exact value and
+   counted separately from the known differences (`SWITCH`).
+5. Rule 6 of `scan_c` (the rescaling of σαβ after the cap) is PureXC's choice, the same as rule 5
+   of `tpss_c`, and differs from Libxc's clamp wherever the cap acts with σαβ ≠ 0, by up to
+   2.3e-2 in `zk` where Libxc's clamp makes α negative. Where a spin channel is empty or nearly
+   empty (n_β/n below about 1e-10, and every fully polarized point above n of about 1e-5),
+   Libxc's derivatives with respect to that channel are not those of one energy, and those points
+   are compared with the exact value, not with Libxc.
+6. The specifications do not check whether PureTaylor reaches the product 0 × Inf that the tail of
+   g_x guards against, whether an intermediate overflows in `Float32` where every exact output is
+   in range (measured instead: `_float32_max_order` is 1 for `scan_x`, and `scan_c` is evaluated
+   in `Float64` at every order), the exact form of Libxc's ζ threshold in `scan_c`, the raise of
+   σ_tot to σ_thr² (rule 8 of its specification, a PureXC rule), or how much the derivatives of
+   f amplify a relative error of α near α = 1 (the `Float32` bounds state it as a cause).
+
 Libxc itself is called only through Libxc.jl's `Libxc.Functional`, `evaluate` and `evaluate!`,
 and only in the comparison tests (`PureXC/test/libxc/`) and the speed benchmark
 (`PureXC/bench/`). Those are the only places where Libxc is installed. The test "Libxc is not a

@@ -33,7 +33,7 @@ LDA, GGA and meta-GGA functionals, spin-restricted and spin-polarized, in `Float
 or any other floating-point type. The energy per volume and every partial derivative to any
 order are available. The tests prove derivative orders 0 to 4 only; higher orders come from the same automatic
 differentiation code but are not tested. The comparison with Libxc covers orders 0 to 2 only (see
-[Accuracy and speed](accuracy.md)). The one meta-GGA family is TPSS.
+[Accuracy and speed](accuracy.md)). The meta-GGAs are TPSS and SCAN.
 
 The example evaluates PBE at one point and returns the energy and its first derivatives:
 
@@ -70,6 +70,7 @@ xc_derivatives(tpss(), Val(1), 0.3, 0.1, 0.4)        # ρ = 0.3, σ = 0.1, τ = 
 | [`tpss`](@ref) | `tpss_x` + `tpss_c` | `mgga_x_tpss` + `mgga_c_tpss` | meta-GGA | exchange-correlation |
 | [`scan_x`](@ref) | Sun–Ruzsinszky–Perdew SCAN exchange | `mgga_x_scan` | meta-GGA | exchange |
 | [`scan_c`](@ref) | Sun–Ruzsinszky–Perdew SCAN correlation | `mgga_c_scan` | meta-GGA | correlation |
+| [`scan`](@ref) | `scan_x` + `scan_c` | `mgga_x_scan` + `mgga_c_scan` | meta-GGA | exchange-correlation |
 
 The [API](api.md) page documents these and the other functionals: `lda_c_vwn`, `lda_c_vwn_rpa`,
 `lda_c_pz` (Perdew–Zunger 1981), `b88_x`, `mpw91_x` (modified Perdew–Wang 1991 exchange),
