@@ -10,7 +10,9 @@
 # compiles for a method that does not specialize on its type argument). Any other instance, tagged
 # `A`, was compiled for an abstract call site. A record whose method is a closure or local function
 # defined in the body of a generated function's generator or of a macro, code that runs when the
-# generator or macro expands, is tagged `E` instead.
+# generator or macro expands, is tagged `E` instead. Julia lowers the closures of a generator body
+# without a source location (file `none`, line 0); a local function there keeps its own line, and
+# belongs to the last method that starts above it.
 #
 # StrictMode's caches are cleared between batches of instances: that bounds the peak memory, and
 # no verdict depends on what an earlier judgment left in them.
@@ -37,11 +39,13 @@ Base.visit(Core.methodtable) do m
     end
     return nothing
 end
+# Whether method `m` is of a closure or local function, whose type is named `#<name>#<number>`.
+closure = m -> (ft = Base.unwrap_unionall(Base.unwrap_unionall(m.sig).parameters[1]); ft isa DataType && occursin(r"^#.+#\d+$", string(ft.name.name)))
 # The start line of every package method that is not a closure, by file, with whether it is a
 # generator's or a macro's: a closure belongs to the last such method that starts above it.
 starts = Dict{Symbol, Vector{Tuple{Int, Bool}}}()
 Base.visit(Core.methodtable) do m
-    (m isa Method && Base.moduleroot(m.module) === PureXC && !startswith(string(m.name), '#')) || return nothing
+    (m isa Method && Base.moduleroot(m.module) === PureXC && !closure(m)) || return nothing
     push!(get!(Vector{Tuple{Int, Bool}}, starts, m.file), (Int(m.line), isdefined(m, :generator) || startswith(string(m.name), '@')))
     return nothing
 end
@@ -54,8 +58,8 @@ for (k, mi) in enumerate(instances)
     m = mi.def::Method
     root = all(p -> isconcretetype(p) || (p isa Type && p <: Type), mi.specTypes.parameters[2:end])
     roots += root
-    above = startswith(string(m.name), '#') ? filter(s -> s[1] <= m.line, get(starts, m.file, Tuple{Int, Bool}[])) : Tuple{Int, Bool}[]
-    tag = !isempty(above) && last(above)[2] ? "E" : root ? "R" : "A"
+    above = closure(m) ? filter(s -> s[1] <= m.line, get(starts, m.file, Tuple{Int, Bool}[])) : Tuple{Int, Bool}[]
+    tag = (closure(m) && m.file === :none) || (!isempty(above) && last(above)[2]) ? "E" : root ? "R" : "A"
     for f in findings(mi.specTypes; guarantees = (:typestable,))
         f.status === :fail || continue
         expansion += tag == "E"

@@ -63,7 +63,7 @@ end
     script = joinpath(pkgdir(PureXC), "test", "strict", "scan.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
     out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
-    m = match(r"^CHECKED (\d+) ROOTS (\d+)$"m, out)
+    m = match(r"^CHECKED (\d+) ROOTS (\d+) EXPANSION (\d+)$"m, out)
     @test !isnothing(m) && parse(Int, m[1]) > 0
     @test !occursin(r"^FAIL "m, out)
 end
