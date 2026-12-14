@@ -7,10 +7,10 @@
 
 M06-type correlation in the number type `T`: the coefficients `css` and `cab` (c₀…c₄) of the
 same-spin and opposite-spin g of (C4), `dss` and `dab` (d₀…d₅) of their VS98 h of (C5), the
-γ of each g, the α of each h, the constant `cD` of the small-τ factor F_σ of (C7), the thresholds
+γ of each g, the α of each h, the constant `cD` of the small-τ factor `F_σ` of (C7), the thresholds
 and the τ threshold. The uniform-gas energies are those of [`lda_c_pw_mod`](@ref). Throws an
 `ArgumentError` for a `Taylor` number type and unless every parameter is finite with γ > 0, α ≥ 0
-and c_D > 0. Built by [`m06l_c`](@ref).
+and `c_D > 0`. Built by [`m06l_c`](@ref).
 """
 struct M06Correlation{T} <: AbstractMGGA{T}
     css::NTuple{5, T}
@@ -215,8 +215,8 @@ const _M06_C_A3_SHARE = 0.015625
 # density n_thr with σ at its floor (1e12 · 1.6e30) where the derivative itself is finite. No piece
 # of the opposite-spin term depends on σ_αβ (variable 4), so every derivative in it is zero; it is
 # not scaled, as the inverse seed scale of σ_αβ = 0 is infinite in BigFloat.
-@inline _m06_c_combine(k::Val{K}, G, u, is::NTuple{N, R}) where {K, N, R} =
-    K <= 2 ? _m06_c_scaled(k, _tpss_c_chain(k, G, u, ntuple(_ -> one(R), Val(N))), is, Val(4)) : derivatives(substitute(G, u), is)
+@inline _m06_c_combine(k::Val{K}, G, u, is::Tuple{R, Vararg{R, N}}) where {K, N, R} =
+    K <= 2 ? _m06_c_scaled(k, _tpss_c_chain(k, G, u, ntuple(_ -> one(R), Val(N + 1))), is, Val(4)) : derivatives(substitute(G, u), is)
 
 # The entries d of `multi_indices(Val(N), Val(K))` (K ≤ 2) times their inverse seed scales, left to
 # right: d·is_i at order 1, (d·is_i)·is_j at order 2; zero where the order includes variable z.
