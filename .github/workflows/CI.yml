@@ -10,48 +10,29 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
-    name: ${{ matrix.package }} on Julia ${{ matrix.version }}${{ matrix.shard && format(' (shard {0})', matrix.shard) || '' }}
+  # The packages whose jobs run: those with a changed file and those that depend on one (see
+  # .github/plan.jl). A change outside the package folders runs every package.
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [PureMLIP, PureAtomistic, PureTaylor, QuantumEngine]
-        # Every package requires Julia 1.13.
-        version: ['1.13']
-        # PureXC runs as one job per shard (PUREXC_SHARD, `SHARDS` in PureXC/test/runtests.jl): the
-        # whole suite in one job would exceed the time and memory budget of a job.
-        include:
-          - {package: PureXC, version: '1.13', shard: 1}
-          - {package: PureXC, version: '1.13', shard: 2}
-          - {package: PureXC, version: '1.13', shard: 3}
-          - {package: PureXC, version: '1.13', shard: 4}
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+      coverage: ${{ steps.plan.outputs.coverage }}
     steps:
       - uses: actions/checkout@v4
-      # PureAtomistic's tests load checkpoints through PureMLIP's checkpoint cache.
-      - name: Set the checkpoint cache
-        if: matrix.package == 'PureAtomistic'
-        run: echo "PUREMLIP_CHECKPOINT_DIR=$RUNNER_TEMP/checkpoints" >> "$GITHUB_ENV"
+        with:
+          fetch-depth: 0
       - uses: julia-actions/setup-julia@v2
         with:
-          version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v2
-      - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: ${{ matrix.package }}
-      # QuantumEngine and PureXC run their :checks gate items, and PureXC its :sweep items, only when
-      # these are set.
-      - uses: julia-actions/julia-runtest@v1
+          version: '1.13'
+      - id: plan
+        run: julia .github/plan.jl "$BASE" "${{ github.sha }}"
         env:
-          QUANTUMENGINE_CHECKS: '1'
-          PUREXC_CHECKS: '1'
-          PUREXC_SWEEP: '1'
-          PUREXC_SHARD: ${{ matrix.shard }}
-        with:
-          project: ${{ matrix.package }}
-          check_bounds: 'yes'
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
   puretaylor-exhaustive:
     name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.packages), 'PureTaylor')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +53,8 @@ jobs:
           check_bounds: 'yes'
   purexc-exhaustive:
     name: PureXC exhaustive items (Julia 1.13)
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.packages), 'PureXC')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +74,8 @@ jobs:
           check_bounds: 'yes'
   pureblas:
     name: PureBLAS active (Julia 1.13)
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.packages), 'PureMLIP')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -102,33 +87,17 @@ jobs:
         run: julia --project=PureMLIP/test/pureblas -e 'using Pkg; Pkg.instantiate()'
       - name: Run the tests with PureBLAS active
         run: julia --check-bounds=yes --project=PureMLIP/test/pureblas PureMLIP/test/pureblas/runtests.jl
-  gpu-cpu-backend:
-    name: GPU kernels on the KernelAbstractions CPU backend (${{ matrix.package }}, Julia ${{ matrix.version }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [PureMLIP, PureAtomistic]
-        version: ['1.13']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v2
-      - name: Instantiate the CPU-backend test environment
-        run: julia --project=${{ matrix.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
-      - name: Run the :gpu items on the CPU backend
-        env:
-          PUREMLIP_GPU_BACKEND: CPU
-        run: julia --check-bounds=yes --code-coverage=user --project=${{ matrix.package }}/test/gpu/cpu ${{ matrix.package }}/test/gpu/runtests.jl
+  # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
+  # the per-file coverage thresholds are checked after it. PureXC runs below, one job per shard.
   coverage:
     name: Coverage (${{ matrix.package }})
+    needs: plan
+    if: needs.plan.outputs.coverage != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        package: [PureMLIP, PureAtomistic, PureTaylor, QuantumEngine]
+        package: ${{ fromJSON(needs.plan.outputs.coverage) }}
     steps:
       - uses: actions/checkout@v4
       - name: Set the checkpoint cache
@@ -141,11 +110,10 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
+      # QuantumEngine runs its :checks gate items only when its variable is set.
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_CHECKS: '1'
-          PUREXC_CHECKS: '1'
-          PUREXC_SWEEP: '1'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
@@ -154,26 +122,29 @@ jobs:
         run: julia --project=${{ matrix.package }}/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check per-file coverage thresholds
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl
-      # PureTaylor, PureXC and QuantumEngine have no extension files, and the GPU steps below skip them.
+      # PureTaylor and QuantumEngine have no extension files, and the GPU steps below skip them.
       - name: Run the :gpu items on the CPU backend for the extension files
-        if: matrix.package != 'PureTaylor' && matrix.package != 'PureXC' && matrix.package != 'QuantumEngine'
+        if: matrix.package != 'PureTaylor' && matrix.package != 'QuantumEngine'
         env:
           PUREMLIP_GPU_BACKEND: CPU
         run: |
           julia --project=${{ matrix.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --code-coverage=user --project=${{ matrix.package }}/test/gpu/cpu ${{ matrix.package }}/test/gpu/runtests.jl
       - name: Check per-file coverage thresholds of the extensions
-        if: matrix.package != 'PureTaylor' && matrix.package != 'PureXC' && matrix.package != 'QuantumEngine'
+        if: matrix.package != 'PureTaylor' && matrix.package != 'QuantumEngine'
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl --root ext/${{ matrix.package }}GPUExt --thresholds thresholds_gpu.toml
-  # PureXC coverage runs one job per shard of the suite (see the test job); each uploads the .cov files
-  # of its processes, and the job below merges them and applies the per-file thresholds.
+  # PureXC runs as one job per shard of the suite (PUREXC_SHARD, `SHARDS` in PureXC/test/runtests.jl):
+  # the whole suite in one job would exceed the time and memory budget of a job. Each job uploads the
+  # .cov files of its processes, and the job below merges them and applies the per-file thresholds.
   coverage-purexc-shard:
     name: Coverage (PureXC shard ${{ matrix.shard }})
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.packages), 'PureXC')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -183,6 +154,7 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
+      # PureXC runs its :checks gate items and its :sweep items only when these are set.
       - uses: julia-actions/julia-runtest@v1
         env:
           PUREXC_CHECKS: '1'
@@ -218,7 +190,7 @@ jobs:
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          for n in 1 2 3 4; do
+          for n in 1 2 3 4 5 6 7; do
             tar -xzf "$RUNNER_TEMP/cov/purexc-cov-$n/cov.tgz" -C "$RUNNER_TEMP/cov/purexc-cov-$n"
             (cd "$RUNNER_TEMP/cov/purexc-cov-$n" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}
