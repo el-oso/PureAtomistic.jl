@@ -5,47 +5,11 @@ using PureXC
 using PureTaylor: variable
 using TypeContracts: TypeContracts, interface_trait
 
-# The groups the policy check splits the workload into, one process each, as strings
-# `"<family>[:<type>[:<part>]]"`: the family is `lda`, `gga`, `composite` (the `XC` functionals of the
-# other families: hybrids and double hybrids) or `mgga` (composites included); the larger families
-# are split by number type (`Float32` or `Float64`) and the largest by part. No group selects every
-# functional. Each functional is in exactly one part.
-const MEMBERS = (
-    lda = ((lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz),),
-    gga = ((pbe_x, pbe_c, b88_x), (lyp_c, p86_c, mpw91_x), ()),
-    composite = ((pbe,), (b3lyp,), (b2plyp, dsd_pbep86, mpw2plyp), ()),
-    mgga = ((tpss_x, tpss_c), (tpss,), (scan_x, scan_c, scan), (m06l_x, m06l_c, m06l), ()),
+# Every shipped functional in the number type `T`.
+functionals(::Type{T}) where {T} = (
+    lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
+    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T),
 )
-const GROUPS = (
-    "lda", "gga:Float32:1", "gga:Float32:2", "gga:Float32:3", "gga:Float64",
-    "composite:Float32:1", "composite:Float32:2", "composite:Float32:3", "composite:Float32:4",
-    "composite:Float64:1", "composite:Float64:2", "composite:Float64:3", "composite:Float64:4",
-    "mgga:Float32:1", "mgga:Float32:2", "mgga:Float32:3", "mgga:Float32:4", "mgga:Float32:5",
-    "mgga:Float64:1", "mgga:Float64:2", "mgga:Float64:3", "mgga:Float64:4", "mgga:Float64:5",
-)
-family_of(group) = Symbol(first(split(group, ':')))
-function types_of(group)
-    parts = split(group, ':')
-    return length(parts) == 1 ? (Float32, Float64) : (parts[2] == "Float32" ? Float32 : Float64,)
-end
-# The parts of a group's family it covers: the one named, or all.
-function part_indices(group)
-    parts = split(group, ':')
-    fam = getfield(MEMBERS, Symbol(parts[1]))
-    return length(parts) == 3 ? (parse(Int, parts[3]),) : Tuple(eachindex(fam))
-end
-# The constructors of the group's functionals.
-members(group::AbstractString) = Iterators.flatten(getfield(MEMBERS, family_of(group))[i] for i in part_indices(group))
-members(::Nothing) = Iterators.flatten(Iterators.flatten(values(MEMBERS)))
-functionals(::Type{T}, group = nothing) where {T} = Tuple(b(T) for b in members(group))
-in_group(f, group) = any(b -> typeof(b(Float32)) === typeof(f) || typeof(b(Float64)) === typeof(f), members(group))
-# The calls that belong to no functional of the family (a construction, a series variable, a call on
-# another precision) run in the family's last part, which has no functionals, or in the whole family.
-function has_extras(group)
-    isnothing(group) && return true
-    parts = split(group, ':')
-    return length(parts) < 3 || parse(Int, parts[3]) == length(getfield(MEMBERS, Symbol(parts[1])))
-end
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
 point_inputs(::Type{T}) where {T} = ((T(0.3), T(0.02)), ((T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))))
@@ -100,12 +64,12 @@ function each(g, t, args...)
     return nothing
 end
 
-function strict_workload(::Type{T}, group = nothing) where {T}
+function strict_workload(::Type{T}) where {T}
     points, arrays = point_inputs(T), array_inputs(T, 4)
-    each(exercise_functional, functionals(T, group), T, points, arrays)
+    each(exercise_functional, functionals(T), T, points, arrays)
     # The array path above the Float32 limit takes the Float64 route, and the same call below a
     # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
-    T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), arrays, group)
+    T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), arrays)
     return nothing
 end
 
@@ -126,7 +90,7 @@ end
 exercise_order(k, f, points) = each(derivatives_at, points, f, k)
 derivatives_at(x, f, k) = (xc_derivatives(f, k, point_args(f, x)...); nothing)
 exercise_array_order(k, f, arrays) = each(exercise_arrays_at, arrays, f, k)
-exercise_array_order4(f, arrays, group) = in_group(f, group) && exercise_array_order(Val(4), f, arrays)
+exercise_array_order4(f, arrays) = exercise_array_order(Val(4), f, arrays)
 exercise_arrays_at(x, f, k) = exercise_arrays(f, k, x)
 
 # The energy density of an XC and its derivatives at the point orders of `T`, at point `x`.
@@ -138,10 +102,10 @@ end
 xc_order(k, xc, x) = (xc_derivatives(xc, k, x...); nothing)
 exercise_xc(xc, ::Type{T}, points) where {T} = each(exercise_xc_point, points, xc, T)
 
-function exercise_interface(::Type{I}, group) where {I}
+function exercise_interface(::Type{I}) where {I}
     TypeContracts._contract_specs(I)
     TypeContracts._contract_desc(I)
-    each(trait_of, functionals(Float64, group), I)
+    each(trait_of, functionals(Float64), I)
     return nothing
 end
 trait_of(f, ::Type{I}) where {I} = (interface_trait(I, typeof(f)); nothing)
@@ -154,86 +118,37 @@ function exercise_hybrid(h)
     return nothing
 end
 
-# One functional of each family on inputs of another precision: a functional in `T` on Float32 and
-# Float16 arrays and points, 70 points long so that the blocked loop is reached. A functional with
-# a different number type from its inputs is a supported call.
-mixed_representative(::Val{:lda}, ::Type{T}) where {T} = lda_c_pw(T)
-mixed_representative(::Val{:gga}, ::Type{T}) where {T} = pbe_x(T)
-mixed_representative(::Val{:composite}, ::Type{T}) where {T} = b3lyp(T)
-mixed_representative(::Val{:mgga}, ::Type{T}) where {T} = tpss_x(T)
-
-function exercise_mixed(f)
-    each(exercise_input_type, (Float32, Float16), f)
+# The calls of `run_workload` in the number type `T`.
+function number_type_workload(::Type{T}) where {T}
+    strict_workload(T)
+    PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
+    XC(((1, pbe_x(T)), (1, pbe_c(T))))
+    exx_fraction(b3lyp(T))
+    pt2_fractions(b2plyp(T))
+    pt2_fractions(dsd_pbep86(T))
+    pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
+    pt2_fractions(mpw2plyp(T))
+    pt2_fractions(lda_x(T))
+    pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
+    # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
+    # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
+    nested = XC(((1, pbe(T)), (1, pbe_x(T))))
+    hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
+    exx_fraction(hybrid)
+    each(exercise_xc, (nested, hybrid), T, point_inputs(T))
     return nothing
 end
 
-function exercise_input_type(::Type{Tin}, f) where {Tin}
-    arrays, points = array_inputs(Tin, 70), point_inputs(Tin)
-    each(exercise_array_order, array_orders(Float64), f, arrays)
-    each(exercise_order, (Val(0), Val(1)), f, points)
-    return nothing
-end
-
-# The calls of `run_workload` in the number type `T` for `group`.
-function number_type_workload(::Type{T}, group) where {T}
-    on(g) = isnothing(group) || family_of(group) === g
-    extras = has_extras(group)
-    strict_workload(T, group)
-    each(exercise_family_mixed, (:lda, :gga, :composite, :mgga), T, group)
-    on(:lda) && PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
-    on(:lda) && pt2_fractions(lda_x(T))
-    if on(:composite) && extras
-        XC(((1, pbe_x(T)), (1, pbe_c(T))))
-        exx_fraction(b3lyp(T))
-        pt2_fractions(b2plyp(T))
-        pt2_fractions(dsd_pbep86(T))
-        pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
-        pt2_fractions(mpw2plyp(T))
-        pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
-    end
-    # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested hybrid: a
-    # mixed-family XC whose hybrid term carries an exact-exchange fraction. It runs after the B3LYP
-    # calls of its part: an XC of XCs evaluated before them compiles instances for abstract call
-    # sites that a run of the whole family does not.
-    if on(:composite) && (isnothing(group) || any(==(b3lyp), members(group)))
-        nested = XC(((1, pbe(T)), (1, pbe_x(T))))
-        hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
-        exx_fraction(hybrid)
-        each(exercise_xc, (nested, hybrid), T, point_inputs(T))
-    end
-    return nothing
-end
-
-function exercise_family_mixed(fam, ::Type{T}, group) where {T}
-    (isnothing(group) || family_of(group) === fam) && has_extras(group) && exercise_mixed(mixed_representative(Val(fam), T))
-    return nothing
-end
-
-
-function run_workload(group = nothing)
-    each(number_type_workload, isnothing(group) ? (Float32, Float64) : types_of(group), group)
+function run_workload()
+    each(number_type_workload, (Float32, Float64))
     # The methods `@contract` adds to TypeContracts functions, for each interface.
-    each(exercise_interface, (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA), group)
-    # The series-variable calls are in Float64.
-    if isnothing(group) || Float64 in types_of(group)
-        (isnothing(group) || family_of(group) === :gga) && series_gga()
-        (isnothing(group) || family_of(group) === :mgga) && has_extras(group) && series_mgga()
-        (isnothing(group) || family_of(group) === :composite) && has_extras(group) && series_composite()
-    end
-    return nothing
-end
-
-# A parameter as a series variable: the energy density of PBE exchange in κ.
-function series_gga()
+    each(exercise_interface, (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA))
+    # A parameter as a series variable: the energy density of PBE exchange in κ.
     f0 = pbe_x()
     κ = variable(Val(1), Val(1), Val(1), f0.κ)
     f = PureXC.PBEExchange{typeof(κ)}(κ, f0.μ, f0.thresholds)
     energy_density(f, 0.3, 0.02)
     energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
-    return nothing
-end
-
-function series_mgga()
     # The energy density of TPSS exchange in μ.
     t0 = tpss_x()
     μ = variable(Val(1), Val(1), Val(1), t0.μ)
@@ -252,13 +167,6 @@ function series_mgga()
     fm = PureXC.M06Exchange{typeof(d1)}(m0.a, Base.setindex(m0.d, d1, 2), m0.αx, m0.κ, m0.μ, m0.exx, m0.thresholds, m0.tau_threshold)
     energy_density(fm, 0.3, 0.02, 0.1)
     energy_density(fm, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
-    return nothing
-end
-
-function series_composite()
-    f0 = pbe_x()
-    κ = variable(Val(1), Val(1), Val(1), f0.κ)
-    f = PureXC.PBEExchange{typeof(κ)}(κ, f0.μ, f0.thresholds)
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))

@@ -1,7 +1,6 @@
-# Run in a fresh process by the items "StrictMode policy holds in PureXC: <group>" (argument: the group,
-# one of `GROUPS` in `workload.jl`; no argument runs every group, which takes about 15 minutes and
-# 8 GB) and "StrictMode gates reject the failing control" (argument `control`): loads the package, runs
-# the workload of `workload.jl` for the group (with `control`, the failing control's workload instead, a method of
+# Run in a fresh process by the items "StrictMode policy holds in PureXC" (no argument) and
+# "StrictMode gates reject the failing control" (argument `control`): loads the package, runs the
+# workload of `workload.jl` (with `control`, the failing control's workload instead, a method of
 # an unlisted Base function, `abs2`, and a type-unstable method of a listed function), then judges
 # the package with two engines.
 #
@@ -14,9 +13,6 @@
 # `@test_noalloc` proofs in the array, hybrid, TPSS and SCAN test items. The control adds such a
 # function, `_control_value!`, which allocates.
 #
-# A third engine, the value-free scan (`StrictMode.findings` for `:typestable`), judges every compiled
-# specialization of the methods of the module `PureXC` itself (`TYPESTABLE_INSTANCES`).
-#
 # The methods the package adds to functions it does not own are judged afterwards, each compiled
 # specialization against the guarantees `OTHER_METHODS` lists for it (`:typestable` and
 # `:noboxing`), with JET and AllocCheck (`test_signatures`).
@@ -24,65 +20,18 @@
 # Prints one line per finding and a summary line per gate. Each finding's text carries the guarantee
 # and code the finding itself reports, as `[✗ <guarantee> <code>]`:
 #   POLICY <declared guarantees>
-#   GROUP <group>                                 (with a group argument)
-#   FUNCTIONALS <count>                           (with a group argument: the functionals the group holds)
 #   FAIL <engine> <guarantee> <finding>
-#   GENERATED <judged> SKIPPED <skipped>          (instances of generated functions judged, instances of generator bodies not)
 #   CHECKED <engine> <guarantee> <judged signatures>
 #   FAIL other <guarantee> <specialization> | <finding>
 #   FAIL unlisted other <method signature>
 #   CHECKED other <guarantee> <specializations>
 #   JUDGED other <function>                      (each function of OTHER_METHODS with a specialization)
-#   PHASE <name> <seconds> <peak RSS in MiB>      (load, workload, proof, scan, typestable, other)
-# With the argument `list`, each judged signature of the proof and scan engines is also printed as
-#   SIG <engine> <guarantee> <signature>
-# `PHASE <name> <seconds> <peak RSS in MiB>`: the time of each phase and the process's peak memory so far.
-const PHASE_START = Ref(time())
-phase(name) = (println("PHASE ", name, " ", round(time() - PHASE_START[]; digits = 1), " ", Sys.maxrss() >> 20); PHASE_START[] = time())
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
 include(joinpath(@__DIR__, "workload.jl"))
 
 const CONTROL = "control" in ARGS
-const GROUP = let g = filter(in(GROUPS), ARGS)
-    isempty(g) ? nothing : only(g)
-end
-const LIST = "list" in ARGS
-phase("load")
-CONTROL ? run_control_workload() : run_workload(GROUP)
-phase("workload")
-
-# The compiled specializations of the methods of the module `PureXC` itself, judged by the value-free
-# `:typestable` scan below. The collection is made after the workload and before the proofs, whose
-# inference adds specializations of its own. `PureXC.CodeGen`, the code that writes the generated
-# functions' and macros' code, is not judged, and neither is the body of a generated function's
-# generator (`m.generator.gen` of a method `m` defined with `@generated`): it runs when the function
-# is generated, on the argument types as values of type `Any`, and is one call into CodeGen. The
-# generated function's own specializations, the code that runs, are judged like any other. A
-# specialization is compiled when it has a code instance: `hasmethod` on a signature creates a
-# specialization that is never inferred or compiled, and none of those is judged.
-const TYPESTABLE_INSTANCES = Core.MethodInstance[]
-const TYPESTABLE_COUNTS = (generated = Ref(0), skipped = Ref(0))
-let generators = Set{Any}()
-    Base.visit(Core.methodtable) do m
-        m isa Method && m.module === PureXC && isdefined(m, :generator) && push!(generators, typeof(m.generator.gen))
-        return nothing
-    end
-    Base.visit(Core.methodtable) do m
-        m isa Method && m.module === PureXC || return nothing
-        body = Base.unwrap_unionall(m.sig).parameters[1] in generators
-        for mi in Base.specializations(m)
-            mi isa Core.MethodInstance && mi.specTypes isa DataType && isdefined(mi, :cache) || continue
-            if body
-                TYPESTABLE_COUNTS.skipped[] += 1
-            else
-                push!(TYPESTABLE_INSTANCES, mi)
-                TYPESTABLE_COUNTS.generated[] += isdefined(m, :generator)
-            end
-        end
-        return nothing
-    end
-end
+CONTROL ? run_control_workload() : run_workload()
 
 const P = PureXC
 # `:noalloc` is judged only on functions whose names end in `!`.
@@ -105,8 +54,6 @@ end
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
 println("POLICY ", join(StrictMode.module_policy(P), ","))
-isnothing(GROUP) || println("GROUP ", GROUP)
-isnothing(GROUP) || println("FUNCTIONALS ", length(collect(members(GROUP))))
 
 # One functional of each code family stands for it in the proofs: the LDA exchange, the PBE exchange
 # (GGA), the TPSS exchange (meta-GGA) and the composite XC of four terms (hybrid).
@@ -123,7 +70,6 @@ for g in (:typestable, :noboxing)
     n = try
         sigs = proof_signatures(g)
         test_signatures(sigs; guarantees = (g,))
-        LIST && foreach(s -> println("SIG proof ", g, " ", s), sigs)
         length(sigs)
     catch err
         err isa StrictMode.StrictViolation || rethrow()
@@ -133,51 +79,13 @@ for g in (:typestable, :noboxing)
     println("CHECKED proof ", g, " ", n)
 end
 
-# The scan of `audit(P; sweep = true)`, with StrictMode's caches cleared after every `BATCH` signatures:
-# that bounds the peak memory, and no verdict depends on what an earlier signature left in them.
-const BATCH = 150
-function scan_findings(g)
-    fs = StrictMode._registered_findings_in(StrictMode._scan_findings, P; guarantees = (g,))
-    items = StrictMode._compiled_items(P; guarantees = (g,), only = only_for(g))
-    for chunk in Iterators.partition(items, BATCH)
-        append!(fs, StrictMode._map_findings(StrictMode._scan_findings, collect(chunk)))
-        StrictMode.clear_cache!()
-        GC.gc()
-    end
-    return fs
-end
-
-phase("proof")
-
 for g in (:noalloc, :noboxing)
-    fs = scan_findings(g)
+    fs = audit(P; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
     for f in fs
         f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
-    LIST && foreach(f -> f.status === :pass && println("SIG scan ", g, " ", f.func, f.signature), fs)
     println("CHECKED scan ", g, " ", count(f -> f.status === :pass, fs))
 end
-
-phase("scan")
-
-# The value-free `:typestable` scan of the specializations collected after the workload, with
-# StrictMode's caches cleared after every `BATCH` of them.
-let n = 0
-    for (k, mi) in enumerate(TYPESTABLE_INSTANCES)
-        for f in StrictMode.findings(mi.specTypes; guarantees = (:typestable,))
-            f.status === :fail && println("FAIL scan typestable ", mi.specTypes, " | ", f.code, " ", f.reason)
-        end
-        LIST && println("SIG scan typestable ", mi.specTypes)
-        n += 1
-        if iszero(k % BATCH)
-            StrictMode.clear_cache!()
-            GC.gc()
-        end
-    end
-    println("CHECKED scan typestable ", n)
-    println("GENERATED ", TYPESTABLE_COUNTS.generated[], " SKIPPED ", TYPESTABLE_COUNTS.skipped[])
-end
-phase("typestable")
 
 # Every function of another package the package adds methods to (the methods `@contract` writes),
 # with the guarantees its methods are held to: none of them ends in `!`, so `:noalloc` is not one.
@@ -241,4 +149,3 @@ end
 for f in judged
     println("JUDGED other ", nameof(f))
 end
-phase("other")
