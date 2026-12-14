@@ -715,3 +715,10 @@ file = "src/real.jl"
 find = '<(a::Taylor, b::Real) = value(a) < b || (value(a) == b && _first_nonzero(a) < 0)'
 replace = '<(a::Taylor, b::Real) = value(a) <= b || (value(a) == b && _first_nonzero(a) < 0)'
 expect = "comparisons: values first, then the higher coefficients"
+
+[[mutation]]
+name = "loop-boxed-threshold"
+file = "src/loops.jl"
+find = 'n > (isbitstype(T) ? _UNROLL_MAX : _UNROLL_MAX_BOXED)'
+replace = 'n > _UNROLL_MAX'
+expect = "kernels of a boxed coefficient type switch to the loop form at a lower size"
