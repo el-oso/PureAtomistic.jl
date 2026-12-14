@@ -2377,6 +2377,222 @@
         },
         "status": "available"
       },
+      "m06l_x polarized k=0 Float32": {
+        "calibration_s": 0.0007333437500000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.025713479,
+          0.025564937000000003,
+          0.025530125
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=0 Float64": {
+        "calibration_s": 0.0007329375000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.025851541500000002,
+          0.0257390625,
+          0.0256448745
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=1 Float32": {
+        "calibration_s": 0.0007329165000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.067954521,
+          0.0678081665,
+          0.0680516665
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=1 Float64": {
+        "calibration_s": 0.000732917,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0678636875,
+          0.0679113955,
+          0.068028396
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=2 Float32": {
+        "calibration_s": 0.000732958,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.23235250000000002,
+          0.230802625,
+          0.23051858300000003
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=2 Float64": {
+        "calibration_s": 0.0007329375000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.23072775,
+          0.230471,
+          0.231148542
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=0 Float32": {
+        "calibration_s": 0.0007329375000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0126062295,
+          0.012540416500000002,
+          0.0125901665
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=0 Float64": {
+        "calibration_s": 0.0007329585000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0126175625,
+          0.0125692705,
+          0.012551791500000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=1 Float32": {
+        "calibration_s": 0.0007329165000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.031111916500000003,
+          0.0311113335,
+          0.0311117505
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=1 Float64": {
+        "calibration_s": 0.000732917,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.031069666500000002,
+          0.031086541500000002,
+          0.0311206875
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=2 Float32": {
+        "calibration_s": 0.000732959,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.112777708,
+          0.11145091700000001,
+          0.11136691600000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=2 Float64": {
+        "calibration_s": 0.000732979,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.11114583400000001,
+          0.11127695800000001,
+          0.11679470900000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
       "mpw2plyp polarized k=0 Float32": {
         "calibration_s": 0.0007328955000000001,
         "forms": [
@@ -7344,6 +7560,222 @@
         "source": {
           "purexc_commit": "68cbb86e997d",
           "record": "purexc_speed_mac_68cbb86e.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=0 Float32": {
+        "calibration_s": 0.0007329585000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0915399585,
+          0.09201389600000001,
+          0.09164483300000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=0 Float64": {
+        "calibration_s": 0.000732917,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.0920324165,
+          0.0920272295,
+          0.09153414550000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=1 Float32": {
+        "calibration_s": 0.0007329375000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09179262500000002,
+          0.092323104,
+          0.091915792
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=1 Float64": {
+        "calibration_s": 0.00073291675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.09184500000000001,
+          0.09238172950000001,
+          0.09184470850000001
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=2 Float32": {
+        "calibration_s": 0.0007329795000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.496501292,
+          3.517136583,
+          3.501878708
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x polarized k=2 Float64": {
+        "calibration_s": 0.0007329585000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.497098416,
+          3.520922584,
+          3.500517125
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=0 Float32": {
+        "calibration_s": 0.000732917,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.046122417000000006,
+          0.046355667,
+          0.046092125000000005
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=0 Float64": {
+        "calibration_s": 0.0007329585000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.046012417,
+          0.046293,
+          0.046089500000000005
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=1 Float32": {
+        "calibration_s": 0.0007329375000000001,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.04626625,
+          0.046441084,
+          0.046195167
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=1 Float64": {
+        "calibration_s": 0.000732896,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.046169958000000004,
+          0.046503792,
+          0.046199417
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=2 Float32": {
+        "calibration_s": 0.0007319585,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.819512333,
+          0.8232981250000001,
+          0.820012583
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
+        },
+        "status": "available"
+      },
+      "m06l_x restricted k=2 Float64": {
+        "calibration_s": 0.0007319585,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.8201633330000001,
+          0.8265962090000001,
+          0.820627584
+        ],
+        "source": {
+          "purexc_commit": "a58f2db4f703",
+          "record": "libxc_speed_mac.json"
         },
         "status": "available"
       },
