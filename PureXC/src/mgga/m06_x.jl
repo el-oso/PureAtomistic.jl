@@ -12,7 +12,7 @@
 """
     M06Exchange{T}(a, d, αx, κ, μ, exx, thresholds, tau_threshold)
 
-M06-type exchange, Σ_σ e_σ^LSDA·[F_x^PBE(s_σ)·f(w_σ) + h(x_σ², z_σ)]: the twelve coefficients `a` of
+M06-type exchange, `Σ_σ e_σ^LSDA·(F_x^PBE(s_σ)·f(w_σ) + h(x_σ², z_σ))`: the twelve coefficients `a` of
 f(w) = Σ aᵢwⁱ, the VS98 coefficients `d` (an `NTuple{6}`, d₀ … d₅) of h with its α = `αx`, or
 `nothing` for no h term, PBE's κ and μ, and the exact-exchange fraction `exx` that a caller adds
 (see [`exx_fraction`](@ref); no output includes it). Parameters in the number type `T`; the
