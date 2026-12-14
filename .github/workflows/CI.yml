@@ -25,6 +25,7 @@ jobs:
           - {package: PureXC, version: '1.13', shard: 1}
           - {package: PureXC, version: '1.13', shard: 2}
           - {package: PureXC, version: '1.13', shard: 3}
+          - {package: PureXC, version: '1.13', shard: 4}
     steps:
       - uses: actions/checkout@v4
       # PureAtomistic's tests load checkpoints through PureMLIP's checkpoint cache.
@@ -186,7 +187,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -231,7 +232,7 @@ jobs:
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          for n in 1 2 3; do
+          for n in 1 2 3 4; do
             tar -xzf "$RUNNER_TEMP/cov/purexc-cov-$n/cov.tgz" -C "$RUNNER_TEMP/cov/purexc-cov-$n"
             (cd "$RUNNER_TEMP/cov/purexc-cov-$n" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}

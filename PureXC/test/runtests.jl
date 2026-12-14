@@ -36,7 +36,7 @@ const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 # The shards of the suite, by test file. Every test file with an item is in exactly one shard;
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
-    (files = ["array_tests.jl"],),
+    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl"],),
     (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl"],),
     (
         files = [
@@ -46,6 +46,7 @@ const SHARDS = [
             "tpss_tests.jl", "tpss_x_rules_tests.jl", "vwn_tests.jl",
         ],
     ),
+    (files = ["array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"],),
 ]
 
 const SHARD = parse(Int, get(ENV, "PUREXC_SHARD", "0"))

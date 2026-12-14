@@ -6,17 +6,17 @@
 # The test files (in PureXC/test/) that cover each mutated source file: an entry runs only the files
 # of its source file's row, and its `expect` must name an item or test set of them.
 [tests]
-"../PureTaylor/src/arith.jl" = ["array_tests.jl"]
-"../PureTaylor/src/loops.jl" = ["array_tests.jl"]
-"src/array.jl" = ["array_tests.jl", "mgga_tests.jl"]
+"../PureTaylor/src/arith.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"]
+"../PureTaylor/src/loops.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"]
+"src/array.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "mgga_tests.jl"]
 "src/composite.jl" = ["double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl"]
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
 "src/gga/lyp_c.jl" = ["blyp_tests.jl"]
 "src/gga/mpw91_x.jl" = ["mpw91_tests.jl"]
 "src/gga/p86_c.jl" = ["p86_tests.jl"]
-"src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
-"src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
+"src/gga/pbe_c.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
+"src/gga/pbe_x.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
 "src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "tpss_c_rules_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
@@ -31,7 +31,7 @@
 "src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
-"src/validate.jl" = ["array_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
+"src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -378,22 +378,22 @@ expect = "pbe_x polarized entries that couple the channels are zero"
 [[mutation]]
 name = "pbe-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
-replace = '_store_all_dense!(::Union{B88Exchange, MPW91Exchange}, p::Tuple'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
+replace = '_round_robin_stores(::Union{B88Exchange, MPW91Exchange, TPSSExchange}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "b88-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
-replace = '_store_all_dense!(::Union{PBEExchange, MPW91Exchange}, p::Tuple'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, MPW91Exchange, TPSSExchange}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "mpw91-x-dense-store-order"
 file = "src/array.jl"
-find = '_store_all_dense!(::Union{PBEExchange, B88Exchange, MPW91Exchange}, p::Tuple'
-replace = '_store_all_dense!(::Union{PBEExchange, B88Exchange}, p::Tuple'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, TPSSExchange}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
