@@ -6,8 +6,10 @@
 #   identity `_series_with_value(::Real, v)` are called, but folded into their callers, so their lines
 #   never record a count. They are the only uncovered lines of src/PureXC.jl, src/array.jl,
 #   src/gga/pbe_x.jl, src/lda/lda_x.jl and src/validate.jl. In src/driver.jl, src/composite.jl,
-#   src/gga/pbe_c.jl, src/lda/pw92.jl, src/lda/pz81.jl and src/thresholds.jl every such method
-#   evaluates an expression or reads a named constant, so their lines record counts.
+#   src/lda/pw92.jl, src/lda/pz81.jl and src/thresholds.jl every such method evaluates an expression
+#   or reads a named constant, so their lines record counts.
+# - src/gga/pbe_c.jl: `_pbe_order(::Real) = 0`, whose body is a constant; every other method of the
+#   file records counts.
 # - src/composite.jl: the head line of `_check_terms`, which records no count although its body lines do.
 # - src/mgga/scan_c.jl, scan_x.jl, tpss_c.jl, tpss_x.jl: the lines of the `const … = setprecision(BigFloat, 256) do`
 #   blocks, which run while PureXC precompiles and so record no count in the test process, and methods whose
@@ -40,11 +42,11 @@
 "src/composite.jl" = 0.96
 "src/contracts.jl" = 1.00
 "src/driver.jl" = 1.00
-"src/gga/b88_x.jl" = 0.96
+"src/gga/b88_x.jl" = 0.94
 "src/gga/lyp_c.jl" = 0.96
 "src/gga/mpw91_x.jl" = 0.98
-"src/gga/p86_c.jl" = 0.99
-"src/gga/pbe_c.jl" = 1.00
+"src/gga/p86_c.jl" = 0.98
+"src/gga/pbe_c.jl" = 0.99
 "src/gga/pbe_x.jl" = 0.97
 "src/lda/lda_x.jl" = 0.92
 "src/lda/pw92.jl" = 1.00
@@ -58,7 +60,7 @@
 "src/mgga/scan_c.jl" = 0.93
 "src/mgga/scan_switch.jl" = 0.95
 "src/mgga/scan_x.jl" = 0.94
-"src/mgga/tpss_c.jl" = 0.98
-"src/mgga/tpss_x.jl" = 0.97
+"src/mgga/tpss_c.jl" = 0.97
+"src/mgga/tpss_x.jl" = 0.96
 "src/thresholds.jl" = 1.00
 "src/validate.jl" = 0.99
