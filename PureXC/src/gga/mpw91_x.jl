@@ -181,15 +181,7 @@ end
 end
 
 @generated function _mpw91_pow_coefficients(t::T, p0::T, h::T, ::Val{K}) where {T, K}
-    d = [Symbol(:d, k) for k in 0:K]
-    body = Expr(:block, Expr(:meta, :inline), :($(d[1]) = t * p0))
-    K >= 1 && push!(body.args, :($(d[2]) = h * t))
-    K >= 2 && push!(body.args, :(r = inv(p0)))
-    for k in 2:K
-        push!(body.args, :($(d[k + 1]) = $(d[k]) * ((h - $(k - 1)) / $k) * r))
-    end
-    push!(body.args, Expr(:tuple, d...))
-    return body
+    return CodeGen._mpw91_pow_coefficients(K)
 end
 
 # The term of `_mpw91_small` where p₀ < 2^(−30) (`_mpw91_low_at`): with Q = (C_x·A + N)/A and
@@ -285,25 +277,7 @@ end
 # ĥ₁ = (1/(√p₀·√(1 + q)) − ĥ₀)/2, and the recurrence of `_b88_h_recurrence` multiplied by p₀^(j+1):
 # 4(1 + q)(j + 1)(j + 2)·ĥ_{j+2} = −(j + 1)(4j(2 + q) + 8 + 6q)·ĥ_{j+1} − (2j + 1)²·ĥ_j.
 @generated function _mpw91_h_scaled(q::T, ly::T, c6::T, ::Val{K}) where {T, K}
-    c = [Symbol(:c, j) for j in 0:K]
-    body = Expr(:block, Expr(:meta, :inline))
-    push!(
-        body.args, quote
-            r = fast_sqrt(1 + q)
-            sp = fast_sqrt(c6) * fast_exp(ly / 2)
-            $(c[1]) = (ly / 2 + fast_log(c6) / 2 + fast_log1p(r)) / sp
-        end
-    )
-    K >= 1 && push!(body.args, :($(c[2]) = (inv(sp * r) - $(c[1])) / 2))
-    K >= 2 && push!(body.args, :(dd = 4 * (1 + q)))
-    for j in 0:(K - 2)
-        push!(
-            body.args,
-            :($(c[j + 3]) = (-$(j + 1) * ($(4j) * (2 + q) + 8 + 6 * q) * $(c[j + 2]) - $((2j + 1)^2) * $(c[j + 1])) / ($((j + 1) * (j + 2)) * dd))
-        )
-    end
-    push!(body.args, Expr(:tuple, c...))
-    return body
+    return CodeGen._mpw91_h_scaled(K)
 end
 
 # (E3): e(n, σ) = 2·e_σ(n/2, σ/4), with σ raised to the floor σ_thr² first (rule 3). The channel n/2

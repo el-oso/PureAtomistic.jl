@@ -89,12 +89,7 @@ end
 # Field by field in generated code, so that each `_check_field` call has the concrete type of its
 # output field and of its component type.
 @generated function _check_out(out::NamedTuple{names}, ::Type{R}, ρ::AbstractArray) where {names, R <: NamedTuple}
-    if fieldnames(R) != names
-        msg = "xc: out has the fields $names, which differ from those of the derivatives $(fieldnames(R))"
-        return :(throw(ArgumentError($msg)))
-    end
-    checks = (:(_check_field($(QuoteNode(n)), out.$n, $(fieldtype(R, n)), ρ, pts)) for n in names)
-    return Expr(:block, :(pts = _points(ρ)), checks..., :(return nothing))
+    return CodeGen._check_out(names, R)
 end
 
 function _check_field(n, a, ::Type{T}, ρ, pts) where {T}
@@ -116,7 +111,7 @@ end
 
 # Field by field in generated code, so that no `map` over a large NamedTuple is compiled.
 @generated function _store_all!(out::NamedTuple{names}, r::NamedTuple{names}, j) where {names}
-    return Expr(:block, (:(_store!(out.$n, r.$n, j)) for n in names)..., :(return nothing))
+    return CodeGen._store_all(names)
 end
 
 # The point loops test every point as they evaluate it: the checked loop by the branch-free
@@ -348,23 +343,7 @@ in its loop metadata; `Val{1}` leaves the loop as `@simd ivdep` emits it. The co
 the branches fold at compile time.
 """
 macro interleave(count, loop)
-    plain = macroexpand(__module__, loop)
-    function with_count(e, c)
-        e isa Expr || return e
-        e.head === :loopinfo && return Expr(:loopinfo, e.args..., (Symbol("llvm.loop.interleave.count"), c))
-        return Expr(e.head, map(x -> with_count(x, c), e.args)...)
-    end
-    c = gensym(:count)
-    return quote
-        $c = $(esc(count))
-        if $c isa Val{4}
-            $(esc(with_count(plain, 4)))
-        elseif $c isa Val{2}
-            $(esc(with_count(plain, 2)))
-        else
-            $(esc(plain))
-        end
-    end
+    return CodeGen._interleave(__module__, count, loop)
 end
 
 # The vector width in bits of the host's instruction-set level: 512 with AVX-512, 256 with AVX2, and
@@ -409,18 +388,7 @@ lets the code-shape tests (`test/codeshape_tests.jl`) tell that loop apart from 
 function in the optimized IR.
 """
 macro marked(name::Symbol, loop)
-    found = Ref(false)
-    walk(e) = e
-    function walk(e::Expr)
-        if e.head === :loopinfo
-            found[] = true
-            return Expr(:loopinfo, e.args..., (Symbol("purexc.", name),))
-        end
-        return Expr(e.head, map(walk, e.args)...)
-    end
-    ex = walk(macroexpand(__module__, loop))
-    found[] || error("@marked: no loop metadata in the expansion of the loop")
-    return esc(ex)
+    return CodeGen._marked(__module__, name, loop)
 end
 
 # The dense point loop: inputs and outputs are `Array`s of IEEE floats, read and written through
@@ -903,7 +871,7 @@ end
 end
 
 @generated function _store_all_dense!(p::Tuple, r::NamedTuple{names}, j) where {names}
-    return Expr(:block, Expr(:meta, :inline), (:(_store_dense!(p[$i], r.$(names[i]), j)) for i in eachindex(names))..., :(return nothing))
+    return CodeGen._store_all_dense(names)
 end
 
 # The stores of `_store_all_dense!` for the loop functional fe. For `PBEExchange`, `B88Exchange`,
@@ -920,17 +888,7 @@ _round_robin_stores(f) = false
 _round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true
 
 @generated function _store_round_robin_dense!(p::Tuple, r::NamedTuple{names, V}, j) where {names, V}
-    nc(T) = T <: Tuple ? fieldcount(T) : 0
-    stores = Expr[]
-    for t in 0:maximum(i -> nc(fieldtype(V, i)), eachindex(names); init = 0), i in eachindex(names)
-        c = nc(fieldtype(V, i))
-        if c == 0
-            t == 0 && push!(stores, :(unsafe_store!(p[$i], r.$(names[i]), j)))
-        elseif 1 <= t <= c
-            push!(stores, :(unsafe_store!(p[$i], r.$(names[i])[$t], $c * (j - 1) + $t)))
-        end
-    end
-    return Expr(:block, Expr(:meta, :inline), stores..., :(return nothing))
+    return CodeGen._store_round_robin_dense(names, V)
 end
 
 """
@@ -947,11 +905,5 @@ function xc_outputs(f::AbstractFunctional, k::Val, ρ::AbstractArray, σ::Vararg
 end
 
 @generated function _outputs_like(::Type{NamedTuple{names, V}}, ρ::AbstractArray) where {names, V}
-    fields = map(1:length(names)) do i
-        t = fieldtype(V, i)
-        R = t <: Tuple ? eltype(t) : t
-        c = _ncomp(t)
-        :(similar(ρ, $R, (Base.OneTo($c), axes(ρ, ndims(ρ)))))
-    end
-    return :(NamedTuple{$names}($(Expr(:tuple, fields...))))
+    return CodeGen._outputs_like(names, V)
 end

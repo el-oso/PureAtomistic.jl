@@ -61,6 +61,7 @@ functional `f`. Each concrete functional type defines its own method.
 """
 function kind end
 
+include("codegen.jl")
 include("thresholds.jl")
 include("validate.jl")
 include("driver.jl")

@@ -360,32 +360,15 @@ derivatives is an exact zero of its shape (a number, or a tuple over the density
 a and the σ multisets of size b).
 """
 @generated function _lda_in_gga(::Val{K}, ::Val{nρ}, r::NamedTuple{names}) where {K, nρ, names}
-    nσ = nρ == 1 ? 1 : 3
-    nsets(n, m) = binomial(n + m - 1, m)
-    length(names) == K + 1 || error("PureXC: $(length(names)) LDA fields for order $K")
-    fields = Symbol[:e]
-    vals = Any[:(r.e)]
-    z = :(zero(typeof(r.e)))
-    for j in 1:K, a in j:-1:0
-        b = j - a
-        name = Symbol("v", j > 1 ? j : "", a > 0 ? "rho" : "", a > 1 ? a : "", b > 0 ? "sigma" : "", b > 1 ? b : "")
-        push!(fields, name)
-        if b == 0
-            name in names || error("PureXC: the LDA outputs have no field $name")
-            push!(vals, :(r.$name))
-        else
-            push!(vals, nρ == 1 ? z : Expr(:tuple, ntuple(_ -> z, nsets(nρ, a) * nsets(nσ, b))...))
-        end
-    end
-    return :(NamedTuple{$(Tuple(fields))}($(Expr(:tuple, vals...))))
+    return CodeGen._lda_in_gga(K, nρ, names)
 end
 
 # Σ wᵢ·rᵢ over the NamedTuples rᵢ of the terms, field by field.
 @generated function _weighted(w::Real, r::NamedTuple{names}) where {names}
-    return Expr(:block, Expr(:meta, :inline), :(NamedTuple{$names}($(Expr(:tuple, (:(_scale(w, r.$n)) for n in names)...)))))
+    return CodeGen._weighted(names)
 end
 @generated function _sum(a::NamedTuple{names}, b::NamedTuple{names}) where {names}
-    return Expr(:block, Expr(:meta, :inline), :(NamedTuple{$names}($(Expr(:tuple, (:(_plus(a.$n, b.$n)) for n in names)...)))))
+    return CodeGen._sum(names)
 end
 _scale(w, x::Real) = oftype(x, w) * x
 _scale(w, x::Tuple) = ntuple(i -> _scale(w, x[i]), Val(length(x)))

@@ -277,12 +277,7 @@ end
 # σ_tot = σαα + 2σαβ + σββ and τ_tot = τα + τβ, the entry of a multi-index is that of
 # (α₁, α₂, α₃ + α₄ + α₅, α₆ + α₇) times 2^α₄, exact.
 @generated function _scan_c_merge(::Val{K}, d::Tuple) where {K}
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(4), Val(K))))
-    terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
-        j = pos[(α[1], α[2], α[3] + α[4] + α[5], α[6] + α[7])]
-        iszero(α[4]) ? :(d[$j]) : :($(2^α[4]) * d[$j])
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    return CodeGen._scan_c_merge(K)
 end
 
 # Measured in pure Float32 against the per-entry bound of the inputs' condition (`float32_bound` of

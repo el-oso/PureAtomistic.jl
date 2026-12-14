@@ -246,19 +246,7 @@ end
 # `multi_indices(Val(7), Val(K))` order, from those of the α channel (a, over (ρα, σαα, τα)) and the
 # β channel (b, over (ρβ, σββ, τβ)).
 @generated function _tpss_x_merge(::Val{K}, a::Tuple, b::Tuple) where {K}
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(3), Val(K))))
-    terms = map(PureTaylor.multi_indices(Val(7), Val(K))) do α
-        if all(iszero, α)
-            :(a[$(pos[(0, 0, 0)])] + b[$(pos[(0, 0, 0)])])
-        elseif all(iszero, (α[2], α[4], α[5], α[7]))
-            :(a[$(pos[(α[1], α[3], α[6])])])
-        elseif all(iszero, (α[1], α[3], α[4], α[6]))
-            :(b[$(pos[(α[2], α[5], α[7])])])
-        else
-            :(zero(a[1]))
-        end
-    end
-    return Expr(:tuple, terms...)
+    return CodeGen._tpss_x_merge(K)
 end
 
 # Measured per entry by `test/scans/point_float32_order.jl` (`mgga`): in pure Float32 every entry of

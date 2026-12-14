@@ -221,13 +221,7 @@ const _M06_C_A3_SHARE = 0.015625
 # The entries d of `multi_indices(Val(N), Val(K))` (K ≤ 2) times their inverse seed scales, left to
 # right: d·is_i at order 1, (d·is_i)·is_j at order 2; zero where the order includes variable z.
 @generated function _m06_c_scaled(::Val{K}, d::Tuple, is::NTuple{N}, ::Val{z}) where {K, N, z}
-    terms = map(enumerate(PureTaylor.multi_indices(Val(N), Val(K)))) do (q, β)
-        iszero(sum(β)) && return :(d[$q])
-        β[z] > 0 && return :(zero(d[$q]))
-        i, j = findfirst(>(0), β), findlast(>(0), β)
-        return sum(β) == 1 ? :(d[$q] * is[$i]) : :((d[$q] * is[$i]) * is[$j])
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    return CodeGen._m06_c_scaled(K, N, z)
 end
 
 # Whether (A3) applies at the caller's channel densities a and b (`_M06_C_A3_SHARE`). The test reads

@@ -37,7 +37,7 @@ function _cutoff end
 
 # The variables x[i] + s[i]·u_i of a series to order K, in input order.
 @generated function _seed(::Val{K}, x::NTuple{N}, s::NTuple{N}) where {K, N}
-    return Expr(:tuple, (:(variable(Val($N), Val($K), Val($i), x[$i], s[$i])) for i in 1:N)...)
+    return CodeGen._seed(K, N)
 end
 
 # The flat variable tuple regrouped as the functional's arguments.
@@ -54,23 +54,7 @@ end
 # a scalar; with two it is a tuple over the density multisets of size a (outer loop) and the σ
 # multisets of size b (inner loop), each in lexicographic order.
 @generated function _outputs(::Val{K}, ::Val{nρ}, ::Val{nσ}, d::NTuple{L}) where {K, nρ, nσ, L}
-    N = nρ + nσ
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(N), Val(K))))
-    length(pos) == L || error("PureXC: $L derivatives given for $N variables at order $K")
-    # Multisets of size m over 1:n as nondecreasing index tuples, in lexicographic order.
-    multisets(n, m) = m == 0 ? [()] : [(i, r...) for i in 1:n for r in multisets(n, m - 1) if isempty(r) || r[1] >= i]
-    counts(seq, n) = ntuple(i -> count(==(i), seq), n)
-    names = Symbol[:e]
-    vals = Any[:(d[$(pos[ntuple(_ -> 0, N)])])]
-    for j in 1:K, a in j:-1:0
-        b = j - a
-        b > 0 && iszero(nσ) && continue
-        push!(names, Symbol("v", j > 1 ? j : "", a > 0 ? "rho" : "", a > 1 ? a : "", b > 0 ? "sigma" : "", b > 1 ? b : ""))
-        αs = [(counts(r, nρ)..., counts(s, nσ)...) for r in multisets(nρ, a) for s in multisets(nσ, b)]
-        terms = [:(d[$(pos[α])]) for α in αs]
-        push!(vals, nρ == 1 ? only(terms) : Expr(:tuple, terms...))
-    end
-    return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
+    return CodeGen._outputs(K, nρ, nσ, L)
 end
 
 # The meta-GGA output fields, over `nρ` density, `nσ` σ and `nτ` τ variables. Order j has one field
@@ -79,22 +63,7 @@ end
 # field is a tuple over the density multisets of size a, then the σ multisets of size b, then the τ
 # multisets of size d (outer to inner), each in lexicographic order.
 @generated function _outputs(::Val{K}, ::Val{nρ}, ::Val{nσ}, ::Val{nτ}, d::NTuple{L}) where {K, nρ, nσ, nτ, L}
-    N = nρ + nσ + nτ
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(N), Val(K))))
-    length(pos) == L || error("PureXC: $L derivatives given for $N variables at order $K")
-    multisets(n, m) = iszero(m) ? [()] : [(i, r...) for i in 1:n for r in multisets(n, m - 1) if isempty(r) || r[1] >= i]
-    counts(seq, n) = ntuple(i -> count(==(i), seq), n)
-    exponent(x) = x > 1 ? x : ""
-    names = Symbol[:e]
-    vals = Any[:(d[$(pos[ntuple(_ -> 0, N)])])]
-    for j in 1:K, a in j:-1:0, b in (j - a):-1:0
-        c = j - a - b
-        push!(names, Symbol("v", exponent(j), a > 0 ? "rho" : "", exponent(a), b > 0 ? "sigma" : "", exponent(b), c > 0 ? "tau" : "", exponent(c)))
-        αs = [(counts(r, nρ)..., counts(s, nσ)..., counts(t, nτ)...) for r in multisets(nρ, a) for s in multisets(nσ, b) for t in multisets(nτ, c)]
-        terms = [:(d[$(pos[α])]) for α in αs]
-        push!(vals, nρ == 1 ? only(terms) : Expr(:tuple, terms...))
-    end
-    return :(NamedTuple{$(Tuple(names))}($(Expr(:tuple, vals...))))
+    return CodeGen._outputs(K, nρ, nσ, nτ, L)
 end
 
 # The derivatives to order K at the input values x, seeded with the scales s, grouped as nρ density
@@ -384,7 +353,7 @@ end
 # field in generated code: AllocCheck cannot prove `map` over a large NamedTuple allocation-free
 # (45 fields, polarized pbe_c at order 8).
 @generated function _outputs_in(::Type{R}, r::NamedTuple{names}) where {R, names}
-    return :(NamedTuple{names}($(Expr(:tuple, (:(_output_in(R, r.$n)) for n in names)...))))
+    return CodeGen._outputs_in(names)
 end
 @inline _output_in(::Type{R}, x::Real) where {R} = convert(R, x)
 @inline _output_in(::Type{R}, t::Tuple) where {R} = ntuple(i -> convert(R, t[i]), Val(length(t)))

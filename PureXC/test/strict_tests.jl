@@ -56,15 +56,17 @@ end
 end
 
 # `test/strict/scan.jl` in a fresh process: after the package workload, every compiled specialization
-# of the package passes StrictMode's value-free `:typestable` scan. Its output lines are described at
-# the top of that file. Tagged :pending while the scan still reports findings.
-@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks, :pending] begin
+# that the script judges passes StrictMode's value-free `:typestable` scan. What it judges and its
+# output lines are described at the top of that file.
+@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks] begin
     using PureXC
     script = joinpath(pkgdir(PureXC), "test", "strict", "scan.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
     out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
-    m = match(r"^CHECKED (\d+) ROOTS (\d+) EXPANSION (\d+)$"m, out)
+    m = match(r"^CHECKED (\d+) ROOTS (\d+) GENERATED (\d+) SKIPPED (\d+)$"m, out)
     @test !isnothing(m) && parse(Int, m[1]) > 0
+    # The specializations of the generated functions are judged; only their generator bodies are not.
+    @test !isnothing(m) && parse(Int, m[3]) > 0 && parse(Int, m[4]) > 0
     @test !occursin(r"^FAIL "m, out)
 end
 
