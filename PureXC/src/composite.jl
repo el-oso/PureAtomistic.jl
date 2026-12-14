@@ -174,6 +174,14 @@ a meta-GGA, evaluated at (ρ, σ, τ).
 """
 scan(::Type{T} = Float64) where {T} = XC(((1, scan_x(T)), (1, scan_c(T))))
 
+"""
+    m06l(T = Float64)
+
+M06-L exchange plus M06-L correlation, Libxc's `mgga_x_m06_l` + `mgga_c_m06_l`, in the number type
+`T`: a meta-GGA, evaluated at (ρ, σ, τ).
+"""
+m06l(::Type{T} = Float64) where {T} = XC(((1, m06l_x(T)), (1, m06l_c(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = _EMPTY_ANY
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
@@ -252,6 +260,11 @@ _round_robin_in_xc(xc::XC) = _round_robin_stores(xc)
 # bounds: already at order 0 entries are out of their bound over the accepted domain (the worst at
 # σ = 1.5e24, τ = 1.9e38, where the bounds reach 1e75 eps), and the measured limit is -1.
 _float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, SCANExchange}, Tuple{Real, SCANCorrelation}}}}) = _XC_FLOAT32_NONE
+
+# An XC of m06l_x and m06l_c (`m06l`) is evaluated in Float64 at every order of a Float32 call:
+# its pure Float32 form evaluates m06l_c in pure Float32, which exceeds the per-entry bound already
+# at order 0 (`_float32_max_order(::Type{<:M06Correlation})`).
+_float32_max_order(::Type{<:XC{<:Any, <:Tuple{Tuple{Real, M06Exchange}, Tuple{Real, M06Correlation}}}}) = _XC_FLOAT32_NONE
 
 # An XC of lda_x, b88_x, lda_c_vwn_rpa and lyp_c, in this order (`b3lyp`), is evaluated in Float32
 # to order 1. Measured for b3lyp(Float32) at its default fractions by `test/scans/xc_float32_order.jl`
