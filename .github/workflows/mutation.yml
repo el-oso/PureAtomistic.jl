@@ -2,11 +2,11 @@ name: Mutation
 # Run by hand: each mutation runs the full test suite. For PureAtomistic that is 282 s per run, control
 # included, so its 163 entries are split into four shards of about 41 entries (about 200 minutes
 # each, under the 360-minute job limit). PureXC runs only the items that each entry's `expect`
-# names; its shards are balanced by the per-entry times of PureXC/test/mutation/times.toml (258
-# entries, 264.2 minutes in all, measured on a 2 GHz Linux host with four runs in parallel, not on
-# the CI runner). With 24 shards the largest is estimated at 22.2 minutes (11.1 of entries plus its
-# control, estimated as a cover of its items by its entries' times), under 45 minutes with a 2x
-# margin. QuantumEngine runs unsharded.
+# names; its shards are balanced by the per-entry times of PureXC/test/mutation/times.toml (360
+# entries, 446.6 minutes in all, measured on Linux x86-64 hosts, not on the CI runner). With 24
+# shards the largest holds 21.0 minutes of entries, the single longest entry among them; its control
+# runs the union of those entries' items, so it takes at most as long as the entries, and the shard
+# takes under 42 minutes, an eighth of the 360-minute limit. QuantumEngine runs unsharded.
 on:
   workflow_dispatch:
 jobs:
