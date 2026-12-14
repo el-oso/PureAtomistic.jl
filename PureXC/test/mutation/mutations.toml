@@ -2452,29 +2452,29 @@ expect = "SCAN switch against BigFloat"
 [[mutation]]
 name = "scan-x-c1"
 file = "src/mgga/scan_x.jl"
-find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
-replace = '_scan_x_params(::Type) = (0.668, 0.8, 1.24, 0.065)'
+find = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type{T}) where {T} = (0.668, 0.8, 1.24, 0.065)'
 expect = "reference values of scan_x|scan_x constants"
 
 [[mutation]]
 name = "scan-x-c2"
 file = "src/mgga/scan_x.jl"
-find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
-replace = '_scan_x_params(::Type) = (0.667, 0.81, 1.24, 0.065)'
+find = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.81, 1.24, 0.065)'
 expect = "reference values of scan_x|scan_x constants"
 
 [[mutation]]
 name = "scan-x-d"
 file = "src/mgga/scan_x.jl"
-find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
-replace = '_scan_x_params(::Type) = (0.667, 0.8, 1.25, 0.065)'
+find = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.25, 0.065)'
 expect = "reference values of scan_x|scan_x constants"
 
 [[mutation]]
 name = "scan-x-k1"
 file = "src/mgga/scan_x.jl"
-find = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.065)'
-replace = '_scan_x_params(::Type) = (0.667, 0.8, 1.24, 0.066)'
+find = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.065)'
+replace = '_scan_x_params(::Type{T}) where {T} = (0.667, 0.8, 1.24, 0.066)'
 expect = "reference values of scan_x|scan_x constants"
 
 [[mutation]]
