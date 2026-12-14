@@ -3276,62 +3276,62 @@ calls = 0
 fdiv = 120
 sqrt = 20
 stack_loads = 596
-stack_stores = 379
+stack_stores = 378
 
 [x86_64-512-znver5."m06l_c polarized 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 120
 sqrt = 20
-stack_loads = 629
-stack_stores = 288
+stack_loads = 625
+stack_stores = 290
 
 [x86_64-512-znver5."m06l_c polarized 1 Float32"]
 branches = 1
 calls = 0
 fdiv = 158
 sqrt = 10
-stack_loads = 579
-stack_stores = 332
+stack_loads = 622
+stack_stores = 359
 
 [x86_64-512-znver5."m06l_c polarized 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 158
 sqrt = 10
-stack_loads = 673
-stack_stores = 379
+stack_loads = 692
+stack_stores = 393
 
 [x86_64-512-znver5."m06l_c polarized 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 492
 sqrt = 20
-stack_loads = 3092
-stack_stores = 1715
+stack_loads = 3263
+stack_stores = 1876
 
 [x86_64-512-znver5."m06l_c polarized 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 123
 sqrt = 5
-stack_loads = 495
-stack_stores = 277
+stack_loads = 528
+stack_stores = 311
 
 [x86_64-512-znver5."m06l_c restricted 0 Float32"]
 branches = 1
 calls = 0
 fdiv = 52
 sqrt = 12
-stack_loads = 250
-stack_stores = 108
+stack_loads = 251
+stack_stores = 109
 
 [x86_64-512-znver5."m06l_c restricted 0 Float64"]
 branches = 1
 calls = 0
 fdiv = 52
 sqrt = 12
-stack_loads = 261
+stack_loads = 264
 stack_stores = 117
 
 [x86_64-512-znver5."m06l_c restricted 1 Float32"]
@@ -3339,32 +3339,32 @@ branches = 1
 calls = 0
 fdiv = 70
 sqrt = 6
-stack_loads = 260
-stack_stores = 115
+stack_loads = 277
+stack_stores = 131
 
 [x86_64-512-znver5."m06l_c restricted 1 Float64"]
 branches = 1
 calls = 0
 fdiv = 70
 sqrt = 6
-stack_loads = 264
-stack_stores = 118
+stack_loads = 282
+stack_stores = 133
 
 [x86_64-512-znver5."m06l_c restricted 2 Float32"]
 branches = 1
 calls = 0
 fdiv = 56
 sqrt = 3
-stack_loads = 298
-stack_stores = 119
+stack_loads = 313
+stack_stores = 153
 
 [x86_64-512-znver5."m06l_c restricted 2 Float64"]
 branches = 1
 calls = 0
 fdiv = 56
 sqrt = 3
-stack_loads = 265
-stack_stores = 111
+stack_loads = 299
+stack_stores = 145
 
 [x86_64-512-znver5."mpw2plyp polarized 0 Float32"]
 branches = 1
