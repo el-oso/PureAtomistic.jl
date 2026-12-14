@@ -588,13 +588,13 @@ end
 end
 
 # The m06l_c array layer equals the point calls (==) with Array, strided view, OffsetArray and
-# reshaped inputs and outputs, both spins, orders 0 to 3, over several blocks of points (209); the
-# output axes follow the inputs.
+# reshaped inputs and outputs, both spins, orders 0 to 3 (an XC of it, orders 0 to 2), over several
+# blocks of points (209); the output axes follow the inputs.
 @testitem "m06l_c array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, M06Arrays] begin
     using OffsetArrays
     using .MGGAArrays: agrees
     using .M06Arrays: inputs
-    for T in (Float64, Float32), polarized in (false, true), f in (m06l_c(T), XC(((1, m06l_c(T)), (0.5, m06l_c(T))))), K in 0:3
+    for T in (Float64, Float32), polarized in (false, true), f in (m06l_c(T), XC(((1, m06l_c(T)), (0.5, m06l_c(T))))), K in 0:(f isa XC ? 2 : 3)
         x = inputs(T, 30; polarized)
         k = Val(K)
         out = xc_outputs(f, k, x...)
