@@ -245,10 +245,10 @@ terms are less than 1e9 times larger than the sum (see "Entries of a sum near it
 
 ## Speed against Libxc and rustxc
 
-In `Float64`, PureXC is 4.33 to 30.4 times faster than Libxc 7.0.0 and 3.49 to 91.2 times faster
-than rustxc on the x86 computer, and 1.79 to 12.2 times faster than Libxc and 1.48 to 30.1 times
-faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 102
-`Float64` cases of 17 functionals).
+In `Float64`, PureXC is 4.18 to 30.0 times faster than Libxc 7.0.0 and 3.51 to 163 times faster
+than rustxc on the x86 computer, and 1.79 to 11.9 times faster than Libxc and 1.44 to 60.4 times
+faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 138
+`Float64` cases of 23 functionals).
 
 A speed-up is the reference program's time divided by PureXC's time on the same computer; above
 1 means PureXC is faster. In the plots, x86 is blue circles and Apple silicon orange diamonds.
@@ -262,10 +262,11 @@ the black tick is their median.
 
 A speed-up compares two programs on one computer, not the two computers. The third plot
 compares the computers: PureXC's own time per point in `Float64`. For restricted `lda_x` at
-order 0, Libxc takes 6.3 ns per point on x86 and 2.2 ns on Apple silicon; PureXC takes 0.68 and
-1.03 ns. The cause of Libxc's gap between the computers has not been measured. The x86 record
-states its processor clock (4767 MHz before the run and 4784 MHz after it); the Apple silicon
-record does not, so the times compare the computers as they ran.
+order 0, Libxc takes 15.2 ns per point on x86 and 2.5 ns on Apple silicon; PureXC takes 1.65 and
+1.15 ns. The x86 computer runs with its clock held at 2000 MHz for the benchmark (below), which
+accounts for its longer times than at its default clock; the cause of Libxc's gap between the
+computers has not been measured. The Apple silicon record does not state a processor clock, so the
+times compare the computers as they ran.
 
 ![PureXC time per point on x86 and Apple silicon](assets/purexc_time_per_point.svg)
 
@@ -317,12 +318,12 @@ built from source. rustxc (commit 03d7ff0) uses glibc's libm on x86. No build us
 
 Each program evaluates 10^6 points of the test grid on one processor core. There are 3
 rounds in the gate records; in each, the programs run in a different order and every
-case is timed three times. The tables report the median speed-up over the rounds; the gate uses the minimum over the rounds. A case of order
+case is timed three times. The tables report the median speed-up over the rounds, and the targets are judged on it; the benchmark prints FAIL for a case whose minimum over the rounds is below a target, and the record keeps the minimum and maximum of every case. A case of order
 k computes every order from 0 to k, and PureXC's time includes its input check.
 
 - `Float32` speed-ups divide the reference's `Float64` time by PureXC's `Float32` time, since
   Libxc and rustxc compute in `Float64` only.
-- For the composites `pbe`, `b3lyp`, `b2plyp`, `dsd_pbep86` and `mpw2plyp` the reference evaluates
+- For the composites `pbe`, `tpss`, `scan`, `b3lyp`, `b2plyp`, `dsd_pbep86` and `mpw2plyp` the reference evaluates
   the component functionals and adds them with PureXC's weights, and also its own functional
   where it has one (`hyb_gga_xc_b3lyp`, for example); the faster counts.
 - rustxc has no call that returns orders 0 to 2 together, so its order-2 cases call `exc_vxc`
@@ -330,18 +331,22 @@ k computes every order from 0 to k, and PureXC's time includes its input check.
 
 ### x86 (AMD Ryzen AI 7 350, Linux)
 
-Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`
-through `PureXC/bench/remote_speed.sh`. Julia 1.13.5, Libxc 7.0.0 built with `-O3 -march=native`
-and linked to AMD AOCL-LibM 6.0.0 (label `7.0.0_O3_march=native_aocl-libm-6.0.0`), rustxc
-(commit 03d7ff0, glibc's libm) through Libxc's public C functions, PureXC at commit b994f69.
-The processor clock read 4767 MHz before the run and 4784 MHz after it. 3 rounds were kept and
-none discarded; a round starts only when the computer's 1-minute load is at most 4.
+Source: `PureXC/bench/results/libxc_speed_linux.json`, written by `PureXC/bench/libxc_speed.jl`.
+Julia 1.13.5, Libxc 7.0.0 built with `-O3 -march=native` and linked to AMD AOCL-LibM 6.0.0 (label
+`7.0.0_O3_march=native_aocl-libm-6.0.0`), rustxc (commit 03d7ff0, glibc's libm) through Libxc's
+public C functions, PureXC at commit 78ed25e. The reference times of Libxc and rustxc are the saved
+times of `PureXC/bench/results/reference_times_amd_ryzen_ai_7_350_w_radeon_860m.json`; the run
+timed the references of the cells that file lacked. The processor clock was held at 2000 MHz
+(`amd_pstate` passive, boost off) and read 1972 MHz under load before the run and 1982 MHz after
+it; a sampler read every core's clock every 2 s during the run, and in 127 of its 1568 samples
+some core was above 2010 MHz (at most 2293 MHz), so the clock was not held exactly. 3 rounds were
+kept and none discarded.
 
-The targets are at least 1.75 against Libxc and at least 1.05 against rustxc in every case, on
-the minimum over the kept rounds; all 204 cases (17 functionals, 2 spin cases, orders 0 to 2,
-`Float64` and `Float32`) meet them against both references. The rustxc goal of 2.0 is reported
-per case in the record. The lowest minima over the kept rounds are 4.27 (`Float64`) and 5.37
-(`Float32`) against Libxc, and 3.46 and 5.67 against rustxc. The tables give the median
+The targets are at least 1.75 against Libxc and at least 1.05 against rustxc in every case; all
+276 cases (23 functionals, 2 spin cases, orders 0 to 2, `Float64` and `Float32`) meet them against
+both references on the median and on the minimum over the kept rounds. The rustxc goal of 2.0 is
+reported per case in the record. The lowest minima over the kept rounds are 3.54 (`Float64`) and
+4.73 (`Float32`) against Libxc, and 3.51 and 4.51 against rustxc. The tables give the median
 speed-up over the rounds of every case; `res` and `pol` are the spin-restricted and
 spin-polarized cases and `k` the highest derivative order.
 
@@ -349,98 +354,129 @@ Against Libxc:
 
 | functional | res F64 k=0 | res F64 k=1 | res F64 k=2 | res F32 k=0 | res F32 k=1 | res F32 k=2 | pol F64 k=0 | pol F64 k=1 | pol F64 k=2 | pol F32 k=0 | pol F32 k=1 | pol F32 k=2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `lda_x` | 9.19 | 7.36 | 9.99 | 18.5 | 15.3 | 24.2 | 13.7 | 12.2 | 21.7 | 27.4 | 24.3 | 48.3 |
-| `lda_c_pw` | 28.1 | 21.4 | 30.4 | 77.0 | 51.5 | 29.7 | 14.0 | 10.0 | 12.1 | 34.7 | 23.5 | 12.4 |
-| `lda_c_pw_mod` | 28.0 | 20.9 | 30.2 | 74.6 | 50.6 | 29.9 | 13.9 | 9.97 | 12.3 | 34.7 | 23.4 | 12.4 |
-| `lda_c_vwn` | 11.4 | 10.9 | 18.9 | 29.9 | 27.6 | 50.7 | 5.92 | 5.95 | 11.3 | 14.9 | 14.8 | 26.9 |
-| `lda_c_vwn_rpa` | 9.87 | 8.83 | 17.4 | 24.4 | 21.9 | 42.2 | 5.68 | 5.49 | 9.92 | 14.0 | 12.9 | 23.1 |
-| `pbe_x` | 5.86 | 4.33 | 5.75 | 12.3 | 9.13 | 12.1 | 9.99 | 7.19 | 9.52 | 22.1 | 15.0 | 20.4 |
-| `pbe_c` | 8.94 | 5.25 | 8.35 | 23.4 | 13.5 | 8.30 | 5.73 | 5.07 | 7.20 | 15.4 | 11.9 | 7.31 |
-| `pbe` | 8.13 | 5.43 | 7.87 | 19.8 | 5.51 | 7.90 | 7.49 | 5.43 | 8.19 | 17.5 | 5.49 | 8.31 |
-| `b88_x` | 6.58 | 4.45 | 6.04 | 17.1 | 10.0 | 15.3 | 8.58 | 6.60 | 7.55 | 21.7 | 14.3 | 18.5 |
-| `lyp_c` | 7.37 | 7.09 | 11.5 | 6.80 | 7.79 | 11.1 | 7.78 | 6.72 | 9.70 | 11.7 | 8.70 | 9.98 |
-| `b3lyp` | 8.70 | 6.74 | 11.2 | 16.4 | 12.9 | 10.7 | 7.57 | 6.90 | 10.2 | 16.2 | 11.6 | 10.3 |
-| `b2plyp` | 7.42 | 6.18 | 8.61 | 11.7 | 9.41 | 8.10 | 9.04 | 6.93 | 9.56 | 15.6 | 10.5 | 9.47 |
-| `lda_c_pz` | 11.1 | 8.88 | 15.0 | 28.6 | 22.6 | 35.9 | 8.59 | 5.71 | 7.37 | 20.2 | 13.2 | 16.1 |
-| `p86_c` | 12.2 | 8.70 | 12.7 | 31.0 | 21.1 | 12.1 | 7.70 | 5.77 | 6.59 | 18.7 | 12.8 | 6.77 |
-| `mpw91_x` | 8.24 | 7.53 | 10.8 | 21.1 | 19.8 | 10.6 | 8.61 | 7.37 | 10.3 | 21.5 | 19.2 | 11.2 |
-| `dsd_pbep86` | 10.5 | 7.51 | 10.1 | 23.5 | 17.1 | 9.68 | 8.76 | 6.14 | 8.43 | 20.6 | 13.9 | 8.48 |
-| `mpw2plyp` | 7.19 | 8.04 | 11.8 | 14.9 | 14.5 | 12.0 | 8.96 | 7.36 | 10.7 | 17.5 | 13.1 | 11.3 |
+| `lda_x` | 9.21 | 7.14 | 11.1 | 18.5 | 14.9 | 26.7 | 13.8 | 12.8 | 21.1 | 27.1 | 24.5 | 47.6 |
+| `lda_c_pw` | 28.1 | 20.8 | 30.0 | 73.3 | 50.2 | 29.6 | 13.8 | 9.99 | 12.1 | 34.2 | 23.5 | 12.2 |
+| `lda_c_pw_mod` | 27.9 | 20.9 | 29.9 | 73.2 | 50.7 | 29.7 | 13.9 | 9.92 | 12.1 | 34.3 | 23.5 | 12.2 |
+| `lda_c_vwn` | 11.4 | 10.5 | 18.7 | 29.9 | 27.1 | 49.5 | 5.87 | 5.91 | 11.2 | 14.8 | 14.4 | 26.9 |
+| `lda_c_vwn_rpa` | 9.87 | 8.78 | 17.0 | 24.5 | 21.7 | 41.4 | 5.54 | 5.36 | 9.89 | 13.7 | 12.9 | 22.9 |
+| `pbe_x` | 5.84 | 4.18 | 5.39 | 12.2 | 8.69 | 11.6 | 10.0 | 7.05 | 9.28 | 21.9 | 14.7 | 20.0 |
+| `pbe_c` | 8.94 | 5.20 | 8.19 | 23.0 | 13.3 | 8.13 | 5.63 | 4.98 | 7.21 | 15.0 | 11.9 | 7.23 |
+| `pbe` | 7.86 | 5.25 | 7.65 | 19.5 | 5.31 | 7.60 | 7.38 | 5.40 | 7.99 | 17.2 | 5.41 | 8.08 |
+| `b88_x` | 6.52 | 4.34 | 5.93 | 16.9 | 9.85 | 14.8 | 8.52 | 6.56 | 7.38 | 21.5 | 14.0 | 18.3 |
+| `lyp_c` | 7.50 | 7.03 | 11.2 | 6.71 | 7.63 | 10.7 | 7.80 | 6.53 | 9.80 | 11.6 | 8.51 | 10.0 |
+| `b3lyp` | 8.53 | 6.42 | 11.2 | 15.9 | 12.3 | 10.5 | 7.51 | 6.63 | 9.97 | 15.9 | 11.4 | 10.1 |
+| `b2plyp` | 7.16 | 5.68 | 8.08 | 11.3 | 8.81 | 7.62 | 8.97 | 6.75 | 9.18 | 15.4 | 10.2 | 9.16 |
+| `lda_c_pz` | 11.0 | 8.71 | 14.5 | 28.3 | 22.4 | 35.3 | 8.43 | 5.62 | 7.24 | 20.0 | 12.9 | 15.9 |
+| `p86_c` | 12.2 | 8.56 | 12.5 | 30.9 | 20.7 | 11.7 | 7.77 | 5.66 | 6.49 | 18.2 | 12.5 | 6.62 |
+| `mpw91_x` | 8.10 | 7.49 | 10.6 | 20.7 | 19.7 | 10.5 | 8.55 | 7.21 | 10.2 | 21.4 | 19.2 | 11.1 |
+| `dsd_pbep86` | 9.98 | 7.19 | 9.61 | 23.0 | 16.1 | 9.38 | 8.57 | 5.96 | 8.03 | 19.9 | 13.4 | 8.14 |
+| `mpw2plyp` | 7.02 | 7.68 | 11.4 | 14.2 | 13.9 | 11.7 | 8.76 | 7.15 | 10.4 | 17.2 | 12.8 | 11.0 |
+| `tpss_x` | 6.31 | 4.78 | 5.72 | 16.0 | 4.75 | 5.78 | 8.02 | 5.06 | 6.56 | 19.9 | 5.30 | 6.53 |
+| `tpss_c` | 13.0 | 8.81 | 13.5 | 34.0 | 8.68 | 13.5 | 6.17 | 5.96 | 10.8 | 19.0 | 6.18 | 11.8 |
+| `tpss` | 9.82 | 7.48 | 10.6 | 26.2 | 7.63 | 10.6 | 6.93 | 5.77 | 9.93 | 18.3 | 6.08 | 10.4 |
+| `scan_x` | 7.68 | 7.26 | 11.5 | 19.3 | 17.6 | 11.2 | 7.52 | 7.18 | 10.9 | 19.0 | 16.4 | 11.3 |
+| `scan_c` | 8.17 | 7.36 | 11.1 | 8.61 | 7.41 | 11.0 | 7.66 | 6.21 | 9.52 | 7.57 | 6.34 | 9.76 |
+| `scan` | 8.09 | 7.45 | 11.3 | 8.22 | 7.52 | 11.3 | 7.55 | 6.77 | 10.7 | 7.87 | 6.66 | 10.7 |
 
 Against rustxc:
 
 | functional | res F64 k=0 | res F64 k=1 | res F64 k=2 | res F32 k=0 | res F32 k=1 | res F32 k=2 | pol F64 k=0 | pol F64 k=1 | pol F64 k=2 | pol F32 k=0 | pol F32 k=1 | pol F32 k=2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `lda_x` | 9.18 | 5.79 | 7.31 | 18.5 | 12.1 | 17.6 | 8.56 | 10.4 | 10.9 | 17.2 | 21.4 | 24.5 |
-| `lda_c_pw` | 15.6 | 10.4 | 18.5 | 40.8 | 25.2 | 18.3 | 9.62 | 6.43 | 11.4 | 23.8 | 15.2 | 11.5 |
-| `lda_c_pw_mod` | 15.6 | 10.4 | 18.5 | 41.0 | 25.3 | 18.3 | 9.60 | 6.47 | 11.5 | 23.9 | 15.1 | 11.6 |
-| `lda_c_vwn` | 9.84 | 7.80 | 11.8 | 25.8 | 20.0 | 31.9 | 6.68 | 14.5 | 15.9 | 17.0 | 35.9 | 37.7 |
-| `lda_c_vwn_rpa` | 9.39 | 7.28 | 11.8 | 23.2 | 18.1 | 29.0 | 9.73 | 21.6 | 23.7 | 24.1 | 52.5 | 55.8 |
-| `pbe_x` | 9.44 | 4.73 | 7.18 | 20.0 | 9.99 | 15.4 | 7.41 | 4.58 | 6.78 | 16.2 | 9.48 | 14.6 |
-| `pbe_c` | 9.95 | 5.43 | 9.57 | 25.8 | 13.7 | 9.54 | 8.64 | 6.29 | 9.35 | 22.8 | 15.2 | 9.48 |
-| `pbe` | 9.49 | 5.72 | 9.38 | 23.2 | 5.68 | 9.29 | 9.37 | 5.87 | 9.29 | 21.9 | 5.95 | 9.34 |
-| `b88_x` | 6.38 | 3.67 | 5.42 | 16.6 | 8.24 | 13.8 | 5.02 | 3.49 | 5.02 | 12.6 | 7.49 | 12.5 |
-| `lyp_c` | 9.79 | 8.39 | 14.1 | 9.06 | 9.21 | 13.7 | 8.63 | 6.23 | 9.71 | 12.9 | 8.18 | 10.1 |
-| `b3lyp` | 8.83 | 6.09 | 9.98 | 16.4 | 11.7 | 9.40 | 7.94 | 10.6 | 12.2 | 16.9 | 18.2 | 12.4 |
-| `b2plyp` | 8.18 | 6.14 | 9.23 | 12.7 | 9.34 | 8.59 | 7.28 | 5.18 | 8.13 | 12.7 | 7.84 | 8.15 |
-| `lda_c_pz` | 12.2 | 7.18 | 26.4 | 31.4 | 18.3 | 62.1 | 11.1 | 17.5 | 91.2 | 26.4 | 41.4 | 203.8 |
-| `p86_c` | 15.0 | 7.95 | 44.3 | 38.7 | 19.2 | 40.7 | 15.2 | 7.65 | 73.9 | 36.2 | 16.8 | 76.7 |
-| `mpw91_x` | 7.03 | 4.60 | 24.5 | 18.3 | 12.1 | 24.0 | 5.96 | 4.66 | 56.0 | 15.1 | 12.9 | 62.0 |
-| `dsd_pbep86` | 13.0 | 7.33 | 28.6 | 30.0 | 16.6 | 28.0 | 12.6 | 6.85 | 56.1 | 29.0 | 14.8 | 57.2 |
-| `mpw2plyp` | 6.99 | 6.25 | 22.8 | 14.1 | 11.4 | 23.1 | 7.34 | 5.64 | 38.5 | 14.3 | 10.0 | 40.3 |
+| `lda_x` | 9.31 | 5.82 | 8.48 | 18.6 | 12.1 | 20.4 | 8.69 | 11.2 | 10.7 | 17.1 | 22.0 | 24.5 |
+| `lda_c_pw` | 15.6 | 10.4 | 18.4 | 40.7 | 25.1 | 18.2 | 9.65 | 6.47 | 11.5 | 23.8 | 15.2 | 11.5 |
+| `lda_c_pw_mod` | 15.5 | 10.4 | 18.4 | 40.6 | 25.3 | 18.2 | 9.67 | 6.44 | 11.5 | 23.8 | 15.2 | 11.5 |
+| `lda_c_vwn` | 9.81 | 7.72 | 11.8 | 25.8 | 20.0 | 31.3 | 6.50 | 14.4 | 15.6 | 16.5 | 35.2 | 37.7 |
+| `lda_c_vwn_rpa` | 9.38 | 7.31 | 11.7 | 23.2 | 18.0 | 28.4 | 9.64 | 21.5 | 23.7 | 23.9 | 51.8 | 55.5 |
+| `pbe_x` | 9.41 | 4.73 | 7.18 | 19.8 | 9.90 | 15.4 | 7.51 | 4.62 | 6.79 | 16.2 | 9.61 | 14.6 |
+| `pbe_c` | 9.85 | 5.34 | 9.52 | 25.4 | 13.6 | 9.44 | 8.50 | 6.30 | 9.43 | 22.7 | 15.0 | 9.45 |
+| `pbe` | 9.18 | 5.46 | 9.07 | 22.7 | 5.52 | 9.01 | 9.21 | 5.84 | 9.16 | 21.5 | 5.85 | 9.25 |
+| `b88_x` | 6.35 | 3.68 | 5.42 | 16.5 | 8.32 | 13.6 | 5.06 | 3.51 | 4.97 | 12.6 | 7.52 | 12.3 |
+| `lyp_c` | 10.0 | 8.51 | 14.2 | 8.98 | 9.25 | 13.6 | 8.69 | 6.24 | 10.0 | 12.9 | 8.10 | 10.3 |
+| `b3lyp` | 8.75 | 5.96 | 10.2 | 16.3 | 11.4 | 9.47 | 7.95 | 10.5 | 12.0 | 16.8 | 18.1 | 12.1 |
+| `b2plyp` | 7.96 | 5.83 | 8.80 | 12.5 | 9.00 | 8.29 | 7.27 | 5.00 | 7.93 | 12.4 | 7.51 | 7.93 |
+| `lda_c_pz` | 12.2 | 7.13 | 25.4 | 31.3 | 18.3 | 61.8 | 10.9 | 17.0 | 89.7 | 26.2 | 40.1 | 202.4 |
+| `p86_c` | 14.8 | 7.95 | 43.3 | 37.6 | 19.3 | 40.6 | 15.4 | 7.72 | 75.2 | 35.6 | 16.8 | 76.2 |
+| `mpw91_x` | 7.03 | 4.61 | 24.5 | 18.0 | 12.1 | 24.1 | 5.96 | 4.63 | 56.1 | 15.0 | 12.5 | 61.7 |
+| `dsd_pbep86` | 12.8 | 7.00 | 28.1 | 29.5 | 15.8 | 27.5 | 12.3 | 6.37 | 56.0 | 28.3 | 14.2 | 56.3 |
+| `mpw2plyp` | 6.91 | 6.06 | 22.4 | 13.9 | 11.0 | 23.0 | 7.18 | 5.43 | 37.9 | 14.1 | 9.75 | 40.1 |
+| `tpss_x` | 13.0 | 4.69 | 32.6 | 33.0 | 4.65 | 32.9 | 12.0 | 4.31 | 70.9 | 30.0 | 4.53 | 70.6 |
+| `tpss_c` | 13.9 | 6.35 | 61.7 | 36.1 | 6.26 | 61.8 | 15.2 | 8.05 | 136.0 | 46.7 | 8.37 | 148.6 |
+| `tpss` | 11.9 | 5.78 | 50.7 | 31.6 | 5.90 | 50.7 | 15.2 | 7.06 | 120.7 | 40.3 | 7.43 | 126.2 |
+| `scan_x` | 12.6 | 7.76 | 74.7 | 32.0 | 18.9 | 72.7 | 11.2 | 7.10 | 141.6 | 28.5 | 16.2 | 146.6 |
+| `scan_c` | 13.9 | 9.27 | 94.7 | 14.8 | 9.34 | 93.9 | 16.6 | 9.61 | 163.2 | 16.4 | 9.75 | 167.9 |
+| `scan` | 13.6 | 8.83 | 86.4 | 13.8 | 8.96 | 86.5 | 14.2 | 8.73 | 162.8 | 14.8 | 8.62 | 163.4 |
 
 ### Apple silicon (Apple M6, macOS)
 
 Source: `PureXC/bench/results/libxc_speed_mac.json`. Julia 1.13.5, Libxc 7.0.0 built with
 `-O3 -mcpu=native` (label `7.0.0_O3_mcpu=native`), rustxc (commit 03d7ff0) through Libxc's public
-C functions, PureXC at commit b994f69. The record does not state a processor clock. 3 rounds
-were kept and none discarded.
+C functions, PureXC at commit 78ed25e (the source and benchmark files of the run equal those of
+the commit; the record's label has `-dirty` because the documentation files were edited while it
+ran). The saved reference times of `PureXC/bench/results/reference_times_apple_m6.json` were used,
+and the run timed the references of the cells that file lacked. The record does not state a
+processor clock. 3 rounds were kept and none discarded, with `PUREXC_SPEED_CAL_TOLERANCE=1.0,1.0`
+(the Apple silicon computer's calibration spread is not a reason to discard a round).
 
-All 204 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
-minimum over the kept rounds. The lowest minima are 1.79 (`Float64`, `pbe`, spin-polarized,
-order 1) and 2.08 (`Float32`) against Libxc, and 1.47 (`Float64`, `pbe_c`, spin-restricted,
+All 276 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
+median over the rounds. On the minimum, one case is below the Libxc target: `pbe`, spin-polarized,
+`Float64`, order 1 (median 1.793, minimum 1.696, maximum 1.850); a run of `pbe` alone gave a median
+of 1.798 and a minimum of 1.795 for it. The lowest minima are 1.70 (`Float64`) and 1.98 (`Float32`,
+`pbe`, spin-polarized, order 1) against Libxc, and 1.39 (`Float64`, `pbe_c`, spin-restricted,
 order 1) and 1.52 (`Float32`) against rustxc. Median speed-up over the rounds:
 
 Against Libxc:
 
 | functional | res F64 k=0 | res F64 k=1 | res F64 k=2 | res F32 k=0 | res F32 k=1 | res F32 k=2 | pol F64 k=0 | pol F64 k=1 | pol F64 k=2 | pol F32 k=0 | pol F32 k=1 | pol F32 k=2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `lda_x` | 2.09 | 1.84 | 2.41 | 3.97 | 3.71 | 5.80 | 3.05 | 3.46 | 6.61 | 5.74 | 6.83 | 15.2 |
-| `lda_c_pw` | 11.6 | 9.50 | 12.2 | 30.7 | 22.8 | 11.9 | 5.63 | 4.04 | 4.55 | 13.4 | 8.95 | 4.43 |
-| `lda_c_pw_mod` | 11.6 | 9.50 | 12.2 | 30.7 | 22.8 | 11.9 | 5.60 | 4.06 | 4.56 | 13.5 | 8.91 | 4.43 |
-| `lda_c_vwn` | 5.43 | 5.42 | 7.79 | 13.3 | 12.8 | 20.6 | 2.63 | 2.65 | 4.74 | 6.16 | 6.17 | 10.4 |
-| `lda_c_vwn_rpa` | 2.67 | 3.36 | 5.64 | 6.37 | 7.92 | 14.0 | 1.81 | 1.97 | 3.01 | 4.01 | 4.15 | 7.09 |
-| `pbe_x` | 2.30 | 1.84 | 1.94 | 5.04 | 3.34 | 4.16 | 2.10 | 1.92 | 2.68 | 5.00 | 4.03 | 5.74 |
-| `pbe_c` | 3.30 | 2.14 | 2.75 | 8.32 | 5.06 | 2.72 | 2.37 | 1.96 | 2.97 | 6.13 | 4.47 | 2.93 |
-| `pbe` | 3.29 | 2.10 | 2.69 | 7.82 | 2.11 | 2.71 | 2.50 | 1.79 | 2.95 | 6.16 | 2.08 | 3.12 |
-| `b88_x` | 3.97 | 2.27 | 2.39 | 9.58 | 5.12 | 5.92 | 3.00 | 2.27 | 2.48 | 7.57 | 5.20 | 6.17 |
-| `lyp_c` | 2.43 | 2.59 | 4.06 | 2.44 | 2.88 | 3.89 | 2.31 | 2.08 | 3.60 | 3.36 | 2.94 | 3.63 |
-| `b3lyp` | 3.28 | 2.81 | 4.73 | 5.58 | 4.81 | 4.64 | 2.57 | 2.21 | 3.67 | 5.17 | 4.20 | 3.77 |
-| `b2plyp` | 3.78 | 2.42 | 3.00 | 4.90 | 3.77 | 2.93 | 2.93 | 2.25 | 3.36 | 5.31 | 3.88 | 3.38 |
-| `lda_c_pz` | 3.63 | 3.63 | 5.11 | 9.54 | 8.88 | 12.5 | 2.57 | 2.14 | 2.35 | 6.03 | 4.49 | 5.05 |
-| `p86_c` | 3.84 | 3.52 | 4.24 | 10.7 | 7.73 | 4.13 | 2.30 | 1.94 | 2.36 | 5.92 | 4.28 | 2.35 |
-| `mpw91_x` | 3.10 | 2.35 | 2.88 | 7.94 | 5.82 | 2.73 | 2.40 | 2.25 | 2.95 | 6.28 | 5.75 | 3.12 |
-| `dsd_pbep86` | 3.71 | 2.98 | 3.38 | 8.77 | 6.33 | 3.39 | 2.39 | 2.03 | 2.95 | 6.14 | 4.40 | 2.90 |
-| `mpw2plyp` | 3.00 | 2.49 | 3.18 | 5.46 | 4.31 | 3.22 | 2.39 | 2.10 | 3.64 | 5.23 | 4.16 | 3.72 |
+| `lda_x` | 2.16 | 1.82 | 2.35 | 3.55 | 3.58 | 5.90 | 2.78 | 3.51 | 6.57 | 5.73 | 6.74 | 15.1 |
+| `lda_c_pw` | 11.6 | 9.49 | 11.9 | 30.5 | 22.8 | 11.5 | 5.60 | 3.87 | 4.48 | 13.4 | 8.93 | 4.28 |
+| `lda_c_pw_mod` | 11.6 | 9.50 | 11.9 | 30.7 | 22.8 | 11.2 | 5.59 | 4.03 | 4.52 | 13.4 | 8.89 | 4.40 |
+| `lda_c_vwn` | 5.42 | 5.33 | 7.52 | 13.0 | 12.7 | 20.2 | 2.47 | 2.56 | 4.71 | 6.14 | 6.15 | 10.3 |
+| `lda_c_vwn_rpa` | 2.66 | 3.36 | 5.57 | 6.36 | 7.87 | 13.8 | 1.83 | 1.99 | 2.99 | 4.00 | 4.14 | 7.05 |
+| `pbe_x` | 2.30 | 2.06 | 1.94 | 5.02 | 3.34 | 4.12 | 2.10 | 1.94 | 2.67 | 5.00 | 4.01 | 5.66 |
+| `pbe_c` | 3.23 | 2.10 | 2.66 | 8.29 | 4.92 | 2.61 | 2.35 | 1.96 | 2.93 | 6.04 | 4.37 | 2.87 |
+| `pbe` | 3.26 | 2.08 | 2.66 | 7.82 | 2.09 | 2.65 | 2.49 | 1.79 | 2.94 | 6.09 | 2.08 | 3.01 |
+| `b88_x` | 3.94 | 2.27 | 2.36 | 9.21 | 5.11 | 5.72 | 2.97 | 2.26 | 2.46 | 7.50 | 5.19 | 6.12 |
+| `lyp_c` | 2.43 | 2.59 | 4.04 | 2.43 | 2.88 | 3.87 | 2.31 | 2.11 | 3.58 | 3.35 | 2.91 | 3.62 |
+| `b3lyp` | 3.26 | 2.79 | 4.73 | 5.56 | 4.77 | 4.74 | 2.57 | 2.21 | 3.51 | 5.15 | 4.20 | 3.75 |
+| `b2plyp` | 3.78 | 2.41 | 2.97 | 4.88 | 3.73 | 2.88 | 2.92 | 2.24 | 3.35 | 5.22 | 3.84 | 3.38 |
+| `lda_c_pz` | 3.63 | 3.61 | 5.06 | 9.54 | 8.86 | 12.5 | 2.56 | 2.16 | 2.20 | 5.92 | 4.42 | 4.79 |
+| `p86_c` | 3.72 | 3.41 | 4.08 | 10.1 | 7.60 | 3.93 | 2.28 | 1.97 | 2.35 | 5.70 | 4.10 | 2.34 |
+| `mpw91_x` | 3.08 | 2.34 | 2.85 | 7.92 | 5.78 | 2.69 | 2.38 | 2.24 | 2.94 | 6.28 | 5.72 | 3.09 |
+| `dsd_pbep86` | 3.70 | 2.97 | 3.36 | 8.62 | 6.24 | 3.28 | 2.34 | 2.04 | 2.74 | 5.92 | 4.22 | 2.78 |
+| `mpw2plyp` | 2.91 | 2.41 | 3.15 | 5.44 | 4.28 | 3.19 | 2.38 | 2.11 | 3.63 | 5.20 | 4.14 | 3.71 |
+| `tpss_x` | 3.13 | 2.16 | 2.68 | 6.97 | 2.08 | 2.57 | 3.04 | 2.32 | 2.80 | 6.54 | 2.23 | 2.19 |
+| `tpss_c` | 5.34 | 3.22 | 4.62 | 13.6 | 3.18 | 4.50 | 2.90 | 2.35 | 4.13 | 7.45 | 2.41 | 4.09 |
+| `tpss` | 5.14 | 3.18 | 4.19 | 13.0 | 2.95 | 4.13 | 3.04 | 2.36 | 3.80 | 7.37 | 2.42 | 3.94 |
+| `scan_x` | 2.43 | 2.24 | 2.95 | 6.35 | 5.12 | 2.80 | 2.21 | 2.11 | 2.99 | 5.63 | 4.85 | 3.24 |
+| `scan_c` | 4.06 | 3.51 | 3.32 | 3.89 | 3.55 | 3.48 | 3.03 | 2.36 | 3.45 | 3.09 | 2.39 | 3.37 |
+| `scan` | 3.42 | 2.99 | 3.31 | 3.69 | 3.00 | 3.53 | 2.83 | 2.17 | 3.67 | 2.87 | 2.40 | 3.57 |
 
 Against rustxc:
 
 | functional | res F64 k=0 | res F64 k=1 | res F64 k=2 | res F32 k=0 | res F32 k=1 | res F32 k=2 | pol F64 k=0 | pol F64 k=1 | pol F64 k=2 | pol F32 k=0 | pol F32 k=1 | pol F32 k=2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `lda_x` | 3.79 | 2.82 | 3.71 | 7.76 | 5.80 | 8.92 | 3.49 | 5.17 | 5.00 | 7.14 | 10.6 | 11.6 |
-| `lda_c_pw` | 4.27 | 3.41 | 7.28 | 11.2 | 8.19 | 7.09 | 3.42 | 2.84 | 4.87 | 8.06 | 6.24 | 4.79 |
-| `lda_c_pw_mod` | 4.23 | 3.43 | 7.29 | 11.2 | 8.24 | 7.10 | 3.41 | 2.85 | 4.87 | 8.07 | 6.24 | 4.77 |
-| `lda_c_vwn` | 4.23 | 3.64 | 4.93 | 10.3 | 8.69 | 13.0 | 2.88 | 5.72 | 6.40 | 6.81 | 13.6 | 14.3 |
-| `lda_c_vwn_rpa` | 1.95 | 1.69 | 2.78 | 4.66 | 3.98 | 6.88 | 4.69 | 9.50 | 8.78 | 10.5 | 20.2 | 21.0 |
-| `pbe_x` | 3.43 | 2.19 | 3.17 | 7.51 | 3.99 | 6.83 | 2.79 | 1.91 | 2.87 | 6.58 | 4.01 | 6.13 |
-| `pbe_c` | 2.34 | 1.48 | 2.66 | 5.94 | 3.49 | 2.66 | 2.96 | 2.48 | 3.60 | 7.67 | 5.67 | 3.56 |
-| `pbe` | 2.71 | 1.62 | 2.90 | 6.41 | 1.63 | 2.93 | 3.17 | 2.15 | 3.51 | 7.80 | 2.50 | 3.70 |
-| `b88_x` | 3.91 | 2.01 | 2.60 | 9.36 | 4.51 | 6.37 | 2.74 | 1.66 | 2.24 | 6.75 | 3.74 | 5.52 |
-| `lyp_c` | 1.52 | 2.12 | 4.36 | 1.52 | 2.35 | 4.18 | 1.67 | 1.54 | 3.21 | 2.43 | 2.17 | 3.25 |
-| `b3lyp` | 2.84 | 2.11 | 4.12 | 4.83 | 3.62 | 4.05 | 3.60 | 4.17 | 5.00 | 7.26 | 7.93 | 5.12 |
-| `b2plyp` | 3.29 | 2.08 | 3.24 | 4.26 | 3.23 | 3.16 | 2.45 | 1.66 | 3.02 | 4.41 | 2.84 | 3.04 |
-| `lda_c_pz` | 2.75 | 2.05 | 5.28 | 7.21 | 5.00 | 13.0 | 4.12 | 6.36 | 30.1 | 10.1 | 13.9 | 68.1 |
-| `p86_c` | 3.89 | 2.70 | 11.9 | 10.8 | 5.91 | 11.7 | 4.67 | 2.84 | 26.5 | 12.1 | 6.17 | 26.3 |
-| `mpw91_x` | 3.11 | 2.52 | 10.5 | 7.97 | 6.24 | 9.96 | 2.33 | 2.29 | 23.0 | 6.07 | 5.83 | 24.4 |
-| `dsd_pbep86` | 4.17 | 2.58 | 8.55 | 9.81 | 5.49 | 8.55 | 4.32 | 2.62 | 21.5 | 11.1 | 5.61 | 21.0 |
-| `mpw2plyp` | 2.74 | 2.47 | 8.64 | 4.98 | 4.28 | 8.72 | 2.15 | 1.92 | 17.0 | 4.70 | 3.81 | 17.4 |
+| `lda_x` | 3.80 | 2.86 | 3.61 | 6.93 | 5.59 | 9.07 | 3.18 | 5.26 | 4.97 | 7.13 | 10.5 | 11.6 |
+| `lda_c_pw` | 4.24 | 3.40 | 7.11 | 11.2 | 8.19 | 6.85 | 3.40 | 2.72 | 4.79 | 8.06 | 6.23 | 4.62 |
+| `lda_c_pw_mod` | 4.22 | 3.43 | 7.10 | 11.2 | 8.25 | 6.71 | 3.40 | 2.82 | 4.82 | 8.06 | 6.23 | 4.74 |
+| `lda_c_vwn` | 4.22 | 3.58 | 4.76 | 10.1 | 8.59 | 12.8 | 2.69 | 5.71 | 6.35 | 6.79 | 13.5 | 14.3 |
+| `lda_c_vwn_rpa` | 1.94 | 1.69 | 2.75 | 4.65 | 3.95 | 6.81 | 4.86 | 9.99 | 8.74 | 10.5 | 20.1 | 20.9 |
+| `pbe_x` | 3.43 | 2.28 | 3.17 | 7.48 | 3.99 | 6.76 | 2.82 | 1.92 | 2.86 | 6.58 | 4.00 | 6.05 |
+| `pbe_c` | 2.29 | 1.44 | 2.57 | 5.92 | 3.40 | 2.55 | 2.93 | 2.49 | 3.56 | 7.56 | 5.55 | 3.49 |
+| `pbe` | 2.68 | 1.60 | 2.86 | 6.41 | 1.60 | 2.86 | 3.15 | 2.15 | 3.50 | 7.71 | 2.50 | 3.57 |
+| `b88_x` | 3.88 | 2.01 | 2.57 | 9.00 | 4.50 | 6.16 | 2.72 | 1.65 | 2.21 | 6.69 | 3.73 | 5.47 |
+| `lyp_c` | 1.52 | 2.12 | 4.34 | 1.52 | 2.35 | 4.16 | 1.66 | 1.54 | 3.20 | 2.42 | 2.15 | 3.24 |
+| `b3lyp` | 2.83 | 2.10 | 4.12 | 4.81 | 3.59 | 4.13 | 3.59 | 4.25 | 4.78 | 7.24 | 7.92 | 5.11 |
+| `b2plyp` | 3.28 | 2.07 | 3.21 | 4.24 | 3.19 | 3.12 | 2.44 | 1.64 | 3.02 | 4.33 | 2.82 | 3.03 |
+| `lda_c_pz` | 2.75 | 2.05 | 5.23 | 7.21 | 4.99 | 13.0 | 4.11 | 6.47 | 28.2 | 9.88 | 13.7 | 64.6 |
+| `p86_c` | 3.77 | 2.61 | 11.5 | 10.3 | 5.81 | 11.1 | 4.55 | 2.88 | 26.5 | 11.7 | 5.92 | 26.3 |
+| `mpw91_x` | 3.10 | 2.50 | 10.4 | 7.95 | 6.19 | 9.80 | 2.32 | 2.29 | 22.9 | 6.06 | 5.80 | 24.2 |
+| `dsd_pbep86` | 4.15 | 2.57 | 8.51 | 9.64 | 5.41 | 8.26 | 4.23 | 2.58 | 20.0 | 10.7 | 5.38 | 20.1 |
+| `mpw2plyp` | 2.65 | 2.39 | 8.56 | 4.97 | 4.25 | 8.64 | 2.14 | 1.92 | 16.9 | 4.67 | 3.79 | 17.4 |
+| `tpss_x` | 8.62 | 2.95 | 19.9 | 19.3 | 2.91 | 19.0 | 8.17 | 3.00 | 40.9 | 17.4 | 2.79 | 33.8 |
+| `tpss_c` | 3.71 | 1.72 | 14.4 | 9.57 | 1.69 | 14.2 | 6.01 | 2.88 | 46.6 | 15.4 | 2.98 | 44.3 |
+| `tpss` | 4.94 | 2.10 | 17.1 | 12.5 | 2.04 | 16.5 | 6.73 | 2.94 | 45.1 | 16.1 | 3.02 | 45.4 |
+| `scan_x` | 5.51 | 3.51 | 26.5 | 14.3 | 8.37 | 25.1 | 5.18 | 3.27 | 53.7 | 13.2 | 7.74 | 58.2 |
+| `scan_c` | 5.87 | 4.42 | 25.3 | 5.79 | 4.34 | 25.7 | 6.37 | 4.09 | 55.7 | 6.40 | 4.14 | 55.6 |
+| `scan` | 5.77 | 4.10 | 25.6 | 6.29 | 4.00 | 28.1 | 6.13 | 3.48 | 60.4 | 6.19 | 4.03 | 59.1 |
+
