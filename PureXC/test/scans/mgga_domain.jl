@@ -83,8 +83,8 @@
 # s²_max as powers of two, restricted / polarized; no ill-conditioned Float64 entry was skipped:
 #
 #    K   Float64       Float32
-#    0   508 / 508     124 / 124
-#    1   504 / 508     124 / 124
+#    0   1012 / 1012   124 / 124
+#    1   1012 / 1012   124 / 124
 #    2   344 / 344     124 / 124
 #    3   256 / 256     124 / 124
 #    4   204 / 204     124 / 124
