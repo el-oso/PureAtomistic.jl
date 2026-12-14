@@ -37,7 +37,7 @@ must have the coefficient type `T` of `a`, and `d` must have `K + 1` entries; ot
 # step is a degree-limited product. Unrolled up to `_UNROLL_MAX` coefficients, `_compose_loop` above.
 @generated function compose(a::Taylor{N, K, M, T, L}, d::NTuple{K1, T}, s::T) where {N, K, M, T, L, K1}
     K1 == K + 1 || return :(throw(ArgumentError($("PureTaylor: compose needs K + 1 = $(K + 1) derivatives, got $K1"))))
-    _use_loop(L) && return :(_compose_loop(a, d, s))
+    _use_loop(L, T) && return :(_compose_loop(a, d, s))
     return _compose_unrolled_body(K, L <= _INLINE_MAX)
 end
 

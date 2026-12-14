@@ -233,7 +233,7 @@ end
 # value is beyond the range of T) does not reach them as 0·Inf. Unrolled up to `_UNROLL_MAX`
 # coefficients, `_scale_from_loop` above.
 @generated function _scale_from(m::Taylor{N, K, M, T, L}, r::T, ::Val{D}) where {N, K, M, T, L, D}
-    _use_loop(L) && return :(_scale_from_loop(m, r, $D))
+    _use_loop(L, T) && return :(_scale_from_loop(m, r, $D))
     return _scale_from_unrolled_body(N, K, M, D)
 end
 

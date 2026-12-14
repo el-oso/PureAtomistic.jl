@@ -22,7 +22,7 @@ end
 # Coefficient-wise sum or difference over the union mask. The generated body is marked inline so
 # the coefficient tuples stay in registers; above `_UNROLL_MAX` coefficients it is `_addsub_loop`.
 @generated function _addsub(a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}, ::Val{sgn}) where {N, K, M1, M2, T, L1, L2, sgn}
-    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2)))) && return :(_addsub_loop(a, b, Val($sgn)))
+    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2))), T) && return :(_addsub_loop(a, b, Val($sgn)))
     return _addsub_unrolled_body(N, K, M1, M2, sgn)
 end
 
@@ -133,7 +133,7 @@ end
 @generated function mul_truncated(
         a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}, ::Val{skip0}, ::Val{D}
     ) where {N, K, M1, M2, T, L1, L2, skip0, D}
-    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2)))) && return :(_mul_loop(a, b, $skip0, $D))
+    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2))), T) && return :(_mul_loop(a, b, $skip0, $D))
     return _mul_unrolled_body(N, K, M1, M2, skip0, D)
 end
 
@@ -422,7 +422,7 @@ end
 @generated function _div(a::Taylor{N, K, M1, T, L1}, b::Taylor{N, K, M2, T, L2}) where {N, K, M1, M2, T, L1, L2}
     Q = Base.promote_op(/, T, T)
     isconcretetype(T) && Q !== T && return _div_type_error(T, Q)
-    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2)))) && return :(_div_loop(a, b))
+    _use_loop(length(stored_indices(Val(N), Val(K), Val(M1 | M2))), T) && return :(_div_loop(a, b))
     return _div_unrolled_body(N, K, M1, M2)
 end
 
@@ -512,7 +512,7 @@ end
     # Julia lowers only integer literals to literal_pow; any other exponent is the general power.
     n isa Integer || return :(a^$n)
     n == 0 && return :(one(a))
-    _use_loop(L) && return :(_literal_pow_loop(a, Val($n)))
+    _use_loop(L, T) && return :(_literal_pow_loop(a, Val($n)))
     return _literal_pow_unrolled_body(n, L <= _INLINE_MAX)
 end
 

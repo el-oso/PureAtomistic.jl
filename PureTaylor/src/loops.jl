@@ -46,6 +46,13 @@ const _INLINE_MAX = 21
 # Whether a kernel with `n` output coefficients uses its loop form.
 _use_loop(n::Integer) = n > _UNROLL_MAX
 
+# The same for coefficient type `T`. A coefficient type that is not `isbits` (BigFloat, Rational)
+# gains nothing from unrolling, as every operation is a library call, while the compile time of
+# the unrolled kernels grows steeply with the number of coefficients; it unrolls only up to
+# `_UNROLL_MAX_BOXED` coefficients.
+const _UNROLL_MAX_BOXED = 10
+_use_loop(n::Integer, ::Type{T}) where {T} = n > (isbitstype(T) ? _UNROLL_MAX : _UNROLL_MAX_BOXED)
+
 # The stack arrays below are `Ref`s written through a pointer. LLVM places such a `Ref` on the stack;
 # the proofs of `:noalloc` and the value-free scan of `@strict_policy` judge each compiled
 # specialization of these three functions free of allocation. They are not inlined, so each `Ref`
