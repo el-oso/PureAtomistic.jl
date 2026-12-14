@@ -89,7 +89,7 @@ include("composite.jl")
 include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA, family, kind
-export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, dsd_pbep86, DSD_PBEP86_SET_A, mpw2plyp, tpss, scan, exx_fraction, pt2_fractions, zk
+export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, dsd_pbep86, DSD_PBEP86_SET_A, mpw2plyp, tpss, scan, m06l, exx_fraction, pt2_fractions, zk
 export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, tpss_x, tpss_c, scan_x, scan_c, m06l_x, m06l_c
 public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation, P86Correlation, MPW91Exchange, TPSSExchange, TPSSCorrelation, SCANExchange, SCANCorrelation, M06Exchange, M06Correlation
 

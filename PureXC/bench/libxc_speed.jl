@@ -20,8 +20,8 @@
 #
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
 # `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c`, `mpw91_x`,
-# `dsd_pbep86()`, `mpw2plyp()`, `tpss_x`, `tpss_c`, `tpss()`, `scan_x`, `scan_c`, `scan()`, `m06l_x`
-# and `m06l_c`), a spin case, a derivative order
+# `dsd_pbep86()`, `mpw2plyp()`, `tpss_x`, `tpss_c`, `tpss()`, `scan_x`, `scan_c`, `scan()`, `m06l_x`,
+# `m06l_c` and `m06l()`), a spin case, a derivative order
 # k ∈ {0, 1, 2} (every arm computes every order 0 to k into preallocated outputs) and a precision of
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
 # (`pbe()`, `b3lyp()`, `b2plyp()`, `dsd_pbep86()`, `mpw2plyp()`) in each of the forms it has, and its
@@ -163,7 +163,7 @@ const NATIVE_IDS = Dict(
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.
-const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp", "tpss", "scan")
+const COMPOSITES = ("pbe", "b3lyp", "b2plyp", "dsd_pbep86", "mpw2plyp", "tpss", "scan", "m06l")
 const SPINS = (:restricted, :polarized)
 const RETIME = get(ENV, "PUREXC_SPEED_RETIME", "") == "1"
 const CHECK_CELLS = (("lda_x", :restricted, 0, "Float64"), ("pbe", :polarized, 1, "Float64"), ("b3lyp", :polarized, 2, "Float64"))
