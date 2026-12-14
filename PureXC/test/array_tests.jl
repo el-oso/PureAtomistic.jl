@@ -1727,6 +1727,10 @@ end
     @test PureXC._interleave_count(256, c, k0, ρ) === Val(4)
     @test PureXC._interleave_count(256, c, k0, ρ2) === Val(2)
     @test PureXC._interleave_count(f, k1, ρ) === PureXC._interleave_count(PureXC._VECTOR_BITS, f, k1, ρ)
+    # pbe() and tpss() in Float64, polarized at order 1: two chains on 128-bit vectors.
+    for x in (PureXC.pbe(Float64), PureXC.tpss(Float64))
+        @test PureXC._interleave_count(x, k1, ρ2) === (PureXC._VECTOR_BITS <= 128 ? Val(2) : PureXC._wide_interleave(x, k1, Val(2)))
+    end
 end
 
 @testitem "interleave macro marks the loop with each count" begin
