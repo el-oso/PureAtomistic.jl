@@ -64,10 +64,10 @@ _with_number_type(f::TPSSCorrelation, ::Type{S}) where {S} = TPSSCorrelation{S}(
     return TPSSCorrelation{S}(w.β, w.d, w.C0, _widened(f.pbe, S), _thresholds_in(S, f.thresholds), convert(S, f.tau_threshold))
 end
 
-# 2^(−1/3), φ(1) of (E6) (rule 8), 1/(3π²)^(2/3) of ξ² (E5), and 2^(2/3) and 2^(4/3) of form 7, in
-# 256-bit BigFloat and rounded once to Float64 and Float32 at load.
+# 2^(−1/3), φ(1) of (E6) (rule 8), 1/(3π²)^(2/3) of ξ² (E5), and 2^(2/3) of form 7, in 256-bit
+# BigFloat and rounded once to Float64 and Float32 at load.
 const _TPSS_C_EXACT = setprecision(BigFloat, 256) do
-    (inv(cbrt(big(2))), inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)), cbrt(big(16)))
+    (inv(cbrt(big(2))), inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)))
 end
 const _TPSS_C_FLOAT64 = map(Float64, _TPSS_C_EXACT)
 const _TPSS_C_FLOAT32 = map(Float32, _TPSS_C_EXACT)
@@ -91,9 +91,8 @@ end
 
 # Form 7: ε_c^PBE(n_α, n_β, σ_tot) − ε_m, with ε_m = ε_c^PBE(n_m, 0, σ_mm) of the larger channel m,
 # as a sum of differences, each formed from the smaller channel's share u = 2n_o/n (n = n_m + n_o,
-# the raised channels): with l = log(n_m/n) = log1p(−u/2),
-#     D_PW = [G₁(r_s) − G₁(r_s,m)] + (G₀ − G₁)(r_s)·(1 − f ζ⁴) + α_c(r_s)·f·(1 − ζ⁴)/f″(0),
-#     1 − f = [−2^(4/3)·expm1(4l/3) − u^(4/3)]/(2^(4/3) − 2),   1 − ζ⁴ = u·(2 − u)·(1 + ζ²),
+# the raised channels): with l = log(n_m/n) = log1p(−u/2) and D_PW = ε_c^PW − G₁(r_s,m) of
+# `_pw92_major_difference`,
 #     φ − φ_m = [2^(2/3)·expm1(2l/3) + u^(2/3)]/2,   φ_m = 2^(−1/3),
 #     H − H_m = γ·[(φ³ − φ_m³)·log1p(X) + φ_m³·log1p((X − X_m)/(1 + X_m))],
 # with X − X_m, y − y_m and t² − t_m² from their own differences (`_tpss_c_h_difference`), and
@@ -101,39 +100,11 @@ end
 # plain difference subtracts two numbers of the size of ε_c that agree to a factor u^(2/3).
 @inline function _tpss_c_major_difference(pbe::PBECorrelation, nm, no, n, gm, dS, εζ)
     R = typeof(value(n))
-    pw = pbe.pw
-    u = 2 * no / n
+    dpw, εm, l, u = _pw92_major_difference(pbe.pw, nm, no, n, εζ)
     half, third = inv(convert(R, 2)), inv(convert(R, 3))
-    l = fast_log1p(u * -half)
-    rsm = _seitz_radius(nm)
-    rs = _seitz_radius(n)
-    dx = rsm * fast_expm1(l * third)
-    r, rm = fast_sqrt(rs), fast_sqrt(rsm)
-    ε0 = _pw92_G(rs, r, pw.params[1])
-    ε1 = _pw92_G(rs, r, pw.params[2])
-    αc = -_pw92_G(rs, r, pw.params[3])
-    εm = _pw92_G(rsm, rm, pw.params[2])
-    dε1 = _tpss_c_g_difference(rs, r, rsm, rm, dx, pw.params[2])
-    c23, c43 = _tpss_c_constants(R)[3], _tpss_c_constants(R)[4]
-    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)
-    f = 1 - omf
-    ζ = 1 - u
-    omz4 = (u * (2 - u)) * (1 + ζ * ζ)
-    dpw = dε1 + (ε0 - ε1) * (omf + f * omz4) + (αc * f) * omz4 * inv(pw.fz20)
+    c23 = _tpss_c_constants(R)[3]
     dφ = (c23 * fast_expm1(l * (2 * third)) + _pbe_pow23(u, εζ)) * half
     return dpw + _tpss_c_h_difference(pbe, n, nm, gm, dS, εm, dpw, dφ, l)
-end
-
-# G(x) − G(y) of PW92 (E1) at r_s = x and y (`rx`, `ry` their square roots, `dxy` = x − y), as
-# −2A[α₁(x − y)L(x) + (1 + α₁y)(L(x) − L(y))], L = log1p(1/(2AQ)), with L(x) − L(y) a log1p of the
-# difference 1/(2AQ(x)) − 1/(2AQ(y)) and Q(x) − Q(y) = (r_x − r_y)·[β₁ + β₂(r_x + r_y) + …].
-@inline function _tpss_c_g_difference(x, rx, y, ry, dxy, (A, α₁, β₁, β₂, β₃, β₄))
-    Qx = rx * (β₁ + rx * (β₂ + rx * (β₃ + rx * β₄)))
-    Qy = ry * (β₁ + ry * (β₂ + ry * (β₃ + ry * β₄)))
-    s = rx + ry
-    dQ = (dxy / s) * (β₁ + β₂ * s + β₃ * (rx * rx + rx * ry + ry * ry) + β₄ * (s * (rx * rx + ry * ry)))
-    dL = fast_log1p((-dQ / ((2A * Qx) * Qy)) / (1 + inv(2A * Qy)))
-    return -2A * ((α₁ * dxy) * fast_log1p(inv(2A * Qx)) + (1 + α₁ * y) * dL)
 end
 
 # H − H_m of form 7 at the total density n and the larger channel n_m, σ_m = σ_mm and
