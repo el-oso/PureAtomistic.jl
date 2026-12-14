@@ -29,7 +29,7 @@
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
 "src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl", "scan_switch_tests.jl"]
 "src/mgga/scan_x.jl" = ["scan_tests.jl", "scan_x_rules_tests.jl"]
-"src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_x_rules_tests.jl"]
+"src/mgga/tpss_x.jl" = ["tpss_tests.jl", "tpss_xc_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
