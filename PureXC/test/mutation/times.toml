@@ -479,3 +479,24 @@
 "m062x-x-a11" = 24
 "m062x-x-exx-in-output" = 24
 "m062x-x-default-variant" = 32
+# The m062x-c rows are measured on a Linux x86-64 host.
+"m062x-c-css0" = 118
+"m062x-c-css1" = 118
+"m062x-c-css2" = 117
+"m062x-c-css3" = 119
+"m062x-c-css4" = 118
+"m062x-c-cab0" = 118
+"m062x-c-cab1" = 119
+"m062x-c-cab2" = 117
+"m062x-c-cab3" = 116
+"m062x-c-cab4" = 118
+"m062x-c-dss0" = 116
+"m062x-c-dss1" = 117
+"m062x-c-dss2" = 117
+"m062x-c-dss3" = 117
+"m062x-c-dss4" = 118
+"m062x-c-dab0" = 117
+"m062x-c-dab1" = 117
+"m062x-c-dab2" = 117
+"m062x-c-dab3" = 116
+"m062x-c-dab4" = 118

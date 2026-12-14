@@ -45,6 +45,9 @@
 #
 # Measured with Julia 1.13.5 (x86-64 Linux): no failing point at either zero, any order 0 to 4, in
 # Float64 or Float32 (Float32 is evaluated in Float64, `_float32_max_order`): the zones are empty.
+#
+# `m062x_c`: the zeros of g_αβ (u ≈ 0.82574) and g_σσ (u ≈ 0.06477 and 0.82081); measured the same
+# way (Julia 1.13.5, aarch64 macOS): no failing point at any zero, order 0 to 4, either type.
 
 using PureXC
 
@@ -131,14 +134,20 @@ using Printf
 const E = PerEntry
 
 function zones(name)
-    name == "m06l_c" || error("m06_entry_zeros.jl: no zeros for $name")
-    p = PureXC._m06_c_parameters(m06l_c())
+    build, brackets = if name == "m06l_c"
+        m06l_c, ((0.9, 0.95), ((0.15, 0.17),))
+    elseif name == "m062x_c"
+        m062x_c, ((0.8, 0.85), ((0.05, 0.08), (0.8, 0.84)))
+    else
+        error("m06_entry_zeros.jl: no zeros for $name")
+    end
+    p = PureXC._m06_c_parameters(build())
     css, cab, γss, γab = p[1], p[2], big(p[5]), big(p[6])
     kls = 3 * cbrt(6 * big(π)^2)^2 / 10
-    zs = (("g_αβ", big(zero_of(cab, 0.9, 0.95)), γab, 2), ("g_σσ", big(zero_of(css, 0.15, 0.17)), γss, 1))
+    zs = (("g_αβ", big(zero_of(cab, brackets[1]...)), γab, 2), [("g_σσ", big(zero_of(css, b...)), γss, 1) for b in brackets[2]]...)
     δs = vcat([big(0)], [s * big(10)^(-q) for q in 1:0.5:9 for s in (-1, 1)])
     for (zn, u0, γ, m) in zs, T in (Float64, Float32), K in 0:4
-        f = m06l_c(T)
+        f = build(T)
         fails, widest, names = 0, big(0), Set{Symbol}()
         for n in (1.0e-4, 1.0e-2, 1.0, 1.0e2), a in (0.5, 2, 10), δ in δs
             u = u0 * (1 + δ)

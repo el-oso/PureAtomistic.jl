@@ -9,7 +9,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga [tpss_x|scan_x|m06l_x|m062x_x]
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl scan_c
-#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl m06l_c
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl m06l_c|m062x_c
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
@@ -323,6 +323,10 @@ end
 # 1, 251 points (4.72 times); order 2, 426 points (non-finite entries below floatmax(Float32) at
 # ((1.5452709e-10, 3.962233e-12), (1.6635645e-24, 1.2578248e-26, 9.510441e-29), (1.7513164e-15,
 # 3.9047235e-18))).
+# Mode `m062x_c`, the same points for `m062x_c` (Julia 1.13.5, aarch64 macOS): order 0, 33 points
+# (1.9 times, e at (3.1622776e-9, 8.247848e-28, 1.956475e-16)); order 1, 132 points (3.34 times); order 2,
+# 312 points (non-finite entries below floatmax(Float32) at ((3.9905246e-11, 1.5962098e-10),
+# (1.7910483e-31, 1.1372448e-30, 7.221055e-30), (2.1239277e-16, 2.140785e-15))).
 function scan_scan_c(build = scan_c)
     isdefined(Main, :grid_points) || Core.eval(Main, :(include($(joinpath(dirname(@__DIR__), "libxc", "grid.jl")))))
     f64, f32 = build(), build(Float32)
@@ -357,10 +361,10 @@ if ARGS[1] == "run"
     names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : nothing
     which in ("all", "lda") && scan_points(w, nw, something(names, BUILDS))
     which in ("all", "gga") && scan_gga_points(w, nw, something(names, GGA_BUILDS))
-elseif ARGS[1] in ("scan_c", "m06l_c")
+elseif ARGS[1] in ("scan_c", "m06l_c", "m062x_c")
     # The grid is loaded here, at top level, so that `scan_scan_c` runs in a world that has it.
     include(joinpath(dirname(@__DIR__), "libxc", "grid.jl"))
-    scan_scan_c(ARGS[1] == "scan_c" ? scan_c : m06l_c)
+    scan_scan_c(Dict("scan_c" => scan_c, "m06l_c" => m06l_c, "m062x_c" => m062x_c)[ARGS[1]])
 elseif ARGS[1] == "mgga"
     scan_mgga(get(ARGS, 2, "tpss_x"))
 elseif ARGS[1] == "summary"
@@ -370,5 +374,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x|m062x_x] | scan_c | m06l_c | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x|m062x_x] | scan_c | m06l_c | m062x_c | summary files... | failures NAME K W NW | count")
 end

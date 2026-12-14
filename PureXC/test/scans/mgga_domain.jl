@@ -1,10 +1,10 @@
-# The domain of `tpss_x` (or, with `scan_x`, `m06l_x`, `m062x_x` or `m06l_c`, of that functional) per order: the largest power of two s²_max of the reduced gradient p = s²
+# The domain of `tpss_x` (or, with `scan_x`, `m06l_x`, `m062x_x`, `m06l_c` or `m062x_c`, of that functional) per order: the largest power of two s²_max of the reduced gradient p = s²
 # (restricted; polarized each channel's s_σ²) at which every output entry at order K is within its
 # bound against `exact_spec` (PerEntry: 1e-6 relative in Float64, `float32_bound` in Float32, at
 # 512 bits), at densities up to n_max of the meta-GGA family (`_mgga_density_max`). Not run by the
 # test suite.
 #
-#     julia --project=PureXC/test PureXC/test/scans/mgga_domain.jl K [polarized] [scan_x|m06l_x|m062x_x|m06l_c]
+#     julia --project=PureXC/test PureXC/test/scans/mgga_domain.jl K [polarized] [scan_x|m06l_x|m062x_x|m06l_c|m062x_c]
 #
 # Points, in the type T, for s² = 2^j (j = 0, 4, 8, … while σ is finite in T): densities n = 1.37·2^p,
 # p ∈ {−48, −30, −10, 0, 10, 30, 44, 100, 200, 300, 380} below n_max, and τ = λ·τ^W + α·τ_unif with
@@ -90,6 +90,11 @@
 #    4   204 / 204     124 / 124
 #
 # `_m06_c_s2_max` takes the smaller value at each order.
+#
+#     julia --project=PureXC/test PureXC/test/scans/mgga_domain.jl K [polarized] m062x_c
+#
+# `m062x_c` measured the same, order by order and number type: Float64 2^1012, 2^1012, 2^344, 2^256
+# and 2^204 at orders 0 to 4, Float32 2^124 (Julia 1.13.5, aarch64 macOS), restricted and polarized.
 
 using PureXC, Printf
 
@@ -159,11 +164,12 @@ const TAU_RULES = Dict(
     m06l_x => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10), (1, 1.0e4), (1, 1.0e12), (1, 1.0e30)),
     m062x_x => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10), (1, 1.0e4), (1, 1.0e12), (1, 1.0e30)),
     m06l_c => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10), (1, 1.0e4), (1, 1.0e12), (1, 1.0e30)),
+    m062x_c => ((1, 0), (1.5, 0), (3, 0), (10, 0), (1, 0.5), (1, 10), (1, 1.0e4), (1, 1.0e12), (1, 1.0e30)),
 )
 
 K = parse(Int, ARGS[1])
 polarized = "polarized" in ARGS[2:end]
-functional = "scan_x" in ARGS[2:end] ? scan_x : "m06l_x" in ARGS[2:end] ? m06l_x : "m062x_x" in ARGS[2:end] ? m062x_x : "m06l_c" in ARGS[2:end] ? m06l_c : tpss_x
+functional = "scan_x" in ARGS[2:end] ? scan_x : "m06l_x" in ARGS[2:end] ? m06l_x : "m062x_x" in ARGS[2:end] ? m062x_x : "m06l_c" in ARGS[2:end] ? m06l_c : "m062x_c" in ARGS[2:end] ? m062x_c : tpss_x
 for T in (Float64, Float32)
     j, ill = scan(T, K, polarized, functional)
     @printf("RESULT %s %-7s K=%2d %-10s s²_max = 2^%d  ill-conditioned entries skipped: %d\n", functional, T, K, polarized ? "polarized" : "restricted", j, ill)

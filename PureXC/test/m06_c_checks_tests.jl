@@ -3,8 +3,8 @@
 
 @testitem "m06l_c allocates nothing and is type stable" tags = [:checks] begin
     using StrictModeTest
-    for T in (Float64, Float32), K in (1, 2)
-        f = m06l_c(T)
+    for T in (Float64, Float32), build in (m06l_c, m062x_c), K in (1, 2)
+        f = build(T)
         ρ, σ, τ = (T(0.2), T(0.1)), (T(0.01), T(0.002), T(0.005)), (T(0.25), T(0.15))
         xc_derivatives(f, Val(K), ρ, σ, τ)
         @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ, τ)) isa NamedTuple
@@ -36,7 +36,7 @@
     end
     file = pkgdir(PureXC, "src", "mgga", "m06_c.jl")
     functions = (
-        m06l_c, PureXC.kind, PureXC._with_number_type, PureXC._widened, PureXC._m06l_c_params,
+        m06l_c, m062x_c, PureXC.kind, PureXC._with_number_type, PureXC._widened, PureXC._m06l_c_params, PureXC._m062x_c_params,
         PureXC._m06_c_parameters, PureXC._check_m06_c_parameters, PureXC._m06_c_xt, PureXC._m06_c_same,
         PureXC._m06_c_opposite, PureXC._energy_density, PureXC._cutoff, PureXC._m06_c_seeds,
         PureXC._seed_scales, PureXC._m06_c_same_channel, PureXC._m06_c_ueg, PureXC._m06_c_combine,

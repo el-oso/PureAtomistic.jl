@@ -81,6 +81,38 @@ _m06l_c_params(::Type{BigFloat}) = (
     big"0.06", big"0.0031", big"0.00515088", big"0.00304966", big"1.0e-10",
 )
 
+"""
+    m062x_c(T = Float64)
+
+M06-2X correlation, Libxc's `mgga_c_m06_2x`: `c_σσ` = (0.3097855, −5.528642, 13.4742, −32.13623,
+28.46742), `c_αβ` = (0.8833596, 33.57972, −70.43548, 49.78271, −18.52891), `d_σσ` = (0.6902145,
+0.09847204, 0.2214797, −0.001968264, −0.006775479, 0), `d_αβ` = (0.1166404, −0.09120847,
+−0.06726189, 6.72058e-5, 0.0008448011, 0), and the γ, α, `c_D` and thresholds of [`m06l_c`](@ref),
+in the number type `T`. In BigFloat the parameters are these decimals (to 256 bits), in other types
+their Float64 values converted.
+"""
+m062x_c(::Type{T} = Float64) where {T} = M06Correlation{T}(
+    _m062x_c_params(T)...,
+    default_thresholds(T, 1.0e-12, 1.0000000000000021e-16, 2.220446049250313e-16),
+    convert(T, 1.0e-20),
+)
+
+# The parameters of M06-2X in the order of `_m06l_c_params`, spec section 5.
+_m062x_c_params(::Type{T}) where {T} = (
+    (0.3097855, -5.528642, 13.4742, -32.13623, 28.46742),
+    (0.8833596, 33.57972, -70.43548, 49.78271, -18.52891),
+    (0.6902145, 0.09847204, 0.2214797, -0.001968264, -0.006775479, 0.0),
+    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),
+    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,
+)
+_m062x_c_params(::Type{BigFloat}) = (
+    (big"0.3097855", big"-5.528642", big"13.4742", big"-32.13623", big"28.46742"),
+    (big"0.8833596", big"33.57972", big"-70.43548", big"49.78271", big"-18.52891"),
+    (big"0.6902145", big"0.09847204", big"0.2214797", big"-0.001968264", big"-0.006775479", big"0.0"),
+    (big"0.1166404", big"-0.09120847", big"-0.06726189", big"6.72058e-5", big"0.0008448011", big"0.0"),
+    big"0.06", big"0.0031", big"0.00515088", big"0.00304966", big"1.0e-10",
+)
+
 kind(::M06Correlation) = :correlation
 
 _m06_c_parameters(f::M06Correlation) = (f.css, f.cab, f.dss, f.dab, f.γss, f.γab, f.αss, f.αab, f.cD)
