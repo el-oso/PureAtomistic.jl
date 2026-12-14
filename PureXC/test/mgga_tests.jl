@@ -472,7 +472,7 @@ end
 @testitem "meta-GGA array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays] begin
     using OffsetArrays
     using .MGGAArrays: functionals, inputs, agrees, istoy
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2
+    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:(istoy(f) || f isa PureXC.TPSSExchange ? 3 : 2)
         x = inputs(T, 30; polarized, thresholds = !istoy(f))
         k = Val(K)
         out = xc_outputs(f, k, x...)
@@ -567,6 +567,18 @@ end
         @test allocated(out, f, Val(2), (ρ, σ, τ)) == 0
         # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
         @test (@test_noalloc xc_evaluate!(out, f, Val(2), ρ, σ, τ)) === out
+    end
+    # Outputs that are views, OffsetArrays and reshapes, for one toy and one shipped meta-GGA.
+    using OffsetArrays
+    using .MGGAFixtures: ToyTau
+    for T in (Float64, Float32), polarized in (false, true), f in (ToyTau(T), tpss_x(T))
+        x = inputs(T, 50; polarized, thresholds = !istoy(f))
+        for outwrap in (a -> view(a, axes(a)...), a -> OffsetArray(a, 0, 0), a -> reshape(view(vec(a), :), size(a)))
+            out = map(outwrap, xc_outputs(f, Val(2), x...))
+            xc_evaluate!(out, f, Val(2), x...)
+            @test allocated(out, f, Val(2), x) == 0
+            @test (@test_noalloc xc_evaluate!(out, f, Val(2), x[1], x[2], x[3])) === out
+        end
     end
 end
 
