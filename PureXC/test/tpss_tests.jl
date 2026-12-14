@@ -394,103 +394,15 @@ end
     @test PureXC._widened(g, Float64).κ == Float64(0.9f0)
 end
 
-# The array layer for tpss_x, each property that the items of array_tests.jl check for the LDA and
-# GGA functionals: the inputs of `MGGAArrays.inputs` (τ = 0 at point 1, τ below τ^W at point 2) with
-# a zero density at point 3, a density below n_thr at point 4 and, polarized, an empty β channel at
-# point 5; tpss_x alone and an XC of two tpss_x terms.
+# tpss_x alone and an XC of two tpss_x terms, on the inputs of `MGGAArrays.inputs` with the points at
+# the density thresholds. The array layer's other properties (equality with the point calls, the
+# dense and checked loops, mismatched axes and shared outputs, allocation) are checked for tpss_x by
+# the items of mgga_tests.jl.
 @testmodule TPSSArrays begin
     using PureXC
     using ..MGGAArrays: MGGAArrays
     functionals(T) = (tpss_x(T), XC(((1, tpss_x(T)), (0.5, tpss_x(T)))))
-    function inputs(::Type{T}, n; polarized) where {T}
-        x = MGGAArrays.inputs(T, n; polarized)
-        n >= 5 || return x
-        ρ, σ, τ = x
-        if polarized
-            ρ[:, 3] .= 0
-            ρ[:, 4] .= T(4.0e-16)
-            ρ[2, 5] = 0
-            σ[2:3, 5] .= 0
-            τ[2, 5] = 0
-        else
-            ρ[3] = 0
-            ρ[4] = T(1.0e-15)
-        end
-        return ρ, σ, τ
-    end
-end
-
-# Equal to the point calls (==) with Array, strided view, OffsetArray (offset points and spin
-# dimension) and reshaped inputs and outputs, both spins, orders 0 to 3, over several blocks of
-# points (209); the output axes follow the inputs.
-@testitem "tpss_x array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, TPSSArrays] begin
-    using OffsetArrays
-    using .MGGAArrays: agrees
-    using .TPSSArrays: functionals, inputs
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:3
-        x = inputs(T, 30; polarized)
-        k = Val(K)
-        out = xc_outputs(f, k, x...)
-        @test xc_evaluate!(out, f, k, x...) === out
-        @test agrees(out, f, k, x...)
-        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
-        xv = map(sv, x)
-        outv = map(sv, xc_outputs(f, k, xv...))
-        xc_evaluate!(outv, f, k, xv...)
-        @test agrees(outv, f, k, xv...)
-        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
-        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
-        xc_evaluate!(outo, f, k, xo...)
-        @test all(n -> parent(outo[n]) == out[n], keys(out))
-        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
-        rs(a) = reshape(view(vec(copy(a)), :), size(a))
-        xr = map(rs, x)
-        outr = map(rs, xc_outputs(f, k, x...))
-        xc_evaluate!(outr, f, k, xr...)
-        @test all(n -> outr[n] == out[n], keys(out))
-        y = inputs(T, 209; polarized)
-        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
-    end
-end
-
-# The dense loop (`Array`s) and the checked loop (views of them) agree bit for bit at point counts
-# that are not multiples of the vector width times the interleave count.
-@testitem "tpss_x dense and checked loops agree" setup = [MGGAFixtures, MGGAArrays, TPSSArrays] begin
-    using .TPSSArrays: functionals, inputs
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2, n in (1, 7, 63, 65, 16385)
-        x = inputs(T, n; polarized)
-        k = Val(K)
-        dense = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
-        xv = map(a -> view(a, axes(a)...), x)
-        @test isequal(dense, xc_evaluate!(xc_outputs(f, k, xv...), f, k, xv...))
-    end
-end
-
-# Mismatched axes and row counts throw `DimensionMismatch`; an output that shares memory with an
-# input (τ included) or with another output throws.
-@testitem "tpss_x array layer rejects mismatched axes and shared outputs" setup = [MGGAFixtures, MGGAArrays, TPSSArrays] begin
-    using .TPSSArrays: inputs
-    f = tpss_x()
-    ρ, σ, τ = inputs(Float64, 10; polarized = false)
-    out = xc_outputs(f, Val(1), ρ, σ, τ)
-    @test_throws "ρ and τ must have the same axes" xc_evaluate!(out, f, Val(1), ρ, σ, τ[1:9])
-    @test_throws "ρ and σ must have the same axes" xc_evaluate!(out, f, Val(1), ρ, σ[1:9], τ)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; vtau = reshape(τ, 1, :))), f, Val(1), ρ, σ, τ)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; vrho = out.e)), f, Val(1), ρ, σ, τ)
-    ρp, σp, τp = inputs(Float64, 10; polarized = true)
-    outp = xc_outputs(f, Val(1), ρp, σp, τp)
-    @test_throws DimensionMismatch xc_evaluate!(outp, f, Val(1), ρp, σp, τp[:, 1:9])
-    @test_throws "a polarized τ has two rows" xc_evaluate!(outp, f, Val(1), ρp, σp, τp[1:1, :])
-    @test_throws "must all be vectors" xc_evaluate!(outp, f, Val(1), ρp, σp, τ)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(outp, (; vtau = view(τp, :, :))), f, Val(1), ρp, σp, τp)
-    @test_throws "has 1 rows" xc_evaluate!(merge(outp, (; vtau = zeros(1, 10))), f, Val(1), ρp, σp, τp)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; e = reshape(ρ, 1, :))), f, Val(1), ρ, σ, τ)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(out, (; vsigma = reshape(view(σ, :), 1, :))), f, Val(1), ρ, σ, τ)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(outp, (; vrho = ρp)), f, Val(1), ρp, σp, τp)
-    @test_throws "xc: an output shares memory" xc_evaluate!(merge(outp, (; vsigma = view(σp, :, :))), f, Val(1), ρp, σp, τp)
-    # Disjoint rows of one matrix are not shared memory.
-    buf = zeros(4, 10)
-    @test xc_evaluate!(merge(outp, (; vrho = view(buf, 1:2, :), vtau = view(buf, 3:4, :))), f, Val(1), ρp, σp, τp) isa NamedTuple
+    inputs(::Type{T}, n; polarized) where {T} = MGGAArrays.inputs(T, n; polarized, thresholds = true)
 end
 
 # An invalid input at a point throws the message of `xc_derivatives` for the first invalid point,
@@ -558,22 +470,6 @@ end
             @test !throws(f, Val(2), y...)
             @test PureXC._inputs_ok(f, Val(2), y...)
             @test PureXC._inputs_excess(f, Val(2), y...) <= 0
-        end
-    end
-end
-
-# No allocation with Array and view inputs, and into view, OffsetArray and reshape outputs.
-@testitem "tpss_x array layer allocates nothing" tags = [:checks] setup = [MGGAFixtures, MGGAArrays, TPSSArrays] begin
-    using StrictModeTest, OffsetArrays
-    using .TPSSArrays: functionals, inputs
-    allocated(out, f, k, x) = @allocated xc_evaluate!(out, f, k, x...)
-    for T in (Float64, Float32), polarized in (false, true), f in functionals(T), wrap in (identity, a -> view(a, axes(a)...))
-        x = map(wrap, inputs(T, 50; polarized))
-        for outwrap in (identity, a -> view(a, axes(a)...), a -> OffsetArray(a, 0, 0), a -> reshape(view(vec(a), :), size(a)))
-            out = map(outwrap, xc_outputs(f, Val(2), x...))
-            xc_evaluate!(out, f, Val(2), x...)
-            @test allocated(out, f, Val(2), x) == 0
-            @test (@test_noalloc xc_evaluate!(out, f, Val(2), x[1], x[2], x[3])) === out
         end
     end
 end
