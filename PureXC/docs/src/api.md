@@ -48,6 +48,9 @@ tpss
 scan_x
 scan_c
 scan
+m06l_x
+m06l_c
+m06l
 b3lyp
 b2plyp
 dsd_pbep86
@@ -85,6 +88,8 @@ PureXC.TPSSExchange
 PureXC.TPSSCorrelation
 PureXC.SCANExchange
 PureXC.SCANCorrelation
+PureXC.M06Exchange
+PureXC.M06Correlation
 ```
 
 ## Thresholds
