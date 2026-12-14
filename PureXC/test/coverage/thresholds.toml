@@ -26,6 +26,9 @@
 # - src/gga/mpw91_x.jl: the methods of `_mpw91_c` and `_mpw91_beta` for types other than Float32,
 #   Float64 and BigFloat, which no shipped type reaches, and the line of the BigFloat constant
 #   `_MPW91_CP_BIG`, whose closure records no count.
+# - src/mgga/m06_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, `_seeds_raised` of a
+#   restricted point), the polarized `_cutoff`, which is called but folded into its callers, and the
+#   closure in the loop that builds `_M06_C_SIGNATURES`, which runs while PureXC precompiles.
 # - src/mgga/m06_kernels.jl: the lines of the `const _M06_EXACT = setprecision(BigFloat, 256) do` block,
 #   which run while PureXC precompiles, and the closure of the generic `_m06_constants`.
 # - src/mgga/m06_x.jl: methods whose body is a constant (`kind`, `_float32_max_order`,
@@ -47,7 +50,8 @@
 "src/lda/pz81.jl" = 1.00
 "src/lda/vwn.jl" = 0.94
 "src/lda/zeta_lda.jl" = 1.00
-"src/mgga/m06_kernels.jl" = 0.85
+"src/mgga/m06_c.jl" = 0.96
+"src/mgga/m06_kernels.jl" = 0.91
 "src/mgga/m06_x.jl" = 0.95
 "src/mgga/mgga_rules.jl" = 1.00
 "src/mgga/scan_c.jl" = 0.93

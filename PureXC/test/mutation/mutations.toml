@@ -18,11 +18,12 @@
 "src/gga/pbe_c.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
-"src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "tpss_c_rules_tests.jl"]
+"src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "tpss_c_rules_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
-"src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl", "m06l_x_rules_tests.jl"]
+"src/mgga/m06_c.jl" = ["m06_tests.jl", "m06l_c_rules_tests.jl"]
+"src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "m06l_x_rules_tests.jl"]
 "src/mgga/m06_x.jl" = ["m06_tests.jl", "m06l_x_rules_tests.jl"]
 "src/mgga/mgga_rules.jl" = ["m06l_x_rules_tests.jl", "scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
@@ -2699,22 +2700,26 @@ expect = "M06 h and g"
 [[mutation]]
 name = "m06-g-gamma"
 file = "src/mgga/m06_kernels.jl"
-find = '_m06_poly(c, (γ * v) / (1 + γ * v))'
-replace = '_m06_poly(c, (2γ * v) / (1 + γ * v))'
+find = '''        function (v)
+            x = γ * v'''
+replace = '''        function (v)
+            x = 2γ * v'''
 expect = "M06 h and g"
 
 [[mutation]]
 name = "m06-g-u"
 file = "src/mgga/m06_kernels.jl"
-find = '_m06_poly(c, (γ * v) / (1 + γ * v))'
-replace = '_m06_poly(c, (γ * v) / (2 + γ * v))'
+find = '''            w = inv(1 + x)
+            return'''
+replace = '''            w = inv(2 + x)
+            return'''
 expect = "M06 h and g"
 
 [[mutation]]
 name = "m06-D-factor"
 file = "src/mgga/m06_kernels.jl"
-find = '_m06_D(n, σ, τ) = 1 - σ / ((8 * n) * τ)'
-replace = '_m06_D(n, σ, τ) = 1 - σ / ((4 * n) * τ)'
+find = 'return 1 - (σ * s) / (((8 * n) * s) * τ)'
+replace = 'return 1 - (σ * s) / (((4 * n) * s) * τ)'
 expect = "M06 F and D"
 
 [[mutation]]
@@ -2993,3 +2998,314 @@ file = "src/mgga/m06_kernels.jl"
 find = 'return ig * (d[1] + (d[2] * Y + d[3] * Z) + ((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z))'
 replace = 'return ig * (d[1] + ig * ((d[2] * y + d[3] * z) + ig * ((d[4] * y) * y + (d[5] * y) * z + (d[6] * z) * z)))'
 expect = "m06l_x domain limits"
+
+# m06l_c (`specs/mgga/mgga_c_m06_l.md`): the parameters of section 6, the variables of (C2), the
+# factors D_σ and F_σ, the screening of rule 5, rule 6 and the uniform-gas parts of (C8) and (A3).
+
+[[mutation]]
+name = "m06l-c-css0"
+file = "src/mgga/m06_c.jl"
+find = '(0.5349466, 0.539662,'
+replace = '(0.5359466, 0.539662,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-css1"
+file = "src/mgga/m06_c.jl"
+find = '0.5349466, 0.539662, -31'
+replace = '0.5349466, 0.549662, -31'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-css2"
+file = "src/mgga/m06_c.jl"
+find = '0.539662, -31.61217,'
+replace = '0.539662, -31.71217,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-css3"
+file = "src/mgga/m06_c.jl"
+find = '-31.61217, 51.49592,'
+replace = '-31.61217, 51.59592,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-css4"
+file = "src/mgga/m06_c.jl"
+find = '51.49592, -29.19613),'
+replace = '51.49592, -29.29613),'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cab0"
+file = "src/mgga/m06_c.jl"
+find = '    (0.6042374, 177.6783,'
+replace = '    (0.6142374, 177.6783,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cab1"
+file = "src/mgga/m06_c.jl"
+find = '0.6042374, 177.6783, -251'
+replace = '0.6042374, 177.7783, -251'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cab2"
+file = "src/mgga/m06_c.jl"
+find = '177.6783, -251.3252,'
+replace = '177.6783, -251.4252,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cab3"
+file = "src/mgga/m06_c.jl"
+find = '-251.3252, 76.35173,'
+replace = '-251.3252, 76.45173,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cab4"
+file = "src/mgga/m06_c.jl"
+find = '76.35173, -12.55699),'
+replace = '76.35173, -12.65699),'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss0"
+file = "src/mgga/m06_c.jl"
+find = '(0.4650534, 0.1617589,'
+replace = '(0.4660534, 0.1617589,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss1"
+file = "src/mgga/m06_c.jl"
+find = '0.4650534, 0.1617589, 0.18'
+replace = '0.4650534, 0.1627589, 0.18'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss2"
+file = "src/mgga/m06_c.jl"
+find = '0.1617589, 0.1833657, 0.00046921,'
+replace = '0.1617589, 0.1843657, 0.00046921,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss3"
+file = "src/mgga/m06_c.jl"
+find = '0.1833657, 0.00046921,'
+replace = '0.1833657, 0.00056921,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss4"
+file = "src/mgga/m06_c.jl"
+find = '0.00046921, -0.004990573,'
+replace = '0.00046921, -0.005990573,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dss5"
+file = "src/mgga/m06_c.jl"
+find = '-0.004990573, 0.0),'
+replace = '-0.004990573, 0.001),'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab0"
+file = "src/mgga/m06_c.jl"
+find = '(0.3957626, -0.5614546,'
+replace = '(0.3967626, -0.5614546,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab1"
+file = "src/mgga/m06_c.jl"
+find = '0.3957626, -0.5614546, 0.01'
+replace = '0.3957626, -0.5624546, 0.01'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab2"
+file = "src/mgga/m06_c.jl"
+find = '-0.5614546, 0.01403963,'
+replace = '-0.5614546, 0.01503963,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab3"
+file = "src/mgga/m06_c.jl"
+find = '0.01403963, 0.0009831442,'
+replace = '0.01403963, 0.0019831442,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab4"
+file = "src/mgga/m06_c.jl"
+find = '0.0009831442, -0.003577176,'
+replace = '0.0009831442, -0.004577176,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-dab5"
+file = "src/mgga/m06_c.jl"
+find = '-0.003577176, 0.0),'
+replace = '-0.003577176, 0.001),'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-gamma-exchanged"
+file = "src/mgga/m06_c.jl"
+find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+replace = '    0.0031, 0.06, 0.00515088, 0.00304966, 1.0e-10,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-alpha-exchanged"
+file = "src/mgga/m06_c.jl"
+find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+replace = '    0.06, 0.0031, 0.00304966, 0.00515088, 1.0e-10,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-gamma-ss"
+file = "src/mgga/m06_c.jl"
+find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+replace = '    0.061, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-alpha-ab"
+file = "src/mgga/m06_c.jl"
+find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+replace = '    0.06, 0.0031, 0.00515088, 0.00314966, 1.0e-10,'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-cD"
+file = "src/mgga/m06_c.jl"
+find = '    0.06, 0.0031, 0.00515088, 0.00304966, 1.0e-10,'
+replace = '    0.06, 0.0031, 0.00515088, 0.00304966, 2.0e-10,'
+expect = "m06l_c small-τ factor"
+
+[[mutation]]
+name = "m06l-c-y-average-polarized"
+file = "src/mgga/m06_c.jl"
+find = '    u = (E, xa + xb, '
+replace = '    u = (E, (xa + xb) / 2, '
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-y-average-restricted"
+file = "src/mgga/m06_c.jl"
+find = 'return _m06_c_opposite(f, E, 2 * x2, 2 * z)'
+replace = 'return _m06_c_opposite(f, E, x2, 2 * z)'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-z-polarized"
+file = "src/mgga/m06_c.jl"
+find = '_m06_z(tta, CF) + _m06_z(ttb, CF))'
+replace = '_m06_z(tta, CF) + _m06_z(tta, CF))'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-z-restricted"
+file = "src/mgga/m06_c.jl"
+find = 'return _m06_c_opposite(f, E, 2 * x2, 2 * z)'
+replace = 'return _m06_c_opposite(f, E, 2 * x2, z)'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-D-factor"
+file = "src/mgga/m06_kernels.jl"
+find = 'return 1 - (σ * s) / (((8 * n) * s) * τ)'
+replace = 'return 1 - (σ * s) / (((4 * n) * s) * τ)'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-F-on-h"
+file = "src/mgga/m06_c.jl"
+find = '((g * F + h) * D)'
+replace = '((g * F + h * F) * D)'
+expect = "m06l_c small-τ factor"
+
+[[mutation]]
+name = "m06l-c-screen-restricted"
+file = "src/mgga/m06_c.jl"
+find = 'screened = value(ρ) / 2 <= thr.density'
+replace = 'screened = value(ρ) / 2 < thr.density'
+expect = "m06l_c rules 1 to 5"
+
+[[mutation]]
+name = "m06l-c-screen-polarized"
+file = "src/mgga/m06_c.jl"
+find = 'scra, scrb = x[1] <= nthr, x[2] <= nthr'
+replace = 'scra, scrb = x[1] < nthr, x[2] < nthr'
+expect = "m06l_c rules 1 to 5"
+
+[[mutation]]
+name = "m06l-c-add-back"
+file = "src/mgga/m06_c.jl"
+find = '+ ifelse(scra, _tpss_c_like(ea, eb), za) +'
+replace = '+ za +'
+expect = "m06l_c rules 1 to 5"
+
+[[mutation]]
+name = "m06l-c-rule6"
+file = "src/lda/pw92.jl"
+find = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)'
+replace = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)'
+expect = "m06l_c rule 6"
+
+[[mutation]]
+name = "m06l-c-ueg-same-set"
+file = "src/lda/pw92.jl"
+find = '    return n * _pw92_G(rs, fast_sqrt(rs), pw.params[2])'
+replace = '    return n * _pw92_G(rs, fast_sqrt(rs), pw.params[1])'
+expect = "m06l_c reference rows"
+
+[[mutation]]
+name = "m06l-c-a3-log1p"
+file = "src/lda/pw92.jl"
+find = '    l = fast_log1p(u * -half)'
+replace = '    l = fast_log(1 + u * -half)'
+expect = "m06l_c uniform gas near full polarization"
+
+[[mutation]]
+name = "m06l-c-a3-expm1"
+file = "src/lda/pw92.jl"
+find = '    dx = rsm * fast_expm1(l * third)'
+replace = '    dx = rsm * (fast_exp(l * third) - 1)'
+expect = "m06l_c uniform gas near full polarization"
+
+[[mutation]]
+name = "m06l-c-D-overflow-scale"
+file = "src/mgga/m06_kernels.jl"
+find = 'ldexp(one(R), -h), one(R))'
+replace = 'one(R), one(R))'
+expect = "m06l_c D where 8nτ overflows"
+
+[[mutation]]
+name = "m06l-c-g-u-quotient"
+file = "src/mgga/m06_kernels.jl"
+find = 'ifelse(value(x) > 1, 1 - w, x * w)'
+replace = 'x * w'
+expect = "m06l_c g at large x²"
+
+[[mutation]]
+name = "m06l-c-yg-product"
+file = "src/mgga/m06_kernels.jl"
+find = 'return ifelse(value(x) > 1, large, v * _m06_poly(c, x * w))'
+replace = 'return v * _m06_poly(c, ifelse(value(x) > 1, 1 - w, x * w))'
+expect = "m06l_c σ²τ entries at large x²"
+
+[[mutation]]
+name = "m06l-c-yg-order"
+file = "src/mgga/m06_c.jl"
+find = '_scan_order(x2) < 3 && return'
+replace = '_scan_order(x2) < 5 && return'
+expect = "m06l_c σ²τ entries at large x²"

@@ -9,6 +9,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga [tpss_x|scan_x|m06l_x]
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl scan_c
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl m06l_c
 #
 # `run W NW` evaluates the points whose index is W modulo NW (W = 0 … NW − 1), so NW processes
 # cover every point once (`lda` or `gga` restricts it to the LDA or GGA functionals, and a
@@ -317,9 +318,14 @@ end
 # (611.5622, 3883.178, 24656.643), (166.63718, 1679.5975))); order 1, 9 points (27.3 times, vtau at
 # ((1.0023744e-10, 4.0094977e-10), (3.3095883e-26, 2.1014577e-25, 1.3343424e-24), (1.403485e-16,
 # 1.4146243e-15))); order 2, 29 points (18.6 times).
-function scan_scan_c()
+# Mode `m06l_c`, the same points for `m06l_c`: order 0, 117 points (4.72 times, e at ((0.0031547868,
+# 0.0031547868), (5.1794145e-11, 5.1794145e-11, 5.1794145e-11), (3.0949952e-6, 3.0949952e-6))); order
+# 1, 251 points (4.72 times); order 2, 426 points (non-finite entries below floatmax(Float32) at
+# ((1.5452709e-10, 3.962233e-12), (1.6635645e-24, 1.2578248e-26, 9.510441e-29), (1.7513164e-15,
+# 3.9047235e-18))).
+function scan_scan_c(build = scan_c)
     isdefined(Main, :grid_points) || Core.eval(Main, :(include($(joinpath(dirname(@__DIR__), "libxc", "grid.jl")))))
-    f64, f32 = scan_c(), scan_c(Float32)
+    f64, f32 = build(), build(Float32)
     to32(p) = map(x -> x isa Tuple ? Float32.(x) : Float32(x), p)
     above(p) = Main.is_above(p, Main.thresholds_of(f64)) && Main.is_above(to32(p), Main.thresholds_of(f32))
     gr = filter(above, Main.grid_points(:mgga, :restricted))
@@ -339,7 +345,7 @@ function scan_scan_c()
             failing += r > 1
             r > worst && ((worst, at) = (r, x))
         end
-        @printf("scan_c K=%d: %d of %d points with an entry beyond its bound; worst error/bound %.3g at %s\n", K, failing, length(pts), worst, at)
+        @printf("%s K=%d: %d of %d points with an entry beyond its bound; worst error/bound %.3g at %s\n", nameof(build), K, failing, length(pts), worst, at)
         flush(stdout)
     end
     return
@@ -351,8 +357,10 @@ if ARGS[1] == "run"
     names = length(ARGS) >= 5 ? Tuple(getfield(PureXC, Symbol(s)) for s in split(ARGS[5], ',')) : nothing
     which in ("all", "lda") && scan_points(w, nw, something(names, BUILDS))
     which in ("all", "gga") && scan_gga_points(w, nw, something(names, GGA_BUILDS))
-elseif ARGS[1] == "scan_c"
-    scan_scan_c()
+elseif ARGS[1] in ("scan_c", "m06l_c")
+    # The grid is loaded here, at top level, so that `scan_scan_c` runs in a world that has it.
+    include(joinpath(dirname(@__DIR__), "libxc", "grid.jl"))
+    scan_scan_c(ARGS[1] == "scan_c" ? scan_c : m06l_c)
 elseif ARGS[1] == "mgga"
     scan_mgga(get(ARGS, 2, "tpss_x"))
 elseif ARGS[1] == "summary"
@@ -362,5 +370,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x] | scan_c | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x] | scan_c | m06l_c | summary files... | failures NAME K W NW | count")
 end

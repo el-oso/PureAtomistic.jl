@@ -1,7 +1,7 @@
 # Tests of the M06 functionals from the spec `docs/superpowers/specs/2026-12-05-purexc-m06.md` and the
-# per-functional specs `mgga/mgga_x_m06_l.md`. Restricted rows give (n, σ, τ); polarized rows give
-# ((n_α, n_β), (σ_αα, σ_αβ, σ_ββ), (τ_α, τ_β)), and vector fields are tuples in the layout of
-# `xc_derivatives`.
+# per-functional specs `mgga/mgga_x_m06_l.md` and `mgga/mgga_c_m06_l.md`. Restricted rows give
+# (n, σ, τ); polarized rows give ((n_α, n_β), (σ_αα, σ_αβ, σ_ββ), (τ_α, τ_β)), and vector fields are
+# tuples in the layout of `xc_derivatives`.
 @testmodule M06Reference begin
     using PureXC
     using ForwardDiff
@@ -130,6 +130,206 @@
             end
         end
         return
+    end
+
+    # m06l_c (`mgga/mgga_c_m06_l.md`): its reference rows, the literal formula in BigFloat and the
+    # points of its per-entry checks.
+    const K_LSDA = 3 * cbrt(6 * π^2)^2 / 10
+    # τ^LSDA of one channel n_σ, and of the restricted total n (τ = 2τ^LSDA(n/2)).
+    tauls(n) = K_LSDA * n^(5 / 3)
+    tauls_total(n) = 2 * tauls(n / 2)
+
+    flatvalues(r) = collect(Float64, Iterators.flatten(map(v -> v isa Tuple ? v : (v,), values(r))))
+    relmax(a, b) = maximum((x == y ? 0.0 : abs(x - y) / abs(y)) for (x, y) in zip(Iterators.flatten(a), Iterators.flatten(b)))
+
+    # Rows of `mgga_c_m06_l.md` section 9: input and Libxc 7.0.0 zk, vrho, vsigma, vtau.
+    const RESTRICTED_ROWS = (
+        ((1.0e-6, 1.0e-14, 2.0e-9), (0.0007917336467485603, -0.01447150966653385, 325034.5887728359, 2.036264502132764)),
+        ((0.01, 0.001, 0.02), (0.06223818140044646, -0.10771010138876058, 0.37579349752369157, 0.02398112558042378)),
+        ((1.0, 0.5, 3.0), (-0.07562255537635956, 0.023336465856688304, 0.0006412276612202811, -0.021718854667445272)),
+        ((100.0, 1.0e4, 7000.0), (-0.1265369672976607, 0.05486866145433439, -4.434341627354525e-6, -0.0016368635338744636)),
+        ((1.0, 0.0, 0.0), (0.019743969796823697, 0.022186500267453762, -5.840858766468187e17, 584085.47620087)),
+    )
+    const POLARIZED_ROWS = (
+        (
+            ((0.3, 0.1), (0.02, 0.005, 0.01), (0.5, 0.2)),
+            (-0.059690085902510355, 0.0356684855156035, -0.0705306726175301, -0.016407708504636798, 0.0, 0.3037610256413242, -0.02818093825585707, -0.04282397450210905),
+        ),
+        (
+            ((1.0, 0.001), (0.5, 1.0e-4, 1.0e-6), (2.0, 1.0e-3)),
+            (-0.0057892420657585765, 0.04917219639303761, 1.2517475344554005, -0.00473132599396905, 0.0, 386.4373237634281, -0.014339109822972802, -2.2912204157878726),
+        ),
+    )
+
+    # The fully primal value of a (nested) dual number.
+    prim(x::ForwardDiff.Dual) = prim(ForwardDiff.value(x))
+    prim(x::Real) = x
+    # A value move: x with its value set to v, every partial kept (rules 2–4).
+    moved(x, v) = x + (v - prim(x))
+
+    bigparam(s::String) = parse(BigFloat, s)
+    bigparam(t::Tuple) = map(bigparam, t)
+    # The parameters rounded to Float32, taken exactly.
+    f32param(s::String) = big(Float32(parse(Float64, s)))
+    f32param(t::Tuple) = map(f32param, t)
+
+    # (c_σσ, c_αβ, d_σσ, d_αβ, γ_σσ, γ_αβ, α_σσ, α_αβ, c_D) of M06-L, spec section 6.
+    const M06L_PARAMS = (
+        ("0.5349466", "0.539662", "-31.61217", "51.49592", "-29.19613"),
+        ("0.6042374", "177.6783", "-251.3252", "76.35173", "-12.55699"),
+        ("0.4650534", "0.1617589", "0.1833657", "0.00046921", "-0.004990573", "0.0"),
+        ("0.3957626", "-0.5614546", "0.01403963", "0.0009831442", "-0.003577176", "0.0"),
+        "0.06", "0.0031", "0.00515088", "0.00304966", "1.0e-10",
+    )
+    # (n_thr, σ floor, τ_thr, ε_ζ) of section 7 in Float64 and in Float32.
+    const THR64 = (1.0e-12, 1.0000000000000021e-16^2, 1.0e-20, 2.220446049250313e-16)
+    const THR32 = (Float64(1.0f-12), Float64(1.0f-16^2), Float64(1.0f-20), Float64(eps(Float32)))
+
+    # G(r_s) of PW92 and the three sets of `lda_c_pw_mod` (A, α₁, β₁…β₄).
+    pw92G(rs, (A, α1, β1, β2, β3, β4)) =
+        -2A * (1 + α1 * rs) * log(1 + 1 / (2A * (β1 * sqrt(rs) + β2 * rs + β3 * rs^(big(3) / 2) + β4 * rs^2)))
+    pwsets() = (
+        bigparam(("0.0310907", "0.2137", "7.5957", "3.5876", "1.6382", "0.49294")),
+        bigparam(("0.01554535", "0.20548", "14.1189", "6.1977", "3.3662", "0.62517")),
+        bigparam(("0.0168869", "0.11125", "10.357", "3.6231", "0.88026", "0.49671")),
+    )
+    rs_of(n) = cbrt(3 / (4 * big(π) * n))
+
+    # (C1)–(C9) with the correlation rule 1–8, written from the M06 spec alone in the number type of
+    # the inputs (BigFloat, or ForwardDiff duals of BigFloat); e_αβ^UEG as the plain difference of
+    # (C8), so that it is evaluated in 512-bit BigFloat (`literal_derivatives`). `F = false` sets
+    # F_σ ≡ 1; `thr` and `prm` as THR64 and M06L_PARAMS; `raise = false` leaves the channels unraised
+    # (rule 2 restricted).
+    function literal_energy(na, nb, saa, sbb, ta, tb; F = true, thr = THR64, prm = bigparam(M06L_PARAMS), raise = true)
+        css, cab, dss, dab, γss, γab, αss, αab, cD = prm
+        nthr, sfl, tthr, εζ = map(big, thr)
+        prim(na) + prim(nb) < nthr && return zero(na + nb + saa + sbb + ta + tb)
+        CF = 3 * cbrt(6 * big(π)^2)^2 / 5
+        pw = pwsets()
+        a = raise && prim(na) < nthr ? moved(na, nthr) : na
+        b = raise && prim(nb) < nthr ? moved(nb, nthr) : nb
+        function channel(n, s, τ)
+            τ = prim(τ) < tthr ? moved(τ, tthr) : τ
+            s = prim(s) < sfl ? moved(s, sfl) : s
+            s = prim(s) > prim(8 * n * τ) ? moved(s, prim(8 * n * τ)) : s
+            x2 = s / n^(big(8) / 3)
+            t = τ / n^(big(5) / 3)
+            q = (2t / cD)^2
+            Fσ = F ? (prim(q) > 200 ? one(q) : 1 - exp(-q)) : one(q)
+            return x2, 2t - CF, 1 - s / (8 * n * τ), Fσ, n * pw92G(rs_of(n), pw[2])
+        end
+        g(c, γ, y) = (u = γ * y / (1 + γ * y); sum(c[i] * u^(i - 1) for i in 1:5))
+        h(α, d, y, z) = (γ = 1 + α * (y + z); d[1] / γ + (d[2] * y + d[3] * z) / γ^2 + (d[4] * y^2 + d[5] * y * z + d[6] * z^2) / γ^3)
+        xa, za, Da, Fa, ea = channel(a, saa, ta)
+        xb, zb, Db, Fb, eb = channel(b, sbb, tb)
+        scra, scrb = prim(na) <= nthr, prim(nb) <= nthr
+        n = a + b
+        up, um = 2a / n, 2b / n
+        ζ = (a - b) / n
+        p43(u) = prim(u) < εζ ? εζ^(big(4) / 3) + 0 * u : u^(big(4) / 3)
+        fz = (p43(up) + p43(um) - 2) / (cbrt(big(16)) - 2)
+        fz20 = 4 / (9 * (cbrt(big(2)) - 1))
+        rs = rs_of(n)
+        G0, G1, αc = pw92G(rs, pw[1]), pw92G(rs, pw[2]), -pw92G(rs, pw[3])
+        εc = G0 + αc * fz / fz20 * (up * um * (1 + ζ^2)) + (G1 - G0) * fz * ζ^4
+        E = n * εc - (scra ? 0 : ea) - (scrb ? 0 : eb)
+        e = E * (g(cab, γab, xa + xb) + h(αab, dab, xa + xb, za + zb))
+        scra || (e += ea * (g(css, γss, xa) * Fa + h(αss, dss, xa, za)) * Da)
+        scrb || (e += eb * (g(css, γss, xb) * Fb + h(αss, dss, xb, zb)) * Db)
+        return e * ((prim(na) + prim(nb)) / prim(n))
+    end
+
+    # Restricted: the floors and the cap on the totals, then the polarized formula at n_σ = n/2,
+    # σ_σσ = σ/4, τ_σ = τ/2 (whose own floors then act only where the totals' did, as the same move),
+    # screening at n/2 ≤ n_thr and no channel raised (rule 2).
+    function literal_restricted(n, σ, τ; thr = THR64, kw...)
+        nthr, sfl, tthr = map(big, thr[1:3])
+        τ = prim(τ) < tthr ? moved(τ, tthr) : τ
+        σ = prim(σ) < sfl ? moved(σ, sfl) : σ
+        σ = prim(σ) > prim(8 * n * τ) ? moved(σ, prim(8 * n * τ)) : σ
+        prim(n) < nthr && return zero(n + σ + τ)
+        return literal_energy(n / 2, n / 2, σ / 4, σ / 4, τ / 2, τ / 2; kw..., thr = (thr[1], thr[2] / 4, thr[3] / 2, thr[4]), raise = false)
+    end
+
+    # Value, gradient and Hessian of the literal energy in 512-bit BigFloat by nested ForwardDiff,
+    # in the output layout of `xc_derivatives` at order 2.
+    function literal_derivatives(x; kw...)
+        return setprecision(BigFloat, 512) do
+            if x[1] isa Tuple
+                v = BigFloat[x[1][1], x[1][2], x[2][1], x[2][3], x[3][1], x[3][2]]
+                fn(y) = literal_energy(y...; kw...)
+                e, gr, H = fn(v), ForwardDiff.gradient(fn, v), ForwardDiff.hessian(fn, v)
+                # The seven inputs of the output layout from (ρα, ρβ, σαα, σββ, τα, τβ); σαβ entries 0.
+                ix = (1, 2, 3, 0, 4, 5, 6)
+                d1(i) = iszero(ix[i]) ? big(0) : gr[ix[i]]
+                d2(i, j) = iszero(ix[i]) || iszero(ix[j]) ? big(0) : H[ix[i], ix[j]]
+                pr(gi, gj) = gi === gj ? [(gi[p], gi[q]) for p in eachindex(gi) for q in p:length(gi)] : [(p, q) for p in gi for q in gj]
+                G = ((1, 2), (3, 4, 5), (6, 7))
+                second = [d2(p, q) for (A, B) in ((1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3)) for (p, q) in pr(G[A], G[B])]
+                vcat([e], [d1(i) for i in 1:7], second)
+            else
+                v = BigFloat[x...]
+                fr(y) = literal_restricted(y...; kw...)
+                e, gr, H = fr(v), ForwardDiff.gradient(fr, v), ForwardDiff.hessian(fr, v)
+                vcat([e], gr, [H[1, 1], H[1, 2], H[1, 3], H[2, 2], H[2, 3], H[3, 3]])
+            end
+        end
+    end
+
+    # Every entry of `xc_derivatives` at order 2 within `tol` relative of the literal derivatives;
+    # an exactly zero literal entry must be exactly zero.
+    function literal_ok(f, x; tol = 1.0e-6, kw...)
+        got = flatvalues(xc_derivatives(f, Val(2), x...))
+        want = literal_derivatives(x; kw...)
+        ok = true
+        for (i, (g, w)) in enumerate(zip(got, want))
+            good = iszero(w) ? iszero(g) : abs(big(g) - w) <= tol * abs(w)
+            good || (println("m06l_c literal entry ", i, " at ", x, ": ", g, " vs ", Float64(w)); ok = false)
+        end
+        return ok
+    end
+
+    inT(x, T) = map(a -> a isa Tuple ? T.(a) : T(a), x)
+
+    # The points of the per-entry items: the rows, the rule points (restricted screening step,
+    # polarized screening and its step, the floors, the cap), the F_σ and (A3) points, both sides of
+    # the share where the array layer switches form, rule 6, an empty channel, and a restricted
+    # spread of n, x² and τ.
+    function points()
+        pts = Any[first(r) for r in RESTRICTED_ROWS]
+        append!(pts, [first(r) for r in POLARIZED_ROWS])
+        for n in (1.0e-12, 2.0e-12, 2.001e-12)
+            push!(pts, (n, 0.0, tauls_total(n)))
+        end
+        push!(pts, ((5.0e-13, 5.0e-13), (0.0, 0.0, 0.0), (0.0, 0.0)))
+        for nb in (1.0e-12, 1.0000001e-12)
+            push!(pts, ((0.01, nb), (1.0e-3, 0.0, 0.0), (0.05, 0.0)))
+        end
+        push!(pts, (3.0e-12, 0.0, tauls_total(3.0e-12)), (1.0e-11, 0.0, 0.0), (0.1, 0.1, 0.05), (1.0, 0.5, 0.0625))
+        for τb in (1.0e-10, 5.0e-11, 1.0e-12)
+            push!(pts, ((0.3, 1.0), (0.02, 0.0, 0.0), (0.5, τb)))
+        end
+        for (na, nb) in ((0.01, 1.0e-6), (1.0, 1.0e-8), (100.0, 1.0e-11), (1.0, 0.0078), (1.0, 0.0079))
+            push!(pts, ((na, nb), (0.3 * na^(8 / 3), 0.0, 0.3 * nb^(8 / 3)), (2 * tauls(na), 2 * tauls(nb))))
+        end
+        push!(pts, ((2.0e4, 2.0e-12), (1.0e3, 0.0, 0.0), (3.0e4, tauls(2.0e-12))))
+        push!(pts, ((1.0, 0.0), (0.5, 0.0, 0.0), (2.0, 0.0)), ((1000.0, 1.0e-12), (100.0, 0.0, 0.0), (500.0, 0.0)))
+        for n in (1.0e-9, 1.0e-3, 1.0, 1.0e3), x2 in (0.0, 1.0, 30.0), a in (0.0, 1.0, 5.0)
+            σ = x2 * 4 * (n / 2)^(8 / 3)
+            push!(pts, (n, σ, σ / (8n) + a * tauls_total(n)))
+        end
+        return pts
+    end
+
+    # Every entry within 1e-6 of its exact value in Float64 and within its bound in Float32.
+    function check_entries(PE, ks)
+        ok = true
+        for K in ks, T in (Float64, Float32), x in points()
+            good = PE.with_exact_cache(() -> PE.entries_ok(m06l_c(T), Val(K), inT(x, T)...))
+            good || println("m06l_c{", T, "} K = ", K, " at ", x)
+            ok &= good
+        end
+        return ok
     end
 end
 
@@ -357,5 +557,65 @@ end
         out = xc_evaluate!(xc_outputs(f, Val(K), y...), f, Val(K), y...)
         oa = xc_evaluate!(xc_outputs(ae, Val(K), y...), ae, Val(K), y...)
         @test all(n -> out[n] == T.(oa[n] .+ S(0.5) .* oa[n]), keys(out))
+    end
+end
+
+# The array call of m06l_c equals the point calls (==), restricted and polarized, at ordinary points,
+# a capped point, τ at the floor, a channel at n_thr and points that take (A3) (2n_min/n below
+# 1/64), where the array layer evaluates the point again in its raised pass.
+@testitem "m06l_c array call equals the point calls" setup = [M06Reference] begin
+    for T in (Float64, Float32), K in 0:3
+        f = m06l_c(T)
+        ρ = T[0.3, 0.01, 1.0, 1.0e-3, 0.1, 1.0e-3, 1.0, 2.0e-15]
+        σ = T[0.02, 1.0e-3, 1.0e4, 1.0e-30, 0.1, 0.0, 0.5, 0.0]
+        τ = T[0.1, 0.05, 50.0, 0.0, 0.05, 5.0, 3.0, 1.0e-10]
+        out = xc_outputs(f, Val(K), ρ, σ, τ)
+        xc_evaluate!(out, f, Val(K), ρ, σ, τ)
+        for j in eachindex(ρ)
+            r = xc_derivatives(f, Val(K), ρ[j], σ[j], τ[j])
+            @test all(name -> out[name][1, j] === getfield(r, name), keys(r))
+        end
+        ρp = T[0.3 1.0 0.1 0.3 1.0e-15; 0.1 1.0e-6 1.0e-15 1.0e-4 0.2]
+        σp = T[0.02 1.0e4 1.0e-3 0.02 0; 0.005 0 0 1.0e-5 0; 0.01 0 1.0e-3 1.0e-6 0.01]
+        τp = T[0.1 50.0 0.00125 0.1 0; 0.05 0.0 1.0 1.0e-3 0.1]
+        outp = xc_outputs(f, Val(K), ρp, σp, τp)
+        xc_evaluate!(outp, f, Val(K), ρp, σp, τp)
+        for j in axes(ρp, 2)
+            r = xc_derivatives(f, Val(K), (ρp[1, j], ρp[2, j]), (σp[1, j], σp[2, j], σp[3, j]), (τp[1, j], τp[2, j]))
+            @test all(name -> Tuple(outp[name][:, j]) === M06Reference.flat(getfield(r, name)), keys(r))
+        end
+    end
+end
+
+# The m06l_c array layer equals the point calls (==) with Array, strided view, OffsetArray and
+# reshaped inputs and outputs, both spins, orders 0 to 3 (an XC of it, orders 0 to 2), over several
+# blocks of points (209); the output axes follow the inputs.
+@testitem "m06l_c array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays, M06Arrays] begin
+    using OffsetArrays
+    using .MGGAArrays: agrees
+    using .M06Arrays: inputs
+    for T in (Float64, Float32), polarized in (false, true), f in (m06l_c(T), XC(((1, m06l_c(T)), (0.5, m06l_c(T))))), K in 0:(f isa XC ? 2 : 3)
+        x = inputs(T, 30; polarized)
+        k = Val(K)
+        out = xc_outputs(f, k, x...)
+        @test xc_evaluate!(out, f, k, x...) === out
+        @test agrees(out, f, k, x...)
+        sv(a) = view(ndims(a) == 2 ? hcat(a, a) : vcat(a, a), ntuple(d -> d == ndims(a) ? (1:2:60) : Colon(), ndims(a))...)
+        xv = map(sv, x)
+        outv = map(sv, xc_outputs(f, k, xv...))
+        xc_evaluate!(outv, f, k, xv...)
+        @test agrees(outv, f, k, xv...)
+        xo = map(a -> ndims(a) == 1 ? OffsetArray(a, 6) : OffsetArray(a, -1, 6), x)
+        outo = map(a -> OffsetArray(a, 3, 6), xc_outputs(f, k, x...))
+        xc_evaluate!(outo, f, k, xo...)
+        @test all(n -> parent(outo[n]) == out[n], keys(out))
+        @test all(a -> axes(a, 2) == axes(xo[1], ndims(xo[1])), values(xc_outputs(f, k, xo...)))
+        rs(a) = reshape(view(vec(copy(a)), :), size(a))
+        xr = map(rs, x)
+        outr = map(rs, xc_outputs(f, k, x...))
+        xc_evaluate!(outr, f, k, xr...)
+        @test all(n -> outr[n] == out[n], keys(out))
+        y = inputs(T, 209; polarized)
+        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
     end
 end
