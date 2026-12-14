@@ -6,9 +6,10 @@ using Test
 # skipped. The juliac build is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged :checks
 # (the StrictMode, TrimCheck, allocation, Aqua and other gate checks) run only with PUREXC_CHECKS=1,
 # and items tagged :sweep (the BigFloat comparisons at order 4) only with PUREXC_SWEEP=1; CI sets
-# both. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the items of those
-# files, and PUREXC_TEST_ITEMS, a newline-separated list of item names, only the items of those
-# names (the mutation runner sets both).
+# both. Items tagged :pending (a gate whose findings are still being fixed) run only with
+# PUREXC_PENDING=1. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
+# items of those files, and PUREXC_TEST_ITEMS, a newline-separated list of item names, only the
+# items of those names (the mutation runner sets both).
 # PUREXC_SHARD=k (1 to `length(SHARDS)`) runs only the items of shard k: CI runs one job per shard.
 # Unset runs all shards.
 #
@@ -27,6 +28,7 @@ const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
 const JULIAC = get(ENV, "PUREXC_JULIAC_BUILD", "") == "1"
 const CHECKS = get(ENV, "PUREXC_CHECKS", "") == "1"
 const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
+const PENDING = get(ENV, "PUREXC_PENDING", "") == "1"
 const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -61,6 +63,7 @@ function selected(ti)
     (:exhaustive in ti.tags) == EXHAUSTIVE || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:checks in ti.tags) && !CHECKS && return false
+    (:pending in ti.tags) && !PENDING && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false
     isempty(ITEMS) || ti.name in ITEMS || return false
     return (:sweep in ti.tags) == SWEEP_ONLY
