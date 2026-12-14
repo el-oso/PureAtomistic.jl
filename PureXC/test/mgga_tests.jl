@@ -424,7 +424,10 @@ end
     second(::Type{T}) where {T} = ToyTau{T}(0.5, -0.25, 0.03125, ToyTau(T).thresholds, 1.0e-20)
     functionals(T) = (ToyTau(T), ToyCoupled(T), XC(((1, ToyTau(T)), (0.5, ToyCoupled(T)))), XC(((1, ToyTau(T)), (0.5, second(T)))), tpss_x(T), tpss_c(T), scan_c(T))
 
-    function inputs(::Type{T}, n; polarized) where {T}
+    # With `thresholds`, the points at the density thresholds that the shipped meta-GGAs accept and the
+    # toys do not (they divide by the density): a zero density at point 3, a density below n_thr at
+    # point 4 and, polarized, an empty β channel at point 5.
+    function inputs(::Type{T}, n; polarized, thresholds = false) where {T}
         rng = MersenneTwister(7)
         if polarized
             ρ = T.(0.01 .+ 2 .* rand(rng, 2, n))
@@ -433,6 +436,7 @@ end
             τ = T.(2 .* rand(rng, 2, n))
             τ[:, 1] .= 0
             n >= 2 && (τ[:, 2] .= σ[[1, 3], 2] ./ (16 .* ρ[:, 2]))
+            n >= 5 && thresholds && (ρ[:, 3] .= 0; ρ[:, 4] .= T(4.0e-16); ρ[2, 5] = 0; σ[2:3, 5] .= 0; τ[2, 5] = 0)
             return ρ, σ, τ
         end
         ρ = T.(0.01 .+ 2 .* rand(rng, n))
@@ -440,8 +444,13 @@ end
         τ = T.(2 .* rand(rng, n))
         τ[1] = 0
         n >= 2 && (τ[2] = σ[2] / (16 * ρ[2]))
+        n >= 5 && thresholds && (ρ[3] = 0; ρ[4] = T(1.0e-15))
         return ρ, σ, τ
     end
+
+    # Whether a functional is a toy (or a sum with one), which has no density thresholds.
+    istoy(f) = f isa ToyTau || f isa ToyCoupled
+    istoy(f::PureXC.XC) = any(t -> istoy(t[2]), f.terms)
 
     pt(x::AbstractVector, i) = x[i]
     pt(x::AbstractMatrix, i) = Tuple(x[:, i])
@@ -462,9 +471,9 @@ end
 
 @testitem "meta-GGA array layer equals the point calls" setup = [MGGAFixtures, MGGAArrays] begin
     using OffsetArrays
-    using .MGGAArrays: functionals, inputs, agrees
+    using .MGGAArrays: functionals, inputs, agrees, istoy
     for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2
-        x = inputs(T, 30; polarized)
+        x = inputs(T, 30; polarized, thresholds = !istoy(f))
         k = Val(K)
         out = xc_outputs(f, k, x...)
         @test xc_evaluate!(out, f, k, x...) === out
@@ -487,6 +496,9 @@ end
         outr = map(rs, xc_outputs(f, k, x...))
         xc_evaluate!(outr, f, k, xr...)
         @test all(n -> outr[n] == out[n], keys(out))
+        # Several blocks of points, the last one ragged.
+        y = inputs(T, 209; polarized, thresholds = !istoy(f))
+        @test agrees(xc_evaluate!(xc_outputs(f, k, y...), f, k, y...), f, k, y...)
     end
 end
 
@@ -494,9 +506,9 @@ end
 # bit, at point counts that are not multiples of the vector width times the interleave count, and
 # over several blocks of the raised-seed test.
 @testitem "meta-GGA dense and checked loops agree" setup = [MGGAFixtures, MGGAArrays] begin
-    using .MGGAArrays: functionals, inputs
+    using .MGGAArrays: functionals, inputs, istoy
     for T in (Float64, Float32), polarized in (false, true), f in functionals(T), K in 0:2, n in (1, 7, 63, 65, 16385)
-        x = inputs(T, n; polarized)
+        x = inputs(T, n; polarized, thresholds = !istoy(f))
         k = Val(K)
         dense = xc_evaluate!(xc_outputs(f, k, x...), f, k, x...)
         xv = map(a -> view(a, axes(a)...), x)
@@ -530,13 +542,13 @@ end
 # An invalid τ at a point throws the message of `xc_derivatives` for the first invalid point, from
 # the dense loop and from the checked one.
 @testitem "meta-GGA array layer throws the input error of the first invalid τ" setup = [MGGAFixtures, MGGAArrays] begin
-    using .MGGAArrays: functionals, inputs
+    using .MGGAArrays: functionals, inputs, istoy
     for T in (Float64, Float32), f in functionals(T)
-        ρ, σ, τ = inputs(T, 70; polarized = false)
+        ρ, σ, τ = inputs(T, 70; polarized = false, thresholds = !istoy(f))
         τ[66], τ[68] = T(-1), T(NaN)
         @test_throws "xc: τ = -1.0 is negative" xc_evaluate!(xc_outputs(f, Val(1), ρ, σ, τ), f, Val(1), ρ, σ, τ)
         @test_throws "xc: τ = -1.0 is negative" xc_evaluate!(xc_outputs(f, Val(1), ρ, σ, τ), f, Val(1), ρ, σ, view(τ, :))
-        ρp, σp, τp = inputs(T, 70; polarized = true)
+        ρp, σp, τp = inputs(T, 70; polarized = true, thresholds = !istoy(f))
         τp[2, 66], τp[1, 68] = T(-Inf), T(-1)
         @test_throws "xc: τβ = -Inf is not finite" xc_evaluate!(xc_outputs(f, Val(1), ρp, σp, τp), f, Val(1), ρp, σp, τp)
         @test_throws "xc: τβ = -Inf is not finite" xc_evaluate!(xc_outputs(f, Val(1), ρp, σp, τp), f, Val(1), ρp, σp, view(τp, :, :))
@@ -545,11 +557,11 @@ end
 
 @testitem "meta-GGA array layer allocates nothing" tags = [:checks] setup = [MGGAFixtures, MGGAArrays] begin
     using StrictModeTest
-    using .MGGAArrays: functionals, inputs
+    using .MGGAArrays: functionals, inputs, istoy
     # A function barrier, so that `@allocated` measures the call alone.
     allocated(out, f, k, x) = @allocated xc_evaluate!(out, f, k, x...)
     for T in (Float64, Float32), polarized in (false, true), f in functionals(T), wrap in (identity, a -> view(a, axes(a)...))
-        ρ, σ, τ = map(wrap, inputs(T, 50; polarized))
+        ρ, σ, τ = map(wrap, inputs(T, 50; polarized, thresholds = !istoy(f)))
         out = xc_outputs(f, Val(2), ρ, σ, τ)
         xc_evaluate!(out, f, Val(2), ρ, σ, τ)
         @test allocated(out, f, Val(2), (ρ, σ, τ)) == 0

@@ -8,7 +8,7 @@
 [tests]
 "../PureTaylor/src/arith.jl" = ["array_tests.jl"]
 "../PureTaylor/src/loops.jl" = ["array_tests.jl"]
-"src/array.jl" = ["array_tests.jl"]
+"src/array.jl" = ["array_tests.jl", "mgga_tests.jl"]
 "src/composite.jl" = ["double_hybrid_tests.jl", "hybrid_tests.jl", "per_entry_tests.jl"]
 "src/driver.jl" = ["driver_tests.jl"]
 "src/gga/b88_x.jl" = ["blyp_tests.jl"]
@@ -2629,3 +2629,19 @@ file = "src/mgga/scan_x.jl"
 find = 'h1 = ifelse(value(yy) < value(k1), 1 + (yy - (yy * yy) * r), (1 + k1) - (k1 * k1) * r)'
 replace = 'h1 = (1 + k1) - (k1 * k1) * r'
 expect = "scan_x parameter gradients"
+
+# The τ loads of the point loop for a meta-GGA, checked on the shipped meta-GGAs and the toys of
+# `MGGAArrays`.
+[[mutation]]
+name = "mgga-tau-load-restricted"
+file = "src/array.jl"
+find = '(_inputs(ρ, σ, j)..., τ[j])'
+replace = '(_inputs(ρ, σ, j)..., τ[firstindex(τ)])'
+expect = "meta-GGA array layer equals the point calls"
+
+[[mutation]]
+name = "mgga-tau-load-polarized"
+file = "src/array.jl"
+find = '_point(τ, j, Val(2))'
+replace = '_point(τ, first(axes(τ, 2)), Val(2))'
+expect = "meta-GGA array layer equals the point calls"
