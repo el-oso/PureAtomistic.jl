@@ -96,6 +96,7 @@ const FUNCTIONALS = (
     ("m06l_x", m06l_x, :mgga_x_m06_l),
     ("m06l_c", m06l_c, :mgga_c_m06_l),
     ("m06l", m06l, (:mgga_x_m06_l, :mgga_c_m06_l)),
+    ("m062x_x", m062x_x, :hyb_mgga_x_m06_2x),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -264,7 +265,7 @@ const FLOOR = 1.0e-6
 # 1.721115e-13)), are at order 1, with a BigFloat condition in the inputs of 234 at both (2.4 and
 # 2.9 times it in eps(Float32)); at order 0 its worst entry, e at (0.0063095735, 1.3071959e-8,
 # 6.444857e-6), reaches 33.5 at a condition of 2.06. The m06l_c and m06l rows evaluate in Float64
-# and round once.
+# and round once, as does m062x_x above order 0 (its order 0 stays within 0.5).
 const C_32 = Dict(
     ("lda_x", :restricted) => (33, 2.452), ("lda_x", :polarized) => (39, 3.409),
     ("lda_c_pw", :restricted) => (79, 2.93), ("lda_c_pw", :polarized) => (320, 10.38),
@@ -292,6 +293,7 @@ const C_32 = Dict(
     ("m06l_x", :restricted) => (5500, 551.9), ("m06l_x", :polarized) => (6700, 667),
     ("m06l_c", :restricted) => (5, 0.497), ("m06l_c", :polarized) => (5, 0.4997),
     ("m06l", :restricted) => (5, 0.4993), ("m06l", :polarized) => (5, 0.4995),
+    ("m062x_x", :restricted) => (5, 0.4992), ("m062x_x", :polarized) => (5, 0.4992),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -329,6 +331,7 @@ const TIE_COUNT = Dict(
     ("m06l_x", :restricted) => 0, ("m06l_x", :polarized) => 0,
     ("m06l_c", :restricted) => 0, ("m06l_c", :polarized) => 0,
     ("m06l", :restricted) => 0, ("m06l", :polarized) => 0,
+    ("m062x_x", :restricted) => 0, ("m062x_x", :polarized) => 0,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -351,8 +354,8 @@ const TIE_COUNT = Dict(
 # GitHub Actions runner (x86_64 Linux); other CPUs measure other counts.
 # scan_x 2990, scan_c 11362 and scan 17916, polarized; none restricted (the points of `SWITCH` are not
 # among them); the counts of the GitHub Actions runner.
-# m06l_x 3024, m06l_c 3927 and m06l 3924, polarized; none restricted; measured on the x86_64 Linux
-# speed host (AMD Ryzen AI 7 350, Zen 5); other CPUs measure other counts.
+# m06l_x 3024, m06l_c 3927, m06l 3924 and m062x_x 3024, polarized; none restricted; measured on the
+# x86_64 Linux speed host (AMD Ryzen AI 7 350, Zen 5); other CPUs measure other counts.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -381,6 +384,7 @@ const KNOWN = Dict(
     ("m06l_x", :restricted) => (0, 0.0), ("m06l_x", :polarized) => (3024, 1.464e7),
     ("m06l_c", :restricted) => (0, 0.0), ("m06l_c", :polarized) => (3927, 0.02299),
     ("m06l", :restricted) => (0, 0.0), ("m06l", :polarized) => (3924, 0.02349),
+    ("m062x_x", :restricted) => (0, 0.0), ("m062x_x", :polarized) => (3024, 1.103e6),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an

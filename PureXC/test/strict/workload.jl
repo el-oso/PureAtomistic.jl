@@ -8,7 +8,7 @@ using TypeContracts: TypeContracts, interface_trait
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
-    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T),
+    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T), m062x_x(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
@@ -167,6 +167,12 @@ function run_workload()
     fm = PureXC.M06Exchange{typeof(d1)}(m0.a, Base.setindex(m0.d, d1, 2), m0.αx, m0.κ, m0.μ, m0.exx, m0.thresholds, m0.tau_threshold)
     energy_density(fm, 0.3, 0.02, 0.1)
     energy_density(fm, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
+    # M06-2X exchange in a₃ (no VS98 term).
+    m2 = m062x_x()
+    a3 = variable(Val(1), Val(1), Val(1), m2.a[4])
+    f2 = PureXC.M06Exchange{typeof(a3)}(Base.setindex(m2.a, a3, 4), m2.d, m2.αx, m2.κ, m2.μ, m2.exx, m2.thresholds, m2.tau_threshold)
+    energy_density(f2, 0.3, 0.02, 0.1)
+    energy_density(f2, (0.3, 0.1), (0.02, 0.005, 0.01), (0.1, 0.05))
     xc = XC(((1, f), (1, pbe_c())))
     energy_density(xc, 0.3, 0.02)
     energy_density(xc, (0.3, 0.1), (0.02, 0.005, 0.01))

@@ -7,7 +7,7 @@
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl run W NW [lda|gga [NAME,…]] > out_W.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl summary out_*.txt
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl failures NAME K W NW
-#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga [tpss_x|scan_x|m06l_x]
+#     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl mgga [tpss_x|scan_x|m06l_x|m062x_x]
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl scan_c
 #     julia --project=PureXC/test PureXC/test/scans/point_float32_order.jl m06l_c
 #
@@ -276,13 +276,13 @@ end
 
 # `mgga [NAME]`: `tpss_x` (the default) over the points of `TPSSReference.sweep` (`tpss_tests.jl`),
 # orders 0 to 2, `scan_x` over those of `SCANReference.sweep` and `SCANReference.skewed`
-# (`scan_tests.jl`), or `m06l_x` over those of `M06Reference.sweep` and `M06Reference.skewed`
+# (`scan_tests.jl`), `m06l_x` or `m062x_x` over those of `M06Reference.sweep` and `M06Reference.skewed`
 # (`m06_tests.jl`), orders 0 to 4, in Float32: per order the count of points with an entry beyond
 # its pure-Float32 bound, and per output field the largest error over its bound.
 function scan_mgga(name = "tpss_x")
     file, mod, orders, sweeps = name == "tpss_x" ? ("tpss_tests.jl", :TPSSReference, 0:2, (:sweep,)) :
         name == "scan_x" ? ("scan_tests.jl", :SCANReference, 0:4, (:sweep, :skewed)) :
-        name == "m06l_x" ? ("m06_tests.jl", :M06Reference, 0:4, (:sweep, :skewed)) : error("mgga: no points for $name")
+        name in ("m06l_x", "m062x_x") ? ("m06_tests.jl", :M06Reference, 0:4, (:sweep, :skewed)) : error("mgga: no points for $name")
     ex = Meta.parseall(read(joinpath(dirname(@__DIR__), file), String))
     modex = only(filter(e -> Meta.isexpr(e, :macrocall) && e.args[1] == Symbol("@testmodule") && e.args[3] == mod, ex.args))
     R = Core.eval(Main, Expr(:module, true, modex.args[3], modex.args[4]))
@@ -291,7 +291,7 @@ function scan_mgga(name = "tpss_x")
         failing, total = 0, 0
         for s in sweeps
             Base.invokelatest(
-                Base.invokelatest(getproperty, R, s), (name == "m06l_x" ? (m06l_x,) : ())..., Float32, K, (f, k, x...) -> begin
+                Base.invokelatest(getproperty, R, s), (name in ("m06l_x", "m062x_x") ? (getfield(PureXC, Symbol(name)),) : ())..., Float32, K, (f, k, x...) -> begin
                     total += 1
                     got = PureXC._derivatives_at(f, k, x...)
                     err = E.entry_errors(f, k, x...; got)
@@ -370,5 +370,5 @@ elseif ARGS[1] == "failures"
 elseif ARGS[1] == "count"
     println(length(all_points()), " LDA points, ", length(all_gga_points()), " GGA points")
 else
-    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x] | scan_c | m06l_c | summary files... | failures NAME K W NW | count")
+    error("usage: point_float32_order.jl run W NW [lda|gga [NAME,…]] | mgga [tpss_x|scan_x|m06l_x|m062x_x] | scan_c | m06l_c | summary files... | failures NAME K W NW | count")
 end

@@ -41,7 +41,7 @@ const SHARDS = [
     (
         files = [
             "codeshape_tests.jl", "hybrid_tests.jl", "driver_tests.jl", "lda_tests.jl", "vwn_tests.jl", "contract_tests.jl", "scan_switch_tests.jl",
-            "scan_x_rules_tests.jl", "tpss_x_rules_tests.jl", "m06l_x_rules_tests.jl", "m06_c_checks_tests.jl", "m06_c_evaluate_checks_tests.jl",
+            "scan_x_rules_tests.jl", "tpss_x_rules_tests.jl", "m06l_x_rules_tests.jl", "m062x_x_rules_tests.jl", "m06_c_checks_tests.jl", "m06_c_evaluate_checks_tests.jl",
         ],
     ),
     (files = ["array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl"],),

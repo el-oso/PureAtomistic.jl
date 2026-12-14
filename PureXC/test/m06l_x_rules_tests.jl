@@ -237,7 +237,7 @@ end
         @test_throws "xc: m06l_x: total density" xc_derivatives(f, Val(K), nextfloat(n), zero(T), one(T))
         @test_throws "xc: m06l_x: total density" xc_derivatives(f, Val(K), (n, n), (zero(T), zero(T), zero(T)), (one(T), one(T)))
         @test PureXC._inputs_ok(f, Val(K), one(T), one(T), floatmax(T))
-        m = big(PureXC._m06_x_s2_max(T, Val(K)))
+        m = big(PureXC._m06_x_s2_max(f, T, Val(K)))
         x = T(0.01)
         for (s2, inside) in ((m * (1 - big(2.0)^-10), true), (2 * m, false))
             σ = T(sigma_at(x, sqrt(s2)))
