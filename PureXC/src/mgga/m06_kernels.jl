@@ -18,8 +18,10 @@ const _M06_FLOAT32 = map(Float32, _M06_EXACT)
 # t̃ = τ·n^(−5/3), with `in53` = n^(−5/3).
 @inline _m06_t(τ, in53) = τ * in53
 
-# w = (K − t̃)/(K + t̃) of (X4): finite at τ = 0 (w = 1) and 0 at the uniform gas (t̃ = K).
-@inline _m06_w(t, K) = (K - t) / (K + t)
+# w = (K − t̃)/(K + t̃) of (X4): finite at τ = 0 (w = 1) and 0 at the uniform gas (t̃ = K). The value
+# is that quotient; a series takes its derivatives from 2K/(K + t̃) − 1, which have no cancellation,
+# where those of the quotient lose t̃/K relative for t̃ ≫ K.
+@inline _m06_w(t, K) = _scan_value_as(2K / (K + t) - 1, (K - value(t)) / (K + value(t)))
 
 # z = 2t̃ − C_F of (X5).
 @inline _m06_z(t, CF) = 2 * t - CF
@@ -28,11 +30,13 @@ const _M06_FLOAT32 = map(Float32, _M06_EXACT)
 @inline _m06_poly(c::Tuple{Any}, x) = c[1] + zero(x)
 @inline _m06_poly(c::Tuple, x) = c[1] + x * _m06_poly(Base.tail(c), x)
 
-# h of (X5): d₀/γ + (d₁y + d₂z)/γ² + (d₃y² + d₄yz + d₅z²)/γ³, γ = 1 + α(y + z), in powers of 1/γ from
-# one division.
+# h of (X5): d₀/γ + (d₁y + d₂z)/γ² + (d₃y² + d₄yz + d₅z²)/γ³, γ = 1 + α(y + z), from one division,
+# as (d₀ + d₁Y + d₂Z + d₃Y² + d₄YZ + d₅Z²)/γ in Y = y/γ, Z = z/γ: Y, Z ≤ 1/α, so no square overflows
+# where y or z is beyond the square root of floatmax.
 @inline function _vs98_h(α, d::NTuple{6}, y, z)
     ig = inv(1 + α * (y + z))
-    return ig * (d[1] + ig * ((d[2] * y + d[3] * z) + ig * ((d[4] * y) * y + (d[5] * y) * z + (d[6] * z) * z)))
+    Y, Z = ig * y, ig * z
+    return ig * (d[1] + (d[2] * Y + d[3] * Z) + ((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z))
 end
 
 # g of (C4): Σ c_i u^i, u = γy/(1 + γy), evaluated on a univariate series in y and composed into the
