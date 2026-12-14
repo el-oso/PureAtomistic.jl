@@ -20,7 +20,7 @@ using Test
 #
 # The items that start Julia processes of their own run next, before the other items, so that those
 # processes run while this process holds only what it has loaded so far: the items of
-# strict_tests.jl (test/strict/check.jl), the TrimCheck item (its `@validate` runs in a Distributed
+# strict_tests.jl, strict_groups_1_tests.jl to strict_groups_4_tests.jl (test/strict/check.jl), the TrimCheck item (its `@validate` runs in a Distributed
 # worker), "Aqua" (its stale-deps and persistent-task checks load PureXC in new processes) and "core
 # closure is binary-free".
 const EXHAUSTIVE = get(ENV, "PUREXC_EXHAUSTIVE", "") == "1"
@@ -34,9 +34,9 @@ const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 # The shards of the suite, by test file. Every test file with an item is in exactly one shard;
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
-    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl"],),
+    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl"],),
     (files = ["strict_tests.jl", "trim_tests.jl", "quality_tests.jl", "juliac_tests.jl", "meta_scan_scan_float32_tests.jl", "meta_scan_scan_float64_tests.jl", "meta_scan_tpss_3_float32_tests.jl", "meta_scan_tpss_3_float64_tests.jl", "meta_scan_tpss_4_array_float32_tests.jl", "meta_scan_tpss_4_array_float64_tests.jl", "meta_scan_tpss_4_point_float32_tests.jl", "meta_scan_tpss_4_point_float64_tests.jl", "meta_scan_tpss_c_3_float32_tests.jl", "meta_scan_tpss_c_3_float64_tests.jl", "meta_scan_tpss_c_4_float32_tests.jl", "meta_scan_tpss_c_4_float64_tests.jl", "meta_scan_tpss_float64_tests.jl", "meta_scan_tpss_low_float32_tests.jl", "meta_scan_tpss_low_float64_tests.jl", "meta_scan_tpss_x_c_low_float32_tests.jl"],),
-    # The suite files that run longest are spread over shards 3, 5, 6 and 7 by the time of each file's items, so
+    # The suite files that run longest are spread over shards 1, 3, 5, 6 and 7 by the time of each file's items, so
     # that no job exceeds 30 minutes.
     (
         files = [
@@ -53,10 +53,14 @@ const SHARDS = [
     ),
     (
         files = [
-            "double_hybrid_tests.jl", "blyp_tests.jl", "blyp_sweep_tests.jl", "m06l_c_rules_tests.jl", "tpss_tests.jl", "scan_c_rules_tests.jl",
+            "blyp_tests.jl", "blyp_sweep_tests.jl", "m06l_c_rules_tests.jl", "tpss_tests.jl",
             "scan_x_checks_tests.jl", "tpss_xc_tests.jl", "mpw91_tests.jl", "pz_tests.jl", "p86_tests.jl",
         ],
     ),
+    (files = ["strict_groups_1_tests.jl"],),
+    (files = ["strict_groups_2_tests.jl"],),
+    (files = ["strict_groups_3_tests.jl"],),
+    (files = ["strict_groups_4_tests.jl"],),
 ]
 
 const SHARD = parse(Int, get(ENV, "PUREXC_SHARD", "0"))
@@ -88,7 +92,7 @@ else
     true
 end
 
-run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "core closure is binary-free")
+run_early(ti) = startswith(basename(ti.filename), "strict_") || basename(ti.filename) == "trim_tests.jl" || ti.name in ("Aqua", "core closure is binary-free")
 
 early_passed = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && run_early(ti))
