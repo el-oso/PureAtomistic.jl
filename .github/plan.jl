@@ -3,11 +3,14 @@
 #   julia .github/plan.jl <base commit> <head commit>
 #
 # A package runs when one of its files changed or when it depends, through any of its Project.toml
-# files ([deps] or [sources]), on a package that runs. A changed file outside the package folders
-# (a root file, `.github/`, `docs/`), a base commit that is missing or not known, or a failing
-# `git diff` selects every package. Writes to $GITHUB_OUTPUT (stdout when unset):
-#   packages   JSON array of the packages that run
-#   coverage   the same without PureXC, whose coverage runs as jobs of its own, one per shard
+# files ([deps] or [sources]), on a package that runs. A Markdown file outside the package folders
+# selects nothing: people and agents read it, no test does. Any other changed file outside the
+# package folders (a root file, `.github/`, `docs/`), a base commit that is missing or not known, or
+# a failing `git diff` selects every package. Writes to $GITHUB_OUTPUT (stdout when unset):
+#   packages      JSON array of the packages that run
+#   coverage      the same without PureXC, whose coverage runs as jobs of its own, one per shard
+#   exhaustive    `true` when a file in PureTaylor/ changed, or the changed files are not known:
+#                 the exhaustive Float32 job takes hours and its code lives only there
 using TOML
 
 const ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -33,9 +36,15 @@ function changed_files(base, head)
     end
 end
 
+outside(f) = !occursin('/', f) || first(split(f, '/')) ∉ PACKAGES
+
+# The packages that run, and whether the PureTaylor exhaustive job runs.
 function plan(base, head)
     files = changed_files(base, head)
-    (files === nothing || any(f -> first(split(f, '/')) ∉ PACKAGES || !occursin('/', f), files)) && return PACKAGES
+    files === nothing && return PACKAGES, true
+    filter!(f -> !(outside(f) && endswith(f, ".md")), files)
+    exhaustive = any(f -> startswith(f, "PureTaylor/"), files)
+    any(outside, files) && return PACKAGES, exhaustive
     run = Set(first(split(f, '/')) for f in files)
     deps = Dict(p => dependencies(p) for p in PACKAGES)
     while true
@@ -45,15 +54,15 @@ function plan(base, head)
         end
         length(run) == n && break
     end
-    return sort!(collect(run))
+    return sort!(collect(run)), exhaustive
 end
 
 json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 
 if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) == 2 || error("usage: plan.jl <base commit> <head commit>")
-    run = plan(ARGS...)
-    out = ["packages=" * json(run), "coverage=" * json(filter(!=("PureXC"), run))]
+    run, exhaustive = plan(ARGS...)
+    out = ["packages=" * json(run), "coverage=" * json(filter(!=("PureXC"), run)), "exhaustive=$exhaustive"]
     println.(out)
     path = get(ENV, "GITHUB_OUTPUT", "")
     isempty(path) || open(io -> foreach(l -> println(io, l), out), path, "a")

@@ -11,18 +11,19 @@ concurrency:
   cancel-in-progress: true
 jobs:
   # The packages whose jobs run: those with a changed file and those that depend on one (see
-  # .github/plan.jl). A change outside the package folders runs every package.
+  # .github/plan.jl). A change outside the package folders, other than Markdown, runs every package.
   plan:
     name: Plan
     runs-on: ubuntu-latest
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
       coverage: ${{ steps.plan.outputs.coverage }}
+      exhaustive: ${{ steps.plan.outputs.exhaustive }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
       - id: plan
@@ -32,14 +33,14 @@ jobs:
   puretaylor-exhaustive:
     name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'PureTaylor')
+    if: needs.plan.outputs.exhaustive == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
@@ -57,11 +58,11 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.packages), 'PureXC')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -78,11 +79,11 @@ jobs:
     if: contains(fromJSON(needs.plan.outputs.packages), 'PureMLIP')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - name: Instantiate the PureBLAS test environment
         run: julia --project=PureMLIP/test/pureblas -e 'using Pkg; Pkg.instantiate()'
       - name: Run the tests with PureBLAS active
@@ -99,14 +100,14 @@ jobs:
       matrix:
         package: ${{ fromJSON(needs.plan.outputs.coverage) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set the checkpoint cache
         if: matrix.package == 'PureAtomistic'
         run: echo "PUREMLIP_CHECKPOINT_DIR=$RUNNER_TEMP/checkpoints" >> "$GITHUB_ENV"
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
@@ -146,11 +147,11 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -167,7 +168,7 @@ jobs:
       - name: Collect the coverage files
         working-directory: PureXC
         run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov.tgz" -T -
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: purexc-cov-${{ matrix.shard }}
           path: ${{ runner.temp }}/cov.tgz
@@ -177,12 +178,12 @@ jobs:
     needs: coverage-purexc-shard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
-      - uses: actions/download-artifact@v4
+      - uses: julia-actions/cache@v3
+      - uses: actions/download-artifact@v8
         with:
           pattern: purexc-cov-*
           path: ${{ runner.temp }}/cov
