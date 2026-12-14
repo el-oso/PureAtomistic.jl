@@ -133,6 +133,10 @@ end
 # - For z = −ε_c/(γφ³) > 1, 1/E = e^(−z)/(1 − e^(−z)) and log E = z + log(1 − e^(−z)): the series of
 #   1/E or log E composed with that of E would be differences of terms of the size of the powers
 #   of its first coefficient.
+# At order 1 (without `rule4`) log(1 + X) is fast_log1p(X) at every X: the forms above keep
+# coefficients of order 2 and above free of cancellation, and the first coefficient X'/(1 + X) is a
+# quotient of the first coefficient of X, which the forms of X keep free of it; the value is the
+# same. The forms left unused are not computed.
 # Returns H, D = γφ³·log(1 + (e^(−z) − 1)·v), whether y > 1, the value of 1/t², whether y ≤ 1 and
 # X > 1, and the value of H (see `rule4` below). D equals ε_c + H for every y: with γφ³·z = −ε_c
 # and 1 + X = e^z − (e^z − 1)·v, log(1 + X) − z = log(1 + (e^(−z) − 1)·v). Where y > 1, H approaches
@@ -177,7 +181,8 @@ end
     whole = z + fast_log1p((em - 1) * v)
     above = ifelse(zlarge & (value(y) > 1), whole, split)
     lX = fast_log1p(value(X))
-    L = ifelse(value(X) <= 1, fast_log1p(X), _series_with_value(above, ifelse(t3, value(above), lX)))
+    L = _pbe_order(n) == 1 && !rule4 ? fast_log1p(X) :
+        ifelse(value(X) <= 1, fast_log1p(X), _series_with_value(above, ifelse(t3, value(above), lX)))
     γφ3 = f.γ * φ3
     H = γφ3 * L
     return (H, γφ3 * fast_log1p(emm1 * v), value(y) > 1, value(rt2), sx, ifelse(t3, value(γφ3) * lX, value(H)))
@@ -221,6 +226,10 @@ end
 # `x` with its value replaced by `v`, for a `Taylor`; `v` for a number.
 @inline _series_with_value(x::Taylor, v) = _with_value(x, v)
 @inline _series_with_value(::Real, v) = v
+
+# The order K of a series; 0 for a number.
+@inline _pbe_order(::Taylor{N, K}) where {N, K} = K
+@inline _pbe_order(::Real) = 0
 
 # (E5) with (E1): e = n[ε_c(r_s, 0) + H] at φ = 1, with σ raised to the floor σ_thr² (rule 3). The
 # density is raised to n_thr only to keep the fast functions in their domains; every point that
