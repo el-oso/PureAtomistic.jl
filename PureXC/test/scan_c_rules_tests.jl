@@ -262,6 +262,17 @@ end
         @test xc_derivatives(f, Val(K), (0.3, 0.1), (0.5, 0.0, 0.5), (0.005, 0.02)) ==
             xc_derivatives(f, Val(K), (0.3, 0.1), (8 * 0.3 * 0.005, 0.0, 8 * 0.1 * 0.02), (0.005, 0.02))
     end
+    # The excess 8nτ − σ over the uncapped σ is the exact value rounded once, also where τ is within
+    # rounding of σ/(8n) and 8nτ itself is not exact.
+    exact(n, τ, σ) = Float64(max(8 * big(n) * big(τ) - big(σ), 0))
+    nonzero = Ref(0)
+    for (n, τ) in ((0.3, 0.7), (0.37, 0.011), (1.7, 3.3), (2.9e-4, 0.123), (11.0, 0.017))
+        σ = 8 * n * τ
+        @test PureXC._scan_c_tau_excess(n, τ, σ) == exact(n, τ, σ)
+        @test PureXC._scan_c_tau_excess(n, τ, prevfloat(σ)) == exact(n, τ, prevfloat(σ))
+        nonzero[] += !iszero(exact(n, τ, σ)) + !iszero(exact(n, τ, prevfloat(σ)))
+    end
+    @test nonzero[] > 0
 end
 
 # Rule 6 (σαβ rescaled after the cap) and Libxc's α < 0 points, against the spec's 512-bit BigFloat
@@ -299,6 +310,14 @@ end
         end
         @test isapprox(r.vrho[2], d1; rtol = 1.0e-6)
         @test isapprox(r.v2rho2[3], d2; rtol = 1.0e-6)
+        # The mirrored point, with the α channel empty, takes the other branch of rule 7; the energy is
+        # symmetric in the channels, so the entries are those of the original with the channels swapped.
+        xm = (reverse(x[1]), reverse(x[2]), reverse(x[3]))
+        rm = xc_derivatives(f, Val(2), xm...)
+        @test isapprox(rm.vrho[1], r.vrho[2]; rtol = 1.0e-6)
+        @test isapprox(rm.v2rho2[1], r.v2rho2[3]; rtol = 1.0e-6)
+        @test isapprox(rm.vtau[1], r.vtau[2]; rtol = 1.0e-6)
+        @test isapprox(rm.vrho[1], d1; rtol = 1.0e-6)
         @test r.vtau[1] == r.vtau[2]
     end
     @test isapprox(xc_derivatives(f, Val(1), full_point(100.0)...).vtau[2], -0.00045205901686415795; rtol = 1.0e-6)
