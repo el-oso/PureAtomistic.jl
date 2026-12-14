@@ -341,7 +341,7 @@ end
     ce = max(abs(value(EP)), m)
     c = (ce, max(abs(value(X)), ce), max(value(n), m), max(value(S), m), max(value(t), m))
     G = _tpss_c_outer(f, _seed(Val(K), map(value, u), c)..., y)
-    d = _tpss_c_combine(Val(K), G, ntuple(@inline(i -> u[i] * inv(c[i])), Val(5)), map(inv, s))
+    d = _tpss_c_combine(Val(K), G, map(@inline((ui, ci) -> ui * inv(ci)), u, c), map(inv, s))
     cut = _mgga_total_cut(f, (x[1], x[2]))
     e = value(G) * ((x[1] + x[2]) / value(n))
     return _outputs(
