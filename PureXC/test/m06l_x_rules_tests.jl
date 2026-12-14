@@ -262,8 +262,9 @@ end
         @test PureXC._inputs_ok(f, Val(K), 2t, floatmax(T), floatmax(T))
         @test PureXC._inputs_ok(f, Val(K), (t, one(T)), (floatmax(T), zero(T), one(T)), (floatmax(T), one(T)))
     end
-    # z = 2t̃ − C_F near 6e30, whose square overflows in Float32: every output is finite.
+    # x²·z near 1e39 (x² ≈ 3e12, z = 2t̃ − C_F ≈ 6e30, τ ≈ 1e30·τ^LSDA), beyond floatmax(Float32): every
+    # output is finite.
     for K in 0:1
-        @test all(v -> all(isfinite, v), xc_derivatives(m06l_x(Float32), Val(K), 1.0f-14, 1.0f-30, 1.0f6))
+        @test all(v -> all(isfinite, v), xc_derivatives(m06l_x(Float32), Val(K), 4.8672178f-15, 1.7899294f-26, 4.0136228f6))
     end
 end
