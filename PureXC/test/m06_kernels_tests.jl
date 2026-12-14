@@ -191,9 +191,9 @@ end
     using StrictModeTest
     P = PureXC
     d = P._M06_SIGNATURES
-    fns = (t = P._m06_t, w = P._m06_w, z = P._m06_z, poly = P._m06_poly, h = P._vs98_h, g = P._b97_g, D = P._m06_D, F = P._m06_F)
+    fns = (t = P._m06_t, w = P._m06_w, z = P._m06_z, poly = P._m06_poly, h = P._vs98_h, g = P._b97_g, yg = P._b97_yg, D = P._m06_D, F = P._m06_F)
     sigs = vcat([(fns[k], s) for k in keys(fns) for s in d[k]], [(P._m06_constants, (Type{T},)) for T in (Float64, Float32)])
-    @test length(sigs) == 9 * 10 + 2
+    @test length(sigs) == 10 * 10 + 2
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
     @test length(fs) == 3 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
 end
