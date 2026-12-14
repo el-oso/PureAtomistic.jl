@@ -38,7 +38,7 @@ For `tpss_x`, `tpss_c`, `scan_x` and `scan_c`, τ_thr = 1e-20.
 These are Libxc 7.0.0's default values, as its public interface reports them. For `Float32`
 ([`PureXC.default_thresholds`](@ref)), ε_ζ is `eps(Float32)`, and a density threshold or
 smallest σ below `floatmin(Float32)` is raised to `floatmin(Float32)`. In `Float32` the smallest σ
-of the TPSS functionals is `floatmin(Float32)` (σ_thr² = 1e-40 is subnormal), τ_thr is
+of the TPSS and SCAN functionals is `floatmin(Float32)` (σ_thr² = 1e-40 is subnormal), τ_thr is
 `1.0f-20` and n_thr is `1.0f-15`.
 
 ε_ζ must be at least `eps(T)` for the number type `T` of the thresholds. For a smaller ε_ζ, or
@@ -196,6 +196,67 @@ handles it.
 
 In `Float32` ε_ζ is `eps(Float32)`, and the thresholds are those above.
 
+### `scan_x`
+
+Rules 1 and 2 of `pbe_x`, then:
+
+3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²) and τ_σ (restricted: τ) to
+   max(τ_σ, τ_thr). The minimum of τ is τ_thr itself, not its square.
+4. σ_σσ is then lowered to min(σ_σσ, 8·n_σ·τ_σ) with the values of rule 3 (restricted:
+   min(σ, 8nτ)), so that α = (τ − τ^W)/τ^unif is at least 0. It is σ that is lowered; τ is not
+   raised to τ^W. Every derivative is the partial derivative at the lowered value: ∂e/∂σ at a
+   lowered σ is the partial at 8nτ, not zero, and ∂e/∂τ has no contribution through the cap.
+   The `Float32` σ floor is never undone by the cap.
+5. The switching function f(α) = exp(−c₁α/(1 − α)) for α < 1 and −d·exp(−c₂/(α − 1)) for α > 1
+   is evaluated with one exponential. It is zero, with every derivative, where its exponent q
+   exceeds X_f = 200, that is for 200/(200 + c₁) < α < 1 + c₂/200 (0.99667608525567 < α < 1.004
+   for the default c₁, c₂), and at α = 1.
+6. The factor g_x = 1 − exp(−a₁p^(−1/4)) of the reduced gradient p = s² is 1, with every
+   p-derivative zero, where a₁p^(−1/4) exceeds X_g = 200, that is for p < (a₁/200)⁴ =
+   3.74596462783001e-7.
+7. The terms μ_AK·p·(b₄p/μ_AK)·exp(−|b₄|p/μ_AK) and b₂(1 − α)·exp(−b₃(1 − α)²) of the
+   enhancement factor are zero, with every derivative, where their exponent exceeds X_b = 200:
+   for p > 202.668 (default k₁) and for |1 − α| > 20 respectively. α has no upper bound.
+8. Every derivative is the partial derivative at the values after rules 3 and 4.
+
+The energy does not depend on σαβ, and every σαβ and αβ-cross entry is exactly zero. A channel
+at or below n_thr contributes exactly zero, including to the derivative with respect to it.
+
+In `Float32` the three cutoffs X_f, X_g and X_b are 85, because `exp(−x)` leaves the domain of
+the `Float32` exponential beyond |x| = 85: f is zero for 0.9922140 < α < 1.0094118, g_x is 1 for
+p < 1.1481746e-5, and the two terms of rule 7 are zero for p > 86.134 and |1 − α| > 13.04. The
+discarded values are below 1.5e-13 at orders 0 to 4, against eps(Float32) = 1.2e-7.
+ε_ζ is stored and not used.
+
+### `scan_c`
+
+1. A total density n < n_thr (strictly below) gives zero energy and zero derivatives. There is no
+   per-channel cutoff: restricted input is cut off at n < n_thr.
+2. Polarized, each channel is raised to max(n_σ, n_thr), with derivatives and energy as in rule 2
+   of `pbe_c`.
+3. σ_σσ (restricted: σ) is raised to max(σ_σσ, σ_thr²) and τ_σ (restricted: τ) to
+   max(τ_σ, τ_thr), τ_thr not squared.
+4. σ_σσ is lowered to min(σ_σσ, 8·n_σ·τ_σ) with the values of rules 2 and 3 (restricted:
+   min(σ, 8nτ)).
+5. If rule 4 lowered σαα or σββ, σαβ is multiplied by √(σ'αα/σαα)·√(σ'ββ/σββ), as in rule 5 of
+   `tpss_c`: each gradient is shortened with its direction kept, so that σαβ² ≤ σαα·σββ still
+   holds. This rule is PureXC's own; Libxc clamps σαβ to ±(σ'αα + σ'ββ)/2 instead, which can make
+   α negative.
+6. The total σαα + 2σαβ + σββ is raised to σ_thr².
+7. A factor (1 ± ζ)^p with u± below ε_ζ is replaced by ε_ζ^p in φ, in d_x, in the spin
+   interpolation of `lda_c_pw_mod` and in the factor 1 − ζ¹², and nowhere else (the polynomial
+   factors of ζ use the unreplaced u±). With n_thr = 1e-15 a raised channel has u below ε_ζ for
+   a total density above 2·n_thr/ε_ζ ≈ 9.0072 in `Float64` (1.6777e-8 in `Float32`), and the
+   derivatives with respect to that channel jump there.
+8. The switching function of `scan_x` with the correlation constants (c₁ = 0.64, c₂ = 1.5,
+   d = 0.7) is zero, with every derivative, where q exceeds 200: for 0.9968102073365231 < α <
+   1.0075, and at α = 1 (in `Float32`, q above 85: 0.9925269 < α < 1.0176471).
+9. Every derivative is the partial derivative of n·ε_c at the values after rules 2 to 6.
+
+The polarized energy depends on the spin densities, σ_tot = σαα + 2σαβ + σββ and
+τ_tot = τα + τβ only, so vsigma_αβ equals 2·vsigma_αα and 2·vsigma_ββ, and vtau_α equals vtau_β,
+at orders 1 to 3. In `Float32` ε_ζ is `eps(Float32)` and the cutoff is 85 as for `scan_x`.
+
 ### Sums
 
 An [`XC`](@ref) has no thresholds of its own: it applies the rule of each term to that term, and
@@ -233,3 +294,16 @@ at the density above n_thr (`_tpss_x_s2_max`), by derivative order k:
 | Float64 (and other types) | 2^1020 | 2^60 | 2^28 | 2^24 | 2^20 | 2^16 | 2^12 |
 | Float32 | 2^124 | 2^124 | 2^20 | 2^20 | 2^16 | 2^12 | 2^8 |
 
+
+`scan_c` takes the GGA density limit only. `scan_x` takes it too, and limits s² of each channel at
+the density above n_thr (`_scan_x_s2_max`), by derivative order k (orders above 4 take the limit of
+order 4; the tests prove orders 0 to 4 only). No limit on α was found up to α = 1e30.
+
+| k | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| Float64 (and other types) | 2^512 | 2^512 | 2^344 | 2^112 | 2^96 |
+| Float32 | 2^64 | 2^48 | 2^124 | 2^100 | 2^76 |
+
+A `Float32` call evaluates `scan_x` in `Float32` at orders 0 and 1 and in `Float64` from order 2,
+so the `Float32` limits of orders 2 to 4 are those of that evaluation. `PureXC/test/scans/mgga_domain.jl`
+measures the limits.

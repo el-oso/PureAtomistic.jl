@@ -47,6 +47,7 @@ tpss_c
 tpss
 scan_x
 scan_c
+scan
 b3lyp
 b2plyp
 dsd_pbep86

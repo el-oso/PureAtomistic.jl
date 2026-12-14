@@ -96,6 +96,23 @@ its inputs is about 1/|α − 1|; those of `tpss_c` are at `v2sigma2` at small �
 derivative orders 0 to 4 only; higher orders come from the same automatic differentiation code
 but are not tested.
 
+The SCAN functionals are meta-GGAs on the same grid as TPSS and are compared at orders 0 to 2.
+Against Libxc, the largest |PureXC − Libxc| over every entry and point above the thresholds, as a
+fraction of the 1e-6 bound (the test requires at most 1), measured on the GitHub Actions runner:
+
+| functional | Float64, res | Float64, pol | Float32, res | Float32, pol | known, pol | switch, res | switch, pol |
+|---|---|---|---|---|---|---|---|
+| `scan_x` | 0.00086 | 0.976 | 7.73e4 | 8346 | 2990 | 0 | 0 |
+| `scan_c` | 0.0034 | 0.976 | 0.497 | 0.499 | 11362 | 5371 | 24426 |
+| `scan` | 0.174 | 0.9935 | 0.498 | 0.4997 | 17916 | 0 | 24426 |
+
+The `Float32` columns are the `C_32` bounds of the Libxc test, as in the table above. `scan_c` is
+evaluated in `Float64` at every order and rounded once, so its values are at most 0.50; `scan_x`
+is evaluated in `Float32` at orders 0 and 1 and its largest values are at order 1 (its `vtau` on the
+restricted grid, its `vsigma` on the polarized grid). The known differences (`known`, the count of
+polarized entries where Libxc's error exceeds the bound and PureXC is compared with the exact
+value instead) and the switch points are explained next.
+
 The spin-restricted cases have no known differences, except for the TPSS rules below. The count of `lyp_c` is 2059 on Apple
 silicon and 2060 on x86 Linux: the two Libxc builds differ at a few points.
 
@@ -145,6 +162,28 @@ evaluated with Libxc's ε_σ are compared with the exact value and counted (`RUL
 3.9e-6) and 120 polarized ones (2.96e-4), 124 polarized for `tpss` (2.9e-4). The polarized points
 within rounding of the ζ switch of rule 7 are tie points, compared with the exact value within
 1e-6 (21168 for `tpss_c` and for `tpss`).
+
+SCAN near α = 1 and at empty spin channels. PureXC cuts the switching function of both SCAN
+functionals off where its exponent exceeds 200 (85 in `Float32`); Libxc cuts it off at machine
+epsilon. Points in the band between the two cutoffs where Libxc's error exceeds 1e-6 are compared
+with the exact value and counted apart from the known differences (`SWITCH`, in the table above).
+`scan_c` also differs from Libxc where the cap acts with σαβ ≠ 0 (PureXC rescales σαβ after the
+cap) and where a spin channel is empty or nearly empty; the facts and the values are in
+[Process](process.md), in the section on the specifications of `scan_x` and `scan_c`.
+
+`scan_c` also differs from Libxc where a spin channel is empty or nearly empty, and where the cap
+acts with σαβ ≠ 0. PureXC rescales σαβ with the capped σαα and σββ (rule 6 of [Thresholds and
+domain](thresholds.md)); Libxc clamps it to ±(σ'αα + σ'ββ)/2, which differs from PureXC's value by
+1.3e-3 in `zk` at the point of the specification's rule 5 and by 2.3e-2 where Libxc's clamp makes α
+negative. Such points are known differences, checked against the exact value. For a weak channel
+(n_β/n below about 1e-10, and every fully polarized point above n of about 1e-5), Libxc's
+derivatives with respect to that channel are not those of one energy: its `vtau` of the empty
+channel is exactly 0 while the other channel's is not, although the energy depends only on
+τα + τβ, and its `v2rho2_ββ` is NaN at n_α = 100. PureXC's `vsigma` and `vtau` have the symmetry of the
+energy exactly: vsigma_αβ is 2·vsigma_αα and 2·vsigma_ββ, and vtau_α equals vtau_β, at orders 1 to 3.
+At the fully polarized points n_α = 10 and 100 (s = 0.3, α_α = 0.5) PureXC replaces the factors
+of the empty channel below ε_ζ (rule 7), and its `vrho_β` and `v2rho2_ββ` are checked against central
+differences of the exact energy in 512-bit arithmetic to 1e-6.
 
 ## Entries near their own zeros
 

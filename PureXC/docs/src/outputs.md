@@ -20,7 +20,7 @@ functional's number type and the input types.
 τ_σ = ½ Σᵢ |∇ψᵢσ|² for spin σ, in hartree per cubic bohr. This is Libxc's convention, and Libxc
 calls the quantity `tau`. The restricted τ is the total τα + τβ. A program that holds
 Σᵢ |∇ψᵢσ|² without the ½ must halve it before the call: a τ that is twice too large changes
-the ratios τ^W/τ and (τ − τ^W)/τ^unif that the TPSS formulas use. τ below the von Weizsäcker
+the ratios τ^W/τ and (τ − τ^W)/τ^unif that the TPSS and SCAN formulas use. τ below the von Weizsäcker
 value τ^W = σ/(8ρ) is accepted (see [Thresholds and domain](thresholds.md)); a negative or
 non-finite τ throws. PureXC functionals do not depend on the Laplacian of the density, so it is
 not an input and no Laplacian field is returned.
