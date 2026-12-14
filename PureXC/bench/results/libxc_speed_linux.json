@@ -312,6 +312,16 @@
       66024,
       64452,
       64452
+    ],
+    "m062x polarized": [
+      528192,
+      256367,
+      256367
+    ],
+    "m062x restricted": [
+      66024,
+      64452,
+      64452
     ]
   },
   "populations_columns": [
@@ -35894,6 +35904,1074 @@
       },
       "pass": true,
       "purexc_commit": "67b9c050c4ad",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.030363981000000005,
+        0.030365366500000004,
+        0.030867347000000003
+      ],
+      "purexc_samples": [
+        4,
+        4,
+        4
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            9.90221045125802,
+            9.717205553899703,
+            9.581577645788606
+          ],
+          "median": 9.717205553899703,
+          "min": 9.581577645788606,
+          "max": 9.90221045125802,
+          "seconds": [
+            0.30067053,
+            0.295066508,
+            0.295757882
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            18.91607865911917,
+            18.960963767718724,
+            18.798500467176527
+          ],
+          "median": 18.91607865911917,
+          "min": 18.798500467176527,
+          "max": 18.960963767718724,
+          "seconds": [
+            0.574367453,
+            0.575756614,
+            0.5802598370000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.06041086450000001,
+        0.060985171000000005,
+        0.0614276055
+      ],
+      "purexc_samples": [
+        2,
+        2,
+        2
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            8.337035435074762,
+            8.200331011615923,
+            8.246490399174032
+          ],
+          "median": 8.246490399174032,
+          "min": 8.200331011615923,
+          "max": 8.337035435074762,
+          "seconds": [
+            0.5036475180000001,
+            0.500098589,
+            0.506562159
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            9.574654357081746,
+            9.571795822299162,
+            9.632747462376667
+          ],
+          "median": 9.574654357081746,
+          "min": 9.571795822299162,
+          "max": 9.632747462376667,
+          "seconds": [
+            0.578413147,
+            0.583737605,
+            0.5917166110000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.10970146300000001,
+        0.10875351200000001,
+        0.11865149600000001
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            13.151472410171959,
+            13.025688227889137,
+            11.992298124922083
+          ],
+          "median": 13.025688227889137,
+          "min": 11.992298124922083,
+          "max": 13.151472410171959,
+          "seconds": [
+            1.442735764,
+            1.4165893410000001,
+            1.4229041130000002
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            90.77905571778929,
+            90.86273700292088,
+            83.88373646801723
+          ],
+          "median": 90.77905571778929,
+          "min": 83.88373646801723,
+          "max": 90.86273700292088,
+          "seconds": [
+            9.958595222000001,
+            9.881641759,
+            9.952930822
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.028255991,
+        0.028034834,
+        0.0286948235
+      ],
+      "purexc_samples": [
+        4,
+        4,
+        4
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            10.637284850494185,
+            10.668815588492516,
+            10.317651265567116
+          ],
+          "median": 10.637284850494185,
+          "min": 10.317651265567116,
+          "max": 10.668815588492516,
+          "seconds": [
+            0.30056702500000004,
+            0.299098474,
+            0.29606318200000004
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            20.625865148385703,
+            20.81020825734156,
+            20.013828905412154
+          ],
+          "median": 20.625865148385703,
+          "min": 20.013828905412154,
+          "max": 20.81020825734156,
+          "seconds": [
+            0.5828042600000001,
+            0.583410734,
+            0.574293288
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.06084558600000001,
+        0.060327708,
+        0.060211062
+      ],
+      "purexc_samples": [
+        2,
+        2,
+        2
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            8.327723591979211,
+            8.24581333340229,
+            8.408244800598268
+          ],
+          "median": 8.327723591979211,
+          "min": 8.24581333340229,
+          "max": 8.408244800598268,
+          "seconds": [
+            0.506705222,
+            0.49745101900000005,
+            0.506269349
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            9.825459779448915,
+            9.671785591456583,
+            9.769826664077108
+          ],
+          "median": 9.769826664077108,
+          "min": 9.671785591456583,
+          "max": 9.825459779448915,
+          "seconds": [
+            0.597835858,
+            0.5834766570000001,
+            0.588251639
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "restricted",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.11201709900000001,
+        0.109131974,
+        0.10962120500000001
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            12.744278344505243,
+            13.038817798714058,
+            12.994693070560572
+          ],
+          "median": 12.994693070560572,
+          "min": 12.744278344505243,
+          "max": 13.038817798714058,
+          "seconds": [
+            1.4275770890000001,
+            1.422951925,
+            1.424493913
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            88.61143869651544,
+            90.8313342064169,
+            90.07007341325978
+          ],
+          "median": 90.07007341325978,
+          "min": 88.61143869651544,
+          "max": 90.8313342064169,
+          "seconds": [
+            9.925996301000001,
+            9.912602803,
+            9.873589982
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.064576639,
+        0.064306492,
+        0.06352034649999999
+      ],
+      "purexc_samples": [
+        2,
+        2,
+        2
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            9.300263133855573,
+            9.128406180203392,
+            9.577137146126873
+          ],
+          "median": 9.300263133855573,
+          "min": 9.128406180203392,
+          "max": 9.577137146126873,
+          "seconds": [
+            0.6005797350000001,
+            0.587015779,
+            0.60834307
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            24.899426323503768,
+            24.37964526194338,
+            24.67897121751375
+          ],
+          "median": 24.67897121751375,
+          "min": 24.37964526194338,
+          "max": 24.899426323503768,
+          "seconds": [
+            1.607921265,
+            1.567769463,
+            1.5676168030000002
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.13774192400000002,
+        0.13832225,
+        0.13740776000000002
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            7.539396291574959,
+            7.45739029693343,
+            7.518501924491018
+          ],
+          "median": 7.518501924491018,
+          "min": 7.45739029693343,
+          "max": 7.539396291574959,
+          "seconds": [
+            1.038490951,
+            1.0315230050000002,
+            1.033100508
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            11.460177091761837,
+            11.536773917428324,
+            11.432130376042808
+          ],
+          "median": 11.460177091761837,
+          "min": 11.432130376042808,
+          "max": 11.536773917428324,
+          "seconds": [
+            1.5785468420000002,
+            1.595792526,
+            1.5708634270000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float64",
+      "gated": true,
+      "purexc_s": [
+        0.28206153900000003,
+        0.292630372,
+        0.282023032
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            12.839741422526947,
+            12.310997810575861,
+            12.942216910851451
+          ],
+          "median": 12.839741422526947,
+          "min": 12.310997810575861,
+          "max": 12.942216910851451,
+          "seconds": [
+            3.6215972260000004,
+            3.602571869,
+            3.650003254
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            207.91524896274498,
+            200.39678213921005,
+            209.2532211305352
+          ],
+          "median": 207.91524896274498,
+          "min": 200.39678213921005,
+          "max": 209.2532211305352,
+          "seconds": [
+            58.64489510400001,
+            58.642184905,
+            59.014227879
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 0,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.064529784,
+        0.06469057750000001,
+        0.0636831315
+      ],
+      "purexc_samples": [
+        2,
+        2,
+        2
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            9.14855253505885,
+            9.111773086273653,
+            9.1955500649336
+          ],
+          "median": 9.14855253505885,
+          "min": 9.111773086273653,
+          "max": 9.1955500649336,
+          "seconds": [
+            0.590354119,
+            0.589445863,
+            0.585601424
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            24.221699688317567,
+            24.138880225640275,
+            24.50774623104079
+          ],
+          "median": 24.221699688317567,
+          "min": 24.138880225640275,
+          "max": 24.50774623104079,
+          "seconds": [
+            1.563021049,
+            1.561558102,
+            1.560730026
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 1,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.13692453400000001,
+        0.134413959,
+        0.135776812
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            7.5689963056584135,
+            7.62592133753013,
+            7.592280432979971
+          ],
+          "median": 7.592280432979971,
+          "min": 7.5689963056584135,
+          "max": 7.62592133753013,
+          "seconds": [
+            1.036381292,
+            1.025030278,
+            1.030855633
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            11.5457236903943,
+            11.726837210412054,
+            11.702841697299537
+          ],
+          "median": 11.702841697299537,
+          "min": 11.5457236903943,
+          "max": 11.726837210412054,
+          "seconds": [
+            1.580892836,
+            1.576250616,
+            1.5889745370000001
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
+      "clock": null
+    },
+    {
+      "functional": "m062x",
+      "spin": "polarized",
+      "order": 2,
+      "precision": "Float32",
+      "gated": true,
+      "purexc_s": [
+        0.322549806,
+        0.24665035000000002,
+        0.24754049500000003
+      ],
+      "purexc_samples": [
+        1,
+        1,
+        1
+      ],
+      "modes": [
+        "plan",
+        "plan",
+        "plan"
+      ],
+      "references": {
+        "libxc": {
+          "status": "available",
+          "speedups": [
+            11.282926612580262,
+            14.766900383478069,
+            14.53715136588056
+          ],
+          "median": 14.53715136588056,
+          "min": 11.282926612580262,
+          "max": 14.766900383478069,
+          "seconds": [
+            3.6393057900000003,
+            3.6422611480000002,
+            3.5985336450000003
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.75,
+          "pass": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        },
+        "rustxc": {
+          "status": "available",
+          "speedups": [
+            181.96647509687236,
+            238.10406590949495,
+            235.53808849335942
+          ],
+          "median": 235.53808849335942,
+          "min": 181.96647509687236,
+          "max": 238.10406590949495,
+          "seconds": [
+            58.693251241000006,
+            58.728451193000005,
+            58.305215017
+          ],
+          "forms": [
+            "components",
+            "components",
+            "components"
+          ],
+          "target": 1.05,
+          "pass": true,
+          "goal": 2.0,
+          "meets_goal": true,
+          "reused": false,
+          "cache_update": true,
+          "samples": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "pass": true,
+      "purexc_commit": "c5a475136a66",
       "clock": null
     }
   ],
