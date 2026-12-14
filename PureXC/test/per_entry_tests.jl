@@ -26,6 +26,7 @@
     defaults(::PureXC.TPSSCorrelation) = (tpss_c,)
     defaults(::PureXC.SCANExchange) = (scan_x,)
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
+    defaults(::PureXC.M06Exchange) = (m06l_x,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -43,6 +44,7 @@
     parameters(f::PureXC.TPSSCorrelation) = (f.β, f.d, f.C0, parameters(f.pbe)...)
     parameters(f::PureXC.SCANExchange) = (f.c1, f.c2, f.d, f.k1)
     parameters(::PureXC.SCANCorrelation) = ()
+    parameters(f::PureXC.M06Exchange) = (f.a, f.d, f.αx, f.κ, f.μ, f.exx)
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -67,6 +69,8 @@
     with_thresholds(g::PureXC.SCANExchange, f) =
         PureXC.SCANExchange{BigFloat}(g.c1, g.c2, g.d, g.k1, big_thresholds(f.thresholds), big(f.tau_threshold))
     with_thresholds(::PureXC.SCANCorrelation, f) = PureXC.SCANCorrelation{BigFloat}(big_thresholds(f.thresholds), big(f.tau_threshold))
+    with_thresholds(g::PureXC.M06Exchange, f) =
+        PureXC.M06Exchange{BigFloat}(g.a, g.d, g.αx, g.κ, g.μ, g.exx, big_thresholds(f.thresholds), big(f.tau_threshold))
 
     """
         exact_spec(f)
@@ -312,7 +316,7 @@
     # capped σ is σ_eff = 8n·τ, whatever the σ given: its rounding and the variation of n reach the
     # entry through ∂out/∂σ times σ_eff, once through n and once more through τ where τ is not
     # raised, by |n·8τ·∂out/∂σ| = |τ·8n·∂out/∂σ| = |σ_eff·∂out/∂σ|.
-    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANExchange, PureXC.SCANCorrelation}, k::Val, ρ::Real, σ::Real, τ::Real)
+    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANExchange, PureXC.SCANCorrelation, PureXC.M06Exchange}, k::Val, ρ::Real, σ::Real, τ::Real)
         n, s, t = big(ρ), big(σ), big(τ)
         thr = big(PureXC._tau_threshold(f))
         raised_τ = t < thr
@@ -780,6 +784,47 @@
 
     # lyp_c: the input condition, and the coefficients of the σ variables (`lyp_sigma_coefficients`).
     kappa(f::PureXC.LYPCorrelation, k::Val, ρ, σ) = entrymax(at_least_one(condition_in(f, k, ρ, σ)), lyp_sigma_coefficients(f, k, ρ, σ))
+
+    # M06 exchange: e = Σ_σ e_σ^LSDA·[F_x·f(w) + h], with f(w) = Σ aᵢwⁱ evaluated by Horner's rule, whose
+    # roundings are relative to the partial sums, up to Σ|aᵢ||w|ⁱ (524·|f| at w ≈ 0.8995, 136·|f| at
+    # w = 1, `mgga/mgga_x_m06_l.md` section 7). κ of e is max(κ_in, Σ_σ |e_σ^LSDA|(F_x·Σ|aᵢ||w|ⁱ + |h|)/|e|)
+    # over the channels above n_thr, at the inputs after rules 3–4; the derivatives keep κ_in.
+    function kappa(f::PureXC.M06Exchange, k::Val, x...)
+        κ = at_least_one(condition_in(f, k, x...))
+        return merge(κ, (e = max(κ.e, m06_x_ratio(exact_spec(f), x...)),))
+    end
+    function m06_x_ratio(g, x...)
+        return setprecision(BigFloat, 512) do
+            thr, sfl, tthr = big(g.thresholds.density), big(g.thresholds.sigma_floor), big(g.tau_threshold)
+            channels = if length(x) == 3 && x[1] isa Real
+                n, s, t = big(x[1]), big(x[2]), big(x[3])
+                t = max(t, tthr)
+                s = min(max(s, sfl), 8 * n * t)
+                n / 2 > thr ? ((n / 2, s / 4, t / 2), (n / 2, s / 4, t / 2)) : ()
+            else
+                ρ, σ, τ = x
+                Tuple(
+                    (n, min(max(big(s), sfl), 8 * n * max(big(t), tthr)), max(big(t), tthr))
+                        for (n, s, t) in ((big(ρ[1]), σ[1], τ[1]), (big(ρ[2]), σ[3], τ[2])) if n > thr
+                )
+            end
+            isempty(channels) && return 1.0
+            CF = 3 * cbrt(6 * big(π)^2)^2 / 5
+            num, den = big(0), big(0)
+            for (n, s, t) in channels
+                tt = t / n^(big(5) / 3)
+                w = (CF / 2 - tt) / (CF / 2 + tt)
+                x2 = s / n^(big(8) / 3)
+                u = x2 / (4 * cbrt(6 * big(π)^2)^2)
+                Fx = 1 + g.κ * g.μ * u / (g.κ + g.μ * u)
+                h = PureXC._vs98_h(g.αx, g.d, x2, 2 * tt - CF)
+                ex = n^(big(4) / 3)
+                num += ex * (Fx * sum(abs(g.a[i + 1]) * abs(w)^i for i in 0:11) + abs(h))
+                den += ex * (Fx * evalpoly(w, g.a) + h)
+            end
+            Float64(num / abs(den))
+        end
+    end
 
     # p86_c: e = n·ε_c^PZ + T is the sum of the PZ81 part, which carries its own factor κ_PZ (`kappa` of
     # `lda_c_pz` at the same densities and thresholds), and the gradient term T, formed without

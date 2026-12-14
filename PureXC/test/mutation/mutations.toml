@@ -22,8 +22,9 @@
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
-"src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl"]
-"src/mgga/mgga_rules.jl" = ["scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
+"src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl", "m06l_x_rules_tests.jl"]
+"src/mgga/m06_x.jl" = ["m06_tests.jl", "m06l_x_rules_tests.jl"]
+"src/mgga/mgga_rules.jl" = ["m06l_x_rules_tests.jl", "scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
 "src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl", "scan_switch_tests.jl"]
 "src/mgga/scan_x.jl" = ["scan_tests.jl", "scan_x_rules_tests.jl"]
@@ -2670,22 +2671,22 @@ expect = "M06 t̃, w and z"
 [[mutation]]
 name = "m06-h-power1"
 file = "src/mgga/m06_kernels.jl"
-find = 'return ig * (d[1] + ig * ('
-replace = 'return (d[1] + ig * ('
+find = 'return ig * (d[1] + (d[2] * Y'
+replace = 'return (d[1] + (d[2] * Y'
 expect = "M06 h and g"
 
 [[mutation]]
 name = "m06-h-power2"
 file = "src/mgga/m06_kernels.jl"
-find = '(d[1] + ig * ((d[2] * y + d[3] * z) + ig * ('
-replace = '(d[1] + ((d[2] * y + d[3] * z) + ig * ('
+find = '(d[1] + (d[2] * Y + d[3] * Z) +'
+replace = '(d[1] + (d[2] * y + d[3] * z) +'
 expect = "M06 h and g"
 
 [[mutation]]
 name = "m06-h-power3"
 file = "src/mgga/m06_kernels.jl"
-find = '(d[2] * y + d[3] * z) + ig * ((d[4] * y) * y'
-replace = '(d[2] * y + d[3] * z) + ((d[4] * y) * y'
+find = '((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z)'
+replace = '((d[4] * Y) * y + (d[5] * Y) * z + (d[6] * Z) * z)'
 expect = "M06 h and g"
 
 [[mutation]]
@@ -2736,3 +2737,259 @@ file = "src/mgga/m06_kernels.jl"
 find = 'F = -fast_expm1(-ifelse(cut, zero(q), q))'
 replace = 'F = 1 - fast_exp(-ifelse(cut, zero(q), q))'
 expect = "M06 F and D"
+
+# M06-L exchange (`specs/mgga/mgga_x_m06_l.md`): each parameter of section 6, the restricted halvings,
+# h added to F_x·f, the cutoffs of rules 1 and 2, the floors and cap of rules 3 and 4 as they reach
+# m06l_x, and the accurate forms.
+
+[[mutation]]
+name = "m06l-x-a0"
+file = "src/mgga/m06_x.jl"
+find = '0.3987756, '
+replace = '0.3987757, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a1"
+file = "src/mgga/m06_x.jl"
+find = '0.2548219, '
+replace = '0.2548210, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a2"
+file = "src/mgga/m06_x.jl"
+find = '0.3923994, '
+replace = '0.3923995, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a3"
+file = "src/mgga/m06_x.jl"
+find = '-2.103655, '
+replace = '-2.103656, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a4"
+file = "src/mgga/m06_x.jl"
+find = '-6.302147, '
+replace = '-6.302148, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a5"
+file = "src/mgga/m06_x.jl"
+find = '10.97615, '
+replace = '10.97616, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a6"
+file = "src/mgga/m06_x.jl"
+find = '30.97273, '
+replace = '30.97274, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a7"
+file = "src/mgga/m06_x.jl"
+find = '-23.18489, '
+replace = '-23.18480, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a8"
+file = "src/mgga/m06_x.jl"
+find = '-56.7348, '
+replace = '-56.7349, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a9"
+file = "src/mgga/m06_x.jl"
+find = '21.60364, '
+replace = '21.60365, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a10"
+file = "src/mgga/m06_x.jl"
+find = '34.21814, '
+replace = '34.21815, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-a11"
+file = "src/mgga/m06_x.jl"
+find = '-9.049762),'
+replace = '-9.049763),'
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d0"
+file = "src/mgga/m06_x.jl"
+find = '0.6012244, '
+replace = '0.6012245, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d1"
+file = "src/mgga/m06_x.jl"
+find = '0.004748822, '
+replace = '0.004748823, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d2"
+file = "src/mgga/m06_x.jl"
+find = '-0.008635108, '
+replace = '-0.008635109, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d3"
+file = "src/mgga/m06_x.jl"
+find = '-9.308062e-6, '
+replace = '-9.308063e-6, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d4"
+file = "src/mgga/m06_x.jl"
+find = '4.482811e-5, '
+replace = '4.482812e-5, '
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-d5"
+file = "src/mgga/m06_x.jl"
+find = '4.482811e-5, 0.0),'
+replace = '4.482811e-5, 1.0e-3),'
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-alpha"
+file = "src/mgga/m06_x.jl"
+find = '    0.00186726, 0.804, 0.2195149727645171, 0.0,'
+replace = '    0.00186727, 0.804, 0.2195149727645171, 0.0,'
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-kappa"
+file = "src/mgga/m06_x.jl"
+find = '    0.00186726, 0.804, 0.2195149727645171, 0.0,'
+replace = '    0.00186726, 0.805, 0.2195149727645171, 0.0,'
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-mu"
+file = "src/mgga/m06_x.jl"
+find = '    0.00186726, 0.804, 0.2195149727645171, 0.0,'
+replace = '    0.00186726, 0.804, 0.2195149727645172, 0.0,'
+expect = "reference values of m06l_x|m06l_x constants"
+
+[[mutation]]
+name = "m06l-x-halving-sigma"
+file = "src/mgga/m06_x.jl"
+find = 'return 2 * _m06_x_term(f, n / 2, g / 4, t / 2)'
+replace = 'return 2 * _m06_x_term(f, n / 2, g / 2, t / 2)'
+expect = "reference values of m06l_x"
+
+[[mutation]]
+name = "m06l-x-halving-tau"
+file = "src/mgga/m06_x.jl"
+find = 'return 2 * _m06_x_term(f, n / 2, g / 4, t / 2)'
+replace = 'return 2 * _m06_x_term(f, n / 2, g / 4, t)'
+expect = "reference values of m06l_x"
+
+[[mutation]]
+name = "m06l-x-halving-density"
+file = "src/mgga/m06_x.jl"
+find = 'return 2 * _m06_x_term(f, n / 2, g / 4, t / 2)'
+replace = 'return 2 * _m06_x_term(f, n, g / 4, t / 2)'
+expect = "reference values of m06l_x"
+
+[[mutation]]
+name = "m06l-x-h-times-fw"
+file = "src/mgga/m06_x.jl"
+find = 'v = Fx * fw + _m06_h(f, x2, _m06_z(t, k.CF))'
+replace = 'v = Fx * (fw + _m06_h(f, x2, _m06_z(t, k.CF)))'
+expect = "reference values of m06l_x"
+
+[[mutation]]
+name = "m06l-x-h-times-fx"
+file = "src/mgga/m06_x.jl"
+find = 'v = Fx * fw + _m06_h(f, x2, _m06_z(t, k.CF))'
+replace = 'v = fw * (Fx + _m06_h(f, x2, _m06_z(t, k.CF)))'
+expect = "reference values of m06l_x"
+
+[[mutation]]
+name = "m06l-x-rule2-comparison"
+file = "src/mgga/m06_x.jl"
+find = '@inline _cutoff(f::M06Exchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 <= f.thresholds.density'
+replace = '@inline _cutoff(f::M06Exchange, ρ::Real, σ::Real, τ::Real) = ρ / 2 < f.thresholds.density'
+expect = "m06l_x rules 1 and 2"
+
+[[mutation]]
+name = "m06l-x-channel-cut-strict"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_channel_cut(f::AbstractMGGA, n) = value(n) <= f.thresholds.density'
+replace = '_mgga_channel_cut(f::AbstractMGGA, n) = value(n) < f.thresholds.density'
+expect = "m06l_x rules 1 and 2"
+
+[[mutation]]
+name = "m06l-x-sigma-floor-unsquared"
+file = "src/mgga/mgga_rules.jl"
+find = '    g = _raise(σ, f.thresholds.sigma_floor)'
+replace = '    g = _raise(σ, f.thresholds.sigma)'
+expect = "m06l_x rule 3 floors"
+
+[[mutation]]
+name = "m06l-x-tau-floor"
+file = "src/mgga/mgga_rules.jl"
+find = '    t = _raise(τ, _tau_threshold(f))'
+replace = '    t = τ'
+expect = "m06l_x rule 3 floors"
+
+[[mutation]]
+name = "m06l-x-cap"
+file = "src/mgga/mgga_rules.jl"
+find = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (8 * n) * t))'
+replace = '_mgga_cap(g::Taylor, n::Real, t::Real) = _with_value(g, min(value(g), (4 * n) * t))'
+expect = "m06l_x rule 4 cap"
+
+[[mutation]]
+name = "m06l-x-cap-off"
+file = "src/mgga/mgga_rules.jl"
+find = '    return _mgga_cap(g, value(n), value(t)), t'
+replace = '    return g, t'
+expect = "m06l_x rule 4 cap"
+
+[[mutation]]
+name = "m06l-x-w-series"
+file = "src/mgga/m06_kernels.jl"
+find = '_scan_value_as(2K / (K + t) - 1, (K - value(t)) / (K + value(t)))'
+replace = '(K - t) / (K + t)'
+expect = "m06l_x accurate forms"
+
+[[mutation]]
+name = "m06l-x-fx-one-form"
+file = "src/mgga/m06_x.jl"
+find = 'return ifelse(value(μ * u) < value(κ), 1 + (κμ * u) * r, (1 + κ) - (κ * κ) * r)'
+replace = 'return 1 + (κμ * u) * r'
+expect = "m06l_x accurate forms"
+
+[[mutation]]
+name = "m06l-x-float32-x2"
+file = "src/mgga/m06_x.jl"
+find = '    x2 = if R === Float32'
+replace = '    x2 = if R === Float16'
+expect = "m06l_x accurate forms|m06l_x Float32 thresholds"
+
+[[mutation]]
+name = "m06l-x-h-unscaled"
+file = "src/mgga/m06_kernels.jl"
+find = 'return ig * (d[1] + (d[2] * Y + d[3] * Z) + ((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z))'
+replace = 'return ig * (d[1] + ig * ((d[2] * y + d[3] * z) + ig * ((d[4] * y) * y + (d[5] * y) * z + (d[6] * z) * z)))'
+expect = "m06l_x domain limits"
