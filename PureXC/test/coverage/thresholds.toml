@@ -5,9 +5,15 @@
 #   recursions over tuples, the `true`/`false` cases of the overlap and domain predicates) and the
 #   identity `_series_with_value(::Real, v)` are called, but folded into their callers, so their lines
 #   never record a count. They are the only uncovered lines of src/PureXC.jl, src/array.jl,
-#   src/composite.jl, src/gga/pbe_x.jl, src/lda/lda_x.jl and src/validate.jl. In src/driver.jl,
+#   src/gga/pbe_x.jl, src/lda/lda_x.jl and src/validate.jl. In src/driver.jl, src/composite.jl,
 #   src/gga/pbe_c.jl, src/lda/pw92.jl, src/lda/pz81.jl and src/thresholds.jl every such method
 #   evaluates an expression or reads a named constant, so their lines record counts.
+# - src/composite.jl: the head line of `_check_terms`, which records no count although its body lines do.
+# - src/mgga/scan_c.jl, scan_x.jl, tpss_c.jl, tpss_x.jl: the lines of the `const … = setprecision(BigFloat, 256) do`
+#   blocks, which run while PureXC precompiles and so record no count in the test process, and methods whose
+#   body is a constant (`kind`, `_float32_max_order`; in scan_x.jl `_round_robin_stores` and `_round_robin_in_xc`;
+#   in tpss_c.jl `_seeds_raised` of a restricted point).
+# - src/mgga/scan_switch.jl: `_scan_cutoff(::Type{Float32})` and `_scan_order(::Real)`, whose bodies are constants.
 # - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
 #   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
 # - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
@@ -22,7 +28,7 @@
 #   `_MPW91_CP_BIG`, whose closure records no count.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.96
-"src/composite.jl" = 0.95
+"src/composite.jl" = 0.96
 "src/contracts.jl" = 1.00
 "src/driver.jl" = 1.00
 "src/gga/b88_x.jl" = 0.96
@@ -31,10 +37,16 @@
 "src/gga/p86_c.jl" = 0.99
 "src/gga/pbe_c.jl" = 1.00
 "src/gga/pbe_x.jl" = 0.97
-"src/lda/lda_x.jl" = 0.90
+"src/lda/lda_x.jl" = 0.92
 "src/lda/pw92.jl" = 1.00
 "src/lda/pz81.jl" = 1.00
 "src/lda/vwn.jl" = 0.94
 "src/lda/zeta_lda.jl" = 1.00
+"src/mgga/mgga_rules.jl" = 1.00
+"src/mgga/scan_c.jl" = 0.93
+"src/mgga/scan_switch.jl" = 0.95
+"src/mgga/scan_x.jl" = 0.93
+"src/mgga/tpss_c.jl" = 0.98
+"src/mgga/tpss_x.jl" = 0.97
 "src/thresholds.jl" = 1.00
 "src/validate.jl" = 0.99

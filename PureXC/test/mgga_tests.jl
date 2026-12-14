@@ -697,3 +697,35 @@ end
         @test ok
     end
 end
+
+# The default-seed derivatives of a meta-GGA that no point loop evaluates at default seeds (the loop
+# does so only for a functional that may raise a seed, and then only polarized) are its derivatives
+# with no flag raised: the generic methods, through ToyTau and ToyCoupled at every order including
+# the outlined ones above 3, and the polarized method of SCAN exchange.
+@testitem "meta-GGA derivatives at the default seeds equal the derivatives" setup = [MGGAFixtures] begin
+    using .MGGAFixtures: ToyTau, ToyCoupled
+    for T in (Float64, Float32), f in (ToyTau(T), ToyCoupled(T), scan_x(T)), K in 0:(f isa PureXC.SCANExchange ? 2 : 4)
+        for x in ((T(0.3), T(0.02), T(0.5)), ((T(0.2), T(0.1)), (T(0.01), T(0.002), T(0.005)), (T(0.25), T(0.15))))
+            r, flag = PureXC._derivatives_default(f, Val(K), x...)
+            @test !flag
+            @test isequal(r, PureXC._derivatives_at(f, Val(K), x...))
+        end
+    end
+end
+
+# SCAN correlation at plain numbers, where its energy density takes the plain-number paths.
+@testitem "scan_c energy density at plain numbers" begin
+    using PureTaylor
+    f = scan_c()
+    for x in ((0.3, 0.02, 0.5), ((0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15)))
+        @test energy_density(f, x...) ≈ xc_derivatives(f, Val(0), x...).e rtol = 1.0e-12
+    end
+    @test PureXC._energy_density(f, 0.3, 0.02, 0.5) ≈ energy_density(f, 0.3, 0.02, 0.5) rtol = 1.0e-12
+    for x in (0.0, 1.0e-3, 0.5, 40.0)
+        @test PureXC._scan_c_om14(x) ≈ value(PureXC._scan_c_om14(variable(Val(1), Val(1), Val(1), x))) rtol = 1.0e-14
+    end
+    # Rule 1 at a polarized point: the exact sum of the channels below the density threshold.
+    thr = f.thresholds.density
+    @test PureXC._cutoff(f, (thr / 4, thr / 4), (0.0, 0.0, 0.0), (0.0, 0.0))
+    @test !PureXC._cutoff(f, (thr, thr), (0.0, 0.0, 0.0), (0.0, 0.0))
+end
