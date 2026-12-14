@@ -474,6 +474,52 @@ end
     end
 end
 
+# StrictMode's value-free scan of the compiled point and array signatures of every meta-GGA at
+# orders 0 to 4, both number types and both spins: no signature has a finding for any of the three
+# guarantees. The outputs of order 4 are 35 fields, a tuple that `map` does not unroll.
+@testitem "meta-GGA signatures pass the StrictMode scan at orders 0 to 4" tags = [:checks] begin
+    using StrictMode
+    guarantees = (:typestable, :noalloc, :noboxing)
+    failed = String[]
+    check(f, types) = for r in StrictMode.findings(f, types; guarantees)
+        r.status === :fail && push!(failed, string(r.guarantee, " ", r.func, r.signature))
+    end
+    for T in (Float64, Float32), K in 0:4, f in (tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T))
+        F = typeof(f)
+        check(xc_derivatives, (F, Val{K}, T, T, T))
+        check(xc_derivatives, (F, Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T}))
+        for x in ((zeros(T, 4), zeros(T, 4), zeros(T, 4)), (zeros(T, 2, 4), zeros(T, 3, 4), zeros(T, 2, 4)))
+            out = xc_outputs(f, Val(K), x...)
+            check(xc_evaluate!, (typeof(out), F, Val{K}, map(typeof, x)...))
+        end
+    end
+    @test isempty(failed)
+end
+
+# The proofs (JET, AllocCheck) of the functions that handle the 35 outputs of a meta-GGA at order 4
+# and of the tpss_x point evaluation at orders 0 to 4.
+@testitem "meta-GGA order-4 output handling is proved" tags = [:checks] begin
+    using StrictModeTest
+    sigs = Tuple{Any, Tuple}[]
+    for T in (Float64, Float32)
+        out = xc_outputs(tpss_x(T), Val(4), zeros(T, 4), zeros(T, 4), zeros(T, 4))
+        O, ins = typeof(out), Tuple{Vector{T}, Vector{T}, Vector{T}}
+        TT = Tuple{fieldtypes(O)...}
+        push!(sigs, (PureXC._fields, (O,)))
+        push!(sigs, (PureXC._pointers, (TT,)))
+        push!(sigs, (PureXC._check_views_in_bounds, (O, Vector{T}, Vector{T}, Vector{T})))
+        push!(sigs, (PureXC._require_one_based_indexing, (O, Vector{T}, Vector{T}, Vector{T})))
+        push!(sigs, (PureXC._check_no_overlap, (TT, ins)))
+        push!(sigs, (PureXC._any_overlap, (TT, ins)))
+        for K in 0:4
+            push!(sigs, (xc_derivatives, (typeof(tpss_x(T)), Val{K}, T, T, T)))
+            push!(sigs, (xc_derivatives, (typeof(tpss_x(T)), Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T})))
+        end
+    end
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
 # An XC of tpss_x terms is a meta-GGA, rejects an LDA or GGA term, and equals its weighted terms:
 # each term evaluated in the evaluation type of the XC and the sum rounded once to the result type
 # (exact: 1·a and 0.5·b are exact, then one rounding of the sum and one to T).

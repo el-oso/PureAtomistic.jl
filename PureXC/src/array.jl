@@ -192,8 +192,8 @@ addresses, cannot be detected.
 function xc_evaluate!(out::NamedTuple, f::AbstractFunctional, k::Val, ρ::AbstractArray, σ::Vararg{AbstractArray, M}) where {M}
     _check_axes(ρ, σ...)
     _check_out(out, _point_type(f, k, ρ, σ...), ρ)
-    _check_views_in_bounds(values(out)..., ρ, σ...)
-    _check_no_overlap(values(out), (ρ, σ...))
+    _check_views_in_bounds(out, ρ, σ...)
+    _check_no_overlap(_fields(out), (ρ, σ...))
     _inputs_pass(_evaluate_points!(out, f, k, ρ, σ...)) || _all_inputs_ok(f, k, ρ, σ...) || _throw_invalid(f, k, ρ, σ...)
     return out
 end
@@ -437,7 +437,7 @@ end
         out::NamedTuple{names, <:Tuple{Vararg{Matrix{<:Base.IEEEFloat}}}}, f, k::Val,
         ρ::Array{<:Base.IEEEFloat}, σ::Vararg{Array{<:Base.IEEEFloat}, M}
     ) where {names, M}
-    Base.require_one_based_indexing(values(out)..., ρ, σ...)
+    _require_one_based_indexing(out, ρ, σ...)
     R, fe = _loop_functional(f, k, ρ, σ...)
     fs = _tested_functionals(fe, k, ρ, σ...)
     test, limit, mask = _point_loop_dense!(out, R, f, fe, k, fs, ρ, σ...)
@@ -491,7 +491,7 @@ const _RAISED_CHUNK = 256
     code = Memory{UInt8}(undef, _RAISED_CHUNK)
     splits = Memory{Int32}(undef, _RAISED_CHUNK)
     GC.@preserve out ρ σ idx code splits begin
-        po = map(pointer, values(out))
+        po = _pointers(_fields(out))
         px = map(pointer, x)
         pidx = pointer(idx)
         pc = pointer(code)
@@ -579,7 +579,7 @@ end
     n = size(ρ, ndims(ρ))
     s = _block_shift(n)
     GC.@preserve out ρ σ begin
-        po = map(pointer, values(out))
+        po = _pointers(_fields(out))
         px = map(pointer, (ρ, σ...))
         while !iszero(mask)
             b = trailing_zeros(mask)
@@ -632,7 +632,7 @@ end
     test = zero(U)
     mask = UInt64(0)
     GC.@preserve out ρ σ begin
-        po = map(pointer, values(out))
+        po = _pointers(_fields(out))
         px = map(pointer, (ρ, σ...))
         for b in 0:(cld(n, 1 << s) - 1)
             raised = UInt32(0)
@@ -660,7 +660,7 @@ end
     limits = _merged_limits(U, _inputs_key_limit(f, k, z...))
     test = zero(U)
     GC.@preserve out ρ σ begin
-        po = map(pointer, values(out))
+        po = _pointers(_fields(out))
         px = map(pointer, (ρ, σ...))
         @interleave _interleave_count(fe, k, ρ) @simd ivdep for j in Base.OneTo(n)
             x = _dense_inputs(px, (ρ, σ...), j)
@@ -678,6 +678,12 @@ end
 
 # `N` makes Julia specialize on the number of arrays; without it the call is dynamic and allocates.
 _check_views_in_bounds(xs::Vararg{AbstractArray, N}) where {N} = (all(_views_in_bounds, xs) || _throw_view_bounds(); nothing)
+_check_views_in_bounds(out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = _check_views_in_bounds(_long(out), out, xs...)
+_check_views_in_bounds(::Val{false}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = _check_views_in_bounds(values(out)..., xs...)
+function _check_views_in_bounds(::Val{true}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N}
+    all(_views_in_bounds, _fields(out)) || _throw_view_bounds()
+    return _check_views_in_bounds(xs...)
+end
 
 # The next array of the parent chain of `a`, or `nothing` when `a` is its root: when it is its own
 # parent, or when its `parent` is not an `AbstractArray` (storage the checks cannot read). The
@@ -733,10 +739,19 @@ function _check_no_overlap(outs::Tuple, ins::Tuple)
     return nothing
 end
 
-_any_overlap(::Tuple{}, ins::Tuple) = false
-_any_overlap(outs::Tuple, ins::Tuple) =
+# A tuple of more than 32 outputs (the 35 of a meta-GGA at order 4) is split in halves: `Base.tail` and
+# a splat of a tuple that long are not inferred.
+_any_overlap(outs::Tuple, ins::Tuple) = _any_overlap(Val(length(outs) > 32), outs, ins)
+_any_overlap(::Val{false}, ::Tuple{}, ins::Tuple) = false
+_any_overlap(::Val{false}, outs::Tuple, ins::Tuple) =
     _self_overlaps(first(outs)) || _overlaps_any(first(outs), ins) ||
     _overlaps_any(first(outs), Base.tail(outs)) || _any_overlap(Base.tail(outs), ins)
+function _any_overlap(::Val{true}, outs::Tuple, ins::Tuple)
+    h = length(outs) ÷ 2
+    a = ntuple(i -> outs[i], Val(h))
+    b = ntuple(i -> outs[h + i], Val(length(outs) - h))
+    return _any_overlap(a, ins) || _any_overlap(b, ins) || any(x -> _overlaps_any(x, b), a)
+end
 
 _self_overlaps(a::AbstractArray) = !(isempty(a) || _injective(a))
 
@@ -860,6 +875,22 @@ _steps(r::AbstractRange{<:Integer}) =
 @inline _zero_inputs(x::Tuple{Matrix, Matrix}) = (ntuple(_ -> zero(eltype(x[1])), Val(2)), ntuple(_ -> zero(eltype(x[2])), Val(3)))
 @inline _zero_inputs(x::Tuple{Vector, Vector, Vector}) = (zero(eltype(x[1])), zero(eltype(x[2])), zero(eltype(x[3])))
 @inline _zero_inputs(x::Tuple{Matrix, Matrix, Matrix}) = (_zero_inputs((x[1], x[2]))..., ntuple(_ -> zero(eltype(x[3])), Val(2)))
+# The outputs of a named tuple of more than 32 fields (the 35 of a meta-GGA at order 4) are handled
+# through `ntuple`: `values` of such a named tuple, `map` over such a tuple and a splat of it are not
+# inferred. Shorter ones use `values`, `map` and splats.
+@inline _long(::NamedTuple{names}) where {names} = Val(length(names) > 32)
+@inline _fields(out::NamedTuple) = _fields(_long(out), out)
+@inline _fields(::Val{false}, out::NamedTuple) = values(out)
+@inline _fields(::Val{true}, out::NamedTuple) = ntuple(i -> getfield(out, i), Val(nfields(out)))
+@inline _pointers(t::Tuple) = _pointers(Val(length(t) > 32), t)
+@inline _pointers(::Val{false}, t::Tuple) = map(pointer, t)
+@inline _pointers(::Val{true}, t::Tuple) = ntuple(i -> pointer(t[i]), Val(length(t)))
+@inline _require_one_based_indexing(out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = _require_one_based_indexing(_long(out), out, xs...)
+@inline _require_one_based_indexing(::Val{false}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N} = Base.require_one_based_indexing(values(out)..., xs...)
+@inline function _require_one_based_indexing(::Val{true}, out::NamedTuple, xs::Vararg{AbstractArray, N}) where {N}
+    foreach(Base.require_one_based_indexing, _fields(out))
+    return Base.require_one_based_indexing(xs...)
+end
 @inline _dense_column(p::Ptr, ::Val{N}, j) where {N} = ntuple(t -> unsafe_load(p, N * (j - 1) + t), Val(N))
 
 @inline _store_dense!(p::Ptr, v::Real, j) = (unsafe_store!(p, v, j); nothing)
