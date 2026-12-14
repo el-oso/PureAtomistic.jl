@@ -191,19 +191,7 @@ end
 # The derivatives over the five variables from those of the α channel (a, over (ρα, σαα)) and the β
 # channel (b, over (ρβ, σββ)), in `multi_indices(Val(5), Val(K))` order.
 @generated function _pbe_x_merge(::Val{K}, a::Tuple, b::Tuple) where {K}
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(2), Val(K))))
-    terms = map(PureTaylor.multi_indices(Val(5), Val(K))) do α
-        if all(iszero, α)
-            :(a[$(pos[(0, 0)])] + b[$(pos[(0, 0)])])
-        elseif α[2] == α[4] == α[5] == 0
-            :(a[$(pos[(α[1], α[3])])])
-        elseif α[1] == α[3] == α[4] == 0
-            :(b[$(pos[(α[2], α[5])])])
-        else
-            :(zero(a[1]))
-        end
-    end
-    return Expr(:tuple, terms...)
+    return CodeGen._pbe_x_merge(K)
 end
 
 # e of (E4) as a series in the five variables, from both channels.
@@ -221,9 +209,7 @@ end
 # (i < j). The stored coefficients are the same: for multi-indices supported on two variables, the
 # graded descending lexicographic order of PureTaylor is the same in either frame.
 @generated function _pbe_x_embed(::Val{i}, ::Val{j}, a::Taylor{2, K, M, T, L}) where {i, j, K, M, T, L}
-    i < j || error("PureXC: _pbe_x_embed needs i < j")
-    M5 = (isodd(M) ? 1 << (i - 1) : 0) | (isodd(M >> 1) ? 1 << (j - 1) : 0)
-    return :(Taylor{5, K, $M5, T, L}(a.c))
+    return CodeGen._pbe_x_embed(i, j, M)
 end
 
 # A channel at or below n_thr is discarded (`_pbe_x_channel`), so its σ seed is the default.

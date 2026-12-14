@@ -363,35 +363,7 @@ end
 # Σ_a g_a u_a,i and that of x_i x_j is Σ_a g_a u_a,ij + Σ_{a≤b} g_ab·[x_i x_j](h_a h_b); each is
 # scaled to the derivative as `derivatives` does.
 @generated function _tpss_c_chain(::Val{K}, G::Taylor{NG, K, MG}, u::Tuple, is::NTuple{N}) where {K, NG, MG, N}
-    stored(n, M) = filter(α -> all(i -> iszero(α[i]) || isodd(M >> (i - 1)), 1:n), PureTaylor.multi_indices(Val(n), Val(K)))
-    posg = Dict(α => j for (j, α) in enumerate(stored(NG, MG)))
-    posu = map(u.parameters) do P
-        Dict(α => j for (j, α) in enumerate(stored(P.parameters[1], P.parameters[3])))
-    end
-    unit(n, i) = ntuple(k -> Int(k == i), n)
-    gc(α) = haskey(posg, α) ? :(G.c[$(posg[α])]) : nothing
-    uc(a, α) = haskey(posu[a], α) ? :(u[$a].c[$(posu[a][α])]) : nothing
-    mul(x, y) = isnothing(x) || isnothing(y) ? nothing : :($x * $y)
-    add(ts) = (ts = filter(!isnothing, ts); isempty(ts) ? nothing : length(ts) == 1 ? ts[1] : Expr(:call, :+, ts...))
-    A = length(u.parameters)
-    terms = map(PureTaylor.multi_indices(Val(N), Val(K))) do β
-        iszero(sum(β)) && return :(G.c[1])
-        i, j = findfirst(>(0), β), findlast(>(0), β)
-        ts = Any[mul(gc(unit(NG, a)), uc(a, β)) for a in 1:A]
-        if sum(β) == 2
-            for a in 1:A, b in a:A
-                ai, aj, bi, bj = uc(a, unit(N, i)), uc(a, unit(N, j)), uc(b, unit(N, i)), uc(b, unit(N, j))
-                p = a == b ? (i == j ? mul(ai, aj) : mul(2, mul(ai, aj))) :
-                    i == j ? mul(ai, bj) : add([mul(ai, bj), mul(aj, bi)])
-                push!(ts, mul(gc(unit(NG, a) .+ unit(NG, b)), p))
-            end
-        end
-        c = add(ts)
-        isnothing(c) && return :(zero(eltype(G.c)))
-        sum(β) == 1 && return :($c * is[$i])
-        return i == j ? :($c * ((2 * is[$i]) * is[$i])) : :($c * (is[$i] * is[$j]))
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    return CodeGen._tpss_c_chain(K, NG, MG, u, N)
 end
 
 # In pure Float32 an order-1 entry exceeds its per-entry bound at a polarized oracle-grid point (the

@@ -106,41 +106,7 @@ end
 # h_j = q₀(−2)^j/j!, and g₀ = x₀/√(1 + y₀); then 1/D by the reciprocal recurrence. D₁ = γβ·g₀ − u₀
 # is zero where Φ′ is (x₀ near 1/(γβ)), a zero of the gradient term's density derivative itself.
 @generated function _b88_phi(β, γ, y0::T, ::Val{K}) where {T, K}
-    g = [Symbol(:g, j) for j in 0:K]
-    h = [Symbol(:h, j) for j in 0:K]
-    D = [Symbol(:D, j) for j in 0:K]
-    r = [Symbol(:r, j) for j in 0:K]
-    lit(x) = isbitstype(T) ? T(x) : :($T($(numerator(x))) / $T($(denominator(x))))
-    body = Expr(:block, Expr(:meta, :inline))
-    push!(
-        body.args, quote
-            x = fast_sqrt(y0)
-            s = fast_sqrt(1 + y0)
-            u = inv(x)
-            q = inv(y0)
-            γβ = γ * β
-            $(h[1]) = 1 + q
-            $(g[1]) = x / s
-            $(D[1]) = u + γβ * fast_log1p(x + y0 / (1 + s))
-        end
-    )
-    for j in 1:K
-        push!(body.args, :($(h[j + 1]) = q * $(lit((-2)^j // factorial(j)))))
-    end
-    for k in 1:(K - 1)
-        terms = [:($(lit(j // 2 - k)) * $(h[j + 1]) * $(g[k - j + 1])) for j in 1:k]
-        push!(body.args, :($(g[k + 1]) = $(Expr(:call, :+, terms...)) / ($(T(k)) * $(h[1]))))
-    end
-    for k in 1:K
-        push!(body.args, :($(D[k + 1]) = u * $(lit((-1)^k // factorial(k))) + γβ * $(g[k]) / $(T(k))))
-    end
-    push!(body.args, :($(r[1]) = inv($(D[1]))))
-    for k in 1:K
-        terms = [:($(D[j + 1]) * $(r[k - j + 1])) for j in 1:k]
-        push!(body.args, :($(r[k + 1]) = -$(r[1]) * $(Expr(:call, :+, terms...))))
-    end
-    push!(body.args, Expr(:tuple, (:(β * $(r[k + 1])) for k in 0:K)...))
-    return body
+    return CodeGen._b88_phi(T, K)
 end
 
 # y_l of `_b88_term`. Measured by `test/scans/gga_domain.jl b88-switch` (the largest ratio of an
@@ -279,41 +245,10 @@ const _B88_H_TERMS_FLOAT32 = (12, 14, 15, 17, 18, 20, 21, 23, 24, 25)
 _b88_h_terms(::Type{Float64}, j::Int) = _B88_H_TERMS_FLOAT64[min(j, 10)]
 _b88_h_terms(::Type{Float32}, j::Int) = _B88_H_TERMS_FLOAT32[min(j, 10)]
 
-"""
-    _b88_h_center_terms(n)
-
-The Taylor coefficients d_m = h⁽ᵐ⁾(y_c)/m!, m = 0, …, n, of h at y_c = y_s/2 in 512-bit BigFloat:
-d₀ and d₁ in closed form and the forward recurrence of `_b88_h_recurrence`, whose growth
-((1 + y_c)/y_c)ᵐ ≈ 4.2ᵐ leaves more than 300 bits at m ≤ 60.
-"""
-function _b88_h_center_terms(n)
-    return setprecision(BigFloat, 512) do
-        y = BigFloat(_B88_H_SWITCH) / 2
-        t = sqrt(y)
-        d = Vector{BigFloat}(undef, n + 1)
-        d[1] = asinh(t) / t
-        n >= 1 && (d[2] = (1 / sqrt(1 + y) - d[1]) / (2y))
-        for j in 0:(n - 2)
-            d[j + 3] = (-(j + 1) * (4j * (1 + 2y) + 6 + 8y) * d[j + 2] - (2j + 1)^2 * d[j + 1]) / ((j + 1) * (j + 2) * 4y * (1 + y))
-        end
-        d
-    end
-end
-
 # c_j = Σ_{i=0}^{M_j} d_{j+i}·binomial(j + i, j)·xⁱ, x = y₀ − y_c, for j = 1, …, K, each product
 # d_{j+i}·binomial(j + i, j) rounded once to T, by `_b88_h_poly`.
 @generated function _b88_h_centered(y0::T, ::Val{K}) where {T, K}
-    M = [_b88_h_terms(T, j) for j in 1:K]
-    d = _b88_h_center_terms(K + maximum(M; init = 0))
-    w(j, i) = T(d[j + i + 1] * binomial(big(j + i), big(j)))
-    cs = [:(_b88_h_poly(x, x2, x4, $(Expr(:tuple, (w(j, i) for i in 0:M[j])...)))) for j in 1:K]
-    return quote
-        $(Expr(:meta, :inline))
-        x = y0 - $(T(_B88_H_SWITCH / 2))
-        x2 = x * x
-        x4 = x2 * x2
-        $(Expr(:tuple, cs...))
-    end
+    return CodeGen._b88_h_centered(T, K)
 end
 
 # Σ_{i=0}^{L−1} w_{i+1}·xⁱ as four Horner chains in x⁴, one per residue of i modulo 4, combined as
@@ -321,19 +256,7 @@ end
 # Horner's rule in x. A term wᵢxⁱ, i = 4m + r, passes through at most i + 5m + 6 ≤ 3i + 6 roundings
 # (i from x, 3 per factor x⁴, 2 per unfused Horner step, the rounding of wᵢ and the combination).
 @generated function _b88_h_poly(x, x2, x4, w::NTuple{L}) where {L}
-    chain(r) = begin
-        idx = (r + 1):4:L
-        isempty(idx) && return :(zero(x))
-        ex = :(w[$(last(idx))])
-        for i in reverse(idx[1:(end - 1)])
-            ex = :(muladd(x4, $ex, w[$i]))
-        end
-        ex
-    end
-    return quote
-        $(Expr(:meta, :inline))
-        muladd(x2, muladd(x, $(chain(3)), $(chain(2))), muladd(x, $(chain(1)), $(chain(0))))
-    end
+    return CodeGen._b88_h_poly(L)
 end
 
 # The Maclaurin form in a type of runtime precision: each coefficient is summed until the next term
@@ -368,25 +291,7 @@ end
 # j ≥ 0 the forward recurrence of 4y(1 + y)h'' + (6 + 8y)h' + h = 0 at y₀:
 # 4y₀(1 + y₀)(j + 1)(j + 2)·c_{j+2} = −(j + 1)(4j(1 + 2y₀) + 6 + 8y₀)·c_{j+1} − (2j + 1)²·c_j.
 @generated function _b88_h_recurrence(y0::T, ::Val{K}) where {T, K}
-    c = [Symbol(:c, j) for j in 0:K]
-    body = Expr(:block, Expr(:meta, :inline))
-    push!(
-        body.args, quote
-            t = fast_sqrt(y0)
-            r = fast_sqrt(1 + y0)
-            $(c[1]) = fast_log1p(t + y0 / (1 + r)) / t
-        end
-    )
-    K >= 1 && push!(body.args, :($(c[2]) = (inv(r) - $(c[1])) / (2 * y0)))
-    K >= 2 && push!(body.args, :(d = 4 * y0 * (1 + y0)))
-    for j in 0:(K - 2)
-        push!(
-            body.args,
-            :($(c[j + 3]) = (-$(T(j + 1)) * ($(T(4j)) * (1 + 2 * y0) + 6 + 8 * y0) * $(c[j + 2]) - $(T((2j + 1)^2)) * $(c[j + 1])) / ($(T((j + 1) * (j + 2))) * d))
-        )
-    end
-    push!(body.args, Expr(:tuple, c...))
-    return body
+    return CodeGen._b88_h_recurrence(T, K)
 end
 
 # Measured per entry by `test/scans/point_float32_order.jl`: in pure Float32 every entry of orders 0

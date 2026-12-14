@@ -250,14 +250,7 @@ const _P86_FLAG_MARGIN = 16
 # components only through σ_tot, so each σ_αβ index of a partial derivative contributes the exact
 # factor 2 and the σ_αα and σ_ββ indices the factor 1.
 @generated function _p86_expand(::Val{K}, d::NTuple{L}) where {K, L}
-    pos = Dict(α => j for (j, α) in enumerate(PureTaylor.multi_indices(Val(3), Val(K))))
-    length(pos) == L || error("PureXC: $L derivatives given for 3 variables at order $K")
-    terms = Any[]
-    for α in PureTaylor.multi_indices(Val(5), Val(K))
-        j = pos[(α[1], α[2], α[3] + α[4] + α[5])]
-        push!(terms, α[4] == 0 ? :(d[$j]) : :($(2^α[4]) * d[$j]))
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    return CodeGen._p86_expand(K, L)
 end
 
 # The seeds of the three variables (n_α, n_β, σ_tot) at the inputs ρ in R and the raised σ_tot `g`:
@@ -382,12 +375,7 @@ const _P86_MAX_SHIFT = 4000
 # isᵢ, with the exponents summed apart and applied once by `ldexp`, so that no partial product
 # leaves the range where the entry is in it.
 @generated function _p86_shifted_derivatives(a::Taylor{N, K, M, T, L}, is::NTuple{N, Real}, shift::Int) where {N, K, M, T, L}
-    terms = Any[]
-    for α in PureTaylor.multi_indices(Val(N), Val(K))
-        fac = prod(i -> factorial(α[i]), 1:N)
-        push!(terms, :(_p86_shifted_entry(PureTaylor.coefficient(a, $α) * $fac, $α, is, shift)))
-    end
-    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, terms...))
+    return CodeGen._p86_shifted_derivatives(N, K)
 end
 
 @inline function _p86_shifted_entry(c::T, α::NTuple{N, Int}, is::NTuple{N, Real}, shift::Int) where {N, T}

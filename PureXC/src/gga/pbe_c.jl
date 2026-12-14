@@ -434,21 +434,7 @@ end
 # coefficients exact integers: (1 + t)·W₀, W₁, and W_j times the alternating series of
 # (1 + t)^(1−j) for j ≥ 2.
 @generated function _pbe_c_mu_series(w::Taylor{N, K, M, T, L}, s) where {N, K, M, T, L}
-    idx = filter(α -> all(i -> α[i] == 0 || isodd(M >> (i - 1)), 1:N), PureTaylor.multi_indices(Val(N), Val(K)))
-    length(idx) == L || error("PureXC: $L coefficients for the mask $M")
-    pos = Dict(α => p for (p, α) in enumerate(idx))
-    binom(a, m) = prod((a - q) // (q + 1) for q in 0:(m - 1); init = 1 // 1)
-    function coefficient_expr(α)
-        terms = Any[]
-        for l in 0:α[1]
-            c = binom(1 - α[2], α[1] - l)
-            iszero(c) && continue
-            β = (l, Base.tail(α)...)
-            push!(terms, c == 1 ? :(w.c[$(pos[β])]) : :($(T(Integer(c))) * w.c[$(pos[β])]))
-        end
-        return :(s * $(Expr(:call, :+, terms...)))
-    end
-    return Expr(:block, Expr(:meta, :inline), :($(Taylor{N, K, M, T, L})($(Expr(:tuple, (coefficient_expr(α) for α in idx)...)))))
+    return CodeGen._pbe_c_mu_series(N, K, M, T, L)
 end
 
 # The lowest order at which `_pbe_c_sigma_seed` may raise the σ seed: 1, and 5 in Float64. In

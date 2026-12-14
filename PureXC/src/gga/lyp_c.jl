@@ -494,13 +494,13 @@ end
 # Field by field in generated code, as `_outputs_in`: an `ntuple` over the fields, which differ in
 # type, infers a non-concrete result at 78 fields (polarized, order 11).
 @generated function _lyp_finite(d::NamedTuple{names}, u::NamedTuple{names}) where {names}
-    return :(NamedTuple{names}($(Expr(:tuple, (:(_lyp_finite(d.$n, u.$n)) for n in names)...))))
+    return CodeGen._lyp_finite(names)
 end
 @inline _lyp_finite(d::NTuple{L, Real}, u::NTuple{L, Real}) where {L} = ntuple(i -> _lyp_finite(d[i], u[i]), Val(L))
 @inline _lyp_finite(d::Real, u::Real) = ifelse(isfinite(d), d, u)
 
 @generated function _lyp_all_finite(d::NamedTuple{names}) where {names}
-    return foldl((a, b) -> :($a & $b), (:(_lyp_all_finite(d.$n)) for n in names))
+    return CodeGen._lyp_all_finite(names)
 end
 @inline _lyp_all_finite(d::NTuple{L, Real}) where {L} = all(isfinite, d)
 @inline _lyp_all_finite(d::Real) = isfinite(d)
