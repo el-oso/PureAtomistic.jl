@@ -265,7 +265,7 @@ end
     c = (max(abs(value(u[1])), m), max(abs(value(u[2])), o), max(abs(value(u[3])), o))
     w = _seed(Val(K), map(value, u), c)
     G = _m06_c_opposite(f, w...)
-    opp = _m06_c_combine(Val(K), G, ntuple(@inline(i -> u[i] * inv(c[i])), Val(3)), map(inv, s))
+    opp = _m06_c_combine(Val(K), G, map(@inline((ui, ci) -> ui * inv(ci)), u, c), map(inv, s))
     # ntuple with a Val length: `map` over two tuples longer than 32 is not inferred.
     d = ntuple(@inline(i -> opp[i] + same[i]), Val(length(same)))
     cut = _mgga_total_cut(f, (x[1], x[2]))
@@ -387,8 +387,12 @@ const _M06_C_SIGNATURES = let s = (xt = [], same = [], opposite = [], ueg = [], 
         push!(s.opposite, (F, T, T, T))
         push!(s.a3, (T, T))
         for K in 0:4
-            V1, V2, V3 = (variable(Val(3), Val(K), Val(i), one(T)) for i in 1:3)
-            P = ntuple(i -> variable(Val(7), Val(K), Val(i), one(T)), 7)
+            V1, V2, V3 = variable(Val(3), Val(K), Val(1), one(T)), variable(Val(3), Val(K), Val(2), one(T)), variable(Val(3), Val(K), Val(3), one(T))
+            P = (
+                variable(Val(7), Val(K), Val(1), one(T)), variable(Val(7), Val(K), Val(2), one(T)), variable(Val(7), Val(K), Val(3), one(T)),
+                variable(Val(7), Val(K), Val(4), one(T)), variable(Val(7), Val(K), Val(5), one(T)), variable(Val(7), Val(K), Val(6), one(T)),
+                variable(Val(7), Val(K), Val(7), one(T)),
+            )
             push!(s.xt, (typeof(V1), typeof(V2), typeof(V3)))
             push!(s.xt, (typeof(P[1]), typeof(P[3]), typeof(P[6])))
             push!(s.xt, (typeof(P[2]), typeof(P[5]), typeof(P[7])))
