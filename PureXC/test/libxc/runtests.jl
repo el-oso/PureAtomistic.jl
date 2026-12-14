@@ -333,8 +333,8 @@ const TIE_COUNT = Dict(
 # mpw2plyp; PureXC is within 3.2e-13 of `spec_big` there.
 # tpss_x 4420, tpss_c 14175 and tpss 32207, polarized; none restricted. The counts are those of the
 # GitHub Actions runner (x86_64 Linux); other CPUs measure other counts.
-# scan_x 2990, scan_c 11356 and scan 17898, polarized; none restricted (the points of `SWITCH` are not
-# among them), measured on an x86_64 Linux host.
+# scan_x 2990, scan_c 11362 and scan 17916, polarized; none restricted (the points of `SWITCH` are not
+# among them); the counts of the GitHub Actions runner.
 const LYP_C_KNOWN = Dict((:Darwin, :aarch64) => 2059, (:Linux, :x86_64) => 2060)
 const KNOWN = Dict(
     ("lda_x", :restricted) => (0, 0.0), ("lda_x", :polarized) => (42, 1.0),
@@ -358,8 +358,8 @@ const KNOWN = Dict(
     ("tpss_c", :restricted) => (0, 0.0), ("tpss_c", :polarized) => (14175, 4.151e11),
     ("tpss", :restricted) => (0, 0.0), ("tpss", :polarized) => (32207, 2.617e9),
     ("scan_x", :restricted) => (0, 0.0), ("scan_x", :polarized) => (2990, 2.556e6),
-    ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (11356, 3.244e12),
-    ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (17898, 1.227e24),
+    ("scan_c", :restricted) => (0, 0.0), ("scan_c", :polarized) => (11362, 3.244e12),
+    ("scan", :restricted) => (0, 0.0), ("scan", :polarized) => (17916, 1.227e24),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
