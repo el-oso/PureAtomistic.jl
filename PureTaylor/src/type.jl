@@ -64,7 +64,7 @@ end
 The coefficient `c_α = (∂^α f)/α!` of `a` (in the seed variables `u`), or zero when `α` is not stored.
 """
 @generated function coefficient(a::Taylor{N, K, M, T, L}, α::NTuple{N, Int}) where {N, K, M, T, L}
-    _use_loop(L) && return :(_coefficient_loop(a, α))
+    _use_loop(L, T) && return :(_coefficient_loop(a, α))
     return _coefficient_unrolled_body(N, K, M)
 end
 
@@ -110,7 +110,7 @@ end
 
 # Unrolled up to `_UNROLL_MAX` derivatives, `_derivatives_loop` above.
 @generated function _derivatives(a::Taylor{N, K, M, T, L}, invscale::NTuple{N, T}) where {N, K, M, T, L}
-    _use_loop(length(multi_indices(Val(N), Val(K)))) && return :(_derivatives_loop(a, invscale))
+    _use_loop(length(multi_indices(Val(N), Val(K))), T) && return :(_derivatives_loop(a, invscale))
     return _derivatives_unrolled_body(N, K, M, T, L <= _INLINE_MAX)
 end
 
