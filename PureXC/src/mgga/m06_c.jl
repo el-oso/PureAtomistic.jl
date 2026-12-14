@@ -313,10 +313,10 @@ _float32_max_order(::Type{<:M06Correlation}) = -1
 # s²_max of p = s² at orders 0 to 4, measured by `test/scans/mgga_domain.jl` (`K [polarized] m06l_c`),
 # the smaller of the restricted and polarized values. Float64: at orders 0 and 1 the outputs are not
 # finite above 2^1012, where x_σ² comes within a factor 5 of floatmax; from order 2 entries near
-# floatmin lose their bound first (v2sigma2 ≈ 6e-281 above 2^344, v3rhosigma2 ≈ 6e-192 above 2^256, v4rho2sigma2 ≈ 2e-135 above
-# 2^204). Float32 is evaluated in Float64 and rounded once (`_float32_max_order`): no failure up to
-# the largest s² of the scan, 2^124. Tests prove orders 0 to 4 only; an order above 4 takes the limit
-# of order 4.
+# floatmin lose their bound first (v2sigma2 ≈ 6e-281 above 2^344, v3rhosigma2 ≈ 6e-192 above
+# 2^256, v4rho2sigma2 ≈ 2e-135 above 2^204). Float32 is evaluated in Float64 and rounded once
+# (`_float32_max_order`): no failure up to the largest s² of the scan, 2^124. Tests prove orders 0
+# to 4 only; an order above 4 takes the limit of order 4.
 const _M06_C_S2_EXPONENT_FLOAT64 = (1012, 1012, 344, 256, 204)
 const _M06_C_S2_EXPONENT_FLOAT32 = (124, 124, 124, 124, 124)
 _m06_c_s2_max(::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _M06_C_S2_EXPONENT_FLOAT64[min(K, 4) + 1])
