@@ -1,7 +1,7 @@
-# juliac entry point: evaluate `pbe()`, `b3lyp()` and `dsd_pbep86()` with `xc_evaluate!` at order 2
+# juliac entry point: evaluate `pbe()`, `b3lyp()`, `dsd_pbep86()` and `scan()` with `xc_evaluate!` at order 2
 # on fixed inputs.
 #   xc_eval <out.bin>
-# Writes, for `pbe()`, `b3lyp()` and then `dsd_pbep86()`, the output fields of the restricted and
+# Writes, for `pbe()`, `b3lyp()`, `dsd_pbep86()` and then `scan()`, the output fields of the restricted and
 # then the polarized evaluation, each field's Float64 values in column-major order, to `out.bin`.
 # Run untrimmed (`julia entry.jl <out.bin>`) it writes the same file. A wrong argument count prints
 # a usage line to stderr and exits with 1.
@@ -19,6 +19,13 @@ function inputs(n)
     return ρ, σ, ρp, σp
 end
 
+# Kinetic-energy densities above the von Weizsäcker bound σ/(8ρ) of each channel.
+function taus(ρ, σ, ρp, σp)
+    τ = [σ[j] / (8 * ρ[j]) + 0.1 for j in eachindex(ρ)]
+    τp = [σp[i == 1 ? 1 : 3, j] / (8 * ρp[i, j]) + 0.05 for i in 1:2, j in axes(ρp, 2)]
+    return τ, τp
+end
+
 function write_fields(io::IO, out::NamedTuple)
     for a in values(out)
         write(io, a)
@@ -33,6 +40,13 @@ function write_order2(io::IO, f, ρ, σ, ρp, σp)
     return nothing
 end
 
+# The order-2 outputs of the meta-GGA `f`, restricted and then polarized, written to `io`.
+function write_order2_tau(io::IO, f, ρ, σ, τ, ρp, σp, τp)
+    write_fields(io, xc_evaluate!(xc_outputs(f, Val(2), ρ, σ, τ), f, Val(2), ρ, σ, τ))
+    write_fields(io, xc_evaluate!(xc_outputs(f, Val(2), ρp, σp, τp), f, Val(2), ρp, σp, τp))
+    return nothing
+end
+
 function (@main)(args::Vector{String})::Cint
     if length(args) != 1
         print(Core.stderr, "usage: xc_eval <out.bin>\n")
@@ -44,6 +58,8 @@ function (@main)(args::Vector{String})::Cint
         write_order2(io, pbe(), ρ, σ, ρp, σp)
         write_order2(io, b3lyp(), ρ, σ, ρp, σp)
         write_order2(io, dsd_pbep86(), ρ, σ, ρp, σp)
+        τ, τp = taus(ρ, σ, ρp, σp)
+        write_order2_tau(io, scan(), ρ, σ, τ, ρp, σp, τp)
     finally
         close(io)
     end
