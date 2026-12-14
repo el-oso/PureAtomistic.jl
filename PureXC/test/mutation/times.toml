@@ -1,8 +1,8 @@
 # Measured wall time in seconds of each entry of mutations.toml: one item-filtered run of run.jl
 # (copy, precompile, the items that `expect` names), on a Linux x86-64 host (AMD Ryzen AI 7 350,
 # clock locked at 2 GHz) with four runners in parallel. MUTATION_SHARD balances the shards by these
-# times; a new entry needs a row, measured the same way. The two b88-x-h rows and the last nineteen rows
-# are the exceptions noted beside them.
+# times; a new entry needs a row, measured the same way. The two b88-x-h rows and the rows below a
+# note are the exceptions it describes.
 [seconds]
 "lda-x-prefactor-restricted" = 29
 "lda-x-prefactor-polarized" = 29
@@ -328,3 +328,17 @@
 "tpss-c-rule7-in-c" = 63
 "mgga-tau-load-restricted" = 294
 "mgga-tau-load-polarized" = 287
+# The m06 rows are measured on a Linux x86-64 host with one runner.
+"m06-K" = 32
+"m06-CF" = 32
+"m06-z-factor" = 33
+"m06-h-power1" = 33
+"m06-h-power2" = 33
+"m06-h-power3" = 33
+"m06-h-gamma" = 33
+"m06-g-gamma" = 34
+"m06-g-u" = 34
+"m06-D-factor" = 36
+"m06-F-cut-strict" = 35
+"m06-F-cut-X" = 35
+"m06-F-expm1" = 35

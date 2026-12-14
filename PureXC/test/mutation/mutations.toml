@@ -22,6 +22,7 @@
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
+"src/mgga/m06_kernels.jl" = ["m06_kernels_tests.jl"]
 "src/mgga/mgga_rules.jl" = ["scan_x_rules_tests.jl", "tpss_c_rules_tests.jl", "tpss_x_rules_tests.jl"]
 "src/mgga/scan_c.jl" = ["scan_c_rules_tests.jl"]
 "src/mgga/scan_switch.jl" = ["scan_c_rules_tests.jl", "scan_switch_tests.jl"]
@@ -2645,3 +2646,96 @@ file = "src/array.jl"
 find = '_point(τ, j, Val(2))'
 replace = '_point(τ, first(axes(τ, 2)), Val(2))'
 expect = "meta-GGA array layer equals the point calls"
+
+# The M06 kernels (`src/mgga/m06_kernels.jl`).
+
+[[mutation]]
+name = "m06-K"
+file = "src/mgga/m06_kernels.jl"
+find = '(; CF, K = CF / 2,'
+replace = '(; CF, K = CF / 3,'
+expect = "M06 t̃, w and z"
+
+[[mutation]]
+name = "m06-CF"
+file = "src/mgga/m06_kernels.jl"
+find = 'CF = 3 * cbrt(6 * big(π)^2)^2 / 5'
+replace = 'CF = 3 * cbrt(6 * big(π)^2)^2 / 4'
+expect = "M06 t̃, w and z"
+
+[[mutation]]
+name = "m06-z-factor"
+file = "src/mgga/m06_kernels.jl"
+find = '_m06_z(t, CF) = 2 * t - CF'
+replace = '_m06_z(t, CF) = 3 * t - CF'
+expect = "M06 t̃, w and z"
+
+[[mutation]]
+name = "m06-h-power1"
+file = "src/mgga/m06_kernels.jl"
+find = 'return ig * (d[1] + ig * ('
+replace = 'return (d[1] + ig * ('
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-h-power2"
+file = "src/mgga/m06_kernels.jl"
+find = '(d[1] + ig * ((d[2] * y + d[3] * z) + ig * ('
+replace = '(d[1] + ((d[2] * y + d[3] * z) + ig * ('
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-h-power3"
+file = "src/mgga/m06_kernels.jl"
+find = '(d[2] * y + d[3] * z) + ig * ((d[4] * y) * y'
+replace = '(d[2] * y + d[3] * z) + ((d[4] * y) * y'
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-h-gamma"
+file = "src/mgga/m06_kernels.jl"
+find = 'ig = inv(1 + α * (y + z))'
+replace = 'ig = inv(1 + α * (y - z))'
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-g-gamma"
+file = "src/mgga/m06_kernels.jl"
+find = '_m06_poly(c, (γ * v) / (1 + γ * v))'
+replace = '_m06_poly(c, (2γ * v) / (1 + γ * v))'
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-g-u"
+file = "src/mgga/m06_kernels.jl"
+find = '_m06_poly(c, (γ * v) / (1 + γ * v))'
+replace = '_m06_poly(c, (γ * v) / (2 + γ * v))'
+expect = "M06 h and g"
+
+[[mutation]]
+name = "m06-D-factor"
+file = "src/mgga/m06_kernels.jl"
+find = '_m06_D(n, σ, τ) = 1 - σ / ((8 * n) * τ)'
+replace = '_m06_D(n, σ, τ) = 1 - σ / ((4 * n) * τ)'
+expect = "M06 F and D"
+
+[[mutation]]
+name = "m06-F-cut-strict"
+file = "src/mgga/m06_kernels.jl"
+find = 'cut = !(value(q) <= X)'
+replace = 'cut = !(value(q) < X)'
+expect = "M06 F and D"
+
+[[mutation]]
+name = "m06-F-cut-X"
+file = "src/mgga/m06_kernels.jl"
+find = 'cut = !(value(q) <= X)'
+replace = 'cut = !(value(q) <= 2X)'
+expect = "M06 F and D"
+
+[[mutation]]
+name = "m06-F-expm1"
+file = "src/mgga/m06_kernels.jl"
+find = 'F = -fast_expm1(-ifelse(cut, zero(q), q))'
+replace = 'F = 1 - fast_exp(-ifelse(cut, zero(q), q))'
+expect = "M06 F and D"
