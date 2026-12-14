@@ -27,6 +27,7 @@
     defaults(::PureXC.SCANExchange) = (scan_x,)
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
     defaults(::PureXC.M06Exchange) = (m06l_x,)
+    defaults(::PureXC.M06Correlation) = (m06l_c,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -45,6 +46,7 @@
     parameters(f::PureXC.SCANExchange) = (f.c1, f.c2, f.d, f.k1)
     parameters(::PureXC.SCANCorrelation) = ()
     parameters(f::PureXC.M06Exchange) = (f.a, f.d, f.αx, f.κ, f.μ, f.exx)
+    parameters(f::PureXC.M06Correlation) = PureXC._m06_c_parameters(f)
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -71,6 +73,8 @@
     with_thresholds(::PureXC.SCANCorrelation, f) = PureXC.SCANCorrelation{BigFloat}(big_thresholds(f.thresholds), big(f.tau_threshold))
     with_thresholds(g::PureXC.M06Exchange, f) =
         PureXC.M06Exchange{BigFloat}(g.a, g.d, g.αx, g.κ, g.μ, g.exx, big_thresholds(f.thresholds), big(f.tau_threshold))
+    with_thresholds(g::PureXC.M06Correlation, f) =
+        PureXC.M06Correlation{BigFloat}(PureXC._m06_c_parameters(g)..., big_thresholds(f.thresholds), big(f.tau_threshold))
 
     """
         exact_spec(f)
@@ -316,7 +320,7 @@
     # capped σ is σ_eff = 8n·τ, whatever the σ given: its rounding and the variation of n reach the
     # entry through ∂out/∂σ times σ_eff, once through n and once more through τ where τ is not
     # raised, by |n·8τ·∂out/∂σ| = |τ·8n·∂out/∂σ| = |σ_eff·∂out/∂σ|.
-    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANExchange, PureXC.SCANCorrelation, PureXC.M06Exchange}, k::Val, ρ::Real, σ::Real, τ::Real)
+    function condition_in(f::Union{PureXC.TPSSExchange, PureXC.TPSSCorrelation, PureXC.SCANExchange, PureXC.SCANCorrelation, PureXC.M06Exchange, PureXC.M06Correlation}, k::Val, ρ::Real, σ::Real, τ::Real)
         n, s, t = big(ρ), big(σ), big(τ)
         thr = big(PureXC._tau_threshold(f))
         raised_τ = t < thr
