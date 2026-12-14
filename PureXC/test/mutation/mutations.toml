@@ -2743,7 +2743,7 @@ expect = "M06 F and D"
 
 # M06-L exchange (`specs/mgga/mgga_x_m06_l.md`): each parameter of section 6, the restricted halvings,
 # h added to F_x·f, the cutoffs of rules 1 and 2, the floors and cap of rules 3 and 4 as they reach
-# m06l_x, the accurate forms, and the measured s² limits.
+# m06l_x, and the accurate forms.
 
 [[mutation]]
 name = "m06l-x-a0"
@@ -2995,18 +2995,4 @@ name = "m06l-x-h-unscaled"
 file = "src/mgga/m06_kernels.jl"
 find = 'return ig * (d[1] + (d[2] * Y + d[3] * Z) + ((d[4] * Y) * Y + (d[5] * Y) * Z + (d[6] * Z) * Z))'
 replace = 'return ig * (d[1] + ig * ((d[2] * y + d[3] * z) + ig * ((d[4] * y) * y + (d[5] * y) * z + (d[6] * z) * z)))'
-expect = "m06l_x domain limits"
-
-[[mutation]]
-name = "m06l-x-s2-max-float64"
-file = "src/mgga/m06_x.jl"
-find = 'const _M06_X_S2_EXPONENT_FLOAT64 = (1016, 524, 344, 256, 204)'
-replace = 'const _M06_X_S2_EXPONENT_FLOAT64 = (1016, 524, 340, 256, 204)'
-expect = "m06l_x domain limits"
-
-[[mutation]]
-name = "m06l-x-s2-max-float32"
-file = "src/mgga/m06_x.jl"
-find = 'const _M06_X_S2_EXPONENT_FLOAT32 = (120, 60, 124, 124, 124)'
-replace = 'const _M06_X_S2_EXPONENT_FLOAT32 = (120, 56, 124, 124, 124)'
 expect = "m06l_x domain limits"

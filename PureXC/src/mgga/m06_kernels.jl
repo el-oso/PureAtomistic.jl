@@ -31,8 +31,8 @@ const _M06_FLOAT32 = map(Float32, _M06_EXACT)
 @inline _m06_poly(c::Tuple, x) = c[1] + x * _m06_poly(Base.tail(c), x)
 
 # h of (X5): d₀/γ + (d₁y + d₂z)/γ² + (d₃y² + d₄yz + d₅z²)/γ³, γ = 1 + α(y + z), from one division,
-# as (d₀ + d₁Y + d₂Z + d₃Y² + d₄YZ + d₅Z²)/γ in Y = y/γ, Z = z/γ: Y, Z ≤ 1/α, so no square overflows
-# where y or z is beyond the square root of floatmax.
+# as (d₀ + d₁Y + d₂Z + d₃Y² + d₄YZ + d₅Z²)/γ in Y = y/γ, Z = z/γ, which stay below 1/α for y, z ≥ 0:
+# no product of two of y and z overflows where they are beyond the square root of floatmax.
 @inline function _vs98_h(α, d::NTuple{6}, y, z)
     ig = inv(1 + α * (y + z))
     Y, Z = ig * y, ig * z
