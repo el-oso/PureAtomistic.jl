@@ -50,11 +50,11 @@ jobs:
           - {package: PureXC, shard: 24/24}
           - {package: QuantumEngine, shard: ''}
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
