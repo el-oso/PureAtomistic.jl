@@ -53,65 +53,96 @@ array_orders(::Type{Float64}) = (Val(0), Val(2))
 extra_orders(f) = ()
 extra_orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32}, PureXC.LDAExchange{Float32}}) = (Val(4),)
 
-function strict_workload(::Type{T}) where {T}
-    restricted, polarized = point_inputs(T)
-    arestricted, apolarized = array_inputs(T, 4)
-    for f in functionals(T)
-        PureXC.family(f); PureXC.kind(f)
-        for x in (restricted, polarized)
-            energy_density(f, point_args(f, x)...)
-            zk(energy_density(f, point_args(f, x)...), x[1])
-        end
-        for k in (point_orders(T)..., extra_orders(f)...), x in (restricted, polarized)
-            xc_derivatives(f, k, point_args(f, x)...)
-        end
-        for k in array_orders(T), x in (arestricted, apolarized)
-            exercise_arrays(f, k, x)
-        end
-    end
-    # The array path above the Float32 limit takes the Float64 route, and the same call below a
-    # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
-    if T === Float32
-        for f in (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), x in (arestricted, apolarized)
-            exercise_arrays(f, Val(4), x)
-        end
+# Calls `g(a, args...)` for each element `a` of `t`, through `invokelatest`, which inference does not
+# follow. Called directly on an element of a tuple of mixed types, `g` would be inferred on their
+# union and compile package instances on abstract argument types that no real call has; through
+# the barrier each call compiles only the instance of its element's concrete type.
+function each(g, t, args...)
+    for a in t
+        Base.invokelatest(g, a, args...)
     end
     return nothing
 end
 
+function strict_workload(::Type{T}) where {T}
+    points, arrays = point_inputs(T), array_inputs(T, 4)
+    each(exercise_functional, functionals(T), T, points, arrays)
+    # The array path above the Float32 limit takes the Float64 route, and the same call below a
+    # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
+    T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), arrays)
+    return nothing
+end
+
+function exercise_functional(f, ::Type{T}, points, arrays) where {T}
+    PureXC.family(f); PureXC.kind(f)
+    each(exercise_point, points, f)
+    each(exercise_order, (point_orders(T)..., extra_orders(f)...), f, points)
+    each(exercise_array_order, array_orders(T), f, arrays)
+    return nothing
+end
+
+function exercise_point(x, f)
+    energy_density(f, point_args(f, x)...)
+    zk(energy_density(f, point_args(f, x)...), x[1])
+    return nothing
+end
+
+exercise_order(k, f, points) = each(derivatives_at, points, f, k)
+derivatives_at(x, f, k) = (xc_derivatives(f, k, point_args(f, x)...); nothing)
+exercise_array_order(k, f, arrays) = each(exercise_arrays_at, arrays, f, k)
+exercise_array_order4(f, arrays) = exercise_array_order(Val(4), f, arrays)
+exercise_arrays_at(x, f, k) = exercise_arrays(f, k, x)
+
+# The energy density of an XC and its derivatives at the point orders of `T`, at point `x`.
+function exercise_xc_point(x, xc, ::Type{T}) where {T}
+    energy_density(xc, x...)
+    each(xc_order, point_orders(T), xc, x)
+    return nothing
+end
+xc_order(k, xc, x) = (xc_derivatives(xc, k, x...); nothing)
+exercise_xc(xc, ::Type{T}, points) where {T} = each(exercise_xc_point, points, xc, T)
+
+function exercise_interface(::Type{I}) where {I}
+    TypeContracts._contract_specs(I)
+    TypeContracts._contract_desc(I)
+    each(trait_of, functionals(Float64), I)
+    return nothing
+end
+trait_of(f, ::Type{I}) where {I} = (interface_trait(I, typeof(f)); nothing)
+
+function exercise_hybrid(h)
+    energy_density(h, 0.3, 0.02)
+    energy_density(h, (0.3, 0.1), (0.02, 0.005, 0.01))
+    exx_fraction(h)
+    pt2_fractions(h)
+    return nothing
+end
+
+# The calls of `run_workload` in the number type `T`.
+function number_type_workload(::Type{T}) where {T}
+    strict_workload(T)
+    PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
+    XC(((1, pbe_x(T)), (1, pbe_c(T))))
+    exx_fraction(b3lyp(T))
+    pt2_fractions(b2plyp(T))
+    pt2_fractions(dsd_pbep86(T))
+    pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
+    pt2_fractions(mpw2plyp(T))
+    pt2_fractions(lda_x(T))
+    pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
+    # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
+    # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
+    nested = XC(((1, pbe(T)), (1, pbe_x(T))))
+    hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
+    exx_fraction(hybrid)
+    each(exercise_xc, (nested, hybrid), T, point_inputs(T))
+    return nothing
+end
+
 function run_workload()
-    for T in (Float32, Float64)
-        strict_workload(T)
-        PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
-        XC(((1, pbe_x(T)), (1, pbe_c(T))))
-        exx_fraction(b3lyp(T))
-        pt2_fractions(b2plyp(T))
-        pt2_fractions(dsd_pbep86(T))
-        pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))
-        pt2_fractions(mpw2plyp(T))
-        pt2_fractions(lda_x(T))
-        pt2_fractions(XC(((T(0.5), b2plyp(T)),); pt2 = (T(0.1), T(0.2))))
-        # An XC with an XC term, Float32 above its `_float32_max_order` included, and a nested
-        # hybrid: a mixed-family XC whose hybrid term carries an exact-exchange fraction.
-        nested = XC(((1, pbe(T)), (1, pbe_x(T))))
-        hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
-        exx_fraction(hybrid)
-        restricted, polarized = point_inputs(T)
-        for xc in (nested, hybrid), x in (restricted, polarized)
-            energy_density(xc, x...)
-            for k in point_orders(T)
-                xc_derivatives(xc, k, x...)
-            end
-        end
-    end
+    each(number_type_workload, (Float32, Float64))
     # The methods `@contract` adds to TypeContracts functions, for each interface.
-    for I in (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA)
-        TypeContracts._contract_specs(I)
-        TypeContracts._contract_desc(I)
-        for f in functionals(Float64)
-            interface_trait(I, typeof(f))
-        end
-    end
+    each(exercise_interface, (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA))
     # A parameter as a series variable: the energy density of PBE exchange in κ.
     f0 = pbe_x()
     κ = variable(Val(1), Val(1), Val(1), f0.κ)
@@ -151,22 +182,14 @@ function run_workload()
     energy_density(hb, (0.3, 0.1), (0.02, 0.005, 0.01))
     exx_fraction(hb)
     # B2PLYP with a series variable as its exact-exchange fraction ax and as its PT2 fraction c.
-    for h in (b2plyp(Float64; ax = w), b2plyp(Float64; c = w))
-        energy_density(h, 0.3, 0.02)
-        energy_density(h, (0.3, 0.1), (0.02, 0.005, 0.01))
-        exx_fraction(h)
-        pt2_fractions(h)
-    end
+    each(exercise_hybrid, (b2plyp(Float64; ax = w), b2plyp(Float64; c = w)))
     # DSD-PBEP86 with a series variable as each of its four fractions, and mPW2PLYP as its ax and c.
-    for h in (
+    each(
+        exercise_hybrid, (
             dsd_pbep86(Float64; ax = w), dsd_pbep86(Float64; cc = w), dsd_pbep86(Float64; co = w), dsd_pbep86(Float64; cs = w),
             mpw2plyp(Float64; ax = w), mpw2plyp(Float64; c = w),
         )
-        energy_density(h, 0.3, 0.02)
-        energy_density(h, (0.3, 0.1), (0.02, 0.005, 0.01))
-        exx_fraction(h)
-        pt2_fractions(h)
-    end
+    )
     return nothing
 end
 

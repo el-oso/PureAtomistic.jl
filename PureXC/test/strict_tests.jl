@@ -54,3 +54,16 @@ end
     @test !occursin(r"^FAIL (proof|scan) noalloc .*interface_trait"m, out)
     @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
 end
+
+# `test/strict/scan.jl` in a fresh process: after the package workload, every compiled specialization
+# of the package passes StrictMode's value-free `:typestable` scan. Its output lines are described at
+# the top of that file. Tagged :pending while the scan still reports findings.
+@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks, :pending] begin
+    using PureXC
+    script = joinpath(pkgdir(PureXC), "test", "strict", "scan.jl")
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
+    out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    m = match(r"^CHECKED (\d+) ROOTS (\d+)$"m, out)
+    @test !isnothing(m) && parse(Int, m[1]) > 0
+    @test !occursin(r"^FAIL "m, out)
+end
