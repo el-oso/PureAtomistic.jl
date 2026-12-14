@@ -4517,3 +4517,99 @@ fdiv = 22
 sqrt = 1
 stack_loads = 103
 stack_stores = 62
+
+[x86_64-512-znver5."m06l_x polarized 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 8
+stack_loads = 233
+stack_stores = 97
+
+[x86_64-512-znver5."m06l_x polarized 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 40
+sqrt = 8
+stack_loads = 234
+stack_stores = 97
+
+[x86_64-512-znver5."m06l_x polarized 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 4
+stack_loads = 287
+stack_stores = 104
+
+[x86_64-512-znver5."m06l_x polarized 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 60
+sqrt = 4
+stack_loads = 302
+stack_stores = 121
+
+[x86_64-512-znver5."m06l_x polarized 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 2
+stack_loads = 292
+stack_stores = 148
+
+[x86_64-512-znver5."m06l_x polarized 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 44
+sqrt = 2
+stack_loads = 309
+stack_stores = 152
+
+[x86_64-512-znver5."m06l_x restricted 0 Float32"]
+branches = 1
+calls = 0
+fdiv = 20
+sqrt = 4
+stack_loads = 96
+stack_stores = 39
+
+[x86_64-512-znver5."m06l_x restricted 0 Float64"]
+branches = 1
+calls = 0
+fdiv = 20
+sqrt = 4
+stack_loads = 95
+stack_stores = 39
+
+[x86_64-512-znver5."m06l_x restricted 1 Float32"]
+branches = 1
+calls = 0
+fdiv = 30
+sqrt = 2
+stack_loads = 116
+stack_stores = 51
+
+[x86_64-512-znver5."m06l_x restricted 1 Float64"]
+branches = 1
+calls = 0
+fdiv = 30
+sqrt = 2
+stack_loads = 113
+stack_stores = 51
+
+[x86_64-512-znver5."m06l_x restricted 2 Float32"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 1
+stack_loads = 141
+stack_stores = 57
+
+[x86_64-512-znver5."m06l_x restricted 2 Float64"]
+branches = 1
+calls = 0
+fdiv = 22
+sqrt = 1
+stack_loads = 131
+stack_stores = 56
