@@ -18,7 +18,7 @@
 "src/gga/pbe_c.jl" = ["array_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "pbe_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
-"src/lda/pw92.jl" = ["lda_tests.jl"]
+"src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "tpss_c_rules_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
@@ -2249,8 +2249,8 @@ expect = "tpss_c rules 1 to 4"
 [[mutation]]
 name = "tpss-c-rule8-phi"
 file = "src/mgga/tpss_c.jl"
-find = '(inv(cbrt(big(2))), inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)), cbrt(big(16)))'
-replace = '((cbrt(big(2))^2 + cbrt(big(2.220446049250313e-16))^2) / 2, inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)), cbrt(big(16)))'
+find = '(inv(cbrt(big(2))), inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)))'
+replace = '((cbrt(big(2))^2 + cbrt(big(2.220446049250313e-16))^2) / 2, inv(cbrt(3 * big(π)^2)^2), cbrt(big(4)))'
 expect = "tpss_c rule 8 at the second-order rows"
 
 [[mutation]]
@@ -2306,7 +2306,7 @@ expect = "tpss_c form 7"
 
 [[mutation]]
 name = "tpss-c-form7-rule7-f"
-file = "src/mgga/tpss_c.jl"
+file = "src/lda/pw92.jl"
 find = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)'
 replace = 'omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, zero(εζ))) * inv(c43 - 2)'
 expect = "tpss_c form 7"

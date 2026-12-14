@@ -9,7 +9,7 @@ it over arrays of points; [`XC`](@ref) sums weighted functionals.
 module PureXC
 
 using PureTaylor: PureTaylor, Taylor, coefficient, compose, derivatives, fast_atan, fast_cbrt, fast_cbrt_pair, fast_cbrt_twostep, fast_exp, fast_expm1, fast_invcbrt, fast_log, fast_log1p, fast_sqrt, power_series, substitute, value, variable
-using StrictMode: @strict_policy
+using StrictMode: @strict_function, @strict_policy
 using TypeContracts: @contract, Self
 
 """
@@ -89,6 +89,40 @@ export AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, dsd_pbep86, DSD_PBEP86_SET_A, mpw2plyp, tpss, scan, exx_fraction, pt2_fractions, zk
 export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, tpss_x, tpss_c, scan_x, scan_c
 public Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation, P86Correlation, MPW91Exchange, TPSSExchange, TPSSCorrelation, SCANExchange, SCANCorrelation
+
+# The instantiations the StrictMode policy checks of the uniform-gas kernels of `lda/pw92.jl` and of
+# form 7 of `mgga/tpss_c.jl`, declared after every file is included so that each declaration sees
+# the methods its kernel calls: Float64 and Float32, plain values and series of orders 1 to 4 over
+# the variables a meta-GGA seeds, the channel density n/2 of the restricted case (variable 1 of 3)
+# and the channels n_α, n_β of the polarized case (variables 1 and 2 of 7); the differences take the
+# type of the channels' sum. Built by a top-level loop, which defines no method of the package.
+const _PW92_SIGNATURES = let s = (same = [], opposite = [], major = [], G = [], tpss = [])
+    for T in (Float64, Float32)
+        channels = Any[(T, T)]
+        for K in 1:4
+            r = variable(Val(3), Val(K), Val(1), one(T))
+            push!(channels, (typeof(r), typeof(r)))
+            push!(channels, (typeof(variable(Val(7), Val(K), Val(1), one(T))), typeof(variable(Val(7), Val(K), Val(2), one(T)))))
+        end
+        for (A, B) in channels
+            S = typeof(zero(A) + zero(B))
+            push!(s.same, (PW92Correlation{T}, A))
+            push!(s.opposite, (PW92Correlation{T}, A, B, T))
+            push!(s.major, (PW92Correlation{T}, S, S, S, T))
+            push!(s.G, (S, S, S, S, S, NTuple{6, T}))
+            push!(s.tpss, (PBECorrelation{T}, S, S, S, S, S, T))
+        end
+    end
+    s
+end
+@strict_function signatures = _PW92_SIGNATURES.same _ueg_same
+@strict_function signatures = _PW92_SIGNATURES.opposite _ueg_opposite
+@strict_function signatures = _PW92_SIGNATURES.major _pw92_major_difference
+@strict_function signatures = _PW92_SIGNATURES.G _pw92_G_difference
+@strict_function signatures = _PW92_SIGNATURES.tpss _tpss_c_major_difference
+# The constant tables, at the two types that have their own.
+@strict_function signatures = [(Type{Float64},), (Type{Float32},)] _pw92_c43
+@strict_function signatures = [(Type{Float64},), (Type{Float32},)] _tpss_c_constants
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

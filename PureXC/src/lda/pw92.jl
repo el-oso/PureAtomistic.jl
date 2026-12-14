@@ -144,3 +144,82 @@ end
 
 @inline _eps_c(pw::PW92Correlation, rs) = _pw92_eps(pw, rs)
 @inline _eps_c(pw::PW92Correlation, rs, ζ, up, um, εζ) = _pw92_eps(pw, rs, ζ, up, um, εζ)
+
+# 2^(4/3) of f(ζ) (E3), in 256-bit BigFloat and rounded once to Float64 and Float32 at load.
+const _PW92_C43_EXACT = setprecision(() -> cbrt(big(16)), BigFloat, 256)
+const _PW92_C43_FLOAT64 = Float64(_PW92_C43_EXACT)
+const _PW92_C43_FLOAT32 = Float32(_PW92_C43_EXACT)
+@inline _pw92_c43(::Type{R}) where {R} = convert(R, _PW92_C43_EXACT)
+@inline _pw92_c43(::Type{Float64}) = _PW92_C43_FLOAT64
+@inline _pw92_c43(::Type{Float32}) = _PW92_C43_FLOAT32
+
+# D_PW = ε_c(r_s, ζ) − G₁(r_s,m) of (E4) at the larger channel `nm` and the smaller `no` (n = nm + no),
+# formed from the smaller channel's share u = 2n_o/n without the cancellation of the plain
+# difference, which subtracts two numbers of the size of ε_c that agree to a factor u^(2/3): with
+# l = log(n_m/n) = log1p(−u/2),
+#     D_PW = [G₁(r_s) − G₁(r_s,m)] + (G₀ − G₁)(r_s)·(1 − f ζ⁴) + α_c(r_s)·f·(1 − ζ⁴)/f″(0),
+#     1 − f = [−2^(4/3)·expm1(4l/3) − u^(4/3)]/(2^(4/3) − 2),   1 − ζ⁴ = u·(2 − u)·(1 + ζ²),
+# with u^(4/3) replaced by ε_ζ^(4/3) for u < ε_ζ (rule 3). Returns (D_PW, G₁(r_s,m), l, u).
+@inline function _pw92_major_difference(pw::PW92Correlation, nm, no, n, εζ)
+    R = typeof(value(n))
+    u = 2 * no / n
+    half, third = inv(convert(R, 2)), inv(convert(R, 3))
+    l = fast_log1p(u * -half)
+    rsm = _seitz_radius(nm)
+    rs = _seitz_radius(n)
+    dx = rsm * fast_expm1(l * third)
+    r, rm = fast_sqrt(rs), fast_sqrt(rsm)
+    ε0 = _pw92_G(rs, r, pw.params[1])
+    ε1 = _pw92_G(rs, r, pw.params[2])
+    αc = -_pw92_G(rs, r, pw.params[3])
+    εm = _pw92_G(rsm, rm, pw.params[2])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)
+    f = 1 - omf
+    ζ = 1 - u
+    omz4 = (u * (2 - u)) * (1 + ζ * ζ)
+    return dε1 + (ε0 - ε1) * (omf + f * omz4) + (αc * f) * omz4 * inv(pw.fz20), εm, l, u
+end
+
+# G(x) − G(y) of (E1) at r_s = x and y (`rx`, `ry` their square roots, `dxy` = x − y), as
+# −2A[α₁(x − y)L(x) + (1 + α₁y)(L(x) − L(y))], L = log1p(1/(2AQ)), with L(x) − L(y) a log1p of the
+# difference 1/(2AQ(x)) − 1/(2AQ(y)) and Q(x) − Q(y) = (r_x − r_y)·[β₁ + β₂(r_x + r_y) + …].
+@inline function _pw92_G_difference(x, rx, y, ry, dxy, (A, α₁, β₁, β₂, β₃, β₄))
+    Qx = rx * (β₁ + rx * (β₂ + rx * (β₃ + rx * β₄)))
+    Qy = ry * (β₁ + ry * (β₂ + ry * (β₃ + ry * β₄)))
+    s = rx + ry
+    dQ = (dxy / s) * (β₁ + β₂ * s + β₃ * (rx * rx + rx * ry + ry * ry) + β₄ * (s * (rx * rx + ry * ry)))
+    dL = fast_log1p((-dQ / ((2A * Qx) * Qy)) / (1 + inv(2A * Qy)))
+    return -2A * ((α₁ * dxy) * fast_log1p(inv(2A * Qx)) + (1 + α₁ * y) * dL)
+end
+
+# The same-spin uniform-gas energy per volume of one channel n_σ, the fully polarized gas
+# e_σσ = n_σ G(r_s(n_σ); set 1).
+@inline function _ueg_same(pw::PW92Correlation, n)
+    rs = _seitz_radius(n)
+    return n * _pw92_G(rs, fast_sqrt(rs), pw.params[2])
+end
+
+# The opposite-spin uniform-gas energy per volume e_αβ = n ε_c(r_s(n), ζ) − e_αα − e_ββ of the
+# channels `na` and `nb`, without the cancellation of that difference: with m the larger channel
+# by value and o the smaller,
+#     e_αβ = n·D_PW + n_o·[G₁(r_s(n_m)) − G₁(r_s(n_o))]
+# (D_PW of `_pw92_major_difference`), the same function for either order of the channels, and
+# zero, with every derivative, where the smaller channel is zero (a functional raises an empty
+# channel to its density threshold before it gets here).
+@inline function _ueg_opposite(pw::PW92Correlation, na, nb, εζ)
+    # Each channel plus the zero series of the sum, so that `ifelse` sees one type; exact.
+    z = zero(na + nb)
+    a, b = na + z, nb + z
+    R = typeof(value(z))
+    alarger = value(a) >= value(b)
+    nm, no = ifelse(alarger, a, b), ifelse(alarger, b, a)
+    n = nm + no
+    dpw, εm = _pw92_major_difference(pw, nm, no, n, convert(R, εζ))
+    # The smaller channel raised to a positive density where it is zero, where the result is zero.
+    empty = iszero(value(no))
+    rso = _seitz_radius(ifelse(empty, nm, no))
+    e = n * dpw + no * (εm - _pw92_G(rso, fast_sqrt(rso), pw.params[2]))
+    return ifelse(empty, zero(e), e)
+end
