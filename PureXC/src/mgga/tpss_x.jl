@@ -128,9 +128,14 @@ const _TPSS_X_FLOAT32 = map(Float32, _TPSS_X_EXACT)
     # differences of two terms larger than the result by about 2α. v is formed as τ_unif/(τ − τ^W −
     # τ_unif): as the inverse of α − 1, a series in n^(−5/3), its high derivatives in n would be
     # differences of larger terms (1e8 at order 9 for α = 1e4).
-    big_α = value(αm1) > 1
-    v = U * inv(ifelse(big_α, dU, U))
-    g = ifelse(big_α, inv(fast_sqrt(b + v * (b + v))), αm1 / fast_sqrt(1 + (b * α) * αm1))
+    # Only the branch taken is evaluated: v is not formed below α − 1 = 1, and the quotient form is not
+    # formed above it. Both branches have the series type of α.
+    g = if value(αm1) > 1
+        v = U * inv(dU)
+        inv(fast_sqrt(b + v * (b + v)))
+    else
+        αm1 / fast_sqrt(1 + (b * α) * αm1)
+    end
     qb = (9 * g) / 20 + (2 * p) / 3
     # Form 2: [½(3z/5)² + ½p²]^(1/2) = p·[½(1 + r²)]^(1/2), r = τ_unif/τ = (3/5)z/p. For r > 1 it
     # is (3z/5)·[½(1 + t²)]^(1/2) with t = 1/r = τ/τ_unif, so that r² is not formed where it may
