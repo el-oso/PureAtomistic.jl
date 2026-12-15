@@ -268,8 +268,13 @@
     # The IR file of the loop `kernel` of a cell: the two loops of `_raised_points_dense!` share one.
     ir_file(kernel, key) = (kernel in ("dense", "fused") ? kernel * " " : "raised ") * key
 
-    # Whether the arithmetic of `regions` fills a register of `bits` bits.
-    vectorized_at(regions, T::Type, bits::Int) = bits ÷ (8 * sizeof(T)) in arithmetic_lanes(regions, T)
+    # Whether the arithmetic of `regions` fills whole registers of `bits` bits. A loop whose memory
+    # type is narrower than its arithmetic type (Float32 data evaluated in Float64) can take its
+    # vector width from the memory type, filling two or more registers per operation.
+    function vectorized_at(regions, T::Type, bits::Int)
+        lanes = bits ÷ (8 * sizeof(T))
+        return any(l -> l >= lanes && iszero(l % lanes), arithmetic_lanes(regions, T))
+    end
 
     # Counts in one iteration of the vectorized point loop (all its vector bodies), or in the whole
     # function where nothing is vectorized: `fdiv` instructions, `llvm.sqrt` calls, calls of anything
