@@ -40,7 +40,7 @@ const SHARDS = [
     # that no job exceeds 30 minutes.
     (
         files = [
-            "codeshape_tests.jl", "contract_tests.jl", "scan_switch_tests.jl", "scan_x_rules_tests.jl", "tpss_x_rules_tests.jl",
+            "codeshape_tests.jl", "codeshape_part_1_tests.jl", "codeshape_part_2_tests.jl", "codeshape_alloc_1_tests.jl", "codeshape_alloc_2_tests.jl", "codeshape_alloc_3_tests.jl", "codeshape_alloc_4_tests.jl", "codeshape_alloc_5_tests.jl", "codeshape_alloc_6_tests.jl", "codeshape_alloc_7_tests.jl", "codeshape_alloc_8_tests.jl", "codeshape_alloc_9_tests.jl", "codeshape_alloc_10_tests.jl", "contract_tests.jl", "scan_switch_tests.jl", "scan_x_rules_tests.jl", "tpss_x_rules_tests.jl",
             "m062x_x_rules_tests.jl",
         ],
     ),
