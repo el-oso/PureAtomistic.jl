@@ -36,6 +36,8 @@
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
+"src/nlc/nlc.jl" = ["nlc_tests.jl"]
+"src/nlc/vv10.jl" = ["vv10_rules_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -4044,3 +4046,60 @@ file = "src/mgga/wb97m_v.jl"
 find = '''(ifelse(cuta, ea, z) + ifelse(cutb, eb, z))'''
 replace = '''z'''
 expect = "wb97m_v threshold rules"
+
+# The VV10 term: constants and pointwise ingredients (`specs/nlc/vv10.md`, (V3), (V4), (V5)).
+[[mutation]]
+name = "vv10-kappa-constant"
+file = "src/nlc/vv10.jl"
+find = '''kk = 3 * p / 2 * (9 * p)^(-BigFloat(1; precision = prec) / 6)'''
+replace = '''kk = 3 * p / 2 * (9 * p)^(-BigFloat(1; precision = prec) / 5)'''
+expect = "VV10 constants"
+
+[[mutation]]
+name = "vv10-beta-exponent"
+file = "src/nlc/vv10.jl"
+find = '''beta = (3 / bb^2)^(BigFloat(3; precision = prec) / 4) / 32'''
+replace = '''beta = (3 / bb^2)^(BigFloat(3; precision = prec) / 5) / 32'''
+expect = "VV10 constants"
+
+[[mutation]]
+name = "vv10-beta-factor"
+file = "src/nlc/vv10.jl"
+find = '''beta = (3 / bb^2)^(BigFloat(3; precision = prec) / 4) / 32'''
+replace = '''beta = (3 / bb^2)^(BigFloat(3; precision = prec) / 4) / 16'''
+expect = "VV10 constants"
+
+[[mutation]]
+name = "vv10-kappa-sixth-power"
+file = "src/nlc/vv10.jl"
+find = '''f.kb * sqrt(cbrt(n))'''
+replace = '''f.kb * cbrt(n)'''
+expect = "VV10 point rows at Float64"
+
+[[mutation]]
+name = "vv10-omega-fp3"
+file = "src/nlc/vv10.jl"
+find = '''Float64 = Float64(4 * big(pi) / 3)'''
+replace = '''Float64 = Float64(2 * big(pi) / 3)'''
+expect = "VV10 constants|VV10 point rows at Float64"
+
+[[mutation]]
+name = "vv10-omega-gap-square"
+file = "src/nlc/vv10.jl"
+find = '''sqrt(f.C * x * x + _vv10_fp3(T) * n)'''
+replace = '''sqrt(f.C * x + _vv10_fp3(T) * n)'''
+expect = "VV10 point rows at Float64"
+
+[[mutation]]
+name = "vv10-b-domain"
+file = "src/nlc/vv10.jl"
+find = '''(isfinite(bt) && bt > 0)'''
+replace = '''(isfinite(bt) && bt >= 0)'''
+expect = "VV10 term errors and types"
+
+[[mutation]]
+name = "vv10-c-domain"
+file = "src/nlc/vv10.jl"
+find = '''(isfinite(Ct) && Ct >= 0)'''
+replace = '''(isfinite(Ct) && Ct > 0)'''
+expect = "VV10 term errors and types"
