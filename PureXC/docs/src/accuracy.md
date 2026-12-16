@@ -286,8 +286,8 @@ terms are less than 1e9 times larger than the sum (see "Entries of a sum near it
 
 In `Float64`, PureXC is 4.18 to 30.0 times faster than Libxc 7.0.0 and 3.51 to 237 times faster
 than rustxc on the x86 computer, and 1.80 to 11.9 times faster than Libxc and 1.52 to 87.4 times
-faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 186 `Float64`
-cases of 31 functionals on each computer).
+faster than rustxc on Apple silicon (the lowest and highest median speed-up over the 198 `Float64`
+cases of 33 functionals on each computer).
 
 A speed-up is the reference program's time divided by PureXC's time on the same computer; above
 1 means PureXC is faster. In the plots, x86 is blue circles and Apple silicon orange diamonds.
@@ -385,13 +385,13 @@ core was above 2010 MHz, at most 2293 MHz, so the clock was not held exactly). T
 compiled code changed after that run, come from later runs without the clock held (those that record it
 read about 4760 MHz at the start; one ended at 1979 MHz). The cells of `m062x_x`, `m062x_c` and `m062x`
 were timed under `xcjob`, which caps the clock at 2000 MHz and checks it under load before and after the job
-(1972 to 1979 MHz in the logs of those runs); the record holds no clock for them (`null`). The cells of `pbe_vdw` and `b88_vdw` were timed the same way. Reference times are the saved times of
+(1972 to 1979 MHz in the logs of those runs); the record holds no clock for them (`null`). The cells of `pbe_vdw`, `b88_vdw`, `wb97x_d` and `wb97m_v` were timed the same way. Reference times are the saved times of
 `PureXC/bench/results/reference_times_amd_ryzen_ai_7_350_w_radeon_860m.json` where they apply;
 a run timed the references of the cells that file lacked, and all of them when its calibration
 differed from the file's. Each run kept 3 rounds and discarded none.
 
 The targets are at least 1.75 against Libxc and at least 1.05 against rustxc in every case; all
-372 cases (31 functionals, 2 spin cases, orders 0 to 2, `Float64` and `Float32`) meet them against
+396 cases (33 functionals, 2 spin cases, orders 0 to 2, `Float64` and `Float32`) meet them against
 both references on the median and on the minimum over the kept rounds. The rustxc goal of 2.0 is
 reported per case in the record. The lowest minima over the kept rounds are 3.54 (`Float64`) and
 4.73 (`Float32`) against Libxc, and 3.51 and 4.51 against rustxc. The tables give the median
@@ -433,6 +433,8 @@ Against Libxc:
 | `m062x` | 9.72 | 8.25 | 13.0 | 10.6 | 8.33 | 13.0 | 9.30 | 7.52 | 12.8 | 9.15 | 7.59 | 14.5 |
 | `pbe_vdw` | 18.5 | 12.1 | 16.0 | 43.2 | 12.0 | 15.8 | 12.0 | 8.26 | 11.2 | 28.6 | 8.41 | 11.4 |
 | `b88_vdw` | 14.7 | 9.66 | 12.2 | 39.1 | 9.35 | 11.9 | 10.4 | 8.01 | 9.96 | 24.9 | 7.76 | 10.1 |
+| `wb97x_d` | 9.41 | 8.32 | 13.9 | 9.36 | 8.27 | 13.9 | 7.67 | 7.33 | 13.7 | 7.71 | 7.17 | 13.7 |
+| `wb97m_v` | 8.93 | 7.56 | 12.0 | 8.81 | 7.63 | 11.8 | 6.85 | 6.62 | 12.1 | 7.00 | 6.54 | 12.3 |
 
 Against rustxc:
 
@@ -469,6 +471,8 @@ Against rustxc:
 | `m062x` | 18.9 | 9.57 | 90.8 | 20.6 | 9.77 | 90.1 | 24.7 | 11.5 | 207.9 | 24.2 | 11.7 | 235.5 |
 | `pbe_vdw` | 13.0 | 7.48 | 12.2 | 30.4 | 7.41 | 12.0 | 8.57 | 5.43 | 9.85 | 20.3 | 5.52 | 10.0 |
 | `b88_vdw` | 9.89 | 5.85 | 8.74 | 26.3 | 5.66 | 8.56 | 6.82 | 4.88 | 8.36 | 16.4 | 4.74 | 8.41 |
+| `wb97x_d` | 55.3 | 31.7 | 183.4 | 55.1 | 31.4 | 182.5 | 20.4 | 11.6 | 135.3 | 20.8 | 11.5 | 135.0 |
+| `wb97m_v` | 41.7 | 21.2 | 205.2 | 40.8 | 21.6 | 200.2 | 21.0 | 11.3 | 213.6 | 21.4 | 11.3 | 214.7 |
 
 ### Apple silicon (Apple M6, macOS)
 
@@ -476,14 +480,14 @@ Source: `PureXC/bench/results/libxc_speed_mac.json`. Julia 1.13.5, Libxc 7.0.0 b
 `-O3 -mcpu=native` (label `7.0.0_O3_mcpu=native`), rustxc (commit 03d7ff0) through Libxc's public
 C functions. The record merges runs, each cell carrying its own `purexc_commit` and `clock` as on
 x86; no run on this computer records a processor clock. Most cells come from the run at commit
-a58f2db (tag `archive/pbeH-gate-a58f2db4`, the tree of 1d854d0); the cells of `m06l_c`, `m06l`, `m062x_x`, `m062x_c`, `m062x`, `pbe_vdw` and `b88_vdw`,
+a58f2db (tag `archive/pbeH-gate-a58f2db4`, the tree of 1d854d0); the cells of `m06l_c`, `m06l`, `m062x_x`, `m062x_c`, `m062x`, `pbe_vdw`, `b88_vdw`, `wb97x_d` and `wb97m_v`,
 and the cells of `tpss` and `tpss_c` whose compiled code changed after that run, come from later
 runs. The saved reference times of `PureXC/bench/results/reference_times_apple_m6.json` were
 used, and a run timed the references of the cells that file lacked. Each run kept 3 rounds and
 discarded none, with `PUREXC_SPEED_CAL_TOLERANCE=1.0,1.0` (the Apple
 silicon computer's calibration spread is not a reason to discard a round).
 
-All 372 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
+All 396 cases meet the targets of at least 1.75 against Libxc and 1.05 against rustxc on the
 minimum over the rounds. The lowest minima are 1.80 (`Float64`, `lda_c_vwn_rpa`, spin-polarized,
 order 0) and 2.06 (`Float32`, `tpss_x`, spin-restricted, order 1) against Libxc, and 1.52
 (`Float64`, `lyp_c`, spin-restricted, order 0) and 1.51 (`Float32`, `lyp_c`, spin-restricted,
@@ -524,6 +528,8 @@ Against Libxc:
 | `m062x` | 3.32 | 3.46 | 5.54 | 3.42 | 3.42 | 5.57 | 2.99 | 2.72 | 4.87 | 2.87 | 2.94 | 4.80 |
 | `pbe_vdw` | 8.35 | 6.00 | 5.97 | 18.2 | 5.77 | 5.82 | 4.42 | 3.15 | 3.84 | 10.2 | 3.29 | 3.85 |
 | `b88_vdw` | 8.03 | 4.72 | 4.92 | 19.1 | 4.66 | 4.41 | 4.53 | 3.11 | 3.53 | 10.8 | 3.21 | 3.83 |
+| `wb97x_d` | 3.46 | 3.53 | 6.12 | 3.45 | 3.51 | 6.07 | 2.17 | 2.55 | 4.56 | 2.21 | 2.56 | 4.38 |
+| `wb97m_v` | 3.30 | 3.13 | 5.26 | 3.21 | 3.00 | 5.18 | 2.04 | 2.26 | 4.09 | 2.10 | 2.34 | 4.05 |
 
 Against rustxc:
 
@@ -560,3 +566,5 @@ Against rustxc:
 | `m062x` | 7.47 | 3.91 | 34.0 | 7.69 | 3.86 | 34.3 | 10.7 | 4.80 | 86.0 | 10.3 | 5.19 | 84.5 |
 | `pbe_vdw` | 4.41 | 3.06 | 4.73 | 9.54 | 2.93 | 4.62 | 3.36 | 2.46 | 4.10 | 7.72 | 2.57 | 4.14 |
 | `b88_vdw` | 4.63 | 2.56 | 3.83 | 11.0 | 2.54 | 3.44 | 3.25 | 2.24 | 3.55 | 7.71 | 2.29 | 3.86 |
+| `wb97x_d` | 16.5 | 10.5 | 63.9 | 16.4 | 10.4 | 63.0 | 5.99 | 3.76 | 42.6 | 6.18 | 3.77 | 41.1 |
+| `wb97m_v` | 10.9 | 6.53 | 64.0 | 10.6 | 6.28 | 63.1 | 5.82 | 3.41 | 62.6 | 6.03 | 3.52 | 61.8 |
