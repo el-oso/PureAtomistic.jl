@@ -36,6 +36,11 @@
 # - src/mgga/m06_x.jl: methods whose body is a constant (`kind`, `_float32_max_order`,
 #   `_round_robin_stores`, `_round_robin_in_xc`) and the polarized `_derivatives_default`, which
 #   is called but folded into its callers, so its line records no count.
+# - src/gga/wb97x_d.jl, src/mgga/wb97m_v.jl: methods whose body is a constant (`kind`, `_float32_max_order`,
+#   `_wb97_constants` of Float32), the `ExactExchange` outer constructor, and the lines of the
+#   `setprecision(BigFloat, …) do` block of the constants, which run while PureXC precompiles.
+# - src/lda/erf_attenuation.jl: the line of the `_ATTENUATION_EXACT` block, which runs while PureXC
+#   precompiles.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.96
 "src/codegen.jl" = 1.00
@@ -48,6 +53,8 @@
 "src/gga/p86_c.jl" = 0.98
 "src/gga/pbe_c.jl" = 0.99
 "src/gga/pbe_x.jl" = 0.97
+"src/gga/wb97x_d.jl" = 0.92
+"src/lda/erf_attenuation.jl" = 0.98
 "src/lda/lda_x.jl" = 0.92
 "src/lda/pw92.jl" = 1.00
 "src/lda/pz81.jl" = 1.00
@@ -62,5 +69,6 @@
 "src/mgga/scan_x.jl" = 0.94
 "src/mgga/tpss_c.jl" = 0.97
 "src/mgga/tpss_x.jl" = 0.96
+"src/mgga/wb97m_v.jl" = 0.97
 "src/thresholds.jl" = 1.00
 "src/validate.jl" = 0.99

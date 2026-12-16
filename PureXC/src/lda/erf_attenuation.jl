@@ -17,11 +17,8 @@ const _ATTENUATION_FLOAT32 = map(Float32, _ATTENUATION_EXACT)
 # The branch point: the closed form (E2) is used for x > 5/3 (a_σ < 0.3), the series (E3) below.
 _attenuation_switch(::Type{R}) where {R} = convert(R, 5) / 3
 
-# The number of terms of the continued fraction of erfc, the smallest at which its truncation error
-# at x = 5/3 is below the rounding of the type (measured: 4.5e-15 relative at 80 terms in Float64,
-# 1.2e-9 at 30 in Float32), and about 2.5 per bit of any other type.
-@inline _erfc_terms(::Type{Float64}) = 80
-@inline _erfc_terms(::Type{Float32}) = 30
+# The number of terms of the continued fraction of erfc for a type that does not evaluate the
+# polynomial form: about 2.5 per bit, at which the truncation error at x = 5/3 is below the rounding.
 @inline _erfc_terms(::Type{R}) where {R} = ceil(Int, 5 * precision(R) / 2) + 20
 
 # exp(−x²) of a number x, exactly zero where x² exceeds the bound of `fast_exp`.
