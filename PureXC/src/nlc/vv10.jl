@@ -130,3 +130,15 @@ end
     d = derivatives(p, (one(T), one(T)))
     return (; phi = d[1], dphi = (d[2], d[3]))
 end
+
+@inline _nlc_half_sum(::VV10Correlation) = true
+
+# ∂Φ/∂κ and ∂Φ/∂ω₀ of both points of a pair: a first-order series in g and g′ through the kernel
+# 1/(g g′ (g + g′)); g = ω₀R² + κ is linear in the parameters of its point, so ∂/∂κ is the partial in
+# g and ∂/∂ω₀ is R² times it.
+@inline function _nlc_pair_both(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
+    g = variable(Val(2), Val(1), Val(1), pi[2] * R2 + pi[1])
+    gp = variable(Val(2), Val(1), Val(2), pj[2] * R2 + pj[1])
+    d = derivatives(inv(g * gp * (g + gp)), (one(T), one(T)))
+    return (; phi = d[1], dphi_i = (d[2], R2 * d[2]), dphi_j = (d[3], R2 * d[3]))
+end

@@ -180,3 +180,28 @@ end
         @test iszero(StrictModeTest.StrictMode.nfailures(fs))
     end
 end
+
+@testitem "VV10 whole-grid half sum agrees with the row sums" setup = [VV10Reference, VV10Potential, VV10Grid] begin
+    using .VV10Potential, .VV10Grid
+    grid, _ = reference()
+    N = length(grid.w)
+    term = vv10(b = 5.9, C = 0.0093, density_threshold = 1.0e-15)
+    @test PureXC._nlc_half_sum(term)
+    E, out = run1(term, grid)
+    ws = nlc_workspace(term, N)
+    nlc_prepare!(ws, term, Val(1), grid.r, grid.w, grid.n, grid.g)
+    rows = (; e = zeros(N), vrho = zeros(N), vsigma = zeros(N))
+    nlc_accumulate!(rows, ws, term, Val(1), 1:N)
+    # The two sums visit the pairs in different orders: agreement to the reassociation bound.
+    @test all(i -> abs(out.e[i] - rows.e[i]) <= potential_bound(N, (grid.n[i] * term.beta, abs(rows.e[i]))), 1:N)
+    @test all(i -> abs(out.vrho[i] - rows.vrho[i]) <= potential_bound(N, (term.beta, abs(rows.vrho[i]))), 1:N)
+    @test all(i -> abs(out.vsigma[i] - rows.vsigma[i]) <= potential_bound(N, (abs(rows.vsigma[i]),)), 1:N)
+    # The pair hook's partials with respect to both points match the one-sided hook.
+    pi, pj = (0.9, 0.4), (1.3, 0.2)
+    v = PureXC._nlc_pair_both(term, Val(1), 2.5, pi, pj)
+    a = PureXC._nlc_pair(term, Val(1), 2.5, pi, pj)
+    b = PureXC._nlc_pair(term, Val(1), 2.5, pj, pi)
+    @test abs(v.phi - a.phi) <= 4 * eps() * abs(a.phi)
+    @test all(m -> abs(v.dphi_i[m] - a.dphi[m]) <= 8 * eps() * abs(a.dphi[m]), 1:2)
+    @test all(m -> abs(v.dphi_j[m] - b.dphi[m]) <= 8 * eps() * abs(b.dphi[m]), 1:2)
+end
