@@ -28,6 +28,8 @@
     defaults(::PureXC.SCANCorrelation) = (scan_c,)
     defaults(::PureXC.M06Exchange) = (m06l_x, m062x_x)
     defaults(::PureXC.M06Correlation) = (m06l_c, m062x_c)
+    defaults(::PureXC.WB97XD) = (wb97x_d,)
+    defaults(::PureXC.WB97MV) = (wb97m_v,)
 
     # Every parameter of a functional, its thresholds excepted.
     parameters(::PureXC.LDAExchange) = ()
@@ -47,6 +49,8 @@
     parameters(::PureXC.SCANCorrelation) = ()
     parameters(f::PureXC.M06Exchange) = (f.a, f.d, f.αx, f.κ, f.μ, f.exx)
     parameters(f::PureXC.M06Correlation) = PureXC._m06_c_parameters(f)
+    parameters(f::PureXC.WB97XD) = (f.cx, f.css, f.cos, f.ω, parameters(f.pw)...)
+    parameters(f::PureXC.WB97MV) = (f.cx, f.css, f.cos, f.ω, f.nlc_b, f.nlc_C, parameters(f.pw)...)
 
     # The BigFloat functional `g` with the thresholds of `f`, converted exactly.
     with_thresholds(::PureXC.LDAExchange, f) = PureXC.LDAExchange{BigFloat}(big_thresholds(f.thresholds))
@@ -75,6 +79,11 @@
         PureXC.M06Exchange{BigFloat}(g.a, g.d, g.αx, g.κ, g.μ, g.exx, big_thresholds(f.thresholds), big(f.tau_threshold))
     with_thresholds(g::PureXC.M06Correlation, f) =
         PureXC.M06Correlation{BigFloat}(PureXC._m06_c_parameters(g)..., big_thresholds(f.thresholds), big(f.tau_threshold))
+    with_thresholds(g::PureXC.WB97XD, f) =
+        PureXC.WB97XD{BigFloat}(g.cx, g.css, g.cos, g.ω, with_thresholds(g.pw, f.pw), big_thresholds(f.thresholds))
+    with_thresholds(g::PureXC.WB97MV, f) = PureXC.WB97MV{BigFloat}(
+        g.cx, g.css, g.cos, g.ω, g.nlc_b, g.nlc_C, with_thresholds(g.pw, f.pw), big_thresholds(f.thresholds), big(f.tau_threshold),
+    )
 
     """
         exact_spec(f)
@@ -1034,7 +1043,7 @@ end
     @test !entries_ok(g32, Val(4), x32; got = with_last(Inf32))
     @test !entries_ok(f, Val(3), n; got = merge(got, (e = NaN,)))
     # exact_spec is the default constructor in BigFloat, whatever the type of the functional.
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x), T in (Float64, Float32)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, wb97x_d), T in (Float64, Float32)
         g, ref = exact_spec(build(T)), build(BigFloat)
         @test PerEntry.parameters(g) == PerEntry.parameters(ref)
         @test typeof(g) == typeof(ref)
@@ -1190,7 +1199,7 @@ end
     using .PerEntry: exact_spec, parameters
     W = PureXC._functional_in
     fields(t) = ntuple(i -> getfield(t, i), fieldcount(typeof(t)))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, wb97x_d)
         f32 = build(Float32)
         w = W(f32, Float32, Float64)
         @test typeof(w) == typeof(build(Float64))
@@ -1283,7 +1292,7 @@ end
     using .PerEntry: flat
     straddle(t) = (p = prevfloat(t); (p, (t - p) * 3 / 4))
     zeros_at(f, K, x...) = all(iszero, Iterators.flatten(map(flat, values(xc_derivatives(f, Val(K), x...)))))
-    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x), T in (Float32, Float64)
+    for build in (lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, wb97x_d), T in (Float32, Float64)
         f = build(T)
         t = f.thresholds.density
         pairs = [straddle(t), reverse(straddle(t))]
