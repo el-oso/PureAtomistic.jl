@@ -191,6 +191,24 @@ reported by [`exx_fraction`](@ref) from the exchange term; no output includes it
 """
 m062x(::Type{T} = Float64) where {T} = XC(((1, m062x_x(T)), (1, m062x_c(T))))
 
+"""
+    pbe_vdw(T = Float64)
+
+The local part of PBE-vdW (Klimeš, Bowler, Michaelides, J. Phys.: Condens. Matter 22, 022201 (2010),
+Eq. (1)), in the number type `T`: PBE exchange plus the PW92 LDA correlation, Libxc's `gga_x_pbe` +
+`lda_c_pw`. The nonlocal correlation of vdW-DF (Dion et al. 2004) is not included.
+"""
+pbe_vdw(::Type{T} = Float64) where {T} = XC(((1, pbe_x(T)), (1, lda_c_pw(T))))
+
+"""
+    b88_vdw(T = Float64)
+
+The local part of B88-vdW (same source as [`pbe_vdw`](@ref)), in the number type `T`: B88 exchange plus
+the PW92 LDA correlation, Libxc's `gga_x_b88` + `lda_c_pw`. The nonlocal correlation of vdW-DF is
+not included.
+"""
+b88_vdw(::Type{T} = Float64) where {T} = XC(((1, b88_x(T)), (1, lda_c_pw(T))))
+
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = _EMPTY_ANY
 @inline _any_gga(terms::Tuple) = (family(terms[1][2]) === :gga) | _any_gga(Base.tail(terms))
