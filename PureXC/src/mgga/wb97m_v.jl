@@ -123,10 +123,13 @@ end
     u2 = u * u
     return c[1] + c[2] * w + c[3] * w2 + c[4] * ((w2 * w2) * (u2 * u)) + c[5] * (u2 * u2)
 end
-@inline function _wb97m_gos(c, w, u)
+# Δ·g_c,os of (E7): Δ·(c₁ + c₂w + c₃w² + c₄w⁶) + (Δ·u)·(c₅w² + c₆w⁶). The product with u is taken
+# after Δ·u so that every factor of a product has few variables: a product of series with more than
+# `PureTaylor._INLINE_MAX` coefficients is not inlined and keeps the point loop from vectorizing.
+@inline function _wb97m_delta_gos(c, Δ, w, u)
     w2 = w * w
     w6 = (w2 * w2) * w2
-    return c[1] + c[2] * w + c[3] * w2 + c[4] * w6 + u * (c[5] * w2 + c[6] * w6)
+    return Δ * (c[1] + c[2] * w + c[3] * w2 + c[4] * w6) + (Δ * u) * (c[5] * w2 + c[6] * w6)
 end
 
 # The exchange and same-spin terms of one channel at its density n, σ_σσ and τ_σ after the floors and
@@ -153,10 +156,11 @@ end
     ta, s2a, pa = _wb97m_v_channel(f, na, saa, τa, cuta)
     tb, s2b, pb = _wb97m_v_channel(f, nb, sbb, τb, cutb)
     _, _, γab = _wb97_gammas(R)
-    ea, eb = _ueg_same(f.pw, na), _ueg_same(f.pw, nb)
+    ga, gb = _ueg_g1(f.pw, na), _ueg_g1(f.pw, nb)
+    ea, eb = na * ga, nb * gb
     z = zero(ea + eb)
-    Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta)) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))
-    return ta + tb + Δ * _wb97m_gos(f.cos, _wb97m_wab(pa, pb), _wb97_u(γab, (s2a + s2b) / 2))
+    Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta), ga, gb) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))
+    return ta + tb + _wb97m_delta_gos(f.cos, Δ, _wb97m_wab(pa, pb), _wb97_u(γab, (s2a + s2b) / 2))
 end
 
 # Restricted (R1–R4): σ and τ floored and σ capped at 8nτ on the totals, then n_σ = n/2, σ_σσ = σ/4,
@@ -166,7 +170,10 @@ end
     n = _raise(ρ, f.thresholds.density)
     g, t = _mgga_floors(f, n, σ, τ)
     cut = value(ρ) / 2 <= f.thresholds.density
-    return _wb97m_v_energy(f, n / 2, n / 2, g / 4, g / 4, t / 2, t / 2, cut, cut)
+    tc, s2, p = _wb97m_v_channel(f, n / 2, g / 4, t / 2, cut)
+    eσ, eαβ = _ueg_restricted(f.pw, n)
+    Δ = eαβ + ifelse(cut, eσ + eσ, zero(eσ))
+    return (tc + tc) + _wb97m_delta_gos(f.cos, Δ, _wb97m_wab(p, p), _wb97_u(_wb97_gammas(typeof(value(n)))[3], s2))
 end
 
 # Polarized (P1–P5): each channel raised to n_thr, its σ and τ floored and σ capped at 8nτ with the
@@ -184,3 +191,13 @@ end
 # R1 and P1: the total density below n_thr (strict); polarized, the exact sum (`_sum_below`).
 @inline _cutoff(f::WB97MV, ρ::Real, σ::Real, τ::Real) = ρ < f.thresholds.density
 @inline _cutoff(f::WB97MV, ρ::Tuple, σ::Tuple, τ::Tuple) = _mgga_total_cut(f, ρ)
+
+# The output fields of `_derive` from the energy density `e`: `derivatives`, with the unrolled
+# extraction inlined. The polarized series over six variables has 28 coefficients, more than
+# PureTaylor inlines by itself, and a call to the extraction keeps the point loop from vectorizing.
+@inline function _derived(f::WB97MV, ::Val{K}, gρ::Val, gσ::Val, gτ::Val, x::NTuple{N, Real}, s::NTuple{N, Real}, e) where {K, N}
+    T = typeof(value(e))
+    d = @inline PureTaylor._derivatives_unrolled(e, ntuple(i -> convert(T, inv(s[i])), Val(N)))
+    cut = _cutoff(f, _group(gρ, gσ, gτ, x)...)
+    return _outputs(Val(K), gρ, gσ, gτ, ntuple(i -> ifelse(cut, zero(d[i]), d[i]), Val(length(d))))
+end

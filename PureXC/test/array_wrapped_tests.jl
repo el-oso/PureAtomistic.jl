@@ -8,17 +8,19 @@
     Base.JLOptions().check_bounds == 0 || error("the child process does not run with --check-bounds=auto")
     Base.JLOptions().code_coverage == 0 || error("the child process runs with code coverage")
     ρ, σ = rand(64) .+ 0.1, rand(64)
-    ρp, σp = rand(2, 64) .+ 0.1, rand(3, 64)
+    ρp, σp, τp = rand(2, 64) .+ 0.1, rand(3, 64), rand(2, 64) .+ 0.1
     # The point loops of xc_evaluate!: the dense loop of `Array`s, restricted and polarized, and the
     # loop with checked loads that other arrays (here a view) take, for pbe_x at order 1; the dense
     # restricted loop at order 2 of lda_c_pw, pbe_x and pbe_c; and the dense polarized loop at order 2
-    # of pbe_x, b88_x and mpw91_x.
+    # of pbe_x, b88_x, wb97x_d, wb97m_v and mpw91_x.
     for (loop, f, k, x) in (
             (PureXC._evaluate_points!, pbe_x(), Val(1), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(1), (ρp, σp)),
             (PureXC._evaluate_points_checked!, pbe_x(), Val(1), (view(ρ, :), σ)),
             (PureXC._evaluate_points!, lda_c_pw(), Val(2), (ρ,)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρ, σ)),
             (PureXC._evaluate_points!, pbe_c(), Val(2), (ρ, σ)), (PureXC._evaluate_points!, pbe_x(), Val(2), (ρp, σp)),
-            (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)), (PureXC._evaluate_points!, mpw91_x(), Val(2), (ρp, σp)),
+            (PureXC._evaluate_points!, b88_x(), Val(2), (ρp, σp)),
+            (PureXC._evaluate_points!, wb97x_d(), Val(2), (ρp, σp)), (PureXC._evaluate_points!, wb97m_v(), Val(2), (ρp, σp, τp)),
+            (PureXC._evaluate_points!, mpw91_x(), Val(2), (ρp, σp)),
         )
         out = xc_outputs(f, k, x...)
         code_llvm(stdout, loop, typeof.((out, f, k, x...)); optimize = true, debuginfo = :none)
@@ -26,7 +28,7 @@
     end
     """
     out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
-    irs = split(out, "END OF LOOP")[1:9]
+    irs = split(out, "END OF LOOP")[1:11]
     # `vector.body` is the block the loop vectorizer emits; a vector of doubles (`<2 x double>` on
     # 128-bit SIMD, `<4 x double>` on AVX2) alone also appears when only the SLP vectorizer has
     # combined scalar operations. At order 2 the Taylor operations of

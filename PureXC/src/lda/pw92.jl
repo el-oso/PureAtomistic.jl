@@ -182,6 +182,28 @@ const _PW92_C43_FLOAT32 = Float32(_PW92_C43_EXACT)
     return dε1 + (ε0 - ε1) * (omf + f * omz4) + (αc * f) * omz4 * inv(pw.fz20), εm, l, u
 end
 
+# The same with G₁(r_s,m) given as `εm`.
+@inline function _pw92_major_difference_given(pw::PW92Correlation, nm, no, n, εζ, εm)
+    R = typeof(value(n))
+    u = 2 * no / n
+    half, third = inv(convert(R, 2)), inv(convert(R, 3))
+    l = fast_log1p(u * -half)
+    rsm = _seitz_radius(nm)
+    rs = _seitz_radius(n)
+    dx = rsm * fast_expm1(l * third)
+    r, rm = fast_sqrt(rs), fast_sqrt(rsm)
+    ε0 = _pw92_G(rs, r, pw.params[1])
+    ε1 = _pw92_G(rs, r, pw.params[2])
+    αc = -_pw92_G(rs, r, pw.params[3])
+    dε1 = _pw92_G_difference(rs, r, rsm, rm, dx, pw.params[2])
+    c43 = _pw92_c43(R)
+    omf = (-c43 * fast_expm1(l * (4 * third)) - _zeta_pow43(u, εζ)) * inv(c43 - 2)
+    f = 1 - omf
+    ζ = 1 - u
+    omz4 = (u * (2 - u)) * (1 + ζ * ζ)
+    return dε1 + (ε0 - ε1) * (omf + f * omz4) + (αc * f) * omz4 * inv(pw.fz20), εm, l, u
+end
+
 # G(x) − G(y) of (E1) at r_s = x and y (`rx`, `ry` their square roots, `dxy` = x − y), as
 # −2A[α₁(x − y)L(x) + (1 + α₁y)(L(x) − L(y))], L = log1p(1/(2AQ)), with L(x) − L(y) a log1p of the
 # difference 1/(2AQ(x)) − 1/(2AQ(y)) and Q(x) − Q(y) = (r_x − r_y)·[β₁ + β₂(r_x + r_y) + …].
@@ -222,4 +244,37 @@ end
     rso = _seitz_radius(ifelse(empty, nm, no))
     e = n * dpw + no * (εm - _pw92_G(rso, fast_sqrt(rso), pw.params[2]))
     return ifelse(empty, zero(e), e)
+end
+
+# G₁(r_s(n)), the fully polarized gas energy per electron at the density n.
+@inline function _ueg_g1(pw::PW92Correlation, n)
+    rs = _seitz_radius(n)
+    return _pw92_G(rs, fast_sqrt(rs), pw.params[2])
+end
+
+# `_ueg_opposite` for channels whose G₁(r_s(n_σ)) the caller has already formed (`ga`, `gb`, as in
+# `_ueg_same`), both channels positive.
+@inline function _ueg_opposite(pw::PW92Correlation, na, nb, εζ, ga, gb)
+    z = zero(na + nb)
+    a, b = na + z, nb + z
+    R = typeof(value(z))
+    alarger = value(a) >= value(b)
+    nm, no = ifelse(alarger, a, b), ifelse(alarger, b, a)
+    gm, go = ifelse(alarger, ga + z, gb + z), ifelse(alarger, gb + z, ga + z)
+    n = nm + no
+    dpw, εm = _pw92_major_difference_given(pw, nm, no, n, convert(R, εζ), gm)
+    return n * dpw + no * (εm - go)
+end
+
+# The uniform-gas energies of a restricted density n = 2n_σ, per volume: the same-spin energy
+# e_σσ = n_σ G₁(r_s(n_σ)) of each channel and the opposite-spin energy
+# e_αβ = n [G₀(r_s(n)) − G₁(r_s(n_σ))], which equals `_ueg_opposite` at n_α = n_β: G₀ and G₁ differ at
+# every density, so the difference does not cancel.
+@inline function _ueg_restricted(pw::PW92Correlation, n)
+    h = n / 2
+    rsh = _seitz_radius(h)
+    g1 = _pw92_G(rsh, fast_sqrt(rsh), pw.params[2])
+    rs = _seitz_radius(n)
+    g0 = _pw92_G(rs, fast_sqrt(rs), pw.params[1])
+    return h * g1, n * (g0 - g1)
 end
