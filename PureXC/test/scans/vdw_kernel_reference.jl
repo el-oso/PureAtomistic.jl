@@ -273,10 +273,44 @@ module VdWKernelReference
         return 2 * total / T(π)^3
     end
 
+    # The committed reference points: 24 log-spaced values of d from 1e-3 to 40, every pair d <= d′.
+    function reference_points()
+        vals = exp.(range(log(1.0e-3), log(40.0); length = 24))
+        return [(vals[i], vals[j]) for i in 1:24 for j in i:24]
+    end
+
+    # One output line per point: d, d′, then φ by Gauss-Legendre (two configurations) and tanh-sinh,
+    # 192-bit BigFloat, each to 40 digits.
+    function rows(io::IO)
+        pts = reference_points()
+        lk = ReentrantLock()
+        cg1 = Config(:gl, 24, 0.0, 3.0, 36, 1.5, 1.0e9)
+        cg2 = Config(:gl, 32, 0.0, 2.0, 36, 1.3, 1.0e10)
+        ct = Config(:ts, 0, 0.05, 3.0, 36, 1.5, 1.0e9)
+        Threads.@threads :dynamic for p in eachindex(pts)
+            setprecision(BigFloat, 192) do
+                d = BigFloat(pts[p][1])
+                dp = BigFloat(pts[p][2])
+                v1 = kernel_phi(d, dp, cg1)
+                v2 = kernel_phi(d, dp, cg2)
+                v3 = kernel_phi(d, dp, ct)
+                lock(lk) do
+                    println(io, p, ' ', Float64(d), ' ', Float64(dp), ' ', string(v1), ' ', string(v2), ' ', string(v3))
+                    flush(io)
+                end
+            end
+        end
+        return nothing
+    end
+
     # Float64 and 192-bit BigFloat configurations: tolerance in decimal digits 12 and 36.
     default_config(::Type{Float64}) = Config(:gl, 16, 0.0, 3.0, 14, 1.5, 1.0e4)
     default_config(::Type{BigFloat}) = Config(:gl, 32, 0.0, 3.0, 36, 1.5, 1.0e9)
 
     @strict_policy (:typestable, :noboxing)
 
+end
+
+if abspath(PROGRAM_FILE) == (@__FILE__) && get(ARGS, 1, "") == "rows"
+    VdWKernelReference.rows(stdout)
 end
