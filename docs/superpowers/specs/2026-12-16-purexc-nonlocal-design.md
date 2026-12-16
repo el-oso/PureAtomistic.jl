@@ -24,7 +24,7 @@ not restate their equations; "(V7)" etc. refer to the VV10 spec. What changes si
 | Item | 5 Dec | Now |
 |---|---|---|
 | Execution | each task times and pushes | fast local checks per task; one batched heavy run (section 9) |
-| Speed targets | 2.0 vs a C loop, 1.05 vs a Rust loop | open (D1), options listed in section 6 |
+| Speed targets | 2.0 vs a C loop, 1.05 vs a Rust loop | hardware-limit share (both kernels) plus faster than ERKALE (VV10), section 6 |
 | `wb97m_v` shape (old D9) | open | settled on main: `WB97MV` has fields `nlc_b`, `nlc_C` |
 | vdW-DF | out of scope (B13) | in scope, same grid API |
 | Q-V1 (design Non-goal) | open | settled by the user's scope above: PureXC evaluates the double sum |
@@ -115,7 +115,7 @@ This separation is the proposal for Task 0 of the plan and the line along which 
   Orders 2-4 as PureXC's gates define them for semilocal cells do not apply to the nonlocal term;
   this is a deliberate difference, recorded in the docs.
 - Nuclear gradients ([VV10] Eqs. (22)-(26), spec (V9); the vdW-DF analogue is [T07]-style, **not
-  read**) need the atom of each point and the caller's weight derivatives. Not built (D3).
+  read**) need the atom of each point and the caller's weight derivatives. Not built now; the pair pass is shaped for them (section 6a).
 
 ### Composition with `xc_evaluate!`
 
@@ -288,13 +288,13 @@ Independent references, in the order the plan uses them:
    - Q-Chem (commercial) and ORCA (closed binary) implement VV10 and, for Q-Chem, vdW-DF; not
      buildable here; PySCF and Psi4 are Python-driven and excluded. ERKALE (open-source C++) is cited
      by Mardirossian and Head-Gordon as an NLC implementation, per a search snippet; its buildability
-     without Python and Libxc and its VV10 details are **not verified** (D6).
+     without Python and Libxc and its VV10 details are **not verified** (Task E settles it; ERKALE is the VV10 timing reference of D1).
    - Quantum ESPRESSO's published kernel table generator and libvdwxc are plane-wave/real-space
      codes under GPL licenses; their sources are not opened by this design. QE-generated tables are a
      possible black-box cross-check of phi only if a binary exists locally (not checked).
 
 Result: the gate for each nonlocal cell is (1) and (2). (3) and (4) are cross-checks that add
-evidence and are optional (D6).
+evidence and are optional; ERKALE is part of the speed gate (D1).
 
 ## 6. Speed
 
@@ -310,24 +310,50 @@ No Libxc or rustxc evaluation of the nonlocal part exists to time against.
 - The program's own `vdw_kernel = vv10` is a placeholder (05-dft.md; `vdw.rs` "simplified": g =
   sqrt(3n/pi), no gradient term, kappa = b) and is not a reference.
 
-Options for the speed gate (D1, the user decides):
+Speed gate (D1, ruled by the user 16 Dec; replaces the earlier options of C/Rust reference loops and
+a naive Julia loop):
 
-- **S1. Report, no gate.** Record ns/pair and the fraction of a measured arithmetic roofline
-  (division/FMA throughput of the host) at two grid sizes for order 0 and 1, Float64 and Float32.
-  Cheapest; nothing can fail; "never slower than Rust" cannot be said.
-- **S2. Spec-written reference loops (the 5 Dec plan's D2).** A straightforward C loop and a
-  straightforward Rust loop of (V10) and of the vdW-DF pair sum (same table data, bicubic as in the
-  spec), written from this spec, no fast-math, host-native flags, living in `PureXC/bench/`. Targets:
-  PureXC at least 1.75x the C loop and 1.05x the Rust loop (the standing Libxc/rustxc targets of
-  2026-12-11 transferred), both machines. Matches the user's "never slower than Rust" rule; the
-  reference is a transcription, not a tuned code, so the targets are easier than against a
-  production nonlocal code. This is the recommendation.
-- **S3. Naive Julia loop plus absolute floor.** Gate at X times a straightforward Julia double loop
-  and at a minimum fraction of the host's measured division/FMA throughput. No foreign compiler, but
-  the reference is also ours.
-- **S4. Program level.** Time the nonlocal pass inside a QuantumEngine SCF against the oracle program;
-  its VV10 is a placeholder (not the same kernel), so only vdW-DF/VV10 correct-vs-placeholder cost
-  could be compared. Not a PureXC gate.
+- **Hardware-limit gate (both kernels).** For each nonlocal pair loop, count the arithmetic per
+  pair by operation type (FMAs, other multiplies and adds, divisions, square roots, table gathers
+  for vdW-DF) from the final code; compute the per-core limit on each machine (Apple M6; Zen 5 at the
+  capped 2000 MHz) from documented instruction throughputs and latencies of that core (vendor
+  optimization guides and published measurements; sources recorded with the numbers; a
+  throughput not documented is measured with a microbenchmark and labeled measured); report the
+  achieved share = (pairs per second measured) / (pairs per second at the limit). The required share is
+  not set now: it is measured first, then the user sets it. Order 0 and 1, Float64 and Float32.
+- **ERKALE comparison (VV10 only).** ERKALE (open-source C++ molecular code with VV10, GPL-2.0 per
+  its repository page; build dependencies as listed there: libxc, libcint, HDF5, Armadillo,
+  libwignernj, nlohmann/json, CMake) is built locally from source with `-O3 -march=native` and no
+  fast-math, with no Python in its build, and timed black-box on the same molecule and the same
+  grid as PureXC's VV10. PureXC VV10 must be faster. Local only, never on GitHub. Its license,
+  dependency closure and the exact interface used to time only the nonlocal term are recorded in the
+  plan's Task E. Whether ERKALE accepts a caller-supplied grid, or the grids must be matched by
+  point count and radial/angular rule, is **not verified** and is the first thing Task E settles; if
+  the nonlocal term cannot be timed in isolation, the comparison is the whole-run difference of two
+  inputs (with and without the nonlocal term) and says so. vdW-DF has no such comparison.
+- Reported as speed-up = ERKALE time / PureXC time (above 1 is faster), reference named.
+
+## 6a. Nuclear-gradient terms: not built now, the pair pass is shaped for them (D3)
+
+Deferred to the start of QuantumEngine step 06. Requirement now: no second O(N^2) pass and no API
+break when added. How:
+
+- VV10: the pair-kernel force term of (V9), g_grid with Q = -2 Phi [omega0/g + omega0'/g' +
+  (omega0 + omega0')/(g + g')], uses quantities the pair loop already forms (Phi, 1/g, 1/g',
+  1/(g+g') from the one division) and the displacement r_i - r_j, plus q_j. It is a three-vector
+  accumulated per outer point in the same inner loop. The weight term of (V9) needs only A_i (already
+  accumulated). So the future change adds one accumulator triple per outer point to the loop body.
+- vdW-DF: the force on point i needs dphi/dd1 and dphi/dd2 at (d1, d2) = (R q_i, R q_j) with R^-1 (r_i -
+  r_j); dphi/dd2 at (d1, d2) is dphi/dd1 at (d2, d1) by the kernel's symmetry, so the interpolant
+  already provides it; again the same pair pass.
+- Shape: (a) the pair hook (`_nlc_pair`) returns a NamedTuple whose fields are fixed by the kind of
+  request (`Val(0)`, `Val(1)`, later `Val(:force)`), so the pass computes only what is requested;
+  (b) the workspace already holds x, y, z and q; (c) outputs are a NamedTuple, so an optional field
+  `force` (3 x N, force per grid point, summed per atom by the caller) is added without changing
+  `e`, `vrho`, `vsigma`; (d) `k` stays a `Val`; `Val(:force)` is a new method, not a change of an
+  existing one. Task 0 includes a placeholder test: the hook for `Val(:force)` throws "not implemented"
+  for both kernels and the existing outputs are unchanged. The atom of each point and the caller's
+  weight derivatives are the caller's inputs at that time, not a PureXC concern now.
 
 ## 7. Tests within budgets
 
@@ -356,7 +382,7 @@ Options for the speed gate (D1, the user decides):
 
 A method counts when (a) its semilocal part passes (done for `wb97m_v`, `pbe_vdw`, `b88_vdw`), (b) its
 nonlocal part meets the accuracy gate of section 5 (BigFloat references, identities) in Float64 and
-Float32, and (c) its nonlocal cells meet the speed gate the user selects in D1. Method 14 and 15
+Float32, and (c) its nonlocal cells meet the speed gate of section 6 (hardware-limit share set by the user after measurement; VV10 also faster than ERKALE). Method 14 and 15
 count together only if each passes with its own `nonlocal_term` (both use `vdw_df1()`; the
 kernel is shared, the exchange differs and is already on main).
 
@@ -369,7 +395,7 @@ pushes. At the end, one batched pass:
 1. Libxc parameter parity (VV10 pairs and thresholds for 531, 255, 469) on the Libxc host.
 2. Code-shape and hash run: hashes of the 348 recorded semilocal cells must not change.
 3. One timing run per machine for the nonlocal cells (VV10 and vdW-DF, orders 0 and 1, Float64 and
-   Float32, two sizes) against the D1 reference, interleaved, medians, clock capped; merge.
+   Float32, two sizes) and hardware-limit shares, plus the local ERKALE comparison for VV10, interleaved, medians, clock capped; merge.
 4. One full local test run of the new files with `--check-bounds=yes` and peak-RSS report; CI as
    the full-suite gate after the single push.
 5. Docs: a `nlc` page, tables regenerated in the same push.
@@ -378,7 +404,7 @@ pushes. At the end, one batched pass:
 
 - The vdW-DF 2-D table may need more nodes than assumed for 1e-9 near the d -> 0 corner or the
   d ~ 1 crossover; Task B2 measures it before the pair loop is written.
-- vdW-DF's pair cost (gathers) may miss an S2 target; the conditional Task B7 prototype is the
+- vdW-DF's pair cost (gathers) may give a low hardware-limit share; the conditional Task B7 prototype is the
   response, plus a SIMD-friendly table layout. An unmet gate is a stop (standing rule: a slower cell is
   an implementation problem).
 - A Float32 vdW-DF is only useful if the table in Float32 meets the eps-counted bound; otherwise the
@@ -391,34 +417,26 @@ pushes. At the end, one batched pass:
 
 ## User decisions
 
-Only questions whose answer changes what gets built.
+D1, D3 were ruled and D2, D4-D7 accepted as recommended on 16 Dec; the one open item is the required hardware-limit share, set after measurement.
 
-1. **D1 Speed gate** (section 6). Options S1 report only; S2 spec-written C and Rust reference loops
-   with 1.75x / 1.05x; S3 naive Julia loop plus roofline floor; S4 program level. Recommend S2 for
-   both kernels (it honors "never slower than Rust" with a Rust arm), reporting the S1 numbers too.
+1. **D1 Speed gate** (RULED 16 Dec): hardware-limit share for both kernels (required share set by the user after it is measured), plus VV10 faster than a locally built ERKALE (section 6, Task E). Replaces the earlier S1-S4 options.
 2. **D2 Screening.** Exact O(N^2) only (recommended: no tolerance parameter, the discrete-gradient
    identity stays exact, QE reduces cost with a coarser nonlocal grid and threads), or additionally an
    opt-in distance/density-screened variant (a cutoff radius with a stated error bound; more code,
    a second set of tests, and the identity then holds only for the screened energy). Recommend exact
    only now; revisit if a 50-atom case at the chosen grid exceeds a minute per iteration on the
    target hardware.
-3. **D3 Nuclear gradients of the nonlocal terms** ([VV10] Eqs. (22)-(26); the vdW-DF analogue not
-   read). In this phase, or deferred. Without them QE has no analytic forces for methods 13-15
-   (geometry optimization would fall to numerical gradients). Recommend defer: the SCF energy is the
-   gate for counting methods; the pair-kernel gradient is a separate task after QE's gradient step asks
-   for it.
+3. **D3 Nuclear gradients** (RULED 16 Dec): deferred to the start of QuantumEngine step 06; the pair pass and API are shaped so they add into the same pass (section 6a).
 4. **D4 Variants.** (a) Built: VV10 at any (b, C) (so `gga_xc_vv10`'s b = 5.9, C = 0.0093 and
    LC-VV10's 6.3, 0.0089 are parameter choices), and vdW-DF1 (Z_ab = -0.8491). (b) Not built:
-   vdW-DF2 (Z_ab = -1.887, recalled, not read, with rPW86 exchange), rVV10, spin-resolved vdW-DF,
+   vdW-DF2 (Z_ab = -1.887, recalled, to be verified if ever built), rVV10, spin-resolved vdW-DF,
    semilocal `gga_xc_vv10` (rPW86 + PBE correlation; belongs with B14). Recommend (a) only; the
    `Z_ab` field makes DF2's kernel one parameter later.
 5. **D5 Kernel table as shipped data** (committed generated file, loaded at precompile, with the
    generator and a regenerate-and-compare test) versus generated at precompile time (nothing
    committed, a precompile cost of seconds and a build-time quadrature in the load path). Recommend
    committed data: load time, trim/juliac safety, reproducible bytes.
-6. **D6 Optional third-party cross-checks.** Whether to spend effort to build ERKALE (VV10) and/or
-   a Quantum ESPRESSO table binary (phi only) locally as black-box references. Recommend not unless
-   the BigFloat references expose a doubt; tell me if you want it as an added task.
+6. **D6 Third-party cross-checks** (accepted: no QE table binary; ERKALE enters through D1).
 7. **D7 Spin treatment for vdW-DF** (total-density, zeta = 0 in q0, as [K11]) versus waiting for a
    spin-resolved implementation. Recommend total-density; it is the documented prior practice
    for atoms and is exact for closed shells.

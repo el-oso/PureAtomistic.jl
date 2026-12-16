@@ -4,7 +4,7 @@
 
 **Goal:** Roadmap step B12 for methods 13-15: the grid-level nonlocal correlation of `wb97m_v` (VV10, b = 6, C = 0.01) and of `pbe_vdw`, `b88_vdw` (vdW-DF1), as energy plus per-point `vrho`, `vsigma`, orders 0 and 1, restricted and polarized, Float64 and Float32.
 
-**Design:** `docs/superpowers/specs/2026-12-16-purexc-nonlocal-design.md` (this plan cites its sections and decisions D1-D7). Technical base: `docs/superpowers/specs/2026-12-05-purexc-vv10.md` (equations (V1)-(V10), rules N1-N6, reference rows of its section 11) and `docs/superpowers/plans/2026-12-05-purexc-vv10.md` (Tasks 1-5 are re-used as the VV10 track; its Task 2 bench and Task 7 gates move to Task G here). Where this plan and the 5 Dec plan differ, this plan governs: execution is batched (spec section 9), not per-task timed and pushed.
+**Design:** `docs/superpowers/specs/2026-12-16-purexc-nonlocal-design.md` (this plan cites its sections and decisions D1-D7; D1 and D3 as ruled 16 Dec). Technical base: `docs/superpowers/specs/2026-12-05-purexc-vv10.md` (equations (V1)-(V10), rules N1-N6, reference rows of its section 11) and `docs/superpowers/plans/2026-12-05-purexc-vv10.md` (Tasks 1-5 are re-used as the VV10 track; its Task 2 bench and Task 7 gates move to Task G here). Where this plan and the 5 Dec plan differ, this plan governs: execution is batched (spec section 9), not per-task timed and pushed.
 
 **Architecture:** One shared grid layer `src/nlc/nlc.jl` (validation, thresholds, structure-of-arrays workspace, range loop, output layout) with two kernels: `src/nlc/vv10.jl` and `src/nlc/vdw_df*.jl`. Each kernel supplies a pointwise function (parameters p and their first derivatives, PureTaylor) and a pair function (kernel value and first partials with respect to the outer point's p). Terms are not `AbstractFunctional`s. `XC` gains `nlc`, `nonlocal_term(f)` reports it, `xc_evaluate!` ignores it.
 
@@ -37,7 +37,7 @@
 | `specs/nlc/vdw_df.md` | B1 | building-block spec (equations, constants, sources) |
 | `test/nlc_tests.jl` (testmodule `NLCReference`), `test/vv10_*_tests.jl`, `test/vdw_*_tests.jl` | per task | |
 | `test/scans/vv10_reference.jl`, `test/scans/vdw_kernel_generator.jl`, `test/scans/vdw_kernel_reference.jl`, `test/scans/nlc_grid_reference.jl` | A1, B2, B1, A2/B4 | BigFloat references and the table generator |
-| `bench/nlc_speed.jl`, `bench/nlc_ref/*` | A7, B8 | written early, run in Task G |
+| `bench/nlc_speed.jl`, `bench/nlc_limit.jl`, `bench/erkale/*`, `bench/erkale_compare.jl` | A7, B8, E | written early, run in Task G |
 | `test/libxc/runtests.jl` | A5 | VV10 parameter and threshold parity rows (local) |
 
 ---
@@ -50,6 +50,7 @@
 - `abstract type NonlocalCorrelation{T} end`; `nlc_workspace(term, N)`, `nlc_prepare!(ws, term, k, r, w, rho, sigma)`, `nlc_accumulate!(out, ws, term, k, points)`, `nlc_evaluate!(out, ws, term, k, r, w, rho, sigma)`; `nonlocal_term(f) = nothing` default.
 - Kernel hooks: `_nlc_nparams(term)` (2 for VV10, 1 for vdW-DF); `_nlc_point(term, ::Val{k}, n, gamma)` returns p (tuple) and, for k = 1, the derivatives of p with respect to n and gamma; `_nlc_pair(term, ::Val{k}, R2, pi, pj)` returns the kernel and, for k = 1, its partials with respect to the outer p; `_nlc_beta(term)`.
 - Workspace: plain `Vector`s of the kept points (x, y, z, q = w n, p components), filled by prepare so the pair loop runs over plain vectors.
+- Nuclear-gradient shape (spec section 6a): the pair hook is selected by `Val(0)`, `Val(1)` and a reserved `Val(:force)` that throws "not implemented" for both kernels now; outputs are NamedTuples so a `force` field (3 x N) can be added later; the inner loop is structured so that a per-outer-point accumulator triple can join A and B in the same pass. Test: `Val(:force)` throws the stated message; the order-0 and order-1 outputs are unchanged by its existence.
 
 - [ ] **Step 1: Failing tests** with a toy kernel type defined in the test module (Phi = 1/(1 + R2 (p_i + p_j)), one parameter): ranges (two disjoint ranges bit-identical to the union), sub-threshold point invariance, polarized equalities, input errors, axes errors, OffsetArray/view inputs, discrete gradient identity against PureTaylor over BigFloat on 12 points.
 - [ ] **Step 2: Implement** `nlc.jl` with the pair loop and the formulas of spec section 1 ("shared kernel contract"); `:noalloc` on the `!` functions.
@@ -89,11 +90,22 @@ Files: `src/nlc/vv10.jl` (pair), `test/vv10_energy_tests.jl`, `test/scans/nlc_gr
 
 - [ ] Add to `test/strict/workload.jl`, `test/trim_tests.jl`, `juliac/entry.jl`, `test/coverage/thresholds.toml`, `test/mutation/mutations.toml` (new-math mutants only); run StrictModeTest and TrimCheck for the new methods only. Commit `Add the nonlocal terms to the quality workloads`.
 
-### Task A7: Bench harness and reference loops (written, not run)
+### Task A7: Bench harness and operation counts (written, not run)
 
-Files: `bench/nlc_speed.jl`, `bench/nlc_ref/vv10_ref.c`, `bench/nlc_ref/vv10_ref.rs`, `bench/nlc_ref/build.sh`; modify `bench/remote_speed.sh` to select the bench script.
+Files: `bench/nlc_speed.jl`, `bench/nlc_limit.jl` (operation counts and per-core limits), `bench/remote_speed.sh` (selects the bench script).
 
-- [ ] Deterministic molecular-like grid generator (atoms on a lattice, radial shells, angular sets, exponential densities with analytic gradients so n spans > 16 decades), sizes N about 5 000 and 20 000. Loops transcribe (V10) with spec rules and no fast-math; they are written from the spec only. Checks (fast): both loops reproduce the committed G3 reference within 1e-6 through `ccall`/`run`; each other within 1e-12 on 5 000 points. The PureXC arm is included. Only the D1 selection decides which reference gates; if the user selects S1 or S3 the reference files are dropped. Commit `Add the nonlocal bench and reference loops`. **Not run until Task G.**
+- [ ] Deterministic molecular-like grid generator (atoms on a lattice, radial shells, angular sets, exponential densities with analytic gradients so n spans > 16 decades), sizes N about 5 000 and 20 000, written to a file in a plain text format that Task E can feed to ERKALE.
+- [ ] Hardware-limit module (`bench/nlc_limit.jl`): from the final loop of each kernel, a table of operations per pair by type (FMA, other multiply/add, division, square root, gathers), checked against the generated code (LLVM IR or assembly count of the inner loop, reported); per-core limit for each machine from documented throughputs (Apple M6, Zen 5 at 2000 MHz; each number carries its source or is labeled measured by a microbenchmark); achieved share = measured pairs per second / limit. No required share is coded: the report prints the share and the user sets the gate after seeing it.
+- [ ] Fast checks: the grid file round-trips; the op-count table matches the inner loop on a small case. Commit `Add the nonlocal bench and hardware-limit report`. **Not run until Task G.**
+
+### Task E: ERKALE build and comparison harness (local only; after A2, can start with A1)
+
+Files: `bench/erkale/README` is not created; the build script `bench/erkale/build.sh`, the harness `bench/erkale_compare.jl`, and a record `bench/erkale/LICENSE_AND_DEPENDENCIES.md` (the one place the license and dependency closure are written).
+
+- [ ] **Step 1: Record** ERKALE's license (the repository page shows GPL-2.0; confirm from the LICENSE file of the version built) and its dependency list (the page lists libxc, libcint, HDF5, Armadillo, libwignernj, nlohmann/json, CMake; confirm from its INSTALL file; confirm no Python in the build). A Python requirement in the build is a stop (flag, do not proceed). The code is built and run locally only; its source is a GPL work and is never copied into the repository; the build script fetches nothing into tracked files.
+- [ ] **Step 2: Build** from source with `-O3 -march=native`, no fast-math flags in any component it builds (check the resulting flags), on each timing machine. Libxc here is a dependency of ERKALE only, used by it for semilocal terms; the VV10 evaluation in ERKALE is a black box and its source is not studied for the comparison (clean room: PureXC's VV10 is from the paper). Record versions and commit ids.
+- [ ] **Step 3: Interface.** Settle whether ERKALE takes a caller-supplied grid (the Task A7 grid file) or the grids must be matched by point count and radial/angular rule; whether the VV10 term can be timed in isolation (its own timer or an input with and without the term, the whole-run difference); and the b, C and density-threshold settings equal to PureXC's. If any cannot be matched, report which and the closest match; the comparison is then labeled with the mismatch.
+- [ ] **Step 4: Harness.** Same molecule, same grid, same b = 6, C = 0.01 (also 5.9, 0.0093), one thread each, interleaved children, medians, clock capped; first check that ERKALE's E_c^nl agrees with PureXC's on the same density and grid within a stated bound (the check that both compute the same thing; a disagreement larger than the grid mismatch is reported before any timing). Written and checked on a tiny case locally; the timed run is in Task G. Commit the scripts only (never ERKALE source or binaries): `Add the ERKALE comparison harness`.
 
 ---
 
@@ -141,13 +153,13 @@ Files: `src/nlc/vdw_df.jl`, `test/vdw_df_energy_tests.jl`, `test/scans/vdw_grid_
 
 ### Task B7 (conditional): Roman-Perez and Soler real-space factorization
 
-Only if Task B4 Step 0 or Task G shows a table pair cost that misses the D1 gate.
+Only if Task B4 Step 0 or Task G shows a table pair cost that gives a share of the hardware limit the user rejects, or (VV10 only) loses to ERKALE.
 
 - [ ] Prototype module (same policy; `test_signatures` before timing): M helper splines in q0 and M(M+1)/2 radial functions phi_ab(R) built from the Task B2 generator; measure M for 1e-6 on the B4 references; compare ns/pair with the table kernel on both machines (interleaved) before adopting. Adopt only if both faster and within the accuracy rules; else record and close.
 
 ### Task B8: Quality, bench
 
-- [ ] As A6 for the vdW-DF methods; bench cells `vdw_df1` in `bench/nlc_speed.jl` and C/Rust loops with the same table data (written, not run). Commit `Add the vdW-DF quality workloads and bench cells`.
+- [ ] As A6 for the vdW-DF methods; bench cells `vdw_df1` in `bench/nlc_speed.jl` and its operation count in `bench/nlc_limit.jl` (gathers counted separately; written, not run). Commit `Add the vdW-DF quality workloads and bench cells`.
 
 ---
 
@@ -156,7 +168,7 @@ Only if Task B4 Step 0 or Task G shows a table pair cost that misses the D1 gate
 - [ ] **G1 Merge** both branches; resolve `src/PureXC.jl` and `composite.jl`; run the filtered new test files.
 - [ ] **G2 Code shape.** Hashes of the 348 recorded semilocal cells unchanged (the `nlc` field must not alter their code); a changed hash is a stop.
 - [ ] **G3 Libxc parity (local only):** VV10 parameter and threshold rows for 531, 255, 469.
-- [ ] **G4 Timing:** per machine, one run of the nonlocal cells (VV10 and vdW-DF1, orders 0 and 1, Float64 and Float32, N about 5 000 and 20 000) against the D1 reference, interleaved children, one thread, medians, clock capped, record raw samples; merge. A cell below the D1 target: fix it (Task B7 for vdW-DF, the A3 hand-bracket decision for VV10), re-time only that cell.
+- [ ] **G4 Timing:** per machine, one run of the nonlocal cells (VV10 and vdW-DF1, orders 0 and 1, Float64 and Float32, N about 5 000 and 20 000) with the hardware-limit report (achieved share per cell; the user sets the required share afterwards) and the ERKALE comparison for VV10 (PureXC must be faster), interleaved children, one thread, medians, clock capped, record raw samples; merge. VV10 slower than ERKALE, or a share the user rejects: fix it (Task B7 for vdW-DF, the A3 hand-bracket decision for VV10), re-time only that cell.
 - [ ] **G5 Test run:** the new test files under `--check-bounds=yes` with peak RSS and per-file time (each at most 5 min and 2 GB); report growth beyond 10 percent for existing files.
 - [ ] **G6 Docs:** `nlc` page, accuracy and speed tables, the amendment of `specs/nlc/vv10.md` (Q-V10) and of the design document's Non-goals; QuantumEngine step B12 note. Methods 13-15 are counted only when G3-G5 pass.
 - [ ] **G7 One push** to main, watch every workflow including Documentation.
@@ -166,12 +178,15 @@ Only if Task B4 Step 0 or Task G shows a table pair cost that misses the D1 gate
 | Agent | Tasks | Needs |
 |---|---|---|
 | Track A | 0, A1, A2, A3, A4, A5, A6, A7 | none |
+| Track E (either agent or a third) | E | A1 (grid file from A7) |
+
 | Track B | B1, B2, B3 (no dependency on Task 0), then B4-B6, B8 (need Task 0) | Task 0 for B4 |
 | Either, after both | B7 (conditional), G | both tracks |
 
 ## Effort estimate (an estimate, not measured)
 
 - Task 0: about 0.5 day.
+- Task E (ERKALE build and harness): about 1 day, dominated by the dependency build and by matching grids; larger if ERKALE cannot take a supplied grid.
 - Track A (VV10, mostly specified already in the 5 Dec plan): about 1.5-2 days, without the timing and push cycles that dominated method 11.
 - Track B (vdW-DF, new spec, kernel generator, table, pair sum): about 3-4 days; B2 (accuracy of the table, corner behavior) is the main uncertainty.
 - Task G: about 0.5-1 day, dominated by the timing windows; B7 adds about 1.5 days if needed.
