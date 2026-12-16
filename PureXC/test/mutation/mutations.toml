@@ -36,8 +36,8 @@
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
-"src/nlc/nlc.jl" = ["nlc_tests.jl", "vv10_energy_tests.jl"]
-"src/nlc/vv10.jl" = ["vv10_rules_tests.jl", "vv10_energy_tests.jl"]
+"src/nlc/nlc.jl" = ["nlc_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl"]
+"src/nlc/vv10.jl" = ["vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -4146,3 +4146,45 @@ file = "src/nlc/nlc.jl"
 find = '''        if n < thr'''
 replace = '''        if n <= thr'''
 expect = "VV10 thresholds, ranges, weights|toy kernel: ranges, thresholds and weights"
+
+# The VV10 potential.
+[[mutation]]
+name = "vv10-dphi-omega-gap"
+file = "src/nlc/vv10.jl"
+find = '''g = w * R2 + k
+    gp = pj[2] * R2 + pj[1]
+    p = inv(g * gp * (g + gp))
+    d ='''
+replace = '''g = w * R2 + k
+    gp = pj[2] * R2 + pj[1]
+    p = inv(g * gp * (g + g))
+    d ='''
+expect = "VV10 potential"
+
+[[mutation]]
+name = "vv10-dphi-seed-order"
+file = "src/nlc/vv10.jl"
+find = '''return (; phi = d[1], dphi = (d[2], d[3]))'''
+replace = '''return (; phi = d[1], dphi = (d[3], d[2]))'''
+expect = "VV10 potential"
+
+[[mutation]]
+name = "nlc-vrho-direct-term"
+file = "src/nlc/nlc.jl"
+find = '''vrho = beta + A + n * _nlc_dot(dn, B)'''
+replace = '''vrho = beta + n * _nlc_dot(dn, B)'''
+expect = "VV10 potential"
+
+[[mutation]]
+name = "nlc-vsigma-chain"
+file = "src/nlc/nlc.jl"
+find = '''vsigma = n * _nlc_dot(dg, B)'''
+replace = '''vsigma = n * _nlc_dot(dn, B)'''
+expect = "VV10 potential"
+
+[[mutation]]
+name = "nlc-polarized-vsigma-middle"
+file = "src/nlc/nlc.jl"
+find = '''vsigma[s + 1, i] = 2 * b'''
+replace = '''vsigma[s + 1, i] = b'''
+expect = "VV10 potential"
