@@ -1,13 +1,17 @@
 # Sums of weighted functionals, such as PBE exchange plus PBE correlation.
 
 """
-    XC(terms; exx = 0, pt2 = (0, 0))
+    XC(terms; exx = 0, pt2 = (0, 0), nlc = nothing)
 
 The functional Σ wᵢ·fᵢ over `terms = ((w₁, f₁), (w₂, f₂), …)`, with real weights wᵢ, the fraction
 `exx` of exact (Hartree–Fock) exchange that a caller adds to it (see [`exx_fraction`](@ref)), and
 the fractions `pt2 = (c_os, c_ss)` of opposite-spin and same-spin second-order perturbative (PT2)
 correlation that a caller adds to it (see [`pt2_fractions`](@ref)); no output includes exact
 exchange or PT2 correlation.
+
+The optional `nlc` is a [`NonlocalCorrelation`](@ref) term that a caller evaluates with
+[`nlc_evaluate!`](@ref); [`nonlocal_term`](@ref) returns it, or else the term of a member functional.
+It is kept as given and takes no part in the number type; no output of `xc_evaluate!` includes it.
 
 The terms may belong to different families. The XC is a GGA (`family`) when any term is one, and
 takes (ρ, σ); an LDA term in it, an XC of LDA terms included, is checked and evaluated at ρ alone,
@@ -29,28 +33,32 @@ Float32 above its `_float32_max_order`; the weighted terms are summed in the wid
 and each output is rounded once to the result type. A term may itself be an XC: it is evaluated as
 its weighted sum, in the evaluation type of the outer XC, and rounded with the outer sum.
 """
-struct XC{T, TS <: Tuple, E} <: AbstractFunctional{T}
+struct XC{T, TS <: Tuple, E, N} <: AbstractFunctional{T}
     terms::TS
     exx::E
     pt2::NTuple{2, E}
-    function XC{T, TS, E}(terms, exx, pt2 = (zero(E), zero(E))) where {T, TS <: Tuple, E}
+    nlc::N
+    function XC{T, TS, E, N}(terms, exx, pt2, nlc) where {T, TS <: Tuple, E, N}
         isempty(terms) && _throw_empty_xc()
         _any_mgga(terms) & !_all_mgga(terms) && _throw_mixed_mgga()
-        return new{T, TS, E}(terms, exx, pt2)
+        return new{T, TS, E, N}(terms, exx, pt2, nlc)
     end
 end
+XC{T, TS, E}(terms, exx, pt2 = (zero(E), zero(E)), nlc = nothing) where {T, TS <: Tuple, E} = XC{T, TS, E, typeof(nlc)}(terms, exx, pt2, nlc)
 @noinline _throw_empty_xc() = throw(ArgumentError("xc: an XC needs at least one term"))
 @noinline _throw_mixed_mgga() = throw(ArgumentError("xc: an XC of meta-GGA terms cannot hold an LDA or GGA term"))
 @noinline _throw_abstract_xc(T) = throw(ArgumentError("xc: the number type of an XC must be concrete, got $T"))
+@noinline _throw_nlc_type(x) = throw(ArgumentError(lazy"xc: nlc must be a NonlocalCorrelation or nothing, got $(typeof(x))"))
 @noinline _throw_mixed_taylor(A, B) = throw(ArgumentError(lazy"xc: the Taylor numbers of an XC must share one type, got $A and $B"))
-function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0, pt2::NTuple{2, Real} = (0, 0))
+function XC(terms::Tuple{Vararg{Tuple{Real, AbstractFunctional}}}; exx::Real = 0, pt2::NTuple{2, Real} = (0, 0), nlc = nothing)
+    isnothing(nlc) || nlc isa NonlocalCorrelation || _throw_nlc_type(nlc)
     isempty(terms) && _throw_empty_xc()
     T = _join_weight(_join_weight(_join_weight(_terms_type(terms), exx), pt2[1]), pt2[2])
     isconcretetype(T) || _throw_abstract_xc(T)
     ws = map(t -> (_xc_number(T, t[1]), t[2]), terms)
     e, p1, p2 = _xc_number(T, exx), _xc_number(T, pt2[1]), _xc_number(T, pt2[2])
     E = _xc_join(_xc_join(typeof(e), typeof(p1)), typeof(p2))
-    return XC{T, typeof(ws), E}(ws, convert(E, e), (convert(E, p1), convert(E, p2)))
+    return XC{T, typeof(ws), E}(ws, convert(E, e), (convert(E, p1), convert(E, p2)), nlc)
 end
 
 # The number type of an XC: the join of the number types of its terms and of each `Taylor` weight,
@@ -221,8 +229,8 @@ family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 # (ρ, σ, τ) when its terms are meta-GGAs.
 @inline _arity_ok(terms::Tuple, ::Val{N}) where {N} = _any_mgga(terms) ? N == 3 : (N == 1) | ((N == 2) & _any_gga(terms))
 kind(::XC) = _XC_KIND
-_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
-@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
+_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)
+@inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)
 
 """
     exx_fraction(f)

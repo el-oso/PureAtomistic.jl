@@ -74,6 +74,7 @@ The VV10 pair `(b, C)` of the term or functional `f`; `(0, 0)` where there is no
 convention `nlc_b = nlc_C = 0`).
 """
 nlc_parameters(f::VV10Correlation) = (f.b, f.C)
+nlc_parameters(::AbstractFunctional{T}) where {T} = (zero(T), zero(T))
 
 _nlc_nparams(::VV10Correlation) = 2
 _nlc_beta(f::VV10Correlation) = f.beta
@@ -142,3 +143,7 @@ end
     d = derivatives(inv(g * gp * (g + gp)), (one(T), one(T)))
     return (; phi = d[1], dphi_i = (d[2], R2 * d[2]), dphi_j = (d[3], R2 * d[3]))
 end
+
+# The VV10 term of ωB97M-V: b and C of the functional, with the density threshold 1e-13.
+nlc_parameters(f::WB97MV) = (f.nlc_b, f.nlc_C)
+nonlocal_term(f::WB97MV{T}) where {T} = vv10(T; b = f.nlc_b, C = f.nlc_C, density_threshold = convert(T, 1.0e-13))

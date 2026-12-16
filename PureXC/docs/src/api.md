@@ -127,4 +127,7 @@ nlc_workspace
 nlc_prepare!
 nlc_accumulate!
 nlc_evaluate!
+vv10
+PureXC.VV10Correlation
+nlc_parameters
 ```

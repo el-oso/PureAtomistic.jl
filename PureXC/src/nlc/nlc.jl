@@ -502,3 +502,10 @@ function _nlc_evaluate_half!(out, ws::NLCWorkspace{T, P}, term, pts) where {T, P
     end
     return nothing
 end
+
+nonlocal_term(xc::XC) = isnothing(xc.nlc) ? _terms_nonlocal(xc.terms) : xc.nlc
+_terms_nonlocal(::Tuple{}) = nothing
+function _terms_nonlocal(terms::Tuple)
+    t = nonlocal_term(terms[1][2])
+    return isnothing(t) ? _terms_nonlocal(Base.tail(terms)) : t
+end
