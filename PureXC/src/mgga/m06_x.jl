@@ -274,9 +274,9 @@ const _M06L_X_S2_EXPONENT_FLOAT32 = (120, 60, 124, 124, 124)
 # from order 1 the evaluation is in Float64 (`_float32_max_order`): no limit up to 2^124.
 const _M062X_X_S2_EXPONENT_FLOAT64 = (1016, 528, 344, 256, 204)
 const _M062X_X_S2_EXPONENT_FLOAT32 = (120, 124, 124, 124, 124)
-_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, <:NTuple{6}}, ::Type) = _M06L_X_S2_EXPONENT_FLOAT64
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, <:NTuple{6}}, ::Type{R}) where {R} = _M06L_X_S2_EXPONENT_FLOAT64
 _m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, <:NTuple{6}}, ::Type{Float32}) = _M06L_X_S2_EXPONENT_FLOAT32
-_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, Nothing}, ::Type) = _M062X_X_S2_EXPONENT_FLOAT64
+_m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, Nothing}, ::Type{R}) where {R} = _M062X_X_S2_EXPONENT_FLOAT64
 _m06_x_s2_exponents(::M06Exchange{<:Any, <:Any, Nothing}, ::Type{Float32}) = _M062X_X_S2_EXPONENT_FLOAT32
 _m06_x_s2_max(f::M06Exchange, ::Type{R}, ::Val{K}) where {R, K} = ldexp(one(R), _m06_x_s2_exponents(f, R)[min(K, 4) + 1])
 
