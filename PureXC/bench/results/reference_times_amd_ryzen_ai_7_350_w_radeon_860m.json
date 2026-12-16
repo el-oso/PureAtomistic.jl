@@ -6264,6 +6264,438 @@
           "record": "libxc_speed_linux.json"
         },
         "status": "available"
+      },
+      "wb97m_v polarized k=0 Float32": {
+        "calibration_s": 0.0020256922500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.48303377900000005,
+          0.481748516,
+          0.484420086
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=0 Float64": {
+        "calibration_s": 0.0020251720000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.481483453,
+          0.489988036,
+          0.480658417
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=1 Float32": {
+        "calibration_s": 0.0020260240000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.8620740950000001,
+          0.862894118,
+          0.863953501
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=1 Float64": {
+        "calibration_s": 0.0020256222500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.865119721,
+          0.870718218,
+          0.8617976890000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=2 Float32": {
+        "calibration_s": 0.0020249342500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.112777463,
+          3.116793958,
+          3.1233796110000003
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=2 Float64": {
+        "calibration_s": 0.002024526,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          3.116693143,
+          3.170436344,
+          3.1010314990000003
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=0 Float32": {
+        "calibration_s": 0.00202560875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.230636426,
+          0.225752005,
+          0.226779171
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=0 Float64": {
+        "calibration_s": 0.0020345625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.22551517100000001,
+          0.23188544100000003,
+          0.225813496
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=1 Float32": {
+        "calibration_s": 0.0020259815000000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.37378595800000003,
+          0.38135536000000003,
+          0.37665901300000004
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=1 Float64": {
+        "calibration_s": 0.00203428975,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.37910472100000003,
+          0.37317188100000004,
+          0.373278739
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=2 Float32": {
+        "calibration_s": 0.0020343145000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.056469758,
+          1.065837277,
+          1.043223773
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=2 Float64": {
+        "calibration_s": 0.0020268754999999998,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.049751484,
+          1.05784908,
+          1.040530309
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=0 Float32": {
+        "calibration_s": 0.0020266365,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.49475334000000004,
+          0.497533457,
+          0.49857533600000004
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=0 Float64": {
+        "calibration_s": 0.002027162,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.500432175,
+          0.509354759,
+          0.497438319
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=1 Float32": {
+        "calibration_s": 0.0020282340000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.833298855,
+          0.850771079,
+          0.8286525990000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=1 Float64": {
+        "calibration_s": 0.00202753775,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.8350188660000001,
+          0.838132925,
+          0.851040313
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=2 Float32": {
+        "calibration_s": 0.0020275120000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          2.818658111,
+          2.813415832,
+          2.8218641730000003
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=2 Float64": {
+        "calibration_s": 0.0020261970000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          2.800759975,
+          2.819587786,
+          2.816332398
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=0 Float32": {
+        "calibration_s": 0.00202529475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21922248000000003,
+          0.22086866500000002,
+          0.218794539
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=0 Float64": {
+        "calibration_s": 0.0020272137500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.21982120200000002,
+          0.22423182500000002,
+          0.22059467100000002
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=1 Float32": {
+        "calibration_s": 0.0020255324999999998,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.35286385800000003,
+          0.339220414,
+          0.34131901400000003
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=1 Float64": {
+        "calibration_s": 0.0020275635,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.343246094,
+          0.342165286,
+          0.34270926700000004
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=2 Float32": {
+        "calibration_s": 0.0020255005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.880407334,
+          0.887136067,
+          0.8832102970000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=2 Float64": {
+        "calibration_s": 0.0020271865,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          0.8807193200000001,
+          0.895122301,
+          0.885587047
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
       }
     },
     "rustxc": {
@@ -12528,6 +12960,438 @@
         "source": {
           "purexc_commit": "e78653a63a05",
           "record": "libxc_speed_linux.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=0 Float32": {
+        "calibration_s": 0.00203224625,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.4792162830000002,
+          1.488188231,
+          1.484012381
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=0 Float64": {
+        "calibration_s": 0.0020280015000000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.483744855,
+          1.4927045360000002,
+          1.474939291
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=1 Float32": {
+        "calibration_s": 0.0020297317500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.4870492780000002,
+          1.5120020980000002,
+          1.48275596
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=1 Float64": {
+        "calibration_s": 0.002025402,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.5046609180000001,
+          1.492202284,
+          1.475795696
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=2 Float32": {
+        "calibration_s": 0.0020258205,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          55.22768025800001,
+          54.455642440000005,
+          54.26428112000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v polarized k=2 Float64": {
+        "calibration_s": 0.0020264695,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          54.644455406000006,
+          54.917793564,
+          54.544130434
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=0 Float32": {
+        "calibration_s": 0.0020274167500000002,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.059895169,
+          1.055073983,
+          1.049057696
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=0 Float64": {
+        "calibration_s": 0.002034332,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.0565057310000001,
+          1.056140145,
+          1.044971357
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=1 Float32": {
+        "calibration_s": 0.002025761,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.056763764,
+          1.0784474400000001,
+          1.0637485
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=1 Float64": {
+        "calibration_s": 0.0020330595,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.058933406,
+          1.0715433300000001,
+          1.0440130920000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=2 Float32": {
+        "calibration_s": 0.0020260207500000004,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          17.890843585000002,
+          18.028924457000002,
+          17.771146702
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97m_v restricted k=2 Float64": {
+        "calibration_s": 0.0020289475000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          18.150413899,
+          17.983168703,
+          17.753684948
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=0 Float32": {
+        "calibration_s": 0.00202730675,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.332724564,
+          1.3350240130000002,
+          1.3312389100000002
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=0 Float64": {
+        "calibration_s": 0.0020270845,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.333259677,
+          1.350449569,
+          1.32568586
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=1 Float32": {
+        "calibration_s": 0.002028446,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.3378410740000002,
+          1.3292471080000001,
+          1.335969173
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=1 Float64": {
+        "calibration_s": 0.0020259555,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.327086177,
+          1.344644191,
+          1.3325494340000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=2 Float32": {
+        "calibration_s": 0.00203266475,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          27.790065586,
+          27.906679676000003,
+          27.687157633
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d polarized k=2 Float64": {
+        "calibration_s": 0.00202607425,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          27.662510370000003,
+          27.906166984000002,
+          27.638951359
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=0 Float32": {
+        "calibration_s": 0.0020257140000000005,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.289322309,
+          1.3002179900000002,
+          1.288010793
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=0 Float64": {
+        "calibration_s": 0.0020270260000000003,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.294762457,
+          1.306001218,
+          1.2900454510000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=1 Float32": {
+        "calibration_s": 0.00202703875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.290980569,
+          1.309135136,
+          1.2885132240000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=1 Float64": {
+        "calibration_s": 0.0020269875,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          1.309878275,
+          1.315137891,
+          1.2914269950000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=2 Float32": {
+        "calibration_s": 0.002027534,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          11.768530012000001,
+          11.692491246000001,
+          11.629629716
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
+        },
+        "status": "available"
+      },
+      "wb97x_d restricted k=2 Float64": {
+        "calibration_s": 0.0020269835,
+        "forms": [
+          "native",
+          "native",
+          "native"
+        ],
+        "seconds": [
+          11.672174555000002,
+          11.684922184000001,
+          11.586340789000001
+        ],
+        "source": {
+          "purexc_commit": "cc54c994deaf",
+          "record": "part-linux2.json"
         },
         "status": "available"
       }
