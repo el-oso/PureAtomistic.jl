@@ -110,3 +110,21 @@ The small densities and gradients below which a functional is cut off or held co
 PureXC.Thresholds
 PureXC.default_thresholds
 ```
+
+## Nonlocal correlation
+
+A nonlocal correlation term is a functional of the whole grid. [`xc_evaluate!`](@ref) evaluates the
+semilocal part of a functional only and ignores the term; `nonlocal_term(f)` returns the term a
+functional asks for. The grid calls sum over every pair of points above the term's density
+threshold; `nlc_prepare!` and `nlc_accumulate!` let a caller spread the outer points over its own
+threads.
+
+```@docs
+nonlocal_term
+PureXC.NonlocalCorrelation
+PureXC.NLCWorkspace
+nlc_workspace
+nlc_prepare!
+nlc_accumulate!
+nlc_evaluate!
+```
