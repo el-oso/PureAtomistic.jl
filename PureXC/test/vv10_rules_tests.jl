@@ -3,7 +3,8 @@
 # The closed forms (V3), (V4), (V7) of the VV10 spec in 256-bit BigFloat at exact inputs, and the rows
 # of its section 11 (decimal inputs, printed as Float64).
 @testmodule VV10Reference begin
-    export closed_point, ROWS, big_constants, exact_vv10, G3, g3_grid
+    using PureTaylor
+    export closed_point, ROWS, big_constants, exact_vv10, vv10_gradient, G3, g3_grid
 
     const PI = big(pi)
 
@@ -56,6 +57,41 @@
             end
             (sum(big(w[i]) * e[i] for i in 1:N), e, vrho, vsigma, A, U, W)
         end
+    end
+
+    # The discrete energy β Σ w n + ½ Σ_ij q_i q_j Φ_ij of (V10) in the number type of n and g (BigFloat
+    # or a series over BigFloat), for the derivative oracle.
+    function vv10_energy(r, w, n, g, b, C, thr)
+        keep = [i for i in eachindex(n) if PureTaylor.value(n[i]) >= thr]
+        pi_ = big(pi)
+        kb = 3 * pi_ / 2 * (9 * pi_)^(-big(1) / 6) * b
+        beta = (3 / b^2)^(big(3) / 4) / 32
+        κ = Dict(i => kb * sqrt(cbrt(n[i])) for i in keep)
+        ω = Dict(i => sqrt(C * (g[i] / n[i]^2)^2 + 4 * pi_ * n[i] / 3) for i in keep)
+        E = zero(first(values(κ)) + first(values(ω)))
+        for i in keep
+            E += beta * w[i] * n[i]
+            for j in keep
+                R2 = sum((big(r[d, i]) - big(r[d, j]))^2 for d in 1:3)
+                gi, gj = ω[i] * R2 + κ[i], ω[j] * R2 + κ[j]
+                E += -3 * w[i] * n[i] * w[j] * n[j] / (4 * gi * gj * (gi + gj))
+            end
+        end
+        return E
+    end
+
+    # ∂E/∂n_i and ∂E/∂γ_i of `vv10_energy`, by a first-order series in (n_i, γ_i) at each point.
+    function vv10_gradient(r, w, n, g, b, C, thr)
+        B = BigFloat
+        nb, gb, wb = B.(n), B.(g), B.(w)
+        dn, dg = similar(nb), similar(gb)
+        for i in eachindex(nb)
+            ns = [PureTaylor.variable(Val(2), Val(1), Val(1), nb[j], j == i ? one(B) : zero(B)) for j in eachindex(nb)]
+            gs = [PureTaylor.variable(Val(2), Val(1), Val(2), gb[j], j == i ? one(B) : zero(B)) for j in eachindex(gb)]
+            d = PureTaylor.derivatives(vv10_energy(r, wb, ns, gs, B(b), B(C), thr), (one(B), one(B)))
+            dn[i], dg[i] = d[2], d[3]
+        end
+        return dn, dg
     end
 
     # The three-point grid G3 of the spec.

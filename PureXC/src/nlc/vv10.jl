@@ -118,3 +118,15 @@ end
     gp = pj[2] * R2 + pj[1]
     return (; phi = inv(g * gp * (g + gp)))
 end
+
+# The partials of 1/(g g′ (g + g′)) with respect to the outer point's κ and ω₀ (U and W of (V10)),
+# by a first-order series in (κ, ω₀) through the kernel; ∂g/∂κ = 1 and ∂g/∂ω₀ = R².
+@inline function _nlc_pair(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
+    k = variable(Val(2), Val(1), Val(1), pi[1])
+    w = variable(Val(2), Val(1), Val(2), pi[2])
+    g = w * R2 + k
+    gp = pj[2] * R2 + pj[1]
+    p = inv(g * gp * (g + gp))
+    d = derivatives(p, (one(T), one(T)))
+    return (; phi = d[1], dphi = (d[2], d[3]))
+end
