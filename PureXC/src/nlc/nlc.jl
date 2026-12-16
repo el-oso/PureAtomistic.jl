@@ -237,35 +237,44 @@ end
     return nothing
 end
 
+# The kept points as views of exactly `nkept` elements: `eachindex` over views of one length is the
+# in-bounds index set of every array in the loop, so the loop carries no bounds check.
+@inline function _nlc_views(ws::NLCWorkspace{T, P}) where {T, P}
+    n = ws.nkept
+    return view(ws.x, 1:n), view(ws.y, 1:n), view(ws.z, 1:n), view(ws.q, 1:n), ntuple(m -> view(ws.p[m], 1:n), Val(P))
+end
+
 # The row sums of point `s` (a kept index) over every kept point j, the diagonal included. Each
 # request returns the accumulators it needs: A at order 0, A and B at order 1.
 @inline function _nlc_row(term, ::Val{0}, ws::NLCWorkspace{T, P}, s) where {T, P}
-    xi, yi, zi = ws.x[s], ws.y[s], ws.z[s]
-    pi = ntuple(m -> ws.p[m][s], Val(P))
+    xs, ys, zs, qs, ps = _nlc_views(ws)
+    xi, yi, zi = xs[s], ys[s], zs[s]
+    pi = ntuple(m -> ps[m][s], Val(P))
     A = zero(T)
-    for j in 1:ws.nkept
-        dx = xi - ws.x[j]
-        dy = yi - ws.y[j]
-        dz = zi - ws.z[j]
+    @simd for j in eachindex(xs, ys, zs, qs, ps...)
+        dx = xi - xs[j]
+        dy = yi - ys[j]
+        dz = zi - zs[j]
         R2 = dx * dx + dy * dy + dz * dz
-        pj = ntuple(m -> ws.p[m][j], Val(P))
-        A += ws.q[j] * _nlc_pair(term, Val(0), R2, pi, pj).phi
+        pj = ntuple(m -> ps[m][j], Val(P))
+        A += qs[j] * _nlc_pair(term, Val(0), R2, pi, pj).phi
     end
     return (; A)
 end
 
 @inline function _nlc_row(term, ::Val{1}, ws::NLCWorkspace{T, P}, s) where {T, P}
-    xi, yi, zi = ws.x[s], ws.y[s], ws.z[s]
-    pi = ntuple(m -> ws.p[m][s], Val(P))
+    xs, ys, zs, qs, ps = _nlc_views(ws)
+    xi, yi, zi = xs[s], ys[s], zs[s]
+    pi = ntuple(m -> ps[m][s], Val(P))
     A = zero(T)
     B = ntuple(_ -> zero(T), Val(P))
-    for j in 1:ws.nkept
-        dx = xi - ws.x[j]
-        dy = yi - ws.y[j]
-        dz = zi - ws.z[j]
+    @simd for j in eachindex(xs, ys, zs, qs, ps...)
+        dx = xi - xs[j]
+        dy = yi - ys[j]
+        dz = zi - zs[j]
         R2 = dx * dx + dy * dy + dz * dz
-        pj = ntuple(m -> ws.p[m][j], Val(P))
-        qj = ws.q[j]
+        pj = ntuple(m -> ps[m][j], Val(P))
+        qj = qs[j]
         v = _nlc_pair(term, Val(1), R2, pi, pj)
         A += qj * v.phi
         B = _nlc_axpy(B, qj, v.dphi)
