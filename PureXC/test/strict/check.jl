@@ -31,9 +31,18 @@ StrictMode.assert_enabled()
 include(joinpath(@__DIR__, "workload.jl"))
 
 const CONTROL = "control" in ARGS
+const T0 = time()
+phase(name) = println("PHASE ", name, " ", round(time() - T0; digits = 1), " ", Sys.maxrss() >> 20)
 CONTROL ? run_control_workload() : run_workload()
+phase("workload")
 
 const P = PureXC
+
+# The value-free `:typestable` scan (scan.jl) of the instances the workload compiled, before the proofs run.
+# The control skips it.
+CONTROL || include(joinpath(@__DIR__, "scan.jl"))
+phase("instances")
+
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"
 only_for(g) = g === :noalloc ? NOALLOC_ONLY : nothing
@@ -77,14 +86,30 @@ for g in (:typestable, :noboxing)
         0
     end
     println("CHECKED proof ", g, " ", n)
+    phase("proof $g")
+end
+
+# The scan of `audit(P; sweep = true)`, in batches: StrictMode's memos are cleared between them, which
+# bounds the peak memory, and no verdict depends on what an earlier judgment left in them.
+const SCAN_BATCH = 1000
+function scan_findings(g)
+    fs = audit(P; guarantees = (g,), dispatch_suggest = false)
+    items = StrictMode._compiled_items(P; guarantees = (g,), only = only_for(g))
+    for batch in Iterators.partition(items, SCAN_BATCH)
+        append!(fs, StrictMode._map_findings(StrictMode._scan_findings, batch))
+        StrictMode.clear_cache!()
+        GC.gc()
+    end
+    return fs
 end
 
 for g in (:noalloc, :noboxing)
-    fs = audit(P; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
+    fs = scan_findings(g)
     for f in fs
         f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
     end
     println("CHECKED scan ", g, " ", count(f -> f.status === :pass, fs))
+    phase("scan $g")
 end
 
 # Every function of another package the package adds methods to (the methods `@contract` writes),
@@ -143,6 +168,7 @@ Base.visit(Core.methodtable) do m
     end
     return nothing
 end
+phase("other")
 for g in OTHER_GUARANTEES
     println("CHECKED other ", g, " ", nother[g])
 end
