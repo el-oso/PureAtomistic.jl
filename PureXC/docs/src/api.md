@@ -56,6 +56,10 @@ pbe_vdw
 b88_vdw
 m062x_x
 m062x_c
+wb97x_d
+exact_exchange
+wb97m_v
+ExactExchange
 b3lyp
 b2plyp
 dsd_pbep86

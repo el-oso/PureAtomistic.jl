@@ -99,6 +99,8 @@ const FUNCTIONALS = (
     ("m06l", m06l, (:mgga_x_m06_l, :mgga_c_m06_l)),
     ("m062x_x", m062x_x, :hyb_mgga_x_m06_2x),
     ("m062x", m062x, (:hyb_mgga_x_m06_2x, :mgga_c_m06_2x)),
+    ("wb97x_d", wb97x_d, :hyb_gga_xc_wb97x_d),
+    ("wb97m_v", wb97m_v, :hyb_mgga_xc_wb97m_v),
     ("pbe_vdw", pbe_vdw, (:gga_x_pbe, :lda_c_pw)),
     ("b88_vdw", b88_vdw, (:gga_x_b88, :lda_c_pw)),
 )
@@ -300,6 +302,8 @@ const C_32 = Dict(
     ("m06l", :restricted) => (5, 0.4993), ("m06l", :polarized) => (5, 0.4995),
     ("m062x_x", :restricted) => (5, 0.4992), ("m062x_x", :polarized) => (5, 0.4992),
     ("m062x", :restricted) => (5, 0.4991), ("m062x", :polarized) => (5, 0.4998),
+    ("wb97x_d", :restricted) => (5, 0.4976), ("wb97x_d", :polarized) => (5, 0.498),
+    ("wb97m_v", :restricted) => (5, 0.4994), ("wb97m_v", :polarized) => (5, 0.4996),
     ("pbe_vdw", :restricted) => (5, 0.4966), ("pbe_vdw", :polarized) => (5, 0.4983),
     ("b88_vdw", :restricted) => (5, 0.4942), ("b88_vdw", :polarized) => (5, 0.498),
 )
@@ -342,6 +346,8 @@ const TIE_COUNT = Dict(
     ("m06l", :restricted) => 0, ("m06l", :polarized) => 0,
     ("m062x_x", :restricted) => 0, ("m062x_x", :polarized) => 0,
     ("m062x", :restricted) => 0, ("m062x", :polarized) => 0,
+    ("wb97x_d", :restricted) => 0, ("wb97x_d", :polarized) => 0,
+    ("wb97m_v", :restricted) => 0, ("wb97m_v", :polarized) => 0,
     ("pbe_vdw", :restricted) => 0, ("pbe_vdw", :polarized) => 1764,
     ("b88_vdw", :restricted) => 0, ("b88_vdw", :polarized) => 1764,
 )
@@ -399,6 +405,8 @@ const KNOWN = Dict(
     ("m06l", :restricted) => (0, 0.0), ("m06l", :polarized) => (3924, 0.02349),
     ("m062x_x", :restricted) => (0, 0.0), ("m062x_x", :polarized) => (3024, 1.103e6),
     ("m062x", :restricted) => (0, 0.0), ("m062x", :polarized) => (3607, 0.03136),
+    ("wb97x_d", :restricted) => (0, 0.0), ("wb97x_d", :polarized) => (1088, 627.8),
+    ("wb97m_v", :restricted) => (0, 0.0), ("wb97m_v", :polarized) => (5358, 10.95),
     ("pbe_vdw", :restricted) => (0, 0.0), ("pbe_vdw", :polarized) => (264, 0.001859),
     ("b88_vdw", :restricted) => (0, 0.0), ("b88_vdw", :polarized) => (390, 0.00503),
 )

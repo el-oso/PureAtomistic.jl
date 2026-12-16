@@ -8,7 +8,7 @@ using TypeContracts: TypeContracts, interface_trait
 # Every shipped functional in the number type `T`.
 functionals(::Type{T}) where {T} = (
     lda_x(T), lda_c_pw(T), lda_c_pw_mod(T), lda_c_vwn(T), lda_c_vwn_rpa(T), lda_c_pz(T), pbe_x(T), pbe_c(T), b88_x(T), lyp_c(T), p86_c(T), mpw91_x(T), pbe(T), b3lyp(T), b2plyp(T), dsd_pbep86(T), mpw2plyp(T),
-    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T), m062x_x(T), m062x_c(T), m062x(T), pbe_vdw(T), b88_vdw(T),
+    tpss_x(T), tpss_c(T), tpss(T), scan_x(T), scan_c(T), scan(T), m06l_x(T), m06l_c(T), m06l(T), m062x_x(T), m062x_c(T), m062x(T), wb97x_d(T), wb97m_v(T), pbe_vdw(T), b88_vdw(T),
 )
 
 # Restricted and polarized point inputs in `T`, with σαβ inside its bound.
@@ -124,6 +124,7 @@ function number_type_workload(::Type{T}) where {T}
     PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
     XC(((1, pbe_x(T)), (1, pbe_c(T))))
     exx_fraction(b3lyp(T))
+    exact_exchange(wb97x_d(T)); exact_exchange(lda_x(T))
     pt2_fractions(b2plyp(T))
     pt2_fractions(dsd_pbep86(T))
     pt2_fractions(dsd_pbep86(T; DSD_PBEP86_SET_A...))

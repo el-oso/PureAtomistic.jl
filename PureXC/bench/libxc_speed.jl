@@ -21,7 +21,7 @@
 # A cell is a functional (`lda_x`, `lda_c_pw`, `lda_c_pw_mod`, `lda_c_vwn`, `lda_c_vwn_rpa`,
 # `pbe_x`, `pbe_c`, `pbe()`, `b88_x`, `lyp_c`, `b3lyp()`, `b2plyp()`, `lda_c_pz`, `p86_c`, `mpw91_x`,
 # `dsd_pbep86()`, `mpw2plyp()`, `tpss_x`, `tpss_c`, `tpss()`, `scan_x`, `scan_c`, `scan()`, `m06l_x`,
-# `m06l_c`, `m06l()`, `m062x_x`, `m062x_c`, `m062x()`, `pbe_vdw` and `b88_vdw`), a spin case, a derivative order
+# `m06l_c`, `m06l()`, `m062x_x`, `m062x_c`, `m062x()`, `wb97x_d`, `wb97m_v`, `pbe_vdw` and `b88_vdw`), a spin case, a derivative order
 # k ∈ {0, 1, 2} (every arm computes every order 0 to k into preallocated outputs) and a precision of
 # the PureXC arm. The PureXC arm includes its input validation. A reference evaluates a composite
 # (`pbe()`, `b3lyp()`, `b2plyp()`, `dsd_pbep86()`, `mpw2plyp()`) in each of the forms it has, and its
@@ -162,6 +162,8 @@ const NATIVE_IDS = Dict(
     "m06l_c" => :mgga_c_m06_l,
     "m062x_x" => :hyb_mgga_x_m06_2x,
     "m062x_c" => :mgga_c_m06_2x,
+    "wb97x_d" => :hyb_gga_xc_wb97x_d,
+    "wb97m_v" => :hyb_mgga_xc_wb97m_v,
 )
 # The functionals that are composites (`XC`s) in PureXC; a reference times them through
 # `component_ids` and, where NATIVE_IDS has one, its own functional.

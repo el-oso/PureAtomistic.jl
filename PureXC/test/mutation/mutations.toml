@@ -17,6 +17,9 @@
 "src/gga/p86_c.jl" = ["p86_tests.jl"]
 "src/gga/pbe_c.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl", "tpss_c_rules_tests.jl"]
 "src/gga/pbe_x.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "pbe_tests.jl"]
+"src/gga/wb97x_d.jl" = ["wb97x_d_tests.jl"]
+"src/mgga/wb97m_v.jl" = ["wb97m_v_tests.jl"]
+"src/lda/erf_attenuation.jl" = ["wb97x_d_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
 "src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "tpss_c_rules_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
@@ -3552,3 +3555,436 @@ file = "src/mgga/m06_c.jl"
 find = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.0008448011, 0.0),'
 replace = '    (0.1166404, -0.09120847, -0.06726189, 6.72058e-5, 0.00092928121, 0.0),'
 expect = "m062x_c reference rows"
+
+[[mutation]]
+name = "wb97x-d-cx0"
+file = "src/gga/wb97x_d.jl"
+find = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6386),'''
+replace = '''(0.777965, 0.66116, 0.574541, -5.25671, 11.6386),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cx1"
+file = "src/gga/wb97x_d.jl"
+find = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6386),'''
+replace = '''(0.777964, 0.66117, 0.574541, -5.25671, 11.6386),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cx2"
+file = "src/gga/wb97x_d.jl"
+find = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6386),'''
+replace = '''(0.777964, 0.66116, 0.574542, -5.25671, 11.6386),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cx3"
+file = "src/gga/wb97x_d.jl"
+find = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6386),'''
+replace = '''(0.777964, 0.66116, 0.574541, -5.25672, 11.6386),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cx4"
+file = "src/gga/wb97x_d.jl"
+find = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6386),'''
+replace = '''(0.777964, 0.66116, 0.574541, -5.25671, 11.6387),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-css1"
+file = "src/gga/wb97x_d.jl"
+find = '''(1.0, -6.90539, 31.3343, -51.0533, 26.4423),'''
+replace = '''(1.0, -6.90540, 31.3343, -51.0533, 26.4423),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-css4"
+file = "src/gga/wb97x_d.jl"
+find = '''(1.0, -6.90539, 31.3343, -51.0533, 26.4423),'''
+replace = '''(1.0, -6.90539, 31.3343, -51.0533, 26.4424),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cos1"
+file = "src/gga/wb97x_d.jl"
+find = '''(1.0, 1.79413, -12.0477, 14.0847, -8.50809),'''
+replace = '''(1.0, 1.79414, -12.0477, 14.0847, -8.50809),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-cos4"
+file = "src/gga/wb97x_d.jl"
+find = '''(1.0, 1.79413, -12.0477, 14.0847, -8.50809),'''
+replace = '''(1.0, 1.79413, -12.0477, 14.0847, -8.50810),'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-omega"
+file = "src/gga/wb97x_d.jl"
+find = '''    0.2,
+)
+_wb97x_d_params(::Type{BigFloat})'''
+replace = '''    0.21,
+)
+_wb97x_d_params(::Type{BigFloat})'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-gamma-x"
+file = "src/gga/wb97x_d.jl"
+find = '''convert(R, 0.004), convert(R, 0.2), convert(R, 0.006)'''
+replace = '''convert(R, 0.005), convert(R, 0.2), convert(R, 0.006)'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-gamma-ss"
+file = "src/gga/wb97x_d.jl"
+find = '''convert(R, 0.004), convert(R, 0.2), convert(R, 0.006)'''
+replace = '''convert(R, 0.004), convert(R, 0.21), convert(R, 0.006)'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-gamma-ab"
+file = "src/gga/wb97x_d.jl"
+find = '''convert(R, 0.004), convert(R, 0.2), convert(R, 0.006)'''
+replace = '''convert(R, 0.004), convert(R, 0.2), convert(R, 0.007)'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-kf"
+file = "src/gga/wb97x_d.jl"
+find = '''kf = cbrt(6 * big(π)^2))'''
+replace = '''kf = cbrt(6 * big(π)^3))'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-exchange-prefactor"
+file = "src/gga/wb97x_d.jl"
+find = '''cx = 3 * cbrt(3 / (4 * big(π))) / 2,'''
+replace = '''cx = 3 * cbrt(3 / (4 * big(π))) / 3,'''
+expect = "reference values of wb97x_d|wb97x_d agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97x-d-channel-cut"
+file = "src/gga/wb97x_d.jl"
+find = '''    return ifelse(cut, zero(t), t), s2'''
+replace = '''    return t, s2'''
+expect = "wb97x_d threshold rules|wb97x_d agrees with the spec|wb97x_d array layer"
+
+[[mutation]]
+name = "wb97x-d-delta-cut"
+file = "src/gga/wb97x_d.jl"
+find = '''(ifelse(cuta, ea, z) + ifelse(cutb, eb, z))'''
+replace = '''z'''
+expect = "wb97x_d threshold rules"
+
+[[mutation]]
+name = "wb97x-d-sigma-floor"
+file = "src/gga/wb97x_d.jl"
+find = '''    g = _raise(σ, thr.sigma_floor) / 4'''
+replace = '''    g = σ / 4'''
+expect = "wb97x_d threshold rules"
+
+[[mutation]]
+name = "wb97x-d-restricted-cut"
+file = "src/gga/wb97x_d.jl"
+find = '''    cut = value(ρ) / 2 <= thr.density'''
+replace = '''    cut = value(ρ) <= thr.density'''
+expect = "wb97x_d threshold rules"
+
+[[mutation]]
+name = "wb97x-d-caller-density"
+file = "src/gga/wb97x_d.jl"
+find = '''@inline _wb97_caller_density(e::Real, n, nr) = ifelse(n == nr, e, e * (n / nr))'''
+replace = '''@inline _wb97_caller_density(e::Real, n, nr) = e'''
+expect = "wb97x_d threshold rules|wb97x_d agrees with the spec"
+
+[[mutation]]
+name = "wb97x-d-short-range-fraction"
+file = "src/gga/wb97x_d.jl"
+find = '''ExactExchange{T}(f.ω, 1 - f.cx[1], one(T))'''
+replace = '''ExactExchange{T}(f.ω, f.cx[1], one(T))'''
+expect = "wb97x_d exact-exchange data"
+
+[[mutation]]
+name = "wb97x-d-cutoff"
+file = "src/gga/wb97x_d.jl"
+find = '''@inline _cutoff(f::WB97XD, ρ::Real, σ::Real) = ρ < f.thresholds.density'''
+replace = '''@inline _cutoff(f::WB97XD, ρ::Real, σ::Real) = ρ < 0'''
+expect = "wb97x_d threshold rules"
+
+[[mutation]]
+name = "wb97x-d-switch"
+file = "src/lda/erf_attenuation.jl"
+find = '''_attenuation_switch(::Type{R}) where {R} = convert(R, 5) / 3'''
+replace = '''_attenuation_switch(::Type{R}) where {R} = convert(R, 1) / 30'''
+expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
+
+[[mutation]]
+name = "wb97x-d-erfc-terms"
+file = "src/lda/erf_attenuation.jl"
+find = '''@inline _erfc_terms(::Type{Float64}) = 80'''
+replace = '''@inline _erfc_terms(::Type{Float64}) = 20'''
+expect = "attenuation function agrees with the spec|erf of the attenuation function"
+
+[[mutation]]
+name = "wb97x-d-hermite-sign"
+file = "src/lda/erf_attenuation.jl"
+find = '''ifelse(iseven(m), one(T), -one(T))'''
+replace = '''one(T)'''
+expect = "attenuation function agrees with the spec|erf of the attenuation function"
+
+[[mutation]]
+name = "wb97x-d-series-term"
+file = "src/lda/erf_attenuation.jl"
+find = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), _ATTENUATION_TERMS)'''
+replace = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 3)), _ATTENUATION_TERMS)'''
+expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
+
+[[mutation]]
+name = "wb97x-d-closed-form"
+file = "src/lda/erf_attenuation.jl"
+find = '''closed = 1 - (convert(R, 4) / 3) * ix * bracket'''
+replace = '''closed = 1 - (convert(R, 3) / 3) * ix * bracket'''
+expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
+
+[[mutation]]
+name = "wb97m-v-cx00"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.85, 0.259, 1.007),'''
+replace = '''(0.86, 0.259, 1.007),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cx10"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.85, 0.259, 1.007),'''
+replace = '''(0.85, 0.260, 1.007),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cx01"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.85, 0.259, 1.007),'''
+replace = '''(0.85, 0.259, 1.008),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-css00"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.443, -4.535, -3.39, 4.278, -1.437),'''
+replace = '''(0.444, -4.535, -3.39, 4.278, -1.437),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-css10"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.443, -4.535, -3.39, 4.278, -1.437),'''
+replace = '''(0.443, -4.536, -3.39, 4.278, -1.437),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-css20"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.443, -4.535, -3.39, 4.278, -1.437),'''
+replace = '''(0.443, -4.535, -3.40, 4.278, -1.437),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-css43"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.443, -4.535, -3.39, 4.278, -1.437),'''
+replace = '''(0.443, -4.535, -3.39, 4.279, -1.437),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-css04"
+file = "src/mgga/wb97m_v.jl"
+find = '''(0.443, -4.535, -3.39, 4.278, -1.437),'''
+replace = '''(0.443, -4.535, -3.39, 4.278, -1.438),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos00"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.001, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos10"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.0, 1.359, 2.924, -1.39, -8.812, 9.142),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos20"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.0, 1.358, 2.925, -1.39, -8.812, 9.142),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos60"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.0, 1.358, 2.924, -1.40, -8.812, 9.142),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos21"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.0, 1.358, 2.924, -1.39, -8.813, 9.142),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-cos61"
+file = "src/mgga/wb97m_v.jl"
+find = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.142),'''
+replace = '''(1.0, 1.358, 2.924, -1.39, -8.812, 9.143),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-omega"
+file = "src/mgga/wb97m_v.jl"
+find = '''    0.3, 6.0, 0.01,
+)
+_wb97m_v_params(::Type{BigFloat})'''
+replace = '''    0.31, 6.0, 0.01,
+)
+_wb97m_v_params(::Type{BigFloat})'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-nlc-b"
+file = "src/mgga/wb97m_v.jl"
+find = '''    0.3, 6.0, 0.01,
+)
+_wb97m_v_params(::Type{BigFloat})'''
+replace = '''    0.3, 5.9, 0.01,
+)
+_wb97m_v_params(::Type{BigFloat})'''
+expect = "wb97m_v data and exact-exchange fractions"
+
+[[mutation]]
+name = "wb97m-v-gss-power"
+file = "src/mgga/wb97m_v.jl"
+find = '''c[4] * ((w2 * w2) * (u2 * u))'''
+replace = '''c[4] * ((w2 * w) * (u2 * u))'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-gos-power"
+file = "src/mgga/wb97m_v.jl"
+find = '''u * (c[5] * w2 + c[6] * w6)'''
+replace = '''u * (c[5] * w + c[6] * w6)'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-gx-term"
+file = "src/mgga/wb97m_v.jl"
+find = '''c[1] + c[2] * w + c[3] * u
+@inline function _wb97m_gss'''
+replace = '''c[1] + c[2] * w + c[3] * w
+@inline function _wb97m_gss'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-tau-unif"
+file = "src/mgga/wb97m_v.jl"
+find = '''τu = (3 * k.kf^2 / 10) * (n * (c * c))'''
+replace = '''τu = (3 * k.kf^2 / 5) * (n * (c * c))'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-w-small"
+file = "src/mgga/wb97m_v.jl"
+find = '''w = ifelse(small, 1 - 2 * (τ * d), 2 * (τu * d) - 1)'''
+replace = '''w = ifelse(small, 1 - (τ * d), 2 * (τu * d) - 1)'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-w-large"
+file = "src/mgga/wb97m_v.jl"
+find = '''w = ifelse(small, 1 - 2 * (τ * d), 2 * (τu * d) - 1)'''
+replace = '''w = ifelse(small, 1 - 2 * (τ * d), (τu * d) - 1)'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-wab"
+file = "src/mgga/wb97m_v.jl"
+find = '''return 1 - 4 * ps / (1 + ps / pl)'''
+replace = '''return 1 - 2 * ps / (1 + ps / pl)'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-restricted-cut"
+file = "src/mgga/wb97m_v.jl"
+find = '''cut = value(ρ) / 2 <= f.thresholds.density'''
+replace = '''cut = value(ρ) <= f.thresholds.density'''
+expect = "wb97m_v threshold rules"
+
+[[mutation]]
+name = "wb97m-v-density-threshold"
+file = "src/mgga/wb97m_v.jl"
+find = '''default_thresholds(T, 1.0e-13, 4.641588833612789e-18,'''
+replace = '''default_thresholds(T, 1.0e-14, 4.641588833612789e-18,'''
+expect = "wb97m_v threshold rules"
+
+[[mutation]]
+name = "wb97m-v-tau-threshold"
+file = "src/mgga/wb97m_v.jl"
+find = '''    convert(T, 1.0e-20),
+)
+
+kind(::WB97MV)'''
+replace = '''    convert(T, 1.0e-19),
+)
+
+kind(::WB97MV)'''
+expect = "wb97m_v threshold rules"
+
+[[mutation]]
+name = "wb97m-v-pw-variant"
+file = "src/mgga/wb97m_v.jl"
+find = '''_wb97m_v_params(T)..., lda_c_pw_mod(T),'''
+replace = '''_wb97m_v_params(T)..., lda_c_pw(T),'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
+
+[[mutation]]
+name = "wb97m-v-short-range-fraction"
+file = "src/mgga/wb97m_v.jl"
+find = '''ExactExchange{T}(f.ω, 1 - f.cx[1], one(T))'''
+replace = '''ExactExchange{T}(f.ω, f.cx[1], one(T))'''
+expect = "wb97m_v data and exact-exchange fractions"
+
+[[mutation]]
+name = "wb97m-v-caller-density"
+file = "src/mgga/wb97m_v.jl"
+find = '''return _wb97_caller_density(e, value(ρ[1]) + value(ρ[2]), value(na) + value(nb))'''
+replace = '''return e'''
+expect = "wb97m_v threshold rules|wb97m_v agrees with the spec"
+
+[[mutation]]
+name = "wb97m-v-channel-cut"
+file = "src/mgga/wb97m_v.jl"
+find = '''return ifelse(cut, zero(t), t), s2, p'''
+replace = '''return t, s2, p'''
+expect = "wb97m_v threshold rules"
+
+[[mutation]]
+name = "wb97m-v-cutoff"
+file = "src/mgga/wb97m_v.jl"
+find = '''@inline _cutoff(f::WB97MV, ρ::Real, σ::Real, τ::Real) = ρ < f.thresholds.density'''
+replace = '''@inline _cutoff(f::WB97MV, ρ::Real, σ::Real, τ::Real) = ρ < 0'''
+expect = "wb97m_v threshold rules"
+
+[[mutation]]
+name = "wb97m-v-delta-cut"
+file = "src/mgga/wb97m_v.jl"
+find = '''Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta)) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))'''
+replace = '''Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta))'''
+expect = "wb97m_v threshold rules"
