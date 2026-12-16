@@ -91,13 +91,14 @@ include("mgga/wb97m_v.jl")
 include("array.jl")
 include("composite.jl")
 include("nlc/nlc.jl")
+include("nlc/vv10.jl")
 include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA, family, kind
 export xc_derivatives, energy_density, xc_evaluate!, xc_outputs, XC, pbe, b3lyp, b2plyp, dsd_pbep86, DSD_PBEP86_SET_A, mpw2plyp, tpss, scan, m06l, m062x, pbe_vdw, b88_vdw, exx_fraction, pt2_fractions, zk
 export lda_x, lda_c_pw, lda_c_pw_mod, lda_c_vwn, lda_c_vwn_rpa, lda_c_pz, pbe_x, pbe_c, b88_x, lyp_c, p86_c, mpw91_x, tpss_x, tpss_c, scan_x, scan_c, m06l_x, m06l_c, m062x_x, m062x_c, wb97x_d, wb97m_v, exact_exchange, ExactExchange
-export nonlocal_term, nlc_workspace, nlc_prepare!, nlc_accumulate!, nlc_evaluate!
-public NonlocalCorrelation, NLCWorkspace, Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation, P86Correlation, MPW91Exchange, TPSSExchange, TPSSCorrelation, SCANExchange, SCANCorrelation, M06Exchange, M06Correlation, WB97XD, WB97MV
+export vv10, nlc_parameters, nonlocal_term, nlc_workspace, nlc_prepare!, nlc_accumulate!, nlc_evaluate!
+public VV10Correlation, NonlocalCorrelation, NLCWorkspace, Thresholds, default_thresholds, LDAExchange, PW92Correlation, VWNCorrelation, VWNRPACorrelation, PZ81Correlation, PBEExchange, PBECorrelation, B88Exchange, LYPCorrelation, P86Correlation, MPW91Exchange, TPSSExchange, TPSSCorrelation, SCANExchange, SCANCorrelation, M06Exchange, M06Correlation, WB97XD, WB97MV
 
 # The instantiations the StrictMode policy checks of the uniform-gas kernels of `lda/pw92.jl` and of
 # form 7 of `mgga/tpss_c.jl`, declared after every file is included so that each declaration sees
