@@ -99,6 +99,8 @@ const FUNCTIONALS = (
     ("m06l", m06l, (:mgga_x_m06_l, :mgga_c_m06_l)),
     ("m062x_x", m062x_x, :hyb_mgga_x_m06_2x),
     ("m062x", m062x, (:hyb_mgga_x_m06_2x, :mgga_c_m06_2x)),
+    ("pbe_vdw", pbe_vdw, (:gga_x_pbe, :lda_c_pw)),
+    ("b88_vdw", b88_vdw, (:gga_x_b88, :lda_c_pw)),
 )
 const SPINS = (:restricted, :polarized)
 
@@ -298,6 +300,8 @@ const C_32 = Dict(
     ("m06l", :restricted) => (5, 0.4993), ("m06l", :polarized) => (5, 0.4995),
     ("m062x_x", :restricted) => (5, 0.4992), ("m062x_x", :polarized) => (5, 0.4992),
     ("m062x", :restricted) => (5, 0.4991), ("m062x", :polarized) => (5, 0.4998),
+    ("pbe_vdw", :restricted) => (5, 0.4966), ("pbe_vdw", :polarized) => (5, 0.4983),
+    ("b88_vdw", :restricted) => (5, 0.4942), ("b88_vdw", :polarized) => (5, 0.498),
 )
 # The number of tie points per functional and spin case (`zeta_tie`), measured: the points of the
 # polarized rows ζ = ±(1 − eps) of the grid whose smaller channel n·eps/2 is above n_thr, so that
@@ -338,6 +342,8 @@ const TIE_COUNT = Dict(
     ("m06l", :restricted) => 0, ("m06l", :polarized) => 0,
     ("m062x_x", :restricted) => 0, ("m062x_x", :polarized) => 0,
     ("m062x", :restricted) => 0, ("m062x", :polarized) => 0,
+    ("pbe_vdw", :restricted) => 0, ("pbe_vdw", :polarized) => 1764,
+    ("b88_vdw", :restricted) => 0, ("b88_vdw", :polarized) => 1764,
 )
 # The known differences per functional and spin case: (count, Libxc's largest relative error
 # against `spec_big` over them, by the zero rule, at orders 0 to 2), measured. None is a straddle
@@ -393,6 +399,8 @@ const KNOWN = Dict(
     ("m06l", :restricted) => (0, 0.0), ("m06l", :polarized) => (3924, 0.02349),
     ("m062x_x", :restricted) => (0, 0.0), ("m062x_x", :polarized) => (3024, 1.103e6),
     ("m062x", :restricted) => (0, 0.0), ("m062x", :polarized) => (3607, 0.03136),
+    ("pbe_vdw", :restricted) => (0, 0.0), ("pbe_vdw", :polarized) => (264, 0.001859),
+    ("b88_vdw", :restricted) => (0, 0.0), ("b88_vdw", :polarized) => (390, 0.00503),
 )
 # The rule-8 points per functional and spin case (`rule8_big`): (count, Libxc's largest relative
 # error against `spec_big` over them, by the zero rule, at orders 0 to 2), measured; a row without an
@@ -622,12 +630,19 @@ function libxc_fields(refs, family, spin, pts)
     total = Dict{Symbol, Matrix{Float64}}()
     zk = zeros(length(pts))
     for (w, id) in refs
-        r, lapl = libxc_evaluate(id, family, pol, kw, length(pts))
+        # An LDA term of a GGA or meta-GGA sum depends on the density only and has no gradient or
+        # kinetic-energy outputs.
+        lda = startswith(String(id), "lda")
+        r, lapl = libxc_evaluate(id, lda ? :lda : family, pol, lda ? (; rho) : kw, length(pts))
         for (k, v) in pairs(lapl)
             all(iszero, v) || error("libxc: $id returned a nonzero Laplacian output $k")
         end
         zk .+= w .* vec(r.zk)
         for n in names
+            if !hasproperty(r, n)
+                lda || error("libxc: $id has no output $n")
+                continue
+            end
             m = w .* getfield(r, n)
             m = pol ? m : reshape(m, 1, :)
             total[n] = haskey(total, n) ? total[n] .+ m : copy(m)

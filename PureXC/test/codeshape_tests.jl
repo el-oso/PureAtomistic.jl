@@ -515,14 +515,14 @@ end
 # The code-shape items of codeshape_part_<k>_tests.jl each cover the cells of one of two shares of
 # FUNCTIONALS, so that each file stays within the time and memory budget of a test file. This item
 # holds the checks that cover every cell: the tables name only bench cells, and the host-independent
-# limits on them hold. 29 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional
+# limits on them hold. 31 functionals, each with 2 spin cases, 3 orders and 2 precisions; a functional
 # appended to FUNCTIONALS adds 12. The allocation checks of codeshape_alloc_<k>_tests.jl cover them in
 # ten shares.
 @testitem "code-shape tables" setup = [CodeShape] begin
     using .CodeShape
     using TOML
     keys_of_cells = Set(CodeShape.cell_key(c...) for c in CodeShape.cells())
-    @test length(CodeShape.cells()) == 348
+    @test length(CodeShape.cells()) == 372
     @test all(k -> last(split(k, ' '; limit = 2)) in keys_of_cells, keys(CodeShape.KNOWN_SCALAR))
     @test all(e -> all(in(CodeShape.VETTED), e[2]), values(CodeShape.KNOWN_SCALAR))
     @test length(CodeShape.KNOWN_SCALAR) <= CodeShape.KNOWN_SCALAR_MAX
