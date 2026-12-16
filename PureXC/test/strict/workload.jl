@@ -121,6 +121,7 @@ end
 # The calls of `run_workload` in the number type `T`.
 function number_type_workload(::Type{T}) where {T}
     strict_workload(T)
+    nlc_workload(T)
     PureXC.default_thresholds(T, 1.0e-12, 1.0e-16, 2.220446049250313e-16)
     XC(((1, pbe_x(T)), (1, pbe_c(T))))
     exx_fraction(b3lyp(T))
@@ -137,6 +138,31 @@ function number_type_workload(::Type{T}) where {T}
     hybrid = XC(((1, b3lyp(T)), (0.5, lda_x(T))); exx = 0.1)
     exx_fraction(hybrid)
     each(exercise_xc, (nested, hybrid), T, point_inputs(T))
+    return nothing
+end
+
+# The nonlocal grid calls of a VV10 term in `T`: restricted and polarized inputs at orders 0 and 1,
+# a range, and the terms of the functionals.
+function nlc_workload(::Type{T}) where {T}
+    term = vv10(T; b = T(6), C = T(0.01), density_threshold = T(1.0e-13))
+    nlc_parameters(term); nlc_parameters(pbe(T)); nonlocal_term(wb97m_v(T)); nonlocal_term(pbe(T))
+    nonlocal_term(XC(((1, pbe_x(T)),); nlc = term))
+    n = 6
+    r = T[0.1i + 0.3(j == 2) * i for j in 1:3, i in 1:n]
+    w = fill(T(0.5), n)
+    ρ = T[0.3 / i for i in 1:n]
+    σ = T[0.02 / i for i in 1:n]
+    ρp = vcat(ρ' ./ 2, ρ' ./ 2)
+    σp = vcat(σ' ./ 4, σ' ./ 4, σ' ./ 4)
+    ws = nlc_workspace(term, n)
+    V, M = () -> zeros(T, n), () -> zeros(T, 2, n)
+    nlc_evaluate!((; e = V()), ws, term, Val(0), r, w, ρ, σ)
+    nlc_evaluate!((; e = V()), ws, term, Val(0), r, w, ρp, σp)
+    nlc_evaluate!((; e = V(), vrho = V(), vsigma = V()), ws, term, Val(1), r, w, ρ, σ)
+    nlc_evaluate!((; e = V(), vrho = M(), vsigma = zeros(T, 3, n)), ws, term, Val(1), r, w, ρp, σp)
+    nlc_prepare!(ws, term, Val(1), r, w, ρ, σ)
+    nlc_accumulate!((; e = V(), vrho = V(), vsigma = V()), ws, term, Val(1), 2:4)
+    nlc_accumulate!((; e = V(), vrho = V(), vsigma = V()), ws, term, Val(0), 2:4)
     return nothing
 end
 
