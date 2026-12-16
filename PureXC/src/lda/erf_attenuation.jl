@@ -2,9 +2,9 @@
 # `lda/lda_x_erf.md`. Labels (E1)–(E3) are those of that spec. The variable is x = 1/(2a) = k_Fσ/ω,
 # so that y = x² = 1/(4a²) is the argument of the series (E3).
 
-# d_j of (E3), (−1)^(j+1)·2/((j + 2)!·(2j + 1)) for j = 1…28, in 256-bit BigFloat and rounded once
+# d_j of (E3), (−1)^(j+1)·2/((j + 2)!·(2j + 1)) for j = 1…24, in 256-bit BigFloat and rounded once
 # to Float64 and Float32 at load.
-const _ATTENUATION_TERMS = 28
+const _ATTENUATION_TERMS = 24
 const _ATTENUATION_EXACT = setprecision(BigFloat, 256) do
     ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), Val(_ATTENUATION_TERMS))
 end
@@ -35,7 +35,7 @@ end
 # erfc(x) for x ≥ 5/3 by the continued fraction
 #     erfc(x) = exp(−x²)/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + …)))),
 # evaluated backward; it converges for every x > 0 and fastest at large x.
-@inline function _erfc_large(x::R) where {R}
+@inline function _erfc_large_cf(x::R) where {R}
     f = x
     for k in _erfc_terms(R):-1:1
         f = x + (convert(R, k) / 2) / f
@@ -43,25 +43,73 @@ end
     return _gauss(x) / (sqrt(convert(R, π)) * f)
 end
 
+# Polynomial Σ c_i x^(i−1) as four interleaved Horner chains in x⁴, so that the dependent
+# multiply-adds do not set the pace of a vectorized loop.
+@inline function _horner4(c::Tuple, x)
+    n = length(c)
+    z = x * x
+    w = z * z
+    p0 = _m06_poly(ntuple(i -> c[4i - 3], Val(cld(n, 4))), w)
+    p1 = _m06_poly(ntuple(i -> c[4i - 2], Val(cld(n - 1, 4))), w)
+    p2 = _m06_poly(ntuple(i -> c[4i - 1], Val(cld(n - 2, 4))), w)
+    p3 = _m06_poly(ntuple(i -> c[4i], Val(cld(n - 3, 4))), w)
+    return (p0 + x * p1) + z * (p2 + x * p3)
+end
+
+# Hardware floats evaluate erfc(x) = exp(−x²)·Ψ/(√π·x) for x ≥ 5/3 with Ψ(x) = √π·x·erfcx(x) =
+# 1 − 1/(2x²) + …, a function free of data-dependent loops, so that the evaluation vectorizes. With
+# t = 1/x, Ψ is a polynomial
+#   in t − _ERFC_CENTER of degree 16 for x < _ERFC_SPLIT, interpolating Ψ at the Chebyshev
+#     nodes of [1/_ERFC_SPLIT, 3/5];
+#   in t² of degree 12 for x ≥ _ERFC_SPLIT, interpolating Ψ at the Chebyshev nodes of
+#     [0, 1/_ERFC_SPLIT²].
+# The interpolants fit the continued fraction of `_erfc_large_cf`; their relative error against it is below 1e-15 over the whole range (the test holds erfc to 5e-14).
+const _ERFC_SPLIT = 4
+const _ERFC_CENTER = 0.4
+
+# The interpolation coefficients, lowest power first, rounded once from the 384-bit BigFloat fit
+# (the test "erfc coefficients" regenerates and compares them).
+const _ERFC_FLOAT64 = (
+    mid = (0.9341113794389103, -0.2762590560632228, -0.14035309018920733, 0.2932727816566987, -0.21146098919473844, -0.020562915604500707, 0.2730659077388008, -0.3998199657562023, 0.28487569161205095, 0.10003338103562896, -0.6443042562121902, 1.0807461349232446, -1.0347059685832278, 0.13863012179316467, 1.815154629022737, -4.126698516052004, 3.7767874926883023),
+    tail = (0.9999999999999999, -0.49999999999925926, 0.749999999329735, -1.8749997597095753, 6.56245480552776, -29.52612887126107, 162.04316517585417, -1036.5202424959782, 7225.098056282326, -49073.08194918293, 278851.49358149845, -1.09328007726717e6, 2.110891354525606e6),
+)
+const _ERFC_FLOAT32 = (
+    mid = (0.93411136f0, -0.27625906f0, -0.14035308f0, 0.2932728f0, -0.211461f0, -0.020562915f0, 0.2730659f0, -0.39981997f0, 0.2848757f0, 0.10003338f0, -0.6443043f0, 1.0807462f0, -1.034706f0, 0.13863012f0, 1.8151547f0, -4.1266985f0, 3.7767875f0),
+    tail = (1.0f0, -0.5f0, 0.75f0, -1.8749998f0, 6.5624547f0, -29.526129f0, 162.04317f0, -1036.5203f0, 7225.098f0, -49073.082f0, 278851.5f0, -1.0932801f6, 2.1108912f6),
+)
+@inline _erfc_coefficients(::Type{Float64}) = _ERFC_FLOAT64
+@inline _erfc_coefficients(::Type{Float32}) = _ERFC_FLOAT32
+
+@inline function _erfc_large(x::R) where {R <: Union{Float32, Float64}}
+    t = inv(x)
+    c = _erfc_coefficients(R)
+    mid = _horner4(c.mid, t - convert(R, _ERFC_CENTER))
+    tail = _horner4(c.tail, t * t)
+    return _gauss(x) * (t * ifelse(x < _ERFC_SPLIT, mid, tail)) * inv(sqrt(convert(R, π)))
+end
+@inline _erfc_large(x) = _erfc_large_cf(x)
+
 # erf(x) = 1 − erfc(x) for x ≥ 5/3, where erfc ≤ 0.017 so that the difference loses nothing. A series
 # has the derivatives (2/√π)·(−1)^(k−1)·H_(k−1)(x₀)·exp(−x₀²) of order k ≥ 1 (Hermite polynomials).
 @inline _erf_large(x::Real) = 1 - _erfc_large(x)
+
+# The coefficients u_0 … u_(K−1) of exp(−2x₀h − h²) = Σ u_k h^k, from (k + 1)u_(k+1) = −2x₀u_k − 2u_(k−1).
+@generated function _erf_gauss_coefficients(x0, ::Val{K}) where {K}
+    body = Any[:(u0 = one(x0))]
+    for k in 1:(K - 1)
+        prev = k == 1 ? :(zero(x0)) : Symbol(:u, k - 2)
+        push!(body, :($(Symbol(:u, k)) = -2 * (x0 * $(Symbol(:u, k - 1)) + $prev) / convert(typeof(x0), $k)))
+    end
+    push!(body, Expr(:tuple, (Symbol(:u, k) for k in 0:(K - 1))...))
+    return Expr(:block, body...)
+end
+
+# erf(x₀ + h) = erf(x₀) + (2/√π)·exp(−x₀²)·Σ u_k h^(k+1)/(k + 1).
 @inline function _erf_large(x::Taylor{N, K, M, T}) where {N, K, M, T}
     x0 = value(x)
     c = 2 * _gauss(x0) / sqrt(convert(T, π))
-    # h[k] = H_(k−2)(x₀)/(k − 1)! with the recurrence H_(m+1) = 2x₀H_m − 2m·H_(m−1).
-    d = ntuple(Val(K + 1)) do j
-        if j == 1
-            return 1 - _erfc_large(x0)
-        end
-        m = j - 2
-        hm1, hm = zero(T), one(T)
-        for i in 1:m
-            hm1, hm = hm, 2 * x0 * hm - 2 * (i - 1) * hm1
-        end
-        # erf^(k)/k! with k = j − 1: c·(−1)^(k−1)·H_(k−1)/k!
-        return c * ifelse(iseven(m), one(T), -one(T)) * hm / factorial(m + 1)
-    end
+    u = _erf_gauss_coefficients(x0, Val(K))
+    d = (1 - _erfc_large(x0), map((uk, k) -> c * uk / k, u, ntuple(i -> convert(T, i), Val(K)))...)
     return compose(x, d, one(T))
 end
 
@@ -80,7 +128,7 @@ end
     closed = 1 - (convert(R, 4) / 3) * ix * bracket
     y = ifelse(big, zero(x), x) * ifelse(big, zero(x), x)
     d = _attenuation_d(R)
-    return ifelse(big, closed, y * _m06_poly(d, y))
+    return ifelse(big, closed, y * _horner4(d, y))
 end
 
 # exp(−x²) of a number or series.

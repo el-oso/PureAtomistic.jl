@@ -145,9 +145,10 @@ end
     ta, s2a = _wb97x_d_channel(f, na, saa, cuta)
     tb, s2b = _wb97x_d_channel(f, nb, sbb, cutb)
     _, _, γab = _wb97_gammas(R)
-    ea, eb = _ueg_same(f.pw, na), _ueg_same(f.pw, nb)
+    ga, gb = _ueg_g1(f.pw, na), _ueg_g1(f.pw, nb)
+    ea, eb = na * ga, nb * gb
     z = zero(ea + eb)
-    Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta)) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))
+    Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta), ga, gb) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))
     return ta + tb + Δ * _b97_g(f.cos, γab, (s2a + s2b) / 2)
 end
 
@@ -159,7 +160,10 @@ end
     n = _raise(ρ, thr.density)
     g = _raise(σ, thr.sigma_floor) / 4
     cut = value(ρ) / 2 <= thr.density
-    return _wb97x_d_energy(f, n / 2, n / 2, g, g, cut, cut)
+    t, s2 = _wb97x_d_channel(f, n / 2, g, cut)
+    eσ, eαβ = _ueg_restricted(f.pw, n)
+    Δ = eαβ + ifelse(cut, eσ + eσ, zero(eσ))
+    return (t + t) + Δ * _b97_g(f.cos, _wb97_gammas(typeof(value(n)))[3], s2)
 end
 
 # Polarized: each channel raised to n_thr (rule 2), the channels at or below n_thr cut (rule 3) and σ_αα

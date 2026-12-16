@@ -21,7 +21,7 @@
 "src/mgga/wb97m_v.jl" = ["wb97m_v_tests.jl"]
 "src/lda/erf_attenuation.jl" = ["wb97x_d_tests.jl"]
 "src/lda/lda_x.jl" = ["lda_tests.jl"]
-"src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "tpss_c_rules_tests.jl"]
+"src/lda/pw92.jl" = ["lda_tests.jl", "m06_kernels_tests.jl", "m06l_c_rules_tests.jl", "tpss_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl"]
 "src/lda/pz81.jl" = ["pz_tests.jl"]
 "src/lda/vwn.jl" = ["vwn_tests.jl"]
 "src/lda/zeta_lda.jl" = ["lda_tests.jl", "pz_tests.jl", "vwn_tests.jl"]
@@ -382,22 +382,36 @@ expect = "pbe_x polarized entries that couple the channels are zero"
 [[mutation]]
 name = "pbe-x-dense-store-order"
 file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
-replace = '_round_robin_stores(::Union{B88Exchange, MPW91Exchange, TPSSExchange}) = true'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+replace = '_round_robin_stores(::Union{B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "b88-x-dense-store-order"
 file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, MPW91Exchange, TPSSExchange}) = true'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
 name = "mpw91-x-dense-store-order"
 file = "src/array.jl"
-find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange}) = true'
-replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, TPSSExchange}) = true'
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+expect = "array loop vectorizes"
+
+[[mutation]]
+name = "wb97x-d-dense-store-order"
+file = "src/array.jl"
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97MV}) = true'
+expect = "array loop vectorizes"
+
+[[mutation]]
+name = "wb97m-v-dense-store-order"
+file = "src/array.jl"
+find = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD, WB97MV}) = true'
+replace = '_round_robin_stores(::Union{PBEExchange, B88Exchange, MPW91Exchange, TPSSExchange, WB97XD}) = true'
 expect = "array loop vectorizes"
 
 [[mutation]]
@@ -3722,25 +3736,67 @@ replace = '''_attenuation_switch(::Type{R}) where {R} = convert(R, 1) / 30'''
 expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
 
 [[mutation]]
-name = "wb97x-d-erfc-terms"
+name = "wb97x-d-erfc-split"
 file = "src/lda/erf_attenuation.jl"
-find = '''@inline _erfc_terms(::Type{Float64}) = 80'''
-replace = '''@inline _erfc_terms(::Type{Float64}) = 20'''
+find = '''const _ERFC_SPLIT = 4'''
+replace = '''const _ERFC_SPLIT = 2'''
+expect = "attenuation function agrees with the spec|erf of the attenuation function"
+
+[[mutation]]
+name = "wb97x-d-erfc-mid-coefficient"
+file = "src/lda/erf_attenuation.jl"
+find = '''-0.2762590560632228, -0.14035309018920733'''
+replace = '''-0.27, -0.14035309018920733'''
+expect = "attenuation function agrees with the spec|erf of the attenuation function"
+
+[[mutation]]
+name = "wb97x-d-erfc-tail-coefficient"
+file = "src/lda/erf_attenuation.jl"
+find = '''6.56245480552776, -29.52612887126107'''
+replace = '''6.5, -29.52612887126107'''
 expect = "attenuation function agrees with the spec|erf of the attenuation function"
 
 [[mutation]]
 name = "wb97x-d-hermite-sign"
 file = "src/lda/erf_attenuation.jl"
-find = '''ifelse(iseven(m), one(T), -one(T))'''
-replace = '''one(T)'''
+find = '''-2 * (x0 * $(Symbol(:u, k - 1)) + $prev)'''
+replace = '''2 * (x0 * $(Symbol(:u, k - 1)) + $prev)'''
 expect = "attenuation function agrees with the spec|erf of the attenuation function"
 
 [[mutation]]
 name = "wb97x-d-series-term"
 file = "src/lda/erf_attenuation.jl"
-find = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), _ATTENUATION_TERMS)'''
-replace = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 3)), _ATTENUATION_TERMS)'''
+find = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 1)), Val(_ATTENUATION_TERMS))'''
+replace = '''ntuple(j -> 2 * (-1)^(j + 1) / (factorial(big(j + 2)) * (2j + 3)), Val(_ATTENUATION_TERMS))'''
 expect = "attenuation function agrees with the spec|wb97x_d agrees with the spec"
+
+[[mutation]]
+name = "wb97x-d-restricted-opposite"
+file = "src/lda/pw92.jl"
+find = '''return h * g1, n * (g0 - g1)'''
+replace = '''return h * g1, n * (g0 + g1)'''
+expect = "wb97x_d agrees with the spec|wb97m_v agrees with the spec"
+
+[[mutation]]
+name = "wb97x-d-opposite-given-g"
+file = "src/lda/pw92.jl"
+find = '''return n * dpw + no * (εm - go)'''
+replace = '''return n * dpw + no * (εm + go)'''
+expect = "wb97x_d agrees with the spec|wb97m_v agrees with the spec"
+
+[[mutation]]
+name = "wb97m-v-delta-gos-split"
+file = "src/mgga/wb97m_v.jl"
+find = '''(Δ * u) * (c[5] * w2 + c[6] * w6)'''
+replace = '''(Δ * w) * (c[5] * w2 + c[6] * w6)'''
+expect = "wb97m_v agrees with the spec|reference values of wb97m_v"
+
+[[mutation]]
+name = "wb97m-v-derived-scale"
+file = "src/mgga/wb97m_v.jl"
+find = '''ntuple(i -> convert(T, inv(s[i])), Val(N))'''
+replace = '''ntuple(i -> convert(T, s[i]), Val(N))'''
+expect = "reference values of wb97m_v|wb97m_v agrees with the spec"
 
 [[mutation]]
 name = "wb97x-d-closed-form"
@@ -3879,8 +3935,8 @@ expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat t
 [[mutation]]
 name = "wb97m-v-gos-power"
 file = "src/mgga/wb97m_v.jl"
-find = '''u * (c[5] * w2 + c[6] * w6)'''
-replace = '''u * (c[5] * w + c[6] * w6)'''
+find = '''(Δ * u) * (c[5] * w2 + c[6] * w6)'''
+replace = '''(Δ * u) * (c[5] * w + c[6] * w6)'''
 expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
 
 [[mutation]]
@@ -3916,8 +3972,8 @@ expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat t
 [[mutation]]
 name = "wb97m-v-wab"
 file = "src/mgga/wb97m_v.jl"
-find = '''return 1 - 4 * ps / (1 + ps / pl)'''
-replace = '''return 1 - 2 * ps / (1 + ps / pl)'''
+find = '''1 - 4 * (pa / (pa + pb)) * pb'''
+replace = '''1 - 2 * (pa / (pa + pb)) * pb'''
 expect = "reference values of wb97m_v|wb97m_v agrees with the spec in BigFloat to order 2"
 
 [[mutation]]
@@ -3985,6 +4041,6 @@ expect = "wb97m_v threshold rules"
 [[mutation]]
 name = "wb97m-v-delta-cut"
 file = "src/mgga/wb97m_v.jl"
-find = '''Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta)) + (ifelse(cuta, ea, z) + ifelse(cutb, eb, z))'''
-replace = '''Δ = _ueg_opposite(f.pw, na, nb, convert(R, f.thresholds.zeta))'''
+find = '''(ifelse(cuta, ea, z) + ifelse(cutb, eb, z))'''
+replace = '''z'''
 expect = "wb97m_v threshold rules"

@@ -268,10 +268,13 @@ end
 @testitem "erf of the attenuation function" begin
     using PureTaylor: variable
     setprecision(BigFloat, 600) do
-        for x in (5 / 3, 2.0, 3.5, 7.0)
+        for x in (5 / 3, 2.0, 3.5, 3.99, 4.0, 5.0, 7.0, 12.0)
             bx = big(x)
             erf_series = 2 / sqrt(big(π)) * sum((-1)^j * bx^(2j + 1) / (factorial(big(j)) * (2j + 1)) for j in 0:1200)
             @test PureXC._erf_large(x) ≈ Float64(erf_series) rtol = 4 * eps()
+            erfc_exact = 1 - erf_series
+            @test PureXC._erfc_large(x) ≈ Float64(erfc_exact) rtol = 5.0e-14
+            @test PureXC._erfc_large(Float32(x)) ≈ Float32(erfc_exact) rtol = 8 * eps(Float32)
             e = PureXC._erf_large(variable(Val(1), Val(3), Val(1), x))
             g = 2 / sqrt(big(π)) * exp(-bx^2)
             @test e.c[2] ≈ Float64(g) rtol = 1.0e-12
@@ -368,6 +371,33 @@ end
         for i in axes(ρp, 2)
             r = xc_derivatives(f, Val(2), (ρp[1, i], ρp[2, i]), (σp[1, i], σp[2, i], σp[3, i]))
             @test o.e[i] == r.e && o.vrho[:, i] == collect(r.vrho) && o.v2rhosigma[:, i] == collect(r.v2rhosigma)
+        end
+    end
+end
+
+# The erfc interpolation coefficients of `PureXC._ERFC_FLOAT64` and `_ERFC_FLOAT32`: the polynomials
+# through Ψ(x) = x/cf(x), cf the continued fraction of erfc, at the Chebyshev nodes of each interval,
+# fitted in 384-bit BigFloat and rounded once.
+@testitem "erfc coefficients" begin
+    setprecision(BigFloat, 384) do
+        function psi(x)
+            f = x
+            for k in 1500:-1:1
+                f = x + (big(k) / 2) / f
+            end
+            return x / f
+        end
+        function fit(g, a, b, c, D)
+            nodes = [(a + b) / 2 + (b - a) / 2 * cospi(big(2j + 1) / (2D)) for j in 0:(D - 1)]
+            V = [(s - c)^i for s in nodes, i in 0:(D - 1)]
+            return V \ [g(s) for s in nodes]
+        end
+        split = big(PureXC._ERFC_SPLIT)
+        mid = fit(t -> psi(inv(t)), 1 / split, big(3) / 5, big(PureXC._ERFC_CENTER), 17)
+        tail = fit(w -> psi(inv(sqrt(w))), big(0), 1 / split^2, big(0), 13)
+        for (R, c) in ((Float64, PureXC._ERFC_FLOAT64), (Float32, PureXC._ERFC_FLOAT32))
+            @test collect(c.mid) == R.(mid)
+            @test collect(c.tail) == R.(tail)
         end
     end
 end

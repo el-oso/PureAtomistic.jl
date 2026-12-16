@@ -524,7 +524,15 @@
 "wb97x-d-short-range-fraction" = 30
 "wb97x-d-cutoff" = 30
 "wb97x-d-switch" = 30
-"wb97x-d-erfc-terms" = 30
+"wb97x-d-erfc-split" = 30
+"wb97x-d-erfc-mid-coefficient" = 30
+"wb97x-d-erfc-tail-coefficient" = 30
+"wb97x-d-restricted-opposite" = 30
+"wb97x-d-opposite-given-g" = 30
+"wb97m-v-delta-gos-split" = 30
+"wb97m-v-derived-scale" = 30
+"wb97x-d-dense-store-order" = 30
+"wb97m-v-dense-store-order" = 30
 "wb97x-d-hermite-sign" = 30
 "wb97x-d-series-term" = 30
 "wb97x-d-closed-form" = 30
