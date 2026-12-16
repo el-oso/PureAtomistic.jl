@@ -3,7 +3,7 @@
 # The closed forms (V3), (V4), (V7) of the VV10 spec in 256-bit BigFloat at exact inputs, and the rows
 # of its section 11 (decimal inputs, printed as Float64).
 @testmodule VV10Reference begin
-    export closed_point, ROWS, big_constants
+    export closed_point, ROWS, big_constants, exact_vv10, G3, g3_grid
 
     const PI = big(pi)
 
@@ -23,6 +23,49 @@
             (κ, ω, κ / (6n), (fp3 - 4C * x^2 / n) / (2ω), C * x / (n^2 * ω))
         end
     end
+
+    # (E, e, vrho, vsigma, A, U, W) of (V10) in 256-bit BigFloat at the exact inputs of the grid; points
+    # with n below `thr` are dropped (zero entries).
+    function exact_vv10(r, w, n, g, b, C, thr)
+        return setprecision(BigFloat, 256) do
+            N = length(w)
+            keep = [i for i in 1:N if n[i] >= thr]
+            bb, CC, pi_ = big(b), big(C), big(pi)
+            kb = 3 * pi_ / 2 * (9 * pi_)^(-big(1) / 6) * bb
+            beta = (3 / bb^2)^(big(3) / 4) / 32
+            κ = Dict(i => kb * sqrt(cbrt(big(n[i]))) for i in keep)
+            ω = Dict(i => sqrt(CC * (big(g[i]) / big(n[i])^2)^2 + 4 * pi_ * big(n[i]) / 3) for i in keep)
+            A, U, W, e, vrho, vsigma = (zeros(BigFloat, N) for _ in 1:6)
+            for i in keep, j in keep
+                R2 = sum((big(r[d, i]) - big(r[d, j]))^2 for d in 1:3)
+                gi, gj = ω[i] * R2 + κ[i], ω[j] * R2 + κ[j]
+                phi = -3 / (2 * gi * gj * (gi + gj))
+                q = big(w[j]) * big(n[j])
+                A[i] += q * phi
+                U[i] -= q * phi * (1 / gi + 1 / (gi + gj))
+                W[i] -= q * R2 * phi * (1 / gi + 1 / (gi + gj))
+            end
+            for i in keep
+                x = big(g[i]) / big(n[i])^2
+                dk = κ[i] / (6 * big(n[i]))
+                dwn = (4 * pi_ / 3 - 4 * CC * x^2 / big(n[i])) / (2 * ω[i])
+                dwg = CC * x / (big(n[i])^2 * ω[i])
+                e[i] = big(n[i]) * (beta + A[i] / 2)
+                vrho[i] = beta + A[i] + big(n[i]) * (dk * U[i] + dwn * W[i])
+                vsigma[i] = big(n[i]) * dwg * W[i]
+            end
+            (sum(big(w[i]) * e[i] for i in 1:N), e, vrho, vsigma, A, U, W)
+        end
+    end
+
+    # The three-point grid G3 of the spec.
+    const G3 = (
+        r = [0.0 1.5 0.0; 0.0 0.0 2.0; 0.0 0.0 1.0],
+        w = [0.5, 1.25, 2.0],
+        n = [0.3, 0.05, 0.001],
+        g = [0.2, 1.0e-3, 1.0e-7],
+    )
+    g3_grid() = (r = copy(G3.r), w = copy(G3.w), n = copy(G3.n), g = copy(G3.g))
 
     # (n, γ, κ, ω₀, ∂κ/∂n, ∂ω₀/∂n, ∂ω₀/∂γ) at b = 6, C = 0.01, section 11 of the spec.
     const ROWS = (

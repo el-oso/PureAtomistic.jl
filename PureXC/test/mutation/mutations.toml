@@ -36,8 +36,8 @@
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
-"src/nlc/nlc.jl" = ["nlc_tests.jl"]
-"src/nlc/vv10.jl" = ["vv10_rules_tests.jl"]
+"src/nlc/nlc.jl" = ["nlc_tests.jl", "vv10_energy_tests.jl"]
+"src/nlc/vv10.jl" = ["vv10_rules_tests.jl", "vv10_energy_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -4103,3 +4103,46 @@ file = "src/nlc/vv10.jl"
 find = '''(isfinite(Ct) && Ct >= 0)'''
 replace = '''(isfinite(Ct) && Ct > 0)'''
 expect = "VV10 term errors and types"
+
+# The VV10 pair sum at order 0 and the grid layer's threshold and weight rules.
+[[mutation]]
+name = "vv10-pair-scale"
+file = "src/nlc/vv10.jl"
+find = '''-convert(T, 3) / 2'''
+replace = '''-convert(T, 3) / 3'''
+expect = "VV10 energy on G3"
+
+[[mutation]]
+name = "vv10-beta-term"
+file = "src/nlc/vv10.jl"
+find = '''_nlc_beta(f::VV10Correlation) = f.beta'''
+replace = '''_nlc_beta(f::VV10Correlation) = zero(f.beta)'''
+expect = "VV10 energy on G3"
+
+[[mutation]]
+name = "vv10-pair-outer-parameters"
+file = "src/nlc/vv10.jl"
+find = '''gp = pj[2] * R2 + pj[1]'''
+replace = '''gp = pi[2] * R2 + pi[1]'''
+expect = "VV10 energy on G3"
+
+[[mutation]]
+name = "nlc-energy-half"
+file = "src/nlc/nlc.jl"
+find = '''return (; e = ws.n[s] * (beta + A / 2))'''
+replace = '''return (; e = ws.n[s] * (beta + A))'''
+expect = "VV10 energy on G3"
+
+[[mutation]]
+name = "nlc-charge-weight"
+file = "src/nlc/nlc.jl"
+find = '''ws.q[kept] = convert(T, w[j]) * n'''
+replace = '''ws.q[kept] = n'''
+expect = "VV10 thresholds, ranges, weights"
+
+[[mutation]]
+name = "nlc-threshold-comparison"
+file = "src/nlc/nlc.jl"
+find = '''        if n < thr'''
+replace = '''        if n <= thr'''
+expect = "VV10 thresholds, ranges, weights|toy kernel: ranges, thresholds and weights"

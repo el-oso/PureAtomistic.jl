@@ -108,3 +108,13 @@ end
     dw = derivatives(w, (one_t, one_t))
     return (; p = (value(k), value(w)), dn = (dk[2], dw[2]), dg = (dk[3], dw[3]))
 end
+
+# The kernel Φ = −3/(2 g g′ (g + g′)) with g = ω₀ R² + κ, g′ = ω₀′ R² + κ′: the pair function returns
+# 1/(g g′ (g + g′)), one division, and `_nlc_scale` is the factor −3/2 applied once per row.
+@inline _nlc_scale(::VV10Correlation{T}) where {T} = -convert(T, 3) / 2
+
+@inline function _nlc_pair(::VV10Correlation, ::Val{0}, R2, pi, pj)
+    g = pi[2] * R2 + pi[1]
+    gp = pj[2] * R2 + pj[1]
+    return (; phi = inv(g * gp * (g + gp)))
+end
