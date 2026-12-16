@@ -1,5 +1,5 @@
-# Run in a fresh process by the item "every compiled instance passes the value-free typestable scan":
-# loads the package, runs the workload of `workload.jl`, then judges every compiled specialization
+# Included by `check.jl` after the package workload, in the same process, for the item "every compiled
+# instance passes the value-free typestable scan": judges every compiled specialization
 # of every method of the module `PureXC` itself with StrictMode's value-free `findings` for
 # `:typestable`. Its submodule `PureXC.CodeGen`, the code that writes the generated functions' and
 # macros' code, is not judged, and neither is the body of a generated function's generator
@@ -19,22 +19,12 @@
 # StrictMode's caches are cleared between batches of instances: that bounds the peak memory, and
 # no verdict depends on what an earlier judgment left in them.
 #
-# Prints the time and peak memory of each phase, one line per failing record, then counts:
-#   PHASE <name> <seconds> <peak RSS in MiB>
-#   FAIL <R|A> <specialization> | <code> <reason>
-#   CHECKED <judged instances> ROOTS <roots> GENERATED <judged> SKIPPED <skipped>
+# Prints one line per failing record, then the counts:
+#   SCANFAIL <R|A> <specialization> | <code> <reason>
+#   INSTANCES <judged instances> ROOTS <roots> GENERATED <judged> SKIPPED <skipped>
 # where GENERATED counts the judged instances of generated functions and SKIPPED the instances of
 # generator bodies.
-t = time()
-using PureXC, StrictMode, StrictModeTest
-StrictMode.assert_enabled()
-println("PHASE load ", round(time() - t; digits = 1), " ", Sys.maxrss() >> 20)
-t = time()
-include(joinpath(@__DIR__, "workload.jl"))
-run_workload()
-println("PHASE workload ", round(time() - t; digits = 1), " ", Sys.maxrss() >> 20)
 
-t = time()
 # The types of the generator bodies of the package's generated functions.
 generators = Set{Any}()
 Base.visit(Core.methodtable) do m
@@ -67,12 +57,11 @@ for (k, mi) in enumerate(instances)
     roots += root
     for f in findings(mi.specTypes; guarantees = (:typestable,))
         f.status === :fail || continue
-        println("FAIL ", root ? "R" : "A", " ", mi.specTypes, " | ", f.code, " ", f.reason)
+        println("SCANFAIL ", root ? "R" : "A", " ", mi.specTypes, " | ", f.code, " ", f.reason)
     end
     if iszero(k % BATCH)
         StrictMode.clear_cache!()
         GC.gc()
     end
 end
-println("PHASE findings ", round(time() - t; digits = 1), " ", Sys.maxrss() >> 20)
-println("CHECKED ", length(instances), " ROOTS ", roots, " GENERATED ", generated, " SKIPPED ", skipped)
+println("INSTANCES ", length(instances), " ROOTS ", roots, " GENERATED ", generated, " SKIPPED ", skipped)

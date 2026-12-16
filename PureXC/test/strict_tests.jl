@@ -1,5 +1,7 @@
 # `test/strict/check.jl` in a fresh process, once after the package workload and once after the
-# failing control's workload. Its output lines are described at the top of that file.
+# failing control's workload. Its output lines are described at the top of that file and of
+# `test/strict/scan.jl`, which the package run includes. The package run is shared by the items that
+# read it, so the workload compiles once.
 @testmodule StrictRun begin
     using PureXC
     function run_check(args...)
@@ -8,6 +10,9 @@
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
+    # The output of the package run, produced by the first item that needs it.
+    const PACKAGE_RUN = Ref{String}()
+    package_run() = isassigned(PACKAGE_RUN) ? PACKAGE_RUN[] : (PACKAGE_RUN[] = run_check())
     # The gates: each engine with the guarantees it judges.
     const GATES = (
         ("proof", "typestable"), ("proof", "noboxing"),
@@ -17,12 +22,12 @@
     const OTHER = ("interface_trait", "_contract_specs", "_contract_desc")
 end
 
-# Budget exception: this item takes 9 minutes 58 seconds and peaks at 6.5 GB. The workload compiles about
-# 20k specializations in 5 minutes, and the scan of every specialization adds 2 GB. The other items
-# stay within 5 minutes and 2 GB.
+# Budget exception: the package run takes about 415 s and peaks at 6.0 GB. One process holds about 2.4 GB
+# after the workload of about 24k specializations, almost all of it native code that the garbage collector
+# cannot reclaim, and the judging adds the rest. The other items stay within 5 minutes and 2 GB.
 @testitem "StrictMode policy holds in PureXC" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: run_check, checked, GATES, OTHER
-    out = run_check()
+    using .StrictRun: package_run, checked, GATES, OTHER
+    out = package_run()
     failures = filter(startswith("FAIL "), split(out, '\n'))
     isempty(failures) || foreach(println, failures)
     @test isempty(failures)
@@ -55,19 +60,17 @@ end
     @test occursin(r"^FAIL unlisted other Tuple\{typeof\(abs2\), "m, out)
 end
 
-# `test/strict/scan.jl` in a fresh process: after the package workload, every compiled specialization
+# `test/strict/scan.jl`, run by the package run after the workload: every compiled specialization
 # that the script judges passes StrictMode's value-free `:typestable` scan. What it judges and its
 # output lines are described at the top of that file.
-@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks] begin
-    using PureXC
-    script = joinpath(pkgdir(PureXC), "test", "strict", "scan.jl")
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
-    out = read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
-    m = match(r"^CHECKED (\d+) ROOTS (\d+) GENERATED (\d+) SKIPPED (\d+)$"m, out)
+@testitem "every compiled instance passes the value-free typestable scan" tags = [:checks] setup = [StrictRun] begin
+    using .StrictRun: package_run
+    out = package_run()
+    m = match(r"^INSTANCES (\d+) ROOTS (\d+) GENERATED (\d+) SKIPPED (\d+)$"m, out)
     @test !isnothing(m) && parse(Int, m[1]) > 0
     # The specializations of the generated functions are judged; only their generator bodies are not.
     @test !isnothing(m) && parse(Int, m[3]) > 0 && parse(Int, m[4]) > 0
-    @test !occursin(r"^FAIL "m, out)
+    @test !occursin(r"^SCANFAIL "m, out)
 end
 
 # The constant-parameter helpers of the functionals: every compiled instance of each (those of the
@@ -91,4 +94,14 @@ end
     end
     isempty(failing) || println("instances failing the scan:\n  ", join(failing, "\n  "))
     @test isempty(failing)
+end
+
+# `check.jl` batches its scans through StrictMode's `_compiled_items`, `_map_findings` and `_scan_findings`,
+# which are not public.
+@testitem "StrictMode internals used by the strict check exist" tags = [:checks] begin
+    using StrictMode
+    msg = "the strict check of test/strict/check.jl needs StrictMode internals that this StrictMode no longer has: "
+    @test hasmethod(StrictMode._compiled_items, Tuple{Module}, (:guarantees, :only, :exempt)) || error(msg * "_compiled_items(::Module; guarantees, only, exempt)")
+    @test hasmethod(StrictMode._map_findings, Tuple{Any, Vector}) || error(msg * "_map_findings(analyze, items)")
+    @test hasmethod(StrictMode._scan_findings, Tuple{Any, Any, Any}) || error(msg * "_scan_findings(f, types, guarantees)")
 end
