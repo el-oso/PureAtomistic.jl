@@ -57,3 +57,13 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
 Uniform-gas sum rule check (the delta = 0 integral of 4 pi D^2 phi vanishes, stated by [D04]), the
 committed reference rows, spin and PW92 constant ambiguities beyond the ruling of the design
 (q0 uses `lda_c_pw`).
+
+## 7. Reference rows job
+
+The 300 reference points (`reference_points()` of `test/scans/vdw_kernel_reference.jl`: 24 log-spaced d
+from 1e-3 to 40, all pairs d <= d') are computed by one `xcjob` run (id 20261216-231843-87875, 4 threads,
+12 GB) writing `test/scans/data/vdw_kernel_rows_raw.txt`: two Gauss-Legendre configurations and tanh-sinh
+(h = 0.05), 192 bits. Each line is `index d d' GL1 GL2 TS`. The plan's requirement is that every row's
+tanh-sinh value agrees with Gauss-Legendre to 1e-30; if a row misses it, reduce h and rerun that row.
+The raw file is untracked until the run finishes and the agreement is checked; then it is merged into
+`data/vdw_kernel_rows.txt`.
