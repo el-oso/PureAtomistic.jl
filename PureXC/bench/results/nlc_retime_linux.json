@@ -1,0 +1,5159 @@
+{
+ "base": "5e14d18",
+ "complete": true,
+ "hardware": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+ "head": "d3e8301",
+ "julia": "1.13.5",
+ "kind": "retime",
+ "rounds": [
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002024171,
+     "calibration_before": 0.002024597,
+     "machine_after": {
+      "load1": 2.41,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "machine_before": {
+      "load1": 2.48,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.039078621,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.002019938,
+     "calibration_before": 0.0020217560000000004,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 2.41,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "median_seconds": 0.039147711,
+     "samples": 3
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020245915000000002,
+     "calibration_before": 0.002025238,
+     "machine_after": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.05845368150000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002024637,
+     "calibration_before": 0.0020253135,
+     "machine_after": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.05914667750000001,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020207545,
+     "calibration_before": 0.00202127,
+     "machine_after": {
+      "load1": 3.49,
+      "max_cpu_mhz": 1983.443,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.11734340500000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020229485,
+     "calibration_before": 0.002020414,
+     "machine_after": {
+      "load1": 3.37,
+      "max_cpu_mhz": 1994.554,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 3.49,
+      "max_cpu_mhz": 1983.443,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.11810289600000001,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.002023715,
+     "calibration_before": 0.002024527,
+     "machine_after": {
+      "load1": 4.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.34,
+      "max_cpu_mhz": 1989.909,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.11983104400000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020244865,
+     "calibration_before": 0.0020250525,
+     "machine_after": {
+      "load1": 3.34,
+      "max_cpu_mhz": 1989.909,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 3.37,
+      "max_cpu_mhz": 1994.554,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.12523150500000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020180985,
+     "calibration_before": 0.0020240895000000004,
+     "machine_after": {
+      "load1": 3.9,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 3.9,
+      "max_cpu_mhz": 1996.451,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.0663359415,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020212340000000002,
+     "calibration_before": 0.0020173920000000002,
+     "machine_after": {
+      "load1": 3.74,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.9,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.066507592,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016807,
+     "calibration_before": 0.0020192265,
+     "machine_after": {
+      "load1": 3.9,
+      "max_cpu_mhz": 1996.026,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 4.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.0278103325,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020167270000000003,
+     "calibration_before": 0.002021471,
+     "machine_after": {
+      "load1": 4.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 4.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.027780947,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020197525000000003,
+     "calibration_before": 0.0020173985,
+     "machine_after": {
+      "load1": 4.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 4.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.027740766500000003,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020229485,
+     "calibration_before": 0.0020188460000000004,
+     "machine_after": {
+      "load1": 4.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 4.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.028293599000000003,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020164510000000003,
+     "calibration_before": 0.002016301,
+     "machine_after": {
+      "load1": 2.16,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.05,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.23662722200000003,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002018736,
+     "calibration_before": 0.0020172975,
+     "machine_after": {
+      "load1": 2.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 2.16,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.24057872000000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002024797,
+     "calibration_before": 0.002025303,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.539951197,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020176285,
+     "calibration_before": 0.002022292,
+     "machine_after": {
+      "load1": 3.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 2.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.536134624,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020171430000000003,
+     "calibration_before": 0.0020166715,
+     "machine_after": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.75
+     },
+     "machine_before": {
+      "load1": 2.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.0
+     },
+     "median_seconds": 0.10084538500000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020169275,
+     "calibration_before": 0.002017644,
+     "machine_after": {
+      "load1": 2.05,
+      "max_cpu_mhz": 1993.914,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.75
+     },
+     "median_seconds": 0.101027318,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017528,
+     "calibration_before": 0.0020175230000000002,
+     "machine_after": {
+      "load1": 2.05,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.05,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.224958184,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002018175,
+     "calibration_before": 0.0020173885000000003,
+     "machine_after": {
+      "load1": 2.05,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.05,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.22120498900000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020243115,
+     "calibration_before": 0.0020244065,
+     "machine_after": {
+      "load1": 2.92,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.15820125100000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020179195,
+     "calibration_before": 0.0020215605,
+     "machine_after": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 2.92,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.16276268000000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020240955000000002,
+     "calibration_before": 0.00202659,
+     "machine_after": {
+      "load1": 2.48,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 2.54,
+      "max_cpu_mhz": 1992.664,
+      "temp_c": 52.25
+     },
+     "median_seconds": 0.372722565,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020194215,
+     "calibration_before": 0.0020239905,
+     "machine_after": {
+      "load1": 2.54,
+      "max_cpu_mhz": 1992.664,
+      "temp_c": 52.25
+     },
+     "machine_before": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.37297567200000004,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020257390000000004,
+     "calibration_before": 0.002025509,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.06685102750000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020244915000000004,
+     "calibration_before": 0.0020244065,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.066773176,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.00201805,
+     "calibration_before": 0.0020239900000000003,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.13908342,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020183550000000003,
+     "calibration_before": 0.0020181445,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.135350202,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020142735,
+     "calibration_before": 0.0020140485,
+     "machine_after": {
+      "load1": 2.52,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.71,
+      "max_cpu_mhz": 1989.637,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.039020643,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020197535,
+     "calibration_before": 0.00202547,
+     "machine_after": {
+      "load1": 2.71,
+      "max_cpu_mhz": 1989.637,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 2.84,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.039150311,
+     "samples": 3
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020144390000000002,
+     "calibration_before": 0.0020142140000000003,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.52,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.058067970000000003,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002014449,
+     "calibration_before": 0.002013748,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.058713559000000005,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020148500000000003,
+     "calibration_before": 0.002015231,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2017.817,
+      "temp_c": 50.625
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.75
+     },
+     "median_seconds": 0.117417064,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002014885,
+     "calibration_before": 0.0020150605,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.75
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.11711238700000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.002015952,
+     "calibration_before": 0.0020163430000000003,
+     "machine_after": {
+      "load1": 2.09,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.625
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2017.817,
+      "temp_c": 50.625
+     },
+     "median_seconds": 0.117935996,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016569,
+     "calibration_before": 0.0020165035,
+     "machine_after": {
+      "load1": 2.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.09,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.625
+     },
+     "median_seconds": 0.118595079,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020165695,
+     "calibration_before": 0.002015337,
+     "machine_after": {
+      "load1": 2.06,
+      "max_cpu_mhz": 1991.546,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.066468423,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017156,
+     "calibration_before": 0.0020171250000000003,
+     "machine_after": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.0663677165,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020173200000000004,
+     "calibration_before": 0.0020166045,
+     "machine_after": {
+      "load1": 2.07,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.07,
+      "max_cpu_mhz": 1996.257,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.0278776025,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020176715,
+     "calibration_before": 0.0020164140000000002,
+     "machine_after": {
+      "load1": 2.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.07,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.027908657500000003,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002016073,
+     "calibration_before": 0.0020158220000000004,
+     "machine_after": {
+      "load1": 2.07,
+      "max_cpu_mhz": 1996.257,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.027706204,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020174710000000003,
+     "calibration_before": 0.0020175455,
+     "machine_after": {
+      "load1": 2.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.0281436735,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020196755,
+     "calibration_before": 0.002018974,
+     "machine_after": {
+      "load1": 4.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.92,
+      "max_cpu_mhz": 1985.005,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.243102388,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020253750000000003,
+     "calibration_before": 0.0020259355,
+     "machine_after": {
+      "load1": 3.92,
+      "max_cpu_mhz": 1985.005,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1987.179,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.237708559,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020262385000000003,
+     "calibration_before": 0.002025542,
+     "machine_after": {
+      "load1": 3.49,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "machine_before": {
+      "load1": 4.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.536669884,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002025697,
+     "calibration_before": 0.0020247765,
+     "machine_after": {
+      "load1": 3.24,
+      "max_cpu_mhz": 1988.673,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.49,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "median_seconds": 0.5400632900000001,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002025008,
+     "calibration_before": 0.0020219475000000002,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1983.972,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.10102693,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020173480000000004,
+     "calibration_before": 0.002020854,
+     "machine_after": {
+      "load1": 3.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.4,
+      "max_cpu_mhz": 1988.275,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.10127404200000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020216365,
+     "calibration_before": 0.0020206595,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1988.989,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1983.972,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.22490109600000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020252585,
+     "calibration_before": 0.002025574,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1987.179,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 1988.989,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.22916728800000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002025478,
+     "calibration_before": 0.0020221625,
+     "machine_after": {
+      "load1": 3.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.1632984,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002024717,
+     "calibration_before": 0.0020220760000000003,
+     "machine_after": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.13,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "median_seconds": 0.16260369400000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002021386,
+     "calibration_before": 0.002018982,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1994.039,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.19,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.377590713,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020176400000000002,
+     "calibration_before": 0.0020228595,
+     "machine_after": {
+      "load1": 2.84,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1994.039,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.372589251,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020249015,
+     "calibration_before": 0.0020252225,
+     "machine_after": {
+      "load1": 3.14,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.14,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "median_seconds": 0.0681445145,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020247865000000004,
+     "calibration_before": 0.002025102,
+     "machine_after": {
+      "load1": 3.14,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.375
+     },
+     "machine_before": {
+      "load1": 3.24,
+      "max_cpu_mhz": 1988.673,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.06612358900000001,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020259085000000005,
+     "calibration_before": 0.00202394,
+     "machine_after": {
+      "load1": 3.13,
+      "max_cpu_mhz": 1985.166,
+      "temp_c": 52.5
+     },
+     "machine_before": {
+      "load1": 3.14,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.13552307600000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002020809,
+     "calibration_before": 0.0020257590000000002,
+     "machine_after": {
+      "load1": 3.13,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.625
+     },
+     "machine_before": {
+      "load1": 3.13,
+      "max_cpu_mhz": 1985.166,
+      "temp_c": 52.5
+     },
+     "median_seconds": 0.135502101,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016464,
+     "calibration_before": 0.0020173265,
+     "machine_after": {
+      "load1": 2.98,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 3.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.039063417,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020165900000000004,
+     "calibration_before": 0.00201667,
+     "machine_after": {
+      "load1": 2.83,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.98,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.039166384000000005,
+     "samples": 3
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002017687,
+     "calibration_before": 0.0020166895,
+     "machine_after": {
+      "load1": 2.7,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.058429614000000005,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020163645000000003,
+     "calibration_before": 0.002016725,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.83,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.0588339125,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020160085000000003,
+     "calibration_before": 0.0020162645,
+     "machine_after": {
+      "load1": 2.72,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.7,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.117472344,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016164,
+     "calibration_before": 0.0020158635000000003,
+     "machine_after": {
+      "load1": 2.72,
+      "max_cpu_mhz": 1996.029,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.72,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.11741747500000001,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.002016981,
+     "calibration_before": 0.0020167305,
+     "machine_after": {
+      "load1": 2.77,
+      "max_cpu_mhz": 1984.209,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.66,
+      "max_cpu_mhz": 1994.468,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.11764413900000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017562,
+     "calibration_before": 0.002016851,
+     "machine_after": {
+      "load1": 2.66,
+      "max_cpu_mhz": 1994.468,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.72,
+      "max_cpu_mhz": 1996.029,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.117168561,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016851,
+     "calibration_before": 0.0020161845000000005,
+     "machine_after": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1992.037,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.67,
+      "max_cpu_mhz": 1992.916,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.06653053650000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020167960000000004,
+     "calibration_before": 0.0020193005,
+     "machine_after": {
+      "load1": 2.61,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1992.037,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.06628124500000002,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.00201598,
+     "calibration_before": 0.002015869,
+     "machine_after": {
+      "load1": 2.67,
+      "max_cpu_mhz": 1992.916,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.73,
+      "max_cpu_mhz": 1994.261,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.027837704,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020158785,
+     "calibration_before": 0.002016139,
+     "machine_after": {
+      "load1": 2.73,
+      "max_cpu_mhz": 1994.261,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.79,
+      "max_cpu_mhz": 1993.613,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.027861026000000004,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020167755,
+     "calibration_before": 0.002016906,
+     "machine_after": {
+      "load1": 2.79,
+      "max_cpu_mhz": 1993.124,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.77,
+      "max_cpu_mhz": 1984.209,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.028209530000000003,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020162695,
+     "calibration_before": 0.0020171810000000003,
+     "machine_after": {
+      "load1": 2.79,
+      "max_cpu_mhz": 1993.613,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.79,
+      "max_cpu_mhz": 1993.124,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.0281545115,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020131800000000003,
+     "calibration_before": 0.0020155245,
+     "machine_after": {
+      "load1": 6.91,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 49.0
+     },
+     "machine_before": {
+      "load1": 9.99,
+      "max_cpu_mhz": 1986.259,
+      "temp_c": 56.125
+     },
+     "median_seconds": 0.237223819,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020158710000000002,
+     "calibration_before": 0.0020158915000000003,
+     "machine_after": {
+      "load1": 5.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 49.875
+     },
+     "machine_before": {
+      "load1": 6.91,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 49.0
+     },
+     "median_seconds": 0.23672710700000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002016719,
+     "calibration_before": 0.0020158520000000003,
+     "machine_after": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1994.821,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 4.58,
+      "max_cpu_mhz": 1994.633,
+      "temp_c": 50.5
+     },
+     "median_seconds": 0.5332171050000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020169235,
+     "calibration_before": 0.0020167730000000004,
+     "machine_after": {
+      "load1": 4.58,
+      "max_cpu_mhz": 1994.633,
+      "temp_c": 50.5
+     },
+     "machine_before": {
+      "load1": 5.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 49.875
+     },
+     "median_seconds": 0.532756361,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002753278,
+     "calibration_before": 0.0034457990000000003,
+     "machine_after": {
+      "load1": 7.52,
+      "max_cpu_mhz": 1984.284,
+      "temp_c": 56.875
+     },
+     "machine_before": {
+      "load1": 4.05,
+      "max_cpu_mhz": 1995.811,
+      "temp_c": 56.625
+     },
+     "median_seconds": 0.18430106100000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.003024329,
+     "calibration_before": 0.0031049090000000003,
+     "machine_after": {
+      "load1": 9.06,
+      "max_cpu_mhz": 1985.943,
+      "temp_c": 56.25
+     },
+     "machine_before": {
+      "load1": 7.52,
+      "max_cpu_mhz": 1984.284,
+      "temp_c": 56.875
+     },
+     "median_seconds": 0.17866895500000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0029868075000000003,
+     "calibration_before": 0.0030523610000000004,
+     "machine_after": {
+      "load1": 9.99,
+      "max_cpu_mhz": 1984.374,
+      "temp_c": 56.125
+     },
+     "machine_before": {
+      "load1": 9.38,
+      "max_cpu_mhz": 1993.604,
+      "temp_c": 56.25
+     },
+     "median_seconds": 0.38325288500000004,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002905425,
+     "calibration_before": 0.002967176,
+     "machine_after": {
+      "load1": 9.38,
+      "max_cpu_mhz": 1993.604,
+      "temp_c": 56.25
+     },
+     "machine_before": {
+      "load1": 9.06,
+      "max_cpu_mhz": 1985.943,
+      "temp_c": 56.25
+     },
+     "median_seconds": 0.37288840300000003,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016524,
+     "calibration_before": 0.002016674,
+     "machine_after": {
+      "load1": 3.57,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 3.85,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.15876103300000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020169295000000004,
+     "calibration_before": 0.0020167740000000003,
+     "machine_after": {
+      "load1": 3.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 3.57,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.16282916,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002015718,
+     "calibration_before": 0.0020163285,
+     "machine_after": {
+      "load1": 3.06,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 3.16,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.37126035100000004,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020167995000000003,
+     "calibration_before": 0.00201725,
+     "machine_after": {
+      "load1": 3.16,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 3.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.36852780100000004,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016794,
+     "calibration_before": 0.002016027,
+     "machine_after": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1993.568,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1994.821,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.06596408050000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020164980000000002,
+     "calibration_before": 0.0020166735000000002,
+     "machine_after": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1995.189,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1993.568,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.066108333,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002016113,
+     "calibration_before": 0.002017099,
+     "machine_after": {
+      "load1": 3.85,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 3.85,
+      "max_cpu_mhz": 2004.865,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.135201347,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016263,
+     "calibration_before": 0.0020169645,
+     "machine_after": {
+      "load1": 3.85,
+      "max_cpu_mhz": 2004.865,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 3.93,
+      "max_cpu_mhz": 1995.189,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.135205382,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020176955,
+     "calibration_before": 0.002018161,
+     "machine_after": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1991.102,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.32,
+      "max_cpu_mhz": 1993.107,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.039006781000000004,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020176150000000004,
+     "calibration_before": 0.0020176200000000004,
+     "machine_after": {
+      "load1": 2.32,
+      "max_cpu_mhz": 1993.107,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1994.385,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.039184292,
+     "samples": 3
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020171745,
+     "calibration_before": 0.0020170895000000003,
+     "machine_after": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1995.246,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1991.102,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.058240004,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017666,
+     "calibration_before": 0.002017901,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1995.03,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1995.246,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.058676872000000005,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020166735000000002,
+     "calibration_before": 0.002015642,
+     "machine_after": {
+      "load1": 2.13,
+      "max_cpu_mhz": 2072.703,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.23,
+      "max_cpu_mhz": 1990.437,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.119182989,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017405,
+     "calibration_before": 0.002017214,
+     "machine_after": {
+      "load1": 2.23,
+      "max_cpu_mhz": 1990.437,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1994.703,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.12214155300000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.002016553,
+     "calibration_before": 0.002018387,
+     "machine_after": {
+      "load1": 2.2,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.13,
+      "max_cpu_mhz": 2072.703,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11878385100000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017204,
+     "calibration_before": 0.002016363,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 1993.287,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.2,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.116860605,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020167535,
+     "calibration_before": 0.002016975,
+     "machine_after": {
+      "load1": 2.13,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.13,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.0663268585,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020171045,
+     "calibration_before": 0.0020177560000000003,
+     "machine_after": {
+      "load1": 2.13,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.23,
+      "max_cpu_mhz": 1993.578,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.0665357555,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016944,
+     "calibration_before": 0.0020173250000000004,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1995.633,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.027755141000000004,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020168235000000002,
+     "calibration_before": 0.0020224145,
+     "machine_after": {
+      "load1": 2.23,
+      "max_cpu_mhz": 1993.578,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.0278085275,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002017065,
+     "calibration_before": 0.0020170940000000005,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1995.633,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.028187815,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017906,
+     "calibration_before": 0.002017941,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 1993.794,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.0276687725,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020163520000000003,
+     "calibration_before": 0.0020160055,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 1996.034,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.875
+     },
+     "median_seconds": 0.237402157,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016316,
+     "calibration_before": 0.0020172125,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.875
+     },
+     "machine_before": {
+      "load1": 2.34,
+      "max_cpu_mhz": 1981.929,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.23668940300000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017148,
+     "calibration_before": 0.0020172035,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 1996.034,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.53233805,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020170025,
+     "calibration_before": 0.002017669,
+     "machine_after": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1993.816,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.534292078,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016065,
+     "calibration_before": 0.002015899,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 1995.181,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.100883679,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020168465,
+     "calibration_before": 0.0020171715,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 1995.181,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.45,
+      "max_cpu_mhz": 1995.007,
+      "temp_c": 51.0
+     },
+     "median_seconds": 0.100976486,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020162310000000003,
+     "calibration_before": 0.0020163355,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.220991082,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020173170000000002,
+     "calibration_before": 0.002017353,
+     "machine_after": {
+      "load1": 2.34,
+      "max_cpu_mhz": 1981.929,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.22516127500000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020173895000000002,
+     "calibration_before": 0.0020244075,
+     "machine_after": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1994.835,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.158805586,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020169935,
+     "calibration_before": 0.0020177945000000004,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1994.835,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.15857272900000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020169080000000004,
+     "calibration_before": 0.0020165525,
+     "machine_after": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.37186966400000004,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016728,
+     "calibration_before": 0.002017254,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1994.115,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.372276027,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002018115,
+     "calibration_before": 0.0020179995,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1991.232,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.06602920250000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020179205,
+     "calibration_before": 0.002017273,
+     "machine_after": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1991.232,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.27,
+      "max_cpu_mhz": 1993.816,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.0679945425,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017299,
+     "calibration_before": 0.0020184960000000003,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1994.325,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.135212237,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017234,
+     "calibration_before": 0.0020176695000000003,
+     "machine_after": {
+      "load1": 2.25,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.25,
+      "max_cpu_mhz": 1994.325,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.13738340100000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020168850000000004,
+     "calibration_before": 0.002016475,
+     "machine_after": {
+      "load1": 2.58,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.6,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.039149879000000005,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020169865,
+     "calibration_before": 0.0020172820000000004,
+     "machine_after": {
+      "load1": 2.57,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.58,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.03912302,
+     "samples": 3
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020174670000000002,
+     "calibration_before": 0.002016826,
+     "machine_after": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1992.128,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1993.458,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.060341214500000004,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020166604999999997,
+     "calibration_before": 0.0020167355,
+     "machine_after": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1993.458,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.57,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.058284527,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017497,
+     "calibration_before": 0.002016866,
+     "machine_after": {
+      "load1": 2.64,
+      "max_cpu_mhz": 1993.812,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1992.128,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11790196700000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020178030000000003,
+     "calibration_before": 0.002018404,
+     "machine_after": {
+      "load1": 2.59,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.64,
+      "max_cpu_mhz": 1993.812,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.117680872,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.0020180580000000005,
+     "calibration_before": 0.0020176869999999998,
+     "machine_after": {
+      "load1": 2.65,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11719775700000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020173715,
+     "calibration_before": 0.002016756,
+     "machine_after": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.59,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.118559969,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020167705,
+     "calibration_before": 0.0020171020000000002,
+     "machine_after": {
+      "load1": 2.66,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.66,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.0664587055,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017482,
+     "calibration_before": 0.002017482,
+     "machine_after": {
+      "load1": 2.61,
+      "max_cpu_mhz": 1992.48,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.66,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.06660980450000001,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016405,
+     "calibration_before": 0.0020173215000000005,
+     "machine_after": {
+      "load1": 2.66,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.63,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.027786959,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017257,
+     "calibration_before": 0.002017066,
+     "machine_after": {
+      "load1": 2.63,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.6,
+      "max_cpu_mhz": 1995.719,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.027868616500000002,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020190300000000002,
+     "calibration_before": 0.002017933,
+     "machine_after": {
+      "load1": 2.65,
+      "max_cpu_mhz": 1995.957,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.65,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.0281950605,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017407,
+     "calibration_before": 0.0020170310000000003,
+     "machine_after": {
+      "load1": 2.6,
+      "max_cpu_mhz": 1995.622,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.65,
+      "max_cpu_mhz": 1995.957,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.0283492365,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020188790000000003,
+     "calibration_before": 0.0020181925,
+     "machine_after": {
+      "load1": 3.36,
+      "max_cpu_mhz": 1994.788,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.17,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.23699014300000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020187190000000004,
+     "calibration_before": 0.0020181829999999998,
+     "machine_after": {
+      "load1": 2.97,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 3.36,
+      "max_cpu_mhz": 1994.788,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.240517528,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017486,
+     "calibration_before": 0.0020176865,
+     "machine_after": {
+      "load1": 2.74,
+      "max_cpu_mhz": 1994.239,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.534613369,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020177470000000003,
+     "calibration_before": 0.0020168705,
+     "machine_after": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.97,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.5344810400000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020170345,
+     "calibration_before": 0.002017761,
+     "machine_after": {
+      "load1": 2.22,
+      "max_cpu_mhz": 1991.709,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.16,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.10083080200000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017456,
+     "calibration_before": 0.0020171650000000005,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.22,
+      "max_cpu_mhz": 1991.709,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.100842609,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002016574,
+     "calibration_before": 0.0020165390000000004,
+     "machine_after": {
+      "load1": 2.17,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.221086884,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016514,
+     "calibration_before": 0.002016263,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.22116131300000003,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020193,
+     "calibration_before": 0.002016434,
+     "machine_after": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.16018753300000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.00201652,
+     "calibration_before": 0.0020171205,
+     "machine_after": {
+      "load1": 2.75,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.158690031,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020171665,
+     "calibration_before": 0.0020183690000000003,
+     "machine_after": {
+      "load1": 2.6,
+      "max_cpu_mhz": 1994.591,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.58,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.36880286500000004,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017622,
+     "calibration_before": 0.0020178475000000003,
+     "machine_after": {
+      "load1": 2.58,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.75,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.37275771100000005,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020181625,
+     "calibration_before": 0.0020183480000000005,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1995.574,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.74,
+      "max_cpu_mhz": 1994.239,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.0660254885,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002018313,
+     "calibration_before": 0.0020183985,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1995.574,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.0660894295,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020178425000000003,
+     "calibration_before": 0.0020176120000000002,
+     "machine_after": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.135701249,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017061,
+     "calibration_before": 0.002017677,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.135200977,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020170725,
+     "calibration_before": 0.0020177084999999997,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.44,
+      "max_cpu_mhz": 1991.909,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.039247830000000004,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020180190000000002,
+     "calibration_before": 0.0020172025000000002,
+     "machine_after": {
+      "load1": 2.44,
+      "max_cpu_mhz": 1991.909,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.42,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.039197154000000005,
+     "samples": 3
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002016977,
+     "calibration_before": 0.0020171225000000003,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.05890943700000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017383,
+     "calibration_before": 0.0020171225000000003,
+     "machine_after": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.0587989895,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002021045,
+     "calibration_before": 0.0020191315,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11757428600000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017538,
+     "calibration_before": 0.0020171220000000005,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.32,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.117639188,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.002017043,
+     "calibration_before": 0.002016496,
+     "machine_after": {
+      "load1": 2.27,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.117469791,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020160405,
+     "calibration_before": 0.0020162515,
+     "machine_after": {
+      "load1": 2.33,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.27,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.121215925,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020177985,
+     "calibration_before": 0.002017113,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1994.618,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.06652949350000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020169470000000003,
+     "calibration_before": 0.0020178895,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 1995.376,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.066423804,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020166870000000005,
+     "calibration_before": 0.002017899,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.38,
+      "max_cpu_mhz": 1993.696,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.027930886000000002,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020165310000000002,
+     "calibration_before": 0.0020165865,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.027819081000000002,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002016857,
+     "calibration_before": 0.0020172980000000003,
+     "machine_after": {
+      "load1": 2.38,
+      "max_cpu_mhz": 1994.139,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.028140751000000002,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020171420000000004,
+     "calibration_before": 0.0020168720000000003,
+     "machine_after": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.33,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.028152142,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020180085,
+     "calibration_before": 0.002018469,
+     "machine_after": {
+      "load1": 2.47,
+      "max_cpu_mhz": 1988.612,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2002.95,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.23693907400000003,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002018494,
+     "calibration_before": 0.0020185890000000003,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2002.95,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.42,
+      "max_cpu_mhz": 1993.945,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.236967371,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002019046,
+     "calibration_before": 0.0020181540000000003,
+     "machine_after": {
+      "load1": 2.52,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.47,
+      "max_cpu_mhz": 1988.612,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.534796547,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020157250000000003,
+     "calibration_before": 0.0020159195000000003,
+     "machine_after": {
+      "load1": 2.52,
+      "max_cpu_mhz": 1993.207,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.52,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.532562537,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020176630000000003,
+     "calibration_before": 0.0020173525,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.36,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.104584804,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020178625,
+     "calibration_before": 0.0020184540000000003,
+     "machine_after": {
+      "load1": 2.36,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.52,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.10093294700000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020187095,
+     "calibration_before": 0.0020178125,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.221147164,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020170870000000003,
+     "calibration_before": 0.0020169565,
+     "machine_after": {
+      "load1": 2.42,
+      "max_cpu_mhz": 1993.945,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.222179028,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020180040000000003,
+     "calibration_before": 0.0020177485000000004,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "median_seconds": 0.158971162,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020176085000000003,
+     "calibration_before": 0.002017768,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "machine_before": {
+      "load1": 2.67,
+      "max_cpu_mhz": 1982.329,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.16095625600000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020172375000000005,
+     "calibration_before": 0.0020175230000000002,
+     "machine_after": {
+      "load1": 2.5,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.37399136200000005,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020176485,
+     "calibration_before": 0.002017318,
+     "machine_after": {
+      "load1": 2.42,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.5,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.37032251600000005,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002017403,
+     "calibration_before": 0.0020167015,
+     "machine_after": {
+      "load1": 2.64,
+      "max_cpu_mhz": 1985.167,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.64,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.066063194,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002016596,
+     "calibration_before": 0.0020170170000000003,
+     "machine_after": {
+      "load1": 2.64,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.52,
+      "max_cpu_mhz": 1993.207,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.066084895,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020179835,
+     "calibration_before": 0.0020175375000000004,
+     "machine_after": {
+      "load1": 2.67,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.64,
+      "max_cpu_mhz": 1985.658,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.13522883000000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017092,
+     "calibration_before": 0.0020162055,
+     "machine_after": {
+      "load1": 2.67,
+      "max_cpu_mhz": 1982.329,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.67,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.13525518,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002017013,
+     "calibration_before": 0.002016833,
+     "machine_after": {
+      "load1": 2.09,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.11,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.03926603,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.002016983,
+     "calibration_before": 0.0020173689999999998,
+     "machine_after": {
+      "load1": 2.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.09,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.039105828,
+     "samples": 3
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020167880000000003,
+     "calibration_before": 0.0020176995,
+     "machine_after": {
+      "load1": 2.28,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1991.161,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.058164728,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002018226,
+     "calibration_before": 0.002018882,
+     "machine_after": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1991.161,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.059994349,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020170080000000003,
+     "calibration_before": 0.0020160560000000004,
+     "machine_after": {
+      "load1": 2.34,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.28,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.11938340800000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017599,
+     "calibration_before": 0.0020172935000000005,
+     "machine_after": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1993.142,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.34,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.12169626400000001,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.0020179250000000003,
+     "calibration_before": 0.0020235305,
+     "machine_after": {
+      "load1": 2.26,
+      "max_cpu_mhz": 1993.087,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11711593000000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017619,
+     "calibration_before": 0.0020179095,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1993.142,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.11734027200000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002017319,
+     "calibration_before": 0.0020166725000000003,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 1994.429,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.22,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.0662664265,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002018301,
+     "calibration_before": 0.0020170435000000002,
+     "machine_after": {
+      "load1": 2.29,
+      "max_cpu_mhz": 1991.563,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.29,
+      "max_cpu_mhz": 1994.79,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.066604489,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020173635,
+     "calibration_before": 0.0020177800000000003,
+     "machine_after": {
+      "load1": 2.22,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.0279613945,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017379,
+     "calibration_before": 0.0020164975000000005,
+     "machine_after": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.027860574500000002,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020170185000000004,
+     "calibration_before": 0.0020177700000000003,
+     "machine_after": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.26,
+      "max_cpu_mhz": 1993.751,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.028273502,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017219,
+     "calibration_before": 0.0020162870000000003,
+     "machine_after": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.029432584,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020173990000000004,
+     "calibration_before": 0.002018245,
+     "machine_after": {
+      "load1": 2.34,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.23690919600000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020189115,
+     "calibration_before": 0.00201823,
+     "machine_after": {
+      "load1": 2.21,
+      "max_cpu_mhz": 1989.73,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.34,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "median_seconds": 0.236911381,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017123,
+     "calibration_before": 0.0020181,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "machine_before": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "median_seconds": 0.535388755,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002018125,
+     "calibration_before": 0.0020178640000000003,
+     "machine_after": {
+      "load1": 2.37,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "machine_before": {
+      "load1": 2.21,
+      "max_cpu_mhz": 1989.73,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.534723268,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016908,
+     "calibration_before": 0.002017093,
+     "machine_after": {
+      "load1": 2.33,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.39,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.100904371,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017403,
+     "calibration_before": 0.0020179050000000004,
+     "machine_after": {
+      "load1": 2.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.33,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.10070728200000001,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017023,
+     "calibration_before": 0.002017909,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.221191682,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020168325000000003,
+     "calibration_before": 0.002017118,
+     "machine_after": {
+      "load1": 2.4,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.224971107,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002017484,
+     "calibration_before": 0.0020176895,
+     "machine_after": {
+      "load1": 2.12,
+      "max_cpu_mhz": 1994.713,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.24,
+      "max_cpu_mhz": 1995.102,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.16065984,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020176945,
+     "calibration_before": 0.002016597,
+     "machine_after": {
+      "load1": 2.18,
+      "max_cpu_mhz": 1994.227,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.12,
+      "max_cpu_mhz": 1994.954,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.158353179,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017614,
+     "calibration_before": 0.0020167125,
+     "machine_after": {
+      "load1": 2.11,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.06,
+      "max_cpu_mhz": 1994.278,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.37272024400000003,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002021772,
+     "calibration_before": 0.002016677,
+     "machine_after": {
+      "load1": 2.06,
+      "max_cpu_mhz": 1994.278,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.18,
+      "max_cpu_mhz": 1994.227,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.368161454,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002018195,
+     "calibration_before": 0.0020187860000000003,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 1995.415,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.125
+     },
+     "median_seconds": 0.06607312300000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017259,
+     "calibration_before": 0.0020172080000000004,
+     "machine_after": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 1995.415,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.066121154,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017398,
+     "calibration_before": 0.0020177795,
+     "machine_after": {
+      "load1": 2.24,
+      "max_cpu_mhz": 1995.102,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.135234663,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017188,
+     "calibration_before": 0.0020178095000000004,
+     "machine_after": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.135095621,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020169435,
+     "calibration_before": 0.0020192575,
+     "machine_after": {
+      "load1": 2.94,
+      "max_cpu_mhz": 1996.902,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 3.02,
+      "max_cpu_mhz": 1995.086,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.038958972,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.002016438,
+     "calibration_before": 0.002016678,
+     "machine_after": {
+      "load1": 3.02,
+      "max_cpu_mhz": 1994.679,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 3.12,
+      "max_cpu_mhz": 1992.329,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.039143519,
+     "samples": 3
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020162770000000003,
+     "calibration_before": 0.002016112,
+     "machine_after": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.94,
+      "max_cpu_mhz": 1996.902,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.058741975,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020167580000000004,
+     "calibration_before": 0.0020168485,
+     "machine_after": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.058740546500000004,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017164,
+     "calibration_before": 0.0020168835000000003,
+     "machine_after": {
+      "load1": 2.88,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.95,
+      "max_cpu_mhz": 1994.944,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.11745314100000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016734,
+     "calibration_before": 0.0020173345,
+     "machine_after": {
+      "load1": 2.95,
+      "max_cpu_mhz": 1994.439,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.95,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.121742449,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.0020164980000000002,
+     "calibration_before": 0.002017239,
+     "machine_after": {
+      "load1": 2.89,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.88,
+      "max_cpu_mhz": 1992.393,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.12126252700000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020168685000000004,
+     "calibration_before": 0.0020164775,
+     "machine_after": {
+      "load1": 2.9,
+      "max_cpu_mhz": 1994.381,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.89,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.121417599,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020162625,
+     "calibration_before": 0.0020159065,
+     "machine_after": {
+      "load1": 2.63,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.06867870000000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020169885,
+     "calibration_before": 0.002016578,
+     "machine_after": {
+      "load1": 2.78,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.78,
+      "max_cpu_mhz": 1991.27,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.06794653650000002,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002017309,
+     "calibration_before": 0.002017024,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1993.463,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.027784372,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020172890000000002,
+     "calibration_before": 0.002017309,
+     "machine_after": {
+      "load1": 2.78,
+      "max_cpu_mhz": 1991.27,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1993.463,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.027887436,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020162275,
+     "calibration_before": 0.002016814,
+     "machine_after": {
+      "load1": 2.82,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.9,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.0281284855,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.0020153855000000004,
+     "calibration_before": 0.0020162975,
+     "machine_after": {
+      "load1": 2.9,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.9,
+      "max_cpu_mhz": 1994.381,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.0278371365,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020172785,
+     "calibration_before": 0.002016623,
+     "machine_after": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1994.303,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.21,
+      "max_cpu_mhz": 1992.939,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.24121856500000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002017634,
+     "calibration_before": 0.0020177290000000002,
+     "machine_after": {
+      "load1": 2.21,
+      "max_cpu_mhz": 1992.939,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.236936324,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020173185000000003,
+     "calibration_before": 0.0020162970000000002,
+     "machine_after": {
+      "load1": 2.7,
+      "max_cpu_mhz": 1993.076,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.76,
+      "max_cpu_mhz": 1994.303,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.530163369,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020182110000000002,
+     "calibration_before": 0.0020177800000000003,
+     "machine_after": {
+      "load1": 2.47,
+      "max_cpu_mhz": 1989.52,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.7,
+      "max_cpu_mhz": 1993.076,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.534549909,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.00201756,
+     "calibration_before": 0.002016578,
+     "machine_after": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.3,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.104898709,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020170229999999997,
+     "calibration_before": 0.0020175995,
+     "machine_after": {
+      "load1": 2.3,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.36,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.100924494,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020172189999999998,
+     "calibration_before": 0.002017825,
+     "machine_after": {
+      "load1": 2.26,
+      "max_cpu_mhz": 1989.139,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.26,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.22104990000000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020175590000000004,
+     "calibration_before": 0.002016707,
+     "machine_after": {
+      "load1": 2.24,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.26,
+      "max_cpu_mhz": 1989.139,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.221406021,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002020435,
+     "calibration_before": 0.00201754,
+     "machine_after": {
+      "load1": 3.49,
+      "max_cpu_mhz": 1993.243,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 1993.843,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.174387328,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020164175,
+     "calibration_before": 0.0020172890000000002,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1995.817,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.15839604100000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020172840000000003,
+     "calibration_before": 0.002017179,
+     "machine_after": {
+      "load1": 3.34,
+      "max_cpu_mhz": 1991.049,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 3.49,
+      "max_cpu_mhz": 1993.243,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.369141166,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020171340000000003,
+     "calibration_before": 0.002017725,
+     "machine_after": {
+      "load1": 3.12,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 3.34,
+      "max_cpu_mhz": 1991.049,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.372752952,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020173540000000003,
+     "calibration_before": 0.0020174295,
+     "machine_after": {
+      "load1": 2.43,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.43,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.06820838800000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002018005,
+     "calibration_before": 0.00201785,
+     "machine_after": {
+      "load1": 2.43,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.47,
+      "max_cpu_mhz": 1989.52,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.068354408,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020171385,
+     "calibration_before": 0.0020182355,
+     "machine_after": {
+      "load1": 2.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.43,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.135264717,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016052,
+     "calibration_before": 0.0020176495,
+     "machine_after": {
+      "load1": 2.31,
+      "max_cpu_mhz": 1992.157,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.139339191,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   }
+  },
+  {
+   "b2plyp polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020171245,
+     "calibration_before": 0.002017039,
+     "machine_after": {
+      "load1": 2.32,
+      "max_cpu_mhz": 1991.602,
+      "temp_c": 51.625
+     },
+     "machine_before": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.039113609,
+     "samples": 3
+    },
+    "head": {
+     "calibration_after": 0.0020167730000000004,
+     "calibration_before": 0.0020171800000000004,
+     "machine_after": {
+      "load1": 2.42,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.32,
+      "max_cpu_mhz": 1991.602,
+      "temp_c": 51.625
+     },
+     "median_seconds": 0.039226482,
+     "samples": 3
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.002016293,
+     "calibration_before": 0.0020177055000000005,
+     "machine_after": {
+      "load1": 2.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.39,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.05979968,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002017445,
+     "calibration_before": 0.0020165235000000003,
+     "machine_after": {
+      "load1": 2.39,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.42,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.061172321,
+     "samples": 2
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b2plyp polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020170545,
+     "calibration_before": 0.0020166280000000003,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 1993.29,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.44,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.11789242600000001,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020156360000000003,
+     "calibration_before": 0.002015596,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 1993.29,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.117668695,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b2plyp polarized k=2 Float64": {
+    "base": {
+     "calibration_after": 0.0020169990000000002,
+     "calibration_before": 0.00201743,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 1993.815,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 2.52,
+      "max_cpu_mhz": 1992.567,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.119311199,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020172795,
+     "calibration_before": 0.002016007,
+     "machine_after": {
+      "load1": 2.52,
+      "max_cpu_mhz": 1992.567,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.121070753,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "b88_vdw polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020180305000000003,
+     "calibration_before": 0.002017861,
+     "machine_after": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.59,
+      "max_cpu_mhz": 1994.806,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.06629528550000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.002016758,
+     "calibration_before": 0.0020169840000000003,
+     "machine_after": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.06661049399999999,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "b88_vdw restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.002016729,
+     "calibration_before": 0.002016914,
+     "machine_after": {
+      "load1": 2.59,
+      "max_cpu_mhz": 1994.806,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.55,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.027870027500000002,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002017886,
+     "calibration_before": 0.0020177805,
+     "machine_after": {
+      "load1": 2.55,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.51,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.027817639,
+     "samples": 4
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "lyp_c polarized k=1 Float64": {
+    "base": {
+     "calibration_after": 0.0020182565,
+     "calibration_before": 0.00201761,
+     "machine_after": {
+      "load1": 2.51,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 1996.249,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.0281294515,
+     "samples": 4
+    },
+    "head": {
+     "calibration_after": 0.002018101,
+     "calibration_before": 0.0020164830000000003,
+     "machine_after": {
+      "load1": 2.51,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 2.51,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.028200470000000002,
+     "samples": 4
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020166635,
+     "calibration_before": 0.0020169140000000003,
+     "machine_after": {
+      "load1": 2.62,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.6,
+      "max_cpu_mhz": 1992.935,
+      "temp_c": 51.25
+     },
+     "median_seconds": 0.23676195400000002,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020159570000000005,
+     "calibration_before": 0.002016884,
+     "machine_after": {
+      "load1": 3.42,
+      "max_cpu_mhz": 1994.051,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 2.62,
+      "max_cpu_mhz": 1991.355,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.23710593500000002,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002017033,
+     "calibration_before": 0.0020165685000000004,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1992.222,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 3.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.534227785,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002016418,
+     "calibration_before": 0.0020169635,
+     "machine_after": {
+      "load1": 3.31,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 3.42,
+      "max_cpu_mhz": 1994.051,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.5318614730000001,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020167279999999998,
+     "calibration_before": 0.0020165175,
+     "machine_after": {
+      "load1": 2.66,
+      "max_cpu_mhz": 1995.536,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.61,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.10071908,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020165125000000004,
+     "calibration_before": 0.0020161420000000003,
+     "machine_after": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.66,
+      "max_cpu_mhz": 1995.536,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.105126511,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.002016602,
+     "calibration_before": 0.0020167485000000002,
+     "machine_after": {
+      "load1": 2.6,
+      "max_cpu_mhz": 1994.045,
+      "temp_c": 51.25
+     },
+     "machine_before": {
+      "load1": 2.6,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "median_seconds": 0.22103538,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020160125,
+     "calibration_before": 0.002016267,
+     "machine_after": {
+      "load1": 2.6,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.5
+     },
+     "machine_before": {
+      "load1": 2.56,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "median_seconds": 0.22101788700000002,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c polarized k=1 Float32": {
+    "base": {
+     "calibration_after": 0.00201758,
+     "calibration_before": 0.0020181155,
+     "machine_after": {
+      "load1": 2.84,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.158368957,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.00201494,
+     "calibration_before": 0.002014389,
+     "machine_after": {
+      "load1": 2.63,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "machine_before": {
+      "load1": 2.84,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.158250104,
+     "samples": 1
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c polarized k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020165030000000002,
+     "calibration_before": 0.0020171990000000003,
+     "machine_after": {
+      "load1": 2.38,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.375
+     },
+     "machine_before": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.625
+     },
+     "median_seconds": 0.37195537900000003,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.002015721,
+     "calibration_before": 0.0020163075,
+     "machine_after": {
+      "load1": 2.35,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 50.625
+     },
+     "machine_before": {
+      "load1": 2.63,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.125
+     },
+     "median_seconds": 0.368104403,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   },
+   "tpss_c restricted k=1 Float32": {
+    "base": {
+     "calibration_after": 0.0020167835,
+     "calibration_before": 0.002016378,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1992.222,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.06596660800000001,
+     "samples": 2
+    },
+    "head": {
+     "calibration_after": 0.0020173350000000003,
+     "calibration_before": 0.002016958,
+     "machine_after": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1992.446,
+      "temp_c": 51.875
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 52.0
+     },
+     "median_seconds": 0.06593372150000001,
+     "samples": 2
+    },
+    "order": [
+     "base",
+     "head"
+    ]
+   },
+   "tpss_c restricted k=2 Float32": {
+    "base": {
+     "calibration_after": 0.0020164075,
+     "calibration_before": 0.0020221335000000003,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "median_seconds": 0.136471263,
+     "samples": 1
+    },
+    "head": {
+     "calibration_after": 0.0020173500000000002,
+     "calibration_before": 0.002017214,
+     "machine_after": {
+      "load1": 3.0,
+      "max_cpu_mhz": 2000.0,
+      "temp_c": 51.75
+     },
+     "machine_before": {
+      "load1": 3.08,
+      "max_cpu_mhz": 1992.446,
+      "temp_c": 51.875
+     },
+     "median_seconds": 0.135412299,
+     "samples": 1
+    },
+    "order": [
+     "head",
+     "base"
+    ]
+   }
+  }
+ ],
+ "rounds_requested": 9
+}
