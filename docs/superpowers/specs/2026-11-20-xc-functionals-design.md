@@ -64,9 +64,10 @@ only. *(decided by the user)*
 
 ## Non-goals
 
-- Exact exchange, range-separated integrals, or VV10 nonlocal correlation integrals. The library
-  reports the mixing coefficients (exact-exchange fraction, ω, α, β) and the semilocal part
-  only. *(proposed)*
+- Exact exchange and range-separated integrals. The library reports the mixing coefficients
+  (exact-exchange fraction, ω, α, β) and the semilocal part only. Nonlocal correlation (VV10 and
+  vdW-DF1) is not a non-goal: PureXC evaluates its double sum on a caller-supplied grid
+  (`docs/superpowers/specs/2026-12-16-purexc-nonlocal-design.md`). *(amended)*
 - Grid generation, density evaluation on grids, or the XC integration itself. The caller owns
   the grid loop. *(proposed)*
 - All 711 Libxc functionals. Coverage grows by the order above, one spec per functional.
