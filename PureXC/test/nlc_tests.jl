@@ -339,17 +339,17 @@ end
     @test Ep == E && collect(po.vrho)[1, :] == out.vrho && collect(po.vsigma)[2, :] == 2 .* out.vsigma
 end
 
-@testitem "toy kernel: the nuclear-gradient request is reserved" setup = [NLCReference] begin
+@testitem "toy kernel: a request other than orders 0 and 1 is rejected" setup = [NLCReference] begin
     using .NLCReference
     term = ToyNLC()
     g = NLCReference.g3()
     ws = nlc_workspace(term, 3)
     o = (; e = zeros(3), vrho = zeros(3), vsigma = zeros(3))
-    @test_throws "the nuclear-gradient term of a nonlocal correlation is not implemented" nlc_prepare!(ws, term, Val(:force), g.r, g.w, g.n, g.g)
-    @test_throws "not implemented" nlc_evaluate!(o, ws, term, Val(:force), g.r, g.w, g.n, g.g)
-    @test_throws "not implemented" nlc_accumulate!(o, ws, term, Val(:force), 1:3)
-    @test_throws "not implemented" PureXC._nlc_pair(term, Val(:force), 1.0, (0.1,), (0.2,))
-    # The existence of the request leaves the outputs as they are.
+    msg = "xc: a nonlocal correlation is available at orders 0 and 1, got Val(force)"
+    @test_throws msg nlc_prepare!(ws, term, Val(:force), g.r, g.w, g.n, g.g)
+    @test_throws msg nlc_evaluate!(o, ws, term, Val(:force), g.r, g.w, g.n, g.g)
+    @test_throws msg nlc_accumulate!(o, ws, term, Val(:force), 1:3)
+    # A rejected request leaves the outputs of a valid one as they are.
     E, out = NLCReference.run(term, Val(1), g)
     @test E == nlc_evaluate!(o, ws, term, Val(1), g.r, g.w, g.n, g.g) && o.vrho == out.vrho
     @test isnothing(nonlocal_term(pbe()))
