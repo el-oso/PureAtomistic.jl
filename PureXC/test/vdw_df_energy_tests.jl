@@ -50,7 +50,7 @@
     end
 end
 
-@testitem "vdW-DF energy and potential equal the discrete energy of the interpolated kernel" setup = [VdWGrid] begin
+@testitem "vdW-DF energy and potential equal the discrete energy of the interpolated kernel" setup = [VdWGrid, RoundingBoundSupport] begin
     term = PureXC.vdw_df1()
     tb = PureXC.vdw_df1(BigFloat)
     for (N, seed) in ((14, 1), (12, 2), (6, 3))
@@ -60,9 +60,14 @@ end
         @test abs(E - Eb) <= 16 * N * eps() * abs(Eb)
         @test abs(sum(grid.w .* out.e) - E) <= 4 * N * eps() * abs(E)
         dn, dg = VdWGrid.gradient(term, grid.r, grid.w, grid.n, grid.g)
+        # Per entry: the first-order rounding bound of `scans/rounding_bound.jl`.
+        ws = nlc_workspace(term, N)
+        nlc_prepare!(ws, term, Val(1), grid.r, grid.w, grid.n, grid.g)
+        @test ws.nkept == N
+        bound = RoundingBoundSupport.RoundingBound.entry_bounds(term, ws)
         for i in 1:N
-            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= 256 * N * eps() * abs(dn[i])
-            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= 256 * N * eps() * abs(dg[i])
+            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= grid.w[i] * bound.vrho[i]
+            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= grid.w[i] * bound.vsigma[i]
         end
         E0, out0 = VdWGrid.run(term, Val(0), grid)
         @test E0 == E && out0.e == out.e
@@ -126,7 +131,7 @@ end
 # Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
 # Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value, and the
 # largest error of an array against 16 eps(Float32) times the largest exact value of the array.
-@testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
+@testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid, RoundingBoundSupport] begin
     N = 40
     t64, t32, tb = PureXC.vdw_df1(), PureXC.vdw_df1(Float32), PureXC.vdw_df1(BigFloat)
     e32 = big(eps(Float32))
@@ -140,10 +145,14 @@ end
         E64, o64 = VdWGrid.run(t64, Val(1), map(a -> Float64.(a), g32))
         @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
         @test abs(big(E32) - Eb) <= 16 * e32 * abs(Eb)
-        for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
+        ws = nlc_workspace(t32, N)
+        nlc_prepare!(ws, t32, Val(1), g32.r, g32.w, g32.n, g32.g)
+        @test ws.nkept == N
+        bound = RoundingBoundSupport.RoundingBound.entry_bounds(t32, ws)
+        for name in (:e, :vrho, :vsigma)
             got, want = getfield(o32, name), getfield(ob, name)
             err = abs.(big.(got) .- want)
-            @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
+            @test all(i -> err[i] <= getfield(bound, name)[i], eachindex(want))
             @test maximum(err) <= 16 * e32 * maximum(abs, want)
             # The error of an array in units of the eps of its number type, against the same quantity of the Float64
             # run on the same inputs: the algorithm loses no more than its conditioning costs in either type.

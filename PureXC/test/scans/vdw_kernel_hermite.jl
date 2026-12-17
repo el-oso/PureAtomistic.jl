@@ -277,18 +277,20 @@ module VdWKernelHermite
         return out
     end
 
-    function cont_data(n1::Int, n2::Int)
-        out = Vector{Float64}(undef, 9 * (n1 + 1) * (n2 + 1))
+    # The nodes of rows `js` of the continuation grid written into `out` (the whole grid in layout).
+    function cont_rows!(out::Vector{Float64}, n1::Int, n2::Int, js::AbstractUnitRange{Int})
         umax = exp(-2 * X1)
         hu = umax / n1
         hv = Y1 / n2
-        Threads.@threads :dynamic for j in 0:n2
+        Threads.@threads :dynamic for j in js
             for i in 0:n1
                 store!(out, cont_node(i * hu, j * hv), i, j, n1, hu, hv)
             end
         end
         return out
     end
+
+    cont_data(n1::Int, n2::Int) = cont_rows!(Vector{Float64}(undef, 9 * (n1 + 1) * (n2 + 1)), n1, n2, 0:n2)
 
     function write_table(io::IO, nx::Int = NX, ny::Int = NY)
         write(io, MAGIC)
