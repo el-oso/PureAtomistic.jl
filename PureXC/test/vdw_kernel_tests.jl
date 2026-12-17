@@ -2,6 +2,7 @@
 
 @testmodule VdWReference begin
     include(joinpath(@__DIR__, "scans", "vdw_kernel_generator.jl"))
+    include(joinpath(@__DIR__, "scans", "vdw_kernel_hermite.jl"))
 end
 
 @testitem "vdW-DF reference kernel: value, symmetry, asymptote" setup = [VdWReference] begin
@@ -63,7 +64,7 @@ end
         worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
     @test worst[] < 3.0e-11
-    # Above the last patch the table continues ψ by a cubic in 1/d²; the reference is noise-limited there.
+    # Above the large grid the table continues ψ in 1/d²; the reference is noise-limited there.
     worst[] = 0.0
     for _ in 1:30
         hi = exp(log(200.0) + rand(rng) * log(15.0))
@@ -98,7 +99,7 @@ end
         @test K(tab, a, b).phi === K(tab, b, a).phi
     end
     @test K(tab, 0.0, 1.0).phi === K(tab, 1.0, 0.0).phi
-    # The small region ends at S = 1, the asymptote starts at d′ = 24 and the table ends at d = 200.
+    # The small region ends at S = 1, the asymptote starts at d′ = 24 and the large grid ends at d = 200.
     for w in (0.0, 0.2, 0.7, 0.99)
         r = sqrt(w)
         a = K(tab, (1 - 1.0e-12) * (1 + r) / 2, (1 - 1.0e-12) * (1 - r) / 2)
@@ -129,10 +130,19 @@ end
     tab = PureXC.VDW_KERNEL_TABLE
     rng = MersenneTwister(3)
     cfg = V.default_config(Float64)
-    for _ in 1:20
+    for _ in 1:300
         d1 = exp(log(0.5) + rand(rng) * log(400.0))
         d2 = expm1(rand(rng) * log1p(30.0))
         d1 + d2 < 1 && continue
+        p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
+        want = derivatives(p, (1.0,))[2]
+        got = PureXC.vdw_kernel(tab, d1, d2)
+        @test got.dphi_dd1 ≈ want rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / max(d1, d2)
+    end
+    # The continuation above d = 200.
+    for _ in 1:12
+        d1 = exp(log(200.0) + rand(rng) * log(15.0))
+        d2 = expm1(rand(rng) * log1p(30.0))
         p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
         want = derivatives(p, (1.0,))[2]
         got = PureXC.vdw_kernel(tab, d1, d2)
@@ -163,16 +173,22 @@ end
     end
 end
 
-# Regeneration of table nodes by the generator reproduces the committed series.
+# The small and continuation grids regenerate to the word, and nodes of the large grid recomputed by the
+# generator equal the committed ones.
 @testitem "vdW-DF kernel table regenerates" setup = [VdWReference] begin
     using Random
+    H = VdWReference.VdWKernelHermite
     G = VdWReference.VdWKernelGenerator
     tab = PureXC.VDW_KERNEL_TABLE
+    ser = H.read_small_series(H.SMALL_PATH)
+    series = H.small_data(ser, tab.ns, tab.nw)
+    @test series[(1:length(series)) .% 9 .!= 1] == tab.small[(1:length(series)) .% 9 .!= 1]
+    @test H.cont_data(tab.nu, tab.nyc) == tab.cont
     rng = MersenneTwister(9)
-    sn, wn = G.small_nodes()
+    # Independent 128-bit quadrature at grid nodes of the small region.
     for _ in 1:6
-        S = sn[rand(rng, eachindex(sn))]
-        w = wn[rand(rng, eachindex(wn))]
+        S = rand(rng, 1:(tab.ns - 1)) * tab.smax / tab.ns
+        w = rand(rng, 1:(tab.nw - 1)) / tab.nw
         r = sqrt(w)
         want = setprecision(BigFloat, 128) do
             G.small_value(BigFloat, S, w) - 2 / BigFloat(π) * log(BigFloat(S))
@@ -180,19 +196,16 @@ end
         got = PureXC.vdw_kernel(tab, S * (1 + r) / 2, S * (1 - r) / 2).phi
         @test got ≈ Float64(want) rtol = 1.0e-13
     end
-    nx = length(tab.xedges) - 1
-    ny = length(tab.yedges) - 1
-    for _ in 1:44
-        ix = rand(rng, 1:nx)
-        iy = rand(rng, 1:ny)
-        x = G.patch_nodes(tab.xedges[ix], tab.xedges[ix + 1], G.NL)[rand(rng, 1:G.NL)]
-        y = G.patch_nodes(tab.yedges[iy], tab.yedges[iy + 1], G.NL)[rand(rng, 1:G.NL)]
-        d = exp(x)
-        dp = expm1(y)
-        d + dp >= 1 || continue
-        dp <= d || continue
-        got = PureXC.vdw_kernel(tab, d, dp).phi * G.large_scale(d, dp)
-        @test got ≈ G.large_value(x, y) rtol = 1.0e-12
+    hx = (tab.x1 - tab.x0) / tab.nx
+    hy = log1p(tab.dasym) / tab.ny
+    for _ in 1:40
+        i = rand(rng, 0:(tab.nx))
+        j = rand(rng, 0:(tab.ny))
+        node = H.large_grid_node(i, j, tab.nx, tab.ny)
+        o = 9 * (i + (tab.nx + 1) * j)
+        for m in 1:9
+            @test tab.large[o + m] ≈ node[m] * hx^((m - 1) % 3) * hy^((m - 1) ÷ 3) rtol = 1.0e-13 atol = 1.0e-14
+        end
     end
 end
 
@@ -204,9 +217,10 @@ end
         push!(sigs, (PureXC.vdw_kernel, (TB, T, T)))
         push!(sigs, (PureXC._large_region, (TB, T, T)))
         push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
-        push!(sigs, (PureXC._cheb_series2, (Vector{Float64}, Int, Int, Int, T, T)))
-        push!(sigs, (PureXC._cheb_series, (Vector{Float64}, Int, Int, Int, T)))
-        push!(sigs, (PureXC._patch_index, (Vector{Float64}, T)))
+        push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
+        push!(sigs, (PureXC._quintic_basis, (T,)))
+        push!(sigs, (PureXC._quintic_row, (Vector{Float64}, Int, Int, Int, NTuple{6, T})))
+        push!(sigs, (PureXC._quintic_column, (NTuple{3, T}, NTuple{3, T}, NTuple{6, T})))
     end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
@@ -214,15 +228,35 @@ end
 
 # The table reader, run at load time for the committed file, reads it again and rejects a damaged file.
 @testitem "vdW-DF kernel table reader" begin
-    path = joinpath(pkgdir(PureXC), "src", "nlc", "data", "vdw_kernel_table.txt")
+    path = joinpath(pkgdir(PureXC), "src", "nlc", "data", "vdw_kernel_table.bin")
     tab = PureXC._read_vdw_kernel_table(path)
     @test all(f -> getfield(tab, f) == getfield(PureXC.VDW_KERNEL_TABLE, f), fieldnames(PureXC.VdWKernelTable))
-    lines = readlines(path)
+    bytes = read(path)
     mktempdir() do dir
-        bad(name, ls) = (p = joinpath(dir, name); write(p, join(ls, '\n')); p)
-        i = findfirst(startswith("large"), lines)
-        @test_throws "expected the small header" PureXC._read_vdw_kernel_table(bad("a", [replace(lines[2], "small" => "tiny"); lines[3:end]]))
-        @test_throws "expected the large header" PureXC._read_vdw_kernel_table(bad("b", [lines[1:(i - 1)]; replace(lines[i], "large" => "huge"); lines[(i + 1):end]]))
-        @test_throws "trailing data" PureXC._read_vdw_kernel_table(bad("c", [lines; "0.0"]))
+        bad(name, b) = (p = joinpath(dir, name); write(p, b); p)
+        @test_throws "expected the table header" PureXC._read_vdw_kernel_table(bad("a", bytes[9:end]))
+        @test_throws "truncated data" PureXC._read_vdw_kernel_table(bad("b", bytes[1:(end - 8)]))
+        @test_throws "trailing data" PureXC._read_vdw_kernel_table(bad("c", [bytes; zeros(UInt8, 8)]))
+    end
+end
+
+@testitem "vdW-DF kernel table is finite and exact on the d′ = 0 edge" setup = [VdWReference] begin
+    using Random, PureTaylor
+    V = VdWReference.VdWKernelReference
+    tab = PureXC.VDW_KERNEL_TABLE
+    @test all(isfinite, tab.small)
+    @test all(isfinite, tab.large)
+    @test all(isfinite, tab.cont)
+    rng = MersenneTwister(5)
+    cfg = V.default_config(Float64)
+    # d′ = 1e-9 stands for the edge: the quadrature at exactly d′ = 0 differs from its limit d′ → 0 by 2.4e-9
+    # relative (measured at d = 3).
+    for _ in 1:20
+        d1 = exp(log(0.5) + rand(rng) * log(400.0))
+        d2 = 1.0e-9
+        p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
+        got = PureXC.vdw_kernel(tab, d1, d2)
+        @test got.phi ≈ value(p) rtol = 3.0e-11
+        @test got.dphi_dd1 ≈ derivatives(p, (1.0,))[2] rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / d1
     end
 end
