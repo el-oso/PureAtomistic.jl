@@ -236,3 +236,26 @@ end
     @test Ep == E && op.e == out.e && op.vrho[1, :] == out.vrho == op.vrho[2, :]
     @test op.vsigma[2, :] == 2 .* out.vsigma
 end
+
+@testitem "vdW-DF1 is the nonlocal term of pbe_vdw and b88_vdw" setup = [VdWGrid] begin
+    for build in (pbe_vdw, b88_vdw), T in (Float64, Float32)
+        @test nonlocal_term(build(T)) isa PureXC.VdWDFCorrelation{T}
+    end
+    # The semilocal outputs do not depend on the nonlocal term, bit for bit.
+    ρ = [0.01, 0.2, 1.3, 0.05]
+    σ = [1.0e-4, 0.3, 0.9, 2.0e-3]
+    for build in (pbe_vdw, b88_vdw)
+        f = build()
+        plain = XC(f.terms)
+        for k in (Val(0), Val(1))
+            @test xc_evaluate!(xc_outputs(f, k, ρ, σ), f, k, ρ, σ) == xc_evaluate!(xc_outputs(plain, k, ρ, σ), plain, k, ρ, σ)
+        end
+    end
+    # nlc_evaluate! with the term of the functional is the direct call.
+    grid = VdWGrid.cluster(14; seed = 1)
+    term = nonlocal_term(pbe_vdw())
+    E, out = VdWGrid.run(term, Val(1), grid)
+    out2 = (; e = zeros(14), vrho = zeros(14), vsigma = zeros(14))
+    E2 = nlc_evaluate!(out2, nlc_workspace(nonlocal_term(b88_vdw()), 14), nonlocal_term(b88_vdw()), Val(1), grid.r, grid.w, grid.n, grid.g)
+    @test E2 == E && out2 == out
+end
