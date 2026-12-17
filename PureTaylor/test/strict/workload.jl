@@ -32,6 +32,7 @@ function exercise_one(a::Taylor{N, K}, x::T) where {N, K, T}
     Float64(a - (a - value(a))); Float32(zero(a)); convert(typeof(a), x); typeof(a)(x); convert(typeof(a), a); typeof(a)(a); float(a); float(typeof(a))
     a < x; x < a; a <= x; x <= a; a == x; x == a; isless(a, x); isless(x, a)
     a < 1; 1 < a; a <= 1; 1 <= a; a == 1; 1 == a; isless(a, 1); isless(1, a); a == π; π == a
+    floor(Int, a)
     value(a)
     derivatives(a, ntuple(_ -> inv(x), Val(N)))
     derivatives(a, ntuple(_ -> 1, Val(N)))

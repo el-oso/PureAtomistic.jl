@@ -1,4 +1,4 @@
-import Base: convert, promote_rule, float, <, <=, ==, isless
+import Base: convert, promote_rule, float, <, <=, ==, isless, floor
 
 # A Taylor number as a `Real`: conversion from other reals, promotion, and comparison.
 
@@ -63,6 +63,14 @@ The Taylor type with coefficient type `float(T)`, and `a` converted to it.
 """
 float(::Type{Taylor{N, K, M, T, L}}) where {N, K, M, T, L} = Taylor{N, K, M, float(T), L}
 float(a::Taylor) = convert(float(typeof(a)), a)
+
+"""
+    floor(I::Type{<:Integer}, a::Taylor)
+
+The integer part of the value of `a`. `floor` is constant between its jumps, so its derivatives vanish
+and are dropped; the result selects a cell of a piecewise function whose pieces carry the derivatives.
+"""
+floor(::Type{I}, a::Taylor) where {I <: Integer} = floor(I, value(a))
 
 """
     Float64(a::Taylor), Float32(a::Taylor), Float16(a::Taylor)
