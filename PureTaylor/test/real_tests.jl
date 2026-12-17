@@ -95,3 +95,17 @@ end
     @test min(x, y).c === (1.0, 5.0, 0.0, 0.0, 0.0, 0.0)          # x, promoted to the union of the masks
     @test abs(-x) === x && abs(x) === x && abs(-(x - 1)).c == (0.0, 5.0, 0.0)
 end
+
+@testitem "promotion with BigFloat" begin
+    # Base promotes BigFloat with any Real, so the rule must resolve both argument orders.
+    T = Taylor{1, 1, 1, BigFloat, 2}
+    @test promote_type(T, BigFloat) === T
+    @test promote_type(BigFloat, T) === T
+    @test promote_type(Complex{T}, BigFloat) === Complex{T}
+    @test promote_type(Taylor{1, 1, 1, Float64, 2}, BigFloat) === T
+    @test promote_type(BigFloat, Taylor{1, 1, 1, Float64, 2}) === T
+    x = variable(Val(1), Val(1), Val(1), big"0.5", big"1.0")
+    z = complex(x, big"0.25") * big"2.0"
+    @test z isa Complex{T}
+    @test real(z).c == (big"1.0", big"2.0")
+end
