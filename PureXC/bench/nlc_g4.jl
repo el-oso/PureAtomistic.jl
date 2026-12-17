@@ -146,6 +146,16 @@ function time_in(p, cell)
     error("a child ended before the result of ", cell)
 end
 
+# NLC_RETIME_ONLY, a comma-separated list of "name spin k prec" labels, restricts the re-time to those cells.
+function retime_cells()
+    only = get(ENV, "NLC_RETIME_ONLY", "")
+    isempty(only) && return RETIME
+    want = Set(strip.(split(only, ',')))
+    cells = filter(c -> "$(c[1]) $(c[2]) k=$(c[3]) $(c[4])" in want, RETIME)
+    length(cells) == length(want) || error("NLC_RETIME_ONLY names a cell that is not in the re-time list: ", only)
+    return cells
+end
+
 function retime_main(base, out, rounds)
     head = joinpath(BENCH, "..", "..")
     doc = Dict{String, Any}(
@@ -156,7 +166,7 @@ function retime_main(base, out, rounds)
         procs = Dict("head" => start_child(head), "base" => start_child(base))
         rec = Dict{String, Any}()
         try
-            for (i, (name, spin, k, prec)) in enumerate(RETIME)
+            for (i, (name, spin, k, prec)) in enumerate(retime_cells())
                 order = isodd(round + i) ? ("head", "base") : ("base", "head")
                 r = Dict{String, Any}()
                 for arm in order
