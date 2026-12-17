@@ -10,8 +10,9 @@
 #   error is below 1e-11 there.
 #
 # Every grid node holds the function and its partial derivatives up to second order in each variable (nine
-# numbers), so the interpolant is C² across cells; evaluation uses the monomial coefficients of each cell. The two arguments enter through their sum and the
-# square of their difference, and through their order, so the value is exactly symmetric.
+# numbers), so the interpolant is C² across cells; evaluation uses the monomial coefficients of each cell.
+# The two arguments enter through their sum and the square of their difference, and through their order,
+# so the value is exactly symmetric.
 
 """
     VdWKernelTable
@@ -43,15 +44,18 @@ const _VDW_C = 12 * (4 * π / 9)^3
 const _VDW_TABLE_MAGIC = 20261217.0
 const _VDW_HEADER_WORDS = 11
 
-# The grid of `n1 × n2` cells at word `first` of `words`, with its length checked against `n`.
+# The nodes of the grid of `n1 × n2` cells, 9 (n1 + 1)(n2 + 1) words from word `first` of `words`; an
+# error if `words` ends before them.
 function _vdw_grid(words::AbstractVector{Float64}, first::Int, n1::Int, n2::Int)
     count = 9 * (n1 + 1) * (n2 + 1)
     first + count - 1 <= length(words) || error("vdW kernel table: truncated data")
     return words[first:(first + count - 1)]
 end
 
+# The file is read with `readbytes!` to the end: `read(path)` sizes its buffer by `stat`, which boxes.
 function _read_vdw_kernel_table(path::AbstractString)
-    words = ltoh.(reinterpret(Float64, read(path)))
+    bytes = open(io -> (b = UInt8[]; readbytes!(io, b, typemax(Int)); b), path)
+    words = ltoh.(reinterpret(Float64, bytes))
     length(words) >= _VDW_HEADER_WORDS && words[1] == _VDW_TABLE_MAGIC || error("vdW kernel table: expected the table header")
     ns, nw = Int(words[2]), Int(words[3])
     nx, ny, nu, nyc = Int(words[7]), Int(words[8]), Int(words[9]), Int(words[10])
@@ -255,8 +259,19 @@ end
     h2 = hi * hi
     l2 = lo * lo
     R = h2 * (h2 + l2) * (1 + l2)
+    isfinite(R) || return _large_region_far(ψ, ψhi, ψlo, hi, lo)
     Rhi = 2 * hi * (h2 + l2) * (1 + l2) + 2 * hi * h2 * (1 + l2)
     Rlo = h2 * (2 * lo * (1 + l2) + 2 * lo * (h2 + l2))
     phi = ψ / R
     return phi, ψhi / R - phi * Rhi / R, ψlo / R - phi * Rlo / R
+end
+
+# `_large_region` where R overflows: the division by R as a chain of divisions by its factors, and the
+# logarithmic derivatives of R, so that φ and its partials underflow towards zero instead of forming 0·∞.
+@noinline function _large_region_far(ψ::T, ψhi::T, ψlo::T, hi::T, lo::T) where {T <: Real}
+    s2 = hi * hi + lo * lo
+    l1 = 1 + lo * lo
+    inv_R(v) = v / hi / hi / s2 / l1
+    phi = inv_R(ψ)
+    return phi, inv_R(ψhi) - phi * (2 / hi + 2 * hi / s2), inv_R(ψlo) - phi * (2 * lo / l1 + 2 * lo / s2)
 end

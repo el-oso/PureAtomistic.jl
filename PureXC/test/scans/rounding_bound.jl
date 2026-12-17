@@ -10,7 +10,8 @@
 # (a sum of absolute path products would not). The row sums add the bounds of the terms, plus (K − 1) u times
 # the sum of the absolute terms for the additions in any order, and the finishing arithmetic of
 # `_nlc_finish` is propagated exactly to first order. The positions, weights and the point data `p`, `dn`
-# and `dg` enter as given.
+# and `dg` enter as given: the rounding of the q0 stage that computes them is not bounded, and a comparison
+# with exact outputs relies on the slack of its tolerance for it.
 module RoundingBound
 
     using PureXC, PureTaylor

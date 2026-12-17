@@ -5,7 +5,7 @@
 # gradient in any number type, the gradient by first-order PureTaylor over BigFloat.
 @testmodule NLCReference begin
     using PureXC, PureTaylor, Random
-    export ToyNLC, ToyHalfNLC
+    export ToyNLC, ToyHalfNLC, ToyFlagNLC
 
     struct ToyNLC{T} <: PureXC.NonlocalCorrelation{T}
         density::T
@@ -44,6 +44,21 @@
     PureXC._nlc_point(t::ToyHalfNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
     PureXC._nlc_pair(t::ToyHalfNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
     PureXC._nlc_half_sum(::ToyHalfNLC) = true
+
+    # The toy kernel with the half sum `H` and the omitted diagonal `O` declared.
+    struct ToyFlagNLC{T, H, O} <: PureXC.NonlocalCorrelation{T}
+        density::T
+        beta::T
+    end
+    ToyFlagNLC{H, O}(t::ToyNLC{T}) where {T, H, O} = ToyFlagNLC{T, H, O}(t.density, t.beta)
+    inner(t::ToyFlagNLC{T}) where {T} = ToyNLC{T}(t.density, t.beta)
+    PureXC._nlc_nparams(t::ToyFlagNLC) = PureXC._nlc_nparams(inner(t))
+    PureXC._nlc_beta(t::ToyFlagNLC) = t.beta
+    PureXC._nlc_scale(t::ToyFlagNLC) = PureXC._nlc_scale(inner(t))
+    PureXC._nlc_point(t::ToyFlagNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
+    PureXC._nlc_pair(t::ToyFlagNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
+    PureXC._nlc_half_sum(::ToyFlagNLC{T, H}) where {T, H} = H
+    PureXC._nlc_omit_diagonal(::ToyFlagNLC{T, H, O}) where {T, H, O} = O
 
     # G3: three points, weights, densities and contracted gradients.
     g3() = (
@@ -255,6 +270,22 @@ end
     ρp = [0.1 0.1 0.1; 0.1 0.1 0.1]
     σp = [0.01 0.01 0.01; 0.02 0.02 0.02; 0.01 0.01 0.01]
     @test_throws "xc: σαβ = 0.02 exceeds" nlc_prepare!(ws, term, Val(0), g.r, g.w, ρp, σp)
+    # Float32 σ: the slack is 8 eps(Float32), as for the semilocal functionals.
+    aa, bb = 0.3f0, 0.7f0
+    ρ32 = fill(0.1f0, 2, 3)
+    for (ab, ok) in ((nextfloat(sqrt(aa) * sqrt(bb)), true), (sqrt(aa) * sqrt(bb) * (1 + 16 * eps(Float32)), false))
+        σ32 = repeat([aa, ab, bb], 1, 3)
+        point() = xc_derivatives(pbe(), Val(0), (0.1f0, 0.1f0), (aa, ab, bb))
+        grid() = nlc_prepare!(ws, term, Val(0), g.r, g.w, ρ32, σ32)
+        if ok
+            @test point() isa NamedTuple
+            @test grid() == 3
+        else
+            msg = "xc: σαβ = $ab exceeds √(σαα·σββ) for σαα = $aa, σββ = $bb"
+            @test_throws msg point()
+            @test_throws msg grid()
+        end
+    end
     # An output sharing memory with an input.
     buf = zeros(3)
     @test_throws "an output shares memory" nlc_evaluate!((; e = buf), ws, term, Val(0), g.r, g.w, buf, g.g)
@@ -308,17 +339,17 @@ end
     @test Ep == E && collect(po.vrho)[1, :] == out.vrho && collect(po.vsigma)[2, :] == 2 .* out.vsigma
 end
 
-@testitem "toy kernel: the nuclear-gradient request is reserved" setup = [NLCReference] begin
+@testitem "toy kernel: a request other than orders 0 and 1 is rejected" setup = [NLCReference] begin
     using .NLCReference
     term = ToyNLC()
     g = NLCReference.g3()
     ws = nlc_workspace(term, 3)
     o = (; e = zeros(3), vrho = zeros(3), vsigma = zeros(3))
-    @test_throws "the nuclear-gradient term of a nonlocal correlation is not implemented" nlc_prepare!(ws, term, Val(:force), g.r, g.w, g.n, g.g)
-    @test_throws "not implemented" nlc_evaluate!(o, ws, term, Val(:force), g.r, g.w, g.n, g.g)
-    @test_throws "not implemented" nlc_accumulate!(o, ws, term, Val(:force), 1:3)
-    @test_throws "not implemented" PureXC._nlc_pair(term, Val(:force), 1.0, (0.1,), (0.2,))
-    # The existence of the request leaves the outputs as they are.
+    msg = "xc: a nonlocal correlation is available at orders 0 and 1, got Val(force)"
+    @test_throws msg nlc_prepare!(ws, term, Val(:force), g.r, g.w, g.n, g.g)
+    @test_throws msg nlc_evaluate!(o, ws, term, Val(:force), g.r, g.w, g.n, g.g)
+    @test_throws msg nlc_accumulate!(o, ws, term, Val(:force), 1:3)
+    # A rejected request leaves the outputs of a valid one as they are.
     E, out = NLCReference.run(term, Val(1), g)
     @test E == nlc_evaluate!(o, ws, term, Val(1), g.r, g.w, g.n, g.g) && o.vrho == out.vrho
     @test isnothing(nonlocal_term(pbe()))
@@ -366,7 +397,23 @@ end
         toy = ToyNLC()
         E, o = NLCReference.run(toy, Val(1), grid)
         Eh, oh = NLCReference.run(ToyHalfNLC(toy), Val(1), grid)
+        # Bounds on the rounding of the two summation orders; measured worst 0 (energy) and 2.3e-16 (outputs).
         @test Eh ≈ E rtol = 1.0e-13
+        for f in (:e, :vrho, :vsigma)
+            @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
+        end
+    end
+end
+
+@testitem "toy kernel: the half sum omits the diagonal when the term does" setup = [NLCReference] begin
+    using .NLCReference
+    for grid in (NLCReference.g3(), NLCReference.cluster(40))
+        toy = ToyNLC()
+        E, o = NLCReference.run(ToyFlagNLC{false, true}(toy), Val(1), grid)
+        Eh, oh = NLCReference.run(ToyFlagNLC{true, true}(toy), Val(1), grid)
+        Ed, _ = NLCReference.run(ToyFlagNLC{true, false}(toy), Val(1), grid)
+        @test Eh ≈ E rtol = 1.0e-13
+        @test !(Ed ≈ E)
         for f in (:e, :vrho, :vsigma)
             @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
         end

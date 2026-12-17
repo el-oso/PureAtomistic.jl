@@ -53,6 +53,46 @@ function _vv10_constants(::Type{T}, b) where {T}
     return convert(T, kk * bb), convert(T, beta)
 end
 
+# Float32 and Float64: the same two numbers from double-double arithmetic (about 2⁻¹⁰⁰ relative), which
+# rounds to the 256-bit result unless the exact value lies within that distance of a rounding midpoint,
+# and needs no heap-allocated number. K_κ and 3^(3/4)/32 as double-doubles (hi, lo).
+const _VV10_KK = let p = BigFloat(pi; precision = 256), k = 3 * p / 2 * (9 * p)^(-BigFloat(1; precision = 256) / 6)
+    (Float64(k), Float64(k - Float64(k)))
+end
+const _VV10_C3 = let c = BigFloat(3; precision = 256)^(BigFloat(3; precision = 256) / 4) / 32
+    (Float64(c), Float64(c - Float64(c)))
+end
+
+function _vv10_constants(::Type{T}, b) where {T <: Union{Float32, Float64}}
+    # b = m 4^k with m in [1, 4); kb = K_κ m 4^k and β = (3^(3/4)/32) m^(-3/2) 2^(-3k), so that no
+    # intermediate overflows or underflows.
+    bf = Float64(b)
+    k = exponent(bf) >> 1
+    m = ldexp(bf, -2k)
+    kh = _VV10_KK[1] * m
+    kl = fma(_VV10_KK[1], m, -kh) + _VV10_KK[2] * m
+    s = sqrt(m)
+    sl = fma(-s, s, m) / (2 * s)
+    yh = m * s
+    yl = fma(m, s, -yh) + m * sl
+    q = _VV10_C3[1] / yh
+    ql = (fma(-q, yh, _VV10_C3[1]) + _VV10_C3[2] - q * yl) / yh
+    return _vv10_round(T, kh, kl, 2k), _vv10_round(T, q, ql, -3k)
+end
+
+# The double-double (h + l) 2^e rounded to T: the nearest of T((h + l) 2^e) and its two neighbors, compared
+# at the scale of h, where h − c 2^(−e) is exact for each candidate c. A single rounding of (h + l) 2^e can
+# differ from it when the result is a Float32 or a subnormal.
+function _vv10_round(::Type{T}, h, l, e) where {T}
+    r = T(ldexp(h + l, e))
+    isfinite(r) || return r
+    best = r
+    for c in (prevfloat(r), nextfloat(r))
+        abs((h - ldexp(Float64(c), -e)) + l) < abs((h - ldexp(Float64(best), -e)) + l) && (best = c)
+    end
+    return best
+end
+
 """
     vv10(T = Float64; b = 5.9, C = 0.0093, density_threshold = 1e-15)
 
