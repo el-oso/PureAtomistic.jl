@@ -81,6 +81,10 @@ _nlc_pair(::NonlocalCorrelation, ::Val{:force}, R2, pi, pj) = _throw_not_impleme
 # pair function; a constant of the term type, so other terms keep the plain loop.
 @inline _nlc_cell_diagonal(::NonlocalCorrelation) = false
 
+# The term of an XC in the number type `S`: nothing stays nothing.
+_nlc_in_number_type(::Nothing, ::Type) = nothing
+_nlc_in_number_type(t::NonlocalCorrelation, ::Type{S}) where {S} = _with_number_type(t, S)
+
 # The diagonal term of point i with the cell volume `w` and the parameters `p`: the pair function at
 # R = 0 unless a kernel is singular there and averages over the cell instead.
 @inline _nlc_self(term::NonlocalCorrelation{T}, k, w, p) where {T} = _nlc_pair(term, k, zero(T), p, p)
