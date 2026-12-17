@@ -142,6 +142,21 @@ end
     @test vv10(BigFloat).density == parse(BigFloat, "1e-15")
 end
 
+# The Float32 and Float64 constants come from double-double arithmetic; they equal the 256-bit values rounded
+# once over the whole exponent range, subnormal β and the overflow of kb included.
+@testitem "VV10 constants over the range of b" setup = [VV10Reference] begin
+    using .VV10Reference, Random
+    rng = MersenneTwister(4)
+    for T in (Float32, Float64)
+        lo, hi = log(nextfloat(zero(T))), log(floatmax(T))
+        bs = [T[5.9, 6, 6.3, 1, 2, 4, floatmin(T), nextfloat(zero(T)), floatmax(T), prevfloat(T(4))]; [T(exp(lo + (hi - lo) * rand(rng))) for _ in 1:3000]]
+        for b in bs
+            kb, beta = big_constants(b)
+            @test PureXC._vv10_constants(T, b) === (T(kb), T(beta))
+        end
+    end
+end
+
 @testitem "VV10 point rows at Float64" setup = [VV10Reference] begin
     using .VV10Reference
     t = vv10(b = 6.0, C = 0.01)

@@ -52,8 +52,10 @@ function _vdw_grid(words::AbstractVector{Float64}, first::Int, n1::Int, n2::Int)
     return words[first:(first + count - 1)]
 end
 
+# The file is read with `readbytes!` to the end: `read(path)` sizes its buffer by `stat`, which boxes.
 function _read_vdw_kernel_table(path::AbstractString)
-    words = ltoh.(reinterpret(Float64, read(path)))
+    bytes = open(io -> (b = UInt8[]; readbytes!(io, b, typemax(Int)); b), path)
+    words = ltoh.(reinterpret(Float64, bytes))
     length(words) >= _VDW_HEADER_WORDS && words[1] == _VDW_TABLE_MAGIC || error("vdW kernel table: expected the table header")
     ns, nw = Int(words[2]), Int(words[3])
     nx, ny, nu, nyc = Int(words[7]), Int(words[8]), Int(words[9]), Int(words[10])

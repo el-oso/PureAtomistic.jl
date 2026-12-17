@@ -238,6 +238,7 @@ end
         push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
         push!(sigs, (PureXC._cell_row, (Vector{Float64}, Int, T)))
     end
+    push!(sigs, (PureXC._read_vdw_kernel_table, (String,)), (PureXC._vdw_grid, (Vector{Float64}, Int, Int, Int)))
     DD = PureXC._DD
     V = Vector{Float64}
     append!(
