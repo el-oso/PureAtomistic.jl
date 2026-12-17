@@ -218,3 +218,15 @@ end
         @test maximum(abs, got .- want) <= bound * maximum(abs, want)
     end
 end
+
+# The trait methods have constant bodies; calling them through an abstractly typed reference runs the
+# methods themselves, which the compiler would otherwise fold away.
+@testitem "vdW-DF term traits" begin
+    for T in (Float64, Float32)
+        term = Ref{Any}(vdw_df1(T))
+        @test PureXC._nlc_nparams(term[]) == 1
+        @test PureXC._nlc_omit_diagonal(term[]) === true
+    end
+    other = Ref{Any}(vv10())
+    @test PureXC._nlc_omit_diagonal(other[]) === false
+end

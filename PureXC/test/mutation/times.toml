@@ -614,3 +614,6 @@
 "rounding-bound-vrho-potential-term" = 60
 "vdw-cont-regenerate-step" = 300
 "vdw-cont-regenerate-last-row" = 300
+"rounding-bound-log-factor" = 60
+"rounding-bound-convert-rounds" = 60
+"rounding-bound-row-sum" = 60
