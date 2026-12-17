@@ -3,6 +3,7 @@
 # Compares each src file's covered/coverable line fraction with thresholds.toml
 # and exits non-zero on any file below its threshold or without a row.
 using CoverageTools, Logging, TOML
+include(joinpath(@__DIR__, "constant_methods.jl"))
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
 # Options: --root <dir> (default src) names the folder of .cov files to judge, --thresholds <file>
@@ -22,7 +23,7 @@ thresholds = TOML.parsefile(joinpath(@__DIR__, THRESHOLDS))
 measured = Dict{String, Float64}()
 quiet = ConsoleLogger(stderr, Logging.Warn)
 for fc in with_logger(() -> CoverageTools.process_folder(SRC), quiet)
-    covered, total = CoverageTools.get_summary(fc)
+    covered, total = ConstantMethods.summary(String(fc.source), Int[isnothing(x) ? -1 : x for x in fc.coverage])
     measured[relpath(fc.filename, PKG)] = total == 0 ? 1.0 : covered / total
 end
 isempty(measured) && error("no source files found under $SRC")
