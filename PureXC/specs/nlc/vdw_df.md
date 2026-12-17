@@ -72,6 +72,7 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
   in 1/d^2 through the table at d = 200/1.5^k, k = 0..3.
 - q0 (`src/nlc/vdw_q0.jl`): k_F - (4 pi/3) eps_c - (Z_ab/9) gamma/(4 k_F n^2), eps_c unpolarized `lda_c_pw`.
 - Domain (`test/scans/vdw_q0_domain.jl`). q0 against the 256-bit value, over n = 1e-14 to 1e2 and reduced gradients s = 0 to 100: at most 3.2e-16 relative in Float64 and 1.4e-7 (1.2 eps) in Float32, finite throughout. On 600 points of the density 10 exp(-2 r) above the threshold (216690 ordered pairs) the largest argument is d = 1.1e5; the pairs fall 12 / 71492 / 52220 / 92966 into the small region, the patches, the continuation above d = 200 and the asymptote. The asymptote differs from the reference quadrature by 2e-12 relative at lo, hi in 24 to 100. In Float32 the kernel is finite and correct to d about 1e6 and underflows to zero above 1e7, where |phi| is below 1e-41.
+- Cost (Float64, one core, median; `bench/nlc_speed.jl small 3 vdw_df1`, the `vdw_kernel` calls timed per region in a loop): small region 71 ns per call, patches 132 ns, the continuation above d = 200 544 ns (four patch evaluations), the asymptote 2.9 ns. The order-1 potential on the 5200-point benchmark grid takes 4.36 s, 161 ns per ordered pair, against 1.7 ns per unordered pair for VV10 on the same grid (22 ms); the other rows job was running on the machine during both, so the figures are indicative.
 
 ## 8. Self-term
 
