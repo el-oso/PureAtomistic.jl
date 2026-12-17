@@ -89,6 +89,8 @@ end
     return Φ, vdw_kernel(VDW_KERNEL_TABLE, D, D).phi
 end
 
+@inline _nlc_cell_diagonal(::VdWDFCorrelation) = true
+
 # For the first slot of the symmetric kernel the partial is half the derivative of Φ_ii(q, q) with
 # respect to q, (3/(2q))(φ(D, D) − Φ_ii).
 @inline function _nlc_self(::VdWDFCorrelation{T}, ::Val{0}, w, p) where {T}
