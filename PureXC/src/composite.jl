@@ -232,6 +232,9 @@ family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 kind(::XC) = _XC_KIND
 _with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = _nlc_in_number_type(xc.nlc, S))
 @inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)
+# The local evaluation never reads `nlc`; the Float32 evaluation functional leaves it out, which keeps its
+# size, and so its code, what it is without a nonlocal term.
+@inline _functional_in(xc::XC, ::Type{Float32}, ::Type{Float64}) = XC(map(t -> (t[1], _widened(t[2], Float64)), xc.terms); exx = xc.exx, pt2 = xc.pt2)
 
 """
     exx_fraction(f)
