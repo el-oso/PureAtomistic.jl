@@ -137,6 +137,7 @@ end
         Eb, ob = setprecision(BigFloat, 128) do
             VdWGrid.run(tb, Val(1), map(a -> big.(a), g32))
         end
+        E64, o64 = VdWGrid.run(t64, Val(1), map(a -> Float64.(a), g32))
         @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
         @test abs(big(E32) - Eb) <= 16 * e32 * abs(Eb)
         for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
@@ -144,6 +145,10 @@ end
             err = abs.(big.(got) .- want)
             @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
             @test maximum(err) <= 16 * e32 * maximum(abs, want)
+            # The error of an array in units of the eps of its number type, against the same quantity of the Float64
+            # run on the same inputs: the algorithm loses no more than its conditioning costs in either type.
+            err64 = abs.(big.(getfield(o64, name)) .- want)
+            @test maximum(err) / (e32 * maximum(abs, want)) <= 4 * max(maximum(err64) / (big(eps()) * maximum(abs, want)), 1)
         end
     end
     # Polarized: the same outputs in the layout of xc_evaluate!.
