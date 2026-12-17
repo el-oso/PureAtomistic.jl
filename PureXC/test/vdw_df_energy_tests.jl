@@ -153,8 +153,8 @@ end
 end
 
 # Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
-# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value, and the
-# largest error of an array is counted against the largest sum of absolute terms of its entries
+# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of the sum of the absolute values of
+# its terms, and the largest error of an array against N times eps times the largest such sum
 # (`VdWGrid.abs_scales`): the rounding error of a sum is bounded by its number of terms times eps times
 # the sum of their absolute values, so the size of a result that cancels does not bound it.
 @testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
@@ -178,8 +178,10 @@ end
         for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
             got, want = getfield(o32, name), getfield(ob, name)
             err = abs.(big.(got) .- want)
-            @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
-            @test maximum(err) <= 16 * e32 * maximum(getfield(scales, name))
+            scale = getfield(scales, name)
+            @test all(i -> err[i] <= bound * e32 * scale[i], eachindex(want))
+            # The rounding error of a sum of N terms is at most N eps Σ|terms|.
+            @test maximum(err) <= N * e32 * maximum(scale)
         end
     end
     # Polarized: the same outputs in the layout of xc_evaluate!.
@@ -214,4 +216,29 @@ end
     out2 = (; e = zeros(14), vrho = zeros(14), vsigma = zeros(14))
     E2 = nlc_evaluate!(out2, nlc_workspace(nonlocal_term(b88_vdw()), 14), nonlocal_term(b88_vdw()), Val(1), grid.r, grid.w, grid.n, grid.g)
     @test E2 == E && out2 == out
+end
+
+# The committed 300-point cluster of `scans/vdw_grid_reference.jl`: E, e, vrho and vsigma with the exact
+# kernel (quadrature values and derivatives, no table), diagonal omitted. The pair kernel of the table is
+# within 3e-11 of the quadrature in value and 1e-9 in derivative (`vdW-DF kernel table matches the
+# reference`), so the energy and energy density are bounded by 1e-10 and the potential entries by 1e-9 of
+# the largest entry of their array; the plan's outer bound is 1e-6 relative.
+@testitem "vdW-DF grid sums equal the committed exact-kernel reference" begin
+    using TOML
+    d = TOML.parsefile(joinpath(pkgdir(PureXC), "test", "scans", "data", "vdw_grid_reference.toml"))
+    inp, ref = d["inputs"], d["vdw_df1"]
+    r = vcat(Float64.(inp["x"])', Float64.(inp["y"])', Float64.(inp["z"])')
+    w, n, g = Float64.(inp["w"]), Float64.(inp["n"]), Float64.(inp["gamma"])
+    term = PureXC.vdw_df1(density_threshold = ref["threshold"])
+    N = length(w)
+    out = (; e = zeros(N), vrho = zeros(N), vsigma = zeros(N))
+    E = nlc_evaluate!(out, nlc_workspace(term, N), term, Val(1), r, w, n, g)
+    @test abs(E - ref["E"]) <= 1.0e-6 * abs(ref["E"])
+    @test abs(E - ref["E"]) <= 1.0e-10 * abs(ref["E"])
+    for (name, bound) in ((:e, 1.0e-10), (:vrho, 1.0e-9), (:vsigma, 1.0e-9))
+        want = Float64.(ref[String(name)])
+        got = getfield(out, name)
+        @test maximum(abs, got .- want) <= 1.0e-6 * maximum(abs, want)
+        @test maximum(abs, got .- want) <= bound * maximum(abs, want)
+    end
 end
