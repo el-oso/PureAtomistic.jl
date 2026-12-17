@@ -38,9 +38,8 @@
 #   pair once on a whole-grid order-1 call; the pair hook then returns `(; phi, dphi_i, dphi_j)`, the
 #   partials with respect to the parameters of the first and of the second point.
 #
-# The pair hook is selected by the request: `Val(0)` and `Val(1)` today, and `Val(:force)` is reserved
-# for the nuclear-gradient term, which has to join the same pass as a further per-row accumulator; it
-# throws for every kernel until it is written. Outputs are named tuples so that a field can be added.
+# The pair hook is selected by the request, `Val(0)` or `Val(1)`; any other request throws. Outputs are
+# named tuples so that a field can be added.
 
 """
     NonlocalCorrelation{T}
@@ -69,12 +68,8 @@ function _nlc_pair end
 @inline _nlc_scale(::NonlocalCorrelation{T}) where {T} = one(T)
 @inline _nlc_density_threshold(t::NonlocalCorrelation) = t.density
 
-@noinline _throw_not_implemented() =
-    throw(ArgumentError("xc: the nuclear-gradient term of a nonlocal correlation is not implemented"))
 @noinline _throw_nlc_order(k) =
     throw(ArgumentError(lazy"xc: a nonlocal correlation is available at orders 0 and 1, got Val($k)"))
-
-_nlc_pair(::NonlocalCorrelation, ::Val{:force}, R2, pi, pj) = _throw_not_implemented()
 
 # Whether the row sums leave out the diagonal term (a kernel singular at R = 0); a constant of the term
 # type, so other terms keep the plain loop.
@@ -86,7 +81,6 @@ _nlc_in_number_type(t::NonlocalCorrelation, ::Type{S}) where {S} = _with_number_
 
 _nlc_order(::Val{0}) = 0
 _nlc_order(::Val{1}) = 1
-_nlc_order(::Val{:force}) = _throw_not_implemented()
 _nlc_order(::Val{K}) where {K} = _throw_nlc_order(K)
 
 """
