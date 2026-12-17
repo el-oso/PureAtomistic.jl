@@ -4369,3 +4369,24 @@ file = "test/scans/vdw_kernel_hermite.jl"
 find = '''store!(out, cont_node(i * hu, j * hv), i, j, n1, hu, hv)'''
 replace = '''store!(out, cont_node(i * hu, j == n2 ? j * hv * (1 - 1.0e-9) : j * hv), i, j, n1, hu, hv)'''
 expect = "vdW-DF kernel table regenerates: continuation rows"
+
+[[mutation]]
+name = "rounding-bound-log-factor"
+file = "test/scans/rounding_bound.jl"
+find = '''Base.log(a::Noisy{Tt}) where {Tt} = tick(raw(log(a.t)), 2.0)'''
+replace = '''Base.log(a::Noisy{Tt}) where {Tt} = tick(raw(log(a.t)), 0.0)'''
+expect = "rounding bound: log and constant-conversion terms equal their closed form"
+
+[[mutation]]
+name = "rounding-bound-convert-rounds"
+file = "test/scans/rounding_bound.jl"
+find = '''CONVERT_ROUNDS[] = T === Float32'''
+replace = '''CONVERT_ROUNDS[] = false'''
+expect = "rounding bound: log and constant-conversion terms equal their closed form"
+
+[[mutation]]
+name = "rounding-bound-row-sum"
+file = "test/scans/rounding_bound.jl"
+find = '''δA = abs(scale) * (dA + (K - 1) * u * sA) + u * abs(A)'''
+replace = '''δA = abs(scale) * dA + u * abs(A)'''
+expect = "rounding bound: the row sum's additions lead for a long row"
