@@ -35,3 +35,19 @@ end
     t = PureXC.VV10Correlation{Float64}(6, 0.01)
     @test nlc_parameters(t) == (6.0, 0.01) && t.density == 1.0e-15
 end
+
+@testitem "the number type of a functional converts its nonlocal term" begin
+    for (term, kind) in ((vv10(b = 6.0, C = 0.01, density_threshold = 1.0e-13), PureXC.VV10Correlation), (vdw_df1(density_threshold = 1.0e-13), PureXC.VdWDFCorrelation))
+        xc = XC(((1, pbe_x(Float32)),); nlc = term)
+        f32 = PureXC._with_number_type(xc, Float32)
+        @test nonlocal_term(f32) isa kind{Float32}
+        @test nonlocal_term(f32).density === 1.0f-13
+        @test nonlocal_term(PureXC._with_number_type(f32, Float64)) isa kind{Float64}
+        @test nonlocal_term(PureXC._with_number_type(xc, BigFloat)) isa kind{BigFloat}
+    end
+    @test nlc_parameters(nonlocal_term(PureXC._with_number_type(XC(((1, pbe_x(Float32)),); nlc = vv10(b = 6.0, C = 0.01)), Float32))) === (6.0f0, 0.01f0)
+    @test isnothing(nonlocal_term(PureXC._with_number_type(XC(((1, pbe_x(Float32)),)), Float32)))
+    # A member's term follows the member.
+    @test nonlocal_term(PureXC._with_number_type(wb97m_v(Float32), Float64)) isa PureXC.VV10Correlation{Float64}
+    @test nonlocal_term(PureXC._with_number_type(pbe_vdw(Float32), Float64)) isa PureXC.VdWDFCorrelation{Float64}
+end

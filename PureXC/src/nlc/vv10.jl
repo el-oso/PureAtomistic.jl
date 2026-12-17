@@ -34,6 +34,8 @@ struct VV10Correlation{T} <: NonlocalCorrelation{T}
 end
 
 VV10Correlation{T}(b, C) where {T} = VV10Correlation{T}(b, C, parse(T, "1e-15"))
+
+_with_number_type(t::VV10Correlation, ::Type{S}) where {S} = VV10Correlation{S}(t.b, t.C, t.density)
 VV10Correlation(b, C, density) = VV10Correlation{float(promote_type(typeof(b), typeof(C), typeof(density)))}(b, C, density)
 
 # A threshold below floatmin of a hardware type is raised to it: n^(1/6) and 1/n² must not underflow.

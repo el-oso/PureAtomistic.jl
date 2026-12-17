@@ -230,7 +230,7 @@ family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 # (ρ, σ, τ) when its terms are meta-GGAs.
 @inline _arity_ok(terms::Tuple, ::Val{N}) where {N} = _any_mgga(terms) ? N == 3 : (N == 1) | ((N == 2) & _any_gga(terms))
 kind(::XC) = _XC_KIND
-_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)
+_with_number_type(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _with_number_type(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = _nlc_in_number_type(xc.nlc, S))
 @inline _widened(xc::XC, ::Type{S}) where {S} = XC(map(t -> (t[1], _widened(t[2], S)), xc.terms); exx = xc.exx, pt2 = xc.pt2, nlc = xc.nlc)
 
 """

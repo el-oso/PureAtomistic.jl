@@ -26,6 +26,8 @@ end
 _vdw_floor(::Type{T}, x) where {T <: Union{Float16, Float32, Float64}} = max(x, floatmin(T))
 _vdw_floor(::Type{T}, x) where {T} = x
 
+_with_number_type(t::VdWDFCorrelation, ::Type{S}) where {S} = VdWDFCorrelation{S}(t.density)
+
 """
     vdw_df1(T = Float64; density_threshold = 1e-15)
 
