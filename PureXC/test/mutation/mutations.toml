@@ -4075,6 +4075,20 @@ replace = '''beta = (3 / bb^2)^(BigFloat(3; precision = prec) / 4) / 16'''
 expect = "VV10 constants"
 
 [[mutation]]
+name = "vv10-kb-low-word"
+file = "src/nlc/vv10.jl"
+find = '''kl = fma(_VV10_KK[1], m, -kh) + _VV10_KK[2] * m'''
+replace = '''kl = fma(_VV10_KK[1], m, -kh)'''
+expect = "VV10 constants over the range of b"
+
+[[mutation]]
+name = "vv10-beta-sqrt-correction"
+file = "src/nlc/vv10.jl"
+find = '''sl = fma(-s, s, m) / (2 * s)'''
+replace = '''sl = fma(-s, s, m) / s'''
+expect = "VV10 constants over the range of b"
+
+[[mutation]]
 name = "vv10-kappa-sixth-power"
 file = "src/nlc/vv10.jl"
 find = '''f.kb * sqrt(cbrt(n))'''
