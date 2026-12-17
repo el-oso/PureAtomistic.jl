@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs PureXC/bench/libxc_speed.jl on a remote Linux host over ssh.
+# Runs a PureXC/bench script (libxc_speed.jl, or the one PUREXC_SPEED_SCRIPT names) on a remote Linux host over ssh.
 #
 #   PureXC/bench/remote_speed.sh start <commit> [VAR=value ...]   copy the commit's tree, start the bench
 #   PureXC/bench/remote_speed.sh wait [seconds]                   wait for it (default 840 s), print its log
@@ -14,6 +14,9 @@
 #                        `flock` on it, so that benchmarks sharing the file never overlap
 #   PUREXC_RUSTXC_LIB    path of rustxc's shared library on the host
 #   PUREXC_RUSTXC_COMMIT the rustxc commit that library was built from (recorded in the JSON)
+#
+# Optional in the environment of `start`: PUREXC_SPEED_SCRIPT, the file of PureXC/bench to run (default
+# libxc_speed.jl; nlc_speed.jl times the nonlocal term), and PUREXC_SPEED_SCRIPT_ARGS, its arguments.
 #
 # Optional, passed as VAR=value arguments of `start`:
 #   PUREXC_LIBXC_LIB     path of a Libxc shared library on the host; the Libxc arm then times it
@@ -63,6 +66,8 @@ start)
     root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
     sha=$(git -C "$root" rev-parse --verify "$commit^{commit}")
     label=$(git -C "$root" rev-parse --short=12 "$sha")
+    script="${PUREXC_SPEED_SCRIPT:-libxc_speed.jl}"
+    script_args="${PUREXC_SPEED_SCRIPT_ARGS:-}"
     env_args="PUREXC_SPEED_COMMIT=$label PUREXC_SPEED_OUT=\$HOME/$dir/speed.json"
     env_args="$env_args PUREXC_RUSTXC_LIB=$PUREXC_RUSTXC_LIB PUREXC_RUSTXC_COMMIT=$PUREXC_RUSTXC_COMMIT"
     for a in "$@"; do
@@ -103,7 +108,7 @@ clock() {
 }
 before=\$(clock)
 echo "clock before: \$before MHz"
-systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args julia --project=PureXC/bench PureXC/bench/libxc_speed.jl
+systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 env $env_args julia --project=PureXC/bench PureXC/bench/$script $script_args
 status=\$?
 after=\$(clock)
 echo "clock after: \$after MHz"

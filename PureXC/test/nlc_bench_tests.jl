@@ -1,0 +1,98 @@
+# The helpers of the nonlocal benchmarks (`bench/nlc_grid.jl`, `bench/nlc_limit.jl`,
+# `bench/nlc_micro.jl`): the grid file, the operation counts of the pair loop and the limit arithmetic.
+
+@testmodule NLCBench begin
+    using PureXC
+    const BENCH = joinpath(pkgdir(PureXC), "bench")
+    include(joinpath(BENCH, "nlc_grid.jl"))
+    include(joinpath(BENCH, "nlc_limit.jl"))
+    include(joinpath(BENCH, "nlc_micro.jl"))
+end
+
+@testitem "bench grid: the file round-trips and the density spans many decades" setup = [NLCBench] begin
+    using .NLCBench: NLCGrid
+    g = NLCGrid.molecular_grid(; nrad = 12, nang = 20)
+    @test 0 < length(g) <= 4 * 12 * 20
+    @test all(>(0), g.w) && all(>(0), g.n) && all(>=(0), g.sigma)
+    @test NLCGrid.density_decades(g) > 16
+    path = NLCGrid.write_grid(tempname(), g)
+    @test startswith(readline(path), "#")
+    g2 = NLCGrid.read_grid(path)
+    @test g2.r == g.r && g2.w == g.w && g2.n == g.n && g2.sigma == g.sigma
+    # The density is a sum of exponentials, so n = 0 only past underflow and |∇n|² <= (2 ζ_max n)² * 4.
+    @test all(g.sigma .<= (2 * 1.3 * 4) .^ 2 .* g.n .^ 2)
+    bad = tempname()
+    write(bad, "1 2 3 4 5\n")
+    @test_throws "expected 6 columns" NLCGrid.read_grid(bad)
+    # Deterministic: a second generation is identical.
+    @test NLCGrid.molecular_grid(; nrad = 12, nang = 20).n == g.n
+end
+
+@testitem "bench limit: counts of a known loop, the pair loop's counts against its native code, and the limit" setup = [NLCBench] begin
+    using .NLCBench: NLCLimit
+    # A hand-written loop of 2 pairs per iteration in 2 lanes: one vector each of fmul, a contracted
+    # fmul/fadd pair, an fma, a fdiv, a negate and a store.
+    ir = """
+    vector.body:
+      %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+      %a = load <2 x double>, ptr %p, align 8
+      %b = fmul <2 x double> %a, %a
+      %c = fmul contract <2 x double> %a, %b
+      %d = fadd reassoc contract <2 x double> %c, %b
+      %e = call <2 x double> @llvm.fma.v2f64(<2 x double> %a, <2 x double> %b, <2 x double> %d)
+      %f = fdiv <2 x double> splat (double 1.000000e+00), %e
+      %g = fsub <2 x double> zeroinitializer, %f
+      store <2 x double> %g, ptr %p, align 8
+      %index.next = add nuw i64 %index, 2
+      br i1 %x, label %middle.block, label %vector.body
+
+    middle.block:
+      ret void
+    """
+    c = NLCLimit.pair_counts(ir)
+    @test (c.fma, c.mul, c.add, c.neg, c.div, c.load, c.store) == (2.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0)
+    @test c.pairs_per_iteration == 2 && c.lanes == 2
+    @test_throws "no vectorized-or-scalar loop" NLCLimit.pair_counts("top:\n  ret void\n")
+
+    # The pair loop of the order-1 potential: three divisions per pair, and the IR counts equal the
+    # instructions of the host's assembly loop.
+    term = vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
+    c = NLCLimit.pair_counts(NLCLimit.pair_loop_ir(term, 8))
+    @test c.div == 3.0 && c.sqrt == 0.0 && c.gather == 0.0
+    @test c.load > 0 && c.store == 3.0
+    mn = NLCLimit.native_loop_mnemonics(term, 8)
+    cls(rx) = sum((v for (k, v) in mn if occursin(rx, k)); init = 0)
+    perpair(k) = k * c.lanes / c.pairs_per_iteration
+    if Sys.ARCH === :aarch64
+        @test perpair(cls(r"^fmla\.")) == c.fma
+        @test perpair(cls(r"^fmul\.")) == c.mul
+        @test perpair(cls(r"^f(add|sub)\.")) == c.add + c.neg
+        @test perpair(cls(r"^fdiv\.")) == c.div
+    else
+        @test perpair(cls(r"^vfn?madd")) == c.fma
+        @test perpair(cls(r"^vmulpd")) == c.mul
+        @test perpair(cls(r"^v(add|sub)pd")) == c.add + c.neg
+        @test perpair(cls(r"^vdivpd")) == c.div
+    end
+
+    # The Zen 5 limit is the larger of the unit times; with 3 divisions per pair the divider binds.
+    z = NLCLimit.zen5_rates()
+    t = NLCLimit.pair_time(c, z)
+    @test t.unit === :divide && t.ns == c.div / z.divide && t.fma_mul == c.fma / z.fma + c.mul / z.mul
+    @test t.ns == max(t.fma_mul, t.add, t.divide)
+    # At the limit's own pair rate the share is 1.
+    @test NLCLimit.share(c, z, 1.0e9 / t.ns) ≈ 1.0
+    @test NLCLimit.pairs(5) == 10
+end
+
+@testitem "bench micro: the unit kernels stay finite and their signatures are strict" setup = [NLCBench] tags = [:checks] begin
+    using .NLCBench: NLCMicro
+    using StrictModeTest
+    for op in (NLCMicro.FMA(), NLCMicro.Mul(), NLCMicro.Add(), NLCMicro.Div()), N in (2, 4)
+        s = NLCMicro.run_op(op, Val(N), 1000, 1.0)
+        @test all(isfinite, (v.value for chain in s for v in chain))
+    end
+    sigs = [(NLCMicro.run_op, (T, Val{N}, Int, Float64)) for T in (NLCMicro.FMA, NLCMicro.Mul, NLCMicro.Add, NLCMicro.Div) for N in (2, 4)]
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
