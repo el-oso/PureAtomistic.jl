@@ -34,7 +34,7 @@ const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 # The shards of the suite, by test file. Every test file with an item is in exactly one shard;
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
-    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl", "nlc_tests.jl", "vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vv10_polarized_tests.jl", "vv10_wiring_tests.jl", "nlc_bench_tests.jl", "vdw_kernel_tests.jl", "vdw_q0_tests.jl", "vdw_df_energy_tests.jl"],),
+    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl", "nlc_tests.jl", "vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vv10_polarized_tests.jl", "vv10_wiring_tests.jl", "nlc_bench_tests.jl", "vdw_kernel_tests.jl", "vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl", "rounding_bound_tests.jl", "vdw_q0_tests.jl", "vdw_df_energy_tests.jl"],),
     (files = ["strict_tests.jl", "juliac_tests.jl"],),
     # The suite files that run longest are spread over the shards by the time of each file's items, so
     # that no job exceeds 30 minutes.
