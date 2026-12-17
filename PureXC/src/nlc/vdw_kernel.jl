@@ -10,8 +10,9 @@
 #   error is below 1e-11 there.
 #
 # Every grid node holds the function and its partial derivatives up to second order in each variable (nine
-# numbers), so the interpolant is C² across cells; evaluation uses the monomial coefficients of each cell. The two arguments enter through their sum and the
-# square of their difference, and through their order, so the value is exactly symmetric.
+# numbers), so the interpolant is C² across cells; evaluation uses the monomial coefficients of each cell.
+# The two arguments enter through their sum and the square of their difference, and through their order,
+# so the value is exactly symmetric.
 
 """
     VdWKernelTable
@@ -43,7 +44,8 @@ const _VDW_C = 12 * (4 * π / 9)^3
 const _VDW_TABLE_MAGIC = 20261217.0
 const _VDW_HEADER_WORDS = 11
 
-# The grid of `n1 × n2` cells at word `first` of `words`, with its length checked against `n`.
+# The nodes of the grid of `n1 × n2` cells, 9 (n1 + 1)(n2 + 1) words from word `first` of `words`; an
+# error if `words` ends before them.
 function _vdw_grid(words::AbstractVector{Float64}, first::Int, n1::Int, n2::Int)
     count = 9 * (n1 + 1) * (n2 + 1)
     first + count - 1 <= length(words) || error("vdW kernel table: truncated data")

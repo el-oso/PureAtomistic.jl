@@ -89,7 +89,7 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
 The sum over grid points leaves out i = j, where R = 0 and phi diverges logarithmically: the diagonal term is
 omitted (`_nlc_omit_diagonal`), a point contributes only through its pairs with other points. The energy error of
 this choice, in the order-0 energy of a molecule-like grid (the grid of `bench/nlc_grid.jl`; study of
-`test/scans/vdw_diagonal_choices.jl`, rows in `test/scans/data/vdw_diagonal_choices.txt`, commit fc2b7f4a), against
+`test/scans/vdw_diagonal_choices.jl`, rows in `test/scans/data/vdw_diagonal_choices.txt`), against
 the limit E_inf = 0.1060 +/- 0.0003 Hartree of the sequence, in 1e-3 Hartree:
 
 | points | 5200 | 10320 | 20330 | 40474 | 81040 | 160200 |
