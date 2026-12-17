@@ -462,7 +462,8 @@ end
 
 # The unscaled row sums A and B of every kept point with each unordered pair visited once: the pair
 # (i, j) adds to row i and, by the symmetry of the kernel, to row j. The sums are left in `ws.acc`
-# (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row.
+# (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row, unless the term
+# omits it.
 function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
     n = ws.nkept
     xs, ys, zs, qs, ps = _nlc_views(ws)
@@ -489,7 +490,8 @@ function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
             B = _nlc_axpy(B, qj, v.dphi_i)
             _nlc_scatter!(sa, j, qi, v.phi, v.dphi_j)
         end
-        _nlc_add_row!(accs, i, qi, A, B, _nlc_pair(term, Val(1), zero(T), pi, pi))
+        d = _nlc_omit_diagonal(term) ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), zero(T), pi, pi)
+        _nlc_add_row!(accs, i, qi, A, B, d)
     end
     return nothing
 end
