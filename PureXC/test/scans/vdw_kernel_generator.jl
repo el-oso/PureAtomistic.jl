@@ -1,18 +1,17 @@
-# Generator of the vdW-DF kernel table `src/nlc/data/vdw_kernel_table.txt`.
+# Quadrature values of the vdW-DF kernel in the variables of the table `src/nlc/data/vdw_kernel_table.bin`
+# (`vdw_kernel_hermite.jl` writes it), and the Chebyshev series of the small region that supplies that
+# table's small-region nodes.
 #
-#     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_generator.jl > PureXC/src/nlc/data/vdw_kernel_table.txt
-#
-# The kernel φ(d, d′) is tabulated by Chebyshev series on two regions (the evaluator of
-# `src/nlc/vdw_kernel.jl` documents the regions and their variables):
+#     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_generator.jl > PureXC/test/scans/data/vdw_kernel_small_series.txt
 #
 #   small: S = d + d′ < SMALL_S. G(S, w) = φ + (2/π) ln S on S ∈ [0, SMALL_S], w = ((d − d′)/S)² ∈ [0, 1],
 #          from 128-bit BigFloat evaluations of `VdWKernelReference` (Float64 loses up to eight digits
-#          when both arguments are small).
+#          when both arguments are small), as a Chebyshev series NS × NW.
 #   large: S ≥ SMALL_S and d′ < ASYMPTOTE_D, with d = max, d′ = min. ψ = φ R, R = d²(d² + d′²)(1 + d′²),
-#          on x = ln d ∈ [ln LARGE_D0, ln LARGE_D1], y = ln(1 + d′) ∈ [0, ln(1 + ASYMPTOTE_D)], in
-#          patches, from Float64 evaluations.
+#          on x = ln d ∈ [ln LARGE_D0, ln LARGE_D1], y = ln(1 + d′) ∈ [0, ln(1 + ASYMPTOTE_D)], from
+#          Float64 evaluations.
 
-include(joinpath(@__DIR__, "vdw_kernel_reference.jl"))
+isdefined(@__MODULE__, :VdWKernelReference) || include(joinpath(@__DIR__, "vdw_kernel_reference.jl"))
 
 module VdWKernelGenerator
 
@@ -25,24 +24,6 @@ module VdWKernelGenerator
     const LARGE_D1 = 200.0
     const NS = 10
     const NW = 16
-    const NL = 14
-
-    """
-        Layout
-
-    The patch edges of the large region (`xedges` in x = ln d, `yedges` in y = ln(1 + d′)).
-    """
-    struct Layout
-        xedges::Vector{Float64}
-        yedges::Vector{Float64}
-    end
-
-    function default_layout(; xwidth = 0.5, ywidth = 0.41)
-        x0 = log(LARGE_D0)
-        x1 = log(LARGE_D1)
-        y1 = log1p(ASYMPTOTE_D)
-        return Layout(collect(range(x0, x1; length = ceil(Int, (x1 - x0) / xwidth) + 1)), collect(range(0.0, y1; length = ceil(Int, y1 / ywidth) + 1)))
-    end
 
     # Chebyshev nodes of the first kind on [-1, 1]: cos(π (2k − 1) / 2n), k = 1…n.
     cheb_nodes(::Type{T}, n::Int) where {T <: AbstractFloat} = [cospi(T(2k - 1) / (2n)) for k in 1:n]
@@ -106,49 +87,12 @@ module VdWKernelGenerator
         return cheb_coeffs2(f)
     end
 
-    function patch_nodes(lo::Float64, hi::Float64, n::Int)
-        return [lo + (hi - lo) * (1 + t) / 2 for t in cheb_nodes(Float64, n)]
-    end
-
-    function large_patch(xlo, xhi, ylo, yhi)
-        xs = patch_nodes(xlo, xhi, NL)
-        ys = patch_nodes(ylo, yhi, NL)
-        f = Matrix{Float64}(undef, NL, NL)
-        for b in 1:NL, a in 1:NL
-            f[a, b] = large_value(xs[a], ys[b])
-        end
-        return cheb_coeffs2(f)
-    end
-
-    function large_table(layout::Layout)
-        nx = length(layout.xedges) - 1
-        ny = length(layout.yedges) - 1
-        out = Vector{Matrix{Float64}}(undef, nx * ny)
-        Threads.@threads :dynamic for p in 1:(nx * ny)
-            iy, ix = fldmod1(p, nx)
-            out[p] = large_patch(layout.xedges[ix], layout.xedges[ix + 1], layout.yedges[iy], layout.yedges[iy + 1])
-        end
-        return out
-    end
-
-    # The table file: a header of the region constants, the small coefficients, the large edges and the
-    # large coefficients, one number per line with the shortest round-tripping decimal form.
-    function write_table(io::IO, layout::Layout = default_layout())
-        sc = small_table()
-        lc = large_table(layout)
-        println(io, "# vdW-DF kernel table; regenerate with test/scans/vdw_kernel_generator.jl")
+    # The series file: a header and the coefficients, one number per line with the shortest round-tripping
+    # decimal form.
+    function write_table(io::IO)
+        println(io, "# Chebyshev series of G(S, w) = phi + (2/pi) ln S for S in [0, smax], w in [0, 1]; regenerate with test/scans/vdw_kernel_generator.jl")
         println(io, "small ", NS, ' ', NW, ' ', SMALL_S)
-        for v in sc
-            println(io, v)
-        end
-        println(io, "large ", NL, ' ', length(layout.xedges), ' ', length(layout.yedges), ' ', ASYMPTOTE_D, ' ', LARGE_D0, ' ', LARGE_D1)
-        for v in layout.xedges
-            println(io, v)
-        end
-        for v in layout.yedges
-            println(io, v)
-        end
-        for patch in lc, v in patch
+        for v in small_table()
             println(io, v)
         end
         return nothing
