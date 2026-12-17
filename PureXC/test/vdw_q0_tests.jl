@@ -11,7 +11,7 @@ end
     end
     @test length(rows) == 10
     for T in (Float64, Float32), (n, g, row64) in rows
-        term = vdw_df1(T)
+        term = PureXC.vdw_df1(T)
         a = PureXC._nlc_point(term, Val(1), T(n), T(g))
         @test PureXC._nlc_point(term, Val(0), T(n), T(g)).p == a.p
         want = setprecision(BigFloat, 256) do
@@ -28,7 +28,7 @@ end
 end
 
 @testitem "vdW-DF q0 limits and Float32 range" begin
-    term = vdw_df1()
+    term = PureXC.vdw_df1()
     # γ = 0: q0 is k_F − (4π/3) ε_c and has no gradient dependence at order 0.
     for n in (1.0e-9, 0.01, 1.0, 50.0)
         kF = cbrt(3 * pi^2 * n)
@@ -42,7 +42,7 @@ end
     @test q1 ≈ q0.p[1] + q0.dg[1] * 0.05 rtol = 8 * eps()
     @test q0.dg[1] > 0
     # Float32 near the density floor, with γ/n² of 4 and 1e6.
-    t32 = vdw_df1(Float32)
+    t32 = PureXC.vdw_df1(Float32)
     for x in (4.0f0, 1.0f6)
         n = 1.0f-13
         a = PureXC._nlc_point(t32, Val(1), n, x * n * n)
