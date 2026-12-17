@@ -199,3 +199,26 @@ end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
+
+# Float32 against Float64 evaluated at the Float32-rounded inputs, in eps(Float32); measured on this
+# 40-point cluster: 4.6 (energy), 52 (vrho), 60 (vsigma).
+@testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
+    N = 40
+    grid = VdWGrid.cluster(N; seed = 5)
+    g32 = map(a -> Float32.(a), grid)
+    t64, t32 = PureXC.vdw_df1(), PureXC.vdw_df1(Float32)
+    E32, o32 = VdWGrid.run(t32, Val(1), g32)
+    E64, o64 = VdWGrid.run(t64, Val(1), map(a -> Float64.(a), g32))
+    @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
+    @test abs(E32 - E64) <= 16 * eps(Float32) * abs(E64)
+    @test all(i -> abs(o32.vrho[i] - o64.vrho[i]) <= 128 * eps(Float32) * abs(o64.vrho[i]), 1:N)
+    @test all(i -> abs(o32.vsigma[i] - o64.vsigma[i]) <= 128 * eps(Float32) * abs(o64.vsigma[i]), 1:N)
+    # Polarized: the same outputs in the layout of xc_evaluate!.
+    ρ = vcat((grid.n ./ 2)', (grid.n ./ 2)')
+    σ = vcat((grid.g ./ 4)', (grid.g ./ 4)', (grid.g ./ 4)')
+    E, out = VdWGrid.run(t64, Val(1), grid)
+    op = (; e = zeros(N), vrho = zeros(2, N), vsigma = zeros(3, N))
+    Ep = nlc_evaluate!(op, nlc_workspace(t64, N), t64, Val(1), grid.r, grid.w, ρ, σ)
+    @test Ep == E && op.e == out.e && op.vrho[1, :] == out.vrho == op.vrho[2, :]
+    @test op.vsigma[2, :] == 2 .* out.vsigma
+end
