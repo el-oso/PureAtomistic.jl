@@ -2,8 +2,9 @@ using TestItemRunner
 using PureXC
 using Test
 
-# The items tagged :exhaustive take minutes; PUREXC_EXHAUSTIVE=1 runs only them, otherwise they are
-# skipped. The juliac build is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged :checks
+# The items tagged :exhaustive take minutes; PUREXC_EXHAUSTIVE=1 runs only them and the files that a
+# run with code coverage skips (`SLOW_UNDER_COVERAGE`), otherwise they are skipped. The juliac build
+# is slow; it runs only when PUREXC_JULIAC_BUILD=1. Items tagged :checks
 # (the StrictMode, TrimCheck, allocation, Aqua and other gate checks) run only with PUREXC_CHECKS=1,
 # and items tagged :sweep (the BigFloat comparisons at order 4) only with PUREXC_SWEEP=1; CI sets
 # both. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
@@ -31,10 +32,15 @@ const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
 
+# These files regenerate the vdW-DF continuation grid with the generator of test/scans, which is too slow
+# under coverage instrumentation: a run with code coverage skips them, and the exhaustive run takes them.
+const COVERAGE = Base.JLOptions().code_coverage != 0
+const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl")
+
 # The shards of the suite, by test file. Every test file with an item is in exactly one shard;
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
-    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl", "nlc_tests.jl", "vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vv10_polarized_tests.jl", "vv10_wiring_tests.jl", "nlc_bench_tests.jl", "vdw_kernel_tests.jl", "vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl", "vdw_kernel_rows_tests.jl", "coverage_filter_tests.jl", "rounding_bound_tests.jl", "vdw_q0_tests.jl", "vdw_df_energy_tests.jl"],),
+    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl"],),
     (files = ["strict_tests.jl", "juliac_tests.jl"],),
     # The suite files that run longest are spread over the shards by the time of each file's items, so
     # that no job exceeds 30 minutes.
@@ -66,6 +72,15 @@ const SHARDS = [
             "m06_c_checks_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
         ],
     ),
+
+    # The nonlocal correlation.
+    (
+        files = [
+            "nlc_tests.jl", "vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vv10_polarized_tests.jl", "vv10_wiring_tests.jl", "nlc_bench_tests.jl",
+            "vdw_kernel_tests.jl", "vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl", "vdw_kernel_rows_tests.jl",
+            "coverage_filter_tests.jl", "rounding_bound_tests.jl", "vdw_q0_tests.jl", "vdw_df_energy_tests.jl",
+        ],
+    ),
 ]
 
 const SHARD = parse(Int, get(ENV, "PUREXC_SHARD", "0"))
@@ -79,8 +94,11 @@ end
 in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 
 function selected(ti)
-    in_shard(basename(ti.filename)) || return false
-    (:exhaustive in ti.tags) == EXHAUSTIVE || return false
+    f = basename(ti.filename)
+    in_shard(f) || return false
+    slow = f in SLOW_UNDER_COVERAGE
+    slow && COVERAGE && return false
+    (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:checks in ti.tags) && !CHECKS && return false
     isempty(FILES) || basename(ti.filename) in FILES || return false
