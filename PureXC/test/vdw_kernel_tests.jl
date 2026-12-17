@@ -233,7 +233,7 @@ end
     sigs = Tuple[]
     for T in (Float32, Float64)
         push!(sigs, (PureXC.vdw_kernel, (TB, T, T)))
-        push!(sigs, (PureXC._large_region, (TB, T, T)))
+        push!(sigs, (PureXC._large_region, (TB, T, T)), (PureXC._large_region_far, (T, T, T, T, T)))
         push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
         push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
         push!(sigs, (PureXC._cell_row, (Vector{Float64}, Int, T)))
@@ -321,5 +321,23 @@ end
         got = PureXC.vdw_kernel(tab, d1, d2)
         @test got.phi ≈ value(p) rtol = 3.0e-11
         @test got.dphi_dd1 ≈ derivatives(p, (1.0,))[2] rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / d1
+    end
+end
+
+# Far out in the large region R = d²(d² + d′²)(1 + d′²) overflows while φ = ψ/R and its partials underflow:
+# they stay finite, within floatmin of the BigFloat evaluation of the same interpolant, and of its sign.
+@testitem "vdW-DF kernel table stays finite where R overflows" begin
+    tab = PureXC.VDW_KERNEL_TABLE
+    for (T, his) in ((Float32, (1.0f10, 1.0f20, 1.0f38)), (Float64, (1.0e80, 1.0e300))), hi in his, lo in T.((0, 0.5, 1, 20))
+        for (d1, d2) in ((hi, lo), (lo, hi))
+            got = PureXC.vdw_kernel(tab, d1, d2)
+            ref = PureXC.vdw_kernel(tab, big(d1), big(d2))
+            for f in (:phi, :dphi_dd1)
+                g, r = getfield(got, f), getfield(ref, f)
+                @test isfinite(g)
+                @test abs(g - r) <= floatmin(T)
+                @test iszero(g) || sign(g) == sign(r)
+            end
+        end
     end
 end

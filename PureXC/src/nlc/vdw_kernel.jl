@@ -259,8 +259,19 @@ end
     h2 = hi * hi
     l2 = lo * lo
     R = h2 * (h2 + l2) * (1 + l2)
+    isfinite(R) || return _large_region_far(ψ, ψhi, ψlo, hi, lo)
     Rhi = 2 * hi * (h2 + l2) * (1 + l2) + 2 * hi * h2 * (1 + l2)
     Rlo = h2 * (2 * lo * (1 + l2) + 2 * lo * (h2 + l2))
     phi = ψ / R
     return phi, ψhi / R - phi * Rhi / R, ψlo / R - phi * Rlo / R
+end
+
+# `_large_region` where R overflows: the division by R as a chain of divisions by its factors, and the
+# logarithmic derivatives of R, so that φ and its partials underflow towards zero instead of forming 0·∞.
+@noinline function _large_region_far(ψ::T, ψhi::T, ψlo::T, hi::T, lo::T) where {T <: Real}
+    s2 = hi * hi + lo * lo
+    l1 = 1 + lo * lo
+    inv_R(v) = v / hi / hi / s2 / l1
+    phi = inv_R(ψ)
+    return phi, inv_R(ψhi) - phi * (2 / hi + 2 * hi / s2), inv_R(ψlo) - phi * (2 * lo / l1 + 2 * lo / s2)
 end
