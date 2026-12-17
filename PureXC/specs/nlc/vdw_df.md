@@ -48,8 +48,8 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
 
 - phi(1, 1) = 0.117473288971811..., phi(10, 10) = -1.63284e-5 (asymptote of (17): -1.633e-5).
 - Two Gauss-Legendre configurations agree to 6e-43 at (1,1), 1.6e-43 at (0.01,0.02), 4e-40 at (30,25).
-- Tanh-sinh (h = 0.1) agrees with Gauss-Legendre to 4.8e-29 at (0.01,0.02): short of the plan's 1e-30;
-  not yet resolved.
+- Tanh-sinh (h = 0.1) agrees with Gauss-Legendre to 4.8e-29 at (0.01,0.02); at h = 0.05 every committed row
+  agrees to 1.5e-42 or better (section 7).
 - Float64 loses about 8 digits at d ~ 0.01 to cancellation between the four terms.
 
 - Uniform-gas sum rule [D04] (the integral of 4 pi D^2 phi(D, D) over D vanishes), Float64 kernel, Gauss-Legendre
@@ -111,5 +111,9 @@ from 1e-3 to 40, all pairs d <= d') are computed by one `xcjob` run (id 20261216
 12 GB) writing `test/scans/data/vdw_kernel_rows_raw.txt`: two Gauss-Legendre configurations and tanh-sinh
 (h = 0.05), 192 bits. Each line is `index d d' GL1 GL2 TS`. The plan's requirement is that every row's
 tanh-sinh value agrees with Gauss-Legendre to 1e-30; if a row misses it, reduce h and rerun that row.
-The raw file is untracked until the run finishes and the agreement is checked; then it is merged into
-`data/vdw_kernel_rows.txt`.
+The run took 23.5 hours. The 300 rows agree in all three values: the largest spread of the three values
+is 1.5e-42 absolute and 1.7e-39 relative; no row needed a smaller h. `test/scans/vdw_kernel_rows_check.jl`
+checks every row to 1e-30 and writes `data/vdw_kernel_rows.txt` (index, d, d', φ to 40 digits, the second
+Gauss-Legendre value); the raw file is not committed. Against these rows the table of section 6 has a worst
+error, scaled as in the table test, of 1.6e-12 (row 273) and a worst relative error of 5.8e-12 (row 15);
+`test/vdw_kernel_rows_tests.jl` pins the first below 1e-11 and recomputes two rows.
