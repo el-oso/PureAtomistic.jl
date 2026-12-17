@@ -4,8 +4,9 @@
 #
 #     E = (1/2) Σ_i Σ_j q_i q_j Φ(R_ij; p_i, p_j)  +  β Σ_i w_i n_i,        q_i = w_i n_i,
 #
-# with the diagonal included and per-point parameters p_i (a tuple of `_nlc_nparams(term)` numbers)
-# that are functions of the density n_i and the contracted gradient γ_i. With
+# with the diagonal included (unless `_nlc_omit_diagonal(term)` is true) and per-point parameters p_i
+# (a tuple of `_nlc_nparams(term)` numbers) that are functions of the density n_i and the contracted
+# gradient γ_i. With
 #
 #     A_i    = Σ_j q_j Φ_ij,
 #     B_i(m) = Σ_j q_j ∂Φ_ij/∂p_i(m),
@@ -18,7 +19,7 @@
 #
 # which are, divided by w_i, the exact partial derivatives of the discrete energy with respect to n_i
 # and γ_i (the kernel is symmetric under exchange of its two points, which makes the first-slot
-# partial of the diagonal term the whole derivative).
+# partial of the diagonal term the whole derivative; an omitted diagonal contributes nothing).
 #
 # A kernel type `K <: NonlocalCorrelation{T}` supplies:
 #
@@ -28,9 +29,8 @@
 # - `_nlc_pair(term, Val(k), R2, pi, pj)`: `(; phi)` at k = 0 and `(; phi, dphi)` at k = 1, the kernel
 #   (divided by `_nlc_scale(term)`) and its partials with respect to the parameters `pi` of the outer
 #   point, for the squared distance `R2` and the parameter tuples `pi` and `pj`;
-# - `_nlc_self(term, Val(k), w, p)` (default `_nlc_pair` at `R2 = 0` with `pi = pj = p`): the same outputs
-#   for the diagonal term of a point with cell volume `w`, for a kernel that is singular at R = 0 and
-#   averages over the cell; used only where `_nlc_cell_diagonal(term)` is true;
+# - optionally `_nlc_omit_diagonal(term)` (default false): the row sums leave out the term j = i, for a kernel
+#   that is singular at R = 0;
 # - `_nlc_beta(term)` (default 0), `_nlc_scale(term)` (default 1) and `_nlc_density_threshold(term)`
 #   (default the field `density`).
 # - optionally `_nlc_half_sum(term)` (default false) and `_nlc_pair_both(term, Val(1), R2, pi, pj)`:
@@ -63,7 +63,6 @@ nonlocal_term(::Any) = nothing
 function _nlc_nparams end
 function _nlc_point end
 function _nlc_pair end
-function _nlc_self end
 
 @inline _nlc_number_type(::NonlocalCorrelation{T}) where {T} = T
 @inline _nlc_beta(::NonlocalCorrelation{T}) where {T} = zero(T)
@@ -77,17 +76,13 @@ function _nlc_self end
 
 _nlc_pair(::NonlocalCorrelation, ::Val{:force}, R2, pi, pj) = _throw_not_implemented()
 
-# Whether the diagonal term of a row comes from `_nlc_self` (a kernel singular at R = 0) instead of the
-# pair function; a constant of the term type, so other terms keep the plain loop.
-@inline _nlc_cell_diagonal(::NonlocalCorrelation) = false
+# Whether the row sums leave out the diagonal term (a kernel singular at R = 0); a constant of the term
+# type, so other terms keep the plain loop.
+@inline _nlc_omit_diagonal(::NonlocalCorrelation) = false
 
 # The term of an XC in the number type `S`: nothing stays nothing.
 _nlc_in_number_type(::Nothing, ::Type) = nothing
 _nlc_in_number_type(t::NonlocalCorrelation, ::Type{S}) where {S} = _with_number_type(t, S)
-
-# The diagonal term of point i with the cell volume `w` and the parameters `p`: the pair function at
-# R = 0 unless a kernel is singular there and averages over the cell instead.
-@inline _nlc_self(term::NonlocalCorrelation{T}, k, w, p) where {T} = _nlc_pair(term, k, zero(T), p, p)
 
 _nlc_order(::Val{0}) = 0
 _nlc_order(::Val{1}) = 1
@@ -277,8 +272,8 @@ end
     return ax
 end
 
-# The row sums of point `s` (a kept index) over every kept point j, the diagonal included. Each
-# request returns the accumulators it needs: A at order 0, A and B at order 1.
+# The row sums of point `s` (a kept index) over every kept point j, the diagonal included unless the term
+# omits it. Each request returns the accumulators it needs: A at order 0, A and B at order 1.
 @inline function _nlc_row(term, ::Val{0}, ws::NLCWorkspace{T, P}, s) where {T, P}
     xs, ys, zs, qs, ps = _nlc_views(ws)
     xi, yi, zi = xs[s], ys[s], zs[s]
@@ -290,7 +285,7 @@ end
         dz = zi - zs[j]
         R2 = dx * dx + dy * dy + dz * dz
         pj = ntuple(m -> ps[m][j], Val(P))
-        v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(0), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(0), R2, pi, pj)
+        v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T)) : _nlc_pair(term, Val(0), R2, pi, pj)
         A += qs[j] * v.phi
     end
     return (; A)
@@ -309,7 +304,7 @@ end
         R2 = dx * dx + dy * dy + dz * dz
         pj = ntuple(m -> ps[m][j], Val(P))
         qj = qs[j]
-        v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(1), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(1), R2, pi, pj)
+        v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), R2, pi, pj)
         A += qj * v.phi
         B = _nlc_axpy(B, qj, v.dphi)
     end

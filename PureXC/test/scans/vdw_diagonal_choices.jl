@@ -2,7 +2,7 @@
 # W = w n, with the same pair sum Σ_{i<j} and five treatments of the singular j = i term (and, for the
 # last, of close pairs):
 #
-#   a: Φ_ii = the average of φ over the cell (the library's choice, `src/nlc/vdw_df.jl`);
+#   a: Φ_ii = the average of φ over the cell;
 #   b: Φ_ii = 0;
 #   c: Φ_ii = φ(D, D), D = q_i α h_i with the cell size h_i = w_i^(1/3): the kernel at the separation α h_i;
 #   d: singularity subtraction. φ(d, d′) = −(2/π) ln(d + d′) + G(d + d′, w) with G analytic ([D04] Eqs.
@@ -109,11 +109,38 @@ function pair_rows(p::Points, with_spike::Bool)
     return rows, spike
 end
 
+# The cell average Φ_ii = 3 M(D)/D³ of φ(d, d) over the sphere of volume w at q, D = q a, (4π/3) a³ = w,
+# M(D) = ∫₀^D d² φ(d, d) dd. With g(d) = φ(d, d) + (2/π) ln 2d analytic, M = ∫₀^D d² g dd -
+# (2/π) D³ (ln(2D)/3 - 1/9) (10-point Gauss-Legendre per panel). Above D = 24 the sum rule
+# ∫₀^∞ d² φ(d, d) dd = 0 and the asymptote give Φ = C/(2 D⁶) with C = 12 (4π/9)³.
+const EDGES = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 24.0)
+
+function cell_diagonal(D::Float64)
+    integral = 0.0
+    for p in 1:(length(EDGES) - 1)
+        lo = EDGES[p]
+        lo < D || break
+        hi = min(EDGES[p + 1], D)
+        half = (hi - lo) / 2
+        for i in eachindex(GL_X), sgn in (-1.0, 1.0)
+            d = lo + half * (1 + sgn * GL_X[i])
+            integral += half * GL_W[i] * d * d * (kernel(d, d) + TWO_OVER_PI * log(2d))
+        end
+    end
+    return integral - TWO_OVER_PI * D^3 * (log(2D) / 3 - 1 / 9)
+end
+
+function cell_average(w::Float64, q::Float64)
+    D = q * ball_radius(w)
+    D >= 24.0 && return 12 * (4π / 9)^3 / (2 * D^6)
+    return 3 * cell_diagonal(D) / D^3
+end
+
 # Σ_i W_i² Φ_ii /2 for the diagonal Φ_ii of a (the cell average) and of c.
 function diagonal_a(p::Points)
     E = 0.0
     for i in eachindex(p.W)
-        Φ, _ = PureXC._vdw_self(Float64, p.w[i], p.q[i])
+        Φ = cell_average(p.w[i], p.q[i])
         E += p.W[i]^2 * Φ / 2
     end
     return E
@@ -159,7 +186,7 @@ end
 function check()
     sigs = Tuple[
         (sphere_log, (Float64, Float64)), (ball_log, (Float64, Float64)), (ball_radius, (Float64,)), (g00, ()),
-        (kernel, (Float64, Float64)), (pair_rows, (Points, Bool)), (diagonal_a, (Points,)), (diagonal_c, (Points, Float64)),
+        (kernel, (Float64, Float64)), (pair_rows, (Points, Bool)), (diagonal_a, (Points,)), (cell_average, (Float64, Float64)), (cell_diagonal, (Float64,)), (diagonal_c, (Points, Float64)),
         (diagonal_d, (Points,)), (points, (NLCGrid.Grid,)),
     ]
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
