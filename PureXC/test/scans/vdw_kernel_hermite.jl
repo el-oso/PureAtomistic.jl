@@ -194,13 +194,15 @@ module VdWKernelHermite
 
     derivative_rows(c::Matrix{Float64}) = Matrix(derivative_columns(Matrix(c'))')
 
+    # `fma`, not `muladd`: the table is compared with its regeneration bit for bit, so the rounding
+    # must not depend on whether the platform fuses the multiply and add.
     function clenshaw(c::AbstractVector{Float64}, t::Float64)
         b1 = 0.0
         b2 = 0.0
         for k in length(c):-1:2
-            b1, b2 = muladd(2t, b1, c[k] - b2), b1
+            b1, b2 = fma(2t, b1, c[k] - b2), b1
         end
-        return muladd(t, b1, c[1] - b2)
+        return fma(t, b1, c[1] - b2)
     end
 
     function series_value(c::Matrix{Float64}, s::Float64, t::Float64)
