@@ -54,11 +54,11 @@ end
     @test c.pairs_per_iteration == 2 && c.lanes == 2
     @test_throws "no vectorized-or-scalar loop" NLCLimit.pair_counts("top:\n  ret void\n")
 
-    # The pair loop of the order-1 potential: three divisions per pair, and the IR counts equal the
+    # The pair loop of the order-1 potential: one division per pair, and the IR counts equal the
     # instructions of the host's assembly loop.
     term = vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
     c = NLCLimit.pair_counts(NLCLimit.pair_loop_ir(term, 8))
-    @test c.div == 3.0 && c.sqrt == 0.0 && c.gather == 0.0
+    @test c.div == 1.0 && c.sqrt == 0.0 && c.gather == 0.0
     @test c.load > 0 && c.store == 3.0
     mn = NLCLimit.native_loop_mnemonics(term, 8)
     cls(rx) = sum((v for (k, v) in mn if occursin(rx, k)); init = 0)
@@ -75,10 +75,10 @@ end
         @test perpair(cls(r"^vdivpd")) == c.div
     end
 
-    # The Zen 5 limit is the larger of the unit times; with 3 divisions per pair the divider binds.
+    # The Zen 5 limit is the larger of the unit times; with one division per pair the floating-point units bind.
     z = NLCLimit.zen5_rates()
     t = NLCLimit.pair_time(c, z)
-    @test t.unit === :divide && t.ns == c.div / z.divide && t.fma_mul == c.fma / z.fma + c.mul / z.mul
+    @test t.unit === :fma_mul && t.divide == c.div / z.divide && t.fma_mul == c.fma / z.fma + c.mul / z.mul
     @test t.ns == max(t.fma_mul, t.add, t.divide)
     # At the limit's own pair rate the share is 1.
     @test NLCLimit.share(c, z, 1.0e9 / t.ns) ≈ 1.0
