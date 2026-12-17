@@ -211,3 +211,18 @@ end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
+
+# The table reader, run at load time for the committed file, reads it again and rejects a damaged file.
+@testitem "vdW-DF kernel table reader" begin
+    path = joinpath(pkgdir(PureXC), "src", "nlc", "data", "vdw_kernel_table.txt")
+    tab = PureXC._read_vdw_kernel_table(path)
+    @test all(f -> getfield(tab, f) == getfield(PureXC.VDW_KERNEL_TABLE, f), fieldnames(PureXC.VdWKernelTable))
+    lines = readlines(path)
+    mktempdir() do dir
+        bad(name, ls) = (p = joinpath(dir, name); write(p, join(ls, '\n')); p)
+        i = findfirst(startswith("large"), lines)
+        @test_throws "expected the small header" PureXC._read_vdw_kernel_table(bad("a", [replace(lines[2], "small" => "tiny"); lines[3:end]]))
+        @test_throws "expected the large header" PureXC._read_vdw_kernel_table(bad("b", [lines[1:(i - 1)]; replace(lines[i], "large" => "huge"); lines[(i + 1):end]]))
+        @test_throws "trailing data" PureXC._read_vdw_kernel_table(bad("c", [lines; "0.0"]))
+    end
+end
