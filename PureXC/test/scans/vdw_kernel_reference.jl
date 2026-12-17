@@ -214,8 +214,7 @@ module VdWKernelReference
     """
         kernel_phi(d, dp, cfg)
 
-    φ(d, d′) by the frequency form of the header, in the type of `d` and `dp`. `d` and `dp` must not be
-    both zero unless `cfg.rule` handles the limit; the limit d → 0 is reached with a small positive d.
+    φ(d, d′) by the frequency form of the header, in the type of `d` and `dp`. A zero argument is the limit d → 0 (ν = a²/2).
     """
     function kernel_phi(d::T, dp::T, cfg::Config) where {T <: AbstractFloat}
         γ = 4 * T(π) / 9
@@ -225,8 +224,9 @@ module VdWKernelReference
         L = T(cfg.panel)
         A = ceil(max(T(4D), sqrt(T(2.4D) / γ) * dmax) / L) * L
         K = ceil(Int, 1.8D)
-        scale = min(dmin, one(T))
-        e0 = isfinite(inv(scale)) ? scale / 20 : L
+        pos = iszero(dmin) ? dmax : dmin
+        scale = iszero(pos) ? one(T) : min(pos, one(T))
+        e0 = scale / 20
         r = T(cfg.ratio)
         a, wa = panel_nodes(graded_edges(A, e0, r, 2 * L, L), cfg)
         na = length(a)
