@@ -141,12 +141,19 @@ function number_type_workload(::Type{T}) where {T}
     return nothing
 end
 
-# The nonlocal grid calls of a VV10 term in `T`: restricted and polarized inputs at orders 0 and 1,
+# The nonlocal grid calls of a VV10 term and a vdW-DF1 term in `T`: restricted and polarized inputs at orders 0 and 1,
 # a range, and the terms of the functionals.
 function nlc_workload(::Type{T}) where {T}
     term = vv10(T; b = T(6), C = T(0.01), density_threshold = T(1.0e-13))
     nlc_parameters(term); nlc_parameters(pbe(T)); nonlocal_term(wb97m_v(T)); nonlocal_term(pbe(T))
     nonlocal_term(XC(((1, pbe_x(T)),); nlc = term))
+    nlc_grid_workload(term)
+    nonlocal_term(pbe_vdw(T)); nonlocal_term(b88_vdw(T))
+    nlc_grid_workload(vdw_df1(T))
+    return nothing
+end
+
+function nlc_grid_workload(term::PureXC.NonlocalCorrelation{T}) where {T}
     n = 6
     r = T[0.1i + 0.3(j == 2) * i for j in 1:3, i in 1:n]
     w = fill(T(0.5), n)

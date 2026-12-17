@@ -74,26 +74,32 @@ end
 
 const _VDW_C = 12 * (4 * π / 9)^3
 
+# The next line of the table, advancing the cursor `pos`.
+function _vdw_line(lines::Vector{String}, pos::Base.RefValue{Int})
+    v = lines[pos[]]
+    pos[] += 1
+    return v
+end
+
 function _read_vdw_kernel_table(path::AbstractString)
     lines = filter(l -> !isempty(l) && !startswith(l, '#'), readlines(path))
-    pos = 1
-    next() = (v = lines[pos]; pos += 1; v)
-    small_head = split(next())
+    pos = Ref(1)
+    small_head = split(_vdw_line(lines, pos))
     small_head[1] == "small" || error("vdW kernel table: expected the small header")
     ns = parse(Int, small_head[2])
     nw = parse(Int, small_head[3])
     smax = parse(Float64, small_head[4])
-    small = [parse(Float64, next()) for _ in 1:(ns * nw)]
-    large_head = split(next())
+    small = [parse(Float64, _vdw_line(lines, pos)) for _ in 1:(ns * nw)]
+    large_head = split(_vdw_line(lines, pos))
     large_head[1] == "large" || error("vdW kernel table: expected the large header")
     nl = parse(Int, large_head[2])
     nx = parse(Int, large_head[3])
     ny = parse(Int, large_head[4])
     dasym = parse(Float64, large_head[5])
-    xedges = [parse(Float64, next()) for _ in 1:nx]
-    yedges = [parse(Float64, next()) for _ in 1:ny]
-    large = [parse(Float64, next()) for _ in 1:((nx - 1) * (ny - 1) * nl * nl)]
-    pos == length(lines) + 1 || error("vdW kernel table: trailing data")
+    xedges = [parse(Float64, _vdw_line(lines, pos)) for _ in 1:nx]
+    yedges = [parse(Float64, _vdw_line(lines, pos)) for _ in 1:ny]
+    large = [parse(Float64, _vdw_line(lines, pos)) for _ in 1:((nx - 1) * (ny - 1) * nl * nl)]
+    pos[] == length(lines) + 1 || error("vdW kernel table: trailing data")
     return VdWKernelTable(ns, nw, smax, small, nl, dasym, xedges, yedges, large)
 end
 

@@ -4,12 +4,15 @@
 # (NCHAINS independent chains of one vector operation, median of Chairmarks samples), so the limit is
 # labeled as measured.
 #
-#     julia -t 1 --project=PureXC/bench PureXC/bench/nlc_speed.jl [small|large|<grid file>] [seconds]
+#     julia -t 1 --project=PureXC/bench PureXC/bench/nlc_speed.jl [small|large|<grid file>] [seconds] [vv10|vdw_df1]
 #
 # `small` and `large` generate the two grids of `nlc_grid.jl` (about 5 000 and 20 000 points above
 # the threshold); a path reads a grid file in the same format. The term is VV10 with b = 6,
 # C = 0.01 and the density threshold 1e-13 (ωB97M-V). The grid is also written to the file named by
 # NLC_GRID_OUT when it is set, for the ERKALE harness.
+# With `vdw_df1` the term is vdW-DF1 (density threshold 1e-15) on the same grid; its row sums visit every
+# ordered pair (no half sum, no loop to count), so the report gives the time per ordered pair and per
+# unordered pair, the latter comparable with the VV10 figure, and no hardware limit.
 using Chairmarks, PureXC, Printf, Statistics
 include(joinpath(@__DIR__, "nlc_grid.jl"))
 include(joinpath(@__DIR__, "nlc_limit.jl"))
@@ -44,14 +47,21 @@ function main(args)
     budget = length(args) > 1 ? parse(Float64, args[2]) : 3.0
     grid = which in ("small", "large") ? NLCGrid.molecular_grid(; getproperty(NLCGrid.SIZES, Symbol(which))...) : NLCGrid.read_grid(which)
     haskey(ENV, "NLC_GRID_OUT") && NLCGrid.write_grid(ENV["NLC_GRID_OUT"], grid)
-    term = vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
-    kept = count(>=(1.0e-13), grid.n)
+    which_term = length(args) > 2 ? args[3] : "vv10"
+    which_term in ("vv10", "vdw_df1") || throw(ArgumentError("term must be vv10 or vdw_df1, got $which_term"))
+    term = which_term == "vdw_df1" ? vdw_df1() : vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
+    kept = count(>=(term.density), grid.n)
     N = length(grid)
     ws = nlc_workspace(term, N)
     out = (; e = zeros(N), vrho = zeros(N), vsigma = zeros(N))
     nlc_evaluate!(out, ws, term, Val(1), grid.r, grid.w, grid.n, grid.sigma)
     t = median(x.time for x in (@be nlc_evaluate!($out, $ws, $term, Val(1), $(grid.r), $(grid.w), $(grid.n), $(grid.sigma)) seconds = budget).samples)
     np = NLCLimit.pairs(kept)
+    if which_term == "vdw_df1"
+        @printf("grid: %d points, %d kept, %.1f decades of density\n", N, kept, NLCGrid.density_decades(grid))
+        @printf("vdW-DF1 order-1 potential: %.4f ms, %.4f ns per ordered pair, %.4f ns per unordered pair\n", 1.0e3 * t, 1.0e9 * t / (kept * (kept - 1)), 1.0e9 * t / np)
+        return nothing
+    end
     pps = np / t
     @printf("grid: %d points, %d kept (density >= 1e-13), %.1f decades of density\n", N, kept, NLCGrid.density_decades(grid))
     @printf("order-1 potential: %.4f ms, %d pairs, %.4f ns per pair, %.4g pairs per second\n", 1.0e3 * t, np, 1.0e9 * t / np, pps)

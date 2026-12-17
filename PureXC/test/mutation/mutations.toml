@@ -36,8 +36,11 @@
 "src/mgga/tpss_c.jl" = ["tpss_c_rules_tests.jl"]
 "src/thresholds.jl" = ["blyp_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
 "src/validate.jl" = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl", "driver_tests.jl", "pbe_tests.jl"]
-"src/nlc/nlc.jl" = ["nlc_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl"]
+"src/nlc/nlc.jl" = ["nlc_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vdw_df_energy_tests.jl"]
 "src/nlc/vv10.jl" = ["vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl"]
+"src/nlc/vdw_df.jl" = ["vdw_q0_tests.jl", "vdw_df_energy_tests.jl"]
+"src/nlc/vdw_kernel.jl" = ["vdw_kernel_tests.jl", "vdw_df_energy_tests.jl"]
+"src/nlc/vdw_q0.jl" = ["vdw_q0_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -4198,3 +4201,138 @@ file = "src/nlc/vv10.jl"
 find = '''if value(y) > _vv10_ycut(T)'''
 replace = '''if value(y) > floatmax(T)'''
 expect = "VV10 Float32 outputs stay finite"
+
+# The vdW-DF1 term: q0, the kernel table, the pair function and the cell-average diagonal
+# (`specs/nlc/vdw_df.md`).
+[[mutation]]
+name = "vdw-zab"
+file = "src/nlc/vdw_df.jl"
+find = '''parse(T, "-0.8491")'''
+replace = '''parse(T, "-0.849")'''
+expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
+
+[[mutation]]
+name = "vdw-q0-fp3"
+file = "src/nlc/vdw_q0.jl"
+find = '''Float64 = Float64(4 * big(pi) / 3)'''
+replace = '''Float64 = Float64(3 * big(pi) / 3)'''
+expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
+
+[[mutation]]
+name = "vdw-q0-k3"
+file = "src/nlc/vdw_q0.jl"
+find = '''Float64 = Float64(3 * big(pi)^2)'''
+replace = '''Float64 = Float64(2 * big(pi)^2)'''
+expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
+
+[[mutation]]
+name = "vdw-q0-gradient-term"
+file = "src/nlc/vdw_q0.jl"
+find = '''f.zab / 9 * (g / (4 * kF * n * n))'''
+replace = '''f.zab / 9 * (g / (2 * kF * n * n))'''
+expect = "vdW-DF q0 matches the BigFloat reference at the committed points"
+
+[[mutation]]
+name = "vdw-pair-chain"
+file = "src/nlc/vdw_df.jl"
+find = '''dphi = (R * v.dphi_dd1,)'''
+replace = '''dphi = (v.dphi_dd1,)'''
+expect = "vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "vdw-self-half"
+file = "src/nlc/vdw_df.jl"
+find = '''dphi = (3 * (φ - Φ) / (2 * p[1]),)'''
+replace = '''dphi = (3 * (φ - Φ) / p[1],)'''
+expect = "vdW-DF diagonal derivative equals the PureTaylor derivative"
+
+[[mutation]]
+name = "vdw-self-radius"
+file = "src/nlc/vdw_df.jl"
+find = '''a = cbrt(3 * w / (4 * T(π)))'''
+replace = '''a = cbrt(3 * w / (2 * T(π)))'''
+expect = "vdW-DF diagonal term equals the cell average of the kernel"
+
+[[mutation]]
+name = "vdw-self-factor"
+file = "src/nlc/vdw_df.jl"
+find = '''Φ = 3 * _vdw_diagonal(D) / D^3'''
+replace = '''Φ = 2 * _vdw_diagonal(D) / D^3'''
+expect = "vdW-DF diagonal term equals the cell average of the kernel"
+
+[[mutation]]
+name = "vdw-self-closed-form-switch"
+file = "src/nlc/vdw_df.jl"
+find = '''if D >= T(24)'''
+replace = '''if D >= T(16)'''
+expect = "vdW-DF diagonal term equals the cell average of the kernel"
+
+[[mutation]]
+name = "vdw-self-closed-form-factor"
+file = "src/nlc/vdw_df.jl"
+find = '''φ = -T(_VDW_C) / (2 * D^6)'''
+replace = '''φ = -T(_VDW_C) / (3 * D^6)'''
+expect = "vdW-DF diagonal term equals the cell average of the kernel"
+
+[[mutation]]
+name = "vdw-self-log-part"
+file = "src/nlc/vdw_df.jl"
+find = '''(log(2D) / 3 - one(T) / 9)'''
+replace = '''(log(2D) / 3 - one(T) / 8)'''
+expect = "vdW-DF diagonal term equals the cell average of the kernel"
+
+[[mutation]]
+name = "nlc-self-cell-volume"
+file = "src/nlc/nlc.jl"
+find = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(1), qs[s] / ws.n[s], pi)'''
+replace = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(1), qs[s], pi)'''
+expect = "vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "nlc-self-branch"
+file = "src/nlc/nlc.jl"
+find = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(0), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(0), R2, pi, pj)'''
+replace = '''v = _nlc_pair(term, Val(0), R2, pi, pj)'''
+expect = "vdW-DF never calls the plain kernel at R = 0"
+
+[[mutation]]
+name = "vdw-kernel-asymptote-constant"
+file = "src/nlc/vdw_kernel.jl"
+find = '''const _VDW_C = 12 * (4 * π / 9)^3'''
+replace = '''const _VDW_C = 12 * (4 * π / 8)^3'''
+expect = "vdW-DF kernel table matches the reference"
+
+[[mutation]]
+name = "vdw-kernel-asymptote-switch"
+file = "src/nlc/vdw_kernel.jl"
+find = '''if lo >= T(tab.dasym)'''
+replace = '''if lo >= T(tab.dasym) / 2'''
+expect = "vdW-DF kernel table matches the reference"
+
+[[mutation]]
+name = "vdw-kernel-small-region"
+file = "src/nlc/vdw_kernel.jl"
+find = '''if S < tab.smax'''
+replace = '''if S < tab.smax / 2'''
+expect = "vdW-DF kernel table is symmetric and continuous|vdW-DF kernel table matches the reference"
+
+[[mutation]]
+name = "vdw-kernel-small-log"
+file = "src/nlc/vdw_kernel.jl"
+find = '''phi = G - two_over_pi * log(S)'''
+replace = '''phi = G + two_over_pi * log(S)'''
+expect = "vdW-DF kernel table matches the reference"
+
+[[mutation]]
+name = "vdw-kernel-small-chain"
+file = "src/nlc/vdw_kernel.jl"
+find = '''dG_dw * 4 * r * d2 / (S * S)'''
+replace = '''dG_dw * 2 * r * d2 / (S * S)'''
+expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
+
+[[mutation]]
+name = "vdw-kernel-continuation-ratio"
+file = "src/nlc/vdw_kernel.jl"
+find = '''const _CONTINUATION_RATIO = 1.5'''
+replace = '''const _CONTINUATION_RATIO = 3.0'''
+expect = "vdW-DF kernel table matches the reference"
