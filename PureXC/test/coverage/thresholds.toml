@@ -1,51 +1,26 @@
 # Minimum line coverage per source file (covered / coverable lines), checked by check.jl.
-# A file with no coverable lines scores 1.00 and has floor 1.00, so code added later must be covered. Floors only rise.
+# A method defined on one line whose body is a literal (a number, true, false, nothing or a symbol) is not
+# coverable: Julia records no count for it (`constant_methods.jl`). A file with no coverable lines scores
+# 1.00 and has floor 1.00, so code added later must be covered. Floors only rise.
 # Rows below 1.00 and the lines that keep them there:
-# - Methods whose body is a constant (`family`, `kind`, `_float32_max_order`, `_ncomp`, the ends of the
-#   recursions over tuples, the `true`/`false` cases of the overlap and domain predicates) and the
-#   identity `_series_with_value(::Real, v)` are called, but folded into their callers, so their lines
-#   never record a count. They are the only uncovered lines of src/PureXC.jl, src/array.jl,
-#   src/gga/pbe_x.jl, src/lda/lda_x.jl and src/validate.jl. In src/driver.jl, src/composite.jl,
-#   src/lda/pw92.jl, src/lda/pz81.jl and src/thresholds.jl every such method evaluates an expression
-#   or reads a named constant, so their lines record counts.
-# - src/gga/pbe_c.jl: `_pbe_order(::Real) = 0`, whose body is a constant; every other method of the
-#   file records counts.
-# - src/composite.jl: the head line of `_check_terms`, which records no count although its body lines do.
-# - src/mgga/scan_c.jl, scan_x.jl, tpss_c.jl, tpss_x.jl: the lines of the `const … = setprecision(BigFloat, 256) do`
-#   blocks, which run while PureXC precompiles and so record no count in the test process, and methods whose
-#   body is a constant (`kind`, `_float32_max_order`; in scan_x.jl `_round_robin_stores` and `_round_robin_in_xc`;
-#   in tpss_c.jl `_seeds_raised` of a restricted point).
-# - src/mgga/scan_switch.jl: `_scan_cutoff(::Type{Float32})` and `_scan_order(::Real)`, whose bodies are constants.
-# - src/nlc/nlc.jl: the methods whose body is a constant (`_nlc_beta` and `_nlc_scale` of the generic term,
-#   `_nlc_order`, `_nlc_half_sum` of the generic term) and the head line of `_nlc_check_axes`, which
-#   records no count although its body lines do. src/nlc/vv10.jl: the constant-body methods
-#   `_nlc_nparams` and `_nlc_half_sum`.
-#   src/nlc/vdw_df.jl: the constant-body methods `_nlc_nparams` and `_nlc_omit_diagonal`.
-# - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
-#   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
-# - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
-#   `_lyp_exp_bound` and `_lyp_x_bound`, `_lyp_plain_default`, `_lyp_may_split`),
-#   and the tuple and number methods of `_lyp_finite`, whose lines record no count although the
-#   field-by-field merge that calls them is covered.
+# - src/composite.jl: the head line of `_check_terms`, and src/nlc/nlc.jl: the head line of
+#   `_nlc_check_axes`; each records no count although its body lines do.
+# - src/gga/b88_x.jl: `_b88_x_beta` of BigFloat, whose body is a BigFloat literal.
 # - src/gga/p86_c.jl: the method of `_p86_shift_form1` for types other than Float32 and Float64 and
 #   the method of `_p86_order` for a number, which no shipped type reaches: Φ is a series at every
 #   order, and other types take `_p86_scaled` only where Φ > 50, which does not use form 1.
 # - src/gga/mpw91_x.jl: the methods of `_mpw91_c` and `_mpw91_beta` for types other than Float32,
 #   Float64 and BigFloat, which no shipped type reaches, and the line of the BigFloat constant
 #   `_MPW91_CP_BIG`, whose closure records no count.
-# - src/mgga/m06_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, `_seeds_raised` of a
-#   restricted point), the polarized `_cutoff`, which is called but folded into its callers, and the
-#   closure in the loop that builds `_M06_C_SIGNATURES`, which runs while PureXC precompiles.
-# - src/mgga/m06_kernels.jl: the lines of the `const _M06_EXACT = setprecision(BigFloat, 256) do` block,
-#   which run while PureXC precompiles, and the closure of the generic `_m06_constants`.
-# - src/mgga/m06_x.jl: methods whose body is a constant (`kind`, `_float32_max_order`,
-#   `_round_robin_stores`, `_round_robin_in_xc`) and the polarized `_derivatives_default`, which
-#   is called but folded into its callers, so its line records no count.
-# - src/gga/wb97x_d.jl, src/mgga/wb97m_v.jl: methods whose body is a constant (`kind`, `_float32_max_order`,
-#   `_wb97_constants` of Float32), the `ExactExchange` outer constructor, and the lines of the
-#   `setprecision(BigFloat, …) do` block of the constants, which run while PureXC precompiles.
+# - src/gga/wb97x_d.jl: the `ExactExchange` outer constructor, `_wb97_constants` of Float32 and the lines
+#   of the `setprecision(BigFloat, …) do` block of the constants, which run while PureXC precompiles.
 # - src/lda/erf_attenuation.jl: the line of the `_ATTENUATION_EXACT` block, which runs while PureXC
 #   precompiles.
+# - src/mgga/scan_c.jl, scan_x.jl, tpss_c.jl, tpss_x.jl, m06_kernels.jl: the lines of the
+#   `const … = setprecision(BigFloat, 256) do` blocks, which run while PureXC precompiles and so record
+#   no count in the test process.
+# - src/mgga/m06_c.jl: the polarized `_cutoff`, which is called but folded into its callers.
+# - src/mgga/m06_x.jl: the two methods of `_m06_x_name`, whose bodies are string literals.
 "src/PureXC.jl" = 0.00
 "src/array.jl" = 0.96
 "src/codegen.jl" = 1.00
