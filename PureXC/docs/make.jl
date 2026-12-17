@@ -25,6 +25,7 @@ makedocs(;
         "Thresholds and domain" => "thresholds.md",
         "Evaluation" => "evaluation.md",
         "Accuracy and speed" => "accuracy.md",
+        "Nonlocal correlation" => "nlc.md",
         "Two-room process" => "process.md",
         "Glossary" => "glossary.md",
         "API" => "api.md",

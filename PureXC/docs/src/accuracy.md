@@ -282,6 +282,10 @@ the entry (the `PerEntry` module of `PureXC/test/per_entry_tests.jl`, used by `p
 `mpw91_tests.jl` and `double_hybrid_tests.jl`). An entry of a sum is held to 1e-6 where its
 terms are less than 1e9 times larger than the sum (see "Entries of a sum near its own zero").
 
+## Nonlocal correlation
+
+The accuracy and speed of the grid evaluation of VV10 and vdW-DF1 are on the page [Nonlocal correlation](nlc.md); the 396 cases below are semilocal.
+
 ## Speed against Libxc and rustxc
 
 In `Float64`, PureXC is 4.18 to 30.0 times faster than Libxc 7.0.0 and 3.51 to 237 times faster
