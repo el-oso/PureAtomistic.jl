@@ -108,3 +108,49 @@ end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
+
+@testitem "bench micro: Float32 lanes and the square-root kernel stay finite and strict" setup = [NLCBench] tags = [:checks] begin
+    using .NLCBench: NLCMicro
+    using StrictModeTest
+    ops = (NLCMicro.FMA, NLCMicro.Mul, NLCMicro.Add, NLCMicro.Div, NLCMicro.Sqrt)
+    for T in (Float64, Float32), op in ops, N in (1, 2, 4)
+        s = NLCMicro.run_op(T, op(), Val(N), 1000, 1.0)
+        @test eltype(first(s)) === VecElement{T}
+        @test all(isfinite, (v.value for chain in s for v in chain))
+    end
+    sigs = [(NLCMicro.run_op, (Type{T}, op, Val{N}, Int, Float64)) for T in (Float64, Float32) for op in ops for N in (1, 4)]
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+@testitem "bench limit: the vdW-DF1 region functions equal vdw_kernel and the limit composes" setup = [NLCBench] begin
+    using .NLCBench: NLCLimit
+    tab = PureXC.VDW_KERNEL_TABLE
+    pts = [(0.3, 0.2), (1.5, 2.5), (5.0, 40.0), (300.0, 2.0), (250.0, 250.0)]
+    for T in (Float64, Float32)
+        @test NLCLimit.region_checks(tab, T, pts) == Set(NLCLimit.REGIONS)
+        for k in (Val(0), Val(1))
+            rc = NLCLimit.vdw_region_counts(tab, T, k)
+            @test rc[:small].calls == Dict(:log => 1, :log1p => 0, :exp => 0)
+            @test rc[:large].calls == Dict(:log => 1, :log1p => 2, :exp => 0)
+            @test rc[:cont].calls == Dict(:log => 1, :log1p => 2, :exp => 1)
+            @test all(==(0), values(rc[:asymptote].calls))
+            @test rc[:asymptote].counts.sqrt == 1.0 && rc[:small].counts.mul > rc[:asymptote].counts.mul
+        end
+    end
+
+    # Fractions of sampled pairs sum to one and are reproducible.
+    x = collect(range(0.0, 8.0; length = 40)); q0 = collect(range(0.5, 2.0; length = 40))
+    f = NLCLimit.region_fractions(tab, x, zero(x), zero(x), q0, 5000, 3)
+    @test sum(values(f)) ≈ 1 && f == NLCLimit.region_fractions(tab, x, zero(x), zero(x), q0, 5000, 3)
+
+    # The limit is the fraction-weighted region time plus the weighted call time; a sqrt-bound count takes the sqrt unit.
+    rates = NLCLimit.Rates("test", 10.0, 10.0, 10.0, 1.0, false, 0.5)
+    c = NLCLimit.Counts(0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 1)
+    @test NLCLimit.pair_time(c, rates).unit === :sqrt && NLCLimit.pair_time(c, rates).ns == 6.0
+    regions = Dict(r => (; counts = c, calls = Dict(:log => 1, :log1p => 0, :exp => 0)) for r in NLCLimit.REGIONS)
+    frac = Dict(:small => 0.5, :large => 0.25, :cont => 0.25, :asymptote => 0.0)
+    lim = NLCLimit.vdw_pair_limit(regions, frac, rates, Dict(:log => 2.0, :log1p => 3.0, :exp => 4.0))
+    @test lim.arithmetic_ns == 6.0 && lim.math_ns == 2.0 && lim.ns == 8.0
+    @test NLCLimit.math_calls("%1 = call double @j_log_123(double %0)\n%2 = call double @j_log1p_9(double %1)\n%3 = call double @j_exp_4(double %2)\n")[:log1p] == 1
+end

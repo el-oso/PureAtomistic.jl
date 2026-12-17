@@ -21,6 +21,7 @@ module NLCLimit
 
 using PureXC
 using InteractiveUtils: code_llvm, code_native
+using Random: Random
 using StrictMode: @strict_policy
 
 struct Counts
@@ -44,7 +45,11 @@ struct Rates
     add::Float64
     divide::Float64
     shared_fp::Bool
+    sqrt::Float64
 end
+
+# Rates without a square-root throughput (NaN: the limit is undefined for a loop that takes square roots).
+Rates(name, fma, mul, add, divide, shared_fp) = Rates(name, fma, mul, add, divide, shared_fp, NaN)
 
 # Lane-operations per pair that a class contributes: instructions × lanes / pairs per iteration.
 const CLASSES = (:fma, :mul, :add, :neg, :div, :sqrt, :load, :store, :gather)
@@ -75,15 +80,18 @@ function loop_block(ir::AbstractString)
     return split(best, '\n')
 end
 
-lanes_of(line) = (m = match(r"<(\d+) x double>", line); m === nothing ? 1 : parse(Int, m.captures[1]))
+lanes_of(line) = (m = match(r"<(\d+) x (?:double|float)>", line); m === nothing ? 1 : parse(Int, m.captures[1]))
 
 """
     pair_counts(ir) -> Counts
 
 Lane-operations per pair of the loop in `ir`, by class, with contracted multiply-add pairs fused.
 """
-function pair_counts(ir::AbstractString)
-    lines = loop_block(ir)
+pair_counts(ir::AbstractString) = line_counts(loop_block(ir))
+
+# The counts of the instruction lines `lines`: per iteration of a vectorized loop (the induction step is
+# the pairs per iteration), or of a straight-line function (one pair).
+function line_counts(lines)
     step = 1
     for l in lines
         m = match(r"= add nuw i64 %index, (\d+)", l)
@@ -102,7 +110,7 @@ function pair_counts(ir::AbstractString)
             acc[:add] += x
             occursin(" contract ", l) && (cadd += x)
         elseif occursin(r"= fsub ", l)
-            occursin(r"fsub <?\d* ?x? ?double>? (zeroinitializer|splat \(double -?0\.0+e\+00\)|-?0\.0+e\+00),", l) ? (acc[:neg] += x) : (acc[:add] += x)
+            occursin(r"fsub <?\d* ?x? ?(?:double|float)>? (zeroinitializer|splat \((?:double|float) -?0\.0+e\+00\)|-?0\.0+e\+00),", l) ? (acc[:neg] += x) : (acc[:add] += x)
         elseif occursin(r"= fdiv ", l)
             acc[:div] += x
             lanes = max(lanes, x)
@@ -112,9 +120,9 @@ function pair_counts(ir::AbstractString)
             acc[:sqrt] += x
         elseif occursin("masked.gather", l)
             acc[:gather] += x
-        elseif occursin(r"= load <?\d* ?x? ?double", l)
+        elseif occursin(r"= load <?\d* ?x? ?(?:double|float)", l)
             acc[:load] += x
-        elseif occursin(r"^\s*store <?\d* ?x? ?double", l)
+        elseif occursin(r"^\s*store <?\d* ?x? ?(?:double|float)", l)
             acc[:store] += x
         end
     end
@@ -171,9 +179,11 @@ function pair_time(c::Counts, r::Rates)
     fma_mul = r.shared_fp ? fp + ad : fp
     add = r.shared_fp ? 0.0 : ad
     divide = c.div / r.divide
-    ns = max(fma_mul, add, divide)
-    unit = ns == divide ? :divide : ns == fma_mul ? :fma_mul : :add
-    return (; ns, unit, fma_mul, add, divide)
+    # The divider and the square-root unit are taken as independent units (the larger limit).
+    root = iszero(c.sqrt) ? 0.0 : c.sqrt / r.sqrt
+    ns = max(fma_mul, add, divide, root)
+    unit = ns == divide ? :divide : ns == root ? :sqrt : ns == fma_mul ? :fma_mul : :add
+    return (; ns, unit, fma_mul, add, divide, root)
 end
 
 """
@@ -194,6 +204,190 @@ function report(io::IO, c::Counts)
     println(io, "per pair (lane-operations): fma ", c.fma, ", mul ", c.mul, ", add ", c.add, ", neg ", c.neg, ", div ", c.div, ", sqrt ", c.sqrt,
         ", load ", c.load, ", store ", c.store, ", gather ", c.gather, "; lanes ", c.lanes, ", pairs per iteration ", c.pairs_per_iteration)
     return nothing
+end
+
+"""
+    accumulate_ir(term, k) -> String
+
+The optimized IR of `PureXC.nlc_accumulate!` for `term` at order `k` (`Val(0)` or `Val(1)`): the ordered
+row loop of a term whose row sums visit every ordered pair.
+"""
+function accumulate_ir(term, k)
+    ws = nlc_workspace(term, 8)
+    T = PureXC._nlc_number_type(term)
+    out = k isa Val{0} ? (; e = zeros(T, 1)) : (; e = zeros(T, 1), vrho = zeros(T, 1), vsigma = zeros(T, 1))
+    io = IOBuffer()
+    code_llvm(io, PureXC.nlc_accumulate!, (typeof(out), typeof(ws), typeof(term), typeof(k), UnitRange{Int}); debuginfo = :none, optimize = true)
+    return String(take!(io))
+end
+
+plus(a::Counts, b::Counts) = Counts(
+    a.fma + b.fma, a.mul + b.mul, a.add + b.add, a.neg + b.neg, a.div + b.div, a.sqrt + b.sqrt,
+    a.load + b.load, a.store + b.store, a.gather + b.gather, 1, 1,
+)
+
+# ---------------------------------------------------------------------------------------------
+# vdW-DF1. The pair is a scalar function with four regions (`PureXC.vdw_kernel`); each region below
+# repeats the code of its branch of `vdw_kernel` on the table's own interpolation (`PureXC._quintic`), so
+# that the generated code of exactly that branch can be counted. `region_checks` compares them with
+# `vdw_kernel`. The math-library calls (`log`, `log1p`, `exp`) stay calls: they are counted by site and
+# charged at their measured throughput by the caller.
+# ---------------------------------------------------------------------------------------------
+
+function region_small(tab, d1::T, d2::T, ::Val{K}) where {T, K}
+    S = d1 + d2
+    r = (d1 - d2) / S
+    w = r * r
+    G, Gs, Gw = PureXC._quintic(tab.small_cells, tab.ns, tab.nw, S * T(tab.ns / tab.smax), w * T(tab.nw))
+    two_over_pi = 2 / T(π)
+    phi = G - two_over_pi * log(S)
+    iszero(K) && return phi
+    dG_dS = Gs * T(tab.ns / tab.smax)
+    dG_dw = Gw * T(tab.nw)
+    return phi, dG_dS + dG_dw * 4 * r * d2 / (S * S) - two_over_pi / S
+end
+
+function region_asymptote(tab, d1::T, d2::T, ::Val{K}) where {T, K}
+    hi = max(d1, d2)
+    lo = min(d1, d2)
+    h2 = hi * hi
+    l2 = lo * lo
+    phi = -T(PureXC._VDW_C) / (h2 * l2 * (h2 + l2))
+    iszero(K) && return phi
+    dh, dl = PureXC._asymptote_partials(hi, lo, phi)
+    return phi, d1 >= d2 ? dh : dl
+end
+
+# The large region below the continuation (`x ≤ x1`) and the continuation (`x > x1`).
+function region_large(tab, d1::T, d2::T, ::Val{K}, ::Val{CONT}) where {T, K, CONT}
+    hi = max(d1, d2)
+    lo = min(d1, d2)
+    x = log(hi)
+    y = log1p(lo)
+    ymax = log1p(T(tab.dasym))
+    if CONT
+        umax = exp(-2 * T(tab.x1))
+        ψ, ψu, ψt = PureXC._quintic(tab.cont_cells, tab.nu, tab.nyc, 1 / (hi * hi) * (tab.nu / umax), y * (tab.nyc / ymax))
+        ψhi = -2 * ψu * (tab.nu / umax) / (hi * hi * hi)
+        ψy = ψt * (tab.nyc / ymax)
+    else
+        hx = (T(tab.x1) - T(tab.x0)) / tab.nx
+        ψ, ψs, ψt = PureXC._quintic(tab.large_cells, tab.nx, tab.ny, (x - T(tab.x0)) / hx, y * (tab.ny / ymax))
+        ψhi = ψs / hx / hi
+        ψy = ψt * (tab.ny / ymax)
+    end
+    ψlo = ψy / (1 + lo)
+    h2 = hi * hi
+    l2 = lo * lo
+    R = h2 * (h2 + l2) * (1 + l2)
+    phi = ψ / R
+    iszero(K) && return phi
+    Rhi = 2 * hi * (h2 + l2) * (1 + l2) + 2 * hi * h2 * (1 + l2)
+    Rlo = h2 * (2 * lo * (1 + l2) + 2 * lo * (h2 + l2))
+    dh = ψhi / R - phi * Rhi / R
+    dl = ψlo / R - phi * Rlo / R
+    return phi, d1 >= d2 ? dh : dl
+end
+
+const REGIONS = (:small, :large, :cont, :asymptote)
+
+region_value(r::Symbol, tab, d1::T, d2::T, k) where {T} = r === :small ? region_small(tab, d1, d2, k) :
+    r === :asymptote ? region_asymptote(tab, d1, d2, k) : region_large(tab, d1, d2, k, Val(r === :cont))
+
+# The region `vdw_kernel` takes for the distances (d1, d2) (the order of its branches).
+function region_of(tab, d1::T, d2::T) where {T}
+    d1 + d2 < tab.smax && return :small
+    lo = min(d1, d2)
+    lo >= T(tab.dasym) && return :asymptote
+    return log(max(d1, d2)) > T(tab.x1) ? :cont : :large
+end
+
+# The IR of one region's function for number type `T` and order `k`.
+function region_ir(r::Symbol, tab, ::Type{T}, k) where {T}
+    io = IOBuffer()
+    f = r === :small ? region_small : r === :asymptote ? region_asymptote : region_large
+    sig = r in (:small, :asymptote) ? (typeof(tab), T, T, typeof(k)) : (typeof(tab), T, T, typeof(k), Val{r === :cont})
+    code_llvm(io, f, sig; debuginfo = :none, optimize = true)
+    return String(take!(io))
+end
+
+# Math-library call sites of an IR text, by function.
+function math_calls(ir::AbstractString)
+    c = Dict(:log => 0, :log1p => 0, :exp => 0)
+    for m in eachmatch(r"call [^@\n]*@\"?j_(log1p|log|exp)_\d+", ir)
+        c[Symbol(m.captures[1])] += 1
+    end
+    return c
+end
+
+# Operations per ordered pair outside the region function: the row loop (offsets, squared distance, the
+# running sums) and the pair's front end (R, R q0 for both points, S = d1 + d2, and R ∂φ/∂d at order 1).
+function pair_front(k)
+    k isa Val{0} && return Counts(3.0, 1.0, 4.0, 0.0, 0.0, 1.0, 5.0, 0.0, 0.0, 1, 1)
+    return Counts(5.0, 2.0, 4.0, 0.0, 0.0, 1.0, 5.0, 0.0, 0.0, 1, 1)
+end
+
+"""
+    vdw_region_counts(tab, T, k) -> Dict(region => (; counts, calls))
+
+Per ordered pair, the operations of the row loop and front end plus the generated code of the region's
+branch, and its math-library call sites.
+"""
+function vdw_region_counts(tab, ::Type{T}, k) where {T}
+    out = Dict{Symbol, Any}()
+    for r in REGIONS
+        ir = region_ir(r, tab, T, k)
+        out[r] = (; counts = plus(pair_front(k), line_counts(split(ir, '\n'))), calls = math_calls(ir))
+    end
+    return out
+end
+
+"""
+    region_fractions(tab, x, y, z, q0, nsamples, seed) -> Dict(region => fraction)
+
+The share of ordered pairs of distinct points in each region, from `nsamples` pairs drawn uniformly.
+"""
+function region_fractions(tab, x::AbstractVector{T}, y, z, q0, nsamples, seed) where {T}
+    n = length(x)
+    rng = Random.Xoshiro(seed)
+    c = Dict(r => 0 for r in REGIONS)
+    done = 0
+    while done < nsamples
+        i = rand(rng, 1:n)
+        j = rand(rng, 1:n)
+        i == j && continue
+        R = sqrt((x[i] - x[j])^2 + (y[i] - y[j])^2 + (z[i] - z[j])^2)
+        c[region_of(tab, R * q0[i], R * q0[j])] += 1
+        done += 1
+    end
+    return Dict(r => c[r] / nsamples for r in REGIONS)
+end
+
+"""
+    vdw_pair_limit(regions, fractions, rates, callns) -> (; ns, arithmetic_ns, math_ns)
+
+The per-core limit per ordered pair: the fraction-weighted time of each region's arithmetic at the
+slowest unit (`pair_time`) plus its math-library calls at `callns[:log]`, `callns[:log1p]`, `callns[:exp]` nanoseconds.
+"""
+function vdw_pair_limit(regions, fractions, rates::Rates, callns)
+    arith = sum(fractions[r] * pair_time(regions[r].counts, rates).ns for r in REGIONS)
+    math = sum(fractions[r] * sum(n * callns[f] for (f, n) in regions[r].calls) for r in REGIONS)
+    return (; ns = arith + math, arithmetic_ns = arith, math_ns = math)
+end
+
+# Checks that every region function equals `vdw_kernel` on a point of its region; returns the regions hit.
+function region_checks(tab, ::Type{T}, pts) where {T}
+    hit = Set{Symbol}()
+    for (d1, d2) in pts
+        a, b = T(d1), T(d2)
+        r = region_of(tab, a, b)
+        want = PureXC.vdw_kernel(tab, a, b)
+        got = region_value(r, tab, a, b, Val(1))
+        got[1] == want.phi && got[2] == want.dphi_dd1 || throw(ErrorException("region $r differs from vdw_kernel at ($d1, $d2)"))
+        region_value(r, tab, a, b, Val(0)) == want.phi || throw(ErrorException("region $r (order 0) differs at ($d1, $d2)"))
+        push!(hit, r)
+    end
+    return hit
 end
 
 @strict_policy (:typestable, :noboxing)
