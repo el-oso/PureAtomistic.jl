@@ -161,7 +161,8 @@ end
     _check_nonnegative(σ[s, j], :σαα)
     _check_finite(σ[s + 1, j], :σαβ)
     _check_nonnegative(σ[s + 2, j], :σββ)
-    S = float(promote_type(eltype(σ), Float64))
+    # The bound and its type are those of the semilocal input check (`_check_inputs` in validate.jl).
+    S = float(eltype(σ))
     aa, ab, bb = convert(S, σ[s, j]), convert(S, σ[s + 1, j]), convert(S, σ[s + 2, j])
     abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 8 * eps(S)) &&
         _throw_input(lazy"xc: σαβ = $(σ[s + 1, j]) exceeds √(σαα·σββ) for σαα = $(σ[s, j]), σββ = $(σ[s + 2, j])")
