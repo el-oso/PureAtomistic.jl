@@ -92,6 +92,7 @@ include("array.jl")
 include("composite.jl")
 include("nlc/nlc.jl")
 include("nlc/vv10.jl")
+include("nlc/vdw_kernel.jl")
 include("contracts.jl")
 
 export AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA, family, kind

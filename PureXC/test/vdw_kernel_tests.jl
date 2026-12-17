@@ -1,7 +1,7 @@
 # The vdW-DF kernel reference of `scans/vdw_kernel_reference.jl`.
 
 @testmodule VdWReference begin
-    include(joinpath(@__DIR__, "scans", "vdw_kernel_reference.jl"))
+    include(joinpath(@__DIR__, "scans", "vdw_kernel_generator.jl"))
 end
 
 @testitem "vdW-DF reference kernel: value, symmetry, asymptote" setup = [VdWReference] begin
@@ -38,6 +38,162 @@ end
         push!(sigs, (V.panel_nodes, (Vector{T}, V.Config)))
         push!(sigs, (V.graded_edges, (T, T, T, T, T)))
         push!(sigs, (V.pair_form, (NTuple{4, Complex{T}},)))
+    end
+    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+# The table of `src/nlc/vdw_kernel.jl` against the reference kernel. The reference is Float64 where
+# max(d, d′) ≥ 0.5 and 128-bit BigFloat below (Float64 loses digits there).
+@testitem "vdW-DF kernel table matches the reference" setup = [VdWReference] begin
+    using Random
+    V = VdWReference.VdWKernelReference
+    G = VdWReference.VdWKernelGenerator
+    tab = PureXC.VDW_KERNEL_TABLE
+    rng = MersenneTwister(11)
+    cfg = V.default_config(Float64)
+    local worst = 0.0
+    for _ in 1:150
+        hi = exp(log(0.5) + rand(rng) * log(400.0))
+        lo = min(expm1(rand(rng) * log1p(30.0)), hi)
+        hi + lo < 1 && continue
+        want = V.kernel_phi(hi, lo, cfg)
+        got = PureXC.vdw_kernel(tab, hi, lo).phi
+        R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
+        worst = max(worst, abs(got - want) * R / max(abs(want) * R, 1.0))
+    end
+    @test worst < 3.0e-11
+    # Above the last patch the table continues ψ by a cubic in 1/d²; the reference is noise-limited there.
+    worst = 0.0
+    for _ in 1:30
+        hi = exp(log(200.0) + rand(rng) * log(15.0))
+        lo = expm1(rand(rng) * log1p(24.0))
+        want = V.kernel_phi(hi, lo, cfg)
+        got = PureXC.vdw_kernel(tab, hi, lo).phi
+        R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
+        worst = max(worst, abs(got - want) * R / max(abs(want) * R, 1.0))
+    end
+    @test worst < 1.0e-9
+    for _ in 1:6
+        S = 10^(-6 + 6 * rand(rng))
+        r = sqrt(rand(rng)^2)
+        d1 = S * (1 + r) / 2
+        d2 = S * (1 - r) / 2
+        want = setprecision(BigFloat, 128) do
+            Float64(V.kernel_phi(BigFloat(d1), BigFloat(d2), G.BIG_CONFIG))
+        end
+        @test PureXC.vdw_kernel(tab, d1, d2).phi ≈ want rtol = 1.0e-11
+    end
+end
+
+@testitem "vdW-DF kernel table is symmetric and continuous" setup = [VdWReference] begin
+    using Random
+    tab = PureXC.VDW_KERNEL_TABLE
+    K = PureXC.vdw_kernel
+    rng = MersenneTwister(5)
+    for _ in 1:2000
+        a = exp(randn(rng) * 3)
+        b = exp(randn(rng) * 3)
+        a + b > 0 || continue
+        @test K(tab, a, b).phi === K(tab, b, a).phi
+    end
+    @test K(tab, 0.0, 1.0).phi === K(tab, 1.0, 0.0).phi
+    # The small region ends at S = 1, the asymptote starts at d′ = 24 and the table ends at d = 200.
+    for w in (0.0, 0.2, 0.7, 0.99)
+        r = sqrt(w)
+        a = K(tab, (1 - 1.0e-12) * (1 + r) / 2, (1 - 1.0e-12) * (1 - r) / 2)
+        b = K(tab, (1 + 1.0e-12) * (1 + r) / 2, (1 + 1.0e-12) * (1 - r) / 2)
+        @test abs(a.phi - b.phi) < 1.0e-9 * abs(a.phi)
+        @test abs(a.dphi_dd1 - b.dphi_dd1) < 5.0e-9 * abs(a.dphi_dd1)
+    end
+    for hi in (24.0, 30.0, 60.0, 150.0)
+        a = K(tab, hi, 24 * (1 - 1.0e-12))
+        b = K(tab, hi, 24 * (1 + 1.0e-12))
+        @test abs(a.phi - b.phi) < 1.0e-10 * abs(a.phi)
+        @test abs(a.dphi_dd1 - b.dphi_dd1) < 1.0e-10 * abs(a.dphi_dd1)
+    end
+    for lo in (0.3, 4.0, 12.0)
+        a = K(tab, 200 * (1 - 1.0e-12), lo)
+        b = K(tab, 200 * (1 + 1.0e-12), lo)
+        @test abs(a.phi - b.phi) < 1.0e-10 * abs(a.phi)
+        @test abs(a.dphi_dd1 - b.dphi_dd1) < 1.0e-8 * abs(a.dphi_dd1)
+    end
+    @test_throws "both arguments are zero" K(tab, 0.0, 0.0)
+end
+
+# The partial derivative of the table against the derivative of the quadrature by PureTaylor, through
+# the weights of the integrals (Float64 in the large region, 128-bit BigFloat in the small one).
+@testitem "vdW-DF kernel table derivative equals the differentiated quadrature" setup = [VdWReference] begin
+    using Random, PureTaylor
+    V = VdWReference.VdWKernelReference
+    tab = PureXC.VDW_KERNEL_TABLE
+    rng = MersenneTwister(3)
+    cfg = V.default_config(Float64)
+    for _ in 1:20
+        d1 = exp(log(0.5) + rand(rng) * log(400.0))
+        d2 = expm1(rand(rng) * log1p(30.0))
+        d1 + d2 < 1 && continue
+        p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
+        want = derivatives(p, (1.0,))[2]
+        got = PureXC.vdw_kernel(tab, d1, d2)
+        @test got.dphi_dd1 ≈ want rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / max(d1, d2)
+    end
+    # The small region, where the Float64 quadrature keeps its digits for max(d, d′) ≥ 0.1.
+    for _ in 1:10
+        S = 0.2 + 0.8 * rand(rng)
+        r = rand(rng)
+        d1 = S * (1 + r) / 2
+        d2 = S * (1 - r) / 2
+        p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
+        want = derivatives(p, (1.0,))[2]
+        @test PureXC.vdw_kernel(tab, d1, d2).dphi_dd1 ≈ want rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / max(d1, d2)
+    end
+end
+
+# Regeneration of table nodes by the generator reproduces the committed series.
+@testitem "vdW-DF kernel table regenerates" setup = [VdWReference] begin
+    using Random
+    G = VdWReference.VdWKernelGenerator
+    tab = PureXC.VDW_KERNEL_TABLE
+    rng = MersenneTwister(9)
+    sn, wn = G.small_nodes()
+    for _ in 1:6
+        S = sn[rand(rng, eachindex(sn))]
+        w = wn[rand(rng, eachindex(wn))]
+        r = sqrt(w)
+        want = setprecision(BigFloat, 128) do
+            G.small_value(BigFloat, S, w) - 2 / BigFloat(π) * log(BigFloat(S))
+        end
+        got = PureXC.vdw_kernel(tab, S * (1 + r) / 2, S * (1 - r) / 2).phi
+        @test got ≈ Float64(want) rtol = 1.0e-13
+    end
+    nx = length(tab.xedges) - 1
+    ny = length(tab.yedges) - 1
+    for _ in 1:44
+        ix = rand(rng, 1:nx)
+        iy = rand(rng, 1:ny)
+        x = G.patch_nodes(tab.xedges[ix], tab.xedges[ix + 1], G.NL)[rand(rng, 1:G.NL)]
+        y = G.patch_nodes(tab.yedges[iy], tab.yedges[iy + 1], G.NL)[rand(rng, 1:G.NL)]
+        d = exp(x)
+        dp = expm1(y)
+        d + dp >= 1 || continue
+        dp <= d || continue
+        got = PureXC.vdw_kernel(tab, d, dp).phi * G.large_scale(d, dp)
+        @test got ≈ G.large_value(x, y) rtol = 1.0e-12
+    end
+end
+
+@testitem "vdW-DF kernel table strict signatures" tags = [:checks] begin
+    using StrictModeTest
+    TB = PureXC.VdWKernelTable
+    sigs = Tuple[]
+    for T in (Float32, Float64)
+        push!(sigs, (PureXC.vdw_kernel, (TB, T, T)))
+        push!(sigs, (PureXC._large_region, (TB, T, T)))
+        push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
+        push!(sigs, (PureXC._cheb_series2, (Vector{Float64}, Int, Int, Int, T, T)))
+        push!(sigs, (PureXC._cheb_series, (Vector{Float64}, Int, Int, Int, T)))
+        push!(sigs, (PureXC._patch_index, (Vector{Float64}, T)))
     end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))

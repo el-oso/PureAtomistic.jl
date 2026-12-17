@@ -27,6 +27,11 @@
 module VdWKernelReference
 
     using StrictMode: @strict_policy
+    using PureTaylor: Taylor, value
+
+    # The plain number of `x`: `x` itself, or the value of a Taylor number.
+    plain(x::AbstractFloat) = x
+    plain(x::Taylor) = value(x)
 
     """
         Config(rule, n, h, panel, digits, ratio, smax)
@@ -140,7 +145,7 @@ module VdWKernelReference
     end
 
     # ν(a) = a²/(2h(a/d)) with h(t) = 1 − exp(−4πt²/9), and ν of the limit d → 0 for d = 0.
-    @inline function nu_of(a::T, d::T, γ::T) where {T <: AbstractFloat}
+    @inline function nu_of(a::T, d::Real, γ::T) where {T <: AbstractFloat}
         iszero(d) && return a * a / 2
         return a * a / (2 * (-expm1(-γ * (a / d)^2)))
     end
@@ -206,7 +211,7 @@ module VdWKernelReference
     end
 
     # Σ_k Re P_k conj(Q_k) with P = (3B₁−B₂, B₁, B₃, −3B₃), Q = (B₄, B₂, 3B₁−B₂, B₃).
-    @inline function pair_form(B::NTuple{4, Complex{T}}) where {T <: AbstractFloat}
+    @inline function pair_form(B::NTuple{4, Complex{T}}) where {T <: Real}
         t = 3 * B[1] - B[2]
         return real(t * conj(B[4]) + B[1] * conj(B[2]) + B[3] * conj(t) - 3 * B[3] * conj(B[3]))
     end
@@ -214,13 +219,16 @@ module VdWKernelReference
     """
         kernel_phi(d, dp, cfg)
 
-    φ(d, d′) by the frequency form of the header, in the type of `d` and `dp`. A zero argument is the limit d → 0 (ν = a²/2).
+    φ(d, d′) by the frequency form of the header, in the type of `d` and `dp` (a `PureTaylor.Taylor` argument
+    gives the derivative with respect to it through the weights of the quadrature). A zero argument is
+    the limit d → 0 (ν = a²/2).
     """
-    function kernel_phi(d::T, dp::T, cfg::Config) where {T <: AbstractFloat}
+    function kernel_phi(d::Real, dp::Real, cfg::Config)
+        T = promote_type(typeof(plain(d)), typeof(plain(dp)))
         γ = 4 * T(π) / 9
         D = cfg.digits
-        dmax = max(d, dp)
-        dmin = min(d, dp)
+        dmax = max(plain(d), plain(dp))
+        dmin = min(plain(d), plain(dp))
         L = T(cfg.panel)
         A = ceil(max(T(4D), sqrt(T(2.4D) / γ) * dmax) / L) * L
         K = ceil(Int, 1.8D)
@@ -232,6 +240,16 @@ module VdWKernelReference
         na = length(a)
         νa = [nu_of(x, d, γ) for x in a]
         νpa = [nu_of(x, dp, γ) for x in a]
+        return phi_sum(νa, νpa, a, wa, A, K, scale, cfg)
+    end
+
+    # The sum of the header over the nodes `a` (weights `wa`) of the inner integral and the frequency
+    # nodes of `cfg`, for the values `νa`, `νpa` of ν and ν′ at `a`; they may be automatic-differentiation
+    # numbers, in which case so is the result.
+    function phi_sum(νa::AbstractVector, νpa::AbstractVector, a::Vector{T}, wa::Vector{T}, A::T, K::Int, scale::T, cfg::Config) where {T <: AbstractFloat}
+        S = promote_type(eltype(νa), eltype(νpa))
+        r = T(cfg.ratio)
+        na = length(a)
         g1 = [sin(x) / x for x in a]
         g2 = [x * sin(x) for x in a]
         g3 = [cos(x) for x in a]
@@ -246,19 +264,19 @@ module VdWKernelReference
         sA = sin(A)
         smax = T(cfg.smax)
         s, ws = panel_nodes(graded_edges(smax, scale / 20, r, smax, smax), cfg)
-        total = zero(T)
+        total = zero(S)
         for q in eachindex(s)
             u = s[q]^2
-            R = zero(T)
+            R = zero(S)
             for j in 1:2
                 tl = tail_sums(j, A, u, K, cA, sA)
-                b1 = tl[1]
-                b2 = tl[2]
-                b3 = tl[3]
-                b4 = tl[4]
+                b1 = Complex{S}(tl[1])
+                b2 = Complex{S}(tl[2])
+                b3 = Complex{S}(tl[3])
+                b4 = Complex{S}(tl[4])
                 for i in 1:na
-                    x = Complex{T}(νa[i], u)
-                    y = j == 1 ? Complex{T}(νpa[i], -u) : Complex{T}(νpa[i], u)
+                    x = complex(νa[i], u)
+                    y = j == 1 ? complex(νpa[i], -u) : complex(νpa[i], u)
                     F = inv(x * y)
                     b1 += g1[i] * F
                     b2 += g2[i] * F
