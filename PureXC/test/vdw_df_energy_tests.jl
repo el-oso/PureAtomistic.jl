@@ -107,6 +107,12 @@ end
         got = PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi
         @test abs(got - want) <= 1.0e-9 * scale
     end
+    # Where the closed form of the sum rule is not yet exact the integral sets the value; the quadrature
+    # reproduces it to 2e-9 relative at D = 5 and 10.
+    for D in (5.0, 10.0)
+        want, _ = reference(D, d -> V.kernel_phi(d, d, cfg))
+        @test PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi ≈ want rtol = 1.0e-8
+    end
     D = 0.05
     want, scale = reference(
         D, d -> setprecision(BigFloat, 128) do
@@ -153,6 +159,8 @@ end
     q0 = PureXC._nlc_point(term, Val(0), 0.3, 0.2).p[1]
     Φ = PureXC._nlc_self(term, Val(0), 0.4, (q0,)).phi
     @test E ≈ 0.5 * (0.4 * 0.3)^2 * Φ rtol = 4 * eps()
+    E0, _ = VdWGrid.run(term, Val(0), grid)
+    @test E0 ≈ E rtol = 4 * eps()
     # Two distinct points at one position make the pair kernel throw.
     two = (r = zeros(3, 2), w = [0.4, 0.4], n = [0.3, 0.3], g = [0.2, 0.2])
     @test_throws DomainError VdWGrid.run(term, Val(0), two)
