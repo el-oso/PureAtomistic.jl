@@ -33,34 +33,6 @@
         return dn, dg
     end
 
-    # The sums of the absolute values of the terms that form each entry, by the same pair terms as `energy`:
-    # `sn[i]` and `sg[i]` of ∂E/∂n_i and ∂E/∂γ_i (a pair term w_i n_i w_j n_j Φ_ij of the full sum), `se[i]` of
-    # e_i = (n_i/2) Σ_j w_j n_j Φ_ij. They scale the rounding error of a sum whose terms cancel: a sum of m
-    # terms in precision ε is off by at most m ε Σ|terms|, so a bound relative to the size of the result is
-    # not available for an entry that nearly cancels.
-    function abs_scales(term, r, w, n, g)
-        B = BigFloat
-        keep = findall(>=(term.density), n)
-        N = length(n)
-        sn, sg, se = zeros(B, N), zeros(B, N), zeros(B, N)
-        pt = [PureXC._nlc_point(term, Val(0), n[i], g[i]).p[1] for i in 1:N]
-        for i in keep
-            ni = variable(Val(2), Val(1), Val(1), B(n[i]), one(B))
-            gi = variable(Val(2), Val(1), Val(2), B(g[i]), one(B))
-            pi = PureXC._vdw_q0(term, ni, gi)
-            for j in keep
-                j == i && continue
-                R2 = (r[1, i] - r[1, j])^2 + (r[2, i] - r[2, j])^2 + (r[3, i] - r[3, j])^2
-                Φ = PureXC._nlc_pair(term, Val(0), R2, (pi,), (pt[j] + 0 * pi,)).phi
-                d = derivatives(w[i] * ni * w[j] * n[j] * Φ, (one(B), one(B)))
-                sn[i] += abs(d[2])
-                sg[i] += abs(d[3])
-                se[i] += n[i] * abs(w[j] * n[j] * value(Φ)) / 2
-            end
-        end
-        return sn, sg, se
-    end
-
     function cluster(N; seed = 1)
         rng = MersenneTwister(seed)
         return (
@@ -88,10 +60,9 @@ end
         @test abs(E - Eb) <= 16 * N * eps() * abs(Eb)
         @test abs(sum(grid.w .* out.e) - E) <= 4 * N * eps() * abs(E)
         dn, dg = VdWGrid.gradient(term, grid.r, grid.w, grid.n, grid.g)
-        sn, sg, _ = VdWGrid.abs_scales(tb, big.(grid.r), big.(grid.w), big.(grid.n), big.(grid.g))
         for i in 1:N
-            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= 256 * N * eps() * sn[i]
-            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= 256 * N * eps() * sg[i]
+            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= 256 * N * eps() * abs(dn[i])
+            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= 256 * N * eps() * abs(dg[i])
         end
         E0, out0 = VdWGrid.run(term, Val(0), grid)
         @test E0 == E && out0.e == out.e
@@ -153,10 +124,8 @@ end
 end
 
 # Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
-# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of the sum of the absolute values of
-# its terms, and the largest error of an array against N times eps times the largest such sum
-# (`VdWGrid.abs_scales`): the rounding error of a sum is bounded by its number of terms times eps times
-# the sum of their absolute values, so the size of a result that cancels does not bound it.
+# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value, and the
+# largest error of an array against 16 eps(Float32) times the largest exact value of the array.
 @testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
     N = 40
     t64, t32, tb = PureXC.vdw_df1(), PureXC.vdw_df1(Float32), PureXC.vdw_df1(BigFloat)
@@ -170,18 +139,11 @@ end
         end
         @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
         @test abs(big(E32) - Eb) <= 16 * e32 * abs(Eb)
-        gb = map(a -> big.(a), g32)
-        sn, sg, se = setprecision(BigFloat, 128) do
-            VdWGrid.abs_scales(tb, gb.r, gb.w, gb.n, gb.g)
-        end
-        scales = (e = se, vrho = sn ./ gb.w, vsigma = sg ./ gb.w)
         for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
             got, want = getfield(o32, name), getfield(ob, name)
             err = abs.(big.(got) .- want)
-            scale = getfield(scales, name)
-            @test all(i -> err[i] <= bound * e32 * scale[i], eachindex(want))
-            # The rounding error of a sum of N terms is at most N eps Σ|terms|.
-            @test maximum(err) <= N * e32 * maximum(scale)
+            @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
+            @test maximum(err) <= 16 * e32 * maximum(abs, want)
         end
     end
     # Polarized: the same outputs in the layout of xc_evaluate!.
