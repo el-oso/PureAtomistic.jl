@@ -7,6 +7,19 @@
     include(joinpath(BENCH, "nlc_grid.jl"))
     include(joinpath(BENCH, "nlc_limit.jl"))
     include(joinpath(BENCH, "nlc_micro.jl"))
+
+    # The optimized IR and the native-loop mnemonics of the VV10 pair loop, compiled in a child process: code
+    # coverage instrumentation in this process keeps the loop from vectorizing.
+    function pair_loop_artifacts()
+        script = """
+        using PureXC
+        include($(repr(joinpath(BENCH, "nlc_limit.jl"))))
+        term = vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
+        print(repr((NLCLimit.pair_loop_ir(term, 8), NLCLimit.native_loop_mnemonics(term, 8))))
+        """
+        out = read(`$(Base.julia_cmd()) --color=no --check-bounds=auto --code-coverage=none --project=$(Base.active_project()) -e $script`, String)
+        return eval(Meta.parse(out))
+    end
 end
 
 @testitem "bench grid: the file round-trips and the density spans many decades" setup = [NLCBench] begin
@@ -56,11 +69,10 @@ end
 
     # The pair loop of the order-1 potential: one division per pair, and the IR counts equal the
     # instructions of the host's assembly loop.
-    term = vv10(Float64; b = 6.0, C = 0.01, density_threshold = 1.0e-13)
-    c = NLCLimit.pair_counts(NLCLimit.pair_loop_ir(term, 8))
+    ir, mn = NLCBench.pair_loop_artifacts()
+    c = NLCLimit.pair_counts(ir)
     @test c.div == 1.0 && c.sqrt == 0.0 && c.gather == 0.0
     @test c.load > 0 && c.store == 3.0
-    mn = NLCLimit.native_loop_mnemonics(term, 8)
     cls(rx) = sum((v for (k, v) in mn if occursin(rx, k)); init = 0)
     perpair(k) = k * c.lanes / c.pairs_per_iteration
     if Sys.ARCH === :aarch64

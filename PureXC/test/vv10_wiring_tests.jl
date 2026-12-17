@@ -16,6 +16,12 @@
     @test isnothing(nonlocal_term(XC(((1, pbe_x()),))))
     @test_throws "nlc must be a NonlocalCorrelation or nothing" XC(((1, pbe_x()),); nlc = 3)
     @test nonlocal_term(PureXC._widened(XC(((1, pbe_x()),); nlc = own), BigFloat)) === own
+    # The Float32 evaluation functional holds the local terms of the widened XC and no nonlocal term.
+    own32 = vv10(Float32)
+    x32 = XC(((1, pbe_x(Float32)), (1, lda_c_pw(Float32))); nlc = own32)
+    ev = PureXC._functional_in(x32, Float32, Float64)
+    @test isnothing(ev.nlc) && ev.terms == PureXC._widened(x32, Float64).terms
+    @test nonlocal_term(x32) === own32
 end
 
 @testitem "xc_evaluate! ignores the nonlocal term, bit for bit" begin
