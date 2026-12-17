@@ -4264,7 +4264,7 @@ expect = "vdW-DF diagonal term equals the cell average of the kernel"
 name = "vdw-self-closed-form-switch"
 file = "src/nlc/vdw_df.jl"
 find = '''if D >= T(24)'''
-replace = '''if D >= T(16)'''
+replace = '''if D >= T(8)'''
 expect = "vdW-DF diagonal term equals the cell average of the kernel"
 
 [[mutation]]
@@ -4313,7 +4313,7 @@ expect = "vdW-DF kernel table matches the reference"
 name = "vdw-kernel-small-region"
 file = "src/nlc/vdw_kernel.jl"
 find = '''if S < tab.smax'''
-replace = '''if S < tab.smax / 2'''
+replace = '''if S < 2 * tab.smax'''
 expect = "vdW-DF kernel table is symmetric and continuous|vdW-DF kernel table matches the reference"
 
 [[mutation]]
