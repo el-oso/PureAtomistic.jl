@@ -255,6 +255,22 @@ end
     ρp = [0.1 0.1 0.1; 0.1 0.1 0.1]
     σp = [0.01 0.01 0.01; 0.02 0.02 0.02; 0.01 0.01 0.01]
     @test_throws "xc: σαβ = 0.02 exceeds" nlc_prepare!(ws, term, Val(0), g.r, g.w, ρp, σp)
+    # Float32 σ: the slack is 8 eps(Float32), as for the semilocal functionals.
+    aa, bb = 0.3f0, 0.7f0
+    ρ32 = fill(0.1f0, 2, 3)
+    for (ab, ok) in ((nextfloat(sqrt(aa) * sqrt(bb)), true), (sqrt(aa) * sqrt(bb) * (1 + 16 * eps(Float32)), false))
+        σ32 = repeat([aa, ab, bb], 1, 3)
+        point() = xc_derivatives(pbe(), Val(0), (0.1f0, 0.1f0), (aa, ab, bb))
+        grid() = nlc_prepare!(ws, term, Val(0), g.r, g.w, ρ32, σ32)
+        if ok
+            @test point() isa NamedTuple
+            @test grid() == 3
+        else
+            msg = "xc: σαβ = $ab exceeds √(σαα·σββ) for σαα = $aa, σββ = $bb"
+            @test_throws msg point()
+            @test_throws msg grid()
+        end
+    end
     # An output sharing memory with an input.
     buf = zeros(3)
     @test_throws "an output shares memory" nlc_evaluate!((; e = buf), ws, term, Val(0), g.r, g.w, buf, g.g)
