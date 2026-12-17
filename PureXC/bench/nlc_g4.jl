@@ -128,9 +128,11 @@ function start_child(tree)
     bench = joinpath(tree, "PureXC", "bench")
     cmd = pin(`$(Base.julia_cmd()) --startup-file=no -t 1 --project=$bench $(joinpath(bench, "libxc_speed.jl")) --child purexc 1000000`)
     p = open(setenv(cmd, child_env()), "r+")
-    while !eof(p) && readline(p) != "READY"
+    ready = false
+    while !ready && !eof(p)
+        ready = readline(p) == "READY"
     end
-    eof(p) && error("a child of ", tree, " ended before it was ready")
+    ready || error("a child of ", tree, " ended before it was ready")
     return p
 end
 
