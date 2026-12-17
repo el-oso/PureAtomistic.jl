@@ -364,6 +364,17 @@ function region_fractions(tab, x::AbstractVector{T}, y, z, q0, nsamples, seed) w
 end
 
 """
+    kept_region_fractions(tab, ws, nsamples, seed) -> Dict(region => fraction)
+
+[`region_fractions`](@ref) over the kept points of a workspace prepared by `nlc_prepare!`: its first
+`ws.nkept` entries, since its vectors are as long as its capacity.
+"""
+function kept_region_fractions(tab, ws::PureXC.NLCWorkspace, nsamples, seed)
+    k = 1:ws.nkept
+    return region_fractions(tab, view(ws.x, k), view(ws.y, k), view(ws.z, k), view(ws.p[1], k), nsamples, seed)
+end
+
+"""
     vdw_pair_limit(regions, fractions, rates, callns) -> (; ns, arithmetic_ns, math_ns)
 
 The per-core limit per ordered pair: the fraction-weighted time of each region's arithmetic at the

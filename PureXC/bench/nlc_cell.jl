@@ -87,7 +87,7 @@ function limit_vdw(ws, k, T, pps)
     NLCLimit.region_checks(tab, T, [(0.3, 0.2), (1.5, 2.5), (5.0, 40.0), (300.0, 2.0), (250.0, 250.0)]) == Set(NLCLimit.REGIONS) ||
         error("the region functions do not cover the four regions")
     regions = NLCLimit.vdw_region_counts(tab, T, k)
-    frac = NLCLimit.region_fractions(tab, ws.x, ws.y, ws.z, ws.p[1], 400_000, 1)
+    frac = NLCLimit.kept_region_fractions(tab, ws, 400_000, 1)
     rates = measured_rates(T, 1)
     callns = math_call_ns(T)
     lim = NLCLimit.vdw_pair_limit(regions, frac, rates, callns)
