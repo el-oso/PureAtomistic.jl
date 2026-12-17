@@ -5,7 +5,7 @@
 # gradient in any number type, the gradient by first-order PureTaylor over BigFloat.
 @testmodule NLCReference begin
     using PureXC, PureTaylor, Random
-    export ToyNLC
+    export ToyNLC, ToyHalfNLC
 
     struct ToyNLC{T} <: PureXC.NonlocalCorrelation{T}
         density::T
@@ -29,6 +29,21 @@
         phi = toy_phi(R2, pi[1], pj[1])
         return (; phi, dphi = (-R2 * phi * phi,))
     end
+
+    # The same kernel as a term that declares the symmetry of its pair function and so takes the
+    # half sum with the generic `_nlc_pair_both`.
+    struct ToyHalfNLC{T} <: PureXC.NonlocalCorrelation{T}
+        density::T
+        beta::T
+    end
+    ToyHalfNLC(t::ToyNLC{T}) where {T} = ToyHalfNLC{T}(t.density, t.beta)
+    inner(t::ToyHalfNLC{T}) where {T} = ToyNLC{T}(t.density, t.beta)
+    PureXC._nlc_nparams(t::ToyHalfNLC) = PureXC._nlc_nparams(inner(t))
+    PureXC._nlc_beta(t::ToyHalfNLC) = t.beta
+    PureXC._nlc_scale(t::ToyHalfNLC) = PureXC._nlc_scale(inner(t))
+    PureXC._nlc_point(t::ToyHalfNLC, k::Val, n, g) = PureXC._nlc_point(inner(t), k, n, g)
+    PureXC._nlc_pair(t::ToyHalfNLC, k::Val, R2, pi, pj) = PureXC._nlc_pair(inner(t), k, R2, pi, pj)
+    PureXC._nlc_half_sum(::ToyHalfNLC) = true
 
     # G3: three points, weights, densities and contracted gradients.
     g3() = (
@@ -335,4 +350,25 @@ end
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
     fs = test_signatures(bang; guarantees = (:noalloc,))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+@testitem "pair loop index range: shared axes and the mismatch error" begin
+    a, b = zeros(3), view(zeros(5), 2:4)
+    @test PureXC._nlc_eachindex(a, b, a) == axes(a, 1)
+    @test PureXC._nlc_eachindex(a) == axes(a, 1)
+    @test_throws "arrays of the pair loop differ in axes" PureXC._nlc_eachindex(a, zeros(4))
+    @test_throws DimensionMismatch PureXC._nlc_eachindex(a, view(zeros(5), 1:2), b)
+end
+
+@testitem "toy kernel: the half sum with the generic pair_both equals the row sums" setup = [NLCReference] begin
+    using .NLCReference
+    for grid in (NLCReference.g3(), NLCReference.cluster(40))
+        toy = ToyNLC()
+        E, o = NLCReference.run(toy, Val(1), grid)
+        Eh, oh = NLCReference.run(ToyHalfNLC(toy), Val(1), grid)
+        @test Eh ≈ E rtol = 1.0e-13
+        for f in (:e, :vrho, :vsigma)
+            @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
+        end
+    end
 end
