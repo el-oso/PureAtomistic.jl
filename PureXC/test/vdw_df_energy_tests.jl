@@ -200,20 +200,34 @@ end
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
-# Float32 against Float64 evaluated at the Float32-rounded inputs, in eps(Float32); measured on this
-# 40-point cluster: 4.6 (energy), 52 (vrho), 60 (vsigma).
+# Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
+# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value;
+# measured over clusters 5, 6, 7 of 40 points: energy 0.7-4.6, e 114-505, vrho 52-2073,
+# vsigma 60-191. The large relative counts are entries whose exact value is far below the largest of
+# the array (a sign change of the sum over pairs); against the largest exact value of the array the
+# error is at most 6.3 eps(Float32) (e), 2.2 (vrho) and 2.7 (vsigma) on cluster 7.
 @testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
     N = 40
-    grid = VdWGrid.cluster(N; seed = 5)
-    g32 = map(a -> Float32.(a), grid)
-    t64, t32 = PureXC.vdw_df1(), PureXC.vdw_df1(Float32)
-    E32, o32 = VdWGrid.run(t32, Val(1), g32)
-    E64, o64 = VdWGrid.run(t64, Val(1), map(a -> Float64.(a), g32))
-    @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
-    @test abs(E32 - E64) <= 16 * eps(Float32) * abs(E64)
-    @test all(i -> abs(o32.vrho[i] - o64.vrho[i]) <= 128 * eps(Float32) * abs(o64.vrho[i]), 1:N)
-    @test all(i -> abs(o32.vsigma[i] - o64.vsigma[i]) <= 128 * eps(Float32) * abs(o64.vsigma[i]), 1:N)
+    t64, t32, tb = PureXC.vdw_df1(), PureXC.vdw_df1(Float32), PureXC.vdw_df1(BigFloat)
+    e32 = big(eps(Float32))
+    for seed in (5, 6, 7)
+        grid = VdWGrid.cluster(N; seed)
+        g32 = map(a -> Float32.(a), grid)
+        E32, o32 = VdWGrid.run(t32, Val(1), g32)
+        Eb, ob = setprecision(BigFloat, 128) do
+            VdWGrid.run(tb, Val(1), map(a -> big.(a), g32))
+        end
+        @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
+        @test abs(big(E32) - Eb) <= 16 * e32 * abs(Eb)
+        for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
+            got, want = getfield(o32, name), getfield(ob, name)
+            err = abs.(big.(got) .- want)
+            @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
+            @test maximum(err) <= 16 * e32 * maximum(abs, want)
+        end
+    end
     # Polarized: the same outputs in the layout of xc_evaluate!.
+    grid = VdWGrid.cluster(N; seed = 5)
     ρ = vcat((grid.n ./ 2)', (grid.n ./ 2)')
     σ = vcat((grid.g ./ 4)', (grid.g ./ 4)', (grid.g ./ 4)')
     E, out = VdWGrid.run(t64, Val(1), grid)

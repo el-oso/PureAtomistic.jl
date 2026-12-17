@@ -52,7 +52,7 @@ end
     tab = PureXC.VDW_KERNEL_TABLE
     rng = MersenneTwister(11)
     cfg = V.default_config(Float64)
-    local worst = 0.0
+    worst = Ref(0.0)
     for _ in 1:150
         hi = exp(log(0.5) + rand(rng) * log(400.0))
         lo = min(expm1(rand(rng) * log1p(30.0)), hi)
@@ -60,20 +60,20 @@ end
         want = V.kernel_phi(hi, lo, cfg)
         got = PureXC.vdw_kernel(tab, hi, lo).phi
         R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
-        worst = max(worst, abs(got - want) * R / max(abs(want) * R, 1.0))
+        worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
-    @test worst < 3.0e-11
+    @test worst[] < 3.0e-11
     # Above the last patch the table continues ψ by a cubic in 1/d²; the reference is noise-limited there.
-    worst = 0.0
+    worst[] = 0.0
     for _ in 1:30
         hi = exp(log(200.0) + rand(rng) * log(15.0))
         lo = expm1(rand(rng) * log1p(24.0))
         want = V.kernel_phi(hi, lo, cfg)
         got = PureXC.vdw_kernel(tab, hi, lo).phi
         R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
-        worst = max(worst, abs(got - want) * R / max(abs(want) * R, 1.0))
+        worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
-    @test worst < 1.0e-9
+    @test worst[] < 1.0e-9
     for _ in 1:6
         S = 10^(-6 + 6 * rand(rng))
         r = sqrt(rand(rng)^2)
@@ -147,6 +147,19 @@ end
         p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
         want = derivatives(p, (1.0,))[2]
         @test PureXC.vdw_kernel(tab, d1, d2).dphi_dd1 ≈ want rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / max(d1, d2)
+    end
+    # Below 0.1 the quadrature is differentiated in 128-bit BigFloat.
+    G = VdWReference.VdWKernelGenerator
+    for _ in 1:4
+        S = 10^(-4 + 3 * rand(rng))
+        r = rand(rng)
+        d1 = S * (1 + r) / 2
+        d2 = S * (1 - r) / 2
+        want = setprecision(BigFloat, 128) do
+            p = V.kernel_phi(variable(Val(1), Val(1), Val(1), BigFloat(d1)), BigFloat(d2), G.BIG_CONFIG)
+            Float64(derivatives(p, (big(1.0),))[2])
+        end
+        @test PureXC.vdw_kernel(tab, d1, d2).dphi_dd1 ≈ want rtol = 1.0e-10
     end
 end
 
