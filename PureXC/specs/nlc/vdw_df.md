@@ -58,10 +58,28 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
   -6.5e-11 (24 nodes), -7.1e-9 (coarser 33 panels, 12 nodes). The total is 2e-7 of either part, at the
   quadrature noise of the Float64 kernel.
 
-## 6. Not yet done
+## 6. Small arguments, table, q0
 
-The committed reference rows, spin and PW92 constant ambiguities beyond the ruling of the design
-(q0 uses `lda_c_pw`).
+- phi diverges logarithmically as both arguments go to zero: phi(d, d) = -(2/pi) ln d + c + k d (k about 0.32)
+  from d = 1e-3 to 1e-8 (128-bit; the slope reaches 2/pi), phi(d, 0) - phi(d, d) = 0.159 and phi(d, 0) is finite
+  for d > 0. phi(0, 0) is infinite; the grid self-term is the cell average of section 8.
+- Table (`src/nlc/vdw_kernel.jl`, `src/nlc/data/vdw_kernel_table.txt`, generator
+  `test/scans/vdw_kernel_generator.jl`): Chebyshev series in three regions. Small, S = d + d' < 1:
+  G(S, w) = phi + (2/pi) ln S, w = ((d - d')/S)^2, 10 x 16 coefficients, from 128-bit quadrature. Large, S >= 1
+  and the smaller argument below 24: psi = phi R, R = d^2 (d^2 + d'^2)(1 + d'^2), 12 x 8 patches of 14 x 14 in
+  x = ln d (0.5 to 200) and y = ln(1 + d'), Float64 quadrature. Asymptote [D04 (17)] where both arguments are
+  at least 24 (relative error 7e-13 at (25, 25), 1e-9 at (20, 20)). Above d = 200, psi is continued by a cubic
+  in 1/d^2 through the table at d = 200/1.5^k, k = 0..3.
+- q0 (`src/nlc/vdw_q0.jl`): k_F - (4 pi/3) eps_c - (Z_ab/9) gamma/(4 k_F n^2), eps_c unpolarized `lda_c_pw`.
+
+## 8. Self-term
+
+The sum over grid points includes i = j, where R = 0 and phi diverges. The continuous integral is finite, so the
+self-term is the average of phi over the sphere of volume w_i (radius a, (4/3) pi a^3 = w_i) around the point:
+Phi_ii = (3/a^3) int_0^a r^2 phi(q r, q r) dr = 3 M(D)/D^3 with D = q a and M(D) = int_0^D d^2 phi(d, d) dd. With
+g(d) = phi(d, d) + (2/pi) ln(2d), analytic in d, M(D)/D^3 = K(D) - (2/pi)(ln(2D)/3 - 1/9) where
+K(D) = D^-3 int_0^D d^2 g(d) dd is smooth. For D above 24, the sum rule of section 5 gives M(D) = C/(6 D^3) from
+the asymptote. The derivative of Phi_ii(q, q) with respect to q is (3/q)(phi(D, D) - Phi_ii), from dM/dD = D^2 phi(D, D); the partial with respect to the first slot of the symmetric kernel is half of it.
 
 ## 7. Reference rows job
 
