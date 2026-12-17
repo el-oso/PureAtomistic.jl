@@ -30,6 +30,7 @@ const RETIME = [
     ("b88_vdw", :restricted, 1, "Float32"), ("b88_vdw", :polarized, 1, "Float32"),
 ]
 const ERKALE_PARAMS = (6.0, 0.01, 1.0e-13)
+include(joinpath(BENCH, "nlc_grid.jl"))
 haskey(ENV, "NLC_ERKALE_HARNESS") && include(ENV["NLC_ERKALE_HARNESS"])
 
 pin(cmd) = Sys.islinux() ? `taskset -c $(get(ENV, "NLC_CPU", "6")) $cmd` : cmd
@@ -86,7 +87,6 @@ function write_doc(path, doc)
 end
 
 function cells_main(out, rounds, budget)
-    include(joinpath(BENCH, "nlc_grid.jl"))
     dir = mktempdir()
     files = Dict(s => joinpath(dir, "grid_$s.txt") for s in ("small", "large"))
     for s in keys(files)
