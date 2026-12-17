@@ -72,7 +72,7 @@ function erkale_run(grid_file, reps)
     b, C, thr = ERKALE_PARAMS
     args = String[joinpath(ref, "vv10_driver"), grid_file, string(b), string(C), string(thr), string(reps)]
     before = machine_state()
-    r = ErkaleCompare.parse_driver_output(read(pin(setenv(Cmd(args), child_env())), String))
+    r = ErkaleCompare.parse_driver_output(read(setenv(pin(Cmd(args)), child_env()), String))
     return Dict{String, Any}("npoints" => r.npoints, "energy" => r.E_nl, "median_seconds" => r.median_seconds, "min_seconds" => r.min_seconds, "machine_before" => before, "machine_after" => machine_state())
 end
 
