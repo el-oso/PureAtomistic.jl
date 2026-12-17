@@ -10,14 +10,15 @@
 #   error is below 1e-11 there.
 #
 # Every grid node holds the function and its partial derivatives up to second order in each variable (nine
-# numbers), so the interpolant is C² across cells. The two arguments enter through their sum and the
+# numbers), so the interpolant is C² across cells; evaluation uses the monomial coefficients of each cell. The two arguments enter through their sum and the
 # square of their difference, and through their order, so the value is exactly symmetric.
 
 """
     VdWKernelTable
 
 The Hermite grids of the vdW-DF kernel; see [`vdw_kernel`](@ref). Each grid is a vector of nodes of nine
-numbers `∂ᵃ_s ∂ᵇ_t f` for a, b = 0, 1, 2 in grid units, with `a` varying fastest.
+numbers `∂ᵃ_s ∂ᵇ_t f` for a, b = 0, 1, 2 in grid units, with `a` varying fastest. The `*_cells` vectors hold
+the 36 monomial coefficients of each cell, converted from the nodes once when the table is read.
 """
 struct VdWKernelTable
     ns::Int
@@ -33,6 +34,9 @@ struct VdWKernelTable
     small::Vector{Float64}
     large::Vector{Float64}
     cont::Vector{Float64}
+    small_cells::Vector{Float64}
+    large_cells::Vector{Float64}
+    cont_cells::Vector{Float64}
 end
 
 const _VDW_C = 12 * (4 * π / 9)^3
@@ -55,57 +59,140 @@ function _read_vdw_kernel_table(path::AbstractString)
     large = _vdw_grid(words, _VDW_HEADER_WORDS + 1 + length(small), nx, ny)
     cont = _vdw_grid(words, _VDW_HEADER_WORDS + 1 + length(small) + length(large), nu, nyc)
     _VDW_HEADER_WORDS + length(small) + length(large) + length(cont) == length(words) || error("vdW kernel table: trailing data")
-    return VdWKernelTable(ns, nw, words[4], words[5], words[6], nx, ny, nu, nyc, words[11], small, large, cont)
+    return VdWKernelTable(ns, nw, words[4], words[5], words[6], nx, ny, nu, nyc, words[11], small, large, cont, _vdw_cells(small, ns, nw), _vdw_cells(large, nx, ny), _vdw_cells(cont, nu, nyc))
 end
+
+
+# Double-double arithmetic for the node-to-monomial conversion: every operation below is an error-free
+# transformation up to a rounding of the low word, so a converted coefficient is correct to about 2⁻¹⁰⁶
+# relative to the largest term that entered it.
+struct _DD
+    hi::Float64
+    lo::Float64
+end
+
+@inline function _two_sum(a::Float64, b::Float64)
+    s = a + b
+    bb = s - a
+    return _DD(s, (a - (s - bb)) + (b - bb))
+end
+
+@inline function _dd_add(x::_DD, y::_DD)
+    s = _two_sum(x.hi, y.hi)
+    t = _two_sum(x.lo, y.lo)
+    u = _two_sum(s.hi, s.lo + t.hi)
+    v = _two_sum(u.hi, u.lo + t.lo)
+    return _DD(v.hi, v.lo)
+end
+
+@inline _dd_neg(x::_DD) = _DD(-x.hi, -x.lo)
+
+# `c * x` for a small exactly representable constant `c`.
+@inline function _dd_scale(c::Float64, x::_DD)
+    p = c * x.hi
+    s = _two_sum(p, fma(c, x.hi, -p) + c * x.lo)
+    return _DD(s.hi, s.lo)
+end
+
+@inline _dd_lin(a::Float64, x::_DD, b::Float64, y::_DD, c::Float64, z::_DD) = _dd_add(_dd_add(_dd_scale(a, x), _dd_scale(b, y)), _dd_scale(c, z))
+
+# The six monomial coefficients of the quintic on [0, 1] with values, slopes and curvatures `f0, d0, s0` at 0
+# and `f1, d1, s1` at 1.
+@inline function _hermite_monomials(f0::_DD, d0::_DD, s0::_DD, f1::_DD, d1::_DD, s1::_DD)
+    a2 = _dd_scale(0.5, s0)
+    r1 = _dd_add(f1, _dd_neg(_dd_add(_dd_add(f0, d0), a2)))
+    r2 = _dd_add(d1, _dd_neg(_dd_add(d0, _dd_scale(2.0, a2))))
+    r3 = _dd_add(s1, _dd_neg(_dd_scale(2.0, a2)))
+    return (f0, d0, a2, _dd_lin(10.0, r1, -4.0, r2, 0.5, r3), _dd_lin(-15.0, r1, 7.0, r2, -1.0, r3), _dd_lin(6.0, r1, -3.0, r2, 0.5, r3))
+end
+
+@inline _dd_node(nodes::Vector{Float64}, o::Int, b::Int) = (_DD(nodes[o + 3b], 0.0), _DD(nodes[o + 3b + 1], 0.0), _DD(nodes[o + 3b + 2], 0.0))
+
+# Node `(i, j)` offsets of the `n1 × n2` cell grid in `nodes`.
+@inline _node_offset(n1::Int, i::Int, j::Int) = 9 * (i + (n1 + 1) * j) + 1
+
+# The monomial coefficients `c[k + 6l + 1]` of sᵏ tˡ, k, l = 0…5, of cell `(i, j)` of the Hermite grid `nodes`,
+# written at `cells[o + 1 : o + 36]`.
+function _cell_monomials!(cells::Vector{Float64}, o::Int, nodes::Vector{Float64}, n1::Int, i::Int, j::Int)
+    o00 = _node_offset(n1, i, j)
+    o10 = o00 + 9
+    o01 = o00 + 9 * (n1 + 1)
+    o11 = o01 + 9
+    # Along s for the three t-orders at t = 0 and at t = 1.
+    m0 = ntuple(b -> _hermite_monomials(_dd_node(nodes, o00, b - 1)..., _dd_node(nodes, o10, b - 1)...), Val(3))
+    m1 = ntuple(b -> _hermite_monomials(_dd_node(nodes, o01, b - 1)..., _dd_node(nodes, o11, b - 1)...), Val(3))
+    for k in 1:6
+        col = _hermite_monomials(m0[1][k], m0[2][k], m0[3][k], m1[1][k], m1[2][k], m1[3][k])
+        for l in 1:6
+            cells[o + k + 6 * (l - 1)] = col[l].hi + col[l].lo
+        end
+    end
+    return cells
+end
+
+# The monomial cells, 36 numbers each, of the `n1 × n2` cells of the Hermite grid `nodes`, with cell
+# `(i, j)` at word `36 (i + n1 j)`.
+function _vdw_cells(nodes::Vector{Float64}, n1::Int, n2::Int)
+    cells = Vector{Float64}(undef, 36 * n1 * n2)
+    for j in 0:(n2 - 1), i in 0:(n1 - 1)
+        _cell_monomials!(cells, 36 * (i + n1 * j), nodes, n1, i, j)
+    end
+    return cells
+end
+
+# Row `k` of a cell at `t`: the polynomial in t of the coefficients of sᵏ, and its t-derivative.
+@inline function _cell_row(cells::Vector{Float64}, b::Int, t::T) where {T <: Real}
+    c5 = T(cells[b + 31])
+    v = c5 * t + T(cells[b + 25])
+    d = c5
+    d = d * t + v
+    v = v * t + T(cells[b + 19])
+    d = d * t + v
+    v = v * t + T(cells[b + 13])
+    d = d * t + v
+    v = v * t + T(cells[b + 7])
+    d = d * t + v
+    v = v * t + T(cells[b + 1])
+    return v, d
+end
+
+# Value and partials with respect to `s` and `t`, in grid units, of the biquintic Hermite interpolant of the
+# `n1 × n2` cells `cells` at the grid coordinates (`s`, `t`); coordinates outside the grid use the nearest
+# cell. Horner form on monomial coefficients: the Hermite basis form cancels terms of size 10-60 times the
+# result, which costs digits in the derivative.
+@inline function _quintic(cells::Vector{Float64}, n1::Int, n2::Int, s::T, t::T) where {T <: Real}
+    i = clamp(floor(Int, s), 0, n1 - 1)
+    j = clamp(floor(Int, t), 0, n2 - 1)
+    o = 36 * (i + n1 * j)
+    x = s - i
+    y = t - j
+    r0, d0 = _cell_row(cells, o, y)
+    r1, d1 = _cell_row(cells, o + 1, y)
+    r2, d2 = _cell_row(cells, o + 2, y)
+    r3, d3 = _cell_row(cells, o + 3, y)
+    r4, d4 = _cell_row(cells, o + 4, y)
+    r5, d5 = _cell_row(cells, o + 5, y)
+    v = r5 * x + r4
+    ds = r5
+    dt = d5 * x + d4
+    ds = ds * x + v
+    v = v * x + r3
+    dt = dt * x + d3
+    ds = ds * x + v
+    v = v * x + r2
+    dt = dt * x + d2
+    ds = ds * x + v
+    v = v * x + r1
+    dt = dt * x + d1
+    ds = ds * x + v
+    v = v * x + r0
+    dt = dt * x + d0
+    return v, ds, dt
+end
+
 
 include_dependency("data/vdw_kernel_table.bin")
 const VDW_KERNEL_TABLE = _read_vdw_kernel_table(joinpath(@__DIR__, "data", "vdw_kernel_table.bin"))
-
-# The quintic Hermite basis on [0, 1]: the functions that carry (f, f′, f″) at 0 and then at 1, and
-# their first derivatives.
-@inline function _quintic_basis(t::T) where {T}
-    t2 = t * t
-    t3 = t2 * t
-    t4 = t3 * t
-    t5 = t4 * t
-    h = (
-        1 - 10 * t3 + 15 * t4 - 6 * t5, t - 6 * t3 + 8 * t4 - 3 * t5, (t2 - 3 * t3 + 3 * t4 - t5) / 2,
-        10 * t3 - 15 * t4 + 6 * t5, -4 * t3 + 7 * t4 - 3 * t5, (t3 - 2 * t4 + t5) / 2,
-    )
-    d = (
-        -30 * t2 + 60 * t3 - 30 * t4, 1 - 18 * t2 + 32 * t3 - 15 * t4, (2 * t - 9 * t2 + 12 * t3 - 5 * t4) / 2,
-        30 * t2 - 60 * t3 + 30 * t4, -12 * t2 + 28 * t3 - 15 * t4, (3 * t2 - 8 * t3 + 5 * t4) / 2,
-    )
-    return h, d
-end
-
-# The `s`-interpolation of the three numbers of `t`-order `q` at the nodes `l` and `r` (word offsets).
-@inline function _quintic_row(data::Vector{Float64}, l::Int, r::Int, q::Int, H::NTuple{6, T}) where {T}
-    a = l + 3q
-    b = r + 3q
-    return T(data[a]) * H[1] + T(data[a + 1]) * H[2] + T(data[a + 2]) * H[3] + T(data[b]) * H[4] + T(data[b + 1]) * H[5] + T(data[b + 2]) * H[6]
-end
-
-@inline function _quintic_column(g::NTuple{3, T}, h::NTuple{3, T}, H::NTuple{6, T}) where {T}
-    return g[1] * H[1] + g[2] * H[2] + g[3] * H[3] + h[1] * H[4] + h[2] * H[5] + h[3] * H[6]
-end
-
-# Value and partials with respect to `s` and `t`, in grid units, of the biquintic Hermite interpolant of
-# the grid `data` of `n1 × n2` cells at the grid coordinates (`s`, `t`); coordinates outside the grid use
-# the nearest cell.
-@inline function _quintic(data::Vector{Float64}, n1::Int, n2::Int, s::T, t::T) where {T <: Real}
-    i = clamp(floor(Int, s), 0, n1 - 1)
-    j = clamp(floor(Int, t), 0, n2 - 1)
-    HU, dHU = _quintic_basis(s - i)
-    HV, dHV = _quintic_basis(t - j)
-    o0 = 9 * (i + (n1 + 1) * j) + 1
-    o1 = o0 + 9 * (n1 + 1)
-    g0 = (_quintic_row(data, o0, o0 + 9, 0, HU), _quintic_row(data, o0, o0 + 9, 1, HU), _quintic_row(data, o0, o0 + 9, 2, HU))
-    g1 = (_quintic_row(data, o1, o1 + 9, 0, HU), _quintic_row(data, o1, o1 + 9, 1, HU), _quintic_row(data, o1, o1 + 9, 2, HU))
-    e0 = (_quintic_row(data, o0, o0 + 9, 0, dHU), _quintic_row(data, o0, o0 + 9, 1, dHU), _quintic_row(data, o0, o0 + 9, 2, dHU))
-    e1 = (_quintic_row(data, o1, o1 + 9, 0, dHU), _quintic_row(data, o1, o1 + 9, 1, dHU), _quintic_row(data, o1, o1 + 9, 2, dHU))
-    return _quintic_column(g0, g1, HV), _quintic_column(e0, e1, HV), _quintic_column(g0, g1, dHV)
-end
 
 @noinline _throw_vdw_origin() = throw(DomainError(0, "vdW-DF kernel: both arguments are zero, where it diverges"))
 
@@ -121,7 +208,7 @@ function vdw_kernel(tab::VdWKernelTable, d1::T, d2::T) where {T <: Real}
     r = (d1 - d2) / S
     if S < tab.smax
         w = r * r
-        G, Gs, Gw = _quintic(tab.small, tab.ns, tab.nw, S * T(tab.ns / tab.smax), w * T(tab.nw))
+        G, Gs, Gw = _quintic(tab.small_cells, tab.ns, tab.nw, S * T(tab.ns / tab.smax), w * T(tab.nw))
         dG_dS = Gs * T(tab.ns / tab.smax)
         dG_dw = Gw * T(tab.nw)
         two_over_pi = 2 / T(π)
@@ -155,12 +242,12 @@ end
     ymax = log1p(T(tab.dasym))
     if x > T(tab.x1)
         umax = exp(-2 * T(tab.x1))
-        ψ, ψu, ψt = _quintic(tab.cont, tab.nu, tab.nyc, 1 / (hi * hi) * (tab.nu / umax), y * (tab.nyc / ymax))
+        ψ, ψu, ψt = _quintic(tab.cont_cells, tab.nu, tab.nyc, 1 / (hi * hi) * (tab.nu / umax), y * (tab.nyc / ymax))
         ψhi = -2 * ψu * (tab.nu / umax) / (hi * hi * hi)
         ψy = ψt * (tab.nyc / ymax)
     else
         hx = (T(tab.x1) - T(tab.x0)) / tab.nx
-        ψ, ψs, ψt = _quintic(tab.large, tab.nx, tab.ny, (x - T(tab.x0)) / hx, y * (tab.ny / ymax))
+        ψ, ψs, ψt = _quintic(tab.large_cells, tab.nx, tab.ny, (x - T(tab.x0)) / hx, y * (tab.ny / ymax))
         ψhi = ψs / hx / hi
         ψy = ψt * (tab.ny / ymax)
     end
