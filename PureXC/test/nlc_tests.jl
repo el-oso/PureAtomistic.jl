@@ -397,6 +397,7 @@ end
         toy = ToyNLC()
         E, o = NLCReference.run(toy, Val(1), grid)
         Eh, oh = NLCReference.run(ToyHalfNLC(toy), Val(1), grid)
+        # Bounds on the rounding of the two summation orders; measured worst 0 (energy) and 2.3e-16 (outputs).
         @test Eh ≈ E rtol = 1.0e-13
         for f in (:e, :vrho, :vsigma)
             @test getfield(oh, f) ≈ getfield(o, f) rtol = 1.0e-12
