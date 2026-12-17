@@ -224,7 +224,7 @@ end
     V = Vector{Float64}
     append!(
         sigs, Tuple[
-            (PureXC._two_sum, (Float64, Float64)), (PureXC._dd_add, (DD, DD)), (PureXC._dd_neg, (DD,)), (PureXC._dd_scale, (Float64, DD)),
+            (PureXC._dd_two_sum, (Float64, Float64)), (PureXC._dd_add, (DD, DD)), (PureXC._dd_neg, (DD,)), (PureXC._dd_scale, (Float64, DD)),
             (PureXC._dd_lin, (Float64, DD, Float64, DD, Float64, DD)), (PureXC._hermite_monomials, (DD, DD, DD, DD, DD, DD)),
             (PureXC._dd_node, (V, Int, Int)), (PureXC._node_offset, (Int, Int, Int)),
             (PureXC._cell_monomials!, (V, Int, V, Int, Int, Int)), (PureXC._vdw_cells, (V, Int, Int)),

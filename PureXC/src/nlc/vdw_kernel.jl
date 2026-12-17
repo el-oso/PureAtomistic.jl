@@ -71,17 +71,17 @@ struct _DD
     lo::Float64
 end
 
-@inline function _two_sum(a::Float64, b::Float64)
+@inline function _dd_two_sum(a::Float64, b::Float64)
     s = a + b
     bb = s - a
     return _DD(s, (a - (s - bb)) + (b - bb))
 end
 
 @inline function _dd_add(x::_DD, y::_DD)
-    s = _two_sum(x.hi, y.hi)
-    t = _two_sum(x.lo, y.lo)
-    u = _two_sum(s.hi, s.lo + t.hi)
-    v = _two_sum(u.hi, u.lo + t.lo)
+    s = _dd_two_sum(x.hi, y.hi)
+    t = _dd_two_sum(x.lo, y.lo)
+    u = _dd_two_sum(s.hi, s.lo + t.hi)
+    v = _dd_two_sum(u.hi, u.lo + t.lo)
     return _DD(v.hi, v.lo)
 end
 
@@ -90,7 +90,7 @@ end
 # `c * x` for a small exactly representable constant `c`.
 @inline function _dd_scale(c::Float64, x::_DD)
     p = c * x.hi
-    s = _two_sum(p, fma(c, x.hi, -p) + c * x.lo)
+    s = _dd_two_sum(p, fma(c, x.hi, -p) + c * x.lo)
     return _DD(s.hi, s.lo)
 end
 
