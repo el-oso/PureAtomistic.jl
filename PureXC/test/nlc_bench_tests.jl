@@ -154,3 +154,23 @@ end
     @test lim.arithmetic_ns == 6.0 && lim.math_ns == 2.0 && lim.ns == 8.0
     @test NLCLimit.math_calls("%1 = call double @j_log_123(double %0)\n%2 = call double @j_log1p_9(double %1)\n%3 = call double @j_exp_4(double %2)\n")[:log1p] == 1
 end
+
+# The region fractions of a bench cell sample the kept points of the workspace only: its vectors are as
+# long as its capacity, and the entries past `nkept` are not points of the grid.
+@testitem "bench limit: region fractions sample only the kept points" setup = [NLCBench] begin
+    using .NLCBench: NLCLimit
+    tab = PureXC.VDW_KERNEL_TABLE
+    term = vdw_df1()
+    ws = nlc_workspace(term, 20)
+    N = 10
+    r = zeros(3, N)
+    r[1, :] .= 0.001 .* (1:N)
+    kept = nlc_prepare!(ws, term, Val(0), r, ones(N), fill(0.1, N), fill(0.01, N))
+    @test kept == N
+    # Entries past nkept placed where every pair with a kept point is in the asymptote region.
+    ws.x[(N + 1):end] .= 1.0e6
+    ws.p[1][(N + 1):end] .= 50.0
+    f = NLCLimit.kept_region_fractions(tab, ws, 2000, 3)
+    @test f[:small] == 1.0
+    @test f == NLCLimit.region_fractions(tab, ws.x[1:N], ws.y[1:N], ws.z[1:N], ws.p[1][1:N], 2000, 3)
+end

@@ -128,7 +128,32 @@ end
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
-# Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
+# The grid layer with the vdW-DF term, at Float32 and Float64, as the VV10 entry points are proved.
+@testitem "vdW-DF grid layer: StrictMode signatures" tags = [:checks] begin
+    using StrictModeTest
+    for T in (Float32, Float64)
+        term = PureXC.VdWDFCorrelation{T}
+        ws = PureXC.NLCWorkspace{T, 1}
+        V, M = Vector{T}, Matrix{T}
+        out0 = @NamedTuple{e::V}
+        out1 = @NamedTuple{e::V, vrho::V, vsigma::V}
+        outp = @NamedTuple{e::V, vrho::M, vsigma::M}
+        bang = Tuple[]
+        plain = Tuple[]
+        for (k, out) in ((Val{0}, out0), (Val{1}, out1))
+            push!(plain, (PureXC._nlc_row, (term, k, ws, Int)), (PureXC._nlc_point_outputs, (term, k, ws, Int, T, T)))
+            push!(bang, (nlc_prepare!, (ws, term, k, M, V, V, V)), (nlc_prepare!, (ws, term, k, M, V, M, M)))
+            push!(bang, (nlc_accumulate!, (out, ws, term, k, UnitRange{Int})), (nlc_evaluate!, (out, ws, term, k, M, V, V, V)))
+        end
+        push!(bang, (nlc_accumulate!, (outp, ws, term, Val{1}, UnitRange{Int})), (nlc_evaluate!, (outp, ws, term, Val{1}, M, V, M, M)))
+        fs = test_signatures([plain; bang]; guarantees = (:typestable, :noboxing))
+        @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+        fs = test_signatures(bang; guarantees = (:noalloc,))
+        @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+    end
+end
+
+# Float32 against the exact value) of the same function: `vdw_df1(BigFloat)` (128 bits) on the
 # Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value, and the
 # largest error of an array against 16 eps(Float32) times the largest exact value of the array.
 @testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid, RoundingBoundSupport] begin

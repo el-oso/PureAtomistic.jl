@@ -74,6 +74,7 @@ end
         R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
         worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
+    # Bound on the ψ-relative interpolation error (spec section 6: 3.2e-12 over 1486 points); measured worst here 1.5e-12.
     @test worst[] < 3.0e-11
     # Above the large grid the table continues ψ in 1/d²; the reference is noise-limited there.
     worst[] = 0.0
@@ -85,6 +86,7 @@ end
         R = hi^2 * (hi^2 + lo^2) * (1 + lo^2)
         worst[] = max(worst[], abs(got - want) * R / max(abs(want) * R, 1.0))
     end
+    # Bound set by the noise of the Float64 reference quadrature above d = 200; measured worst here 5.4e-10.
     @test worst[] < 1.0e-9
     for _ in 1:6
         S = 10^(-6 + 6 * rand(rng))
@@ -94,6 +96,7 @@ end
         want = setprecision(BigFloat, 128) do
             Float64(V.kernel_phi(BigFloat(d1), BigFloat(d2), G.BIG_CONFIG))
         end
+        # Bound on the table against the 128-bit quadrature in the small region; measured worst here 1.8e-13.
         @test PureXC.vdw_kernel(tab, d1, d2).phi ≈ want rtol = 1.0e-11
     end
 end
@@ -111,6 +114,8 @@ end
     end
     @test K(tab, 0.0, 1.0).phi === K(tab, 1.0, 0.0).phi
     # The small region ends at S = 1, the asymptote starts at d′ = 24 and the large grid ends at d = 200.
+    # Bounds on the jump of φ and ∂φ/∂d across each join at ±1e-12 relative; measured worst φ / ∂φ: 3.6e-12 / 1.6e-9
+    # (S = 1), 6.6e-12 / 2.5e-11 (d′ = 24), 8.0e-12 / 1.8e-11 (d = 200).
     for w in (0.0, 0.2, 0.7, 0.99)
         r = sqrt(w)
         a = K(tab, (1 - 1.0e-12) * (1 + r) / 2, (1 - 1.0e-12) * (1 - r) / 2)
@@ -141,6 +146,8 @@ end
     tab = PureXC.VDW_KERNEL_TABLE
     rng = MersenneTwister(3)
     cfg = V.default_config(Float64)
+    # The derivative bound of spec section 6, 1e-9 relative plus 1e-9 |φ|/max(d, d′) absolute, in the three Float64
+    # loops; the measured worst is 0.28 (large), 0.44 (continuation) and 0.01 (small) of it.
     for _ in 1:300
         d1 = exp(log(0.5) + rand(rng) * log(400.0))
         d2 = expm1(rand(rng) * log1p(30.0))
@@ -180,6 +187,7 @@ end
             p = V.kernel_phi(variable(Val(1), Val(1), Val(1), BigFloat(d1)), BigFloat(d2), G.BIG_CONFIG)
             Float64(derivatives(p, (big(1.0),))[2])
         end
+        # Bound on the derivative against the 128-bit differentiated quadrature; measured worst here 2.2e-11.
         @test PureXC.vdw_kernel(tab, d1, d2).dphi_dd1 ≈ want rtol = 1.0e-10
     end
 end
@@ -225,11 +233,12 @@ end
     sigs = Tuple[]
     for T in (Float32, Float64)
         push!(sigs, (PureXC.vdw_kernel, (TB, T, T)))
-        push!(sigs, (PureXC._large_region, (TB, T, T)))
+        push!(sigs, (PureXC._large_region, (TB, T, T)), (PureXC._large_region_far, (T, T, T, T, T)))
         push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
         push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
         push!(sigs, (PureXC._cell_row, (Vector{Float64}, Int, T)))
     end
+    push!(sigs, (PureXC._read_vdw_kernel_table, (String,)), (PureXC._vdw_grid, (Vector{Float64}, Int, Int, Int)))
     DD = PureXC._DD
     V = Vector{Float64}
     append!(
@@ -307,8 +316,28 @@ end
         d1 = exp(log(0.5) + rand(rng) * log(400.0))
         d2 = 1.0e-9
         p = V.kernel_phi(variable(Val(1), Val(1), Val(1), d1), d2, cfg)
+        # φ within the ψ-relative bound of the table test above (measured worst 8.2e-12); ∂φ/∂d within the bound of
+        # spec section 6 (measured worst 0.09 of it).
         got = PureXC.vdw_kernel(tab, d1, d2)
         @test got.phi ≈ value(p) rtol = 3.0e-11
         @test got.dphi_dd1 ≈ derivatives(p, (1.0,))[2] rtol = 1.0e-9 atol = 1.0e-9 * abs(value(p)) / d1
+    end
+end
+
+# Far out in the large region R = d²(d² + d′²)(1 + d′²) overflows while φ = ψ/R and its partials underflow:
+# they stay finite, within floatmin of the BigFloat evaluation of the same interpolant, and of its sign.
+@testitem "vdW-DF kernel table stays finite where R overflows" begin
+    tab = PureXC.VDW_KERNEL_TABLE
+    for (T, his) in ((Float32, (1.0f10, 1.0f20, 1.0f38)), (Float64, (1.0e80, 1.0e300))), hi in his, lo in T.((0, 0.5, 1, 20))
+        for (d1, d2) in ((hi, lo), (lo, hi))
+            got = PureXC.vdw_kernel(tab, d1, d2)
+            ref = PureXC.vdw_kernel(tab, big(d1), big(d2))
+            for f in (:phi, :dphi_dd1)
+                g, r = getfield(got, f), getfield(ref, f)
+                @test isfinite(g)
+                @test abs(g - r) <= floatmin(T)
+                @test iszero(g) || sign(g) == sign(r)
+            end
+        end
     end
 end

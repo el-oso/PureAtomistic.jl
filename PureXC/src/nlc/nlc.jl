@@ -38,9 +38,8 @@
 #   pair once on a whole-grid order-1 call; the pair hook then returns `(; phi, dphi_i, dphi_j)`, the
 #   partials with respect to the parameters of the first and of the second point.
 #
-# The pair hook is selected by the request: `Val(0)` and `Val(1)` today, and `Val(:force)` is reserved
-# for the nuclear-gradient term, which has to join the same pass as a further per-row accumulator; it
-# throws for every kernel until it is written. Outputs are named tuples so that a field can be added.
+# The pair hook is selected by the request, `Val(0)` or `Val(1)`; any other request throws. Outputs are
+# named tuples so that a field can be added.
 
 """
     NonlocalCorrelation{T}
@@ -69,12 +68,8 @@ function _nlc_pair end
 @inline _nlc_scale(::NonlocalCorrelation{T}) where {T} = one(T)
 @inline _nlc_density_threshold(t::NonlocalCorrelation) = t.density
 
-@noinline _throw_not_implemented() =
-    throw(ArgumentError("xc: the nuclear-gradient term of a nonlocal correlation is not implemented"))
 @noinline _throw_nlc_order(k) =
     throw(ArgumentError(lazy"xc: a nonlocal correlation is available at orders 0 and 1, got Val($k)"))
-
-_nlc_pair(::NonlocalCorrelation, ::Val{:force}, R2, pi, pj) = _throw_not_implemented()
 
 # Whether the row sums leave out the diagonal term (a kernel singular at R = 0); a constant of the term
 # type, so other terms keep the plain loop.
@@ -86,7 +81,6 @@ _nlc_in_number_type(t::NonlocalCorrelation, ::Type{S}) where {S} = _with_number_
 
 _nlc_order(::Val{0}) = 0
 _nlc_order(::Val{1}) = 1
-_nlc_order(::Val{:force}) = _throw_not_implemented()
 _nlc_order(::Val{K}) where {K} = _throw_nlc_order(K)
 
 """
@@ -161,7 +155,8 @@ end
     _check_nonnegative(σ[s, j], :σαα)
     _check_finite(σ[s + 1, j], :σαβ)
     _check_nonnegative(σ[s + 2, j], :σββ)
-    S = float(promote_type(eltype(σ), Float64))
+    # The bound and its type are those of the semilocal input check (`_check_inputs` in validate.jl).
+    S = float(eltype(σ))
     aa, ab, bb = convert(S, σ[s, j]), convert(S, σ[s + 1, j]), convert(S, σ[s + 2, j])
     abs(ab) > sqrt(aa) * sqrt(bb) * (1 + 8 * eps(S)) &&
         _throw_input(lazy"xc: σαβ = $(σ[s + 1, j]) exceeds √(σαα·σββ) for σαα = $(σ[s, j]), σββ = $(σ[s + 2, j])")
@@ -461,7 +456,8 @@ end
 
 # The unscaled row sums A and B of every kept point with each unordered pair visited once: the pair
 # (i, j) adds to row i and, by the symmetry of the kernel, to row j. The sums are left in `ws.acc`
-# (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row.
+# (A, then B(1), ..., B(P), each `nkept` long) and the diagonal is added once per row, unless the term
+# omits it.
 function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
     n = ws.nkept
     xs, ys, zs, qs, ps = _nlc_views(ws)
@@ -488,7 +484,8 @@ function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
             B = _nlc_axpy(B, qj, v.dphi_i)
             _nlc_scatter!(sa, j, qi, v.phi, v.dphi_j)
         end
-        _nlc_add_row!(accs, i, qi, A, B, _nlc_pair(term, Val(1), zero(T), pi, pi))
+        d = _nlc_omit_diagonal(term) ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), zero(T), pi, pi)
+        _nlc_add_row!(accs, i, qi, A, B, d)
     end
     return nothing
 end

@@ -30,7 +30,9 @@ function seconds_per_op(op, ::Val{N}, budget) where {N}
     return s / (iters * NLCMicro.NCHAINS)
 end
 
-# This machine's rates in lane-operations per nanosecond, from the vector width of the compiled loop.
+# This machine's rates in lane-operations per nanosecond, from the vector width of the compiled loop; add
+# shares the floating-point units with fma and mul on Apple silicon and has its own on x86-64, as in
+# `nlc_cell.jl`.
 function measured_rates(lanes, budget)
     n = Val(lanes)
     tfma = seconds_per_op(NLCMicro.FMA(), n, budget)
@@ -39,7 +41,7 @@ function measured_rates(lanes, budget)
     tdiv = seconds_per_op(NLCMicro.Div(), n, budget)
     @printf("unit throughput, %d lanes: fma %.4f ns, mul %.4f ns, add %.4f ns, div %.4f ns per vector operation\n", lanes, 1.0e9 * tfma, 1.0e9 * tmul, 1.0e9 * tadd, 1.0e9 * tdiv)
     rate(t) = lanes / (1.0e9 * t)
-    return NLCLimit.Rates("measured", rate(tfma), rate(tmul), rate(tadd), rate(tdiv), true)
+    return NLCLimit.Rates("measured", rate(tfma), rate(tmul), rate(tadd), rate(tdiv), Sys.isapple())
 end
 
 function main(args)
