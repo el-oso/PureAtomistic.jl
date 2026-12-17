@@ -247,3 +247,37 @@ end
         nlc_evaluate!(O0R32, WS32, TM32, Val{0}, M32, V32, M32, M32), nlc_evaluate!(O1P32, WS32, TM32, Val{1}, M32, V32, M32, M32),
     )
 end
+
+# The grid-layer calls of a vdW-DF1 term in Float64 and Float32: workspace, prepare, accumulate and
+# evaluate at orders 0 and 1, restricted and polarized.
+@testitem "TrimCheck: vdW-DF1 nlc_workspace, nlc_prepare!, nlc_accumulate! and nlc_evaluate!" tags = [:checks] begin
+    using TrimCheck
+    @validate(
+        init = begin
+            using PureXC
+            for T in (Float64, Float32)
+                s = T === Float64 ? "64" : "32"
+                term = vdw_df1(T)
+                @eval const $(Symbol("TM", s)) = $(typeof(term))
+                @eval const $(Symbol("WS", s)) = $(typeof(nlc_workspace(term, 4)))
+                @eval const $(Symbol("V", s)) = Vector{$T}
+                @eval const $(Symbol("M", s)) = Matrix{$T}
+                @eval const $(Symbol("O0R", s)) = NamedTuple{(:e,), Tuple{Vector{$T}}}
+                @eval const $(Symbol("O1R", s)) = NamedTuple{(:e, :vrho, :vsigma), Tuple{Vector{$T}, Vector{$T}, Vector{$T}}}
+                @eval const $(Symbol("O1P", s)) = NamedTuple{(:e, :vrho, :vsigma), Tuple{Vector{$T}, Matrix{$T}, Matrix{$T}}}
+            end
+        end,
+        nlc_workspace(TM64, Int), nlc_workspace(TM32, Int),
+        nlc_prepare!(WS64, TM64, Val{0}, M64, V64, V64, V64), nlc_prepare!(WS64, TM64, Val{1}, M64, V64, V64, V64),
+        nlc_prepare!(WS64, TM64, Val{0}, M64, V64, M64, M64), nlc_prepare!(WS64, TM64, Val{1}, M64, V64, M64, M64),
+        nlc_accumulate!(O0R64, WS64, TM64, Val{0}, UnitRange{Int}), nlc_accumulate!(O1R64, WS64, TM64, Val{1}, UnitRange{Int}),
+        nlc_evaluate!(O0R64, WS64, TM64, Val{0}, M64, V64, V64, V64), nlc_evaluate!(O1R64, WS64, TM64, Val{1}, M64, V64, V64, V64),
+        nlc_evaluate!(O0R64, WS64, TM64, Val{0}, M64, V64, M64, M64), nlc_evaluate!(O1P64, WS64, TM64, Val{1}, M64, V64, M64, M64),
+        nlc_prepare!(WS32, TM32, Val{0}, M32, V32, V32, V32), nlc_prepare!(WS32, TM32, Val{1}, M32, V32, V32, V32),
+        nlc_prepare!(WS32, TM32, Val{0}, M32, V32, M32, M32), nlc_prepare!(WS32, TM32, Val{1}, M32, V32, M32, M32),
+        nlc_accumulate!(O0R32, WS32, TM32, Val{0}, UnitRange{Int}), nlc_accumulate!(O1R32, WS32, TM32, Val{1}, UnitRange{Int}),
+        nlc_evaluate!(O0R32, WS32, TM32, Val{0}, M32, V32, V32, V32), nlc_evaluate!(O1R32, WS32, TM32, Val{1}, M32, V32, V32, V32),
+        nlc_evaluate!(O0R32, WS32, TM32, Val{0}, M32, V32, M32, M32), nlc_evaluate!(O1P32, WS32, TM32, Val{1}, M32, V32, M32, M32),
+    )
+end
+
