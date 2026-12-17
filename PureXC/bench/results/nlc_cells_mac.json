@@ -25,9 +25,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.4823277771875,
-      "limit_math_ns_per_pair": 5.6679721711077,
-      "limit_ns_per_pair": 10.1502999482952,
+      "limit_arithmetic_ns_per_pair": 4.3192929596562495,
+      "limit_math_ns_per_pair": 5.5864919763451875,
+      "limit_ns_per_pair": 9.905784936001437,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01708984375,
@@ -115,12 +115,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.3591159646122067
+      "share": 0.3504650631660097
      },
      "median_seconds": 11.681471625,
      "npoints": 24200,
@@ -149,9 +149,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.4780797265625,
-      "limit_math_ns_per_pair": 5.667234610662775,
-      "limit_ns_per_pair": 10.145314337225276,
+      "limit_arithmetic_ns_per_pair": 4.3129562890625,
+      "limit_math_ns_per_pair": 5.586270434020325,
+      "limit_ns_per_pair": 9.899226723082826,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.01416015625,
@@ -239,12 +239,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.3562242665947868
+      "share": 0.3475835900270531
      },
      "median_seconds": 0.7699546880000001,
      "npoints": 6200,
@@ -276,9 +276,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.487400597677084,
-      "limit_math_ns_per_pair": 6.929494609324269,
-      "limit_ns_per_pair": 11.416895207001353,
+      "limit_arithmetic_ns_per_pair": 4.32423267941146,
+      "limit_math_ns_per_pair": 6.833687201863079,
+      "limit_ns_per_pair": 11.15791988127454,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -366,12 +366,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.37350376938476737
+      "share": 0.3650313906353071
      },
      "median_seconds": 12.632997792000001,
      "npoints": 24200,
@@ -400,9 +400,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.463237781999999,
-      "limit_math_ns_per_pair": 6.931311779024199,
-      "limit_ns_per_pair": 11.3945495610242,
+      "limit_arithmetic_ns_per_pair": 4.31743283096875,
+      "limit_math_ns_per_pair": 6.835833481033127,
+      "limit_ns_per_pair": 11.153266312001877,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -490,12 +490,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0986975,
-       "cont": 0.058465,
-       "large": 0.7938475,
-       "small": 0.04899
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.36955467644941825
+      "share": 0.3617292374052886
      },
      "median_seconds": 0.8335691255000001,
      "npoints": 6200,
@@ -527,9 +527,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.435634194875002,
-      "limit_math_ns_per_pair": 5.66776151297433,
-      "limit_ns_per_pair": 14.103395707849332,
+      "limit_arithmetic_ns_per_pair": 8.135876638000001,
+      "limit_math_ns_per_pair": 5.586301112261761,
+      "limit_ns_per_pair": 13.722177750261762,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -617,12 +617,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.4893678373258187
+      "share": 0.47614011463272526
      },
      "median_seconds": 11.910820041000001,
      "npoints": 24200,
@@ -651,9 +651,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.426464172427083,
-      "limit_math_ns_per_pair": 5.669825995986435,
-      "limit_ns_per_pair": 14.096290168413518,
+      "limit_arithmetic_ns_per_pair": 8.12301474380729,
+      "limit_math_ns_per_pair": 5.588744912431319,
+      "limit_ns_per_pair": 13.711759656238609,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -741,12 +741,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.48628421807175154
+      "share": 0.4730189463439668
      },
      "median_seconds": 0.783678292,
      "npoints": 6200,
@@ -778,9 +778,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.440842528208334,
-      "limit_math_ns_per_pair": 6.929494609324269,
-      "limit_ns_per_pair": 15.370337137532603,
+      "limit_arithmetic_ns_per_pair": 8.141084971333335,
+      "limit_math_ns_per_pair": 6.833687201863079,
+      "limit_ns_per_pair": 14.974772173196413,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -868,12 +868,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.5016647594209785
+      "share": 0.48875411205563796
      },
      "median_seconds": 12.662608917,
      "npoints": 24200,
@@ -902,9 +902,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.436893746,
-      "limit_math_ns_per_pair": 6.956023831105419,
-      "limit_ns_per_pair": 15.39291757710542,
+      "limit_arithmetic_ns_per_pair": 8.1303913325625,
+      "limit_math_ns_per_pair": 6.836000517165941,
+      "limit_ns_per_pair": 14.96639184972844,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -992,12 +992,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.050805,
-       "large": 0.80667,
-       "small": 0.048625
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.4985046187620508
+      "share": 0.48469144500514616
      },
      "median_seconds": 0.8347855415000001,
      "npoints": 6200,
@@ -2694,9 +2694,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.493232528375,
-      "limit_math_ns_per_pair": 5.66844498460036,
-      "limit_ns_per_pair": 10.16167751297536,
+      "limit_arithmetic_ns_per_pair": 4.330046300625,
+      "limit_math_ns_per_pair": 5.586431568107185,
+      "limit_ns_per_pair": 9.916477868732185,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.0170200892857144,
@@ -2784,12 +2784,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.05152,
-       "large": 0.8008,
-       "small": 0.0540225
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.35935047533953746
+      "share": 0.35067940615835547
      },
      "median_seconds": 11.686933666000002,
      "npoints": 24200,
@@ -2818,9 +2818,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.485489654125001,
-      "limit_math_ns_per_pair": 5.669825995986435,
-      "limit_ns_per_pair": 10.155315650111437,
+      "limit_arithmetic_ns_per_pair": 4.320102019125001,
+      "limit_math_ns_per_pair": 5.588744912431319,
+      "limit_ns_per_pair": 9.908846931556319,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -2908,12 +2908,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.35685595407695697
+      "share": 0.34819508791184206
      },
      "median_seconds": 0.7693494375000001,
      "npoints": 6200,
@@ -2945,9 +2945,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.490966982489584,
-      "limit_math_ns_per_pair": 6.929328167429738,
-      "limit_ns_per_pair": 11.420295149919323,
+      "limit_arithmetic_ns_per_pair": 4.3276744679010415,
+      "limit_math_ns_per_pair": 6.833520224324016,
+      "limit_ns_per_pair": 11.161194692225058,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -3035,12 +3035,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.373936161737989
+      "share": 0.3654524028348372
      },
      "median_seconds": 12.622147667,
      "npoints": 24200,
@@ -3069,9 +3069,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.465706680822917,
-      "limit_math_ns_per_pair": 6.433109286005986,
-      "limit_ns_per_pair": 10.898815966828902,
+      "limit_arithmetic_ns_per_pair": 4.324240577890625,
+      "limit_math_ns_per_pair": 6.835833481033127,
+      "limit_ns_per_pair": 11.160074058923751,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -3159,12 +3159,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.09725,
-       "cont": 0.0649975,
-       "large": 0.6920725,
-       "small": 0.14568
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.354604362273086
+      "share": 0.3631046672069377
      },
      "median_seconds": 0.830918458,
      "npoints": 6200,
@@ -3196,9 +3196,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.437373778208332,
-      "limit_math_ns_per_pair": 5.667908949672154,
-      "limit_ns_per_pair": 14.105282727880486,
+      "limit_arithmetic_ns_per_pair": 8.137616221333333,
+      "limit_math_ns_per_pair": 5.586431568107185,
+      "limit_ns_per_pair": 13.724047789440519,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.0170200892857144,
@@ -3286,12 +3286,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.4881193094226785
+      "share": 0.4749265121942123
      },
      "median_seconds": 11.942883667,
      "npoints": 24200,
@@ -3320,9 +3320,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.43350697965625,
-      "limit_math_ns_per_pair": 5.669975320240062,
-      "limit_ns_per_pair": 14.103482299896314,
+      "limit_arithmetic_ns_per_pair": 8.12980253459375,
+      "limit_math_ns_per_pair": 5.588879179137513,
+      "limit_ns_per_pair": 13.718681713731264,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.0170200892857144,
@@ -3410,12 +3410,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.48551431926546973
+      "share": 0.4722675061258346
      },
      "median_seconds": 0.785321479,
      "npoints": 6200,
@@ -3447,9 +3447,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.439102944875,
-      "limit_math_ns_per_pair": 6.929324571412717,
-      "limit_ns_per_pair": 15.368427516287717,
+      "limit_arithmetic_ns_per_pair": 8.139345388,
+      "limit_math_ns_per_pair": 6.833517042474128,
+      "limit_ns_per_pair": 14.972862430474128,
       "math_call_ns": {
        "exp": 1.9734235491071428,
        "log": 2.4525035511363638,
@@ -3537,12 +3537,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.5013545913546085
+      "share": 0.48845031915486375
      },
      "median_seconds": 12.668868583,
      "npoints": 24200,
@@ -3571,9 +3571,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.4396252398125,
-      "limit_math_ns_per_pair": 6.95329180878399,
-      "limit_ns_per_pair": 15.392917048596491,
+      "limit_arithmetic_ns_per_pair": 8.1334225825625,
+      "limit_math_ns_per_pair": 6.835833481033127,
+      "limit_ns_per_pair": 14.969256063595628,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -3661,12 +3661,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0510525,
-       "large": 0.8058575,
-       "small": 0.04919
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.497604275191635
+      "share": 0.483908656830101
      },
      "median_seconds": 0.8362959375000001,
      "npoints": 6200,
@@ -5365,9 +5365,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.486201278375,
-      "limit_math_ns_per_pair": 5.6658529057429385,
-      "limit_ns_per_pair": 10.152054184117938,
+      "limit_arithmetic_ns_per_pair": 4.323015050625,
+      "limit_math_ns_per_pair": 5.583954830349094,
+      "limit_ns_per_pair": 9.906969880974094,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01416015625,
@@ -5455,12 +5455,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.05152,
-       "large": 0.8008,
-       "small": 0.0540225
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.35800795600877955
+      "share": 0.3493651602920635
      },
      "median_seconds": 11.719650041000001,
      "npoints": 24200,
@@ -5489,9 +5489,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.484970904125,
-      "limit_math_ns_per_pair": 5.669825995986435,
-      "limit_ns_per_pair": 10.154796900111435,
+      "limit_arithmetic_ns_per_pair": 4.319583269124999,
+      "limit_math_ns_per_pair": 5.588744912431319,
+      "limit_ns_per_pair": 9.908328181556318,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -5579,12 +5579,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.35627382332640045
+      "share": 0.3476266437172222
      },
      "median_seconds": 0.7705671460000001,
      "npoints": 6200,
@@ -5616,9 +5616,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.4877487152499995,
-      "limit_math_ns_per_pair": 6.929328167429738,
-      "limit_ns_per_pair": 11.417076882679737,
+      "limit_arithmetic_ns_per_pair": 4.324577550625,
+      "limit_math_ns_per_pair": 6.833520224324016,
+      "limit_ns_per_pair": 11.158097774949017,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -5706,12 +5706,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.3739962083119945
+      "share": 0.36551267042233987
      },
      "median_seconds": 12.61656475,
      "npoints": 24200,
@@ -5740,9 +5740,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.468567131708333,
-      "limit_math_ns_per_pair": 6.926004657638749,
-      "limit_ns_per_pair": 11.394571789347083,
+      "limit_arithmetic_ns_per_pair": 4.324503077890625,
+      "limit_math_ns_per_pair": 6.835833481033127,
+      "limit_ns_per_pair": 11.160336558923753,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -5830,12 +5830,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0991725,
-       "cont": 0.057475,
-       "large": 0.7944325,
-       "small": 0.04892
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.367533643414009
+      "share": 0.35997835048638077
      },
      "median_seconds": 0.8381544790000001,
      "npoints": 6200,
@@ -5867,9 +5867,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.439530028208335,
-      "limit_math_ns_per_pair": 5.66776151297433,
-      "limit_ns_per_pair": 14.107291541182665,
+      "limit_arithmetic_ns_per_pair": 8.139772471333334,
+      "limit_math_ns_per_pair": 5.586301112261761,
+      "limit_ns_per_pair": 13.726073583595095,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -5957,12 +5957,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.4886249066797042
+      "share": 0.47542091295723254
      },
      "median_seconds": 11.932225042,
      "npoints": 24200,
@@ -5991,9 +5991,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.433938908697918,
-      "limit_math_ns_per_pair": 5.669825995986435,
-      "limit_ns_per_pair": 14.103764904684354,
+      "limit_arithmetic_ns_per_pair": 8.130233841828126,
+      "limit_math_ns_per_pair": 5.588744912431319,
+      "limit_ns_per_pair": 13.718978754259446,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -6081,12 +6081,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.4848754581927254
+      "share": 0.4716468371646249
      },
      "median_seconds": 0.786371958,
      "npoints": 6200,
@@ -6118,9 +6118,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.447352944875,
-      "limit_math_ns_per_pair": 6.929642046022094,
-      "limit_ns_per_pair": 15.376994990897094,
+      "limit_arithmetic_ns_per_pair": 8.147595388000001,
+      "limit_math_ns_per_pair": 6.8338176577085035,
+      "limit_ns_per_pair": 14.981413045708504,
       "math_call_ns": {
        "exp": 1.976353236607143,
        "log": 2.4525035511363638,
@@ -6208,12 +6208,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.5012694247948591
+      "share": 0.4883739836347819
      },
      "median_seconds": 12.678084791000002,
      "npoints": 24200,
@@ -6242,9 +6242,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.43669561425,
-      "limit_math_ns_per_pair": 6.9316884033012895,
-      "limit_ns_per_pair": 15.36838401755129,
+      "limit_arithmetic_ns_per_pair": 8.1329850825625,
+      "limit_math_ns_per_pair": 6.836000517165941,
+      "limit_ns_per_pair": 14.968985599728441,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -6332,12 +6332,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.49445891686749727
+      "share": 0.4816087623652581
      },
      "median_seconds": 0.8402744375000001,
      "npoints": 6200,
@@ -8036,9 +8036,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.4899527857395825,
-      "limit_math_ns_per_pair": 5.665316870814731,
-      "limit_ns_per_pair": 10.155269656554314,
+      "limit_arithmetic_ns_per_pair": 4.326648520380209,
+      "limit_math_ns_per_pair": 5.583954830349094,
+      "limit_ns_per_pair": 9.910603350729303,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01416015625,
@@ -8126,12 +8126,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.3592584925864488
+      "share": 0.35060304066935893
      },
      "median_seconds": 11.682554375,
      "npoints": 24200,
@@ -8160,9 +8160,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.492264654124999,
-      "limit_math_ns_per_pair": 5.669975320240062,
-      "limit_ns_per_pair": 10.162239974365061,
+      "limit_arithmetic_ns_per_pair": 4.326877019125001,
+      "limit_math_ns_per_pair": 5.588879179137513,
+      "limit_ns_per_pair": 9.915756198262514,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.0170200892857144,
@@ -8250,12 +8250,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.35638590853682006
+      "share": 0.3477418158262087
      },
      "median_seconds": 0.770889417,
      "npoints": 6200,
@@ -8287,9 +8287,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.495777302979166,
-      "limit_math_ns_per_pair": 6.929494609324269,
-      "limit_ns_per_pair": 11.425271912303435,
+      "limit_arithmetic_ns_per_pair": 4.33235168765625,
+      "limit_math_ns_per_pair": 6.833687201863079,
+      "limit_ns_per_pair": 11.16603888951933,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -8377,12 +8377,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.37375671008108735
+      "share": 0.36527637959233766
      },
      "median_seconds": 12.633711083000001,
      "npoints": 24200,
@@ -8411,9 +8411,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.490556644406251,
-      "limit_math_ns_per_pair": 6.9560289865532425,
-      "limit_ns_per_pair": 11.446585630959493,
+      "limit_arithmetic_ns_per_pair": 4.324496827890624,
+      "limit_math_ns_per_pair": 6.835967747739321,
+      "limit_ns_per_pair": 11.160464575629945,
       "math_call_ns": {
        "exp": 1.976353236607143,
        "log": 2.4525035511363638,
@@ -8501,12 +8501,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0508325,
-       "large": 0.8066375,
-       "small": 0.04863
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.3713332081395491
+      "share": 0.3620512918706111
      },
      "median_seconds": 0.833365146,
      "npoints": 6200,
@@ -8538,9 +8538,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.436498778208332,
-      "limit_math_ns_per_pair": 5.665316870814731,
-      "limit_ns_per_pair": 14.101815649023063,
+      "limit_arithmetic_ns_per_pair": 8.136741221333333,
+      "limit_math_ns_per_pair": 5.583954830349094,
+      "limit_ns_per_pair": 13.720696051682427,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01416015625,
@@ -8628,12 +8628,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.48645834733307325
+      "share": 0.47331118855062126
      },
      "median_seconds": 11.980715833000001,
      "npoints": 24200,
@@ -8662,9 +8662,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.440544215927085,
-      "limit_math_ns_per_pair": 5.669825995986435,
-      "limit_ns_per_pair": 14.11037021191352,
+      "limit_arithmetic_ns_per_pair": 8.136584132614583,
+      "limit_math_ns_per_pair": 5.588744912431319,
+      "limit_ns_per_pair": 13.725329045045903,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.0170200892857144,
@@ -8752,12 +8752,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.4850210120158096
+      "share": 0.4717858485426215
      },
      "median_seconds": 0.7865041455000001,
      "npoints": 6200,
@@ -8789,9 +8789,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.449082111541669,
-      "limit_math_ns_per_pair": 6.929494609324269,
-      "limit_ns_per_pair": 15.378576720865938,
+      "limit_arithmetic_ns_per_pair": 8.149324554666668,
+      "limit_math_ns_per_pair": 6.833687201863079,
+      "limit_ns_per_pair": 14.983011756529748,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -8879,12 +8879,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.49861990313085935
+      "share": 0.4857944923155881
      },
      "median_seconds": 12.7467635,
      "npoints": 24200,
@@ -8913,9 +8913,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.441548400979169,
-      "limit_math_ns_per_pair": 6.943659057737673,
-      "limit_ns_per_pair": 15.385207458716842,
+      "limit_arithmetic_ns_per_pair": 8.136464249229167,
+      "limit_math_ns_per_pair": 6.836000517165941,
+      "limit_ns_per_pair": 14.972464766395108,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -9003,12 +9003,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.051515,
-       "large": 0.8034125,
-       "small": 0.0511725
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.4925446339331908
+      "share": 0.47933101956733276
      },
      "median_seconds": 0.8444635835000001,
      "npoints": 6200,
@@ -10706,9 +10706,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.493171052979167,
-      "limit_math_ns_per_pair": 5.6679721711077,
-      "limit_ns_per_pair": 10.161143224086867,
+      "limit_arithmetic_ns_per_pair": 4.32974543765625,
+      "limit_math_ns_per_pair": 5.5864919763451875,
+      "limit_ns_per_pair": 9.916237414001436,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01708984375,
@@ -10796,12 +10796,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.3583839857908728
+      "share": 0.34974614667905907
      },
      "median_seconds": 11.717834834000001,
      "npoints": 24200,
@@ -10830,9 +10830,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.49429800603125,
-      "limit_math_ns_per_pair": 5.667234610662775,
-      "limit_ns_per_pair": 10.161532616694025,
+      "limit_arithmetic_ns_per_pair": 4.3286524639479165,
+      "limit_math_ns_per_pair": 5.586270434020325,
+      "limit_ns_per_pair": 9.914922897968243,
       "math_call_ns": {
        "exp": 2.0432477678571432,
        "log": 2.01416015625,
@@ -10920,12 +10920,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.3530699187084129
+      "share": 0.3445012827921957
      },
      "median_seconds": 0.778075354,
      "npoints": 6200,
@@ -10957,9 +10957,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.48879246525,
-      "limit_math_ns_per_pair": 6.929494609324269,
-      "limit_ns_per_pair": 11.41828707457427,
+      "limit_arithmetic_ns_per_pair": 4.325621300625,
+      "limit_math_ns_per_pair": 6.833687201863079,
+      "limit_ns_per_pair": 11.15930850248808,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -11047,12 +11047,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.3744263683087162
+      "share": 0.3659339906357171
      },
      "median_seconds": 12.603406000000001,
      "npoints": 24200,
@@ -11081,9 +11081,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 4.490443261062501,
-      "limit_math_ns_per_pair": 6.939268772651177,
-      "limit_ns_per_pair": 11.429712033713677,
+      "limit_arithmetic_ns_per_pair": 4.324759327890626,
+      "limit_math_ns_per_pair": 6.835833481033127,
+      "limit_ns_per_pair": 11.160592808923752,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4525035511363638,
@@ -11171,12 +11171,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.051805,
-       "large": 0.802235,
-       "small": 0.05206
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.3708292979935899
+      "share": 0.36209790625676747
      },
      "median_seconds": 0.8332674375,
      "npoints": 6200,
@@ -11208,9 +11208,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.448217528208334,
-      "limit_math_ns_per_pair": 5.665316870814731,
-      "limit_ns_per_pair": 14.113534399023065,
+      "limit_arithmetic_ns_per_pair": 8.148459971333333,
+      "limit_math_ns_per_pair": 5.583954830349094,
+      "limit_ns_per_pair": 13.732414801682427,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.01416015625,
@@ -11298,12 +11298,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.4883774212974495
+      "share": 0.4751893565014316
      },
      "median_seconds": 11.943554708,
      "npoints": 24200,
@@ -11332,9 +11332,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.448110810229165,
-      "limit_math_ns_per_pair": 5.669975320240062,
-      "limit_ns_per_pair": 14.118086130469226,
+      "limit_arithmetic_ns_per_pair": 8.143926669390623,
+      "limit_math_ns_per_pair": 5.588879179137513,
+      "limit_ns_per_pair": 13.732805848528137,
       "math_call_ns": {
        "exp": 2.046107700892857,
        "log": 2.0170200892857144,
@@ -11422,12 +11422,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.0522125,
-       "large": 0.800245,
-       "small": 0.0536425
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.48505713329220157
+      "share": 0.4718200027530252
      },
      "median_seconds": 0.7868756250000001,
      "npoints": 6200,
@@ -11459,9 +11459,9 @@
      "kept": 20330,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.445119723385417,
-      "limit_math_ns_per_pair": 6.929324571412717,
-      "limit_ns_per_pair": 15.374444294798135,
+      "limit_arithmetic_ns_per_pair": 8.145116088354166,
+      "limit_math_ns_per_pair": 6.833517042474128,
+      "limit_ns_per_pair": 14.978633130828294,
       "math_call_ns": {
        "exp": 1.9734235491071428,
        "log": 2.4525035511363638,
@@ -11549,12 +11549,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0936575,
-       "cont": 0.0515525,
-       "large": 0.80063,
-       "small": 0.05416
+       "asymptote": 0.1339875,
+       "cont": 0.045615,
+       "large": 0.80931,
+       "small": 0.0110875
       },
-      "share": 0.5005263418749721
+      "share": 0.48764041831400606
      },
      "median_seconds": 12.694800584000001,
      "npoints": 24200,
@@ -11583,9 +11583,9 @@
      "kept": 5200,
      "limit": {
       "fp_units_shared": true,
-      "limit_arithmetic_ns_per_pair": 8.4393705360625,
-      "limit_math_ns_per_pair": 6.954481750500964,
-      "limit_ns_per_pair": 15.393852286563463,
+      "limit_arithmetic_ns_per_pair": 8.1334225825625,
+      "limit_math_ns_per_pair": 6.839149853325385,
+      "limit_ns_per_pair": 14.972572435887887,
       "math_call_ns": {
        "exp": 1.9734933035714286,
        "log": 2.4561434659090913,
@@ -11673,12 +11673,12 @@
        }
       },
       "region_fractions": {
-       "asymptote": 0.0939,
-       "cont": 0.05107,
-       "large": 0.8054125,
-       "small": 0.0496175
+       "asymptote": 0.1347775,
+       "cont": 0.0469475,
+       "large": 0.8082775,
+       "small": 0.0099975
       },
-      "share": 0.4905856538539929
+      "share": 0.47715991433461435
      },
      "median_seconds": 0.8483120420000001,
      "npoints": 6200,

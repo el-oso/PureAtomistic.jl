@@ -104,8 +104,7 @@ the density threshold. The second is the share of the hardware limit: the time t
 would take if the slowest arithmetic unit ran at its measured throughput over the loop's counted
 operations, divided by the measured time. For VV10 the limit is that arithmetic bound. For vdW-DF1
 the limit is a model: the arithmetic of the four regions of the kernel, weighted by the fraction of
-pairs in each, plus the measured throughput of `log`, `log1p` and `exp`. The required share is set
-after both machines are timed.
+pairs in each, plus the measured throughput of `log`, `log1p` and `exp`.
 
 ### Apple silicon (Apple M6, macOS)
 
@@ -118,10 +117,10 @@ over the rounds, `PureXC/bench/nlc_g4.jl`). Times are milliseconds per call.
 | VV10 | 0 | `Float32` | 7.03 | 108 | 0.82, 0.82 |
 | VV10 | 1 | `Float64` | 15.8 | 237 | 0.78, 0.80 |
 | VV10 | 1 | `Float32` | 8.15 | 124 | 0.75, 0.76 |
-| vdW-DF1 | 0 | `Float64` | 833 | 12 622 | 0.37, 0.37 |
-| vdW-DF1 | 0 | `Float32` | 771 | 11 687 | 0.36, 0.36 |
-| vdW-DF1 | 1 | `Float64` | 840 | 12 678 | 0.49, 0.50 |
-| vdW-DF1 | 1 | `Float32` | 786 | 11 943 | 0.49, 0.49 |
+| vdW-DF1 | 0 | `Float64` | 833 | 12 622 | 0.36, 0.37 |
+| vdW-DF1 | 0 | `Float32` | 771 | 11 687 | 0.35, 0.35 |
+| vdW-DF1 | 1 | `Float64` | 840 | 12 678 | 0.48, 0.49 |
+| vdW-DF1 | 1 | `Float32` | 786 | 11 943 | 0.47, 0.48 |
 
 The small grid has 5 099 points above the VV10 threshold and 5 200 above the vdW-DF1 threshold;
 the large grid 19 984 and 20 330.
@@ -137,14 +136,27 @@ timed next to the cell in every round), VV10 at order 1 in `Float64` takes 18.6 
 
 ### x86 (AMD Ryzen AI 7 350, Linux)
 
-Linux: pending. The record `PureXC/bench/results/nlc_cells_linux.json` does not exist yet.
+Source: `PureXC/bench/results/nlc_cells_linux.json` (Julia 1.13.5, commit f5fea5b1, 5 rounds, median
+over the rounds, one thread pinned to one core, clock capped at 2.0 GHz). Times are milliseconds per
+call.
 
 | Term | Order | Type | Small grid | Large grid | Share of limit (small, large) |
 |---|---|---|---|---|---|
-| VV10 | 0 and 1 | `Float64`, `Float32` | Linux: pending | Linux: pending | Linux: pending |
-| vdW-DF1 | 0 and 1 | `Float64`, `Float32` | Linux: pending | Linux: pending | Linux: pending |
+| VV10 | 0 | `Float64` | 19.5 | 308 | 0.76, 0.73 |
+| VV10 | 0 | `Float32` | 9.64 | 143 | 0.68, 0.70 |
+| VV10 | 1 | `Float64` | 24.7 | 381 | 0.70, 0.69 |
+| VV10 | 1 | `Float32` | 13.5 | 192 | 0.64, 0.69 |
+| vdW-DF1 | 0 | `Float64` | 3 283 | 49 417 | 0.32, 0.32 |
+| vdW-DF1 | 0 | `Float32` | 3 178 | 47 791 | 0.33, 0.33 |
+| vdW-DF1 | 1 | `Float64` | 3 293 | 49 523 | 0.40, 0.41 |
+| vdW-DF1 | 1 | `Float32` | 3 206 | 48 162 | 0.40, 0.41 |
+
+On this machine `log`, `log1p` and `exp` each take about 10.6 ns, which is the largest part of the
+vdW-DF1 limit.
+
+ERKALE (same commit and parameters as above) takes 46.3 ms (small) and 738 ms (large):
 
 | Cell | Speed-up over ERKALE |
 |---|---|
-| VV10, order 1, `Float64`, small grid | Linux: pending |
-| VV10, order 1, `Float64`, large grid | Linux: pending |
+| VV10, order 1, `Float64`, small grid | 1.88 |
+| VV10, order 1, `Float64`, large grid | 1.94 |
