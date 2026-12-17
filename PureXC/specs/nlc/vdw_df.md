@@ -62,26 +62,47 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
 
 - phi diverges logarithmically as both arguments go to zero: phi(d, d) = -(2/pi) ln d + c + k d (k about 0.32)
   from d = 1e-3 to 1e-8 (128-bit; the slope reaches 2/pi), phi(d, 0) - phi(d, d) = 0.159 and phi(d, 0) is finite
-  for d > 0. phi(0, 0) is infinite; the grid self-term is the cell average of section 8.
-- Table (`src/nlc/vdw_kernel.jl`, `src/nlc/data/vdw_kernel_table.txt`, generator
-  `test/scans/vdw_kernel_generator.jl`): Chebyshev series in three regions. Small, S = d + d' < 1:
-  G(S, w) = phi + (2/pi) ln S, w = ((d - d')/S)^2, 10 x 16 coefficients, from 128-bit quadrature. Large, S >= 1
-  and the smaller argument below 24: psi = phi R, R = d^2 (d^2 + d'^2)(1 + d'^2), 12 x 8 patches of 14 x 14 in
-  x = ln d (0.5 to 200) and y = ln(1 + d'), Float64 quadrature. Asymptote [D04 (17)] where both arguments are
-  at least 24 (relative error 7e-13 at (25, 25), 1e-9 at (20, 20)). Above d = 200, psi is continued by a cubic
-  in 1/d^2 through the table at d = 200/1.5^k, k = 0..3.
+  for d > 0. phi(0, 0) is infinite; the grid sum omits the diagonal term (section 8).
+- Table (`src/nlc/vdw_kernel.jl`, `src/nlc/data/vdw_kernel_table.bin`, 6.2 MB, generator
+  `test/scans/vdw_kernel_hermite.jl`): biquintic Hermite cells in three regions; a node holds the nine numbers f,
+  f_u, f_uu, f_v, f_uv, f_uuv, f_vv, f_uvv, f_uuvv (times the cell widths), the interpolant is C2, its value error
+  O(h^6) and its derivative error O(h^5). Small, S = d + d' < 1: G(S, w) = phi + (2/pi) ln S, w = ((d - d')/S)^2,
+  40 x 40 cells; the values at nodes with S > 0 and w < 1 are the 128-bit quadrature (`vdw_kernel_generator.jl`),
+  the derivatives and the edge nodes come from the Chebyshev series of `test/scans/data/vdw_kernel_small_series.txt`
+  (10 x 16 coefficients from the same quadrature; the 128-bit twice-differentiated quadrature costs minutes per
+  node). Large, S >= 1 and the smaller argument below 24: psi = phi R, R = d^2 (d^2 + d'^2)(1 + d'^2), 320 x 260
+  cells in x = ln d (0.5 to 200) and y = ln(1 + d') (0 to ln 25), the nine numbers of each node from the Float64
+  quadrature differentiated by PureTaylor (the row d' = 0, where the quadrature has no derivatives in y, from a
+  14-node Chebyshev interpolant of the nodes on y in (0, 0.3)). Above d = 200, psi is continued by a cubic in
+  1/d^2 through the large grid at d = 200/1.5^k, k = 0..3 (2 x 320 cells in 1/d^2 and y). Asymptote [D04 (17)]
+  where both arguments are at least 24 (relative error 7e-13 at (25, 25), 1e-9 at (20, 20)). Accuracy against the
+  quadrature at random points: psi-relative value error at most 3.2e-12 over 1486 large-region points, the
+  derivative within 0.92 of the bound 1e-9 relative (plus 1e-9 |phi|/max(d, d') absolute) on the same points.
+  The quadrature at exactly d' = 0 differs from its limit d' -> 0 by 2.4e-9 relative (d = 3); the table is the
+  limit.
 - q0 (`src/nlc/vdw_q0.jl`): k_F - (4 pi/3) eps_c - (Z_ab/9) gamma/(4 k_F n^2), eps_c unpolarized `lda_c_pw`.
 - Domain (`test/scans/vdw_q0_domain.jl`). q0 against the 256-bit value, over n = 1e-14 to 1e2 and reduced gradients s = 0 to 100: at most 3.2e-16 relative in Float64 and 1.4e-7 (1.2 eps) in Float32, finite throughout. On 600 points of the density 10 exp(-2 r) above the threshold (216690 ordered pairs) the largest argument is d = 1.1e5; the pairs fall 12 / 71492 / 52220 / 92966 into the small region, the patches, the continuation above d = 200 and the asymptote. The asymptote differs from the reference quadrature by 2e-12 relative at lo, hi in 24 to 100. In Float32 the kernel is finite and correct to d about 1e6 and underflows to zero above 1e7, where |phi| is below 1e-41.
-- Cost (Float64, one core, median; `bench/nlc_speed.jl small 3 vdw_df1`, the `vdw_kernel` calls timed per region in a loop): small region 71 ns per call, patches 132 ns, the continuation above d = 200 544 ns (four patch evaluations), the asymptote 2.9 ns. The order-1 potential on the 5200-point benchmark grid takes 4.36 s, 161 ns per ordered pair, against 1.7 ns per unordered pair for VV10 on the same grid (22 ms); the other rows job was running on the machine during both, so the figures are indicative.
+- Cost (Float64, one core, median; `bench/nlc_speed.jl small 3 vdw_df1`, the order-1 potential on the 5200-point benchmark grid, five rounds alternating the 14 x 14 Chebyshev-patch kernel and the biquintic table on one machine): 4.41 s (163 ns per ordered pair, rounds 4.39 to 4.42 s) against 1.19 s (44 ns per ordered pair, rounds 1.187 to 1.195 s), a speed-up of 3.7. VV10 takes 1.7 ns per unordered pair on the same grid (22 ms). Another job ran on the machine in all rounds.
 
 ## 8. Self-term
 
-The sum over grid points includes i = j, where R = 0 and phi diverges. The continuous integral is finite, so the
-self-term is the average of phi over the sphere of volume w_i (radius a, (4/3) pi a^3 = w_i) around the point:
-Phi_ii = (3/a^3) int_0^a r^2 phi(q r, q r) dr = 3 M(D)/D^3 with D = q a and M(D) = int_0^D d^2 phi(d, d) dd. With
-g(d) = phi(d, d) + (2/pi) ln(2d), analytic in d, M(D)/D^3 = K(D) - (2/pi)(ln(2D)/3 - 1/9) where
-K(D) = D^-3 int_0^D d^2 g(d) dd is smooth. For D above 24, the sum rule of section 5 gives M(D) = C/(6 D^3) from
-the asymptote. The derivative of Phi_ii(q, q) with respect to q is (3/q)(phi(D, D) - Phi_ii), from dM/dD = D^2 phi(D, D); the partial with respect to the first slot of the symmetric kernel is half of it.
+The sum over grid points leaves out i = j, where R = 0 and phi diverges logarithmically: the diagonal term is
+omitted (`_nlc_omit_diagonal`), a point contributes only through its pairs with other points. The energy error of
+this choice, in the order-0 energy of a molecule-like grid (the grid of `bench/nlc_grid.jl`; study of
+`test/scans/vdw_diagonal_choices.jl`, rows in `test/scans/data/vdw_diagonal_choices.txt`, commit fc2b7f4a), against
+the limit E_inf = 0.1060 +/- 0.0003 Hartree of the sequence, in 1e-3 Hartree:
+
+| points | 5200 | 10320 | 20330 | 40474 | 81040 | 160200 |
+|---|---|---|---|---|---|---|
+| error | -15.74 | -8.32 | -4.22 | -2.04 | -1.00 | -0.54 |
+
+A fit E = E_inf + c h^p over the last four to six grids gives p = 2.7 to 3.2 and E_inf = 0.1059 to 0.1062 (residual
+rms 2e-5 to 5e-5); the error is negative at every grid and falls about as h^3, with h the cube root of the median
+cell volume. The alternatives measured in the same study (the cell average of phi over the sphere of the cell volume,
+a softened kernel at a fraction of the cell size, and a singularity subtraction with ball-averaged logarithm) are not
+in the code: none was better on every grid, and the cell average was not in its asymptotic regime on the six grids.
+A correction of the coarse-grid error, for example Richardson extrapolation from a second, coarser grid, belongs to
+the QuantumEngine integration, not to this package.
 
 ## 7. Reference rows job
 

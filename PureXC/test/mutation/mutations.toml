@@ -4202,7 +4202,7 @@ find = '''if value(y) > _vv10_ycut(T)'''
 replace = '''if value(y) > floatmax(T)'''
 expect = "VV10 Float32 outputs stay finite"
 
-# The vdW-DF1 term: q0, the kernel table, the pair function and the cell-average diagonal
+# The vdW-DF1 term: q0, the kernel table, the pair function and the omitted diagonal
 # (`specs/nlc/vdw_df.md`).
 [[mutation]]
 name = "vdw-zab"
@@ -4240,59 +4240,24 @@ replace = '''dphi = (v.dphi_dd1,)'''
 expect = "vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
 
 [[mutation]]
-name = "vdw-self-half"
-file = "src/nlc/vdw_df.jl"
-find = '''dphi = (3 * (φ - Φ) / (2 * p[1]),)'''
-replace = '''dphi = (3 * (φ - Φ) / p[1],)'''
-expect = "vdW-DF diagonal derivative equals the PureTaylor derivative"
-
-[[mutation]]
-name = "vdw-self-radius"
-file = "src/nlc/vdw_df.jl"
-find = '''a = cbrt(3 * w / (4 * T(π)))'''
-replace = '''a = cbrt(3 * w / (2 * T(π)))'''
-expect = "vdW-DF diagonal term equals the cell average of the kernel"
-
-[[mutation]]
-name = "vdw-self-factor"
-file = "src/nlc/vdw_df.jl"
-find = '''Φ = 3 * _vdw_diagonal(D) / D^3'''
-replace = '''Φ = 2 * _vdw_diagonal(D) / D^3'''
-expect = "vdW-DF diagonal term equals the cell average of the kernel"
-
-[[mutation]]
-name = "vdw-self-closed-form-switch"
-file = "src/nlc/vdw_df.jl"
-find = '''if D >= T(24)'''
-replace = '''if D >= T(8)'''
-expect = "vdW-DF diagonal term equals the cell average of the kernel"
-
-[[mutation]]
-name = "vdw-self-closed-form-factor"
-file = "src/nlc/vdw_df.jl"
-find = '''φ = -T(_VDW_C) / (2 * D^6)'''
-replace = '''φ = -T(_VDW_C) / (3 * D^6)'''
-expect = "vdW-DF diagonal term equals the cell average of the kernel"
-
-[[mutation]]
-name = "vdw-self-log-part"
-file = "src/nlc/vdw_df.jl"
-find = '''(log(2D) / 3 - one(T) / 9)'''
-replace = '''(log(2D) / 3 - one(T) / 8)'''
-expect = "vdW-DF diagonal term equals the cell average of the kernel"
-
-[[mutation]]
-name = "nlc-self-cell-volume"
+name = "nlc-omit-diagonal-order0"
 file = "src/nlc/nlc.jl"
-find = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(1), qs[s] / ws.n[s], pi)'''
-replace = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(1), qs[s], pi)'''
-expect = "vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
-
-[[mutation]]
-name = "nlc-self-branch"
-file = "src/nlc/nlc.jl"
-find = '''v = _nlc_cell_diagonal(term) && j == s ? _nlc_self(term, Val(0), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(0), R2, pi, pj)'''
+find = '''v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T)) : _nlc_pair(term, Val(0), R2, pi, pj)'''
 replace = '''v = _nlc_pair(term, Val(0), R2, pi, pj)'''
+expect = "vdW-DF never calls the plain kernel at R = 0"
+
+[[mutation]]
+name = "nlc-omit-diagonal-order1"
+file = "src/nlc/nlc.jl"
+find = '''v = _nlc_omit_diagonal(term) && j == s ? (; phi = zero(T), dphi = ntuple(_ -> zero(T), Val(P))) : _nlc_pair(term, Val(1), R2, pi, pj)'''
+replace = '''v = _nlc_pair(term, Val(1), R2, pi, pj)'''
+expect = "vdW-DF never calls the plain kernel at R = 0"
+
+[[mutation]]
+name = "nlc-omit-diagonal-flag"
+file = "src/nlc/vdw_df.jl"
+find = '''@inline _nlc_omit_diagonal(::VdWDFCorrelation) = true'''
+replace = '''@inline _nlc_omit_diagonal(::VdWDFCorrelation) = false'''
 expect = "vdW-DF never calls the plain kernel at R = 0"
 
 [[mutation]]
@@ -4331,8 +4296,22 @@ replace = '''dG_dw * 2 * r * d2 / (S * S)'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
-name = "vdw-kernel-continuation-ratio"
+name = "vdw-kernel-continuation-chain"
 file = "src/nlc/vdw_kernel.jl"
-find = '''const _CONTINUATION_RATIO = 1.5'''
-replace = '''const _CONTINUATION_RATIO = 3.0'''
+find = '''ψhi = -2 * ψu * (tab.nu / umax) / (hi * hi * hi)'''
+replace = '''ψhi = -ψu * (tab.nu / umax) / (hi * hi * hi)'''
+expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
+
+[[mutation]]
+name = "vdw-kernel-basis-curvature"
+file = "src/nlc/vdw_kernel.jl"
+find = '''(t2 - 3 * t3 + 3 * t4 - t5) / 2,'''
+replace = '''(t2 - 3 * t3 + 3 * t4 - t5) / 3,'''
 expect = "vdW-DF kernel table matches the reference"
+
+[[mutation]]
+name = "vdw-kernel-basis-slope"
+file = "src/nlc/vdw_kernel.jl"
+find = '''-12 * t2 + 28 * t3 - 15 * t4'''
+replace = '''-12 * t2 + 28 * t3 - 14 * t4'''
+expect = "vdW-DF kernel table derivative equals the differentiated quadrature"

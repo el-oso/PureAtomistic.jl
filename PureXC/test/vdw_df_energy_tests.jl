@@ -1,7 +1,7 @@
-# The vdW-DF1 pair sum on grids (`src/nlc/vdw_df.jl`) and its diagonal term.
+# The vdW-DF1 pair sum on grids (`src/nlc/vdw_df.jl`); the diagonal term is omitted.
 
-# The discrete energy of a grid in any number type, with the interpolated kernel and the cell average
-# on the diagonal; with `Taylor` inputs, its derivatives.
+# The discrete energy of a grid in any number type, with the interpolated kernel and no diagonal term;
+# with `Taylor` inputs, its derivatives.
 @testmodule VdWGrid begin
     using PureXC, PureTaylor, Random
 
@@ -10,12 +10,9 @@
         p = Dict(i => PureXC._vdw_q0(term, n[i], g[i]) for i in keep)
         E = zero(first(values(p))) * zero(w[1])
         for i in keep, j in keep
-            Φ = if i == j
-                PureXC._nlc_self(term, Val(0), w[i], (p[i],)).phi
-            else
-                R2 = (r[1, i] - r[1, j])^2 + (r[2, i] - r[2, j])^2 + (r[3, i] - r[3, j])^2
-                PureXC._nlc_pair(term, Val(0), R2, (p[i],), (p[j],)).phi
-            end
+            i == j && continue
+            R2 = (r[1, i] - r[1, j])^2 + (r[2, i] - r[2, j])^2 + (r[3, i] - r[3, j])^2
+            Φ = PureXC._nlc_pair(term, Val(0), R2, (p[i],), (p[j],)).phi
             E += w[i] * n[i] * w[j] * n[j] * Φ / 2
         end
         return E
@@ -34,6 +31,34 @@
             dn[i], dg[i] = d[2], d[3]
         end
         return dn, dg
+    end
+
+    # The sums of the absolute values of the terms that form each entry, by the same pair terms as `energy`:
+    # `sn[i]` and `sg[i]` of ∂E/∂n_i and ∂E/∂γ_i (a pair term w_i n_i w_j n_j Φ_ij of the full sum), `se[i]` of
+    # e_i = (n_i/2) Σ_j w_j n_j Φ_ij. They scale the rounding error of a sum whose terms cancel: a sum of m
+    # terms in precision ε is off by at most m ε Σ|terms|, so a bound relative to the size of the result is
+    # not available for an entry that nearly cancels.
+    function abs_scales(term, r, w, n, g)
+        B = BigFloat
+        keep = findall(>=(term.density), n)
+        N = length(n)
+        sn, sg, se = zeros(B, N), zeros(B, N), zeros(B, N)
+        pt = [PureXC._nlc_point(term, Val(0), n[i], g[i]).p[1] for i in 1:N]
+        for i in keep
+            ni = variable(Val(2), Val(1), Val(1), B(n[i]), one(B))
+            gi = variable(Val(2), Val(1), Val(2), B(g[i]), one(B))
+            pi = PureXC._vdw_q0(term, ni, gi)
+            for j in keep
+                j == i && continue
+                R2 = (r[1, i] - r[1, j])^2 + (r[2, i] - r[2, j])^2 + (r[3, i] - r[3, j])^2
+                Φ = PureXC._nlc_pair(term, Val(0), R2, (pi,), (pt[j] + 0 * pi,)).phi
+                d = derivatives(w[i] * ni * w[j] * n[j] * Φ, (one(B), one(B)))
+                sn[i] += abs(d[2])
+                sg[i] += abs(d[3])
+                se[i] += n[i] * abs(w[j] * n[j] * value(Φ)) / 2
+            end
+        end
+        return sn, sg, se
     end
 
     function cluster(N; seed = 1)
@@ -63,88 +88,13 @@ end
         @test abs(E - Eb) <= 16 * N * eps() * abs(Eb)
         @test abs(sum(grid.w .* out.e) - E) <= 4 * N * eps() * abs(E)
         dn, dg = VdWGrid.gradient(term, grid.r, grid.w, grid.n, grid.g)
+        sn, sg, _ = VdWGrid.abs_scales(tb, big.(grid.r), big.(grid.w), big.(grid.n), big.(grid.g))
         for i in 1:N
-            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= 256 * N * eps() * abs(dn[i])
-            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= 256 * N * eps() * abs(dg[i])
+            @test abs(grid.w[i] * out.vrho[i] - dn[i]) <= 256 * N * eps() * sn[i]
+            @test abs(grid.w[i] * out.vsigma[i] - dg[i]) <= 256 * N * eps() * sg[i]
         end
         E0, out0 = VdWGrid.run(term, Val(0), grid)
         @test E0 == E && out0.e == out.e
-    end
-end
-
-# The diagonal term: the average of φ over the sphere of the cell, against a composite Gauss-Legendre
-# quadrature of the reference kernel with the logarithm integrated exactly.
-@testitem "vdW-DF diagonal term equals the cell average of the kernel" setup = [VdWReference] begin
-    using PureTaylor
-    V = VdWReference.VdWKernelReference
-    G = VdWReference.VdWKernelGenerator
-    term = PureXC.vdw_df1()
-    gx, gw = V.gauss_legendre(Float64, 16)
-    cfg = V.default_config(Float64)
-    edges = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 24.0)
-    # ∫₀^D d² |φ(d, d)| dd sets the scale of the cancellation in M.
-    function reference(D, phi)
-        M = 0.0
-        scale = 0.0
-        for p in 1:(length(edges) - 1)
-            lo = edges[p]
-            lo < D || break
-            hi = min(edges[p + 1], D)
-            h = (hi - lo) / 2
-            for i in eachindex(gx)
-                d = lo + h * (1 + gx[i])
-                v = phi(d)
-                M += h * gw[i] * d^2 * (v + 2 / π * log(2d))
-                scale += h * gw[i] * d^2 * abs(v)
-            end
-        end
-        M -= 2 / π * D^3 * (log(2D) / 3 - 1 / 9)
-        return 3 * M / D^3, 3 * scale / D^3
-    end
-    # Float64 quadrature above D = 0.4 (the integrand's small-d digits weigh d²), 128-bit below.
-    for D in (0.4, 3.0, 20.0)
-        want, scale = reference(D, d -> V.kernel_phi(d, d, cfg))
-        got = PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi
-        @test abs(got - want) <= 1.0e-9 * scale
-    end
-    # Where the closed form of the sum rule is not yet exact the integral sets the value; the quadrature
-    # reproduces it to 2e-9 relative at D = 5 and 10.
-    for D in (5.0, 10.0)
-        want, _ = reference(D, d -> V.kernel_phi(d, d, cfg))
-        @test PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi ≈ want rtol = 1.0e-8
-    end
-    D = 0.05
-    want, scale = reference(
-        D, d -> setprecision(BigFloat, 128) do
-            Float64(V.kernel_phi(BigFloat(d), BigFloat(d), G.BIG_CONFIG))
-        end
-    )
-    @test abs(PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi - want) <= 1.0e-9 * scale
-    # Above D = 24 the asymptote and the sum rule give C/(2 D⁶).
-    C = 12 * (4π / 9)^3
-    for D in (24.0, 30.0, 100.0)
-        @test PureXC._nlc_self(term, Val(0), 4π / 3 * D^3, (1.0,)).phi ≈ C / (2 * D^6) rtol = 1.0e-15
-    end
-    jump = abs(
-        PureXC._nlc_self(term, Val(0), 4π / 3 * (24 * (1 - 1.0e-12))^3, (1.0,)).phi -
-            PureXC._nlc_self(term, Val(0), 4π / 3 * (24 * (1 + 1.0e-12))^3, (1.0,)).phi,
-    )
-    @test jump <= 1.0e-8 * C / (2 * 24.0^6)
-end
-
-# The first-slot partial of the diagonal is half the derivative of Φ_ii(q, q) with respect to q.
-@testitem "vdW-DF diagonal derivative equals the PureTaylor derivative" setup = [VdWGrid] begin
-    using PureTaylor
-    B = BigFloat
-    tb = PureXC.vdw_df1(B)
-    term = PureXC.vdw_df1()
-    for (q, w) in ((0.7, 0.05), (2.5, 0.3), (0.01, 1.0), (30.0, 5.0), (0.2, 4000.0))
-        x = variable(Val(1), Val(1), Val(1), B(q))
-        Φ = PureXC._nlc_self(tb, Val(0), B(w), (x,)).phi
-        want = derivatives(Φ, (B(1),))[2] / 2
-        got = PureXC._nlc_self(term, Val(1), w, (q,))
-        @test got.dphi[1] ≈ Float64(want) rtol = 1.0e-9
-        @test got.phi ≈ Float64(value(Φ)) rtol = 1.0e-12
     end
 end
 
@@ -153,14 +103,11 @@ end
     tab = PureXC.VDW_KERNEL_TABLE
     @test_throws "both arguments are zero" PureXC.vdw_kernel(tab, 0.0, 0.0)
     @test_throws DomainError PureXC._nlc_pair(term, Val(0), 0.0, (1.0,), (1.0,))
-    # One point: the energy is ½ q² Φ_ii with the cell average, and its energy density is n Φ_ii q / 2.
+    # One point has no pair: the diagonal term is omitted, so every output is zero.
     grid = (r = zeros(3, 1), w = [0.4], n = [0.3], g = [0.2])
     E, out = VdWGrid.run(term, Val(1), grid)
-    q0 = PureXC._nlc_point(term, Val(0), 0.3, 0.2).p[1]
-    Φ = PureXC._nlc_self(term, Val(0), 0.4, (q0,)).phi
-    @test E ≈ 0.5 * (0.4 * 0.3)^2 * Φ rtol = 4 * eps()
-    E0, _ = VdWGrid.run(term, Val(0), grid)
-    @test E0 ≈ E rtol = 4 * eps()
+    E0, out0 = VdWGrid.run(term, Val(0), grid)
+    @test iszero(E) && iszero(E0) && iszero(out.e) && iszero(out.vrho) && iszero(out.vsigma) && iszero(out0.e)
     # Two distinct points at one position make the pair kernel throw.
     two = (r = zeros(3, 2), w = [0.4, 0.4], n = [0.3, 0.3], g = [0.2, 0.2])
     @test_throws DomainError VdWGrid.run(term, Val(0), two)
@@ -199,21 +146,17 @@ end
         push!(sigs, (PureXC._nlc_point, (F, Val{1}, T, T)))
         push!(sigs, (PureXC._nlc_pair, (F, Val{0}, T, P, P)))
         push!(sigs, (PureXC._nlc_pair, (F, Val{1}, T, P, P)))
-        push!(sigs, (PureXC._nlc_self, (F, Val{0}, T, P)))
-        push!(sigs, (PureXC._nlc_self, (F, Val{1}, T, P)))
-        push!(sigs, (PureXC._vdw_self, (Type{T}, T, T)))
-        push!(sigs, (PureXC._vdw_diagonal, (T,)))
+        push!(sigs, (PureXC._nlc_omit_diagonal, (F,)))
     end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
 
 # Float32 against the exact value of the same function: `vdw_df1(BigFloat)` (128 bits) on the
-# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value;
-# measured over clusters 5, 6, 7 of 40 points: energy 0.7-4.6, e 114-505, vrho 52-2073,
-# vsigma 60-191. The large relative counts are entries whose exact value is far below the largest of
-# the array (a sign change of the sum over pairs); against the largest exact value of the array the
-# error is at most 6.3 eps(Float32) (e), 2.2 (vrho) and 2.7 (vsigma) on cluster 7.
+# Float32 inputs, widened. Each entry's error is counted in eps(Float32) of its own exact value, and the
+# largest error of an array is counted against the largest sum of absolute terms of its entries
+# (`VdWGrid.abs_scales`): the rounding error of a sum is bounded by its number of terms times eps times
+# the sum of their absolute values, so the size of a result that cancels does not bound it.
 @testitem "vdW-DF Float32 and polarized grids" setup = [VdWGrid] begin
     N = 40
     t64, t32, tb = PureXC.vdw_df1(), PureXC.vdw_df1(Float32), PureXC.vdw_df1(BigFloat)
@@ -227,11 +170,16 @@ end
         end
         @test isfinite(E32) && all(isfinite, o32.vrho) && all(isfinite, o32.vsigma)
         @test abs(big(E32) - Eb) <= 16 * e32 * abs(Eb)
+        gb = map(a -> big.(a), g32)
+        sn, sg, se = setprecision(BigFloat, 128) do
+            VdWGrid.abs_scales(tb, gb.r, gb.w, gb.n, gb.g)
+        end
+        scales = (e = se, vrho = sn ./ gb.w, vsigma = sg ./ gb.w)
         for (name, bound) in ((:e, 1024), (:vrho, 4096), (:vsigma, 400))
             got, want = getfield(o32, name), getfield(ob, name)
             err = abs.(big.(got) .- want)
             @test all(i -> err[i] <= bound * e32 * abs(want[i]), eachindex(want))
-            @test maximum(err) <= 16 * e32 * maximum(abs, want)
+            @test maximum(err) <= 16 * e32 * maximum(getfield(scales, name))
         end
     end
     # Polarized: the same outputs in the layout of xc_evaluate!.
