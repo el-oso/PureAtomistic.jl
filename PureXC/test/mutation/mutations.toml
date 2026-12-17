@@ -4122,10 +4122,10 @@ expect = "VV10 energy on G3"
 [[mutation]]
 name = "vv10-pair-outer-parameters"
 file = "src/nlc/vv10.jl"
-find = '''gp = pj[2] * R2 + pj[1]
+find = '''gp = _vv10_g(T, pj, R2)
     return (; phi = inv('''
-replace = '''gp = pi[2] * R2 + pi[1]
-    return (; phi = inv('''
+replace = '''gp = _vv10_g(T, pi, R2)
+    return (; phi = inv(''' 
 expect = "VV10 energy on G3"
 
 [[mutation]]
@@ -4153,21 +4153,15 @@ expect = "VV10 thresholds, ranges, weights|toy kernel: ranges, thresholds and we
 [[mutation]]
 name = "vv10-dphi-omega-gap"
 file = "src/nlc/vv10.jl"
-find = '''g = w * R2 + k
-    gp = pj[2] * R2 + pj[1]
-    p = inv(g * gp * (g + gp))
-    d ='''
-replace = '''g = w * R2 + k
-    gp = pj[2] * R2 + pj[1]
-    p = inv(g * gp * (g + g))
-    d ='''
+find = '''p = _vv10_recip(g * gp * (g + gp))'''
+replace = '''p = _vv10_recip(g * gp * (g + g))'''
 expect = "VV10 potential"
 
 [[mutation]]
 name = "vv10-dphi-seed-order"
 file = "src/nlc/vv10.jl"
-find = '''return (; phi = d[1], dphi = (d[2], d[3]))'''
-replace = '''return (; phi = d[1], dphi = (d[3], d[2]))'''
+find = '''return (; phi = d[1], dphi = (d[2], R2 * d[2]))'''
+replace = '''return (; phi = d[1], dphi = (R2 * d[2], d[2]))'''
 expect = "VV10 potential"
 
 [[mutation]]
@@ -4190,3 +4184,17 @@ file = "src/nlc/nlc.jl"
 find = '''vsigma[s + 1, i] = 2 * b'''
 replace = '''vsigma[s + 1, i] = b'''
 expect = "VV10 potential"
+
+[[mutation]]
+name = "vv10-g-cap-removed"
+file = "src/nlc/vv10.jl"
+find = '''min(p[2] * R2 + p[1], 4.0f12)'''
+replace = '''p[2] * R2 + p[1]'''
+expect = "VV10 Float32 outputs stay finite"
+
+[[mutation]]
+name = "vv10-omega-large-gamma-branch"
+file = "src/nlc/vv10.jl"
+find = '''if value(y) > _vv10_ycut(T)'''
+replace = '''if value(y) > floatmax(T)'''
+expect = "VV10 Float32 outputs stay finite"

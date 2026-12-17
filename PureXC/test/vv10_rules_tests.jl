@@ -247,3 +247,25 @@ end
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end
+
+@testitem "VV10 Float32 outputs stay finite and accurate at extreme gamma/n²" setup = [VV10Reference] begin
+    using .VV10Reference
+    T = Float32
+    g = g3_grid()
+    term = vv10(T; b = T(6), C = T(0.01), density_threshold = T(1.0e-13))
+    # One point with density n and γ = x n² beside the two points of G3. The rows cover the branch of
+    # ω₀ for large γ/n², the cap of g in the pair kernel, and the range up to where ∂ω₀/∂n is
+    # representable.
+    for (n1, x) in ((1.0f-13, 1.0f14), (1.0f-13, 1.0f20), (1.0f-13, 1.0f24), (1.0f-6, 1.0f18), (1.0f0, 1.0f30), (1.0f2, 1.0f34))
+        n = T[n1, 0.05, 0.001]
+        γ = T[n1 * n1 * x, 1.0e-3, 1.0e-7]
+        r, w = T.(g.r), T.(g.w)
+        out = (; e = zeros(T, 3), vrho = zeros(T, 3), vsigma = zeros(T, 3))
+        nlc_evaluate!(out, nlc_workspace(term, 3), term, Val(1), r, w, n, γ)
+        @test all(isfinite, out.e) && all(isfinite, out.vrho) && all(isfinite, out.vsigma)
+        _, e, vrho, vsigma = exact_vv10(Float64.(r), Float64.(w), Float64.(n), Float64.(γ), 6.0, 0.01, Float64(term.density))
+        for (got, want) in ((out.e, e), (out.vrho, vrho), (out.vsigma, vsigma))
+            @test maximum(abs.(BigFloat.(got) .- want)) <= 2.0e-5 * maximum(abs, want)
+        end
+    end
+end

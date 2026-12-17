@@ -89,11 +89,20 @@ _vv10_fp3(::Type{T}) where {T} = convert(T, 4 * big(pi) / 3)
 @inline _vv10_kappa(f::VV10Correlation, n) = f.kb * sqrt(cbrt(n))
 
 # ω₀(n, γ) of (V3): the gap term C (γ/n²)² forms γ/n² by two divisions by n, so that neither n⁴
-# underflows nor γ² overflows where γ/n² is representable.
+# underflows nor γ² overflows where γ/n² is representable. Where y = √C γ/n² exceeds the fourth root of
+# floatmax(T), the products y² and 2 y ∂y/∂n (∂y/∂n = −2y/n) of the series leave the range of T although
+# ω₀ and its partials do not, so ω₀ = y √(1 + 4π n/(3 y²)) is used there, with the ratio formed by
+# two divisions by y; the fourth root is never reached in Float64 for a physical γ/n².
 @inline function _vv10_omega0(f::VV10Correlation{T}, n, g) where {T}
     x = g / n / n
+    y = sqrt(f.C) * x
+    if value(y) > _vv10_ycut(T)
+        return y * sqrt(1 + _vv10_fp3(T) * n / y / y)
+    end
     return sqrt(f.C * x * x + _vv10_fp3(T) * n)
 end
+
+@inline _vv10_ycut(::Type{T}) where {T} = sqrt(sqrt(floatmax(T)))
 
 # The parameters (κ, ω₀) and, at order 1, their first partials with respect to n and γ, by a
 # first-order series in (n, γ).
@@ -114,22 +123,34 @@ end
 # 1/(g g′ (g + g′)), one division, and `_nlc_scale` is the factor −3/2 applied once per row.
 @inline _nlc_scale(::VV10Correlation{T}) where {T} = -convert(T, 3) / 2
 
-@inline function _nlc_pair(::VV10Correlation, ::Val{0}, R2, pi, pj)
-    g = pi[2] * R2 + pi[1]
-    gp = pj[2] * R2 + pj[1]
+@inline function _nlc_pair(::VV10Correlation{T}, ::Val{0}, R2, pi, pj) where {T}
+    g = _vv10_g(T, pi, R2)
+    gp = _vv10_g(T, pj, R2)
     return (; phi = inv(g * gp * (g + gp)))
 end
 
+# g = ω₀ R² + κ of a point pair member. In Float32 g is capped at 4e12 so that g g′ (g + g′) and its
+# partials stay below floatmax; where the cap acts Φ < 1e-24 for g′ ≥ 0.1, below the Float32 rounding
+# of any sum it enters. Other types are never capped: the product overflows only beyond g ≈ 1e102 in
+# Float64.
+@inline _vv10_g(::Type{T}, p, R2) where {T} = p[2] * R2 + p[1]
+@inline _vv10_g(::Type{Float32}, p, R2) = min(p[2] * R2 + p[1], 4.0f12)
+
+# 1/D of a first-order series D with one division: r₀ = 1/D₀ and r₀ − r₀² (D − D₀), whose partials are
+# −r₀² ∂D. Inverting the series itself divides once per coefficient.
+@inline function _vv10_recip(D)
+    r0 = inv(value(D))
+    return r0 - (r0 * r0) * (D - value(D))
+end
+
 # The partials of 1/(g g′ (g + g′)) with respect to the outer point's κ and ω₀ (U and W of (V10)),
-# by a first-order series in (κ, ω₀) through the kernel; ∂g/∂κ = 1 and ∂g/∂ω₀ = R².
+# by a first-order series in g through the kernel; ∂g/∂κ = 1 and ∂g/∂ω₀ = R².
 @inline function _nlc_pair(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
-    k = variable(Val(2), Val(1), Val(1), pi[1])
-    w = variable(Val(2), Val(1), Val(2), pi[2])
-    g = w * R2 + k
-    gp = pj[2] * R2 + pj[1]
-    p = inv(g * gp * (g + gp))
+    g = variable(Val(2), Val(1), Val(1), _vv10_g(T, pi, R2))
+    gp = _vv10_g(T, pj, R2)
+    p = _vv10_recip(g * gp * (g + gp))
     d = derivatives(p, (one(T), one(T)))
-    return (; phi = d[1], dphi = (d[2], d[3]))
+    return (; phi = d[1], dphi = (d[2], R2 * d[2]))
 end
 
 @inline _nlc_half_sum(::VV10Correlation) = true
@@ -138,9 +159,9 @@ end
 # 1/(g g′ (g + g′)); g = ω₀R² + κ is linear in the parameters of its point, so ∂/∂κ is the partial in
 # g and ∂/∂ω₀ is R² times it.
 @inline function _nlc_pair_both(::VV10Correlation{T}, ::Val{1}, R2, pi, pj) where {T}
-    g = variable(Val(2), Val(1), Val(1), pi[2] * R2 + pi[1])
-    gp = variable(Val(2), Val(1), Val(2), pj[2] * R2 + pj[1])
-    d = derivatives(inv(g * gp * (g + gp)), (one(T), one(T)))
+    g = variable(Val(2), Val(1), Val(1), _vv10_g(T, pi, R2))
+    gp = variable(Val(2), Val(1), Val(2), _vv10_g(T, pj, R2))
+    d = derivatives(_vv10_recip(g * gp * (g + gp)), (one(T), one(T)))
     return (; phi = d[1], dphi_i = (d[2], R2 * d[2]), dphi_j = (d[3], R2 * d[3]))
 end
 
