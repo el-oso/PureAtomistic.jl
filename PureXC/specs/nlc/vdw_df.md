@@ -52,10 +52,15 @@ per u and one outer integral over u; see the header of `test/scans/vdw_kernel_re
   not yet resolved.
 - Float64 loses about 8 digits at d ~ 0.01 to cancellation between the four terms.
 
+- Uniform-gas sum rule [D04] (the integral of 4 pi D^2 phi(D, D) over D vanishes), Float64 kernel, Gauss-Legendre
+  on log-spaced panels over [0, 40] plus the integral of the asymptote -C/(2 D^6) beyond 40: the part below 40
+  is 1.06896e-3 and the tail -1.06896e-3; the total is 2.0e-10 (40 panels, 16 nodes), 2.0e-10 (80 panels),
+  -6.5e-11 (24 nodes), -7.1e-9 (coarser 33 panels, 12 nodes). The total is 2e-7 of either part, at the
+  quadrature noise of the Float64 kernel.
+
 ## 6. Not yet done
 
-Uniform-gas sum rule check (the delta = 0 integral of 4 pi D^2 phi vanishes, stated by [D04]), the
-committed reference rows, spin and PW92 constant ambiguities beyond the ruling of the design
+The committed reference rows, spin and PW92 constant ambiguities beyond the ruling of the design
 (q0 uses `lda_c_pw`).
 
 ## 7. Reference rows job
