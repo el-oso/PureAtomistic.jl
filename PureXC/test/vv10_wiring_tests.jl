@@ -30,3 +30,8 @@ end
         end
     end
 end
+
+@testitem "VV10 term built without a density threshold" begin
+    t = PureXC.VV10Correlation{Float64}(6, 0.01)
+    @test nlc_parameters(t) == (6.0, 0.01) && t.density == 1.0e-15
+end

@@ -1,7 +1,7 @@
 # juliac entry point: evaluate `pbe()`, `b3lyp()`, `dsd_pbep86()` and `scan()` with `xc_evaluate!` at order 2
-# on fixed inputs.
+# and the VV10 term with `nlc_evaluate!` at order 1, on fixed inputs.
 #   xc_eval <out.bin>
-# Writes, for `pbe()`, `b3lyp()`, `dsd_pbep86()` and then `scan()`, the output fields of the restricted and
+# Writes, for `pbe()`, `b3lyp()`, `dsd_pbep86()` and then `scan()` and the VV10 term, the output fields of the restricted and
 # then the polarized evaluation, each field's Float64 values in column-major order, to `out.bin`.
 # Run untrimmed (`julia entry.jl <out.bin>`) it writes the same file. A wrong argument count prints
 # a usage line to stderr and exits with 1.
@@ -47,6 +47,22 @@ function write_order2_tau(io::IO, f, ρ, σ, τ, ρp, σp, τp)
     return nothing
 end
 
+# The VV10 term's order-1 outputs on an n-point grid, restricted and then polarized, written to `io`.
+function write_nlc(io::IO, n)
+    term = vv10()
+    r = [0.4 * i + 0.3 * (j == 2) * i + 0.1 * j for j in 1:3, i in 1:n]
+    w = fill(0.5, n)
+    ρ, σ, ρp, σp = inputs(n)
+    ws = nlc_workspace(term, n)
+    out = (; e = zeros(n), vrho = zeros(n), vsigma = zeros(n))
+    nlc_evaluate!(out, ws, term, Val(1), r, w, ρ, σ)
+    write_fields(io, out)
+    outp = (; e = zeros(n), vrho = zeros(2, n), vsigma = zeros(3, n))
+    nlc_evaluate!(outp, ws, term, Val(1), r, w, ρp, σp)
+    write_fields(io, outp)
+    return nothing
+end
+
 function (@main)(args::Vector{String})::Cint
     if length(args) != 1
         print(Core.stderr, "usage: xc_eval <out.bin>\n")
@@ -60,6 +76,7 @@ function (@main)(args::Vector{String})::Cint
         write_order2(io, dsd_pbep86(), ρ, σ, ρp, σp)
         τ, τp = taus(ρ, σ, ρp, σp)
         write_order2_tau(io, scan(), ρ, σ, τ, ρp, σp, τp)
+        write_nlc(io, 64)
     finally
         close(io)
     end

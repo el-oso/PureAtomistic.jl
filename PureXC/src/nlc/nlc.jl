@@ -249,6 +249,18 @@ end
     return view(ws.x, 1:n), view(ws.y, 1:n), view(ws.z, 1:n), view(ws.q, 1:n), ntuple(m -> view(ws.p[m], 1:n), Val(P))
 end
 
+@noinline _throw_loop_axes() = throw(DimensionMismatch("xc: the arrays of the pair loop differ in axes"))
+
+# The common index range of the vectors of a pair loop, after checking that they share it: the check
+# lets the compiler drop the bounds check of every access in the loop. It does what
+# `eachindex(a, rest...)` does with an error path that has no variadic call, which TrimCheck and
+# juliac --trim resolve.
+@inline function _nlc_eachindex(a::AbstractVector, rest::AbstractVector...)
+    ax = axes(a, 1)
+    all(r -> axes(r, 1) == ax, rest) || _throw_loop_axes()
+    return ax
+end
+
 # The row sums of point `s` (a kept index) over every kept point j, the diagonal included. Each
 # request returns the accumulators it needs: A at order 0, A and B at order 1.
 @inline function _nlc_row(term, ::Val{0}, ws::NLCWorkspace{T, P}, s) where {T, P}
@@ -256,7 +268,7 @@ end
     xi, yi, zi = xs[s], ys[s], zs[s]
     pi = ntuple(m -> ps[m][s], Val(P))
     A = zero(T)
-    @simd for j in eachindex(xs, ys, zs, qs, ps...)
+    @simd for j in _nlc_eachindex(xs, ys, zs, qs, ps...)
         dx = xi - xs[j]
         dy = yi - ys[j]
         dz = zi - zs[j]
@@ -273,7 +285,7 @@ end
     pi = ntuple(m -> ps[m][s], Val(P))
     A = zero(T)
     B = ntuple(_ -> zero(T), Val(P))
-    @simd for j in eachindex(xs, ys, zs, qs, ps...)
+    @simd for j in _nlc_eachindex(xs, ys, zs, qs, ps...)
         dx = xi - xs[j]
         dy = yi - ys[j]
         dz = zi - zs[j]
@@ -452,7 +464,7 @@ function _nlc_half_sums!(term, ws::NLCWorkspace{T, P}) where {T, P}
         sx, sy, sz, sq = view(xs, tail), view(ys, tail), view(zs, tail), view(qs, tail)
         sp = map(p -> view(p, tail), ps)
         sa = map(a -> view(a, tail), accs)
-        @simd for j in eachindex(sx, sy, sz, sq, sp..., sa...)
+        @simd for j in _nlc_eachindex(sx, sy, sz, sq, sp..., sa...)
             dx = xi - sx[j]
             dy = yi - sy[j]
             dz = zi - sz[j]

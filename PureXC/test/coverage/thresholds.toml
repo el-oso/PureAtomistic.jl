@@ -16,6 +16,10 @@
 #   body is a constant (`kind`, `_float32_max_order`; in scan_x.jl `_round_robin_stores` and `_round_robin_in_xc`;
 #   in tpss_c.jl `_seeds_raised` of a restricted point).
 # - src/mgga/scan_switch.jl: `_scan_cutoff(::Type{Float32})` and `_scan_order(::Real)`, whose bodies are constants.
+# - src/nlc/nlc.jl: the methods whose body is a constant (`_nlc_beta` and `_nlc_scale` of the generic term,
+#   `_nlc_order`, `_nlc_half_sum` of the generic term) and the head line of `_nlc_check_axes`, which
+#   records no count although its body lines do. src/nlc/vv10.jl: the constant-body methods
+#   `_nlc_nparams` and `_nlc_half_sum`.
 # - src/gga/b88_x.jl, src/lda/vwn.jl: methods whose body is a constant (β, `kind`,
 #   `_float32_max_order`, `_b88_large_y` and `_may_raise` in Float64 at order 1, `_vwn_series_cut`).
 # - src/gga/lyp_c.jl: methods whose body is a constant (`kind`, `_float32_max_order`, the bounds of
@@ -70,5 +74,7 @@
 "src/mgga/tpss_c.jl" = 0.97
 "src/mgga/tpss_x.jl" = 0.96
 "src/mgga/wb97m_v.jl" = 0.97
+"src/nlc/nlc.jl" = 0.97
+"src/nlc/vv10.jl" = 0.96
 "src/thresholds.jl" = 1.00
 "src/validate.jl" = 0.99

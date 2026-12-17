@@ -568,3 +568,23 @@
 "wb97m-v-channel-cut" = 30
 "wb97m-v-cutoff" = 30
 "wb97m-v-delta-cut" = 30
+# The vv10- and nlc- rows were measured on macOS (aarch64), one runner at a time.
+"vv10-kappa-constant" = 28
+"vv10-beta-exponent" = 28
+"vv10-beta-factor" = 28
+"vv10-kappa-sixth-power" = 29
+"vv10-omega-fp3" = 29
+"vv10-omega-gap-square" = 29
+"vv10-b-domain" = 29
+"vv10-c-domain" = 43
+"vv10-pair-scale" = 30
+"vv10-beta-term" = 32
+"vv10-pair-outer-parameters" = 33
+"nlc-energy-half" = 35
+"nlc-charge-weight" = 33
+"nlc-threshold-comparison" = 33
+"vv10-dphi-omega-gap" = 56
+"vv10-dphi-seed-order" = 60
+"nlc-vrho-direct-term" = 53
+"nlc-vsigma-chain" = 77
+"nlc-polarized-vsigma-middle" = 77

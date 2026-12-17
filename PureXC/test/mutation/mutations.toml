@@ -4122,8 +4122,10 @@ expect = "VV10 energy on G3"
 [[mutation]]
 name = "vv10-pair-outer-parameters"
 file = "src/nlc/vv10.jl"
-find = '''gp = pj[2] * R2 + pj[1]'''
-replace = '''gp = pi[2] * R2 + pi[1]'''
+find = '''gp = pj[2] * R2 + pj[1]
+    return (; phi = inv('''
+replace = '''gp = pi[2] * R2 + pi[1]
+    return (; phi = inv('''
 expect = "VV10 energy on G3"
 
 [[mutation]]
