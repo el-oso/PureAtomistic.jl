@@ -46,6 +46,10 @@ promotion throws an `ArgumentError` naming both shapes.
 """
 promote_rule(::Type{Taylor{N, K, M, T, L}}, ::Type{S}) where {N, K, M, T, L, S <: Real} =
     Taylor{N, K, M, promote_type(T, S), L}
+# Base promotes BigFloat with any Real, so without this rule `promote_type(Taylor, BigFloat)` recurses
+# between the two argument orders.
+promote_rule(::Type{BigFloat}, ::Type{Taylor{N, K, M, T, L}}) where {N, K, M, T, L} =
+    Taylor{N, K, M, promote_type(T, BigFloat), L}
 promote_rule(::Type{Taylor{N, K, M1, T1, L1}}, ::Type{Taylor{N, K, M2, T2, L2}}) where {N, K, M1, M2, T1, T2, L1, L2} =
     _union_type(Taylor{N, K, M1, T1, L1}, Taylor{N, K, M2, T2, L2})
 promote_rule(::Type{Taylor{N1, K1, M1, T1, L1}}, ::Type{Taylor{N2, K2, M2, T2, L2}}) where {N1, K1, M1, T1, L1, N2, K2, M2, T2, L2} =
