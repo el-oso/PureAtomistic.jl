@@ -109,3 +109,12 @@ end
     @test z isa Complex{T}
     @test real(z).c == (big"1.0", big"2.0")
 end
+
+@testitem "floor to an integer type" begin
+    x = variable(Val(1), Val(2), Val(1), 2.75, 1.0)
+    @test floor(Int, x) === 2
+    @test floor(Int, -x) === -3
+    y = variable(Val(1), Val(1), Val(1), big"2.75", big"1.0")
+    @test floor(Int, y) === 2
+    @test_throws InexactError floor(Int8, variable(Val(1), Val(1), Val(1), 1.0e5, 1.0))
+end
