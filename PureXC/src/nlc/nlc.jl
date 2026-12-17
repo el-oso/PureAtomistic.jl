@@ -28,6 +28,9 @@
 # - `_nlc_pair(term, Val(k), R2, pi, pj)`: `(; phi)` at k = 0 and `(; phi, dphi)` at k = 1, the kernel
 #   (divided by `_nlc_scale(term)`) and its partials with respect to the parameters `pi` of the outer
 #   point, for the squared distance `R2` and the parameter tuples `pi` and `pj`;
+# - `_nlc_self(term, Val(k), w, p)` (default `_nlc_pair` at `R2 = 0` with `pi = pj = p`): the same outputs
+#   for the diagonal term of a point with cell volume `w`, for a kernel that is singular at R = 0 and
+#   averages over the cell;
 # - `_nlc_beta(term)` (default 0), `_nlc_scale(term)` (default 1) and `_nlc_density_threshold(term)`
 #   (default the field `density`).
 # - optionally `_nlc_half_sum(term)` (default false) and `_nlc_pair_both(term, Val(1), R2, pi, pj)`:
@@ -60,6 +63,7 @@ nonlocal_term(::Any) = nothing
 function _nlc_nparams end
 function _nlc_point end
 function _nlc_pair end
+function _nlc_self end
 
 @inline _nlc_number_type(::NonlocalCorrelation{T}) where {T} = T
 @inline _nlc_beta(::NonlocalCorrelation{T}) where {T} = zero(T)
@@ -72,6 +76,10 @@ function _nlc_pair end
     throw(ArgumentError(lazy"xc: a nonlocal correlation is available at orders 0 and 1, got Val($k)"))
 
 _nlc_pair(::NonlocalCorrelation, ::Val{:force}, R2, pi, pj) = _throw_not_implemented()
+
+# The diagonal term of point i with the cell volume `w` and the parameters `p`: the pair function at
+# R = 0 unless a kernel is singular there and averages over the cell instead.
+@inline _nlc_self(term::NonlocalCorrelation{T}, k, w, p) where {T} = _nlc_pair(term, k, zero(T), p, p)
 
 _nlc_order(::Val{0}) = 0
 _nlc_order(::Val{1}) = 1
@@ -274,7 +282,8 @@ end
         dz = zi - zs[j]
         R2 = dx * dx + dy * dy + dz * dz
         pj = ntuple(m -> ps[m][j], Val(P))
-        A += qs[j] * _nlc_pair(term, Val(0), R2, pi, pj).phi
+        v = j == s ? _nlc_self(term, Val(0), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(0), R2, pi, pj)
+        A += qs[j] * v.phi
     end
     return (; A)
 end
@@ -292,7 +301,7 @@ end
         R2 = dx * dx + dy * dy + dz * dz
         pj = ntuple(m -> ps[m][j], Val(P))
         qj = qs[j]
-        v = _nlc_pair(term, Val(1), R2, pi, pj)
+        v = j == s ? _nlc_self(term, Val(1), qs[s] / ws.n[s], pi) : _nlc_pair(term, Val(1), R2, pi, pj)
         A += qj * v.phi
         B = _nlc_axpy(B, qj, v.dphi)
     end
