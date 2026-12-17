@@ -218,12 +218,54 @@ end
         push!(sigs, (PureXC._large_region, (TB, T, T)))
         push!(sigs, (PureXC._asymptote_partials, (T, T, T)))
         push!(sigs, (PureXC._quintic, (Vector{Float64}, Int, Int, T, T)))
-        push!(sigs, (PureXC._quintic_basis, (T,)))
-        push!(sigs, (PureXC._quintic_row, (Vector{Float64}, Int, Int, Int, NTuple{6, T})))
-        push!(sigs, (PureXC._quintic_column, (NTuple{3, T}, NTuple{3, T}, NTuple{6, T})))
+        push!(sigs, (PureXC._cell_row, (Vector{Float64}, Int, T)))
     end
+    DD = PureXC._DD
+    V = Vector{Float64}
+    append!(
+        sigs, Tuple[
+            (PureXC._two_sum, (Float64, Float64)), (PureXC._dd_add, (DD, DD)), (PureXC._dd_neg, (DD,)), (PureXC._dd_scale, (Float64, DD)),
+            (PureXC._dd_lin, (Float64, DD, Float64, DD, Float64, DD)), (PureXC._hermite_monomials, (DD, DD, DD, DD, DD, DD)),
+            (PureXC._dd_node, (V, Int, Int)), (PureXC._node_offset, (Int, Int, Int)),
+            (PureXC._cell_monomials!, (V, Int, V, Int, Int, Int)), (PureXC._vdw_cells, (V, Int, Int)),
+        ]
+    )
     fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
+end
+
+# The monomial cells converted at load time reproduce, at the four corners of a cell, the nine node numbers
+# of each corner (exact evaluation of the stored coefficients in 256-bit arithmetic), for cells of all three grids.
+@testitem "vdW-DF kernel cells reproduce the node data" begin
+    using Random
+    tab = PureXC.VDW_KERNEL_TABLE
+    rng = MersenneTwister(21)
+    # ∂ᵃ_s ∂ᵇ_t of Σ c[k + 6l + 1] sᵏ tˡ at (s, t) ∈ {0, 1}².
+    function corner(c, s, t, a, b)
+        total = zero(BigFloat)
+        for k in 0:5, l in 0:5
+            fk = k >= a ? prod(k:-1:(k - a + 1); init = 1) * big(s)^(k - a) : zero(BigFloat)
+            fl = l >= b ? prod(l:-1:(l - b + 1); init = 1) * big(t)^(l - b) : zero(BigFloat)
+            total += big(c[k + 6l + 1]) * fk * fl
+        end
+        return total
+    end
+    setprecision(BigFloat, 256) do
+        for (nodes, cells, n1, n2) in ((tab.small, tab.small_cells, tab.ns, tab.nw), (tab.large, tab.large_cells, tab.nx, tab.ny), (tab.cont, tab.cont_cells, tab.nu, tab.nyc))
+            @test length(cells) == 36 * n1 * n2
+            @test all(isfinite, cells)
+            for _ in 1:12
+                i = rand(rng, 0:(n1 - 1))
+                j = rand(rng, 0:(n2 - 1))
+                c = view(cells, (36 * (i + n1 * j) + 1):(36 * (i + n1 * j) + 36))
+                scale = maximum(abs, c)
+                for (di, dj) in ((0, 0), (1, 0), (0, 1), (1, 1)), a in 0:2, b in 0:2
+                    node = nodes[9 * (i + di + (n1 + 1) * (j + dj)) + a + 3b + 1]
+                    @test abs(corner(c, di, dj, a, b) - node) <= 1.0e-13 * (abs(node) + scale)
+                end
+            end
+        end
+    end
 end
 
 # The table reader, run at load time for the committed file, reads it again and rejects a damaged file.

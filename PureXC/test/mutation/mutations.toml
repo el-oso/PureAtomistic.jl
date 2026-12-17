@@ -4303,15 +4303,24 @@ replace = '''ψhi = -ψu * (tab.nu / umax) / (hi * hi * hi)'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
 
 [[mutation]]
-name = "vdw-kernel-basis-curvature"
+name = "vdw-kernel-cell-curvature"
 file = "src/nlc/vdw_kernel.jl"
-find = '''(t2 - 3 * t3 + 3 * t4 - t5) / 2,'''
-replace = '''(t2 - 3 * t3 + 3 * t4 - t5) / 3,'''
-expect = "vdW-DF kernel table matches the reference"
+find = '''_dd_lin(10.0, r1, -4.0, r2, 0.5, r3)'''
+replace = '''_dd_lin(10.0, r1, -4.0, r2, 0.25, r3)'''
+expect = "vdW-DF kernel cells reproduce the node data"
 
 [[mutation]]
-name = "vdw-kernel-basis-slope"
+name = "vdw-kernel-cell-slope"
 file = "src/nlc/vdw_kernel.jl"
-find = '''-12 * t2 + 28 * t3 - 15 * t4'''
-replace = '''-12 * t2 + 28 * t3 - 14 * t4'''
+find = '''_dd_lin(-15.0, r1, 7.0, r2, -1.0, r3)'''
+replace = '''_dd_lin(-14.0, r1, 7.0, r2, -1.0, r3)'''
+expect = "vdW-DF kernel cells reproduce the node data"
+
+[[mutation]]
+name = "vdw-kernel-cell-t-derivative"
+file = "src/nlc/vdw_kernel.jl"
+find = '''    d = c5
+'''
+replace = '''    d = 2 * c5
+'''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
