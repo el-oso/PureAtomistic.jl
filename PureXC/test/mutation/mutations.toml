@@ -41,6 +41,8 @@
 "src/nlc/vdw_df.jl" = ["vdw_q0_tests.jl", "vdw_df_energy_tests.jl"]
 "src/nlc/vdw_kernel.jl" = ["vdw_kernel_tests.jl", "vdw_df_energy_tests.jl"]
 "src/nlc/vdw_q0.jl" = ["vdw_q0_tests.jl"]
+"test/scans/rounding_bound.jl" = ["rounding_bound_tests.jl", "vdw_df_energy_tests.jl"]
+"test/scans/vdw_kernel_hermite.jl" = ["vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl"]
 
 # Constants of section 5 of `specs/lda/lda_x.md`: the prefactors of (E2) and (E3).
 
@@ -4324,3 +4326,46 @@ find = '''    d = c5
 replace = '''    d = 2 * c5
 '''
 expect = "vdW-DF kernel table derivative equals the differentiated quadrature"
+
+# The per-entry rounding bound (`test/scans/rounding_bound.jl`) and the regeneration of the continuation
+# grid in four shares (`test/scans/vdw_kernel_hermite.jl`).
+[[mutation]]
+name = "rounding-bound-unit-roundoff"
+file = "test/scans/rounding_bound.jl"
+find = '''        u = Float64(eps(T)) / 2
+        CONVERT_ROUNDS[] = T === Float32'''
+replace = '''        u = Float64(eps(T)) / 2000
+        CONVERT_ROUNDS[] = T === Float32'''
+expect = "vdW-DF Float32 and polarized grids|vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "rounding-bound-vsigma-finish"
+file = "test/scans/rounding_bound.jl"
+find = '''bvsigma[s] = abs(n * dg) * δB + 2 * u * abs(vsigma)'''
+replace = '''bvsigma[s] = 0.01 * abs(n * dg) * δB + 2 * u * abs(vsigma)'''
+expect = "vdW-DF Float32 and polarized grids|vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "rounding-bound-vrho-potential-term"
+file = "test/scans/rounding_bound.jl"
+find = '''+ abs(n * dn) * δB
+            bvsigma'''
+replace = '''
+            bvsigma'''
+expect = "vdW-DF Float32 and polarized grids|vdW-DF energy and potential equal the discrete energy of the interpolated kernel"
+
+[[mutation]]
+name = "vdw-cont-regenerate-step"
+file = "test/scans/vdw_kernel_hermite.jl"
+find = '''        hu = umax / n1
+        hv = Y1 / n2'''
+replace = '''        hu = umax / n1
+        hv = Y1 / (n2 + 1)'''
+expect = "vdW-DF kernel table regenerates: continuation rows"
+
+[[mutation]]
+name = "vdw-cont-regenerate-last-row"
+file = "test/scans/vdw_kernel_hermite.jl"
+find = '''store!(out, cont_node(i * hu, j * hv), i, j, n1, hu, hv)'''
+replace = '''store!(out, cont_node(i * hu, j == n2 ? j * hv * (1 - 1.0e-9) : j * hv), i, j, n1, hu, hv)'''
+expect = "vdW-DF kernel table regenerates: continuation rows"

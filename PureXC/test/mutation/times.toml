@@ -609,3 +609,8 @@
 "vdw-kernel-small-log" = 56
 "vdw-kernel-small-chain" = 66
 "vdw-kernel-continuation-ratio" = 57
+"rounding-bound-unit-roundoff" = 60
+"rounding-bound-vsigma-finish" = 60
+"rounding-bound-vrho-potential-term" = 60
+"vdw-cont-regenerate-step" = 300
+"vdw-cont-regenerate-last-row" = 300
