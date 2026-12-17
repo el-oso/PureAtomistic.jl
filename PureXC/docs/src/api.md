@@ -129,5 +129,7 @@ nlc_accumulate!
 nlc_evaluate!
 vv10
 PureXC.VV10Correlation
+vdw_df1
+PureXC.VdWDFCorrelation
 nlc_parameters
 ```

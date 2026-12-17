@@ -204,18 +204,19 @@ m062x(::Type{T} = Float64) where {T} = XC(((1, m062x_x(T)), (1, m062x_c(T))))
 
 The local part of PBE-vdW (Klimeš, Bowler, Michaelides, J. Phys.: Condens. Matter 22, 022201 (2010),
 Eq. (1)), in the number type `T`: PBE exchange plus the PW92 LDA correlation, Libxc's `gga_x_pbe` +
-`lda_c_pw`. The nonlocal correlation of vdW-DF (Dion et al. 2004) is not included.
+`lda_c_pw`. It carries the vdW-DF1 nonlocal correlation of Dion et al. 2004 as its [`nonlocal_term`](@ref)
+([`vdw_df1`](@ref)); `xc_evaluate!` does not include it, [`nlc_evaluate!`](@ref) does.
 """
-pbe_vdw(::Type{T} = Float64) where {T} = XC(((1, pbe_x(T)), (1, lda_c_pw(T))))
+pbe_vdw(::Type{T} = Float64) where {T} = XC(((1, pbe_x(T)), (1, lda_c_pw(T))); nlc = vdw_df1(T))
 
 """
     b88_vdw(T = Float64)
 
 The local part of B88-vdW (same source as [`pbe_vdw`](@ref)), in the number type `T`: B88 exchange plus
-the PW92 LDA correlation, Libxc's `gga_x_b88` + `lda_c_pw`. The nonlocal correlation of vdW-DF is
-not included.
+the PW92 LDA correlation, Libxc's `gga_x_b88` + `lda_c_pw`. Its [`nonlocal_term`](@ref) is the vdW-DF1
+nonlocal correlation ([`vdw_df1`](@ref)), evaluated by [`nlc_evaluate!`](@ref) only.
 """
-b88_vdw(::Type{T} = Float64) where {T} = XC(((1, b88_x(T)), (1, lda_c_pw(T))))
+b88_vdw(::Type{T} = Float64) where {T} = XC(((1, b88_x(T)), (1, lda_c_pw(T))); nlc = vdw_df1(T))
 
 family(xc::XC) = _any_mgga(xc.terms) ? :mgga : _any_gga(xc.terms) ? :gga : :lda
 @inline _any_gga(::Tuple{}) = _EMPTY_ANY
