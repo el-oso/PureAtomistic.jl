@@ -32,10 +32,12 @@ function clock_mhz()
     Sys.islinux() || return NaN
     stat = read("/proc/self/stat", String)
     cpu = parse(Int, split(stat[(findlast(')', stat) + 2):end])[37])
-    for blk in split(read("/proc/cpuinfo", String), "\n\n")
-        occursin(Regex("^processor\\s*:\\s*$cpu\$", "m"), blk) || continue
-        m = match(r"^cpu MHz\s*:\s*([0-9.]+)"m, blk)
-        return isnothing(m) ? NaN : parse(Float64, m[1])
+    current = -1
+    for line in eachline("/proc/cpuinfo")
+        m = match(r"^processor\s*:\s*(\d+)", line)
+        isnothing(m) || (current = parse(Int, m[1]))
+        m = match(r"^cpu MHz\s*:\s*([0-9.]+)", line)
+        isnothing(m) || current != cpu || return parse(Float64, m[1])
     end
     return NaN
 end
