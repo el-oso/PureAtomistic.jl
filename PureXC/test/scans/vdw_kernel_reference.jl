@@ -3,8 +3,7 @@
 # of `specs/nlc/vdw_df.md` section 11. Not run by the test suite; `test/vdw_kernel_tests.jl` includes the
 # module.
 #
-#     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_reference.jl rows W NW > rows_W.txt
-#     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_reference.jl merge rows_*.txt > PureXC/test/scans/data/vdw_kernel_rows.txt
+#     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_reference.jl rows > PureXC/test/scans/data/vdw_kernel_rows_raw.txt
 #     julia --project=PureXC/test PureXC/test/scans/vdw_kernel_reference.jl sumrule
 #
 # Evaluation. With ν(y) = y²/(2h(y/d)), ν′ likewise, h(t) = 1 − exp(−4πt²/9), T of Eq. (15) is the
@@ -307,10 +306,31 @@ module VdWKernelReference
     default_config(::Type{Float64}) = Config(:gl, 16, 0.0, 3.0, 14, 1.5, 1.0e4)
     default_config(::Type{BigFloat}) = Config(:gl, 32, 0.0, 3.0, 36, 1.5, 1.0e9)
 
+    # The uniform-gas sum rule of [D04]: ∫ 4π D² φ(D, D) dD over (0, ∞) vanishes. Gauss-Legendre of `n`
+    # nodes on `npanel` log-spaced panels over [1e-2, dmax] and one panel on [0, 1e-2], plus the integral
+    # of the asymptote -C/(2D⁶) beyond dmax. Returns (integral below dmax, tail, total).
+    function sum_rule(; n::Int = 16, npanel::Int = 40, dmax::Float64 = 40.0)
+        gx, gw = gauss_legendre(Float64, n)
+        cfg = default_config(Float64)
+        edges = vcat(0.0, exp.(range(log(1.0e-2), log(dmax); length = npanel + 1)))
+        total = 0.0
+        for p in 1:(length(edges) - 1)
+            lo = edges[p]
+            hi = edges[p + 1]
+            for i in eachindex(gx)
+                D = lo + (hi - lo) * (1 + gx[i]) / 2
+                total += (hi - lo) / 2 * gw[i] * 4π * D^2 * kernel_phi(D, D, cfg)
+            end
+        end
+        tail = -2π * 12 * (4π / 9)^3 / (3 * dmax^3)
+        return total, tail, total + tail
+    end
+
     @strict_policy (:typestable, :noboxing)
 
 end
 
-if abspath(PROGRAM_FILE) == (@__FILE__) && get(ARGS, 1, "") == "rows"
-    VdWKernelReference.rows(stdout)
+if abspath(PROGRAM_FILE) == (@__FILE__)
+    get(ARGS, 1, "") == "rows" && VdWKernelReference.rows(stdout)
+    get(ARGS, 1, "") == "sumrule" && println(VdWKernelReference.sum_rule())
 end
