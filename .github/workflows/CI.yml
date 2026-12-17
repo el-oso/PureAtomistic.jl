@@ -66,13 +66,15 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
-      # Runs only the items tagged :exhaustive.
+      # Runs only the items tagged :exhaustive and the files that a run with code coverage skips
+      # (`SLOW_UNDER_COVERAGE` in PureXC/test/runtests.jl), so this job runs without coverage.
       - uses: julia-actions/julia-runtest@v1
         env:
           PUREXC_EXHAUSTIVE: '1'
         with:
           project: PureXC
           check_bounds: 'yes'
+          coverage: 'false'
   pureblas:
     name: PureBLAS active (Julia 1.13)
     needs: plan
@@ -145,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
