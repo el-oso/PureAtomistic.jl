@@ -1,0 +1,137 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+Reading input: water_dsdpbep86_631g_1e10.inp
+Title: Water DSD-PBEP86/6-31G
+Logging to: water_dsdpbep86_631g_1e10.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water DSD-PBEP86/6-31G
+Method:       DSD-PBEP86 Double Hybrid
+Basis Set:    6-31g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     SinglePoint
+Convergence:  1.0e-10
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.22166487     0.00000000     0.00000000     0.11730000
+   2 H        0.00000000     1.43090062    -0.88665950     0.00000000     0.75720000    -0.46920000
+   3 H        0.00000000    -1.43090062    -0.88665950     0.00000000    -0.75720000    -0.46920000
+
+System:
+  Atoms:        3
+  Basis:        6-31G
+  AO basis:     13
+
+Running SCF Single Point...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.971914520805  ΔE =  0.000e0
+SCF iter   2  E = -73.773957554169  ΔE =  1.198e0
+SCF iter   3  E = -75.107847402907  ΔE =  1.334e0
+SCF iter   4  E = -75.732437147672  ΔE = 6.246e-1
+SCF iter   5  E = -76.172589626329  ΔE = 4.402e-1
+SCF iter   6  E = -76.173507221812  ΔE = 9.176e-4
+SCF iter   7  E = -76.173575013541  ΔE = 6.779e-5
+SCF iter   8  E = -76.173577385318  ΔE = 2.372e-6
+SCF iter   9  E = -76.173577690687  ΔE = 3.054e-7
+SCF iter  10  E = -76.173577695750  ΔE = 5.063e-9
+SCF iter  11  E = -76.173577690593  ΔE = 5.157e-9
+SCF iter  12  E = -76.173577689596  ΔE = 9.967e-10
+SCF iter  13  E = -76.173577689423  ΔE = 1.729e-10
+SCF iter  14  E = -76.173577689465  ΔE = 4.211e-11
+SCF converged in 14 iterations  E = -76.173577689465
+
+Starting Double-Hybrid PT2 Correlation...
+Starting RI-MP2 Calculation...
+  Mode: Spin-Restricted (R-MP2)
+  Frozen Core: 1 orbitals
+  Building RI-MO tensors...
+  Total MP2 Correlation: -0.1455427921 Hartree
+  Full MP2 Correlation:       -0.1455427921 Hartree
+  Scaled PT2 (c=0.46):         -0.0669496844 Hartree
+  Total Double-Hybrid E:     -76.2405273739 Hartree
+╚════════════════════════════════════════╝
+
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:      -76.173577689465 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.22166487     0.00000000     0.00000000     0.11730000
+   2 H        0.00000000     1.43090062    -0.88665950     0.00000000     0.75720000    -0.46920000
+   3 H        0.00000000    -1.43090062    -0.88665950     0.00000000    -0.75720000    -0.46920000
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1         -19.990718        -543.9752        2.0 
+     2          -1.229730         -33.4626        2.0 
+     3          -0.645294         -17.5594        2.0 
+     4          -0.485972         -13.2240        2.0 
+     5          -0.424086         -11.5400        2.0  (HOMO)
+     6           0.145154           3.9498        0.0  (LUMO)
+     7           0.239731           6.5234        0.0 
+     8           0.957575          26.0569        0.0 
+     9           1.051241          28.6057        0.0 
+    10           1.061795          28.8929        0.0 
+    11           1.108674          30.1686        0.0 
+    12           1.250356          34.0239        0.0 
+    13           1.580299          43.0021        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 O             -0.773714             -0.575871
+   2 H              0.386857              0.287936
+   3 H              0.386857              0.287936
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 O             -0.674792
+   2 H              0.337396
+   3 H              0.337396
+
+
+DIPOLE MOMENT
+-------------
+
+  X:    -0.000000 au
+  Y:    -0.000000 au
+  Z:    -1.020749 au
+  Total:     1.020749 au    (2.5945 Debye)
+
+Calculation completed successfully.
+

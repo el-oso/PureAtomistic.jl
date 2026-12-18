@@ -39,6 +39,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -232.198404556283
+
+[case.benzene_b3lyp_631g_1e10.sha256]
+log = "73ff85e30931ad4604d31818b98e8a3204a6b08b41052f706f4133392ddde0cf"
+stdout = "c00ef12373956a2cfb79c76a4732283eeb795f8643948714e957ce1d75d7049c"
 
 [case.benzene_b3lyp_631g_1e12]
 input = '''
@@ -71,6 +77,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -232.198404556287
+
+[case.benzene_b3lyp_631g_1e12.sha256]
+log = "cbcf76b7c52018ba328234cc7f5a43e5525bbe4cff843a61a7cbbdb66866a5aa"
+stdout = "4a3ebfe28ae1a03218dd104fce82ce72ab6520cb6c77b88ddab0e3c4636f6902"
 
 [case.benzene_pbe_631g_1e10]
 input = '''
@@ -103,6 +115,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -231.891537946172
+
+[case.benzene_pbe_631g_1e10.sha256]
+log = "54de522515426e71dc16c3665fc7d3e48fbf9543b221a3836fd1b383ddb951c8"
+stdout = "0522f17ed0c63bec54f47f1ac16fdcdea80d3104ecfe85932ad7b8d970eb22b2"
 
 [case.benzene_pbe_631g_1e12]
 input = '''
@@ -135,6 +153,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -231.891537946173
+
+[case.benzene_pbe_631g_1e12.sha256]
+log = "653f82adafa17579e9c04a5c56be2f82bfedaed9029b462522bdc43c1b9ce5b0"
+stdout = "0946562c7ac91d42a4b60014d5188360d3c38929b3025ada2e55b7118d6ea5b9"
 
 [case.benzene_rhf_631g]
 input = '''
@@ -383,6 +407,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -0.497431631143
+
+[case.h_pbe_631g_1e10.sha256]
+log = "e66233b3a55e9c1ffee45b0d454aa95fdf25a0235f6de0bfe977b20e4e16fa23"
+stdout = "71785448d354eff1c26c1d98fbd56a9afa80e8958bd3b1af15ec1feb224b674c"
 
 [case.h_pbe_631g_1e12]
 input = '''
@@ -404,6 +434,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -0.497431631143
+
+[case.h_pbe_631g_1e12.sha256]
+log = "78e16396e7f6585d6fc828ee80c5327dc68a826a0c433ed613eb3700a748b097"
+stdout = "1e46e5990013b110079937f896aff5f9edf8d3cf5fdc8a4caf2271a3c864dab0"
 
 [case.o2_b3lyp_631g_1e10]
 input = '''
@@ -426,6 +462,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -150.267516113244
+
+[case.o2_b3lyp_631g_1e10.sha256]
+log = "4963a1e3c4d062be210b3d4face61418167bb9a042d857c19316dc141accb16a"
+stdout = "58f647a61530d544dd94588420dd5d81f11d7a0774de44d43d17f93d82b7b6ae"
 
 [case.o2_b3lyp_631g_1e8]
 input = '''
@@ -448,6 +490,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -150.267516110128
+
+[case.o2_b3lyp_631g_1e8.sha256]
+log = "5d8a6e8102884cbfa718ba7425bc04d53b2085967bfd528497d9873d0924b893"
+stdout = "685504947256de00eec32bacb8a5a91fc07c9b47fde0a4b8e8d242f6ad911418"
 
 [case.o2_pbe_631g_1e10]
 input = '''
@@ -470,6 +518,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -150.128298244558
+
+[case.o2_pbe_631g_1e10.sha256]
+log = "39754860fa2648e8c79cab8dfbf88ad09775d6f2aa5167b605767b1d57a0b2d8"
+stdout = "4b384b161558f08c00be420bbeedadb9584a9faf12b2c5dd575faa991d4c1918"
 
 [case.o2_pbe_631g_1e8]
 input = '''
@@ -492,6 +546,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_open.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -150.128297666581
+
+[case.o2_pbe_631g_1e8.sha256]
+log = "bf7cc40e470bed742acfab15640031e5a3c85adad3b2c65f1f2ad74357878172"
+stdout = "017b0aa87568f35829b05171946ec1a32d53e27bc06a73bfb5546fa7b732487a"
 
 [case.o2_uhf_631g]
 input = '''
@@ -657,6 +717,13 @@ command = "run"
 extract = ["mp2_correlation", "total_energy"]
 exports = []
 tolerance = {mp2_correlation = "mp2.energy", total_energy = "uhf.energy"}
+basis_file = "6-31g.gbs"
+mp2_correlation = -0.2387464364
+total_energy = -149.545553685562
+
+[case.o2_ump2_631g.sha256]
+log = "c91b4b0952bad4751574d53f040f9b6ba11617f01b58f72e03f6adc8498a2768"
+stdout = "93fe4185abf2180d6f10576b9bc20f1e0edec69f533ae6e1e6560ffd667ab16a"
 
 [case.water_b2plyp_631g_1e10]
 input = '''
@@ -680,6 +747,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1564151537
+dh_scaled_pt2 = -0.0422320915
+dh_total_energy = -76.2924385606
+total_energy = -76.250206469097
+
+[case.water_b2plyp_631g_1e10.sha256]
+log = "4f28ce9f60e80ce6606bff555c7a7119eaa0cd94e64ee134a6edd465330c180d"
+stdout = "176dafc78d10a46bc770743b37896f5e29aee18a2d90032ebd3500b9f38a4e16"
 
 [case.water_b2plyp_631g_1e12]
 input = '''
@@ -703,6 +779,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1564151565
+dh_scaled_pt2 = -0.0422320923
+dh_total_energy = -76.2924385614
+total_energy = -76.250206469098
+
+[case.water_b2plyp_631g_1e12.sha256]
+log = "7e70e4d5925e7105f8cb122acd8fc7660d35cf1d41ec2a392972bd784a4f19be"
+stdout = "6b0c6009c5060e2f9d6dfaa1114cbef44da35255efe8fdcccf5eb0ad0287315c"
 
 [case.water_b3lyp_631g_1e10]
 input = '''
@@ -726,6 +811,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.384951576336
+
+[case.water_b3lyp_631g_1e10.sha256]
+log = "c20213bcee5156e6eb63097740fe40b7974c83ba30a8f32783405ef8e94872a7"
+stdout = "7905cac16ae13c37b8a045d732d02c546a3e05e8207d245732b3ef04cc3145a4"
 
 [case.water_b3lyp_631g_1e12]
 input = '''
@@ -749,6 +840,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.384951576346
+
+[case.water_b3lyp_631g_1e12.sha256]
+log = "ae8329f191f7acd60b3033411b987931da10387c533eceb0f6a5dc1a4a2b2314"
+stdout = "d3d8fb24bdc54c1d4de1639897622f0ef05eadda778340af74e428a5b386f9a4"
 
 [case.water_blyp_631g_1e10]
 input = '''
@@ -772,6 +869,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.364701419408
+
+[case.water_blyp_631g_1e10.sha256]
+log = "166a1abd7130b2167381a9ab11548aed937c71e4abb505c216e60067f700e262"
+stdout = "1c29ac7e09ba1175e2dc2cb6d0207ba4360c02e52fd97b3b030fe7369cdcb95b"
 
 [case.water_blyp_631g_1e12]
 input = '''
@@ -795,6 +898,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.364701419408
+
+[case.water_blyp_631g_1e12.sha256]
+log = "ebc20ba44958c8f9ae8544638b2fe4785c6b42617d61b2b507698c09a783e5a0"
+stdout = "e5dac8481daf09cd30a0335f2ac107ab88b2286126b4f100e5ffce1f549e46d0"
 
 [case.water_ccsd]
 input = '''
@@ -850,6 +959,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1455427921
+dh_scaled_pt2 = -0.0669496844
+dh_total_energy = -76.2405273739
+total_energy = -76.173577689465
+
+[case.water_dsdpbep86_631g_1e10.sha256]
+log = "51c9018d52f88d9a3fcc46c00fd030a034554ab24f893573bfc0c5ab3685295e"
+stdout = "73476b2e65af1e9e72d0f03a8a48d8b45c5105044d000955ae998c6f1c8e44a0"
 
 [case.water_dsdpbep86_631g_1e12]
 input = '''
@@ -873,6 +991,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1455427932
+dh_scaled_pt2 = -0.0669496849
+dh_total_energy = -76.2405273744
+total_energy = -76.173577689498
+
+[case.water_dsdpbep86_631g_1e12.sha256]
+log = "23a8536cf5486bb6ae02efa7a025171d299f917bb7a02e182cfa4c9833208c7a"
+stdout = "29bb2199dc762f709a9af65514d4d0cc0e4e4fbf2bf9d7877f417521fe2341e9"
 
 [case.water_lda_631g_1e10]
 input = '''
@@ -896,6 +1023,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.817929950386
+
+[case.water_lda_631g_1e10.sha256]
+log = "355c15696f53b7f03d0094f24d5fb90c1819f176e81ad8afca3ba0ddc22c79b2"
+stdout = "1b9e5ca7637ca27f298e31db17193193d1404abb6ad4478adad2f58f051a313f"
 
 [case.water_lda_631g_1e12]
 input = '''
@@ -919,6 +1052,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.817929950386
+
+[case.water_lda_631g_1e12.sha256]
+log = "065d5f06a0dd0bdb5a09a3a7bdfaf2348bac9072cd19767ca3fb967d48ccceca"
+stdout = "5256df386989b368c9234847ccec630b12b15d0ea7ff9c89128fb8c09ce53592"
 
 [case.water_mp2]
 input = '''
@@ -970,6 +1109,13 @@ command = "run"
 extract = ["mp2_correlation", "total_energy"]
 exports = []
 tolerance = {mp2_correlation = "mp2.energy", total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+mp2_correlation = -0.1280755678
+total_energy = -75.983974465724
+
+[case.water_mp2_631g.sha256]
+log = "25af178003441fe267c6ade0c273c508105344e5465e0293867ef4748b9ae86e"
+stdout = "ec37a58b7f1b875a44aa70358d6463122fe706cbab034d757a20b89b9e1d2ab4"
 
 [case.water_mpw2plyp_631g_1e10]
 input = '''
@@ -993,6 +1139,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1549320879
+dh_scaled_pt2 = -0.038733022
+dh_total_energy = -76.294924054
+total_energy = -76.256191031999
+
+[case.water_mpw2plyp_631g_1e10.sha256]
+log = "7ab33afb96f44994e5133301ca1e82c3cfc8584652e51ecce00624906bf675f4"
+stdout = "5489d40ca3ab83774abdc7ae17cd9f7c075fad348d044c5e1d3ee2d193143f64"
 
 [case.water_mpw2plyp_631g_1e12]
 input = '''
@@ -1016,6 +1171,15 @@ command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
 tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+dh_full_mp2 = -0.1549320918
+dh_scaled_pt2 = -0.0387330229
+dh_total_energy = -76.2949240549
+total_energy = -76.256191032001
+
+[case.water_mpw2plyp_631g_1e12.sha256]
+log = "73a0d72ea908381d1edd4a5894e2d5b3064bb1ec6509ee9d126593b2509f5cfe"
+stdout = "e20c4a017b98d6eee6853d1c031bf46d378d4138fc9d88251008ff033e8ed84a"
 
 [case.water_optfreq]
 input = '''
@@ -1067,6 +1231,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.301030881787
+
+[case.water_pbe0_631g_1e10.sha256]
+log = "7715555805940c7663c6c1f5a78fde37e279ceb42b1376205645186601ab00a8"
+stdout = "a8dace72fcdceabac5ac05c6f1a1d96677d912a91cd8a290ce5ee328a1d67e66"
 
 [case.water_pbe0_631g_1e12]
 input = '''
@@ -1090,6 +1260,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.301030881807
+
+[case.water_pbe0_631g_1e12.sha256]
+log = "7b78ee31fe9f856154929c484f1d741bc5fa79f9fb36179af77113e3f7dd0992"
+stdout = "bb9ffd36eba1cfa70e752def6039a18666cd7bf0ce3b9d9109d75793e329bb6f"
 
 [case.water_pbe_631g]
 input = '''
@@ -1144,6 +1320,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104171112
+
+[case.water_pbe_631g_1e12.sha256]
+log = "c3be9fa2b073266e1ef910aff8cb9144784c89f4e268853a82b277e8761a8701"
+stdout = "0fdc921d6ba6fcb0b2e48c4bdf7f42f9221680e981f069c9861cd89b529305e1"
 
 [case.water_pbe_631g_g0_1e10]
 input = '''
@@ -1168,6 +1350,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298084379069
+
+[case.water_pbe_631g_g0_1e10.sha256]
+log = "f5df1f03b058406668cbfc9e2d973892ba643ad55248e67d6198816aa7411374"
+stdout = "19a2806c808b6bea8cf5f67912307cd1094e0411d06b18a5f77b3e68e12a5c8d"
 
 [case.water_pbe_631g_g0_1e12]
 input = '''
@@ -1192,6 +1380,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298084379069
+
+[case.water_pbe_631g_g0_1e12.sha256]
+log = "75443db0ef2b6db18fc5c39252bd2639a686662b07f7de4941a3966f40944d1c"
+stdout = "b01f1ff1795a8eb12ced883bc01b2437137bda54e5d28a8a68e21e6f0391fde6"
 
 [case.water_pbe_631g_g2_1e10]
 input = '''
@@ -1216,6 +1410,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167432
+
+[case.water_pbe_631g_g2_1e10.sha256]
+log = "f05b61ba50beefbea360db9cf8f0e18df8ae75a8c982a7fad4ab547ca1f8259b"
+stdout = "67c3ee88ad0212873779f221b35777bce16951e1685db844976ccf2b3996ca38"
 
 [case.water_pbe_631g_g2_1e12]
 input = '''
@@ -1240,6 +1440,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167432
+
+[case.water_pbe_631g_g2_1e12.sha256]
+log = "4cc165e5ab93a00e911791a0cb83d94823d5df8be2f996776011cfc33763e009"
+stdout = "a8a14d5ad222da89ab60760a54d249ba056fa6575f2c0f7abed361bce8ef4f4f"
 
 [case.water_pbe_631g_g3_1e10]
 input = '''
@@ -1264,6 +1470,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167436
+
+[case.water_pbe_631g_g3_1e10.sha256]
+log = "b70f279c912fd1cbd457b98fc71a24b9bd6732fd7b3f143b738e0d738baab406"
+stdout = "a971afe3ec9590eb74706242fad91cfe6ed4466f040a7c7d690e2c3bde27dcd9"
 
 [case.water_pbe_631g_g3_1e12]
 input = '''
@@ -1288,6 +1500,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167436
+
+[case.water_pbe_631g_g3_1e12.sha256]
+log = "6647993f97999d32697d026168c231243fdcb8c4761dfc9fdb7fd5440fd0b2bf"
+stdout = "e52ad13a0ae36ff7cb902c95ce68e2e7c55bf67791e5abb750bbfbef009002ce"
 
 [case.water_pbe_631g_g4_1e10]
 input = '''
@@ -1312,6 +1530,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167437
+
+[case.water_pbe_631g_g4_1e10.sha256]
+log = "f2a35086a9ba8c5a4ec012e06d3abcb0fc14c247489fbf9424af305b0f3322c4"
+stdout = "9f7cb3e3717e539e005b31e9bdc504fda290034d0ed7e60e08b8a823dc13d06f"
 
 [case.water_pbe_631g_g4_1e12]
 input = '''
@@ -1336,6 +1560,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.298104167437
+
+[case.water_pbe_631g_g4_1e12.sha256]
+log = "a392418fc69b9820bde3604522c89d2d1cc739ddc09dfff9ba085846a3cab31d"
+stdout = "99ebb357c00dd474854b7bd39496bcdf9fb9665782625fdceda400fe193792ff"
 
 [case.water_rhf_631g]
 input = '''
@@ -1795,6 +2025,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.388113033788
+
+[case.water_tpss_631g_1e10.sha256]
+log = "29b79cea3507c068d6eca6248530fae450640b57f6cce87e05851e09dfc14fd7"
+stdout = "aafcd0510dd32eadbf54a348ce0c414329bd92a1d59fb29765b3ec6770385735"
 
 [case.water_tpss_631g_1e12]
 input = '''
@@ -1818,6 +2054,12 @@ command = "run"
 extract = ["total_energy"]
 exports = []
 tolerance = {total_energy = "dft_closed.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.388113033791
+
+[case.water_tpss_631g_1e12.sha256]
+log = "40888a12d476aa0db7cc8b292a5d9eb8e0297b0afd15e04a87c1129ed1446d51"
+stdout = "f7ff7cf204e00ddbb604582e688aecf7d4c94ec4e5900fa9aa0948b2b68b55dc"
 
 [fixture."examples/h2.inp"]
 atoms = 2
