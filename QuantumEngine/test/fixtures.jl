@@ -66,6 +66,21 @@
     )
 
     """
+        oh_radical() -> Molecule{Float64}
+
+    The OH radical, a doublet, at the experimental equilibrium distance of its X ²Π ground
+    state, r_e = 0.96966 Å (NIST Chemistry WebBook, constants of diatomic molecules, from
+    K. P. Huber and G. Herzberg, *Constants of Diatomic Molecules*, 1979), converted to bohr.
+    """
+    oh_radical() = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.0] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.0, 0.96966] .* ANGSTROM_TO_BOHR),
+        ];
+        multiplicity = 2,
+    )
+
+    """
         water_eri() -> Molecule{Float64}
 
     The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in

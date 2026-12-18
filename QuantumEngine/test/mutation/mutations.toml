@@ -1421,3 +1421,47 @@ file = "src/scf/decorators.jl"
 find = "        mul!(M, transpose(Sc), W)\n        _mirror_lower!(M)\n"
 replace = "        mul!(M, transpose(Sc), W)\n"
 expect = "hubbard: builder"
+
+# The restricted open-shell effective Fock operator and the energy-weighted density.
+
+[[mutation]]
+name = "rohf-closed-open-block-alpha"
+file = "src/scf/rohf.jl"
+find = 'lo == 1 && hi == 2 && return b'
+replace = 'lo == 1 && hi == 2 && return a'
+expect = "rohf: blocks are the energy gradient"
+
+[[mutation]]
+name = "rohf-open-virtual-block-beta"
+file = "src/scf/rohf.jl"
+find = 'lo == 2 && return a'
+replace = 'lo == 2 && return b'
+expect = "rohf: blocks are the energy gradient"
+
+[[mutation]]
+name = "rohf-closed-virtual-block-alpha"
+file = "src/scf/rohf.jl"
+find = 'return (a + b) / 2'
+replace = 'return a'
+expect = "rohf: blocks are the energy gradient"
+
+[[mutation]]
+name = "rohf-canonicalization-weights-swapped"
+file = "src/scf/rohf.jl"
+find = 'return A * a + (1 - A) * b'
+replace = 'return A * b + (1 - A) * a'
+expect = "rohf: canonicalization"
+
+[[mutation]]
+name = "energy-weighted-density-sym-half"
+file = "src/scf/rohf.jl"
+find = 'A[i, j] = (o[o0 + i] * B[i, j] + o[o0 + j] * B[j, i]) / 2'
+replace = 'A[i, j] = (o[o0 + i] * B[i, j] + o[o0 + j] * B[j, i])'
+expect = "energy weighted density: rhf uhf"
+
+[[mutation]]
+name = "rohf-block-order-unsorted"
+file = "src/scf/rohf.jl"
+find = 'lo, hi = minmax(si, sj)'
+replace = 'lo, hi = si, sj'
+expect = "rohf: off-diagonal blocks are symmetric"

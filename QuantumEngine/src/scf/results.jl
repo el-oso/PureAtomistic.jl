@@ -1,8 +1,9 @@
 """
     AbstractReference
 
-The spin treatment of a self-consistent field run: [`RestrictedReference`](@ref) or
-[`UnrestrictedReference`](@ref). [`nspin`](@ref) gives the number of spin channels.
+The spin treatment of a self-consistent field run: [`RestrictedReference`](@ref),
+[`UnrestrictedReference`](@ref) or [`RestrictedOpenReference`](@ref). [`nspin`](@ref) gives the
+number of spin channels.
 """
 abstract type AbstractReference end
 
@@ -24,7 +25,7 @@ struct UnrestrictedReference <: AbstractReference end
     nspin(ref::AbstractReference) -> Int
 
 The number of spin channels a result of `ref` holds: 1 for a restricted reference, 2 for an
-unrestricted one.
+unrestricted or a restricted open-shell one (two densities of one set of orbitals).
 """
 nspin(ref::AbstractReference) = ref isa UnrestrictedReference ? 2 : 1
 

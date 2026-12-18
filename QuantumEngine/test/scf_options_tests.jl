@@ -6,12 +6,12 @@
     @test (@inferred SCFOptions()) isa SCFOptions{Float64}
     @test (@inferred SCFOptions(energy_tol = 1.0e-8)) isa SCFOptions{Float64}
     @test (@inferred SCFOptions{Float32}()) isa SCFOptions{Float32}
-    @test fieldcount(SCFOptions{Float64}) == 20
+    @test fieldcount(SCFOptions{Float64}) == 21
     @test fieldnames(SCFOptions{Float64}) == (
         :max_iterations, :energy_tol, :commutator_tol, :density_tol, :auto_tolerances, :converge_all,
         :diis, :diis_subspace, :diis_start, :damping, :level_shift, :auto_stabilize, :robust,
         :diis_reset_threshold, :beta_break, :smearing, :smearing_width, :nworkers, :memory_limit_bytes,
-        :lenient,
+        :lenient, :rohf_canonicalization,
     )
     o = SCFOptions()
     @test o.energy_tol == 1.0e-6
@@ -22,6 +22,8 @@
     @test (o.max_iterations, o.converge_all, o.diis, o.diis_subspace, o.diis_start) == (50, true, :cdiis, 6, (3, 2))
     @test (o.damping, o.level_shift, o.auto_stabilize, o.robust, o.beta_break) == (0, 0, true, false, 0.99)
     @test (o.smearing, o.smearing_width, o.nworkers, o.memory_limit_bytes, o.lenient) == (:none, 0, 1, 512_000_000, false)
+    @test o.rohf_canonicalization === (0.5, 0.5, 0.5)
+    @test SCFOptions{Float32}().rohf_canonicalization === (0.5f0, 0.5f0, 0.5f0)
     o8 = SCFOptions(energy_tol = 1.0e-8)
     @test o8.commutator_tol == 1.0e-6
     @test o8.density_tol == 1.0e-7
@@ -49,7 +51,7 @@ end
         converge_all = false, diis = :none, diis_subspace = 9, diis_start = (5, 4), damping = 0.25,
         level_shift = 0.5, auto_stabilize = false, robust = true, diis_reset_threshold = 0.05,
         beta_break = 0.75, smearing = :fermi_dirac, smearing_width = 0.01, nworkers = 3,
-        memory_limit_bytes = 1234, lenient = true,
+        memory_limit_bytes = 1234, lenient = true, rohf_canonicalization = (-0.5, 0.25, 1.5),
     )
     o = SCFOptions(; given...)
     expected = merge(given, (auto_tolerances = false,))
@@ -89,6 +91,10 @@ end
     @test_throws "scf: unknown diis method :foo (expected :cdiis, :none, :ediis or :adiis)" SCFOptions{Float32}(diis = :foo)
     @test_throws "scf: nworkers must be ≥ 1, got 0" SCFOptions(nworkers = 0)
     @test_throws "scf: memory_limit_bytes must be ≥ 0, got -1" SCFOptions(memory_limit_bytes = -1)
+    @test_throws "scf: rohf_canonicalization must be finite, got (0.5, NaN, 0.5)" SCFOptions(rohf_canonicalization = (0.5, NaN, 0.5))
+    @test_throws "scf: rohf_canonicalization must be finite, got (Inf, 0.5, 0.5)" SCFOptions{Float32}(rohf_canonicalization = (Inf32, 0.5f0, 0.5f0))
+    @test_throws "scf: rohf_canonicalization must be a tuple of three numbers (A_cc, A_oo, A_vv)" SCFOptions(rohf_canonicalization = (0.5, 0.5))
+    @test_throws "scf: rohf_canonicalization must be a tuple of three numbers (A_cc, A_oo, A_vv)" SCFOptions(rohf_canonicalization = [0.5, 0.5, 0.5])
     @test_throws "scf: give all three tolerances or none for Float32" SCFOptions{Float32}(energy_tol = 1.0f-4)
     @test_throws "scf: give all three tolerances or none for Float32" SCFOptions{Float32}(energy_tol = 1.0f-4, density_tol = 1.0f-3)
     @test_throws ArgumentError SCFOptions{Float32}(density_tol = 1.0f-3)
@@ -96,7 +102,7 @@ end
     @test_throws "scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got Float16" SCFOptions{Float16}()
     @test_throws "scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got BigFloat" SCFOptions{BigFloat}()
     # The positional constructor validates as the keyword one does.
-    rest = (true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 512_000_000, false)
+    rest = (true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 512_000_000, false, (0.5, 0.5, 0.5))
     @test SCFOptions{Float64}(50, 1.0e-6, 1.0e-5, 1.0e-5, false, rest...) === SCFOptions()
     @test SCFOptions{Float32}(50, 0, 0, 0, true, rest...) === SCFOptions{Float32}()
     @test_throws "scf: auto_tolerances is for types other than Float64" SCFOptions{Float64}(50, 0.0, 0.0, 0.0, true, rest...)
@@ -126,10 +132,12 @@ end
 end
 
 @testitem "scf result: shape" begin
-    using QuantumEngine.SCF: AbstractReference, RestrictedReference, UnrestrictedReference, nspin,
+    using QuantumEngine.SCF: AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin,
         EnergyComponents, total, IterationRecord, SCFResult, SCFSummary, total_density, alpha_density, beta_density
     @test RestrictedReference() isa AbstractReference
     @test (nspin(RestrictedReference()), nspin(UnrestrictedReference())) == (1, 2)
+    @test RestrictedOpenReference() isa AbstractReference
+    @test (@inferred nspin(RestrictedOpenReference())) == 2
     # Field order of the energy components; the total sums them in that order.
     @test fieldnames(EnergyComponents{Float64}) == (
         :one_electron, :coulomb, :exchange, :xc, :hubbard, :vdw, :solvation, :field, :entropy, :nuclear,

@@ -35,6 +35,7 @@ concrete, and the constructor checks each value and throws an `ArgumentError` na
 | `nworkers` | 1 | workers of every pool a run opens |
 | `memory_limit_bytes` | 512 000 000 | limit of each in-memory store |
 | `lenient` | `false` | a nearly linearly dependent basis is a warning, not an error |
+| `rohf_canonicalization` | `(0.5, 0.5, 0.5)` | `(A_cc, A_oo, A_vv)`, the weights of `F̃_α` in the diagonal blocks of the restricted open-shell effective Fock matrix; finite |
 
 The Float64 defaults of `commutator_tol` and `density_tol` are evaluated as the comparisons
 `energy_tol ≥ 1e-7` and `energy_tol ≥ 1e-6` against the caps, so the default `energy_tol = 1e-6`
@@ -118,7 +119,9 @@ the larger of the oracle's threshold and the backward error of a symmetric eigen
 
 The reference is a typed argument: [`RestrictedReference`](@ref QuantumEngine.SCF.RestrictedReference)
 or [`UnrestrictedReference`](@ref QuantumEngine.SCF.UnrestrictedReference), with
-[`nspin`](@ref QuantumEngine.SCF.nspin) 1 and 2. The names differ from the `Input.Reference` values
+[`nspin`](@ref QuantumEngine.SCF.nspin) 1 and 2, and the restricted open-shell
+[`RestrictedOpenReference`](@ref QuantumEngine.SCF.RestrictedOpenReference) (`nspin` 2; see "The restricted
+open-shell Fock operator" below). The names differ from the `Input.Reference` values
 `Restricted` and `Unrestricted`, so both modules can be loaded together.
 
 The result of a converged run is an [`SCFResult`](@ref QuantumEngine.SCF.SCFResult)`{R, N, T}` with
@@ -396,6 +399,48 @@ unmixed Fock matrices; the oracle returns the iteration's input densities.
 `⟨S²⟩ − S(S+1) = n_β − Σ_ij |(C_αᵀ S C_β)_ij|²` over the occupied α and β orbitals. It is zero for a
 spin-pure determinant and positive otherwise. The occupations must be 0 or 1, with `n_α` and `n_β`
 ones.
+
+### The restricted open-shell Fock operator
+
+[`RestrictedOpenReference`](@ref QuantumEngine.SCF.RestrictedOpenReference) (`nspin` 2) is one set of
+orbitals `C` with `n_c = n_β` closed, `n_o = n_α − n_β` open and the remaining virtual columns, and the
+two densities `P_α = C_{c∪o} C_{c∪o}ᵀ`, `P_β = C_c C_cᵀ`. Its energy is the unrestricted expression of
+these densities, so `fock!` with two channels and `(C, C)` gives `F_α` and `F_β` on every J/K path.
+`SCFState` does not take this reference yet: it has no restricted open-shell iteration and throws a
+`MethodError`.
+
+[`rohf_fock!`](@ref QuantumEngine.SCF.rohf_fock!)`(FR, R, Fα, Fβ, C, SC, nc, no, can, ws)` forms, with
+`F̃_σ = Cᵀ F_σ C` and `F̃_c = ½(F̃_α + F̃_β)`, the effective Fock matrix `R` in the orbital basis
+
+| block | c | o | v |
+|---|---|---|---|
+| c | `A_cc F̃_α + B_cc F̃_β` | `F̃_β` | `F̃_c` |
+| o | `F̃_β` | `A_oo F̃_α + B_oo F̃_β` | `F̃_α` |
+| v | `F̃_c` | `F̃_α` | `A_vv F̃_α + B_vv F̃_β` |
+
+(C. C. J. Roothaan, Rev. Mod. Phys. 32, 179 (1960)) and the AO operator `FR = (SC) R (SC)ᵀ`, whose
+Roothaan solve gives the next orbitals. The off-diagonal blocks follow from `dE = Σ_σ tr(F_σ dP_σ)`: a
+closed–open rotation moves only β density, an open–virtual rotation only α density and a
+closed–virtual rotation both. Rotating `C_k` into `C_k − t C_l` and `C_l` into `C_l + t C_k` (`k` in the
+earlier space) changes the energy at the rate `−2 R[k, l]` for closed–open and open–virtual pairs and
+`−4 R[k, l]` for closed–virtual pairs; the item "rohf: blocks are the energy gradient" checks each rate
+against central differences of the energy on O2 and OH in STO-3G. The diagonal blocks, with
+`can = (A_cc, A_oo, A_vv)` (the option `rohf_canonicalization`) and `B = 1 − A`, set the orbital
+energies only: the off-diagonal blocks vanish at convergence, whatever `can`. The default `A = B = ½`
+is the canonicalization of M. F. Guest and V. R. Saunders, Mol. Phys. 28, 819 (1974). The cost over the
+unrestricted Fock build is four `n × n` matrix products and the block fill; the products use `ws.A`,
+`ws.B` and `ws.V` of an `EigenWorkspace`, so the call allocates nothing.
+
+[`rohf_gradient!`](@ref QuantumEngine.SCF.rohf_gradient!)`(E, R, nc, no)` writes the antisymmetrized
+off-diagonal blocks of `R` (closed–open, closed–virtual, open–virtual), the orbital gradient in the
+orthonormal orbital basis; its norm is zero at convergence.
+
+[`energy_weighted_density!`](@ref QuantumEngine.SCF.energy_weighted_density!)`(W, C, F, occ, ws)` forms
+`W = Σ_σ C_σ sym(diag(occ_σ) C_σᵀ F_σ C_σ) C_σᵀ`, the Lagrangian of `dE = Σ_σ tr(F_σ dP_σ)` under the
+orthonormality of the orbitals, which the energy gradient contracts with the overlap derivative. For
+the orbitals of a Roothaan solve of `F_σ` it is `Σ_σ Σ_i occ_i ε_i C_i C_iᵀ` (item "energy weighted
+density: rhf uhf", on water RHF and O2 UHF in 6-31G); a restricted open-shell result passes `(C, C)`,
+where `Cᵀ F_σ C` is not diagonal and the full form is needed.
 
 ### Populations and the dipole moment
 
@@ -773,6 +818,7 @@ QuantumEngine.SCF.overlap_tol
 QuantumEngine.SCF.AbstractReference
 QuantumEngine.SCF.RestrictedReference
 QuantumEngine.SCF.UnrestrictedReference
+QuantumEngine.SCF.RestrictedOpenReference
 QuantumEngine.SCF.nspin
 QuantumEngine.SCF.EnergyComponents
 QuantumEngine.SCF.total
@@ -788,6 +834,9 @@ QuantumEngine.SCF.lowdin_orthogonalizer!
 QuantumEngine.SCF.roothaan!
 QuantumEngine.SCF.occupations!
 QuantumEngine.SCF.density!
+QuantumEngine.SCF.rohf_fock!
+QuantumEngine.SCF.rohf_gradient!
+QuantumEngine.SCF.energy_weighted_density!
 QuantumEngine.SCF.DefaultGuess
 QuantumEngine.SCF.GWHGuess
 QuantumEngine.SCF.CoreGuess
