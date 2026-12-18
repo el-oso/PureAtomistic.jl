@@ -73,3 +73,45 @@ versions above:
 |---|---|---|---|
 | water_rhf_631g | 0 | -0.128850912062 | -76.112825377787 |
 | water_rhf_631g | 1 | -0.127813766247 | -76.111788231971 |
+
+## ROHF by direct minimization
+
+`rohf.jl` is an independent restricted open-shell Hartree-Fock reference (the oracle has none).
+The ROHF energy is the UHF energy expression of `P_a = C_a C_a'` and `P_b = C_b C_b'` from one
+orthonormal orbital set `C = C0 exp(K)`: the first `n_b` columns are doubly occupied, the next
+`n_a - n_b` singly occupied. `K` is antisymmetric over the core-open, core-virtual and
+open-virtual pairs. The energy is minimized with Optim's LBFGS; its gradient is one first-order
+directional derivative of the energy per rotation parameter, evaluated on PureTaylor numbers
+(`exp(K)` by scaling and squaring of its Taylor series, written in the script). ForwardDiff is
+not in the environment. The starting orbitals are the natural orbitals of Fermi.jl's UHF total
+density; six restarts from rotated orbitals follow, and the lowest stationary point is kept (no second-order check; every restart reaches the same energy).
+The integrals (S, T, V, ERI) come from GaussianBasis (libcint), the nuclear repulsion from Fermi;
+the UHF energy of Fermi's own densities from these integrals reproduces Fermi's UHF energy to
+1e-13 Ha, which checks the integrals and the energy expression.
+
+Run from `QuantumEngine/` (same thread setting as above):
+
+    julia -t 3,0 --project=test/reference/fermi test/reference/fermi/rohf.jl
+
+The environment's Julia compat is 1.13, which PureTaylor requires (`[sources]` needs it too).
+Versions: Optim 2.3.2 (no ForwardDiff in its dependencies; `[compat]` `Optim = "2"`), PureTaylor
+0.2.0 (path), Julia 1.13.5. The resolved Manifest (not tracked) has no ForwardDiff entry and no `_jll` package beyond
+the Julia standard-library ones, `libcint_jll`, `OpenLibm_jll` and `OpenSpecFun_jll`; the last
+two enter through Fermi (SpecialFunctions), not through Optim or PureTaylor.
+
+Cases are 6-31G (no d shells). The O2 geometry and the 6-31G basis are those of the oracle case
+`o2_uhf_631g`; the OH radical sits at r_e = 0.96966 Angstrom of its X 2Pi state (K. P. Huber and
+G. Herzberg, *Constants of Diatomic Molecules*, 1979, via the NIST Chemistry WebBook), as
+`Fixtures.oh_radical()`.
+
+Convergence: the Euclidean norm of the energy gradient over all rotation parameters, evaluated
+at the final orbitals, is below 1e-10 (O2 7.2e-11, OH 1.8e-12). All six restarts converge to the
+same energy within 2.5e-12 Ha (O2 1.2e-12, OH 2.5e-12), the limit of double-precision rounding
+in the energy sum, so the energies are good to about 3e-12 Ha. For O2 the start from Fermi's UHF
+orbitals converges to a different stationary point, 8.9e-4 Ha higher (`start_stationary_energy`);
+the reported energy is the lower point found by every restart.
+
+| case | ROHF (Ha) | Fermi UHF (Ha) | ROHF - UHF |
+|---|---|---|---|
+| o2_triplet_631g | -149.528857758299 | -149.545553689108 | +1.670e-02 |
+| oh_radical_631g | -75.361848642819 | -75.363170126414 | +1.321e-03 |

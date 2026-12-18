@@ -26,3 +26,36 @@ fermi_mp2_correlation_frozen0 = -0.12885091206169375
 fermi_mp2_correlation_frozen1 = -0.1278137662466455
 fermi_total_energy_frozen0 = -76.11282537778658
 fermi_total_energy_frozen1 = -76.11178823197149
+
+[rohf.o2_triplet_631g]
+fermi_uhf_total_energy = -149.54555368910826
+gradient_norm = 2.6590626730077026e-11
+nalpha = 9
+nao = 18
+nbeta = 7
+nrotations = 95
+orthonormality = 9.0497143198881e-14
+restart_spread = 6.252776074688882e-13
+restarts_converged = 6
+rohf_total_energy = -149.52885775829873
+start_stationary_energy = -149.52796585716249
+uhf_check_difference = -5.684341886080802e-14
+
+[rohf.oh_radical_631g]
+fermi_uhf_total_energy = -75.36317012641364
+gradient_norm = 1.3170314556193933e-12
+nalpha = 5
+nao = 11
+nbeta = 4
+nrotations = 34
+orthonormality = 8.745483793455463e-15
+restart_spread = 1.7905676941154525e-12
+restarts_converged = 6
+rohf_total_energy = -75.3618486428187
+start_stationary_energy = -75.3618486428187
+uhf_check_difference = 0.0
+
+[rohf_meta]
+optim_version = "2.3.2"
+puretaylor_version = "0.2.0"
+rohf_gradient_tolerance = 1.0e-10
