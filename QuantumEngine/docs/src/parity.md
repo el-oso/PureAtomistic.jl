@@ -45,6 +45,7 @@ gives.
 | two nuclei, or a nucleus and a point charge, closer than 1e-12 bohr in the nuclear-repulsion gradient (`Gradients.nuclear_repulsion_gradient!`) | an `ArgumentError` only at exactly zero distance (two coinciding nuclei, or a nucleus on a point charge); any distance above zero, however small, is differentiated; two coinciding point charges do not throw, since their term does not depend on the nuclei | every pair within 1e-12 bohr is skipped, adding nothing (`gradients/nuclear.rs:38`, `:63`) | fail-fast: a coinciding pair has no finite energy; a pair closer than 1e-12 bohr but apart has a finite energy, which QuantumEngine differentiates |
 | a Kohn–Sham run, `KohnSham(spec, jk)` at grid level 1, of `lda`, `pbe`, `blyp`, `b3lyp` or `pbe0` | the PureXC functional on QuantumEngine's grid (75 Mura–Knowles radial points, the 302-point Lebedev rule, Becke partition) | the Libxc-port functional on the oracle's grid (`dft/vxc.rs`) | energies agree to rounding for LDA (water/6-31G, 2e-13 Ha) and to 6e-7 to 1.5e-6 Ha for the gradient-corrected functionals on water, 1.5e-5 and 2.9e-5 Ha for the O2 triplet (pbe, b3lyp); the oracle's Lebedev tables are exact to rounding, so the residual is not a table effect and is not attributed here (items "ks: oracle captures") |
 | a Kohn–Sham run, `KohnSham(spec, jk)` at grid level 1, of `lda`, `pbe`, `blyp`, `b3lyp` or `pbe0` | the PureXC functional on QuantumEngine's grid (75 Mura–Knowles radial points, the 302-point Lebedev rule, Becke partition) | the Libxc-port functional on the oracle's grid (`dft/vxc.rs`) | energies agree to rounding for LDA (water/6-31G, 2e-13 Ha) and to 6e-7 to 1.5e-6 Ha for the gradient-corrected functionals on water, 1.5e-5 and 2.9e-5 Ha for the O2 triplet (pbe, b3lyp); the gradient-corrected residual is not attributed (measurements in "Kohn–Sham residuals against the oracle" below); no test pins it, item "ks: oracle lda capture" covers LDA |
+| a Kohn–Sham run, `KohnSham(spec, jk)` at grid level 1, of `lda`, `pbe`, `blyp`, `b3lyp` or `pbe0` | the PureXC functional on QuantumEngine's grid (75 Mura–Knowles radial points, the 302-point Lebedev rule, Becke partition) | the Libxc-port functional on the oracle's grid (`dft/vxc.rs`) | energies agree to rounding for LDA (water/6-31G, 2e-13 Ha) and to 6e-7 to 1.5e-6 Ha for the gradient-corrected functionals on water, 1.5e-5 and 2.9e-5 Ha for the O2 triplet (pbe, b3lyp); the gradient-corrected residual is the oracle's AO screening (`dft/vxc.rs:221`, "Kohn–Sham residuals against the oracle" below); no test pins it, item "ks: oracle lda capture" covers LDA |
 
 ## The independent DFT reference
 
@@ -80,30 +81,32 @@ grid error, which for `pbe` is 3.7e-9 Ha (level 1 against level 4).
 
 ### Kohn–Sham residuals against the oracle
 
-Water PBE/6-31G at level 1, QuantumEngine minus oracle capture: −1.53e-6 Ha. Measured on one grid
-point set of 67516 points, with the oracle's density cutoffs read from `dft/vxc.rs` and the
-oracle's functional engine called through its public interface as a black box:
+Water PBE/6-31G at level 1, QuantumEngine minus oracle capture: −1.53e-6 Ha. The cause is the oracle's
+AO screening (`dft/vxc.rs:221` restricted, `:683` unrestricted), which keeps an AO at a point only
+when `|φ| > 1e-15`. The gradient of the AO is dropped with its value. A p function vanishes on its
+nodal plane while its gradient does not, so at the grid points on the planes through a nucleus
+(Lebedev points with a zero coordinate) the oracle omits that p function's gradient from ∇ρ and
+returns a wrong σ. Measured on water at the oracle's converged density, on its own 67516 grid points:
 
-- At QuantumEngine's own density and gradient, QuantumEngine's E_xc is −9.269030448078 Ha and
-  Σ w ρ (ε_x + ε_c) from the oracle's engine at the same (ρ, σ) is −9.269030448089: the functional
-  values agree to 1.1e-11.
-- The potentials v_ρ and v_σ agree to about 1e-15 wherever ρ > 1e-7. A few thousand points with
-  ρ < 1e-7 differ: for σ below about 1e-15 the oracle's engine returns exchange and correlation v_σ of
-  ±1e10 that sum to about zero (6e-5 at ρ = 2.6e-10), where QuantumEngine returns −0.196. Setting v_σ
-  to zero at σ < 1.5e-15 in QuantumEngine's potential leaves its SCF energy unchanged to 1e-12 Ha, so
-  this tail is not the cause.
-- The residual is the same, −1.532e-6 Ha, at grid levels 1, 2, 3 and 4 (levels 2 to 4 differ from
-  level 1 by 4e-9 in both programs), so it is not quadrature. Level 0 gives −1.94e-6.
-- QuantumEngine's energy functional evaluated on the oracle's converged density (the MO coefficients
-  of `captured/water_pbe_631g.molden`, re-orthonormalized) is −76.298105694613 Ha, 1.52e-6 below the
-  oracle's energy at that density, and 8.5e-9 above QuantumEngine's own minimum. The residual is
-  therefore in the energy at a given density, not in the SCF fixed point.
-- The same runs for LDA agree to 2e-13 Ha, and the hydrogen atom, which has no p functions, to 1.3e-9
-  Ha; the residual grows with the number of p functions (water 1.5e-6, O2 1.5e-5 and 2.9e-5 Ha).
+- AO values and gradients of the two programs agree to 1e-15 (relative) at six points, and at the
+  point nearest the oxygen nucleus to the printed 1e-10; ρ agrees to 1.7e-13 everywhere.
+- σ differs at 1220 points (relative difference above 1e-8), by up to a relative 6e-6 near the oxygen
+  nucleus. Dropping every AO with `|φ| ≤ 1e-15` together with its gradient in QuantumEngine's σ
+  reproduces the oracle's σ to 1.9e-8 absolute and its ρ to 1.7e-13.
+- The functional on the oracle's (ρ, σ) gives E_xc = −9.269023703901 Ha, against −9.269023703912 from
+  the oracle's `build_vxc` at the same density (1.1e-11). On QuantumEngine's σ at the same points it
+  gives −9.269025227413 Ha, the value of QuantumEngine's own grid. The 1.5235e-6 Ha difference is the
+  whole residual of the total energy: at the oracle's density tr(P h) and ½ tr(P J) agree to 1e-12
+  and the total energies differ by the same 1.5e-6.
+- Independently, the functional values at one (ρ, σ) agree to 1.1e-11, the residual is the same at
+  grid levels 1 to 4, and v_σ differences in the ρ < 1e-7 tail change QuantumEngine's SCF energy by
+  less than 1e-12 Ha.
 
-The cause is not established. The growth with p functions suggests the density gradient of the oracle's
-grid evaluation, which is not verified; no test pins these residuals, and the
-gradient-corrected energies are to be judged against the independent reference energies.
+The oracle's energies for functionals with a gradient are therefore off by the screening on
+molecules with p functions, and the residual grows with their number (water 1.5e-6, O2 1.5e-5 and
+2.9e-5 Ha; only the water attribution was run to the numbers above). The hydrogen atom has no p
+function; its 1.3e-9 Ha is not attributed. No test pins these residuals; the
+gradient-corrected energies are judged against the independent reference energies.
 
 ## The parity harness
 
