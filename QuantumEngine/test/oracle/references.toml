@@ -41,9 +41,15 @@ source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: 
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -232.198404556283
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.benzene_b3lyp_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.benzene_b3lyp_631g_1e10.sha256]
 log = "73ff85e30931ad4604d31818b98e8a3204a6b08b41052f706f4133392ddde0cf"
@@ -79,9 +85,15 @@ source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: 
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -232.198404556287
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.benzene_b3lyp_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.benzene_b3lyp_631g_1e12.sha256]
 log = "cbcf76b7c52018ba328234cc7f5a43e5525bbe4cff843a61a7cbbdb66866a5aa"
@@ -117,9 +129,15 @@ source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: 
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -231.891537946172
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.benzene_pbe_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.benzene_pbe_631g_1e10.sha256]
 log = "54de522515426e71dc16c3665fc7d3e48fbf9543b221a3836fd1b383ddb951c8"
@@ -155,9 +173,15 @@ source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: 
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -231.891537946173
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.benzene_pbe_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.benzene_pbe_631g_1e12.sha256]
 log = "653f82adafa17579e9c04a5c56be2f82bfedaed9029b462522bdc43c1b9ce5b0"
@@ -464,9 +488,15 @@ source = "derived from examples/o2_triplet.inp: basis 6-31g, method b3lyp, scf_c
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_open.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -150.267516113244
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_b3lyp_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.o2_b3lyp_631g_1e10.sha256]
 log = "4963a1e3c4d062be210b3d4face61418167bb9a042d857c19316dc141accb16a"
@@ -492,9 +522,15 @@ source = "derived from examples/o2_triplet.inp: basis 6-31g, method b3lyp, scf_c
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_open.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -150.267516110128
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_b3lyp_631g_1e8.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.o2_b3lyp_631g_1e8.sha256]
 log = "5d8a6e8102884cbfa718ba7425bc04d53b2085967bfd528497d9873d0924b893"
@@ -520,9 +556,15 @@ source = "derived from examples/o2_triplet.inp: basis 6-31g, method pbe, scf_con
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_open.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -150.128298244558
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_pbe_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.o2_pbe_631g_1e10.sha256]
 log = "39754860fa2648e8c79cab8dfbf88ad09775d6f2aa5167b605767b1d57a0b2d8"
@@ -548,9 +590,15 @@ source = "derived from examples/o2_triplet.inp: basis 6-31g, method pbe, scf_con
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_open.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -150.128297666581
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_pbe_631g_1e8.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.o2_pbe_631g_1e8.sha256]
 log = "bf7cc40e470bed742acfab15640031e5a3c85adad3b2c65f1f2ad74357878172"
@@ -755,12 +803,19 @@ source = "examples/h2o_631g_sp.inp geometry: method b2plyp, scf_convergence 1e-1
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1564151537
 dh_scaled_pt2 = -0.0422320915
 dh_total_energy = -76.2924385606
 total_energy = -76.250206469097
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_b2plyp_631g_1e10.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_b2plyp_631g_1e10.sha256]
 log = "4f28ce9f60e80ce6606bff555c7a7119eaa0cd94e64ee134a6edd465330c180d"
@@ -787,12 +842,19 @@ source = "examples/h2o_631g_sp.inp geometry: method b2plyp, scf_convergence 1e-1
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1564151565
 dh_scaled_pt2 = -0.0422320923
 dh_total_energy = -76.2924385614
 total_energy = -76.250206469098
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_b2plyp_631g_1e12.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_b2plyp_631g_1e12.sha256]
 log = "7e70e4d5925e7105f8cb122acd8fc7660d35cf1d41ec2a392972bd784a4f19be"
@@ -819,9 +881,15 @@ source = "examples/h2o_631g_sp.inp geometry: method b3lyp, scf_convergence 1e-10
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.384951576336
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_b3lyp_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_b3lyp_631g_1e10.sha256]
 log = "c20213bcee5156e6eb63097740fe40b7974c83ba30a8f32783405ef8e94872a7"
@@ -848,9 +916,15 @@ source = "examples/h2o_631g_sp.inp geometry: method b3lyp, scf_convergence 1e-12
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.384951576346
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_b3lyp_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_b3lyp_631g_1e12.sha256]
 log = "ae8329f191f7acd60b3033411b987931da10387c533eceb0f6a5dc1a4a2b2314"
@@ -877,9 +951,15 @@ source = "examples/h2o_631g_sp.inp geometry: method blyp, scf_convergence 1e-10,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.364701419408
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_blyp_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_blyp_631g_1e10.sha256]
 log = "166a1abd7130b2167381a9ab11548aed937c71e4abb505c216e60067f700e262"
@@ -906,9 +986,15 @@ source = "examples/h2o_631g_sp.inp geometry: method blyp, scf_convergence 1e-12,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.364701419408
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_blyp_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_blyp_631g_1e12.sha256]
 log = "ebc20ba44958c8f9ae8544638b2fe4785c6b42617d61b2b507698c09a783e5a0"
@@ -967,12 +1053,19 @@ source = "examples/h2o_631g_sp.inp geometry: method dsd-pbep86, scf_convergence 
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1455427921
 dh_scaled_pt2 = -0.0669496844
 dh_total_energy = -76.2405273739
 total_energy = -76.173577689465
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_dsdpbep86_631g_1e10.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_dsdpbep86_631g_1e10.sha256]
 log = "51c9018d52f88d9a3fcc46c00fd030a034554ab24f893573bfc0c5ab3685295e"
@@ -999,12 +1092,19 @@ source = "examples/h2o_631g_sp.inp geometry: method dsd-pbep86, scf_convergence 
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1455427932
 dh_scaled_pt2 = -0.0669496849
 dh_total_energy = -76.2405273744
 total_energy = -76.173577689498
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_dsdpbep86_631g_1e12.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_dsdpbep86_631g_1e12.sha256]
 log = "23a8536cf5486bb6ae02efa7a025171d299f917bb7a02e182cfa4c9833208c7a"
@@ -1147,12 +1247,19 @@ source = "examples/h2o_631g_sp.inp geometry: method mpw2plyp, scf_convergence 1e
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1549320879
 dh_scaled_pt2 = -0.038733022
 dh_total_energy = -76.294924054
 total_energy = -76.256191031999
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_mpw2plyp_631g_1e10.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_mpw2plyp_631g_1e10.sha256]
 log = "7ab33afb96f44994e5133301ca1e82c3cfc8584652e51ecce00624906bf675f4"
@@ -1179,12 +1286,19 @@ source = "examples/h2o_631g_sp.inp geometry: method mpw2plyp, scf_convergence 1e
 command = "run"
 extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
 exports = []
-tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy"}
 basis_file = "6-31g.gbs"
 dh_full_mp2 = -0.1549320918
 dh_scaled_pt2 = -0.0387330229
 dh_total_energy = -76.2949240549
 total_energy = -76.256191032001
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_mpw2plyp_631g_1e12.defects]
+dh_total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_mpw2plyp_631g_1e12.sha256]
 log = "73a0d72ea908381d1edd4a5894e2d5b3064bb1ec6509ee9d126593b2509f5cfe"
@@ -1209,10 +1323,16 @@ source = "examples/legacy_inputs/h2o_optfreq.inp"
 command = "run"
 extract = ["opt_steps", "frequencies"]
 exports = []
-tolerance = {frequencies = "frequency.cm1", opt_energy = "dft_closed.energy"}
+tolerance = {frequencies = "frequency.cm1"}
 basis_file = "sto-3g.gbs"
 frequencies = [2038.4949, 3718.514, 3947.9974]
 opt_energy = -75.2542820402
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_optfreq.defects]
+opt_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_optfreq.sha256]
 log = "5f82acd140ac103affed8bceb015c5919b5d3ddf3e8a47e7c714d3a3cbe33ed4"
@@ -1239,9 +1359,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe0, scf_convergence 1e-10,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.301030881787
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe0_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe0_631g_1e10.sha256]
 log = "7715555805940c7663c6c1f5a78fde37e279ceb42b1376205645186601ab00a8"
@@ -1268,9 +1394,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe0, scf_convergence 1e-12,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.301030881807
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe0_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe0_631g_1e12.sha256]
 log = "7b78ee31fe9f856154929c484f1d741bc5fa79f9fb36179af77113e3f7dd0992"
@@ -1298,9 +1430,15 @@ source = "derived from examples/h2o_631g_sp.inp: method pbe (line 12), export_mo
 command = "run"
 extract = ["total_energy"]
 exports = ["molden"]
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104171112
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g.sha256]
 log = "927b1cfcbab623612c54f56b001cfd15255b1c42158f34eadf9553e45a39b0f4"
@@ -1328,9 +1466,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, scf_convergence 1e-12, 
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104171112
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_1e12.sha256]
 log = "c3be9fa2b073266e1ef910aff8cb9144784c89f4e268853a82b277e8761a8701"
@@ -1358,9 +1502,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 0, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298084379069
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g0_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g0_1e10.sha256]
 log = "f5df1f03b058406668cbfc9e2d973892ba643ad55248e67d6198816aa7411374"
@@ -1388,9 +1538,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 0, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298084379069
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g0_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g0_1e12.sha256]
 log = "75443db0ef2b6db18fc5c39252bd2639a686662b07f7de4941a3966f40944d1c"
@@ -1418,9 +1574,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 2, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167432
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g2_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g2_1e10.sha256]
 log = "f05b61ba50beefbea360db9cf8f0e18df8ae75a8c982a7fad4ab547ca1f8259b"
@@ -1448,9 +1610,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 2, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167432
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g2_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g2_1e12.sha256]
 log = "4cc165e5ab93a00e911791a0cb83d94823d5df8be2f996776011cfc33763e009"
@@ -1478,9 +1646,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 3, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167436
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g3_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g3_1e10.sha256]
 log = "b70f279c912fd1cbd457b98fc71a24b9bd6732fd7b3f143b738e0d738baab406"
@@ -1508,9 +1682,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 3, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167436
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g3_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g3_1e12.sha256]
 log = "6647993f97999d32697d026168c231243fdcb8c4761dfc9fdb7fd5440fd0b2bf"
@@ -1538,9 +1718,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 4, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167437
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g4_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g4_1e10.sha256]
 log = "f2a35086a9ba8c5a4ec012e06d3abcb0fc14c247489fbf9424af305b0f3322c4"
@@ -1568,9 +1754,15 @@ source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 4, scf_convergence
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.298104167437
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_pbe_631g_g4_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_pbe_631g_g4_1e12.sha256]
 log = "a392418fc69b9820bde3604522c89d2d1cc739ddc09dfff9ba085846a3cab31d"
@@ -2160,9 +2352,15 @@ source = "examples/h2o_631g_sp.inp geometry: method tpss, scf_convergence 1e-10,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.388113033788
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_tpss_631g_1e10.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_tpss_631g_1e10.sha256]
 log = "29b79cea3507c068d6eca6248530fae450640b57f6cce87e05851e09dfc14fd7"
@@ -2189,9 +2387,15 @@ source = "examples/h2o_631g_sp.inp geometry: method tpss, scf_convergence 1e-12,
 command = "run"
 extract = ["total_energy"]
 exports = []
-tolerance = {total_energy = "dft_closed.energy"}
+tolerance = {}
 basis_file = "6-31g.gbs"
 total_energy = -76.388113033791
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.water_tpss_631g_1e12.defects]
+total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and drops its gradient with it, so sigma is wrong on the nodal planes of p functions and the gradient-corrected energy is off (parity.md, Known oracle defects)"
 
 [case.water_tpss_631g_1e12.sha256]
 log = "40888a12d476aa0db7cc8b292a5d9eb8e0297b0afd15e04a87c1129ed1446d51"
