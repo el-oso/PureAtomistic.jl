@@ -569,7 +569,7 @@ returns the `nroots` lowest eigenvalues of the real orbital Hessian of the resul
 J. A. Pople, J. Chem. Phys. 66, 3045 (1977)) as a
 [`StabilityReport`](@ref QuantumEngine.SCF.StabilityReport): RHF → RHF (`kind = :rhf_singlet`, the
 default of a restricted result), RHF → UHF (`:rhf_triplet`) and UHF → UHF (`:uhf`, the default of an
-unrestricted one) and ROHF → ROHF (`:rohf`, the only kind of a restricted open-shell result). A negative eigenvalue below `−tol` (default `√eps(T)`) marks the solution
+unrestricted one), ROHF → ROHF (`:rohf`, the only kind of a restricted open-shell result). A negative eigenvalue below `−tol` (default `√eps(T)`) marks the solution
 unstable: a rotation of the orbitals along its eigenvector lowers the energy.
 
 The rotations are the pairs of an occupied and a virtual orbital of each spin channel. An orbital

@@ -1792,3 +1792,26 @@ file = "src/integrals/derivatives.jl"
 find = "return 4j * c - x * e"
 replace = "return 4c - x * e"
 expect = "eri gradient: coulomb keyword"
+
+[[mutation]]
+name = "stability-rohf-closed-open-index"
+file = "src/scf/stability.jl"
+find = 'ws.Z[p, q] + u.Hκ[2][p, q - nc]'
+replace = 'ws.Z[p, q] + u.Hκ[2][p, q - nc + 1]'
+expect = "stability: rohf product is the second derivative"
+
+[[mutation]]
+name = "stability-rohf-open-virtual-index"
+file = "src/scf/stability.jl"
+find = '''ws.Z[p, q] + u.Hκ[1][p, q - na]
+        j += 1'''
+replace = '''ws.Z[p, q] + u.Hκ[1][p, q - na + 1]
+        j += 1'''
+expect = "stability: rohf product is the second derivative"
+
+[[mutation]]
+name = "stability-rohf-kappa-fill-sign"
+file = "src/scf/stability.jl"
+find = 'K[i, a] = X[nocc + a, i]'
+replace = 'K[i, a] = X[i, nocc + a]'
+expect = "stability: rohf product is the second derivative"

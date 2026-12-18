@@ -6,7 +6,7 @@
     StabilityReport{T}
 
 The result of [`stability`](@ref): the lowest `eigenvalues` of the real orbital Hessian of the
-analysis `kind` (`:rhf_singlet`, `:rhf_triplet` or `:uhf`), ascending, with the matching unit
+analysis `kind` (`:rhf_singlet`, `:rhf_triplet`, `:uhf` or `:rohf`), ascending, with the matching unit
 `vectors` (one column per eigenvalue) in the rotation space of [`orbital_hessian_product!`](@ref);
 `stable` when the lowest eigenvalue is at least `−tol`; and `products`, the number of Hessian–vector
 products taken. A rotation space without a pair (no virtual or no occupied orbital) gives no
@@ -305,6 +305,7 @@ end
 function ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::Union{HFBuilder{T}, RIBuilder{T}}) where {T}
     _check_not_kohn_sham(r)
     u = _stability_buffers(r, b, :rohf)
+    _check_rohf_orbitals(r)
     C = r.mo_coefficients[1]
     n = size(C, 1)
     nc, no = r.n_beta, r.n_alpha - r.n_beta
@@ -328,6 +329,19 @@ function ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::
     return ROHFStabilityWorkspace{T, typeof(b)}(
         u, :rohf, nc, no, nv, diagonal, Ft, zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n),
     )
+end
+
+# The pair spaces are read as the first `n_β` orbitals closed and the next `n_α − n_β` open: the two
+# channels share one orbital set and hold leading occupations.
+function _check_rohf_orbitals(r::SCFResult{RestrictedOpenReference, 2, T}) where {T}
+    r.mo_coefficients[1] == r.mo_coefficients[2] ||
+        throw(ArgumentError(@msg("scf: a restricted open-shell result needs one orbital set in both channels")))
+    for (σ, k) in ((1, r.n_alpha), (2, r.n_beta))
+        occ = r.occupations[σ]
+        all(i -> occ[i] == (i <= k), eachindex(occ)) ||
+            throw(ArgumentError(@msg("scf: a restricted open-shell result needs the first $(k) orbitals of channel $(σ) occupied and no other")))
+    end
+    return nothing
 end
 
 # `2 Σ_σ (d_σp − d_σq)(F̃_σ,qq − F̃_σ,pp)`, the Fock term of the Hessian at the rotation of the pair
@@ -431,8 +445,9 @@ end
 
 The stability analysis of the converged Hartree–Fock result `r` of `mol` in `bs`: the `nroots`
 lowest eigenvalues of its real orbital Hessian (Seeger and Pople, 1977) of kind `kind`, RHF → RHF
-(`:rhf_singlet`, the default of a restricted result), RHF → UHF (`:rhf_triplet`) or UHF → UHF
-(`:uhf`, the default of an unrestricted one). The Fock builder of `method` is built as
+(`:rhf_singlet`, the default of a restricted result), RHF → UHF (`:rhf_triplet`), UHF → UHF
+(`:uhf`, the default of an unrestricted one) or ROHF → ROHF (`:rohf`, the default and only kind of a
+restricted open-shell result, analyzed with a [`ROHFStabilityWorkspace`](@ref)). The Fock builder of `method` is built as
 [`SCFState`](@ref) builds it (the one-electron integrals with the options' workers and memory limit)
 and closed before the function returns; the products are those of [`orbital_hessian_product!`](@ref).
 
