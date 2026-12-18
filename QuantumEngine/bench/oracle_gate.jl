@@ -13,9 +13,9 @@
 #
 # The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`.
 #
-# `drive` runs the gate over one set of groups, `integrals` (the default), `scf` or `dft`: 7 rounds of the
-# QuantumEngine arm for every group, each a separate process. A kernel with a single sample is not
-# run again in later rounds. The oracle's `release` and `native`
+# `drive` runs the gate over one set of groups, `integrals` (the default), `scf`, `dft` or
+# `gradients`: 7 rounds of the QuantumEngine arm for every group, each a separate process. A
+# kernel with a single sample is not run again in later rounds. The oracle's `release` and `native`
 # builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
 # `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
 # first round, beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle on the
@@ -27,11 +27,12 @@
 # verification) verbatim, in the results and in each oracle cache entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients] [--oracle-only] [--mac]
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
-# `DFT_ROWS`) have no QuantumEngine arm: `drive --groups dft` takes `--oracle-only`, and `measure`
-# names their kernels but stops before the QuantumEngine arm with an error.
+# `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
+# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`,
+# and `measure` names their kernels but stops before the QuantumEngine arm with an error.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
@@ -866,6 +867,38 @@ const DFT_ROWS = (
     ("scf_dft", "benzene", "pbe", 1, nothing), ("scf_dft", "o2", "pbe", 1, nothing),
 )
 
+# The gradient groups (`--groups gradients`), one kernel each. `g_nuc` is the nuclear-repulsion
+# gradient (1 thread). `g_xc_rks` and `g_xc_uks` are the exchange-correlation gradient at a fixed
+# density from the core-guess orbitals both arms read from one file, as in `GRAD_GROUPS`: `P = 2
+# C_occ C_occᵀ`, and for O2 (`GRADIENT_UKS_MULTIPLICITY`) `P_α` and `P_β` from the same orbitals
+# filled `nocc + 1` and `nocc − 1` deep. O2's core-guess orbitals 7 and 8 are degenerate, so `P_β`
+# fills one of a degenerate pair; the shared file makes it the same density in both arms. The
+# oracle builds the grid inside each call. `g_total` is the whole gradient on a converged SCF
+# (`GRADIENT_CONVERGENCE`, built untimed; RI rows on `GRADIENT_AUX`); its oracle line also holds
+# the gradient's components and the peak resident memory of the process. Rows are (kernel, case,
+# functional, grid level, ri); every row but `g_nuc` is timed at 1 and 4 threads. There is no
+# benzene `g_total` row: every oracle path but RI-J runs the 4-center gradient, about 635 s per
+# call on benzene/6-31G (1 thread), and the RI-J path's per-call time on benzene has not been
+# measured.
+const GRADIENT_KERNELS = ("g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
+const GRADIENT_THREADS = (1, 4)
+const GRADIENT_CONVERGENCE = 1.0e-10
+const GRADIENT_AUX = "def2-universal-jkfit"
+const GRADIENT_UKS_MULTIPLICITY = 3
+const GRADIENT_ROWS = (
+    ("g_nuc", "water", nothing, nothing, nothing), ("g_nuc", "benzene", nothing, nothing, nothing),
+    [("g_xc_rks", c, f, l, nothing) for c in ("water", "benzene") for f in ("pbe", "b3lyp") for l in (1, 3)]...,
+    [("g_xc_uks", "o2", f, l, nothing) for f in ("pbe", "b3lyp") for l in (1, 3)]...,
+    ("g_total", "water", nothing, nothing, nothing), ("g_total", "water", nothing, nothing, "rijk"),
+    ("g_total", "o2", nothing, nothing, nothing), ("g_total", "water", "pbe", 1, nothing),
+    ("g_total", "water", "pbe0", 1, nothing), ("g_total", "water", "b3lyp", 1, nothing),
+    ("g_total", "water", "pbe", 1, "rij"), ("g_total", "o2", "pbe", 1, nothing),
+)
+
+# The kernels the gate times on the oracle alone: `drive` runs their groups with `--oracle-only`,
+# and `measure` refuses them.
+const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
+
 const ROUNDS = 7
 # Criterion, which times the oracle, takes at least 10 samples; both arms use 10. A kernel whose
 # warm-up (QuantumEngine) or first (oracle) call takes more than 2 s (`SLOW_NS`) has one sample
@@ -1077,6 +1110,36 @@ function dft_runs()
     return runs
 end
 
+# The runs of the gradient groups. The orbitals files of the fixed-density XC rows are written to
+# `orbdir` (QE's core-guess orbitals, as in `integral_runs`). `dft` holds `functional` and
+# `grid_level` where the row has them, `ri` for an RI row and `multiplicity` for `g_xc_uks`.
+function gradient_runs(orbdir)
+    runs = []
+    for (kernel, case, functional, level, ri) in GRADIENT_ROWS
+        orb = ""
+        if kernel in ("g_xc_rks", "g_xc_uks")
+            mol = case_molecule(case)
+            orb = write_orbitals(joinpath(orbdir, "$case.txt"), core_guess(build_basis(mol, "6-31g"), mol, NOCC[case]).C)
+        end
+        dft = (;)
+        isnothing(functional) || (dft = merge(dft, (; functional)))
+        isnothing(level) || (dft = merge(dft, (; grid_level = level)))
+        isnothing(ri) || (dft = merge(dft, (; ri)))
+        kernel == "g_xc_uks" && (dft = merge(dft, (; multiplicity = GRADIENT_UKS_MULTIPLICITY)))
+        scf = nothing
+        if kernel == "g_total"
+            open = MULTIPLICITY[case] > 1
+            reference = isnothing(functional) ? (open ? "uhf" : "rhf") : (open ? "uks" : "rks")
+            scf = (; reference, multiplicity = MULTIPLICITY[case], scf_convergence = GRADIENT_CONVERGENCE)
+        end
+        aux = isnothing(ri) ? nothing : GRADIENT_AUX
+        for threads in (kernel == "g_nuc" ? (1,) : GRADIENT_THREADS)
+            push!(runs, gate_run(case, aux, threads, (kernel,); orb, scf, dft))
+        end
+    end
+    return runs
+end
+
 # The arguments both arms take for `run`, other than the kernels and the build.
 function run_args(run)
     a = ["--threads", string(run.threads), "--nocc", string(NOCC[run.case]), "--reps", string(REPS)]
@@ -1087,6 +1150,8 @@ function run_args(run)
     if run.dft !== nothing
         haskey(run.dft, :functional) && append!(a, ["--method", run.dft.functional])
         haskey(run.dft, :grid_level) && append!(a, ["--grid-level", string(run.dft.grid_level)])
+        haskey(run.dft, :ri) && append!(a, ["--ri", run.dft.ri])
+        haskey(run.dft, :multiplicity) && append!(a, ["--multiplicity", string(run.dft.multiplicity)])
     end
     return a
 end
@@ -1254,16 +1319,19 @@ function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
     groups = getopt(args, "groups", "integrals")
-    groups in ("integrals", "scf", "dft") || throw(ArgumentError("bench: --groups is integrals, scf or dft, got $groups"))
+    groups in ("integrals", "scf", "dft", "gradients") ||
+        throw(ArgumentError("bench: --groups is integrals, scf, dft or gradients, got $groups"))
     oracle_only = "--oracle-only" in args
-    (groups == "dft" && !oracle_only) && throw(ArgumentError("bench: the dft groups have no QuantumEngine arm; run them with --oracle-only"))
+    (groups in ("dft", "gradients") && !oracle_only) &&
+        throw(ArgumentError("bench: the $groups groups have no QuantumEngine arm; run them with --oracle-only"))
     harness = harness_binaries()
     meta = (; oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), rustc = readchomp(`rustc --version`), lock)
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() : dft_runs()
+    runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() :
+        groups == "dft" ? dft_runs() : gradient_runs(mktempdir())
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
@@ -1346,7 +1414,7 @@ function measure(args)
     threads = isempty(t) ? nothing : parse(Int, t)
     a = getopt(args, "aux", "")
     aux = isempty(a) ? nothing : a
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., DFT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -1354,13 +1422,13 @@ function measure(args)
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); dft_runs()])
+    runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); dft_runs(); gradient_runs(mktempdir())])
     isempty(runs) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
     oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
-    any(in(DFT_KERNELS), kernels) &&
-        throw(ArgumentError("bench: the dft kernels have no QuantumEngine arm: $(join(filter(in(DFT_KERNELS), kernels), ','))"))
+    any(in(NO_QE_ARM), kernels) &&
+        throw(ArgumentError("bench: these kernels have no QuantumEngine arm: $(join(filter(in(NO_QE_ARM), kernels), ','))"))
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
