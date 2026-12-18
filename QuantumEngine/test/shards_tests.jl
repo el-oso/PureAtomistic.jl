@@ -3,7 +3,7 @@
     Base.include(shards, joinpath(pkgdir(QuantumEngine), "test", "shards.jl"))
     files = String[]
     for (root, _, names) in walkdir(joinpath(pkgdir(QuantumEngine), "test")), n in names
-        endswith(n, ".jl") && occursin("@testitem", read(joinpath(root, n), String)) && push!(files, n)
+        endswith(n, ".jl") && occursin(r"^@testitem"m, read(joinpath(root, n), String)) && push!(files, n)
     end
     @test allunique(files)
     @test sort(files) == sort(collect(keys(shards.FILE_SHARD)))
