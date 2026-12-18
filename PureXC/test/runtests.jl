@@ -69,7 +69,7 @@ const SHARDS = [
             "codeshape_alloc_9_tests.jl", "codeshape_alloc_10_tests.jl",
             "blyp_tests.jl", "blyp_sweep_tests.jl", "m06l_c_rules_tests.jl", "tpss_tests.jl",
             "scan_x_checks_tests.jl", "tpss_xc_tests.jl", "mpw91_tests.jl", "pz_tests.jl", "p86_tests.jl",
-            "m06_c_checks_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
+            "m06_c_checks_tests.jl", "spin_symmetry_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
         ],
     ),
 
