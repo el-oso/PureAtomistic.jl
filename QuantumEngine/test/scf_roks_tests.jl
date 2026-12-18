@@ -231,6 +231,48 @@ end
     end
 end
 
+# The ROKS energy minimized directly over the orbital rotations (`test/reference/fermi/roks.jl`:
+# libcint integrals, PureTaylor gradients, Optim LBFGS to a gradient norm of 1e-10, the
+# exchange-correlation term from QuantumEngine's grid and PureXC, shared with the run) in the same
+# basis, against the run of `SCF` from the GWH and the core guesses. Each run's convergence bound
+# is its own measured reproducibility, and the comparison holds within their sum:
+# - the reference: `restart_spread`, the spread of the energies of its six restarts from
+#   different starting orbitals (1.9e-12 and 4.5e-12 Ha for O2, 5.9e-10 and 3.7e-9 for OH, whose
+#   energy is flat along the rotation of its degenerate π pair on the grid);
+# - the run: for O2 the energy floor of the run (`FLOOR_MULTIPLE * energy_floor`). The Kohn–Sham
+#   runs of OH stop at a commutator of 1e-8 to 1e-7 and their energy has no floor of that kind:
+#   the difference `d` of the energies from the two guesses measures how far the flat valley
+#   reaches, so the GWH run must lie within `spread + d` of the reference and, by the triangle
+#   inequality, the core run within `spread + 2d`.
+# The reference energy is that of the minimization from Fermi's orbitals. Both programs use the
+# same exchange-correlation evaluation, so the test checks the effective Fock operator and the
+# iteration, not that evaluation.
+@testitem "roks: independent reference" setup = [Fixtures, ROKSRef] begin
+    using QuantumEngine.SCF: GWHGuess, CoreGuess, SCFOptions, FLOOR_MULTIPLE, energy_floor
+    using QuantumEngine.System: nalpha, nbeta
+    using TOML
+    ref = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "test", "reference", "fermi", "energies.toml"))["roks"]
+    oh_options = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 3.0e-7, density_tol = 3.0e-7, max_iterations = 200)
+    for (key, mol, f) in (
+            ("o2_triplet_631g_pbe", Fixtures.o2_triplet(), :pbe), ("o2_triplet_631g_b3lyp", Fixtures.o2_triplet(), :b3lyp),
+            ("oh_radical_631g_pbe", Fixtures.oh_radical(), :pbe), ("oh_radical_631g_b3lyp", Fixtures.oh_radical(), :b3lyp),
+        )
+        r = ref[key]
+        @test (nalpha(mol), nbeta(mol)) == (r["nalpha"], r["nbeta"])
+        @test r["functional"] == String(f)
+        options = startswith(key, "o2") ? TIGHT : oh_options
+        eg = roks(mol, "6-31g", f; options, guess = GWHGuess()).energy
+        ec = roks(mol, "6-31g", f; options, guess = CoreGuess()).energy
+        d = abs(eg - ec)
+        run_bound = startswith(key, "o2") ? FLOOR_MULTIPLE * energy_floor(Float64, eg) : d
+        bound_g = r["restart_spread"] + run_bound
+        bound_c = r["restart_spread"] + (startswith(key, "o2") ? run_bound : 2d)
+        println("roks: $(key), E_GWH − E_ref = $(eg - r["roks_total_energy"]), E_core − E_ref = $(ec - r["roks_total_energy"]), bounds $(bound_g), $(bound_c) (reference $(r["restart_spread"]), run $(run_bound))")
+        @test abs(eg - r["roks_total_energy"]) <= bound_g
+        @test abs(ec - r["roks_total_energy"]) <= bound_c
+    end
+end
+
 # The check of a reference against a method, on its concrete signatures.
 @testitem "roks: strict signatures" tags = [:checks] setup = [Fixtures, ROKSRef] begin
     using QuantumEngine.SCF

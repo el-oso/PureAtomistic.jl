@@ -6,10 +6,14 @@ Optim = "429524aa-4258-5aef-a3af-852621145aeb"
 Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
+PureXC = "044ac494-80fc-4ea7-b04d-a67dd3f5a0f9"
+QuantumEngine = "5d0a10cf-6393-458b-a3a8-70ec4cff3756"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 
 [sources]
 PureTaylor = {path = "../../../../PureTaylor"}
+PureXC = {path = "../../../../PureXC"}
+QuantumEngine = {path = "../../.."}
 
 [compat]
 Fermi = "0.5"
@@ -19,5 +23,7 @@ Optim = "2"
 Pkg = "1"
 Printf = "1"
 PureTaylor = "0.2"
+PureXC = "0.1"
+QuantumEngine = "0.1"
 TOML = "1"
 julia = "1.13"

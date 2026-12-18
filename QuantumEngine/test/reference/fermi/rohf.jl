@@ -207,14 +207,17 @@ function run_case(name, oracle_case, mult, charge)
     )
 end
 
-results = Dict(name => run_case(name, oc, mult, ch) for (name, oc, mult, ch) in CASES)
+# `roks.jl` includes this file for the functions above and runs only its own cases.
+if abspath(PROGRAM_FILE) == @__FILE__
+    results = Dict(name => run_case(name, oc, mult, ch) for (name, oc, mult, ch) in CASES)
 
-out = isfile(joinpath(HERE, "energies.toml")) ? TOML.parsefile(joinpath(HERE, "energies.toml")) : Dict{String, Any}()
-meta = out["rohf_meta"] = Dict{String, Any}()
-meta["optim_version"] = pkgversion_of("Optim")
-meta["puretaylor_version"] = pkgversion_of("PureTaylor")
-meta["rohf_gradient_tolerance"] = GRAD_TOL
-out["rohf"] = results
-open(joinpath(HERE, "energies.toml"), "w") do io
-    TOML.print(io, out; sorted = true)
+    out = isfile(joinpath(HERE, "energies.toml")) ? TOML.parsefile(joinpath(HERE, "energies.toml")) : Dict{String, Any}()
+    meta = out["rohf_meta"] = Dict{String, Any}()
+    meta["optim_version"] = pkgversion_of("Optim")
+    meta["puretaylor_version"] = pkgversion_of("PureTaylor")
+    meta["rohf_gradient_tolerance"] = GRAD_TOL
+    out["rohf"] = results
+    open(joinpath(HERE, "energies.toml"), "w") do io
+        TOML.print(io, out; sorted = true)
+    end
 end
