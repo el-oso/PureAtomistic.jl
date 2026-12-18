@@ -44,7 +44,6 @@ dft
   # accAOfunc above 25 aborts in grid_nbfm ("silly accgauss"), so 25 is the tightest AO screen.
   tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
   iterations 200
-  print "quadrature" "xc information" low
 end
 set dft:no_prune logical true
 IN
