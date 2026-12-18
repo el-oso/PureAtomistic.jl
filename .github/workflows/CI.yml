@@ -5,10 +5,12 @@ on:
     tags: ['*']
   pull_request:
 concurrency:
-  # Each ref keeps only its newest run. On main, the plan below diffs against the last commit
-  # whose CI passed, so a cancelled run's changes are tested by the run that replaced it.
+  # One run per ref. On main the running run finishes and a newer push replaces only the waiting
+  # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
+  # main, the plan below diffs against the last commit whose CI passed, so the changes of a
+  # replaced run are tested by the run that replaced it.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # The packages whose jobs run: those with a changed file and those that depend on one (see
   # .github/plan.jl). A change outside the package folders, other than Markdown, runs every package.
