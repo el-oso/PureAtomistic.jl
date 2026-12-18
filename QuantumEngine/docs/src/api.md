@@ -184,6 +184,7 @@ QuantumEngine.Input
 QuantumEngine.Basis
 QuantumEngine.Integrals
 QuantumEngine.Integrals.Special
+QuantumEngine.DFT
 ```
 
 ## Units and elements

@@ -63,7 +63,7 @@ Every error QuantumEngine throws, besides `ArgumentError`, is a subtype of
 | [`SCFNotConverged`](@ref) | `scf: <msg>` |
 | [`OptimizationFailed`](@ref) | `optimization: <msg>` |
 | [`NotImplemented`](@ref) | `not implemented (<section>): <msg>` |
-| [`FunctionalUnavailable`](@ref) | `functional: <msg>` |
+| [`FunctionalUnavailable`](@ref) | `dft: method <name> needs <missing parts> (<step-05 task>)` |
 | [`NumericalError`](@ref) | `numerical: <msg>` |
 | [`JSONSyntaxError`](@ref QuantumEngine.Errors.JSONSyntaxError) | `json: invalid JSON at byte position <n>: <what>` |
 

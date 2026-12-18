@@ -24,6 +24,7 @@ makedocs(;
         "Basis sets" => "basis.md",
         "Integrals" => "integrals.md",
         "Self-consistent field" => "scf.md",
+        "Density functional theory" => "dft.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",
         "Parity with the oracle" => "parity.md",
