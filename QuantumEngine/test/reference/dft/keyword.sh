@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$here/work" && cd "$here/work"
 export OMP_NUM_THREADS=1
-run() { mpirun -np 4 "$NWCHEM" "$1.nw" > "$1.out" 2>&1; grep -H "Total DFT energy" "$1.out" || echo "$1 FAILED"; }
+run() { mpirun -np 4 "$NWCHEM" "$1.nw" > "$1.out" 2>&1 || true; grep -H "Total DFT energy" "$1.out" || echo "$1 FAILED"; }
 while read -r n xc; do
   "$here/gen.sh" "$n" "$xc" 150 14; run "$n"
 done <<'CASES'

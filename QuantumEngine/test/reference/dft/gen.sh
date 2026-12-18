@@ -41,7 +41,8 @@ dft
   xc $xc
   grid lebedev $nrad $nang becke mura nodisk
   convergence energy 1e-11 density 1e-9 nolevelshifting
-  tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 40 accXCfunc 40 accQrad 60
+  # accAOfunc above 25 aborts in grid_nbfm ("silly accgauss"), so 25 is the tightest AO screen.
+  tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
   iterations 200
   print "quadrature" "xc information" low
 end
