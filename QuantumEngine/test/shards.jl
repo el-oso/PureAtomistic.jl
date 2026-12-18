@@ -1,0 +1,31 @@
+# The shards of the suite, by test file name: CI runs one job per shard (QE_SHARD, see runtests.jl).
+# Every test file with an item is in exactly one shard; `shard_of` fails on a file that is in none,
+# so a new test file cannot drop out of CI.
+#
+# strict_tests.jl runs test/strict/check.jl, a process that judges every compiled specialization of
+# the package; under coverage it takes most of the suite's time and gets a shard of its own.
+const SHARDS = [
+    (files = ["strict_tests.jl"],),
+    (
+        files = [
+            "basis_build_tests.jl", "basis_data_tests.jl", "basis_ecp_tests.jl", "basis_gbs_tests.jl", "basis_geometry_tests.jl", "basis_names_tests.jl",
+            "basis_norm_tests.jl", "bench_cases_tests.jl", "boys_tests.jl", "cif_tests.jl", "codeshape_tests.jl", "derivatives_tests.jl", "dft_angular_tests.jl",
+            "dft_radial_tests.jl", "dft_registry_tests.jl", "dict_tests.jl", "eri_tests.jl", "errors_tests.jl", "format_tests.jl", "harness_tests.jl",
+            "hermite_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "jk_tests.jl",
+            "jk_threads_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
+            "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "packed_tests.jl", "pdb_tests.jl",
+            "properties_tests.jl", "quality_tests.jl", "references_tests.jl", "ri_tests.jl", "scf_checkpoint_tests.jl", "scf_diis_tests.jl",
+            "scf_eigen_tests.jl", "scf_float32_tests.jl", "scf_fock_tests.jl", "scf_input_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl",
+            "scf_population_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_smearing_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl",
+            "scf_uhf_tests.jl", "second_derivatives_tests.jl", "shards_tests.jl", "solvents_tests.jl", "special_tests.jl", "system_tests.jl", "trim_tests.jl", "units_tests.jl",
+            "vendored_tests.jl", "xyz_tests.jl", "yaml_tests.jl"
+        ],
+    ),
+]
+
+const FILE_SHARD = Dict{String, Int}(f => k for (k, s) in enumerate(SHARDS) for f in s.files)
+sum(s -> length(s.files), SHARDS) == length(FILE_SHARD) || error("a test file is in two shards")
+
+shard_of(file) = get(FILE_SHARD, file) do
+    error("test file $file is in no shard of shards.jl; add it to `SHARDS`")
+end
