@@ -1,5 +1,32 @@
 # Nuclear gradients
 
+`QuantumEngine.Gradients` holds the analytic gradients of an energy with respect to the nuclear
+positions. Its `ArgumentError` and `DimensionMismatch` messages start with `gradients:`.
+
+## Conventions
+
+Gradients are in Ha/bohr, `∂E/∂R`, so a force is its negative. A
+[`GradientResult`](@ref QuantumEngine.Gradients.GradientResult) holds the total and each of its
+terms as `3 × natom` matrices: column `A` is atom `A` of the molecule. The kernels that add one
+term into a gradient take an `natom × 3` matrix instead, the layout of the derivative kernels of
+`Integrals`.
+
+The nuclear-repulsion term covers the nuclei (atoms with `Z > 0`; a ghost has none) and their
+interaction with the point charges of the molecule; the point charges stay fixed, so that term adds
+to the atoms only. Each pair derivative is taken by forward-mode automatic differentiation
+(PureTaylor) and added to one atom and subtracted from the other.
+
+The energy-weighted density of the Pulay term is `W = Σ_i n_i ε_i C_i C_iᵀ` from the orbitals,
+energies and occupations of a converged run, checked against the electron count of the run, so a
+charged molecule and smeared occupations are weighted as the run occupied them.
+
+```@docs
+QuantumEngine.Gradients.GradientResult
+QuantumEngine.Gradients.GRADIENT_COMPONENTS
+QuantumEngine.Gradients.nuclear_repulsion_gradient!
+QuantumEngine.Gradients.energy_weighted_density!
+```
+
 ## The oracle's gradients
 
 The oracle's analytic gradient at commit 8871d5f1, read from its source, with file and line for

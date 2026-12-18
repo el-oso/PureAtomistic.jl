@@ -84,6 +84,30 @@ end
     end
 end
 
+# Random spectra (`sort(randn(Xoshiro(seed), nmo))`, `nelec = 2 rand(rng, 1:nmo − 1)`) where the
+# Fermi-level bisection alone misses the electron count by more than the rounding bound
+# 2 γ_(nmo+1) n, `γ_k = k eps/(1 − k eps)`, that `occupations!` meets after its count step.
+# Measured, bisection alone: 142 n eps (40 orbitals, w = 0.001) and 52 n eps (13 orbitals,
+# w = 0.01), against bounds of 82 and 28 n eps.
+@testitem "smearing: occupations sum to the electron count" begin
+    using QuantumEngine.SCF: EigenWorkspace, SCFOptions, occupations!, _fermi_level, _smeared_terms
+    using Random: Xoshiro
+    γ(k) = k * eps() / (1 - k * eps())
+    for (nmo, w, seed) in ((40, 0.001, 94), (13, 0.01, 498))
+        rng = Xoshiro(seed)
+        ε = sort(randn(rng, nmo))
+        nelec = 2 * rand(rng, 1:(nmo - 1))
+        bound = 2 * γ(nmo + 1) * nelec
+        raw = zeros(nmo)
+        _smeared_terms(:fermi_dirac, ε, _fermi_level(:fermi_dirac, ε, nelec, 2, w), w, 2, raw)
+        @test abs(sum(raw) - nelec) > bound
+        occ = zeros(nmo)
+        occupations!(occ, ε, nelec, 2, SCFOptions(smearing = :fermi_dirac, smearing_width = w), EigenWorkspace{Float64}(nmo))
+        @test abs(sum(occ) - nelec) <= bound
+        @test all(o -> 0 <= o <= 2, occ)
+    end
+end
+
 # Review Focus 3: a degenerate pair takes the same arithmetic, so its occupations are `==`.
 @testitem "smearing: degenerate" begin
     using QuantumEngine.SCF: EigenWorkspace, SCFOptions, occupations!

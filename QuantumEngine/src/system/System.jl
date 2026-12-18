@@ -199,10 +199,14 @@ end
 """
     nuclear_repulsion(mol::Molecule{T}) -> T
 
-The repulsion energy Σ_{i<j} Z_i Z_j / r_ij (hartree) of the atoms with Z > 0; ghosts carry no
-nucleus. Throws an `ArgumentError` when two such atoms coincide, naming their indices in
-`eachindex(mol.atoms)`. The point charges are not included: their interaction with each other and
-with the nuclei is not part of this energy.
+The electrostatic energy (hartree) of the nuclei and the point charges of `mol`: the repulsion
+Σ_{i<j} Z_i Z_j / r_ij of the atoms with Z > 0 (ghosts carry no nucleus), the interaction
+Σ_{i,c} Z_i q_c / |R_i − r_c| of those nuclei with the point charges, and the interaction
+Σ_{c<d} q_c q_d / |r_c − r_d| of the point charges with each other. Throws an `ArgumentError` when
+two such atoms coincide, naming their indices in `eachindex(mol.atoms)`, when a nucleus sits on a
+point charge, or when two point charges coincide, naming their indices in
+`eachindex(mol.point_charges)`. Its gradient, `Gradients.nuclear_repulsion_gradient!`, does not throw
+for two coinciding point charges, whose pair term does not depend on the nuclei.
 """
 function nuclear_repulsion(mol::Molecule{T}) where {T}
     atoms = mol.atoms
@@ -217,6 +221,22 @@ function nuclear_repulsion(mol::Molecule{T}) where {T}
         r = norm(atoms[i].position - atoms[j].position)
         iszero(r) && throw(ArgumentError(@msg("system: atoms $(i) and $(j) coincide")))
         e += Z_i * Z_j / r
+    end
+    charges = mol.point_charges
+    for i in eachindex(atoms)
+        Z_i = atoms[i].Z
+        Z_i > 0 || continue
+        for c in eachindex(charges)
+            r = norm(atoms[i].position - charges[c].position)
+            iszero(r) && throw(ArgumentError(@msg("system: atom $(i) sits on point charge $(c)")))
+            e += Z_i * charges[c].charge / r
+        end
+    end
+    for c in eachindex(charges), d in eachindex(charges)
+        c < d || continue
+        r = norm(charges[c].position - charges[d].position)
+        iszero(r) && throw(ArgumentError(@msg("system: point charges $(c) and $(d) coincide")))
+        e += charges[c].charge * charges[d].charge / r
     end
     return e
 end

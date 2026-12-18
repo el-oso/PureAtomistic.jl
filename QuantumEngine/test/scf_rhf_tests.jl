@@ -71,6 +71,24 @@ end
     end
 end
 
+# Class (a): the HF parity tolerance, with the two point charges of the case's `charges` block, read
+# by `parse_inp`. The oracle's V_nn holds the nucleus–point-charge and point-charge pair terms
+# (`scf/utils.rs:293-313`), as `nuclear_repulsion` does. Measured, run minus capture: −3.1e-12 Ha
+# (19 iterations).
+@testitem "rhf: oracle parity with point charges" setup = [RHFRef, OracleHarness] begin
+    using QuantumEngine: nuclear_repulsion
+    using QuantumEngine.Input: parse_inp, molecule
+    case = "water_rhf_631g_charges_1e10"
+    mol = molecule(parse_inp(OracleHarness.case_input(case); source = case * ".inp").input)
+    @test length(mol.point_charges) == 2
+    r = rhf(mol, "6-31g")
+    @test r.energy_components.nuclear == nuclear_repulsion(mol)
+    d = r.energy - OracleHarness.reference(case, "total_energy")
+    pc = nuclear_repulsion(mol) - nuclear_repulsion(QuantumEngine.Molecule(mol.atoms))
+    println("rhf: $(case), $(r.iterations) iterations, E − capture = $(d), point-charge terms of V_nn = $(pc)")
+    @test abs(d) <= OracleHarness.tolerance(case, "total_energy")
+end
+
 # On the converged water/6-31G state. Class (b) bounds, with n = 13, N = 10 electrons and κ = κ(S):
 # - Cᵀ S C = I within 2 n eps κ: C = X C′ with X = S^{-1/2} from an eigensolve of backward error
 #   about n eps ‖S‖, which X amplifies by ‖X‖² = 1/λ_min, and the products add n eps.
