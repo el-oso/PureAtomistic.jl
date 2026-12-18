@@ -53,6 +53,8 @@ function population_run(r, S::Matrix{T}, bs, mol) where {T}
         SCFm.population(SCFm.Lowdin(), r, A, bs, mol)
     end
     SCFm.population(SCFm.OracleDDAPC(), r, bs, mol)
+    SCFm.population(SCFm.Bloechl(T(12)), r, bs, mol)
+    SCFm.population(SCFm.DDAPC(SVector{3, T}(12, 13, 14); num_gauss = 2), r, bs, mol)
     SCFm.dipole_moment(r, D, mol)
     SCFm.dipole_moment(r, map(v, D), mol)
     SCFm.dipole_moment(r, D, mol; origin = SVector{3, T}(1, 0, 0))
@@ -61,6 +63,7 @@ function population_run(r, S::Matrix{T}, bs, mol) where {T}
             () -> SCFm.population(SCFm.Lowdin(), r, fill(T(NaN), n, n), bs, mol),
             () -> SCFm.population(SCFm.Mulliken(), r, S, bs, Molecule(mol.atoms[1:1])),
             () -> SCFm.dipole_moment(r, (D[1], D[2], zeros(T, 2, 2)), mol),
+            () -> SCFm.population(SCFm.Bloechl(T(1)), r, bs, mol),
         )
         try
             f()

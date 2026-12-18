@@ -24,14 +24,14 @@ with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf
 unrestricted, with the stability analysis of a converged Hartree–Fock result `stability`
 (a `StabilityReport`, from the products of `orbital_hessian_product!` on a `StabilityWorkspace`) and
 the `stability = :check | :follow` of `run_scf`; and the analysis of a result: the spin contamination `spin_contamination` of an unrestricted
-result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin` and `OracleDDAPC`, and the
+result, the atomic charges `population` of the kinds `Mulliken`, `Lowdin`, `OracleDDAPC` and `Bloechl` (`DDAPC`), and the
 dipole moment `dipole_moment`; and the checkpoint: the basis summary `BasisRecord`, `write_checkpoint`,
 `read_checkpoint` and `compatible`; and the conversion of an input file into a run, `scf_from_input`.
 """
 module SCF
 
 using StrictMode: @strict_policy
-using LinearAlgebra: mul!, Symmetric, eigen, norm, dot
+using LinearAlgebra: mul!, Symmetric, eigen, norm, dot, SingularException
 using StaticArrays: SVector
 using TypeContracts: @contract, Self
 using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
@@ -79,7 +79,7 @@ export WithField, FieldBuilder, WithHubbard, HubbardBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export StabilityReport, StabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
-export spin_contamination, Mulliken, Lowdin, OracleDDAPC, population, dipole_moment
+export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
 export BasisRecord, write_checkpoint, read_checkpoint, compatible
 export scf_from_input
 

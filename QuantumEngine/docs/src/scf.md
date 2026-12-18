@@ -757,20 +757,38 @@ not Blöchl's Gaussian fit.
 
 No literature test case exists for a molecular Gaussian code. The printed charges come from a
 plane-wave PAW/LDA calculation in a periodic cell, at geometries the paper does not state, and the
-paper defines the fit only as a sum over the reciprocal lattice of that cell. A corrected `DDAPC()`
-and `Bloechl()` on a Gaussian-basis molecule therefore still lack:
+paper defines the fit only as a sum over the reciprocal lattice of that cell. The charges are
+therefore computed for a molecule in a periodic orthorhombic box, the paper's own setting, and
+tested against CP2K as an independent reference (below); the printed digits of Tables II and III are
+not reproduced.
 
-- the molecular form of the fit: the paper's sum over `G ≠ 0` has no stated non-periodic limit (an
-  integral over `|G| < G_c` of the density's Fourier transform is one reading; a fit to the
-  potential on Lebedev spheres is another, and is not the paper's functional);
-- the meaning of "variance" for the smallest Gaussian, and the count (three or four) used for each
-  table;
-- the geometry of each table entry (HF, H₂O, NH₃, CH₄, C₂H₄, C₂H₆, CO₂, histidine);
-- an LDA parametrization and an all-electron density with which to reproduce the printed digits
-  under a derived tolerance: a Gaussian-basis LDA density differs from a PAW one by an amount the
-  paper does not bound.
+#### The box form (`Bloechl`, `DDAPC`)
 
-Until each is chosen, `DDAPC()` and `Bloechl()` are not implemented and no test value is recorded.
+`population(Bloechl(cell; gcut, min_radius, pfactor, num_gauss), r, bs, mol)` fits the molecule's
+total charge density (the nuclei as point charges, minus the electrons) as the paper does:
+
+- The reciprocal lattice is that of the orthorhombic `cell`: `G = 2π (n₁/L₁, n₂/L₂, n₃/L₃)`, with
+  `0 < |G| < G_c`.
+- The Fourier components of the electron density are analytic. In the Hermite form of
+  `_hermite_density`, a primitive pair is `Σ_tuv d_tuv ∂_P^(tuv) exp(−p|r − P|²)`, whose transform is
+  `(π/p)^(3/2) exp(−G²/4p) exp(−i G·P) Σ_tuv d_tuv (−iG_x)^t (−iG_y)^u (−iG_z)^v`. A nucleus
+  transforms to `Z exp(−i G·R)`, and a model Gaussian of Eq. 3 to `exp(−G² r²/4) exp(−i G·R)`.
+- The weight is Eq. 15's `4π (G² − G_c²)²/(G² G_c²)`, the constraint `Σq = N` with `N` the total
+  charge, solved as one linear system (Eqs. 16–18). Every Gaussian is scaled by `1/√A_ii` first: the
+  Gaussians of one atom are nearly dependent below `G_c`, and the scaling lowers the condition number
+  of water's system from 1e9 to 5e5. The system is solved in Float64 for either element type.
+- Per-wave-vector work is `_density_ft` and `_bloechl_accumulate!`, per-item kernels of isbits
+  arguments, under a plain loop over the wave vectors.
+- The fit does not depend on where the molecule lies in the cell: a shift multiplies the density's
+  and every Gaussian's transform by the same phase. Measured on water/6-31G in a 20 bohr cube: 2.3e-12.
+- Defaults are CP2K's `FORCE_EVAL/DFT/DENSITY_FITTING`
+  (<https://manual.cp2k.org/trunk/CP2K_INPUT/FORCE_EVAL/DFT/DENSITY_FITTING.html>, read 2026-12-18):
+  `GCUT` 2.44948974 (√6), `MIN_RADIUS` 0.264588604 Å (0.5 bohr), `PFACTOR` 1.5, `NUM_GAUSS` 3. That
+  `MIN_RADIUS` is the `r_c` of Eq. 3 (rather than another width convention) is an assumption of this
+  implementation; it is not stated on the manual page.
+
+Water/6-31G RHF in a 20 bohr cube gives O −0.90126, H +0.45063 (the 30 bohr cube: −0.90184,
++0.45092; the box matters at the 6e-4 level).
 
 ### Level shift, damping and the stabilizer
 
@@ -1305,6 +1323,8 @@ QuantumEngine.SCF.spin_contamination
 QuantumEngine.SCF.Mulliken
 QuantumEngine.SCF.Lowdin
 QuantumEngine.SCF.OracleDDAPC
+QuantumEngine.SCF.Bloechl
+QuantumEngine.SCF.DDAPC
 QuantumEngine.SCF.population
 QuantumEngine.SCF.dipole_moment
 QuantumEngine.SCF.scf_from_input
