@@ -673,8 +673,78 @@ point charge model of the charge density is obtained". CP2K implements these cha
 DDAPC ("Bloechl charges or density derived atomic point charges", input section
 `FORCE_EVAL/DFT/DENSITY_FITTING`, citing Blöchl 1995): `NUM_GAUSS` Gaussians per atom (3), radii from
 `MIN_RADIUS` (0.5 bohr) by the factor `PFACTOR` (1.5), fitted in reciprocal space below `GCUT`
-(√6 bohr⁻¹). The full text of the paper was not read (it is not openly available), so the fit's
-functional and weighting are not recorded here.
+(√6 bohr⁻¹).
+
+What the paper defines (section II; equation numbers are the paper's):
+
+- **Setting.** The density `n(r)` is a periodic array of molecules, each inside one cell of volume
+  `V`, expanded in plane waves `n(G)`. The model density is `n̂ = Σᵢ qᵢ gᵢ(r)` (Eq. 2) with the
+  normalized spherical Gaussians `gᵢ(r) = (√π r_c,i)⁻³ exp(−(|r − Rᵢ|/r_c,i)²)` (Eq. 3). Every atom
+  carries several Gaussians of different `r_c`; dummy atoms are allowed. The point-charge model
+  `n̄ = Σᵢ qᵢ δ(r − Rᵢ)` puts at each site the sum of the charges of the Gaussians there, so the
+  atomic charge is that sum.
+- **Functional minimized (Eq. 15).** `F(qᵢ, λ) = (V/2) Σ_{G≠0} w(G) |n(G) − Σᵢ qᵢ gᵢ(G)|² − λ [n(G=0) V − Σᵢ qᵢ gᵢ(G=0) V]`:
+  a weighted least-squares fit of the Gaussians' Fourier components to the density's, over `G ≠ 0`,
+  with the `G = 0` term as a constraint.
+- **Weighting.** `w(G) = 4π (G² − G_c²)² / (G² G_c²)` for `|G| < G_c`, zero otherwise. It
+  diverges at `G = 0`, which is why that term is a constraint; it emphasizes the low-`G` region that
+  fixes the multipole moments and the width `∫ r² n` (Eqs. 13, 14), and ignores high `G`.
+- **Charge constraint.** `Σᵢ cᵢ qᵢ = N` with `cᵢ = V gᵢ(G=0) = 1` and `N = V n(G=0)`, the total charge
+  (Eqs. 16, 17); the multiplier `λ` enforces it.
+- **Solution (Eqs. 16–18).** With `bᵢ = V Σ_{G≠0} w(G) Re[n*(G) gᵢ(G)]` and
+  `Aᵢⱼ = V Σ_{G≠0} w(G) gᵢ*(G) gⱼ(G)`, the stationarity condition is the linear system
+  `Σⱼ Aᵢⱼ qⱼ + λ cᵢ = bᵢ`, `Σᵢ cᵢ qᵢ = N`, with
+  `qᵢ = Σⱼ (A⁻¹)ᵢⱼ [bⱼ − cⱼ (Σ_{kl} c_k (A⁻¹)_{kl} b_l − N) / (Σ_{mn} c_m (A⁻¹)_{mn} c_n)]`.
+- **Widths and cutoff (section IV).** Each Gaussian's decay length differs from the next by the factor
+  1.5; at least three Gaussians per site are needed, and three to four with the smallest
+  "variance" between 0.5 and 1 a.u. give dipoles within 0.1 D (above 1 a.u. the results degrade
+  abruptly). The tests use `G_c²/2 = 3 Ry`, as printed (CP2K's `GCUT` √6 bohr⁻¹ is the same number,
+  `G_c² = 6 bohr⁻²`, if the paper's energy unit is read as Hartree). Varying `G_c` from 1 to 9 Ry
+  changes the total energy by under 0.13 meV. The paper does not say whether "variance" is `r_c`
+  or `r_c²`.
+- **Method of the numbers.** All test systems were computed with the PAW method and the local
+  density approximation (no parametrization is named), a 30 Ry wave-function cutoff (40 Ry for the
+  F entries of Table I), in an fcc supercell whose periodic images are about 6 Å apart. Molecular
+  geometries are not given anywhere in the paper.
+- **Limits it states.** A homonuclear diatomic's charges are always half the molecular charge, so a
+  point-charge model cannot reproduce its quadrupole; dummy atoms carrying Gaussians are the remedy.
+
+The tables of charges. A minus sign is typeset as "2" in the text extraction of the PDF and read as
+"−" here.
+
+Table II, charges (e) of the hydrogen or oxygen atom: present theory, charge equilibration (QEq,
+Rappe and Goddard), and charges derived from measured electrostatic moments:
+
+| Compound | Atom | Present | QEq | Experiment |
+|---|---|---|---|---|
+| HF | H | 0.405 | 0.46 | 0.41 |
+| H₂O | H | 0.325 | 0.35 | 0.33 |
+| NH₃ | H | 0.275 | 0.24 | 0.27 |
+| CH₄ | H | 0.140 | 0.15 | 0.14 |
+| C₂H₄ | H | 0.148 | 0.15 | 0.17 |
+| C₂H₆ | H | 0.019 | 0.16 | 0.016 ± 0.07 (as printed) |
+| CO₂ | O | −0.345 | −0.45 | −0.33 |
+
+Table III, histidine (the tripeptide Ala–His–Ala for the two comparison columns). Present / QEq /
+AMBER, in e; a dash is a blank in the paper:
+
+| Atom | Present | QEq | AMBER | Atom | Present | QEq | AMBER |
+|---|---|---|---|---|---|---|---|
+| C1 | 0.58 | 0.02 | 0.04 | O11 | −0.48 | −0.46 | −0.50 |
+| C2 | −0.35 | −0.20 | −0.10 | H12 | 0.11 | 0.29 | 0.23 |
+| C3 | −0.07 | 0.16 | −0.03 | H13 | 0.08 | 0.09 | 0.02 |
+| C4 | 0.19 | 0.12 | 0.20 | H14 | 0.11 | 0.11 | 0.04 |
+| C6 | 0.14 | 0.20 | 0.24 | H15 | 0.09 | 0.14 | 0.04 |
+| C9 | 0.45 | — | — | H16 | 0.00 | 0.14 | 0.03 |
+| N5 | −0.59 | −0.32 | −0.51 | H17 | 0.33 | — | — |
+| N7 | −0.02 | −0.50 | −0.15 | H18 | 0.31 | — | — |
+| N8 | −0.87 | — | — | H19 | 0.41 | — | — |
+| O10 | −0.45 | — | — | H20 | 0.10 | 0.14 | 0.04 |
+
+The paper lists each atom's bonded neighbors (for example C1: C2, N8, C9, H16). Table I also gives,
+for the same method, ionization potentials and electron affinities of atoms B, C, N, O, F and
+molecular dipoles (CO 0.09 D, HF 1.83 D, H₂O 1.87 D, NH₃ 1.49 D, HCN 3.10 D); those are energies and
+dipoles, not charges.
 
 Verdict: `½(Mulliken + Löwdin)` is not Blöchl's charges. Blöchl's charges are fitted to the
 density's electrostatics; Mulliken and Löwdin charges are partitions of `tr(P S)` by basis function,
@@ -683,12 +753,22 @@ approximation ("approximated via symmetric Mulliken-Löwdin projection", `popula
 oracle's DDAPC is a fit to the potential, but of point charges on a 26-point cube-and-octahedron set,
 not Blöchl's Gaussian fit.
 
-A corrected `DDAPC()` and `Bloechl()` need: the fit's functional and its weighting
-from the full text of Blöchl 1995 (or from CP2K's description of it); a molecular, non-periodic form
-of it on a Gaussian basis — either the reciprocal-space fit of Gaussian charges to the density, or a
-least-squares fit to the potential on Lebedev spheres (the rules of `DFT`); the Gaussian widths
-(CP2K's defaults above as the starting point); the charge constraint; a `NumericalError` for a failed
-fit; and a literature value for a test molecule (system, charges and source); none is recorded yet.
+No literature test case exists for a molecular Gaussian code. The printed charges come from a
+plane-wave PAW/LDA calculation in a periodic cell, at geometries the paper does not state, and the
+paper defines the fit only as a sum over the reciprocal lattice of that cell. A corrected `DDAPC()`
+and `Bloechl()` on a Gaussian-basis molecule therefore still lack:
+
+- the molecular form of the fit: the paper's sum over `G ≠ 0` has no stated non-periodic limit (an
+  integral over `|G| < G_c` of the density's Fourier transform is one reading; a fit to the
+  potential on Lebedev spheres is another, and is not the paper's functional);
+- the meaning of "variance" for the smallest Gaussian, and the count (three or four) used for each
+  table;
+- the geometry of each table entry (HF, H₂O, NH₃, CH₄, C₂H₄, C₂H₆, CO₂, histidine);
+- an LDA parametrization and an all-electron density with which to reproduce the printed digits
+  under a derived tolerance: a Gaussian-basis LDA density differs from a PAW one by an amount the
+  paper does not bound.
+
+Until each is chosen, `DDAPC()` and `Bloechl()` are not implemented and no test value is recorded.
 
 ### Level shift, damping and the stabilizer
 
