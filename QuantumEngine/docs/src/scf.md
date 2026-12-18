@@ -1611,6 +1611,7 @@ QuantumEngine.SCF.total
 QuantumEngine.SCF.IterationRecord
 QuantumEngine.SCF.SCFResult
 QuantumEngine.SCF.SCFSummary
+QuantumEngine.SCF.correlation_energy
 QuantumEngine.SCF.total_density
 QuantumEngine.SCF.alpha_density
 QuantumEngine.SCF.beta_density

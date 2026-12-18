@@ -34,10 +34,11 @@ using StrictMode: @strict_policy
 using LinearAlgebra: mul!, Symmetric, eigen, norm, dot, SingularException
 using StaticArrays: SVector
 using TypeContracts: @contract, Self
-using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
+using ..Errors: @msg, NumericalError, NotImplemented, FunctionalUnavailable, SCFCancelled, SCFNotConverged
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 import ..Integrals: park!, unpark!
+using ..DFT: resolve_functional, grid_level_spec, pt2
 using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
@@ -72,7 +73,7 @@ include("input.jl")
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
 export rohf_fock!, rohf_gradient!, energy_weighted_density!
-export EnergyComponents, total, IterationRecord, SCFResult, SCFSummary
+export EnergyComponents, total, IterationRecord, SCFResult, SCFSummary, correlation_energy
 export total_density, alpha_density, beta_density
 export EigenWorkspace, symmetric_eigen!
 export lowdin_orthogonalizer!, roothaan!, occupations!, density!

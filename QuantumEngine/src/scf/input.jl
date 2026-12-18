@@ -4,10 +4,69 @@
 
 const AUX_BASIS_DEFAULT = "def2-universal-jkfit"
 
+# The density-functional methods: each is the registry word of its lowercased name.
+const DFT_METHODS = (
+    Input.LDA, Input.PBE, Input.BLYP, Input.SCAN, Input.TPSS, Input.M06L, Input.M062X, Input.PBE0, Input.B3LYP,
+    Input.B88_VDW, Input.PBE_VDW, Input.B97X_D, Input.WB97M_V, Input.B2PLYP, Input.MPW2PLYP, Input.DSD_PBEP86,
+)
+
+# The functionals named by Libxc IDs: no functional is looked up by its Libxc ID.
+const LIBXC_METHODS = (Input.LIBXC_GGA, Input.LIBXC_MGGA, Input.LIBXC_HGGA, Input.LIBXC_HMGGA)
+
+_method_word(m::Input.MethodKind) = Symbol(lowercase(String(Symbol(m))))
+
+# The family of a functional's spec.
+_run_family(spec) = spec.family
+
+# The opposite-spin and same-spin fractions of the PT2 term of the method: the functional's for a
+# double hybrid, 1 and 1 for MP2 (the unscaled correlation energy), 0 and 0 for everything else.
+function _pt2_fractions(inp::Input.InputFile)
+    m = inp.method.kind
+    m === Input.MP2 && return (1.0, 1.0)
+    m in DFT_METHODS || return (0.0, 0.0)
+    return resolve_functional(spec -> map(Float64, pt2(spec)), _method_word(m))
+end
+
+# The method of the input. Hartree–Fock and MP2 (Hartree–Fock followed by the correlation energy)
+# run. A density functional is resolved in the registry, which throws `FunctionalUnavailable` for
+# one QuantumEngine cannot evaluate, and its grid level is checked by `grid_level_spec`; a
+# functional of the LDA and GGA families runs as Kohn–Sham, a double hybrid with its PT2 term, and
+# a meta-GGA throws `NotImplemented` naming the step that builds it. The other methods name the
+# step that builds them. A correlation energy needs a restricted or unrestricted reference and
+# no Hubbard U or field, whose orbitals it would not be the correlation of.
+function _check_method_built(inp::Input.InputFile)
+    m = inp.method.kind
+    m === Input.HF && return nothing
+    word = _method_word(m)
+    if m in DFT_METHODS
+        kind = resolve_functional(_run_family, word)
+        grid_level_spec(inp.grid_level)
+        kind === :mgga && throw(NotImplemented("05-dft §meta-GGA", @msg("method $(word) needs the meta-GGA path, which is not built")))
+        _check_correlated(inp, word)
+        return nothing
+    end
+    m in LIBXC_METHODS && throw(FunctionalUnavailable(word, ["a functional lookup by Libxc ID"], "not scheduled in step 05"))
+    if m === Input.MP2
+        _check_correlated(inp, word)
+        return nothing
+    end
+    m === Input.PWDFT && throw(NotImplemented("15-planewaves", "plane-wave DFT is requested"))
+    throw(NotImplemented("09-post-hf", @msg("method $(word) is requested")))
+end
+
+function _check_correlated(inp::Input.InputFile, word::Symbol)
+    c = _pt2_fractions(inp)
+    (iszero(c[1]) && iszero(c[2])) && return nothing
+    inp.method.reference === Input.RestrictedOpen &&
+        throw(ArgumentError(@msg("scf: method $(word) has a correlation energy, which needs a restricted or unrestricted reference")))
+    (isempty(inp.hubbard) && isnothing(inp.electric_field)) ||
+        throw(ArgumentError(@msg("scf: method $(word) has a correlation energy, which is not defined with a Hubbard U or an electric field")))
+    return nothing
+end
+
 # The conversions of the input file that no code of this build implements throw `NotImplemented`.
 function _check_input_built(inp::Input.InputFile)
-    inp.method.kind === Input.HF ||
-        throw(NotImplemented("05-dft", @msg("method $(Symbol(inp.method.kind)) is not Hartree–Fock; only Hartree–Fock is built")))
+    _check_method_built(inp)
     inp.use_ecp && throw(
         NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")
     )
@@ -67,7 +126,7 @@ end
                    nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false,
                    cancel = Threads.Atomic{Bool}(false)) -> SCFSummary{T}
 
-Runs the Hartree–Fock calculation that the input `inp` asks for on `mol` in `bs`, calls `f(result)`
+Runs the Hartree–Fock or Kohn–Sham calculation that the input `inp` asks for on `mol` in `bs`, calls `f(result)`
 on the full [`SCFResult`](@ref) (`f` returns `nothing`) and returns its [`SCFSummary`](@ref).
 
 The input's `scf_convergence` is the energy threshold, `conv_tol_density` the density threshold,
@@ -109,8 +168,24 @@ The input's `nbo` and `fragments` belong to the driver and are not read here. Th
 function reads, those it leaves to the driver and those it rejects are listed in
 `test/scf_input_tests.jl`, which fails when a field of `InputFile` is in none of them.
 
-Throws `NotImplemented` for an input that asks for what is not built: a method other than
-Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`), solvation
+A density-functional method (`LDA` to `DSD_PBEP86` of `MethodKind`, without `RPA`) is the
+registry word of its lowercased name: [`resolve_functional`](@ref QuantumEngine.DFT.resolve_functional) throws `FunctionalUnavailable`
+for one whose functional QuantumEngine cannot evaluate, and [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) an
+`ArgumentError` for a `grid_level` outside 0–4. A functional named by Libxc IDs (`LIBXC_GGA`, `LIBXC_MGGA`, `LIBXC_HGGA`,
+`LIBXC_HMGGA`) throws `FunctionalUnavailable`. A functional of the LDA and GGA families runs as
+[`KohnSham`](@ref) on the path and the grid of `grid_level` (the Hubbard and field decorators wrap it as they
+wrap Hartree–Fock); a meta-GGA throws `NotImplemented` (`"05-dft §meta-GGA"`).
+
+`MP2` runs Hartree–Fock and a double hybrid its Kohn–Sham run, then both add their correlation
+energy, [`correlation_energy`](@ref QuantumEngine.SCF.correlation_energy): the density-fitted MP2
+parts in the auxiliary basis of the input (`def2-universal-jkfit` by default, which is what the
+oracle's def2-SVP-JKFIT name resolves to) with the default frozen core of `mol`, scaled by
+`(1, 1)` for MP2 and by the functional's `(c_os, c_ss)` for a double hybrid. The summary's `energy` is the total and its
+`correlation_energy` the added term. A restricted-open reference, a Hubbard U or an electric field with
+either throws an `ArgumentError`.
+
+Throws `NotImplemented` for an input that asks for what is not built: a meta-GGA (above), the other
+correlated methods and RPA (`"09-post-hf"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), solvation
 (`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no
@@ -123,6 +198,23 @@ function scf_from_input(
     ) where {F, T <: AbstractFloat}
     _check_input_built(inp)
     options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)
+    c = _pt2_fractions(inp)
+    if iszero(c[1]) && iszero(c[2])
+        return _stage_reference(f, inp, mol, bs, logger, options, cancel)
+    end
+    E_pt2 = Ref(zero(T))
+    summary = _stage_reference(inp, mol, bs, logger, options, cancel) do result
+        f(result)::Nothing
+        E_pt2[] = correlation_energy(result, c, mol, bs, _aux_basis(inp, mol, T, logger), nworkers)::T
+        return nothing
+    end
+    return SCFSummary{T}(summary.energy + E_pt2[], summary.iterations, summary.n_alpha, summary.n_beta, summary.nspin, E_pt2[])
+end
+
+function _stage_reference(
+        f::F, inp::Input.InputFile, mol::Molecule, bs::BasisSet{T}, logger::Logger,
+        options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
     r = inp.method.reference
     if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
         return _stage_path(f, RestrictedReference(), inp, mol, bs, logger, options, cancel)
@@ -192,15 +284,28 @@ function _restart_guess(
     return DensityGuess{nspin(ref), T}[]
 end
 
-# The method: Hartree–Fock on the path, with the input's Hubbard U when it gives one. Each U is
-# converted from eV as the oracle converts it, and a U below 1e-10 eV in magnitude is dropped, as
-# the oracle skips it (`hubbard.rs:57-59`). A U whose symbol names no non-ghost atom with a d or f
-# shell in `bs` adds nothing, as in the oracle; it is logged as a warning instead of applied.
+# Hartree–Fock, or Kohn–Sham with the functional of the input's method word on the grid of its level.
 function _stage_start(
         f::F, ref::AbstractReference, path::AbstractJKPath, inp::Input.InputFile, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
-    method = HartreeFock(path)
+    m = inp.method.kind
+    if m === Input.HF || m === Input.MP2
+        return _stage_hubbard(f, ref, HartreeFock(path), inp, mol, bs, logger, options, cancel)
+    end
+    return resolve_functional(_method_word(m), T) do spec
+        _stage_hubbard(f, ref, KohnSham(spec, path; grid = grid_level_spec(inp.grid_level)), inp, mol, bs, logger, options, cancel)
+    end
+end
+
+# The method with the input's Hubbard U when it gives one. Each U is
+# converted from eV as the oracle converts it, and a U below 1e-10 eV in magnitude is dropped, as
+# the oracle skips it (`hubbard.rs:57-59`). A U whose symbol names no non-ghost atom with a d or f
+# shell in `bs` adds nothing, as in the oracle; it is logged as a warning instead of applied.
+function _stage_hubbard(
+        f::F, ref::AbstractReference, method::AbstractMethod, inp::Input.InputFile, mol::Molecule,
+        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
+    ) where {F, T}
     U = Pair{String, Float64}[]
     for h in inp.hubbard
         abs(h.U) >= 1.0e-10 || continue
