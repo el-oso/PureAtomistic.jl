@@ -20,3 +20,9 @@ julia_version = "1.13.4"
 libcint_jll_version = "6.1.2+1"
 scf_e_conv = 1.0e-12
 scf_max_rms = 1.0e-10
+
+[mp2.water_rhf_631g]
+fermi_mp2_correlation_frozen0 = -0.12885091206169375
+fermi_mp2_correlation_frozen1 = -0.1278137662466455
+fermi_total_energy_frozen0 = -76.11282537778658
+fermi_total_energy_frozen1 = -76.11178823197149

@@ -62,14 +62,15 @@ using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_or
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
     IterationRecord
+using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
-    "jk", "j", "k", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "mo_ovov", "mo_oovv", "ri_mo",
+    "jk", "j", "k", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "mo_ovov", "mo_oovv", "ri_mo", "mp2",
     "g_one", "g_pulay", "g_eri", "g_eri_uhf", "g_ri_j", "g_ri_k", "h_overlap", "h_kinetic", "h_nuclear",
 )
 const RI_KERNELS = (
-    "ri_2c", "ri_3c_sweep", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "ri_mo", "g_ri_j", "g_ri_k",
+    "ri_2c", "ri_3c_sweep", "ri_j", "ri_j_direct", "ri_k", "ri_k_direct", "ri_mo", "mp2", "g_ri_j", "g_ri_k",
     "scf_rij", "scf_rijk", "scf_rik",
 )
 
@@ -199,6 +200,26 @@ function aux_basis(mol, name::AbstractString)
 end
 
 sum_squares(X) = sum(abs2, X)
+
+"""
+    mp2_call(r, bs, aux, fc, threads) -> (E_corr, E_ss, E_os)
+
+One RI-MP2 of the result `r`: the in-core RI context of `bs` and `aux` on `threads` chunks, the `ov`
+blocks of each spin with BLAS on `threads` threads, then the pair sums on `threads` workers with
+BLAS on one thread each (restored afterwards), so that the workers do not share BLAS's threads.
+"""
+function mp2_call(r, bs, aux, fc, threads)
+    ctx = RIContext(bs, aux; nworkers = threads)
+    ns = length(r.mo_coefficients) == 1 ? (r.n_alpha,) : (r.n_alpha, r.n_beta)
+    mos = map(s -> ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]; frozen = fc), Tuple(eachindex(ns)))
+    close(ctx)
+    BLAS.set_num_threads(1)
+    try
+        return mp2(r, length(mos) == 1 ? mos[1] : mos; frozen = fc, nworkers = threads)
+    finally
+        BLAS.set_num_threads(threads)
+    end
+end
 
 """
     population_set!(Xp, Sh, ews, r, S, bs, mol) -> Float64
@@ -439,6 +460,19 @@ function _arm(args)
             mn, md = time_calls(() -> (Rmo = ri_mo_tensor(ctx, C, C)), reps)
             close(ctx)
             checks = (; check = sum_squares(view(Rmo, 1:nocc, (nocc + 1):n, :)))
+        elseif kernel == "mp2"
+            # The oracle's `calculate_mp2_ri` on a converged Hartree–Fock result of the case's
+            # multiplicity (exact J and K, energy_tol 1e-10; setup, untimed), at the default frozen
+            # core: per call the RI context (metric, V^{-1/2}, in-core three-center integrals), the
+            # `ov` blocks and the pair sums. The check is the correlation energy.
+            mult = MULTIPLICITY[case]
+            smol = Molecule(mol.atoms; multiplicity = mult)
+            ref = mult == 1 ? RestrictedReference() : UnrestrictedReference()
+            r = run_scf(ref, smol, bs, HartreeFock(PackedJK()); options = SCFOptions(energy_tol = 1.0e-10, max_iterations = 200), S = g.S, H = g.H)
+            fc = frozen_core(smol)
+            local e
+            mn, md = time_calls(() -> (e = mp2_call(r, bs, aux, fc, threads)), reps)
+            checks = (; check = e.E_corr)
         elseif kernel in ("g_one", "g_pulay")
             # The one-electron gradients, contracted with `P` per atom as the oracle's
             # `grad_one_electron` (T + V) and `grad_pulay_with_w` (S, with `P` as W) contract them.

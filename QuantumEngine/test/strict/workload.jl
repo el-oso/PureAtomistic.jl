@@ -256,6 +256,62 @@ end
 
 # The word of a method spec: one return type for every method of the registry.
 spec_name(spec) = spec.name
+# The RI-MP2 of `Correlation` in `T` on `mol` (closed shell) and its cation (unrestricted), STO-3G
+# with oracle-def2-svp-jkfit (whose metric is conditioned for Float32): the frozen core, the MO integrals with each block and from a view, the
+# workspace serial and on two workers, the contraction with energies as a vector and a view, `mp2`
+# of each reference, `close`, and the errors of each. A function of its own, called once per `T`.
+function correlation_run(::Type{T}, mol) where {T}
+    SCFm = QuantumEngine.SCF
+    Co = QuantumEngine.Correlation
+    bs = build_basis(mol, "sto-3g", T)
+    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+    ctx = QuantumEngine.Integrals.RIContext(bs, build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc))
+    o = SCFm.SCFOptions{T}(; (T === Float64 ? (energy_tol = 1.0e-8,) : (;))...)
+    fc = Co.frozen_core(mol)
+    r = SCFm.run_scf(SCFm.RestrictedReference(), mol, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = o)
+    C, n = r.mo_coefficients[1], r.n_alpha
+    mo = Co.ri_mo_integrals(ctx, C, n, bs.nao - n; frozen = fc)
+    Co.ri_mo_integrals(ctx, view(C, :, :), n, bs.nao - n; blocks = (:ov, :oo, :vv), frozen = fc)
+    for w in (1, 2)
+        ws = Co.MP2Workspace{T}(mo; nworkers = w)
+        Co.mp2_energy!(ws, mo, r.mo_energies[1], fc)
+        Co.mp2_energy!(ws, mo, view(r.mo_energies[1], :), fc)
+        close(ws)
+    end
+    Co.mp2(r, mo; frozen = fc)
+    cation = Molecule(mol.atoms; charge = 1, multiplicity = 2)
+    ru = SCFm.run_scf(SCFm.UnrestrictedReference(), cation, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = o)
+    mos = (
+        Co.ri_mo_integrals(ctx, ru.mo_coefficients[1], ru.n_alpha, bs.nao - ru.n_alpha; frozen = fc),
+        Co.ri_mo_integrals(ctx, ru.mo_coefficients[2], ru.n_beta, bs.nao - ru.n_beta; frozen = fc),
+    )
+    for w in (1, 2)
+        ws = Co.MP2Workspace{T}(mos; nworkers = w)
+        Co.mp2_energy!(ws, mos, ru.mo_energies, fc)
+        close(ws)
+    end
+    Co.mp2(ru, mos; frozen = fc)
+    for f in (
+            () -> Co.FrozenCore(-1),
+            () -> Co.frozen_core(Molecule([Atom("Cs", [0.0, 0.0, 0.0])]; multiplicity = 2)),
+            () -> Co.ri_mo_integrals(ctx, C, n, 1; blocks = (:vo,)),
+            () -> Co.ri_mo_integrals(ctx, C, -1, 1),
+            () -> Co.ri_mo_integrals(ctx, C, n, bs.nao),
+            () -> Co.ri_mo_integrals(ctx, C, n, 1; frozen = Co.FrozenCore(n)),
+            () -> Co.MP2Workspace{T}(mo; nworkers = 0),
+            () -> Co.mp2_energy!(Co.MP2Workspace{T}(mo), mo, r.mo_energies[1][1:1], fc),
+            () -> Co.mp2_energy!(Co.MP2Workspace{T}(Co.ri_mo_integrals(ctx, C, n, 1)), mo, r.mo_energies[1], fc),
+            () -> Co.mp2(r, mo; frozen = Co.FrozenCore(0)),
+            () -> Co.mp2(r, mo; frozen = Co.FrozenCore(n)),
+        )
+        try
+            f()
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        end
+    end
+    return nothing
+end
 
 function run_workload()
     io = IOBuffer()
@@ -1675,6 +1731,9 @@ function run_workload()
     # The input conversion of `SCF`, one call per element type.
     input_run(Float64, water)
     input_run(Float32, Molecule([Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]))
+    # The RI-MP2 of `Correlation`, one call per element type.
+    correlation_run(Float64, water)
+    correlation_run(Float32, water)
     # The restricted run of `SCF`: states with each guess and with S and H given as matrices and
     # views, the iteration, the mixing, the loop with a logger, the whole run, the stop predicate,
     # the sign-flip count, and the errors of each.

@@ -57,3 +57,19 @@ iteration there had an energy change of 7.1e-14 and a density RMS change of
 2.9e-11. The oracle's 1e-12 capture of the same case (`water_rhf_631g_1e12`)
 is -75.983974472323, 1e-12 from its 1e-10 capture. The full-precision values
 are in `energies.toml`.
+
+## RHF MP2
+
+`mp2.jl` runs `Fermi.MollerPlesset.RMP2()` with conventional four-index integrals
+(`df = false`) on `water_rhf_631g`, once with every orbital correlated and once
+with `drop_occ = 1`, at the SCF settings above, and writes the table `mp2` of
+`energies.toml`; `rhf.jl` and `mp2.jl` each keep the other's tables, and both
+read `common.jl`. Run from `QuantumEngine/` with Julia 1.13.5 and the package
+versions above:
+
+    julia -t 3,0 --project=test/reference/fermi test/reference/fermi/mp2.jl
+
+| case | frozen | correlation | total |
+|---|---|---|---|
+| water_rhf_631g | 0 | -0.128850912062 | -76.112825377787 |
+| water_rhf_631g | 1 | -0.127813766247 | -76.111788231971 |

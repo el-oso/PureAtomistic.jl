@@ -1,0 +1,80 @@
+# Correlation
+
+`QuantumEngine.Correlation` computes correlation energies on a converged self-consistent field
+result. It holds the RI-MP2 energy, restricted and unrestricted, and the data its later methods
+read: the frozen core and the density-fitted MO integrals.
+
+```julia
+using QuantumEngine
+using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, PackedJK
+using QuantumEngine.Integrals: RIContext
+using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
+
+r = run_scf(RestrictedReference(), mol, bs, HartreeFock(PackedJK()))
+ctx = RIContext(bs, build_basis(mol, "def2-universal-jkfit"))
+fc = frozen_core(mol)
+mo = ri_mo_integrals(ctx, r.mo_coefficients[1], r.n_alpha, bs.nao - r.n_alpha; frozen = fc)
+e = mp2(r, mo; frozen = fc)          # (E_corr, E_ss, E_os)
+```
+
+An unrestricted result takes a tuple of the α and β integrals, each built from its own orbitals
+and occupied count.
+
+## MO integrals
+
+`MOIntegrals` holds `B^P_pq` with `(pq|rs) ≈ Σ_P B^P_pq B^P_rs` (`V^{-1/2}` of the context, the
+eigenvalues below `RI_INVSQRT_CUTOFF` dropped) for the blocks `ov[a, i, P]`, `oo[j, i, P]` and
+`vv[b, a, P]`. The first orbital index runs fastest:
+
+- `view(ov, :, i, :)` is the `nvir × naux` matrix of occupied orbital `i`, a strided matrix that
+  BLAS reads in place;
+- `reshape(ov, :, naux)` is the `(ia|P)` matrix with the pair `ia` on the rows, the form a
+  ring contraction `Σ_ia f(Δ_ia) B_ia^P B_ia^Q` reads;
+- `reshape(oo, :, naux) * transpose(reshape(vv, :, naux))` is `(ij|ab)` in one product.
+
+Each block is `ri_mo_tensor`'s: `ov = ri_mo_tensor(ctx, Cvir, Cocc)`, so its layout is the one
+`ri_mo_tensor` already returns and no copy or permutation is made.
+
+## Frozen core
+
+`frozen_core(mol)` sums per atom `0` for `Z ≤ 2` (and ghost atoms), `1` for `Z ≤ 10`, `5` for
+`Z ≤ 18`, `9` for `Z ≤ 36` and `18` for `Z ≤ 54`, the table of the oracle's
+`correlation/mp2.rs:199-207`. `FrozenCore(n)` overrides it.
+
+## Evaluation form
+
+For each pair of active occupied orbitals (restricted: `i ≤ j`, the `i ≠ j` pairs counted twice;
+unrestricted: `i < j` within each spin and every `(iα, jβ)`), one BLAS product
+`W = B_i B_jᵀ` (`nvir × nvir`, inner dimension `naux`, `2 nvir² naux` flops), then one pass over
+`(a, b)` with one division per element:
+
+- `E_os += Σ_ab W_ab² / D_ab`, `E_ss += Σ_ab W_ab (W_ab − W_ba) / D_ab`,
+  `D_ab = ε_i + ε_j − ε_a − ε_b`.
+
+Memory: the `ov` block, `nvir · nocc_active · naux` numbers, and one `nvir × nvir` matrix per
+worker. The pairs are dealt to the workers round-robin in a fixed order, each worker adds into its
+own sums and the sums are added in worker order, so a result is `==` from call to call at a fixed
+worker count. The contraction allocates nothing.
+
+Against the oracle's `calculate_mp2_ri` (`correlation/mp2.rs:113-197`), which runs every ordered
+pair `(i, j)`, the restricted sum runs half the products.
+
+## Differences from the oracle
+
+| | oracle (`correlation/mp2.rs`, 8871d5f1) | QuantumEngine |
+|---|---|---|
+| frozen count at or above the occupied count | prints a warning and freezes nothing (`:37-40`) | `ArgumentError` |
+| `Z > 54` | freezes nothing for the atom (`:206`) | `ArgumentError` naming `Z`; pass `FrozenCore(n)` |
+| `\|D\| ≤ 1e-14` | the term is skipped (`:129`, `:158`, `:188`) | no skip: the denominator of a gapped reference is bounded away from zero |
+| output | the total correlation | the total and its same-spin and opposite-spin parts |
+
+## References
+
+- The oracle at 4a78a1d printed −0.1280755678 Ha for water/6-31G RI-MP2 with its
+  def2-SVP-JKFIT placeholder and one frozen orbital; QuantumEngine gives −0.12807556791562
+  (1.2e-10 apart). Captures at 8871d5f1 (`water_mp2_631g`, `o2_ump2_631g`) are compared once they
+  are recorded.
+- Fermi.jl (`test/reference/fermi/mp2.jl`, conventional integrals): water/6-31G RHF MP2
+  −0.12885091206169 (all electrons) and −0.12781376624665 (one frozen orbital). QuantumEngine's
+  contraction on an exact factorization of the four-index integrals agrees to 1.1e-13 Ha; its
+  RI-MP2 with def2-universal-jkfit lies 6.9e-6 Ha above (the fitting error of a JK set).
