@@ -241,6 +241,14 @@ order, so the result does not depend on scheduling. On a water density, `E_xc` a
 dense reference to 1.8e-15 and 8.9e-16, and `V` is the derivative of `E_xc` with
 respect to `P` (central differences, 1.4e-9 to 1.9e-9 for LDA, PBE, BLYP and B3LYP).
 
+With separate spin density matrices, `xc_energy_potential!(Vα, Vβ, ws, Pα, Pβ)` returns the energy and
+both potentials, `V^σ_μν = ∂E_xc/∂P^σ_μν`: the derivative block of spin α is
+`w (v_ρα φ/2 + (2 v_σαα ∇ρ_α + v_σαβ ∇ρ_β)·∇φ)` and that of β has the spins exchanged. With
+`Pα = Pβ = P/2` the energy is that of the closed-shell method and `Vα = Vβ` its potential (to
+0.7 eps of the largest element for LDA, PBE and B3LYP). On the O2 triplet, each spin potential is the
+derivative of `E_xc` along that spin to 3e-10 (central differences, h = 1e-4); for a hydrogen atom,
+whose β density is exactly zero, both potentials agree with a scalar loop over the grid.
+
 ```@docs
 QuantumEngine.DFT.XCWorkspace
 QuantumEngine.DFT.xc_energy_potential!
