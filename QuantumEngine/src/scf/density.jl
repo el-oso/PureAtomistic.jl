@@ -19,7 +19,10 @@ Otherwise each orbital holds `g f_i`, with `w = options.smearing_width` and
 Both satisfy `∂(Σ ε g f − TS)/∂ε_k = g f_k` at fixed electron count. The Fermi level μ makes
 `Σ_i g f_i = nelec_σ`: it is found by bisection on `[min ε − c, max ε + c]`, `c = 40w + 1`, which
 is first checked to contain the root, halving until the electron count at the midpoint equals
-`nelec_σ` or the midpoint equals an endpoint; that midpoint is μ. With `nelec_σ = 0` every
+`nelec_σ` or the midpoint equals an endpoint; that midpoint is μ. The occupations at μ then take
+the step `g f_i ← g f_i + g f_i (1 − f_i) δ` that makes their sum `nelec_σ` to rounding (the
+bisection alone misses it by up to one ulp of μ times dN/dμ); the entropy term is that of the
+occupations before the step. With `nelec_σ = 0` every
 occupation is zero and the entropy term zero (the limit μ → −∞).
 
 Throws an `ArgumentError` when `Base.mightalias` finds `occ` and `ε` sharing memory (views of one
@@ -52,7 +55,31 @@ function occupations!(
     end
     w = options.smearing_width
     μ = _fermi_level(smearing, ε, nelec_σ, g, w)
-    return _smeared_terms(smearing, ε, μ, w, g, occ)
+    mTS = _smeared_terms(smearing, ε, μ, w, g, occ)
+    _fix_count!(occ, nelec_σ, g)
+    return mTS
+end
+
+# Smeared occupations sum to the electron count to rounding; the bisection alone leaves an error of
+# one ulp of μ times dN/dμ. The correction `occ_i += g f_i (1 − f_i) δ`, `δ = (n − Σ occ)/(g Σ f(1 − f))`,
+# is one Newton step in μ for Fermi–Dirac smearing, where df/dμ = f(1 − f)/w; for Gaussian smearing
+# it is a weighting that keeps 0 ≤ f ≤ 1 and fixes the sum, not the exact df/dμ. It is skipped when
+# Σ f(1 − f) = 0, where every f is 0 or 1 and the sum is already exact.
+function _fix_count!(occ::AbstractVector{T}, nelec::Int, g::Int) where {T}
+    t = zero(T)
+    v = zero(T)
+    for o in occ
+        f = o / g
+        t += o
+        v += f * (1 - f)
+    end
+    iszero(v) && return occ
+    δ = (nelec - t) / (g * v)
+    for i in eachindex(occ)
+        f = occ[i] / g
+        occ[i] += g * f * (1 - f) * δ
+    end
+    return occ
 end
 
 # `g` on the `nocc` lowest energies, equal ones in the order of their index, and zero elsewhere.

@@ -11,6 +11,8 @@
 "src/correlation/mp2.jl" = ["correlation_mp2_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
+"src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
+"src/gradients/weighted.jl" = ["gradients_result_tests.jl"]
 "src/integrals/boys.jl" = ["boys_tests.jl"]
 "src/integrals/derivatives.jl" = ["derivatives_tests.jl", "second_derivatives_tests.jl"]
 "src/integrals/eri.jl" = ["eri_tests.jl", "references_tests.jl", "ri_tests.jl"]
@@ -84,6 +86,20 @@ file = "src/system/System.jl"
 find = 'Z_i * Z_j'
 replace = 'Z_i + Z_j'
 expect = "nuclear repulsion"
+
+[[mutation]]
+name = "nuclear-repulsion-point-charge-nucleus-dropped"
+file = "src/system/System.jl"
+find = 'e += Z_i * charges[c].charge / r'
+replace = 'e += 0 * charges[c].charge / r'
+expect = "(nuclear repulsion with point charges|nuclear gradient: fd|oracle parity with point charges)"
+
+[[mutation]]
+name = "nuclear-repulsion-point-charge-pair-dropped"
+file = "src/system/System.jl"
+find = 'e += charges[c].charge * charges[d].charge / r'
+replace = 'e += 0 * charges[d].charge / r'
+expect = "(nuclear repulsion with point charges|oracle parity with point charges)"
 
 [[mutation]]
 name = "spin-parity-check"
@@ -1671,3 +1687,33 @@ file = "src/dft/aos.jl"
 find = "(2lz + 1) * mono * S"
 replace = "(2lz) * mono * S"
 expect = "aos: hessians"
+
+# Nuclear-repulsion gradient and energy-weighted density.
+
+[[mutation]]
+name = "nuclear-gradient-partner-sign"
+file = "src/gradients/nuclear.jl"
+find = "G[og + j - oa, c1 + k - 1] -= g[k]"
+replace = "G[og + j - oa, c1 + k - 1] += g[k]"
+expect = "nuclear gradient: (fd|bigfloat|invariance)"
+
+[[mutation]]
+name = "nuclear-gradient-point-charges-dropped"
+file = "src/gradients/nuclear.jl"
+find = "g = _pair_gradient(T(Z_i) * T(q.charge), d)"
+replace = "g = _pair_gradient(zero(T), d)"
+expect = "nuclear gradient: fd"
+
+[[mutation]]
+name = "weighted-density-energy-dropped"
+file = "src/gradients/weighted.jl"
+find = "w = T(occ[i]) * T(ε[i])"
+replace = "w = T(occ[i])"
+expect = "energy weighted density"
+
+[[mutation]]
+name = "smeared-count-step-dropped"
+file = "src/scf/density.jl"
+find = "occ[i] += g * f * (1 - f) * δ"
+replace = "occ[i] += 0 * δ"
+expect = "smearing: occupations sum to the electron count|energy weighted density: smeared SCF occupations"

@@ -33,7 +33,9 @@ using PureTaylor: Taylor
 # and Float32; then DIIS of `SCF`, with matrix and view arguments and its errors, in Float64 and
 # Float32; then the Hartree–Fock Fock builders of `SCF`, packed and integral-direct, serial and
 # threaded, with matrix and view arguments and their errors, in Float64 and Float32; then the
-# density-fitted Fock builders of `SCF` and their runs, in Float64 and Float32.
+# density-fitted Fock builders of `SCF` and their runs, in Float64 and Float32; then the result type, the
+# nuclear-repulsion gradient and the energy-weighted density of `Gradients`, on matrices and views,
+# with their errors, in Float64 and Float32.
 # One unrestricted state with the guess `g`: the loop, one more iteration, the stop predicate and the
 # spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
 # for concrete argument types.
@@ -1970,6 +1972,40 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
             catch e
                 e isa Union{ArgumentError, DimensionMismatch, NumericalError, SCFNotConverged, SCFCancelled, NotImplemented} ||
                     rethrow()
+            end
+        end
+    end
+    # The result type, the nuclear-repulsion gradient with point charges and the energy-weighted
+    # density of `Gradients`, on matrices and views, and their errors, rendered.
+    GRm = QuantumEngine.Gradients
+    for T in (Float64, Float32)
+        q = [PointCharge(T(-0.5), SVector{3, T}(3, 0, 0))]
+        molg = Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms]; point_charges = q)
+        GRm.GradientResult{T}(3)
+        G = zeros(T, 4, 4)
+        GRm.nuclear_repulsion_gradient!(view(G, 1:3, 1:3), molg)
+        GRm.nuclear_repulsion_gradient!(zeros(T, 3, 3), molg)
+        C = T[i == j ? 1 : 0 for i in 1:4, j in 1:3]
+        e, o = T[-1, 0.5, 1], T[2, 0, 0]
+        GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 6), C, e, o, 2)
+        GRm.energy_weighted_density!(view(zeros(T, 5, 5), 1:4, 1:4), zeros(T, 4, 6), view(C, 1:4, 1:3), e, o, 2)
+        nt = (nuclear = zeros(T, 3, 2),)
+        for f in (
+                () -> GRm.GradientResult{T}(-1), () -> GRm.GradientResult{T, typeof(nt)}(zeros(T, 3, 3), nt),
+                () -> GRm.GradientResult{T, typeof(nt)}(zeros(T, 2, 2), nt),
+                () -> GRm.nuclear_repulsion_gradient!(zeros(T, 2, 3), molg),
+                () -> GRm.nuclear_repulsion_gradient!(zeros(T, 4, 3), Molecule([molg.atoms; molg.atoms[1]])),
+                () -> GRm.nuclear_repulsion_gradient!(zeros(T, 3, 3), Molecule(molg.atoms; point_charges = [PointCharge(one(T), molg.atoms[1].position)])),
+                () -> GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 6), C, e, o, 3),
+                () -> GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 6), C, T[1], o, 2),
+                () -> GRm.energy_weighted_density!(zeros(T, 3, 4), zeros(T, 4, 6), C, e, o, 2),
+                () -> GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 1), C, e, o, 2),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
             end
         end
     end

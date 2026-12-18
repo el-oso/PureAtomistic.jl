@@ -1696,6 +1696,7 @@ total_energy = -75.983974465518
 log = "79c63cb7e5db363832b68428841ac57cb9a9671f9e215f56abba0ee85ae6b713"
 stdout = "2b23871515954e87715694a4bf6cce26f54f0da6be638c2471916c8b93119381"
 
+
 [case.water_rhf_631g_field_1e10]
 input = '''
 # Water RHF/6-31G in a field of 0.01 au along z

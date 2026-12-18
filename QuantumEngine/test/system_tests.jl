@@ -116,6 +116,29 @@ end
     @test_throws "system: ghost atom \"Foo\\r@\" stands for no element" basis_element(Atom{Float64}(0, "Foo\r@", SVector(0.0, 0.0, 0.0), true, 0.0))
 end
 
+# The nucleus–point-charge and point-charge pair terms, against the sum in BigFloat from the same
+# positions. Class (b): 10 terms of a few roundings each, bound 4 · 10 eps |E|. Measured relative
+# difference: 1.6e-16.
+@testitem "system: nuclear repulsion with point charges" setup = [Fixtures] begin
+    using QuantumEngine
+    using StaticArrays: SVector
+    water = Fixtures.water()
+    q = [PointCharge(-0.8, SVector(3.0, 0.4, 0.2)), PointCharge(0.4, SVector(-0.5, 2.5, 1.5))]
+    ghost = Atom("H@", [-0.5, 2.5, 1.5])
+    mol = Molecule([water.atoms; ghost]; point_charges = q)
+    # Charges and positions of the 3 nuclei and 2 point charges, in BigFloat.
+    zs = big.([[a.Z for a in water.atoms]; [c.charge for c in q]])
+    rs = [[big.(a.position) for a in water.atoms]; [big.(c.position) for c in q]]
+    e = sum(zs[i] * zs[j] / sqrt(sum(abs2, rs[i] - rs[j])) for i in 1:5 for j in (i + 1):5)
+    E = nuclear_repulsion(mol)
+    println("system: nuclear repulsion with point charges, relative difference $(Float64((E - e) / e))")
+    @test abs(E - e) <= 4 * 10 * eps(Float64) * abs(e)
+    # A ghost on a point charge carries no nucleus; charges alone interact with each other.
+    @test nuclear_repulsion(Molecule(Atom{Float64}[]; point_charges = q)) ≈ -0.32 / sqrt(sum(abs2, q[1].position - q[2].position)) rtol = 4eps()
+    @test_throws "system: atom 2 sits on point charge 1" nuclear_repulsion(Molecule(water.atoms; point_charges = [PointCharge(1.0, water.atoms[2].position)]))
+    @test_throws "system: point charges 1 and 2 coincide" nuclear_repulsion(Molecule(Atom{Float64}[]; point_charges = [q[1], q[1]]))
+end
+
 @testitem "system: element_number" begin
     using QuantumEngine.System: element_number
     @test element_number("O") == 8

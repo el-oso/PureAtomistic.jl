@@ -180,6 +180,9 @@
             mo_kw(ctx, C, no, nv, f) = ri_mo_integrals(ctx, C, no, nv; blocks = (:ov, :oo, :vv), frozen = f)
             new_mp2ws(::Type{T}, mo, w) where {T} = MP2Workspace{T}(mo; nworkers = w)
             mp2_kw(r, mo, f, w) = mp2(r, mo; frozen = f, nworkers = w)
+            using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!
+            new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
+            const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -822,5 +825,12 @@
         mp2_kw(R64, MOI64, FrozenCore, Int),
         mp2_kw(U64, NTuple{2, MOI64}, FrozenCore, Int),
         mp2_kw(R32, MOI32, FrozenCore, Int),
+        # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
+        new_gresult(Type{Float64}, Int),
+        new_gresult(Type{Float32}, Int),
+        nuclear_repulsion_gradient!(Matrix{Float64}, Mol),
+        nuclear_repulsion_gradient!(Matrix{Float32}, Mol32),
+        energy_weighted_density!(Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Float64}, Int),
+        energy_weighted_density!(Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Float32}, Int),
     )
 end

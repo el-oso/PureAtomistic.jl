@@ -132,7 +132,9 @@ unrestricted result is computed, never stored; [`total_density`](@ref QuantumEng
 [`alpha_density`](@ref QuantumEngine.SCF.alpha_density) and
 [`beta_density`](@ref QuantumEngine.SCF.beta_density) return each as a new matrix. The energy terms
 are an [`EnergyComponents`](@ref QuantumEngine.SCF.EnergyComponents), summed in field order by
-[`total`](@ref QuantumEngine.SCF.total), and `history` holds one
+[`total`](@ref QuantumEngine.SCF.total); its `nuclear` term is
+[`nuclear_repulsion`](@ref QuantumEngine.System.nuclear_repulsion), which holds the interactions of
+the point charges with the nuclei and with each other, as the oracle's `V_nn` does. `history` holds one
 [`IterationRecord`](@ref QuantumEngine.SCF.IterationRecord) per iteration, numbered from 1.
 [`SCFSummary`](@ref QuantumEngine.SCF.SCFSummary) holds the scalar outcome of a run.
 
@@ -876,9 +878,8 @@ that round to exactly `g` and 0, and bisecting on would end at the lower edge of
 the highest occupied orbital holds one rounding less than `g`. Water/6-31G (gap 0.7 Ha) at
 `w = 1e-6` Ha gives occupations exactly 2 and 0, an entropy term of 0 and the energy and iteration
 count of the unsmeared run ("smearing: zero-width limit"). Otherwise the bisection stops at
-adjacent floats. The returned occupations then hold the electron count N within, to first order in
-`eps`, the sum of three terms ("smearing: electron count"; the measured error is 0 in every case
-tested):
+adjacent floats. The occupations at μ then hold the electron count N within, to first order in
+`eps`, the sum of three terms:
 
 - `g n s |μ| eps / w` from the bisection: μ lies within `ulp(μ) ≤ eps |μ|` of where the computed
   count crosses N, and `|dN/dμ| ≤ g n s / w` with `s = max f(1 − f) = ¼` for Fermi–Dirac and
@@ -889,6 +890,20 @@ tested):
   the occupations;
 - `2 (n + 3) N eps` from evaluating each `f` (within `4 eps` relative) and summing the `n`
   non-negative terms (within `(n − 1) eps N`), again once in each.
+
+The first term, one ulp of μ times `dN/dμ`, exceeds the rounding of the sum when `w` is small: on
+random spectra (`sort(randn(n))`, 3000 per case) it misses N by up to 161 `N eps` at `n = 40`,
+`w = 0.001`. `occupations!` therefore takes one more step, `g f_i ← g f_i + g f_i (1 − f_i) δ` with
+`δ = (N − Σ g f)/(g Σ f(1 − f))`, skipped when `Σ f(1 − f) = 0` (every `f` is 0 or 1 and the sum is
+exact). For Fermi–Dirac smearing it is a Newton step in μ, since `df/dμ = f(1 − f)/w`; for Gaussian
+smearing it is a weighting that keeps `0 ≤ f ≤ 1` and fixes the sum, not the exact `df/dμ`. After it
+the occupations sum to N within `2 γ_(n+1) N`, `γ_k = k eps/(1 − k eps)`: the rounding of the sum
+that sets `δ` and of a later sum (`γ_n N` each) and of the `n` updates (`eps N / 2`). On the same
+36000 spectra (Fermi–Dirac and Gaussian, `n` = 13, 40 and 100, `w` = 0.01 and 0.001) the largest
+error is 0.048 of that bound and every occupation stays in `[0, g]` ("smearing: occupations sum to
+the electron count"), against 21 spectra over it before the step. The entropy term is that of the
+occupations at μ, before the step. `Gradients.energy_weighted_density!` checks the occupations against the same bound. On
+H2/6-31G at 4 bohr with `w = 0.01` Ha both kinds sum to N exactly ("smearing: electron count").
 
 The bisection takes at most 127 passes (Float64; 70 in Float32) on constructed spectra of 2 to 4
 orbitals with the Fermi level near 0, where `ulp(μ)` is smallest, at widths from 1e-6 to 1 Ha and
@@ -956,6 +971,10 @@ captures (`test/scf_rhf_tests.jl`):
 | water RHF/STO-3G | 16 | −1.6e-13 | +1.4e-13 |
 | water RHF/6-31G | 18 | +7.1e-14 | −8.4e-13 |
 | H2 RHF/STO-3G, 1.4 bohr | 2 | −2.0e-14 | +2.3e-13 |
+| water RHF/6-31G with two point charges | 19 | — | −3.1e-12 |
+
+The point-charge case is `water_rhf_631g_charges_1e10`, read from its `charges` block by `parse_inp`;
+its point-charge terms add −1.2611 Ha to the nuclear term.
 
 The O2 triplet UHF/6-31G, default guess, `DirectJK`, accurate Boys function, against the 1e-10
 capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −3.55e-9 Ha in

@@ -185,6 +185,7 @@ QuantumEngine.Basis
 QuantumEngine.Integrals
 QuantumEngine.Integrals.Special
 QuantumEngine.DFT
+QuantumEngine.Gradients
 ```
 
 ## Units and elements

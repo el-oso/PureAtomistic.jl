@@ -9,8 +9,8 @@ the JSON and dictionary readers),
 `Basis` (Gaussian basis sets: the shell geometry and the molecular basis, built by `build_basis`) and
 `Integrals` (molecular integrals: the Boys function `boys!` and `boys`), `DFT` (Kohn–Sham density
 functional theory: the functional registry and the radial and Lebedev quadrature of atomic grids), `SCF` (the self-consistent field: its options,
-references and result types) and `Correlation` (correlation energies on a self-consistent field
-result: RI-MP2).
+references and result types), `Correlation` (correlation energies on a self-consistent field
+result: RI-MP2) and `Gradients` (analytic nuclear gradients).
 """
 module QuantumEngine
 
@@ -26,6 +26,7 @@ include("integrals/Integrals.jl")
 include("dft/DFT.jl")
 include("scf/SCF.jl")
 include("correlation/Correlation.jl")
+include("gradients/Gradients.jl")
 
 using .Errors: QuantumEngineError, InputError, BasisError, SCFNotConverged, SCFCancelled, OptimizationFailed,
     NotImplemented, FunctionalUnavailable, NumericalError, InputWarning
@@ -48,7 +49,7 @@ export BasisSet, build_basis
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference, SCFResult
 
-public Errors, Units, System, IO, Input, Basis, Integrals, DFT, SCF, Correlation
+public Errors, Units, System, IO, Input, Basis, Integrals, DFT, SCF, Correlation, Gradients
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

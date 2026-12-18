@@ -46,7 +46,7 @@ const P = QuantumEngine
 # 1800 bodies), so the budget is set above the largest tree of the package.
 StrictMode._SCAN_BODY_BUDGET[] = 5000
 
-const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation)
+const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation, P.Gradients)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
 const NOALLOC_ONLY = r"!$"

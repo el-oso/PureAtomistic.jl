@@ -34,7 +34,8 @@ nspin(ref::AbstractReference) = ref isa UnrestrictedReference ? 2 : 1
                         entropy, nuclear)
 
 The terms of a total energy in Ha. `entropy` is `−TS` (zero without smearing) and `nuclear` the
-nuclear repulsion. [`total`](@ref) sums them.
+[`nuclear_repulsion`](@ref QuantumEngine.System.nuclear_repulsion) of the molecule, with the
+interactions of its point charges with the nuclei and with each other. [`total`](@ref) sums them.
 """
 struct EnergyComponents{T}
     one_electron::T
