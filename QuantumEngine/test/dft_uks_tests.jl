@@ -43,10 +43,15 @@ end
         E = xc_energy_potential!(V, ws, P)
         close(ws)
         Eu, Vα, Vβ = UXCCheck.evaluate(method, grid, bs, P ./ 2, P ./ 2)
-        # Measured: the energies agree exactly, Vα == Vβ, and |Vα - V| is at most 0.7 eps max|V|.
+        # PureXC's polarized LYP returns vρα and vρβ that differ by up to 3.1 eps relative, at 3% of 20000
+        # random points with ρα = ρβ, so BLYP and B3LYP give Vα and Vβ that differ in the last bit of a few
+        # entries. Measured on arm64 and x86_64 (water, 6-31G, level 1): |Vα - Vβ| at most 0.05 eps max|V|
+        # in 2 to 6 entries; |E - Eu| at most 0.9 eps|E|; |Vα - V| and |Vβ - V| at most 1.4 eps max|V|.
+        # Each potential is held to 4 eps max|V| of V, so Vα and Vβ agree to twice that.
         @test abs(E - Eu) <= 4 * eps() * abs(E)
-        @test Vα == Vβ
         @test maximum(abs.(Vα .- V)) <= 4 * eps() * maximum(abs.(V))
+        @test maximum(abs.(Vβ .- V)) <= 4 * eps() * maximum(abs.(V))
+        @test maximum(abs.(Vα .- Vβ)) <= 8 * eps() * maximum(abs.(V))
     end
 end
 
