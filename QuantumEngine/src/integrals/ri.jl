@@ -18,20 +18,23 @@ The eigenvalue cutoff of every `V^{-1/2}` and `V^{-1}` of the metric `V = (A|B)`
 const RI_INVSQRT_CUTOFF = 1.0e-12
 
 """
-    RI_RELATIVE_CUTOFF = 1e-11
+    RI_RELATIVE_CUTOFF = 1e-10
 
 The default relative eigenvalue cutoff of the exchange metric of an [`RIContext`](@ref): the
 eigenvalues of `V = (A|B)` at or below `RI_RELATIVE_CUTOFF · λ_max` are discarded from `V^{-1/2}`
 (and so `V^{-1}` of the fitted exchange), besides those at or below [`RI_INVSQRT_CUTOFF`](@ref). The
 pseudo-inverse `V⁺` of the Coulomb fit keeps only the absolute cutoff [`RI_J_METRIC_CUTOFF`](@ref).
-For `def2-universal-jkfit` on water (condition number 4.6e11 with nothing discarded) the exchange
-metric loses 1 eigenvalue (the smallest, 1.5e-9) and keeps `cond_kept = 3.8e10`; the RI-K energies
-move by +2.8e-8 Ha and the analytic gradient agrees with finite differences to 3.6e-8 Ha/bohr
-(4.1e-7 without the cut).
-The same cut on `V⁺` leaves RI-J nothing to gain (its gradient already agrees to 4e-11) and adds a
-projector term that the gradient omits. A `relative_cutoff` of `0` leaves the absolute cutoffs alone.
+The cut bounds the condition number of the kept metric, which sets the Float64 round-off of the
+fitted exchange energy and of its gradient. For `def2-universal-jkfit` on water (condition number
+4.6e11 with nothing discarded) the exchange metric loses 2 eigenvalues (the largest dropped is
+1.8e-8) and keeps `cond_kept = 4.4e9`. The analytic RIJK and RIK gradients differ from 7-point
+central differences of the fitted energy at fixed orbitals (step 4e-3 bohr, water/6-31G*) by at most
+1.1e-7 Ha/bohr at a cut of `1e-12` (nothing dropped, `cond_kept = 4.6e11`), 5.5e-8 at `1e-11` (1
+dropped, `cond_kept = 3.8e10`) and 4.3e-9 at `1e-10`. The same cut on `V⁺` leaves RI-J nothing to
+gain (its gradient already agrees to 3e-11) and adds a projector term that the gradient omits. A
+`relative_cutoff` of `0` leaves the absolute cutoffs alone.
 """
-const RI_RELATIVE_CUTOFF = 1.0e-11
+const RI_RELATIVE_CUTOFF = 1.0e-10
 
 # Whether the context of `bs` and `aux` is in core: its packed three-center tensor,
 # `npairs · naux · sizeof(T)` bytes with `npairs = nao(nao + 1)/2`, fits `memory_limit_bytes`.

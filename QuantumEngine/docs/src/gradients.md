@@ -142,22 +142,25 @@ move the geometry and re-converge the SCF to `energy_tol = 1e-12`.
 
 ## Finite-difference checks
 
-The tests compare each analytic two-electron gradient with central differences of the energy the
-SCF's own builder evaluates at fixed orbitals. The truncation error is estimated from the residual
-of a degree-5 polynomial fitted to the nine energies of each coordinate, and the rounding noise `δE`
-from the same fit's residual scaled to the residual degrees of freedom. The orbitals are fixed, so
-no SCF convergence enters the energy differences. The finite difference is the 9-point Richardson
-extrapolation at steps `u` and `2u`, `u = 1e-3` bohr.
+The tests compare each analytic two-electron gradient with 7-point central differences (step
+`u = 4e-3` bohr) of the energy the SCF's own builder evaluates at fixed orbitals, and of the full SCF
+energy. The truncation error of the 7-point difference is estimated by its difference from the 5-point
+difference at the same step. The rounding noise of the energy enters the slope as the largest of the
+residual of a degree-5 polynomial fitted to the seven energies of each coordinate, the scatter `σ` of the
+energy about a line over points 1e-7 bohr apart (4e-12 to 8e-12 Ha for water RIJK and RIK), and the
+energy difference of two converged SCF runs from different starting guesses. The orbitals of the
+fixed-orbital items are fixed, so no SCF convergence enters their energy differences.
 
 The RI paths differentiate `V⁺` and `V^{-1}` as inverses of the metric, so the gradient has no term
 for the projector onto the eigenvectors the cutoffs keep. With `def2-universal-jkfit` (condition
 number 4.6e11) and only the absolute cutoffs, nothing is discarded and the RIJK and RIK gradients
-differ from the finite differences by up to 4.5e-7 Ha/bohr on water and 5e-8 on OH. The default
-`relative_cutoff` (`RI_RELATIVE_CUTOFF = 1e-11`, on `V^{-1/2}` and `V^{-1}` only) discards the
-smallest eigenvalue and brings the difference to at most 3.6e-8 Ha/bohr (water and OH, RIJK and RIK,
-exchange fractions 1 and 0.25), within the noise of the energies; the item "two-electron gradient:
-default cut" asserts 5e-8, so a cut for which the omitted term matters fails it. RIJ does not depend on the
-relative cutoff (it never reads `V^{-1/2}`) and agrees to 4e-11 Ha/bohr on water. The energy effect of the cut is in the
+differ from the finite differences by up to 1.1e-7 Ha/bohr on water (7-point stencil). The default
+`relative_cutoff` (`RI_RELATIVE_CUTOFF = 1e-10`, on `V^{-1/2}` and `V^{-1}` only) discards the two
+smallest eigenvalues and brings the difference to at most 4.3e-9 Ha/bohr (water, RIJK and RIK, 7-point
+central differences at fixed orbitals; 1.1e-7 at `1e-12`, 5.5e-8 at `1e-11`); the item
+"two-electron gradient: default cut" asserts the bound, so a cut for which the omitted term matters
+fails it. RIJ does not depend on the
+relative cutoff (it never reads `V^{-1/2}`) and agrees to 3e-11 Ha/bohr on water. The energy effect of the cut is in the
 [Integrals](integrals.md) page.
 
 ## Oracle timing measurements

@@ -108,29 +108,36 @@
     end
 
     """
-        fd_check(E, G, atoms) -> (worst, ratio, noise)
+        fd_check(E, G, atoms; u = 4e-3, sigma = 1e-11, other = nothing) -> (worst, ratio, noise)
 
-    The 9-point Richardson extrapolation `g_R` of central differences of `E(a, k, s)` (the energy with
-    coordinate `k` of atom `a` moved by `s` bohr) at steps `u` and `2u`, `u = 1e-3`, for each `(a, k)`
-    of `atoms`. `worst` is the largest `|G − g_R|`, `ratio` the largest of
-    `|G − g_R| / (2 (t + δ))` with `t = |g_R − c₁|` (`c₁` the slope of a degree-5 polynomial fitted to
-    the 9 energies at `s = j u`, `j = −4:4`) and `δ` the noise of the energy evaluation in the slope,
-    the largest residual of that fit scaled by `√(2/9 + 2/576)/u`; `noise` is the largest `δ`.
+    The 7-point central difference `g₇` of `E(a, k, s)` (the energy with coordinate `k` of atom `a`
+    moved by `s` bohr) at the steps `s = j u`, `j = −3:3`, for each `(a, k)` of `atoms`. `worst` is the
+    largest `|G − g₇|`, `ratio` the largest of `|G − g₇| / (2 (t + δ))` with `t = |g₇ − g₅|` (`g₅` the
+    5-point difference at the same `u`, an upper estimate of the truncation error of `g₇`) and `δ` the
+    noise of the energy evaluation in the slope: `√(2 (45² + 9² + 1)) / (60 u)` times the largest of
+    the residual of the degree-5 polynomial through the seven energies, `sigma` (the scatter of the
+    energy about a straight line over points 1e-7 bohr apart, measured at 4e-12 to 8e-12 Ha for the
+    RIJK and RIK water energies and bounded by `sigma` for the other paths), and `δE`, the largest
+    difference between `E` and `other` (the energy of a second converged run from another starting
+    guess) at the seven points of the first coordinate only. `noise` is the largest `δ`.
     """
-    function fd_check(E, G, atoms)
-        u = 1.0e-3
+    function fd_check(E, G, atoms; u = 4.0e-3, sigma = 1.0e-11, other = nothing)
         worst, ratio, noise = 0.0, 0.0, 0.0
-        xs = collect(-4:4) .* u
-        Vd = [x^p for x in xs, p in 0:5]
+        js = collect(-3:3)
+        Vd = [float(j)^p for j in js, p in 0:5]
+        slope = sqrt(2 * (45^2 + 9^2 + 1)) / (60u)
+        δE = 0.0
+        if other !== nothing
+            a, k = first(atoms)
+            δE = maximum(abs(E(a, k, j * u) - other(a, k, j * u)) for j in js)
+        end
         for (a, k) in atoms
-            es = [E(a, k, s) for s in xs]
-            g2 = (es[7] - es[3]) / 4u
-            g4 = (es[9] - es[1]) / 8u
-            gR = (4g2 - g4) / 3
-            c = Vd \ es
-            t = abs(gR - c[2])
-            δ = sqrt(3.0) * maximum(abs, es .- Vd * c) * sqrt(2 / 9 + 2 / 576) / u
-            d = abs(G[a, k] - gR)
+            es = [E(a, k, j * u) for j in js]
+            g5 = (8 * (es[5] - es[3]) - (es[6] - es[2])) / (12u)
+            g7 = (45 * (es[5] - es[3]) - 9 * (es[6] - es[2]) + (es[7] - es[1])) / (60u)
+            t = abs(g7 - g5)
+            δ = slope * max(maximum(abs, es .- Vd * (Vd \ es)), sigma, δE)
+            d = abs(G[a, k] - g7)
             worst = max(worst, d)
             ratio = max(ratio, d / (2 * (t + δ)))
             noise = max(noise, δ)
@@ -277,8 +284,9 @@ end
 end
 
 # Each path's gradient against central differences of the energy its own builder evaluates at the
-# fixed orbitals of the converged run. The bound: |G − g_FD(h)| ≤ 2 (t + δE/h) with the
-# Richardson estimate t and δE the measured noise of the energy evaluation (`fd_check`).
+# fixed orbitals of the converged run, by the 7-point stencil at u = 4e-3 bohr. The bound:
+# |G − g_FD| ≤ 2 (t + δ), t the difference of the 7- and 5-point stencils and δ the noise of the energy
+# evaluation in the slope (`fd_check`).
 @testitem "two-electron gradient: fd" setup = [Fixtures, TwoElectron] begin
     using QuantumEngine.SCF: RestrictedReference
     mol = Fixtures.water()
@@ -291,8 +299,7 @@ end
             worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
             println("two-electron fd: $(name) $(auxname) a_x = $(a_x): max |G − g_FD| = $(worst), ratio to bound = $(ratio), δE/h = $(noise)")
             # The energy noise stays below 1e-7 on every cell, so the bound with the measured noise
-            # is tight; without the relative metric cutoff `def2-universal-jkfit` (condition number
-            # 4.6e11) carried 4e-7 here.
+            # is tight.
             @test ratio <= 1
             @test noise < 1.0e-7
             # Translational invariance, exact by construction up to rounding (1e-10).
@@ -302,10 +309,10 @@ end
 end
 
 # The gradient omits the projector term of the eigenvalues the metric cutoff discards. At the default
-# relative cutoff of the exchange metric (1 eigenvalue of `def2-universal-jkfit` on water and OH) the
-# gap to the Richardson finite differences of the fitted energy is measured at most 3.6e-8 Ha/bohr; a cut
-# for which the missing term matters raises it above 5e-8 (1e-7 noise limit with the 2x margin on the
-# 1e-6 bound).
+# relative cutoff of the exchange metric (2 eigenvalues of `def2-universal-jkfit` on water) the
+# gap to the 7-point finite differences of the fitted energy is measured at most 4.7e-9 Ha/bohr; a cut
+# for which the missing term matters raises it above 1e-8 (twice the measured maximum, a tenth of the
+# 1e-6 spec bound).
 @testitem "two-electron gradient: default cut" setup = [Fixtures, TwoElectron] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
     using LinearAlgebra: eigvals, Symmetric
@@ -316,12 +323,12 @@ end
     for (mol, ref, coords) in cells, name in (:rij, :rijk, :rik)
         scf, b, bs = TwoElectron.converged(mol, name; ref, basis = "6-31g*")
         # Vinvhalf = U diag(λ^{-1/2} or 0) Uᵀ: its zero eigenvalues are the discarded ones.
-        name === :rij || @test count(<(1.0e-6), eigvals(Symmetric(b.ctx.Vinvhalf))) >= 1
+        name === :rij || @test count(<(1.0e-6), eigvals(Symmetric(b.ctx.Vinvhalf))) >= (length(mol.atoms) == 3 ? 2 : 1)
         G = TwoElectron.gradient_of(scf, b, bs, mol, 1.0)
         E(a, k, s) = TwoElectron.fixed_energy(TwoElectron.moved(mol, a, k, s), name, ref, scf; basis = "6-31g*")
         worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
         println("two-electron default cut: $(name) $(length(mol.atoms)) atoms: max |G − g_FD| = $(worst), δE/h = $(noise)")
-        @test worst <= 5.0e-8
+        @test worst <= 1.0e-8
     end
 end
 
