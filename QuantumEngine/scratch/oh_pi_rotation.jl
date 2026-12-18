@@ -29,32 +29,6 @@ struct Case{B}
     no::Int
 end
 
-function make_case(mol::Molecule{Float64}, grid::AtomicGridSpec)
-    bs = build_basis(mol, "6-31g")
-    S, H = overlap(bs), core_hamiltonian(bs, mol)
-    method = KohnSham(resolve_functional(Val(:b3lyp), Float64), DirectJK(); grid)
-    b = fock_builder(method, UnrestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-    return Case(bs, S, H, b, bs.nao, nbeta(mol), nalpha(mol) - nbeta(mol))
-end
-
-"The restricted open-shell state of the run with the given guess and options, on the grid `grid`."
-function make_state(mol::Molecule{Float64}, guess, opts::SCFOptions{Float64}, grid::AtomicGridSpec)
-    bs = build_basis(mol, "6-31g")
-    method = KohnSham(resolve_functional(Val(:b3lyp), Float64), DirectJK(); grid)
-    return SCFState(RestrictedOpenReference(), mol, bs, method; options = opts, guess)
-end
-
-"Iterates `st` to its `max_iterations`; whether it converged."
-function iterate_quietly!(st::SCFState)::Bool
-    try
-        resume_scf(st)
-        return true
-    catch err
-        err isa SCFNotConverged || rethrow()
-        return false
-    end
-end
-
 "The orbitals the next iteration takes as input and that iteration's record, for a state that has stopped."
 function final_input(st::SCFState, converged::Bool)
     Cin = copy(st.C[1])
@@ -168,11 +142,40 @@ end
 using QuantumEngine
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using QuantumEngine.DFT: AtomicGridSpec, grid_level_spec
-using QuantumEngine.SCF: GWHGuess, CoreGuess, EigenWorkspace
+using QuantumEngine.SCF: GWHGuess, CoreGuess, EigenWorkspace, SCFState, KohnSham, DirectJK, RestrictedOpenReference, UnrestrictedReference, fock_builder, resume_scf
+using QuantumEngine.DFT: resolve_functional
+using QuantumEngine.Integrals: overlap, core_hamiltonian
 using StrictModeTest: test_signatures
 using Printf
 
 const P = OHPiRotation
+
+# The constructors of the library's builder and state return a union of the types with and without
+# a worker pool, and `resume_scf` is wrapped in a try/catch for the non-convergence error: both stay
+# here, outside the module, as thin calls; every function of the module is concrete.
+function make_case(mol, grid::AtomicGridSpec)
+    bs = build_basis(mol, "6-31g")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    method = KohnSham(resolve_functional(Val(:b3lyp), Float64), DirectJK(); grid)
+    b = fock_builder(method, UnrestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    return P.Case(bs, S, H, b, bs.nao, nbeta(mol), nalpha(mol) - nbeta(mol))
+end
+
+function make_state(mol, guess, opts, grid::AtomicGridSpec)
+    bs = build_basis(mol, "6-31g")
+    method = KohnSham(resolve_functional(Val(:b3lyp), Float64), DirectJK(); grid)
+    return SCFState(RestrictedOpenReference(), mol, bs, method; options = opts, guess)
+end
+
+function iterate_quietly!(st)
+    try
+        resume_scf(st)
+        return true
+    catch err
+        err isa SCFNotConverged || rethrow()
+        return false
+    end
+end
 
 function oh_molecule()
     return Molecule(
@@ -185,14 +188,10 @@ end
 function check_signatures(mol)
     g1 = grid_level_spec(1)
     opts = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 1.0e-7, density_tol = 1.0e-7, max_iterations = 5)
-    st = P.make_state(mol, GWHGuess(), opts, g1)
-    c = P.make_case(mol, g1)
+    st = make_state(mol, GWHGuess(), opts, g1)
+    c = make_case(mol, g1)
     M, W = Matrix{Float64}, EigenWorkspace{Float64}
     sigs = Any[
-        (P.make_case, (typeof(mol), AtomicGridSpec)),
-        (P.make_state, (typeof(mol), GWHGuess, typeof(opts), AtomicGridSpec)),
-        (P.make_state, (typeof(mol), CoreGuess, typeof(opts), AtomicGridSpec)),
-        (P.iterate_quietly!, (typeof(st),)),
         (P.final_input, (typeof(st), Bool)),
         (P.rotated, (M, Int, Int, Float64)),
         (P.energy_fock, (typeof(c), M)),
@@ -230,7 +229,7 @@ function describe_residual(c, C0, k, l, w, E)
 end
 
 function scan_grid(label, mol, Cin, grid, k, l, ws)
-    c = P.make_case(mol, grid)
+    c = make_case(mol, grid)
     E0 = P.energy_fock(c, Cin)[1]
     h = 0.01
     θs = range(0.0, π / 2; length = 24)
@@ -258,13 +257,13 @@ function main()
     others = [("level 2 (more radial)", grid_level_spec(2)), ("level 1 radial, 770-point Lebedev", AtomicGridSpec(75, 770))]
     stall = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 1.0e-7, density_tol = 1.0e-7, max_iterations = 999)
     for (gname, guess) in (("GWH", GWHGuess()), ("core", CoreGuess()))
-        st = P.make_state(mol, guess, stall, g1)
-        converged = P.iterate_quietly!(st)
+        st = make_state(mol, guess, stall, g1)
+        converged = iterate_quietly!(st)
         Cin, rec = P.final_input(st, converged)
         close(st)
         println("=== $(gname) guess: converged within 999 iterations = $(converged); iteration $(rec.iter): E = $(rec.energy), ΔE = $(rec.dE), ‖[F,P]‖ = $(rec.commutator), max|ΔP| = $(rec.dP)")
         converged && continue
-        c1 = P.make_case(mol, g1)
+        c1 = make_case(mol, g1)
         ws = EigenWorkspace{Float64}(c1.n)
         k, l, w = P.pi_pair(c1, Cin)
         close(c1.b)
@@ -274,8 +273,8 @@ function main()
         end
         # Does the stall persist on the other grids?
         for (lab, g) in others
-            s2 = P.make_state(mol, guess, stall, g)
-            conv2 = P.iterate_quietly!(s2)
+            s2 = make_state(mol, guess, stall, g)
+            conv2 = iterate_quietly!(s2)
             _, r2 = P.final_input(s2, conv2)
             close(s2)
             println("  run on $(lab): converged within 999 = $(conv2); iteration $(r2.iter): E = $(r2.energy), ‖[F,P]‖ = $(r2.commutator), max|ΔP| = $(r2.dP)")
