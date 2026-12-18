@@ -1,7 +1,9 @@
 # Parity with the oracle
 
-QuantumEngine reproduces the Rust `quantum_engine`'s reading of input files. The cases below are
-known to read differently. Each is listed with the input that shows it and what each program
+QuantumEngine is compared with the Rust `quantum_engine` on its reading of input files, its
+converged SCF energies (J/K paths, smearing, field, Hubbard U, populations) and the DFT grid and
+functional resolution. Where the oracle has no value, a case is checked against an independent
+reference or against QuantumEngine's own exact run. The cases below are known to differ. Each is listed with the input that shows it and what each program
 gives.
 
 ## Input words

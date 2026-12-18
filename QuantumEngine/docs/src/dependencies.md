@@ -13,7 +13,7 @@ package.
 | Printf | `1.11` | none: a standard library (version 1.11.0 in Julia 1.13), already in the closure through StrictMode and StaticArrays | Unicode | none |
 | Parsers | `3` | Parsers 3.0.6, PrecompileTools 1.4.0, Preferences 1.6.1 | Dates, Printf, TOML, Unicode | none |
 | TypeContracts | `0.14.7` | TypeContracts 0.14.7 (already in the closure through StrictMode) | Base64, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, StyledStrings | none |
-| PureTaylor | `0.1` (path `../PureTaylor` in `[sources]`) | PureTaylor 0.1.0, StrictMode 0.5.25, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
+| PureTaylor | `0.2` (path `../PureTaylor` in `[sources]`) | PureTaylor 0.2.0, StrictMode 0.5.25, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
 | PureXC | `0.1` (path `../PureXC` in `[sources]`) | PureXC 0.1.0, PureTaylor 0.2.0, StrictMode 0.5.25, PrecompileTools 1.4.0, Preferences 1.6.1, TypeContracts 0.14.7 | Base64, Dates, InteractiveUtils, JuliaSyntaxHighlighting, Markdown, Printf, Serialization, StyledStrings, TOML, Unicode | none |
 
 Parsers 3.0.6 comes from the General registry. It reads the exact-exchange fraction of a Libxc
