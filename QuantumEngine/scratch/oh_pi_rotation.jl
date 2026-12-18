@@ -133,6 +133,82 @@ function block_norms2(c::Case, E::Matrix{Float64})
     return (co, ov, cv)
 end
 
+space_of(c::Case, k::Int) = k <= c.nc ? 1 : (k <= c.nc + c.no ? 2 : 3)
+
+"`C` with the coefficients of every px, py pair of AOs rotated by `φ`: the rigid rotation of the orbitals about z."
+function rigid_rotated(c::Case, C::Matrix{Float64}, φ::Float64)
+    Base.require_one_based_indexing(C)
+    D = copy(C)
+    s, co = sincos(φ)
+    for sh in c.bs.shells
+        sh.l == 1 || continue
+        x = first(ao_range(sh))
+        y = x + 1
+        for k in axes(C, 2)
+            D[x, k] = co * C[x, k] - s * C[y, k]
+            D[y, k] = s * C[x, k] + co * C[y, k]
+        end
+    end
+    return D
+end
+
+"`M[k, l] = C_kᵀ S dC_l/dφ` of the rigid rotation: the orbital-pair rotation parameters of its tangent."
+function rigid_mode(c::Case, C::Matrix{Float64})
+    Base.require_one_based_indexing(C)
+    DC = zeros(c.n, c.n)
+    for sh in c.bs.shells
+        sh.l == 1 || continue
+        x = first(ao_range(sh))
+        y = x + 1
+        for k in axes(C, 2)
+            DC[x, k] = -C[y, k]
+            DC[y, k] = C[x, k]
+        end
+    end
+    return transpose(C) * (c.S * DC)
+end
+
+"`dE/dφ` along the tangent `M` from the gradient `G`: `−2 M[k,l] R[k,l]` (c–o, o–v), `−4 M[k,l] R[k,l]` (c–v)."
+function predicted_slope(c::Case, M::Matrix{Float64}, G::Matrix{Float64})
+    s = 0.0
+    for l in 1:c.n, k in 1:(l - 1)
+        sk, sl = space_of(c, k), space_of(c, l)
+        sk == sl && continue
+        s -= (sk == 1 && sl == 3 ? 4.0 : 2.0) * M[k, l] * G[k, l]
+    end
+    return s
+end
+
+"The squared cosine between `G` and `M` over the orbital pairs of different spaces, and the norm of that part of `M`."
+function mode_cosine2(c::Case, M::Matrix{Float64}, G::Matrix{Float64})
+    gm = gg = mm = 0.0
+    for l in 1:c.n, k in 1:(l - 1)
+        space_of(c, k) == space_of(c, l) && continue
+        gm += G[k, l] * M[k, l]
+        gg += G[k, l]^2
+        mm += M[k, l]^2
+    end
+    return (gm^2 / (gg * mm), sqrt(mm))
+end
+
+"The row of the rigid rotation at `φ`: `E − E0`, predicted slope, central-difference slope, ‖G‖, the orthonormality defect."
+function rigid_row(c::Case, C0::Matrix{Float64}, φ::Float64, E0::Float64, h::Float64, ws::EigenWorkspace{Float64})
+    Cφ = rigid_rotated(c, C0, φ)
+    E, Fa, Fb = energy_fock(c, Cφ)
+    G = orbital_gradient(c, Cφ, Fa, Fb, ws)
+    pred = predicted_slope(c, rigid_mode(c, Cφ), G)
+    ef(t) = energy_fock(c, rigid_rotated(c, C0, t))[1]
+    Dh = (ef(φ + h) - ef(φ - h)) / (2h)
+    Dh2 = (ef(φ + h / 2) - ef(φ - h / 2)) / h
+    n = c.n
+    defect = 0.0
+    CSC = transpose(Cφ) * (c.S * Cφ)
+    for j in 1:n, i in 1:n
+        defect = max(defect, abs(CSC[i, j] - (i == j ? 1.0 : 0.0)))
+    end
+    return (E - E0, pred, (4Dh2 - Dh) / 3, sqrt(sum(abs2, G)), defect)
+end
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"
@@ -201,6 +277,12 @@ function check_signatures(mol)
         (P.pi_pair, (typeof(c), M)),
         (P.scan_row, (typeof(c), M, Int, Int, Float64, Float64, Float64, W)),
         (P.block_norms2, (typeof(c), M)),
+        (P.space_of, (typeof(c), Int)),
+        (P.rigid_rotated, (typeof(c), M, Float64)),
+        (P.rigid_mode, (typeof(c), M)),
+        (P.predicted_slope, (typeof(c), M, M)),
+        (P.mode_cosine2, (typeof(c), M, M)),
+        (P.rigid_row, (typeof(c), M, Float64, Float64, Float64, W)),
     ]
     close(st)
     close(c.b)
@@ -245,7 +327,18 @@ function scan_grid(label, mol, Cin, grid, k, l, ws)
     maxd = maximum(r -> abs(r[2] - r[3]), rows)
     @printf("  E(θ) peak-to-peak %.4e, max|g| %.4e, max|g − slope| %.4e\n", p2p, maxg, maxd)
     E, Fa, Fb = P.energy_fock(c, Cin)
-    describe_residual(c, Cin, k, l, P.pi_weights(c, Cin), P.orbital_gradient(c, Cin, Fa, Fb, ws))
+    G0 = P.orbital_gradient(c, Cin, Fa, Fb, ws)
+    describe_residual(c, Cin, k, l, P.pi_weights(c, Cin), G0)
+    cos2, mnorm = P.mode_cosine2(c, P.rigid_mode(c, Cin), G0)
+    @printf("  rigid-rotation tangent: ‖M‖ over inter-space pairs %.4f, cos² between G and M = %.6f\n", mnorm, cos2)
+    println("  rigid rotation of all px,py AO coefficients (the symmetry mode):")
+    println("   j      φ(rad)      E−E0 (Ha)       pred dE/dφ      slope(h,h/2)    pred−slope     ‖G‖           ‖CᵀSC−I‖")
+    rrows = [P.rigid_row(c, Cin, φ, E0, h, ws) for φ in θs]
+    for (j, φ) in enumerate(θs)
+        r = rrows[j]
+        @printf("  %2d  %10.6f  %14.6e  %14.6e  %14.6e  %12.3e  %10.3e  %9.2e\n", j, φ, r[1], r[2], r[3], r[2] - r[3], r[4], r[5])
+    end
+    @printf("  rigid E(φ) peak-to-peak %.4e, max|pred − slope| %.4e\n", maximum(r -> r[1], rrows) - minimum(r -> r[1], rrows), maximum(r -> abs(r[2] - r[3]), rrows))
     close(c.b)
     return nothing
 end
