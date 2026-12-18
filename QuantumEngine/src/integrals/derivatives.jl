@@ -552,27 +552,27 @@ end
 # One four-index entry of the contraction of `eri_gradient_contract!` before its quartet weight:
 # `4 P_μν P_λσ − x (P_μλ P_νσ + P_μσ P_νλ)` for one density (`x` the exchange fraction) and
 # `4 P_μν P_λσ − 2x Σ_s (P^s_μλ P^s_νσ + P^s_μσ P^s_νλ)` with `P = P^1 + P^2` for two.
-@inline function _gamma_entry(Ps::Tuple{Any}, x::T, μ::Int, ν::Int, λ::Int, σ::Int) where {T}
+@inline function _gamma_entry(Ps::Tuple{Any}, x::T, j::T, μ::Int, ν::Int, λ::Int, σ::Int) where {T}
     P = Ps[1]
     c = T(_lower(P, μ, ν)) * T(_lower(P, λ, σ))
     e = T(_lower(P, μ, λ)) * T(_lower(P, ν, σ)) + T(_lower(P, μ, σ)) * T(_lower(P, ν, λ))
-    return 4c - x * e
+    return 4j * c - x * e
 end
 
-@inline function _gamma_entry(Ps::Tuple{Any, Any}, x::T, μ::Int, ν::Int, λ::Int, σ::Int) where {T}
+@inline function _gamma_entry(Ps::Tuple{Any, Any}, x::T, j::T, μ::Int, ν::Int, λ::Int, σ::Int) where {T}
     P1, P2 = Ps
     c = (T(_lower(P1, μ, ν)) + T(_lower(P2, μ, ν))) * (T(_lower(P1, λ, σ)) + T(_lower(P2, λ, σ)))
     e1 = T(_lower(P1, μ, λ)) * T(_lower(P1, ν, σ)) + T(_lower(P1, μ, σ)) * T(_lower(P1, ν, λ))
     e2 = T(_lower(P2, μ, λ)) * T(_lower(P2, ν, σ)) + T(_lower(P2, μ, σ)) * T(_lower(P2, ν, λ))
-    return 4c - 2x * (e1 + e2)
+    return 4j * c - 2x * (e1 + e2)
 end
 
-# `_eri_quartet_gradient!(s, eng, Ps, exx, a, b, c, d, wt) -> (dA, dP, dC)`: the derivatives of the
+# `_eri_quartet_gradient!(s, eng, Ps, exx, coulomb, a, b, c, d, wt) -> (dA, dP, dC)`: the derivatives of the
 # unique shell quartet `(ab|cd)` (`a ≥ b`, `c ≥ d`) contracted with its weight `wt` and the densities:
 # `dA` along the center of `a`, `dP` along a translation of the whole bra, `dC` along the center of
 # `c`. The centers of `b` and `d` take `dP − dA` and `−dP − dC`.
 function _eri_quartet_gradient!(
-        s::_DerivScratch{T}, eng::MDEngine{T}, Ps::Tuple, exx::Real, a::Int, b::Int, c::Int, d::Int, wt::Real
+        s::_DerivScratch{T}, eng::MDEngine{T}, Ps::Tuple, exx::Real, coulomb::Real, a::Int, b::Int, c::Int, d::Int, wt::Real
     ) where {T}
     shells = eng.basis.shells
     pd = eng.pairs
@@ -581,13 +581,13 @@ function _eri_quartet_gradient!(
     la, lb, lc, ld = sa.l, sb.l, sc.l, sd.l
     na, nb, nc, nd = ncart(la), ncart(lb), ncart(lc), ncart(ld)
     nab, ncd = na * nb, nc * nd
-    x, w = T(exx), T(wt)
+    x, cj, w = T(exx), T(coulomb), T(wt)
     cs = pd.comp_scale
     oa, ob, oc, od = sa.ao_offset, sb.ao_offset, sc.ao_offset, sd.ao_offset
     g = s.gam
     for l in 1:nd, k in 1:nc, j in 1:nb, i in 1:na
         μ, ν, λ, σ = oa + i, ob + j, oc + k, od + l
-        v = _gamma_entry(Ps, x, μ, ν, λ, σ)
+        v = _gamma_entry(Ps, x, cj, μ, ν, λ, σ)
         g[i + (j - 1) * na + (k + (l - 1) * nc - 1) * nab] = w * v * ((cs[μ] * cs[ν]) * (cs[λ] * cs[σ]))
     end
     Lab, Lcd = la + lb, lc + ld
@@ -632,15 +632,15 @@ end
 
 """
     eri_gradient_contract!(G::AbstractMatrix{T}, gws::ERIGradientWorkspace{T}, eng::MDEngine{T},
-                           densities::NTuple{N,AbstractMatrix}; exx::Real) -> G
+                           densities::NTuple{N,AbstractMatrix}; exx::Real, coulomb::Real = 1) -> G
 
 Add to `G[atom, k]` (indexed through `G`'s axes, one row per atom, the `atom` of the shells, and
 three columns) the derivative along axis `k` of the two-electron energy
 
-    E₂ = ½ Σ P_μν P_λσ (μν|λσ) − exx · ¼ Σ P_μλ P_νσ (μν|λσ)            (N = 1, P the total density)
-    E₂ = ½ Σ P_μν P_λσ (μν|λσ) − exx · ½ Σ_s P^s_μλ P^s_νσ (μν|λσ)       (N = 2, P = P¹ + P²)
+    E₂ = coulomb · ½ Σ P_μν P_λσ (μν|λσ) − exx · ¼ Σ P_μλ P_νσ (μν|λσ)            (N = 1, P the total density)
+    E₂ = coulomb · ½ Σ P_μν P_λσ (μν|λσ) − exx · ½ Σ_s P^s_μλ P^s_νσ (μν|λσ)       (N = 2, P = P¹ + P²)
 
-and return `G`. Each density is read from its lower triangle, as [`jk!`](@ref) reads it, and
+and return `G`. `coulomb` scales the Coulomb term, so `coulomb = 0` gives the exchange gradient alone in one pass. Each density is read from its lower triangle, as [`jk!`](@ref) reads it, and
 the shell quartets are visited, weighted and screened as `jk!` visits, weights and screens them
 (the Schwarz screen and the density screen with the six shell-pair maxima, two densities summed);
 the integral screen `thresholds.primitive` does not apply to derivatives. A quartet with its four
@@ -657,7 +657,7 @@ densities, and a `DimensionMismatch` for a density that is not `nao × nao` or a
 columns and a row for each atom of the basis.
 """
 function eri_gradient_contract!(
-        G::AbstractMatrix{T}, gws::ERIGradientWorkspace{T}, eng::MDEngine{T}, densities::NTuple{N, AbstractMatrix}; exx::Real
+        G::AbstractMatrix{T}, gws::ERIGradientWorkspace{T}, eng::MDEngine{T}, densities::NTuple{N, AbstractMatrix}; exx::Real, coulomb::Real = 1
     ) where {T <: AbstractFloat, N}
     gws.eng === eng || throw(ArgumentError("integrals: the ERIGradientWorkspace belongs to another engine"))
     1 <= N <= 2 || throw(ArgumentError(@msg("integrals: eri_gradient_contract! takes one or two densities, got $(N)")))
@@ -680,7 +680,7 @@ function eri_gradient_contract!(
             a == b && (wt *= half)
             c == d && (wt *= half)
             (a == c && b == d) && (wt *= half)
-            dA, dP, dC = _eri_quartet_gradient!(gws.scratch, eng, densities, exx, a, b, c, d, wt)
+            dA, dP, dC = _eri_quartet_gradient!(gws.scratch, eng, densities, exx, coulomb, a, b, c, d, wt)
             _addG!(G, at, dA)
             _addG!(G, shells[b].atom, dP - dA)
             _addG!(G, shells[c].atom, dC)
@@ -698,12 +698,16 @@ function _check_ri_deriv(ctx::RIContext)
 end
 
 """
-    ri_three_center_gradient!(G::AbstractMatrix{T}, ctx::RIContext{T}, Γ::AbstractMatrix) -> G
+    ri_three_center_gradient!(G::AbstractMatrix{T}, ctx::RIContext{T}, Γ::AbstractMatrix;
+                              shells::UnitRange{Int} = 1:length(ctx.aux.shells)) -> G
 
 Add to `G[atom, k]` (indexed through `G`'s axes) the derivative along axis `k` of
 `Σ_{μ≥ν} Σ_A Γ[pair_index(μ, ν), A] (μν|A)`, with `Γ` packed as [`three_center!`](@ref) packs
 `B` (`nao(nao + 1)/2 × naux`, read through its own axes), and return `G`. The basis functions of
-both sets move with their atoms. The engine's exponent and prefactor cuts apply as in
+both sets move with their atoms. With `shells` a range of auxiliary shells, only the triples of those
+shells are added and `Γ` holds their columns alone (`np × (their number of functions)`, the column of
+function `A` being `A` less the offset of the first shell), as [`three_center_block!`](@ref) packs them;
+the sum of the blocks of a partition of the shells is the full gradient. The engine's exponent and prefactor cuts apply as in
 `three_center!`; a triple with its three shells on one atom contributes nothing and is skipped.
 
 The orbital-pair center uses the shift relation of [`overlap_gradient!`](@ref) (and the reason
@@ -716,19 +720,24 @@ Throws an `ArgumentError` for a context built with `deriv_order = 0` and while a
 on `ctx`, and a `DimensionMismatch` for a `Γ` of another size or a `G` without three columns and a
 row for each atom of either basis set.
 """
-function ri_three_center_gradient!(G::AbstractMatrix{T}, ctx::RIContext{T}, Γ::AbstractMatrix) where {T <: AbstractFloat}
+function ri_three_center_gradient!(
+        G::AbstractMatrix{T}, ctx::RIContext{T}, Γ::AbstractMatrix; shells::UnitRange{Int} = 1:length(ctx.aux.shells)
+    ) where {T <: AbstractFloat}
     _check_ri_deriv(ctx)
     eng, aux = ctx.eng, ctx.aux
     nao = eng.basis.nao
     np = nao * (nao + 1) ÷ 2
+    (isempty(shells) || (first(shells) >= 1 && last(shells) <= length(aux.shells))) ||
+        throw(ArgumentError(@msg("integrals: shells $(first(shells)):$(last(shells)) are not auxiliary shells 1:$(length(aux.shells))")))
+    c0, ncol = _block_columns(aux, shells)
     m, n = size(Γ)
-    (m == np && n == aux.nao) ||
-        throw(DimensionMismatch(@msg("integrals: Γ is $(m)×$(n), the basis sets need $(np)×$(aux.nao)")))
+    (m == np && n == ncol) ||
+        throw(DimensionMismatch(@msg("integrals: Γ is $(m)×$(n), the basis sets need $(np)×$(ncol)")))
     _check_G(G, eng.basis, aux)
     _acquire_ri!(ctx)
     try
-        for c in eachindex(aux.shells), a in eachindex(eng.basis.shells), b in 1:a
-            _ri3_triple!(G, ctx.dscratch, eng, aux, Γ, a, b, c)
+        for c in shells, a in eachindex(eng.basis.shells), b in 1:a
+            _ri3_triple!(G, ctx.dscratch, eng, aux, Γ, a, b, c, c0)
         end
     finally
         _release_ri!(ctx)
@@ -738,7 +747,7 @@ end
 
 # The terms of the shell pair `(a, b)`, `a ≥ b`, and the auxiliary shell `c` added into `G`.
 function _ri3_triple!(
-        G::AbstractMatrix, s::_DerivScratch{T}, eng::MDEngine{T}, aux::BasisSet{T}, Γ::AbstractMatrix, a::Int, b::Int, c::Int
+        G::AbstractMatrix, s::_DerivScratch{T}, eng::MDEngine{T}, aux::BasisSet{T}, Γ::AbstractMatrix, a::Int, b::Int, c::Int, c0::Int
     ) where {T}
     shells = eng.basis.shells
     sa, sb, sc = shells[a], shells[b], aux.shells[c]
@@ -757,7 +766,7 @@ function _ri3_triple!(
         μ, ν = sa.ao_offset + i, sb.ao_offset + j
         v = zero(T)
         if μ >= ν
-            v = T(Γ[o1 + pair_index(μ, ν), o2 + sc.ao_offset + k]) * ((cs[μ] * cs[ν]) * xs[co + k])
+            v = T(Γ[o1 + pair_index(μ, ν), o2 + sc.ao_offset - c0 + k]) * ((cs[μ] * cs[ν]) * xs[co + k])
         end
         nonzero |= !iszero(v)
         g[i + (j - 1) * na + (k - 1) * nab] = v

@@ -93,12 +93,45 @@ function three_center!(
     return B
 end
 
-function _check_three_center(B::AbstractMatrix, ws::ERIWorkspace, eng::MDEngine, aux::BasisSet)
+# The offset of the first function and the number of functions of the auxiliary shells `shells`
+# (a range of consecutive shells; `(0, 0)` when empty).
+function _block_columns(aux::BasisSet, shells::UnitRange{Int})
+    isempty(shells) && return 0, 0
+    s1, s2 = aux.shells[first(shells)], aux.shells[last(shells)]
+    return s1.ao_offset, s2.ao_offset + ncart(s2.l) - s1.ao_offset
+end
+
+"""
+    three_center_block!(B::AbstractMatrix{T}, ws::ERIWorkspace{T}, eng::MDEngine{T}, aux::BasisSet{T},
+                        shells::UnitRange{Int}) -> B
+
+Write the columns of `three_center!` that belong to the auxiliary shells `shells` into `B`, packed
+as there (`nao(nao + 1)/2` rows), column `A − o` for the function `A` of the block, `o` the offset of
+the first function of the first shell; the block of a partition of the shells computed one at a time
+is the matching columns of the full tensor, `==`. `B` is read through its axes and has exactly the
+block's number of columns. Throws what [`three_center!`](@ref) throws for its workspace, an
+`ArgumentError` for `shells` outside the auxiliary shells, and a `DimensionMismatch` for a `B` of
+another size.
+"""
+function three_center_block!(
+        B::AbstractMatrix{T}, ws::ERIWorkspace{T}, eng::MDEngine{T}, aux::BasisSet{T}, shells::UnitRange{Int}
+    ) where {T <: AbstractFloat}
+    (isempty(shells) || (first(shells) >= 1 && last(shells) <= length(aux.shells))) ||
+        throw(ArgumentError(@msg("integrals: shells $(first(shells)):$(last(shells)) are not auxiliary shells 1:$(length(aux.shells))")))
+    c0, ncol = _block_columns(aux, shells)
+    _check_three_center(B, ws, eng, aux; ncol)
+    for c in shells
+        _three_center_shell!(B, ws, eng, aux, c, -c0)
+    end
+    return B
+end
+
+function _check_three_center(B::AbstractMatrix, ws::ERIWorkspace, eng::MDEngine, aux::BasisSet; ncol::Int = aux.nao)
     nao = eng.basis.nao
     np = nao * (nao + 1) ÷ 2
     m, k = size(B)
-    (m == np && k == aux.nao) || throw(
-        DimensionMismatch(@msg("integrals: three-center B is $(m)×$(k), the basis sets need $(np)×$(aux.nao)"))
+    (m == np && k == ncol) || throw(
+        DimensionMismatch(@msg("integrals: three-center B is $(m)×$(k), the basis sets need $(np)×$(ncol)"))
     )
     l, lx = _lmax(eng.basis), _lmax(aux)
     L = 2l + lx + eng.pairs.deriv_order

@@ -12,10 +12,11 @@
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
+"src/gradients/two_electron.jl" = ["gradients_two_electron_tests.jl"]
 "src/gradients/weighted.jl" = ["gradients_result_tests.jl"]
 "src/gradients/one_electron.jl" = ["gradients_one_electron_tests.jl"]
 "src/integrals/boys.jl" = ["boys_tests.jl"]
-"src/integrals/derivatives.jl" = ["derivatives_tests.jl", "second_derivatives_tests.jl"]
+"src/integrals/derivatives.jl" = ["derivatives_tests.jl", "gradients_two_electron_tests.jl", "second_derivatives_tests.jl"]
 "src/integrals/eri.jl" = ["eri_tests.jl", "references_tests.jl", "ri_tests.jl"]
 "src/integrals/hermite.jl" = ["hermite_tests.jl"]
 "src/integrals/hermite_r.jl" = ["hermite_tests.jl"]
@@ -1762,3 +1763,32 @@ file = "src/gradients/one_electron.jl"
 find = "G[a, k] -= _lower_dot(W, gw.dS[k])"
 replace = "G[a, k] += _lower_dot(W, gw.dS[k])"
 expect = "pulay gradient: taylor"
+# Two-electron gradient.
+
+[[mutation]]
+name = "two-electron-gradient-rij-exact-k-coulomb-kept"
+file = "src/gradients/two_electron.jl"
+find = "exx = a_x, coulomb = zero(T))"
+replace = "exx = a_x, coulomb = one(T))"
+expect = "two-electron gradient: fd"
+
+[[mutation]]
+name = "two-electron-gradient-unrestricted-exchange-weight"
+file = "src/gradients/two_electron.jl"
+find = "(1, inv(T(2)))"
+replace = "(1, one(T))"
+expect = "two-electron gradient: (fd|open shell)"
+
+[[mutation]]
+name = "two-electron-gradient-coulomb-fit-weight"
+file = "src/gradients/two_electron.jl"
+find = "mul!(Γ2, ws.d, transpose(ws.d), -inv(T(2)), zero(T))"
+replace = "mul!(Γ2, ws.d, transpose(ws.d), -one(T), zero(T))"
+expect = "two-electron gradient: fd"
+
+[[mutation]]
+name = "eri-gradient-coulomb-weight-dropped"
+file = "src/integrals/derivatives.jl"
+find = "return 4j * c - x * e"
+replace = "return 4c - x * e"
+expect = "eri gradient: coulomb keyword"

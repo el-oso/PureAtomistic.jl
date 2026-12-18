@@ -193,7 +193,7 @@ end
         shells = bs.shells
         for a in eachindex(shells), b in 1:a, c in 1:a, d in 1:(c == a ? b : c)
             wt = (a == b ? 0.5 : 1.0) * (c == d ? 0.5 : 1.0) * ((a == c && b == d) ? 0.5 : 1.0)
-            dA, dP, dC = Integrals._eri_quartet_gradient!(gws.scratch, eng, Ps, exx, a, b, c, d, wt)
+            dA, dP, dC = Integrals._eri_quartet_gradient!(gws.scratch, eng, Ps, exx, 1, a, b, c, d, wt)
             N += 4
             sabs .+= abs.(dA) .+ abs.(dP .- dA) .+ abs.(dC) .+ abs.(dP .+ dC)
         end

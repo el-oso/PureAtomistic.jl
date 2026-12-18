@@ -146,7 +146,26 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o, guess = SCFm.SADGuess(; spins = [1, 0, 0]))
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJ(aux)); options = o)
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIK(aux)); options = o)
+    og = T === Float64 ? SCFm.SCFOptions(max_iterations = 200, energy_tol = 1.0e-8) : SCFm.SCFOptions{Float32}(max_iterations = 200)
+    for path in (SCFm.DirectJK(), SCFm.PackedJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)), ref in refs
+        two_electron_gradient_run(path, ref, ref isa SCFm.RestrictedReference ? water : cation, bs, og)
+    end
     return nothing
+end
+
+# The two-electron gradient of the converged result of `path`: workspace, gradient (with and without
+# exchange) and close. A function of its own, so that each call compiles for concrete argument types.
+function two_electron_gradient_run(path, ref, mol, bs, o)
+    SCFm = QuantumEngine.SCF
+    st = SCFm.SCFState(ref, mol, bs, SCFm.HartreeFock(path); options = o)
+    r = SCFm.resume_scf(st; logger = QuantumEngine.IO.Logger(devnull, devnull), cancel = Threads.Atomic{Bool}(false))
+    ws = QuantumEngine.Gradients.TwoElectronGradientWorkspace(st.builder, bs)
+    G = zeros(eltype(r.energy), length(mol.atoms), 3)
+    QuantumEngine.Gradients.two_electron_gradient!(G, ws, r, SCFm.exact_exchange(st.builder))
+    QuantumEngine.Gradients.two_electron_gradient!(G, ws, r, zero(eltype(G)))
+    close(ws)
+    close(st)
+    return G
 end
 
 # One builder of `m` in a uniform field and its `fock!` calls with one and two densities, for the

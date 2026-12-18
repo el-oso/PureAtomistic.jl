@@ -14,7 +14,7 @@ electron-repulsion integrals `eri_shell_quartet!` of an `MDEngine`, with their `
 exchange matrices `jk!`, `coulomb!` and `exchange!` on a `JKWorkspace`, with the engine contract
 of `AbstractIntegralEngine`; the in-core packed integral store `PackedERI`, with its `jk!`; and
 density fitting: the metric `two_center` and the three-center integrals `three_center!` of an
-auxiliary basis set, and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
+auxiliary basis set (`three_center_block!` for the columns of a range of auxiliary shells), and the Coulomb and exchange matrices `ri_coulomb!` and `ri_exchange!` of an
 `RIContext`, with the metric cutoffs `RI_J_METRIC_CUTOFF` and `RI_INVSQRT_CUTOFF`; and the
 molecular-orbital transforms `mo_eri_ovov`, `mo_eri_oovv` and `ri_mo_tensor`; and the first
 derivatives: `overlap_gradient!`, `kinetic_gradient!` and `nuclear_attraction_gradient!` of the
@@ -65,7 +65,7 @@ export dipole, angular_momentum, esp_matrix
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 export JKWorkspace, jk!, coulomb!, exchange!
 export PackedERI
-export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!
+export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!, three_center_block!
 export ri_coulomb!, ri_exchange!
 export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
 export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGradientWorkspace, eri_gradient_contract!
@@ -128,6 +128,10 @@ public ChunkWorkers, run_chunks!, chunk!
     (Matrix{Float64}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, BasisSet{Float64}),
     (Matrix{Float32}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, BasisSet{Float32}),
 ] three_center!
+@strict_function signatures = [
+    (Matrix{Float64}, ERIWorkspace{Float64}, MDEngine{Float64, typeof(boys!)}, BasisSet{Float64}, UnitRange{Int}),
+    (Matrix{Float32}, ERIWorkspace{Float32}, MDEngine{Float32, typeof(boys!)}, BasisSet{Float32}, UnitRange{Int}),
+] three_center_block!
 @strict_function signatures = [
     (Matrix{Float64}, RIContext{Float64, MDEngine{Float64, typeof(boys!)}}, Matrix{Float64}),
     (Matrix{Float32}, RIContext{Float32, MDEngine{Float32, typeof(boys!)}}, Matrix{Float32}),
