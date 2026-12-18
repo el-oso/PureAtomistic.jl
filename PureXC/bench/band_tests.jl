@@ -95,3 +95,11 @@ end
     reap_children(procs)
     @test !any(process_running, values(procs))
 end
+
+@testset "reap_children forces a child that ignores the stop request" begin
+    p = open(`sh -c 'trap "" TERM; exec sleep 60'`, "r+")
+    sleep(0.2)
+    t = @elapsed reap_children((p,); grace = 0.5)
+    @test !process_running(p)
+    @test t < 5
+end
