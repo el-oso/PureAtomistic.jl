@@ -14,11 +14,11 @@
 
 **Spec:** `06-gradients.md` of the QuantumEngine rewrite specs, with `00-overview.md`, `PLAN.md` (roadmap, "Derivatives by automatic differentiation", "Progress measure", "Consumer requirements"), `05-dft.md`, `09-post-hf.md` (MP2 gradient) and `99-open-questions.md` (Q-DETERMINISM, Q-DERIVINT, Q-AUXDEFAULT). They live outside the repository; the coordinator hands them to each implementer and reviewer with this plan. Spec 06 describes the oracle at 4a78a1d; where 8871d5f1 differs, Evidence E1 and the amendments below bind.
 
-## Open for the user
+## User decisions (2026-12-18)
 
-Work starts on the defaults; each answer changes only the tasks named.
+The user chose the recommended answer to each question below on 2026-12-18.
 
-| # | Question | Default (recommended) | Tasks |
+| # | Question | Decision | Tasks |
 |---|---|---|---|
 | Q1 | Spec 06's oracle test "the PBE/6-31G water optimization reproduces the final geometry to 1e-4 Å" needs step 07's optimizer. Move it to step 07? | Yes. Step 06 checks the oracle's first-step gradient norm (recaptured at 8871d5f1) and the oracle's full gradient vectors from the harness (Task 0); step 07's plan carries the optimization test. | 0, 9 |
 | Q2 | MP2 and double-hybrid gradients (Z-vector relaxed density) are in spec 06's design list and spec 09's tests. Build them in step 09? | Yes, in step 09 (spec 09 owns `mp2_relaxed_density` and its FD test). Until then `gradient` on a double hybrid (`pt2(spec) ≠ (0, 0)`) throws `NotImplemented("09-post-hf §MP2 gradient", …)`; the oracle's double-hybrid gradient omits the PT2 term (E1), so there is no parity to keep. | 11 |
