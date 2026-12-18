@@ -469,6 +469,83 @@ the orbitals of a Roothaan solve of `F_σ` it is `Σ_σ Σ_i occ_i ε_i C_i C_i�
 density: rhf uhf", on water RHF and O2 UHF in 6-31G); a restricted open-shell result passes `(C, C)`,
 where `Cᵀ F_σ C` is not diagonal and the full form is needed.
 
+### Stability analysis
+
+A converged Hartree–Fock solution is stationary, but it can be a saddle point of the energy over
+orbital rotations. [`stability`](@ref QuantumEngine.SCF.stability)`(r, mol, bs, method; kind, nroots, tol, max_products, options)`
+returns the `nroots` lowest eigenvalues of the real orbital Hessian of the result `r` (R. Seeger,
+J. A. Pople, J. Chem. Phys. 66, 3045 (1977)) as a
+[`StabilityReport`](@ref QuantumEngine.SCF.StabilityReport): RHF → RHF (`kind = :rhf_singlet`, the
+default of a restricted result), RHF → UHF (`:rhf_triplet`) and UHF → UHF (`:uhf`, the default of an
+unrestricted one). A negative eigenvalue below `−tol` (default `√eps(T)`) marks the solution
+unstable: a rotation of the orbitals along its eigenvector lowers the energy.
+
+The rotations are the pairs of an occupied and a virtual orbital of each spin channel. An orbital
+rotation `C(t) = C exp(tX)`, with `X[a, i] = κ_ia` and `X[i, a] = −κ_ia`, changes the density at
+first order by `D = C_o κ C_vᵀ + C_v κᵀ C_oᵀ` per channel, and the Hessian is the second derivative
+`d²E/dt² = κᵀHκ`. [`orbital_hessian_product!`](@ref QuantumEngine.SCF.orbital_hessian_product!)`(Hκ, ws, κ)`
+forms `Hκ` on a [`StabilityWorkspace`](@ref QuantumEngine.SCF.StabilityWorkspace) without
+allocating: the J and K of `D` from the run's own Fock builder (exact, since the Hartree–Fock Fock
+matrix is affine in the density) and the Fock term `κ F̃_vv − F̃_oo κ` in the basis of the result's
+orbitals, `4(… + C_oᵀ(2J(D) − K(D))C_v)` for the singlet, `4(… − C_oᵀK(D)C_v)` for the triplet and
+`2(… + C_oᵀ(J(D_α + D_β) − K(D_σ))C_v)` per channel for UHF. Every J/K path works: the density-fitted
+exchange of `RIJK` and `RIK`, which is formed from orbitals, takes `D` as `(U Uᵀ − W Wᵀ)/2` with
+`U, W = C_o ± C_v κᵀ`. A product costs one J/K build on one (RHF) or two (UHF) densities, two
+`ri_exchange!` calls per channel on `RIJK` and `RIK`, and `O(n² n_o)` matrix products. The workspace
+holds per channel `3n²` numbers for D, J and K, `n²` for `C_o` and `C_v` and `n_o² + n_v² + n n_v +
+3n n_o + 2n_o n_v` more, and one shared `n × n` scratch: 0.53 MB per channel at `nao = 102` with 21 occupied
+orbitals (benzene/6-31G*) and 51 MB at `nao = 1000` with 200, in Float64.
+
+Davidson's method finds the lowest eigenvalues from the unit vectors at the `nroots + 4` smallest
+diagonal entries of the Fock term, `4(ε_a − ε_i)` or `2(ε_a − ε_i)`, and two pseudo-random vectors of fixed seeds
+(SplitMix64), which reach every symmetry block of the rotations, so the analysis is deterministic;
+that diagonal is the preconditioner; its
+subspace holds at most `max(4 nroots, 2 nroots + 16)` vectors, `16 · max_subspace · m` bytes for the
+vectors and their products together, `m` the dimension of the rotation space (0.49 MB at `nao = 102`
+with 21 occupied orbitals, RHF, `nroots = 1`; 46 MB at `nao = 1000` with 200), and restarts from the Ritz vectors when full. It stops
+when every residual is within `tol` or the subspace spans the rotation space, and throws a
+`NumericalError` naming the option after `max_products` products (default 200).
+
+The products are checked against second central differences of the energy along `C exp(tκ)` on every
+J/K path ("stability: product is the second derivative") and Davidson against the full Hessian built
+from the products ("stability: davidson against the full hessian"). Stretched H2 (6-31G, 4 bohr)
+shows an instability: its RHF solution has a negative triplet eigenvalue, and the UHF solution
+reached by following it equals the energy of a run started from broken-symmetry orbitals ("stability:
+h2 stretched"). Water RHF and the O2 triplet UHF in 6-31G are stable, the degenerate open π* pair of
+O2 included ("stability: stable cases"). Measured: the H2 triplet eigenvalue is −1.051 and the
+followed UHF energy matches the broken-symmetry start to 4e-16 Ha; the lowest eigenvalues are 1.440
+(water singlet), 1.137 (water triplet) and 0.0308 (O2 UHF, a degenerate pair). The O2 triplet UHF
+from the default guess in STO-3G is unstable (lowest eigenvalue −0.525).
+
+A Kohn–Sham result, which carries an exchange-correlation energy term, throws
+`NotImplemented("10 §KS stability", …)`: its Hessian needs the XC kernel. Another method than
+`HartreeFock`, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
+restricted open-shell (ROHF) result, and `run_scf` with `RestrictedOpenReference()` and a stability
+request: their analysis is not built yet.
+
+`run_scf(…; stability = :check)` analyzes the converged result with the run's own builder before it
+closes it (a restricted result in both RHF kinds, an unrestricted one in the UHF kind) and logs one
+line per analysis, `scf: stability uhf: lowest eigenvalue …, stable (k products)`; the result is
+returned unchanged. With `stability = :follow`, an unstable result is rotated along its lowest mode,
+`C ← C exp(−λX)`. The step `λ` is not a line search: the energy is evaluated on the 16-point grid
+`λ = jπ/32`, `j = 1, …, 16`, up to `π/2`, and the point of lowest energy is taken. The run is then
+repeated from that `DensityGuess`, at most `max_follow` (3) times; a result still unstable then
+throws `SCFNotConverged` with its eigenvalue. Each analysis of a run forms at most
+`stability_max_products` (200) products and throws a `NumericalError` naming that option when it
+needs more. A restricted run cannot follow an RHF → UHF instability,
+whose rotation breaks the spin symmetry its result type holds, so it throws `SCFNotConverged` naming
+the instability and naming [`run_scf_follow`](@ref QuantumEngine.SCF.run_scf_follow).
+
+`run_scf_follow(mol, bs, method; …)` follows it. It runs a restricted SCF, writes the result in UHF
+form (half the density and the occupations in each spin channel, the restricted Fock matrix, orbitals
+and orbital energies in both) and analyzes it in the UHF → UHF kind, whose Hessian at a restricted
+point holds both the RHF → RHF and the RHF → UHF rotations. A stable result is returned in that UHF
+form; an unstable one logs `scf: the restricted solution is unstable toward UHF (eigenvalue …):
+switching to UHF` and is followed by an unrestricted run as above. Its result is always an
+`SCFResult{UnrestrictedReference, 2, T}`, one concrete type whatever the outcome. On H2/6-31G at
+4 bohr it reaches the broken-symmetry UHF energy ("stability: h2 stretched"); on water it returns the
+restricted solution unchanged ("stability: stable cases").
+
 ### Populations and the dipole moment
 
 [`population`](@ref QuantumEngine.SCF.population) returns one charge per atom of the molecule, in
@@ -1068,6 +1145,11 @@ QuantumEngine.SCF.SCFState
 QuantumEngine.SCF.scf_step!
 QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
+QuantumEngine.SCF.StabilityReport
+QuantumEngine.SCF.StabilityWorkspace
+QuantumEngine.SCF.orbital_hessian_product!
+QuantumEngine.SCF.stability
+QuantumEngine.SCF.run_scf_follow
 Base.close(::QuantumEngine.SCF.SCFState)
 QuantumEngine.SCF.spin_contamination
 QuantumEngine.SCF.Mulliken

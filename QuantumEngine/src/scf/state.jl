@@ -672,18 +672,39 @@ end
 """
     run_scf(ref, mol, bs::BasisSet{T}, method; options = SCFOptions{T}(), guess = DefaultGuess(),
             logger = Logger(devnull, devnull; verbosity = Silent), cancel = Threads.Atomic{Bool}(false),
-            S = nothing, H = nothing, boys = boys!, boys_eri = boys) -> SCFResult
+            S = nothing, H = nothing, boys = boys!, boys_eri = boys, stability = :none, max_follow = 3,
+            stability_max_products = 200)
+        -> SCFResult
 
 A whole run: the [`SCFState`](@ref) of the arguments, [`resume_scf`](@ref) on it, and `close` of
 the state whether the run returns or throws. Throws the errors of both.
+
+`stability` asks for the stability analysis of the converged result ([`stability`](@ref), Hartree–Fock
+only), on the run's own Fock builder before it is closed, at `tol = √eps(T)`: `:check` logs the
+report at `Normal` (a restricted result gets the RHF → RHF and the RHF → UHF analyses, an
+unrestricted one the UHF → UHF analysis) and returns the result; `:follow` does the same, and when
+the result is unstable it rotates the orbitals along the lowest mode, `C ← C exp(−λX)` with `X` the
+mode's generator and `λ` the angle `jπ/32`, `j = 1, …, 16`, of the lowest energy, and reruns from
+that `DensityGuess` (logged), at most `max_follow` times. Each analysis forms at most
+`stability_max_products` Hessian–vector products; one that needs more throws a `NumericalError`
+naming the option, so a large rotation space may need it raised. A result still unstable then throws
+`SCFNotConverged` with the lowest eigenvalue; so does an RHF → UHF instability of a restricted run
+under `:follow`, which a restricted run cannot follow (an unrestricted run follows it as a UHF → UHF
+instability), and a mode along which no angle lowers the energy. `stability` other than `:none`,
+`:check` or `:follow`, `max_follow < 0`, `stability_max_products < 1`, a stability request on
+`RestrictedOpenReference()` (not built yet), or a stability request with another method than
+`HartreeFock` throws an `ArgumentError` before anything is computed.
 """
 function run_scf(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod;
         options::SCFOptions{T} = SCFOptions{T}(), guess = DefaultGuess(),
         logger::Logger = Logger(devnull, devnull; verbosity = Silent),
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false), S = nothing, H = nothing, boys::F = boys!,
-        boys_eri::G = boys,
+        boys_eri::G = boys, stability::Symbol = :none, max_follow::Int = 3, stability_max_products::Int = 200,
     ) where {T <: AbstractFloat, F, G}
+    _check_stability_request(ref, stability, max_follow, stability_max_products, method)
+    stability === :none ||
+        return _run_with_stability(ref, mol, bs, method, guess, stability, max_follow, stability_max_products, options, logger, cancel, S, H, boys, boys_eri)
     st = SCFState(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)
     try
         return resume_scf(st; logger, cancel)
