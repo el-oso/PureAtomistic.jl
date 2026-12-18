@@ -9,7 +9,7 @@
 # iterations, `SCFOptions` otherwise at their defaults except where the option column says so.
 using QuantumEngine
 using QuantumEngine: SCF, Basis, Integrals, Input
-using QuantumEngine.SCF: SCFOptions, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, DirectJK,
+using QuantumEngine.SCF: SCFOptions, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK,
     DefaultGuess, GWHGuess, CoreGuess, spin_contamination
 using QuantumEngine.Errors: SCFNotConverged
 using Printf
@@ -18,6 +18,7 @@ const INPUTS = joinpath(@__DIR__, "inputs")
 const GUESSES = (("default", DefaultGuess()), ("gwh", GWHGuess()), ("core", CoreGuess()))
 # `SURVEY_GUESS` (a comma-separated list of guess names) restricts the guesses, to split a case over processes.
 const WANTED = split(get(ENV, "SURVEY_GUESS", "default,gwh,core"), ",")
+all(in.(WANTED, Ref(first.(GUESSES)))) || error("open_shell_survey: SURVEY_GUESS names an unknown guess: $(join(WANTED, ','))")
 const OPTIONS = (("default", (;)), ("level_shift_0.3", (; level_shift = 0.3)), ("damping_0.5", (; damping = 0.5)))
 
 # Gross Mulliken population of the shells of angular momentum `l` on atom `a`.
@@ -74,7 +75,7 @@ function survey(name)
                 @printf("d_population_atom%d = %.4f\n", a, shell_population(P, S, bs, a, 2))
             end
         else
-            println("message = ", repr(msg))
+            println("message = ", replace(repr(msg), "\\\$" => "\$"))
         end
         println()
         flush(stdout)
