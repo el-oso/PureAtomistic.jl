@@ -193,7 +193,9 @@ jobs:
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          for n in 1 2 3 4 5 6 7; do
+          # Every downloaded shard, so a new shard in the matrix needs no edit here.
+          for d in "$RUNNER_TEMP"/cov/purexc-cov-*; do
+            n=${d##*-}
             tar -xzf "$RUNNER_TEMP/cov/purexc-cov-$n/cov.tgz" -C "$RUNNER_TEMP/cov/purexc-cov-$n"
             (cd "$RUNNER_TEMP/cov/purexc-cov-$n" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}
