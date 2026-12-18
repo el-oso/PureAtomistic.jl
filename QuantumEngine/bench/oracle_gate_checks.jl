@@ -101,3 +101,22 @@ end
         Dict{String, Any}("kernel" => "overlap", "samples_ns" => collect(1:REPS))]
     @test timed_again(("ri_j", "overlap"), ls) == ["overlap"]
 end
+
+@testset "each oracle commit's kernels run on that commit's binary" begin
+    # The SCF step group mixes kernels timed at be9ed6b with `populations`, timed at 8871d5f1.
+    ks = collect(SCF_STEP_KERNELS)
+    both = Dict((c, b) => "$(c[1:7])-$b" for c in (ORACLE_BE9ED6B, ORACLE_8871D5F) for b in BUILDS)
+    batches = oracle_batches(ks, "native", both)
+    @test sort([c for (c, _, _) in batches]) == sort([ORACLE_BE9ED6B, ORACLE_8871D5F])
+    for (c, binary, kernels) in batches
+        @test binary == "$(c[1:7])-native" && all(k -> kernel_oracle_commit(k) == c, kernels)
+    end
+    @test sort(reduce(vcat, [k for (_, _, k) in batches])) == sort(ks)
+    only8871 = filter(p -> first(p)[1] == ORACLE_8871D5F, both)
+    @test_throws "stands at $ORACLE_BE9ED6B; no native harness binary is built on it" oracle_batches(ks, "native", only8871)
+end
+
+@testset "peak resident set size of a process" begin
+    lines, rss = json_lines_maxrss(maxrss_cmd(`echo '{"a": 1}'`))
+    @test only(lines)["a"] == 1 && rss > 0
+end
