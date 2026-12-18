@@ -1,0 +1,11 @@
+# Copper atom, doublet (ground configuration 3d10 4s1, NIST Atomic Spectra Database).
+charge 0
+multiplicity 2
+basis def2-svp
+method uhf
+scf_convergence 1e-10
+max_iterations 200
+
+geometry angstrom
+Cu   0.000000   0.000000   0.000000
+end
