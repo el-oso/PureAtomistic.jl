@@ -662,7 +662,7 @@ function _arm(args, io::IO = stdout)
             count = size(grid.points, 2)
             checks = (; check = sum_squares(G))
         elseif kernel in QE_GTOTAL_KERNELS
-            isnothing(getopt(args, "method", nothing)) ||
+            isempty(getopt(args, "method", "")) ||
                 throw(ArgumentError("bench: g_total has a QuantumEngine arm for Hartree-Fock rows only"))
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
@@ -1838,15 +1838,20 @@ function drive(args)
     return nothing
 end
 
+# `g_total` has a QuantumEngine arm for its Hartree-Fock rows only; its Kohn-Sham rows (those with a
+# functional) are timed on the oracle alone.
+qe_arm_row(run) = !("g_total" in run.kernels && !isnothing(run.dft) && haskey(run.dft, :functional))
+
 """
     measure_runs(kernels, case, threads, aux, runs) -> Vector
 
 The runs among `runs` that hold one of `kernels`, narrowed to `case`, `threads` and `aux` where
-those are not `nothing` (`aux == "none"` selects the runs without an auxiliary set).
+those are not `nothing` (`aux == "none"` selects the runs without an auxiliary set). Runs without a
+QuantumEngine arm (`qe_arm_row`) are left out.
 """
 function measure_runs(kernels, case, threads, aux, runs)
     return [
-        run for run in runs if any(in(run.kernels), kernels) && (case === nothing || run.case == case) &&
+        run for run in runs if any(in(run.kernels), kernels) && qe_arm_row(run) && (case === nothing || run.case == case) &&
             (threads === nothing || run.threads == threads) &&
             (aux === nothing || (aux == "none" ? run.aux === nothing : run.aux == aux))
     ]

@@ -223,6 +223,13 @@ end
     end
 end
 
+@testset "measure skips the g_total rows without a QuantumEngine arm" begin
+    runs = gradient_runs(mktempdir())
+    picked = measure_runs(["g_total"], nothing, nothing, nothing, runs)
+    @test !isempty(picked) && all(r -> !haskey(r.dft, :functional), picked)
+    @test any(r -> haskey(r.dft, :functional) && "g_total" in r.kernels, runs)
+end
+
 @testset "XC gradient point counts come from the cached grid entry" begin
     lines = [line("oracle", "release", nothing, "g_xc_rks", 0.0), line("oracle", "release", nothing, "other", 0.0)]
     out = set_xc_counts(lines, 4321)
