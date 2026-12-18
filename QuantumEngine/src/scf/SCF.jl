@@ -3,13 +3,14 @@
 
 The self-consistent field. It holds the run options `SCFOptions`, with the tolerance floors
 `energy_floor`, `commutator_floor` and `density_floor`, their multiple `FLOOR_MULTIPLE` and the
-overlap threshold `overlap_tol`; the references `RestrictedReference` and `UnrestrictedReference`
+overlap threshold `overlap_tol`; the references `RestrictedReference`, `UnrestrictedReference` and `RestrictedOpenReference`
 (`AbstractReference`, with `nspin`); and the result types `SCFResult`, with its `EnergyComponents`
 (summed by `total`), its `IterationRecord` history and the densities `total_density`,
 `alpha_density` and `beta_density`, and `SCFSummary`; and the symmetric eigensolver
 `symmetric_eigen!` with its buffers `EigenWorkspace`; the orthogonalizer `lowdin_orthogonalizer!`, the
-Roothaan solve `roothaan!`, the occupations `occupations!` and the density `density!`; and the
-starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, with `gwh_guess!` and
+Roothaan solve `roothaan!`, the occupations `occupations!` and the density `density!`; the
+restricted open-shell effective Fock operator `rohf_fock!` with its gradient `rohf_gradient!`, and the
+energy-weighted density `energy_weighted_density!`; and the starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, with `gwh_guess!` and
 `core_guess!`; and the DIIS extrapolation `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
@@ -52,13 +53,15 @@ include("diis.jl")
 include("fock.jl")
 include("decorators.jl")
 include("stabilize.jl")
+include("rohf.jl")
 include("state.jl")
 include("population.jl")
 include("checkpoint.jl")
 include("input.jl")
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
-export AbstractReference, RestrictedReference, UnrestrictedReference, nspin
+export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
+export rohf_fock!, rohf_gradient!, energy_weighted_density!
 export EnergyComponents, total, IterationRecord, SCFResult, SCFSummary
 export total_density, alpha_density, beta_density
 export EigenWorkspace, symmetric_eigen!

@@ -1415,7 +1415,9 @@ function run_workload()
                 () -> SCFm.SCFOptions{T}(smearing = :fd), () -> SCFm.SCFOptions{T}(smearing_width = T(-1)),
                 () -> SCFm.SCFOptions{T}(smearing = :fermi_dirac), () -> SCFm.SCFOptions{T}(nworkers = 0),
                 () -> SCFm.SCFOptions{T}(memory_limit_bytes = -1),
-                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false),
+                () -> SCFm.SCFOptions{T}(rohf_canonicalization = (T(0.5), T(NaN), T(0.5))),
+                () -> SCFm.SCFOptions{T}(rohf_canonicalization = (0.5, 0.5)),
+                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false, (0.5, 0.5, 0.5)),
             )
             try
                 f()
@@ -1520,6 +1522,32 @@ function run_workload()
         SCFm.DefaultGuess(), SCFm.GWHGuess(), SCFm.CoreGuess()
         SCFm.DensityGuess((P,), (C,), (occ,))
         SCFm.DensityGuess{2, T}((P, P), (C, C), (occ, occ))
+        # The restricted open-shell effective Fock operator, its gradient and the energy-weighted
+        # density, on matrices and on views, and their errors.
+        FR, R, E, W = zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n)
+        can = (T(0.5), T(0.5), T(0.5))
+        SCFm.nspin(SCFm.RestrictedOpenReference())
+        SCFm.rohf_fock!(FR, R, H, S, C, X, 2, 1, can, ws)
+        SCFm.rohf_fock!(vX, view(R, 1:n, 1:n), view(H, 1:n, 1:n), view(S, 1:n, 1:n), vC, view(FR, 1:n, 1:n), 2, 1, can, ws)
+        SCFm.rohf_gradient!(E, R, 2, 1)
+        SCFm.rohf_gradient!(view(E, 1:n, 1:n), view(R, 1:n, 1:n), 2, 1)
+        SCFm.energy_weighted_density!(W, (C,), (H,), (occ,), ws)
+        SCFm.energy_weighted_density!(W, (C, C), (H, S), (occ, occ), ws)
+        SCFm.energy_weighted_density!(view(W, 1:n, 1:n), (vC, vC), (view(H, 1:n, 1:n), view(S, 1:n, 1:n)), (view(occ, 1:n), view(occ, 1:n)), ws)
+        for f in (
+                () -> SCFm.rohf_fock!(FR, R, H, S, C, X, n, 1, can, ws),
+                () -> SCFm.rohf_fock!(FR, R, zeros(T, 2, 2), S, C, X, 2, 1, can, ws),
+                () -> SCFm.rohf_fock!(FR, R, fill(T(NaN), n, n), S, C, X, 2, 1, can, ws),
+                () -> SCFm.rohf_gradient!(E, R, -1, 1),
+                () -> SCFm.energy_weighted_density!(W, (C,), (H,), (zeros(T, 2),), ws),
+                () -> SCFm.energy_weighted_density!(W, (C,), (fill(T(NaN), n, n),), (occ,), ws),
+            )
+            try
+                f()
+            catch e
+                (e isa ArgumentError || e isa DimensionMismatch || e isa NumericalError) || rethrow()
+            end
+        end
         for f in (
                 () -> SCFm.lowdin_orthogonalizer!(X, Sh, T[1 0; 0 -1], ws),
                 () -> SCFm.lowdin_orthogonalizer!(zeros(T, 2, 2), zeros(T, 2, 2), T[1 0; 0 -1], SCFm.EigenWorkspace{T}(2)),

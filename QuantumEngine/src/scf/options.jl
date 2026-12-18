@@ -3,7 +3,8 @@
                   density_tol = nothing, converge_all = true, diis = :cdiis, diis_subspace = 6,
                   diis_start = (3, 2), damping = 0, level_shift = 0, auto_stabilize = true,
                   robust = false, diis_reset_threshold = 0.1, beta_break = 0.99, smearing = :none,
-                  smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false)
+                  smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false,
+                  rohf_canonicalization = (0.5, 0.5, 0.5))
     SCFOptions(; kw...)   # SCFOptions{Float64}
 
 The options of a self-consistent field run in the floating-point type `T`, `Float64` or `Float32`
@@ -33,6 +34,10 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
 - `nworkers` (≥ 1): the workers of every pool a run opens; `memory_limit_bytes` (≥ 0): the limit of
   each in-memory store.
 - `lenient`: a nearly linearly dependent basis is a logged warning instead of an error.
+- `rohf_canonicalization`: `(A_cc, A_oo, A_vv)`, three finite numbers, the weights of `F̃_α` in the
+  closed, open and virtual diagonal blocks of the restricted open-shell effective Fock matrix (the
+  weight of `F̃_β` is `1 − A`; see [`rohf_fock!`](@ref)). They set the orbital energies, not the
+  converged energy; the default `(½, ½, ½)` is the Guest–Saunders choice.
 
 An invalid value throws an `ArgumentError` whose message starts with `scf:`.
 """
@@ -57,15 +62,16 @@ struct SCFOptions{T <: AbstractFloat}
     nworkers::Int
     memory_limit_bytes::Int
     lenient::Bool
+    rohf_canonicalization::NTuple{3, T}
     function SCFOptions{T}(
             max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
-            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient,
+            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient, rohf_canonicalization,
         ) where {T <: AbstractFloat}
         o = new(
             max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
-            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient,
+            beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient, rohf_canonicalization,
         )
         _validate(o)
         return o
@@ -79,13 +85,13 @@ function SCFOptions{T}(;
         converge_all = true, diis = :cdiis, diis_subspace = 6, diis_start = (3, 2), damping = 0,
         level_shift = 0, auto_stabilize = true, robust = false, diis_reset_threshold = 0.1,
         beta_break = 0.99, smearing = :none, smearing_width = 0, nworkers = 1,
-        memory_limit_bytes = 512_000_000, lenient = false,
+        memory_limit_bytes = 512_000_000, lenient = false, rohf_canonicalization = (0.5, 0.5, 0.5),
     ) where {T <: AbstractFloat}
     e, c, d, auto = _tolerances(T, energy_tol, commutator_tol, density_tol)
     return SCFOptions{T}(
         max_iterations, e, c, d, auto, converge_all, diis, diis_subspace, diis_start, damping,
         level_shift, auto_stabilize, robust, diis_reset_threshold, beta_break, smearing,
-        smearing_width, nworkers, memory_limit_bytes, lenient,
+        smearing_width, nworkers, memory_limit_bytes, lenient, _canonicalization(T, rohf_canonicalization),
     )
 end
 
@@ -104,6 +110,13 @@ function _tolerances(::Type{T}, e, c, d) where {T <: AbstractFloat}
     (e === nothing || c === nothing || d === nothing) &&
         throw(ArgumentError(@msg("scf: give all three tolerances or none for $(nameof(T))")))
     return (T(e), T(c), T(d), false)
+end
+
+# The canonicalization weights in T; anything but a tuple of three throws.
+function _canonicalization(::Type{T}, c) where {T}
+    (c isa Tuple && length(c) == 3) ||
+        throw(ArgumentError("scf: rohf_canonicalization must be a tuple of three numbers (A_cc, A_oo, A_vv)"))
+    return (T(c[1]), T(c[2]), T(c[3]))
 end
 
 function _check_positive(x::AbstractFloat, name::String)
@@ -142,6 +155,10 @@ function _validate(o::SCFOptions{T}) where {T}
     o.nworkers >= 1 || throw(ArgumentError(@msg("scf: nworkers must be ≥ 1, got $(o.nworkers)")))
     o.memory_limit_bytes >= 0 ||
         throw(ArgumentError(@msg("scf: memory_limit_bytes must be ≥ 0, got $(o.memory_limit_bytes)")))
+    a, b, c = o.rohf_canonicalization
+    (isfinite(a) && isfinite(b) && isfinite(c)) || throw(
+        ArgumentError(@msg("scf: rohf_canonicalization must be finite, got ($(Float64(a)), $(Float64(b)), $(Float64(c)))"))
+    )
     return nothing
 end
 
