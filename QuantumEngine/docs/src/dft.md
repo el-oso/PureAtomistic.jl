@@ -205,3 +205,28 @@ QuantumEngine.DFT.evaluate_aos!
 QuantumEngine.DFT.ao_values
 QuantumEngine.DFT.ao_gradient
 ```
+
+## Densities on a batch
+
+`density!` fills the density buffers of an `AOBatch` from a density matrix `P` over the AOs of the
+batch: `ρ = Σ φ_μ (Pφ)_μ`, `∇ρ = 2 Σ ∇φ_μ (Pφ)_μ` and `σ = |∇ρ|²`; with two matrices `Pα` and `Pβ`
+it fills the spin densities, the three `σ` components (αα, αβ, ββ) and the gradients of both spins.
+`kinetic_energy_density!` fills `τ = ½ Σ_μν P_μν ∇φ_μ·∇φ_ν`, the convention of PureXC. A density
+or `τ` value that rounding left negative, within `16 nφ eps` of the sum of the absolute terms of
+its form, is set to zero; any other negative value throws a `NumericalError` naming the point of
+the grid. The accessors `batch_rho`, `batch_sigma`, `batch_tau` and `batch_gradient` (on `Val(1)`
+or `Val(2)`) return views of the filled buffers.
+
+On water with 6-31G\*, the integral of the density over the molecular grid differs from the electron
+count by 3.8e-7 at level 1 and 3.7e-7 at levels 3 and 4: all four levels use the L302 angular rule,
+which limits the accuracy; with `AtomicGridSpec(150, 770)` the difference is 8.9e-9.
+
+```@docs
+QuantumEngine.DFT.density!
+QuantumEngine.DFT.kinetic_energy_density!
+QuantumEngine.DFT.batch_rho
+QuantumEngine.DFT.batch_sigma
+QuantumEngine.DFT.batch_tau
+QuantumEngine.DFT.batch_gradient
+```
+
