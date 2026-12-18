@@ -93,32 +93,34 @@ start_stationary_energy = -150.12680693942772
 [roks.oh_radical_631g_b3lyp]
 exact_exchange = 0.2
 functional = "b3lyp"
-gradient_norm = 2.2333156030031853e-11
-grid_level = 1
+gradient_norm = 2.170591497639553e-12
+grid_angular = 770
+grid_radial = 75
 nalpha = 5
 nao = 11
 nbeta = 4
 nrotations = 34
-orthonormality = 6.822769665026862e-14
-restart_spread = 3.719577534866403e-9
+orthonormality = 6.5923854476338826e-15
+restart_spread = 1.4566126083082054e-11
 restarts_converged = 6
-roks_total_energy = -75.70742469542543
-start_stationary_energy = -75.70742469542543
+roks_total_energy = -75.707424762282
+start_stationary_energy = -75.707424762282
 
 [roks.oh_radical_631g_pbe]
 exact_exchange = 0.0
 functional = "pbe"
-gradient_norm = 3.267270658745261e-12
-grid_level = 1
+gradient_norm = 4.413646273143442e-11
+grid_angular = 770
+grid_radial = 75
 nalpha = 5
 nao = 11
 nbeta = 4
 nrotations = 34
-orthonormality = 6.7516646522153586e-15
-restart_spread = 5.857714313606266e-10
+orthonormality = 7.997012602354174e-15
+restart_spread = 2.3021584638627246e-11
 restarts_converged = 6
-roks_total_energy = -75.6208236182174
-start_stationary_energy = -75.6208236182174
+roks_total_energy = -75.62082367707076
+start_stationary_energy = -75.62082367707076
 
 [roks_meta]
 optim_version = "2.3.2"

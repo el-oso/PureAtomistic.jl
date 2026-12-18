@@ -1,6 +1,6 @@
 # Independent restricted open-shell Kohn-Sham (ROKS) energies, by direct minimization.
 #
-# Run from QuantumEngine/ with
+# Run from QuantumEngine/ with (optionally followed by case-name prefixes)
 #   julia -t 3,0 --project=test/reference/fermi test/reference/fermi/roks.jl
 # The ROKS energy is the unrestricted Kohn-Sham energy expression of the densities P_a = C_a C_a',
 # P_b = C_b C_b' of one orthonormal orbital set C = C0 exp(K), minimized over the rotations K of
@@ -17,14 +17,16 @@ using Fermi, GaussianBasis, LinearAlgebra, Optim, Pkg, Printf, PureTaylor, TOML
 
 include(joinpath(@__DIR__, "rohf.jl"))
 
-using QuantumEngine.DFT: build_grid, grid_level_spec, XCWorkspace, xc_energy_potential!, resolve_functional, exx
+using QuantumEngine.DFT: build_grid, AtomicGridSpec, XCWorkspace, xc_energy_potential!, resolve_functional, exx
 
-# (case name, rohf.jl case name, functional, grid level)
+# (case name, rohf.jl case name, functional, radial shells, Lebedev points). The linear OH radical has a
+# degenerate pi pair: its energy ripple under a rotation about the bond axis on 302 points is 1e-8 Ha,
+# on 770 points 5e-11 Ha, so OH uses 770.
 const KS_CASES = [
-    ("o2_triplet_631g_pbe", "o2_triplet_631g", :pbe, 1),
-    ("o2_triplet_631g_b3lyp", "o2_triplet_631g", :b3lyp, 1),
-    ("oh_radical_631g_pbe", "oh_radical_631g", :pbe, 1),
-    ("oh_radical_631g_b3lyp", "oh_radical_631g", :b3lyp, 1),
+    ("o2_triplet_631g_pbe", "o2_triplet_631g", :pbe, 75, 302),
+    ("o2_triplet_631g_b3lyp", "o2_triplet_631g", :b3lyp, 75, 302),
+    ("oh_radical_631g_pbe", "oh_radical_631g", :pbe, 75, 770),
+    ("oh_radical_631g_b3lyp", "oh_radical_631g", :b3lyp, 75, 770),
 ]
 # A bent water for the check of the orbital order of QuantumEngine against GaussianBasis.
 const WATER_ANGSTROM = "O 0.0 0.1 0.0\nH 0.8 0.5 0.2\nH -0.7 0.6 -0.3"
@@ -119,7 +121,7 @@ function check_orbital_order()
     return max(dS, dH)
 end
 
-function run_ks_case(name, rohf_name, functional, level, order_check)
+function run_ks_case(name, rohf_name, functional, nradial, nangular, order_check)
     oc, mult, charge = only([(oc, mult, ch) for (n, oc, mult, ch) in CASES if n == rohf_name])
     if oc == ""
         unit, bname, text = "angstrom", "6-31g", OH_GEOMETRY
@@ -163,7 +165,7 @@ function run_ks_case(name, rohf_name, functional, level, order_check)
     dH = maximum(abs, Hq - scale .* pr.H .* scale')
     @printf("%s: orbital scale factors %.3e to %.3e (QuantumEngine / GaussianBasis); residual of S %.2e, of H %.2e\n", name, minimum(scale), maximum(scale), dS, dH)
     (dS < SCALE_TOL && dH < SCALE_TOL) || error("$name: overlap or core Hamiltonian are not a per-orbital scaling of GaussianBasis's (residuals $dS, $dH)")
-    grid = build_grid(mol, qbs, grid_level_spec(level))
+    grid = build_grid(mol, qbs, AtomicGridSpec(nradial, nangular))
     spec = resolve_functional(Val(functional), Float64)
     ws = XCWorkspace{Float64}(spec, grid, qbs; nworkers = 1)
     ks = KSProblem(pr, Float64(exx(spec)), ws, pr.pairs, scale)
@@ -192,7 +194,7 @@ function run_ks_case(name, rohf_name, functional, level, order_check)
             "roks_total_energy" => e, "gradient_norm" => gnorm, "orthonormality" => orth,
             "start_stationary_energy" => start_energy, "restarts_converged" => length(converged) - 1,
             "restart_spread" => maximum(converged[2:end]) - minimum(converged[2:end]),
-            "exact_exchange" => ks.ax, "grid_level" => level, "functional" => String(functional),
+            "exact_exchange" => ks.ax, "grid_radial" => nradial, "grid_angular" => nangular, "functional" => String(functional),
             "nalpha" => na, "nbeta" => nb, "nao" => n, "nrotations" => nrot,
         )
     finally
@@ -202,8 +204,11 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     order = check_orbital_order()
-    results = Dict(name => run_ks_case(name, rn, f, lvl, order) for (name, rn, f, lvl) in KS_CASES)
+    # Command-line arguments are case-name prefixes (`oh_` runs the OH cases only); the other cases of the table are kept.
+    selected = isempty(ARGS) ? KS_CASES : filter(c -> any(p -> startswith(c[1], p), ARGS), KS_CASES)
+    results = Dict(name => run_ks_case(name, rn, f, nr, na, order) for (name, rn, f, nr, na) in selected)
     out = isfile(joinpath(HERE, "energies.toml")) ? TOML.parsefile(joinpath(HERE, "energies.toml")) : Dict{String, Any}()
+    merge!(results, Dict(k => v for (k, v) in get(out, "roks", Dict{String, Any}()) if !haskey(results, k)))
     meta = out["roks_meta"] = Dict{String, Any}()
     meta["optim_version"] = pkgversion_of("Optim")
     meta["puretaylor_version"] = pkgversion_of("PureTaylor")

@@ -9,16 +9,19 @@
     using QuantumEngine.Integrals: overlap, core_hamiltonian
     using QuantumEngine.SCF: EigenWorkspace, lowdin_orthogonalizer!, roothaan!, fock_builder, fock!, KohnSham, DirectJK,
         UnrestrictedReference, rohf_fock!, run_scf, SCFOptions
-    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec, AtomicGridSpec
     using LinearAlgebra: exp
 
-    export TIGHT, LOOSE, spec, ks_case, ks_energy_and_fock, ks_rotated, ks_effective_fock, roks, uks
+    export TIGHT, LOOSE, OH_GRID, spec, ks_case, ks_energy_and_fock, ks_rotated, ks_effective_fock, roks, uks
 
     "The options of the converged runs: the thresholds of the Hartree–Fock restricted open-shell items."
     const TIGHT = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, max_iterations = 200)
 
     "The options of the OH radical runs: its unrestricted and restricted open-shell Kohn–Sham runs stop at a commutator of 1e-8 to 1e-7 and go no lower, so `TIGHT` is not reached; the default commutator threshold is 100 energy_tol = 1e-6."
     const LOOSE = SCFOptions(energy_tol = 1.0e-8, max_iterations = 200)
+
+    "The atomic grid of the OH radical runs: 770 Lebedev points keep the energy flat under a rotation about the bond axis (a ripple of 5e-11 Ha; 1e-8 Ha with 302 points)."
+    const OH_GRID = AtomicGridSpec(75, 770)
 
     spec(name::Symbol, ::Type{T} = Float64) where {T} = resolve_functional(Val(name), T)
 
@@ -78,12 +81,12 @@
     end
 
     "The restricted open-shell Kohn–Sham run of `mol` in `basis` with the functional `name`."
-    roks(mol, basis, name; options = TIGHT, path = DirectJK(), kw...) =
-        run_scf(QuantumEngine.SCF.RestrictedOpenReference(), mol, build_basis(mol, basis), KohnSham(spec(name), path); options, kw...)
+    roks(mol, basis, name; options = TIGHT, path = DirectJK(), grid = grid_level_spec(1), kw...) =
+        run_scf(QuantumEngine.SCF.RestrictedOpenReference(), mol, build_basis(mol, basis), KohnSham(spec(name), path; grid); options, kw...)
 
     "The unrestricted Kohn–Sham run of the same."
-    uks(mol, basis, name; options = TIGHT, path = DirectJK(), kw...) =
-        run_scf(UnrestrictedReference(), mol, build_basis(mol, basis), KohnSham(spec(name), path); options, kw...)
+    uks(mol, basis, name; options = TIGHT, path = DirectJK(), grid = grid_level_spec(1), kw...) =
+        run_scf(UnrestrictedReference(), mol, build_basis(mol, basis), KohnSham(spec(name), path; grid); options, kw...)
 end
 
 # Class (b), the central-difference bound of `scf_rohf_tests.jl` ("rohf: blocks are the energy
@@ -237,22 +240,21 @@ end
 # basis, against the run of `SCF` from the GWH and the core guesses. Each run's convergence bound
 # is its own measured reproducibility, and the comparison holds within their sum:
 # - the reference: `restart_spread`, the spread of the energies of its six restarts from
-#   different starting orbitals (1.9e-12 and 4.5e-12 Ha for O2, 5.9e-10 and 3.7e-9 for OH, whose
-#   energy is flat along the rotation of its degenerate π pair on the grid);
-# - the run: for O2 the energy floor of the run (`FLOOR_MULTIPLE * energy_floor`). The Kohn–Sham
-#   runs of OH stop at a commutator of 1e-8 to 1e-7 and their energy has no floor of that kind:
-#   the difference `d` of the energies from the two guesses measures how far the flat valley
-#   reaches, so the GWH run must lie within `spread + d` of the reference and, by the triangle
-#   inequality, the core run within `spread + 2d`.
+#   different starting orbitals (1.9e-12 and 4.5e-12 Ha for O2, 2.3e-11 and 1.5e-11 for OH);
+# - the run: the energy floor of the run (`FLOOR_MULTIPLE * energy_floor`).
+# O2 runs on the 302-point grid at `TIGHT`; OH, whose π pair rotates freely about the bond axis, on
+# `OH_GRID` (770 points, where that rotation leaves the energy flat to 5e-11 Ha) at a commutator and
+# density threshold of 1e-7. Both guesses must lie within the bound of the reference.
 # The reference energy is that of the minimization from Fermi's orbitals. Both programs use the
 # same exchange-correlation evaluation, so the test checks the effective Fock operator and the
 # iteration, not that evaluation.
 @testitem "roks: independent reference" setup = [Fixtures, ROKSRef] begin
     using QuantumEngine.SCF: GWHGuess, CoreGuess, SCFOptions, FLOOR_MULTIPLE, energy_floor
+    using QuantumEngine.DFT: grid_level_spec
     using QuantumEngine.System: nalpha, nbeta
     using TOML
     ref = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "test", "reference", "fermi", "energies.toml"))["roks"]
-    oh_options = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 3.0e-7, density_tol = 3.0e-7, max_iterations = 200)
+    oh_options = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 1.0e-7, density_tol = 1.0e-7, max_iterations = 200)
     for (key, mol, f) in (
             ("o2_triplet_631g_pbe", Fixtures.o2_triplet(), :pbe), ("o2_triplet_631g_b3lyp", Fixtures.o2_triplet(), :b3lyp),
             ("oh_radical_631g_pbe", Fixtures.oh_radical(), :pbe), ("oh_radical_631g_b3lyp", Fixtures.oh_radical(), :b3lyp),
@@ -260,16 +262,15 @@ end
         r = ref[key]
         @test (nalpha(mol), nbeta(mol)) == (r["nalpha"], r["nbeta"])
         @test r["functional"] == String(f)
-        options = startswith(key, "o2") ? TIGHT : oh_options
-        eg = roks(mol, "6-31g", f; options, guess = GWHGuess()).energy
-        ec = roks(mol, "6-31g", f; options, guess = CoreGuess()).energy
-        d = abs(eg - ec)
-        run_bound = startswith(key, "o2") ? FLOOR_MULTIPLE * energy_floor(Float64, eg) : d
-        bound_g = r["restart_spread"] + run_bound
-        bound_c = r["restart_spread"] + (startswith(key, "o2") ? run_bound : 2d)
-        println("roks: $(key), E_GWH − E_ref = $(eg - r["roks_total_energy"]), E_core − E_ref = $(ec - r["roks_total_energy"]), bounds $(bound_g), $(bound_c) (reference $(r["restart_spread"]), run $(run_bound))")
-        @test abs(eg - r["roks_total_energy"]) <= bound_g
-        @test abs(ec - r["roks_total_energy"]) <= bound_c
+        o2 = startswith(key, "o2")
+        options, grid = o2 ? (TIGHT, grid_level_spec(1)) : (oh_options, OH_GRID)
+        rg = roks(mol, "6-31g", f; options, grid, guess = GWHGuess())
+        rc = roks(mol, "6-31g", f; options, grid, guess = CoreGuess())
+        eg, ec = rg.energy, rc.energy
+        bound = r["restart_spread"] + FLOOR_MULTIPLE * energy_floor(Float64, eg)
+        println("roks: $(key), E_GWH − E_ref = $(eg - r["roks_total_energy"]), E_core − E_ref = $(ec - r["roks_total_energy"]), bound $(bound) (reference $(r["restart_spread"])); iterations $(rg.iterations), $(rc.iterations); final commutator $(rg.history[end].commutator), $(rc.history[end].commutator)")
+        @test abs(eg - r["roks_total_energy"]) <= bound
+        @test abs(ec - r["roks_total_energy"]) <= bound
     end
 end
 

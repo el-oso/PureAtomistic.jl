@@ -674,12 +674,15 @@ B3LYP, the three block types against central differences with the bound of "rohf
 gradient"), "roks: closed shell equals rks" (water/6-31G, PBE and B3LYP: ΔE at most 1.4e-14 Ha, density
 difference below 1e-10), "roks: h atom" (equals UKS to 5.6e-17 Ha), "roks: above uks" (O2 and OH in
 6-31G, PBE and B3LYP: E_ROKS − E_UKS from 4.1e-4 to 3.3e-3 Ha), "roks: canonicalization invariance",
-"roks: float32" (water cation: E32 − E64 = 1.6e-6 Ha), "roks: refused" and the StrictMode items. The
-OH radical's Kohn–Sham runs, restricted open-shell and unrestricted alike, reach a commutator of 1e-8 to
-1e-7 and go no lower at `energy_tol = 2e-12` (200 iterations); its items run at `energy_tol = 1e-8`. The
-exchange-correlation potential is smooth in the density (`V_xc` changes by 0.26 h for a density
-change `h`, down to `h = 1e-14`), so the floor is not a discontinuity of the potential; its cause is
-not established.
+"roks: float32" (water cation: E32 − E64 = 1.6e-6 Ha), "roks: refused" and the StrictMode items.
+
+Linear open-shell Π states need an angular grid that keeps the rotation about the bond axis flat to
+below the convergence threshold. For the OH radical in 6-31G (75 radial shells) the energy of a rigid
+rotation of the density about the bond axis has a ripple of 1e-8 Ha with 302 Lebedev points and 5e-11 Ha
+with 770. With 302 points the restricted open-shell run stalls at a commutator of 1.3e-7; with 770 it
+reaches `commutator_tol = density_tol = 1e-7` at `energy_tol = 2e-12` in 13 to 19 iterations.
+"roks: independent reference" runs OH on 770 points (`KohnSham(spec, jk; grid = AtomicGridSpec(75, 770))`);
+"roks: above uks" runs it on 302 points at `energy_tol = 1e-8`.
 
 ### Stability analysis
 
