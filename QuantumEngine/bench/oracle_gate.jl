@@ -877,9 +877,9 @@ const DFT_ROWS = (
 # (`GRADIENT_CONVERGENCE`, built untimed; RI rows on `GRADIENT_AUX`); its oracle line also holds
 # the gradient's components and the peak resident memory of the process. Rows are (kernel, case,
 # functional, grid level, ri); every row but `g_nuc` is timed at 1 and 4 threads. There is no
-# benzene `g_total` row: every oracle path but RI-J runs the 4-center gradient, about 635 s per
-# call on benzene/6-31G (1 thread), and the RI-J path's per-call time on benzene has not been
-# measured.
+# benzene `g_total` row: every oracle path but RI-J runs the 4-center gradient, and one measured call
+# on benzene/6-31G (RHF, release build) takes 659 s at 1 thread and 206 s at 4 threads. The RI-J
+# path's per-call time on benzene is not measured.
 const GRADIENT_KERNELS = ("g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
 const GRADIENT_THREADS = (1, 4)
 const GRADIENT_CONVERGENCE = 1.0e-10

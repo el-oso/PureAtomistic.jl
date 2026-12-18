@@ -72,3 +72,22 @@ Z-vector system with faer (2 lines). `total.rs`, `pulay.rs`, `two_electron.rs`, 
 
 The CLI prints no gradient vector; `optimize` prints the norm of the mean-force-free gradient per
 step (`io/writer.rs:56`).
+
+## Oracle timing measurements
+
+The `gradients` groups of the speed gate (`bench/oracle_gate.jl`) are timed on the oracle alone, on
+the Linux timing host at a locked 2000 MHz clock (checked before and after each job).
+
+- Julia runtime baseline: `using QuantumEngine` at `-t 4,0 --gcthreads=1,0` takes 0.92 s wall and
+  332 MiB peak resident memory (`Sys.maxrss()`); the whole-run rows' memory is read against it.
+- Benzene/6-31G `g_total` (RHF, direct 4-center, `scf_convergence` 1e-10), one call, release build:
+  659.2 s at 1 thread and 206.0 s at 4 threads. It has no gate row: the call exceeds the 60 s limit
+  of the plan's Task 0, Step 4.
+- The release build's 4-thread cells that scale badly: benzene `g_xc_rks` takes 85.7 s at 4 threads
+  against 88.2 s at 1 thread, and 21.6 s in the native build. The slow cells reproduce in a separate
+  job (85.7 s, with 5 min 33 s of user time against 1 min 24 s for the native build), so it is not
+  contention from another job; the pool holds 4 threads (`rayon_threads` 4) and all four are busy,
+  and pinning the threads to other cores (water `g_total`), or changing glibc's tcache and arena settings, leaves the
+  time unchanged. The 4-thread release build does about four times the CPU work of the native build
+  on the same call; where that work goes is not identified. The gate takes the build with the lower
+  median per cell, so the native build's value stands for these cells.

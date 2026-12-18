@@ -159,10 +159,15 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
 - Restricted `n_occ`. `compute_gradient_result` builds the restricted energy-weighted density of the
   Pulay term from `n_occ = (Σ Z) ÷ 2` occupied orbitals, ignoring the charge
   (`gradients/total.rs:25-27`, `gradients/pulay.rs:17-32`). The Pulay term and the gradient are
-  wrong for a closed-shell anion or dication; a closed-shell monocation such as H3O⁺ (Σ Z = 11, 5
-  occupied) is not affected. The case `oh_anion_rhf_631g` (OH⁻, Σ Z = 9, 5 occupied, 4 used)
-  captures it and carries a `defect`; its reference is QuantumEngine's finite-difference gradient,
-  and the capture shows only that the oracle differs there. `h3o_plus_rhf_631g` is compared with
+  wrong for a closed-shell anion or dication whose dropped orbital spans more than one atom; a
+  closed-shell monocation such as H3O⁺ (Σ Z = 11, 5 occupied) is not affected. OH⁻ (Σ Z = 9, 5
+  occupied, 4 used) shows no effect: the dropped orbital is an O-only π orbital, and with no p
+  functions on H its Pulay term is zero (the central finite difference of the oracle energies at
+  r = 0.9697 Å ± 1e-4 Å, -0.0093730, equals the captured -0.00937307). The case `cn_anion_rhf_631g`
+  (CN⁻ at 1.17 Å, Σ Z = 13, 7 occupied, 6 used) captures it and carries a `defect`: the oracle's
+  gradient of N along z is -0.0390969 Ha/bohr, the central finite difference of its own energies
+  (steps 1e-4, 1e-3, 2e-3 Å, Richardson) is -0.0106684, a difference of 0.0284. Its reference is
+  QuantumEngine's finite-difference gradient. `h3o_plus_rhf_631g` is compared with
   the oracle directly.
 - Unrestricted XC computed twice. With a β density, `compute_gradient_result` evaluates the XC
   gradient with the total density as α (`gradients/total.rs:30-34`), discards it when it returns
