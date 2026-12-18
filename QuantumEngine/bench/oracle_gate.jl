@@ -31,8 +31,9 @@
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`,
-# and `measure` names their kernels but stops before the QuantumEngine arm with an error.
+# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2` (`QE_DFT_ROW_KERNELS`):
+# `drive` runs them with `--oracle-only`, and `measure` times `mp2` on its DFT rows and skips the
+# other kernels of `NO_QE_ARM` with a message.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
@@ -887,6 +888,8 @@ const DFT_THREADS = (1, 4)
 const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
+# The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
+const QE_DFT_ROW_KERNELS = ("mp2",)
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
@@ -1051,6 +1054,10 @@ settings `(; reference, multiplicity, scf_convergence)` of a whole-SCF group.
 """
 gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
     (; case, aux, threads, kernels = Tuple(kernels), orb, scf, dft)
+
+# A whole-SCF row, guarded by `whole_scf_guard`. The DFT rows also carry SCF settings, of the
+# density their kernel starts from.
+whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 scf_settings(case, kernel) =
     (reference = kernel == "scf_uhf" ? "uhf" : "rhf", multiplicity = MULTIPLICITY[case], scf_convergence = SCF_CONVERGENCE)
@@ -1303,7 +1310,7 @@ function cells(runs, kernels_of, qe_lines, oracle)
             append!(allrounds, filter(keep, oracle_lines(run, oracle[(run, b)].entry)))
         end
         problems = guard_group(allrounds, case, NOCC[case], threads)
-        run.scf === nothing || append!(problems, whole_scf_guard(run, [l for l in allrounds if l["arm"] == "qe" && haskey(l, "kernel")]))
+        whole_scf_run(run) && append!(problems, whole_scf_guard(run, [l for l in allrounds if l["arm"] == "qe" && haskey(l, "kernel")]))
         if !isempty(problems)
             msg = "guard failure, no verdict for $case aux=$aux threads=$threads $(join(kernels, ',')):\n  " * join(problems, "\n  ")
             println(stderr, msg)
@@ -1437,7 +1444,7 @@ function missing_entries_error(missing)
                 for (run, b, c) in missing for p in c.parts if p.entry === nothing
         ), "\n  "
     )
-    return ErrorException("bench: no oracle cache entry for\n  $msg\nrun `oracle_gate.jl drive --groups <integrals|scf> --oracle-only --lock <result>` to write the missing entries")
+    return ErrorException("bench: no oracle cache entry for\n  $msg\nrun `oracle_gate.jl drive --groups <integrals|scf|dft> --oracle-only --lock <result>` to write the missing entries")
 end
 
 function measure(args)
@@ -1452,6 +1459,10 @@ function measure(args)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
+    skipped = [k for k in kernels if k in NO_QE_ARM && !(k in QE_DFT_ROW_KERNELS)]
+    isempty(skipped) || println(stderr, "bench: skipping the kernels without a QuantumEngine arm: $(join(skipped, ','))")
+    kernels = [k for k in kernels if !(k in skipped)]
+    isempty(kernels) && throw(ArgumentError("bench: no kernel left to measure"))
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
@@ -1461,8 +1472,6 @@ function measure(args)
     oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
-    any(in(NO_QE_ARM), kernels) &&
-        throw(ArgumentError("bench: these kernels have no QuantumEngine arm: $(join(filter(in(NO_QE_ARM), kernels), ','))"))
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
@@ -1592,7 +1601,7 @@ an entry of `RIJK_EXCHANGE_BOUND` and for `scf_rik` one of `RIK_EXCHANGE_BOUND`.
 """
 function check_guard_inputs(runs; refs = TOML.parsefile(REFERENCES))
     problems = String[]
-    for row in unique((run.case, run.aux, only(run.kernels)) for run in runs if run.scf !== nothing)
+    for row in unique((run.case, run.aux, only(run.kernels)) for run in runs if whole_scf_run(run))
         case, aux, kernel = row
         if haskey(EXCHANGE_BOUNDS, kernel)
             name, bounds = EXCHANGE_BOUNDS[kernel]

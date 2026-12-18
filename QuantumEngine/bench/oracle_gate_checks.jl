@@ -68,6 +68,23 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         rhf = gate_run("water", nothing, 1, ("scf_rhf",); scf = scf_settings("water", "scf_rhf"))
         @test isempty(whole_scf_guard(rhf, Dict{String, Any}[]))
     end
+
+    @testset "dft groups in measure" begin
+        # `mp2` is measured on its DFT rows: its QuantumEngine arm takes their arguments, and its
+        # rows are not whole-SCF rows although they carry the SCF settings of their reference.
+        @test QE_DFT_ROW_KERNELS == ("mp2",)
+        runs = measure_runs(["mp2"], nothing, nothing, nothing, [scf_runs(); dft_runs()])
+        @test length(runs) == 6 && all(r -> only(r.kernels) == "mp2" && r.aux == "def2-svp-jkfit", runs)
+        @test sort!(unique(r.case for r in runs)) == ["benzene", "o2", "water"]
+        @test sort!(unique(r.threads for r in runs)) == [1, 4]
+        @test !any(whole_scf_run, runs)
+        @test isnothing(check_guard_inputs(runs))
+        @test all(whole_scf_run, r for r in scf_runs() if !isnothing(r.scf))
+        # The other kernels of NO_QE_ARM are skipped; with none left, `measure` stops before any arm runs.
+        @test_throws "bench: no kernel left to measure" redirect_stderr(devnull) do
+            measure(["measure", "--kernels", "grid,scf_dft,g_nuc"])
+        end
+    end
 end
 
 @testset "a call over SLOW_NS is the only sample" begin
