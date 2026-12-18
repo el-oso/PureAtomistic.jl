@@ -196,9 +196,19 @@ function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, h
     return list
 end
 
-function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, spec::AtomicGridSpec, max_batch::Int,
+# The rule of an atom: the one spec, or the entry of a table keyed by the atomic number.
+_atom_spec(spec::AtomicGridSpec, ::Int) = spec
+function _atom_spec(specs::AbstractDict{Int, AtomicGridSpec}, Z::Int)
+    if !haskey(specs, Z)
+        throw(ArgumentError(@msg("dft: the grid table has no entry for element $Z")))
+    end
+    return specs[Z]
+end
+
+function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, grid_spec, max_batch::Int,
         ws::BeckeWorkspace{T}) where {T}
     atom = mol.atoms[ia]
+    spec = _atom_spec(grid_spec, basis_element(atom))
     r, wr = mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[basis_element(atom)]))
     ang, wa = lebedev_rule(spec.lebedev_order, T)
     nang = length(wa)
@@ -237,7 +247,7 @@ function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, spe
 end
 
 function _grid_worker(slots::Vector{AtomGrid{T}}, w::Int, nworkers::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T},
-        spec::AtomicGridSpec, max_batch::Int) where {T}
+        spec, max_batch::Int) where {T}
     ws = BeckeWorkspace{T}(length(mol.atoms))
     _becke_refresh!(ws, mol)
     for ia in w:nworkers:length(mol.atoms)
@@ -257,9 +267,10 @@ The molecular grid of `mol` in type `T`: for each atom the Mura–Knowles radial
 their union fits, into batches of at most `max_batch` points (atoms in order, so the grid does not
 depend on `nworkers`), and each
 batch lists the shells of `bs` whose [`shell_extents`](@ref) reach its bounding sphere. The atoms
-are built by `nworkers` tasks. The shell data of `bs` is converted to `T`.
+are built by `nworkers` tasks. `spec` may be a dictionary from atomic number to `AtomicGridSpec`, with an
+entry for every element of `mol` (otherwise an `ArgumentError`). The shell data of `bs` is converted to `T`.
 """
-function build_grid(mol::Molecule, bs::BasisSet, spec::AtomicGridSpec, ::Type{T}; nworkers::Integer = 1,
+function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}, ::Type{T}; nworkers::Integer = 1,
         max_batch::Integer = 256) where {T <: AbstractFloat}
     nworkers >= 1 || throw(ArgumentError(@msg("dft: nworkers must be at least 1, got $nworkers")))
     max_batch >= 1 || throw(ArgumentError(@msg("dft: max_batch must be at least 1, got $max_batch")))
@@ -300,7 +311,7 @@ function build_grid(mol::Molecule, bs::BasisSet, spec::AtomicGridSpec, ::Type{T}
     return MolecularGrid{T}(points, weights, owner, batches, lists, mb)
 end
 
-function build_grid(mol::Molecule, bs::BasisSet, spec::AtomicGridSpec; T::Type{<:AbstractFloat} = Float64,
+function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}; T::Type{<:AbstractFloat} = Float64,
         nworkers::Integer = 1, max_batch::Integer = 256)
     return build_grid(mol, bs, spec, T; nworkers, max_batch)
 end

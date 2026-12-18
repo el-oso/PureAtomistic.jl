@@ -16,7 +16,7 @@
         QE.Integrals => (QE.Integrals.Special, QE.Basis, QE.System, QE.Errors),
         QE.Integrals.Special => (),
         QE.DFT => (QE.Integrals, QE.Basis, QE.System, QE.Units, QE.Errors),
-        QE.SCF => (QE.Errors,),
+        QE.SCF => (QE.Errors, QE.DFT),
         QE.Correlation => (QE.SCF, QE.Integrals, QE.Basis, QE.System, QE.Errors),
         QE.Gradients => (QE.System, QE.Errors),
     )

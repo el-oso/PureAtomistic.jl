@@ -183,6 +183,9 @@
             using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
+            using QuantumEngine.SCF: KSBuilder
+            const KSB_PBE = KSBuilder{Float64, HFP64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
+            const KSB_HF = KSBuilder{Float64, HFP64, Nothing}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -640,6 +643,15 @@
         QuantumEngine.SCF.fock!(M2, HFP64, M2, M2, NTuple{2, Vector{Float64}}),
         QuantumEngine.SCF.fock!(NTuple{2, SubM{Float64}}, HFD64, NTuple{2, SubM{Float64}}, M2, NTuple{2, Vector{Float64}}),
         QuantumEngine.SCF.fock!(Tuple{Matrix{Float32}}, HFD32, Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, Tuple{Vector{Float32}}),
+        # The Kohn–Sham builders of `SCF` on their concrete types, serial: `fock!` with one and two densities,
+        # `exact_exchange`, `on_iteration!` and `close`.
+        QuantumEngine.SCF.fock!(M1, KSB_PBE, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M2, KSB_PBE, M2, M2, NTuple{2, Vector{Float64}}),
+        QuantumEngine.SCF.fock!(M1, KSB_HF, M1, M1, Tuple{Vector{Float64}}),
+        QuantumEngine.SCF.exact_exchange(KSB_PBE),
+        QuantumEngine.SCF.on_iteration!(KSB_PBE, Matrix{Float64}, Matrix{Float64}, Int),
+        Base.close(KSB_PBE),
+        Base.close(KSB_HF),
         QuantumEngine.SCF.exact_exchange(HFD64),
         QuantumEngine.SCF.exact_exchange(HFP64),
         QuantumEngine.SCF.on_iteration!(HFD64, Matrix{Float64}, Matrix{Float64}, Int),

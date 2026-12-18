@@ -70,9 +70,10 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
     end
 
     @testset "dft groups in measure" begin
-        # `mp2` is measured on its DFT rows: its QuantumEngine arm takes their arguments, and its
-        # rows are not whole-SCF rows although they carry the SCF settings of their reference.
-        @test QE_DFT_ROW_KERNELS == ("mp2",)
+        # `mp2` and `scf_dft` are measured on their DFT rows: their QuantumEngine arms take the rows'
+        # arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF settings of
+        # their reference.
+        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft")
         runs = measure_runs(["mp2"], nothing, nothing, nothing, [scf_runs(); dft_runs()])
         @test length(runs) == 6 && all(r -> only(r.kernels) == "mp2" && r.aux == "def2-svp-jkfit", runs)
         @test sort!(unique(r.case for r in runs)) == ["benzene", "o2", "water"]
@@ -80,10 +81,10 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         @test !any(whole_scf_run, runs)
         @test isnothing(check_guard_inputs(runs))
         @test all(whole_scf_run, r for r in scf_runs() if !isnothing(r.scf))
-        # The other kernels of NO_QE_ARM are skipped; with none left, `measure` stops before any arm runs.
-        @test_throws "bench: no kernel left to measure" redirect_stderr(devnull) do
-            measure(["measure", "--kernels", "grid,scf_dft,g_nuc"])
-        end
+        # A kernel of NO_QE_ARM is an error naming it, before any arm runs; `scf_dft` is not one.
+        @test_throws "bench: the kernels without a QuantumEngine arm cannot be measured: grid,g_nuc" measure(
+            ["measure", "--kernels", "grid,scf_dft,g_nuc"]
+        )
     end
 end
 

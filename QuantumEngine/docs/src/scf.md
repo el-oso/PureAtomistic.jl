@@ -1299,12 +1299,15 @@ QuantumEngine.SCF.WithField
 QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.WithHubbard
 QuantumEngine.SCF.HubbardBuilder
+QuantumEngine.SCF.KohnSham
+QuantumEngine.SCF.KSBuilder
 QuantumEngine.SCF.fock_builder
 QuantumEngine.SCF.fock!
 QuantumEngine.SCF.exact_exchange
 QuantumEngine.SCF.on_iteration!
 Base.close(::QuantumEngine.SCF.HFBuilder)
 Base.close(::QuantumEngine.SCF.RIBuilder)
+Base.close(::QuantumEngine.SCF.KSBuilder)
 QuantumEngine.SCF.Stabilizer
 QuantumEngine.SCF.stabilize!
 QuantumEngine.SCF.mix!

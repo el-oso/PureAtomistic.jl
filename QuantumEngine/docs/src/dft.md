@@ -274,3 +274,26 @@ whose β density is exactly zero, both potentials agree with a scalar loop over 
 QuantumEngine.DFT.XCWorkspace
 QuantumEngine.DFT.xc_energy_potential!
 ```
+
+## The Kohn–Sham builder
+
+[`KohnSham`](@ref QuantumEngine.SCF.KohnSham)`(spec, jk; grid)` is the method of a Kohn–Sham run: the functional `spec` of
+`resolve_functional`, the J/K path `jk` of the Hartree–Fock builders, and the atomic grid (one
+`AtomicGridSpec`, level 1 by default, or a dictionary from atomic number to `AtomicGridSpec` with an
+entry for every element of the molecule). `fock_builder` returns a [`KSBuilder`](@ref QuantumEngine.SCF.KSBuilder), whose `fock!` is
+`F = H + J + V_xc − (a_x/2) K` for a restricted reference and `F_σ = H + J + V_xc^σ − a_x K_σ` for an
+unrestricted one, with `a_x = exx(spec)`; no K is formed when `a_x = 0`. The workers are
+split between the pool of the exchange-correlation term and the pool of J and K, so that the two
+keep `nworkers − 1` threads together. A `spec` with no functional (`resolve_functional(Val(:rhf))`)
+is Hartree–Fock and runs the Hartree–Fock arithmetic exactly. Only the LDA and GGA families have a
+potential; a meta-GGA throws.
+
+`density!` is `QuantumEngine.DFT.density!`, public but not exported, because `QuantumEngine.SCF`
+exports a function of that name.
+
+On water/6-31G at level 1 the runs of `KohnSham(…, PackedJK())` at `energy_tol = 1e-10` differ
+from the oracle's captures (`E_QE − E_oracle`) by 2.0e-13 Ha for LDA, −1.53e-6 for PBE, +8.8e-7
+for BLYP, +6.0e-7 for B3LYP and −1.50e-6 for PBE0; the unrestricted O2 triplet differs by −1.47e-5
+(PBE) and −2.92e-5 Ha (B3LYP) and the hydrogen atom by +1.25e-9 Ha (PBE). The oracle's Lebedev tables
+are exact to rounding, so the residuals of the gradient-corrected functionals are not a table
+effect. The reference energies of an independent program are not yet recorded, so no residual of these runs against an independent calculation is stated.
