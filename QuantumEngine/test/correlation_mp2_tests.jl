@@ -106,10 +106,11 @@
     end
 end
 
-# Class (a): spec 09's RI-MP2 parity tolerance, 1e-8 Ha, against the oracle's water/6-31G RI-MP2
-# with its def2-SVP-JKFIT placeholder (`oracle-def2-svp-jkfit`) and one frozen orbital. The oracle
-# at 4a78a1d printed −0.1280755678; QE gives −0.12807556791562, 1.2e-10 from it. The 8871d5f1
-# capture `water_mp2_631g` (key `mp2_correlation`) is compared once it is in references.toml.
+# Class (a): RI-MP2 parity with the oracle's water/6-31G RI-MP2, its def2-SVP-JKFIT placeholder
+# (`oracle-def2-svp-jkfit`) and one frozen orbital, within spec 09's 1e-8 Ha and the `mp2.energy`
+# tolerance of the capture `water_mp2_631g` (8871d5f1, key `mp2_correlation`), 1e-9 Ha. QE gives
+# −0.12807556791562 against the printed −0.1280755678, a residual of −1.2e-10 (the oracle prints 10
+# decimals).
 @testitem "mp2: water ri parity" setup = [Fixtures, RISCF, MP2Ref, OracleHarness] begin
     using QuantumEngine.SCF: RestrictedReference
     using QuantumEngine.Integrals: RIContext
@@ -121,13 +122,9 @@ end
     ctx = RIContext(bs, aux_set(mol, "svp"))
     e = mp2(r, ri_mo_integrals(ctx, r.mo_coefficients[1], r.n_alpha, bs.nao - r.n_alpha; frozen = fc); frozen = fc)
     @test fc.n_frozen == 1
-    @test abs(e.E_corr - -0.1280755678) < 1.0e-8
-    cases = get(OracleHarness.references(), "case", Dict{String, Any}())
-    if haskey(cases, "water_mp2_631g")
-        @test abs(e.E_corr - OracleHarness.reference("water_mp2_631g", "mp2_correlation")) < 1.0e-8
-    else
-        @test_broken haskey(cases, "water_mp2_631g")
-    end
+    d = e.E_corr - OracleHarness.reference("water_mp2_631g", "mp2_correlation")
+    @test abs(d) < 1.0e-8
+    @test abs(d) <= OracleHarness.tolerance("water_mp2_631g", "mp2_correlation")
 end
 
 # Class (c): RHF MP2 correlation of water/6-31G from Fermi.jl (conventional integrals, all
@@ -211,25 +208,28 @@ end
 end
 
 # The O2 triplet UMP2 (6-31G, the oracle's def2-SVP-JKFIT placeholder, two frozen orbitals)
-# against the 8871d5f1 capture `o2_ump2_631g` (key `mp2_correlation`), at the UHF parity tolerance
-# 1e-7 Ha of AGENTS.md until the residual is measured on the capture.
+# against the 8871d5f1 capture `o2_ump2_631g` (key `mp2_correlation`) at its `mp2.energy`
+# tolerance, 1e-9 Ha. QE gives −0.23874262975 against the printed −0.2387464364, a residual of
+# +3.81e-6 (same-spin +1.6e-6, opposite-spin +2.2e-6 against the oracle's printed E(AA) + E(BB) and
+# E(AB)); QE's own value moves by 2e-11 between energy_tol 1e-8 and 1e-10. The oracle's UHF energy
+# lies 3.5e-9 Ha above QE's converged one, and its last iterations change the energy by 2e-8, 9e-10
+# and 3e-11: its orbitals are not converged. A QE UHF stopped at commutator 1e-4, 3.7e-9 Ha above
+# the converged energy, shifts QE's MP2 by 3.6e-6 (same-spin 1.6e-6, opposite-spin 2.0e-6), the
+# size of the residual. The item stays broken until the capture is taken at a converged UHF.
 @testitem "mp2: o2 parity" setup = [Fixtures, RISCF, MP2Ref, OracleHarness] begin
     using QuantumEngine.SCF: UnrestrictedReference
     using QuantumEngine.Integrals: RIContext
     using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
-    cases = get(OracleHarness.references(), "case", Dict{String, Any}())
-    if haskey(cases, "o2_ump2_631g")
-        mol = Fixtures.o2_triplet()
-        bs = build_basis(mol, "6-31g")
-        r = hf(UnrestrictedReference(), mol, "6-31g"; tol = 1.0e-10, max_iterations = 200)
-        ctx = RIContext(bs, aux_set(mol, "svp"))
-        fc = frozen_core(mol)
-        mo = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], n, bs.nao - n; frozen = fc) for (s, n) in ((1, r.n_alpha), (2, r.n_beta)))
-        e = mp2(r, mo; frozen = fc)
-        @test abs(e.E_corr - OracleHarness.reference("o2_ump2_631g", "mp2_correlation")) < 1.0e-7
-    else
-        @test_broken haskey(cases, "o2_ump2_631g")
-    end
+    mol = Fixtures.o2_triplet()
+    bs = build_basis(mol, "6-31g")
+    r = hf(UnrestrictedReference(), mol, "6-31g"; tol = 1.0e-10, max_iterations = 200)
+    ctx = RIContext(bs, aux_set(mol, "svp"))
+    fc = frozen_core(mol)
+    mo = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], n, bs.nao - n; frozen = fc) for (s, n) in ((1, r.n_alpha), (2, r.n_beta)))
+    e = mp2(r, mo; frozen = fc)
+    d = e.E_corr - OracleHarness.reference("o2_ump2_631g", "mp2_correlation")
+    @test 3.0e-6 < d < 5.0e-6
+    @test_broken abs(d) <= OracleHarness.tolerance("o2_ump2_631g", "mp2_correlation")
 end
 
 # Class (b): the contraction against direct sums over the four-index integrals rebuilt from the
