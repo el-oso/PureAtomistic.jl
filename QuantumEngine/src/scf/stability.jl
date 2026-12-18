@@ -140,8 +140,17 @@ function _stability_buffers(r::SCFResult{R, N, T}, b::Union{HFBuilder{T}, RIBuil
     end
     F = ntuple(_ -> zeros(T, n, n), Val(N))
     fock!(F, b, r.density, r.mo_coefficients, r.occupations)
-    Co = ntuple(σ -> r.mo_coefficients[σ][:, findall(x -> x == g, r.occupations[σ])], Val(N))
-    Cv = ntuple(σ -> r.mo_coefficients[σ][:, findall(iszero, r.occupations[σ])], Val(N))
+    return _stability_workspace(b, kind, F, r.mo_coefficients, r.occupations)
+end
+
+# The workspace at orbitals `C` of occupations `occ` (0 or `g`) whose density has the Fock matrices `F`.
+function _stability_workspace(
+        b::B, kind::Symbol, F::NTuple{N, Matrix{T}}, C::NTuple{N, Matrix{T}}, occ::NTuple{N, Vector{T}},
+    ) where {T, N, B <: AbstractFockBuilder{T}}
+    n = size(C[1], 1)
+    g = N == 1 ? 2 : 1
+    Co = ntuple(σ -> C[σ][:, findall(x -> x == g, occ[σ])], Val(N))
+    Cv = ntuple(σ -> C[σ][:, findall(iszero, occ[σ])], Val(N))
     Foo = ntuple(σ -> transpose(Co[σ]) * F[σ] * Co[σ], Val(N))
     Fvv = ntuple(σ -> transpose(Cv[σ]) * F[σ] * Cv[σ], Val(N))
     scale = T(2g)
@@ -759,13 +768,14 @@ end
 
 # The generator `X_σ` of each channel of a mode `v` in the result's orbital order: `X[a, i] = κ_ia`,
 # `X[i, a] = −κ_ia`, `κ_σ` read from `v` as `orbital_hessian_product!` lays it out.
-function _generators(r::SCFResult{R, N, T}, v::AbstractVector{T}) where {R, N, T}
+_generators(r::SCFResult, v::AbstractVector) = _generators(r.mo_coefficients, r.occupations, v)
+function _generators(C::NTuple{N, Matrix{T}}, occs::NTuple{N, Vector{T}}, v::AbstractVector{T}) where {N, T}
     g = N == 1 ? 2 : 1
-    n = size(r.mo_coefficients[1], 2)
+    n = size(C[1], 2)
     X = ntuple(_ -> zeros(T, n, n), Val(N))
     j = first(axes(v, 1))
     for σ in 1:N
-        occ = r.occupations[σ]
+        occ = occs[σ]
         o, u = findall(x -> x == g, occ), findall(iszero, occ)
         for a in u, i in o
             X[σ][a, i] = v[j]

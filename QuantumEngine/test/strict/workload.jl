@@ -321,6 +321,38 @@ function stability_run(::Type{T}, water) where {T}
     return nothing
 end
 
+# The Newton iteration of `SCF` in `T`: an unrestricted run on the water cation (STO-3G) switched to
+# Newton steps from its first iteration, on every J/K path, and the refusals of `newton_below`.
+function newton_run(::Type{T}, water) where {T}
+    SCFm = QuantumEngine.SCF
+    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+    R, U = SCFm.RestrictedReference(), SCFm.UnrestrictedReference()
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    bs = build_basis(water, "sto-3g", T)
+    aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+    o = SCFm.SCFOptions{T}(newton_below = 10, max_iterations = 100)
+    for path in (SCFm.PackedJK(), SCFm.DirectJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux))
+        try
+            SCFm.run_scf(U, cation, bs, SCFm.HartreeFock(path); options = o)
+        catch e
+            e isa Union{NumericalError, SCFNotConverged} || rethrow()
+        end
+    end
+    m = SCFm.HartreeFock(SCFm.PackedJK())
+    for f in (
+            () -> SCFm.run_scf(R, water, bs, m; options = o),
+            () -> SCFm.run_scf(U, cation, bs, SCFm.WithField(m, SVector{3, T}(0, 0, 0.01)); options = o),
+            () -> SCFm.run_scf(U, cation, bs, m; options = SCFm.SCFOptions{T}(newton_below = 10, smearing = :fermi_dirac, smearing_width = 0.01)),
+        )
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
+    return nothing
+end
+
 # The input conversion of `SCF` in `T` on `mol`: the references, every J/K path, the mapped options,
 # and the restart from a compatible and from an incompatible checkpoint. A function
 # of its own, called once per `T`, so that each call compiles for concrete argument types.
@@ -1640,7 +1672,8 @@ function workload_part_7(SCFm)
                 () -> SCFm.SCFOptions{T}(memory_limit_bytes = -1),
                 () -> SCFm.SCFOptions{T}(rohf_canonicalization = (T(0.5), T(NaN), T(0.5))),
                 () -> SCFm.SCFOptions{T}(rohf_canonicalization = (0.5, 0.5)),
-                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false, (0.5, 0.5, 0.5)),
+                () -> SCFm.SCFOptions{T}(50, T(-1), T(-1), T(-1), true, true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 0, false, (0.5, 0.5, 0.5), 0),
+                () -> SCFm.SCFOptions{T}(newton_below = T(NaN)),
             )
             try
                 f()
@@ -1923,6 +1956,9 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     # The stability analysis of `SCF`, one call per element type.
     stability_run(Float64, water)
     stability_run(Float32, water)
+    # The Newton iteration of `SCF`, one call per element type.
+    newton_run(Float64, water)
+    newton_run(Float32, water)
     # The input conversion of `SCF`, one call per element type.
     input_run(Float64, water)
     input_run(Float32, Molecule([Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]))

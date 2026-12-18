@@ -6,14 +6,15 @@
     @test (@inferred SCFOptions()) isa SCFOptions{Float64}
     @test (@inferred SCFOptions(energy_tol = 1.0e-8)) isa SCFOptions{Float64}
     @test (@inferred SCFOptions{Float32}()) isa SCFOptions{Float32}
-    @test fieldcount(SCFOptions{Float64}) == 21
+    @test fieldcount(SCFOptions{Float64}) == 22
     @test fieldnames(SCFOptions{Float64}) == (
         :max_iterations, :energy_tol, :commutator_tol, :density_tol, :auto_tolerances, :converge_all,
         :diis, :diis_subspace, :diis_start, :damping, :level_shift, :auto_stabilize, :robust,
         :diis_reset_threshold, :beta_break, :smearing, :smearing_width, :nworkers, :memory_limit_bytes,
-        :lenient, :rohf_canonicalization,
+        :lenient, :rohf_canonicalization, :newton_below,
     )
     o = SCFOptions()
+    @test o.newton_below === 0.0
     @test o.energy_tol == 1.0e-6
     @test o.commutator_tol == 1.0e-5
     @test o.density_tol == 1.0e-5
@@ -52,6 +53,7 @@ end
         level_shift = 0.5, auto_stabilize = false, robust = true, diis_reset_threshold = 0.05,
         beta_break = 0.75, smearing = :fermi_dirac, smearing_width = 0.01, nworkers = 3,
         memory_limit_bytes = 1234, lenient = true, rohf_canonicalization = (-0.5, 0.25, 1.5),
+        newton_below = 0.01,
     )
     o = SCFOptions(; given...)
     expected = merge(given, (auto_tolerances = false,))
@@ -95,6 +97,8 @@ end
     @test_throws "scf: rohf_canonicalization must be finite, got (Inf, 0.5, 0.5)" SCFOptions{Float32}(rohf_canonicalization = (Inf32, 0.5f0, 0.5f0))
     @test_throws "scf: rohf_canonicalization must be a tuple of three numbers (A_cc, A_oo, A_vv)" SCFOptions(rohf_canonicalization = (0.5, 0.5))
     @test_throws "scf: rohf_canonicalization must be a tuple of three numbers (A_cc, A_oo, A_vv)" SCFOptions(rohf_canonicalization = [0.5, 0.5, 0.5])
+    @test_throws "scf: newton_below must be finite and ≥ 0, got -0.5" SCFOptions(newton_below = -0.5)
+    @test_throws "scf: newton_below must be finite and ≥ 0, got NaN" SCFOptions{Float32}(newton_below = NaN32)
     @test_throws "scf: give all three tolerances or none for Float32" SCFOptions{Float32}(energy_tol = 1.0f-4)
     @test_throws "scf: give all three tolerances or none for Float32" SCFOptions{Float32}(energy_tol = 1.0f-4, density_tol = 1.0f-3)
     @test_throws ArgumentError SCFOptions{Float32}(density_tol = 1.0f-3)
@@ -102,7 +106,7 @@ end
     @test_throws "scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got Float16" SCFOptions{Float16}()
     @test_throws "scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got BigFloat" SCFOptions{BigFloat}()
     # The positional constructor validates as the keyword one does.
-    rest = (true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 512_000_000, false, (0.5, 0.5, 0.5))
+    rest = (true, :cdiis, 6, (3, 2), 0, 0, true, false, 0.1, 0.99, :none, 0, 1, 512_000_000, false, (0.5, 0.5, 0.5), 0)
     @test SCFOptions{Float64}(50, 1.0e-6, 1.0e-5, 1.0e-5, false, rest...) === SCFOptions()
     @test SCFOptions{Float32}(50, 0, 0, 0, true, rest...) === SCFOptions{Float32}()
     @test_throws "scf: auto_tolerances is for types other than Float64" SCFOptions{Float64}(50, 0.0, 0.0, 0.0, true, rest...)
