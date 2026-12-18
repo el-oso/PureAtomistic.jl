@@ -675,12 +675,12 @@ function _arm(args)
             jkname = getopt(args, "jk", "auto")
             jkname in ("auto", "packed", "direct") ||
                 throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
-            packed_run() = ks_run(PackedJK(), 1)
-            direct_run() = ks_run(DirectJK(), threads)
+            ks_packed() = ks_run(PackedJK(), 1)
+            ks_direct() = ks_run(DirectJK(), threads)
             fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
-            jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run, fits))
+            jkname == "auto" && (jkname = faster_jk_path(ks_packed, ks_direct, fits))
             local r
-            mn, md = time_calls(() -> (r = jkname == "packed" ? packed_run() : direct_run()), reps)
+            mn, md = time_calls(() -> (r = jkname == "packed" ? ks_packed() : ks_direct()), reps)
             checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
