@@ -320,6 +320,9 @@ function _full_negative_zeros!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{
     return nothing
 end
 
+# The chains run over the positions of x in `multi_indices` order, so the chains of a coefficient and
+# of its variable-swapped mirror visit the mirrored terms in a different order: the product of two
+# mirror-symmetric series is not mirror-symmetric bit for bit at mixed coefficients such as (1, 2).
 # The chains of `_chain_plan` for x·y, written to `dest`; see `_mul_into!`. A coefficient without
 # pairs, or of degree above D, is `zero(T)`, as in the unrolled form.
 function _mul_chains!(dest, x, y, ::Val{N}, ::Val{K}, ::Val{M1}, ::Val{M2}, ::Type{T}, skip0::Bool, D::Int, fx, fy) where {N, K, M1, M2, T}

@@ -13,7 +13,7 @@ using StrictMode: @strict_policy
 
 # The entry points PureXC's generators and macros call, qualified as `CodeGen._name`. They are not
 # part of PureXC's API.
-public _seed, _outputs, _outputs_in, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
+public _seed, _outputs, _outputs_in, _mirrored, _lda_in_gga, _weighted, _sum, _check_out, _store_all,
     _store_all_dense, _store_round_robin_dense, _outputs_like, _interleave, _marked,
     _tpss_c_chain, _m06_c_scaled, _scan_c_merge, _tpss_x_merge, _p86_expand,
     _p86_shifted_derivatives, _pbe_x_merge, _pbe_x_embed, _pbe_c_mu_series, _lyp_finite,
@@ -69,6 +69,32 @@ function _outputs(K, nρ, nσ, nτ, L)
 end
 
 _outputs_in(names) = :(NamedTuple{names}($(Expr(:tuple, (:(_output_in(R, r.$n)) for n in names)...))))
+
+# The entry of a polarized output field that mirrors each entry under α↔β. A field named
+# `v[j]rho[a]sigma[b]tau[c]` is a tuple over the product of the multisets of its groups (ρ and τ
+# over the two spins, σ over αα, αβ, ββ), outer to inner in that order, each in lexicographic order
+# (`_outputs`). α↔β swaps the spin indices 1 and 2 of ρ and τ and the σ indices 1 and 3.
+function mirror_permutation(name::Symbol, L)
+    groups = [(Symbol(m[1]), isempty(m[2]) ? 1 : parse(Int, m[2])) for m in eachmatch(r"(rho|sigma|tau)(\d*)", replace(String(name), r"^v\d*" => ""))]
+    sets = [multisets(g === :sigma ? 3 : 2, e) for (g, e) in groups]
+    labels(s) = isempty(s) ? [()] : [(a, r...) for a in s[1] for r in labels(s[2:end])]
+    ls = labels(sets)
+    length(ls) == L || error("PureXC: field $name has $L entries, not $(length(ls))")
+    index = Dict(l => k for (k, l) in enumerate(ls))
+    mirror(g, t) = Tuple(sort!([g === :sigma ? 4 - i : 3 - i for i in t]))
+    return [index[ntuple(j -> mirror(groups[j][1], l[j]), length(groups))] for l in ls]
+end
+
+# The expression, in the variables `r` (a NamedTuple of the given field `names` and `types`) and
+# `tie`, of `r` with each entry that has a mirror before it replaced by that entry where `tie`.
+function _mirrored(names, types)
+    fields = map(zip(names, types)) do (n, T)
+        T <: Tuple || return :(r.$n)
+        perm = mirror_permutation(n, fieldcount(T))
+        return Expr(:tuple, (perm[i] < i ? :(ifelse(tie, r.$n[$(perm[i])], r.$n[$i])) : :(r.$n[$i]) for i in eachindex(perm))...)
+    end
+    return :(NamedTuple{names}($(Expr(:tuple, fields...))))
+end
 
 # --- composite.jl -----------------------------------------------------------------------------
 

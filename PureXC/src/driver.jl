@@ -342,7 +342,23 @@ const _NO_SEEDS_RAISED_SPLIT = (false, false)
 # not rounded to the result type R.
 @inline function _evaluate_unrounded(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    return _derivatives_at(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+    return _mirror_ties(_derivatives_at(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...), x...)
+end
+
+# At a polarized input equal to its α↔β mirror (ρα = ρβ, σαα = σββ, τα = τβ; σαβ is its own
+# mirror), the energy density of a spin-symmetric functional (every functional of PureXC) is
+# symmetric and so is every derivative: entry j and its mirror are the same partial derivative. The series arithmetic rounds the two differently (its products
+# accumulate the terms of a mixed coefficient in an order that is not mirror-symmetric), so each
+# entry whose mirror comes before it takes that entry's value, which makes the outputs mirror
+# symmetric bit for bit. Every other input is returned unchanged.
+@inline _mirror_ties(r::NamedTuple, x::Vararg{Any, N}) where {N} = r
+@inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}) = _mirror_entries(r, isequal(ρ[1], ρ[2]))
+@inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}) =
+    _mirror_entries(r, isequal(ρ[1], ρ[2]) & isequal(σ[1], σ[3]))
+@inline _mirror_ties(r::NamedTuple, ρ::NTuple{2, Real}, σ::NTuple{3, Real}, τ::NTuple{2, Real}) =
+    _mirror_entries(r, isequal(ρ[1], ρ[2]) & isequal(σ[1], σ[3]) & isequal(τ[1], τ[2]))
+@generated function _mirror_entries(r::NamedTuple{names, T}, tie::Bool) where {names, T}
+    return CodeGen._mirrored(names, fieldtypes(T))
 end
 
 @inline _functional_in(f, ::Type{R}, ::Type{R}) where {R} = f
@@ -522,7 +538,8 @@ end
 # `_derivatives_default`.
 @inline function _evaluate_unrounded_default(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    return _derivatives_default(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+    r, raised = _derivatives_default(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+    return _mirror_ties(r, x...), raised
 end
 @inline function _xc_derivatives_default(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N}
     r, raised = _evaluate_unrounded_default(f, k, x...)
@@ -569,7 +586,7 @@ end
 # `_evaluate_unrounded` and `_xc_derivatives_unchecked` with `_derivatives_raised`.
 @inline function _evaluate_unrounded_raised(f, k::Val, x::Vararg{Any, N}) where {N}
     R = _result_type(f, x...)
-    return _derivatives_raised(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...)
+    return _mirror_ties(_derivatives_raised(_functional_in(f, R, _evaluation_type(f, R, k)), k, x...), x...)
 end
 @inline _xc_derivatives_raised(f::AbstractFunctional, k::Val, x::Vararg{Any, N}) where {N} =
     _outputs_in(_result_type(f, x...), _evaluate_unrounded_raised(f, k, x...))
