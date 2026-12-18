@@ -2134,6 +2134,21 @@ scf_convergence = 1.0e-10
 source = "the o2_*_631g_1e10 cases' geometry"
 threads = 4
 
+[gradient.oh_anion_rhf_631g]
+geometry = '''
+O  0.000000  0.000000  0.000000
+H  0.000000  0.000000  0.969700
+'''
+basis = "6-31g"
+charge = -1
+defect = "pulay and gradient: the oracle builds the energy-weighted density of the Pulay term from (sum Z) div 2 = 4 occupied orbitals; OH- has 5 (gradients/total.rs:25-27, gradients/pulay.rs:17-32)"
+method = "hf"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "OH-, r(OH) = 0.9697 Å (the oh_uhf_631g geometry)"
+threads = 4
+
 [gradient.oh_uhf_631g]
 geometry = '''
 O  0.000000  0.000000  0.000000

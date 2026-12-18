@@ -10,8 +10,9 @@
 # references.toml, whose settings are written by hand: `geometry` (one `symbol x y z` line per atom,
 # Å), `source`, `basis`, `method` (`hf`, or a functional of the harness's `--method`), `charge`,
 # `multiplicity`, `grid_level` (with a functional), `ri` (`rij` or `rijk`) and `aux` (with `ri`),
-# `scf_convergence`, `threads` and `runs`. The script runs the harness `runs` times on the case
-# (`--reps 1`: one call, no timing loop) and stores from the first run the SCF `energy`, the
+# `scf_convergence`, `threads` and `runs`, and `defect` when the oracle's gradient of the case is
+# known to be wrong (what is wrong, with file and line). The script runs the harness `runs` times on
+# the case (`--reps 1`: one call, no timing loop) and stores from the first run the SCF `energy`, the
 # `gradient` and its components (`nuclear`, `one_electron`, `two_electron`, `pulay`, `xc`), each
 # atom by atom as `[x₁, y₁, z₁, x₂, …]` in Ha/bohr, and `component_residual` (the largest
 # |Σ components − gradient|); with `runs = 2` also `spread`, the largest difference of a gradient

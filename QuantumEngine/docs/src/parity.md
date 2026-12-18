@@ -151,7 +151,38 @@ for a quantity in the case's `defects` table (see below).
 A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
 table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
 defect is reproduced or re-captured, such as the live re-capture check (`==`). No quantity of the
-captures at 8871d5f1 is listed.
+`[case]` captures at 8871d5f1 is listed. A `[gradient]` case whose captured gradient is wrong
+carries a `defect` string with what is wrong.
+
+The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defects:
+
+- Restricted `n_occ`. `compute_gradient_result` builds the restricted energy-weighted density of the
+  Pulay term from `n_occ = (Σ Z) ÷ 2` occupied orbitals, ignoring the charge
+  (`gradients/total.rs:25-27`, `gradients/pulay.rs:17-32`). The Pulay term and the gradient are
+  wrong for a closed-shell anion or dication; a closed-shell monocation such as H3O⁺ (Σ Z = 11, 5
+  occupied) is not affected. The case `oh_anion_rhf_631g` (OH⁻, Σ Z = 9, 5 occupied, 4 used)
+  captures it and carries a `defect`; its reference is QuantumEngine's finite-difference gradient,
+  and the capture shows only that the oracle differs there. `h3o_plus_rhf_631g` is compared with
+  the oracle directly.
+- Unrestricted XC computed twice. With a β density, `compute_gradient_result` evaluates the XC
+  gradient with the total density as α (`gradients/total.rs:30-34`), discards it when it returns
+  `uhf::uhf_gradient` (`:73-76`), and `uhf_gradient` evaluates it again from the spin densities
+  (`gradients/uhf.rs:40-44`). The returned gradient is right; the time of an unrestricted DFT
+  gradient includes a second XC gradient. The gate times the oracle's `g_total` as it is, so the O2
+  UKS row's oracle time includes both; the `g_xc_uks` rows time one XC gradient on each side.
+- Exact exchange missing with RI-J alone. With `use_ri_j` and not `use_ri_k`, the SCF builds the
+  exact 4-center K for a functional with exchange (`scf/scf_cycle.rs:686-711`), but the gradient
+  adds only the RI-J Coulomb term (`gradients/total.rs:41-55`); the exchange term is added only
+  under `use_ri_k` (`:57-67`). The gradient of RI-J HF or of an RI-J hybrid is wrong; RI-J with a
+  pure functional (RI-J PBE) is not affected. No capture or gate row uses RI-J with exchange; the
+  tests take those references from QuantumEngine's finite-difference gradient.
+- No PT2 or dispersion in `compute_gradient_result`. `optimize_geometry` adds the PT2 gradient of an
+  MP2 or double-hybrid run (`optimization/optimizer.rs:112-135`) and a D3 gradient with the
+  parameters of `pbe` whatever the functional (`:138-149`); `compute_gradient_result`
+  (`gradients/total.rs:13-96`) adds neither, so its other callers (`optimize_saddle_point`, NEB,
+  IRC, BOMD, the numerical Hessian, ONIOM) use the SCF gradient alone. The `[gradient]` captures are
+  SCF gradients, and `water_pbe_631g_opt_1e10` (PBE, no dispersion) takes neither branch; PT2 and
+  dispersion gradients take their references from finite differences.
 
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:
