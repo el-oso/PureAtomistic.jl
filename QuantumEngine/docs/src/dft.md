@@ -70,8 +70,8 @@ type.
 `build_grid` joins the atomic grids (the radial and angular rules above, centered on each atom) with
 the Becke (1988) partition: three smoothing iterations of `s ← ½ s (3 − s²)`, the size adjustment
 `a = u/(u² − 1)` clamped to ±½, a normalization sum below 1e-14 giving weight 0. Each point keeps the
-weight `4π w_rad w_ang w_Becke` of the atom that made it; points with a Becke weight below 1e-14 or
-a weight of at most 1e-20 are dropped. The cost per point is O(natoms²), as the reference
+weight `4π w_rad w_ang w_Becke` of the atom that made it; points with a Becke weight below 1e-14,
+and points whose weight has a magnitude of at most 1e-20, are dropped. The cost per point is O(natoms²), as the reference
 program's. The result does not depend on the number of workers: each atom is built by one task and
 the atoms are joined in order.
 
@@ -126,7 +126,7 @@ builds it. All paths are relative to `src/`, and all coordinates and radii are i
 - Size adjustment: `chi = R_A/R_B` from the Bragg-Slater radii of the two atoms (`:104-106`); applied only when `|chi - 1| > 1e-5`; `u = (chi - 1)/(chi + 1)`, `a = u/(u^2 - 1)` clamped to [-0.5, 0.5], `nu = mu + a (1 - mu^2)` (`:109-116`).
 - `P_A = prod_B 0.5 (1 - s(nu_AB))` (`:122`); `w_A = P_A / sum_C P_C`, and the weight is 0 when `sum < 1e-14` (`:134-145`).
 - Dropped points in `dft/grid.rs`: Becke weight `< 1e-14` is dropped (kept when `>= 1e-14`, `:90`); `|total weight| <= 1e-20` is dropped (`:93`).
-- Verdict: **ported**.
+- Verdict: **ported**, with one difference: the size adjustment is applied to every pair, where the reference program skips it for `|chi - 1| <= 1e-5`. At `chi = 1` it is exactly 0, and at the skipped ratios `|a| <= 2.5e-6`.
 
 ### 4. AO cutoff and density skip
 

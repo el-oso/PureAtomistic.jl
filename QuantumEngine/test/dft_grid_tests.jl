@@ -22,9 +22,9 @@ end
     using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm
     using QuantumEngine.DFT: build_grid, grid_level_spec
     mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    for max_batch in (256, 40)
-        g = build_grid(mol, bs, grid_level_spec(1); max_batch)
+    for (name, level, max_batch) in (("6-31g", 1, 256), ("6-31g", 1, 40), ("6-31g*", 0, 64), ("def2-svp", 0, 64))
+        bs = build_basis(mol, name)
+        g = build_grid(mol, bs, grid_level_spec(level); max_batch)
         n = size(g.points, 2)
         @test g.max_batch == max_batch
         @test length(g.weights) == n == length(g.atom_of_point)
@@ -50,12 +50,14 @@ end
         end
     end
     # A batch size of 1 gives one batch per point.
+    bs = build_basis(mol, "6-31g")
     g1 = build_grid(mol, bs, grid_level_spec(0); max_batch = 1)
     @test length(g1.batches) == size(g1.points, 2)
 end
 
 @testitem "grid: points and weights" setup = [Fixtures] begin
     using QuantumEngine: build_basis
+    using QuantumEngine: Atom, Molecule
     using QuantumEngine.DFT: build_grid, grid_level_spec, BRAGG_SLATER
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
@@ -64,13 +66,16 @@ end
     @test all(count(==(a), g.atom_of_point) <= 50 * 110 for a in 1:3)
     @test all(>(0), g.weights)
     @test all(isfinite, g.points)
-    # A grid whose every point is kept when the thresholds are zero-ish: one atom, no neighbours.
-    one_atom = Fixtures.h2()
+    # A single atom has no neighbour to take weight, so every point of its 50 × 110 grid is kept.
+    one_atom = Molecule([Atom("O", [0.0, 0.0, 0.0])])
     g2 = build_grid(one_atom, build_basis(one_atom, "6-31g"), grid_level_spec(0))
-    @test size(g2.points, 2) <= 2 * 50 * 110
-    # The weights of a single atom integrate its own radial density: ∫ exp(-r²) = π^{3/2}.
+    @test size(g2.points, 2) == 50 * 110
+    @test all(==(1), g2.atom_of_point)
+    # ∫ exp(-r²) = π^{3/2} about the first nucleus of H2 at level 2. Measured relative error: 2.1e-13;
+    # bound 1e-12.
+
     gh = build_grid(Fixtures.h2(), build_basis(Fixtures.h2(), "6-31g"), grid_level_spec(2))
-    @test sum(gh.weights .* [exp(-sum(abs2, gh.points[:, i] .- Fixtures.h2().atoms[1].position)) for i in axes(gh.points, 2)]) ≈ π^1.5 rtol = 1.0e-9
+    @test sum(gh.weights .* [exp(-sum(abs2, gh.points[:, i] .- Fixtures.h2().atoms[1].position)) for i in axes(gh.points, 2)]) ≈ π^1.5 rtol = 1.0e-12
 end
 
 @testitem "grid: determinism" setup = [Fixtures] begin
@@ -95,10 +100,13 @@ end
     @test g32 isa MolecularGrid{Float32}
     @test eltype(g32.points) == Float32
     g64 = build_grid(mol, bs, grid_level_spec(0))
+    # Points near the Becke-weight and weight thresholds fall on either side in the two types. Measured
+    # difference of the counts: 0.61%; bound 1%.
     @test abs(size(g32.points, 2) - size(g64.points, 2)) <= 0.01 * size(g64.points, 2)
     c = Float32.(mol.atoms[1].position)
     err = sum(g32.weights[i] * exp(-sum(abs2, g32.points[:, i] .- c)) for i in axes(g32.points, 2)) - Float32(π)^1.5f0
-    @test abs(err) <= 1.0e-3
+    # Measured error of ∫ exp(-|r - R_O|²) = π^{3/2} at level 0: 1.2e-4 (Float64: 2.1e-5); bound 2e-4.
+    @test abs(err) <= 2.0e-4
 end
 
 @testitem "grid: shell extents" begin
@@ -123,12 +131,12 @@ end
 end
 
 @testitem "grid: cells that do not split" begin
-    using QuantumEngine.DFT: _octree_batches!
+    using QuantumEngine.DFT: _octree_batches
     # Coincident points cannot be split by position: they are cut into runs in point order.
     pts = zeros(3, 10)
     batches = UnitRange{Int}[]
     perm = collect(1:10)
-    _octree_batches!(batches, perm, pts, 4)
+    _octree_batches(batches, perm, pts, 4)
     @test perm == 1:10
     @test batches == [1:4, 5:8, 9:10]
     # Two clusters split by octant and stay in point order within each octant.
@@ -136,7 +144,7 @@ end
     pts2 = pts2[:, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]]
     perm2 = collect(1:10)
     b2 = UnitRange{Int}[]
-    _octree_batches!(b2, perm2, pts2, 5)
+    _octree_batches(b2, perm2, pts2, 5)
     @test perm2 == [1, 3, 5, 7, 9, 2, 4, 6, 8, 10]
     @test b2 == [1:5, 6:10]
 end
@@ -155,7 +163,7 @@ end
 @testitem "grid: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.Basis: BasisSet
-    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, AtomicGridSpec, shell_extents, BeckeWorkspace
+    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, AtomicGridSpec, shell_extents, BeckeWorkspace, MolecularGrid
     using StrictModeTest: test_signatures
     mol = Fixtures.water()
     M = typeof(mol)
@@ -166,10 +174,55 @@ end
         (shell_extents, (BasisSet{Float32},)),
         (Core.kwcall, (NamedTuple{(:T, :nworkers), Tuple{Type{Float32}, Int}}, typeof(build_grid), M, BasisSet{Float64}, AtomicGridSpec)),
         (Core.kwcall, (NamedTuple{(:nworkers,), Tuple{Int}}, typeof(build_grid), M, BasisSet{Float64}, AtomicGridSpec, Type{Float64})),
-        (DFT._octree_batches!, (Vector{UnitRange{Int}}, Vector{Int}, Matrix{Float64}, Int)),
+        (DFT._octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, Matrix{Float64}, Int)),
+        (DFT._octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, Matrix{Float32}, Int)),
+        (DFT._merge_batches, (Vector{UnitRange{Int}}, Int)),
+        (DFT._grid_worker, (Vector{DFT.AtomGrid{Float64}}, Int, Int, M, BasisSet{Float64}, Vector{Float64}, AtomicGridSpec, Int)),
+        (DFT._grid_worker, (Vector{DFT.AtomGrid{Float32}}, Int, Int, M, BasisSet{Float32}, Vector{Float32}, AtomicGridSpec, Int)),
+        (DFT._bbox!, (Vector{Float64}, Matrix{Float64}, Vector{Int}, Int, Int)),
+        (DFT._bbox!, (Vector{Float32}, Matrix{Float32}, Vector{Int}, Int, Int)),
+        (DFT._octant, (Matrix{Float64}, Int, Vector{Float64})),
+        (DFT._octant, (Matrix{Float32}, Int, Vector{Float32})),
+        (DFT._log_primitive, (Float64, Int, Float64, Float64)),
+        (DFT._log_primitive, (Float32, Int, Float32, Float32)),
+        (==, (MolecularGrid{Float64}, MolecularGrid{Float64})),
+        (==, (MolecularGrid{Float32}, MolecularGrid{Float32})),
+        (DFT._shell_list, (BasisSet{Float32}, Vector{Float32}, Matrix{Float32}, Int, Int)),
+        (DFT._primitive_extent, (Float32, Int, Float32, Float32)),
         (DFT._shell_list, (BasisSet{Float64}, Vector{Float64}, Matrix{Float64}, Int, Int)),
         (DFT._atom_grid, (Int, M, BasisSet{Float64}, Vector{Float64}, AtomicGridSpec, Int, BeckeWorkspace{Float64})),
         (DFT._primitive_extent, (Float64, Int, Float64, Float64)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end
+
+# The screen compares the distance of a shell's center from a batch's bounding sphere with the
+# shell's extent, with a slack of sqrt(eps) times the distances, so a shell at the edge in exact
+# arithmetic is kept in either type.
+@testitem "grid: shell screen at the edge" begin
+    using QuantumEngine.DFT: _shell_list
+    using QuantumEngine.Basis: Shell, BasisSet
+    for T in (Float64, Float32)
+        sh = Shell{T}(T[0, 0, 0], 1, 0, T[0.5], T[1], 0)
+        bs = BasisSet{T}([sh], 1, "t")
+        e = T(7.5)
+        # One point on the x axis at distance e + δ from the center, so the sphere has radius 0.
+        listed(δ) = _shell_list(bs, [e], reshape(T[e + δ, 0, 0], 3, 1), 1, 1) == [1]
+        slack = sqrt(eps(T)) * e
+        @test listed(zero(T))
+        @test listed(slack / 2)
+        @test !listed(2 * slack)
+    end
+end
+
+# Every worker count gives the grid of one worker, under four threads where the atoms are built
+# at the same time.
+@testitem "grid: determinism at four threads" begin
+    using QuantumEngine
+    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "grid_child.jl")
+    cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --startup-file=no --project=$(Base.active_project()) $child`
+    out = IOBuffer()
+    ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
+    ok || print(String(take!(out)))
+    @test ok
 end

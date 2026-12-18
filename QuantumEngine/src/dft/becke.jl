@@ -5,8 +5,6 @@
 const BECKE_SAME_SITE = 1.0e-10
 # A normalization sum below this gives a weight of 0.
 const BECKE_MIN_SUM = 1.0e-14
-# A radius ratio within this of 1 needs no size adjustment.
-const BECKE_RATIO_TOL = 1.0e-5
 
 """
     BeckeWorkspace{T}(natoms)
@@ -66,11 +64,8 @@ function _becke_refresh!(ws::BeckeWorkspace{T}, mol::Molecule) where {T}
             dz = ws.pos[3, A] - ws.pos[3, B]
             ws.R[A, B] = ws.R[B, A] = sqrt(dx * dx + dy * dy + dz * dz)
             chi = ws.radius[A] / ws.radius[B]
-            adj = zero(T)
-            if abs(chi - 1) > T(BECKE_RATIO_TOL)
-                u = (chi - 1) / (chi + 1)
-                adj = clamp(u / (u * u - 1), -T(1) / 2, T(1) / 2)
-            end
+            u = (chi - 1) / (chi + 1)
+            adj = clamp(u / (u * u - 1), -T(1) / 2, T(1) / 2)
             ws.a[A, B] = adj
             ws.a[B, A] = -adj
         end
