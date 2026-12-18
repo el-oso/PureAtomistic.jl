@@ -1,12 +1,16 @@
 # The nuclear gradient of the exchange-correlation energy at a fixed density matrix.
 
-# The buffers of one worker: its AO batch with second derivatives, the PureXC outputs, the products
-# `X^j = P ∂_jφ` (`nao × max_batch × 3`), the weights `c_p = w_p e_p` of the Becke term, the
+# The buffers of one worker: its AO batch with second derivatives, the PureXC outputs for a closed shell
+# (`out`) and for separate spin densities (`outu`), the products `X = Pφ` and `X^j = P ∂_jφ` of the spin
+# in turn, the per-point coefficients of the basis term (`4 × max_batch`), the weights `c_p = w_p e_p` of the Becke term, the
 # accumulators of the basis term and of the weight term (`natom × 3`), and the Becke workspace.
-struct _XCGradWorker{T <: AbstractFloat, O}
+struct _XCGradWorker{T <: AbstractFloat, O, U}
     batch::AOBatch{T}
     out::O
+    outu::U
+    X::Matrix{T}
     Xj::Array{T, 3}
+    coef::Matrix{T}
     c::Vector{T}
     G::Matrix{T}
     Gw::Matrix{T}
@@ -22,6 +26,8 @@ struct _XCGradJob{T <: AbstractFloat, F, B <: BasisSet, M <: Molecule, W <: _XCG
     bs::B
     mol::M
     P::Matrix{T}
+    Pβ::Matrix{T}
+    spin::Vector{Int}
     ao_atom::Vector{Int}
     weight::Vector{Bool}
     workers::Vector{W}
@@ -69,7 +75,7 @@ function XCGradientWorkspace{T}(
         ao_atom[sh.ao_offset + i] = sh.atom
     end
     job = _XCGradJob{T, typeof(f), typeof(bs), typeof(mol), eltype(workers)}(
-        f, grid, bs, mol, zeros(T, bs.nao, bs.nao), ao_atom, [true], workers,
+        f, grid, bs, mol, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], ao_atom, [true], workers,
     )
     xc, xcw = zeros(T, nat, 3), zeros(T, nat, 3)
     if nw > 1
@@ -84,8 +90,10 @@ XCGradientWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Mol
 function _xc_grad_worker(::Type{T}, f, nao::Int, max_batch::Int, natom::Int) where {T}
     batch = AOBatch{T}(nao, max_batch; derivatives = 2)
     out = _xc_outputs(f, batch, Val(family(f)))
-    return _XCGradWorker{T, typeof(out)}(
-        batch, out, zeros(T, nao, max_batch, 3), zeros(T, max_batch), zeros(T, natom, 3), zeros(T, natom, 3), BeckeWorkspace{T}(natom),
+    outu = _xc_outputs_spin(f, batch, Val(family(f)))
+    return _XCGradWorker{T, typeof(out), typeof(outu)}(
+        batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch, 3), zeros(T, 4, max_batch), zeros(T, max_batch),
+        zeros(T, natom, 3), zeros(T, natom, 3), BeckeWorkspace{T}(natom),
     )
 end
 
@@ -103,28 +111,62 @@ function chunk!(job::_XCGradJob{T}, ::Int, c::Int) where {T}
     return nothing
 end
 
-# The index of the second derivative `∂_k ∂_j φ` in the component order xx, xy, xz, yy, yz, zz.
-@inline _hess_index(k::Int, j::Int) = k == j ? (k == 1 ? 1 : k == 2 ? 4 : 6) : (k + j == 3 ? 2 : k + j == 4 ? 3 : 5)
+# `X = Pφ` and `X^j = P ∂_jφ` of the batch in `w.X` and `w.Xj`, for the density matrix `P` over the
+# AOs in use.
+function _xc_products!(w::_XCGradWorker{T}, P::AbstractMatrix) where {T}
+    b = w.batch
+    m, n = b.nφ, b.npts
+    _gather_density_matrix!(b, P)
+    mul!(view(w.X, 1:m, 1:n), view(b.P, 1:m, 1:m), ao_values(b))
+    for j in 1:3
+        mul!(view(w.Xj, 1:m, 1:n, j), view(b.P, 1:m, 1:m), ao_gradient(b, j))
+    end
+    return nothing
+end
 
-# The basis term of the batch `ib`, and with the weight term enabled the Becke term, into the
-# accumulators of the worker `w`. Each AO of atom A adds `−2 Σ_p w_p [v_ρ ∂_kφ X + 2 v_σ Σ_j ρ_j
-# (∂_k∂_jφ X + ∂_kφ X^j)]` to A and the same, negated, to the atom hosting the point.
+# The basis term and the Becke term of the batch `ib` into the accumulators of the worker `w`.
 function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) where {T}
     b = w.batch
     grid = job.grid
     r = grid.batches[ib]
     evaluate_aos!(b, job.bs, grid.points, r, grid.shell_lists[ib])
-    density!(b, job.P)
-    n, m = b.npts, b.nφ
-    outv = _output_views(w.out, n)
+    n = b.npts
     fam = Val(family(job.f))
-    _xc_eval!(outv, job.f, b, fam, Val(1))
-    for j in 1:3
-        mul!(view(w.Xj, 1:m, 1:n, j), view(b.P, 1:m, 1:m), ao_gradient(b, j))
+    if job.spin[1] == 1
+        density!(b, job.P)
+        outv = _output_views(w.out, n)
+        _xc_eval!(outv, job.f, b, fam, Val(1))
+        for p in 1:n
+            wp = grid.weights[first(r) + p - 1]
+            vs = 2 * wp * _vsigma(outv, p, fam)
+            w.coef[1, p] = wp * outv.vrho[1, p]
+            w.coef[2, p] = vs * b.gρ[1, p]
+            w.coef[3, p] = vs * b.gρ[2, p]
+            w.coef[4, p] = vs * b.gρ[3, p]
+        end
+        _xc_products!(w, job.P)
+        _xc_basis_term!(w, job, r)
+    else
+        density!(b, job.P, job.Pβ)
+        outv = _output_views(w.outu, n)
+        _xc_eval!(outv, job.f, b, fam, Val(2))
+        for s in 1:2
+            for p in 1:n
+                wp = grid.weights[first(r) + p - 1]
+                vaa, vab, vbb = _vsigma3(outv, p, fam)
+                # The coefficients of ∇φ of spin s: 2 vσσσ ∇ρσ + vσαβ ∇ρσ'.
+                vss, vso = s == 1 ? (vaa, vab) : (vbb, vab)
+                w.coef[1, p] = wp * outv.vrho[s, p]
+                for c in 1:3
+                    w.coef[1 + c, p] = wp * (2 * vss * b.gρs[c, s, p] + vso * b.gρs[c, 3 - s, p])
+                end
+            end
+            _xc_products!(w, s == 1 ? job.P : job.Pβ)
+            _xc_basis_term!(w, job, r)
+        end
     end
-    _xc_basis_term!(w, job, r, outv, fam)
     for p in 1:n
-        w.c[p] = grid.weights[first(r) + p - 1] * outv.e[1, p]
+        w.c[p] = grid.weights[first(r) + p - 1] * (job.spin[1] == 1 ? _energy_density(w.out, p) : _energy_density(w.outu, p))
     end
     if job.weight[1]
         becke_weight_gradient_contract!(
@@ -134,19 +176,18 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
     return nothing
 end
 
-function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r, outv, fam) where {T}
+_energy_density(out, p::Int) = out.e[1, p]
+
+# Each AO of atom A adds `−2 Σ_p [c_p ∂_kφ X + Σ_j g_jp (∂_k∂_jφ X + ∂_kφ X^j)]` to A and the same,
+# negated, to the atom hosting the point; `c_p = coef[1, p]` and `g_jp = coef[1 + j, p]`.
+function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r) where {T}
     b = w.batch
     grid = job.grid
     m = b.nφ
-    X = b.X
+    X = w.X
     for p in 1:b.npts
-        wp = grid.weights[first(r) + p - 1]
         host = grid.atom_of_point[first(r) + p - 1]
-        cr = wp * outv.vrho[1, p]
-        vs = _vsigma(outv, p, fam)
-        gx = 2 * wp * vs * b.gρ[1, p]
-        gy = 2 * wp * vs * b.gρ[2, p]
-        gz = 2 * wp * vs * b.gρ[3, p]
+        cr, gx, gy, gz = w.coef[1, p], w.coef[2, p], w.coef[3, p], w.coef[4, p]
         s1 = zero(T)
         s2 = zero(T)
         s3 = zero(T)
@@ -174,6 +215,38 @@ function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r, outv, fam) 
     return nothing
 end
 
+# The shared checks and the run of the chunks; the terms are left in `ws.xc` and `ws.xc_weight` and
+# added to `G`.
+function _xc_gradient_run!(G::AbstractMatrix, ws::XCGradientWorkspace{T}, include_weight_derivative::Bool) where {T}
+    ws.job.weight[1] = include_weight_derivative
+    if isnothing(ws.pool)
+        chunk!(ws.job, 1, 1)
+    else
+        run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
+    end
+    nat = size(ws.xc, 1)
+    o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1
+    for k in 1:3, a in 1:nat
+        s = zero(T)
+        sw = zero(T)
+        for w in ws.job.workers
+            s += w.G[a, k]
+            sw += w.Gw[a, k]
+        end
+        ws.xc[a, k] = s
+        ws.xc_weight[a, k] = sw
+        G[o1 + a, o2 + k] += s + sw
+    end
+    return G
+end
+
+function _check_gradient_sizes(G::AbstractMatrix, ws::XCGradientWorkspace)
+    nat = size(ws.xc, 1)
+    (size(G, 1) == nat && size(G, 2) == 3) ||
+        throw(DimensionMismatch(@msg("dft: G must be $nat × 3, got $(size(G, 1)) × $(size(G, 2))")))
+    return nothing
+end
+
 """
     xc_gradient!(G, ws::XCGradientWorkspace, P; include_weight_derivative = true) -> G
 
@@ -195,30 +268,31 @@ reduced in worker order, so the result is the same in every run at a fixed numbe
 `P` is copied through its axes; a view or an offset array gives the same result as an `Array`.
 Throws a `DimensionMismatch` for a `P` that is not `nao × nao` or a `G` that is not `natom × 3`.
 """
-function xc_gradient!(G::AbstractMatrix, ws::XCGradientWorkspace{T}, P::AbstractMatrix; include_weight_derivative::Bool = true) where {T}
-    nao = size(ws.job.P, 1)
-    nat = size(ws.xc, 1)
-    _check_square(P, nao, "the density matrix")
-    (size(G, 1) == nat && size(G, 2) == 3) ||
-        throw(DimensionMismatch(@msg("dft: G must be $nat × 3, got $(size(G, 1)) × $(size(G, 2))")))
+function xc_gradient!(G::AbstractMatrix, ws::XCGradientWorkspace, P::AbstractMatrix; include_weight_derivative::Bool = true)
+    _check_square(P, size(ws.job.P, 1), "the density matrix")
+    _check_gradient_sizes(G, ws)
     _copy_through_axes!(ws.job.P, P)
-    ws.job.weight[1] = include_weight_derivative
-    if isnothing(ws.pool)
-        chunk!(ws.job, 1, 1)
-    else
-        run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
-    end
-    o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1
-    for k in 1:3, a in 1:nat
-        s = zero(T)
-        sw = zero(T)
-        for w in ws.job.workers
-            s += w.G[a, k]
-            sw += w.Gw[a, k]
-        end
-        ws.xc[a, k] = s
-        ws.xc_weight[a, k] = sw
-        G[o1 + a, o2 + k] += s + sw
-    end
-    return G
+    ws.job.spin[1] = 1
+    return _xc_gradient_run!(G, ws, include_weight_derivative)
+end
+
+"""
+    xc_gradient!(G, ws::XCGradientWorkspace, Pα, Pβ; include_weight_derivative = true) -> G
+
+The gradient for separate spin density matrices: each spin contributes the closed-shell term with
+its own `X^σ = P^σ φ` and the coefficients `v_ρσ` and `2 v_σσσ ∇ρσ + v_σαβ ∇ρσ'`, the Becke term is
+the same, and with `Pα = Pβ = P/2` the result is that of `P`. The terms are left in `ws.xc` and
+`ws.xc_weight`.
+"""
+function xc_gradient!(
+        G::AbstractMatrix, ws::XCGradientWorkspace, Pα::AbstractMatrix, Pβ::AbstractMatrix; include_weight_derivative::Bool = true
+    )
+    nao = size(ws.job.P, 1)
+    _check_square(Pα, nao, "the α density matrix")
+    _check_square(Pβ, nao, "the β density matrix")
+    _check_gradient_sizes(G, ws)
+    _copy_through_axes!(ws.job.P, Pα)
+    _copy_through_axes!(ws.job.Pβ, Pβ)
+    ws.job.spin[1] = 2
+    return _xc_gradient_run!(G, ws, include_weight_derivative)
 end

@@ -1573,11 +1573,13 @@ function workload_part_6(data, io, m, water)
                 Gx = zeros(T, length(water.atoms), 3)
                 DFTm.xc_gradient!(Gx, gw, Pd)
                 DFTm.xc_gradient!(Gx, gw, Pd; include_weight_derivative = false)
+                DFTm.xc_gradient!(Gx, gw, Pd, Pd)
                 close(gw)
             end
             if Threads.nthreads(:default) >= 2
                 gw = DFTm.XCGradientWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd, water; nworkers = 2)
                 DFTm.xc_gradient!(zeros(T, length(water.atoms), 3), gw, Pd)
+                DFTm.xc_gradient!(zeros(T, length(water.atoms), 3), gw, Pd, Pd)
                 close(gw)
             end
         end

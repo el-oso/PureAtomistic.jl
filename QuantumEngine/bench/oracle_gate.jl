@@ -36,9 +36,9 @@
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2` and `scf_dft`
-# (`QE_DFT_ROW_KERNELS`): `drive` runs them with `--oracle-only`, and `measure` times `mp2` and
-# `scf_dft` on their DFT rows and throws an `ArgumentError` naming any other kernel of `NO_QE_ARM`.
+# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2`, `scf_dft`, `g_xc_rks` and
+# `g_xc_uks` (`QE_DFT_ROW_KERNELS`): `drive` runs them with `--oracle-only`, and `measure` times `mp2`,
+# `scf_dft`, `g_xc_rks` and `g_xc_uks` on their rows and throws an `ArgumentError` naming any other kernel of `NO_QE_ARM`.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
@@ -128,6 +128,12 @@ const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
 # `--grid-level` (default 1) with the SCF settings of the `scf_rhf` and `scf_uhf` kernels (an unrestricted
 # reference above multiplicity 1) and the J/K path of `--jk`, as for those kernels; `check` is the total energy.
 const QE_KS_KERNELS = ("scf_dft",)
+
+# The exchange-correlation gradient at a fixed density: the kernel builds the grid of `--grid-level`
+# once and times `xc_gradient!` of `--method` for the density of the `--orbitals` file. `g_xc_rks` takes
+# `P = 2 C_occ C_occᵀ`; `g_xc_uks` takes `P_α` and `P_β` from the same orbitals filled `nocc + (m − 1)/2`
+# and `nocc − (m − 1)/2` deep (`--multiplicity m`). `check` is the sum of the squares of the gradient.
+const QE_XCGRAD_KERNELS = ("g_xc_rks", "g_xc_uks")
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
 const JK_CHOICE_SAMPLES = 3
@@ -399,7 +405,7 @@ function _arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
@@ -493,6 +499,30 @@ function _arm(args)
                 () -> (fill!(G, 0.0); pulay_gradient!(G, gw, P))
             mn, md = time_calls(f, reps)
             close(gw)
+            checks = (; check = sum_squares(G))
+        elseif kernel in QE_XCGRAD_KERNELS
+            grid = DFT.build_grid(mol, bs, DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1"))); nworkers = threads)
+            gws = DFT.XCGradientWorkspace{Float64}(
+                DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), grid, bs, mol; nworkers = threads
+            )
+            G = zeros(length(mol.atoms), 3)
+            local run_g
+            if kernel == "g_xc_rks"
+                run_g = () -> (fill!(G, 0.0); DFT.xc_gradient!(G, gws, P))
+            else
+                mult = parse(Int, getopt(args, "multiplicity", "3"))
+                nα = nocc + (mult - 1) ÷ 2
+                nβ = nocc - (mult - 1) ÷ 2
+                Pα = C[:, 1:nα] * C[:, 1:nα]'
+                Pβ = C[:, 1:nβ] * C[:, 1:nβ]'
+                run_g = () -> (fill!(G, 0.0); DFT.xc_gradient!(G, gws, Pα, Pβ))
+            end
+            try
+                mn, md = time_calls(run_g, reps)
+            finally
+                close(gws)
+            end
+            count = size(grid.points, 2)
             checks = (; check = sum_squares(G))
         elseif kernel in ("h_overlap", "h_kinetic", "h_nuclear")
             # Every block ∂²X/∂R_a∂R_b over all ordered atom pairs, as the oracle's per-shell-pair
@@ -894,7 +924,7 @@ const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
 # The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
-const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft")
+const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks")
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
