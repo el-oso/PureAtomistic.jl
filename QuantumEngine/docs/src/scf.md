@@ -857,62 +857,127 @@ energies lie within the RI fitting bound of the auxiliary set from QuantumEngine
 
 AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 (`bench/results/oracle_gate_scf_measure_2026-12-18.json`). Minimum speed-up of the 52 SCF cells:
-1.197 (benzene `level_shift`, 1 thread).
+1.197 (benzene `level_shift`, 1 thread). This run predates the peak-RSS columns.
 
-| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up |
-|---|---|---|---|---|---|---|---|
-| water | — | `orthogonalizer` | 1 | 14.4 µs | 20.23 µs | native, be9ed6b | 1.4 |
-| water | — | `eigen` | 1 | 11.79 µs | 17.15 µs | native, be9ed6b | 1.46 |
-| water | — | `roothaan_x` | 1 | 13.55 µs | 19.08 µs | native, be9ed6b | 1.41 |
-| water | — | `roothaan` | 1 | 13.6 µs | 39.6 µs | native, be9ed6b | 2.91 |
-| water | — | `density` | 1 | 386 ns | 636 ns | release, be9ed6b | 1.65 |
-| water | — | `diis` | 1 | 1.95 µs | 21.25 µs | native, be9ed6b | 10.87 |
-| water | — | `level_shift` | 1 | 15.59 µs | 19.93 µs | native, be9ed6b | 1.28 |
-| water | — | `gwh` | 1 | 14.09 µs | 41.32 µs | native, be9ed6b | 2.93 |
-| water | — | `populations` | 1 | 4.27 ms | 82.98 ms | native, 8871d5f | 19.46 |
-| water | — | `orthogonalizer` | 4 | 14.37 µs | 20.37 µs | native, be9ed6b | 1.42 |
-| water | — | `eigen` | 4 | 11.81 µs | 16.66 µs | native, be9ed6b | 1.41 |
-| water | — | `roothaan_x` | 4 | 13.79 µs | 17.94 µs | native, be9ed6b | 1.3 |
-| water | — | `roothaan` | 4 | 13.72 µs | 39.31 µs | native, be9ed6b | 2.87 |
-| water | — | `density` | 4 | 355 ns | 676 ns | release, be9ed6b | 1.9 |
-| water | — | `diis` | 4 | 1.94 µs | 21.2 µs | native, be9ed6b | 10.91 |
-| water | — | `level_shift` | 4 | 15.68 µs | 19.69 µs | native, be9ed6b | 1.26 |
-| water | — | `gwh` | 4 | 14.12 µs | 41.78 µs | native, be9ed6b | 2.96 |
-| water | — | `populations` | 4 | 4.25 ms | 83.64 ms | native, 8871d5f | 19.67 |
-| benzene | — | `orthogonalizer` | 1 | 346.39 µs | 540.49 µs | native, be9ed6b | 1.56 |
-| benzene | — | `eigen` | 1 | 305.61 µs | 407.92 µs | native, be9ed6b | 1.33 |
-| benzene | — | `roothaan_x` | 1 | 372.75 µs | 473.97 µs | native, be9ed6b | 1.27 |
-| benzene | — | `roothaan` | 1 | 372.63 µs | 997.79 µs | native, be9ed6b | 2.68 |
-| benzene | — | `density` | 1 | 5.67 µs | 8.89 µs | native, be9ed6b | 1.57 |
-| benzene | — | `diis` | 1 | 17.16 µs | 468.73 µs | native, be9ed6b | 27.31 |
-| benzene | — | `level_shift` | 1 | 437.21 µs | 523.5 µs | native, be9ed6b | 1.2 |
-| benzene | — | `gwh` | 1 | 377.69 µs | 1.01 ms | native, be9ed6b | 2.67 |
-| benzene | — | `populations` | 1 | 319.14 ms | 6.57 s | native, 8871d5f | 20.6 |
-| benzene | — | `orthogonalizer` | 4 | 350.44 µs | 661.59 µs | native, be9ed6b | 1.89 |
-| benzene | — | `eigen` | 4 | 305.27 µs | 490.59 µs | native, be9ed6b | 1.61 |
-| benzene | — | `roothaan_x` | 4 | 376.04 µs | 578.07 µs | native, be9ed6b | 1.54 |
-| benzene | — | `roothaan` | 4 | 378.11 µs | 1.21 ms | native, be9ed6b | 3.21 |
-| benzene | — | `density` | 4 | 5.74 µs | 20.34 µs | release, be9ed6b | 3.54 |
-| benzene | — | `diis` | 4 | 16.86 µs | 466.9 µs | native, be9ed6b | 27.7 |
-| benzene | — | `level_shift` | 4 | 438.52 µs | 683.2 µs | native, be9ed6b | 1.56 |
-| benzene | — | `gwh` | 4 | 380.65 µs | 1.21 ms | native, be9ed6b | 3.18 |
-| benzene | — | `populations` | 4 | 318.5 ms | 6.76 s | native, 8871d5f | 21.21 |
-| water | — | `scf_rhf` | 1 | 7.9 ms | 946.53 ms | native, 8871d5f | 119.87 |
-| water | — | `scf_rhf` | 4 | 7.91 ms | 317.26 ms | native, 8871d5f | 40.09 |
-| benzene | — | `scf_rhf` | 1 | 1.46 s | 422.22 s | native, 8871d5f | 288.59 |
-| benzene | — | `scf_rhf` | 4 | 1.46 s | 112.9 s | native, 8871d5f | 77.09 |
-| o2 | — | `scf_uhf` | 1 | 19.86 ms | 4.95 s | native, 8871d5f | 249.25 |
-| o2 | — | `scf_uhf` | 4 | 19.79 ms | 1.54 s | native, 8871d5f | 77.83 |
-| water | def2-universal-jkfit | `scf_rij` | 1 | 45.52 ms | 2.68 s | native, 8871d5f | 58.89 |
-| water | def2-universal-jkfit | `scf_rij` | 4 | 21.54 ms | 907.17 ms | native, 8871d5f | 42.12 |
-| water | def2-svp-jkfit | `scf_rij` | 1 | 38.28 ms | 1.36 s | native, 8871d5f | 35.57 |
-| water | def2-svp-jkfit | `scf_rij` | 4 | 15.33 ms | 459.21 ms | native, 8871d5f | 29.96 |
-| water | def2-universal-jkfit | `scf_rijk` | 1 | 16.7 ms | 4.16 s | native, 8871d5f | 249.01 |
-| water | def2-universal-jkfit | `scf_rijk` | 4 | 14.4 ms | 1.66 s | native, 8871d5f | 115.57 |
-| water | def2-svp-jkfit | `scf_rijk` | 1 | 7.54 ms | 1.02 s | native, 8871d5f | 135.78 |
-| water | def2-svp-jkfit | `scf_rijk` | 4 | 6.55 ms | 443.99 ms | native, 8871d5f | 67.74 |
-| water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 |
-| water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 |
+| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
+|---|---|---|---|---|---|---|---|---|---|
+| water | — | `orthogonalizer` | 1 | 14.4 µs | 20.23 µs | native, be9ed6b | 1.4 | — | — |
+| water | — | `eigen` | 1 | 11.79 µs | 17.15 µs | native, be9ed6b | 1.46 | — | — |
+| water | — | `roothaan_x` | 1 | 13.55 µs | 19.08 µs | native, be9ed6b | 1.41 | — | — |
+| water | — | `roothaan` | 1 | 13.6 µs | 39.6 µs | native, be9ed6b | 2.91 | — | — |
+| water | — | `density` | 1 | 386 ns | 636 ns | release, be9ed6b | 1.65 | — | — |
+| water | — | `diis` | 1 | 1.95 µs | 21.25 µs | native, be9ed6b | 10.87 | — | — |
+| water | — | `level_shift` | 1 | 15.59 µs | 19.93 µs | native, be9ed6b | 1.28 | — | — |
+| water | — | `gwh` | 1 | 14.09 µs | 41.32 µs | native, be9ed6b | 2.93 | — | — |
+| water | — | `populations` | 1 | 4.27 ms | 82.98 ms | native, 8871d5f | 19.46 | — | — |
+| water | — | `orthogonalizer` | 4 | 14.37 µs | 20.37 µs | native, be9ed6b | 1.42 | — | — |
+| water | — | `eigen` | 4 | 11.81 µs | 16.66 µs | native, be9ed6b | 1.41 | — | — |
+| water | — | `roothaan_x` | 4 | 13.79 µs | 17.94 µs | native, be9ed6b | 1.3 | — | — |
+| water | — | `roothaan` | 4 | 13.72 µs | 39.31 µs | native, be9ed6b | 2.87 | — | — |
+| water | — | `density` | 4 | 355 ns | 676 ns | release, be9ed6b | 1.9 | — | — |
+| water | — | `diis` | 4 | 1.94 µs | 21.2 µs | native, be9ed6b | 10.91 | — | — |
+| water | — | `level_shift` | 4 | 15.68 µs | 19.69 µs | native, be9ed6b | 1.26 | — | — |
+| water | — | `gwh` | 4 | 14.12 µs | 41.78 µs | native, be9ed6b | 2.96 | — | — |
+| water | — | `populations` | 4 | 4.25 ms | 83.64 ms | native, 8871d5f | 19.67 | — | — |
+| benzene | — | `orthogonalizer` | 1 | 346.39 µs | 540.49 µs | native, be9ed6b | 1.56 | — | — |
+| benzene | — | `eigen` | 1 | 305.61 µs | 407.92 µs | native, be9ed6b | 1.33 | — | — |
+| benzene | — | `roothaan_x` | 1 | 372.75 µs | 473.97 µs | native, be9ed6b | 1.27 | — | — |
+| benzene | — | `roothaan` | 1 | 372.63 µs | 997.79 µs | native, be9ed6b | 2.68 | — | — |
+| benzene | — | `density` | 1 | 5.67 µs | 8.89 µs | native, be9ed6b | 1.57 | — | — |
+| benzene | — | `diis` | 1 | 17.16 µs | 468.73 µs | native, be9ed6b | 27.31 | — | — |
+| benzene | — | `level_shift` | 1 | 437.21 µs | 523.5 µs | native, be9ed6b | 1.2 | — | — |
+| benzene | — | `gwh` | 1 | 377.69 µs | 1.01 ms | native, be9ed6b | 2.67 | — | — |
+| benzene | — | `populations` | 1 | 319.14 ms | 6.57 s | native, 8871d5f | 20.6 | — | — |
+| benzene | — | `orthogonalizer` | 4 | 350.44 µs | 661.59 µs | native, be9ed6b | 1.89 | — | — |
+| benzene | — | `eigen` | 4 | 305.27 µs | 490.59 µs | native, be9ed6b | 1.61 | — | — |
+| benzene | — | `roothaan_x` | 4 | 376.04 µs | 578.07 µs | native, be9ed6b | 1.54 | — | — |
+| benzene | — | `roothaan` | 4 | 378.11 µs | 1.21 ms | native, be9ed6b | 3.21 | — | — |
+| benzene | — | `density` | 4 | 5.74 µs | 20.34 µs | release, be9ed6b | 3.54 | — | — |
+| benzene | — | `diis` | 4 | 16.86 µs | 466.9 µs | native, be9ed6b | 27.7 | — | — |
+| benzene | — | `level_shift` | 4 | 438.52 µs | 683.2 µs | native, be9ed6b | 1.56 | — | — |
+| benzene | — | `gwh` | 4 | 380.65 µs | 1.21 ms | native, be9ed6b | 3.18 | — | — |
+| benzene | — | `populations` | 4 | 318.5 ms | 6.76 s | native, 8871d5f | 21.21 | — | — |
+| water | — | `scf_rhf` | 1 | 7.9 ms | 946.53 ms | native, 8871d5f | 119.87 | — | — |
+| water | — | `scf_rhf` | 4 | 7.91 ms | 317.26 ms | native, 8871d5f | 40.09 | — | — |
+| benzene | — | `scf_rhf` | 1 | 1.46 s | 422.22 s | native, 8871d5f | 288.59 | — | — |
+| benzene | — | `scf_rhf` | 4 | 1.46 s | 112.9 s | native, 8871d5f | 77.09 | — | — |
+| o2 | — | `scf_uhf` | 1 | 19.86 ms | 4.95 s | native, 8871d5f | 249.25 | — | — |
+| o2 | — | `scf_uhf` | 4 | 19.79 ms | 1.54 s | native, 8871d5f | 77.83 | — | — |
+| water | def2-universal-jkfit | `scf_rij` | 1 | 45.52 ms | 2.68 s | native, 8871d5f | 58.89 | — | — |
+| water | def2-universal-jkfit | `scf_rij` | 4 | 21.54 ms | 907.17 ms | native, 8871d5f | 42.12 | — | — |
+| water | def2-svp-jkfit | `scf_rij` | 1 | 38.28 ms | 1.36 s | native, 8871d5f | 35.57 | — | — |
+| water | def2-svp-jkfit | `scf_rij` | 4 | 15.33 ms | 459.21 ms | native, 8871d5f | 29.96 | — | — |
+| water | def2-universal-jkfit | `scf_rijk` | 1 | 16.7 ms | 4.16 s | native, 8871d5f | 249.01 | — | — |
+| water | def2-universal-jkfit | `scf_rijk` | 4 | 14.4 ms | 1.66 s | native, 8871d5f | 115.57 | — | — |
+| water | def2-svp-jkfit | `scf_rijk` | 1 | 7.54 ms | 1.02 s | native, 8871d5f | 135.78 | — | — |
+| water | def2-svp-jkfit | `scf_rijk` | 4 | 6.55 ms | 443.99 ms | native, 8871d5f | 67.74 | — | — |
+| water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 | — | — |
+| water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 | — | — |
+
+### Apple M6
+
+Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
+with rustc 1.100.0 (`bench/results/oracle_gate_scf_mac_2026-12-18.json`). The rounds started at a
+1-minute load average of 2.36 and ended at 3.08. Minimum speed-up of the 52 SCF cells: 1.13 (water
+`level_shift`, 4 threads). A call over 2 s is timed once (the oracle's benzene `populations` and
+whole SCF runs). The peak resident set size is that of the process running one whole-SCF row: for
+QuantumEngine a Julia process, its runtime and compiled code included (`Sys.maxrss`); for the
+oracle the harness process (`/usr/bin/time -l`).
+
+| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
+|---|---|---|---|---|---|---|---|---|---|
+| water | — | `orthogonalizer` | 1 | 4 µs | 5.42 µs | native, be9ed6b | 1.35 | — | — |
+| water | — | `eigen` | 1 | 3.21 µs | 4.52 µs | release, be9ed6b | 1.41 | — | — |
+| water | — | `roothaan_x` | 1 | 4 µs | 5.1 µs | native, be9ed6b | 1.28 | — | — |
+| water | — | `roothaan` | 1 | 3.92 µs | 10.42 µs | native, be9ed6b | 2.66 | — | — |
+| water | — | `density` | 1 | 84 ns | 167 ns | release, be9ed6b | 1.99 | — | — |
+| water | — | `diis` | 1 | 584 ns | 6.5 µs | native, be9ed6b | 11.13 | — | — |
+| water | — | `level_shift` | 1 | 4.79 µs | 5.54 µs | release, be9ed6b | 1.16 | — | — |
+| water | — | `gwh` | 1 | 4.23 µs | 10.17 µs | release, be9ed6b | 2.4 | — | — |
+| water | — | `populations` | 1 | 1.15 ms | 26.88 ms | release, 8871d5f | 23.27 | — | — |
+| water | — | `orthogonalizer` | 4 | 3.96 µs | 5.48 µs | native, be9ed6b | 1.38 | — | — |
+| water | — | `eigen` | 4 | 3.29 µs | 4.52 µs | native, be9ed6b | 1.37 | — | — |
+| water | — | `roothaan_x` | 4 | 3.92 µs | 5.08 µs | native, be9ed6b | 1.3 | — | — |
+| water | — | `roothaan` | 4 | 4.56 µs | 10.48 µs | native, be9ed6b | 2.3 | — | — |
+| water | — | `density` | 4 | 84 ns | 167 ns | release, be9ed6b | 1.99 | — | — |
+| water | — | `diis` | 4 | 583 ns | 6.52 µs | native, be9ed6b | 11.18 | — | — |
+| water | — | `level_shift` | 4 | 4.88 µs | 5.5 µs | native, be9ed6b | 1.13 | — | — |
+| water | — | `gwh` | 4 | 4.46 µs | 10.58 µs | native, be9ed6b | 2.37 | — | — |
+| water | — | `populations` | 4 | 1.1 ms | 26.91 ms | native, 8871d5f | 24.52 | — | — |
+| benzene | — | `orthogonalizer` | 1 | 111.46 µs | 196.35 µs | release, be9ed6b | 1.76 | — | — |
+| benzene | — | `eigen` | 1 | 97.83 µs | 141.6 µs | release, be9ed6b | 1.45 | — | — |
+| benzene | — | `roothaan_x` | 1 | 132.23 µs | 175.46 µs | release, be9ed6b | 1.33 | — | — |
+| benzene | — | `roothaan` | 1 | 131.6 µs | 394.15 µs | release, be9ed6b | 2.99 | — | — |
+| benzene | — | `density` | 1 | 2.21 µs | 4.92 µs | release, be9ed6b | 2.23 | — | — |
+| benzene | — | `diis` | 1 | 8.67 µs | 146.98 µs | release, be9ed6b | 16.96 | — | — |
+| benzene | — | `level_shift` | 1 | 165.5 µs | 197.96 µs | native, be9ed6b | 1.2 | — | — |
+| benzene | — | `gwh` | 1 | 132.63 µs | 376.83 µs | release, be9ed6b | 2.84 | — | — |
+| benzene | — | `populations` | 1 | 82.55 ms | 2.22 s | release, 8871d5f | 26.88 | — | — |
+| benzene | — | `orthogonalizer` | 4 | 111.54 µs | 252.69 µs | native, be9ed6b | 2.27 | — | — |
+| benzene | — | `eigen` | 4 | 97.1 µs | 207.17 µs | native, be9ed6b | 2.13 | — | — |
+| benzene | — | `roothaan_x` | 4 | 130.17 µs | 236.52 µs | native, be9ed6b | 1.82 | — | — |
+| benzene | — | `roothaan` | 4 | 130.21 µs | 542.13 µs | native, be9ed6b | 4.16 | — | — |
+| benzene | — | `density` | 4 | 2.23 µs | 5.29 µs | release, be9ed6b | 2.37 | — | — |
+| benzene | — | `diis` | 4 | 8.73 µs | 155.94 µs | native, be9ed6b | 17.86 | — | — |
+| benzene | — | `level_shift` | 4 | 166.79 µs | 278.58 µs | native, be9ed6b | 1.67 | — | — |
+| benzene | — | `gwh` | 4 | 133.31 µs | 563.5 µs | native, be9ed6b | 4.23 | — | — |
+| benzene | — | `populations` | 4 | 91.93 ms | 2.21 s | native, 8871d5f | 24 | — | — |
+| water | — | `scf_rhf` | 1 | 2.15 ms | 388.93 ms | release, 8871d5f | 181.07 | 1124 MiB | 14 MiB |
+| water | — | `scf_rhf` | 4 | 2.17 ms | 146.1 ms | release, 8871d5f | 67.36 | 1056 MiB | 15 MiB |
+| benzene | — | `scf_rhf` | 1 | 401.33 ms | 174.49 s | release, 8871d5f | 434.79 | 1138 MiB | 11 MiB |
+| benzene | — | `scf_rhf` | 4 | 413.85 ms | 50.78 s | native, 8871d5f | 122.71 | 1122 MiB | 15 MiB |
+| o2 | — | `scf_uhf` | 1 | 5.88 ms | 2.15 s | release, 8871d5f | 366.08 | 1120 MiB | 8 MiB |
+| o2 | — | `scf_uhf` | 4 | 5.83 ms | 732.05 ms | release, 8871d5f | 125.57 | 1054 MiB | 15 MiB |
+| water | def2-universal-jkfit | `scf_rij` | 1 | 12.39 ms | 971.81 ms | native, 8871d5f | 78.44 | 1052 MiB | 16 MiB |
+| water | def2-universal-jkfit | `scf_rij` | 4 | 9.07 ms | 348.18 ms | release, 8871d5f | 38.41 | 1088 MiB | 17 MiB |
+| water | def2-svp-jkfit | `scf_rij` | 1 | 10.21 ms | 522.75 ms | release, 8871d5f | 51.2 | 1055 MiB | 15 MiB |
+| water | def2-svp-jkfit | `scf_rij` | 4 | 4.98 ms | 193.58 ms | release, 8871d5f | 38.91 | 1074 MiB | 16 MiB |
+| water | def2-universal-jkfit | `scf_rijk` | 1 | 5.49 ms | 1.4 s | release, 8871d5f | 254.28 | 1060 MiB | 16 MiB |
+| water | def2-universal-jkfit | `scf_rijk` | 4 | 6.17 ms | 563.45 ms | release, 8871d5f | 91.25 | 1081 MiB | 18 MiB |
+| water | def2-svp-jkfit | `scf_rijk` | 1 | 2.16 ms | 355.63 ms | native, 8871d5f | 165 | 1139 MiB | 15 MiB |
+| water | def2-svp-jkfit | `scf_rijk` | 4 | 1.92 ms | 156.99 ms | release, 8871d5f | 81.57 | 1054 MiB | 17 MiB |
+| water | def2-universal-jkfit | `scf_rik` | 1 | 14.35 ms | 388.93 ms | release, 8871d5f | 27.1 | 1124 MiB | 14 MiB |
+| water | def2-universal-jkfit | `scf_rik` | 4 | 11.31 ms | 146.1 ms | release, 8871d5f | 12.91 | 1152 MiB | 15 MiB |
 
 ### `jk!` at converged densities
 
