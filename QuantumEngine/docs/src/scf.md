@@ -760,6 +760,82 @@ the specification section: a method other than Hartree–Fock (`05-dft`), an eff
 (`09-post-hf §DMFT`), ADMM (`04-scf §ADMM`), EDIIS (`04-scf §EDIIS`), a compute mode other than CPU
 (`16-gpu`), a lattice (`15-planewaves`), F12 (`09-post-hf §F12`) and ONIOM (`14-embedding §ONIOM`). ZORA (`99-open-questions §Q-SCOPE`). `nbo` and `fragments` are the driver's.
 
+## Speed gate
+
+Each SCF kernel and whole SCF run is timed against the Rust oracle `quantum_engine` through its
+timing harness (`bench/oracle_gate.jl`, `bench/oracle_harness`). The speed-up is
+`t_oracle / t_QE` (above 1: QuantumEngine is faster), each time the median of per-call times:
+`t_QE` pooled over 7 rounds of 10 calls, `t_oracle` over the 10 cached calls of the oracle build
+(`release`, or `native` with `-C target-cpu=native`) with the lower median. The reference is the
+oracle at 8871d5f1; a kernel whose timed oracle call reaches no function changed since be9ed6b keeps
+its be9ed6b timing (the commit column). The whole SCF runs stop at `scf_convergence` 1e-8 for the
+oracle and at `energy_tol = 1e-8` with the other criteria at their defaults for QuantumEngine;
+`scf_rik` (RI-K on exact J, which the oracle lacks) is timed against the oracle's exact `scf_rhf`
+run. Each whole SCF run is guarded: an untimed QuantumEngine run at `energy_tol = 1e-10` agrees with
+the oracle's 1e-10 capture within 1e-9 Ha (RHF, RI-J) or 1e-7 Ha (UHF), and the RI-J+RI-K and RI-K
+energies lie within the RI fitting bound of the auxiliary set from QuantumEngine's exact-exchange run.
+
+### Linux gate host
+
+AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
+(`bench/results/oracle_gate_scf_measure_2026-12-18.json`). Minimum speed-up of the 52 SCF cells:
+1.197 (benzene `level_shift`, 1 thread).
+
+| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up |
+|---|---|---|---|---|---|---|---|
+| water | — | `orthogonalizer` | 1 | 14.4 µs | 20.23 µs | native, be9ed6b | 1.4 |
+| water | — | `eigen` | 1 | 11.79 µs | 17.15 µs | native, be9ed6b | 1.46 |
+| water | — | `roothaan_x` | 1 | 13.55 µs | 19.08 µs | native, be9ed6b | 1.41 |
+| water | — | `roothaan` | 1 | 13.6 µs | 39.6 µs | native, be9ed6b | 2.91 |
+| water | — | `density` | 1 | 386 ns | 636 ns | release, be9ed6b | 1.65 |
+| water | — | `diis` | 1 | 1.95 µs | 21.25 µs | native, be9ed6b | 10.87 |
+| water | — | `level_shift` | 1 | 15.59 µs | 19.93 µs | native, be9ed6b | 1.28 |
+| water | — | `gwh` | 1 | 14.09 µs | 41.32 µs | native, be9ed6b | 2.93 |
+| water | — | `populations` | 1 | 4.27 ms | 82.98 ms | native, 8871d5f | 19.46 |
+| water | — | `orthogonalizer` | 4 | 14.37 µs | 20.37 µs | native, be9ed6b | 1.42 |
+| water | — | `eigen` | 4 | 11.81 µs | 16.66 µs | native, be9ed6b | 1.41 |
+| water | — | `roothaan_x` | 4 | 13.79 µs | 17.94 µs | native, be9ed6b | 1.3 |
+| water | — | `roothaan` | 4 | 13.72 µs | 39.31 µs | native, be9ed6b | 2.87 |
+| water | — | `density` | 4 | 355 ns | 676 ns | release, be9ed6b | 1.9 |
+| water | — | `diis` | 4 | 1.94 µs | 21.2 µs | native, be9ed6b | 10.91 |
+| water | — | `level_shift` | 4 | 15.68 µs | 19.69 µs | native, be9ed6b | 1.26 |
+| water | — | `gwh` | 4 | 14.12 µs | 41.78 µs | native, be9ed6b | 2.96 |
+| water | — | `populations` | 4 | 4.25 ms | 83.64 ms | native, 8871d5f | 19.67 |
+| benzene | — | `orthogonalizer` | 1 | 346.39 µs | 540.49 µs | native, be9ed6b | 1.56 |
+| benzene | — | `eigen` | 1 | 305.61 µs | 407.92 µs | native, be9ed6b | 1.33 |
+| benzene | — | `roothaan_x` | 1 | 372.75 µs | 473.97 µs | native, be9ed6b | 1.27 |
+| benzene | — | `roothaan` | 1 | 372.63 µs | 997.79 µs | native, be9ed6b | 2.68 |
+| benzene | — | `density` | 1 | 5.67 µs | 8.89 µs | native, be9ed6b | 1.57 |
+| benzene | — | `diis` | 1 | 17.16 µs | 468.73 µs | native, be9ed6b | 27.31 |
+| benzene | — | `level_shift` | 1 | 437.21 µs | 523.5 µs | native, be9ed6b | 1.2 |
+| benzene | — | `gwh` | 1 | 377.69 µs | 1.01 ms | native, be9ed6b | 2.67 |
+| benzene | — | `populations` | 1 | 319.14 ms | 6.57 s | native, 8871d5f | 20.6 |
+| benzene | — | `orthogonalizer` | 4 | 350.44 µs | 661.59 µs | native, be9ed6b | 1.89 |
+| benzene | — | `eigen` | 4 | 305.27 µs | 490.59 µs | native, be9ed6b | 1.61 |
+| benzene | — | `roothaan_x` | 4 | 376.04 µs | 578.07 µs | native, be9ed6b | 1.54 |
+| benzene | — | `roothaan` | 4 | 378.11 µs | 1.21 ms | native, be9ed6b | 3.21 |
+| benzene | — | `density` | 4 | 5.74 µs | 20.34 µs | release, be9ed6b | 3.54 |
+| benzene | — | `diis` | 4 | 16.86 µs | 466.9 µs | native, be9ed6b | 27.7 |
+| benzene | — | `level_shift` | 4 | 438.52 µs | 683.2 µs | native, be9ed6b | 1.56 |
+| benzene | — | `gwh` | 4 | 380.65 µs | 1.21 ms | native, be9ed6b | 3.18 |
+| benzene | — | `populations` | 4 | 318.5 ms | 6.76 s | native, 8871d5f | 21.21 |
+| water | — | `scf_rhf` | 1 | 7.9 ms | 946.53 ms | native, 8871d5f | 119.87 |
+| water | — | `scf_rhf` | 4 | 7.91 ms | 317.26 ms | native, 8871d5f | 40.09 |
+| benzene | — | `scf_rhf` | 1 | 1.46 s | 422.22 s | native, 8871d5f | 288.59 |
+| benzene | — | `scf_rhf` | 4 | 1.46 s | 112.9 s | native, 8871d5f | 77.09 |
+| o2 | — | `scf_uhf` | 1 | 19.86 ms | 4.95 s | native, 8871d5f | 249.25 |
+| o2 | — | `scf_uhf` | 4 | 19.79 ms | 1.54 s | native, 8871d5f | 77.83 |
+| water | def2-universal-jkfit | `scf_rij` | 1 | 45.52 ms | 2.68 s | native, 8871d5f | 58.89 |
+| water | def2-universal-jkfit | `scf_rij` | 4 | 21.54 ms | 907.17 ms | native, 8871d5f | 42.12 |
+| water | def2-svp-jkfit | `scf_rij` | 1 | 38.28 ms | 1.36 s | native, 8871d5f | 35.57 |
+| water | def2-svp-jkfit | `scf_rij` | 4 | 15.33 ms | 459.21 ms | native, 8871d5f | 29.96 |
+| water | def2-universal-jkfit | `scf_rijk` | 1 | 16.7 ms | 4.16 s | native, 8871d5f | 249.01 |
+| water | def2-universal-jkfit | `scf_rijk` | 4 | 14.4 ms | 1.66 s | native, 8871d5f | 115.57 |
+| water | def2-svp-jkfit | `scf_rijk` | 1 | 7.54 ms | 1.02 s | native, 8871d5f | 135.78 |
+| water | def2-svp-jkfit | `scf_rijk` | 4 | 6.55 ms | 443.99 ms | native, 8871d5f | 67.74 |
+| water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 |
+| water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 |
+
 ## API
 
 ```@docs
