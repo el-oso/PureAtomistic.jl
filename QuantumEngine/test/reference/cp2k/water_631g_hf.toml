@@ -1,0 +1,19 @@
+# One run of CP2K on water, all-electron (GAPW), Hartree-Fock, the 6-31G basis of
+# data/basis_sets/6-31g.gbs (BASIS_631G, the file's digits), a 20 bohr cube, no periodicity in the
+# Hartree solve (Martyna-Tuckerman) and a truncated Hartree-Fock exchange potential of radius 5 Å.
+# The input is water_631g_hf.inp; its POTENTIAL_FILE_NAME and T_C_G_DATA name the files of the CP2K
+# distribution (ALL_POTENTIALS, t_c_g.dat) by their file names. The geometry is that of
+# test/fixtures.jl `water()` centered in the cube (O at z = 0.1173 Å above the center).
+# The DDAPC fit used NUM_GAUSS 3, GCUT 2.44948974, MIN_RADIUS 0.264588604 Å and PFACTOR 1.5.
+
+[cp2k]
+version = "CP2K version 2025.1"
+revision = "git:9635df4"
+flags = "omp libint fftw3 libxc elpa parallel scalapack spglib"
+
+[result]
+total_energy = -75.983504013355031     # Ha
+ddapc_charges = [-0.909120, 0.454559, 0.454559]   # O, H, H; as printed (6 decimals)
+mulliken_charges = [-0.791027, 0.395514, 0.395514]
+dipole_z_debye = -2.658034             # printed to 7 digits; x and y are 0 to 1e-12
+net_charge_g_space = -1.0079e-6        # "Total Rho_soft + Rho0_soft (g-space)": the integrated charge the DDAPC fit is constrained to

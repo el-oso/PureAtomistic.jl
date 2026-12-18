@@ -436,3 +436,215 @@ end
     @test all(abs.(μO .- (μ0 .- Q .* O)) .<= b)
     @test all(abs.(dipole_moment(r, DO, mol) .- μO .- 10 .* O) .<= b)
 end
+
+# Blöchl's charges (`Bloechl`, `DDAPC`): the analytic transform of the Gaussian density, the fit's
+# solution, and the charges of water in a box.
+
+# The Fourier transform ∫ n(r) exp(−i G·r) dr of a Gaussian density against its closed forms: at G = 0 the
+# electron count tr(P S); for small G along z its imaginary part −G Σ P D_z (the dipole), with
+# the next term O(G³); and a p shell of exponent α at R, whose transform relative to its value at
+# G = 0 is exp(−G²/8α) exp(−i G·R) (1 − G²/12α) for P = 1 on the three components, and
+# −G_x G_y/(4α) exp(−G²/8α) exp(−i G·R) for the density xy over x² at G = 0.
+# Class (c): the G = 0 and dipole entries measured 8.9e-15 and 1.6e-9 at most; the p-shell
+# entries 2.5e-17 relative; the tolerances are 20 times those.
+@testitem "bloechl: density transform" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, _hermite_density, _density_ft
+    using QuantumEngine.Integrals: OneElectronWorkspace, overlap, dipole, SVector
+    using QuantumEngine.Basis: Shell
+    using LinearAlgebra: tr, I
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    P = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10)).density[1]
+    hd = _hermite_density(P, bs, OneElectronWorkspace(bs))
+    n0 = _density_ft(zero(SVector{3, Float64}), hd)
+    dN = abs(n0 - tr(P * overlap(bs)))
+    g = 1.0e-4
+    dz = abs(imag(_density_ft(SVector(0.0, 0.0, g), hd)) / g + sum(P .* dipole(bs)[3]))
+    println("bloechl: transform at 0 off by $(dN), dipole off by $(dz)")
+    @test dN <= 20 * 8.9e-15
+    @test dz <= 20 * 1.6e-9
+
+    α, R = 0.8, SVector(0.3, -0.4, 0.5)
+    G = SVector(0.7, 0.3, -0.2)
+    G2 = sum(abs2, G)
+    shell = Shell(R, 1, 1, [α], [1.0], 0)
+    pbs = BasisSet([shell], 3, "p")
+    ws = OneElectronWorkspace(pbs)
+    ix, iy = findfirst(==((1, 0, 0)), ws.comp[(end - 2):end]), findfirst(==((0, 1, 0)), ws.comp[(end - 2):end])
+    phase = exp(-G2 / (8α)) * cis(-sum(G .* R))
+    hI = _hermite_density(Matrix(1.0 * I(3)), pbs, ws)
+    rI = _density_ft(G, hI) / _density_ft(zero(G), hI)
+    Pxx = zeros(3, 3); Pxx[ix, ix] = 1
+    Pxy = zeros(3, 3); Pxy[ix, iy] = Pxy[iy, ix] = 1 / 2
+    hxx, hxy = _hermite_density(Pxx, pbs, ws), _hermite_density(Pxy, pbs, ws)
+    rxy = _density_ft(G, hxy) / _density_ft(zero(G), hxx)
+    eI, exy = abs(rI - phase * (1 - G2 / (12α))), abs(rxy + G[1] * G[2] / (4α) * phase)
+    println("bloechl: p shell off by $(eI), $(exy)")
+    @test eI <= 20 * 2.5e-17
+    @test exy <= 20 * 2.5e-17
+end
+
+# The fit on transforms given directly. One atom with one Gaussian: the constraint alone fixes the charge.
+# Two atoms A and B with one Gaussian each, `q = (q_A, N − q_A)`: minimizing Σ w |n − q_A g_A − (N − q_A) g_B|²
+# gives q_A = Σ w Re[(n − N g_B)* (g_A − g_B)] / Σ w |g_A − g_B|², evaluated here term by term.
+# A density that is exactly a model sum, on two atoms, is recovered. The tolerance is class (c),
+# 20 times the measured 1.6e-15 and 3.7e-14.
+@testitem "bloechl: fit" begin
+    using QuantumEngine.SCF: _bloechl_fit, _reciprocal_vectors
+    using QuantumEngine.Integrals: SVector
+    gc = sqrt(6.0)
+    Gs = _reciprocal_vectors(SVector(9.0, 9.0, 9.0), gc)
+    w(G) = (G2 = sum(abs2, G); 4π * (G2 - gc^2)^2 / (G2 * gc^2))
+    gau(G, r) = exp(-sum(abs2, G) * r^2 / 4)
+    n = [ComplexF64(0.7 * gau(G, 0.4) - 0.3 * gau(G, 2.0) + 1.1 * gau(G, 1.0)) for G in Gs]
+    c0 = [SVector(0.0, 0.0, 0.0)]
+    @test only(_bloechl_fit(Gs, n, c0, [1.0], 1.25, gc)) ≈ 1.25 atol = 20 * 2.3e-16
+    A, B = SVector(1.0, 0.0, 0.0), SVector(-0.5, 1.5, 0.0)
+    ph(G, c) = cis(-sum(G .* c))
+    gA, gB = [gau(G, 1.0) * ph(G, A) for G in Gs], [gau(G, 1.0) * ph(G, B) for G in Gs]
+    N = 1.25
+    num = sum(w(Gs[k]) * real(conj(n[k] - N * gB[k]) * (gA[k] - gB[k])) for k in eachindex(Gs))
+    den = sum(w(Gs[k]) * abs2(gA[k] - gB[k]) for k in eachindex(Gs))
+    q = _bloechl_fit(Gs, n, [A, B], [1.0], N, gc)
+    println("bloechl: two atoms $(q) against $(num / den)")
+    @test abs(q[1] - num / den) <= 20 * 1.8e-15
+    @test abs(q[2] - (N - num / den)) <= 20 * 1.8e-15
+    # Two atoms, each with the model's radii (0.5, 0.75): the density is exactly 1 g(0.5)@A + 0.25 g(0.75)@A − 0.5 g(0.75)@B.
+    nn = [gau(G, 0.5) * ph(G, A) + 0.25 * gau(G, 0.75) * ph(G, A) - 0.5 * gau(G, 0.75) * ph(G, B) for G in Gs]
+    q2 = _bloechl_fit(Gs, nn, [A, B], [0.5, 0.75], 0.75, gc)
+    println("bloechl: two atoms $(q2)")
+    @test abs(q2[1] - 1.25) <= 20 * 3.7e-14
+    @test abs(q2[2] + 0.5) <= 20 * 3.7e-14
+end
+
+@testitem "bloechl: water" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, population, Bloechl, DDAPC
+    using QuantumEngine.Integrals: SVector
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
+    L = 20.0
+    q = population(Bloechl(L), r, bs, mol)
+    println("bloechl: water charges $(q), sum $(sum(q))")
+    @test q isa Vector{Float64}
+    @test DDAPC === Bloechl
+    @test abs(sum(q)) <= 20 * 6.5e-15
+    @test q[2] ≈ q[3] atol = 20 * 2.3e-12
+    # Translation: the phases of the density and of every Gaussian move together, so any shift (a
+    # lattice vector or not) leaves the fit unchanged.
+    for shift in (SVector(L, 0.0, 0.0), SVector(3.3, -7.1, 0.4))
+        m2 = Molecule([Atom(a.symbol, collect(a.position) .+ shift) for a in mol.atoms])
+        q2 = population(Bloechl(L), r, build_basis(m2, "6-31g"), m2)
+        println("bloechl: shift $(shift) changes the charges by $(q2 .- q)")
+        @test maximum(abs, q2 .- q) <= 20 * 2.3e-12
+    end
+    # A different box (cubic as a number or as a vector) of the same cube gives the same charges.
+    @test population(Bloechl(SVector(L, L, L)), r, bs, mol) == q
+    # Defaults: CP2K's FORCE_EVAL/DFT/DENSITY_FITTING.
+    b = Bloechl(L)
+    @test (b.gcut, b.min_radius, b.pfactor, b.num_gauss) == (sqrt(6.0), 0.5, 1.5, 3)
+end
+
+# A single atom: the charges of its Gaussians sum to the atom's charge, so the fit returns it.
+@testitem "bloechl: single atom" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, population, Bloechl
+    mol = Molecule([Atom("He", [0.4, 0.2, -0.1])])
+    bs = build_basis(mol, "6-31g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
+    q = population(Bloechl(12.0), r, bs, mol)
+    println("bloechl: He charge $(q)")
+    @test only(q) ≈ 0 atol = 20 * 1.0e-14
+end
+
+# Float32 on the Float32 basis with the Float64 density rounded, against the Float64 charges: class (c),
+# measured 1.7e-6 at most; the tolerance is 20 times that. Axes: an offset-indexed atom list gives the same charges.
+@testitem "bloechl: Float32 and axes" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFResult, EnergyComponents,
+        IterationRecord, population, Bloechl
+    using OffsetArrays: OffsetArray
+    mol = Fixtures.water()
+    bs, bs32 = build_basis(mol, "6-31g"), build_basis(mol, "6-31g", Float32)
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()))
+    f(t) = map(x -> Float32.(x), t)
+    ec = r.energy_components
+    r32 = SCFResult(
+        RestrictedReference(), Float32(r.energy), r.iterations, f(r.density), f(r.fock), f(r.mo_coefficients),
+        f(r.mo_energies), f(r.occupations), 5, 5,
+        EnergyComponents{Float32}((Float32(getfield(ec, k)) for k in fieldnames(typeof(ec)))...), IterationRecord{Float32}[],
+    )
+    q, q32 = population(Bloechl(20.0), r, bs, mol), population(Bloechl(20.0f0), r32, bs32, mol)
+    @test q32 isa Vector{Float32}
+    println("bloechl: Float32 − Float64 $(q32 .- q)")
+    @test maximum(abs, q32 .- q) <= 20 * 1.7e-6
+    mo = Molecule(OffsetArray(copy(mol.atoms), -2))
+    @test population(Bloechl(20.0), r, build_basis(mo, "6-31g"), mo) == q
+end
+
+@testitem "bloechl: errors" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, population, Bloechl
+    using QuantumEngine: NumericalError
+    @test_throws "scf: Bloechl needs a finite positive cell edge, got -1.0" Bloechl(-1.0)
+    @test_throws "scf: Bloechl needs a finite positive gcut, got 0.0" Bloechl(10.0; gcut = 0.0)
+    @test_throws "scf: Bloechl needs a finite positive min_radius, got NaN" Bloechl(10.0; min_radius = NaN)
+    @test_throws "scf: Bloechl needs a finite positive pfactor, got Inf" Bloechl(10.0; pfactor = Inf)
+    @test_throws "scf: Bloechl needs num_gauss ≥ 1, got 0" Bloechl(10.0; num_gauss = 0)
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()))
+    # A cell too small for any wave vector below the cutoff leaves nothing to fit.
+    @test_throws "the Blöchl fit is singular: 0 wave vectors for 9 Gaussians" population(Bloechl(1.0), r, bs, mol)
+    @test_throws DimensionMismatch population(Bloechl(10.0), r, build_basis(mol, "sto-3g"), mol)
+end
+
+# The kernels of the fit on their concrete signatures: type-stable and unboxed, and the accumulation of
+# one wave vector allocates nothing.
+@testitem "bloechl: strict signatures" setup = [Fixtures] begin
+    using StrictModeTest: test_signatures, @test_noalloc
+    using QuantumEngine.SCF: Bloechl, _density_ft, _nuclear_ft, _bloechl_accumulate!, _bloechl_fit, _reciprocal_vectors,
+        _HermiteDensity
+    using QuantumEngine.Integrals: SVector
+    for T in (Float64, Float32)
+        V3, C = SVector{3, T}, Complex{T}
+        sigs = [
+            (_density_ft, (V3, _HermiteDensity{T})),
+            (_nuclear_ft, (V3, Vector{V3}, Vector{T})),
+            (_reciprocal_vectors, (V3, T)),
+            (_bloechl_fit, (Vector{V3}, Vector{C}, Vector{V3}, Vector{T}, T, T)),
+            (Bloechl{T}, (V3, T, T, T, Int)),
+            (Bloechl{T}, (Float64,)), (Bloechl, (Float64,)), (Bloechl{T}, (V3,)), (Bloechl, (V3,)),
+            (_bloechl_accumulate!, (Matrix{T}, Vector{T}, Vector{C}, V3, C, Vector{V3}, Vector{T}, T)),
+        ]
+        @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
+        K, rhs, g = zeros(T, 7, 7), zeros(T, 7), zeros(C, 6)
+        cs = [V3(0, 0, 0), V3(1, 0, 0)]
+        @test (@test_noalloc _bloechl_accumulate!(K, rhs, g, V3(0.5, 0.1, 0.2), C(1, 2), cs, T[0.5, 0.75, 1.1], T(sqrt(6)))) === nothing
+    end
+    using QuantumEngine.SCF: population, run_scf, RestrictedReference, HartreeFock, DirectJK
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()))
+    sig = (population, (Bloechl{Float64}, typeof(r), typeof(bs), typeof(mol)))
+    @test (test_signatures([sig]; guarantees = (:typestable, :noboxing)); true)
+end
+
+# CP2K 2025.1's DDAPC charges, Mulliken charges, energy and dipole for water HF/6-31G in a 20 bohr cube
+# (`test/reference/cp2k/`), printed beside ours. Gated: the reference's charge sum against its integrated
+# charge (6 printed decimals, three entries) and the equality of its hydrogens. The comparison itself is not gated:
+# the densities differ by 4.7e-4 Ha in the energy and 1.0 % in the dipole, and the DDAPC charges by 0.9 %.
+@testitem "bloechl: CP2K reference" setup = [Fixtures] begin
+    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, population, Bloechl,
+        Mulliken, dipole_moment
+    using QuantumEngine.Integrals: overlap, dipole
+    using TOML
+    ref = TOML.parsefile(joinpath(@__DIR__, "reference", "cp2k", "water_631g_hf.toml"))
+    @test ref["cp2k"]["version"] == "CP2K version 2025.1"
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-12))
+    q = population(Bloechl(20.0), r, bs, mol)
+    qc = Float64.(ref["result"]["ddapc_charges"])
+    println("bloechl: CP2K − ours: DDAPC $(qc .- q), Mulliken $(Float64.(ref["result"]["mulliken_charges"]) .- population(Mulliken(), r, overlap(bs), bs, mol)), " *
+        "energy $(ref["result"]["total_energy"] - r.energy) Ha, dipole_z $(ref["result"]["dipole_z_debye"] / 2.541746473 - dipole_moment(r, dipole(bs), mol)[3]) au")
+    @test abs(sum(qc) - ref["result"]["net_charge_g_space"]) <= 3 * 5.0e-7
+    @test qc[2] == qc[3]
+end

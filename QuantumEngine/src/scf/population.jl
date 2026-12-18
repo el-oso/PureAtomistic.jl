@@ -88,12 +88,14 @@ struct OracleDDAPC end
     population(::Mulliken, r::SCFResult, S, bs, mol) -> Vector{T}
     population(::Lowdin, r::SCFResult, Shalf, bs, mol) -> Vector{T}
     population(::OracleDDAPC, r::SCFResult{R,N,T}, bs::BasisSet{T}, mol) -> Vector{T}
+    population(::Bloechl, r::SCFResult{R,N,T}, bs::BasisSet{T}, mol) -> Vector{T}
 
 The charge of each atom of `mol`, in the iteration order of `mol.atoms`, from the total density of
 `r` (the sum of both spin densities of an unrestricted result): the Mulliken charges with the
 overlap matrix `S`, the Löwdin charges with `Shalf = S^{1/2}` (the `Shalf` of
 [`lowdin_orthogonalizer!`](@ref)), or the oracle's DDAPC fit ([`OracleDDAPC`](@ref)), whose
-electrostatic potential is computed on `bs` with the accurate Boys function. `bs` is the basis of
+electrostatic potential is computed on `bs` with the accurate Boys function, or Blöchl's fit in a periodic box
+([`Bloechl`](@ref), also named `DDAPC`), whose Fourier components of the density are analytic. `bs` is the basis of
 `r` and `mol` its molecule: each shell's atom is an index of `mol.atoms`, whose atomic numbers give
 the nuclear charges. `S` and `Shalf` are read through their axes and converted to `T`.
 
@@ -382,4 +384,188 @@ function _electronic_potential(hd::_HermiteDensity{T}, C::SVector{3, T}, ws::One
         v += acc
     end
     return v
+end
+
+"""
+    Bloechl(cell; gcut = √6, min_radius = 0.5, pfactor = 1.5, num_gauss = 3)
+    DDAPC(cell; …)
+
+Blöchl's density-derived atomic point charges for a molecule in a periodic orthorhombic cell
+(P. E. Blöchl, J. Chem. Phys. 103, 7422 (1995), Eqs. 2, 3, 15–18; `docs/src/scf.md`, "Blöchl's charges").
+`DDAPC` is the same type, CP2K's name for the method.
+
+`cell` is the cell's three edge lengths (bohr) or one edge length for a cube. The total charge density
+of the molecule (the nuclei as point charges, minus the electrons) is fitted, on the reciprocal
+lattice vectors `G ≠ 0` of the cell with `|G| < gcut` (bohr⁻¹), by `num_gauss` normalized spherical
+Gaussians `(√π r)⁻³ exp(−(|r − R|/r)²)` on every atom `R`, with radii `r = min_radius · pfactor^(k−1)`
+(bohr), under the constraint that the charges sum to the total charge. The weight of `G` is
+`4π (G² − gcut²)² / (G² gcut²)`. The defaults are those of CP2K's `FORCE_EVAL/DFT/DENSITY_FITTING`
+(`GCUT`, `MIN_RADIUS`, `PFACTOR`, `NUM_GAUSS`). The charge of an atom is the sum of the charges of its
+Gaussians; see [`population`](@ref). The fit does not depend on where the molecule lies in the cell.
+
+Throws an `ArgumentError` for an edge, `gcut`, `min_radius` or `pfactor` that is not finite and
+positive and for `num_gauss < 1`.
+"""
+struct Bloechl{T <: Real}
+    cell::SVector{3, T}
+    gcut::T
+    min_radius::T
+    pfactor::T
+    num_gauss::Int
+    function Bloechl{T}(cell, gcut, min_radius, pfactor, num_gauss) where {T}
+        c = SVector{3, T}(cell)
+        for (name, x) in (("cell edge", c[1]), ("cell edge", c[2]), ("cell edge", c[3]), ("gcut", T(gcut)), ("min_radius", T(min_radius)), ("pfactor", T(pfactor)))
+            (isfinite(x) && x > 0) || throw(ArgumentError(@msg("scf: Bloechl needs a finite positive $(name), got $(Float64(x))")))
+        end
+        num_gauss >= 1 || throw(ArgumentError(@msg("scf: Bloechl needs num_gauss ≥ 1, got $(num_gauss)")))
+        return new{T}(c, gcut, min_radius, pfactor, num_gauss)
+    end
+end
+
+Bloechl{T}(cell::Real; kw...) where {T} = Bloechl{T}(SVector{3, T}(cell, cell, cell); kw...)
+Bloechl{T}(cell::AbstractVector; gcut = sqrt(6.0), min_radius = 0.5, pfactor = 1.5, num_gauss = 3) where {T} =
+    Bloechl{T}(cell, gcut, min_radius, pfactor, num_gauss)
+Bloechl(cell::Real; kw...) = Bloechl{float(typeof(cell))}(cell; kw...)
+Bloechl(cell::AbstractVector; kw...) = Bloechl{float(eltype(cell))}(cell; kw...)
+
+const DDAPC = Bloechl
+
+function population(kind::Bloechl, r::SCFResult{R, N, T}, bs::BasisSet{T}, mol::Molecule) where {R, N, T}
+    P = _population_density(r, bs, mol)
+    ws = OneElectronWorkspace(bs)
+    hd = _hermite_density(P, bs, ws)
+    atoms = mol.atoms
+    centers = Vector{SVector{3, T}}(undef, length(atoms))
+    nuclear = Vector{T}(undef, length(atoms))
+    for (k, a) in enumerate(atoms)
+        centers[k] = SVector{3, T}(a.position)
+        nuclear[k] = T(a.Z)
+    end
+    gcut = T(kind.gcut)
+    Gs = _reciprocal_vectors(SVector{3, T}(kind.cell), gcut)
+    ntot = Vector{Complex{T}}(undef, length(Gs))
+    for k in eachindex(Gs)
+        ntot[k] = _nuclear_ft(Gs[k], centers, nuclear) - _density_ft(Gs[k], hd)
+    end
+    radii = [T(kind.min_radius) * T(kind.pfactor)^(k - 1) for k in 1:(kind.num_gauss)]
+    N0 = sum(nuclear) - real(_density_ft(zero(SVector{3, T}), hd))
+    # The fit is solved in Float64 whatever `T` is: the Gaussians of an atom are nearly dependent below
+    # `gcut` (the scaled system of water has condition number 5e5), so a Float32 solve of it would lose
+    # most of its digits.
+    q = _bloechl_fit(
+        map(G -> SVector{3, Float64}(G), Gs), map(Complex{Float64}, ntot), map(c -> SVector{3, Float64}(c), centers),
+        map(Float64, radii), Float64(N0), Float64(gcut)
+    )
+    return map(T, q)
+end
+
+# The reciprocal lattice vectors G = 2π (n₁/L₁, n₂/L₂, n₃/L₃) of the orthorhombic cell `L` with
+# 0 < |G| < gcut.
+function _reciprocal_vectors(L::SVector{3, T}, gcut::T) where {T}
+    nmax = ntuple(d -> floor(Int, gcut * L[d] / (2 * T(π))), 3)
+    Gs = SVector{3, T}[]
+    for i in (-nmax[1]):nmax[1], j in (-nmax[2]):nmax[2], k in (-nmax[3]):nmax[3]
+        G = 2 * T(π) * SVector{3, T}(i / L[1], j / L[2], k / L[3])
+        G2 = G[1] * G[1] + G[2] * G[2] + G[3] * G[3]
+        (G2 > 0 && G2 < gcut * gcut) && push!(Gs, G)
+    end
+    return Gs
+end
+
+# ∫ n_el(r) exp(−i G·r) dr for the electron density of `hd`. A primitive pair's term
+# Σ_tuv d_tuv ∂_P^(tuv) exp(−p|r − P|²) transforms to
+# (π/p)^(3/2) exp(−G²/4p) exp(−i G·P) Σ_tuv d_tuv (−i G_x)^t (−i G_y)^u (−i G_z)^v, with
+# d = D p / 2π (the stored `D` carries the Coulomb prefactor 2π/p).
+function _density_ft(G::SVector{3, T}, hd::_HermiteDensity{T}) where {T}
+    mx, my, mz = complex(zero(T), -G[1]), complex(zero(T), -G[2]), complex(zero(T), -G[3])
+    G2 = G[1] * G[1] + G[2] * G[2] + G[3] * G[3]
+    acc = zero(Complex{T})
+    for k in eachindex(hd.p)
+        L = hd.L[k]
+        poly = zero(Complex{T})
+        for t in 0:L, u in 0:(L - t), v in 0:(L - t - u)
+            poly += hd.D[hermite_index(t, u, v), k] * (mx^t * my^u * mz^v)
+        end
+        p = hd.p[k]
+        c = hd.center[k]
+        amp = sqrt(T(π)) / (2 * sqrt(p)) * exp(-G2 / (4p))
+        acc += poly * amp * cis(-(G[1] * c[1] + G[2] * c[2] + G[3] * c[3]))
+    end
+    return acc
+end
+
+# ∫ n_nuc(r) exp(−i G·r) dr for point nuclei, Σ_A Z_A exp(−i G·R_A).
+function _nuclear_ft(G::SVector{3, T}, centers::Vector{SVector{3, T}}, Z::Vector{T}) where {T}
+    acc = zero(Complex{T})
+    for a in eachindex(centers)
+        c = centers[a]
+        acc += Z[a] * cis(-(G[1] * c[1] + G[2] * c[2] + G[3] * c[3]))
+    end
+    return acc
+end
+
+# Adds the wave vector `G`'s terms to the normal equations of Eq. 15: with the model Gaussians' transforms
+# g_i = exp(−G² r_i²/4) exp(−i G·R_i) (index (a − 1) n_g + j: atom a, radius j), the weight w(G)
+# and the density's transform `n`, K_ij += w Re(g_i* g_j) and rhs_i += w Re(n* g_i). `g` is scratch.
+function _bloechl_accumulate!(
+        K::Matrix{T}, rhs::Vector{T}, g::Vector{Complex{T}}, G::SVector{3, T}, n::Complex{T},
+        centers::Vector{SVector{3, T}}, radii::Vector{T}, gcut::T
+    ) where {T}
+    G2 = G[1] * G[1] + G[2] * G[2] + G[3] * G[3]
+    w = 4 * T(π) * (G2 - gcut * gcut)^2 / (G2 * gcut * gcut)
+    ng = length(radii)
+    for a in eachindex(centers), j in eachindex(radii)
+        c = centers[a]
+        g[(a - 1) * ng + j] = exp(-G2 * radii[j]^2 / 4) * cis(-(G[1] * c[1] + G[2] * c[2] + G[3] * c[3]))
+    end
+    for i in eachindex(g)
+        rhs[i] += w * real(conj(n) * g[i])
+        for j in eachindex(g)
+            K[i, j] += w * real(conj(g[i]) * g[j])
+        end
+    end
+    return nothing
+end
+
+# The atomic charges (sum of each atom's Gaussians' charges) that minimize Eq. 15 for the density
+# transforms `ntot` at the wave vectors `Gs`, under Σ q = `N`: the KKT system of Eqs. 16–18.
+function _bloechl_fit(
+        Gs::Vector{SVector{3, T}}, ntot::Vector{Complex{T}}, centers::Vector{SVector{3, T}}, radii::Vector{T},
+        N::T, gcut::T
+    ) where {T}
+    ng, M = length(radii), length(centers) * length(radii)
+    isempty(Gs) && throw(NumericalError(@msg("the Blöchl fit is singular: 0 wave vectors for $(M) Gaussians")))
+    K = zeros(T, M + 1, M + 1)
+    rhs = zeros(T, M + 1)
+    g = Vector{Complex{T}}(undef, M)
+    for k in eachindex(Gs, ntot)
+        _bloechl_accumulate!(K, rhs, g, Gs[k], ntot[k], centers, radii, gcut)
+    end
+    # Unit-diagonal scaling x_i = s_i y_i (s_i = 1/√K_ii): the Gaussians of one atom are nearly
+    # dependent below `gcut`, and the scaling lowers the condition number by orders of magnitude.
+    s = Vector{T}(undef, M)
+    for i in 1:M
+        s[i] = 1 / sqrt(K[i, i])
+    end
+    for i in 1:M
+        rhs[i] *= s[i]
+        for j in 1:M
+            K[i, j] *= s[i] * s[j]
+        end
+        K[i, M + 1] = s[i]
+        K[M + 1, i] = s[i]
+    end
+    rhs[M + 1] = N
+    x = try
+        (K \ rhs)[1:M] .* s
+    catch e
+        e isa SingularException || rethrow()
+        throw(NumericalError(@msg("the Blöchl fit is singular: $(length(Gs)) wave vectors for $(M) Gaussians")))
+    end
+    all(isfinite, x) || throw(NumericalError(@msg("the Blöchl charges are not finite")))
+    q = zeros(T, length(centers))
+    for a in eachindex(centers), j in 1:ng
+        q[a] += x[(a - 1) * ng + j]
+    end
+    return q
 end
