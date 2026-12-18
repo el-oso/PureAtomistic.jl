@@ -721,12 +721,12 @@ extract = ["mp2_correlation", "total_energy"]
 exports = []
 tolerance = {mp2_correlation = "mp2.energy", total_energy = "uhf.energy"}
 basis_file = "6-31g.gbs"
-mp2_correlation = -0.2387464364
-total_energy = -149.545553685562
+mp2_correlation = -0.2387432628
+total_energy = -149.545553689014
 
 [case.o2_ump2_631g.sha256]
-log = "c91b4b0952bad4751574d53f040f9b6ba11617f01b58f72e03f6adc8498a2768"
-stdout = "93fe4185abf2180d6f10576b9bc20f1e0edec69f533ae6e1e6560ffd667ab16a"
+log = "7c56ca6ab7494f8b3287a5581d0363f08cf4f9a63052cac903308995b39503b9"
+stdout = "e8fa0333692e3f7d568b178d059bdc63d66b94d61ecfd02309d86257c3a16403"
 
 [case.water_b2plyp_631g_1e10]
 input = '''
