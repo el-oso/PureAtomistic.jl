@@ -1403,8 +1403,8 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     count = first(qe)["count"],
                     samples_qe = sum(l -> length(l["samples_ns"]), qe),
                     samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
-                    maxrss_qe_bytes = run.scf === nothing ? nothing : maximum(l -> l["maxrss_bytes"], qe),
-                    maxrss_oracle_bytes = run.scf === nothing ? nothing : get(part.entry, "maxrss_bytes", nothing),
+                    maxrss_qe_bytes = whole_scf_run(run) ? maximum(l -> l["maxrss_bytes"], qe) : nothing,
+                    maxrss_oracle_bytes = whole_scf_run(run) ? get(part.entry, "maxrss_bytes", nothing) : nothing,
                 ),
             )
         end
