@@ -70,10 +70,10 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
     end
 
     @testset "dft groups in measure" begin
-        # `mp2` and `scf_dft` are measured on their DFT rows: their QuantumEngine arms take the rows'
-        # arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF settings of
-        # their reference.
-        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft")
+        # `mp2`, `scf_dft`, `g_xc_rks` and `g_xc_uks` are measured on their rows: their QuantumEngine arms
+        # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
+        # settings of their reference.
+        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks")
         runs = measure_runs(["mp2"], nothing, nothing, nothing, [scf_runs(); dft_runs()])
         @test length(runs) == 6 && all(r -> only(r.kernels) == "mp2" && r.aux == "def2-svp-jkfit", runs)
         @test sort!(unique(r.case for r in runs)) == ["benzene", "o2", "water"]
@@ -120,4 +120,66 @@ end
 @testset "peak resident set size of a process" begin
     lines, rss = json_lines_maxrss(maxrss_cmd(`echo '{"a": 1}'`))
     @test only(lines)["a"] == 1 && rss > 0
+end
+
+@testset "whole-SCF rows without an oracle arm" begin
+    runs = qe_only_runs()
+    @test sort(unique((r.case, only(r.kernels)) for r in runs)) ==
+        [("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("zncl4", "scf_rhf")]
+    @test sort(unique(r.threads for r in runs)) == [1, 4]
+    @test all(qe_only, runs) && !any(qe_only, scf_runs())
+    # They never enter the oracle's groups: no cache key, no drive.
+    @test isempty(measure_runs(["scf_rohf"], nothing, nothing, nothing, scf_runs()))
+    @test length(measure_runs(["scf_rohf"], nothing, nothing, nothing, [scf_runs(); qe_only_runs()])) == 2
+    @test scf_settings("o2", "scf_rohf") == (reference = "rohf", multiplicity = 3, scf_convergence = SCF_CONVERGENCE)
+    @test scf_settings("cucl4", "scf_uhf").multiplicity == 2
+    @test "--jk" in run_args(first(runs)) && "packed" in run_args(first(runs))
+    @test !("--jk" in run_args(first(scf_runs())))
+
+    run(case, kernel) = first(r for r in runs if r.case == case && only(r.kernels) == kernel && r.threads == 1)
+    qline(kernel, e, samples, iterations) = merge(
+        line("qe", "julia", nothing, kernel, e),
+        Dict{String, Any}("samples_ns" => samples, "iterations" => iterations, "maxrss_bytes" => 1, "jk" => "packed"),
+    )
+    E_CU, E_ZN = QE_ONLY_ENERGY[("cucl4", "scf_uhf")], QE_ONLY_ENERGY[("zncl4", "scf_rhf")]
+
+    @testset "the recorded energy of an unrestricted or restricted row" begin
+        @test isempty(qe_only_guard(run("cucl4", "scf_uhf"), [line("qe", "julia", nothing, "scf_uhf", E_CU)]))
+        @test isempty(qe_only_guard(run("zncl4", "scf_rhf"), [line("qe", "julia", nothing, "scf_rhf", E_ZN)]))
+        for e in (E_CU + 1.01e-8, E_CU - 1.01e-8)
+            problems = qe_only_guard(run("cucl4", "scf_uhf"), [line("qe", "julia", nothing, "scf_uhf", e)])
+            @test length(problems) == 1 && occursin("recorded energy", only(problems))
+        end
+    end
+
+    @testset "a restricted open-shell energy lies above the unrestricted one" begin
+        e_uhf = ROHF_ABOVE["o2"]
+        @test isempty(qe_only_guard(run("o2", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", e_uhf + 0.01)]))
+        problems = qe_only_guard(run("o2", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", e_uhf - 1.01 * ROHF_ABOVE_TOL)])
+        @test length(problems) == 1 && occursin("below the unrestricted energy", only(problems))
+    end
+
+    @testset "cells: per-iteration times and the ratio to the unrestricted row" begin
+        # The unrestricted row of O2 is the oracle's group (`scf_runs`), timed alongside.
+        uhf_o2 = first(r for r in scf_runs() if r.case == "o2" && only(r.kernels) == "scf_uhf" && r.threads == 1)
+        lines = Dict(
+            run("cucl4", "scf_uhf") => [qline("scf_uhf", E_CU, [100, 300, 200], 10)],
+            run("o2", "scf_rohf") => [qline("scf_rohf", ROHF_ABOVE["o2"] + 0.01, [500, 700, 600], 20)],
+            uhf_o2 => [qline("scf_uhf", ROHF_ABOVE["o2"], [100, 300, 200], 10)],
+            run("zncl4", "scf_rhf") => [qline("scf_rhf", E_ZN, [50, 50, 50], 5)],
+        )
+        table, failed = qe_only_cells(filter(qe_only, collect(keys(lines))), lines)
+        @test isempty(failed) && length(table) == 3
+        cell(case, kernel) = only(r for r in table if r.case == case && r.kernel == kernel)
+        @test cell("cucl4", "scf_uhf").t_qe_ns == 200 && cell("cucl4", "scf_uhf").ns_per_iteration == 20
+        @test cell("o2", "scf_rohf").ns_per_iteration == 30 && cell("o2", "scf_rohf").vs_uhf == 1.5
+        @test isnothing(cell("cucl4", "scf_uhf").vs_uhf) && isnothing(cell("zncl4", "scf_rhf").vs_uhf)
+        @test all(r -> isnothing(r.t_oracle_ns) && isnothing(r.speedup), table)
+        # A guard failure removes the cell and is listed.
+        lines[run("zncl4", "scf_rhf")] = [qline("scf_rhf", E_ZN + 1.0, [50], 5)]
+        table, failed = qe_only_cells(filter(qe_only, collect(keys(lines))), lines)
+        @test length(failed) == 1 && !any(r -> r.case == "zncl4", table)
+        # The verdict has no speed-up to gate: a cell without an oracle arm is not a stop.
+        @test isempty([r for r in table if !isnothing(r.speedup) && !(r.speedup > 1)])
+    end
 end
