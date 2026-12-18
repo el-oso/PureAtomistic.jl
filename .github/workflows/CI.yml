@@ -5,9 +5,9 @@ on:
     tags: ['*']
   pull_request:
 concurrency:
-  # Every commit on main gets its own group, so its run is neither cancelled nor replaced
-  # while queued; other refs keep only their newest run.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  # Each ref keeps only its newest run. On main, the plan below diffs against the last commit
+  # whose CI passed, so a cancelled run's changes are tested by the run that replaced it.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   # The packages whose jobs run: those with a changed file and those that depend on one (see
@@ -26,10 +26,17 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      # On a push, the base is the newest commit whose CI run passed; with none found, plan.jl
+      # gets an empty base and selects every package.
+      - id: green
+        if: github.event_name == 'push'
+        run: echo "sha=$(gh run list --repo '${{ github.repository }}' --workflow CI --branch '${{ github.ref_name }}' --status success --limit 1 --json headSha --jq '.[0].headSha // ""')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: plan
         run: julia .github/plan.jl "$BASE" "${{ github.sha }}"
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || steps.green.outputs.sha }}
   puretaylor-exhaustive:
     name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
     needs: plan
