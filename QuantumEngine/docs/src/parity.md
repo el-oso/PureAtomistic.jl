@@ -101,6 +101,15 @@ returns a wrong σ. Measured on water at the oracle's converged density, on its 
   grid levels 1 to 4, and v_σ differences in the ρ < 1e-7 tail change QuantumEngine's SCF energy by
   less than 1e-12 Ha.
 
+The test item "ks: oracle screening" repeats this for water pbe, blyp, b3lyp and pbe0 and O2 pbe and b3lyp
+(`test/dft_ks_oracle_tests.jl`): E_xc with the screening on QuantumEngine's converged density, added to
+the run's energy, leaves residuals of +8.5e-9, −7.7e-8, −5.9e-8, −3.4e-8 (water) and −4.9e-8, −4.1e-8 Ha
+(O2) against the captures, from gaps of −1.53e-6, +8.76e-7, +6.05e-7, −1.50e-6, −1.47e-5 and −2.92e-5 Ha.
+The residuals are not explained. Skipping points with ρ below 1e-12 changes them by less than 1e-11;
+skipping below 1e-8 gives +1.0e-8, +1.0e-8, −2.3e-9, −3.3e-8 and −4.8e-8 (water pbe, blyp, b3lyp, pbe0,
+O2 pbe) and −2e-10 (O2 b3lyp), and below 1e-7 gives residuals up to 1e-6, so no threshold removes them
+all. The oracle's angular tables at 8871d5f1 are exact to rounding (Task 0 Step 4), so they contribute none.
+
 The oracle's energies for functionals with a gradient are therefore off by the screening on
 molecules with p functions, and the residual grows with their number (water 1.5e-6, O2 1.5e-5 and
 2.9e-5 Ha; only the water attribution was run to the numbers above). The hydrogen atom has no p
@@ -313,6 +322,8 @@ compared again at the parity tolerance of their case:
   (`docs/src/scf.md`, "Hubbard +U"). At 8871d5f1 `scf/scf_cycle.rs:477-479` subtracts it, so the
   restricted energy is the Dudarev energy: `water_rhf_631gs_hubbard_1e10` is −75.978873882782 Ha
   (−75.968510663143 at be9ed6b, −0.0103632 Ha = −½ tr(P V)).
+
+The oracle's angular tables, run through QuantumEngine (water PBE/6-31G, grid level 1, which uses only L302; one-off measurement with `test/reference/oracle_lebedev.jl`, QuantumEngine's rule replaced by the transcribed one): on the 8871d5f1 table the total energy moves by −5.7e-14 Ha, so the table error is nil at this precision; on the be9ed6b table it moves by −1.165503e-3 Ha, against the oracle's own capture move of −1.165572e-3 Ha (−76.299269743150 to −76.298104171112), a difference of 6.9e-8 Ha.
 
 The `water_pbe_631g` total energy is −76.298104171112 Ha at 8871d5f1, +1.166e-3 Ha from be9ed6b
 (−76.299269743150). The shift is the oracle's fix of its Lebedev L110 and L302 tables
