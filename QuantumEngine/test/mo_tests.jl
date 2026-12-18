@@ -176,8 +176,9 @@ end
     n, naux = bs.nao, aux.nao
     C = random_orthonormal(MersenneTwister(32), n)
     C1, C2 = C[:, 1:5], C[:, 6:n]
-    ic = RIContext(bs, aux)
-    dc = RIContext(bs, aux; memory_limit_bytes = 0)
+    # `relative_cutoff = 0`: the metric of the reference has no eigenvalue discarded.
+    ic = RIContext(bs, aux; relative_cutoff = 0.0)
+    dc = RIContext(bs, aux; memory_limit_bytes = 0, relative_cutoff = 0.0)
     G3 = ao_three_center(ic)
     Q = zeros(5 * (n - 5), naux)
     for A in 1:naux

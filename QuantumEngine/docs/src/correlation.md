@@ -23,7 +23,7 @@ and occupied count.
 ## MO integrals
 
 `MOIntegrals` holds `B^P_pq` with `(pq|rs) ≈ Σ_P B^P_pq B^P_rs` (`V^{-1/2}` of the context, the
-eigenvalues below `RI_INVSQRT_CUTOFF` dropped) for the blocks `ov[a, i, P]`, `oo[j, i, P]` and
+eigenvalues at or below `RI_INVSQRT_CUTOFF` and `RI_RELATIVE_CUTOFF · λ_max` dropped) for the blocks `ov[a, i, P]`, `oo[j, i, P]` and
 `vv[b, a, P]`. The first orbital index runs fastest:
 
 - `view(ov, :, i, :)` is the `nvir × naux` matrix of occupied orbital `i`, a strided matrix that

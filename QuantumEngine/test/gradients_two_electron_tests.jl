@@ -47,10 +47,9 @@
     """
     function converged(mol, name::Symbol; ref = RestrictedReference(), basis = "6-31g", auxname = "def2-universal-jkfit", aux = aux_for(mol; auxname))
         bs = build_basis(mol, basis)
-        # The fitted exchange of `RIJK` and `RIK` applies a metric inverse of entries up to 5e8
-        # (`def2-universal-jkfit`), which turns the 1e-16 rounding of the orbitals into an energy
-        # change of 2.6e-11 Ha (measured), so those paths cannot converge `|ΔE|` below that; their
-        # tolerance is 1e-10. The other paths converge to 1e-12.
+        # The fitted exchange of `RIJK` and `RIK` applies a metric inverse, which turns the 1e-16
+        # rounding of the orbitals into an energy change (2.6e-11 Ha measured without the relative
+        # metric cutoff), so those paths converge `|ΔE|` to 1e-10. The other paths converge to 1e-12.
         etol = name in (:rijk, :rik) ? 1.0e-10 : 1.0e-12
         opts = SCFOptions(max_iterations = 200, energy_tol = etol, commutator_tol = 1.0e-9, density_tol = 1.0e-10)
         st = SCFState(ref, mol, bs, HartreeFock(path_of(name, mol, aux)); options = opts)
@@ -111,26 +110,27 @@
     """
         fd_check(E, G, atoms) -> (worst, ratio, noise)
 
-    Central differences of `E(a, k, s)` (the energy with coordinate `k` of atom `a` moved by `s` bohr)
-    at `h = 1e-4` and `2h` for each `(a, k)` of `atoms`. `worst` is the largest `|G − g_FD(h)|`,
-    `ratio` the largest of `|G − g_FD(h)| / (2 (t + δE/h))` with `t = |g_FD(2h) − g_FD(h)|/3` (the
-    Richardson estimate of the truncation error) and `δE` the measured noise of the energy
-    evaluation, and `noise` the largest `δE/h`. `δE` is the largest residual of a degree-5
-    polynomial fitted to the energy at the 9 points `s = j h/2`, `j = −4:4`, scaled by `√(9/3)`
-    (residual degrees of freedom): a smooth energy leaves only its rounding.
+    The 9-point Richardson extrapolation `g_R` of central differences of `E(a, k, s)` (the energy with
+    coordinate `k` of atom `a` moved by `s` bohr) at steps `u` and `2u`, `u = 1e-3`, for each `(a, k)`
+    of `atoms`. `worst` is the largest `|G − g_R|`, `ratio` the largest of
+    `|G − g_R| / (2 (t + δ))` with `t = |g_R − c₁|` (`c₁` the slope of a degree-5 polynomial fitted to
+    the 9 energies at `s = j u`, `j = −4:4`) and `δ` the noise of the energy evaluation in the slope,
+    the largest residual of that fit scaled by `√(2/9 + 2/576)/u`; `noise` is the largest `δ`.
     """
     function fd_check(E, G, atoms)
-        h = 1.0e-4
+        u = 1.0e-3
         worst, ratio, noise = 0.0, 0.0, 0.0
-        xs = collect(-4:4) .* (h / 2)
+        xs = collect(-4:4) .* u
         Vd = [x^p for x in xs, p in 0:5]
         for (a, k) in atoms
             es = [E(a, k, s) for s in xs]
-            g1 = (es[7] - es[3]) / 2h
-            g2 = (es[9] - es[1]) / 4h
-            t = abs(g2 - g1) / 3
-            δ = sqrt(3.0) * maximum(abs, es .- Vd * (Vd \ es)) / h
-            d = abs(G[a, k] - g1)
+            g2 = (es[7] - es[3]) / 4u
+            g4 = (es[9] - es[1]) / 8u
+            gR = (4g2 - g4) / 3
+            c = Vd \ es
+            t = abs(gR - c[2])
+            δ = sqrt(3.0) * maximum(abs, es .- Vd * c) * sqrt(2 / 9 + 2 / 576) / u
+            d = abs(G[a, k] - gR)
             worst = max(worst, d)
             ratio = max(ratio, d / (2 * (t + δ)))
             noise = max(noise, δ)
@@ -290,19 +290,91 @@ end
             E(a, k, s) = TwoElectron.fixed_energy(TwoElectron.moved(mol, a, k, s), name, RestrictedReference(), scf; basis = "6-31g*", a_x, auxname)
             worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
             println("two-electron fd: $(name) $(auxname) a_x = $(a_x): max |G − g_FD| = $(worst), ratio to bound = $(ratio), δE/h = $(noise)")
-            # The exchange fit of `RIJK` and `RIK` on `def2-universal-jkfit` applies a metric inverse of
-            # entries up to 5e8 (no eigenvalue is discarded: the smallest is 1.5e-9, above the cutoff, so no
-            # projector term arises). Measured on water/6-31G*: the energy carries a rounding noise
-            # δE/h = 1e-6 to 1.3e-6, above the 1e-7 limit held on every other path, and the analytic gradient moves by 4e-7
-            # under 1e-15 relative orbital rounding. The FD bound with that measured noise is asserted, and
-            # 1e-6 Ha/bohr (measured max |G − g_FD| 8e-7).
-            noisy = auxname == "def2-universal-jkfit" && name in (:rijk, :rik)
+            # The energy noise stays below 1e-7 on every cell, so the bound with the measured noise
+            # is tight; without the relative metric cutoff `def2-universal-jkfit` (condition number
+            # 4.6e11) carried 4e-7 here.
             @test ratio <= 1
-            noisy ? @test(worst <= 1.0e-6) : @test(noise < 1.0e-7)
+            @test noise < 1.0e-7
             # Translational invariance, exact by construction up to rounding (1e-10).
             @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
         end
     end
+end
+
+# The gradient omits the projector term of the eigenvalues the metric cutoff discards. At the default
+# relative cutoff of the exchange metric (1 eigenvalue of `def2-universal-jkfit` on water and OH) the
+# gap to the Richardson finite differences of the fitted energy is measured at most 3.6e-8 Ha/bohr; a cut
+# for which the missing term matters raises it above 5e-8 (1e-7 noise limit with the 2x margin on the
+# 1e-6 bound).
+@testitem "two-electron gradient: default cut" setup = [Fixtures, TwoElectron] begin
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    using LinearAlgebra: eigvals, Symmetric
+    cells = (
+        (Fixtures.water(), RestrictedReference(), ((1, 1), (2, 2), (3, 3))),
+        (TwoElectron.oh_radical(), UnrestrictedReference(), ((1, 3), (2, 3), (2, 1))),
+    )
+    for (mol, ref, coords) in cells, name in (:rij, :rijk, :rik)
+        scf, b, bs = TwoElectron.converged(mol, name; ref, basis = "6-31g*")
+        # Vinvhalf = U diag(λ^{-1/2} or 0) Uᵀ: its zero eigenvalues are the discarded ones.
+        name === :rij || @test count(<(1.0e-6), eigvals(Symmetric(b.ctx.Vinvhalf))) >= 1
+        G = TwoElectron.gradient_of(scf, b, bs, mol, 1.0)
+        E(a, k, s) = TwoElectron.fixed_energy(TwoElectron.moved(mol, a, k, s), name, ref, scf; basis = "6-31g*")
+        worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
+        println("two-electron default cut: $(name) $(length(mol.atoms)) atoms: max |G − g_FD| = $(worst), δE/h = $(noise)")
+        @test worst <= 5.0e-8
+    end
+end
+
+# The relative cutoff acts on the exchange metric only: the J side (`inv_metric`, `ri_coulomb!`) is
+# bit-identical to the context built without it, and the exchange metric differs.
+@testitem "two-electron gradient: relative cut leaves J unchanged" setup = [Fixtures, TwoElectron] begin
+    using QuantumEngine.Integrals: RIContext, ri_coulomb!
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g*")
+    aux = TwoElectron.aux_for(mol)
+    ctx = RIContext(bs, aux)
+    ctx0 = RIContext(bs, aux; relative_cutoff = 0.0)
+    @test ctx.metric_values == ctx0.metric_values
+    @test ctx.inv_metric == ctx0.inv_metric
+    @test ctx.Vinvhalf != ctx0.Vinvhalf
+    n = bs.nao
+    P = [1 / (1 + abs(i - j)) for i in 1:n, j in 1:n]
+    @test ri_coulomb!(zeros(n, n), ctx, P) == ri_coulomb!(zeros(n, n), ctx0, P)
+end
+
+# The gradient workspace builds its context with the cutoff of the path, and the signatures that carry
+# the cutoff are type-stable and do not box.
+@testitem "two-electron gradient: path cutoff" tags = [:checks] setup = [Fixtures, TwoElectron] begin
+    using QuantumEngine.SCF: RestrictedReference, HartreeFock, RIJ, RIJK, RIK, fock_builder
+    using QuantumEngine.Integrals: RIContext, _ri_metric, boys!, RI_RELATIVE_CUTOFF
+    using QuantumEngine.Gradients: TwoElectronGradientWorkspace
+    using StrictModeTest: test_signatures
+    using Test: @inferred
+    using LinearAlgebra: eigvals, Symmetric
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    aux = TwoElectron.aux_for(mol)
+    n = bs.nao
+    z = zeros(n, n)
+    for rc in (0.0, RI_RELATIVE_CUTOFF), mk in (RIJ, RIJK, RIK)
+        path = @inferred mk(aux; relative_cutoff = rc)
+        @test path.relative_cutoff == rc
+        kw = mk === RIJ ? (; nworkers = 1, memory_limit_bytes = 512_000_000) : (; nworkers = 1, memory_limit_bytes = 512_000_000, max_occupied = n)
+        b = @inferred fock_builder(HartreeFock(path), RestrictedReference(), bs, mol, z, z; kw...)
+        ws = TwoElectronGradientWorkspace(b, bs)
+        @test ws.ri.ctx.Vinvhalf == b.ctx.Vinvhalf
+        @test ws.ri.ctx.Vinvhalf == RIContext(bs, aux; relative_cutoff = rc).Vinvhalf
+        close(ws)
+        close(b)
+    end
+    # Only the relative cutoff makes the exchange metric singular on this set.
+    @test iszero(count(<(1.0e-6), eigvals(Symmetric(RIContext(bs, aux; relative_cutoff = 0.0).Vinvhalf))))
+    @test (@inferred RIContext(bs, aux; relative_cutoff = 0.0)) isa RIContext
+    sigs = Any[
+        (RIJ, (typeof(aux), Float64)), (RIJK, (typeof(aux), Float64)), (RIK, (typeof(aux), Float64)),
+        (_ri_metric, (Type{Float64}, typeof(aux), typeof(boys!), Float64)),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
 @testitem "two-electron gradient: open shell" setup = [Fixtures, TwoElectron] begin

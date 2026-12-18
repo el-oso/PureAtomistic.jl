@@ -144,12 +144,37 @@ an auxiliary basis set. The metric `V = (A|B)` comes from
 [`three_center!`](@ref QuantumEngine.Integrals.three_center!), both by McMurchie–Davidson with
 the auxiliary function as a lone shell times the unit s function.
 
-Two eigenvalue cutoffs of the metric apply. They are the oracle's values:
+Three eigenvalue cutoffs of the metric apply. The two absolute ones are the oracle's values; the
+relative one is QuantumEngine's:
 
 | constant | value | used for |
 |---|---|---|
 | `RI_J_METRIC_CUTOFF` | `1e-10` | the pseudo-inverse metric `V⁺` of [`ri_coulomb!`](@ref QuantumEngine.Integrals.ri_coulomb!): `1/λ` on the eigenvalues above it |
 | `RI_INVSQRT_CUTOFF` | `1e-12` | every `V^{-1/2}` and `V^{-1}`, as in [`ri_exchange!`](@ref QuantumEngine.Integrals.ri_exchange!): `λ^{-1/2}` on the eigenvalues above it |
+| `RI_RELATIVE_CUTOFF` | `1e-11` | the default `relative_cutoff` of `RIContext`: `V^{-1/2}` and `V^{-1}` also drop the eigenvalues at or below `relative_cutoff · λ_max`. `V⁺` is unaffected. `relative_cutoff = 0` gives the oracle's cutoffs |
+
+Why the relative cutoff exists. The metric of `def2-universal-jkfit` has condition number 4.6e11
+on water and no eigenvalue below either absolute cutoff (the smallest is 1.46e-9), so none is
+discarded. Measured on water/6-31G\* (9-point Richardson finite differences of the fitted energy at
+fixed orbitals), the analytic RIJK and RIK gradients then differ from them by 4.1e-7 and 4.5e-7
+Ha/bohr; the tolerance is 1e-6 with a required margin of 2. On OH the gap is 5e-8. With
+`oracle-def2-svp-jkfit` (condition number 1.1e6) it is 3e-10. At the default cut the smallest
+eigenvalue goes (`cond_kept = 3.8e10`), and the gap is at most 3.6e-8 Ha/bohr on water and OH for
+RIJK and RIK at exchange fractions 1 and 0.25 (4e-7 uncut); the cut drops the eigenvalues at or
+below `1e-11 λ_max`, 1 on both molecules. No eigenvalue goes at `1e-12`; `1e-10` drops two and brings
+the gap to at most 6.1e-9, but one cell (water RIJK at exchange fraction 0.25) then exceeds
+the bound the test derives from its own noise (ratio 1.0018). The gradient has no term for the
+projector onto the kept eigenvectors; its effect is within the finite-difference noise at the
+default cut and the item "two-electron gradient: default cut" fails if a larger cut makes it
+matter. The RI-J path keeps the absolute cutoff alone: its gradient already agrees to 4e-11
+Ha/bohr, and cutting `V⁺` makes the omitted term exceed its noise bound on OH (ratio 4.5 at `1e-10`).
+
+Energy effect of the default cut with `def2-universal-jkfit`: RIJ none, RIJK and RIK `+2.8e-8` Ha
+on water in 6-31G (`E_RIJK − E_exact` goes from `+1.5485474e-5` to
+`+1.5513338e-5` Ha, `E_RIK − E_exact` from `+3.8621889e-5` to `+3.8649771e-5` Ha). The placeholder
+set of the oracle's `def2-SVP-JKFIT` (condition number 1.1e6) loses nothing to it. The oracle's
+captures on `def2-universal-jkfit` use no relative cutoff, so their parity items build the context
+with `relative_cutoff = 0`.
 
 A context keeps the packed tensor `(μν|A)` in core when its `npairs · naux · sizeof(T)` bytes
 are at most `memory_limit_bytes` (default 512,000,000). Otherwise it is direct and recomputes the

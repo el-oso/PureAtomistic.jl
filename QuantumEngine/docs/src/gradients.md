@@ -121,7 +121,19 @@ The tests compare each analytic two-electron gradient with central differences o
 SCF's own builder evaluates at fixed orbitals. The truncation error is estimated from the residual
 of a degree-5 polynomial fitted to the nine energies of each coordinate, and the rounding noise `δE`
 from the same fit's residual scaled to the residual degrees of freedom. The orbitals are fixed, so
-no SCF convergence enters the energy differences.
+no SCF convergence enters the energy differences. The finite difference is the 9-point Richardson
+extrapolation at steps `u` and `2u`, `u = 1e-3` bohr.
+
+The RI paths differentiate `V⁺` and `V^{-1}` as inverses of the metric, so the gradient has no term
+for the projector onto the eigenvectors the cutoffs keep. With `def2-universal-jkfit` (condition
+number 4.6e11) and only the absolute cutoffs, nothing is discarded and the RIJK and RIK gradients
+differ from the finite differences by up to 4.5e-7 Ha/bohr on water and 5e-8 on OH. The default
+`relative_cutoff` (`RI_RELATIVE_CUTOFF = 1e-11`, on `V^{-1/2}` and `V^{-1}` only) discards the
+smallest eigenvalue and brings the difference to at most 3.6e-8 Ha/bohr (water and OH, RIJK and RIK,
+exchange fractions 1 and 0.25), within the noise of the energies; the item "two-electron gradient:
+default cut" asserts 5e-8, so a cut for which the omitted term matters fails it. RIJ does not depend on the
+relative cutoff (it never reads `V^{-1/2}`) and agrees to 4e-11 Ha/bohr on water. The energy effect of the cut is in the
+[Integrals](integrals.md) page.
 
 ## Oracle timing measurements
 

@@ -110,11 +110,15 @@
 end
 
 @testitem "ri: metric" setup = [Fixtures, RIRef] begin
-    using QuantumEngine.Integrals: RIContext, two_center, RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF
+    using QuantumEngine.Integrals: RIContext, two_center, RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF
     using QuantumEngine.Basis: Shell
     using LinearAlgebra: Symmetric, eigvals
     @test RI_J_METRIC_CUTOFF === 1.0e-10
     @test RI_INVSQRT_CUTOFF === 1.0e-12
+    @test RI_RELATIVE_CUTOFF === 1.0e-11
+    for bad in (-1.0, Inf)
+        @test_throws "integrals: relative_cutoff must be finite and ≥ 0" RIContext(build_basis(Fixtures.water(), "6-31g"), build_basis(Fixtures.water(), "def2-universal-jkfit"); relative_cutoff = bad)
+    end
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     aux = build_basis(mol, "def2-universal-jkfit")
@@ -130,7 +134,8 @@ end
         V = two_center(a)
         @test V == V'
         λ = eigvals(Symmetric(V))
-        ctx = RIContext(bs, a)
+        # `relative_cutoff = 0`: the absolute cutoffs alone.
+        ctx = RIContext(bs, a; relative_cutoff = 0.0)
         @test count(!iszero, ctx.inv_metric) == count(>(RI_J_METRIC_CUTOFF), λ)
         @test all(k -> iszero(ctx.inv_metric[k]) == !(ctx.metric_values[k] > RI_J_METRIC_CUTOFF), eachindex(λ))
         W = ctx.Vinvhalf
@@ -152,6 +157,18 @@ end
         Pk = U[:, kept] * U[:, kept]'
         c = cond_kept(ctx, RI_INVSQRT_CUTOFF)
         @test maximum(abs, W * V * W - Pk) <= 8 * eps(Float64) * a.nao * c
+        # The default relative cutoff acts on `V^{-1/2}` alone: `V⁺` is the same, and `W` drops the
+        # eigenvalues at or below `RI_RELATIVE_CUTOFF · λ_max`.
+        ctxr = RIContext(bs, a)
+        @test ctxr.inv_metric == ctx.inv_metric
+        cutK = max(RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF * maximum(λ))
+        keptr = ctxr.metric_values .> cutK
+        @test count(keptr) == count(>(cutK), λ)
+        @test count(keptr) < count(kept)
+        Pr = U[:, keptr] * U[:, keptr]'
+        cr = cond_kept(ctxr, cutK)
+        @test cr < c
+        @test maximum(abs, ctxr.Vinvhalf * V * ctxr.Vinvhalf - Pr) <= 8 * eps(Float64) * a.nao * cr
     end
 end
 

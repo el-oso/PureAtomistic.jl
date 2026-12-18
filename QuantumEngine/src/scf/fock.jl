@@ -25,31 +25,39 @@ Exact J and K by the integral-direct `jk!` on a `JKWorkspace`, serial or on a po
 struct DirectJK <: AbstractJKPath end
 
 """
-    RIJ(aux::BasisSet)
+    RIJ(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF)
 
-Density-fitted J on the auxiliary basis set `aux`, exact K.
+Density-fitted J on the auxiliary basis set `aux`, exact K. `relative_cutoff` is the relative
+eigenvalue cutoff of the exchange metric ([`RI_RELATIVE_CUTOFF`](@ref) by default; `0` keeps only
+the absolute cutoffs). `RIJ` never forms RI-K, so its results do not depend on it.
 """
 struct RIJ{B <: BasisSet} <: AbstractJKPath
     aux::B
+    relative_cutoff::Float64
 end
+RIJ(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF) = RIJ(aux, Float64(relative_cutoff))
 
 """
-    RIJK(aux::BasisSet)
+    RIJK(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF)
 
-Density-fitted J and K on the auxiliary basis set `aux`.
+Density-fitted J and K on the auxiliary basis set `aux`; `relative_cutoff` as for [`RIJ`](@ref).
 """
 struct RIJK{B <: BasisSet} <: AbstractJKPath
     aux::B
+    relative_cutoff::Float64
 end
+RIJK(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF) = RIJK(aux, Float64(relative_cutoff))
 
 """
-    RIK(aux::BasisSet)
+    RIK(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF)
 
-Exact J, density-fitted K on the auxiliary basis set `aux`.
+Exact J, density-fitted K on the auxiliary basis set `aux`; `relative_cutoff` as for [`RIJ`](@ref).
 """
 struct RIK{B <: BasisSet} <: AbstractJKPath
     aux::B
+    relative_cutoff::Float64
 end
+RIK(aux::BasisSet; relative_cutoff = RI_RELATIVE_CUTOFF) = RIK(aux, Float64(relative_cutoff))
 
 """
     AbstractMethod
@@ -228,7 +236,8 @@ end
 
 The density-fitted Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a
 `Matrix{T}` through its axes) on the auxiliary basis set of the path. It builds
-`RIContext(bs, aux; memory_limit_bytes, max_occupied, nworkers, boys)`, with `max_occupied = 0` for
+`RIContext(bs, aux; relative_cutoff, memory_limit_bytes, max_occupied, nworkers, boys)`, with
+`relative_cutoff` the field of the path, and with `max_occupied = 0` for
 `RIJ`, which never forms RI-K; `RIJ` and `RIK` then build a `JKWorkspace` with `memory_limit_bytes`
 on the context's engine, for the exact K (`exchange!`) and the exact J (`coulomb!`). An in-core
 context keeps no thread after its constructor, and the context and the workspace each take
@@ -271,7 +280,7 @@ function fock_builder(
     P, J, K, Fb = _hf_buffers(Hm)
     Ptot, Cs = zeros(T, n, n), (zeros(T, n, 0), zeros(T, n, 0))
     w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied = 0, nworkers = w_ri, boys)
+    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied = 0, nworkers = w_ri, boys)
     ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end
@@ -284,7 +293,7 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
     # The context keeps a worker pool when it is direct with `nworkers > 1`; it is built last.
-    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers, boys)
+    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied, nworkers, boys)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), Nothing}(m.jk, ctx, nothing, Hm, P, J, K, Fb, Ptot, Cs)
 end
 
@@ -296,7 +305,7 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     Hm, P, J, K, Fb, Ptot, Cs = _ri_k_buffers(T, bs, S, H, max_occupied)
     w_ri, w_jk = _ri_workers(bs, m.jk.aux, nworkers, memory_limit_bytes)
-    ctx = RIContext(bs, m.jk.aux; memory_limit_bytes, max_occupied, nworkers = w_ri, boys)
+    ctx = RIContext(bs, m.jk.aux; relative_cutoff = m.jk.relative_cutoff, memory_limit_bytes, max_occupied, nworkers = w_ri, boys)
     ws = _context_workspace(ctx, w_jk, memory_limit_bytes)
     return RIBuilder{T, typeof(m.jk), typeof(ctx), typeof(ws)}(m.jk, ctx, ws, Hm, P, J, K, Fb, Ptot, Cs)
 end

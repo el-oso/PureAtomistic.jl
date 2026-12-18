@@ -422,6 +422,7 @@ for the cutoffs and the measured fitting error.
 ```@docs
 QuantumEngine.Integrals.RI_J_METRIC_CUTOFF
 QuantumEngine.Integrals.RI_INVSQRT_CUTOFF
+QuantumEngine.Integrals.RI_RELATIVE_CUTOFF
 QuantumEngine.Integrals.two_center
 QuantumEngine.Integrals.three_center!
 QuantumEngine.Integrals.AbstractRIContext

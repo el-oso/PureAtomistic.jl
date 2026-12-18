@@ -143,7 +143,7 @@ function TwoElectronGradientWorkspace(
     np = bs.nao * (bs.nao + 1) ÷ 2
     need = _ri_fixed_bytes(T, bs.nao, naux, nocc, true) + widemul(np, sizeof(T)) * widest_shell(b.path.aux)
     limit = need <= memory_limit_bytes ? Int(memory_limit_bytes) : 0
-    ctx = RIContext(bs, b.path.aux; deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
+    ctx = RIContext(bs, b.path.aux; relative_cutoff = b.path.relative_cutoff, deriv_order = 1, max_occupied = 0, memory_limit_bytes = limit)
     ri = RIGradientWorkspace(ctx, nocc; memory_limit_bytes)
     exact = b.path isa Union{RIJ, RIK} ? ERIGradientWorkspace(ctx.eng) : nothing
     return TwoElectronGradientWorkspace{T, typeof(b.path), typeof(exact), typeof(ri)}(b.path, exact, ri)
@@ -173,6 +173,13 @@ spin channel (`g = 2`, `f = 1` restricted; `g = 1`, `f = ½` unrestricted; `r_ij
 pseudo-inverse of `RI_INVSQRT_CUTOFF`), which is the exchange energy of `SCF.fock!` on these paths. The
 derivative treats `V⁻` as the inverse of the metric: the eigenvalues it discards (below the cutoff) add
 a projector term that the gradient omits, and the J term treats `V⁺` (cutoff `RI_J_METRIC_CUTOFF`) the same way. With `a_x = 0` the K term is skipped.
+
+The exchange metric also discards the eigenvalues at or below `relative_cutoff · λ_max`
+([`RI_RELATIVE_CUTOFF`](@ref) by default). The omitted projector term is measured, not derived:
+at the default cut (1 eigenvalue of `def2-universal-jkfit` discarded on water and on OH, 6-31G*)
+the gradient agrees with finite differences of the fitted energy to 3.6e-8 Ha/bohr, within the
+finite-difference noise (4e-7 without the cut); a larger cut makes the term matter
+(`gradients_two_electron_tests.jl`, "two-electron gradient: default cut" asserts 5e-8).
 
 Throws an `ArgumentError` when `scf` has more occupied orbitals in a channel than the workspace's
 `nocc_max`, and a `DimensionMismatch` for a `G` or an `scf` of another size.
@@ -208,7 +215,11 @@ _channel_weight(::RestrictedReference, ::Type{T}) where {T} = (2, one(T))
 _channel_weight(::UnrestrictedReference, ::Type{T}) where {T} = (1, inv(T(2)))
 
 # The density-fitted terms of one SCF result: J (`do_j`) and K (`do_k`) in one sweep of the
-# three-center derivative over the auxiliary blocks.
+# three-center derivative over the auxiliary blocks. `V⁺` and `V⁻` are differentiated as inverses
+# of the metric: the derivative of the projector onto the kept eigenvectors is not included. Its
+# size is measured (≤ 3.6e-8 Ha/bohr against finite differences at the default relative cutoff of
+# the exchange metric on water and OH, 6-31G*), and the "default cut" test fails if a larger cut
+# makes it matter.
 function _ri_gradient!(G::AbstractMatrix{T}, ws::RIGradientWorkspace{T}, scf::SCFResult, a_x::T, do_j::Bool, do_k::Bool) where {T}
     nao = ws.ctx.eng.basis.nao
     Base.require_one_based_indexing(scf.density...)
