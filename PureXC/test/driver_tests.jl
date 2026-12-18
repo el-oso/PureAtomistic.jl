@@ -52,9 +52,10 @@
     w(α) = 1 + sum(α[i] * 10^(i - 1) for i in eachindex(α))
     D(α) = prod(factorial, α) * w(α)
 
-    # The probe point: ρα = ρβ = 1/16, so n = 1/8, and every σ is 1, above its natural size
-    # 4(3π²)^(2/3)·n^(8/3) ≈ 0.15. Every seed scale is then a power of two.
-    const LAYOUT = (1 / 16, 1 / 16, 1.0, 1.0, 1.0)
+    # The probe point: ρα = 1/16 and ρβ = 1/8, and every σ is 1 or 2, above its natural size
+    # 4(3π²)^(2/3)·n^(8/3). Every seed scale is then a power of two. The point is not a
+    # spin-symmetric tie, which the layout functionals (not symmetric) must avoid.
+    const LAYOUT = (1 / 16, 1 / 8, 1.0, 1.0, 2.0)
 
     function _layout(x::Tuple)
         h = map((xi, ci) -> xi - ci, x, LAYOUT[1:length(x)])
