@@ -1032,6 +1032,16 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 | — | — |
 | water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 | — | — |
 
+The RI-J gradient cell `g_ri_j` (water, def2-svp-jkfit) was re-timed alone on the same host, clock
+locked at 2000 MHz before and after, at QuantumEngine commit 7c48b06f, with the cached oracle arm
+(`bench/results/oracle_gate_scf_measure_2026-12-18_g_ri_j_svp.json`; the re-timed `g_ri_k` cells are
+in `..._g_ri_k.json`). Each cell is the median of 7 rounds of 10 calls.
+
+| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
+|---|---|---|---|---|---|---|---|---|---|
+| water | def2-svp-jkfit | `g_ri_j` | 1 | 5.94 ms | 484.95 ms | native, 8871d5f | 81.7 | — | — |
+| water | def2-svp-jkfit | `g_ri_j` | 4 | 5.03 ms | 157.19 ms | native, 8871d5f | 31.23 | — | — |
+
 ### Apple M6
 
 Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
