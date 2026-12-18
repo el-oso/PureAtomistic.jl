@@ -18,7 +18,7 @@ function _gather_density_matrix!(b::AOBatch{T}, P::AbstractMatrix) where {T}
 end
 
 function _check_gradients(b::AOBatch, name::String)
-    b.derivatives == 1 ||
+    b.derivatives >= 1 ||
         throw(ArgumentError(@msg("dft: $name needs the AO gradients, but the batch was built with derivatives = $(b.derivatives)")))
     return nothing
 end

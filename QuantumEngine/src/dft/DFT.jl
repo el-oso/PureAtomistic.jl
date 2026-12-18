@@ -31,6 +31,7 @@ include("grid.jl")
 include("aos.jl")
 include("density.jl")
 include("xc.jl")
+include("xc_gradient.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -39,6 +40,7 @@ export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_grad
 export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
+export XCGradientWorkspace, xc_gradient!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!

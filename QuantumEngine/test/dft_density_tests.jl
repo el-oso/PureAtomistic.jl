@@ -234,7 +234,7 @@ end
 
 @testitem "density: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
-    using QuantumEngine.DFT: AOBatch, evaluate_aos!, density!, kinetic_energy_density!
+    using QuantumEngine.DFT: AOBatch, evaluate_aos!, density!, kinetic_energy_density!, batch_rho, batch_sigma
     mol = Fixtures.water()
     bs = build_basis(mol, "sto-3g")
     pts = reshape([0.3, 0.2, 0.1], 3, 1)
@@ -246,6 +246,16 @@ end
     evaluate_aos!(b0, bs, pts, 1:1, [1, 2])
     @test_throws "dft: density! needs the AO gradients, but the batch was built with derivatives = 0" density!(b0, zeros(7, 7))
     @test_throws "dft: kinetic_energy_density! needs the AO gradients" kinetic_energy_density!(b0, zeros(7, 7), zeros(7, 7))
+    # A batch with second derivatives carries the gradients, so the densities agree with a first-derivative batch.
+    b1 = AOBatch{Float64}(bs.nao, 1)
+    b2 = AOBatch{Float64}(bs.nao, 1; derivatives = 2)
+    evaluate_aos!(b1, bs, pts, 1:1, [1, 2])
+    evaluate_aos!(b2, bs, pts, 1:1, [1, 2])
+    P7 = [1 / (i + j) for i in 1:7, j in 1:7]
+    density!(b1, P7)
+    density!(b2, P7)
+    @test batch_rho(b2, Val(1)) == batch_rho(b1, Val(1))
+    @test batch_sigma(b2, Val(1)) == batch_sigma(b1, Val(1))
 end
 
 @testitem "density: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, DensityCheck] begin

@@ -20,6 +20,7 @@
 "src/dft/radial.jl" = 1.00
 "src/dft/registry.jl" = 1.00
 "src/dft/xc.jl" = 1.00
+"src/dft/xc_gradient.jl" = 0.98
 "src/errors/Errors.jl" = 1.00
 "src/gradients/Gradients.jl" = 1.00
 "src/gradients/nuclear.jl" = 1.00
