@@ -215,6 +215,64 @@ function ri_builder_calls(m, ref, bs, mol, S, H, P::Matrix{T}, C, occ, occ1) whe
     return nothing
 end
 
+# The stability analysis of `SCF` in `T`: `stability` of a restricted (singlet, triplet) and an
+# unrestricted result on every J/K path, `orbital_hessian_product!` on matrices and on views,
+# `run_scf` with `stability = :check` and `:follow` on stretched H2 (STO-3G, 4 bohr: the unrestricted
+# run follows its instability, the restricted one throws on its triplet instability), and the errors.
+function stability_run(::Type{T}, water) where {T}
+    SCFm = QuantumEngine.SCF
+    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
+    R, U = SCFm.RestrictedReference(), SCFm.UnrestrictedReference()
+    o = SCFm.SCFOptions{T}()
+    lg = QuantumEngine.IO.Logger(devnull, devnull)
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    bs = build_basis(water, "sto-3g", T)
+    aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
+    for path in (SCFm.PackedJK(), SCFm.DirectJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux))
+        m = SCFm.HartreeFock(path)
+        for (ref, mol) in ((R, water), (U, cation))
+            st = SCFm.SCFState(ref, mol, bs, m; options = o)
+            r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+            for kind in (ref === R ? (:rhf_singlet, :rhf_triplet) : (:uhf,))
+                SCFm.stability(r, mol, bs, m; kind, nroots = 2, options = o)
+                ws = SCFm.StabilityWorkspace(r, st.builder; kind)
+                k = length(ws.diagonal)
+                SCFm.orbital_hessian_product!(zeros(T, k), ws, ones(T, k))
+                SCFm.orbital_hessian_product!(view(zeros(T, k + 1), 2:(k + 1)), ws, view(ones(T, k + 1), 2:(k + 1)))
+            end
+            SCFm.stability(r, mol, bs, m)
+            close(st)
+        end
+    end
+    h2 = Molecule([Atom("H", T[0, 0, -2]), Atom("H", T[0, 0, 2])])
+    bh = build_basis(h2, "sto-3g", T)
+    m = SCFm.HartreeFock(SCFm.PackedJK())
+    SCFm.run_scf(U, h2, bh, m; options = o, stability = :follow, logger = lg)
+    SCFm.run_scf_follow(h2, bh, m; options = o, logger = lg)
+    SCFm.run_scf_follow(water, bs, m; options = o, logger = lg)
+    SCFm.run_scf(R, water, bs, m; options = o, stability = :check, logger = lg)
+    SCFm.run_scf(R, water, bs, m; options = o, stability = :follow, logger = lg)
+    r = SCFm.run_scf(R, water, bs, m; options = o)
+    for f in (
+            () -> SCFm.run_scf(R, h2, bh, m; options = o, stability = :follow),
+            () -> SCFm.run_scf(U, h2, bh, m; options = o, stability = :follow, max_follow = 0),
+            () -> SCFm.run_scf(R, water, bs, m; stability = :yes),
+            () -> SCFm.run_scf(R, water, bs, m; stability = :check, max_follow = -1),
+            () -> SCFm.stability(r, water, bs, m; kind = :uhf),
+            () -> SCFm.stability(r, water, bs, m; nroots = 0),
+            () -> SCFm.stability(r, water, bs, m; nroots = 100),
+            () -> SCFm.stability(r, water, bs, m; max_products = 1),
+            () -> SCFm.stability(r, water, bs, SCFm.WithField(m, SVector{3, T}(0, 0, 0.01))),
+        )
+        try
+            f()
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch, NumericalError, SCFNotConverged, NotImplemented} || rethrow()
+        end
+    end
+    return nothing
+end
+
 # The input conversion of `SCF` in `T` on `mol`: the references, every J/K path, the mapped options,
 # and the restart from a compatible and from an incompatible checkpoint. A function
 # of its own, called once per `T`, so that each call compiles for concrete argument types.
@@ -1384,10 +1442,12 @@ function workload_part_6(data, io, m, water)
             DFTm.orbit_points!(zeros(T, 3, n), kind, T(0.2), T(0.5))
             DFTm.orbit_points(kind, T(0.2), T(0.5))
         end
-        for f in (() -> DFTm.lebedev_rule(7, T), () -> DFTm.orbit_points(7, T(0.2), T(0.5)),
+        for f in (
+                () -> DFTm.lebedev_rule(7, T), () -> DFTm.orbit_points(7, T(0.2), T(0.5)),
                 () -> DFTm.orbit_points!(zeros(T, 3, 5), 4, T(0.2), T(0.5)),
                 () -> DFTm.orbit_points(4, T(0.5), T(0.5)), () -> DFTm.mura_knowles_radial!(zeros(T, 3), zeros(T, 4), 3, T(1)),
-                () -> DFTm.mura_knowles_radial!(zeros(T, 4), zeros(T, 4), 3, T(1)))
+                () -> DFTm.mura_knowles_radial!(zeros(T, 4), zeros(T, 4), 3, T(1)),
+            )
             try
                 f()
             catch e
@@ -1761,6 +1821,9 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     # its own type.
     ri_builder_run(Float64, water, data)
     ri_builder_run(Float32, water, data)
+    # The stability analysis of `SCF`, one call per element type.
+    stability_run(Float64, water)
+    stability_run(Float32, water)
     # The input conversion of `SCF`, one call per element type.
     input_run(Float64, water)
     input_run(Float32, Molecule([Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]))

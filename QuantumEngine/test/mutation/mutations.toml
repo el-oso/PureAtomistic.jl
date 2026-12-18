@@ -611,6 +611,50 @@ find = 'const STAB_DAMPING_MAX = 0.9'
 replace = 'const STAB_DAMPING_MAX = 0.95'
 expect = "stabilizer: triggers"
 
+# The stability analysis.
+
+[[mutation]]
+name = "stability-singlet-coulomb-factor"
+file = "src/scf/stability.jl"
+find = '(triplet ? zero(T) : 2 * ws.J[1][i, j])'
+replace = '(triplet ? zero(T) : ws.J[1][i, j])'
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "stability-triplet-keeps-coulomb"
+file = "src/scf/stability.jl"
+find = '(triplet ? zero(T) :'
+replace = '(triplet ? 2 * ws.J[1][i, j] :'
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "stability-uhf-drops-beta-coulomb"
+file = "src/scf/stability.jl"
+find = 'ws.J[1][i, j] + ws.J[N][i, j]'
+replace = 'ws.J[1][i, j]'
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "stability-occupied-fock-sign"
+file = "src/scf/stability.jl"
+find = 'mul!(H, ws.Foo[σ], K, -s, one(T))'
+replace = 'mul!(H, ws.Foo[σ], K, s, one(T))'
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "stability-scale"
+file = "src/scf/stability.jl"
+find = 'scale = T(2g)'
+replace = 'scale = T(g)'
+expect = "stability: product is the second derivative"
+
+[[mutation]]
+name = "stability-ri-exchange-half"
+file = "src/scf/stability.jl"
+find = 'K[k] = half * (K[k] - K2[k])'
+replace = 'K[k] = K[k] - K2[k]'
+expect = "stability: product is the second derivative"
+
 # Unrestricted Hartree–Fock.
 
 [[mutation]]
