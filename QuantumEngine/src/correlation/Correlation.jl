@@ -4,7 +4,8 @@
 Correlation energies on a self-consistent field result. It holds the frozen-core count
 `FrozenCore` with its default `frozen_core`, the density-fitted molecular-orbital integrals
 `MOIntegrals` built by `ri_mo_integrals`, and the second-order Møller–Plesset energy `mp2`, restricted
-and unrestricted, with its allocation-free contraction `mp2_energy!` on an `MP2Workspace`.
+and unrestricted, with its allocation-free contraction `mp2_energy!` on an `MP2Workspace`, and the
+double-hybrid energy `double_hybrid_energy` on a Kohn–Sham result.
 """
 module Correlation
 
@@ -13,12 +14,14 @@ using LinearAlgebra: mul!
 using ..Errors: @msg
 using ..System: Molecule
 using ..SCF: SCFResult, RestrictedReference, UnrestrictedReference
+using ..DFT: XCSpec, pt2
 using ..Integrals: RIContext, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
 import ..Integrals: chunk!
 
 include("mp2.jl")
+include("double_hybrid.jl")
 
-export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2
+export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2, double_hybrid_energy
 
 @strict_function signatures = [
     (MP2Workspace{Float64, _MP2Job{Float64, Array{Float64, 3}}}, MOIntegrals{Float64, Array{Float64, 3}}, Vector{Float64}, FrozenCore),

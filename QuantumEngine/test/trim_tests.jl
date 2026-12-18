@@ -176,6 +176,7 @@
             const XGW_PBE = XCGradientWorkspace{Float64, XGJOB_PBE, Nothing}
             const XGW_PBE_POOL = XCGradientWorkspace{Float64, XGJOB_PBE, QuantumEngine.Integrals.ChunkWorkers{XGJOB_PBE}}
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
+            const B2PLYP_64 = typeof(resolve_functional(Val(:b2plyp), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
             const RHF_64 = typeof(resolve_functional(Val(:rhf), Float64))
             using QuantumEngine.Correlation: FrozenCore, MOIntegrals, MP2Workspace, frozen_core, ri_mo_integrals, mp2
@@ -199,6 +200,7 @@
             const TEW_RIJ64 = TwoElectronGradientWorkspace{Float64, RIJ{BasisSet{Float64}}, GWS64, RIGW64}
             const TEW_RIJK64 = TwoElectronGradientWorkspace{Float64, RIJK{BasisSet{Float64}}, Nothing, RIGW64}
             const TEW_RIK64 = TwoElectronGradientWorkspace{Float64, RIK{BasisSet{Float64}}, GWS64, RIGW64}
+            dh_kw(r, spec, mo, f, w) = QuantumEngine.Correlation.double_hybrid_energy(r, spec, mo; frozen = f, nworkers = w)
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
             using QuantumEngine.Gradients: GradientWorkspace, gradient!
@@ -866,6 +868,9 @@
         mp2_kw(R64, MOI64, FrozenCore, Int),
         mp2_kw(U64, NTuple{2, MOI64}, FrozenCore, Int),
         mp2_kw(R32, MOI32, FrozenCore, Int),
+        dh_kw(R64, B2PLYP_64, MOI64, FrozenCore, Int),
+        dh_kw(U64, B2PLYP_64, NTuple{2, MOI64}, FrozenCore, Int),
+        dh_kw(R32, B2PLYP_32, MOI32, FrozenCore, Int),
         # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
         new_gresult(Type{Float64}, Int),
         new_gresult(Type{Float32}, Int),

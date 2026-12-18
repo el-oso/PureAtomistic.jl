@@ -493,6 +493,7 @@ QuantumEngine.Correlation.ri_mo_integrals
 QuantumEngine.Correlation.MP2Workspace
 QuantumEngine.Correlation.mp2_energy!
 QuantumEngine.Correlation.mp2
+QuantumEngine.Correlation.double_hybrid_energy
 Base.close(::QuantumEngine.Correlation.MP2Workspace)
 ```
 

@@ -75,6 +75,9 @@ grid error, which for `pbe` is 3.7e-9 Ha (level 1 against level 4).
 - B2PLYP's MP2: NWChem's is conventional MP2 with one frozen orbital; the oracle's is RI-MP2 with
   its def2-SVP-JKFIT placeholder on its own Kohn–Sham orbitals, so the MP2 and total rows hold the
   fitting error of that set as well as the Kohn–Sham difference.
+- With the same fitting set on QuantumEngine's own orbitals, the oracle's full RI-MP2 lies 6.5e-7 Ha
+  (B2PLYP), 9.5e-5 Ha (mPW2PLYP) and 1.1e-3 Ha (DSD-PBEP86) from QuantumEngine's; only B2PLYP is
+  compared with the oracle (`test/correlation_double_hybrid_tests.jl`).
 - `dsd-pbep86`: NWChem's limit is −76.134188001779 (Kohn–Sham part) and −76.201156394095 (total,
   SCS-MP2 −0.066968392317), for PureXC's set B; the oracle runs other parameters (the
   `dsd-pbep86` row of the Methods table above), so there is no oracle comparison.

@@ -434,6 +434,9 @@ function correlation_run(::Type{T}, mol) where {T}
         close(ws)
     end
     Co.mp2(r, mo; frozen = fc)
+    spec = QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T)
+    Co.double_hybrid_energy(r, spec, mo; frozen = fc)
+    Co.double_hybrid_energy(r, spec, mo; frozen = fc, nworkers = 1)
     cation = Molecule(mol.atoms; charge = 1, multiplicity = 2)
     ru = SCFm.run_scf(SCFm.UnrestrictedReference(), cation, bs, SCFm.HartreeFock(SCFm.PackedJK()); options = o)
     mos = (
@@ -446,6 +449,7 @@ function correlation_run(::Type{T}, mol) where {T}
         close(ws)
     end
     Co.mp2(ru, mos; frozen = fc)
+    Co.double_hybrid_energy(ru, spec, mos; frozen = fc)
     for f in (
             () -> Co.FrozenCore(-1),
             () -> Co.frozen_core(Molecule([Atom("Cs", [0.0, 0.0, 0.0])]; multiplicity = 2)),
