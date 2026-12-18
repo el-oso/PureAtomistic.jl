@@ -1,0 +1,90 @@
+# Density functional theory
+
+## The oracle's DFT
+
+This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with
+what QuantumEngine does for each item: it ports it, deviates from it, or does not need it. A deviation is listed in [Parity with the oracle](parity.md) from the commit that
+builds it. All paths are relative to `src/`, and all coordinates and radii are in bohr (`runners/mod.rs:363`).
+
+### 1. Grid levels
+
+- `dft/grid.rs:45-54` `get_grid_params`: 0 → (50 radial, L110); 1 → (75, L302); 2 → (99, L302); 3 → (150, L302); 4 → (250, L302); any other value → (75, L302) with no message (`:52`).
+- The input default is level 1 (`input/types.rs:271`). The parser maps coarse/standard (also medium)/fine/ultrafine/superfine to 0/1/2/3/4 and a number that fails to parse to 1 (`input/parser.rs:168-177`).
+- `build_vxc` called without a grid builds 150 radial points with L302 (`dft/vxc.rs:98-99`). The SCF builds its grid from `get_grid_params` (`scf/scf_cycle.rs:361-363`, `scf/uhf.rs:68-69`).
+- Verdict: **deviates**. QuantumEngine throws a `dft:` `ArgumentError` for a level outside 0-4.
+
+### 2. Mura-Knowles radial grid and Bragg-Slater radii
+
+- Per atom: `r_mk = 5.0 * bragg_slater_radius` (`dft/grid.rs:63`). The factor 5 is confirmed.
+- Nodes are a midpoint rule in x: `x_i = (2i-1)/(2n)`, `dx = 1/n`, i = 1..n (`dft/grid.rs:70-71`).
+- `r = -r_mk ln(1 - x^3)`, `dr/dx = 3 r_mk x^2/(1 - x^3)`, radial weight `r^2 (dr/dx) dx` (`dft/grid.rs:73-80`). A node with `x^3 >= 1 - 1e-14` is skipped (`:74`).
+- Angular weights carry the factor 4π (`dft/lebedev.rs:12,78`), so they sum to 4π and the total weight is `radial * w_ang * w_becke` (`dft/grid.rs:91`).
+- Radii table `dft/becke.rs:17-39`: Z = 1..18 only. H and He 0.661, Li 2.740, Be 2.079, B 1.512, C 1.417, N 1.323, O 1.228, F and Ne 1.134, Na 3.402, Mg 2.740, Al 2.268, Si 2.079, P 1.984, S 1.890, Cl and Ar 1.795. The source has no unit comment; the values are bohr numerically (H 0.661 = 0.35 Å x 1.8897).
+- Beyond Z = 18, `_ => 2.079` (`dft/becke.rs:37`), silently, with no warning. A ghost atom (Z = 0) takes its radius from the symbol after stripping `Bq`/`@`, and an unknown symbol falls back to Z = 6 (`dft/becke.rs:41-55`).
+- Verdict: **ported** for the formula, the factor 5 and the Z <= 18 values. **deviates** beyond Z = 18: QuantumEngine uses Slater 1964 values to Z = 36 and throws an error naming Z beyond that, where the oracle silently uses 2.079 (including the Z = 19-36 range).
+
+### 3. Becke partition
+
+- Cell function: three iterations of `s <- 0.5 s (3 - s^2)` (`dft/becke.rs:8-14`).
+- `mu_AB = (r_A - r_B)/R_AB`; pairs with `R_AB < 1e-10` are skipped, as is the atom itself, identified by equal position (`dft/becke.rs:67-69,95-97,101`).
+- Size adjustment: `chi = R_A/R_B` from the Bragg-Slater radii of the two atoms (`:104-106`); applied only when `|chi - 1| > 1e-5`; `u = (chi - 1)/(chi + 1)`, `a = u/(u^2 - 1)` clamped to [-0.5, 0.5], `nu = mu + a (1 - mu^2)` (`:109-116`).
+- `P_A = prod_B 0.5 (1 - s(nu_AB))` (`:122`); `w_A = P_A / sum_C P_C`, and the weight is 0 when `sum < 1e-14` (`:134-145`).
+- Dropped points in `dft/grid.rs`: Becke weight `< 1e-14` is dropped (kept when `>= 1e-14`, `:90`); `|total weight| <= 1e-20` is dropped (`:93`).
+- Verdict: **ported**.
+
+### 4. AO cutoff and density skip
+
+- AO cutoff: a basis function is active at a point when `|chi_mu(r)| > 1e-15` (`dft/vxc.rs:221` restricted, `:683` unrestricted), tested for every AO at every point. The gradient is computed only for active AOs (`:224`).
+- Density skip: a point is dropped when `rho_total < 1e-12` (`:253`) or, unrestricted, `rho_a + rho_b < 1e-12` (`:726`). The test is one-sided, so a negative density is also dropped.
+- Verdict, cutoff: **deviates** in form. QuantumEngine screens shells per batch: a shell enters a batch when its extent (the radius where its most diffuse primitive times its contraction falls below 1e-15 relative to the norm) reaches the batch's bounding sphere.
+- Verdict, skip: **not needed**. PureXC returns exact zeros below its own density threshold.
+
+### 5. clip_rho, sigma, tau
+
+- `clip_rho(r)`: returns `r` if finite and `> 1e-14`, otherwise `1e-14` (`dft/libxc.rs:75-81`). It is applied only in the unrestricted path, to rho_a and rho_b (`dft/vxc.rs:781-782`). The restricted path passes `rho_total` unclipped (`:303`) and relies on the `1e-12` skip. Negative densities are therefore replaced by 1e-14, not set to zero.
+- `max(0)`: applied to sigma_aa and sigma_bb (`:783,785`) and to tau_a and tau_b (`:787-788`). It is not applied to sigma_ab (`:784`, pushed unchanged), which may legitimately be negative. The restricted path applies no clamp: sigma is a squared norm (`:262,304`) and tau is passed as computed (`:306`).
+- Tau convention: the raw tau is `sum_mu,nu P_mu,nu grad(phi_mu).grad(phi_nu)` (`dft/tau.rs:68`), that is `sum_i n_i |grad psi_i|^2` with no factor 1/2 (the restricted coefficient path gives `2 sum_i |grad psi_i|^2`, `dft/tau.rs:40`). The buffers receive `0.5 * tau` (`dft/vxc.rs:306,787,788`), which gives `tau = 1/2 sum_i n_i |grad psi_i|^2`. The comments in `dft/tau.rs:13,48-50` describe this loosely, but the arithmetic is as stated.
+- Verdict, clip_rho: **deviates**. QuantumEngine does not clip; tiny negative round-off within a rounding bound is set to 0, and a larger negative value throws `NumericalError`.
+- Verdict, sigma: **ported** in effect (QuantumEngine has no clamp on sigma_ab; sigma_aa and sigma_bb are squared norms).
+- Verdict, tau: **deviates** in convention only. QuantumEngine passes tau in PureXC's convention, `tau = 1/2 sum |grad psi|^2`, with no extra halving step.
+
+### 6. Potential assembly
+
+- Restricted (`dft/vxc.rs:403-422,437-478`): `Z_mu = w (1/2 v_rho phi_mu + 2 v_sigma grad(rho).grad(phi_mu))` with `grad(rho) = 2 sum_mu,nu P phi_nu grad(phi_mu)` (`:248-250`); `A = Phi^T Z`; `V += A + A^T`. Meta-GGA adds `K = G^T W` with `W = (1/2) w v_tau grad(phi)` (`:405,430-432,471`), that is `(1/2) w v_tau grad(phi_mu).grad(phi_nu)`.
+- Unrestricted (`:897-943,996-1000`): `Z_a = (1/2) w v_rho_a phi + w (2 v_sigma_aa grad(rho_a) + v_sigma_ab grad(rho_b)).grad(phi)` and `Z_b` by the exchange a <→ b; `V^s += A^s + (A^s)^T`; meta-GGA adds `(1/2) w v_tau_s grad(phi_mu).grad(phi_nu)` per spin.
+- Energy accumulators: `E_xc += w rho eps` (`:400,894`); `int rho v_rho += w rho v_rho` (`:401`) and `w (rho_a v_rho_a + rho_b v_rho_b)` (`:895`).
+- Verdict: **ported**. The oracle's form is the same as QuantumEngine's: restricted `B = w (1/2 v_rho phi + 2 v_sigma grad(rho).grad(phi))`, `V += phi B^T + B phi^T`; unrestricted from `v_rho_alpha`, `2 v_sigma_aa grad(rho_a) + v_sigma_ab grad(rho_b)`.
+
+### 7. exchange_scale and correlation scale
+
+- `exchange_scale` (`dft/vxc.rs:54-64`): split hybrids (`HybridGGASplit`, `HybridMetaGGASplit`) return `1 - exx` when `id_x < 400` and 1.0 when `id_x >= 400` (the comment at `:52-53` says ids from 400 already contain the factor, so M06-2X, id 450, is not scaled); double hybrids return `1 - exx` unconditionally; every other method returns 1.0 (full-XC hybrid ids such as B3LYP 402 and PBE0 406 are not scaled).
+- Correlation scale: `1 - c_mp2` for `DoubleHybridGGA` and `DoubleHybridMetaGGA`, else 1.0 (`:353-357` restricted, `:835-839` unrestricted). Both scales multiply eps, v_rho, v_sigma and v_tau (`:391-394`, `:879-886`).
+- Verdict: **not needed** in the assembly. QuantumEngine's functional objects carry their weights, and PureXC `b2plyp` has correlation weight 1 - c.
+
+### 8. Method tables
+
+- Table A, `runners/mod.rs:250-280`: lda (1, 7) (ids set at `dft/vxc.rs:1078`); pbe (101, 130); blyp (106, 131); scan (263, 267); tpss (202, 231); m06l (203, 233); m062x split (450, 236) exx 0.54; b3lyp 402 exx 0.20; pbe0 406 exx 0.25; rpa 406 exx 0.25; b88-vdw (106, 131); pbe-vdw (101, 130); b97x-d 471 exx 0.222036; wb97m-v 531 exx 0.15 (meta); b2plyp (106, 131) exx 0.53 c 0.27; mpw2plyp (106, 131) exx 0.55 c 0.25; dsd-pbep86 (101, 132) exx 0.68 c 0.46. User-supplied Libxc ids and hybrid ids pass through (`:259-264`). The wiring for MP2, CCSD, PWDFT, CASSCF, BWs2, DLPNO and EOM-CCSD is `None`.
+- Table B, `scf/scf_cycle.rs:213-235` in `ScfOptions::from_input`: the same ids and fractions for every entry. It differs in two entries: `Rpa` is absent, so it falls to `_ => None` (Table A gives 406/0.25); `Pwdft` maps to `LDA` (Table A gives `None`). It also folds `PBE_VDW` and `B88_VDW` into the pbe and blyp arms.
+- Which one a command-line run uses: `main.rs` → `run_calculation` (`runners/mod.rs:110`) builds `xc_method` from Table A (`:250-280`) and assigns it with `scf_opts.xc_method = xc_method.clone()` right after calling `ScfOptions::from_input` (`:327-328`). Table A therefore wins for the CLI. Table B's `xc_method` is used only by callers of `from_input` that do not override it: `scf/scf_cycle.rs:758` (`run_scf_standard`, called from `scf/bsse.rs`), `oniom/mod.rs:29,47,65` and `analysis/aim.rs:796`.
+- Verdicts: QuantumEngine's registry follows published definitions. b3lyp is PureXC `b3lyp()` (VWN-RPA); the oracle names Libxc 402 and the source read here does not state the VWN variant, so equivalence is not verified from this source: **ported** by id. mpw2plyp uses mPW91 exchange where the oracle uses B88 (106): **deviates**, parity row. dsd-pbep86 uses parameter set B (exx 0.70, correlation weight 0.43, c_os 0.53, c_ss 0.25); the oracle uses exx 0.68, correlation weight 1 - 0.46 = 0.54 and a single PT2 coefficient 0.46 for both spin components (`runners/mod.rs:275`, `runners/single_point.rs:237`): **deviates**, parity row. b97x-d, wb97m-v, scan, m06l, m062x, tpss: **not available**: PureXC does not have their functionals, and `resolve_functional` throws `FunctionalUnavailable` naming them and the Track B steps that add them. pbe-vdw and b88-vdw are plain PBE and BLYP in the oracle (`runners/mod.rs:269-270`; no vdW kernel is applied): **deviates**: QuantumEngine builds them as vdW-DF (PBE or B88 exchange, PW92 correlation and the nonlocal correlation of Dion et al.), and until PureXC has the nonlocal correlation `resolve_functional` throws `FunctionalUnavailable`; parity row. lda, pbe, blyp, pbe0, b2plyp: **ported**.
+
+### 9. Double hybrids
+
+- Lines printed by the CLI path (`runners/single_point.rs:232-255`): `Starting Double-Hybrid PT2 Correlation...` (`:233`), then `Full MP2 Correlation`, `Scaled PT2 (c=..)`, `Total Double-Hybrid E` (`:248-250`). The MP2 routine also prints its own mode, frozen-core count and `Total MP2 Correlation` (`correlation/mp2.rs:49-55,69`).
+- The SCF energy is printed separately: `SCF converged in N iterations  E = ...` (`scf/scf_cycle.rs:601`), and `Total Energy` in the final results block (`runners/context.rs:29`). That value is the SCF energy alone, without the PT2 term, because `result.energy` is not modified in the single-point path. The PT2 term appears only in the `Total Double-Hybrid E` line (`:250`).
+- PT2: `c_mp2 * calculate_mp2_ri(...)` on the KS result (`:245-247`), with `c_mp2` hard-coded as 0.27 / 0.25 / 0.46 (`:234-239`, duplicating `XcMethod::c_mp2`). The auxiliary basis defaults to `def2-SVP-JKFIT` (`:240`). The scaling is one coefficient on the whole E_MP2.
+- A second PT2 path exists only for `run_scf_standard` (BSSE): it uses `crate::scf::mp2` and adds the term to `scf_res.energy` (`scf/scf_cycle.rs:790-803`). The CLI single point does not use it.
+- Frozen core (`correlation/mp2.rs:24-43,199-207`): Z <= 2 gives 0, Z <= 10 gives 1, Z <= 18 gives 5, Z <= 36 gives 9; the table has two more rows, Z <= 54 gives 18 and Z > 54 gives 0. When `n_frozen >= min(occupied)` (alpha and beta for UHF) a warning is printed and frozen core is disabled (`:37-40`).
+- Verdict: **ported**, except: frozen >= occupied **deviates** (QuantumEngine throws); the oracle also freezes 18 orbitals for 36 < Z <= 54 and none above (`correlation/mp2.rs:204-206`). PT2 in QuantumEngine is spin-component scaled (c_os E_os + c_ss E_ss), which equals `c_MP2 E_MP2` when c_os = c_ss.
+
+### 10. Grid AO values
+
+- `basis/shell.rs` changed between 4a78a1d and 8871d5f1 (107 lines; plus `basis/primitive.rs`, 16 lines). `Shell::value`, `gradient`, `evaluate` and `value_second_derivative` now normalize each Cartesian component `[lx, ly, lz]` by its own `norm_for_ang`, via the new `Primitive::radial_for_ang` and `coef_phys_for_ang` (`basis/primitive.rs`). `evaluate` computes the exponent-dependent radial sum and multiplies by `1/sqrt((2lx-1)!!(2ly-1)!!(2lz-1)!!)`. Before, every component of a shell used the normalization of the shell's `[L,0,0]` primitive (for example d_xy was normalized like d_xx), so off-diagonal Cartesians were not normalized to match the analytic integrals. A new test checks that `value`, `evaluate` and the contracted AOs agree to 1e-14 and that the gradient matches finite differences.
+- `dft/density_eval.rs` changed only in how the GPU path is gated (the `gpu` feature cfg was removed); it does not change AO values.
+- Verdict: **not needed**. QuantumEngine evaluates AOs in its own Cartesian order and normalization, those of its integrals.
+
+### 11. Unchanged files and the Lebedev tables
+
+- `dft/grid.rs` and `dft/becke.rs`: `git diff 4a78a1d 8871d5f1 --stat` reports no change for either.
+- `dft/lebedev.rs` (74 lines changed): the L110 and L302 tables are rewritten. In L302 the six orbits listed as `gen_b` `(a, sqrt(1-a^2), 0)` are now `gen_d` `(a, a, sqrt(1-2a^2))`, and the two orbits listed as `gen_d` are now `gen_b`; the `a` value `0.9618308522614784` is now `0.9618308522614784e-1`, and the other `a` values and the weights are unchanged. In L110, the 24-point orbits are split as three `gen_d` and one `gen_b`: `0.4950341775791724` is replaced by `0.3956894730559419`, and `0.4783690288121502` moves to the `gen_b` orbit. The L50 constants are now `FRAC_1_SQRT_2`, and a polynomial-exactness test (degrees 6, 8, 12, tolerance 1e-12) is added.
+- Verdict: **not needed**. QuantumEngine takes its Lebedev rules from a source of its own and checks them against exact sphere integrals; whether the oracle's 8871d5f1 tables are exact is measured against the same integrals.
