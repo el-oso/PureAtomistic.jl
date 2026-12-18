@@ -49,7 +49,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
-    HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
+    HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!, core_hamiltonian
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
@@ -103,7 +103,11 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 
 # The DFT kernels of the harness: `grid` builds the molecular grid of `--level` (default 1) from the
 # case geometry with the 6-31G basis; `check` is Σ w exp(-r²) over its points and `count` its size.
-const QE_DFT_KERNELS = ("grid",)
+# `vxc_rks` times the restricted exchange-correlation energy and potential (`--functional`, default
+# `pbe`) on that grid for the density of the generalized Wolfsberg–Helmholz guess; `check` is the
+# energy. `vxc_uks` does the same for separate spin densities of the same guess orbitals, filled
+# `nocc + (m - 1) / 2` and `nocc - (m - 1) / 2` deep (`--multiplicity m`).
+const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
 const JK_CHOICE_SAMPLES = 3
@@ -566,9 +570,45 @@ function _arm(args)
         elseif kernel in QE_DFT_KERNELS
             spec = DFT.grid_level_spec(parse(Int, getopt(args, "level", "1")))
             local grid
-            mn, md = time_calls(() -> (grid = DFT.build_grid(mol, bs, spec; nworkers = threads)), reps)
-            count = size(grid.points, 2)
-            checks = (; check = sum(grid.weights[i] * exp(-sum(abs2, view(grid.points, :, i))) for i in axes(grid.points, 2)))
+            if kernel == "grid"
+                mn, md = time_calls(() -> (grid = DFT.build_grid(mol, bs, spec; nworkers = threads)), reps)
+                count = size(grid.points, 2)
+                checks = (; check = sum(grid.weights[i] * exp(-sum(abs2, view(grid.points, :, i))) for i in axes(grid.points, 2)))
+            else
+                grid = DFT.build_grid(mol, bs, spec; nworkers = threads)
+                count = size(grid.points, 2)
+                ows = EigenWorkspace{Float64}(n)
+                Xo, Sh = zeros(n, n), zeros(n, n)
+                Co, εo, occ, Pd = zeros(n, n), zeros(n), zeros(n), zeros(n, n)
+                lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
+                gwh_guess!(Co, εo, core_hamiltonian(bs, mol), g.S, Xo, ows)
+                mult = parse(Int, getopt(args, "multiplicity", "1"))
+                nα = nocc + (mult - 1) ÷ 2
+                nβ = nocc - (mult - 1) ÷ 2
+                Pβd = zeros(n, n)
+                if kernel == "vxc_uks"
+                    occ .= ifelse.(axes(occ, 1) .<= nα, 1.0, 0.0)
+                    density!(Pd, Co, occ, ows)
+                    occ .= ifelse.(axes(occ, 1) .<= nβ, 1.0, 0.0)
+                    density!(Pβd, Co, occ, ows)
+                else
+                    occupations!(occ, collect(1.0:n), 2nocc, 2, SCFOptions(), ows)
+                    density!(Pd, Co, occ, ows)
+                end
+                xws = DFT.XCWorkspace{Float64}(
+                    DFT.resolve_functional(Val(Symbol(getopt(args, "functional", "pbe"))), Float64), grid, bs; nworkers = threads
+                )
+                V = zeros(n, n)
+                Vβ = zeros(n, n)
+                local E
+                try
+                    run_xc = kernel == "vxc_uks" ? () -> (E = DFT.xc_energy_potential!(V, Vβ, xws, Pd, Pβd)) : () -> (E = DFT.xc_energy_potential!(V, xws, Pd))
+                    mn, md = time_calls(run_xc, reps)
+                finally
+                    close(xws)
+                end
+                checks = (; check = E)
+            end
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context

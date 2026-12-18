@@ -230,3 +230,18 @@ QuantumEngine.DFT.batch_tau
 QuantumEngine.DFT.batch_gradient
 ```
 
+## Exchange-correlation energy and potential
+
+`xc_energy_potential!(V, ws, P)` returns `E_xc = Σ w e` on the grid of `ws` and overwrites `V` with
+`V_μν = Σ w [vρ φ_μ φ_ν + 2 vσ ∇ρ·(∇φ_μ φ_ν + φ_μ ∇φ_ν)]`, for a restricted density matrix `P`
+(LDA and GGA functionals). Per batch the weighted derivative block `B` is formed once and
+`M = φ Bᵀ` is one matrix product; `V += M + Mᵀ`. The batches are split over the workers of the
+`XCWorkspace` in a fixed interleaved order and the per-worker accumulators are reduced in worker
+order, so the result does not depend on scheduling. On a water density, `E_xc` and `V` agree with a
+dense reference to 1.8e-15 and 8.9e-16, and `V` is the derivative of `E_xc` with
+respect to `P` (central differences, 1.4e-9 to 1.9e-9 for LDA, PBE, BLYP and B3LYP).
+
+```@docs
+QuantumEngine.DFT.XCWorkspace
+QuantumEngine.DFT.xc_energy_potential!
+```

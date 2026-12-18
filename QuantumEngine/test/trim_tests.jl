@@ -162,8 +162,13 @@
             const UtRIK64 = SCFState{Float64, UnrestrictedReference, 2, RIK64}
             using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2, mura_knowles_radial!, mura_knowles_radial,
                 grid_level_spec, lebedev_rule, lebedev_orders, orbit_points!, orbit_points, BeckeWorkspace, becke_weights!,
-                becke_weight_gradient!, shell_extents, build_grid, AtomicGridSpec, AOBatch, evaluate_aos!
+                becke_weight_gradient!, shell_extents, build_grid, AtomicGridSpec, AOBatch, evaluate_aos!, density!, kinetic_energy_density!, XCWorkspace, xc_energy_potential!
             spec_name(spec) = spec.name
+            const XCJOB_PBE = QuantumEngine.DFT._XCJob{Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64},
+                QuantumEngine.DFT._XCWorker{Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}},
+                @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}}}
+            const XCWS_PBE = XCWorkspace{Float64, XCJOB_PBE, Nothing}
+            const XCWS_PBE_POOL = XCWorkspace{Float64, XCJOB_PBE, QuantumEngine.Integrals.ChunkWorkers{XCJOB_PBE}}
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
             const RHF_64 = typeof(resolve_functional(Val(:rhf), Float64))
@@ -778,5 +783,13 @@
         # The AO values and gradients on a batch.
         evaluate_aos!(AOBatch{Float64}, BasisSet{Float64}, Matrix{Float64}, UnitRange{Int}, Vector{Int}),
         evaluate_aos!(AOBatch{Float32}, BasisSet{Float32}, Matrix{Float32}, UnitRange{Int}, Vector{Int}),
+        # The densities and the XC energy and potential.
+        density!(AOBatch{Float64}, Matrix{Float64}),
+        density!(AOBatch{Float32}, Matrix{Float32}),
+        density!(AOBatch{Float64}, Matrix{Float64}, Matrix{Float64}),
+        kinetic_energy_density!(AOBatch{Float64}, Matrix{Float64}),
+        kinetic_energy_density!(AOBatch{Float64}, Matrix{Float64}, Matrix{Float64}),
+        xc_energy_potential!(Matrix{Float64}, XCWS_PBE, Matrix{Float64}),
+        xc_energy_potential!(Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}),
     )
 end

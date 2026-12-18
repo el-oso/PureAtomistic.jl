@@ -13,8 +13,11 @@ their shell lists.
 module DFT
 
 using StrictMode: @strict_policy
-using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions,
+using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_evaluate!, xc_outputs,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
+using LinearAlgebra: mul!
+import ..Integrals: _chunk!
+using ..Integrals: ChunkWorkers, _run_chunks!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
 using ..System: Molecule, basis_element
 using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
@@ -27,6 +30,7 @@ include("becke.jl")
 include("grid.jl")
 include("aos.jl")
 include("density.jl")
+include("xc.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -34,6 +38,7 @@ export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, 
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, MolecularGrid, shell_extents, build_grid
 export AOBatch, evaluate_aos!, ao_values, ao_gradient
 export density!, kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
+export XCWorkspace, xc_energy_potential!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

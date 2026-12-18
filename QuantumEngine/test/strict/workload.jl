@@ -1348,6 +1348,24 @@ function run_workload()
         DFTm.ao_values(ab)
         DFTm.ao_gradient(ab, 2)
         DFTm.AOBatch{T}(bsd.nao, 4; derivatives = 0)
+        # Densities on the batch, restricted and polarized, and the XC energy and potential on a grid.
+        let Pd = T[i == j ? 0.5 : 0.0 for i in Base.OneTo(bsd.nao), j in Base.OneTo(bsd.nao)], abd = DFTm.AOBatch{T}(bsd.nao, 4)
+            DFTm.evaluate_aos!(abd, bsd, pa, 1:4, collect(1:length(bsd.shells)))
+            DFTm.density!(abd, Pd); DFTm.density!(abd, Pd, Pd)
+            DFTm.kinetic_energy_density!(abd, Pd); DFTm.kinetic_energy_density!(abd, Pd, Pd)
+            for v in (Val(1), Val(2))
+                DFTm.batch_rho(abd, v); DFTm.batch_sigma(abd, v); DFTm.batch_tau(abd, v); DFTm.batch_gradient(abd, v)
+            end
+            gx = DFTm.build_grid(water, bsd, spec0, T)
+            for name in (:lda, :pbe)
+                wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd)
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+                close(wx)
+            end
+            wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd; nworkers = 2)
+            DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+            close(wx)
+        end
         for f in (
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),
                 () -> DFTm.becke_weights!(zeros(T, 3, 2), water, pb, wsb), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = -1),
