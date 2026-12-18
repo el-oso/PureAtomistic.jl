@@ -336,7 +336,7 @@ function correlation_run(::Type{T}, mol) where {T}
     C, n = r.mo_coefficients[1], r.n_alpha
     mo = Co.ri_mo_integrals(ctx, C, n, bs.nao - n; frozen = fc)
     Co.ri_mo_integrals(ctx, view(C, :, :), n, bs.nao - n; blocks = (:ov, :oo, :vv), frozen = fc)
-    for w in (1, 2)
+    for w in 1:min(2, Threads.nthreads(:default))
         ws = Co.MP2Workspace{T}(mo; nworkers = w)
         Co.mp2_energy!(ws, mo, r.mo_energies[1], fc)
         Co.mp2_energy!(ws, mo, view(r.mo_energies[1], :), fc)
@@ -349,7 +349,7 @@ function correlation_run(::Type{T}, mol) where {T}
         Co.ri_mo_integrals(ctx, ru.mo_coefficients[1], ru.n_alpha, bs.nao - ru.n_alpha; frozen = fc),
         Co.ri_mo_integrals(ctx, ru.mo_coefficients[2], ru.n_beta, bs.nao - ru.n_beta; frozen = fc),
     )
-    for w in (1, 2)
+    for w in 1:min(2, Threads.nthreads(:default))
         ws = Co.MP2Workspace{T}(mos; nworkers = w)
         Co.mp2_energy!(ws, mos, ru.mo_energies, fc)
         close(ws)
@@ -1482,7 +1482,7 @@ function workload_part_6(data, io, m, water)
         DFTm.BeckeWorkspace(water)
         DFTm.shell_extents(bsd)
         DFTm.build_grid(water, bsd, spec0, T)
-        DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
+        Threads.nthreads(:default) >= 2 && DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
         DFTm.build_grid(water, bsd, spec0; T)
         # AO values and gradients on a batch, with and without gradients, and the batch errors.
         pa = T[0.1 0.5 -1.0 0.3; 0.2 0.0 0.3 0.1; 0.3 -0.4 1.5 -0.2]
@@ -1512,10 +1512,12 @@ function workload_part_6(data, io, m, water)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
                 close(wx)
             end
-            wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd; nworkers = 2)
-            DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
-            DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
-            close(wx)
+            if Threads.nthreads(:default) >= 2
+                wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd; nworkers = 2)
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
+                close(wx)
+            end
         end
         for f in (
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),
