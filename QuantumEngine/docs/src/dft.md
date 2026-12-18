@@ -71,6 +71,17 @@ and points whose weight has a magnitude of at most 1e-20, are dropped. The cost 
 program's. The result does not depend on the number of workers: each atom is built by one task and
 the atoms are joined in order.
 
+The nuclear derivative of the weights has two forms. `becke_weight_gradient!` fills the whole array
+`∂w_A(r_p)/∂X_D`, `3 × natoms × natoms × npoints` numbers. `becke_weight_gradient_contract!` forms
+only what the Becke weight term of a nuclear gradient needs. Each point moves with its host atom
+(the atom whose grid made it), and the call adds `c_p ∂w_host(r_p)/∂X_D / w_host(r_p)` to
+`G[D, :]` for every other nucleus `D` and the negative of their sum to the host. With
+`c_p = w_p e_p`, the grid weight times the energy density, the result is the weight term of the
+derivative of `Σ_p w_p e_p`. The columns of `G` sum to zero up to rounding. The cost per point is
+one weight evaluation plus the derivatives of every cell product, O(natoms²). The scratch is
+O(natoms²): an inverse-distance table and per-atom vectors, 87 KB at 100 atoms and 8 MB at 1000. A point with `c_p = 0` is skipped. A point with nonzero `c_p` whose host weight is 0
+throws, since `c_p / w_host` is undefined there; `build_grid` never keeps such a point.
+
 Each atom's points are split by octree (cells cut at the center of their bounding box, octants in
 the order x, y, z) until a cell holds at most `max_batch` = 256 points, and consecutive cells are then
 joined while their union still fits, so a batch averages about 220 points on water at level 1 (the
@@ -86,6 +97,7 @@ levels 1 and 3, the error of the L302 rule on the neighbouring atoms' grids.
 ```@docs
 QuantumEngine.DFT.becke_weights!
 QuantumEngine.DFT.becke_weight_gradient!
+QuantumEngine.DFT.becke_weight_gradient_contract!
 QuantumEngine.DFT.BeckeWorkspace
 QuantumEngine.DFT.build_grid
 QuantumEngine.DFT.MolecularGrid

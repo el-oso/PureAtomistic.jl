@@ -1477,6 +1477,8 @@ function workload_part_6(data, io, m, water)
         DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = 2, size_adjust = false)
         DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 3), water, pb, wsb)
         DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 3), water, pb, wsb; smoothing = 2, size_adjust = false)
+        DFTm.becke_weight_gradient_contract!(zeros(T, 3, 3), water, pb, [1, 2, 3], T[0.5, 0.0, 0.0], wsb)
+        DFTm.becke_weight_gradient_contract!(zeros(T, 3, 3), water, pb, [1, 2, 3], T[0.5, 0.0, 0.0], wsb; smoothing = 2, size_adjust = false)
         DFTm.BeckeWorkspace(water)
         DFTm.shell_extents(bsd)
         DFTm.build_grid(water, bsd, spec0, T)
@@ -1514,6 +1516,9 @@ function workload_part_6(data, io, m, water)
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),
                 () -> DFTm.becke_weights!(zeros(T, 3, 2), water, pb, wsb), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = -1),
                 () -> DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 2), water, pb, wsb),
+                () -> DFTm.becke_weight_gradient_contract!(zeros(T, 2, 3), water, pb, [1, 2, 3], T[1, 1, 1], wsb),
+                () -> DFTm.becke_weight_gradient_contract!(zeros(T, 3, 3), water, pb, [1, 2], T[1, 1, 1], wsb),
+                () -> DFTm.becke_weight_gradient_contract!(zeros(T, 3, 3), water, pb, [1, 2, 4], T[1, 1, 1], wsb),
                 () -> DFTm.becke_weights!(zeros(T, 3, 3), Molecule([Atom("H", [0.0, 0.0, 0.0])]), pb, wsb),
                 () -> DFTm.becke_weights!(zeros(T, 2, 3), Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("Xe", [0.0, 0.0, 3.0])]), pb, DFTm.BeckeWorkspace{T}(2)),
                 () -> DFTm.build_grid(water, bsd, spec0, T; nworkers = 0), () -> DFTm.build_grid(water, bsd, spec0, T; max_batch = 0),
