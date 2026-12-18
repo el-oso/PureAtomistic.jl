@@ -781,7 +781,7 @@ No literature test case exists for a molecular Gaussian code. The printed charge
 plane-wave PAW/LDA calculation in a periodic cell, at geometries the paper does not state, and the
 paper defines the fit only as a sum over the reciprocal lattice of that cell. The charges are
 therefore computed for a molecule in a periodic orthorhombic box, the paper's own setting, and
-tested against CP2K as an independent reference (below); the printed digits of Tables II and III are
+tested against CP2K as an independent reference ("Test against CP2K"); the printed digits of Tables II and III are
 not reproduced.
 
 #### The box form (`Bloechl`, `DDAPC`)
@@ -811,6 +811,38 @@ total charge density (the nuclei as point charges, minus the electrons) as the p
 
 Water/6-31G RHF in a 20 bohr cube gives O −0.90126, H +0.45063 (the 30 bohr cube: −0.90184,
 +0.45092; the box matters at the 6e-4 level).
+
+#### Test against CP2K
+
+CP2K 2025.1 (git:9635df4) implements the fit as `FORCE_EVAL/PROPERTIES/FIT_CHARGE` with the
+`DENSITY_FITTING` section above, and prints "DDAP FULL DENSITY charges". The two programs were compared
+on the same density, not on two self-consistent calculations:
+
+- CP2K ran water with GPW (GTH-PADE pseudopotentials, DZVP-MOLOPT-GTH, a 20 bohr cell, no periodic images)
+  and printed its density on its 120³ real-space grid (`TOT_DENSITY_CUBE`, `E_DENSITY_CUBE`,
+  `test/reference/cp2k/gpw_water.inp`).
+- What CP2K fits is the total charge density: the printed charges sum to 0.000000, not to the six valence
+  electrons, and the manual describes `TOT_DENSITY_CUBE` as "the combined density of the valence electrons and
+  charge-balanced core". The cube is positive where the electrons dominate, so the charge density is its negative.
+  The cores are Gaussians of exponent `1/2 r_loc²` (8.154466 for O, 12.5 for H, as CP2K prints); the electron cube
+  minus these cores equals the total cube within the cubes' rounding (1.0e-5 against the bound 3.7e-4).
+- `test/reference/cp2k/reduce_cubes.jl` transforms the cubes on the cell's reciprocal lattice with FFTL (a test-only
+  dependency) and stores the components with `|G| < G_c`, about 970 numbers, in `gpw_water_density_g.toml`; the
+  cube files (23 MB each) are not stored.
+- The fit of that transform with CP2K's `G_c`, radii and cell gives O −0.633463, H +0.316732 against CP2K's
+  −0.633455, +0.316727.
+
+The cube prints 5 significant digits, so each value is off by at most `5e-6 · 10^⌈log10 |f|⌉`. The fitted charge is
+linear in the density, so the rounding moves charge `a` by `Σ_r δf_r φ_a(r)`, with `φ_a` the real-space form of the
+fit operator (`charge_spectra` in `reduce_cubes.jl`). The worst case, `Σ_r e_r |φ_a(r)|`, is 1.9e-4 (O) and 1.2e-4
+(H); the standard deviation of independent roundings is 6.2e-6 and 3.2e-6. The test gates the difference
+on the worst case plus 5e-7 for CP2K's six printed decimals; the measured differences are 8.0e-6 and 4.5e-6.
+
+A self-consistent comparison does not close at this level. CP2K's all-electron GAPW Hartree–Fock for water/6-31G
+(the basis of `data/basis_sets/6-31g.gbs`, a 20 bohr cell) is 4.7e-4 Ha above QuantumEngine's, with O −0.909120
+against −0.901257 and a dipole 1.0 % apart. The grids, the plane-wave cutoff, `LMAXN0`, the cell size and the
+truncation radius of the exchange potential each move CP2K's energy by 1e-7 or less; `EPS_FIT` 1e-8 moves it by 1.7e-5
+Ha. The remaining difference is in GAPW's treatment of the density, which the fit comparison above does not need.
 
 ### Level shift, damping and the stabilizer
 

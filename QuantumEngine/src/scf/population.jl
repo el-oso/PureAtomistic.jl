@@ -543,13 +543,14 @@ function _bloechl_accumulate!(
     return nothing
 end
 
-# The atomic charges (sum of each atom's Gaussians' charges) that minimize Eq. 15 for the density
-# transforms `ntot` at the wave vectors `Gs`, under Σ q = `N`: the KKT system of Eqs. 16–18.
-function _bloechl_fit(
+# The KKT system of Eqs. 16–18, scaled, for the density transforms `ntot` at the wave vectors `Gs`, under
+# Σ q = `N`: the matrix `K` (the weighted normal equations bordered by the constraint), the right-hand side
+# and the scales `s` with x_i = s_i y_i, where `K y = rhs` and `x` holds the Gaussians' charges.
+function _bloechl_system(
         Gs::Vector{SVector{3, T}}, ntot::Vector{Complex{T}}, centers::Vector{SVector{3, T}}, radii::Vector{T},
         N::T, gcut::T
     ) where {T}
-    ng, M = length(radii), length(centers) * length(radii)
+    M = length(centers) * length(radii)
     isempty(Gs) && throw(NumericalError(@msg("the Blöchl fit is singular: 0 wave vectors for $(M) Gaussians")))
     K = zeros(T, M + 1, M + 1)
     rhs = zeros(T, M + 1)
@@ -572,6 +573,17 @@ function _bloechl_fit(
         K[M + 1, i] = s[i]
     end
     rhs[M + 1] = N
+    return K, rhs, s
+end
+
+# The atomic charges (sum of each atom's Gaussians' charges) that minimize Eq. 15 for the density
+# transforms `ntot` at the wave vectors `Gs`, under Σ q = `N`.
+function _bloechl_fit(
+        Gs::Vector{SVector{3, T}}, ntot::Vector{Complex{T}}, centers::Vector{SVector{3, T}}, radii::Vector{T},
+        N::T, gcut::T
+    ) where {T}
+    ng, M = length(radii), length(centers) * length(radii)
+    K, rhs, s = _bloechl_system(Gs, ntot, centers, radii, N, gcut)
     x = try
         (K \ rhs)[1:M] .* s
     catch e
