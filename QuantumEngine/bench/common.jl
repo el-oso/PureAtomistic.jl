@@ -78,20 +78,27 @@ pooled_median(lines) = sorted_median(sort!(reduce(vcat, (Int.(l["samples_ns"]) f
 # The per-call times of the last `time_calls`, in call order.
 const LAST_SAMPLES = Int[]
 
+# A warm-up call longer than this (ns) is followed by one timed call, the kernel's only sample.
+const SLOW_NS = 2_000_000_000
+
 """
     time_calls(f, reps) -> (min_ns, median_ns)
 
-Chairmarks' `@be` with one evaluation per sample: a warm-up call of `f()`, then `reps` calls each
-timed alone. The per-call times, in call order, are left in `LAST_SAMPLES`.
+A warm-up call of `f()`, timed. If it took more than `SLOW_NS`, one more call is timed and is the
+only sample. Otherwise Chairmarks' `@be` with one evaluation per sample: a warm-up call, then
+`reps` calls each timed alone. The per-call times, in call order, are left in `LAST_SAMPLES`.
 """
 function time_calls(f, reps::Int)
     reps >= 1 || throw(ArgumentError("bench: reps must be ≥ 1, got $reps"))
+    t = time_ns()
+    f()
+    if time_ns() - t > SLOW_NS
+        t = time_ns()
+        f()
+        return single_sample(Int(time_ns() - t))
+    end
     b = @be f() evals = 1 samples = reps seconds = Inf
-    length(b.samples) == reps || error("bench: Chairmarks took $(length(b.samples)) samples, not $reps")
-    ns = [round(Int, s.time * 1.0e9) for s in b.samples]
-    copy!(LAST_SAMPLES, ns)
-    sort!(ns)
-    return first(ns), sorted_median(ns)
+    return chairmarks_samples(b, reps)
 end
 
 """
@@ -102,7 +109,25 @@ As `time_calls(f, reps)`, with `setup()` run untimed before each call and its re
 """
 function time_calls(setup, f, reps::Int)
     reps >= 1 || throw(ArgumentError("bench: reps must be ≥ 1, got $reps"))
+    x = setup()
+    t = time_ns()
+    f(x)
+    if time_ns() - t > SLOW_NS
+        x = setup()
+        t = time_ns()
+        f(x)
+        return single_sample(Int(time_ns() - t))
+    end
     b = @be setup() f evals = 1 samples = reps seconds = Inf
+    return chairmarks_samples(b, reps)
+end
+
+function single_sample(ns::Int)
+    push!(empty!(LAST_SAMPLES), ns)
+    return ns, ns
+end
+
+function chairmarks_samples(b, reps::Int)
     length(b.samples) == reps || error("bench: Chairmarks took $(length(b.samples)) samples, not $reps")
     ns = [round(Int, s.time * 1.0e9) for s in b.samples]
     copy!(LAST_SAMPLES, ns)

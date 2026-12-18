@@ -2,9 +2,11 @@
 //!
 //! Each kernel is one call into the `quantum_engine` library crate. Setup (geometry, shell lists,
 //! Schwarz bounds, the core-Hamiltonian guess density and its MO coefficients, the RI context, the
-//! SCF iterates of `ScfSetup`) is built once and not timed. Every kernel is timed by Criterion: one
-//! warm-up call, then `--reps` samples of one call each (flat sampling; Criterion requires at least
-//! 10); results stay live through `black_box`. Criterion's own report goes to stdout and its files
+//! SCF iterates of `ScfSetup`) is built once and not timed. Every kernel's first call is timed with
+//! `Instant`; a first call longer than 2 s is the kernel's only sample. Otherwise the kernel is
+//! timed by Criterion: one warm-up call, then `--reps` samples of one call each (flat sampling;
+//! Criterion requires at least 10). Each kernel's line gives its sample count in `samples`.
+//! Results stay live through `black_box`. Criterion's own report goes to stdout and its files
 //! to a fresh directory per process; the per-call times are read back from its `sample.json`.
 //! Output is one JSON object per line: a header, then one line per kernel, in the format
 //! `oracle_gate.jl` reads.
@@ -12,7 +14,7 @@
 use std::hint::black_box;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, Criterion, SamplingMode};
@@ -358,9 +360,29 @@ static SAMPLES: Mutex<Vec<u128>> = Mutex::new(Vec::new());
 // Criterion's output directory for this process; each `time_calls` uses a new benchmark id in it.
 static CRITERION_DIR: Mutex<Option<(PathBuf, usize)>> = Mutex::new(None);
 
-/// Times `f` with one untimed warm-up call and `reps` timed calls; returns (min, median) in ns and
-/// the last result.
+// A first call longer than this (ns) is the kernel's only sample: Criterion is not started.
+const SLOW_NS: u128 = 2_000_000_000;
+
+/// Records the first call's time `ns` as the only sample when it exceeds `SLOW_NS`.
+fn slow_single(ns: u128) -> bool {
+    if ns <= SLOW_NS {
+        return false;
+    }
+    *SAMPLES.lock().unwrap() = vec![ns];
+    true
+}
+
+/// Times `f`: a first call timed with `Instant`; if it took more than `SLOW_NS` it is the only
+/// sample, else Criterion times one untimed warm-up call and `reps` calls. Returns (min, median)
+/// in ns and the last result.
 fn time_calls<R>(reps: usize, mut f: impl FnMut() -> R) -> (u128, u128, R) {
+    let t = Instant::now();
+    let first = black_box(f());
+    let ns = t.elapsed().as_nanos();
+    if slow_single(ns) {
+        return (ns, ns, first);
+    }
+    drop(first);
     let mut last: Option<R> = None;
     let (min, median) = criterion_times(reps, |g, id| {
         g.bench_function(id, |b| b.iter(|| last = Some(black_box(f()))));
@@ -376,6 +398,15 @@ fn time_calls_batched<S, D, R>(
     mut setup: impl FnMut() -> S,
     mut routine: impl FnMut(S) -> (D, R),
 ) -> (u128, u128, R) {
+    let s = setup();
+    let t = Instant::now();
+    let (d, first) = black_box(routine(s));
+    let ns = t.elapsed().as_nanos();
+    drop(d);
+    if slow_single(ns) {
+        return (ns, ns, first);
+    }
+    drop(first);
     let mut last: Option<R> = None;
     let (min, median) = criterion_times(reps, |g, id| {
         g.bench_function(id, |b| {
@@ -737,13 +768,14 @@ fn main() {
 
     for kernel in &args.kernels {
         let (min, median, count, checks) = run_kernel(kernel, &setup, &args);
+        let samples = SAMPLES.lock().unwrap().clone();
         let check_fields = match checks.as_slice() {
             [x] => format!("\"check\": {}", jf(*x)),
             [j, k] => format!("\"check_j\": {}, \"check_k\": {}", jf(*j), jf(*k)),
             _ => unreachable!(),
         };
         println!(
-            "{{\"arm\": \"oracle\", \"build\": {}, \"case\": {}, \"aux\": {}, \"kernel\": {}, \"threads\": {}, \"reps\": {}, \"min_ns\": {}, \"median_ns\": {}, \"samples_ns\": [{}], \"count\": {}, {}}}",
+            "{{\"arm\": \"oracle\", \"build\": {}, \"case\": {}, \"aux\": {}, \"kernel\": {}, \"threads\": {}, \"reps\": {}, \"min_ns\": {}, \"median_ns\": {}, \"samples_ns\": [{}], \"samples\": {}, \"count\": {}, {}}}",
             js(&args.build),
             js(&case),
             args.aux.as_deref().map_or("null".to_string(), js),
@@ -752,13 +784,12 @@ fn main() {
             args.reps,
             min,
             median,
-            SAMPLES
-                .lock()
-                .unwrap()
+            samples
                 .iter()
                 .map(|t| t.to_string())
                 .collect::<Vec<_>>()
                 .join(", "),
+            samples.len(),
             count,
             check_fields,
         );
@@ -1168,4 +1199,21 @@ fn hessian_blocks(
 
 fn sum_squares_grad(g: &[[f64; 3]]) -> f64 {
     g.iter().flat_map(|r| r.iter()).map(|x| x * x).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_over_2_s_is_the_only_sample() {
+        let (min, median, r) = time_calls(10, || {
+            std::thread::sleep(Duration::from_millis(2100));
+            7
+        });
+        assert_eq!(r, 7);
+        let s = SAMPLES.lock().unwrap().clone();
+        assert_eq!(s.len(), 1);
+        assert!(s[0] > SLOW_NS && min == s[0] && median == s[0]);
+    }
 }

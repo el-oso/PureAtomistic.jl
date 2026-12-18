@@ -69,3 +69,18 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         @test isempty(whole_scf_guard(rhf, Dict{String, Any}[]))
     end
 end
+
+@testset "a call over SLOW_NS is the only sample" begin
+    # A stub whose calls take longer than `SLOW_NS`: one timed call after the warm-up.
+    calls = Ref(0)
+    slow() = (calls[] += 1; sleep(1.05 * SLOW_NS / 1.0e9))
+    mn, md = time_calls(slow, REPS)
+    @test calls[] == 2 && length(LAST_SAMPLES) == 1 && mn == md == only(LAST_SAMPLES) > SLOW_NS
+    time_calls(() -> nothing, REPS)
+    @test length(LAST_SAMPLES) == REPS
+
+    # The single-sample kernel is not timed in later rounds; the others are.
+    ls = [Dict{String, Any}("kernel" => "ri_j", "samples_ns" => [3_000_000_000]),
+        Dict{String, Any}("kernel" => "overlap", "samples_ns" => collect(1:REPS))]
+    @test timed_again(("ri_j", "overlap"), ls) == ["overlap"]
+end
