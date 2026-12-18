@@ -9,6 +9,8 @@
 "src/basis/names.jl" = 1.00
 "src/basis/search.jl" = 1.00
 "src/basis/types.jl" = 1.00
+"src/dft/DFT.jl" = 1.00
+"src/dft/registry.jl" = 1.00
 "src/errors/Errors.jl" = 1.00
 "src/input/Input.jl" = 1.00
 "src/input/dict.jl" = 1.00
