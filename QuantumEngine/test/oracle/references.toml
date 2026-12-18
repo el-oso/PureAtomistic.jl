@@ -8,6 +8,134 @@
 [meta]
 oracle_commit = "8871d5f15a937a6a950df38dfbbd979ca714d9a9"
 
+[case.benzene_b3lyp_631g_1e10]
+input = '''
+# Benzene B3LYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: method b3lyp, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.benzene_b3lyp_631g_1e12]
+input = '''
+# Benzene B3LYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: method b3lyp, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.benzene_pbe_631g_1e10]
+input = '''
+# Benzene PBE/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: method pbe, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.benzene_pbe_631g_1e12]
+input = '''
+# Benzene PBE/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+C   1.4       0.0       0.0
+C   0.7       1.212436  0.0
+C  -0.7       1.212436  0.0
+C  -1.4       0.0       0.0
+C  -0.7      -1.212436  0.0
+C   0.7      -1.212436  0.0
+H   2.49      0.0       0.0
+H   1.245     2.156386  0.0
+H  -1.245     2.156386  0.0
+H  -2.49      0.0       0.0
+H  -1.245    -2.156386  0.0
+H   1.245    -2.156386  0.0
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "the benzene geometry of QuantumEngine/bench/oracle_cases/benzene.xyz: method pbe, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
 [case.benzene_rhf_631g]
 input = '''
 # Benzene RHF/6-31G
@@ -235,6 +363,136 @@ total_energy = -1.116714325176
 log = "044fc05edde7d6921443b5b61015710aac53a4fed295759e9bd2445ab1e64cbd"
 stdout = "a6f877710469792088450de0804bf31abb0fe358d03e0181c157edc761cad8ad"
 
+[case.h_pbe_631g_1e10]
+input = '''
+# Hydrogen atom PBE/6-31G
+charge 0
+multiplicity 2
+
+geometry angstrom
+H  0.0  0.0  0.0
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "a single hydrogen atom, doublet: method pbe, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
+[case.h_pbe_631g_1e12]
+input = '''
+# Hydrogen atom PBE/6-31G
+charge 0
+multiplicity 2
+
+geometry angstrom
+H  0.0  0.0  0.0
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "a single hydrogen atom, doublet: method pbe, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
+[case.o2_b3lyp_631g_1e10]
+input = '''
+# Oxygen molecule triplet B3LYP/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g, method b3lyp, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
+[case.o2_b3lyp_631g_1e8]
+input = '''
+# Oxygen molecule triplet B3LYP/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-8
+max_iterations 100
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g, method b3lyp, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
+[case.o2_pbe_631g_1e10]
+input = '''
+# Oxygen molecule triplet PBE/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g, method pbe, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
+[case.o2_pbe_631g_1e8]
+input = '''
+# Oxygen molecule triplet PBE/6-31G
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-8
+max_iterations 100
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g, method pbe, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_open.energy"}
+
 [case.o2_uhf_631g]
 input = '''
 # Oxygen molecule - triplet ground state (UHF)
@@ -378,6 +636,166 @@ total_energy = -149.543179391481
 log = "d394ce1936680977c6f596daf32c157cad263f5152606e0ff73a3d0555b8e94c"
 stdout = "43982aa2f8db42e2247c99f23a7f2d91bfac43e40ee7909816c1b2dd610330dc"
 
+[case.o2_ump2_631g]
+input = '''
+# Oxygen molecule triplet UMP2/6-31G (def2-SVP-JKFIT)
+charge 0
+multiplicity 3
+
+geometry angstrom
+O   0.000000   0.000000   0.000000
+O   1.208000   0.000000   0.000000
+end
+
+basis 6-31g
+method mp2
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/o2_triplet.inp: basis 6-31g, method mp2, scf_convergence 1e-10"
+command = "run"
+extract = ["mp2_correlation", "total_energy"]
+exports = []
+tolerance = {mp2_correlation = "mp2.energy", total_energy = "uhf.energy"}
+
+[case.water_b2plyp_631g_1e10]
+input = '''
+# Water B2PLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method b2plyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method b2plyp, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
+[case.water_b2plyp_631g_1e12]
+input = '''
+# Water B2PLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method b2plyp
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method b2plyp, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
+[case.water_b3lyp_631g_1e10]
+input = '''
+# Water B3LYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method b3lyp, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_b3lyp_631g_1e12]
+input = '''
+# Water B3LYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method b3lyp
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method b3lyp, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_blyp_631g_1e10]
+input = '''
+# Water BLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method blyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method blyp, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_blyp_631g_1e12]
+input = '''
+# Water BLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method blyp
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method blyp, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
 [case.water_ccsd]
 input = '''
 title "H2O CCSD(T) Test"
@@ -410,6 +828,98 @@ total_energy = -75.983974463913
 log = "cdc1de1496857a2ffa522ee9bdad836fda36fa99fde2477a0a6344a2c306ec09"
 stdout = "fdd8a692f192930fe3074255168d2a68903ef17ef5ebbf18c58fe66e27833e0a"
 
+[case.water_dsdpbep86_631g_1e10]
+input = '''
+# Water DSD-PBEP86/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method dsd-pbep86
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method dsd-pbep86, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
+[case.water_dsdpbep86_631g_1e12]
+input = '''
+# Water DSD-PBEP86/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method dsd-pbep86
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method dsd-pbep86, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
+[case.water_lda_631g_1e10]
+input = '''
+# Water LDA/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method lda
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method lda, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_lda_631g_1e12]
+input = '''
+# Water LDA/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method lda
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method lda, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
 [case.water_mp2]
 input = '''
 # H2O RI-MP2 Test
@@ -438,6 +948,75 @@ total_energy = -74.962946674381
 log = "2be5e430779eca668fdbb0f74de7a2afa528b970ff711d376975487e9bcb11cc"
 stdout = "e73331dc0325869208e89a984b143bd29ed0956ef7eeed4ffa87df879fa12b81"
 
+[case.water_mp2_631g]
+input = '''
+# Water RI-MP2/6-31G (def2-SVP-JKFIT, frozen core 1)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method mp2
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method mp2, scf_convergence 1e-10"
+command = "run"
+extract = ["mp2_correlation", "total_energy"]
+exports = []
+tolerance = {mp2_correlation = "mp2.energy", total_energy = "hf.energy"}
+
+[case.water_mpw2plyp_631g_1e10]
+input = '''
+# Water MPW2PLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method mpw2plyp
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method mpw2plyp, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
+[case.water_mpw2plyp_631g_1e12]
+input = '''
+# Water MPW2PLYP/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method mpw2plyp
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method mpw2plyp, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy"]
+exports = []
+tolerance = {dh_full_mp2 = "dh.energy", dh_scaled_pt2 = "dh.energy", dh_total_energy = "dh.energy", total_energy = "dft_closed.energy"}
+
 [case.water_optfreq]
 input = '''
 title "H2O OptFreq Benchmark"
@@ -465,6 +1044,52 @@ opt_energy = -75.2542820402
 [case.water_optfreq.sha256]
 log = "5f82acd140ac103affed8bceb015c5919b5d3ddf3e8a47e7c714d3a3cbe33ed4"
 stdout = "e3eabbb948b619a3e42a13ca31419e3abbef6797352d85658037db37a94990ef"
+
+[case.water_pbe0_631g_1e10]
+input = '''
+# Water PBE0/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe0
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe0, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe0_631g_1e12]
+input = '''
+# Water PBE0/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe0
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe0, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
 
 [case.water_pbe_631g]
 input = '''
@@ -496,6 +1121,221 @@ total_energy = -76.298104171112
 log = "927b1cfcbab623612c54f56b001cfd15255b1c42158f34eadf9553e45a39b0f4"
 molden = "a1e96c57d393b504656f8b9243b9344127aea2f8289b9434cf2b9ef385987acf"
 stdout = "1b8b0d806b1cb8a6ed1885bc932d5949c201e3320b9760868e043f7bdd85627a"
+
+[case.water_pbe_631g_1e12]
+input = '''
+# Water PBE/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g0_1e10]
+input = '''
+# Water PBE/6-31G, grid level 0
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 0
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 0, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g0_1e12]
+input = '''
+# Water PBE/6-31G, grid level 0
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 0
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 0, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g2_1e10]
+input = '''
+# Water PBE/6-31G, grid level 2
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 2
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 2, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g2_1e12]
+input = '''
+# Water PBE/6-31G, grid level 2
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 2
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 2, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g3_1e10]
+input = '''
+# Water PBE/6-31G, grid level 3
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 3
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 3, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g3_1e12]
+input = '''
+# Water PBE/6-31G, grid level 3
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 3
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 3, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g4_1e10]
+input = '''
+# Water PBE/6-31G, grid level 4
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 4
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 4, scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_pbe_631g_g4_1e12]
+input = '''
+# Water PBE/6-31G, grid level 4
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method pbe
+grid 4
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method pbe, grid 4, scf_convergence 1e-12"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
 
 [case.water_rhf_631g]
 input = '''
@@ -932,6 +1772,52 @@ total_energy = -75.983958980276
 [case.water_rijk_631g_universal_1e12.sha256]
 log = "728635d84221e68d04c952e7dc795f195adb3f5625dea609b6151a3d61101663"
 stdout = "ce307e97ce65db2e3bf17eb3bae04aeec634e9234a6ea5833132ef0eb1974c44"
+
+[case.water_tpss_631g_1e10]
+input = '''
+# Water TPSS/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method tpss
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method tpss, scf_convergence 1e-10, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
+
+[case.water_tpss_631g_1e12]
+input = '''
+# Water TPSS/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 6-31g
+method tpss
+scf_convergence 1e-12
+max_iterations 100
+'''
+source = "examples/h2o_631g_sp.inp geometry: method tpss, scf_convergence 1e-12, default grid level 1"
+command = "run"
+extract = ["total_energy"]
+exports = []
+tolerance = {total_energy = "dft_closed.energy"}
 
 [fixture."examples/h2.inp"]
 atoms = 2

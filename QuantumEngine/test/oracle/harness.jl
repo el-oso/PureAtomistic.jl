@@ -434,11 +434,12 @@
     """
         mp2_correlation(stdout) -> Float64
 
-    The last `Total MP2 Correlation:` line (`scf/mp2.rs:63`, `"  Total MP2 Correlation: {:.10}
-    Hartree"`, printed with `println!`, so only in the standard output).
+    The last `Total MP2 Correlation:` line of a restricted run (`correlation/mp2.rs:69`, `"  Total MP2
+    Correlation: {:.10} Hartree"`) or `Total U-MP2 Correlation:` line of an unrestricted one
+    (`correlation/mp2.rs:94`), printed with `println!`, so only in the standard output.
     """
     mp2_correlation(stdout::AbstractString) =
-        _float(_last_match(r"^  Total MP2 Correlation: (\S+) Hartree$", stdout, "Total MP2 Correlation:", "stdout")[1])
+        _float(_last_match(r"^  Total (?:U-)?MP2 Correlation: (\S+) Hartree$", stdout, "Total MP2 Correlation:", "stdout")[1])
 
     """
         ccsd_correlation(stdout) -> Float64
@@ -449,6 +450,33 @@
     """
     ccsd_correlation(stdout::AbstractString) =
         _float(_last_match(r"^  FINAL CCSD CORRELATION:\s+(\S+) Hartree$", stdout, "FINAL CCSD CORRELATION:", "stdout")[1])
+
+    """
+        dh_full_mp2(log) -> Float64
+
+    The last `Full MP2 Correlation:` line of a double-hybrid run (`runners/single_point.rs:248`,
+    `"  Full MP2 Correlation:  {:18.10} Hartree"`).
+    """
+    dh_full_mp2(log::AbstractString) =
+        _float(_last_match(r"^  Full MP2 Correlation:\s+(\S+) Hartree$", log, "Full MP2 Correlation:")[1])
+
+    """
+        dh_scaled_pt2(log) -> Float64
+
+    The last `Scaled PT2 (c=…):` line of a double-hybrid run (`runners/single_point.rs:249`):
+    the full MP2 correlation times the functional's `c_MP2`.
+    """
+    dh_scaled_pt2(log::AbstractString) =
+        _float(_last_match(r"^  Scaled PT2 \(c=\S+\):\s+(\S+) Hartree$", log, "Scaled PT2")[1])
+
+    """
+        dh_total_energy(log) -> Float64
+
+    The last `Total Double-Hybrid E:` line of a double-hybrid run (`runners/single_point.rs:250`):
+    the SCF energy plus the scaled PT2 term.
+    """
+    dh_total_energy(log::AbstractString) =
+        _float(_last_match(r"^  Total Double-Hybrid E:\s+(\S+) Hartree$", log, "Total Double-Hybrid E:")[1])
 
     """
         frequencies(log) -> Vector{Float64}
@@ -643,7 +671,8 @@
     The name of the extractor that gives the quantity `key`.
     """
     function quantity_extractor(key::AbstractString)
-        key in ("total_energy", "mp2_correlation", "ccsd_correlation", "frequencies") && return String(key)
+        key in ("total_energy", "mp2_correlation", "ccsd_correlation", "frequencies", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy") &&
+            return String(key)
         key == "fallback_total_energy" && return "total_energy"
         key in ("opt_energy", "opt_gnorm") && return "opt_steps"
         startswith(key, "ext_report.") && return "ext_report"
@@ -661,6 +690,9 @@
         key == "total_energy" && return total_energy(log)
         key == "mp2_correlation" && return mp2_correlation(stdout)
         key == "ccsd_correlation" && return ccsd_correlation(stdout)
+        key == "dh_full_mp2" && return dh_full_mp2(log)
+        key == "dh_scaled_pt2" && return dh_scaled_pt2(log)
+        key == "dh_total_energy" && return dh_total_energy(log)
         key == "opt_energy" && return last(opt_steps(log)).energy
         key == "opt_gnorm" && return last(opt_steps(log)).gnorm
         key == "frequencies" && return frequencies(log)
