@@ -386,9 +386,9 @@ end
         G32 = zeros(Float32, 3, 3)
         QuantumEngine.Gradients.two_electron_gradient!(G32, ws32, scf32, 1.0f0)
         close(ws32); close(st64)
-        # Class (c): measured max |G32 − G64| 1.1e-6 (direct) and 1.7e-3 (RIJK), pinned at 1e-5 and 5e-3.
-        # The fit's metric has condition number 1.1e6, so its Float32 inverse carries relative error
-        # ≈ cond · eps(Float32) = 0.13 on the fitted terms.
+        # Class (c): measured max |G32 − G64| 1.1e-6 (direct) and 1.75e-3 (RIJK). The pins, 1e-5 and
+        # 5e-3, are regression pins, not accuracy claims. The fit's metric has condition number 1.1e6,
+        # so its Float32 inverse carries relative error ≈ cond · eps(Float32) = 0.13 on the fitted terms.
         println("two-electron float32: $(name) max |G32 − G64| = ", maximum(abs.(Float64.(G32) .- G64)))
         @test maximum(abs.(Float64.(G32) .- G64)) <= (name === :direct ? 1.0e-5 : 5.0e-3)
         @test eltype(G32) === Float32

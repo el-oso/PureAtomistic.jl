@@ -108,6 +108,21 @@ Z-vector system with faer (2 lines). `total.rs`, `pulay.rs`, `two_electron.rs`, 
 The CLI prints no gradient vector; `optimize` prints the norm of the mean-force-free gradient per
 step (`io/writer.rs:56`).
 
+## Precision
+
+Float32 RI-K gradients are good to about 2e-3 Ha/bohr (measured 1.75e-3 on water) on the
+well-conditioned fitting set; the Float32 metric of `def2-universal-jkfit` (condition number 4.6e11) is
+rejected with an `ArgumentError`, so no Float32 gradient exists for that set. The Float32 exact
+(four-center) gradient agrees with Float64 to about 1e-6.
+
+## Finite-difference checks
+
+The tests compare each analytic two-electron gradient with central differences of the energy the
+SCF's own builder evaluates at fixed orbitals. The truncation error is estimated from the residual
+of a degree-5 polynomial fitted to the nine energies of each coordinate, and the rounding noise `δE`
+from the same fit's residual scaled to the residual degrees of freedom. The orbitals are fixed, so
+no SCF convergence enters the energy differences.
+
 ## Oracle timing measurements
 
 The `gradients` groups of the speed gate (`bench/oracle_gate.jl`) are timed on the oracle alone, on
