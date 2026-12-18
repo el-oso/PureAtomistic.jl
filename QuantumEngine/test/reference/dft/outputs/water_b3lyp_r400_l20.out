@@ -1,0 +1,115 @@
+============================== echo of input deck ==============================
+echo
+title "water_b3lyp_r400_l20"
+start water_b3lyp_r400_l20
+memory total 2000 mb
+geometry units bohr noautoz noautosym nocenter
+  O  0.0  0.0                  0.22166487441860283
+  H  0.0  1.4309006215666331  -0.88665949767441132
+  H  0.0 -1.4309006215666331  -0.88665949767441132
+end
+basis "ao basis" cartesian
+  H S
+    0.1873113696E+02  0.3349460434E-01
+    0.2825394365E+01  0.2347269535E+00
+    0.6401216923E+00  0.8137573261E+00
+  H S
+    0.1612777588E+00  1.0000000
+  O S
+    0.5484671660E+04  0.1831074430E-02
+    0.8252349460E+03  0.1395017220E-01
+    0.1880469580E+03  0.6844507810E-01
+    0.5296450000E+02  0.2327143360E+00
+    0.1689757040E+02  0.4701928980E+00
+    0.5799635340E+01  0.3585208530E+00
+  O SP
+    0.1553961625E+02 -0.1107775495E+00  0.7087426823E-01
+    0.3599933586E+01 -0.1480262627E+00  0.3397528391E+00
+    0.1013761750E+01  0.1130767015E+01  0.7271585773E+00
+  O SP
+    0.2700058226E+00  0.1000000000E+01  0.1000000000E+01
+end
+dft
+  direct
+  xc HFexch 0.20 slater 0.80 becke88 nonlocal 0.72 lyp 0.81 vwn_1_rpa 0.19
+  grid lebedev 400 20 becke mura nodisk
+  convergence energy 1e-11 density 1e-9 nolevelshifting
+  # accAOfunc above 25 aborts in grid_nbfm ("silly accgauss"), so 25 is the tightest AO screen.
+  tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
+  iterations 200
+end
+set dft:no_prune logical true
+task dft energy
+================================================================================
+
+              XC Information
+              --------------
+                     Hartree-Fock (Exact) Exchange  0.200          
+                        Slater Exchange Functional  0.800 local    
+                    Becke 1988 Exchange Functional  0.720 non-local
+              Lee-Yang-Parr Correlation Functional  0.810          
+                  VWN I RPA Correlation Functional  0.190 local    
+
+             Grid Information
+             ----------------
+          Grid used for XC integration:  lebedev   
+          Radial quadrature: Mura-Knowles        
+          Angular quadrature: Lebedev. 
+          Tag              B.-S. Rad. Rad. Pts. Rad. Cut. Ang. Pts.
+          ---              ---------- --------- --------- ---------
+          O                   0.60      400           5.0      2030
+          H                   0.35      400           7.0      2030
+          Grid pruning is: off
+          Number of quadrature shells:  1200
+          Spatial weights used: Becke
+
+          Convergence Information
+          -----------------------
+          Convergence aids based upon iterative change in 
+          total energy or number of iterations. 
+          Levelshifting, if invoked, occurs when the 
+          HOMO/LUMO gap drops below (HL_TOL):  1.00D-02
+          DIIS, if invoked, will attempt to extrapolate 
+          using up to (NFOCK): 10 stored Fock matrices.
+
+                    Damping( 0%)  Levelshifting(0.0)       DIIS
+                  --------------- ------------------- ---------------
+          dE  on:    start             N/A                start   
+          dE off:    2 iters           N/A              200 iters 
+
+
+      Screening Tolerance Information
+      -------------------------------
+          Density screening/tol_rho:  1.00D-20
+          AO Gaussian exp screening on grid/accAOfunc:  25
+          CD Gaussian exp screening on grid/accCDfunc:  20
+          XC Gaussian exp screening on grid/accXCfunc:  40
+          Schwarz screening/accCoul:  1.00D-30
+
+
+   convergence    iter        energy       DeltaE   RMS-Dens  Diis-err    time
+ ---------------- ----- ----------------- --------- --------- ---------  ------
+ d= 0,ls=0.0,diis     1    -76.3458799606 -8.55D+01  5.57D-02  3.45D-01     0.8
+ d= 0,ls=0.0,diis     2    -76.3424953088  3.38D-03  2.80D-02  4.62D-01     1.5
+ d= 0,ls=0.0,diis     3    -76.3843136049 -4.18D-02  2.86D-03  7.10D-03     2.2
+ d= 0,ls=0.0,diis     4    -76.3849504250 -6.37D-04  1.12D-04  3.95D-06     2.9
+ d= 0,ls=0.0,diis     5    -76.3849509302 -5.05D-07  1.18D-05  8.38D-09     3.6
+ d= 0,ls=0.0,diis     6    -76.3849509324 -2.17D-09  1.03D-06  9.90D-11     4.3
+ d= 0,ls=0.0,diis     7    -76.3849509324 -1.92D-11  4.27D-08  1.42D-12     5.0
+ d= 0,ls=0.0,diis     8    -76.3849509324 -9.95D-14  1.32D-09  1.25D-16     5.7
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+  Singularity in Pulay matrix. Error and Fock matrices removed. 
+ d= 0,ls=0.0,diis     9    -76.3849509324  1.99D-13  1.30D-10  2.02D-18     6.4
+
+
+         Total DFT energy =      -76.384950932418
+      One electron energy =     -123.050667406171
+           Coulomb energy =       46.837820242046
+    Exchange-Corr. energy =       -9.361637530933
+ Nuclear repulsion energy =        9.189533762640
