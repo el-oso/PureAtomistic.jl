@@ -191,6 +191,10 @@ end
         (DFT._primitive_extent, (Float32, Int, Float32, Float32)),
         (DFT._shell_list, (BasisSet{Float64}, Vector{Float64}, Matrix{Float64}, Int, Int)),
         (DFT._atom_grid, (Int, M, BasisSet{Float64}, Vector{Float64}, AtomicGridSpec, Int, BeckeWorkspace{Float64})),
+        (DFT._atom_grid, (Int, M, BasisSet{Float64}, Vector{Float64}, Dict{Int, AtomicGridSpec}, Int, BeckeWorkspace{Float64})),
+        (DFT._atom_spec, (AtomicGridSpec, Int)),
+        (DFT._atom_spec, (Dict{Int, AtomicGridSpec}, Int)),
+        (build_grid, (M, BasisSet{Float64}, Dict{Int, AtomicGridSpec}, Type{Float64})),
         (DFT._primitive_extent, (Float64, Int, Float64, Float64)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
@@ -225,4 +229,22 @@ end
     ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
     ok || print(String(take!(out)))
     @test ok
+end
+
+# A table with one `AtomicGridSpec` for every element builds the grid of the single spec; a
+# table missing an element of the molecule throws.
+@testitem "grid: per-element table" setup = [Fixtures] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.DFT: build_grid, grid_level_spec, AtomicGridSpec
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g")
+    spec = grid_level_spec(1)
+    g1 = build_grid(mol, bs, spec)
+    g2 = build_grid(mol, bs, Dict(1 => spec, 8 => spec))
+    @test g2.points == g1.points
+    @test g2.weights == g1.weights
+    coarse = grid_level_spec(0)
+    gm = build_grid(mol, bs, Dict(1 => coarse, 8 => spec))
+    @test size(gm.points, 2) < size(g1.points, 2)
+    @test_throws "dft: the grid table has no entry for element 8" build_grid(mol, bs, Dict(1 => spec))
 end

@@ -1822,6 +1822,28 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
             end
             close(b)
         end
+        # The Kohn-Sham builders of `SCF`: a hybrid, a gradient-corrected functional with both pools,
+        # and the Hartree-Fock limit; their errors.
+        for (name, jkp, w) in ((:pbe0, SCFm.PackedJK(), 1), (:pbe, SCFm.DirectJK(), 3), (:rhf, SCFm.PackedJK(), 1))
+            if w > Threads.nthreads(:default) + 1
+                continue
+            end
+            kb = SCFm.fock_builder(
+                SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(name), T), jkp), refs[1], bs, water, S, H; nworkers = w, memory_limit_bytes = 10^8,
+            )
+            SCFm.fock!((Fa,), kb, (P,), (C,), (occ,))
+            SCFm.fock!((Fa, Fb), kb, (P, P), (C, C), (occ, occ))
+            SCFm.exact_exchange(kb)
+            SCFm.on_iteration!(kb, Fa, S, 1)
+            if !isnothing(kb.xc)
+                try
+                    SCFm.fock!((kb.xc.V[1],), kb, (P,), (C,), (occ,))
+                catch e
+                    e isa ArgumentError || rethrow()
+                end
+            end
+            close(kb)
+        end
         for f in (
                 () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, H; nworkers = 2, memory_limit_bytes = 10^8),
                 () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.DirectJK()), refs[1], bs, water, S, H; nworkers = 0, memory_limit_bytes = 10^8),

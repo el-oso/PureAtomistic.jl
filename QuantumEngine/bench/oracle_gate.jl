@@ -36,9 +36,9 @@
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2` (`QE_DFT_ROW_KERNELS`):
-# `drive` runs them with `--oracle-only`, and `measure` times `mp2` on its DFT rows and skips the
-# other kernels of `NO_QE_ARM` with a message.
+# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2` and `scf_dft`
+# (`QE_DFT_ROW_KERNELS`): `drive` runs them with `--oracle-only`, and `measure` times `mp2` and
+# `scf_dft` on their DFT rows and throws an `ArgumentError` naming any other kernel of `NO_QE_ARM`.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
@@ -67,7 +67,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
-    IterationRecord
+    IterationRecord, KohnSham
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
 
 const KERNELS = (
@@ -123,6 +123,11 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
 # energy. `vxc_uks` does the same for separate spin densities of the same guess orbitals, filled
 # `nocc + (m - 1) / 2` and `nocc - (m - 1) / 2` deep (`--multiplicity m`).
 const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
+
+# The whole Kohn-Sham SCF the QuantumEngine arm runs: `scf_dft` runs `KohnSham` of `--method` (default `pbe`) at
+# `--grid-level` (default 1) with the SCF settings of the `scf_rhf` and `scf_uhf` kernels (an unrestricted
+# reference above multiplicity 1) and the J/K path of `--jk`, as for those kernels; `check` is the total energy.
+const QE_KS_KERNELS = ("scf_dft",)
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
 const JK_CHOICE_SAMPLES = 3
@@ -394,7 +399,7 @@ function _arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
@@ -657,6 +662,26 @@ function _arm(args)
                 end
                 checks = (; check = E)
             end
+        elseif kernel in QE_KS_KERNELS
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            mult = parse(Int, getopt(args, "multiplicity", "1"))
+            ref = mult == 1 ? RestrictedReference() : UnrestrictedReference()
+            smol = Molecule(mol.atoms; multiplicity = mult)
+            xcspec = DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64)
+            gspec = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
+            ks_run(jk, w) = run_scf(
+                ref, smol, bs, KohnSham(xcspec, jk; grid = gspec); options = SCFOptions(energy_tol = conv, nworkers = w), S = g.S, H = g.H
+            )
+            jkname = getopt(args, "jk", "auto")
+            jkname in ("auto", "packed", "direct") ||
+                throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
+            packed_run() = ks_run(PackedJK(), 1)
+            direct_run() = ks_run(DirectJK(), threads)
+            fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
+            jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run, fits))
+            local r
+            mn, md = time_calls(() -> (r = jkname == "packed" ? packed_run() : direct_run()), reps)
+            checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
@@ -895,7 +920,7 @@ const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
 # The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
-const QE_DFT_ROW_KERNELS = ("mp2",)
+const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft")
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
@@ -1547,10 +1572,9 @@ function measure(args)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
-    skipped = [k for k in kernels if k in NO_QE_ARM && !(k in QE_DFT_ROW_KERNELS)]
-    isempty(skipped) || println(stderr, "bench: skipping the kernels without a QuantumEngine arm: $(join(skipped, ','))")
-    kernels = [k for k in kernels if !(k in skipped)]
-    isempty(kernels) && throw(ArgumentError("bench: no kernel left to measure"))
+    no_arm = [k for k in kernels if k in NO_QE_ARM && !(k in QE_DFT_ROW_KERNELS)]
+    isempty(no_arm) ||
+        throw(ArgumentError("bench: the kernels without a QuantumEngine arm cannot be measured: $(join(no_arm, ','))"))
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()

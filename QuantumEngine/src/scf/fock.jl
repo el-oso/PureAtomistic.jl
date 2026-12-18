@@ -488,6 +488,16 @@ function fock!(
         F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
         C::NTuple{N, AbstractMatrix}, occ::NTuple{N, AbstractVector},
     ) where {N, T}
+    return _fock!(F, b, P, C, occ, exact_exchange(b), nothing)
+end
+
+# `fock!` with the exact-exchange fraction `ax` and an optional exchange-correlation term `xc`
+# (`nothing`, or an `XCTerm` whose energy goes into the `xc` field and whose potential is added to
+# the Fock matrices). K is not formed when `ax` is zero.
+function _fock!(
+        F::NTuple{N, AbstractMatrix}, b::Union{HFBuilder{T}, RIBuilder{T}}, P::NTuple{N, AbstractMatrix},
+        C::NTuple{N, AbstractMatrix}, occ::NTuple{N, AbstractVector}, ax::T, xc,
+    ) where {N, T}
     1 <= N <= 2 || throw(ArgumentError(@msg("scf: fock! takes one or two densities, got $(N)")))
     n = size(b.H, 1)
     for σ in 1:N
@@ -515,8 +525,8 @@ function fock!(
         end
     end
     finite || throw(NumericalError("fock! needs a finite density"))
-    _two_electron!(b, Val(N), C, occ)
-    ax = exact_exchange(b)
+    _two_electron!(b, Val(N), C, occ, !iszero(ax))
+    exc = _xc!(xc, b.P, Val(N))
     H = b.H
     if N == 1
         P1, J1, K1, F1 = b.P[1], b.J[1], b.K[1], b.F[1]
@@ -538,18 +548,19 @@ function fock!(
     end
     for σ in 1:N
         Fb = b.F[σ]
+        _add_xc!(Fb, xc, σ)
         _mirror_lower!(Fb)
         for (x, k) in zip(Fb, eachindex(F[σ]))
             F[σ][k] = x
         end
     end
     z = zero(T)
-    return EnergyComponents{T}(z, coulomb, exchange, z, z, z, z, z, z, z)
+    return EnergyComponents{T}(z, coulomb, exchange, exc, z, z, z, z, z, z)
 end
 
 # J of the densities in `b.J[1]` and each density's K in `b.K[σ]`, from the densities in `b.P`.
-function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple) where {N}
-    _jk!(_leading(b.J, Val(N)), _leading(b.K, Val(N)), b.jk, _leading(b.P, Val(N)))
+function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bool) where {N}
+    _jk!(_leading(b.J, Val(N)), _leading(b.K, Val(N)), b.jk, _leading(b.P, Val(N)), want_K)
     if N == 2
         J1, J2 = b.J[1], b.J[2]
         n = size(J1, 1)
@@ -560,8 +571,9 @@ function _two_electron!(b::HFBuilder, ::Val{N}, C::Tuple, occ::Tuple) where {N}
     return nothing
 end
 
-function _two_electron!(b::RIBuilder, ::Val{N}, C::Tuple, occ::Tuple) where {N}
+function _two_electron!(b::RIBuilder, ::Val{N}, C::Tuple, occ::Tuple, want_K::Bool) where {N}
     _coulomb!(b.J[1], b, _density_sum!(b, Val(N)))
+    want_K || return nothing
     g = N == 1 ? 2 : 1
     for σ in 1:N
         _exchange!(b.K[σ], b, b.P[σ], b.Cs[σ], C[σ], occ[σ], g)
@@ -665,8 +677,12 @@ end
 _leading(t::NTuple{2}, ::Val{1}) = (t[1],)
 _leading(t::NTuple{2}, ::Val{2}) = t
 
-_jk!(Js::Tuple, Ks::Tuple, ws::JKWorkspace, Ps::Tuple) = jk!(Js, Ks, ws, ws.eng, Ps)
-_jk!(Js::Tuple, Ks::Tuple, store::PackedERI, Ps::Tuple) = jk!(Js, Ks, store, Ps)
+_jk!(Js::Tuple, Ks::Tuple, ws::JKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, ws.eng, Ps; want_K)
+_jk!(Js::Tuple, Ks::Tuple, store::PackedERI, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, store, Ps; want_K)
+
+# The exchange-correlation term of a Fock build: none for Hartree-Fock.
+_xc!(::Nothing, P::NTuple{2, Matrix{T}}, ::Val) where {T} = zero(T)
+_add_xc!(F::Matrix, ::Nothing, σ::Int) = nothing
 
 # Σ_j Σ_{i≥j} w_ij P[i, j] M[i, j], w = 1 on the diagonal and 2 off it, column by column.
 function _tr_lower(P::Matrix{T}, M::Matrix{T}) where {T}

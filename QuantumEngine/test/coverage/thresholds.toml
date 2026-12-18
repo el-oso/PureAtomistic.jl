@@ -72,6 +72,7 @@
 "src/scf/fock.jl" = 1.00
 "src/scf/guess.jl" = 1.00
 "src/scf/input.jl" = 1.00
+"src/scf/kohn_sham.jl" = 1.00
 "src/scf/options.jl" = 1.00
 "src/scf/orthogonal.jl" = 1.00
 "src/scf/population.jl" = 1.00

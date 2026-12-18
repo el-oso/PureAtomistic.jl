@@ -37,8 +37,11 @@ export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, 
     lebedev_rule, lebedev_orders, orbit_points!, orbit_points
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_gradient_contract!, MolecularGrid, shell_extents, build_grid
 export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
-export density!, kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
+export kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
+
+# `density!` is public but not exported: `SCF` exports a function of that name.
+public density!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

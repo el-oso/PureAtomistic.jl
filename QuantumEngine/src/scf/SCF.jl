@@ -17,7 +17,7 @@ energy-weighted density `energy_weighted_density!`; and the starting guesses `De
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
-`fock!`, `exact_exchange` and `on_iteration!`; the method decorators `WithField`, whose builder is a
+`fock!`, `exact_exchange` and `on_iteration!`; the Kohn–Sham method `KohnSham`, whose builder is a `KSBuilder`; the method decorators `WithField`, whose builder is a
 `FieldBuilder`, and `WithHubbard`, whose builder is a `HubbardBuilder`; and the run: the mixing schedule and damping `mix!`,
 the level shift `level_shift!`, the `Stabilizer` record with `stabilize!`, the state `SCFState`
 with its iteration `scf_step!`, the loop `resume_scf` and the whole run `run_scf`, restricted and
@@ -42,6 +42,7 @@ using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, 
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
+using ..DFT: XCSpec, XCWorkspace, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,
@@ -56,6 +57,7 @@ include("guess.jl")
 include("diis.jl")
 include("fock.jl")
 include("decorators.jl")
+include("kohn_sham.jl")
 include("stabilize.jl")
 include("rohf.jl")
 include("sad.jl")
@@ -76,6 +78,7 @@ export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, SADGuess, ground_state_c
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export WithField, FieldBuilder, WithHubbard, HubbardBuilder
+export KohnSham, KSBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
 export StabilityReport, StabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
