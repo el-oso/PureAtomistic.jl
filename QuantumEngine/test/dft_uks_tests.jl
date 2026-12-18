@@ -114,7 +114,7 @@ end
         Vαref .+= w .* (d.vrho[1] .* (φ * φ') .+ 2 .* d.vsigma[1] .* (h * φ' .+ φ * h'))
         Vβref .+= w .* (d.vrho[2] .* (φ * φ') .+ d.vsigma[2] .* (h * φ' .+ φ * h'))
     end
-    # The reference sums the grid in Float64 in a different order. Measured |E - E_ref| below 1e-14,
+    # The reference sums the grid in Float64 in a different order. Measured |E - E_ref| 4.8e-15,
     # max |Vα - Vα_ref| 4.0e-15 and max |Vβ - Vβ_ref| 5.0e-13 (|Vβ| reaches 60); bounds 1e-14, 1e-14, 2e-12.
     @test abs(E - Eref[]) <= 1.0e-14
     @test maximum(abs.(Vα .- Vαref)) <= 1.0e-14
@@ -191,6 +191,13 @@ end
         @test (@test_noalloc xc_energy_potential!(Vα, Vβ, ws, Pα, Pβ)) isa Float64
         close(ws)
     end
+    bs32 = build_basis(mol, "6-31g", Float32)
+    grid32 = build_grid(mol, bs32, grid_level_spec(0), Float32)
+    ws32 = XCWorkspace{Float32}(resolve_functional(Val(:pbe), Float32), grid32, bs32)
+    Vα32 = zeros(Float32, n, n)
+    Vβ32 = zeros(Float32, n, n)
+    @test (@test_noalloc xc_energy_potential!(Vα32, Vβ32, ws32, Float32.(Pα), Float32.(Pβ))) isa Float32
+    close(ws32)
     ws = XCWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs)
     J = typeof(ws.job)
     W = eltype(ws.job.workers)

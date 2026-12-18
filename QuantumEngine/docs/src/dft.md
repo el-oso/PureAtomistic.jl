@@ -94,6 +94,8 @@ QuantumEngine.DFT.BeckeWorkspace
 QuantumEngine.DFT.build_grid
 QuantumEngine.DFT.MolecularGrid
 QuantumEngine.DFT.shell_extents
+QuantumEngine.DFT.grid_level_spec
+QuantumEngine.DFT.BRAGG_SLATER
 ```
 
 ## The oracle's DFT
@@ -217,7 +219,7 @@ its form, is set to zero; any other negative value throws a `NumericalError` nam
 the grid. The accessors `batch_rho`, `batch_sigma`, `batch_tau` and `batch_gradient` (on `Val(1)`
 or `Val(2)`) return views of the filled buffers.
 
-On water with 6-31G\*, the integral of the density over the molecular grid differs from the electron
+On water with 6-31G, the integral of the density over the molecular grid differs from the electron
 count by 3.8e-7 at level 1 and 3.7e-7 at levels 3 and 4: all four levels use the L302 angular rule,
 which limits the accuracy; with `AtomicGridSpec(150, 770)` the difference is 8.9e-9.
 

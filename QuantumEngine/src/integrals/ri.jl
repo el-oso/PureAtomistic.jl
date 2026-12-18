@@ -285,11 +285,11 @@ function RIContext(
     if in_core
         job = _ri_job(ctx, 0)
         if w == 1
-            _chunk!(job, 1, 1)
+            chunk!(job, 1, 1)
         else
             pool = ChunkWorkers{_RIJob{T, E}}(w)
             try
-                _run_chunks!(pool, job, 1, w)
+                run_chunks!(pool, job, 1, w)
             finally
                 close(pool)
             end
@@ -496,14 +496,14 @@ function _ri_direct!(ctx::RIContext, phase::Int, nocc::Int)
     job = _ri_job(ctx, nocc)
     w = ctx.nworkers
     if w == 1
-        _chunk!(job, phase, 1)
+        chunk!(job, phase, 1)
     else
-        _run_chunks!(ctx.workers::ChunkWorkers, job, phase, w)
+        run_chunks!(ctx.workers::ChunkWorkers, job, phase, w)
     end
     return nothing
 end
 
-function _chunk!(job::_RIJob{T}, phase::Int, c::Int) where {T}
+function chunk!(job::_RIJob{T}, phase::Int, c::Int) where {T}
     aux, eng, eri, w = job.aux, job.eng, job.eris[c], job.nworkers
     if phase == 3
         fill!(job.Jacc[c], zero(T))

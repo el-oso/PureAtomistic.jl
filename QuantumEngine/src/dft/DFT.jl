@@ -16,8 +16,8 @@ using StrictMode: @strict_policy
 using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions, xc_evaluate!, xc_outputs,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
 using LinearAlgebra: mul!
-import ..Integrals: _chunk!
-using ..Integrals: ChunkWorkers, _run_chunks!
+import ..Integrals: chunk!
+using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
 using ..System: Molecule, basis_element
 using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component

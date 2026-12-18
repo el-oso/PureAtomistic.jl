@@ -34,6 +34,10 @@
             "dft _ao_radial!", "", "QuantumEngine.DFT._ao_radial!",
             "(zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32),
         ),
+        Kernel(
+            "scan AOForms.radial!", "scans/ao_forms.jl", "AOForms.radial!",
+            "(AOForms.Scratch{T}(256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32),
+        ),
     )
 
     cell_key(k::Kernel, T) = string(k.name, " ", T)
@@ -323,5 +327,13 @@ end
     using .CodeShape
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("dft _ao_radial!"), T))
+    end
+end
+
+# The prototype radial sums of `test/scans/ao_forms.jl` are checked before they are timed.
+@testitem "codeshape: AO primitive-major radial sums" setup = [CodeShape] begin
+    using .CodeShape
+    for T in (Float64, Float32)
+        @test isempty(CodeShape.findings(CodeShape.kernel("scan AOForms.radial!"), T))
     end
 end

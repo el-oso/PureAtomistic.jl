@@ -286,3 +286,24 @@ end
         @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     end
 end
+
+# Far from the molecule the Float32 squares of the spin gradients underflow before their product
+# does, which would leave σαβ above √(σαα σββ); the polarized density bounds it.
+@testitem "density: spin σαβ stays within its bound under underflow" setup = [Fixtures] begin
+    using QuantumEngine: build_basis
+    using LinearAlgebra: I
+    using QuantumEngine.DFT: AOBatch, evaluate_aos!, density!, batch_sigma
+    mol = Fixtures.water()
+    bs = build_basis(mol, "6-31g", Float32)
+    n = 4000
+    pts = zeros(Float32, 3, n)
+    pts[1, :] .= Float32(8) .+ Float32(0.01) .* Float32.(0:(n - 1))
+    b = AOBatch{Float32}(bs.nao, n)
+    evaluate_aos!(b, bs, pts, 1:n, collect(1:length(bs.shells)))
+    P = Matrix{Float32}(I(bs.nao)) ./ 4
+    density!(b, P, 0.7f0 .* P)
+    σ = batch_sigma(b, Val(2))
+    @test all(p -> abs(σ[2, p]) <= sqrt(σ[1, p]) * sqrt(σ[3, p]) * (1 + 8 * eps(Float32)), 1:n)
+    # Points where the squares underflow: the regime this item exists for.
+    @test count(p -> σ[1, p] > 0 && iszero(σ[3, p]), 1:n) > 0
+end

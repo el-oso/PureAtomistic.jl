@@ -53,3 +53,19 @@ fdiv = 0
 sqrt = 0
 stack_loads = 0
 stack_stores = 0
+
+[aarch64-128-apple-m1."scan AOForms.radial! Float32"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
+
+[aarch64-128-apple-m1."scan AOForms.radial! Float64"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0

@@ -163,7 +163,7 @@ function _threaded_one!(M::AbstractMatrix, bs::BasisSet{T}, ws::OneElectronWorks
     m = _threaded_molecule(mol)
     _acquire_one!(ws)
     try
-        _run_chunks!(ws.workers::ChunkWorkers, _OneJob{T, typeof(ws)}(ws.scratch, ws.acc, bs, m), phase, w)
+        run_chunks!(ws.workers::ChunkWorkers, _OneJob{T, typeof(ws)}(ws.scratch, ws.acc, bs, m), phase, w)
         _sum_chunks!(M, ws.acc, 1, 1, w)
     finally
         _release_one!(ws)
@@ -175,7 +175,7 @@ _threaded_molecule(mol::Molecule{Float64, Vector{Atom{Float64}}}) = mol
 _threaded_molecule(::Molecule) =
     throw(ArgumentError("integrals: a threaded OneElectronWorkspace takes a Molecule{Float64, Vector{Atom{Float64}}}"))
 
-function _chunk!(job::_OneJob, phase::Int, c::Int)
+function chunk!(job::_OneJob, phase::Int, c::Int)
     w = length(job.acc)
     s = job.scratch[c]
     A = job.acc[c]
