@@ -34,6 +34,9 @@ for (name, conversion) in ((:_printf_fixed, 'f'), (:_printf_exp, 'e'))
         body = :(prec == $p ? @sprintf($spec, x) : $body)
     end
     @eval $name(x::Real, prec::Int) = $body
+    # Printf's `BigFloat` path boxes, so a `BigFloat` prints from its nearest `Float64`; the explicit
+    # rounding mode avoids the global rounding-mode lookup of `Float64(::BigFloat)`.
+    @eval $name(x::BigFloat, prec::Int) = $name(Float64(x, RoundNearest), prec)
 end
 
 """

@@ -57,3 +57,15 @@ end
     @test [fmt_fixed(1 / 3, 0, p) for p in FORMAT_PRECISIONS] == [p == 0 ? "0" : "0." * "3"^p for p in FORMAT_PRECISIONS]
     @test [fmt_exp(1 / 3, p) for p in FORMAT_PRECISIONS] == [(p == 0 ? "3" : "3." * "3"^p) * "e-1" for p in FORMAT_PRECISIONS]
 end
+
+# A `BigFloat` prints from its nearest `Float64`, since Printf's `BigFloat` path boxes; the other
+# `AbstractFloat` types print exactly.
+@testitem "format: BigFloat and Float16" tags = [:checks] begin
+    using QuantumEngine.IO: fmt_exp, fmt_fixed
+    using StrictModeTest: test_signatures
+    @test fmt_exp(big"0.5369", 3) == fmt_exp(Float64(big"0.5369"), 3) == "5.369e-1"
+    @test fmt_fixed(big"-76.301896228438", 20, 12) == fmt_fixed(Float64(big"-76.301896228438"), 20, 12)
+    @test fmt_exp(Float16(0.5), 3) == "5.000e-1"
+    sigs = Any[(fmt_exp, (BigFloat, Int)), (fmt_exp, (Float16, Int)), (fmt_fixed, (BigFloat, Int, Int)), (fmt_fixed, (Float16, Int, Int))]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end

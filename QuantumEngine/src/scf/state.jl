@@ -188,9 +188,22 @@ function _new_state(
     stab, history = Stabilizer{T}(), IterationRecord{T}[]
     # The builder may open a worker pool, so it comes after every allocation and check.
     builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, maxocc, boys, boys_eri, logger)
-    return SCFState{T, typeof(ref), length(P), typeof(builder)}(
-        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, R, SC,
+    return _assemble_state(
+        builder, ref, options, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, R, SC,
         C, ε, occ, spherical, history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
+    )
+end
+
+# The state with its builder's type as a type parameter. The builder of a method with a worker pool
+# is one of two types (a pool or none) that depends on `options.nworkers`, so `typeof(builder)` in
+# the caller is not a single type; dispatching on the builder here makes each type its own call.
+function _assemble_state(
+        builder::B, ref::R, options::SCFOptions{T}, na, nb, nelec::NTuple{N, Int}, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx,
+        Fp, err, FP, FPS, FR, Rm, SC, C, ε, occ, spherical, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
+    ) where {T, R, N, B}
+    return SCFState{T, R, N, B}(
+        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, Rm, SC,
+        C, ε, occ, spherical, history, iter, energy_old, entropy, comps, etol, ctol, dtol, floors, checked,
     )
 end
 

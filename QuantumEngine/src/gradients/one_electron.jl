@@ -16,7 +16,7 @@ struct OneElectronGradientWorkspace{T <: AbstractFloat, F, B <: BasisSet{T}}
     dS::NTuple{3, Matrix{T}}
 end
 
-function OneElectronGradientWorkspace(bs::BasisSet{T}; boys = Integrals.boys!, nworkers::Integer = 1) where {T <: AbstractFloat}
+function OneElectronGradientWorkspace(bs::BasisSet{T}; boys::F = Integrals.boys!, nworkers::Integer = 1) where {T <: AbstractFloat, F}
     ws = OneElectronWorkspace(bs; boys, nworkers = Int(nworkers))
     n = bs.nao
     mats() = ntuple(_ -> zeros(T, n, n), 3)

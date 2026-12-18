@@ -74,10 +74,22 @@ _xc_outputs(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρ, b.σ)
 _xc_outputs_spin(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(1), b.ρs)
 _xc_outputs_spin(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρs, b.σs)
 
+# The families without a potential here, and a method without a functional (`:none`), are errors that
+# the constructors of the workspaces raise before any worker is built; these methods keep every
+# compiled signature free of an unresolved call.
+_xc_family_error(fam::Symbol) =
+    ArgumentError(@msg("dft: the exchange-correlation potential supports the families lda and gga, not $fam"))
+_xc_outputs(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
+_xc_outputs_spin(f, ::AOBatch, ::Val{F}) where {F} = throw(_xc_family_error(F))
+
+# The family of the functional `f`; `:none` for the `nothing` of Hartree–Fock.
+_xc_family(f) = family(f)
+_xc_family(::Nothing) = :none
+
 function _xc_worker(::Type{T}, f, nao::Int, max_batch::Int) where {T}
     batch = AOBatch{T}(nao, max_batch)
-    out = _xc_outputs(f, batch, Val(family(f)))
-    outu = _xc_outputs_spin(f, batch, Val(family(f)))
+    out = _xc_outputs(f, batch, Val(_xc_family(f)))
+    outu = _xc_outputs_spin(f, batch, Val(_xc_family(f)))
     return _XCWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch), zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, 1),
     )

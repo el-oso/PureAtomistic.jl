@@ -257,7 +257,10 @@ function _add_transpose!(A::Matrix)
     return A
 end
 
-# J and K of the first-order densities `ws.D` into `ws.J` and `ws.K`.
+# J and K of the first-order densities `ws.D` into `ws.J` and `ws.K`. A builder that is not plain
+# Hartree–Fock has terms whose response the product does not include.
+_response_jk!(::StabilityWorkspace{T, N}, b::AbstractFockBuilder) where {T, N} =
+    throw(ArgumentError(@msg("scf: the stability analysis is built for Hartree–Fock builders, got $(nameof(typeof(b)))")))
 function _response_jk!(ws::StabilityWorkspace, b::HFBuilder)
     _jk!(ws.J, ws.K, b.jk, ws.D)
     return nothing
