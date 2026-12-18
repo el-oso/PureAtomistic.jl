@@ -476,11 +476,15 @@ function _check_stability_request(ref::AbstractReference, stability::Symbol, max
     return nothing
 end
 
+# Only `HartreeFock` has a stability analysis; `_check_stability_request` throws the same error first.
+_run_with_stability(ref, mol, bs, method::AbstractMethod, args...) =
+    throw(ArgumentError(@msg("scf: the stability analysis is built for HartreeFock, got $(nameof(typeof(method)))")))
+
 # A run with `stability = :check` or `:follow`: each run's result is analyzed with that run's builder
 # and logged; under `:follow` an unstable result is rerun from its orbitals rotated along the lowest
 # mode, at most `max_follow` times.
 function _run_with_stability(
-        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, guess, stability::Symbol,
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::HartreeFock, guess, stability::Symbol,
         max_follow::Int, max_products::Int, options::SCFOptions{T}, logger::Logger, cancel::Threads.Atomic{Bool}, S, H, boys::F, boys_eri::G,
     ) where {T, F, G}
     r, next, unstable, λ = _run_checked(ref, mol, bs, method, guess, stability, max_products, options, logger, cancel, S, H, boys, boys_eri)
