@@ -1581,3 +1581,26 @@ file = "src/scf/sad.jl"
 find = "            if w > r.best[k]\n"
 replace = "            if true\n"
 expect = "sad: cartesian d and f"
+
+# The Becke weight-derivative contraction.
+
+[[mutation]]
+name = "becke-contract-host-sign"
+file = "src/dft/becke.jl"
+find = 'G[o1 + H, o2 + q] -= dw'
+replace = 'G[o1 + H, o2 + q] += dw'
+expect = "becke contract: (equals full array|fd)"
+
+[[mutation]]
+name = "becke-contract-pair-antisymmetry"
+file = "src/dft/becke.jl"
+find = 'k = cab - cba'
+replace = 'k = cab + cba'
+expect = "becke contract: (equals full array|fd)"
+
+[[mutation]]
+name = "becke-contract-host-reverse-pair"
+file = "src/dft/becke.jl"
+find = 'dc[1, B, 2] = cab * (u[1, B] + e1)'
+replace = 'dc[1, B, 2] = cba * (u[1, B] + e1)'
+expect = "becke contract: (equals full array|fd)"

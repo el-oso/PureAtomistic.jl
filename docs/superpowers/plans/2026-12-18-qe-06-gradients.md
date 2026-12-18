@@ -101,7 +101,7 @@ Progress measure (PLAN.md): this plan has 15 tasks (0–14).
 | D2 | Exact-exchange fraction | Read once from the builder (`exact_exchange(builder)`); the K gradient is scaled by it on every path; `a_x = 0` skips K | 3, 8, 9 |
 | D3 | Exact K alone | `eri_gradient_contract!` gains the keyword `coulomb::Real = 1` (the factor of the J term), so `RIJ` (RI-J + exact K) takes K in one pass instead of the oracle's two (`(exx = x) − (exx = 0)`) | 3 |
 | D4 | XC grid convention | The XC gradient reuses the SCF's `MolecularGrid`; each point moves with its host atom (`atom_of_point`); every basis and weight term is added to its atom and subtracted from the host, so `Σ_A G_A = 0` holds term by term | 5, 6, 7 |
-| D5 | Becke weight term without the 4-D array | `becke_weight_gradient_contract!(G, mol, points, hosts, c, ws)` adds `Σ_p c_p ∂w_host(p)/∂X_D / w_host(p)` for `D ≠ host` and its negative to the host, one point at a time with `O(natom)` scratch; the `3 × n × n × npts` array of `becke_weight_gradient!` is not formed (at 100 atoms it would be 61 MB per batch) | 5 |
+| D5 | Becke weight term without the 4-D array | `becke_weight_gradient_contract!(G, mol, points, hosts, c, ws)` adds `Σ_p c_p ∂w_host(p)/∂X_D / w_host(p)` for `D ≠ host` and its negative to the host, one point at a time with O(natom²) scratch (inverse-distance table; user 2026-12-18: 87 KB at 100 atoms, 8 MB at 1000); the `3 × n × n × npts` array of `becke_weight_gradient!` is not formed (at 100 atoms it would be 61 MB per batch) | 5 |
 | D6 | Reductions | Per-worker `natom × 3` accumulators reduced in worker order, batches chunked as step 05 A5: results `==` across runs at a fixed worker count | 6, 7 |
 | D7 | Unsupported terms fail fast | Double hybrid (Q2, step 10b), decorators (amendment 6, step 21), ECPs (step 20), dispersion (Q4, step 06b): `NotImplemented` naming the step | 1, 8, 9, 11 |
 
@@ -248,7 +248,7 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Files:** Modify `src/dft/becke.jl`, `src/dft/DFT.jl`; create `test/dft_becke_contract_tests.jl`.
 
-**Interfaces:** `becke_weight_gradient_contract!(G, mol, points, hosts, c, ws; smoothing = 3, size_adjust = true) -> G` (D5): per point, the host's Becke weight and its derivatives with respect to every nucleus in one pass of `O(natom²)` with `O(natom)` scratch (the pair derivatives of `becke_weight_gradient!` reused), `G[D, :] += c_p ∂w_host/∂X_D / w_host` for `D ≠ host`, the host the negative sum.
+**Interfaces:** `becke_weight_gradient_contract!(G, mol, points, hosts, c, ws; smoothing = 3, size_adjust = true) -> G` (D5): per point, the host's Becke weight and its derivatives with respect to every nucleus in one pass of `O(natom²)` with O(natom²) scratch (inverse-distance table; user 2026-12-18: 87 KB at 100 atoms, 8 MB at 1000) (the pair derivatives of `becke_weight_gradient!` reused), `G[D, :] += c_p ∂w_host/∂X_D / w_host` for `D ≠ host`, the host the negative sum.
 
 - [ ] **Step 0: Evaluation form:** operation count per point stated against `becke_weights!` (target at most 3× its cost); no allocation in the point loop.
 - [ ] **Step 1: Failing tests:** `"becke contract: equals full array"`: against `becke_weight_gradient!` contracted by hand on water and benzene (class (b)); `"becke contract: fd"` at 50 points; Review Focus 3 cases; invariance; Float32; generic-indexing; allocation item.

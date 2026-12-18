@@ -9,7 +9,7 @@ const SHARDS = [
     (
         files = [
             "basis_build_tests.jl", "basis_data_tests.jl", "basis_ecp_tests.jl", "basis_gbs_tests.jl", "basis_geometry_tests.jl", "basis_names_tests.jl",
-            "basis_norm_tests.jl", "bench_cases_tests.jl", "boys_tests.jl", "cif_tests.jl", "codeshape_tests.jl", "correlation_mp2_tests.jl", "derivatives_tests.jl", "dft_angular_tests.jl", "dft_aos_tests.jl", "dft_becke_tests.jl", "dft_density_tests.jl", "dft_grid_tests.jl",
+            "basis_norm_tests.jl", "bench_cases_tests.jl", "boys_tests.jl", "cif_tests.jl", "codeshape_tests.jl", "correlation_mp2_tests.jl", "derivatives_tests.jl", "dft_angular_tests.jl", "dft_aos_tests.jl", "dft_becke_contract_tests.jl", "dft_becke_tests.jl", "dft_density_tests.jl", "dft_grid_tests.jl",
             "dft_radial_tests.jl", "dft_registry_tests.jl", "dft_uks_tests.jl", "dft_xc_tests.jl", "dict_tests.jl", "eri_tests.jl", "errors_tests.jl", "format_tests.jl", "harness_tests.jl",
             "hermite_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "jk_tests.jl",
             "jk_threads_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
