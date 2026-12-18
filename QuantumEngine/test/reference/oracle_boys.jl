@@ -1,6 +1,7 @@
-# The oracle's Boys algorithm with this package's erf, and its call-site forms, the test-only variants
-# that the parity runs pass as `boys` to `OneElectronWorkspace` (`oracle_boys_per_order!`) and to
-# `MDEngine` (`oracle_boys_eri!`).
+# The Boys algorithm of the oracle at be9ed6b with this package's erf, and its call-site forms, the
+# variants that the speed gate's SCF step kernels pass as `boys` to `OneElectronWorkspace`
+# (`oracle_boys_per_order!`) and to `MDEngine` (`oracle_boys_eri!`), because their oracle timings
+# stand at be9ed6b (`bench/oracle_gate.jl`, `step_inputs`). The oracle changed the algorithm at 8871d5f1.
 @testmodule OracleBoys begin
     using QuantumEngine.Integrals.Special: erf
 
