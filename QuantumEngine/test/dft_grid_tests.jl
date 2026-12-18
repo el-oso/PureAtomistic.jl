@@ -247,4 +247,5 @@ end
     gm = build_grid(mol, bs, Dict(1 => coarse, 8 => spec))
     @test size(gm.points, 2) < size(g1.points, 2)
     @test_throws "dft: the grid table has no entry for element 8" build_grid(mol, bs, Dict(1 => spec))
+    @test_throws "dft: the grid table has no entry for element 8" build_grid(mol, bs, Dict(1 => spec); nworkers = 3)
 end
