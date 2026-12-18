@@ -222,3 +222,15 @@ end
         @test length(unique(l["iterations"] for l in timed)) == 1
     end
 end
+
+@testset "XC gradient point counts come from the cached grid entry" begin
+    run = gate_run("water", nothing, 1, ("g_xc_rks",); dft = (; functional = "pbe", grid_level = 1))
+    n = xc_grid_count(run, "release")
+    @test n > 0
+    lines = [line("oracle", "release", nothing, "g_xc_rks", 0.0), line("oracle", "release", nothing, "other", 0.0)]
+    out = with_xc_counts(run, "release", lines)
+    @test out[1]["count"] == n && iszero(out[2]["count"])
+    @test with_xc_counts(gate_run("water", nothing, 1, ("g_one",)), "release", lines) === lines
+    missing_level = gate_run("water", nothing, 1, ("g_xc_rks",); dft = (; functional = "pbe", grid_level = 99))
+    @test_throws "no oracle grid entry" xc_grid_count(missing_level, "release")
+end
