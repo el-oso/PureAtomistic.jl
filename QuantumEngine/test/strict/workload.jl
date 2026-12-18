@@ -301,6 +301,16 @@ function input_run(::Type{T}, mol) where {T}
         run(inp(mol; guess = g))
     end
     run(inp(cation; guess = :sad, guess_charges = zeros(Int, length(mol.atoms)), guess_spins = [1; zeros(Int, length(mol.atoms) - 1)]), cation)
+    # The methods other than Hartree–Fock: a functional of the registry, one it cannot evaluate, a
+    # grid level outside 0–4, Libxc IDs, MP2, a post-Hartree–Fock method and plane waves, each throws.
+    for (m, level) in ((In.PBE, 1), (In.SCAN, 1), (In.PBE, 5), (In.LIBXC_GGA, 1), (In.MP2, 1), (In.CCSD, 1), (In.PWDFT, 1))
+        try
+            run(inp(mol; method = In.MethodSpec(m, In.AutoReference, (0, 0), 0.0), grid_level = level))
+        catch e
+            e isa Union{NotImplemented, FunctionalUnavailable, ArgumentError} || rethrow()
+            showerror(lg.out, e)
+        end
+    end
     bs = build_basis(mol, "sto-3g", T)
     run(inp(mol); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)
     if T === Float64

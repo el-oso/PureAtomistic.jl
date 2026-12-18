@@ -4,10 +4,41 @@
 
 const AUX_BASIS_DEFAULT = "def2-universal-jkfit"
 
+# The density-functional methods: each is the registry word of its lowercased name.
+const DFT_METHODS = (
+    Input.LDA, Input.PBE, Input.BLYP, Input.SCAN, Input.TPSS, Input.M06L, Input.M062X, Input.PBE0, Input.B3LYP,
+    Input.B88_VDW, Input.PBE_VDW, Input.B97X_D, Input.WB97M_V, Input.B2PLYP, Input.MPW2PLYP, Input.DSD_PBEP86,
+)
+
+# The functionals named by Libxc IDs: no functional is looked up by its Libxc ID.
+const LIBXC_METHODS = (Input.LIBXC_GGA, Input.LIBXC_MGGA, Input.LIBXC_HGGA, Input.LIBXC_HMGGA)
+
+_method_word(m::Input.MethodKind) = Symbol(lowercase(String(Symbol(m))))
+
+_no_spec(spec) = nothing
+
+# The method of the input. Hartree–Fock runs. A density functional is resolved in the registry,
+# which throws `FunctionalUnavailable` for one QuantumEngine cannot evaluate, and its grid level is
+# checked by `grid_level_spec`; its Kohn–Sham run, and MP2, throw `NotImplemented` ("05-dft"). The
+# other methods throw `NotImplemented` naming the step that builds them.
+function _check_method_built(inp::Input.InputFile)
+    m = inp.method.kind
+    m === Input.HF && return nothing
+    word = _method_word(m)
+    if m in DFT_METHODS
+        resolve_functional(_no_spec, word)
+        grid_level_spec(inp.grid_level)
+        throw(NotImplemented("05-dft", @msg("method $(word) needs the Kohn–Sham builder, which is not built")))
+    end
+    m in LIBXC_METHODS && throw(FunctionalUnavailable(word, ["a functional lookup by Libxc ID"], "not scheduled in step 05"))
+    m === Input.MP2 && throw(NotImplemented("05-dft", "method mp2 needs RI-MP2, which is not built"))
+    m === Input.PWDFT && throw(NotImplemented("15-planewaves", "method pwdft is requested"))
+    throw(NotImplemented("09-post-hf", @msg("method $(word) is requested")))
+end
+
 # The conversions of the input file that no code of this build implements throw `NotImplemented`.
 function _check_input_built(inp::Input.InputFile)
-    inp.method.kind === Input.HF ||
-        throw(NotImplemented("05-dft", @msg("method $(Symbol(inp.method.kind)) is not Hartree–Fock; only Hartree–Fock is built")))
+    _check_method_built(inp)
     inp.use_ecp && throw(
         NotImplemented("14-embedding §ECP", "an effective core potential is requested; the core Hamiltonian has no ECP terms")
     )
@@ -110,8 +141,15 @@ The input's `nbo` and `fragments` belong to the driver and are not read here. Th
 function reads, those it leaves to the driver and those it rejects are listed in
 `test/scf_input_tests.jl`, which fails when a field of `InputFile` is in none of them.
 
-Throws `NotImplemented` for an input that asks for what is not built: a method other than
-Hartree–Fock (`"05-dft"`), an effective core potential (`"14-embedding §ECP"`), solvation
+A density-functional method (`LDA` to `DSD_PBEP86` of `MethodKind`, without `RPA`) is the
+registry word of its lowercased name: [`resolve_functional`](@ref QuantumEngine.DFT.resolve_functional) throws `FunctionalUnavailable`
+for one whose functional QuantumEngine cannot evaluate, and [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) an
+`ArgumentError` for a `grid_level` outside 0–4. A functional named by Libxc IDs (`LIBXC_GGA`,
+`LIBXC_MGGA`, `LIBXC_HGGA`, `LIBXC_HMGGA`) throws `FunctionalUnavailable`.
+
+Throws `NotImplemented` for an input that asks for what is not built: a Kohn–Sham run of an
+available functional and MP2 (`"05-dft"`), the other correlated methods and RPA
+(`"09-post-hf"`), plane-wave DFT (`"15-planewaves"`), an effective core potential (`"14-embedding §ECP"`), solvation
 (`"11-solvation"`), dispersion (`"14-embedding §dispersion"`), DMFT (`"09-post-hf §DMFT"`), ADMM
 (`"04-scf §ADMM"`), EDIIS (`"04-scf §EDIIS"`), a compute mode other than CPU (`"16-gpu"`) and a
 lattice (`"15-planewaves"`), F12 (`"09-post-hf §F12"`), ONIOM (`"14-embedding §ONIOM"`) and ZORA (`"99-open-questions §Q-SCOPE"`); an `ArgumentError` when `load_checkpoint` is set and the input names no

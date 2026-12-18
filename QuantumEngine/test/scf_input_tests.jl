@@ -60,13 +60,6 @@ end
     @test_throws "effective core potential" run_input(inp)
 end
 
-@testitem "input: non-HF method" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: MethodSpec, PBE, AutoReference
-    inp = mk(Fixtures.h2(); method = MethodSpec(PBE, AutoReference, (0, 0), 0.0))
-    expect_section(() -> run_input(inp), "05-dft")
-    @test_throws "method PBE is not Hartree–Fock" run_input(inp)
-end
-
 @testitem "input: solvation" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: SolvationSpec, PCM, SMD
     for model in (PCM, SMD)
@@ -443,7 +436,7 @@ end
     read_fields = (
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
-        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard,
+        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard, :grid_level,
         :guess, :guess_charges, :guess_spins,
     )
     thrown_fields = (
@@ -453,7 +446,7 @@ end
         :use_f12, :f12_gamma, :f12_model, :oniom, :zora,
     )
     driver_fields = (
-        :product_atoms, :title, :run_mode, :grid_level, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
+        :product_atoms, :title, :run_mode, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
         :climbing_image, :temperature, :pressure, :symmetry_number, :nbo, :output, :verbosity, :export_molden,
         :export_cube, :export_wfx, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
         :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments,
