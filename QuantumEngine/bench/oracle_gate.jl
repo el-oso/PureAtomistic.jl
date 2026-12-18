@@ -122,14 +122,15 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # oracle stops at argon (`src/system/periodic_table.rs`), and it has no restricted open-shell SCF.
 # [CuCl4]2- (doublet, UHF) and [ZnCl4]2- (singlet, RHF) are the Zn and Cu target cases of the survey inputs
 # `bench/survey/inputs/<case>.inp` (def2-SVP, charge from the input); `scf_rohf` runs on O2
-# triplet/6-31G. Each runs on the in-core integral store (`--jk packed`). Cu
+# triplet/6-31G and on [CuCl4]2-. Each runs on the in-core integral store (`--jk packed`). Cu
 # starts from `SADGuess` (Cu²⁺, spin 1, neutral chlorine) with `newton_below = 1e-2` for UHF, the
-# configuration of the test item "metal: cu"; every input case has `max_iterations = 200`.
+# configuration of the test item "metal: cu", and from the default guess with `newton_below = 1e-2`
+# for ROHF, that of "metal: cu rohf"; every input case has `max_iterations = 200`.
 # `measure` prints their time, iterations, time per iteration and, for `scf_rohf`, its ratio to the
 # per-iteration time of the unrestricted row of the same case and threads; the cells carry no
 # speed-up and no verdict. Their guards are `qe_only_guard`.
 const QE_ONLY_ROWS = (
-    ("cucl4", "scf_uhf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"),
+    ("cucl4", "scf_uhf"), ("cucl4", "scf_rohf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"),
 )
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
@@ -142,10 +143,9 @@ const QE_ONLY_ENERGY = Dict(("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", 
 
 # The unrestricted energy of each `scf_rohf` case: a restricted open-shell energy lies above it, since
 # the restricted open-shell determinants are among the unrestricted ones. O2: the oracle's UHF
-# capture `o2_uhf_631g_1e10`. The bound is the parity tolerance of an unrestricted energy
-# (`GUARD_TOL["scf_uhf"]`). [CuCl4]2- has no `scf_rohf` row: `SADGuess` and the Newton steps are not
-# defined for the restricted open-shell run, and its default-guess run stops at `max_iterations`.
-const ROHF_ABOVE = Dict("o2" => -149.545553684343)
+# capture `o2_uhf_631g_1e10`. [CuCl4]2-: the recorded energy of its `scf_uhf` row. The bound is the
+# parity tolerance of an unrestricted energy (`GUARD_TOL["scf_uhf"]`).
+const ROHF_ABOVE = Dict("o2" => -149.545553684343, "cucl4" => -3476.3373037740)
 const ROHF_ABOVE_TOL = 1.0e-7
 
 # The DFT kernels of the harness: `grid` builds the molecular grid of `--level` (default 1) from the
@@ -447,12 +447,14 @@ end
     scf_start(case, kernel, mol) -> (; options, guess)
 
 The `SCFOptions` keywords and the `guess` keyword of `run_scf` that a whole-SCF row adds to the
-defaults. Only the input cases have any: `max_iterations = 200`, and for the unrestricted [CuCl4]2- a
-`SADGuess` of Cu²⁺ (spin 1) beside neutral chlorine with `newton_below = 1e-2`.
+defaults. Only the input cases have any: `max_iterations = 200`, for the unrestricted [CuCl4]2- a
+`SADGuess` of Cu²⁺ (spin 1) beside neutral chlorine with `newton_below = 1e-2`, and for its restricted
+open-shell run `newton_below = 1e-2` from the default guess.
 """
 function scf_start(case, kernel, mol)
     case in INPUT_CASES || return (; options = (;), guess = (;))
     options = (; max_iterations = 200)
+    (case == "cucl4" && kernel == "scf_rohf") && return (; options = merge(options, (; newton_below = 1.0e-2)), guess = (;))
     (case == "cucl4" && kernel == "scf_uhf") || return (; options, guess = (;))
     options = merge(options, (; newton_below = 1.0e-2))
     guess = SADGuess(;
@@ -1750,14 +1752,15 @@ function measure(args)
         kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir())]
     )
     isempty(selected) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
-    only_runs = filter(qe_only, selected)
-    # A `scf_rohf` row is compared with the unrestricted row of its case: that group is timed too.
-    for r in only_runs, u in scf_runs()
+    # A `scf_rohf` row is compared with the unrestricted row of its case (the oracle's group, or a QE-only
+    # row): that group is timed too.
+    for r in filter(qe_only, selected), u in [scf_runs(); qe_only_runs()]
         (only(r.kernels) == "scf_rohf" && u.case == r.case && u.threads == r.threads && only(u.kernels) == "scf_uhf" && !(u in selected)) ||
             continue
         push!(selected, u)
         "scf_uhf" in kernels || (kernels = [String.(kernels); "scf_uhf"])
     end
+    only_runs = filter(qe_only, selected)
     runs = filter(!qe_only, selected)
     oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if isnothing(oracle[(run, b)].entry)]

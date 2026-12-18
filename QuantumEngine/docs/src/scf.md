@@ -36,7 +36,7 @@ concrete, and the constructor checks each value and throws an `ArgumentError` na
 | `memory_limit_bytes` | 512 000 000 | limit of each in-memory store |
 | `lenient` | `false` | a nearly linearly dependent basis is a warning, not an error |
 | `rohf_canonicalization` | `(0.5, 0.5, 0.5)` | `(A_cc, A_oo, A_vv)`, the weights of `F̃_α` in the diagonal blocks of the restricted open-shell effective Fock matrix; finite |
-| `newton_below` | 0 | with a positive value, an unrestricted Hartree–Fock run takes Newton steps on the orbitals from the first iteration whose `‖FPS − SPF‖` is below it (≥ 0, finite; see "Newton steps") |
+| `newton_below` | 0 | with a positive value, an unrestricted or restricted open-shell Hartree–Fock run takes Newton steps on the orbitals from the first iteration whose `‖FPS − SPF‖` is below it (≥ 0, finite; see "Newton steps") |
 
 The Float64 defaults of `commutator_tol` and `density_tol` are evaluated as the comparisons
 `energy_tol ≥ 1e-7` and `energy_tol ≥ 1e-6` against the caps, so the default `energy_tol = 1e-6`
@@ -479,8 +479,8 @@ The SAD starts reach a state 0.008 to 0.017 Ha below the default-guess runs and 
 
 ### Newton steps
 
-With `newton_below = x > 0`, an unrestricted Hartree–Fock run (`HartreeFock` on any J/K path, no
-smearing; other references and methods are refused when the state is built) iterates by Roothaan–DIIS
+With `newton_below = x > 0`, an unrestricted or restricted open-shell Hartree–Fock run (`HartreeFock`
+on any J/K path, no smearing; other references and methods are refused when the state is built) iterates by Roothaan–DIIS
 until an iteration has `‖FPS − SPF‖ < x`, and from the next iteration on by Newton steps on the orbital
 rotations. A step takes the idempotent densities of the current orbitals `C`, builds `F_α`, `F_β`,
 and forms the orbital gradient `g = 2 C_oᵀ F C_v` of each channel (`dE/dκ_ia` of the rotation
@@ -501,6 +501,14 @@ iteration is that of `scf_step!`: the energy and commutator norm of the input de
 largest density change of the step, and `diis_used = false`. The result's orbitals come from the
 Roothaan solve of the last Fock matrix, as for every run.
 
+For a restricted open-shell run the rotations are those of its
+[`ROHFStabilityWorkspace`](@ref QuantumEngine.SCF.ROHFStabilityWorkspace) (closed–open, closed–virtual
+and open–virtual pairs of the one orbital set `C`, both channels rotated by the same `exp(X)`),
+the gradient is `2 Σ_σ (d_σp − d_σq) F̃_σ,pq` with `F̃_σ = Cᵀ F_σ C` (the slope of the energy along
+`C exp(t X)`), the Hessian products are those of that workspace, and the norm in the record is that of
+the effective-Fock gradient `rohf_gradient!`, the commutator of `scf_step!` for that reference. The
+conjugate-gradient iteration, the trust region and the energy backtracking are the same code.
+
 The cost of an iteration over a Roothaan–DIIS one is the Hessian products of the conjugate-gradient
 iteration, each one `jk!` of a first-order density, and one more Fock build for the energy of the
 trial orbitals.
@@ -512,6 +520,11 @@ trial orbitals.
 |---|---|---|---|---|---|---|
 | 0 (Roothaan–DIIS) | not converged: ‖[F,P]‖ 2e-5 to 1e-4 | 200 | -3476.3373 | | | |
 | 1e-2 | converged, ‖[F,P]‖ = 1.3e-8 | 21 | -3476.3373037740 | 0.002719 | 9.1938 | +3.1936e-2 (49 products) |
+
+The same case with the restricted open-shell reference from the default guess (the test item "metal: cu rohf"):
+Roothaan–DIIS ends after 200 iterations at ‖[F,P]‖ = 5.5e-4, E = -3476.33416 Ha; with `newton_below = 1e-2`
+it converges in 17 iterations (‖[F,P]‖ = 3.7e-11) to E = -3476.334166300848, 3.1e-3 Ha above the unrestricted
+energy, with a Cu d population of 9.1898 and a positive stability (lowest ROHF Hessian eigenvalue +3.154e-2).
 
 Where one iteration's time goes at 112 AOs on one thread (`bench/survey/jk_timing.jl`, medians of
 warm runs; the Roothaan solve of both channels takes 0.9 ms):
@@ -1288,16 +1301,16 @@ energies lie within the RI fitting bound of the auxiliary set from QuantumEngine
 Every RI context of the gate is built with `relative_cutoff = 0`: the oracle drops metric eigenvalues
 at the absolute cutoff 1e-10 alone.
 
-Three whole-SCF rows have no oracle arm (`QE_ONLY_ROWS` in `bench/oracle_gate.jl`): the oracle stops at
+Four whole-SCF rows have no oracle arm (`QE_ONLY_ROWS` in `bench/oracle_gate.jl`): the oracle stops at
 argon and has no restricted open-shell SCF. They are the UHF run of [CuCl4]2- (def2-SVP, doublet, from the
-`SADGuess` of Cu²⁺ with `newton_below = 1e-2`), the RHF run of [ZnCl4]2- (def2-SVP) and the ROHF run of O2
+`SADGuess` of Cu²⁺ with `newton_below = 1e-2`), its ROHF run (default guess, `newton_below = 1e-2`), the RHF run of
+[ZnCl4]2- (def2-SVP) and the ROHF run of O2
 triplet/6-31G, each on the in-core integral store at `energy_tol = 1e-8`. `measure` prints their median
 time, iteration count and time per iteration, and for ROHF the ratio of that time per iteration to the
-UHF run's of the same case; no speed-up and no verdict. The guard of the first two is the recorded energy
-(−3476.3373037740 and −3615.2057937466 Ha) within 1e-8 Ha; the ROHF energy must lie above the oracle's UHF
-capture (−149.545553684343 Ha) within 1e-7 Ha. [CuCl4]2- has no ROHF row: from the default guess (`SADGuess`
-and the Newton steps are not defined for the restricted open-shell run) 200 iterations end at
-‖[F,P]‖ = 5.5e-4, E = −3476.33416 Ha.
+UHF run's of the same case; no speed-up and no verdict. The guard of the UHF run of [CuCl4]2- and of the RHF
+run of [ZnCl4]2- is the recorded energy (−3476.3373037740 and −3615.2057937466 Ha) within 1e-8 Ha; a ROHF energy
+must lie above the unrestricted energy of its case within 1e-7 Ha: the oracle's UHF capture
+(−149.545553684343 Ha) for O2, the recorded UHF energy for [CuCl4]2-.
 
 ### Linux gate host
 

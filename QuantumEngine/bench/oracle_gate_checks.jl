@@ -125,13 +125,18 @@ end
 @testset "whole-SCF rows without an oracle arm" begin
     runs = qe_only_runs()
     @test sort(unique((r.case, only(r.kernels)) for r in runs)) ==
-        [("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("zncl4", "scf_rhf")]
+        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("zncl4", "scf_rhf")]
     @test sort(unique(r.threads for r in runs)) == [1, 4]
     @test all(qe_only, runs) && !any(qe_only, scf_runs())
     # They never enter the oracle's groups: no cache key, no drive.
     @test isempty(measure_runs(["scf_rohf"], nothing, nothing, nothing, scf_runs()))
-    @test length(measure_runs(["scf_rohf"], nothing, nothing, nothing, [scf_runs(); qe_only_runs()])) == 2
+    @test length(measure_runs(["scf_rohf"], nothing, nothing, nothing, [scf_runs(); qe_only_runs()])) == 4
     @test scf_settings("o2", "scf_rohf") == (reference = "rohf", multiplicity = 3, scf_convergence = SCF_CONVERGENCE)
+    @test scf_settings("cucl4", "scf_rohf") == (reference = "rohf", multiplicity = 2, scf_convergence = SCF_CONVERGENCE)
+    # The restricted open-shell Cu run starts from the default guess with Newton steps.
+    let mol = first(arm_case("cucl4")), s = scf_start("cucl4", "scf_rohf", mol)
+        @test s.options == (; max_iterations = 200, newton_below = 1.0e-2) && isempty(s.guess)
+    end
     @test scf_settings("cucl4", "scf_uhf").multiplicity == 2
     @test "--jk" in run_args(first(runs)) && "packed" in run_args(first(runs))
     @test !("--jk" in run_args(first(scf_runs())))
@@ -157,6 +162,10 @@ end
         @test isempty(qe_only_guard(run("o2", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", e_uhf + 0.01)]))
         problems = qe_only_guard(run("o2", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", e_uhf - 1.01 * ROHF_ABOVE_TOL)])
         @test length(problems) == 1 && occursin("below the unrestricted energy", only(problems))
+        @test ROHF_ABOVE["cucl4"] == E_CU
+        @test isempty(qe_only_guard(run("cucl4", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", E_CU + 0.003)]))
+        problems = qe_only_guard(run("cucl4", "scf_rohf"), [line("qe", "julia", nothing, "scf_rohf", E_CU - 1.01 * ROHF_ABOVE_TOL)])
+        @test length(problems) == 1 && occursin("below the unrestricted energy", only(problems))
     end
 
     @testset "cells: per-iteration times and the ratio to the unrestricted row" begin
@@ -165,14 +174,16 @@ end
         lines = Dict(
             run("cucl4", "scf_uhf") => [qline("scf_uhf", E_CU, [100, 300, 200], 10)],
             run("o2", "scf_rohf") => [qline("scf_rohf", ROHF_ABOVE["o2"] + 0.01, [500, 700, 600], 20)],
+            run("cucl4", "scf_rohf") => [qline("scf_rohf", E_CU + 0.003, [150, 150, 150], 15)],
             uhf_o2 => [qline("scf_uhf", ROHF_ABOVE["o2"], [100, 300, 200], 10)],
             run("zncl4", "scf_rhf") => [qline("scf_rhf", E_ZN, [50, 50, 50], 5)],
         )
         table, failed = qe_only_cells(filter(qe_only, collect(keys(lines))), lines)
-        @test isempty(failed) && length(table) == 3
+        @test isempty(failed) && length(table) == 4
         cell(case, kernel) = only(r for r in table if r.case == case && r.kernel == kernel)
         @test cell("cucl4", "scf_uhf").t_qe_ns == 200 && cell("cucl4", "scf_uhf").ns_per_iteration == 20
         @test cell("o2", "scf_rohf").ns_per_iteration == 30 && cell("o2", "scf_rohf").vs_uhf == 1.5
+        @test cell("cucl4", "scf_rohf").ns_per_iteration == 10 && cell("cucl4", "scf_rohf").vs_uhf == 0.5
         @test isnothing(cell("cucl4", "scf_uhf").vs_uhf) && isnothing(cell("zncl4", "scf_rhf").vs_uhf)
         @test all(r -> isnothing(r.t_oracle_ns) && isnothing(r.speedup), table)
         # A guard failure removes the cell and is listed.
