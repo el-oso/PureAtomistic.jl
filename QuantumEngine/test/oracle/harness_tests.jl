@@ -43,6 +43,19 @@ end
             "benzene_rhf_631g", "benzene_rhf_631g_1e10",
             "o2_uhf_631gs_hubbard_1e10", "o2_uhf_631gs_hubbard_1e12",
             "water_rhf_631gs_hubbard_1e10", "water_rhf_631gs_hubbard_1e12",
+            "benzene_b3lyp_631g_1e10", "benzene_b3lyp_631g_1e12", "benzene_pbe_631g_1e10",
+            "benzene_pbe_631g_1e12", "h_pbe_631g_1e10", "h_pbe_631g_1e12",
+            "o2_b3lyp_631g_1e10", "o2_b3lyp_631g_1e8", "o2_pbe_631g_1e10",
+            "o2_pbe_631g_1e8", "o2_ump2_631g", "water_b2plyp_631g_1e10",
+            "water_b2plyp_631g_1e12", "water_b3lyp_631g_1e10", "water_b3lyp_631g_1e12",
+            "water_blyp_631g_1e10", "water_blyp_631g_1e12", "water_dsdpbep86_631g_1e10",
+            "water_dsdpbep86_631g_1e12", "water_lda_631g_1e10", "water_lda_631g_1e12",
+            "water_mp2_631g", "water_mpw2plyp_631g_1e10", "water_mpw2plyp_631g_1e12",
+            "water_pbe0_631g_1e10", "water_pbe0_631g_1e12", "water_pbe_631g_1e12",
+            "water_pbe_631g_g0_1e10", "water_pbe_631g_g0_1e12", "water_pbe_631g_g2_1e10",
+            "water_pbe_631g_g2_1e12", "water_pbe_631g_g3_1e10", "water_pbe_631g_g3_1e12",
+            "water_pbe_631g_g4_1e10", "water_pbe_631g_g4_1e12", "water_tpss_631g_1e10",
+            "water_tpss_631g_1e12",
         ]
     )
     @testset "$case" for case in names
@@ -384,4 +397,21 @@ end
     @test sort!(collect(keys(data))) == ["C", "H", "N", "O"]
     bs = build_basis(Fixtures.water(), "oracle-def2-svp-jkfit"; paths = [dir])
     @test bs isa BasisSet{Float64}
+end
+
+@testitem "oracle harness: double-hybrid and unrestricted MP2 lines" setup = [OracleHarness] begin
+    using .OracleHarness: captured, reference, total_energy, mp2_correlation, dh_full_mp2, dh_scaled_pt2, dh_total_energy
+    for (case, c) in (("water_b2plyp_631g_1e10", 0.27), ("water_mpw2plyp_631g_1e10", 0.25), ("water_dsdpbep86_631g_1e10", 0.46))
+        log = read(captured(case * ".log"), String)
+        @test dh_full_mp2(log) == reference(case, "dh_full_mp2")
+        @test dh_scaled_pt2(log) == reference(case, "dh_scaled_pt2")
+        @test dh_total_energy(log) == reference(case, "dh_total_energy")
+        # The printed lines carry ten decimals: the scaled term is c times the full one and the total
+        # is the SCF energy plus the scaled term, each to a rounding of the printed digits.
+        @test isapprox(dh_scaled_pt2(log), c * dh_full_mp2(log); atol = 1.1e-10)
+        @test isapprox(dh_total_energy(log), total_energy(log) + dh_scaled_pt2(log); atol = 1.1e-10)
+    end
+    out = read(captured("o2_ump2_631g.stdout"), String)
+    @test mp2_correlation(out) == reference("o2_ump2_631g", "mp2_correlation")
+    @test mp2_correlation(out) < 0
 end

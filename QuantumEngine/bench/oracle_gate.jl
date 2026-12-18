@@ -11,7 +11,7 @@
 #
 # The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`.
 #
-# `drive` runs the gate over one set of groups, `integrals` (the default) or `scf`: 7 rounds of the
+# `drive` runs the gate over one set of groups, `integrals` (the default), `scf` or `dft`: 7 rounds of the
 # QuantumEngine arm for every group, each a separate process. The oracle's `release` and `native`
 # builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
 # `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
@@ -24,7 +24,11 @@
 # verification) verbatim, in the results and in each oracle cache entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft] [--oracle-only] [--mac]
+#
+# The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
+# `DFT_ROWS`) have no QuantumEngine arm: `drive --groups dft` takes `--oracle-only`, and `measure`
+# names their kernels but stops before the QuantumEngine arm with an error.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
@@ -835,6 +839,30 @@ const WHOLE_SCF_ROWS = (
     ("water", "def2-universal-jkfit", "scf_rik"),
 )
 
+# The DFT and MP2 groups, one kernel each; every row is timed at 1 and 4 threads. Rows are
+# (kernel, case, functional, grid level, auxiliary set): `grid` takes a grid level only, `mp2` an
+# auxiliary set (and the Hartree-Fock reference of its case) only. The XC and MP2 rows start from
+# a density converged to `DFT_CONVERGENCE`, built untimed; `scf_dft` converges its own at
+# `SCF_CONVERGENCE`, and adds the PT2 step for a double hybrid. `mp2` freezes the core of each atom
+# (`FROZEN_CORE` orbitals); its count is part of the cache key.
+const DFT_THREADS = (1, 4)
+const DFT_CONVERGENCE = 1.0e-10
+const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
+const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
+const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
+const DFT_ROWS = (
+    ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
+    ("grid", "benzene", nothing, 1, nothing), ("grid", "benzene", nothing, 3, nothing),
+    ("vxc_rks", "water", "lda", 1, nothing), ("vxc_rks", "water", "pbe", 1, nothing),
+    ("vxc_rks", "water", "tpss", 1, nothing), ("vxc_rks", "benzene", "pbe", 1, nothing),
+    ("vxc_uks", "o2", "pbe", 1, nothing),
+    ("mp2", "water", nothing, nothing, "def2-svp-jkfit"), ("mp2", "benzene", nothing, nothing, "def2-svp-jkfit"),
+    ("mp2", "o2", nothing, nothing, "def2-svp-jkfit"),
+    ("scf_dft", "water", "pbe", 1, nothing), ("scf_dft", "water", "pbe0", 1, nothing),
+    ("scf_dft", "water", "b3lyp", 1, nothing), ("scf_dft", "water", "b2plyp", 1, "def2-svp-jkfit"),
+    ("scf_dft", "benzene", "pbe", 1, nothing), ("scf_dft", "o2", "pbe", 1, nothing),
+)
+
 const ROUNDS = 7
 # Criterion, which times the oracle, takes at least 10 samples; both arms use 10.
 const REPS = 10
@@ -938,8 +966,8 @@ One group of the gate: the harness and the QuantumEngine arm each run `kernels` 
 process. `orb` is the orbitals file both arms read (`""` for none); `scf` is `nothing` or the SCF
 settings `(; reference, multiplicity, scf_convergence)` of a whole-SCF group.
 """
-gate_run(case, aux, threads, kernels; orb = "", scf = nothing) =
-    (; case, aux, threads, kernels = Tuple(kernels), orb, scf)
+gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
+    (; case, aux, threads, kernels = Tuple(kernels), orb, scf, dft)
 
 scf_settings(case, kernel) =
     (reference = kernel == "scf_uhf" ? "uhf" : "rhf", multiplicity = MULTIPLICITY[case], scf_convergence = SCF_CONVERGENCE)
@@ -954,6 +982,7 @@ function oracle_cache_key(build, run, kernel)
         basis = [git_hash(joinpath(basis, f)) for f in files], orbitals = isempty(orb) ? "" : git_hash(orb),
     )
     scf === nothing || (key = merge(key, (; scf)))
+    run.dft === nothing || (key = merge(key, (; run.dft...)))
     haskey(OCCUPIED, case) && (key = merge(key, (; occupied = OCCUPIED[case])))
     return key
 end
@@ -1008,6 +1037,30 @@ function scf_runs()
     return runs
 end
 
+# The SCF settings of a DFT or MP2 group: `reference` is `rhf`/`uhf` for `mp2` and `rks`/`uks` for
+# the Kohn-Sham kernels.
+function dft_scf_settings(case, kernel)
+    open = MULTIPLICITY[case] > 1
+    reference = kernel == "mp2" ? (open ? "uhf" : "rhf") : (open ? "uks" : "rks")
+    convergence = kernel == "scf_dft" ? SCF_CONVERGENCE : DFT_CONVERGENCE
+    return (; reference, multiplicity = MULTIPLICITY[case], scf_convergence = convergence)
+end
+
+# The runs of the DFT groups. `dft` holds the settings of the key and of the harness arguments:
+# `functional` and `grid_level` where the kernel takes them, `frozen` for `mp2` and the double hybrids.
+function dft_runs()
+    runs = []
+    for (kernel, case, functional, level, aux) in DFT_ROWS, threads in DFT_THREADS
+        dft = (;)
+        functional === nothing || (dft = merge(dft, (; functional)))
+        level === nothing || (dft = merge(dft, (; grid_level = level)))
+        (kernel == "mp2" || functional in DOUBLE_HYBRIDS) && (dft = merge(dft, (; frozen = FROZEN_CORE[case])))
+        scf = kernel == "grid" ? nothing : dft_scf_settings(case, kernel)
+        push!(runs, gate_run(case, aux, threads, (kernel,); scf, dft))
+    end
+    return runs
+end
+
 # The arguments both arms take for `run`, other than the kernels and the build.
 function run_args(run)
     a = ["--threads", string(run.threads), "--nocc", string(NOCC[run.case]), "--reps", string(REPS)]
@@ -1015,6 +1068,10 @@ function run_args(run)
     isempty(run.orb) || append!(a, ["--orbitals", run.orb])
     run.scf === nothing ||
         append!(a, ["--multiplicity", string(run.scf.multiplicity), "--scf-convergence", string(run.scf.scf_convergence)])
+    if run.dft !== nothing
+        haskey(run.dft, :functional) && append!(a, ["--method", run.dft.functional])
+        haskey(run.dft, :grid_level) && append!(a, ["--grid-level", string(run.dft.grid_level)])
+    end
     return a
 end
 
@@ -1179,15 +1236,16 @@ function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
     groups = getopt(args, "groups", "integrals")
-    groups in ("integrals", "scf") || throw(ArgumentError("bench: --groups is integrals or scf, got $groups"))
+    groups in ("integrals", "scf", "dft") || throw(ArgumentError("bench: --groups is integrals, scf or dft, got $groups"))
     oracle_only = "--oracle-only" in args
+    (groups == "dft" && !oracle_only) && throw(ArgumentError("bench: the dft groups have no QuantumEngine arm; run them with --oracle-only"))
     harness = harness_binaries()
     meta = (; oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), rustc = readchomp(`rustc --version`), lock)
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = groups == "integrals" ? integral_runs(mktempdir()) : scf_runs()
+    runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() : dft_runs()
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
@@ -1269,7 +1327,7 @@ function measure(args)
     threads = isempty(t) ? nothing : parse(Int, t)
     a = getopt(args, "aux", "")
     aux = isempty(a) ? nothing : a
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., DFT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -1277,11 +1335,13 @@ function measure(args)
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs()])
+    runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); dft_runs()])
     isempty(runs) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
     oracle = oracle_entries(runs)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
+    any(in(DFT_KERNELS), kernels) &&
+        throw(ArgumentError("bench: the dft kernels have no QuantumEngine arm: 20 20 12 61 79 80 81 399 33 98 100 204 250 395 398 400 701join(filter(in(DFT_KERNELS), kernels), ','))"))
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)

@@ -18,6 +18,9 @@ use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, Criterion, SamplingMode};
 
 use nalgebra::DMatrix;
+use quantum_engine::correlation::mp2::calculate_mp2_ri;
+use quantum_engine::dft::grid::{DftGrid, get_grid_params};
+use quantum_engine::dft::vxc::{XcMethod, build_vxc, build_vxc_uhf};
 use quantum_engine::basis::shell::Shell;
 use quantum_engine::gradients::kinetic::second_deriv_kinetic_shell_shell;
 use quantum_engine::gradients::nuclear_attraction::second_deriv_nuclear_attraction_shell_shell;
@@ -49,7 +52,7 @@ use quantum_engine::scf::ri_j::{
 };
 use quantum_engine::scf::ri_k::build_k_ri_mode;
 use quantum_engine::scf::ri_mo::build_ri_mo_tensors;
-use quantum_engine::scf::scf_cycle::{ScfOptions, scf_dispatch};
+use quantum_engine::scf::scf_cycle::{ScfOptions, ScfResult, scf_dispatch};
 use quantum_engine::scf::utils::{
     apply_level_shift, build_kinetic_matrix, build_one_electron_matrix, build_overlap_matrix,
     solve_roothaan,
@@ -98,6 +101,11 @@ const ALL_KERNELS: &[&str] = &[
     "scf_uhf",
     "scf_rij",
     "scf_rijk",
+    "grid",
+    "vxc_rks",
+    "vxc_uks",
+    "mp2",
+    "scf_dft",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -112,6 +120,7 @@ const RI_KERNELS: &[&str] = &[
     "g_ri_k",
     "scf_rij",
     "scf_rijk",
+    "mp2",
 ];
 
 /// The kernels on the SCF iterates of `ScfSetup`.
@@ -129,6 +138,12 @@ const SCF_STEP_KERNELS: &[&str] = &[
 
 /// The whole-SCF kernels: one `scf_dispatch` per call.
 const SCF_KERNELS: &[&str] = &["scf_rhf", "scf_uhf", "scf_rij", "scf_rijk"];
+
+/// The DFT kernels, which take `--grid-level`; all of them but `grid` also take `--method`.
+const DFT_KERNELS: &[&str] = &["grid", "vxc_rks", "vxc_uks", "scf_dft"];
+
+/// The kernels that converge an SCF in the untimed setup (`mp2` on a Hartree-Fock reference; `scf_dft` converges its own, timed).
+const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2"];
 
 /// Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the QE arm.
 const SCHWARZ_CUT: f64 = 1e-12;
@@ -154,6 +169,8 @@ struct Args {
     orbitals: Option<String>,
     multiplicity: usize,
     scf_convergence: Option<f64>,
+    method: Option<String>,
+    grid_level: Option<usize>,
 }
 
 fn fail(msg: &str) -> ! {
@@ -174,6 +191,8 @@ fn parse_args() -> Args {
     let mut orbitals = None;
     let mut multiplicity = 1;
     let mut scf_convergence = None;
+    let mut method = None;
+    let mut grid_level = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -196,6 +215,8 @@ fn parse_args() -> Args {
             "--build" => build = Some(value),
             "--orbitals" => orbitals = Some(value),
             "--multiplicity" => multiplicity = count(&value),
+            "--method" => method = Some(value),
+            "--grid-level" => grid_level = Some(value.parse().unwrap_or_else(|_| fail(&format!("{key} takes a non-negative integer, got {value}")))),
             "--scf-convergence" => {
                 let x: f64 = value.parse().unwrap_or_else(|_| {
                     fail(&format!("{key} takes a positive number, got {value}"))
@@ -221,6 +242,8 @@ fn parse_args() -> Args {
         orbitals,
         multiplicity,
         scf_convergence,
+        method,
+        grid_level,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -232,9 +255,21 @@ fn parse_args() -> Args {
         if !ALL_KERNELS.contains(&k.as_str()) {
             fail(&format!("unknown kernel {k}"));
         }
-        if RI_KERNELS.contains(&k.as_str()) != args.aux.is_some() {
+        // `scf_dft` runs the PT2 step, and so needs an auxiliary set, for double hybrids only.
+        let needs_aux = if k == "scf_dft" {
+            args.method.as_deref().is_some_and(|m| is_double_hybrid(&dft_method(m)))
+        } else {
+            RI_KERNELS.contains(&k.as_str())
+        };
+        if needs_aux != args.aux.is_some() {
             fail(&format!(
-                "kernel {k}: the RI kernels need --aux and the others run without it"
+                "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid) need --aux and the others run without it"
+            ));
+        }
+        let dft = DFT_KERNELS.contains(&k.as_str());
+        if dft != args.grid_level.is_some() || (dft && k != "grid") != args.method.is_some() {
+            fail(&format!(
+                "kernel {k}: --grid-level belongs to the DFT kernels (grid, vxc_rks, vxc_uks, scf_dft) and --method to those but grid"
             ));
         }
     }
@@ -242,28 +277,54 @@ fn parse_args() -> Args {
         .kernels
         .iter()
         .map(String::as_str)
-        .filter(|k| SCF_KERNELS.contains(k))
+        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || *k == "scf_dft")
         .collect();
     if scf.is_empty() {
         if args.scf_convergence.is_some() || args.multiplicity != 1 {
-            fail("--scf-convergence and --multiplicity are options of the whole-SCF kernels only");
+            fail("--scf-convergence and --multiplicity are options of the SCF-based kernels only");
         }
     } else {
         if args.scf_convergence.is_none() {
-            fail("the whole-SCF kernels need --scf-convergence");
+            fail("the SCF-based kernels need --scf-convergence");
         }
         // `scf_dispatch` runs the restricted cycle at multiplicity 1 and the unrestricted one
         // otherwise, so the kernel name and the multiplicity must agree.
         for k in &scf {
-            if (*k == "scf_uhf") != (args.multiplicity > 1) {
+            let open = args.multiplicity > 1;
+            let bad = match *k {
+                "scf_uhf" | "vxc_uks" => !open,
+                "scf_dft" | "mp2" => false,
+                _ => open,
+            };
+            if bad {
                 fail(&format!(
-                    "kernel {k} with --multiplicity {}: scf_uhf needs a multiplicity above 1, the others 1",
+                    "kernel {k} with --multiplicity {}: scf_uhf and vxc_uks need a multiplicity above 1, scf_dft and mp2 either, the others 1",
                     args.multiplicity
                 ));
             }
         }
     }
     args
+}
+
+/// The oracle's method for a `--method` name.
+fn dft_method(name: &str) -> Method {
+    match name {
+        "lda" => Method::LDA,
+        "pbe" => Method::PBE,
+        "blyp" => Method::BLYP,
+        "b3lyp" => Method::B3LYP,
+        "pbe0" => Method::PBE0,
+        "tpss" => Method::TPSS,
+        "b2plyp" => Method::B2PLYP,
+        "mpw2plyp" => Method::MPW2PLYP,
+        "dsd-pbep86" => Method::DSDPBEP86,
+        _ => fail(&format!("unknown --method {name}")),
+    }
+}
+
+fn is_double_hybrid(m: &Method) -> bool {
+    matches!(m, Method::B2PLYP | Method::MPW2PLYP | Method::DSDPBEP86)
 }
 
 /// A JSON string literal; the values written here are ASCII names without quotes or escapes.
@@ -400,6 +461,9 @@ struct Setup {
     c: DMatrix<f64>,
     schwarz: Vec<Vec<f64>>,
     scf: Option<ScfSetup>,
+    /// The converged Hartree-Fock (`mp2`) or Kohn-Sham (`vxc_rks`, `vxc_uks`) result the DFT and MP2
+    /// kernels start from, built untimed.
+    reference: Option<ScfResult>,
 }
 
 /// The inputs of the SCF step kernels, from plain Roothaan iterations (no DIIS, damping or level
@@ -537,6 +601,30 @@ fn scf_options(kernel: &str, args: &Args) -> ScfOptions {
     ScfOptions::from_input(&input)
 }
 
+/// The oracle's options for a Kohn-Sham run, as its CLI builds them: `method` (or Hartree-Fock for
+/// `None`), `grid_level`, the multiplicity and `scf_convergence`.
+fn dft_options(args: &Args, method: Option<&str>, grid_level: usize) -> ScfOptions {
+    let mut input = InputFile::default();
+    input.method = method.map_or(Method::RHF, dft_method);
+    input.scf_convergence = args.scf_convergence.unwrap();
+    input.multiplicity = args.multiplicity;
+    input.grid_level = grid_level;
+    ScfOptions::from_input(&input)
+}
+
+/// The oracle's XC definition of `--method`.
+fn dft_xc(args: &Args) -> XcMethod {
+    dft_options(args, args.method.as_deref(), args.grid_level.unwrap())
+        .xc_method
+        .unwrap_or_else(|| fail("the method has no XC functional"))
+}
+
+/// A converged SCF from the in-memory H and S, silent.
+fn converge(shells: &[Shell], atoms: &[Atom], nelec: usize, h: &DMatrix<f64>, s: &DMatrix<f64>, opts: &ScfOptions) -> ScfResult {
+    let mut writer = OutputWriter::silent();
+    scf_dispatch(shells, atoms, nelec, h, s, opts, &mut writer).unwrap_or_else(|e| fail(&format!("setup SCF: {e}")))
+}
+
 fn sum_squares_vec(v: &[f64]) -> f64 {
     v.iter().map(|x| x * x).sum()
 }
@@ -605,6 +693,14 @@ fn main() {
     } else {
         None
     };
+    let reference = args
+        .kernels
+        .iter()
+        .any(|k| SETUP_SCF_KERNELS.contains(&k.as_str()))
+        .then(|| {
+            let opts = dft_options(&args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            converge(&shells, &atoms, nelec, &h, &s, &opts)
+        });
     let setup = Setup {
         atoms,
         shells,
@@ -616,10 +712,11 @@ fn main() {
         c,
         schwarz,
         scf,
+        reference,
     };
 
     println!(
-        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}}}",
+        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}, \"method\": {}, \"grid_level\": {}}}",
         js(&args.build),
         js(&commit),
         js(&case),
@@ -634,6 +731,8 @@ fn main() {
         jf(gap),
         args.multiplicity,
         args.scf_convergence.map_or("null".to_string(), jf),
+        args.method.as_deref().map_or("null".to_string(), js),
+        args.grid_level.map_or("null".to_string(), |g| g.to_string()),
     );
 
     for kernel in &args.kernels {
@@ -833,6 +932,71 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
             let (a, b, g) =
                 time_calls(reps, || grad_ri_k(sh, &st.aux, &st.c, args.nocc, &st.atoms));
             (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // The molecular grid at `--grid-level`: `count` is its point count, the check is
+        // Σ w exp(-|r|²) over its points.
+        "grid" => {
+            let (nr, order) = get_grid_params(args.grid_level.unwrap());
+            let (a, b, g) = time_calls(reps, || DftGrid::new(&st.atoms, nr, order));
+            let check = g
+                .points
+                .iter()
+                .map(|p| p.weight * (-(p.r[0] * p.r[0] + p.r[1] * p.r[1] + p.r[2] * p.r[2])).exp())
+                .sum();
+            (a, b, g.len(), vec![check])
+        }
+        // One restricted XC matrix at the converged density of the method's own SCF; the grid is
+        // setup. The check is E_xc.
+        "vxc_rks" => {
+            let r = st.reference.as_ref().unwrap();
+            let xc = dft_xc(args);
+            let (nr, order) = get_grid_params(args.grid_level.unwrap());
+            let grid = DftGrid::new(&st.atoms, nr, order);
+            let (a, b, (_, e)) = time_calls(reps, || {
+                build_vxc(sh, &r.density, r.mo_coeffs.as_ref(), Some(args.nocc), &st.atoms, xc.clone(), Some(&grid))
+            });
+            (a, b, 0, vec![e.exc])
+        }
+        // As `vxc_rks` with the α and β densities of an unrestricted result.
+        "vxc_uks" => {
+            let r = st.reference.as_ref().unwrap();
+            let xc = dft_xc(args);
+            let (nr, order) = get_grid_params(args.grid_level.unwrap());
+            let grid = DftGrid::new(&st.atoms, nr, order);
+            let d_b = r.density_beta.as_ref().unwrap_or_else(|| fail("vxc_uks: the SCF result has no β density"));
+            let d_a = &r.density - d_b;
+            let (a, b, (_, _, e)) = time_calls(reps, || {
+                build_vxc_uhf(sh, &d_a, d_b, &st.atoms, xc.clone(), Some(&grid))
+            });
+            (a, b, 0, vec![e.exc])
+        }
+        // RI-MP2 (frozen core by atom) on the converged Hartree-Fock result; the check is the
+        // correlation energy.
+        "mp2" => {
+            let r = st.reference.as_ref().unwrap();
+            let (a, b, e) = time_calls(reps, || {
+                calculate_mp2_ri(sh, &st.aux, &st.atoms, r).unwrap_or_else(|e| fail(&format!("mp2: {e}")))
+            });
+            (a, b, 0, vec![e])
+        }
+        // One whole Kohn-Sham SCF per call, plus the PT2 step of a double hybrid (`c_MP2` times
+        // the RI-MP2 correlation of the converged result); the check is the total energy.
+        "scf_dft" => {
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap());
+            let c_mp2 = opts.xc_method.as_ref().map_or(0.0, XcMethod::c_mp2);
+            let (a, b, e) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                let r = scf_dispatch(sh, &st.atoms, st.nelec, &st.h, &st.s, &opts, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("scf_dft: {e}")));
+                if c_mp2 > 0.0 {
+                    let e2 = calculate_mp2_ri(sh, &st.aux, &st.atoms, &r)
+                        .unwrap_or_else(|e| fail(&format!("scf_dft: {e}")));
+                    r.energy + c_mp2 * e2
+                } else {
+                    r.energy
+                }
+            });
+            (a, b, 0, vec![e])
         }
         k if SCF_STEP_KERNELS.contains(&k) => scf_step_kernel(k, st, args),
         // One whole SCF from the in-memory H and S per call, populations included (the oracle
