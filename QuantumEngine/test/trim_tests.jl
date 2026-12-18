@@ -172,6 +172,14 @@
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
             const RHF_64 = typeof(resolve_functional(Val(:rhf), Float64))
+            using QuantumEngine.Correlation: FrozenCore, MOIntegrals, MP2Workspace, frozen_core, ri_mo_integrals, mp2
+            const MOI64 = MOIntegrals{Float64, Array{Float64, 3}}
+            const MOI32 = MOIntegrals{Float32, Array{Float32, 3}}
+            const MPW64 = MP2Workspace{Float64, QuantumEngine.Correlation._MP2Job{Float64, Array{Float64, 3}}}
+            const MPW32 = MP2Workspace{Float32, QuantumEngine.Correlation._MP2Job{Float32, Array{Float32, 3}}}
+            mo_kw(ctx, C, no, nv, f) = ri_mo_integrals(ctx, C, no, nv; blocks = (:ov, :oo, :vv), frozen = f)
+            new_mp2ws(::Type{T}, mo, w) where {T} = MP2Workspace{T}(mo; nworkers = w)
+            mp2_kw(r, mo, f, w) = mp2(r, mo; frozen = f, nworkers = w)
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -800,5 +808,17 @@
         xc_energy_potential!(Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE, Matrix{Float64}, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}, Matrix{Float64}),
+        # The RI-MP2 of `Correlation`: the frozen core, the MO integrals in Float64 and Float32, the
+        # workspace and the contraction of each reference, and `mp2` of each reference.
+        frozen_core(Mol),
+        mo_kw(Ctx64, Matrix{Float64}, Int, Int, FrozenCore),
+        mo_kw(Ctx32, Matrix{Float32}, Int, Int, FrozenCore),
+        new_mp2ws(Type{Float64}, MOI64, Int),
+        new_mp2ws(Type{Float32}, NTuple{2, MOI32}, Int),
+        QuantumEngine.Correlation.mp2_energy!(MPW64, MOI64, Vector{Float64}, FrozenCore),
+        QuantumEngine.Correlation.mp2_energy!(MPW32, NTuple{2, MOI32}, NTuple{2, Vector{Float32}}, FrozenCore),
+        mp2_kw(R64, MOI64, FrozenCore, Int),
+        mp2_kw(U64, NTuple{2, MOI64}, FrozenCore, Int),
+        mp2_kw(R32, MOI32, FrozenCore, Int),
     )
 end

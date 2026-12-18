@@ -25,6 +25,7 @@ makedocs(;
         "Integrals" => "integrals.md",
         "Self-consistent field" => "scf.md",
         "Density functional theory" => "dft.md",
+        "Correlation" => "correlation.md",
         "Nuclear gradients" => "gradients.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",

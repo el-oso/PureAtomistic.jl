@@ -9,6 +9,8 @@
 "src/basis/names.jl" = 1.00
 "src/basis/search.jl" = 1.00
 "src/basis/types.jl" = 1.00
+"src/correlation/Correlation.jl" = 1.00
+"src/correlation/mp2.jl" = 1.00
 "src/dft/DFT.jl" = 1.00
 "src/dft/angular.jl" = 1.00
 "src/dft/aos.jl" = 1.00

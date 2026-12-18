@@ -35,6 +35,9 @@ gives.
 | `dsd-pbep86` (`DFT.resolve_functional`) | PureXC's `dsd_pbep86()`, parameter set B of Kozuch and Martin (2011): PBE exchange 0.30, P86 correlation 0.43, exact exchange 0.70, PT2 fractions opposite-spin 0.53 and same-spin 0.25 | PBE exchange (101) and P86 (132), exact exchange 0.68, correlation weight 1 − 0.46, one PT2 coefficient 0.46 on the whole MP2 energy (`runners/mod.rs:275`, `runners/single_point.rs:237`) | the oracle's parameters are neither published set; QuantumEngine has no energy parity with the oracle for this method |
 | `pbe-vdw`, `b88-vdw` (`DFT.resolve_functional`) | vdW-DF: PBE or B88 exchange, PW92 correlation and the nonlocal correlation of Dion et al. (2004); `FunctionalUnavailable` (Track B B13) until PureXC has the nonlocal correlation | plain PBE (101, 130) and BLYP (106, 131), no van der Waals term (`runners/mod.rs:269-270`) | the method names denote vdW-DF (Klimeš et al. 2010); the oracle drops the nonlocal term |
 | `tpss`, `scan`, `m06l`, `m062x`, `b97x-d`, `wb97m-v` (`DFT.resolve_functional`) | `FunctionalUnavailable` naming the PureXC functionals and Track B steps | Libxc functionals through rustxc (`runners/mod.rs:250-280`) | PureXC does not have these functionals |
+| an MP2 frozen-core count at or above an occupied count (`FrozenCore(n)` or the default) | `ArgumentError` from `ri_mo_integrals` and `mp2` | a warning, and no orbital is frozen (`correlation/mp2.rs:37-40`) | fail-fast: the run asked for a frozen core it cannot have |
+| the default MP2 frozen core of an atom with `Z > 54` | `ArgumentError` naming `Z`; `FrozenCore(n)` gives the count | 0 for the atom (`correlation/mp2.rs:206`) | the oracle's table ends at Z = 54 and freezes nothing beyond it |
+| an MP2 pair term with `\|ε_i + ε_j − ε_a − ε_b\| ≤ 1e-14` | added | skipped (`correlation/mp2.rs:129`, `:158`, `:188`) | a gapped reference has no such term; the oracle's skip changes no energy it can converge |
 
 ## The parity harness
 

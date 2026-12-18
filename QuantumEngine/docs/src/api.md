@@ -478,6 +478,22 @@ QuantumEngine.Integrals.Special.erf
 QuantumEngine.Integrals.Special.erfc
 ```
 
+## Correlation
+
+See [Correlation](correlation.md) for the evaluation form and the references.
+
+```@docs
+QuantumEngine.Correlation
+QuantumEngine.Correlation.FrozenCore
+QuantumEngine.Correlation.frozen_core
+QuantumEngine.Correlation.MOIntegrals
+QuantumEngine.Correlation.ri_mo_integrals
+QuantumEngine.Correlation.MP2Workspace
+QuantumEngine.Correlation.mp2_energy!
+QuantumEngine.Correlation.mp2
+Base.close(::QuantumEngine.Correlation.MP2Workspace)
+```
+
 ## JSON reader
 
 ```@docs

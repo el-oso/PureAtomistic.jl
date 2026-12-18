@@ -1,0 +1,40 @@
+"""
+    QuantumEngine.Correlation
+
+Correlation energies on a self-consistent field result. It holds the frozen-core count
+`FrozenCore` with its default `frozen_core`, the density-fitted molecular-orbital integrals
+`MOIntegrals` built by `ri_mo_integrals`, and the second-order Møller–Plesset energy `mp2`, restricted
+and unrestricted, with its allocation-free contraction `mp2_energy!` on an `MP2Workspace`.
+"""
+module Correlation
+
+using StrictMode: @strict_function, @strict_policy
+using LinearAlgebra: mul!
+using ..Errors: @msg
+using ..System: Molecule
+using ..SCF: SCFResult, RestrictedReference, UnrestrictedReference
+using ..Integrals: RIContext, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
+import ..Integrals: chunk!
+
+include("mp2.jl")
+
+export FrozenCore, frozen_core, MOIntegrals, ri_mo_integrals, MP2Workspace, mp2_energy!, mp2
+
+@strict_function signatures = [
+    (MP2Workspace{Float64, _MP2Job{Float64, Array{Float64, 3}}}, MOIntegrals{Float64, Array{Float64, 3}}, Vector{Float64}, FrozenCore),
+    (MP2Workspace{Float32, _MP2Job{Float32, Array{Float32, 3}}}, MOIntegrals{Float32, Array{Float32, 3}}, Vector{Float32}, FrozenCore),
+    (
+        MP2Workspace{Float64, _MP2Job{Float64, Array{Float64, 3}}}, NTuple{2, MOIntegrals{Float64, Array{Float64, 3}}},
+        NTuple{2, Vector{Float64}}, FrozenCore,
+    ),
+    (
+        MP2Workspace{Float32, _MP2Job{Float32, Array{Float32, 3}}}, NTuple{2, MOIntegrals{Float32, Array{Float32, 3}}},
+        NTuple{2, Vector{Float32}}, FrozenCore,
+    ),
+] mp2_energy!
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end

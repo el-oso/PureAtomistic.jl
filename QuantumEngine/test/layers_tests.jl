@@ -6,7 +6,7 @@
     using QuantumEngine, StrictModeTest
     QE = QuantumEngine
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
@@ -17,6 +17,7 @@
         QE.Integrals.Special => (),
         QE.DFT => (QE.Integrals, QE.Basis, QE.System, QE.Units, QE.Errors),
         QE.SCF => (QE.Errors,),
+        QE.Correlation => (QE.SCF, QE.Integrals, QE.Basis, QE.System, QE.Errors),
     )
     println("LAYERS OK")
     """
@@ -34,7 +35,7 @@ end
 @testitem "submodules read only each other's public names" tags = [:checks] begin
     using ExplicitImports
     QE = QuantumEngine
-    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF)
+    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation)
         @test isnothing(
             check_all_qualified_accesses_are_public(
                 M, pathof(QE); from = (QE,), allow_internal_accesses = false
@@ -61,7 +62,7 @@ end
 # functions and is not swept.
 @testitem "test_calls sweep finds no unresolved call" tags = [:checks] setup = [LayerWorkload] begin
     using StrictModeTest
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF)
+    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF, QuantumEngine.Correlation)
         @test length(test_calls(M)) > 0
     end
 end
@@ -69,7 +70,7 @@ end
 # Every exemption is still needed, has a compiled specialization, and states its reason.
 @testitem "every exemption is used and reasoned" tags = [:checks] setup = [LayerWorkload] begin
     using StrictMode, StrictModeTest
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF)
+    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF, QuantumEngine.Correlation)
         @test isempty(test_exemptions(M))
     end
     @test all(e -> !isempty(e.reason), StrictMode.exemptions())
