@@ -201,6 +201,13 @@
             const TEW_RIK64 = TwoElectronGradientWorkspace{Float64, RIK{BasisSet{Float64}}, GWS64, RIGW64}
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
+            using QuantumEngine.Gradients: GradientWorkspace, gradient!
+            new_gws(m, bs, b) = GradientWorkspace(m, bs, b)
+            const GR64 = typeof(GradientResult{Float64}(1))
+            const GR32 = typeof(GradientResult{Float32}(1))
+            const HFGW_D64 = GradientWorkspace{Float64, OEG64, TEW_D64, Mol}
+            const HFGW_P64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol}
+            const HFGW_D32 = GradientWorkspace{Float32, OEG32, TEW_D32, Mol32}
             using QuantumEngine.SCF: KSBuilder
             const KSB_PBE = KSBuilder{Float64, HFP64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
             const KSB_HF = KSBuilder{Float64, HFP64, Nothing}
@@ -879,5 +886,11 @@
         two_electron_gradient!(Matrix{Float64}, TEW_RIJ64, R64, Float64),
         two_electron_gradient!(Matrix{Float64}, TEW_RIJK64, U64, Float64),
         two_electron_gradient!(Matrix{Float64}, TEW_RIK64, R64, Float64),
+        # The Hartree-Fock gradient.
+        new_gws(Mol, BasisSet{Float64}, HFD64),
+        new_gws(Mol32, BasisSet{Float32}, HFD32),
+        gradient!(GR64, HFGW_D64, R64),
+        gradient!(GR64, HFGW_P64, U64),
+        gradient!(GR32, HFGW_D32, R32),
     )
 end
