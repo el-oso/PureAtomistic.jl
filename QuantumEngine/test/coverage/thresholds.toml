@@ -23,6 +23,7 @@
 "src/errors/Errors.jl" = 1.00
 "src/gradients/Gradients.jl" = 1.00
 "src/gradients/nuclear.jl" = 1.00
+"src/gradients/one_electron.jl" = 1.00
 "src/gradients/result.jl" = 1.00
 "src/gradients/weighted.jl" = 1.00
 "src/input/Input.jl" = 1.00

@@ -20,11 +20,19 @@ The energy-weighted density of the Pulay term is `W = Σ_i n_i ε_i C_i C_iᵀ` 
 energies and occupations of a converged run, checked against the electron count of the run, so a
 charged molecule and smeared occupations are weighted as the run occupied them.
 
+The one-electron term contracts a density matrix `P` with the derivatives of `T + V` and the Pulay term
+contracts `W` with the derivative of `S`, atom by atom, from the lower triangles of the symmetric
+matrices (the off-diagonal terms doubled). The nuclear-attraction derivative includes the operator
+term of every nucleus and point charge; the point charges themselves stay fixed.
+
 ```@docs
 QuantumEngine.Gradients.GradientResult
 QuantumEngine.Gradients.GRADIENT_COMPONENTS
 QuantumEngine.Gradients.nuclear_repulsion_gradient!
 QuantumEngine.Gradients.energy_weighted_density!
+QuantumEngine.Gradients.OneElectronGradientWorkspace
+QuantumEngine.Gradients.one_electron_gradient!
+QuantumEngine.Gradients.pulay_gradient!
 ```
 
 ## The oracle's gradients

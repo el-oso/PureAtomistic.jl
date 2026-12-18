@@ -34,8 +34,8 @@ using PureTaylor: Taylor
 # Float32; then the Hartree–Fock Fock builders of `SCF`, packed and integral-direct, serial and
 # threaded, with matrix and view arguments and their errors, in Float64 and Float32; then the
 # density-fitted Fock builders of `SCF` and their runs, in Float64 and Float32; then the result type, the
-# nuclear-repulsion gradient and the energy-weighted density of `Gradients`, on matrices and views,
-# with their errors, in Float64 and Float32.
+# nuclear-repulsion gradient, the energy-weighted density and the one-electron and Pulay gradients of
+# `Gradients`, on matrices and views, with their errors, in Float64 and Float32.
 # One unrestricted state with the guess `g`: the loop, one more iteration, the stop predicate and the
 # spin contamination with `S` as a matrix and a view. A function of its own, so that each call compiles
 # for concrete argument types.
@@ -2056,6 +2056,13 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
         e, o = T[-1, 0.5, 1], T[2, 0, 0]
         GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 6), C, e, o, 2)
         GRm.energy_weighted_density!(view(zeros(T, 5, 5), 1:4, 1:4), zeros(T, 4, 6), view(C, 1:4, 1:3), e, o, 2)
+        bsg = build_basis(molg, "sto-3g", T)
+        gwg = GRm.OneElectronGradientWorkspace(bsg)
+        Pg = fill(T(0.1), bsg.nao, bsg.nao)
+        GRm.one_electron_gradient!(zeros(T, 3, 3), gwg, Pg, molg)
+        GRm.one_electron_gradient!(view(zeros(T, 4, 4), 1:3, 1:3), gwg, view(Pg, 1:bsg.nao, 1:bsg.nao), molg)
+        GRm.pulay_gradient!(zeros(T, 3, 3), gwg, Pg)
+        GRm.pulay_gradient!(view(zeros(T, 4, 4), 1:3, 1:3), gwg, view(Pg, 1:bsg.nao, 1:bsg.nao))
         nt = (nuclear = zeros(T, 3, 2),)
         for f in (
                 () -> GRm.GradientResult{T}(-1), () -> GRm.GradientResult{T, typeof(nt)}(zeros(T, 3, 3), nt),
@@ -2067,6 +2074,10 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
                 () -> GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 6), C, T[1], o, 2),
                 () -> GRm.energy_weighted_density!(zeros(T, 3, 4), zeros(T, 4, 6), C, e, o, 2),
                 () -> GRm.energy_weighted_density!(zeros(T, 4, 4), zeros(T, 4, 1), C, e, o, 2),
+                () -> GRm.one_electron_gradient!(zeros(T, 2, 3), gwg, Pg, molg),
+                () -> GRm.one_electron_gradient!(zeros(T, 3, 3), gwg, zeros(T, 2, 2), molg),
+                () -> GRm.pulay_gradient!(zeros(T, 3, 2), gwg, Pg),
+                () -> GRm.pulay_gradient!(zeros(T, 3, 3), gwg, zeros(T, 2, 2)),
             )
             try
                 f()
