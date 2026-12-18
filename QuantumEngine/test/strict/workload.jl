@@ -1287,6 +1287,42 @@ function run_workload()
             end
         end
     end
+    # The radial and angular quadrature of `DFT` in Float64 and Float32: the Mura–Knowles nodes into
+    # caller vectors and into new ones, the grid levels and the error of an undefined level, every
+    # Lebedev rule, every orbit kind into a preallocated matrix and into a new one, and the errors of
+    # an unknown order, orbit kind and orbit size, rendered.
+    for T in (Float64, Float32)
+        rr, ww = zeros(T, 75), zeros(T, 75)
+        DFTm.mura_knowles_radial!(rr, ww, 75, T(2.5))
+        DFTm.mura_knowles_radial(40, T(2.5))
+        for order in DFTm.lebedev_orders()
+            DFTm.lebedev_rule(order, T)
+        end
+        for (kind, n) in ((1, 6), (2, 12), (3, 8), (4, 24), (5, 24), (6, 48))
+            DFTm.orbit_points!(zeros(T, 3, n), kind, T(0.2), T(0.5))
+            DFTm.orbit_points(kind, T(0.2), T(0.5))
+        end
+        for f in (() -> DFTm.lebedev_rule(7, T), () -> DFTm.orbit_points(7, T(0.2), T(0.5)),
+                () -> DFTm.orbit_points!(zeros(T, 3, 5), 4, T(0.2), T(0.5)),
+                () -> DFTm.orbit_points(4, T(0.5), T(0.5)), () -> DFTm.mura_knowles_radial!(zeros(T, 3), zeros(T, 4), 3, T(1)),
+                () -> DFTm.mura_knowles_radial!(zeros(T, 4), zeros(T, 4), 3, T(1)))
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, e)
+            end
+        end
+    end
+    DFTm.lebedev_orders()
+    for level in 0:5
+        try
+            DFTm.grid_level_spec(level)
+        catch e
+            e isa ArgumentError || rethrow()
+            showerror(io, e)
+        end
+    end
     # The options of `SCF` through the default and keyword constructors, with given and omitted
     # tolerances; each validation error, through the keyword and the positional constructor, and a type
     # without floors; the floors; and a restricted and an unrestricted result with its densities, and

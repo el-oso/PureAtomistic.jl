@@ -160,7 +160,8 @@
             const RIK64 = RIBuilder{Float64, RIK{BasisSet{Float64}}, Ctx64, JKW}
             const StRIJK64 = SCFState{Float64, RestrictedReference, 1, RIJK64}
             const UtRIK64 = SCFState{Float64, UnrestrictedReference, 2, RIK64}
-            using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2
+            using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2, mura_knowles_radial!, mura_knowles_radial,
+                grid_level_spec, lebedev_rule, lebedev_orders, orbit_points!, orbit_points
             spec_name(spec) = spec.name
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
@@ -751,5 +752,18 @@
         exx(RHF_64),
         pt2(B2PLYP_32),
         pt2(RHF_64),
+        # The radial and angular quadrature in Float64 and Float32.
+        mura_knowles_radial!(Vector{Float64}, Vector{Float64}, Int, Float64),
+        mura_knowles_radial!(Vector{Float32}, Vector{Float32}, Int, Float32),
+        mura_knowles_radial(Int, Float64),
+        mura_knowles_radial(Int, Float32),
+        grid_level_spec(Int),
+        lebedev_rule(Int, Type{Float64}),
+        lebedev_rule(Int, Type{Float32}),
+        lebedev_orders(),
+        orbit_points!(Matrix{Float64}, Int, Float64, Float64),
+        orbit_points!(Matrix{Float32}, Int, Float32, Float32),
+        orbit_points(Int, Float64, Float64),
+        orbit_points(Int, Float32, Float32),
     )
 end

@@ -1,0 +1,231 @@
+# The angular quadrature of `DFT`: octahedral orbits and the Lebedev-type rules.
+
+@testitem "orbit points: kinds" begin
+    using QuantumEngine.DFT: orbit_points
+    # Parameters (a, b) per kind; c = √(1 - a² - b²) for kind 6.
+    params = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.3, sqrt(1 - 2 * 0.3^2)), (0.6, 0.8), (0.2, 0.5))
+    sizes = (6, 12, 8, 24, 24, 48)
+    for T in (Float64, Float32), kind in 1:6
+        a, b = T.(params[kind])
+        P = orbit_points(kind, a, b)
+        @test eltype(P) == T
+        @test size(P) == (3, sizes[kind])
+        @test allunique(eachcol(P))
+        # Measured largest |‖x‖ - 1| over the six kinds: 0.5 eps in both types; bound 1 eps.
+        @test all(abs(hypot(x[1], x[2], x[3]) - 1) <= eps(T) for x in eachcol(P))
+        # The orbit is closed under every permutation and sign change of the coordinates.
+        pts = Set(Tuple.(eachcol(P)))
+        for x in pts, perm in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, 1), (1, -1, -1))
+            # Adding zero turns -0.0 into 0.0, which `Set` keeps apart.
+            @test (sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts
+        end
+    end
+end
+
+@testitem "orbit points: generic indexing" begin
+    using QuantumEngine.DFT: orbit_points, orbit_points!
+    using OffsetArrays: OffsetArray
+    for (kind, a, b, n) in ((1, 0.0, 0.0, 6), (4, 0.3, sqrt(1 - 2 * 0.3^2), 24), (6, 0.2, 0.5, 48))
+        P0 = orbit_points(kind, a, b)
+        big = zeros(5, n + 4)
+        orbit_points!(view(big, 2:4, 3:(n + 2)), kind, a, b)
+        @test big[2:4, 3:(n + 2)] == P0
+        O = OffsetArray(zeros(3, n), 0:2, -3:(n - 4))
+        orbit_points!(O, kind, a, b)
+        @test collect(O) == P0
+        @test axes(O) == (0:2, -3:(n - 4))
+    end
+end
+
+@testitem "orbit points: errors" begin
+    using QuantumEngine.DFT: orbit_points, orbit_points!
+    @test_throws "dft: orbit kind 7 is not one of" orbit_points(7, 0.1, 0.2)
+    @test_throws "dft: orbit kind 0 is not one of" orbit_points(0, 0.1, 0.2)
+    @test_throws "dft: an orbit of kind 4 has 24 points" orbit_points!(zeros(3, 12), 4, 0.3, 0.9)
+    # (a, a, a) is the (1,1,1) orbit: 8 distinct points, not 24.
+    @test_throws "dft: the parameters give 8 points for orbit kind 4, not 24" orbit_points(4, 1 / sqrt(3), 1 / sqrt(3))
+end
+
+@testitem "orbit points: allocation-free" tags = [:checks] begin
+    using QuantumEngine.DFT: orbit_points!
+    using StrictModeTest
+    for T in (Float64, Float32), (kind, n) in ((1, 6), (2, 12), (3, 8), (4, 24), (5, 24), (6, 48))
+        P = zeros(T, 3, n)
+        @test (@test_noalloc orbit_points!(P, kind, T(0.2), T(0.5))) === P
+    end
+end
+
+@testmodule LebedevCheck begin
+    using Test
+    using QuantumEngine.DFT: DFT, lebedev_rule, orbit_points!
+
+    # The orbit counts (n1, ..., n6) of each rule.
+    const COUNTS = Dict(
+        26 => (1, 1, 1, 0, 0, 0), 50 => (1, 1, 1, 1, 0, 0), 110 => (1, 0, 1, 3, 1, 0),
+        194 => (1, 1, 1, 4, 1, 1), 302 => (1, 0, 1, 6, 2, 2), 434 => (1, 1, 1, 7, 2, 4),
+        590 => (1, 0, 1, 9, 3, 6),
+    )
+    const SIZES = (6, 12, 8, 24, 24, 48)
+
+    # All real spherical harmonics Y_lm, l ≤ lmax, orthonormal on the unit sphere, at the point (x, y, z):
+    # the Legendre recurrence in l at fixed m on the polynomial part of Y_lm, times Re and Im of (x + iy)^m.
+    function harmonics(lmax, x::T, y::T, z::T) where {T}
+        out = T[]
+        cm, sm = one(T), zero(T)
+        pmm = inv(sqrt(4 * T(pi)))
+        for m in 0:lmax
+            if m > 0
+                cm, sm = cm * x - sm * y, sm * x + cm * y
+                pmm *= sqrt(T(2m + 1) / (2m))
+            end
+            plm = Dict{Int,T}(m => pmm)
+            m + 1 <= lmax && (plm[m + 1] = z * sqrt(T(2m + 3)) * pmm)
+            for l in (m + 2):lmax
+                a = sqrt(T(4l^2 - 1) / (l^2 - m^2))
+                b = sqrt(T((l - 1)^2 - m^2) / (4(l - 1)^2 - 1))
+                plm[l] = a * (z * plm[l - 1] - b * plm[l - 2])
+            end
+            for l in m:lmax
+                m == 0 ? push!(out, plm[l]) : push!(out, sqrt(T(2)) * plm[l] * cm, sqrt(T(2)) * plm[l] * sm)
+            end
+        end
+        out
+    end
+
+    # Largest |Σ wᵢ Y_lm(xᵢ) - δ_l0 / √(4π)| over l ≤ lmax, for points P and weights w, in BigFloat.
+    function moment_error(P, w, lmax)
+        e = zero(BigFloat)
+        total = zeros(BigFloat, (lmax + 1)^2)
+        for i in axes(P, 2)
+            total .+= BigFloat(w[i]) .* harmonics(lmax, BigFloat(P[1, i]), BigFloat(P[2, i]), BigFloat(P[3, i]))
+        end
+        total[1] -= inv(sqrt(4 * BigFloat(pi)))
+        maximum(abs, total)
+    end
+
+    # The rule from the stored parameters, in BigFloat.
+    function bigfloat_rule(order)
+        orbits = DFT.LEBEDEV_ORBITS[order]
+        P = Matrix{BigFloat}(undef, 3, order)
+        w = Vector{BigFloat}(undef, order)
+        c = 1
+        for (kind, a, b, v) in orbits
+            n = SIZES[kind]
+            orbit_points!(view(P, :, c:(c + n - 1)), kind, parse(BigFloat, a), parse(BigFloat, b))
+            w[c:(c + n - 1)] .= parse(BigFloat, v)
+            c += n
+        end
+        P, w
+    end
+
+    # The measures of one rule: the largest weight-sum and harmonic error of the BigFloat rule built from
+    # the stored parameters, and of the rule in each working type evaluated exactly (BigFloat sums of its
+    # rounded points and weights), in units of eps of the type; the smallest weight.
+    function measures(order)
+        degree = DFT.LEBEDEV_DEGREE[order]
+        P, w = bigfloat_rule(order)
+        out = (; stored = Float64(moment_error(P, w, degree)), stored_sum = Float64(abs(sum(w) - 1)))
+        for T in (Float64, Float32)
+            Pt, wt = lebedev_rule(order, T)
+            e = Float64(moment_error(Pt, wt, degree)) / eps(T)
+            s = Float64(abs(sum(BigFloat.(wt)) - 1)) / eps(T)
+            out = merge(out, NamedTuple{(Symbol(T, :_moments), Symbol(T, :_sum))}((e, s)))
+        end
+        merge(out, (; minweight = Float64(minimum(w)), degree))
+    end
+
+    # The exactness proof of one rule: positive weights summing to 1, and every real spherical harmonic
+    # of degree ≤ the rule's degree integrated to its exact value, from the stored parameters in
+    # BigFloat (error bound 4e-30: the parameters have 30 digits; measured largest 2.0e-30 over the
+    # rules) and for the rule in each working type, the sums evaluated exactly in BigFloat (bound
+    # 2 eps of the type; measured largest 1.07 eps; weight sum within 1 eps, measured largest 0.32).
+    function check_rule(order, degree)
+        m = measures(order)
+        @test m.degree == degree
+        @test m.minweight > 0
+        @test m.stored_sum <= 4e-30
+        @test m.stored <= 4e-30
+        for T in (Float64, Float32)
+            @test m[Symbol(T, :_moments)] <= 2
+            @test m[Symbol(T, :_sum)] <= 1
+        end
+    end
+end
+
+@testitem "lebedev: orbit counts" setup = [LebedevCheck] begin
+    using QuantumEngine.DFT: DFT, lebedev_rule, lebedev_orders
+    @test lebedev_orders() == sort(collect(keys(LebedevCheck.COUNTS)))
+    @test sort(collect(keys(DFT.LEBEDEV_DEGREE))) == lebedev_orders()
+    for order in lebedev_orders(), T in (Float64, Float32)
+        orbits = DFT.LEBEDEV_ORBITS[order]
+        counts = ntuple(k -> count(o -> o[1] == k, orbits), 6)
+        @test counts == LebedevCheck.COUNTS[order]
+        @test order == sum(counts .* LebedevCheck.SIZES)
+        P, w = lebedev_rule(order, T)
+        @test eltype(P) == T && eltype(w) == T
+        @test size(P) == (3, order) && length(w) == order
+        @test allunique(eachcol(P))
+        # The points lie on the unit sphere to the rounding of the working type: measured largest
+        # |‖x‖ - 1| over all rules is below 1 eps in both types; bound 2 eps.
+        @test all(abs(hypot(x[1], x[2], x[3]) - 1) <= 2 * eps(T) for x in eachcol(P))
+        # The rule is invariant under the 48 octahedral operations: every point's image is a point.
+        pts = Set(Tuple.(eachcol(P)))
+        for x in eachcol(P), perm in ((1, 2, 3), (2, 3, 1), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, -1))
+            @test (sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts
+        end
+    end
+end
+
+@testitem "lebedev: unknown order" begin
+    using QuantumEngine.DFT: lebedev_rule, lebedev_orders
+    @test_throws "dft: no Lebedev rule with 27 points; the valid orders are $(join(lebedev_orders(), ", "))" lebedev_rule(27, Float64)
+    @test_throws ArgumentError lebedev_rule(0, Float32)
+end
+
+@testitem "lebedev: built once" begin
+    using QuantumEngine.DFT: lebedev_rule
+    for T in (Float64, Float32)
+        @test lebedev_rule(110, T) === lebedev_rule(110, T)
+    end
+    @test lebedev_rule(110, Float64) !== lebedev_rule(110, Float32)
+end
+
+@testitem "lebedev: 26" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(26, 7)
+end
+
+@testitem "lebedev: 50" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(50, 11)
+end
+
+@testitem "lebedev: 110" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(110, 17)
+end
+
+@testitem "lebedev: 194" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(194, 23)
+end
+
+@testitem "lebedev: 302" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(302, 29)
+end
+
+@testitem "lebedev: 434" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(434, 35)
+end
+
+@testitem "lebedev: 590" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(590, 41)
+end
+
+@testitem "lebedev: the moment check rejects a perturbed rule" setup = [LebedevCheck] begin
+    using QuantumEngine.DFT: lebedev_rule
+    P, w = lebedev_rule(110, Float64)
+    w2 = copy(w)
+    w2[1] *= 1 + 1.0e-9
+    w2[7] *= 1 - 1.0e-9
+    @test LebedevCheck.moment_error(P, w, 17) <= 2 * eps()
+    @test LebedevCheck.moment_error(P, w2, 17) > 1.0e-12
+    # A rule asked for more than its degree is not exact: the degree-17 rule fails at degree 25.
+    @test LebedevCheck.moment_error(P, w, 25) > 1.0e-4
+end

@@ -35,6 +35,22 @@ QuantumEngine.DFT.exx
 QuantumEngine.DFT.pt2
 ```
 
+## Atomic quadrature
+
+The radial rule is Mura–Knowles: the midpoints `x = (2i - 1)/2n` mapped by `r = -r_mk ln(1 - x³)` with
+`r_mk = 5 R`, `R` from `BRAGG_SLATER` (Z = 1–18 the reference program's table, Z = 19–35 Slater 1964,
+Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radius).
+[`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
+(50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
+
+The angular rules of 26, 50, 110, 194, 302, 434 and 590 points are octahedral orbit tables computed
+by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
+moment equations, polished by Newton's method in 256-bit arithmetic, 30 stored digits). Every rule
+was found by the search as the only admissible solution of its orbit structure, with positive
+weights. The tests integrate every real spherical harmonic up to the rule's degree: the
+stored parameters in BigFloat to 2e-30, and the rules in `Float64` and `Float32` to 1.1 eps of the
+type.
+
 ## The oracle's DFT
 
 This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with
