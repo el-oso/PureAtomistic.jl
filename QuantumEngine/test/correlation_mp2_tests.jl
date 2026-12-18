@@ -207,11 +207,13 @@ end
     @test e.E_corr == e.E_ss + e.E_os
 end
 
-# The O2 triplet UMP2 (6-31G, the oracle's def2-SVP-JKFIT placeholder, two frozen orbitals)
-# against the capture `o2_ump2_631g` (key `mp2_correlation`) at its `mp2.energy` tolerance,
-# 1e-9 Ha. The MP2 energy moves about 1e3 times as far as the UHF energy when the orbitals are
-# not converged (3.6e-6 Ha for 3.7e-9 Ha), so the capture converges the oracle's UHF to 1e-12.
+# The O2 triplet UMP2 (6-31G, the oracle's def2-SVP-JKFIT placeholder, two frozen orbitals per
+# spin) against NWChem 7.3.1's RI-UMP2 on the same basis, fitting set and V^{-1/2} metric
+# (test/reference/nwchem_rimp2), at the `mp2.energy` tolerance, 1e-9 Ha. The oracle's capture
+# `o2_ump2_631g` is not a reference: its UHF stops on the energy change alone, and its correlation
+# lies 6.33e-7 Ha below (a known oracle defect, docs/src/parity.md).
 @testitem "mp2: o2 parity" setup = [Fixtures, RISCF, MP2Ref, OracleHarness] begin
+    using TOML
     using QuantumEngine.SCF: UnrestrictedReference
     using QuantumEngine.Integrals: RIContext
     using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
@@ -222,8 +224,11 @@ end
     fc = frozen_core(mol)
     mo = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], n, bs.nao - n; frozen = fc) for (s, n) in ((1, r.n_alpha), (2, r.n_beta)))
     e = mp2(r, mo; frozen = fc)
-    d = e.E_corr - OracleHarness.reference("o2_ump2_631g", "mp2_correlation")
-    @test abs(d) <= OracleHarness.tolerance("o2_ump2_631g", "mp2_correlation")
+    out = read(joinpath(pkgdir(QuantumEngine), "test", "reference", "nwchem_rimp2", "o2_rimp2.out"), String)
+    e_nwchem = parse(Float64, only(eachmatch(r"Correlation energy +(\S+)", out))[1])
+    tol = TOML.parsefile(OracleHarness.TOLERANCES)["mp2"]["energy"]["value"]
+    @test abs(e.E_corr - e_nwchem) <= tol
+    @test_throws "known oracle defect" OracleHarness.tolerance("o2_ump2_631g", "mp2_correlation")
 end
 
 # Class (b): the contraction against direct sums over the four-index integrals rebuilt from the

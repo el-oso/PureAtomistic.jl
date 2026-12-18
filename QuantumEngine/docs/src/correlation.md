@@ -72,10 +72,13 @@ pair `(i, j)`, the restricted sum runs half the products.
 
 - The oracle at 4a78a1d printed −0.1280755678 Ha for water/6-31G RI-MP2 with its
   def2-SVP-JKFIT placeholder and one frozen orbital; QuantumEngine gives −0.12807556791562
-  (1.2e-10 apart). The test suite compares the captures `water_mp2_631g` (water RHF) and
-  `o2_ump2_631g` (O2 triplet UHF, the oracle's SCF converged to 1e-12) at the `mp2.energy`
-  tolerance, 1e-9 Ha. The UMP2 energy moves about 1e3 times as far as the UHF energy when the
-  orbitals are not converged, so a looser SCF on either side shows up here first.
+  (1.2e-10 apart). The test suite compares the capture `water_mp2_631g` (water RHF) at the
+  `mp2.energy` tolerance, 1e-9 Ha.
+- NWChem 7.3.1 RI-UMP2 (`test/reference/nwchem_rimp2`): O2 triplet/6-31G with the same fitting
+  set, metric and frozen core, −0.238742629821 Ha; QuantumEngine is 2.8e-10 Ha above, within
+  the `mp2.energy` tolerance. The oracle's capture `o2_ump2_631g` is a known oracle defect
+  ([Parity with the oracle](parity.md), "Known oracle defects"): its UHF stops on the energy change
+  alone, and the UMP2 energy, first order in the orbital error, lies 6.33e-7 Ha below.
 - Fermi.jl (`test/reference/fermi/mp2.jl`, conventional integrals): water/6-31G RHF MP2
   −0.12885091206169 (all electrons) and −0.12781376624665 (one frozen orbital). QuantumEngine's
   contraction on an exact factorization of the four-index integrals agrees to 1.1e-13 Ha; its

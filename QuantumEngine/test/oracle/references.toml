@@ -719,10 +719,16 @@ source = "derived from examples/o2_triplet.inp: basis 6-31g, method mp2, scf_con
 command = "run"
 extract = ["mp2_correlation", "total_energy"]
 exports = []
-tolerance = {mp2_correlation = "mp2.energy", total_energy = "uhf.energy"}
+tolerance = {total_energy = "uhf.energy"}
 basis_file = "6-31g.gbs"
 mp2_correlation = -0.2387432628
 total_energy = -149.545553689014
+
+# Known oracle defects: each key is a quantity whose captured value is wrong, with what is wrong.
+# The value stays as captured and tolerance() throws for it. It is compared only where the defect
+# is reproduced or re-captured, such as the live re-capture check (equality).
+[case.o2_ump2_631g.defects]
+mp2_correlation = "the UHF stops on the energy change alone (scf/uhf.rs:291), before its orbitals converge: 6.33e-7 Ha below the NWChem RI-UMP2 on the same fitting set (test/reference/nwchem_rimp2), docs/src/parity.md"
 
 [case.o2_ump2_631g.sha256]
 log = "7c56ca6ab7494f8b3287a5581d0363f08cf4f9a63052cac903308995b39503b9"
