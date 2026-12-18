@@ -1,0 +1,17 @@
+# [CuCl4]2- (flattened tetrahedron, Cu-Cl 2.220 to 2.244 Angstrom), doublet.
+# Geometry: the anion of Cs2CuCl4, J. A. McGinnety, J. Am. Chem. Soc. 94, 8406 (1972)
+# (Crystallography Open Database entry 4124510), Cartesian coordinates from its fractional ones.
+charge -2
+multiplicity 2
+basis def2-svp
+method uhf
+scf_convergence 1e-10
+max_iterations 200
+
+geometry angstrom
+Cu   0.000000   0.000000   0.000000
+Cl   0.616435  -0.774298  -1.987497
+Cl   0.616435  -0.774298   1.987497
+Cl   1.097598   1.946778   0.000000
+Cl  -2.197344  -0.456942   0.000000
+end

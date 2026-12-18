@@ -1,0 +1,18 @@
+# [ZnCl4]2- (tetrahedron, Zn-Cl 2.220 to 2.268 Angstrom), singlet.
+# Geometry: one anion of the low-temperature commensurate phase of K2ZnCl4, H. Mashiyama,
+# Acta Cryst. C49, 9 (1993) (Crystallography Open Database entry 2020366), Cartesian
+# coordinates from its fractional ones.
+charge -2
+multiplicity 1
+basis def2-svp
+method rhf
+scf_convergence 1e-10
+max_iterations 200
+
+geometry angstrom
+Zn   0.000000   0.000000   0.000000
+Cl  -1.959190  -0.927763  -0.476426
+Cl   0.435449   0.341162   2.150573
+Cl   0.169455   1.943885  -1.128518
+Cl   1.571535  -1.408826  -0.830419
+end
