@@ -15,7 +15,7 @@
         QE.Basis => (QE.IO, QE.System, QE.Units, QE.Errors),
         QE.Integrals => (QE.Integrals.Special, QE.Basis, QE.System, QE.Errors),
         QE.Integrals.Special => (),
-        QE.DFT => (QE.Units, QE.Errors),
+        QE.DFT => (QE.Basis, QE.System, QE.Units, QE.Errors),
         QE.SCF => (QE.Errors,),
     )
     println("LAYERS OK")

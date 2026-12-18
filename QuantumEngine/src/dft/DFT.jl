@@ -6,7 +6,9 @@ method words of the input with their PureXC functionals, `XCSpec`, built by `res
 and listed by `available_functionals`, with the exact-exchange fraction `exx` and the PT2 fractions
 `pt2` read from the functional; and the quadrature of the atomic grids: the Mura–Knowles radial rule
 (`mura_knowles_radial`), the grid levels (`grid_level_spec`) and the Lebedev angular rules
-(`lebedev_rule`).
+(`lebedev_rule`); and the molecular grid: the Becke partition (`becke_weights!`,
+`becke_weight_gradient!`) and `build_grid`, which returns a `MolecularGrid` of spatial batches with
+their shell lists.
 """
 module DFT
 
@@ -14,15 +16,20 @@ using StrictMode: @strict_policy
 using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
 using ..Errors: @msg, FunctionalUnavailable
+using ..System: Molecule, basis_element
+using ..Basis: BasisSet, Shell, primitive_norm
 using ..Units: element, ANGSTROM_TO_BOHR
 
 include("registry.jl")
 include("radial.jl")
 include("angular.jl")
+include("becke.jl")
+include("grid.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
     lebedev_rule, lebedev_orders, orbit_points!, orbit_points
+export BeckeWorkspace, becke_weights!, becke_weight_gradient!, MolecularGrid, shell_extents, build_grid
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

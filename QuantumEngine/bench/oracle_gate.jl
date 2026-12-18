@@ -44,6 +44,7 @@ include(joinpath(@__DIR__, "common.jl"))
 using LinearAlgebra: dot
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
+using QuantumEngine: DFT
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
     mo_eri_ovov, mo_eri_oovv, ri_mo_tensor, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
@@ -99,6 +100,10 @@ const QE_SCF_STEP_KERNELS = (
 # `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set). Each
 # whole-SCF line records its path as `jk`: `packed`, `direct`, `rij`, `rijk` or `rik`.
 const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
+
+# The DFT kernels of the harness: `grid` builds the molecular grid of `--level` (default 1) from the
+# case geometry with the 6-31G basis; `check` is Σ w exp(-r²) over its points and `count` its size.
+const QE_DFT_KERNELS = ("grid",)
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
 const JK_CHOICE_SAMPLES = 3
@@ -350,7 +355,7 @@ function _arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
@@ -558,6 +563,12 @@ function _arm(args)
                     end
                 end
             end
+        elseif kernel in QE_DFT_KERNELS
+            spec = DFT.grid_level_spec(parse(Int, getopt(args, "level", "1")))
+            local grid
+            mn, md = time_calls(() -> (grid = DFT.build_grid(mol, bs, spec; nworkers = threads)), reps)
+            count = size(grid.points, 2)
+            checks = (; check = sum(grid.weights[i] * exp(-sum(abs2, view(grid.points, :, i))) for i in axes(grid.points, 2)))
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
