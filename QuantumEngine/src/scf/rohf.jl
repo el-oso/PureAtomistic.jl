@@ -218,3 +218,8 @@ end
     lo == 2 && return a
     return (a + b) / 2
 end
+
+# The densities of a restricted open-shell result are those of an unrestricted one.
+total_density(r::SCFResult{RestrictedOpenReference}) = r.density[1] + r.density[2]
+alpha_density(r::SCFResult{RestrictedOpenReference}) = copy(r.density[1])
+beta_density(r::SCFResult{RestrictedOpenReference}) = copy(r.density[2])

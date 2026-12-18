@@ -88,6 +88,23 @@ function unrestricted_run(mol, bs, m, o, g, lg, S)
     return nothing
 end
 
+# The restricted open-shell run of `mol` on `m`: `SCFState`, `resume_scf`, one more `scf_step!`, the
+# stop predicate, `close`, the spin contamination, and the guesses and options it refuses.
+function restricted_open_run(mol, bs, m, o, g, lg, S)
+    SCFm = QuantumEngine.SCF
+    RO = SCFm.RestrictedOpenReference()
+    st = SCFm.SCFState(RO, mol, bs, m; options = o, guess = g)
+    r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
+    SCFm.scf_step!(st)
+    SCFm._converged(r.history, o, RO)
+    close(st)
+    SCFm.spin_contamination(r, S)
+    SCFm.total_density(r)
+    SCFm.alpha_density(r)
+    SCFm.beta_density(r)
+    return nothing
+end
+
 # The density-fitted Fock builders of `SCF` (RI-J, RI-J+RI-K, RI-K) in `T` on the vendored
 # oracle-def2-svp-jkfit: `fock!` with one and two densities, on matrices and on views,
 # `exact_exchange`, `on_iteration!`, `close`, a restricted and an unrestricted run, and the errors
@@ -294,6 +311,7 @@ function input_run(::Type{T}, mol) where {T}
     run(inp(cation), cation)
     run(inp(mol; method = In.MethodSpec(In.HF, In.Unrestricted, (0, 0), 0.0)))
     run(inp(mol; method = In.MethodSpec(In.HF, In.Restricted, (0, 0), 0.0)))
+    run(inp(cation; method = In.MethodSpec(In.HF, In.RestrictedOpen, (0, 0), 0.0)), cation)
     run(inp(mol; smearing = 5000.0, damping = 0.2, conv_tol_density = 10 * tol))
     if T === Float64
         field = SVector(0.0, 0.0, 0.01)
@@ -1923,23 +1941,40 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.GWHGuess(), lg, S)
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.CoreGuess(), lg, S)
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.SADGuess(; spins = [1, 0, 0]), lg, S)
+            restricted_open_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.DefaultGuess(), lg, S)
+            restricted_open_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.CoreGuess(), lg, S)
+        end
+        RO = SCFm.RestrictedOpenReference()
+        for f in (
+                () -> SCFm.SCFState(RO, cation, bs, m; options = SCFm.SCFOptions{T}(smearing = :fermi_dirac, smearing_width = T(0.01))),
+                () -> SCFm.SCFState(RO, cation, bs, m; options = o, guess = SCFm.SADGuess()),
+            )
+            try
+                f()
+            catch e
+                e isa ArgumentError || rethrow()
+            end
         end
         ru = SCFm.run_scf(U, cation, bs, m; options = od)
         SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
         population_run(ru, S, bs, cation)
         population_run(SCFm.run_scf(R, water, bs, m; options = o), S, bs, water)
-        # The checkpoint: a restricted and an unrestricted result written and read back, the
+        # The checkpoint: a restricted, an unrestricted and a restricted open-shell result written and read back, the
         # compatibility check, and each of its errors.
         let path = tempname(), rc = SCFm.run_scf(R, water, bs, m; options = o)
             SCFm.write_checkpoint(path, ru, cation, bs)
             su = SCFm.read_checkpoint(path, U, T)
             SCFm.compatible(su, cation, bs, U)
+            SCFm.write_checkpoint(path, SCFm.run_scf(RO, cation, bs, m; options = o), cation, bs)
+            SCFm.compatible(SCFm.read_checkpoint(path, RO, T), cation, bs, RO)
+            SCFm.write_checkpoint(path, ru, cation, bs)
             SCFm.write_checkpoint(path, rc, water, bs)
             sr = SCFm.read_checkpoint(path, R, T)
             SCFm.compatible(sr, water, bs, R)
             SCFm.BasisRecord(bs) == sr[3]
             for f in (
                     () -> SCFm.read_checkpoint(path, U, T),
+                    () -> SCFm.read_checkpoint(path, RO, T),
                     () -> SCFm.read_checkpoint(path, R, T === Float64 ? Float32 : Float64),
                     () -> SCFm.compatible(sr, cation, bs, R),
                     () -> SCFm.compatible(sr, water, bs, U),

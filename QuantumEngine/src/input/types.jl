@@ -25,14 +25,15 @@ What a run computes: `SinglePoint`, `Optimization`, `TransitionState`, `NEB`, `F
 """
     Reference
 
-The reference wave function a method asks for: `Restricted`, `Unrestricted`, or
-`AutoReference`, which chooses restricted for a singlet and unrestricted otherwise.
+The reference wave function a method asks for: `Restricted`, `Unrestricted`, `RestrictedOpen` (restricted open-shell, one set of orbitals for both
+spins), or `AutoReference`, which chooses restricted for a singlet and unrestricted otherwise.
 """
-@enum Reference AutoReference Restricted Unrestricted
+@enum Reference AutoReference Restricted Unrestricted RestrictedOpen
 
 @doc "`AutoReference::Reference`: restricted for a singlet, unrestricted otherwise." AutoReference
 @doc "`Restricted::Reference`: a restricted reference." Restricted
 @doc "`Unrestricted::Reference`: an unrestricted reference." Unrestricted
+@doc "`RestrictedOpen::Reference`: a restricted open-shell reference (ROHF)." RestrictedOpen
 
 """
     MethodKind

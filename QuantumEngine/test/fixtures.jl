@@ -81,6 +81,13 @@
     )
 
     """
+        h_atom() -> Molecule{Float64}
+
+    The hydrogen atom at the origin, a doublet (one α electron).
+    """
+    h_atom() = Molecule([Atom("H", [0.0, 0.0, 0.0])]; multiplicity = 2)
+
+    """
         water_eri() -> Molecule{Float64}
 
     The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in

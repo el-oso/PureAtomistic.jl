@@ -39,7 +39,7 @@ using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
 using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
-using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute
+using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
 using ..DFT: XCSpec, XCWorkspace, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx

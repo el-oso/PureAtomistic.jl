@@ -45,6 +45,9 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     const err::NTuple{N, Matrix{T}}
     const FP::Matrix{T}
     const FPS::Matrix{T}
+    const FR::Matrix{T}
+    const R::Matrix{T}
+    const SC::Matrix{T}
     const C::NTuple{N, Matrix{T}}
     const ε::NTuple{N, Vector{T}}
     const occ::NTuple{N, Vector{T}}
@@ -130,6 +133,7 @@ function SCFState(
         options::SCFOptions{T} = SCFOptions{T}(), guess = DefaultGuess(), S = nothing, H = nothing,
         logger::Logger = Logger(devnull, devnull; verbosity = Silent), boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
+    _check_reference_options(ref, options)
     _check_built(options)
     na, nb = nalpha(mol), nbeta(mol)
     _check_counts(ref, na, nb)
@@ -167,20 +171,22 @@ function _new_state(
     vecs() = ntuple(_ -> zeros(T, n), nv)
     P, C, ε, occ = mats(), mats(), vecs(), vecs()
     nelec = _nelec(ref, na, nb)
-    entropy = _guess!(P, C, ε, occ, prepare(Shalf), Sm, Hm, X, ws, nelec, options)
-    diis = ntuple(_ -> DIIS{T}(n, options.diis_subspace), nv)
+    entropy = _start!(ref, P, C, ε, occ, prepare(Shalf), Sm, Hm, X, ws, nelec, options)
+    diis = ntuple(σ -> DIIS{T}(_diis_dim(ref, σ, n), options.diis_subspace), nv)
     Fp = ntuple(_ -> copy(Hm), nv)
     z = zero(T)
     comps = EnergyComponents{T}(z, z, z, z, z, z, z, z, z, z)
     tols = options.auto_tolerances ? (z, z, z) : (options.energy_tol, options.commutator_tol, options.density_tol)
     Pnew, Fs, Fx, err = mats(), mats(), mats(), mats()
     FP, FPS = zeros(T, n, n), zeros(T, n, n)
+    nr = ref isa RestrictedOpenReference ? n : 0
+    FR, R, SC = zeros(T, nr, nr), zeros(T, nr, nr), zeros(T, nr, nr)
     stab, history = Stabilizer{T}(), IterationRecord{T}[]
     # The builder may open a worker pool, so it comes after every allocation and check.
     builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, maxocc, boys, boys_eri, logger)
     return SCFState{T, typeof(ref), length(P), typeof(builder)}(
-        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS,
-        C, ε, occ, spherical, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
+        ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS, FR, R, SC,
+        C, ε, occ, spherical, history, 0, z, entropy, comps, tols[1], tols[2], tols[3], (z, z, z, z), false,
     )
 end
 
@@ -235,8 +241,10 @@ end
 # The spin channels of a reference and the electron count of each.
 _channels(::RestrictedReference) = Val(1)
 _channels(::UnrestrictedReference) = Val(2)
+_channels(::RestrictedOpenReference) = Val(2)
 _nelec(::RestrictedReference, na::Int, nb::Int) = (na + nb,)
 _nelec(::UnrestrictedReference, na::Int, nb::Int) = (na, nb)
+_nelec(::RestrictedOpenReference, na::Int, nb::Int) = (na, nb)
 
 # The electrons of an orbital: 2 in the one channel of a restricted reference, 1 in each channel of
 # an unrestricted one.
@@ -245,12 +253,28 @@ _orbital_electrons(N::Int) = N == 1 ? 2 : 1
 # The first DIIS extrapolation iteration of a reference.
 _diis_start(o::SCFOptions, ::RestrictedReference) = o.diis_start[1]
 _diis_start(o::SCFOptions, ::UnrestrictedReference) = o.diis_start[2]
+_diis_start(o::SCFOptions, ::RestrictedOpenReference) = o.diis_start[2]
+
+# The size of the DIIS of channel σ: a restricted open-shell run extrapolates one effective Fock
+# matrix, so its second channel holds none.
+_diis_dim(::AbstractReference, σ::Int, n::Int) = n
+_diis_dim(::RestrictedOpenReference, σ::Int, n::Int) = σ == 1 ? n : 0
 
 function _check_counts(::RestrictedReference, na::Int, nb::Int)
     na == nb || throw(ArgumentError(@msg("scf: a restricted reference needs equal α and β electron counts, got $(na) and $(nb)")))
     return nothing
 end
 _check_counts(::UnrestrictedReference, na::Int, nb::Int) = nothing
+_check_counts(::RestrictedOpenReference, na::Int, nb::Int) = nothing
+
+# A restricted open-shell run has no fractional occupations: they break the closed, open and
+# virtual partition of its orbitals.
+_check_reference_options(::AbstractReference, o::SCFOptions) = nothing
+function _check_reference_options(::RestrictedOpenReference, o::SCFOptions)
+    o.smearing === :none ||
+        throw(ArgumentError(@msg("scf: smearing = :$(o.smearing) with a RestrictedOpenReference is not defined: fractional occupations break its closed, open and virtual partition")))
+    return nothing
+end
 
 # Options that later parts of the module build.
 function _check_built(o::SCFOptions)
@@ -267,6 +291,15 @@ function _check_guess(g::DensityGuess{M}, ref::AbstractReference, n::Int) where 
     M == N || throw(ArgumentError(@msg("scf: a DensityGuess of $(M) spin channels for a reference of $(N)")))
     size(g.P[1], 1) == n ||
         throw(DimensionMismatch(@msg("scf: a DensityGuess of size $(size(g.P[1], 1)) for a basis of $(n) functions")))
+    return nothing
+end
+function _check_guess(g::DensityGuess{2}, ::RestrictedOpenReference, n::Int)
+    size(g.P[1], 1) == n ||
+        throw(DimensionMismatch(@msg("scf: a DensityGuess of size $(size(g.P[1], 1)) for a basis of $(n) functions")))
+    g.C[1] == g.C[2] ||
+        throw(ArgumentError(@msg("scf: a restricted open-shell DensityGuess needs one orbital set, the two spin channels hold different C")))
+    all(i -> g.occ[2][i] <= g.occ[1][i], eachindex(g.occ[1], g.occ[2])) ||
+        throw(ArgumentError(@msg("scf: a restricted open-shell DensityGuess needs the beta occupations inside the alpha occupations")))
     return nothing
 end
 
@@ -324,6 +357,7 @@ end
 # unrestricted one.
 _guess_kind(::DefaultGuess, ::RestrictedReference) = GWHGuess()
 _guess_kind(::DefaultGuess, ::UnrestrictedReference) = CoreGuess()
+_guess_kind(::DefaultGuess, ::RestrictedOpenReference) = GWHGuess()
 _guess_kind(g, ::AbstractReference) = g
 
 # The guess orbitals, occupations and density into the state's buffers; returns the entropy term.
@@ -472,12 +506,90 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
     return IterationRecord{T}(iter + 1, energy, dE, sqrt(err2), dP, any_used)
 end
 
+function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
+    o = st.options
+    iter = st.iter
+    nP, maxP = iszero(iter) ? _norm_and_max(st.P) : (zero(T), zero(T))
+    c = fock!(st.F, st.builder, st.P, st.C, st.occ)
+    comps = EnergyComponents{T}(
+        _core_energy(st.P, st.H), c.coulomb, c.exchange, c.xc, c.hubbard, c.vdw, c.solvation, c.field, st.entropy,
+        st.Vnn,
+    )
+    energy = total(comps)
+    iszero(iter) && (st.floor_inputs = (energy, _frobenius(st.F), nP, maxP))
+    dE = iter > 0 ? energy - st.energy_old : zero(T)
+    stab = st.stabilizer
+    _count_sign_flip!(stab, iter, dE)
+    oscillating = _oscillating(stab, dE)
+    o.auto_stabilize && stabilize!(stab, st.diis, energy, st.energy_old, iter, o)
+    d = _total_damping(o, stab)
+    shift = _total_shift(o, stab, oscillating)
+    nc, no = st.n_beta, st.n_alpha - st.n_beta
+    C, ε, FR, e = st.C[1], st.ε[1], st.FR, st.err[1]
+    mul!(st.SC, st.S, C)
+    rohf_fock!(FR, st.R, st.F[1], st.F[2], C, st.SC, nc, no, o.rohf_canonicalization, st.ws)
+    rohf_gradient!(e, st.R, nc, no)
+    err2 = _sum_squares(e)
+    attempted, used = false, false
+    if o.diis === :cdiis
+        push!(st.diis[1], FR, e)
+        if iter >= _diis_start(o, st.reference)
+            attempted = true
+            used = extrapolate!(st.Fx[1], st.diis[1])
+        end
+    end
+    Fx, Fp = st.Fx[1], st.Fp[1]
+    _mix!(st.reference, Fp, used ? Fx : FR, st.H, iter, attempted, used, d)
+    # The shift of the effective Fock matrix, +s on the virtual and +s/2 on the open orbitals, is
+    # s/2 times the virtual projector of each spin: `Pnew` still holds the densities of `C`.
+    if iter > 0 && !iszero(shift)
+        copyto!(Fx, Fp)
+        level_shift!(Fx, st.Shalf, st.Pnew[1], shift / 2, st.ws)
+        level_shift!(Fx, st.Shalf, st.Pnew[2], shift / 2, st.ws)
+        roothaan!(C, ε, Fx, st.X, st.ws)
+    else
+        roothaan!(C, ε, Fp, st.X, st.ws)
+    end
+    copyto!(st.C[2], C)
+    copyto!(st.ε[2], ε)
+    dP = zero(T)
+    half = T(0.5)
+    mixP = (stab.sign_flips >= 2 || iter < 3) && !used
+    for σ in 1:2
+        P, Pn = st.P[σ], st.Pnew[σ]
+        _occupy_channel!(st.occ[σ], ε, C, st, σ, 1)
+        density!(Pn, C, st.occ[σ], st.ws)
+        for k in eachindex(P, Pn)
+            dP = max(dP, abs(Pn[k] - P[k]))
+        end
+        for k in eachindex(P, Pn)
+            P[k] = mixP ? half * Pn[k] + half * P[k] : Pn[k]
+        end
+    end
+    st.entropy = zero(T)
+    st.components = comps
+    st.energy_old = energy
+    st.iter = iter + 1
+    return IterationRecord{T}(iter + 1, energy, dE, sqrt(err2), dP, used)
+end
+
+# The orbitals, occupations and densities of the first iteration. A restricted open-shell run has
+# one set of orbitals in both channels: a `GWHGuess` or `CoreGuess` fills channel 1 and copies it
+# into channel 2, and the occupations are the aufbau ones of each channel.
+_start!(::AbstractReference, P, C, ε, occ, g, S, H, X, ws, nelec, o) = _guess!(P, C, ε, occ, g, S, H, X, ws, nelec, o)
+function _start!(::RestrictedOpenReference, P, C, ε, occ, g::Union{GWHGuess, CoreGuess}, S, H, X, ws::EigenWorkspace{T}, nelec, o) where {T}
+    g isa GWHGuess ? gwh_guess!(C[1], ε[1], H, S, X, ws) : core_guess!(C[1], ε[1], H, X, ws)
+    copyto!(C[2], C[1])
+    copyto!(ε[2], ε[1])
+    return _occupy!(P, C, ε, occ, ws, nelec, o)
+end
+
 # The mixed Fock matrix of a channel into `Fp`. A restricted run takes the oracle's schedule of
 # `mix!` (`scf_cycle.rs:537-563`). An unrestricted run takes `F` as it is, the oracle's UHF rule
 # (`uhf.rs:354-392`, no schedule); the schedule sends the O2 triplet from the core guess to a
 # stationary state 0.24 Ha above the oracle's. Damping `d > 0` applies to both.
 _mix!(::RestrictedReference, Fp, F, H, iter::Int, attempted::Bool, used::Bool, d) = mix!(Fp, F, H, iter, attempted, used, d)
-function _mix!(::UnrestrictedReference, Fp::Matrix{T}, F::Matrix{T}, H::Matrix{T}, iter::Int, attempted::Bool, used::Bool, d::T) where {T}
+function _mix!(::Union{UnrestrictedReference, RestrictedOpenReference}, Fp::Matrix{T}, F::Matrix{T}, H::Matrix{T}, iter::Int, attempted::Bool, used::Bool, d::T) where {T}
     d > 0 && return mix!(Fp, F, H, iter, attempted, used, d)
     return copyto!(Fp, F)
 end
@@ -643,6 +755,7 @@ end
 # The oracle's stopping rule of each reference, given which criteria hold at 1-based iteration `i`.
 _oracle_stop(::RestrictedReference, i::Int, e::Bool, c::Bool, d::Bool) = e || (i >= 4 && (c || d))
 _oracle_stop(::UnrestrictedReference, i::Int, e::Bool, c::Bool, d::Bool) = e
+_oracle_stop(::RestrictedOpenReference, i::Int, e::Bool, c::Bool, d::Bool) = e
 
 # The result of a converged run: per channel the orbitals of the unmixed Fock matrix of the last
 # input density and the density rebuilt from them.
@@ -654,6 +767,22 @@ function _result(st::SCFState{T, R, N}) where {T, R, N}
         density!(st.Pnew[σ], st.C[σ], st.occ[σ], st.ws)
     end
     return SCFResult{R, N, T}(
+        st.reference, st.history[end].energy, length(st.history), map(copy, st.Pnew), map(copy, st.F),
+        map(copy, st.C), map(copy, st.ε), map(copy, st.occ), st.n_alpha, st.n_beta, st.components, copy(st.history),
+    )
+end
+
+# The result of a converged restricted open-shell run: the orbitals of the effective Fock matrix of
+# the last input densities, in both channels, and the densities rebuilt from them.
+function _result(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
+    roothaan!(st.C[1], st.ε[1], st.FR, st.X, st.ws)
+    copyto!(st.C[2], st.C[1])
+    copyto!(st.ε[2], st.ε[1])
+    for σ in 1:2
+        _occupy_channel!(st.occ[σ], st.ε[1], st.C[1], st, σ, 1)
+        density!(st.Pnew[σ], st.C[1], st.occ[σ], st.ws)
+    end
+    return SCFResult{RestrictedOpenReference, 2, T}(
         st.reference, st.history[end].energy, length(st.history), map(copy, st.Pnew), map(copy, st.F),
         map(copy, st.C), map(copy, st.ε), map(copy, st.occ), st.n_alpha, st.n_beta, st.components, copy(st.history),
     )

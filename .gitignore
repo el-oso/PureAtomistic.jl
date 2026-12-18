@@ -13,3 +13,4 @@ LocalPreferences.toml
 PureXC/juliac/build/
 QuantumEngine/docs/build
 QuantumEngine/juliac/build/
+QuantumEngine/r_*.log

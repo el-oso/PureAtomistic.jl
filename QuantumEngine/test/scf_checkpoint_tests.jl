@@ -49,8 +49,8 @@
 end
 
 @testitem "checkpoint: round trip" setup = [Fixtures, CkptRef] begin
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, write_checkpoint, read_checkpoint,
-        BasisRecord, DensityGuess
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference, write_checkpoint,
+        read_checkpoint, BasisRecord, DensityGuess
     using QuantumEngine.IO: read_qchk, read_dataset, read_attribute, qchk_groups
     using QuantumEngine.System: Atom, Molecule, PointCharge
     using StaticArrays: SVector
@@ -59,6 +59,7 @@ end
     for (ref, mol, spin, suffixes) in (
             (RestrictedReference(), water, 1, ("",)),
             (UnrestrictedReference(), cation, 2, ("_alpha", "_beta")),
+            (RestrictedOpenReference(), cation, 2, ("_alpha", "_beta")),
         )
         bs = build_basis(mol, "sto-3g")
         r = CkptRef.run(ref, mol, "sto-3g")
@@ -81,6 +82,7 @@ end
             c = read_qchk(path)
             @test qchk_groups(c) == ["scf", "molecule", "basis"]
             @test read_attribute(c, "scf", "energy", Float64) === r.energy
+            @test read_attribute(c, "scf", "reference", String) == (spin == 1 ? "rhf" : ref isa UnrestrictedReference ? "uhf" : "rohf")
             @test read_attribute(c, "scf", "iterations", Int) == r.iterations
             @test read_attribute(c, "scf", "n_alpha", Int) == r.n_alpha
             @test read_attribute(c, "scf", "n_beta", Int) == r.n_beta
@@ -138,7 +140,8 @@ end
 end
 
 @testitem "checkpoint: wrong reference or type" setup = [Fixtures, CkptRef] begin
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, write_checkpoint, read_checkpoint
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference, write_checkpoint,
+        read_checkpoint
     water = Fixtures.water()
     cation = QuantumEngine.System.Molecule(water.atoms; charge = 1, multiplicity = 2)
     rhf = CkptRef.run(RestrictedReference(), water, "sto-3g")
@@ -152,11 +155,21 @@ end
         write_checkpoint(p2, uhf, cation, bsc)
         @test_throws "scf: checkpoint field is_unrestricted is 0" read_checkpoint(p1, UnrestrictedReference(), Float64)
         @test_throws "scf: checkpoint field is_unrestricted is 1" read_checkpoint(p2, RestrictedReference(), Float64)
+        @test_throws "scf: checkpoint field reference is uhf, the reference RestrictedOpenReference needs rohf" read_checkpoint(p2, RestrictedOpenReference(), Float64)
+        @test_throws "scf: checkpoint field is_unrestricted is 0" read_checkpoint(p1, RestrictedOpenReference(), Float64)
         @test_throws "scf: checkpoint field element_type is Float64, the request is Float32" read_checkpoint(p1, RestrictedReference(), Float32)
         @test_throws "scf: checkpoint field element_type is Float64, the request is Float32" read_checkpoint(p2, UnrestrictedReference(), Float32)
     finally
         rm(p1; force = true)
         rm(p2; force = true)
+    end
+    rohf = CkptRef.run(RestrictedOpenReference(), cation, "sto-3g")
+    p3 = CkptRef.tmpfile()
+    try
+        write_checkpoint(p3, rohf, cation, bsc)
+        @test_throws "scf: checkpoint field reference is rohf, the reference UnrestrictedReference needs uhf" read_checkpoint(p3, UnrestrictedReference(), Float64)
+    finally
+        rm(p3; force = true)
     end
 end
 

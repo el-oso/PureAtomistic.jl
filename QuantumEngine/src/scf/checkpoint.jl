@@ -1,6 +1,7 @@
 # The SCF checkpoint: a Q-CHK container (see `IO`) of three groups.
 #
-#   "scf"       attributes energy (T), iterations, is_unrestricted (0 or 1), element_type ("Float64"
+#   "scf"       attributes energy (T), iterations, is_unrestricted (0 or 1), reference ("rhf", "uhf" or
+#               "rohf"), element_type ("Float64"
 #               or "Float32"), n_alpha, n_beta; datasets density, fock, mo_coefficients, mo_energies and
 #               occupations (a restricted result) or each with the suffix _alpha and _beta
 #   "molecule"  attributes natoms, npoint, charge, multiplicity; datasets symbols (every symbol, joined),
@@ -45,12 +46,18 @@ _spin_name(base::String, ::Val, σ::Int) = string(base, σ == 1 ? "_alpha" : "_b
 
 _flag(b::Bool) = b ? 1 : 0
 
+# The checkpoint tag of a reference, which tells the two kinds of two-channel result apart.
+_reference_tag(::RestrictedReference) = "rhf"
+_reference_tag(::UnrestrictedReference) = "uhf"
+_reference_tag(::RestrictedOpenReference) = "rohf"
+
 function _scf_group(r::SCFResult{R, N, T}) where {R, N, T}
     attributes = _CheckpointEntries(
         [
             "energy" => QChkDataset(r.energy),
             "iterations" => QChkDataset(r.iterations),
             "is_unrestricted" => QChkDataset(_flag(N == 2)),
+            "reference" => QChkDataset(_reference_tag(R())),
             "element_type" => QChkDataset(String(nameof(T))),
             "n_alpha" => QChkDataset(r.n_alpha),
             "n_beta" => QChkDataset(r.n_beta),
@@ -139,9 +146,13 @@ end
 
 function _check_header(c::QChkContainer, ref::AbstractReference, ::Type{T}) where {T}
     stored = read_attribute(c, "scf", "is_unrestricted", Int)
-    want = _flag(ref isa UnrestrictedReference)
+    want = _flag(nspin(ref) == 2)
     stored == want ||
         throw(ArgumentError(@msg("scf: checkpoint field is_unrestricted is $(stored), the reference $(nameof(typeof(ref))) needs $(want)")))
+    # A file written before the tag existed holds a restricted or an unrestricted result.
+    tag = "reference" in qchk_attributes(c, "scf") ? read_attribute(c, "scf", "reference", String) : (stored == 1 ? "uhf" : "rhf")
+    tag == _reference_tag(ref) ||
+        throw(ArgumentError(@msg("scf: checkpoint field reference is $(tag), the reference $(nameof(typeof(ref))) needs $(_reference_tag(ref))")))
     eltype_name = read_attribute(c, "scf", "element_type", String)
     eltype_name == String(nameof(T)) ||
         throw(ArgumentError(@msg("scf: checkpoint field element_type is $(eltype_name), the request is $(nameof(T))")))
@@ -155,7 +166,7 @@ function _read_guess(c::QChkContainer, ::RestrictedReference, ::Type{T}) where {
     return DensityGuess((P,), (C,), (occ,))
 end
 
-function _read_guess(c::QChkContainer, ::UnrestrictedReference, ::Type{T}) where {T}
+function _read_guess(c::QChkContainer, ::Union{UnrestrictedReference, RestrictedOpenReference}, ::Type{T}) where {T}
     P = ntuple(σ -> read_dataset(c, "scf", _spin_name("density", Val(2), σ), Matrix{T}), 2)
     C = ntuple(σ -> read_dataset(c, "scf", _spin_name("mo_coefficients", Val(2), σ), Matrix{T}), 2)
     occ = ntuple(σ -> read_dataset(c, "scf", _spin_name("occupations", Val(2), σ), Vector{T}), 2)
