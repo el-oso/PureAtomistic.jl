@@ -244,4 +244,7 @@ end
         ]
     )
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # A Hartree–Fock builder has no XC term, so no F can share memory with it. The call goes through a
+    # `Ref` so that the method runs instead of being inlined away.
+    @test !SCF._xc_shares_memory(zeros(2, 2), Ref{Any}(nothing)[])
 end
