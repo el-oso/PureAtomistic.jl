@@ -8,10 +8,17 @@
     @test_throws "scf: not converged after 50 iterations" throw(SCFNotConverged("not converged after 50 iterations"))
     @test_throws "optimization: " throw(OptimizationFailed("x"))
     @test_throws "not implemented (09-post-hf §CCSD): x" throw(NotImplemented("09-post-hf §CCSD", "x"))
-    @test_throws "functional: " throw(FunctionalUnavailable("x"))
     @test_throws "numerical: " throw(NumericalError("x"))
     @test sprint(showerror, QuantumEngine.Errors.JSONSyntaxError(14, "expected a string key")) == "json: invalid JSON at byte position 14: expected a string key"
     @test all(T -> T <: QuantumEngineError, (InputError, BasisError, SCFNotConverged, OptimizationFailed, NotImplemented, FunctionalUnavailable, NumericalError))
+end
+
+@testitem "errors: FunctionalUnavailable" begin
+    using QuantumEngine
+    e = FunctionalUnavailable(:scan, ["a", "b"], "step 05 Task 9")
+    @test sprint(showerror, e) == "dft: method scan needs a, b (step 05 Task 9)"
+    @test_throws "dft: method m needs a (B1)" throw(FunctionalUnavailable(:m, ["a"], "B1"))
+    @test FunctionalUnavailable(:m, ["a"], SubString("B1x", 1, 2)).steps === "B1"
 end
 
 @testitem "NotImplemented is not TypeContracts' trait" begin

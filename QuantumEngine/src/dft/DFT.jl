@@ -1,0 +1,31 @@
+"""
+    QuantumEngine.DFT
+
+Kohn–Sham density functional theory on molecular grids. It holds the functional registry: the
+method words of the input with their PureXC functionals, `XCSpec`, built by `resolve_functional`
+and listed by `available_functionals`, with the exact-exchange fraction `exx` and the PT2 fractions
+`pt2` read from the functional; and the quadrature of the atomic grids: the Mura–Knowles radial rule
+(`mura_knowles_radial`), the grid levels (`grid_level_spec`) and the Lebedev angular rules
+(`lebedev_rule`).
+"""
+module DFT
+
+using StrictMode: @strict_policy
+using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions,
+    lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
+using ..Errors: @msg, FunctionalUnavailable
+using ..Units: element, ANGSTROM_TO_BOHR
+
+include("registry.jl")
+include("radial.jl")
+include("angular.jl")
+
+export XCSpec, exx, pt2, resolve_functional, available_functionals
+export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
+    lebedev_rule, lebedev_orders, orbit_points!, orbit_points
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end

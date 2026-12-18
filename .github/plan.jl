@@ -8,7 +8,7 @@
 # package folders (a root file, `.github/`, `docs/`), a base commit that is missing or not known, or
 # a failing `git diff` selects every package. Writes to $GITHUB_OUTPUT (stdout when unset):
 #   packages      JSON array of the packages that run
-#   coverage      the same without PureXC, whose coverage runs as jobs of its own, one per shard
+#   coverage      the same without PureXC and QuantumEngine, whose coverage runs as jobs of their own, one per shard
 #   exhaustive    `true` when a file in PureTaylor/ changed, or the changed files are not known:
 #                 the exhaustive Float32 job takes hours and its code lives only there
 using TOML
@@ -62,7 +62,7 @@ json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) == 2 || error("usage: plan.jl <base commit> <head commit>")
     run, exhaustive = plan(ARGS...)
-    out = ["packages=" * json(run), "coverage=" * json(filter(!=("PureXC"), run)), "exhaustive=$exhaustive"]
+    out = ["packages=" * json(run), "coverage=" * json(filter(!in(("PureXC", "QuantumEngine")), run)), "exhaustive=$exhaustive"]
     println.(out)
     path = get(ENV, "GITHUB_OUTPUT", "")
     isempty(path) || open(io -> foreach(l -> println(io, l), out), path, "a")

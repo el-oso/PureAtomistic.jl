@@ -112,13 +112,17 @@ struct NotImplemented <: QuantumEngineError
 end
 
 """
-    FunctionalUnavailable(msg)
+    FunctionalUnavailable(name, missing, steps)
 
-A requested exchange-correlation functional is not available. Prints `functional: <msg>`.
+The method `name` (a `Symbol`) needs parts that QuantumEngine does not have yet: `missing` lists
+them (a `Vector{String}`) and `steps` names the step-05 task that adds them, or says that none does.
+Prints `dft: method <name> needs <missing, comma-separated> (<steps>)`.
 """
 struct FunctionalUnavailable <: QuantumEngineError
-    msg::String
-    FunctionalUnavailable(msg::AbstractString) = new(String(msg))
+    name::Symbol
+    missing::Vector{String}
+    steps::String
+    FunctionalUnavailable(name::Symbol, missing::Vector{String}, steps::AbstractString) = new(name, missing, String(steps))
 end
 
 """
@@ -213,8 +217,16 @@ function Base.showerror(io::Base.IO, e::NotImplemented)
 end
 
 function Base.showerror(io::Base.IO, e::FunctionalUnavailable)
-    write(io, "functional: ")
-    write(io, e.msg)
+    write(io, "dft: method ")
+    write(io, e.name)
+    write(io, " needs ")
+    for i in eachindex(e.missing)
+        i == firstindex(e.missing) || write(io, ", ")
+        write(io, e.missing[i])
+    end
+    write(io, " (")
+    write(io, e.steps)
+    write(io, ")")
     return nothing
 end
 

@@ -7,8 +7,8 @@ using QuantumEngine.Errors: @msg
 using StaticArrays: SVector, SMatrix
 using PureTaylor: Taylor
 
-# Every error type and `InputWarning`, each built from a plain message and from an interpolated one,
-# rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
+# Every error type that holds a message and `InputWarning`, each built from a plain message and
+# from an interpolated one, rendered into an `IOBuffer` (`showerror` for the errors, `show` for the warning); then the
 # element lookups and radius accessors of `Units`; then the atom and molecule constructors, the
 # electron counts and the nuclear repulsion of `System` in Float64 and Float32; then the xyz
 # writer and the xyz, PDB and CIF readers of `IO`; then the formatters and the logger of `IO`; then
@@ -25,6 +25,7 @@ using PureTaylor: Taylor
 # integral-direct J and K of `Integrals`, serial and threaded, and the threaded one-electron matrices,
 # in Float64 and Float32; then the packed ERI store and its J and K, density fitting, and the MO
 # transforms, in Float64 and Float32; then the second derivatives of `Integrals` in Float64; then the
+# functional registry of `DFT`, with `FunctionalUnavailable`, in Float64 and Float32; then the
 # options of `SCF`, their errors and the tolerance floors, and the result types and their densities,
 # in Float64 and Float32; then the symmetric eigensolver of `SCF`, with matrix and view arguments and
 # its errors, in Float64 and Float32; then the orthogonalizer, the Roothaan solve, the occupations,
@@ -253,6 +254,9 @@ function input_run(::Type{T}, mol) where {T}
     return nothing
 end
 
+# The word of a method spec: one return type for every method of the registry.
+spec_name(spec) = spec.name
+
 function run_workload()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
@@ -260,7 +264,7 @@ function run_workload()
         for e in (
                 InputError("a.inp", 3, msg), InputError("a.inp", 0, msg), BasisError(msg),
                 SCFNotConverged(msg), SCFCancelled(msg), OptimizationFailed(msg), NotImplemented("01 §Errors", msg),
-                FunctionalUnavailable(msg), NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
+                NumericalError(msg), QuantumEngine.Errors.JSONSyntaxError(3, "unexpected character"),
             )
             showerror(io, e)
         end
@@ -1261,6 +1265,63 @@ function run_workload()
         close(rig)
         close(ric)
         close(rid)
+    end
+    # The functional registry of `DFT` in Float64 and Float32: each available method by `Val`, with
+    # its fractions, and by `Symbol` through a function of one return type; then the methods whose
+    # functionals PureXC does not have and an unknown word, by `Symbol`, with their errors rendered.
+    DFTm = QuantumEngine.DFT
+    DFTm.available_functionals()
+    for T in (Float64, Float32)
+        for m in DFTm.available_functionals()
+            spec = DFTm.resolve_functional(Val(m), T)
+            DFTm.exx(spec)
+            DFTm.pt2(spec)
+            DFTm.resolve_functional(spec_name, m, T)
+        end
+        for m in (:scan, :b97x_d, :foo)
+            try
+                DFTm.resolve_functional(spec_name, m, T)
+            catch e
+                e isa Union{FunctionalUnavailable, ArgumentError} || rethrow()
+                showerror(io, e)
+            end
+        end
+    end
+    # The radial and angular quadrature of `DFT` in Float64 and Float32: the Mura–Knowles nodes into
+    # caller vectors and into new ones, the grid levels and the error of an undefined level, every
+    # Lebedev rule, every orbit kind into a preallocated matrix and into a new one, and the errors of
+    # an unknown order, orbit kind and orbit size, rendered.
+    for T in (Float64, Float32)
+        rr, ww = zeros(T, 75), zeros(T, 75)
+        DFTm.mura_knowles_radial!(rr, ww, 75, T(2.5))
+        DFTm.mura_knowles_radial(40, T(2.5))
+        for order in DFTm.lebedev_orders()
+            DFTm.lebedev_rule(order, T)
+        end
+        for (kind, n) in ((1, 6), (2, 12), (3, 8), (4, 24), (5, 24), (6, 48))
+            DFTm.orbit_points!(zeros(T, 3, n), kind, T(0.2), T(0.5))
+            DFTm.orbit_points(kind, T(0.2), T(0.5))
+        end
+        for f in (() -> DFTm.lebedev_rule(7, T), () -> DFTm.orbit_points(7, T(0.2), T(0.5)),
+                () -> DFTm.orbit_points!(zeros(T, 3, 5), 4, T(0.2), T(0.5)),
+                () -> DFTm.orbit_points(4, T(0.5), T(0.5)), () -> DFTm.mura_knowles_radial!(zeros(T, 3), zeros(T, 4), 3, T(1)),
+                () -> DFTm.mura_knowles_radial!(zeros(T, 4), zeros(T, 4), 3, T(1)))
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, e)
+            end
+        end
+    end
+    DFTm.lebedev_orders()
+    for level in 0:5
+        try
+            DFTm.grid_level_spec(level)
+        catch e
+            e isa ArgumentError || rethrow()
+            showerror(io, e)
+        end
     end
     # The options of `SCF` through the default and keyword constructors, with given and omitted
     # tolerances; each validation error, through the keyword and the positional constructor, and a type

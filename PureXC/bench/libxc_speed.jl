@@ -840,7 +840,7 @@ function run_round(order, npoints, plan, cache)
             success(procs[arm]) || error(ARM_NAMES[arm], " child failed")
         end
     finally
-        foreach(p -> process_running(p) && kill(p), values(procs))
+        reap_children(procs)
     end
     return res
 end
