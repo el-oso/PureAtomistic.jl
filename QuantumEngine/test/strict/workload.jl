@@ -1323,6 +1323,39 @@ function run_workload()
             showerror(io, e)
         end
     end
+    # The Becke partition and the molecular grid of `DFT` in Float64 and Float32: the weights and their
+    # nuclear derivative, the shell extents and the grid at one and two workers with the keyword and
+    # the positional type, and the errors, rendered.
+    spec0 = DFTm.grid_level_spec(0)
+    for T in (Float64, Float32)
+        bsd = build_basis(water, "6-31g", T; paths = data)
+        wsb = DFTm.BeckeWorkspace{T}(3)
+        pb = T[0.1 0.5 -1.0; 0.2 0.0 0.3; 0.3 -0.4 1.5]
+        DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb)
+        DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = 2, size_adjust = false)
+        DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 3), water, pb, wsb)
+        DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 3), water, pb, wsb; smoothing = 2, size_adjust = false)
+        DFTm.BeckeWorkspace(water)
+        DFTm.shell_extents(bsd)
+        DFTm.build_grid(water, bsd, spec0, T)
+        DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
+        DFTm.build_grid(water, bsd, spec0; T)
+        for f in (
+                () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),
+                () -> DFTm.becke_weights!(zeros(T, 3, 2), water, pb, wsb), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = -1),
+                () -> DFTm.becke_weight_gradient!(zeros(T, 3, 3, 3, 2), water, pb, wsb),
+                () -> DFTm.becke_weights!(zeros(T, 3, 3), Molecule([Atom("H", [0.0, 0.0, 0.0])]), pb, wsb),
+                () -> DFTm.becke_weights!(zeros(T, 2, 3), Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("Xe", [0.0, 0.0, 3.0])]), pb, DFTm.BeckeWorkspace{T}(2)),
+                () -> DFTm.build_grid(water, bsd, spec0, T; nworkers = 0), () -> DFTm.build_grid(water, bsd, spec0, T; max_batch = 0),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, e)
+            end
+        end
+    end
     # The options of `SCF` through the default and keyword constructors, with given and omitted
     # tolerances; each validation error, through the keyword and the positional constructor, and a type
     # without floors; the floors; and a restricted and an unrestricted result with its densities, and

@@ -65,6 +65,37 @@ The tests integrate every real spherical harmonic up to the rule's degree: the
 stored parameters in BigFloat to 2e-30, and the rules in `Float64` and `Float32` to 1.1 eps of the
 type.
 
+## Molecular grid
+
+`build_grid` joins the atomic grids (the radial and angular rules above, centered on each atom) with
+the Becke (1988) partition: three smoothing iterations of `s ← ½ s (3 − s²)`, the size adjustment
+`a = u/(u² − 1)` clamped to ±½, a normalization sum below 1e-14 giving weight 0. Each point keeps the
+weight `4π w_rad w_ang w_Becke` of the atom that made it; points with a Becke weight below 1e-14 or
+a weight of at most 1e-20 are dropped. The cost per point is O(natoms²), as the reference
+program's. The result does not depend on the number of workers: each atom is built by one task and
+the atoms are joined in order.
+
+Each atom's points are split by octree (cells cut at the center of their bounding box, octants in
+the order x, y, z) until a cell holds at most `max_batch` = 256 points, and consecutive cells are then
+joined while their union still fits, so a batch averages about 220 points on water at level 1 (the
+unjoined leaves averaged 34). A batch lists the shells whose extent reaches its bounding sphere. A
+shell's extent is the radius beyond which `|c| N r^l exp(-α r²)`, with `N` the largest Cartesian
+component norm and `c` the stored contraction coefficient, stays below 1e-15 divided by the
+number of primitives, so that the sum over primitives is below 1e-15: the screen is on the
+normalized function's value bound, the reference program's `|φ| > 1e-15` test made per batch.
+
+An atom-centred Gaussian `exp(-|r - R_O|²)` on water integrates to `π^{3/2}` within 5.6e-8 at
+levels 1 and 3, the error of the L302 rule on the neighbouring atoms' grids.
+
+```@docs
+QuantumEngine.DFT.becke_weights!
+QuantumEngine.DFT.becke_weight_gradient!
+QuantumEngine.DFT.BeckeWorkspace
+QuantumEngine.DFT.build_grid
+QuantumEngine.DFT.MolecularGrid
+QuantumEngine.DFT.shell_extents
+```
+
 ## The oracle's DFT
 
 This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with
