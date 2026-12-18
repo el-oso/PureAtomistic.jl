@@ -89,13 +89,13 @@ task dft energy
    convergence    iter        energy       DeltaE   RMS-Dens  Diis-err    time
  ---------------- ----- ----------------- --------- --------- ---------  ------
  d= 0,ls=0.0,diis     1    -76.2618147818 -8.55D+01  5.18D-02  3.55D-01     0.4
- d= 0,ls=0.0,diis     2    -76.2623827785 -5.68D-04  2.56D-02  4.21D-01     0.8
- d= 0,ls=0.0,diis     3    -76.3005902570 -3.82D-02  2.40D-03  4.91D-03     1.2
- d= 0,ls=0.0,diis     4    -76.3010321684 -4.42D-04  8.30D-05  1.81D-06     1.5
- d= 0,ls=0.0,diis     5    -76.3010324190 -2.51D-07  1.14D-05  8.44D-09     1.8
- d= 0,ls=0.0,diis     6    -76.3010324211 -2.14D-09  1.08D-06  1.05D-10     2.2
- d= 0,ls=0.0,diis     7    -76.3010324212 -2.07D-11  4.99D-08  1.37D-12     2.5
- d= 0,ls=0.0,diis     8    -76.3010324212 -2.42D-13  1.47D-09  3.58D-16     2.8
+ d= 0,ls=0.0,diis     2    -76.2623827785 -5.68D-04  2.56D-02  4.21D-01     0.7
+ d= 0,ls=0.0,diis     3    -76.3005902570 -3.82D-02  2.40D-03  4.91D-03     1.1
+ d= 0,ls=0.0,diis     4    -76.3010321684 -4.42D-04  8.30D-05  1.81D-06     1.4
+ d= 0,ls=0.0,diis     5    -76.3010324190 -2.51D-07  1.14D-05  8.44D-09     1.7
+ d= 0,ls=0.0,diis     6    -76.3010324211 -2.14D-09  1.08D-06  1.05D-10     2.1
+ d= 0,ls=0.0,diis     7    -76.3010324212 -2.07D-11  4.99D-08  1.37D-12     2.4
+ d= 0,ls=0.0,diis     8    -76.3010324212  1.42D-13  1.47D-09  3.58D-16     2.8
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -103,11 +103,11 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -76.3010324212  4.69D-13  1.00D-10  1.26D-18     3.1
+ d= 0,ls=0.0,diis     9    -76.3010324212  8.53D-14  1.00D-10  1.26D-18     3.1
 
 
          Total DFT energy =      -76.301032421155
-      One electron energy =     -123.022739584435
-           Coulomb energy =       46.805688888134
+      One electron energy =     -123.022739584436
+           Coulomb energy =       46.805688888135
     Exchange-Corr. energy =       -9.273515487493
  Nuclear repulsion energy =        9.189533762640

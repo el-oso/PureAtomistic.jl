@@ -95,22 +95,22 @@ task dft energy
  d= 0,ls=0.0,diis     2    -76.3424953635  3.38D-03  2.80D-02  4.62D-01     0.1
  Grid integrated density:      10.000000333346
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     3    -76.3843136762 -4.18D-02  2.86D-03  7.10D-03     0.2
+ d= 0,ls=0.0,diis     3    -76.3843136762 -4.18D-02  2.86D-03  7.10D-03     0.1
  Grid integrated density:      10.000000339558
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     4    -76.3849504943 -6.37D-04  1.12D-04  3.95D-06     0.2
  Grid integrated density:      10.000000339473
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     5    -76.3849509995 -5.05D-07  1.18D-05  8.38D-09     0.3
+ d= 0,ls=0.0,diis     5    -76.3849509995 -5.05D-07  1.18D-05  8.38D-09     0.2
  Grid integrated density:      10.000000339444
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     6    -76.3849510017 -2.17D-09  1.03D-06  9.90D-11     0.3
+ d= 0,ls=0.0,diis     6    -76.3849510017 -2.17D-09  1.03D-06  9.90D-11     0.2
  Grid integrated density:      10.000000339442
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     7    -76.3849510017 -1.88D-11  4.27D-08  1.42D-12     0.3
+ d= 0,ls=0.0,diis     7    -76.3849510017 -1.89D-11  4.27D-08  1.42D-12     0.2
  Grid integrated density:      10.000000339442
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -76.3849510017 -1.42D-14  1.32D-09  1.25D-16     0.4
+ d= 0,ls=0.0,diis     8    -76.3849510017 -5.68D-14  1.32D-09  1.25D-16     0.3
  Grid integrated density:      10.000000339442
  Requested integration accuracy:   0.10E-07
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -121,7 +121,7 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -76.3849510017 -1.28D-13  1.30D-10  2.02D-18     0.4
+ d= 0,ls=0.0,diis     9    -76.3849510017  1.28D-13  1.30D-10  2.02D-18     0.3
 
 
          Total DFT energy =      -76.384951001707

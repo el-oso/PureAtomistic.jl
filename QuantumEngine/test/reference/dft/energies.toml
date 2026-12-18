@@ -1,14 +1,19 @@
-# NWChem 7.3.1 reference energies (hartree) for water/6-31G, restricted Kohn-Sham.
+# NWChem 7.3.1 reference energies (hartree): water/6-31G, restricted Kohn-Sham, and the O2 triplet
+# in 6-31G, unrestricted (the keys o2_pbe and o2_b3lyp).
 # "stock" is the release build (build.sh); "patched" is the same source with the absolute Becke
 # weight cutoff of grid_beckew.F set to zero (weight-cutoff.sh). README.md gives the inputs, the
 # xc lines and why the converged limits come from the patched build. Each energy is the
 # "Total DFT energy" of outputs/<case>.out; grids are (radial points, Lebedev points), Mura-Knowles
-# radial, Becke partition, no pruning.
+# radial, Becke partition, no pruning. For the double hybrids `energy` is the Kohn-Sham energy of
+# the semilocal and exact-exchange part, and the MP2 on its orbitals is conventional (semidirect)
+# with one frozen orbital: B2PLYP's `mp2` is the unscaled MP2 correlation and
+# `total = energy + 0.27 mp2`; DSD-PBEP86's `same_spin` and `opposite_spin` are the unscaled pair
+# sums, `scs_mp2 = 0.25 same_spin + 0.53 opposite_spin` and `total = energy + scs_mp2`.
 
 [meta]
 program = "NWChem 7.3.1 (revision 23c3b41b)"
 basis = "6-31G, Cartesian (data/basis_sets/6-31g.gbs)"
-geometry = "examples/h2o_631g_sp.inp, converted to bohr with BOHR_TO_ANGSTROM = 0.529177210903"
+geometry = "water: examples/h2o_631g_sp.inp; O2: examples/o2_triplet.inp; converted to bohr with BOHR_TO_ANGSTROM = 0.529177210903"
 scf_energy_convergence = 1.0e-11
 scf_density_convergence = 1.0e-9
 tol_rho = 1.0e-20
@@ -38,7 +43,7 @@ grid = [600, 5810]
 # Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
 spread = 1.2e-11
 sequence = [
-    { grid = [150, 2702], energy = -76.298105722991 },
+    { grid = [150, 2702], energy = -76.298105722992 },
     { grid = [300, 2702], energy = -76.298105722983 },
     { grid = [600, 2702], energy = -76.298105722977 },
     { grid = [300, 1454], energy = -76.298105722915 },
@@ -47,22 +52,22 @@ sequence = [
 ]
 
 [limit.blyp]
-energy = -76.364700530544
+energy = -76.364700530545
 build = "patched"
 grid = [600, 5810]
 # Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
-spread = 6.0e-12
+spread = 8.0e-12
 sequence = [
     { grid = [150, 2702], energy = -76.364700530557 },
     { grid = [300, 2702], energy = -76.364700530548 },
     { grid = [600, 2702], energy = -76.364700530542 },
-    { grid = [300, 1454], energy = -76.364700530544 },
-    { grid = [300, 5810], energy = -76.364700530547 },
-    { grid = [600, 5810], energy = -76.364700530544 },
+    { grid = [300, 1454], energy = -76.364700530545 },
+    { grid = [300, 5810], energy = -76.364700530550 },
+    { grid = [600, 5810], energy = -76.364700530545 },
 ]
 
 [limit.b3lyp]
-energy = -76.384950978064
+energy = -76.384950978063
 build = "patched"
 grid = [600, 5810]
 # Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
@@ -71,9 +76,9 @@ sequence = [
     { grid = [150, 2702], energy = -76.384950978070 },
     { grid = [300, 2702], energy = -76.384950978067 },
     { grid = [600, 2702], energy = -76.384950978063 },
-    { grid = [300, 1454], energy = -76.384950978063 },
+    { grid = [300, 1454], energy = -76.384950978062 },
     { grid = [300, 5810], energy = -76.384950978068 },
-    { grid = [600, 5810], energy = -76.384950978064 },
+    { grid = [600, 5810], energy = -76.384950978063 },
 ]
 
 [limit.pbe0]
@@ -85,9 +90,9 @@ spread = 1.4e-11
 sequence = [
     { grid = [150, 2702], energy = -76.301032421223 },
     { grid = [300, 2702], energy = -76.301032421217 },
-    { grid = [600, 2702], energy = -76.301032421211 },
+    { grid = [600, 2702], energy = -76.301032421213 },
     { grid = [300, 1454], energy = -76.301032421155 },
-    { grid = [300, 5810], energy = -76.301032421212 },
+    { grid = [300, 5810], energy = -76.301032421213 },
     { grid = [600, 5810], energy = -76.301032421203 },
 ]
 
@@ -125,7 +130,7 @@ grid = [75, 302]
 build = "stock"
 # Not converged: the energy rises past (150, 590) as the weight cutoff drops more points.
 sequence = [
-    { grid = [75, 302], energy = -75.817930050144 },
+    { grid = [75, 302], energy = -75.817930050145 },
     { grid = [100, 434], energy = -75.817930064559 },
     { grid = [150, 590], energy = -75.817930166949 },
     { grid = [200, 974], energy = -75.817930133441 },
@@ -133,7 +138,7 @@ sequence = [
     { grid = [400, 2030], energy = -75.817930088529 },
     { grid = [500, 2702], energy = -75.817930033588 },
     { grid = [600, 3470], energy = -75.817929964887 },
-    { grid = [800, 5810], energy = -75.817929674452 },
+    { grid = [800, 5810], energy = -75.817929674453 },
 ]
 
 [stock_sequence.pbe]
@@ -171,10 +176,10 @@ build = "stock"
 # Not converged: the energy rises past (150, 590) as the weight cutoff drops more points.
 sequence = [
     { grid = [75, 302], energy = -76.384951001707 },
-    { grid = [100, 434], energy = -76.384950879814 },
+    { grid = [100, 434], energy = -76.384950879815 },
     { grid = [150, 590], energy = -76.384950986565 },
     { grid = [200, 974], energy = -76.384950968249 },
-    { grid = [300, 1454], energy = -76.384950956605 },
+    { grid = [300, 1454], energy = -76.384950956604 },
     { grid = [400, 2030], energy = -76.384950932418 },
     { grid = [500, 2702], energy = -76.384950888585 },
     { grid = [600, 3470], energy = -76.384950833793 },
@@ -189,11 +194,196 @@ sequence = [
     { grid = [100, 434], energy = -76.301032366908 },
     { grid = [150, 590], energy = -76.301032435034 },
     { grid = [200, 974], energy = -76.301032411933 },
-    { grid = [300, 1454], energy = -76.301032400776 },
+    { grid = [300, 1454], energy = -76.301032400777 },
     { grid = [400, 2030], energy = -76.301032377857 },
     { grid = [500, 2702], energy = -76.301032336239 },
     { grid = [600, 3470], energy = -76.301032284197 },
-    { grid = [800, 5810], energy = -76.301032064221 },
+    { grid = [800, 5810], energy = -76.301032064222 },
+]
+
+[limit.tpss]
+energy = -76.388112791069
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 1.2e-10
+sequence = [
+    { grid = [150, 2702], energy = -76.388112791202 },
+    { grid = [300, 2702], energy = -76.388112791186 },
+    { grid = [600, 2702], energy = -76.388112791153 },
+    { grid = [300, 1454], energy = -76.388112790948 },
+    { grid = [300, 5810], energy = -76.388112791116 },
+    { grid = [600, 5810], energy = -76.388112791069 },
+]
+
+[matched.tpss]
+energy = -76.388112693850
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.tpss]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -76.388112685947 },
+    { grid = [100, 434], energy = -76.388112595120 },
+    { grid = [150, 590], energy = -76.388112868625 },
+    { grid = [200, 974], energy = -76.388112780559 },
+    { grid = [300, 1454], energy = -76.388112763548 },
+    { grid = [400, 2030], energy = -76.388112732683 },
+    { grid = [500, 2702], energy = -76.388112676439 },
+    { grid = [600, 3470], energy = -76.388112605615 },
+    { grid = [800, 5810], energy = -76.388112303892 },
+]
+
+[limit.b2plyp]
+energy = -76.250206028337
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 2.8e-11
+mp2 = -0.156091567119
+total = -76.292350751459
+sequence = [
+    { grid = [150, 2702], energy = -76.250206028371, mp2 = -0.156091567120, total = -76.292350751493 },
+    { grid = [300, 2702], energy = -76.250206028365, mp2 = -0.156091567119, total = -76.292350751487 },
+    { grid = [600, 2702], energy = -76.250206028356, mp2 = -0.156091567119, total = -76.292350751478 },
+    { grid = [300, 1454], energy = -76.250206028365, mp2 = -0.156091567120, total = -76.292350751488 },
+    { grid = [300, 5810], energy = -76.250206028354, mp2 = -0.156091567119, total = -76.292350751476 },
+    { grid = [600, 5810], energy = -76.250206028337, mp2 = -0.156091567119, total = -76.292350751459 },
+]
+
+[matched.b2plyp]
+energy = -76.250206046285
+mp2 = -0.156091565963
+total = -76.292350769095
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.b2plyp]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -76.250206047793, mp2 = -0.156091565988, total = -76.292350770610 },
+    { grid = [100, 434], energy = -76.250205969672, mp2 = -0.156091565617, total = -76.292350692388 },
+    { grid = [150, 590], energy = -76.250206033109, mp2 = -0.156091567273, total = -76.292350756273 },
+    { grid = [200, 974], energy = -76.250206022592, mp2 = -0.156091567118, total = -76.292350745714 },
+    { grid = [300, 1454], energy = -76.250206015755, mp2 = -0.156091567123, total = -76.292350738878 },
+    { grid = [400, 2030], energy = -76.250206001541, mp2 = -0.156091567125, total = -76.292350724665 },
+    { grid = [500, 2702], energy = -76.250205975770, mp2 = -0.156091567133, total = -76.292350698897 },
+    { grid = [600, 3470], energy = -76.250205943565, mp2 = -0.156091567142, total = -76.292350666694 },
+    { grid = [800, 5810], energy = -76.250205807401, mp2 = -0.156091567179, total = -76.292350530539 },
+]
+
+[limit.dsd_pbep86]
+energy = -76.134188001779
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 3.9e-09
+same_spin = -0.033618705744
+opposite_spin = -0.110497577134
+scs_mp2 = -0.066968392317
+total = -76.201156394095
+sequence = [
+    { grid = [150, 2702], energy = -76.134188007748, same_spin = -0.033618705691, opposite_spin = -0.110497576971, scs_mp2 = -0.066968392217, total = -76.201156399965 },
+    { grid = [300, 2702], energy = -76.134188001403, same_spin = -0.033618705783, opposite_spin = -0.110497577214, scs_mp2 = -0.066968392369, total = -76.201156393772 },
+    { grid = [600, 2702], energy = -76.134188004725, same_spin = -0.033618705763, opposite_spin = -0.110497577208, scs_mp2 = -0.066968392361, total = -76.201156397086 },
+    { grid = [300, 1454], energy = -76.134188018759, same_spin = -0.033618705681, opposite_spin = -0.110497576888, scs_mp2 = -0.066968392171, total = -76.201156410930 },
+    { grid = [300, 5810], energy = -76.134188000816, same_spin = -0.033618705753, opposite_spin = -0.110497577136, scs_mp2 = -0.066968392320, total = -76.201156393136 },
+    { grid = [600, 5810], energy = -76.134188001779, same_spin = -0.033618705744, opposite_spin = -0.110497577134, scs_mp2 = -0.066968392317, total = -76.201156394095 },
+]
+
+[matched.dsd_pbep86]
+energy = -76.134188183514
+scs_mp2 = -0.066968390423
+total = -76.201156573937
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.dsd_pbep86]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -76.134188013095, same_spin = -0.033618705452, opposite_spin = -0.110497574123, scs_mp2 = -0.066968390648, total = -76.201156403744 },
+    { grid = [100, 434], energy = -76.134188092640, same_spin = -0.033618705217, opposite_spin = -0.110497573186, scs_mp2 = -0.066968390093, total = -76.201156482733 },
+    { grid = [150, 590], energy = -76.134188102096, same_spin = -0.033618705513, opposite_spin = -0.110497576921, scs_mp2 = -0.066968392146, total = -76.201156494242 },
+    { grid = [200, 974], energy = -76.134187972491, same_spin = -0.033618705726, opposite_spin = -0.110497577245, scs_mp2 = -0.066968392371, total = -76.201156364862 },
+    { grid = [300, 1454], energy = -76.134188010584, same_spin = -0.033618705682, opposite_spin = -0.110497576889, scs_mp2 = -0.066968392172, total = -76.201156402756 },
+    { grid = [400, 2030], energy = -76.134188020063, same_spin = -0.033618705596, opposite_spin = -0.110497576690, scs_mp2 = -0.066968392045, total = -76.201156412108 },
+    { grid = [500, 2702], energy = -76.134187961370, same_spin = -0.033618705791, opposite_spin = -0.110497577290, scs_mp2 = -0.066968392412, total = -76.201156353782 },
+    { grid = [600, 3470], energy = -76.134187946812, same_spin = -0.033618705712, opposite_spin = -0.110497577056, scs_mp2 = -0.066968392268, total = -76.201156339080 },
+    { grid = [800, 5810], energy = -76.134187866366, same_spin = -0.033618705738, opposite_spin = -0.110497577083, scs_mp2 = -0.066968392288, total = -76.201156258654 },
+]
+
+[limit.o2_pbe]
+energy = -150.128313754781
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 6.2e-10
+sequence = [
+    { grid = [150, 2702], energy = -150.128313755448 },
+    { grid = [300, 2702], energy = -150.128313755398 },
+    { grid = [600, 2702], energy = -150.128313755314 },
+    { grid = [300, 1454], energy = -150.128313754448 },
+    { grid = [300, 5810], energy = -150.128313754804 },
+    { grid = [600, 5810], energy = -150.128313754781 },
+]
+
+[matched.o2_pbe]
+energy = -150.128312943573
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.o2_pbe]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -150.128312921748 },
+    { grid = [100, 434], energy = -150.128313944325 },
+    { grid = [150, 590], energy = -150.128313663597 },
+    { grid = [200, 974], energy = -150.128313749719 },
+    { grid = [300, 1454], energy = -150.128313700374 },
+    { grid = [400, 2030], energy = -150.128313638526 },
+    { grid = [500, 2702], energy = -150.128313529900 },
+    { grid = [600, 3470], energy = -150.128313391276 },
+    { grid = [800, 5810], energy = -150.128312807598 },
+]
+
+[limit.o2_b3lyp]
+energy = -150.267545918285
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 8.3e-11
+sequence = [
+    { grid = [150, 2702], energy = -150.267545918347 },
+    { grid = [300, 2702], energy = -150.267545918343 },
+    { grid = [600, 2702], energy = -150.267545918260 },
+    { grid = [300, 1454], energy = -150.267545919350 },
+    { grid = [300, 5810], energy = -150.267545918329 },
+    { grid = [600, 5810], energy = -150.267545918285 },
+]
+
+[matched.o2_b3lyp]
+energy = -150.267545277079
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.o2_b3lyp]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -150.267545271513 },
+    { grid = [100, 434], energy = -150.267546024215 },
+    { grid = [150, 590], energy = -150.267545861255 },
+    { grid = [200, 974], energy = -150.267545902677 },
+    { grid = [300, 1454], energy = -150.267545876286 },
+    { grid = [400, 2030], energy = -150.267545826496 },
+    { grid = [500, 2702], energy = -150.267545738751 },
+    { grid = [600, 3470], energy = -150.267545628863 },
+    { grid = [800, 5810], energy = -150.267545163899 },
 ]
 
 [weight_cutoff_test]
@@ -210,7 +400,7 @@ stock = [
 ]
 patched = [
     { grid = [75, 590], energy = -75.817930171710 },
-    { grid = [150, 590], energy = -75.817930170379 },
+    { grid = [150, 590], energy = -75.817930170380 },
     { grid = [300, 590], energy = -75.817930170380 },
     { grid = [600, 590], energy = -75.817930170388 },
     { grid = [150, 302], energy = -75.817930049600 },
@@ -225,6 +415,6 @@ b3lyp_kw = -76.384950986565
 b3lyp_explicit = -76.384950986565
 pbe0_kw = -76.301032435034
 pbe0_explicit = -76.301032435034
-pbe_kw = -76.298105738457
-pbe_explicit = -76.298105738458
-pbe_pw91lda = -76.298105738458
+pbe_kw = -76.298105738458
+pbe_explicit = -76.298105738457
+pbe_pw91lda = -76.298105738457

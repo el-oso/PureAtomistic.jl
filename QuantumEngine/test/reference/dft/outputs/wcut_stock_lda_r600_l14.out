@@ -86,14 +86,14 @@ task dft energy
 
    convergence    iter        energy       DeltaE   RMS-Dens  Diis-err    time
  ---------------- ----- ----------------- --------- --------- ---------  ------
- d= 0,ls=0.0,diis     1    -75.7793564471 -8.50D+01  6.91D-02  4.37D-01     0.3
+ d= 0,ls=0.0,diis     1    -75.7793564471 -8.50D+01  6.91D-02  4.37D-01     0.2
  d= 0,ls=0.0,diis     2    -75.7410472036  3.83D-02  4.24D-02  8.16D-01     0.4
  d= 0,ls=0.0,diis     3    -75.8157465056 -7.47D-02  5.06D-03  2.44D-02     0.6
- d= 0,ls=0.0,diis     4    -75.8179207137 -2.17D-03  5.89D-04  6.73D-05     0.8
- d= 0,ls=0.0,diis     5    -75.8179301298 -9.42D-06  1.32D-05  1.23D-07     1.0
- d= 0,ls=0.0,diis     6    -75.8179301430 -1.33D-08  1.54D-06  2.45D-09     1.2
- d= 0,ls=0.0,diis     7    -75.8179301432 -2.11D-10  2.20D-07  2.48D-11     1.4
- d= 0,ls=0.0,diis     8    -75.8179301432 -2.43D-12  1.37D-09  9.61D-17     1.6
+ d= 0,ls=0.0,diis     4    -75.8179207137 -2.17D-03  5.89D-04  6.73D-05     0.7
+ d= 0,ls=0.0,diis     5    -75.8179301298 -9.42D-06  1.32D-05  1.23D-07     0.9
+ d= 0,ls=0.0,diis     6    -75.8179301430 -1.33D-08  1.54D-06  2.45D-09     1.1
+ d= 0,ls=0.0,diis     7    -75.8179301432 -2.11D-10  2.20D-07  2.48D-11     1.2
+ d= 0,ls=0.0,diis     8    -75.8179301432 -2.44D-12  1.37D-09  9.61D-17     1.4
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -102,7 +102,7 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -75.8179301432 -2.84D-14  7.75D-11  4.23D-19     1.8
+ d= 0,ls=0.0,diis     9    -75.8179301432  0.00D+00  7.75D-11  4.23D-19     1.6
 
 
          Total DFT energy =      -75.817930143232

@@ -86,14 +86,14 @@ task dft energy
 
    convergence    iter        energy       DeltaE   RMS-Dens  Diis-err    time
  ---------------- ----- ----------------- --------- --------- ---------  ------
- d= 0,ls=0.0,diis     1    -75.7793564579 -8.50D+01  6.91D-02  4.37D-01     0.8
- d= 0,ls=0.0,diis     2    -75.7410472116  3.83D-02  4.24D-02  8.16D-01     1.6
- d= 0,ls=0.0,diis     3    -75.8157465088 -7.47D-02  5.06D-03  2.44D-02     2.4
- d= 0,ls=0.0,diis     4    -75.8179207162 -2.17D-03  5.89D-04  6.73D-05     3.2
- d= 0,ls=0.0,diis     5    -75.8179301323 -9.42D-06  1.32D-05  1.23D-07     3.9
- d= 0,ls=0.0,diis     6    -75.8179301456 -1.33D-08  1.54D-06  2.45D-09     4.7
- d= 0,ls=0.0,diis     7    -75.8179301458 -2.11D-10  2.20D-07  2.48D-11     5.5
- d= 0,ls=0.0,diis     8    -75.8179301458 -2.70D-12  1.37D-09  9.61D-17     6.2
+ d= 0,ls=0.0,diis     1    -75.7793564579 -8.50D+01  6.91D-02  4.37D-01     0.6
+ d= 0,ls=0.0,diis     2    -75.7410472116  3.83D-02  4.24D-02  8.16D-01     1.2
+ d= 0,ls=0.0,diis     3    -75.8157465088 -7.47D-02  5.06D-03  2.44D-02     1.7
+ d= 0,ls=0.0,diis     4    -75.8179207162 -2.17D-03  5.89D-04  6.73D-05     2.3
+ d= 0,ls=0.0,diis     5    -75.8179301323 -9.42D-06  1.32D-05  1.23D-07     2.9
+ d= 0,ls=0.0,diis     6    -75.8179301456 -1.33D-08  1.54D-06  2.45D-09     3.4
+ d= 0,ls=0.0,diis     7    -75.8179301458 -2.11D-10  2.20D-07  2.48D-11     4.0
+ d= 0,ls=0.0,diis     8    -75.8179301458 -2.74D-12  1.37D-09  9.61D-17     4.6
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -102,7 +102,7 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -75.8179301458  9.95D-14  7.75D-11  4.23D-19     7.0
+ d= 0,ls=0.0,diis     9    -75.8179301458  1.14D-13  7.75D-11  4.23D-19     5.2
 
 
          Total DFT energy =      -75.817930145784

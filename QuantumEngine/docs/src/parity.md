@@ -39,6 +39,38 @@ gives.
 | the default MP2 frozen core of an atom with `Z > 54` | `ArgumentError` naming `Z`; `FrozenCore(n)` gives the count | 0 for the atom (`correlation/mp2.rs:206`) | the oracle's table ends at Z = 54 and freezes nothing beyond it |
 | an MP2 pair term with `\|ε_i + ε_j − ε_a − ε_b\| ≤ 1e-14` | added | skipped (`correlation/mp2.rs:129`, `:158`, `:188`) | a gapped reference has no such term; the oracle's skip changes no energy it can converge |
 
+## The independent DFT reference
+
+The reference for DFT energies is NWChem 7.3.1 with its built-in functionals, each `xc` line
+equal to PureXC's definition term by term (`test/reference/dft/README.md`, energies in
+`test/reference/dft/energies.toml`). Its value is the converged-grid limit, so the grid of
+either program drops out. The table gives the oracle's 8871d5f1 captures (grid level 1,
+`test/oracle/references.toml`) against that limit; the oracle's difference contains its level-1
+grid error, which for `pbe` is 3.7e-9 Ha (level 1 against level 4).
+
+| method | NWChem limit (Ha) | oracle, level 1 (Ha) | oracle − NWChem (Ha) |
+|---|---|---|---|
+| water `lda` | −75.817930145789 | −75.817929950386 | +1.95e-7 |
+| water `pbe` | −76.298105722971 | −76.298104171112 | +1.55e-6 |
+| water `blyp` | −76.364700530545 | −76.364701419408 | −8.89e-7 |
+| water `b3lyp` | −76.384950978063 | −76.384951576336 | −5.98e-7 |
+| water `pbe0` | −76.301032421203 | −76.301030881787 | +1.54e-6 |
+| water `tpss` | −76.388112791069 | −76.388113033788 | −2.43e-7 |
+| water `b2plyp`, Kohn–Sham part | −76.250206028337 | −76.250206469097 | −4.41e-7 |
+| water `b2plyp`, unscaled MP2 | −0.156091567119 | −0.1564151537 | −3.24e-4 |
+| water `b2plyp`, total | −76.292350751459 | −76.2924385606 | −8.78e-5 |
+| O2 triplet `pbe` | −150.128313754781 | −150.128298244558 | +1.55e-5 |
+| O2 triplet `b3lyp` | −150.267545918285 | −150.267516113244 | +2.98e-5 |
+
+- B2PLYP's MP2: NWChem's is conventional MP2 with one frozen orbital; the oracle's is RI-MP2 with
+  its def2-SVP-JKFIT placeholder on its own Kohn–Sham orbitals, so the MP2 and total rows hold the
+  fitting error of that set as well as the Kohn–Sham difference.
+- `dsd-pbep86`: NWChem's limit is −76.134188001779 (Kohn–Sham part) and −76.201156394095 (total,
+  SCS-MP2 −0.066968392317), for PureXC's set B; the oracle runs other parameters (the
+  `dsd-pbep86` row of the Methods table above), so there is no oracle comparison.
+- `mpw2plyp`: NWChem's mPW91 exchange uses the decimal 1.6455 for 25/(6π²)^(2/3), so no NWChem
+  line equals PureXC's definition and there is no NWChem reference.
+
 ## The parity harness
 
 The test suite compares QuantumEngine with outputs of the oracle stored in the repository, so
