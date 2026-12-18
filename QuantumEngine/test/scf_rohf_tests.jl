@@ -660,3 +660,51 @@ end
     level_shift!(F, I5, Pb, s / 2, ws)
     @test F ≈ Diagonal([0.0, 0, s / 2, s, s]) atol = 1.0e-14
 end
+
+# Every restricted open-shell method of the run, its result and its checkpoint, on its concrete
+# signatures in both element types.
+@testitem "rohf: strict signatures" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine.SCF
+    using QuantumEngine.SCF: SCFState, SCFOptions, SCFResult, RestrictedOpenReference, HartreeFock, DirectJK, GWHGuess, CoreGuess,
+        DefaultGuess, DensityGuess, SADGuess, EigenWorkspace
+    using QuantumEngine.System: Molecule
+    using QuantumEngine.IO: QChkContainer
+    using StrictModeTest: test_signatures
+    RO = RestrictedOpenReference
+    water = Fixtures.water()
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    for T in (Float64, Float32)
+        bs = build_basis(cation, "sto-3g", T)
+        st = SCFState(RO(), cation, bs, HartreeFock(DirectJK()); options = SCFOptions{T}())
+        r = run_scf(RO(), cation, bs, HartreeFock(DirectJK()); options = SCFOptions{T}())
+        M, V = Matrix{T}, Vector{T}
+        RT = typeof(r)
+        sigs = Any[
+            (SCF._start!, (RO, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, GWHGuess, M, M, M, EigenWorkspace{T}, NTuple{2, Int}, SCFOptions{T})),
+            (SCF._start!, (RO, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, CoreGuess, M, M, M, EigenWorkspace{T}, NTuple{2, Int}, SCFOptions{T})),
+            (SCF._mix!, (RO, M, M, M, Int, Bool, Bool, T)),
+            (SCF._result, (typeof(st),)),
+            (SCF._diis_dim, (RO, Int, Int)),
+            (SCF._check_counts, (RO, Int, Int)),
+            (SCF._check_reference_options, (RO, SCFOptions{T})),
+            (SCF._check_guess, (DensityGuess{2, T}, RO, Int)),
+            (SCF._guess_kind, (DefaultGuess, RO)),
+            (SCF._channels, (RO,)),
+            (SCF._nelec, (RO, Int, Int)),
+            (SCF._oracle_stop, (RO, Int, Bool, Bool, Bool)),
+            (SCF._reference_tag, (RO,)),
+            (SCF._scf_group, (RT,)),
+            (SCF._check_header, (QChkContainer, RO, Type{T})),
+            (SCF.spin_contamination, (RT, M)),
+            (SCF.total_density, (RT,)),
+            (SCF.alpha_density, (RT,)),
+            (SCF.beta_density, (RT,)),
+        ]
+        for (f, args) in sigs
+            guarantees = endswith(String(nameof(f)), "!") ? (:typestable, :noboxing, :noalloc) : (:typestable, :noboxing)
+            res = test_signatures(Any[(f, args)]; guarantees)
+            @test all(x -> x.status === :pass, res)
+        end
+        close(st)
+    end
+end
