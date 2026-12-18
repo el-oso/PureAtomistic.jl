@@ -5,7 +5,7 @@
 @testmodule HFGrad begin
     using QuantumEngine
     using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, RestrictedReference, UnrestrictedReference, DefaultGuess
     using QuantumEngine.Gradients: GradientWorkspace, GradientResult, gradient!, gradient
     using ..TwoElectron: path_of
 
@@ -18,10 +18,10 @@
     end
 
     # The converged run of `mol` on `path` with the tight tolerances of the finite-difference items.
-    function run_hf(mol, path::Symbol; ref = RestrictedReference(), basis = "6-31g", max_iterations = 200)
+    function run_hf(mol, path::Symbol; ref = RestrictedReference(), basis = "6-31g", max_iterations = 200, guess = DefaultGuess())
         bs = build_basis(mol, basis)
         opts = SCFOptions(; max_iterations, energy_tol = 1.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10)
-        st = SCFState(ref, mol, bs, HartreeFock(path_of(path, mol)); options = opts)
+        st = SCFState(ref, mol, bs, HartreeFock(path_of(path, mol)); options = opts, guess)
         scf = try
             resume_scf(st)
         finally
@@ -42,24 +42,34 @@
 end
 
 @testitem "hf gradient: fd" setup = [Fixtures, TwoElectron, HFGrad] begin
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, CoreGuess, SADGuess
     water = Fixtures.water()
-    # The nine coordinates of water on the direct path, and three coordinates on the others.
+    # The nine coordinates of water on the direct path, and three coordinates on each of the other four
+    # paths. Every SCF energy is converged to 1e-12 Ha; the finite-difference noise is the largest of the
+    # fit residual, the energy difference between two converged runs from different guesses (the core
+    # guess for restricted runs, the superposition of atomic densities for unrestricted runs), and the
+    # scatter σ = 1e-11 Ha bound on the energy (measured 4e-12 to 8e-12 Ha on
+    # water RIJK and RIK, 11 points 1e-7 bohr apart), see `TwoElectron.fd_check`.
     all9 = [(a, k) for a in 1:3 for k in 1:3]
     three = ((1, 1), (2, 2), (3, 3))
     for (mol, path, ref, basis, coords, name) in (
             (water, :direct, RestrictedReference(), "6-31g*", all9, "water direct"),
-            (water, :packed, RestrictedReference(), "6-31g", three, "water packed"),
-            (water, :rij, RestrictedReference(), "6-31g", three, "water rij"),
+            (water, :packed, RestrictedReference(), "6-31g*", three, "water packed"),
+            (water, :rij, RestrictedReference(), "6-31g*", three, "water rij"),
+            (water, :rijk, RestrictedReference(), "6-31g*", three, "water rijk"),
+            (water, :rik, RestrictedReference(), "6-31g*", three, "water rik"),
             (TwoElectron.oh_radical(), :direct, UnrestrictedReference(), "6-31g*", ((1, 3), (2, 3)), "OH direct"),
             (TwoElectron.oh_radical(), :rijk, UnrestrictedReference(), "6-31g*", ((1, 3), (2, 3)), "OH rijk"),
         )
         res, scf = HFGrad.hf_gradient(mol, path; ref, basis)
         G = permutedims(res.total)
+        other = ref isa RestrictedReference ? CoreGuess() : SADGuess()
         E(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), path; ref, basis)
-        worst, ratio, noise = TwoElectron.fd_check(E, G, coords)
-        println("hf gradient fd: $(name): max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
+        E2(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), path; ref, basis, guess = other)
+        worst, ratio, noise = TwoElectron.fd_check(E, G, coords; other = E2)
+        println("hf gradient fd: $(name): max |G − g_FD| = $(worst), ratio = $(ratio), noise = $(noise)")
         @test ratio <= 1
+        @test noise < 1.0e-7
         @test worst <= 1.0e-6
         @test maximum(abs, sum(res.total; dims = 2)) <= 1.0e-10
     end
@@ -68,14 +78,16 @@ end
 @testitem "hf gradient: charged" setup = [Fixtures, TwoElectron, HFGrad] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.SCF: CoreGuess
     # H3O+ in C3v, r(OH) = 0.976 Å, angle HOH = 111.3 degrees, every atom moved off the symmetry planes.
     geo = [("O", [0.0, 0.0, 0.0]), ("H", [0.930448, 0.0, -0.29469]), ("H", [-0.465224, 0.805792, -0.29469]), ("H", [-0.465224, -0.805792, -0.29469])]
     mol = Molecule([Atom(s, (x .+ 0.03 .* sin.(3n .+ (1:3))) .* ANGSTROM_TO_BOHR) for (n, (s, x)) in enumerate(geo)]; charge = 1)
     res, _ = HFGrad.hf_gradient(mol, :direct)
     G = permutedims(res.total)
     E(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), :direct)
-    worst, ratio, noise = TwoElectron.fd_check(E, G, ((1, 1), (2, 3), (3, 2), (4, 1)))
-    println("hf gradient fd: H3O+: max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
+    E2(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), :direct; guess = CoreGuess())
+    worst, ratio, noise = TwoElectron.fd_check(E, G, ((1, 1), (2, 3), (3, 2), (4, 1)); other = E2)
+    println("hf gradient fd: H3O+: max |G − g_FD| = $(worst), ratio = $(ratio), noise = $(noise)")
     @test ratio <= 1
     @test worst <= 1.0e-6
 end
@@ -127,7 +139,7 @@ end
     # 2.0e-7 for H3O+ and 1.95e-6 for OH, whose oracle SCF energy lies 7.1e-9 Ha above ours (an
     # unconverged oracle density moves the gradient at first order in the density error). The
     # components, of size up to 20, agree within 8.1e-6 of their largest entry (1e-5 pin). RIJK water
-    # differs by 1.7e-7 (the exchange metric cut moves the energy by 2.8e-8 Ha from the oracle's).
+    # differs by 1.7e-7 (the exchange metric cut moves the energy by 1.0e-7 Ha from the oracle's).
     for (case, ref, pin, path) in (
             ("water_rhf_631g", RestrictedReference(), 1.0e-7, :direct), ("oh_uhf_631g", UnrestrictedReference(), 3.0e-6, :direct),
             ("h3o_plus_rhf_631g", RestrictedReference(), 5.0e-7, :direct), ("water_rijk_631g_universal", RestrictedReference(), 3.0e-7, :rijk),

@@ -115,7 +115,7 @@ end
     using LinearAlgebra: Symmetric, eigvals
     @test RI_J_METRIC_CUTOFF === 1.0e-10
     @test RI_INVSQRT_CUTOFF === 1.0e-12
-    @test RI_RELATIVE_CUTOFF === 1.0e-11
+    @test RI_RELATIVE_CUTOFF === 1.0e-10
     for bad in (-1.0, Inf)
         @test_throws "integrals: relative_cutoff must be finite and ≥ 0" RIContext(build_basis(Fixtures.water(), "6-31g"), build_basis(Fixtures.water(), "def2-universal-jkfit"); relative_cutoff = bad)
     end

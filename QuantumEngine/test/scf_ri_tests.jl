@@ -77,23 +77,23 @@ end
 end
 
 # RI-J+RI-K against exact J and K (`DirectJK`), both at energy_tol = 1e-10.
-# Measured E_RIJK − E_exact: def2-universal-jkfit +1.5513338e-5 Ha (18 iterations, exact 18), which is
+# Measured E_RIJK − E_exact: def2-universal-jkfit +1.5586711e-5 Ha (18 iterations, exact 18), which is
 # +1.5485474e-5 Ha without the relative cutoff of the exchange metric (`relative_cutoff = 0`) plus the
-# cut's effect of +2.79e-8 Ha; oracle-def2-svp-jkfit +5.3453545e-3 Ha (19 iterations), whose
+# cut's effect of +1.0e-7 Ha; oracle-def2-svp-jkfit +5.3453545e-3 Ha (19 iterations), whose
 # metric loses no eigenvalue to the cutoff.
 # - The RI fitting error bound of each set is 20 times its measured |E_RIJK − E_exact| (class (c)):
 #   3.1e-4 and 0.107 Ha. The speed gate's `RIJK_EXCHANGE_BOUND` holds the same bounds.
 # - E_RIJK − E_exact is pinned at its measured value (class (c)). The largest change of the
 #   difference over runs that sum the same quantities in another order or stop later (the exact run
-#   on `PackedJK`, the RI run on a direct context, both arms at energy_tol 1e-12) is 1.76e-11 Ha for
-#   def2-universal-jkfit without the relative cutoff (cond_kept = 4.63e11 under the V^{-1/2} cutoff;
-#   1.3e-12 Ha at the default cutoff, cond_kept = 3.8e10) and 2.4e-13 Ha for oracle-def2-svp-jkfit;
-#   the tolerance is 20 times the larger value.
+#   on `PackedJK`, the RI run on a direct context, both arms at energy_tol 1e-12) is 6.5e-13 Ha for
+#   def2-universal-jkfit at the default relative cutoff (cond_kept = 4.4e9 under the V^{-1/2} cutoff)
+#   and 2.4e-13 Ha for oracle-def2-svp-jkfit; the pin tolerance is 20 times 7e-13 Ha for the universal set.
+
 @testitem "ri: rijk against exact exchange" setup = [Fixtures, RISCF] begin
     using QuantumEngine.SCF: RIJK, DirectJK
     mol = Fixtures.water()
     re, _ = converged(mol, DirectJK())
-    for (name, measured, spread) in (("universal", 1.551333841e-5, 1.76e-11), ("svp", 5.345354529e-3, 2.4e-13))
+    for (name, measured, spread) in (("universal", 1.558671146e-5, 7.0e-13), ("svp", 5.345354529e-3, 2.4e-13))
         r, _ = converged(mol, RIJK(aux_set(mol, name)))
         d = r.energy - re.energy
         println("ri: rijk $(name), $(r.iterations) iterations (exact $(re.iterations)), E_RIJK − E_exact = $(d)")
@@ -123,15 +123,15 @@ end
 # every density E_RIK ≥ E_exact and E_RIJ ≤ E_exact, and the minima keep the order. The 1e-9 Ha
 # term is the spec's convergence allowance; the stopping rule does not bound a run's distance from
 # its fixed point, so the allowance rests on measurement: rerun to energy_tol 1e-12, E_RIK − E_exact
-# moves by 7.1e-12 Ha and E_RIJ − E_exact by 2.8e-14 Ha, and the measured differences lie 3.9e-5 and
+# moves by 1.2e-12 Ha and E_RIJ − E_exact by 2.8e-14 Ha, and the measured differences lie 3.9e-5 and
 # 2.3e-5 Ha on the asserted side of zero. The class (b) term is the
 # `energy_rounding` bound of the two energies' sums (it does not bound the rounding inside the RI
-# fits, whose a-priori bound, 8 eps · naux · cond_kept with cond_kept = 4.63e11 for this set, exceeds
-# the energies). Measured: E_RIK − E_exact = +3.8649771e-5 Ha (18 iterations; +3.8621889e-5 without
-# the relative cutoff of the exchange metric, the cut's effect being +2.79e-8 Ha), E_RIJ − E_exact =
+# fits, whose a-priori bound, 8 eps · naux · cond_kept with cond_kept = 4.4e9 for this set, can exceed
+# the energies). Measured: E_RIK − E_exact = +3.8723131e-5 Ha (18 iterations; +3.8621889e-5 without
+# the relative cutoff of the exchange metric, the cut's effect being +1.0e-7 Ha), E_RIJ − E_exact =
 # −2.3139008e-5 Ha. |E_RIK − E_exact| is pinned as class (c): over the reordered and later-stopping
-# runs named at "ri: rijk against exact exchange" the difference changes by at most 9.3e-12 Ha (the
-# RI run on a direct context), and the tolerance is 20 times that.
+# runs named at "ri: rijk against exact exchange" the difference changes by at most 1.2e-12 Ha (the
+# RI run on a direct context and the later stop), and the tolerance is 20 times 1.3e-12 Ha.
 @testitem "ri: rik" setup = [Fixtures, RISCF] begin
     using QuantumEngine.SCF: RIK, RIJ, DirectJK
     mol = Fixtures.water()
@@ -143,7 +143,7 @@ end
     println("ri: rik, $(rk.iterations) iterations, E_RIK − E_exact = $(dk), E_RIJ − E_exact = $(dj)")
     @test dk >= -(1.0e-9 + energy_rounding(sk) + energy_rounding(se))
     @test dj <= 1.0e-9 + energy_rounding(sj) + energy_rounding(se)
-    @test abs(abs(dk) - 3.864977084e-5) <= 20 * 9.3e-12
+    @test abs(abs(dk) - 3.872313135e-5) <= 20 * 1.3e-12
 end
 
 # One `fock!` with RI-J+RI-K and integer occupations against `H + J_RI − ½ (2 K_RI)` formed from the

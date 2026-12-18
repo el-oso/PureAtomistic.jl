@@ -276,7 +276,7 @@ the orbitals: each of positive occupation becomes a column `C_i √(occ_i / g)` 
 (`test/scf_ri_tests.jl`, water/6-31G, `energy_tol = 1e-10`): RI-J lies −7.4e-13 Ha
 (def2-universal-jkfit) and −4.3e-14 Ha (oracle-def2-svp-jkfit) from the captures, RI-J+RI-K −6.3e-12
 Ha (def2-universal-jkfit, the RI-J+RI-K run built with `relative_cutoff = 0` as the oracle's has no
-relative cutoff); against the exact run RI-J+RI-K is +1.5513e-5 and +5.3454e-3 Ha above, RI-K +3.8650e-5 Ha and RI-J −2.3139e-5 Ha
+relative cutoff); against the exact run RI-J+RI-K is +1.5587e-5 and +5.3454e-3 Ha above, RI-K +3.8723e-5 Ha and RI-J −2.3139e-5 Ha
 (def2-universal-jkfit, default `relative_cutoff`).
 
 Worker pools: with `nworkers > 1` every pool takes `nworkers` workers and keeps `nworkers − 1`
