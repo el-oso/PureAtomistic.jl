@@ -190,6 +190,33 @@ orbitals and occupations. [`gwh_guess!`](@ref QuantumEngine.SCF.gwh_guess!) solv
 orbitals by `beta_break` (the oracle scales the first β orbital by 0.99 when the α and β counts
 differ).
 
+[`SADGuess`](@ref QuantumEngine.SCF.SADGuess) is the superposition of atomic densities, beyond the
+oracle, which has only the core and GWH guesses (`parity.md`). Each atom with electrons contributes
+the density of a restricted Hartree–Fock run of the atom alone in the molecule's functions on it,
+with fractional occupations fixed by angular momentum: the electrons of
+[`ground_state_configuration`](@ref QuantumEngine.SCF.ground_state_configuration)`(Z, q)` (NIST
+ground-state configurations, Z = 1–36 and Cu⁺, Cu²⁺, Zn²⁺) fill the lowest orbitals of each `l`,
+2 per orbital, and the electrons of a partly filled subshell are spread equally over its `2l + 1`
+orbitals, so the atomic density is spherical. An orbital's `l` is the one carrying its largest
+Mulliken weight; the components of a Cartesian shell of angular momentum `L` are split into
+`l = L, L − 2, …` by the projectors built from `L̂² p = L(L + 1)p − r²∇²p` on the monomials, so the
+`x² + y² + z²` combination of a d shell counts as s and the `r²·p` combinations of an f shell as p.
+The run for one element, charge and set of shells is made once per guess. The molecular density is
+the block-diagonal sum of the atomic densities; an unrestricted reference takes
+`P_α,β = ½P_A ± ½ m_A D_A` per atom, `m_A` the requested unpaired electrons (a sign pattern gives a
+broken-symmetry start) and `D_A` the atom's open-subshell density with one electron in all. The
+guess orbitals are the natural orbitals of each channel's density, with occupations in `[0, g]`,
+which an `RIJK` or `RIK` builder reads in the first iteration; such a run holds
+`max(nalpha(mol), occupied count of the guess)` occupied orbitals.
+
+The atomic runs grow with the number of distinct atoms, not with the molecule: Cu has 36
+functions in def2-SVP (52 in def2-TZVP), so its atomic Fock build is on
+`36^4 ≈ 1.7e6` function quartets, against `102^4 ≈ 1.1e8` for benzene in 6-31G* (`120^4 ≈ 2.1e8`
+in def2-SVP) and `1000^4 = 1e12` at 1000 functions. The guess holds one atomic density and one
+open-subshell density per atom and three `nao × nao` work matrices. On a small molecule the atomic
+runs are a large part of the run: on one thread, water/6-31G (RHF) spends 59% and the O2 triplet
+in 6-31G (UHF) 30% of the whole SCF from `SADGuess` in them (medians).
+
 ## DIIS
 
 [`DIIS`](@ref QuantumEngine.SCF.DIIS)`{T}(nao, subspace)` holds up to `subspace` pairs of a Fock
@@ -792,11 +819,17 @@ inside J/K, and a run on it takes one worker throughout (the log line names the 
 density fitting the path follows `use_ri_j` and `use_ri_k` (`RIJK`, `RIJ`, `RIK`) on `aux_basis`, and
 an omitted `aux_basis` is `def2-universal-jkfit`, with a logged note.
 
+The input key `guess sad`, `guess gwh` or `guess core` (no oracle counterpart) selects
+[`SADGuess`](@ref QuantumEngine.SCF.SADGuess), `GWHGuess` or `CoreGuess`; without it the run takes
+the `DefaultGuess`. `guess_charges` and `guess_spins` hold one integer per atom for `SADGuess`; the
+reader refuses them without `guess sad` or with another count than the atoms, and refuses an
+unknown guess word, in both modes.
+
 With `load_checkpoint` the run starts from the checkpoint file `checkpoint` when
 [`compatible`](@ref QuantumEngine.SCF.compatible) says so. A missing, unreadable or corrupt file, or one
 of the other spin treatment or element type, always throws the error of the read. An incompatible
 checkpoint (another molecule, charge, multiplicity or basis) throws the error of the mismatch or,
-with `lenient`, logs a warning and starts from the default guess. The function reads `checkpoint` and
+with `lenient`, logs a warning and starts from the input's `guess` (the default guess when it has none). The function reads `checkpoint` and
 never writes it.
 
 An input that asks for what is not built throws `NotImplemented` before anything is computed, naming
@@ -841,6 +874,8 @@ QuantumEngine.SCF.DefaultGuess
 QuantumEngine.SCF.GWHGuess
 QuantumEngine.SCF.CoreGuess
 QuantumEngine.SCF.DensityGuess
+QuantumEngine.SCF.SADGuess
+QuantumEngine.SCF.ground_state_configuration
 QuantumEngine.SCF.gwh_guess!
 QuantumEngine.SCF.core_guess!
 QuantumEngine.SCF.DIIS

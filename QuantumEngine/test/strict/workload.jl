@@ -120,6 +120,8 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     SCFm.scf_step!(st)
     close(st)
     cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    SCFm.run_scf(refs[1], water, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o, guess = SCFm.SADGuess())
+    SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJK(aux)); options = o, guess = SCFm.SADGuess(; spins = [1, 0, 0]))
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIJ(aux)); options = o)
     SCFm.run_scf(refs[2], cation, bs, SCFm.HartreeFock(SCFm.RIK(aux)); options = o)
     return nothing
@@ -237,6 +239,10 @@ function input_run(::Type{T}, mol) where {T}
         run(inp(mol; hubbard = [In.HubbardU("O", 4.0)], electric_field = field))
     end
     run(inp(mol); nworkers = 2, lenient = true)
+    for g in (:sad, :gwh, :core)
+        run(inp(mol; guess = g))
+    end
+    run(inp(cation; guess = :sad, guess_charges = zeros(Int, length(mol.atoms)), guess_spins = [1; zeros(Int, length(mol.atoms) - 1)]), cation)
     bs = build_basis(mol, "sto-3g", T)
     run(inp(mol); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)
     if T === Float64
@@ -1754,6 +1760,7 @@ function run_workload()
             g = SCFm.DensityGuess(r.density, r.mo_coefficients, r.occupations)
             SCFm.run_scf(R, water, bs, m; options = o, guess = g, S = view(S, 1:n, 1:n), H = H, logger = lg)
             SCFm.run_scf(R, water, bs, m; options = o, guess = SCFm.CoreGuess(), S = S)
+            SCFm.run_scf(R, water, bs, m; options = o, guess = SCFm.SADGuess())
             SCFm.mix!(zeros(T, n, n), S, H, 3, true, false)
             SCFm.mix!(zeros(T, n, n), S, H, 3, true, false, T(0.5))
         end
@@ -1785,6 +1792,7 @@ function run_workload()
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.DefaultGuess(), lg, S)
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.GWHGuess(), lg, S)
             unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.CoreGuess(), lg, S)
+            unrestricted_run(cation, bs, SCFm.HartreeFock(path), o, SCFm.SADGuess(; spins = [1, 0, 0]), lg, S)
         end
         ru = SCFm.run_scf(U, cation, bs, m; options = od)
         SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
@@ -1850,6 +1858,9 @@ function run_workload()
                 () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.DensityGuess((S, S), (S, S), (zeros(T, n), zeros(T, n)))),
                 () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.DensityGuess((S[1:2, 1:2],), (S[1:2, 1:2],), (zeros(T, 2),))),
                 () -> SCFm.mix!(zeros(T, n, n), zeros(T, 2, 2), H, 1, false, false),
+                () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.SADGuess(; spins = [0, 1, 0])),
+                () -> SCFm.SCFState(R, water, bs, m; options = o, guess = SCFm.SADGuess(; charges = [0])),
+                () -> SCFm.ground_state_configuration(37, 0),
             )
             try
                 f()

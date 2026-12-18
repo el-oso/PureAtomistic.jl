@@ -444,6 +444,7 @@ end
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
         :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard,
+        :guess, :guess_charges, :guess_spins,
     )
     thrown_fields = (
         :diis_method, :solvation, :dispersion, :vdw_kernel, :compute_mode,

@@ -1516,3 +1516,24 @@ file = "src/correlation/mp2.jl"
 find = "for c in axes(ws.acc, 2)"
 replace = "for c in 1:1"
 expect = "mp2: determinism"
+
+[[mutation]]
+name = "sad-subshell-unspread"
+file = "src/scf/sad.jl"
+find = "T(N - 2m * full) / T(m) : zero(T)"
+replace = "(j == m * full + 1 ? T(N - 2m * full) : zero(T)) : zero(T)"
+expect = "sad: atomic densities"
+
+[[mutation]]
+name = "sad-subshell-undivided"
+file = "src/scf/sad.jl"
+find = "T(N - 2m * full) / T(m) : zero(T)"
+replace = "T(N - 2m * full) : zero(T)"
+expect = "sad: atomic densities"
+
+[[mutation]]
+name = "sad-l-by-last-projector"
+file = "src/scf/sad.jl"
+find = "            if w > r.best[k]\n"
+replace = "            if true\n"
+expect = "sad: cartesian d and f"

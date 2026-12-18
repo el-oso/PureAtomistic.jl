@@ -78,7 +78,7 @@ threshold when the input gives none, are the options' defaults for `Float64`. An
 the type's floor for a basis of unit norms (the cap of the `Float64` defaults is `1e-5`); a
 threshold below the floor of the system then throws as in `SCFState`. A `smearing` temperature in K
 is Fermi–Dirac smearing of width `BOLTZMANN_K / HARTREE_TO_JOULE · T` Ha. `lenient` is the option of
-that name, and also lets an incompatible restart checkpoint fall back to the default guess.
+that name, and also lets an incompatible restart checkpoint fall back to the input's guess.
 
 The reference is that of `inp.method`: restricted, unrestricted, or, for `AutoReference`, restricted
 for a singlet `mol` and unrestricted otherwise.
@@ -94,11 +94,17 @@ applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with 
 `bs` logged as a warning naming the symbol and the basis and not applied. With `inp.electric_field` the method, so decorated, is
 [`WithField`](@ref) in that field, logged at `Normal` too.
 
+The starting guess is that of `inp.guess`: `:default` [`DefaultGuess`](@ref), `:gwh`
+[`GWHGuess`](@ref), `:core` [`CoreGuess`](@ref), and `:sad` [`SADGuess`](@ref) with the per-atom
+`guess_charges` and `guess_spins` (zero on every atom when empty); any other value throws an
+`ArgumentError`.
+
 With `inp.load_checkpoint` the run starts from the checkpoint file `inp.checkpoint` when it is
 [`compatible`](@ref) with `mol`, `bs` and the reference. A missing, unreadable or corrupt file
 always throws the error of the read. An incompatible one throws the error of the mismatch, or,
-under `lenient`, logs a warning and starts from the default guess. The file `inp.checkpoint` is
-read for the restart and never written by this function.
+under `lenient`, logs a warning (`"starting from the g guess"`, `g` the input's `guess`) and
+starts from the input's guess. The file `inp.checkpoint` is read for the restart and never
+written by this function.
 
 The input's `nbo` and `fragments` belong to the driver and are not read here. The fields the
 function reads, those it leaves to the driver and those it rejects are listed in
@@ -181,7 +187,7 @@ function _restart_guess(
     why = incompatibility(stored, mol, bs, ref)
     isempty(why) && return [stored[1]]
     lenient || throw(ArgumentError(why))
-    log_warning(logger, @msg("scf: checkpoint $(path) is not used: $(why); starting from the default guess"))
+    log_warning(logger, @msg("scf: checkpoint $(path) is not used: $(why); starting from the $(inp.guess) guess"))
     return DensityGuess{nspin(ref), T}[]
 end
 
@@ -228,16 +234,24 @@ function _stage_field(
     end
 end
 
-# The starting guess: the checkpoint's when the input restarts and it is usable, else the default.
+# The starting guess: the checkpoint's when the input restarts and it is usable, else the input's.
 function _stage_guess(
         f::F, ref::AbstractReference, method::AbstractMethod, inp::Input.InputFile, mol::Molecule,
         bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
     ) where {F, T}
     guesses = inp.load_checkpoint ? _restart_guess(inp, ref, mol, bs, logger, options.lenient) : DensityGuess{nspin(ref), T}[]
-    if isempty(guesses)
+    if !isempty(guesses)
+        return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)
+    elseif inp.guess === :sad
+        return _stage_run(f, ref, method, SADGuess(copy(inp.guess_charges), copy(inp.guess_spins)), mol, bs, logger, options, cancel)
+    elseif inp.guess === :gwh
+        return _stage_run(f, ref, method, GWHGuess(), mol, bs, logger, options, cancel)
+    elseif inp.guess === :core
+        return _stage_run(f, ref, method, CoreGuess(), mol, bs, logger, options, cancel)
+    elseif inp.guess === :default
         return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)
     else
-        return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)
+        throw(ArgumentError(@msg("scf: unknown guess :$(inp.guess) (expected :default, :sad, :gwh or :core)")))
     end
 end
 
