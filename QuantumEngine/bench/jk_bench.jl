@@ -3,8 +3,10 @@
 # `n_occ = Σ Z / 2`. Water: the PBE density captured in
 # `test/oracle/captured/water_pbe_631g.molden` (`P = Σ_i n_i c_i c_iᵀ` of its orbitals), on that
 # file's own geometry (its `[Atoms]` block), the geometry the oracle computed the density at; the
-# water of `bench/oracle_cases` is rotated with respect to it. Each arm (case, nworkers,
-# --check-bounds) is a child process started with `-t <nworkers>,0 --gcthreads=1,0` that
+# water of `bench/oracle_cases` is rotated with respect to it. With `--density scf` both cases
+# take the geometry of `bench/oracle_cases` and the converged QuantumEngine RHF density
+# (`DirectJK`, `energy_tol = 1e-10`). Each arm (case, nworkers, --check-bounds) is a child process
+# started with `-t <nworkers>,0 --gcthreads=1,0` that
 # builds the engine and workspace untimed, makes one warm-up call and times `--reps` calls;
 # the driver runs every arm once per round for 7 rounds, the arm order rotated by one each round,
 # and reports the median (the figure to use) and the minimum over all timed calls (Chairmarks). Writes
@@ -12,24 +14,32 @@
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/jk_bench.jl drive
 #         [--cases water,benzene] [--nworkers 1,4] [--check-bounds default] [--name jk]
+#         [--density guess|scf]
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/jk_bench.jl drive --cases benzene
 #         --check-bounds default,no --name jk_bounds
 
 include(joinpath(@__DIR__, "common.jl"))
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, jk!
 using QuantumEngine.IO: read_molden
+using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density
 
 const ROUNDS = 7
 const MOLDEN = joinpath(PROJECT_DIR, "test", "oracle", "captured", "water_pbe_631g.molden")
 
 read_water_molden() = open(io -> read_molden(io; source = MOLDEN), MOLDEN)
 
-# The molecule of `case`: water from the molden file's `[Atoms]`, benzene from `case_molecule`.
-bench_molecule(case::AbstractString) = case == "water" ? Molecule(read_water_molden().atoms) : case_molecule(case)
-geometry_source(case::AbstractString) = case == "water" ? "test/oracle/captured/water_pbe_631g.molden [Atoms]" : "bench/oracle_cases/$(case).xyz"
+# The molecule of `case`: with the guess density water from the molden file's `[Atoms]`, else
+# `case_molecule`.
+bench_molecule(case::AbstractString, mode) = case == "water" && mode == "guess" ? Molecule(read_water_molden().atoms) : case_molecule(case)
+geometry_source(case::AbstractString, mode) = case == "water" && mode == "guess" ? "test/oracle/captured/water_pbe_631g.molden [Atoms]" : "bench/oracle_cases/$(case).xyz"
 
-function density(case::AbstractString, bs, mol)
-    if case == "water"
+function density(case::AbstractString, bs, mol, mode)
+    if mode == "scf"
+        r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions{Float64}(energy_tol = 1.0e-10))
+        return total_density(r), "converged QuantumEngine RHF density (DirectJK, energy_tol 1e-10, $(r.iterations) iterations), E = $(r.energy) Ha"
+    elseif mode != "guess"
+        throw(ArgumentError("bench: --density takes guess or scf, got $mode"))
+    elseif case == "water"
         d = read_water_molden()
         C = d.alpha.coefficients
         size(C, 1) == bs.nao || error("bench: the molden density has $(size(C, 1)) AOs, the basis $(bs.nao)")
@@ -49,11 +59,12 @@ end
 function child(args)
     case = getopt(args, "case", nothing)
     nworkers = parse(Int, getopt(args, "nworkers", nothing))
+    mode = getopt(args, "density", "guess")
     reps = parse(Int, getopt(args, "reps", "1"))
     BLAS.set_num_threads(nworkers)
-    mol = bench_molecule(case)
+    mol = bench_molecule(case, mode)
     bs = build_basis(mol, "6-31g")
-    P, label = density(case, bs, mol)
+    P, label = density(case, bs, mol, mode)
     eng = MDEngine(bs)
     ws = JKWorkspace(eng; nworkers)
     J = zeros(bs.nao, bs.nao)
@@ -65,7 +76,7 @@ function child(args)
         json_line(
             (
                 case, nworkers, check_bounds = check_bounds_label(), reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES),
-                nao = bs.nao, geometry = geometry_source(case), density = label, nelec_check = sum(P .* S),
+                nao = bs.nao, geometry = geometry_source(case, mode), density = label, nelec_check = sum(P .* S),
                 check_j = sum(P .* J) / 2, check_k = sum(P .* K) / 2, meta = run_meta(),
             )
         )
@@ -77,6 +88,7 @@ function drive(args)
     nws = parse.(Int, split(getopt(args, "nworkers", "1,4"), ','))
     cbs = split(getopt(args, "check-bounds", "default"), ',')
     name = getopt(args, "name", "jk")
+    mode = getopt(args, "density", "guess")
     reps = getopt(args, "reps", "1")
     arms = [(c, w, b) for c in cases for w in nws for b in cbs]
     lines = Dict{Any, Vector{Dict{String, Any}}}(a => Dict{String, Any}[] for a in arms)
@@ -84,7 +96,7 @@ function drive(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
     for r in 1:ROUNDS, a in circshift(arms, r - 1)
         (c, w, b) = a
-        cmd = `$(julia_cmd(BENCH_DIR, w; check_bounds = b)) $(@__FILE__) child --case $c --nworkers $w --reps $reps`
+        cmd = `$(julia_cmd(BENCH_DIR, w; check_bounds = b)) $(@__FILE__) child --case $c --nworkers $w --reps $reps --density $mode`
         l = only(json_lines(setenv(cmd, env)))
         push!(lines[a], l)
         println(stderr, "round $r: $c nworkers=$w check-bounds=$b ", l["min_ns"] / 1.0e6, " ms")
