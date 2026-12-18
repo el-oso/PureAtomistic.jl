@@ -5,21 +5,21 @@
 
 @testmodule MP2Ref begin
     using QuantumEngine
-    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, SCFOptions
+    using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK, SCFOptions, DefaultGuess, SADGuess
     using QuantumEngine.Integrals: MDEngine, mo_eri_ovov
     using QuantumEngine.Correlation: MOIntegrals
     using LinearAlgebra: Symmetric, eigen
 
-    export hf, exact_mo, ri_sums, conventional_sums
+    export hf, exact_mo, ri_sums, conventional_sums, DefaultGuess, SADGuess
 
     """
-        hf(ref, mol, basis; tol = 1e-12, max_iterations = 100) -> SCFResult
+        hf(ref, mol, basis; tol = 1e-12, max_iterations = 100, guess = DefaultGuess()) -> SCFResult
 
-    The Hartree–Fock run of `mol` in `basis` with exact (packed) J and K, converged to `tol` in the
-    energy.
+    The Hartree–Fock run of `mol` in `basis` with exact (packed) J and K from `guess`, converged to
+    `tol` in the energy.
     """
-    hf(ref, mol, basis::AbstractString; tol = 1.0e-12, max_iterations = 100) =
-        run_scf(ref, mol, build_basis(mol, basis), HartreeFock(PackedJK()); options = SCFOptions(energy_tol = tol, max_iterations = max_iterations))
+    hf(ref, mol, basis::AbstractString; tol = 1.0e-12, max_iterations = 100, guess = DefaultGuess()) =
+        run_scf(ref, mol, build_basis(mol, basis), HartreeFock(PackedJK()); guess, options = SCFOptions(energy_tol = tol, max_iterations = max_iterations))
 
     # The active occupied and the virtual columns of `C`.
     split_orbitals(C, nocc, f) = (C[:, (f + 1):nocc], C[:, (nocc + 1):end])
@@ -191,14 +191,16 @@ end
 end
 
 # Spec 09: the UMP2 correlation of the OH radical (6-31G, def2-universal-jkfit, O 1s frozen) is
-# negative.
+# negative. The reference starts from the superposition of atomic densities: the default core guess
+# reaches a saddle point of the energy (-75.2079 Ha) or, when rounding lets its unstable mode grow,
+# the ground state (-75.3632 Ha) only after more than 150 iterations.
 @testitem "mp2: oh radical" setup = [MP2Ref] begin
     using QuantumEngine.SCF: UnrestrictedReference
     using QuantumEngine.Integrals: RIContext
     using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
     mol = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.83])]; multiplicity = 2)
     bs = build_basis(mol, "6-31g")
-    r = hf(UnrestrictedReference(), mol, "6-31g"; tol = 1.0e-8, max_iterations = 200)
+    r = hf(UnrestrictedReference(), mol, "6-31g"; tol = 1.0e-8, max_iterations = 200, guess = SADGuess())
     ctx = RIContext(bs, build_basis(mol, "def2-universal-jkfit"))
     fc = frozen_core(mol)
     mo = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], n, bs.nao - n; frozen = fc) for (s, n) in ((1, r.n_alpha), (2, r.n_beta)))
@@ -250,7 +252,7 @@ end
 
     oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.83])]; multiplicity = 2)
     bo = build_basis(oh, "6-31g")
-    ru = hf(UnrestrictedReference(), oh, "6-31g"; tol = 1.0e-8, max_iterations = 200)
+    ru = hf(UnrestrictedReference(), oh, "6-31g"; tol = 1.0e-8, max_iterations = 200, guess = SADGuess())
     co = RIContext(bo, build_basis(oh, "def2-universal-jkfit"))
     fo = frozen_core(oh)
     ns = (ru.n_alpha, ru.n_beta)
