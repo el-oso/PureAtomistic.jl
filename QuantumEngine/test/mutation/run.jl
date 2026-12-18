@@ -218,10 +218,10 @@ function main(args)
     if get(ENV, "MUTATION_NO_CONTROL", "") == "1"
         println("control (unmutated): skipped")
     else
-        ok, log, _ = run_suite(nothing, logdir, "control", control_files, control_items)
+        t = @elapsed ((ok, log, _) = run_suite(nothing, logdir, "control", control_files, control_items))
         # The control passes only when the suite reported and passed, by the rules of `classify`.
         ok = first(classify(ok, log, "")) === :survived
-        println("control (unmutated): ", ok ? "passed" : "FAILED")
+        println("control (unmutated): ", ok ? "passed" : "FAILED", " (", round(Int, t), " s)")
         flush(stdout)
         ok || return 1
     end
