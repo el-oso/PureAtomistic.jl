@@ -130,6 +130,7 @@
 using Chairmarks, JSON, Libdl, Pkg, Printf, Random, Statistics
 include(joinpath(@__DIR__, "update_reference_cache.jl"))
 include(joinpath(@__DIR__, "points.jl"))
+include(joinpath(@__DIR__, "children.jl"))
 
 # Time budget of `@be` per cell (the Chairmarks default): a case that takes over 0.2 s gets exactly one run.
 const SECONDS = 0.1
