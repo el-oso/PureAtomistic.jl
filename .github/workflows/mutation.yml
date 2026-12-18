@@ -6,7 +6,8 @@ name: Mutation
 # entries, 446.6 minutes in all, measured on Linux x86-64 hosts, not on the CI runner). With 24
 # shards the largest holds 21.0 minutes of entries, the single longest entry among them; its control
 # runs the union of those entries' items, so it takes at most as long as the entries, and the shard
-# takes under 42 minutes, an eighth of the 360-minute limit. QuantumEngine runs unsharded.
+# takes under 42 minutes, an eighth of the 360-minute limit. QuantumEngine runs unsharded, and like
+# PureXC runs only the items that each entry's `expect` names.
 on:
   workflow_dispatch:
 jobs:

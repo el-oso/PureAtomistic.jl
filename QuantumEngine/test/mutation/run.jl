@@ -1,9 +1,10 @@
 # Mutation smoke check. Each entry of mutations.toml names a source file (relative to
 # QuantumEngine/), an exact substring (`find`, which must occur exactly once), a deliberate bug
-# (`replace`) and a regex (`expect`) matched against the names of the test items expected to fail.
-# The script first runs the unmutated package as a control and stops if the suite fails or never
-# reports. For each selected entry it then copies QuantumEngine to a temporary directory, applies
-# the one edit, runs the full test suite in a fresh Julia process and classifies the run:
+# (`replace`) and a regex (`expect`) matched against the names of the test items and test sets
+# expected to fail. The script first runs the unmutated package as a control and stops if the suite
+# fails or never reports. For each selected entry it then copies QuantumEngine to a temporary
+# directory, applies the one edit, runs the test items expected to kill it (below) in a fresh Julia
+# process and classifies the run:
 #
 #   invalid           the package did not precompile or load, or the suite never reported
 #   killed            a test item failed, and a failing item matches `expect`
@@ -16,6 +17,16 @@
 # The exit status is nonzero when the control fails or any mutation is invalid, survives or is
 # killed elsewhere: `expect` names the item that must catch the bug, so a different item failing
 # means the intended test no longer does its job.
+#
+# The table `[tests]` of mutations.toml maps each mutated source file to the test files (names in
+# QuantumEngine/test/) that cover it. An entry runs only the items of those files that `expect`
+# names: each `@testitem` whose name matches it or that holds a `@testset` whose name matches it,
+# leaving out the items that the suite runs only on request (tagged `:juliac`, `:oracle`,
+# `:oracle_src`, `:slow`, `:blocked_on_purexc`, `:checks` or `:gpu`). The names reach
+# test/runtests.jl as `QUANTUMENGINE_TEST_FILES` and `QUANTUMENGINE_TEST_ITEMS`; the control runs
+# the union of the items of the selected entries. Before any run, each selected entry's source file
+# must have a row, and its `expect` must name such an item, so that an entry whose expected item
+# would not run fails at once.
 #
 # Usage: julia run.jl [filter ...]
 # A filter is a regular expression matched against mutation names; with none, all run.
@@ -117,8 +128,38 @@ function copy_path_sources(dst)
     return nothing
 end
 
-# Run the suite on a copy of QuantumEngine, after applying `m` when it is given.
-function run_suite(m, logdir, name)
+# The test files of the entry `m` by the table `tests`.
+function test_files(tests, m)
+    haskey(tests, m["file"]) || error("mutation $(m["name"]): no row for $(m["file"]) in the table [tests]")
+    return Vector{String}(tests[m["file"]])
+end
+
+# The `@testitem`s of the file `path` that the suite runs by default (not tagged `:juliac`,
+# `:oracle`, `:oracle_src`, `:slow`, `:blocked_on_purexc`, `:checks` or `:gpu`), each as its name and
+# the names of the `@testset`s it holds: those between its own line and the next `@testitem`.
+function test_items(path)
+    src = read(path, String)
+    heads = collect(eachmatch(r"^@testitem \"([^\"]*)\"([^\n]*)"m, src))
+    out = Tuple{String, Vector{String}}[]
+    for (i, h) in enumerate(heads)
+        occursin(r":(juliac|oracle|oracle_src|slow|blocked_on_purexc|checks|gpu)\b", h.captures[2]) && continue
+        stop = i < length(heads) ? prevind(src, heads[i + 1].offset) : lastindex(src)
+        sets = [String(c.captures[1]) for c in eachmatch(r"@testset \"([^\"]*)\"", SubString(src, h.offset, stop))]
+        push!(out, (String(h.captures[1]), sets))
+    end
+    return out
+end
+
+# The names of the test items of `files` that the `expect` of `m` names (`test_items`).
+function expected_items(m, files)
+    r = Regex(m["expect"])
+    testdir = joinpath(PKG_DIR, "test")
+    return [name for f in files for (name, sets) in test_items(joinpath(testdir, f)) if occursin(r, name) || any(t -> occursin(r, t), sets)]
+end
+
+# Run the test items `items` of the test files `files` on a copy of QuantumEngine, after applying `m`
+# when it is given.
+function run_suite(m, logdir, name, files, items)
     dir = mktempdir()
     try
         dst = joinpath(dir, "QuantumEngine")
@@ -126,7 +167,8 @@ function run_suite(m, logdir, name)
         copy_path_sources(dst)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
-        cmd = `$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`
+        env = ("QUANTUMENGINE_TEST_FILES" => join(files, ","), "QUANTUMENGINE_TEST_ITEMS" => join(items, '\n'))
+        cmd = addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, env...)
         limit = isnothing(m) ? Inf : timeout_s()
         ok, timed_out = open(io -> run_limited(cmd, io, limit), logfile, "w")
         log = read(logfile, String)
@@ -149,25 +191,34 @@ function shard(selected, spec)
 end
 
 function main(args)
-    muts = get(TOML.parsefile(joinpath(@__DIR__, "mutations.toml")), "mutation", Dict{String, Any}[])
+    table = TOML.parsefile(joinpath(@__DIR__, "mutations.toml"))
+    muts = get(table, "mutation", Dict{String, Any}[])
+    tests = get(table, "tests", Dict{String, Any}())
     names = [m["name"] for m in muts]
     allunique(names) || error("mutation names are not unique")
     filters = Regex.(args)
     selected = isempty(filters) ? muts : filter(m -> any(f -> occursin(f, m["name"]), filters), muts)
     isempty(selected) && !isempty(args) && error("no mutation matches $(args)")
     selected = shard(selected, get(ENV, "MUTATION_SHARD", ""))
-    # Validate every selected `find` before starting the slow runs.
+    # Validate every selected `find`, test file and `expect` before starting the slow runs.
     for m in selected
         n = count(m["find"], read(source(PKG_DIR, m), String))
         n == 1 || error("mutation $(m["name"]): `find` occurs $n times in $(m["file"]), expected exactly 1")
+        files = test_files(tests, m)
+        for f in files
+            isfile(joinpath(PKG_DIR, "test", f)) || error("mutation $(m["name"]): no test file $f")
+        end
+        isempty(expected_items(m, files)) && error("mutation $(m["name"]): `expect` names no item that runs in $(join(files, ", "))")
     end
+    control_files = sort(unique(reduce(vcat, (test_files(tests, m) for m in selected); init = String[])))
+    control_items = sort(unique(reduce(vcat, (expected_items(m, test_files(tests, m)) for m in selected); init = String[])))
     logdir = get(ENV, "MUTATION_LOG_DIR", "")
     isempty(logdir) || mkpath(logdir)
 
     if get(ENV, "MUTATION_NO_CONTROL", "") == "1"
         println("control (unmutated): skipped")
     else
-        ok, log, _ = run_suite(nothing, logdir, "control")
+        ok, log, _ = run_suite(nothing, logdir, "control", control_files, control_items)
         # The control passes only when the suite reported and passed, by the rules of `classify`.
         ok = first(classify(ok, log, "")) === :survived
         println("control (unmutated): ", ok ? "passed" : "FAILED")
@@ -177,7 +228,8 @@ function main(args)
 
     bad = String[]
     for m in selected
-        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"]))
+        files = test_files(tests, m)
+        t = @elapsed ((ok, log, timed_out) = run_suite(m, logdir, m["name"], files, expected_items(m, files)))
         verdict, items = timed_out ? (:killed_timeout, String[]) : classify(ok, log, m["expect"])
         println(rpad(m["name"], 34), " ", rpad(verdict, 17), " (", round(Int, t), " s)")
         if verdict in (:killed, :killed_elsewhere)
