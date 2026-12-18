@@ -60,6 +60,35 @@ struct StabilityWorkspace{T <: AbstractFloat, N, B <: AbstractFockBuilder{T}}
     K2::Matrix{T}
 end
 
+"""
+    ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::Union{HFBuilder{T}, RIBuilder{T}})
+        -> ROHFStabilityWorkspace{T, B}
+
+The buffers of [`orbital_hessian_product!`](@ref) on the restricted open-shell result `r` with the Fock
+builder `b` of its run: the response buffers of an unrestricted workspace on the α and β occupied and
+virtual orbitals of `r`, the Fock matrices `F̃_σ = Cᵀ F_σ C` in the orbital basis, the dimensions
+`n_c = n_β`, `n_o = n_α − n_β` and `n_v` of the closed, open and virtual spaces, and the diagonal
+`2 Σ_σ (d_σp − d_σq)(F̃_σ,qq − F̃_σ,pp)` of the Fock term for each rotation pair `(p, q)` (the
+preconditioner of [`stability`](@ref); `d_σ` is 1 for an orbital occupied in channel σ and 0 otherwise).
+Throws what `StabilityWorkspace` throws for the occupations, `NotImplemented("10 §KS stability", …)`
+for a Kohn–Sham result, and a `DimensionMismatch` when `b` is not of the result's basis size.
+"""
+struct ROHFStabilityWorkspace{T <: AbstractFloat, B <: AbstractFockBuilder{T}}
+    u::StabilityWorkspace{T, 2, B}
+    kind::Symbol
+    nc::Int
+    no::Int
+    nv::Int
+    diagonal::Vector{T}
+    Ft::NTuple{2, Matrix{T}}
+    X::Matrix{T}
+    Y::Matrix{T}
+    V::Matrix{T}
+    Z::Matrix{T}
+end
+
+const AnyStabilityWorkspace{T} = Union{StabilityWorkspace{T}, ROHFStabilityWorkspace{T}}
+
 _default_kind(::SCFResult{RestrictedReference}) = :rhf_singlet
 _default_kind(::SCFResult{UnrestrictedReference}) = :uhf
 _default_kind(::SCFResult{RestrictedOpenReference}) = :rohf
@@ -72,10 +101,18 @@ function _check_kind(::SCFResult{UnrestrictedReference}, kind::Symbol)
     kind === :uhf && return nothing
     return _kind_error(kind, "an UnrestrictedReference result takes :uhf")
 end
-_check_kind(::SCFResult{RestrictedOpenReference}, ::Symbol) = _rohf_error()
+_check_kind(::SCFResult{RestrictedOpenReference}, ::Symbol) = _rohf_workspace_error()
 @noinline _kind_error(kind::Symbol, what::String) =
     throw(ArgumentError(@msg("scf: stability kind = :$(kind) does not apply: $(what)")))
-@noinline _rohf_error() = throw(ArgumentError(@msg("scf: the stability analysis of ROHF results is not built yet")))
+@noinline _rohf_error() =
+    throw(ArgumentError(@msg("scf: run_scf takes no stability request for a restricted open-shell run: call `stability` on its result")))
+@noinline _rohf_workspace_error() =
+    throw(ArgumentError(@msg("scf: a restricted open-shell result takes a ROHFStabilityWorkspace, not a StabilityWorkspace")))
+
+function _check_rohf_kind(kind::Symbol)
+    kind === :rohf && return nothing
+    return _kind_error(kind, "a RestrictedOpenReference result takes :rohf")
+end
 
 # A Kohn–Sham result carries an exchange-correlation energy; its Hessian needs the XC kernel.
 function _check_not_kohn_sham(r::SCFResult)
@@ -89,6 +126,10 @@ function StabilityWorkspace(
     ) where {R, N, T}
     _check_not_kohn_sham(r)
     _check_kind(r, kind)
+    return _stability_buffers(r, b, kind)
+end
+
+function _stability_buffers(r::SCFResult{R, N, T}, b::Union{HFBuilder{T}, RIBuilder{T}}, kind::Symbol) where {R, N, T}
     n = size(r.mo_coefficients[1], 1)
     size(b.H, 1) == n ||
         throw(DimensionMismatch(@msg("scf: StabilityWorkspace needs a builder of $(n) basis functions, got $(size(b.H, 1))")))
@@ -158,19 +199,10 @@ function orbital_hessian_product!(Hκ::AbstractVector, ws::StabilityWorkspace{T,
             j += 1
         end
     end
-    for σ in 1:N
-        # D_σ = B C_oᵀ + its transpose, with B = C_v κᵀ.
-        mul!(ws.B[σ], ws.Cv[σ], transpose(ws.κ[σ]))
-        mul!(ws.D[σ], ws.B[σ], transpose(ws.Co[σ]))
-        _add_transpose!(ws.D[σ])
-    end
-    _response_jk!(ws, ws.builder)
-    _response_potential!(ws)
+    _response_product!(ws)
     s = ws.scale
     for σ in 1:N
         H, K = ws.Hκ[σ], ws.κ[σ]
-        mul!(ws.GCv[σ], ws.D[σ], ws.Cv[σ])
-        mul!(H, transpose(ws.Co[σ]), ws.GCv[σ], s, zero(T))
         mul!(H, K, ws.Fvv[σ], s, one(T))
         mul!(H, ws.Foo[σ], K, -s, one(T))
     end
@@ -183,6 +215,23 @@ function orbital_hessian_product!(Hκ::AbstractVector, ws::StabilityWorkspace{T,
         end
     end
     return Hκ
+end
+
+# The response part of the product for the rotation in `ws.κ`: `ws.Hκ[σ] = s C_σ,oᵀ G_σ C_σ,v`, `G` the
+# response potential of the first-order densities `D_σ = C_o κ_σ C_vᵀ + C_v κ_σᵀ C_oᵀ`.
+function _response_product!(ws::StabilityWorkspace{T, N}) where {T, N}
+    for σ in 1:N
+        mul!(ws.B[σ], ws.Cv[σ], transpose(ws.κ[σ]))
+        mul!(ws.D[σ], ws.B[σ], transpose(ws.Co[σ]))
+        _add_transpose!(ws.D[σ])
+    end
+    _response_jk!(ws, ws.builder)
+    _response_potential!(ws)
+    for σ in 1:N
+        mul!(ws.GCv[σ], ws.D[σ], ws.Cv[σ])
+        mul!(ws.Hκ[σ], transpose(ws.Co[σ]), ws.GCv[σ], ws.scale, zero(T))
+    end
+    return nothing
 end
 
 # `A + Aᵀ` into `A`.
@@ -253,6 +302,129 @@ function _response_potential!(ws::StabilityWorkspace{T, N}) where {T, N}
     return nothing
 end
 
+function ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::Union{HFBuilder{T}, RIBuilder{T}}) where {T}
+    _check_not_kohn_sham(r)
+    u = _stability_buffers(r, b, :rohf)
+    C = r.mo_coefficients[1]
+    n = size(C, 1)
+    nc, no = r.n_beta, r.n_alpha - r.n_beta
+    nv = n - nc - no
+    F = ntuple(_ -> zeros(T, n, n), Val(2))
+    fock!(F, b, r.density, r.mo_coefficients, r.occupations)
+    Ft = ntuple(σ -> transpose(C) * F[σ] * C, Val(2))
+    na = r.n_alpha
+    diagonal = T[]
+    sizehint!(diagonal, nc * no + nc * nv + no * nv)
+    # Pairs in the order of the rotation vector: closed–open, closed–virtual, open–virtual.
+    for q in (nc + 1):na, p in 1:nc
+        push!(diagonal, _rohf_diagonal(Ft, p, q, nc, na))
+    end
+    for q in (na + 1):n, p in 1:nc
+        push!(diagonal, _rohf_diagonal(Ft, p, q, nc, na))
+    end
+    for q in (na + 1):n, p in (nc + 1):na
+        push!(diagonal, _rohf_diagonal(Ft, p, q, nc, na))
+    end
+    return ROHFStabilityWorkspace{T, typeof(b)}(
+        u, :rohf, nc, no, nv, diagonal, Ft, zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n),
+    )
+end
+
+# `2 Σ_σ (d_σp − d_σq)(F̃_σ,qq − F̃_σ,pp)`, the Fock term of the Hessian at the rotation of the pair
+# `(p, q)`, `p` in an earlier space than `q`; `d_α` is 1 up to `na` and `d_β` up to `nc`.
+function _rohf_diagonal(Ft::NTuple{2, Matrix{T}}, p::Int, q::Int, nc::Int, na::Int) where {T}
+    dα = (p <= na) - (q <= na)
+    dβ = (p <= nc) - (q <= nc)
+    return 2 * (dα * (Ft[1][q, q] - Ft[1][p, p]) + dβ * (Ft[2][q, q] - Ft[2][p, p]))
+end
+
+"""
+    orbital_hessian_product!(Hκ::AbstractVector, ws::ROHFStabilityWorkspace, κ::AbstractVector) -> Hκ
+
+The orbital Hessian of the restricted open-shell energy times the rotation `κ`. The rotation space
+holds the pairs `(p, q)` of an orbital `p` of an earlier space and `q` of a later one (closed
+`c`, open `o`, virtual `v`): the closed–open pairs, then the closed–virtual and the open–virtual
+pairs, each block column by column (`p` runs fastest). Rotations within a space leave both
+densities unchanged and are not in it. The orbitals rotate as `C(t) = C exp(tX)`,
+`X[q, p] = κ_pq`, `X[p, q] = −κ_pq`, and `κᵀ Hκ` is `d²E/dt²` at `t = 0`, for any orbitals (not
+only a stationary point).
+
+With `D_σ = diag(d_σ)`, `d_σp = 1` for an orbital occupied in channel σ, the densities move as
+`dP_σ = C [X, D_σ] Cᵀ` and `d²P_σ = C [X, [X, D_σ]] Cᵀ` along the path, and `dE = Σ_σ tr(F_σ dP_σ)`
+gives `d²E = Σ_σ tr(F_σ d²P_σ) + Σ_σ tr(G_σ(dP) dP_σ)`, `G_σ(dP) = J(dP_α + dP_β) − K(dP_σ)` the
+response of the Fock matrices. In the orbital basis, with `F̃_σ = Cᵀ F_σ C`,
+
+    (Hκ)_pq = Σ_σ ( (d_σp − d_σq) [F̃_σ, X]_pq + [[X, D_σ], F̃_σ]_pq ) + 2 Σ_σ (d_σp − d_σq) (Cᵀ G_σ C)_pq.
+
+The first sum is the Fock term (from the second derivative of the densities), the second the response
+term, which the unrestricted product forms; the Fock term uses the full matrices `F̃_σ`, so the
+product is exact away from a stationary point. J and K are those of the run's path. Allocates
+nothing. Throws a `DimensionMismatch` when `κ` or `Hκ` is not of the rotation space's length, and an
+`ArgumentError` when they share memory.
+"""
+function orbital_hessian_product!(Hκ::AbstractVector, ws::ROHFStabilityWorkspace{T}, κ::AbstractVector) where {T}
+    m = length(ws.diagonal)
+    (length(κ) == m && length(Hκ) == m) || throw(
+        DimensionMismatch(@msg("scf: orbital_hessian_product! needs κ and Hκ of length $(m), got $(length(κ)) and $(length(Hκ))"))
+    )
+    Base.mightalias(Hκ, κ) && throw(ArgumentError("scf: orbital_hessian_product! needs Hκ and κ that share no memory"))
+    u, nc, X = ws.u, ws.nc, ws.X
+    na = nc + ws.no
+    n = na + ws.nv
+    fill!(X, zero(T))
+    j = first(axes(κ, 1))
+    for q in (nc + 1):na, p in 1:nc
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    for q in (na + 1):n, p in 1:nc
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    for q in (na + 1):n, p in (nc + 1):na
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    # The unrestricted workspace's rotation blocks: occupied α × virtual α and occupied β × virtual β.
+    for (σ, nocc) in ((1, na), (2, nc))
+        K = u.κ[σ]
+        for a in axes(K, 2), i in axes(K, 1)
+            K[i, a] = X[nocc + a, i]
+        end
+    end
+    _response_product!(u)
+    # The Fock term, Σ_σ (d_σp − d_σq) [F̃_σ, X]_pq + [[X, D_σ], F̃_σ]_pq, accumulated in ws.Z.
+    fill!(ws.Z, zero(T))
+    for (σ, nocc) in ((1, na), (2, nc))
+        F = ws.Ft[σ]
+        mul!(ws.Y, F, X)
+        mul!(ws.Y, X, F, -one(T), one(T))
+        for q in 1:n, p in 1:n
+            ws.V[p, q] = X[p, q] * ((q <= nocc) - (p <= nocc))
+            ws.Z[p, q] += ((p <= nocc) - (q <= nocc)) * ws.Y[p, q]
+        end
+        mul!(ws.Z, ws.V, F, one(T), one(T))
+        mul!(ws.Z, F, ws.V, -one(T), one(T))
+    end
+    j = first(axes(Hκ, 1))
+    for q in (nc + 1):na, p in 1:nc
+        Hκ[j] = ws.Z[p, q] + u.Hκ[2][p, q - nc]
+        j += 1
+    end
+    for q in (na + 1):n, p in 1:nc
+        Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na] + u.Hκ[2][p, q - nc]
+        j += 1
+    end
+    for q in (na + 1):n, p in (nc + 1):na
+        Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na]
+        j += 1
+    end
+    return Hκ
+end
+
 """
     stability(r::SCFResult, mol, bs::BasisSet{T}, method::HartreeFock; kind, nroots = 1,
               tol = sqrt(eps(T)), max_products = 200, options = SCFOptions{T}()) -> StabilityReport{T}
@@ -277,7 +449,7 @@ iteration stops when every residual is within `tol`, or when the subspace spans 
 Throws `NotImplemented("10 §KS stability", …)` for a Kohn–Sham result (an XC energy term) and, for
 another method than `HartreeFock`, an `ArgumentError`; an `ArgumentError` when `nroots` is not in
 `1:m` (`m` the dimension of the rotation space, when positive), `tol` is not finite and positive
-or `max_products` is below 1, and for a restricted open-shell result (not built yet); a
+or `max_products` is below 1, and for a `kind` other than `:rohf` on a restricted open-shell result; a
 `NumericalError` when more than `max_products` products would be needed or no new direction remains; and the errors of [`StabilityWorkspace`](@ref) and
 `fock_builder`.
 """
@@ -286,17 +458,20 @@ function stability(
         nroots::Int = 1, tol::Real = sqrt(eps(T)), max_products::Int = 200, options::SCFOptions{T} = SCFOptions{T}(),
     ) where {R, N, T}
     _check_not_kohn_sham(r)
-    _check_kind(r, kind)
+    R === RestrictedOpenReference ? _check_rohf_kind(kind) : _check_kind(r, kind)
     t = T(tol)
     _check_davidson(nroots, t, max_products)
     S, H = _one_electron(bs, mol, nothing, nothing, boys!, options)
     b = _state_builder(method, r.reference, bs, mol, S, H, options, nalpha(mol), boys!, boys!, Logger(devnull, devnull; verbosity = Silent))
     try
-        return _davidson(StabilityWorkspace(r, b; kind), nroots, t, max_products)
+        return _davidson(_workspace(r, b, kind), nroots, t, max_products)
     finally
         close(b)
     end
 end
+
+_workspace(r::SCFResult, b, kind::Symbol) = StabilityWorkspace(r, b; kind)
+_workspace(r::SCFResult{RestrictedOpenReference}, b, ::Symbol) = ROHFStabilityWorkspace(r, b)
 
 function stability(r::SCFResult{R, N, T}, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod; kw...) where {R, N, T}
     _check_not_kohn_sham(r)
@@ -311,7 +486,7 @@ function _check_davidson(nroots::Int, tol::T, max_products::Int) where {T}
 end
 
 # Davidson's method for the `nroots` lowest eigenpairs of the orbital Hessian of `ws`.
-function _davidson(ws::StabilityWorkspace{T}, nroots::Int, tol::T, max_products::Int) where {T}
+function _davidson(ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_products::Int) where {T}
     d = ws.diagonal
     m = length(d)
     iszero(m) && return StabilityReport{T}(T[], zeros(T, 0, 0), ws.kind, true, 0)
@@ -389,7 +564,7 @@ function _random_fill!(x::Vector{T}, seed::UInt64) where {T}
 end
 
 # The product of column `c` of `V` into column `c` of `AV`; throws past `max_products`.
-function _product!(ws::StabilityWorkspace, AV::Matrix, V::Matrix, c::Int, products::Int, max_products::Int)
+function _product!(ws::AnyStabilityWorkspace, AV::Matrix, V::Matrix, c::Int, products::Int, max_products::Int)
     products < max_products ||
         throw(NumericalError(@msg("stability: Davidson not converged within max_products = $(max_products); raise `max_products` of `stability` or `stability_max_products` of `run_scf`")))
     orbital_hessian_product!(view(AV, :, c), ws, view(V, :, c))
@@ -447,7 +622,7 @@ function _append!(V::Matrix{T}, k::Int, x::Vector{T}) where {T}
     return true
 end
 
-function _report(ws::StabilityWorkspace{T}, V::Matrix{T}, θ::Vector{T}, Y::Matrix{T}, k::Int, nroots::Int, tol::T, products::Int) where {T}
+function _report(ws::AnyStabilityWorkspace{T}, V::Matrix{T}, θ::Vector{T}, Y::Matrix{T}, k::Int, nroots::Int, tol::T, products::Int) where {T}
     X = view(V, :, 1:k) * view(Y, :, 1:nroots)
     λ = θ[1:nroots]
     return StabilityReport{T}(λ, X, ws.kind, λ[1] >= -tol, products)

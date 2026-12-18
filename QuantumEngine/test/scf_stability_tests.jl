@@ -385,11 +385,24 @@ end
         SCF.RestrictedOpenReference(), u.energy, u.iterations, u.density, u.fock, u.mo_coefficients, u.mo_energies,
         u.occupations, u.n_alpha, u.n_beta, u.energy_components, u.history,
     )
-    msg = "scf: the stability analysis of ROHF results is not built yet"
-    @test_throws msg stability(rohf, o2, ubs, m)
-    @test_throws msg StabilityWorkspace(rohf, ust.builder)
+    msg = "scf: run_scf takes no stability request for a restricted open-shell run: call `stability` on its result"
+    @test_throws "scf: stability kind = :uhf does not apply: a RestrictedOpenReference result takes :rohf" stability(rohf, o2, ubs, m; kind = :uhf)
+    @test_throws "scf: a restricted open-shell result takes a ROHFStabilityWorkspace, not a StabilityWorkspace" StabilityWorkspace(rohf, ust.builder)
     @test_throws msg SCF._analyze(rohf, nothing, :check, 200, QuantumEngine.IO.Logger(devnull, devnull))
     @test_throws msg run_scf(SCF.RestrictedOpenReference(), o2, ubs, m; stability = :check)
+    @test_throws "scf: stability kind = :rohf does not apply" stability(u, o2, ubs, m; kind = :rohf)
+    rws = SCF.ROHFStabilityWorkspace(rohf, ust.builder)
+    mk = length(rws.diagonal)
+    @test_throws "scf: orbital_hessian_product! needs κ and Hκ of length $(mk), got $(mk - 1) and $(mk)" orbital_hessian_product!(zeros(mk), rws, zeros(mk - 1))
+    κr = zeros(mk)
+    @test_throws "scf: orbital_hessian_product! needs Hκ and κ that share no memory" orbital_hessian_product!(κr, rws, κr)
+    ks_r = SCFResult{SCF.RestrictedOpenReference, 2, Float64}(
+        rohf.reference, rohf.energy, rohf.iterations, rohf.density, rohf.fock, rohf.mo_coefficients, rohf.mo_energies,
+        rohf.occupations, rohf.n_alpha, rohf.n_beta,
+        EnergyComponents{Float64}(0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), rohf.history,
+    )
+    @test_throws "not implemented (10 §KS stability)" stability(ks_r, o2, ubs, m)
+    @test_throws "not implemented (10 §KS stability)" SCF.ROHFStabilityWorkspace(ks_r, ust.builder)
 end
 
 # `@test_noalloc` on `orbital_hessian_product!` with a preallocated workspace on every J/K path, Float64
@@ -449,6 +462,171 @@ end
                         ]
                     )
                 end
+                @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+            end
+        end
+    end
+end
+
+# The restricted open-shell product against the second central difference of the ROHF energy along
+# `C exp(tX)` (`X[q, p] = κ_pq` over the closed–open, closed–virtual and open–virtual pairs; the
+# vector layout of `orbital_hessian_product!`), three random unit κ per case by the FD bound formula
+# of `StabRef.fd_check` (h = 1e-3). δE is the largest energy change under three random rotations
+# within the closed, within the open and within the virtual space, which leave both densities unchanged.
+@testitem "stability: rohf product is the second derivative" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: RestrictedOpenReference, ROHFStabilityWorkspace, orbital_hessian_product!
+    using LinearAlgebra: dot, normalize
+    using Random: MersenneTwister
+    rng = MersenneTwister(4)
+    cases = (
+        (:o2, Fixtures.o2_triplet(), (:PackedJK, :DirectJK, :RIJK)),
+        (:oh, Fixtures.oh_radical(), (:DirectJK, :RIJ, :RIK)),
+    )
+    for (name, mol, paths) in cases, path in paths
+        r, st = shared_state(name, RestrictedOpenReference(), mol, "sto-3g", path)
+        ws = ROHFStabilityWorkspace(r, st.builder)
+        nc, no, nv = ws.nc, ws.no, ws.nv
+        n = nc + no + nv
+        m = length(ws.diagonal)
+        @test m == nc * no + nc * nv + no * nv
+        C = r.mo_coefficients[1]
+        E(Y) = StabRef.energy(st.builder, st.H, (C * exp(Y), C * exp(Y)), r.occupations)
+        space(p) = p <= nc ? 1 : (p <= nc + no ? 2 : 3)
+        function generator(κ)
+            X = zeros(n, n)
+            j = 0
+            for (s1, s2) in ((1, 2), (1, 3), (2, 3)), q in 1:n, p in 1:n
+                (space(p) == s1 && space(q) == s2) || continue
+                j += 1
+                X[q, p] = κ[j]
+                X[p, q] = -κ[j]
+            end
+            return X
+        end
+        E0 = E(zeros(n, n))
+        δE = 0.0
+        for _ in 1:3
+            Y = zeros(n, n)
+            for sp in 1:3
+                idx = findall(p -> space(p) == sp, 1:n)
+                A = randn(rng, length(idx), length(idx))
+                Y[idx, idx] = A - A'
+            end
+            δE = max(δE, abs(E(Y) - E0))
+        end
+        for _ in 1:3
+            κ = normalize(randn(rng, m))
+            X = generator(κ)
+            q = dot(κ, orbital_hessian_product!(zeros(m), ws, κ))
+            D(h) = (E(h * X) - 2 * E0 + E(-h * X)) / h^2
+            Dh = D(1.0e-3)
+            bound = 2 * (abs(D(2.0e-3) - Dh) / 3 + 4δE / 1.0e-3^2)
+            ok = abs(q - Dh) <= bound
+            ok || println("stability: rohf $(name) $(path) κᵀHκ = $(q), D(h) = $(Dh), bound $(bound), δE = $(δE)")
+            @test ok
+        end
+    end
+end
+
+# O2/6-31G. The aufbau ROHF run from the GWH guess stops at a stationary point 8.9e-4 Ha above the
+# lowest one (item "rohf: independent reference"); it is a saddle point, with a degenerate pair of
+# negative eigenvalues (the two components of the open π* pair rotating into the closed π shell), so
+# the rotations within the open pair, which are excluded, produce no spurious mode. The lowest point,
+# reached from rotated orbitals, is stable; its lowest eigenvalue is zero within the residual
+# tolerance (the rotation of the molecule about its axis rotates the πx and πy components of the
+# closed and open shells together). Davidson against the dense Hessian of m = 95 at the saddle point.
+@testitem "stability: rohf o2" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: RestrictedOpenReference, ROHFStabilityWorkspace, orbital_hessian_product!, stability,
+        run_scf, SCFOptions, DensityGuess, HartreeFock, DirectJK
+    using QuantumEngine.Integrals: overlap
+    using LinearAlgebra: Symmetric, eigvals, norm
+    mol = Fixtures.o2_triplet()
+    r, st, bs, m = shared_state(:o2, RestrictedOpenReference(), mol, "6-31g", :DirectJK)
+    ws = ROHFStabilityWorkspace(r, st.builder)
+    k = length(ws.diagonal)
+    @test k == 95
+    Hm = zeros(k, k)
+    for c in 1:k
+        e = zeros(k)
+        e[c] = 1
+        orbital_hessian_product!(view(Hm, :, c), ws, e)
+    end
+    λ = eigvals(Symmetric((Hm + Hm') / 2))
+    rep = stability(r, mol, bs, m; nroots = 3)
+    bound = sqrt(eps()) + 2k * eps() * norm(Hm)
+    println("stability: rohf o2 saddle eigenvalues $(rep.eigenvalues) (dense $(λ[1:3])), $(rep.products) products, asymmetry $(maximum(abs, Hm - Hm'))")
+    @test rep.kind === :rohf
+    @test all(abs.(rep.eigenvalues .- λ[1:3]) .<= bound)
+    @test !rep.stable
+    @test rep.eigenvalues[1] < -1.0e-2
+    @test abs(rep.eigenvalues[1] - rep.eigenvalues[2]) <= bound
+    @test rep.eigenvalues[3] > 0
+    # The lowest stationary point.
+    n = bs.nao
+    K = [i < j ? 0.1 * sin(3i + 7j) : (i > j ? -0.1 * sin(3j + 7i) : 0.0) for i in 1:n, j in 1:n]
+    C = r.mo_coefficients[1] * exp(K)
+    oa, ob = [Float64(k <= 9) for k in 1:n], [Float64(k <= 7) for k in 1:n]
+    guess = DensityGuess((C[:, 1:9] * C[:, 1:9]', C[:, 1:7] * C[:, 1:7]'), (C, C), (oa, ob))
+    o = SCFOptions(energy_tol = 2.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, max_iterations = 600, diis = :none, damping = 0.3)
+    low = run_scf(RestrictedOpenReference(), mol, bs, m; options = o, guess)
+    @test r.energy - low.energy > 8.0e-4
+    rl = stability(low, mol, bs, m; nroots = 3)
+    println("stability: rohf o2 lowest point eigenvalues $(rl.eigenvalues), $(rl.products) products")
+    @test rl.stable
+    @test all(rl.eigenvalues .> -sqrt(eps()))
+    @test abs(rl.eigenvalues[1]) <= 1.0e-7
+    @test rl.eigenvalues[2] > 0.05
+end
+
+# A closed shell has the closed–virtual rotation space alone, and the ROHF energy is the RHF energy
+# there: the dense Hessians of the singlet RHF kind and of ROHF have the same eigenvalues (the
+# orbitals agree up to the sign of a column, which changes the vectors but not the spectrum), to the
+# square root of eps times the norm.
+@testitem "stability: rohf closed shell" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: RestrictedOpenReference, RestrictedReference, ROHFStabilityWorkspace, StabilityWorkspace,
+        orbital_hessian_product!
+    using LinearAlgebra: Symmetric, eigvals, norm
+    mol = Fixtures.water()
+    rr, str = shared_state(:water, RestrictedReference(), mol, "sto-3g", :PackedJK)
+    ro, sto = shared_state(:water, RestrictedOpenReference(), mol, "sto-3g", :PackedJK)
+    wr = StabilityWorkspace(rr, str.builder; kind = :rhf_singlet)
+    wo = ROHFStabilityWorkspace(ro, sto.builder)
+    @test wo.no == 0 && length(wo.diagonal) == length(wr.diagonal)
+    function dense(ws)
+        m = length(ws.diagonal)
+        H = zeros(m, m)
+        for c in 1:m
+            e = zeros(m)
+            e[c] = 1
+            orbital_hessian_product!(view(H, :, c), ws, e)
+        end
+        return Symmetric((H + H') / 2)
+    end
+    Hr, Ho = dense(wr), dense(wo)
+    @test maximum(abs, eigvals(Ho) .- eigvals(Hr)) <= sqrt(eps()) * norm(Hr)
+end
+
+# `@test_noalloc` on the restricted open-shell product with a preallocated workspace on every J/K
+# path, Float64 and Float32, and `test_signatures` (:typestable, :noboxing) on it, its response part
+# and the driver. The Float32 open shell is OH, as in the item above.
+@testitem "orbital_hessian_product!: rohf allocation-free" tags = [:checks] setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: SCF, RestrictedOpenReference, ROHFStabilityWorkspace, orbital_hessian_product!
+    using StrictModeTest: test_signatures, @test_noalloc
+    paths = (:PackedJK, :DirectJK, :RIJ, :RIJK, :RIK)
+    for T in (Float64, Float32)
+        cases = T === Float64 ? ((:o2, Fixtures.o2_triplet(), paths[1:4]), (:oh, Fixtures.oh_radical(), paths[5:5])) :
+            ((:oh, Fixtures.oh_radical(), paths),)
+        for (name, mol, ps) in cases, path in ps
+            r, st, bs, method = shared_state(name, RestrictedOpenReference(), mol, "sto-3g", path, T)
+            ws = ROHFStabilityWorkspace(r, st.builder)
+            m = length(ws.diagonal)
+            κ, Hκ = ones(T, m) / T(sqrt(m)), zeros(T, m)
+            orbital_hessian_product!(Hκ, ws, κ)
+            @test (@test_noalloc orbital_hessian_product!(Hκ, ws, κ)) === Hκ
+            if path === :PackedJK || (T === Float32 && path === :DirectJK)
+                W, V = typeof(ws), Vector{T}
+                sigs = Any[(orbital_hessian_product!, (V, W, V)), (SCF._response_product!, (typeof(ws.u),))]
+                T === Float64 && push!(sigs, (SCF._davidson, (W, Int, T, Int)))
                 @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
             end
         end

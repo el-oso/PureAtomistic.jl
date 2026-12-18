@@ -1717,3 +1717,17 @@ file = "src/scf/density.jl"
 find = "occ[i] += g * f * (1 - f) * δ"
 replace = "occ[i] += 0 * δ"
 expect = "smearing: occupations sum to the electron count|energy weighted density: smeared SCF occupations"
+
+[[mutation]]
+name = "stability-rohf-fock-term-sign"
+file = "src/scf/stability.jl"
+find = 'mul!(ws.Z, F, ws.V, -one(T), one(T))'
+replace = 'mul!(ws.Z, F, ws.V, one(T), one(T))'
+expect = "stability: rohf product is the second derivative"
+
+[[mutation]]
+name = "stability-rohf-closed-virtual-drops-beta-response"
+file = "src/scf/stability.jl"
+find = 'Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na] + u.Hκ[2][p, q - nc]'
+replace = 'Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na]'
+expect = "stability: rohf product is the second derivative"
