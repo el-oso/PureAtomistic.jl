@@ -1,0 +1,292 @@
+# The exchange-correlation energy and potential on the molecular grid.
+
+# The buffers of one worker: its AO batch with the density buffers, the PureXC outputs for the batch
+# size for a closed-shell density (`out`) and for separate spin densities (`outu`), the weighted
+# derivative blocks `B` and `Bβ` (the second only with spin densities), the block `M = φ Bᵀ`, and the
+# accumulators of the potentials and the energy over the batches of the worker.
+struct _XCWorker{T <: AbstractFloat, O, U}
+    batch::AOBatch{T}
+    out::O
+    outu::U
+    B::Matrix{T}
+    Bβ::Matrix{T}
+    M::Matrix{T}
+    V::Matrix{T}
+    Vβ::Matrix{T}
+    energy::Vector{T}
+end
+
+# What a chunk reads: the functional, the grid, the basis, a private copy of the density matrix and
+# the workers (`P` holds the total density matrix for `spin[1] == 1` and the α matrix for 2, `Pβ` the β
+# matrix); chunk `c` takes the batches `c, c + n, c + 2n, …` of `n` chunks, a fixed split.
+struct _XCJob{T <: AbstractFloat, F, B <: BasisSet, W <: _XCWorker{T}}
+    f::F
+    grid::MolecularGrid{T}
+    bs::B
+    P::Matrix{T}
+    Pβ::Matrix{T}
+    spin::Vector{Int}
+    workers::Vector{W}
+end
+
+"""
+    XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid{T}, bs; nworkers = 1)
+
+The workspace of [`xc_energy_potential!`](@ref) for the functional of `spec` on `grid`, with one set
+of buffers per worker. With `nworkers > 1` it starts a pool of `nworkers - 1` worker tasks that
+`close` stops, and each worker needs a thread of its own. A functional of the meta-GGA family is
+refused until the kinetic-energy term of the potential exists; so is a method without a functional.
+"""
+struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}, K}
+    spec::XCSpec
+    job::J
+    pool::K
+    nworkers::Int
+end
+
+function XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs::BasisSet; nworkers::Integer = 1) where {T <: AbstractFloat}
+    if !(spec.family in (:lda, :gga))
+        throw(ArgumentError(@msg("dft: the exchange-correlation potential supports the families lda and gga, not $(spec.family) (method $(spec.name))")))
+    end
+    if nworkers < 1
+        throw(ArgumentError(@msg("dft: nworkers must be at least 1, got $nworkers")))
+    end
+    if !(grid isa MolecularGrid{T})
+        throw(ArgumentError(@msg("dft: the grid is a MolecularGrid{$(string(eltype(grid.weights)))} but the workspace is for $(string(T))")))
+    end
+    nw = Int(nworkers)
+    f = spec.functional
+    workers = [_xc_worker(T, f, bs.nao, grid.max_batch) for _ in 1:nw]
+    job = _XCJob{T, typeof(f), typeof(bs), eltype(workers)}(f, grid, bs, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], workers)
+    if nw > 1
+        return XCWorkspace{T, typeof(job), ChunkWorkers{typeof(job)}}(spec, job, ChunkWorkers{typeof(job)}(nw), nw)
+    end
+    return XCWorkspace{T, typeof(job), Nothing}(spec, job, nothing, nw)
+end
+
+XCWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet; nworkers::Integer = 1) where {T} =
+    XCWorkspace{T}(spec, grid, bs; nworkers)
+
+# The PureXC output buffers for the family of `f`: energy and `vρ`, and `vσ` for a GGA.
+_xc_outputs(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(1), b.ρ)
+_xc_outputs(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρ, b.σ)
+
+_xc_outputs_spin(f, b::AOBatch, ::Val{:lda}) = xc_outputs(f, Val(1), b.ρs)
+_xc_outputs_spin(f, b::AOBatch, ::Val{:gga}) = xc_outputs(f, Val(1), b.ρs, b.σs)
+
+function _xc_worker(::Type{T}, f, nao::Int, max_batch::Int) where {T}
+    batch = AOBatch{T}(nao, max_batch)
+    out = _xc_outputs(f, batch, Val(family(f)))
+    outu = _xc_outputs_spin(f, batch, Val(family(f)))
+    return _XCWorker{T, typeof(out), typeof(outu)}(
+        batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch), zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, nao, nao), zeros(T, 1),
+    )
+end
+
+Base.close(ws::XCWorkspace) = (isnothing(ws.pool) || close(ws.pool); nothing)
+
+# Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
+function _chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}
+    w = job.workers[c]
+    n = length(job.workers)
+    fill!(w.V, zero(T))
+    fill!(w.Vβ, zero(T))
+    w.energy[1] = zero(T)
+    for ib in c:n:length(job.grid.batches)
+        job.spin[1] == 1 ? _xc_batch!(w, job, ib) : _xc_batch_spin!(w, job, ib)
+    end
+    return nothing
+end
+
+# The columns `1:n` of each PureXC output of the batch.
+_output_views(out::NamedTuple{(:e, :vrho)}, n::Int) = (; e = view(out.e, :, 1:n), vrho = view(out.vrho, :, 1:n))
+_output_views(out::NamedTuple{(:e, :vrho, :vsigma)}, n::Int) =
+    (; e = view(out.e, :, 1:n), vrho = view(out.vrho, :, 1:n), vsigma = view(out.vsigma, :, 1:n))
+
+# PureXC on the density buffers of a batch, closed shell (`Val(1)`) or with spin densities (`Val(2)`).
+_xc_eval!(outv, f, b::AOBatch, ::Val{:lda}, s::Val) = xc_evaluate!(outv, f, Val(1), batch_rho(b, s))
+_xc_eval!(outv, f, b::AOBatch, ::Val{:gga}, s::Val) = xc_evaluate!(outv, f, Val(1), batch_rho(b, s), batch_sigma(b, s))
+
+# The σ derivatives at a point, zero for a family without them.
+_vsigma(outv, p::Int, ::Val{:lda}) = zero(eltype(outv.e))
+_vsigma(outv, p::Int, ::Val{:gga}) = outv.vsigma[1, p]
+_vsigma3(outv, p::Int, ::Val{:lda}) = (z = zero(eltype(outv.e)); (z, z, z))
+_vsigma3(outv, p::Int, ::Val{:gga}) = (outv.vsigma[1, p], outv.vsigma[2, p], outv.vsigma[3, p])
+
+# The energy and the potential block of the batch `ib` into the accumulators of the worker `w`.
+function _xc_batch!(w::_XCWorker{T}, job::_XCJob{T}, ib::Int) where {T}
+    b = w.batch
+    r = job.grid.batches[ib]
+    evaluate_aos!(b, job.bs, job.grid.points, r, job.grid.shell_lists[ib])
+    density!(b, job.P)
+    n = b.npts
+    outv = _output_views(w.out, n)
+    fam = Val(family(job.f))
+    _xc_eval!(outv, job.f, b, fam, Val(1))
+    m = b.nφ
+    energy = zero(T)
+    for p in 1:n
+        wp = job.grid.weights[first(r) + p - 1]
+        energy += wp * outv.e[1, p]
+        vr = outv.vrho[1, p]
+        vs = _vsigma(outv, p, fam)
+        gx = b.gρ[1, p]
+        gy = b.gρ[2, p]
+        gz = b.gρ[3, p]
+        for μ in 1:m
+            dot = gx * b.∇φ[μ, p, 1] + gy * b.∇φ[μ, p, 2] + gz * b.∇φ[μ, p, 3]
+            w.B[μ, p] = wp * (vr * b.φ[μ, p] / 2 + 2 * vs * dot)
+        end
+    end
+    w.energy[1] += energy
+    _scatter_block!(w.V, w, w.B, b, n)
+    return nothing
+end
+
+# The energy and the potential blocks of the batch `ib` for separate α and β densities.
+function _xc_batch_spin!(w::_XCWorker{T}, job::_XCJob{T}, ib::Int) where {T}
+    b = w.batch
+    r = job.grid.batches[ib]
+    evaluate_aos!(b, job.bs, job.grid.points, r, job.grid.shell_lists[ib])
+    density!(b, job.P, job.Pβ)
+    n = b.npts
+    outv = _output_views(w.outu, n)
+    fam = Val(family(job.f))
+    _xc_eval!(outv, job.f, b, fam, Val(2))
+    m = b.nφ
+    energy = zero(T)
+    for p in 1:n
+        wp = job.grid.weights[first(r) + p - 1]
+        energy += wp * outv.e[1, p]
+        vra = outv.vrho[1, p]
+        vrb = outv.vrho[2, p]
+        vaa, vab, vbb = _vsigma3(outv, p, fam)
+        # The coefficients of ∇φ in the derivative block of each spin: 2 vσσσ ∇ρσ + vσαβ ∇ρσ'.
+        ax = 2 * vaa * b.gρs[1, 1, p] + vab * b.gρs[1, 2, p]
+        ay = 2 * vaa * b.gρs[2, 1, p] + vab * b.gρs[2, 2, p]
+        az = 2 * vaa * b.gρs[3, 1, p] + vab * b.gρs[3, 2, p]
+        bx = 2 * vbb * b.gρs[1, 2, p] + vab * b.gρs[1, 1, p]
+        by = 2 * vbb * b.gρs[2, 2, p] + vab * b.gρs[2, 1, p]
+        bz = 2 * vbb * b.gρs[3, 2, p] + vab * b.gρs[3, 1, p]
+        for μ in 1:m
+            w.B[μ, p] = wp * (vra * b.φ[μ, p] / 2 + ax * b.∇φ[μ, p, 1] + ay * b.∇φ[μ, p, 2] + az * b.∇φ[μ, p, 3])
+            w.Bβ[μ, p] = wp * (vrb * b.φ[μ, p] / 2 + bx * b.∇φ[μ, p, 1] + by * b.∇φ[μ, p, 2] + bz * b.∇φ[μ, p, 3])
+        end
+    end
+    w.energy[1] += energy
+    _scatter_block!(w.V, w, w.B, b, n)
+    _scatter_block!(w.Vβ, w, w.Bβ, b, n)
+    return nothing
+end
+
+# `V += M + Mᵀ` over the AOs of the batch with `M = φ Bᵀ`.
+function _scatter_block!(V::Matrix{T}, w::_XCWorker{T}, B::Matrix{T}, b::AOBatch{T}, n::Int) where {T}
+    m = b.nφ
+    mul!(view(w.M, 1:m, 1:m), ao_values(b), transpose(view(B, 1:m, 1:n)))
+    for j in 1:m
+        cj = b.idx[j]
+        for i in 1:m
+            V[b.idx[i], cj] += w.M[i, j] + w.M[j, i]
+        end
+    end
+    return nothing
+end
+
+# Run every chunk of the job over the workers of the workspace.
+function _run_job!(ws::XCWorkspace)
+    if isnothing(ws.pool)
+        _chunk!(ws.job, 1, 1)
+    else
+        _run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
+    end
+    return nothing
+end
+
+# The potential accumulator of a worker for the spin `which` (`Val(:V)` is α or the closed shell).
+_accumulator(w::_XCWorker, ::Val{:V}) = w.V
+_accumulator(w::_XCWorker, ::Val{:Vβ}) = w.Vβ
+
+# `V` overwritten by the sum over the workers of their accumulator `S` (`:V` or `:Vβ`), in worker
+# order, through the axes of `V`; and the energy summed the same way.
+function _reduce_potential!(V::AbstractMatrix, ws::XCWorkspace, which::Val)
+    nao = size(ws.job.P, 1)
+    o1 = first(axes(V, 1)) - 1
+    o2 = first(axes(V, 2)) - 1
+    for j in 1:nao, i in 1:nao
+        s = zero(eltype(ws.job.P))
+        for w in ws.job.workers
+            s += _accumulator(w, which)[i, j]
+        end
+        V[o1 + i, o2 + j] = s
+    end
+    return nothing
+end
+
+function _reduce_energy(ws::XCWorkspace{T}) where {T}
+    energy = zero(T)
+    for w in ws.job.workers
+        energy += w.energy[1]
+    end
+    return energy
+end
+
+function _check_square(M::AbstractMatrix, nao::Int, what::String)
+    if size(M, 1) != nao || size(M, 2) != nao
+        throw(DimensionMismatch(@msg("dft: $what must be $nao × $nao, got $(size(M, 1)) × $(size(M, 2))")))
+    end
+    return nothing
+end
+
+"""
+    xc_energy_potential!(V, ws::XCWorkspace, P) -> E_xc
+
+The exchange-correlation energy `E_xc = Σ_p w_p e(ρ_p, σ_p)` of the closed-shell density matrix `P`
+(the total, `ρ = Σ P_μν φ_μ φ_ν`) on the grid of `ws`, and its potential matrix
+`V_μν = ∂E_xc/∂P_μν` into the `nao × nao` matrix `V`, which it overwrites. The batches are split
+over the workers in a fixed way and each worker has its own accumulators, reduced in worker order,
+so the result is the same in every run at a fixed number of workers. `P` is copied through its
+axes; a view or an offset array gives the same result as an `Array`.
+"""
+function xc_energy_potential!(V::AbstractMatrix, ws::XCWorkspace, P::AbstractMatrix)
+    nao = size(ws.job.P, 1)
+    _check_square(V, nao, "V")
+    _check_square(P, nao, "the density matrix")
+    _copy_through_axes!(ws.job.P, P)
+    ws.job.spin[1] = 1
+    _run_job!(ws)
+    _reduce_potential!(V, ws, Val(:V))
+    return _reduce_energy(ws)
+end
+
+"""
+    xc_energy_potential!(Vα, Vβ, ws::XCWorkspace, Pα, Pβ) -> E_xc
+
+The exchange-correlation energy of the spin density matrices `Pα` and `Pβ` and the potential
+matrices `V^σ_μν = ∂E_xc/∂P^σ_μν` into `Vα` and `Vβ`, which it overwrites. The derivative block of
+spin α holds `v_ρα φ/2 + (2 v_σαα ∇ρ_α + v_σαβ ∇ρ_β)·∇φ`, and that of β the same with the spins
+exchanged. Splitting and reduction are those of the closed-shell method; with `Pα = Pβ = P/2` the
+energy is that of `P` and `Vα = Vβ` is the closed-shell `V`.
+"""
+function xc_energy_potential!(Vα::AbstractMatrix, Vβ::AbstractMatrix, ws::XCWorkspace, Pα::AbstractMatrix, Pβ::AbstractMatrix)
+    nao = size(ws.job.P, 1)
+    _check_square(Vα, nao, "Vα")
+    _check_square(Vβ, nao, "Vβ")
+    _check_square(Pα, nao, "the α density matrix")
+    _check_square(Pβ, nao, "the β density matrix")
+    _copy_through_axes!(ws.job.P, Pα)
+    _copy_through_axes!(ws.job.Pβ, Pβ)
+    ws.job.spin[1] = 2
+    _run_job!(ws)
+    _reduce_potential!(Vα, ws, Val(:V))
+    _reduce_potential!(Vβ, ws, Val(:Vβ))
+    return _reduce_energy(ws)
+end
+
+function _copy_through_axes!(dst::Matrix, src::AbstractMatrix)
+    o1 = first(axes(src, 1)) - 1
+    o2 = first(axes(src, 2)) - 1
+    for j in axes(dst, 2), i in axes(dst, 1)
+        dst[i, j] = src[o1 + i, o2 + j]
+    end
+    return nothing
+end
