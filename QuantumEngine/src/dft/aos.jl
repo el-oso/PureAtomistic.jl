@@ -11,7 +11,10 @@ const AO_MAX_COMPONENTS = (AO_LMAX + 1) * (AO_LMAX + 2) ÷ 2
 The buffers of the AOs on one batch of at most `max_batch` points of a basis of `nao` functions:
 `φ` (`nao × max_batch`) and, for `derivatives = 1`, `∇φ` (`nao × max_batch × 3`, the Cartesian
 component last, so each component is a strided matrix), the AO indices `idx` of the rows in use and
-the sizes `nφ` and `npts` of the block in use, set by [`evaluate_aos!`](@ref). `max_primitives`
+the sizes `nφ` and `npts` of the block in use and the index `first_point` of its first grid point, set
+by [`evaluate_aos!`](@ref); and the buffers of [`density!`](@ref): the gathered density matrix, the
+product with the AOs, and the densities of the block (restricted: vectors `ρ`, `σ`, `τ` and the
+gradient `gρ`; polarized: the matrices `ρs`, `σs`, `τs` of PureXC's layout and `gρs`). `max_primitives`
 bounds the contraction length of the shells it evaluates. `derivatives` is 0 (values) or 1 (values
 and gradients).
 """
@@ -31,6 +34,17 @@ mutable struct AOBatch{T <: AbstractFloat}
     r2::Vector{T}
     R::Vector{T}
     S::Vector{T}
+    first_point::Int
+    P::Matrix{T}
+    X::Matrix{T}
+    ρ::Vector{T}
+    σ::Vector{T}
+    τ::Vector{T}
+    gρ::Matrix{T}
+    ρs::Matrix{T}
+    σs::Matrix{T}
+    τs::Matrix{T}
+    gρs::Array{T, 3}
     function AOBatch{T}(nao, max_batch; derivatives = 1, max_primitives = 32) where {T}
         nao >= 0 || throw(ArgumentError(@msg("dft: nao must be ≥ 0, got $nao")))
         max_batch >= 1 || throw(ArgumentError(@msg("dft: max_batch must be at least 1, got $max_batch")))
@@ -43,7 +57,9 @@ mutable struct AOBatch{T <: AbstractFloat}
             zeros(T, nao, max_batch), zeros(T, grad ? nao : 0, grad ? max_batch : 0, grad ? 3 : 0), zeros(Int, nao),
             0, 0, Int(derivatives), zeros(T, np), zeros(T, np), zeros(T, np), zeros(T, AO_MAX_COMPONENTS),
             zeros(Int, 3, AO_MAX_COMPONENTS), zeros(T, AO_LMAX + 2, 3),
-            zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch)
+            zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch),
+            1, zeros(T, nao, nao), zeros(T, nao, max_batch), zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch),
+            zeros(T, 3, max_batch), zeros(T, 2, max_batch), zeros(T, 3, max_batch), zeros(T, 2, max_batch), zeros(T, 3, 2, max_batch)
         )
     end
 end
@@ -254,5 +270,6 @@ function evaluate_aos!(b::AOBatch{T}, bs::BasisSet, points::AbstractMatrix, rang
     end
     b.nφ = off
     b.npts = length(range)
+    b.first_point = isempty(range) ? 1 : Int(first(range))
     return b
 end
