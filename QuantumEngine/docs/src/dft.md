@@ -291,9 +291,9 @@ potential; a meta-GGA throws.
 `density!` is `QuantumEngine.DFT.density!`, public but not exported, because `QuantumEngine.SCF`
 exports a function of that name.
 
-On water/6-31G at level 1 the runs of `KohnSham(…, PackedJK())` at `energy_tol = 1e-10` differ
-from the oracle's captures (`E_QE − E_oracle`) by 2.0e-13 Ha for LDA, −1.53e-6 for PBE, +8.8e-7
-for BLYP, +6.0e-7 for B3LYP and −1.50e-6 for PBE0; the unrestricted O2 triplet differs by −1.47e-5
-(PBE) and −2.92e-5 Ha (B3LYP) and the hydrogen atom by +1.25e-9 Ha (PBE). The oracle's Lebedev tables
-are exact to rounding, so the residuals of the gradient-corrected functionals are not a table
-effect. The reference energies of an independent program are not yet recorded, so no residual of these runs against an independent calculation is stated.
+On water/6-31G at level 1 the run of `KohnSham(…, PackedJK())` at `energy_tol = 1e-10` differs from
+the oracle's LDA capture (`E_QE − E_oracle`) by 2.0e-13 Ha. The gradient-corrected runs differ from the
+oracle's captures by −1.53e-6 (PBE), +8.8e-7 (BLYP), +6.0e-7 (B3LYP) and −1.50e-6 Ha (PBE0) on water,
+by −1.47e-5 (PBE) and −2.92e-5 Ha (B3LYP) on the O2 triplet and by +1.25e-9 Ha (PBE) on the hydrogen
+atom. These residuals are not a table effect (see `parity.md`) and no test pins them: the
+gradient-corrected energies are to be compared with independent reference energies.
