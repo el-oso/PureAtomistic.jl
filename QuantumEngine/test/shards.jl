@@ -13,7 +13,7 @@ const SHARDS = [
             "dft_radial_tests.jl", "dft_registry_tests.jl", "dft_uks_tests.jl", "dft_xc_tests.jl", "dict_tests.jl", "eri_tests.jl", "errors_tests.jl", "format_tests.jl", "harness_tests.jl",
             "hermite_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "jk_tests.jl",
             "jk_threads_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
-            "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "packed_tests.jl", "pdb_tests.jl",
+            "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "oracle_lebedev_tests.jl", "packed_tests.jl", "pdb_tests.jl",
             "properties_tests.jl", "quality_tests.jl", "references_tests.jl", "ri_tests.jl", "scf_checkpoint_tests.jl", "scf_diis_tests.jl",
             "scf_eigen_tests.jl", "scf_float32_tests.jl", "scf_fock_tests.jl", "scf_input_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl",
             "scf_population_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_smearing_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl",
