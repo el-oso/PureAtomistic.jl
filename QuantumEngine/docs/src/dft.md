@@ -57,6 +57,8 @@ make the number of unknowns equal the number of equations; other splits between 
 were not searched. The 770-point rule was found after 560 starts (27 s), and a further 600 s of
 search found no second admissible solution.
 
+The rules of 1454 to 5810 points are not attempted; they are deferred to Task 3c.
+
 The tests integrate every real spherical harmonic up to the rule's degree: the
 stored parameters in BigFloat to 2e-30, and the rules in `Float64` and `Float32` to 1.1 eps of the
 type.
@@ -296,5 +298,11 @@ the oracle's LDA capture (`E_QE − E_oracle`) by 2.0e-13 Ha. The gradient-corre
 oracle's captures by −1.53e-6 (PBE), +8.8e-7 (BLYP), +6.0e-7 (B3LYP) and −1.50e-6 Ha (PBE0) on water,
 by −1.47e-5 (PBE) and −2.92e-5 Ha (B3LYP) on the O2 triplet and by +1.25e-9 Ha (PBE) on the hydrogen
 atom. On water the residual is the oracle's screening of AOs by value, which drops the gradient of a p
-function on its nodal plane (see `parity.md`). No test pins these residuals; the gradient-corrected
-energies are to be compared with independent reference energies.
+function on its nodal plane (see `parity.md`). No test pins these residuals. The energies are checked against NWChem (`test/reference/dft/energies.toml`,
+items "ks: water reference", "ks: o2 reference" and "ks: matched grid"). The levels of `grid_level_spec`
+use the L302 angular rule, which is 2.0e-7 (water LDA) to 8.5e-7 Ha (O2 PBE) short of NWChem's
+converged-grid limit, so the limit is compared on `AtomicGridSpec(150, 770)`: QuantumEngine minus
+NWChem is at most 2.1e-8 Ha for water LDA, PBE, BLYP, B3LYP and PBE0 and the O2 triplet PBE and
+B3LYP. L770 is not a limit converged to 1e-9 (∫ρ moves by 3e-8 from L590 to L770). On the matched
+level-1 grid the difference is at most 9.9e-8 Ha (LDA) and 3.2e-8 Ha for the gradient-corrected
+functionals.
