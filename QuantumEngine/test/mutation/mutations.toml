@@ -1465,3 +1465,54 @@ file = "src/scf/rohf.jl"
 find = 'lo, hi = minmax(si, sj)'
 replace = 'lo, hi = si, sj'
 expect = "rohf: off-diagonal blocks are symmetric"
+
+# RI-MP2 of Correlation.
+
+[[mutation]]
+name = "mp2-frozen-core-table"
+file = "src/correlation/mp2.jl"
+find = "Z <= 10 && return 1"
+replace = "Z <= 10 && return 2"
+expect = "mp2: frozen core|mp2: water ri parity"
+
+[[mutation]]
+name = "mp2-opposite-spin-factor"
+file = "src/correlation/mp2.jl"
+find = "os += q * x"
+replace = "os += 2 * q * x"
+expect = "mp2: spin components|mp2: water ri parity|mp2: fermi"
+
+[[mutation]]
+name = "mp2-total-from-parts"
+file = "src/correlation/mp2.jl"
+find = "E_corr = ss + os"
+replace = "E_corr = ss + 2 * os"
+expect = "mp2: spin components|mp2: water ri parity|mp2: fermi"
+
+[[mutation]]
+name = "mp2-denominator-sign"
+file = "src/correlation/mp2.jl"
+find = "q = x / (eb - ev[a])"
+replace = "q = x / (eb + ev[a])"
+expect = "mp2: spin components|mp2: water ri parity|mp2: fermi"
+
+[[mutation]]
+name = "mp2-restricted-pair-factor"
+file = "src/correlation/mp2.jl"
+find = "g = i == j ? one(T) : T(2)"
+replace = "g = i == j ? one(T) : one(T)"
+expect = "mp2: spin components|mp2: water ri parity|mp2: fermi"
+
+[[mutation]]
+name = "mp2-same-spin-antisymmetrization"
+file = "src/correlation/mp2.jl"
+find = "ss += x * (x - W[b, a]) / (eb - ev[a])"
+replace = "ss += x * (x + W[b, a]) / (eb - ev[a])"
+expect = "mp2: spin components"
+
+[[mutation]]
+name = "mp2-worker-sum-first-only"
+file = "src/correlation/mp2.jl"
+find = "for c in axes(ws.acc, 2)"
+replace = "for c in 1:1"
+expect = "mp2: determinism"
