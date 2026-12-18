@@ -2,15 +2,16 @@
 
 QuantumEngine is a quantum-chemistry program in pure Julia, under the MIT license: a rewrite of the
 Rust program `quantum_engine`, whose outputs serve as its test oracle. It requires Julia 1.13 or
-later. Its dependencies are LinearAlgebra, Parsers, Printf, StaticArrays and StrictMode, and
-their closure holds no `_jll` package and no artifact outside the standard libraries (see
+later. Its dependencies are LinearAlgebra, Parsers, Printf, PureTaylor, PureXC, StaticArrays,
+StrictMode and TypeContracts, and their closure holds no `_jll` package and no artifact outside the standard libraries (see
 [Dependencies](dependencies.md)). YAML input is read by the caller into a dictionary for
 `parse_dict`; YAML.jl is a test-only dependency.
 
 ## What works
 
-The package reads the inputs and builds the objects a calculation starts from. It computes no
-energies yet.
+The package reads inputs, builds the objects a calculation starts from, computes integrals, and
+runs Hartree–Fock calculations. The density functional pieces are in place up to the
+exchange-correlation energy and potential on a grid; a Kohn–Sham calculation is not assembled yet.
 
 - Input files: `.inp`, JSON, dictionaries (for YAML), and xyz, PDB and CIF molecule files, read
   into one typed `InputFile`, in strict mode (an input the oracle accepts silently is an error) or
@@ -20,8 +21,50 @@ energies yet.
 - Gaussian basis sets: a reader for the `.gbs` format (with ECP sections) and for the oracle's ECP
   JSON format, 72 shipped basis files, and the molecular basis of a molecule built from a basis
   name, in Cartesian functions. See [Basis sets](basis.md).
-- Not implemented: integrals, SCF, post-SCF methods, gradients and every other calculation. The
-  comparison with the oracle covers input reading ([Parity with the oracle](parity.md)).
+- Integrals: Boys function, overlap, kinetic, nuclear attraction, electron repulsion, dipole and
+  other property integrals, their first and second derivatives, density fitting, and J and K
+  builds. See [Integrals](integrals.md).
+- Self-consistent field: restricted and unrestricted Hartree–Fock with exact (packed or direct),
+  RI-J, RI-J with RI-K, and exact-J with RI-K Coulomb and exchange, starting guesses, DIIS, damping,
+  level shift, a stabilizer, smearing, Hubbard U, a uniform electric field, populations, the dipole
+  moment, checkpoints, and the conversion of an input to a run. See
+  [Self-consistent field](scf.md).
+- Density functional theory: the functional registry, molecular grids, atomic orbitals, densities
+  and the exchange-correlation energy and potential on a grid, for restricted and spin-resolved
+  densities. See [Density functional theory](dft.md).
+- Not implemented: a Kohn–Sham calculation, meta-GGA, range-separated and nonlocal functionals,
+  post-SCF methods, nuclear gradients and every other calculation. A method that needs a missing
+  part throws `FunctionalUnavailable` or `NotImplemented`. The comparison with the oracle covers
+  input reading and the SCF ([Parity with the oracle](parity.md)).
+
+## Roadmap
+
+The work proceeds in steps, in this order.
+
+| step | adds | status |
+|---|---|---|
+| 01 foundations | inputs, molecules, units, errors, logger, Molden | done |
+| 02 basis | basis-set reader and the molecular basis | done |
+| 03 integrals | one- and two-electron integrals, derivatives, density fitting | done |
+| 04 SCF | restricted and unrestricted Hartree–Fock | nearly done |
+| 04b ROHF and ROKS, robust open-shell SCF | restricted open-shell references and a robust open-shell start | planned |
+| 05 DFT | grids, Kohn–Sham, functionals | in progress |
+| 06 gradients and the evaluator | analytic nuclear gradients and an energy-and-force evaluator | in progress |
+| 06b D3 dispersion and ESP/DDAPC charges | dispersion correction and fitted atomic charges | planned |
+| 07a geometry optimization and NEB | minima and reaction paths | planned |
+| 08 Hessian and vibrations | second derivatives and frequencies | planned |
+| 07b transition states and IRC | saddle points and reaction coordinates | planned |
+| 09 post-HF and MP2 gradient | correlated methods and the MP2 gradient | planned |
+| 10 TDDFT and spectroscopy | excited states, spectra, Raman | planned |
+| 10b double-hybrid gradient | the gradient of double-hybrid functionals | planned |
+| 11 solvation | implicit solvent models | planned |
+| 12 dynamics | molecular dynamics | planned |
+| 13 analysis | wavefunction and density analysis | planned |
+| 14 ONIOM, fields, BSSE, DFT+U | embedding, counterpoise and related options | planned |
+| 15 plane waves | periodic calculations | deferred |
+| 16 GPU | GPU backends | planned |
+| 17 command line | a command-line program | planned |
+| 18–25 further methods | range-separated and nonlocal DFT; EDIIS, ADIIS and ADMM; ECP, ZORA and SOC; TDDFT gradients; coupled cluster; CASSCF and DLPNO; NMR, VCD and ROA; DMFT and IQA | planned |
 
 ## Example
 

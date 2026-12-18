@@ -496,7 +496,7 @@ not Blöchl's Gaussian fit.
 A corrected `DDAPC()` and `Bloechl()` need: the fit's functional and its weighting
 from the full text of Blöchl 1995 (or from CP2K's description of it); a molecular, non-periodic form
 of it on a Gaussian basis — either the reciprocal-space fit of Gaussian charges to the density, or a
-least-squares fit to the potential on Lebedev spheres (step 05's tables); the Gaussian widths
+least-squares fit to the potential on Lebedev spheres (the rules of `DFT`); the Gaussian widths
 (CP2K's defaults above as the starting point); the charge constraint; a `NumericalError` for a failed
 fit; and a literature value for a test molecule (system, charges and source); none is recorded yet.
 
