@@ -1095,6 +1095,7 @@ const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
     ("grid", "benzene", nothing, 1, nothing), ("grid", "benzene", nothing, 3, nothing),
+    ("grid", "o2", nothing, 1, nothing), ("grid", "o2", nothing, 3, nothing),
     ("vxc_rks", "water", "lda", 1, nothing), ("vxc_rks", "water", "pbe", 1, nothing),
     ("vxc_rks", "water", "tpss", 1, nothing), ("vxc_rks", "benzene", "pbe", 1, nothing),
     ("vxc_uks", "o2", "pbe", 1, nothing),
@@ -1642,6 +1643,36 @@ function oracle_lines(run, entry)
     return [get(l, "kernel", "") == stand_in ? merge(l, Dict{String, Any}("kernel" => k)) : l for l in entry["lines"]]
 end
 
+# The oracle's XC gradient kernels build their grid inside each call and report a point count of 0.
+# Both gradient functions build it with `get_grid_params(level)` and `DftGrid::new(atoms, ..)`
+# (`src/gradients/dft_xc.rs` and `dft_xc_spin.rs`), the calls the harness's `grid` kernel makes, so the
+# count of a `g_xc_*` cell is the `grid` entry's of the same case, grid level, build and threads. The
+# guard still requires QuantumEngine's count to equal it.
+const XC_GRADIENT_KERNELS = ("g_xc_rks", "g_xc_uks")
+
+"""
+    xc_grid_count(run, build) -> Int
+
+The point count of the cached oracle `grid` entry that belongs to the XC gradient `run`. Throws,
+naming the key, when the entry is not cached.
+"""
+function xc_grid_count(run, build)
+    grid = gate_run(run.case, nothing, run.threads, ("grid",); dft = (; grid_level = run.dft.grid_level))
+    key = oracle_cache_key(build, grid, "grid")
+    path = oracle_cache_path(key)
+    entry = read_oracle_cache(path, key)
+    isnothing(entry) &&
+        error("bench: no oracle grid entry for the point count of $(run.case) level $(run.dft.grid_level) $build threads=$(run.threads): key $(json_line(key)) ($path)")
+    return only(l["count"] for l in entry["lines"] if get(l, "kernel", "") == "grid")
+end
+
+# `lines` with the point count of an XC gradient kernel's lines taken from the `grid` entry.
+function with_xc_counts(run, build, lines)
+    any(k -> k in XC_GRADIENT_KERNELS, run.kernels) || return lines
+    n = xc_grid_count(run, build)
+    return [get(l, "kernel", "") in XC_GRADIENT_KERNELS ? merge(l, Dict{String, Any}("count" => n)) : l for l in lines]
+end
+
 function oracle_entries(runs)
     oracle = Dict{Any, Any}()
     for run in runs, b in BUILDS
@@ -1674,7 +1705,7 @@ function cells(runs, kernels_of, qe_lines, oracle)
         keep(l) = !haskey(l, "kernel") || l["kernel"] in kernels
         allrounds = filter(keep, qe_lines[run])
         for b in BUILDS
-            append!(allrounds, filter(keep, oracle_lines(run, oracle[(run, b)].entry)))
+            append!(allrounds, filter(keep, with_xc_counts(run, b, oracle_lines(run, oracle[(run, b)].entry))))
         end
         problems = guard_group(allrounds, case, NOCC[case], threads)
         whole_scf_run(run) && append!(problems, whole_scf_guard(run, [l for l in allrounds if l["arm"] == "qe" && haskey(l, "kernel")]))
@@ -1867,6 +1898,7 @@ function measure(args)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if isnothing(oracle[(run, b)].entry)]
     isempty(missing) || throw(missing_entries_error(missing))
     check_guard_inputs(runs)
+    foreach(run -> foreach(b -> with_xc_counts(run, b, []), BUILDS), runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
     qe_lines = qe_batch_lines([(run, collect(kernels_of(run))) for run in selected], env)
