@@ -1604,3 +1604,26 @@ file = "src/dft/becke.jl"
 find = 'dc[1, B, 2] = cab * (u[1, B] + e1)'
 replace = 'dc[1, B, 2] = cba * (u[1, B] + e1)'
 expect = "becke contract: (equals full array|fd)"
+
+# AO second derivatives on a batch.
+
+[[mutation]]
+name = "ao-hessian-radial-second-coefficient"
+file = "src/dft/aos.jl"
+find = "b.ddcoef[k] = -2 * b.alpha[k] * b.dcoef[k]"
+replace = "b.ddcoef[k] = -b.alpha[k] * b.dcoef[k]"
+expect = "aos: hessians"
+
+[[mutation]]
+name = "ao-hessian-mixed-gradient-term"
+file = "src/dft/aos.jl"
+find = "(dX * Y1 + X1 * dY) * Z0 * S"
+replace = "(dX * Y1 - X1 * dY) * Z0 * S"
+expect = "aos: hessians"
+
+[[mutation]]
+name = "ao-hessian-diagonal-gradient-term"
+file = "src/dft/aos.jl"
+find = "(2lz + 1) * mono * S"
+replace = "(2lz) * mono * S"
+expect = "aos: hessians"
