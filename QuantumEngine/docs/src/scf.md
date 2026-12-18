@@ -552,7 +552,7 @@ occupations break the closed, open and virtual partition). Both occupations are 
 the eigenvalues of `FR`, so a run finds the stationary point that the starting orbitals lead to: for
 O2/6-31G the GWH and core starts reach a stationary point 8.9e-4 Ha above the lowest one, which a run
 from rotated orbitals reaches (item "rohf: independent reference"; the stability analysis of
-a restricted open-shell result is not built yet).
+a restricted open-shell result, see "Stability analysis" below).
 
 The result stores `C` and the eigenvalues of `FR` in both channels, `spin_contamination` is zero, and the
 checkpoint carries the reference tag `rohf` (`reference` attribute; a checkpoint of another reference
@@ -569,7 +569,7 @@ returns the `nroots` lowest eigenvalues of the real orbital Hessian of the resul
 J. A. Pople, J. Chem. Phys. 66, 3045 (1977)) as a
 [`StabilityReport`](@ref QuantumEngine.SCF.StabilityReport): RHF → RHF (`kind = :rhf_singlet`, the
 default of a restricted result), RHF → UHF (`:rhf_triplet`) and UHF → UHF (`:uhf`, the default of an
-unrestricted one). A negative eigenvalue below `−tol` (default `√eps(T)`) marks the solution
+unrestricted one) and ROHF → ROHF (`:rohf`, the only kind of a restricted open-shell result). A negative eigenvalue below `−tol` (default `√eps(T)`) marks the solution
 unstable: a rotation of the orbitals along its eigenvector lowers the energy.
 
 The rotations are the pairs of an occupied and a virtual orbital of each spin channel. An orbital
@@ -612,8 +612,18 @@ from the default guess in STO-3G is unstable (lowest eigenvalue −0.525).
 A Kohn–Sham result, which carries an exchange-correlation energy term, throws
 `NotImplemented("10 §KS stability", …)`: its Hessian needs the XC kernel. Another method than
 `HartreeFock`, and a result with fractional occupations (smearing), throw an `ArgumentError`. So does a
-restricted open-shell (ROHF) result, and `run_scf` with `RestrictedOpenReference()` and a stability
-request: their analysis is not built yet.
+restricted open-shell (ROHF) result passed to `StabilityWorkspace` (it takes a `ROHFStabilityWorkspace`), and
+`run_scf` with `RestrictedOpenReference()` and a stability request (call `stability` on its result).
+
+The restricted open-shell Hessian ([`ROHFStabilityWorkspace`](@ref QuantumEngine.SCF.ROHFStabilityWorkspace))
+is over the closed–open, closed–virtual and open–virtual rotations of the one set of orbitals; rotations
+within the closed, open or virtual space change neither density and are not in it, so the degenerate open
+pair of O2 produces no spurious mode. Its Fock term comes from the second derivative of the densities
+along `C exp(tX)` and is exact away from a stationary point; the response term is the unrestricted one
+(`orbital_hessian_product!` on a `ROHFStabilityWorkspace` gives the formula). For O2 in 6-31G the aufbau
+stationary point of `run_scf` (8.9e-4 Ha above the lowest, "The restricted open-shell run") is a saddle point
+with a degenerate pair of eigenvalues −0.0490 (items "stability: rohf o2"); the lowest point is stable, its
+lowest eigenvalue zero within the tolerance: the rotation of the molecule about its axis.
 
 `run_scf(…; stability = :check)` analyzes the converged result with the run's own builder before it
 closes it (a restricted result in both RHF kinds, an unrestricted one in the UHF kind) and logs one
@@ -1399,6 +1409,7 @@ QuantumEngine.SCF.resume_scf
 QuantumEngine.SCF.run_scf
 QuantumEngine.SCF.StabilityReport
 QuantumEngine.SCF.StabilityWorkspace
+QuantumEngine.SCF.ROHFStabilityWorkspace
 QuantumEngine.SCF.orbital_hessian_product!
 QuantumEngine.SCF.stability
 QuantumEngine.SCF.run_scf_follow

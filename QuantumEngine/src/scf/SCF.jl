@@ -81,7 +81,7 @@ export WithField, FieldBuilder, WithHubbard, HubbardBuilder
 export KohnSham, KSBuilder
 export AbstractFockBuilder, HFBuilder, RIBuilder, fock_builder, fock!, exact_exchange, on_iteration!
 export Stabilizer, stabilize!, mix!, level_shift!, SCFState, scf_step!, resume_scf, run_scf
-export StabilityReport, StabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
+export StabilityReport, StabilityWorkspace, ROHFStabilityWorkspace, orbital_hessian_product!, stability, run_scf_follow
 export spin_contamination, Mulliken, Lowdin, OracleDDAPC, Bloechl, DDAPC, population, dipole_moment
 export BasisRecord, write_checkpoint, read_checkpoint, compatible
 export scf_from_input

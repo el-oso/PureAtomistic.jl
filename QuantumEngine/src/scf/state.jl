@@ -821,7 +821,7 @@ naming the option, so a large rotation space may need it raised. A result still 
 under `:follow`, which a restricted run cannot follow (an unrestricted run follows it as a UHF → UHF
 instability), and a mode along which no angle lowers the energy. `stability` other than `:none`,
 `:check` or `:follow`, `max_follow < 0`, `stability_max_products < 1`, a stability request on
-`RestrictedOpenReference()` (not built yet), or a stability request with another method than
+`RestrictedOpenReference()` (call `stability` on its result instead), or a stability request with another method than
 `HartreeFock` throws an `ArgumentError` before anything is computed.
 """
 function run_scf(

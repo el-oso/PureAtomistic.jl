@@ -244,7 +244,7 @@ end
 function stability_run(::Type{T}, water) where {T}
     SCFm = QuantumEngine.SCF
     orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
-    R, U = SCFm.RestrictedReference(), SCFm.UnrestrictedReference()
+    R, U, RO = SCFm.RestrictedReference(), SCFm.UnrestrictedReference(), SCFm.RestrictedOpenReference()
     o = SCFm.SCFOptions{T}()
     lg = QuantumEngine.IO.Logger(devnull, devnull)
     cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
@@ -252,12 +252,12 @@ function stability_run(::Type{T}, water) where {T}
     aux = build_basis(water, "oracle-def2-svp-jkfit", T; paths = orc)
     for path in (SCFm.PackedJK(), SCFm.DirectJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux))
         m = SCFm.HartreeFock(path)
-        for (ref, mol) in ((R, water), (U, cation))
+        for (ref, mol) in ((R, water), (U, cation), (RO, cation))
             st = SCFm.SCFState(ref, mol, bs, m; options = o)
             r = SCFm.resume_scf(st; logger = lg, cancel = Threads.Atomic{Bool}(false))
-            for kind in (ref === R ? (:rhf_singlet, :rhf_triplet) : (:uhf,))
+            for kind in (ref === R ? (:rhf_singlet, :rhf_triplet) : ref === U ? (:uhf,) : (:rohf,))
                 SCFm.stability(r, mol, bs, m; kind, nroots = 2, options = o)
-                ws = SCFm.StabilityWorkspace(r, st.builder; kind)
+                ws = ref === RO ? SCFm.ROHFStabilityWorkspace(r, st.builder) : SCFm.StabilityWorkspace(r, st.builder; kind)
                 k = length(ws.diagonal)
                 SCFm.orbital_hessian_product!(zeros(T, k), ws, ones(T, k))
                 SCFm.orbital_hessian_product!(view(zeros(T, k + 1), 2:(k + 1)), ws, view(ones(T, k + 1), 2:(k + 1)))
@@ -275,12 +275,18 @@ function stability_run(::Type{T}, water) where {T}
     SCFm.run_scf(R, water, bs, m; options = o, stability = :check, logger = lg)
     SCFm.run_scf(R, water, bs, m; options = o, stability = :follow, logger = lg)
     r = SCFm.run_scf(R, water, bs, m; options = o)
+    strc = SCFm.SCFState(RO, cation, bs, m; options = o)
+    rro = SCFm.resume_scf(strc; logger = lg, cancel = Threads.Atomic{Bool}(false))
     for f in (
             () -> SCFm.run_scf(R, h2, bh, m; options = o, stability = :follow),
             () -> SCFm.run_scf(U, h2, bh, m; options = o, stability = :follow, max_follow = 0),
             () -> SCFm.run_scf(R, water, bs, m; stability = :yes),
             () -> SCFm.run_scf(R, water, bs, m; stability = :check, max_follow = -1),
             () -> SCFm.stability(r, water, bs, m; kind = :uhf),
+            () -> SCFm.stability(rro, cation, bs, m; kind = :uhf),
+            () -> SCFm.StabilityWorkspace(rro, strc.builder),
+            () -> SCFm.run_scf(RO, cation, bs, m; options = o, stability = :check),
+            () -> SCFm._analyze(rro, strc, :check, 200, lg),
             () -> SCFm.stability(r, water, bs, m; nroots = 0),
             () -> SCFm.stability(r, water, bs, m; nroots = 100),
             () -> SCFm.stability(r, water, bs, m; max_products = 1),
@@ -292,6 +298,7 @@ function stability_run(::Type{T}, water) where {T}
             e isa Union{ArgumentError, DimensionMismatch, NumericalError, SCFNotConverged, NotImplemented} || rethrow()
         end
     end
+    close(strc)
     return nothing
 end
 
