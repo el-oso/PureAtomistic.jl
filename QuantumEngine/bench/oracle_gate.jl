@@ -72,7 +72,7 @@ using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_or
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
     IterationRecord, KohnSham, RestrictedOpenReference, SADGuess, SCFState, resume_scf
-using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
+using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2, double_hybrid_energy
 using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!, GradientWorkspace, GradientResult,
     gradient!
 
@@ -278,20 +278,22 @@ end
 sum_squares(X) = sum(abs2, X)
 
 """
-    mp2_call(r, bs, aux, fc, threads) -> (E_corr, E_ss, E_os)
+    mp2_call(r, bs, aux, fc, threads, spec = nothing) -> (E_corr, E_ss, E_os)
 
 One RI-MP2 of the result `r`: the in-core RI context of `bs` and `aux` on `threads` chunks, the `ov`
 blocks of each spin with BLAS on `threads` threads, then the pair sums on `threads` workers with
 BLAS on one thread each (restored afterwards), so that the workers do not share BLAS's threads.
+With a double-hybrid `spec` the result is its `(E_total, E_pt2)` instead.
 """
-function mp2_call(r, bs, aux, fc, threads)
+function mp2_call(r, bs, aux, fc, threads, spec = nothing)
     ctx = RIContext(bs, aux; nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF)
     ns = length(r.mo_coefficients) == 1 ? (r.n_alpha,) : (r.n_alpha, r.n_beta)
     mos = map(s -> ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]; frozen = fc), Tuple(eachindex(ns)))
     close(ctx)
     BLAS.set_num_threads(1)
     try
-        return mp2(r, length(mos) == 1 ? mos[1] : mos; frozen = fc, nworkers = threads)
+        mo = length(mos) == 1 ? mos[1] : mos
+        return isnothing(spec) ? mp2(r, mo; frozen = fc, nworkers = threads) : double_hybrid_energy(r, spec, mo; frozen = fc, nworkers = threads)
     finally
         BLAS.set_num_threads(threads)
     end
@@ -543,8 +545,8 @@ function _arm(args, io::IO = stdout)
     BLAS.set_num_threads(threads)
     for k in kernels
         k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
-            throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
+        k in QE_GTOTAL_KERNELS || k == "scf_dft" || (k in RI_KERNELS) == !isempty(auxname) ||
+            throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
     mol, basisname = arm_case(case)
@@ -867,9 +869,15 @@ function _arm(args, io::IO = stdout)
             ks_direct() = ks_run(DirectJK(), threads)
             fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
             jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(ks_packed, ks_direct, fits)))
-            local r
-            mn, md = time_calls(() -> (r = jkname == "packed" ? ks_packed() : ks_direct()), reps)
-            checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
+            local r, dh
+            double = DFT.pt2(xcspec) != (0, 0)
+            double && isempty(auxname) && throw(ArgumentError("bench: the double hybrid $(getopt(args, "method", "pbe")) needs --aux"))
+            fc_ks = frozen_core(smol)
+            mn, md = time_calls(() -> begin
+                r = jkname == "packed" ? ks_packed() : ks_direct()
+                double && (dh = mp2_call(r, bs, aux, fc_ks, threads, xcspec))
+            end, reps)
+            checks = (; check = double ? dh.E_total : r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context

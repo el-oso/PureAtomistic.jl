@@ -59,6 +59,22 @@ worker count. The contraction allocates nothing.
 Against the oracle's `calculate_mp2_ri` (`correlation/mp2.rs:113-197`), which runs every ordered
 pair `(i, j)`, the restricted sum runs half the products.
 
+## Double hybrids
+
+`double_hybrid_energy(scf, spec, mo; frozen)` adds the PT2 term of a double hybrid to a converged
+Kohn–Sham result: `E_pt2 = c_os E_os + c_ss E_ss` with `(c_os, c_ss) = pt2(spec)` and the MP2 parts of
+`mp2` on the run's own orbitals; `E_total = scf.energy + E_pt2`. The Kohn–Sham part `scf.energy` already
+holds the weights `1 - a_x` and `1 - c` of the functional (B2PLYP, mPW2PLYP) or its own correlation
+weight (DSD-PBEP86, 0.43). The registry holds B2PLYP (Grimme 2006: `a_x = 0.53`, `c = 0.27`),
+DSD-PBEP86 (Kozuch and Martin 2011, set B: `a_x = 0.70`, `(c_os, c_ss) = (0.53, 0.25)`) and mPW2PLYP
+(Schwabe and Grimme 2006: `a_x = 0.55`, `c = 0.25`).
+
+The oracle scales the full MP2 of DSD-PBEP86 by 0.46 instead of 0.53 and 0.25 on the spin components,
+and its full MP2 lies 1.1e-3 Ha (DSD-PBEP86) and 9.5e-5 Ha (mPW2PLYP) from QuantumEngine's with the
+same fitting set, as against 6.5e-7 Ha for B2PLYP; the test suite compares B2PLYP only, at those
+measured bounds. Against NWChem on the matched grid the B2PLYP total agrees to 1.6e-8 Ha and
+DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference and is pinned.
+
 ## Differences from the oracle
 
 | | oracle (`correlation/mp2.rs`, 8871d5f1) | QuantumEngine |
