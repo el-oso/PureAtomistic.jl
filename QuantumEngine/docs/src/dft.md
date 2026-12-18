@@ -307,6 +307,10 @@ B3LYP. L770 is not a limit converged to 1e-9 (∫ρ moves by 3e-8 from L590 to L
 level-1 grid the difference is at most 9.9e-8 Ha (LDA) and 3.2e-8 Ha for the gradient-corrected
 functionals.
 
+A `KSBuilder` also serves the restricted open-shell reference: `fock!` on `(P_α, P_β)` and `(C, C)` gives the
+`F_α`, `F_β` that `rohf_fock!` combines (see "The restricted open-shell Kohn–Sham run" in the SCF
+chapter). A functional with a PT2 term is refused for that reference.
+
 ## Exchange-correlation gradient
 
 `xc_gradient!(G, ws, P)` adds to `G` the nuclear derivative of `E_xc` at the fixed restricted density

@@ -73,7 +73,8 @@ end
 The state of a run of `method` on `mol` in the basis `bs`, ready for its first iteration. In order:
 
 1. The options are checked against what is built: `diis = :ediis` or `:adiis` throws
-   `NotImplemented("04-scf §EDIIS", …)`. A restricted reference needs equal α and β electron
+   `NotImplemented("04-scf §EDIIS", …)`; a `KohnSham` method whose functional has a PT2 term (a double
+   hybrid) with `RestrictedOpenReference()` throws `NotImplemented("09-post-hf §double hybrid", …)`. A restricted reference needs equal α and β electron
    counts (`System.nalpha`, `System.nbeta`); it has one channel holding all of them, an
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
    Then, before anything is computed: the sizes of a given `S` and `H` (step 2), the finiteness of
@@ -119,7 +120,7 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 `boys` is the Boys function of the one-electron integrals and `boys_eri` that of the four-center
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
 
-Throws the `NotImplemented` error above; an `ArgumentError` for unequal α and β counts of a
+Throws the `NotImplemented` errors above; an `ArgumentError` for unequal α and β counts of a
 restricted reference, a `DensityGuess` with another spin-channel count or a `SADGuess` its checks
 refuse; a `DimensionMismatch` when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
 when a given `H` has an entry that is not finite in `T`; and the errors of
@@ -134,6 +135,7 @@ function SCFState(
         logger::Logger = Logger(devnull, devnull; verbosity = Silent), boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
     _check_reference_options(ref, options)
+    _check_reference_method(ref, method)
     _check_built(options)
     na, nb = nalpha(mol), nbeta(mol)
     _check_counts(ref, na, nb)
@@ -273,6 +275,15 @@ _check_reference_options(::AbstractReference, o::SCFOptions) = nothing
 function _check_reference_options(::RestrictedOpenReference, o::SCFOptions)
     o.smearing === :none ||
         throw(ArgumentError(@msg("scf: smearing = :$(o.smearing) with a RestrictedOpenReference is not defined: fractional occupations break its closed, open and virtual partition")))
+    return nothing
+end
+
+# The PT2 term of a double hybrid is a closed-shell or unrestricted one; the restricted open-shell
+# determinant has no definition of it here.
+_check_reference_method(::AbstractReference, ::AbstractMethod) = nothing
+function _check_reference_method(::RestrictedOpenReference, m::KohnSham)
+    pt2(m.spec) == (0, 0) ||
+        throw(NotImplemented("09-post-hf §double hybrid", @msg("the functional $(m.spec.name) has a PT2 term, which a RestrictedOpenReference does not define")))
     return nothing
 end
 

@@ -42,7 +42,7 @@ using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, 
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes
 using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
-using ..DFT: XCSpec, XCWorkspace, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx
+using ..DFT: XCSpec, XCWorkspace, xc_energy_potential!, AtomicGridSpec, grid_level_spec, build_grid, MolecularGrid, exx, pt2
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
     kinetic!, nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, _check_jk_workspace, _threaded_molecule,

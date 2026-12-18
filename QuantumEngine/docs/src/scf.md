@@ -494,6 +494,10 @@ configurations against the NIST Atomic Spectra Database, "Ground Levels and Ioni
 - S. Lehtola, J. Chem. Theory Comput. 15, 1593–1604 (2019), doi:10.1021/acs.jctc.8b01089,
   "Assessment of Initial Guesses for Self-Consistent Field Calculations. Superposition of Atomic
   Potentials: Simple yet Efficient".
+- T. V. Russo, R. L. Martin and P. J. Hay, J. Chem. Phys. 101, 7729–7737 (1994), doi:10.1063/1.468265,
+  "Density functional calculations on first-row transition metals": the restricted open-shell
+  Kohn–Sham operator (read in the author's preprint, arXiv:chem-ph/9403005; see "The restricted
+  open-shell Kohn–Sham run").
 - Ground-state configurations (NIST): Cu `[Ar] 3d10 4s`, Cu⁺ `3d10`, Cu²⁺ `3d9`, Zn
   `[Ar] 3d10 4s2`, Zn²⁺ `3d10`, as the `SADGuess` table lists them.
 
@@ -560,6 +564,58 @@ tag is refused). The energy is the unrestricted expression of `P_α`, `P_β`: it
 checks it lies above the unrestricted energy, "rohf: closed shell equals rhf" and "rohf: h atom" check
 the limits, and "rohf: independent reference" compares it with the direct minimization of
 `test/reference/fermi/rohf.jl` (OH/6-31G to 1e-9 Ha).
+
+### The restricted open-shell Kohn–Sham run
+
+`run_scf(RestrictedOpenReference(), mol, bs, KohnSham(spec, jk))` is the restricted open-shell iteration
+above with the Kohn–Sham matrices: `fock!` of the [`KSBuilder`](@ref QuantumEngine.SCF.KSBuilder) on
+`(P_α, P_β)` and `(C, C)` gives `F_α = H + J + V_xc^α − a_x K_α` and `F_β = H + J + V_xc^β − a_x K_β`, which
+go into `rohf_fock!` unchanged; no operator is specific to ROKS. The energy is the unrestricted
+Kohn–Sham expression of `P_α`, `P_β` (`xc` included in `energy_components`), the result, the
+checkpoint, the level shift, DIIS and damping are those of the Hartree–Fock run. The default guess is
+`GWHGuess`. Smearing throws as for ROHF; a functional with a PT2 term (`pt2(spec) ≠ (0, 0)`: `b2plyp`,
+`dsd_pbep86`, `mpw2plyp`) throws `NotImplemented("09-post-hf §double hybrid", …)` in `SCFState`, before any
+integral is computed, because the PT2 term of a restricted open-shell determinant is not defined here;
+hybrids are accepted. `stability` of a Kohn–Sham result throws `NotImplemented("10 §KS stability", …)`
+(it needs the exchange-correlation kernel), and `run_scf(…; stability)` takes no request for the
+restricted open-shell reference. The input file converts only Hartree–Fock methods at present
+(`scf_from_input` throws `NotImplemented("05-dft", …)` for another one), so `reference restricted_open` with
+a functional method has no input route yet; the Julia call above is the only one.
+
+**Source.** T. V. Russo, R. L. Martin and P. J. Hay, J. Chem. Phys. 101, 7729–7737 (1994),
+doi:10.1063/1.468265, "Density functional calculations on first-row transition metals". The author's
+preprint, arXiv:chem-ph/9403005 (submitted version), contains the section "ROKS formalism". It builds `F^i = h + J + F^{XC i}` for
+`i = α, β` and, for high-spin open-shell states, one operator from the orbitals partitioned into closed,
+open and virtual blocks: `F_0 = ½(F^α + F^β)` in the closed–closed, open–open, virtual–virtual and
+closed–virtual blocks, `F_CO = F^β` in the closed–open block and `F_OV = F^α` in the open–virtual block,
+"identical to Hamilton and Pulay's one-hamiltonian formulation of Hartree–Fock theory, except that the
+closed shell exchange matrix (K) is replaced by `F^{XCβ}` and the open shell exchange matrix with
+`F^{XCα} − F^{XCβ}`" (the unpaired electrons carry α spin). It uses DIIS in the open-shell form of
+Hamilton and Pulay.
+
+*Correspondence with the block table.* The preprint's matrix is the table of `rohf_fock!` with
+`A = B = ½` in the three diagonal blocks, `F̃_β` in c–o, `F̃_α` in o–v and `F̃_c` in c–v, entry for entry.
+Its description in terms of `K` and `F^{XC}` is the same statement as `F_σ = h + J − K_σ` (Hartree–Fock)
+with the closed-shell exchange `K_β` and the open-shell exchange `K_α − K_β`, so replacing `−K_σ` by
+`F^{XC σ}` (and, for a hybrid, adding `−a_x K_σ`) changes `F_σ` and nothing in the combination: the
+blocks derive from `dE = Σ_σ tr(F_σ dP_σ)`, which holds for any energy that is a functional of the two
+densities. The preprint treats pure functionals (B-LYP) only, so the hybrid terms are not in it; they
+follow from the same derivation, and the item "roks: blocks are the energy gradient" checks the blocks
+against central differences of the energy for PBE and B3LYP. No difference between the preprint and
+the implementation was found. The preprint's convergence remedy (symmetry-constrained occupations of
+the `d` orbitals) is not part of this operator.
+
+Items of `test/scf_roks_tests.jl`: "roks: blocks are the energy gradient" (O2 and OH in STO-3G, PBE and
+B3LYP, the three block types against central differences with the bound of "rohf: blocks are the energy
+gradient"), "roks: closed shell equals rks" (water/6-31G, PBE and B3LYP: ΔE at most 1.4e-14 Ha, density
+difference below 1e-10), "roks: h atom" (equals UKS to 5.6e-17 Ha), "roks: above uks" (O2 and OH in
+6-31G, PBE and B3LYP: E_ROKS − E_UKS from 4.1e-4 to 3.3e-3 Ha), "roks: canonicalization invariance",
+"roks: float32" (water cation: E32 − E64 = 1.6e-6 Ha), "roks: refused" and the StrictMode items. The
+OH radical's Kohn–Sham runs, restricted open-shell and unrestricted alike, reach a commutator of 1e-8 to
+1e-7 and go no lower at `energy_tol = 2e-12` (200 iterations); its items run at `energy_tol = 1e-8`. The
+exchange-correlation potential is smooth in the density (`V_xc` changes by 0.26 h for a density
+change `h`, down to `h = 1e-14`), so the floor is not a discontinuity of the potential; its cause is
+not established.
 
 ### Stability analysis
 

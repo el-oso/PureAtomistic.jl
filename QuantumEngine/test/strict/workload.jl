@@ -1996,6 +1996,13 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
                 e isa ArgumentError || rethrow()
             end
         end
+        # The restricted open-shell Kohn-Sham run, and its refusal of a double hybrid.
+        restricted_open_run(cation, bs, SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe), T), SCFm.DirectJK()), o, SCFm.DefaultGuess(), lg, S)
+        try
+            SCFm.SCFState(RO, cation, bs, SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:b2plyp), T), SCFm.DirectJK()); options = o)
+        catch e
+            e isa QuantumEngine.Errors.NotImplemented || rethrow()
+        end
         ru = SCFm.run_scf(U, cation, bs, m; options = od)
         SCFm.run_scf(U, cation, bs, m; options = o, guess = SCFm.DensityGuess(ru.density, ru.mo_coefficients, ru.occupations))
         population_run(ru, S, bs, cation)
