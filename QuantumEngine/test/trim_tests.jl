@@ -180,7 +180,11 @@
             mo_kw(ctx, C, no, nv, f) = ri_mo_integrals(ctx, C, no, nv; blocks = (:ov, :oo, :vv), frozen = f)
             new_mp2ws(::Type{T}, mo, w) where {T} = MP2Workspace{T}(mo; nworkers = w)
             mp2_kw(r, mo, f, w) = mp2(r, mo; frozen = f, nworkers = w)
-            using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!
+            using QuantumEngine.Gradients: GradientResult, nuclear_repulsion_gradient!, energy_weighted_density!,
+                OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
+            new_oegw(bs) = OneElectronGradientWorkspace(bs)
+            const OEG64 = OneElectronGradientWorkspace{Float64, typeof(boys!), BasisSet{Float64}}
+            const OEG32 = OneElectronGradientWorkspace{Float32, typeof(boys!), BasisSet{Float32}}
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
             using QuantumEngine.SCF: KSBuilder
@@ -844,5 +848,11 @@
         nuclear_repulsion_gradient!(Matrix{Float32}, Mol32),
         energy_weighted_density!(Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Float64}, Int),
         energy_weighted_density!(Matrix{Float32}, Matrix{Float32}, Matrix{Float32}, Vector{Float32}, Vector{Float32}, Int),
+        new_oegw(BasisSet{Float64}),
+        new_oegw(BasisSet{Float32}),
+        one_electron_gradient!(Matrix{Float64}, OEG64, Matrix{Float64}, Mol),
+        one_electron_gradient!(Matrix{Float32}, OEG32, Matrix{Float32}, Mol32),
+        pulay_gradient!(Matrix{Float64}, OEG64, Matrix{Float64}),
+        pulay_gradient!(Matrix{Float32}, OEG32, Matrix{Float32}),
     )
 end

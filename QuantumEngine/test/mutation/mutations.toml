@@ -13,6 +13,7 @@
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
 "src/gradients/weighted.jl" = ["gradients_result_tests.jl"]
+"src/gradients/one_electron.jl" = ["gradients_one_electron_tests.jl"]
 "src/integrals/boys.jl" = ["boys_tests.jl"]
 "src/integrals/derivatives.jl" = ["derivatives_tests.jl", "second_derivatives_tests.jl"]
 "src/integrals/eri.jl" = ["eri_tests.jl", "references_tests.jl", "ri_tests.jl"]
@@ -1731,3 +1732,33 @@ file = "src/scf/stability.jl"
 find = 'Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na] + u.Hκ[2][p, q - nc]'
 replace = 'Hκ[j] = ws.Z[p, q] + u.Hκ[1][p, q - na]'
 expect = "stability: rohf product is the second derivative"
+
+# One-electron and Pulay gradients.
+
+[[mutation]]
+name = "lower-dot-off-diagonal-undoubled"
+file = "src/gradients/one_electron.jl"
+find = "s += 2t"
+replace = "s += t"
+expect = "one-electron gradient: taylor"
+
+[[mutation]]
+name = "lower-dot-diagonal-dropped"
+file = "src/gradients/one_electron.jl"
+find = "s += T(P[r0 + ν, c0 + ν]) * X[ν, ν]"
+replace = "s += zero(T)"
+expect = "one-electron gradient: taylor"
+
+[[mutation]]
+name = "one-electron-attraction-dropped"
+file = "src/gradients/one_electron.jl"
+find = "G[a, k] += _lower_dot(P, gw.dT[k]) + _lower_dot(P, gw.dV[k])"
+replace = "G[a, k] += _lower_dot(P, gw.dT[k])"
+expect = "one-electron gradient: taylor"
+
+[[mutation]]
+name = "pulay-sign-flipped"
+file = "src/gradients/one_electron.jl"
+find = "G[a, k] -= _lower_dot(W, gw.dS[k])"
+replace = "G[a, k] += _lower_dot(W, gw.dS[k])"
+expect = "pulay gradient: taylor"

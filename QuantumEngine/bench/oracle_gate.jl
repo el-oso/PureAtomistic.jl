@@ -55,13 +55,12 @@
 # clock-lock verification verbatim and every QuantumEngine call's raw `samples_ns`.
 
 include(joinpath(@__DIR__, "common.jl"))
-using LinearAlgebra: dot
 using TOML
 using QuantumEngine.Input: parse_inp, molecule
 using QuantumEngine: DFT
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, eri_shell_quartet!,
     schwarz_bounds, jk!, coulomb!, exchange!, two_center, three_center!, ri_coulomb!, ri_exchange!,
-    mo_eri_ovov, mo_eri_oovv, ri_mo_tensor, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
+    mo_eri_ovov, mo_eri_oovv, ri_mo_tensor,
     ERIGradientWorkspace, eri_gradient_contract!, ri_three_center_gradient!, ri_two_center_gradient!, pair_index,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!, core_hamiltonian
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
@@ -69,6 +68,7 @@ using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_or
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
     IterationRecord, KohnSham
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
+using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -487,15 +487,12 @@ function _arm(args)
         elseif kernel in ("g_one", "g_pulay")
             # The one-electron gradients, contracted with `P` per atom as the oracle's
             # `grad_one_electron` (T + V) and `grad_pulay_with_w` (S, with `P` as W) contract them.
-            ws = OneElectronWorkspace(bs; nworkers = threads)
-            na = length(mol.atoms)
-            G = zeros(na, 3)
-            dA = ntuple(_ -> zeros(n, n), 3)
-            dB = ntuple(_ -> zeros(n, n), 3)
-            f = kernel == "g_one" ? () -> one_electron_gradient!(G, dA, dB, P, bs, mol, ws) :
-                () -> overlap_gradient_w!(G, dA, P, bs, ws)
+            gw = OneElectronGradientWorkspace(bs; nworkers = threads)
+            G = zeros(length(mol.atoms), 3)
+            f = kernel == "g_one" ? () -> (fill!(G, 0.0); one_electron_gradient!(G, gw, P, mol)) :
+                () -> (fill!(G, 0.0); pulay_gradient!(G, gw, P))
             mn, md = time_calls(f, reps)
-            close(ws)
+            close(gw)
             checks = (; check = sum_squares(G))
         elseif kernel in ("h_overlap", "h_kinetic", "h_nuclear")
             # Every block ∂²X/∂R_a∂R_b over all ordered atom pairs, as the oracle's per-shell-pair
@@ -754,29 +751,6 @@ function _arm(args)
         )
     end
     return nothing
-end
-
-# Σ_k P ⋅ ∂(T + V)/∂R_{a,k} into `G[a, k]`, for every atom `a`.
-function one_electron_gradient!(G, dT, dV, P, bs, mol, ws)
-    for a in axes(G, 1)
-        kinetic_gradient!(dT, bs, a, ws)
-        nuclear_attraction_gradient!(dV, bs, mol, a, ws)
-        for k in 1:3
-            G[a, k] = dot(P, dT[k]) + dot(P, dV[k])
-        end
-    end
-    return G
-end
-
-# Σ_k W ⋅ ∂S/∂R_{a,k} into `G[a, k]`, for every atom `a`.
-function overlap_gradient_w!(G, dS, W, bs, ws)
-    for a in axes(G, 1)
-        overlap_gradient!(dS, bs, a, ws)
-        for k in 1:3
-            G[a, k] = dot(W, dS[k])
-        end
-    end
-    return G
 end
 
 # `M` packed as `three_center!` packs `B`: row `pair_index(μ, ν)` for `μ ≥ ν`, the off-diagonal
