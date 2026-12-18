@@ -3,7 +3,8 @@
 
 # A basis function is negligible where its value bound falls below this.
 const SHELL_SCREEN = 1.0e-15
-# Points whose Becke weight, or whose total weight, is at or below these are dropped.
+# A point is dropped when its Becke weight is below MIN_BECKE_WEIGHT or the magnitude of its total
+# weight is at most MIN_TOTAL_WEIGHT.
 const MIN_BECKE_WEIGHT = 1.0e-14
 const MIN_TOTAL_WEIGHT = 1.0e-20
 
@@ -111,7 +112,7 @@ end
 # most `max_batch` points each: a cell is split at the center of its bounding box into octants (x
 # the lowest bit) taken in order, until it fits. A cell that does not split (its points coincide)
 # is cut into runs in point order.
-function _octree_batches!(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts::AbstractMatrix{T}, max_batch::Int) where {T}
+function _octree_batches(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts::AbstractMatrix{T}, max_batch::Int) where {T}
     tmp = similar(perm)
     stack = Tuple{Int, Int}[(1, length(perm))]
     c = zeros(T, 3)
@@ -152,12 +153,12 @@ function _octree_batches!(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pt
             push!(stack, (starts[o], starts[o] + counts[o] - 1))
         end
     end
-    return _merge_batches!(batches, max_batch)
+    return _merge_batches(batches, max_batch)
 end
 
 # Join consecutive batches while the union fits: neighbours in octree order are neighbours in space,
 # and a batch of a few points wastes the dense kernels that follow.
-function _merge_batches!(batches::Vector{UnitRange{Int}}, max_batch::Int)
+function _merge_batches(batches::Vector{UnitRange{Int}}, max_batch::Int)
     out = 0
     for b in batches
         if out > 0 && last(b) - first(batches[out]) + 1 <= max_batch
@@ -171,7 +172,8 @@ function _merge_batches!(batches::Vector{UnitRange{Int}}, max_batch::Int)
     return batches
 end
 
-# The shells whose extent reaches the bounding sphere of the points `lo:hi` of `pts`.
+# The shells whose extent reaches the bounding sphere of the points `lo:hi` of `pts`, with a slack of
+# `sqrt(eps(T))` times the distances compared so that rounding of the sphere never drops a shell.
 function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, hi::Int) where {T}
     c = zeros(T, 3)
     perm = collect(lo:hi)
@@ -188,7 +190,8 @@ function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, h
         dx = T(sh.center[1]) - c[1]
         dy = T(sh.center[2]) - c[2]
         dz = T(sh.center[3]) - c[3]
-        sqrt(dx * dx + dy * dy + dz * dz) - rad <= ext[s] && push!(list, s)
+        dist = sqrt(dx * dx + dy * dy + dz * dz)
+        dist - rad <= ext[s] + sqrt(eps(T)) * (dist + rad) && push!(list, s)
     end
     return list
 end
@@ -220,7 +223,7 @@ function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, spe
     end
     perm = collect(1:k)
     batches = UnitRange{Int}[]
-    _octree_batches!(batches, perm, pts, max_batch)
+    _octree_batches(batches, perm, pts, max_batch)
     sp = Matrix{T}(undef, 3, k)
     sw = Vector{T}(undef, k)
     for i in 1:k
@@ -233,7 +236,7 @@ function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, spe
     return AtomGrid{T}(sp, sw, batches, lists)
 end
 
-function _grid_worker!(slots::Vector{AtomGrid{T}}, w::Int, nworkers::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T},
+function _grid_worker(slots::Vector{AtomGrid{T}}, w::Int, nworkers::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T},
         spec::AtomicGridSpec, max_batch::Int) where {T}
     ws = BeckeWorkspace{T}(length(mol.atoms))
     _becke_refresh!(ws, mol)
@@ -249,8 +252,8 @@ end
 
 The molecular grid of `mol` in type `T`: for each atom the Mura–Knowles radial shells
 (`r_mk = 5 R`, `R` from [`BRAGG_SLATER`](@ref)) times the Lebedev rule of `spec`, with the weight
-`4π w_rad w_ang w_Becke`; points whose Becke weight is below 1e-14 or whose weight is at most
-1e-20 in magnitude are dropped. The points of each atom are split by octree, the cells joined in octree order while
+`4π w_rad w_ang w_Becke`; points whose Becke weight is below 1e-14, and points whose total weight has a magnitude of at most
+1e-20, are dropped. The points of each atom are split by octree, the cells joined in octree order while
 their union fits, into batches of at most `max_batch` points (atoms in order, so the grid does not
 depend on `nworkers`), and each
 batch lists the shells of `bs` whose [`shell_extents`](@ref) reach its bounding sphere. The atoms
@@ -270,9 +273,9 @@ function build_grid(mol::Molecule, bs::BasisSet, spec::AtomicGridSpec, ::Type{T}
     nw = min(Int(nworkers), natoms)
     mb = Int(max_batch)
     if nw == 1
-        _grid_worker!(slots, 1, 1, mol, bsT, ext, spec, mb)
+        _grid_worker(slots, 1, 1, mol, bsT, ext, spec, mb)
     else
-        tasks = [Threads.@spawn(_grid_worker!(slots, w, nw, mol, bsT, ext, spec, mb)) for w in 1:nw]
+        tasks = [Threads.@spawn(_grid_worker(slots, w, nw, mol, bsT, ext, spec, mb)) for w in 1:nw]
         foreach(wait, tasks)
     end
     n = sum(a -> length(a.weights), slots)

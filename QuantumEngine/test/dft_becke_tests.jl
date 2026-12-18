@@ -69,10 +69,11 @@ end
     @test w == Matrix(1.0 * I(N))
     dw = zeros(3, N, N, N)
     becke_weight_gradient!(dw, mol, X, BeckeWorkspace(mol))
-    @test all(isfinite, dw)
+    # A weight is flat at its nucleus (s'(±1) = 0), so no nuclear derivative is left there.
+    @test all(iszero, dw)
 end
 
-@testitem "becke: close atoms" begin
+@testitem "becke: close atoms" setup = [BeckeCheck] begin
     using QuantumEngine: Atom, Molecule
     using QuantumEngine.DFT: BeckeWorkspace, becke_weights!, becke_weight_gradient!
     X = [0.1 0.25 0.3 -1.0 2.0; -0.2 0.0 0.1 0.4 0.5; 0.15 0.25 0.3 0.7 -0.2]
@@ -89,6 +90,16 @@ end
     dw = zeros(3, 2, 2, 5)
     becke_weight_gradient!(dw, mol, X, BeckeWorkspace(mol))
     @test all(isfinite, dw)
+    # The derivative against central differences (h = 1e-5, error O(h²)). Measured largest difference:
+    # 2.3e-9; bound 1e-8.
+    h = 1.0e-5
+    function moved_weights(D, c, s)
+        wm = zeros(2, 5)
+        becke_weights!(wm, BeckeCheck.moved(mol, D, c, s), X, BeckeWorkspace(mol))
+        return wm
+    end
+    worst = maximum(maximum(abs, (moved_weights(D, c, h) .- moved_weights(D, c, -h)) ./ 2h .- dw[c, D, :, :]) for D in 1:2, c in 1:3)
+    @test worst <= 1.0e-8
     # Atoms on one site share the point equally; their pair is skipped.
     same = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.0])])
     ws2 = zeros(2, 5)
@@ -173,7 +184,7 @@ end
 
 @testitem "becke: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, BeckeCheck] begin
     using QuantumEngine: Molecule
-    using QuantumEngine.DFT: BeckeWorkspace, becke_weights!, becke_weight_gradient!
+    using QuantumEngine.DFT: DFT, BeckeWorkspace, becke_weights!, becke_weight_gradient!
     using StrictModeTest: test_signatures, @test_noalloc
     mol = Fixtures.water()
     for T in (Float64, Float32)
@@ -187,7 +198,56 @@ end
         sigs = Any[
             (becke_weights!, (Matrix{T}, M, Matrix{T}, BeckeWorkspace{T})),
             (becke_weight_gradient!, (Array{T, 4}, M, Matrix{T}, BeckeWorkspace{T})),
+            (DFT._becke_cell, (T, Int)),
+            (DFT._becke_check, (Matrix{T}, Int)),
         ]
         @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+        # The helpers whose names end in ! allocate nothing.
+        bang = Any[
+            (DFT._becke_refresh!, (BeckeWorkspace{T}, M)),
+            (DFT._becke_point!, (BeckeWorkspace{T}, Int, Bool)),
+            (DFT._becke_load_point!, (BeckeWorkspace{T}, Matrix{T}, Int)),
+            (DFT._becke_pair_derivatives!, (BeckeWorkspace{T}, Bool)),
+        ]
+        @test all(f -> f.status === :pass, test_signatures(bang; guarantees = (:typestable, :noboxing, :noalloc)))
     end
+end
+
+# The partition of Becke, J. Chem. Phys. 88, 2547 (1988), evaluated from its equations in BigFloat,
+# apart from `src`: Bragg–Slater radii of H, O and Cl in bohr (the values of `BRAGG_SLATER`), `μ_ij = (r_i − r_j)/R_ij`,
+# `a_ij = u/(u² − 1)` with `u = (χ − 1)/(χ + 1)`, `χ = R_i/R_j`, clamped to ±½, `ν = μ + a(1 − μ²)`,
+# three iterations of `f(x) = (3x − x³)/2`, `s = (1 − f³(ν))/2`, `P_i = Π_{j≠i} s(ν_ij)`, `w = P/ΣP`.
+@testitem "becke: weights against the equations of the paper" begin
+    using QuantumEngine: Atom, Molecule
+    using QuantumEngine.DFT: BeckeWorkspace, becke_weights!
+    radius = Dict("H" => big"0.661", "O" => big"1.228", "Cl" => big"1.795")
+    function paper(mol, r; sign = 1, clamped = true)
+        pos = [BigFloat.(a.position) for a in mol.atoms]
+        R = [radius[a.symbol] for a in mol.atoms]
+        rr = BigFloat.(r)
+        d = [sqrt(sum(abs2, rr .- p)) for p in pos]
+        f(x) = (3x - x^3) / 2
+        P = ones(BigFloat, length(pos))
+        for i in eachindex(pos), j in eachindex(pos)
+            i == j && continue
+            μ = (d[i] - d[j]) / sqrt(sum(abs2, pos[i] .- pos[j]))
+            u = (R[i] / R[j] - 1) / (R[i] / R[j] + 1)
+            a = sign * u / (u^2 - 1)
+            clamped && (a = clamp(a, -big"0.5", big"0.5"))
+            P[i] *= (1 - f(f(f(μ + a * (1 - μ^2))))) / 2
+        end
+        return P ./ sum(P)
+    end
+    # H–O: a = 0.331; H–Cl: χ = 0.368 and a = 0.587, clamped to 0.5; O–Cl: a = 0.195.
+    mol = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("O", [0.0, 0.0, 1.8]), Atom("Cl", [1.5, 0.0, 3.0])])
+    X = [0.3 -0.4 1.0 0.9; 0.1 0.5 -0.2 0.0; 0.7 1.2 2.4 1.4]
+    w = zeros(3, 4)
+    becke_weights!(w, mol, X, BeckeWorkspace(mol))
+    # Measured largest difference to the BigFloat value: 1.1e-16; bound 2e-15.
+    worst = maximum(abs(w[A, p] - Float64(paper(mol, X[:, p])[A])) for A in 1:3, p in 1:4)
+    @test worst <= 2.0e-15
+    # The points tell the variants apart: a flipped sign of a, and no clamp, move a weight by more than
+    # 1e-3 (measured largest: 0.71 and 0.021, so a sign flip fails the first check and a missing clamp fails the second).
+    @test maximum(abs(w[A, p] - Float64(paper(mol, X[:, p]; sign = -1)[A])) for A in 1:3, p in 1:4) > 1.0e-3
+    @test maximum(abs(w[A, p] - Float64(paper(mol, X[:, p]; clamped = false)[A])) for A in 1:3, p in 1:4) > 1.0e-3
 end
