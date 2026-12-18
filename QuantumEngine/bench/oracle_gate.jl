@@ -692,10 +692,9 @@ function ri_j_gradient!(G, bs, aux, P, threads)
     return G
 end
 
-# The gradient of E_K = -½ Σ_ij r_ijᵀ V⁺ r_ij, r_ij[A] = (ij|A) from the in-core `B` over the occupied orbitals `C`:
-# Γ[:, A] = -C D_A Cᵀ (packed) and Γ2 = ½ Σ_ij D_ij D_ijᵀ, D = V⁺ r. The ½ is the convention of
-# `ri_exchange!` and of the oracle's RI-K (K of `C Cᵀ`, without the factor 2 of `P`), which the
-# oracle's `grad_ri_k` differentiates.
+# The gradient of the closed-shell E_K = -Σ_ij r_ijᵀ V⁺ r_ij, r_ij[A] = (ij|A) from the in-core `B` over the
+# occupied orbitals `C`: Γ[:, A] = -2 C D_A Cᵀ (packed) and Γ2 = Σ_ij D_ij D_ijᵀ, D = V⁺ r. This is the
+# energy the oracle's `grad_ri_k` differentiates at the pinned oracle commit.
 function ri_k_gradient!(G, bs, aux, C, threads)
     ctx = RIContext(bs, aux; deriv_order = 1, nworkers = threads)
     ctx.in_core || error("bench: g_ri_k needs an in-core RIContext")
@@ -710,11 +709,11 @@ function ri_k_gradient!(G, bs, aux, C, threads)
         D = metric_solve(ctx, R')'
         Γ = zeros(length(ctx.B[:, 1]), naux)
         for A in 1:naux
-            Γ[:, A] = pack_pairs(-(C * reshape(view(D, :, A), no, no) * C'))
+            Γ[:, A] = pack_pairs(-2 .* (C * reshape(view(D, :, A), no, no) * C'))
         end
         fill!(G, 0.0)
         ri_three_center_gradient!(G, ctx, Γ)
-        ri_two_center_gradient!(G, ctx, 0.5 * (D' * D))
+        ri_two_center_gradient!(G, ctx, D' * D)
     finally
         close(ctx)
     end
