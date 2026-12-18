@@ -48,6 +48,7 @@ mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: Abst
     const C::NTuple{N, Matrix{T}}
     const ε::NTuple{N, Vector{T}}
     const occ::NTuple{N, Vector{T}}
+    const spherical::_SphericalAtom{T}
     const history::Vector{IterationRecord{T}}
     iter::Int
     energy_old::T
@@ -74,9 +75,10 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    unrestricted reference an α channel of `n_α` and a β channel of `n_β` electrons.
    Then, before anything is computed: the sizes of a given `S` and `H` (step 2), the finiteness of
    a given `H` in `T` (`NumericalError`, the message of `fock_builder`), the spin-channel count and
-   size of a `DensityGuess`, and the builder's checks that need neither `S` nor `H` (its worker
-   count, the memory of its stores and scratch, and the threads of its pools; see
-   `fock_builder`). So a configuration that is refused throws before any integral is computed.
+   size of a `DensityGuess`, the per-atom checks of a [`SADGuess`](@ref), and the builder's checks
+   that need neither `S` nor `H` (its worker count, the memory of its stores and scratch, and the
+   threads of its pools; see `fock_builder`). So a configuration that is refused throws before any
+   integral is computed.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,
    memory_limit_bytes, boys)` with the options' worker count and memory limit: `S` by `overlap!`,
@@ -95,6 +97,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    orbital restricted, 1 unrestricted; fractional with smearing), whose entropy terms are summed
    into `entropy`, and the density of `density!`. `DensityGuess(P, C, occ)` is
    copied, with an entropy term of zero (it enters the energy of the first iteration only).
+   `SADGuess` runs its atomic calculations, assembles their densities into each channel and takes
+   their natural orbitals and occupations, with an entropy term of zero.
 5. One `DIIS{T}(nao, options.diis_subspace)` per channel, with the subspace as given.
 6. Every other buffer of the state.
 7. Last, the builder `fock_builder(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes, boys,
@@ -102,7 +106,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    opens a pool and closes the pools it opened when a later one throws (`fock_builder`), and the
    state closes the builder when logging its split throws, so a throw of the constructor leaves no
    pool open. An `RIJK` or `RIK`
-   builder also takes `max_occupied = nalpha(mol)`, or `bs.nao` when `options.smearing ≠ :none`.
+   builder also takes `max_occupied = nalpha(mol)`, raised to the occupied count of a `SADGuess`
+   when that is larger, or `bs.nao` when `options.smearing ≠ :none`.
    For `RIJ` and `RIK` with a direct context (the packed three-center tensor above
    `memory_limit_bytes`) and `nworkers > 1`, the split of the workers between the context and the
    `JKWorkspace` is read from the built builder and logged at `Normal` on `logger` as
@@ -112,8 +117,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 ones. Close the state with `close` when it is not run by [`run_scf`](@ref).
 
 Throws the `NotImplemented` error above; an `ArgumentError` for unequal α and β counts of a
-restricted reference or a `DensityGuess` with another spin-channel count; a `DimensionMismatch`
-when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
+restricted reference, a `DensityGuess` with another spin-channel count or a `SADGuess` its checks
+refuse; a `DimensionMismatch` when `S` or `H` is not `nao × nao` or a `DensityGuess` is not of size `nao`; a `NumericalError`
 when a given `H` has an entry that is not finite in `T`; and the errors of
 `lowdin_orthogonalizer!`, the guesses and `fock_builder`. Among the latter, a `Float32` RI method
 whose auxiliary metric has `eps(Float32) · cond_kept ≥ 1` throws the `ArgumentError` of
@@ -133,8 +138,24 @@ function SCFState(
     _check_given(H, n, "H")
     isnothing(H) || _check_finite_H(T, H)
     _check_guess(guess, ref, n)
+    _check_guess_atoms(guess, ref, mol)
     # A configuration the builder refuses is refused before any integral is computed.
-    _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, _max_occupied(bs, mol, options))
+    maxocc = _max_occupied(bs, mol, options, guess)
+    _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, maxocc)
+    prepare(Shalf) = _prepare_guess(_guess_kind(guess, ref), mol, bs, Shalf, options, boys, boys_eri)
+    return _new_state(ref, mol, bs, method, options, prepare, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
+end
+
+# The state after the checks of `SCFState`, its guess `prepare(Shalf)` (the prepared guess, from the
+# run's `S^{1/2}`) and its occupation rule `spherical` (empty: the aufbau occupations).
+# The atomic runs of `SADGuess` enter here with their fixed `_SphericalAtom` rule, never through
+# `SCFState`, so preparing a guess never reaches a nested guess preparation.
+function _new_state(
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, prepare::Q,
+        spherical::_SphericalAtom{T}, maxocc::Int, S, H, logger::Logger, boys::F, boys_eri::G,
+    ) where {T <: AbstractFloat, Q, F, G}
+    na, nb = nalpha(mol), nbeta(mol)
+    n = bs.nao
     Sm, Hm = _one_electron(bs, mol, S, H, boys, options)
     Vnn = T(nuclear_repulsion(mol))
     ws = EigenWorkspace{T}(n)
@@ -146,7 +167,7 @@ function SCFState(
     vecs() = ntuple(_ -> zeros(T, n), nv)
     P, C, ε, occ = mats(), mats(), vecs(), vecs()
     nelec = _nelec(ref, na, nb)
-    entropy = _guess!(P, C, ε, occ, _guess_kind(guess, ref), Sm, Hm, X, ws, nelec, options)
+    entropy = _guess!(P, C, ε, occ, prepare(Shalf), Sm, Hm, X, ws, nelec, options)
     diis = ntuple(_ -> DIIS{T}(n, options.diis_subspace), nv)
     Fp = ntuple(_ -> copy(Hm), nv)
     z = zero(T)
@@ -156,45 +177,47 @@ function SCFState(
     FP, FPS = zeros(T, n, n), zeros(T, n, n)
     stab, history = Stabilizer{T}(), IterationRecord{T}[]
     # The builder may open a worker pool, so it comes after every allocation and check.
-    builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, boys, boys_eri, logger)
+    builder = _state_builder(method, ref, bs, mol, Sm, Hm, options, maxocc, boys, boys_eri, logger)
     return SCFState{T, typeof(ref), length(P), typeof(builder)}(
         ref, options, builder, na, nb, nelec, Sm, Hm, X, Shalf, Vnn, ws, diis, stab, P, Pnew, Fs, Fx, Fp, err, FP, FPS,
-        C, ε, occ, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
+        C, ε, occ, spherical, history, 0, z, entropy, comps, tols..., (z, z, z, z), false,
     )
 end
 
-# The Fock builder of a state. An RI-K builder holds `nalpha(mol)` occupied orbitals per channel, or
-# every orbital (`nao`) when smearing occupies more than the electron count. An RIJ or RIK builder,
-# once built, logs the split of its workers.
+# The Fock builder of a state. An RI-K builder holds `maxocc` occupied orbitals per channel
+# (`_max_occupied`). An RIJ or RIK builder, once built, logs the split of its workers.
 function _state_builder(
-        m::HartreeFock{<:RIJ}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+        m::HartreeFock{<:RIJ}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     b = fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
     _log_worker_split(logger, b, o)
     return b
 end
 function _state_builder(
-        m::HartreeFock{<:RIK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+        m::HartreeFock{<:RIK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     b = fock_builder(
         m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
-        max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
+        max_occupied = maxocc, boys, boys_eri,
     )
     _log_worker_split(logger, b, o)
     return b
 end
 function _state_builder(
-        m::HartreeFock{<:RIJK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+        m::HartreeFock{<:RIJK}, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     return fock_builder(
         m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes,
-        max_occupied = _max_occupied(bs, mol, o), boys, boys_eri,
+        max_occupied = maxocc, boys, boys_eri,
     )
 end
-_state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger) where {F, G} =
+_state_builder(m::AbstractMethod, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger) where {F, G} =
     fock_builder(m, ref, bs, mol, S, H; nworkers = o.nworkers, memory_limit_bytes = o.memory_limit_bytes, boys, boys_eri)
 
-_max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions) = o.smearing === :none ? nalpha(mol) : bs.nao
+# The occupied orbitals an RI-K builder holds per channel: `nalpha(mol)`, or the guess's occupied
+# count when larger, or every orbital (`nao`) when smearing occupies more than the electron count.
+_max_occupied(bs::BasisSet, mol::Molecule, o::SCFOptions, guess) =
+    o.smearing === :none ? max(nalpha(mol), _guess_occupied(guess, mol)) : bs.nao
 
 # The split of the workers of a built RIJ or RIK builder with a direct context, read from its pools
 # and logged at `Normal`. When the log throws, the builder is closed before the error propagates.
@@ -329,6 +352,13 @@ function _guess!(P, C, ε, occ, g::DensityGuess{M}, S, H, X, ws::EigenWorkspace{
     return zero(T)
 end
 
+# The occupations of channel σ of a state into `occ`, from its orbitals `C` and energies `ε`, and
+# their entropy term: those of `occupations!`, or of the state's spherically averaged atomic rule.
+function _occupy_channel!(occ::Vector{T}, ε::Vector{T}, C::Matrix{T}, st::SCFState{T}, σ::Int, g::Int) where {T}
+    isempty(st.spherical.counts) || return _spherical_occupations!(occ, C, st.S, st.spherical)
+    return occupations!(occ, ε, st.nelec[σ], g, st.options, st.ws)
+end
+
 function _occupy!(P, C, ε, occ, ws::EigenWorkspace{T}, nelec, o) where {T}
     g = _orbital_electrons(length(P))
     entropy = zero(T)
@@ -424,7 +454,7 @@ function scf_step!(st::SCFState{T, R, N}) where {T, R, N}
         else
             roothaan!(C, ε, Fp, st.X, st.ws)
         end
-        entropy += occupations!(occ, ε, st.nelec[σ], g, o, st.ws)
+        entropy += _occupy_channel!(occ, ε, C, st, σ, g)
         density!(Pn, C, occ, st.ws)
         for k in eachindex(P, Pn)
             dP = max(dP, abs(Pn[k] - P[k]))
@@ -620,7 +650,7 @@ function _result(st::SCFState{T, R, N}) where {T, R, N}
     g = _orbital_electrons(N)
     for σ in 1:N
         roothaan!(st.C[σ], st.ε[σ], st.F[σ], st.X, st.ws)
-        occupations!(st.occ[σ], st.ε[σ], st.nelec[σ], g, st.options, st.ws)
+        _occupy_channel!(st.occ[σ], st.ε[σ], st.C[σ], st, σ, g)
         density!(st.Pnew[σ], st.C[σ], st.occ[σ], st.ws)
     end
     return SCFResult{R, N, T}(

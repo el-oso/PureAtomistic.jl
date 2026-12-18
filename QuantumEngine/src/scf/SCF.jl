@@ -10,8 +10,10 @@ overlap threshold `overlap_tol`; the references `RestrictedReference`, `Unrestri
 `symmetric_eigen!` with its buffers `EigenWorkspace`; the orthogonalizer `lowdin_orthogonalizer!`, the
 Roothaan solve `roothaan!`, the occupations `occupations!` and the density `density!`; the
 restricted open-shell effective Fock operator `rohf_fock!` with its gradient `rohf_gradient!`, and the
-energy-weighted density `energy_weighted_density!`; and the starting guesses `DefaultGuess`, `GWHGuess`, `CoreGuess` and `DensityGuess`, with `gwh_guess!` and
-`core_guess!`; and the DIIS extrapolation `DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
+energy-weighted density `energy_weighted_density!`; and the starting guesses `DefaultGuess`, `GWHGuess`,
+`CoreGuess`, `DensityGuess` and the superposition of atomic densities `SADGuess`, with `gwh_guess!`,
+`core_guess!` and the configuration table `ground_state_configuration`; and the DIIS extrapolation
+`DIIS`, with `push!`, `extrapolate!` and `reset!`; and the Fock builders:
 the J/K paths `PackedJK`, `DirectJK`, `RIJ`, `RIJK` and `RIK` (`AbstractJKPath`), the method
 `HartreeFock` (`AbstractMethod`), and `fock_builder`, which returns an `AbstractFockBuilder` (an
 `HFBuilder` on exact J and K, an `RIBuilder` on density-fitted ones) with
@@ -36,7 +38,7 @@ import ..Input
 using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute
-using ..Basis: BasisSet, build_basis, ao_range, shell_pairs, ncart, primitive_norm
+using ..Basis: BasisSet, Shell, build_basis, ao_range, shell_pairs, ncart, cartesian_component, primitive_norm
 using ..Integrals.Special: erfc
 using ..Integrals: MDEngine, JKWorkspace, PackedERI, jk!, coulomb!, exchange!, boys!, OneElectronWorkspace, overlap!,
     dipole, hermite_E!, hermite_index, hermite_R!, _comp_offset,
@@ -54,6 +56,7 @@ include("fock.jl")
 include("decorators.jl")
 include("stabilize.jl")
 include("rohf.jl")
+include("sad.jl")
 include("state.jl")
 include("population.jl")
 include("checkpoint.jl")
@@ -66,7 +69,7 @@ export EnergyComponents, total, IterationRecord, SCFResult, SCFSummary
 export total_density, alpha_density, beta_density
 export EigenWorkspace, symmetric_eigen!
 export lowdin_orthogonalizer!, roothaan!, occupations!, density!
-export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, gwh_guess!, core_guess!
+export DefaultGuess, GWHGuess, CoreGuess, DensityGuess, SADGuess, ground_state_configuration, gwh_guess!, core_guess!
 export DIIS, extrapolate!, reset!
 export AbstractJKPath, PackedJK, DirectJK, RIJ, RIJK, RIK, AbstractMethod, HartreeFock
 export WithField, FieldBuilder, WithHubbard, HubbardBuilder

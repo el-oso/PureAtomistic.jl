@@ -276,7 +276,9 @@ Every setting of an input file, each keyword argument a field with the oracle's 
 positions are in bohr, and every atom index (`constraints`, `fragments`, the ONIOM model atoms) is
 1-based. `lattice` holds the cell vectors as rows, in Å whatever the geometry unit; `freeze_bond`
 targets are in bohr and angle targets in radians. `basis` holds the basis-set name in lowercase;
-alias resolution belongs to the basis-set reader. `dos_sigma` is in eV.
+alias resolution belongs to the basis-set reader. `dos_sigma` is in eV. `guess` is the SCF starting
+guess, `:default`, `:sad`, `:gwh` or `:core`, and `guess_charges` and `guess_spins` the per-atom
+charges and spins of `:sad` (empty: zero on every atom); these three have no oracle counterpart.
 """
 Base.@kwdef struct InputFile
     atoms::Vector{Atom{Float64}} = Atom{Float64}[]
@@ -356,6 +358,9 @@ Base.@kwdef struct InputFile
     dmft_j::Vector{HubbardU} = HubbardU[]
     hubbard::Vector{HubbardU} = HubbardU[]
     fragments::Vector{Vector{Int}} = Vector{Int}[]
+    guess::Symbol = :default
+    guess_charges::Vector{Int} = Int[]
+    guess_spins::Vector{Int} = Int[]
 end
 
 """

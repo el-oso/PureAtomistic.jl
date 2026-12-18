@@ -63,6 +63,7 @@ const INP_KEYWORDS = (
     ("dmft_n_freq", :dmft_n_freq, 1, 1), ("dmft_matsubara", :dmft_n_freq, 1, 1),
     ("dmft_n_bath", :dmft_n_bath, 1, 1), ("dmft_bath", :dmft_n_bath, 1, 1),
     ("geometry", :geometry, 0, 1), ("product_geometry", :product_geometry, 0, 1), ("charges", :charges, 0, 1),
+    ("guess", :guess, 1, 1), ("guess_charges", :guess_charges, 1, -1), ("guess_spins", :guess_spins, 1, -1),
     ("hubbard", :hubbard, 0, 0), ("fragments", :fragments, 0, -1), ("cell", :cell, 0, 0), ("pbc", :pbc, 0, 0),
     ("oniom", :oniom, 0, 0),
 )
@@ -220,6 +221,7 @@ function parse_inp(
         charge_line = get(st.seen, :charge, 0),
         sites = st.sites,
     )
+    _check_guess_keys(st, inp)
     return ParsedInput(inp, st.warnings)
 end
 
@@ -816,6 +818,11 @@ function _keyword_value(st::_InpState, n::Int, kw::String, c::Symbol, tokens::Ve
         d.output = String(t)
     elseif c === :verbosity
         d.verbosity = _uint_or(st, n, kw, t, :number_fallback, 1)
+    elseif c === :guess
+        d.guess = _guess_word(st, n, kw, t)
+    elseif c === :guess_charges || c === :guess_spins
+        v = Int[_int_required(st, n, kw, tokens[j]) for j in 2:lastindex(tokens)]
+        c === :guess_charges ? (d.guess_charges = v) : (d.guess_spins = v)
     elseif c === :population
         pop = PopulationKind[]
         bad = false
@@ -1335,6 +1342,32 @@ function _check_f12(st::_InpState)
     for (key, name) in ((:f12_gamma, "f12_gamma"), (:f12_model, "f12_model"))
         l = get(st.seen, key, 0)
         l == 0 || _reject(st, l, :f12_option_alone, @msg("`$(name)` needs `f12 true` or an F12 method"))
+    end
+    return nothing
+end
+
+# The SCF starting guesses of the `guess` keyword. The keyword and its per-atom lines have no
+# oracle counterpart, so their errors throw in both modes.
+const GUESS_WORDS = ("sad", "gwh", "core")
+
+function _guess_word(st::_InpState, n::Int, kw, t::AbstractString)
+    w = lowercase(t)
+    for g in GUESS_WORDS
+        w == g && return Symbol(g)
+    end
+    throw(InputError(st.source, n, _unknown_msg(kw, t, collect(String, GUESS_WORDS))))
+end
+
+# `guess_charges` and `guess_spins` belong to `guess sad` and hold one value per atom.
+function _check_guess_keys(st::_InpState, inp::InputFile)
+    nat = length(inp.atoms)
+    for (v, key) in ((inp.guess_charges, :guess_charges), (inp.guess_spins, :guess_spins))
+        line = get(st.seen, key, 0)
+        iszero(line) && continue
+        inp.guess === :sad ||
+            throw(InputError(st.source, line, @msg("`$(key)` needs `guess sad`, got guess $(inp.guess)")))
+        length(v) == nat ||
+            throw(InputError(st.source, line, @msg("`$(key)` has $(length(v)) values for $(nat) atoms")))
     end
     return nothing
 end

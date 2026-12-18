@@ -56,10 +56,10 @@ _check_builder(m::WithField, bs::BasisSet, nworkers::Int, memory_limit_bytes::In
     _check_builder(m.method, bs, nworkers, memory_limit_bytes, max_occupied)
 
 function _state_builder(
-        m::WithField, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+        m::WithField, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     D = dipole(bs)
-    return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))
+    return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
 end
 
 # The axes of `A` as text, in a message.
@@ -193,12 +193,12 @@ _check_builder(m::WithHubbard, bs::BasisSet, nworkers::Int, memory_limit_bytes::
 # In a state, S^{1/2} is formed as the state forms its own: the same `lowdin_orthogonalizer!` call on
 # the same S under the run's `lenient`, so the two are equal.
 function _state_builder(
-        m::WithHubbard, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, boys::F, boys_eri::G, logger::Logger,
+        m::WithHubbard, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     T = _options_type(o)
     Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient)
     idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
-    return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))
+    return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
 end
 
 _options_type(::SCFOptions{T}) where {T} = T
