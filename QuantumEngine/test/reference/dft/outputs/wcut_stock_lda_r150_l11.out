@@ -89,25 +89,25 @@ task dft energy
  d= 0,ls=0.0,diis     1    -75.7793564255 -8.50D+01  6.91D-02  4.37D-01     0.1
  Grid integrated density:      10.000000423325
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     2    -75.7410471024  3.83D-02  4.24D-02  8.16D-01     0.2
+ d= 0,ls=0.0,diis     2    -75.7410471024  3.83D-02  4.24D-02  8.16D-01     0.1
  Grid integrated density:      10.000000329168
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     3    -75.8157464176 -7.47D-02  5.06D-03  2.44D-02     0.2
  Grid integrated density:      10.000000343099
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     4    -75.8179206184 -2.17D-03  5.89D-04  6.73D-05     0.3
+ d= 0,ls=0.0,diis     4    -75.8179206184 -2.17D-03  5.89D-04  6.73D-05     0.2
  Grid integrated density:      10.000000343686
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     5    -75.8179300345 -9.42D-06  1.32D-05  1.23D-07     0.3
+ d= 0,ls=0.0,diis     5    -75.8179300345 -9.42D-06  1.32D-05  1.23D-07     0.2
  Grid integrated density:      10.000000343668
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     6    -75.8179300477 -1.33D-08  1.54D-06  2.45D-09     0.3
  Grid integrated density:      10.000000343665
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     7    -75.8179300479 -2.11D-10  2.20D-07  2.48D-11     0.4
+ d= 0,ls=0.0,diis     7    -75.8179300479 -2.11D-10  2.20D-07  2.48D-11     0.3
  Grid integrated density:      10.000000343664
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -75.8179300479 -2.54D-12  1.37D-09  9.61D-17     0.4
+ d= 0,ls=0.0,diis     8    -75.8179300479 -2.56D-12  1.37D-09  9.61D-17     0.3
  Grid integrated density:      10.000000343664
  Requested integration accuracy:   0.10E-07
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -118,7 +118,7 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -75.8179300479  2.84D-14  7.75D-11  4.23D-19     0.5
+ d= 0,ls=0.0,diis     9    -75.8179300479  2.84D-14  7.75D-11  4.23D-19     0.4
 
 
          Total DFT energy =      -75.817930047948

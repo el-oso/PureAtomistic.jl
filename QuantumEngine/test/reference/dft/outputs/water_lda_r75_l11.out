@@ -95,7 +95,7 @@ task dft energy
  d= 0,ls=0.0,diis     3    -75.8157464198 -7.47D-02  5.06D-03  2.44D-02     0.1
  Grid integrated density:      10.000000345365
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     4    -75.8179206206 -2.17D-03  5.89D-04  6.73D-05     0.2
+ d= 0,ls=0.0,diis     4    -75.8179206206 -2.17D-03  5.89D-04  6.73D-05     0.1
  Grid integrated density:      10.000000345959
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     5    -75.8179300367 -9.42D-06  1.32D-05  1.23D-07     0.2
@@ -107,7 +107,7 @@ task dft energy
  d= 0,ls=0.0,diis     7    -75.8179300501 -2.11D-10  2.20D-07  2.48D-11     0.2
  Grid integrated density:      10.000000345938
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -75.8179300501 -2.32D-12  1.37D-09  9.61D-17     0.3
+ d= 0,ls=0.0,diis     8    -75.8179300501 -2.53D-12  1.37D-09  9.61D-17     0.2
  Grid integrated density:      10.000000345938
  Requested integration accuracy:   0.10E-07
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -118,11 +118,11 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -75.8179300501 -9.95D-14  7.75D-11  4.23D-19     0.3
+ d= 0,ls=0.0,diis     9    -75.8179300501  0.00D+00  7.75D-11  4.23D-19     0.2
 
 
-         Total DFT energy =      -75.817930050144
+         Total DFT energy =      -75.817930050145
       One electron energy =     -122.995352216063
-           Coulomb energy =       46.767225182953
+           Coulomb energy =       46.767225182954
     Exchange-Corr. energy =       -8.779336779674
  Nuclear repulsion energy =        9.189533762640

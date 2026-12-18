@@ -86,14 +86,14 @@ task dft energy
 
    convergence    iter        energy       DeltaE   RMS-Dens  Diis-err    time
  ---------------- ----- ----------------- --------- --------- ---------  ------
- d= 0,ls=0.0,diis     1    -76.3225991126 -8.55D+01  7.42D-02  3.70D-01     2.4
- d= 0,ls=0.0,diis     2    -76.2885850803  3.40D-02  4.35D-02  7.90D-01     4.8
- d= 0,ls=0.0,diis     3    -76.3633169176 -7.47D-02  4.07D-03  1.53D-02     7.2
- d= 0,ls=0.0,diis     4    -76.3646922478 -1.38D-03  5.73D-04  5.94D-05     9.5
- d= 0,ls=0.0,diis     5    -76.3647005179 -8.27D-06  1.34D-05  1.18D-07    11.9
- d= 0,ls=0.0,diis     6    -76.3647005305 -1.25D-08  9.90D-07  7.74D-10    14.3
- d= 0,ls=0.0,diis     7    -76.3647005305 -6.99D-11  9.41D-08  3.43D-12    16.7
- d= 0,ls=0.0,diis     8    -76.3647005305 -1.98D-12  1.10D-09  1.92D-16    19.1
+ d= 0,ls=0.0,diis     1    -76.3225991126 -8.55D+01  7.42D-02  3.70D-01     1.9
+ d= 0,ls=0.0,diis     2    -76.2885850803  3.40D-02  4.35D-02  7.90D-01     3.7
+ d= 0,ls=0.0,diis     3    -76.3633169176 -7.47D-02  4.07D-03  1.53D-02     5.6
+ d= 0,ls=0.0,diis     4    -76.3646922478 -1.38D-03  5.73D-04  5.94D-05     7.5
+ d= 0,ls=0.0,diis     5    -76.3647005179 -8.27D-06  1.34D-05  1.18D-07     9.4
+ d= 0,ls=0.0,diis     6    -76.3647005305 -1.25D-08  9.90D-07  7.74D-10    11.3
+ d= 0,ls=0.0,diis     7    -76.3647005305 -7.00D-11  9.41D-08  3.43D-12    13.1
+ d= 0,ls=0.0,diis     8    -76.3647005305 -1.72D-12  1.10D-09  1.92D-16    15.0
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -102,10 +102,10 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -76.3647005305 -5.40D-13  7.21D-11  3.11D-19    21.5
+ d= 0,ls=0.0,diis     9    -76.3647005305 -6.25D-13  7.21D-11  3.11D-19    16.9
 
 
-         Total DFT energy =      -76.364700530544
+         Total DFT energy =      -76.364700530545
       One electron energy =     -123.036377820625
            Coulomb energy =       46.822593337271
     Exchange-Corr. energy =       -9.340449809830

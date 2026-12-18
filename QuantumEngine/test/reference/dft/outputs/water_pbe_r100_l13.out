@@ -90,29 +90,29 @@ task dft energy
  d= 0,ls=0.0,diis     1    -76.2559063671 -8.54D+01  7.17D-02  3.86D-01     0.1
  Grid integrated density:       9.999999860846
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     2    -76.2210867404  3.48D-02  4.24D-02  8.00D-01     0.2
+ d= 0,ls=0.0,diis     2    -76.2210867404  3.48D-02  4.24D-02  8.00D-01     0.1
  Grid integrated density:       9.999999882091
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     3    -76.2968599284 -7.58D-02  3.90D-03  1.36D-02     0.2
  Grid integrated density:       9.999999883394
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     4    -76.2980986870 -1.24D-03  5.06D-04  5.07D-05     0.3
+ d= 0,ls=0.0,diis     4    -76.2980986870 -1.24D-03  5.06D-04  5.07D-05     0.2
  Grid integrated density:       9.999999882905
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     5    -76.2981056292 -6.94D-06  9.99D-06  9.40D-08     0.4
+ d= 0,ls=0.0,diis     5    -76.2981056292 -6.94D-06  9.99D-06  9.40D-08     0.3
  Grid integrated density:       9.999999882917
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     6    -76.2981056386 -9.39D-09  1.08D-06  1.06D-09     0.4
+ d= 0,ls=0.0,diis     6    -76.2981056386 -9.39D-09  1.08D-06  1.06D-09     0.3
  Grid integrated density:       9.999999882917
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     7    -76.2981056386 -9.41D-11  1.09D-07  4.81D-12     0.5
+ d= 0,ls=0.0,diis     7    -76.2981056386 -9.40D-11  1.09D-07  4.81D-12     0.4
  Grid integrated density:       9.999999882917
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -76.2981056386 -5.12D-13  7.56D-10  7.72D-17     0.5
+ d= 0,ls=0.0,diis     8    -76.2981056386 -4.12D-13  7.56D-10  7.72D-17     0.4
 
 
          Total DFT energy =      -76.298105638650
       One electron energy =     -123.010103170529
-           Coulomb energy =       46.791494225455
+           Coulomb energy =       46.791494225456
     Exchange-Corr. energy =       -9.269030456216
  Nuclear repulsion energy =        9.189533762640

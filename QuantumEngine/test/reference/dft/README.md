@@ -1,8 +1,9 @@
 # NWChem DFT reference
 
-An independent reference for QuantumEngine's Kohn–Sham energies: water/6-31G, restricted, with
-LDA, PBE, BLYP, B3LYP and PBE0, computed by NWChem 7.3.1 (ECL-2.0) with its built-in
-functionals. NWChem is a comparison target outside QuantumEngine's dependencies; nothing of it
+An independent reference for QuantumEngine's Kohn–Sham energies, computed by NWChem 7.3.1
+(ECL-2.0) with its built-in functionals: water/6-31G, restricted, with LDA, PBE, BLYP, B3LYP,
+PBE0, TPSS and the double hybrids B2PLYP and DSD-PBEP86, and the O2 triplet in 6-31G,
+unrestricted, with PBE and B3LYP. NWChem is a comparison target outside QuantumEngine's dependencies; nothing of it
 enters the repository but these scripts, inputs and outputs.
 
 ## Build
@@ -16,7 +17,11 @@ The binary reports `nwchem branch = 7.3.0`, `nwchem revision = 23c3b41b`, `ga re
 `build.sh` (with `NWCHEM_TOP` set to the unpacked tree) builds on Linux x86-64 with gfortran 15.2,
 MPICH 4.2.1 and OpenBLAS 0.3.30 from the system package manager:
 
-- `NWCHEM_MODULES="nwdft mp2_grad"`; no `python` module, no Libxc (`USE_LIBXC` and
+- no fast-math: `build.sh` removes `-ffast-math`, `-Ofast` and `-funsafe-math-optimizations` from
+  every makefile (the release `src/config/makefile.h` adds `-ffast-math` to the default Fortran
+  and C flags) and stops if a makefile still holds one or an object of the built libraries
+  records one among its compiler flags; the other flags of the release makefiles are kept;
+- `NWCHEM_MODULES="nwdft mp2_grad rimp2"`; no `python` module, no Libxc (`USE_LIBXC` and
   `BUILD_LIBXC` unset), no ScaLAPACK (`USE_SERIALEIGENSOLVERS=y`);
 - `USE_MPI=y`, `ARMCI_NETWORK=MPI-PR`, `BLASOPT` and `LAPACK_LIB` `-lopenblas`, `BLAS_SIZE=4`,
   `USE_64TO32=y`.
@@ -37,7 +42,7 @@ converging. LDA, stock against patched (`[weight_cutoff_test]`):
 
 | grid (radial, Lebedev) | stock | patched |
 |---|---|---|
-| 150, 590 | −75.817930166949 | −75.817930170379 |
+| 150, 590 | −75.817930166949 | −75.817930170380 |
 | 600, 590 | −75.817930143232 | −75.817930170388 |
 | 150, 1454 | −75.817930135183 | −75.817930145777 |
 | 150, 5810 | −75.817930095016 | −75.817930145791 |
@@ -52,18 +57,25 @@ are still dropped.
 
 `gen.sh` writes each input; every trimmed output starts with the echoed input deck.
 
-- Geometry: `examples/h2o_631g_sp.inp`, converted to bohr with QuantumEngine's
-  `BOHR_TO_ANGSTROM = 0.529177210903`, `noautoz noautosym nocenter`.
+- Geometry (`MOL`): water `examples/h2o_631g_sp.inp`, O2 `examples/o2_triplet.inp` (`odft`,
+  `mult 3`), benzene `examples/benzene.xyz` (default grid only), converted to bohr with
+  QuantumEngine's `BOHR_TO_ANGSTROM = 0.529177210903`, `noautoz noautosym nocenter`.
 - Basis: QuantumEngine's `data/basis_sets/6-31g.gbs`, written into the input, Cartesian.
 - `direct`; `convergence energy 1e-11 density 1e-9`; `tolerances tight tol_rho 1e-20 accCoul 30
   accAOfunc 25 accXCfunc 40 accQrad 60` (NWChem aborts for `accAOfunc` above 25).
 - `grid lebedev <radial> <angular index> becke mura`, `set dft:no_prune logical true`: Mura–Knowles
   radial grid, Becke partition, no angular pruning.
+- Double hybrids: `dftmp2 semidirect` in the `dft` block and an `mp2` block with `tight` and
+  `freeze atomic` (one frozen orbital for water, as QuantumEngine's `frozen_core`). The MP2 is
+  conventional, on the Kohn–Sham orbitals; DSD-PBEP86 adds `scs`, `fss 0.25`, `fos 0.53`
+  (`mp2_energy.F`: the energy is the DFT energy plus the `mp2` factor of the `xc` line times
+  `fss E_ss + fos E_os`).
 
 ## Functionals
 
 Each line equals PureXC's definition term by term (read from NWChem's `xc_inp.F`, `xc_vwn_a.fh`,
-`xc_pbe96.F`, `xc_xpbe96.F`, `xc_pw91lda.F`):
+`xc_pbe96.F`, `xc_xpbe96.F`, `xc_pw91lda.F`, `xc_vwn_1_rpa.F`, `xc_xtpss03.F`, `xc_ctpss03.F`,
+`xc_cMpbe96.F`, `xc_perdew86.F`; the lines are in `methods.sh`):
 
 | method | NWChem `xc` line | PureXC |
 |---|---|---|
@@ -72,6 +84,9 @@ Each line equals PureXC's definition term by term (read from NWChem's `xc_inp.F`
 | `blyp` | `becke88 lyp` | `b88_x` + `lyp_c` |
 | `b3lyp` | `HFexch 0.20 slater 0.80 becke88 nonlocal 0.72 lyp 0.81 vwn_1_rpa 0.19` | `b3lyp()` |
 | `pbe0` | `HFexch 0.25 xpbe96 0.75 cpbe96 1.0` | 0.75 `pbe_x` + `pbe_c`, `exx = 0.25` |
+| `tpss` | `xtpss03 ctpss03` | `tpss()` |
+| `b2plyp` | `HFexch 0.53 becke88 0.47 lyp 0.73 mp2 0.27` | `b2plyp()`: 0.47 `b88_x` + 0.73 `lyp_c`, `exx = 0.53`, PT2 (0.27, 0.27) |
+| `dsd_pbep86` | `HFexch 0.70 xpbe96 0.30 perdew81 0.43 perdew86 0.43 mp2 1.0`, `scs fss 0.25 fos 0.53` | `dsd_pbep86()`: 0.30 `pbe_x` + 0.43 `p86_c`, `exx = 0.70`, PT2 (0.53, 0.25) |
 
 - VWN: `vwn_5` uses the paramagnetic Ceperley–Alder fit (A = 0.0621814 Ry, b = 3.72744,
   c = 12.9352, x₀ = −0.10498); `vwn_1_rpa` the RPA fit (13.0720, 42.7198, −0.409286) with the
@@ -82,6 +97,17 @@ Each line equals PureXC's definition term by term (read from NWChem's `xc_inp.F`
 - PBE: μ = 0.2195149727645171, κ = 0.804, β = 0.06672455060314922, γ = (1 − ln 2)/π²; the local
   correlation is PW92 with the PW_MOD values of A (0.0310907, 0.01554535, 0.0168869).
   `cpbe96` includes this local part: adding `pw91lda` changes nothing.
+- TPSS: exchange κ = 0.804, μ = 0.21951, b = 0.40, c = 1.59096, e = 1.537; correlation
+  d = 2.8, C(ζ, 0) = 0.53 + 0.87ζ² + 0.50ζ⁴ + 2.26ζ⁶, on PBE correlation with
+  β = 0.06672455060314922 and γ = 0.031090690869654895, as `tpss_x` and `tpss_c`.
+- B2PLYP: `becke88` without a qualifier is the full B88 exchange (Slater plus the gradient term),
+  as `b88_x`; NWChem's own `b2plyp` keyword is this line (`xc_inp.F`).
+- DSD-PBEP86: P86 correlation is `perdew86` (the gradient term: a = 0.001667, b = 0.002568,
+  α = 0.023266, β = 7.389e-6, γ = 8.723, δ = 0.472, f̃ = 1.745 · 0.11) on `perdew81` (PZ81), as
+  `p86_c` on `lda_c_pz`; both weights are 0.43.
+- Not expressible: `mpw2plyp`. NWChem's `xmpw91` has b = 0.00426 and d = 3.72 as PureXC's
+  `mpw91_x`, but its constant C is the decimal 1.6455 (`xc_xmpw91.F`) where `mpw91_x` uses
+  25/(6π²)^(2/3) = 1.645530784602…, so no line equals `mpw2plyp()`; it has no NWChem reference.
 - Checks at (150, 590), stock (`[keyword_check]`, `keyword.sh`): the explicit B3LYP and PBE0
   lines equal NWChem's `b3lyp` and `pbe0` keywords to every printed digit; `xpbe96 cpbe96`,
   `xpbe96 cpbe96 pw91lda` and `pbe96` agree within 1e-12 Ha.
@@ -95,11 +121,22 @@ the smallest energy over (300, 2702), (600, 2702), (300, 5810) and (600, 5810):
 |---|---|---|
 | `lda` | −75.817930145789 | 5.0e-12 |
 | `pbe` | −76.298105722971 | 1.2e-11 |
-| `blyp` | −76.364700530544 | 6.0e-12 |
-| `b3lyp` | −76.384950978064 | 5.0e-12 |
+| `blyp` | −76.364700530545 | 8.0e-12 |
+| `b3lyp` | −76.384950978063 | 5.0e-12 |
 | `pbe0` | −76.301032421203 | 1.4e-11 |
+| `tpss` | −76.388112791069 | 1.2e-10 |
+| `b2plyp` | −76.250206028337 | 2.8e-11 |
+| `dsd_pbep86` | −76.134188001779 | 3.9e-9 |
+| `o2_pbe` | −150.128313754781 | 6.2e-10 |
+| `o2_b3lyp` | −150.267545918285 | 8.3e-11 |
 
-(150, 2702) and (300, 1454) are within 8e-11 of each limit.
+For `lda` to `pbe0`, (150, 2702) and (300, 1454) are within 8e-11 of each limit. For the double
+hybrids the energy is the Kohn–Sham part; at (600, 5810) B2PLYP's MP2 is −0.156091567119 and its
+total −76.292350751459 (the MP2 changes by at most 1e-12 over the four grids), and DSD-PBEP86's
+pair sums are −0.033618705744 (same spin) and −0.110497577134 (opposite spin), its SCS-MP2
+−0.066968392317 and its total −76.201156394095. DSD-PBEP86 does not converge to 1e-9 Ha on these
+grids: its energy moves by 3.3e-9 from (300, 2702) to (600, 2702) and by 9.6e-10 from (300, 5810)
+to (600, 5810), and its total by 3.9e-9 over the four grids.
 
 `[matched]`: stock, the grid closest to QuantumEngine's level 1 (75 radial points, Lebedev 302,
 Becke). It cannot equal QuantumEngine's grid:
@@ -117,6 +154,23 @@ Becke). It cannot equal QuantumEngine's grid:
 So the comparison with QuantumEngine is made between converged grids on both sides; the matched
 run shows only the size of the grid effect at level 1.
 
+## NWChem's default grid
+
+`default-grid.sh` runs PBE for water, O2 and benzene with no `grid` line (`medium`, pruned, the
+`outputs/default_*` files). NWChem prints, per element:
+
+| element | Bragg–Slater radius (Å) | radial points | radial cutoff (as printed) | angular points |
+|---|---|---|---|---|
+| H (water, benzene) | 0.35 | 45 | 6.0 (water), 12.0 (benzene) | 434 |
+| O (water, O2) | 0.60 | 49 | 5.0 | 434 |
+| C (benzene) | 0.70 | 49 | 10.0 | 434 |
+
+Mura–Knowles radial, Lebedev angular, Erf1 partition (not Becke), pruning on; 139 (water), 98
+(O2) and 564 (benzene) quadrature shells. The angular points are the largest rule; NWChem does not
+print the pruned angular count of each shell nor the total points per atom, also not with
+`print "quadrature"`, which adds only the radial nodes and the Lebedev rules. Energies: water
+−76.298106401693, O2 −150.128314061379, benzene −231.891636889222.
+
 ## Reproducing
 
 From this directory on a Linux host with the build above:
@@ -126,6 +180,15 @@ From this directory on a Linux host with the build above:
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./keyword.sh
     NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh
+    NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh tpss b2plyp dsd_pbep86
+    MOL=o2 NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh pbe b3lyp
+    NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh tpss b2plyp dsd_pbep86
+    MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp
+    NWCHEM=<source tree>/bin/LINUX64/nwchem ./default-grid.sh
     ./trim.sh
 
-Outputs go to `work/` (ignored); `trim.sh` writes `outputs/`, leaving out the job header.
+`MOL=o2` before `run.sh` or `limit.sh` runs the O2 triplet, and the methods to run follow the
+script (`./run.sh tpss b2plyp dsd_pbep86`, `MOL=o2 ./limit.sh pbe b3lyp`); `NP` sets the MPI
+process count (default 4; the runs of `tpss`, `b2plyp`, `dsd_pbep86`, `o2_pbe`, `o2_b3lyp` and
+`default-grid.sh` used 2). Outputs go to `work/` (ignored); `trim.sh` writes `outputs/`, leaving
+out the job header.

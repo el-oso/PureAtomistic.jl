@@ -94,22 +94,22 @@ task dft energy
  d= 0,ls=0.0,diis     2    -76.2210867938  3.48D-02  4.24D-02  8.00D-01     0.1
  Grid integrated density:      10.000000343228
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     3    -76.2968600260 -7.58D-02  3.90D-03  1.36D-02     0.2
+ d= 0,ls=0.0,diis     3    -76.2968600260 -7.58D-02  3.90D-03  1.36D-02     0.1
  Grid integrated density:      10.000000354831
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     4    -76.2980987832 -1.24D-03  5.06D-04  5.07D-05     0.2
  Grid integrated density:      10.000000355586
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     5    -76.2981057254 -6.94D-06  9.99D-06  9.40D-08     0.3
+ d= 0,ls=0.0,diis     5    -76.2981057254 -6.94D-06  9.99D-06  9.40D-08     0.2
  Grid integrated density:      10.000000355559
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     6    -76.2981057348 -9.39D-09  1.08D-06  1.06D-09     0.3
+ d= 0,ls=0.0,diis     6    -76.2981057348 -9.39D-09  1.08D-06  1.06D-09     0.2
  Grid integrated density:      10.000000355556
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     7    -76.2981057349 -9.46D-11  1.09D-07  4.81D-12     0.3
+ d= 0,ls=0.0,diis     7    -76.2981057349 -9.46D-11  1.09D-07  4.81D-12     0.2
  Grid integrated density:      10.000000355556
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -76.2981057349 -2.84D-13  7.56D-10  7.72D-17     0.4
+ d= 0,ls=0.0,diis     8    -76.2981057349 -2.56D-13  7.56D-10  7.72D-17     0.3
 
 
          Total DFT energy =      -76.298105734924

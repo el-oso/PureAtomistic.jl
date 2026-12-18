@@ -92,7 +92,7 @@ task dft energy
  d= 0,ls=0.0,diis     2    -76.2885850930  3.40D-02  4.35D-02  7.90D-01     0.1
  Grid integrated density:      10.000000326777
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     3    -76.3633169629 -7.47D-02  4.07D-03  1.53D-02     0.2
+ d= 0,ls=0.0,diis     3    -76.3633169629 -7.47D-02  4.07D-03  1.53D-02     0.1
  Grid integrated density:      10.000000337373
  Requested integration accuracy:   0.10E-07
  d= 0,ls=0.0,diis     4    -76.3646922892 -1.38D-03  5.73D-04  5.94D-05     0.2
@@ -101,13 +101,13 @@ task dft energy
  d= 0,ls=0.0,diis     5    -76.3647005593 -8.27D-06  1.34D-05  1.18D-07     0.2
  Grid integrated density:      10.000000337959
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     6    -76.3647005718 -1.25D-08  9.90D-07  7.74D-10     0.3
+ d= 0,ls=0.0,diis     6    -76.3647005718 -1.25D-08  9.90D-07  7.74D-10     0.2
  Grid integrated density:      10.000000337957
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     7    -76.3647005719 -6.90D-11  9.41D-08  3.43D-12     0.3
+ d= 0,ls=0.0,diis     7    -76.3647005719 -6.92D-11  9.41D-08  3.43D-12     0.2
  Grid integrated density:      10.000000337957
  Requested integration accuracy:   0.10E-07
- d= 0,ls=0.0,diis     8    -76.3647005719 -3.55D-13  1.10D-09  1.92D-16     0.3
+ d= 0,ls=0.0,diis     8    -76.3647005719 -2.98D-13  1.10D-09  1.92D-16     0.3
  Grid integrated density:      10.000000337957
  Requested integration accuracy:   0.10E-07
   Singularity in Pulay matrix. Error and Fock matrices removed. 
@@ -118,11 +118,11 @@ task dft energy
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
   Singularity in Pulay matrix. Error and Fock matrices removed. 
- d= 0,ls=0.0,diis     9    -76.3647005719  4.26D-14  7.21D-11  3.11D-19     0.4
+ d= 0,ls=0.0,diis     9    -76.3647005719  0.00D+00  7.21D-11  3.11D-19     0.3
 
 
          Total DFT energy =      -76.364700571888
-      One electron energy =     -123.036377543686
-           Coulomb energy =       46.822592977219
-    Exchange-Corr. energy =       -9.340449768060
+      One electron energy =     -123.036377543687
+           Coulomb energy =       46.822592977220
+    Exchange-Corr. energy =       -9.340449768061
  Nuclear repulsion energy =        9.189533762640
