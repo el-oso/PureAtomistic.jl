@@ -1360,10 +1360,12 @@ function run_workload()
             for name in (:lda, :pbe)
                 wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+                DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
                 close(wx)
             end
             wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd; nworkers = 2)
             DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
+            DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
             close(wx)
         end
         for f in (

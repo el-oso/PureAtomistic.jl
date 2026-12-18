@@ -791,5 +791,7 @@
         kinetic_energy_density!(AOBatch{Float64}, Matrix{Float64}, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, XCWS_PBE, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}),
+        xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE, Matrix{Float64}, Matrix{Float64}),
+        xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}, Matrix{Float64}),
     )
 end
