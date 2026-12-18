@@ -39,7 +39,9 @@ function _add_xc!(F::Matrix{T}, t::XCTerm{T}, σ::Int) where {T}
     return nothing
 end
 
-_xc_shares_memory(A::AbstractMatrix, ::Nothing) = false
+function _xc_shares_memory(A::AbstractMatrix, ::Nothing)
+    return false
+end
 _xc_shares_memory(A::AbstractMatrix, t::XCTerm) = Base.mightalias(A, t.V[1]) || Base.mightalias(A, t.V[2])
 
 _close_xc(t::XCTerm) = close(t.ws)
