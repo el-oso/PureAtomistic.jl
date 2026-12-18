@@ -8,7 +8,7 @@ number formats), `Input` (the typed input file, the words of its keywords, the `
 the JSON and dictionary readers),
 `Basis` (Gaussian basis sets: the shell geometry and the molecular basis, built by `build_basis`) and
 `Integrals` (molecular integrals: the Boys function `boys!` and `boys`), `DFT` (Kohn–Sham density
-functional theory: the functional registry) and `SCF` (the self-consistent field: its options,
+functional theory: the functional registry and the radial and Lebedev quadrature of atomic grids) and `SCF` (the self-consistent field: its options,
 references and result types).
 """
 module QuantumEngine

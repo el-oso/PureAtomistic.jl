@@ -43,11 +43,21 @@ Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radiu
 [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
 (50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
 
-The angular rules of 26, 50, 110, 194, 302, 434 and 590 points are octahedral orbit tables computed
+The angular rules of 26, 50, 110, 194, 302, 434, 590 and 770 points are octahedral orbit tables computed
 by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
-moment equations, polished by Newton's method in 256-bit arithmetic, 30 stored digits). Every rule
-was found by the search as the only admissible solution of its orbit structure, with positive
-weights. The tests integrate every real spherical harmonic up to the rule's degree: the
+moment equations, on equations scaled by the Cholesky factor of their exact Gram matrix, polished by
+Newton's method in 256-bit arithmetic, 30 stored digits). Every rule was found by the search as the
+only admissible solution of its orbit structure, with positive weights. A rule that misses its degree
+in the tests is reported with the orbit holding the largest residual.
+
+The rules of 974 and 1202 points are not shipped: the same solver, run for its 60-minute budget on
+3 threads, found no admissible solution for the orbit structures (1, 0, 1, 13, 3, 12) at 974 points
+(154632 starts) and (1, 1, 1, 13, 4, 16) at 1202 points (298560 starts). Those structures
+make the number of unknowns equal the number of equations; other splits between the orbit kinds
+were not searched. The 770-point rule was found after 560 starts (27 s), and a further 600 s of
+search found no second admissible solution.
+
+The tests integrate every real spherical harmonic up to the rule's degree: the
 stored parameters in BigFloat to 2e-30, and the rules in `Float64` and `Float32` to 1.1 eps of the
 type.
 

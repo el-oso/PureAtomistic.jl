@@ -4,7 +4,9 @@
 Kohn–Sham density functional theory on molecular grids. It holds the functional registry: the
 method words of the input with their PureXC functionals, `XCSpec`, built by `resolve_functional`
 and listed by `available_functionals`, with the exact-exchange fraction `exx` and the PT2 fractions
-`pt2` read from the functional.
+`pt2` read from the functional; and the quadrature of the atomic grids: the Mura–Knowles radial rule
+(`mura_knowles_radial`), the grid levels (`grid_level_spec`) and the Lebedev angular rules
+(`lebedev_rule`).
 """
 module DFT
 
