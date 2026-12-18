@@ -122,7 +122,7 @@ the reported energy is the lower point found by every restart.
 no restricted open-shell method). It includes `rohf.jl` for the rotation parametrization, the
 minimizer loop, the starting orbitals and the six restarts, and replaces the energy: the core,
 Coulomb and exact-exchange terms (exchange scaled by the functional's fraction, 0.2 for B3LYP) from
-libcint integrals, plus the exchange-correlation energy on QuantumEngine's molecular grid (level 1)
+libcint integrals, plus the exchange-correlation energy on QuantumEngine's molecular grid (below)
 with QuantumEngine's atomic orbitals and PureXC. Its gradient is one first-order directional
 derivative per rotation parameter on PureTaylor numbers of the classical terms plus
 `sum(V_a .* P_a(x)) + sum(V_b .* P_b(x))`, with the potentials `V_sigma` of QuantumEngine's
@@ -134,7 +134,9 @@ Libxc and NWChem elsewhere.
 Run from `QuantumEngine/` as for `rohf.jl` (`julia -t 3,0 --project=test/reference/fermi
 test/reference/fermi/roks.jl`); the environment gains QuantumEngine and PureXC by path
 (`[sources]`, `[compat]` 0.1) and still has no ForwardDiff entry and no `_jll` package beyond those
-listed above. The run takes 25 minutes on three threads and peaks at 1.1 GiB. It writes the tables
+listed above. The four cases take 25 minutes on three threads and peak at 1.1 GiB on the level-1 grid; the two OH
+cases on the 770-point grid alone take 48 minutes and peak at 3.6 GiB. Arguments are case-name prefixes
+(`oh_` runs the OH cases only); the other cases of the table are kept. The run writes the tables
 `roks` and `roks_meta` of `energies.toml`.
 
 The atomic orbitals of QuantumEngine and GaussianBasis are compared on a bent water in 6-31G before
@@ -146,17 +148,19 @@ the two programs' overlap and core Hamiltonian then agree, up to one positive fa
 exchange-correlation term is evaluated with QuantumEngine's orbitals, so the density matrices and
 potentials are divided by that factor on the way in and out.
 
-Cases: O2 triplet and OH radical, 6-31G, PBE and B3LYP, as in the ROHF table. Convergence: the
-gradient norm at the final orbitals is below 1e-10 (at most 2.2e-11 for the reported energy). The
+Cases: O2 triplet and OH radical, 6-31G, PBE and B3LYP, as in the ROHF table. The grid is 75 radial
+shells with 302 Lebedev points per atom for O2 and with 770 for OH: the OH radical is linear with a
+degenerate pi pair, and on 302 points the energy of a rigid rotation of the density about the bond
+axis has a ripple of 1.0e-8 Ha, on 770 points 4.6e-11 Ha. Convergence: the
+gradient norm at the final orbitals is below 1e-10 (at most 4.4e-11 for the reported energy). The
 six restarts (from rotated orbitals, after the start from Fermi's UHF natural orbitals) end at one
-energy for O2 (spread 1.9e-12 Ha PBE, 4.5e-12 B3LYP); for OH they differ by 5.9e-10 (PBE) and
-3.7e-9 Ha (B3LYP) at gradient norms of 1e-12 to 8e-11, a flat energy along the rotation of the
-degenerate pi pair. The reported energy is that of the start from Fermi's orbitals;
-every restart lies within the spread of it.
+energy for O2 (spread 1.9e-12 Ha PBE, 4.5e-12 B3LYP) and, on 770 points, for OH within 2.3e-11 (PBE)
+and 1.5e-11 Ha (B3LYP) at gradient norms of 2e-12 to 5e-11. The reported energy is that of the start
+from Fermi's orbitals; every restart lies within the spread of it.
 
-| case | ROKS (Ha) | restart spread (Ha) |
-|---|---|---|
-| o2_triplet_631g_pbe | -150.126806939428 | 1.9e-12 |
-| o2_triplet_631g_b3lyp | -150.264242280333 | 4.5e-12 |
-| oh_radical_631g_pbe | -75.620823618217 | 5.9e-10 |
-| oh_radical_631g_b3lyp | -75.707424695425 | 3.7e-9 |
+| case | grid (radial, Lebedev) | ROKS (Ha) | restart spread (Ha) |
+|---|---|---|---|
+| o2_triplet_631g_pbe | 75, 302 | -150.126806939428 | 1.9e-12 |
+| o2_triplet_631g_b3lyp | 75, 302 | -150.264242280333 | 4.5e-12 |
+| oh_radical_631g_pbe | 75, 770 | -75.620823677071 | 2.3e-11 |
+| oh_radical_631g_b3lyp | 75, 770 | -75.707424762282 | 1.5e-11 |
