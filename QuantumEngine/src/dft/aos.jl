@@ -1,0 +1,258 @@
+# Atomic orbital values and gradients on a batch of grid points.
+
+# The largest angular momentum of the Cartesian component table of `Basis`.
+const AO_LMAX = 5
+# Components of the largest shell.
+const AO_MAX_COMPONENTS = (AO_LMAX + 1) * (AO_LMAX + 2) ÷ 2
+
+"""
+    AOBatch{T}(nao, max_batch; derivatives = 1, max_primitives = 32)
+
+The buffers of the AOs on one batch of at most `max_batch` points of a basis of `nao` functions:
+`φ` (`nao × max_batch`) and, for `derivatives = 1`, `∇φ` (`nao × max_batch × 3`, the Cartesian
+component last, so each component is a strided matrix), the AO indices `idx` of the rows in use and
+the sizes `nφ` and `npts` of the block in use, set by [`evaluate_aos!`](@ref). `max_primitives`
+bounds the contraction length of the shells it evaluates. `derivatives` is 0 (values) or 1 (values
+and gradients).
+"""
+mutable struct AOBatch{T <: AbstractFloat}
+    φ::Matrix{T}
+    ∇φ::Array{T, 3}
+    idx::Vector{Int}
+    nφ::Int
+    npts::Int
+    derivatives::Int
+    alpha::Vector{T}
+    coef::Vector{T}
+    dcoef::Vector{T}
+    comp::Vector{T}
+    lxyz::Matrix{Int}
+    pw::Matrix{T}
+    r2::Vector{T}
+    R::Vector{T}
+    S::Vector{T}
+    function AOBatch{T}(nao, max_batch; derivatives = 1, max_primitives = 32) where {T}
+        nao >= 0 || throw(ArgumentError(@msg("dft: nao must be ≥ 0, got $nao")))
+        max_batch >= 1 || throw(ArgumentError(@msg("dft: max_batch must be at least 1, got $max_batch")))
+        max_primitives >= 1 || throw(ArgumentError(@msg("dft: max_primitives must be at least 1, got $max_primitives")))
+        derivatives in (0, 1) ||
+            throw(ArgumentError(@msg("dft: derivatives must be 0 or 1, got $derivatives")))
+        np = Int(max_primitives)
+        grad = derivatives == 1
+        return new{T}(
+            zeros(T, nao, max_batch), zeros(T, grad ? nao : 0, grad ? max_batch : 0, grad ? 3 : 0), zeros(Int, nao),
+            0, 0, Int(derivatives), zeros(T, np), zeros(T, np), zeros(T, np), zeros(T, AO_MAX_COMPONENTS),
+            zeros(Int, 3, AO_MAX_COMPONENTS), zeros(T, AO_LMAX + 2, 3),
+            zeros(T, max_batch), zeros(T, max_batch), zeros(T, max_batch)
+        )
+    end
+end
+
+"""
+    ao_values(batch) -> SubArray
+
+The `nφ × npts` block of `batch.φ` in use.
+"""
+ao_values(b::AOBatch) = view(b.φ, 1:b.nφ, 1:b.npts)
+
+"""
+    ao_gradient(batch, c) -> SubArray
+
+The `nφ × npts` block of the derivative of the AOs with respect to coordinate `c` (1, 2 or 3).
+"""
+ao_gradient(b::AOBatch, c::Integer) = view(b.∇φ, 1:b.nφ, 1:b.npts, c)
+
+# exp(x) for x ≤ 0 as arithmetic that vectorizes: x = n ln2 + r with |r| ≤ ln2/2 (ln2 split in
+# two parts so n·ln2_hi is exact), a Taylor polynomial of exp(r), and 2^n built in the exponent
+# bits. The result is within 1.5 eps of the exact value (tested); it is 0 below the argument where
+# exp underflows, where the correctly rounded value is subnormal or 0.
+@inline function _vexp(x::Float64)
+    xc = max(x, -700.0)
+    n = round(xc * 1.4426950408889634)
+    r = muladd(n, -0.6931471803691238, xc)
+    r = muladd(n, -1.9082149292705877e-10, r)
+    p = 1.6059043836821613e-10
+    p = muladd(p, r, 2.08767569878681e-9)
+    p = muladd(p, r, 2.505210838544172e-8)
+    p = muladd(p, r, 2.755731922398589e-7)
+    p = muladd(p, r, 2.7557319223985893e-6)
+    p = muladd(p, r, 2.48015873015873e-5)
+    p = muladd(p, r, 1.984126984126984e-4)
+    p = muladd(p, r, 1.388888888888889e-3)
+    p = muladd(p, r, 8.333333333333333e-3)
+    p = muladd(p, r, 4.1666666666666664e-2)
+    p = muladd(p, r, 1.6666666666666666e-1)
+    p = muladd(p, r, 0.5)
+    p = muladd(p, r, 1.0)
+    p = muladd(p, r, 1.0)
+    y = p * reinterpret(Float64, (unsafe_trunc(Int64, n) + 1023) << 52)
+    return ifelse(x < -700.0, 0.0, y)
+end
+
+@inline function _vexp(x::Float32)
+    xc = max(x, -87.0f0)
+    n = round(xc * 1.442695f0)
+    r = muladd(n, -0.693145751953125f0, xc)
+    r = muladd(n, -1.4286068203094173f-6, r)
+    p = 1.984127f-4
+    p = muladd(p, r, 1.3888889f-3)
+    p = muladd(p, r, 8.333334f-3)
+    p = muladd(p, r, 4.1666668f-2)
+    p = muladd(p, r, 1.6666667f-1)
+    p = muladd(p, r, 0.5f0)
+    p = muladd(p, r, 1.0f0)
+    p = muladd(p, r, 1.0f0)
+    y = p * reinterpret(Float32, (unsafe_trunc(Int32, n) + Int32(127)) << 23)
+    return ifelse(x < -87.0f0, 0.0f0, y)
+end
+
+# Other float types use `exp`.
+@inline _vexp(x) = exp(x)
+
+# `R[p] = Σ_k coef[k] exp(-alpha[k] r2[p])` and `S[p] = Σ_k dcoef[k] exp(-alpha[k] r2[p])` for the
+# first `n` points: the primitives in the outer loop, so each inner loop over the points is
+# arithmetic only and vectorizes.
+function _ao_radial!(R::Vector{T}, S::Vector{T}, r2::Vector{T}, alpha::Vector{T}, coef::Vector{T}, dcoef::Vector{T},
+        np::Int, n::Int) where {T}
+    fill!(R, zero(T))
+    fill!(S, zero(T))
+    for k in 1:np
+        a = alpha[k]
+        c = coef[k]
+        dc = dcoef[k]
+        for p in 1:n
+            e = _vexp(-a * r2[p])
+            R[p] += c * e
+            S[p] += dc * e
+        end
+    end
+    return nothing
+end
+
+# The factor `1/sqrt((2lx-1)!!(2ly-1)!!(2lz-1)!!)` of a component's normalization.
+function _component_norm(::Type{T}, lx::Int, ly::Int, lz::Int) where {T}
+    d = 1
+    for m in (lx, ly, lz)
+        n = 2m - 1
+        while n > 1
+            d *= n
+            n -= 2
+        end
+    end
+    return inv(sqrt(T(d)))
+end
+
+# The shell `sh` into rows `off+1:off+ncart` of the batch over the points `range`.
+function _evaluate_shell!(b::AOBatch{T}, sh, points, range, off::Int, deriv::Int) where {T}
+    l = sh.l
+    n = ncart(l)
+    np = length(sh.exponents)
+    for k in 1:np
+        a = T(sh.exponents[k])
+        s = sqrt(2a / T(π))
+        q = one(T)
+        for _ in 1:l
+            q *= 4a
+        end
+        b.alpha[k] = a
+        b.coef[k] = T(sh.coefficients[k]) * (s * sqrt(s) * sqrt(q))
+        b.dcoef[k] = -2a * b.coef[k]
+    end
+    for i in 1:n
+        lx, ly, lz = cartesian_component(l, i)
+        b.lxyz[1, i] = lx
+        b.lxyz[2, i] = ly
+        b.lxyz[3, i] = lz
+        b.comp[i] = _component_norm(T, lx, ly, lz)
+    end
+    cx = T(sh.center[1])
+    cy = T(sh.center[2])
+    cz = T(sh.center[3])
+    for (jp, p) in enumerate(range)
+        x = T(points[1, p]) - cx
+        y = T(points[2, p]) - cy
+        z = T(points[3, p]) - cz
+        b.r2[jp] = x * x + y * y + z * z
+    end
+    _ao_radial!(b.R, b.S, b.r2, b.alpha, b.coef, b.dcoef, np, length(range))
+    for (jp, p) in enumerate(range)
+        x = T(points[1, p]) - cx
+        y = T(points[2, p]) - cy
+        z = T(points[3, p]) - cz
+        R = b.R[jp]
+        S = b.S[jp]
+        b.pw[1, 1] = one(T)
+        b.pw[1, 2] = one(T)
+        b.pw[1, 3] = one(T)
+        for m in 1:(l + 1)
+            b.pw[m + 1, 1] = b.pw[m, 1] * x
+            b.pw[m + 1, 2] = b.pw[m, 2] * y
+            b.pw[m + 1, 3] = b.pw[m, 3] * z
+        end
+        for i in 1:n
+            lx = b.lxyz[1, i]
+            ly = b.lxyz[2, i]
+            lz = b.lxyz[3, i]
+            f = b.comp[i]
+            mono = b.pw[lx + 1, 1] * b.pw[ly + 1, 2] * b.pw[lz + 1, 3]
+            b.φ[off + i, jp] = f * mono * R
+            if deriv == 1
+                # d/dx [x^lx y^ly z^lz R(r)] = lx x^(lx-1) y^ly z^lz R + x^(lx+1) y^ly z^lz S, S = R'(r)/r.
+                gx = (lx > 0 ? lx * b.pw[lx, 1] * b.pw[ly + 1, 2] * b.pw[lz + 1, 3] * R : zero(T)) +
+                    b.pw[lx + 2, 1] * b.pw[ly + 1, 2] * b.pw[lz + 1, 3] * S
+                gy = (ly > 0 ? ly * b.pw[lx + 1, 1] * b.pw[ly, 2] * b.pw[lz + 1, 3] * R : zero(T)) +
+                    b.pw[lx + 1, 1] * b.pw[ly + 2, 2] * b.pw[lz + 1, 3] * S
+                gz = (lz > 0 ? lz * b.pw[lx + 1, 1] * b.pw[ly + 1, 2] * b.pw[lz, 3] * R : zero(T)) +
+                    b.pw[lx + 1, 1] * b.pw[ly + 1, 2] * b.pw[lz + 2, 3] * S
+                b.∇φ[off + i, jp, 1] = f * gx
+                b.∇φ[off + i, jp, 2] = f * gy
+                b.∇φ[off + i, jp, 3] = f * gz
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    evaluate_aos!(batch, bs, points, range, shells; derivatives = batch.derivatives) -> batch
+
+Fill `batch` with the values (and, for `derivatives = 1`, the gradients) of the AOs of the shells
+`shells` (indices into `bs.shells`, the rows in that order, each shell's components in the Cartesian
+order of `Basis`) at the points `points[:, range]`, each AO normalized as the integrals are:
+`Σ_k c_k N(α_k, lx, ly, lz) x^lx y^ly z^lz exp(-α_k r²)`. Row `i` of the block in use is the AO
+`batch.idx[i]` of `bs`, and column `j` the point `range[j]`; `batch.nφ` and `batch.npts` are the
+sizes. Allocation-free. Throws an `ArgumentError` for a shell index outside the basis, a shell with
+more primitives than `max_primitives` or an `l` above 5, and a `DimensionMismatch` for points
+without 3 rows indexed from 1, a range outside the points, or a block larger than the batch.
+"""
+function evaluate_aos!(b::AOBatch{T}, bs::BasisSet, points::AbstractMatrix, range::AbstractUnitRange{<:Integer},
+        shells::AbstractVector{<:Integer}; derivatives::Integer = b.derivatives) where {T}
+    axes(points, 1) == Base.OneTo(3) ||
+        throw(DimensionMismatch(@msg("dft: points must have 3 rows indexed from 1, but its first axis is $(string(axes(points, 1)))")))
+    (isempty(range) || (first(range) in axes(points, 2) && last(range) in axes(points, 2))) ||
+        throw(DimensionMismatch(@msg("dft: the point range $(first(range)):$(last(range)) is outside the points $(string(axes(points, 2)))")))
+    length(range) <= size(b.φ, 2) ||
+        throw(DimensionMismatch(@msg("dft: the batch holds $(size(b.φ, 2)) points but the range has $(length(range))")))
+    (iszero(derivatives) || (isone(derivatives) && b.derivatives == 1)) ||
+        throw(ArgumentError(@msg("dft: derivatives = $derivatives needs a batch built with derivatives = 1; this one has $(b.derivatives)")))
+    nshell = length(bs.shells)
+    off = 0
+    for s in shells
+        1 <= s <= nshell || throw(ArgumentError(@msg("dft: shell $s is outside the basis of $nshell shells")))
+        sh = bs.shells[s]
+        sh.l <= AO_LMAX || throw(ArgumentError(@msg("dft: shell $s has l = $(sh.l); the AO evaluation supports l ≤ $AO_LMAX")))
+        length(sh.exponents) <= length(b.alpha) ||
+            throw(ArgumentError(@msg("dft: shell $s has $(length(sh.exponents)) primitives but the batch allows $(length(b.alpha))")))
+        n = ncart(sh.l)
+        off + n <= size(b.φ, 1) ||
+            throw(DimensionMismatch(@msg("dft: the shells hold more than the $(size(b.φ, 1)) AOs of the batch")))
+        _evaluate_shell!(b, sh, points, range, off, Int(derivatives))
+        for i in 1:n
+            b.idx[off + i] = sh.ao_offset + i
+        end
+        off += n
+    end
+    b.nφ = off
+    b.npts = length(range)
+    return b
+end

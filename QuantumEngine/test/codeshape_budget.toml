@@ -37,3 +37,19 @@ fdiv = 0
 sqrt = 0
 stack_loads = 5
 stack_stores = 13
+
+[aarch64-128-apple-m1."dft _ao_radial! Float32"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
+
+[aarch64-128-apple-m1."dft _ao_radial! Float64"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0

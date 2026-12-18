@@ -162,7 +162,7 @@
             const UtRIK64 = SCFState{Float64, UnrestrictedReference, 2, RIK64}
             using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2, mura_knowles_radial!, mura_knowles_radial,
                 grid_level_spec, lebedev_rule, lebedev_orders, orbit_points!, orbit_points, BeckeWorkspace, becke_weights!,
-                becke_weight_gradient!, shell_extents, build_grid, AtomicGridSpec
+                becke_weight_gradient!, shell_extents, build_grid, AtomicGridSpec, AOBatch, evaluate_aos!
             spec_name(spec) = spec.name
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
@@ -775,5 +775,8 @@
         shell_extents(BasisSet{Float32}),
         build_grid(Mol, BasisSet{Float64}, AtomicGridSpec, Type{Float64}),
         build_grid(Mol, BasisSet{Float64}, AtomicGridSpec, Type{Float32}),
+        # The AO values and gradients on a batch.
+        evaluate_aos!(AOBatch{Float64}, BasisSet{Float64}, Matrix{Float64}, UnitRange{Int}, Vector{Int}),
+        evaluate_aos!(AOBatch{Float32}, BasisSet{Float32}, Matrix{Float32}, UnitRange{Int}, Vector{Int}),
     )
 end
