@@ -57,7 +57,7 @@ make the number of unknowns equal the number of equations; other splits between 
 were not searched. The 770-point rule was found after 560 starts (27 s), and a further 600 s of
 search found no second admissible solution.
 
-The rules of 1454 to 5810 points are not attempted; they are deferred to Task 3c.
+The rules of 1454 to 5810 points are not shipped.
 
 The tests integrate every real spherical harmonic up to the rule's degree: the
 stored parameters in BigFloat to 2e-30, and the rules in `Float64` and `Float32` to 1.1 eps of the

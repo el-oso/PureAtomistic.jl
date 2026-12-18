@@ -274,6 +274,9 @@ function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, Abs
         max_batch::Integer = 256) where {T <: AbstractFloat}
     nworkers >= 1 || throw(ArgumentError(@msg("dft: nworkers must be at least 1, got $nworkers")))
     max_batch >= 1 || throw(ArgumentError(@msg("dft: max_batch must be at least 1, got $max_batch")))
+    for a in mol.atoms
+        _atom_spec(spec, basis_element(a))
+    end
     natoms = length(mol.atoms)
     bsT = BasisSet{T}(
         Shell{T}[Shell{T}(s.center, s.atom, s.l, s.exponents, s.coefficients, s.ao_offset) for s in bs.shells],

@@ -153,7 +153,7 @@ end
     close(b::KSBuilder) -> nothing
 
 Stops the pool of the exchange-correlation term and those of the Hartree–Fock builder. Throws as
-`close(::XCWorkspace)` and `close(b.hf)` do; the first error propagates after both were closed.
+`close(::XCWorkspace)` and `close(b.hf)` do; both are closed even when the first throws; when both throw, the error of the exchange-correlation close propagates.
 """
 function Base.close(b::KSBuilder)
     try
