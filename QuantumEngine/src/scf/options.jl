@@ -4,7 +4,7 @@
                   diis_start = (3, 2), damping = 0, level_shift = 0, auto_stabilize = true,
                   robust = false, diis_reset_threshold = 0.1, beta_break = 0.99, smearing = :none,
                   smearing_width = 0, nworkers = 1, memory_limit_bytes = 512_000_000, lenient = false,
-                  rohf_canonicalization = (0.5, 0.5, 0.5))
+                  rohf_canonicalization = (0.5, 0.5, 0.5), newton_below = 0)
     SCFOptions(; kw...)   # SCFOptions{Float64}
 
 The options of a self-consistent field run in the floating-point type `T`, `Float64` or `Float32`
@@ -38,6 +38,9 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
   closed, open and virtual diagonal blocks of the restricted open-shell effective Fock matrix (the
   weight of `F̃_β` is `1 − A`; see [`rohf_fock!`](@ref)). They set the orbital energies, not the
   converged energy; the default `(½, ½, ½)` is the Guest–Saunders choice.
+- `newton_below` (finite, ≥ 0): `0` leaves the run to the Roothaan–DIIS iteration. A positive value
+  switches an unrestricted Hartree–Fock run, from the first iteration whose `‖FPS − SPF‖` is below it
+  on, to Newton–CG steps on the orbitals (see [`resume_scf`](@ref)); the switch stays on.
 
 An invalid value throws an `ArgumentError` whose message starts with `scf:`.
 """
@@ -63,15 +66,18 @@ struct SCFOptions{T <: AbstractFloat}
     memory_limit_bytes::Int
     lenient::Bool
     rohf_canonicalization::NTuple{3, T}
+    newton_below::T
     function SCFOptions{T}(
             max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
             beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient, rohf_canonicalization,
+            newton_below,
         ) where {T <: AbstractFloat}
         o = new(
             max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
             beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient, rohf_canonicalization,
+            newton_below,
         )
         _validate(o)
         return o
@@ -86,12 +92,14 @@ function SCFOptions{T}(;
         level_shift = 0, auto_stabilize = true, robust = false, diis_reset_threshold = 0.1,
         beta_break = 0.99, smearing = :none, smearing_width = 0, nworkers = 1,
         memory_limit_bytes = 512_000_000, lenient = false, rohf_canonicalization = (0.5, 0.5, 0.5),
+        newton_below = 0,
     ) where {T <: AbstractFloat}
     e, c, d, auto = _tolerances(T, energy_tol, commutator_tol, density_tol)
     return SCFOptions{T}(
         max_iterations, e, c, d, auto, converge_all, diis, diis_subspace, diis_start, damping,
         level_shift, auto_stabilize, robust, diis_reset_threshold, beta_break, smearing,
         smearing_width, nworkers, memory_limit_bytes, lenient, _canonicalization(T, rohf_canonicalization),
+        T(newton_below),
     )
 end
 
@@ -159,6 +167,8 @@ function _validate(o::SCFOptions{T}) where {T}
     (isfinite(a) && isfinite(b) && isfinite(c)) || throw(
         ArgumentError(@msg("scf: rohf_canonicalization must be finite, got ($(Float64(a)), $(Float64(b)), $(Float64(c)))"))
     )
+    (isfinite(o.newton_below) && o.newton_below >= 0) ||
+        throw(ArgumentError(@msg("scf: newton_below must be finite and ≥ 0, got $(Float64(o.newton_below))")))
     return nothing
 end
 

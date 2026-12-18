@@ -321,6 +321,7 @@ function _atomic_options(o::SCFOptions{T}) where {T}
         o.max_iterations, o.energy_tol, o.commutator_tol, o.density_tol, o.auto_tolerances, o.converge_all, o.diis,
         o.diis_subspace, o.diis_start, o.damping, o.level_shift, o.auto_stabilize, o.robust, o.diis_reset_threshold,
         o.beta_break, :none, zero(T), o.nworkers, o.memory_limit_bytes, o.lenient, o.rohf_canonicalization,
+        zero(T),
     )
 end
 

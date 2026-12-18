@@ -81,7 +81,8 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
    a given `H` in `T` (`NumericalError`, the message of `fock_builder`), the spin-channel count and
    size of a `DensityGuess`, the per-atom checks of a [`SADGuess`](@ref), and the builder's checks
    that need neither `S` nor `H` (its worker count, the memory of its stores and scratch, and the
-   threads of its pools; see `fock_builder`). So a configuration that is refused throws before any
+   threads of its pools; see `fock_builder`), and that `newton_below > 0` goes with an unrestricted
+   reference, `HartreeFock` and no smearing (`ArgumentError`). So a configuration that is refused throws before any
    integral is computed.
 2. `S` and `H`, when given, are checked to be `nao × nao` and copied through their axes into
    `Matrix{T}`; the missing ones are computed on a `OneElectronWorkspace(bs; nworkers,
@@ -136,6 +137,7 @@ function SCFState(
     ) where {T <: AbstractFloat, F, G}
     _check_reference_options(ref, options)
     _check_reference_method(ref, method)
+    _check_newton(ref, method, options)
     _check_built(options)
     na, nb = nalpha(mol), nbeta(mol)
     _check_counts(ref, na, nb)
@@ -652,7 +654,10 @@ end
 
 Runs the iterations of `st`, which it mutates, from where they stand. Each iteration, numbered
 `i` from 1, first throws `SCFCancelled("cancelled before iteration i")` when `cancel[]` is set, then
-calls [`scf_step!`](@ref), pushes its record onto `st.history` and logs it at `Normal` on `logger`
+calls [`scf_step!`](@ref) (with `newton_below > 0`, an iteration after one with `‖FPS − SPF‖ <
+newton_below` is instead a Newton step: the orbitals are rotated by a truncated-Newton step on the
+orbital gradient with the Hessian products of [`orbital_hessian_product!`](@ref), the step length
+halved from 1 until the energy falls; unrestricted Hartree–Fock only), pushes its record onto `st.history` and logs it at `Normal` on `logger`
 (iteration, total energy, `|ΔE|`, `‖FPS − SPF‖`, `max|ΔP|`, and `DIIS` when the extrapolation was
 used). The three floors (`energy_floor` of the first iteration's energy, `commutator_floor` of
 `‖F‖_F` of its Fock matrices, `‖P‖_F` of its input densities (the matrices of all spin channels
@@ -684,7 +689,7 @@ function resume_scf(
         # A state that has iterated without passing the floor check (a caller that caught the floor
         # error, or called `scf_step!` itself) is checked before it iterates again.
         st.floors_checked || st.iter == 0 || _set_tolerances!(st)
-        rec = scf_step!(st)
+        rec = _newton_due(st) ? _newton_iterate(st) : scf_step!(st)
         push!(st.history, rec)
         _log_iteration(logger, rec)
         st.floors_checked || _set_tolerances!(st)

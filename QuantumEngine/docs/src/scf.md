@@ -36,6 +36,7 @@ concrete, and the constructor checks each value and throws an `ArgumentError` na
 | `memory_limit_bytes` | 512 000 000 | limit of each in-memory store |
 | `lenient` | `false` | a nearly linearly dependent basis is a warning, not an error |
 | `rohf_canonicalization` | `(0.5, 0.5, 0.5)` | `(A_cc, A_oo, A_vv)`, the weights of `F̃_α` in the diagonal blocks of the restricted open-shell effective Fock matrix; finite |
+| `newton_below` | 0 | with a positive value, an unrestricted Hartree–Fock run takes Newton steps on the orbitals from the first iteration whose `‖FPS − SPF‖` is below it (≥ 0, finite; see "Newton steps") |
 
 The Float64 defaults of `commutator_tol` and `density_tol` are evaluated as the comparisons
 `energy_tol ≥ 1e-7` and `energy_tol ≥ 1e-6` against the caps, so the default `energy_tol = 1e-6`
@@ -474,6 +475,55 @@ Starts of [CuCl4]2− with the superposition of atomic densities (`bench/survey/
 | `ion` converged to 1e-4 in the commutator and density | converges in 186 iterations | -3476.3373034 | 1e-4 |
 
 The SAD starts reach a state 0.008 to 0.017 Ha below the default-guess runs and do not converge to `commutator_tol = 1e-6`. The state reached at 1e-4 has a Cu d population of 9.19, ⟨S²⟩ − 3/4 = 0.0027 and a positive UHF stability (lowest eigenvalue +3.19e-2 after 48 Hessian products), so it is the intended Cu(II) state and the stall is slow convergence of the Roothaan–DIIS iteration toward a stable minimum, not a saddle. Of the convergence fixes in order of cost, (a) the held shift, (b) SAD with a spin pattern and (c) smearing do not cure it; the first that can is (d), a second-order step with the orbital Hessian product.
+
+### Newton steps
+
+With `newton_below = x > 0`, an unrestricted Hartree–Fock run (`HartreeFock` on any J/K path, no
+smearing; other references and methods are refused when the state is built) iterates by Roothaan–DIIS
+until an iteration has `‖FPS − SPF‖ < x`, and from the next iteration on by Newton steps on the orbital
+rotations. A step takes the idempotent densities of the current orbitals `C`, builds `F_α`, `F_β`,
+and forms the orbital gradient `g = 2 C_oᵀ F C_v` of each channel (`dE/dκ_ia` of the rotation
+`C exp(X)`, `X[a, i] = κ_ia`, `X[i, a] = −κ_ia`, in the layout of
+[`orbital_hessian_product!`](@ref QuantumEngine.SCF.orbital_hessian_product!)). The step `κ` solves
+`H κ = −g` by preconditioned conjugate gradients on the Hessian products of that function, with
+the diagonal of its Fock term as preconditioner, stopped at a residual of `min(½, √‖g‖) ‖g‖`
+(Dembo, Eisenstat and Steihaug, SIAM J. Numer. Anal. 19, 400 (1982): superlinear convergence of the
+outer iteration), and truncated at `‖κ‖₂ = ½` (Steihaug, SIAM J. Numer. Anal. 20, 626 (1983)): a
+direction of negative curvature ends on that sphere, so at a saddle point the step is a descent
+step, and a direction of curvature within `√eps ‖p‖²` of zero (a rotation among degenerate orbitals)
+ends the iteration with the preconditioned gradient step, whose size vanishes with the gradient. The orbitals become `C exp(α X(κ))` for the first `α` of
+`1, ½, ¼, …` (at most 9) with `E(α) ≤ E + 10⁻⁴ α g·κ + energy_floor(E)`; a step with none throws a
+`NumericalError`. The Hessian is the one of
+`orbital_hessian_product!`, which is exact at a stationary point and omits terms proportional to `g`
+elsewhere, so the step is a quasi-Newton step whose error shrinks with `‖g‖`. The record of a Newton
+iteration is that of `scf_step!`: the energy and commutator norm of the input densities, `dP` the
+largest density change of the step, and `diis_used = false`. The result's orbitals come from the
+Roothaan solve of the last Fock matrix, as for every run.
+
+The cost of an iteration over a Roothaan–DIIS one is the Hessian products of the conjugate-gradient
+iteration, each one `jk!` of a first-order density, and one more Fock build for the energy of the
+trial orbitals.
+
+[CuCl4]2− doublet, UHF/def2-SVP (112 AOs), the `SADGuess` start with Cu²⁺ (spin 1) and neutral chlorine, `PackedJK`, one thread,
+`energy_tol = 1e-8`, `max_iterations = 200` (`bench/survey/open_shell_sad.jl`, variant `ion_newton_<x>`):
+
+| `newton_below` | outcome | iterations | E | ⟨S²⟩ − 3/4 | Cu d population | lowest Hessian eigenvalue |
+|---|---|---|---|---|---|---|
+| 0 (Roothaan–DIIS) | not converged: ‖[F,P]‖ 2e-5 to 1e-4 | 200 | -3476.3373 | | | |
+| 1e-2 | converged, ‖[F,P]‖ = 1.3e-8 | 21 | -3476.3373037740 | 0.002719 | 9.1938 | +3.1936e-2 (49 products) |
+
+Where one iteration's time goes at 112 AOs on one thread (`bench/survey/jk_timing.jl`, medians of
+warm runs; the Roothaan solve of both channels takes 0.9 ms):
+
+| J/K path | integral store | `fock!` | `scf_step!` | 200 iterations |
+|---|---|---|---|---|
+| `DirectJK` | none (integrals recomputed) | 3.15 s | 3.15 s | 630 s |
+| `PackedJK` | built with the state: 3.9 s against 1.0 s | 0.59 s | 0.59 s | 117 s |
+| `RIJK` | not available: the Cu auxiliary set of `def2-universal-jkfit` has an I shell (l = 6) | | | |
+
+The time of an iteration is the Fock build (`scf_step!` and `fock!` medians agree within the timing
+noise); `PackedJK` is 5.3 times faster per iteration than `DirectJK`, which recomputes the integrals
+each iteration. The target-class tests run on `PackedJK`.
 
 ### Citations of the open-shell design
 
