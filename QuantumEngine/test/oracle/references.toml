@@ -1625,6 +1625,35 @@ total_energy = -75.983974465725
 log = "c7e0dca9bd5d2324875222b2e702a5f512aa9e7d6ffc6a2d727c6a7f137d61e4"
 stdout = "c745df4298ff8475c51747f37fc59da8ae569699e4b3c5b43e37e4a56cf3b15a"
 
+[case.water_rhf_631g_1e8]
+input = '''
+# Water RHF/6-31G
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-8
+max_iterations 100
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -75.983974465518
+
+[case.water_rhf_631g_1e8.sha256]
+log = "79c63cb7e5db363832b68428841ac57cb9a9671f9e215f56abba0ee85ae6b713"
+stdout = "2b23871515954e87715694a4bf6cce26f54f0da6be638c2471916c8b93119381"
+
 [case.water_rhf_631g_field_1e10]
 input = '''
 # Water RHF/6-31G in a field of 0.01 au along z
@@ -1873,6 +1902,38 @@ total_energy = -75.984748796043
 log = "052f5c3ec9a6b5d5840b3de30185227b131b06efa27fa89e164760f5b4f202f2"
 stdout = "2ee0d4a5f2133865669ce3b7f8e88f9cc27722777e5daf9188e1f4d49410503e"
 
+[case.water_rij_631g_svpjkfit_1e8]
+input = '''
+# Water RHF/6-31G with RI-J (def2-svp-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-8
+max_iterations 100
+ri_j true
+aux_basis def2-svp-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-svp-jkfit, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-svp-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.98474879582
+
+[case.water_rij_631g_svpjkfit_1e8.sha256]
+log = "2d4369f264d61d901a088718bdc08dc77da082bd6870f623970d8fbe3428bc26"
+stdout = "64f69d65042b539bb2091af551eb0f6fa7121d0dee46585a55ac438daa91c3c7"
+
 [case.water_rij_631g_universal_1e10]
 input = '''
 # Water RHF/6-31G with RI-J (def2-universal-jkfit)
@@ -1936,6 +1997,38 @@ total_energy = -75.983997604733
 [case.water_rij_631g_universal_1e12.sha256]
 log = "557fa19abffda38f15db51b101366834c1ac751ba975c82b3ae83f4a00c1e186"
 stdout = "4cdda07e6f86f12f0f742a3357c446516b12e3adf1a29c720a7e6a076dabb6bc"
+
+[case.water_rij_631g_universal_1e8]
+input = '''
+# Water RHF/6-31G with RI-J (def2-universal-jkfit)
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-8
+max_iterations 100
+ri_j true
+aux_basis def2-universal-jkfit
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, ri_j, aux_basis def2-universal-jkfit, scf_convergence 1e-8"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+aux_basis_file = "def2-universal-jkfit.gbs"
+basis_file = "6-31g.gbs"
+total_energy = -75.983997604526
+
+[case.water_rij_631g_universal_1e8.sha256]
+log = "d5d8567e9138899d3612fcff21730068e838bc743a6f75bd6c2faba21ce2bd0b"
+stdout = "c3e5bdf0d76ae71b684f85a46bcd622a7435a124f24fc8c5f37db4513ca52798"
 
 [case.water_rijk_631g_universal_1e10]
 input = '''
