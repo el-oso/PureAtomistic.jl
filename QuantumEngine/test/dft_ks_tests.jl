@@ -62,26 +62,16 @@ end
     end
 end
 
-# Level-1 grids against the oracle's captures, converged to 1e-10 (the oracle's captures to 1e-12).
-# The oracle's Lebedev tables are exact to rounding, so no table split applies. The LDA runs agree to
-# rounding; the gradient-corrected runs differ by the measured residuals below. Each bound is twice
-# its measured |E_QE - E_oracle| (water: lda 2.0e-13, pbe 1.53e-6, blyp 8.8e-7, b3lyp 6.0e-7, pbe0
-# 1.50e-6; o2 triplet: pbe 1.47e-5, b3lyp 2.92e-5; H atom pbe 1.25e-9), and 1e-11 for lda.
-@testitem "ks: oracle captures" setup = [Fixtures, KSCheck, OracleHarness] begin
-    using QuantumEngine: build_basis, Molecule, Atom
+# Level-1 LDA against the oracle's capture, converged to 1e-10 (the capture to 1e-12). The oracle's Lebedev
+# tables are exact to rounding, so no table split applies and the two agree to rounding. The
+# gradient-corrected runs differ from this oracle by 6e-7 to 3e-5 Ha (docs/src/parity.md), so they
+# are not compared with it.
+@testitem "ks: oracle lda capture" setup = [Fixtures, KSCheck, OracleHarness] begin
     using QuantumEngine.SCF: PackedJK
-    h = Molecule([Atom("H", [0.0, 0.0, 0.0])]; multiplicity = 2)
-    for (mol, name, case, bound) in (
-            (Fixtures.water(), :lda, "water_lda_631g_1e12", 1.0e-11), (Fixtures.water(), :pbe, "water_pbe_631g_1e12", 3.1e-6),
-            (Fixtures.water(), :blyp, "water_blyp_631g_1e12", 1.8e-6), (Fixtures.water(), :b3lyp, "water_b3lyp_631g_1e12", 1.3e-6),
-            (Fixtures.water(), :pbe0, "water_pbe0_631g_1e12", 3.0e-6), (Fixtures.o2_triplet(), :pbe, "o2_pbe_631g_1e10", 3.0e-5),
-            (Fixtures.o2_triplet(), :b3lyp, "o2_b3lyp_631g_1e10", 5.9e-5), (h, :pbe, "h_pbe_631g_1e10", 2.6e-9),
-        )
-        r = ks_run(mol, name, PackedJK())
-        d = r.energy - OracleHarness.reference(case, "total_energy")
-        println("ks: $case, $(r.iterations) iterations, E_QE - E_oracle = $d")
-        @test abs(d) <= bound
-    end
+    r = ks_run(Fixtures.water(), :lda, PackedJK())
+    d = r.energy - OracleHarness.reference("water_lda_631g_1e12", "total_energy")
+    println("ks: water lda, $(r.iterations) iterations, E_QE - E_oracle = $d")
+    @test abs(d) <= 1.0e-11
 end
 
 @testitem "ks: hybrid by hand" setup = [Fixtures, KSCheck] begin
