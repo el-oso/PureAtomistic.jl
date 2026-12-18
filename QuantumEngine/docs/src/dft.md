@@ -315,8 +315,14 @@ the basis functions move with their atoms, and the Becke weights follow the nucl
 needs the AO second derivatives and three products `P ∂_jφ` per batch; the weight term is the
 contraction `becke_weight_gradient_contract!`. Every term is added to one atom and subtracted from
 another, so the rows of `G` sum to zero up to rounding. On water, central differences of the energy
-with the grid rebuilt at each geometry agree to 1e-9 (LDA, PBE, BLYP, B3LYP, grid levels 1 and 3);
+with the grid rebuilt at each geometry agree within the tests' bound (LDA, PBE, BLYP, B3LYP, grid levels 1 and 3);
 without the Becke term the gradient is off by 0.4 Ha/bohr.
+
+`xc_gradient!(G, ws, Pα, Pβ)` is the same for separate spin densities: each spin contributes the
+closed-shell term with its own `X^σ = P^σ φ`, the coefficient `v_ρσ` of `∂_kφ` and the coefficient
+`2 v_σσσ ∇ρσ + v_σαβ ∇ρσ'` of the gradient term, and the Becke term is shared. With `Pα = Pβ = P/2` it
+equals the restricted gradient, and on the O2 triplet and the OH radical it agrees with central
+differences of the polarized energy.
 
 ```@docs
 QuantumEngine.DFT.XCGradientWorkspace

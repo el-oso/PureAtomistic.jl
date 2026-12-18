@@ -8,7 +8,8 @@ and listed by `available_functionals`, with the exact-exchange fraction `exx` an
 (`mura_knowles_radial`), the grid levels (`grid_level_spec`) and the Lebedev angular rules
 (`lebedev_rule`); and the molecular grid: the Becke partition (`becke_weights!`,
 `becke_weight_gradient!` and its contraction `becke_weight_gradient_contract!`) and `build_grid`, which returns a `MolecularGrid` of spatial batches with
-their shell lists.
+their shell lists; and the nuclear gradient of the exchange-correlation energy at a fixed density,
+restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`).
 """
 module DFT
 

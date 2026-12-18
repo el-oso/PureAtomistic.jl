@@ -42,8 +42,49 @@ end
     Ga, _ = run_grad(spec, grid, bs, mol, P, 4)
     @test G4 == G4b
     @test G4 == Ga
-    # Measured max |G4 − G1| is recorded by the item; the bound is the rounding of the reordered
-    # sums over the batches.
+    # The worker counts sum the same terms in different orders. A sum of N terms in either order
+    # is within N eps Σ|t| of the exact one, which for the ~1e5 terms of an entry is far above what
+    # occurs. The measured max |G4 − G1| is 3.9e-15; the pin is 1000 eps of max |G1|.
     println("xc gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
-    @test maximum(abs, G4 .- G1) <= 1.0e-12
+    @test maximum(abs, G4 .- G1) <= 1000 * eps() * maximum(abs, G1)
+end
+
+# The same for separate spin densities, run with the argument `unrestricted`.
+if "unrestricted" in ARGS
+@testset "uxc gradient workers" begin
+    mol = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+    bs = build_basis(mol, "6-31g")
+    grid = build_grid(mol, bs, grid_level_spec(1))
+    Ca = [sin(i * j + 0.3) / (i + j) for i in 1:bs.nao, j in 1:5]
+    Cb = [cos(i * j + 0.1) / (i + j) for i in 1:bs.nao, j in 1:4]
+    Pa, Pb = Ca * Ca', Cb * Cb'
+    spec = resolve_functional(Val(:pbe), Float64)
+    run_u = nworkers -> begin
+        ws = XCGradientWorkspace{Float64}(spec, grid, bs, mol; nworkers)
+        try
+            G = zeros(3, 3)
+            xc_gradient!(G, ws, Pa, Pb)
+            G2 = zeros(3, 3)
+            xc_gradient!(G2, ws, Pa, Pb)
+            return G, G2
+        finally
+            close(ws)
+        end
+    end
+    G1, _ = run_u(1)
+    G4, G4b = run_u(4)
+    Ga, _ = run_u(4)
+    @test G4 == G4b
+    @test G4 == Ga
+    # Same reasoning as the restricted check; measured max |G4 − G1| is 2.3e-15. The pin is 1000 eps
+    # of max |G1|.
+    println("uxc gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
+    @test maximum(abs, G4 .- G1) <= 1000 * eps() * maximum(abs, G1)
+end
 end
