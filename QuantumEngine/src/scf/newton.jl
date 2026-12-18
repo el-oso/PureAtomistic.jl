@@ -124,7 +124,11 @@ function _newton_cg!(
     guard = sqrt(eps(T))
     gn = norm(g)
     target = min(T(1) / 2, sqrt(gn)) * gn
-    for k in eachindex(g, x, r, z, p, d)
+    # Base's `eachindex` of six arrays reports a mismatch through a splatted call that juliac --trim
+    # cannot verify, so the arrays are checked in two shorter calls. `eachindex(g, p, d)` is called
+    # only for its length check.
+    eachindex(g, p, d)
+    for k in eachindex(g, x, r, z)
         x[k] = zero(T)
         r[k] = -g[k]
         z[k] = r[k] / max(abs(d[k]), guard)
