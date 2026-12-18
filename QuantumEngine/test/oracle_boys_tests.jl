@@ -1,7 +1,7 @@
-# The oracle's Boys algorithm (test/reference/oracle_boys.jl): the variant against a BigFloat run
-# of the same recurrences, its error against the Boys series, and the effect of passing it to the
-# integrals in place of `boys!`. The last two items report estimates of the oracle's defect and
-# assert only that they are finite.
+# The be9ed6b oracle's Boys algorithm (test/reference/oracle_boys.jl): the variant against a
+# BigFloat run of the same recurrences, its error against the Boys series, and the effect of passing
+# it to the integrals in place of `boys!`. The last two items report estimates of the oracle's
+# be9ed6b defect and assert only that they are finite.
 
 # Class (b): three roundings per recurrence step, `u = eps/2` each, propagated through the
 # recurrence's own gain, times 2. Upward: δ_m = (2m−1)·h·δ_{m−1} + 3u·((2m−1)|F_{m−1}| + e)·h with
