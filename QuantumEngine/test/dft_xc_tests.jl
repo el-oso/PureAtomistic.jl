@@ -217,7 +217,11 @@ end
         (DFT._xc_batch!, (W, J, Int)),
         (DFT._copy_through_axes!, (M, M)),
         (close, (typeof(ws),)),
+        (DFT._xc_family, (Nothing,)),
+        (DFT._xc_family, (typeof(ws.job.f),)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    @test_throws "not mgga" DFT._xc_outputs(ws.job.f, ws.job.workers[1].batch, Val(:mgga))
+    @test_throws "not none" DFT._xc_outputs_spin(nothing, ws.job.workers[1].batch, Val(:none))
     close(ws)
 end

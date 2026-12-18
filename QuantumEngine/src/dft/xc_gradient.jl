@@ -89,8 +89,8 @@ XCGradientWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Mol
 
 function _xc_grad_worker(::Type{T}, f, nao::Int, max_batch::Int, natom::Int) where {T}
     batch = AOBatch{T}(nao, max_batch; derivatives = 2)
-    out = _xc_outputs(f, batch, Val(family(f)))
-    outu = _xc_outputs_spin(f, batch, Val(family(f)))
+    out = _xc_outputs(f, batch, Val(_xc_family(f)))
+    outu = _xc_outputs_spin(f, batch, Val(_xc_family(f)))
     return _XCGradWorker{T, typeof(out), typeof(outu)}(
         batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch, 3), zeros(T, 4, max_batch), zeros(T, max_batch),
         zeros(T, natom, 3), zeros(T, natom, 3), BeckeWorkspace{T}(natom),
