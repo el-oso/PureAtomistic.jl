@@ -15,7 +15,8 @@ end
     Aqua.test_all(QuantumEngine)
 end
 
-# The package's closure holds no binary besides the standard libraries'.
+# The package's closure holds no binary besides the standard libraries'. The closure is the
+# resolved one: it holds the path dependencies PureTaylor and PureXC, so their closures are checked too.
 @testitem "core closure is binary-free" tags = [:checks] begin
     using Pkg, TOML
     root = pkgdir(QuantumEngine)
@@ -27,6 +28,7 @@ end
     man = TOML.parsefile(joinpath(dirname(Base.active_project()), "Manifest.toml"))["deps"]
     std = Set(string(u) for u in keys(Pkg.Types.stdlibs()))
     for (name, entries) in man, e in entries
+        println("PKG ", name)
         e["uuid"] in std && continue
         endswith(name, "_jll") && println("JLL ", name)
         dir = dirname(dirname(Base.locate_package(Base.PkgId(Base.UUID(e["uuid"]), name))))
@@ -41,6 +43,8 @@ end
         ), String
     )
     @test occursin(r"^DONE \d+$"m, out)
+    @test occursin(r"^PKG PureTaylor$"m, out)
+    @test occursin(r"^PKG PureXC$"m, out)
     @test !occursin(r"^(JLL|ARTIFACTS) "m, out)
 end
 

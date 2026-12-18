@@ -1,5 +1,40 @@
 # Density functional theory
 
+`QuantumEngine.DFT` holds Kohn–Sham density functional theory on molecular grids. Its
+`ArgumentError` and `DimensionMismatch` messages start with `dft:`, and so does the error
+`FunctionalUnavailable` (in `Errors`).
+
+## Functional registry
+
+A method word of the input names an exchange-correlation functional of PureXC with its weights,
+exact-exchange fraction and PT2 fractions; [`resolve_functional`](@ref QuantumEngine.DFT.resolve_functional)
+returns it as an [`XCSpec`](@ref QuantumEngine.DFT.XCSpec). The fractions live in the functional
+alone: [`exx`](@ref QuantumEngine.DFT.exx) and [`pt2`](@ref QuantumEngine.DFT.pt2) read
+`PureXC.exx_fraction` and `PureXC.pt2_fractions`, so a hybrid's semilocal weights (PBE0's 0.75 on
+PBE exchange) and its exact-exchange fraction come from one place.
+
+Each method has its own concrete `XCSpec` type. `resolve_functional(Val(method), T)` infers;
+`resolve_functional(f, method::Symbol, T)` looks the word up at run time and calls `f(spec)`, a
+function barrier that is type-stable when `f` returns one type for every method.
+
+A method of the oracle that the grid code cannot evaluate yet throws `FunctionalUnavailable`,
+printed as `dft: method <name> needs <missing parts> (<task>)`:
+
+| method | what QuantumEngine lacks | step-05 task |
+|---|---|---|
+| `scan`, `m06l`, `m062x` | the meta-GGA path (PureXC has the functionals) | Task 9 |
+| `b97x_d` | range-separated exact exchange | not scheduled |
+| `wb97m_v` | the meta-GGA path, range-separated exact exchange and the VV10 nonlocal term | Task 9 for the first, the rest not scheduled |
+| `pbe_vdw`, `b88_vdw` | the vdW-DF nonlocal term (the exchange named, PW92 correlation and the nonlocal correlation of Dion et al. 2004) | not scheduled |
+
+```@docs
+QuantumEngine.DFT.XCSpec
+QuantumEngine.DFT.resolve_functional
+QuantumEngine.DFT.available_functionals
+QuantumEngine.DFT.exx
+QuantumEngine.DFT.pt2
+```
+
 ## The oracle's DFT
 
 This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with

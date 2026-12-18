@@ -1,0 +1,39 @@
+# Operation budget of the point loop of every kernel of codeshape_tests.jl, per host
+# (architecture, vector register width in bits and LLVM's CPU name). Each count is per
+# iteration of the vectorized loop: `fdiv` instructions, `llvm.sqrt` calls, calls other than
+# LLVM intrinsics, and branches in the optimized IR, and stack loads and stores (`stack_loads`,
+# `stack_stores`: spills and reloads) in the native code. A count above its entry fails.
+# `CodeShape.write_budget()` writes the host's section; a commit that changes an entry states
+# why.
+
+[aarch64-128-apple-m1."control axpy_points! Float32"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
+
+[aarch64-128-apple-m1."control axpy_points! Float64"]
+branches = 1
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
+
+[aarch64-128-apple-m1."control opaque_points! Float32"]
+branches = 5
+calls = 7
+fdiv = 0
+sqrt = 0
+stack_loads = 5
+stack_stores = 13
+
+[aarch64-128-apple-m1."control opaque_points! Float64"]
+branches = 5
+calls = 7
+fdiv = 0
+sqrt = 0
+stack_loads = 5
+stack_stores = 13

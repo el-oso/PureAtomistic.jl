@@ -7,8 +7,9 @@ counts and the nuclear repulsion), `IO` (the xyz, PDB, CIF and Molden files, the
 number formats), `Input` (the typed input file, the words of its keywords, the `.inp` parser and
 the JSON and dictionary readers),
 `Basis` (Gaussian basis sets: the shell geometry and the molecular basis, built by `build_basis`) and
-`Integrals` (molecular integrals: the Boys function `boys!` and `boys`) and `SCF` (the
-self-consistent field: its options, references and result types).
+`Integrals` (molecular integrals: the Boys function `boys!` and `boys`), `DFT` (Kohn–Sham density
+functional theory: the functional registry) and `SCF` (the self-consistent field: its options,
+references and result types).
 """
 module QuantumEngine
 
@@ -21,6 +22,7 @@ include("io/IO.jl")
 include("input/Input.jl")
 include("basis/Basis.jl")
 include("integrals/Integrals.jl")
+include("dft/DFT.jl")
 include("scf/SCF.jl")
 
 using .Errors: QuantumEngineError, InputError, BasisError, SCFNotConverged, SCFCancelled, OptimizationFailed,
@@ -44,7 +46,7 @@ export BasisSet, build_basis
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export SCFOptions, AbstractReference, RestrictedReference, UnrestrictedReference, SCFResult
 
-public Errors, Units, System, IO, Input, Basis, Integrals, SCF
+public Errors, Units, System, IO, Input, Basis, Integrals, DFT, SCF
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
