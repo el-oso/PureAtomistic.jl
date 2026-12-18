@@ -447,6 +447,33 @@ its source; each item is ported or deliberately not ported, with the QE counterp
 | UHF DIIS per channel from iteration 2, damping, then the level shift `apply_level_shift`; the Fock matrix is passed on unmixed (the RHF mixing schedule is RHF-only) | `src/scf/uhf.rs:354-392`; the RHF mixing schedule, `src/scf/scf_cycle.rs:567-577` | `scf_step!` for `UnrestrictedReference` |
 | Closed-shell stabilizer: damping raised by 0.20 to at most 0.6 after 8 sign flips with `|ΔE| > 0.10`, with a cooldown of 8 iterations | `src/scf/scf_cycle.rs:531-547` | step 04 |
 | No stability analysis, orbital Hessian, second-order or Newton step, and no SAD guess exist under `src/scf`; the only "stability" strings are the auto-stabilizer messages above | `src/scf/` (no analysis code: a search for `newton`, `second.order` and `orbital hessian` finds nothing, and `stabil` and `sad` find only the auto-stabilizer options and messages and the guess-file text above) | `stability`, `SADGuess`: beyond the oracle |
+| The element table of the input parser ends at argon: any geometry line with a symbol above Ar (`Cu`, `Zn`, …) is rejected as `Unknown element`, so the oracle runs no transition-metal case | `src/system/periodic_table.rs:4-33` (`atomic_number`, `_ => None` after `"AR"`), `src/input/parser.rs:591-592` | the Zn and Cu target cases have no oracle arm (no oracle parity item and no oracle arm of a gate row exists for them); they are checked against the independent references and the convergence tests only |
+
+### Survey of the Zn and Cu target class
+
+One SCF per case, guess and option with the existing SCF (`bench/survey/open_shell_survey.jl`, `bench/survey/inputs/`; def2-SVP, UHF for the open-shell cases and RHF for the closed-shell ones, `DirectJK`, 1 thread, `max_iterations = 200`, the guesses `DefaultGuess`, `GWHGuess` and `CoreGuess`, each with the default options, `level_shift = 0.3` and `damping = 0.5`; the geometries are cited in the input files). Energies in Ha, wall times on a 12-core Linux host.
+
+| case | AOs | outcome over the nine runs | iterations | energy | d population of the metal | wall per run |
+|---|---|---|---|---|---|---|
+| Cu atom, doublet (3d10 4s1) | 36 | all converge to one state | 81 to 116 | -1638.6917142566, ⟨S²⟩ − 3/4 = 0.000573 | 10.016 | 6 to 9 s |
+| Zn atom, singlet | 36 | all converge | 16 to 43 | -1777.5649561899 | 10.034 | 0.7 to 1.9 s |
+| [ZnCl4]2−, singlet | 112 | all converge | 21 to 57 | -3615.2057937466 | 10.051 | 36 to 93 s |
+| [CuCl4]2−, doublet | 112 | none converges (default, shifted, damped from the default, GWH and core starts, each 200 iterations) | 200 | stops at -3476.3206 to -3476.3297 | not reached | 400 to 650 s |
+
+The energy threshold of the 112-AO cases is 1e-8: at `scf_convergence 1e-10` the derived `commutator_tol` of 1e-8 is below the resolvable floor of Float64 for 112 AOs (8.459e-8 for [CuCl4]2− from the default guess), and `run_scf` refuses the run with an `ArgumentError`; the survey reruns a refused run at 1e-8. The floor depends on the first iteration, so a GWH start of the same case passed the check at 1e-10.
+
+Starts of [CuCl4]2− with the superposition of atomic densities (`bench/survey/open_shell_sad.jl`, threshold 1e-8, 200 iterations; the configuration table holds no anions, so Cu is Cu²⁺ with spin 1 and Cl neutral; `neutral` is neutral atoms with spin 1 on Cu):
+
+| start | outcome | E at the last iteration | ‖[F,P]‖ |
+|---|---|---|---|
+| `neutral` | not converged | -3476.3373038 | 1.8e-5 |
+| `ion` with `level_shift = 0.3` | not converged | -3476.3373034 | 9.7e-5 |
+| `ion` with the shift held until ‖[F,P]‖ < 1e-2 or 1e-3 | not converged | -3476.3373036 | 6.0e-5, 6.2e-5 |
+| `ion` with Fermi–Dirac smearing, width 0.001 or 0.005 Ha | not converged | -3476.3373037 | 4.7e-5, 5.4e-5 |
+| `ion` with `stability = :follow` (the `:check` variant is the same run, analyzed afterwards) | not converged (the analysis needs a converged result) | -3476.3373035 | 8.5e-5 |
+| `ion` converged to 1e-4 in the commutator and density | converges in 186 iterations | -3476.3373034 | 1e-4 |
+
+The SAD starts reach a state 0.008 to 0.017 Ha below the default-guess runs and do not converge to `commutator_tol = 1e-6`. The state reached at 1e-4 has a Cu d population of 9.19, ⟨S²⟩ − 3/4 = 0.0027 and a positive UHF stability (lowest eigenvalue +3.19e-2 after 48 Hessian products), so it is the intended Cu(II) state and the stall is slow convergence of the Roothaan–DIIS iteration toward a stable minimum, not a saddle. Of the convergence fixes in order of cost, (a) the held shift, (b) SAD with a spin pattern and (c) smearing do not cure it; the first that can is (d), a second-order step with the orbital Hessian product.
 
 ### Citations of the open-shell design
 
