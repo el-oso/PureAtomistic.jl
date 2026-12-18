@@ -1285,6 +1285,19 @@ oracle and at `energy_tol = 1e-8` with the other criteria at their defaults for 
 run. Each whole SCF run is guarded: an untimed QuantumEngine run at `energy_tol = 1e-10` agrees with
 the oracle's 1e-10 capture within 1e-9 Ha (RHF, RI-J) or 1e-7 Ha (UHF), and the RI-J+RI-K and RI-K
 energies lie within the RI fitting bound of the auxiliary set from QuantumEngine's exact-exchange run.
+Every RI context of the gate is built with `relative_cutoff = 0`: the oracle drops metric eigenvalues
+at the absolute cutoff 1e-10 alone.
+
+Three whole-SCF rows have no oracle arm (`QE_ONLY_ROWS` in `bench/oracle_gate.jl`): the oracle stops at
+argon and has no restricted open-shell SCF. They are the UHF run of [CuCl4]2- (def2-SVP, doublet, from the
+`SADGuess` of Cu²⁺ with `newton_below = 1e-2`), the RHF run of [ZnCl4]2- (def2-SVP) and the ROHF run of O2
+triplet/6-31G, each on the in-core integral store at `energy_tol = 1e-8`. `measure` prints their median
+time, iteration count and time per iteration, and for ROHF the ratio of that time per iteration to the
+UHF run's of the same case; no speed-up and no verdict. The guard of the first two is the recorded energy
+(−3476.3373037740 and −3615.2057937466 Ha) within 1e-8 Ha; the ROHF energy must lie above the oracle's UHF
+capture (−149.545553684343 Ha) within 1e-7 Ha. [CuCl4]2- has no ROHF row: from the default guess (`SADGuess`
+and the Newton steps are not defined for the restricted open-shell run) 200 iterations end at
+‖[F,P]‖ = 5.5e-4, E = −3476.33416 Ha.
 
 ### Linux gate host
 

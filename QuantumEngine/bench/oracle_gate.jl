@@ -13,7 +13,9 @@
 #     julia --project=QuantumEngine/bench -t <threads>,0 --gcthreads=1,0 QuantumEngine/bench/oracle_gate.jl
 #         arm --case water --kernels overlap,kinetic --threads 1 --nocc 5 --reps 7 [--aux <name>]
 #
-# The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`.
+# The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`. The cases `cucl4` and
+# `zncl4` read their geometry, charge, multiplicity and basis set from `bench/survey/inputs`, and
+# `scf_rohf` runs the restricted open-shell reference; these rows have no oracle arm (`QE_ONLY_ROWS`).
 #
 # `drive` runs the gate over one set of groups, `integrals` (the default), `scf`, `dft` or
 # `gradients`: 7 rounds of the QuantumEngine arm for every group, each a separate process. A
@@ -66,7 +68,7 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
-    IterationRecord, KohnSham
+    IterationRecord, KohnSham, RestrictedOpenReference, SADGuess
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
 using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
 
@@ -114,7 +116,37 @@ const QE_SCF_STEP_KERNELS = (
 # `scf_rijk` and `scf_rik` run `RIJ`, `RIJK` and `RIK` on `--aux` with `nworkers` = the thread count;
 # `scf_rik` has no oracle counterpart (the oracle runs exact J and K when only `ri_k` is set). Each
 # whole-SCF line records its path as `jk`: `packed`, `direct`, `rij`, `rijk` or `rik`.
-const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rij", "scf_rijk", "scf_rik")
+const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk", "scf_rik")
+
+# The whole-SCF rows the oracle cannot run, timed on the QuantumEngine arm alone (`qe_only_runs`): the
+# oracle stops at argon (`src/system/periodic_table.rs`), and it has no restricted open-shell SCF.
+# [CuCl4]2- (doublet, UHF) and [ZnCl4]2- (singlet, RHF) are the Zn and Cu target cases of the survey inputs
+# `bench/survey/inputs/<case>.inp` (def2-SVP, charge from the input); `scf_rohf` runs on O2
+# triplet/6-31G. Each runs on the in-core integral store (`--jk packed`). Cu
+# starts from `SADGuess` (Cu²⁺, spin 1, neutral chlorine) with `newton_below = 1e-2` for UHF, the
+# configuration of the test item "metal: cu"; every input case has `max_iterations = 200`.
+# `measure` prints their time, iterations, time per iteration and, for `scf_rohf`, its ratio to the
+# per-iteration time of the unrestricted row of the same case and threads; the cells carry no
+# speed-up and no verdict. Their guards are `qe_only_guard`.
+const QE_ONLY_ROWS = (
+    ("cucl4", "scf_uhf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"),
+)
+
+# The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
+# from an xyz file of `oracle_cases` in 6-31G.
+const INPUT_CASES = ("cucl4", "zncl4")
+
+# The energies of the QE-only rows of an unrestricted or restricted reference: the survey values
+# the test items "metal: cu" and "metal: zn" assert, within the run's `energy_tol` (`SCF_CONVERGENCE`).
+const QE_ONLY_ENERGY = Dict(("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", "scf_rhf") => -3615.2057937466)
+
+# The unrestricted energy of each `scf_rohf` case: a restricted open-shell energy lies above it, since
+# the restricted open-shell determinants are among the unrestricted ones. O2: the oracle's UHF
+# capture `o2_uhf_631g_1e10`. The bound is the parity tolerance of an unrestricted energy
+# (`GUARD_TOL["scf_uhf"]`). [CuCl4]2- has no `scf_rohf` row: `SADGuess` and the Newton steps are not
+# defined for the restricted open-shell run, and its default-guess run stops at `max_iterations`.
+const ROHF_ABOVE = Dict("o2" => -149.545553684343)
+const ROHF_ABOVE_TOL = 1.0e-7
 
 # The DFT kernels of the harness: `grid` builds the molecular grid of `--level` (default 1) from the
 # case geometry with the 6-31G basis; `check` is Σ w exp(-r²) over its points and `count` its size.
@@ -175,10 +207,10 @@ const SCHWARZ_CUT = 1.0e-12
 # The occupied counts of the guess densities: `Σ Z / 2` where the guess gap there is above
 # `GAP_MIN` (water 3.84 Ha, benzene 1.79e-6 Ha, O2 0.353 Ha, all measured with this arm's
 # `core_guess`).
-const NOCC = Dict("water" => 5, "benzene" => 21, "o2" => 8)
+const NOCC = Dict("water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50)
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
-const MULTIPLICITY = Dict("water" => 1, "benzene" => 1, "o2" => 3)
+const MULTIPLICITY = Dict("water" => 1, "benzene" => 1, "o2" => 3, "cucl4" => 2, "zncl4" => 1)
 const OCCUPIED = Dict("o2" => (9, 7))
 
 # The whole-SCF rows run at the oracle's `scf_convergence` 1e-8, QuantumEngine at `energy_tol`
@@ -189,6 +221,11 @@ const SCF_CONVERGENCE = 1.0e-8
 # reads def2-SVP-JKFIT from the vendored copy of the oracle's file.
 const CASES = ("water", "benzene")
 const AUX = ("def2-universal-jkfit", "def2-svp-jkfit")
+
+# The relative eigenvalue cutoff of the RI metrics of every context the gate builds: the oracle drops
+# metric eigenvalues at the absolute cutoff 1e-10 alone, so a comparison with it needs QuantumEngine's
+# relative cut (default `RI_RELATIVE_CUTOFF`) off.
+const ORACLE_RELATIVE_CUTOFF = 0.0
 
 # The relative agreement required of the arms' `check` values: 1e-8 plus twice the largest
 # relative change of ½ tr(P J) and ½ tr(P K) between `boys!` and the oracle's Boys algorithm
@@ -226,7 +263,7 @@ blocks of each spin with BLAS on `threads` threads, then the pair sums on `threa
 BLAS on one thread each (restored afterwards), so that the workers do not share BLAS's threads.
 """
 function mp2_call(r, bs, aux, fc, threads)
-    ctx = RIContext(bs, aux; nworkers = threads)
+    ctx = RIContext(bs, aux; nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF)
     ns = length(r.mo_coefficients) == 1 ? (r.n_alpha,) : (r.n_alpha, r.n_beta)
     mos = map(s -> ri_mo_integrals(ctx, r.mo_coefficients[s], ns[s], bs.nao - ns[s]; frozen = fc), Tuple(eachindex(ns)))
     close(ctx)
@@ -393,6 +430,37 @@ function step_inputs(bs, mol, kernel)
     return (; H, eng)
 end
 
+"""
+    arm_case(case) -> (molecule, basis name)
+
+The molecule and basis set of a gate case: for an `INPUT_CASES` case those of its survey input
+(charge and multiplicity included), otherwise the xyz file of `oracle_cases` in 6-31G.
+"""
+function arm_case(case)
+    case in INPUT_CASES || return case_molecule(case), "6-31g"
+    name = case * ".inp"
+    inp = parse_inp(read(joinpath(BENCH_DIR, "survey", "inputs", name), String); source = name).input
+    return molecule(inp), inp.basis
+end
+
+"""
+    scf_start(case, kernel, mol) -> (; options, guess)
+
+The `SCFOptions` keywords and the `guess` keyword of `run_scf` that a whole-SCF row adds to the
+defaults. Only the input cases have any: `max_iterations = 200`, and for the unrestricted [CuCl4]2- a
+`SADGuess` of Cu²⁺ (spin 1) beside neutral chlorine with `newton_below = 1e-2`.
+"""
+function scf_start(case, kernel, mol)
+    case in INPUT_CASES || return (; options = (;), guess = (;))
+    options = (; max_iterations = 200)
+    (case == "cucl4" && kernel == "scf_uhf") || return (; options, guess = (;))
+    options = merge(options, (; newton_below = 1.0e-2))
+    guess = SADGuess(;
+        charges = [at.symbol == "Cu" ? 2 : 0 for at in mol.atoms], spins = [at.symbol == "Cu" ? 1 : 0 for at in mol.atoms],
+    )
+    return (; options, guess = (; guess))
+end
+
 # The oracle-Boys module is defined at run time; `invokelatest` lets `_arm` call its functions.
 arm(args) = (oracle_boys_module(); Base.invokelatest(_arm, args))
 
@@ -410,8 +478,8 @@ function _arm(args)
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
 
-    mol = case_molecule(case)
-    bs = build_basis(mol, "6-31g")
+    mol, basisname = arm_case(case)
+    bs = build_basis(mol, basisname)
     aux = isempty(auxname) ? nothing : aux_basis(mol, auxname)
     g = core_guess(bs, mol, nocc)
     orbfile = getopt(args, "orbitals", "")
@@ -423,7 +491,7 @@ function _arm(args)
     println(
         json_line(
             (
-                arm = "qe", build = "julia", commit = qe_commit(), case, basis = "6-31g",
+                arm = "qe", build = "julia", commit = qe_commit(), case, basis = basisname,
                 aux = isempty(auxname) ? nothing : auxname, threads, julia_threads = Threads.nthreads(),
                 blas_threads = BLAS.get_num_threads(), nao = n, naux = aux === nothing ? 0 : aux.nao, nocc,
                 nelec_check = sum(P .* g.S), gap = g.gap, julia = string(VERSION), cpu = Sys.cpu_info()[1].model,
@@ -471,7 +539,7 @@ function _arm(args)
         elseif kernel == "ri_mo"
             # All MOs, from a direct context: each call computes the 3-center integrals, as the
             # oracle's `build_ri_mo_tensors` does. The check is Σ x² of the occupied-virtual block.
-            ctx = RIContext(bs, aux; memory_limit_bytes = 0, nworkers = threads)
+            ctx = RIContext(bs, aux; memory_limit_bytes = 0, nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF)
             ctx.in_core && error("bench: ri_mo needs a direct RIContext")
             local Rmo
             mn, md = time_calls(() -> (Rmo = ri_mo_tensor(ctx, C, C)), reps)
@@ -714,16 +782,19 @@ function _arm(args)
             # `scf_dispatch`: the state, its Fock builder (the packed integrals or the RI context
             # included), the run and its default population set (`population_set!`), at QuantumEngine's
             # default criteria with `energy_tol` = the oracle's `scf_convergence`; `scf_uhf` an
-            # unrestricted reference at the given multiplicity, the others a restricted one at
-            # multiplicity 1. The check is the total energy, as the harness's.
+            # unrestricted and `scf_rohf` a restricted open-shell reference at the given multiplicity,
+            # the others a restricted one at multiplicity 1. The check is the total energy, as the harness's.
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
-            kernel != "scf_uhf" && mult != 1 &&
+            kernel in ("scf_uhf", "scf_rohf") || mult == 1 ||
                 throw(ArgumentError("bench: $kernel runs a restricted reference, multiplicity 1"))
-            ref = kernel == "scf_uhf" ? UnrestrictedReference() : RestrictedReference()
-            smol = Molecule(mol.atoms; multiplicity = mult)
-            scf_run(m, w) = run_scf(ref, smol, bs, m; options = SCFOptions(energy_tol = conv, nworkers = w), S = g.S, H = g.H)
-            if kernel in ("scf_rhf", "scf_uhf")
+            ref = kernel == "scf_uhf" ? UnrestrictedReference() : kernel == "scf_rohf" ? RestrictedOpenReference() : RestrictedReference()
+            smol = Molecule(mol.atoms; mol.charge, multiplicity = mult)
+            start = scf_start(case, kernel, smol)
+            scf_run(m, w) = run_scf(
+                ref, smol, bs, m; options = SCFOptions(; energy_tol = conv, nworkers = w, start.options...), S = g.S, H = g.H, start.guess...
+            )
+            if kernel in ("scf_rhf", "scf_uhf", "scf_rohf")
                 jkname = getopt(args, "jk", "auto")
                 jkname in ("auto", "packed", "direct") ||
                     throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
@@ -734,8 +805,9 @@ function _arm(args)
                 f = jkname == "packed" ? packed_run : direct_run
             else
                 jkname = kernel[5:end]
-                method = kernel == "scf_rij" ? HartreeFock(RIJ(aux)) : kernel == "scf_rijk" ? HartreeFock(RIJK(aux)) :
-                    HartreeFock(RIK(aux))
+                rc = ORACLE_RELATIVE_CUTOFF
+                method = kernel == "scf_rij" ? HartreeFock(RIJ(aux; relative_cutoff = rc)) :
+                    kernel == "scf_rijk" ? HartreeFock(RIJK(aux; relative_cutoff = rc)) : HartreeFock(RIK(aux; relative_cutoff = rc))
                 f = () -> scf_run(method, threads)
             end
             # The populations of each run, as the oracle runs them inside its cycle.
@@ -756,8 +828,9 @@ function _arm(args)
             checks = (; check = 0.0)
         else
             direct = endswith(kernel, "_direct")
-            ctx = direct ? RIContext(bs, aux; memory_limit_bytes = 0, nworkers = threads) :
-                RIContext(bs, aux; nworkers = threads)
+            rc = ORACLE_RELATIVE_CUTOFF
+            ctx = direct ? RIContext(bs, aux; memory_limit_bytes = 0, nworkers = threads, relative_cutoff = rc) :
+                RIContext(bs, aux; nworkers = threads, relative_cutoff = rc)
             ctx.in_core == !direct || error("bench: $kernel needs an $(direct ? "direct" : "in-core") RIContext")
             if startswith(kernel, "ri_j")
                 mn, md = time_calls(() -> ri_coulomb!(X, ctx, P), reps)
@@ -807,7 +880,7 @@ metric_solve(ctx, X) = ctx.metric_vectors * (ctx.inv_metric .* (ctx.metric_vecto
 
 # The gradient of E_J = ½ γᵀ V⁺ γ, γ_A = Σ P_μν (μν|A): Γ = P_packed dᵀ and Γ2 = -½ d dᵀ, d = V⁺ γ.
 function ri_j_gradient!(G, bs, aux, P, threads)
-    ctx = RIContext(bs, aux; deriv_order = 1, nworkers = threads)
+    ctx = RIContext(bs, aux; deriv_order = 1, nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF)
     ctx.in_core || error("bench: g_ri_j needs an in-core RIContext")
     try
         pp = pack_pairs(P)
@@ -825,7 +898,7 @@ end
 # occupied orbitals `C`: Γ[:, A] = -2 C D_A Cᵀ (packed) and Γ2 = Σ_ij D_ij D_ijᵀ, D = V⁺ r. This is the
 # energy the oracle's `grad_ri_k` differentiates at the pinned oracle commit.
 function ri_k_gradient!(G, bs, aux, C, threads)
-    ctx = RIContext(bs, aux; deriv_order = 1, nworkers = threads)
+    ctx = RIContext(bs, aux; deriv_order = 1, nworkers = threads, relative_cutoff = ORACLE_RELATIVE_CUTOFF)
     ctx.in_core || error("bench: g_ri_k needs an in-core RIContext")
     try
         no, naux = size(C, 2), aux.nao
@@ -1095,7 +1168,10 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 scf_settings(case, kernel) =
-    (reference = kernel == "scf_uhf" ? "uhf" : "rhf", multiplicity = MULTIPLICITY[case], scf_convergence = SCF_CONVERGENCE)
+    (
+        reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : "rhf", multiplicity = MULTIPLICITY[case],
+        scf_convergence = SCF_CONVERGENCE,
+    )
 
 function oracle_cache_key(build, run, kernel)
     basis = needenv("QUANTUM_ENGINE_BASIS_DIR")
@@ -1162,6 +1238,91 @@ function scf_runs()
     return runs
 end
 
+"""
+    qe_only_runs() -> Vector
+
+The groups of `QE_ONLY_ROWS`, one per row at each of `SCF_THREADS`. `drive` never runs them (the
+oracle has no arm for them); `measure` times them.
+"""
+function qe_only_runs()
+    return [
+        gate_run(case, nothing, threads, (kernel,); scf = scf_settings(case, kernel)) for
+            (case, kernel) in QE_ONLY_ROWS for threads in SCF_THREADS
+    ]
+end
+
+"`true` for a group of `QE_ONLY_ROWS`."
+qe_only(run) = !isnothing(run.scf) && (run.case, only(run.kernels)) in QE_ONLY_ROWS
+
+"""
+    qe_only_guard(run, qe_rows) -> Vector{String}
+
+The problems of the guard of the QE-only row `run`: an unrestricted or restricted row's `check`
+(its energy) must be within `SCF_CONVERGENCE` of its recorded energy `QE_ONLY_ENERGY`, a
+restricted open-shell row's not below its case's unrestricted energy `ROHF_ABOVE` by more than
+`ROHF_ABOVE_TOL`.
+"""
+function qe_only_guard(run, qe_rows)
+    kernel = only(run.kernels)
+    problems = String[]
+    for l in qe_rows
+        if kernel == "scf_rohf"
+            e_uhf = ROHF_ABOVE[run.case]
+            l["check"] >= e_uhf - ROHF_ABOVE_TOL ||
+                push!(problems, "$(run.case) $kernel: energy $(l["check"]) below the unrestricted energy $e_uhf by more than $ROHF_ABOVE_TOL")
+        else
+            e = QE_ONLY_ENERGY[(run.case, kernel)]
+            abs(l["check"] - e) <= SCF_CONVERGENCE ||
+                push!(problems, "$(run.case) $kernel: energy $(l["check"]) differs from the recorded energy $e by more than $SCF_CONVERGENCE")
+        end
+    end
+    return problems
+end
+
+"""
+    qe_only_cells(runs, qe_lines) -> (table, failed_guards)
+
+The cells of the QE-only `runs` from QuantumEngine's lines `qe_lines[run]` (every round): the
+pooled median of the per-call times `t_qe_ns`, the iteration count, `ns_per_iteration`, and for an
+`scf_rohf` run `vs_uhf`, its `ns_per_iteration` over that of the `scf_uhf` run of the same case and
+threads among the keys of `qe_lines` (`nothing` without one; the oracle's `o2` UHF group is such a
+run, on its own J/K path). The oracle fields are `nothing`. A run whose guard fails has no cell and
+is listed in `failed_guards`.
+"""
+function qe_only_cells(runs, qe_lines)
+    table = []
+    failed_guards = String[]
+    for run in runs
+        kernel = only(run.kernels)
+        qe = [l for l in qe_lines[run] if get(l, "kernel", "") == kernel]
+        problems = qe_only_guard(run, qe)
+        if !isempty(problems)
+            msg = "guard failure, no verdict for $(run.case) threads=$(run.threads) $kernel:\n  " * join(problems, "\n  ")
+            println(stderr, msg)
+            push!(failed_guards, msg)
+            continue
+        end
+        iterations = only(unique(l["iterations"] for l in qe))
+        t_qe = pooled_median(qe)
+        push!(
+            table, (
+                case = run.case, aux = nothing, kernel, threads = run.threads, t_qe_ns = t_qe, t_oracle_ns = nothing, speedup = nothing,
+                iterations, ns_per_iteration = t_qe / iterations, vs_uhf = nothing, jk = first(qe)["jk"],
+                samples_qe = sum(l -> length(l["samples_ns"]), qe), maxrss_qe_bytes = maximum(l -> l["maxrss_bytes"], qe),
+            )
+        )
+    end
+    for (i, row) in enumerate(table)
+        row.kernel == "scf_rohf" || continue
+        uhf = [r for r in keys(qe_lines) if r.case == row.case && r.threads == row.threads && only(r.kernels) == "scf_uhf"]
+        isempty(uhf) && continue
+        ls = [l for l in qe_lines[only(uhf)] if get(l, "kernel", "") == "scf_uhf"]
+        ns_uhf = pooled_median(ls) / only(unique(l["iterations"] for l in ls))
+        table[i] = merge(row, (; vs_uhf = row.ns_per_iteration / ns_uhf))
+    end
+    return table, failed_guards
+end
+
 # The SCF settings of a DFT or MP2 group: `reference` is `rhf`/`uhf` for `mp2` and `rks`/`uks` for
 # the Kohn-Sham kernels.
 function dft_scf_settings(case, kernel)
@@ -1221,7 +1382,8 @@ function run_args(run)
     a = ["--threads", string(run.threads), "--nocc", string(NOCC[run.case]), "--reps", string(REPS)]
     run.aux === nothing || append!(a, ["--aux", run.aux])
     isempty(run.orb) || append!(a, ["--orbitals", run.orb])
-    run.scf === nothing ||
+    qe_only(run) && append!(a, ["--jk", "packed"])
+    isnothing(run.scf) ||
         append!(a, ["--multiplicity", string(run.scf.multiplicity), "--scf-convergence", string(run.scf.scf_convergence)])
     if run.dft !== nothing
         haskey(run.dft, :functional) && append!(a, ["--method", run.dft.functional])
@@ -1443,7 +1605,8 @@ end
 
 # Exits with 1 after naming every cell at or below 1, when there is one or a guard failed.
 function verdict(table, failed_guards)
-    slow = [row for row in table if !(row.speedup > 1)]
+    # A cell without an oracle arm (`qe_only_cells`) has no speed-up and no verdict.
+    slow = [row for row in table if !isnothing(row.speedup) && !(row.speedup > 1)]
     for row in slow
         println(stderr, "STOP: $(row.case) aux=$(row.aux) $(row.kernel) threads=$(row.threads) speed-up $(row.speedup)")
     end
@@ -1572,7 +1735,7 @@ function measure(args)
     threads = isempty(t) ? nothing : parse(Int, t)
     a = getopt(args, "aux", "")
     aux = isempty(a) ? nothing : a
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -1583,28 +1746,42 @@ function measure(args)
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
-    runs = measure_runs(kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); dft_runs(); gradient_runs(mktempdir())])
-    isempty(runs) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
+    selected = measure_runs(
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir())]
+    )
+    isempty(selected) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
+    only_runs = filter(qe_only, selected)
+    # A `scf_rohf` row is compared with the unrestricted row of its case: that group is timed too.
+    for r in only_runs, u in scf_runs()
+        (only(r.kernels) == "scf_rohf" && u.case == r.case && u.threads == r.threads && only(u.kernels) == "scf_uhf" && !(u in selected)) ||
+            continue
+        push!(selected, u)
+        "scf_uhf" in kernels || (kernels = [String.(kernels); "scf_uhf"])
+    end
+    runs = filter(!qe_only, selected)
     oracle = oracle_entries(runs)
-    missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
+    missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if isnothing(oracle[(run, b)].entry)]
     isempty(missing) || throw(missing_entries_error(missing))
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
-    qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in runs)
-    for r in 1:ROUNDS, run in runs
+    qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in selected)
+    for r in 1:ROUNDS, run in selected
         ks = timed_again(kernels_of(run), qe_lines[run])
         isempty(ks) || append!(qe_lines[run], qe_arm_lines(run, ks, env))
         println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) done")
     end
     table, failed_guards = cells(runs, kernels_of, qe_lines, oracle)
+    only_table, only_failed = qe_only_cells(only_runs, qe_lines)
+    append!(table, only_table)
+    append!(failed_guards, only_failed)
     for row in table
         println(json_line(row))
     end
     lock = getopt(args, "lock", "")
     if !isempty(lock)
         qe_samples = [
-            (; case = run.case, aux = run.aux, threads = run.threads, line = l) for run in runs for l in qe_lines[run] if haskey(l, "kernel")
+            (; case = run.case, aux = run.aux, threads = run.threads, line = l) for run in selected for l in qe_lines[run] if haskey(l, "kernel")
         ]
         path = write_results(
             "oracle_gate_scf_measure", (
@@ -1700,7 +1877,9 @@ The total energy of one untimed QuantumEngine SCF of the whole-SCF `kernel` on `
 """
 function qe_scf_energy(mol, bs, kernel, aux; energy_tol, max_iterations)
     SCF = QuantumEngine.SCF
-    jk = kernel == "scf_rij" ? SCF.RIJ(aux) : kernel == "scf_rijk" ? SCF.RIJK(aux) : kernel == "scf_rik" ? SCF.RIK(aux) : SCF.DirectJK()
+    rc = ORACLE_RELATIVE_CUTOFF
+    jk = kernel == "scf_rij" ? SCF.RIJ(aux; relative_cutoff = rc) : kernel == "scf_rijk" ? SCF.RIJK(aux; relative_cutoff = rc) :
+        kernel == "scf_rik" ? SCF.RIK(aux; relative_cutoff = rc) : SCF.DirectJK()
     ref = kernel == "scf_uhf" ? SCF.UnrestrictedReference() : SCF.RestrictedReference()
     options = SCF.SCFOptions{Float64}(; energy_tol, max_iterations)
     result = SCF.run_scf(ref, mol, bs, SCF.HartreeFock(jk); options)
