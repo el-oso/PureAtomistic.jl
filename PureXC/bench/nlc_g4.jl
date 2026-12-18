@@ -30,6 +30,7 @@ const RETIME = [
     ("b88_vdw", :restricted, 1, "Float32"), ("b88_vdw", :polarized, 1, "Float32"),
 ]
 const ERKALE_PARAMS = (6.0, 0.01, 1.0e-13)
+include(joinpath(BENCH, "children.jl"))
 include(joinpath(BENCH, "nlc_grid.jl"))
 haskey(ENV, "NLC_ERKALE_HARNESS") && include(ENV["NLC_ERKALE_HARNESS"])
 
@@ -129,10 +130,15 @@ function start_child(tree)
     cmd = pin(`$(Base.julia_cmd()) --startup-file=no -t 1 --project=$bench $(joinpath(bench, "libxc_speed.jl")) --child purexc 1000000`)
     p = open(setenv(cmd, child_env()), "r+")
     ready = false
-    while !ready && !eof(p)
-        ready = readline(p) == "READY"
+    try
+        while !ready && !eof(p)
+            ready = readline(p) == "READY"
+        end
+        ready || error("a child of ", tree, " ended before it was ready")
+    catch
+        reap_children((p,))
+        rethrow()
     end
-    ready || error("a child of ", tree, " ended before it was ready")
     return p
 end
 
@@ -163,9 +169,11 @@ function retime_main(base, out, rounds)
         "rounds_requested" => rounds, "rounds" => Any[], "complete" => false,
     )
     for round in 1:rounds
-        procs = Dict("head" => start_child(head), "base" => start_child(base))
+        procs = Dict{String, Base.Process}()
         rec = Dict{String, Any}()
         try
+            procs["head"] = start_child(head)
+            procs["base"] = start_child(base)
             for (i, (name, spin, k, prec)) in enumerate(retime_cells())
                 order = isodd(round + i) ? ("head", "base") : ("base", "head")
                 r = Dict{String, Any}()
@@ -183,8 +191,12 @@ function retime_main(base, out, rounds)
                 println(p, "END")
                 flush(p)
             end
+            for (arm, p) in procs
+                wait(p)
+                success(p) || error("the $arm child failed")
+            end
         finally
-            foreach(p -> process_running(p) && kill(p), values(procs))
+            reap_children(procs)
         end
         push!(doc["rounds"], rec)
         doc["complete"] = round == rounds

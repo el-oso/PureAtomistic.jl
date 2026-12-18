@@ -88,3 +88,10 @@ include(joinpath(@__DIR__, "libxc_speed.jl"))
     @test cellsum[chk].references["libxc"].reused == false
     @test cellsum[chk].references["libxc"].speedups ≈ [1.5 / 0.5, 1.5 / 0.5]
 end
+
+@testset "reap_children leaves no process" begin
+    procs = Dict(i => open(`sleep 60`, "r+") for i in 1:2)
+    @test all(process_running, values(procs))
+    reap_children(procs)
+    @test !any(process_running, values(procs))
+end
