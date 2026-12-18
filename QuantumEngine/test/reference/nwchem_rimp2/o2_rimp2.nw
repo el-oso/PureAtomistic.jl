@@ -1,0 +1,62 @@
+# O2 triplet UHF / RI-UMP2: 6-31G (QuantumEngine data/basis_sets/6-31g.gbs) and the oracle's
+# placeholder fitting set (test/oracle/basis/oracle-def2-svp-jkfit.gbs), both Cartesian; the bond
+# length 1.208 Å in bohr with CODATA 2018 (1.208 / 0.529177210903); O 1s frozen in each spin.
+start o2_rimp2
+echo
+geometry units bohr noautosym nocenter noautoz
+  O 0.0 0.0 0.0
+  O 2.28278915854793 0.0 0.0
+end
+basis "ao basis" cartesian
+  O S
+          0.5484671660E+04       0.1831074430E-02
+          0.8252349460E+03       0.1395017220E-01
+          0.1880469580E+03       0.6844507810E-01
+          0.5296450000E+02       0.2327143360E+00
+          0.1689757040E+02       0.4701928980E+00
+          0.5799635340E+01       0.3585208530E+00
+  O SP
+          0.1553961625E+02      -0.1107775495E+00       0.7087426823E-01
+          0.3599933586E+01      -0.1480262627E+00       0.3397528391E+00
+          0.1013761750E+01       0.1130767015E+01       0.7271585773E+00
+  O SP
+          0.2700058226E+00       0.1000000000E+01       0.1000000000E+01
+end
+basis "ri-mp2 basis" cartesian
+  O S
+        254.2000000              1.0000000
+  O S
+         52.3500000              1.0000000
+  O S
+         15.2400000              1.0000000
+  O S
+          5.1200000              1.0000000
+  O S
+          1.4500000              1.0000000
+  O S
+          0.4520000              1.0000000
+  O P
+         20.1500000              1.0000000
+  O P
+          5.1200000              1.0000000
+  O P
+          1.2400000              1.0000000
+  O P
+          0.3250000              1.0000000
+  O D
+          2.5400000              1.0000000
+  O D
+          0.8240000              1.0000000
+end
+scf
+  uhf
+  triplet
+  thresh 1e-10
+  tol2e 1e-14
+  maxiter 200
+end
+mp2
+  freeze atomic
+end
+set mp2:thresh 1e-14
+task rimp2

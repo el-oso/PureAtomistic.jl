@@ -153,9 +153,9 @@ for a quantity in the case's `defects` table (see below).
 
 A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
 table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
-defect is reproduced or re-captured, such as the live re-capture check (`==`). No quantity of the
-`[case]` captures at 8871d5f1 is listed. A `[gradient]` case whose captured gradient is wrong
-carries a `defect` string with what is wrong.
+defect is reproduced or re-captured, such as the live re-capture check (`==`). One quantity of the
+`[case]` captures at 8871d5f1 is listed (the UHF stopping rule below). A `[gradient]` case whose
+captured gradient is wrong carries a `defect` string with what is wrong.
 
 The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defects:
 
@@ -191,6 +191,24 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
   IRC, BOMD, the numerical Hessian, ONIOM) use the SCF gradient alone. The `[gradient]` captures are
   SCF gradients, and `water_pbe_631g_opt_1e10` (PBE, no dispersion) takes neither branch; PT2 and
   dispersion gradients take their references from finite differences.
+
+The oracle's UHF has one defect:
+
+- UHF stopping rule (`o2_ump2_631g`, `mp2_correlation`). The oracle's UHF stops when
+  |ΔE| < `scf_convergence` (`scf/uhf.rs:291`) and tests nothing else: `conv_tol_density` is
+  parsed (`input/parser.rs:179-180`) and stored (`scf/scf_cycle.rs:190`), but `uhf.rs` never reads
+  it. The energy still moves late in the run: at `scf_convergence 1e-12` iterations 15, 16 and 19
+  change it by 2.4e-12, 2.9e-9 and 4.6e-10 Ha before it stops at iteration 21 on 4.0e-13. The UHF
+  energy is second order in the orbital error and the UMP2 energy first order, so the UHF energy
+  agrees (9.4e-11 Ha above QuantumEngine's, converged to commutator 1e-10) while the correlation
+  does not: −0.2387464364 at `1e-10` and −0.2387432628 at `1e-12`, against −0.238742629821 from
+  NWChem's RI-UMP2 on the same basis, fitting set and metric (`test/reference/nwchem_rimp2`), 3.81e-6
+  and 6.33e-7 Ha below it. The printed α 1s orbital energy moves the same way: −20.772479 at `1e-10`,
+  −20.772451 at `1e-12`, −20.772445 in QuantumEngine. `1e-12` is already at the resolvable floor of
+  |ΔE| for this energy (QuantumEngine's floor is 1.0e-12, 32 eps |E|), so no input converges the
+  oracle further. The test item "mp2: o2 parity" compares QuantumEngine with NWChem
+  (−2.8e-10 Ha) at the `mp2.energy` tolerance; the oracle value is not compared, since its distance
+  from the converged value is not bounded by anything the oracle tests.
 
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:
