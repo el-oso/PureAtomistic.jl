@@ -289,7 +289,7 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 - [ ] **Step 1: Failing tests:**
   - `"hf gradient: fd"`: water/6-31G* RHF on each of the five paths, OH radical UHF (direct and RIJK), H3O⁺ RHF/6-31G (charged; spec), FD bound formula and the spec's 1e-6; the full 9 coordinates on the `DirectJK` path only, three coordinates elsewhere (Global Constraints, "FD systems and counts").
   - `"hf gradient: components"`: each component equals its Task 1–3 kernel on the same inputs (`==`).
-  - `"hf gradient: oracle"`: water RHF, water RIJK RHF, OH UHF, H3O⁺/6-31G against the Task 0 captures; the H3O⁺ item states the oracle defect it applies (`n_occ`); the RIJK item compares the oracle's RI-K gradient directly, with no factor (U1); measured class (c).
+  - `"hf gradient: oracle"`: water RHF, water RIJK RHF, OH UHF, H3O⁺/6-31G against the Task 0 captures (H3O⁺ has the correct occupied count); OH⁻/6-31G against QuantumEngine's finite-difference gradient, stating the oracle defect it shows (`n_occ`); the RIJK item compares the oracle's RI-K gradient directly, with no factor (U1); measured class (c).
   - `"hf gradient: smeared"` and `"hf gradient: level shift"` (Review Focus 1), FD bound.
   - `"hf gradient: invariance"`: translation 1e-10; rotation 1e-8 (Q3).
   - `"hf gradient: inconsistent occupations"` `@test_throws` (spec); decorator and ECP throws (D7).
