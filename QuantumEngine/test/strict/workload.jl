@@ -1567,6 +1567,19 @@ function workload_part_6(data, io, m, water)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)
                 close(wx)
             end
+            # The exchange-correlation gradient, with and without the Becke term, on one and two workers.
+            for name in (:lda, :pbe)
+                gw = DFTm.XCGradientWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd, water)
+                Gx = zeros(T, length(water.atoms), 3)
+                DFTm.xc_gradient!(Gx, gw, Pd)
+                DFTm.xc_gradient!(Gx, gw, Pd; include_weight_derivative = false)
+                close(gw)
+            end
+            if Threads.nthreads(:default) >= 2
+                gw = DFTm.XCGradientWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd, water; nworkers = 2)
+                DFTm.xc_gradient!(zeros(T, length(water.atoms), 3), gw, Pd)
+                close(gw)
+            end
         end
         for f in (
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),

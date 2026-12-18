@@ -169,6 +169,11 @@
                 @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}}}
             const XCWS_PBE = XCWorkspace{Float64, XCJOB_PBE, Nothing}
             const XCWS_PBE_POOL = XCWorkspace{Float64, XCJOB_PBE, QuantumEngine.Integrals.ChunkWorkers{XCJOB_PBE}}
+            using QuantumEngine.DFT: XCGradientWorkspace, xc_gradient!
+            const XGJOB_PBE = QuantumEngine.DFT._XCGradJob{Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64}, Mol,
+                QuantumEngine.DFT._XCGradWorker{Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}}}
+            const XGW_PBE = XCGradientWorkspace{Float64, XGJOB_PBE, Nothing}
+            const XGW_PBE_POOL = XCGradientWorkspace{Float64, XGJOB_PBE, QuantumEngine.Integrals.ChunkWorkers{XGJOB_PBE}}
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_32 = typeof(resolve_functional(Val(:b2plyp), Float32))
             const RHF_64 = typeof(resolve_functional(Val(:rhf), Float64))
@@ -837,6 +842,8 @@
         xc_energy_potential!(Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE, Matrix{Float64}, Matrix{Float64}),
         xc_energy_potential!(Matrix{Float64}, Matrix{Float64}, XCWS_PBE_POOL, Matrix{Float64}, Matrix{Float64}),
+        xc_gradient!(Matrix{Float64}, XGW_PBE, Matrix{Float64}),
+        xc_gradient!(Matrix{Float64}, XGW_PBE_POOL, Matrix{Float64}),
         # The RI-MP2 of `Correlation`: the frozen core, the MO integrals in Float64 and Float32, the
         # workspace and the contraction of each reference, and `mp2` of each reference.
         frozen_core(Mol),

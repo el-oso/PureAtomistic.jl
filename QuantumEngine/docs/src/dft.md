@@ -306,3 +306,19 @@ NWChem is at most 2.1e-8 Ha for water LDA, PBE, BLYP, B3LYP and PBE0 and the O2 
 B3LYP. L770 is not a limit converged to 1e-9 (∫ρ moves by 3e-8 from L590 to L770). On the matched
 level-1 grid the difference is at most 9.9e-8 Ha (LDA) and 3.2e-8 Ha for the gradient-corrected
 functionals.
+
+## Exchange-correlation gradient
+
+`xc_gradient!(G, ws, P)` adds to `G` the nuclear derivative of `E_xc` at the fixed restricted density
+matrix `P`, on the grid the SCF integrated on: each grid point moves with the atom of its atomic grid,
+the basis functions move with their atoms, and the Becke weights follow the nuclei. The basis term
+needs the AO second derivatives and three products `P ∂_jφ` per batch; the weight term is the
+contraction `becke_weight_gradient_contract!`. Every term is added to one atom and subtracted from
+another, so the rows of `G` sum to zero up to rounding. On water, central differences of the energy
+with the grid rebuilt at each geometry agree to 1e-9 (LDA, PBE, BLYP, B3LYP, grid levels 1 and 3);
+without the Becke term the gradient is off by 0.4 Ha/bohr.
+
+```@docs
+QuantumEngine.DFT.XCGradientWorkspace
+QuantumEngine.DFT.xc_gradient!
+```
