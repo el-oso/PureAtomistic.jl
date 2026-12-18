@@ -39,6 +39,13 @@ Threads.nthreads(:default) >= 2 || error("check.jl needs two default threads (--
 include(joinpath(@__DIR__, "workload.jl"))
 
 const P = QuantumEngine
+
+# The scan reads at most this many bodies of one call tree; a larger tree is not judged (SM0207),
+# and the callees read inside that walk are reported as unjudged to every caller. `SCF.scf_from_input`
+# reaches every reference, Fock-builder path, guess and field branch of the input conversion (about
+# 1800 bodies), so the budget is set above the largest tree of the package.
+StrictMode._SCAN_BODY_BUDGET[] = 5000
+
 const MODULES = (P.Errors, P.Units, P.System, P.IO, P.Input, P.Basis, P.Integrals, P.Integrals.Special, P.DFT, P.SCF, P.Correlation)
 const GUARANTEES = (:typestable, :noalloc, :noboxing)
 # `:noalloc` is judged only on functions whose names end in `!`.
