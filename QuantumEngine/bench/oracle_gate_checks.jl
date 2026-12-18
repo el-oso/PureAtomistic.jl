@@ -73,7 +73,7 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         # `mp2`, `scf_dft`, `g_xc_rks` and `g_xc_uks` are measured on their rows: their QuantumEngine arms
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
-        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks")
+        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
         runs = measure_runs(["mp2"], nothing, nothing, nothing, [scf_runs(); dft_runs()])
         @test length(runs) == 6 && all(r -> only(r.kernels) == "mp2" && r.aux == "def2-svp-jkfit", runs)
         @test sort!(unique(r.case for r in runs)) == ["benzene", "o2", "water"]
@@ -192,5 +192,33 @@ end
         @test length(failed) == 1 && !any(r -> r.case == "zncl4", table)
         # The verdict has no speed-up to gate: a cell without an oracle arm is not a stop.
         @test isempty([r for r in table if !isnothing(r.speedup) && !(r.speedup > 1)])
+    end
+end
+
+@testset "the J/K path is chosen once per group in a process" begin
+    empty!(JK_CHOICES)
+    args = ["arm", "--case", "water", "--threads", "1", "--multiplicity", "1", "--scf-convergence", "1e-8"]
+    calls = Ref(0)
+    choose() = (calls[] += 1; "direct")
+    @test chosen_jk_path(args, "scf_rhf", choose) == "direct"
+    @test chosen_jk_path(args, "scf_rhf", () -> error("chosen twice")) == "direct"
+    @test calls[] == 1
+    @test chosen_jk_path(args, "scf_uhf", choose) == "direct" && calls[] == 2
+    empty!(JK_CHOICES)
+end
+
+@testset "qe_batch_lines runs every round of every group in one process per thread count" begin
+    env = copy(ENV)
+    env["QUANTUMENGINE_COMMIT"] = qe_commit()
+    water = gate_run("water", nothing, 1, ("scf_rhf",); scf = scf_settings("water", "scf_rhf"))
+    o2 = gate_run("o2", nothing, 1, ("scf_uhf",); scf = scf_settings("o2", "scf_uhf"))
+    lines = qe_batch_lines([(water, ["scf_rhf"]), (o2, ["scf_uhf"])], env)
+    for (run, kernel) in ((water, "scf_rhf"), (o2, "scf_uhf"))
+        ls = lines[run]
+        timed = [l for l in ls if get(l, "kernel", "") == kernel]
+        @test count(l -> haskey(l, "nelec_check"), ls) == ROUNDS && length(timed) == ROUNDS
+        @test all(l -> l["case"] == run.case && l["threads"] == 1 && length(l["samples_ns"]) == REPS, timed)
+        @test length(unique(l["jk"] for l in timed)) == 1
+        @test length(unique(l["iterations"] for l in timed)) == 1
     end
 end

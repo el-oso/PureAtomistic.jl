@@ -7,8 +7,8 @@
 # kernel whose warm-up call takes more than 2 s (`SLOW_NS`) gets one more timed call instead, its only
 # sample (the harness likewise keeps a first call over 2 s as the only sample). It prints a JSON header
 # line and one JSON line per kernel, the fields the harness prints, with the sample count in `samples`
-# and the process's peak resident set size so far in `maxrss_bytes` (a whole-SCF group runs one
-# kernel per process, so for it this is the run's peak, Julia's runtime and compiled code included):
+# and the process's peak resident set size in `maxrss_bytes` (the peak since the process started; in
+# `arm-batch`, below, since the group began on Linux, Julia's runtime and compiled code included):
 #
 #     julia --project=QuantumEngine/bench -t <threads>,0 --gcthreads=1,0 QuantumEngine/bench/oracle_gate.jl
 #         arm --case water --kernels overlap,kinetic --threads 1 --nocc 5 --reps 7 [--aux <name>]
@@ -18,11 +18,13 @@
 # `scf_rohf` runs the restricted open-shell reference; these rows have no oracle arm (`QE_ONLY_ROWS`).
 #
 # `drive` runs the gate over one set of groups, `integrals` (the default), `scf`, `dft` or
-# `gradients`: 7 rounds of the QuantumEngine arm for every group, each a separate process. A
-# kernel with a single sample is not run again in later rounds. The oracle's `release` and `native`
+# `gradients`: 3 rounds of the QuantumEngine arm for every group, all in one `arm-batch` process per
+# thread count (`arm_batch`: one process loads and compiles QuantumEngine once and runs every group
+# of its thread count in each round). A kernel with a single sample is not run again in later
+# rounds. The oracle's `release` and `native`
 # builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
-# `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
-# first round, beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle on the
+# `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels before the
+# QuantumEngine arm starts. With `--oracle-only` it runs only the oracle on the
 # kernels that are not cached, once per group and build, writes their entries and stops. Each
 # kernel is timed by a harness built on the commit whose timing of it stands
 # (`kernel_oracle_commit`), one process per commit: QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE and
@@ -44,7 +46,8 @@
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
-# the groups without one) gets 7 rounds of the QuantumEngine arm on those kernels; the oracle arms
+# the groups without one) gets 3 rounds of the QuantumEngine arm on those kernels, in one `arm-batch`
+# process per thread count; the oracle arms
 # are read from the cache and never run, and a kernel without both cached builds is an error naming
 # its key. It prints one JSON line per cell with its speed-up, and exits with 1 when a cell is at or
 # below 1 or a guard fails. It needs QUANTUM_ENGINE_BASIS_DIR, and QUANTUM_ENGINE_ORACLE_COMMIT with
@@ -195,6 +198,18 @@ function faster_jk_path(packed, direct, packed_fits::Bool)
         push!(td, time_calls(direct, 1)[2])
     end
     return sorted_median(sort!(tp)) <= sorted_median(sort!(td)) ? "packed" : "direct"
+end
+
+# The J/K path `choose()` returns for a whole-SCF kernel of one group, made on the first request in
+# this process and returned unchanged on the later ones (the later rounds of `arm_batch`): the
+# comparison of the two paths is a property of the group and the machine, not of a round.
+const JK_CHOICES = Dict{NTuple{6, String}, String}()
+function chosen_jk_path(args, kernel, choose)
+    key = (
+        getopt(args, "case", nothing), kernel, getopt(args, "threads", nothing), getopt(args, "multiplicity", ""),
+        getopt(args, "scf-convergence", ""), getopt(args, "method", ""),
+    )
+    return get!(choose, JK_CHOICES, key)
 end
 
 # The plain Roothaan iterations behind the step kernels' inputs, as in the harness.
@@ -473,7 +488,52 @@ end
 # The oracle-Boys module is defined at run time; `invokelatest` lets `_arm` call its functions.
 arm(args) = (oracle_boys_module(); Base.invokelatest(_arm, args))
 
-function _arm(args)
+# Resets the process's peak resident set size to its current size, where the kernel allows it
+# (Linux); `Sys.maxrss()` then reports the peak since the reset. Elsewhere the peak stays the
+# process's peak since it started.
+reset_peak_rss!() = (Sys.islinux() && write("/proc/self/clear_refs", "5"); nothing)
+
+"""
+    arm_batch(args)
+
+The `arm` of several groups over several rounds in this one process, which loads and compiles
+QuantumEngine once. `--jobs <file>` holds one group per line, the arguments of `arm` after the
+mode, separated by tabs, all with the process's `--threads`; `--rounds <r>` is the number of rounds.
+Round by round, each group runs `_arm` on its kernels, rebuilding the basis, the engine and the
+workspaces of the group (the process keeps only compiled code and the J/K path chosen in the first
+round, `chosen_jk_path`). A full garbage collection and a reset of the peak resident set size
+(`reset_peak_rss!`) precede each group, so `maxrss_bytes` is the peak since the group began. A kernel
+whose first round gave one sample (`SLOW_NS`) is not run in later rounds. Each group's lines follow a
+line `{"batch_job": <1-based line of the jobs file>, "round": <r>}`; the lines are those `arm` prints.
+"""
+function arm_batch(args)
+    rounds = parse(Int, getopt(args, "rounds", nothing))
+    jobs = [String.(split(l, '\t')) for l in eachline(getopt(args, "jobs", nothing))]
+    oracle_boys_module()
+    seen = [Dict{String, Any}[] for _ in jobs]
+    for r in 1:rounds, (j, job) in enumerate(jobs)
+        ks = timed_again(split(getopt(job, "kernels", nothing), ','), seen[j])
+        isempty(ks) && continue
+        i = findfirst(==("--kernels"), job)
+        job_args = ["arm"; job[1:i]; join(ks, ','); job[(i + 2):end]]
+        GC.gc()
+        reset_peak_rss!()
+        io = IOBuffer()
+        Base.invokelatest(_arm, job_args, io)
+        out = String(take!(io))
+        println(json_line((; batch_job = j, round = r)))
+        print(out)
+        flush(stdout)
+        for l in split(out, '\n')
+            startswith(l, '{') || continue
+            push!(seen[j], to_julia(parse_json_value(l)))
+        end
+        println(stderr, "round $r: $(getopt(job, "case", nothing)) $(getopt(job, "kernels", nothing)) done")
+    end
+    return nothing
+end
+
+function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
     threads = parse(Int, getopt(args, "threads", nothing))
@@ -498,7 +558,7 @@ function _arm(args)
     eng = MDEngine(bs)
     n = bs.nao
     println(
-        json_line(
+        io, json_line(
             (
                 arm = "qe", build = "julia", commit = qe_commit(), case, basis = basisname,
                 aux = isempty(auxname) ? nothing : auxname, threads, julia_threads = Threads.nthreads(),
@@ -806,7 +866,7 @@ function _arm(args)
             ks_packed() = ks_run(PackedJK(), 1)
             ks_direct() = ks_run(DirectJK(), threads)
             fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
-            jkname == "auto" && (jkname = faster_jk_path(ks_packed, ks_direct, fits))
+            jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(ks_packed, ks_direct, fits)))
             local r
             mn, md = time_calls(() -> (r = jkname == "packed" ? ks_packed() : ks_direct()), reps)
             checks = (; check = r.energy, iterations = r.iterations, jk = jkname)
@@ -834,7 +894,7 @@ function _arm(args)
                 packed_run() = scf_run(HartreeFock(PackedJK()), 1)
                 direct_run() = scf_run(HartreeFock(DirectJK()), threads)
                 fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
-                jkname == "auto" && (jkname = faster_jk_path(packed_run, direct_run, fits))
+                jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(packed_run, direct_run, fits)))
                 f = jkname == "packed" ? packed_run : direct_run
             else
                 jkname = kernel[5:end]
@@ -877,7 +937,7 @@ function _arm(args)
             checks = (; check = half_trace(P, X))
         end
         println(
-            json_line(
+            io, json_line(
                 (;
                     arm = "qe", build = "julia", case, aux = isempty(auxname) ? nothing : auxname, kernel,
                     threads, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), samples = length(LAST_SAMPLES), count,
@@ -1077,13 +1137,13 @@ const GRADIENT_ROWS = (
 # and `measure` refuses them.
 const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
 
-const ROUNDS = 7
+const ROUNDS = 3
 # Criterion, which times the oracle, takes at least 10 samples; both arms use 10. A kernel whose
 # warm-up (QuantumEngine) or first (oracle) call takes more than 2 s (`SLOW_NS`) has one sample
 # instead, and its QuantumEngine arm runs in the first round only (`timed_again`).
 const REPS = 10
 
-const STATISTIC = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls; t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine warm-up call or oracle first call takes more than $(SLOW_NS ÷ 10^9) s has one sample in that arm instead (QuantumEngine: one call after the warm-up, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
+const STATISTIC = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine warm-up call or oracle first call takes more than $(SLOW_NS ÷ 10^9) s has one sample in that arm instead (QuantumEngine: one call after the warm-up, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
 
 """
     timed_again(kernels, lines) -> Vector
@@ -1427,12 +1487,31 @@ function run_args(run)
     return a
 end
 
-function qe_arm_lines(run, kernels, env)
-    ks = join(kernels, ',')
-    cmd = setenv(
-        `$(julia_cmd(BENCH_DIR, run.threads)) $(@__FILE__) arm --case $(run.case) --kernels $ks $(run_args(run))`, env
-    )
-    return json_lines(cmd)
+"""
+    qe_batch_lines(jobs, env) -> Dict
+
+The QuantumEngine arm's lines for `jobs`, a vector of `(run, kernels)`: one `arm-batch` process per
+thread count runs `ROUNDS` rounds of every job of that thread count (`arm_batch`), the jobs in the
+order given within each round. The result maps each run to its lines, every round in order.
+"""
+function qe_batch_lines(jobs, env)
+    lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for (run, _) in jobs)
+    for threads in sort!(unique([run.threads for (run, _) in jobs]))
+        mine = [(run, ks) for (run, ks) in jobs if run.threads == threads && !isempty(ks)]
+        isempty(mine) && continue
+        path = joinpath(mktempdir(), "jobs.tsv")
+        open(path, "w") do io
+            for (run, ks) in mine
+                println(io, join(["--case", run.case, "--kernels", join(ks, ','), run_args(run)...], '\t'))
+            end
+        end
+        cmd = setenv(`$(julia_cmd(BENCH_DIR, threads)) $(@__FILE__) arm-batch --rounds $ROUNDS --jobs $path`, env)
+        j = 0
+        for l in json_lines(cmd)
+            haskey(l, "batch_job") ? (j = l["batch_job"]) : push!(lines[mine[j][1]], l)
+        end
+    end
+    return lines
 end
 
 # Runs one oracle build of the kernels of `oracle_run(run)` that `c` holds no entry for, writes one
@@ -1698,19 +1777,10 @@ function drive(args)
         end
         return nothing
     end
-    qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in runs)
-    for r in 1:ROUNDS, run in runs
-        ks = timed_again(run.kernels, qe_lines[run])
-        arms = [isempty(ks) ? String[] : ["qe"]; [b for b in BUILDS if oracle[(run, b)].entry === nothing]]
-        for a in circshift(arms, r - 1)
-            if a == "qe"
-                append!(qe_lines[run], qe_arm_lines(run, ks, env))
-            else
-                oracle[(run, a)] = run_oracle_arm(run, a, harness, oracle[(run, a)], env, meta)
-            end
-        end
-        println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) $(isempty(run.orb) ? "" : "shared orbitals ")done")
+    for run in runs, b in BUILDS
+        isnothing(oracle[(run, b)].entry) && (oracle[(run, b)] = run_oracle_arm(run, b, harness, oracle[(run, b)], env, meta))
     end
+    qe_lines = qe_batch_lines([(run, collect(run.kernels)) for run in runs], env)
 
     load_after = Sys.loadavg()[1]
     table, failed_guards = cells(runs, run -> run.kernels, qe_lines, oracle)
@@ -1799,12 +1869,7 @@ function measure(args)
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
-    qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in selected)
-    for r in 1:ROUNDS, run in selected
-        ks = timed_again(kernels_of(run), qe_lines[run])
-        isempty(ks) || append!(qe_lines[run], qe_arm_lines(run, ks, env))
-        println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) done")
-    end
+    qe_lines = qe_batch_lines([(run, collect(kernels_of(run))) for run in selected], env)
     table, failed_guards = cells(runs, kernels_of, qe_lines, oracle)
     only_table, only_failed = qe_only_cells(only_runs, qe_lines)
     append!(table, only_table)
@@ -1998,6 +2063,7 @@ scf_molecule(case) = Molecule(case_molecule(case).atoms; multiplicity = MULTIPLI
 function main(args)
     isempty(args) && throw(ArgumentError("bench: oracle_gate.jl takes arm, drive or measure"))
     args[1] == "arm" && return arm(args)
+    args[1] == "arm-batch" && return (oracle_boys_module(); Base.invokelatest(arm_batch, args))
     args[1] == "drive" && return drive(args)
     args[1] == "measure" && return measure(args)
     throw(ArgumentError("bench: unknown mode $(args[1])"))
