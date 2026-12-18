@@ -3,8 +3,10 @@
 #
 # `arm` times QuantumEngine's kernels on one case, as the harness times the oracle's: setup
 # (geometry, basis sets, Schwarz bounds, the core-Hamiltonian guess density, the RI contexts,
-# workspaces) untimed, then per kernel one warm-up call and `--reps` calls each timed alone. It
-# prints a JSON header line and one JSON line per kernel, the fields the harness prints:
+# workspaces) untimed, then per kernel one timed warm-up call and `--reps` calls each timed alone; a
+# kernel whose warm-up call takes more than 2 s (`SLOW_NS`) gets one more timed call instead, its only
+# sample (the harness likewise keeps a first call over 2 s as the only sample). It prints a JSON header
+# line and one JSON line per kernel, the fields the harness prints, with the sample count in `samples`:
 #
 #     julia --project=QuantumEngine/bench -t <threads>,0 --gcthreads=1,0 QuantumEngine/bench/oracle_gate.jl
 #         arm --case water --kernels overlap,kinetic --threads 1 --nocc 5 --reps 7 [--aux <name>]
@@ -12,7 +14,8 @@
 # The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`.
 #
 # `drive` runs the gate over one set of groups, `integrals` (the default), `scf` or `dft`: 7 rounds of the
-# QuantumEngine arm for every group, each a separate process. The oracle's `release` and `native`
+# QuantumEngine arm for every group, each a separate process. A kernel with a single sample is not
+# run again in later rounds. The oracle's `release` and `native`
 # builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
 # `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
 # first round, beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle on the
@@ -678,7 +681,7 @@ function _arm(args)
             json_line(
                 (;
                     arm = "qe", build = "julia", case, aux = isempty(auxname) ? nothing : auxname, kernel,
-                    threads, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), count, checks...,
+                    threads, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), samples = length(LAST_SAMPLES), count, checks...,
                 )
             )
         )
@@ -864,8 +867,21 @@ const DFT_ROWS = (
 )
 
 const ROUNDS = 7
-# Criterion, which times the oracle, takes at least 10 samples; both arms use 10.
+# Criterion, which times the oracle, takes at least 10 samples; both arms use 10. A kernel whose
+# warm-up (QuantumEngine) or first (oracle) call takes more than 2 s (`SLOW_NS`) has one sample
+# instead, and its QuantumEngine arm runs in the first round only (`timed_again`).
 const REPS = 10
+
+const STATISTIC = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls; t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine warm-up call or oracle first call takes more than $(SLOW_NS ÷ 10^9) s has one sample in that arm instead (QuantumEngine: one call after the warm-up, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
+
+"""
+    timed_again(kernels, lines) -> Vector
+
+The kernels of `kernels` that a later round times: those without a line in `lines` holding a
+single sample.
+"""
+timed_again(kernels, lines) =
+    [k for k in kernels if !any(l -> get(l, "kernel", "") == k && length(l["samples_ns"]) == 1, lines)]
 
 function needenv(name)
     v = get(ENV, name, "")
@@ -1215,6 +1231,8 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     t_oracle_release_ns = t_build["release"], t_oracle_native_ns = t_build["native"],
                     min_qe_ns = minimum(l["min_ns"] for l in qe), min_oracle_ns = minimum(l["min_ns"] for l in or),
                     count = first(qe)["count"],
+                    samples_qe = sum(l -> length(l["samples_ns"]), qe),
+                    samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
                 ),
             )
         end
@@ -1262,10 +1280,11 @@ function drive(args)
     end
     qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in runs)
     for r in 1:ROUNDS, run in runs
-        arms = ["qe"; [b for b in BUILDS if oracle[(run, b)].entry === nothing]]
+        ks = timed_again(run.kernels, qe_lines[run])
+        arms = [isempty(ks) ? String[] : ["qe"]; [b for b in BUILDS if oracle[(run, b)].entry === nothing]]
         for a in circshift(arms, r - 1)
             if a == "qe"
-                append!(qe_lines[run], qe_arm_lines(run, run.kernels, env))
+                append!(qe_lines[run], qe_arm_lines(run, ks, env))
             else
                 oracle[(run, a)] = run_oracle_arm(run, a, harness[a], oracle[(run, a)], env, meta)
             end
@@ -1281,7 +1300,7 @@ function drive(args)
             meta.oracle_commit, oracle_builds = BUILDS, meta.rustc, julia = string(VERSION),
             cpu = Sys.cpu_info()[1].model, blas = qe_header["blas"], qe_commit = env["QUANTUMENGINE_COMMIT"],
             lock, rounds = ROUNDS, reps = REPS, nocc = NOCC, tol_check = TOL_CHECK,
-            statistic = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls; t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); speed-up = t_oracle / t_QE",
+            statistic = STATISTIC,
             rows = table,
             guard_failures = failed_guards,
         )
@@ -1341,13 +1360,14 @@ function measure(args)
     missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if oracle[(run, b)].entry === nothing]
     isempty(missing) || throw(missing_entries_error(missing))
     any(in(DFT_KERNELS), kernels) &&
-        throw(ArgumentError("bench: the dft kernels have no QuantumEngine arm: 20 20 12 61 79 80 81 399 33 98 100 204 250 395 398 400 701join(filter(in(DFT_KERNELS), kernels), ','))"))
+        throw(ArgumentError("bench: the dft kernels have no QuantumEngine arm: $(join(filter(in(DFT_KERNELS), kernels), ','))"))
     check_guard_inputs(runs)
 
     kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
     qe_lines = Dict{Any, Vector{Dict{String, Any}}}(run => Dict{String, Any}[] for run in runs)
     for r in 1:ROUNDS, run in runs
-        append!(qe_lines[run], qe_arm_lines(run, kernels_of(run), env))
+        ks = timed_again(kernels_of(run), qe_lines[run])
+        isempty(ks) || append!(qe_lines[run], qe_arm_lines(run, ks, env))
         println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) done")
     end
     table, failed_guards = cells(runs, kernels_of, qe_lines, oracle)
@@ -1363,7 +1383,7 @@ function measure(args)
             "oracle_gate_scf_measure", (
                 oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), oracle_builds = BUILDS, julia = string(VERSION),
                 cpu = Sys.cpu_info()[1].model, qe_commit = env["QUANTUMENGINE_COMMIT"], lock, rounds = ROUNDS, reps = REPS,
-                kernels = String.(kernels), statistic = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls; t_oracle over the cached process of the build with the lower median; speed-up = t_oracle / t_QE",
+                kernels = String.(kernels), statistic = STATISTIC,
                 rows = table, guard_failures = failed_guards, qe_samples,
             )
         )
