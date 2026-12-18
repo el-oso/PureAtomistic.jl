@@ -36,7 +36,7 @@ export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
     lebedev_rule, lebedev_orders, orbit_points!, orbit_points
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_gradient_contract!, MolecularGrid, shell_extents, build_grid
-export AOBatch, evaluate_aos!, ao_values, ao_gradient
+export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export density!, kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 

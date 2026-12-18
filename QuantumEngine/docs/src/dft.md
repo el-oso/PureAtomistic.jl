@@ -209,11 +209,22 @@ values agree with a BigFloat evaluation to 1.2 eps of the contraction's conditio
 gradients to 0.7 eps, and the quadrature `Σ w φ_μ φ_ν` of 6-31G\* on water matches the analytic
 overlap within 4.5e-7 at levels 1 and 3, the error of the L302 rule.
 
+A batch built with `derivatives = 2` also holds the second derivatives `∇∇φ[μ, p, k]`, `k` = 1 to
+6 for xx, xy, xz, yy, yz, zz, read by `ao_hessian`. With `P = x^lx y^ly z^lz`, `S = R'(r)/r` and
+`U` the sum of the primitives times `4α²`, they are `∂²P/∂x² R + (2lx + 1) P S + x² P U` and
+`∂²P/∂x∂y R + (y ∂P/∂x + x ∂P/∂y) S + x y P U`, the three radial sums taken in one pass over the
+points per primitive. The values and gradients of such a batch are identical to those of a batch
+with `derivatives = 1`. The second derivatives agree with a BigFloat central difference to
+3.0 eps of a conditioned term sum, and with the same AO evaluated on second-order Taylor
+numbers (PureTaylor), which the tests keep as the reference; that form takes 1.2 to 1.5 times as long
+per batch.
+
 ```@docs
 QuantumEngine.DFT.AOBatch
 QuantumEngine.DFT.evaluate_aos!
 QuantumEngine.DFT.ao_values
 QuantumEngine.DFT.ao_gradient
+QuantumEngine.DFT.ao_hessian
 ```
 
 ## Densities on a batch
