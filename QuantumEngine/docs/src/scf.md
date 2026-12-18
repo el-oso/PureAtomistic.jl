@@ -427,6 +427,47 @@ unmixed Fock matrices; the oracle returns the iteration's input densities.
 spin-pure determinant and positive otherwise. The occupations must be 0 or 1, with `n_α` and `n_β`
 ones.
 
+### The oracle's open-shell paths
+
+What the Rust oracle (`quantum_engine` at commit 8871d5f1) does for open-shell systems, read from
+its source; each item is ported or deliberately not ported, with the QE counterpart.
+
+| Oracle fact | File and line | QE |
+|---|---|---|
+| ROHF exists only as a GUI menu entry: the enum value, the sidebar item and the input-file writer, which writes `rohf` | `src/gui/app.rs:291`, `src/gui/panels/sidebar.rs:593`, `src/gui/file_io.rs:91` | not ported; `rohf` is not yet an input method (see `parity.md`) |
+| The input parser maps `rhf`, `hf` and `uhf` to one `Method::RHF` and rejects every other name (`Unknown method`), so `rohf` written by the GUI cannot be read back | `src/input/parser.rs:1127`, `:1165` | a row in `parity.md`: beyond the oracle |
+| `scf_dispatch` runs the closed-shell cycle for multiplicity 1 and `uhf_cycle` for any other multiplicity; there is no restricted open-shell cycle | `src/scf/scf_cycle.rs:318-332` | `RestrictedOpenReference` |
+| `core_hamiltonian_guess` diagonalizes the core Hamiltonian | `src/scf/guess.rs:11` | `CoreGuess` |
+| `gwh_guess` (Wolfsberg–Helmholz, factor 1.75) | `src/scf/guess.rs:23` | `GWHGuess` |
+| `initial_density_guess` is the GWH guess; the file header calls the guesses "SAD-like" and the restart-failure message says "SAD guess", but no atomic densities are formed anywhere | `src/scf/scf_cycle.rs:310`, `:499`, `src/scf/guess.rs:1` | `DefaultGuess` reproduces these starts; `SADGuess` is new and opt-in |
+| UHF starts from the core guess in both channels, column 0 of the β orbitals scaled by 0.99 when `n_α ≠ n_β` (and in the restart fallback at `:240`); a restart density is re-split by its trace | `src/scf/uhf.rs:38-61`, `:240` | `beta_break` |
+| UHF auto-stabilizer: on an energy jump or two sign flips the DIIS space is reset (size 6, or 4 after more than 3 flips), damping rises by 0.15 to at most 0.9, and the level shift by 0.1 to at most 2.0 Ha when `robust_convergence`, more than 2 jumps or an oscillation | `src/scf/uhf.rs:260-290` | the stabilizer of step 04 (`stabilize.jl`) |
+| UHF DIIS per channel from iteration 2, damping, then the level shift `apply_level_shift`; the Fock matrix is passed on unmixed (the RHF mixing schedule is RHF-only) | `src/scf/uhf.rs:354-392`; the RHF mixing schedule, `src/scf/scf_cycle.rs:567-577` | `scf_step!` for `UnrestrictedReference` |
+| Closed-shell stabilizer: damping raised by 0.20 to at most 0.6 after 8 sign flips with `|ΔE| > 0.10`, with a cooldown of 8 iterations | `src/scf/scf_cycle.rs:531-547` | step 04 |
+| No stability analysis, orbital Hessian, second-order or Newton step, and no SAD guess exist under `src/scf`; the only "stability" strings are the auto-stabilizer messages above | `src/scf/` (no analysis code: a search for `newton`, `second.order` and `orbital hessian` finds nothing, and `stabil` and `sad` find only the auto-stabilizer options and messages and the guess-file text above) | `stability`, `SADGuess`: beyond the oracle |
+
+### Citations of the open-shell design
+
+Each reference below matches its published record (Crossref); the
+configurations against the NIST Atomic Spectra Database, "Ground Levels and Ionization Energies".
+
+- M. F. Guest and V. R. Saunders, Mol. Phys. 28, 819–828 (1974), doi:10.1080/00268977400102171,
+  "On methods for converging open-shell Hartree-Fock wave-functions". The default
+  canonicalization `A = B = ½` on the diagonal blocks is the choice named after these authors; it
+  is a convention that changes the orbital energies and no converged energy.
+- C. C. J. Roothaan, Rev. Mod. Phys. 32, 179–185 (1960), doi:10.1103/RevModPhys.32.179, "Self-Consistent
+  Field Theory for Open Shells of Electronic Systems": the origin of the restricted open-shell
+  method. Its own canonicalization is `(A_cc, A_oo, A_vv) = (−½, ½, 3/2)`, the set the test
+  "rohf: canonicalization" uses as the non-default one.
+- R. Seeger and J. A. Pople, J. Chem. Phys. 66, 3045–3050 (1977), doi:10.1063/1.434318, "Self-consistent
+  molecular orbital methods. XVIII. Constraints and stability in Hartree–Fock theory": the
+  stability conditions for RHF, UHF and the restricted open-shell solutions.
+- S. Lehtola, J. Chem. Theory Comput. 15, 1593–1604 (2019), doi:10.1021/acs.jctc.8b01089,
+  "Assessment of Initial Guesses for Self-Consistent Field Calculations. Superposition of Atomic
+  Potentials: Simple yet Efficient".
+- Ground-state configurations (NIST): Cu `[Ar] 3d10 4s`, Cu⁺ `3d10`, Cu²⁺ `3d9`, Zn
+  `[Ar] 3d10 4s2`, Zn²⁺ `3d10`, as the `SADGuess` table lists them.
+
 ### The restricted open-shell Fock operator
 
 [`RestrictedOpenReference`](@ref QuantumEngine.SCF.RestrictedOpenReference) (`nspin` 2) is one set of
