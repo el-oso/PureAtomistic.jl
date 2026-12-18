@@ -127,6 +127,8 @@ function scf_from_input(
     r = inp.method.reference
     if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
         return _stage_path(f, RestrictedReference(), inp, mol, bs, logger, options, cancel)
+    elseif r === Input.RestrictedOpen
+        return _stage_path(f, RestrictedOpenReference(), inp, mol, bs, logger, options, cancel)
     else
         return _stage_path(f, UnrestrictedReference(), inp, mol, bs, logger, options, cancel)
     end

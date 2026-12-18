@@ -2,6 +2,7 @@
 
 """
     spin_contamination(r::SCFResult{UnrestrictedReference}, S) -> T
+    spin_contamination(r::SCFResult{RestrictedOpenReference}, S) -> T
 
 The spin contamination `⟨S²⟩ − S(S+1)` of the unrestricted result `r`, `S` its overlap matrix and
 `S(S+1)` that of the spin `(n_α − n_β)/2`. With `⟨S²⟩ = S(S+1) + n_β − Σ_ij |(C_αᵀ S C_β)_ij|²`, the
@@ -12,6 +13,9 @@ occupied α orbitals, and positive otherwise. `S` is read through its axes and c
 Throws a `DimensionMismatch` when `S` is not `nao × nao`, an `ArgumentError` when the occupations
 are not 0 or 1 with `n_α` ones (α) and `n_β` ones (β), and a `NumericalError` when `S` has an entry
 that is not finite in `T`.
+
+For a restricted open-shell result it is zero (the determinant is an eigenfunction of `S²`), after the
+same checks of `S` and the occupations.
 """
 function spin_contamination(r::SCFResult{UnrestrictedReference, 2, T}, S::AbstractMatrix) where {T}
     Cα, Cβ = r.mo_coefficients
@@ -36,6 +40,18 @@ function spin_contamination(r::SCFResult{UnrestrictedReference, 2, T}, S::Abstra
         s += x * x
     end
     return T(r.n_beta) - s
+end
+
+# A restricted open-shell result is an eigenfunction of S² with S(S+1) of the spin (n_α − n_β)/2:
+# the contamination is zero. The occupations and the size of `S` are checked as for an unrestricted result.
+function spin_contamination(r::SCFResult{RestrictedOpenReference, 2, T}, S::AbstractMatrix) where {T}
+    n = size(r.mo_coefficients[1], 1)
+    size(S) == (n, n) ||
+        throw(DimensionMismatch(@msg("scf: spin_contamination needs S of size $(n) × $(n), got $(size(S, 1)) × $(size(S, 2))")))
+    (_unit_occupations(r.occupations[1], r.n_alpha) && _unit_occupations(r.occupations[2], r.n_beta)) || throw(
+        ArgumentError(@msg("scf: spin_contamination needs occupations of 0 or 1 with $(r.n_alpha) α and $(r.n_beta) β electrons"))
+    )
+    return zero(T)
 end
 
 # Whether every occupation is 0 or 1, with `n` of them 1.

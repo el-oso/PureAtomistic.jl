@@ -122,6 +122,9 @@ _atom_value(v::Vector{Int}, k::Int) = isempty(v) ? 0 : v[k]
 # The guess's checks that need only the molecule: the vector lengths, the configurations and the
 # spins. Other guesses need none.
 _check_guess_atoms(g, ref::AbstractReference, mol::Molecule) = nothing
+function _check_guess_atoms(::SADGuess, ::RestrictedOpenReference, ::Molecule)
+    throw(ArgumentError(@msg("scf: SADGuess with a RestrictedOpenReference is not defined: its guess has one set of orbitals per spin and the restricted open-shell run needs one set")))
+end
 function _check_guess_atoms(g::SADGuess, ref::AbstractReference, mol::Molecule)
     atoms = mol.atoms
     nat = length(atoms)

@@ -436,8 +436,8 @@ its source; each item is ported or deliberately not ported, with the QE counterp
 
 | Oracle fact | File and line | QE |
 |---|---|---|
-| ROHF exists only as a GUI menu entry: the enum value, the sidebar item and the input-file writer, which writes `rohf` | `src/gui/app.rs:291`, `src/gui/panels/sidebar.rs:593`, `src/gui/file_io.rs:91` | not ported; `rohf` is not yet an input method (see `parity.md`) |
-| The input parser maps `rhf`, `hf` and `uhf` to one `Method::RHF` and rejects every other name (`Unknown method`), so `rohf` written by the GUI cannot be read back | `src/input/parser.rs:1127`, `:1165` | a row in `parity.md`: beyond the oracle |
+| ROHF exists only as a GUI menu entry: the enum value, the sidebar item and the input-file writer, which writes `rohf` | `src/gui/app.rs:291`, `src/gui/panels/sidebar.rs:593`, `src/gui/file_io.rs:91` | `method rohf` (`Input.RestrictedOpen`), read and run (see `parity.md`) |
+| The input parser maps `rhf`, `hf` and `uhf` to one `Method::RHF` and rejects every other name (`Unknown method`), so `rohf` written by the GUI cannot be read back | `src/input/parser.rs:1127`, `:1165` | `rohf` is a method word; a row in `parity.md`: beyond the oracle |
 | `scf_dispatch` runs the closed-shell cycle for multiplicity 1 and `uhf_cycle` for any other multiplicity; there is no restricted open-shell cycle | `src/scf/scf_cycle.rs:318-332` | `RestrictedOpenReference` |
 | `core_hamiltonian_guess` diagonalizes the core Hamiltonian | `src/scf/guess.rs:11` | `CoreGuess` |
 | `gwh_guess` (Wolfsberg–Helmholz, factor 1.75) | `src/scf/guess.rs:23` | `GWHGuess` |
@@ -476,8 +476,7 @@ configurations against the NIST Atomic Spectra Database, "Ground Levels and Ioni
 orbitals `C` with `n_c = n_β` closed, `n_o = n_α − n_β` open and the remaining virtual columns, and the
 two densities `P_α = C_{c∪o} C_{c∪o}ᵀ`, `P_β = C_c C_cᵀ`. Its energy is the unrestricted expression of
 these densities, so `fock!` with two channels and `(C, C)` gives `F_α` and `F_β` on every J/K path.
-`SCFState` does not take this reference yet: it has no restricted open-shell iteration and throws a
-`MethodError`.
+`SCFState`, `run_scf` and `scf_from_input` (`method rohf`) run it; see "The restricted open-shell run" below.
 
 [`rohf_fock!`](@ref QuantumEngine.SCF.rohf_fock!)`(FR, R, Fα, Fβ, C, SC, nc, no, can, ws)` forms, with
 `F̃_σ = Cᵀ F_σ C` and `F̃_c = ½(F̃_α + F̃_β)`, the effective Fock matrix `R` in the orbital basis
@@ -511,6 +510,29 @@ orthonormality of the orbitals, which the energy gradient contracts with the ove
 the orbitals of a Roothaan solve of `F_σ` it is `Σ_σ Σ_i occ_i ε_i C_i C_iᵀ` (item "energy weighted
 density: rhf uhf", on water RHF and O2 UHF in 6-31G); a restricted open-shell result passes `(C, C)`,
 where `Cᵀ F_σ C` is not diagonal and the full form is needed.
+
+### The restricted open-shell run
+
+`run_scf(RestrictedOpenReference(), mol, bs, method)` iterates one set of orbitals. Each step builds
+`F_α`, `F_β` with `fock!` on `(P_α, P_β)` and `(C, C)` (the occupations tell the RI-K builder which
+columns each spin holds), forms `FR` with `rohf_fock!`, and solves one Roothaan problem on it, where
+the unrestricted run solves two. The DIIS error is the antisymmetrized off-diagonal blocks of `R`
+(`rohf_gradient!`), whose Frobenius norm is the commutator criterion; DIIS extrapolates `FR`, and
+damping mixes it. The level shift `s` adds `s` on the virtual and `s/2` on the open diagonal of `R`.
+The default guess is `GWHGuess`, as for the restricted reference; `CoreGuess` and `DensityGuess` are
+taken, `SADGuess` is refused (its natural orbitals differ per spin). Smearing is refused (fractional
+occupations break the closed, open and virtual partition). Both occupations are those of aufbau on
+the eigenvalues of `FR`, so a run finds the stationary point that the starting orbitals lead to: for
+O2/6-31G the GWH and core starts reach a stationary point 8.9e-4 Ha above the lowest one, which a run
+from rotated orbitals reaches (item "rohf: independent reference"; the stability analysis of
+a restricted open-shell result is not built yet).
+
+The result stores `C` and the eigenvalues of `FR` in both channels, `spin_contamination` is zero, and the
+checkpoint carries the reference tag `rohf` (`reference` attribute; a checkpoint of another reference
+tag is refused). The energy is the unrestricted expression of `P_α`, `P_β`: item "rohf: above uhf"
+checks it lies above the unrestricted energy, "rohf: closed shell equals rhf" and "rohf: h atom" check
+the limits, and "rohf: independent reference" compares it with the direct minimization of
+`test/reference/fermi/rohf.jl` (OH/6-31G to 1e-9 Ha).
 
 ### Stability analysis
 

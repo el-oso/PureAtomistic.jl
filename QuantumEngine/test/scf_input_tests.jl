@@ -200,8 +200,8 @@ end
 end
 
 @testitem "input: reference" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: Restricted, Unrestricted, AutoReference, MethodSpec, HF
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    using QuantumEngine.Input: Restricted, Unrestricted, RestrictedOpen, AutoReference, MethodSpec, HF
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference
     spec(ref) = MethodSpec(HF, ref, (0, 0), 0.0)
     water, o2 = Fixtures.water(), Fixtures.o2_triplet()
     kw = (; basis = "sto-3g", scf_convergence = 1.0e-10)
@@ -223,6 +223,13 @@ end
     @test r.reference isa UnrestrictedReference
     @test (s.nspin, s.n_alpha, s.n_beta) == (2, 9, 7)
     e_auto = s.energy
+
+    # `method rohf`: one set of orbitals.
+    parsed = parse_inp("basis sto-3g\nmethod rohf\nmultiplicity 3\nscf_convergence 1e-10\ngeometry angstrom\nO 0 0 0\nO 1.208 0 0\nend\n")
+    @test parsed.input.method.reference == RestrictedOpen
+    s, r, _ = run_input(parsed.input)
+    @test r.reference isa RestrictedOpenReference
+    @test (s.nspin, s.n_alpha, s.n_beta) == (2, 9, 7)
 
     # `rhf` on an open shell: the input layer warns and asks for the automatic reference.
     text = "basis sto-3g\nmethod rhf\nmultiplicity 3\nscf_convergence 1e-10\ngeometry angstrom\nO 0 0 0\nO 1.208 0 0\nend\n"

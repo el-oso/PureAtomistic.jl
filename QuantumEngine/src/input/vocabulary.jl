@@ -42,6 +42,7 @@ const RUN_MODE_WORDS = (
 # restricted and a leading `u` for an unrestricted reference.
 const METHOD_WORDS = (
     ("rhf", (HF, Restricted)), ("uhf", (HF, Unrestricted)), ("hf", (HF, AutoReference)),
+    ("rohf", (HF, RestrictedOpen)),
     ("mp2", (MP2, AutoReference)), ("rmp2", (MP2, Restricted)), ("ump2", (MP2, Unrestricted)),
     ("mp2-f12", (MP2_F12, AutoReference)), ("mp2_f12", (MP2_F12, AutoReference)),
     ("rmp2-f12", (MP2_F12, Restricted)),
