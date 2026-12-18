@@ -222,9 +222,9 @@ for a quantity in the case's `defects` table (see below).
 
 A captured quantity whose value is wrong is stored as captured and listed in its case's `defects`
 table with what is wrong, and `tolerance` throws for it. Its stored value is compared only where the
-defect is reproduced or re-captured, such as the live re-capture check (`==`). One quantity of the
-`[case]` captures at 8871d5f1 is listed (the UHF stopping rule below). A `[gradient]` case whose
-captured gradient is wrong carries a `defect` string with what is wrong.
+defect is reproduced or re-captured, such as the live re-capture check (`==`). Two defects of the
+`[case]` captures at 8871d5f1 are listed: the UHF stopping rule (first) and the AO screening (second).
+A `[gradient]` case whose captured gradient is wrong carries a `defect` string with what is wrong.
 
 The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defects:
 
@@ -278,6 +278,15 @@ The oracle's UHF has one defect:
   oracle further. The test item "mp2: o2 parity" compares QuantumEngine with NWChem
   (−2.8e-10 Ha) at the `mp2.energy` tolerance; the oracle value is not compared, since its distance
   from the converged value is not bounded by anything the oracle tests.
+
+- AO screening. `dft/vxc.rs:221` (restricted) and `:683` (unrestricted) keep an AO at a grid point
+  only when `|φ| > 1e-15` and drop its gradient with it. A p function is 0 on its nodal plane while
+  its gradient is not, so σ is wrong at the grid points on the planes through a nucleus. The total
+  energies of every case run with a gradient-dependent functional (pbe, blyp, b3lyp, pbe0, tpss and
+  the double hybrids, on molecules with p functions) carry it, as do `dh_total_energy` and the
+  optimized energy of `water_optfreq`; they are listed in `defects`. Water PBE/6-31G: QuantumEngine minus the oracle is −1.53e-6 Ha.
+  Measurements: "Kohn–Sham residuals against the oracle". The
+  hydrogen-atom captures have no p function and stay compared.
 
 The captures at be9ed6b carried four defects that 8871d5f1 no longer shows, so their quantities are
 compared again at the parity tolerance of their case:

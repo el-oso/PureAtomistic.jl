@@ -167,8 +167,8 @@ end
 
 @testitem "harness: missing tolerance" setup = [OracleHarness] begin
     using .OracleHarness: tolerance
-    # The DFT row is added with its measured defect; until then the comparison throws.
-    @test_throws "oracle: no tolerance row dft_closed.energy for water_pbe_631g.total_energy" tolerance(
+    # The gradient-corrected energies carry the oracle's AO-screening defect, so they are no parity reference.
+    @test_throws "oracle: water_pbe_631g.total_energy is a known oracle defect, not a parity reference: the oracle screens an AO by value" tolerance(
         "water_pbe_631g", "total_energy"
     )
     @test_throws "oracle: no tolerance row (no map entry) for water_pbe_631g.mp2_correlation" tolerance(
