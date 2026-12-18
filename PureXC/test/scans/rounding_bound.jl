@@ -69,6 +69,7 @@ module RoundingBound
     Base.:<(a::Noisy, b::Noisy) = val(a) < val(b)
     Base.:<=(a::Noisy, b::Noisy) = val(a) <= val(b)
     Base.isless(a::Noisy, b::Noisy) = val(a) < val(b)
+    Base.isfinite(a::Noisy) = isfinite(val(a))
     Base.:(==)(a::Noisy, b::Noisy) = val(a) == val(b)
     Base.max(a::Noisy{Tt}, b::Noisy{Tt}) where {Tt} = val(a) >= val(b) ? a : b
     Base.min(a::Noisy{Tt}, b::Noisy{Tt}) where {Tt} = val(a) <= val(b) ? a : b
