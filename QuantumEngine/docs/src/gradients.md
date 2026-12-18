@@ -1,0 +1,74 @@
+# Nuclear gradients
+
+## The oracle's gradients
+
+The oracle's analytic gradient at commit 8871d5f1, read from its source, with file and line for
+each part (paths under `src/` of the oracle), and what QuantumEngine does with each: ports it,
+deviates from it (the deviation is listed in [Parity with the oracle](parity.md) with the code
+that makes it), or does not need it. The gradient is `+dE/dR` in Ha/bohr throughout.
+
+### Assembly
+
+| oracle | file and line | QuantumEngine |
+|---|---|---|
+| `compute_gradient_result` sums nuclear repulsion, one-electron (T + V), Pulay, XC, two-electron, PCM and SMD-CDS terms | `gradients/total.rs:13-96`, sum `:89-93` | ports the sum of the first five; the components are kept apart (`GradientResult`), solvation is step 11's |
+| a result with a β density is sent to `uhf::uhf_gradient` | `gradients/total.rs:39`, `:73-76` | ports: restricted and unrestricted share one assembly with `W^α + W^β` and both spin densities |
+| the XC gradient is computed before the restricted/unrestricted branch, with the total density passed as the α density; for an unrestricted result it is discarded and `uhf_gradient` computes it again with `P_α = P − P_β` | `gradients/total.rs:30-34`, `gradients/uhf.rs:20`, `:40-44` | not needed: one XC gradient per call. The oracle's unrestricted DFT gradient time holds two XC gradients |
+| `n_occ = Σ Z / 2` (integer division) for the restricted W, ignoring the charge | `gradients/total.rs:25-27` | deviates: W from the SCF result's occupations and orbital energies. The oracle's W is wrong for a closed-shell anion (Σ Z odd, one orbital short) and a dication (Σ Z even, one orbital too many); for a closed-shell monocation such as H3O⁺, Σ Z is odd and `(Σ Z) ÷ 2` equals the occupied count, so its gradient is not affected |
+| exact-exchange fraction of the restricted path: `xc.exx()`, or 1 without a functional; the unrestricted path reads `options.exchange_fraction()` | `gradients/total.rs:28`, `gradients/uhf.rs:25` | ports: one fraction, read from the Fock builder. The two oracle reads agree for every CLI input, which sets `exact_exchange` from the functional (`scf/scf_cycle.rs:237-246`) |
+| RI-J and RI-K each fall back silently to the 4-center gradient when the auxiliary basis does not build (RI-K: `(exx = x) − (exx = 0)`, two 4-center passes) | `gradients/total.rs:44-55`, `:58-67` | deviates: a missing auxiliary basis throws; exact K alone is one pass of `eri_gradient_contract!` with the J factor 0 |
+| default auxiliary basis `def2-SVP-JKFIT` | `gradients/total.rs:44`, `:58` | deviates: `def2-universal-jkfit` |
+| `uhf_gradient` runs the 4-center UHF two-electron gradient whatever the RI options | `gradients/uhf.rs:31` | deviates: every J/K path, restricted and unrestricted |
+| no PT2 term for double hybrids or MP2 in `compute_gradient_result`; the optimizer alone adds `c_MP2 · compute_mp2_correlation_gradient` when its auxiliary basis builds | `gradients/total.rs:13-96`; `optimization/optimizer.rs:112-135` | deviates: a double hybrid throws `NotImplemented` until the double-hybrid gradient (step 10b); the MP2 gradient is step 09's. The oracle's NEB, IRC, BOMD and numerical Hessian, which call `compute_gradient_result`, omit the term |
+| D3 dispersion only inside the optimizer, with the functional fixed to `"pbe"` | `optimization/optimizer.rs:138-149` | deviates: the dispersion gradient is step 06b's, with the functional in use |
+| no electric-field or Hubbard term | `gradients/total.rs:13-96` | deviates: a gradient of a run under `WithField` or `WithHubbard` throws `NotImplemented` naming step 21 |
+| the optimizer removes the mean force (`Σ_A G_A / natom` from each atom) before it prints `|grad|` | `optimization/optimizer.rs:152-166`, `:172-175` | not needed in the gradient; the optimization comparison (step 07a) states it |
+
+### Terms
+
+| oracle | file and line | QuantumEngine |
+|---|---|---|
+| nuclear repulsion `−Σ_B Z_A Z_B (R_A − R_B)/R³`, point charges included, pairs with `R < 1e-12` skipped | `gradients/nuclear.rs:12-73` | ports (no point charges in step 06). `gradients/nuclear_repulsion.rs` is not compiled (not in `gradients/mod.rs`) |
+| one-electron T + V over unique shell pairs with weight 2 off the diagonal, all atoms per pair, `rayon` fold and reduce | `gradients/one_electron.rs:11-71` | ports through step 03's kernels |
+| restricted W `= 2 Σ_{i<n_occ} ε_i c_i c_iᵀ`, else `½ P F P`; the Pulay term is subtracted | `gradients/pulay.rs:17-32`, `:82` | ports, with W from the occupations |
+| unrestricted W `= P_α F_α P_α + P_β F_β P_β`, atoms matched to shells by position equality | `gradients/pulay.rs:104-106`, `:123-125` | deviates: `W^σ = Σ_i n_i^σ ε_i^σ c_i c_iᵀ` (equal at convergence); atoms matched by index |
+| 4-center derivative loop: unique quartets, Schwarz bounds rebuilt per call with threshold 1e-11, 8-fold weights, every atom differentiated per quartet | `gradients/two_electron.rs:28-29`, `:46-57`, `:80-99` | deviates: step 03's `eri_gradient_contract!` (four centers, the fourth by translational invariance) |
+| restricted 2-e weight `½ w (P_ij P_kl D − ¼ a_x (P_ik P_jl + P_il P_jk) D)` | `gradients/two_electron.rs:99` | ports |
+| unrestricted 2-e weight with `P = P_α + P_β` in J and `½ a_x` on each spin's K | `gradients/two_electron.rs:191-198` | ports |
+| `grad_ri_j`: fit `d = V⁺ r` (eigenvalues of the metric above 1e-10 kept), 3-center term `Σ d_P P_μν ∇(μν|P)`, 2-center term `−½ Σ d_P d_Q ∇(P|Q)` | `gradients/ri.rs:11-112`, `:166-175` | ports, with the pseudo-inverse metric of `RIContext` |
+| `grad_ri_k`: the exact derivative of the closed-shell `E_K = −Σ_ij r_ijᵀ V⁻¹ r_ij` over the doubly occupied orbitals: 2-center weight `+1.0` on `G = d dᵀ`, 3-center weight `−2.0` on `P' = C d_Q Cᵀ`; metric eigenvalues above 1e-12 kept; `n_occ` = the count of positive occupations | `gradients/ri.rs:179-334`, `:199`, `:257`, `:307`; `gradients/total.rs:60-62` | ports; added as `a_x · g_K`, as the oracle adds `ex_frac · gk` (`gradients/total.rs:62`). Compared with the oracle directly, with no factor |
+
+### Exchange-correlation term
+
+`grad_xc_rks` (`gradients/dft_xc.rs`) and `grad_xc_udft` (`gradients/dft_xc_spin.rs`):
+
+| oracle | file and line | QuantumEngine |
+|---|---|---|
+| the grid is rebuilt from `grid_level` inside the call (`get_grid_params`, `DftGrid::new`) | `dft_xc.rs:52-53`, `dft_xc_spin.rs:50-51` | deviates: the SCF's own `MolecularGrid` is reused |
+| restricted: shells within 20 bohr of the point are evaluated | `dft_xc.rs:76-79` | not needed: the batch screening of the SCF grid |
+| unrestricted: no distance cut; each AO with `|φ| > 1e-15` at the point is kept | `dft_xc_spin.rs:78-89` | not needed: the batch screening of the SCF grid |
+| density pairs with `|P_μν| < 1e-22` (restricted) or `|P^α_μν| + |P^β_μν| < 1e-18` (unrestricted) skipped | `dft_xc.rs:108`, `dft_xc_spin.rs:101` | not needed |
+| points with `ρ < 1e-15` skipped | `dft_xc.rs:125`, `dft_xc_spin.rs:122` | ports PureXC's low-density rule of the SCF path |
+| scalar Libxc call per point; `½ τ` passed to the meta-GGA | `dft_xc.rs:145-149`, `dft_xc_spin.rs:158-162` | deviates: batched PureXC on the SCF batches, in PureXC's τ convention |
+| exchange scaled by `exchange_scale()`, correlation by `1 − c_MP2` for double hybrids | `dft_xc.rs:151-169`, `dft_xc_spin.rs:150-171` | ports through the `XCSpec` weights |
+| Becke weight term for `w_host > 1e-12`: `Σ_{a ≠ host} (w/w_host) ∂w_host/∂R_a ρ ε`, added to atom `a` and subtracted from the host | `dft_xc.rs:171-185`, `dft_xc_spin.rs:173-187` | ports, one point at a time, without the 4-D weight-gradient array |
+| basis term with AO Hessians, each contribution added to the AO's atom and subtracted from the host when they differ | `dft_xc.rs:187-230`, `dft_xc_spin.rs:189-241` | ports: every point moves with its host atom, so `Σ_A G_A = 0` term by term |
+| `rayon` fold and reduce, summation order not fixed | `dft_xc.rs:68`, `:233-244` | deviates: per-worker accumulators reduced in worker order, so the result is the same on every run at a fixed worker count |
+
+From 4a78a1d to 8871d5f1, `dft_xc.rs` and `dft_xc_spin.rs` change in 11 lines each: the
+exchange scale moves to `XcMethod::exchange_scale()` (which leaves Libxc hybrid exchange
+functionals with `id_x ≥ 400` unscaled) and the correlation gains the `1 − c_MP2` factor of
+double hybrids. `ri.rs` takes the metric's eigenvectors from faer, and `mp2.rs` solves its
+Z-vector system with faer (2 lines). `total.rs`, `pulay.rs`, `two_electron.rs`, `uhf.rs` and
+`nuclear.rs` are unchanged.
+
+### Not ported
+
+| oracle | file and line | why |
+|---|---|---|
+| MP2 relaxed-density gradient, with a finite-difference fallback (steps of 1e-4 bohr) when the analytic one fails | `gradients/mp2.rs:41`, `:323`, `:523-536`, `:540-549` | the MP2 gradient is step 09's, the double-hybrid gradient step 10b's |
+| TDDFT excited-state "gradient": a difference-density scheme without the Z-vector, called only from the oracle's tests | `gradients/tddft.rs:19`, `tests/tddft_gradient_tests.rs:8` | step 21 |
+| `rhf_gradient`, a second assembly with grid level 1 and the `½ P F P` W, not called by `compute_gradient_result` | `gradients/rhf.rs:16-60` | not needed |
+
+The CLI prints no gradient vector; `optimize` prints the norm of the mean-force-free gradient per
+step (`io/writer.rs:56`).
