@@ -208,14 +208,9 @@ end
 end
 
 # The O2 triplet UMP2 (6-31G, the oracle's def2-SVP-JKFIT placeholder, two frozen orbitals)
-# against the 8871d5f1 capture `o2_ump2_631g` (key `mp2_correlation`) at its `mp2.energy`
-# tolerance, 1e-9 Ha. QE gives −0.23874262975 against the printed −0.2387464364, a residual of
-# +3.81e-6 (same-spin +1.6e-6, opposite-spin +2.2e-6 against the oracle's printed E(AA) + E(BB) and
-# E(AB)); QE's own value moves by 2e-11 between energy_tol 1e-8 and 1e-10. The oracle's UHF energy
-# lies 3.5e-9 Ha above QE's converged one, and its last iterations change the energy by 2e-8, 9e-10
-# and 3e-11: its orbitals are not converged. A QE UHF stopped at commutator 1e-4, 3.7e-9 Ha above
-# the converged energy, shifts QE's MP2 by 3.6e-6 (same-spin 1.6e-6, opposite-spin 2.0e-6), the
-# size of the residual. The item stays broken until the capture is taken at a converged UHF.
+# against the capture `o2_ump2_631g` (key `mp2_correlation`) at its `mp2.energy` tolerance,
+# 1e-9 Ha. The MP2 energy moves about 1e3 times as far as the UHF energy when the orbitals are
+# not converged (3.6e-6 Ha for 3.7e-9 Ha), so the capture converges the oracle's UHF to 1e-12.
 @testitem "mp2: o2 parity" setup = [Fixtures, RISCF, MP2Ref, OracleHarness] begin
     using QuantumEngine.SCF: UnrestrictedReference
     using QuantumEngine.Integrals: RIContext
@@ -228,8 +223,7 @@ end
     mo = Tuple(ri_mo_integrals(ctx, r.mo_coefficients[s], n, bs.nao - n; frozen = fc) for (s, n) in ((1, r.n_alpha), (2, r.n_beta)))
     e = mp2(r, mo; frozen = fc)
     d = e.E_corr - OracleHarness.reference("o2_ump2_631g", "mp2_correlation")
-    @test 3.0e-6 < d < 5.0e-6
-    @test_broken abs(d) <= OracleHarness.tolerance("o2_ump2_631g", "mp2_correlation")
+    @test abs(d) <= OracleHarness.tolerance("o2_ump2_631g", "mp2_correlation")
 end
 
 # Class (b): the contraction against direct sums over the four-index integrals rebuilt from the
