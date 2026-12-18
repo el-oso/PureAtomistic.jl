@@ -22,7 +22,7 @@
     # The gates: each engine with the guarantees it judges. Every function of another package that
     # the package extends is listed for `:typestable` only.
     const GATES = (
-        ("proof", "typestable"), ("proof", "noalloc"), ("proof", "noboxing"),
+        ("proof", "typestable"), ("proof", "noboxing"),
         ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )

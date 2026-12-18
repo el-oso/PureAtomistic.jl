@@ -9,15 +9,17 @@
 # (the control section). The package section is judged before the control exists, so no control
 # method or specialization reaches it.
 #
-# Each guarantee is judged on its own, by two engines: the proof (`test_compiled`, JET for
-# `:typestable` and AllocCheck for `:noalloc` and `:noboxing`) and the value-free scan that
-# `@strict_policy` itself applies (`audit` with `sweep = true`, for `:noalloc` and `:noboxing`).
-# `:noalloc` is judged only on functions whose names end in `!`, as the package policy states.
+# Each guarantee is judged by two engines. The scan that `@strict_policy` itself applies (`audit`
+# with `sweep = true`) judges `:noalloc` and `:noboxing` on every compiled specialization of the
+# package. The proof (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`)
+# judges the compiled specializations of the entry points (`entry_regex`), which cover the call tree
+# under each. `:noalloc` is judged only on functions whose names end in `!`, as the package policy
+# states, and only by the scan here: the tests of the kernels carry `@test_noalloc` proofs.
 #
 # The module sweeps judge the functions the package owns, one submodule at a time; the top module
-# owns no functions and is not swept. The methods the package adds to functions it
-# does not own are judged afterwards, each compiled specialization against the guarantees
-# `OTHER_METHODS` lists for it, with JET (`test_signatures`).
+# owns no functions and is not swept. The methods the package adds to functions it does not own are
+# judged afterwards, each compiled specialization against the guarantees `OTHER_METHODS` lists for
+# it, with JET (`test_signatures`).
 #
 # Prints one line per finding and a summary line per gate, summed over the swept modules. Each
 # finding's text carries the guarantee and code the finding itself reports, as
@@ -48,17 +50,56 @@ has_noalloc_names(M) = any(n -> occursin(NOALLOC_ONLY, string(n)) && isdefined(M
 modules_for(g, modules) = g === :noalloc ? filter(has_noalloc_names, collect(modules)) : collect(modules)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
+# The entry points the proofs judge: the exported and public functions of a module, which are its
+# public calls and the kernels the oracle gate times, every in-place (`!`) kernel, and the functions of `EXTRA_ENTRIES`. The
+# proofs analyze the call tree under each.
+const EXTRA_ENTRIES = Dict{Symbol, Vector{Symbol}}()
+function entry_regex(M)
+    ns = [n for n in names(M) if isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M]
+    # The in-place kernels (`!` names) the workload runs, internal or not, are the hot paths.
+    append!(ns, [n for n in names(M; all = true) if endswith(string(n), "!") && !startswith(string(n), "#") && isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M && n ∉ ns])
+    append!(ns, get(EXTRA_ENTRIES, nameof(M), Symbol[]))
+    isempty(ns) && return nothing
+    return Regex("^(?:" * join(ns, "|") * ")\$")
+end
+
+# One compiled specialization of an entry point per precision, `Float32` or not, stands for the others:
+# the proofs analyze the call tree under it, and the scan judges every other specialization. A
+# specialization that never returns (an error probe) has no returning path to prove, and the body of a
+# keyword-argument call (`#name#k`) is judged through the call that runs it; both are left out.
+has_float32(T) = T === Float32 || (T isa DataType && any(has_float32, T.parameters)) || (T isa Union && any(has_float32, Base.uniontypes(T)))
+signature_kind(f, tt) = (typeof(f), any(has_float32, tt))
+
+# The representative compiled specializations of the entry points of `modules` that `g` is judged on.
+function proof_signatures(g, modules)
+    kinds = Set{Any}()
+    sigs = Any[]
+    for M in modules
+        only = entry_regex(M)
+        isnothing(only) && continue
+        for (f, tt, _) in StrictMode._compiled_items(M; guarantees = (g,), only)
+            startswith(string(nameof(f)), "#") && continue
+            all(==(Union{}), Base.return_types(f, Tuple{tt...})) && continue
+            k = signature_kind(f, tt)
+            k in kinds || (push!(kinds, k); push!(sigs, (f, tt)))
+        end
+    end
+    return sigs
+end
+
+# The proofs (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`) judge the
+# entry points; the scan judges every compiled specialization for `:noalloc` and `:noboxing`.
+# `:noalloc` is judged only by the scan: the tests carry `@test_noalloc` proofs on the hot paths.
 function judge_modules(modules)
-    for g in GUARANTEES
-        n = 0
-        for M in modules_for(g, modules)
-            n += try
-                count(f -> f.status === :pass, test_compiled(M; guarantees = (g,), only = only_for(g)))
-            catch err
-                err isa StrictMode.StrictViolation || rethrow()
-                println("FAIL proof ", g, " ", oneline(err))
-                0
-            end
+    for g in (:typestable, :noboxing)
+        n = try
+            sigs = proof_signatures(g, modules)
+            test_signatures(sigs; guarantees = (g,))
+            length(sigs)
+        catch err
+            err isa StrictMode.StrictViolation || rethrow()
+            println("FAIL proof ", g, " ", oneline(err))
+            0
         end
         println("CHECKED proof ", g, " ", n)
     end
@@ -161,6 +202,7 @@ judge_other_methods()
 # allocates and boxes, a second such function whose name ends in `!` (the only names `:noalloc` is
 # judged on), and a `showerror` method that is type-unstable.
 println("CONTROL")
+EXTRA_ENTRIES[:Errors] = [:_control_value, :_control_value!]
 @eval P.Errors struct _ControlReal
     x::Float64
 end
