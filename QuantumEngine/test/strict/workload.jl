@@ -164,6 +164,11 @@ function two_electron_gradient_run(path, ref, mol, bs, o)
     QuantumEngine.Gradients.two_electron_gradient!(G, ws, r, SCFm.exact_exchange(st.builder))
     QuantumEngine.Gradients.two_electron_gradient!(G, ws, r, zero(eltype(G)))
     close(ws)
+    hws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder)
+    res = QuantumEngine.Gradients.GradientResult{eltype(G)}(length(mol.atoms))
+    QuantumEngine.Gradients.gradient!(res, hws, r)
+    close(hws)
+    QuantumEngine.Gradients.gradient(mol, bs, r, st.builder)
     close(st)
     return G
 end

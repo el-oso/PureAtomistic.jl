@@ -68,9 +68,10 @@ using QuantumEngine.Integrals: MDEngine, JKWorkspace, ERIWorkspace, RIContext, e
 using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_orthogonalizer!, roothaan!, occupations!,
     density!, gwh_guess!, DIIS, extrapolate!, reset!, run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, PackedJK,
     DirectJK, RIJ, RIJK, RIK, level_shift!, population, Mulliken, Lowdin, OracleDDAPC, SCFResult, EnergyComponents,
-    IterationRecord, KohnSham, RestrictedOpenReference, SADGuess
+    IterationRecord, KohnSham, RestrictedOpenReference, SADGuess, SCFState, resume_scf
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2
-using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
+using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!, GradientWorkspace, GradientResult,
+    gradient!
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -166,6 +167,12 @@ const QE_KS_KERNELS = ("scf_dft",)
 # `P = 2 C_occ C_occᵀ`; `g_xc_uks` takes `P_α` and `P_β` from the same orbitals filled `nocc + (m − 1)/2`
 # and `nocc − (m − 1)/2` deep (`--multiplicity m`). `check` is the sum of the squares of the gradient.
 const QE_XCGRAD_KERNELS = ("g_xc_rks", "g_xc_uks")
+
+# The whole Hartree-Fock gradient at a converged SCF: `g_total` converges the SCF of the row's reference
+# (`--multiplicity`, `--scf-convergence`, the J/K path of `--ri` with `--aux`, direct 4-center without it)
+# untimed, builds the `GradientWorkspace`, and times `gradient!`. `check` is the sum of the squares of the
+# gradient. A row with `--method` (a Kohn-Sham gradient) has no QuantumEngine arm yet.
+const QE_GTOTAL_KERNELS = ("g_total",)
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
 const JK_CHOICE_SAMPLES = 3
@@ -475,8 +482,8 @@ function _arm(args)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        (k in RI_KERNELS) == !isempty(auxname) ||
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in QE_GTOTAL_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it"))
     end
 
@@ -594,6 +601,30 @@ function _arm(args)
             end
             count = size(grid.points, 2)
             checks = (; check = sum_squares(G))
+        elseif kernel in QE_GTOTAL_KERNELS
+            isnothing(getopt(args, "method", nothing)) ||
+                throw(ArgumentError("bench: g_total has a QuantumEngine arm for Hartree-Fock rows only"))
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            mult = parse(Int, getopt(args, "multiplicity", "1"))
+            smol = Molecule(mol.atoms; multiplicity = mult)
+            ri = getopt(args, "ri", "")
+            method = isempty(ri) ? HartreeFock(DirectJK()) : ri == "rijk" ? HartreeFock(RIJK(aux)) :
+                ri == "rij" ? HartreeFock(RIJ(aux)) : throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
+            st = SCFState(
+                mult == 1 ? RestrictedReference() : UnrestrictedReference(), smol, bs, method;
+                options = SCFOptions(energy_tol = conv, nworkers = threads), S = g.S, H = g.H
+            )
+            gws = nothing
+            try
+                scf = resume_scf(st)
+                gws = GradientWorkspace(smol, bs, st.builder; nworkers = threads)
+                res = GradientResult{Float64}(length(mol.atoms))
+                mn, md = time_calls(() -> gradient!(res, gws, scf), reps)
+                checks = (; check = sum_squares(res.total))
+            finally
+                isnothing(gws) || close(gws)
+                close(st)
+            end
         elseif kernel in ("h_overlap", "h_kinetic", "h_nuclear")
             # Every block ∂²X/∂R_a∂R_b over all ordered atom pairs, as the oracle's per-shell-pair
             # functions return every block; check = Σ of the squares of every block entry.
@@ -999,7 +1030,7 @@ const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
 # The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
-const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks")
+const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),

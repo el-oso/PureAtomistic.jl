@@ -12,6 +12,7 @@
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl"]
+"src/gradients/assemble.jl" = ["gradients_hf_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
 "src/gradients/two_electron.jl" = ["gradients_two_electron_tests.jl"]
 "src/gradients/weighted.jl" = ["gradients_result_tests.jl"]
@@ -1868,3 +1869,33 @@ file = "src/scf/state.jl"
 find = 'pt2(m.spec) == (0, 0) ||'
 replace = 'true ||'
 expect = "roks: refused"
+
+# Hartree-Fock gradient assembly.
+
+[[mutation]]
+name = "hf-gradient-beta-channel-dropped"
+file = "src/gradients/assemble.jl"
+find = "    for s in 1:N\n"
+replace = "    for s in 1:1\n"
+expect = "hf gradient: fd"
+
+[[mutation]]
+name = "hf-gradient-restricted-electron-count"
+file = "src/gradients/assemble.jl"
+find = "(scf.n_alpha + scf.n_beta,)"
+replace = "(scf.n_alpha,)"
+expect = "hf gradient: fd"
+
+[[mutation]]
+name = "hf-gradient-total-sign"
+file = "src/gradients/assemble.jl"
+find = "total[k, A] += G[A, k]"
+replace = "total[k, A] -= G[A, k]"
+expect = "hf gradient: components"
+
+[[mutation]]
+name = "hf-gradient-pulay-density"
+file = "src/gradients/assemble.jl"
+find = "pulay_gradient!(G, ws.one, ws.Wd)"
+replace = "pulay_gradient!(G, ws.one, ws.P)"
+expect = "hf gradient: fd"

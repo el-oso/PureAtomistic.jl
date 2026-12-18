@@ -251,7 +251,10 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
   gradient of N along z is -0.0390969 Ha/bohr, the central finite difference of its own energies
   (steps 1e-4, 1e-3, 2e-3 Å, Richardson) is -0.0106684, a difference of 0.0284. Its reference is
   QuantumEngine's finite-difference gradient. `h3o_plus_rhf_631g` is compared with
-  the oracle directly.
+  the oracle directly. The Hartree–Fock gradient of `Gradients.gradient!` agrees with the oracle's
+  total within 3.8e-8 (`water_rhf_631g`), 2.0e-7 (`h3o_plus_rhf_631g`) and 1.95e-6 (`oh_uhf_631g`,
+  whose oracle SCF energy lies 7.1e-9 Ha above QuantumEngine's) Ha/bohr; the central difference of
+  QuantumEngine's energies confirms the CN⁻ gradient the oracle gets wrong.
 - Unrestricted XC computed twice. With a β density, `compute_gradient_result` evaluates the XC
   gradient with the total density as α (`gradients/total.rs:30-34`), discards it when it returns
   `uhf::uhf_gradient` (`:73-76`), and `uhf_gradient` evaluates it again from the spin densities

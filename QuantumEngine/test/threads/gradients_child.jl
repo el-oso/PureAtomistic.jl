@@ -8,6 +8,8 @@
 using Test, QuantumEngine
 using QuantumEngine: build_basis, Molecule, Atom
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
+using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference
+using QuantumEngine.Gradients: gradient
 using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCGradientWorkspace, xc_gradient!
 
 run_grad = (spec, grid, bs, mol, P, nworkers) -> begin
@@ -47,6 +49,33 @@ end
     # occurs. The measured max |G4 − G1| is 3.9e-15; the pin is 1000 eps of max |G1|.
     println("xc gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
     @test maximum(abs, G4 .- G1) <= 1000 * eps() * maximum(abs, G1)
+end
+
+# The Hartree-Fock gradient of water at four workers, run with the argument `hf`: equal across runs
+# and within 1000 eps of its largest entry of the one-worker result.
+if "hf" in ARGS
+@testset "hf gradient workers" begin
+    mol = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+    bs = build_basis(mol, "6-31g")
+    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10))
+    scf = try
+        resume_scf(st)
+    finally
+        close(st)
+    end
+    G1 = gradient(mol, bs, scf, st.builder; nworkers = 1).total
+    G4 = gradient(mol, bs, scf, st.builder; nworkers = 4).total
+    G4b = gradient(mol, bs, scf, st.builder; nworkers = 4).total
+    @test G4 == G4b
+    println("hf gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
+    @test maximum(abs, G4 .- G1) <= 1000 * eps() * maximum(abs, G1)
+end
 end
 
 # The same for separate spin densities, run with the argument `unrestricted`.

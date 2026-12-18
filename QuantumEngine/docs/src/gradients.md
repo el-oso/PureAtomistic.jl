@@ -115,6 +115,31 @@ well-conditioned fitting set; the Float32 metric of `def2-universal-jkfit` (cond
 rejected with an `ArgumentError`, so no Float32 gradient exists for that set. The Float32 exact
 (four-center) gradient agrees with Float64 to about 1e-6.
 
+## The Hartree–Fock gradient
+
+[`gradient!`](@ref QuantumEngine.Gradients.gradient!) fills a `GradientResult` for a converged
+`SCFResult` on a [`GradientWorkspace`](@ref QuantumEngine.Gradients.GradientWorkspace) built from the
+molecule, the basis set and the Fock builder of the run (`HFBuilder` for the exact paths, `RIBuilder`
+for `RIJ`, `RIJK` and `RIK`); `gradient` builds and closes the workspace for one call. The terms are
+
+- the nuclear repulsion;
+- the one-electron term with the total density `P = Σ_σ P_σ`;
+- the Pulay term with `W = Σ_σ Σ_i n_i ε_i C_i C_iᵀ` from the stored orbital energies and occupations
+  of each spin channel, so a run with a level shift or smearing is differentiated with the energies it
+  stored (the occupied orbitals are the ones with a nonzero occupation, not the first `n/2`);
+- the two-electron term of the J/K path of the builder, with the exchange fraction of the builder.
+
+The `xc` and `xc_weight` components are zero. The occupations of each channel must sum to its electron
+count (the total for a restricted result), or an `ArgumentError` is thrown. A builder of any other
+type (a method decorator, an ECP, Kohn–Sham) throws an `ArgumentError` rather than return the gradient
+of a different energy. The workspace holds one `natom × 3` buffer, three `nao × nao` matrices and an
+`nao × 2nao` scratch next to those of its one- and two-electron parts; `gradient!` does not allocate.
+The `nworkers` of the workspace are those of the one-electron terms; the two-electron term runs on the
+calling thread.
+
+The central differences of the tests (water on every J/K path, the OH radical, H3O⁺, a smeared run)
+move the geometry and re-converge the SCF to `energy_tol = 1e-12`.
+
 ## Finite-difference checks
 
 The tests compare each analytic two-electron gradient with central differences of the energy the
