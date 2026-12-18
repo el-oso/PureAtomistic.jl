@@ -20,7 +20,7 @@ const SHARDS = [
     (
         files = [
             "basis_build_tests.jl", "basis_data_tests.jl", "basis_ecp_tests.jl", "basis_geometry_tests.jl", "bench_cases_tests.jl", "boys_tests.jl",
-            "codeshape_tests.jl", "correlation_mp2_tests.jl", "derivatives_tests.jl", "dft_aos_hessian_tests.jl", "dft_aos_tests.jl", "dft_becke_tests.jl", "dft_ks_reference_tests.jl", "dft_ks_tests.jl",
+            "codeshape_tests.jl", "correlation_mp2_tests.jl", "derivatives_tests.jl", "dft_aos_hessian_tests.jl", "dft_aos_tests.jl", "dft_becke_tests.jl", "dft_ks_oracle_tests.jl", "dft_ks_reference_tests.jl", "dft_ks_tests.jl",
             "dft_radial_tests.jl", "dft_uks_tests.jl", "format_tests.jl", "gradients_nuclear_tests.jl", "gradients_result_tests.jl", "harness_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl",
             "inputs_tests.jl", "io_container_tests.jl", "json_tests.jl", "juliac_tests.jl", "lenient_tests.jl", "live_tests.jl", "logger_tests.jl",
             "molden_tests.jl", "one_electron_tests.jl", "oracle_lebedev_tests.jl", "packed_tests.jl", "references_tests.jl", "ri_tests.jl",
