@@ -38,6 +38,7 @@ end
             "water_rhf_sto3g_1e10", "water_rhf_sto3g_1e12", "water_rhf_631g_1e12",
             "water_rij_631g_universal_1e10", "water_rij_631g_universal_1e12",
             "water_rij_631g_svpjkfit_1e10", "water_rij_631g_svpjkfit_1e12",
+            "water_rhf_631g_1e8", "water_rij_631g_universal_1e8", "water_rij_631g_svpjkfit_1e8",
             "water_rijk_631g_universal_1e10", "water_rijk_631g_universal_1e12",
             "water_rhf_631g_field_1e10", "water_rhf_631g_field_1e12",
             "benzene_rhf_631g", "benzene_rhf_631g_1e10",
