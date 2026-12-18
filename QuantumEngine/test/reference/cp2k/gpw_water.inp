@@ -1,15 +1,19 @@
+# CP2K version 2025.1, source revision git:9635df4 (flags: omp libint fftw3 libxc elpa parallel scalapack spglib).
+# One run produced gpw-ELECTRON_DENSITY-1_0.cube, gpw-TOTAL_DENSITY-1_0.cube and the printed DDAPC charges
+# O -0.633455, H 0.316727, H 0.316727 ("DDAP FULL DENSITY charges"). BASIS_SET_FILE_NAME and POTENTIAL_FILE_NAME
+# name the files of the CP2K distribution (BASIS_MOLOPT, GTH_POTENTIALS) by file name. The cubes (23 MB each) are
+# reduced by reduce_cubes.jl to gpw_water_density_g.toml.
 &GLOBAL
-  PROJECT water631g
+  PROJECT gpw
   RUN_TYPE ENERGY
   PRINT_LEVEL MEDIUM
 &END GLOBAL
 &FORCE_EVAL
   METHOD QUICKSTEP
   &DFT
-    BASIS_SET_FILE_NAME ./BASIS_631G
-    POTENTIAL_FILE_NAME ALL_POTENTIALS
+    BASIS_SET_FILE_NAME BASIS_MOLOPT
+    POTENTIAL_FILE_NAME GTH_POTENTIALS
     &QS
-      METHOD GAPW
       EPS_DEFAULT 1.0E-12
     &END QS
     &POISSON
@@ -17,8 +21,8 @@
       POISSON_SOLVER MT
     &END POISSON
     &MGRID
-      CUTOFF 600
-      REL_CUTOFF 60
+      CUTOFF 300
+      REL_CUTOFF 40
     &END MGRID
     &SCF
       SCF_GUESS ATOMIC
@@ -26,22 +30,8 @@
       MAX_SCF 60
     &END SCF
     &XC
-      &XC_FUNCTIONAL NONE
+      &XC_FUNCTIONAL PADE
       &END XC_FUNCTIONAL
-      &HF
-        FRACTION 1.0
-        &SCREENING
-          EPS_SCHWARZ 1.0E-12
-        &END SCREENING
-        &INTERACTION_POTENTIAL
-          POTENTIAL_TYPE TRUNCATED
-          CUTOFF_RADIUS 5.0
-          T_C_G_DATA t_c_g.dat
-        &END INTERACTION_POTENTIAL
-        &MEMORY
-          MAX_MEMORY 2000
-        &END MEMORY
-      &END HF
     &END XC
     &DENSITY_FITTING
       NUM_GAUSS 3
@@ -50,8 +40,12 @@
       PFACTOR 1.5
     &END DENSITY_FITTING
     &PRINT
-      &MOMENTS ON
-      &END MOMENTS
+      &E_DENSITY_CUBE
+        STRIDE 1 1 1
+      &END E_DENSITY_CUBE
+      &TOT_DENSITY_CUBE
+        STRIDE 1 1 1
+      &END TOT_DENSITY_CUBE
     &END PRINT
   &END DFT
   &PROPERTIES
@@ -69,12 +63,12 @@
       H  5.29177210903  4.53457210903  4.82257210903
     &END COORD
     &KIND H
-      BASIS_SET 6-31G
-      POTENTIAL ALL
+      BASIS_SET DZVP-MOLOPT-GTH
+      POTENTIAL GTH-PADE-q1
     &END KIND
     &KIND O
-      BASIS_SET 6-31G
-      POTENTIAL ALL
+      BASIS_SET DZVP-MOLOPT-GTH
+      POTENTIAL GTH-PADE-q6
     &END KIND
   &END SUBSYS
 &END FORCE_EVAL

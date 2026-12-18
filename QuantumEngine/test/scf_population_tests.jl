@@ -601,7 +601,7 @@ end
 @testitem "bloechl: strict signatures" setup = [Fixtures] begin
     using StrictModeTest: test_signatures, @test_noalloc
     using QuantumEngine.SCF: Bloechl, _density_ft, _nuclear_ft, _bloechl_accumulate!, _bloechl_fit, _reciprocal_vectors,
-        _HermiteDensity
+        _HermiteDensity, _bloechl_system
     using QuantumEngine.Integrals: SVector
     for T in (Float64, Float32)
         V3, C = SVector{3, T}, Complex{T}
@@ -610,6 +610,7 @@ end
             (_nuclear_ft, (V3, Vector{V3}, Vector{T})),
             (_reciprocal_vectors, (V3, T)),
             (_bloechl_fit, (Vector{V3}, Vector{C}, Vector{V3}, Vector{T}, T, T)),
+            (_bloechl_system, (Vector{V3}, Vector{C}, Vector{V3}, Vector{T}, T, T)),
             (Bloechl{T}, (V3, T, T, T, Int)),
             (Bloechl{T}, (Float64,)), (Bloechl, (Float64,)), (Bloechl{T}, (V3,)), (Bloechl, (V3,)),
             (_bloechl_accumulate!, (Matrix{T}, Vector{T}, Vector{C}, V3, C, Vector{V3}, Vector{T}, T)),
@@ -627,24 +628,135 @@ end
     @test (test_signatures([sig]; guarantees = (:typestable, :noboxing)); true)
 end
 
-# CP2K 2025.1's DDAPC charges, Mulliken charges, energy and dipole for water HF/6-31G in a 20 bohr cube
-# (`test/reference/cp2k/`), printed beside ours. Gated: the reference's charge sum against its integrated
-# charge (6 printed decimals, three entries) and the equality of its hydrogens. The comparison itself is not gated:
-# the densities differ by 4.7e-4 Ha in the energy and 1.0 % in the dipole, and the DDAPC charges by 0.9 %.
-@testitem "bloechl: CP2K reference" setup = [Fixtures] begin
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, population, Bloechl,
-        Mulliken, dipole_moment
-    using QuantumEngine.Integrals: overlap, dipole
+# The cube reader and the propagation of the cube's printed digits through the fit
+# (`test/reference/cp2k/reduce_cubes.jl`), on a synthetic density of two Gaussians in a 12 × 13 × 14 bohr cell
+# sampled on 24 × 26 × 28 points and printed to 5 significant digits as CP2K does. Gaussian densities
+# exp(−a |r − R|²) transform to (π/a)^(3/2) exp(−G²/4a) exp(−i G·R); the sampled transform differs from it by
+# the rounding of the printed digits (bounded by `rounding_bound`) and by aliasing (below 1e-30 here). The
+# fit's change under the rounding stays within the stated worst case `charge_error(...).bound`.
+@testitem "bloechl: cube reader" begin
+    using QuantumEngine.SCF: _bloechl_fit
+    using QuantumEngine.Integrals: SVector
+    using Printf: @sprintf
+    include(joinpath(@__DIR__, "reference", "cp2k", "reduce_cubes.jl"))
+    using .CubeReduce: read_cube, transform, half_lattice, full_lattice, charge_error, rounding
+    L = SVector(12.0, 13.0, 14.0)
+    N = (24, 26, 28)
+    R = [SVector(5.0, 6.0, 7.0), SVector(6.3, 6.4, 7.9)]
+    a = (1.3, 2.0)
+    ρ(r) = sum(2 * exp(-a[k] * sum(abs2, r - R[k])) * (k == 1 ? 1.0 : -0.5) for k in 1:2)
+    f = [ρ(SVector((i - 1) * L[1] / N[1], (j - 1) * L[2] / N[2], (k - 1) * L[3] / N[3])) for i in 1:N[1], j in 1:N[2], k in 1:N[3]]
+    # CP2K's format: 0.xxxxxE±ee, six values per line, z fastest.
+    fmt(x) = iszero(x) ? "0.00000E+00" : (e = ceil(Int, log10(abs(x))); @sprintf("%.5fE%+03d", x / 10.0^e, e))
+    io = IOBuffer()
+    println(io, "title\ndensity")
+    println(io, "    2    0.000000    0.000000    0.000000")
+    for d in 1:3
+        v = ntuple(e -> e == d ? L[d] / N[d] : 0.0, 3)
+        println(io, @sprintf("%5d %11.6f %11.6f %11.6f", N[d], v...))
+    end
+    for k in 1:2
+        println(io, @sprintf("%5d %11.6f %11.6f %11.6f %11.6f", 1, 0.0, R[k]...))
+    end
+    vals = [f[i, j, k] for k in 1:N[3], j in 1:N[2], i in 1:N[1]]
+    for chunk in Iterators.partition(vals, 6)
+        println(io, join(("  " * fmt(x) for x in chunk)))
+    end
+    cube = read_cube(seekstart(io))
+    @test cube.N == SVector(N...)
+    @test cube.positions == R
+    @test maximum(abs, cube.data .- f) <= maximum(rounding, f)
+    @test all(abs.(cube.data .- f) .<= rounding.(f))
+    ns = half_lattice(L, 2.0)
+    g = transform(cube.data, L, ns)
+    h3 = prod(L) / prod(N)
+    ε = h3 * sum(rounding, f)
+    analytic(G) = sum((k == 1 ? 2.0 : -1.0) * (π / a[k])^1.5 * exp(-sum(abs2, G) / 4a[k]) * cis(-sum(G .* R[k])) for k in 1:2)
+    dev = maximum(abs(g[k] - analytic(2π .* SVector(ns[k] ./ L...))) for k in eachindex(ns))
+    println("bloechl: cube transform off by $(dev), rounding bound $(ε)")
+    @test dev <= ε
+    # The fit of the analytic transforms against the fit of the rounded cube moves each charge by no more than the bound.
+    pos = [SVector(5.0, 6.0, 7.0), SVector(6.3, 6.4, 7.9), SVector(4.0, 5.0, 6.0)]
+    G = full_lattice(L, ns)
+    gfull = vcat([[gk, conj(gk)] for gk in g]...)
+    exact = [analytic(Gk) for Gk in G]
+    radii = [0.5, 0.75, 1.125]
+    q = _bloechl_fit(G, ComplexF64.(gfull), pos, radii, 0.0, 2.0)
+    q0 = _bloechl_fit(G, ComplexF64.(exact), pos, radii, 0.0, 2.0)
+    err = charge_error(cube.data, L, ns, pos, 2.0)
+    println("bloechl: fit moved by $(q .- q0), bound $(err.bound), rms $(err.rms)")
+    @test all(abs.(q .- q0) .<= err.bound)
+    @test all(err.rms .<= err.bound)
+    # The functions of the reducer that do not call FFTL are type-stable and unboxed.
+    using StrictModeTest: test_signatures
+    using .CubeReduce: samples, charge_spectra, charge_bounds
+    V, I3 = SVector{3, Float64}, Vector{SVector{3, Int}}
+    sigs = [
+        (read_cube, (IOBuffer,)), (samples, (Array{ComplexF64, 3}, V, I3)), (half_lattice, (V, Float64)),
+        (full_lattice, (V, I3)), (rounding, (Float64,)),
+        (charge_spectra, (V, I3, Vector{V}, Float64, NTuple{3, Int})),
+        (charge_bounds, (Array{Float64, 3}, Array{Float64, 3})),
+    ]
+    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
+end
+
+# CP2K 2025.1's DDAPC charges of water (GPW, GTH-PADE pseudopotentials, DZVP-MOLOPT-GTH, a 20 bohr isolated cell,
+# `test/reference/cp2k/gpw_water.inp`) from the density CP2K printed on its real-space grid, 120³ points.
+# CP2K's `FIT_CHARGE` fits "FULL DENSITY": the total charge density, the valence electrons plus the
+# charge-balanced Gaussian cores (the manual's description of `TOT_DENSITY_CUBE`: "the combined density of the
+# valence electrons and charge-balanced core"), whose sum is the net charge (the printed charges sum to 0.000000,
+# not to the six valence electrons). The cube holds that sum, positive where the electrons dominate; the charge
+# density is its negative. `reduce_cubes.jl` took its transform on the cell's reciprocal lattice
+# (`gpw_water_density_g.toml`), and `_bloechl_fit` fits it with CP2K's `GCUT`, radii and cell.
+# The charges agree to the rounding of the cube's printed digits (5 significant digits): each charge's difference is
+# bounded by `charge_rounding_bound`, the worst case of that rounding through the fit operator
+# (`charge_error` in `reduce_cubes.jl`), plus 5e-7 for CP2K's printed 6 decimals. Measured differences
+# are -8.0e-6 and 4.5e-6; the standard deviation of the rounding is 6.2e-6 and 3.2e-6.
+@testitem "bloechl: CP2K GPW density" setup = [Fixtures] begin
+    using QuantumEngine.SCF: Bloechl, _bloechl_fit, _reciprocal_vectors
+    using QuantumEngine.Integrals: SVector
     using TOML
-    ref = TOML.parsefile(joinpath(@__DIR__, "reference", "cp2k", "water_631g_hf.toml"))
-    @test ref["cp2k"]["version"] == "CP2K version 2025.1"
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-12))
-    q = population(Bloechl(20.0), r, bs, mol)
-    qc = Float64.(ref["result"]["ddapc_charges"])
-    println("bloechl: CP2K − ours: DDAPC $(qc .- q), Mulliken $(Float64.(ref["result"]["mulliken_charges"]) .- population(Mulliken(), r, overlap(bs), bs, mol)), " *
-        "energy $(ref["result"]["total_energy"] - r.energy) Ha, dipole_z $(ref["result"]["dipole_z_debye"] / 2.541746473 - dipole_moment(r, dipole(bs), mol)[3]) au")
-    @test abs(sum(qc) - ref["result"]["net_charge_g_space"]) <= 3 * 5.0e-7
-    @test qc[2] == qc[3]
+    ref = TOML.parsefile(joinpath(@__DIR__, "reference", "cp2k", "gpw_water_density_g.toml"))
+    L = SVector{3, Float64}(ref["total"]["cell"])
+    gcut = ref["gcut"]
+    ns = ref["n"]
+    G = SVector{3, Float64}[]
+    for n in ns, s in (1, -1)
+        push!(G, 2π * SVector(s * n[1] / L[1], s * n[2] / L[2], s * n[3] / L[3]))
+    end
+    # The stored half-space is the lattice below `gcut`: the same wave vectors the fit's own lattice has.
+    full = _reciprocal_vectors(L, gcut)
+    @test length(G) == length(full)
+    @test sort(map(g -> round.(g; digits = 9), G)) == sort(map(g -> round.(g; digits = 9), full))
+    # CP2K's defaults are the fit's defaults.
+    b = Bloechl(L; gcut)
+    radii = [b.min_radius * b.pfactor^(k - 1) for k in 1:(b.num_gauss)]
+    pos = [SVector{3, Float64}(p) for p in ref["total"]["positions"]]
+    function charge_density(key, sign)
+        out = ComplexF64[]
+        for k in eachindex(ns)
+            v = sign * complex(ref[key]["re"][k], ref[key]["im"][k])
+            push!(out, v, conj(v))
+        end
+        return out
+    end
+    q = _bloechl_fit(G, charge_density("total", -1), pos, radii, 0.0, gcut)
+    cp2k = [-0.633455, 0.316727, 0.316727]
+    bound = Float64.(ref["total"]["charge_rounding_bound"])
+    rms = Float64.(ref["total"]["charge_rounding_rms"])
+    println("bloechl: CP2K GPW charges $(cp2k), ours $(q), difference $(q .- cp2k), rounding bound $(bound), rms $(rms)")
+    @test abs(sum(q)) <= 1.0e-12
+    @test all(abs.(q .- cp2k) .<= bound .+ 5.0e-7)
+    # The electrons and the Gaussian cores separately: the core of an ion Z with exponent α = 1 / 2 r_loc²
+    # (the "Gaussian exponent of the core charge distribution" CP2K prints: 8.154466 for O and 12.5 for H) transforms
+    # to Z exp(−G²/4α) exp(−i G·R), and electrons minus cores equal the total cube within the cubes' rounding.
+    α = [1 / (2 * 0.24762086^2), 1 / (2 * 0.2^2), 1 / (2 * 0.2^2)]
+    Z = [6, 1, 1]
+    el = charge_density("electron", 1)
+    tot = charge_density("total", 1)
+    core(Gk) = sum(Z[a] * exp(-sum(abs2, Gk) / 4α[a]) * cis(-sum(Gk .* pos[a])) for a in 1:3)
+    dev = maximum(abs(el[k] - core(G[k]) - tot[k]) for k in eachindex(G))
+    ε = ref["total"]["rounding_bound"] + ref["electron"]["rounding_bound"]
+    println("bloechl: electrons − cores − total off by $(dev), rounding bound $(ε)")
+    @test dev <= ε
 end
