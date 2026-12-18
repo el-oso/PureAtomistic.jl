@@ -1,10 +1,13 @@
 # The restricted open-shell Kohn–Sham (B3LYP, 6-31G) run of the OH radical stalls at a commutator
-# near 1e-7. The orbital pair (closed πx, open πy) rotates about the bond axis; that rotation is a
-# symmetry of the exact functional, so the energy along it is flat up to the ripple of the
-# atom-centered angular grid. This script takes the state a stalled run ends on, rotates the pair by
-# θ without iterating, and compares the energy, the effective-Fock gradient component of the pair
-# and the central-difference slope of the energy, on several grids. It also splits the residual
-# gradient of the stalled state into its orbital-pair blocks.
+# near 1e-7. A rotation of the whole density about the bond axis is a symmetry of the exact
+# functional, so the energy along it is flat up to the ripple of the atom-centered angular grid.
+# This script takes the state a stalled run ends on and, without iterating, (1) rotates only the
+# closed πx and open πy orbitals into each other by θ (a symmetry rotation only when the two
+# orbitals have the same shape) and (2) rotates the px, py AO coefficients of every orbital by φ
+# (the rigid rotation). For both it compares the energy, the effective-Fock gradient contracted
+# with the rotation's tangent and the central-difference slope of the energy, on several grids,
+# and it splits the residual gradient into its orbital-pair blocks and its component along the
+# rigid-rotation tangent.
 #
 #     julia -t 1 --project=QuantumEngine/test QuantumEngine/scratch/oh_pi_rotation.jl
 module OHPiRotation
