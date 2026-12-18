@@ -914,6 +914,22 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | water | def2-universal-jkfit | `scf_rik` | 1 | 51 ms | 946.53 ms | native, 8871d5f | 18.56 |
 | water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 |
 
+### `jk!` at converged densities
+
+`jk!` takes within 10% of the same time at a converged RHF density as at the densities of the
+integral gate (`bench/jk_bench.jl`, Apple M6, medians of 7 rounds, `bench/results/jk_mac_2026-12-18.json` and
+`jk_scfdensity_mac_2026-12-18.json`). The converged runs use the geometry of `bench/oracle_cases`;
+the captured PBE density of water is on the molden file's own, rotated geometry.
+
+| Case | Workers | Gate density | Converged RHF density | Ratio |
+|---|---|---|---|---|
+| water/6-31G | 1 | 0.824 ms (captured PBE) | 0.830 ms | 0.99 |
+| water/6-31G | 4 | 0.338 ms (captured PBE) | 0.353 ms | 0.96 |
+| benzene/6-31G | 1 | 251.9 ms (core guess) | 253.6 ms | 0.99 |
+| benzene/6-31G | 4 | 86.2 ms (core guess) | 78.9 ms | 1.09 |
+
+The ratio is the gate density's time over the converged density's.
+
 ## API
 
 ```@docs
