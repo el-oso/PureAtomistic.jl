@@ -1,0 +1,131 @@
+# NWChem DFT reference
+
+An independent reference for QuantumEngine's Kohn–Sham energies: water/6-31G, restricted, with
+LDA, PBE, BLYP, B3LYP and PBE0, computed by NWChem 7.3.1 (ECL-2.0) with its built-in
+functionals. NWChem is a comparison target outside QuantumEngine's dependencies; nothing of it
+enters the repository but these scripts, inputs and outputs.
+
+## Build
+
+Source: the GitHub release asset
+`nwchem-7.3.1-release.revision-23c3b41b-src.2025-11-06.tar.xz` (md5
+`d4ee817c807153a911b7eecd6f1ae799`, matching the published `.md5` asset; sha256
+`7bc6f9bae6e4bf45750968e97a3206b0b026eabd8aa7b5e54317a9a26afcbe60`, matching GitHub's digest).
+The binary reports `nwchem branch = 7.3.0`, `nwchem revision = 23c3b41b`, `ga revision = 5.9.2`.
+
+`build.sh` (with `NWCHEM_TOP` set to the unpacked tree) builds on Linux x86-64 with gfortran 15.2,
+MPICH 4.2.1 and OpenBLAS 0.3.30 from the system package manager:
+
+- `NWCHEM_MODULES="nwdft mp2_grad"`; no `python` module, no Libxc (`USE_LIBXC` and
+  `BUILD_LIBXC` unset), no ScaLAPACK (`USE_SERIALEIGENSOLVERS=y`);
+- `USE_MPI=y`, `ARMCI_NETWORK=MPI-PR`, `BLASOPT` and `LAPACK_LIB` `-lopenblas`, `BLAS_SIZE=4`,
+  `USE_64TO32=y`.
+
+No Python ran: every `python*` on `PATH` during the build is a stub that records its call and
+fails, and no call was recorded. `ldd` of the binary lists no `libxc` and no `libpython`.
+
+`weight-cutoff.sh` copies the built tree, changes one parameter of
+`src/nwdft/grid/grid_beckew.F`, `toll_scr=1d-14` to `toll_scr=0d0`, and rebuilds the copy with
+`build.sh`. This is the **patched** build; the release build is **stock**.
+
+## Why the converged limits use the patched build
+
+`grid_beckew.F` drops every grid point whose Becke-partitioned weight is at most 1e-14
+(`grid_compress`). A finer grid has smaller weights, so it drops more points, many near the
+nuclei where the density is large, and the stock energy rises as the grid grows instead of
+converging. LDA, stock against patched (`[weight_cutoff_test]`):
+
+| grid (radial, Lebedev) | stock | patched |
+|---|---|---|
+| 150, 590 | −75.817930166949 | −75.817930170379 |
+| 600, 590 | −75.817930143232 | −75.817930170388 |
+| 150, 1454 | −75.817930135183 | −75.817930145777 |
+| 150, 5810 | −75.817930095016 | −75.817930145791 |
+
+Stock rises by 2.4e-8 Ha from 150 to 600 radial points and by 4.0e-8 Ha from Lebedev 1454 to
+5810; patched changes by less than 1.5e-11 over the same steps. Along the stock sequence of
+`run.sh` (`[stock_sequence]`) the energy rises by about 5e-7 Ha from (150, 590) to (800, 5810)
+for every functional. The patched build removes only this cutoff; points of exactly zero weight
+are still dropped.
+
+## Inputs
+
+`gen.sh` writes each input; every trimmed output starts with the echoed input deck.
+
+- Geometry: `examples/h2o_631g_sp.inp`, converted to bohr with QuantumEngine's
+  `BOHR_TO_ANGSTROM = 0.529177210903`, `noautoz noautosym nocenter`.
+- Basis: QuantumEngine's `data/basis_sets/6-31g.gbs`, written into the input, Cartesian.
+- `direct`; `convergence energy 1e-11 density 1e-9`; `tolerances tight tol_rho 1e-20 accCoul 30
+  accAOfunc 25 accXCfunc 40 accQrad 60` (NWChem aborts for `accAOfunc` above 25).
+- `grid lebedev <radial> <angular index> becke mura`, `set dft:no_prune logical true`: Mura–Knowles
+  radial grid, Becke partition, no angular pruning.
+
+## Functionals
+
+Each line equals PureXC's definition term by term (read from NWChem's `xc_inp.F`, `xc_vwn_a.fh`,
+`xc_pbe96.F`, `xc_xpbe96.F`, `xc_pw91lda.F`):
+
+| method | NWChem `xc` line | PureXC |
+|---|---|---|
+| `lda` | `slater vwn_5` | `lda_x` + `lda_c_vwn` |
+| `pbe` | `xpbe96 cpbe96` | `pbe_x` + `pbe_c` |
+| `blyp` | `becke88 lyp` | `b88_x` + `lyp_c` |
+| `b3lyp` | `HFexch 0.20 slater 0.80 becke88 nonlocal 0.72 lyp 0.81 vwn_1_rpa 0.19` | `b3lyp()` |
+| `pbe0` | `HFexch 0.25 xpbe96 0.75 cpbe96 1.0` | 0.75 `pbe_x` + `pbe_c`, `exx = 0.25` |
+
+- VWN: `vwn_5` uses the paramagnetic Ceperley–Alder fit (A = 0.0621814 Ry, b = 3.72744,
+  c = 12.9352, x₀ = −0.10498); `vwn_1_rpa` the RPA fit (13.0720, 42.7198, −0.409286) with the
+  f(ζ) interpolation and no spin stiffness, as `lda_c_vwn_rpa`. A restricted molecule uses only
+  the paramagnetic fits.
+- B3LYP: 0.08 `lda_x` + 0.72 full `b88_x` is 0.80 Slater plus 0.72 of the B88 gradient term
+  (`becke88 nonlocal`).
+- PBE: μ = 0.2195149727645171, κ = 0.804, β = 0.06672455060314922, γ = (1 − ln 2)/π²; the local
+  correlation is PW92 with the PW_MOD values of A (0.0310907, 0.01554535, 0.0168869).
+  `cpbe96` includes this local part: adding `pw91lda` changes nothing.
+- Checks at (150, 590), stock (`[keyword_check]`, `keyword.sh`): the explicit B3LYP and PBE0
+  lines equal NWChem's `b3lyp` and `pbe0` keywords to every printed digit; `xpbe96 cpbe96`,
+  `xpbe96 cpbe96 pw91lda` and `pbe96` agree within 1e-12 Ha.
+
+## Results
+
+Converged limits (patched, `[limit]`), the energy at (600, 5810); the spread is the largest minus
+the smallest energy over (300, 2702), (600, 2702), (300, 5810) and (600, 5810):
+
+| method | E (Ha) | spread |
+|---|---|---|
+| `lda` | −75.817930145789 | 5.0e-12 |
+| `pbe` | −76.298105722971 | 1.2e-11 |
+| `blyp` | −76.364700530544 | 6.0e-12 |
+| `b3lyp` | −76.384950978064 | 5.0e-12 |
+| `pbe0` | −76.301032421203 | 1.4e-11 |
+
+(150, 2702) and (300, 1454) are within 8e-11 of each limit.
+
+`[matched]`: stock, the grid closest to QuantumEngine's level 1 (75 radial points, Lebedev 302,
+Becke). It cannot equal QuantumEngine's grid:
+
+- Radial scale: NWChem's Mura–Knowles nodes are r = −α ln(1 − x³), x = i/(n + 1), as
+  QuantumEngine's, but α is 3.3 R_BS with `dft:tol_reset false` (set here), or derived from a
+  basis-set cutoff by default; no setting gives 5 R_BS. NWChem's Bragg–Slater radii are its own.
+- Radial extent: NWChem drops radial points beyond its quadrature radius; for O the outermost
+  of 75 points is dropped, so 74 remain.
+- Becke partition: the cell function is set to exactly 0 or 1 when |μ| > 0.95 (`grid_beckew.F`,
+  fixed in the source), and the size adjustment uses χ = R_A/R_B of NWChem's radii, clamped to
+  |a| ≤ 0.5.
+- Point screening: the stock build drops points of weight at most 1e-14.
+
+So the comparison with QuantumEngine is made between converged grids on both sides; the matched
+run shows only the size of the grid effect at level 1.
+
+## Reproducing
+
+From this directory on a Linux host with the build above:
+
+    NWCHEM_TOP=<source tree> ./build.sh
+    NWCHEM_TOP=<source tree> DIAG_TOP=<copy> ./weight-cutoff.sh
+    NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh
+    NWCHEM=<source tree>/bin/LINUX64/nwchem ./keyword.sh
+    NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh
+    ./trim.sh
+
+Outputs go to `work/` (ignored); `trim.sh` writes `outputs/`, leaving out the job header.
