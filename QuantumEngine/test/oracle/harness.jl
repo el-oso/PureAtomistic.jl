@@ -432,6 +432,32 @@
     end
 
     """
+        final_geometry(log) -> Vector{Float64}
+
+    The coordinates in Å of the last `Final Coordinates (Bohr/Angstrom)` table
+    (`runners/context.rs:65-66`, rows of `io/writer.rs:107`, `"  {:2} {:4}   {:12.8}"` and six
+    coordinates: x, y, z in bohr, then in Å), atom by atom as `[x₁, y₁, z₁, x₂, …]`.
+    """
+    function final_geometry(log::AbstractString)
+        lines = split(log, '\n')
+        start = findlast(==("Final Coordinates (Bohr/Angstrom)"), lines)
+        isnothing(start) && error("oracle log: no `Final Coordinates (Bohr/Angstrom)` line")
+        num = raw"\s+(-?[0-9]+\.[0-9]+)"
+        row = Regex("^\\s+\\d+ \\S+\\s*" * num^6 * "\$")
+        xyz = Float64[]
+        for line in lines[(start + 1):end]
+            m = match(row, line)
+            if isnothing(m)
+                isempty(xyz) && continue
+                break
+            end
+            append!(xyz, _float.(m.captures[4:6]))
+        end
+        isempty(xyz) && error("oracle log: the `Final Coordinates` table has no atom row")
+        return xyz
+    end
+
+    """
         mp2_correlation(stdout) -> Float64
 
     The last `Total MP2 Correlation:` line of a restricted run (`correlation/mp2.rs:69`, `"  Total MP2
@@ -674,7 +700,8 @@
         key in ("total_energy", "mp2_correlation", "ccsd_correlation", "frequencies", "dh_full_mp2", "dh_scaled_pt2", "dh_total_energy") &&
             return String(key)
         key == "fallback_total_energy" && return "total_energy"
-        key in ("opt_energy", "opt_gnorm") && return "opt_steps"
+        key in ("opt_energy", "opt_gnorm", "opt_first_gnorm") && return "opt_steps"
+        key == "opt_geometry" && return "final_geometry"
         startswith(key, "ext_report.") && return "ext_report"
         error("oracle: no extractor for the quantity $key")
     end
@@ -695,6 +722,8 @@
         key == "dh_total_energy" && return dh_total_energy(log)
         key == "opt_energy" && return last(opt_steps(log)).energy
         key == "opt_gnorm" && return last(opt_steps(log)).gnorm
+        key == "opt_first_gnorm" && return first(opt_steps(log)).gnorm
+        key == "opt_geometry" && return final_geometry(log)
         key == "frequencies" && return frequencies(log)
         if startswith(key, "ext_report.")
             d = ext_report(joinpath(dir, case * ".ext"))
@@ -712,8 +741,11 @@
     # that runs it (`run` or `aimext`), the extractors and exports, and the map from each compared
     # quantity to its row in tolerances.toml, and optionally a `defects` table of the quantities
     # whose captured value is a known oracle defect; capture.jl writes the extracted values and the
-    # SHA-256 of each captured file. Each [fixture] table holds the settings the oracle echoes for a
-    # vendored input file. Rewritten by capture.jl.
+    # SHA-256 of each captured file. Each [gradient] table holds the settings of one run of the
+    # timing harness's `g_total` kernel (geometry in Å) and, written by capture_gradients.jl, the
+    # gradient and its components (Ha/bohr, atom by atom as [x₁, y₁, z₁, x₂, …]) and the SCF energy.
+    # Each [fixture] table holds the settings the oracle echoes for a vendored input file. Rewritten
+    # by capture.jl and capture_gradients.jl.
     """
 
     """
@@ -785,6 +817,17 @@
                 for (kk, vv) in sort!(collect(t[k]); by = first)
                     println(io, _key(kk), " = ", _value(vv))
                 end
+            end
+        end
+        gradients = get(refs, "gradient", Dict{String, Any}())
+        for name in sort!(collect(keys(gradients)))
+            t = gradients[name]
+            println(io)
+            println(io, "[gradient.", _key(name), "]")
+            haskey(t, "geometry") || error("oracle: gradient case $name has no `geometry`")
+            println(io, "geometry = ", _multiline_literal(t["geometry"]))
+            for (k, v) in sort!(collect(t); by = first)
+                k == "geometry" || println(io, _key(k), " = ", _value(v))
             end
         end
         fixtures = get(refs, "fixture", Dict{String, Any}())

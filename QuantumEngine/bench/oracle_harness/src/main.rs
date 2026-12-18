@@ -3,9 +3,10 @@
 //! Each kernel is one call into the `quantum_engine` library crate. Setup (geometry, shell lists,
 //! Schwarz bounds, the core-Hamiltonian guess density and its MO coefficients, the RI context, the
 //! SCF iterates of `ScfSetup`) is built once and not timed. Every kernel's first call is timed with
-//! `Instant`; a first call longer than 2 s is the kernel's only sample. Otherwise the kernel is
-//! timed by Criterion: one warm-up call, then `--reps` samples of one call each (flat sampling;
-//! Criterion requires at least 10). Each kernel's line gives its sample count in `samples`.
+//! `Instant`; a first call longer than 2 s, or any first call with `--reps 1`, is the kernel's only
+//! sample. Otherwise the kernel is timed by Criterion: one warm-up call, then `--reps` samples of
+//! one call each (flat sampling; Criterion requires at least 10). Each kernel's line gives its
+//! sample count in `samples`. The gradient kernels' lines also hold the gradient, atom by atom.
 //! Results stay live through `black_box`. Criterion's own report goes to stdout and its files
 //! to a fresh directory per process; the per-call times are read back from its `sample.json`.
 //! Output is one JSON object per line: a header, then one line per kernel, in the format
@@ -24,11 +25,15 @@ use quantum_engine::correlation::mp2::calculate_mp2_ri;
 use quantum_engine::dft::grid::{DftGrid, get_grid_params};
 use quantum_engine::dft::vxc::{XcMethod, build_vxc, build_vxc_uhf};
 use quantum_engine::basis::shell::Shell;
+use quantum_engine::gradients::dft_xc::grad_xc_rks;
+use quantum_engine::gradients::dft_xc_spin::grad_xc_udft;
 use quantum_engine::gradients::kinetic::second_deriv_kinetic_shell_shell;
+use quantum_engine::gradients::nuclear::grad_nuclear_repulsion;
 use quantum_engine::gradients::nuclear_attraction::second_deriv_nuclear_attraction_shell_shell;
 use quantum_engine::gradients::one_electron::grad_one_electron;
-use quantum_engine::gradients::pulay::grad_pulay_with_w;
+use quantum_engine::gradients::pulay::{grad_pulay, grad_pulay_uhf, grad_pulay_with_w};
 use quantum_engine::gradients::ri::{grad_ri_j, grad_ri_k};
+use quantum_engine::gradients::total::compute_gradient_result;
 use quantum_engine::gradients::two_electron::{
     grad_two_electron_uhf, grad_two_electron_with_fraction,
 };
@@ -108,6 +113,10 @@ const ALL_KERNELS: &[&str] = &[
     "vxc_uks",
     "mp2",
     "scf_dft",
+    "g_nuc",
+    "g_xc_rks",
+    "g_xc_uks",
+    "g_total",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -142,10 +151,12 @@ const SCF_STEP_KERNELS: &[&str] = &[
 const SCF_KERNELS: &[&str] = &["scf_rhf", "scf_uhf", "scf_rij", "scf_rijk"];
 
 /// The DFT kernels, which take `--grid-level`; all of them but `grid` also take `--method`.
-const DFT_KERNELS: &[&str] = &["grid", "vxc_rks", "vxc_uks", "scf_dft"];
+/// `g_total` takes both with a functional and neither for Hartree-Fock.
+const DFT_KERNELS: &[&str] = &["grid", "vxc_rks", "vxc_uks", "scf_dft", "g_xc_rks", "g_xc_uks"];
 
-/// The kernels that converge an SCF in the untimed setup (`mp2` on a Hartree-Fock reference; `scf_dft` converges its own, timed).
-const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2"];
+/// The kernels that converge an SCF in the untimed setup (`mp2` on a Hartree-Fock reference;
+/// `g_total` on the SCF of `--method`, `--ri` and `--charge`; `scf_dft` converges its own, timed).
+const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2", "g_total"];
 
 /// Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the QE arm.
 const SCHWARZ_CUT: f64 = 1e-12;
@@ -173,6 +184,10 @@ struct Args {
     scf_convergence: Option<f64>,
     method: Option<String>,
     grid_level: Option<usize>,
+    /// The molecular charge: the SCF of the setup has `Σ Z − charge` electrons.
+    charge: isize,
+    /// The density fitting of `g_total`'s SCF and gradient: `rij` (RI-J) or `rijk` (RI-J and RI-K).
+    ri: Option<String>,
 }
 
 fn fail(msg: &str) -> ! {
@@ -195,6 +210,8 @@ fn parse_args() -> Args {
     let mut scf_convergence = None;
     let mut method = None;
     let mut grid_level = None;
+    let mut charge: isize = 0;
+    let mut ri = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -219,6 +236,13 @@ fn parse_args() -> Args {
             "--multiplicity" => multiplicity = count(&value),
             "--method" => method = Some(value),
             "--grid-level" => grid_level = Some(value.parse().unwrap_or_else(|_| fail(&format!("{key} takes a non-negative integer, got {value}")))),
+            "--charge" => charge = value.parse().unwrap_or_else(|_| fail(&format!("{key} takes an integer, got {value}"))),
+            "--ri" => {
+                if value != "rij" && value != "rijk" {
+                    fail(&format!("{key} is rij or rijk, got {value}"));
+                }
+                ri = Some(value);
+            }
             "--scf-convergence" => {
                 let x: f64 = value.parse().unwrap_or_else(|_| {
                     fail(&format!("{key} takes a positive number, got {value}"))
@@ -246,6 +270,8 @@ fn parse_args() -> Args {
         scf_convergence,
         method,
         grid_level,
+        charge,
+        ri,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -257,23 +283,44 @@ fn parse_args() -> Args {
         if !ALL_KERNELS.contains(&k.as_str()) {
             fail(&format!("unknown kernel {k}"));
         }
-        // `scf_dft` runs the PT2 step, and so needs an auxiliary set, for double hybrids only.
+        // `scf_dft` runs the PT2 step, and so needs an auxiliary set, for double hybrids only;
+        // `g_total` needs one with `--ri`.
         let needs_aux = if k == "scf_dft" {
             args.method.as_deref().is_some_and(|m| is_double_hybrid(&dft_method(m)))
+        } else if k == "g_total" {
+            args.ri.is_some()
         } else {
             RI_KERNELS.contains(&k.as_str())
         };
         if needs_aux != args.aux.is_some() {
             fail(&format!(
-                "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid) need --aux and the others run without it"
+                "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid, `g_total` with --ri) need --aux and the others run without it"
             ));
+        }
+        if k == "g_total" {
+            if args.grid_level.is_some() != args.method.is_some() {
+                fail("kernel g_total: --grid-level comes with a --method and Hartree-Fock takes neither");
+            }
+            continue;
         }
         let dft = DFT_KERNELS.contains(&k.as_str());
         if dft != args.grid_level.is_some() || (dft && k != "grid") != args.method.is_some() {
             fail(&format!(
-                "kernel {k}: --grid-level belongs to the DFT kernels (grid, vxc_rks, vxc_uks, scf_dft) and --method to those but grid"
+                "kernel {k}: --grid-level belongs to the DFT kernels ({}) and --method to those but grid",
+                DFT_KERNELS.join(", ")
             ));
         }
+    }
+    if args.ri.is_some() && args.kernels.iter().any(|k| k != "g_total") {
+        fail("--ri is an option of g_total only");
+    }
+    // `g_xc_uks` fills the shared orbitals `nocc ± (m − 1)/2` deep for the α and β densities.
+    let uks = args.kernels.iter().any(|k| k == "g_xc_uks");
+    if uks && (args.multiplicity < 2 || args.kernels.iter().any(|k| k != "g_xc_uks")) {
+        fail("g_xc_uks runs alone, with a --multiplicity above 1");
+    }
+    if uks && (args.multiplicity - 1) / 2 >= args.nocc {
+        fail("g_xc_uks needs --nocc above (multiplicity - 1)/2");
     }
     let scf: Vec<&str> = args
         .kernels
@@ -282,8 +329,8 @@ fn parse_args() -> Args {
         .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || *k == "scf_dft")
         .collect();
     if scf.is_empty() {
-        if args.scf_convergence.is_some() || args.multiplicity != 1 {
-            fail("--scf-convergence and --multiplicity are options of the SCF-based kernels only");
+        if args.scf_convergence.is_some() || (args.multiplicity != 1 && !uks) || args.charge != 0 {
+            fail("--scf-convergence, --charge and --multiplicity are options of the SCF-based kernels only (and --multiplicity of g_xc_uks)");
         }
     } else {
         if args.scf_convergence.is_none() {
@@ -295,12 +342,12 @@ fn parse_args() -> Args {
             let open = args.multiplicity > 1;
             let bad = match *k {
                 "scf_uhf" | "vxc_uks" => !open,
-                "scf_dft" | "mp2" => false,
+                "scf_dft" | "mp2" | "g_total" => false,
                 _ => open,
             };
             if bad {
                 fail(&format!(
-                    "kernel {k} with --multiplicity {}: scf_uhf and vxc_uks need a multiplicity above 1, scf_dft and mp2 either, the others 1",
+                    "kernel {k} with --multiplicity {}: scf_uhf and vxc_uks need a multiplicity above 1, scf_dft, mp2 and g_total either, the others 1",
                     args.multiplicity
                 ));
             }
@@ -363,9 +410,14 @@ static CRITERION_DIR: Mutex<Option<(PathBuf, usize)>> = Mutex::new(None);
 // A first call longer than this (ns) is the kernel's only sample: Criterion is not started.
 const SLOW_NS: u128 = 2_000_000_000;
 
-/// Records the first call's time `ns` as the only sample when it exceeds `SLOW_NS`.
+// `--reps 1` (`ONE_CALL`): each kernel runs once, its first call the only sample, and Criterion is
+// not started; the capture scripts take the kernels' results this way.
+static ONE_CALL: Mutex<bool> = Mutex::new(false);
+
+/// Records the first call's time `ns` as the only sample when it exceeds `SLOW_NS`, or with
+/// `--reps 1`.
 fn slow_single(ns: u128) -> bool {
-    if ns <= SLOW_NS {
+    if ns <= SLOW_NS && !*ONE_CALL.lock().unwrap() {
         return false;
     }
     *SAMPLES.lock().unwrap() = vec![ns];
@@ -633,13 +685,22 @@ fn scf_options(kernel: &str, args: &Args) -> ScfOptions {
 }
 
 /// The oracle's options for a Kohn-Sham run, as its CLI builds them: `method` (or Hartree-Fock for
-/// `None`), `grid_level`, the multiplicity and `scf_convergence`.
+/// `None`), `grid_level`, the multiplicity, the charge, `scf_convergence` (the input default when
+/// not given) and, with `--ri`, RI-J (`rij`) or RI-J and RI-K (`rijk`) on `--aux`.
 fn dft_options(args: &Args, method: Option<&str>, grid_level: usize) -> ScfOptions {
     let mut input = InputFile::default();
     input.method = method.map_or(Method::RHF, dft_method);
-    input.scf_convergence = args.scf_convergence.unwrap();
+    if let Some(x) = args.scf_convergence {
+        input.scf_convergence = x;
+    }
     input.multiplicity = args.multiplicity;
+    input.charge = i32::try_from(args.charge).unwrap_or_else(|_| fail("--charge out of range"));
     input.grid_level = grid_level;
+    input.use_ri_j = args.ri.is_some();
+    input.use_ri_k = args.ri.as_deref() == Some("rijk");
+    if input.use_ri_j {
+        input.aux_basis = args.aux.clone();
+    }
     ScfOptions::from_input(&input)
 }
 
@@ -662,6 +723,7 @@ fn sum_squares_vec(v: &[f64]) -> f64 {
 
 fn main() {
     let args = parse_args();
+    *ONE_CALL.lock().unwrap() = args.reps == 1;
     rayon::ThreadPoolBuilder::new()
         .num_threads(args.threads)
         .build_global()
@@ -706,8 +768,10 @@ fn main() {
     let gap = eps[args.nocc] - eps[args.nocc - 1];
     let nelec_check = p.component_mul(&s).sum();
     let schwarz = compute_schwarz_bounds(&shells);
-    // The electron count of the neutral molecule, as the CLI computes it.
-    let nelec: usize = atoms.iter().map(|a| a.atomic_number).sum();
+    // The electron count `Σ Z − charge`, as the CLI computes it (`runners/mod.rs:248`).
+    let z_sum: usize = atoms.iter().map(|a| a.atomic_number).sum();
+    let nelec = usize::try_from(z_sum as isize - args.charge)
+        .unwrap_or_else(|_| fail(&format!("--charge {} leaves no electrons", args.charge)));
     let wants_step = args
         .kernels
         .iter()
@@ -747,7 +811,7 @@ fn main() {
     };
 
     println!(
-        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}, \"method\": {}, \"grid_level\": {}}}",
+        "{{\"arm\": \"oracle\", \"build\": {}, \"commit\": {}, \"case\": {}, \"basis\": {}, \"aux\": {}, \"threads\": {}, \"rayon_threads\": {}, \"nao\": {}, \"naux\": {}, \"nocc\": {}, \"nelec_check\": {}, \"gap\": {}, \"multiplicity\": {}, \"scf_convergence\": {}, \"method\": {}, \"grid_level\": {}, \"charge\": {}, \"ri\": {}}}",
         js(&args.build),
         js(&commit),
         js(&case),
@@ -764,9 +828,12 @@ fn main() {
         args.scf_convergence.map_or("null".to_string(), jf),
         args.method.as_deref().map_or("null".to_string(), js),
         args.grid_level.map_or("null".to_string(), |g| g.to_string()),
+        args.charge,
+        args.ri.as_deref().map_or("null".to_string(), js),
     );
 
     for kernel in &args.kernels {
+        EXTRA.lock().unwrap().clear();
         let (min, median, count, checks) = run_kernel(kernel, &setup, &args);
         let samples = SAMPLES.lock().unwrap().clone();
         let check_fields = match checks.as_slice() {
@@ -775,7 +842,7 @@ fn main() {
             _ => unreachable!(),
         };
         println!(
-            "{{\"arm\": \"oracle\", \"build\": {}, \"case\": {}, \"aux\": {}, \"kernel\": {}, \"threads\": {}, \"reps\": {}, \"min_ns\": {}, \"median_ns\": {}, \"samples_ns\": [{}], \"samples\": {}, \"count\": {}, {}}}",
+            "{{\"arm\": \"oracle\", \"build\": {}, \"case\": {}, \"aux\": {}, \"kernel\": {}, \"threads\": {}, \"reps\": {}, \"min_ns\": {}, \"median_ns\": {}, \"samples_ns\": [{}], \"samples\": {}, \"count\": {}, {}{}}}",
             js(&args.build),
             js(&case),
             args.aux.as_deref().map_or("null".to_string(), js),
@@ -792,8 +859,105 @@ fn main() {
             samples.len(),
             count,
             check_fields,
+            EXTRA.lock().unwrap(),
         );
     }
+}
+
+// The fields a kernel adds to its line after `check`, each written as `, "name": value`.
+static EXTRA: Mutex<String> = Mutex::new(String::new());
+
+/// Appends the field `name` with the JSON `value` to the current kernel's line.
+fn add_field(name: &str, value: String) {
+    EXTRA.lock().unwrap().push_str(&format!(", {}: {value}", js(name)));
+}
+
+/// A gradient as JSON: one `[x, y, z]` per atom.
+fn json_gradient(g: &[[f64; 3]]) -> String {
+    let rows: Vec<String> = g.iter().map(|r| format!("[{}, {}, {}]", jf(r[0]), jf(r[1]), jf(r[2]))).collect();
+    format!("[{}]", rows.join(", "))
+}
+
+/// The process's peak resident memory in bytes, from `getrusage(RUSAGE_SELF)`: `ru_maxrss` is in
+/// kilobytes on Linux and in bytes on macOS. `struct rusage` is two `timeval`s and fourteen `long`s
+/// on both, so `ru_maxrss` is the fifth 8-byte word.
+fn peak_rss_bytes() -> u64 {
+    unsafe extern "C" {
+        fn getrusage(who: i32, usage: *mut [i64; 18]) -> i32;
+    }
+    let mut u = [0i64; 18];
+    // RUSAGE_SELF is 0 on Linux and macOS.
+    if unsafe { getrusage(0, &mut u) } != 0 {
+        fail("getrusage failed");
+    }
+    let maxrss = u64::try_from(u[4]).unwrap_or_else(|_| fail("getrusage: negative ru_maxrss"));
+    if cfg!(target_os = "macos") { maxrss } else { maxrss * 1024 }
+}
+
+/// The components of the oracle's gradient on the converged `r`, each from the function
+/// `compute_gradient_result` (`gradients/total.rs`) or `uhf_gradient` (`gradients/uhf.rs`) calls
+/// for it, with the same arguments, in the order of their sum. The XC term of an unrestricted
+/// result is `uhf_gradient`'s (α density `P − P_β`); `compute_gradient_result` also computes
+/// one with the total density as α and discards it.
+fn gradient_components(sh: &[Shell], atoms: &[Atom], r: &ScfResult, opts: &ScfOptions) -> Vec<(&'static str, Vec<[f64; 3]>)> {
+    let n = atoms.len();
+    let pc = &opts.point_charges;
+    let nuclear = grad_nuclear_repulsion(atoms, pc);
+    let one_electron = grad_one_electron(sh, &r.density, atoms, pc);
+    let (pulay, two_electron, xc) = match &r.density_beta {
+        None => {
+            let z_sum: usize = atoms.iter().map(|a| a.atomic_number).sum();
+            let pulay = grad_pulay(sh, &r.fock, &r.density, atoms, r.mo_coeffs.as_ref(), r.mo_energies.as_deref(), z_sum / 2);
+            let ex = opts.xc_method.as_ref().map_or(1.0, XcMethod::exx);
+            let xc = match &opts.xc_method {
+                Some(m) => grad_xc_rks(sh, &r.density, atoms, m, opts.grid_level),
+                None => vec![[0.0; 3]; n],
+            };
+            let two = if opts.use_ri_j || opts.use_ri_k {
+                let aux_name = opts.aux_basis.as_deref().unwrap_or("def2-SVP-JKFIT");
+                let aux = build_shells(atoms, aux_name).unwrap_or_else(|e| fail(&format!("g_total aux: {e}")));
+                let mut g = if opts.use_ri_j {
+                    grad_ri_j(sh, &aux, &r.density, atoms)
+                } else {
+                    grad_two_electron_with_fraction(sh, atoms, &r.density, 0.0)
+                };
+                if opts.use_ri_k {
+                    let occ = r.occupations.as_ref().unwrap_or_else(|| fail("g_total: no occupations"));
+                    let n_occ = occ.iter().filter(|&&o| o > 0.0).count();
+                    let c = r.mo_coeffs.as_ref().unwrap_or_else(|| fail("g_total: no MO coefficients"));
+                    let gk = grad_ri_k(sh, &aux, c, n_occ, atoms);
+                    for (a, b) in g.iter_mut().zip(&gk) {
+                        for k in 0..3 {
+                            a[k] += ex * b[k];
+                        }
+                    }
+                }
+                g
+            } else {
+                grad_two_electron_with_fraction(sh, atoms, &r.density, ex)
+            };
+            (pulay, two, xc)
+        }
+        Some(pb) => {
+            let pa = &r.density - pb;
+            let fb = r.fock_beta.as_ref().unwrap_or_else(|| fail("g_total: no β Fock matrix"));
+            let ex = opts.exchange_fraction();
+            let pulay = grad_pulay_uhf(sh, &pa, &r.fock, pb, fb, atoms);
+            let two = grad_two_electron_uhf(sh, atoms, &pa, pb, ex);
+            let xc = match &opts.xc_method {
+                Some(m) => grad_xc_udft(sh, &pa, pb, atoms, m, opts.grid_level),
+                None => vec![[0.0; 3]; n],
+            };
+            (pulay, two, xc)
+        }
+    };
+    vec![
+        ("nuclear", nuclear),
+        ("one_electron", one_electron),
+        ("two_electron", two_electron),
+        ("pulay", pulay),
+        ("xc", xc),
+    ]
 }
 
 /// The unique shell quartets of the ERI sweep: `a ≥ b`, `c ≤ a`, `d ≤ (c == a ? b : c)`, kept when
@@ -962,6 +1126,60 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
         "g_ri_k" => {
             let (a, b, g) =
                 time_calls(reps, || grad_ri_k(sh, &st.aux, &st.c, args.nocc, &st.atoms));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // The gradient kernels below print the gradient (`json_gradient`) beside the check Σ g².
+        "g_nuc" => {
+            let (a, b, g) = time_calls(reps, || grad_nuclear_repulsion(&st.atoms, &[]));
+            add_field("gradient", json_gradient(&g));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // The XC gradient at the fixed density `P` of the setup (the shared orbitals with
+        // `--orbitals`); the oracle builds the grid of `--grid-level` inside each call.
+        "g_xc_rks" => {
+            let xc = dft_xc(args);
+            let level = args.grid_level.unwrap();
+            let (a, b, g) = time_calls(reps, || grad_xc_rks(sh, &st.p, &st.atoms, &xc, level));
+            add_field("gradient", json_gradient(&g));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // As `g_xc_rks` with the α and β densities of the same orbitals filled
+        // `nocc + (m − 1)/2` and `nocc − (m − 1)/2` deep.
+        "g_xc_uks" => {
+            let xc = dft_xc(args);
+            let level = args.grid_level.unwrap();
+            let half = (args.multiplicity - 1) / 2;
+            let fill = |n: usize| {
+                let co = st.c.columns(0, n).into_owned();
+                &co * co.transpose()
+            };
+            let (pa, pb) = (fill(args.nocc + half), fill(args.nocc - half));
+            let (a, b, g) = time_calls(reps, || grad_xc_udft(sh, &pa, &pb, &st.atoms, &xc, level));
+            add_field("gradient", json_gradient(&g));
+            (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // One `compute_gradient_result` per call on the converged SCF of the setup (`--method`,
+        // `--ri`, `--charge`, `--multiplicity`). The line adds the SCF energy, the components
+        // (`gradient_components`, untimed, after the timing), the largest |Σ components − gradient|
+        // and the peak resident memory of the process.
+        "g_total" => {
+            let r = st.reference.as_ref().unwrap();
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let (a, b, g) = time_calls(reps, || compute_gradient_result(sh, &st.atoms, r, &opts));
+            let parts = gradient_components(sh, &st.atoms, r, &opts);
+            let mut residual = 0.0_f64;
+            for (i, ga) in g.iter().enumerate() {
+                for k in 0..3 {
+                    let s: f64 = parts.iter().map(|(_, p)| p[i][k]).sum();
+                    residual = residual.max((s - ga[k]).abs());
+                }
+            }
+            let fields: Vec<String> = parts.iter().map(|(name, p)| format!("{}: {}", js(name), json_gradient(p))).collect();
+            add_field("energy", jf(r.energy));
+            add_field("gradient", json_gradient(&g));
+            add_field("components", format!("{{{}}}", fields.join(", ")));
+            add_field("component_residual", jf(residual));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
             (a, b, 0, vec![sum_squares_grad(&g)])
         }
         // The molecular grid at `--grid-level`: `count` is its point count, the check is

@@ -55,7 +55,7 @@ end
             "water_pbe_631g_g0_1e10", "water_pbe_631g_g0_1e12", "water_pbe_631g_g2_1e10",
             "water_pbe_631g_g2_1e12", "water_pbe_631g_g3_1e10", "water_pbe_631g_g3_1e12",
             "water_pbe_631g_g4_1e10", "water_pbe_631g_g4_1e12", "water_tpss_631g_1e10",
-            "water_tpss_631g_1e12",
+            "water_tpss_631g_1e12", "water_pbe_631g_opt_1e10",
         ]
     )
     @testset "$case" for case in names
@@ -233,6 +233,19 @@ end
     opt = "[OPT] Step   0: E = " * fmt_fixed(-1.1, 17, 10) * " |grad| = 2.500e-4\n" *
         "[OPT] Step   1: E = " * fmt_fixed(-1.2, 17, 10) * " |grad| = 1.000e-5"
     @test H.opt_steps(opt) == [(step = 0, energy = -1.1, gnorm = 2.5e-4), (step = 1, energy = -1.2, gnorm = 1.0e-5)]
+    # runners/context.rs:65-66 and io/writer.rs:102-110: the Å columns of the last table.
+    coord_row(i, s, b, a) = "  " * lpad(i, 2) * " " * rpad(s, 4) * join("   " * fmt_fixed(x, 12, 8) for x in (b..., a...))
+    coord_table(a) = join(
+        [
+            "Final Coordinates (Bohr/Angstrom)", "---------------------------------", "",
+            "  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]",
+            "  " * "─"^95, coord_row(1, "O", (0.0, 0.0, 0.2), (0.0, 0.0, a)), coord_row(2, "H", (0.0, -1.5, -0.9), (0.0, -0.75, -0.45)), "",
+            "ORBITAL ENERGIES", "  1 H   1.0   2.0   3.0   4.0   5.0   6.0",
+        ], '\n'
+    )
+    @test H.final_geometry(coord_table(0.1) * "\n" * coord_table(0.125)) == [0.0, 0.0, 0.125, 0.0, -0.75, -0.45]
+    @test H.final_geometry(read(OracleHarness.captured("h2_opt.log"), String)) == [0.0, 0.0, -0.35613911, 0.0, 0.0, 0.35613911]
+    @test_throws "oracle log: no `Final Coordinates (Bohr/Angstrom)` line" H.final_geometry(opt)
     # scf/mp2.rs:63 and scf/ccsd.rs:309.
     @test H.mp2_correlation("  Total MP2 Correlation: -0.1280755678 Hartree") == -0.1280755678
     @test H.ccsd_correlation("  FINAL CCSD CORRELATION:  " * fmt_fixed(-0.2, 18, 10) * " Hartree") == -0.2

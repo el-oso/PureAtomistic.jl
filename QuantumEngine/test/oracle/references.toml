@@ -2,8 +2,11 @@
 # that runs it (`run` or `aimext`), the extractors and exports, and the map from each compared
 # quantity to its row in tolerances.toml, and optionally a `defects` table of the quantities
 # whose captured value is a known oracle defect; capture.jl writes the extracted values and the
-# SHA-256 of each captured file. Each [fixture] table holds the settings the oracle echoes for a
-# vendored input file. Rewritten by capture.jl.
+# SHA-256 of each captured file. Each [gradient] table holds the settings of one run of the
+# timing harness's `g_total` kernel (geometry in Å) and, written by capture_gradients.jl, the
+# gradient and its components (Ha/bohr, atom by atom as [x₁, y₁, z₁, x₂, …]) and the SCF energy.
+# Each [fixture] table holds the settings the oracle echoes for a vendored input file. Rewritten
+# by capture.jl and capture_gradients.jl.
 
 [meta]
 oracle_commit = "8871d5f15a937a6a950df38dfbbd979ca714d9a9"
@@ -1567,6 +1570,30 @@ total_energy = -76.298104167437
 log = "a392418fc69b9820bde3604522c89d2d1cc739ddc09dfff9ba085846a3cab31d"
 stdout = "99ebb357c00dd474854b7bd39496bcdf9fb9665782625fdceda400fe193792ff"
 
+[case.water_pbe_631g_opt_1e10]
+input = '''
+# Water geometry optimization PBE/6-31G
+charge 0
+multiplicity 1
+optimize
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+basis 631-g
+method pbe
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/h2o_opt.inp: method pbe, scf_convergence 1e-10, max_iterations 100, default grid level 1"
+command = "run"
+extract = ["opt_steps", "final_geometry", "total_energy"]
+exports = []
+tolerance = {opt_energy = "dft_closed.energy", opt_first_gnorm = "gradient.norm", opt_geometry = "geometry.angstrom", total_energy = "dft_closed.energy"}
+
 [case.water_rhf_631g]
 input = '''
 # Water single-point PBE0/6-31G
@@ -2060,6 +2087,180 @@ total_energy = -76.388113033791
 [case.water_tpss_631g_1e12.sha256]
 log = "40888a12d476aa0db7cc8b292a5d9eb8e0297b0afd15e04a87c1129ed1446d51"
 stdout = "f7ff7cf204e00ddbb604582e688aecf7d4c94ec4e5900fa9aa0948b2b68b55dc"
+
+[gradient.h3o_plus_rhf_631g]
+geometry = '''
+O  0.000000  0.000000  0.000000
+H  0.930448  0.0  -0.29469
+H  -0.465224  0.805792  -0.29469
+H  -0.465224  -0.805792  -0.29469
+'''
+basis = "6-31g"
+charge = 1
+method = "hf"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "H3O+ in C3v, r(OH) = 0.976 Å, angle HOH = 111.3 degrees"
+threads = 4
+
+[gradient.o2_uks_b3lyp_631g]
+geometry = '''
+O  0.000000  0.000000  0.000000
+O  1.208000  0.000000  0.000000
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "b3lyp"
+multiplicity = 3
+runs = 1
+scf_convergence = 1.0e-10
+source = "the o2_*_631g_1e10 cases' geometry"
+threads = 4
+
+[gradient.o2_uks_pbe_631g]
+geometry = '''
+O  0.000000  0.000000  0.000000
+O  1.208000  0.000000  0.000000
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "pbe"
+multiplicity = 3
+runs = 2
+scf_convergence = 1.0e-10
+source = "the o2_*_631g_1e10 cases' geometry"
+threads = 4
+
+[gradient.oh_uhf_631g]
+geometry = '''
+O  0.000000  0.000000  0.000000
+H  0.000000  0.000000  0.969700
+'''
+basis = "6-31g"
+charge = 0
+method = "hf"
+multiplicity = 2
+runs = 1
+scf_convergence = 1.0e-10
+source = "OH radical, r(OH) = 0.9697 Å"
+threads = 4
+
+[gradient.water_b3lyp_631g]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "b3lyp"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_pbe0_631g]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "pbe0"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_pbe_631g]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "pbe"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_rhf_631g]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+basis = "6-31g"
+charge = 0
+method = "hf"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_rij_pbe_631g_universal]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+aux = "def2-universal-jkfit"
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "pbe"
+multiplicity = 1
+ri = "rij"
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_rijk_631g_universal]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+aux = "def2-universal-jkfit"
+basis = "6-31g"
+charge = 0
+method = "hf"
+multiplicity = 1
+ri = "rijk"
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
+
+[gradient.water_tpss_631g]
+geometry = '''
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+'''
+basis = "6-31g"
+charge = 0
+grid_level = 1
+method = "tpss"
+multiplicity = 1
+runs = 1
+scf_convergence = 1.0e-10
+source = "examples/h2o_631g_sp.inp geometry (the water_*_631g_1e10 cases)"
+threads = 4
 
 [fixture."examples/h2.inp"]
 atoms = 2
