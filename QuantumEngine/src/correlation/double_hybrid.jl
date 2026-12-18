@@ -13,3 +13,30 @@ function double_hybrid_energy(scf::SCFResult{R, N, T}, spec::XCSpec, mo; frozen:
     E_pt2 = T(c_os) * e.E_os + T(c_ss) * e.E_ss
     return (E_total = scf.energy + E_pt2, E_pt2)
 end
+
+# The methods of `SCF.correlation_energy`, which `scf_from_input` calls for MP2 (`c = (1, 1)`) and
+# the double hybrids: the density-fitted MP2 parts on the default frozen core, scaled as
+# `double_hybrid_energy` scales them.
+function SCF.correlation_energy(
+        result::SCFResult{RestrictedReference, 1, T}, c::NTuple{2, Float64}, mol::Molecule, bs::BasisSet{T}, aux::BasisSet{T}, nworkers::Int,
+    ) where {T}
+    frozen = frozen_core(mol)
+    C = result.mo_coefficients[1]
+    mo = ri_mo_integrals(RIContext(bs, aux), C, result.n_alpha, size(C, 2) - result.n_alpha; frozen)
+    e = mp2(result, mo; frozen, nworkers)
+    return T(c[1]) * e.E_os + T(c[2]) * e.E_ss
+end
+
+function SCF.correlation_energy(
+        result::SCFResult{UnrestrictedReference, 2, T}, c::NTuple{2, Float64}, mol::Molecule, bs::BasisSet{T}, aux::BasisSet{T}, nworkers::Int,
+    ) where {T}
+    frozen = frozen_core(mol)
+    ctx = RIContext(bs, aux)
+    Ca, Cb = result.mo_coefficients
+    mo = (
+        ri_mo_integrals(ctx, Ca, result.n_alpha, size(Ca, 2) - result.n_alpha; frozen),
+        ri_mo_integrals(ctx, Cb, result.n_beta, size(Cb, 2) - result.n_beta; frozen),
+    )
+    e = mp2(result, mo; frozen, nworkers)
+    return T(c[1]) * e.E_os + T(c[2]) * e.E_ss
+end
