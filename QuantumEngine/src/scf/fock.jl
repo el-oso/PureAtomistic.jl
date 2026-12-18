@@ -679,6 +679,8 @@ _leading(t::NTuple{2}, ::Val{2}) = t
 
 _jk!(Js::Tuple, Ks::Tuple, ws::JKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, ws.eng, Ps; want_K)
 _jk!(Js::Tuple, Ks::Tuple, store::PackedERI, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, store, Ps; want_K)
+# The Hartree–Fock builders and the stability analysis build K as well.
+_jk!(Js::Tuple, Ks::Tuple, store, Ps::Tuple) = _jk!(Js, Ks, store, Ps, true)
 
 # The exchange-correlation term of a Fock build: none for Hartree-Fock.
 _xc!(::Nothing, P::NTuple{2, Matrix{T}}, ::Val) where {T} = zero(T)
