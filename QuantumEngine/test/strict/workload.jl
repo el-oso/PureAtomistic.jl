@@ -319,7 +319,7 @@ function correlation_run(::Type{T}, mol) where {T}
     return nothing
 end
 
-function run_workload()
+function workload_part_1()
     io = IOBuffer()
     sub = SubString("ab", 1, 1)
     for msg in ("m", @msg("m $(1) $(:s) $(2.5) $('c') $(true) $(sub)"))
@@ -493,6 +493,10 @@ function run_workload()
             showerror(io, e)
         end
     end
+    return (; io, sub, sym, w)
+end
+
+function workload_part_2(io, sym, w)
     # The input types, built with their defaults and with keywords; each word lookup on a `String`
     # and on a `SubString` token, as the parsers pass it, and `method_word` on vectors and views of
     # each; and the word lists.
@@ -670,6 +674,10 @@ function run_workload()
     model_atoms 0
     end
     """
+    return (; In, inp_text, m)
+end
+
+function workload_part_3(In, inp_text, io)
     for p in (parse_inp(inp_text), parse_inp(inp_text; source = "w.inp", lenient = false), parse_inp(SubString(inp_text, 1)))
         molecule(p.input)
     end
@@ -808,6 +816,10 @@ function run_workload()
             showerror(io, e)
         end
     end
+    return (; atom, d, json_text)
+end
+
+function workload_part_4(In, io, json_text, sub)
     # Input files by extension: `.inp`, JSON, a YAML path (refused) and the molecule files, a multi-frame xyz in both
     # modes, an xyz frame of no atoms in both modes, a directory, and the format lookup on a
     # `SubString`.
@@ -944,6 +956,10 @@ function run_workload()
         B.candidate_stems(name)
         B.stem_variants(name)
     end
+    return (; B, gdir)
+end
+
+function workload_part_5(B, atom, d, gdir, io)
     B.basis_search_paths()
     B.basis_search_paths(env = Dict("QUANTUM_ENGINE_BASIS_DIR" => gdir), exe_dir = gdir)
     B.locate_basis_file("W"; paths = [gdir])
@@ -1328,6 +1344,10 @@ function run_workload()
         close(ric)
         close(rid)
     end
+    return (; Integrals, data, lg, water)
+end
+
+function workload_part_6(data, io, m, water)
     # The functional registry of `DFT` in Float64 and Float32: each available method by `Val`, with
     # its fractions, and by `Symbol` through a function of one return type; then the methods whose
     # functionals PureXC does not have and an unknown word, by `Symbol`, with their errors rendered.
@@ -1458,6 +1478,10 @@ function run_workload()
     SCFm = QuantumEngine.SCF
     SCFm.SCFOptions()
     SCFm.SCFOptions(energy_tol = 1.0e-8)
+    return (; SCFm)
+end
+
+function workload_part_7(SCFm)
     # A type without tolerance floors.
     try
         SCFm.SCFOptions{Float16}()
@@ -1638,6 +1662,9 @@ function run_workload()
             end
         end
     end
+end
+
+function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     # DIIS of `SCF` on matrices and on views: pushes past the cap and through the pruning rule, an
     # extrapolation, a rejected one, the reset, and the errors.
     for T in (Float64, Float32)
@@ -1870,5 +1897,23 @@ function run_workload()
             end
         end
     end
+end
+
+function workload_part_9(io)
     return take!(io)
+end
+
+# Each part is called through `invokelatest`, so inferring this function does not infer the
+# parts: each compiles when it runs, and the compiler's memory for one part is released before the
+# next, which keeps the peak of the run below that of one function holding every part.
+function run_workload()
+    (; io, sub, sym, w) = Base.invokelatest(workload_part_1)
+    (; In, inp_text, m) = Base.invokelatest(workload_part_2, io, sym, w)
+    (; atom, d, json_text) = Base.invokelatest(workload_part_3, In, inp_text, io)
+    (; B, gdir) = Base.invokelatest(workload_part_4, In, io, json_text, sub)
+    (; Integrals, data, lg, water) = Base.invokelatest(workload_part_5, B, atom, d, gdir, io)
+    (; SCFm) = Base.invokelatest(workload_part_6, data, io, m, water)
+    Base.invokelatest(workload_part_7, SCFm)
+    Base.invokelatest(workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
+    return Base.invokelatest(workload_part_9, io)
 end
