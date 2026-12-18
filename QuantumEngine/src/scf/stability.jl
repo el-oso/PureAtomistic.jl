@@ -315,14 +315,21 @@ function ROHFStabilityWorkspace(r::SCFResult{RestrictedOpenReference, 2, T}, b::
     _check_not_kohn_sham(r)
     u = _stability_buffers(r, b, :rohf)
     _check_rohf_orbitals(r)
-    C = r.mo_coefficients[1]
-    n = size(C, 1)
-    nc, no = r.n_beta, r.n_alpha - r.n_beta
-    nv = n - nc - no
+    n = size(r.mo_coefficients[1], 1)
     F = ntuple(_ -> zeros(T, n, n), Val(2))
     fock!(F, b, r.density, r.mo_coefficients, r.occupations)
+    return _rohf_workspace(b, u, F, r.mo_coefficients[1], r.n_alpha, r.n_beta)
+end
+
+# The workspace `u` of the shared orbitals `C` with `na` α and `nb` β electrons, whose density has the
+# Fock matrices `F`.
+function _rohf_workspace(
+        b::B, u::StabilityWorkspace{T, 2, B}, F::NTuple{2, Matrix{T}}, C::Matrix{T}, na::Int, nb::Int,
+    ) where {T, B <: AbstractFockBuilder{T}}
+    n = size(C, 1)
+    nc, no = nb, na - nb
+    nv = n - nc - no
     Ft = ntuple(σ -> transpose(C) * F[σ] * C, Val(2))
-    na = r.n_alpha
     diagonal = T[]
     sizehint!(diagonal, nc * no + nc * nv + no * nv)
     # Pairs in the order of the rotation vector: closed–open, closed–virtual, open–virtual.
@@ -361,6 +368,31 @@ function _rohf_diagonal(Ft::NTuple{2, Matrix{T}}, p::Int, q::Int, nc::Int, na::I
     return 2 * (dα * (Ft[1][q, q] - Ft[1][p, p]) + dβ * (Ft[2][q, q] - Ft[2][p, p]))
 end
 
+# The generator `X` of the rotation vector `κ` of a restricted open-shell workspace (`nc` closed and
+# `na − nc` open orbitals, `X` square of the orbital count): `X[q, p] = κ_pq`, `X[p, q] = −κ_pq` over
+# the pairs in the order of `orbital_hessian_product!`, zero elsewhere.
+function _rohf_rotation!(X::Matrix{T}, κ::AbstractVector, nc::Int, na::Int) where {T}
+    n = size(X, 1)
+    fill!(X, zero(T))
+    j = first(axes(κ, 1))
+    for q in (nc + 1):na, p in 1:nc
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    for q in (na + 1):n, p in 1:nc
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    for q in (na + 1):n, p in (nc + 1):na
+        X[q, p] = T(κ[j])
+        X[p, q] = -X[q, p]
+        j += 1
+    end
+    return X
+end
+
 """
     orbital_hessian_product!(Hκ::AbstractVector, ws::ROHFStabilityWorkspace, κ::AbstractVector) -> Hκ
 
@@ -394,23 +426,7 @@ function orbital_hessian_product!(Hκ::AbstractVector, ws::ROHFStabilityWorkspac
     u, nc, X = ws.u, ws.nc, ws.X
     na = nc + ws.no
     n = na + ws.nv
-    fill!(X, zero(T))
-    j = first(axes(κ, 1))
-    for q in (nc + 1):na, p in 1:nc
-        X[q, p] = T(κ[j])
-        X[p, q] = -X[q, p]
-        j += 1
-    end
-    for q in (na + 1):n, p in 1:nc
-        X[q, p] = T(κ[j])
-        X[p, q] = -X[q, p]
-        j += 1
-    end
-    for q in (na + 1):n, p in (nc + 1):na
-        X[q, p] = T(κ[j])
-        X[p, q] = -X[q, p]
-        j += 1
-    end
+    _rohf_rotation!(X, κ, nc, na)
     # The unrestricted workspace's rotation blocks: occupied α × virtual α and occupied β × virtual β.
     for (σ, nocc) in ((1, na), (2, nc))
         K = u.κ[σ]

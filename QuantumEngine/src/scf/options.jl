@@ -39,8 +39,9 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
   weight of `F̃_β` is `1 − A`; see [`rohf_fock!`](@ref)). They set the orbital energies, not the
   converged energy; the default `(½, ½, ½)` is the Guest–Saunders choice.
 - `newton_below` (finite, ≥ 0): `0` leaves the run to the Roothaan–DIIS iteration. A positive value
-  switches an unrestricted Hartree–Fock run, from the first iteration whose `‖FPS − SPF‖` is below it
-  on, to Newton–CG steps on the orbitals (see [`resume_scf`](@ref)); the switch stays on.
+  switches an unrestricted or restricted open-shell Hartree–Fock run, from the first iteration whose
+  commutator norm (`‖FPS − SPF‖`; for a restricted open-shell run the norm of `rohf_gradient!`) is
+  below it on, to Newton–CG steps on the orbitals (see [`resume_scf`](@ref)); the switch stays on.
 
 An invalid value throws an `ArgumentError` whose message starts with `scf:`.
 """

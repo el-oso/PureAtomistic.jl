@@ -337,6 +337,11 @@ function newton_run(::Type{T}, water) where {T}
         catch e
             e isa Union{NumericalError, SCFNotConverged} || rethrow()
         end
+        try
+            SCFm.run_scf(SCFm.RestrictedOpenReference(), cation, bs, SCFm.HartreeFock(path); options = o)
+        catch e
+            e isa Union{NumericalError, SCFNotConverged} || rethrow()
+        end
     end
     m = SCFm.HartreeFock(SCFm.PackedJK())
     for f in (
