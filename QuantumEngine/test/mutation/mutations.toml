@@ -47,7 +47,7 @@
 "src/scf/sad.jl" = ["scf_sad_tests.jl"]
 "src/scf/stability.jl" = ["scf_stability_tests.jl"]
 "src/scf/stabilize.jl" = ["scf_stabilize_tests.jl"]
-"src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_uhf_tests.jl"]
+"src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
 "src/system/System.jl" = ["dft_density_tests.jl", "system_tests.jl"]
 "src/units/Units.jl" = ["units_tests.jl"]
 
@@ -1861,3 +1861,10 @@ file = "src/dft/xc_gradient.jl"
 find = "w.coef[1, p] = wp * outv.vrho[s, p]"
 replace = "w.coef[1, p] = wp * outv.vrho[1, p]"
 expect = "uxc gradient: fd"
+
+[[mutation]]
+name = "scf-roks-double-hybrid-not-refused"
+file = "src/scf/state.jl"
+find = 'pt2(m.spec) == (0, 0) ||'
+replace = 'true ||'
+expect = "roks: refused"

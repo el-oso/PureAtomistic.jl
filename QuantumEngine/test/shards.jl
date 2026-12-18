@@ -13,7 +13,7 @@ const SHARDS = [
             "dft_density_tests.jl", "dft_grid_tests.jl", "dft_registry_tests.jl", "dft_uxc_gradient_tests.jl", "dft_xc_gradient_tests.jl", "dft_xc_tests.jl", "dict_tests.jl", "eri_tests.jl", "errors_tests.jl",
             "hermite_tests.jl", "jk_tests.jl", "jk_threads_tests.jl", "json_scanner_tests.jl", "layers_tests.jl", "mo_tests.jl", "oracle_boys_tests.jl",
             "pdb_tests.jl", "properties_tests.jl", "quality_tests.jl", "scf_diis_tests.jl", "scf_eigen_tests.jl", "scf_float32_tests.jl", "scf_fock_tests.jl",
-            "scf_input_tests.jl", "scf_population_tests.jl", "scf_rohf_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl", "scf_uhf_tests.jl",
+            "scf_input_tests.jl", "scf_population_tests.jl", "scf_rohf_tests.jl", "scf_roks_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl", "scf_uhf_tests.jl",
             "shards_tests.jl", "solvents_tests.jl", "system_tests.jl", "trim_tests.jl", "xyz_tests.jl", "yaml_tests.jl"
         ],
     ),
