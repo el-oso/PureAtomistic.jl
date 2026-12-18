@@ -6,7 +6,9 @@
 # workspaces) untimed, then per kernel one timed warm-up call and `--reps` calls each timed alone; a
 # kernel whose warm-up call takes more than 2 s (`SLOW_NS`) gets one more timed call instead, its only
 # sample (the harness likewise keeps a first call over 2 s as the only sample). It prints a JSON header
-# line and one JSON line per kernel, the fields the harness prints, with the sample count in `samples`:
+# line and one JSON line per kernel, the fields the harness prints, with the sample count in `samples`
+# and the process's peak resident set size so far in `maxrss_bytes` (a whole-SCF group runs one
+# kernel per process, so for it this is the run's peak, Julia's runtime and compiled code included):
 #
 #     julia --project=QuantumEngine/bench -t <threads>,0 --gcthreads=1,0 QuantumEngine/bench/oracle_gate.jl
 #         arm --case water --kernels overlap,kinetic --threads 1 --nocc 5 --reps 7 [--aux <name>]
@@ -19,12 +21,15 @@
 # builds time each kernel once, cached per kernel in `bench/results/oracle_cache/` (see
 # `ORACLE_CACHE_DIR`); a group with kernels not cached runs the oracle on those kernels in the
 # first round, beside the QuantumEngine arm. With `--oracle-only` it runs only the oracle on the
-# kernels that are not cached, once per group and build, writes their entries and stops. The
-# oracle harness must be built on the commit whose timing of each such kernel stands
-# (`kernel_oracle_commit`), and QUANTUM_ENGINE_ORACLE_COMMIT must name it. It needs
-# QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE, QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE,
-# QUANTUM_ENGINE_ORACLE_COMMIT and QUANTUM_ENGINE_BASIS_DIR, and records `--lock` (the clock-lock
-# verification) verbatim, in the results and in each oracle cache entry it writes:
+# kernels that are not cached, once per group and build, writes their entries and stops. Each
+# kernel is timed by a harness built on the commit whose timing of it stands
+# (`kernel_oracle_commit`), one process per commit: QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE and
+# QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE are built on QUANTUM_ENGINE_ORACLE_COMMIT, and
+# QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE_<commit> and QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE_<commit>
+# (seven hex digits) on another pinned commit. Each oracle process runs under `/usr/bin/time`, and
+# its peak resident set size is kept in the cache entry. It needs QUANTUM_ENGINE_BASIS_DIR, and
+# records `--lock` (the clock-lock verification) verbatim, in the results and in each oracle cache
+# entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
 #         [--groups integrals|scf|dft|gradients] [--oracle-only] [--mac]
@@ -717,7 +722,8 @@ function _arm(args)
             json_line(
                 (;
                     arm = "qe", build = "julia", case, aux = isempty(auxname) ? nothing : auxname, kernel,
-                    threads, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), samples = length(LAST_SAMPLES), count, checks...,
+                    threads, reps, min_ns = mn, median_ns = md, samples_ns = copy(LAST_SAMPLES), samples = length(LAST_SAMPLES), count,
+                    maxrss_bytes = Int(Sys.maxrss()), checks...,
                 )
             )
         )
@@ -1206,37 +1212,79 @@ function qe_arm_lines(run, kernels, env)
 end
 
 # Runs one oracle build of the kernels of `oracle_run(run)` that `c` holds no entry for, writes one
-# cache entry per kernel (the process's lines without a kernel, then the kernel's line) and returns
-# `c` with every entry read back; an entry another row of the same oracle run has written meanwhile is
-# kept as it is. Throws for a kernel whose timing stands at another commit than the binary's.
-function run_oracle_arm(run, build, binary, c, env, meta)
+# cache entry per kernel (the process's lines without a kernel, then the kernel's line, and the
+# process's peak resident set size) and returns `c` with every entry read back; an entry another row
+# of the same oracle run has written meanwhile is kept as it is. The kernels are timed in one process
+# per oracle commit, each by the binary of `harness` built on the commit whose timing of the kernel
+# stands (`kernel_oracle_commit`); a kernel whose commit has no binary of `build` throws.
+function run_oracle_arm(run, build, harness, c, env, meta)
     parts = [(; p.kernel, p.key, p.path, entry = read_oracle_cache(p.path, p.key)) for p in c.parts]
     todo = [p.kernel for p in parts if p.entry === nothing]
     isempty(todo) && return oracle_group(parts)
-    for k in todo
-        kernel_oracle_commit(k) == meta.oracle_commit ||
-            error("bench: the oracle timing of $k stands at $(kernel_oracle_commit(k)); this harness is built on $(meta.oracle_commit)")
-    end
+    batches = oracle_batches(todo, build, harness)
     run = oracle_run(run)
-    harness = git_hash(binary)
-    cmd = Cmd(
-        `$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $(join(todo, ',')) $(run_args(run)) --build $build`;
-        dir = oracle_workdir(), env,
-    )
-    started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
-    lines = json_lines(cmd)
-    git_hash(binary) == harness || error("bench: $binary changed during the drive")
-    header = [l for l in lines if !haskey(l, "kernel")]
     mkpath(ORACLE_CACHE_DIR)
-    for p in parts
-        p.kernel in todo || continue
-        entry = Dict{String, Any}(
-            "key" => p.key, "measured" => started, "harness" => harness, "toolchain" => meta.rustc,
-            "lock" => meta.lock, "lines" => [header; [l for l in lines if get(l, "kernel", "") == p.kernel]],
+    for (commit, binary, kernels) in batches
+        hash = git_hash(binary)
+        cmd = Cmd(
+            maxrss_cmd(`$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $(join(kernels, ',')) $(run_args(run)) --build $build`);
+            dir = oracle_workdir(), env,
         )
-        open(io -> (write_json(io, entry); println(io)), p.path, "w")
+        started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
+        lines, maxrss = json_lines_maxrss(cmd)
+        git_hash(binary) == hash || error("bench: $binary changed during the drive")
+        header = [l for l in lines if !haskey(l, "kernel")]
+        for p in parts
+            p.kernel in kernels || continue
+            p.key.oracle_commit == commit || error("bench: the cache key of $(p.kernel) names $(p.key.oracle_commit), the binary $commit")
+            entry = Dict{String, Any}(
+                "key" => p.key, "measured" => started, "harness" => hash, "toolchain" => meta.rustc,
+                "lock" => meta.lock, "maxrss_bytes" => maxrss,
+                "lines" => [header; [l for l in lines if get(l, "kernel", "") == p.kernel]],
+            )
+            open(io -> (write_json(io, entry); println(io)), p.path, "w")
+        end
     end
     return oracle_group([(; p.kernel, p.key, p.path, entry = read_oracle_cache(p.path, p.key)) for p in parts])
+end
+
+"""
+    oracle_batches(kernels, build, harness) -> Vector{Tuple{String,String,Vector{String}}}
+
+`kernels` split by the oracle commit whose timing of each stands (`kernel_oracle_commit`), as
+`(commit, binary, kernels)` with the `build` binary of `harness` built on that commit. Throws,
+naming the kernels, when `harness` has no such binary.
+"""
+function oracle_batches(kernels, build, harness)
+    batches = Tuple{String, String, Vector{String}}[]
+    for commit in unique(kernel_oracle_commit.(kernels))
+        ks = [k for k in kernels if kernel_oracle_commit(k) == commit]
+        binary = get(harness, (commit, build), nothing)
+        binary === nothing &&
+            error("bench: the oracle timing of $(join(ks, ',')) stands at $commit; no $build harness binary is built on it (set $(harness_env(build, commit)))")
+        push!(batches, (commit, binary, ks))
+    end
+    return batches
+end
+
+# `cmd` run under the system's `time`, which reports the process's peak resident set size on stderr.
+maxrss_cmd(cmd::Cmd) = Sys.isapple() ? `/usr/bin/time -l $cmd` : `/usr/bin/time -v $cmd`
+
+"""
+    json_lines_maxrss(cmd) -> (lines, maxrss_bytes)
+
+The JSON lines of `cmd`'s stdout and its peak resident set size in bytes, read from the report of
+`maxrss_cmd` on stderr (macOS: bytes; GNU time: KiB). `cmd`'s stderr is passed on to `stderr`.
+"""
+function json_lines_maxrss(cmd::Cmd)
+    err = IOBuffer()
+    out = read(pipeline(cmd; stderr = err), String)
+    e = String(take!(err))
+    print(stderr, e)
+    m = Sys.isapple() ? match(r"(\d+)\s+maximum resident set size", e) : match(r"Maximum resident set size \(kbytes\): (\d+)", e)
+    m === nothing && error("bench: no peak resident set size in the stderr of $cmd")
+    rss = parse(Int, m.captures[1]) * (Sys.isapple() ? 1 : 1024)
+    return [to_julia(parse_json_value(l)) for l in split(out, '\n') if startswith(l, '{')], rss
 end
 
 # The oracle arm of one group and build from its kernels' cache entries `parts`: `entry` merges
@@ -1249,10 +1297,26 @@ end
 
 const BUILDS = ("release", "native")
 
-harness_binaries() = Dict(
-    "release" => needenv("QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE"),
-    "native" => needenv("QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE"),
-)
+# The environment variable naming the `build` harness binary built on `commit`.
+harness_env(build, commit) = "QUANTUM_ENGINE_ORACLE_HARNESS_$(uppercase(build))_$(commit[1:7])"
+
+"""
+    harness_binaries() -> Dict{Tuple{String,String},String}
+
+The oracle harness binaries by `(oracle commit, build)`: QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE and
+QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE, built on QUANTUM_ENGINE_ORACLE_COMMIT, and for each other
+pinned commit those of `harness_env(build, commit)` that are set.
+"""
+function harness_binaries()
+    main = needenv("QUANTUM_ENGINE_ORACLE_COMMIT")
+    h = Dict((main, b) => needenv("QUANTUM_ENGINE_ORACLE_HARNESS_$(uppercase(b))") for b in BUILDS)
+    for commit in (ORACLE_BE9ED6B, ORACLE_8871D5F), b in BUILDS
+        commit == main && continue
+        v = get(ENV, harness_env(b, commit), "")
+        isempty(v) || (h[(commit, b)] = v)
+    end
+    return h
+end
 
 """
     oracle_run(run) -> run
@@ -1339,6 +1403,8 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     count = first(qe)["count"],
                     samples_qe = sum(l -> length(l["samples_ns"]), qe),
                     samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
+                    maxrss_qe_bytes = run.scf === nothing ? nothing : maximum(l -> l["maxrss_bytes"], qe),
+                    maxrss_oracle_bytes = run.scf === nothing ? nothing : get(part.entry, "maxrss_bytes", nothing),
                 ),
             )
         end
@@ -1382,7 +1448,7 @@ function drive(args)
             c = oracle[(run, b)]
             c.entry === nothing || continue
             todo = [p.kernel for p in c.parts if p.entry === nothing]
-            oracle[(run, b)] = run_oracle_arm(run, b, harness[b], c, env, meta)
+            oracle[(run, b)] = run_oracle_arm(run, b, harness, c, env, meta)
             println(stderr, "wrote $b $(run.case) aux=$(run.aux) threads=$(run.threads) $(join(todo, ','))")
         end
         return nothing
@@ -1395,7 +1461,7 @@ function drive(args)
             if a == "qe"
                 append!(qe_lines[run], qe_arm_lines(run, ks, env))
             else
-                oracle[(run, a)] = run_oracle_arm(run, a, harness[a], oracle[(run, a)], env, meta)
+                oracle[(run, a)] = run_oracle_arm(run, a, harness, oracle[(run, a)], env, meta)
             end
         end
         println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) $(isempty(run.orb) ? "" : "shared orbitals ")done")
