@@ -1422,6 +1422,25 @@ function verdict(table, failed_guards)
     return nothing
 end
 
+# A timing taken on a loaded machine measures the other work: `drive` starts its rounds only once
+# the 1-minute load average is below `MAX_LOAD`, and records it before and after.
+const MAX_LOAD = 3.0
+
+"""
+    wait_for_low_load(; max_load = MAX_LOAD, poll_s = 60) -> Float64
+
+Wait until the 1-minute load average is below `max_load`, checking every `poll_s` seconds, and
+return it.
+"""
+function wait_for_low_load(; max_load = MAX_LOAD, poll_s = 60)
+    while true
+        l = Sys.loadavg()[1]
+        l < max_load && return l
+        println(stderr, "bench: 1-minute load average $l, waiting for it to fall below $max_load")
+        sleep(poll_s)
+    end
+end
+
 function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
@@ -1443,6 +1462,7 @@ function drive(args)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")
     oracle_only || check_guard_inputs(runs)
+    load_before = wait_for_low_load()
     if oracle_only
         for run in runs, b in BUILDS
             c = oracle[(run, b)]
@@ -1467,6 +1487,7 @@ function drive(args)
         println(stderr, "round $r: $(run.case) aux=$(run.aux) threads=$(run.threads) $(isempty(run.orb) ? "" : "shared orbitals ")done")
     end
 
+    load_after = Sys.loadavg()[1]
     table, failed_guards = cells(runs, run -> run.kernels, qe_lines, oracle)
     qe_header = first(l for l in qe_lines[first(runs)] if haskey(l, "nelec_check"))
     name = groups == "integrals" ? "oracle_gate" : "oracle_gate_scf"
@@ -1475,6 +1496,7 @@ function drive(args)
             meta.oracle_commit, oracle_builds = BUILDS, meta.rustc, julia = string(VERSION),
             cpu = Sys.cpu_info()[1].model, blas = qe_header["blas"], qe_commit = env["QUANTUMENGINE_COMMIT"],
             lock, rounds = ROUNDS, reps = REPS, nocc = NOCC, tol_check = TOL_CHECK,
+            load_before, load_after,
             statistic = STATISTIC,
             rows = table,
             guard_failures = failed_guards,
