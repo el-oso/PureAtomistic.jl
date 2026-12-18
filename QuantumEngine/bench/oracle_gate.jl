@@ -649,7 +649,7 @@ function _arm(args)
                     density!(Pd, Co, occ, ows)
                 end
                 xws = DFT.XCWorkspace{Float64}(
-                    DFT.resolve_functional(Val(Symbol(getopt(args, "functional", "pbe"))), Float64), grid, bs; nworkers = threads
+                    DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), grid, bs; nworkers = threads
                 )
                 V = zeros(n, n)
                 Vβ = zeros(n, n)
