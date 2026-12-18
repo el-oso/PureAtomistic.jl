@@ -43,6 +43,10 @@ Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radiu
 [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
 (50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
 
+```@docs
+QuantumEngine.DFT.grid_level_spec
+```
+
 The angular rules of 26, 50, 110, 194, 302, 434, 590 and 770 points are octahedral orbit tables computed
 by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
 moment equations, on equations scaled by the Cholesky factor of their exact Gram matrix, polished by
