@@ -336,7 +336,7 @@ function _direct!(
     job = _JKJob{T, typeof(eng)}(
         eng, ws.eris, ws.blocks, ws.accJ, ws.accK, ws.dens, pm, ws.counts, length(Ps), w
     )
-    _run_chunks!(ws.workers::ChunkWorkers, job, phase, w)
+    run_chunks!(ws.workers::ChunkWorkers, job, phase, w)
     doJ && _reduce!(Js, ws.accJ, w, 1)
     doK && _reduce!(Ks, ws.accK, w, 1)
     nschwarz = 0
@@ -385,7 +385,7 @@ function _sum_chunks!(M::AbstractMatrix, acc::Vector, n::Int, stride::Int, w::In
     return M
 end
 
-function _chunk!(job::_JKJob, phase::Int, c::Int)
+function chunk!(job::_JKJob, phase::Int, c::Int)
     k = 2(c - 1)
     if job.ndens == 1
         Ps1 = (job.dens[1],)

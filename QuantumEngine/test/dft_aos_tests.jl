@@ -78,7 +78,7 @@ end
         shells = collect(1:length(bs.shells))
         evaluate_aos!(batch, bs, pts, 1:5, shells)
         # Against a BigFloat central difference with h = 1e-30 (error ~1e-60): every component and
-        # point; bound 16 eps of the Σ|terms| scale of the value. Measured largest: 5.3 eps.
+        # point; bound 8 eps of the Σ|terms| scale of the value. Measured largest: 5.3 eps.
         worst = 0.0
         row = 0
         for s in shells, i in 1:ncart(bs.shells[s].l)
@@ -260,8 +260,18 @@ end
     AOForms.evaluate!(b, AOForms.Scratch{Float64}(8), bs, pts, 1:8, shells, 1)
     @test maximum(abs, ao_values(a) .- ao_values(b)) <= 1.0e-14
     @test maximum(abs, a.∇φ[1:a.nφ, 1:8, :] .- b.∇φ[1:a.nφ, 1:8, :]) <= 1.0e-13
-    sigs = Any[
-        (AOForms.evaluate!, (AOBatch{Float64}, AOForms.Scratch{Float64}, BasisSet{Float64}, Matrix{Float64}, UnitRange{Int}, Vector{Int}, Int)),
-    ]
+    sigs = Any[]
+    for T in (Float64, Float32)
+        Sh = eltype(build_basis(mol, "6-31g*", T).shells)
+        push!(
+            sigs,
+            (AOForms.Scratch{T}, (Int,)),
+            (AOForms.radial!, (AOForms.Scratch{T}, Sh, Int, Int, Int)),
+            (AOForms.shell!, (AOBatch{T}, AOForms.Scratch{T}, Sh, Matrix{T}, UnitRange{Int}, Int, Int)),
+            (AOForms.evaluate!, (AOBatch{T}, AOForms.Scratch{T}, BasisSet{T}, Matrix{T}, UnitRange{Int}, Vector{Int}, Int)),
+        )
+    end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # The `!` functions allocate nothing.
+    @test all(f -> f.status === :pass, test_signatures(filter(s -> endswith(string(s[1]), "!"), sigs); guarantees = (:noalloc,)))
 end

@@ -119,22 +119,6 @@ function _clip_negative!(v::AbstractMatrix{T}, s::Int, b::AOBatch{T}, scale::Val
     return nothing
 end
 
-"""
-    density!(batch, P) -> batch
-    density!(batch, Pα, Pβ) -> batch
-
-The density ρ, its gradient and σ = |∇ρ|² at the points of `batch`, which [`evaluate_aos!`](@ref)
-has filled with the AOs and their gradients. `P` is the density matrix over all AOs of the basis,
-`ρ = Σ_μν P_μν φ_μ φ_ν`, and the restricted method fills the vectors `batch.ρ` and `batch.σ` and
-the gradient `batch.gρ` (`3 × n`); the polarized method takes the spin densities and fills the
-`2 × n` matrix `batch.ρs`, the `3 × n` matrix `batch.σs` in the order (αα, αβ, ββ), the spin
-gradients `batch.gρs[:, spin, :]` and, with it, PureXC's polarized layout. Read the blocks in use
-with [`batch_rho`](@ref), [`batch_sigma`](@ref) and [`batch_gradient`](@ref).
-
-A negative density by no more than `16 nφ eps(T) Σ|P_μν φ_μ φ_ν|` is the rounding of a sum of
-cancelling terms and is set to 0; a more negative one throws a `NumericalError` naming the grid
-point. A density is never raised to a floor.
-"""
 # The density and its gradient of spin `s` of the polarized layout.
 function _spin_density!(b::AOBatch{T}, P::AbstractMatrix, s::Int) where {T}
     _gather_density_matrix!(b, P)
@@ -152,6 +136,22 @@ function _spin_tau!(b::AOBatch{T}, P::AbstractMatrix, s::Int) where {T}
     return nothing
 end
 
+"""
+    density!(batch, P) -> batch
+    density!(batch, Pα, Pβ) -> batch
+
+The density ρ, its gradient and σ = |∇ρ|² at the points of `batch`, which [`evaluate_aos!`](@ref)
+has filled with the AOs and their gradients. `P` is the density matrix over all AOs of the basis,
+`ρ = Σ_μν P_μν φ_μ φ_ν`, and the restricted method fills the vectors `batch.ρ` and `batch.σ` and
+the gradient `batch.gρ` (`3 × n`); the polarized method takes the spin densities and fills the
+`2 × n` matrix `batch.ρs`, the `3 × n` matrix `batch.σs` in the order (αα, αβ, ββ), the spin
+gradients `batch.gρs[:, spin, :]` and, with it, PureXC's polarized layout. Read the blocks in use
+with [`batch_rho`](@ref), [`batch_sigma`](@ref) and [`batch_gradient`](@ref).
+
+A negative density by no more than `16 nφ eps(T) Σ|P_μν φ_μ φ_ν|` is the rounding of a sum of
+cancelling terms and is set to 0; a more negative one throws a `NumericalError` naming the grid
+point. A density is never raised to a floor.
+"""
 function density!(b::AOBatch{T}, P::AbstractMatrix) where {T}
     _check_gradients(b, "density!")
     _gather_density_matrix!(b, P)
@@ -172,6 +172,10 @@ function density!(b::AOBatch{T}, Pα::AbstractMatrix, Pβ::AbstractMatrix) where
         b.σs[1, p] = b.gρs[1, 1, p]^2 + b.gρs[2, 1, p]^2 + b.gρs[3, 1, p]^2
         b.σs[2, p] = b.gρs[1, 1, p] * b.gρs[1, 2, p] + b.gρs[2, 1, p] * b.gρs[2, 2, p] + b.gρs[3, 1, p] * b.gρs[3, 2, p]
         b.σs[3, p] = b.gρs[1, 2, p]^2 + b.gρs[2, 2, p]^2 + b.gρs[3, 2, p]^2
+        # σαβ lies within √(σαα σββ) in exact arithmetic; where the squares underflow and the product
+        # does not, it must not exceed it (PureXC refuses a σαβ above the bound by more than 8 eps).
+        bound = sqrt(b.σs[1, p]) * sqrt(b.σs[3, p]) * (1 + 8 * eps(T))
+        b.σs[2, p] = clamp(b.σs[2, p], -bound, bound)
     end
     return b
 end

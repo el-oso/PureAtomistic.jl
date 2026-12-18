@@ -38,7 +38,7 @@ end
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     P = total_density(XCCheck.rhf(mol, "6-31g"))
-    grid = build_grid(mol, bs, grid_level_spec(0))
+    grid = build_grid(mol, bs, grid_level_spec(1))
     E, V = XCCheck.evaluate(:pbe, grid, bs, P)
     f = resolve_functional(Val(:pbe), Float64).functional
     # A scalar loop over every point with every shell, the density sums and the accumulations in
@@ -46,6 +46,8 @@ end
     all_shells = collect(eachindex(bs.shells))
     b = AOBatch{Float64}(bs.nao, 1)
     Eref = Ref(big"0.0")
+    Eabs = Ref(0.0)
+    Vabs = zeros(bs.nao, bs.nao)
     Vref = zeros(BigFloat, bs.nao, bs.nao)
     Pb = BigFloat.(P)
     for p in axes(grid.points, 2)
@@ -59,14 +61,19 @@ end
         d = xc_derivatives(f, Val(1), Float64(max(ρ, 0)), Float64(σ))
         w = BigFloat(grid.weights[p])
         Eref[] += w * d.e
+        Eabs[] += abs(Float64(w) * d.e)
         # V = w [ vρ φφᵀ + 2 vσ ∇ρ·(∇φ φᵀ + φ ∇φᵀ) ]
         h = sum(g[c] .* ∇φ[:, c] for c in 1:3)
         Vref .+= w .* (d.vrho .* (φ * φ') .+ 2 .* d.vsigma .* (h * φ' .+ φ * h'))
+        ha = abs.(Float64.(h)); pa = abs.(Float64.(φ))
+        Vabs .+= abs(Float64(w)) .* (abs(d.vrho) .* (pa * pa') .+ 2 .* abs(d.vsigma) .* (ha * pa' .+ pa * ha'))
     end
-    # The grid sum over 16402 points, each term a product of a weight and a function of the density.
-    # Measured |E - E_ref|: 1.8e-15; |V - V_ref|: 8.9e-16; bounds twice the measurement.
-    @test abs(E - Float64(Eref[])) <= 4.0e-15
-    @test maximum(abs.(V .- Float64.(Vref))) <= 2.0e-15
+    # A sum of n terms in Float64 errs by at most n eps times the sum of the absolute terms: the bound
+    # is that for E (Σ|w e|) and entry by entry for V (Σ of the absolute terms of the entry). On water
+    # at level 1 (67516 points) the measured errors are 1.3e-5 (E) and 9.4e-5 (V, largest entry) of their bounds.
+    n = size(grid.points, 2)
+    @test abs(E - Float64(Eref[])) <= n * eps() * Eabs[]
+    @test all(abs.(V .- Float64.(Vref)) .<= n * eps() .* Vabs)
 end
 
 @testitem "xc: potential is the energy derivative" setup = [Fixtures, XCCheck] begin
@@ -194,13 +201,19 @@ end
         @test (@test_noalloc xc_energy_potential!(V, ws, P)) isa Float64
         close(ws)
     end
+    bs32 = build_basis(mol, "6-31g", Float32)
+    grid32 = build_grid(mol, bs32, grid_level_spec(0), Float32)
+    ws32 = XCWorkspace{Float32}(resolve_functional(Val(:pbe), Float32), grid32, bs32)
+    V32 = zeros(Float32, n, n)
+    @test (@test_noalloc xc_energy_potential!(V32, ws32, Float32.(P))) isa Float32
+    close(ws32)
     ws = XCWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs)
     J = typeof(ws.job)
     W = eltype(ws.job.workers)
     M = Matrix{Float64}
     sigs = Any[
         (xc_energy_potential!, (M, typeof(ws), M)),
-        (DFT._chunk!, (J, Int, Int)),
+        (DFT.chunk!, (J, Int, Int)),
         (DFT._xc_batch!, (W, J, Int)),
         (DFT._copy_through_axes!, (M, M)),
         (close, (typeof(ws),)),

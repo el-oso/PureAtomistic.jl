@@ -19,7 +19,7 @@ struct TestJob
     inside::Function
 end
 TestJob(seen, failing, delay) = TestJob(seen, failing, delay, () -> nothing)
-function W._chunk!(job::TestJob, phase::Int, c::Int)
+function W.chunk!(job::TestJob, phase::Int, c::Int)
     c == job.failing && error("chunk $c failed")
     c == length(job.seen) && job.inside()
     t = time() + job.delay
@@ -28,7 +28,7 @@ function W._chunk!(job::TestJob, phase::Int, c::Int)
     job.seen[c] = phase
     return nothing
 end
-run!(w, job, phase, n) = W._run_chunks!(w, job, phase, n)
+run!(w, job, phase, n) = W.run_chunks!(w, job, phase, n)
 held() = W._HELD_THREADS[]
 gates() = W._LIVE_GATES[]
 

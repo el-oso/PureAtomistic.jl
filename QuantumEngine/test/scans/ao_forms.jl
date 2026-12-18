@@ -1,10 +1,10 @@
 # Alternative loop form of the AO evaluation, timed against `DFT.evaluate_aos!`: the radial sums are
 # taken primitive by primitive over all points of the batch into arrays, then each component is
-# assembled in a loop over the points.
+# assembled in a loop over the points. The exponential is the package's vectorizing `_vexp`.
 module AOForms
 
 using StrictMode: @strict_policy
-using QuantumEngine.DFT: AOBatch
+using QuantumEngine.DFT: AOBatch, _vexp
 using QuantumEngine.Basis: ncart, cartesian_component, BasisSet
 
 struct Scratch{T <: AbstractFloat}
@@ -28,7 +28,7 @@ function radial!(sc::Scratch{T}, sh, np::Int, n::Int, l::Int) where {T}
         c = T(sh.coefficients[k]) * (s * sqrt(s) * sqrt(q))
         dc = -2a * c
         for p in 1:n
-            e = exp(-a * sc.r2[p])
+            e = _vexp(-a * sc.r2[p])
             sc.R[p] += c * e
             sc.S[p] += dc * e
         end

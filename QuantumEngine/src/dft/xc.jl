@@ -35,7 +35,7 @@ end
 The workspace of [`xc_energy_potential!`](@ref) for the functional of `spec` on `grid`, with one set
 of buffers per worker. With `nworkers > 1` it starts a pool of `nworkers - 1` worker tasks that
 `close` stops, and each worker needs a thread of its own. A functional of the meta-GGA family is
-refused until the kinetic-energy term of the potential exists; so is a method without a functional.
+refused, since the potential has no kinetic-energy term; so is a method without a functional.
 """
 struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}, K}
     spec::XCSpec
@@ -86,7 +86,7 @@ end
 Base.close(ws::XCWorkspace) = (isnothing(ws.pool) || close(ws.pool); nothing)
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
-function _chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}
+function chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}
     w = job.workers[c]
     n = length(job.workers)
     fill!(w.V, zero(T))
@@ -195,9 +195,9 @@ end
 # Run every chunk of the job over the workers of the workspace.
 function _run_job!(ws::XCWorkspace)
     if isnothing(ws.pool)
-        _chunk!(ws.job, 1, 1)
+        chunk!(ws.job, 1, 1)
     else
-        _run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
+        run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
     end
     return nothing
 end

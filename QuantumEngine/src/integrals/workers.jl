@@ -1,8 +1,8 @@
 # Long-lived workers that run the chunks of a parallel loop, reused from one loop to the next.
 #
-# A job type `J` defines `_chunk!(job::J, phase::Int, c::Int)`, which runs chunk `c` of phase
+# A job type `J` defines `chunk!(job::J, phase::Int, c::Int)`, which runs chunk `c` of phase
 # `phase` (a positive integer) of `job`. `ChunkWorkers{J}(n)` starts the `n - 1` workers of an
-# `n`-chunk loop; `_run_chunks!(workers, job, phase, n)` runs chunks `1` to `n - 1` on them and
+# `n`-chunk loop; `run_chunks!(workers, job, phase, n)` runs chunks `1` to `n - 1` on them and
 # chunk `n` on the calling task.
 #
 # Workers and the calling task hand off through mutexes and condition variables of the OS, waited
@@ -10,7 +10,7 @@
 # allocates nothing. An idle worker sleeps in the OS and uses no CPU, but it keeps the thread it
 # runs on: no other task can run there until the workers stop. Each worker therefore needs a
 # thread of its own (`_check_threads`).
-function _chunk! end
+function chunk! end
 
 # Bytes reserved for one `pthread_mutex_t` or `pthread_cond_t`: at least their size on Linux and
 # macOS (64 and 48 bytes on macOS, 40 and 48 with glibc).
@@ -127,7 +127,7 @@ end
 
 # The workers of one owner, started by its constructor. They hold the pool but not this object, so
 # when it becomes unreachable its finalizer stops them and destroys the OS objects; `close` does
-# that at once. `busy` is set while `_run_chunks!` or `close` runs: the workers serve one loop at a
+# that at once. `busy` is set while `run_chunks!` or `close` runs: the workers serve one loop at a
 # time, and a second loop or a `close` during a loop would take or withhold the answers on `done`
 # that the first one waits for.
 mutable struct ChunkWorkers{J}
@@ -249,7 +249,7 @@ end
 
 # Out of line, so that no variable of the waiting loop still refers to the job.
 @noinline function _worker_chunk!(pool::_WorkerPool, k::Int)
-    _chunk!(pool.job[][1], pool.phase[], k)
+    chunk!(pool.job[][1], pool.phase[], k)
     return nothing
 end
 
@@ -257,7 +257,7 @@ end
 # It returns when every chunk has finished, also when one of them throws: the error of the calling
 # task's chunk is rethrown as it is, and that of a worker's chunk (the first by chunk number) as a
 # `TaskFailedException`, after which the workers are stopped and every later loop throws.
-function _run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
+function run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
     phase > 0 || throw(ArgumentError(@msg("integrals: a chunk phase must be positive, got $phase")))
     pool = w.pool
     state = @atomic w.state
@@ -274,7 +274,7 @@ function _run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
         _os_post(pool.start[k], pool.loop[])
     end
     try
-        _chunk!(job, phase, n)
+        chunk!(job, phase, n)
     catch
         _os_await_count(pool.done, n - 1)
         _release!(w)

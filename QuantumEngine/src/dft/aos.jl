@@ -80,7 +80,7 @@ ao_gradient(b::AOBatch, c::Integer) = view(b.∇φ, 1:b.nφ, 1:b.npts, c)
 
 # exp(x) for x ≤ 0 as arithmetic that vectorizes: x = n ln2 + r with |r| ≤ ln2/2 (ln2 split in
 # two parts so n·ln2_hi is exact), a Taylor polynomial of exp(r), and 2^n built in the exponent
-# bits. The result is within 1.5 eps of the exact value (tested); it is 0 below the argument where
+# bits. The result is within 1 eps of the exact value (tested; measured 0.65 eps); it is 0 below the argument where
 # exp underflows, where the correctly rounded value is subnormal or 0.
 @inline function _vexp(x::Float64)
     xc = max(x, -700.0)
