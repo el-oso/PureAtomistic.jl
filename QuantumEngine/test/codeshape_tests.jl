@@ -30,6 +30,10 @@
             "control opaque_points!", "scans/codeshape_control.jl", "CodeShapeControl.opaque_points!",
             "(zeros(T, $POINTS), collect(T, 1:$POINTS))", (Float64, Float32),
         ),
+        Kernel(
+            "dft _ao_radial!", "", "QuantumEngine.DFT._ao_radial!",
+            "(zeros(T, 256), zeros(T, 256), rand(T, 256), rand(T, 5) .+ T(0.1), rand(T, 5), rand(T, 5), 5, 256)", (Float64, Float32),
+        ),
     )
 
     cell_key(k::Kernel, T) = string(k.name, " ", T)
@@ -310,4 +314,14 @@ end
     @test C.axpy_points!(zeros(3), 2.0, [1.0, 2.0, 3.0]) == [2.0, 4.0, 6.0]
     @test C.opaque_points!(zeros(2), [1.0, 2.0]) == [2.0, 5.0]
     @test_throws "codeshape control: y and x differ in length" C.axpy_points!(zeros(2), 1.0, zeros(3))
+end
+
+# The radial sums of the AO evaluation: the loop over the points of one primitive is arithmetic
+# only (`_vexp` is multiplications, `muladd`, `round` and bit operations), so it vectorizes and
+# calls nothing.
+@testitem "codeshape: AO radial sums" setup = [CodeShape] begin
+    using .CodeShape
+    for T in (Float64, Float32)
+        @test isempty(CodeShape.findings(CodeShape.kernel("dft _ao_radial!"), T))
+    end
 end

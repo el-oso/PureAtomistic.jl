@@ -11,6 +11,7 @@
 "src/basis/types.jl" = 1.00
 "src/dft/DFT.jl" = 1.00
 "src/dft/angular.jl" = 1.00
+"src/dft/aos.jl" = 1.00
 "src/dft/becke.jl" = 1.00
 "src/dft/grid.jl" = 1.00
 "src/dft/radial.jl" = 1.00

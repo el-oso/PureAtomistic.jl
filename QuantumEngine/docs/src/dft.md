@@ -184,3 +184,24 @@ builds it. All paths are relative to `src/`, and all coordinates and radii are i
 - `dft/grid.rs` and `dft/becke.rs`: `git diff 4a78a1d 8871d5f1 --stat` reports no change for either.
 - `dft/lebedev.rs` (74 lines changed): the L110 and L302 tables are rewritten. In L302 the six orbits listed as `gen_b` `(a, sqrt(1-a^2), 0)` are now `gen_d` `(a, a, sqrt(1-2a^2))`, and the two orbits listed as `gen_d` are now `gen_b`; the `a` value `0.9618308522614784` is now `0.9618308522614784e-1`, and the other `a` values and the weights are unchanged. In L110, the 24-point orbits are split as three `gen_d` and one `gen_b`: `0.4950341775791724` is replaced by `0.3956894730559419`, and `0.4783690288121502` moves to the `gen_b` orbit. The L50 constants are now `FRAC_1_SQRT_2`, and a polynomial-exactness test (degrees 6, 8, 12, tolerance 1e-12) is added.
 - Verdict: **not needed**. QuantumEngine takes its Lebedev rules from a source of its own and checks them against exact sphere integrals; whether the oracle's 8871d5f1 tables are exact is measured against the same integrals.
+
+## Atomic orbitals on a batch
+
+`evaluate_aos!` fills an `AOBatch` with the Cartesian AOs of a list of shells, and their gradients,
+at the points of one batch: `φ[μ, p]` and `∇φ[μ, p, c]`, with the component last, for the AOs in
+the order of the shell list, and `idx` naming each row's AO in the basis. A Cartesian component is
+`f x^lx y^ly z^lz R(r)` with `f = 1/√((2lx−1)!!(2ly−1)!!(2lz−1)!!)` and `R` the contraction of the
+normalized primitives; the gradient is `f (lx x^{lx−1} … R + x^{lx+1} … R'(r)/r)`. The
+primitives are summed one at a time over all points of the batch, so the inner loop is arithmetic
+only: `exp` is evaluated by a polynomial (`x = n ln 2 + r`, Taylor series of `exp r`, `2^n` from the
+exponent bits) that is within 1 eps of the correctly rounded value, and the loop vectorizes. The
+values agree with a BigFloat evaluation to 1.2 eps of the contraction's conditioned term sum, the
+gradients to 0.7 eps, and the quadrature `Σ w φ_μ φ_ν` of 6-31G\* on water matches the analytic
+overlap within 4.5e-7 at levels 1 and 3, the error of the L302 rule.
+
+```@docs
+QuantumEngine.DFT.AOBatch
+QuantumEngine.DFT.evaluate_aos!
+QuantumEngine.DFT.ao_values
+QuantumEngine.DFT.ao_gradient
+```

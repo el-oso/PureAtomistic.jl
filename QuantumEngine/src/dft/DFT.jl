@@ -17,7 +17,7 @@ using PureXC: AbstractFunctional, XC, family, exx_fraction, pt2_fractions,
     lda_x, lda_c_vwn, pbe_x, pbe_c, b88_x, lyp_c, pbe, b3lyp, b2plyp, dsd_pbep86, mpw2plyp, tpss
 using ..Errors: @msg, FunctionalUnavailable
 using ..System: Molecule, basis_element
-using ..Basis: BasisSet, Shell, primitive_norm
+using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
 using ..Units: element, ANGSTROM_TO_BOHR
 
 include("registry.jl")
@@ -25,11 +25,13 @@ include("radial.jl")
 include("angular.jl")
 include("becke.jl")
 include("grid.jl")
+include("aos.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
     lebedev_rule, lebedev_orders, orbit_points!, orbit_points
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, MolecularGrid, shell_extents, build_grid
+export AOBatch, evaluate_aos!, ao_values, ao_gradient
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

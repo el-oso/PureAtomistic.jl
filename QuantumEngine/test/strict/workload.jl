@@ -1340,6 +1340,14 @@ function run_workload()
         DFTm.build_grid(water, bsd, spec0, T)
         DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
         DFTm.build_grid(water, bsd, spec0; T)
+        # AO values and gradients on a batch, with and without gradients, and the batch errors.
+        pa = T[0.1 0.5 -1.0 0.3; 0.2 0.0 0.3 0.1; 0.3 -0.4 1.5 -0.2]
+        ab = DFTm.AOBatch{T}(bsd.nao, 4)
+        DFTm.evaluate_aos!(ab, bsd, pa, 1:4, collect(1:length(bsd.shells)))
+        DFTm.evaluate_aos!(ab, bsd, pa, 2:3, [2, 1]; derivatives = 0)
+        DFTm.ao_values(ab)
+        DFTm.ao_gradient(ab, 2)
+        DFTm.AOBatch{T}(bsd.nao, 4; derivatives = 0)
         for f in (
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),
                 () -> DFTm.becke_weights!(zeros(T, 3, 2), water, pb, wsb), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, pb, wsb; smoothing = -1),
@@ -1347,6 +1355,11 @@ function run_workload()
                 () -> DFTm.becke_weights!(zeros(T, 3, 3), Molecule([Atom("H", [0.0, 0.0, 0.0])]), pb, wsb),
                 () -> DFTm.becke_weights!(zeros(T, 2, 3), Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("Xe", [0.0, 0.0, 3.0])]), pb, DFTm.BeckeWorkspace{T}(2)),
                 () -> DFTm.build_grid(water, bsd, spec0, T; nworkers = 0), () -> DFTm.build_grid(water, bsd, spec0, T; max_batch = 0),
+                () -> DFTm.AOBatch{T}(-1, 4), () -> DFTm.AOBatch{T}(5, 0), () -> DFTm.AOBatch{T}(5, 4; max_primitives = 0),
+                () -> DFTm.AOBatch{T}(5, 4; derivatives = 2), () -> DFTm.evaluate_aos!(ab, bsd, zeros(T, 2, 4), 1:4, [1]),
+                () -> DFTm.evaluate_aos!(ab, bsd, pa, 1:5, [1]), () -> DFTm.evaluate_aos!(ab, bsd, pa, 1:3, [1]),
+                () -> DFTm.evaluate_aos!(ab, bsd, pa, 1:4, [0]), () -> DFTm.evaluate_aos!(ab, bsd, pa, 1:4, repeat(collect(1:length(bsd.shells)), 2)),
+                () -> DFTm.evaluate_aos!(DFTm.AOBatch{T}(bsd.nao, 4; derivatives = 0), bsd, pa, 1:4, [1]; derivatives = 1),
             )
             try
                 f()
