@@ -17,6 +17,22 @@ The eigenvalue cutoff of every `V^{-1/2}` and `V^{-1}` of the metric `V = (A|B)`
 """
 const RI_INVSQRT_CUTOFF = 1.0e-12
 
+"""
+    RI_RELATIVE_CUTOFF = 1e-11
+
+The default relative eigenvalue cutoff of the exchange metric of an [`RIContext`](@ref): the
+eigenvalues of `V = (A|B)` at or below `RI_RELATIVE_CUTOFF · λ_max` are discarded from `V^{-1/2}`
+(and so `V^{-1}` of the fitted exchange), besides those at or below [`RI_INVSQRT_CUTOFF`](@ref). The
+pseudo-inverse `V⁺` of the Coulomb fit keeps only the absolute cutoff [`RI_J_METRIC_CUTOFF`](@ref).
+For `def2-universal-jkfit` on water (condition number 4.6e11 with nothing discarded) the exchange
+metric loses 1 eigenvalue (the smallest, 1.5e-9) and keeps `cond_kept = 3.8e10`; the RI-K energies
+move by +2.8e-8 Ha and the analytic gradient agrees with finite differences to 3.6e-8 Ha/bohr
+(4.1e-7 without the cut).
+The same cut on `V⁺` leaves RI-J nothing to gain (its gradient already agrees to 4e-11) and adds a
+projector term that the gradient omits. A `relative_cutoff` of `0` leaves the absolute cutoffs alone.
+"""
+const RI_RELATIVE_CUTOFF = 1.0e-11
+
 # Whether the context of `bs` and `aux` is in core: its packed three-center tensor,
 # `npairs · naux · sizeof(T)` bytes with `npairs = nao(nao + 1)/2`, fits `memory_limit_bytes`.
 function _ri_in_core(bs::BasisSet{T}, aux::BasisSet, memory_limit_bytes::Int) where {T}
@@ -210,13 +226,14 @@ end
     RIContext{T<:AbstractFloat,E} <: AbstractRIContext{T}
     RIContext(bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000,
               max_occupied::Int = bs.nao, array_type = Array, boys = boys!, deriv_order::Int = 0,
-              nworkers::Int = 1) -> RIContext{T}
+              nworkers::Int = 1, relative_cutoff::Real = RI_RELATIVE_CUTOFF) -> RIContext{T}
 
 The density-fitting context of the basis set `bs` and the auxiliary basis set `aux`: the metric
 `V = (A|B)` ([`two_center`](@ref)) through its eigenvalues `metric_values` (ascending) and
 eigenvectors `metric_vectors`; the pseudo-inverse metric `inv_metric` (`1/λ` on the eigenvalues
 above [`RI_J_METRIC_CUTOFF`](@ref), 0 on the others); `Vinvhalf = V^{-1/2}` (`λ^{-1/2}` on the
-eigenvalues above [`RI_INVSQRT_CUTOFF`](@ref)); the [`MDEngine`](@ref) `eng` of `bs`, built with
+eigenvalues above `max(RI_INVSQRT_CUTOFF, relative_cutoff · λ_max)`, see [`RI_INVSQRT_CUTOFF`](@ref)
+and [`RI_RELATIVE_CUTOFF`](@ref)); the [`MDEngine`](@ref) `eng` of `bs`, built with
 `boys` and `deriv_order`; its three-center [`ERIWorkspace`](@ref)s; scratch; and, with
 `deriv_order = 1`, the derivative scratch of [`ri_three_center_gradient!`](@ref) and
 [`ri_two_center_gradient!`](@ref).
@@ -252,7 +269,7 @@ run on the calling task through BLAS, with BLAS's own threads. A context serves 
 
 Throws an `ArgumentError` for an auxiliary shell with `l > 5` (checked first), a `NotImplemented`
 for a type `array_type` other than `Array`, and an `ArgumentError` for `nworkers < 1`,
-`max_occupied < 0`, `nworkers` above `Threads.nthreads(:default)` or the threads that open
+`max_occupied < 0`, a `relative_cutoff` that is negative or not finite, `nworkers` above `Threads.nthreads(:default)` or the threads that open
 threaded workspaces keep, and the condition above.
 """
 mutable struct RIContext{T <: AbstractFloat, E <: MDEngine{T}} <: AbstractRIContext{T}
@@ -288,13 +305,16 @@ end
 function RIContext(
         bs::BasisSet{T}, aux::BasisSet{T}; memory_limit_bytes::Int = 512_000_000, max_occupied::Int = bs.nao,
         array_type::Type{A} = Array, boys::F = boys!, deriv_order::Int = 0, nworkers::Int = 1,
+        relative_cutoff::Real = RI_RELATIVE_CUTOFF,
     ) where {T <: AbstractFloat, F, A}
     _check_aux_l(aux)
     array_type === Array || throw(NotImplemented("16-gpu", "RIContext: only array_type = Array is implemented"))
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     max_occupied >= 0 || throw(ArgumentError(@msg("integrals: max_occupied must be ≥ 0, got $(max_occupied)")))
     nworkers > 1 && _check_nworkers(nworkers)
-    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys)
+    rc = Float64(relative_cutoff)
+    (isfinite(rc) && rc >= 0) || throw(ArgumentError(@msg("integrals: relative_cutoff must be finite and ≥ 0, got $(relative_cutoff)")))
+    λ, U, inv_metric, Vinvhalf = _ri_metric(T, aux, boys, rc)
     eng = MDEngine(bs; boys, deriv_order)
     E = typeof(eng)
     nao, naux = bs.nao, aux.nao
@@ -352,22 +372,24 @@ _ri_job(ctx::RIContext{T, E}, nocc::Int) where {T, E} = _RIJob{T, E}(
 
 # The eigenvalues and eigenvectors of the metric, `V⁺`'s `1/λ` and `V^{-1/2}`, in `T`, from the
 # `Float64` metric; throws for `T ≠ Float64` when `eps(T) · cond_kept ≥ 1` under either cutoff.
-function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B) where {T, B}
+function _ri_metric(::Type{T}, aux::BasisSet{T}, boys::B, relative_cutoff::Float64) where {T, B}
     V = two_center(_basis_float64(aux); boys)
     F = eigen(Symmetric(V))
     λ, U = F.values, F.vectors
     inv_metric = zeros(Float64, length(λ))
     s = zeros(Float64, length(λ))
+    rel = relative_cutoff * maximum(λ)
+    cutJ, cutK = RI_J_METRIC_CUTOFF, max(RI_INVSQRT_CUTOFF, rel)
     for k in eachindex(λ, inv_metric, s)
-        λ[k] > RI_J_METRIC_CUTOFF && (inv_metric[k] = 1 / λ[k])
-        λ[k] > RI_INVSQRT_CUTOFF && (s[k] = 1 / sqrt(λ[k]))
+        λ[k] > cutJ && (inv_metric[k] = 1 / λ[k])
+        λ[k] > cutK && (s[k] = 1 / sqrt(λ[k]))
     end
     # V^{-1/2} = U diag(s) Uᵀ.
     Us = U .* transpose(s)
     W = Us * transpose(U)
     if T !== Float64
-        _check_cond(T, aux, λ, RI_J_METRIC_CUTOFF)
-        _check_cond(T, aux, λ, RI_INVSQRT_CUTOFF)
+        _check_cond(T, aux, λ, cutJ)
+        _check_cond(T, aux, λ, cutK)
     end
     return Vector{T}(λ), Matrix{T}(U), Vector{T}(inv_metric), Matrix{T}(W)
 end
