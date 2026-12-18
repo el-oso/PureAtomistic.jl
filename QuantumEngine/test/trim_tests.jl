@@ -185,6 +185,14 @@
             new_oegw(bs) = OneElectronGradientWorkspace(bs)
             const OEG64 = OneElectronGradientWorkspace{Float64, typeof(boys!), BasisSet{Float64}}
             const OEG32 = OneElectronGradientWorkspace{Float32, typeof(boys!), BasisSet{Float32}}
+            using QuantumEngine.Gradients: TwoElectronGradientWorkspace, RIGradientWorkspace, two_electron_gradient!
+            const RIGW64 = RIGradientWorkspace{Float64, Ctx64}
+            const TEW_D64 = TwoElectronGradientWorkspace{Float64, DirectJK, GWS64, Nothing}
+            const TEW_P64 = TwoElectronGradientWorkspace{Float64, PackedJK, GWS64, Nothing}
+            const TEW_D32 = TwoElectronGradientWorkspace{Float32, DirectJK, GWS32, Nothing}
+            const TEW_RIJ64 = TwoElectronGradientWorkspace{Float64, RIJ{BasisSet{Float64}}, GWS64, RIGW64}
+            const TEW_RIJK64 = TwoElectronGradientWorkspace{Float64, RIJK{BasisSet{Float64}}, Nothing, RIGW64}
+            const TEW_RIK64 = TwoElectronGradientWorkspace{Float64, RIK{BasisSet{Float64}}, GWS64, RIGW64}
             new_gresult(::Type{T}, n) where {T} = GradientResult{T}(n)
             const Mol32 = Molecule{Float32, Vector{Atom{Float32}}}
             using QuantumEngine.SCF: KSBuilder
@@ -854,5 +862,12 @@
         one_electron_gradient!(Matrix{Float32}, OEG32, Matrix{Float32}, Mol32),
         pulay_gradient!(Matrix{Float64}, OEG64, Matrix{Float64}),
         pulay_gradient!(Matrix{Float32}, OEG32, Matrix{Float32}),
+        # The two-electron gradient on every J/K path.
+        two_electron_gradient!(Matrix{Float64}, TEW_D64, R64, Float64),
+        two_electron_gradient!(Matrix{Float64}, TEW_P64, U64, Float64),
+        two_electron_gradient!(Matrix{Float32}, TEW_D32, R32, Float64),
+        two_electron_gradient!(Matrix{Float64}, TEW_RIJ64, R64, Float64),
+        two_electron_gradient!(Matrix{Float64}, TEW_RIJK64, U64, Float64),
+        two_electron_gradient!(Matrix{Float64}, TEW_RIK64, R64, Float64),
     )
 end
