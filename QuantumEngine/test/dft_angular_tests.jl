@@ -58,14 +58,18 @@ end
 @testmodule LebedevCheck begin
     using Test
     using QuantumEngine.DFT: DFT, lebedev_rule, orbit_points!
+    using QuantumEngine: QuantumEngine
+    using Random: Xoshiro
+
+    # The solver script: its kernels in `LebedevKernels` and the exact-arithmetic helpers.
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "lebedev_solve.jl"))
 
     # The orbit counts (n1, ..., n6) of each rule.
     const COUNTS = Dict(
         26 => (1, 1, 1, 0, 0, 0), 50 => (1, 1, 1, 1, 0, 0), 110 => (1, 0, 1, 3, 1, 0),
         194 => (1, 1, 1, 4, 1, 1), 302 => (1, 0, 1, 6, 2, 2), 434 => (1, 1, 1, 7, 2, 4),
-        590 => (1, 0, 1, 9, 3, 6),
+        590 => (1, 0, 1, 9, 3, 6), 770 => (1, 1, 1, 10, 3, 9),
     )
-    const SIZES = (6, 12, 8, 24, 24, 48)
 
     # All real spherical harmonics Y_lm, l ≤ lmax, orthonormal on the unit sphere, at the point (x, y, z):
     # the Legendre recurrence in l at fixed m on the polynomial part of Y_lm, times Re and Im of (x + iy)^m.
@@ -134,6 +138,24 @@ end
         merge(out, (; minweight = Float64(minimum(w)), degree))
     end
 
+    # The solver's view of a stored rule: orbit kinds, equation pairs, sphere means, the orthonormalizing
+    # matrix and the unknowns (weight and squared coordinates of each orbit).
+    function solver_inputs(order)
+        L, _ = ROWS[order]
+        orbits = DFT.LEBEDEV_ORBITS[order]
+        ks = Int[o[1] for o in orbits]
+        prs = pairs_ij(L)
+        means = Float64[Float64(exact_mean(i, j)) for (i, j) in prs]
+        u = Float64[]
+        for (kd, a, b, v) in orbits
+            push!(u, parse(Float64, v))
+            kd == 4 && push!(u, parse(Float64, a)^2)
+            kd == 5 && push!(u, parse(Float64, a)^2)
+            kd == 6 && push!(u, parse(Float64, a)^2, parse(Float64, b)^2)
+        end
+        return ks, prs, means, orthobasis(prs), u
+    end
+
     # The exactness proof of one rule: positive weights summing to 1, and every real spherical harmonic
     # of degree ≤ the rule's degree integrated to its exact value, from the stored parameters in
     # BigFloat (error bound 4e-30: the parameters have 30 digits; measured largest 2.0e-30 over the
@@ -142,6 +164,10 @@ end
     function check_rule(order, degree)
         m = measures(order)
         @test m.degree == degree
+        if !(m.minweight > 0 && m.stored <= 4e-30 && m.stored_sum <= 4e-30 && m.Float64_moments <= 2 && m.Float32_moments <= 2)
+            ks, prs, means, C, u = solver_inputs(order)
+            @error "rule $order misses degree $degree" orbit = worst_orbit(ks, prs, means, C, u)
+        end
         @test m.minweight > 0
         @test m.stored_sum <= 4e-30
         @test m.stored <= 4e-30
@@ -160,7 +186,7 @@ end
         orbits = DFT.LEBEDEV_ORBITS[order]
         counts = ntuple(k -> count(o -> o[1] == k, orbits), 6)
         @test counts == LebedevCheck.COUNTS[order]
-        @test order == sum(counts .* LebedevCheck.SIZES)
+        @test order == sum(counts .* LebedevCheck.LebedevKernels.SIZES)
         P, w = lebedev_rule(order, T)
         @test eltype(P) == T && eltype(w) == T
         @test size(P) == (3, order) && length(w) == order
@@ -218,6 +244,10 @@ end
     LebedevCheck.check_rule(590, 41)
 end
 
+@testitem "lebedev: 770" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(770, 47)
+end
+
 @testitem "lebedev: the moment check rejects a perturbed rule" setup = [LebedevCheck] begin
     using QuantumEngine.DFT: lebedev_rule
     P, w = lebedev_rule(110, Float64)
@@ -228,4 +258,53 @@ end
     @test LebedevCheck.moment_error(P, w2, 17) > 1.0e-12
     # A rule asked for more than its degree is not exact: the degree-17 rule fails at degree 25.
     @test LebedevCheck.moment_error(P, w, 25) > 1.0e-4
+end
+
+@testitem "lebedev solver: names the orbit with the largest residual" setup = [LebedevCheck] begin
+    for order in (110, 302)
+        ks, prs, means, C, u = LebedevCheck.solver_inputs(order)
+        pos = LebedevCheck.orbit_positions(ks)
+        for k in eachindex(ks)
+            # An error in the weight of orbit k, and in its first parameter where it has one.
+            w = copy(u)
+            w[pos[k]] *= 1 + 1.0e-6
+            @test LebedevCheck.worst_orbit(ks, prs, means, C, w) == k
+            if LebedevCheck.LebedevKernels.NPARAM[ks[k]] >= 1
+                x = copy(u)
+                x[pos[k] + 1] *= 1 + 1.0e-6
+                @test LebedevCheck.worst_orbit(ks, prs, means, C, x) == k
+            end
+        end
+    end
+end
+
+@testitem "lebedev solver: kernels hold the StrictMode policy" tags = [:checks] setup = [LebedevCheck] begin
+    using StrictModeTest: test_signatures
+    using Random: Xoshiro
+    K = LebedevCheck.LebedevKernels
+    V = Vector{Float64}
+    KS = Vector{Int}
+    PR = Vector{Tuple{Int, Int}}
+    M = Matrix{Float64}
+    sigs = Any[
+        (K.orbit_invariants, (Int, Float64, Float64)), (K.orbit_positions, (KS,)),
+        (K.residual_jacobian, (KS, PR, V, V)), (K.orthogonal_residual, (KS, PR, V, M, V)),
+        (K.lm, (KS, PR, V, M, V, Int)), (K.newton, (KS, PR, V, V, Float64, Int)),
+        (K.admissible, (KS, V)), (K.randomstart, (Xoshiro, KS)), (K.worst_orbit, (KS, PR, V, M, V)),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end
+
+@testitem "lebedev: any floating-point type" begin
+    using QuantumEngine.DFT: lebedev_rule
+    P, w = lebedev_rule(26, BigFloat)
+    @test eltype(P) == BigFloat && eltype(w) == BigFloat
+    @test abs(sum(w) - 1) < 1.0e-29
+    @test all(abs(sum(abs2, x) - 1) < 1.0e-29 for x in eachcol(P))
+    # The rule agrees with the Float64 rule to its rounding.
+    P64, w64 = lebedev_rule(26, Float64)
+    @test maximum(abs.(Float64.(P) .- P64)) <= eps()
+    # Types other than Float32 and Float64 are not cached.
+    @test lebedev_rule(26, BigFloat)[1] !== P
+    @test_throws "dft: no Lebedev rule with 27 points" lebedev_rule(27, BigFloat)
 end

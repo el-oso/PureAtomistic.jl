@@ -104,6 +104,11 @@ function build_lebedev(order::Int, ::Type{T}) where {T<:AbstractFloat}
     return points, weights
 end
 
+function check_lebedev_order(order::Integer)
+    haskey(LEBEDEV_ORBITS, order) || throw(ArgumentError(@msg("dft: no Lebedev rule with $order points; the valid orders are $(join(lebedev_orders(), ", "))")))
+    return nothing
+end
+
 const LEBEDEV_LOCK = ReentrantLock()
 const LEBEDEV64 = Dict{Int,Tuple{Matrix{Float64},Vector{Float64}}}()
 const LEBEDEV32 = Dict{Int,Tuple{Matrix{Float32},Vector{Float32}}}()
@@ -113,13 +118,19 @@ lebedev_cache(::Type{Float32}) = LEBEDEV32
 """
     lebedev_rule(order, T) -> (points, weights)
 
-The octahedrally symmetric quadrature rule with `order` points on the unit sphere, in type `T`
-(`Float64` or `Float32`): `points` is `3 × order`, and `weights` are positive and sum to 1, so that
-`Σ wᵢ f(xᵢ)` approximates the mean of `f` over the sphere. The rule is built once per `(order, T)`
-and the arrays it returns are shared: do not modify them. An `order` without a table throws an
-`ArgumentError` that lists the valid ones (see [`lebedev_orders`](@ref)).
+The octahedrally symmetric quadrature rule with `order` points on the unit sphere, in type `T`:
+`points` is `3 × order`, and `weights` are positive and sum to 1, so that `Σ wᵢ f(xᵢ)` approximates
+the mean of `f` over the sphere. For `Float64` and `Float32` the rule is built once per `(order, T)`
+and the arrays it returns are shared: do not modify them. Any other `AbstractFloat` (for example
+`BigFloat`, which carries the tables' 30 digits) gets a new rule on every call. An `order` without a
+table throws an `ArgumentError` that lists the valid ones (see [`lebedev_orders`](@ref)).
 """
+function lebedev_rule(order::Integer, ::Type{T}) where {T<:AbstractFloat}
+    check_lebedev_order(order)
+    return build_lebedev(Int(order), T)
+end
+
 function lebedev_rule(order::Integer, ::Type{T}) where {T<:Union{Float32,Float64}}
-    haskey(LEBEDEV_ORBITS, order) || throw(ArgumentError(@msg("dft: no Lebedev rule with $order points; the valid orders are $(join(lebedev_orders(), ", "))")))
+    check_lebedev_order(order)
     return @lock LEBEDEV_LOCK get!(() -> build_lebedev(Int(order), T), lebedev_cache(T), Int(order))
 end
