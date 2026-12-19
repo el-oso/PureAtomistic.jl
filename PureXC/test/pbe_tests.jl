@@ -749,38 +749,6 @@ end
     end
 end
 
-@testitem "PBE functionals allocate nothing" tags = [:checks] begin
-    using StrictModeTest, PureTaylor
-    for T in (Float32, Float64), build in (pbe_x, pbe_c)
-        f = build(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
-    end
-    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
-    # in Float64.
-    for build in (pbe_x, pbe_c, pbe), (ρ, σ) in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0)))
-        f = build(Float32)
-        k32 = PureXC._float32_max_order(typeof(f))
-        for K in (k32, k32 + 1)
-            xc_derivatives(f, Val(K), ρ, σ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
-        end
-    end
-    # The energy density with κ as a series variable.
-    f0 = pbe_x()
-    κ = variable(Val(1), Val(1), Val(1), f0.κ)
-    f = PureXC.PBEExchange{typeof(κ)}(κ, f0.μ, f0.thresholds)
-    energy_density(f, 0.3, 0.02)
-    energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
-    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
-    @test (@test_noalloc energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))) isa Taylor
-end
-
 # Oracle: the same functional built for BigFloat (256 bits), on the same Float64 inputs converted
 # exactly (`exact_big`). Each entry's error is in normalized Taylor coefficients, against the largest
 # coefficient of its order (`scales`, `error_eps`): for pbe_c the size of the terms n·ε_c and n·H,

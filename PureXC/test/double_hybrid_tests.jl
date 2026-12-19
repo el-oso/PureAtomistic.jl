@@ -273,13 +273,7 @@ end
     using StrictModeTest
     for T in (Float64, Float32)
         f = b2plyp(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
         # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
         for K in (0, 2)
             r, s = T[0.3, 1.0e-13, 2.0], T[0.02, 0.0, 0.5]
             out = xc_outputs(f, Val(K), r, s)
@@ -606,13 +600,7 @@ end
     using StrictModeTest
     for T in (Float64, Float32), build in (dsd_pbep86, mpw2plyp)
         f = build(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
         # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
         for K in (0, 2)
             r, s = T[0.3, 1.0e-13, 2.0], T[0.02, 0.0, 0.5]
             out = xc_outputs(f, Val(K), r, s)

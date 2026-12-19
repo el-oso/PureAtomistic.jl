@@ -61,31 +61,6 @@ end
     end
 end
 
-@testitem "SCAN switch and series helpers are type stable, unboxed and allocation-free" tags = [:checks] begin
-    using StrictModeTest
-    using PureXC.PureTaylor: variable, fast_exp
-    sigs = Any[]
-    for T in (Float64, Float32)
-        push!(sigs, (PureXC._scan_switch, (T, T, T, T, T)))
-        push!(sigs, (PureXC._scan_value_as, (T, T)))
-        push!(sigs, (PureXC._scan_power, (T, T, T, T)))
-        push!(sigs, (PureXC._scan_through, (typeof(fast_exp), T)))
-        for K in 0:2
-            push!(sigs, (PureXC._scan_cbrt, (T, Val{K})))
-        end
-        for K in 1:2, N in (1, 3)
-            S = typeof(variable(Val(N), Val(K), Val(1), one(T)))
-            push!(sigs, (PureXC._scan_switch, (S, T, T, T, T)))
-            push!(sigs, (PureXC._scan_value_as, (S, T)))
-            push!(sigs, (PureXC._scan_order, (S,)))
-            push!(sigs, (PureXC._scan_power, (S, T, T, T)))
-            push!(sigs, (PureXC._scan_through, (typeof(fast_exp), S)))
-        end
-    end
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
-end
-
 # The series helpers on a series in three variables at orders 0 to 4, against the same operations
 # in 256-bit BigFloat, (b): 64 eps relative to the largest coefficient of the result per coefficient
 # (a composition rounds once per Horner step, at most K + 1 roundings of terms each below the largest

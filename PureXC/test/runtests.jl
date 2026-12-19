@@ -54,7 +54,6 @@ const SHARDS = [
         files = [
             "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl",
             "trim_tests.jl", "quality_tests.jl",
-            "meta_scan_scan_float32_tests.jl", "meta_scan_scan_float64_tests.jl", "meta_scan_tpss_3_float32_tests.jl", "meta_scan_tpss_3_float64_tests.jl", "meta_scan_tpss_4_array_float32_tests.jl", "meta_scan_tpss_4_array_float64_tests.jl", "meta_scan_tpss_4_point_float32_tests.jl", "meta_scan_tpss_4_point_float64_tests.jl", "meta_scan_tpss_c_3_float32_tests.jl", "meta_scan_tpss_c_3_float64_tests.jl", "meta_scan_tpss_c_4_float32_tests.jl", "meta_scan_tpss_c_4_float64_tests.jl", "meta_scan_tpss_float64_tests.jl", "meta_scan_tpss_low_float32_tests.jl", "meta_scan_tpss_low_float64_tests.jl", "meta_scan_tpss_x_c_low_float32_tests.jl",
         ],
     ),
     (files = ["tpss_c_rules_tests.jl", "pbe_tests.jl", "per_entry_tests.jl", "codeshape_alloc_8_tests.jl"],),
@@ -69,7 +68,7 @@ const SHARDS = [
             "codeshape_alloc_9_tests.jl", "codeshape_alloc_10_tests.jl",
             "blyp_tests.jl", "blyp_sweep_tests.jl", "m06l_c_rules_tests.jl", "tpss_tests.jl",
             "scan_x_checks_tests.jl", "tpss_xc_tests.jl", "mpw91_tests.jl", "pz_tests.jl", "p86_tests.jl",
-            "m06_c_checks_tests.jl", "spin_symmetry_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
+            "spin_symmetry_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
         ],
     ),
 

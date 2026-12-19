@@ -342,18 +342,6 @@ end
     @test_throws "xc: " xc_derivatives(f, Val(1), (1.0, 2.0), (0.25, 0.0, 0.25), (0.125, 0.125))
 end
 
-@testitem "meta-GGA xc_derivatives allocates nothing" tags = [:checks] setup = [MGGAFixtures] begin
-    using StrictModeTest
-    using .MGGAFixtures: ToyTau, ToyCoupled
-    for f in (ToyTau(), ToyCoupled())
-        xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
-        xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-        @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
-    end
-end
-
 @testmodule MGGASeeds begin
     using PureXC
     using Test

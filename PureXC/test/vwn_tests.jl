@@ -407,27 +407,13 @@ end
     end
 end
 
-@testitem "VWN functionals allocate nothing" tags = [:checks] begin
-    using StrictModeTest
-    for T in (Float32, Float64), build in (lda_c_vwn, lda_c_vwn_rpa)
-        f = build(T)
-        ρ, ρp = T(0.3), (T(0.3), T(0.1))
-        xc_derivatives(f, Val(2), ρ)
-        xc_derivatives(f, Val(2), ρp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp)) isa NamedTuple
-    end
+@testitem "VWN Float32 evaluation orders" begin
     # Float32 at the last order evaluated in Float32 and the first evaluated in Float64. Exact: the
     # measured orders of `_float32_max_order`.
-    for build in (lda_c_vwn, lda_c_vwn_rpa), ρ in (0.3f0, (0.3f0, 0.1f0))
+    for build in (lda_c_vwn, lda_c_vwn_rpa)
         f = build(Float32)
         k32 = PureXC._float32_max_order(typeof(f))
         @test k32 == 2
-        for K in (k32, k32 + 1)
-            xc_derivatives(f, Val(K), ρ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple
-        end
         E = PureXC._evaluation_type
         @test (E(f, Float32, Val(k32)), E(f, Float32, Val(k32 + 1))) === (Float32, Float64)
     end

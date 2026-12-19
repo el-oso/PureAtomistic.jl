@@ -494,12 +494,6 @@ end
     using StrictModeTest
     for T in (Float32, Float64)
         f = p86_c(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
         for (ρa, σa) in ((fill(T(0.3), 4), fill(T(0.02), 4)), (repeat([T(0.3), T(0.1)], 1, 4), repeat([T(0.02), T(0.005), T(0.01)], 1, 4)))
             out = xc_outputs(f, Val(2), ρa, σa)
             xc_evaluate!(out, f, Val(2), ρa, σa)

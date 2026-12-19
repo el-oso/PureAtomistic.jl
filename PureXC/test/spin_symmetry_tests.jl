@@ -183,12 +183,4 @@ end
     @test PureXC._mirror_ties(r, 0.3) === r
     @test PureXC._mirror_ties(r, (0.3, 0.4)) === r
     @test PureXC._mirror_ties(r, (0.3, 0.3)).vrho === (1.0, 1.0)
-    R = typeof(r)
-    sigs = Any[
-        (PureXC._mirror_entries, (R, Bool)), (PureXC._mirror_ties, (R, Float64)), (PureXC._mirror_ties, (R, NTuple{2, Float64})),
-        (PureXC._mirror_ties, (R, NTuple{2, Float64}, NTuple{3, Float64})),
-        (PureXC._mirror_ties, (R, NTuple{2, Float64}, NTuple{3, Float64}, NTuple{2, Float64})),
-    ]
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

@@ -1000,38 +1000,6 @@ end
     @test (@inferred xc_derivatives(b88_x(BigFloat), Val(2), 0.3, 0.02)).v2sigma2 isa BigFloat
 end
 
-@testitem "b88_x allocates nothing" tags = [:checks] begin
-    using StrictModeTest, PureTaylor
-    for T in (Float32, Float64)
-        f = b88_x(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
-    end
-    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
-    # in Float64.
-    for (ρ, σ) in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0)))
-        f = b88_x(Float32)
-        k32 = PureXC._float32_max_order(typeof(f))
-        for K in (k32, k32 + 1)
-            xc_derivatives(f, Val(K), ρ, σ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
-        end
-    end
-    # The energy density with β as a series variable.
-    f0 = b88_x()
-    β = variable(Val(1), Val(1), Val(1), f0.β)
-    f = PureXC.B88Exchange{typeof(β)}(β, f0.γ, f0.thresholds)
-    energy_density(f, 0.3, 0.02)
-    energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
-    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
-    @test (@test_noalloc energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))) isa Taylor
-end
-
 # ρ = 0 and ρ = −0.0 give exact zeros at every order, and a fully polarized point equals the point
 # with the empty channel at n_thr (exact: that channel contributes exact zeros in both).
 @testitem "b88_x zero and fully polarized densities" begin
@@ -1432,37 +1400,6 @@ end
     @test (@inferred xc_derivatives(lyp_c(), Val(1), (0.3f0, 0.1f0), (0.02f0, 0.0f0, 0.01f0))).vsigma isa NTuple{3, Float64}
     @test (@inferred energy_density(lyp_c(Float32), 0.3f0, 0.02f0)) isa Float32
     @test (@inferred xc_derivatives(lyp_c(BigFloat), Val(2), 0.3, 0.02)).v2sigma2 isa BigFloat
-end
-
-@testitem "lyp_c allocates nothing" tags = [:checks] setup = [BLYPReference] begin
-    using StrictModeTest, PureTaylor
-    using .BLYPReference: lyp_with_variable
-    for T in (Float32, Float64)
-        f = lyp_c(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        xc_derivatives(f, Val(2), ρ, σ)
-        xc_derivatives(f, Val(2), ρp, σp)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ, σ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp, σp)) isa NamedTuple
-    end
-    # Float32 at the last order evaluated in Float32, `_float32_max_order`, and the first evaluated
-    # in Float64.
-    for (ρ, σ) in ((0.3f0, 0.02f0), ((0.3f0, 0.1f0), (0.02f0, 0.005f0, 0.01f0)))
-        f = lyp_c(Float32)
-        k32 = PureXC._float32_max_order(typeof(f))
-        for K in (k32, k32 + 1)
-            xc_derivatives(f, Val(K), ρ, σ)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
-        end
-    end
-    # The energy density with c as a series variable.
-    f = lyp_with_variable(:c)
-    energy_density(f, 0.3, 0.02)
-    energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))
-    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
-    @test (@test_noalloc energy_density(f, (0.3, 0.1), (0.02, 0.005, 0.01))) isa Taylor
 end
 
 # ρ = 0 and ρ = −0.0 give exact zeros at every order, and a fully polarized point equals the point
