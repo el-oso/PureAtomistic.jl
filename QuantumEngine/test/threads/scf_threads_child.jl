@@ -281,7 +281,7 @@ function gradient_after_state()
     bs = build_basis(mol, "6-31g")
     aux = build_basis(mol, "def2-universal-jkfit")
     for method in (HartreeFock(DirectJK()), HartreeFock(RIJK(aux)))
-        what = nameof(typeof(method.path))
+        what = typeof(method)
         st = SCFState(R, mol, bs, method; options = SCFOptions(nworkers = 4, energy_tol = 1.0e-10))
         try
             r = QuantumEngine.SCF.resume_scf(st)
