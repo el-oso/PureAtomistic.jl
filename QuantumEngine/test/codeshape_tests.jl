@@ -46,6 +46,10 @@
             "scan AOHessianForms.radial_ad!", "scans/ao_hessian_forms.jl", "AOHessianForms.radial_ad!",
             "(AOHessianForms.Scratch{T}(4, 256), (exponents = rand(T, 5) .+ T(0.1), coefficients = rand(T, 5)), 5, 256, 2)", (Float64, Float32),
         ),
+        Kernel(
+            "scan ConstrainedStepKernels.kkt_rhs!", "scans/constrained_step_kernels.jl", "ConstrainedStepKernels.kkt_rhs!",
+            "(zeros(T, 48), rand(T, 36), rand(T, 12))", (Float64, Float32),
+        ),
     )
 
     cell_key(k::Kernel, T) = string(k.name, " ", T)
@@ -367,5 +371,15 @@ end
         else
             @test isempty(f)
         end
+    end
+end
+
+# The right-hand side of the constrained-step KKT system (`test/scans/constrained_step_kernels.jl`),
+# the one arithmetic loop of the direct-KKT arms of the PureQP gate; the rest of those kernels move
+# and factor matrices and have no point loop.
+@testitem "codeshape: KKT right-hand side" setup = [CodeShape] begin
+    using .CodeShape
+    for T in (Float64, Float32)
+        @test isempty(CodeShape.findings(CodeShape.kernel("scan ConstrainedStepKernels.kkt_rhs!"), T))
     end
 end

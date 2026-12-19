@@ -101,3 +101,19 @@ fdiv = 0
 sqrt = 0
 stack_loads = 22
 stack_stores = 24
+
+[aarch64-128-apple-m1."scan ConstrainedStepKernels.kkt_rhs! Float32"]
+branches = 2
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
+
+[aarch64-128-apple-m1."scan ConstrainedStepKernels.kkt_rhs! Float64"]
+branches = 2
+calls = 0
+fdiv = 0
+sqrt = 0
+stack_loads = 0
+stack_stores = 0
