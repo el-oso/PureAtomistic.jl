@@ -95,7 +95,8 @@ flags = []
 # to convergence (`qe_scf = "converged"`; the SCF is not timed). `fd_max_error` is the largest
 # difference, over the checked components, between the analytic gradient and the 4th-order central
 # difference (step 0.005 bohr) of the converged energy.
-# The water RIJK value is that of the timing host; the o2 value agrees across the machines it was run on.
+# The water RIJK value is stored per CPU model (`qe_value_by_cpu`, keyed as the oracle cache is); the o2
+# value agrees across the machines it was run on.
 
 [[row]]
 kernel = "g_total"
@@ -118,7 +119,7 @@ oracle_gap = -9.94e-6
 gap_unit = "relative"
 qe_cutoff = "default"
 qe_scf = "converged"
-qe_value = 0.00085212390278
+qe_value_by_cpu = { "Apple M6" = 0.0008521242535027719, "AMD Ryzen 5 7640U w/ Radeon 760M Graphics" = 0.0008521239057150585, "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.00085212390278 }
 fd_max_error = 5.442402972732907e-9
-evidence = "The value is the converged arm on the x86-64 Linux timing host (0.000852123905715 at 1 thread, 0.000852123899844 at 4 threads; the value taken is their mean). The near-singular metric amplifies rounding differences between machines to 4e-7 in the converged value, so the Apple silicon arm gives 0.000852124253503, the one whose gradient was checked against the central difference. At the oracle's metric cutoff 0 the def2-universal-jkfit metric is near-singular and both arms are noise-limited: the oracle's 1-thread and 4-thread values (8.5211543e-4, 8.5210506e-4) differ, and QuantumEngine's gradient at cutoff 0 is 2.8e-7 from the central difference. QuantumEngine at its default cutoff (1e-10 of the largest metric eigenvalue) is 5.4e-9 from it. The gap is the 1-thread oracle value against the arm; the 4-thread gap is -2.21e-5."
+evidence = "The converged arm differs between machines by 4e-7 in the Σg², because the near-singular metric amplifies rounding, so the value is stored per CPU model. Apple M6: 0.000852124253503, the arm whose gradient was checked against the central difference. AMD Ryzen 5 7640U: its 1-thread arm. AMD Ryzen AI 7 350: the mean of its 1-thread (0.000852123905715) and 4-thread (0.000852123899844) arms. At the oracle's metric cutoff 0 the def2-universal-jkfit metric is near-singular and both arms are noise-limited: the oracle's 1-thread and 4-thread values (8.5211543e-4, 8.5210506e-4) differ, and QuantumEngine's gradient at cutoff 0 is 2.8e-7 from the central difference. QuantumEngine at its default cutoff (1e-10 of the largest metric eigenvalue) is 5.4e-9 from it. The gap is the 1-thread oracle value against the arm; the 4-thread gap is -2.21e-5."
 flags = ["oracle noise-limited at cutoff 0"]
