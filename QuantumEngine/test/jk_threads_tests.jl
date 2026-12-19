@@ -73,7 +73,7 @@ end
 # and RI context, the Fock builders and the SCF loop that parks them.
 @testitem "park!: strict signatures" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine
-    using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, unpark!
+    using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, unpark!, run_chunks!
     using QuantumEngine.SCF: SCF, SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, RIJK
     using QuantumEngine.IO: Logger
     using StrictModeTest: test_signatures
