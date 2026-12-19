@@ -111,23 +111,6 @@ end
     @test Eo == E && collect(o.vrho) == out.vrho && collect(o.vsigma) == out.vsigma && axes(o.e) == (4:12,)
 end
 
-@testitem "vdW-DF strict signatures" tags = [:checks] begin
-    using StrictModeTest
-    sigs = Tuple[]
-    for T in (Float32, Float64)
-        F = PureXC.VdWDFCorrelation{T}
-        P = NTuple{1, T}
-        push!(sigs, (PureXC._vdw_q0, (F, T, T)))
-        push!(sigs, (PureXC._nlc_point, (F, Val{0}, T, T)))
-        push!(sigs, (PureXC._nlc_point, (F, Val{1}, T, T)))
-        push!(sigs, (PureXC._nlc_pair, (F, Val{0}, T, P, P)))
-        push!(sigs, (PureXC._nlc_pair, (F, Val{1}, T, P, P)))
-        push!(sigs, (PureXC._nlc_omit_diagonal, (F,)))
-    end
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
-end
-
 # The grid layer with the vdW-DF term, at Float32 and Float64, as the VV10 entry points are proved.
 @testitem "vdW-DF grid layer: StrictMode signatures" tags = [:checks] begin
     using StrictModeTest
@@ -139,15 +122,11 @@ end
         out1 = @NamedTuple{e::V, vrho::V, vsigma::V}
         outp = @NamedTuple{e::V, vrho::M, vsigma::M}
         bang = Tuple[]
-        plain = Tuple[]
         for (k, out) in ((Val{0}, out0), (Val{1}, out1))
-            push!(plain, (PureXC._nlc_row, (term, k, ws, Int)), (PureXC._nlc_point_outputs, (term, k, ws, Int, T, T)))
             push!(bang, (nlc_prepare!, (ws, term, k, M, V, V, V)), (nlc_prepare!, (ws, term, k, M, V, M, M)))
             push!(bang, (nlc_accumulate!, (out, ws, term, k, UnitRange{Int})), (nlc_evaluate!, (out, ws, term, k, M, V, V, V)))
         end
         push!(bang, (nlc_accumulate!, (outp, ws, term, Val{1}, UnitRange{Int})), (nlc_evaluate!, (outp, ws, term, Val{1}, M, V, M, M)))
-        fs = test_signatures([plain; bang]; guarantees = (:typestable, :noboxing))
-        @test iszero(StrictModeTest.StrictMode.nfailures(fs))
         fs = test_signatures(bang; guarantees = (:noalloc,))
         @test iszero(StrictModeTest.StrictMode.nfailures(fs))
     end

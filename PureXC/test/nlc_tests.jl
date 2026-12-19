@@ -365,11 +365,8 @@ end
     out0 = @NamedTuple{e::V}
     out1 = @NamedTuple{e::V, vrho::V, vsigma::V}
     outp = @NamedTuple{e::V, vrho::M, vsigma::M}
-    plain = Tuple[]
     bang = Tuple[]
     for k in (Val{0}, Val{1})
-        push!(plain, (PureXC._nlc_row, (term, k, ws, Int)))
-        push!(plain, (PureXC._nlc_point_outputs, (term, k, ws, Int, T, T)))
         push!(bang, (nlc_prepare!, (ws, term, k, M, V, V, V)))
         push!(bang, (nlc_prepare!, (ws, term, k, M, V, M, M)))
         push!(bang, (nlc_accumulate!, (k == Val{0} ? out0 : out1, ws, term, k, UnitRange{Int})))
@@ -377,8 +374,6 @@ end
     end
     push!(bang, (nlc_accumulate!, (outp, ws, term, Val{1}, UnitRange{Int})))
     push!(bang, (nlc_evaluate!, (outp, ws, term, Val{1}, M, V, M, M)))
-    fs = test_signatures([plain; bang]; guarantees = (:typestable, :noboxing))
-    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
     fs = test_signatures(bang; guarantees = (:noalloc,))
     @test iszero(StrictModeTest.StrictMode.nfailures(fs))
 end

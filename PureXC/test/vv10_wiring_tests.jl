@@ -57,39 +57,3 @@ end
     @test nonlocal_term(PureXC._with_number_type(wb97m_v(Float32), Float64)) isa PureXC.VV10Correlation{Float64}
     @test nonlocal_term(PureXC._with_number_type(pbe_vdw(Float32), Float64)) isa PureXC.VdWDFCorrelation{Float64}
 end
-
-# The term constructors and the wiring of a nonlocal term into functionals, at Float32 and Float64.
-@testitem "nonlocal terms and their wiring: StrictMode signatures" tags = [:checks] begin
-    using StrictModeTest
-    sigs = Tuple[]
-    xc_types(T) = (typeof(pbe_vdw(T)), typeof(XC(((1, pbe_x(T)),); nlc = vv10(T))), typeof(XC(((1, pbe_x(T)),))), typeof(XC(((1, wb97m_v(T)),))))
-    for T in (Float32, Float64)
-        VV, VD = PureXC.VV10Correlation{T}, PureXC.VdWDFCorrelation{T}
-        append!(
-            sigs, Tuple[
-                (VV, (T, T, T)), (VV, (T, T)), (PureXC.VV10Correlation, (T, T, T)), (VD, (T,)),
-                (vv10, (Type{T},)), (vdw_df1, (Type{T},)),
-                (PureXC._vv10_constants, (Type{T}, T)), (PureXC._vv10_round, (Type{T}, Float64, Float64, Int)),
-                (nlc_workspace, (VV, Int)), (nlc_workspace, (VD, Int)),
-                (nlc_parameters, (VV,)), (nlc_parameters, (typeof(pbe(T)),)), (nlc_parameters, (typeof(wb97m_v(T)),)),
-                (nonlocal_term, (typeof(pbe(T)),)), (nonlocal_term, (typeof(wb97m_v(T)),)),
-                (PureXC._nlc_in_number_type, (Nothing, Type{T})),
-                (pbe_vdw, (Type{T},)), (b88_vdw, (Type{T},)),
-            ]
-        )
-        for S in (Float32, Float64)
-            push!(sigs, (PureXC._with_number_type, (VV, Type{S})), (PureXC._with_number_type, (VD, Type{S})))
-            push!(sigs, (PureXC._nlc_in_number_type, (VV, Type{S})), (PureXC._nlc_in_number_type, (VD, Type{S})))
-        end
-        for X in xc_types(T)
-            push!(sigs, (nonlocal_term, (X,)), (PureXC._terms_nonlocal, (fieldtype(X, :terms),)))
-            push!(sigs, (PureXC._with_number_type, (X, Type{Float32})), (PureXC._with_number_type, (X, Type{Float64})), (PureXC._widened, (X, Type{Float64})))
-            T === Float32 && push!(sigs, (PureXC._functional_in, (X, Type{Float32}, Type{Float64})))
-            # The inner constructor that the keyword constructor ends in, with and without a term.
-            push!(sigs, (X, (fieldtype(X, :terms), fieldtype(X, :exx), fieldtype(X, :pt2), fieldtype(X, :nlc))))
-        end
-    end
-    push!(sigs, (vv10, ()), (vdw_df1, ()), (PureXC._terms_nonlocal, (Tuple{},)))
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test iszero(StrictModeTest.StrictMode.nfailures(fs))
-end

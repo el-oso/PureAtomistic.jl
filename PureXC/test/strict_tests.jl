@@ -46,8 +46,32 @@ end
     @test judged == Set(OTHER)
 end
 
-# A functional with the abstract number type `Real`, and the control's method of the listed
-# `interface_trait` on thresholds of type `Real`, are type-unstable and boxed, so each gate must
+# The helpers of the meta-GGA functionals and the array layer (the kernels shared by the M06
+# functionals, the SCAN and TPSS pieces, the uniform-gas energies, the 35-field output handling of
+# order 4) are judged by the policy run through the compiled instances of the workload, not by calls of
+# their own: every method of their files has a compiled instance after the workload, so the scan of the
+# policy run reads its body.
+@testitem "every method of the meta-GGA helper files is compiled by the workload" tags = [:checks] setup = [StrictRun] begin
+    using .StrictRun: package_run
+    package_run()
+    dir = pkgdir(PureXC, "src")
+    files = Set(joinpath(dir, f) for f in (
+        "mgga/m06_x.jl", "mgga/m06_c.jl", "mgga/m06_kernels.jl", "mgga/scan_x.jl", "mgga/scan_c.jl", "mgga/scan_switch.jl",
+        "mgga/tpss_x.jl", "mgga/tpss_c.jl", "mgga/mgga_rules.jl", "array.jl",
+    ))
+    uncompiled = String[]
+    Base.visit(Core.methodtable) do m
+        m isa Method && m.module === PureXC && string(m.file) in files || return nothing
+        compiled = any(mi -> mi isa Core.MethodInstance && mi.specTypes isa DataType && isdefined(mi, :cache), Base.specializations(m))
+        compiled || push!(uncompiled, string(m.sig, " at ", basename(string(m.file)), ":", m.line))
+        return nothing
+    end
+    isempty(uncompiled) || println("methods without a compiled instance:\n  ", join(sort!(uncompiled), "\n  "))
+    @test isempty(uncompiled)
+end
+
+# The control: `energy_density` on thresholds of the abstract number type `Real`, and its method of the
+# listed `interface_trait`, are type-unstable and boxed, so each gate must
 # report a finding whose own guarantee is the gate's (`[✗ <guarantee> <code>]` in the finding's
 # text). The `:noalloc` scan judges only names ending in `!`, so it must report the control's
 # allocating `_control_value!`. The control's method of `abs2`, a Base function the listing does
