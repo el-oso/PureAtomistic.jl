@@ -1,20 +1,17 @@
 # The Kohn-Sham gradient of a converged SCF: the components against their kernels, the oracle's
 # gradients, the translational and rotational invariance, the Hartree-Fock limit, Float32, a worker
-# count, the errors and the StrictMode policy. The central-difference items are in
-# gradients_ks_fd_tests.jl, gradients_ks_fd2_tests.jl and gradients_uks_tests.jl, which use the
-# test module below.
+# count, the errors and the StrictMode policy. The finite-difference items are in
+# gradients_fd_tests.jl, which uses the test module below.
 
 @testmodule KSGrad begin
     using QuantumEngine
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, KohnSham, RestrictedReference, UnrestrictedReference, DefaultGuess
-    using QuantumEngine.DFT: resolve_functional, grid_level_spec, AtomicGridSpec
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: gradient
-    using QuantumEngine.SCF: SADGuess
-    using ..TwoElectron: path_of, oh_radical, fd_check
-    using ..HFGrad: moved
+    using ..TwoElectron: path_of
 
-    export run_ks, ks_energy, ks_gradient, rotation, grid_level_spec, fd_oh
+    export run_ks, ks_energy, ks_gradient, rotation, grid_level_spec
 
     """
         run_ks(mol, name, path; basis, grid, ref, guess) -> (scf, builder, bs)
@@ -44,23 +41,6 @@
     function ks_gradient(mol, name, path; kw...)
         scf, b, bs = run_ks(mol, name, path; kw...)
         return gradient(mol, bs, scf, b), scf
-    end
-
-    """
-        fd_oh(coords) -> (worst, ratio, noise, drift)
-
-    The `TwoElectron.fd_check` of the unrestricted RI-J PBE gradient of the OH radical (6-31G*) on 75 radial
-    shells and 770 Lebedev points for the coordinates `coords`, with the superposition of atomic densities
-    as the second guess; `drift` is the largest entry of the sum of the gradient over the atoms. OH is a Π
-    state, whose rotation about the bond axis is flat to 5e-11 Ha only on 770 Lebedev points (docs/src/scf.md).
-    """
-    function fd_oh(coords)
-        oh = oh_radical()
-        grid = AtomicGridSpec(75, 770)
-        res, _ = ks_gradient(oh, :pbe, :rij; basis = "6-31g*", grid)
-        E(a, k, s) = ks_energy(moved(oh, a, k, s), :pbe, :rij; basis = "6-31g*", grid)
-        E2(a, k, s) = ks_energy(moved(oh, a, k, s), :pbe, :rij; basis = "6-31g*", grid, guess = SADGuess())
-        return (fd_check(E, permutedims(res.total), coords; other = E2)..., maximum(abs, sum(res.total; dims = 2)))
     end
 
     "The rotation by `θ` about the unit axis `k` (1, 2 or 3)."

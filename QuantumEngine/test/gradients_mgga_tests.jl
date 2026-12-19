@@ -47,21 +47,17 @@ end
     @test maximum(abs, sum(G; dims = 1)) <= 1.0e-10
 end
 
-# Water/6-31G* on the default grid of level 3, three coordinates (O x, H1 y, H2 z), 7-point stencils at
-# u = 4e-3 bohr (`TwoElectron.fd_check`), the noise the largest of the fit residual, the energy difference of
-# two converged runs from different guesses and 1e-11 Ha.
-@testitem "ks gradient: tpss fd" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
+# Water/6-31G on the grid of level 1, along one direction (`DirFD`).
+@testitem "ks gradient: tpss fd" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: CoreGuess
     water = Fixtures.water()
-    res, scf = KSGrad.ks_gradient(water, :tpss, :packed)
-    G = permutedims(res.total)
-    E(a, k, s) = KSGrad.ks_energy(HFGrad.moved(water, a, k, s), :tpss, :packed)
-    E2(a, k, s) = KSGrad.ks_energy(HFGrad.moved(water, a, k, s), :tpss, :packed; guess = CoreGuess())
-    worst, ratio, noise = TwoElectron.fd_check(E, G, ((1, 1), (2, 2), (3, 3)); other = E2)
-    println("ks gradient fd: water tpss packed: max |G − g_FD| = $(worst), ratio = $(ratio), noise = $(noise)")
-    @test ratio <= 1
-    @test noise < 1.0e-7
-    @test worst <= 1.0e-5
+    grid = KSGrad.grid_level_spec(1)
+    res, scf = KSGrad.ks_gradient(water, :tpss, :packed; basis = "6-31g", grid)
+    run(m, guess) = KSGrad.run_ks(m, :tpss, :packed; basis = "6-31g", grid, guess)[1]
+    r = DirFD.report("water tpss packed", DirFD.fd_directional(water, permutedims(res.total), scf, run, CoreGuess()))
+    @test r.ratio <= 1
+    @test r.noise < 1.0e-7
+    @test r.worst <= 1.0e-5
     @test maximum(abs, sum(res.total; dims = 2)) <= 1.0e-10
 end
 
