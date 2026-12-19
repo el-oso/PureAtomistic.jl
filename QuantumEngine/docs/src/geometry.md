@@ -100,6 +100,19 @@ than the A/A band of that arm (the relative difference of the two identical arms
 step meets the bound; otherwise the faster PureQP algorithm ships. `gate.jl verdict` prints, per cell,
 the time ratio candidate / PureQP and its reciprocal.
 
+**Result.** The direct KKT solve ships. Timed on an AMD Ryzen AI 7 350 at a locked 2000 MHz, Julia
+1.13.5, `--check-bounds=auto`, with 1 and with 4 threads (`bench/results/geometry_qp_2026-12-19_t1.json`
+and `_t4.json`, raw samples kept), the fastest KKT arm beats PureDAQP (the faster PureQP arm on all 44
+rows) by more than the A/A band (at most 0.038) on every cell, with a step within the agreement bound.
+Only PureDAQP was timed: PureIPM and IPNewton fail the proofs above. Speed-up is PureDAQP time divided
+by KKT time; the fastest KKT arm is `getrf!` on water and Bunch–Kaufman on benzene and tetraglycine.
+
+| molecule | n | speed-up, 1 thread | speed-up, 4 threads | fastest KKT arm |
+|---|---|---|---|---|
+| water | 9 | 3.2 to 3.4 | 3.2 to 3.5 | `kkt_getrf` |
+| benzene | 36 | 1.7 to 1.8 | 1.8 | `kkt_bk` |
+| tetraglycine | 93 | 1.2 to 1.3 | 1.2 to 1.3 | `kkt_bk` |
+
 ## Log line and trajectory
 
 [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) writes the oracle's
