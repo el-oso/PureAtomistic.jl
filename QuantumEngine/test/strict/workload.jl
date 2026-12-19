@@ -1664,6 +1664,27 @@ function workload_part_6(data, io, m, water)
             showerror(io, e)
         end
     end
+    # The double-exponential radial rule of `DFT`: the nodes into caller vectors and into new ones in both
+    # types, a spec that uses it, and the errors of an (n, a) without a table, a node count that does not
+    # match the grid, and mismatched vectors, rendered.
+    for T in (Float64, Float32)
+        rule = DFTm.DE2Radial(75, 2.2)
+        DFTm.double_exponential_radial!(zeros(T, 75), zeros(T, 75), rule)
+        DFTm.double_exponential_radial(rule, T)
+    end
+    DFTm.AtomicGridSpec(75, 302; radial = DFTm.DE2Radial(75, 2.2))
+    for f in (
+            () -> DFTm.DE2Radial(75, 9.9), () -> DFTm.AtomicGridSpec(80, 302; radial = DFTm.DE2Radial(75, 2.2)),
+            () -> DFTm.double_exponential_radial!(zeros(75), zeros(74), DFTm.DE2Radial(75, 2.2)),
+            () -> DFTm.double_exponential_radial!(zeros(74), zeros(74), DFTm.DE2Radial(75, 2.2)),
+        )
+        try
+            f()
+        catch e
+            e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            showerror(io, e)
+        end
+    end
     # The Becke partition and the molecular grid of `DFT` in Float64 and Float32: the weights and their
     # nuclear derivative, the shell extents and the grid at one and two workers with the keyword and
     # the positional type, and the errors, rendered.
@@ -1684,6 +1705,7 @@ function workload_part_6(data, io, m, water)
         Threads.nthreads(:default) >= 2 && DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
         DFTm.build_grid(water, bsd, spec0; T)
         DFTm.build_grid(water, bsd, spec_p, T)
+        DFTm.build_grid(water, bsd, DFTm.AtomicGridSpec(75, 110; radial = DFTm.DE2Radial(75, 2.2)), T)
         # AO values and gradients on a batch, with and without gradients, and the batch errors.
         pa = T[0.1 0.5 -1.0 0.3; 0.2 0.0 0.3 0.1; 0.3 -0.4 1.5 -0.2]
         ab = DFTm.AOBatch{T}(bsd.nao, 4)

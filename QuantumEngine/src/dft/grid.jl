@@ -205,6 +205,14 @@ function _atom_spec(specs::AbstractDict{Int, AtomicGridSpec}, Z::Int)
     return specs[Z]
 end
 
+# The radial nodes and weights of an atom: Mura–Knowles on the scale 5 R of its radius, or the spec's
+# double-exponential rule.
+function _radial_nodes(spec::AtomicGridSpec, Z::Int, ::Type{T}) where {T}
+    rule = spec.radial
+    isnothing(rule) && return mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[Z]))
+    return double_exponential_radial(rule, T)
+end
+
 # The Lebedev rule size of each radial shell: the full rule, or the pruned one.
 function _shell_orders(spec::AtomicGridSpec, Z::Int, r::AbstractVector)
     p = spec.pruning
@@ -216,7 +224,7 @@ function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, gri
         ws::BeckeWorkspace{T}) where {T}
     atom = mol.atoms[ia]
     spec = _atom_spec(grid_spec, basis_element(atom))
-    r, wr = mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[basis_element(atom)]))
+    r, wr = _radial_nodes(spec, basis_element(atom), T)
     orders = _shell_orders(spec, basis_element(atom), r)
     cap = sum(orders)
     pts = Matrix{T}(undef, 3, cap)

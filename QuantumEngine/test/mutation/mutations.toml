@@ -11,7 +11,9 @@
 "src/correlation/mp2.jl" = ["correlation_mp2_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
+"src/dft/grid.jl" = ["dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
+"src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/geometry/neb.jl" = ["geometry_neb_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
@@ -2011,6 +2013,43 @@ file = "src/dft/pruning.jl"
 find = "elseif r < cuts[3] * R"
 replace = "elseif r <= cuts[3] * R"
 expect = "pruning: schedule"
+
+# The double-exponential radial grid.
+
+[[mutation]]
+name = "de2-weight"
+file = "src/dft/radial.jl"
+find = "w[i] = h * (a + em) * ri * ri * ri"
+replace = "w[i] = h * a * ri * ri * ri"
+expect = "de2: (matches the formula|gaussian and exponentials)"
+
+[[mutation]]
+name = "de2-index-start"
+file = "src/dft/radial.jl"
+find = "x = T(rule.i0 + k - 1) * h"
+replace = "x = T(rule.i0 + k) * h"
+expect = "de2: (matches the formula|gaussian and exponentials)"
+
+[[mutation]]
+name = "de2-node-map"
+file = "src/dft/radial.jl"
+find = "ri = exp(a * x - em)"
+replace = "ri = exp(a * x)"
+expect = "de2: (matches the formula|gaussian and exponentials)"
+
+[[mutation]]
+name = "de2-shell-count-check"
+file = "src/dft/radial.jl"
+find = "radial.n != nradial"
+replace = "radial.n > nradial"
+expect = "de2: spec"
+
+[[mutation]]
+name = "grid-de2-radial"
+file = "src/dft/grid.jl"
+find = "return double_exponential_radial(rule, T)"
+replace = "return mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[Z]))"
+expect = "de2: spec"
 
 # The redundant-internal optimizer.
 

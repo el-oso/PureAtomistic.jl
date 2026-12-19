@@ -1,5 +1,5 @@
-# The radial quadrature of the atomic grids: Bragg–Slater radii, the Mura–Knowles map and the
-# grid levels.
+# The radial quadrature of the atomic grids: Bragg–Slater radii, the Mura–Knowles map, the
+# double-exponential map and the grid levels.
 
 # Radii in bohr for Z = 1–18 are the table of the reference program (Becke's atomic size
 # parameters, whose H and He value 0.661 differs from Slater's); Z = 19–35 are Slater, J. Chem.
@@ -62,11 +62,71 @@ function mura_knowles_radial(n::Integer, r_mk)
     return mura_knowles_radial!(Vector{T}(undef, n), Vector{T}(undef, n), n, r_mk)
 end
 
-"""
-    AtomicGridSpec(nradial, lebedev_order; pruning = nothing)
+include("data/de2_nodes.jl")
 
-The size of an atomic grid: `nradial` Mura–Knowles shells, each with a Lebedev rule of
-`lebedev_order` points. With a [`PruningScheme`](@ref) as `pruning`, `lebedev_order` is the full rule
+"""
+    DE2Radial(n, a)
+
+The double-exponential radial quadrature with `n` nodes and parameter `a`:
+`r = exp(a x - e^{-x})` at `x = i h` for the `n` consecutive integers `i = i0, …`, with
+`h` and `i0` from the table of the pairs `(n, a)` computed by `test/scans/de2_radial.jl` (the pair
+with the smallest worst relative error over its set of exponential and Gaussian test integrals;
+the worst errors are in `DE2_NODES`). An `(n, a)` without a table throws an `ArgumentError`.
+"""
+struct DE2Radial
+    n::Int
+    a::Float64
+    h::Float64
+    i0::Int
+end
+
+function DE2Radial(n::Integer, a::Real)
+    row = get(DE2_NODES, (Int(n), Float64(a)), nothing)
+    if isnothing(row)
+        tables = join(sort!(collect(keys(DE2_NODES))), ", ")
+        throw(ArgumentError(@msg("dft: the double-exponential grid has no node table for $n nodes and a = $a; the tables are (n, a) = $tables")))
+    end
+    return DE2Radial(Int(n), Float64(a), row[1], row[2])
+end
+
+"""
+    double_exponential_radial!(r, w, rule::DE2Radial) -> (r, w)
+
+Fill `r` and `w` with the nodes and weights of the double-exponential quadrature
+`∫₀^∞ r² f(r) dr ≈ Σ wᵢ f(rᵢ)`: `r = exp(a x - e^{-x})` and `w = h (a + e^{-x}) r³` at `x = i h`,
+`i = i0, …, i0 + n - 1`. Both vectors must have `rule.n` elements and the same axes; the arithmetic is
+done in their element type. Allocation-free.
+"""
+function double_exponential_radial!(r::AbstractVector{T}, w::AbstractVector{T}, rule::DE2Radial) where {T<:AbstractFloat}
+    axes(r) == axes(w) || throw(DimensionMismatch(@msg("dft: r and w must have the same axes, but r has $(length(r)) elements from $(firstindex(r)) and w has $(length(w)) from $(firstindex(w))")))
+    length(r) == rule.n || throw(DimensionMismatch(@msg("dft: the radial grid has $(rule.n) nodes but the vectors have $(length(r)) elements")))
+    a = T(rule.a)
+    h = T(rule.h)
+    for (k, i) in enumerate(eachindex(r))
+        x = T(rule.i0 + k - 1) * h
+        em = exp(-x)
+        ri = exp(a * x - em)
+        r[i] = ri
+        w[i] = h * (a + em) * ri * ri * ri
+    end
+    return r, w
+end
+
+"""
+    double_exponential_radial(rule::DE2Radial, T) -> (r, w)
+
+The nodes and weights of `rule` in new vectors of type `T`; see [`double_exponential_radial!`](@ref).
+"""
+function double_exponential_radial(rule::DE2Radial, ::Type{T}) where {T<:AbstractFloat}
+    return double_exponential_radial!(Vector{T}(undef, rule.n), Vector{T}(undef, rule.n), rule)
+end
+
+"""
+    AtomicGridSpec(nradial, lebedev_order; pruning = nothing, radial = nothing)
+
+The size of an atomic grid: `nradial` radial shells, each with a Lebedev rule of `lebedev_order` points.
+The shells are the Mura–Knowles nodes, or those of a [`DE2Radial`](@ref) given as `radial`, which must
+have `nradial` nodes. With a [`PruningScheme`](@ref) as `pruning`, `lebedev_order` is the full rule
 and each shell gets the rule the scheme assigns to its radius; an `ArgumentError` is thrown when the
 scheme needs a rule size that has no table.
 """
@@ -74,11 +134,16 @@ struct AtomicGridSpec
     nradial::Int
     lebedev_order::Int
     pruning::Union{Nothing, PruningScheme}
+    radial::Union{Nothing, DE2Radial}
 end
 
-function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme} = nothing)
+function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme} = nothing,
+        radial::Union{Nothing, DE2Radial} = nothing)
     isnothing(pruning) || check_pruning(pruning, lebedev_order)
-    return AtomicGridSpec(Int(nradial), Int(lebedev_order), pruning)
+    if !isnothing(radial) && radial.n != nradial
+        throw(ArgumentError(@msg("dft: the double-exponential rule has $(radial.n) nodes but the grid has $nradial radial shells")))
+    end
+    return AtomicGridSpec(Int(nradial), Int(lebedev_order), pruning, radial)
 end
 
 """
