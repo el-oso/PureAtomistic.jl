@@ -11,7 +11,7 @@
 "src/correlation/mp2.jl" = ["correlation_mp2_tests.jl"]
 "src/dft/aos.jl" = ["dft_aos_hessian_tests.jl"]
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
-"src/dft/grid.jl" = ["dft_de2_tests.jl"]
+"src/dft/grid.jl" = ["dft_pruning_tests.jl", "dft_de2_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/radial.jl" = ["dft_de2_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
@@ -2014,7 +2014,7 @@ find = "elseif r < cuts[3] * R"
 replace = "elseif r <= cuts[3] * R"
 expect = "pruning: schedule"
 
-# The double-exponential radial grid.
+# The double-exponential radial grid and the shell partitions.
 
 [[mutation]]
 name = "de2-weight"
@@ -2045,11 +2045,46 @@ replace = "radial.n > nradial"
 expect = "de2: spec"
 
 [[mutation]]
+name = "spec-equality-radial"
+file = "src/dft/radial.jl"
+find = "a.pruning == b.pruning && a.radial == b.radial"
+replace = "a.pruning == b.pruning"
+expect = "de2: spec"
+
+[[mutation]]
+name = "partition-run-length"
+file = "src/dft/pruning.jl"
+find = "append!(orders, fill(Int(order), Int(count)))"
+replace = "append!(orders, fill(Int(order), Int(count) - 1))"
+expect = "pruning: (shell partition|sg-like partitions)"
+
+[[mutation]]
+name = "partition-parent-check"
+file = "src/dft/pruning.jl"
+find = "maximum(p.orders) == parent ||"
+replace = "maximum(p.orders) >= 0 ||"
+expect = "pruning: shell partition"
+
+[[mutation]]
+name = "sg-parameter-pairing"
+file = "src/dft/pruning.jl"
+find = "for (z, a) in zip(zs, as)"
+replace = "for (z, a) in zip(zs, reverse(as))"
+expect = "pruning: sg-like partitions"
+
+[[mutation]]
+name = "grid-partition-orders"
+file = "src/dft/grid.jl"
+find = "p isa ShellPartition && return p.orders"
+replace = "p isa ShellPartition && return fill(spec.lebedev_order, length(r))"
+expect = "pruning: sg-like weights"
+
+[[mutation]]
 name = "grid-de2-radial"
 file = "src/dft/grid.jl"
 find = "return double_exponential_radial(rule, T)"
 replace = "return mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[Z]))"
-expect = "de2: spec"
+expect = "(de2: spec|pruning: sg-like weights)"
 
 # The redundant-internal optimizer.
 

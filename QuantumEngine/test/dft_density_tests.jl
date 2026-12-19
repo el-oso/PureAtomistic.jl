@@ -15,7 +15,7 @@
     function integrate(mol, bs, level::Integer, P; kw...)
         return integrate(mol, bs, grid_level_spec(level), P; kw...)
     end
-    function integrate(mol, bs, spec::AtomicGridSpec, P; s = 0, Q = P)
+    function integrate(mol, bs, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}, P; s = 0, Q = P)
         g = build_grid(mol, bs, spec)
         b = AOBatch{Float64}(bs.nao, g.max_batch)
         total = 0.0

@@ -182,10 +182,48 @@ other side of a boundary than in NWChem's grid.
 
 SG-1 is not defined.
 
+### SG-2-like and SG-3-like grids
+
+`sg2_like(Z)` and `sg3_like(Z)` give the atomic grid of an element: 75 or 99 double-exponential radial
+shells and a [`ShellPartition`](@ref QuantumEngine.DFT.ShellPartition), the Lebedev rule of each shell
+from the innermost, with the partitions and the parameter `a` of Table 1 of Dasgupta & Herbert, J. Comput. Chem. 38,
+869 (2017). `sg2_like_specs()` and `sg3_like_specs()` are the tables `build_grid` takes, for Z = 1–36.
+
+These are **not the published SG-2 and SG-3**: the node spacing and index range of their radial grid are
+derived by the accuracy rule above, not taken from the source papers, so the exact values replace the derived
+ones if the papers become available.
+
+**Accuracy on water.** ∫ρ − 10 of the HF/6-31G density is 8.7e-6 on the SG-2-like grid (21876 points) and
+−1.7e-5 on the SG-3-like grid (50086 points), against 3.8e-7 on the unpruned Mura–Knowles (75, 302) grid (67516
+points) and 4.0e-8 on (99, 590) (173726 points). The cause of the difference is not diagnosed. The result
+depends strongly on the choice among radial grids of nearly equal test-set error: the same rule with Gaussian
+exponents extended to 1e5 gives 1.2e-3 on the SG-2-like grid. The energy errors against the references are
+measured in Task 3b Step 4 of the plan, and the grids are available as named options only if they pass its
+Step 5.
+
+**Point counts.** The 14 tabulated elements of each grid keep 34.93% (SG-2-like, 31.3% to 39.0% per
+element) and 30.84% (SG-3-like, 28.5% to 33.7%) of the unpruned (75, 302) and (99, 590) points, against 34%
+and 30% in the paper. The counts per atom are the printed totals of Table 1 (for example 8574 for O and 7094
+for H in SG-2-like, 18946 and 16710 in SG-3-like).
+
+**Elements without a row.** An element outside the table has the unpruned (75, 302) or (99, 590)
+Mura–Knowles grid (`dft:` the paper uses an Euler–Maclaurin–Lebedev grid there, which is not implemented).
+These are He, Ne, Ar and Z ≥ 19 for both grids. Two rows of Table 1 are an "unresolved table row" and are not
+used, because their partition does not add up to the printed total of points and the printed table could
+not be re-read: Si for SG-2 (the partition with 50 × 4 shells in the last region gives 8198, not 8342) and Mg
+for SG-3 (the partition gives 15210, not 16532). Si (SG-2-like) and Mg (SG-3-like) take the unpruned grid.
+In the SG-3 rows given for two elements (Li/Na, Be/Al, B/Si, F/Cl), `a` is assigned in the order the
+elements are listed.
+
 ```@docs
 QuantumEngine.DFT.PruningScheme
 QuantumEngine.DFT.nwchem_default
 QuantumEngine.DFT.pruned_order
+QuantumEngine.DFT.ShellPartition
+QuantumEngine.DFT.sg2_like
+QuantumEngine.DFT.sg3_like
+QuantumEngine.DFT.sg2_like_specs
+QuantumEngine.DFT.sg3_like_specs
 QuantumEngine.DFT.lebedev_orders
 ```
 
