@@ -15,12 +15,13 @@ module Gradients
 using StrictMode: @strict_policy
 using LinearAlgebra: mul!
 using PureTaylor: variable, coefficient
-using ..Errors: @msg
+using ..Errors: @msg, NotImplemented
 using ..System: Molecule
 using ..Basis: BasisSet, ncart
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
 using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedERI, RIContext, eri_gradient_contract!,
     ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
+using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, xc_gradient!
 using ..SCF: AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange

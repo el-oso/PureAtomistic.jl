@@ -16,7 +16,8 @@ run one after the other: with a functional the two worker pools share them (`cld
 workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
 hold `nworkers - 1` threads. The two-electron terms run on the thread that calls.
 
-Throws an `ArgumentError` for a builder of any other type: the method decorators (fields, Hubbard
+Throws a `NotImplemented` for a Kohn–Sham builder whose functional has a PT2 term (a double hybrid),
+whose gradient is not built, and an `ArgumentError` for a builder of any other type: the method decorators (fields, Hubbard
 terms and the like) change the energy in ways the terms of this gradient do not differentiate, and
 the gradient refuses them rather than return the gradient of a different energy.
 """
@@ -43,6 +44,7 @@ function GradientWorkspace(
     nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be at least 1, got $nworkers")))
     # Every check that can throw runs before a worker pool starts: `nworkers >= 1` gives each pool a worker
     # count of at least 1, and the exchange-correlation workspace only fails for a family a builder never has.
+    _refuse_pt2(builder)
     two = _two_electron_workspace(builder, bs, memory_limit_bytes)
     w_xc, w_one = _split_workers(builder, Int(nworkers))
     xc = _xc_workspace(builder, bs, mol, w_xc)
@@ -51,6 +53,23 @@ function GradientWorkspace(
     return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol), typeof(xc)}(
         mol, one, two, xc, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n),
     )
+end
+
+# A functional with a PT2 term (a double hybrid) has an energy whose second-order term this gradient does
+# not differentiate; returning the gradient of its SCF part alone would be the gradient of a different energy.
+_refuse_pt2(::Union{HFBuilder, RIBuilder}) = nothing
+_refuse_pt2(b::KSBuilder) = _refuse_pt2(b.xc)
+_refuse_pt2(::Nothing) = nothing
+# The functional is read from the workspace's concretely typed job, not from its abstractly typed spec.
+_refuse_pt2(t::XCTerm) = _refuse_pt2(t.ws.job.f, t.ws.spec.name)
+function _refuse_pt2(f, name::Symbol)
+    pt2_fractions(f) == (0, 0) || throw(
+        NotImplemented(
+            "10 §10b double-hybrid gradient",
+            @msg("gradients: the functional $name has a PT2 term; the double-hybrid gradient is not built")
+        )
+    )
+    return nothing
 end
 
 _two_electron_workspace(b::HFBuilder, bs, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs)
