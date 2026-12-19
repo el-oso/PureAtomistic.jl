@@ -362,7 +362,10 @@ end
                 io = IOBuffer()
                 Base.invokelatest(_arm, ["--case", case, "--kernels", "g_total", a...], io)
                 row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
-                @test relclose(row["check"], override_for(r, "g_total")["qe_value"], TOL_CHECK)
+                # The RIJK metric keeps eigenvalues down to 1e-10 of the largest, which amplifies the rounding
+                # differences between machines to about 4e-7 in the converged Σg²: the stored RIJK value is the
+                # timing host's, and this check only bounds the spread.
+                @test relclose(row["check"], override_for(r, "g_total")["qe_value"], isnothing(ri) ? TOL_CHECK : 1.0e-6)
                 @test isfinite(row["energy"])
             end
         end
