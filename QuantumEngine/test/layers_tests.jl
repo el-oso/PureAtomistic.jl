@@ -46,34 +46,5 @@ end
     end
 end
 
-# The StrictMode workload of `test/strict/workload.jl`, run once for the two sweeps below when the
-# first of them loads this module, after atoms built from `String` symbols in Float64 and Float32.
-@testmodule LayerWorkload begin
-    using QuantumEngine
-    include(joinpath(pkgdir(QuantumEngine), "test", "strict", "workload.jl"))
-    for T in (Float64, Float32)
-        Atom("O", T[0, 0, 0])
-        Atom("H", T[0, 0, 1]; mass = 2)
-        Atom("O@", T[0, 0, 2])
-    end
-    run_workload()
-end
-
-# The calls of the StrictMode workload compile the entry points; no compiled signature of a
-# submodule may then carry an unresolved call. The top module owns no
-# functions and is not swept.
-@testitem "test_calls sweep finds no unresolved call" tags = [:checks] setup = [LayerWorkload] begin
-    using StrictModeTest
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF, QuantumEngine.Correlation, QuantumEngine.Gradients, QuantumEngine.Geometry)
-        @test length(test_calls(M)) > 0
-    end
-end
-
-# Every exemption is still needed, has a compiled specialization, and states its reason.
-@testitem "every exemption is used and reasoned" tags = [:checks] setup = [LayerWorkload] begin
-    using StrictMode, StrictModeTest
-    for M in (QuantumEngine.Errors, QuantumEngine.Units, QuantumEngine.System, QuantumEngine.IO, QuantumEngine.Input, QuantumEngine.Basis, QuantumEngine.Integrals, QuantumEngine.Integrals.Special, QuantumEngine.DFT, QuantumEngine.SCF, QuantumEngine.Correlation, QuantumEngine.Gradients, QuantumEngine.Geometry)
-        @test isempty(test_exemptions(M))
-    end
-    @test all(e -> !isempty(e.reason), StrictMode.exemptions())
-end
+# The sweeps of the compiled specializations (`test_calls`, `test_exemptions`) run in
+# `test/strict/check.jl`, whose items are in `strict_tests.jl`.

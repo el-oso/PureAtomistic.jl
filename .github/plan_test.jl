@@ -5,6 +5,8 @@ include(joinpath(@__DIR__, "plan.jl"))
 
 const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
 const ALL = Set(first.(job_table()))
+# The jobs a push or a pull request can select: all but the nightly job.
+const PUSH = setdiff(ALL, [QE_NIGHTLY_JOB])
 
 # Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
 jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
@@ -14,8 +16,8 @@ same(base) = Dict(n => base for n in ALL)
     @test length(ALL) == length(job_table())
 
     @testset "a job with no commit runs, and so does every job when the files are not known" begin
-        @test jobs(Dict{String, String}(), Dict()) == ALL
-        @test jobs(same("A"), Dict()) == ALL
+        @test jobs(Dict{String, String}(), Dict()) == PUSH
+        @test jobs(same("A"), Dict()) == PUSH
     end
 
     @testset "a changed package selects itself and its dependents" begin
@@ -39,7 +41,7 @@ same(base) = Dict(n => base for n in ALL)
     @testset "Markdown outside the packages selects nothing; another root file selects everything" begin
         @test isempty(jobs(same("A"), Dict("A" => ["README.md", "docs/plan.md"])))
         run = jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"]))
-        @test run ⊇ Set(n for n in ALL if !occursin("exhaustive", n))
+        @test run ⊇ Set(n for n in ALL if !occursin(r"exhaustive|nightly", n))
         @test all(k -> taylor_job(k) ∉ run, TAYLOR_SHARDS)
     end
 
@@ -68,10 +70,18 @@ same(base) = Dict(n => base for n in ALL)
         @test "taylor_shards=[\"5\"]" in outputs(run)
     end
 
-    @testset "a scheduled run is the exhaustive jobs" begin
+    @testset "a scheduled run is the exhaustive and the nightly jobs" begin
         run = select_scheduled()
-        @test run == Set(n for n in ALL if occursin("exhaustive", n))
+        @test run == Set(n for n in ALL if occursin(r"exhaustive|nightly", n))
         @test "purexc_exhaustive=true" in outputs(run)
+        @test "quantumengine_nightly=true" in outputs(run)
         @test "coverage=[]" in outputs(run)
+    end
+
+    @testset "no push or pull request selects the nightly job" begin
+        @test QE_NIGHTLY_JOB ∉ jobs(Dict{String, String}(), Dict())
+        @test QE_NIGHTLY_JOB ∉ jobs(same("A"), Dict("A" => ["QuantumEngine/src/QuantumEngine.jl"]))
+        @test QE_NIGHTLY_JOB ∉ jobs(same("A"), Dict("A" => ["PureTaylor/src/PureTaylor.jl"]))
+        @test "quantumengine_nightly=false" in outputs(jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"])))
     end
 end

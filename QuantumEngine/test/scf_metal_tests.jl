@@ -33,7 +33,19 @@
 end
 
 # [CuCl4]2− doublet, UHF. The default-guess run with the default options fails by spec 04b's criterion
-# (200 iterations without convergence). The start of `SADGuess` with Cu²⁺ (spin 1) and neutral
+# (200 iterations without convergence); it takes about 25 minutes under coverage and runs in the
+# nightly CI job (`:nightly`, QUANTUMENGINE_NIGHTLY=1).
+@testitem "metal: cu default run fails" tags = [:nightly] setup = [Metal] begin
+    using QuantumEngine.SCF: run_scf, SCFOptions, UnrestrictedReference, HartreeFock, PackedJK
+    mol, bs, _ = survey_case("cucl4")
+    S = QuantumEngine.Integrals.overlap(bs)
+    t = @elapsed @test_throws "not converged after 200 iterations" run_scf(
+        UnrestrictedReference(), mol, bs, HartreeFock(PackedJK()); options = SCFOptions(; energy_tol = 1.0e-8, max_iterations = 200), S
+    )
+    println("metal: cu default run fails, $(round(t; digits = 1)) s")
+end
+
+# The Newton run: the start of `SADGuess` with Cu²⁺ (spin 1) and neutral
 # chlorine, with `newton_below = 1e-2`, converges in 21 iterations to the state of the survey: lowest
 # stable solution found, Cu d population 9.19. Tolerances: the energy by the convergence threshold
 # `energy_tol`; ⟨S²⟩ − 3/4 = n_β − Σ|(C_αᵀ S C_β)_ij|² by 2 n_β `density_tol`, each of the n_β terms
@@ -42,14 +54,11 @@ end
 @testitem "metal: cu" setup = [Metal] begin
     using QuantumEngine.SCF: SCF, run_scf, stability, SCFOptions, UnrestrictedReference, HartreeFock, PackedJK, SADGuess,
         spin_contamination
-    using QuantumEngine.Errors: SCFNotConverged
     mol, bs, _ = survey_case("cucl4")
     S = QuantumEngine.Integrals.overlap(bs)
     m = HartreeFock(PackedJK())
     U = UnrestrictedReference()
     base = (; energy_tol = 1.0e-8, max_iterations = 200)
-    t = @elapsed @test_throws "not converged after 200 iterations" run_scf(U, mol, bs, m; options = SCFOptions(; base...), S)
-    println("metal: cu: default run fails, $(round(t; digits = 1)) s")
     charges = [at.symbol == "Cu" ? 2 : 0 for at in mol.atoms]
     spins = [at.symbol == "Cu" ? 1 : 0 for at in mol.atoms]
     o = SCFOptions(; base..., newton_below = 1.0e-2)

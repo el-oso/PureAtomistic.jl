@@ -1,7 +1,7 @@
 # `test/strict/check.jl` runs once, in a fresh process, and prints a package section and, after the
 # line `CONTROL`, a control section. It runs on two default threads so that the workload runs the
 # threaded workspaces. Its output lines are described at the top of that file.
-# `sections()` runs it on first use and both items read the same run.
+# `sections()` runs it on first use and the items below read the same run.
 @testmodule StrictRun begin
     using QuantumEngine
     function run_check()
@@ -64,4 +64,26 @@ end
     @test occursin(r"^FAIL scan noalloc _control_value!"m, out)
     # :noalloc is judged only on names ending in `!`.
     @test !occursin(r"^FAIL scan noalloc _control_value[^!]"m, out)
+end
+
+# The calls of the StrictMode workload compile the entry points; no compiled signature of a
+# submodule may then carry an unresolved call. The top module owns no functions and is not swept.
+@testitem "test_calls sweep finds no unresolved call" tags = [:checks] setup = [StrictRun] begin
+    using .StrictRun: sections
+    out, _ = sections()
+    @test !occursin(r"^FAIL calls "m, out)
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry")
+        m = match(Regex("^CALLS $M (\\d+)\$", "m"), out)
+        @test !isnothing(m) && parse(Int, m[1]) > 0
+    end
+end
+
+# Every exemption is still needed, has a compiled specialization, and states its reason.
+@testitem "every exemption is used and reasoned" tags = [:checks] setup = [StrictRun] begin
+    using .StrictRun: sections
+    out, _ = sections()
+    for M in ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry")
+        @test occursin(Regex("^EXEMPT $M 0\$", "m"), out)
+    end
+    @test occursin(r"^REASONED true$"m, out)
 end
