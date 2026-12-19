@@ -203,10 +203,21 @@ end
 """
     park!(b::HFBuilder) -> nothing
 
-Frees the threads of the builder's `JKWorkspace` pool; the next Fock build starts it again.
+Frees the threads of the builder's `JKWorkspace` pool; a Fock build throws until `unpark!(b)`
+starts it again.
 """
 function park!(b::HFBuilder)
     b.jk isa JKWorkspace && park!(b.jk)
+    return nothing
+end
+
+"""
+    unpark!(b::HFBuilder) -> nothing
+
+Starts the pool that `park!(b)` stopped; throws when its threads are no longer free.
+"""
+function unpark!(b::HFBuilder)
+    b.jk isa JKWorkspace && unpark!(b.jk)
     return nothing
 end
 
@@ -451,8 +462,8 @@ end
 """
     park!(b::RIBuilder) -> nothing
 
-Frees the threads of the pools of the builder's `JKWorkspace` and `RIContext`; the next Fock build
-starts them again.
+Frees the threads of the pools of the builder's `JKWorkspace` and `RIContext`; a Fock build throws
+until `unpark!(b)` starts them again.
 """
 function park!(b::RIBuilder)
     b.jk isa JKWorkspace && park!(b.jk)
@@ -461,12 +472,25 @@ function park!(b::RIBuilder)
 end
 
 """
-    park!(b::AbstractFockBuilder) -> nothing
+    unpark!(b::RIBuilder) -> nothing
 
-Frees the threads that the builder's worker pools hold; the next Fock build starts them again. A
-builder without a pool does nothing.
+Starts the pools that `park!(b)` stopped; throws when their threads are no longer free.
+"""
+function unpark!(b::RIBuilder)
+    b.jk isa JKWorkspace && unpark!(b.jk)
+    unpark!(b.ctx)
+    return nothing
+end
+
+"""
+    park!(b::AbstractFockBuilder) -> nothing
+    unpark!(b::AbstractFockBuilder) -> nothing
+
+Frees the threads that the builder's worker pools hold, and starts the pools again; a Fock build
+throws while they are parked. A builder without a pool does nothing.
 """
 park!(::AbstractFockBuilder) = nothing
+unpark!(::AbstractFockBuilder) = nothing
 
 """
     exact_exchange(b::AbstractFockBuilder{T}) -> T

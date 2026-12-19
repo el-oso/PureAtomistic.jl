@@ -50,6 +50,9 @@ _close_xc(::Nothing) = nothing
 _park_xc(t::XCTerm) = park!(t.ws)
 _park_xc(::Nothing) = nothing
 
+_unpark_xc(t::XCTerm) = unpark!(t.ws)
+_unpark_xc(::Nothing) = nothing
+
 """
     KSBuilder{T<:AbstractFloat,B,X} <: AbstractFockBuilder{T}
 
@@ -171,11 +174,22 @@ end
     park!(b::KSBuilder) -> nothing
 
 Frees the threads of the pool of the exchange-correlation term and those of the Hartree–Fock
-builder; the next Fock build starts them again.
+builder; a Fock build throws until `unpark!(b)` starts them again.
 """
 function park!(b::KSBuilder)
     park!(b.hf)
     _park_xc(b.xc)
+    return nothing
+end
+
+"""
+    unpark!(b::KSBuilder) -> nothing
+
+Starts the pools that `park!(b)` stopped; throws when their threads are no longer free.
+"""
+function unpark!(b::KSBuilder)
+    unpark!(b.hf)
+    _unpark_xc(b.xc)
     return nothing
 end
 

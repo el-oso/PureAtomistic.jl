@@ -108,7 +108,7 @@ const _LIVE_GATES = Threads.Atomic{Int}(0)
 const _POOL_OPEN = 0
 const _POOL_FAILED = 1
 const _POOL_CLOSED = 2
-const _POOL_PARKED = 3      # stopped by `park!`; the next loop starts the workers again
+const _POOL_PARKED = 3      # stopped by `park!`; `unpark!` starts the workers again
 
 # The state the workers share. Worker `k` waits on `start[k]` for a new loop number, runs chunk `k`
 # of phase `phase` of `job[][1]` and counts itself on `done`; loop number -1 stops it. A worker whose
@@ -208,9 +208,9 @@ end
 """
     park!(w::ChunkWorkers) -> nothing
 
-Stop the workers of `w` and free their threads, keeping `w` usable: the next `run_chunks!` starts
-new workers, which throws an `ArgumentError` when the threads are no longer free. Parking closed,
-failed or parked workers does nothing. Throws an `ArgumentError` while a loop runs on `w`.
+Stop the workers of `w` and free their threads, keeping `w` usable: [`unpark!`](@ref) starts new
+workers, and `run_chunks!` on parked workers throws an `ArgumentError`. Parking closed, failed or
+parked workers does nothing. Throws an `ArgumentError` while a loop runs on `w`.
 """
 function park!(w::ChunkWorkers)
     _acquire!(w)
@@ -225,14 +225,23 @@ function park!(w::ChunkWorkers)
     return nothing
 end
 
-# Starts the workers of parked `w`; releases `w` when it throws.
-@noinline function _restart!(w::ChunkWorkers{J}) where {J}
+"""
+    unpark!(w::ChunkWorkers) -> nothing
+
+Start new workers for parked `w`; it throws an `ArgumentError` when the threads they need are no
+longer free, and leaves `w` parked. It does nothing for workers that are not parked. It allocates,
+so it is kept out of `run_chunks!`, whose callers are proved allocation-free. Throws an
+`ArgumentError` while a loop runs on `w`.
+"""
+function unpark!(w::ChunkWorkers{J}) where {J}
+    _acquire!(w)
     try
-        w.pool = _start_pool(J, w.nworkers)
-        @atomic w.state = _POOL_OPEN
-    catch
+        if (@atomic w.state) == _POOL_PARKED
+            w.pool = _start_pool(J, w.nworkers)
+            @atomic w.state = _POOL_OPEN
+        end
+    finally
         _release!(w)
-        rethrow()
     end
     return nothing
 end
@@ -300,11 +309,10 @@ end
 function run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
     phase > 0 || throw(ArgumentError(@msg("integrals: a chunk phase must be positive, got $phase")))
     state = @atomic w.state
-    state == _POOL_OPEN || state == _POOL_PARKED || _throw_not_open(state)
+    state == _POOL_OPEN || _throw_not_open(state)
     n == w.nworkers + 1 ||
         throw(ArgumentError(@msg("integrals: the chunk workers run $(w.nworkers + 1) chunks, not $n")))
     _acquire!(w)
-    state == _POOL_PARKED && _restart!(w)
     pool = w.pool
     pool.job[][1] = job
     pool.phase[] = phase
@@ -339,6 +347,7 @@ end
 
 @noinline function _throw_not_open(state::Int)
     state == _POOL_CLOSED && throw(ArgumentError("integrals: these ChunkWorkers are closed; construct a new workspace or context"))
+    state == _POOL_PARKED && throw(ArgumentError("integrals: these ChunkWorkers are parked; call unpark! on the workspace first"))
     throw(ArgumentError("integrals: a worker of these ChunkWorkers failed and the workers stopped; construct a new workspace or context"))
 end
 

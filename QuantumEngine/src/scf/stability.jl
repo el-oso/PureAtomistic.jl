@@ -728,6 +728,7 @@ function _run_checked(
     st = SCFState(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)
     try
         r = resume_scf(st; logger, cancel)
+        unpark!(st.builder)
         return _analyze(r, st, stability, max_products, logger)
     finally
         close(st)

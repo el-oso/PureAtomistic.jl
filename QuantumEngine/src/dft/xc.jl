@@ -97,8 +97,11 @@ end
 
 Base.close(ws::XCWorkspace) = (isnothing(ws.pool) || close(ws.pool); nothing)
 
-# Frees the threads of the pool; the next evaluation starts it again.
+# Frees the threads of the pool; an evaluation throws until `unpark!` starts it again.
 park!(ws::XCWorkspace) = (isnothing(ws.pool) || park!(ws.pool); nothing)
+
+# Starts the pool that `park!` stopped.
+unpark!(ws::XCWorkspace) = (isnothing(ws.pool) || unpark!(ws.pool); nothing)
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
 function chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}

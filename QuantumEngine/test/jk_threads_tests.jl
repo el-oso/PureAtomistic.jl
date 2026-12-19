@@ -73,7 +73,7 @@ end
 # and RI context, the Fock builders and the SCF loop that parks them.
 @testitem "park!: strict signatures" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine
-    using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, run_chunks!
+    using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, unpark!
     using QuantumEngine.SCF: SCF, SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, RIJK
     using QuantumEngine.IO: Logger
     using StrictModeTest: test_signatures
@@ -87,14 +87,16 @@ end
     sts = [SCFState(RestrictedReference(), mol, bs, m) for m in (HartreeFock(DirectJK()), HartreeFock(RIJK(aux)))]
     sigs = Any[
         (park!, (ChunkWorkers{ParkJob},)),
-        (Integrals._restart!, (ChunkWorkers{ParkJob},)),
+        (unpark!, (ChunkWorkers{ParkJob},)),
         (Integrals._start_pool, (Type{ParkJob}, Int)),
-        (run_chunks!, (ChunkWorkers{ParkJob}, ParkJob, Int, Int)),
         (park!, (typeof(ws),)),
+        (unpark!, (typeof(ws),)),
         (park!, (typeof(ctx),)),
+        (unpark!, (typeof(ctx),)),
     ]
     for st in sts
         push!(sigs, (park!, (typeof(st.builder),)))
+        push!(sigs, (unpark!, (typeof(st.builder),)))
         push!(sigs, (SCF._resume_scf, (typeof(st), Logger{Base.DevNull, Base.DevNull}, Threads.Atomic{Bool})))
     end
     results = test_signatures(sigs; guarantees = (:typestable, :noboxing))

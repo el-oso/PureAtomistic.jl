@@ -37,7 +37,7 @@ using TypeContracts: @contract, Self
 using ..Errors: @msg, NumericalError, NotImplemented, SCFCancelled, SCFNotConverged
 using ..System: Atom, PointCharge, Molecule, nalpha, nbeta, nuclear_repulsion
 import ..Input
-import ..Integrals: park!
+import ..Integrals: park!, unpark!
 using ..Units: BOLTZMANN_K, HARTREE_TO_JOULE, HARTREE_TO_EV, BOHR_TO_ANGSTROM
 using ..IO: Logger, Silent, Normal, log_print, log_warning, fmt_fixed, fmt_exp, fmt_int
 using ..IO: QChkDataset, QChkGroup, QChkContainer, write_qchk, read_qchk, read_dataset, read_attribute, qchk_attributes

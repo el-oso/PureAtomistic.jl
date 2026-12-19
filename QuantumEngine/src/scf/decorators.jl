@@ -75,6 +75,7 @@ _densities(b::FieldBuilder) = _densities(b.inner)
 Base.close(b::FieldBuilder) = close(b.inner)
 
 park!(b::FieldBuilder) = park!(b.inner)
+unpark!(b::FieldBuilder) = unpark!(b.inner)
 
 exact_exchange(b::FieldBuilder) = exact_exchange(b.inner)
 
@@ -256,6 +257,7 @@ _densities(b::HubbardBuilder) = _densities(b.inner)
 Base.close(b::HubbardBuilder) = close(b.inner)
 
 park!(b::HubbardBuilder) = park!(b.inner)
+unpark!(b::HubbardBuilder) = unpark!(b.inner)
 
 exact_exchange(b::HubbardBuilder) = exact_exchange(b.inner)
 
