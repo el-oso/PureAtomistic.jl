@@ -52,11 +52,10 @@ _park_xc(::Nothing) = nothing
 _unpark_xc(t::XCTerm) = unpark!(t.ws)
 _unpark_xc(::Nothing) = nothing
 
-# The registry words that run as Kohn–Sham from an input file, in the order of the slots of an
-# `XCSumTerm`.
-const KOHN_SHAM_WORDS = (
-    Val(:lda), Val(:pbe), Val(:blyp), Val(:b3lyp), Val(:pbe0), Val(:b2plyp), Val(:dsd_pbep86), Val(:mpw2plyp),
-)
+# The registry words of the LDA and GGA families, in the order of the slots of an `XCSumTerm`: every
+# word the registry resolves that a Kohn–Sham run evaluates (a method without a functional and
+# the meta-GGA family have no slot).
+const KOHN_SHAM_WORDS = filter(v -> resolve_functional(v).family in (:lda, :gga), DFT.AVAILABLE)
 
 _val_symbol(::Val{s}) where {s} = s
 
@@ -69,18 +68,27 @@ with an `XCSumTerm`, whose evaluation selects the word's functional at run time;
 kernels are those of [`KohnSham`](@ref), which holds the functional in its type and is the reference
 of the same energies. The grid and J/K path are those of `KohnSham`.
 """
-struct KohnShamWord{J <: AbstractJKPath, G <: Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}} <: AbstractMethod
+struct KohnShamWord{J <: AbstractJKPath} <: AbstractMethod
     word::Int
     jk::J
-    grid::G
-    function KohnShamWord{J, G}(word, jk, grid) where {J, G}
+    grid::AtomicGridSpec
+    grids::Dict{Int, AtomicGridSpec}
+    function KohnShamWord{J}(word, jk, grid, grids) where {J}
         1 <= word <= length(KOHN_SHAM_WORDS) ||
             throw(ArgumentError(@msg("scf: KohnShamWord needs a word index in 1:$(length(KOHN_SHAM_WORDS)), got $(word)")))
-        return new{J, G}(word, jk, grid)
+        return new{J}(word, jk, grid, grids)
     end
 end
 
-KohnShamWord(word::Integer, jk::AbstractJKPath; grid = grid_level_spec(1)) = KohnShamWord{typeof(jk), typeof(grid)}(word, jk, grid)
+# `grid` is one `AtomicGridSpec` for every element, or a dictionary from atomic number to
+# `AtomicGridSpec`; the method holds the first in `grid` and the second in `grids`, which is empty
+# when `grid` applies to every element.
+KohnShamWord(word::Integer, jk::AbstractJKPath; grid = grid_level_spec(1)) = _word_method(word, jk, grid)
+_word_method(word, jk, grid::AtomicGridSpec) = KohnShamWord{typeof(jk)}(word, jk, grid, Dict{Int, AtomicGridSpec}())
+function _word_method(word, jk, grids::AbstractDict)
+    isempty(grids) && throw(ArgumentError("scf: KohnShamWord needs a grid dictionary with an entry for every element, got an empty one"))
+    return KohnShamWord{typeof(jk)}(word, jk, grid_level_spec(1), Dict{Int, AtomicGridSpec}(grids))
+end
 
 # The exchange-correlation term of a `KohnShamWord`: one slot per word, each a vector of zero
 # elements or, for the selected word, one workspace. The slots are one concrete tuple type per
@@ -235,7 +243,7 @@ function fock_builder(
     ) where {T <: AbstractFloat, F, G}
     _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
     w_xc, w_jk = _ks_workers(nworkers)
-    grid = build_grid(mol, bs, m.grid, T; nworkers)
+    grid = isempty(m.grids) ? build_grid(mol, bs, m.grid, T; nworkers) : build_grid(mol, bs, m.grids, T; nworkers)
     hf = _hf_inner(m.jk, ref, bs, mol, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
     ax = _word_exchange(T, KOHN_SHAM_WORDS, m.word, 1)
     xc = _ks_sum_term(hf, grid, bs, m.word, w_xc)

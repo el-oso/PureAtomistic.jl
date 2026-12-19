@@ -1198,9 +1198,9 @@ expect = "input: ecp"
 [[mutation]]
 name = "input-non-hf-unchecked"
 file = "src/scf/input.jl"
-find = 'inp.method.kind === Input.HF ||'
-replace = 'true ||'
-expect = "input: non-HF method"
+find = 'm === Input.HF && return nothing'
+replace = 'true && return nothing'
+expect = "dft input: meta-GGA is not built|dft input: unavailable functionals"
 
 [[mutation]]
 name = "input-solvation-unchecked"
@@ -1268,8 +1268,8 @@ expect = "input: lenient restart fallback"
 [[mutation]]
 name = "input-restart-guess-unused"
 file = "src/scf/input.jl"
-find = 'return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)'
-replace = 'return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)'
+find = 'isempty(guesses) || return StartGuess{N, T}(DENSITY_GUESS, Int[], Int[], [guesses[begin]])'
+replace = 'isempty(guesses) || return StartGuess{N, T}(DEFAULT_GUESS)'
 expect = "input: checkpoint restart"
 
 [[mutation]]
@@ -1389,8 +1389,8 @@ expect = "field: argument errors"
 [[mutation]]
 name = "field-input-ignored"
 file = "src/scf/input.jl"
-find = "return _stage_guess(f, ref, WithField(method, field), inp"
-replace = "return _stage_guess(f, ref, method, inp"
+find = "return SVector{3, Float64}(field)"
+replace = "return zero(SVector{3, Float64})"
 expect = "field: input stage|input: inferred"
 
 [[mutation]]
@@ -1496,8 +1496,8 @@ expect = "hubbard: input stage"
 [[mutation]]
 name = "hubbard-state-lenient-dropped"
 file = "src/scf/decorators.jl"
-find = "Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient)"
-replace = "Shalf = _hubbard_shalf(T, bs.nao, S, false)"
+find = "Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient, idx)"
+replace = "Shalf = _hubbard_shalf(T, bs.nao, S, false, idx)"
 expect = "hubbard: nearly linearly dependent basis"
 
 [[mutation]]

@@ -60,13 +60,6 @@ end
     @test_throws "effective core potential" run_input(inp)
 end
 
-@testitem "input: non-HF method" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.Input: MethodSpec, PBE, AutoReference
-    inp = mk(Fixtures.h2(); method = MethodSpec(PBE, AutoReference, (0, 0), 0.0))
-    expect_section(() -> run_input(inp), "05-dft")
-    @test_throws "method PBE is not Hartree–Fock" run_input(inp)
-end
-
 @testitem "input: solvation" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: SolvationSpec, PCM, SMD
     for model in (PCM, SMD)
@@ -452,7 +445,7 @@ end
     read_fields = (
         :atoms, :point_charges, :charge, :multiplicity, :basis, :method, :scf_convergence, :max_iterations,
         :conv_tol_density, :diis_reset_threshold, :damping, :smearing, :level_shift, :auto_stabilize,
-        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard,
+        :robust_convergence, :use_ri_j, :use_ri_k, :aux_basis, :checkpoint, :load_checkpoint, :electric_field, :hubbard, :grid_level,
         :guess, :guess_charges, :guess_spins,
     )
     thrown_fields = (
@@ -462,7 +455,7 @@ end
         :use_f12, :f12_gamma, :f12_model, :oniom, :zora,
     )
     driver_fields = (
-        :product_atoms, :title, :run_mode, :grid_level, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
+        :product_atoms, :title, :run_mode, :ts_target_mode, :ts_trust_radius, :neb_k, :neb_images,
         :climbing_image, :temperature, :pressure, :symmetry_number, :nbo, :output, :verbosity, :export_molden,
         :export_cube, :export_wfx, :population, :constraints, :irc_step_size, :irc_max_points, :irc_direction,
         :tddft_states, :tddft_method, :compute_soc, :tddft_triplets, :fragments,
@@ -1100,4 +1093,104 @@ end
     @test occursin("Warning: scf: Hubbard U Fe 5.0 eV selects no orbital: no atom Fe has a d or f shell in basis 6-31g*", log2)
     @test !occursin("scf: Hubbard U H 2.0 eV\n", log2) && !occursin("scf: Hubbard U Fe 5.0 eV\n", log2)
     @test r2.energy_components.hubbard != 0
+end
+
+# The input runs every method decorated, with an empty U and the zero field when the input names
+# none, and with its guess as a value; neither changes the run: the energy, the iteration count and
+# the orbitals are those of the undecorated method with the typed guess.
+@testitem "decorators: empty U, zero field and guess values change nothing" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, PackedJK, DirectJK, RIJK, WithField, WithHubbard, FieldBuilder, HubbardBuilder
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, SCFOptions, run_scf, fock_builder, StartGuess
+    using QuantumEngine.SCF: DEFAULT_GUESS, GWH_GUESS, CORE_GUESS, SAD_GUESS, GWHGuess, CoreGuess, DefaultGuess, SADGuess
+    using StaticArrays: SVector
+    water = Fixtures.water()
+    bs, mol, S, H = water_setup(water)
+    options = SCFOptions(energy_tol = 1.0e-10)
+    aux = build_basis(water, "def2-universal-jkfit")
+    decorate(m) = WithField(WithHubbard(m, Pair{String, Float64}[]), zero(SVector{3, Float64}))
+    for (ref, path) in ((RestrictedReference(), PackedJK()), (UnrestrictedReference(), RIJK(aux)))
+        plain = run_scf(ref, water, bs, HartreeFock(path); options)
+        wrapped = run_scf(ref, water, bs, decorate(HartreeFock(path)); options)
+        @test wrapped.energy == plain.energy
+        @test wrapped.iterations == plain.iterations
+        @test wrapped.mo_coefficients == plain.mo_coefficients
+    end
+    # The decorators of an empty U and the zero field hold no scratch.
+    b = fock_builder(decorate(HartreeFock(PackedJK())), RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    @test b isa FieldBuilder && b.inner isa HubbardBuilder
+    @test all(isempty, b.D) && isempty(b.inner.G) && isempty(b.inner.Sc)
+    close(b)
+    for (ref, typed, kind) in ((RestrictedReference(), DefaultGuess(), DEFAULT_GUESS), (UnrestrictedReference(), GWHGuess(), GWH_GUESS))
+        a = run_scf(ref, water, bs, HartreeFock(PackedJK()); options, guess = typed)
+        v = run_scf(ref, water, bs, HartreeFock(PackedJK()); options, guess = StartGuess{QuantumEngine.SCF.nspin(ref), Float64}(kind))
+        @test v.energy == a.energy && v.iterations == a.iterations && v.mo_coefficients == a.mo_coefficients
+    end
+    sad = run_scf(UnrestrictedReference(), water, bs, HartreeFock(PackedJK()); options, guess = SADGuess())
+    sadv = run_scf(
+        UnrestrictedReference(), water, bs, HartreeFock(PackedJK());
+        options, guess = StartGuess{2, Float64}(SAD_GUESS, zeros(Int, 3), zeros(Int, 3), QuantumEngine.SCF.DensityGuess{2, Float64}[]),
+    )
+    @test sadv.energy == sad.energy && sadv.iterations == sad.iterations
+    # A StartGuess a caller gives is checked: a density guess holds exactly one density, and the
+    # occupation rule of the atomic runs is not a guess to give.
+    sg(kind) = StartGuess{1, Float64}(kind)
+    @test_throws "scf: a StartGuess of kind DENSITY_GUESS needs one DensityGuess in density, got 0" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = sg(QuantumEngine.SCF.DENSITY_GUESS))
+    @test_throws "scf: a StartGuess of kind SPHERICAL_GUESS is the occupation rule" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = sg(QuantumEngine.SCF.SPHERICAL_GUESS))
+    @test_throws "scf: a StartGuess of 2 spin channels for a reference of 1" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = StartGuess{2, Float64}(CORE_GUESS))
+    @test_throws "scf: a StartGuess of element type Float32 for a run in Float64" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = StartGuess{1, Float32}(DEFAULT_GUESS))
+end
+
+@testitem "decorators: signatures of the guess values and the empty decorators" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, PackedJK, WithField, WithHubbard, StartGuess, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: DefaultGuess, SADGuess, DensityGuess, SCFOptions, _SphericalAtom
+    using QuantumEngine.SCF: fock_builder
+    using StaticArrays: SVector
+    using StrictMode, StrictModeTest
+    StrictMode.assert_enabled()
+    SCFm = QuantumEngine.SCF
+    water = Fixtures.water()
+    bs, mol, S, H = water_setup(water)
+    M, V = Matrix{Float64}, Vector{Float64}
+    st = SCFm.SCFState(RestrictedReference(), mol, bs, HartreeFock(PackedJK()))
+    close(st)
+    SG(N) = StartGuess{N, Float64}
+    b = QuantumEngine.Integrals.boys!
+    sigs = Any[
+        (SCFm._start_guess, (DefaultGuess, RestrictedReference, Type{Float64})), (SCFm._start_guess, (SADGuess, UnrestrictedReference, Type{Float64})),
+        (SCFm._start_guess, (DensityGuess{1, Float64}, RestrictedReference, Type{Float64})),
+        (SCFm._start_guess, (DensityGuess{1, Float32}, RestrictedReference, Type{Float64})),
+        (SCFm._start_guess, (SG(1), RestrictedReference, Type{Float64})),
+        (SCFm._check_guess, (SG(1), RestrictedReference, Int)), (SCFm._check_guess_atoms, (SG(2), UnrestrictedReference, typeof(mol))),
+        (SCFm._guess_occupied, (SG(2), typeof(mol))),
+        (SCFm._sad_start, (SG(1), typeof(mol), typeof(bs), M, typeof(st.options), typeof(b), typeof(b))),
+        (SCFm._dipole_matrices, (WithField{typeof(HartreeFock(PackedJK()))}, typeof(bs))),
+        (SCFm._hubbard_shalf, (Type{Float64}, Int, M, Bool, Vector{Int})),
+    ]
+    push!(sigs, (SCFm._check_guess_spins, (SG(1), RestrictedReference)), (SCFm._check_guess_spins, (SG(2), UnrestrictedReference)))
+    # Entries that take a resolved StartGuess.
+    Lg = typeof(QuantumEngine.IO.Logger(devnull, devnull; verbosity = QuantumEngine.IO.Silent))
+    Cancel = Base.Threads.Atomic{Bool}
+    HF = typeof(HartreeFock(PackedJK()))
+    Opt = typeof(st.options)
+    push!(sigs, (SCFm._checked_state, (RestrictedReference, typeof(mol), typeof(bs), HF, Opt, SG(1), Nothing, Nothing, Lg, typeof(b), typeof(b))))
+    push!(sigs, (SCFm._run_scf, (RestrictedReference, typeof(mol), typeof(bs), HF, Opt, SG(1), Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b), Symbol, Int, Int)))
+    push!(sigs, (SCFm._run_with_stability, (RestrictedReference, typeof(mol), typeof(bs), HF, SG(1), Symbol, Int, Int, Opt, Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b))))
+    push!(sigs, (SCFm._run_checked, (RestrictedReference, typeof(mol), typeof(bs), HF, SG(1), Symbol, Int, Opt, Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b))))
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # The decorators of an empty U and the zero field pass the inner builder's result through and allocate nothing.
+    dec = fock_builder(
+        WithField(WithHubbard(HartreeFock(PackedJK()), Pair{String, Float64}[]), zero(SVector{3, Float64})),
+        RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8,
+    )
+    fsigs = Any[(SCFm.fock!, (NTuple{1, M}, typeof(dec), NTuple{1, M}, NTuple{1, M}, NTuple{1, V})), (SCFm.fock!, (NTuple{1, M}, typeof(dec.inner), NTuple{1, M}, NTuple{1, M}, NTuple{1, V}))]
+    close(dec)
+    @test all(f -> f.status === :pass, test_signatures(fsigs; guarantees = (:typestable, :noboxing, :noalloc)))
+    # The first iteration's start fills the state's buffers and allocates nothing.
+    Sad = Vector{SCFm._SADStart{Float64}}
+    starts = Any[
+        (SCFm._start_state!, (RestrictedReference, SG(1), _SphericalAtom{Float64}, Sad, NTuple{1, M}, NTuple{1, M}, NTuple{1, V}, NTuple{1, V}, M, M, M, SCFm.EigenWorkspace{Float64}, Tuple{Int}, typeof(st.options))),
+        (SCFm._start_state!, (UnrestrictedReference, SG(2), _SphericalAtom{Float64}, Sad, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, M, M, M, SCFm.EigenWorkspace{Float64}, NTuple{2, Int}, typeof(st.options))),
+        (SCFm._start_state!, (SCFm.RestrictedOpenReference, SG(2), _SphericalAtom{Float64}, Sad, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, M, M, M, SCFm.EigenWorkspace{Float64}, NTuple{2, Int}, typeof(st.options))),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(starts; guarantees = (:typestable, :noboxing, :noalloc)))
 end
