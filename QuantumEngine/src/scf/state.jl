@@ -354,9 +354,7 @@ function _check_built(o::SCFOptions)
     return nothing
 end
 
-# The spin-channel count and size of a `DensityGuess` against the reference and the basis; other
-# guesses need no check.
-_check_guess(g, ref::AbstractReference, n::Int) = nothing
+# The spin-channel count and size of a `DensityGuess` against the reference and the basis.
 function _check_guess(g::DensityGuess{M}, ref::AbstractReference, n::Int) where {M}
     N = nspin(ref)
     M == N || throw(ArgumentError(@msg("scf: a DensityGuess of $(M) spin channels for a reference of $(N)")))
@@ -429,7 +427,6 @@ end
 _guess_kind(::DefaultGuess, ::RestrictedReference) = GWHGuess()
 _guess_kind(::DefaultGuess, ::UnrestrictedReference) = CoreGuess()
 _guess_kind(::DefaultGuess, ::RestrictedOpenReference) = GWHGuess()
-_guess_kind(g, ::AbstractReference) = g
 
 # The guess orbitals, occupations and density into the state's buffers; returns the entropy term.
 function _guess!(P, C, ε, occ, ::GWHGuess, S, H, X, ws::EigenWorkspace{T}, nelec, o) where {T}

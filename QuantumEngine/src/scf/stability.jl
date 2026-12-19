@@ -593,7 +593,6 @@ function _davidson(
         end
         k += added
     end
-    return
 end
 
 # The subspace limit of Davidson's method for `nroots` roots in a space of dimension `m`: a product

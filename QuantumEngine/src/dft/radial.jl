@@ -5,15 +5,12 @@
 # parameters, whose H and He value 0.661 differs from Slater's); Z = 19–35 are Slater, J. Chem.
 # Phys. 41, 3199 (1964), through the `Units` element table; Z = 36 has no Slater 1964 radius and takes
 # 2.079 bohr, the value the reference program uses for every element above argon.
-const BRAGG_SLATER = let
-    becke = (
-        0.661, 0.661, 2.74, 2.079, 1.512, 1.417, 1.323, 1.228, 1.134, 1.134,
-        3.402, 2.74, 2.268, 2.079, 1.984, 1.89, 1.795, 1.795,
-    )
-    ntuple(36) do z
-        z <= 18 ? becke[z] : z == 36 ? 2.079 : element(z).bragg_slater_radius * ANGSTROM_TO_BOHR
-    end
-end
+const BECKE_RADII = (
+    0.661, 0.661, 2.74, 2.079, 1.512, 1.417, 1.323, 1.228, 1.134, 1.134,
+    3.402, 2.74, 2.268, 2.079, 1.984, 1.89, 1.795, 1.795,
+)
+_bragg_slater(z::Int) = z <= 18 ? BECKE_RADII[z] : z == 36 ? 2.079 : element(z).bragg_slater_radius * ANGSTROM_TO_BOHR
+const BRAGG_SLATER = ntuple(_bragg_slater, 36)
 
 """
     BRAGG_SLATER

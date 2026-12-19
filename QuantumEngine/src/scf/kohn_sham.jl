@@ -55,7 +55,8 @@ _unpark_xc(::Nothing) = nothing
 # The registry words of the LDA and GGA families, in the order of the slots of an `XCSumTerm`: every
 # word the registry resolves that a Kohn–Sham run evaluates (a method without a functional and
 # the meta-GGA family have no slot).
-const KOHN_SHAM_WORDS = filter(v -> resolve_functional(v).family in (:lda, :gga), DFT.AVAILABLE)
+_kohn_sham_words(available) = filter(v -> resolve_functional(v).family in (:lda, :gga), available)
+const KOHN_SHAM_WORDS = _kohn_sham_words(DFT.AVAILABLE)
 
 _val_symbol(::Val{s}) where {s} = s
 

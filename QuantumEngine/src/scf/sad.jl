@@ -120,8 +120,7 @@ _per_atom(v::AbstractVector{<:Integer}) = copyto!(Vector{Int}(undef, length(v)),
 _atom_value(v::Vector{Int}, k::Int) = isempty(v) ? 0 : v[k]
 
 # The guess's checks that need only the molecule: the vector lengths, the configurations and the
-# spins. Other guesses need none.
-_check_guess_atoms(g, ref::AbstractReference, mol::Molecule) = nothing
+# spins.
 function _check_guess_atoms(::SADGuess, ::RestrictedOpenReference, ::Molecule)
     throw(ArgumentError(@msg("scf: SADGuess with a RestrictedOpenReference is not defined: its guess has one set of orbitals per spin and the restricted open-shell run needs one set")))
 end
@@ -149,7 +148,6 @@ function _check_guess_atoms(g::SADGuess, ref::AbstractReference, mol::Molecule)
 end
 
 # The occupied orbitals of the guess: those of nonzero occupation of the atomic runs, summed.
-_guess_occupied(g, mol::Molecule) = 0
 function _guess_occupied(g::SADGuess, mol::Molecule)
     n = 0
     for (k, a) in enumerate(mol.atoms)
@@ -340,8 +338,7 @@ struct _SADStart{T}
     M2::Matrix{T}
 end
 
-# The prepared guess of a state: the atomic runs of `SADGuess`; every other guess as given.
-_prepare_guess(g, mol, bs, Shalf, o, boys::F, boys_eri::G) where {F, G} = g
+# The prepared guess of a state: the atomic runs of `SADGuess`.
 _prepare_guess(g::SADGuess, mol, bs, Shalf, o, boys::F, boys_eri::G) where {F, G} =
     _prepare_sad(g, mol, bs, Shalf, o, boys, boys_eri)
 function _prepare_sad(

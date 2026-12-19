@@ -10,8 +10,11 @@
 "src/basis/search.jl" = 1.00
 "src/basis/types.jl" = 1.00
 "src/correlation/Correlation.jl" = 1.00
+"src/correlation/double_hybrid.jl" = 1.00
 "src/correlation/mp2.jl" = 1.00
 "src/dft/DFT.jl" = 1.00
+"src/dft/data/de2_nodes.jl" = 1.00
+"src/dft/data/lebedev_orbits.jl" = 1.00
 "src/dft/angular.jl" = 1.00
 "src/dft/aos.jl" = 1.00
 "src/dft/becke.jl" = 1.00
@@ -31,6 +34,7 @@
 "src/geometry/types.jl" = 1.00
 "src/gradients/Gradients.jl" = 1.00
 "src/gradients/assemble.jl" = 1.00
+"src/gradients/evaluator.jl" = 1.00
 "src/gradients/nuclear.jl" = 1.00
 "src/gradients/one_electron.jl" = 1.00
 "src/gradients/result.jl" = 1.00
@@ -84,10 +88,12 @@
 "src/scf/guess.jl" = 1.00
 "src/scf/input.jl" = 1.00
 "src/scf/kohn_sham.jl" = 1.00
+"src/scf/newton.jl" = 1.00
 "src/scf/options.jl" = 1.00
 "src/scf/orthogonal.jl" = 1.00
 "src/scf/population.jl" = 1.00
 "src/scf/results.jl" = 1.00
+"src/scf/sad.jl" = 1.00
 "src/scf/rohf.jl" = 1.00
 "src/scf/stability.jl" = 1.00
 "src/scf/stabilize.jl" = 1.00
