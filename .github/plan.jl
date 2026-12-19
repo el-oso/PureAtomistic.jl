@@ -1,20 +1,64 @@
-# Chooses the packages whose CI jobs run, from the files a push or pull request changes:
+# Chooses the CI jobs that run, from the files changed since the last commit on which each job passed:
 #
-#   julia .github/plan.jl <base commit> <head commit>
+#   julia .github/plan.jl <head commit> <bases file>
+#   julia .github/plan.jl --names
 #
-# A package runs when one of its files changed or when it depends, through any of its Project.toml
-# files ([deps] or [sources]), on a package that runs. A Markdown file outside the package folders
-# selects nothing: people and agents read it, no test does. Any other changed file outside the
-# package folders (a root file, `.github/`, `docs/`), a base commit that is missing or not known, or
-# a failing `git diff` selects every package. Writes to $GITHUB_OUTPUT (stdout when unset):
-#   packages      JSON array of the packages that run
-#   coverage      the same without PureXC and QuantumEngine, whose coverage runs as jobs of their own, one per shard
-#   exhaustive    `true` when a file in PureTaylor/ changed, or the changed files are not known:
-#                 the exhaustive Float32 job takes hours and its code lives only there
+# The bases file has one line per job, `<job name><TAB><commit>`: the newest commit on main where that
+# job concluded `success` (a skipped job does not count), or a PR's base commit for every job. A job
+# runs when a file of its package changed since its commit, or when it depends, through any of the
+# package's Project.toml files ([deps] or [sources]), on a package with a changed file. A Markdown file
+# outside the package folders selects nothing: people and agents read it, no test does. Any other
+# changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
+# the file (or a commit that is not known), or a failing `git diff` selects the job. The exhaustive
+# PureTaylor jobs run when a file in PureTaylor/ changed, or when their changed files are not known:
+# their code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs run, all of them.
+# `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
+# unset):
+#   coverage              JSON array of the packages whose single coverage job runs
+#   purexc_shards         JSON array of the PureXC shards that run
+#   quantumengine_shards  the same for QuantumEngine
+#   purexc_merge          `true` when the job that merges the PureXC coverage files runs
+#   quantumengine_merge   the same for QuantumEngine
+#   pureblas              `true` when the PureBLAS job runs
+#   purexc_exhaustive     `true` when the PureXC exhaustive job runs
+#   taylor_shards         JSON array of the PureTaylor exhaustive shards that run
+#
+# A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
+# is selected on its own commit every shard runs.
 using TOML
 
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 const PACKAGES = sort!([d for d in readdir(ROOT) if isfile(joinpath(ROOT, d, "Project.toml"))])
+
+const PUREXC_SHARDS = 1:8
+const QE_SHARDS = 1:3
+const TAYLOR_SHARDS = 1:8
+const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
+
+shard_job(pkg, k) = "Coverage ($pkg shard $k)"
+merge_job(pkg) = "Coverage ($pkg)"
+taylor_job(k) = "PureTaylor exhaustive Float32 accuracy, shard $k (Julia 1.13)"
+
+# Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
+# package, or `:exhaustive` (a file in PureTaylor/).
+function job_table()
+    t = Pair{String, Union{String, Symbol}}[]
+    for p in PACKAGES
+        p in ("PureXC", "QuantumEngine") || push!(t, merge_job(p) => p)
+    end
+    push!(t, "PureBLAS active (Julia 1.13)" => "PureMLIP")
+    push!(t, "PureXC exhaustive items (Julia 1.13)" => "PureXC")
+    for (pkg, shards) in MERGES
+        for k in shards
+            push!(t, shard_job(pkg, k) => pkg)
+        end
+        push!(t, merge_job(pkg) => pkg)
+    end
+    for k in TAYLOR_SHARDS
+        push!(t, taylor_job(k) => :exhaustive)
+    end
+    return t
+end
 
 # The packages of this repository that any Project.toml inside `pkg`'s folder names.
 function dependencies(pkg)
@@ -38,15 +82,14 @@ end
 
 outside(f) = !occursin('/', f) || first(split(f, '/')) ∉ PACKAGES
 
-# The packages that run, and whether the PureTaylor exhaustive job runs.
-function plan(base, head)
-    files = changed_files(base, head)
-    files === nothing && return PACKAGES, true
-    filter!(f -> !(outside(f) && endswith(f, ".md")), files)
+# The packages that run for the changed `files` (`nothing`: not known) and whether the PureTaylor
+# exhaustive jobs run; `deps` maps each package to the packages it depends on.
+function plan(files, deps)
+    isnothing(files) && return PACKAGES, true
+    files = filter(f -> !(outside(f) && endswith(f, ".md")), files)
     exhaustive = any(f -> startswith(f, "PureTaylor/"), files)
     any(outside, files) && return PACKAGES, exhaustive
     run = Set(first(split(f, '/')) for f in files)
-    deps = Dict(p => dependencies(p) for p in PACKAGES)
     while true
         n = length(run)
         for p in PACKAGES
@@ -57,13 +100,67 @@ function plan(base, head)
     return sort!(collect(run)), exhaustive
 end
 
+# The jobs that run: `bases` maps a job name to its commit, `files_of(base)` gives the files changed
+# from `base` to the head (`nothing`: not known).
+function select_jobs(bases, files_of, deps)
+    cache = Dict{String, Any}()
+    selected(base) = get!(() -> plan(isempty(base) ? nothing : files_of(base), deps), cache, base)
+    run = Set{String}()
+    for (name, trigger) in job_table()
+        packages, exhaustive = selected(get(bases, name, ""))
+        (trigger isa Symbol ? exhaustive : trigger in packages) && push!(run, name)
+    end
+    for (pkg, shards) in MERGES
+        merge_job(pkg) in run && union!(run, (shard_job(pkg, k) for k in shards))
+        all(k -> shard_job(pkg, k) in run, shards) || delete!(run, merge_job(pkg))
+    end
+    return run
+end
+
+# The plan of a scheduled run: the exhaustive jobs.
+select_scheduled() = Set(name for (name, _) in job_table() if occursin("exhaustive", name))
+
 json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 
+function outputs(run)
+    shards(pkg, ks) = [k for k in ks if shard_job(pkg, k) in run]
+    return [
+        "coverage=" * json([p for p in PACKAGES if merge_job(p) in run && p ∉ ("PureXC", "QuantumEngine")]),
+        "purexc_shards=" * json(shards("PureXC", PUREXC_SHARDS)),
+        "quantumengine_shards=" * json(shards("QuantumEngine", QE_SHARDS)),
+        "purexc_merge=" * string(merge_job("PureXC") in run),
+        "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
+        "pureblas=" * string("PureBLAS active (Julia 1.13)" in run),
+        "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
+        "taylor_shards=" * json([k for k in TAYLOR_SHARDS if taylor_job(k) in run]),
+    ]
+end
+
+function read_bases(path)
+    bases = Dict{String, String}()
+    for line in eachline(path)
+        isempty(line) && continue
+        name, sha = split(line, '\t')
+        bases[name] = sha
+    end
+    return bases
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) == 2 || error("usage: plan.jl <base commit> <head commit>")
-    run, exhaustive = plan(ARGS...)
-    out = ["packages=" * json(run), "coverage=" * json(filter(!in(("PureXC", "QuantumEngine")), run)), "exhaustive=$exhaustive"]
+    if ARGS == ["--names"]
+        foreach(println, first.(job_table()))
+        exit()
+    end
+    length(ARGS) == 2 || error("usage: plan.jl <head commit> <bases file> | plan.jl --names")
+    head, path = ARGS
+    deps = Dict(p => dependencies(p) for p in PACKAGES)
+    run = if get(ENV, "PLAN_EVENT", "") == "schedule"
+        select_scheduled()
+    else
+        select_jobs(read_bases(path), base -> changed_files(base, head), deps)
+    end
+    out = outputs(run)
     println.(out)
-    path = get(ENV, "GITHUB_OUTPUT", "")
-    isempty(path) || open(io -> foreach(l -> println(io, l), out), path, "a")
+    gh = get(ENV, "GITHUB_OUTPUT", "")
+    isempty(gh) || open(io -> foreach(l -> println(io, l), out), gh, "a")
 end

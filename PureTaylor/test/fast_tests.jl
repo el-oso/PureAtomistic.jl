@@ -1,5 +1,6 @@
 @testmodule FastKernels begin
     using PureTaylor
+    using Test
 
     # Each kernel but fast_sqrt (checked for equality with Base's sqrt) with its Base reference and its
     # documented domain: (name, kernel, reference, Float32 intervals, Float64 intervals). The intervals
@@ -99,6 +100,17 @@
         return xs
     end
 
+    # fast_atan over part `k` of `K` equal parts of the bit patterns of the nonnegative finite Float32s,
+    # against atan(big(x)); the negative ones follow from fast_atan(-x) == -fast_atan(x) (exact: the
+    # kernel takes |x| and copies the sign of x onto the result), which carries the bound over.
+    function check_atan_part(k, K)
+        bits = float32_bits(0.0f0, floatmax(Float32))
+        n = length(bits)
+        part = bits[(div((k - 1) * n, K) + 1):div(k * n, K)]
+        @test first(max_error(fast_atan, atan, refbig, part; decode = decode32)) <= ATAN_TOL
+        @test iszero(mismatches(x -> fast_atan(-x), x -> -fast_atan(x), part; decode = decode32))   # exact
+    end
+
     # Float32 test points in [lo, hi] (same sign): `n` log-uniform samples, the ends, every power of
     # two in the interval and its two neighbors.
     function points32(lo::Float32, hi::Float32, n::Int, rng)
@@ -152,8 +164,8 @@ end
 # Exhaustive over every Float32 of each documented domain. Oracle: the Base function evaluated in
 # Float64 and rounded to Float32. Bound (c), measured margin: 4 ulps for every kernel but fast_sqrt.
 # fast_sqrt is the IEEE square root, correctly rounded, so it equals Base's sqrt exactly.
-@testitem "fast kernels: Float32 accuracy, exhaustive" tags = [:exhaustive] setup = [FastKernels] begin
-    using .FastKernels: KERNELS, max_error, mismatches, float32_bits, decode32, ref32, refbig, ATAN_TOL
+@testitem "fast kernels: Float32 accuracy, exhaustive" tags = [:exhaustive, :shard1] setup = [FastKernels] begin
+    using .FastKernels: KERNELS, max_error, mismatches, float32_bits, decode32, ref32
     @testset "sqrt Float32" begin
         @test mismatches(fast_sqrt, sqrt, float32_bits(0.0f0, Inf32); decode = decode32) == 0   # exact
     end
@@ -167,15 +179,34 @@ end
             @test worst <= tol
         end
     end
-    # fast_atan over every finite Float32 against atan(big(x)): the nonnegative ones against the
-    # oracle, the negative ones by fast_atan(-x) == -fast_atan(x) (exact: the kernel takes |x| and
-    # copies the sign of x onto the result), which carries the bound over. Bound (c), measured margin:
-    # ATAN_TOL = 2 ulps; largest error measured (Apple M-series, Julia 1.13): 1.3314 ulps.
-    @testset "atan Float32" begin
-        bits = float32_bits(0.0f0, floatmax(Float32))
-        @test first(max_error(fast_atan, atan, refbig, bits; decode = decode32)) <= ATAN_TOL
-        @test mismatches(x -> fast_atan(-x), x -> -fast_atan(x), bits; decode = decode32) == 0   # exact
-    end
+end
+
+# fast_atan over every finite Float32 against atan(big(x)), in eight items of equal numbers of bit
+# patterns, one per CI shard: the oracle is slow (about 2^31 evaluations of a 128-bit atan). Bound (c),
+# measured margin: ATAN_TOL = 2 ulps; largest error measured (Apple M-series, Julia 1.13): 1.3314 ulps.
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 1 of 8" tags = [:exhaustive, :shard1] setup = [FastKernels] begin
+    FastKernels.check_atan_part(1, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 2 of 8" tags = [:exhaustive, :shard2] setup = [FastKernels] begin
+    FastKernels.check_atan_part(2, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 3 of 8" tags = [:exhaustive, :shard3] setup = [FastKernels] begin
+    FastKernels.check_atan_part(3, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 4 of 8" tags = [:exhaustive, :shard4] setup = [FastKernels] begin
+    FastKernels.check_atan_part(4, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 5 of 8" tags = [:exhaustive, :shard5] setup = [FastKernels] begin
+    FastKernels.check_atan_part(5, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 6 of 8" tags = [:exhaustive, :shard6] setup = [FastKernels] begin
+    FastKernels.check_atan_part(6, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 7 of 8" tags = [:exhaustive, :shard7] setup = [FastKernels] begin
+    FastKernels.check_atan_part(7, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 8 of 8" tags = [:exhaustive, :shard8] setup = [FastKernels] begin
+    FastKernels.check_atan_part(8, 8)
 end
 
 # 10^7 log-uniform samples over each documented domain, its ends, the powers of two and their

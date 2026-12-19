@@ -1,0 +1,77 @@
+# Checks of plan.jl on fixed lists of changed files: julia .github/plan_test.jl
+using Test
+
+include(joinpath(@__DIR__, "plan.jl"))
+
+const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
+const ALL = Set(first.(job_table()))
+
+# Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
+jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
+same(base) = Dict(n => base for n in ALL)
+
+@testset "plan" begin
+    @test length(ALL) == length(job_table())
+
+    @testset "a job with no commit runs, and so does every job when the files are not known" begin
+        @test jobs(Dict{String, String}(), Dict()) == ALL
+        @test jobs(same("A"), Dict()) == ALL
+    end
+
+    @testset "a changed package selects itself and its dependents" begin
+        run = jobs(same("A"), Dict("A" => ["PureXC/src/PureXC.jl"]))
+        @test "Coverage (PureXC shard 1)" in run
+        @test "Coverage (PureXC)" in run
+        @test "PureXC exhaustive items (Julia 1.13)" in run
+        @test "Coverage (QuantumEngine)" in run
+        @test all(k -> "Coverage (QuantumEngine shard $k)" in run, QE_SHARDS)
+        @test "Coverage (PureTaylor)" ∉ run
+        @test "Coverage (PureMLIP)" ∉ run
+        @test all(k -> taylor_job(k) ∉ run, TAYLOR_SHARDS)
+    end
+
+    @testset "a PureTaylor change selects every exhaustive shard" begin
+        run = jobs(same("A"), Dict("A" => ["PureTaylor/src/PureTaylor.jl"]))
+        @test all(k -> taylor_job(k) in run, TAYLOR_SHARDS)
+        @test "Coverage (PureTaylor)" in run
+    end
+
+    @testset "Markdown outside the packages selects nothing; another root file selects everything" begin
+        @test isempty(jobs(same("A"), Dict("A" => ["README.md", "docs/plan.md"])))
+        run = jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"]))
+        @test run ⊇ Set(n for n in ALL if !occursin("exhaustive", n))
+        @test all(k -> taylor_job(k) ∉ run, TAYLOR_SHARDS)
+    end
+
+    @testset "each job diffs against its own commit" begin
+        bases = same("A")
+        bases[shard_job("PureXC", 3)] = "B"
+        run = jobs(bases, Dict("A" => String[], "B" => ["PureXC/src/PureXC.jl"]))
+        @test run == Set([shard_job("PureXC", 3)])
+        outs = outputs(run)
+        @test "purexc_shards=[\"3\"]" in outs
+        @test "purexc_merge=false" in outs
+    end
+
+    @testset "a merge job selected on its own commit selects every shard" begin
+        bases = same("A")
+        bases[merge_job("QuantumEngine")] = "B"
+        run = jobs(bases, Dict("A" => String[], "B" => ["QuantumEngine/src/QuantumEngine.jl"]))
+        @test run == Set([merge_job("QuantumEngine"); [shard_job("QuantumEngine", k) for k in QE_SHARDS]])
+    end
+
+    @testset "a failing job is retried while the others stay green" begin
+        bases = same("A")
+        delete!(bases, taylor_job(5))
+        run = jobs(bases, Dict("A" => String[]))
+        @test run == Set([taylor_job(5)])
+        @test "taylor_shards=[\"5\"]" in outputs(run)
+    end
+
+    @testset "a scheduled run is the exhaustive jobs" begin
+        run = select_scheduled()
+        @test run == Set(n for n in ALL if occursin("exhaustive", n))
+        @test "purexc_exhaustive=true" in outputs(run)
+        @test "coverage=[]" in outputs(run)
+    end
+end
