@@ -152,7 +152,6 @@ end
     @test_throws "dft: the α density matrix must be" xc_gradient!(zeros(2, 3), ws, zeros(n, n - 1), Pβ)
     @test_throws "dft: the β density matrix must be" xc_gradient!(zeros(2, 3), ws, Pα, zeros(n - 1, n))
     close(ws)
-    @test_throws "dft: the exchange-correlation gradient supports the families lda and gga, not mgga" XCGradientWorkspace{Float64}(resolve_functional(Val(:tpss), Float64), grid, bs, mol)
     @test_throws "not none (method rhf)" XCGradientWorkspace{Float64}(resolve_functional(Val(:rhf), Float64), grid, bs, mol)
     # Float32 against Float64 at the same grid level; measured max difference 1.9e-4, pinned at 6e-4.
     mol32 = Molecule([Atom(a.symbol, Float32.(a.position)) for a in mol.atoms]; multiplicity = mol.multiplicity)

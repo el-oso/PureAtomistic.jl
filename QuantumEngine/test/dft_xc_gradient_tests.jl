@@ -147,8 +147,6 @@ end
     @test eltype(G32) === Float32
     # Measured 1.46e-4 (max |G0| 0.28); the pin is 5e-4.
     @test maximum(abs.(Float64.(G32) .- G0)) <= 5.0e-4
-    # A meta-GGA is refused.
-    @test_throws "dft: the exchange-correlation gradient supports the families lda and gga" XCGradientWorkspace{Float64}(resolve_functional(Val(:tpss), Float64), grid, bs, mol)
 end
 
 @testitem "xc gradient: StrictMode policy" tags = [:checks] setup = [Fixtures, XCGradCheck] begin

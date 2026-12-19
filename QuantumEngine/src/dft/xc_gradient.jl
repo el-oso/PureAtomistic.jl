@@ -2,7 +2,7 @@
 
 # The buffers of one worker: its AO batch with second derivatives, the PureXC outputs for a closed shell
 # (`out`) and for separate spin densities (`outu`), the products `X = Pφ` and `X^j = P ∂_jφ` of the spin
-# in turn, the per-point coefficients of the basis term (`4 × max_batch`), the weights `c_p = w_p e_p` of the Becke term, the
+# in turn, the per-point coefficients of the basis term (`5 × max_batch`), the weights `c_p = w_p e_p` of the Becke term, the
 # accumulators of the basis term and of the weight term (`natom × 3`), and the Becke workspace.
 struct _XCGradWorker{T <: AbstractFloat, O, U}
     batch::AOBatch{T}
@@ -42,8 +42,8 @@ PureXC outputs for the batch, `X^j = P ∂_jφ`, and two `natom × 3` accumulato
 `max_batch · nao · 10 · sizeof(T)` bytes of AO arrays (value, 3 first and 6 second derivatives) and
 `max_batch · nao · 4 · sizeof(T)` of `X` and `X^j`, plus the Becke scratch of `O(natom²)`. With
 `nworkers > 1` it starts a pool of `nworkers - 1` worker tasks that `close` stops, and each worker
-needs a thread of its own. A functional of the meta-GGA family is refused (`dft:`), as is a method
-without a functional, and a grid of another element type.
+needs a thread of its own. A method without a functional is refused (`dft:`), as is a grid of another
+element type. A meta-GGA adds the τ term of [`xc_gradient!`](@ref); the buffers are the same.
 
 After a call the two terms of the gradient are in `ws.xc` (the basis functions and the density
 at fixed weights) and `ws.xc_weight` (the Becke weights), `natom × 3` each.
@@ -60,8 +60,8 @@ end
 function XCGradientWorkspace{T}(
         spec::XCSpec, grid::MolecularGrid, bs::BasisSet, mol::Molecule; nworkers::Integer = 1
     ) where {T <: AbstractFloat}
-    if !(spec.family in (:lda, :gga))
-        throw(ArgumentError(@msg("dft: the exchange-correlation gradient supports the families lda and gga, not $(spec.family) (method $(spec.name))")))
+    if !(spec.family in (:lda, :gga, :mgga))
+        throw(ArgumentError(@msg("dft: the exchange-correlation gradient supports the families lda, gga and mgga, not $(spec.family) (method $(spec.name))")))
     end
     nworkers >= 1 || throw(ArgumentError(@msg("dft: nworkers must be at least 1, got $nworkers")))
     grid isa MolecularGrid{T} ||
@@ -92,7 +92,7 @@ function _xc_grad_worker(::Type{T}, f, nao::Int, max_batch::Int, natom::Int) whe
     out = _xc_outputs(f, batch, Val(_xc_family(f)))
     outu = _xc_outputs_spin(f, batch, Val(_xc_family(f)))
     return _XCGradWorker{T, typeof(out), typeof(outu)}(
-        batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch, 3), zeros(T, 4, max_batch), zeros(T, max_batch),
+        batch, out, outu, zeros(T, nao, max_batch), zeros(T, nao, max_batch, 3), zeros(T, 5, max_batch), zeros(T, max_batch),
         zeros(T, natom, 3), zeros(T, natom, 3), BeckeWorkspace{T}(natom),
     )
 end
@@ -134,6 +134,7 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
     fam = Val(family(job.f))
     if job.spin[1] == 1
         density!(b, job.P)
+        _tau!(b, job.P, fam)
         outv = _output_views(w.out, n)
         _xc_eval!(outv, job.f, b, fam, Val(1))
         for p in 1:n
@@ -143,11 +144,14 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
             w.coef[2, p] = vs * b.gρ[1, p]
             w.coef[3, p] = vs * b.gρ[2, p]
             w.coef[4, p] = vs * b.gρ[3, p]
+            w.coef[5, p] = wp * _vtau(outv, 1, p, fam)
         end
         _xc_products!(w, job.P)
         _xc_basis_term!(w, job, r)
+        _xc_tau_term!(w, job, r, fam)
     else
         density!(b, job.P, job.Pβ)
+        _tau!(b, job.P, job.Pβ, fam)
         outv = _output_views(w.outu, n)
         _xc_eval!(outv, job.f, b, fam, Val(2))
         for s in 1:2
@@ -160,9 +164,11 @@ function _xc_gradient_batch!(w::_XCGradWorker{T}, job::_XCGradJob{T}, ib::Int) w
                 for c in 1:3
                     w.coef[1 + c, p] = wp * (2 * vss * b.gρs[c, s, p] + vso * b.gρs[c, 3 - s, p])
                 end
+                w.coef[5, p] = wp * _vtau(outv, s, p, fam)
             end
             _xc_products!(w, s == 1 ? job.P : job.Pβ)
             _xc_basis_term!(w, job, r)
+            _xc_tau_term!(w, job, r, fam)
         end
     end
     for p in 1:n
@@ -201,6 +207,43 @@ function _xc_basis_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r) where {T}
                 gy * (b.∇∇φ[μ, p, 4] * x + b.∇φ[μ, p, 2] * x2) + gz * (b.∇∇φ[μ, p, 5] * x + b.∇φ[μ, p, 2] * x3))
             t3 = -2 * (cr * b.∇φ[μ, p, 3] * x + gx * (b.∇∇φ[μ, p, 3] * x + b.∇φ[μ, p, 3] * x1) +
                 gy * (b.∇∇φ[μ, p, 5] * x + b.∇φ[μ, p, 3] * x2) + gz * (b.∇∇φ[μ, p, 6] * x + b.∇φ[μ, p, 3] * x3))
+            w.G[A, 1] += t1
+            w.G[A, 2] += t2
+            w.G[A, 3] += t3
+            s1 += t1
+            s2 += t2
+            s3 += t3
+        end
+        w.G[host, 1] -= s1
+        w.G[host, 2] -= s2
+        w.G[host, 3] -= s3
+    end
+    return nothing
+end
+
+# `v_τ` of spin `s` at the point `p`; zero for a functional without τ.
+_vtau(outv, s::Int, p::Int, ::Union{Val{:lda}, Val{:gga}}) = zero(eltype(outv.e))
+_vtau(outv, s::Int, p::Int, ::Val{:mgga}) = outv.vtau[s, p]
+
+# A meta-GGA's τ = ½ Σ P_μν ∇φ_μ·∇φ_ν (PureXC's convention) depends on the basis centers through ∇φ_μ,
+# whose derivative to the center of μ is −∂_k∇φ_μ: each AO of atom A adds `−Σ_j c_τ ∂_k∂_jφ_μ X^j_μ`
+# to A and the same, negated, to the host of the point, with `c_τ = coef[5, p] = w_p v_τ`.
+_xc_tau_term!(::_XCGradWorker, ::_XCGradJob, r, ::Union{Val{:lda}, Val{:gga}}) = nothing
+function _xc_tau_term!(w::_XCGradWorker{T}, job::_XCGradJob{T}, r, ::Val{:mgga}) where {T}
+    b = w.batch
+    grid = job.grid
+    for p in 1:b.npts
+        host = grid.atom_of_point[first(r) + p - 1]
+        ct = w.coef[5, p]
+        s1 = zero(T)
+        s2 = zero(T)
+        s3 = zero(T)
+        for μ in 1:b.nφ
+            A = job.ao_atom[b.idx[μ]]
+            x1, x2, x3 = w.Xj[μ, p, 1], w.Xj[μ, p, 2], w.Xj[μ, p, 3]
+            t1 = -ct * (b.∇∇φ[μ, p, 1] * x1 + b.∇∇φ[μ, p, 2] * x2 + b.∇∇φ[μ, p, 3] * x3)
+            t2 = -ct * (b.∇∇φ[μ, p, 2] * x1 + b.∇∇φ[μ, p, 4] * x2 + b.∇∇φ[μ, p, 5] * x3)
+            t3 = -ct * (b.∇∇φ[μ, p, 3] * x1 + b.∇∇φ[μ, p, 5] * x2 + b.∇∇φ[μ, p, 6] * x3)
             w.G[A, 1] += t1
             w.G[A, 2] += t2
             w.G[A, 3] += t3
@@ -258,7 +301,8 @@ atomic grid made it, and the Becke weights follow the nuclei:
     dE/dX_A = −2 Σ_{μ∈A} Σ_p w_p [v_ρ ∂_kφ_μ X_μ + 2 v_σ Σ_j ρ_j (∂_k∂_jφ_μ X_μ + ∂_kφ_μ X^j_μ)]
               (moved by the host of p: the same term negated) + Σ_p e_p ∂w_p/∂X_A,
 
-with `X = Pφ` and `X^j = P ∂_jφ`. Every term is added to one atom and subtracted from another, so
+with `X = Pφ` and `X^j = P ∂_jφ`. A meta-GGA adds `−Σ_{μ∈A} Σ_p w_p v_τ Σ_j ∂_k∂_jφ_μ X^j_μ` (and
+its negative on the host), the derivative of `τ = ½ Σ P_μν ∇φ_μ·∇φ_ν`. Every term is added to one atom and subtracted from another, so
 the rows of `G` sum to zero up to rounding. With `include_weight_derivative = false` the Becke
 term is dropped; it is not negligible, and the result then differs from the derivative of `E_xc`.
 The two terms are left in `ws.xc` and `ws.xc_weight`.
