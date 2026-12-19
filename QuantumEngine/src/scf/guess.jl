@@ -168,8 +168,6 @@ StartGuess{N, T}(kind::GuessKind) where {N, T} = StartGuess{N, T}(kind, Int[], I
 _start_guess(::DefaultGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(DEFAULT_GUESS)
 _start_guess(::GWHGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(GWH_GUESS)
 _start_guess(::CoreGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(CORE_GUESS)
-_start_guess(g::SADGuess, ref::AbstractReference, ::Type{T}) where {T} =
-    StartGuess{nspin(ref), T}(SAD_GUESS, g.charges, g.spins, DensityGuess{nspin(ref), T}[])
 _start_guess(g::DensityGuess{M, T}, ::AbstractReference, ::Type{T}) where {M, T} =
     StartGuess{M, T}(DENSITY_GUESS, Int[], Int[], [g])
 function _start_guess(g::DensityGuess{M}, ::AbstractReference, ::Type{T}) where {M, T}

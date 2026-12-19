@@ -482,3 +482,7 @@ function _natural_orbitals!(C::Matrix{T}, occ::Vector{T}, P::Matrix{T}, X::Matri
     end
     return C
 end
+
+# The `StartGuess` of a `SADGuess`.
+_start_guess(g::SADGuess, ref::AbstractReference, ::Type{T}) where {T} =
+    StartGuess{nspin(ref), T}(SAD_GUESS, g.charges, g.spins, DensityGuess{nspin(ref), T}[])
