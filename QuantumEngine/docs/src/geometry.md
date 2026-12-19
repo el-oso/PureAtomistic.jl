@@ -78,7 +78,20 @@ nonzero. Water has no 12-row problem (three internal coordinates), so the gate h
 is computed, in units of `κ(KKT) eps`. The class (b) bound is `c = 10` (measured over the 22 cells:
 PureDAQP at most 0.42, PureIPM at most 1.63 at its tolerance 1e-12, Bunch–Kaufman 0.42). IPNewton
 stops where its step is zero, up to 1.3e6 `κ eps` from the KKT step (3.6e-9 on water with one
-constraint), so it does not meet the bound.
+constraint), so it does not meet the bound. Changing `g_tol` (1e-10 to 1e-15), `x_reltol` (0 or
+1e-16) or the barrier start `μ0` (1e-3, 1, 1e-8) does not help: the worst deviation over the cells is
+1.3e6 `κ eps` at the defaults, 3.7e6 at `μ0 = 1e-3` and 5.3e3 at `μ0 = 1e-8`, all above the bound.
+
+**Proofs.** Each timed kernel must pass StrictModeTest `test_signatures` for `(:typestable, :noboxing)`
+(and `:noalloc` for a name ending in `!`) before it is timed. `daqp_step` and the three KKT arms pass.
+`ipm_step` does not: `PureIPM.solve!` 0.1.9 has a boxing finding (SM0003, a runtime tuple index at
+`tuple.jl:33`) and `ipm_workspace` returns a union of workspace types (SM0108), so PureIPM is
+recorded as unproven and not timed. `ipnewton_step` has about 172 runtime dispatches inside
+Optimization.jl and Optim.jl and fails agreement, so it is not timed either. The arms that allocate
+have no `!` in the name; a `!` name must not allocate.
+
+**Code shape.** The code-shape check applies to `kkt_rhs!`, the only kernel with a vectorized
+arithmetic point loop; the other kernels call LAPACK or copy a matrix and have no such loop.
 
 **Timing and verdict.** One warm process per thread count; in each of 7 rounds every arm is timed in
 turn (a warm-up call, then `time_calls`), with an A/A pair of each PureQP arm in the same rounds. A
