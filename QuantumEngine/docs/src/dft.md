@@ -339,6 +339,11 @@ closed-shell term with its own `X^σ = P^σ φ`, the coefficient `v_ρσ` of `�
 equals the restricted gradient, and on the O2 triplet and the OH radical it agrees with central
 differences of the polarized energy.
 
+A meta-GGA adds the τ term: with `τ = ½ Σ P_μν ∇φ_μ·∇φ_ν` (PureXC's convention) and `X^j = P ∂_jφ`, each AO
+of atom A adds `−w_p v_τ Σ_j ∂_k∂_jφ_μ X^j_μ` to A and its negative to the host of the point, for each spin
+with that spin's `v_τ` and `X^j`. On water (TPSS, grid levels 1 and 3) and the O2 triplet it agrees with
+central differences of the energy at a fixed density. The same AO second derivatives serve the GGA basis term.
+
 ```@docs
 QuantumEngine.DFT.XCGradientWorkspace
 QuantumEngine.DFT.xc_gradient!

@@ -1283,6 +1283,7 @@ const GRADIENT_ROWS = (
     ("g_nuc", "water", nothing, nothing, nothing), ("g_nuc", "benzene", nothing, nothing, nothing),
     [("g_xc_rks", c, f, l, nothing) for c in ("water", "benzene") for f in ("pbe", "b3lyp") for l in (1, 3)]...,
     [("g_xc_uks", "o2", f, l, nothing) for f in ("pbe", "b3lyp") for l in (1, 3)]...,
+    ("g_xc_rks", "water", "tpss", 1, nothing), ("g_total", "water", "tpss", 1, nothing),
     ("g_total", "water", nothing, nothing, nothing), ("g_total", "water", nothing, nothing, "rijk"),
     ("g_total", "o2", nothing, nothing, nothing), ("g_total", "water", "pbe", 1, nothing),
     ("g_total", "water", "pbe0", 1, nothing), ("g_total", "water", "b3lyp", 1, nothing),

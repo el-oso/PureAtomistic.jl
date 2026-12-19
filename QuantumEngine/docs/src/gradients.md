@@ -153,6 +153,10 @@ Hartree–Fock gradient stay, with the two-electron term scaled by the functiona
   unrestricted one);
 - `xc_weight`: the derivative of the Becke weights, the grid following the nuclei.
 
+A meta-GGA functional (TPSS) adds its τ term to `xc`. Water TPSS/6-31G* agrees with central differences
+of the SCF energy; against the oracle's capture it differs by 4.4e-4 Ha/bohr (PBE: 4.0e-5), see
+`test/gradients_mgga_tests.jl`.
+
 `total` is the sum of the six components. A Kohn–Sham builder with no functional (`KohnSham` of the `:rhf`
 spec) has no XC term and its gradient equals the Hartree–Fock gradient of the same result (`==`). With
 a functional, the `nworkers` threads are shared between the exchange-correlation and one-electron worker
