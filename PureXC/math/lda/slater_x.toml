@@ -1,0 +1,11 @@
+format = 1
+name = "slater_x"
+libxc = "lda_x"
+id = 1
+frame = "lda_x"
+[constants]
+ax = "-(3//4) * cbrt(3 / pi)"
+[define]
+eps = "ax * cbrt(n)"
+[result]
+energy_per_particle = "eps"

@@ -1,0 +1,18 @@
+format = 1
+name = "pbe_x"
+libxc = "gga_x_pbe"
+id = 101
+frame = "gga_x"
+use = ["slater_x"]
+[params]
+kappa = "0.804"
+mu = "0.2195149727645171"
+[define]
+x = "mu * s^2 / kappa"
+F = "1 + kappa - kappa / (1 + x)"
+[result]
+enhancement = "F"
+[variant.pbe_sol_x]
+libxc = "gga_x_pbe_sol"
+id = 116
+mu = "10//81"

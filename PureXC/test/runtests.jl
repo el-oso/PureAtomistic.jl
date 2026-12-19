@@ -41,7 +41,7 @@ const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_te
 # `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
 const SHARDS = [
     (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl"],),
-    (files = ["strict_tests.jl", "juliac_tests.jl"],),
+    (files = ["strict_tests.jl", "juliac_tests.jl", "check_math_tests.jl"],),
     # The suite files that run longest are spread over the shards by the time of each file's items, so
     # that no job exceeds 30 minutes.
     (
