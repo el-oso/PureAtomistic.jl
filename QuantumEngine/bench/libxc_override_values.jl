@@ -76,7 +76,8 @@ function main_values()
     version = XCLibRef.xclib_version(lib)
     version == "7.2.0" || error("libxc: the library is $version, not 7.2.0")
     println("LIBXC ", version)
-    for ((kernel, case, functional, level), e) in sort!(collect(ORACLE_OVERRIDES); by = first)
+    for ((kernel, case, functional, level, _), e) in sort!(collect(ORACLE_OVERRIDES); by = first)
+        haskey(e, "libxc_value") || continue
         kernel == "scf_dft" ? ((v, own) = scf_value(lib, case, functional, level)) : ((v, own) = gradient_value(lib, case, functional, level))
         println("VALUE ", kernel, " ", case, " ", functional, " ", level, " libxc=", repr(v), " qe=", repr(own), " diff=", v - own)
     end
