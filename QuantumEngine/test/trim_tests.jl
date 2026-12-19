@@ -222,6 +222,8 @@
             new_opts(::Type{T}) where {T} = OptimizationOptions{T}()
             new_state(X, E, G) = OptimizationState(X, E, G)
             using QuantumEngine.Geometry: RedundantInternals, internals, bmatrix, bmatrix!, ginverse!, back_transform!, primitive_values!
+            using QuantumEngine.Geometry: ModelHessianWorkspace, model_hessian, model_hessian!
+            const MHW64 = ModelHessianWorkspace{Float64}
             const RI64 = RedundantInternals{Float64}
             internals_kw(m, torsions) = internals(m; torsions)
             back_transform_kw(X, ri, dq, maxiter, tol) = back_transform!(X, ri, dq; maxiter, tol)
@@ -930,5 +932,8 @@
         ginverse!(RI64),
         primitive_values!(Vector{Float64}, RI64, Matrix{Float64}),
         back_transform_kw(Matrix{Float64}, RI64, Vector{Float64}, Int, Float64),
+        # The simplified Lindh model Hessian.
+        model_hessian(Mol, Val{:lindh_simplified}),
+        model_hessian!(Matrix{Float64}, MHW64, Mol, Val{:lindh_simplified}),
     )
 end

@@ -111,6 +111,16 @@ end
     @test model_hessian(Molecule(view([mol.atoms; mol.atoms], 1:4)), Val(:lindh_simplified)) == H64
 end
 
+@testitem "lindh simplified: memory budget" setup = [Fixtures] begin
+    using QuantumEngine.Geometry: Geometry, ModelHessianWorkspace, model_hessian
+    # The allocating form holds H (9 natom² entries) and the workspace (4 natom): 744 bytes for water.
+    @test Geometry._model_hessian_bytes(Float64, 3) == 744
+    @test Geometry._model_hessian_bytes(Float32, 3) == 372
+    @test size(model_hessian(Fixtures.water(), Val(:lindh_simplified); memory_limit_bytes = 744)) == (9, 9)
+    @test_throws "geometry: model_hessian needs 744 bytes, above memory_limit_bytes = 743" model_hessian(Fixtures.water(), Val(:lindh_simplified); memory_limit_bytes = 743)
+    @test_throws "geometry: the workspace needs a number of atoms of at least 0, got -1" ModelHessianWorkspace{Float64}(-1)
+end
+
 @testitem "model_hessian!: allocation-free" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Geometry: Geometry, ModelHessianWorkspace, model_hessian!
@@ -138,6 +148,7 @@ end
                 (model_hessian, (M, Val{:lindh_simplified})),
                 (Geometry._lindh_pair!, (Matrix{T}, Matrix{T}, Vector{T}, Int, Int)),
                 (Geometry._load!, (W, M)),
+                (Geometry._model_hessian_bytes, (Type{T}, Int)),
             ]
         )
     end

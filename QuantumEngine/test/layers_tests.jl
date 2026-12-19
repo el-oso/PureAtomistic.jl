@@ -16,10 +16,10 @@
         QE.Integrals => (QE.Integrals.Special, QE.Basis, QE.System, QE.Errors),
         QE.Integrals.Special => (),
         QE.DFT => (QE.Integrals, QE.Basis, QE.System, QE.Units, QE.Errors),
-        QE.SCF => (QE.Errors, QE.DFT),
+        QE.SCF => (QE.Errors, QE.DFT, QE.Integrals),
         QE.Correlation => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
         QE.Gradients => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
-        QE.Geometry => (QE.Gradients, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
+        QE.Geometry => (QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
     )
     println("LAYERS OK")
     """

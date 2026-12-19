@@ -8,7 +8,8 @@ gradient in Ha/bohr of the energy `E`. It holds the options, state and result of
 `converged`, and the oracle's `[OPT]` log line and the trajectory frame (`write_opt_line`,
 `write_trajectory_frame`). The redundant internal coordinates of a molecule are built by
 `internals`, with their B-matrix (`bmatrix!`), its pseudo-inverse (`ginverse!`) and the Newton
-back-transformation of a step in them to Cartesians (`back_transform!`).
+back-transformation of a step in them to Cartesians (`back_transform!`). The simplified Lindh model
+Hessian is `model_hessian!` (`model_hessian` allocates).
 """
 module Geometry
 
