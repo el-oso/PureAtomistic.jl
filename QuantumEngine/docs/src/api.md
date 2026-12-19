@@ -186,6 +186,7 @@ QuantumEngine.Integrals
 QuantumEngine.Integrals.Special
 QuantumEngine.DFT
 QuantumEngine.Gradients
+QuantumEngine.Geometry
 ```
 
 ## Units and elements
@@ -495,6 +496,21 @@ QuantumEngine.Correlation.mp2_energy!
 QuantumEngine.Correlation.mp2
 QuantumEngine.Correlation.double_hybrid_energy
 Base.close(::QuantumEngine.Correlation.MP2Workspace)
+```
+
+## Geometry
+
+See [Geometry](geometry.md) for the conventions.
+
+```@docs
+QuantumEngine.Geometry.OptimizationOptions
+QuantumEngine.Geometry.OptimizationState
+QuantumEngine.Geometry.OptimizationResult
+QuantumEngine.Geometry.converged
+QuantumEngine.Geometry.AbstractOptimizer
+QuantumEngine.Geometry.step!
+QuantumEngine.Geometry.write_opt_line
+QuantumEngine.Geometry.write_trajectory_frame
 ```
 
 ## JSON reader

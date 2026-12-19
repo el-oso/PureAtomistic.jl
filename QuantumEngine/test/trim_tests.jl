@@ -218,6 +218,9 @@
             using QuantumEngine.SCF: KSBuilder
             const KSB_PBE = KSBuilder{Float64, HFP64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
             const KSB_HF = KSBuilder{Float64, HFP64, Nothing}
+            using QuantumEngine.Geometry: OptimizationOptions, OptimizationState, converged, write_opt_line, write_trajectory_frame
+            new_opts(::Type{T}) where {T} = OptimizationOptions{T}()
+            new_state(X, E, G) = OptimizationState(X, E, G)
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -908,5 +911,13 @@
         new_gws(Mol, BasisSet{Float64}, KSB_PBE),
         gradient!(GR64, KSGW_PBE64, R64),
         gradient!(GR64, KSGW_PBE64, U64),
+        # The options, state, convergence test, log line and trajectory frame of `Geometry`.
+        new_opts(Type{Float64}),
+        new_opts(Type{Float32}),
+        new_state(Matrix{Float64}, Float64, Matrix{Float64}),
+        converged(OptimizationOptions{Float64}, OptimizationState{Float64}),
+        converged(OptimizationOptions{Float32}, OptimizationState{Float32}),
+        write_opt_line(IOBuffer, Int, Float64, Float64),
+        write_trajectory_frame(IOBuffer, Mol, Matrix{Float64}, Float64),
     )
 end
