@@ -252,6 +252,29 @@ end
     @test_throws "gradients: the occupations sum to" QuantumEngine.Gradients.gradient(mol, bs, bad, b)
 end
 
+# A double hybrid has a PT2 term the gradient does not differentiate: the workspace refuses it before any
+# worker pool starts, on every J/K path; a hybrid without PT2 is not refused.
+@testitem "ks gradient: double hybrid" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
+    using QuantumEngine.Gradients: GradientWorkspace, gradient
+    using QuantumEngine.Errors: NotImplemented
+    mol = Fixtures.water()
+    for f in (:b2plyp, :dsd_pbep86, :mpw2plyp)
+        scf, b, bs = KSGrad.run_ks(mol, f, :packed; basis = "sto-3g", grid = KSGrad.grid_level_spec(1))
+        @test_throws NotImplemented gradient(mol, bs, scf, b)
+        @test_throws "10 §10b double-hybrid gradient" gradient(mol, bs, scf, b)
+        @test_throws "gradients: the functional $f has a PT2 term" GradientWorkspace(mol, bs, b)
+    end
+    scf, b, bs = KSGrad.run_ks(mol, :b2plyp, :rij; basis = "sto-3g", grid = KSGrad.grid_level_spec(1))
+    @test_throws NotImplemented gradient(mol, bs, scf, b)
+    # The open-shell reference refuses too.
+    scf, b, bs = KSGrad.run_ks(Fixtures.o2_triplet(), :b2plyp, :packed; basis = "sto-3g", grid = KSGrad.grid_level_spec(1), energy_tol = 2.0e-12)
+    @test_throws NotImplemented gradient(Fixtures.o2_triplet(), bs, scf, b)
+    for name in (:pbe0, :rhf)
+        s, bld, bas = KSGrad.run_ks(mol, name, :packed; basis = "sto-3g", grid = KSGrad.grid_level_spec(1))
+        @test gradient(mol, bas, s, bld) isa QuantumEngine.Gradients.GradientResult
+    end
+end
+
 @testitem "ks gradient: determinism at four workers" begin
     using QuantumEngine
     child = joinpath(pkgdir(QuantumEngine), "test", "threads", "gradients_child.jl")
@@ -278,7 +301,8 @@ end
         push!(
             sigs, (gradient!, (typeof(res), typeof(ws), typeof(scf))), (close, (typeof(ws),)),
             (Gradients._two_electron_workspace, (typeof(b), typeof(bs), Int)),
-            (Gradients._split_workers, (typeof(b), Int)),
+            (Gradients._split_workers, (typeof(b), Int)), (Gradients._refuse_pt2, (typeof(b),)),
+            (Gradients._refuse_pt2, (typeof(b.xc),)),
             (Gradients._xc_terms!, (typeof(res), typeof(ws.xc), Matrix{Float64}, typeof(scf))),
             (Gradients._close_xc, (typeof(ws.xc),)),
         )
