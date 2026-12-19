@@ -10,8 +10,8 @@
 # outside the package folders selects nothing: people and agents read it, no test does. Any other
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
 # the file (or a commit that is not known), or a failing `git diff` selects the job. The exhaustive
-# PureTaylor jobs run when a file in PureTaylor/ changed, or when their changed files are not known:
-# their code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs and the nightly job run,
+# PureTaylor job runs when a file of `TAYLOR_KERNEL_FILES` changed, or when the changed files are not
+# known: its code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs and the nightly job run,
 # all of them; no push or pull request selects the nightly job.
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
@@ -22,7 +22,7 @@
 #   quantumengine_merge   the same for QuantumEngine
 #   pureblas              `true` when the PureBLAS job runs
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
-#   taylor_shards         JSON array of the PureTaylor exhaustive shards that run
+#   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
 #   quantumengine_nightly `true` when the QuantumEngine nightly job runs (a scheduled run only)
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
@@ -34,16 +34,17 @@ const PACKAGES = sort!([d for d in readdir(ROOT) if isfile(joinpath(ROOT, d, "Pr
 
 const PUREXC_SHARDS = 1:8
 const QE_SHARDS = 1:3
-const TAYLOR_SHARDS = 1:8
 const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
 shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
 const QE_NIGHTLY_JOB = "QuantumEngine nightly items (Julia 1.13)"
-taylor_job(k) = "PureTaylor exhaustive Float32 accuracy, shard $k (Julia 1.13)"
+const TAYLOR_JOB = "PureTaylor exhaustive Float32 accuracy (Julia 1.13)"
+# The files the exhaustive Float32 items depend on: the kernels, `_fma` (in loops.jl) and the items.
+const TAYLOR_KERNEL_FILES = ("PureTaylor/src/fast.jl", "PureTaylor/src/loops.jl", "PureTaylor/test/fast_tests.jl")
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
-# package, `:exhaustive` (a file in PureTaylor/), or `:nightly` (only the nightly run).
+# package, `:exhaustive` (a file of `TAYLOR_KERNEL_FILES`), or `:nightly` (only the nightly run).
 function job_table()
     t = Pair{String, Union{String, Symbol}}[]
     for p in PACKAGES
@@ -58,9 +59,7 @@ function job_table()
         end
         push!(t, merge_job(pkg) => pkg)
     end
-    for k in TAYLOR_SHARDS
-        push!(t, taylor_job(k) => :exhaustive)
-    end
+    push!(t, TAYLOR_JOB => :exhaustive)
     return t
 end
 
@@ -87,11 +86,11 @@ end
 outside(f) = !occursin('/', f) || first(split(f, '/')) ∉ PACKAGES
 
 # The packages that run for the changed `files` (`nothing`: not known) and whether the PureTaylor
-# exhaustive jobs run; `deps` maps each package to the packages it depends on.
+# exhaustive job runs; `deps` maps each package to the packages it depends on.
 function plan(files, deps)
     isnothing(files) && return PACKAGES, true
     files = filter(f -> !(outside(f) && endswith(f, ".md")), files)
-    exhaustive = any(f -> startswith(f, "PureTaylor/"), files)
+    exhaustive = any(in(TAYLOR_KERNEL_FILES), files)
     any(outside, files) && return PACKAGES, exhaustive
     run = Set(first(split(f, '/')) for f in files)
     while true
@@ -136,7 +135,7 @@ function outputs(run)
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
         "pureblas=" * string("PureBLAS active (Julia 1.13)" in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
-        "taylor_shards=" * json([k for k in TAYLOR_SHARDS if taylor_job(k) in run]),
+        "taylor_exhaustive=" * string(TAYLOR_JOB in run),
         "quantumengine_nightly=" * string(QE_NIGHTLY_JOB in run),
     ]
 end
