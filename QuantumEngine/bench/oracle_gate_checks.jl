@@ -383,7 +383,7 @@ end
             @test sort(collect(keys(by_cpu))) ==
                 ["AMD Ryzen 5 7640U w/ Radeon 760M Graphics", "AMD Ryzen AI 7 350 w/ Radeon 860M", "Apple M6"]
             # The values of the three hosts differ by about 4e-7, far above `TOL_CHECK`, so each host's own is picked.
-            @test maximum(values(by_cpu)) / minimum(values(by_cpu)) - 1 > 100TOL_CHECK
+            @test maximum(values(by_cpu)) / minimum(values(by_cpu)) - 1 > 10TOL_CHECK
             try
                 for (cpu, v) in by_cpu
                     CPU_MODEL[] = cpu

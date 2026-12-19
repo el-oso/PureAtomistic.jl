@@ -309,6 +309,8 @@ function read_overrides(path = OVERRIDES_FILE)
         have_qe = count(k -> haskey(r, k), qe) == 1 && haskey(r, "fd_max_error")
         (have_libxc != have_qe && !any(k -> haskey(r, k), have_libxc ? (qe..., "fd_max_error") : libxc)) ||
             error("bench: override row $(r["kernel"]) $(r["case"]) needs exactly one of $(join(libxc, ", ")) or one of $(join(qe, ", ")) with fd_max_error")
+        haskey(r, "qe_value_by_cpu") && !(r["qe_value_by_cpu"] isa AbstractDict) &&
+            error("bench: override row $(r["kernel"]) $(r["case"]): qe_value_by_cpu must be a table of CPU model => value")
         refs = have_libxc ? [r["libxc_value"]] : haskey(r, "qe_value") ? [r["qe_value"]] : collect(values(r["qe_value_by_cpu"]))
         (r["flags"] isa Vector && !isempty(refs) && all(v -> v isa Real && isfinite(v), refs)) ||
             error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and the reference values finite numbers")
@@ -2096,6 +2098,11 @@ function measure(args)
         kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir())]
     )
     isempty(selected) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
+    # A row without a stored reference for this CPU fails before any arm runs.
+    for run in selected, k in run.kernels
+        entry = override_for(run, k)
+        isnothing(entry) || override_reference(entry)
+    end
     # A `scf_rohf` row is compared with the unrestricted row of its case (the oracle's group, or a QE-only
     # row): that group is timed too.
     for r in filter(qe_only, selected), u in [scf_runs(); qe_only_runs()]

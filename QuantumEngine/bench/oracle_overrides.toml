@@ -7,6 +7,7 @@
 #   libxc_value   the row's `check` computed by QuantumEngine with Libxc `libxc_version` in place of
 #                 its functional (`libxc_override_values.jl`, run once, locally)
 #   qe_value      for `g_total` rows, in place of the two Libxc keys: the arm's own Σg² (see below);
+#                 `qe_value_by_cpu` instead holds one value per CPU model (the oracle cache's key);
 #                 `qe_cutoff = "default"` runs the arm at QuantumEngine's default RI metric cutoff,
 #                 `qe_scf = "converged"` runs its SCF to convergence
 #   justification "variational": the guard also asserts E_QE <= E_oracle and the recorded gap;
