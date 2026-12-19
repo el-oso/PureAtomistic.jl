@@ -272,6 +272,38 @@ function worker_counts()
     return println("DONE ", s)
 end
 
+# A gradient workspace of four workers opens while the converged state is still open, on the
+# direct and on the RI-JK path; resuming the state again restarts its workers, and `close` of the
+# state and of the workspace leaves no thread held.
+function gradient_after_state()
+    s = "threads: gradient after a converged state"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    aux = build_basis(mol, "def2-universal-jkfit")
+    for method in (HartreeFock(DirectJK()), HartreeFock(RIJK(aux)))
+        what = nameof(typeof(method.path))
+        st = SCFState(R, mol, bs, method; options = SCFOptions(nworkers = 4, energy_tol = 1.0e-10))
+        try
+            r = QuantumEngine.SCF.resume_scf(st)
+            check(s, iszero(_HELD_THREADS[]), "$what: a converged state holds no thread, holds $(_HELD_THREADS[])")
+            gws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 4)
+            try
+                res = QuantumEngine.Gradients.GradientResult{Float64}(3)
+                QuantumEngine.Gradients.gradient!(res, gws, r)
+                check(s, all(isfinite, res.total), "$what: the gradient is finite")
+            finally
+                close(gws)
+            end
+            r2 = QuantumEngine.SCF.resume_scf(st)
+            check(s, abs(r2.energy - r.energy) <= 1.0e-8, "$what: the state resumes after its workers were released")
+        finally
+            close(st)
+        end
+        check(s, iszero(_HELD_THREADS[]), "$what: no pool holds a thread after close")
+    end
+    return println("DONE ", s)
+end
+
 # Runs one section; an error ends the section as a failing check of it.
 function section(f, s)
     try
