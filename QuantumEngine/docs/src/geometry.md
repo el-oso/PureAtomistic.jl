@@ -49,6 +49,44 @@ and the largest coordinate change must all be within their tolerances. With `req
 it applies the oracle's rule, in which either the gradient test or the energy-change test is
 enough.
 
+## The PureQP gate
+
+The constrained step of every optimizer is `min ½ dᵀ H d + gᵀ d` subject to `C d = −r`. The solver that
+ships is chosen by the gate in `bench/geometry_qp/`, in an environment of its own (never a
+dependency of a package). Its candidates are PureDAQP's `ActiveSet()` and PureIPM's `InteriorPoint()` (the
+PureQP arms, the rows `l = u = −r`), the direct KKT solve `[H Cᵀ; C 0] [d; λ] = [−g; −r]` by `lu!`
+(`kkt_lu_step`), by LAPACK's `getrf!` in preallocated buffers (`kkt_getrf_step!`) and by
+`bunchkaufman!` (`kkt_bk_step`), and Optimization.jl's `IPNewton` (`ipnewton_step`). The arms that
+call `update!`, `lu!`, `bunchkaufman!` or `solve` allocate and have no `!`. The kernels are in
+`test/scans/constrained_step_scan.jl` and, for the direct solves, `test/scans/constrained_step_kernels.jl`.
+
+The closure of the gate's environment (PureDAQP 0.1.12, PureIPM 0.1.9, PureQPBase 0.1.10,
+Optimization 5.9.1, OptimizationOptimJL 0.4.25, Optim 2.3.2, Chairmarks 1.3.1) resolved in a fresh
+environment has no `_jll` package outside the standard libraries (CompilerSupportLibraries_jll,
+OpenBLAS_jll, OpenLibm_jll, SuiteSparse_jll, libblastrampoline_jll) and no `Artifacts.toml`.
+
+**Problems.** Water, benzene and tetraglycine (C₈H₁₄N₄O₅, 31 atoms, a Z-matrix extended strand with
+the glycine bond lengths and angles of Engh and Huber, Acta Cryst. A47, 392 (1991);
+`bench/geometry_qp/peptide.jl`), with `n = 3N = 9, 36, 93`. `H` is the `:lindh_simplified` model Hessian
+at the geometry, and the Hessian after three damped BFGS updates on a Morse run (`De = 0.2` Ha,
+`a = 1.1`, `re = 2.3` bohr over all pairs, steps of at most 0.1 bohr per atom) with the gradient and
+the constraint rows at the last geometry of the run. `C` has 1, 3, 6 or 12 rows: the B-matrix rows of
+stretches, bends and torsions in turn, and from 6 rows the three unit rows of a frozen atom; `r` is
+nonzero. Water has no 12-row problem (three internal coordinates), so the gate has 22 cells.
+
+**Agreement.** Every arm's step is compared with the `kkt_getrf` step and its residual `‖C d + r‖∞`
+is computed, in units of `κ(KKT) eps`. The class (b) bound is `c = 10` (measured over the 22 cells:
+PureDAQP at most 0.42, PureIPM at most 1.63 at its tolerance 1e-12, Bunch–Kaufman 0.42). IPNewton
+stops where its step is zero, up to 1.3e6 `κ eps` from the KKT step (3.6e-9 on water with one
+constraint), so it does not meet the bound.
+
+**Timing and verdict.** One warm process per thread count; in each of 7 rounds every arm is timed in
+turn (a warm-up call, then `time_calls`), with an A/A pair of each PureQP arm in the same rounds. A
+candidate replaces PureQP only if on every cell its median is below the faster PureQP arm's by more
+than the A/A band of that arm (the relative difference of the two identical arms' medians) and its
+step meets the bound; otherwise the faster PureQP algorithm ships. `gate.jl verdict` prints, per cell,
+the time ratio candidate / PureQP and its reciprocal.
+
 ## Log line and trajectory
 
 [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) writes the oracle's
