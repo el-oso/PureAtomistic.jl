@@ -285,7 +285,8 @@ function arm_proof(name::AbstractString, p::Problem)
     guarantees = name == "kkt_getrf" ? (:typestable, :noboxing, :noalloc) : (:typestable, :noboxing)
     try
         results = test_signatures(sigs; guarantees)
-        return all(r -> r.status === :pass, results) ? nothing : "a finding"
+        failed = [r for r in results if r.status !== :pass]
+        return isempty(failed) ? nothing : join((sprint(show, r) for r in failed), "; ")
     catch e
         return first(sprint(showerror, e), 700)
     end
@@ -398,9 +399,10 @@ function verdict(rows)
     undecided = [c for c in (:kkt, :ipnewton) if !complete(c)]
     gm(f) = exp(sum(r -> log(f(r)), rows) / length(rows))
     winners = [c for c in (:kkt, :ipnewton) if complete(c) && all(r -> getproperty(r, c).wins, rows)]
-    pureqp = all(r -> !isnan(r.ipm), rows) ? (gm(r -> r.daqp) <= gm(r -> r.ipm) ? "PureDAQP" : "PureIPM") : "PureDAQP"
+    ipm_timed = all(r -> !isnan(r.ipm), rows)
+    pureqp = ipm_timed ? (gm(r -> r.daqp) <= gm(r -> r.ipm) ? "PureDAQP" : "PureIPM") : "PureDAQP"
     ships = isempty(winners) ? pureqp : string(winners[argmin([gm(r -> getproperty(r, c).ratio) for c in winners])])
-    return (; ships, winners, undecided, pureqp)
+    return (; ships, winners, undecided, pureqp, ipm_timed)
 end
 
 # --- the driver ---------------------------------------------------------------------------------------------------------
@@ -411,6 +413,7 @@ function main(args)
         iszero(Base.JLOptions().check_bounds) || error("gate: run with --check-bounds=auto")
         BLAS.set_num_threads(Threads.nthreads())
         names = Tuple(split(getopt(args, "arms", join(ALL_ARMS, ",")), ","))
+        # `--arms` defaults to every arm, so a default run stops at the first arm whose proof fails.
         ps = problems()
         require_proofs(names, first(ps))
         out = getopt(args, "out", "")

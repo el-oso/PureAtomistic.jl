@@ -108,7 +108,9 @@ _objective(x, p::_QPData) = dot(x, p.H * x) / 2 + dot(p.g, x)
 
 function _gradient!(G, x, p::_QPData)
     mul!(G, p.H, x)
-    G .+= p.g
+    for i in eachindex(G, p.g)
+        G[i] += p.g[i]
+    end
     return G
 end
 
@@ -119,7 +121,9 @@ end
 
 function _constraints!(res, x, p::_QPData)
     mul!(res, p.C, x)
-    res .+= p.r
+    for i in eachindex(res, p.r)
+        res[i] += p.r[i]
+    end
     return res
 end
 
