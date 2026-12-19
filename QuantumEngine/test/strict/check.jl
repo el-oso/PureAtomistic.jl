@@ -109,8 +109,12 @@ const REFINED = (
 is_package_type(T) = T isa DataType && Base.moduleroot(parentmodule(T)) === P
 package_name(T) = string(nameof(T), "{", join(sort!([package_name(p) for p in T.parameters if is_package_type(p)]), ","), "}")
 package_types(tt) = Tuple(sort!([package_name(T) for T in tt if is_package_type(T)]))
+# The name of the function `f`, or of the type of a callable struct (`StrictMode` hands a callable
+# struct's method over as a `_Callable{type}` that holds no instance).
+fname(f) = f isa Function ? nameof(f) : nameof(StrictMode._ftype(f))
+method_instance(f, tt) = Base.specialize_method(Base._which(StrictMode._sigtype(f, tt); world = Base.get_world_counter()))
 function signature_kind(f, tt)
-    refined = (f isa Function ? nameof(f) : nameof(typeof(f))) in REFINED
+    refined = fname(f) in REFINED
     return (typeof(f), any(has_float32, tt), refined ? package_types(tt) : ())
 end
 
@@ -147,7 +151,7 @@ end
 # signature of a specialization inside that tree is judged by the proof of the signature above it. Of
 # two signatures that call each other, the earlier one is kept.
 function tree_roots(sigs)
-    mis = [only(Base.method_instances(f, Tuple{tt...}, Base.get_world_counter())) for (f, tt) in sigs]
+    mis = [method_instance(f, tt) for (f, tt) in sigs]
     trees = [call_tree(mi) for mi in mis]
     covered(s) = any(t -> t != s && mis[s] in trees[t] && (!(mis[t] in trees[s]) || t < s), eachindex(mis))
     return sigs[[!covered(s) for s in eachindex(mis)]]
@@ -163,8 +167,8 @@ function proof_signatures(g, modules)
         only = entry_regex(M)
         isnothing(only) && continue
         for (f, tt, _) in StrictMode._compiled_items(M; guarantees = (g,), only)
-            startswith(string(nameof(f)), "#") && continue
-            all(==(Union{}), Base.return_types(f, Tuple{tt...})) && continue
+            startswith(string(fname(f)), "#") && continue
+            all(==(Union{}), StrictMode._base_return_types(f, tt)) && continue
             k = signature_kind(f, tt)
             k in kinds || (push!(kinds, k); push!(sigs, (f, tt)))
         end
@@ -180,7 +184,7 @@ end
 function print_covered(sigs)
     mis = Base.IdSet{Core.MethodInstance}()
     for (f, tt) in sigs
-        mi = only(Base.method_instances(f, Tuple{tt...}, Base.get_world_counter()))
+        mi = method_instance(f, tt)
         push!(mis, mi)
         union!(mis, call_tree(mi))
     end
