@@ -313,6 +313,9 @@ function run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
     n == w.nworkers + 1 ||
         throw(ArgumentError(@msg("integrals: the chunk workers run $(w.nworkers + 1) chunks, not $n")))
     _acquire!(w)
+    # `park!` or `close` may have run between the first check and the acquire.
+    state = @atomic w.state
+    state == _POOL_OPEN || (_release!(w); _throw_not_open(state))
     pool = w.pool
     pool.job[][1] = job
     pool.phase[] = phase
@@ -326,14 +329,21 @@ function run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
         chunk!(job, phase, n)
     catch
         _os_await_count(pool.done, n - 1)
-        _release!(w)
-        _fail_if_a_worker_failed(w)
+        # The failure handling runs while `w` is acquired, so no `park!` or `close` replaces the pool.
+        try
+            _fail_if_a_worker_failed(w)
+        finally
+            _release!(w)
+        end
         rethrow()
     end
     _os_await_count(pool.done, n - 1)
-    _release!(w)
-    k = _first_failed_worker(pool)
-    iszero(k) || _throw_worker_failure(w, k)
+    try
+        k = _first_failed_worker(pool)
+        iszero(k) || _throw_worker_failure(w, k)
+    finally
+        _release!(w)
+    end
     return nothing
 end
 
