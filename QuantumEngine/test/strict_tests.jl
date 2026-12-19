@@ -4,15 +4,46 @@
 # `sections()` runs it on first use and the items below read the same run.
 @testmodule StrictRun begin
     using QuantumEngine
+    using StrictMode, StrictModeTest
     function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
+        # The check runs without coverage: it compiles every specialization of the package, and
+        # instrumented code is several times slower to compile and run.
+        cmd = `$(Base.julia_cmd()) --code-coverage=none --threads=2 --startup-file=no --project=$(Base.active_project()) $script`
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
     end
-    const OUTPUT = Ref{Union{Nothing, String}}(nothing)
+    # With QE_STRICT_CACHE naming a directory, the output of a run without findings is kept there and
+    # read back by a run of the same Julia and StrictMode versions. CI keys the directory on the
+    # hash of the sources the check judges and of `test/strict/`, so an unchanged tree skips the run.
+    stamp() = "# $VERSION $(pkgversion(StrictMode)) $(pkgversion(StrictModeTest))\n"
+    function check_output()
+        dir = get(ENV, "QE_STRICT_CACHE", "")
+        file = joinpath(dir, "check.out")
+        if !isempty(dir) && isfile(file)
+            text = read(file, String)
+            startswith(text, stamp()) && return String(chopprefix(text, stamp()))
+        end
+        out = run_check()
+        if !isempty(dir) && !occursin(r"^FAIL "m, out)
+            mkpath(dir)
+            write(file, stamp() * out)
+        end
+        return out
+    end
+    # The output of the one run, or the error it ended with: a failed run is not repeated by the
+    # next item that reads it.
+    const OUTPUT = Ref{Union{Nothing, String, Exception}}(nothing)
     # The package section and the control section of the one run.
     function sections()
-        isnothing(OUTPUT[]) && (OUTPUT[] = run_check())
+        if isnothing(OUTPUT[])
+            OUTPUT[] = try
+                check_output()
+            catch err
+                err isa Exception || rethrow()
+                err
+            end
+        end
+        OUTPUT[] isa Exception && throw(OUTPUT[])
         out = OUTPUT[]::String
         parts = split(out, r"^CONTROL$"m)
         length(parts) == 2 || error("check.jl printed $(length(parts) - 1) `CONTROL` lines, expected 1:\n$out")
