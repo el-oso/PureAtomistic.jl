@@ -764,8 +764,8 @@ function _arm(args, io::IO = stdout)
             ri = getopt(args, "ri", "")
             ri in ("", "rij", "rijk") || throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
             jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux) : RIJ(aux)
-            fname = getopt(args, "method", nothing)
-            method = isnothing(fname) ? HartreeFock(jkpath) :
+            fname = getopt(args, "method", "")
+            method = isempty(fname) ? HartreeFock(jkpath) :
                 KohnSham(
                     DFT.resolve_functional(Val(Symbol(fname)), Float64), jkpath;
                     grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
