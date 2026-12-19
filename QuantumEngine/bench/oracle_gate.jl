@@ -1669,9 +1669,11 @@ end
 # `lines` with the point count of an XC gradient kernel's lines taken from the `grid` entry.
 function with_xc_counts(run, build, lines)
     any(k -> k in XC_GRADIENT_KERNELS, run.kernels) || return lines
-    n = xc_grid_count(run, build)
-    return [get(l, "kernel", "") in XC_GRADIENT_KERNELS ? merge(l, Dict{String, Any}("count" => n)) : l for l in lines]
+    return set_xc_counts(lines, xc_grid_count(run, build))
 end
+
+set_xc_counts(lines, n) =
+    [get(l, "kernel", "") in XC_GRADIENT_KERNELS ? merge(l, Dict{String, Any}("count" => n)) : l for l in lines]
 
 function oracle_entries(runs)
     oracle = Dict{Any, Any}()
