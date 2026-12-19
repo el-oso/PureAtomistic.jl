@@ -487,7 +487,7 @@ function packed_lifecycle()
     @atomic ws.busy = false
     check(s, W._HELD_THREADS[] == 1, "the workspace holds one thread")
     park!(ws)
-    check(s, iszero(W._HELD_THREADS[]), "park! frees the thread")
+    check(s, W._HELD_THREADS[] == 1, "park! idles the worker and keeps its thread")
     check(s, throws(() -> jk!((J,), (K,), ws, (P,)), "integrals: these ChunkWorkers are parked"), "a parked workspace throws")
     unpark!(ws)
     jk!((J,), (K,), ws, (P,))

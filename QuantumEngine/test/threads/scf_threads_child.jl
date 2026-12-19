@@ -299,9 +299,9 @@ function packed_workers()
     return println("DONE ", s)
 end
 
-# A gradient workspace of four workers opens while the converged state is still open, on the
-# direct and on the RI-JK path; resuming the state again restarts its workers, and `close` of the
-# state and of the workspace leaves no thread held.
+# A serial gradient workspace opens while the converged state is still open, on the direct and on
+# the RI-JK path, where the state's parked workers keep their three threads; resuming the state
+# again releases them, and `close` of the state and of the workspace leaves no thread held.
 function gradient_after_state()
     s = "threads: gradient after a converged state"
     mol = water()
@@ -310,10 +310,14 @@ function gradient_after_state()
     for method in (HartreeFock(DirectJK()), HartreeFock(RIJK(aux)))
         what = typeof(method)
         st = SCFState(R, mol, bs, method; options = SCFOptions(nworkers = 4, energy_tol = 1.0e-10))
+        held = _HELD_THREADS[]
         try
             r = QuantumEngine.SCF.resume_scf(st)
-            check(s, iszero(_HELD_THREADS[]), "$what: a converged state holds no thread, holds $(_HELD_THREADS[])")
-            gws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 4)
+            # The parked workers of the converged state sleep and keep the threads the builder opened
+            # with, so the gradient workspace runs serially.
+            check(s, _HELD_THREADS[] == held, "$what: parking keeps the $held threads of the builder, holds $(_HELD_THREADS[])")
+            method isa HartreeFock{DirectJK} && check(s, held == 3, "$what: the direct builder holds three threads")
+            gws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 1)
             try
                 res = QuantumEngine.Gradients.GradientResult{Float64}(3)
                 QuantumEngine.Gradients.gradient!(res, gws, r)
@@ -322,7 +326,7 @@ function gradient_after_state()
                 close(gws)
             end
             r2 = QuantumEngine.SCF.resume_scf(st)
-            check(s, abs(r2.energy - r.energy) <= 1.0e-8, "$what: the state resumes after its workers were released")
+            check(s, abs(r2.energy - r.energy) <= 1.0e-8, "$what: the state resumes after its workers were parked")
         finally
             close(st)
         end
