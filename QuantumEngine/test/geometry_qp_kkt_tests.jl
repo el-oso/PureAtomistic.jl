@@ -44,7 +44,7 @@ end
     ws = K.KKTWorkspace{Float64}(n, m)
     for f in (K.kkt_getrf_step!, K.kkt_lu_step, K.kkt_bk_step)
         @test_throws SingularException f(zeros(n), ws, H, g, C, r)
-        @test_throws "kkt: dx and g must have 6 entries" f(zeros(n - 1), ws, H, g, C, r)
+        @test_throws "kkt: dx must have 6 entries, got 5" f(zeros(n - 1), ws, H, g, C, r)
         @test_throws "kkt: H must be 6 × 6, got 5 × 5" f(zeros(n), ws, H[1:5, 1:5], g, C, r)
         @test_throws "kkt: C must be 2 × 6, got 2 × 5" f(zeros(n), ws, H, g, C[:, 1:5], r)
         @test_throws "kkt: r must have 2 entries, got 3" f(zeros(n), ws, H, g, C, ones(3))
