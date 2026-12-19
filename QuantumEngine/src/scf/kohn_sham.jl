@@ -52,6 +52,111 @@ _park_xc(::Nothing) = nothing
 _unpark_xc(t::XCTerm) = unpark!(t.ws)
 _unpark_xc(::Nothing) = nothing
 
+# The registry words that run as Kohn–Sham from an input file, in the order of the slots of an
+# `XCSumTerm`.
+const KOHN_SHAM_WORDS = (
+    Val(:lda), Val(:pbe), Val(:blyp), Val(:b3lyp), Val(:pbe0), Val(:b2plyp), Val(:dsd_pbep86), Val(:mpw2plyp),
+)
+
+_val_symbol(::Val{s}) where {s} = s
+
+"""
+    KohnShamWord(word::Int, jk::AbstractJKPath; grid = grid_level_spec(1))
+
+Kohn–Sham with the functional of the registry word `KOHN_SHAM_WORDS[word]`, chosen by a value: every
+word is one method type, so a run compiles once for all of them. Its builder is a [`KSBuilder`](@ref)
+with an `XCSumTerm`, whose evaluation selects the word's functional at run time; the functional's
+kernels are those of [`KohnSham`](@ref), which holds the functional in its type and is the reference
+of the same energies. The grid and J/K path are those of `KohnSham`.
+"""
+struct KohnShamWord{J <: AbstractJKPath, G <: Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}} <: AbstractMethod
+    word::Int
+    jk::J
+    grid::G
+    function KohnShamWord{J, G}(word, jk, grid) where {J, G}
+        1 <= word <= length(KOHN_SHAM_WORDS) ||
+            throw(ArgumentError(@msg("scf: KohnShamWord needs a word index in 1:$(length(KOHN_SHAM_WORDS)), got $(word)")))
+        return new{J, G}(word, jk, grid)
+    end
+end
+
+KohnShamWord(word::Integer, jk::AbstractJKPath; grid = grid_level_spec(1)) = KohnShamWord{typeof(jk), typeof(grid)}(word, jk, grid)
+
+# The exchange-correlation term of a `KohnShamWord`: one slot per word, each a vector of zero
+# elements or, for the selected word, one workspace. The slots are one concrete tuple type per
+# `T`, and the evaluation goes through the selected one.
+struct XCSumTerm{T <: AbstractFloat, L <: Tuple}
+    which::Int
+    slots::L
+    V::NTuple{2, Matrix{T}}
+end
+
+# The selected slot's workspace evaluated; the other slots are empty.
+_xc_slot!(::Tuple{}, which::Int, k::Int, V, P, ::Val) = throw(ArgumentError("scf: no exchange-correlation slot $(which)"))
+function _xc_slot!(slots::Tuple, which::Int, k::Int, V, P, nspin::Val)
+    which == k && return _xc_ws!(first(slots)[1], V, P, nspin)
+    return _xc_slot!(Base.tail(slots), which, k + 1, V, P, nspin)
+end
+_xc_ws!(ws, V::NTuple{2, Matrix{T}}, P::NTuple{2, Matrix{T}}, ::Val{1}) where {T} = xc_energy_potential!(V[1], ws, P[1])
+_xc_ws!(ws, V::NTuple{2, Matrix{T}}, P::NTuple{2, Matrix{T}}, ::Val{2}) where {T} = xc_energy_potential!(V[1], V[2], ws, P[1], P[2])
+
+_xc!(t::XCSumTerm{T}, P::NTuple{2, Matrix{T}}, nspin::Val) where {T} = _xc_slot!(t.slots, t.which, 1, t.V, P, nspin)
+
+function _add_xc!(F::Matrix{T}, t::XCSumTerm{T}, σ::Int) where {T}
+    V = t.V[σ]
+    for j in axes(F, 2), i in j:size(F, 1)
+        F[i, j] += V[i, j]
+    end
+    return nothing
+end
+
+_xc_shares_memory(A::AbstractMatrix, t::XCSumTerm) = Base.mightalias(A, t.V[1]) || Base.mightalias(A, t.V[2])
+
+# The pool of the one workspace the term holds, none for the empty slots.
+_slots_close(slots::Tuple{}) = nothing
+function _slots_close(slots::Tuple)
+    foreach(close, first(slots))
+    return _slots_close(Base.tail(slots))
+end
+_slots_park(slots::Tuple{}) = nothing
+function _slots_park(slots::Tuple)
+    foreach(park!, first(slots))
+    return _slots_park(Base.tail(slots))
+end
+_slots_unpark(slots::Tuple{}) = nothing
+function _slots_unpark(slots::Tuple)
+    foreach(unpark!, first(slots))
+    return _slots_unpark(Base.tail(slots))
+end
+
+_close_xc(t::XCSumTerm) = _slots_close(t.slots)
+_park_xc(t::XCSumTerm) = _slots_park(t.slots)
+_unpark_xc(t::XCSumTerm) = _slots_unpark(t.slots)
+
+# The workspaces of the slots: one for the selected word on `grid`, none elsewhere.
+_word_slots(::Tuple{}, which::Int, k::Int, grid, bs, w::Int, ::Type{T}) where {T} = ()
+function _word_slots(words::Tuple, which::Int, k::Int, grid, bs, w::Int, ::Type{T}) where {T}
+    spec = resolve_functional(first(words), T)
+    here = [XCWorkspace{T}(spec, grid, bs; nworkers = w) for _ in 1:(which == k ? 1 : 0)]
+    return (here, _word_slots(Base.tail(words), which, k + 1, grid, bs, w, T)...)
+end
+
+# The exact-exchange fraction of the selected word.
+_word_exchange(::Type{T}, ::Tuple{}, which::Int, k::Int) where {T} = throw(ArgumentError("scf: no Kohn–Sham word $(which)"))
+function _word_exchange(::Type{T}, words::Tuple, which::Int, k::Int) where {T}
+    which == k && return T(exx(resolve_functional(first(words), T)))
+    return _word_exchange(T, Base.tail(words), which, k + 1)
+end
+
+# The PT2 fractions `(c_os, c_ss)` and the name of the selected word.
+_word_pt2(::Tuple{}, which::Int, k::Int) = throw(ArgumentError("scf: no Kohn–Sham word $(which)"))
+function _word_pt2(words::Tuple, which::Int, k::Int)
+    which == k && return map(Float64, pt2(resolve_functional(first(words), Float64)))
+    return _word_pt2(Base.tail(words), which, k + 1)
+end
+_word_name(::Tuple{}, which::Int, k::Int) = throw(ArgumentError("scf: no Kohn–Sham word $(which)"))
+_word_name(words::Tuple, which::Int, k::Int) = which == k ? _val_symbol(first(words)) : _word_name(Base.tail(words), which, k + 1)
+
 """
     KSBuilder{T<:AbstractFloat,B,X} <: AbstractFockBuilder{T}
 
@@ -107,6 +212,45 @@ function fock_builder(
     hf = _hf_inner(m.jk, ref, bs, mol, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
     xc = _ks_xc(m.spec, hf, grid, bs, w_xc)
     return _ks_builder(hf, xc, _ks_exchange(T, m.spec))
+end
+
+function _check_builder(m::KohnShamWord, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
+    _check_nworkers(nworkers)
+    w_xc, w_jk = _ks_workers(nworkers)
+    _check_builder(HartreeFock(m.jk), bs, w_jk, memory_limit_bytes, max_occupied)
+    w_xc > 1 && _check_threads(w_xc - 1; extra = w_jk - 1)
+    return nothing
+end
+
+"""
+    fock_builder(m::KohnShamWord, ref, bs::BasisSet{T}, mol, S, H; nworkers::Int, memory_limit_bytes::Int,
+                 max_occupied::Int = nalpha(mol), boys = boys!, boys_eri = boys) -> KSBuilder{T}
+
+As [`fock_builder`](@ref) of [`KohnSham`](@ref), with an `XCSumTerm` whose selected slot is the
+workspace of the word's functional. The builder of J and K is closed when the workspace throws.
+"""
+function fock_builder(
+        m::KohnShamWord, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix;
+        nworkers::Int, memory_limit_bytes::Int, max_occupied::Int = nalpha(mol), boys::F = boys!, boys_eri::G = boys,
+    ) where {T <: AbstractFloat, F, G}
+    _check_builder(m, bs, nworkers, memory_limit_bytes, max_occupied)
+    w_xc, w_jk = _ks_workers(nworkers)
+    grid = build_grid(mol, bs, m.grid, T; nworkers)
+    hf = _hf_inner(m.jk, ref, bs, mol, S, H, w_jk, memory_limit_bytes, max_occupied, boys, boys_eri)
+    ax = _word_exchange(T, KOHN_SHAM_WORDS, m.word, 1)
+    xc = _ks_sum_term(hf, grid, bs, m.word, w_xc)
+    return _ks_builder(hf, xc, ax)
+end
+
+function _ks_sum_term(hf::Union{HFBuilder{T}, RIBuilder{T}}, grid::MolecularGrid{T}, bs::BasisSet{T}, which::Int, w::Int) where {T}
+    try
+        n = bs.nao
+        slots = _word_slots(KOHN_SHAM_WORDS, which, 1, grid, bs, w, T)
+        return XCSumTerm{T, typeof(slots)}(which, slots, (zeros(T, n, n), zeros(T, n, n)))
+    catch err
+        _close_after(hf, err)
+        rethrow()
+    end
 end
 
 # The builder from its parts. The parts are arguments so that a part of a union type (a workspace with and
