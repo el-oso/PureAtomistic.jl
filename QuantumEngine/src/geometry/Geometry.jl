@@ -39,7 +39,7 @@ export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
 export ModelHessianWorkspace, model_hessian, model_hessian!
 export NEBOptions, NEBResult, interpolate_images, neb_force!, neb
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
-export RICOptimizer, optimize
+export RICOptimizer, optimize, OptimizationStepError
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

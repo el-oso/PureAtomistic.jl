@@ -174,18 +174,18 @@ end
     end
     for (n, k) in ((3, 3), (1, 1))
         err = caught(() -> optimize(RICCheck.FailsAt(n, model), mol))
-        @test err isa CompositeException && length(err.exceptions) == 2
-        @test err.exceptions[1] isa OptimizationFailed
-        @test sprint(showerror, err.exceptions[1]) == "optimization: failed at step $(k)"
-        @test err.exceptions[2] isa SCFNotConverged
+        @test err isa Geometry.OptimizationStepError
+        @test err.failure isa OptimizationFailed
+        @test sprint(showerror, err.failure) == "optimization: failed at step $(k)"
+        @test err.cause isa SCFNotConverged
     end
     # A bad evaluator result is an error at step 1 as well.
     err = caught(() -> optimize(m -> (NaN, zeros(3, 3)), mol))
-    @test err isa CompositeException && err.exceptions[2] isa ArgumentError
-    @test occursin("geometry: the evaluator returned the energy NaN", err.exceptions[2].msg)
+    @test err isa Geometry.OptimizationStepError && err.cause isa ArgumentError
+    @test occursin("geometry: the evaluator returned the energy NaN", err.cause.msg)
     err = caught(() -> optimize(m -> (0.0, zeros(3, 2)), mol))
-    @test err isa CompositeException && err.exceptions[2] isa DimensionMismatch
-    @test occursin("geometry: the evaluator's gradient must be 3 × 3, got 3 × 2", err.exceptions[2].msg)
+    @test err isa Geometry.OptimizationStepError && err.cause isa DimensionMismatch
+    @test occursin("geometry: the evaluator's gradient must be 3 × 3, got 3 × 2", err.cause.msg)
     # Running out of steps returns the last point.
     res = optimize(model, mol; options = OptimizationOptions{Float64}(; max_steps = 2))
     @test !res.converged && res.reason === :max_steps
@@ -397,7 +397,7 @@ end
 
 @testitem "ric: StrictMode policy" tags = [:checks] setup = [RICCheck, Fixtures] begin
     using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.Errors: SCFNotConverged
+    using QuantumEngine.Errors: OptimizationFailed, SCFNotConverged
     using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, OptimizationState, RedundantInternals, converged, step!
     using StrictModeTest: test_signatures
     sigs = Any[]
@@ -428,21 +428,23 @@ end
                 (Geometry._emit, (Geometry._CompareSink, Geometry.Primitive)),
                 (Geometry._primitives, (Matrix{T}, Vector{Int}, Bool)),
                 (Geometry.optimize, (F, M)),
+                (Geometry.optimize, (RICCheck.FailsAt{F}, M)),
+                (Geometry.OptimizationStepError, (OptimizationFailed, SCFNotConverged)),
+                (Geometry.OptimizationStepError, (OptimizationFailed, ErrorException)),
                 (Geometry._report, (Nothing, Nothing, M, S, T)),
                 (Geometry._report, (IOBuffer, IOBuffer, M, S, T)),
             ]
         )
     end
-    for E in (ArgumentError, DimensionMismatch, ErrorException, SCFNotConverged)
-        push!(sigs, (Geometry._wrap, (E, Int)))
-    end
     # The keyword forms, through wrappers that pass the keywords.
+    optimize_constraints(ev, mol, c) = Geometry.optimize(ev, mol; constraints = c)
     ric_kw(::Type{T}) where {T} = RICOptimizer{T}(; torsions = false, caps = (0.2, 0.4))
     optimize_kw(ev, mol, opt, log, traj) = Geometry.optimize(ev, mol; optimizer = opt, log, trajectory = traj)
     for T in (Float64, Float32)
         M = Molecule{T, Vector{Atom{T}}}
         push!(sigs, (ric_kw, (Type{T},)), (RICOptimizer{T}, ()))
         push!(sigs, (optimize_kw, (RICCheck.BufferedHarmonic{T}, M, RICOptimizer{T, Nothing}, IOBuffer, IOBuffer)))
+        push!(sigs, (optimize_constraints, (RICCheck.BufferedHarmonic{T}, M, Vector{Int})))
     end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
