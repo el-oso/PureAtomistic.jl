@@ -12,14 +12,14 @@ export OMP_NUM_THREADS=1
 source "$here/methods.sh"
 mol=${MOL:-water}
 # (radial points):(Lebedev index); index 18 = 1454, 22 = 2702, 29 = 5810 points.
-GRIDS="150:22 300:22 600:22 300:18 300:29 600:29"
+GRIDS=${GRIDS:-"150:22 300:22 600:22 300:18 300:29 600:29"}
 methods=${*:-lda pbe blyp b3lyp pbe0}
 for m in $methods; do
   method_env "$m"
   for g in $GRIDS; do
     n="patched_${mol}_${m}_r${g%:*}_l${g#*:}"
     "$here/gen.sh" "$n" "${XC[$m]}" "${g%:*}" "${g#*:}"
-    mpirun -np "${NP:-4}" "$NWCHEM" "$n.nw" > "$n.out" 2>&1 < /dev/null || true
+    ${MPIRUN:-mpirun} -np "${NP:-4}" "$NWCHEM" "$n.nw" > "$n.out" 2>&1 < /dev/null || true
     grep -H "Total DFT energy" "$n.out" || echo "$n FAILED"
   done
 done

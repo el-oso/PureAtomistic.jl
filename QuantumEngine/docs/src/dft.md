@@ -136,9 +136,10 @@ QuantumEngine.DFT.double_exponential_radial
 
 `AtomicGridSpec(nradial, order; pruning = scheme)` gives each radial shell the Lebedev rule that a
 [`PruningScheme`](@ref QuantumEngine.DFT.PruningScheme) assigns to its radius, with `order` the rule of the
-valence shells. [`nwchem_default`](@ref QuantumEngine.DFT.nwchem_default) is the only scheme defined. A rule
-size the schedule can use that has no table throws a `dft:` `ArgumentError` when the spec is built; without
-`pruning` the grid is the unpruned grid of the same spec.
+valence shells. No scheme is available as a named option: `DFT.nwchem_default`, `DFT.sg2_like` and `DFT.sg3_like`
+are defined but not exported, because their energy errors exceed 1e-6 Eh on part of the reference set
+("Energy errors" below). A rule size the schedule can use that has no table throws a `dft:` `ArgumentError` when
+the spec is built; without `pruning` the grid is the unpruned grid of the same spec. The default grid is level 1, unpruned.
 
 **NWChem's scheme.** NWChem 7.3.1 (ECL-2.0) prunes in `src/nwdft/grid/grid_list.F`, in terms of the
 index of the Lebedev size in its list `xc_leb_nrd2acc` (38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302,
@@ -195,11 +196,11 @@ ones if the papers become available.
 
 **Accuracy on water.** ∫ρ − 10 of the HF/6-31G density is 8.7e-6 on the SG-2-like grid (21876 points) and
 −1.7e-5 on the SG-3-like grid (50086 points), against 3.8e-7 on the unpruned Mura–Knowles (75, 302) grid (67516
-points) and 4.0e-8 on (99, 590) (173726 points). The cause of the difference is not diagnosed. The result
+points) and 4.0e-8 on (99, 590) (173726 points); "Energy errors" below separates the radial rule from the
+pruning. The result
 depends strongly on the choice among radial grids of nearly equal test-set error: the same rule with Gaussian
-exponents extended to 1e5 gives 1.2e-3 on the SG-2-like grid. The energy errors against the references are
-measured in Task 3b Step 4 of the plan, and the grids are available as named options only if they pass its
-Step 5.
+exponents extended to 1e5 gives 1.2e-3 on the SG-2-like grid. The energy errors are in "Energy errors" below:
+the SG-2-like and SG-3-like grids fail the 1e-6 Eh criterion and are not exported.
 
 **Point counts.** The 14 tabulated elements of each grid keep 34.93% (SG-2-like, 31.3% to 39.0% per
 element) and 30.84% (SG-3-like, 28.5% to 33.7%) of the unpruned (75, 302) and (99, 590) points, against 34%
@@ -214,6 +215,232 @@ not be re-read: Si for SG-2 (the partition with 50 × 4 shells in the last regio
 for SG-3 (the partition gives 15210, not 16532). Si (SG-2-like) and Mg (SG-3-like) take the unpruned grid.
 In the SG-3 rows given for two elements (Li/Na, Be/Al, B/Si, F/Cl), `a` is assigned in the order the
 elements are listed.
+
+### Energy errors
+
+Kohn–Sham energies in 6-31G of water, the O2 triplet (unrestricted) and benzene with LDA, PBE, BLYP, B3LYP,
+PBE0, the Kohn–Sham part of B2PLYP and DSD-PBEP86 (the MP2 part is not grid-dependent to first order and is not
+measured), and TPSS (separate table), at `energy_tol = 1e-10`. `bench/pruned_grid_energy.jl` runs the cells and
+`bench/pruned_grid_table.jl` builds the tables; `bench/results/pruned_grids_2026-12-19.jsonl` holds every cell.
+Errors are in units of 1e-6 Eh, the criterion being 1.
+
+References. (a) QuantumEngine's own unpruned limit grid `AtomicGridSpec(150, 770)` for every cell. (b) NWChem
+7.3.1's converged limit (`test/reference/dft/energies.toml`) for every molecule and method; QuantumEngine's limit
+differs from it by at most 0.02 (water), 0.03 (O2; DSD-PBEP86 0.43), 0.24 (benzene; TPSS 0.86), and the
+benzene limits of BLYP, B3LYP, PBE0, TPSS, B2PLYP and DSD-PBEP86 are NWChem's (300, 2702) energies. (c) NWChem at
+the same grid settings: its matched level-1 grid (the `[matched]` entries; level 1 agrees with it to 0.22 or
+better, water and O2, the methods that have an entry) and its matched grid with NWChem's angular pruning
+(`[matched_pruned]`, 75 radial points, Lebedev 434) for `nwchem_default`. NWChem's own default grid (45 or 49
+radial shells, Erf1 partition; PBE only, `README.md` of `test/reference/dft`) is not `nwchem_default` of
+QuantumEngine and is not used as (c). NWChem has no SG-2-like or SG-3-like grid, so there is no (c) for them.
+
+Error against the limit grid (a), non-meta functionals:
+
+| molecule | method | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|---|
+| water | lda | +0.20 | +0.12 | +0.12 | +44.61 | +22.34 |
+| water | pbe | +0.02 | +0.13 | +0.13 | +54.53 | +25.42 |
+| water | blyp | −0.00 | +0.19 | +0.19 | +18.14 | +16.35 |
+| water | b3lyp | +0.01 | +0.15 | +0.15 | +16.01 | +13.71 |
+| water | pbe0 | +0.04 | +0.08 | +0.08 | +44.73 | +20.76 |
+| water | b2plyp | +0.00 | +0.09 | +0.09 | +8.35 | +7.59 |
+| water | dsd_pbep86 | +0.02 | −0.04 | −0.03 | +11.55 | +5.30 |
+| o2 | lda | +1.04 | −0.09 | −0.09 | −100.35 | −21.30 |
+| o2 | pbe | +0.85 | −0.25 | −0.25 | −36.80 | −19.32 |
+| o2 | blyp | +0.79 | −0.15 | −0.16 | −12.77 | −20.94 |
+| o2 | b3lyp | +0.67 | −0.12 | −0.12 | −13.09 | −17.04 |
+| o2 | pbe0 | +0.68 | −0.21 | −0.21 | −33.97 | −14.75 |
+| o2 | b2plyp | +0.40 | −0.07 | −0.08 | +4.67 | −10.03 |
+| o2 | dsd_pbep86 | +1.02 | +0.95 | +0.95 | −12.92 | −8.21 |
+| benzene | lda | −2.00 | +0.69 | +0.81 | −6014.77 | −3325.93 |
+| benzene | pbe | −0.30 | +2.30 | +2.44 | −5249.88 | −2561.48 |
+| benzene | blyp | −7.44 | −1.61 | −1.44 | −4541.10 | −2345.97 |
+| benzene | b3lyp | −5.43 | −1.12 | −0.99 | −3883.43 | −2035.64 |
+| benzene | pbe0 | +1.35 | +2.73 | +2.83 | −4322.63 | −2124.14 |
+| benzene | b2plyp | −3.16 | −0.77 | −0.70 | −2265.45 | −1179.44 |
+| benzene | dsd_pbep86 | +0.17 | +0.58 | +0.53 | −1805.48 | −925.15 |
+
+TPSS (meta-GGA):
+
+| molecule | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | +0.16 | +0.25 | +0.27 | −136.76 | −22.87 |
+| o2 | +1.95 | −0.37 | −0.37 | −152.13 | −11.77 |
+| benzene | +10.18 | +8.05 | +8.18 | −5903.79 | −3154.72 |
+
+Error against NWChem's converged limit (b) and against NWChem at the same grid settings (c), every molecule and
+method (`bench/pruned_grid_table.jl`). Each cell is the error against QuantumEngine's limit grid (a), against
+NWChem's limit (b) and against NWChem at the same settings (c), in 1e-6 Eh; "n/a" is a reference that does not
+exist. (c) is NWChem's matched level-1 run for `level1` and NWChem's matched run with its angular pruning
+(`[matched_pruned]`) for `nwchem_default`; the matched runs use NWChem's radial scale (3.3 R_BS, README.md of
+`test/reference/dft`) and not QuantumEngine's, so (c) is a comparison at equal point counts per radial and angular
+rule, not bitwise identical settings. NWChem cannot run the SG-2-like and SG-3-like grids (its `GRID` directive
+takes one radial and one angular size per atom type, and its angular pruning is a fixed five-range schedule that
+`dft:no_prune` switches on or off; `doc/user/dft.tex`, section "GRID", and `grid_list.F`), so they have no (c).
+The benzene limits of BLYP, B3LYP, PBE0, TPSS, B2PLYP and DSD-PBEP86 are NWChem's (300, 2702) energies
+(`test/reference/dft/README.md`).
+
+| molecule | method | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|---|
+| water | lda | +0.20 / +0.20 / +0.10 | +0.12 / +0.12 / n/a | +0.12 / +0.12 / +0.04 | +44.61 / +44.61 / n/a | +22.34 / +22.34 / n/a |
+| water | pbe | +0.02 / +0.02 / +0.03 | +0.13 / +0.13 / n/a | +0.13 / +0.13 / +0.04 | +54.53 / +54.53 / n/a | +25.42 / +25.42 / n/a |
+| water | blyp | −0.00 / −0.01 / +0.03 | +0.19 / +0.18 / n/a | +0.19 / +0.18 / +0.06 | +18.14 / +18.13 / n/a | +16.35 / +16.34 / n/a |
+| water | b3lyp | +0.01 / +0.01 / +0.03 | +0.15 / +0.14 / n/a | +0.15 / +0.14 / +0.05 | +16.01 / +16.00 / n/a | +13.71 / +13.70 / n/a |
+| water | pbe0 | +0.04 / +0.04 / +0.03 | +0.08 / +0.08 / n/a | +0.08 / +0.08 / +0.03 | +44.73 / +44.72 / n/a | +20.76 / +20.76 / n/a |
+| water | b2plyp | +0.00 / −0.00 / +0.02 | +0.09 / +0.09 / n/a | +0.09 / +0.09 / +0.03 | +8.35 / +8.35 / n/a | +7.59 / +7.59 / n/a |
+| water | dsd_pbep86 | +0.02 / +0.04 / +0.22 | −0.04 / −0.02 / n/a | −0.03 / −0.01 / +0.35 | +11.55 / +11.57 / n/a | +5.30 / +5.32 / n/a |
+| o2 | lda | +1.04 / +1.04 / n/a | −0.09 / −0.10 / n/a | −0.09 / −0.10 / −0.00 | −100.35 / −100.36 / n/a | −21.30 / −21.31 / n/a |
+| o2 | pbe | +0.85 / +0.84 / +0.03 | −0.25 / −0.27 / n/a | −0.25 / −0.27 / −0.05 | −36.80 / −36.81 / n/a | −19.32 / −19.34 / n/a |
+| o2 | blyp | +0.79 / +0.76 / n/a | −0.15 / −0.18 / n/a | −0.16 / −0.19 / +0.00 | −12.77 / −12.80 / n/a | −20.94 / −20.97 / n/a |
+| o2 | b3lyp | +0.67 / +0.64 / +0.00 | −0.12 / −0.14 / n/a | −0.12 / −0.14 / +0.00 | −13.09 / −13.11 / n/a | −17.04 / −17.06 / n/a |
+| o2 | pbe0 | +0.68 / +0.68 / n/a | −0.21 / −0.22 / n/a | −0.21 / −0.22 / −0.04 | −33.97 / −33.98 / n/a | −14.75 / −14.76 / n/a |
+| o2 | b2plyp | +0.40 / +0.38 / n/a | −0.07 / −0.09 / n/a | −0.08 / −0.09 / +0.00 | +4.67 / +4.66 / n/a | −10.03 / −10.05 / n/a |
+| o2 | dsd_pbep86 | +1.02 / +0.60 / n/a | +0.95 / +0.52 / n/a | +0.95 / +0.52 / −0.74 | −12.92 / −13.35 / n/a | −8.21 / −8.63 / n/a |
+| benzene | lda | −2.00 / −2.04 / n/a | +0.69 / +0.66 / n/a | +0.81 / +0.77 / +0.88 | −6014.77 / −6014.81 / n/a | −3325.93 / −3325.97 / n/a |
+| benzene | pbe | −0.30 / −0.53 / n/a | +2.30 / +2.07 / n/a | +2.44 / +2.20 / +1.05 | −5249.88 / −5250.11 / n/a | −2561.48 / −2561.71 / n/a |
+| benzene | blyp | −7.44 / −7.41 / n/a | −1.61 / −1.57 / n/a | −1.44 / −1.41 / +0.81 | −4541.10 / −4541.07 / n/a | −2345.97 / −2345.94 / n/a |
+| benzene | b3lyp | −5.43 / −5.41 / n/a | −1.12 / −1.09 / n/a | −0.99 / −0.96 / +0.68 | −3883.43 / −3883.41 / n/a | −2035.64 / −2035.62 / n/a |
+| benzene | pbe0 | +1.35 / +1.10 / n/a | +2.73 / +2.49 / n/a | +2.83 / +2.59 / +0.82 | −4322.63 / −4322.87 / n/a | −2124.14 / −2124.39 / n/a |
+| benzene | b2plyp | −3.16 / −3.13 / n/a | −0.77 / −0.74 / n/a | −0.70 / −0.67 / +0.37 | −2265.45 / −2265.42 / n/a | −1179.44 / −1179.41 / n/a |
+| benzene | dsd_pbep86 | +0.17 / +0.29 / n/a | +0.58 / +0.69 / n/a | +0.53 / +0.65 / +1.02 | −1805.48 / −1805.37 / n/a | −925.15 / −925.03 / n/a |
+
+TPSS, the same three references:
+
+| molecule | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | +0.16 / +0.17 / +0.07 | +0.25 / +0.25 / n/a | +0.27 / +0.27 / +0.06 | −136.76 / −136.75 / n/a | −22.87 / −22.87 / n/a |
+| o2 | +1.95 / +1.94 / +0.08 | −0.37 / −0.37 / n/a | −0.37 / −0.37 / −0.10 | −152.13 / −152.13 / n/a | −11.77 / −11.78 / n/a |
+| benzene | +10.18 / +9.32 / n/a | +8.05 / +7.18 / n/a | +8.18 / +7.31 / +1.31 | −5903.79 / −5904.65 / n/a | −3154.72 / −3155.59 / n/a |
+
+Worst |error| over the non-meta methods (a / b / c, 1e-6 Eh): `nwchem_default` 2.83 / 2.59 / 1.05; SG-2-like
+6014.77 / 6014.81 / n/a; SG-3-like 3325.93 / 3325.97 / n/a. TPSS: `nwchem_default` 8.18 / 7.31 / 1.31. Against
+NWChem at the matched settings, `nwchem_default` is within 0.35 on water, 0.74 on O2 and 1.05 on benzene
+(non-meta), and 1.31 on benzene TPSS.
+
+**Verdict (criterion: within 1e-6 Eh for every molecule and method, against both references).**
+
+- *SG-2-like and SG-3-like fail.* The worst non-meta errors against (a) are 6015 (SG-2-like, benzene LDA) and
+  3326 (SG-3-like), against (b) 6015 and 3326 (the same cells); on water PBE they are 54.5 and 25.4; the smallest error of any cell is 4.7 (SG-2-like, O2
+  B2PLYP). Both fail on every molecule, for non-meta and meta functionals. They are not exported.
+- *`nwchem_default` fails on benzene, not on water or O2.* Water and O2 are within 0.95 of (a) (non-meta),
+  within 0.52 of (b) and within 0.74 of (c); benzene is +2.44 (PBE), +2.83 (PBE0) and −1.44 (BLYP) against (a),
+  +2.20, +2.59 and −1.41 against (b), and +1.05 (PBE), +0.82 (PBE0) and +1.02 (DSD-PBEP86) against (c); TPSS
+  is +8.18 (a), +7.31 (b) and +1.31 (c). Its pruning is not the cause: the unpruned (75, 434) grid it
+  prunes has the same errors to 0.17 (benzene PBE +2.30, TPSS +8.05), so the 75-shell Mura–Knowles radial rule at
+  this angular order is the limit, and level 1 itself is 7.44 off on benzene BLYP and 10.18 on benzene TPSS.
+  By the criterion as written the scheme is not available, and it is not exported; the pruning removes 44% of the
+  points of (75, 434) on water (54016 of 97050) at an energy cost of at most 0.02 (water), 0.01 (O2) and 0.17
+  (benzene).
+- A scheme that misses only on a meta-GGA would be available for non-meta functionals; none qualifies, because
+  `nwchem_default` also misses on non-meta benzene.
+
+**Cause: the radial rule and the pruning.** PBE energy error against the limit grid and electron-count error of the
+Hartree–Fock density, both in 1e-6 (`bench/pruned_grid_energy.jl diag`); each SG-like row is the same angular
+rule and `a`:
+
+| molecule | grid | points | PBE error | electron-count error |
+|---|---|---|---|---|
+| water | SG-2 parent, Mura–Knowles (75, 302) | 67516 | +0.02 | +0.38 |
+| water | SG-2 parent, double-exponential, no pruning | 66502 | +5.97 | −4.28 |
+| water | SG-2-like (double-exponential, pruned) | 21876 | +54.53 | +8.66 |
+| water | SG-3 parent, Mura–Knowles (99, 590) | 173726 | −0.02 | +0.04 |
+| water | SG-3 parent, double-exponential, no pruning | 171586 | −0.16 | +1.52 |
+| water | SG-3-like | 50086 | +25.42 | −16.55 |
+| benzene | SG-2 parent, Mura–Knowles | 260398 | −0.30 | +9.24 |
+| benzene | SG-2 parent, double-exponential, no pruning | 234448 | −64.44 | +92.00 |
+| benzene | SG-2-like | 65396 | −5249.90 | +4292.20 |
+| benzene | SG-3 parent, Mura–Knowles | 670072 | +0.06 | −1.17 |
+| benzene | SG-3 parent, double-exponential, no pruning | 601104 | −25.03 | +25.14 |
+| benzene | SG-3-like | 144472 | −2561.50 | +3156.20 |
+
+The derived node spacing of the double-exponential rule is a contributor: with no pruning at all its error is 220
+to 420 times that of Mura–Knowles on water SG-2 (5.97 against 0.02) and on benzene (−64.44 against −0.30 for SG-2,
+−25.03 against +0.06 for SG-3), above the criterion in each; on water SG-3 alone it is −0.16. It is not the main
+cause of the failure: the pruning on top of it adds 49 (water SG-2), 26 (water SG-3), 5200 and 2500 (benzene SG-2
+and SG-3), which is 8 times the radial error on water SG-2 and 80 to 100 times on benzene. Whether the published `h` and index range would remove the pruned
+error is not known, because they are not available. Running the SG partitions on the Mura–Knowles nodes (error −176
+and −218 on water, −8263 and −7262 on benzene) does not separate the two, because the partitions give a shell count
+per region that belongs to the double-exponential node distribution.
+
+### Exchange-correlation time
+
+Time of one `xc_energy_potential!` call (energy and potential) for water, the O2 triplet and benzene in 6-31G,
+the converged Hartree–Fock density (unrestricted for O2) and each method of the reference set; for a double
+hybrid the Kohn–Sham part is timed (`bench/grid_xc_time.jl`). One process per thread count, Chairmarks with 20
+samples of one evaluation; each round takes the median of its samples, the tables the median over 7 rounds that
+interleave the grids. Clock locked at 2000 MHz on the timing host. The raw per-round medians are in
+`bench/results/grid_xc_t1_2026-12-19.jsonl` and `bench/results/grid_xc_t4_2026-12-19.jsonl`
+(`bench/grid_xc_table.jl` builds the tables). Each cell is the time in ms and, in brackets, the speed-up (time of
+level 1 divided by the time of the grid, above 1 is faster). Points per grid: water 67516 (level 1), 54016
+(`nwchem_default`), 21876 (SG-2-like), 50086 (SG-3-like); O2 45180, 36556, 16978, 37616; benzene 260398, 203678,
+65396, 144472.
+
+Non-meta functionals, 1 thread:
+
+| molecule | method | level 1 | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | lda | 28.718 (1.00) | 23.027 (1.25) | 9.277 (3.10) | 19.293 (1.49) |
+| water | pbe | 30.584 (1.00) | 24.635 (1.24) | 9.875 (3.10) | 20.599 (1.48) |
+| water | blyp | 32.196 (1.00) | 26.377 (1.22) | 15.591 (2.06) | 34.689 (0.93) |
+| water | b3lyp | 33.130 (1.00) | 27.184 (1.22) | 17.076 (1.94) | 38.412 (0.86) |
+| water | pbe0 | 30.669 (1.00) | 24.528 (1.25) | 9.896 (3.10) | 20.608 (1.49) |
+| water | b2plyp | 32.167 (1.00) | 26.354 (1.22) | 15.609 (2.06) | 34.710 (0.93) |
+| water | dsd_pbep86 | 31.135 (1.00) | 25.429 (1.22) | 10.868 (2.86) | 22.485 (1.38) |
+| o2 | lda | 38.544 (1.00) | 31.022 (1.24) | 13.565 (2.84) | 28.563 (1.35) |
+| o2 | pbe | 51.511 (1.00) | 41.565 (1.24) | 18.472 (2.79) | 39.497 (1.30) |
+| o2 | blyp | 48.618 (1.00) | 40.469 (1.20) | 23.234 (2.09) | 50.326 (0.97) |
+| o2 | b3lyp | 54.877 (1.00) | 46.004 (1.19) | 27.036 (2.03) | 58.843 (0.93) |
+| o2 | pbe0 | 51.647 (1.00) | 41.606 (1.24) | 18.492 (2.79) | 39.464 (1.31) |
+| o2 | b2plyp | 48.470 (1.00) | 40.567 (1.19) | 23.192 (2.09) | 50.353 (0.96) |
+| o2 | dsd_pbep86 | 45.467 (1.00) | 37.496 (1.21) | 16.649 (2.73) | 35.115 (1.29) |
+| benzene | lda | 554.138 (1.00) | 437.935 (1.27) | 143.274 (3.87) | 273.132 (2.03) |
+| benzene | pbe | 562.867 (1.00) | 447.199 (1.26) | 145.646 (3.86) | 277.644 (2.03) |
+| benzene | blyp | 568.755 (1.00) | 452.546 (1.26) | 161.511 (3.52) | 318.058 (1.79) |
+| benzene | b3lyp | 571.561 (1.00) | 455.084 (1.26) | 165.037 (3.46) | 329.939 (1.73) |
+| benzene | pbe0 | 563.603 (1.00) | 445.983 (1.26) | 145.762 (3.87) | 277.620 (2.03) |
+| benzene | b2plyp | 570.730 (1.00) | 454.263 (1.26) | 161.265 (3.54) | 318.211 (1.79) |
+| benzene | dsd_pbep86 | 562.604 (1.00) | 447.663 (1.26) | 148.626 (3.79) | 283.521 (1.98) |
+
+Non-meta functionals, 4 threads:
+
+| molecule | method | level 1 | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | lda | 7.383 (1.00) | 6.019 (1.23) | 2.451 (3.01) | 5.082 (1.45) |
+| water | pbe | 7.879 (1.00) | 6.404 (1.23) | 2.638 (2.99) | 5.446 (1.45) |
+| water | blyp | 8.509 (1.00) | 6.852 (1.24) | 4.141 (2.05) | 9.158 (0.93) |
+| water | b3lyp | 8.827 (1.00) | 7.116 (1.24) | 4.509 (1.96) | 10.065 (0.88) |
+| water | pbe0 | 7.849 (1.00) | 6.384 (1.23) | 2.626 (2.99) | 5.438 (1.44) |
+| water | b2plyp | 8.509 (1.00) | 6.827 (1.25) | 4.109 (2.07) | 9.205 (0.92) |
+| water | dsd_pbep86 | 8.153 (1.00) | 6.697 (1.22) | 3.026 (2.69) | 5.905 (1.38) |
+| o2 | lda | 10.165 (1.00) | 8.022 (1.27) | 3.689 (2.76) | 7.437 (1.37) |
+| o2 | pbe | 13.511 (1.00) | 10.689 (1.26) | 4.953 (2.73) | 10.168 (1.33) |
+| o2 | blyp | 12.751 (1.00) | 10.676 (1.19) | 6.292 (2.03) | 13.016 (0.98) |
+| o2 | b3lyp | 14.428 (1.00) | 12.133 (1.19) | 7.339 (1.97) | 15.140 (0.95) |
+| o2 | pbe0 | 13.508 (1.00) | 10.698 (1.26) | 4.948 (2.73) | 10.178 (1.33) |
+| o2 | b2plyp | 12.733 (1.00) | 10.624 (1.20) | 6.282 (2.03) | 12.966 (0.98) |
+| o2 | dsd_pbep86 | 11.961 (1.00) | 9.584 (1.25) | 4.469 (2.68) | 9.079 (1.32) |
+| benzene | lda | 174.698 (1.00) | 146.020 (1.20) | 54.844 (3.19) | 101.251 (1.73) |
+| benzene | pbe | 178.961 (1.00) | 146.402 (1.22) | 54.174 (3.30) | 103.826 (1.72) |
+| benzene | blyp | 180.825 (1.00) | 147.171 (1.23) | 57.585 (3.14) | 112.623 (1.61) |
+| benzene | b3lyp | 177.512 (1.00) | 148.926 (1.19) | 60.366 (2.94) | 112.797 (1.57) |
+| benzene | pbe0 | 177.368 (1.00) | 146.450 (1.21) | 53.936 (3.29) | 102.145 (1.74) |
+| benzene | b2plyp | 174.829 (1.00) | 149.455 (1.17) | 58.302 (3.00) | 107.898 (1.62) |
+| benzene | dsd_pbep86 | 176.763 (1.00) | 150.609 (1.17) | 54.815 (3.22) | 103.552 (1.71) |
+
+TPSS (meta-GGA), 1 and 4 threads:
+
+| molecule | threads | level 1 | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | 1 | 49.258 (1.00) | 39.374 (1.25) | 16.072 (3.06) | 33.829 (1.46) |
+| o2 | 1 | 96.973 (1.00) | 78.292 (1.24) | 34.971 (2.77) | 74.547 (1.30) |
+| benzene | 1 | 1048.204 (1.00) | 827.895 (1.27) | 266.678 (3.93) | 507.377 (2.07) |
+| water | 4 | 12.581 (1.00) | 10.153 (1.24) | 4.216 (2.98) | 8.830 (1.42) |
+| o2 | 4 | 25.327 (1.00) | 20.012 (1.27) | 9.330 (2.71) | 19.085 (1.33) |
+| benzene | 4 | 348.125 (1.00) | 280.787 (1.24) | 103.154 (3.37) | 190.995 (1.82) |
+
+`nwchem_default` is faster than level 1 in every cell (1.17 to 1.27); SG-2-like is faster in every cell (1.94 to
+3.93); SG-3-like is slower than level 1 for BLYP, B3LYP and B2PLYP on water (0.86 to 0.93) and O2 (0.93 to 0.98)
+and faster in the other cells. The energy errors above decide availability: no pruned grid is a named option.
 
 ```@docs
 QuantumEngine.DFT.PruningScheme

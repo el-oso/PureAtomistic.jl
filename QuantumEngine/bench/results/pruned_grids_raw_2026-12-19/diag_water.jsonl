@@ -1,0 +1,10 @@
+{"grid":"sg2_like: mk unpruned","points":67516,"pbe_energy":-76.298105703078,"pbe_error_vs_limit":2.3241e-08,"electron_error":3.7928e-07}
+{"grid":"sg2_like: de2 unpruned","points":66502,"pbe_energy":-76.2980997549773,"pbe_error_vs_limit":5.9713e-06,"electron_error":-4.2759e-06}
+{"grid":"sg2_like: mk + partition","points":22650,"pbe_energy":-76.29828204936,"pbe_error_vs_limit":-1.7632e-04,"electron_error":-5.2517e-05}
+{"grid":"sg2_like: de2 + partition (as sg2_like)","points":21876,"pbe_energy":-76.2980511964477,"pbe_error_vs_limit":5.4530e-05,"electron_error":8.6593e-06}
+{"grid":"sg3_like: mk unpruned","points":173726,"pbe_energy":-76.2981057495223,"pbe_error_vs_limit":-2.3203e-08,"electron_error":3.9521e-08}
+{"grid":"sg3_like: de2 unpruned","points":171586,"pbe_energy":-76.2981058845763,"pbe_error_vs_limit":-1.5826e-07,"electron_error":1.5231e-06}
+{"grid":"sg3_like: mk + partition","points":52090,"pbe_energy":-76.2983241884809,"pbe_error_vs_limit":-2.1846e-04,"electron_error":-4.8866e-05}
+{"grid":"sg3_like: de2 + partition (as sg3_like)","points":50086,"pbe_energy":-76.298080303668,"pbe_error_vs_limit":2.5423e-05,"electron_error":-1.6553e-05}
+{"grid":"level1","points":67516,"pbe_energy":-76.298105703078,"pbe_error_vs_limit":2.3241e-08,"electron_error":3.7928e-07}
+{"grid":"limit","points":342006,"pbe_energy":-76.2981057263193,"pbe_error_vs_limit":0.0000e+00,"electron_error":8.8693e-09}

@@ -6,8 +6,9 @@
 #   MOL=o2       examples/o2_triplet.inp, unrestricted triplet
 #   MOL=benzene  examples/benzene.xyz, restricted
 #   MOL=atom_h, atom_c, atom_o  the single atom at the origin, unrestricted (doublet, triplet, triplet)
-# "matched" sets the radial scale to 3.3 R_BS (dft:tol_reset false). "default" writes no grid
-# line and keeps NWChem's pruning: its default (medium) grid. DFT_EXTRA adds lines to the dft
+# "matched" sets the radial scale to 3.3 R_BS (dft:tol_reset false). "matched_pruned" is "matched"
+# with NWChem's angular pruning kept. "default" writes no grid line and keeps NWChem's pruning:
+# its default (medium) grid. DFT_EXTRA adds lines to the dft
 # block, TAIL adds lines before the task line (the mp2 block of a double hybrid).
 name=$1 xc=$2 nrad=$3 nang=$4 mode=${5:-}
 mol=${MOL:-water}
@@ -106,8 +107,8 @@ cat <<IN
 IN
 [ -n "${DFT_EXTRA:-}" ] && printf '%s\n' "$DFT_EXTRA"
 echo "end"
-[ "$mode" = default ] || echo "set dft:no_prune logical true"
-[ "$mode" = matched ] && echo "set dft:tol_reset logical false"
+case $mode in default | matched_pruned) ;; *) echo "set dft:no_prune logical true" ;; esac
+case $mode in matched | matched_pruned) echo "set dft:tol_reset logical false" ;; esac
 [ -n "${TAIL:-}" ] && printf '%s\n' "$TAIL"
 echo "task dft energy"
 } > $name.nw

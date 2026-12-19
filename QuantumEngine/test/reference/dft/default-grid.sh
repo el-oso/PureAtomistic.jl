@@ -10,6 +10,6 @@ export OMP_NUM_THREADS=1
 for mol in water o2 benzene; do
   n="default_${mol}_pbe"
   MOL=$mol "$here/gen.sh" "$n" "xpbe96 cpbe96" 0 0 default
-  mpirun -np "${NP:-4}" "$NWCHEM" "$n.nw" > "$n.out" 2>&1 < /dev/null || true
+  ${MPIRUN:-mpirun} -np "${NP:-4}" "$NWCHEM" "$n.nw" > "$n.out" 2>&1 < /dev/null || true
   grep -H "Total DFT energy" "$n.out" || echo "$n FAILED"
 done

@@ -1,50 +1,94 @@
 # Point counts and the time of the exchange-correlation energy and potential on the atomic grids of
-# Mura-Knowles level 1 and (99, 590), nwchem_default, sg2_like and sg3_like, for water in 6-31G with
-# the converged Hartree-Fock density and PBE. One process; the rounds interleave the grids, and each
-# round takes the median of its Chairmarks samples; the report is the median over the rounds, with the
-# raw per-round medians kept in the output file.
+# Mura-Knowles level 1, nwchem_default, sg2_like and sg3_like, for water, the O2 triplet and benzene in
+# 6-31G with the converged Hartree-Fock density (restricted, unrestricted for O2) and each method of the
+# reference set. The method's own XC spec is timed; for a double hybrid that is its Kohn-Sham part.
+# One process; the rounds interleave the grids, and each round takes the median of its Chairmarks samples
+# (one evaluation each); the report is the median over the rounds, with the raw per-round medians kept in
+# the output file, one JSON line per cell.
 #
-# Usage: julia --project=QuantumEngine/bench -t N bench/grid_xc_time.jl OUT.json [ROUNDS]
+# Usage: julia --project=QuantumEngine/bench -t N bench/grid_xc_time.jl OUT.jsonl [ROUNDS]
 # Run through `xcjob submit --timing`; N workers evaluate the XC batches.
 
 include(joinpath(@__DIR__, "common.jl"))
-using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density
+using QuantumEngine: build_basis, Atom, Molecule
+using QuantumEngine.IO: read_xyz
+using QuantumEngine.Units: ANGSTROM_TO_BOHR
+using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density,
+    alpha_density, beta_density
 using QuantumEngine.DFT: build_grid, AtomicGridSpec, grid_level_spec, nwchem_default, sg2_like_specs, sg3_like_specs,
     resolve_functional, XCWorkspace, xc_energy_potential!
 using Printf
 
+const METHODS = (:lda, :pbe, :blyp, :b3lyp, :pbe0, :b2plyp, :dsd_pbep86, :tpss)
+const ORACLE_INPUTS = joinpath(pkgdir(QuantumEngine), "test", "oracle", "inputs")
+
 med(v) = (s = sort(v); s[cld(length(s), 2)])
 
-function main(out, rounds)
-    mol = case_molecule("water")
-    bs = QuantumEngine.Basis.build_basis(mol, "6-31g")
-    P = total_density(run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10)))
-    nworkers = Threads.nthreads()
+# The geometries of test/reference/dft: water examples/h2o_631g_sp.inp, O2 examples/o2_triplet.inp (Å),
+# benzene examples/benzene.xyz.
+function molecule(name)
+    name == "water" && return Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR), Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+    name == "o2" && return Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("O", [1.208, 0.0, 0.0] .* ANGSTROM_TO_BOHR)]; multiplicity = 3)
+    name == "benzene" && return Molecule(only(open(read_xyz, joinpath(ORACLE_INPUTS, "examples", "benzene.xyz"))).atoms)
+    throw(ArgumentError("grid_xc_time: unknown molecule $name"))
+end
+
+# Densities of the converged Hartree-Fock run: (P,) restricted, (Pα, Pβ) unrestricted.
+function densities(mol, bs)
+    opts = SCFOptions(energy_tol = 1.0e-10)
+    if mol.multiplicity == 1
+        return (total_density(run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = opts)),)
+    end
+    res = run_scf(UnrestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = opts)
+    return (alpha_density(res), beta_density(res))
+end
+
+evaluate!(V, ws, P::Tuple{Any}) = xc_energy_potential!(V[1], ws, P[1])
+evaluate!(V, ws, P::Tuple{Any, Any}) = xc_energy_potential!(V[1], V[2], ws, P[1], P[2])
+
+function time_molecule(io, molname, rounds, nworkers)
+    mol = molecule(molname)
+    bs = build_basis(mol, "6-31g")
+    P = densities(mol, bs)
+    V = map(_ -> zeros(bs.nao, bs.nao), P)
     grids = (
-        "mk_level1" => grid_level_spec(1), "mk_99_590" => AtomicGridSpec(99, 590), "nwchem_default" => AtomicGridSpec(75, 434; pruning = nwchem_default()),
+        "mk_level1" => grid_level_spec(1), "nwchem_default" => AtomicGridSpec(75, 434; pruning = nwchem_default()),
         "sg2_like" => sg2_like_specs(), "sg3_like" => sg3_like_specs(),
     )
-    method = resolve_functional(Val(:pbe), Float64)
     built = [(name, build_grid(mol, bs, spec; nworkers)) for (name, spec) in grids]
-    times = Dict(name => Float64[] for (name, _) in built)
-    for round in 1:rounds
-        for (name, g) in built
-            ws = XCWorkspace{Float64}(method, g, bs; nworkers)
+    for method in METHODS
+        spec = resolve_functional(Val(method), Float64)
+        times = Dict(name => Float64[] for (name, _) in built)
+        for round in 1:rounds, (name, g) in built
+            ws = XCWorkspace{Float64}(spec, g, bs; nworkers)
             try
-                V = zeros(bs.nao, bs.nao)
-                xc_energy_potential!(V, ws, P)
-                b = @be xc_energy_potential!(V, ws, P) evals = 1 samples = 50 seconds = Inf
+                evaluate!(V, ws, P)
+                b = @be evaluate!(V, ws, P) evals = 1 samples = 20 seconds = Inf
                 push!(times[name], med([s.time for s in b.samples]))
             finally
                 close(ws)
             end
         end
-    end
-    open(out, "w") do io
         for (name, g) in built
             t = med(times[name])
-            @printf("%-16s %8d points  XC %9.3f ms (median of %d rounds)\n", name, size(g.points, 2), 1.0e3 * t, rounds)
-            println(io, "{\"grid\":\"", name, "\",\"points\":", size(g.points, 2), ",\"threads\":", nworkers, ",\"median_s\":", t, ",\"rounds_s\":", times[name], "}")
+            @printf("%-8s %-11s %-16s %8d points  XC %9.3f ms (median of %d rounds)\n", molname, method, name, size(g.points, 2), 1.0e3 * t, rounds)
+            println(io, "{\"mol\":\"", molname, "\",\"method\":\"", method, "\",\"grid\":\"", name, "\",\"points\":", size(g.points, 2), ",\"threads\":", nworkers, ",\"median_s\":", t, ",\"rounds_s\":", times[name], "}")
+        end
+        flush(io)
+    end
+    return nothing
+end
+
+function main(out, rounds)
+    nworkers = Threads.nthreads()
+    open(out, "w") do io
+        for molname in ("water", "o2", "benzene")
+            time_molecule(io, molname, rounds, nworkers)
         end
     end
     return nothing

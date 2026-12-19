@@ -1,0 +1,15 @@
+{"mol":"benzene","method":"tpss","grid":"level1","points":260398,"energy":-232.244418954257,"iterations":15,"seconds":34.690}
+{"mol":"benzene","method":"b2plyp","grid":"level1","points":260398,"energy":-231.663563651512,"iterations":16,"seconds":13.455}
+{"mol":"benzene","method":"dsd_pbep86","grid":"level1","points":260398,"energy":-231.227668979151,"iterations":18,"seconds":10.831}
+{"mol":"benzene","method":"tpss","grid":"nwchem_default","points":203678,"energy":-232.244420962454,"iterations":15,"seconds":10.463}
+{"mol":"benzene","method":"b2plyp","grid":"nwchem_default","points":203678,"energy":-231.663561192885,"iterations":16,"seconds":7.105}
+{"mol":"benzene","method":"dsd_pbep86","grid":"nwchem_default","points":203678,"energy":-231.227668618325,"iterations":18,"seconds":7.959}
+{"mol":"benzene","method":"tpss","grid":"sg2_like","points":65396,"energy":-232.250332926247,"iterations":17,"seconds":4.228}
+{"mol":"benzene","method":"b2plyp","grid":"sg2_like","points":65396,"energy":-231.665825946833,"iterations":16,"seconds":2.900}
+{"mol":"benzene","method":"dsd_pbep86","grid":"sg2_like","points":65396,"energy":-231.229474633527,"iterations":17,"seconds":3.289}
+{"mol":"benzene","method":"tpss","grid":"sg3_like","points":144472,"energy":-232.247583862137,"iterations":16,"seconds":7.429}
+{"mol":"benzene","method":"b2plyp","grid":"sg3_like","points":144472,"energy":-231.664739933916,"iterations":15,"seconds":4.963}
+{"mol":"benzene","method":"dsd_pbep86","grid":"sg3_like","points":144472,"energy":-231.228594299654,"iterations":18,"seconds":5.479}
+{"mol":"benzene","method":"tpss","grid":"limit","points":1318414,"energy":-232.244429137653,"iterations":15,"seconds":54.900}
+{"mol":"benzene","method":"b2plyp","grid":"limit","points":1318414,"energy":-231.663560496406,"iterations":16,"seconds":32.663}
+{"mol":"benzene","method":"dsd_pbep86","grid":"limit","points":1318414,"energy":-231.227669149686,"iterations":18,"seconds":37.114}

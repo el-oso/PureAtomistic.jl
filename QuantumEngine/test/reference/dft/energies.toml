@@ -453,3 +453,355 @@ pbe0_explicit = -76.301032435034
 pbe_kw = -76.298105738458
 pbe_explicit = -76.298105738457
 pbe_pw91lda = -76.298105738457
+
+# Further references for the pruned-grid comparison. [limit.o2_*] and [limit.benzene_*] are the patched-build
+# limits as above; the benzene entries of BLYP, B3LYP, PBE0, TPSS, B2PLYP and DSD-PBEP86 use the grids
+# (150, 2702) and (300, 2702) only (benzene LDA and PBE, run on all six grids: (300, 2702) differs from
+# (600, 5810) by 2.5e-10 and 7.5e-10). [matched_pruned.*] is the stock build at 75 radial points, Lebedev 434, radial scale
+# 3.3 R_BS, Becke partition and NWChem's own angular pruning (pruned.sh).
+
+[limit.o2_lda]
+energy = -149.203242450391
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 8.4e-11
+sequence = [
+    { grid = [150, 2702], energy = -149.203242450500 },
+    { grid = [300, 2702], energy = -149.203242450459 },
+    { grid = [600, 2702], energy = -149.203242450375 },
+    { grid = [300, 1454], energy = -149.203242449805 },
+    { grid = [300, 5810], energy = -149.203242450406 },
+    { grid = [600, 5810], energy = -149.203242450391 },
+]
+
+[limit.o2_blyp]
+energy = -150.265571927370
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 9.0e-11
+sequence = [
+    { grid = [150, 2702], energy = -150.265571927425 },
+    { grid = [300, 2702], energy = -150.265571927419 },
+    { grid = [600, 2702], energy = -150.265571927329 },
+    { grid = [300, 1454], energy = -150.265571928963 },
+    { grid = [300, 5810], energy = -150.265571927387 },
+    { grid = [600, 5810], energy = -150.265571927370 },
+]
+
+[limit.o2_pbe0]
+energy = -150.111956114858
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 5.3e-10
+sequence = [
+    { grid = [150, 2702], energy = -150.111956115418 },
+    { grid = [300, 2702], energy = -150.111956115391 },
+    { grid = [600, 2702], energy = -150.111956115321 },
+    { grid = [300, 1454], energy = -150.111956113878 },
+    { grid = [300, 5810], energy = -150.111956114881 },
+    { grid = [600, 5810], energy = -150.111956114858 },
+]
+
+[limit.o2_b2plyp]
+energy = -150.028341191318
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 5.9e-11
+mp2 = -0.309245886566
+total = -150.111837580691
+sequence = [
+    { grid = [150, 2702], energy = -150.028341191313, mp2 = -0.309245886612, total = -150.111837580698 },
+    { grid = [300, 2702], energy = -150.028341191312, mp2 = -0.309245886612, total = -150.111837580697 },
+    { grid = [600, 2702], energy = -150.028341191267, mp2 = -0.309245886612, total = -150.111837580652 },
+    { grid = [300, 1454], energy = -150.028341191890, mp2 = -0.309245886800, total = -150.111837581326 },
+    { grid = [300, 5810], energy = -150.028341191326, mp2 = -0.309245886566, total = -150.111837580699 },
+    { grid = [600, 5810], energy = -150.028341191318, mp2 = -0.309245886566, total = -150.111837580691 },
+]
+
+[limit.o2_dsd_pbep86]
+energy = -149.809820815006
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 1.0e-07
+same_spin = -0.094132165375
+opposite_spin = -0.184670176802
+scs_mp2 = -0.121408235049
+total = -149.931229050055
+sequence = [
+    { grid = [150, 2702], energy = -149.809821211929, same_spin = -0.094132164868, opposite_spin = -0.184670174292, scs_mp2 = -0.121408233592, total = -149.931229445521 },
+    { grid = [300, 2702], energy = -149.809820743225, same_spin = -0.094132165324, opposite_spin = -0.184670177104, scs_mp2 = -0.121408235196, total = -149.931228978421 },
+    { grid = [600, 2702], energy = -149.809820801918, same_spin = -0.094132165261, opposite_spin = -0.184670176671, scs_mp2 = -0.121408234951, total = -149.931229036869 },
+    { grid = [300, 1454], energy = -149.809820771171, same_spin = -0.094132165228, opposite_spin = -0.184670176988, scs_mp2 = -0.121408235111, total = -149.931229006281 },
+    { grid = [300, 5810], energy = -149.809820712788, same_spin = -0.094132165427, opposite_spin = -0.184670177344, scs_mp2 = -0.121408235349, total = -149.931228948138 },
+    { grid = [600, 5810], energy = -149.809820815006, same_spin = -0.094132165375, opposite_spin = -0.184670176802, scs_mp2 = -0.121408235049, total = -149.931229050055 },
+]
+
+[limit.benzene_lda]
+energy = -230.037191847214
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 3.1e-10
+sequence = [
+    { grid = [150, 2702], energy = -230.037191847144 },
+    { grid = [300, 2702], energy = -230.037191846962 },
+    { grid = [600, 2702], energy = -230.037191846957 },
+    { grid = [300, 1454], energy = -230.037191838945 },
+    { grid = [300, 5810], energy = -230.037191847266 },
+    { grid = [600, 5810], energy = -230.037191847214 },
+]
+
+[limit.benzene_pbe]
+energy = -231.891641845526
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 7.5e-10
+sequence = [
+    { grid = [150, 2702], energy = -231.891641846534 },
+    { grid = [300, 2702], energy = -231.891641846273 },
+    { grid = [600, 2702], energy = -231.891641846216 },
+    { grid = [300, 1454], energy = -231.891641864048 },
+    { grid = [300, 5810], energy = -231.891641845729 },
+    { grid = [600, 5810], energy = -231.891641845526 },
+]
+
+[limit.benzene_blyp]
+energy = -232.086790484714
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 2.2e-10
+sequence = [
+    { grid = [150, 2702], energy = -232.086790484934 },
+    { grid = [300, 2702], energy = -232.086790484714 },
+]
+
+[limit.benzene_b3lyp]
+energy = -232.198631739333
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 1.9e-10
+sequence = [
+    { grid = [150, 2702], energy = -232.198631739520 },
+    { grid = [300, 2702], energy = -232.198631739333 },
+]
+
+[limit.benzene_pbe0]
+energy = -231.914817500128
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 1.9e-10
+sequence = [
+    { grid = [150, 2702], energy = -231.914817500315 },
+    { grid = [300, 2702], energy = -231.914817500128 },
+]
+
+[limit.benzene_tpss]
+energy = -232.244428273852
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 2.1e-10
+sequence = [
+    { grid = [150, 2702], energy = -232.244428273646 },
+    { grid = [300, 2702], energy = -232.244428273852 },
+]
+
+[limit.benzene_b2plyp]
+energy = -231.663560524506
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 1.2e-10
+mp2 = -0.653991353872
+total = -231.840138190051
+sequence = [
+    { grid = [150, 2702], energy = -231.663560524628, mp2 = -0.653991353881, total = -231.840138190176 },
+    { grid = [300, 2702], energy = -231.663560524506, mp2 = -0.653991353872, total = -231.840138190051 },
+]
+
+[limit.benzene_dsd_pbep86]
+energy = -231.227669266395
+build = "patched"
+grid = [300, 2702]
+# Largest minus smallest energy over (150, 2702) and (300, 2702).
+spread = 2.7e-08
+same_spin = -0.150337985359
+opposite_spin = -0.444743229492
+scs_mp2 = -0.273298407971
+total = -231.500967674366
+sequence = [
+    { grid = [150, 2702], energy = -231.227669293111, same_spin = -0.150337985075, opposite_spin = -0.444743229004, scs_mp2 = -0.273298407641, total = -231.500967700751 },
+    { grid = [300, 2702], energy = -231.227669266395, same_spin = -0.150337985359, opposite_spin = -0.444743229492, scs_mp2 = -0.273298407971, total = -231.500967674366 },
+]
+
+[matched_pruned.lda]
+energy = -75.817930065834
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.pbe]
+energy = -76.298105639869
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.blyp]
+energy = -76.364700405524
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.b3lyp]
+energy = -76.384950880646
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.pbe0]
+energy = -76.301032367797
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.tpss]
+energy = -76.388112576260
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.b2plyp]
+energy = -76.250205969834
+mp2 = -0.156091565631
+total = -76.292350692555
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.dsd_pbep86]
+energy = -76.134188363196
+same_spin = -0.033618704716
+opposite_spin = -0.110497571885
+scs_mp2 = -0.066968389278
+total = -76.201156752474
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_lda]
+energy = -149.203242547424
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_pbe]
+energy = -150.128313971544
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_blyp]
+energy = -150.265572115655
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_b3lyp]
+energy = -150.267546063786
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_pbe0]
+energy = -150.111956288675
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_tpss]
+energy = -150.293369693145
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_b2plyp]
+energy = -150.028341282739
+mp2 = -0.309245885558
+total = -150.111837671840
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.o2_dsd_pbep86]
+energy = -149.809819554256
+same_spin = -0.094132166665
+opposite_spin = -0.184670181486
+scs_mp2 = -0.121408237854
+total = -149.931227792109
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_lda]
+energy = -230.037191959566
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_pbe]
+energy = -231.891640691391
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_blyp]
+energy = -232.086792706829
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_b3lyp]
+energy = -232.198633374484
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_pbe0]
+energy = -231.914815733111
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_tpss]
+energy = -232.244422272045
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_b2plyp]
+energy = -231.663561564249
+mp2 = -0.653991144785
+total = -231.840139173341
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+
+[matched_pruned.benzene_dsd_pbep86]
+energy = -231.227669635966
+same_spin = -0.150337972123
+opposite_spin = -0.444743225286
+scs_mp2 = -0.273298402432
+total = -231.500968038399
+build = "stock"
+# 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
+grid = [75, 434]
+

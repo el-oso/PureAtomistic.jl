@@ -248,3 +248,17 @@ end
         @test abs(DensityCheck.integrate(mol, bs, specs, P) - 10) <= bound
     end
 end
+
+# No pruning scheme meets the 1e-6 Eh energy criterion on the whole reference set (docs/src/dft.md,
+# "Energy errors"), so none is exported as a named option; the types a spec holds and the schedule function stay.
+@testitem "pruning: no scheme is a named option" begin
+    using QuantumEngine.DFT: DFT
+    exported = names(DFT)
+    for name in (:nwchem_default, :sg2_like, :sg3_like, :sg2_like_specs, :sg3_like_specs)
+        @test name ∉ exported
+        @test isdefined(DFT, name)
+    end
+    for name in (:PruningScheme, :ShellPartition, :pruned_order, :AtomicGridSpec)
+        @test name ∈ exported
+    end
+end

@@ -3,7 +3,8 @@
 An independent reference for QuantumEngine's Kohn–Sham energies, computed by NWChem 7.3.1
 (ECL-2.0) with its built-in functionals: water/6-31G, restricted, with LDA, PBE, BLYP, B3LYP,
 PBE0, TPSS and the double hybrids B2PLYP and DSD-PBEP86, and the O2 triplet in 6-31G,
-unrestricted, with PBE and B3LYP. NWChem is a comparison target outside QuantumEngine's dependencies; nothing of it
+unrestricted, with PBE, B3LYP and TPSS (limits also for the other methods, see "References for the
+pruned-grid comparison"), and benzene. NWChem is a comparison target outside QuantumEngine's dependencies; nothing of it
 enters the repository but these scripts, inputs and outputs.
 
 ## Build
@@ -58,7 +59,7 @@ are still dropped.
 `gen.sh` writes each input; every trimmed output starts with the echoed input deck.
 
 - Geometry (`MOL`): water `examples/h2o_631g_sp.inp`, O2 `examples/o2_triplet.inp` (`odft`,
-  `mult 3`), benzene `examples/benzene.xyz` (default grid only), converted to bohr with
+  `mult 3`), benzene `examples/benzene.xyz`, converted to bohr with
   QuantumEngine's `BOHR_TO_ANGSTROM = 0.529177210903`, `noautoz noautosym nocenter`.
 - Basis: QuantumEngine's `data/basis_sets/6-31g.gbs`, written into the input, Cartesian.
 - `direct`; `convergence energy 1e-11 density 1e-9`; `tolerances tight tol_rho 1e-20 accCoul 30
@@ -184,6 +185,32 @@ echoed input and the grid summary, `.shells` the lines `irsh iang` and `.radial`
 `nq_ctr_tot` tally in the debug output adds the full rule for every shell and is not the pruned count. The scheme is
 in `docs/src/dft.md`.
 
+## References for the pruned-grid comparison
+
+`energies.toml` also holds, for the comparison of the pruned atomic grids with NWChem (`docs/src/dft.md`):
+
+- `[limit.o2_lda]`, `o2_blyp`, `o2_pbe0`, `o2_b2plyp`, `o2_dsd_pbep86`: the O2 limits (patched build, the six
+  grids of `limit.sh`; the double hybrids use the unrestricted MP2 of `dftmp2 semidirect` with one frozen
+  orbital per atom pair as for water).
+- `[limit.benzene_<method>]` for the eight methods. LDA and PBE ran on the six grids of `limit.sh` (150 to 600
+  radial points; Lebedev 1454 to 5810). BLYP, B3LYP, PBE0, TPSS, B2PLYP and DSD-PBEP86 ran on (150, 2702) and
+  (300, 2702) only (`GRIDS="150:22 300:22"`), so their limit is the (300, 2702) energy and the spread is the
+  difference of the two. For LDA and PBE the (300, 2702) energy differs from (600, 5810) by 2.5e-10 and 7.5e-10 Ha.
+  As for water, DSD-PBEP86 does not converge to 1e-9 Ha on these grids (benzene: 2.7e-8 Ha between the two grids).
+- `[matched_pruned.<key>]` (`pruned.sh`, stock build): 75 radial points, Lebedev 434, radial scale 3.3 R_BS
+  (`dft:tol_reset false`), Becke partition, and NWChem's angular pruning left on (`dft:no_prune` unset). This is
+  the closest NWChem run to QuantumEngine's `nwchem_default`; it differs from it by the radial scale and the
+  Bragg–Slater radii as for `[matched]`. The eight methods for water, O2 and benzene.
+- `MPIRUN=mpiexec.hydra` selects the MPICH launcher on a host whose `mpirun` is another MPI.
+
+NWChem cannot run the SG-2-like and SG-3-like grids. The `GRID` directive of the NWChem manual (`doc/user/dft.tex`,
+section "GRID --- Numerical Integration of the XC Potential") takes one radial and one angular size per atom
+type; the angular pruning is a fixed schedule of five radius ranges in `grid_list.F` that the rtdb entry
+`dft:no_prune` switches on or off as a whole, and no input sets an angular rule per radial shell or a
+double-exponential radial rule. There is therefore no NWChem reference for those two grids.
+
+`toml.sh` prints the `energies.toml` entries of finished runs in `work/`.
+
 ## Reproducing
 
 From this directory on a Linux host with the build above:
@@ -199,6 +226,10 @@ From this directory on a Linux host with the build above:
     MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp tpss
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./default-grid.sh
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./atoms.sh
+    for mol in water o2 benzene; do MOL=$mol NWCHEM=<source tree>/bin/LINUX64/nwchem ./pruned.sh lda pbe blyp b3lyp pbe0 tpss b2plyp dsd_pbep86; done
+    MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh lda blyp pbe0 b2plyp dsd_pbep86
+    MOL=benzene NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh lda pbe
+    MOL=benzene GRIDS="150:22 300:22" NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh blyp b3lyp pbe0 tpss b2plyp dsd_pbep86
     ./trim.sh
 
 `MOL=o2` before `run.sh` or `limit.sh` runs the O2 triplet, and the methods to run follow the

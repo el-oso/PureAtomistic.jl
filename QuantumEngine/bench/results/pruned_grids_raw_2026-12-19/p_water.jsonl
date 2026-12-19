@@ -1,0 +1,8 @@
+{"mol":"water","method":"lda","grid":"mk_75_434","points":97050,"energy":-75.8179300297162,"iterations":12,"seconds":14.182}
+{"mol":"water","method":"pbe","grid":"mk_75_434","points":97050,"energy":-76.2981055967434,"iterations":12,"seconds":6.185}
+{"mol":"water","method":"blyp","grid":"mk_75_434","points":97050,"energy":-76.3647003461375,"iterations":12,"seconds":3.667}
+{"mol":"water","method":"b3lyp","grid":"mk_75_434","points":97050,"energy":-76.384950834783,"iterations":12,"seconds":2.955}
+{"mol":"water","method":"pbe0","grid":"mk_75_434","points":97050,"energy":-76.3010323388733,"iterations":13,"seconds":0.447}
+{"mol":"water","method":"tpss","grid":"mk_75_434","points":97050,"energy":-76.3881125408403,"iterations":11,"seconds":9.845}
+{"mol":"water","method":"b2plyp","grid":"mk_75_434","points":97050,"energy":-76.2502059426656,"iterations":14,"seconds":0.466}
+{"mol":"water","method":"dsd_pbep86","grid":"mk_75_434","points":97050,"energy":-76.1341880244112,"iterations":16,"seconds":2.947}

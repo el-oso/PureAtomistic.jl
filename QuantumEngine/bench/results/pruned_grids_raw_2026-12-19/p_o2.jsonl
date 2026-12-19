@@ -1,0 +1,8 @@
+{"mol":"o2","method":"lda","grid":"mk_75_434","points":64916,"energy":-149.203242550763,"iterations":32,"seconds":16.941}
+{"mol":"o2","method":"pbe","grid":"mk_75_434","points":64916,"energy":-150.128314020334,"iterations":32,"seconds":8.025}
+{"mol":"o2","method":"blyp","grid":"mk_75_434","points":64916,"energy":-150.265572110412,"iterations":43,"seconds":5.809}
+{"mol":"o2","method":"b3lyp","grid":"mk_75_434","points":64916,"energy":-150.267546059151,"iterations":32,"seconds":4.845}
+{"mol":"o2","method":"pbe0","grid":"mk_75_434","points":64916,"energy":-150.111956331179,"iterations":43,"seconds":2.153}
+{"mol":"o2","method":"tpss","grid":"mk_75_434","points":64916,"energy":-150.293369793174,"iterations":59,"seconds":15.383}
+{"mol":"o2","method":"b2plyp","grid":"mk_75_434","points":64916,"energy":-150.028341277958,"iterations":33,"seconds":1.528}
+{"mol":"o2","method":"dsd_pbep86","grid":"mk_75_434","points":64916,"energy":-149.80982029507,"iterations":34,"seconds":4.484}
