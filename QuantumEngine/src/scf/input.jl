@@ -214,46 +214,29 @@ function _stage_start(
             )
         end
     end
-    if isempty(U)
-        return _stage_field(f, ref, method, inp, mol, bs, logger, options, cancel)
-    else
-        return _stage_field(f, ref, WithHubbard(method, U), inp, mol, bs, logger, options, cancel)
-    end
-end
-
-# The method in the input's uniform electric field when it gives one.
-function _stage_field(
-        f::F, ref::AbstractReference, method::AbstractMethod, inp::Input.InputFile, mol::Molecule,
-        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
-    ) where {F, T}
+    # The Hubbard U (an empty set when off) and the field (zero when off) are values of one type:
+    # a presence-dependent type would compile every later stage once more.
     field = inp.electric_field
-    if field === nothing
-        return _stage_guess(f, ref, method, inp, mol, bs, logger, options, cancel)
-    else
+    if !isnothing(field)
         log_print(logger, Normal, @msg("scf: uniform electric field ($(field[1]), $(field[2]), $(field[3])) au"))
-        return _stage_guess(f, ref, WithField(method, field), inp, mol, bs, logger, options, cancel)
     end
+    decorated = WithField(WithHubbard(method, U), something(field, zero(SVector{3, Float64})))
+    start = _input_guess(inp, ref, mol, bs, logger, options.lenient)
+    return _stage_run(f, ref, decorated, start, mol, bs, logger, options, cancel)
 end
 
 # The starting guess: the checkpoint's when the input restarts and it is usable, else the input's.
-function _stage_guess(
-        f::F, ref::AbstractReference, method::AbstractMethod, inp::Input.InputFile, mol::Molecule,
-        bs::BasisSet{T}, logger::Logger, options::SCFOptions{T}, cancel::Threads.Atomic{Bool},
-    ) where {F, T}
-    guesses = inp.load_checkpoint ? _restart_guess(inp, ref, mol, bs, logger, options.lenient) : DensityGuess{nspin(ref), T}[]
-    if !isempty(guesses)
-        return _stage_run(f, ref, method, guesses[begin], mol, bs, logger, options, cancel)
-    elseif inp.guess === :sad
-        return _stage_run(f, ref, method, SADGuess(copy(inp.guess_charges), copy(inp.guess_spins)), mol, bs, logger, options, cancel)
-    elseif inp.guess === :gwh
-        return _stage_run(f, ref, method, GWHGuess(), mol, bs, logger, options, cancel)
-    elseif inp.guess === :core
-        return _stage_run(f, ref, method, CoreGuess(), mol, bs, logger, options, cancel)
-    elseif inp.guess === :default
-        return _stage_run(f, ref, method, DefaultGuess(), mol, bs, logger, options, cancel)
-    else
-        throw(ArgumentError(@msg("scf: unknown guess :$(inp.guess) (expected :default, :sad, :gwh or :core)")))
-    end
+function _input_guess(
+        inp::Input.InputFile, ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, logger::Logger, lenient::Bool,
+    ) where {T}
+    N = nspin(ref)
+    guesses = inp.load_checkpoint ? _restart_guess(inp, ref, mol, bs, logger, lenient) : DensityGuess{N, T}[]
+    isempty(guesses) || return StartGuess{N, T}(DENSITY_GUESS, Int[], Int[], [guesses[begin]])
+    inp.guess === :sad && return StartGuess{N, T}(SAD_GUESS, copy(inp.guess_charges), copy(inp.guess_spins), DensityGuess{N, T}[])
+    inp.guess === :gwh && return StartGuess{N, T}(GWH_GUESS)
+    inp.guess === :core && return StartGuess{N, T}(CORE_GUESS)
+    inp.guess === :default && return StartGuess{N, T}(DEFAULT_GUESS)
+    throw(ArgumentError(@msg("scf: unknown guess :$(inp.guess) (expected :default, :sad, :gwh or :core)")))
 end
 
 function _stage_run(
