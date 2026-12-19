@@ -593,6 +593,13 @@ One run does not reach its result at the tolerances stated, and no tolerance was
   the threshold 1e-6. On the 75-shell, 770-point atomic grid the same run converges in 184 iterations. The
   triplet UKS and ROKS runs and the Zn4O RKS run converge on level 1.
 
+  The grid error on the converged singlet density (`bench/acceptance/grid_probe.jl`; reference: 150 shells, 770
+  points, the largest Lebedev rule in the table) is, for level 1 (75, 302): XC energy +3.30e-4 Ha, electron count
+  −3.76e-4 per spin, largest potential-matrix entry error 2.98e-4; for (75, 770): +1.09e-5 Ha, +3.4e-5, 2.0e-6.
+  The two converged runs differ by 3.19e-4 Ha, the level-1 XC energy error. The commutator falls by a few percent
+  per iteration on both grids (the 770-point run needs 184 iterations, the triplet 103); the level-1 commutator
+  was still falling at iteration 200. Whether level 1 would converge in more iterations was not run.
+
 The oracle's element table stops at Ar, so none of these runs has an oracle arm: only the
 wall time and the peak memory of QuantumEngine are recorded. Zn4O(HCOO)6 on `DirectJK` takes 83 s per iteration on
 one worker after the first iteration (24 s) and holds 1.0 GiB.
