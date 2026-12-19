@@ -62,8 +62,8 @@ end
 _refuse_pt2(::Union{HFBuilder, RIBuilder}) = nothing
 _refuse_pt2(b::KSBuilder) = _refuse_pt2(b.xc)
 _refuse_pt2(::Nothing) = nothing
-# The functional is read from the workspace's concretely typed job, not from its abstractly typed spec.
-_refuse_pt2(t::XCTerm) = _refuse_pt2(t.ws.job.f, t.ws.spec.name)
+# The functional is read from the workspace's concretely typed job.
+_refuse_pt2(t::XCTerm) = _refuse_pt2(t.ws.job.f, t.ws.name)
 function _refuse_pt2(f, name::Symbol)
     pt2_fractions(f) == (0, 0) || throw(
         NotImplemented(
@@ -92,11 +92,10 @@ _xc_workspace(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers) = nothing
 _xc_workspace(b::KSBuilder, bs, mol, nworkers) = _xc_workspace(b.xc, bs, mol, nworkers)
 _xc_workspace(::Nothing, bs, mol, nworkers) = nothing
 
-# The spec field of the term's workspace is abstractly typed, so the spec handed on is rebuilt around the
-# concretely typed functional of the workspace's job: the workspace type is then known at compile time.
+# The spec handed on is rebuilt around the concretely typed functional of the workspace's job.
 function _xc_workspace(t::XCTerm, bs, mol, nworkers)
-    spec = t.ws.spec
-    return XCGradientWorkspace(XCSpec(spec.name, t.ws.job.f, spec.family), t.ws.job.grid, bs, mol; nworkers)
+    ws = t.ws
+    return XCGradientWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol; nworkers)
 end
 
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)

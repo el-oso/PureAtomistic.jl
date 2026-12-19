@@ -1630,6 +1630,7 @@ QuantumEngine.SCF.total
 QuantumEngine.SCF.IterationRecord
 QuantumEngine.SCF.SCFResult
 QuantumEngine.SCF.SCFSummary
+QuantumEngine.SCF.correlation_energy
 QuantumEngine.SCF.total_density
 QuantumEngine.SCF.alpha_density
 QuantumEngine.SCF.beta_density
@@ -1670,6 +1671,7 @@ QuantumEngine.SCF.FieldBuilder
 QuantumEngine.SCF.WithHubbard
 QuantumEngine.SCF.HubbardBuilder
 QuantumEngine.SCF.KohnSham
+QuantumEngine.SCF.KohnShamWord
 QuantumEngine.SCF.KSBuilder
 QuantumEngine.SCF.fock_builder
 QuantumEngine.SCF.fock!

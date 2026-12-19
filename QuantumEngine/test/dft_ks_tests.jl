@@ -248,3 +248,92 @@ end
     # `Ref` so that the method runs instead of being inlined away.
     @test !SCF._xc_shares_memory(zeros(2, 2), Ref{Any}(nothing)[])
 end
+
+# The method that holds the registry word as a value runs the energies of the typed `KohnSham` of the
+# same word: the arithmetic is the typed kernel's, so the energy, the iteration count and the
+# orbitals agree exactly, restricted and unrestricted, with the decorators and with RI.
+@testitem "ks word: equals the typed method" setup = [Fixtures, KSCheck] begin
+    using QuantumEngine: build_basis, SCF
+    using QuantumEngine.System: Molecule
+    using QuantumEngine.SCF: KohnSham, KohnShamWord, KOHN_SHAM_WORDS, run_scf, PackedJK, RIJK, WithField, WithHubbard
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference, SCFOptions
+    using StaticArrays: SVector
+    water = Fixtures.water()
+    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
+    bs = build_basis(water, "sto-3g")
+    bsc = build_basis(cation, "sto-3g")
+    # One word of the LDA family and one hybrid GGA, restricted; then a decorated unrestricted run on RI.
+    for name in (:lda, :b3lyp)
+        i = findfirst(v -> SCF._val_symbol(v) === name, KOHN_SHAM_WORDS)
+        typed = run_scf(RestrictedReference(), water, bs, KohnSham(spec(name), PackedJK()); options = OPTIONS)
+        word = run_scf(RestrictedReference(), water, bs, KohnShamWord(i, PackedJK()); options = OPTIONS)
+        @test word.energy == typed.energy
+        @test word.iterations == typed.iterations
+        @test word.mo_coefficients == typed.mo_coefficients
+    end
+    pbe = findfirst(v -> SCF._val_symbol(v) === :pbe, KOHN_SHAM_WORDS)
+    aux = build_basis(cation, "def2-universal-jkfit")
+    long = SCFOptions(energy_tol = 1.0e-10, max_iterations = 300)
+    decorate(m) = WithField(WithHubbard(m, ["O" => 0.15]), SVector(0.0, 0.0, 0.01))
+    typed = run_scf(UnrestrictedReference(), cation, bsc, decorate(KohnSham(spec(:pbe), RIJK(aux))); options = long)
+    word = run_scf(UnrestrictedReference(), cation, bsc, decorate(KohnShamWord(pbe, RIJK(aux))); options = long)
+    @test word.energy == typed.energy
+    @test word.iterations == typed.iterations
+    # A grid dictionary is held as one concrete type and gives the grid of the typed method.
+    g = QuantumEngine.DFT.grid_level_spec(0)
+    m = KohnShamWord(pbe, PackedJK(); grid = Dict(8 => g, 1 => g))
+    @test m isa KohnShamWord{PackedJK} && m.grids == Dict(8 => g, 1 => g)
+    @test_throws "grid dictionary with an entry for every element" KohnShamWord(pbe, PackedJK(); grid = Dict{Int, typeof(g)}())
+    @test_throws "word index in 1:$(length(KOHN_SHAM_WORDS))" KohnShamWord(0, PackedJK())
+    @test_throws "word index in 1:$(length(KOHN_SHAM_WORDS))" KohnShamWord(length(KOHN_SHAM_WORDS) + 1, PackedJK())
+    b2plyp = findfirst(v -> SCF._val_symbol(v) === :b2plyp, KOHN_SHAM_WORDS)
+    @test_throws "the functional b2plyp has a PT2 term" run_scf(RestrictedOpenReference(), cation, bsc, KohnShamWord(b2plyp, PackedJK()))
+    # Every registry word of the LDA and GGA families has a slot, and no other.
+    families = Dict(w => spec(w).family for w in QuantumEngine.DFT.available_functionals())
+    @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga))
+end
+
+@testitem "ks word: signatures" setup = [Fixtures, KSCheck] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.SCF: KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, fock_builder, fock!, exact_exchange
+    using QuantumEngine.Integrals: overlap, core_hamiltonian
+    using StrictMode, StrictModeTest
+    using StrictModeTest: @test_noalloc
+    StrictMode.assert_enabled()
+    SCFm = QuantumEngine.SCF
+    mol = Fixtures.water()
+    bs = build_basis(mol, "sto-3g")
+    S, H = overlap(bs), core_hamiltonian(bs, mol)
+    M = Matrix{Float64}
+    T1, T2 = Tuple{M}, NTuple{2, M}
+    m = KohnShamWord(2, PackedJK())
+    b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
+    B, X, I = typeof(b), typeof(b.xc), typeof(b.hf)
+    W = typeof(KOHN_SHAM_WORDS)
+    G = QuantumEngine.DFT.MolecularGrid{Float64}
+    sigs = Any[
+        (fock!, (T1, B, T1, T1, Tuple{Vector{Float64}})), (fock!, (T2, B, T2, T2, NTuple{2, Vector{Float64}})),
+        (SCFm._xc!, (X, T2, Val{1})), (SCFm._xc!, (X, T2, Val{2})), (SCFm._add_xc!, (M, X, Int)),
+        (SCFm._xc_shares_memory, (M, X)), (SCFm._close_xc, (X,)), (SCFm._park_xc, (X,)), (SCFm._unpark_xc, (X,)),
+        (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{1})), (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{2})),
+        (SCFm._check_builder, (typeof(m), typeof(bs), Int, Int, Int)), (SCFm._ks_builder, (I, X, Float64)),
+        (SCFm._ks_sum_term, (I, G, typeof(bs), Int, Int)),
+        (SCFm._word_slots, (W, Int, Int, G, typeof(bs), Int, Type{Float64})),
+        (SCFm._word_exchange, (Type{Float64}, W, Int, Int)), (SCFm._word_pt2, (W, Int, Int)), (SCFm._word_name, (W, Int, Int)),
+        (SCFm._word_index, (W, Symbol, Int)),
+        (Core.kwcall, (NamedTuple{(:nworkers, :memory_limit_bytes), Tuple{Int, Int}}, typeof(fock_builder), typeof(m), RestrictedReference, typeof(bs), typeof(mol), M, M)),
+        (SCFm._check_reference_method, (QuantumEngine.SCF.RestrictedOpenReference, typeof(m))),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # The slot evaluation and the builder's `fock!` allocate nothing.
+    noalloc = Any[
+        (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{1})), (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{2})),
+        (fock!, (T1, B, T1, T1, Tuple{Vector{Float64}})), (fock!, (T2, B, T2, T2, NTuple{2, Vector{Float64}})),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:typestable, :noboxing, :noalloc)))
+    n = bs.nao
+    C = [sin(i * j) / (i + j) for i in 1:n, j in 1:5]
+    F, P = (zeros(n, n),), (2 .* (C * C'),)
+    @test (@test_noalloc fock!(F, b, P, (zeros(n, 0),), (zeros(0),))).xc isa Float64
+    close(b)
+end

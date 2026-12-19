@@ -136,7 +136,7 @@ end
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     ws = XCWorkspace(spec, build_grid(mol, bs, grid_level_spec(0)), bs)
-    @test ws.spec.name === :tpss
+    @test ws.name === :tpss && ws.family === :mgga
     close(ws)
 end
 
@@ -219,7 +219,7 @@ end
         M = Matrix{T}
         O = typeof(DFT._output_views(ws.job.workers[1].out, 1))
         Ou = typeof(DFT._output_views(ws.job.workers[1].outu, 1))
-        F = typeof(ws.spec.functional)
+        F = typeof(ws.job.f)
         AB = DFT.AOBatch{T}
         append!(
             sigs, Any[
@@ -244,7 +244,7 @@ end
                 (DFT._tau_weight!, (W, O, Int, T, Val{:gga})),
                 (DFT._tau_block!, (W, AB, Int, Int, Val{:gga})),
                 (DFT._output_views, (typeof(ws.job.workers[1].out), Int)),
-                (DFT._xc_worker, (Type{T}, typeof(ws.spec.functional), Int, Int)),
+                (DFT._xc_worker, (Type{T}, typeof(ws.job.f), Int, Int)),
             ]
         )
         close(ws)

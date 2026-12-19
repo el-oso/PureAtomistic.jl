@@ -201,5 +201,6 @@ end
         RestrictedReference(), -1.0, 3, (P,), (F,), (Float32.(C),), (ε,), (occ,), 2, 2, ec, hist
     )
     s = SCFSummary{Float64}(-1.0, 3, 2, 1, 2)
-    @test (s.energy, s.iterations, s.n_alpha, s.n_beta, s.nspin) === (-1.0, 3, 2, 1, 2)
+    @test (s.energy, s.iterations, s.n_alpha, s.n_beta, s.nspin, s.correlation_energy) === (-1.0, 3, 2, 1, 2, 0.0)
+    @test SCFSummary{Float64}(-1.0, 3, 2, 1, 2, -0.1).correlation_energy === -0.1
 end

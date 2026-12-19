@@ -11,15 +11,15 @@
 there is no nuclear term. The field applies to both spins of an unrestricted reference. Throws an
 `ArgumentError` for a field with an entry that is not finite.
 """
-struct WithField{M <: AbstractMethod, F <: Real} <: AbstractMethod
+struct WithField{M <: AbstractMethod} <: AbstractMethod
     method::M
-    field::SVector{3, F}
-    function WithField{M, F}(method, field) where {M, F}
+    field::SVector{3, Float64}
+    function WithField{M}(method, field) where {M}
         all(isfinite, field) || throw(ArgumentError(@msg("scf: WithField needs a finite field, got ($(field[1]), $(field[2]), $(field[3]))")))
-        return new{M, F}(method, field)
+        return new{M}(method, field)
     end
 end
-WithField(method::AbstractMethod, field::SVector{3, F}) where {F <: Real} = WithField{typeof(method), F}(method, field)
+WithField(method::AbstractMethod, field::SVector{3}) = WithField{typeof(method)}(method, SVector{3, Float64}(field))
 
 """
     FieldBuilder{T,B} <: AbstractFockBuilder{T}

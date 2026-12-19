@@ -716,7 +716,7 @@ _run_with_stability(ref, mol, bs, method::AbstractMethod, args...) =
 # and logged; under `:follow` an unstable result is rerun from its orbitals rotated along the lowest
 # mode, at most `max_follow` times.
 function _run_with_stability(
-        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::HartreeFock, guess, stability::Symbol,
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::HartreeFock, guess::StartGuess, stability::Symbol,
         max_follow::Int, max_products::Int, options::SCFOptions{T}, logger::Logger, cancel::Threads.Atomic{Bool}, S, H, boys::F, boys_eri::G,
     ) where {T, F, G}
     r, next, unstable, λ = _run_checked(ref, mol, bs, method, guess, stability, max_products, options, logger, cancel, S, H, boys, boys_eri)
@@ -736,14 +736,15 @@ end
 # returns. Returns the result, the guess of the next run (the result's own orbitals when no follow
 # is due), whether a follow is due and the lowest eigenvalue.
 function _run_checked(
-        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, guess, stability::Symbol,
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, guess::StartGuess, stability::Symbol,
         max_products::Int, options::SCFOptions{T}, logger::Logger, cancel::Threads.Atomic{Bool}, S, H, boys::F, boys_eri::G,
     ) where {T, F, G}
     st = SCFState(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)
     try
         r = resume_scf(st; logger, cancel)
         unpark!(st.builder)
-        return _analyze(r, st, stability, max_products, logger)
+        res, next, unstable, λ = _analyze(r, st, stability, max_products, logger)
+        return res, _start_guess(next, ref, T), unstable, λ
     finally
         close(st)
     end
@@ -873,7 +874,7 @@ function run_scf_follow(
     finally
         close(b)
     end
-    return _run_with_stability(U, mol, bs, method, next, :follow, max_follow, stability_max_products, options, logger, cancel, S, H, boys, boys_eri)
+    return _run_with_stability(U, mol, bs, method, _start_guess(next, U, T), :follow, max_follow, stability_max_products, options, logger, cancel, S, H, boys, boys_eri)
 end
 
 # A restricted result in UHF form: half the density and the occupations in each channel, the
