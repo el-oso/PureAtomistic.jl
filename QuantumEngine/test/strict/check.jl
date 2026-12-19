@@ -61,6 +61,14 @@ has_noalloc_names(M) = any(n -> occursin(NOALLOC_ONLY, string(n)) && isdefined(M
 modules_for(g, modules) = g === :noalloc ? filter(has_noalloc_names, collect(modules)) : collect(modules)
 oneline(err) = replace(sprint(showerror, err), '\n' => " | ")
 
+# Runs `f()` and prints `TIME <label> <seconds>`.
+function timed(f, label)
+    t = time()
+    r = f()
+    println("TIME ", label, " ", round(time() - t; digits = 1))
+    return r
+end
+
 # The entry points the proofs judge: the exported and public functions of a module, which are its
 # public calls and the kernels the oracle gate times, every in-place (`!`) kernel, and the functions of `EXTRA_ENTRIES`. The
 # proofs analyze the call tree under each.
@@ -145,8 +153,8 @@ end
 function judge_modules(modules)
     for g in (:typestable, :noboxing)
         n = try
-            sigs = proof_signatures(g, modules)
-            test_signatures(sigs; guarantees = (g,))
+            sigs = timed(() -> proof_signatures(g, modules), "select $g")
+            timed(() -> test_signatures(sigs; guarantees = (g,)), "proof $g ($(length(sigs)) signatures)")
             length(sigs)
         catch err
             err isa StrictMode.StrictViolation || rethrow()
@@ -159,7 +167,7 @@ function judge_modules(modules)
     for g in (:noalloc, :noboxing)
         n = 0
         for M in modules_for(g, modules)
-            fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
+            fs = timed(() -> audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false), "scan $g $(nameof(M))")
             for f in fs
                 f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
             end
@@ -242,58 +250,73 @@ function judge_other_methods()
 end
 
 # The package section.
-# Atoms built from `String` symbols in both precisions are compiled before the workload.
-for T in (Float64, Float32)
-    P.Atom("O", T[0, 0, 0])
-    P.Atom("H", T[0, 0, 1]; mass = 2)
-    P.Atom("O@", T[0, 0, 2])
-end
-run_workload()
-for M in MODULES
-    println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
-end
-
-# No compiled specialization of a submodule carries an unresolved call (`test_calls`; the top module
-# owns no functions and is not swept), and every exemption is still needed (`test_exemptions`). Both
-# read the specializations the workload compiled, so they run before the judging below adds none.
-for M in MODULES
-    n = try
-        length(test_calls(M))
-    catch err
-        err isa StrictMode.StrictViolation || rethrow()
-        println("FAIL calls ", nameof(M), " | ", oneline(err))
-        0
+function package_section()
+    # Atoms built from `String` symbols in both precisions are compiled before the workload.
+    for T in (Float64, Float32)
+        P.Atom("O", T[0, 0, 0])
+        P.Atom("H", T[0, 0, 1]; mass = 2)
+        P.Atom("O@", T[0, 0, 2])
     end
-    println("CALLS ", nameof(M), " ", n)
-    println("EXEMPT ", nameof(M), " ", length(test_exemptions(M)))
+    timed(run_workload, "workload")
+    for M in MODULES
+        println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
+    end
+
+    # No compiled specialization of a submodule carries an unresolved call (`test_calls`; the top module
+    # owns no functions and is not swept), and every exemption is still needed (`test_exemptions`). Both
+    # read the specializations the workload compiled, so they run before the judging below adds none.
+    for M in MODULES
+        n = try
+            length(test_calls(M))
+        catch err
+            err isa StrictMode.StrictViolation || rethrow()
+            println("FAIL calls ", nameof(M), " | ", oneline(err))
+            0
+        end
+        println("CALLS ", nameof(M), " ", n)
+        println("EXEMPT ", nameof(M), " ", length(test_exemptions(M)))
+    end
+    println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
+    timed(() -> judge_modules(MODULES), "judge modules")
+    timed(judge_other_methods, "judge other")
+    return nothing
 end
-println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
-judge_modules(MODULES)
-judge_other_methods()
 
 # The control section. The failing control of the listing: a method of a Base function that
 # `OTHER_METHODS` does not list, on a type of the package. The failing control of the gates: a
 # struct of `Errors` with an abstractly typed field, a function on it that is type-unstable,
 # allocates and boxes, a second such function whose name ends in `!` (the only names `:noalloc` is
 # judged on), and a `showerror` method that is type-unstable.
-println("CONTROL")
-EXTRA_ENTRIES[:Errors] = [:_control_value, :_control_value!]
-@eval P.Errors struct _ControlReal
-    x::Float64
+function control_calls()
+    abs2(P.Errors._ControlReal(2.0))
+    c = P.Errors._Control(2.0)
+    P.Errors._control_value(c)
+    P.Errors._control_value!(c)
+    showerror(IOBuffer(), c)
+    return nothing
 end
-@eval P.Errors Base.abs2(c::_ControlReal) = c.x * c.x
-@eval P.Errors struct _Control <: Exception
-    x::Real
+
+function control_section()
+    EXTRA_ENTRIES[:Errors] = [:_control_value, :_control_value!]
+    @eval P.Errors struct _ControlReal
+        x::Float64
+    end
+    @eval P.Errors Base.abs2(c::_ControlReal) = c.x * c.x
+    @eval P.Errors struct _Control <: Exception
+        x::Real
+    end
+    @eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
+    @eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
+    @eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
+    Base.invokelatest(control_calls)
+    Base.invokelatest(judge_modules, (P.Errors,))
+    Base.invokelatest(judge_other_methods)
+    return nothing
 end
-@eval P.Errors _control_value(c::_Control) = [c.x][1] * c.x
-@eval P.Errors _control_value!(c::_Control) = [c.x][1] * c.x
-@eval P.Errors Base.showerror(io::Base.IO, c::_Control) = print(io, c.x * c.x)
 
-abs2(P.Errors._ControlReal(2.0))
-c = P.Errors._Control(2.0)
-P.Errors._control_value(c)
-P.Errors._control_value!(c)
-showerror(IOBuffer(), c)
-
-judge_modules((P.Errors,))
-judge_other_methods()
+# Included from another script, the file only defines the functions.
+if abspath(PROGRAM_FILE) == @__FILE__
+    package_section()
+    println("CONTROL")
+    control_section()
+end

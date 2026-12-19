@@ -302,11 +302,18 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
+      # The output of the StrictMode check (test/strict/check.jl) depends on the sources it judges
+      # and on test/strict/ alone, so a push that changes neither restores it and skips the run.
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/strict-cache
+          key: strict-${{ runner.os }}-${{ hashFiles('QuantumEngine/src/**', 'PureXC/src/**', 'PureTaylor/src/**', '**/Project.toml', 'QuantumEngine/test/strict/**') }}
       # QuantumEngine runs its :checks gate items only when its variable is set.
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_CHECKS: '1'
           QE_SHARD: ${{ matrix.shard }}
+          QE_STRICT_CACHE: ${{ runner.temp }}/strict-cache
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
