@@ -164,6 +164,7 @@ SG-1, SG-2 and SG-3 are not defined.
 QuantumEngine.DFT.PruningScheme
 QuantumEngine.DFT.nwchem_default
 QuantumEngine.DFT.pruned_order
+QuantumEngine.DFT.lebedev_orders
 ```
 
 ## The oracle's DFT
