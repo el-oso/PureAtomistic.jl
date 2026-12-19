@@ -150,18 +150,41 @@ function SCFState(
     # A configuration the builder refuses is refused before any integral is computed.
     maxocc = _max_occupied(bs, mol, options, guess)
     _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, maxocc)
-    prepare(Shalf) = _prepare_guess(_guess_kind(guess, ref), mol, bs, Shalf, options, boys, boys_eri)
-    return _new_state(ref, mol, bs, method, options, prepare, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
+    start = _start_guess(guess, ref, T)
+    return _new_state(ref, mol, bs, method, options, start, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
 end
 
-# The state after the checks of `SCFState`, its guess `prepare(Shalf)` (the prepared guess, from the
-# run's `S^{1/2}`) and its occupation rule `spherical` (empty: the aufbau occupations).
+# The orbitals, occupations and densities of the first iteration, from the guess `start`: the
+# arm of its kind, each returning the entropy term.
+function _start_guess!(
+        ref::AbstractReference, start::StartGuess{N, T}, spherical::_SphericalAtom{T}, P, C, ε, occ, mol::Molecule,
+        bs::BasisSet{T}, Shalf, S, H, X, ws::EigenWorkspace{T}, nelec, o::SCFOptions{T}, boys::F, boys_eri::G,
+    ) where {N, T, F, G}
+    k = start.kind
+    if k === DEFAULT_GUESS
+        return _start!(ref, P, C, ε, occ, _guess_kind(DefaultGuess(), ref), S, H, X, ws, nelec, o)
+    elseif k === GWH_GUESS
+        return _start!(ref, P, C, ε, occ, GWHGuess(), S, H, X, ws, nelec, o)
+    elseif k === CORE_GUESS
+        return _start!(ref, P, C, ε, occ, CoreGuess(), S, H, X, ws, nelec, o)
+    elseif k === DENSITY_GUESS
+        return _start!(ref, P, C, ε, occ, start.density[1], S, H, X, ws, nelec, o)
+    elseif k === SAD_GUESS
+        sad = _prepare_guess(SADGuess(start.charges, start.spins), mol, bs, Shalf, o, boys, boys_eri)
+        return _start!(ref, P, C, ε, occ, sad, S, H, X, ws, nelec, o)
+    else
+        return _start!(ref, P, C, ε, occ, spherical, S, H, X, ws, nelec, o)
+    end
+end
+
+# The state after the checks of `SCFState`, its guess `start` (prepared from the run's `S^{1/2}`
+# in `_start_guess!`) and its occupation rule `spherical` (empty: the aufbau occupations).
 # The atomic runs of `SADGuess` enter here with their fixed `_SphericalAtom` rule, never through
 # `SCFState`, so preparing a guess never reaches a nested guess preparation.
 function _new_state(
-        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, prepare::Q,
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
         spherical::_SphericalAtom{T}, maxocc::Int, S, H, logger::Logger, boys::F, boys_eri::G,
-    ) where {T <: AbstractFloat, Q, F, G}
+    ) where {T <: AbstractFloat, F, G}
     na, nb = nalpha(mol), nbeta(mol)
     n = bs.nao
     Sm, Hm = _one_electron(bs, mol, S, H, boys, options)
@@ -175,7 +198,7 @@ function _new_state(
     vecs() = ntuple(_ -> zeros(T, n), nv)
     P, C, ε, occ = mats(), mats(), vecs(), vecs()
     nelec = _nelec(ref, na, nb)
-    entropy = _start!(ref, P, C, ε, occ, prepare(Shalf), Sm, Hm, X, ws, nelec, options)
+    entropy = _start_guess!(ref, start, spherical, P, C, ε, occ, mol, bs, Shalf, Sm, Hm, X, ws, nelec, options, boys, boys_eri)
     diis = ntuple(σ -> DIIS{T}(_diis_dim(ref, σ, n), options.diis_subspace), nv)
     Fp = ntuple(_ -> copy(Hm), nv)
     z = zero(T)

@@ -45,9 +45,13 @@ throw.
 function fock_builder(
         m::WithField, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix; kw...
     ) where {T <: AbstractFloat}
-    D = dipole(bs)
+    D = _dipole_matrices(m, bs)
     return _field_builder(m, D, fock_builder(m.method, ref, bs, mol, S, H; kw...))
 end
+
+# The dipole matrices of `bs`, none (`0 × 0`) for the zero field, whose term vanishes.
+_dipole_matrices(m::WithField, bs::BasisSet{T}) where {T} =
+    iszero(m.field) ? ntuple(_ -> Matrix{T}(undef, 0, 0), 3) : dipole(bs)
 
 _field_builder(m::WithField, D::NTuple{3, Matrix{T}}, inner::B) where {T, B} =
     FieldBuilder{T, B}(inner, D, SVector{3, T}(m.field))
@@ -58,7 +62,7 @@ _check_builder(m::WithField, bs::BasisSet, nworkers::Int, memory_limit_bytes::In
 function _state_builder(
         m::WithField, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
-    D = dipole(bs)
+    D = _dipole_matrices(m, bs)
     return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
 end
 
@@ -93,6 +97,8 @@ function fock!(
         F::NTuple{N, AbstractMatrix}, b::FieldBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
         occ::NTuple{N, AbstractVector},
     ) where {N, T}
+    # The zero field adds nothing: no dipole matrices are held and no term is formed.
+    iszero(b.f) && return fock!(F, b.inner, P, C, occ)
     for σ in 1:N, k in 1:3
         Base.mightalias(F[σ], b.D[k]) &&
             throw(ArgumentError("scf: fock! needs F that shares no memory with the builder or with the other F"))
@@ -185,8 +191,8 @@ decorator is computed first, so no pool of the inner builder is open when it thr
 function fock_builder(
         m::WithHubbard, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix, H::AbstractMatrix; kw...
     ) where {T <: AbstractFloat}
-    Shalf = _hubbard_shalf(T, bs.nao, S, false)
     idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
+    Shalf = _hubbard_shalf(T, bs.nao, S, false, idx)
     return _hubbard_builder(Shalf, idx, ptr, u, fock_builder(m.method, ref, bs, mol, S, H; kw...))
 end
 
@@ -199,15 +205,18 @@ function _state_builder(
         m::WithHubbard, ref, bs::BasisSet, mol::Molecule, S, H, o::SCFOptions, maxocc::Int, boys::F, boys_eri::G, logger::Logger,
     ) where {F, G}
     T = _options_type(o)
-    Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient)
     idx, ptr, u = _hubbard_blocks(T, m, bs, mol)
+    Shalf = _hubbard_shalf(T, bs.nao, S, o.lenient, idx)
     return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))
 end
 
 _options_type(::SCFOptions{T}) where {T} = T
 
-function _hubbard_shalf(::Type{T}, n::Int, S::AbstractMatrix, lenient::Bool) where {T}
+# `S^{1/2}` of `S`; for no correlated orbital (`idx` empty) the builder needs none, and it is
+# `0 × 0`, after the same check of `S`.
+function _hubbard_shalf(::Type{T}, n::Int, S::AbstractMatrix, lenient::Bool, idx::Vector{Int}) where {T}
     _check_square(S, n, "fock_builder", "S")
+    isempty(idx) && return Matrix{T}(undef, 0, 0)
     Sm = Matrix{T}(undef, n, n)
     copyto!(Sm, S)
     X, Shalf = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
@@ -280,6 +289,8 @@ function fock!(
         F::NTuple{N, AbstractMatrix}, b::HubbardBuilder{T}, P::NTuple{N, AbstractMatrix}, C::NTuple{N, AbstractMatrix},
         occ::NTuple{N, AbstractVector},
     ) where {N, T}
+    # No correlated orbital: the builder holds no scratch and adds nothing.
+    isempty(b.idx) && return fock!(F, b.inner, P, C, occ)
     G = b.G
     for σ in 1:N
         Base.mightalias(F[σ], G) &&
@@ -289,7 +300,6 @@ function fock!(
     end
     c = fock!(F, b.inner, P, C, occ)
     hubbard = c.hubbard
-    isempty(b.idx) && return c
     Pin = _densities(b)
     Sc, W, M, Vk = b.Sc, b.W, b.M, b.Vk
     half = T(1) / 2

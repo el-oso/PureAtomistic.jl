@@ -141,3 +141,45 @@ function core_guess!(
     end
     return C
 end
+
+# The starting guess of a state as one concrete type: the kind selects the arm of `_start_guess!`
+# (state.jl), and the kind's own data is held by the vectors, empty for the kinds that have none.
+# Each guess type a state took as its own type would make every function that holds the state's
+# construction compile once more.
+@enum GuessKind::Int8 DEFAULT_GUESS GWH_GUESS CORE_GUESS SAD_GUESS DENSITY_GUESS SPHERICAL_GUESS
+
+"""
+    StartGuess{N, T}
+
+The starting guess of a run with `N` spin channels in `T`, as a value: its `kind` and, for
+`SAD_GUESS`, the per-atom `charges` and `spins` of a [`SADGuess`](@ref), for `DENSITY_GUESS` its
+[`DensityGuess`](@ref) as the only element of `density`. `SPHERICAL_GUESS` is the occupation rule of
+an atomic run of a `SADGuess`, held by the state itself. The guess keyword of [`SCFState`](@ref)
+takes any of the guess types or a `StartGuess`.
+"""
+struct StartGuess{N, T}
+    kind::GuessKind
+    charges::Vector{Int}
+    spins::Vector{Int}
+    density::Vector{DensityGuess{N, T}}
+end
+StartGuess{N, T}(kind::GuessKind) where {N, T} = StartGuess{N, T}(kind, Int[], Int[], DensityGuess{N, T}[])
+
+_start_guess(::DefaultGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(DEFAULT_GUESS)
+_start_guess(::GWHGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(GWH_GUESS)
+_start_guess(::CoreGuess, ref::AbstractReference, ::Type{T}) where {T} = StartGuess{nspin(ref), T}(CORE_GUESS)
+_start_guess(g::SADGuess, ref::AbstractReference, ::Type{T}) where {T} =
+    StartGuess{nspin(ref), T}(SAD_GUESS, g.charges, g.spins, DensityGuess{nspin(ref), T}[])
+_start_guess(g::DensityGuess{M, T}, ::AbstractReference, ::Type{T}) where {M, T} =
+    StartGuess{M, T}(DENSITY_GUESS, Int[], Int[], [g])
+function _start_guess(g::DensityGuess{M}, ::AbstractReference, ::Type{T}) where {M, T}
+    d = DensityGuess{M, T}(map(x -> Matrix{T}(x), g.P), map(x -> Matrix{T}(x), g.C), map(x -> Vector{T}(x), g.occ))
+    return StartGuess{M, T}(DENSITY_GUESS, Int[], Int[], [d])
+end
+_start_guess(g::StartGuess{N, T}, ::AbstractReference, ::Type{T}) where {N, T} = g
+
+# The checks of the guess types, for a `StartGuess` through the guess it holds.
+_check_guess(g::StartGuess, ref::AbstractReference, n::Int) = isempty(g.density) ? nothing : _check_guess(g.density[1], ref, n)
+_check_guess_atoms(g::StartGuess, ref::AbstractReference, mol::Molecule) =
+    g.kind === SAD_GUESS ? _check_guess_atoms(SADGuess(g.charges, g.spins), ref, mol) : nothing
+_guess_occupied(g::StartGuess, mol::Molecule) = g.kind === SAD_GUESS ? _guess_occupied(SADGuess(g.charges, g.spins), mol) : 0

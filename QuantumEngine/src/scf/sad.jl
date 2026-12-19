@@ -392,7 +392,7 @@ function _sad_atom(a::Atom, q::Int, bsa::BasisSet{T}, o::SCFOptions{T}, boys::F,
     mol = Molecule([a]; charge = q, multiplicity = isodd(ne) ? 2 : 1)
     rule = _SphericalAtom{T}(bsa, c)
     st = _new_state(
-        RestrictedReference(), mol, bsa, HartreeFock(DirectJK()), o, _ -> rule, rule, nalpha(mol), nothing, nothing,
+        RestrictedReference(), mol, bsa, HartreeFock(DirectJK()), o, StartGuess{1, T}(SPHERICAL_GUESS), rule, nalpha(mol), nothing, nothing,
         Logger(devnull, devnull; verbosity = Silent), boys, boys_eri,
     )
     r = try
