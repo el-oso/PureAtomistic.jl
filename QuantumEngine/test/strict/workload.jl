@@ -2199,6 +2199,40 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     end
 end
 
+# The options, state, convergence test, log line and trajectory frame of `Geometry`, in Float64 and
+# Float32, with their errors.
+function workload_geometry(io, water)
+    Gm = QuantumEngine.Geometry
+    for T in (Float64, Float32)
+        opts = Gm.OptimizationOptions{T}()
+        Gm.OptimizationOptions{T}(; require_all = false)
+        state = Gm.OptimizationState(zeros(T, 3, 3), T(-76.5), fill(T(1.0e-5), 3, 3))
+        Gm.converged(opts, state)
+        Gm.converged(Gm.OptimizationOptions{T}(; require_all = false), state)
+        Gm.write_opt_line(io, 3, T(-1.1167143252), T(4.024e-2))
+        for f in (
+                () -> Gm.OptimizationOptions{T}(; max_steps = 0),
+                () -> Gm.OptimizationOptions{T}(; grad_tol = zero(T)),
+                () -> Gm.OptimizationState(zeros(T, 3, 2), T(0), zeros(T, 3, 3)),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
+    end
+    Gm.write_trajectory_frame(io, water, zeros(3, 3), -76.5)
+    try
+        Gm.write_trajectory_frame(io, water, zeros(3, 2), -76.5)
+    catch err
+        err isa DimensionMismatch || rethrow()
+        showerror(io, err)
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -2215,5 +2249,6 @@ function run_workload()
     (; SCFm) = Base.invokelatest(workload_part_6, data, io, m, water)
     Base.invokelatest(workload_part_7, SCFm)
     Base.invokelatest(workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
+    Base.invokelatest(workload_geometry, io, water)
     return Base.invokelatest(workload_part_9, io)
 end

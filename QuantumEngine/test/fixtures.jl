@@ -88,6 +88,57 @@
     h_atom() = Molecule([Atom("H", [0.0, 0.0, 0.0])]; multiplicity = 2)
 
     """
+        h3_reactant() -> Molecule{Float64}
+
+    The reactant of H + H₂ → H₂ + H, collinear on z (bohr): H at 0, 1.40 and 5.40.
+    """
+    h3_reactant() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 1.40, 5.40)]; multiplicity = 2)
+
+    """
+        h3_product() -> Molecule{Float64}
+
+    The product of H + H₂ → H₂ + H, collinear on z (bohr): H at 0, 4.00 and 5.40.
+    """
+    h3_product() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 4.00, 5.40)]; multiplicity = 2)
+
+    """
+        h2o2(dihedral = 110.0) -> Molecule{Float64}
+
+    A hydrogen peroxide chain H–O–O–H with one torsion of `dihedral` degrees. The bond lengths
+    (O–O 1.47 Å, O–H 0.97 Å) and the O–O–H angle (100°) are test values, not an optimized structure.
+    """
+    function h2o2(dihedral = 110.0)
+        roo, roh = 1.47 * ANGSTROM_TO_BOHR, 0.97 * ANGSTROM_TO_BOHR
+        θ, φ = deg2rad(100.0), deg2rad(dihedral)
+        return Molecule(
+            [
+                Atom("O", [0.0, 0.0, 0.0]),
+                Atom("O", [0.0, 0.0, roo]),
+                Atom("H", [roh * sin(θ), 0.0, roh * cos(θ)]),
+                Atom("H", [roh * sin(θ) * cos(φ), roh * sin(θ) * sin(φ), roo - roh * cos(θ)]),
+            ]
+        )
+    end
+
+    """
+        co2(angle = 180.0) -> Molecule{Float64}
+
+    Carbon dioxide with the O–C–O angle `angle` in degrees (180 is linear); both C–O bonds are
+    1.16 Å, a test value.
+    """
+    function co2(angle = 180.0)
+        r = 1.16 * ANGSTROM_TO_BOHR
+        half = deg2rad(angle / 2)
+        return Molecule(
+            [
+                Atom("C", [0.0, 0.0, 0.0]),
+                Atom("O", [r * sin(half), 0.0, r * cos(half)]),
+                Atom("O", [-r * sin(half), 0.0, r * cos(half)]),
+            ]
+        )
+    end
+
+    """
         water_eri() -> Molecule{Float64}
 
     The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in

@@ -27,6 +27,7 @@ makedocs(;
         "Density functional theory" => "dft.md",
         "Correlation" => "correlation.md",
         "Nuclear gradients" => "gradients.md",
+        "Geometry" => "geometry.md",
         "API" => "api.md",
         "Dependencies" => "dependencies.md",
         "Parity with the oracle" => "parity.md",
