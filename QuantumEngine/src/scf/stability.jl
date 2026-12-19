@@ -560,6 +560,7 @@ function _davidson(
     end
     x, res, Vtmp, AVtmp = zeros(T, m), zeros(T, m), zeros(T, m, nkeep), zeros(T, m, nkeep)
     guard = sqrt(eps(T))
+    local θ, Y
     while true
         θ, Y = _ritz(V, AV, k)
         converged = true
@@ -577,7 +578,7 @@ function _davidson(
                 added += 1
             end
         end
-        (converged || k == m) && return _report(ws, V, θ, Y, k, nroots, tol, products)
+        (converged || k == m) && break
         if iszero(added)
             k < maxsub && throw(NumericalError(@msg("stability: Davidson found no new direction after $(products) products")))
             # The subspace is full: restart from the `nkeep` lowest Ritz vectors.
@@ -593,6 +594,7 @@ function _davidson(
         end
         k += added
     end
+    return _report(ws, V, θ, Y, k, nroots, tol, products)
 end
 
 # The subspace limit of Davidson's method for `nroots` roots in a space of dimension `m`: a product
