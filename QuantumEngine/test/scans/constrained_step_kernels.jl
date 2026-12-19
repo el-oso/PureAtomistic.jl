@@ -32,11 +32,17 @@ struct KKTWorkspace{T <: AbstractFloat}
 end
 
 function _check(ws::KKTWorkspace, dx, H, g, C, r)
-    Base.require_one_based_indexing(dx, H, g, C, r)
+    Base.require_one_based_indexing(dx)
+    length(dx) == ws.n || throw(DimensionMismatch("kkt: dx must have $(ws.n) entries, got $(length(dx))"))
+    return _check_inputs(ws, H, g, C, r)
+end
+
+function _check_inputs(ws::KKTWorkspace, H, g, C, r)
+    Base.require_one_based_indexing(H, g, C, r)
     n, m = ws.n, ws.m
     size(H) == (n, n) || throw(DimensionMismatch("kkt: H must be $n × $n, got $(size(H, 1)) × $(size(H, 2))"))
     size(C) == (m, n) || throw(DimensionMismatch("kkt: C must be $m × $n, got $(size(C, 1)) × $(size(C, 2))"))
-    (length(dx) == n && length(g) == n) || throw(DimensionMismatch("kkt: dx and g must have $n entries"))
+    length(g) == n || throw(DimensionMismatch("kkt: g must have $n entries, got $(length(g))"))
     length(r) == m || throw(DimensionMismatch("kkt: r must have $m entries, got $(length(r))"))
     return nothing
 end
@@ -65,7 +71,7 @@ end
 Write the KKT matrix `[H Cᵀ; C 0]` and the right-hand side `[−g; −r]` into `ws`.
 """
 function kkt_assemble!(ws::KKTWorkspace{T}, H::AbstractMatrix{T}, g::AbstractVector{T}, C::AbstractMatrix{T}, r::AbstractVector{T}) where {T}
-    _check(ws, g, H, g, C, r)
+    _check_inputs(ws, H, g, C, r)
     n, m, K = ws.n, ws.m, ws.K
     for j in 1:n, i in 1:n
         K[i, j] = H[i, j]
@@ -162,6 +168,10 @@ end
     (KKTWorkspace{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
     (KKTWorkspace{Float32}, Vector{Float32}, Matrix{Float32}, Vector{Float32}, Matrix{Float32}, Vector{Float32}),
 ] _check
+@strict_function signatures = [
+    (KKTWorkspace{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
+    (KKTWorkspace{Float32}, Matrix{Float32}, Vector{Float32}, Matrix{Float32}, Vector{Float32}),
+] _check_inputs
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

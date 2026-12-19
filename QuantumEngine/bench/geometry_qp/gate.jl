@@ -381,7 +381,7 @@ function cell_row(cell)
     cand(t, accurate) = (; time_ns = t, ratio = t / t_ref, speedup = t_ref / t, accurate, wins = accurate && t < t_ref * (1 - band))
     return (;
         problem = cell["problem"], ref, t_ref, band, kkt = cand(t_kkt, all(ok, KKT_ARMS)), ipnewton = cand(t_ipn, ok("ipnewton")),
-        daqp = arm_median(cell, "daqp"), ipm = present("ipm") ? arm_median(cell, "ipm") : NaN,
+        daqp = present("daqp") ? arm_median(cell, "daqp") : NaN, ipm = present("ipm") ? arm_median(cell, "ipm") : NaN,
     )
 end
 
