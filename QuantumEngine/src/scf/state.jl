@@ -325,6 +325,13 @@ function _check_reference_method(::RestrictedOpenReference, m::KohnSham)
     return nothing
 end
 
+function _check_reference_method(::RestrictedOpenReference, m::KohnShamWord)
+    c = _word_pt2(KOHN_SHAM_WORDS, m.word, 1)
+    (iszero(c[1]) && iszero(c[2])) ||
+        throw(NotImplemented("09-post-hf §double hybrid", @msg("the functional $(_word_name(KOHN_SHAM_WORDS, m.word, 1)) has a PT2 term, which a RestrictedOpenReference does not define")))
+    return nothing
+end
+
 # Options that later parts of the module build.
 function _check_built(o::SCFOptions)
     o.diis in (:ediis, :adiis) &&
