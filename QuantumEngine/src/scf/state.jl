@@ -691,11 +691,24 @@ iteration and a copy of the history.
 
 Throws `SCFNotConverged` with the numbers of the last record after `options.max_iterations`
 iterations in all.
+
+When it returns or throws it parks the worker pools of the builder (`park!`), so that no thread
+stays held between calls; a later `resume_scf` or Fock build starts them again.
 """
 function resume_scf(
-        st::SCFState{T}; logger::Logger = Logger(devnull, devnull; verbosity = Silent),
+        st::SCFState; logger::Logger = Logger(devnull, devnull; verbosity = Silent),
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false),
-    ) where {T}
+    )
+    try
+        return _resume_scf(st, logger, cancel)
+    finally
+        # The workers of the builder sleep, and keep their threads, between Fock builds; they start
+        # again at the next one.
+        park!(st.builder)
+    end
+end
+
+function _resume_scf(st::SCFState{T}, logger::Logger, cancel::Threads.Atomic{Bool}) where {T}
     o = st.options
     for i in (length(st.history) + 1):o.max_iterations
         cancel[] && throw(SCFCancelled(@msg("cancelled before iteration $(i)")))

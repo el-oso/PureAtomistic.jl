@@ -47,6 +47,9 @@ _xc_shares_memory(A::AbstractMatrix, t::XCTerm) = Base.mightalias(A, t.V[1]) || 
 _close_xc(t::XCTerm) = close(t.ws)
 _close_xc(::Nothing) = nothing
 
+_park_xc(t::XCTerm) = park!(t.ws)
+_park_xc(::Nothing) = nothing
+
 """
     KSBuilder{T<:AbstractFloat,B,X} <: AbstractFockBuilder{T}
 
@@ -161,6 +164,18 @@ function Base.close(b::KSBuilder)
     finally
         _close_xc(b.xc)
     end
+    return nothing
+end
+
+"""
+    park!(b::KSBuilder) -> nothing
+
+Frees the threads of the pool of the exchange-correlation term and those of the Hartree–Fock
+builder; the next Fock build starts them again.
+"""
+function park!(b::KSBuilder)
+    park!(b.hf)
+    _park_xc(b.xc)
     return nothing
 end
 
