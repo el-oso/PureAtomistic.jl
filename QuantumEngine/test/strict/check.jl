@@ -35,6 +35,8 @@
 #   CALLS <module> <findings>                    (`test_calls`; a violation is a `FAIL calls <module>` line)
 #   EXEMPT <module> <exemptions no longer needed>  (`test_exemptions`)
 #   REASONED <true|false>                        (every exemption states its reason)
+#   COVERED <function> <n>                       (specializations of an evaluator or gradient helper inside the proved call trees)
+#   TIME <phase> <seconds>                       (the duration of a phase)
 #   CONTROL                                      (the line between the two sections)
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
@@ -72,7 +74,15 @@ end
 # The entry points the proofs judge: the exported and public functions of a module, which are its
 # public calls and the kernels the oracle gate times, every in-place (`!`) kernel, and the functions of `EXTRA_ENTRIES`. The
 # proofs analyze the call tree under each.
-const EXTRA_ENTRIES = Dict{Symbol, Vector{Symbol}}()
+# The helpers of the evaluator and the gradient are entry points of `Gradients`, and the constructors of
+# the exchange-correlation workspaces of `DFT`.
+const EXTRA_ENTRIES = Dict{Symbol, Vector{Symbol}}(
+    :Gradients => [
+        :_xc_workspace, :_same_atoms, :_method_for, :_jk_for, :_check_method, :_with_resources, :_path_label, :_evaluate, :_run, :_differentiate,
+        :_write_forces, :_put, :_write_gradient, :_gradient_builder, :_input_gradient, :Evaluator,
+    ],
+    :DFT => [:XCWorkspace, :XCGradientWorkspace],
+)
 function entry_regex(M)
     ns = [n for n in names(M) if isdefined(M, n) && getfield(M, n) isa Function && parentmodule(getfield(M, n)) === M]
     # The in-place kernels (`!` names) the workload runs, internal or not, are the hot paths.
@@ -87,7 +97,19 @@ end
 # specialization that never returns (an error probe) has no returning path to prove, and the body of a
 # keyword-argument call (`#name#k`) is judged through the call that runs it; both are left out.
 has_float32(T) = T === Float32 || (T isa DataType && any(has_float32, T.parameters)) || (T isa Union && any(has_float32, Base.uniontypes(T)))
-signature_kind(f, tt) = (typeof(f), any(has_float32, tt))
+#
+# The functions of `REFINED` are the evaluator and the gradient, whose bodies branch on the reference
+# and the J/K path: their kind adds the names of the package types among the argument types
+# (`RestrictedReference`, `RIJ`, `HartreeFock`, ...), so each reference and each path has its own proof.
+const REFINED = (
+    :_xc_workspace, :_same_atoms, :_method_for, :_jk_for, :_check_method, :_with_resources, :_path_label, :_evaluate, :_run, :_differentiate,
+    :_write_forces, :_put, :_write_gradient, :_gradient_builder, :_input_gradient, :Evaluator, :GradientWorkspace, :gradient, :gradient!,
+)
+package_types(tt) = Tuple(sort!([nameof(T) for T in tt if T isa DataType && Base.moduleroot(parentmodule(T)) === P]))
+function signature_kind(f, tt)
+    refined = (f isa Function ? nameof(f) : nameof(typeof(f))) in REFINED
+    return (typeof(f), any(has_float32, tt), refined ? package_types(tt) : ())
+end
 
 # The method instances that the optimized code of `specTypes` calls directly (`:invoke`); a call that
 # inlines is part of the caller's own code.
@@ -150,10 +172,27 @@ end
 # The proofs (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`) judge the
 # entry points; the scan judges every compiled specialization for `:noalloc` and `:noboxing`.
 # `:noalloc` is judged only by the scan: the tests carry `@test_noalloc` proofs on the hot paths.
+# Prints `COVERED <function> <n>` for each function of the evaluator and the gradient: the number of its
+# specializations inside the call trees of the signatures the allocation proof analyzes.
+function print_covered(sigs)
+    mis = Base.IdSet{Core.MethodInstance}()
+    for (f, tt) in sigs
+        mi = only(Base.method_instances(f, Tuple{tt...}, Base.get_world_counter()))
+        push!(mis, mi)
+        union!(mis, call_tree(mi))
+    end
+    for name in REFINED
+        name in (:Evaluator, :GradientWorkspace) && continue
+        println("COVERED ", name, " ", count(mi -> mi.def isa Method && mi.def.name === name, mis))
+    end
+    return nothing
+end
+
 function judge_modules(modules)
     for g in (:typestable, :noboxing)
         n = try
             sigs = timed(() -> proof_signatures(g, modules), "select $g")
+            g === :noboxing && print_covered(sigs)
             timed(() -> test_signatures(sigs; guarantees = (g,)), "proof $g ($(length(sigs)) signatures)")
             length(sigs)
         catch err

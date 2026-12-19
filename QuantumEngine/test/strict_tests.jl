@@ -75,6 +75,12 @@ end
         # Each gate judged and passed something, summed over the swept modules.
         @test get(n, gate, 0) > 0
     end
+    # Each helper of the evaluator and the gradient has a specialization inside the call tree of a proved signature.
+    covered = [(m[1], parse(Int, m[2])) for m in eachmatch(r"^COVERED (\S+) (\d+)$"m, out)]
+    @test length(covered) >= 17
+    for (name, count) in covered
+        @test count > 0
+    end
     # Every function of another package that the package extends had a specialization judged.
     judged = Set(m[1] for m in eachmatch(r"^JUDGED other (\S+)$"m, out))
     @test judged == Set(OTHER)
