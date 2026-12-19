@@ -74,8 +74,8 @@ end
     @test AtomicGridSpec(75, 434; pruning = scheme).pruning == scheme
     @test isnothing(AtomicGridSpec(75, 434).pruning)
     @test_throws "dft: no Lebedev rule with 266 points" AtomicGridSpec(75, 302; pruning = scheme)
-    @test_throws "dft: no Lebedev rule with 38 points" AtomicGridSpec(75, 50; pruning = scheme)
-    @test_throws "dft: no Lebedev rule with 38 points" AtomicGridSpec(75, 38; pruning = scheme)
+    @test AtomicGridSpec(75, 50; pruning = scheme).pruning == scheme
+    @test AtomicGridSpec(75, 38; pruning = scheme).pruning == scheme
     @test_throws "dft: pruning has no schedule for a Lebedev rule of 100 points" AtomicGridSpec(75, 100; pruning = scheme)
     @test_throws "dft: pruning has no schedule for a Lebedev rule of 100 points" pruned_order(scheme, 1, 1.0, 100)
     @test_throws "dft: pruning has no Bragg-Slater radius for element 37" pruned_order(scheme, 37, 1.0, 434)

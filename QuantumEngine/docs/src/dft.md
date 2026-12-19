@@ -43,7 +43,7 @@ Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radiu
 [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
 (50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
 
-The angular rules of 26, 50, 86, 110, 194, 302, 350, 434, 590 and 770 points are octahedral orbit tables computed
+The angular rules of 6, 26, 38, 50, 86, 110, 146, 194, 302, 350, 434, 590 and 770 points are octahedral orbit tables computed
 by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
 moment equations, on equations scaled by the Cholesky factor of their exact Gram matrix, polished by
 Newton's method in 256-bit arithmetic, 30 stored digits). Every rule was found by the search as the
@@ -51,6 +51,10 @@ only admissible solution of its orbit structure, with positive weights. The 86-p
 orbit structure (1, 0, 1, 2, 1, 0) and the 350-point rule (1, 0, 1, 6, 2, 3); the structure (1, 0, 1, 3, 0, 0)
 of 86 points, whose unknowns also equal its equations, found no solution in a 9-minute single-thread search. A rule that misses its degree
 in the tests is reported with the orbit holding the largest residual.
+
+The rules of 6, 38 and 146 points have the orbit structures (1, 0, 0, 0, 0, 0), (1, 0, 1, 0, 1, 0) and
+(1, 1, 1, 3, 0, 1); each has its degree's number of unknowns equal to its equations and the search found one
+admissible solution in 2.6 s, 10 s and 47 s on 4 threads.
 
 The rules of 974 and 1202 points are not shipped: the same solver, run for its 60-minute budget on
 3 threads, found no admissible solution for the orbit structures (1, 0, 1, 13, 3, 12) at 974 points
