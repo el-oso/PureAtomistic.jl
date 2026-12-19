@@ -232,12 +232,14 @@ end
         @test Solvent(uppercase(w)).name == v
     end
     @test sort(accepted_solvents()) == sort(first.(solvents))
-    for (w, (k, r)) in methods
+    # Words beyond the oracle's (parity.md): `rohf` selects the restricted open-shell reference.
+    extensions = ["rohf" => (HF, RestrictedOpen)]
+    for (w, (k, r)) in [methods; extensions]
         @test method_word([w]) == MethodSpec(k, r, (0, 0), 0.0)
         @test method_word([uppercase(w)]) == MethodSpec(k, r, (0, 0), 0.0)
     end
     @test sort(accepted_methods()) ==
-        sort([first.(methods); "libxc_gga"; "libxc_mgga"; "libxc_hgga"; "libxc_hmgga"; "casscf(e,o)"])
+        sort([first.(methods); first.(extensions); "libxc_gga"; "libxc_mgga"; "libxc_hgga"; "libxc_hmgga"; "casscf(e,o)"])
     @test accepted_methods() === accepted_methods()
 end
 
