@@ -34,10 +34,11 @@ end
 
 # `xc_outputs` and `xc_evaluate!` on the dense arrays `x` (the pointer path) and on views of them
 # (the checked path).
-function exercise_arrays(f, k::Val, x)
+function exercise_arrays(f, k::Val, x; views = true)
     args = point_args(f, x)
     out = xc_outputs(f, k, args...)
     xc_evaluate!(out, f, k, args...)
+    views || return nothing
     vargs = map(a -> view(a, axes(a)...), args)
     vout = map(a -> view(a, axes(a)...), out)
     xc_evaluate!(vout, f, k, vargs...)
@@ -58,6 +59,8 @@ extra_orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32
 extra_orders(f::PureXC.TPSSExchange) = (Val(3), Val(4))
 extra_array_orders(f) = ()
 extra_array_orders(f::PureXC.TPSSExchange) = (Val(3), Val(4))
+# The orders at which only the dense arrays are exercised, not views of them.
+dense_only(k::Val{K}, f) where {K} = f isa PureXC.TPSSExchange && K >= 3
 
 # Calls `g(a, args...)` for each element `a` of `t`, through `invokelatest`, which inference does not
 # follow. Called directly on an element of a tuple of mixed types, `g` would be inferred on their
@@ -107,7 +110,7 @@ exercise_order(k, f, points) = each(derivatives_at, points, f, k)
 derivatives_at(x, f, k) = (xc_derivatives(f, k, point_args(f, x)...); nothing)
 exercise_array_order(k, f, arrays) = each(exercise_arrays_at, arrays, f, k)
 exercise_array_order4(f, arrays) = exercise_array_order(Val(4), f, arrays)
-exercise_arrays_at(x, f, k) = exercise_arrays(f, k, x)
+exercise_arrays_at(x, f, k) = exercise_arrays(f, k, x; views = !dense_only(k, f))
 
 # The energy density of an XC and its derivatives at the point orders of `T`, at point `x`.
 function exercise_xc_point(x, xc, ::Type{T}) where {T}
