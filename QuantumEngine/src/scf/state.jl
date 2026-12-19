@@ -693,17 +693,18 @@ Throws `SCFNotConverged` with the numbers of the last record after `options.max_
 iterations in all.
 
 When it returns or throws it parks the worker pools of the builder (`park!`), so that no thread
-stays held between calls; a later `resume_scf` or Fock build starts them again.
+stays held between calls; a later `resume_scf` starts them again, and a Fock build on the builder
+outside `resume_scf` needs `unpark!(st.builder)` first.
 """
 function resume_scf(
         st::SCFState; logger::Logger = Logger(devnull, devnull; verbosity = Silent),
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false),
     )
     try
+        unpark!(st.builder)
         return _resume_scf(st, logger, cancel)
     finally
-        # The workers of the builder sleep, and keep their threads, between Fock builds; they start
-        # again at the next one.
+        # The workers of the builder sleep, and keep their threads, between Fock builds.
         park!(st.builder)
     end
 end

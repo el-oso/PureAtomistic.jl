@@ -147,7 +147,7 @@ end
         @test !any(istaskfailed, dropped)
     end
 
-    @testset "parked workers free their threads and restart at the next loop" begin
+    @testset "parked workers free their threads and unpark! starts them again" begin
         a = W.ChunkWorkers{TestJob}(n)
         job = TestJob(zeros(Int, n), 0, 0.0)
         run!(a, job, 1, n)
@@ -156,11 +156,14 @@ end
         @test iszero(held()) && gates() == gates0
         W.park!(a)
         @test iszero(held())
-        # The freed threads serve another pool; a restart that finds them held throws and leaves `a` usable.
+        @test_throws "these ChunkWorkers are parked" run!(a, job, 2, n)
+        # The freed threads serve another pool; an unpark! that finds them held throws and leaves `a` parked.
         b = W.ChunkWorkers{TestJob}(n)
-        @test_throws "other ChunkWorkers hold 3" run!(a, job, 2, n)
+        @test_throws "other ChunkWorkers hold 3" W.unpark!(a)
         @test !(@atomic a.busy)
         close(b)
+        W.unpark!(a)
+        W.unpark!(a)
         run!(a, job, 3, n)
         @test job.seen == fill(3, n) && held() == n - 1
         close(a)

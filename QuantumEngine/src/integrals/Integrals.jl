@@ -73,7 +73,7 @@ export ri_three_center_gradient!, ri_two_center_gradient!
 export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 public Special
-public ChunkWorkers, run_chunks!, chunk!, park!
+public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
 # A policy checks concrete signatures at load; these are the instantiations of the generic `!`
 # functions it checks.
