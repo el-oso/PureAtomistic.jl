@@ -850,6 +850,9 @@ function _arm(args, io::IO = stdout)
             gws = nothing
             try
                 scf = resume_scf(st)
+                # The gradient reads the builder's fields, not its workers; the parked workers keep
+                # their threads until `close`, which the gradient workspace's workers need.
+                close(st)
                 gws = GradientWorkspace(smol, bs, st.builder; nworkers = threads)
                 res = GradientResult{Float64}(length(mol.atoms))
                 mn, md = time_calls(() -> gradient!(res, gws, scf), reps)
