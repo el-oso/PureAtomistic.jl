@@ -7,7 +7,6 @@
     using QuantumEngine
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.SCF: DensityGuess
-    using ..HFGrad: moved
 
     export direction, displaced, restart, fd_directional, report
 
