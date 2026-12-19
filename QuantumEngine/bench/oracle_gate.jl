@@ -276,9 +276,10 @@ const TOL_NELEC = 1.0e-10
 # stores the oracle's gap, a short evidence text, and the reference the row's `check` is guarded
 # against, either `libxc_value` with `libxc_version`: the `check` computed by QuantumEngine with that
 # Libxc version in place of its functional (the energy of `scf_dft`, Σg² of `g_xc_rks`), or `qe_value`
-# with `qe_converged_value` and `fd_max_error`: the Σg² of the `g_total` arm itself, whose
-# SCF-converged gradient agrees with the central difference of QuantumEngine's energy to
-# `fd_max_error` (Ha/bohr). The guard of an override row compares QuantumEngine's `check` with the
+# with `fd_max_error`: the Σg² of the `g_total` arm run to a converged SCF (`qe_scf = "converged"`),
+# whose gradient agrees with the central difference of QuantumEngine's energy to `fd_max_error`
+# (Ha/bohr). The SCF of `g_total` is untimed, so converging it fully leaves the timed gradient
+# unchanged and makes the check independent of where an early stop would end. The guard of an override row compares QuantumEngine's `check` with the
 # reference at `TOL_CHECK` and never with the oracle's `check`; for `justification = "variational"`
 # it also requires E_QE ≤ E_oracle and an oracle gap equal to the recorded `oracle_gap` within
 # `TOL_CHECK` (the energy is the `check` of `scf_dft` and the `energy` of `g_total`). `functional`,
@@ -289,7 +290,7 @@ const OVERRIDES_FILE = joinpath(@__DIR__, "oracle_overrides.toml")
 const OVERRIDE_JUSTIFICATIONS = ("variational", "independent_reference")
 const OVERRIDE_REQUIRED = ("kernel", "case", "justification", "oracle_gap", "gap_unit", "evidence", "flags")
 const OVERRIDE_OPTIONAL = (
-    "functional", "grid_level", "ri", "qe_cutoff", "libxc_value", "libxc_version", "qe_value", "qe_converged_value", "fd_max_error",
+    "functional", "grid_level", "ri", "qe_cutoff", "libxc_value", "libxc_version", "qe_value", "fd_max_error", "qe_scf",
 )
 
 function read_overrides(path = OVERRIDES_FILE)
@@ -300,7 +301,7 @@ function read_overrides(path = OVERRIDES_FILE)
         extra = [k for k in keys(r) if !(k in OVERRIDE_REQUIRED) && !(k in OVERRIDE_OPTIONAL)]
         isempty(extra) || error("bench: override row $(r["kernel"]) $(r["case"]) has unknown keys $(join(extra, ", "))")
         libxc = ("libxc_value", "libxc_version")
-        qe = ("qe_value", "qe_converged_value", "fd_max_error")
+        qe = ("qe_value", "fd_max_error")
         have_libxc, have_qe = all(k -> haskey(r, k), libxc), all(k -> haskey(r, k), qe)
         (have_libxc != have_qe && !any(k -> haskey(r, k), have_libxc ? qe : libxc)) ||
             error("bench: override row $(r["kernel"]) $(r["case"]) needs exactly one of $(join(libxc, ", ")) or $(join(qe, ", "))")
@@ -802,9 +803,15 @@ function _arm(args, io::IO = stdout)
                     DFT.resolve_functional(Val(Symbol(fname)), Float64), jkpath;
                     grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
                 )
+            stop = getopt(args, "scf-stop", "oracle")
+            stop in ("oracle", "converged") || throw(ArgumentError("bench: --scf-stop takes oracle or converged, got $stop"))
+            # `converged`: every default criterion with a density and commutator tolerance far below the
+            # oracle's, so the gradient does not depend on where the stopping rule ends the iterations.
+            options = stop == "converged" ?
+                SCFOptions(energy_tol = 3.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, max_iterations = 200, nworkers = threads) :
+                SCFOptions(energy_tol = conv, nworkers = threads, converge_all = false)
             st = SCFState(
-                mult == 1 ? RestrictedReference() : UnrestrictedReference(), smol, bs, method;
-                options = SCFOptions(energy_tol = conv, nworkers = threads, converge_all = false), S = g.S, H = g.H
+                mult == 1 ? RestrictedReference() : UnrestrictedReference(), smol, bs, method; options, S = g.S, H = g.H
             )
             gws = nothing
             try
@@ -1641,12 +1648,14 @@ function run_args(run)
     return a
 end
 
-# The arguments of the QuantumEngine arm alone: `run_args`, and `--relative-cutoff default` for a row
-# whose override entry has `qe_cutoff = "default"`.
+# The arguments of the QuantumEngine arm alone: `run_args`, and for a row whose override entry has
+# `qe_cutoff = "default"` or `qe_scf = "converged"` the matching `--relative-cutoff` and `--scf-stop`.
 function qe_args(run)
     a = run_args(run)
     entry = override_for(run, first(run.kernels))
-    isnothing(entry) || get(entry, "qe_cutoff", "") != "default" || append!(a, ["--relative-cutoff", "default"])
+    isnothing(entry) && return a
+    get(entry, "qe_cutoff", "") == "default" && append!(a, ["--relative-cutoff", "default"])
+    get(entry, "qe_scf", "") == "converged" && append!(a, ["--scf-stop", "converged"])
     return a
 end
 
@@ -1858,7 +1867,7 @@ override_summary(::Nothing) = nothing
 override_summary(e) = (;
     justification = e["justification"], oracle_gap = e["oracle_gap"], gap_unit = e["gap_unit"], libxc_value = get(e, "libxc_value", nothing),
     libxc_version = get(e, "libxc_version", nothing), qe_value = get(e, "qe_value", nothing),
-    qe_converged_value = get(e, "qe_converged_value", nothing), fd_max_error = get(e, "fd_max_error", nothing), flags = e["flags"],
+    qe_scf = get(e, "qe_scf", nothing), qe_cutoff = get(e, "qe_cutoff", nothing), fd_max_error = get(e, "fd_max_error", nothing), flags = e["flags"],
 )
 
 """
