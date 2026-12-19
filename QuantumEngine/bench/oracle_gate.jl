@@ -1115,6 +1115,7 @@ const DFT_ROWS = (
     ("mp2", "o2", nothing, nothing, "def2-svp-jkfit"),
     ("scf_dft", "water", "pbe", 1, nothing), ("scf_dft", "water", "pbe0", 1, nothing),
     ("scf_dft", "water", "b3lyp", 1, nothing), ("scf_dft", "water", "b2plyp", 1, "def2-svp-jkfit"),
+    ("scf_dft", "water", "tpss", 1, nothing),
     ("scf_dft", "benzene", "pbe", 1, nothing), ("scf_dft", "o2", "pbe", 1, nothing),
 )
 

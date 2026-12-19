@@ -17,15 +17,15 @@ Each method has its own concrete `XCSpec` type. `resolve_functional(Val(method),
 `resolve_functional(f, method::Symbol, T)` looks the word up at run time and calls `f(spec)`, a
 function barrier that is type-stable when `f` returns one type for every method.
 
-A method of the oracle that the grid code cannot evaluate yet throws `FunctionalUnavailable`,
-printed as `dft: method <name> needs <missing parts> (<task>)`:
+A method of the oracle that QuantumEngine cannot evaluate yet throws `FunctionalUnavailable`,
+printed as `dft: method <name> needs <missing parts> (<step>)`:
 
-| method | what QuantumEngine lacks | step-05 task |
+| method | what QuantumEngine lacks | step |
 |---|---|---|
-| `scan`, `m06l`, `m062x` | the meta-GGA path (PureXC has the functionals) | Task 9 |
-| `b97x_d` | range-separated exact exchange | not scheduled |
-| `wb97m_v` | the meta-GGA path, range-separated exact exchange and the VV10 nonlocal term | Task 9 for the first, the rest not scheduled |
-| `pbe_vdw`, `b88_vdw` | the vdW-DF nonlocal term (the exchange named, PW92 correlation and the nonlocal correlation of Dion et al. 2004) | not scheduled |
+| `scan`, `m06l`, `m062x` | a registry entry (PureXC has the functionals) | not scheduled in step 05 |
+| `b97x_d` | range-separated exact exchange | not scheduled in step 05 |
+| `wb97m_v` | range-separated exact exchange and the VV10 nonlocal term | not scheduled in step 05 |
+| `pbe_vdw`, `b88_vdw` | the vdW-DF nonlocal term (the exchange named, PW92 correlation and the nonlocal correlation of Dion et al. 2004) | not scheduled in step 05 |
 
 ```@docs
 QuantumEngine.DFT.XCSpec
@@ -257,7 +257,7 @@ QuantumEngine.DFT.batch_gradient
 
 `xc_energy_potential!(V, ws, P)` returns `E_xc = Σ w e` on the grid of `ws` and overwrites `V` with
 `V_μν = Σ w [vρ φ_μ φ_ν + 2 vσ ∇ρ·(∇φ_μ φ_ν + φ_μ ∇φ_ν)]`, for a restricted density matrix `P`
-(LDA and GGA functionals). Per batch the weighted derivative block `B` is formed once and
+(LDA and GGA functionals; the meta-GGA term follows below). Per batch the weighted derivative block `B` is formed once and
 `M = φ Bᵀ` is one matrix product; `V += M + Mᵀ`. The batches are split over the workers of the
 `XCWorkspace` in a fixed interleaved order and the per-worker accumulators are reduced in worker
 order, so the result does not depend on scheduling. On a water density, `E_xc` and `V` agree with a
@@ -271,6 +271,13 @@ both potentials, `V^σ_μν = ∂E_xc/∂P^σ_μν`: the derivative block of spi
 0.7 eps of the largest element for LDA, PBE and B3LYP). On the O2 triplet, each spin potential is the
 derivative of `E_xc` along that spin to 3e-10 (central differences, h = 1e-4); for a hydrogen atom,
 whose β density is exactly zero, both potentials agree with a scalar loop over the grid.
+
+A meta-GGA (TPSS) also reads `τ = ½ Σ P_μν ∇φ_μ·∇φ_ν`, PureXC's convention: the oracle sums
+`Σ P_μν ∇φ_μ·∇φ_ν` and hands half of it to its functional, the same quantity. Each spin's
+potential gains `½ Σ w v_τ ∇φ_μ·∇φ_ν`: the τ weights `¼ w v_τ` scale the gradient components, and
+three more products `∂_cφ (¼ w v_τ ∂_cφ)ᵀ` add into `M` before `V += M + Mᵀ`. τ and these products
+run only for a meta-GGA. On water the TPSS potential is the derivative of `E_xc` to 2.2e-9 (the τ
+term alone moves `tr(V δP)` by 0.29), and on the O2 triplet to 3.5e-11 (α) and 8.2e-12 (β).
 
 ```@docs
 QuantumEngine.DFT.XCWorkspace
@@ -287,8 +294,8 @@ entry for every element of the molecule). `fock_builder` returns a [`KSBuilder`]
 unrestricted one, with `a_x = exx(spec)`; no K is formed when `a_x = 0`. The workers are
 split between the pool of the exchange-correlation term and the pool of J and K, so that the two
 keep `nworkers − 1` threads together. A `spec` with no functional (`resolve_functional(Val(:rhf))`)
-is Hartree–Fock and runs the Hartree–Fock arithmetic exactly. Only the LDA and GGA families have a
-potential; a meta-GGA throws.
+is Hartree–Fock and runs the Hartree–Fock arithmetic exactly. The LDA, GGA and meta-GGA families have a
+potential.
 
 `density!` is `QuantumEngine.DFT.density!`, public but not exported, because `QuantumEngine.SCF`
 exports a function of that name.
@@ -306,6 +313,10 @@ NWChem is at most 2.1e-8 Ha for water LDA, PBE, BLYP, B3LYP and PBE0 and the O2 
 B3LYP. L770 is not a limit converged to 1e-9 (∫ρ moves by 3e-8 from L590 to L770). On the matched
 level-1 grid the difference is at most 9.9e-8 Ha (LDA) and 3.2e-8 Ha for the gradient-corrected
 functionals.
+
+TPSS (item "ks: water tpss reference") differs from NWChem by +4.9e-9 Ha at `AtomicGridSpec(150, 770)` and by +7.2e-8 Ha on the
+matched level-1 grid, and from the oracle's level-1 capture by +4.1e-7 Ha, the same AO-screening defect as the GGAs (item
+"ks: water tpss oracle capture"). The O2 triplet is checked likewise (item "ks: o2 tpss reference").
 
 A `KSBuilder` also serves the restricted open-shell reference: `fock!` on `(P_α, P_β)` and `(C, C)` gives the
 `F_α`, `F_β` that `rohf_fock!` combines (see "The restricted open-shell Kohn–Sham run" in the SCF

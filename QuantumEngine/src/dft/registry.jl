@@ -42,15 +42,15 @@ const AVAILABLE = (
     Val(:b2plyp), Val(:dsd_pbep86), Val(:mpw2plyp), Val(:tpss),
 )
 
-# The methods of the oracle that the grid code cannot evaluate yet: what is missing and the step-05
-# task that adds it. `pbe_vdw` and `b88_vdw` are vdW-DF (Klimeš et al. 2010): the exchange named,
+# The methods of the oracle that QuantumEngine cannot evaluate yet: what is missing and the step
+# that adds it. `pbe_vdw` and `b88_vdw` are vdW-DF (Klimeš et al. 2010): the exchange named,
 # PW92 correlation and the nonlocal correlation of Dion et al. (2004).
 const UNAVAILABLE = (
-    (Val(:scan), ["the meta-GGA path"], "step 05 Task 9"),
-    (Val(:m06l), ["the meta-GGA path"], "step 05 Task 9"),
-    (Val(:m062x), ["the meta-GGA path"], "step 05 Task 9"),
+    (Val(:scan), ["a registry entry"], "not scheduled in step 05"),
+    (Val(:m06l), ["a registry entry"], "not scheduled in step 05"),
+    (Val(:m062x), ["a registry entry"], "not scheduled in step 05"),
     (Val(:b97x_d), ["range-separated exact exchange"], "not scheduled in step 05"),
-    (Val(:wb97m_v), ["the meta-GGA path (step 05 Task 9)", "range-separated exact exchange", "the VV10 nonlocal term"], "the rest not scheduled in step 05"),
+    (Val(:wb97m_v), ["range-separated exact exchange", "the VV10 nonlocal term"], "not scheduled in step 05"),
     (Val(:pbe_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05"),
     (Val(:b88_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05"),
 )
@@ -87,8 +87,8 @@ concrete type per method, so the first form, on a `Val`, infers. The second form
 | `:tpss` | `tpss()`: `tpss_x` + `tpss_c` |
 
 The methods `:scan`, `:m06l`, `:m062x`, `:b97x_d`, `:wb97m_v`, `:pbe_vdw` and `:b88_vdw` throw
-`FunctionalUnavailable`, naming what QuantumEngine lacks for them and the step-05 task that adds it
-(or that none does); any other word throws an `ArgumentError`.
+`FunctionalUnavailable`, naming what QuantumEngine lacks for them and the step that adds it; any other word throws an
+`ArgumentError`.
 """
 function resolve_functional end
 

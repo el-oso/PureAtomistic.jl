@@ -74,11 +74,11 @@ end
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine: FunctionalUnavailable
     messages = (
-        scan = "dft: method scan needs the meta-GGA path (step 05 Task 9)",
-        m06l = "dft: method m06l needs the meta-GGA path (step 05 Task 9)",
-        m062x = "dft: method m062x needs the meta-GGA path (step 05 Task 9)",
+        scan = "dft: method scan needs a registry entry (not scheduled in step 05)",
+        m06l = "dft: method m06l needs a registry entry (not scheduled in step 05)",
+        m062x = "dft: method m062x needs a registry entry (not scheduled in step 05)",
         b97x_d = "dft: method b97x_d needs range-separated exact exchange (not scheduled in step 05)",
-        wb97m_v = "dft: method wb97m_v needs the meta-GGA path (step 05 Task 9), range-separated exact exchange, the VV10 nonlocal term (the rest not scheduled in step 05)",
+        wb97m_v = "dft: method wb97m_v needs range-separated exact exchange, the VV10 nonlocal term (not scheduled in step 05)",
         pbe_vdw = "dft: method pbe_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
         b88_vdw = "dft: method b88_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
     )

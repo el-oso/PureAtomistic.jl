@@ -115,7 +115,7 @@ end
     FunctionalUnavailable(name, missing, steps)
 
 The method `name` (a `Symbol`) needs parts that QuantumEngine does not have yet: `missing` lists
-them (a `Vector{String}`) and `steps` names the step-05 task that adds them, or says that none does.
+them (a `Vector{String}`) and `steps` names the step that adds them, or says that none does.
 Prints `dft: method <name> needs <missing, comma-separated> (<steps>)`.
 """
 struct FunctionalUnavailable <: QuantumEngineError

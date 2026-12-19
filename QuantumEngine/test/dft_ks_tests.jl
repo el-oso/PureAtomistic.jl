@@ -162,7 +162,6 @@ end
     mol = Fixtures.water()
     bs, S, H = setup(mol)
     build(m; kw...) = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8, kw...)
-    @test_throws "scf: the exchange-correlation potential supports the families lda and gga, not mgga (method tpss)" build(KohnSham(spec(:tpss), PackedJK()))
     @test_throws "dft: the grid table has no entry for element 8" build(KohnSham(spec(:pbe), PackedJK(); grid = Dict(1 => AtomicGridSpec(50, 110))))
     @test_throws "scf: fock_builder needs nworkers ≥ 1" fock_builder(KohnSham(spec(:pbe), PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8)
     # An error of the workspace propagates after the builder of J and K was closed.
