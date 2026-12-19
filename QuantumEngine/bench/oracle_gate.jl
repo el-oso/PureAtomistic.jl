@@ -15,7 +15,7 @@
 #
 # The whole-SCF kernels also take `--multiplicity <m> --scf-convergence <x>`. The cases `cucl4` and
 # `zncl4` read their geometry, charge, multiplicity and basis set from `bench/survey/inputs`, and
-# `scf_rohf` runs the restricted open-shell reference; these rows have no oracle arm (`QE_ONLY_ROWS`).
+# `scf_rohf` and `scf_roks` run the restricted open-shell reference; these rows have no oracle arm (`QE_ONLY_ROWS`).
 #
 # `drive` runs the gate over one set of groups, `integrals` (the default), `scf`, `dft` or
 # `gradients`: 3 rounds of the QuantumEngine arm for every group, all in one `arm-batch` process per
@@ -130,7 +130,8 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # oracle stops at argon (`src/system/periodic_table.rs`), and it has no restricted open-shell SCF.
 # [CuCl4]2- (doublet, UHF) and [ZnCl4]2- (singlet, RHF) are the Zn and Cu target cases of the survey inputs
 # `bench/survey/inputs/<case>.inp` (def2-SVP, charge from the input); `scf_rohf` runs on O2
-# triplet/6-31G and on [CuCl4]2-. Each runs on the in-core integral store (`--jk packed`). Cu
+# triplet/6-31G and on [CuCl4]2-, and `scf_roks` (restricted open-shell PBE, `QE_KS_KERNELS`) on O2
+# triplet/6-31G. Each runs on the in-core integral store (`--jk packed`). Cu
 # starts from `SADGuess` (Cu²⁺, spin 1, neutral chlorine) with `newton_below = 1e-2` for UHF, the
 # configuration of the test item "metal: cu", and from the default guess with `newton_below = 1e-2`
 # for ROHF, that of "metal: cu rohf"; every input case has `max_iterations = 200`.
@@ -138,7 +139,7 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # per-iteration time of the unrestricted row of the same case and threads; the cells carry no
 # speed-up and no verdict. Their guards are `qe_only_guard`.
 const QE_ONLY_ROWS = (
-    ("cucl4", "scf_uhf"), ("cucl4", "scf_rohf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"),
+    ("cucl4", "scf_uhf"), ("cucl4", "scf_rohf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"),
 )
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
@@ -147,7 +148,14 @@ const INPUT_CASES = ("cucl4", "zncl4")
 
 # The energies of the QE-only rows of an unrestricted or restricted reference: the survey values
 # the test items "metal: cu" and "metal: zn" assert, within the run's `energy_tol` (`SCF_CONVERGENCE`).
-const QE_ONLY_ENERGY = Dict(("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", "scf_rhf") => -3615.2057937466)
+const QE_ONLY_ENERGY = Dict(
+    ("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", "scf_rhf") => -3615.2057937466, ("o2", "scf_roks") => -150.12680693942784,
+)
+
+# The unrestricted Kohn-Sham energy of each `scf_roks` case, the `scf_dft` PBE energy of the same case and
+# grid: the restricted open-shell energy lies above it by the same argument as for `ROHF_ABOVE`, within
+# `ROHF_ABOVE_TOL`.
+const ROKS_ABOVE = Dict("o2" => -150.12831291844753)
 
 # The unrestricted energy of each `scf_rohf` case: a restricted open-shell energy lies above it, since
 # the restricted open-shell determinants are among the unrestricted ones. O2: the oracle's UHF
@@ -168,7 +176,9 @@ const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
 # The whole Kohn-Sham SCF the QuantumEngine arm runs: `scf_dft` runs `KohnSham` of `--method` (default `pbe`) at
 # `--grid-level` (default 1) with the SCF settings of the `scf_rhf` and `scf_uhf` kernels (an unrestricted
 # reference above multiplicity 1) and the J/K path of `--jk`, as for those kernels; `check` is the total energy.
-const QE_KS_KERNELS = ("scf_dft",)
+# `scf_roks` is the same run with the restricted open-shell reference (`RestrictedOpenReference`); the
+# oracle has no counterpart of it (`QE_ONLY_ROWS`).
+const QE_KS_KERNELS = ("scf_dft", "scf_roks")
 
 # The exchange-correlation gradient at a fixed density: the kernel builds the grid of `--grid-level`
 # once and times `xc_gradient!` of `--method` for the density of the `--orbitals` file. `g_xc_rks` takes
@@ -263,31 +273,43 @@ const TOL_NELEC = 1.0e-10
 
 # The rows whose oracle `check` disagrees with an independent reference, one entry per row of
 # `oracle_overrides.toml` (an explicit list; no row enters it by its own measurement). The entry
-# stores the oracle's gap, a short evidence text, `libxc_version`, and `libxc_value`: the row's
-# `check` computed by QuantumEngine with that Libxc version in place of its functional (the energy
-# of `scf_dft`, Σg² of `g_xc_rks`). The guard of an override row compares QuantumEngine's `check` with
-# `libxc_value` at `TOL_CHECK` and never with the oracle's `check`; for `justification = "variational"`
-# (`scf_dft`) it also requires E_QE ≤ E_oracle and an oracle gap equal to the recorded `oracle_gap`
-# within `TOL_CHECK`. `flags` are carried into the row of the results.
+# stores the oracle's gap, a short evidence text, and the reference the row's `check` is guarded
+# against, either `libxc_value` with `libxc_version`: the `check` computed by QuantumEngine with that
+# Libxc version in place of its functional (the energy of `scf_dft`, Σg² of `g_xc_rks`), or `qe_value`
+# with `qe_converged_value` and `fd_max_error`: the Σg² of the `g_total` arm itself, whose
+# SCF-converged gradient agrees with the central difference of QuantumEngine's energy to
+# `fd_max_error` (Ha/bohr). The guard of an override row compares QuantumEngine's `check` with the
+# reference at `TOL_CHECK` and never with the oracle's `check`; for `justification = "variational"`
+# it also requires E_QE ≤ E_oracle and an oracle gap equal to the recorded `oracle_gap` within
+# `TOL_CHECK` (the energy is the `check` of `scf_dft` and the `energy` of `g_total`). `functional`,
+# `grid_level` and `ri` select the row beside `kernel` and `case` (`""`, `0`, `""` when absent);
+# `qe_cutoff = "default"` runs the row's QuantumEngine arm at the default RI metric cutoff. `flags` are
+# carried into the row of the results.
 const OVERRIDES_FILE = joinpath(@__DIR__, "oracle_overrides.toml")
 const OVERRIDE_JUSTIFICATIONS = ("variational", "independent_reference")
-const OVERRIDE_KEYS = (
-    "kernel", "case", "functional", "grid_level", "justification", "oracle_gap", "gap_unit", "libxc_value", "libxc_version",
-    "evidence", "flags",
+const OVERRIDE_REQUIRED = ("kernel", "case", "justification", "oracle_gap", "gap_unit", "evidence", "flags")
+const OVERRIDE_OPTIONAL = (
+    "functional", "grid_level", "ri", "qe_cutoff", "libxc_value", "libxc_version", "qe_value", "qe_converged_value", "fd_max_error",
 )
 
 function read_overrides(path = OVERRIDES_FILE)
-    overrides = Dict{NTuple{4, Any}, Dict{String, Any}}()
+    overrides = Dict{NTuple{5, Any}, Dict{String, Any}}()
     for r in TOML.parsefile(path)["row"]
-        missing = [k for k in OVERRIDE_KEYS if !haskey(r, k)]
+        missing = [k for k in OVERRIDE_REQUIRED if !haskey(r, k)]
         isempty(missing) || error("bench: override row $(get(r, "kernel", "?")) $(get(r, "case", "?")) lacks $(join(missing, ", "))")
-        extra = [k for k in keys(r) if !(k in OVERRIDE_KEYS)]
+        extra = [k for k in keys(r) if !(k in OVERRIDE_REQUIRED) && !(k in OVERRIDE_OPTIONAL)]
         isempty(extra) || error("bench: override row $(r["kernel"]) $(r["case"]) has unknown keys $(join(extra, ", "))")
-        (r["flags"] isa Vector && r["libxc_value"] isa Real && isfinite(r["libxc_value"])) ||
-            error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and libxc_value a finite number")
+        libxc = ("libxc_value", "libxc_version")
+        qe = ("qe_value", "qe_converged_value", "fd_max_error")
+        have_libxc, have_qe = all(k -> haskey(r, k), libxc), all(k -> haskey(r, k), qe)
+        (have_libxc != have_qe && !any(k -> haskey(r, k), have_libxc ? qe : libxc)) ||
+            error("bench: override row $(r["kernel"]) $(r["case"]) needs exactly one of $(join(libxc, ", ")) or $(join(qe, ", "))")
+        value = have_libxc ? r["libxc_value"] : r["qe_value"]
+        (r["flags"] isa Vector && value isa Real && isfinite(value)) ||
+            error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and the reference value a finite number")
         r["justification"] in OVERRIDE_JUSTIFICATIONS ||
             error("bench: override justification $(r["justification"]) is none of $(join(OVERRIDE_JUSTIFICATIONS, ", "))")
-        key = (r["kernel"], r["case"], r["functional"], r["grid_level"])
+        key = (r["kernel"], r["case"], get(r, "functional", ""), get(r, "grid_level", 0), get(r, "ri", ""))
         haskey(overrides, key) && error("bench: override row $key listed twice")
         overrides[key] = r
     end
@@ -299,19 +321,27 @@ const ORACLE_OVERRIDES = read_overrides()
 """
     override_for(run, kernel, overrides = ORACLE_OVERRIDES) -> Dict or nothing
 
-The override entry of `kernel` on `run`, matched on the kernel, case, functional and grid level.
+The override entry of `kernel` on `run`, matched on the kernel, case, functional, grid level and RI
+path.
 """
 function override_for(run, kernel, overrides = ORACLE_OVERRIDES)
-    d = run.dft
-    (isnothing(d) || !haskey(d, :functional) || !haskey(d, :grid_level)) && return nothing
-    return get(overrides, (kernel, run.case, string(d.functional), d.grid_level), nothing)
+    d = something(run.dft, (;))
+    return get(overrides, (kernel, run.case, string(get(d, :functional, "")), get(d, :grid_level, 0), string(get(d, :ri, ""))), nothing)
 end
+
+# The reference value of an override entry and the words the guard's message names it by.
+override_reference(entry) =
+    haskey(entry, "libxc_value") ? (entry["libxc_value"], "Libxc $(entry["libxc_version"]) value") :
+    (entry["qe_value"], "FD-validated value")
+
+# The energy the variational check of `kernel` reads from a line.
+override_energy(kernel, l) = kernel == "g_total" ? l["energy"] : l["check"]
 
 """
     override_guard(kernel, entry, lines) -> Vector{String}
 
 The problems of an override row's `lines` (both arms): QuantumEngine's `check` away from the entry's
-`libxc_value` by more than `TOL_CHECK`, and for a `variational` entry E_QE above E_oracle or an
+reference value by more than `TOL_CHECK`, and for a `variational` entry E_QE above E_oracle or an
 oracle gap (E_oracle − E_QE) that differs from the entry's `oracle_gap` by more than `TOL_CHECK`.
 """
 function override_guard(kernel, entry, lines)
@@ -321,16 +351,14 @@ function override_guard(kernel, entry, lines)
     oracle = [l for l in rows if l["arm"] == "oracle"]
     isempty(qe) && push!(problems, "$kernel override: no QuantumEngine line")
     entry["justification"] == "variational" && isempty(oracle) && push!(problems, "$kernel override: no oracle line for the variational check")
-    ref = entry["libxc_value"]
+    ref, refname = override_reference(entry)
     for l in qe
-        relclose(l["check"], ref, TOL_CHECK) || push!(
-            problems,
-            "$kernel override: QuantumEngine $(l["check"]) against its Libxc $(entry["libxc_version"]) value $ref",
-        )
+        relclose(l["check"], ref, TOL_CHECK) ||
+            push!(problems, "$kernel override: QuantumEngine $(l["check"]) against its $refname $ref")
     end
     entry["justification"] == "variational" || return problems
     for l in qe, o in oracle
-        e, e_oracle = l["check"], o["check"]
+        e, e_oracle = override_energy(kernel, l), override_energy(kernel, o)
         e <= e_oracle ||
             push!(problems, "$kernel override: E_QE $e above the oracle's $(o["build"]) $e_oracle, the variational bound fails")
         gap = e_oracle - e
@@ -639,7 +667,7 @@ function _arm(args, io::IO = stdout)
     BLAS.set_num_threads(threads)
     for k in kernels
         k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || k == "scf_dft" || (k in RI_KERNELS) == !isempty(auxname) ||
+        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
@@ -763,8 +791,11 @@ function _arm(args, io::IO = stdout)
             smol = Molecule(mol.atoms; multiplicity = mult)
             ri = getopt(args, "ri", "")
             ri in ("", "rij", "rijk") || throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
-            jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux; relative_cutoff = ORACLE_RELATIVE_CUTOFF) :
-                RIJ(aux; relative_cutoff = ORACLE_RELATIVE_CUTOFF)
+            cutoff = getopt(args, "relative-cutoff", "oracle")
+            cutoff in ("oracle", "default") ||
+                throw(ArgumentError("bench: --relative-cutoff takes oracle or default, got $cutoff"))
+            rc = cutoff == "default" ? QuantumEngine.Integrals.RI_RELATIVE_CUTOFF : ORACLE_RELATIVE_CUTOFF
+            jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux; relative_cutoff = rc) : RIJ(aux; relative_cutoff = rc)
             fname = getopt(args, "method", "")
             method = isempty(fname) ? HartreeFock(jkpath) :
                 KohnSham(
@@ -781,7 +812,7 @@ function _arm(args, io::IO = stdout)
                 gws = GradientWorkspace(smol, bs, st.builder; nworkers = threads)
                 res = GradientResult{Float64}(length(mol.atoms))
                 mn, md = time_calls(() -> gradient!(res, gws, scf), reps)
-                checks = (; check = sum_squares(res.total))
+                checks = (; check = sum_squares(res.total), energy = scf.energy)
             finally
                 isnothing(gws) || close(gws)
                 close(st)
@@ -960,7 +991,8 @@ function _arm(args, io::IO = stdout)
         elseif kernel in QE_KS_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
-            ref = mult == 1 ? RestrictedReference() : UnrestrictedReference()
+            kernel == "scf_roks" && mult == 1 && throw(ArgumentError("bench: scf_roks needs a multiplicity above 1"))
+            ref = kernel == "scf_roks" ? RestrictedOpenReference() : mult == 1 ? RestrictedReference() : UnrestrictedReference()
             smol = Molecule(mol.atoms; multiplicity = mult)
             xcspec = DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64)
             gspec = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
@@ -1314,7 +1346,7 @@ function guard_group(lines, case, nocc, threads; overridden = ())
             )
             # A kernel timed against an oracle stand-in has no oracle `check` of its own: its energy is
             # checked by its whole-SCF guard (`whole_scf_guard`) alone.
-            # An override row's `check` is guarded by `override_guard` against its Libxc value.
+            # An override row's `check` is guarded by `override_guard` against its reference value.
             ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel) || kernel in overridden) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
@@ -1378,7 +1410,8 @@ whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 scf_settings(case, kernel) =
     (
-        reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : "rhf", multiplicity = MULTIPLICITY[case],
+        reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : kernel == "scf_roks" ? "roks" : "rhf",
+        multiplicity = MULTIPLICITY[case],
         scf_convergence = SCF_CONVERGENCE,
     )
 
@@ -1468,8 +1501,8 @@ qe_only(run) = !isnothing(run.scf) && (run.case, only(run.kernels)) in QE_ONLY_R
 
 The problems of the guard of the QE-only row `run`: an unrestricted or restricted row's `check`
 (its energy) must be within `SCF_CONVERGENCE` of its recorded energy `QE_ONLY_ENERGY`, a
-restricted open-shell row's not below its case's unrestricted energy `ROHF_ABOVE` by more than
-`ROHF_ABOVE_TOL`.
+restricted open-shell row's not below its case's unrestricted energy `ROHF_ABOVE` (`ROKS_ABOVE` for
+`scf_roks`, which also has a recorded energy) by more than `ROHF_ABOVE_TOL`.
 """
 function qe_only_guard(run, qe_rows)
     kernel = only(run.kernels)
@@ -1483,6 +1516,11 @@ function qe_only_guard(run, qe_rows)
             e = QE_ONLY_ENERGY[(run.case, kernel)]
             abs(l["check"] - e) <= SCF_CONVERGENCE ||
                 push!(problems, "$(run.case) $kernel: energy $(l["check"]) differs from the recorded energy $e by more than $SCF_CONVERGENCE")
+        end
+        if kernel == "scf_roks"
+            e_uks = ROKS_ABOVE[run.case]
+            l["check"] >= e_uks - ROHF_ABOVE_TOL ||
+                push!(problems, "$(run.case) $kernel: energy $(l["check"]) below the unrestricted energy $e_uks by more than $ROHF_ABOVE_TOL")
         end
     end
     return problems
@@ -1603,6 +1641,15 @@ function run_args(run)
     return a
 end
 
+# The arguments of the QuantumEngine arm alone: `run_args`, and `--relative-cutoff default` for a row
+# whose override entry has `qe_cutoff = "default"`.
+function qe_args(run)
+    a = run_args(run)
+    entry = override_for(run, first(run.kernels))
+    isnothing(entry) || get(entry, "qe_cutoff", "") != "default" || append!(a, ["--relative-cutoff", "default"])
+    return a
+end
+
 """
     qe_batch_lines(jobs, env) -> Dict
 
@@ -1618,7 +1665,7 @@ function qe_batch_lines(jobs, env)
         path = joinpath(mktempdir(), "jobs.tsv")
         open(path, "w") do io
             for (run, ks) in mine
-                println(io, join(["--case", run.case, "--kernels", join(ks, ','), run_args(run)...], '\t'))
+                println(io, join(["--case", run.case, "--kernels", join(ks, ','), qe_args(run)...], '\t'))
             end
         end
         cmd = setenv(`$(julia_cmd(BENCH_DIR, threads)) $(@__FILE__) arm-batch --rounds $ROUNDS --jobs $path`, env)
@@ -1809,8 +1856,9 @@ oracle_part(run, c, kernel) = only(p for p in c.parts if p.kernel == (oracle_run
 # What a results row records of its override entry, `nothing` for a plain row.
 override_summary(::Nothing) = nothing
 override_summary(e) = (;
-    justification = e["justification"], oracle_gap = e["oracle_gap"], gap_unit = e["gap_unit"], libxc_value = e["libxc_value"],
-    libxc_version = e["libxc_version"], flags = e["flags"],
+    justification = e["justification"], oracle_gap = e["oracle_gap"], gap_unit = e["gap_unit"], libxc_value = get(e, "libxc_value", nothing),
+    libxc_version = get(e, "libxc_version", nothing), qe_value = get(e, "qe_value", nothing),
+    qe_converged_value = get(e, "qe_converged_value", nothing), fd_max_error = get(e, "fd_max_error", nothing), flags = e["flags"],
 )
 
 """
@@ -2005,7 +2053,7 @@ function measure(args)
     threads = isempty(t) ? nothing : parse(Int, t)
     a = getopt(args, "aux", "")
     aux = isempty(a) ? nothing : a
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end

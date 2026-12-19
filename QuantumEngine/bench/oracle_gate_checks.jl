@@ -127,7 +127,7 @@ end
 @testset "whole-SCF rows without an oracle arm" begin
     runs = qe_only_runs()
     @test sort(unique((r.case, only(r.kernels)) for r in runs)) ==
-        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("zncl4", "scf_rhf")]
+        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"), ("zncl4", "scf_rhf")]
     @test sort(unique(r.threads for r in runs)) == [1, 4]
     @test all(qe_only, runs) && !any(qe_only, scf_runs())
     # They never enter the oracle's groups: no cache key, no drive.
@@ -251,11 +251,12 @@ end
     )
 
     @testset "the list" begin
-        @test length(ORACLE_OVERRIDES) == 6
-        @test all(e -> e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]), values(ORACLE_OVERRIDES))
-        @test sort([(k[1], k[2], k[3]) for k in keys(ORACLE_OVERRIDES)]) == [
-            ("g_xc_rks", "water", "b3lyp"), ("g_xc_rks", "water", "b3lyp"), ("scf_dft", "benzene", "pbe"),
-            ("scf_dft", "o2", "pbe"), ("scf_dft", "water", "pbe"), ("scf_dft", "water", "pbe0"),
+        @test length(ORACLE_OVERRIDES) == 8
+        @test all(e -> haskey(e, "libxc_value") ? e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]) : isfinite(e["qe_value"]), values(ORACLE_OVERRIDES))
+        @test sort([(k[1], k[2], k[3], k[5]) for k in keys(ORACLE_OVERRIDES)]) == [
+            ("g_total", "o2", "", ""), ("g_total", "water", "", "rijk"), ("g_xc_rks", "water", "b3lyp", ""),
+            ("g_xc_rks", "water", "b3lyp", ""), ("scf_dft", "benzene", "pbe", ""), ("scf_dft", "o2", "pbe", ""),
+            ("scf_dft", "water", "pbe", ""), ("scf_dft", "water", "pbe0", ""),
         ]
         # No other row matches: water b3lyp and b2plyp keep the plain comparison.
         @test isnothing(override_for(run("scf_dft", "water", "b3lyp"), "scf_dft"))
@@ -298,6 +299,77 @@ end
         @test s.justification == "variational" && s.libxc_version == "7.2.0" && isnothing(override_summary(nothing))
     end
 
+    @testset "g_total: guard against the FD-validated QuantumEngine value" begin
+        gt(case, ri) = first(r for r in gruns if only(r.kernels) == "g_total" && r.case == case && get(r.dft, :ri, nothing) == ri && r.threads == 1 && !haskey(r.dft, :functional))
+        gl(arm, build, kernel, check, energy) = merge(line(arm, build, nothing, kernel, check), Dict{String, Any}("energy" => energy))
+        # Rows other than the two overrides keep the plain comparison; the KS rows have no entry.
+        @test isnothing(override_for(gt("water", nothing), "g_total"))
+        @test isnothing(override_for(gt("water", "rijk"), "scf_dft"))
+        @test all(r -> isnothing(override_for(r, "g_total")), [r for r in gruns if haskey(r.dft, :functional)])
+        for e in (override_for(gt("o2", nothing), "g_total"), override_for(gt("water", "rijk"), "g_total"))
+            # The arm's value sits above the converged one by the stopping rule's error, and the converged
+            # gradient agrees with the central difference to better than 1e-6 Ha/bohr.
+            @test abs(e["qe_value"] - e["qe_converged_value"]) <= 1.0e-5 * e["qe_value"]
+            @test 0 < e["fd_max_error"] < 1.0e-6
+        end
+
+        @testset "o2: variational" begin
+            r = gt("o2", nothing)
+            e = override_for(r, "g_total")
+            @test e["justification"] == "variational" && isempty(e["flags"]) && !haskey(e, "qe_cutoff")
+            v, e_qe = e["qe_value"], -149.54555368894583
+            e_or = e_qe + e["oracle_gap"]
+            mk(q, qe, o, oe) = [gl("qe", "julia", "g_total", q, qe), gl("oracle", "native", "g_total", o, oe)]
+            ls = mk(v, e_qe, 0.0010111723479087143, e_or)
+            @test length(guard_group(ls, "o2", NOCC["o2"], 1)) == 1
+            @test isempty(guard_group(ls, "o2", NOCC["o2"], 1; overridden = ("g_total",)))
+            @test isempty(override_guard("g_total", e, ls))
+            problems = override_guard("g_total", e, mk(v, e_qe, 0.0010111723479087143, e_qe - 1.0e-9))
+            @test any(p -> occursin("variational bound fails", p), problems)
+            tol = TOL_CHECK * abs(e_qe)
+            problems = override_guard("g_total", e, mk(v, e_qe, 0.0010111723479087143, e_or + 1.01tol))
+            @test length(problems) == 1 && occursin("recorded", only(problems))
+            # The recorded gap is below the tolerance, so a gap off by the tolerance on the other side
+            # also crosses the variational bound.
+            problems = override_guard("g_total", e, mk(v, e_qe, 0.0010111723479087143, e_or - 1.01tol))
+            @test any(p -> occursin("recorded", p), problems)
+            problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), e_qe, 0.0010111723479087143, e_or))
+            @test length(problems) == 1 && occursin("FD-validated value", only(problems))
+            @test !occursin("--relative-cutoff", join(qe_args(r), ' '))
+        end
+
+        @testset "water RIJK: independent reference at the default cutoff" begin
+            r = gt("water", "rijk")
+            e = override_for(r, "g_total")
+            @test e["justification"] == "independent_reference" && e["flags"] == ["oracle noise-limited at cutoff 0"]
+            v = e["qe_value"]
+            mk(q, o) = [gl("qe", "julia", "g_total", q, -75.98), gl("oracle", "native", "g_total", o, -75.98)]
+            ls = mk(v, v * (1 + e["oracle_gap"]))
+            @test isempty(override_guard("g_total", e, ls))
+            @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
+            problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), v))
+            @test length(problems) == 1 && occursin("FD-validated value", only(problems))
+            @test qe_args(r)[end-1:end] == ["--relative-cutoff", "default"]
+            @test !("--relative-cutoff" in run_args(r))
+            @test override_summary(e).qe_value == v && isnothing(override_summary(e).libxc_value)
+        end
+
+        # The arm itself, from the arguments the gate gives it, reproduces the stored values.
+        @testset "the arm reproduces the stored values" begin
+            oracle_boys_module()
+            for (case, ri) in (("o2", nothing), ("water", "rijk"))
+                r = gt(case, ri)
+                a = qe_args(r)
+                a[findfirst(==("--reps"), a) + 1] = "1"
+                io = IOBuffer()
+                Base.invokelatest(_arm, ["--case", case, "--kernels", "g_total", a...], io)
+                row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+                @test relclose(row["check"], override_for(r, "g_total")["qe_value"], TOL_CHECK)
+                @test isfinite(row["energy"])
+            end
+        end
+    end
+
     @testset "g_xc_rks: independent reference" begin
         for level in (1, 3)
             e = override_for(grun(level), "g_xc_rks")
@@ -311,6 +383,42 @@ end
             @test length(problems) == 1 && occursin("Libxc 7.2.0 value", only(problems))
         end
     end
+end
+
+@testset "scf_roks is a QE-only row" begin
+    runs = [r for r in qe_only_runs() if only(r.kernels) == "scf_roks"]
+    @test [r.threads for r in runs] == collect(SCF_THREADS) && all(r -> r.case == "o2" && qe_only(r), runs)
+    @test first(runs).scf.reference == "roks"
+    @test "--jk" in run_args(first(runs)) && measure_runs(["scf_roks"], nothing, nothing, nothing, qe_only_runs()) == runs
+    @test isempty(measure_runs(["scf_roks"], nothing, nothing, nothing, scf_runs()))
+
+    run = first(runs)
+    e = QE_ONLY_ENERGY[("o2", "scf_roks")]
+    mk(check) = [
+        Dict{String, Any}(
+            "kernel" => "scf_roks", "arm" => "qe", "check" => check, "iterations" => 13, "jk" => "packed", "samples_ns" => [3, 1, 2],
+            "maxrss_bytes" => 1000,
+        ),
+    ]
+    @test isempty(qe_only_guard(run, mk(e)))
+    # The recorded energy and the unrestricted bound are separate checks.
+    @test length(qe_only_guard(run, mk(e + 2 * SCF_CONVERGENCE))) == 1
+    @test length(qe_only_guard(run, mk(ROKS_ABOVE["o2"] - 1.0e-6))) == 2
+    @test ROKS_ABOVE["o2"] == override_for(first(r for r in dft_runs() if only(r.kernels) == "scf_dft" && r.case == "o2" && r.threads == 1), "scf_dft")["libxc_value"]
+    table, failed = qe_only_cells(runs, Dict(r => mk(e) for r in runs))
+    @test isempty(failed) && all(c -> c.kernel == "scf_roks" && isnothing(c.speedup) && c.t_qe_ns == 2 && c.maxrss_qe_bytes == 1000, table)
+
+    # The arm runs the restricted open-shell reference and gives the recorded energy.
+    oracle_boys_module()
+    a = run_args(run)
+    a[findfirst(==("--reps"), a) + 1] = "1"
+    io = IOBuffer()
+    Base.invokelatest(_arm, ["--case", "o2", "--kernels", "scf_roks", a...], io)
+    row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+    @test row["kernel"] == "scf_roks" && abs(row["check"] - e) <= SCF_CONVERGENCE && row["jk"] == "packed" && row["iterations"] > 0
+    @test_throws "scf_roks needs a multiplicity above 1" Base.invokelatest(
+        _arm, ["--case", "water", "--kernels", "scf_roks", "--threads", "1", "--nocc", "5", "--reps", "1", "--scf-convergence", "1e-8"], IOBuffer()
+    )
 end
 
 @testset "the Libxc reference functional is strict" begin

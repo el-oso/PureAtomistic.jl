@@ -1,9 +1,13 @@
 # The rows of the oracle speed gate whose oracle `check` is not the reference. The list is explicit:
 # a row enters it only here. See `read_overrides` in oracle_gate.jl for how the guard reads an entry.
 #
-#   oracle_gap    E_oracle - E_QE in Ha (`scf_dft`) or (Σg²_oracle - Σg²_QE) / Σg²_QE (`g_xc_rks`)
+#   functional, grid_level, ri   optional; select the row beside kernel and case
+#   oracle_gap    E_oracle - E_QE in Ha (`scf_dft`, `g_total` variational) or (Σg²_oracle - Σg²_QE) / Σg²_QE
+#                 (`g_xc_rks`, `g_total` independent_reference)
 #   libxc_value   the row's `check` computed by QuantumEngine with Libxc `libxc_version` in place of
 #                 its functional (`libxc_override_values.jl`, run once, locally)
+#   qe_value      for `g_total` rows, in place of the two Libxc keys: the arm's own Σg² (see below);
+#                 `qe_cutoff = "default"` runs the arm at QuantumEngine's default RI metric cutoff
 #   justification "variational": the guard also asserts E_QE <= E_oracle and the recorded gap;
 #                 "independent_reference": the Libxc-backed value alone stands for the oracle's
 #   flags         annotations carried into the results row
@@ -85,3 +89,35 @@ libxc_value = 0.004833119153181553
 libxc_version = "7.2.0"
 evidence = "rustxc's B88 returns LDA-like energies below rho of about 1.6e-8, where Libxc keeps the gradient correction; Libxc and PureXC agree to 1e-13."
 flags = []
+
+# The `g_total` rows are guarded against the Σg² of QuantumEngine's own arm (`qe_value`). The arm stops
+# its SCF by the oracle's rule, so `qe_value` lies above the SCF-converged `qe_converged_value` of the
+# same method; `fd_max_error` is the largest difference, over the checked components, between the
+# analytic gradient at the converged SCF and the 4th-order central difference (step 0.005 bohr) of the
+# converged energy.
+
+[[row]]
+kernel = "g_total"
+case = "o2"
+justification = "variational"
+oracle_gap = 3.38349e-9
+gap_unit = "Ha"
+qe_value = 0.0010113331748747378
+qe_converged_value = 0.0010113244808323807
+fd_max_error = 8.252195975166909e-10
+evidence = "The oracle's unrestricted stop is dE < 1e-10 alone and ends in a slow tail: its energy -149.54555368556 is 3.4e-9 Ha above QuantumEngine's -149.54555368895 (converged -149.54555368911), and its gradient along the bond is -0.0224852435 against -0.0224869357 by central difference and -0.0224869349 analytic in QuantumEngine."
+flags = []
+
+[[row]]
+kernel = "g_total"
+case = "water"
+ri = "rijk"
+justification = "independent_reference"
+oracle_gap = -1.7627e-5
+gap_unit = "relative"
+qe_cutoff = "default"
+qe_value = 0.000852130453297271
+qe_converged_value = 0.0008521242535027719
+fd_max_error = 5.442402972732907e-9
+evidence = "At the oracle's metric cutoff 0 the def2-universal-jkfit metric is near-singular and both arms are noise-limited: the oracle's 1-thread and 4-thread values (8.5211543e-4, 8.5210506e-4) differ, and QuantumEngine's gradient at cutoff 0 is 2.8e-7 from the central difference. QuantumEngine at its default cutoff (1e-10 of the largest metric eigenvalue) is 5.4e-9 from it. The gap is the 1-thread oracle value against the arm; the 4-thread gap is -2.98e-5."
+flags = ["oracle noise-limited at cutoff 0"]
