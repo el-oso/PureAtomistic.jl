@@ -150,7 +150,26 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     for path in (SCFm.DirectJK(), SCFm.PackedJK(), SCFm.RIJ(aux), SCFm.RIJK(aux), SCFm.RIK(aux)), ref in refs
         two_electron_gradient_run(path, ref, ref isa SCFm.RestrictedReference ? water : cation, bs, og)
     end
+    for ref in refs
+        ks_gradient_run(ref, ref isa SCFm.RestrictedReference ? water : cation, bs, og, T)
+    end
     return nothing
+end
+
+# The Kohn-Sham gradient of a hybrid functional on the packed path: workspace, gradient, the one-call
+# form and close.
+function ks_gradient_run(ref, mol, bs, o, ::Type{T}) where {T}
+    SCFm = QuantumEngine.SCF
+    m = SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), SCFm.PackedJK())
+    st = SCFm.SCFState(ref, mol, bs, m; options = o)
+    r = SCFm.resume_scf(st; logger = QuantumEngine.IO.Logger(devnull, devnull), cancel = Threads.Atomic{Bool}(false))
+    ws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder)
+    res = QuantumEngine.Gradients.GradientResult{T}(length(mol.atoms))
+    QuantumEngine.Gradients.gradient!(res, ws, r)
+    close(ws)
+    QuantumEngine.Gradients.gradient(mol, bs, r, st.builder)
+    close(st)
+    return res
 end
 
 # The two-electron gradient of the converged result of `path`: workspace, gradient (with and without

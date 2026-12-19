@@ -207,9 +207,10 @@
             new_gws(m, bs, b) = GradientWorkspace(m, bs, b)
             const GR64 = typeof(GradientResult{Float64}(1))
             const GR32 = typeof(GradientResult{Float32}(1))
-            const HFGW_D64 = GradientWorkspace{Float64, OEG64, TEW_D64, Mol}
-            const HFGW_P64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol}
-            const HFGW_D32 = GradientWorkspace{Float32, OEG32, TEW_D32, Mol32}
+            const HFGW_D64 = GradientWorkspace{Float64, OEG64, TEW_D64, Mol, Nothing}
+            const HFGW_P64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol, Nothing}
+            const HFGW_D32 = GradientWorkspace{Float32, OEG32, TEW_D32, Mol32, Nothing}
+            const KSGW_PBE64 = GradientWorkspace{Float64, OEG64, TEW_P64, Mol, XGW_PBE}
             using QuantumEngine.SCF: KSBuilder
             const KSB_PBE = KSBuilder{Float64, HFP64, QuantumEngine.SCF.XCTerm{Float64, XCWS_PBE}}
             const KSB_HF = KSBuilder{Float64, HFP64, Nothing}
@@ -897,5 +898,9 @@
         gradient!(GR64, HFGW_D64, R64),
         gradient!(GR64, HFGW_P64, U64),
         gradient!(GR32, HFGW_D32, R32),
+        # The Kohn-Sham gradient.
+        new_gws(Mol, BasisSet{Float64}, KSB_PBE),
+        gradient!(GR64, KSGW_PBE64, R64),
+        gradient!(GR64, KSGW_PBE64, U64),
     )
 end

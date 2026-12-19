@@ -1,25 +1,30 @@
-# The Hartree-Fock nuclear gradient of a converged SCF: the sum of the nuclear-repulsion,
-# one-electron, Pulay and two-electron terms.
+# The nuclear gradient of a converged SCF: the sum of the nuclear-repulsion, one-electron, Pulay,
+# two-electron and, for a Kohn-Sham run, exchange-correlation terms.
 
 """
     GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes = 512_000_000)
 
 The workspace of [`gradient!`](@ref) for the converged SCF of the Fock builder `builder` (an
-`HFBuilder` or an `RIBuilder`) of the molecule `mol` in the basis set `bs`: the one-electron
-workspace, the two-electron workspace of the J/K path of `builder` (an `RIBuilder` takes
-`memory_limit_bytes`), the exchange fraction of the builder and the buffers of the energy-weighted
-density. `close` closes the workspaces. The `nworkers` threads are those of the one-electron terms;
-the two-electron terms run on the thread that calls.
+`HFBuilder`, an `RIBuilder` or a `KSBuilder`) of the molecule `mol` in the basis set `bs`: the
+one-electron workspace, the two-electron workspace of the J/K path of `builder` (an `RIBuilder` takes
+`memory_limit_bytes`), the exchange fraction of the builder, the buffers of the energy-weighted
+density and, for a Kohn–Sham builder with a functional, an
+[`XCGradientWorkspace`](@ref QuantumEngine.DFT.XCGradientWorkspace) on the grid and functional of the
+builder, so the gradient differentiates the energy of the SCF's own grid. `close` closes the
+workspaces. The `nworkers` threads are those of the one-electron and exchange-correlation terms, which
+run one after the other: with a functional the two worker pools share them (`cld(nworkers + 1, 2)`
+workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
+hold `nworkers - 1` threads. The two-electron terms run on the thread that calls.
 
 Throws an `ArgumentError` for a builder of any other type: the method decorators (fields, Hubbard
-terms and the like) and the Kohn–Sham builder change the energy in ways the terms of this gradient do
-not differentiate, and the gradient refuses them rather than return the Hartree–Fock gradient of a
-different energy.
+terms and the like) change the energy in ways the terms of this gradient do not differentiate, and
+the gradient refuses them rather than return the gradient of a different energy.
 """
-struct GradientWorkspace{T <: AbstractFloat, O, W, M <: Molecule}
+struct GradientWorkspace{T <: AbstractFloat, O, W, M <: Molecule, K}
     mol::M
     one::O
     two::W
+    xc::K
     a_x::T
     G::Matrix{T}
     P::Matrix{T}
@@ -29,30 +34,57 @@ struct GradientWorkspace{T <: AbstractFloat, O, W, M <: Molecule}
 end
 
 function GradientWorkspace(
-        mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}}; nworkers::Integer = 1,
+        mol::Molecule, bs::BasisSet{T}, builder::Union{HFBuilder{T}, RIBuilder{T}, KSBuilder{T}}; nworkers::Integer = 1,
         memory_limit_bytes::Integer = 512_000_000
     ) where {T <: AbstractFloat}
     nat = length(mol.atoms)
     top = maximum(sh -> sh.atom, bs.shells; init = 0)
     top <= nat || throw(DimensionMismatch(@msg("gradients: the basis set has functions on atom $(top), above the $(nat) atoms of the molecule")))
-    one = OneElectronGradientWorkspace(bs; nworkers)
-    two = builder isa HFBuilder ? TwoElectronGradientWorkspace(builder, bs) :
-        TwoElectronGradientWorkspace(builder, bs; memory_limit_bytes)
+    nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be at least 1, got $nworkers")))
+    # Every check that can throw runs before a worker pool starts: `nworkers >= 1` gives each pool a worker
+    # count of at least 1, and the exchange-correlation workspace only fails for a family a builder never has.
+    two = _two_electron_workspace(builder, bs, memory_limit_bytes)
+    w_xc, w_one = _split_workers(builder, Int(nworkers))
+    xc = _xc_workspace(builder, bs, mol, w_xc)
+    one = OneElectronGradientWorkspace(bs; nworkers = w_one)
     n = bs.nao
-    return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol)}(
-        mol, one, two, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n),
+    return GradientWorkspace{T, typeof(one), typeof(two), typeof(mol), typeof(xc)}(
+        mol, one, two, xc, T(exact_exchange(builder)), zeros(T, nat, 3), zeros(T, n, n), zeros(T, n, n), zeros(T, n, n), zeros(T, n, 2n),
     )
 end
 
+_two_electron_workspace(b::HFBuilder, bs, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs)
+_two_electron_workspace(b::RIBuilder, bs, memory_limit_bytes) = TwoElectronGradientWorkspace(b, bs; memory_limit_bytes)
+_two_electron_workspace(b::KSBuilder, bs, memory_limit_bytes) = _two_electron_workspace(b.hf, bs, memory_limit_bytes)
+
+# The worker counts of the exchange-correlation and one-electron workspaces. With a functional the two
+# pools keep `nworkers - 1` threads together (the split of the Kohn-Sham builder's own pools), so both
+# fit in the threads a run of `nworkers` has; without one the one-electron pool takes them all.
+_split_workers(::Union{HFBuilder, RIBuilder}, n::Int) = (n, n)
+_split_workers(b::KSBuilder, n::Int) = _split_workers(b.xc, n)
+_split_workers(::Nothing, n::Int) = (n, n)
+_split_workers(::XCTerm, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
+
+# The exchange-correlation workspace of a builder: the grid and functional of its XC term, none for a
+# builder without one.
+_xc_workspace(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers) = nothing
+_xc_workspace(b::KSBuilder, bs, mol, nworkers) = _xc_workspace(b.xc, bs, mol, nworkers)
+_xc_workspace(::Nothing, bs, mol, nworkers) = nothing
+_xc_workspace(t::XCTerm, bs, mol, nworkers) = XCGradientWorkspace(t.ws.spec, t.ws.job.grid, bs, mol; nworkers)
+
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)
-    throw(ArgumentError(@msg("gradients: the Hartree-Fock gradient supports the HFBuilder and RIBuilder, not a $(nameof(typeof(builder)))")))
+    throw(ArgumentError(@msg("gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a $(nameof(typeof(builder)))")))
 end
 
 function Base.close(ws::GradientWorkspace)
     close(ws.one)
     close(ws.two)
+    _close_xc(ws.xc)
     return nothing
 end
+
+_close_xc(::Nothing) = nothing
+_close_xc(xc::XCGradientWorkspace) = close(xc)
 
 _electron_counts(scf::SCFResult{R, 1}) where {R} = (scf.n_alpha + scf.n_beta,)
 _electron_counts(scf::SCFResult{R, 2}) where {R} = (scf.n_alpha, scf.n_beta)
@@ -90,13 +122,16 @@ end
 """
     gradient!(res::GradientResult, ws::GradientWorkspace, scf::SCFResult) -> res
 
-Overwrite `res` with the Hartree–Fock gradient (Ha/bohr, `3 × natom`) of the converged `scf`: its
-`total` and the components `nuclear`, `one_electron`, `pulay` and `two_electron`; the others are
-zero. The one-electron term uses the total density, the Pulay term the energy-weighted density
+Overwrite `res` with the gradient (Ha/bohr, `3 × natom`) of the energy of the converged `scf`: its
+`total` and the components `nuclear`, `one_electron`, `pulay`, `two_electron` and, for a Kohn–Sham
+builder with a functional, `xc` (the basis functions and the density at fixed grid weights) and
+`xc_weight` (the Becke weights, the grid following the nuclei); the others are zero. The one-electron
+term uses the total density, the Pulay term the energy-weighted density
 `Σ_σ Σ_i n_i ε_i C_i C_iᵀ` of the stored orbital energies and occupations (so a run with a level
-shift or smearing is differentiated with the energies it stored), and the two-electron term the
-J/K path of the builder. Every term is added to one atom and subtracted from another, so the rows of
-`total` sum to zero up to rounding.
+shift or smearing is differentiated with the energies it stored), the two-electron term the J/K path
+of the builder with its exchange fraction, and the exchange-correlation terms the spin densities of
+the result on the grid of the builder. Every term is added to one atom and subtracted from another,
+so the rows of `total` sum to zero up to rounding.
 
 Throws an `ArgumentError` when the occupations of a spin channel do not sum to its electron count,
 and a `DimensionMismatch` for a `res` or an `scf` of another size.
@@ -109,8 +144,8 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
         throw(DimensionMismatch(@msg("gradients: the SCF result is for $(size(scf.density[1], 1)) basis functions, the workspace for $(size(ws.P, 1))")))
     _total_densities!(ws, scf)
     fill!(res.total, zero(T))
-    fill!(res.components.xc, zero(T))
-    fill!(res.components.xc_weight, zero(T))
+    isnothing(ws.xc) && fill!(res.components.xc, zero(T))
+    isnothing(ws.xc) && fill!(res.components.xc_weight, zero(T))
     G = ws.G
     fill!(G, zero(T))
     nuclear_repulsion_gradient!(G, ws.mol)
@@ -124,13 +159,38 @@ function gradient!(res::GradientResult{T}, ws::GradientWorkspace{T}, scf::SCFRes
     fill!(G, zero(T))
     two_electron_gradient!(G, ws.two, scf, ws.a_x)
     _store!(res.total, res.components.two_electron, G)
+    _xc_terms!(res, ws.xc, ws.G, scf)
     return res
+end
+
+_xc_terms!(res, ::Nothing, G, scf) = nothing
+
+# The exchange-correlation terms of the grid the SCF integrated on: the basis-function and density term
+# at fixed weights, and the Becke weight term, each kept as a component and added to the total.
+function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResult{R, 1}) where {T, R}
+    fill!(G, zero(T))
+    xc_gradient!(G, xc, scf.density[1])
+    _store_xc!(res, xc)
+    return nothing
+end
+
+function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResult{R, 2}) where {T, R}
+    fill!(G, zero(T))
+    xc_gradient!(G, xc, scf.density[1], scf.density[2])
+    _store_xc!(res, xc)
+    return nothing
+end
+
+function _store_xc!(res, xc::XCGradientWorkspace)
+    _store!(res.total, res.components.xc, xc.xc)
+    _store!(res.total, res.components.xc_weight, xc.xc_weight)
+    return nothing
 end
 
 """
     gradient(mol, bs, scf, builder; nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult
 
-The Hartree–Fock gradient of the converged `scf` of `builder`, on a workspace that the call opens and
+The gradient of the converged `scf` of `builder` (Hartree–Fock or Kohn–Sham), on a workspace that the call opens and
 closes; see [`gradient!`](@ref).
 """
 function gradient(mol::Molecule, bs::BasisSet{T}, scf::SCFResult, builder; kw...) where {T}

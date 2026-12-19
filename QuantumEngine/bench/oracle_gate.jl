@@ -171,10 +171,10 @@ const QE_KS_KERNELS = ("scf_dft",)
 # and `nocc − (m − 1)/2` deep (`--multiplicity m`). `check` is the sum of the squares of the gradient.
 const QE_XCGRAD_KERNELS = ("g_xc_rks", "g_xc_uks")
 
-# The whole Hartree-Fock gradient at a converged SCF: `g_total` converges the SCF of the row's reference
-# (`--multiplicity`, `--scf-convergence`, the J/K path of `--ri` with `--aux`, direct 4-center without it)
-# untimed, builds the `GradientWorkspace`, and times `gradient!`. `check` is the sum of the squares of the
-# gradient. A row with `--method` (a Kohn-Sham gradient) has no QuantumEngine arm yet.
+# The whole gradient at a converged SCF: `g_total` converges the SCF of the row's reference
+# (`--multiplicity`, `--scf-convergence`, the J/K path of `--ri` with `--aux`, direct 4-center without it;
+# `KohnSham` of `--method` at `--grid-level` for a Kohn-Sham row) untimed, builds the `GradientWorkspace`,
+# and times `gradient!`. `check` is the sum of the squares of the gradient.
 const QE_GTOTAL_KERNELS = ("g_total",)
 
 # Samples of each J/K path's whole SCF that `faster_jk_path` compares.
@@ -664,14 +664,18 @@ function _arm(args, io::IO = stdout)
             count = size(grid.points, 2)
             checks = (; check = sum_squares(G))
         elseif kernel in QE_GTOTAL_KERNELS
-            isempty(getopt(args, "method", "")) ||
-                throw(ArgumentError("bench: g_total has a QuantumEngine arm for Hartree-Fock rows only"))
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
             smol = Molecule(mol.atoms; multiplicity = mult)
             ri = getopt(args, "ri", "")
-            method = isempty(ri) ? HartreeFock(DirectJK()) : ri == "rijk" ? HartreeFock(RIJK(aux)) :
-                ri == "rij" ? HartreeFock(RIJ(aux)) : throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
+            ri in ("", "rij", "rijk") || throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
+            jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux) : RIJ(aux)
+            fname = getopt(args, "method", nothing)
+            method = isnothing(fname) ? HartreeFock(jkpath) :
+                KohnSham(
+                    DFT.resolve_functional(Val(Symbol(fname)), Float64), jkpath;
+                    grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
+                )
             st = SCFState(
                 mult == 1 ? RestrictedReference() : UnrestrictedReference(), smol, bs, method;
                 options = SCFOptions(energy_tol = conv, nworkers = threads), S = g.S, H = g.H

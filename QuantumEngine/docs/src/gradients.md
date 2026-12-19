@@ -129,16 +129,52 @@ for `RIJ`, `RIJK` and `RIK`); `gradient` builds and closes the workspace for one
   stored (the occupied orbitals are the ones with a nonzero occupation, not the first `n/2`);
 - the two-electron term of the J/K path of the builder, with the exchange fraction of the builder.
 
-The `xc` and `xc_weight` components are zero. The occupations of each channel must sum to its electron
-count (the total for a restricted result), or an `ArgumentError` is thrown. A builder of any other
-type (a method decorator, an ECP, Kohn–Sham) throws an `ArgumentError` rather than return the gradient
-of a different energy. The workspace holds one `natom × 3` buffer, three `nao × nao` matrices and an
-`nao × 2nao` scratch next to those of its one- and two-electron parts; `gradient!` does not allocate.
-The `nworkers` of the workspace are those of the one-electron terms; the two-electron term runs on the
-calling thread.
+The `xc` and `xc_weight` components are zero for a Hartree–Fock builder. The occupations of each channel
+must sum to its electron count (the total for a restricted result), or an `ArgumentError` is thrown. A
+builder of any other type (a method decorator, an ECP) throws an `ArgumentError` rather than return the
+gradient of a different energy. The workspace holds one `natom × 3` buffer, three `nao × nao` matrices
+and an `nao × 2nao` scratch next to those of its one- and two-electron parts; `gradient!` does not
+allocate. The `nworkers` of the workspace are those of the one-electron terms; the two-electron term runs
+on the calling thread.
 
 The central differences of the tests (water on every J/K path, the OH radical, H3O⁺, a smeared run)
 move the geometry and re-converge the SCF to `energy_tol = 1e-12`.
+
+## The Kohn–Sham gradient
+
+For the `KSBuilder` of a `KohnSham` run the workspace adds an
+[`XCGradientWorkspace`](@ref QuantumEngine.DFT.XCGradientWorkspace) on the builder's own grid and
+functional, so the gradient differentiates the energy the SCF minimized, grid included. The terms of the
+Hartree–Fock gradient stay, with the two-electron term scaled by the functional's exact-exchange fraction
+(`exact_exchange(builder)`, no K for a pure functional), and two terms join:
+
+- `xc`: the basis-function and density term of `E_xc = Σ_p w_p e(ρ_p, σ_p)` at fixed grid weights, with the
+  spin densities of the result (`xc_gradient!` with one density for a restricted result, two for an
+  unrestricted one);
+- `xc_weight`: the derivative of the Becke weights, the grid following the nuclei.
+
+`total` is the sum of the six components. A Kohn–Sham builder with no functional (`KohnSham` of the `:rhf`
+spec) has no XC term and its gradient equals the Hartree–Fock gradient of the same result (`==`). With
+a functional, the `nworkers` threads are shared between the exchange-correlation and one-electron worker
+pools (`cld(nworkers + 1, 2)` workers for the exchange-correlation term, the rest for the one-electron
+terms), so that the two pools together hold `nworkers - 1` threads; the terms run one after the other.
+Results are equal across runs at a fixed `nworkers`; two worker counts differ by rounding (9.1e-14
+Ha/bohr between one and two workers on water PBE).
+
+The central differences of the tests (water/6-31G* at grid level 3 with PBE, PBE0, B3LYP and RI-J PBE; the
+O2 triplet with PBE and B3LYP at grid level 1; the OH radical with RI-J PBE on 75 radial shells and 770 Lebedev points)
+re-converge the SCF and rebuild the grid at every displaced geometry; the analytic gradient agrees with
+them to 5.4e-11 Ha/bohr (water) and 2.7e-9 Ha/bohr (OH, whose 770-point grid raises the noise of the
+stencil to 5.8e-9), inside the noise of the stencil in each case. A Lebedev grid is not rotationally
+invariant, so a Kohn–Sham energy changes under a rigid rotation and its torque `Σ_A R_A × G_A` is not
+exactly zero; the test compares the torque with the central difference of the energy under a rotation of
+1e-4 rad. On water at grid level 1 both are below the noise of the energy (torque 2e-15, central
+differences 4e-10 within their noise).
+
+The gradient agrees with the oracle's captured gradients (grid level 1, 6-31G) to 6.1e-5 Ha/bohr at most
+(`parity.md`); the first-step gradient norm of the oracle's PBE/6-31G water optimization, 4.746e-2, agrees
+with ours at the same geometry (4.751e-2) to the 1e-4 of the spec. Float32 agrees with Float64 to 1.6e-4
+(water PBE0, grid level 1).
 
 ## Finite-difference checks
 

@@ -8,7 +8,7 @@
 using Test, QuantumEngine
 using QuantumEngine: build_basis, Molecule, Atom
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
-using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference
+using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference, KohnSham, PackedJK
 using QuantumEngine.Gradients: gradient
 using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCGradientWorkspace, xc_gradient!
 
@@ -75,6 +75,36 @@ if "hf" in ARGS
     @test G4 == G4b
     println("hf gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
     @test maximum(abs, G4 .- G1) <= 1000 * eps() * maximum(abs, G1)
+end
+end
+
+# The Kohn-Sham gradient of water (PBE0 on the packed path, grid level 1) at four workers, run with the
+# argument `ks`: equal across runs and within 1000 eps of its largest entry of the one-worker result.
+if "ks" in ARGS
+@testset "ks gradient workers" begin
+    mol = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1173] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7572, -0.4692] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+    bs = build_basis(mol, "6-31g")
+    m = KohnSham(resolve_functional(Val(:pbe0), Float64), PackedJK(); grid = grid_level_spec(1))
+    st = SCFState(RestrictedReference(), mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10))
+    scf = try
+        resume_scf(st)
+    finally
+        close(st)
+    end
+    G1 = gradient(mol, bs, scf, st.builder; nworkers = 1).total
+    G4 = gradient(mol, bs, scf, st.builder; nworkers = 4).total
+    G4b = gradient(mol, bs, scf, st.builder; nworkers = 4).total
+    @test G4 == G4b
+    # The worker counts split the batches and sum the accumulators in different orders (class (c), measured
+    # in the item "ks gradient: float32 and workers" at two workers: 9.1e-14).
+    println("ks gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
+    @test maximum(abs, G4 .- G1) <= 2.0e-13
 end
 end
 

@@ -263,7 +263,13 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
   `uhf::uhf_gradient` (`:73-76`), and `uhf_gradient` evaluates it again from the spin densities
   (`gradients/uhf.rs:40-44`). The returned gradient is right; the time of an unrestricted DFT
   gradient includes a second XC gradient. The gate times the oracle's `g_total` as it is, so the O2
-  UKS row's oracle time includes both; the `g_xc_uks` rows time one XC gradient on each side.
+  UKS row's oracle time includes both; the `g_xc_uks` rows time one XC gradient on each side. The
+  Kohn–Sham gradient of `Gradients.gradient!` agrees with the oracle's total (grid level 1, 6-31G)
+  within 4.0e-5 (`water_pbe_631g`), 6.1e-5 (`water_pbe0_631g`), 3.6e-5 (`water_b3lyp_631g`), 4.0e-5
+  (`water_rij_pbe_631g_universal`), 3.6e-5 (`o2_uks_pbe_631g`) and 4.1e-5 (`o2_uks_b3lyp_631g`)
+  Ha/bohr; the oracle's AO screening (`|φ| > 1e-15`) moves its Kohn–Sham energies from ours by 6e-7 to
+  2.9e-5 Ha, and its exchange-correlation gradient with them. Ours agrees with the central differences
+  of its own energies to 5.4e-11 Ha/bohr (water) and 2.7e-9 Ha/bohr (OH).
 - Exact exchange missing with RI-J alone. With `use_ri_j` and not `use_ri_k`, the SCF builds the
   exact 4-center K for a functional with exchange (`scf/scf_cycle.rs:686-711`), but the gradient
   adds only the RI-J Coulomb term (`gradients/total.rs:41-55`); the exchange term is added only
