@@ -122,6 +122,19 @@ end
     _, R1 = effective_fock(c, Fa, Fb, (1.0, 1.0, 1.0))
     _, R0 = effective_fock(c, Fa, Fb, (0.0, 0.0, 0.0))
     space(k) = k <= c.nc ? 1 : (k <= c.nc + c.no ? 2 : 3)
+    # A = 1 selects F̃_α and A = 0 selects F̃_β in each diagonal block (F̃_σ = Cᵀ F_σ C), so a
+    # swapped pair of weights is caught by the independent products, within their rounding
+    # (class (b): 4 n eps M, M = |C|ᵀ |F_σ| |C|), against |F̃_α − F̃_β| ≥ 1e-3 in some entry.
+    Ta, Tb = c.C' * Fa * c.C, c.C' * Fb * c.C
+    Ma, Mb = abs_product(c.C', Fa, c.C), abs_product(c.C', Fb, c.C)
+    separation = Ref(0.0)
+    for l in 1:c.n, k in 1:c.n
+        space(k) == space(l) || continue
+        @test abs(R1[k, l] - Ta[k, l]) <= 4 * c.n * eps(Float64) * Ma[k, l]
+        @test abs(R0[k, l] - Tb[k, l]) <= 4 * c.n * eps(Float64) * Mb[k, l]
+        separation[] = max(separation[], abs(Ta[k, l] - Tb[k, l]))
+    end
+    @test separation[] >= 1.0e-3
     for can in ((0.5, 0.5, 0.5), (-0.5, 0.5, 1.5), (0.25, 0.0, 1.0))
         _, R = effective_fock(c, Fa, Fb, can)
         for l in 1:c.n, k in 1:c.n

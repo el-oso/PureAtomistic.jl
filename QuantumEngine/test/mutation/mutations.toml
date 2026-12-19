@@ -44,7 +44,7 @@
 "src/scf/eigen.jl" = ["scf_eigen_tests.jl"]
 "src/scf/fock.jl" = ["scf_fock_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl"]
 "src/scf/guess.jl" = ["scf_orthogonal_tests.jl"]
-"src/scf/input.jl" = ["scf_input_tests.jl"]
+"src/scf/input.jl" = ["scf_input_tests.jl", "dft_input_tests.jl"]
 "src/scf/options.jl" = ["scf_options_tests.jl"]
 "src/scf/orthogonal.jl" = ["scf_orthogonal_tests.jl"]
 "src/scf/population.jl" = ["scf_population_tests.jl", "scf_uhf_tests.jl"]
@@ -767,15 +767,15 @@ expect = "population: water mulliken and lowdin"
 [[mutation]]
 name = "scf-oracle-ddapc-h-radius"
 file = "src/scf/population.jl"
-find = 'Z == 1 ? T(1.2) :'
-replace = 'Z == 1 ? T(1.1) :'
+find = '(1, 1.2), (2, 1.4)'
+replace = '(1, 1.1), (2, 1.4)'
 expect = "population: oracle ddapc"
 
 [[mutation]]
 name = "scf-oracle-ddapc-c-radius"
 file = "src/scf/population.jl"
-find = 'Z == 6 ? T(1.7) :'
-replace = 'Z == 6 ? T(1.6) :'
+find = '(6, 1.7), (7, 1.55)'
+replace = '(6, 1.6), (7, 1.55)'
 expect = "population: ddapc radii"
 
 # Q-CHK container.
@@ -1170,8 +1170,8 @@ expect = "input: J/K path"
 [[mutation]]
 name = "input-packed-serial-workers"
 file = "src/scf/input.jl"
-find = '_input_options(T, inp, bs.nao, 1, options.memory_limit_bytes, options.lenient)'
-replace = '_input_options(T, inp, bs.nao, options.nworkers, options.memory_limit_bytes, options.lenient)'
+find = 'options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)'
+replace = 'options = _input_options(T, inp, bs.nao, 1, memory_limit_bytes, lenient)'
 expect = "input: J/K path"
 
 [[mutation]]
@@ -1301,13 +1301,6 @@ replace = "10 * e"
 expect = "input: options"
 
 [[mutation]]
-name = "input-packed-serial-log"
-file = "src/scf/input.jl"
-find = "options.nworkers > 1 ?"
-replace = "false ?"
-expect = "input: J/K path"
-
-[[mutation]]
 name = "input-f12-unchecked"
 file = "src/scf/input.jl"
 find = "inp.use_f12 &&"
@@ -1396,8 +1389,8 @@ expect = "field: input stage|input: inferred"
 [[mutation]]
 name = "field-state-builder-unwrapped"
 file = "src/scf/decorators.jl"
-find = "return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
-replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
+find = "return _field_builder(m, D, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
+replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger)"
 expect = "field: oracle parity|field: dipole response|field: input stage"
 
 [[mutation]]
@@ -1475,8 +1468,8 @@ expect = "hubbard: argument errors"
 [[mutation]]
 name = "hubbard-state-builder-unwrapped"
 file = "src/scf/decorators.jl"
-find = "return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger))"
-replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, boys, boys_eri, logger)"
+find = "return _hubbard_builder(Shalf, idx, ptr, u, _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger))"
+replace = "return _state_builder(m.method, ref, bs, mol, S, H, o, maxocc, boys, boys_eri, logger)"
 expect = "hubbard: parity|hubbard: restricted parity|hubbard: input stage"
 
 [[mutation]]

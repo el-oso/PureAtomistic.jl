@@ -243,13 +243,17 @@ end
     need = Int(_packed_eri_bytes(Float64, bs.nao))
     # The packed store fits at exactly its size at one worker; with more, the workspace's buffers
     # count too, and the path is `PackedJK` when they fit as well.
-    for w in unique((1, min(4, Threads.nthreads(:default))))
+    for w in (1, 2)
         extra = w == 1 ? 0 : (4w + 2) * bs.nao^2 * sizeof(Float64)
         s, _, log = run_input(inp; memory_limit_bytes = need + extra, nworkers = w)
         @test occursin("scf: J/K path PackedJK\n", log)
         @test !occursin("DirectJK", log)
         @test s.n_alpha == 5
     end
+    # With two workers the workspace's buffers must fit too: one byte short of them selects the
+    # integral-direct path, whose two-worker workspace does not fit either, so the run throws. A
+    # worker count that did not reach the options would select `PackedJK` and run.
+    @test_throws "JKWorkspace needs" run_input(inp; memory_limit_bytes = need + 10 * bs.nao^2 * sizeof(Float64) - 1, nworkers = 2)
     # One byte less selects the integral-direct path.
     sp, _, _ = run_input(inp; memory_limit_bytes = need)
     sd, _, log = run_input(inp; memory_limit_bytes = need - 1)
