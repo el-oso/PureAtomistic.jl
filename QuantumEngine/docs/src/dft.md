@@ -43,6 +43,21 @@ Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radiu
 [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
 (50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
 
+The double-exponential (DE2) radial rule of Dasgupta & Herbert, J. Comput. Chem. 38, 869 (2017) is selected
+with `AtomicGridSpec(n, order; radial = DE2Radial(n, a))`; without `radial` the grid is Mura–Knowles, unchanged.
+Its nodes are `r = exp(a x − e^{−x})` at `x = i h` for the `n` consecutive integers `i₀, …, i₀ + n − 1`,
+with weights `h (a + e^{−x}) r³` for `∫ f(r) r² dr`; `a` is per element. The paper's node spacing `h` and
+index range come from Mitani, Theor. Chem. Acc. 130, 645 (2011) and Mitani & Yoshioka, Theor. Chem. Acc. 131,
+1169 (2012), which were not available, so `h` and `i₀` follow an accuracy rule: for each `(n, a)` the pair
+with the smallest worst relative error over 56 radial integrals with closed forms, `∫ rᵖ e^{−ζr} r² dr` for
+p = 0, 1, 2 and ζ = 0.1 to 100, and `∫ e^{−αr²} r² dr` for α = 0.1 to 1000 (`test/scans/de2_radial.jl` holds the
+search; the tests re-evaluate every table row and check that it is a local minimum). The worst errors are
+2.4e-9 to 3.6e-9 for 75 nodes and 1.2e-11 to 2.4e-11 for 99. The exact values replace the derived ones if the
+papers become available. Measured on water (HF/6-31G, unpruned L302 and L590 rules), ∫ρ − 10 is −4.3e-6 (75 nodes,
+a = 2.2) and 7.1e-6 (a = 2.6), 1.5e-6 (99 nodes with 590 points, a = 2.6) and 1.1e-6 (a = 2.1), against 3.8e-7
+and 4.0e-8 for Mura–Knowles with 75 × 302 and 99 × 590: the ∫ρ error of the derived grids is one to two orders
+of magnitude larger than that of Mura–Knowles, and its cause is not diagnosed.
+
 The angular rules of 6, 26, 38, 50, 86, 110, 146, 194, 302, 350, 434, 590 and 770 points are octahedral orbit tables computed
 by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
 moment equations, on equations scaled by the Cholesky factor of their exact Gram matrix, polished by
@@ -112,6 +127,9 @@ QuantumEngine.DFT.MolecularGrid
 QuantumEngine.DFT.shell_extents
 QuantumEngine.DFT.grid_level_spec
 QuantumEngine.DFT.BRAGG_SLATER
+QuantumEngine.DFT.DE2Radial
+QuantumEngine.DFT.double_exponential_radial!
+QuantumEngine.DFT.double_exponential_radial
 ```
 
 ## Pruned atomic grids
@@ -162,7 +180,7 @@ The radii in the schedule are NWChem's own Bragg–Slater radii (`NWCHEM_BRAGG_S
 not the `BRAGG_SLATER` scale of the Mura–Knowles nodes: with the latter a shell of C and of O falls on the
 other side of a boundary than in NWChem's grid.
 
-SG-1, SG-2 and SG-3 are not defined.
+SG-1 is not defined.
 
 ```@docs
 QuantumEngine.DFT.PruningScheme
