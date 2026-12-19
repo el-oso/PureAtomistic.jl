@@ -135,6 +135,15 @@ function SCFState(
         options::SCFOptions{T} = SCFOptions{T}(), guess = DefaultGuess(), S = nothing, H = nothing,
         logger::Logger = Logger(devnull, devnull; verbosity = Silent), boys::F = boys!, boys_eri::G = boys,
     ) where {T <: AbstractFloat, F, G}
+    start = _start_guess(guess, ref, T)
+    return _checked_state(ref, mol, bs, method, options, start, S, H, logger, boys, boys_eri)
+end
+
+# `SCFState` after the guess has become a `StartGuess`: the checks, then the state.
+function _checked_state(
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
+        S, H, logger::Logger, boys::F, boys_eri::G,
+    ) where {T <: AbstractFloat, F, G}
     _check_reference_options(ref, options)
     _check_reference_method(ref, method)
     _check_newton(ref, method, options)
@@ -145,21 +154,20 @@ function SCFState(
     _check_given(S, n, "S")
     _check_given(H, n, "H")
     isnothing(H) || _check_finite_H(T, H)
-    _check_guess(guess, ref, n)
-    _check_guess_atoms(guess, ref, mol)
+    _check_guess(start, ref, n)
+    _check_guess_atoms(start, ref, mol)
     # A configuration the builder refuses is refused before any integral is computed.
-    maxocc = _max_occupied(bs, mol, options, guess)
+    maxocc = _max_occupied(bs, mol, options, start)
     _check_builder(method, bs, options.nworkers, options.memory_limit_bytes, maxocc)
-    start = _start_guess(guess, ref, T)
     return _new_state(ref, mol, bs, method, options, start, _SphericalAtom{T}(), maxocc, S, H, logger, boys, boys_eri)
 end
 
 # The orbitals, occupations and densities of the first iteration, from the guess `start`: the
 # arm of its kind, each returning the entropy term.
-function _start_guess!(
-        ref::AbstractReference, start::StartGuess{N, T}, spherical::_SphericalAtom{T}, P, C, ε, occ, mol::Molecule,
-        bs::BasisSet{T}, Shalf, S, H, X, ws::EigenWorkspace{T}, nelec, o::SCFOptions{T}, boys::F, boys_eri::G,
-    ) where {N, T, F, G}
+function _start_state!(
+        ref::AbstractReference, start::StartGuess{N, T}, spherical::_SphericalAtom{T}, sad::Vector{_SADStart{T}}, P, C, ε, occ,
+        S, H, X, ws::EigenWorkspace{T}, nelec, o::SCFOptions{T},
+    ) where {N, T}
     k = start.kind
     if k === DEFAULT_GUESS
         return _start!(ref, P, C, ε, occ, _guess_kind(DefaultGuess(), ref), S, H, X, ws, nelec, o)
@@ -170,17 +178,23 @@ function _start_guess!(
     elseif k === DENSITY_GUESS
         return _start!(ref, P, C, ε, occ, start.density[1], S, H, X, ws, nelec, o)
     elseif k === SAD_GUESS
-        sad = _prepare_guess(SADGuess(start.charges, start.spins), mol, bs, Shalf, o, boys, boys_eri)
-        return _start!(ref, P, C, ε, occ, sad, S, H, X, ws, nelec, o)
+        return _start!(ref, P, C, ε, occ, sad[1], S, H, X, ws, nelec, o)
     else
         return _start!(ref, P, C, ε, occ, spherical, S, H, X, ws, nelec, o)
     end
 end
 
-# The state after the checks of `SCFState`, its guess `start` (prepared from the run's `S^{1/2}`
-# in `_start_guess!`) and its occupation rule `spherical` (empty: the aufbau occupations).
-# The atomic runs of `SADGuess` enter here with their fixed `_SphericalAtom` rule, never through
-# `SCFState`, so preparing a guess never reaches a nested guess preparation.
+# The prepared SAD start of `start`, the only element of the result, or no element for any other
+# kind. The preparation runs the atoms through `_new_state`, so `_new_state` reaches itself
+# statically through here; the run's recursion ends because each atomic run has the `SPHERICAL_GUESS`
+# kind, which prepares nothing.
+_sad_start(start::StartGuess, mol, bs::BasisSet{T}, Shalf, o, boys::F, boys_eri::G) where {T, F, G} =
+    start.kind === SAD_GUESS ?
+    [_prepare_sad(SADGuess(start.charges, start.spins), mol, bs, Shalf, o, boys, boys_eri)] : _SADStart{T}[]
+
+# The state after the checks of `SCFState`, its guess `start` and its occupation rule `spherical`
+# (empty: the aufbau occupations). The atomic runs of a `SADGuess` enter here with the
+# `_SphericalAtom` rule.
 function _new_state(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
         spherical::_SphericalAtom{T}, maxocc::Int, S, H, logger::Logger, boys::F, boys_eri::G,
@@ -198,7 +212,8 @@ function _new_state(
     vecs() = ntuple(_ -> zeros(T, n), nv)
     P, C, ε, occ = mats(), mats(), vecs(), vecs()
     nelec = _nelec(ref, na, nb)
-    entropy = _start_guess!(ref, start, spherical, P, C, ε, occ, mol, bs, Shalf, Sm, Hm, X, ws, nelec, options, boys, boys_eri)
+    sad = _sad_start(start, mol, bs, Shalf, options, boys, boys_eri)
+    entropy = _start_state!(ref, start, spherical, sad, P, C, ε, occ, Sm, Hm, X, ws, nelec, options)
     diis = ntuple(σ -> DIIS{T}(_diis_dim(ref, σ, n), options.diis_subspace), nv)
     Fp = ntuple(_ -> copy(Hm), nv)
     z = zero(T)
@@ -904,10 +919,20 @@ function run_scf(
         cancel::Threads.Atomic{Bool} = Threads.Atomic{Bool}(false), S = nothing, H = nothing, boys::F = boys!,
         boys_eri::G = boys, stability::Symbol = :none, max_follow::Int = 3, stability_max_products::Int = 200,
     ) where {T <: AbstractFloat, F, G}
+    start = _start_guess(guess, ref, T)
+    return _run_scf(ref, mol, bs, method, options, start, logger, cancel, S, H, boys, boys_eri, stability, max_follow, stability_max_products)
+end
+
+# `run_scf` after the guess has become a `StartGuess`.
+function _run_scf(
+        ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
+        logger::Logger, cancel::Threads.Atomic{Bool}, S, H, boys::F, boys_eri::G, stability::Symbol, max_follow::Int,
+        stability_max_products::Int,
+    ) where {T <: AbstractFloat, F, G}
     _check_stability_request(ref, stability, max_follow, stability_max_products, method)
     stability === :none ||
-        return _run_with_stability(ref, mol, bs, method, guess, stability, max_follow, stability_max_products, options, logger, cancel, S, H, boys, boys_eri)
-    st = SCFState(ref, mol, bs, method; options, guess, S, H, logger, boys, boys_eri)
+        return _run_with_stability(ref, mol, bs, method, start, stability, max_follow, stability_max_products, options, logger, cancel, S, H, boys, boys_eri)
+    st = _checked_state(ref, mol, bs, method, options, start, S, H, logger, boys, boys_eri)
     try
         return resume_scf(st; logger, cancel)
     finally

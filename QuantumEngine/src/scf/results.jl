@@ -185,10 +185,12 @@ beta_density(r::SCFResult{RestrictedReference}) = r.density[1] / 2
 beta_density(r::SCFResult{UnrestrictedReference}) = copy(r.density[2])
 
 """
-    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin)
+    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, correlation_energy = 0)
 
 The scalar outcome of a run: the total energy, the number of iterations, the α and β electron
-counts and the number of spin channels.
+counts, the number of spin channels and the correlation energy added to the self-consistent
+one (the scaled MP2 term of MP2 and of a double hybrid; zero for every other method). `energy`
+includes `correlation_energy`.
 """
 struct SCFSummary{T}
     energy::T
@@ -196,4 +198,18 @@ struct SCFSummary{T}
     n_alpha::Int
     n_beta::Int
     nspin::Int
+    correlation_energy::T
 end
+
+SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin) where {T} =
+    SCFSummary{T}(energy, iterations, n_alpha, n_beta, nspin, zero(T))
+
+"""
+    correlation_energy(result::SCFResult, c::NTuple{2, Float64}, mol, bs, aux, nworkers) -> T
+
+The correlation energy `c[1] E_os + c[2] E_ss` of the converged `result` in the basis `bs`, with
+the auxiliary basis `aux`: the opposite-spin and same-spin parts of the density-fitted MP2 energy,
+with the default frozen core of `mol`. `scf_from_input` calls it for MP2 and the double hybrids;
+the methods are those of `QuantumEngine.Correlation`, which sits above `SCF`.
+"""
+function correlation_energy end

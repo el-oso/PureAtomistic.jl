@@ -443,6 +443,28 @@ function input_run(::Type{T}, mol) where {T}
         run(inp(mol; guess = g))
     end
     run(inp(cation; guess = :sad, guess_charges = zeros(Int, length(mol.atoms)), guess_spins = [1; zeros(Int, length(mol.atoms) - 1)]), cation)
+    # The methods other than Hartree–Fock: functionals and MP2 that run (a double hybrid and MP2 with their
+    # correlation energy, restricted and unrestricted), and those that throw (unavailable, meta-GGA, a grid
+    # level outside 0–4, Libxc IDs, a post-Hartree–Fock method, plane waves, a restricted-open correlated run).
+    for (m, level) in ((In.PBE, 1), (In.SCAN, 1), (In.TPSS, 1), (In.B2PLYP, 1), (In.PBE, 5), (In.LIBXC_GGA, 1), (In.MP2, 1), (In.CCSD, 1), (In.PWDFT, 1))
+        try
+            run(inp(mol; method = In.MethodSpec(m, In.AutoReference, (0, 0), 0.0), grid_level = level))
+        catch e
+            e isa Union{NotImplemented, FunctionalUnavailable, ArgumentError, NumericalError} || rethrow()
+            showerror(lg.out, e)
+        end
+    end
+    if T === Float64
+        for m in (In.MP2, In.B2PLYP)
+            run(inp(cation; method = In.MethodSpec(m, In.Unrestricted, (0, 0), 0.0)), cation)
+            try
+                run(inp(cation; method = In.MethodSpec(m, In.RestrictedOpen, (0, 0), 0.0)), cation)
+            catch e
+                e isa ArgumentError || rethrow()
+                showerror(lg.out, e)
+            end
+        end
+    end
     bs = build_basis(mol, "sto-3g", T)
     run(inp(mol); memory_limit_bytes = Int(QuantumEngine.Integrals._packed_eri_bytes(T, bs.nao)) - 1)
     if T === Float64
@@ -501,6 +523,9 @@ function correlation_run(::Type{T}, mol) where {T}
     end
     Co.mp2(ru, mos; frozen = fc)
     Co.double_hybrid_energy(ru, spec, mos; frozen = fc)
+    aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc)
+    SCFm.correlation_energy(r, (0.27, 0.27), mol, bs, aux, 1)
+    SCFm.correlation_energy(ru, (1.0, 1.0), cation, bs, aux, 1)
     for f in (
             () -> Co.FrozenCore(-1),
             () -> Co.frozen_core(Molecule([Atom("Cs", [0.0, 0.0, 0.0])]; multiplicity = 2)),

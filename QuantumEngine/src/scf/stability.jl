@@ -743,7 +743,8 @@ function _run_checked(
     try
         r = resume_scf(st; logger, cancel)
         unpark!(st.builder)
-        return _analyze(r, st, stability, max_products, logger)
+        res, next, unstable, λ = _analyze(r, st, stability, max_products, logger)
+        return res, _start_guess(next, ref, T), unstable, λ
     finally
         close(st)
     end
