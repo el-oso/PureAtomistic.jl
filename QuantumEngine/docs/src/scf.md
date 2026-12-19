@@ -1580,6 +1580,17 @@ the captured PBE density of water is on the molden file's own, rotated geometry.
 
 The ratio is the gate density's time over the converged density's.
 
+On the Linux timing host (AMD Ryzen AI 7 350, clock locked at 2000 MHz, medians of 7 rounds,
+`bench/results/jk_linux_2026-12-19.json` and `jk_scfdensity_linux_2026-12-19.json`) the two densities
+agree within 1%:
+
+| Case | Workers | Gate density | Converged RHF density | Ratio |
+|---|---|---|---|---|
+| water/6-31G | 1 | 2.226 ms (captured PBE) | 2.206 ms | 1.01 |
+| water/6-31G | 4 | 0.716 ms (captured PBE) | 0.714 ms | 1.00 |
+| benzene/6-31G | 1 | 682.6 ms (core guess) | 678.6 ms | 1.01 |
+| benzene/6-31G | 4 | 173.2 ms (core guess) | 173.9 ms | 1.00 |
+
 ## API
 
 ```@docs
