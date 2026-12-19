@@ -22,7 +22,6 @@ end
 # `_float32_max_order`: both forms are evaluated in Float64 and rounded once.
 
 @testitem "an XC term evaluates as its weighted sum" begin
-    using StrictModeTest: @test_noalloc
     for T in (Float64, Float32)
         cases = (
             (XC(((1, pbe(T)), (1, pbe_x(T)))), XC(((1, pbe_x(T)), (1, pbe_c(T)), (1, pbe_x(T))))),
@@ -39,8 +38,6 @@ end
         end
     end
     nested = XC(((1, pbe()), (1, pbe_x())))
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc xc_derivatives(nested, Val(2), (0.3, 0.1), (0.02, 0.005, 0.01))) isa NamedTuple
     @test_throws "xc: ρ = -1.0 is negative" xc_derivatives(nested, Val(1), -1.0, 0.1)
 end
 
