@@ -56,6 +56,10 @@
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl measure --kernels eigen,roothaan
 #         [--case water] [--threads 1] [--aux none] [--lock "<result>"]
 #
+# A row of `oracle_overrides.toml` is guarded against its Libxc-backed QuantumEngine value instead of
+# the oracle's `check` (`override_guard`). `rederive <results.json>` recomputes a results file's rows
+# and guard failures from its stored samples and the cached oracle entries (`rederive`).
+#
 # With `--lock` it also writes `bench/results/oracle_gate_scf_measure_<date>.json`: the cells, the
 # clock-lock verification verbatim and every QuantumEngine call's raw `samples_ns`.
 
@@ -152,11 +156,12 @@ const QE_ONLY_ENERGY = Dict(("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", 
 const ROHF_ABOVE = Dict("o2" => -149.545553684343, "cucl4" => -3476.3373037740)
 const ROHF_ABOVE_TOL = 1.0e-7
 
-# The DFT kernels of the harness: `grid` builds the molecular grid of `--level` (default 1) from the
+# The DFT kernels of the harness: `grid` builds the molecular grid of `--grid-level` (default 1) from the
 # case geometry with the 6-31G basis; `check` is Σ w exp(-r²) over its points and `count` its size.
-# `vxc_rks` times the restricted exchange-correlation energy and potential (`--functional`, default
-# `pbe`) on that grid for the density of the generalized Wolfsberg–Helmholz guess; `check` is the
-# energy. `vxc_uks` does the same for separate spin densities of the same guess orbitals, filled
+# `vxc_rks` times the restricted exchange-correlation energy and potential (`--method`, default
+# `pbe`) on that grid for the density of the converged Kohn-Sham SCF of the same method and grid
+# (`--scf-convergence`), the oracle's input; `check` is the energy. `vxc_uks` evaluates separate spin
+# densities of the generalized Wolfsberg–Helmholz guess orbitals, filled
 # `nocc + (m - 1) / 2` and `nocc - (m - 1) / 2` deep (`--multiplicity m`).
 const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
 
@@ -255,6 +260,95 @@ const ORACLE_RELATIVE_CUTOFF = 0.0
 # integrals").
 const TOL_CHECK = 1.0e-8 + 2 * 1.28e-9
 const TOL_NELEC = 1.0e-10
+
+# The rows whose oracle `check` disagrees with an independent reference, one entry per row of
+# `oracle_overrides.toml` (an explicit list; no row enters it by its own measurement). The entry
+# stores the oracle's gap, a short evidence text, `libxc_version`, and `libxc_value`: the row's
+# `check` computed by QuantumEngine with that Libxc version in place of its functional (the energy
+# of `scf_dft`, Σg² of `g_xc_rks`). The guard of an override row compares QuantumEngine's `check` with
+# `libxc_value` at `TOL_CHECK` and never with the oracle's `check`; for `justification = "variational"`
+# (`scf_dft`) it also requires E_QE ≤ E_oracle and an oracle gap equal to the recorded `oracle_gap`
+# within `TOL_CHECK`. `flags` are carried into the row of the results.
+const OVERRIDES_FILE = joinpath(@__DIR__, "oracle_overrides.toml")
+const OVERRIDE_JUSTIFICATIONS = ("variational", "independent_reference")
+const OVERRIDE_KEYS = (
+    "kernel", "case", "functional", "grid_level", "justification", "oracle_gap", "gap_unit", "libxc_value", "libxc_version",
+    "evidence", "flags",
+)
+
+function read_overrides(path = OVERRIDES_FILE)
+    overrides = Dict{NTuple{4, Any}, Dict{String, Any}}()
+    for r in TOML.parsefile(path)["row"]
+        missing = [k for k in OVERRIDE_KEYS if !haskey(r, k)]
+        isempty(missing) || error("bench: override row $(get(r, "kernel", "?")) $(get(r, "case", "?")) lacks $(join(missing, ", "))")
+        extra = [k for k in keys(r) if !(k in OVERRIDE_KEYS)]
+        isempty(extra) || error("bench: override row $(r["kernel"]) $(r["case"]) has unknown keys $(join(extra, ", "))")
+        (r["flags"] isa Vector && r["libxc_value"] isa Real && isfinite(r["libxc_value"])) ||
+            error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and libxc_value a finite number")
+        r["justification"] in OVERRIDE_JUSTIFICATIONS ||
+            error("bench: override justification $(r["justification"]) is none of $(join(OVERRIDE_JUSTIFICATIONS, ", "))")
+        key = (r["kernel"], r["case"], r["functional"], r["grid_level"])
+        haskey(overrides, key) && error("bench: override row $key listed twice")
+        overrides[key] = r
+    end
+    return overrides
+end
+
+const ORACLE_OVERRIDES = read_overrides()
+
+"""
+    override_for(run, kernel, overrides = ORACLE_OVERRIDES) -> Dict or nothing
+
+The override entry of `kernel` on `run`, matched on the kernel, case, functional and grid level.
+"""
+function override_for(run, kernel, overrides = ORACLE_OVERRIDES)
+    d = run.dft
+    (isnothing(d) || !haskey(d, :functional) || !haskey(d, :grid_level)) && return nothing
+    return get(overrides, (kernel, run.case, string(d.functional), d.grid_level), nothing)
+end
+
+"""
+    override_guard(kernel, entry, lines) -> Vector{String}
+
+The problems of an override row's `lines` (both arms): QuantumEngine's `check` away from the entry's
+`libxc_value` by more than `TOL_CHECK`, and for a `variational` entry E_QE above E_oracle or an
+oracle gap (E_oracle − E_QE) that differs from the entry's `oracle_gap` by more than `TOL_CHECK`.
+"""
+function override_guard(kernel, entry, lines)
+    problems = String[]
+    rows = [l for l in lines if get(l, "kernel", "") == kernel]
+    qe = [l for l in rows if l["arm"] == "qe"]
+    oracle = [l for l in rows if l["arm"] == "oracle"]
+    isempty(qe) && push!(problems, "$kernel override: no QuantumEngine line")
+    entry["justification"] == "variational" && isempty(oracle) && push!(problems, "$kernel override: no oracle line for the variational check")
+    ref = entry["libxc_value"]
+    for l in qe
+        relclose(l["check"], ref, TOL_CHECK) || push!(
+            problems,
+            "$kernel override: QuantumEngine $(l["check"]) against its Libxc $(entry["libxc_version"]) value $ref",
+        )
+    end
+    entry["justification"] == "variational" || return problems
+    for l in qe, o in oracle
+        e, e_oracle = l["check"], o["check"]
+        e <= e_oracle ||
+            push!(problems, "$kernel override: E_QE $e above the oracle's $(o["build"]) $e_oracle, the variational bound fails")
+        gap = e_oracle - e
+        abs(gap - entry["oracle_gap"]) <= TOL_CHECK * max(abs(e), abs(e_oracle)) || push!(
+            problems,
+            "$kernel override: oracle $(o["build"]) gap $gap, recorded $(entry["oracle_gap"])",
+        )
+    end
+    return problems
+end
+
+# The CPU model of the cache keys: the host's, or the one the results being re-derived were measured on.
+const CPU_MODEL = Ref{Union{Nothing, String}}(nothing)
+cpu_model() = something(CPU_MODEL[], Sys.cpu_info()[1].model)
+
+# The orbitals-file hash of a case's cache keys, where the file of the measuring host cannot be
+# reproduced bit for bit (core-guess orbitals depend on the host's LAPACK); `rederive` fills it from the cache.
+const ORBITALS_KEYS = Dict{String, String}()
 
 # (kernel, aux, case) triples whose oracle `check` is a known oracle defect (docs/src/parity.md,
 # "Known oracle defects"): timed, `count` compared, `check` not compared. Each row there says what
@@ -815,7 +909,7 @@ function _arm(args, io::IO = stdout)
                 end
             end
         elseif kernel in QE_DFT_KERNELS
-            spec = DFT.grid_level_spec(parse(Int, getopt(args, "level", "1")))
+            spec = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1")))
             local grid
             if kernel == "grid"
                 mn, md = time_calls(() -> (grid = DFT.build_grid(mol, bs, spec; nworkers = threads)), reps)
@@ -833,14 +927,20 @@ function _arm(args, io::IO = stdout)
                 nα = nocc + (mult - 1) ÷ 2
                 nβ = nocc - (mult - 1) ÷ 2
                 Pβd = zeros(n, n)
-                if kernel == "vxc_uks"
+                if kernel == "vxc_rks"
+                    # The density of the converged Kohn-Sham SCF of the row's method, grid and
+                    # `--scf-convergence`: the input of the oracle's `vxc_rks`.
+                    ks = run_scf(
+                        RestrictedReference(), Molecule(mol.atoms; multiplicity = 1), bs,
+                        KohnSham(DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), PackedJK(); grid = spec);
+                        options = SCFOptions(energy_tol = parse(Float64, getopt(args, "scf-convergence", nothing))), S = g.S, H = g.H,
+                    )
+                    copyto!(Pd, only(ks.density))
+                elseif kernel == "vxc_uks"
                     occ .= ifelse.(axes(occ, 1) .<= nα, 1.0, 0.0)
                     density!(Pd, Co, occ, ows)
                     occ .= ifelse.(axes(occ, 1) .<= nβ, 1.0, 0.0)
                     density!(Pβd, Co, occ, ows)
-                else
-                    occupations!(occ, collect(1.0:n), 2nocc, 2, SCFOptions(), ows)
-                    density!(Pd, Co, occ, ows)
                 end
                 xws = DFT.XCWorkspace{Float64}(
                     DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), grid, bs; nworkers = threads
@@ -1186,7 +1286,7 @@ end
 
 relclose(a, b, tol) = abs(a - b) <= tol * max(abs(a), abs(b))
 
-function guard_group(lines, case, nocc, threads)
+function guard_group(lines, case, nocc, threads; overridden = ())
     problems = String[]
     for l in lines
         if haskey(l, "nelec_check")
@@ -1213,7 +1313,8 @@ function guard_group(lines, case, nocc, threads)
             )
             # A kernel timed against an oracle stand-in has no oracle `check` of its own: its energy is
             # checked by its whole-SCF guard (`whole_scf_guard`) alone.
-            ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel)) && continue
+            # An override row's `check` is guarded by `override_guard` against its Libxc value.
+            ((kernel, l["aux"], case) in ORACLE_DEFECT_CHECKS || haskey(ORACLE_STAND_IN, kernel) || kernel in overridden) && continue
             for key in ("check", "check_j", "check_k")
                 haskey(ref, key) || continue
                 relclose(l[key], ref[key], TOL_CHECK) || push!(
@@ -1285,9 +1386,9 @@ function oracle_cache_key(build, run, kernel)
     (; case, aux, threads, orb, scf) = run
     files = aux === nothing ? ["6-31g.gbs"] : ["6-31g.gbs", "$aux.gbs"]
     key = (
-        oracle_commit = kernel_oracle_commit(kernel), build, cpu = Sys.cpu_info()[1].model, case, aux, threads,
+        oracle_commit = kernel_oracle_commit(kernel), build, cpu = cpu_model(), case, aux, threads,
         kernel, nocc = NOCC[case], reps = REPS, xyz = git_hash(case_path(case)),
-        basis = [git_hash(joinpath(basis, f)) for f in files], orbitals = isempty(orb) ? "" : git_hash(orb),
+        basis = [git_hash(joinpath(basis, f)) for f in files], orbitals = isempty(orb) ? "" : get(() -> git_hash(orb), ORBITALS_KEYS, case),
     )
     scf === nothing || (key = merge(key, (; scf)))
     run.dft === nothing || (key = merge(key, (; run.dft...)))
@@ -1704,6 +1805,13 @@ end
 # The cache entry of `kernel` (or its stand-in) in the oracle arm `c` of `run`.
 oracle_part(run, c, kernel) = only(p for p in c.parts if p.kernel == (oracle_run(run) === run ? kernel : only(oracle_run(run).kernels)))
 
+# What a results row records of its override entry, `nothing` for a plain row.
+override_summary(::Nothing) = nothing
+override_summary(e) = (;
+    justification = e["justification"], oracle_gap = e["oracle_gap"], gap_unit = e["gap_unit"], libxc_value = e["libxc_value"],
+    libxc_version = e["libxc_version"], flags = e["flags"],
+)
+
 """
     cells(runs, kernels_of, qe_lines, oracle) -> (table, failed_guards)
 
@@ -1722,7 +1830,11 @@ function cells(runs, kernels_of, qe_lines, oracle)
         for b in BUILDS
             append!(allrounds, filter(keep, with_xc_counts(run, b, oracle_lines(run, oracle[(run, b)].entry))))
         end
-        problems = guard_group(allrounds, case, NOCC[case], threads)
+        overrides = Dict(k => e for k in kernels for e in (override_for(run, k),) if !isnothing(e))
+        problems = guard_group(allrounds, case, NOCC[case], threads; overridden = keys(overrides))
+        for (k, e) in overrides
+            append!(problems, override_guard(k, e, allrounds))
+        end
         whole_scf_run(run) && append!(problems, whole_scf_guard(run, [l for l in allrounds if l["arm"] == "qe" && haskey(l, "kernel")]))
         if !isempty(problems)
             msg = "guard failure, no verdict for $case aux=$aux threads=$threads $(join(kernels, ',')):\n  " * join(problems, "\n  ")
@@ -1750,6 +1862,9 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     t_oracle_release_ns = t_build["release"], t_oracle_native_ns = t_build["native"],
                     min_qe_ns = minimum(l["min_ns"] for l in qe), min_oracle_ns = minimum(l["min_ns"] for l in or),
                     count = first(qe)["count"],
+                    # The SCF iteration counts beside the verdict; the oracle's record has none.
+                    iterations_qe = get(first(qe), "iterations", nothing), iterations_oracle = get(first(or), "iterations", nothing),
+                    override = override_summary(get(overrides, kernel, nothing)),
                     samples_qe = sum(l -> length(l["samples_ns"]), qe),
                     samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
                     maxrss_qe_bytes = whole_scf_run(run) ? maximum(l -> l["maxrss_bytes"], qe) : nothing,
@@ -2112,8 +2227,72 @@ The molecule of `case_path(case)` with the case's spin multiplicity (`MULTIPLICI
 """
 scf_molecule(case) = Molecule(case_molecule(case).atoms; multiplicity = MULTIPLICITY[case])
 
+"""
+    rederive(args)
+
+`rederive <results.json>`: the cells and guards of a `measure --lock` results file recomputed from its
+stored `qe_samples` and the cached oracle entries, with no arm run. The runs are those of
+`measure_runs` for the file's kernels, narrowed to the cases, auxiliary sets and thread counts that
+have samples; the samples are consumed run by run in order (`ROUNDS` lines per kernel, one for a kernel
+whose first call took over `SLOW_NS`) and must match the runs. The `rows` and `guard_failures` of the file are replaced. It needs QUANTUM_ENGINE_BASIS_DIR;
+the cache keys use the file's `cpu`.
+"""
+function rederive(args)
+    path = args[2]
+    doc = to_julia(parse_json_value(read(path, String)))
+    CPU_MODEL[] = doc["cpu"]
+    kernels = String.(doc["kernels"])
+    samples = doc["qe_samples"]
+    sampled = Set((s["case"], s["aux"], s["threads"]) for s in samples)
+    runs = [
+        r for r in measure_runs(kernels, nothing, nothing, nothing, [integral_runs(mktempdir()); scf_runs(); dft_runs(); gradient_runs(mktempdir())])
+            if (r.case, r.aux, r.threads) in sampled
+    ]
+    for (kernel, case) in unique((only(r.kernels), r.case) for r in runs if !isempty(r.orb))
+        found = Set{String}()
+        for f in readdir(ORACLE_CACHE_DIR; join = true)
+            s = read(f, String)
+            (occursin("\"kernel\": \"$kernel\"", s) && occursin("\"case\": \"$case\"", s) && occursin(doc["cpu"], s)) || continue
+            m = match(r"\"orbitals\": \"([0-9a-f]{40})\"", s)
+            isnothing(m) || push!(found, m[1])
+        end
+        length(found) == 1 || error("bench: the cache holds $(length(found)) orbitals files for $kernel on $case")
+        ORBITALS_KEYS[case] = only(found)
+    end
+    # `measure` runs each kernel of a run `ROUNDS` times, or once when its first call took over `SLOW_NS`.
+    qe_lines = Dict{Any, Vector{Dict{String, Any}}}()
+    next = 1
+    for run in runs
+        # The lines of a multi-kernel run interleave by round; only one-kernel runs are consumed here.
+        k = only(k for k in run.kernels if k in kernels)
+        next <= length(samples) || error("bench: $path ends before the samples of $(run.case) $(run.aux) threads $(run.threads) $k")
+        n = samples[next]["line"]["samples"] == 1 ? 1 : ROUNDS
+        seg = samples[next:(next + n - 1)]
+        all(s -> (s["case"], s["aux"], s["threads"]) == (run.case, run.aux, run.threads), seg) ||
+            error("bench: the samples at $next of $path do not belong to the run $(run.case) $(run.aux) threads $(run.threads)")
+        qe_lines[run] = Dict{String, Any}[s["line"] for s in seg]
+        next += n
+    end
+    next == length(samples) + 1 || error("bench: $path holds $(length(samples) - next + 1) samples beyond its runs")
+    oracle = oracle_entries(runs)
+    missing = [(run, b, oracle[(run, b)]) for run in runs for b in BUILDS if isnothing(oracle[(run, b)].entry)]
+    isempty(missing) || throw(missing_entries_error(missing))
+    kernels_of(run) = Tuple(k for k in run.kernels if k in kernels)
+    table, failed_guards = cells(runs, kernels_of, qe_lines, oracle)
+    doc["rows"] = table
+    doc["guard_failures"] = failed_guards
+    open(io -> (write_json(io, doc); println(io)), path, "w")
+    for row in table
+        println(json_line(row))
+    end
+    println(stderr, "rewrote ", path)
+    verdict(table, failed_guards)
+    return nothing
+end
+
 function main(args)
-    isempty(args) && throw(ArgumentError("bench: oracle_gate.jl takes arm, drive or measure"))
+    isempty(args) && throw(ArgumentError("bench: oracle_gate.jl takes arm, drive, measure or rederive"))
+    args[1] == "rederive" && return rederive(args)
     args[1] == "arm" && return arm(args)
     args[1] == "arm-batch" && return (oracle_boys_module(); Base.invokelatest(arm_batch, args))
     args[1] == "drive" && return drive(args)

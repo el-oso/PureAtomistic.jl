@@ -8,7 +8,9 @@
 # (QuantumEngine's RI-K at energy_tol 1e-8, the oracle's exact RHF).
 
 include(joinpath(@__DIR__, "oracle_gate.jl"))
+include(joinpath(@__DIR__, "libxc_reference.jl"))
 using Test
+using StrictModeTest: test_signatures
 
 const E_RIK = -75.98395783490373
 const E_ORACLE_RHF = -75.98399646745439
@@ -237,4 +239,106 @@ end
     @test with_xc_counts(gate_run("water", nothing, 1, ("g_one",)), "release", lines) === lines
     missing_level = gate_run("water", nothing, 1, ("g_xc_rks",); dft = (; functional = "pbe", grid_level = 99))
     @test_throws "no oracle grid entry" xc_grid_count(missing_level, "release")
+end
+
+@testset "override rows: the Libxc-backed guard" begin
+    runs = dft_runs()
+    run(kernel, case, functional) = first(r for r in runs if only(r.kernels) == kernel && r.case == case && get(r.dft, :functional, nothing) == functional && r.threads == 1)
+    gruns = gradient_runs(mktempdir())
+    grun(level) = first(
+        r for r in gruns if only(r.kernels) == "g_xc_rks" && r.case == "water" && get(r.dft, :functional, nothing) == "b3lyp" &&
+            get(r.dft, :grid_level, nothing) == level
+    )
+
+    @testset "the list" begin
+        @test length(ORACLE_OVERRIDES) == 6
+        @test all(e -> e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]), values(ORACLE_OVERRIDES))
+        @test sort([(k[1], k[2], k[3]) for k in keys(ORACLE_OVERRIDES)]) == [
+            ("g_xc_rks", "water", "b3lyp"), ("g_xc_rks", "water", "b3lyp"), ("scf_dft", "benzene", "pbe"),
+            ("scf_dft", "o2", "pbe"), ("scf_dft", "water", "pbe"), ("scf_dft", "water", "pbe0"),
+        ]
+        # No other row matches: water b3lyp and b2plyp keep the plain comparison.
+        @test isnothing(override_for(run("scf_dft", "water", "b3lyp"), "scf_dft"))
+        @test isnothing(override_for(run("scf_dft", "water", "b2plyp"), "scf_dft"))
+        @test isnothing(override_for(run("scf_dft", "water", "pbe"), "g_xc_rks"))
+        @test override_for(run("scf_dft", "benzene", "pbe"), "scf_dft")["flags"] == ["oracle gap unexplained"]
+        @test isempty(override_for(run("scf_dft", "water", "pbe"), "scf_dft")["flags"])
+        @test_throws "none of variational, independent_reference" read_overrides(
+            let p = tempname()
+                write(p, replace(read(OVERRIDES_FILE, String), "\"independent_reference\"" => "\"other\""))
+                p
+            end
+        )
+    end
+
+    @testset "scf_dft: variational guard" begin
+        r = run("scf_dft", "water", "pbe")
+        e = override_for(r, "scf_dft")
+        e_qe = e["libxc_value"]
+        mk(qe, oracle) = [line("qe", "julia", nothing, "scf_dft", qe), line("oracle", "release", nothing, "scf_dft", oracle)]
+        tol = TOL_CHECK * abs(e_qe)
+        # The plain comparison would reject the row; the override row passes.
+        ls = mk(e_qe, e_qe + e["oracle_gap"])
+        @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
+        @test isempty(guard_group(ls, "water", NOCC["water"], 1; overridden = ("scf_dft",)))
+        @test isempty(override_guard("scf_dft", e, ls))
+        # E_QE above E_oracle fails.
+        problems = override_guard("scf_dft", e, mk(e_qe, e_qe - 1.0e-9))
+        @test any(p -> occursin("variational bound fails", p), problems)
+        # A gap other than the recorded one fails, on either side.
+        for d in (1.01tol, -1.01tol)
+            problems = override_guard("scf_dft", e, mk(e_qe, e_qe + e["oracle_gap"] + d))
+            @test length(problems) == 1 && occursin("recorded", only(problems))
+        end
+        # A QuantumEngine energy away from its Libxc value fails.
+        problems = override_guard("scf_dft", e, mk(e_qe + 1.01tol, e_qe + 1.01tol + e["oracle_gap"]))
+        @test length(problems) == 1 && occursin("Libxc 7.2.0 value", only(problems))
+        # The summary a results row carries.
+        s = override_summary(e)
+        @test s.justification == "variational" && s.libxc_version == "7.2.0" && isnothing(override_summary(nothing))
+    end
+
+    @testset "g_xc_rks: independent reference" begin
+        for level in (1, 3)
+            e = override_for(grun(level), "g_xc_rks")
+            @test e["justification"] == "independent_reference"
+            v = e["libxc_value"]
+            mk(qe, oracle) = [line("qe", "julia", nothing, "g_xc_rks", qe), line("oracle", "release", nothing, "g_xc_rks", oracle)]
+            ls = mk(v, v * (1 + e["oracle_gap"]))
+            @test isempty(override_guard("g_xc_rks", e, ls))
+            @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
+            problems = override_guard("g_xc_rks", e, mk(v * (1 + 1.01TOL_CHECK), v))
+            @test length(problems) == 1 && occursin("Libxc 7.2.0 value", only(problems))
+        end
+    end
+end
+
+@testset "the Libxc reference functional is strict" begin
+    checked, outputs = libxc_reference_signatures()
+    @test all(f -> f.status === :pass, test_signatures(checked; guarantees = (:typestable, :noboxing, :noalloc)))
+    @test all(f -> f.status === :pass, test_signatures(outputs; guarantees = (:typestable, :noboxing)))
+end
+
+@testset "vxc_rks evaluates at the converged density" begin
+    io = IOBuffer()
+    args = ["--case", "water", "--kernels", "vxc_rks", "--threads", "1", "--nocc", "5", "--reps", "1", "--method", "lda",
+        "--grid-level", "1", "--scf-convergence", "1e-10"]
+    oracle_boys_module()
+    Base.invokelatest(_arm, args, io)
+    row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+    mol, basisname = arm_case("water")
+    bs = build_basis(mol, basisname)
+    g = core_guess(bs, mol, 5)
+    spec = DFT.resolve_functional(Val(:lda), Float64)
+    ks = run_scf(
+        RestrictedReference(), Molecule(mol.atoms; multiplicity = 1), bs, KohnSham(spec, PackedJK(); grid = DFT.grid_level_spec(1));
+        options = SCFOptions(energy_tol = 1.0e-10), S = g.S, H = g.H,
+    )
+    @test row["kernel"] == "vxc_rks" && isapprox(row["check"], ks.energy_components.xc; atol = 1.0e-7)
+    # The density of the core-Hamiltonian guess gives another energy.
+    grid = DFT.build_grid(mol, bs, DFT.grid_level_spec(1))
+    xws = DFT.XCWorkspace{Float64}(spec, grid, bs)
+    e_guess = DFT.xc_energy_potential!(zeros(bs.nao, bs.nao), xws, g.P)
+    close(xws)
+    @test abs(row["check"] - e_guess) > 1.0e-3
 end

@@ -1,0 +1,87 @@
+# The rows of the oracle speed gate whose oracle `check` is not the reference. The list is explicit:
+# a row enters it only here. See `read_overrides` in oracle_gate.jl for how the guard reads an entry.
+#
+#   oracle_gap    E_oracle - E_QE in Ha (`scf_dft`) or (Σg²_oracle - Σg²_QE) / Σg²_QE (`g_xc_rks`)
+#   libxc_value   the row's `check` computed by QuantumEngine with Libxc `libxc_version` in place of
+#                 its functional (`libxc_override_values.jl`, run once, locally)
+#   justification "variational": the guard also asserts E_QE <= E_oracle and the recorded gap;
+#                 "independent_reference": the Libxc-backed value alone stands for the oracle's
+#   flags         annotations carried into the results row
+
+[[row]]
+kernel = "scf_dft"
+case = "water"
+functional = "pbe"
+grid_level = 1
+justification = "variational"
+oracle_gap = 1.48925618e-6
+gap_unit = "Ha"
+libxc_value = -76.29806109896097
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.49e-6 Ha."
+flags = []
+
+[[row]]
+kernel = "scf_dft"
+case = "water"
+functional = "pbe0"
+grid_level = 1
+justification = "variational"
+oracle_gap = 1.47966495e-6
+gap_unit = "Ha"
+libxc_value = -76.30101164676623
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.48e-6 Ha."
+flags = []
+
+[[row]]
+kernel = "scf_dft"
+case = "o2"
+functional = "pbe"
+grid_level = 1
+justification = "variational"
+oracle_gap = 1.52518667e-5
+gap_unit = "Ha"
+libxc_value = -150.12831291844753
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.5e-5 Ha, of which 5.8e-7 Ha is the oracle's under-convergence."
+flags = []
+
+[[row]]
+kernel = "scf_dft"
+case = "benzene"
+functional = "pbe"
+grid_level = 1
+justification = "variational"
+oracle_gap = 1.0442662454e-4
+gap_unit = "Ha"
+libxc_value = -231.89164237257026
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.04e-4 Ha and the cause is not identified."
+flags = ["oracle gap unexplained"]
+
+[[row]]
+kernel = "g_xc_rks"
+case = "water"
+functional = "b3lyp"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -9.7728e-7
+gap_unit = "relative"
+libxc_value = 0.004840129166111758
+libxc_version = "7.2.0"
+evidence = "rustxc's B88 returns LDA-like energies below rho of about 1.6e-8, where Libxc keeps the gradient correction; Libxc and PureXC agree to 1e-13."
+flags = []
+
+[[row]]
+kernel = "g_xc_rks"
+case = "water"
+functional = "b3lyp"
+grid_level = 3
+justification = "independent_reference"
+oracle_gap = -9.3855e-7
+gap_unit = "relative"
+libxc_value = 0.004833119153181553
+libxc_version = "7.2.0"
+evidence = "rustxc's B88 returns LDA-like energies below rho of about 1.6e-8, where Libxc keeps the gradient correction; Libxc and PureXC agree to 1e-13."
+flags = []
