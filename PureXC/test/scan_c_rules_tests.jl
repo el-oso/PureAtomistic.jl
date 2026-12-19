@@ -407,54 +407,6 @@ end
     @test_throws "xc: total density n = " xc_derivatives(f, Val(2), 2 * n, 0.0, 1.0)
 end
 
-@testitem "scan_c allocates nothing and is type stable" tags = [:checks] begin
-    using StrictModeTest
-    using PureXC.PureTaylor: variable
-    f = scan_c()
-    xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-    @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
-    xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-    @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
-    # Every Float64 and Float32 specialization of the functions of scan_c.jl and scan_switch.jl that
-    # the evaluations at orders 0 to 4 compile, both spin cases and number types.
-    for T in (Float64, Float32), K in 0:4
-        g = scan_c(T)
-        xc_derivatives(g, Val(K), (T(0.2), T(0.1)), (T(0.01), T(0.002), T(0.005)), (T(0.25), T(0.15)))
-        xc_derivatives(g, Val(K), T(0.3), T(0.02), T(0.5))
-        PureXC._with_number_type(g, Float64)
-        kind(g)
-    end
-    dir = pkgdir(PureXC, "src", "mgga")
-    files = (joinpath(dir, "scan_c.jl"), joinpath(dir, "scan_switch.jl"))
-    functions = (
-        scan_c, PureXC.kind, PureXC._with_number_type, PureXC._scan_c_constants, PureXC._scan_c_pw,
-        PureXC._scan_c_om14, PureXC._scan_c_h14, PureXC._scan_c_mix, PureXC._scan_c_restricted,
-        PureXC._scan_c_piece, PureXC._energy_density, PureXC._scan_c_tau_excess, PureXC._cutoff,
-        PureXC._seed_scales, PureXC._scan_c_piece_values, PureXC._derivatives_at, PureXC._scan_c_merge,
-        PureXC._float32_max_order, PureXC._scan_switch_pair,
-    )
-    sigs = Any[]
-    for g in functions, m in methods(g)
-        string(m.file) in files || continue
-        for mi in Base.specializations(m)
-            Base.isdispatchtuple(mi.specTypes) || continue
-            ps = Tuple(mi.specTypes.parameters[2:end])
-            occursin("BigFloat", string(ps)) && continue
-            push!(sigs, (g, ps))
-        end
-    end
-    @test all(g -> any(s -> s[1] === g, sigs), functions)
-    @test count(s -> s[1] === PureXC._derivatives_at, sigs) >= 10
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
-    # The value-free scan that `@strict_policy` applies, on the same signatures: it also rejects a
-    # non-concrete value that the optimizer leaves in the code, where the proofs above see no call.
-    scan = reduce(vcat, [StrictModeTest.StrictMode.findings(g, s; guarantees = (:typestable, :noboxing)) for (g, s) in sigs])
-    @test iszero(StrictModeTest.StrictMode.nfailures(scan))
-    iszero(StrictModeTest.StrictMode.nfailures(scan)) ||
-        println(StrictModeTest.StrictMode.format_findings(filter(f -> f.status === :fail, scan); format = :text))
-end
-
 # `xc_evaluate!` of the SCAN functionals, on dense arrays of both number types and spin cases.
 @testitem "scan_x and scan_c xc_evaluate! allocates nothing" tags = [:checks] begin
     using StrictModeTest

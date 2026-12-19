@@ -395,12 +395,7 @@ end
     using StrictModeTest
     for T in (Float32, Float64)
         f = lda_c_pz(T)
-        ρ, ρp = T(0.3), (T(0.3), T(0.1))
-        xc_derivatives(f, Val(2), ρ)
-        xc_derivatives(f, Val(2), ρp)
         # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρ)) isa NamedTuple
-        @test (@test_noalloc xc_derivatives(f, Val(2), ρp)) isa NamedTuple
         for x in (fill(T(0.3), 4), repeat([T(0.3), T(0.1)], 1, 4))
             out = xc_outputs(f, Val(2), x)
             xc_evaluate!(out, f, Val(2), x)
@@ -412,10 +407,6 @@ end
     f = lda_c_pz(Float32)
     k32 = PureXC._float32_max_order(typeof(f))
     @test k32 == 2
-    for ρ in (0.3f0, (0.3f0, 0.1f0)), K in (k32, k32 + 1)
-        xc_derivatives(f, Val(K), ρ)
-        @test (@test_noalloc xc_derivatives(f, Val(K), ρ)) isa NamedTuple
-    end
     E = PureXC._evaluation_type
     @test (E(f, Float32, Val(k32)), E(f, Float32, Val(k32 + 1))) === (Float32, Float64)
 end

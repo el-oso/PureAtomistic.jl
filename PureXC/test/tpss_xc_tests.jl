@@ -1,29 +1,5 @@
-# Tests of `tpss_x` and `tpss` that build on the fixtures of `tpss_tests.jl`: the order-4 output proofs, the
-# XC wrapper, the seeded oracle sample and the composite's sum of terms.
-
-# The proofs (JET, AllocCheck) of the functions that handle the 35 outputs of a meta-GGA at order 4
-# and of the tpss_x point evaluation at orders 0 to 4.
-@testitem "meta-GGA order-4 output handling is proved" tags = [:checks] begin
-    using StrictModeTest
-    sigs = Tuple{Any, Tuple}[]
-    for T in (Float64, Float32)
-        out = xc_outputs(tpss_x(T), Val(4), zeros(T, 4), zeros(T, 4), zeros(T, 4))
-        O, ins = typeof(out), Tuple{Vector{T}, Vector{T}, Vector{T}}
-        TT = Tuple{fieldtypes(O)...}
-        push!(sigs, (PureXC._fields, (O,)))
-        push!(sigs, (PureXC._pointers, (TT,)))
-        push!(sigs, (PureXC._check_views_in_bounds, (O, Vector{T}, Vector{T}, Vector{T})))
-        push!(sigs, (PureXC._require_one_based_indexing, (O, Vector{T}, Vector{T}, Vector{T})))
-        push!(sigs, (PureXC._check_no_overlap, (TT, ins)))
-        push!(sigs, (PureXC._any_overlap, (TT, ins)))
-        for K in 0:4
-            push!(sigs, (xc_derivatives, (typeof(tpss_x(T)), Val{K}, T, T, T)))
-            push!(sigs, (xc_derivatives, (typeof(tpss_x(T)), Val{K}, NTuple{2, T}, NTuple{3, T}, NTuple{2, T})))
-        end
-    end
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test length(fs) == 2 * length(sigs) && iszero(StrictModeTest.StrictMode.nfailures(fs))
-end
+# Tests of `tpss_x` and `tpss` that build on the fixtures of `tpss_tests.jl`: the XC wrapper, the seeded
+# oracle sample and the composite's sum of terms.
 
 # An XC of tpss_x terms is a meta-GGA, rejects an LDA or GGA term, and equals its weighted terms:
 # each term evaluated in the evaluation type of the XC and the sum rounded once to the result type

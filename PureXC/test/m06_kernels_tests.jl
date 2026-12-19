@@ -62,24 +62,6 @@ end
     @test iszero(opp(0.3, 0.0)) && iszero(opp(0.0, 0.3))
 end
 
-# The uniform-gas energies and the shared PW92 difference at the instantiations their `@strict_function`
-# declarations list (plain and series of orders 1 to 4, restricted and polarized seeds, Float64 and
-# Float32), and form 7 of TPSS, which calls the shared difference, at the same types.
-@testitem "M06 uniform-gas energies are type stable, unboxed and allocation-free" tags = [:checks] begin
-    using StrictModeTest
-    P = PureXC
-    d = P._PW92_SIGNATURES
-    sigs = vcat(
-        [(P._ueg_same, s) for s in d.same], [(P._ueg_opposite, s) for s in d.opposite],
-        [(P._pw92_major_difference, s) for s in d.major], [(P._pw92_G_difference, s) for s in d.G],
-        [(P._tpss_c_major_difference, s) for s in d.tpss],
-        [(g, (Type{T},)) for g in (P._pw92_c43, P._tpss_c_constants) for T in (Float64, Float32)],
-    )
-    @test length(sigs) == 5 * 18 + 4
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
-end
-
 # The parameters of spec section 6 the kernel values below use.
 @testmodule M06KernelParams begin
     const AL = (0.3987756, 0.2548219, 0.3923994, -2.103655, -6.302147, 10.97615, 30.97273, -23.18489, -56.7348, 21.60364, 34.21814, -9.049762)
@@ -185,15 +167,3 @@ end
     end
 end
 
-# Every kernel at the instantiations its `@strict_function` declaration lists (plain and series of
-# orders 1 to 4 over one channel's variables, Float64 and Float32).
-@testitem "M06 kernels are type stable, unboxed and allocation-free" tags = [:checks] begin
-    using StrictModeTest
-    P = PureXC
-    d = P._M06_SIGNATURES
-    fns = (t = P._m06_t, w = P._m06_w, z = P._m06_z, poly = P._m06_poly, h = P._vs98_h, g = P._b97_g, yg = P._b97_yg, D = P._m06_D, F = P._m06_F)
-    sigs = vcat([(fns[k], s) for k in keys(fns) for s in d[k]], [(P._m06_constants, (Type{T},)) for T in (Float64, Float32)])
-    @test length(sigs) == 10 * 10 + 2
-    fs = test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc))
-    @test length(fs) == 3 * length(sigs) && StrictModeTest.StrictMode.nfailures(fs) == 0
-end

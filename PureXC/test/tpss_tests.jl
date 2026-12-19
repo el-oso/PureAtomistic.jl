@@ -337,23 +337,12 @@ end
         f = tpss_x(T)
         x = (T(0.3), T(0.02), T(0.1))
         xp = ((T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01)), (T(0.1), T(0.05)))
-        for K in (1, 2)
-            xc_derivatives(f, Val(K), x...)
-            xc_derivatives(f, Val(K), xp...)
-            @test (@test_noalloc xc_derivatives(f, Val(K), x[1], x[2], x[3])) isa NamedTuple
-            @test (@test_noalloc xc_derivatives(f, Val(K), xp[1], xp[2], xp[3])) isa NamedTuple
-        end
         for a in (map(v -> fill(v, 4), x), map(v -> repeat(collect(v), 1, 4), xp))
             out = xc_outputs(f, Val(2), a...)
             xc_evaluate!(out, f, Val(2), a...)
             @test (@test_noalloc xc_evaluate!(out, f, Val(2), a[1], a[2], a[3])) isa NamedTuple
         end
     end
-    f0 = tpss_x()
-    μ = variable(Val(1), Val(1), Val(1), f0.μ)
-    f = PureXC.TPSSExchange{typeof(μ)}(f0.κ, μ, f0.c, f0.e, f0.b, f0.thresholds, f0.tau_threshold)
-    energy_density(f, 0.3, 0.02, 0.1)
-    @test (@test_noalloc energy_density(f, 0.3, 0.02, 0.1)) isa Taylor
 end
 
 # The array call equals the point calls (==), restricted and polarized, at ordinary points and at

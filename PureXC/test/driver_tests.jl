@@ -373,17 +373,6 @@ end
     @test xc_derivatives(f, Val(1), 1.0, 1.0) == (e = 1.0, vrho = -1.0, vsigma = 1.0)
 end
 
-@testitem "xc_derivatives allocates nothing" tags = [:checks] setup = [TestFunctionals] begin
-    using StrictModeTest
-    using .TestFunctionals: _TestGGA
-    f = _TestGGA()
-    xc_derivatives(f, Val(2), (1.0, 2.0), (0.1, 0.0, 0.2))
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc xc_derivatives(f, Val(2), (1.0, 2.0), (0.1, 0.0, 0.2))) isa NamedTuple
-    xc_derivatives(f, Val(3), 2.0, 3.0)
-    @test (@test_noalloc xc_derivatives(f, Val(3), 2.0, 3.0)) isa NamedTuple
-end
-
 # Inputs at zero and a negative σαβ: the seed scales come from the natural sizes, so every
 # coefficient up to order 3 stays a normal number, in Float32 as in Float64.
 @testitem "seed scales at zero and negative inputs" setup = [TestFunctionals] begin

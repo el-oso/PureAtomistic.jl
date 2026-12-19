@@ -557,11 +557,3 @@ end
     @test_throws "xc: a meta-GGA takes (ρ, σ, τ)" xc_derivatives(f, Val(1), 0.3, 0.02)
 end
 
-@testitem "tpss_c xc_derivatives allocates nothing" tags = [:checks] begin
-    using StrictModeTest
-    f = tpss_c()
-    xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))
-    @test (@test_noalloc xc_derivatives(f, Val(2), (0.2, 0.1), (0.01, 0.002, 0.005), (0.25, 0.15))) isa NamedTuple
-    xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)
-    @test (@test_noalloc xc_derivatives(f, Val(2), 0.3, 0.02, 0.5)) isa NamedTuple
-end

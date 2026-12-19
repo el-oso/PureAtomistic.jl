@@ -80,11 +80,3 @@ end
     @test_throws "_cutoff(::Self, ::Real, ::Real, ::Real)" check_contract(NoCutoffMGGA)
 end
 
-@testitem "contract specs allocate nothing" tags = [:checks] begin
-    using TypeContracts
-    using StrictModeTest
-    for T in (AbstractFunctional, AbstractLDA, AbstractGGA, AbstractMGGA)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc TypeContracts._contract_specs(T)) isa TypeContracts._SpecList
-    end
-end

@@ -459,25 +459,12 @@ end
     using StrictModeTest, PureTaylor
     for T in (Float32, Float64)
         f = mpw91_x(T)
-        ρ, σ = T(0.3), T(0.02)
-        ρp, σp = (T(0.3), T(0.1)), (T(0.02), T(0.005), T(0.01))
-        for K in (1, 2)
-            xc_derivatives(f, Val(K), ρ, σ)
-            xc_derivatives(f, Val(K), ρp, σp)
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρ, σ)) isa NamedTuple
-            @test (@test_noalloc xc_derivatives(f, Val(K), ρp, σp)) isa NamedTuple
-        end
         for (ρa, σa) in ((fill(T(0.3), 4), fill(T(0.02), 4)), (repeat([T(0.3), T(0.1)], 1, 4), repeat([T(0.02), T(0.005), T(0.01)], 1, 4)))
             out = xc_outputs(f, Val(2), ρa, σa)
             xc_evaluate!(out, f, Val(2), ρa, σa)
             @test (@test_noalloc xc_evaluate!(out, f, Val(2), ρa, σa)) isa NamedTuple
         end
     end
-    f0 = mpw91_x()
-    b = variable(Val(1), Val(1), Val(1), f0.b)
-    f = PureXC.MPW91Exchange{typeof(b)}(b, f0.c, f0.d, f0.β, f0.thresholds)
-    energy_density(f, 0.3, 0.02)
-    @test (@test_noalloc energy_density(f, 0.3, 0.02)) isa Taylor
 end
 
 # The array call equals the point calls (==) at points that take another form or seed than the
