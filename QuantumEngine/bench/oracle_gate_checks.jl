@@ -307,17 +307,15 @@ end
         @test isnothing(override_for(gt("water", "rijk"), "scf_dft"))
         @test all(r -> isnothing(override_for(r, "g_total")), [r for r in gruns if haskey(r.dft, :functional)])
         for e in (override_for(gt("o2", nothing), "g_total"), override_for(gt("water", "rijk"), "g_total"))
-            # The arm's value sits above the converged one by the stopping rule's error, and the converged
-            # gradient agrees with the central difference to better than 1e-6 Ha/bohr.
-            @test abs(e["qe_value"] - e["qe_converged_value"]) <= 1.0e-5 * e["qe_value"]
-            @test 0 < e["fd_max_error"] < 1.0e-6
+            # The gradient agrees with the central difference to better than 1e-6 Ha/bohr, at a converged SCF.
+            @test e["qe_scf"] == "converged" && 0 < e["fd_max_error"] < 1.0e-6
         end
 
         @testset "o2: variational" begin
             r = gt("o2", nothing)
             e = override_for(r, "g_total")
             @test e["justification"] == "variational" && isempty(e["flags"]) && !haskey(e, "qe_cutoff")
-            v, e_qe = e["qe_value"], -149.54555368894583
+            v, e_qe = e["qe_value"], -149.5455536891084
             e_or = e_qe + e["oracle_gap"]
             mk(q, qe, o, oe) = [gl("qe", "julia", "g_total", q, qe), gl("oracle", "native", "g_total", o, oe)]
             ls = mk(v, e_qe, 0.0010111723479087143, e_or)
@@ -335,7 +333,7 @@ end
             @test any(p -> occursin("recorded", p), problems)
             problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), e_qe, 0.0010111723479087143, e_or))
             @test length(problems) == 1 && occursin("FD-validated value", only(problems))
-            @test !occursin("--relative-cutoff", join(qe_args(r), ' '))
+            @test !occursin("--relative-cutoff", join(qe_args(r), ' ')) && qe_args(r)[end-1:end] == ["--scf-stop", "converged"]
         end
 
         @testset "water RIJK: independent reference at the default cutoff" begin
@@ -349,7 +347,7 @@ end
             @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
             problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), v))
             @test length(problems) == 1 && occursin("FD-validated value", only(problems))
-            @test qe_args(r)[end-1:end] == ["--relative-cutoff", "default"]
+            @test qe_args(r)[end-3:end] == ["--relative-cutoff", "default", "--scf-stop", "converged"]
             @test !("--relative-cutoff" in run_args(r))
             @test override_summary(e).qe_value == v && isnothing(override_summary(e).libxc_value)
         end
