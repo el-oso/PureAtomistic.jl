@@ -692,9 +692,9 @@ iteration and a copy of the history.
 Throws `SCFNotConverged` with the numbers of the last record after `options.max_iterations`
 iterations in all.
 
-When it returns or throws it parks the worker pools of the builder (`park!`), so that no thread
-stays held between calls; a later `resume_scf` starts them again, and a Fock build on the builder
-outside `resume_scf` needs `unpark!(st.builder)` first.
+When it returns or throws it parks the worker pools of the builder (`park!`), so that the workers
+sleep and use no CPU between calls; a later `resume_scf` releases them again, and a Fock build on
+the builder outside `resume_scf` needs `unpark!(st.builder)` first.
 """
 function resume_scf(
         st::SCFState; logger::Logger = Logger(devnull, devnull; verbosity = Silent),

@@ -429,8 +429,8 @@ end
 """
     park!(ctx::RIContext) -> nothing
 
-Stop the worker tasks of a threaded direct `RIContext` and free their threads; a call on
-`ctx` throws until `unpark!(ctx)` starts them again (see [`park!(::ChunkWorkers)`](@ref park!)).
+Idle the worker tasks of a threaded direct `RIContext`; a call on
+`ctx` throws until `unpark!(ctx)` releases them (see [`park!(::ChunkWorkers)`](@ref park!)).
 A serial or in-core context does nothing. Throws an `ArgumentError` while a call runs on `ctx`.
 """
 function park!(ctx::RIContext)
@@ -446,7 +446,7 @@ end
 """
     unpark!(ctx::RIContext) -> nothing
 
-Start the worker tasks that `park!(ctx)` stopped; throws when their threads are no longer free.
+Release the worker tasks that `park!(ctx)` idled.
 """
 function unpark!(ctx::RIContext)
     _acquire_ri!(ctx)

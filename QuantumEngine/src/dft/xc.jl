@@ -109,14 +109,14 @@ function Base.close(ws::XCWorkspace)
     return nothing
 end
 
-# Frees the threads of the pool; an evaluation throws until `unpark!` starts it again.
+# Idles the pool; an evaluation throws until `unpark!` releases it.
 function park!(ws::XCWorkspace)
     pool = ws.pool
     isnothing(pool) || park!(pool)
     return nothing
 end
 
-# Starts the pool that `park!` stopped.
+# Releases the pool that `park!` idled.
 function unpark!(ws::XCWorkspace)
     pool = ws.pool
     isnothing(pool) || unpark!(pool)

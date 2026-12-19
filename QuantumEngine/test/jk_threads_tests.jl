@@ -127,7 +127,7 @@ end
     using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, unpark!, run_chunks!
     using QuantumEngine.SCF: SCF, SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, RIJK
     using QuantumEngine.IO: Logger
-    using StrictModeTest: test_signatures
+    using StrictModeTest: test_signatures, @test_noalloc
     struct ParkJob end
     Integrals.chunk!(::ParkJob, ::Int, ::Int) = nothing
     mol = Fixtures.water()
@@ -140,6 +140,8 @@ end
         (park!, (ChunkWorkers{ParkJob},)),
         (unpark!, (ChunkWorkers{ParkJob},)),
         (Integrals._start_pool, (Type{ParkJob}, Int)),
+        (close, (ChunkWorkers{ParkJob},)),
+        (Integrals._pool_is_live, (Int,)),
         (park!, (typeof(ws),)),
         (unpark!, (typeof(ws),)),
         (park!, (typeof(ctx),)),
@@ -170,6 +172,23 @@ end
     end
     results = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test all(r -> r.status === :pass, results)
+    # `park!` and `unpark!` only flip a state flag, so each is proved allocation-free on its concrete types.
+    cw = ChunkWorkers{ParkJob}(1)
+    @test isnothing(@test_noalloc park!(cw))
+    @test isnothing(@test_noalloc unpark!(cw))
+    @test isnothing(@test_noalloc park!(ws))
+    @test isnothing(@test_noalloc unpark!(ws))
+    @test isnothing(@test_noalloc park!(ctx))
+    @test isnothing(@test_noalloc unpark!(ctx))
+    @test isnothing(@test_noalloc park!(ks))
+    @test isnothing(@test_noalloc unpark!(ks))
+    @test isnothing(@test_noalloc park!(ks.xc.ws))
+    @test isnothing(@test_noalloc unpark!(ks.xc.ws))
+    for st in sts
+        @test isnothing(@test_noalloc park!(st.builder))
+        @test isnothing(@test_noalloc unpark!(st.builder))
+    end
+    close(cw)
     foreach(close, sts)
     close(ks)
 end

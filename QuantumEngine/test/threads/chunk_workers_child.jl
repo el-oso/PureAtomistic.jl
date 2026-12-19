@@ -147,28 +147,57 @@ end
         @test !any(istaskfailed, dropped)
     end
 
-    @testset "parked workers free their threads and unpark! starts them again" begin
+    @testset "parked workers sleep and keep their tasks; unpark! releases them" begin
+        # The result of a pool that is never parked, which the unparked pool must equal.
+        c = W.ChunkWorkers{TestJob}(n)
+        ref = TestJob(zeros(Int, n), 0, 0.0)
+        run!(c, ref, 3, n)
+        close(c)
         a = W.ChunkWorkers{TestJob}(n)
         job = TestJob(zeros(Int, n), 0, 0.0)
         run!(a, job, 1, n)
-        @test held() == n - 1
+        tasks = copy(a.pool.tasks)
         W.park!(a)
-        @test iszero(held()) && gates() == gates0
         W.park!(a)
-        @test iszero(held())
-        @test_throws "these ChunkWorkers are parked" run!(a, job, 2, n)
-        # The freed threads serve another pool; an unpark! that finds them held throws and leaves `a` parked.
-        b = W.ChunkWorkers{TestJob}(n)
-        @test_throws "other ChunkWorkers hold 3" W.unpark!(a)
+        # The workers stay alive and hold their threads and OS objects.
+        @test held() == n - 1 && gates() == gates0 + n + 1
+        @test a.pool.tasks == tasks && !any(istaskdone, tasks)
+        parked_job = TestJob(zeros(Int, n), 0, 0.0)
+        @test_throws "these ChunkWorkers are parked" run!(a, parked_job, 2, n)
+        sleep(0.2)
+        @test parked_job.seen == zeros(Int, n)   # no chunk ran
         @test !(@atomic a.busy)
-        close(b)
         W.unpark!(a)
         W.unpark!(a)
-        run!(a, job, 3, n)
-        @test job.seen == fill(3, n) && held() == n - 1
+        fresh = TestJob(zeros(Int, n), 0, 0.0)
+        run!(a, fresh, 3, n)
+        @test fresh.seen == fill(3, n) && held() == n - 1
+        @test a.pool.tasks == tasks && !any(istaskdone, tasks)
+        @test fresh.seen == ref.seen
+        # A parked pool is stopped by close, and parking a closed pool does nothing.
+        W.park!(a)
         close(a)
         @test iszero(held()) && gates() == gates0
+        @test all(istaskdone, tasks)
         W.park!(a)
+        W.unpark!(a)
         @test_throws "these ChunkWorkers are closed" run!(a, job, 4, n)
+    end
+
+    @testset "parked workers use no CPU" begin
+        cpu() = (@ccall clock()::Clong) / 1.0e6   # CPU seconds of the whole process, CLOCKS_PER_SEC = 10^6
+        a = W.ChunkWorkers{TestJob}(n)
+        run!(a, TestJob(zeros(Int, n), 0, 0.0), 1, n)
+        W.park!(a)
+        t0 = cpu()
+        sleep(2)
+        parked = cpu() - t0
+        close(a)
+        GC.gc(true)
+        t0 = cpu()
+        sleep(2)
+        none = cpu() - t0
+        println("idle 2 s: CPU parked = $parked s, no pool = $none s")
+        @test parked <= none + 0.1
     end
 end

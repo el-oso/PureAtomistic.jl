@@ -165,8 +165,8 @@ end
 """
     park!(b::KSBuilder) -> nothing
 
-Frees the threads of the pool of the exchange-correlation term and those of the Hartree–Fock
-builder; a Fock build throws until `unpark!(b)` starts them again.
+Idles the pool of the exchange-correlation term and that of the Hartree–Fock builder; a Fock
+build throws until `unpark!(b)` releases them.
 """
 function park!(b::KSBuilder)
     park!(b.hf)
@@ -177,7 +177,7 @@ end
 """
     unpark!(b::KSBuilder) -> nothing
 
-Starts the pools that `park!(b)` stopped; throws when their threads are no longer free.
+Releases the pools that `park!(b)` idled.
 """
 function unpark!(b::KSBuilder)
     unpark!(b.hf)

@@ -108,7 +108,10 @@ const _LIVE_GATES = Threads.Atomic{Int}(0)
 const _POOL_OPEN = 0
 const _POOL_FAILED = 1
 const _POOL_CLOSED = 2
-const _POOL_PARKED = 3      # stopped by `park!`; `unpark!` starts the workers again
+const _POOL_PARKED = 3      # idled by `park!`; the workers are alive and asleep until `unpark!`
+
+# Whether the workers of a pool in `state` are still running, and so must be stopped.
+_pool_is_live(state::Int) = state == _POOL_OPEN || state == _POOL_PARKED
 
 # The state the workers share. Worker `k` waits on `start[k]` for a new loop number, runs chunk `k`
 # of phase `phase` of `job[][1]` and counts itself on `done`; loop number -1 stops it. A worker whose
@@ -132,7 +135,7 @@ end
 # time, and a second loop or a `close` during a loop would take or withhold the answers on `done`
 # that the first one waits for.
 mutable struct ChunkWorkers{J}
-    pool::_WorkerPool{J}                # replaced by a new pool when parked workers restart
+    const pool::_WorkerPool{J}
     const nworkers::Int
     @atomic busy::Bool
     @atomic state::Int
@@ -201,24 +204,23 @@ _release!(w::ChunkWorkers) = (@atomic w.busy = false; nothing)
 # A finalizer must not wait for another task, which stopping the workers does, so it hands the
 # stop to a new task.
 function _stop_when_unreachable(w::ChunkWorkers)
-    (@atomic w.state) == _POOL_OPEN && Threads.@spawn _stop_pool(w.pool)
+    _pool_is_live(@atomic w.state) && Threads.@spawn _stop_pool(w.pool)
     return nothing
 end
 
 """
     park!(w::ChunkWorkers) -> nothing
 
-Stop the workers of `w` and free their threads, keeping `w` usable: [`unpark!`](@ref) starts new
-workers, and `run_chunks!` on parked workers throws an `ArgumentError`. Parking closed, failed or
-parked workers does nothing. Throws an `ArgumentError` while a loop runs on `w`.
+Idle the workers of `w`: they stay asleep in the OS, using no CPU, and `run_chunks!` throws an
+`ArgumentError` until [`unpark!`](@ref) releases them. The workers keep their threads, so neither
+call allocates or can fail for want of a free thread; `close` stops the workers and frees the
+threads. Parking closed, failed or parked workers does nothing. Throws an `ArgumentError` while a
+loop runs on `w`.
 """
 function park!(w::ChunkWorkers)
     _acquire!(w)
     try
-        if (@atomic w.state) == _POOL_OPEN
-            _stop_pool(w.pool)
-            @atomic w.state = _POOL_PARKED
-        end
+        (@atomic w.state) == _POOL_OPEN && (@atomic w.state = _POOL_PARKED)
     finally
         _release!(w)
     end
@@ -228,18 +230,13 @@ end
 """
     unpark!(w::ChunkWorkers) -> nothing
 
-Start new workers for parked `w`; it throws an `ArgumentError` when the threads they need are no
-longer free, and leaves `w` parked. It does nothing for workers that are not parked. It allocates,
-so it is kept out of `run_chunks!`, whose callers are proved allocation-free. Throws an
-`ArgumentError` while a loop runs on `w`.
+Let `run_chunks!` use the workers of parked `w` again. It does nothing for workers that are not
+parked. Throws an `ArgumentError` while a loop runs on `w`.
 """
-function unpark!(w::ChunkWorkers{J}) where {J}
+function unpark!(w::ChunkWorkers)
     _acquire!(w)
     try
-        if (@atomic w.state) == _POOL_PARKED
-            w.pool = _start_pool(J, w.nworkers)
-            @atomic w.state = _POOL_OPEN
-        end
+        (@atomic w.state) == _POOL_PARKED && (@atomic w.state = _POOL_OPEN)
     finally
         _release!(w)
     end
@@ -249,7 +246,7 @@ end
 function Base.close(w::ChunkWorkers)
     _acquire!(w)
     try
-        (@atomic w.state) == _POOL_OPEN && _stop_pool(w.pool)
+        _pool_is_live(@atomic w.state) && _stop_pool(w.pool)
         @atomic w.state = _POOL_CLOSED
     finally
         _release!(w)

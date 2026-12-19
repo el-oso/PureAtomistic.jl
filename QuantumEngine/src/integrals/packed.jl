@@ -304,8 +304,8 @@ _release_packed!(ws::PackedJKWorkspace) = (@atomic ws.busy = false; nothing)
     park!(ws::PackedJKWorkspace) -> nothing
     unpark!(ws::PackedJKWorkspace) -> nothing
 
-Stop the worker tasks of a threaded `PackedJKWorkspace` and free their threads, so that a call on `ws`
-throws until `unpark!(ws)` starts them again, which throws when their threads are no longer free
+Idle the worker tasks of a threaded `PackedJKWorkspace`, so that a call on `ws`
+throws until `unpark!(ws)` releases them
 (see [`park!(::ChunkWorkers)`](@ref park!)). A serial workspace does nothing. Both throw an
 `ArgumentError` while a call runs on `ws`.
 """
