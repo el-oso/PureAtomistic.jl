@@ -1,6 +1,7 @@
-# The calls whose compiled specializations the StrictMode policy item judges. `check.jl` includes
-# this file in a child process that loads only the package, so no test fixture adds a
-# specialization of its own.
+# The calls whose compiled specializations the StrictMode policy item judges, run by
+# `StrictCheck.package_check` (`check.jl`) in the test process before any other test item. They cover
+# every functional's own method bodies once, and the code shared by a family (spin, output shape, point
+# and array paths) through one functional of each family.
 using PureXC
 using PureTaylor: variable
 using TypeContracts: TypeContracts, interface_trait
@@ -52,6 +53,11 @@ array_orders(::Type{Float32}) = (Val(0), Val(2))
 array_orders(::Type{Float64}) = (Val(0), Val(2))
 extra_orders(f) = ()
 extra_orders(f::Union{PureXC.PBEExchange{Float32}, PureXC.PBECorrelation{Float32}, PureXC.LDAExchange{Float32}}) = (Val(4),)
+# The outputs of order 4 of a meta-GGA are 35 fields, a tuple that `map` does not unroll; the TPSS exchange stands for
+# the meta-GGAs at orders 3 and 4, on the point and the array path.
+extra_orders(f::PureXC.TPSSExchange) = (Val(3), Val(4))
+extra_array_orders(f) = ()
+extra_array_orders(f::PureXC.TPSSExchange) = (Val(3), Val(4))
 
 # Calls `g(a, args...)` for each element `a` of `t`, through `invokelatest`, which inference does not
 # follow. Called directly on an element of a tuple of mixed types, `g` would be inferred on their
@@ -66,18 +72,28 @@ end
 
 function strict_workload(::Type{T}) where {T}
     points, arrays = point_inputs(T), array_inputs(T, 4)
-    each(exercise_functional, functionals(T), T, points, arrays)
+    # Every functional's own method bodies: its energy density and first derivatives, restricted and polarized.
+    each(exercise_body, functionals(T), points)
+    # The code shared by a family (the output shapes of each order, the point path, and the array path through
+    # dense arrays and through views), once per family: the LDA exchange, the PBE exchange (GGA), the TPSS
+    # exchange (meta-GGA) and a composite XC of four terms (hybrid).
+    each(exercise_functional, (lda_x(T), pbe_x(T), tpss_x(T), b3lyp(T)), T, points, arrays)
     # The array path above the Float32 limit takes the Float64 route, and the same call below a
     # functional's own limit does not; the code is shared across functionals, so one of each kind reaches it.
-    T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), pbe(T), b3lyp(T)), arrays)
+    T === Float32 && each(exercise_array_order4, (lda_x(T), pbe_x(T), b3lyp(T)), arrays)
+    return nothing
+end
+
+function exercise_body(f, points)
+    PureXC.family(f); PureXC.kind(f)
+    each(exercise_point, points, f)
+    each(exercise_order, (Val(1),), f, points)
     return nothing
 end
 
 function exercise_functional(f, ::Type{T}, points, arrays) where {T}
-    PureXC.family(f); PureXC.kind(f)
-    each(exercise_point, points, f)
-    each(exercise_order, (point_orders(T)..., extra_orders(f)...), f, points)
-    each(exercise_array_order, array_orders(T), f, arrays)
+    each(exercise_order, unique((point_orders(T)..., extra_orders(f)...)), f, points)
+    each(exercise_array_order, unique((array_orders(T)..., extra_array_orders(f)...)), f, arrays)
     return nothing
 end
 
@@ -236,15 +252,5 @@ function run_workload()
             mpw2plyp(Float64; ax = w), mpw2plyp(Float64; c = w),
         )
     )
-    return nothing
-end
-
-# The failing control: the same calls on a functional with the abstract number type `Real`, which
-# every gate must reject.
-function run_control_workload()
-    t = PureXC.Thresholds{Real}(1.0e-15, 1.0e-20, 2.220446049250313e-16)
-    f = PureXC.LDAExchange{Real}(t)
-    xc_derivatives(f, Val(1), 0.3)
-    xc_derivatives(f, Val(1), (0.3, 0.1))
     return nothing
 end

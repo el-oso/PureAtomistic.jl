@@ -1,18 +1,22 @@
-# `test/strict/check.jl` in a fresh process, once after the package workload and once after the
-# failing control's workload. Its output lines are described at the top of that file and of
-# `test/strict/scan.jl`, which the package run includes. The package run is shared by the items that
-# read it, so the workload compiles once.
+# `test/strict/check.jl` in the test process: `StrictCheck.package_check` after the package workload and
+# `StrictCheck.control_check` after the failing control's workload. Their output lines are described at
+# the top of that file and of `test/strict/scan.jl`. The package run is shared by the items that read
+# it, so the workload compiles once; these items run before the others, so the process has compiled
+# only what the package and the workload compile.
 @testmodule StrictRun begin
     using PureXC
-    function run_check(args...)
-        script = joinpath(pkgdir(PureXC), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script $args`
-        return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
+    include(joinpath(pkgdir(PureXC), "test", "strict", "check.jl"))
+    function capture(run)
+        io = IOBuffer()
+        run(io)
+        return String(take!(io))
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
-    # The output of the package run, produced by the first item that needs it.
+    # The outputs of the package run and of the control run, produced by the first item that needs each.
     const PACKAGE_RUN = Ref{String}()
-    package_run() = isassigned(PACKAGE_RUN) ? PACKAGE_RUN[] : (PACKAGE_RUN[] = run_check())
+    const CONTROL_RUN = Ref{String}()
+    package_run() = isassigned(PACKAGE_RUN) ? PACKAGE_RUN[] : (PACKAGE_RUN[] = capture(StrictCheck.package_check))
+    control_run() = isassigned(CONTROL_RUN) ? CONTROL_RUN[] : (CONTROL_RUN[] = capture(StrictCheck.control_check))
     # The gates: each engine with the guarantees it judges.
     const GATES = (
         ("proof", "typestable"), ("proof", "noboxing"),
@@ -49,8 +53,8 @@ end
 # allocating `_control_value!`. The control's method of `abs2`, a Base function the listing does
 # not name, must be reported unlisted.
 @testitem "StrictMode gates reject the failing control" tags = [:checks] setup = [StrictRun] begin
-    using .StrictRun: run_check, GATES
-    out = run_check("control")
+    using .StrictRun: control_run, GATES
+    out = control_run()
     for (engine, g) in GATES
         @test occursin(Regex("^FAIL $engine $g .*\\[✗ $g SM\\d{4}\\]", "m"), out)
     end
