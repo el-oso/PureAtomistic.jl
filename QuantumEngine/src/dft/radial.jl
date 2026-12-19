@@ -126,20 +126,27 @@ end
 
 The size of an atomic grid: `nradial` radial shells, each with a Lebedev rule of `lebedev_order` points.
 The shells are the Mura–Knowles nodes, or those of a [`DE2Radial`](@ref) given as `radial`, which must
-have `nradial` nodes. With a [`PruningScheme`](@ref) as `pruning`, `lebedev_order` is the full rule
-and each shell gets the rule the scheme assigns to its radius; an `ArgumentError` is thrown when the
-scheme needs a rule size that has no table.
+have `nradial` nodes. With a [`PruningScheme`](@ref) or a [`ShellPartition`](@ref) as `pruning`,
+`lebedev_order` is the full rule and each shell gets the rule the scheme assigns to its radius, or
+the partition to its index; an `ArgumentError` is thrown when the scheme needs a rule size that has no
+table, or a partition does not have `nradial` shells.
 """
 struct AtomicGridSpec
     nradial::Int
     lebedev_order::Int
-    pruning::Union{Nothing, PruningScheme}
+    pruning::Union{Nothing, PruningScheme, ShellPartition}
     radial::Union{Nothing, DE2Radial}
 end
 
-function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme} = nothing,
+function Base.:(==)(a::AtomicGridSpec, b::AtomicGridSpec)
+    return a.nradial == b.nradial && a.lebedev_order == b.lebedev_order && a.pruning == b.pruning && a.radial == b.radial
+end
+Base.hash(a::AtomicGridSpec, h::UInt) = hash(a.radial, hash(a.pruning, hash(a.lebedev_order, hash(a.nradial, h))))
+
+function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme, ShellPartition} = nothing,
         radial::Union{Nothing, DE2Radial} = nothing)
     isnothing(pruning) || check_pruning(pruning, lebedev_order)
+    pruning isa ShellPartition && check_partition(pruning, nradial)
     if !isnothing(radial) && radial.n != nradial
         throw(ArgumentError(@msg("dft: the double-exponential rule has $(radial.n) nodes but the grid has $nradial radial shells")))
     end

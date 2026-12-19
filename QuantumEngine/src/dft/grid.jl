@@ -217,6 +217,7 @@ end
 function _shell_orders(spec::AtomicGridSpec, Z::Int, r::AbstractVector)
     p = spec.pruning
     isnothing(p) && return fill(spec.lebedev_order, length(r))
+    p isa ShellPartition && return p.orders
     return map(ri -> pruned_order(p, Z, ri, spec.lebedev_order), r)
 end
 

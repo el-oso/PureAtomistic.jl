@@ -1664,17 +1664,27 @@ function workload_part_6(data, io, m, water)
             showerror(io, e)
         end
     end
-    # The double-exponential radial rule of `DFT`: the nodes into caller vectors and into new ones in both
-    # types, a spec that uses it, and the errors of an (n, a) without a table, a node count that does not
-    # match the grid, and mismatched vectors, rendered.
+    # The double-exponential radial rule and the shell partitions of `DFT`: the nodes into caller vectors
+    # and into new ones in both types, the SG-2-like and SG-3-like specs of every element and their
+    # tables, a partition spec, and the errors of an (n, a) without a table, a node count that does not
+    # match the grid, a partition with the wrong shell count or full rule, and mismatched vectors, rendered.
     for T in (Float64, Float32)
         rule = DFTm.DE2Radial(75, 2.2)
         DFTm.double_exponential_radial!(zeros(T, 75), zeros(T, 75), rule)
         DFTm.double_exponential_radial(rule, T)
     end
+    DFTm.sg2_like_specs()
+    DFTm.sg3_like_specs()
+    DFTm.sg2_like(8)
+    DFTm.sg3_like(2)
+    part = DFTm.ShellPartition(:part, ((110, 3), (302, 2)))
+    pspec = DFTm.AtomicGridSpec(5, 302; pruning = part)
+    hash(part) + hash(pspec)
+    pspec == DFTm.AtomicGridSpec(5, 302; pruning = part) && part == part
     DFTm.AtomicGridSpec(75, 302; radial = DFTm.DE2Radial(75, 2.2))
     for f in (
             () -> DFTm.DE2Radial(75, 9.9), () -> DFTm.AtomicGridSpec(80, 302; radial = DFTm.DE2Radial(75, 2.2)),
+            () -> DFTm.AtomicGridSpec(6, 302; pruning = part), () -> DFTm.AtomicGridSpec(5, 590; pruning = part),
             () -> DFTm.double_exponential_radial!(zeros(75), zeros(74), DFTm.DE2Radial(75, 2.2)),
             () -> DFTm.double_exponential_radial!(zeros(74), zeros(74), DFTm.DE2Radial(75, 2.2)),
         )
@@ -1705,7 +1715,7 @@ function workload_part_6(data, io, m, water)
         Threads.nthreads(:default) >= 2 && DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
         DFTm.build_grid(water, bsd, spec0; T)
         DFTm.build_grid(water, bsd, spec_p, T)
-        DFTm.build_grid(water, bsd, DFTm.AtomicGridSpec(75, 110; radial = DFTm.DE2Radial(75, 2.2)), T)
+        DFTm.build_grid(water, bsd, DFTm.sg2_like_specs(), T)
         # AO values and gradients on a batch, with and without gradients, and the batch errors.
         pa = T[0.1 0.5 -1.0 0.3; 0.2 0.0 0.3 0.1; 0.3 -0.4 1.5 -0.2]
         ab = DFTm.AOBatch{T}(bsd.nao, 4)

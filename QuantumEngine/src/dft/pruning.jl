@@ -103,3 +103,128 @@ function check_pruning(scheme::PruningScheme, parent::Integer)
     end
     return nothing
 end
+
+"""
+    ShellPartition(name, runs)
+
+The Lebedev rule of each radial shell of an atomic grid, innermost shell first, stored as one size per
+shell. `runs` lists `(size, count)` pairs: `count` consecutive shells with a rule of `size` points.
+Build a grid with it through `AtomicGridSpec(n, order; pruning)`, where `n` is the number of shells and
+`order` the largest size.
+"""
+struct ShellPartition
+    name::Symbol
+    orders::Vector{Int}
+end
+
+Base.:(==)(a::ShellPartition, b::ShellPartition) = a.name == b.name && a.orders == b.orders
+Base.hash(a::ShellPartition, h::UInt) = hash(a.orders, hash(a.name, h))
+
+function ShellPartition(name::Symbol, runs::Union{Tuple, AbstractVector})
+    orders = Int[]
+    for (order, count) in runs
+        append!(orders, fill(Int(order), Int(count)))
+    end
+    return ShellPartition(name, orders)
+end
+
+# Throws a `dft:` ArgumentError unless every size of the partition has a table and the largest is `parent`.
+function check_pruning(p::ShellPartition, parent::Integer)
+    for order in unique(p.orders)
+        check_lebedev_order(order)
+    end
+    maximum(p.orders) == parent || throw(ArgumentError(@msg("dft: the shell partition $(p.name) has the largest rule $(maximum(p.orders)), not $parent")))
+    return nothing
+end
+
+# Throws a `dft:` ArgumentError unless the partition has `nradial` shells.
+function check_partition(p::ShellPartition, nradial::Integer)
+    length(p.orders) == nradial || throw(ArgumentError(@msg("dft: the shell partition $(p.name) has $(length(p.orders)) shells but the grid has $nradial radial shells")))
+    return nothing
+end
+
+# Table 1 of Dasgupta & Herbert, J. Comput. Chem. 38, 869 (2017), for the elements whose partition adds
+# up to the total number of points printed there: the atomic numbers, their parameter `a` of the
+# double-exponential radial grid, and the (rule size, shells) runs, innermost first.
+const SGRow = Tuple{Vector{Int}, Vector{Float64}, Vector{Tuple{Int, Int}}}
+
+const SG2_LIKE_ROWS = SGRow[
+    ([1], [2.6], [(6, 35), (110, 12), (302, 16), (86, 7), (26, 5)]),
+    ([3, 11], [3.2, 3.2], [(6, 35), (110, 12), (302, 17), (86, 7), (50, 4)]),
+    ([4, 12], [2.4, 2.4], [(6, 35), (110, 12), (302, 17), (86, 7), (50, 4)]),
+    ([5], [2.4], [(6, 35), (110, 12), (302, 17), (146, 7), (26, 4)]),
+    ([6], [2.2], [(6, 35), (110, 12), (302, 17), (146, 7), (26, 4)]),
+    ([7], [2.2], [(6, 35), (110, 12), (302, 17), (86, 7), (26, 4)]),
+    ([8], [2.2], [(6, 30), (110, 14), (302, 18), (146, 8), (50, 5)]),
+    ([9], [2.2], [(6, 26), (110, 16), (302, 19), (110, 8), (50, 6)]),
+    ([13], [2.5], [(6, 32), (110, 15), (302, 17), (146, 7), (86, 4)]),
+    ([15, 16], [2.5, 2.5], [(6, 30), (110, 14), (302, 17), (146, 7), (38, 7)]),
+    ([17], [2.5], [(6, 26), (110, 16), (302, 19), (110, 8), (50, 6)]),
+]
+
+const SG3_LIKE_ROWS = SGRow[
+    ([1], [2.7], [(6, 45), (110, 16), (590, 21), (194, 10), (50, 7)]),
+    ([3, 11], [3.0, 3.2], [(6, 46), (110, 16), (590, 22), (146, 9), (50, 6)]),
+    ([4, 13], [2.4, 2.6], [(6, 42), (86, 6), (110, 14), (590, 22), (194, 3), (146, 6), (50, 6)]),
+    ([5, 14], [2.4, 2.8], [(6, 42), (86, 6), (110, 14), (590, 22), (194, 9), (50, 6)]),
+    ([6], [2.4], [(6, 46), (146, 16), (590, 22), (302, 1), (194, 2), (146, 6), (86, 6)]),
+    ([7], [2.4], [(6, 40), (110, 18), (590, 24), (146, 11), (50, 6)]),
+    ([8], [2.6], [(6, 40), (110, 14), (194, 2), (302, 2), (590, 24), (302, 1), (194, 1), (146, 8), (50, 7)]),
+    ([9, 17], [2.1, 2.6], [(6, 35), (110, 17), (194, 4), (590, 25), (194, 2), (110, 8), (50, 8)]),
+    ([15, 16], [2.4, 2.4], [(6, 35), (86, 1), (110, 18), (194, 4), (590, 25), (194, 2), (146, 8), (50, 6)]),
+]
+
+# The rows of a table by atomic number: (a, runs).
+function _sg_table(rows::Vector{SGRow})
+    table = Dict{Int, Tuple{Float64, Vector{Tuple{Int, Int}}}}()
+    for (zs, as, runs) in rows
+        for (z, a) in zip(zs, as)
+            table[z] = (a, runs)
+        end
+    end
+    return table
+end
+
+const SG2_LIKE_TABLE = _sg_table(SG2_LIKE_ROWS)
+const SG3_LIKE_TABLE = _sg_table(SG3_LIKE_ROWS)
+
+# The grid of one element: its partition on the double-exponential radial grid, or, for an element
+# without a table row, the unpruned Mura–Knowles grid of `nradial` shells and `parent` points.
+function _sg_like(table::Dict{Int, Tuple{Float64, Vector{Tuple{Int, Int}}}}, name::Symbol, nradial::Int, parent::Int, Z::Int)
+    haskey(table, Z) || return AtomicGridSpec(nradial, parent)
+    a, runs = table[Z]
+    return AtomicGridSpec(nradial, parent; pruning = ShellPartition(name, runs), radial = DE2Radial(nradial, a))
+end
+
+"""
+    sg2_like(Z) -> AtomicGridSpec
+
+The "SG-2-like" atomic grid of the element `Z`: 75 double-exponential radial shells with the angular
+partition of Table 1 of Dasgupta & Herbert, J. Comput. Chem. 38, 869 (2017), and its parameter `a`.
+The node spacing and index range of the radial grid are not those of the paper (which are not
+available) but come from the accuracy rule of `test/scans/de2_radial.jl`, so the grid is not the
+published SG-2. An element without a row in the table has the unpruned (75, 302) Mura–Knowles grid.
+"""
+sg2_like(Z::Integer) = _sg_like(SG2_LIKE_TABLE, :sg2_like, 75, 302, Int(Z))
+
+"""
+    sg3_like(Z) -> AtomicGridSpec
+
+The "SG-3-like" atomic grid of the element `Z`, as [`sg2_like`](@ref) with 99 shells and the SG-3
+partitions; an element without a row has the unpruned (99, 590) Mura–Knowles grid.
+"""
+sg3_like(Z::Integer) = _sg_like(SG3_LIKE_TABLE, :sg3_like, 99, 590, Int(Z))
+
+"""
+    sg2_like_specs() -> Dict{Int, AtomicGridSpec}
+
+[`sg2_like`](@ref) for the elements Z = 1–36, the table `build_grid` takes.
+"""
+sg2_like_specs() = Dict{Int, AtomicGridSpec}(Z => sg2_like(Z) for Z in 1:36)
+
+"""
+    sg3_like_specs() -> Dict{Int, AtomicGridSpec}
+
+[`sg3_like`](@ref) for the elements Z = 1–36, the table `build_grid` takes.
+"""
+sg3_like_specs() = Dict{Int, AtomicGridSpec}(Z => sg3_like(Z) for Z in 1:36)

@@ -180,8 +180,9 @@ end
 # to type stability here; `push!` forwards to `_push!`, which the module sweep holds to every
 # guarantee, `:noalloc` included.
 # The `==` methods of `IO.QChkDataset`, `IO.QChkGroup` and `IO.QChkContainer` extend `Base.:(==)`, so
-# the listing is how the sweep names them; they are held to type stability here.
-const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!, Base.:(==))
+# the listing is how the sweep names them; they are held to type stability here. The `hash` methods of
+# `DFT.ShellPartition` and `DFT.AtomicGridSpec` are held to it likewise.
+const OTHER_FUNCTIONS = (Base.showerror, Base.show, Base.iterate, Base.length, Base.eltype, Base.close, Base.push!, Base.:(==), Base.hash)
 const OTHER_GUARANTEES = (:typestable,)
 const OTHER_METHODS = Dict{Any, Tuple{Vararg{Symbol}}}(f => OTHER_GUARANTEES for f in OTHER_FUNCTIONS)
 
