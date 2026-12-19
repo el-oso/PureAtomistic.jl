@@ -30,7 +30,7 @@ jobs:
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
       pureblas: ${{ steps.plan.outputs.pureblas }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
-      taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
+      taylor_shards: ${{ steps.plan.outputs.taylor_shards }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
     steps:
       - uses: actions/checkout@v7
@@ -73,12 +73,18 @@ jobs:
         run: julia .github/plan.jl "${{ github.sha }}" "$RUNNER_TEMP/bases.tsv"
         env:
           PLAN_EVENT: ${{ github.event_name }}
+  # The 2^31 evaluations of the 128-bit atan oracle are split over eight jobs (PURETAYLOR_SHARD,
+  # the :shard<k> tags of the items in PureTaylor/test/fast_tests.jl): in one job they took hours.
   puretaylor-exhaustive:
-    name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
+    name: PureTaylor exhaustive Float32 accuracy, shard ${{ matrix.shard }} (Julia 1.13)
     needs: plan
-    if: needs.plan.outputs.taylor_exhaustive == 'true'
+    if: needs.plan.outputs.taylor_shards != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.taylor_shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -88,10 +94,11 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
-      # Runs only the items tagged :exhaustive.
+      # Runs only the items tagged :exhaustive and :shard<k>.
       - uses: julia-actions/julia-runtest@v1
         env:
           PURETAYLOR_EXHAUSTIVE: '1'
+          PURETAYLOR_SHARD: ${{ matrix.shard }}
           JULIA_NUM_THREADS: auto
         with:
           project: PureTaylor

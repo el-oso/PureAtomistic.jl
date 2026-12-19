@@ -60,8 +60,10 @@
     ref32(g, x::Float32) = Float32(g(Float64(x)))
     # Float64 oracle: the Base function in 128-bit BigFloat.
     ref64(g, x::Float64) = setprecision(() -> g(big(x)), BigFloat, 128)
+    # The oracle of fast_atan in both precisions: Base's atan in 128-bit BigFloat.
+    refbig(g, x::Union{Float32, Float64}) = setprecision(() -> g(big(x)), BigFloat, 128)
 
-    # The bound of fast_atan, in ulps of the rounded reference.
+    # The bound of fast_atan, in ulps of the rounded atan(big(x)).
     const ATAN_TOL = 2.0
 
     # Points on both sides of each reduction boundary b of fast_atan (|x| = tan(π/8), 1 and
@@ -96,6 +98,17 @@
         end
         append!(xs, (lo, hi))
         return xs
+    end
+
+    # fast_atan over part `k` of `K` equal parts of the bit patterns of the nonnegative finite Float32s,
+    # against atan(big(x)); the negative ones follow from fast_atan(-x) == -fast_atan(x) (exact: the
+    # kernel takes |x| and copies the sign of x onto the result), which carries the bound over.
+    function check_atan_part(k, K)
+        bits = float32_bits(0.0f0, floatmax(Float32))
+        n = length(bits)
+        part = bits[(div((k - 1) * n, K) + 1):div(k * n, K)]
+        @test first(max_error(fast_atan, atan, refbig, part; decode = decode32)) <= ATAN_TOL
+        @test iszero(mismatches(x -> fast_atan(-x), x -> -fast_atan(x), part; decode = decode32))   # exact
     end
 
     # Float32 test points in [lo, hi] (same sign): `n` log-uniform samples, the ends, every power of
@@ -151,7 +164,7 @@ end
 # Exhaustive over every Float32 of each documented domain. Oracle: the Base function evaluated in
 # Float64 and rounded to Float32. Bound (c), measured margin: 4 ulps for every kernel but fast_sqrt.
 # fast_sqrt is the IEEE square root, correctly rounded, so it equals Base's sqrt exactly.
-@testitem "fast kernels: Float32 accuracy, exhaustive" tags = [:exhaustive] setup = [FastKernels] begin
+@testitem "fast kernels: Float32 accuracy, exhaustive" tags = [:exhaustive, :shard1] setup = [FastKernels] begin
     using .FastKernels: KERNELS, max_error, mismatches, float32_bits, decode32, ref32
     @testset "sqrt Float32" begin
         @test mismatches(fast_sqrt, sqrt, float32_bits(0.0f0, Inf32); decode = decode32) == 0   # exact
@@ -166,17 +179,34 @@ end
             @test worst <= tol
         end
     end
-    # fast_atan over every finite Float32 of both signs, like the kernels above but with its own
-    # bound, ATAN_TOL = 2 ulps. Largest error measured (Apple M-series, Julia 1.13): 1.0 ulps against
-    # this oracle, 1.3314 ulps against atan(big(x)) (the error of the rounded result is a whole
-    # number of ulps against a rounded reference).
-    @testset "atan Float32" begin
-        worst = maximum(
-            first(max_error(fast_atan, atan, ref32, float32_bits(lo, hi); decode = decode32))
-                for (lo, hi) in ((-floatmax(Float32), -0.0f0), (0.0f0, floatmax(Float32)))
-        )
-        @test worst <= FastKernels.ATAN_TOL
-    end
+end
+
+# fast_atan over every finite Float32 against atan(big(x)), in eight items of equal numbers of bit
+# patterns, one per CI shard: the oracle is slow (about 2^31 evaluations of a 128-bit atan). Bound (c),
+# measured margin: ATAN_TOL = 2 ulps; largest error measured (Apple M-series, Julia 1.13): 1.3314 ulps.
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 1 of 8" tags = [:exhaustive, :shard1] setup = [FastKernels] begin
+    FastKernels.check_atan_part(1, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 2 of 8" tags = [:exhaustive, :shard2] setup = [FastKernels] begin
+    FastKernels.check_atan_part(2, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 3 of 8" tags = [:exhaustive, :shard3] setup = [FastKernels] begin
+    FastKernels.check_atan_part(3, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 4 of 8" tags = [:exhaustive, :shard4] setup = [FastKernels] begin
+    FastKernels.check_atan_part(4, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 5 of 8" tags = [:exhaustive, :shard5] setup = [FastKernels] begin
+    FastKernels.check_atan_part(5, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 6 of 8" tags = [:exhaustive, :shard6] setup = [FastKernels] begin
+    FastKernels.check_atan_part(6, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 7 of 8" tags = [:exhaustive, :shard7] setup = [FastKernels] begin
+    FastKernels.check_atan_part(7, 8)
+end
+@testitem "fast kernels: Float32 accuracy, exhaustive, atan part 8 of 8" tags = [:exhaustive, :shard8] setup = [FastKernels] begin
+    FastKernels.check_atan_part(8, 8)
 end
 
 # 10^7 log-uniform samples over each documented domain, its ends, the powers of two and their
@@ -188,7 +218,7 @@ end
 # ulps of the rounded reference: cbrt 1, cbrt_twostep 1, invcbrt 1, log 1, log1p 1, exp 1, expm1 2,
 # the same as over the whole domain. The tolerance, 4 ulps, is at most 4 times (≤ 100 times) each of them.
 @testitem "fast kernels: Float32 accuracy, sampled" setup = [FastKernels] begin
-    using .FastKernels: KERNELS, max_error, mismatches, points32, ref32, ATAN_TOL, atan_boundary_points
+    using .FastKernels: KERNELS, max_error, mismatches, points32, ref32, refbig, ATAN_TOL, atan_boundary_points
     using Random: Xoshiro
     n = 10^7
     @testset "sqrt Float32, sampled" begin
@@ -212,14 +242,14 @@ end
         end
     end
     # fast_atan: n log-uniform samples over each sign of the finite floats, their ends and powers of
-    # two, and the points of `atan_boundary_points` around each reduction boundary. Oracle: Base's
-    # atan in Float64, rounded to Float32, like the other kernels. Bound (c), measured margin:
-    # ATAN_TOL = 2 ulps; the exhaustive item measures 1.0 ulps over every Float32 against this oracle.
+    # two, and the points of `atan_boundary_points` around each reduction boundary. Oracle:
+    # atan(big(x)). Bound (c), measured margin: ATAN_TOL = 2 ulps; largest error measured with this
+    # seed (Apple M-series, Julia 1.13): 1.3232 ulps.
     rng = Xoshiro(20261125)
     xs = vcat(points32(0.0f0, floatmax(Float32), n ÷ 2, rng), points32(-0.0f0, -floatmax(Float32), n ÷ 2, rng))
     append!(xs, atan_boundary_points(Float32, points32, n ÷ 20, rng))
     @testset "atan Float32, sampled" begin
-        @test first(max_error(fast_atan, atan, ref32, xs)) <= ATAN_TOL
+        @test first(max_error(fast_atan, atan, refbig, xs)) <= ATAN_TOL
     end
 end
 
@@ -228,7 +258,7 @@ end
 # Oracle: the Base function in 128-bit BigFloat. Bound (c), measured margin: 4 ulps for every kernel
 # but fast_sqrt, which is correctly rounded and equals Base's sqrt exactly.
 @testitem "fast kernels: Float64 accuracy, sampled" setup = [FastKernels] begin
-    using .FastKernels: KERNELS, max_error, mismatches, points64, ref64, ATAN_TOL, atan_boundary_points
+    using .FastKernels: KERNELS, max_error, mismatches, points64, ref64, refbig, ATAN_TOL, atan_boundary_points
     using Random: Xoshiro
     n = 10^7
     @testset "sqrt Float64" begin
@@ -262,7 +292,7 @@ end
     xs = vcat(points64(0.0, floatmax(Float64), n ÷ 2, rng), points64(-0.0, -floatmax(Float64), n ÷ 2, rng))
     append!(xs, atan_boundary_points(Float64, points64, n ÷ 20, rng))
     @testset "atan Float64" begin
-        @test first(max_error(fast_atan, atan, ref64, xs)) <= ATAN_TOL
+        @test first(max_error(fast_atan, atan, refbig, xs)) <= ATAN_TOL
     end
 end
 

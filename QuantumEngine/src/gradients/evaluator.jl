@@ -108,9 +108,6 @@ function _run(ev::Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store)
     st = SCFState(ref, mol, bs, method; options = ev.options, guess)
     try
         scf = resume_scf(st)
-        # The gradient reads the builder's fields but not its workers, whose threads the gradient
-        # workspace needs; `close` leaves the fields readable and a second `close` does nothing.
-        close(st)
         return _differentiate(ev, mol, bs, st.builder, scf, store)
     finally
         close(st)

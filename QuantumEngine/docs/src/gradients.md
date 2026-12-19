@@ -165,11 +165,11 @@ terms), so that the two pools together hold `nworkers - 1` threads; the terms ru
 Results are equal across runs at a fixed `nworkers`; two worker counts differ by rounding (9.1e-14
 Ha/bohr between one and two workers on water PBE).
 
-The finite-difference tests (water/6-31G* with PBE, PBE0, B3LYP and RI-J PBE; the O2 triplet/6-31G with PBE,
-B3LYP and RI-J PBE; all at grid level 1) project the gradient on one fixed direction with every component
-nonzero and compare it with the 5-point difference of the SCF energy along it, re-converging the SCF and
-rebuilding the grid at every displaced geometry; the analytic gradient agrees with the difference to 2.6e-10
-Ha/bohr or better, inside the noise of the stencil in each case. A Lebedev grid is not rotationally
+The central differences of the tests (water/6-31G* at grid level 3 with PBE, PBE0, B3LYP and RI-J PBE; the
+O2 triplet with PBE and B3LYP at grid level 1; the OH radical with RI-J PBE on 75 radial shells and 770 Lebedev points)
+re-converge the SCF and rebuild the grid at every displaced geometry; the analytic gradient agrees with
+them to 5.4e-11 Ha/bohr (water) and 2.7e-9 Ha/bohr (OH, whose 770-point grid raises the noise of the
+stencil to 5.8e-9), inside the noise of the stencil in each case. A Lebedev grid is not rotationally
 invariant, so a Kohn–Sham energy changes under a rigid rotation and its torque `Σ_A R_A × G_A` is not
 exactly zero; the test compares the torque with the central difference of the energy under a rotation of
 1e-4 rad. On water at grid level 1 both are below the noise of the energy (torque 2e-15, central

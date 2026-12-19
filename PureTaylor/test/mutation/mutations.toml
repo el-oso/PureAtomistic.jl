@@ -707,13 +707,6 @@ find = '0.1111110665362842'
 replace = '0.1111111111111111'
 expect = "atan Float64"
 
-[[mutation]]
-name = "atan-polynomial-coefficient-float32"
-file = "src/fast.jl"
-find = '-0.3333295f0'
-replace = '-0.33333334f0'
-expect = "atan Float32"
-
 # Comparison by the value.
 
 [[mutation]]

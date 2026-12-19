@@ -8,7 +8,6 @@
 #     jk=packed|direct      the J and K path (packed by default; `direct` for Zn4O, whose in-core store does not fit)
 #     newton=<x>            `newton_below` of the open-shell Hartree-Fock runs (1e-2 by default; RHF and Kohn-Sham runs take none)
 #     grid=770              a 75-shell, 770-point atomic grid for the Kohn-Sham runs (default: grid level 1)
-#     start=770             the Kohn-Sham run starts from its own converged density on the 770-point grid
 #     stab=1                the stability analysis of the converged Hartree-Fock state
 #     probe=<n>             cancel the run after `n` iterations (n >= 2); prints the seconds to the first iteration,
 #                           the seconds per later iteration and the peak memory
@@ -19,7 +18,7 @@
 using QuantumEngine
 using QuantumEngine: Basis, Integrals, Input
 using QuantumEngine.SCF: SCFOptions, run_scf, UnrestrictedReference, RestrictedReference, RestrictedOpenReference,
-    HartreeFock, KohnSham, DirectJK, PackedJK, SADGuess, DefaultGuess, DensityGuess, spin_contamination, stability
+    HartreeFock, KohnSham, DirectJK, PackedJK, SADGuess, DefaultGuess, spin_contamination, stability
 using QuantumEngine.DFT: resolve_functional, grid_level_spec, AtomicGridSpec
 using QuantumEngine.IO: Logger, Normal, Silent
 using QuantumEngine.Errors: SCFNotConverged
@@ -119,13 +118,6 @@ function run_case(case, variant, opts)
         @printf("seconds_per_iteration = %.1f\nprobe_iterations = %d\n", (s[end] - s[1]) / (length(s) - 1), length(s))
         @printf("peak_rss_mib = %.0f\n\n", Sys.maxrss() / 2^20)
         return
-    end
-    if get(opts, "start", "") == "770"
-        # The start is the converged density of the same run on the 770-point grid.
-        method770 = KohnSham(resolve_functional(Val(:pbe), Float64), jk; grid = AtomicGridSpec(75, 770))
-        r770 = run_scf(ref, mol, bs, method770; options = mkopts(400), guess, S, logger = quiet)
-        @printf("start_grid_770_iterations = %d\nstart_grid_770_energy = %.10f\n", r770.iterations, r770.energy)
-        guess = DensityGuess(r770.density, r770.mo_coefficients, r770.occupations)
     end
     t0 = time()
     try

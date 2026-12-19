@@ -1,0 +1,140 @@
+{"kind":"cell","mol":"water","method":"lda","grid":"level1","points":67516,"energy":-75.817929950386,"error_vs_qe_limit":1.9953e-07,"error_vs_nwchem_limit":1.9540e-07,"error_vs_nwchem_same_grid":9.9178e-08}
+{"kind":"cell","mol":"water","method":"lda","grid":"mk_75_434","points":97050,"energy":-75.817930029716,"error_vs_qe_limit":1.2020e-07,"error_vs_nwchem_limit":1.1607e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"lda","grid":"nwchem_default","points":54016,"energy":-75.817930029991,"error_vs_qe_limit":1.1992e-07,"error_vs_nwchem_limit":1.1580e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"lda","grid":"sg2_like","points":21876,"energy":-75.817885538882,"error_vs_qe_limit":4.4611e-05,"error_vs_nwchem_limit":4.4607e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"lda","grid":"sg3_like","points":50086,"energy":-75.817907807381,"error_vs_qe_limit":2.2343e-05,"error_vs_nwchem_limit":2.2338e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe","grid":"level1","points":67516,"energy":-76.298105703078,"error_vs_qe_limit":2.3241e-08,"error_vs_nwchem_limit":1.9893e-08,"error_vs_nwchem_same_grid":3.1846e-08}
+{"kind":"cell","mol":"water","method":"pbe","grid":"mk_75_434","points":97050,"energy":-76.298105596743,"error_vs_qe_limit":1.2958e-07,"error_vs_nwchem_limit":1.2623e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe","grid":"nwchem_default","points":54016,"energy":-76.298105597049,"error_vs_qe_limit":1.2927e-07,"error_vs_nwchem_limit":1.2592e-07,"error_vs_nwchem_same_grid":8.0464e-07}
+{"kind":"cell","mol":"water","method":"pbe","grid":"sg2_like","points":21876,"energy":-76.298051196448,"error_vs_qe_limit":5.4530e-05,"error_vs_nwchem_limit":5.4527e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe","grid":"sg3_like","points":50086,"energy":-76.298080303668,"error_vs_qe_limit":2.5423e-05,"error_vs_nwchem_limit":2.5419e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"blyp","grid":"level1","points":67516,"energy":-76.364700543895,"error_vs_qe_limit":-3.9268e-09,"error_vs_nwchem_limit":-1.3350e-08,"error_vs_nwchem_same_grid":2.7412e-08}
+{"kind":"cell","mol":"water","method":"blyp","grid":"mk_75_434","points":97050,"energy":-76.364700346137,"error_vs_qe_limit":1.9383e-07,"error_vs_nwchem_limit":1.8441e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"blyp","grid":"nwchem_default","points":54016,"energy":-76.364700345952,"error_vs_qe_limit":1.9402e-07,"error_vs_nwchem_limit":1.8459e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"blyp","grid":"sg2_like","points":21876,"energy":-76.364682404580,"error_vs_qe_limit":1.8135e-05,"error_vs_nwchem_limit":1.8126e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"blyp","grid":"sg3_like","points":50086,"energy":-76.364684188048,"error_vs_qe_limit":1.6352e-05,"error_vs_nwchem_limit":1.6342e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b3lyp","grid":"level1","points":67516,"energy":-76.384950971472,"error_vs_qe_limit":1.3776e-08,"error_vs_nwchem_limit":6.5910e-09,"error_vs_nwchem_same_grid":2.9147e-08}
+{"kind":"cell","mol":"water","method":"b3lyp","grid":"mk_75_434","points":97050,"energy":-76.384950834783,"error_vs_qe_limit":1.5046e-07,"error_vs_nwchem_limit":1.4328e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b3lyp","grid":"nwchem_default","points":54016,"energy":-76.384950834744,"error_vs_qe_limit":1.5050e-07,"error_vs_nwchem_limit":1.4332e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b3lyp","grid":"sg2_like","points":21876,"energy":-76.384934975805,"error_vs_qe_limit":1.6009e-05,"error_vs_nwchem_limit":1.6002e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b3lyp","grid":"sg3_like","points":50086,"energy":-76.384937279337,"error_vs_qe_limit":1.3706e-05,"error_vs_nwchem_limit":1.3699e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe0","grid":"level1","points":67516,"energy":-76.301032380278,"error_vs_qe_limit":4.2403e-08,"error_vs_nwchem_limit":4.0925e-08,"error_vs_nwchem_same_grid":3.2386e-08}
+{"kind":"cell","mol":"water","method":"pbe0","grid":"mk_75_434","points":97050,"energy":-76.301032338873,"error_vs_qe_limit":8.3807e-08,"error_vs_nwchem_limit":8.2330e-08,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe0","grid":"nwchem_default","points":54016,"energy":-76.301032339102,"error_vs_qe_limit":8.3579e-08,"error_vs_nwchem_limit":8.2101e-08,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe0","grid":"sg2_like","points":21876,"energy":-76.300987697536,"error_vs_qe_limit":4.4725e-05,"error_vs_nwchem_limit":4.4724e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"pbe0","grid":"sg3_like","points":50086,"energy":-76.301011661510,"error_vs_qe_limit":2.0761e-05,"error_vs_nwchem_limit":2.0760e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b2plyp","grid":"level1","points":67516,"energy":-76.250206030678,"error_vs_qe_limit":2.1278e-09,"error_vs_nwchem_limit":-2.3409e-09,"error_vs_nwchem_same_grid":1.5607e-08}
+{"kind":"cell","mol":"water","method":"b2plyp","grid":"mk_75_434","points":97050,"energy":-76.250205942666,"error_vs_qe_limit":9.0140e-08,"error_vs_nwchem_limit":8.5671e-08,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b2plyp","grid":"nwchem_default","points":54016,"energy":-76.250205942659,"error_vs_qe_limit":9.0147e-08,"error_vs_nwchem_limit":8.5678e-08,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b2plyp","grid":"sg2_like","points":21876,"energy":-76.250197678889,"error_vs_qe_limit":8.3539e-06,"error_vs_nwchem_limit":8.3494e-06,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"b2plyp","grid":"sg3_like","points":50086,"energy":-76.250198442886,"error_vs_qe_limit":7.5899e-06,"error_vs_nwchem_limit":7.5855e-06,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"dsd_pbep86","grid":"level1","points":67516,"energy":-76.134187962119,"error_vs_qe_limit":2.1712e-08,"error_vs_nwchem_limit":3.9660e-08,"error_vs_nwchem_same_grid":2.2140e-07}
+{"kind":"cell","mol":"water","method":"dsd_pbep86","grid":"mk_75_434","points":97050,"energy":-76.134188024411,"error_vs_qe_limit":-4.0581e-08,"error_vs_nwchem_limit":-2.2632e-08,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"dsd_pbep86","grid":"nwchem_default","points":54016,"energy":-76.134188011045,"error_vs_qe_limit":-2.7215e-08,"error_vs_nwchem_limit":-9.2663e-09,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"dsd_pbep86","grid":"sg2_like","points":21876,"energy":-76.134176429874,"error_vs_qe_limit":1.1554e-05,"error_vs_nwchem_limit":1.1572e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"dsd_pbep86","grid":"sg3_like","points":50086,"energy":-76.134182684050,"error_vs_qe_limit":5.2998e-06,"error_vs_nwchem_limit":5.3177e-06,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"tpss","grid":"level1","points":67516,"energy":-76.388112621858,"error_vs_qe_limit":1.6434e-07,"error_vs_nwchem_limit":1.6921e-07,"error_vs_nwchem_same_grid":7.1993e-08}
+{"kind":"cell","mol":"water","method":"tpss","grid":"mk_75_434","points":97050,"energy":-76.388112540840,"error_vs_qe_limit":2.4535e-07,"error_vs_nwchem_limit":2.5023e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"tpss","grid":"nwchem_default","points":54016,"energy":-76.388112520638,"error_vs_qe_limit":2.6556e-07,"error_vs_nwchem_limit":2.7043e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"tpss","grid":"sg2_like","points":21876,"energy":-76.388249541471,"error_vs_qe_limit":-1.3676e-04,"error_vs_nwchem_limit":-1.3675e-04,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"water","method":"tpss","grid":"sg3_like","points":50086,"energy":-76.388135657157,"error_vs_qe_limit":-2.2871e-05,"error_vs_nwchem_limit":-2.2866e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"lda","grid":"level1","points":45180,"energy":-149.203241413853,"error_vs_qe_limit":1.0423e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"lda","grid":"mk_75_434","points":64916,"energy":-149.203242550763,"error_vs_qe_limit":-9.4594e-08,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"lda","grid":"nwchem_default","points":36556,"energy":-149.203242550818,"error_vs_qe_limit":-9.4649e-08,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"lda","grid":"sg2_like","points":16978,"energy":-149.203342809257,"error_vs_qe_limit":-1.0035e-04,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"lda","grid":"sg3_like","points":37616,"energy":-149.203263760772,"error_vs_qe_limit":-2.1305e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe","grid":"level1","points":45180,"energy":-150.128312918447,"error_vs_qe_limit":8.5211e-07,"error_vs_nwchem_limit":8.3633e-07,"error_vs_nwchem_same_grid":2.5126e-08}
+{"kind":"cell","mol":"o2","method":"pbe","grid":"mk_75_434","points":64916,"energy":-150.128314020334,"error_vs_qe_limit":-2.4977e-07,"error_vs_nwchem_limit":-2.6555e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe","grid":"nwchem_default","points":36556,"energy":-150.128314020264,"error_vs_qe_limit":-2.4970e-07,"error_vs_nwchem_limit":-2.6548e-07,"error_vs_nwchem_same_grid":4.1115e-08}
+{"kind":"cell","mol":"o2","method":"pbe","grid":"sg2_like","points":16978,"energy":-150.128350565658,"error_vs_qe_limit":-3.6795e-05,"error_vs_nwchem_limit":-3.6811e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe","grid":"sg3_like","points":37616,"energy":-150.128333095213,"error_vs_qe_limit":-1.9325e-05,"error_vs_nwchem_limit":-1.9340e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"blyp","grid":"level1","points":45180,"energy":-150.265571168768,"error_vs_qe_limit":7.8759e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"blyp","grid":"mk_75_434","points":64916,"energy":-150.265572110412,"error_vs_qe_limit":-1.5406e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"blyp","grid":"nwchem_default","points":36556,"energy":-150.265572113505,"error_vs_qe_limit":-1.5715e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"blyp","grid":"sg2_like","points":16978,"energy":-150.265584731329,"error_vs_qe_limit":-1.2775e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"blyp","grid":"sg3_like","points":37616,"energy":-150.265592893263,"error_vs_qe_limit":-2.0937e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b3lyp","grid":"level1","points":45180,"energy":-150.267545273753,"error_vs_qe_limit":6.6557e-07,"error_vs_nwchem_limit":6.4453e-07,"error_vs_nwchem_same_grid":3.3260e-09}
+{"kind":"cell","mol":"o2","method":"b3lyp","grid":"mk_75_434","points":64916,"energy":-150.267546059151,"error_vs_qe_limit":-1.1983e-07,"error_vs_nwchem_limit":-1.4087e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b3lyp","grid":"nwchem_default","points":36556,"energy":-150.267546061327,"error_vs_qe_limit":-1.2201e-07,"error_vs_nwchem_limit":-1.4304e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b3lyp","grid":"sg2_like","points":16978,"energy":-150.267559031650,"error_vs_qe_limit":-1.3092e-05,"error_vs_nwchem_limit":-1.3113e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b3lyp","grid":"sg3_like","points":37616,"energy":-150.267562976518,"error_vs_qe_limit":-1.7037e-05,"error_vs_nwchem_limit":-1.7058e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe0","grid":"level1","points":45180,"energy":-150.111955439736,"error_vs_qe_limit":6.8219e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe0","grid":"mk_75_434","points":64916,"energy":-150.111956331179,"error_vs_qe_limit":-2.0925e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe0","grid":"nwchem_default","points":36556,"energy":-150.111956331116,"error_vs_qe_limit":-2.0919e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe0","grid":"sg2_like","points":16978,"energy":-150.111990091114,"error_vs_qe_limit":-3.3969e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"pbe0","grid":"sg3_like","points":37616,"energy":-150.111970873828,"error_vs_qe_limit":-1.4752e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b2plyp","grid":"level1","points":45180,"energy":-150.028340807372,"error_vs_qe_limit":3.9624e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b2plyp","grid":"mk_75_434","points":64916,"energy":-150.028341277958,"error_vs_qe_limit":-7.4351e-08,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b2plyp","grid":"nwchem_default","points":36556,"energy":-150.028341279220,"error_vs_qe_limit":-7.5613e-08,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b2plyp","grid":"sg2_like","points":16978,"energy":-150.028336534289,"error_vs_qe_limit":4.6693e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"b2plyp","grid":"sg3_like","points":37616,"energy":-150.028351236391,"error_vs_qe_limit":-1.0033e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"dsd_pbep86","grid":"level1","points":45180,"energy":-149.809820217892,"error_vs_qe_limit":1.0248e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"dsd_pbep86","grid":"mk_75_434","points":64916,"energy":-149.809820295070,"error_vs_qe_limit":9.4758e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"dsd_pbep86","grid":"nwchem_default","points":36556,"energy":-149.809820295568,"error_vs_qe_limit":9.4708e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"dsd_pbep86","grid":"sg2_like","points":16978,"energy":-149.809834161824,"error_vs_qe_limit":-1.2919e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"dsd_pbep86","grid":"sg3_like","points":37616,"energy":-149.809829447981,"error_vs_qe_limit":-8.2053e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"tpss","grid":"level1","points":45180,"energy":-150.293367479563,"error_vs_qe_limit":1.9460e-06,"error_vs_nwchem_limit":1.9432e-06,"error_vs_nwchem_same_grid":8.0356e-08}
+{"kind":"cell","mol":"o2","method":"tpss","grid":"mk_75_434","points":64916,"energy":-150.293369793174,"error_vs_qe_limit":-3.6757e-07,"error_vs_nwchem_limit":-3.7046e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"tpss","grid":"nwchem_default","points":36556,"energy":-150.293369793540,"error_vs_qe_limit":-3.6794e-07,"error_vs_nwchem_limit":-3.7083e-07,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"tpss","grid":"sg2_like","points":16978,"energy":-150.293521556927,"error_vs_qe_limit":-1.5213e-04,"error_vs_nwchem_limit":-1.5213e-04,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"o2","method":"tpss","grid":"sg3_like","points":37616,"energy":-150.293381199060,"error_vs_qe_limit":-1.1773e-05,"error_vs_nwchem_limit":-1.1776e-05,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"lda","grid":"level1","points":260398,"energy":-230.037193885198,"error_vs_qe_limit":-2.0013e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"lda","grid":"mk_75_434","points":374134,"energy":-230.037191189077,"error_vs_qe_limit":6.9479e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"lda","grid":"nwchem_default","points":203678,"energy":-230.037191075219,"error_vs_qe_limit":8.0865e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"lda","grid":"sg2_like","points":65396,"energy":-230.043206657571,"error_vs_qe_limit":-6.0148e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"lda","grid":"sg3_like","points":144472,"energy":-230.040517815082,"error_vs_qe_limit":-3.3259e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe","grid":"level1","points":260398,"energy":-231.891642372569,"error_vs_qe_limit":-2.9556e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe","grid":"mk_75_434","points":374134,"energy":-231.891639774776,"error_vs_qe_limit":2.3022e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe","grid":"nwchem_default","points":203678,"energy":-231.891639641268,"error_vs_qe_limit":2.4357e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":-2.7520e-06}
+{"kind":"cell","mol":"benzene","method":"pbe","grid":"sg2_like","points":65396,"energy":-231.896891953513,"error_vs_qe_limit":-5.2499e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe","grid":"sg3_like","points":144472,"energy":-231.894203552612,"error_vs_qe_limit":-2.5615e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"blyp","grid":"level1","points":260398,"energy":-232.086797896344,"error_vs_qe_limit":-7.4449e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"blyp","grid":"mk_75_434","points":374134,"energy":-232.086792057762,"error_vs_qe_limit":-1.6063e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"blyp","grid":"nwchem_default","points":203678,"energy":-232.086791891832,"error_vs_qe_limit":-1.4404e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"blyp","grid":"sg2_like","points":65396,"energy":-232.091331555591,"error_vs_qe_limit":-4.5411e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"blyp","grid":"sg3_like","points":144472,"energy":-232.089136422209,"error_vs_qe_limit":-2.3460e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b3lyp","grid":"level1","points":260398,"energy":-232.198637145120,"error_vs_qe_limit":-5.4319e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b3lyp","grid":"mk_75_434","points":374134,"energy":-232.198632830707,"error_vs_qe_limit":-1.1175e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b3lyp","grid":"nwchem_default","points":203678,"energy":-232.198632698645,"error_vs_qe_limit":-9.8543e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b3lyp","grid":"sg2_like","points":65396,"energy":-232.202515147863,"error_vs_qe_limit":-3.8834e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b3lyp","grid":"sg3_like","points":144472,"energy":-232.200667357375,"error_vs_qe_limit":-2.0356e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe0","grid":"level1","points":260398,"energy":-231.914816395707,"error_vs_qe_limit":1.3485e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe0","grid":"mk_75_434","points":374134,"energy":-231.914815010319,"error_vs_qe_limit":2.7338e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe0","grid":"nwchem_default","points":203678,"energy":-231.914814912120,"error_vs_qe_limit":2.8320e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe0","grid":"sg2_like","points":65396,"energy":-231.919140374435,"error_vs_qe_limit":-4.3226e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"pbe0","grid":"sg3_like","points":144472,"energy":-231.916941885972,"error_vs_qe_limit":-2.1241e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b2plyp","grid":"level1","points":260398,"energy":-231.663563651512,"error_vs_qe_limit":-3.1551e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b2plyp","grid":"mk_75_434","points":374134,"energy":-231.663561263391,"error_vs_qe_limit":-7.6698e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b2plyp","grid":"nwchem_default","points":203678,"energy":-231.663561192885,"error_vs_qe_limit":-6.9648e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b2plyp","grid":"sg2_like","points":65396,"energy":-231.665825946833,"error_vs_qe_limit":-2.2655e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"b2plyp","grid":"sg3_like","points":144472,"energy":-231.664739933916,"error_vs_qe_limit":-1.1794e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"dsd_pbep86","grid":"level1","points":260398,"energy":-231.227668979151,"error_vs_qe_limit":1.7054e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"dsd_pbep86","grid":"mk_75_434","points":374134,"energy":-231.227668572707,"error_vs_qe_limit":5.7698e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"dsd_pbep86","grid":"nwchem_default","points":203678,"energy":-231.227668618325,"error_vs_qe_limit":5.3136e-07,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"dsd_pbep86","grid":"sg2_like","points":65396,"energy":-231.229474633527,"error_vs_qe_limit":-1.8055e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"dsd_pbep86","grid":"sg3_like","points":144472,"energy":-231.228594299654,"error_vs_qe_limit":-9.2515e-04,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"tpss","grid":"level1","points":260398,"energy":-232.244418954257,"error_vs_qe_limit":1.0183e-05,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"tpss","grid":"mk_75_434","points":374134,"energy":-232.244421091716,"error_vs_qe_limit":8.0459e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"tpss","grid":"nwchem_default","points":203678,"energy":-232.244420962454,"error_vs_qe_limit":8.1752e-06,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"tpss","grid":"sg2_like","points":65396,"energy":-232.250332926247,"error_vs_qe_limit":-5.9038e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"cell","mol":"benzene","method":"tpss","grid":"sg3_like","points":144472,"energy":-232.247583862137,"error_vs_qe_limit":-3.1547e-03,"error_vs_nwchem_limit":null,"error_vs_nwchem_same_grid":null}
+{"kind":"diag","mol":"water","grid":"sg2_like: mk unpruned","points":67516,"pbe_energy":-76.298105703078,"pbe_error_vs_limit":2.3241e-08,"electron_error":3.7928e-07}
+{"kind":"diag","mol":"water","grid":"sg2_like: de2 unpruned","points":66502,"pbe_energy":-76.298099754977,"pbe_error_vs_limit":5.9713e-06,"electron_error":-4.2759e-06}
+{"kind":"diag","mol":"water","grid":"sg2_like: mk + partition","points":22650,"pbe_energy":-76.298282049360,"pbe_error_vs_limit":-1.7632e-04,"electron_error":-5.2517e-05}
+{"kind":"diag","mol":"water","grid":"sg2_like: de2 + partition (as sg2_like)","points":21876,"pbe_energy":-76.298051196448,"pbe_error_vs_limit":5.4530e-05,"electron_error":8.6593e-06}
+{"kind":"diag","mol":"water","grid":"sg3_like: mk unpruned","points":173726,"pbe_energy":-76.298105749522,"pbe_error_vs_limit":-2.3203e-08,"electron_error":3.9521e-08}
+{"kind":"diag","mol":"water","grid":"sg3_like: de2 unpruned","points":171586,"pbe_energy":-76.298105884576,"pbe_error_vs_limit":-1.5826e-07,"electron_error":1.5231e-06}
+{"kind":"diag","mol":"water","grid":"sg3_like: mk + partition","points":52090,"pbe_energy":-76.298324188481,"pbe_error_vs_limit":-2.1846e-04,"electron_error":-4.8866e-05}
+{"kind":"diag","mol":"water","grid":"sg3_like: de2 + partition (as sg3_like)","points":50086,"pbe_energy":-76.298080303668,"pbe_error_vs_limit":2.5423e-05,"electron_error":-1.6553e-05}
+{"kind":"diag","mol":"water","grid":"level1","points":67516,"pbe_energy":-76.298105703078,"pbe_error_vs_limit":2.3241e-08,"electron_error":3.7928e-07}
+{"kind":"diag","mol":"water","grid":"limit","points":342006,"pbe_energy":-76.298105726319,"pbe_error_vs_limit":0.0000e+00,"electron_error":8.8693e-09}
+{"kind":"diag","mol":"benzene","grid":"sg2_like: mk unpruned","points":260398,"pbe_energy":-231.891642372569,"pbe_error_vs_limit":-2.9556e-07,"electron_error":9.2402e-06}
+{"kind":"diag","mol":"benzene","grid":"sg2_like: de2 unpruned","points":234448,"pbe_energy":-231.891706515388,"pbe_error_vs_limit":-6.4438e-05,"electron_error":9.2004e-05}
+{"kind":"diag","mol":"benzene","grid":"sg2_like: mk + partition","points":85530,"pbe_energy":-231.899905341237,"pbe_error_vs_limit":-8.2633e-03,"electron_error":9.1256e-03}
+{"kind":"diag","mol":"benzene","grid":"sg2_like: de2 + partition (as sg2_like)","points":65396,"pbe_energy":-231.896891953513,"pbe_error_vs_limit":-5.2499e-03,"electron_error":4.2922e-03}
+{"kind":"diag","mol":"benzene","grid":"sg3_like: mk unpruned","points":670072,"pbe_energy":-231.891642016536,"pbe_error_vs_limit":6.0477e-08,"electron_error":-1.1696e-06}
+{"kind":"diag","mol":"benzene","grid":"sg3_like: de2 unpruned","points":601104,"pbe_energy":-231.891667110446,"pbe_error_vs_limit":-2.5033e-05,"electron_error":2.5138e-05}
+{"kind":"diag","mol":"benzene","grid":"sg3_like: mk + partition","points":197784,"pbe_energy":-231.898903862018,"pbe_error_vs_limit":-7.2618e-03,"electron_error":7.9240e-03}
+{"kind":"diag","mol":"benzene","grid":"sg3_like: de2 + partition (as sg3_like)","points":144472,"pbe_energy":-231.894203552612,"pbe_error_vs_limit":-2.5615e-03,"electron_error":3.1562e-03}
+{"kind":"diag","mol":"benzene","grid":"level1","points":260398,"pbe_energy":-231.891642372569,"pbe_error_vs_limit":-2.9556e-07,"electron_error":9.2402e-06}
+{"kind":"diag","mol":"benzene","grid":"limit","points":1318414,"pbe_energy":-231.891642077013,"pbe_error_vs_limit":0.0000e+00,"electron_error":1.1550e-07}

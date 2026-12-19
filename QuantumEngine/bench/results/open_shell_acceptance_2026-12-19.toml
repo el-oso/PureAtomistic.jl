@@ -230,20 +230,3 @@ final_commutator = 1.194e-05
 wall_seconds = 2052
 peak_rss_mib = 6100
 note = "STOP for this row: not converged after 200 iterations, Linux host. The energy is flat to 8e-11 Ha per iteration and the commutator falls by about 4 percent per iteration from 5e-5 at iteration 147 (needs 1e-6)."
-
-[[run]]
-case = "cu2_singlet"
-variant = "uks (PBE, grid level 1), started from the 770-point density"
-jk = "PackedJK"
-threads = 8
-nao = 272
-converged = true
-iterations = 13
-energy = -4035.5926957229
-final_commutator = 9.752e-07
-s2_excess = 0.762517
-d_population_atom1 = 9.5312
-d_population_atom2 = 9.5312
-scf_wall_seconds = 203.0
-peak_rss_mib = 6324
-note = "Linux host, max_iterations = 200, unchanged tolerances. The start is the density of the same run on the 75-shell, 770-point grid (204 iterations, energy -4035.5930143750, max_iterations = 400 for that start run). The energy agrees with the unconverged level-1 run above to 1e-10 Ha."

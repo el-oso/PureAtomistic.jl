@@ -47,4 +47,4 @@ function selected(ti)
     return isempty(ONLY) || splitext(basename(ti.filename))[1] == ONLY
 end
 
-@run_package_tests verbose = true filter = selected
+@run_package_tests filter = selected

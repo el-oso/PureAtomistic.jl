@@ -136,9 +136,10 @@ QuantumEngine.DFT.double_exponential_radial
 
 `AtomicGridSpec(nradial, order; pruning = scheme)` gives each radial shell the Lebedev rule that a
 [`PruningScheme`](@ref QuantumEngine.DFT.PruningScheme) assigns to its radius, with `order` the rule of the
-valence shells. [`nwchem_default`](@ref QuantumEngine.DFT.nwchem_default) is the only scheme defined. A rule
-size the schedule can use that has no table throws a `dft:` `ArgumentError` when the spec is built; without
-`pruning` the grid is the unpruned grid of the same spec.
+valence shells. No scheme is available as a named option: `DFT.nwchem_default`, `DFT.sg2_like` and `DFT.sg3_like`
+are defined but not exported, because their energy errors exceed 1e-6 Eh on part of the reference set
+("Energy errors" below). A rule size the schedule can use that has no table throws a `dft:` `ArgumentError` when
+the spec is built; without `pruning` the grid is the unpruned grid of the same spec. The default grid is level 1, unpruned.
 
 **NWChem's scheme.** NWChem 7.3.1 (ECL-2.0) prunes in `src/nwdft/grid/grid_list.F`, in terms of the
 index of the Lebedev size in its list `xc_leb_nrd2acc` (38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302,
@@ -195,11 +196,11 @@ ones if the papers become available.
 
 **Accuracy on water.** ∫ρ − 10 of the HF/6-31G density is 8.7e-6 on the SG-2-like grid (21876 points) and
 −1.7e-5 on the SG-3-like grid (50086 points), against 3.8e-7 on the unpruned Mura–Knowles (75, 302) grid (67516
-points) and 4.0e-8 on (99, 590) (173726 points). The cause of the difference is not diagnosed. The result
+points) and 4.0e-8 on (99, 590) (173726 points); "Energy errors" below separates the radial rule from the
+pruning. The result
 depends strongly on the choice among radial grids of nearly equal test-set error: the same rule with Gaussian
-exponents extended to 1e5 gives 1.2e-3 on the SG-2-like grid. The energy errors against the references are
-measured in Task 3b Step 4 of the plan, and the grids are available as named options only if they pass its
-Step 5.
+exponents extended to 1e5 gives 1.2e-3 on the SG-2-like grid. The energy errors are in "Energy errors" below:
+the SG-2-like and SG-3-like grids fail the 1e-6 Eh criterion and are not exported.
 
 **Point counts.** The 14 tabulated elements of each grid keep 34.93% (SG-2-like, 31.3% to 39.0% per
 element) and 30.84% (SG-3-like, 28.5% to 33.7%) of the unpruned (75, 302) and (99, 590) points, against 34%
@@ -214,6 +215,119 @@ not be re-read: Si for SG-2 (the partition with 50 × 4 shells in the last regio
 for SG-3 (the partition gives 15210, not 16532). Si (SG-2-like) and Mg (SG-3-like) take the unpruned grid.
 In the SG-3 rows given for two elements (Li/Na, Be/Al, B/Si, F/Cl), `a` is assigned in the order the
 elements are listed.
+
+### Energy errors
+
+Kohn–Sham energies in 6-31G of water, the O2 triplet (unrestricted) and benzene with LDA, PBE, BLYP, B3LYP,
+PBE0, the Kohn–Sham part of B2PLYP and DSD-PBEP86 (the MP2 part is not grid-dependent to first order and is not
+measured), and TPSS (separate table), at `energy_tol = 1e-10`. `bench/pruned_grid_energy.jl` runs the cells and
+`bench/pruned_grid_table.jl` builds the tables; `bench/results/pruned_grids_2026-12-19.jsonl` holds every cell.
+Errors are in units of 1e-6 Eh, the criterion being 1.
+
+References. (a) QuantumEngine's own unpruned limit grid `AtomicGridSpec(150, 770)` for every cell. (b) NWChem
+7.3.1's converged limit (`test/reference/dft/energies.toml`), which exists for water (all methods) and for O2 with
+PBE, B3LYP and TPSS only; QuantumEngine's limit differs from it by at most 0.02 (O2) and 0.02 (water). There is no
+NWChem limit for O2 with LDA, BLYP, PBE0 and the double hybrids, nor for benzene. (c) NWChem at the same grid
+settings: the matched level-1 grid exists for water and O2 (the `[matched]` entries; level 1 agrees with it to
+0.22 or better) and NWChem's own default grid for PBE of water, O2 and benzene. NWChem's default grid is not
+`nwchem_default` of QuantumEngine (NWChem uses its own radial scale and the Erf1 partition; 45 or 49 radial shells
+against 75), so (c) for `nwchem_default` is a comparison, not identical settings. NWChem has no SG-2-like or
+SG-3-like grid, so there is no (c) for them.
+
+Error against the limit grid (a), non-meta functionals:
+
+| molecule | method | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|---|
+| water | lda | +0.20 | +0.12 | +0.12 | +44.61 | +22.34 |
+| water | pbe | +0.02 | +0.13 | +0.13 | +54.53 | +25.42 |
+| water | blyp | −0.00 | +0.19 | +0.19 | +18.14 | +16.35 |
+| water | b3lyp | +0.01 | +0.15 | +0.15 | +16.01 | +13.71 |
+| water | pbe0 | +0.04 | +0.08 | +0.08 | +44.73 | +20.76 |
+| water | b2plyp | +0.00 | +0.09 | +0.09 | +8.35 | +7.59 |
+| water | dsd_pbep86 | +0.02 | −0.04 | −0.03 | +11.55 | +5.30 |
+| o2 | lda | +1.04 | −0.09 | −0.09 | −100.35 | −21.30 |
+| o2 | pbe | +0.85 | −0.25 | −0.25 | −36.80 | −19.32 |
+| o2 | blyp | +0.79 | −0.15 | −0.16 | −12.77 | −20.94 |
+| o2 | b3lyp | +0.67 | −0.12 | −0.12 | −13.09 | −17.04 |
+| o2 | pbe0 | +0.68 | −0.21 | −0.21 | −33.97 | −14.75 |
+| o2 | b2plyp | +0.40 | −0.07 | −0.08 | +4.67 | −10.03 |
+| o2 | dsd_pbep86 | +1.02 | +0.95 | +0.95 | −12.92 | −8.21 |
+| benzene | lda | −2.00 | +0.69 | +0.81 | −6014.77 | −3325.93 |
+| benzene | pbe | −0.30 | +2.30 | +2.44 | −5249.88 | −2561.48 |
+| benzene | blyp | −7.44 | −1.61 | −1.44 | −4541.10 | −2345.97 |
+| benzene | b3lyp | −5.43 | −1.12 | −0.99 | −3883.43 | −2035.64 |
+| benzene | pbe0 | +1.35 | +2.73 | +2.83 | −4322.63 | −2124.14 |
+| benzene | b2plyp | −3.16 | −0.77 | −0.70 | −2265.45 | −1179.44 |
+| benzene | dsd_pbep86 | +0.17 | +0.58 | +0.53 | −1805.48 | −925.15 |
+
+TPSS (meta-GGA):
+
+| molecule | level 1 | (75, 434) unpruned | `nwchem_default` | SG-2-like | SG-3-like |
+|---|---|---|---|---|---|
+| water | +0.16 | +0.25 | +0.27 | −136.76 | −22.87 |
+| o2 | +1.95 | −0.37 | −0.37 | −152.13 | −11.77 |
+| benzene | +10.18 | +8.05 | +8.18 | −5903.79 | −3154.72 |
+
+Error against NWChem's converged limit (b), where it exists, and against NWChem at the same grid settings (c):
+
+| cell | level 1 (b) | level 1 (c, matched) | `nwchem_default` (b) | `nwchem_default` (c, default grid) | SG-2-like (b) | SG-3-like (b) |
+|---|---|---|---|---|---|---|
+| water lda | +0.20 | +0.10 | +0.12 | n/a | +44.61 | +22.34 |
+| water pbe | +0.02 | +0.03 | +0.13 | +0.80 | +54.53 | +25.42 |
+| water blyp | −0.01 | +0.03 | +0.18 | n/a | +18.13 | +16.34 |
+| water b3lyp | +0.01 | +0.03 | +0.14 | n/a | +16.00 | +13.70 |
+| water pbe0 | +0.04 | +0.03 | +0.08 | n/a | +44.72 | +20.76 |
+| water b2plyp | −0.00 | +0.02 | +0.09 | n/a | +8.35 | +7.59 |
+| water dsd_pbep86 | +0.04 | +0.22 | −0.01 | n/a | +11.57 | +5.32 |
+| water tpss | +0.17 | +0.07 | +0.27 | n/a | −136.75 | −22.87 |
+| o2 pbe | +0.84 | +0.03 | −0.27 | +0.04 | −36.81 | −19.34 |
+| o2 b3lyp | +0.64 | +0.00 | −0.14 | n/a | −13.11 | −17.06 |
+| o2 tpss | +1.94 | +0.08 | −0.37 | n/a | −152.13 | −11.78 |
+| benzene pbe | n/a | n/a | n/a | −2.75 | n/a | n/a |
+
+**Verdict (criterion: within 1e-6 Eh for every molecule and method, against both references).**
+
+- *SG-2-like and SG-3-like fail.* The worst non-meta errors against (a) are 6015 (SG-2-like, benzene LDA) and
+  3326 (SG-3-like), against (b) 54.5 and 25.4 (water PBE); the smallest error of any cell is 4.7 (SG-2-like, O2
+  B2PLYP). Both fail on every molecule, for non-meta and meta functionals. They are not exported.
+- *`nwchem_default` fails on benzene, not on water or O2.* Water and O2 are within 0.95 of (a) (non-meta) and
+  within 0.37 of (b); benzene is +2.44 (PBE), +2.83 (PBE0) and −1.44 (BLYP) against (a) and −2.75 against
+  NWChem's default PBE energy (c); TPSS is +8.18. Its pruning is not the cause: the unpruned (75, 434) grid it
+  prunes has the same errors to 0.17 (benzene PBE +2.30, TPSS +8.05), so the 75-shell Mura–Knowles radial rule at
+  this angular order is the limit, and level 1 itself is 7.44 off on benzene BLYP and 10.18 on benzene TPSS.
+  By the criterion as written the scheme is not available, and it is not exported; the pruning removes 44% of the
+  points of (75, 434) on water (54016 of 97050) at an energy cost of at most 0.02 (water), 0.01 (O2) and 0.17
+  (benzene).
+- A scheme that misses only on a meta-GGA would be available for non-meta functionals; none qualifies, because
+  `nwchem_default` also misses on non-meta benzene.
+
+**Cause: the radial rule and the pruning.** PBE energy error against the limit grid and electron-count error of the
+Hartree–Fock density, both in 1e-6 (`bench/pruned_grid_energy.jl diag`); each SG-like row is the same angular
+rule and `a`:
+
+| molecule | grid | points | PBE error | electron-count error |
+|---|---|---|---|---|
+| water | SG-2 parent, Mura–Knowles (75, 302) | 67516 | +0.02 | +0.38 |
+| water | SG-2 parent, double-exponential, no pruning | 66502 | +5.97 | −4.28 |
+| water | SG-2-like (double-exponential, pruned) | 21876 | +54.53 | +8.66 |
+| water | SG-3 parent, Mura–Knowles (99, 590) | 173726 | −0.02 | +0.04 |
+| water | SG-3 parent, double-exponential, no pruning | 171586 | −0.16 | +1.52 |
+| water | SG-3-like | 50086 | +25.42 | −16.55 |
+| benzene | SG-2 parent, Mura–Knowles | 260398 | −0.30 | +9.24 |
+| benzene | SG-2 parent, double-exponential, no pruning | 234448 | −64.44 | +92.00 |
+| benzene | SG-2-like | 65396 | −5249.90 | +4292.20 |
+| benzene | SG-3 parent, Mura–Knowles | 670072 | +0.06 | −1.17 |
+| benzene | SG-3 parent, double-exponential, no pruning | 601104 | −25.03 | +25.14 |
+| benzene | SG-3-like | 144472 | −2561.50 | +3156.20 |
+
+The derived node spacing of the double-exponential rule is a contributor: with no pruning at all its error is 220
+to 420 times that of Mura–Knowles on water SG-2 (5.97 against 0.02) and on benzene (−64.44 against −0.30 for SG-2,
+−25.03 against +0.06 for SG-3), above the criterion in each; on water SG-3 alone it is −0.16. It is not the main
+cause of the failure: the pruning on top of it adds 49 (water SG-2), 26 (water SG-3), 5200 and 2500 (benzene SG-2
+and SG-3), which is 8 times the radial error on water SG-2 and 80 to 100 times on benzene. Whether the published `h` and index range would remove the pruned
+error is not known, because they are not available. Running the SG partitions on the Mura–Knowles nodes (error −176
+and −218 on water, −8263 and −7262 on benzene) does not separate the two, because the partitions give a shell count
+per region that belongs to the double-exponential node distribution.
 
 ```@docs
 QuantumEngine.DFT.PruningScheme
