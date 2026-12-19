@@ -4,23 +4,33 @@ on:
     branches: [main]
     tags: ['*']
   pull_request:
+  # Every night the exhaustive jobs run on main, whatever changed.
+  schedule:
+    - cron: '17 1 * * *'
 concurrency:
   # One run per ref. On main the running run finishes and a newer push replaces only the waiting
   # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
-  # main, the plan below diffs against the last commit whose CI passed, so the changes of a
-  # replaced run are tested by the run that replaced it.
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # main, the plan below diffs each job against the last commit where that job passed, so the
+  # changes of a replaced run are tested by the run that replaced it. The nightly run has a group
+  # of its own, so that it neither replaces a waiting push run nor is replaced by one.
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
-  # The packages whose jobs run: those with a changed file and those that depend on one (see
-  # .github/plan.jl). A change outside the package folders, other than Markdown, runs every package.
+  # The jobs that run: for each job, the packages with a file changed since the last commit on which
+  # that job passed, and those that depend on one (see .github/plan.jl). A change outside the package
+  # folders, other than Markdown, runs every package.
   plan:
     name: Plan
     runs-on: ubuntu-latest
     outputs:
-      packages: ${{ steps.plan.outputs.packages }}
       coverage: ${{ steps.plan.outputs.coverage }}
-      exhaustive: ${{ steps.plan.outputs.exhaustive }}
+      purexc_shards: ${{ steps.plan.outputs.purexc_shards }}
+      quantumengine_shards: ${{ steps.plan.outputs.quantumengine_shards }}
+      purexc_merge: ${{ steps.plan.outputs.purexc_merge }}
+      quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
+      pureblas: ${{ steps.plan.outputs.pureblas }}
+      purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
+      taylor_shards: ${{ steps.plan.outputs.taylor_shards }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,22 +38,52 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      # On a push, the base is the newest commit whose CI run passed; with none found, plan.jl
-      # gets an empty base and selects every package.
-      - id: green
-        if: github.event_name == 'push'
-        run: echo "sha=$(gh run list --repo '${{ github.repository }}' --workflow CI --branch '${{ github.ref_name }}' --status success --limit 1 --json headSha --jq '.[0].headSha // ""')" >> "$GITHUB_OUTPUT"
+      - name: Check the plan logic
+        run: julia .github/plan_test.jl
+      # One line per job, `<name><TAB><commit>`. On a pull request the commit is the base of the pull
+      # request for every job. On a push it is the newest run on main in which that job concluded
+      # success (a skipped job does not count; a run still in progress counts for its finished jobs);
+      # a job with none gets no line, and plan.jl selects it.
+      - name: Find the commit of each job
+        if: github.event_name != 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          julia .github/plan.jl --names > "$RUNNER_TEMP/names.txt"
+          : > "$RUNNER_TEMP/bases.tsv"
+          if [ "$EVENT" = pull_request ]; then
+            while IFS= read -r n; do printf '%s\t%s\n' "$n" "$PR_BASE" >> "$RUNNER_TEMP/bases.tsv"; done < "$RUNNER_TEMP/names.txt"
+          else
+            runs=$(gh api "repos/$REPO/actions/workflows/CI.yml/runs?branch=main&event=push&per_page=100" --jq ".workflow_runs[] | select(.id != $RUN_ID) | [.id, .head_sha] | @tsv")
+            while read -r id sha; do
+              [ "$(wc -l < "$RUNNER_TEMP/bases.tsv")" -ge "$(wc -l < "$RUNNER_TEMP/names.txt")" ] && break
+              gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name' | while IFS= read -r n; do
+                grep -qxF -- "$n" "$RUNNER_TEMP/names.txt" || continue
+                cut -f1 "$RUNNER_TEMP/bases.tsv" | grep -qxF -- "$n" || printf '%s\t%s\n' "$n" "$sha" >> "$RUNNER_TEMP/bases.tsv"
+              done
+            done <<< "$runs"
+          fi
+          cat "$RUNNER_TEMP/bases.tsv"
       - id: plan
-        run: julia .github/plan.jl "$BASE" "${{ github.sha }}"
+        run: julia .github/plan.jl "${{ github.sha }}" "$RUNNER_TEMP/bases.tsv"
         env:
-          BASE: ${{ github.event.pull_request.base.sha || steps.green.outputs.sha }}
+          PLAN_EVENT: ${{ github.event_name }}
+  # The 2^31 evaluations of the 128-bit atan oracle are split over eight jobs (PURETAYLOR_SHARD,
+  # the :shard<k> tags of the items in PureTaylor/test/fast_tests.jl): in one job they took hours.
   puretaylor-exhaustive:
-    name: PureTaylor exhaustive Float32 accuracy (Julia 1.13)
+    name: PureTaylor exhaustive Float32 accuracy, shard ${{ matrix.shard }} (Julia 1.13)
     needs: plan
-    if: needs.plan.outputs.exhaustive == 'true'
+    if: needs.plan.outputs.taylor_shards != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.taylor_shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -53,10 +93,11 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureTaylor
-      # Runs only the items tagged :exhaustive.
+      # Runs only the items tagged :exhaustive and :shard<k>.
       - uses: julia-actions/julia-runtest@v1
         env:
           PURETAYLOR_EXHAUSTIVE: '1'
+          PURETAYLOR_SHARD: ${{ matrix.shard }}
           JULIA_NUM_THREADS: auto
         with:
           project: PureTaylor
@@ -64,7 +105,7 @@ jobs:
   purexc-exhaustive:
     name: PureXC exhaustive items (Julia 1.13)
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'PureXC')
+    if: needs.plan.outputs.purexc_exhaustive == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -87,7 +128,7 @@ jobs:
   pureblas:
     name: PureBLAS active (Julia 1.13)
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'PureMLIP')
+    if: needs.plan.outputs.pureblas == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -148,12 +189,12 @@ jobs:
   coverage-purexc-shard:
     name: Coverage (PureXC shard ${{ matrix.shard }})
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'PureXC')
+    if: needs.plan.outputs.purexc_shards != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(needs.plan.outputs.purexc_shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -183,7 +224,8 @@ jobs:
           if-no-files-found: error
   coverage-purexc:
     name: Coverage (PureXC)
-    needs: coverage-purexc-shard
+    needs: [plan, coverage-purexc-shard]
+    if: needs.plan.outputs.purexc_merge == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -219,12 +261,12 @@ jobs:
   coverage-quantumengine-shard:
     name: Coverage (QuantumEngine shard ${{ matrix.shard }})
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.packages), 'QuantumEngine')
+    if: needs.plan.outputs.quantumengine_shards != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.plan.outputs.quantumengine_shards) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -239,6 +281,8 @@ jobs:
         env:
           QUANTUMENGINE_CHECKS: '1'
           QE_SHARD: ${{ matrix.shard }}
+          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
+          JULIA_NUM_THREADS: '2'
         with:
           project: QuantumEngine
           check_bounds: 'yes'
@@ -253,7 +297,8 @@ jobs:
           if-no-files-found: error
   coverage-quantumengine:
     name: Coverage (QuantumEngine)
-    needs: coverage-quantumengine-shard
+    needs: [plan, coverage-quantumengine-shard]
+    if: needs.plan.outputs.quantumengine_merge == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

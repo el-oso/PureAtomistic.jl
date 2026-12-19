@@ -6,7 +6,9 @@ on:
   pull_request:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # On main the running build finishes and a newer push replaces only the waiting one, so a stream
+  # of pushes cannot cancel every build; other refs cancel their running build.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: write
   statuses: write
