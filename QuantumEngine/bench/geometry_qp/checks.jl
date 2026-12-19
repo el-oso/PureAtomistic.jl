@@ -101,6 +101,25 @@ end
     @test isnothing(GeometryQPGate.require_proofs(("daqp", "kkt_getrf", "kkt_lu", "kkt_bk"), p))
 end
 
+@testset "StrictMode proofs of the scan helpers" begin
+    using StrictModeTest: test_signatures
+    S = GeometryQPGate.ConstrainedStepScan
+    V, M = Vector{Float64}, Matrix{Float64}
+    D = S._QPData{Float64}
+    sigs = [
+        (S._bounds!, (V, V)),
+        (S._gradient!, (V, V, D)),
+        (S._hessian!, (M, V, D)),
+        (S._constraints!, (V, V, D)),
+        (S._constraint_jacobian!, (M, V, D)),
+        (S.daqp_workspace, (M, V, M, V)),
+        (S.ipm_workspace, (M, V, M, V)),
+    ]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
+    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
+end
+
 @testset "verdict rule" begin
     cell(name; daqp, aa_daqp = daqp, ipm = 2daqp, aa_ipm = ipm, kkt = nothing, ipnewton = nothing, ipn_dev = 0.0) = Dict{String, Any}(
         "problem" => name,
