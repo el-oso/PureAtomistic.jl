@@ -2210,6 +2210,43 @@ function workload_geometry(io, water)
         Gm.converged(opts, state)
         Gm.converged(Gm.OptimizationOptions{T}(; require_all = false), state)
         Gm.write_opt_line(io, 3, T(-1.1167143252), T(4.024e-2))
+        # The redundant internals of water and of a four-atom chain with a torsion: build, B-matrix,
+        # pseudo-inverse, values and back-transformation, and the errors.
+        chain = Molecule(
+            [
+                Atom("O", T[0, 0, 0]), Atom("O", T[0, 0, 2.7]),
+                Atom("H", T[1.7, 0, -0.3]), Atom("H", T[-1.0, 1.4, 3.0]),
+            ]
+        )
+        for m in (Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms]), chain)
+            ri = Gm.internals(m)
+            X = Gm._coordinates(m)
+            Gm.internals(m; torsions = false)
+            Gm.bmatrix(ri, m)
+            Gm.bmatrix!(ri, X)
+            Gm.ginverse!(ri)
+            Gm.primitive_values!(zeros(T, length(ri.primitives)), ri, X)
+            Gm.back_transform!(X, ri, fill(T(0.01), length(ri.primitives)))
+            Gm.back_transform!(X, ri, fill(T(0.01), length(ri.primitives)); maxiter = 0, tol = 1.0e-4)
+            for f in (
+                    () -> Gm.bmatrix!(ri, zeros(T, 3, 1)),
+                    () -> Gm.primitive_values!(zeros(T, 1), ri, X),
+                    () -> Gm.back_transform!(X, ri, zeros(T, 1)),
+                )
+                try
+                    f()
+                catch err
+                    err isa DimensionMismatch || rethrow()
+                    showerror(io, err)
+                end
+            end
+        end
+        try
+            Gm.internals(Molecule([Atom("C", T[0, 0, 0]), Atom("O", T[0, 0, 2.2]), Atom("O", T[0, 0, -2.2])]))
+        catch err
+            err isa ArgumentError || rethrow()
+            showerror(io, err)
+        end
         for f in (
                 () -> Gm.OptimizationOptions{T}(; max_steps = 0),
                 () -> Gm.OptimizationOptions{T}(; grad_tol = zero(T)),

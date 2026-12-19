@@ -511,6 +511,15 @@ QuantumEngine.Geometry.AbstractOptimizer
 QuantumEngine.Geometry.step!
 QuantumEngine.Geometry.write_opt_line
 QuantumEngine.Geometry.write_trajectory_frame
+QuantumEngine.Geometry.PrimitiveKind
+QuantumEngine.Geometry.Primitive
+QuantumEngine.Geometry.RedundantInternals
+QuantumEngine.Geometry.internals
+QuantumEngine.Geometry.bmatrix
+QuantumEngine.Geometry.bmatrix!
+QuantumEngine.Geometry.primitive_values!
+QuantumEngine.Geometry.ginverse!
+QuantumEngine.Geometry.back_transform!
 ```
 
 ## JSON reader

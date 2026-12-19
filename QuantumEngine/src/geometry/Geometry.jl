@@ -6,21 +6,30 @@ gradient in Ha/bohr of the energy `E`. It holds the options, state and result of
 (`OptimizationOptions`, `OptimizationState`, `OptimizationResult`), the convergence test
 `converged`, the contract `AbstractOptimizer` that every optimizer satisfies through `step!` and
 `converged`, and the oracle's `[OPT]` log line and the trajectory frame (`write_opt_line`,
-`write_trajectory_frame`).
+`write_trajectory_frame`). The redundant internal coordinates of a molecule are built by
+`internals`, with their B-matrix (`bmatrix!`), its pseudo-inverse (`ginverse!`) and the Newton
+back-transformation of a step in them to Cartesians (`back_transform!`).
 """
 module Geometry
 
+using LinearAlgebra: mul!
+using PureTaylor: Taylor, derivatives, value, variable
 using StaticArrays: SVector
 using StrictMode: @strict_policy
 using TypeContracts: @contract, Self
 using ..Errors: @msg
-using ..System: Atom, Molecule
+using ..System: Atom, Molecule, basis_element
+using ..Units: BOHR_TO_ANGSTROM
 using ..IO: fmt_exp, fmt_fixed, fmt_int, write_xyz
+using ..SCF: EigenWorkspace, symmetric_eigen!
 
 include("types.jl")
+include("internals.jl")
 
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
+export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
+export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
