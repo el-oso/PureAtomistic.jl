@@ -41,8 +41,9 @@ of buffers per worker. With `nworkers > 1` it starts a pool of `nworkers - 1` wo
 `close` stops, and each worker needs a thread of its own. The functional is of the family `:lda`,
 `:gga` or `:mgga`; a method without a functional is refused.
 """
-struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}, S <: XCSpec}
-    spec::S
+struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}}
+    name::Symbol
+    family::Symbol
     job::J
     pool::Union{Nothing, ChunkWorkers{J}}
     nworkers::Int
@@ -63,7 +64,7 @@ function XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs::BasisSet; nworker
     workers = [_xc_worker(T, f, bs.nao, grid.max_batch) for _ in 1:nw]
     job = _XCJob{T, typeof(f), typeof(bs), eltype(workers)}(f, grid, bs, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], workers)
     pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
-    return XCWorkspace{T, typeof(job), typeof(spec)}(spec, job, pool, nw)
+    return XCWorkspace{T, typeof(job)}(spec.name, spec.family, job, pool, nw)
 end
 
 XCWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet; nworkers::Integer = 1) where {T} =

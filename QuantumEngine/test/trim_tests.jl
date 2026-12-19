@@ -106,7 +106,7 @@
             overlap_tol_kw(::Type{T}, n, l, tol) where {T} = QuantumEngine.SCF.overlap_tol(T, n, l; tol)
             new_result(ref, E, it, P, F, C, e, o, na, nb, ec, h) = SCFResult(ref, E, it, P, F, C, e, o, na, nb, ec, h)
             new_ec(::Type{T}, x) where {T} = EnergyComponents{T}(x, x, x, x, x, x, x, x, x, x)
-            new_summary(::Type{T}, e, i, a, b, s) where {T} = SCFSummary{T}(e, i, a, b, s)
+            new_summary(::Type{T}, e, i, a, b, s, c) where {T} = SCFSummary{T}(e, i, a, b, s, c)
             const R64 = SCFResult{RestrictedReference, 1, Float64}
             const U64 = SCFResult{UnrestrictedReference, 2, Float64}
             const R32 = SCFResult{RestrictedReference, 1, Float32}
@@ -144,7 +144,7 @@
             const UtP64 = SCFState{Float64, UnrestrictedReference, 2, HFP64}
             const UtD32 = SCFState{Float32, UnrestrictedReference, 2, HFD32}
             using QuantumEngine.SCF: WithField, FieldBuilder
-            const WFD = WithField{HartreeFock{DirectJK}, Float64}
+            const WFD = WithField{HartreeFock{DirectJK}}
             const FLD64 = FieldBuilder{Float64, HFD64}
             const StFld64 = SCFState{Float64, RestrictedReference, 1, FLD64}
             const UtFld64 = SCFState{Float64, UnrestrictedReference, 2, FLD64}
@@ -656,7 +656,7 @@
         QuantumEngine.SCF.alpha_density(U32),
         QuantumEngine.SCF.beta_density(R64),
         QuantumEngine.SCF.beta_density(U32),
-        new_summary(Type{Float64}, Float64, Int, Int, Int, Int),
+        new_summary(Type{Float64}, Float64, Int, Int, Int, Int, Float64),
         Base.showerror(IOBuffer, SCFCancelled),
         # The symmetric eigensolver of `SCF` and its workspace, on matrices and on views.
         new_ews(Type{Float64}, Int),
@@ -910,6 +910,9 @@
         dh_kw(R64, B2PLYP_64, MOI64, FrozenCore, Int),
         dh_kw(U64, B2PLYP_64, NTuple{2, MOI64}, FrozenCore, Int),
         dh_kw(R32, B2PLYP_32, MOI32, FrozenCore, Int),
+        QuantumEngine.SCF.correlation_energy(R64, NTuple{2, Float64}, Mol, BasisSet{Float64}, BasisSet{Float64}, Int),
+        QuantumEngine.SCF.correlation_energy(U64, NTuple{2, Float64}, Mol, BasisSet{Float64}, BasisSet{Float64}, Int),
+        QuantumEngine.SCF.correlation_energy(R32, NTuple{2, Float64}, Mol, BasisSet{Float32}, BasisSet{Float32}, Int),
         # The gradient result, the nuclear-repulsion gradient and the energy-weighted density.
         new_gresult(Type{Float64}, Int),
         new_gresult(Type{Float32}, Int),

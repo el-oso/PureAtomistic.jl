@@ -84,7 +84,7 @@ end
         res = QuantumEngine.Gradients.gradient(mol, bs, scf, b)
         nat = length(mol.atoms)
         # Each exchange-correlation component equals the kernel on the builder's grid and the SCF densities.
-        xcw = XCGradientWorkspace(b.xc.ws.spec, b.xc.ws.job.grid, bs, mol)
+        xcw = XCGradientWorkspace(QuantumEngine.DFT.XCSpec(b.xc.ws.name, b.xc.ws.job.f, b.xc.ws.family), b.xc.ws.job.grid, bs, mol)
         G = zeros(nat, 3)
         xc_gradient!(G, xcw, scf.density...)
         @test res.components.xc == permutedims(xcw.xc)

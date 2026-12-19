@@ -142,7 +142,7 @@ function core_guess!(
     return C
 end
 
-# The starting guess of a state as one concrete type: the kind selects the arm of `_start_guess!`
+# The starting guess of a state as one concrete type: the kind selects the arm of `_start_state!`
 # (state.jl), and the kind's own data is held by the vectors, empty for the kinds that have none.
 # Each guess type a state took as its own type would make every function that holds the state's
 # construction compile once more.
@@ -175,9 +175,22 @@ function _start_guess(g::DensityGuess{M}, ::AbstractReference, ::Type{T}) where 
     return StartGuess{M, T}(DENSITY_GUESS, Int[], Int[], [d])
 end
 _start_guess(g::StartGuess{N, T}, ::AbstractReference, ::Type{T}) where {N, T} = g
+_start_guess(::StartGuess{N, S}, ::AbstractReference, ::Type{T}) where {N, S, T} =
+    throw(ArgumentError(@msg("scf: a StartGuess of element type $(string(S)) for a run in $(string(T))")))
 
-# The checks of the guess types, for a `StartGuess` through the guess it holds.
-_check_guess(g::StartGuess, ref::AbstractReference, n::Int) = isempty(g.density) ? nothing : _check_guess(g.density[1], ref, n)
+# The checks of a `StartGuess`: a `DENSITY_GUESS` holds exactly one density, checked as a
+# `DensityGuess`; the `SPHERICAL_GUESS` occupation rule belongs to the atomic runs of a `SADGuess`
+# and is never a guess a caller gives.
+function _check_guess(g::StartGuess, ref::AbstractReference, n::Int)
+    if g.kind === DENSITY_GUESS
+        length(g.density) == 1 ||
+            throw(ArgumentError(@msg("scf: a StartGuess of kind DENSITY_GUESS needs one DensityGuess in density, got $(length(g.density))")))
+        return _check_guess(g.density[1], ref, n)
+    end
+    g.kind === SPHERICAL_GUESS &&
+        throw(ArgumentError(@msg("scf: a StartGuess of kind SPHERICAL_GUESS is the occupation rule of the atomic runs of a SADGuess, not a guess to give")))
+    return nothing
+end
 _check_guess_atoms(g::StartGuess, ref::AbstractReference, mol::Molecule) =
     g.kind === SAD_GUESS ? _check_guess_atoms(SADGuess(g.charges, g.spins), ref, mol) : nothing
 _guess_occupied(g::StartGuess, mol::Molecule) = g.kind === SAD_GUESS ? _guess_occupied(SADGuess(g.charges, g.spins), mol) : 0

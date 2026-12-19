@@ -13,7 +13,8 @@ using StrictMode: @strict_function, @strict_policy
 using LinearAlgebra: mul!
 using ..Errors: @msg
 using ..System: Molecule
-using ..SCF: SCFResult, RestrictedReference, UnrestrictedReference
+using ..Basis: BasisSet
+using ..SCF: SCF, SCFResult, RestrictedReference, UnrestrictedReference
 using ..DFT: XCSpec, pt2
 using ..Integrals: RIContext, ri_mo_tensor, ChunkWorkers, run_chunks!, _check_nworkers
 import ..Integrals: chunk!
