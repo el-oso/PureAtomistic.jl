@@ -26,6 +26,21 @@ derivatives of each formula, taken by forward-mode automatic differentiation (Pu
 molecule); a linear molecule, a bend above 175° and fragments with no bond between them do not, and
 `internals` throws, naming `CartesianBFGS()`.
 
+## Model Hessian
+
+[`model_hessian!`](@ref QuantumEngine.Geometry.model_hessian!) with `Val(:lindh_simplified)` writes
+the simplified Lindh model Hessian: for every pair of atoms a spring of force constant
+`0.45 exp(−0.529177 (r − R_i − R_j))` (bohr, `R` the covalent radii) along the bond, the diagonal
+blocks fixed by translational invariance, and `0.05` added to the diagonal. It is symmetric positive
+definite. The Lindh (1995) model with its own parameter tables is not implemented.
+
+## Memory
+
+`internals` holds `12 N nq + 5 nq² + 8 nq + 3 N` entries and `nq` primitives (40 bytes each) for `N`
+atoms (benzene, `N = 12`, `nq = 54`: 184 752 bytes in `Float64`; `nq = 300` at `N = 100`: 6.5 MB), and the allocating
+`model_hessian` `9 N² + 4 N` (a 100-atom molecule: 723 200 bytes). Both throw an `ArgumentError` beginning
+`geometry:` when that exceeds their `memory_limit_bytes` (default `2^31`); there is no blocked form.
+
 ## Convergence
 
 [`converged`](@ref QuantumEngine.Geometry.converged) applies one of two rules. By default

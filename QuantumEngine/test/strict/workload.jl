@@ -2269,6 +2269,26 @@ function workload_geometry(io, water)
             err isa ArgumentError || rethrow()
             showerror(io, err)
         end
+        # The simplified Lindh model Hessian: allocating and in place, a single atom, and the errors.
+        mw = Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms])
+        Gm.model_hessian(mw, Val(:lindh_simplified))
+        Gm.model_hessian(Molecule([Atom("H", T[0, 0, 0])]), Val(:lindh_simplified))
+        Gm.model_hessian!(zeros(T, 9, 9), Gm.ModelHessianWorkspace{T}(3), mw, Val(:lindh_simplified))
+        for f in (
+                () -> Gm.model_hessian(mw, Val(:lindh_simplified); memory_limit_bytes = 1),
+                () -> Gm.internals(mw; memory_limit_bytes = 1),
+                () -> Gm.ModelHessianWorkspace{T}(-1),
+                () -> Gm.model_hessian!(zeros(T, 9, 8), Gm.ModelHessianWorkspace{T}(3), mw, Val(:lindh_simplified)),
+                () -> Gm.model_hessian!(zeros(T, 6, 6), Gm.ModelHessianWorkspace{T}(2), mw, Val(:lindh_simplified)),
+                () -> Gm.model_hessian(Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 0])]), Val(:lindh_simplified)),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
         for f in (
                 () -> Gm.OptimizationOptions{T}(; max_steps = 0),
                 () -> Gm.OptimizationOptions{T}(; grad_tol = zero(T)),

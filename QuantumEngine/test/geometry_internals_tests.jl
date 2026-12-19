@@ -125,7 +125,7 @@ end
     using QuantumEngine.Geometry: Geometry, internals, Stretch, Bend, Torsion
     # Each row against central differences of the primitive values at h = 1e-5 bohr: within
     # 2 (t + δ) of the Richardson pair (t = |g_h − g_2h|, δ = 4 eps max(|q|, 1) / h the rounding of the
-    # values in the slope) and within the specification's 1e-8. Measured largest difference: 5.0e-11
+    # values in the slope) and within 1e-8. Measured largest difference: 5.0e-11
     # (benzene).
     for mol in (Fixtures.h2o2(), Fixtures.benzene(), Fixtures.h2o2(150.0))
         ri = internals(mol)
@@ -308,6 +308,25 @@ end
     @test same(ref, internals(Molecule(view([atoms; atoms], 1:4))))
 end
 
+@testitem "internals: memory budget" setup = [Fixtures] begin
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, internals
+    # The bytes of the arrays of a RedundantInternals are the formula's, for both precisions.
+    for T in (Float64, Float32), mol in (Fixtures.water(), Fixtures.benzene())
+        mol_T = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms])
+        ri = internals(mol_T)
+        arrays = Any[getfield(ri, f) for f in fieldnames(typeof(ri)) if getfield(ri, f) isa AbstractArray]
+        append!(arrays, Any[getfield(ri.eig, f) for f in fieldnames(typeof(ri.eig)) if getfield(ri.eig, f) isa AbstractArray])
+        @test Geometry._internals_bytes(T, length(ri.primitives), length(mol.atoms)) == sum(sizeof, arrays)
+    end
+    # Benzene: 54 primitives, 12 atoms, 184752 bytes in Float64.
+    @test Geometry._internals_bytes(Float64, 54, 12) == 184752
+    @test internals(Fixtures.benzene(); memory_limit_bytes = 184752).rank == 30
+    @test_throws "geometry: internals needs 184752 bytes, above memory_limit_bytes = 184751" internals(Fixtures.benzene(); memory_limit_bytes = 184751)
+    # The budget is judged before any array of that size exists.
+    @test_throws ArgumentError internals(Fixtures.water(); memory_limit_bytes = 0)
+end
+
 @testitem "internals: allocation-free" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Geometry: Geometry, internals, bmatrix!, ginverse!, back_transform!, primitive_values!
@@ -333,13 +352,14 @@ end
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Geometry: Geometry, RedundantInternals, Primitive, internals, bmatrix, bmatrix!, ginverse!, back_transform!, primitive_values!
     using StrictModeTest: test_signatures
-    sigs = Any[]
+    sigs = Any[(Geometry._check_memory, (String, Int, Int))]
     for T in (Float64, Float32)
         M = Molecule{T, Vector{Atom{T}}}
         R = RedundantInternals{T}
         append!(
             sigs, [
                 (internals, (M,)),
+                (Geometry._internals_bytes, (Type{T}, Int, Int)),
                 (bmatrix, (R, M)),
                 (bmatrix!, (R, Matrix{T})),
                 (ginverse!, (R,)),

@@ -8,8 +8,15 @@ struct ModelHessianWorkspace{T <: AbstractFloat}
     natom::Int
     X::Matrix{T}
     r::Vector{T}
-    ModelHessianWorkspace{T}(natom) where {T} = new{T}(natom, zeros(T, 3, natom), zeros(T, natom))
+    function ModelHessianWorkspace{T}(natom) where {T}
+        natom >= 0 ||
+            throw(ArgumentError(@msg("geometry: the workspace needs a number of atoms of at least 0, got $(natom)")))
+        return new{T}(natom, zeros(T, 3, natom), zeros(T, natom))
+    end
 end
+
+# The bytes of the allocating `model_hessian`: `H` (`3n × 3n`) and the workspace (`4n` entries).
+_model_hessian_bytes(::Type{T}, n::Int) where {T} = sizeof(T) * (9 * n^2 + 4 * n)
 
 # Covalent radii (Å) for Z = 1 to 48; every heavier element has 1.5 Å.
 const _COVALENT_RADII = (
@@ -93,11 +100,13 @@ function model_hessian!(H::AbstractMatrix{T}, ws::ModelHessianWorkspace{T}, mol:
 end
 
 """
-    model_hessian(mol::Molecule, ::Val{:lindh_simplified}) -> Matrix
+    model_hessian(mol::Molecule, ::Val{:lindh_simplified}; memory_limit_bytes = 2^31) -> Matrix
 
-The model Hessian of [`model_hessian!`](@ref) in a new `3N × 3N` matrix.
+The model Hessian of [`model_hessian!`](@ref) in a new `3N × 3N` matrix. Throws an `ArgumentError` when
+the matrix and the workspace would exceed `memory_limit_bytes`.
 """
-function model_hessian(mol::Molecule{T}, v::Val) where {T}
+function model_hessian(mol::Molecule{T}, v::Val; memory_limit_bytes::Int = 2^31) where {T}
     n = length(mol.atoms)
+    _check_memory("model_hessian", _model_hessian_bytes(T, n), memory_limit_bytes)
     return model_hessian!(zeros(T, 3n, 3n), ModelHessianWorkspace{T}(n), mol, v)
 end

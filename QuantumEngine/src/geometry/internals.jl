@@ -56,6 +56,20 @@ mutable struct RedundantInternals{T <: AbstractFloat}
     end
 end
 
+# Throws unless `bytes`, the memory the workspace `what` holds, is within `limit`.
+function _check_memory(what::String, bytes::Integer, limit::Integer)
+    bytes <= limit ||
+        throw(ArgumentError(@msg("geometry: $(what) needs $(bytes) bytes, above memory_limit_bytes = $(limit)")))
+    return nothing
+end
+
+# The bytes of every array of a `RedundantInternals{T}` with `nq` primitives over `n` atoms: B, its
+# scratch copy and the two pseudo-inverses `Binv` (4 of `nq × 3n`), `Ginv` and its scratch copy
+# (2 of `nq × nq`), the eigensolver's three `nq × nq` matrices and four vectors, four vectors of
+# length `nq` and one of `3n`, and the `nq` primitives.
+_internals_bytes(::Type{T}, nq::Int, n::Int) where {T} =
+    sizeof(T) * (12 * n * nq + 5 * nq^2 + 8 * nq + 3 * n) + sizeof(Primitive) * nq
+
 # The coordinates of `mol` as a `3 × natom` matrix, read through the axes of its atoms.
 function _coordinates(mol::Molecule{T}) where {T}
     atoms = mol.atoms
@@ -342,7 +356,7 @@ function ginverse!(ri::RedundantInternals)
 end
 
 """
-    internals(mol::Molecule; torsions = true) -> RedundantInternals
+    internals(mol::Molecule; torsions = true, memory_limit_bytes = 2^31) -> RedundantInternals
 
 The redundant internal coordinates of `mol`, with their values, B-matrix and pseudo-inverses at its
 geometry. The stretches are the pairs closer than 1.30 times the sum of their covalent radii (H, C,
@@ -351,16 +365,19 @@ at an atom with 20° < θ < 175°, and, with `torsions`, a torsion for every cha
 two bends are in the window; a molecule with no bond has every pair as a stretch. With
 `torsions = false` the primitives are the oracle's, which do not span the internal space of a ring.
 
-Throws an `ArgumentError` for two coinciding atoms, and, unless `torsions = false`, when the primitives do not span the `3N − 6` internal degrees of freedom
+Throws an `ArgumentError` for two coinciding atoms, when the arrays of the result (`12 N nq + 5 nq² +
+8 nq + 3 N` entries and `nq` primitives, for `N` atoms) would exceed `memory_limit_bytes`, and, unless `torsions = false`, when the primitives do not span the `3N − 6` internal degrees of freedom
 (`3N − 5` of a linear molecule): this is the case for a molecule that is linear or has a bend above
 175°, and for one whose bonds leave it in separate fragments. The message names the rank and
 `CartesianBFGS()`, which needs no internal coordinates.
 """
-function internals(mol::Molecule{T}; torsions::Bool = true) where {T}
+function internals(mol::Molecule{T}; torsions::Bool = true, memory_limit_bytes::Int = 2^31) where {T}
     X = _coordinates(mol)
     n = size(X, 2)
     Z = Int[basis_element(mol.atoms[firstindex(mol.atoms) + c - 1]) for c in 1:n]
-    ri = RedundantInternals{T}(_primitives(X, Z, torsions), n)
+    prims = _primitives(X, Z, torsions)
+    _check_memory("internals", _internals_bytes(T, length(prims), n), memory_limit_bytes)
+    ri = RedundantInternals{T}(prims, n)
     primitive_values!(ri.q, ri, X)
     bmatrix!(ri, X)
     ginverse!(ri)
