@@ -684,9 +684,12 @@ where `Cᵀ F_σ C` is not diagonal and the full form is needed.
 `run_scf(RestrictedOpenReference(), mol, bs, method)` iterates one set of orbitals. Each step builds
 `F_α`, `F_β` with `fock!` on `(P_α, P_β)` and `(C, C)` (the occupations tell the RI-K builder which
 columns each spin holds), forms `FR` with `rohf_fock!`, and solves one Roothaan problem on it, where
-the unrestricted run solves two. The DIIS error is the antisymmetrized off-diagonal blocks of `R`
-(`rohf_gradient!`), whose Frobenius norm is the commutator criterion; DIIS extrapolates `FR`, and
-damping mixes it. The level shift `s` adds `s` on the virtual and `s/2` on the open diagonal of `R`.
+the unrestricted run solves two. The commutator criterion is the Frobenius norm of the antisymmetrized
+off-diagonal blocks `e` of `R` (`rohf_gradient!`), the orbital gradient in the basis of the current
+orbitals. The DIIS error is `A e Aᵀ` with `A = S^{1/2} C`, the same gradient in the orthonormal AO
+basis and of the same norm: the signs and degenerate mixtures an eigensolver gives the orbitals change
+`e` from one iteration to the next but not `A e Aᵀ`, so the errors DIIS combines share one basis. DIIS
+extrapolates `FR`, and damping mixes it. The level shift `s` adds `s` on the virtual and `s/2` on the open diagonal of `R`.
 The default guess is `GWHGuess`, as for the restricted reference; `CoreGuess` and `DensityGuess` are
 taken, `SADGuess` is refused (its natural orbitals differ per spin). Smearing is refused (fractional
 occupations break the closed, open and virtual partition). Both occupations are those of aufbau on
