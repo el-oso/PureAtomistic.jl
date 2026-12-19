@@ -180,6 +180,27 @@ The gradient agrees with the oracle's captured gradients (grid level 1, 6-31G) t
 with ours at the same geometry (4.751e-2) to the 1e-4 of the spec. Float32 agrees with Float64 to 1.6e-4
 (water PBE0, grid level 1).
 
+## The evaluator and force output
+
+An [`Evaluator`](@ref QuantumEngine.Gradients.Evaluator) of a `HartreeFock` or `KohnSham` method returns
+`(E, G)` for a molecule: one SCF and one gradient per call, the SCF started from the converged density of the
+previous call while the element symbols, charge and multiplicity are unchanged. The integral engines and
+Fock builders hold the shell centers of their basis set, so the workspaces of the SCF and of the gradient are
+rebuilt on every call; only the starting density (per spin channel the density and the orbitals, `2 nao²`
+numbers, and `nao` occupations: 167 kB at benzene/6-31G* with `nao = 102`, 16 MB at `nao = 1000`) carries over. A density-fitted path states whether its three-center tensor was held
+in core or computed in blocks (`ev.path`), within the `memory_limit_bytes` of the evaluator.
+
+[`gradient_from_input`](@ref QuantumEngine.Gradients.gradient_from_input) runs the SCF of an input file
+through `scf_from_input` and writes one extended XYZ frame with the energy (eV, comment line) and
+the forces `−G` (eV/Å, a `forces` column), positions in Å: the units of `PureAtomistic`'s `read_extxyz` and
+of the `PureMLIP` models. `scf_from_input` runs Hartree–Fock only, so a Kohn–Sham input file throws its
+`NotImplemented("05-dft", …)`; a Kohn–Sham method is evaluated through `Evaluator`.
+
+```@docs
+QuantumEngine.Gradients.Evaluator
+QuantumEngine.Gradients.gradient_from_input
+```
+
 ## Finite-difference checks
 
 The tests compare each analytic two-electron gradient with 7-point central differences (step

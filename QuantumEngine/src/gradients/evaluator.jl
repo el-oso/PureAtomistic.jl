@@ -1,0 +1,250 @@
+# The energy-and-gradient evaluator of a method on a molecule, and the gradient of an input file with
+# its forces written as an extended XYZ frame.
+
+"""
+    Evaluator(method, basis_name; aux_basis = "def2-universal-jkfit", scf_options = SCFOptions(),
+              nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes)
+
+The energy and nuclear gradient of `method` (a `HartreeFock` or a `KohnSham` on `PackedJK`, `DirectJK`,
+`RIJ`, `RIJK` or `RIK`) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
+and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. Each call builds the basis set on `mol`, runs
+the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
+unrestricted otherwise. A density-fitted `method` keeps its path and relative cutoff, and its auxiliary
+basis set is rebuilt on every `mol` from `aux_basis`.
+
+The SCF starts from the converged density of the previous call when `mol` has the same element
+symbols in the same order, the same charge and the same multiplicity (a [`DensityGuess`](@ref
+QuantumEngine.SCF.DensityGuess)), and from the default guess otherwise. The integral engines and
+Fock builders hold the shell centers of the basis set, so the workspaces of the SCF and of the
+gradient are built on every call; the gradient result is allocated per call.
+
+`ev.path` is the J/K path of the last call (a density-fitted path states whether its three-center
+tensor was held in core or computed in blocks within `memory_limit_bytes`, for the SCF and for the
+gradient), and `ev.iterations` its SCF iteration count. A run that does not converge throws
+`SCFNotConverged` and leaves the starting guess of the next call unchanged.
+
+Throws `NotImplemented` for a method with a field or Hubbard term, whose gradient
+is not built.
+"""
+mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
+    method::M
+    basis_name::String
+    aux_basis::String
+    options::SCFOptions{T}
+    nworkers::Int
+    memory_limit_bytes::Int
+    symbols::Vector{String}
+    charge::Int
+    multiplicity::Int
+    guess1::Vector{DensityGuess{1, T}}
+    guess2::Vector{DensityGuess{2, T}}
+    path::String
+    iterations::Int
+end
+
+_check_method(::Union{HartreeFock, KohnSham}) = nothing
+_check_method(m::AbstractMethod) =
+    throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(nameof(typeof(m))) method is not built")))
+
+# `o` with another worker count and memory limit; every other field is kept.
+function _with_resources(o::SCFOptions{T}, nworkers::Int, memory_limit_bytes::Int) where {T}
+    (nworkers == o.nworkers && memory_limit_bytes == o.memory_limit_bytes) && return o
+    vals = map(f -> f === :nworkers ? nworkers : f === :memory_limit_bytes ? memory_limit_bytes : getfield(o, f), fieldnames(SCFOptions{T}))
+    return SCFOptions{T}(vals...)
+end
+
+function Evaluator(
+        method::AbstractMethod, basis_name::AbstractString; aux_basis::AbstractString = "def2-universal-jkfit",
+        scf_options::SCFOptions{T} = SCFOptions(), nworkers::Integer = scf_options.nworkers,
+        memory_limit_bytes::Integer = scf_options.memory_limit_bytes,
+    ) where {T <: AbstractFloat}
+    _check_method(method)
+    nworkers >= 1 || throw(ArgumentError(@msg("gradients: nworkers must be ≥ 1, got $(nworkers)")))
+    options = _with_resources(scf_options, Int(nworkers), Int(memory_limit_bytes))
+    return Evaluator{T, typeof(method)}(
+        method, String(basis_name), String(aux_basis), options, Int(nworkers), Int(memory_limit_bytes),
+        String[], 0, 0, DensityGuess{1, T}[], DensityGuess{2, T}[], "", 0,
+    )
+end
+
+# The method of the evaluator on `mol`: the density-fitted paths on an auxiliary basis set built there.
+_jk_for(jk::Union{PackedJK, DirectJK}, ::Molecule, ::String, ::Type) = jk
+_jk_for(jk::RIJ, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJ(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
+_jk_for(jk::RIJK, mol::Molecule, aux::String, ::Type{T}) where {T} = RIJK(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
+_jk_for(jk::RIK, mol::Molecule, aux::String, ::Type{T}) where {T} = RIK(build_basis(mol, aux, T); relative_cutoff = jk.relative_cutoff)
+_method_for(m::HartreeFock, mol::Molecule, aux::String, ::Type{T}) where {T} = HartreeFock(_jk_for(m.jk, mol, aux, T))
+_method_for(m::KohnSham, mol::Molecule, aux::String, ::Type{T}) where {T} =
+    KohnSham(m.spec, _jk_for(m.jk, mol, aux, T); grid = m.grid)
+
+function _same_atoms(ev::Evaluator, mol::Molecule)
+    length(ev.symbols) == length(mol.atoms) && ev.charge == mol.charge && ev.multiplicity == mol.multiplicity || return false
+    for (s, a) in zip(ev.symbols, mol.atoms)
+        s == a.symbol || return false
+    end
+    return true
+end
+
+function (ev::Evaluator{T})(mol::Molecule) where {T}
+    bs = build_basis(mol, ev.basis_name, T)
+    method = _method_for(ev.method, mol, ev.aux_basis, T)
+    warm = _same_atoms(ev, mol)
+    if mol.multiplicity == 1
+        return _evaluate(ev, RestrictedReference(), mol, bs, method, warm, ev.guess1)
+    else
+        return _evaluate(ev, UnrestrictedReference(), mol, bs, method, warm, ev.guess2)
+    end
+end
+
+# `store` holds the converged density of the previous run, or nothing, of the spin-channel count of `ref`.
+function _evaluate(ev::Evaluator, ref, mol, bs, method, warm::Bool, store)
+    if warm && !isempty(store)
+        return _run(ev, ref, mol, bs, method, store[1], store)
+    else
+        return _run(ev, ref, mol, bs, method, DefaultGuess(), store)
+    end
+end
+
+function _run(ev::Evaluator{T}, ref, mol, bs::BasisSet{T}, method, guess, store) where {T}
+    st = SCFState(ref, mol, bs, method; options = ev.options, guess)
+    try
+        scf = resume_scf(st)
+        return _differentiate(ev, mol, bs, st.builder, scf, store)
+    finally
+        close(st)
+    end
+end
+
+function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N, T}, store) where {T, R, N}
+    gws = GradientWorkspace(mol, bs, builder; nworkers = ev.nworkers, memory_limit_bytes = ev.memory_limit_bytes)
+    try
+        res = GradientResult{T}(length(mol.atoms))
+        gradient!(res, gws, scf)
+        ev.path = _path_label(builder, gws)
+        ev.iterations = scf.iterations
+        resize!(ev.symbols, length(mol.atoms))
+        for (i, a) in enumerate(mol.atoms)
+            ev.symbols[i] = a.symbol
+        end
+        ev.charge = mol.charge
+        ev.multiplicity = mol.multiplicity
+        empty!(store)
+        push!(store, DensityGuess{N, T}(map(copy, scf.density), map(copy, scf.mo_coefficients), map(copy, scf.occupations)))
+        return (scf.energy, res.total)
+    finally
+        close(gws)
+    end
+end
+
+_path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
+_path_label(b::HFBuilder, ::GradientWorkspace) =b.jk isa PackedERI ? "PackedJK" : "DirectJK"
+function _path_label(b::RIBuilder, gws::GradientWorkspace)
+    scf_core = b.ctx.in_core ? "in core" : "blocked"
+    grad_core = gws.two.ri.ctx.in_core ? "in core" : "blocked"
+    return ((((String(nameof(typeof(b.path))) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
+end
+
+"""
+    gradient_from_input(path; output, nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult
+
+Read the input file `path` ([`Input.parse_input`](@ref QuantumEngine.Input.parse_input)), run the SCF it
+asks for with [`scf_from_input`](@ref QuantumEngine.SCF.scf_from_input) and its gradient, and write the
+energy and the forces `F = −G` to the file `output` as one extended XYZ frame: the atom lines hold the
+species, `pos` (Å) and `forces` (eV/Å) as `Properties=species:S:1:pos:R:3:forces:R:3` says, the comment
+line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extended XYZ reader and of the
+`PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
+
+The reference is that of `scf_from_input`; a restricted open-shell input throws `NotImplemented`, as does
+every input that `scf_from_input` does not build (a Kohn–Sham method among them: `scf_from_input` runs Hartree–Fock only).
+"""
+function gradient_from_input(
+        path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
+    )
+    inp = Input.parse_input(path).input
+    mol = Input.molecule(inp)
+    bs = build_basis(mol, inp.basis)
+    r = inp.method.reference
+    isnothing(inp.electric_field) ||
+        throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
+    any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
+        throw(NotImplemented("06-gradients §decorators", "the gradient of a run with a Hubbard U is not built"))
+    if r === Input.RestrictedOpen
+        throw(NotImplemented("06-gradients §ROHF", "the gradient of a restricted open-shell result is not built"))
+    elseif r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
+        return _input_gradient(RestrictedReference(), inp, mol, bs, output, Int(nworkers), Int(memory_limit_bytes))
+    else
+        return _input_gradient(UnrestrictedReference(), inp, mol, bs, output, Int(nworkers), Int(memory_limit_bytes))
+    end
+end
+
+function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, memory_limit_bytes::Int) where {T}
+    box = SCFResult{typeof(ref), nspin(ref), T}[]
+    logger = Logger(devnull, devnull; verbosity = Silent)
+    scf_from_input(r -> (push!(box, r); nothing), inp, mol, bs, logger; nworkers, memory_limit_bytes)
+    scf = only(box)
+    # The gradient needs the J/K path and its occupied-orbital capacity, not the Fock builder of the run, which
+    # has been closed: a builder of the same path is built on zero one-electron matrices. The exact paths take
+    # `DirectJK`, whose two-electron gradient is that of `PackedJK`.
+    nocc = inp.smearing != 0 ? bs.nao : nalpha(mol)
+    if inp.use_ri_j && inp.use_ri_k
+        jk = RIJK(SCF._aux_basis(inp, mol, T, logger))
+    elseif inp.use_ri_j
+        jk = RIJ(SCF._aux_basis(inp, mol, T, logger))
+    elseif inp.use_ri_k
+        jk = RIK(SCF._aux_basis(inp, mol, T, logger))
+    else
+        jk = DirectJK()
+    end
+    return _write_gradient(ref, HartreeFock(jk), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+end
+
+function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, nworkers, memory_limit_bytes, nocc) where {T}
+    n = bs.nao
+    builder = _gradient_builder(method, ref, bs, mol, zeros(T, n, n), nworkers, memory_limit_bytes, nocc)
+    try
+        res = gradient(mol, bs, scf, builder; nworkers, memory_limit_bytes)
+        _write_forces(output, mol, scf.energy, res.total)
+        return res
+    finally
+        close(builder)
+    end
+end
+
+_gradient_builder(m::HartreeFock{<:Union{PackedJK, DirectJK}}, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
+    fock_builder(m, ref, bs, mol, Z, Z; nworkers = 1, memory_limit_bytes)
+_gradient_builder(m::HartreeFock{<:RIJ}, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
+    fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes)
+_gradient_builder(m::HartreeFock, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
+    fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
+
+# One extended XYZ frame: positions in Å, the energy in eV and the forces `−G` in eV/Å.
+function _write_forces(output::AbstractString, mol::Molecule, energy::Real, G::AbstractMatrix)
+    io = open(output, "w")
+    try
+        print(io, length(mol.atoms))
+        print(io, '\n')
+        print(io, "Properties=species:S:1:pos:R:3:forces:R:3 energy=")
+        print(io, Float64(energy) * HARTREE_TO_EV)
+        print(io, " pbc=\"F F F\"\n")
+        for (A, a) in enumerate(mol.atoms)
+            print(io, a.symbol)
+            p = a.position
+            _put(io, Float64(p[1]) * BOHR_TO_ANGSTROM)
+            _put(io, Float64(p[2]) * BOHR_TO_ANGSTROM)
+            _put(io, Float64(p[3]) * BOHR_TO_ANGSTROM)
+            for k in 1:3
+                _put(io, -Float64(G[k, A]) * HARTREE_TO_EV / BOHR_TO_ANGSTROM)
+            end
+            print(io, '\n')
+        end
+    finally
+        close(io)
+    end
+    return nothing
+end
+
+# A space and `x`, as separate calls: a call with several arguments iterates its argument tuple at run time.
+function _put(io::Base.IO, x::Float64)
+    print(io, ' ')
+    print(io, x)
+    return nothing
+end

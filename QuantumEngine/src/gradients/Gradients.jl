@@ -7,7 +7,8 @@ Analytic nuclear gradients. It holds the result type `GradientResult`, whose `to
 Pulay term; the one-electron and Pulay gradients `one_electron_gradient!` and `pulay_gradient!`;
 and the two-electron gradient `two_electron_gradient!` of every J/K path of the SCF, on a
 `TwoElectronGradientWorkspace`; and the Hartree–Fock or Kohn–Sham gradient of a converged SCF, `gradient!` on a
-`GradientWorkspace`. The accumulating kernels add into an `natom × 3` matrix, the layout of the
+`GradientWorkspace`; and the energy and gradient of a method on a molecule, `Evaluator`, with the force
+output of an input file, `gradient_from_input`. The accumulating kernels add into an `natom × 3` matrix, the layout of the
 derivative kernels of `Integrals`.
 """
 module Gradients
@@ -16,15 +17,20 @@ using StrictMode: @strict_policy
 using LinearAlgebra: mul!
 using PureTaylor: variable, coefficient
 using ..Errors: @msg, NotImplemented
-using ..System: Molecule
-using ..Basis: BasisSet, ncart
+import ..Input
+using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV
+using ..IO: Logger, Silent
+using ..System: Molecule, nalpha
+using ..Basis: BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
 using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedERI, RIContext, eri_gradient_contract!,
     ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, xc_gradient!
 using ..SCF: AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
-    SCFResult, UnrestrictedReference, exact_exchange
+    SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, DefaultGuess, DensityGuess, HartreeFock, KohnSham,
+    SCFOptions, SCFState, fock_builder, nspin, resume_scf, scf_from_input
+import ..SCF
 
 include("result.jl")
 include("nuclear.jl")
@@ -32,11 +38,13 @@ include("weighted.jl")
 include("one_electron.jl")
 include("two_electron.jl")
 include("assemble.jl")
+include("evaluator.jl")
 
 export GradientResult, GRADIENT_COMPONENTS, nuclear_repulsion_gradient!, energy_weighted_density!,
     OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
 export RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
 export GradientWorkspace, gradient!, gradient
+export Evaluator, gradient_from_input
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
