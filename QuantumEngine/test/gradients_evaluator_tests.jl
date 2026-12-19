@@ -7,7 +7,14 @@
     using QuantumEngine.SCF: SCFOptions, HartreeFock, DirectJK, PackedJK, RIJK
     using QuantumEngine.Gradients: Evaluator
 
-    export tight, minimal_extxyz
+    export tight, minimal_extxyz, input_text
+
+    "An input file of a method on the molecule `mol` (`:water` or `:oh`) with the extra lines `extra`."
+    function input_text(mol::Symbol, method, extra = "")
+        geometry = mol === :water ? "O 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\n" : "O 0.0 0.0 0.0\nH 0.0 0.0 0.96966\n"
+        mult = mol === :water ? 1 : 2
+        return "charge 0\nmultiplicity $mult\n\ngeometry angstrom\n$geometry" * "end\n\nbasis sto-3g\nmethod $method\nscf_convergence 1e-8\nmax_iterations 200\n$extra"
+    end
 
     "The tolerances of the finite-difference items."
     tight(; kw...) = SCFOptions(; max_iterations = 200, energy_tol = 1.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, kw...)
@@ -189,7 +196,7 @@ end
     end
 end
 
-@testitem "gradient from input: unrestricted and density-fitted" setup = [Fixtures, EvalRef, EvalStrict] begin
+@testitem "gradient from input: unrestricted and density-fitted" setup = [Fixtures, EvalRef] begin
     using QuantumEngine.Units: HARTREE_TO_EV, BOHR_TO_ANGSTROM
     using QuantumEngine.SCF: SCF, HartreeFock, PackedJK, RIJ, RIJK, RIK
     using QuantumEngine.Gradients: Evaluator, gradient_from_input
@@ -203,7 +210,7 @@ end
         )
         mktempdir() do dir
             inp_path, out = joinpath(dir, "m.inp"), joinpath(dir, "m.extxyz")
-            write(inp_path, EvalStrict.input_text(mol, method, extra))
+            write(inp_path, EvalRef.input_text(mol, method, extra))
             res = gradient_from_input(inp_path; output = out)
             inp = QuantumEngine.Input.parse_input(inp_path).input
             m = QuantumEngine.Input.molecule(inp)
@@ -218,6 +225,27 @@ end
             @test species == [a.symbol for a in m.atoms]
             @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
             @test size(res.total) == (3, length(m.atoms))
+        end
+    end
+end
+
+# One and two workers give one workspace type, with a pool only for two.
+@testitem "exchange-correlation workspaces: one type for any worker count" setup = [Fixtures] begin
+    using QuantumEngine.DFT: XCWorkspace, XCGradientWorkspace, resolve_functional, build_grid, grid_level_spec
+    water = Fixtures.water()
+    bs = build_basis(water, "sto-3g")
+    spec = resolve_functional(Val(:pbe), Float64)
+    grid = build_grid(water, bs, grid_level_spec(1))
+    energy_ws(s, g, b, nw) = XCWorkspace{Float64}(s, g, b; nworkers = nw)
+    gradient_ws(s, g, b, m, nw) = XCGradientWorkspace{Float64}(s, g, b, m; nworkers = nw)
+    for (make, args) in ((energy_ws, (spec, grid, bs)), (gradient_ws, (spec, grid, bs, water)))
+        serial, threaded = make(args..., 1), make(args..., 2)
+        try
+            @test typeof(serial) === typeof(threaded)
+            @test isnothing(serial.pool) && !isnothing(threaded.pool)
+        finally
+            close(serial)
+            close(threaded)
         end
     end
 end
