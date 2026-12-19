@@ -18,9 +18,9 @@
     end
 
     # The converged run of `mol` on `path` with the tight tolerances of the finite-difference items.
-    function run_hf(mol, path::Symbol; ref = RestrictedReference(), basis = "6-31g", max_iterations = 200, guess = DefaultGuess())
+    function run_hf(mol, path::Symbol; ref = RestrictedReference(), basis = "6-31g", max_iterations = 200, guess = DefaultGuess(), energy_tol = 1.0e-12)
         bs = build_basis(mol, basis)
-        opts = SCFOptions(; max_iterations, energy_tol = 1.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10)
+        opts = SCFOptions(; max_iterations, energy_tol, commutator_tol = 1.0e-9, density_tol = 1.0e-10)
         st = SCFState(ref, mol, bs, HartreeFock(path_of(path, mol)); options = opts, guess)
         scf = try
             resume_scf(st)
@@ -41,55 +41,47 @@
     rotated(mol, R) = Molecule([Atom(a.symbol, R * a.position) for a in mol.atoms]; multiplicity = mol.multiplicity, charge = mol.charge)
 end
 
-@testitem "hf gradient: fd" setup = [Fixtures, TwoElectron, HFGrad] begin
+@testitem "hf gradient: fd" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, CoreGuess, SADGuess
-    water = Fixtures.water()
-    # The nine coordinates of water on the direct path, and three coordinates on each of the other four
-    # paths. Every SCF energy is converged to 1e-12 Ha; the finite-difference noise is the largest of the
-    # fit residual, the energy difference between two converged runs from different guesses (the core
-    # guess for restricted runs, the superposition of atomic densities for unrestricted runs), and the
-    # scatter σ = 1e-11 Ha bound on the energy (measured 4e-12 to 8e-12 Ha on
-    # water RIJK and RIK, 11 points 1e-7 bohr apart), see `TwoElectron.fd_check`.
-    all9 = [(a, k) for a in 1:3 for k in 1:3]
-    three = ((1, 1), (2, 2), (3, 3))
-    for (mol, path, ref, basis, coords, name) in (
-            (water, :direct, RestrictedReference(), "6-31g*", all9, "water direct"),
-            (water, :packed, RestrictedReference(), "6-31g*", three, "water packed"),
-            (water, :rij, RestrictedReference(), "6-31g*", three, "water rij"),
-            (water, :rijk, RestrictedReference(), "6-31g*", three, "water rijk"),
-            (water, :rik, RestrictedReference(), "6-31g*", three, "water rik"),
-            (TwoElectron.oh_radical(), :direct, UnrestrictedReference(), "6-31g*", ((1, 3), (2, 3)), "OH direct"),
-            (TwoElectron.oh_radical(), :rijk, UnrestrictedReference(), "6-31g*", ((1, 3), (2, 3)), "OH rijk"),
+    # Water/6-31G* (Cartesian d shells) on the five J/K paths, and the O2 triplet/6-31G on the direct and
+    # RIJK paths. Every SCF energy is converged to 1e-12 Ha; the noise of the difference is set by the
+    # energy difference of two converged runs from different guesses (the core guess for restricted
+    # runs, the superposition of atomic densities for unrestricted runs).
+    water, o2 = Fixtures.water(), Fixtures.o2_triplet()
+    for (mol, path, ref, basis, name) in (
+            (water, :direct, RestrictedReference(), "6-31g*", "water direct"),
+            (water, :packed, RestrictedReference(), "6-31g*", "water packed"),
+            (water, :rij, RestrictedReference(), "6-31g*", "water rij"),
+            (water, :rijk, RestrictedReference(), "6-31g*", "water rijk"),
+            (water, :rik, RestrictedReference(), "6-31g*", "water rik"),
+            (o2, :direct, UnrestrictedReference(), "6-31g", "O2 direct"),
+            (o2, :rijk, UnrestrictedReference(), "6-31g", "O2 rijk"),
         )
-        res, scf = HFGrad.hf_gradient(mol, path; ref, basis)
-        G = permutedims(res.total)
+        # The resolvable floor of Float64 at |E| = 141.8 (O2) is 1.008e-12.
+        energy_tol = mol === o2 ? 1.2e-12 : 1.0e-12
+        res, scf = HFGrad.hf_gradient(mol, path; ref, basis, energy_tol)
         other = ref isa RestrictedReference ? CoreGuess() : SADGuess()
-        E(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), path; ref, basis)
-        E2(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), path; ref, basis, guess = other)
-        worst, ratio, noise = TwoElectron.fd_check(E, G, coords; other = E2)
-        println("hf gradient fd: $(name): max |G − g_FD| = $(worst), ratio = $(ratio), noise = $(noise)")
-        @test ratio <= 1
-        @test noise < 1.0e-7
-        @test worst <= 1.0e-6
+        run(m, guess) = HFGrad.run_hf(m, path; ref, basis, guess, energy_tol)[1]
+        r = DirFD.report(name, DirFD.fd_directional(mol, permutedims(res.total), scf, run, other))
+        @test r.ratio <= 1
+        @test r.noise < 1.0e-7
+        @test r.worst <= 1.0e-6
         @test maximum(abs, sum(res.total; dims = 2)) <= 1.0e-10
     end
 end
 
-@testitem "hf gradient: charged" setup = [Fixtures, TwoElectron, HFGrad] begin
+@testitem "hf gradient: charged" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using QuantumEngine.SCF: CoreGuess
     # H3O+ in C3v, r(OH) = 0.976 Å, angle HOH = 111.3 degrees, every atom moved off the symmetry planes.
     geo = [("O", [0.0, 0.0, 0.0]), ("H", [0.930448, 0.0, -0.29469]), ("H", [-0.465224, 0.805792, -0.29469]), ("H", [-0.465224, -0.805792, -0.29469])]
     mol = Molecule([Atom(s, (x .+ 0.03 .* sin.(3n .+ (1:3))) .* ANGSTROM_TO_BOHR) for (n, (s, x)) in enumerate(geo)]; charge = 1)
-    res, _ = HFGrad.hf_gradient(mol, :direct)
-    G = permutedims(res.total)
-    E(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), :direct)
-    E2(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), :direct; guess = CoreGuess())
-    worst, ratio, noise = TwoElectron.fd_check(E, G, ((1, 1), (2, 3), (3, 2), (4, 1)); other = E2)
-    println("hf gradient fd: H3O+: max |G − g_FD| = $(worst), ratio = $(ratio), noise = $(noise)")
-    @test ratio <= 1
-    @test worst <= 1.0e-6
+    res, scf = HFGrad.hf_gradient(mol, :direct)
+    run(m, guess) = HFGrad.run_hf(m, :direct; guess)[1]
+    r = DirFD.report("H3O+", DirFD.fd_directional(mol, permutedims(res.total), scf, run, CoreGuess()))
+    @test r.ratio <= 1
+    @test r.worst <= 1.0e-6
 end
 
 @testitem "hf gradient: components" setup = [Fixtures, TwoElectron, HFGrad] begin
@@ -122,11 +114,11 @@ end
     @test all(iszero, res.components.xc) && all(iszero, res.components.xc_weight)
 end
 
-@testitem "hf gradient: oracle" setup = [Fixtures, TwoElectron, HFGrad] begin
+@testitem "hf gradient: oracle" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
     using TOML
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, CoreGuess
     refs = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "test", "oracle", "references.toml"))["gradient"]
     function molecule_of(t)
         atoms = map(split(strip(t["geometry"]), '\n')) do line
@@ -162,11 +154,9 @@ end
     mol = molecule_of(t)
     res, scf = HFGrad.hf_gradient(mol, :direct; basis = t["basis"])
     @test maximum(abs, vec(res.total) .- t["gradient"]) > 1.0e-3
-    G = permutedims(res.total)
-    E(a, k, s) = HFGrad.total_energy(HFGrad.moved(mol, a, k, s), :direct; basis = t["basis"])
-    worst, ratio, noise = TwoElectron.fd_check(E, G, ((2, 3),))
-    println("hf gradient CN-: ratio = $(ratio), δE/h = $(noise)")
-    @test ratio <= 1
+    run(m, guess) = HFGrad.run_hf(m, :direct; basis = t["basis"], guess)[1]
+    r = DirFD.report("CN-", DirFD.fd_directional(mol, permutedims(res.total), scf, run, CoreGuess()))
+    @test r.ratio <= 1
 end
 
 @testitem "hf gradient: invariance" setup = [Fixtures, TwoElectron, HFGrad] begin
@@ -186,15 +176,15 @@ end
     @test maximum(abs, res3.total .- R * res.total) <= 1.0e-8
 end
 
-@testitem "hf gradient: level shift and smearing" setup = [Fixtures, TwoElectron, HFGrad] begin
+@testitem "hf gradient: level shift and smearing" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
     using QuantumEngine
-    using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference
+    using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference, DefaultGuess, CoreGuess
     using QuantumEngine.Gradients: gradient
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     base = (max_iterations = 300, energy_tol = 1.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10)
-    function run_with(m; kw...)
-        st = SCFState(RestrictedReference(), m, build_basis(m, "6-31g"), HartreeFock(DirectJK()); options = SCFOptions(; base..., kw...))
+    function run_with(m; guess = DefaultGuess(), kw...)
+        st = SCFState(RestrictedReference(), m, build_basis(m, "6-31g"), HartreeFock(DirectJK()); options = SCFOptions(; base..., kw...), guess)
         scf = try
             resume_scf(st)
         finally
@@ -215,10 +205,9 @@ end
     kw = (smearing = :gaussian, smearing_width = 0.01)
     scfs, bsm = run_with(mol; kw...)
     Gs = permutedims(gradient(mol, bs, scfs, bsm).total)
-    E(a, k, s) = run_with(HFGrad.moved(mol, a, k, s); kw...)[1].energy
-    worst, ratio, noise = TwoElectron.fd_check(E, Gs, ((1, 3), (2, 2)))
-    println("hf gradient smeared: max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
-    @test ratio <= 1
+    run(m, guess) = run_with(m; guess, kw...)[1]
+    r = DirFD.report("water smeared", DirFD.fd_directional(mol, Gs, scfs, run, CoreGuess()))
+    @test r.ratio <= 1
 end
 
 @testitem "hf gradient: errors" setup = [Fixtures, TwoElectron, HFGrad] begin
