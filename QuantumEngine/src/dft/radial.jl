@@ -63,14 +63,22 @@ function mura_knowles_radial(n::Integer, r_mk)
 end
 
 """
-    AtomicGridSpec(nradial, lebedev_order)
+    AtomicGridSpec(nradial, lebedev_order; pruning = nothing)
 
 The size of an atomic grid: `nradial` Mura–Knowles shells, each with a Lebedev rule of
-`lebedev_order` points.
+`lebedev_order` points. With a [`PruningScheme`](@ref) as `pruning`, `lebedev_order` is the full rule
+and each shell gets the rule the scheme assigns to its radius; an `ArgumentError` is thrown when the
+scheme needs a rule size that has no table.
 """
 struct AtomicGridSpec
     nradial::Int
     lebedev_order::Int
+    pruning::Union{Nothing, PruningScheme}
+end
+
+function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme} = nothing)
+    isnothing(pruning) || check_pruning(pruning, lebedev_order)
+    return AtomicGridSpec(Int(nradial), Int(lebedev_order), pruning)
 end
 
 """

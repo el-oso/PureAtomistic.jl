@@ -43,11 +43,13 @@ Z = 36 the reference program's 2.079 bohr since Slater 1964 has no krypton radiu
 [`grid_level_spec`](@ref QuantumEngine.DFT.grid_level_spec) gives the levels 0–4 as
 (50, 110), (75, 302), (99, 302), (150, 302) and (250, 302) radial shells and angular points.
 
-The angular rules of 26, 50, 110, 194, 302, 434, 590 and 770 points are octahedral orbit tables computed
+The angular rules of 26, 50, 86, 110, 194, 302, 350, 434, 590 and 770 points are octahedral orbit tables computed
 by `test/scans/lebedev_solve.jl` (Levenberg–Marquardt from seeded random starts on the octahedral
 moment equations, on equations scaled by the Cholesky factor of their exact Gram matrix, polished by
 Newton's method in 256-bit arithmetic, 30 stored digits). Every rule was found by the search as the
-only admissible solution of its orbit structure, with positive weights. A rule that misses its degree
+only admissible solution of its orbit structure, with positive weights. The 86-point rule has the
+orbit structure (1, 0, 1, 2, 1, 0) and the 350-point rule (1, 0, 1, 6, 2, 3); the structure (1, 0, 1, 3, 0, 0)
+of 86 points, whose unknowns also equal its equations, found no solution in a 9-minute single-thread search. A rule that misses its degree
 in the tests is reported with the orbit holding the largest residual.
 
 The rules of 974 and 1202 points are not shipped: the same solver, run for its 60-minute budget on
@@ -106,6 +108,62 @@ QuantumEngine.DFT.MolecularGrid
 QuantumEngine.DFT.shell_extents
 QuantumEngine.DFT.grid_level_spec
 QuantumEngine.DFT.BRAGG_SLATER
+```
+
+## Pruned atomic grids
+
+`AtomicGridSpec(nradial, order; pruning = scheme)` gives each radial shell the Lebedev rule that a
+[`PruningScheme`](@ref QuantumEngine.DFT.PruningScheme) assigns to its radius, with `order` the rule of the
+valence shells. [`nwchem_default`](@ref QuantumEngine.DFT.nwchem_default) is the only scheme defined. A rule
+size the schedule can use that has no table throws a `dft:` `ArgumentError` when the spec is built; without
+`pruning` the grid is the unpruned grid of the same spec.
+
+**NWChem's scheme.** NWChem 7.3.1 (ECL-2.0) prunes in `src/nwdft/grid/grid_list.F`, in terms of the
+index of the Lebedev size in its list `xc_leb_nrd2acc` (38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302,
+350, 434, 590, ...). With the full rule at index `n` and `r₁ … r₄` the four radii below in units of
+the Bragg–Slater radius of the atom, a shell at radius `r` gets index 2 for `r < r₁`, index 4 for
+`r₁ ≤ r < r₂`, `max(n − 1, 4)` for `r₂ ≤ r < r₃`, `n` for `r₃ ≤ r < r₄` and `max(n − 1, 1)` for
+`r ≥ r₄`:
+
+| series | `r₁` | `r₂` | `r₃` | `r₄` |
+|---|---|---|---|---|
+| Z ≤ 2 | 0.25 | 0.5 | 1.0 | 4.5 |
+| 3 ≤ Z ≤ 10 | 0.1667 | 0.5 | 0.9 | 3.5 |
+| Z ≥ 11 | 0.1 | 0.4 | 0.8 | 2.5 |
+
+NWChem's default (`medium`) grid has 45 (H) or 49 (C, O) radial shells and a full rule of 434 points
+(for the shells of H–Ne), so the rules in use are 50, 86, 350 and 434 points. NWChem does not print
+the angular rule of a shell or a point count per atom. A run with `print debug griddebug quadrature`
+(`test/reference/dft/atoms.sh`, single H, C and O atoms, PBE, 6-31G, the default grid; the SCF of the
+open-shell atoms is not converged and is not used) prints, per radial shell, `ictr, irsh, iang`: the
+Lebedev index of the shell, and the radial nodes. `outputs/default_atom_<element>_pbe.shells` and `.radial`
+keep them. The point count of an atom is the sum of the sizes of the printed indices:
+
+| atom | shells | shells of 50, 86, 350, 434 points | points |
+|---|---|---|---|
+| H | 45 | 18, 4, 11, 12 | 10302 |
+| C | 49 | 21, 8, 9, 11 | 9662 |
+| O | 49 | 22, 8, 8, 11 | 9362 |
+
+The item "pruning: nwchem point counts" evaluates the schedule at NWChem's printed radial nodes and
+requires the same rule on every shell, and so the same count. NWChem's own tally in `grid_list.F`
+(`nq_ctr_tot`, shown by `print debug griddebug`) adds the full rule for every shell (19530 = 45 × 434 for H)
+and is not the pruned count; the printed rule indices are. Its radial nodes depend on the molecule and
+basis (the printed radial cutoff is 4.0 for the atoms and 6.0 in water), so QuantumEngine's own
+Mura–Knowles nodes, `r = −5R ln(1 − x³)`, give different shell counts per region: with 75 shells and a full rule of 434 points
+the schedule gives 18066 (H), 18042 (C) and 18306 (O) points per atom, of 32550. On water with
+75 shells and 434 points, ∫ρ of the Hartree–Fock density differs from 10 by −1.6457e-7 on the unpruned grid
+and −1.6448e-7 on the pruned one (the L434 rule's error on the neighbouring atoms' grids dominates both).
+The radii in the schedule are NWChem's own Bragg–Slater radii (`NWCHEM_BRAGG_SLATER`, in angstrom),
+not the `BRAGG_SLATER` scale of the Mura–Knowles nodes: with the latter a shell of C and of O falls on the
+other side of a boundary than in NWChem's grid.
+
+SG-1, SG-2 and SG-3 are not defined.
+
+```@docs
+QuantumEngine.DFT.PruningScheme
+QuantumEngine.DFT.nwchem_default
+QuantumEngine.DFT.pruned_order
 ```
 
 ## The oracle's DFT

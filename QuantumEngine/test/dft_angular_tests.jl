@@ -66,8 +66,8 @@ end
 
     # The orbit counts (n1, ..., n6) of each rule.
     const COUNTS = Dict(
-        26 => (1, 1, 1, 0, 0, 0), 50 => (1, 1, 1, 1, 0, 0), 110 => (1, 0, 1, 3, 1, 0),
-        194 => (1, 1, 1, 4, 1, 1), 302 => (1, 0, 1, 6, 2, 2), 434 => (1, 1, 1, 7, 2, 4),
+        26 => (1, 1, 1, 0, 0, 0), 50 => (1, 1, 1, 1, 0, 0), 86 => (1, 0, 1, 2, 1, 0), 110 => (1, 0, 1, 3, 1, 0),
+        194 => (1, 1, 1, 4, 1, 1), 302 => (1, 0, 1, 6, 2, 2), 350 => (1, 0, 1, 6, 2, 3), 434 => (1, 1, 1, 7, 2, 4),
         590 => (1, 0, 1, 9, 3, 6), 770 => (1, 1, 1, 10, 3, 9),
     )
 
@@ -224,6 +224,10 @@ end
     LebedevCheck.check_rule(50, 11)
 end
 
+@testitem "lebedev: 86" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(86, 15)
+end
+
 @testitem "lebedev: 110" setup = [LebedevCheck] begin
     LebedevCheck.check_rule(110, 17)
 end
@@ -234,6 +238,10 @@ end
 
 @testitem "lebedev: 302" setup = [LebedevCheck] begin
     LebedevCheck.check_rule(302, 29)
+end
+
+@testitem "lebedev: 350" setup = [LebedevCheck] begin
+    LebedevCheck.check_rule(350, 31)
 end
 
 @testitem "lebedev: 434" setup = [LebedevCheck] begin

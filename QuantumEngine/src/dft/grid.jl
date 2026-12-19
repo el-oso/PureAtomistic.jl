@@ -205,31 +205,40 @@ function _atom_spec(specs::AbstractDict{Int, AtomicGridSpec}, Z::Int)
     return specs[Z]
 end
 
+# The Lebedev rule size of each radial shell: the full rule, or the pruned one.
+function _shell_orders(spec::AtomicGridSpec, Z::Int, r::AbstractVector)
+    p = spec.pruning
+    isnothing(p) && return fill(spec.lebedev_order, length(r))
+    return map(ri -> pruned_order(p, Z, ri, spec.lebedev_order), r)
+end
+
 function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, grid_spec, max_batch::Int,
         ws::BeckeWorkspace{T}) where {T}
     atom = mol.atoms[ia]
     spec = _atom_spec(grid_spec, basis_element(atom))
     r, wr = mura_knowles_radial(spec.nradial, T(5) * T(BRAGG_SLATER[basis_element(atom)]))
-    ang, wa = lebedev_rule(spec.lebedev_order, T)
-    nang = length(wa)
-    cap = spec.nradial * nang
+    orders = _shell_orders(spec, basis_element(atom), r)
+    cap = sum(orders)
     pts = Matrix{T}(undef, 3, cap)
     wts = Vector{T}(undef, cap)
     k = 0
-    for i in eachindex(r), j in 1:nang
-        for q in 1:3
-            ws.pt[q] = T(atom.position[q]) + r[i] * ang[q, j]
+    for i in eachindex(r)
+        ang, wa = lebedev_rule(orders[i], T)
+        for j in eachindex(wa)
+            for q in 1:3
+                ws.pt[q] = T(atom.position[q]) + r[i] * ang[q, j]
+            end
+            _becke_point!(ws, 3, true)
+            wb = ws.w[ia]
+            wb < T(MIN_BECKE_WEIGHT) && continue
+            total = 4 * T(π) * wr[i] * wa[j] * wb
+            abs(total) <= T(MIN_TOTAL_WEIGHT) && continue
+            k += 1
+            for q in 1:3
+                pts[q, k] = ws.pt[q]
+            end
+            wts[k] = total
         end
-        _becke_point!(ws, 3, true)
-        wb = ws.w[ia]
-        wb < T(MIN_BECKE_WEIGHT) && continue
-        total = 4 * T(π) * wr[i] * wa[j] * wb
-        abs(total) <= T(MIN_TOTAL_WEIGHT) && continue
-        k += 1
-        for q in 1:3
-            pts[q, k] = ws.pt[q]
-        end
-        wts[k] = total
     end
     perm = collect(1:k)
     batches = UnitRange{Int}[]

@@ -6,7 +6,7 @@ method words of the input with their PureXC functionals, `XCSpec`, built by `res
 and listed by `available_functionals`, with the exact-exchange fraction `exx` and the PT2 fractions
 `pt2` read from the functional; and the quadrature of the atomic grids: the Mura–Knowles radial rule
 (`mura_knowles_radial`), the grid levels (`grid_level_spec`) and the Lebedev angular rules
-(`lebedev_rule`); and the molecular grid: the Becke partition (`becke_weights!`,
+(`lebedev_rule`), with the pruned atomic grids of `PruningScheme` (`nwchem_default`); and the molecular grid: the Becke partition (`becke_weights!`,
 `becke_weight_gradient!` and its contraction `becke_weight_gradient_contract!`) and `build_grid`, which returns a `MolecularGrid` of spatial batches with
 their shell lists; and the nuclear gradient of the exchange-correlation energy at a fixed density,
 restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`).
@@ -25,6 +25,7 @@ using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
 using ..Units: element, ANGSTROM_TO_BOHR
 
 include("registry.jl")
+include("pruning.jl")
 include("radial.jl")
 include("angular.jl")
 include("becke.jl")
@@ -36,7 +37,7 @@ include("xc_gradient.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
-    lebedev_rule, lebedev_orders, orbit_points!, orbit_points
+    lebedev_rule, lebedev_orders, orbit_points!, orbit_points, PruningScheme, nwchem_default, pruned_order
 export BeckeWorkspace, becke_weights!, becke_weight_gradient!, becke_weight_gradient_contract!, MolecularGrid, shell_extents, build_grid
 export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient

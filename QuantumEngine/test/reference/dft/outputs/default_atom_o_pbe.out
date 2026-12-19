@@ -1,0 +1,307 @@
+============================== echo of input deck ==============================
+echo
+title "default_atom_o_pbe"
+start default_atom_o_pbe
+memory total 2000 mb
+geometry units bohr noautoz noautosym nocenter
+  O 0.0 0.0 0.0
+end
+basis "ao basis" cartesian
+  H S
+    0.1873113696E+02  0.3349460434E-01
+    0.2825394365E+01  0.2347269535E+00
+    0.6401216923E+00  0.8137573261E+00
+  H S
+    0.1612777588E+00  1.0000000
+  O S
+    0.5484671660E+04  0.1831074430E-02
+    0.8252349460E+03  0.1395017220E-01
+    0.1880469580E+03  0.6844507810E-01
+    0.5296450000E+02  0.2327143360E+00
+    0.1689757040E+02  0.4701928980E+00
+    0.5799635340E+01  0.3585208530E+00
+  O SP
+    0.1553961625E+02 -0.1107775495E+00  0.7087426823E-01
+    0.3599933586E+01 -0.1480262627E+00  0.3397528391E+00
+    0.1013761750E+01  0.1130767015E+01  0.7271585773E+00
+  O SP
+    0.2700058226E+00  0.1000000000E+01  0.1000000000E+01
+end
+dft
+  direct
+  odft
+  mult 3
+  xc xpbe96 cpbe96
+  convergence energy 1e-11 density 1e-9 nolevelshifting
+  # accAOfunc above 25 aborts in grid_nbfm ("silly accgauss"), so 25 is the tightest AO screen.
+  tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
+  iterations 200
+end
+print debug griddebug quadrature
+task dft energy
+================================================================================
+
+              XC Information
+              --------------
+          PerdewBurkeErnzerhof Exchange Functional  1.000          
+            Perdew 1991 LDA Correlation Functional  1.000 local    
+           PerdewBurkeErnz. Correlation Functional  1.000 non-local
+
+             Grid Information
+             ----------------
+          Grid used for XC integration:  medium    
+          Radial quadrature: Mura-Knowles        
+          Angular quadrature: Lebedev. 
+          Tag              B.-S. Rad. Rad. Pts. Rad. Cut. Ang. Pts.
+          ---              ---------- --------- --------- ---------
+          O                   0.60       49           3.0       434
+          Grid pruning is: on 
+          Number of quadrature shells:    49
+          Spatial weights used:  Erf1
+
+          Convergence Information
+          -----------------------
+          Convergence aids based upon iterative change in 
+          total energy or number of iterations. 
+          Levelshifting, if invoked, occurs when the 
+          HOMO/LUMO gap drops below (HL_TOL):  1.00D-02
+          DIIS, if invoked, will attempt to extrapolate 
+          using up to (NFOCK): 10 stored Fock matrices.
+
+                    Damping( 0%)  Levelshifting(0.0)       DIIS
+                  --------------- ------------------- ---------------
+          dE  on:    start             N/A                start   
+          dE off:    2 iters           N/A              200 iters 
+
+
+      Screening Tolerance Information
+      -------------------------------
+          Density screening/tol_rho:  1.00D-20
+          AO Gaussian exp screening on grid/accAOfunc:  25
+          CD Gaussian exp screening on grid/accCDfunc:  20
+          XC Gaussian exp screening on grid/accXCfunc:  40
+          Schwarz screening/accCoul:  1.00D-30
+
+
+
+                         Geometry "geometry" -> "geometry"
+                         ---------------------------------
+
+ Output coordinates in a.u. (scale by  1.000000000 to convert to a.u.)
+
+  No.       Tag          Charge          X              Y              Z
+ ---- ---------------- ---------- -------------- -------------- --------------
+    1 O                    8.0000     0.00000000     0.00000000     0.00000000
+
+      Atomic Mass 
+      ----------- 
+
+      O                 15.994910
+
+
+ Effective nuclear repulsion energy (a.u.)       0.0000000000
+
+            Nuclear Dipole moment (a.u.) 
+            ----------------------------
+        X                 Y               Z
+ ---------------- ---------------- ----------------
+     0.0000000000     0.0000000000     0.0000000000
+
+
+ global array: AO ovl[1:9,1:9],  handle: -997 
+
+            1           2           3           4           5           6  
+       ----------- ----------- ----------- ----------- ----------- -----------
+   1       1.00000     0.23369     0.00000     0.00000     0.00000     0.16728
+   2       0.23369     1.00000     0.00000     0.00000     0.00000     0.76364
+   3       0.00000     0.00000     1.00000     0.00000     0.00000     0.00000
+   4       0.00000     0.00000     0.00000     1.00000     0.00000     0.00000
+   5       0.00000     0.00000     0.00000     0.00000     1.00000     0.00000
+   6       0.16728     0.76364     0.00000     0.00000     0.00000     1.00000
+   7       0.00000     0.00000     0.50152     0.00000     0.00000     0.00000
+   8       0.00000     0.00000     0.00000     0.50152     0.00000     0.00000
+   9       0.00000     0.00000     0.00000     0.00000     0.50152     0.00000
+
+            7           8           9  
+       ----------- ----------- -----------
+   1       0.00000     0.00000     0.00000
+   2       0.00000     0.00000     0.00000
+   3       0.50152     0.00000     0.00000
+   4       0.00000     0.50152     0.00000
+   5       0.00000     0.00000     0.50152
+   6       0.00000     0.00000     0.00000
+   7       1.00000     0.00000     0.00000
+   8       0.00000     1.00000     0.00000
+   9       0.00000     0.00000     1.00000
+
+
+     <<<<<<    Before call to DFT_SCF.    >>>>>>
+     <<<<<< date:  Dec 19  time: 04:06:30 >>>>>>
+
+
+ Setting tolerance for linear dependence to 1.00D-05
+
+ Setting tolerance for linear dependence to 1.00D-05
+
+ Setting tolerance for linear dependence to 1.00D-05
+  lindep tolerance =    1.0000000000000001E-005
+  lindep tolerance =    1.0000000000000001E-005
+  lindep tolerance =    1.0000000000000001E-005
+
+
+     <<<<<<    Before 3c-2e initialize.   >>>>>>
+     <<<<<< date:  Dec 19  time: 04:06:30 >>>>>>
+
+  me =                     0
+  LOGICALS 
+  nodamping =  F
+  nolevelshifting =  T
+  nodiis =  F
+  ltight =  T
+  lmaxov =  F
+  incore =  T
+  ldelley =  F
+  store_wght =  F
+  XCFIT =  F
+  CDFIT =  F
+  levelshift =  F
+  damp =  F
+  diis =  T
+  direct =  T
+  oskel =  F
+  oadapt =  F
+  lcfac(i) =  F F F F F T F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F
+  nlcfac(i) =  F F F F F F F F F F F T F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F
+  lxfac(i) =  F F F F F F T F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F
+  nlxfac(i) =  F F F F F F T F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F
+  xccomb(i) =  F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F F
+  INTEGERS 
+  iAOacc =                    25
+  iCDacc =                    40
+  iXCacc =                    40
+  itol2e =                    30
+  imull =                     0
+  iangquad =                    13
+  iterations =                   200
+  iguess =                     0
+  mult =                     3
+  ipol =                     2
+  nfock =                    10
+  ncydp =                     2
+  ncysh =                     0
+  ncyds =                   200
+  noio =                     0
+  ndamp =                     0
+  idecomp =                     0
+  nagrid =                     0
+  nquad_task =                     1
+  nrinc =                     0
+  nrmax =                     0
+  geom =                     1
+  ncenters =                     1
+  nbf =                     9
+  nradpts =                     0
+  nang_leb_pts =                   434
+  nbf_ao =                     9
+  nbf_cd =                     0
+  nbf_xc =                     0
+  MXqshells =                 90000
+  MXrad =                   999
+  MXagrid =                    48
+  MXtheta =                    48
+  MXphi =                    96
+  IAC_MAX =                    29
+  nqshells =                    49
+  iqrot =                     1
+  ntypes =                     1
+  nquad_task =                     1
+  dft_ntags_bsmx =                   200
+  dft_max_cent =                  3000
+  AO_bas_han =                   566
+  CD_bas_han =                -99999
+  XC_bas_han =                -99999
+  nrad:                    49                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0
+  nang:                   434                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0                    0
+  DOUBLES 
+  rlshift =    0.0000000000000000     
+  dampon =   -999.90002441406250     
+  dampoff =   -999.90002441406250     
+  levlon =    0.0000000000000000     
+  levloff =    0.0000000000000000     
+  diison =   -999.90002441406250     
+  diisoff =   -999.90002441406250     
+  rcharge =    0.0000000000000000     
+  tol_rho =    1.0000000000000022E-020
+  cfac =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000     
+  xfac =   0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000     
+  hl_tol =    1.0000000000000000E-002
+  e_conv =    1.0000000000000011E-011
+  d_conv =    1.0000000000000009E-009
+  g_conv =    5.0000000000000001E-004
+  CHARACTERS 
+  title = default_atom_o_pbe                                                                                                                                                                                                                                              
+  gridtype = medium    
+  xname =            Hartree-Fock (Exact) Exchange              Slater Exchange Functional          Becke 1988 Exchange Functional               HCTH  Exchange Functional          Becke 1997 Exchange Functional        Becke 1997-1 Exchange FunctionalPerdewBurkeErnzerhof Exchange Functional         Gill 1996   Exchange Functional       Perdew 1991   Exchange Functional            HCTH120  Exchange Functional            HCTH147  Exchange Functional         Becke 1998  Exchange Functional     Becke 1997GGA-1 Exchange Functional            HCTH407  Exchange Functional           HCTHP1/4  Exchange Functional            OPTX     Exchange Functional       Becke 1997-2  Exchange Functional        PKZB metaGGA Exchange Functional              mPW91  Exchange Functional           HCTH407+  Exchange Functional        TPSS metaGGA Exchange Functional       Becke 1997-3  Exchange Functional                                                                                  Filatov Thiel 1997 Method X Functional          PW6B95 GGA Exchange Functional           PWB6K GGA Exchange Functional         M05 metaGGA Exchange Functional      M05-2X metaGGA Exchange Functional                RPBE Exchange Functional              RevPBE Exchange Functional                dlDF Exchange Functional                VS98 Exchange Functional               M06-L Exchange Functional              M06-HF Exchange Functional                 M06 Exchange Functional              M06-2X Exchange Functional         LC-BNL 2007 Exchange Functional        Becke 1997-D Exchange Functional         CAM-Becke88 Exchange Functional           CAM-PBE96 Exchange Functional           CAM-LSD   Exchange Functional           LC-wPBE(h)Exchange Functional                                                         N12 Exchange Functional               SSB-1 Exchange Functional                 KT1 gradient correction              M08-HX gradient correction              M08-SO gradient correction                 M11 gradient correction               M11-L gradient correction               SOGGA gradient correction             SOGGA11 gradient correction           SOGGA11-X gradient correction          Becke 1986 Exchange Functional         Perdew 1986 Exchange Functional                                                                                                                              S12g(GGA-part) Exchange Functional      S12h(GGA-part) Exchange Functional  CAM-S12g(GGA-part) Exchange Functional  CAM-S12h(GGA-part) Exchange Functional         MVS metaGGA Exchange Functional                                                SCAN metaGGA Exchange Functional      SCAN-L metaGGA Exchange Functional              revM06 Exchange Functional            revM06-L Exchange Functional                LB94 Exchange Functional       rSCAN metaGGA Exchange Functional            NCAP GGA Exchange Functional     r^2SCAN metaGGA Exchange Functional   r^2SCAN-L metaGGA Exchange Functional       HCTH147@TZ2P  Exchange Functional                wb97 Exchange Functional               wb97x Exchange Functional            wb97x-d3 Exchange Functional              revM11 Exchange Functional              MN12-L Exchange Functional             MN12-SX Exchange Functional              N12-SX Exchange Functional              MN15-L Exchange Functional                MN15 Exchange Functional              M06-SX Exchange Functional                                                   NCAPR GGA Exchange Functional                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+  cname =             VWN V Correlation Functional    Lee-Yang-Parr Correlation Functional      Perdew 1981 Correlation Functional      Perdew 1986 Correlation Functional      Perdew 1991 Correlation Functional  Perdew 1991 LDA Correlation Functional        VWN I RPA Correlation Functional            VWN I Correlation Functional           VWN II Correlation Functional          VWN III Correlation Functional           VWN IV Correlation Functional PerdewBurkeErnz. Correlation Functional            HCTH  Correlation Functional        Becke 1997 Correlation Potential      Becke 1997-1 Correlation Potential         HCTH120  Correlation Functional         HCTH147  Correlation Functional       Becke 1998 Correlation Functional   Becke 1997GGA-1 Correlation Potential         HCTH407  Correlation Functional         HCTHP1/4 Correlation Functional            OPTC     Exchange Functional      Becke 1997-2 Correlation Potential  Filatov Thiel 1997 Method C Functional   PKZB99 metaGGA Correlation Functional         HCTH407+ Correlation Functional   TPSS03 metaGGA Correlation Functional      Becke 1997-3 Correlation Potential             VS98 Correlation Functional             M06-L Correlation Potential               B95 Correlation Potential            PW6B95 Correlation Potential             PWB6K Correlation Potential               M05 Correlation Potential            M05-2X Correlation Potential        OP_Becke88 Correlation Potential          OP_PBE96 Correlation Potential            M06-HF Correlation Potential               M06 Correlation Potential            M06-2X Correlation Potential      Becke 1997-D Correlation Potential              dlDF Correlation Potential                                                                                               N12 Correlation Potential    simplified PBE Correlation Potential        ------  NO Correlation ---------            M08-HX Correlation Potential            M08-SO Correlation Potential               M11 Correlation Potential             M11-L Correlation Potential             SOGGA Correlation Potential           SOGGA11 Correlation Potential         SOGGA11-X Correlation Potential                                                                                                                                                                                                                                                                                                                                                                        revTPSSvariant PBE Correlation Potential                                                      SCAN Correlation Potential            SCAN-L Correlation Potential            revM06 Correlation Potential          revM06-L Correlation Potential                                                     rSCAN Correlation Potential                                                   r^2SCAN Correlation Potential         r^2SCAN-L Correlation Potential     HCTH147@TZ2P Correlation Functional             wb97 Correlation Functional            wb97x Correlation Functional         wb97x-d3 Correlation Functional            revM11 Correlation Potential            MN12-L Correlation Potential           MN12-SX Correlation Potential            N12-SX Correlation Potential            MN15-L Correlation Potential              MN15 Correlation Potential            M06-SX Correlation Potential                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+
+ Setting fock-build task_bf   :      -1
+                    maxquartet:   10000
+                    maxeri    :  129600
+                    maxscr    :       0
+                    intacc    : 0.0D+00
+                    denscreen : T
+                    dentol    : 1.0D-06
+
+
+ global array: Temp Over[1:9,1:9],  handle: -985 
+
+            1           2           3           4           5           6  
+       ----------- ----------- ----------- ----------- ----------- -----------
+   1       1.00000     0.23369     0.00000     0.00000     0.00000     0.16728
+   2       0.23369     1.00000     0.00000     0.00000     0.00000     0.76364
+   3       0.00000     0.00000     1.00000     0.00000     0.00000     0.00000
+   4       0.00000     0.00000     0.00000     1.00000     0.00000     0.00000
+   5       0.00000     0.00000     0.00000     0.00000     1.00000     0.00000
+   6       0.16728     0.76364     0.00000     0.00000     0.00000     1.00000
+   7       0.00000     0.00000     0.50152     0.00000     0.00000     0.00000
+   8       0.00000     0.00000     0.00000     0.50152     0.00000     0.00000
+   9       0.00000     0.00000     0.00000     0.00000     0.50152     0.00000
+
+            7           8           9  
+       ----------- ----------- -----------
+   1       0.00000     0.00000     0.00000
+   2       0.00000     0.00000     0.00000
+   3       0.50152     0.00000     0.00000
+   4       0.00000     0.50152     0.00000
+   5       0.00000     0.00000     0.50152
+   6       0.00000     0.00000     0.00000
+   7       1.00000     0.00000     0.00000
+   8       0.00000     1.00000     0.00000
+   9       0.00000     0.00000     1.00000
+
+ global array: Temp Over[1:9,1:9],  handle: -985 
+
+            1           2           3           4           5           6  
+       ----------- ----------- ----------- ----------- ----------- -----------
+   1       1.00000     0.23369     0.00000     0.00000     0.00000     0.16728
+   2       0.23369     1.00000     0.00000     0.00000     0.00000     0.76364
+   3       0.00000     0.00000     1.00000     0.00000     0.00000     0.00000
+   4       0.00000     0.00000     0.00000     1.00000     0.00000     0.00000
+   5       0.00000     0.00000     0.00000     0.00000     1.00000     0.00000
+   6       0.16728     0.76364     0.00000     0.00000     0.00000     1.00000
+   7       0.00000     0.00000     0.50152     0.00000     0.00000     0.00000
+   8       0.00000     0.00000     0.00000     0.50152     0.00000     0.00000
+   9       0.00000     0.00000     0.00000     0.00000     0.50152     0.00000
+
+            7           8           9  
+       ----------- ----------- -----------
+   1       0.00000     0.00000     0.00000
+   2       0.00000     0.00000     0.00000
+   3       0.50152     0.00000     0.00000
+   4       0.00000     0.50152     0.00000
+   5       0.00000     0.00000     0.50152
+   6       0.00000     0.00000     0.00000
+   7       1.00000     0.00000     0.00000
+   8       0.00000     1.00000     0.00000
+   9       0.00000     0.00000     1.00000
+
