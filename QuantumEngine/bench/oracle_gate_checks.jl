@@ -242,6 +242,16 @@ end
     @test any(r -> haskey(r.dft, :functional) && "g_total" in r.kernels, runs)
 end
 
+@testset "measure narrows the runs to one functional" begin
+    runs = gradient_runs(mktempdir())
+    pbe = measure_runs(["g_xc_rks"], "water", nothing, nothing, runs, "pbe")
+    @test length(pbe) == 4 && all(r -> r.dft.functional == "pbe" && r.case == "water", pbe)
+    @test !any(r -> get(r.dft, :functional, nothing) == "tpss", pbe)
+    @test any(r -> get(r.dft, :functional, nothing) == "tpss", measure_runs(["g_xc_rks"], "water", nothing, nothing, runs))
+    @test isempty(measure_runs(["g_xc_rks"], "water", nothing, nothing, runs, "nosuchfunctional"))
+    @test isempty(measure_runs(["g_nuc"], "water", nothing, nothing, runs, "pbe"))
+end
+
 @testset "XC gradient point counts come from the cached grid entry" begin
     lines = [line("oracle", "release", nothing, "g_xc_rks", 0.0), line("oracle", "release", nothing, "other", 0.0)]
     out = set_xc_counts(lines, 4321)

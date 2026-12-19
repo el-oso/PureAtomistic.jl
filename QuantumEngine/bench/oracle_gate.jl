@@ -45,7 +45,7 @@
 # `scf_dft`, `g_xc_rks` and `g_xc_uks` on their rows and throws an `ArgumentError` naming any other kernel of `NO_QE_ARM`.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
-# that holds one of the kernels (narrowed by `--case`, `--threads` and `--aux`, `--aux none` for
+# that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` for
 # the groups without one) gets 3 rounds of the QuantumEngine arm on those kernels, in one `arm-batch`
 # process per thread count; the oracle arms
 # are read from the cache and never run, and a kernel without both cached builds is an error naming
@@ -54,7 +54,7 @@
 # `--lock`, and no harness binary:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl measure --kernels eigen,roothaan
-#         [--case water] [--threads 1] [--aux none] [--lock "<result>"]
+#         [--case water] [--threads 1] [--aux none] [--functional pbe] [--lock "<result>"]
 #
 # A row of `oracle_overrides.toml` is guarded against its Libxc-backed QuantumEngine value instead of
 # the oracle's `check` (`override_guard`). `rederive <results.json>` recomputes a results file's rows
@@ -2050,17 +2050,18 @@ end
 qe_arm_row(run) = !("g_total" in run.kernels && !isnothing(run.dft) && haskey(run.dft, :functional))
 
 """
-    measure_runs(kernels, case, threads, aux, runs) -> Vector
+    measure_runs(kernels, case, threads, aux, runs, functional = nothing) -> Vector
 
-The runs among `runs` that hold one of `kernels`, narrowed to `case`, `threads` and `aux` where
-those are not `nothing` (`aux == "none"` selects the runs without an auxiliary set). Runs without a
-QuantumEngine arm (`qe_arm_row`) are left out.
+The runs among `runs` that hold one of `kernels`, narrowed to `case`, `threads`, `aux` and
+`functional` where those are not `nothing` (`aux == "none"` selects the runs without an auxiliary
+set). Runs without a QuantumEngine arm (`qe_arm_row`) are left out.
 """
-function measure_runs(kernels, case, threads, aux, runs)
+function measure_runs(kernels, case, threads, aux, runs, functional = nothing)
     return [
-        run for run in runs if any(in(run.kernels), kernels) && qe_arm_row(run) && (case === nothing || run.case == case) &&
-            (threads === nothing || run.threads == threads) &&
-            (aux === nothing || (aux == "none" ? run.aux === nothing : run.aux == aux))
+        run for run in runs if any(in(run.kernels), kernels) && qe_arm_row(run) && (isnothing(case) || run.case == case) &&
+            (isnothing(threads) || run.threads == threads) &&
+            (isnothing(aux) || (aux == "none" ? isnothing(run.aux) : run.aux == aux)) &&
+            (isnothing(functional) || (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional))
     ]
 end
 
@@ -2083,6 +2084,8 @@ function measure(args)
     threads = isempty(t) ? nothing : parse(Int, t)
     a = getopt(args, "aux", "")
     aux = isempty(a) ? nothing : a
+    f = getopt(args, "functional", "")
+    functional = isempty(f) ? nothing : f
     all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
@@ -2095,9 +2098,11 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir())]
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir())],
+        functional
     )
-    isempty(selected) && throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux"))
+    isempty(selected) &&
+        throw(ArgumentError("bench: no group of the gate holds $(join(kernels, ',')) for case=$case threads=$threads aux=$aux functional=$functional"))
     # A row without a stored reference for this CPU fails before any arm runs.
     for run in selected, k in run.kernels
         entry = override_for(run, k)
