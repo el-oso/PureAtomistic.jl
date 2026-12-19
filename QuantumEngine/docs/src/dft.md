@@ -461,6 +461,37 @@ QuantumEngine.DFT.mura_knowles_radial!
 QuantumEngine.DFT.AtomicGridSpec
 ```
 
+## Tuned angular rules
+
+A Lebedev rule integrates the spherical harmonics up to its degree exactly; the XC integrand on a radial shell
+is not a polynomial. This section tests whether an octahedral rule with fewer points than the Lebedev rule of
+the same level, its orbit parameters and weights fitted to molecular XC energies, reaches the same energy error.
+
+### Literature check
+
+Searched on 2026-12-20 (web search) for angular rules fitted to molecular XC integrands rather than to
+harmonic exactness. Queries:
+
+1. "angular quadrature fitted to exchange-correlation integrand molecular grid instead of Lebedev spherical harmonic exactness"
+2. "optimized spherical quadrature DFT grid trained on molecules fewer points than Lebedev"
+3. "machine-learned DFT integration grid angular weights optimization exchange-correlation energy error"
+4. "angular grid density functional theory integrand-adapted quadrature octahedral symmetry fewer points Lebedev Ahrens Beylkin"
+
+Sources returned (judged from the search results, not read in full): Gill, Johnson & Pople, SG-1 (Chem.
+Phys. Lett. 209, 506, 1993); Chien & Gill, SG-0 (ANU repository entry); Dasgupta & Herbert, SG-2/SG-3
+(J. Comput. Chem. 38, 869, 2017); the Q-Chem manual (sections on DFT numerical quadrature); the ORCA manual
+(numerical integration); the Lebedev-quadrature article of Wikipedia; Laikov's integration-grid preprint
+(arXiv:2006.05881); a study of adaptive molecular grids on 408 molecules (Cardiff repository, `dftgrid.pdf`);
+IntegratorXX (its documentation); work that fits the size of a reduced grid to the electron count and XC
+energy of a converged grid with Gauss–Legendre angular parts (arXiv:2506.14665); and work on machine-learned
+functionals (arXiv:2504.14961, arXiv:2311.00196).
+
+Result: no angular rule fitted to molecular XC integrands was found. Every source uses Lebedev (or product)
+angular rules defined by polynomial exactness; the reductions in the literature come from the radial rule,
+pruning or adaptive refinement, and the learned work learns the functional, not the quadrature. The one
+related remark (Wikipedia) is that rules invariant under other symmetry groups can need fewer points than
+Lebedev at the same degree, which is still polynomial exactness.
+
 ## The oracle's DFT
 
 This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with
