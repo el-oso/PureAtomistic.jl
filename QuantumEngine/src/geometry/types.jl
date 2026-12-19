@@ -83,7 +83,8 @@ end
 Whether `state` meets the stopping rule of `options`, with `g_max` the largest and `g_rms` the root
 mean square of the gradient components. With `require_all`: `g_max < grad_tol`,
 `g_rms < rms_grad_tol`, `step == 1 || |ΔE| < energy_tol` and `dx_max < step_tol`. Without it, the
-oracle's rule: `(g_max < grad_tol && g_rms < grad_tol) || (step > 1 && |ΔE| < energy_tol)`.
+oracle's rule: `(g_max < grad_tol && g_rms < grad_tol) || (step > 2 && |ΔE| < energy_tol)`, whose
+energy clause starts at the third evaluation (the oracle counts steps from 0).
 """
 function converged(o::OptimizationOptions{T}, s::OptimizationState{T}) where {T}
     g_max = maximum(abs, s.G; init = zero(T))
@@ -92,7 +93,7 @@ function converged(o::OptimizationOptions{T}, s::OptimizationState{T}) where {T}
         return g_max < o.grad_tol && g_rms < o.rms_grad_tol && (s.step == 1 || abs(s.ΔE) < o.energy_tol) &&
             s.dx_max < o.step_tol
     end
-    return (g_max < o.grad_tol && g_rms < o.grad_tol) || (s.step > 1 && abs(s.ΔE) < o.energy_tol)
+    return (g_max < o.grad_tol && g_rms < o.grad_tol) || (s.step > 2 && abs(s.ΔE) < o.energy_tol)
 end
 
 """
