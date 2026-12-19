@@ -115,17 +115,48 @@ else
     true
 end
 
+# Prints one `ITEMTIME` line per test set once it has finished: its wall time (compilation and fixtures
+# included) and the peak resident set size of this process at the time of the report. A set is reported
+# when the next one starts and after the last run.
+const FINISHED = Test.DefaultTestSet[]
+function report_item_times()
+    keep = Test.DefaultTestSet[]
+    for ts in FINISHED
+        t = @atomic ts.time_end
+        if iszero(t)
+            push!(keep, ts)
+        else
+            println("ITEMTIME ", round(t - ts.time_start; digits = 1), " s peak ", round(Sys.maxrss() / 2^20), " MiB ", ts.description)
+        end
+    end
+    flush(stdout)
+    return copy!(FINISHED, keep)
+end
+function timed_testset(args...; kw...)
+    report_item_times()
+    ts = Test.DefaultTestSet(args...; kw...)
+    push!(FINISHED, ts)
+    return ts
+end
+function run_timed(filter)
+    try
+        TestItemRunner.run_tests(dirname(@__DIR__); filter, testset = timed_testset)
+    finally
+        report_item_times()
+    end
+end
+
 run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "core closure is binary-free")
 
 early_passed = try
-    TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && run_early(ti))
+    run_timed(ti -> selected(ti) && run_early(ti))
     true
 catch err
     err isa Test.TestSetException || rethrow()
     false
 end
 
-TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && !run_early(ti))
+run_timed(ti -> selected(ti) && !run_early(ti))
 
 sweep_passed || error("the :sweep items failed; their test summary is above")
 early_passed || error("the items run before the others failed; their test summary is above")
