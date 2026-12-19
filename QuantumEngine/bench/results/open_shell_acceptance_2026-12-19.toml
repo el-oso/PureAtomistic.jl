@@ -63,10 +63,12 @@ nao = 459
 converged = true
 iterations = 25
 energy = -8313.9035962271
-stable = "not decided"
-wall_seconds = 7003
-peak_rss_mib = 1135
-note = "Mac mini, rerun of the SCF followed by the stability analysis. STOP for the stability: the Davidson iteration did not converge within max_products = 200 (about 104 min of products, 31 s each) at tol = sqrt(eps); not loosened, no larger max_products run."
+stable = true
+lowest_eigenvalue = 1.174620e+00
+stability_products = 129
+wall_seconds = 10088.1
+peak_rss_mib = 1050
+note = "Linux host (four threads, shared with other jobs), rerun of the SCF (26 iterations, energy -8313.9035962274) followed by the stability analysis with the 64-vector Davidson subspace. The earlier run with the shorter subspace did not converge within max_products = 200 at tol = sqrt(eps); neither the tolerance nor max_products was changed."
 
 [[run]]
 case = "cu2_singlet"
@@ -100,8 +102,11 @@ d_population_atom1 = 9.2222
 d_population_atom2 = 9.2222
 scf_wall_seconds = 1035.2
 peak_rss_mib = 6064
-stable = "not decided"
-note = "Linux host, with the stability analysis. The energy differs from the singlet run above by 3.05e-7 Ha (same iteration count, commutator 6.3e-7); the stability analysis STOPPED: the Davidson iteration did not converge within max_products = 200 (about 71 min of products, 21 s each), tol = sqrt(eps). Not loosened; a larger max_products was not run (about 21 s per product)."
+stable = true
+lowest_eigenvalue = 9.112240e-02
+stability_products = 76
+wall_seconds = 2476.5
+note = "Linux host, 12 threads, with the stability analysis with the 64-vector Davidson subspace (the energy reproduces the value above to the digits shown). The earlier run with the shorter subspace did not converge within max_products = 200 at tol = sqrt(eps); neither the tolerance nor max_products was changed."
 
 [[run]]
 case = "cu2_triplet"

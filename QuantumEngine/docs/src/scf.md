@@ -567,8 +567,8 @@ good to that.
 |---|---|---|---|---|---|---|---|
 | Cu2 triplet UHF | 18 | −4029.8421845431 | 0.006716 | 9.2219 | yes (λ₁ = +9.06e-2, 79 products) | 1077 | 6191 |
 | Cu2 triplet ROHF | 64 | −4029.8353207607 | 0 | 9.2183 | yes (λ₁ = +8.93e-2, 102 products) | 3963 | 6424 |
-| Cu2 singlet UHF (broken symmetry) | 13 | −4029.8423248788 | 1.007376 | 9.2222 | not decided (below) | 1035 | 6064 |
-| Zn4O RHF | 25 | −8313.9035962271 | | Zn d 10.0482 | not decided (below) | 733 | 1075 |
+| Cu2 singlet UHF (broken symmetry) | 13 | −4029.8423248788 | 1.007376 | 9.2222 | yes (λ₁ = +9.11e-2, 76 products) | 1035 | 6064 |
+| Zn4O RHF | 25 | −8313.9035962271 | | Zn d 10.0482 | yes (λ₁ = +1.175, 129 products) | 733 | 1075 |
 | Cu2 triplet UKS PBE | 103 | −4035.5878162729 | 0.002089 | 9.5189 | skipped | 449 | 6328 |
 | Cu2 triplet ROKS PBE | 39 | −4035.5869525190 | 0 | 9.5189 | skipped | 453 | 6211 |
 | Cu2 singlet UKS PBE, 770 points | 184 | −4035.5930143749 | 0.762740 | 9.5313 | skipped | 2681 | 6261 |
@@ -581,12 +581,13 @@ triplet is a pure spin state to 0.7 percent of a unit of ⟨S²⟩ in UHF. The b
 103 iterations, 738 s, 6385 MiB); no reference value is claimed. The ROHF energy lies 6.9e-3 Ha above the UHF triplet and the
 ROKS energy 8.64e-4 Ha above the UKS triplet, as a restricted open-shell determinant must.
 
-Two runs do not reach their result at the tolerances stated, and no tolerance was changed:
+The stability analyses of the broken-symmetry singlet UHF state and of Zn4O(HCOO)6 RHF run with the default
+`tol = sqrt(eps)` and `max_products = 200`; with the 64-vector Davidson subspace they converge in 76 and 129
+products and both states are stable. Both analyses are made on the SCF result of a rerun (the singlet energy
+agrees to the digits tabled, Zn4O to 3e-10 Ha).
 
-- The stability analysis of the broken-symmetry singlet UHF state did not converge in 200 Hessian products
-  (71 min) at `tol = sqrt(eps)`: `stability` throws "Davidson not converged within max_products = 200". The
-  state is neither shown stable nor unstable. The analysis of Zn4O(HCOO)6 RHF stopped the same way after 200
-  products (104 min at 31 s each).
+One run does not reach its result at the tolerances stated, and no tolerance was changed:
+
 - The singlet UKS PBE run on the default grid (level 1) did not converge in 200 iterations: the energy changed by
   1e-10 Ha per iteration, and the commutator fell from 5e-5 at iteration 147 to 1.2e-5 at iteration 200 against
   the threshold 1e-6. On the 75-shell, 770-point atomic grid the same run converges in 184 iterations. The
