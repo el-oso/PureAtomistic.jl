@@ -221,6 +221,10 @@
             using QuantumEngine.Geometry: OptimizationOptions, OptimizationState, converged, write_opt_line, write_trajectory_frame
             new_opts(::Type{T}) where {T} = OptimizationOptions{T}()
             new_state(X, E, G) = OptimizationState(X, E, G)
+            using QuantumEngine.Geometry: RedundantInternals, internals, bmatrix, bmatrix!, ginverse!, back_transform!, primitive_values!
+            const RI64 = RedundantInternals{Float64}
+            internals_kw(m, torsions) = internals(m; torsions)
+            back_transform_kw(X, ri, dq, maxiter, tol) = back_transform!(X, ri, dq; maxiter, tol)
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -919,5 +923,12 @@
         converged(OptimizationOptions{Float32}, OptimizationState{Float32}),
         write_opt_line(IOBuffer, Int, Float64, Float64),
         write_trajectory_frame(IOBuffer, Mol, Matrix{Float64}, Float64),
+        # The redundant internal coordinates.
+        internals_kw(Mol, Bool),
+        bmatrix(RI64, Mol),
+        bmatrix!(RI64, Matrix{Float64}),
+        ginverse!(RI64),
+        primitive_values!(Vector{Float64}, RI64, Matrix{Float64}),
+        back_transform_kw(Matrix{Float64}, RI64, Vector{Float64}, Int, Float64),
     )
 end
