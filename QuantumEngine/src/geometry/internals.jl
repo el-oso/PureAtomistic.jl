@@ -130,7 +130,7 @@ function _value(p::Primitive, X::AbstractMatrix)
 end
 
 # The `N` coordinates `x` as first-order series, each in its own variable.
-@generated function _seed(::Val{N}, x::NTuple{N, T}) where {N, T}
+@generated function _seed(::Val{N}, x::NTuple{N}) where {N}
     return Expr(:tuple, (:(variable(Val($N), Val(1), Val($k), x[$k])) for k in 1:N)...)
 end
 
