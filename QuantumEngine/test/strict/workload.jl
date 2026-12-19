@@ -160,6 +160,13 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     for mol in (water, cation)
         evaluator_run(ks, mol, og)
     end
+    evaluator_run(SCFm.HartreeFock(SCFm.PackedJK()), water, og)
+    if T === Float64
+        for path in (SCFm.RIJ(aux), SCFm.RIK(aux))
+            evaluator_run(SCFm.HartreeFock(path), water, og)
+        end
+        evaluator_run(SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), SCFm.RIJK(aux)), water, og)
+    end
     return nothing
 end
 
