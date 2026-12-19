@@ -1395,6 +1395,40 @@ function workload_part_5(B, atom, d, gdir, io)
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # The packed J/K workspace, serial and (with two default threads) threaded on two workers,
+        # with the threaded build of the store: `jk!` with one and two densities and without K,
+        # `park!`, `unpark!`, `close`; and the errors: the worker count, the memory limit, the
+        # density count and a density of the wrong size.
+        pws = Integrals.PackedJKWorkspace(store)
+        Integrals.jk!((J,), (K,), pws, (P,))
+        close(pws)
+        if Threads.nthreads(:default) >= 2
+            Integrals.PackedERI(eng; memory_limit_bytes = 10^7, nworkers = 2)
+            tpw = Integrals.PackedJKWorkspace(store; nworkers = 2)
+            Integrals.jk!((J,), (K,), tpw, (P,))
+            Integrals.jk!((J,), (K,), tpw, (P,); want_K = false)
+            Integrals.jk!((J, J2), (K, K2), tpw, (P, P))
+            Integrals.park!(tpw)
+            Integrals.unpark!(tpw)
+            for f in (() -> Integrals.jk!((J, J, J), (K, K, K), tpw, (P, P, P)), () -> Integrals.jk!((J,), (K,), tpw, (K2[1:2, 1:2],)))
+                try
+                    f()
+                catch e
+                    e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                end
+            end
+            close(tpw)
+        end
+        for f in (
+                () -> Integrals.PackedJKWorkspace(store; nworkers = 0), () -> Integrals.PackedJKWorkspace(store; nworkers = 2, memory_limit_bytes = 1),
+                () -> Integrals.PackedJKWorkspace(store; nworkers = 10^6), () -> Integrals.PackedERI(eng; memory_limit_bytes = 10^7, nworkers = 0),
+            )
+            try
+                f()
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
         # Density fitting: the metric with its default and an explicit Boys function, the
         # three-center integrals, the in-core and the direct context through the default and the
         # keyword calls with their J, K and `close`; the threaded direct and in-core contexts on two
@@ -2011,8 +2045,11 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
             end
             close(kb)
         end
+        if Threads.nthreads(:default) >= 2
+            close(SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, H; nworkers = 2, memory_limit_bytes = 10^8))
+        end
         for f in (
-                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, H; nworkers = 2, memory_limit_bytes = 10^8),
+                () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, H; nworkers = 2, memory_limit_bytes = 10),
                 () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.DirectJK()), refs[1], bs, water, S, H; nworkers = 0, memory_limit_bytes = 10^8),
                 () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.DirectJK()), refs[1], bs, water, S, H[1:2, :]; nworkers = 1, memory_limit_bytes = 10^8),
                 () -> SCFm.fock_builder(SCFm.HartreeFock(SCFm.PackedJK()), refs[1], bs, water, S, fill(T(NaN), n, n); nworkers = 1, memory_limit_bytes = 10^8),

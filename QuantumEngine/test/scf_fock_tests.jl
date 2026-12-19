@@ -188,14 +188,20 @@ end
     @test_throws ["NoFock does not satisfy interface contract", "fock!(", "exact_exchange("] @verify NoFock
 end
 
-@testitem "fock: packed is serial" setup = [Fixtures, FockRef] begin
-    using QuantumEngine.SCF: HartreeFock, PackedJK, DirectJK, RestrictedReference, fock_builder
+@testitem "fock: packed workers" setup = [Fixtures, FockRef] begin
+    using QuantumEngine.SCF: HartreeFock, PackedJK, RestrictedReference, fock_builder
+    using QuantumEngine.Integrals: _packed_eri_bytes
     bs, mol, S, H = water_setup(Fixtures.water())
-    @test_throws "scf: PackedJK runs serially; use DirectJK for nworkers > 1" fock_builder(
-        HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = 10^8
+    @test_throws "scf: fock_builder needs nworkers ≥ 1" fock_builder(
+        HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8
+    )
+    # The store fits the limit, the store and the workspace's buffers together do not.
+    @test_throws "integrals: PackedJKWorkspace needs" fock_builder(
+        HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H;
+        nworkers = 2, memory_limit_bytes = Int(_packed_eri_bytes(Float64, bs.nao)),
     )
     @test_throws ArgumentError fock_builder(
-        HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = 10^8
+        HartreeFock(PackedJK()), RestrictedReference(), bs, mol, S, H; nworkers = 2, memory_limit_bytes = 10
     )
 end
 

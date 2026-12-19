@@ -239,8 +239,8 @@ end
         sigs, Any[
             (SCF._ks_workers, (Int,)), (SCF._xc!, (Nothing, NTuple{2, M}, Val{1})), (SCF._add_xc!, (M, Nothing, Int)),
             (SCF._xc_shares_memory, (M, Nothing)), (SCF._close_xc, (Nothing,)),
-            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedERI{Float64}, Tuple{M}, Bool)),
-            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedERI{Float64}, Tuple{M})),
+            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedJKWorkspace{Float64}, Tuple{M}, Bool)),
+            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedJKWorkspace{Float64}, Tuple{M})),
         ]
     )
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))

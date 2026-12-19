@@ -41,6 +41,57 @@ end
     @test IntegralsThreads.passed("jk threads: memory check")
 end
 
+@testitem "packed threads: matches serial" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("packed threads: matches serial")
+end
+
+@testitem "packed threads: repeatable" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("packed threads: repeatable")
+end
+
+@testitem "packed threads: allocations" tags = [:checks] setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("packed threads: allocations")
+end
+
+@testitem "packed threads: lifecycle" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("packed threads: lifecycle")
+end
+
+@testitem "packed threads: unreachable workspaces" setup = [IntegralsThreads] begin
+    @test IntegralsThreads.passed("packed threads: unreachable workspaces")
+end
+
+# The compiled signatures of the threaded packed J/K and build: the workspace entry points, the
+# chunk entries, the per-row and per-quartet kernels, the checks and the pool lifecycle.
+@testitem "packed threads: strict signatures" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine.Integrals: Integrals, MDEngine, PackedJKWorkspace, ERIWorkspace, jk!, park!, unpark!, boys!
+    using StrictModeTest: test_signatures
+    sigs = Any[]
+    for T in (Float64, Float32)
+        M, WS, E = Matrix{T}, PackedJKWorkspace{T}, MDEngine{T, typeof(boys!)}
+        Job, BJob = Integrals._PackedJob{T}, Integrals._PackedBuildJob{T, E}
+        append!(
+            sigs, Any[
+                (jk!, (Tuple{M}, Tuple{M}, WS, Tuple{M})), (jk!, (NTuple{2, M}, NTuple{2, M}, WS, NTuple{2, M})),
+                (park!, (WS,)), (unpark!, (WS,)), (close, (WS,)),
+                (Integrals.chunk!, (Job, Int, Int)), (Integrals.chunk!, (BJob, Int, Int)),
+                (Integrals._packed_chunk!, (Job, Int, Int, Tuple{M}, Tuple{M}, Tuple{M})),
+                (Integrals._packed_chunk!, (Job, Int, Int, NTuple{2, M}, NTuple{2, M}, NTuple{2, M})),
+                (Integrals._packed_threaded!, (Tuple{M}, Tuple{M}, WS, Tuple{M}, Val{true})),
+                (Integrals._packed_threaded!, (Tuple{M}, Tuple{M}, WS, Tuple{M}, Val{false})),
+                (Integrals._packed_rows!, (Tuple{M}, Tuple{M}, Vector{T}, Int, Tuple{M}, Val{true}, Int, Int)),
+                (Integrals._packed_rows!, (Tuple{M}, Tuple{M}, Vector{T}, Int, Tuple{M}, Val{false}, Int, Int)),
+                (Integrals._packed_row!, (Tuple{M}, Tuple{M}, Tuple{M}, Vector{T}, Int, Int, Int, Val{true})),
+                (Integrals._packed_build!, (Vector{T}, Array{T, 4}, ERIWorkspace{T}, E, Int, Int)),
+                (Integrals._packed_quartet!, (Vector{T}, Array{T, 4}, ERIWorkspace{T}, E, Int, Int, Int, Int)),
+                (Integrals._check_packed_workspace, (Type{T}, Int, Int, Int)),
+            ]
+        )
+    end
+    results = test_signatures(sigs; guarantees = (:typestable, :noboxing))
+    @test all(r -> r.status === :pass, results)
+end
+
 @testitem "one-electron threads: matches serial" setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("one-electron threads: matches serial")
 end

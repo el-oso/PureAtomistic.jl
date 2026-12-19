@@ -1,7 +1,9 @@
 # The checks of the "integrals threads:" items, run as a script with `JULIA_NUM_THREADS=4`
 # because every worker of a threaded workspace needs a thread of its own:
 #
-#   JULIA_NUM_THREADS=4 julia --project=<test environment> integrals_threads_child.jl
+#   JULIA_NUM_THREADS=4 julia --project=<test environment> integrals_threads_child.jl [section ...]
+#
+# With section names as arguments only those sections run, otherwise all.
 #
 # Each section prints `FAIL <section>: <check>` for each check that fails and `DONE <section>` when
 # it has run to its end; the items read these lines.
@@ -9,7 +11,8 @@ using QuantumEngine
 using QuantumEngine.Basis: ncart, ao_range
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, IntegralThresholds, OneElectronWorkspace, jk!,
     coulomb!, exchange!, eri_shell_quartet!, overlap, overlap!, kinetic, kinetic!, nuclear_attraction,
-    nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace
+    nuclear_attraction!, RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace, PackedERI, PackedJKWorkspace,
+    park!, unpark!
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using OffsetArrays: OffsetArray
 using Random: MersenneTwister
@@ -363,6 +366,185 @@ function ri_allocations()
     return println("DONE ", s)
 end
 
+# A threaded packed J/K workspace against the serial `jk!` on the same store: one and two
+# densities, without K, through offset and view arrays, within the class (b) bound
+# `8 eps · N_q · Σ|terms|`.
+function packed_matches()
+    s = "packed threads: matches serial"
+    bs = build_basis(water(), "6-31g")
+    eng = MDEngine(bs; thresholds = IntegralThresholds{Float64}(schwarz = 0.0, density = 0.0, primitive = 0.0))
+    n = bs.nao
+    store = PackedERI(eng; memory_limit_bytes = 10^6)
+    G, Nq = eri_tensor(eng)
+    rng = MersenneTwister(41)
+    Pa, Pb = symmetric_random(rng, n), symmetric_random(rng, n)
+    J0, K0, J1, K1, J, K, J2, K2 = (zeros(n, n) for _ in 1:8)
+    one_worker = PackedJKWorkspace(store)
+    check(s, isnothing(one_worker.workers) && one_worker.nworkers == 1, "one worker has no pool")
+    jk!((J0,), (K0,), store, (Pa,))
+    jk!((J,), (K,), one_worker, (Pa,))
+    check(s, J == J0 && K == K0, "one worker is the serial call")
+    for w in (2, 3, 4)
+        # The chunks of a build write disjoint entries: the store is `==` the serial one, and the
+        # build's pool is stopped when the constructor returns.
+        built = PackedERI(eng; memory_limit_bytes = 10^6, nworkers = w)
+        check(s, built.eri == store.eri && built.nao == store.nao, "$w workers: threaded build")
+        check(s, iszero(QuantumEngine.Integrals._HELD_THREADS[]), "$w workers: the build holds no thread")
+        ws = PackedJKWorkspace(store; nworkers = w)
+        check(s, ws.nworkers == w && length(ws.workers.pool.tasks) == w - 1, "$w chunks on $(w - 1) workers")
+        for (P, Q) in ((Pa, Pb), (Pb, Pa))
+            bJ, bK = rounding_bounds(G, Nq, P)
+            bJ2, bK2 = rounding_bounds(G, Nq, Q)
+            jk!((J0,), (K0,), store, (P,))
+            jk!((J,), (K,), ws, (P,))
+            check(s, all(abs.(J .- J0) .<= bJ) && all(abs.(K .- K0) .<= bK), "$w workers: one density")
+            jk!((J0, J1), (K0, K1), store, (P, Q))
+            jk!((J, J2), (K, K2), ws, (P, Q))
+            check(s, all(abs.(J .- J0) .<= bJ) && all(abs.(J2 .- J1) .<= bJ2), "$w workers: two densities, J")
+            check(s, all(abs.(K .- K0) .<= bK) && all(abs.(K2 .- K1) .<= bK2), "$w workers: two densities, K")
+            Kfill = fill(7.0, n, n)
+            jk!((J,), (Kfill,), ws, (P,); want_K = false)
+            check(s, all(abs.(J .- J0) .<= bJ) && all(==(7.0), Kfill), "$w workers: without K")
+        end
+        check(s, maximum(abs, J0) > 0.1 && maximum(abs, K0) > 0.1, "nonzero J and K")
+        O = OffsetArray(zeros(n, n), 0:(n - 1), -2:(n - 3))
+        OP = OffsetArray(copy(Pa), 3:(n + 2), 1:n)
+        jk!((J,), (K,), ws, (Pa,))
+        jk!((O,), (view(K2, :, :),), ws, (OP,))
+        check(s, parent(O) == J && K2 == K, "$w workers: generic indexing")
+        close(ws)
+    end
+    return println("DONE ", s)
+end
+
+# Calls on one threaded packed workspace, and on a second one with as many workers, give the same
+# bits, for one and for two densities.
+function packed_repeatable()
+    s = "packed threads: repeatable"
+    bs = build_basis(water(), "6-31g")
+    n = bs.nao
+    store = PackedERI(MDEngine(bs); memory_limit_bytes = 10^6)
+    rng = MersenneTwister(43)
+    P, Q = symmetric_random(rng, n), symmetric_random(rng, n)
+    ws = PackedJKWorkspace(store; nworkers = 4)
+    J1, K1, J2, K2, J3, K3, J4, K4, J5, K5, J6, K6 = (zeros(n, n) for _ in 1:12)
+    jk!((J1,), (K1,), ws, (P,))
+    jk!((J2,), (K2,), ws, (P,))
+    check(s, J1 == J2 && K1 == K2, "two calls")
+    jk!((J3, J4), (K3, K4), ws, (P, Q))
+    jk!((J5, J6), (K5, K6), ws, (P, Q))
+    check(s, J3 == J5 && J4 == J6 && K3 == K5 && K4 == K6, "two calls, two densities")
+    close(ws)
+    other = PackedJKWorkspace(store; nworkers = 4)
+    jk!((J2,), (K2,), other, (P,))
+    jk!((J5, J6), (K5, K6), other, (P, Q))
+    check(s, J1 == J2 && K1 == K2 && J3 == J5 && K4 == K6, "a second workspace")
+    close(other)
+    return println("DONE ", s)
+end
+
+# Every call of a threaded packed workspace allocates 0 bytes, the first included.
+function packed_allocations()
+    s = "packed threads: allocations"
+    for T in (Float64, Float32)
+        bs = build_basis(water(), "6-31g", T)
+        n = bs.nao
+        store = PackedERI(MDEngine(bs); memory_limit_bytes = 10^6)
+        P = T.(symmetric_random(MersenneTwister(3), n))
+        J, K, J2, K2 = (zeros(T, n, n) for _ in 1:4)
+        for f! in (
+                ws -> jk!((J,), (K,), ws, (P,)), ws -> jk!((J, J2), (K, K2), ws, (P, P)),
+                ws -> jk!((J,), (K,), ws, (P,); want_K = false),
+            )
+            ws = PackedJKWorkspace(store; nworkers = 4)
+            first, later = first_and_later(() -> f!(ws))
+            println("BYTES packed ", T, " ", first, " ", later)
+            check(s, first <= FIRST_BOUND, "first call $T: $first bytes")
+            check(s, iszero(later), "later calls $T: $later bytes")
+            close(ws)
+        end
+    end
+    return println("DONE ", s)
+end
+
+# The lifecycle of a threaded packed workspace: a call started while one runs, `close`, `park!` and
+# `unpark!`, the memory check, the thread bound and the argument errors.
+function packed_lifecycle()
+    s = "packed threads: lifecycle"
+    W = QuantumEngine.Integrals
+    bs = build_basis(water(), "cc-pvdz")
+    n = bs.nao
+    eng = MDEngine(bs)
+    store = PackedERI(eng; memory_limit_bytes = 10^7)
+    P = symmetric_random(MersenneTwister(45), n)
+    ws = PackedJKWorkspace(store; nworkers = 2)
+    J, K, J0, K0 = (zeros(n, n) for _ in 1:4)
+    jk!((J0,), (K0,), ws, (P,))
+    msg = "integrals: the PackedJKWorkspace is in use by another call; a workspace serves one call at a time"
+    @atomic ws.busy = true
+    check(s, throws(() -> jk!((J,), (K,), ws, (P,)), msg) && throws(() -> close(ws), msg), "a second call and close throw")
+    check(s, throws(() -> park!(ws), msg) && throws(() -> unpark!(ws), msg), "park! and unpark! throw")
+    @atomic ws.busy = false
+    check(s, W._HELD_THREADS[] == 1, "the workspace holds one thread")
+    park!(ws)
+    check(s, iszero(W._HELD_THREADS[]), "park! frees the thread")
+    check(s, throws(() -> jk!((J,), (K,), ws, (P,)), "integrals: these ChunkWorkers are parked"), "a parked workspace throws")
+    unpark!(ws)
+    jk!((J,), (K,), ws, (P,))
+    check(s, J == J0 && K == K0, "unpark! restores the same bits")
+    close(ws)
+    close(ws)
+    check(s, throws(() -> jk!((J,), (K,), ws, (P,)), "integrals: these ChunkWorkers are closed"), "a closed workspace throws")
+    close(PackedJKWorkspace(store))
+    # The memory check counts the store and every buffer of the workspace.
+    probe = PackedJKWorkspace(store; nworkers = 3)
+    held = sizeof(store.eri) + sum(sizeof, probe.accJ) + sum(sizeof, probe.accK) + sum(sizeof, probe.dens)
+    close(probe)
+    close(PackedJKWorkspace(store; nworkers = 3, memory_limit_bytes = held))
+    msg = "integrals: PackedJKWorkspace needs $held bytes for 3 workers, above memory_limit_bytes = $(held - 1)"
+    check(s, throws(() -> PackedJKWorkspace(store; nworkers = 3, memory_limit_bytes = held - 1), msg), "one byte below")
+    check(s, throws(() -> PackedJKWorkspace(store; nworkers = 0), "integrals: nworkers must be ≥ 1, got 0"), "nworkers 0")
+    check(s, throws(() -> PackedJKWorkspace(store; nworkers = 5), "integrals: nworkers = 5 is above the 4 threads of the default pool"), "nworkers above the threads")
+    open = PackedJKWorkspace(store; nworkers = 3)
+    check(s, throws(() -> PackedJKWorkspace(store; nworkers = 4), "4 receiver chunks need 3 worker threads besides the calling one"), "no free threads")
+    check(s, throws(() -> PackedERI(eng; memory_limit_bytes = 10^7, nworkers = 4), "4 receiver chunks need 3 worker threads besides the calling one"), "no free threads for the build")
+    close(open)
+    ws = PackedJKWorkspace(store; nworkers = 2)
+    check(s, throws(() -> jk!((J, J, J), (K, K, K), ws, (P, P, P)), "integrals: jk! takes one or two densities, got 3"), "three densities")
+    check(s, throws(() -> jk!((J,), (K,), ws, (P[1:2, 1:2],)), "integrals: density 1 is 2×2, the basis has $n functions"), "density size")
+    check(s, throws(() -> jk!((J,), (zeros(2, 2),), ws, (P,)), "integrals: K 1 is 2×2"), "K size")
+    jk!((J,), (zeros(2, 2),), ws, (P,); want_K = false)
+    close(ws)
+    check(s, iszero(W._HELD_THREADS[]), "no thread is held at the end")
+    check(s, throws(() -> PackedERI(eng; memory_limit_bytes = 10^7, nworkers = 0), "integrals: nworkers must be ≥ 1, got 0"), "build nworkers 0")
+    check(s, throws(() -> PackedERI(eng; memory_limit_bytes = 10^7, nworkers = 5), "integrals: nworkers = 5 is above the 4 threads of the default pool"), "build nworkers above the threads")
+    check(s, throws(() -> PackedERI(eng; memory_limit_bytes = 10, nworkers = 2), "integrals: PackedERI needs"), "build memory check")
+    return println("DONE ", s)
+end
+
+# A packed workspace that becomes unreachable without `close` stops its workers.
+function packed_unreachable()
+    s = "packed threads: unreachable workspaces"
+    W = QuantumEngine.Integrals
+    bs = build_basis(water(), "6-31g")
+    n = bs.nao
+    store = PackedERI(MDEngine(bs); memory_limit_bytes = 10^6)
+    function use_and_drop()
+        ws = PackedJKWorkspace(store; nworkers = 3)
+        jk!((zeros(n, n),), (zeros(n, n),), ws, (symmetric_random(MersenneTwister(2), n),))
+        check(s, W._HELD_THREADS[] == 2, "the open workspace holds two threads")
+        return nothing
+    end
+    use_and_drop()
+    deadline = time() + 30
+    while !iszero(W._HELD_THREADS[]) && time() < deadline
+        GC.gc(true)
+        sleep(0.05)
+    end
+    check(s, iszero(W._HELD_THREADS[]), "the threads are free")
+    return println("DONE ", s)
+end
+
 # The first threaded call may allocate when a thread first runs a function in a task (an entry
 # in the runtime's method cache); measured 0 bytes in every case on Linux x86_64, Julia 1.13, and
 # the bound is twice that.
@@ -370,6 +552,7 @@ const FIRST_BOUND = 0
 
 # Runs one section; an error ends the section as a failing check of it.
 function section(f, s)
+    isempty(ARGS) || s in ARGS || return nothing
     try
         f()
     catch e
@@ -387,4 +570,9 @@ section(one_electron, "one-electron threads: matches serial")
 section(unreachable, "integrals threads: unreachable workspaces")
 section(ri_threads, "ri threads: matches serial")
 section(ri_allocations, "ri threads: allocations")
+section(packed_matches, "packed threads: matches serial")
+section(packed_repeatable, "packed threads: repeatable")
+section(packed_allocations, "packed threads: allocations")
+section(packed_lifecycle, "packed threads: lifecycle")
+section(packed_unreachable, "packed threads: unreachable workspaces")
 foreach(println, FAILS)

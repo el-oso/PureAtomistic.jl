@@ -224,7 +224,7 @@ function refusal_first()
     two = DensityGuess((zeros(13, 13), zeros(13, 13)), (zeros(13, 13), zeros(13, 13)), (zeros(13), zeros(13)))
     small = DensityGuess((zeros(12, 12),), (zeros(12, 12),), (zeros(12),))
     cases = (
-        (HartreeFock(PackedJK()), SCFOptions(nworkers = 4), "scf: PackedJK runs serially", (;)),
+        (HartreeFock(PackedJK()), SCFOptions(nworkers = 4, memory_limit_bytes = 33488), "integrals: PackedJKWorkspace needs", (;)),
         (HartreeFock(PackedJK()), SCFOptions(memory_limit_bytes = 1000), "integrals: PackedERI needs", (;)),
         (HartreeFock(DirectJK()), SCFOptions(nworkers = 4, memory_limit_bytes = 100_000), "integrals: JKWorkspace needs", (;)),
         (HartreeFock(RIK(aux)), SCFOptions(memory_limit_bytes = 1000), "scf: RI exchange scratch needs", (;)),
@@ -269,6 +269,33 @@ function worker_counts()
     r4 = run_scf(R, mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10, nworkers = 4))
     println("threads: worker counts, E(1) − E(4) = $(r1.energy - r4.energy)")
     check(s, abs(r1.energy - r4.energy) <= WORKER_BOUND, "energies within $(WORKER_BOUND)")
+    return println("DONE ", s)
+end
+
+# `PackedJK` at four workers: the builder holds a threaded `PackedJKWorkspace`, no pool holds a thread
+# after the run or after `close`, the energy agrees with one worker within `WORKER_BOUND`, and two
+# runs at four workers give `==` energies and densities.
+function packed_workers()
+    s = "threads: packed J/K"
+    mol = water()
+    bs = build_basis(mol, "6-31g")
+    m = HartreeFock(PackedJK())
+    r1 = run_scf(R, mol, bs, m; options = SCFOptions(energy_tol = 1.0e-10))
+    o = SCFOptions(energy_tol = 1.0e-10, nworkers = 4)
+    r4 = run_scf(R, mol, bs, m; options = o)
+    r4b = run_scf(R, mol, bs, m; options = o)
+    println("threads: packed J/K, E(1) − E(4) = $(r1.energy - r4.energy)")
+    check(s, abs(r1.energy - r4.energy) <= WORKER_BOUND, "energies within $(WORKER_BOUND)")
+    check(s, r4.energy == r4b.energy && r4.density == r4b.density, "two runs at four workers are ==")
+    check(s, iszero(_HELD_THREADS[]), "no pool holds a thread after the runs")
+    st = SCFState(R, mol, bs, m; options = o)
+    try
+        check(s, st.builder.jk isa QuantumEngine.Integrals.PackedJKWorkspace && st.builder.jk.nworkers == 4, "a threaded packed workspace")
+        check(s, _HELD_THREADS[] == 3, "the builder holds three threads")
+    finally
+        close(st)
+    end
+    check(s, iszero(_HELD_THREADS[]), "no pool holds a thread after close")
     return println("DONE ", s)
 end
 
@@ -322,6 +349,7 @@ const SECTIONS = [
     "threads: refusal before one-electron work" => refusal_first,
     "threads: repeatable" => repeatable,
     "threads: worker counts agree" => worker_counts,
+    "threads: packed J/K" => packed_workers,
     "threads: gradient after a converged state" => gradient_after_state,
     "threads: rij split" => rij_split,
 ]

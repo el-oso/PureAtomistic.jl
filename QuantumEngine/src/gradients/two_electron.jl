@@ -128,7 +128,7 @@ struct TwoElectronGradientWorkspace{T <: AbstractFloat, P <: AbstractJKPath, X, 
 end
 
 function TwoElectronGradientWorkspace(b::HFBuilder{T}, bs::BasisSet{T}) where {T <: AbstractFloat}
-    path = b.jk isa PackedERI ? PackedJK() : DirectJK()
+    path = b.jk isa PackedJKWorkspace ? PackedJK() : DirectJK()
     exact = ERIGradientWorkspace(MDEngine(bs; deriv_order = 1))
     return TwoElectronGradientWorkspace{T, typeof(path), typeof(exact), Nothing}(path, exact, nothing)
 end

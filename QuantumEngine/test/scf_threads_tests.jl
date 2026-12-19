@@ -43,6 +43,10 @@ end
     @test SCFThreads.passed("threads: one-electron order")
 end
 
+@testitem "threads: packed J/K" setup = [SCFThreads] begin
+    @test SCFThreads.passed("threads: packed J/K")
+end
+
 @testitem "threads: gradient after a converged state" setup = [SCFThreads] begin
     @test SCFThreads.passed("threads: gradient after a converged state")
 end
