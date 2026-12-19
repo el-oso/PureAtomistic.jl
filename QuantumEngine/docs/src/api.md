@@ -426,6 +426,7 @@ QuantumEngine.Integrals.RI_INVSQRT_CUTOFF
 QuantumEngine.Integrals.RI_RELATIVE_CUTOFF
 QuantumEngine.Integrals.two_center
 QuantumEngine.Integrals.three_center!
+QuantumEngine.Integrals.three_center_block!
 QuantumEngine.Integrals.AbstractRIContext
 QuantumEngine.Integrals.RIContext
 QuantumEngine.Integrals.ri_coulomb!
@@ -523,6 +524,15 @@ QuantumEngine.Geometry.back_transform!
 QuantumEngine.Geometry.ModelHessianWorkspace
 QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
+```
+
+## Gradients
+
+See [Nuclear gradients](gradients.md) for the terms and the checks.
+
+```@docs
+QuantumEngine.Gradients.GradientWorkspace
+QuantumEngine.Gradients.gradient!
 ```
 
 ## JSON reader
