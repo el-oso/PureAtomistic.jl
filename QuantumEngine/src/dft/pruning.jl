@@ -47,6 +47,10 @@ which is not [`BRAGG_SLATER`](@ref), the radial scale of the Mura–Knowles node
 `(r₁, …, r₄)` are the decimal values above in double precision. NWChem's exception for atoms with an
 effective core potential (the full rule for `r₁ ≤ r < r₂`) is not modeled. The grid built from it
 needs a table rule for every size it uses (see [`lebedev_orders`](@ref)).
+
+Not exported: with 75 shells and 434 points its energy errors against the unpruned limit grid are up to
+2.8e-6 Eh (benzene, non-meta functionals) and 8.2e-6 Eh (TPSS), above the 1e-6 Eh criterion; the
+unpruned (75, 434) grid it prunes has the same errors to 0.17e-6 Eh (`docs/src/dft.md`).
 """
 function nwchem_default()
     return PruningScheme(:nwchem_default, ((0.25, 0.5, 1.0, 4.5), (0.1667, 0.5, 0.9, 3.5), (0.1, 0.4, 0.8, 2.5)))
@@ -204,6 +208,9 @@ partition of Table 1 of Dasgupta & Herbert, J. Comput. Chem. 38, 869 (2017), and
 The node spacing and index range of the radial grid are not those of the paper (which are not
 available) but come from the accuracy rule of `test/scans/de2_radial.jl`, so the grid is not the
 published SG-2. An element without a row in the table has the unpruned (75, 302) Mura–Knowles grid.
+
+Not exported: the PBE energy error against the unpruned limit grid is 5.5e-5 Eh for water and 5.2e-3 Eh for
+benzene, above the 1e-6 Eh criterion (`docs/src/dft.md`).
 """
 sg2_like(Z::Integer) = _sg_like(SG2_LIKE_TABLE, :sg2_like, 75, 302, Int(Z))
 
@@ -212,6 +219,9 @@ sg2_like(Z::Integer) = _sg_like(SG2_LIKE_TABLE, :sg2_like, 75, 302, Int(Z))
 
 The "SG-3-like" atomic grid of the element `Z`, as [`sg2_like`](@ref) with 99 shells and the SG-3
 partitions; an element without a row has the unpruned (99, 590) Mura–Knowles grid.
+
+Not exported: the PBE energy error against the unpruned limit grid is 2.5e-5 Eh for water and 2.6e-3 Eh for
+benzene, above the 1e-6 Eh criterion (`docs/src/dft.md`).
 """
 sg3_like(Z::Integer) = _sg_like(SG3_LIKE_TABLE, :sg3_like, 99, 590, Int(Z))
 

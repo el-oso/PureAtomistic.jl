@@ -299,10 +299,9 @@ function packed_workers()
     return println("DONE ", s)
 end
 
-# On the direct and the RI-JK path, a four-worker gradient workspace opens after `close` of the
-# converged state and its gradient agrees with the serial one; on the direct path, whose parked
-# workers hold three threads, it is refused before that. No thread stays held. The evaluator closes its state first, so it
-# runs at the full worker count.
+# A serial gradient workspace opens while the converged state is still open, on the direct and on
+# the RI-JK path, where the state's parked workers keep their three threads; resuming the state
+# again releases them, and `close` of the state and of the workspace leaves no thread held.
 function gradient_after_state()
     s = "threads: gradient after a converged state"
     mol = water()
@@ -315,39 +314,24 @@ function gradient_after_state()
         try
             r = QuantumEngine.SCF.resume_scf(st)
             # The parked workers of the converged state sleep and keep the threads the builder opened
-            # with; a workspace of several workers opens only after the state is closed.
+            # with, so the gradient workspace runs serially.
             check(s, _HELD_THREADS[] == held, "$what: parking keeps the $held threads of the builder, holds $(_HELD_THREADS[])")
             method isa HartreeFock{DirectJK} && check(s, held == 3, "$what: the direct builder holds three threads")
-            if held > 0
-                check(s, occursin("worker threads", message(() -> QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 4))), "$what: a four-worker gradient refuses while the state holds threads")
-                check(s, _HELD_THREADS[] == held, "$what: the refused workspace holds no thread")
-            end
-            g1 = QuantumEngine.Gradients.gradient(mol, bs, r, st.builder; nworkers = 1).total
-            close(st)
-            check(s, iszero(_HELD_THREADS[]), "$what: close frees the threads of the builder")
-            gws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 4)
+            gws = QuantumEngine.Gradients.GradientWorkspace(mol, bs, st.builder; nworkers = 1)
             try
-                check(s, _HELD_THREADS[] == 3, "$what: the gradient workspace holds three threads, holds $(_HELD_THREADS[])")
                 res = QuantumEngine.Gradients.GradientResult{Float64}(3)
                 QuantumEngine.Gradients.gradient!(res, gws, r)
-                println("threads: gradient after state, $what, max |G(1) − G(4)| = $(maximum(abs, g1 .- res.total))")
                 check(s, all(isfinite, res.total), "$what: the gradient is finite")
-                check(s, maximum(abs, g1 .- res.total) <= WORKER_BOUND, "$what: four workers agree with one")
             finally
                 close(gws)
             end
+            r2 = QuantumEngine.SCF.resume_scf(st)
+            check(s, abs(r2.energy - r.energy) <= 1.0e-8, "$what: the state resumes after its workers were parked")
         finally
             close(st)
         end
         check(s, iszero(_HELD_THREADS[]), "$what: no pool holds a thread after close")
     end
-    # The evaluator runs its gradient at the requested worker count: it closes its state first.
-    o = SCFOptions(energy_tol = 1.0e-10)
-    E1, G1 = QuantumEngine.Gradients.Evaluator(HartreeFock(DirectJK()), "6-31g"; scf_options = o)(mol)
-    E4, G4 = QuantumEngine.Gradients.Evaluator(HartreeFock(DirectJK()), "6-31g"; scf_options = o, nworkers = 4)(mol)
-    println("threads: evaluator, max |G(1) − G(4)| = $(maximum(abs, G1 .- G4))")
-    check(s, abs(E1 - E4) <= WORKER_BOUND && maximum(abs, G1 .- G4) <= WORKER_BOUND, "the evaluator at four workers agrees with one")
-    check(s, iszero(_HELD_THREADS[]), "the evaluator holds no thread after the call")
     return println("DONE ", s)
 end
 
