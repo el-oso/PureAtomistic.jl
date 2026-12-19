@@ -153,6 +153,28 @@ function ri_builder_run(::Type{T}, water, data) where {T}
     for ref in refs
         ks_gradient_run(ref, ref isa SCFm.RestrictedReference ? water : cation, bs, og, T)
     end
+    for mol in (water, cation)
+        evaluator_run(SCFm.HartreeFock(SCFm.DirectJK()), mol, og)
+    end
+    T === Float64 && evaluator_run(SCFm.HartreeFock(SCFm.RIJK(aux)), water, og)
+    return nothing
+end
+
+# The evaluator on `mol` twice (the second call starts from the first density), and for Hartree-Fock on
+# the direct path in Float64 the gradient of an input file with its force output. A function of its own,
+# so that each call compiles for concrete argument types.
+function evaluator_run(m, mol, o)
+    SCFm = QuantumEngine.SCF
+    ev = QuantumEngine.Gradients.Evaluator(m, "sto-3g"; scf_options = o)
+    ev(mol)
+    ev(mol)
+    if m isa SCFm.HartreeFock{SCFm.DirectJK} && o isa SCFm.SCFOptions{Float64} && mol.multiplicity == 1
+        mktempdir() do dir
+            inp = joinpath(dir, "w.inp")
+            write(inp, "geometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis sto-3g\nmethod hf\n")
+            QuantumEngine.Gradients.gradient_from_input(inp; output = joinpath(dir, "w.xyz"))
+        end
+    end
     return nothing
 end
 
