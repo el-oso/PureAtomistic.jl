@@ -8,8 +8,7 @@
 Kohn–Sham density functional theory with the functional of `spec` (from [`resolve_functional`](@ref
 QuantumEngine.DFT.resolve_functional); `spec` with no functional is Hartree–Fock), its J and K formed
 by the path `jk`, and the atomic grid `grid`: one `AtomicGridSpec`, or a dictionary from atomic
-number to `AtomicGridSpec` with an entry for every element of the molecule. The functional must be
-of the LDA or GGA family. The method of [`fock_builder`](@ref) that returns a [`KSBuilder`](@ref).
+number to `AtomicGridSpec` with an entry for every element of the molecule. The method of [`fock_builder`](@ref) that returns a [`KSBuilder`](@ref).
 """
 struct KohnSham{S <: XCSpec, J <: AbstractJKPath, G <: Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}} <: AbstractMethod
     spec::S
@@ -77,13 +76,6 @@ end
 # The checks of a Kohn–Sham configuration that need neither the grid nor `S` and `H`.
 function _check_builder(m::KohnSham, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int)
     _check_nworkers(nworkers)
-    if !(m.spec.family in (:none, :lda, :gga))
-        throw(
-            ArgumentError(
-                @msg("scf: the exchange-correlation potential supports the families lda and gga, not $(m.spec.family) (method $(m.spec.name))")
-            )
-        )
-    end
     w_xc, w_jk = _ks_workers(nworkers)
     _check_builder(HartreeFock(m.jk), bs, w_jk, memory_limit_bytes, max_occupied)
     w_xc > 1 && _check_threads(w_xc - 1; extra = w_jk - 1)

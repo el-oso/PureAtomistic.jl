@@ -1620,7 +1620,7 @@ function workload_part_6(data, io, m, water)
                 DFTm.batch_rho(abd, v); DFTm.batch_sigma(abd, v); DFTm.batch_tau(abd, v); DFTm.batch_gradient(abd, v)
             end
             gx = DFTm.build_grid(water, bsd, spec0, T)
-            for name in (:lda, :pbe)
+            for name in (:lda, :pbe, :tpss)
                 wx = DFTm.XCWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), wx, Pd)
                 DFTm.xc_energy_potential!(zeros(T, bsd.nao, bsd.nao), zeros(T, bsd.nao, bsd.nao), wx, Pd, Pd)

@@ -205,7 +205,7 @@ end
     sigs = Any[
         (xc_energy_potential!, (M, M, typeof(ws), M, M)),
         (DFT._xc_batch_spin!, (W, J, Int)),
-        (DFT._scatter_block!, (M, W, M, DFT.AOBatch{Float64}, Int)),
+        (DFT._scatter_block!, (M, W, M, DFT.AOBatch{Float64}, Int, Int, Val{:gga})),
         (DFT._run_job!, (typeof(ws),)),
         (DFT._reduce_potential!, (M, typeof(ws), Val{:V})),
         (DFT._reduce_potential!, (M, typeof(ws), Val{:Vβ})),

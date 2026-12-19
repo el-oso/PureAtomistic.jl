@@ -166,8 +166,7 @@ end
     bs = build_basis(mol, "6-31g")
     grid = build_grid(mol, bs, grid_level_spec(0))
     pbe = resolve_functional(Val(:pbe), Float64)
-    @test_throws "dft: the exchange-correlation potential supports the families lda and gga, not mgga (method tpss)" XCWorkspace{Float64}(resolve_functional(Val(:tpss), Float64), grid, bs)
-    @test_throws "not none (method rhf)" XCWorkspace{Float64}(resolve_functional(Val(:rhf), Float64), grid, bs)
+    @test_throws "dft: the exchange-correlation potential supports the families lda, gga and mgga, not none (method rhf)" XCWorkspace{Float64}(resolve_functional(Val(:rhf), Float64), grid, bs)
     @test_throws "dft: nworkers must be at least 1, got 0" XCWorkspace{Float64}(pbe, grid, bs; nworkers = 0)
     @test_throws "dft: the grid is a MolecularGrid{Float64} but the workspace is for Float32" XCWorkspace{Float32}(pbe, grid, bs)
     ws = XCWorkspace(pbe, grid, bs)
@@ -221,7 +220,7 @@ end
         (DFT._xc_family, (typeof(ws.job.f),)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    @test_throws "not mgga" DFT._xc_outputs(ws.job.f, ws.job.workers[1].batch, Val(:mgga))
+    @test_throws "not meta" DFT._xc_outputs(ws.job.f, ws.job.workers[1].batch, Val(:meta))
     @test_throws "not none" DFT._xc_outputs_spin(nothing, ws.job.workers[1].batch, Val(:none))
     close(ws)
 end

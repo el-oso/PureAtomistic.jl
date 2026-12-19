@@ -129,6 +129,7 @@ the smallest energy over (300, 2702), (600, 2702), (300, 5810) and (600, 5810):
 | `dsd_pbep86` | −76.134188001779 | 3.9e-9 |
 | `o2_pbe` | −150.128313754781 | 6.2e-10 |
 | `o2_b3lyp` | −150.267545918285 | 8.3e-11 |
+| `o2_tpss` | −150.293369422714 | 1.2e-9 |
 
 For `lda` to `pbe0`, (150, 2702) and (300, 1454) are within 8e-11 of each limit. For the double
 hybrids the energy is the Kohn–Sham part; at (600, 5810) B2PLYP's MP2 is −0.156091567119 and its
@@ -181,14 +182,14 @@ From this directory on a Linux host with the build above:
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./keyword.sh
     NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh tpss b2plyp dsd_pbep86
-    MOL=o2 NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh pbe b3lyp
+    MOL=o2 NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh pbe b3lyp tpss
     NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh tpss b2plyp dsd_pbep86
-    MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp
+    MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp tpss
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./default-grid.sh
     ./trim.sh
 
 `MOL=o2` before `run.sh` or `limit.sh` runs the O2 triplet, and the methods to run follow the
-script (`./run.sh tpss b2plyp dsd_pbep86`, `MOL=o2 ./limit.sh pbe b3lyp`); `NP` sets the MPI
-process count (default 4; the runs of `tpss`, `b2plyp`, `dsd_pbep86`, `o2_pbe`, `o2_b3lyp` and
+script (`./run.sh tpss b2plyp dsd_pbep86`, `MOL=o2 ./limit.sh pbe b3lyp tpss`); `NP` sets the MPI
+process count (default 4; the runs of `tpss`, `b2plyp`, `dsd_pbep86`, `o2_pbe`, `o2_b3lyp`, `o2_tpss` and
 `default-grid.sh` used 2). Outputs go to `work/` (ignored); `trim.sh` writes `outputs/`, leaving
 out the job header.

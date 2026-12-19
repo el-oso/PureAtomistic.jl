@@ -1,5 +1,5 @@
 # NWChem 7.3.1 reference energies (hartree): water/6-31G, restricted Kohn-Sham, and the O2 triplet
-# in 6-31G, unrestricted (the keys o2_pbe and o2_b3lyp).
+# in 6-31G, unrestricted (the keys o2_pbe, o2_b3lyp and o2_tpss).
 # "stock" is the release build (build.sh); "patched" is the same source with the absolute Becke
 # weight cutoff of grid_beckew.F set to zero (weight-cutoff.sh). README.md gives the inputs, the
 # xc lines and why the converged limits come from the patched build. Each energy is the
@@ -384,6 +384,41 @@ sequence = [
     { grid = [500, 2702], energy = -150.267545738751 },
     { grid = [600, 3470], energy = -150.267545628863 },
     { grid = [800, 5810], energy = -150.267545163899 },
+]
+
+[limit.o2_tpss]
+energy = -150.293369422714
+build = "patched"
+grid = [600, 5810]
+# Largest minus smallest energy over (300, 2702), (600, 2702), (300, 5810), (600, 5810).
+spread = 1.2e-9
+sequence = [
+    { grid = [150, 2702], energy = -150.293369424407 },
+    { grid = [300, 2702], energy = -150.293369423951 },
+    { grid = [600, 2702], energy = -150.293369423846 },
+    { grid = [300, 1454], energy = -150.293369409044 },
+    { grid = [300, 5810], energy = -150.293369422746 },
+    { grid = [600, 5810], energy = -150.293369422714 },
+]
+
+[matched.o2_tpss]
+energy = -150.293367559919
+build = "stock"
+# 75 radial points (74 kept for O: README.md), Lebedev 302, radial scale 3.3 R_BS.
+grid = [75, 302]
+
+[stock_sequence.o2_tpss]
+build = "stock"
+sequence = [
+    { grid = [75, 302], energy = -150.293367498284 },
+    { grid = [100, 434], energy = -150.293369739631 },
+    { grid = [150, 590], energy = -150.293369309910 },
+    { grid = [200, 974], energy = -150.293369413822 },
+    { grid = [300, 1454], energy = -150.293369354031 },
+    { grid = [400, 2030], energy = -150.293369304880 },
+    { grid = [500, 2702], energy = -150.293369193451 },
+    { grid = [600, 3470], energy = -150.293369049633 },
+    { grid = [800, 5810], energy = -150.293368443304 },
 ]
 
 [weight_cutoff_test]
