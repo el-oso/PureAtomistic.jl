@@ -108,6 +108,7 @@ const _LIVE_GATES = Threads.Atomic{Int}(0)
 const _POOL_OPEN = 0
 const _POOL_FAILED = 1
 const _POOL_CLOSED = 2
+const _POOL_PARKED = 3      # stopped by `park!`; the next loop starts the workers again
 
 # The state the workers share. Worker `k` waits on `start[k]` for a new loop number, runs chunk `k`
 # of phase `phase` of `job[][1]` and counts itself on `done`; loop number -1 stops it. A worker whose
@@ -131,33 +132,40 @@ end
 # time, and a second loop or a `close` during a loop would take or withhold the answers on `done`
 # that the first one waits for.
 mutable struct ChunkWorkers{J}
-    const pool::_WorkerPool{J}
+    pool::_WorkerPool{J}                # replaced by a new pool when parked workers restart
+    const nworkers::Int
     @atomic busy::Bool
     @atomic state::Int
     function ChunkWorkers{J}(nchunks::Integer) where {J}
         nchunks >= 1 || throw(ArgumentError(@msg("integrals: the chunk workers need at least one chunk, got $nchunks")))
         nw = Int(nchunks) - 1
-        nw > 0 && _check_threads(nw)
-        pool = _WorkerPool{J}(
-            [_OSGate() for _ in 1:nw], _OSGate(), _OSGate(), Task[], fill(false, nw), Ref(Vector{J}(undef, 1)), Ref(0), Ref(0),
-        )
-        w = new{J}(pool, false, _POOL_OPEN)
-        Threads.atomic_add!(_HELD_THREADS, nw)
-        for k in 1:nw
-            push!(pool.tasks, Threads.@spawn :default _worker_loop!(pool, k))
-        end
-        # The calling thread waits in the OS, so no worker can start on it and keep it.
-        if nw > 0 && !_os_await_count(pool.started, nw, _START_SECONDS)
-            _stop_pool(pool)
-            throw(
-                ErrorException(
-                    @msg("integrals: $nw chunk workers did not all start within $_START_SECONDS s: other tasks keep the threads they need busy")
-                )
-            )
-        end
+        w = new{J}(_start_pool(J, nw), nw, false, _POOL_OPEN)
         finalizer(_stop_when_unreachable, w)
         return w
     end
+end
+
+# A pool of `nw` workers, started and waiting for their first loop; they hold `nw` threads until
+# `_stop_pool`.
+function _start_pool(::Type{J}, nw::Int) where {J}
+    nw > 0 && _check_threads(nw)
+    pool = _WorkerPool{J}(
+        [_OSGate() for _ in 1:nw], _OSGate(), _OSGate(), Task[], fill(false, nw), Ref(Vector{J}(undef, 1)), Ref(0), Ref(0),
+    )
+    Threads.atomic_add!(_HELD_THREADS, nw)
+    for k in 1:nw
+        push!(pool.tasks, Threads.@spawn :default _worker_loop!(pool, k))
+    end
+    # The calling thread waits in the OS, so no worker can start on it and keep it.
+    if nw > 0 && !_os_await_count(pool.started, nw, _START_SECONDS)
+        _stop_pool(pool)
+        throw(
+            ErrorException(
+                @msg("integrals: $nw chunk workers did not all start within $_START_SECONDS s: other tasks keep the threads they need busy")
+            )
+        )
+    end
+    return pool
 end
 
 # How long a constructor waits for its workers to start.
@@ -194,6 +202,38 @@ _release!(w::ChunkWorkers) = (@atomic w.busy = false; nothing)
 # stop to a new task.
 function _stop_when_unreachable(w::ChunkWorkers)
     (@atomic w.state) == _POOL_OPEN && Threads.@spawn _stop_pool(w.pool)
+    return nothing
+end
+
+"""
+    park!(w::ChunkWorkers) -> nothing
+
+Stop the workers of `w` and free their threads, keeping `w` usable: the next `run_chunks!` starts
+new workers, which throws an `ArgumentError` when the threads are no longer free. Parking closed,
+failed or parked workers does nothing. Throws an `ArgumentError` while a loop runs on `w`.
+"""
+function park!(w::ChunkWorkers)
+    _acquire!(w)
+    try
+        if (@atomic w.state) == _POOL_OPEN
+            _stop_pool(w.pool)
+            @atomic w.state = _POOL_PARKED
+        end
+    finally
+        _release!(w)
+    end
+    return nothing
+end
+
+# Starts the workers of parked `w`; releases `w` when it throws.
+@noinline function _restart!(w::ChunkWorkers{J}) where {J}
+    try
+        w.pool = _start_pool(J, w.nworkers)
+        @atomic w.state = _POOL_OPEN
+    catch
+        _release!(w)
+        rethrow()
+    end
     return nothing
 end
 
@@ -259,12 +299,13 @@ end
 # `TaskFailedException`, after which the workers are stopped and every later loop throws.
 function run_chunks!(w::ChunkWorkers{J}, job::J, phase::Int, n::Int) where {J}
     phase > 0 || throw(ArgumentError(@msg("integrals: a chunk phase must be positive, got $phase")))
-    pool = w.pool
     state = @atomic w.state
-    state == _POOL_OPEN || _throw_not_open(state)
-    n == length(pool.start) + 1 ||
-        throw(ArgumentError(@msg("integrals: the chunk workers run $(length(pool.start) + 1) chunks, not $n")))
+    state == _POOL_OPEN || state == _POOL_PARKED || _throw_not_open(state)
+    n == w.nworkers + 1 ||
+        throw(ArgumentError(@msg("integrals: the chunk workers run $(w.nworkers + 1) chunks, not $n")))
     _acquire!(w)
+    state == _POOL_PARKED && _restart!(w)
+    pool = w.pool
     pool.job[][1] = job
     pool.phase[] = phase
     pool.loop[] += 1

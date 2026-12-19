@@ -146,6 +146,23 @@ end
 _release_workspace!(ws::JKWorkspace) = (@atomic ws.busy = false; nothing)
 
 """
+    park!(ws::JKWorkspace) -> nothing
+
+Stop the worker tasks of a threaded `JKWorkspace` and free their threads; the next call on `ws`
+starts them again (see [`park!(::ChunkWorkers)`](@ref park!)). A serial workspace does nothing.
+Throws an `ArgumentError` while a call runs on `ws`.
+"""
+function park!(ws::JKWorkspace)
+    _acquire_workspace!(ws)
+    try
+        isnothing(ws.workers) || park!(ws.workers)
+    finally
+        _release_workspace!(ws)
+    end
+    return nothing
+end
+
+"""
     close(ws::JKWorkspace) -> nothing
 
 Stop the worker tasks of a threaded `JKWorkspace` and free their threads; every later call on

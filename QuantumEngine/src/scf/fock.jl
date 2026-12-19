@@ -201,6 +201,16 @@ function Base.close(b::HFBuilder)
 end
 
 """
+    park!(b::HFBuilder) -> nothing
+
+Frees the threads of the builder's `JKWorkspace` pool; the next Fock build starts it again.
+"""
+function park!(b::HFBuilder)
+    b.jk isa JKWorkspace && park!(b.jk)
+    return nothing
+end
+
+"""
     RIBuilder{T<:AbstractFloat,R,C,W} <: AbstractFockBuilder{T}
 
 The Hartree–Fock builder on density-fitted J and K: the path `path` (an [`RIJ`](@ref),
@@ -437,6 +447,26 @@ function Base.close(b::RIBuilder)
     close(b.ctx)
     return nothing
 end
+
+"""
+    park!(b::RIBuilder) -> nothing
+
+Frees the threads of the pools of the builder's `JKWorkspace` and `RIContext`; the next Fock build
+starts them again.
+"""
+function park!(b::RIBuilder)
+    b.jk isa JKWorkspace && park!(b.jk)
+    park!(b.ctx)
+    return nothing
+end
+
+"""
+    park!(b::AbstractFockBuilder) -> nothing
+
+Frees the threads that the builder's worker pools hold; the next Fock build starts them again. A
+builder without a pool does nothing.
+"""
+park!(::AbstractFockBuilder) = nothing
 
 """
     exact_exchange(b::AbstractFockBuilder{T}) -> T

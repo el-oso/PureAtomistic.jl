@@ -427,6 +427,23 @@ function _check_cond(::Type{T}, aux::BasisSet, λ::Vector{Float64}, cut::Float64
 end
 
 """
+    park!(ctx::RIContext) -> nothing
+
+Stop the worker tasks of a threaded direct `RIContext` and free their threads; the next call on
+`ctx` starts them again (see [`park!(::ChunkWorkers)`](@ref park!)). A serial or in-core context
+does nothing. Throws an `ArgumentError` while a call runs on `ctx`.
+"""
+function park!(ctx::RIContext)
+    _acquire_ri!(ctx)
+    try
+        isnothing(ctx.workers) || park!(ctx.workers)
+    finally
+        _release_ri!(ctx)
+    end
+    return nothing
+end
+
+"""
     close(ctx::RIContext) -> nothing
 
 Stop the worker tasks of a threaded direct `RIContext` and free their threads; every later call
