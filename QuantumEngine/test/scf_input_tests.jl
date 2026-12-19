@@ -243,7 +243,7 @@ end
 end
 
 @testitem "input: J/K path" setup = [Fixtures, InputRef] begin
-    using QuantumEngine.SCF: _packed_eri_bytes
+    using QuantumEngine.Integrals: _packed_eri_bytes
     water = Fixtures.water()
     inp = mk(water; basis = "6-31g", scf_convergence = 1.0e-10)
     bs = build_basis(water, "6-31g")

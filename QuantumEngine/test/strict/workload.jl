@@ -434,7 +434,7 @@ function input_run(::Type{T}, mol) where {T}
     end
     run(inp(cation; guess = :sad, guess_charges = zeros(Int, length(mol.atoms)), guess_spins = [1; zeros(Int, length(mol.atoms) - 1)]), cation)
     bs = build_basis(mol, "sto-3g", T)
-    run(inp(mol); memory_limit_bytes = Int(SCFm._packed_eri_bytes(T, bs.nao)) - 1)
+    run(inp(mol); memory_limit_bytes = Int(QuantumEngine.Integrals._packed_eri_bytes(T, bs.nao)) - 1)
     if T === Float64
         run(inp(mol; use_ri_j = true))
         run(inp(mol; use_ri_j = true, use_ri_k = true, aux_basis = "def2-universal-jkfit"))
