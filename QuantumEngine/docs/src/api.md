@@ -520,6 +520,9 @@ QuantumEngine.Geometry.bmatrix!
 QuantumEngine.Geometry.primitive_values!
 QuantumEngine.Geometry.ginverse!
 QuantumEngine.Geometry.back_transform!
+QuantumEngine.Geometry.ModelHessianWorkspace
+QuantumEngine.Geometry.model_hessian
+QuantumEngine.Geometry.model_hessian!
 ```
 
 ## JSON reader

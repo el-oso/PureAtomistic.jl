@@ -25,10 +25,12 @@ using ..SCF: EigenWorkspace, symmetric_eigen!
 
 include("types.jl")
 include("internals.jl")
+include("model_hessian.jl")
 
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
 export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
+export ModelHessianWorkspace, model_hessian, model_hessian!
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
