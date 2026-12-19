@@ -94,6 +94,25 @@ end
         (park!, (typeof(ctx),)),
         (unpark!, (typeof(ctx),)),
     ]
+    z = zeros(bs.nao, bs.nao)
+    ks = SCF.fock_builder(
+        SCF.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe), Float64), DirectJK()), RestrictedReference(), bs, mol, z, z;
+        nworkers = 1, memory_limit_bytes = 512_000_000
+    )
+    append!(
+        sigs, Any[
+            (run_chunks!, (ChunkWorkers{ParkJob}, ParkJob, Int, Int)),
+            (Integrals._throw_not_open, (Int,)),
+            (park!, (typeof(ks),)),
+            (unpark!, (typeof(ks),)),
+            (park!, (typeof(ks.xc.ws),)),
+            (unpark!, (typeof(ks.xc.ws),)),
+            (SCF._park_xc, (typeof(ks.xc),)),
+            (SCF._unpark_xc, (typeof(ks.xc),)),
+            (SCF._park_xc, (Nothing,)),
+            (SCF._unpark_xc, (Nothing,)),
+        ]
+    )
     for st in sts
         push!(sigs, (park!, (typeof(st.builder),)))
         push!(sigs, (unpark!, (typeof(st.builder),)))
@@ -102,4 +121,5 @@ end
     results = test_signatures(sigs; guarantees = (:typestable, :noboxing))
     @test all(r -> r.status === :pass, results)
     foreach(close, sts)
+    close(ks)
 end
