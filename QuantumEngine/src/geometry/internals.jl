@@ -202,44 +202,85 @@ const BEND_MAX = 175.0
 
 _in_bend_window(X, i, j, k) = BEND_MIN < rad2deg(_bend(_point(X, i), _point(X, j), _point(X, k))) < BEND_MAX
 
+# The primitives of a geometry are produced in a fixed order by `_traverse`, into a sink that either
+# collects them or compares each with the list it holds, so that the same traversal builds a list and
+# checks, without allocating, that a geometry still gives it.
+struct _CollectSink
+    prims::Vector{Primitive}
+end
+
+mutable struct _CompareSink
+    const prims::Vector{Primitive}
+    count::Int
+    same::Bool
+end
+
+@inline _emit(s::_CollectSink, p::Primitive) = (push!(s.prims, p); nothing)
+
+@inline function _emit(s::_CompareSink, p::Primitive)
+    s.count += 1
+    (s.count <= length(s.prims) && s.prims[s.count] == p) || (s.same = false)
+    return nothing
+end
+
 # The stretches (pairs below the bond limit, in the order of `i < j`), the bends at each vertex over
 # the pairs of its neighbors, and, with `torsions`, a torsion for every chain i–j–k–l of bonds whose
 # two bends are in the window (each once, with j < k). With no stretch at all, every pair is a stretch.
-function _primitives(X::Matrix{T}, Z::Vector{Int}, torsions::Bool) where {T}
+# `nbr` (`n × n`) and `cnt` (`n`) hold the neighbors of each atom in increasing order.
+function _traverse(sink, X::Matrix{T}, Z::Vector{Int}, torsions::Bool, nbr::Matrix{Int}, cnt::Vector{Int}) where {T}
     n = size(X, 2)
-    prims = Primitive[]
-    nbrs = [Int[] for _ in 1:n]
+    fill!(cnt, 0)
+    nstretch = 0
     for i in 1:n, j in (i + 1):n
         d = _stretch(_point(X, i), _point(X, j))
         iszero(d) && throw(ArgumentError(@msg("geometry: atoms $(i) and $(j) coincide")))
         if d < T(BOND_FACTOR) * (T(_bond_radius(Z[i])) + T(_bond_radius(Z[j])))
-            push!(prims, Primitive(Stretch, i, j, 0, 0))
-            push!(nbrs[i], j)
-            push!(nbrs[j], i)
+            _emit(sink, Primitive(Stretch, i, j, 0, 0))
+            cnt[i] += 1
+            nbr[cnt[i], i] = j
+            cnt[j] += 1
+            nbr[cnt[j], j] = i
+            nstretch += 1
         end
     end
-    nstretch = length(prims)
-    for j in 1:n, a in eachindex(nbrs[j]), b in (a + 1):length(nbrs[j])
-        i, k = nbrs[j][a], nbrs[j][b]
-        _in_bend_window(X, i, j, k) && push!(prims, Primitive(Bend, i, j, k, 0))
+    for j in 1:n, a in 1:cnt[j], b in (a + 1):cnt[j]
+        i, k = nbr[a, j], nbr[b, j]
+        _in_bend_window(X, i, j, k) && _emit(sink, Primitive(Bend, i, j, k, 0))
     end
     if torsions
-        for s in 1:nstretch
-            j, k = prims[s].i, prims[s].j
-            for i in nbrs[j], l in nbrs[k]
+        for j in 1:n, c in 1:cnt[j]
+            k = nbr[c, j]
+            k > j || continue
+            for a in 1:cnt[j], b in 1:cnt[k]
+                i, l = nbr[a, j], nbr[b, k]
                 (i == k || l == j || i == l) && continue
                 if _in_bend_window(X, i, j, k) && _in_bend_window(X, j, k, l)
-                    push!(prims, Primitive(Torsion, i, j, k, l))
+                    _emit(sink, Primitive(Torsion, i, j, k, l))
                 end
             end
         end
     end
-    if isempty(prims) && n > 1
+    if iszero(nstretch) && n > 1
         for i in 1:n, j in (i + 1):n
-            push!(prims, Primitive(Stretch, i, j, 0, 0))
+            _emit(sink, Primitive(Stretch, i, j, 0, 0))
         end
     end
-    return prims
+    return nothing
+end
+
+function _primitives(X::Matrix{T}, Z::Vector{Int}, torsions::Bool) where {T}
+    n = size(X, 2)
+    sink = _CollectSink(Primitive[])
+    _traverse(sink, X, Z, torsions, zeros(Int, n, n), zeros(Int, n))
+    return sink.prims
+end
+
+# Whether the geometry `X` gives exactly the list the sink holds; `nbr` and `cnt` are scratch.
+function _same_primitives!(sink::_CompareSink, X::Matrix{T}, Z::Vector{Int}, torsions::Bool, nbr::Matrix{Int}, cnt::Vector{Int}) where {T}
+    sink.count = 0
+    sink.same = true
+    _traverse(sink, X, Z, torsions, nbr, cnt)
+    return sink.same && sink.count == length(sink.prims)
 end
 
 # Whether every atom lies on the line through the first atom and the atom farthest from it.

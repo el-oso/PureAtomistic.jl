@@ -2278,6 +2278,34 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
     end
 end
 
+# Evaluators of the optimizer workload: the all-pairs Morse potential `De (1 − exp(−(r − re)))²`
+# (its gradient allocated per call), and an evaluator that always throws.
+struct WorkloadMorse{T}
+    De::T
+    re::T
+end
+
+function (m::WorkloadMorse{T})(mol::Molecule{T}) where {T}
+    n = length(mol.atoms)
+    G = zeros(T, 3, n)
+    E = zero(T)
+    for j in 1:n, i in 1:(j - 1)
+        d = mol.atoms[i].position - mol.atoms[j].position
+        r = sqrt(sum(abs2, d))
+        ex = exp(-(r - m.re))
+        E += m.De * (1 - ex)^2
+        g = 2 * m.De * (1 - ex) * ex / r
+        for k in 1:3
+            G[k, i] += g * d[k]
+            G[k, j] -= g * d[k]
+        end
+    end
+    return E, G
+end
+
+struct WorkloadFail end
+(::WorkloadFail)(mol) = throw(ErrorException("workload failure"))
+
 # The options, state, convergence test, log line and trajectory frame of `Geometry`, in Float64 and
 # Float32, with their errors.
 function workload_geometry(io, water)
@@ -2343,6 +2371,36 @@ function workload_geometry(io, water)
                 f()
             catch err
                 err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
+        # The redundant-internal optimizer: runs on a Morse evaluator with and without log and
+        # trajectory, the step limit, a topology change, the bound step on its own, and the errors.
+        stiff = WorkloadMorse{T}(T(2.0), T(1.9))
+        Gm.optimize(stiff, mw)
+        Gm.optimize(stiff, mw; log = io, trajectory = io, options = Gm.OptimizationOptions{T}(; max_steps = 2, require_all = false))
+        Gm.optimize(stiff, mw; optimizer = Gm.RICOptimizer{T}(; torsions = false, caps = (0.1, 0.2)))
+        apart = Molecule([Atom("C", T[0, 0, 0]), Atom("C", T[3.5, 0, 0]), Atom("C", T[1.4, 3.3, 0])])
+        Gm.optimize(WorkloadMorse{T}(T(0.2), T(4.2)), apart)
+        bound = Gm._bind(Gm.RICOptimizer{T}(), stiff, mw, Gm.OptimizationOptions{T}(), 2^31)
+        ev0 = stiff(mw)
+        Gm.step!(bound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
+        Gm.converged(bound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
+        for f in (
+                () -> Gm.optimize(WorkloadFail(), mw),
+                () -> Gm.optimize(stiff, mw; constraints = [1]),
+                () -> Gm.optimize(stiff, mw; memory_limit_bytes = 1),
+                () -> Gm.optimize(m -> (T(NaN), zeros(T, 3, 3)), mw),
+                () -> Gm.optimize(m -> (T(0), zeros(T, 3, 2)), mw),
+                () -> Gm.step!(Gm.RICOptimizer{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),
+                () -> Gm.step!(bound, Gm.OptimizationState(zeros(T, 3, 2), T(0), zeros(T, 3, 2))),
+                () -> Gm.RICOptimizer{T}(; caps = (0.3,)),
+                () -> Gm.RICOptimizer{T}(; initial_inverse = (2.0, 0.0, 8.0)),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch, CompositeException} || rethrow()
                 showerror(io, err)
             end
         end

@@ -227,6 +227,21 @@
             const RI64 = RedundantInternals{Float64}
             internals_kw(m, torsions) = internals(m; torsions)
             back_transform_kw(X, ri, dq, maxiter, tol) = back_transform!(X, ri, dq; maxiter, tol)
+            using QuantumEngine.Geometry: RICOptimizer, optimize, step!
+            struct TrimQuad end
+            function (::TrimQuad)(mol::Molecule{Float64})
+                G = zeros(3, length(mol.atoms))
+                E = 0.0
+                for (c, a) in enumerate(mol.atoms), k in 1:3
+                    d = a.position[k] - 0.1 * k * c
+                    G[k, c] = d
+                    E += d * d / 2
+                end
+                return E, G
+            end
+            new_ric() = RICOptimizer{Float64}()
+            optimize_run(ev, mol) = optimize(ev, mol)
+            optimize_log(ev, mol, log, trajectory) = optimize(ev, mol; log, trajectory)
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -935,5 +950,9 @@
         # The simplified Lindh model Hessian.
         model_hessian(Mol, Val{:lindh_simplified}),
         model_hessian!(Matrix{Float64}, MHW64, Mol, Val{:lindh_simplified}),
+        # The redundant-internal optimizer and its driver.
+        new_ric(),
+        optimize_run(TrimQuad, Mol),
+        optimize_log(TrimQuad, Mol, IOBuffer, IOBuffer),
     )
 end

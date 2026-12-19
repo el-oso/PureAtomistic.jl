@@ -525,6 +525,8 @@ QuantumEngine.Geometry.back_transform!
 QuantumEngine.Geometry.ModelHessianWorkspace
 QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
+QuantumEngine.Geometry.RICOptimizer
+QuantumEngine.Geometry.optimize
 ```
 
 ## Gradients
