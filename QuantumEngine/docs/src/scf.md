@@ -1529,9 +1529,10 @@ the Apple M6 clock cannot be pinned. A call over 2 s is a single sample. The ora
 size is recorded on the Mac only. The Julia runtime baseline is 332 MiB ([Oracle timing measurements](gradients.md)).
 No guard failed and no cell is at or below 1.
 
-Not timed: `g_total` of O2 at 4 threads on the Linux host fails with an `ArgumentError` from
-`ChunkWorkers` (`_check_threads`: the 4-thread SCF's pool still holds 3 of the 4 threads when the gradient
-asks for 3 more), before any sample; `g_total` of O2 has no cached oracle entry for the Apple M6.
+The `g_total` cells of O2 are timed at QuantumEngine commit d4dc9515 (Linux and Apple M6, 1 and 4 threads);
+the timing arm closes the SCF state before the gradient workspace opens. `g_total` of O2 has no cached
+oracle entry for the Apple M6, so its two Apple M6 cells are QuantumEngine only. The 4-thread `g_total`
+time is slower than the 1-thread time on both hosts (Linux 53.81 vs 50.77 ms, Apple M6 16.29 vs 15.25 ms).
 
 #### Linux gate host
 
@@ -1539,7 +1540,8 @@ asks for 3 more), before any sample; `g_total` of O2 has no cached oracle entry 
 |---|---|---|---|---|---|---|---|---|
 | benzene | `scf_rhf` | 1 | 1.32 s | 422.22 s | native, 8871d5f | 320.73 | 1645 MiB | — |
 | benzene | `scf_rhf` | 4 | 600.07 ms | 112.9 s | native, 8871d5f | 188.15 | 1529 MiB | — |
-| O2 (6-31G) | `g_total` | 1 | 54.55 ms | 6.74 s | native, 8871d5f | 123.53 | — | — |
+| O2 (6-31G) | `g_total` | 1 | 50.77 ms | 6.74 s | native, 8871d5f | 132.74 | — | — |
+| O2 (6-31G) | `g_total` | 4 | 53.81 ms | 2.06 s | release, 8871d5f | 38.35 | — | — |
 | O2 (6-31G) | `scf_uhf` | 1 | 19.59 ms | 4.95 s | native, 8871d5f | 252.67 | 1591 MiB | — |
 | O2 (6-31G) | `scf_uhf` | 4 | 11.8 ms | 1.54 s | native, 8871d5f | 130.48 | 1544 MiB | — |
 | water | `scf_rhf` | 1 | 7.81 ms | 946.53 ms | native, 8871d5f | 121.24 | 1592 MiB | — |
@@ -1579,6 +1581,8 @@ Rows with no oracle arm:
 | [CuCl4]2- | `scf_rohf` | 4 | 9.13 s | 19 | 480.56 ms | 1852 MiB |
 | [CuCl4]2- | `scf_uhf` | 1 | 17.29 s | 21 | 823.41 ms | 1848 MiB |
 | [CuCl4]2- | `scf_uhf` | 4 | 6.72 s | 21 | 319.79 ms | 1851 MiB |
+| O2 (6-31G) | `g_total` | 1 | 15.25 ms | — | — | 1543 MiB |
+| O2 (6-31G) | `g_total` | 4 | 16.29 ms | — | — | 1530 MiB |
 | O2 (6-31G) | `scf_rohf` | 1 | 4.28 ms | 13 | 328.86 µs | 1543 MiB |
 | O2 (6-31G) | `scf_rohf` | 4 | 3 ms | 13 | 230.61 µs | 1546 MiB |
 | O2 (6-31G) | `scf_roks` | 1 | 158.68 ms | 9 | 17.63 ms | 1658 MiB |
