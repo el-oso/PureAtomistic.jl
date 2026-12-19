@@ -7,9 +7,10 @@
 #   julia --project=PureXC/bench PureXC/bench/libxc_speed.jl [--probes]
 #
 # Runs on macOS and Linux and throws on any other system. Each arm runs in its own child process
-# with one thread (`-t 1`, `OMP_NUM_THREADS=1`); a round keeps one child of each arm alive and
-# times each cell by PureXC and then by the references back to back (`run_round`), so that the times
-# of one cell come from the same machine state. The order of the references rotates from kept round
+# with one thread (`-t 1`, `OMP_NUM_THREADS=1`) that lives for the whole run, every round inside it;
+# each cell an arm times is first run once untimed (`warm_child!`), before the first round that
+# includes it. A round times each cell by PureXC and then by the references back to back
+# (`run_round`), so that the times of one cell come from the same machine state. The order of the references rotates from kept round
 # to kept round (a discarded round is run again in its own order) so that a steady drift of the
 # machine does not favor one of them; the number of kept rounds is a multiple of the number of
 # arms. A child builds the inputs of a cell when the cell arrives, then times it after one untimed
@@ -399,6 +400,12 @@ function child_main(PX, LX, arm, npoints)
     flush(stdout)
     for line in eachline(stdin)
         line == "END" && break
+        if line == "PKG"
+            print_packages()
+            continue
+        end
+        warm = startswith(line, "WARM\t")
+        warm && (line = line[6:end])
         name, spin_s, k_s, prec = split(line, '\t')
         name, spin, k = String(name), Symbol(spin_s), parse(Int, k_s)
         # The cells of a functional arrive together, so the inputs of the previous one are dropped.
@@ -407,11 +414,9 @@ function child_main(PX, LX, arm, npoints)
         fi = findfirst(==(name), FUNCTIONALS)
         isnothing(fi) && error(lazy"unknown functional $name")
         si = findfirst(==(spin), spins())
-        pops = get!(pops_of, (name, spin)) do
-            p = populations(PX, name, spin)
-            println("POPULATION\t", name, " ", spin, "\t", p.grid, "\t", length(p.f64), "\t", length(p.f32))
-            p
-        end
+        pops = get!(() -> populations(PX, name, spin), pops_of, (name, spin))
+        # Printed with every cell, so that each round's record has the populations.
+        println("POPULATION\t", name, " ", spin, "\t", pops.grid, "\t", length(pops.f64), "\t", length(pops.f32))
         pop = prec == "Float64" ? pops.f64 : pops.f32
         key = cell_key(name, spin, k, prec)
         if arm == "purexc"
@@ -420,25 +425,44 @@ function child_main(PX, LX, arm, npoints)
                 draw(pop, npoints, T, spin, cell_seed(fi, si, prec)), constructor(PX, name)(T)
             end
             out = PX.xc_outputs(f, Val(k), x...)
-            r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
-            println("RESULT\t", key, "\t", join(r, '\t'), "\tpurexc")
+            if warm
+                PX.xc_evaluate!(out, f, Val(k), x...)
+                println("WARMED\t", key)
+            else
+                r = time_cell(() -> PX.xc_evaluate!(out, f, Val(k), x...))
+                println("RESULT\t", key, "\t", join(r, '\t'), "\tpurexc")
+            end
         else
             x = get!(() -> draw(pop, npoints, Float64, spin, cell_seed(fi, si, prec)), inputs, (name, spin, prec))
             forms = reference_forms(PX, LX, L, name, spin, k, x)
-            if isempty(forms)
-                arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
-                # Not timed; the calibration still runs, so the calibration of this child is recorded.
-                label, r = "not available", (NaN, calibrate(), calibrate(), 0)
+            if warm
+                for (_, run, _) in forms
+                    run()
+                end
+                println("WARMED\t", key)
             else
-                timed = [(label, time_cell(run)) for (label, run, _) in forms]
-                check_lapl_zero(arm, L, forms)
-                label, r = timed[argmin([t[2][1] for t in timed])]
+                if isempty(forms)
+                    arm == "rustxc" || error(ARM_NAMES[arm], " has no form of ", name)
+                    # Not timed; the calibration still runs, so the calibration of this child is recorded.
+                    label, r = "not available", (NaN, calibrate(), calibrate(), 0)
+                else
+                    timed = [(label, time_cell(run)) for (label, run, _) in forms]
+                    check_lapl_zero(arm, L, forms)
+                    label, r = timed[argmin([t[2][1] for t in timed])]
+                end
+                println("RESULT\t", key, "\t", join(r, '\t'), "\t", label)
             end
-            println("RESULT\t", key, "\t", join(r, '\t'), "\t", label)
         end
         flush(stdout)
     end
-    println("PKG\t", join(("$(v.name)=$(v.version)" for (_, v) in Pkg.dependencies() if v.version !== nothing), ","))
+    print_packages()
+    return
+end
+
+# `PKG <name=version,...>`: the packages of the child's environment.
+function print_packages()
+    println("PKG\t", join(("$(v.name)=$(v.version)" for (_, v) in Pkg.dependencies() if !isnothing(v.version)), ","))
+    flush(stdout)
     return
 end
 
@@ -736,13 +760,16 @@ function commit_label(dir)
     return isempty(git(dir, "status", "--porcelain", "--untracked-files=no", "--", "PureXC", "PureTaylor")) ? sha : sha * "-dirty"
 end
 
-# Reads one line of a child into `res`; returns true for a RESULT line.
+# Reads one line of a child into `res`; returns true for the line that ends the child's answer to a
+# command: RESULT (a timed cell), WARMED (a warm-up call) or PKG.
 function child_line!(res, line)
     f = split(line, '\t')
     if f[1] == "RESULT"
         res.results[f[2]] = (parse(Float64, f[3]), parse(Float64, f[4]), parse(Float64, f[5]))
         res.samples[f[2]] = parse(Int, f[6])
         res.forms[f[2]] = f[7]
+        return true
+    elseif f[1] == "WARMED"
         return true
     elseif f[1] == "POPULATION"
         res.pops[f[2]] = parse.(Int, f[3:5])
@@ -751,11 +778,12 @@ function child_line!(res, line)
             name, ver = split(kv, '=')
             res.pkgs[name] = ver
         end
+        return true
     end
     return false
 end
 
-# Reads lines of child `p` of `arm` into `res` until a RESULT line (`until_result`) or its end.
+# Reads lines of child `p` of `arm` into `res` until the line that ends its answer (`until_result`) or its end.
 function read_child!(res, p, arm, until_result)
     while !eof(p)
         child_line!(res, readline(p)) && until_result && return
@@ -788,60 +816,81 @@ function cell_plan(cache, plan, key, tp, refs; band = BAND)
     return b ? "back to back" : "plan", [arm for arm in refs if b || key in plan[arm]]
 end
 
-# One round. A child of each arm in `order` stays alive for the round. Each cell is timed by PureXC
-# first, then by the references back to back in the round's order: a reference times the cells of
-# its plan, and on macOS also every cell `in_band` of that round, so that a speed-up divides times
-# from the same machine state. `modes[cell]` is "back to back" where the references were timed
-# beside PureXC in the round because of the band, and "plan" otherwise.
-function run_round(order, npoints, plan, cache)
-    procs = Dict(
-        arm => open(
-            setenv(
-                `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`,
-                merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
-            ), "r+",
-        ) for arm in order
+# Starts the child of `arm` and waits for its READY line.
+function start_child(arm, npoints)
+    p = open(
+        setenv(
+            `$(Base.julia_cmd()) -t 1 --project=$(@__DIR__) $(@__FILE__) --child $arm $npoints`,
+            merge(ENV, Dict("OMP_NUM_THREADS" => "1")),
+        ), "r+",
     )
+    try
+        ready = false
+        while !ready && !eof(p)
+            ready = readline(p) == "READY"
+        end
+        ready || error(ARM_NAMES[arm], " child ended before it was ready")
+    catch
+        reap_children((p,))
+        rethrow()
+    end
+    return p
+end
+
+# Runs each cell of `keys` through child `p` of `arm` once, untimed, so that the compilation and
+# first touch of the cell are paid before any round. `warmed[arm]` holds the cells already run.
+function warm_child!(res, p, arm, warmed, keys)
+    for c in cells()
+        key = cell_key(c.functional, c.spin, c.order, c.precision)
+        (key in keys && !(key in warmed[arm])) || continue
+        println(p, "WARM\t", join((c.functional, c.spin, c.order, c.precision), '\t'))
+        flush(p)
+        read_child!(res, p, arm, true)
+        push!(warmed[arm], key)
+    end
+    return
+end
+
+# One round. The child of each arm (`procs`, started on first use and kept alive for all rounds)
+# runs the round's cells; the arms of `order` are those timed. Each cell is timed by PureXC first,
+# then by the references back to back in the round's order: a reference times the cells of its
+# plan, and on macOS also every cell `in_band` of that round, so that a speed-up divides times from
+# the same machine state. `modes[cell]` is "back to back" where the references were timed beside
+# PureXC in the round because of the band, and "plan" otherwise. The cells an arm will time are run
+# once untimed (`warm_child!`) before the first round that includes them.
+function run_round(order, npoints, plan, cache, procs, warmed)
+    for arm in order
+        haskey(procs, arm) || (procs[arm] = start_child(arm, npoints))
+    end
     res = Dict(
         arm => (;
             results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(),
             pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}(), modes = Dict{String, String}(),
         ) for arm in order
     )
-    # A child that ends early leaves the others waiting on stdin: they are killed on the way out.
-    try
-        for arm in order
-            p = procs[arm]
-            ready = false
-            while !ready && !eof(p)
-                ready = readline(p) == "READY"
-            end
-            ready || error(ARM_NAMES[arm], " child ended before it was ready")
-        end
-        refs = filter(!=("purexc"), order)
-        for c in cells()
-            key = cell_key(c.functional, c.spin, c.order, c.precision)
-            line = join((c.functional, c.spin, c.order, c.precision), '\t')
-            println(procs["purexc"], line)
-            flush(procs["purexc"])
-            read_child!(res["purexc"], procs["purexc"], "purexc", true)
-            mode, arms = cell_plan(cache, plan, key, res["purexc"].results[key][1], refs)
-            res["purexc"].modes[key] = mode
-            for arm in arms
-                println(procs[arm], line)
-                flush(procs[arm])
-                read_child!(res[arm], procs[arm], arm, true)
-            end
-        end
-        for arm in order
-            println(procs[arm], "END")
+    allkeys = Set(cell_key(c.functional, c.spin, c.order, c.precision) for c in cells())
+    for arm in order
+        warm_child!(res[arm], procs[arm], arm, warmed, arm == "purexc" || BAND ? allkeys : plan[arm])
+    end
+    refs = filter(!=("purexc"), order)
+    for c in cells()
+        key = cell_key(c.functional, c.spin, c.order, c.precision)
+        line = join((c.functional, c.spin, c.order, c.precision), '\t')
+        println(procs["purexc"], line)
+        flush(procs["purexc"])
+        read_child!(res["purexc"], procs["purexc"], "purexc", true)
+        mode, arms = cell_plan(cache, plan, key, res["purexc"].results[key][1], refs)
+        res["purexc"].modes[key] = mode
+        for arm in arms
+            println(procs[arm], line)
             flush(procs[arm])
-            read_child!(res[arm], procs[arm], arm, false)
-            wait(procs[arm])
-            success(procs[arm]) || error(ARM_NAMES[arm], " child failed")
+            read_child!(res[arm], procs[arm], arm, true)
         end
-    finally
-        reap_children(procs)
+    end
+    for arm in order
+        println(procs[arm], "PKG")
+        flush(procs[arm])
+        read_child!(res[arm], procs[arm], arm, true)
     end
     return res
 end
@@ -1044,7 +1093,20 @@ function libxc_identity(deps)
     return (; version = xclib_version(XCLib(LIBXC_LIB)), build = LIBXC_BUILD)
 end
 
+# The children of the arms live from their first round to the end of the run; they are reaped
+# on every way out.
 function driver_main()
+    procs = Dict{String, Base.Process}()
+    try
+        driver_run(procs)
+    finally
+        reap_children(procs)
+    end
+    return
+end
+
+function driver_run(procs)
+    warmed = Dict(arm => Set{String}() for arm in ARMS)
     isempty(LIBXC_LIB) || !isempty(LIBXC_BUILD) ||
         error("PUREXC_LIBXC_LIB is set but PUREXC_LIBXC_BUILD is not: set it to the build label of the library, for example \"7.0.0_O3_march=native\"")
     occursin(r"\s", LIBXC_BUILD) && error("PUREXC_LIBXC_BUILD must not contain spaces (remote_speed.sh passes it as one word): ", repr(LIBXC_BUILD))
@@ -1122,7 +1184,7 @@ function driver_main()
             order = [a for a in circshift(collect(ARMS), length(kept)) if a == "purexc" || BAND || !isempty(plan[a])]
             l = wait_for_load()
             sw0 = swap_used_mb()
-            r = Dict{String, Any}(run_round(order, npoints, plan, cache))
+            r = Dict{String, Any}(run_round(order, npoints, plan, cache, procs, warmed))
             for arm in ARMS
                 haskey(r, arm) ? (last[arm] = r[arm]) : (r[arm] = (; results = Dict{String, NTuple{3, Float64}}(), forms = Dict{String, String}(), samples = Dict{String, Int}(), pops = Dict{String, Vector{Int}}(), pkgs = Dict{String, String}()))
             end
