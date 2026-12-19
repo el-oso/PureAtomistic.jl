@@ -137,7 +137,7 @@ end
 @testset "whole-SCF rows without an oracle arm" begin
     runs = qe_only_runs()
     @test sort(unique((r.case, only(r.kernels)) for r in runs)) ==
-        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"), ("zncl4", "scf_rhf")]
+        [("cucl4", "scf_rohf"), ("cucl4", "scf_uhf"), ("h2", "opt_total"), ("o2", "scf_rohf"), ("o2", "scf_roks"), ("zncl4", "scf_rhf")]
     @test sort(unique(r.threads for r in runs)) == [1, 4]
     @test all(qe_only, runs) && !any(qe_only, scf_runs())
     # They never enter the oracle's groups: no cache key, no drive.
@@ -457,6 +457,24 @@ end
     @test_throws "scf_roks needs a multiplicity above 1" Base.invokelatest(
         _arm, ["--case", "water", "--kernels", "scf_roks", "--threads", "1", "--nocc", "5", "--reps", "1", "--scf-convergence", "1e-8"], IOBuffer()
     )
+end
+
+@testset "opt_total is a QE-only row that reports no oracle entry" begin
+    runs = [r for r in qe_only_runs() if only(r.kernels) == "opt_total"]
+    @test sort([r.threads for r in runs]) == [1, 4]
+    run = first(runs)
+    oracle_boys_module()
+    a = run_args(run)
+    a[findfirst(==("--reps"), a) + 1] = "1"
+    io = IOBuffer()
+    Base.invokelatest(_arm, ["--case", "h2", "--kernels", "opt_total", a...], io)
+    row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+    @test row["kernel"] == "opt_total" && abs(row["check"] - OPT_ENERGY) <= OPT_ENERGY_TOL
+    @test 1 <= row["iterations"] <= 10 && row["evaluations"] >= row["iterations"] && row["maxrss_bytes"] > 0
+    @test isempty(qe_only_guard(run, [row]))
+    @test length(qe_only_guard(run, [merge(row, Dict("check" => -1.0))])) == 1
+    table, failed = qe_only_cells(runs, Dict(r => [row] for r in runs))
+    @test isempty(failed) && all(c -> c.kernel == "opt_total" && c.oracle == "no oracle entry" && isnothing(c.speedup), table)
 end
 
 @testset "the Libxc reference functional is strict" begin

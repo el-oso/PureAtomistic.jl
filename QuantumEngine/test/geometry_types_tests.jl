@@ -72,6 +72,7 @@ end
     @test converged(loose, state(1.0e-4; ΔE = 1.0, dx_max = 1.0))   # gradient clause alone
     @test converged(loose, state(1.0e-3))                           # energy clause alone, step > 1
     @test !converged(loose, state(1.0e-3; step = 1))                # no energy clause at step 1
+    @test !converged(loose, state(1.0e-3; step = 2))                # none at step 2 either: the oracle's `step > 1` counts from 0
     @test !converged(loose, state(1.0e-3; ΔE = 1.0e-5))             # neither clause
     @test !converged(loose, state(5.0e-4; all = true, ΔE = 1.0e-5)) # g_rms = g_max = 5e-4 ≥ grad_tol
     @test converged(loose, state(4.0e-4; all = true, ΔE = 1.0e-5))  # g_rms = g_max = 4e-4 < grad_tol

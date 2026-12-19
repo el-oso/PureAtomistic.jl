@@ -78,7 +78,8 @@ using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_or
     IterationRecord, KohnSham, RestrictedOpenReference, SADGuess, SCFState, resume_scf
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2, double_hybrid_energy
 using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!, GradientWorkspace, GradientResult,
-    gradient!
+    gradient!, Evaluator
+using QuantumEngine.Geometry: optimize
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -142,7 +143,18 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # they are single long runs recorded in `bench/results/open_shell_acceptance_2026-12-19.toml`, with no oracle arm.
 const QE_ONLY_ROWS = (
     ("cucl4", "scf_uhf"), ("cucl4", "scf_rohf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"),
+    ("h2", "opt_total"),
 )
+
+# The whole geometry optimization the QuantumEngine arm runs (`opt_total`, `QE_ONLY_ROWS`): `optimize`
+# of H2 RHF/STO-3G from ±0.8 bohr on z with the redundant-internal optimizer at its default
+# criteria, `Evaluator` built in each call; `check` is the final energy, `iterations` the optimizer's
+# steps. The oracle cache holds no `opt_total` entry, so its cell reports `OPT_NO_ORACLE`. The
+# final energy must lie within `OPT_ENERGY_TOL` of `OPT_ENERGY` (the bounds of the test item "ric: h2 rhf").
+const QE_OPT_KERNELS = ("opt_total",)
+const OPT_ENERGY = -1.117
+const OPT_ENERGY_TOL = 1.0e-3
+const OPT_NO_ORACLE = "no oracle entry"
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -246,10 +258,10 @@ const SCHWARZ_CUT = 1.0e-12
 # The occupied counts of the guess densities: `Σ Z / 2` where the guess gap there is above
 # `GAP_MIN` (water 3.84 Ha, benzene 1.79e-6 Ha, O2 0.353 Ha, all measured with this arm's
 # `core_guess`).
-const NOCC = Dict("water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50)
+const NOCC = Dict("h2" => 1, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50)
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
-const MULTIPLICITY = Dict("water" => 1, "benzene" => 1, "o2" => 3, "cucl4" => 2, "zncl4" => 1)
+const MULTIPLICITY = Dict("h2" => 1, "water" => 1, "benzene" => 1, "o2" => 3, "cucl4" => 2, "zncl4" => 1)
 const OCCUPIED = Dict("o2" => (9, 7))
 
 # The whole-SCF rows run at the oracle's `scf_convergence` 1e-8, QuantumEngine at `energy_tol`
@@ -600,10 +612,12 @@ end
 """
     arm_case(case) -> (molecule, basis name)
 
-The molecule and basis set of a gate case: for an `INPUT_CASES` case those of its survey input
+The molecule and basis set of a gate case: for `h2` the `opt_total` start, H2 at ±0.8 bohr on z
+in STO-3G; for an `INPUT_CASES` case those of its survey input
 (charge and multiplicity included), otherwise the xyz file of `oracle_cases` in 6-31G.
 """
 function arm_case(case)
+    case == "h2" && return Molecule([Atom("H", [0.0, 0.0, -0.8]), Atom("H", [0.0, 0.0, 0.8])]), "sto-3g"
     case in INPUT_CASES || return case_molecule(case), "6-31g"
     name = case * ".inp"
     inp = parse_inp(read(joinpath(BENCH_DIR, "survey", "inputs", name), String); source = name).input
@@ -687,8 +701,8 @@ function _arm(args, io::IO = stdout)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
+        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
@@ -1015,6 +1029,18 @@ function _arm(args, io::IO = stdout)
                 end
                 checks = (; check = E)
             end
+        elseif kernel in QE_OPT_KERNELS
+            # The whole `optimize` call per sample, at the default criteria; the evaluator is built
+            # in each call, so no density guess carries over between samples.
+            mult = parse(Int, getopt(args, "multiplicity", "1"))
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            omol = Molecule(mol.atoms; multiplicity = mult)
+            run_opt() = optimize(
+                Evaluator(HartreeFock(PackedJK()), basisname; scf_options = SCFOptions(energy_tol = conv, nworkers = threads)), omol
+            )
+            local res
+            mn, md = time_calls(() -> (res = run_opt()), reps)
+            checks = (; check = res.energy, iterations = res.steps, evaluations = res.evaluations, jk = "packed")
         elseif kernel in QE_KS_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
@@ -1536,7 +1562,10 @@ function qe_only_guard(run, qe_rows)
     kernel = only(run.kernels)
     problems = String[]
     for l in qe_rows
-        if kernel == "scf_rohf"
+        if kernel == "opt_total"
+            abs(l["check"] - OPT_ENERGY) <= OPT_ENERGY_TOL ||
+                push!(problems, "$(run.case) $kernel: energy $(l["check"]) differs from $OPT_ENERGY by more than $OPT_ENERGY_TOL")
+        elseif kernel == "scf_rohf"
             e_uhf = ROHF_ABOVE[run.case]
             l["check"] >= e_uhf - ROHF_ABOVE_TOL ||
                 push!(problems, "$(run.case) $kernel: energy $(l["check"]) below the unrestricted energy $e_uhf by more than $ROHF_ABOVE_TOL")
@@ -1579,13 +1608,12 @@ function qe_only_cells(runs, qe_lines)
         end
         iterations = only(unique(l["iterations"] for l in qe))
         t_qe = pooled_median(qe)
-        push!(
-            table, (
-                case = run.case, aux = nothing, kernel, threads = run.threads, t_qe_ns = t_qe, t_oracle_ns = nothing, speedup = nothing,
-                iterations, ns_per_iteration = t_qe / iterations, vs_uhf = nothing, jk = first(qe)["jk"],
-                samples_qe = sum(l -> length(l["samples_ns"]), qe), maxrss_qe_bytes = maximum(l -> l["maxrss_bytes"], qe),
-            )
+        row = (
+            case = run.case, aux = nothing, kernel, threads = run.threads, t_qe_ns = t_qe, t_oracle_ns = nothing, speedup = nothing,
+            iterations, ns_per_iteration = t_qe / iterations, vs_uhf = nothing, jk = first(qe)["jk"],
+            samples_qe = sum(l -> length(l["samples_ns"]), qe), maxrss_qe_bytes = maximum(l -> l["maxrss_bytes"], qe),
         )
+        push!(table, kernel == "opt_total" ? merge(row, (; oracle = OPT_NO_ORACLE)) : row)
     end
     for (i, row) in enumerate(table)
         row.kernel == "scf_rohf" || continue
@@ -2086,7 +2114,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", QE_OPT_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
