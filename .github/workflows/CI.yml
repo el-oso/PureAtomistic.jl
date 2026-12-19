@@ -31,6 +31,7 @@ jobs:
       pureblas: ${{ steps.plan.outputs.pureblas }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       taylor_shards: ${{ steps.plan.outputs.taylor_shards }}
+      quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -123,6 +124,31 @@ jobs:
           PUREXC_EXHAUSTIVE: '1'
         with:
           project: PureXC
+          check_bounds: 'yes'
+          coverage: 'false'
+  # The QuantumEngine items tagged :nightly take about 25 minutes under coverage; they run every night
+  # and not on a push, without coverage (QUANTUMENGINE_NIGHTLY=1 runs only them).
+  quantumengine-nightly:
+    name: QuantumEngine nightly items (Julia 1.13)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_nightly == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_NIGHTLY: '1'
+          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
   pureblas:

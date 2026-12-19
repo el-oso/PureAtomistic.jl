@@ -1,7 +1,6 @@
 # The calls whose compiled specializations the StrictMode gates judge. `check.jl` includes this file
 # in a child process that loads only the package, so no test fixture adds a specialization of its
-# own; the items "test_calls sweep finds no unresolved call" and "every exemption is used and
-# reasoned" include it as well.
+# own.
 using QuantumEngine
 using QuantumEngine.Errors: @msg
 using StaticArrays: SVector, SMatrix

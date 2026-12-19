@@ -9,6 +9,8 @@ include(joinpath(@__DIR__, "shards.jl"))
 # :blocked_on_purexc items (waiting for a PureXC functional) only with
 # QUANTUMENGINE_PUREXC_BLOCKED=1, :checks items (the StrictMode, TrimCheck, Aqua, layer and other
 # gate checks) only with QUANTUMENGINE_CHECKS=1, which CI sets, and :gpu items never in this suite.
+# :nightly items (minutes each, run by the nightly CI job) run only with QUANTUMENGINE_NIGHTLY=1, and
+# then only they run.
 # QUANTUMENGINE_ONLY=<stem> runs only the items of the test file `<stem>.jl`. QUANTUMENGINE_TEST_FILES, a
 # comma-separated list of test file names, runs only the items of those files, and
 # QUANTUMENGINE_TEST_ITEMS, a newline-separated list of item names, only the items of those names (the
@@ -19,6 +21,7 @@ const SLOW = get(ENV, "QUANTUMENGINE_SLOW", "") == "1"
 const PUREXC_BLOCKED = get(ENV, "QUANTUMENGINE_PUREXC_BLOCKED", "") == "1"
 const ORACLE_SRC = !isempty(get(ENV, "QUANTUM_ENGINE_ORACLE_SRC", ""))
 const CHECKS = get(ENV, "QUANTUMENGINE_CHECKS", "") == "1"
+const NIGHTLY = get(ENV, "QUANTUMENGINE_NIGHTLY", "") == "1"
 const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
@@ -30,6 +33,7 @@ const SHARD = parse(Int, get(ENV, "QE_SHARD", "0"))
 in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 
 function selected(ti)
+    (:nightly in ti.tags) == NIGHTLY || return false
     in_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false

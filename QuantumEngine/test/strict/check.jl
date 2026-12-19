@@ -13,7 +13,8 @@
 # with `sweep = true`) judges `:noalloc` and `:noboxing` on every compiled specialization of the
 # package. The proof (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`)
 # judges the compiled specializations of the entry points (`entry_regex`), which cover the call tree
-# under each. `:noalloc` is judged only on functions whose names end in `!`, as the package policy
+# under each; the `:noboxing` proof skips a signature whose specialization is called inside the
+# call tree of another proved signature (`tree_roots`). `:noalloc` is judged only on functions whose names end in `!`, as the package policy
 # states, and only by the scan here: the tests of the kernels carry `@test_noalloc` proofs.
 #
 # The module sweeps judge the functions the package owns, one submodule at a time; the top module
@@ -31,6 +32,9 @@
 #   FAIL unlisted other <method signature>
 #   CHECKED other <guarantee> <specializations>
 #   JUDGED other <function>                      (each function of OTHER_METHODS with a specialization)
+#   CALLS <module> <findings>                    (`test_calls`; a violation is a `FAIL calls <module>` line)
+#   EXEMPT <module> <exemptions no longer needed>  (`test_exemptions`)
+#   REASONED <true|false>                        (every exemption states its reason)
 #   CONTROL                                      (the line between the two sections)
 using StrictMode, StrictModeTest
 StrictMode.assert_enabled()
@@ -77,7 +81,48 @@ end
 has_float32(T) = T === Float32 || (T isa DataType && any(has_float32, T.parameters)) || (T isa Union && any(has_float32, Base.uniontypes(T)))
 signature_kind(f, tt) = (typeof(f), any(has_float32, tt))
 
-# The representative compiled specializations of the entry points of `modules` that `g` is judged on.
+# The method instances that the optimized code of `specTypes` calls directly (`:invoke`); a call that
+# inlines is part of the caller's own code.
+const INVOKED = IdDict{Any, Vector{Core.MethodInstance}}()
+function invoked(specTypes)
+    return get!(INVOKED, specTypes) do
+        out = Core.MethodInstance[]
+        for (ci, _) in Base.code_typed_by_type(specTypes; optimize = true), st in ci.code
+            (st isa Expr && st.head === :invoke) || continue
+            t = st.args[1]
+            mi = t isa Core.CodeInstance ? t.def : t
+            mi isa Core.MethodInstance && push!(out, mi)
+        end
+        return out
+    end
+end
+
+# Every method instance in the call tree under `root`.
+function call_tree(root::Core.MethodInstance)
+    seen = Base.IdSet{Core.MethodInstance}()
+    todo = [root]
+    while !isempty(todo)
+        for c in invoked(pop!(todo).specTypes)
+            c in seen || (push!(seen, c); push!(todo, c))
+        end
+    end
+    return seen
+end
+
+# The signatures of `sigs` whose compiled specialization is not called inside the call tree of another
+# signature. The allocation proof analyzes the code of the whole tree under a signature, so the
+# signature of a specialization inside that tree is judged by the proof of the signature above it. Of
+# two signatures that call each other, the earlier one is kept.
+function tree_roots(sigs)
+    mis = [only(Base.method_instances(f, Tuple{tt...}, Base.get_world_counter())) for (f, tt) in sigs]
+    trees = [call_tree(mi) for mi in mis]
+    covered(s) = any(t -> t != s && mis[s] in trees[t] && (!(mis[t] in trees[s]) || t < s), eachindex(mis))
+    return sigs[[!covered(s) for s in eachindex(mis)]]
+end
+
+# The representative compiled specializations of the entry points of `modules` that `g` is judged on;
+# for `:noboxing`, which AllocCheck proves over the whole call tree, only those that no other
+# signature's tree contains.
 function proof_signatures(g, modules)
     kinds = Set{Any}()
     sigs = Any[]
@@ -91,7 +136,7 @@ function proof_signatures(g, modules)
             k in kinds || (push!(kinds, k); push!(sigs, (f, tt)))
         end
     end
-    return sigs
+    return g === :noboxing ? tree_roots(sigs) : sigs
 end
 
 # The proofs (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`) judge the
@@ -196,10 +241,32 @@ function judge_other_methods()
 end
 
 # The package section.
+# Atoms built from `String` symbols in both precisions are compiled before the workload.
+for T in (Float64, Float32)
+    P.Atom("O", T[0, 0, 0])
+    P.Atom("H", T[0, 0, 1]; mass = 2)
+    P.Atom("O@", T[0, 0, 2])
+end
 run_workload()
 for M in MODULES
     println("POLICY ", nameof(M), " ", join(StrictMode.module_policy(M), ","))
 end
+
+# No compiled specialization of a submodule carries an unresolved call (`test_calls`; the top module
+# owns no functions and is not swept), and every exemption is still needed (`test_exemptions`). Both
+# read the specializations the workload compiled, so they run before the judging below adds none.
+for M in MODULES
+    n = try
+        length(test_calls(M))
+    catch err
+        err isa StrictMode.StrictViolation || rethrow()
+        println("FAIL calls ", nameof(M), " | ", oneline(err))
+        0
+    end
+    println("CALLS ", nameof(M), " ", n)
+    println("EXEMPT ", nameof(M), " ", length(test_exemptions(M)))
+end
+println("REASONED ", all(e -> !isempty(e.reason), StrictMode.exemptions()))
 judge_modules(MODULES)
 judge_other_methods()
 

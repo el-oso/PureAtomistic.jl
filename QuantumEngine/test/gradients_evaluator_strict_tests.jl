@@ -78,8 +78,20 @@
         return sig(Gradients._input_gradient, ref, inp, m, build_basis(m, inp.basis), "x", 1, 1)
     end
 
-    "Whether every signature of `sigs` is typestable and free of boxing."
-    prove(sigs) = all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # The proved signatures of this process, by function type and argument types: a signature with the
+    # same function type and the same argument types is one specialization and is proved once, whichever
+    # case or item lists it again.
+    const PROVED = Set{Any}()
+    sigkey(s) = (s[1] isa Type ? s[1] : typeof(s[1]), s[2])
+
+    "Whether every signature of `sigs` not proved before is typestable and free of boxing."
+    function prove(sigs)
+        fresh = Dict(sigkey(s) => s for s in sigs if sigkey(s) ∉ PROVED)
+        isempty(fresh) && return true
+        ok = all(f -> f.status === :pass, test_signatures(collect(values(fresh)); guarantees = (:typestable, :noboxing)))
+        ok && union!(PROVED, keys(fresh))
+        return ok
+    end
 end
 
 @testitem "evaluator: strict helpers and writer" tags = [:checks] setup = [Fixtures, EvalStrict] begin

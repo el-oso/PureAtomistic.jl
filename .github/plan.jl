@@ -11,7 +11,8 @@
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
 # the file (or a commit that is not known), or a failing `git diff` selects the job. The exhaustive
 # PureTaylor jobs run when a file in PureTaylor/ changed, or when their changed files are not known:
-# their code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs run, all of them.
+# their code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs and the nightly job run,
+# all of them; no push or pull request selects the nightly job.
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
 #   coverage              JSON array of the packages whose single coverage job runs
@@ -22,6 +23,7 @@
 #   pureblas              `true` when the PureBLAS job runs
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
 #   taylor_shards         JSON array of the PureTaylor exhaustive shards that run
+#   quantumengine_nightly `true` when the QuantumEngine nightly job runs (a scheduled run only)
 #
 # A merge job needs the coverage files of every shard, so it runs only when every shard runs, and when it
 # is selected on its own commit every shard runs.
@@ -37,10 +39,11 @@ const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
 shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
+const QE_NIGHTLY_JOB = "QuantumEngine nightly items (Julia 1.13)"
 taylor_job(k) = "PureTaylor exhaustive Float32 accuracy, shard $k (Julia 1.13)"
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
-# package, or `:exhaustive` (a file in PureTaylor/).
+# package, `:exhaustive` (a file in PureTaylor/), or `:nightly` (only the nightly run).
 function job_table()
     t = Pair{String, Union{String, Symbol}}[]
     for p in PACKAGES
@@ -48,6 +51,7 @@ function job_table()
     end
     push!(t, "PureBLAS active (Julia 1.13)" => "PureMLIP")
     push!(t, "PureXC exhaustive items (Julia 1.13)" => "PureXC")
+    push!(t, QE_NIGHTLY_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
             push!(t, shard_job(pkg, k) => pkg)
@@ -108,7 +112,7 @@ function select_jobs(bases, files_of, deps)
     run = Set{String}()
     for (name, trigger) in job_table()
         packages, exhaustive = selected(get(bases, name, ""))
-        (trigger isa Symbol ? exhaustive : trigger in packages) && push!(run, name)
+        (trigger === :exhaustive ? exhaustive : trigger isa Symbol ? false : trigger in packages) && push!(run, name)
     end
     for (pkg, shards) in MERGES
         merge_job(pkg) in run && union!(run, (shard_job(pkg, k) for k in shards))
@@ -117,8 +121,8 @@ function select_jobs(bases, files_of, deps)
     return run
 end
 
-# The plan of a scheduled run: the exhaustive jobs.
-select_scheduled() = Set(name for (name, _) in job_table() if occursin("exhaustive", name))
+# The plan of a scheduled run: the exhaustive and the nightly jobs.
+select_scheduled() = Set(name for (name, _) in job_table() if occursin(r"exhaustive|nightly", name))
 
 json(v) = "[" * join(("\"$x\"" for x in v), ",") * "]"
 
@@ -133,6 +137,7 @@ function outputs(run)
         "pureblas=" * string("PureBLAS active (Julia 1.13)" in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
         "taylor_shards=" * json([k for k in TAYLOR_SHARDS if taylor_job(k) in run]),
+        "quantumengine_nightly=" * string(QE_NIGHTLY_JOB in run),
     ]
 end
 
