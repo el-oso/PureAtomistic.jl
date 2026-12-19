@@ -6,7 +6,9 @@
     using PureXC
     function run_check(args...)
         script = joinpath(pkgdir(PureXC), "test", "strict", "check.jl")
-        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script $args`
+        # The child collects no coverage: it judges the package's compiled code, and the coverage of the
+        # package comes from the other test items.
+        cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no --project=$(Base.active_project()) $script $args`
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
     end
     checked(out) = Dict((m[1], m[2]) => parse(Int, m[3]) for m in eachmatch(r"^CHECKED (\w+) (\w+) (\d+)$"m, out))
