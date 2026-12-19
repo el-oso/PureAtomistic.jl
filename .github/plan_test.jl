@@ -29,20 +29,23 @@ same(base) = Dict(n => base for n in ALL)
         @test all(k -> "Coverage (QuantumEngine shard $k)" in run, QE_SHARDS)
         @test "Coverage (PureTaylor)" ∉ run
         @test "Coverage (PureMLIP)" ∉ run
-        @test all(k -> taylor_job(k) ∉ run, TAYLOR_SHARDS)
+        @test TAYLOR_JOB ∉ run
     end
 
-    @testset "a PureTaylor change selects every exhaustive shard" begin
+    @testset "only a kernel file selects the PureTaylor exhaustive job" begin
         run = jobs(same("A"), Dict("A" => ["PureTaylor/src/PureTaylor.jl"]))
-        @test all(k -> taylor_job(k) in run, TAYLOR_SHARDS)
+        @test TAYLOR_JOB ∉ run
         @test "Coverage (PureTaylor)" in run
+        for f in TAYLOR_KERNEL_FILES
+            @test TAYLOR_JOB in jobs(same("A"), Dict("A" => [f]))
+        end
     end
 
     @testset "Markdown outside the packages selects nothing; another root file selects everything" begin
         @test isempty(jobs(same("A"), Dict("A" => ["README.md", "docs/plan.md"])))
         run = jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"]))
         @test run ⊇ Set(n for n in ALL if !occursin(r"exhaustive|nightly", n))
-        @test all(k -> taylor_job(k) ∉ run, TAYLOR_SHARDS)
+        @test TAYLOR_JOB ∉ run
     end
 
     @testset "each job diffs against its own commit" begin
@@ -64,10 +67,10 @@ same(base) = Dict(n => base for n in ALL)
 
     @testset "a failing job is retried while the others stay green" begin
         bases = same("A")
-        delete!(bases, taylor_job(5))
+        delete!(bases, TAYLOR_JOB)
         run = jobs(bases, Dict("A" => String[]))
-        @test run == Set([taylor_job(5)])
-        @test "taylor_shards=[\"5\"]" in outputs(run)
+        @test run == Set([TAYLOR_JOB])
+        @test "taylor_exhaustive=true" in outputs(run)
     end
 
     @testset "a scheduled run is the exhaustive and the nightly jobs" begin

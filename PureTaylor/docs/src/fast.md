@@ -45,10 +45,11 @@ plus the ends, the powers of two and the region near the zero of `log`, `log1p` 
 128-bit `BigFloat` reference, in ulps: `cbrt` 1.3249, `invcbrt` 1.5603, `log` 0.8489, `log1p` 1.4369,
 `exp` 1.0404, `expm1` 2.2245. The `Float64` figures are sampled, not exhaustive.
 
-`fast_atan` is bounded at 2 ulps against a 128-bit `BigFloat` reference, in both precisions.
-Largest error measured: 1.3314 ulps over every `Float32`, and 1.3232 (`Float32`) and 1.3197
-(`Float64`) ulps over 10⁷ log-uniform samples, half of each sign, plus points on both sides of each reduction
-boundary.
+`fast_atan` is bounded at 2 ulps in both precisions: `Float32` against Base's `atan` in `Float64`
+rounded to `Float32`, `Float64` against a 128-bit `BigFloat` reference.
+Largest error measured: 1.0 ulps over every `Float32` against the `Float64` reference (1.3314
+ulps against `BigFloat`), and 1.3197 ulps (`Float64`) over 10⁷ log-uniform samples, half of each
+sign, plus points on both sides of each reduction boundary.
 
 `PureTaylor.fast_cbrt_twostep` (public, not exported) is `fast_cbrt` with one inverse-cube-root
 step fewer in `Float64`, for loops where that step is measured to matter: 1.3637 ulps over the
