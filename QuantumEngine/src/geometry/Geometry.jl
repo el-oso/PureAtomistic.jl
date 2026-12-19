@@ -9,7 +9,8 @@ gradient in Ha/bohr of the energy `E`. It holds the options, state and result of
 `write_trajectory_frame`). The redundant internal coordinates of a molecule are built by
 `internals`, with their B-matrix (`bmatrix!`), its pseudo-inverse (`ginverse!`) and the Newton
 back-transformation of a step in them to Cartesians (`back_transform!`). The simplified Lindh model
-Hessian is `model_hessian!` (`model_hessian` allocates).
+Hessian is `model_hessian!` (`model_hessian` allocates). `RICOptimizer` is the quasi-Newton
+minimizer in those coordinates and `optimize` the driver loop that runs an optimizer on an evaluator.
 """
 module Geometry
 
@@ -18,7 +19,7 @@ using PureTaylor: Taylor, derivatives, value, variable
 using StaticArrays: SVector
 using StrictMode: @strict_policy
 using TypeContracts: @contract, Self
-using ..Errors: @msg
+using ..Errors: @msg, OptimizationFailed
 using ..System: Atom, Molecule, basis_element
 using ..Units: BOHR_TO_ANGSTROM
 using ..IO: fmt_exp, fmt_fixed, fmt_int, write_xyz
@@ -27,12 +28,14 @@ using ..SCF: EigenWorkspace, symmetric_eigen!
 include("types.jl")
 include("internals.jl")
 include("model_hessian.jl")
+include("ric.jl")
 
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
 export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
 export ModelHessianWorkspace, model_hessian, model_hessian!
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
+export RICOptimizer, optimize
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

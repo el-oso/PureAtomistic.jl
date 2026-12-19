@@ -26,6 +26,7 @@
 "src/geometry/Geometry.jl" = 1.00
 "src/geometry/internals.jl" = 1.00
 "src/geometry/model_hessian.jl" = 1.00
+"src/geometry/ric.jl" = 1.00
 "src/geometry/types.jl" = 1.00
 "src/gradients/Gradients.jl" = 1.00
 "src/gradients/assemble.jl" = 1.00

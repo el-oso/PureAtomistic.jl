@@ -34,12 +34,46 @@ the simplified Lindh model Hessian: for every pair of atoms a spring of force co
 blocks fixed by translational invariance, and `0.05` added to the diagonal. It is symmetric positive
 definite. The Lindh (1995) model with its own parameter tables is not implemented.
 
+## Redundant-internal optimizer
+
+[`optimize`](@ref QuantumEngine.Geometry.optimize) runs an optimizer on an evaluator; it owns the
+evaluations, the convergence test, the `[OPT]` log and the trajectory. The default optimizer,
+[`RICOptimizer`](@ref QuantumEngine.Geometry.RICOptimizer), is the oracle's: each step maps the
+Cartesian gradient to the internals (`g_q = B⁺ᵀ g`), takes `dq = −H⁻¹ g_q` from a BFGS inverse
+Hessian started at 2.0 (stretch), 5.0 (bend) and 8.0 (torsion), scales the whole step so that no
+stretch moves more than 0.30 and no bend or torsion more than 0.50, transforms it back to Cartesians
+(at most 10 Newton iterations to 1e-6) and backtracks along the resulting Cartesian direction
+(Armijo, `c₁ = 1e-4`, quadratic interpolation, a trial accepted below `α = 1e-4`).
+
+Where it differs from the oracle's `ric_bfgs.rs` and `optimizer.rs`:
+
+- The log line and the trajectory frame are written once per step, the first evaluation being step 1;
+  the oracle writes a line for every evaluation, the trial points of the line search included. The
+  two coincide when the line search accepts `α = 1`.
+- The convergence test is applied after the last permitted step too, so a run that converges on its
+  final step reports `converged = true`; the oracle reports `false` there.
+- The primitives include torsions (`torsions = true`), which the oracle never generates; the
+  internal step `s` of the BFGS update wraps a torsion difference into (−π, π].
+- The inverse Hessian is restarted when the primitives change (a bond forms or breaks, a bend
+  enters or leaves its window), whether or not their number changes; the oracle restarts it only
+  when their number changes.
+- An error raised while taking step `n` stops the run as a `CompositeException` holding an
+  `OptimizationFailed("failed at step n")` and the error itself.
+
+`step!` allocates nothing: the evaluator and a template molecule are bound into the optimizer by
+`optimize`, and the atoms of that molecule are moved in place for each evaluation. The evaluator
+may reuse the gradient matrix it returns; `optimize` copies it.
+
 ## Memory
 
 `internals` holds `12 N nq + 5 nq² + 8 nq + 3 N` entries and `nq` primitives (40 bytes each) for `N`
 atoms (benzene, `N = 12`, `nq = 54`: 184 752 bytes in `Float64`; `nq = 300` at `N = 100`: 6.5 MB), and the allocating
 `model_hessian` `9 N² + 4 N` (a 100-atom molecule: 723 200 bytes). Both throw an `ArgumentError` beginning
 `geometry:` when that exceeds their `memory_limit_bytes` (default `2^31`); there is no blocked form.
+`optimize` adds `nq² + 7 nq + 12 N` entries and `N² + 2 N` integers (the inverse Hessian, the step
+vectors and the neighbor table) to those of `internals`, and checks the sum against its own
+`memory_limit_bytes`: 213 600 bytes in all at benzene (`nq = 54`, `N = 12`) and 16.97 MB at
+`N = 100`, `nq = 500`.
 
 ## Convergence
 
