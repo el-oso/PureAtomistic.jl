@@ -211,6 +211,41 @@ end
     end
 end
 
+# Zn(HCOO)2 RHF in def2-SVP (136 AOs, rotation space of 3724 pairs): the lowest singlet eigenvalues lie
+# in a cluster (0.898, 0.920, 1.002 Ha) well below the smallest diagonal entry of the Fock term
+# (1.72 Ha). The lowest root converges to `√eps` within 40 products. Runs with a subspace limit small
+# enough to restart (more products than the limit) give the same lowest eigenvalue within the sum of
+# their residual bounds, 2 `√eps`.
+@testitem "stability: davidson with a restarted subspace" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace, stability
+    ang = 1 / 0.529177210903
+    zn = Molecule(
+        [
+            Atom("Zn", [0.0, 0.0, 0.0]),
+            Atom("O", ang .* [1.95, 0.0, 0.0]), Atom("C", ang .* [2.60, 1.10, 0.0]), Atom("O", ang .* [3.80, 1.10, 0.0]), Atom("H", ang .* [2.10, 2.05, 0.0]),
+            Atom("O", ang .* [-1.95, 0.0, 0.0]), Atom("C", ang .* [-2.60, -1.10, 0.0]), Atom("O", ang .* [-3.80, -1.10, 0.0]), Atom("H", ang .* [-2.10, -2.05, 0.0]),
+        ]
+    )
+    bs = build_basis(zn, "def2-svp")
+    method = SCF.HartreeFock(SCF.PackedJK())
+    # |E| = 2048 Ha puts the energy floor of Float64 at 1.5e-11 Ha, above the TIGHT options of the shared states.
+    r, st = converged_state(RestrictedReference(), zn, bs, method; options = SCF.SCFOptions(energy_tol = 1.0e-8))
+    try
+        ws = StabilityWorkspace(r, st.builder)
+        tol = sqrt(eps())
+        rep = stability(r, zn, bs, method; max_products = 40)
+        @test rep.products <= 40
+        @test rep.eigenvalues[1] ≈ 0.8981739172 atol = 1.0e-8
+        for limit in (8, 12)
+            small = SCF._davidson(ws, 1, tol, 400, limit)
+            @test small.products > limit
+            @test abs(small.eigenvalues[1] - rep.eigenvalues[1]) <= 2tol
+        end
+    finally
+        close(st)
+    end
+end
+
 # H2/6-31G at 4 bohr. The RHF solution has a negative RHF → UHF (triplet) eigenvalue and a positive
 # singlet one. An unrestricted run from the default core guess stays restricted (equal α and β
 # counts give equal densities), finds the same instability as a UHF → UHF one and, with
@@ -461,6 +496,9 @@ end
                 T === Float64 && append!(
                     sigs, Any[
                         (SCF._davidson, (W, Int, T, Int)),
+                        (SCF._davidson, (W, Int, T, Int, Int)),
+                        (SCF._max_subspace, (Int, Int)),
+                        (SCF._kept_vectors, (Int, Int)),
                         (SCF._rotated_guess, (W, SCF.StabilityReport{T}, typeof(r), Matrix{T})),
                         (SCF._analyze, (typeof(r), typeof(st), Symbol, Int, typeof(QuantumEngine.IO.Logger(devnull, devnull)))),
                     ]
