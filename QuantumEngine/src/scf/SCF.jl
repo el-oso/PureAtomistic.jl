@@ -69,6 +69,10 @@ include("population.jl")
 include("checkpoint.jl")
 include("input.jl")
 
+# The input-file conversion that `Gradients.gradient_from_input` repeats for its own builder: the auxiliary
+# basis set an input names and whether a Hubbard U selects any shell.
+public _aux_basis, _hubbard_selects
+
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin
 export rohf_fock!, rohf_gradient!, energy_weighted_density!

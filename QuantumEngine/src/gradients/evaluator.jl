@@ -136,7 +136,7 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
 end
 
 _path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
-_path_label(b::HFBuilder, ::GradientWorkspace) =b.jk isa PackedERI ? "PackedJK" : "DirectJK"
+_path_label(b::HFBuilder, ::GradientWorkspace) =b.jk isa PackedJKWorkspace ? "PackedJK" : "DirectJK"
 function _path_label(b::RIBuilder, gws::GradientWorkspace)
     scf_core = b.ctx.in_core ? "in core" : "blocked"
     grad_core = gws.two.ri.ctx.in_core ? "in core" : "blocked"
@@ -180,21 +180,29 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
     box = SCFResult{typeof(ref), nspin(ref), T}[]
     logger = Logger(devnull, devnull; verbosity = Silent)
     scf_from_input(r -> (push!(box, r); nothing), inp, mol, bs, logger; nworkers, memory_limit_bytes)
-    scf = only(box)
+    # The single result is indexed: `only` is not inferred through its iteration state.
+    isone(length(box)) || throw(ErrorException(@msg("gradients: the SCF of the input reported $(length(box)) results, expected 1")))
+    scf = box[1]
     # The gradient needs the J/K path and its occupied-orbital capacity, not the Fock builder of the run, which
     # has been closed: a builder of the same path is built on zero one-electron matrices. The exact paths take
     # `DirectJK`, whose two-electron gradient is that of `PackedJK`.
     nocc = inp.smearing != 0 ? bs.nao : nalpha(mol)
+    # Each path is its own call: a local holding one of four path types would not be inferred.
     if inp.use_ri_j && inp.use_ri_k
-        jk = RIJK(SCF._aux_basis(inp, mol, T, logger))
+        return _write_gradient(
+            ref, HartreeFock(RIJK(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
+        )
     elseif inp.use_ri_j
-        jk = RIJ(SCF._aux_basis(inp, mol, T, logger))
+        return _write_gradient(
+            ref, HartreeFock(RIJ(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
+        )
     elseif inp.use_ri_k
-        jk = RIK(SCF._aux_basis(inp, mol, T, logger))
+        return _write_gradient(
+            ref, HartreeFock(RIK(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
+        )
     else
-        jk = DirectJK()
+        return _write_gradient(ref, HartreeFock(DirectJK()), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
-    return _write_gradient(ref, HartreeFock(jk), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
 function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, nworkers, memory_limit_bytes, nocc) where {T}

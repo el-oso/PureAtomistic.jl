@@ -157,6 +157,10 @@ function ri_builder_run(::Type{T}, water, data) where {T}
         evaluator_run(SCFm.HartreeFock(SCFm.DirectJK()), mol, og)
     end
     T === Float64 && evaluator_run(SCFm.HartreeFock(SCFm.RIJK(aux)), water, og)
+    ks = SCFm.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe0), T), SCFm.PackedJK())
+    for mol in (water, cation)
+        evaluator_run(ks, mol, og)
+    end
     return nothing
 end
 
@@ -169,10 +173,17 @@ function evaluator_run(m, mol, o)
     ev(mol)
     ev(mol)
     if m isa SCFm.HartreeFock{SCFm.DirectJK} && o isa SCFm.SCFOptions{Float64} && mol.multiplicity == 1
+        # The restricted and unrestricted references, and each density-fitted path of the input.
         mktempdir() do dir
             inp = joinpath(dir, "w.inp")
-            write(inp, "geometry bohr\nH 0 0 -0.7\nH 0 0 0.7\nend\nbasis sto-3g\nmethod hf\n")
-            QuantumEngine.Gradients.gradient_from_input(inp; output = joinpath(dir, "w.xyz"))
+            for (mult, method, extra) in (
+                    (1, "hf", ""), (2, "uhf", ""), (1, "hf", "density_fitting true\n"), (1, "hf", "density_fitting true\nri_k true\n"),
+                    (1, "hf", "ri_k true\n"),
+                )
+                third = mult == 2 ? "H 0 0 3.0\n" : ""
+                write(inp, "multiplicity $mult\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\n$(third)end\nbasis sto-3g\nmethod $method\n$extra")
+                QuantumEngine.Gradients.gradient_from_input(inp; output = joinpath(dir, "w.xyz"))
+            end
         end
     end
     return nothing
