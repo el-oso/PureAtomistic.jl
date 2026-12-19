@@ -7,7 +7,7 @@
 # Each section prints `FAIL <section>: <check>` for each check that fails and `DONE <section>` when
 # it has run to its end; the items read these lines.
 using QuantumEngine
-using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, PackedJK, RIJ, RIK, DensityGuess, fock_builder
+using QuantumEngine.SCF: SCFState, SCFOptions, run_scf, RestrictedReference, HartreeFock, DirectJK, PackedJK, RIJ, RIJK, RIK, DensityGuess, fock_builder
 using QuantumEngine.Integrals: MDEngine, JKWorkspace, RIContext, overlap, core_hamiltonian, boys!, _HELD_THREADS
 using QuantumEngine.IO: Logger, Normal
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
@@ -290,6 +290,7 @@ const SECTIONS = [
     "threads: refusal before one-electron work" => refusal_first,
     "threads: repeatable" => repeatable,
     "threads: worker counts agree" => worker_counts,
+    "threads: gradient after a converged state" => gradient_after_state,
     "threads: rij split" => rij_split,
 ]
 
