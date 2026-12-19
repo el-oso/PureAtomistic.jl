@@ -14,7 +14,9 @@ builder, so the gradient differentiates the energy of the SCF's own grid. `close
 workspaces. The `nworkers` threads are those of the one-electron and exchange-correlation terms, which
 run one after the other: with a functional the two worker pools share them (`cld(nworkers + 1, 2)`
 workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
-hold `nworkers - 1` threads. The two-electron terms run on the thread that calls.
+hold `nworkers - 1` threads. The two-electron terms run on the thread that calls. The workspace reads
+the fields of `builder` but not its workers: a state's builder, even parked, keeps its threads until
+`close`, so close the state before opening a workspace of several workers (the fields stay readable).
 
 Throws a `NotImplemented` for a Kohn–Sham builder whose functional has a PT2 term (a double hybrid),
 whose gradient is not built, and an `ArgumentError` for a builder of any other type: the method decorators (fields, Hubbard
