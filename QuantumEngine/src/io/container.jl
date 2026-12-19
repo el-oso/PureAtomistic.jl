@@ -159,6 +159,8 @@ order. The last two throw an `ArgumentError` naming a group that `c` does not ha
 qchk_groups(c::QChkContainer) = String[g.name for g in c.groups]
 qchk_datasets(c::QChkContainer, group::AbstractString) = copy(_group(c, group).dataset_names)
 qchk_attributes(c::QChkContainer, group::AbstractString) = copy(_group(c, group).attribute_names)
+@doc (@doc qchk_groups) qchk_datasets
+@doc (@doc qchk_groups) qchk_attributes
 
 function _group(c::QChkContainer, group::AbstractString)
     for g in c.groups
@@ -221,6 +223,7 @@ function read_attribute(c::QChkContainer, group::AbstractString, name::AbstractS
     g = _group(c, group)
     return _scalar(_entry(g.attribute_names, g.attributes, "attribute", group, name), T, "attribute", group, name)
 end
+@doc (@doc read_dataset) read_attribute
 
 # ---- writing
 

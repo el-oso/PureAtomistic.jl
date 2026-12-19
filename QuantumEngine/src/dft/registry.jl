@@ -36,7 +36,11 @@ The fractions `(c_os, c_ss)` of opposite-spin and same-spin PT2 correlation of t
 pt2(spec::XCSpec) = pt2_fractions(spec.functional)
 pt2(::XCSpec{Nothing}) = (0, 0)
 
-# The methods with a functional, each `Val` with its method of `resolve_functional`.
+"""
+    AVAILABLE
+
+The methods with a functional, as a tuple of `Val`s, each with its method of `resolve_functional`.
+"""
 const AVAILABLE = (
     Val(:lda), Val(:pbe), Val(:blyp), Val(:b3lyp), Val(:pbe0), Val(:rpa), Val(:rhf),
     Val(:b2plyp), Val(:dsd_pbep86), Val(:mpw2plyp), Val(:tpss),

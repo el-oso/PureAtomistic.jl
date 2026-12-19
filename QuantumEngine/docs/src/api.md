@@ -58,6 +58,7 @@ QuantumEngine.Input.Reference
 QuantumEngine.Input.AutoReference
 QuantumEngine.Input.Restricted
 QuantumEngine.Input.Unrestricted
+QuantumEngine.Input.RestrictedOpen
 QuantumEngine.Input.MethodKind
 QuantumEngine.Input.HF
 QuantumEngine.Input.MP2
@@ -415,6 +416,8 @@ The in-core packed ERI store and its Coulomb and exchange matrices.
 ```@docs
 QuantumEngine.Integrals.PackedERI
 QuantumEngine.Integrals.PackedJKWorkspace
+QuantumEngine.Integrals.park!
+QuantumEngine.Integrals.unpark!
 ```
 
 Density fitting: the metric cutoffs, the two- and three-center integrals of an auxiliary basis set,
@@ -474,6 +477,7 @@ Threaded workspaces and direct density-fitting contexts keep their worker thread
 Base.close(::QuantumEngine.Integrals.OneElectronWorkspace)
 Base.close(::QuantumEngine.Integrals.JKWorkspace)
 Base.close(::QuantumEngine.Integrals.RIContext)
+Base.close(::QuantumEngine.Integrals.PackedJKWorkspace)
 ```
 
 See [Integrals](integrals.md) for the method and accuracy of erf and erfc.
@@ -542,6 +546,10 @@ See [Nuclear gradients](gradients.md) for the terms and the checks.
 ```@docs
 QuantumEngine.Gradients.GradientWorkspace
 QuantumEngine.Gradients.gradient!
+QuantumEngine.Gradients.gradient
+QuantumEngine.Gradients.TwoElectronGradientWorkspace
+QuantumEngine.Gradients.RIGradientWorkspace
+QuantumEngine.Gradients.two_electron_gradient!
 ```
 
 ## JSON reader

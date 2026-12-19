@@ -287,8 +287,8 @@ Every cell was measured in its task. This task writes the table and re-times onl
 ### Task 10: Step completion gate
 
 - [ ] **Step 1:** Every task complete; a clean local docs build (`docs/make.jl`) on the final `main`, with every public name of this step in `scf.md` or `dft.md` under `@docs` and the `parity.md` rows for ROHF, ROKS, `SADGuess` and stability present with their oracle facts and references (Global Constraints, "Documentation"); CI on `main` green (the full suite, every workflow including Documentation); every test file of this step within 5 min and 2 GB (from the per-file numbers each task gate logged and the CI log); no scaling row above the oracle's memory; the full mutation runner once over this step's entries.
-- [ ] **Step 2:** Commit `Complete QuantumEngine step 04b`; one review against spec 04b, PLAN.md and this plan; fixes on `main`.
-- [ ] **Step 3: Report** to the coordinator: the ROHF and ROKS residuals against the independent references, the target cases and their intended states, the fixes built (or the evidence that none was needed), the gate table, the spec changes, the `parity.md` rows, and the handoffs: step 06 (`energy_weighted_density!` for ROHF; the evaluator's first call with `SADGuess` on metal clusters, per O2), step 10 (UKS and ROKS stability, O3, O4), step 09 (the open-shell PT2 term for double hybrids with ROKS).
+- [x] **Step 2:** Commit `Complete QuantumEngine step 04b`; one review against spec 04b, PLAN.md and this plan; fixes on `main`.
+- [x] **Step 3: Report** to the coordinator: the ROHF and ROKS residuals against the independent references, the target cases and their intended states, the fixes built (or the evidence that none was needed), the gate table, the spec changes, the `parity.md` rows, and the handoffs: step 06 (`energy_weighted_density!` for ROHF; the evaluator's first call with `SADGuess` on metal clusters, per O2), step 10 (UKS and ROKS stability, O3, O4), step 09 (the open-shell PT2 term for double hybrids with ROKS).
 
 ---
 

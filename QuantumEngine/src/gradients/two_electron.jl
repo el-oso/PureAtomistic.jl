@@ -175,7 +175,7 @@ derivative treats `V⁻` as the inverse of the metric: the eigenvalues it discar
 a projector term that the gradient omits, and the J term treats `V⁺` (cutoff `RI_J_METRIC_CUTOFF`) the same way. With `a_x = 0` the K term is skipped.
 
 The exchange metric also discards the eigenvalues at or below `relative_cutoff · λ_max`
-([`RI_RELATIVE_CUTOFF`](@ref) by default). The omitted projector term is measured, not derived:
+([`RI_RELATIVE_CUTOFF`](@ref QuantumEngine.Integrals.RI_RELATIVE_CUTOFF) by default). The omitted projector term is measured, not derived:
 at the default cut (2 eigenvalues of `def2-universal-jkfit` discarded on water, 1e-10 of the largest)
 the gradient agrees with 7-point finite differences of the fitted energy to 4.7e-9 Ha/bohr (water and OH,
 6-31G*; 1.1e-7 without the cut); a larger cut makes the term matter

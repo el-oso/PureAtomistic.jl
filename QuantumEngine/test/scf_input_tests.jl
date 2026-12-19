@@ -253,7 +253,7 @@ end
     # With two workers the workspace's buffers must fit too: one byte short of them selects the
     # integral-direct path, whose two-worker workspace does not fit either, so the run throws. A
     # worker count that did not reach the options would select `PackedJK` and run.
-    @test_throws "JKWorkspace needs" run_input(inp; memory_limit_bytes = need + 10 * bs.nao^2 * sizeof(Float64) - 1, nworkers = 2)
+    @test_throws "integrals: JKWorkspace needs" run_input(inp; memory_limit_bytes = need + 10 * bs.nao^2 * sizeof(Float64) - 1, nworkers = 2)
     # One byte less selects the integral-direct path.
     sp, _, _ = run_input(inp; memory_limit_bytes = need)
     sd, _, log = run_input(inp; memory_limit_bytes = need - 1)

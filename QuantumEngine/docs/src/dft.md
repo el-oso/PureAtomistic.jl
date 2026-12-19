@@ -225,6 +225,13 @@ QuantumEngine.DFT.sg3_like
 QuantumEngine.DFT.sg2_like_specs
 QuantumEngine.DFT.sg3_like_specs
 QuantumEngine.DFT.lebedev_orders
+QuantumEngine.DFT.lebedev_rule
+QuantumEngine.DFT.AVAILABLE
+QuantumEngine.DFT.orbit_points
+QuantumEngine.DFT.orbit_points!
+QuantumEngine.DFT.mura_knowles_radial
+QuantumEngine.DFT.mura_knowles_radial!
+QuantumEngine.DFT.AtomicGridSpec
 ```
 
 ## The oracle's DFT

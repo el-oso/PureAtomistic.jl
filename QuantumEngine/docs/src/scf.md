@@ -1590,6 +1590,41 @@ Rows with no oracle arm:
 | [ZnCl4]2- | `scf_rhf` | 1 | 2.84 s | 20 | 142.03 ms | 1839 MiB |
 | [ZnCl4]2- | `scf_rhf` | 4 | 1.23 s | 20 | 61.69 ms | 1853 MiB |
 
+### Cells of the step gate: reused and re-timed
+
+A speed gate needs one machine: QuantumEngine faster than the oracle on the Linux gate host is the verdict, and
+the Apple M6 is a second microarchitecture only, so the gate adds no Apple M6 cell. A cell is re-timed only when
+code it runs changed after its measurement. The cells of this step's gate are the SCF kernels of the spec's
+speed gate (a) and the whole-SCF rows; the integral kernels (`jk`, `ri_*`, `mo_*`, `eri_sweep` and the one-electron
+kernels) belong to step 03's gate, the `scf_dft` rows to step 05's and the `g_*` rows to step 06's.
+
+- Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift`, `gwh` and
+  `populations`: measured at QuantumEngine commit 39d5c327
+  (`bench/results/oracle_gate_scf_measure_2026-12-18.json`), the code they run is unchanged at HEAD
+  (`orthogonal.jl`, `eigen.jl`, `diis.jl`, `stabilize.jl`, `gwh_guess!`, `density!` and `occupations!` without
+  smearing, the Mulliken, Löwdin and `OracleDDAPC` methods of `population`).
+- `scf_rhf` and `scf_uhf`: measured at 4d97594d (`oracle_gate_open_shell_2026-12-19.json`, above); `src/` is
+  identical at 4d97594d and at 9861957b, and later commits change its formatting and one `public` declaration only.
+- `scf_rij`, `scf_rijk` and `scf_rik`: measured at 9861957b on the Linux gate host, 3 rounds, oracle arms from the
+  cache, `bench/results/oracle_gate_scf_measure_2026-12-19_scf_ri.json`. The clock lock read locked at 2000 MHz
+  before the run and the check after it read 3995 MHz achieved under load, so the lock after the run is not
+  verified; every speed-up is 13.4 or more. `scf_rijk` with `def2-universal-jkfit` takes 7.6 ms on one thread and
+  14.1 ms on four, and is 546.6 and 117.8 times faster than the oracle's respective runs.
+- The Apple M6 cells of `oracle_gate_scf_mac_2026-12-18.json` stand as tabled above.
+
+| Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Speed-up |
+|---|---|---|---|---|---|---|
+| water/6-31G | def2-universal-jkfit | `scf_rij` | 1 | 42.254 ms | 2680.61 ms | 63.44 |
+| water/6-31G | def2-universal-jkfit | `scf_rij` | 4 | 20.216 ms | 907.17 ms | 44.87 |
+| water/6-31G | def2-svp-jkfit | `scf_rij` | 1 | 27.628 ms | 1361.65 ms | 49.29 |
+| water/6-31G | def2-svp-jkfit | `scf_rij` | 4 | 15.319 ms | 459.21 ms | 29.98 |
+| water/6-31G | def2-universal-jkfit | `scf_rijk` | 1 | 7.607 ms | 4158.06 ms | 546.62 |
+| water/6-31G | def2-universal-jkfit | `scf_rijk` | 4 | 14.123 ms | 1663.95 ms | 117.82 |
+| water/6-31G | def2-svp-jkfit | `scf_rijk` | 1 | 7.638 ms | 1023.27 ms | 133.97 |
+| water/6-31G | def2-svp-jkfit | `scf_rijk` | 4 | 6.583 ms | 443.99 ms | 67.45 |
+| water/6-31G | def2-universal-jkfit | `scf_rik` | 1 | 29.327 ms | 946.53 ms | 32.28 |
+| water/6-31G | def2-universal-jkfit | `scf_rik` | 4 | 23.646 ms | 317.26 ms | 13.42 |
+
 ### Apple M6
 
 Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
@@ -1719,6 +1754,7 @@ QuantumEngine.SCF.DefaultGuess
 QuantumEngine.SCF.GWHGuess
 QuantumEngine.SCF.CoreGuess
 QuantumEngine.SCF.DensityGuess
+QuantumEngine.SCF.StartGuess
 QuantumEngine.SCF.SADGuess
 QuantumEngine.SCF.ground_state_configuration
 QuantumEngine.SCF.gwh_guess!
@@ -1772,7 +1808,6 @@ QuantumEngine.SCF.Mulliken
 QuantumEngine.SCF.Lowdin
 QuantumEngine.SCF.OracleDDAPC
 QuantumEngine.SCF.Bloechl
-QuantumEngine.SCF.DDAPC
 QuantumEngine.SCF.population
 QuantumEngine.SCF.dipole_moment
 QuantumEngine.SCF.scf_from_input
@@ -1781,4 +1816,14 @@ QuantumEngine.SCF.write_checkpoint
 QuantumEngine.SCF.read_checkpoint
 QuantumEngine.SCF.compatible
 QuantumEngine.SCF.incompatibility
+QuantumEngine.IO.QChkDataset
+QuantumEngine.IO.QChkGroup
+QuantumEngine.IO.QChkContainer
+QuantumEngine.IO.qchk_groups
+QuantumEngine.IO.qchk_datasets
+QuantumEngine.IO.qchk_attributes
+QuantumEngine.IO.read_dataset
+QuantumEngine.IO.read_attribute
+QuantumEngine.IO.read_qchk
+QuantumEngine.IO.write_qchk
 ```
