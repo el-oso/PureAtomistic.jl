@@ -189,6 +189,39 @@ end
     end
 end
 
+@testitem "gradient from input: unrestricted and density-fitted" setup = [Fixtures, EvalRef, EvalStrict] begin
+    using QuantumEngine.Units: HARTREE_TO_EV, BOHR_TO_ANGSTROM
+    using QuantumEngine.SCF: SCF, HartreeFock, PackedJK, RIJ, RIJK, RIK
+    using QuantumEngine.Gradients: Evaluator, gradient_from_input
+    # Each input asks for a reference and a J/K path; the evaluator of the same method on the same molecule
+    # gives the same energy and gradient, and the file holds them in eV and eV/Å.
+    for (mol, method, extra, jk) in (
+            (:oh, "uhf", "", PackedJK()),
+            (:water, "hf", "density_fitting true\n", :rij),
+            (:water, "hf", "density_fitting true\nri_k true\n", :rijk),
+            (:water, "hf", "ri_k true\n", :rik),
+        )
+        mktempdir() do dir
+            inp_path, out = joinpath(dir, "m.inp"), joinpath(dir, "m.extxyz")
+            write(inp_path, EvalStrict.input_text(mol, method, extra))
+            res = gradient_from_input(inp_path; output = out)
+            inp = QuantumEngine.Input.parse_input(inp_path).input
+            m = QuantumEngine.Input.molecule(inp)
+            aux = build_basis(m, "def2-universal-jkfit")
+            path = jk === :rij ? RIJ(aux) : jk === :rijk ? RIJK(aux) : jk === :rik ? RIK(aux) : jk
+            o = SCF._input_options(Float64, inp, 13, 1, 512_000_000, false)
+            E, G = Evaluator(HartreeFock(path), "sto-3g"; scf_options = o)(m)
+            @test G == res.total
+            energy, species, pos, frc = EvalRef.minimal_extxyz(out)
+            @test energy == E * HARTREE_TO_EV
+            @test frc == (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM
+            @test species == [a.symbol for a in m.atoms]
+            @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
+            @test size(res.total) == (3, length(m.atoms))
+        end
+    end
+end
+
 @testitem "evaluator: failed call keeps state" setup = [Fixtures, HFGrad, EvalRef] begin
     using QuantumEngine: SCFNotConverged
     using QuantumEngine.SCF: HartreeFock, DirectJK

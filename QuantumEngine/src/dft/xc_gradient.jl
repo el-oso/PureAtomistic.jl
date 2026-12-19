@@ -48,10 +48,10 @@ element type. A meta-GGA adds the τ term of [`xc_gradient!`](@ref); the buffers
 After a call the two terms of the gradient are in `ws.xc` (the basis functions and the density
 at fixed weights) and `ws.xc_weight` (the Becke weights), `natom × 3` each.
 """
-struct XCGradientWorkspace{T <: AbstractFloat, J <: _XCGradJob{T}, K}
+struct XCGradientWorkspace{T <: AbstractFloat, J <: _XCGradJob{T}}
     spec::XCSpec
     job::J
-    pool::K
+    pool::Union{Nothing, ChunkWorkers{J}}
     nworkers::Int
     xc::Matrix{T}
     xc_weight::Matrix{T}
@@ -78,10 +78,8 @@ function XCGradientWorkspace{T}(
         f, grid, bs, mol, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], ao_atom, [true], workers,
     )
     xc, xcw = zeros(T, nat, 3), zeros(T, nat, 3)
-    if nw > 1
-        return XCGradientWorkspace{T, typeof(job), ChunkWorkers{typeof(job)}}(spec, job, ChunkWorkers{typeof(job)}(nw), nw, xc, xcw)
-    end
-    return XCGradientWorkspace{T, typeof(job), Nothing}(spec, job, nothing, nw, xc, xcw)
+    pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
+    return XCGradientWorkspace{T, typeof(job)}(spec, job, pool, nw, xc, xcw)
 end
 
 XCGradientWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet, mol::Molecule; nworkers::Integer = 1) where {T} =
@@ -97,7 +95,11 @@ function _xc_grad_worker(::Type{T}, f, nao::Int, max_batch::Int, natom::Int) whe
     )
 end
 
-Base.close(ws::XCGradientWorkspace) = (isnothing(ws.pool) || close(ws.pool); nothing)
+function Base.close(ws::XCGradientWorkspace)
+    pool = ws.pool
+    isnothing(pool) || close(pool)
+    return nothing
+end
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
 function chunk!(job::_XCGradJob{T}, ::Int, c::Int) where {T}
@@ -262,10 +264,11 @@ end
 # added to `G`.
 function _xc_gradient_run!(G::AbstractMatrix, ws::XCGradientWorkspace{T}, include_weight_derivative::Bool) where {T}
     ws.job.weight[1] = include_weight_derivative
-    if isnothing(ws.pool)
+    pool = ws.pool
+    if isnothing(pool)
         chunk!(ws.job, 1, 1)
     else
-        run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
+        run_chunks!(pool, ws.job, 1, ws.nworkers)
     end
     nat = size(ws.xc, 1)
     o1, o2 = firstindex(G, 1) - 1, firstindex(G, 2) - 1

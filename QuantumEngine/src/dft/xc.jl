@@ -41,10 +41,10 @@ of buffers per worker. With `nworkers > 1` it starts a pool of `nworkers - 1` wo
 `close` stops, and each worker needs a thread of its own. The functional is of the family `:lda`,
 `:gga` or `:mgga`; a method without a functional is refused.
 """
-struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}, K}
+struct XCWorkspace{T <: AbstractFloat, J <: _XCJob{T}}
     spec::XCSpec
     job::J
-    pool::K
+    pool::Union{Nothing, ChunkWorkers{J}}
     nworkers::Int
 end
 
@@ -62,10 +62,8 @@ function XCWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs::BasisSet; nworker
     f = spec.functional
     workers = [_xc_worker(T, f, bs.nao, grid.max_batch) for _ in 1:nw]
     job = _XCJob{T, typeof(f), typeof(bs), eltype(workers)}(f, grid, bs, zeros(T, bs.nao, bs.nao), zeros(T, bs.nao, bs.nao), [1], workers)
-    if nw > 1
-        return XCWorkspace{T, typeof(job), ChunkWorkers{typeof(job)}}(spec, job, ChunkWorkers{typeof(job)}(nw), nw)
-    end
-    return XCWorkspace{T, typeof(job), Nothing}(spec, job, nothing, nw)
+    pool = nw > 1 ? ChunkWorkers{typeof(job)}(nw) : nothing
+    return XCWorkspace{T, typeof(job)}(spec, job, pool, nw)
 end
 
 XCWorkspace(spec::XCSpec, grid::MolecularGrid{T}, bs::BasisSet; nworkers::Integer = 1) where {T} =
@@ -105,13 +103,25 @@ function _xc_worker(::Type{T}, f, nao::Int, max_batch::Int) where {T}
     )
 end
 
-Base.close(ws::XCWorkspace) = (isnothing(ws.pool) || close(ws.pool); nothing)
+function Base.close(ws::XCWorkspace)
+    pool = ws.pool
+    isnothing(pool) || close(pool)
+    return nothing
+end
 
 # Frees the threads of the pool; an evaluation throws until `unpark!` starts it again.
-park!(ws::XCWorkspace) = (isnothing(ws.pool) || park!(ws.pool); nothing)
+function park!(ws::XCWorkspace)
+    pool = ws.pool
+    isnothing(pool) || park!(pool)
+    return nothing
+end
 
 # Starts the pool that `park!` stopped.
-unpark!(ws::XCWorkspace) = (isnothing(ws.pool) || unpark!(ws.pool); nothing)
+function unpark!(ws::XCWorkspace)
+    pool = ws.pool
+    isnothing(pool) || unpark!(pool)
+    return nothing
+end
 
 # Chunk `c` of `n`: the batches of the worker `c` into its accumulators.
 function chunk!(job::_XCJob{T}, ::Int, c::Int) where {T}
@@ -277,10 +287,11 @@ end
 
 # Run every chunk of the job over the workers of the workspace.
 function _run_job!(ws::XCWorkspace)
-    if isnothing(ws.pool)
+    pool = ws.pool
+    if isnothing(pool)
         chunk!(ws.job, 1, 1)
     else
-        run_chunks!(ws.pool, ws.job, 1, ws.nworkers)
+        run_chunks!(pool, ws.job, 1, ws.nworkers)
     end
     return nothing
 end

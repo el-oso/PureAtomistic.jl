@@ -89,7 +89,13 @@ _split_workers(::XCTerm, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
 _xc_workspace(::Union{HFBuilder, RIBuilder}, bs, mol, nworkers) = nothing
 _xc_workspace(b::KSBuilder, bs, mol, nworkers) = _xc_workspace(b.xc, bs, mol, nworkers)
 _xc_workspace(::Nothing, bs, mol, nworkers) = nothing
-_xc_workspace(t::XCTerm, bs, mol, nworkers) = XCGradientWorkspace(t.ws.spec, t.ws.job.grid, bs, mol; nworkers)
+
+# The spec field of the term's workspace is abstractly typed, so the spec handed on is rebuilt around the
+# concretely typed functional of the workspace's job: the workspace type is then known at compile time.
+function _xc_workspace(t::XCTerm, bs, mol, nworkers)
+    spec = t.ws.spec
+    return XCGradientWorkspace(XCSpec(spec.name, t.ws.job.f, spec.family), t.ws.job.grid, bs, mol; nworkers)
+end
 
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)
     throw(ArgumentError(@msg("gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a $(nameof(typeof(builder)))")))
