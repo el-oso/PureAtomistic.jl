@@ -178,13 +178,16 @@ end
         @test pos == reduce(hcat, [a.position .* BOHR_TO_ANGSTROM for a in mol.atoms])
         # The forces of a free molecule sum to zero.
         @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
-        # A Kohn-Sham input is refused by the SCF layer before any gradient.
-        write(inp_path, replace(text, "method hf" => "method pbe"))
-        @test_throws NotImplemented gradient_from_input(inp_path; output = out)
-        # Inputs whose energy the gradient does not differentiate are refused before any SCF.
-        for refused in (text * "electric_field 0 0 0.01\n", replace(text, "method hf" => "method rohf"))
+        # Inputs whose energy the gradient does not differentiate (Kohn-Sham, MP2, a field, restricted
+        # open-shell) are refused before any SCF, and no file is written.
+        rm(out)
+        for refused in (
+                replace(text, "method hf" => "method pbe"), replace(text, "method hf" => "method mp2"),
+                text * "electric_field 0 0 0.01\n", replace(text, "method hf" => "method rohf"),
+            )
             write(inp_path, refused)
             @test_throws NotImplemented gradient_from_input(inp_path; output = out)
+            @test !isfile(out)
         end
     end
 end

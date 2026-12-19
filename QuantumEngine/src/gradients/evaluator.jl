@@ -157,7 +157,8 @@ line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extende
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
 The reference is that of `scf_from_input`; a restricted open-shell input throws `NotImplemented`, as does
-every input that `scf_from_input` does not build (a Kohn–Sham method among them: `scf_from_input` runs Hartree–Fock only).
+every input whose energy the Hartree–Fock gradient does not differentiate (a Kohn–Sham or MP2 method, an
+electric field, a Hubbard U).
 """
 function gradient_from_input(
         path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
@@ -166,6 +167,8 @@ function gradient_from_input(
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     r = inp.method.reference
+    inp.method.kind === Input.HF ||
+        throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(string(inp.method.kind)) input is not built")))
     isnothing(inp.electric_field) ||
         throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
     any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
