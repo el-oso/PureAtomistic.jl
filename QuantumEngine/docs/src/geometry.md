@@ -57,7 +57,8 @@ Where it differs from the oracle's `ric_bfgs.rs` and `optimizer.rs`:
 - The inverse Hessian is restarted when the primitives change (a bond forms or breaks, a bend
   enters or leaves its window), whether or not their number changes; the oracle restarts it only
   when their number changes.
-- An error raised while taking step `n` stops the run as a `CompositeException` holding an
+- An error raised while taking step `n` stops the run as an
+  [`OptimizationStepError`](@ref QuantumEngine.Geometry.OptimizationStepError) holding an
   `OptimizationFailed("failed at step n")` and the error itself.
 
 `step!` allocates nothing: the evaluator and a template molecule are bound into the optimizer by

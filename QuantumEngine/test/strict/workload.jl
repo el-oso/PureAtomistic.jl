@@ -2321,15 +2321,19 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
 end
 
 # Evaluators of the optimizer workload: the all-pairs Morse potential `De (1 − exp(−(r − re)))²`
-# (its gradient allocated per call), and an evaluator that always throws.
+# (its gradient written into a buffer for three atoms, so a call allocates nothing and the
+# optimizer's `:noalloc` steps are judged on their own code), and an evaluator that always throws.
 struct WorkloadMorse{T}
     De::T
     re::T
+    G::Matrix{T}
 end
+WorkloadMorse{T}(De, re) where {T} = WorkloadMorse{T}(De, re, zeros(T, 3, 3))
 
 function (m::WorkloadMorse{T})(mol::Molecule{T}) where {T}
     n = length(mol.atoms)
-    G = zeros(T, 3, n)
+    G = m.G
+    fill!(G, zero(T))
     E = zero(T)
     for j in 1:n, i in 1:(j - 1)
         d = mol.atoms[i].position - mol.atoms[j].position
@@ -2345,8 +2349,17 @@ function (m::WorkloadMorse{T})(mol::Molecule{T}) where {T}
     return E, G
 end
 
-struct WorkloadFail end
-(::WorkloadFail)(mol) = throw(ErrorException("workload failure"))
+mutable struct WorkloadFail{F}
+    inner::F
+    n::Int
+    calls::Int
+end
+WorkloadFail(inner, n) = WorkloadFail(inner, n, 0)
+function (f::WorkloadFail)(mol)
+    f.calls += 1
+    f.calls == f.n && throw(ErrorException("workload failure"))
+    return f.inner(mol)
+end
 
 # A harmonic well at the origin: the evaluator of the nudged elastic band workload.
 struct NEBWell{T}
@@ -2473,11 +2486,16 @@ function workload_geometry(io, water)
         Gm.step!(bound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
         Gm.converged(bound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
         for f in (
-                () -> Gm.optimize(WorkloadFail(), mw),
+                () -> Gm.optimize(WorkloadFail(stiff, 1), mw),
+                () -> Gm.optimize(WorkloadFail(stiff, 2), mw),
                 () -> Gm.optimize(stiff, mw; constraints = [1]),
                 () -> Gm.optimize(stiff, mw; memory_limit_bytes = 1),
-                () -> Gm.optimize(m -> (T(NaN), zeros(T, 3, 3)), mw),
-                () -> Gm.optimize(m -> (T(0), zeros(T, 3, 2)), mw),
+                let G = zeros(T, 3, 3)
+                    () -> Gm.optimize(m -> (T(NaN), G), mw)
+                end,
+                let G = zeros(T, 3, 2)
+                    () -> Gm.optimize(m -> (T(0), G), mw)
+                end,
                 () -> Gm.step!(Gm.RICOptimizer{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),
                 () -> Gm.step!(bound, Gm.OptimizationState(zeros(T, 3, 2), T(0), zeros(T, 3, 2))),
                 () -> Gm.RICOptimizer{T}(; caps = (0.3,)),
@@ -2486,7 +2504,7 @@ function workload_geometry(io, water)
             try
                 f()
             catch err
-                err isa Union{ArgumentError, DimensionMismatch, CompositeException} || rethrow()
+                err isa Union{ArgumentError, DimensionMismatch, Gm.OptimizationStepError} || rethrow()
                 showerror(io, err)
             end
         end

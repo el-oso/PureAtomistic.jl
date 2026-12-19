@@ -508,6 +508,7 @@ See [Geometry](geometry.md) for the conventions.
 QuantumEngine.Geometry.OptimizationOptions
 QuantumEngine.Geometry.OptimizationState
 QuantumEngine.Geometry.OptimizationResult
+QuantumEngine.Geometry.OptimizationStepError
 QuantumEngine.Geometry.converged
 QuantumEngine.Geometry.AbstractOptimizer
 QuantumEngine.Geometry.step!

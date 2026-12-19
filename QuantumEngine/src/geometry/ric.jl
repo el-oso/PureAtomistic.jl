@@ -268,17 +268,19 @@ function _step!(opt::RICOptimizer{T}, state::OptimizationState{T}) where {T}
     return :stepped
 end
 
-# The error that stops a run at `step`: the failure that happened, kept as it is, after an
-# `OptimizationFailed` that names the step.
-function _wrap(@nospecialize(err), step::Int)
-    errors = Vector{Any}(undef, 2)
-    errors[1] = OptimizationFailed(@msg("failed at step $(step)"))
-    errors[2] = err
-    return CompositeException(errors)
+"""
+    OptimizationStepError(failure, cause)
+
+The error that stops a run of [`optimize`](@ref): `failure` is the `OptimizationFailed` that names the
+step (`failed at step n`) and `cause` is the error raised while taking it, kept as it is.
+"""
+struct OptimizationStepError <: Exception
+    failure::OptimizationFailed
+    cause::Exception
 end
 
 """
-    optimize(evaluator, mol::Molecule; optimizer = RICOptimizer{T}(), constraints = [],
+    optimize(evaluator, mol::Molecule; optimizer = RICOptimizer{T}(), constraints = (),
              options = OptimizationOptions{T}(), log = nothing, trajectory = nothing,
              memory_limit_bytes = 2^31) -> OptimizationResult
 
@@ -295,13 +297,14 @@ The evaluator is called on one molecule whose atoms are moved in place between c
 The result holds the last point, with `steps` the number of points (log lines), `evaluations` the
 number of evaluator calls (more than `steps` when the line search backtracks), and `energies` and
 `gnorms` at each step; it has `converged = false` and `reason = :max_steps` when the steps ran out.
-An error raised while taking a step (the evaluator's among them) stops the run as a `CompositeException`
-of an `OptimizationFailed` that names the step and the error itself; nothing is retried.
+An error raised while taking a step (the evaluator's among them) stops the run as an
+[`OptimizationStepError`](@ref) holding an `OptimizationFailed` that names the step and the error
+itself; nothing is retried.
 Throws an `ArgumentError` for a non-empty `constraints` (the constrained step is not available here)
 and for internals that exceed `memory_limit_bytes`.
 """
 function optimize(
-        evaluator, mol::Molecule{T}; optimizer::AbstractOptimizer = RICOptimizer{T}(), constraints::AbstractVector = Any[],
+        evaluator, mol::Molecule{T}; optimizer::AbstractOptimizer = RICOptimizer{T}(), constraints = (),
         options::OptimizationOptions{T} = OptimizationOptions{T}(), log::Union{Nothing, Base.IO} = nothing,
         trajectory::Union{Nothing, Base.IO} = nothing, memory_limit_bytes::Int = 2^31,
     ) where {T <: AbstractFloat}
@@ -313,7 +316,7 @@ function optimize(
         _evaluate!(bound, X)
     catch err
         err isa InterruptException && rethrow()
-        throw(_wrap(err, 1))
+        throw(OptimizationStepError(OptimizationFailed(@msg("failed at step 1")), err))
     end
     state = OptimizationState(X, E, Matrix{T}(G))
     energies = T[E]
@@ -330,7 +333,7 @@ function optimize(
             step!(bound, state)
         catch err
             err isa InterruptException && rethrow()
-            throw(_wrap(err, state.step + 1))
+            throw(OptimizationStepError(OptimizationFailed(@msg("failed at step $(state.step + 1)")), err))
         end
         if r === :topology_changed
             bound = _rebuild(bound, state.X, memory_limit_bytes)
@@ -338,10 +341,15 @@ function optimize(
                 step!(bound, state)
             catch err
                 err isa InterruptException && rethrow()
-                throw(_wrap(err, state.step + 1))
+                throw(OptimizationStepError(OptimizationFailed(@msg("failed at step $(state.step + 1)")), err))
             end
             r === :stepped ||
-                throw(_wrap(ErrorException(@msg("geometry: the primitives changed again right after a rebuild")), state.step + 1))
+                throw(
+                    OptimizationStepError(
+                        OptimizationFailed(@msg("failed at step $(state.step + 1)")),
+                        ErrorException(@msg("geometry: the primitives changed again right after a rebuild")),
+                    )
+                )
         end
         push!(energies, state.E)
         push!(gnorms, sqrt(sum(abs2, state.G)))
