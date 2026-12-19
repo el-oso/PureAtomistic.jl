@@ -4,8 +4,8 @@
 # `arm` times QuantumEngine's kernels on one case, as the harness times the oracle's: setup
 # (geometry, basis sets, Schwarz bounds, the core-Hamiltonian guess density, the RI contexts,
 # workspaces) untimed, then per kernel one timed warm-up call and `--reps` calls each timed alone; a
-# kernel whose warm-up call takes more than 2 s (`SLOW_NS`) gets one more timed call instead, its only
-# sample (the harness likewise keeps a first call over 2 s as the only sample). It prints a JSON header
+# kernel whose first and second calls both take more than 2 s (`SLOW_NS`; a first call over 2 s alone is
+# compilation) gets the second call as its only sample (the harness keeps a first call over 2 s as the only sample). It prints a JSON header
 # line and one JSON line per kernel, the fields the harness prints, with the sample count in `samples`
 # and the process's peak resident set size in `maxrss_bytes` (the peak since the process started; in
 # `arm-batch`, below, since the group began on Linux, Julia's runtime and compiled code included):
@@ -278,7 +278,8 @@ const TOL_NELEC = 1.0e-10
 # stores the oracle's gap, a short evidence text, and the reference the row's `check` is guarded
 # against, either `libxc_value` with `libxc_version`: the `check` computed by QuantumEngine with that
 # Libxc version in place of its functional (the energy of `scf_dft`, Σg² of `g_xc_rks`), or `qe_value`
-# with `fd_max_error`: the Σg² of the `g_total` arm run to a converged SCF (`qe_scf = "converged"`),
+# (or `qe_value_by_cpu`, one value per CPU model as in the oracle cache keys, for a row whose converged
+# value depends on the machine; a CPU without a value is an error) with `fd_max_error`: the Σg² of the `g_total` arm run to a converged SCF (`qe_scf = "converged"`),
 # whose gradient agrees with the central difference of QuantumEngine's energy to `fd_max_error`
 # (Ha/bohr). The SCF of `g_total` is untimed, so converging it fully leaves the timed gradient
 # unchanged and makes the check independent of where an early stop would end. The guard of an override row compares QuantumEngine's `check` with the
@@ -292,7 +293,7 @@ const OVERRIDES_FILE = joinpath(@__DIR__, "oracle_overrides.toml")
 const OVERRIDE_JUSTIFICATIONS = ("variational", "independent_reference")
 const OVERRIDE_REQUIRED = ("kernel", "case", "justification", "oracle_gap", "gap_unit", "evidence", "flags")
 const OVERRIDE_OPTIONAL = (
-    "functional", "grid_level", "ri", "qe_cutoff", "libxc_value", "libxc_version", "qe_value", "fd_max_error", "qe_scf",
+    "functional", "grid_level", "ri", "qe_cutoff", "libxc_value", "libxc_version", "qe_value", "qe_value_by_cpu", "fd_max_error", "qe_scf",
 )
 
 function read_overrides(path = OVERRIDES_FILE)
@@ -303,13 +304,14 @@ function read_overrides(path = OVERRIDES_FILE)
         extra = [k for k in keys(r) if !(k in OVERRIDE_REQUIRED) && !(k in OVERRIDE_OPTIONAL)]
         isempty(extra) || error("bench: override row $(r["kernel"]) $(r["case"]) has unknown keys $(join(extra, ", "))")
         libxc = ("libxc_value", "libxc_version")
-        qe = ("qe_value", "fd_max_error")
-        have_libxc, have_qe = all(k -> haskey(r, k), libxc), all(k -> haskey(r, k), qe)
-        (have_libxc != have_qe && !any(k -> haskey(r, k), have_libxc ? qe : libxc)) ||
-            error("bench: override row $(r["kernel"]) $(r["case"]) needs exactly one of $(join(libxc, ", ")) or $(join(qe, ", "))")
-        value = have_libxc ? r["libxc_value"] : r["qe_value"]
-        (r["flags"] isa Vector && value isa Real && isfinite(value)) ||
-            error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and the reference value a finite number")
+        qe = ("qe_value", "qe_value_by_cpu")
+        have_libxc = all(k -> haskey(r, k), libxc)
+        have_qe = count(k -> haskey(r, k), qe) == 1 && haskey(r, "fd_max_error")
+        (have_libxc != have_qe && !any(k -> haskey(r, k), have_libxc ? (qe..., "fd_max_error") : libxc)) ||
+            error("bench: override row $(r["kernel"]) $(r["case"]) needs exactly one of $(join(libxc, ", ")) or one of $(join(qe, ", ")) with fd_max_error")
+        refs = have_libxc ? [r["libxc_value"]] : haskey(r, "qe_value") ? [r["qe_value"]] : collect(values(r["qe_value_by_cpu"]))
+        (r["flags"] isa Vector && !isempty(refs) && all(v -> v isa Real && isfinite(v), refs)) ||
+            error("bench: override row $(r["kernel"]) $(r["case"]): flags must be a list and the reference values finite numbers")
         r["justification"] in OVERRIDE_JUSTIFICATIONS ||
             error("bench: override justification $(r["justification"]) is none of $(join(OVERRIDE_JUSTIFICATIONS, ", "))")
         key = (r["kernel"], r["case"], get(r, "functional", ""), get(r, "grid_level", 0), get(r, "ri", ""))
@@ -332,10 +334,24 @@ function override_for(run, kernel, overrides = ORACLE_OVERRIDES)
     return get(overrides, (kernel, run.case, string(get(d, :functional, "")), get(d, :grid_level, 0), string(get(d, :ri, ""))), nothing)
 end
 
+"""
+    qe_reference(entry) -> Float64
+
+The `qe_value` of `entry`, or for an entry with `qe_value_by_cpu` the value stored for the running
+host's CPU model (`cpu_model`), the key of the oracle cache; a host without one is an error.
+"""
+function qe_reference(entry)
+    haskey(entry, "qe_value") && return entry["qe_value"]
+    by_cpu, cpu = entry["qe_value_by_cpu"], cpu_model()
+    haskey(by_cpu, cpu) ||
+        error("bench: no stored value for $cpu: the $(entry["kernel"]) override row of $(entry["case"]) has values for $(join(sort!(collect(keys(by_cpu))), "; "))")
+    return by_cpu[cpu]
+end
+
 # The reference value of an override entry and the words the guard's message names it by.
 override_reference(entry) =
     haskey(entry, "libxc_value") ? (entry["libxc_value"], "Libxc $(entry["libxc_version"]) value") :
-    (entry["qe_value"], "FD-validated value")
+    (qe_reference(entry), "FD-validated value")
 
 # The energy the variational check of `kernel` reads from a line.
 override_energy(kernel, l) = kernel == "g_total" ? l["energy"] : l["check"]
@@ -1296,11 +1312,11 @@ const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
 
 const ROUNDS = 3
 # Criterion, which times the oracle, takes at least 10 samples; both arms use 10. A kernel whose
-# warm-up (QuantumEngine) or first (oracle) call takes more than 2 s (`SLOW_NS`) has one sample
+# first and second (QuantumEngine) or first (oracle) call takes more than 2 s (`SLOW_NS`) has one sample
 # instead, and its QuantumEngine arm runs in the first round only (`timed_again`).
 const REPS = 10
 
-const STATISTIC = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine warm-up call or oracle first call takes more than $(SLOW_NS ÷ 10^9) s has one sample in that arm instead (QuantumEngine: one call after the warm-up, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
+const STATISTIC = "median of per-call times: t_QE pooled over $ROUNDS rounds of $REPS calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the $REPS calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine first and second calls, or oracle first call, take more than $(SLOW_NS ÷ 10^9) s has one sample in that arm instead (QuantumEngine: the second call, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
 
 """
     timed_again(kernels, lines) -> Vector
@@ -1869,7 +1885,7 @@ oracle_part(run, c, kernel) = only(p for p in c.parts if p.kernel == (oracle_run
 override_summary(::Nothing) = nothing
 override_summary(e) = (;
     justification = e["justification"], oracle_gap = e["oracle_gap"], gap_unit = e["gap_unit"], libxc_value = get(e, "libxc_value", nothing),
-    libxc_version = get(e, "libxc_version", nothing), qe_value = get(e, "qe_value", nothing),
+    libxc_version = get(e, "libxc_version", nothing), qe_value = haskey(e, "libxc_value") ? nothing : qe_reference(e),
     qe_scf = get(e, "qe_scf", nothing), qe_cutoff = get(e, "qe_cutoff", nothing), fd_max_error = get(e, "fd_max_error", nothing), flags = e["flags"],
 )
 

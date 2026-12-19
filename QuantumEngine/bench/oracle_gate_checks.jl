@@ -99,6 +99,16 @@ end
     time_calls(() -> nothing, REPS)
     @test length(LAST_SAMPLES) == REPS
 
+    # A first call over `SLOW_NS` that is compilation (the second call is fast) does not make the kernel slow:
+    # it keeps its `REPS` samples.
+    first_call = Ref(true)
+    compiling() = (first_call[] && (first_call[] = false; sleep(1.05 * SLOW_NS / 1.0e9)); nothing)
+    time_calls(compiling, REPS)
+    @test length(LAST_SAMPLES) == REPS && maximum(LAST_SAMPLES) < SLOW_NS
+    first_call[] = true
+    time_calls(() -> 0, _ -> compiling(), REPS)
+    @test length(LAST_SAMPLES) == REPS
+
     # The single-sample kernel is not timed in later rounds; the others are.
     ls = [Dict{String, Any}("kernel" => "ri_j", "samples_ns" => [3_000_000_000]),
         Dict{String, Any}("kernel" => "overlap", "samples_ns" => collect(1:REPS))]
@@ -252,7 +262,7 @@ end
 
     @testset "the list" begin
         @test length(ORACLE_OVERRIDES) == 8
-        @test all(e -> haskey(e, "libxc_value") ? e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]) : isfinite(e["qe_value"]), values(ORACLE_OVERRIDES))
+        @test all(e -> haskey(e, "libxc_value") ? e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]) : haskey(e, "qe_value") ? isfinite(e["qe_value"]) : all(isfinite, values(e["qe_value_by_cpu"])), values(ORACLE_OVERRIDES))
         @test sort([(k[1], k[2], k[3], k[5]) for k in keys(ORACLE_OVERRIDES)]) == [
             ("g_total", "o2", "", ""), ("g_total", "water", "", "rijk"), ("g_xc_rks", "water", "b3lyp", ""),
             ("g_xc_rks", "water", "b3lyp", ""), ("scf_dft", "benzene", "pbe", ""), ("scf_dft", "o2", "pbe", ""),
@@ -340,7 +350,7 @@ end
             r = gt("water", "rijk")
             e = override_for(r, "g_total")
             @test e["justification"] == "independent_reference" && e["flags"] == ["oracle noise-limited at cutoff 0"]
-            v = e["qe_value"]
+            v = qe_reference(e)
             mk(q, o) = [gl("qe", "julia", "g_total", q, -75.98), gl("oracle", "native", "g_total", o, -75.98)]
             ls = mk(v, v * (1 + e["oracle_gap"]))
             @test isempty(override_guard("g_total", e, ls))
@@ -362,11 +372,28 @@ end
                 io = IOBuffer()
                 Base.invokelatest(_arm, ["--case", case, "--kernels", "g_total", a...], io)
                 row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
-                # The RIJK metric keeps eigenvalues down to 1e-10 of the largest, which amplifies the rounding
-                # differences between machines to about 4e-7 in the converged Σg²: the stored RIJK value is the
-                # timing host's, and this check only bounds the spread.
-                @test relclose(row["check"], override_for(r, "g_total")["qe_value"], isnothing(ri) ? TOL_CHECK : 1.0e-6)
+                @test relclose(row["check"], qe_reference(override_for(r, "g_total")), TOL_CHECK)
                 @test isfinite(row["energy"])
+            end
+        end
+
+        @testset "the RIJK value is stored per CPU model" begin
+            e = override_for(gt("water", "rijk"), "g_total")
+            by_cpu = e["qe_value_by_cpu"]
+            @test sort(collect(keys(by_cpu))) ==
+                ["AMD Ryzen 5 7640U w/ Radeon 760M Graphics", "AMD Ryzen AI 7 350 w/ Radeon 860M", "Apple M6"]
+            # The values of the three hosts differ by about 4e-7, far above `TOL_CHECK`, so each host's own is picked.
+            @test maximum(values(by_cpu)) / minimum(values(by_cpu)) - 1 > 100TOL_CHECK
+            try
+                for (cpu, v) in by_cpu
+                    CPU_MODEL[] = cpu
+                    @test qe_reference(e) == v && override_summary(e).qe_value == v
+                end
+                CPU_MODEL[] = "Unlisted CPU 9000"
+                @test_throws "no stored value for Unlisted CPU 9000" qe_reference(e)
+                @test_throws "no stored value for Unlisted CPU 9000" override_guard("g_total", e, [line("qe", "julia", nothing, "g_total", 1.0)])
+            finally
+                CPU_MODEL[] = nothing
             end
         end
     end

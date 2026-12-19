@@ -78,15 +78,17 @@ pooled_median(lines) = sorted_median(sort!(reduce(vcat, (Int.(l["samples_ns"]) f
 # The per-call times of the last `time_calls`, in call order.
 const LAST_SAMPLES = Int[]
 
-# A warm-up call longer than this (ns) is followed by one timed call, the kernel's only sample.
+# A kernel whose call takes longer than this (ns) after its compiling first call has one sample.
 const SLOW_NS = 2_000_000_000
 
 """
     time_calls(f, reps) -> (min_ns, median_ns)
 
-A warm-up call of `f()`, timed. If it took more than `SLOW_NS`, one more call is timed and is the
-only sample. Otherwise Chairmarks' `@be` with one evaluation per sample: a warm-up call, then
-`reps` calls each timed alone. The per-call times, in call order, are left in `LAST_SAMPLES`.
+A first call of `f()`, which in a cold process includes compilation. If it took more than `SLOW_NS`, a
+second call is timed; if that also took more than `SLOW_NS` it is the kernel's only sample, otherwise the
+kernel is not slow and the first call was compilation. Then Chairmarks' `@be` with one evaluation per
+sample: a warm-up call, then `reps` calls each timed alone. The per-call times, in call order, are left in
+`LAST_SAMPLES`.
 """
 function time_calls(f, reps::Int)
     reps >= 1 || throw(ArgumentError("bench: reps must be ≥ 1, got $reps"))
@@ -95,7 +97,7 @@ function time_calls(f, reps::Int)
     if time_ns() - t > SLOW_NS
         t = time_ns()
         f()
-        return single_sample(Int(time_ns() - t))
+        time_ns() - t > SLOW_NS && return single_sample(Int(time_ns() - t))
     end
     b = @be f() evals = 1 samples = reps seconds = Inf
     return chairmarks_samples(b, reps)
@@ -116,7 +118,7 @@ function time_calls(setup, f, reps::Int)
         x = setup()
         t = time_ns()
         f(x)
-        return single_sample(Int(time_ns() - t))
+        time_ns() - t > SLOW_NS && return single_sample(Int(time_ns() - t))
     end
     b = @be setup() f evals = 1 samples = reps seconds = Inf
     return chairmarks_samples(b, reps)
