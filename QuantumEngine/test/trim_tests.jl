@@ -221,6 +221,20 @@
             new_state(X, E, G) = OptimizationState(X, E, G)
             using QuantumEngine.Geometry: RedundantInternals, internals, bmatrix, bmatrix!, ginverse!, back_transform!, primitive_values!
             using QuantumEngine.Geometry: ModelHessianWorkspace, model_hessian, model_hessian!
+            using QuantumEngine.Geometry: NEBOptions, interpolate_images, neb, neb_force!
+            struct NEBWell
+                k::Float64
+            end
+            function (w::NEBWell)(mol::Mol)
+                G = zeros(3, length(mol.atoms))
+                for (c, a) in enumerate(mol.atoms), j in 1:3
+                    G[j, c] = w.k * a.position[j]
+                end
+                return sum(abs2, G) / (2 * w.k), G
+            end
+            neb_kw(ev, r, p, nimages, k, climbing, options) = neb(ev, r, p; nimages, k, climbing, options)
+            neb_options_kw(max_steps, step, max_displacement, force_tol) =
+                NEBOptions{Float64}(; max_steps, step, max_displacement, force_tol)
             const MHW64 = ModelHessianWorkspace{Float64}
             const RI64 = RedundantInternals{Float64}
             internals_kw(m, torsions) = internals(m; torsions)
@@ -941,6 +955,12 @@
         ginverse!(RI64),
         primitive_values!(Vector{Float64}, RI64, Matrix{Float64}),
         back_transform_kw(Matrix{Float64}, RI64, Vector{Float64}, Int, Float64),
+        # The nudged elastic band.
+        interpolate_images(Mol, Mol, Int),
+        neb_options_kw(Int, Float64, Float64, Float64),
+        neb_kw(NEBWell, Mol, Mol, Int, Float64, Bool, NEBOptions{Float64}),
+        neb_kw(Vector{NEBWell}, Mol, Mol, Int, Float64, Bool, NEBOptions{Float64}),
+        neb_force!(Matrix{Float64}, Int, Vector{Matrix{Float64}}, Vector{Float64}, Vector{Matrix{Float64}}, Float64, Bool),
         # The simplified Lindh model Hessian.
         model_hessian(Mol, Val{:lindh_simplified}),
         model_hessian!(Matrix{Float64}, MHW64, Mol, Val{:lindh_simplified}),

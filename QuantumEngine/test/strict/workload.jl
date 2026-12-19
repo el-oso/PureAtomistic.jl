@@ -2317,6 +2317,18 @@ end
 struct WorkloadFail end
 (::WorkloadFail)(mol) = throw(ErrorException("workload failure"))
 
+# A harmonic well at the origin: the evaluator of the nudged elastic band workload.
+struct NEBWell{T}
+    k::T
+end
+function (w::NEBWell{T})(mol::Molecule{T}) where {T}
+    G = zeros(T, 3, length(mol.atoms))
+    for (c, a) in enumerate(mol.atoms), j in 1:3
+        G[j, c] = w.k * a.position[j]
+    end
+    return sum(abs2, G) / (2 * w.k), G
+end
+
 # The options, state, convergence test, log line and trajectory frame of `Geometry`, in Float64 and
 # Float32, with their errors.
 function workload_geometry(io, water)
@@ -2328,6 +2340,38 @@ function workload_geometry(io, water)
         Gm.converged(opts, state)
         Gm.converged(Gm.OptimizationOptions{T}(; require_all = false), state)
         Gm.write_opt_line(io, 3, T(-1.1167143252), T(4.024e-2))
+        # The nudged elastic band: the initial band, the serial and the per-image-evaluator forms
+        # (with and without the climbing image), and the errors.
+        nr = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 1])])
+        np = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 2])])
+        well = NEBWell{T}(T(1))
+        Gm.interpolate_images(nr, np, 3)
+        Gm.neb(well, nr, np; nimages = 5, options = Gm.NEBOptions{T}(; max_steps = 3))
+        Gm.neb(fill(well, 3), nr, np; nimages = 5, climbing = false, options = Gm.NEBOptions{T}(; max_steps = 3))
+        Gm.neb(well, nr, np; nimages = 3)
+        band = Gm.interpolate_images(nr, np, 3)
+        for f in (
+                () -> Gm.interpolate_images(nr, nr, 3),
+                () -> Gm.interpolate_images(nr, np, 2),
+                () -> Gm.interpolate_images(nr, Molecule([Atom("H", T[0, 0, 0]), Atom("He", T[0, 0, 1])]), 3),
+                () -> Gm.interpolate_images(nr, Molecule([Atom("H", T[0, 0, 0])]), 3),
+                () -> Gm.interpolate_images(nr, Molecule(np.atoms; charge = 1), 3),
+                () -> Gm.neb(well, nr, np; nimages = 5, k = T(-1)),
+                () -> Gm.neb(fill(well, 1), nr, np; nimages = 5),
+                () -> Gm.neb(well, nr, np; memory_limit_bytes = 1),
+                () -> Gm.neb(mol -> (T(0), zeros(T, 3, 1)), nr, np),
+                () -> Gm.NEBOptions{T}(; step = zero(T)),
+                () -> Gm.NEBOptions{T}(; max_steps = 0),
+                () -> Gm.neb_force!(zeros(T, 3, 2), 1, band, zeros(T, 3), [zeros(T, 3, 2) for _ in 1:3], T(0.1), false),
+                () -> Gm.neb_force!(zeros(T, 3, 3), 2, band, zeros(T, 3), [zeros(T, 3, 2) for _ in 1:3], T(0.1), false),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
         # The redundant internals of water and of a four-atom chain with a torsion: build, B-matrix,
         # pseudo-inverse, values and back-transformation, and the errors.
         chain = Molecule(

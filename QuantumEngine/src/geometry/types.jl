@@ -142,6 +142,13 @@ Write one xyz frame of the atoms of `mol` at the positions `X` (`3 × natom`, bo
 `E = <energy>`. Throws a `DimensionMismatch` unless `X` is `3 × natom`.
 """
 function write_trajectory_frame(io::Base.IO, mol::Molecule{T}, X::AbstractMatrix, E::Real) where {T}
+    write_xyz(io, _moved_atoms(mol, X); comment = "E = " * string(E))
+    return nothing
+end
+
+# The atoms of `mol` at the positions `X` (`3 × natom`, bohr), read through the axes of `X` and of
+# the atoms.
+function _moved_atoms(mol::Molecule{T}, X::AbstractMatrix) where {T}
     atoms = mol.atoms
     n = length(atoms)
     size(X) == (3, n) ||
@@ -149,13 +156,15 @@ function write_trajectory_frame(io::Base.IO, mol::Molecule{T}, X::AbstractMatrix
     r0 = firstindex(X, 1)
     c0 = firstindex(X, 2)
     oa = firstindex(atoms)
-    moved = [
+    return [
         Atom{T}(
                 atoms[oa + c - 1].Z, atoms[oa + c - 1].symbol,
                 SVector{3, T}(X[r0, c0 + c - 1], X[r0 + 1, c0 + c - 1], X[r0 + 2, c0 + c - 1]),
                 atoms[oa + c - 1].ghost, atoms[oa + c - 1].mass,
             ) for c in 1:n
     ]
-    write_xyz(io, moved; comment = "E = " * string(E))
-    return nothing
 end
+
+# `mol` with its atoms moved to `X`; the charge, multiplicity and point charges are kept.
+_with_positions(mol::Molecule, X::AbstractMatrix) =
+    Molecule(_moved_atoms(mol, X); charge = mol.charge, multiplicity = mol.multiplicity, point_charges = mol.point_charges)
