@@ -24,7 +24,7 @@ one-electron matrices, the ERI gradient contracted with densities `eri_gradient_
 `overlap_hessian!`, `kinetic_hessian!` and `nuclear_attraction_hessian!` on a `HessianWorkspace`, by
 PureTaylor numbers through the generic kernels, which, with `eri_shell_quartet!`, also accept a basis
 set whose centers are Taylor numbers.
-A `JKWorkspace`, `OneElectronWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
+A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
 """
@@ -64,7 +64,7 @@ export core_hamiltonian
 export dipole, angular_momentum, esp_matrix
 export AbstractIntegralEngine, IntegralThresholds, ERIWorkspace, MDEngine, eri_shell_quartet!, schwarz_bounds
 export JKWorkspace, jk!, coulomb!, exchange!
-export PackedERI
+export PackedERI, PackedJKWorkspace
 export RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF, AbstractRIContext, RIContext, two_center, three_center!, three_center_block!
 export ri_coulomb!, ri_exchange!
 export mo_eri_ovov, mo_eri_oovv, ri_mo_tensor
@@ -115,6 +115,10 @@ public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
     (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, PackedERI{Float64}, NTuple{2, Matrix{Float64}}),
     (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, PackedERI{Float32}, Tuple{Matrix{Float32}}),
     (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, PackedERI{Float32}, NTuple{2, Matrix{Float32}}),
+    (Tuple{Matrix{Float64}}, Tuple{Matrix{Float64}}, PackedJKWorkspace{Float64}, Tuple{Matrix{Float64}}),
+    (NTuple{2, Matrix{Float64}}, NTuple{2, Matrix{Float64}}, PackedJKWorkspace{Float64}, NTuple{2, Matrix{Float64}}),
+    (Tuple{Matrix{Float32}}, Tuple{Matrix{Float32}}, PackedJKWorkspace{Float32}, Tuple{Matrix{Float32}}),
+    (NTuple{2, Matrix{Float32}}, NTuple{2, Matrix{Float32}}, PackedJKWorkspace{Float32}, NTuple{2, Matrix{Float32}}),
 ] jk!
 @strict_function signatures = [
     (Matrix{Float64}, JKWorkspace{Float64, MDEngine{Float64, typeof(boys!)}}, MDEngine{Float64, typeof(boys!)}, Matrix{Float64}),

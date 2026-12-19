@@ -248,10 +248,12 @@ end
     inp = mk(water; basis = "6-31g", scf_convergence = 1.0e-10)
     bs = build_basis(water, "6-31g")
     need = Int(_packed_eri_bytes(Float64, bs.nao))
-    # The packed store fits at exactly its size, whatever the worker count.
-    for w in (1, 4)
-        s, _, log = run_input(inp; memory_limit_bytes = need, nworkers = w)
-        @test occursin(w == 1 ? "scf: J/K path PackedJK\n" : "scf: J/K path PackedJK (serial; nworkers = 4 requested)\n", log)
+    # The packed store fits at exactly its size at one worker; with more, the workspace's buffers
+    # count too, and the path is `PackedJK` when they fit as well.
+    for w in unique((1, min(4, Threads.nthreads(:default))))
+        extra = w == 1 ? 0 : (4w + 2) * bs.nao^2 * sizeof(Float64)
+        s, _, log = run_input(inp; memory_limit_bytes = need + extra, nworkers = w)
+        @test occursin("scf: J/K path PackedJK\n", log)
         @test !occursin("DirectJK", log)
         @test s.n_alpha == 5
     end
@@ -648,9 +650,9 @@ end
     @test_throws "scf: fock_builder needs nworkers ≥ 1" fock_builder(
         WithField(HartreeFock(DirectJK()), SVector(0.0, 0.0, 0.01)), RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8,
     )
-    @test_throws "scf: PackedJK runs serially" run_scf(
+    @test_throws "integrals: PackedJKWorkspace needs" run_scf(
         RestrictedReference(), mol, bs, WithField(HartreeFock(QuantumEngine.SCF.PackedJK()), SVector(0.0, 0.0, 0.01));
-        options = SCFOptions(nworkers = 2),
+        options = SCFOptions(nworkers = 2, memory_limit_bytes = Int(QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao))),
     )
 end
 

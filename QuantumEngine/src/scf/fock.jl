@@ -12,8 +12,8 @@ abstract type AbstractJKPath end
 """
     PackedJK()
 
-Exact J and K from the in-core packed integral store `PackedERI`, built once by the builder. It runs
-serially.
+Exact J and K from the in-core packed integral store `PackedERI`, built once by the builder, on a
+`PackedJKWorkspace` of the builder's `nworkers` chunks.
 """
 struct PackedJK <: AbstractJKPath end
 
@@ -88,8 +88,8 @@ abstract type AbstractFockBuilder{T} end
 """
     HFBuilder{T<:AbstractFloat,S} <: AbstractFockBuilder{T}
 
-The Hartree–Fock builder on exact J and K: the J/K store `jk` (a `JKWorkspace` or a `PackedERI` on
-the builder's `MDEngine`), the core Hamiltonian `H` and, for each of up to two densities, the
+The Hartree–Fock builder on exact J and K: the J/K store `jk` (a `JKWorkspace` or a `PackedJKWorkspace`
+on the builder's `MDEngine`), the core Hamiltonian `H` and, for each of up to two densities, the
 buffers of the density `P`, its J and K and its Fock matrix `F`, all `Matrix{T}` of size
 `nao × nao`. [`fock_builder`](@ref) makes one and `close` stops the pool of its `JKWorkspace`.
 """
@@ -110,19 +110,21 @@ end
 
 The Hartree–Fock builder of `bs` with the core Hamiltonian `H` (copied into a `Matrix{T}` through
 its axes). It builds `MDEngine(bs; boys = boys_eri)` and on it, for `PackedJK`, the `PackedERI`
-store within `memory_limit_bytes`, or, for `DirectJK`, a `JKWorkspace` with `nworkers` workers and
-`memory_limit_bytes`. `boys` is the Boys function of the one-electron and density-fitting
+store, built on `nworkers` chunks, and a `PackedJKWorkspace` of `nworkers` workers, with the store
+and the workspace's buffers within `memory_limit_bytes`, or, for `DirectJK`, a `JKWorkspace` with
+`nworkers` workers and `memory_limit_bytes`. `boys` is the Boys function of the one-electron and density-fitting
 integrals, which the exact-J/K builders do not compute. `mol` and `ref` are not read and `S` only
 for its size; the builder holds scratch for two densities whatever `ref`.
 
 Before anything is built it runs the checks that need neither `S` nor `H` (`_check_builder`, which
 `SCFState` also runs before it computes `S` or `H`): an `ArgumentError` when `nworkers < 1`; for
-`PackedJK` with `nworkers > 1` (`"scf: PackedJK runs serially; use DirectJK for nworkers > 1"`)
-and for a `PackedERI` store above `memory_limit_bytes`, with the store's message; for `DirectJK`
+`PackedJK` a `PackedERI` store above `memory_limit_bytes`, with the store's message, and, with
+`nworkers > 1`, the store with the workspace's buffers above it or the workers above the threads
+the default pool has free, with the workspace's messages; for `DirectJK`
 the `JKWorkspace`'s checks of its buffers against `memory_limit_bytes` and of its workers against
 the default pool's threads and the threads other pools keep, with the workspace's messages. It
 then throws a `DimensionMismatch` when `S` or `H` is not `nao × nao`, a `NumericalError` when `H`
-has an entry that is not finite in `T`, and the other errors of `PackedERI` and `JKWorkspace`. The `JKWorkspace` is
+has an entry that is not finite in `T`, and the other errors of `PackedERI`, `PackedJKWorkspace` and `JKWorkspace`. The workspace is
 built last, after every check and every other allocation, so no throw can follow the opening of its
 pool.
 """
@@ -133,8 +135,11 @@ function fock_builder(
     _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
     Hm = _builder_H(T, bs.nao, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
-    store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes)
-    return HFBuilder{T, typeof(store)}(store, Hm, P, J, K, Fb)
+    store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes, nworkers)
+    # The workspace opens a worker pool when `nworkers > 1`: it is built last, so nothing after it
+    # can throw and leave the pool open.
+    ws = PackedJKWorkspace(store; nworkers, memory_limit_bytes)
+    return HFBuilder{T, typeof(ws)}(ws, Hm, P, J, K, Fb)
 end
 
 function fock_builder(
@@ -192,11 +197,11 @@ end
 """
     close(b::HFBuilder) -> nothing
 
-Stops the worker pool of the builder's `JKWorkspace` (nothing to stop for `PackedJK` or a serial
-workspace). Throws as `close(::JKWorkspace)` does.
+Stops the worker pool of the builder's `JKWorkspace` or `PackedJKWorkspace` (nothing to stop for a
+serial workspace). Throws as `close(::JKWorkspace)` does.
 """
 function Base.close(b::HFBuilder)
-    b.jk isa JKWorkspace && close(b.jk)
+    close(b.jk)
     return nothing
 end
 
@@ -207,7 +212,7 @@ Frees the threads of the builder's `JKWorkspace` pool; a Fock build throws until
 starts it again.
 """
 function park!(b::HFBuilder)
-    b.jk isa JKWorkspace && park!(b.jk)
+    park!(b.jk)
     return nothing
 end
 
@@ -217,7 +222,7 @@ end
 Starts the pool that `park!(b)` stopped; throws when its threads are no longer free.
 """
 function unpark!(b::HFBuilder)
-    b.jk isa JKWorkspace && unpark!(b.jk)
+    unpark!(b.jk)
     return nothing
 end
 
@@ -346,8 +351,9 @@ end
 # does no integral work. `max_occupied` is read by the RI-K builders only.
 function _check_builder(::HartreeFock{PackedJK}, bs::BasisSet{T}, nworkers::Int, memory_limit_bytes::Int, max_occupied::Int) where {T}
     _check_nworkers(nworkers)
-    nworkers == 1 || throw(ArgumentError("scf: PackedJK runs serially; use DirectJK for nworkers > 1"))
     _check_packed_eri(T, bs.nao, memory_limit_bytes)
+    nworkers > 1 && _check_packed_workspace(T, bs.nao, nworkers, memory_limit_bytes)
+    _check_pool_threads(nworkers)
     return nothing
 end
 
@@ -741,7 +747,7 @@ _leading(t::NTuple{2}, ::Val{1}) = (t[1],)
 _leading(t::NTuple{2}, ::Val{2}) = t
 
 _jk!(Js::Tuple, Ks::Tuple, ws::JKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, ws.eng, Ps; want_K)
-_jk!(Js::Tuple, Ks::Tuple, store::PackedERI, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, store, Ps; want_K)
+_jk!(Js::Tuple, Ks::Tuple, ws::PackedJKWorkspace, Ps::Tuple, want_K::Bool) = jk!(Js, Ks, ws, Ps; want_K)
 # The Hartree–Fock builders and the stability analysis build K as well.
 _jk!(Js::Tuple, Ks::Tuple, store, Ps::Tuple) = _jk!(Js, Ks, store, Ps, true)
 

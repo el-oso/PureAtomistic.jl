@@ -414,6 +414,7 @@ The in-core packed ERI store and its Coulomb and exchange matrices.
 
 ```@docs
 QuantumEngine.Integrals.PackedERI
+QuantumEngine.Integrals.PackedJKWorkspace
 ```
 
 Density fitting: the metric cutoffs, the two- and three-center integrals of an auxiliary basis set,

@@ -242,7 +242,8 @@ A pushed `F` or `e` with an entry that is not finite in `T` throws a `NumericalE
 
 [`fock_builder`](@ref QuantumEngine.SCF.fock_builder)`(method, ref, bs, mol, S, H; nworkers, memory_limit_bytes)`
 returns the builder of a method; [`HartreeFock`](@ref QuantumEngine.SCF.HartreeFock) takes its J/K
-path, [`PackedJK`](@ref QuantumEngine.SCF.PackedJK) (the in-core packed integrals, serial only) or
+path, [`PackedJK`](@ref QuantumEngine.SCF.PackedJK) (the in-core packed integrals, built and summed
+serially or on `nworkers` workers) or
 [`DirectJK`](@ref QuantumEngine.SCF.DirectJK) (integral-direct, serial or on `nworkers` workers).
 [`fock!`](@ref QuantumEngine.SCF.fock!)`(F, b, P, C, occ)` takes one density (restricted) or two
 (unrestricted) and forms J and K with one `jk!` call. On the lower triangle it writes
@@ -290,7 +291,8 @@ workspace's workers do not start. `SCFState` runs the builder's checks that need
 refused configuration computes no integral.
 
 The default J/K path: the rule for the input driver is that the default J/K path is `PackedJK`,
-serial in J/K, whenever the packed store fits `memory_limit_bytes`, and `DirectJK` otherwise, so a
+whenever the packed store (with the buffers of its workspace at `nworkers > 1`) fits
+`memory_limit_bytes`, and `DirectJK` otherwise, so a
 default run is the configuration the speed gate times. The gate's `--jk auto`
 selection measures both paths on each cell and is the justification: on an Apple M6 (OpenBLAS,
 medians of 10 whole SCFs, `energy_tol = 1e-8`) serial `PackedJK` took 0.92 ms (water/6-31G) and

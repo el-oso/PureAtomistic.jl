@@ -85,9 +85,8 @@ for a singlet `mol` and unrestricted otherwise.
 
 The J/K path: `use_ri_j` and `use_ri_k` give `RIJK`, `use_ri_j` alone `RIJ` and `use_ri_k` alone
 `RIK`, on `inp.aux_basis` (`def2-universal-jkfit`, with a logged note, when the input names none).
-Without density fitting the path is `PackedJK`, serial inside J/K whatever `nworkers` is, when the
-packed integral store fits `memory_limit_bytes`, and `DirectJK` otherwise. With `PackedJK` the
-whole run is serial: the one-electron integrals take one worker too. The chosen path is logged at
+Without density fitting the path is `PackedJK` when the packed integral store and, with
+`nworkers > 1`, the buffers of its workspace fit `memory_limit_bytes`, and `DirectJK` otherwise. The chosen path is logged at
 `Normal`. With `inp.hubbard` the method is [`WithHubbard`](@ref) with each U converted from eV to
 hartree by `HARTREE_TO_EV`, a U below 1e-10 eV in magnitude dropped as the oracle drops it, each
 applied U logged at `Normal`, and a U whose symbol names no non-ghost atom with a d or f shell in
@@ -143,9 +142,10 @@ function _aux_basis(inp::Input.InputFile, mol::Molecule, ::Type{T}, logger::Logg
     return build_basis(mol, name, T; logger)
 end
 
-# Whether the packed store of the basis fits the memory limit.
-_packed_fits(::Type{T}, bs::BasisSet, memory_limit_bytes::Int) where {T} =
-    _packed_eri_bytes(T, bs.nao) <= memory_limit_bytes
+# Whether the packed store of the basis and the buffers of its workspace at `nworkers` fit the
+# memory limit.
+_packed_fits(::Type{T}, bs::BasisSet, nworkers::Int, memory_limit_bytes::Int) where {T} =
+    _packed_jk_bytes(T, bs.nao, nworkers) <= memory_limit_bytes
 
 function _log_path(logger::Logger, name::String)
     log_print(logger, Normal, @msg("scf: J/K path $(name)"))
@@ -166,10 +166,9 @@ function _stage_path(
     elseif inp.use_ri_k
         _log_path(logger, "RIK")
         return _stage_start(f, ref, RIK(_aux_basis(inp, mol, T, logger)), inp, mol, bs, logger, options, cancel)
-    elseif _packed_fits(T, bs, options.memory_limit_bytes)
-        _log_path(logger, options.nworkers > 1 ? @msg("PackedJK (serial; nworkers = $(options.nworkers) requested)") : "PackedJK")
-        serial = _input_options(T, inp, bs.nao, 1, options.memory_limit_bytes, options.lenient)
-        return _stage_start(f, ref, PackedJK(), inp, mol, bs, logger, serial, cancel)
+    elseif _packed_fits(T, bs, options.nworkers, options.memory_limit_bytes)
+        _log_path(logger, "PackedJK")
+        return _stage_start(f, ref, PackedJK(), inp, mol, bs, logger, options, cancel)
     else
         _log_path(logger, "DirectJK")
         return _stage_start(f, ref, DirectJK(), inp, mol, bs, logger, options, cancel)

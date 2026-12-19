@@ -23,7 +23,7 @@ using ..IO: Logger, Silent
 using ..System: Molecule, nalpha
 using ..Basis: BasisSet, ncart, build_basis
 using ..Integrals: Integrals, OneElectronWorkspace, kinetic_gradient!, nuclear_attraction_gradient!, overlap_gradient!
-using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedERI, RIContext, eri_gradient_contract!,
+using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedJKWorkspace, RIContext, eri_gradient_contract!,
     ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, xc_gradient!

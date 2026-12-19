@@ -118,7 +118,7 @@ const QE_SCF_STEP_KERNELS = (
 )
 
 # The whole-SCF kernels the QuantumEngine arm runs. The J/K path of the Fock builder of `scf_rhf` and
-# `scf_uhf` is `--jk`: `packed` (`PackedJK`, which runs serially, so `nworkers = 1`), `direct`
+# `scf_uhf` is `--jk`: `packed` (`PackedJK` with `nworkers` = the arm's thread count), `direct`
 # (`DirectJK` with `nworkers` = the arm's thread count), or `auto`, the default, which the gate runs:
 # the faster of the two on that cell, measured in the untimed setup (`faster_jk_path`). `scf_rij`,
 # `scf_rijk` and `scf_rik` run `RIJ`, `RIJK` and `RIK` on `--aux` with `nworkers` = the thread count;
@@ -1029,9 +1029,9 @@ function _arm(args, io::IO = stdout)
             jkname = getopt(args, "jk", "auto")
             jkname in ("auto", "packed", "direct") ||
                 throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
-            ks_packed() = ks_run(PackedJK(), 1)
+            ks_packed() = ks_run(PackedJK(), threads)
             ks_direct() = ks_run(DirectJK(), threads)
-            fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
+            fits = QuantumEngine.Integrals._packed_jk_bytes(Float64, bs.nao, threads) <= SCFOptions().memory_limit_bytes
             jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(ks_packed, ks_direct, fits)))
             local r, dh
             double = DFT.pt2(xcspec) != (0, 0)
@@ -1063,9 +1063,9 @@ function _arm(args, io::IO = stdout)
                 jkname = getopt(args, "jk", "auto")
                 jkname in ("auto", "packed", "direct") ||
                     throw(ArgumentError("bench: --jk takes auto, packed or direct, got $jkname"))
-                packed_run() = scf_run(HartreeFock(PackedJK()), 1)
+                packed_run() = scf_run(HartreeFock(PackedJK()), threads)
                 direct_run() = scf_run(HartreeFock(DirectJK()), threads)
-                fits = QuantumEngine.Integrals._packed_eri_bytes(Float64, bs.nao) <= SCFOptions().memory_limit_bytes
+                fits = QuantumEngine.Integrals._packed_jk_bytes(Float64, bs.nao, threads) <= SCFOptions().memory_limit_bytes
                 jkname == "auto" && (jkname = chosen_jk_path(args, kernel, () -> faster_jk_path(packed_run, direct_run, fits)))
                 f = jkname == "packed" ? packed_run : direct_run
             else
