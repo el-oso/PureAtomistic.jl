@@ -50,6 +50,10 @@ export XCGradientWorkspace, xc_gradient!
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!
 
+# The registry's methods that have a functional, each as a `Val`: `SCF` derives its Kohn–Sham words
+# from this tuple.
+public AVAILABLE
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"
