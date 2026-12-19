@@ -527,6 +527,11 @@ QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
 QuantumEngine.Geometry.RICOptimizer
 QuantumEngine.Geometry.optimize
+QuantumEngine.Geometry.NEBOptions
+QuantumEngine.Geometry.NEBResult
+QuantumEngine.Geometry.interpolate_images
+QuantumEngine.Geometry.neb_force!
+QuantumEngine.Geometry.neb
 ```
 
 ## Gradients

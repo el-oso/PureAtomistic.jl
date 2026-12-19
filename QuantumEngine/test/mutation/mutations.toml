@@ -13,6 +13,7 @@
 "src/dft/becke.jl" = ["dft_becke_contract_tests.jl"]
 "src/dft/pruning.jl" = ["dft_pruning_tests.jl"]
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
+"src/geometry/neb.jl" = ["geometry_neb_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
 "src/gradients/assemble.jl" = ["gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_ks_fd_tests.jl", "gradients_ks_fd2_tests.jl", "gradients_uks_tests.jl", "gradients_uks_oh_tests.jl", "gradients_uks_oh2_tests.jl", "gradients_uks_oh3_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
@@ -2033,3 +2034,33 @@ file = "src/geometry/ric.jl"
 find = "(E <= E0 + T(1.0e-4) * α * dot_gp || α < T(1.0e-4)) && break"
 replace = "true && break"
 expect = "ric: line search"
+
+# The nudged elastic band.
+
+[[mutation]]
+name = "neb-spring-sign"
+file = "src/geometry/neb.jl"
+find = "spring = k * (d_next - d_prev)"
+replace = "spring = k * (d_prev - d_next)"
+expect = "neb: forces by hand"
+
+[[mutation]]
+name = "neb-climbing-reversal"
+file = "src/geometry/neb.jl"
+find = "-G[j] - 2 * along * τ"
+replace = "-G[j] - along * τ"
+expect = "neb: forces by hand"
+
+[[mutation]]
+name = "neb-displacement-cap"
+file = "src/geometry/neb.jl"
+find = "scale = longest > o.max_displacement ? o.max_displacement / longest : one(T)"
+replace = "scale = one(T)"
+expect = "neb: max displacement"
+
+[[mutation]]
+name = "neb-highest-image"
+file = "src/geometry/neb.jl"
+find = "energies[i] > energies[hi] && (hi = i)"
+replace = "energies[i] < energies[hi] && (hi = i)"
+expect = "neb: converges|neb: morse h3"

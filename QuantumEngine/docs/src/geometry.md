@@ -147,6 +147,34 @@ by KKT time; the fastest KKT arm is `getrf!` on water and Bunch–Kaufman on ben
 | benzene | 36 | 1.7 to 1.8 | 1.8 | `kkt_bk` |
 | tetraglycine | 93 | 1.2 to 1.3 | 1.2 to 1.3 | `kkt_bk` |
 
+## Nudged elastic band
+
+[`neb`](@ref QuantumEngine.Geometry.neb) relaxes a band of `nimages` images (default 7, the
+endpoints included) from the straight line between two molecules
+([`interpolate_images`](@ref QuantumEngine.Geometry.interpolate_images)). The endpoints must list
+the same elements in the same order with one charge and multiplicity, and must differ.
+
+Each step evaluates the interior images and takes, for each, the force of
+[`neb_force!`](@ref QuantumEngine.Geometry.neb_force!): the component of `−g` perpendicular to the
+improved tangent (Henkelman and Jónsson) plus the spring force `k (d_next − d_prev) τ`, with `k`
+defaulting to 0.1 Ha/bohr². With `climbing`, the interior image of highest energy has no spring
+force and the component of `−g` along `τ` reversed. Images move by steepest descent: `step`
+(default 0.1) times the force, scaled so that no atom moves more than 0.25 bohr, for at most 30
+steps, stopping when the largest interior force component is below 1e-3 Ha/bohr
+([`NEBOptions`](@ref QuantumEngine.Geometry.NEBOptions)). After the last step the energies of all
+images, endpoints included, are evaluated at the final geometry; the result names the image of
+highest energy.
+
+The first step also evaluates the endpoints; they do not move. Given a vector of `nimages − 2`
+evaluators, one per interior image, the interior images of each step run as tasks and the result is
+`==` that of one evaluator, provided an evaluator's result does not depend on its call history.
+An evaluator that warm-starts a self-consistent field from its previous call gives results within
+that field's convergence threshold instead.
+
+The band holds three `3 × natom` arrays per image: 6 104 bytes at benzene (`N = 12`, 7 images) and
+50 456 bytes at `N = 100`, in `Float64`; a band above `memory_limit_bytes` (default `2^31`) throws
+an `ArgumentError` beginning `geometry:`.
+
 ## Log line and trajectory
 
 [`write_opt_line`](@ref QuantumEngine.Geometry.write_opt_line) writes the oracle's

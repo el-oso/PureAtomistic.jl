@@ -11,6 +11,8 @@ gradient in Ha/bohr of the energy `E`. It holds the options, state and result of
 back-transformation of a step in them to Cartesians (`back_transform!`). The simplified Lindh model
 Hessian is `model_hessian!` (`model_hessian` allocates). `RICOptimizer` is the quasi-Newton
 minimizer in those coordinates and `optimize` the driver loop that runs an optimizer on an evaluator.
+The nudged elastic band between two molecules is `neb`, with the force on one image `neb_force!`
+and the initial band `interpolate_images`.
 """
 module Geometry
 
@@ -29,11 +31,13 @@ include("types.jl")
 include("internals.jl")
 include("model_hessian.jl")
 include("ric.jl")
+include("neb.jl")
 
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
 export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
 export ModelHessianWorkspace, model_hessian, model_hessian!
+export NEBOptions, NEBResult, interpolate_images, neb_force!, neb
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
 export RICOptimizer, optimize
 
