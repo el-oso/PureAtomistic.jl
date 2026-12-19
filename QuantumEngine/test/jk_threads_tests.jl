@@ -102,7 +102,6 @@ end
     append!(
         sigs, Any[
             (run_chunks!, (ChunkWorkers{ParkJob}, ParkJob, Int, Int)),
-            (Integrals._throw_not_open, (Int,)),
             (park!, (typeof(ks),)),
             (unpark!, (typeof(ks),)),
             (park!, (typeof(ks.xc.ws),)),
