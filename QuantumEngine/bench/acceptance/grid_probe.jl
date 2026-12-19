@@ -2,13 +2,13 @@
 #
 #     julia --project=bench -t 4 bench/acceptance/grid_probe.jl
 #
-# Runs the singlet UKS to a loose energy tolerance on the 75-shell, 770-point atomic grid (the state is a
+# Runs the singlet UKS (direct J and K) to a loose energy tolerance on the 75-shell, 770-point atomic grid (the state is a
 # fixed test density here, not a result), then evaluates, on that density, the PBE exchange-correlation energy,
 # the integrated alpha and beta electron counts and the largest deviation of the potential matrix on a ladder
 # of atomic grids against the finest one. Prints one TOML table per grid.
 using QuantumEngine
 using QuantumEngine: Basis, Integrals, Input
-using QuantumEngine.SCF: SCFOptions, run_scf, UnrestrictedReference, KohnSham, PackedJK, SADGuess
+using QuantumEngine.SCF: SCFOptions, run_scf, UnrestrictedReference, KohnSham, DirectJK, SADGuess
 using QuantumEngine.DFT: resolve_functional, AtomicGridSpec, build_grid, XCWorkspace, xc_energy_potential!, lebedev_orders,
     AOBatch, evaluate_aos!, density!
 using QuantumEngine.IO: Logger, Silent
@@ -40,8 +40,8 @@ function main()
     spins = [at.symbol == "Cu" ? 1 : 0 for at in mol.atoms]
     cus = findall(at -> at.symbol == "Cu", mol.atoms)
     spins[cus[2]] = -1
-    method = KohnSham(spec, PackedJK(); grid = AtomicGridSpec(75, 770))
-    opts = SCFOptions{Float64}(; energy_tol = 1.0e-4, max_iterations = 200, nworkers = 1, memory_limit_bytes = 7_500_000_000)
+    method = KohnSham(spec, DirectJK(); grid = AtomicGridSpec(75, 770))
+    opts = SCFOptions{Float64}(; energy_tol = 1.0e-3, max_iterations = 200, nworkers = Threads.nthreads(), memory_limit_bytes = 2_000_000_000)
     res = run_scf(UnrestrictedReference(), mol, bs, method; options = opts, guess = SADGuess(; charges, spins), S, logger = Logger(devnull, devnull; verbosity = Silent))
     Pα, Pβ = res.density
     @printf("# probe density: %d iterations, E = %.8f\n", res.iterations, res.energy)
