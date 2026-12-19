@@ -92,14 +92,14 @@
 
     The reactant of H + H₂ → H₂ + H, collinear on z (bohr): H at 0, 1.40 and 5.40.
     """
-    h3_reactant() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 1.40, 5.40)]; multiplicity = 2)
+    h3_reactant() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 1.4, 5.4)]; multiplicity = 2)
 
     """
         h3_product() -> Molecule{Float64}
 
     The product of H + H₂ → H₂ + H, collinear on z (bohr): H at 0, 4.00 and 5.40.
     """
-    h3_product() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 4.00, 5.40)]; multiplicity = 2)
+    h3_product() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 4.0, 5.4)]; multiplicity = 2)
 
     """
         h2o2(dihedral = 110.0) -> Molecule{Float64}

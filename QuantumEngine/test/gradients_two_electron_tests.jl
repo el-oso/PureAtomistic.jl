@@ -16,8 +16,10 @@
     export PATHS, PATH_AUX, aux_for, path_of, converged, fixed_components, fixed_energy, gradient_of, oh_radical, fd_check
 
     const PATHS = (:direct, :packed, :rij, :rijk, :rik)
-    const PATH_AUX = ((:direct, "def2-universal-jkfit"), (:packed, "def2-universal-jkfit"), (:rij, "def2-universal-jkfit"), (:rijk, "def2-universal-jkfit"), (:rik, "def2-universal-jkfit"),
-        (:rij, "oracle-def2-svp-jkfit"), (:rijk, "oracle-def2-svp-jkfit"), (:rik, "oracle-def2-svp-jkfit"))
+    const PATH_AUX = (
+        (:direct, "def2-universal-jkfit"), (:packed, "def2-universal-jkfit"), (:rij, "def2-universal-jkfit"), (:rijk, "def2-universal-jkfit"), (:rik, "def2-universal-jkfit"),
+        (:rij, "oracle-def2-svp-jkfit"), (:rijk, "oracle-def2-svp-jkfit"), (:rik, "oracle-def2-svp-jkfit"),
+    )
 
     # The fitting sets: the universal def2 set and the second, well-conditioned set of the oracle capture.
     const ORACLE_PATHS = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]

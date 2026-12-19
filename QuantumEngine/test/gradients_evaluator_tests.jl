@@ -238,4 +238,3 @@ end
     @test strict.guess1 === ev.guess1
     @test iszero(strict.iterations)
 end
-

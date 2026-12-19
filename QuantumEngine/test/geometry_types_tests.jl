@@ -40,7 +40,7 @@ end
         o = OptimizationOptions{T}()
         @test o isa OptimizationOptions{T}
         @test (o.max_steps, o.grad_tol, o.rms_grad_tol, o.energy_tol, o.step_tol, o.require_all) ==
-            (100, T(4.5e-4), T(3e-4), T(1e-6), T(1.8e-3), true)
+            (100, T(4.5e-4), T(3.0e-4), T(1.0e-6), T(1.8e-3), true)
         @test OptimizationOptions{T}(; max_steps = 7, require_all = false).max_steps == 7
         for k in (:grad_tol, :rms_grad_tol, :energy_tol, :step_tol), bad in (zero(T), -one(T), T(NaN))
             @test_throws "geometry: $(k) must be positive" OptimizationOptions{T}(; k => bad)

@@ -46,7 +46,7 @@ mutable struct RICOptimizer{T <: AbstractFloat, F} <: AbstractOptimizer
 end
 
 function RICOptimizer{T}(;
-        torsions::Bool = true, initial_inverse = (2.0, 5.0, 8.0), caps = (0.30, 0.50),
+        torsions::Bool = true, initial_inverse = (2.0, 5.0, 8.0), caps = (0.3, 0.5),
     ) where {T <: AbstractFloat}
     length(initial_inverse) == 3 && all(>(0), initial_inverse) ||
         throw(ArgumentError(@msg("geometry: initial_inverse must be three positive numbers, got $(string(initial_inverse))")))
@@ -345,11 +345,11 @@ function optimize(
             end
             r === :stepped ||
                 throw(
-                    OptimizationStepError(
-                        OptimizationFailed(@msg("failed at step $(state.step + 1)")),
-                        ErrorException(@msg("geometry: the primitives changed again right after a rebuild")),
-                    )
+                OptimizationStepError(
+                    OptimizationFailed(@msg("failed at step $(state.step + 1)")),
+                    ErrorException(@msg("geometry: the primitives changed again right after a rebuild")),
                 )
+            )
         end
         push!(energies, state.E)
         push!(gnorms, sqrt(sum(abs2, state.G)))

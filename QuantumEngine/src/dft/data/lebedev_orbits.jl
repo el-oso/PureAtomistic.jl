@@ -6,7 +6,7 @@
 # c = √(1-a²-b²); v is the weight of each point of the orbit, the weights of a rule sum to 1.
 # The orbits of each kind are sorted by their parameters.
 # Values: 30 significant digits. License: MIT, with the package.
-const LEBEDEV_DEGREE = Dict{Int,Int}(
+const LEBEDEV_DEGREE = Dict{Int, Int}(
     6 => 3,
     26 => 7,
     38 => 9,
@@ -22,7 +22,7 @@ const LEBEDEV_DEGREE = Dict{Int,Int}(
     770 => 47,
 )
 
-const LEBEDEV_ORBITS = Dict{Int,Vector{Tuple{Int,String,String,String}}}(
+const LEBEDEV_ORBITS = Dict{Int, Vector{Tuple{Int, String, String, String}}}(
     # octahedral orbit structure of degree 3
     6 => [
         (1, "0.00000000000000000000000000000e+00", "0.00000000000000000000000000000e+00", "1.66666666666666666666666666667e-01"),

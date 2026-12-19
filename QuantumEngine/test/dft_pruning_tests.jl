@@ -210,7 +210,7 @@ end
     # The share of the (75, 302) and (99, 590) parents kept, over the tabulated elements. The paper's
     # figures are 34% and 30%; measured here: SG-2-like 34.93% (31.3% to 39.0% per element) and SG-3-like
     # 30.84% (28.5% to 33.7%). Bounds: the mean within one percentage point of the paper's figure.
-    for (f, tab, n, parent, paper) in ((sg2_like, SGLike.SG2, 75, 302, 0.34), (sg3_like, SGLike.SG3, 99, 590, 0.30))
+    for (f, tab, n, parent, paper) in ((sg2_like, SGLike.SG2, 75, 302, 0.34), (sg3_like, SGLike.SG3, 99, 590, 0.3))
         fr = [sum(f(Z).pruning.orders) / (n * parent) for Z in sort(collect(keys(tab)))]
         @test abs(sum(fr) / length(fr) - paper) <= 0.01
         @test all(x -> paper - 0.03 <= x <= paper + 0.06, fr)

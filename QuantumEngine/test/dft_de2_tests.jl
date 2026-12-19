@@ -62,8 +62,10 @@ end
     # 2.4e-7 and 1.5e-7 (2 eps). Bounds: those of the Float64 rows rounded up, and 3 eps of Float32.
     for ((n, a), _) in DFT.DE2_NODES, T in (Float64, Float32)
         r, w = double_exponential_radial(DE2Radial(n, a), T)
-        ee = maximum(abs(sum(w .* r .^ p .* exp.(-T(z) .* r)) - factorial(p + 2) / z^(p + 3)) / (factorial(p + 2) / z^(p + 3))
-            for z in (0.5, 1.0, 5.0, 30.0) for p in (0, 2))
+        ee = maximum(
+            abs(sum(w .* r .^ p .* exp.(-T(z) .* r)) - factorial(p + 2) / z^(p + 3)) / (factorial(p + 2) / z^(p + 3))
+                for z in (0.5, 1.0, 5.0, 30.0) for p in (0, 2)
+        )
         eg = maximum(abs(sum(w .* exp.(-T(al) .* r .^ 2)) - sqrt(pi) / (4 * al^1.5)) / (sqrt(pi) / (4 * al^1.5)) for al in (0.3, 1.0, 10.0, 300.0))
         if T == Float64
             @test ee <= (n == 75 ? 1.0e-10 : 6.0e-13)

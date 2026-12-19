@@ -65,7 +65,7 @@ end
     t = @elapsed r = run_scf(U, mol, bs, m; options = o, guess = SADGuess(; charges, spins), S)
     println("metal: cu: Newton run, $(r.iterations) iterations, $(round(t; digits = 1)) s")
     @test r.iterations < 200
-    @test abs(r.energy - -3476.3373037740) <= o.energy_tol
+    @test abs(r.energy - -3476.337303774) <= o.energy_tol
     @test abs(spin_contamination(r, S) - 0.002719) <= 2 * r.n_beta * o.density_tol + 5.0e-7
     P = sum(r.density)
     metal = findfirst(at -> at.symbol == "Cu", mol.atoms)

@@ -6,8 +6,10 @@
 # Phys. 41, 3199 (1964), through the `Units` element table; Z = 36 has no Slater 1964 radius and takes
 # 2.079 bohr, the value the reference program uses for every element above argon.
 const BRAGG_SLATER = let
-    becke = (0.661, 0.661, 2.740, 2.079, 1.512, 1.417, 1.323, 1.228, 1.134, 1.134,
-        3.402, 2.740, 2.268, 2.079, 1.984, 1.890, 1.795, 1.795)
+    becke = (
+        0.661, 0.661, 2.74, 2.079, 1.512, 1.417, 1.323, 1.228, 1.134, 1.134,
+        3.402, 2.74, 2.268, 2.079, 1.984, 1.89, 1.795, 1.795,
+    )
     ntuple(36) do z
         z <= 18 ? becke[z] : z == 36 ? 2.079 : element(z).bragg_slater_radius * ANGSTROM_TO_BOHR
     end
@@ -30,7 +32,7 @@ Fill `r` and `w` with the `n` nodes and weights of the Mura–Knowles radial qua
 `r = -r_mk ln(1 - x³)`, with `w = r² (dr/dx) / n`. Both vectors must have `n` elements and the
 same axes; the arithmetic is done in their element type. Allocation-free.
 """
-function mura_knowles_radial!(r::AbstractVector{T}, w::AbstractVector{T}, n::Integer, r_mk) where {T<:AbstractFloat}
+function mura_knowles_radial!(r::AbstractVector{T}, w::AbstractVector{T}, n::Integer, r_mk) where {T <: AbstractFloat}
     axes(r) == axes(w) || throw(DimensionMismatch(@msg("dft: r and w must have the same axes, but r has $(length(r)) elements from $(firstindex(r)) and w has $(length(w)) from $(firstindex(w))")))
     length(r) == n || throw(DimensionMismatch(@msg("dft: the radial grid has $n nodes but the vectors have $(length(r)) elements")))
     rmk = T(r_mk)
@@ -97,7 +99,7 @@ Fill `r` and `w` with the nodes and weights of the double-exponential quadrature
 `i = i0, …, i0 + n - 1`. Both vectors must have `rule.n` elements and the same axes; the arithmetic is
 done in their element type. Allocation-free.
 """
-function double_exponential_radial!(r::AbstractVector{T}, w::AbstractVector{T}, rule::DE2Radial) where {T<:AbstractFloat}
+function double_exponential_radial!(r::AbstractVector{T}, w::AbstractVector{T}, rule::DE2Radial) where {T <: AbstractFloat}
     axes(r) == axes(w) || throw(DimensionMismatch(@msg("dft: r and w must have the same axes, but r has $(length(r)) elements from $(firstindex(r)) and w has $(length(w)) from $(firstindex(w))")))
     length(r) == rule.n || throw(DimensionMismatch(@msg("dft: the radial grid has $(rule.n) nodes but the vectors have $(length(r)) elements")))
     a = T(rule.a)
@@ -117,7 +119,7 @@ end
 
 The nodes and weights of `rule` in new vectors of type `T`; see [`double_exponential_radial!`](@ref).
 """
-function double_exponential_radial(rule::DE2Radial, ::Type{T}) where {T<:AbstractFloat}
+function double_exponential_radial(rule::DE2Radial, ::Type{T}) where {T <: AbstractFloat}
     return double_exponential_radial!(Vector{T}(undef, rule.n), Vector{T}(undef, rule.n), rule)
 end
 
@@ -143,8 +145,10 @@ function Base.:(==)(a::AtomicGridSpec, b::AtomicGridSpec)
 end
 Base.hash(a::AtomicGridSpec, h::UInt) = hash(a.radial, hash(a.pruning, hash(a.lebedev_order, hash(a.nradial, h))))
 
-function AtomicGridSpec(nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme, ShellPartition} = nothing,
-        radial::Union{Nothing, DE2Radial} = nothing)
+function AtomicGridSpec(
+        nradial::Integer, lebedev_order::Integer; pruning::Union{Nothing, PruningScheme, ShellPartition} = nothing,
+        radial::Union{Nothing, DE2Radial} = nothing
+    )
     isnothing(pruning) || check_pruning(pruning, lebedev_order)
     pruning isa ShellPartition && check_partition(pruning, nradial)
     if !isnothing(radial) && radial.n != nradial

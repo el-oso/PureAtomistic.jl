@@ -8,27 +8,27 @@
 # times of `samples` calls (Chairmarks, one evaluation each) and a check of the result.
 module VXCArm
 
-# StrictMode is a dependency of QuantumEngine, not of the bench project, so it is loaded by its
-# package id from the manifest.
-const StrictMode = Base.require(Base.PkgId(Base.UUID("0e98b4f4-d0e6-42ac-af0a-707c24852f32"), "StrictMode"))
+    # StrictMode is a dependency of QuantumEngine, not of the bench project, so it is loaded by its
+    # package id from the manifest.
+    const StrictMode = Base.require(Base.PkgId(Base.UUID("0e98b4f4-d0e6-42ac-af0a-707c24852f32"), "StrictMode"))
 
-# Cell => (case, functional, nocc, nα, nβ); nα = 0 is the restricted density of nocc doubly
-# occupied orbitals, otherwise the spin densities of the first nα and nβ orbitals.
-const CELLS = Dict{String, Tuple{String, String, Int, Int, Int}}(
-    "water-lda" => ("water", "lda", 5, 0, 0),
-    "water-pbe" => ("water", "pbe", 5, 0, 0),
-    "benzene-pbe" => ("benzene", "pbe", 21, 0, 0),
-    "o2-uks" => ("o2", "pbe", 8, 9, 7),
-)
+    # Cell => (case, functional, nocc, nα, nβ); nα = 0 is the restricted density of nocc doubly
+    # occupied orbitals, otherwise the spin densities of the first nα and nβ orbitals.
+    const CELLS = Dict{String, Tuple{String, String, Int, Int, Int}}(
+        "water-lda" => ("water", "lda", 5, 0, 0),
+        "water-pbe" => ("water", "pbe", 5, 0, 0),
+        "benzene-pbe" => ("benzene", "pbe", 21, 0, 0),
+        "o2-uks" => ("o2", "pbe", 8, 9, 7),
+    )
 
-function cell_spec(cell::String)
-    haskey(CELLS, cell) || throw(ArgumentError("vxc_ab: unknown cell $cell"))
-    return CELLS[cell]
-end
+    function cell_spec(cell::String)
+        haskey(CELLS, cell) || throw(ArgumentError("vxc_ab: unknown cell $cell"))
+        return CELLS[cell]
+    end
 
-# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
-StrictMode.@strict_policy (:typestable, :noboxing)
-StrictMode.@strict_policy :noalloc only = r"!$"
+    # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+    StrictMode.@strict_policy (:typestable, :noboxing)
+    StrictMode.@strict_policy :noalloc only = r"!$"
 
 end
 

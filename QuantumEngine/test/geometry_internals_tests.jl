@@ -20,7 +20,7 @@
         prims = Tuple{Symbol, Int, Int, Int}[]
         for i in 1:n, j in (i + 1):n
             d = sqrt(sum(abs2, atoms[i].position - atoms[j].position))
-            d < 1.30 * (rad(atoms[i].Z) + rad(atoms[j].Z)) && push!(prims, (:stretch, i, j, 0))
+            d < 1.3 * (rad(atoms[i].Z) + rad(atoms[j].Z)) && push!(prims, (:stretch, i, j, 0))
         end
         for j in 1:n
             nbrs = Int[]

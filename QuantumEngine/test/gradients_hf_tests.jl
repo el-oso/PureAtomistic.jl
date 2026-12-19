@@ -295,10 +295,10 @@ end
         sigs, Any[
             (gradient!, (typeof(res), typeof(ws), typeof(scf))),
             (Gradients._total_densities!, (typeof(ws), typeof(scf))),
-        (Gradients._electron_counts, (typeof(scf),)),
-        (Gradients._accumulate!, (Matrix{Float64}, Matrix{Float64})),
-        (Gradients.energy_weighted_density!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Float64}, Int)),
-        (Gradients._store!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64})),
+            (Gradients._electron_counts, (typeof(scf),)),
+            (Gradients._accumulate!, (Matrix{Float64}, Matrix{Float64})),
+            (Gradients.energy_weighted_density!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Float64}, Int)),
+            (Gradients._store!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64})),
             (close, (typeof(ws),)),
         ]
     )

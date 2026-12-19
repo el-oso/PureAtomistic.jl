@@ -30,203 +30,203 @@
 
 module LebedevKernels
 
-using LinearAlgebra, Random
-using StrictMode: @strict_policy
+    using LinearAlgebra, Random
+    using StrictMode: @strict_policy
 
-export SIZES, NPARAM, orbit_invariants, residual_jacobian, orthogonal_residual, lm, newton,
-    admissible, randomstart, worst_orbit, orbit_positions
+    export SIZES, NPARAM, orbit_invariants, residual_jacobian, orthogonal_residual, lm, newton,
+        admissible, randomstart, worst_orbit, orbit_positions
 
-const SIZES = (6, 12, 8, 24, 24, 48)
-const NPARAM = (0, 0, 0, 1, 1, 2)
+    const SIZES = (6, 12, 8, 24, 24, 48)
+    const NPARAM = (0, 0, 0, 1, 1, 2)
 
-# (e2, e3, ∂e2/∂p, ∂e2/∂q, ∂e3/∂p, ∂e3/∂q) of an orbit with parameters p, q.
-function orbit_invariants(kd::Int, p::T, q::T) where {T}
-    z = zero(T)
-    if kd == 1
-        (z, z, z, z, z, z)
-    elseif kd == 2
-        (T(1) / 4, z, z, z, z, z)
-    elseif kd == 3
-        (T(1) / 3, T(1) / 27, z, z, z, z)
-    elseif kd == 4
-        (2p - 3p^2, p^2 - 2p^3, 2 - 6p, z, 2p - 6p^2, z)
-    elseif kd == 5
-        (p * (1 - p), z, 1 - 2p, z, z, z)
-    else
-        r = 1 - p - q
-        (p * q + (p + q) * r, p * q * r, 1 - 2p - q, 1 - p - 2q, q * (r - p), p * (r - q))
-    end
-end
-
-# Scaled residual F_ij = Σ v N e2^i e3^j / I_ij - 1 and its Jacobian in the unknowns.
-function residual_jacobian(ks::Vector{Int}, prs::Vector{Tuple{Int,Int}}, means::Vector{T}, u::Vector{T}) where {T}
-    m = length(prs)
-    F = zeros(T, m)
-    J = zeros(T, m, length(u))
-    pos = 1
-    for kd in ks
-        v = u[pos]
-        np = NPARAM[kd]
-        p = np >= 1 ? u[pos + 1] : zero(T)
-        q = np >= 2 ? u[pos + 2] : zero(T)
-        e2, e3, d2p, d2q, d3p, d3q = orbit_invariants(kd, p, q)
-        N = SIZES[kd]
-        for r in 1:m
-            i, j = prs[r]
-            t = e2^i * e3^j
-            F[r] += v * N * t / means[r]
-            J[r, pos] = N * t / means[r]
-            for a in 1:np
-                d2 = a == 1 ? d2p : d2q
-                d3 = a == 1 ? d3p : d3q
-                dt = (i > 0 ? i * e2^(i - 1) * e3^j * d2 : zero(T)) + (j > 0 ? j * e2^i * e3^(j - 1) * d3 : zero(T))
-                J[r, pos + a] = v * N * dt / means[r]
-            end
-        end
-        pos += 1 + np
-    end
-    F .-= 1
-    return F, J
-end
-
-# The residual and Jacobian multiplied by C: the equations in an orthonormal basis of the invariants.
-function orthogonal_residual(ks::Vector{Int}, prs::Vector{Tuple{Int,Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64})
-    F, J = residual_jacobian(ks, prs, means, u)
-    return C * (F .* means), C * (J .* means)
-end
-
-# Levenberg–Marquardt on the orthonormalized residual; returns the last iterate and its squared residual.
-function lm(ks::Vector{Int}, prs::Vector{Tuple{Int,Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64}, maxit::Int)
-    λ = 1.0e-3
-    F, J = orthogonal_residual(ks, prs, means, C, u)
-    c = dot(F, F)
-    for _ in 1:maxit
-        c < 1.0e-26 && return u, c
-        A = J' * J
-        g = J' * F
-        while true
-            fac = lu(A + λ * Diagonal(diag(A) .+ 1.0e-12); check = false)
-            issuccess(fac) || return u, Inf
-            δ = -(fac \ g)
-            un = u + δ
-            Fn, Jn = orthogonal_residual(ks, prs, means, C, un)
-            cn = dot(Fn, Fn)
-            if cn < c
-                u, F, J, c = un, Fn, Jn, cn
-                λ = max(λ / 5, 1.0e-15)
-                break
-            end
-            λ *= 4
-            λ > 1.0e12 && return u, c
-        end
-    end
-    return u, c
-end
-
-# Newton's method on the scaled residual until its largest entry is below tol.
-function newton(ks::Vector{Int}, prs::Vector{Tuple{Int,Int}}, means::Vector{T}, u::Vector{T}, tol::T, maxit::Int) where {T}
-    for _ in 1:maxit
-        F, J = residual_jacobian(ks, prs, means, u)
-        maximum(abs, F) < tol && break
-        u = u - J \ F
-    end
-    return u
-end
-
-# The index of the first unknown of each orbit.
-function orbit_positions(ks::Vector{Int})
-    pos = Vector{Int}(undef, length(ks))
-    c = 1
-    for (k, kd) in enumerate(ks)
-        pos[k] = c
-        c += 1 + NPARAM[kd]
-    end
-    return pos
-end
-
-# The canonical form of a candidate solution, or an empty vector when it is not an admissible rule:
-# positive weights, real distinct points, each orbit's parameters in canonical order (kind 5: p ≤ 1/2;
-# kind 6: p < q < 1 - p - q), and the orbits of each kind sorted by their parameters.
-function admissible(ks::Vector{Int}, u::Vector{Float64})
-    blocks = Vector{NTuple{4,Float64}}()
-    for (kd, pos) in zip(ks, orbit_positions(ks))
-        v = u[pos]
-        v > 0 || return Float64[]
-        p = NPARAM[kd] >= 1 ? u[pos + 1] : 0.0
-        q = NPARAM[kd] >= 2 ? u[pos + 2] : 0.0
-        if kd == 4
-            (0 < p < 0.5 && abs(p - 1 / 3) > 1.0e-6) || return Float64[]
+    # (e2, e3, ∂e2/∂p, ∂e2/∂q, ∂e3/∂p, ∂e3/∂q) of an orbit with parameters p, q.
+    function orbit_invariants(kd::Int, p::T, q::T) where {T}
+        z = zero(T)
+        return if kd == 1
+            (z, z, z, z, z, z)
+        elseif kd == 2
+            (T(1) / 4, z, z, z, z, z)
+        elseif kd == 3
+            (T(1) / 3, T(1) / 27, z, z, z, z)
+        elseif kd == 4
+            (2p - 3p^2, p^2 - 2p^3, 2 - 6p, z, 2p - 6p^2, z)
         elseif kd == 5
-            0 < p < 1 || return Float64[]
-            p = min(p, 1 - p)
-            p > 1.0e-6 || return Float64[]
-        elseif kd == 6
+            (p * (1 - p), z, 1 - 2p, z, z, z)
+        else
             r = 1 - p - q
-            lo = min(p, q, r)
-            hi = max(p, q, r)
-            mid = p + q + r - lo - hi
-            (lo > 1.0e-6 && mid - lo > 1.0e-6 && hi - mid > 1.0e-6) || return Float64[]
-            p, q = lo, mid
+            (p * q + (p + q) * r, p * q * r, 1 - 2p - q, 1 - p - 2q, q * (r - p), p * (r - q))
         end
-        push!(blocks, (v, p, q, Float64(kd)))
     end
-    sort!(blocks; by = b -> (b[4], b[2], b[3]))
-    out = Float64[]
-    for b in blocks
-        push!(out, b[1])
-        NPARAM[Int(b[4])] >= 1 && push!(out, b[2])
-        NPARAM[Int(b[4])] >= 2 && push!(out, b[3])
-    end
-    return out
-end
 
-# A random start: positive weights summing to 1 and points spread over the sphere: the angle of an
-# (a,a,b) or (a,b,0) orbit uniform along its great-circle arc and an (a,b,c) point uniform on the
-# sphere, folded into the fundamental domain.
-function randomstart(rng::Xoshiro, ks::Vector{Int})
-    u = Float64[]
-    ws = rand(rng, length(ks)) .+ 0.05
-    total = 0.0
-    for k in eachindex(ks)
-        total += ws[k] * SIZES[ks[k]]
-    end
-    ws ./= total
-    for (k, kd) in enumerate(ks)
-        push!(u, ws[k])
-        kd == 4 && push!(u, sin(rand(rng) * π / 2)^2 / 2)
-        if kd == 5
-            p = sin(rand(rng) * π / 2)^2
-            push!(u, min(p, 1 - p))
+    # Scaled residual F_ij = Σ v N e2^i e3^j / I_ij - 1 and its Jacobian in the unknowns.
+    function residual_jacobian(ks::Vector{Int}, prs::Vector{Tuple{Int, Int}}, means::Vector{T}, u::Vector{T}) where {T}
+        m = length(prs)
+        F = zeros(T, m)
+        J = zeros(T, m, length(u))
+        pos = 1
+        for kd in ks
+            v = u[pos]
+            np = NPARAM[kd]
+            p = np >= 1 ? u[pos + 1] : zero(T)
+            q = np >= 2 ? u[pos + 2] : zero(T)
+            e2, e3, d2p, d2q, d3p, d3q = orbit_invariants(kd, p, q)
+            N = SIZES[kd]
+            for r in 1:m
+                i, j = prs[r]
+                t = e2^i * e3^j
+                F[r] += v * N * t / means[r]
+                J[r, pos] = N * t / means[r]
+                for a in 1:np
+                    d2 = a == 1 ? d2p : d2q
+                    d3 = a == 1 ? d3p : d3q
+                    dt = (i > 0 ? i * e2^(i - 1) * e3^j * d2 : zero(T)) + (j > 0 ? j * e2^i * e3^(j - 1) * d3 : zero(T))
+                    J[r, pos + a] = v * N * dt / means[r]
+                end
+            end
+            pos += 1 + np
         end
-        if kd == 6
-            g = randn(rng, 3)
-            s = sort!(g .^ 2 ./ sum(abs2, g))
-            push!(u, s[1], s[2])
-        end
+        F .-= 1
+        return F, J
     end
-    return u
-end
 
-# The orbit with the largest residual: the one whose unknowns (weight and parameters) explain the
-# most of the orthonormalized residual of the rule `u`, by a least-squares fit of the residual to the
-# columns of that orbit's Jacobian. For a rule whose only error is in one orbit, that is the orbit.
-function worst_orbit(ks::Vector{Int}, prs::Vector{Tuple{Int,Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64})
-    F, J = orthogonal_residual(ks, prs, means, C, u)
-    best = 0
-    bestgain = -1.0
-    for (k, pos) in enumerate(orbit_positions(ks))
-        A = J[:, pos:(pos + NPARAM[ks[k]])]
-        gain = norm(A * (A \ F))
-        if gain > bestgain
-            best, bestgain = k, gain
-        end
+    # The residual and Jacobian multiplied by C: the equations in an orthonormal basis of the invariants.
+    function orthogonal_residual(ks::Vector{Int}, prs::Vector{Tuple{Int, Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64})
+        F, J = residual_jacobian(ks, prs, means, u)
+        return C * (F .* means), C * (J .* means)
     end
-    return best
-end
 
-# Last statements: the policy checks the functions defined above it, and :noalloc only on names ending in !.
-@strict_policy (:typestable, :noboxing)
-@strict_policy :noalloc only = r"!$"
+    # Levenberg–Marquardt on the orthonormalized residual; returns the last iterate and its squared residual.
+    function lm(ks::Vector{Int}, prs::Vector{Tuple{Int, Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64}, maxit::Int)
+        λ = 1.0e-3
+        F, J = orthogonal_residual(ks, prs, means, C, u)
+        c = dot(F, F)
+        for _ in 1:maxit
+            c < 1.0e-26 && return u, c
+            A = J' * J
+            g = J' * F
+            while true
+                fac = lu(A + λ * Diagonal(diag(A) .+ 1.0e-12); check = false)
+                issuccess(fac) || return u, Inf
+                δ = -(fac \ g)
+                un = u + δ
+                Fn, Jn = orthogonal_residual(ks, prs, means, C, un)
+                cn = dot(Fn, Fn)
+                if cn < c
+                    u, F, J, c = un, Fn, Jn, cn
+                    λ = max(λ / 5, 1.0e-15)
+                    break
+                end
+                λ *= 4
+                λ > 1.0e12 && return u, c
+            end
+        end
+        return u, c
+    end
+
+    # Newton's method on the scaled residual until its largest entry is below tol.
+    function newton(ks::Vector{Int}, prs::Vector{Tuple{Int, Int}}, means::Vector{T}, u::Vector{T}, tol::T, maxit::Int) where {T}
+        for _ in 1:maxit
+            F, J = residual_jacobian(ks, prs, means, u)
+            maximum(abs, F) < tol && break
+            u = u - J \ F
+        end
+        return u
+    end
+
+    # The index of the first unknown of each orbit.
+    function orbit_positions(ks::Vector{Int})
+        pos = Vector{Int}(undef, length(ks))
+        c = 1
+        for (k, kd) in enumerate(ks)
+            pos[k] = c
+            c += 1 + NPARAM[kd]
+        end
+        return pos
+    end
+
+    # The canonical form of a candidate solution, or an empty vector when it is not an admissible rule:
+    # positive weights, real distinct points, each orbit's parameters in canonical order (kind 5: p ≤ 1/2;
+    # kind 6: p < q < 1 - p - q), and the orbits of each kind sorted by their parameters.
+    function admissible(ks::Vector{Int}, u::Vector{Float64})
+        blocks = Vector{NTuple{4, Float64}}()
+        for (kd, pos) in zip(ks, orbit_positions(ks))
+            v = u[pos]
+            v > 0 || return Float64[]
+            p = NPARAM[kd] >= 1 ? u[pos + 1] : 0.0
+            q = NPARAM[kd] >= 2 ? u[pos + 2] : 0.0
+            if kd == 4
+                (0 < p < 0.5 && abs(p - 1 / 3) > 1.0e-6) || return Float64[]
+            elseif kd == 5
+                0 < p < 1 || return Float64[]
+                p = min(p, 1 - p)
+                p > 1.0e-6 || return Float64[]
+            elseif kd == 6
+                r = 1 - p - q
+                lo = min(p, q, r)
+                hi = max(p, q, r)
+                mid = p + q + r - lo - hi
+                (lo > 1.0e-6 && mid - lo > 1.0e-6 && hi - mid > 1.0e-6) || return Float64[]
+                p, q = lo, mid
+            end
+            push!(blocks, (v, p, q, Float64(kd)))
+        end
+        sort!(blocks; by = b -> (b[4], b[2], b[3]))
+        out = Float64[]
+        for b in blocks
+            push!(out, b[1])
+            NPARAM[Int(b[4])] >= 1 && push!(out, b[2])
+            NPARAM[Int(b[4])] >= 2 && push!(out, b[3])
+        end
+        return out
+    end
+
+    # A random start: positive weights summing to 1 and points spread over the sphere: the angle of an
+    # (a,a,b) or (a,b,0) orbit uniform along its great-circle arc and an (a,b,c) point uniform on the
+    # sphere, folded into the fundamental domain.
+    function randomstart(rng::Xoshiro, ks::Vector{Int})
+        u = Float64[]
+        ws = rand(rng, length(ks)) .+ 0.05
+        total = 0.0
+        for k in eachindex(ks)
+            total += ws[k] * SIZES[ks[k]]
+        end
+        ws ./= total
+        for (k, kd) in enumerate(ks)
+            push!(u, ws[k])
+            kd == 4 && push!(u, sin(rand(rng) * π / 2)^2 / 2)
+            if kd == 5
+                p = sin(rand(rng) * π / 2)^2
+                push!(u, min(p, 1 - p))
+            end
+            if kd == 6
+                g = randn(rng, 3)
+                s = sort!(g .^ 2 ./ sum(abs2, g))
+                push!(u, s[1], s[2])
+            end
+        end
+        return u
+    end
+
+    # The orbit with the largest residual: the one whose unknowns (weight and parameters) explain the
+    # most of the orthonormalized residual of the rule `u`, by a least-squares fit of the residual to the
+    # columns of that orbit's Jacobian. For a rule whose only error is in one orbit, that is the orbit.
+    function worst_orbit(ks::Vector{Int}, prs::Vector{Tuple{Int, Int}}, means::Vector{Float64}, C::Matrix{Float64}, u::Vector{Float64})
+        F, J = orthogonal_residual(ks, prs, means, C, u)
+        best = 0
+        bestgain = -1.0
+        for (k, pos) in enumerate(orbit_positions(ks))
+            A = J[:, pos:(pos + NPARAM[ks[k]])]
+            gain = norm(A * (A \ F))
+            if gain > bestgain
+                best, bestgain = k, gain
+            end
+        end
+        return best
+    end
+
+    # Last statements: the policy checks the functions defined above it, and :noalloc only on names ending in !.
+    @strict_policy (:typestable, :noboxing)
+    @strict_policy :noalloc only = r"!$"
 
 end # module LebedevKernels
 
@@ -278,16 +278,16 @@ const CITE = Dict(
 )
 
 kinds(counts) = Int[kd for kd in 1:6 for _ in 1:counts[kd]]
-pairs_ij(L) = Tuple{Int,Int}[(i, j) for j in 0:(L ÷ 6) for i in 0:((L - 6j) ÷ 4)]
+pairs_ij(L) = Tuple{Int, Int}[(i, j) for j in 0:(L ÷ 6) for i in 0:((L - 6j) ÷ 4)]
 nunknowns(counts) = sum(counts[k] * (1 + NPARAM[k]) for k in 1:6)
 
 # Mean over the sphere of e2^i e3^j, exact; each value is computed once.
-const MEANS = Dict{Tuple{Int,Int},Rational{BigInt}}()
+const MEANS = Dict{Tuple{Int, Int}, Rational{BigInt}}()
 exact_mean(i, j) = get!(() -> exact_mean_uncached(i, j), MEANS, (Int(i), Int(j)))
 
 function exact_mean_uncached(i, j)
     df(n) = n <= 0 ? big(1) : prod(big(1):2:big(2n - 1))   # (2n-1)!!
-    num = Dict{NTuple{3,Int},BigInt}()
+    num = Dict{NTuple{3, Int}, BigInt}()
     for u in 0:i, v in 0:(i - u)
         w = i - u - v
         c = factorial(big(i)) ÷ (factorial(big(u)) * factorial(big(v)) * factorial(big(w)))
@@ -317,11 +317,11 @@ end
 # labeled, ordered or parametrized.
 function expand(ks, u::AbstractVector{T}) where {T}
     perms = ((1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1))
-    pts = Vector{NTuple{4,T}}()
+    pts = Vector{NTuple{4, T}}()
     pos = 1
     for kd in ks
         v = u[pos]
-        x = u[pos + 1:pos + NPARAM[kd]]
+        x = u[(pos + 1):(pos + NPARAM[kd])]
         sq = if kd == 1
             (T(1), T(0), T(0))
         elseif kd == 2
@@ -335,7 +335,7 @@ function expand(ks, u::AbstractVector{T}) where {T}
         else
             (sqrt(x[1]), sqrt(x[2]), sqrt(1 - x[1] - x[2]))
         end
-        seen = Set{NTuple{3,T}}()
+        seen = Set{NTuple{3, T}}()
         for p in perms, s in 0:7
             t = ntuple(d -> (isodd(s >> (d - 1)) ? -1 : 1) * sq[p[d]], 3)
             t in seen && continue
@@ -438,7 +438,7 @@ function fragment(order, L, ks, ub, note)
     pos = 1
     for kd in ks
         v = ub[pos]
-        x = ub[pos + 1:pos + NPARAM[kd]]
+        x = ub[(pos + 1):(pos + NPARAM[kd])]
         a, b = setprecision(() -> orbit_ab(kd, x), BigFloat, PRECISION)
         println(io, "        ($kd, \"$(fmt(a))\", \"$(fmt(b))\", \"$(fmt(v))\"),")
         pos += 1 + NPARAM[kd]
@@ -473,8 +473,8 @@ end
 
 function merge_fragments(args)
     out = args[1]
-    texts = Dict{Int,String}()
-    degrees = Dict{Int,Int}()
+    texts = Dict{Int, String}()
+    degrees = Dict{Int, Int}()
     for f in args[2:end]
         text = read(f, String)
         m = match(r"^# degree (\d+) (\d+)\n", text)

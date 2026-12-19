@@ -11,8 +11,8 @@ Throws an `ArgumentError` for `max_steps < 1` and for a tolerance that is not po
 Base.@kwdef struct OptimizationOptions{T <: AbstractFloat}
     max_steps::Int = 100
     grad_tol::T = 4.5e-4
-    rms_grad_tol::T = 3e-4
-    energy_tol::T = 1e-6
+    rms_grad_tol::T = 3.0e-4
+    energy_tol::T = 1.0e-6
     step_tol::T = 1.8e-3
     require_all::Bool = true
     function OptimizationOptions{T}(max_steps, grad_tol, rms_grad_tol, energy_tol, step_tol, require_all) where {T}
@@ -158,10 +158,10 @@ function _moved_atoms(mol::Molecule{T}, X::AbstractMatrix) where {T}
     oa = firstindex(atoms)
     return [
         Atom{T}(
-                atoms[oa + c - 1].Z, atoms[oa + c - 1].symbol,
-                SVector{3, T}(X[r0, c0 + c - 1], X[r0 + 1, c0 + c - 1], X[r0 + 2, c0 + c - 1]),
-                atoms[oa + c - 1].ghost, atoms[oa + c - 1].mass,
-            ) for c in 1:n
+            atoms[oa + c - 1].Z, atoms[oa + c - 1].symbol,
+            SVector{3, T}(X[r0, c0 + c - 1], X[r0 + 1, c0 + c - 1], X[r0 + 2, c0 + c - 1]),
+            atoms[oa + c - 1].ghost, atoms[oa + c - 1].mass,
+        ) for c in 1:n
     ]
 end
 

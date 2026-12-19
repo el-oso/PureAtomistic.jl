@@ -18,99 +18,99 @@
 
 module DE2Scan
 
-using StrictMode: @strict_policy
+    using StrictMode: @strict_policy
 
-export NA, test_set, worst_error, search
+    export NA, test_set, worst_error, search
 
-# The (N, a) pairs the SG-2-like (N = 75) and SG-3-like (N = 99) grids use.
-const NA = (
-    (75, 2.2), (75, 2.4), (75, 2.5), (75, 2.6), (75, 3.2),
-    (99, 2.1), (99, 2.4), (99, 2.6), (99, 2.7), (99, 2.8), (99, 3.0), (99, 3.2),
-)
+    # The (N, a) pairs the SG-2-like (N = 75) and SG-3-like (N = 99) grids use.
+    const NA = (
+        (75, 2.2), (75, 2.4), (75, 2.5), (75, 2.6), (75, 3.2),
+        (99, 2.1), (99, 2.4), (99, 2.6), (99, 2.7), (99, 2.8), (99, 3.0), (99, 3.2),
+    )
 
-# (kind, n, ζ-or-α) of each test integral.
-function test_set(kgauss::Int = 16)
-    s = Tuple{Int, Int, Float64}[]
-    for k in 0:12, n in 0:2
-        push!(s, (1, n, 0.1 * 10.0^(k / 4)))
-    end
-    for k in 0:kgauss
-        push!(s, (2, 0, 0.1 * 10.0^(k / 4)))
-    end
-    return s
-end
-
-exact(t) = t[1] == 1 ? factorial(t[2] + 2) / t[3]^(t[2] + 3) : sqrt(pi) / (4 * t[3]^1.5)
-value(t, r) = t[1] == 1 ? r^t[2] * exp(-t[3] * r) : exp(-t[3] * r * r)
-
-# Error of every test integral for the grid (N, a, h, i0), relative to its exact value.
-function errors!(out::Vector{Float64}, set, n::Int, a::Float64, h::Float64, i0::Int)
-    fill!(out, 0.0)
-    for i in i0:(i0 + n - 1)
-        x = i * h
-        em = exp(-x)
-        r = exp(a * x - em)
-        w = h * (a + em) * exp(3 * a * x - 3 * em)
-        for (k, t) in enumerate(set)
-            out[k] += w * value(t, r)
+    # (kind, n, ζ-or-α) of each test integral.
+    function test_set(kgauss::Int = 16)
+        s = Tuple{Int, Int, Float64}[]
+        for k in 0:12, n in 0:2
+            push!(s, (1, n, 0.1 * 10.0^(k / 4)))
         end
+        for k in 0:kgauss
+            push!(s, (2, 0, 0.1 * 10.0^(k / 4)))
+        end
+        return s
     end
-    for (k, t) in enumerate(set)
-        e = exact(t)
-        out[k] = abs(out[k] - e) / e
-    end
-    return out
-end
 
-function worst_error(set, n::Int, a::Float64, h::Float64, i0::Int)
-    out = Vector{Float64}(undef, length(set))
-    errors!(out, set, n, a, h, i0)
-    return maximum(out)
-end
+    exact(t) = t[1] == 1 ? factorial(t[2] + 2) / t[3]^(t[2] + 3) : sqrt(pi) / (4 * t[3]^1.5)
+    value(t, r) = t[1] == 1 ? r^t[2] * exp(-t[3] * r) : exp(-t[3] * r * r)
 
-const H_GRID = exp.(range(log(0.03), log(0.4); length = 400))
-
-function search(set, n::Int, a::Float64)
-    best = (Inf, 0.0, 0)
-    cand = Tuple{Float64, Float64, Int}[]
-    for i0 in -120:20, h in H_GRID
-        # The first node must be inside 1e-12 bohr to 1 bohr and the last beyond 30 bohr.
-        r1 = exp(a * i0 * h - exp(-i0 * h))
-        rn = exp(a * (i0 + n - 1) * h - exp(-(i0 + n - 1) * h))
-        (r1 < 1.0 && rn > 30.0) || continue
-        push!(cand, (worst_error(set, n, a, h, i0), h, i0))
-    end
-    sort!(cand)
-    # Golden-section refinement of h for the three best distinct i0.
-    seen = Int[]
-    for (_, h0, i0) in cand
-        i0 in seen && continue
-        push!(seen, i0)
-        lo, hi = h0 * 0.97, h0 * 1.03
-        g = (sqrt(5) - 1) / 2
-        c, d = hi - g * (hi - lo), lo + g * (hi - lo)
-        fc, fd = worst_error(set, n, a, c, i0), worst_error(set, n, a, d, i0)
-        for _ in 1:60
-            if fc < fd
-                hi, d, fd = d, c, fc
-                c = hi - g * (hi - lo)
-                fc = worst_error(set, n, a, c, i0)
-            else
-                lo, c, fc = c, d, fd
-                d = lo + g * (hi - lo)
-                fd = worst_error(set, n, a, d, i0)
+    # Error of every test integral for the grid (N, a, h, i0), relative to its exact value.
+    function errors!(out::Vector{Float64}, set, n::Int, a::Float64, h::Float64, i0::Int)
+        fill!(out, 0.0)
+        for i in i0:(i0 + n - 1)
+            x = i * h
+            em = exp(-x)
+            r = exp(a * x - em)
+            w = h * (a + em) * exp(3 * a * x - 3 * em)
+            for (k, t) in enumerate(set)
+                out[k] += w * value(t, r)
             end
         end
-        h = (lo + hi) / 2
-        e = worst_error(set, n, a, h, i0)
-        e < best[1] && (best = (e, h, i0))
-        length(seen) == 3 && break
+        for (k, t) in enumerate(set)
+            e = exact(t)
+            out[k] = abs(out[k] - e) / e
+        end
+        return out
     end
-    return best
-end
 
-# Last statements: the policy checks the functions defined above it.
-@strict_policy (:typestable, :noboxing)
+    function worst_error(set, n::Int, a::Float64, h::Float64, i0::Int)
+        out = Vector{Float64}(undef, length(set))
+        errors!(out, set, n, a, h, i0)
+        return maximum(out)
+    end
+
+    const H_GRID = exp.(range(log(0.03), log(0.4); length = 400))
+
+    function search(set, n::Int, a::Float64)
+        best = (Inf, 0.0, 0)
+        cand = Tuple{Float64, Float64, Int}[]
+        for i0 in -120:20, h in H_GRID
+            # The first node must be inside 1e-12 bohr to 1 bohr and the last beyond 30 bohr.
+            r1 = exp(a * i0 * h - exp(-i0 * h))
+            rn = exp(a * (i0 + n - 1) * h - exp(-(i0 + n - 1) * h))
+            (r1 < 1.0 && rn > 30.0) || continue
+            push!(cand, (worst_error(set, n, a, h, i0), h, i0))
+        end
+        sort!(cand)
+        # Golden-section refinement of h for the three best distinct i0.
+        seen = Int[]
+        for (_, h0, i0) in cand
+            i0 in seen && continue
+            push!(seen, i0)
+            lo, hi = h0 * 0.97, h0 * 1.03
+            g = (sqrt(5) - 1) / 2
+            c, d = hi - g * (hi - lo), lo + g * (hi - lo)
+            fc, fd = worst_error(set, n, a, c, i0), worst_error(set, n, a, d, i0)
+            for _ in 1:60
+                if fc < fd
+                    hi, d, fd = d, c, fc
+                    c = hi - g * (hi - lo)
+                    fc = worst_error(set, n, a, c, i0)
+                else
+                    lo, c, fc = c, d, fd
+                    d = lo + g * (hi - lo)
+                    fd = worst_error(set, n, a, d, i0)
+                end
+            end
+            h = (lo + hi) / 2
+            e = worst_error(set, n, a, h, i0)
+            e < best[1] && (best = (e, h, i0))
+            length(seen) == 3 && break
+        end
+        return best
+    end
+
+    # Last statements: the policy checks the functions defined above it.
+    @strict_policy (:typestable, :noboxing)
 
 end # module DE2Scan
 

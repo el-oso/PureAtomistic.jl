@@ -142,8 +142,10 @@ end
 # `R[p] = Σ_k coef[k] exp(-alpha[k] r2[p])` and `S[p] = Σ_k dcoef[k] exp(-alpha[k] r2[p])` for the
 # first `n` points: the primitives in the outer loop, so each inner loop over the points is
 # arithmetic only and vectorizes.
-function _ao_radial!(R::Vector{T}, S::Vector{T}, r2::Vector{T}, alpha::Vector{T}, coef::Vector{T}, dcoef::Vector{T},
-        np::Int, n::Int) where {T}
+function _ao_radial!(
+        R::Vector{T}, S::Vector{T}, r2::Vector{T}, alpha::Vector{T}, coef::Vector{T}, dcoef::Vector{T},
+        np::Int, n::Int
+    ) where {T}
     fill!(R, zero(T))
     fill!(S, zero(T))
     for k in 1:np
@@ -173,8 +175,10 @@ function _component_norm(::Type{T}, lx::Int, ly::Int, lz::Int) where {T}
 end
 
 # `R[p]`, `S[p]` as `_ao_radial!` forms them and `U[p] = Σ_k ddcoef[k] exp(-alpha[k] r2[p])`.
-function _ao_radial2!(R::Vector{T}, S::Vector{T}, U::Vector{T}, r2::Vector{T}, alpha::Vector{T}, coef::Vector{T},
-        dcoef::Vector{T}, ddcoef::Vector{T}, np::Int, n::Int) where {T}
+function _ao_radial2!(
+        R::Vector{T}, S::Vector{T}, U::Vector{T}, r2::Vector{T}, alpha::Vector{T}, coef::Vector{T},
+        dcoef::Vector{T}, ddcoef::Vector{T}, np::Int, n::Int
+    ) where {T}
     fill!(R, zero(T))
     fill!(S, zero(T))
     fill!(U, zero(T))
@@ -363,8 +367,10 @@ The same AO evaluated on second-order Taylor numbers (PureTaylor), the reference
 takes 1.2 to 1.5 times as long per batch on the level-1 grids of water and benzene in 6-31G and of
 water in 6-31G*.
 """
-function evaluate_aos!(b::AOBatch{T}, bs::BasisSet, points::AbstractMatrix, range::AbstractUnitRange{<:Integer},
-        shells::AbstractVector{<:Integer}; derivatives::Integer = b.derivatives) where {T}
+function evaluate_aos!(
+        b::AOBatch{T}, bs::BasisSet, points::AbstractMatrix, range::AbstractUnitRange{<:Integer},
+        shells::AbstractVector{<:Integer}; derivatives::Integer = b.derivatives
+    ) where {T}
     axes(points, 1) == Base.OneTo(3) ||
         throw(DimensionMismatch(@msg("dft: points must have 3 rows indexed from 1, but its first axis is $(string(axes(points, 1)))")))
     (isempty(range) || (first(range) in axes(points, 2) && last(range) in axes(points, 2))) ||

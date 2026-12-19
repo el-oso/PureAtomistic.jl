@@ -92,7 +92,7 @@ end
     @test_throws "geometry: the workspace is for 2 atoms, the molecule has 3" model_hessian!(zeros(6, 6), ModelHessianWorkspace{Float64}(2), mol, Val(:lindh_simplified))
     # The radii of lindh.rs (Å): Z = 1, 2, 10, 20, 21 to 30, 31 to 35, 36, 37 to 48 and beyond.
     Å = 0.529177210903
-    @test [Geometry._covalent_radius(Z) * Å for Z in (1, 2, 10, 20, 25, 33, 36, 40, 49, 92)] ≈ [0.31, 0.28, 0.58, 1.76, 1.35, 1.20, 1.16, 1.45, 1.5, 1.5] rtol = 4eps()
+    @test [Geometry._covalent_radius(Z) * Å for Z in (1, 2, 10, 20, 25, 33, 36, 40, 49, 92)] ≈ [0.31, 0.28, 0.58, 1.76, 1.35, 1.2, 1.16, 1.45, 1.5, 1.5] rtol = 4eps()
 end
 
 @testitem "lindh simplified: Float32 and generic" setup = [Fixtures] begin

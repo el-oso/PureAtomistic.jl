@@ -55,7 +55,7 @@ function survey(name)
             catch e
                 if attempt == 1 && e isa ArgumentError && occursin("resolvable floor", e.msg)
                     # The requested threshold is below the commutator floor of this system: rerun at 1e-8.
-                    etol = 1e-8
+                    etol = 1.0e-8
                     continue
                 end
                 e isa SCFNotConverged || rethrow()

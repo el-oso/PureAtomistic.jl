@@ -221,8 +221,10 @@ function _shell_orders(spec::AtomicGridSpec, Z::Int, r::AbstractVector)
     return map(ri -> pruned_order(p, Z, ri, spec.lebedev_order), r)
 end
 
-function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, grid_spec, max_batch::Int,
-        ws::BeckeWorkspace{T}) where {T}
+function _atom_grid(
+        ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, grid_spec, max_batch::Int,
+        ws::BeckeWorkspace{T}
+    ) where {T}
     atom = mol.atoms[ia]
     spec = _atom_spec(grid_spec, basis_element(atom))
     r, wr = _radial_nodes(spec, basis_element(atom), T)
@@ -264,8 +266,10 @@ function _atom_grid(ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, gri
     return AtomGrid{T}(sp, sw, batches, lists)
 end
 
-function _grid_worker(slots::Vector{AtomGrid{T}}, w::Int, nworkers::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T},
-        spec, max_batch::Int) where {T}
+function _grid_worker(
+        slots::Vector{AtomGrid{T}}, w::Int, nworkers::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T},
+        spec, max_batch::Int
+    ) where {T}
     ws = BeckeWorkspace{T}(length(mol.atoms))
     _becke_refresh!(ws, mol)
     for ia in w:nworkers:length(mol.atoms)
@@ -288,8 +292,10 @@ batch lists the shells of `bs` whose [`shell_extents`](@ref) reach its bounding 
 are built by `nworkers` tasks. `spec` may be a dictionary from atomic number to `AtomicGridSpec`, with an
 entry for every element of `mol` (otherwise an `ArgumentError`). The shell data of `bs` is converted to `T`.
 """
-function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}, ::Type{T}; nworkers::Integer = 1,
-        max_batch::Integer = 256) where {T <: AbstractFloat}
+function build_grid(
+        mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}, ::Type{T}; nworkers::Integer = 1,
+        max_batch::Integer = 256
+    ) where {T <: AbstractFloat}
     nworkers >= 1 || throw(ArgumentError(@msg("dft: nworkers must be at least 1, got $nworkers")))
     max_batch >= 1 || throw(ArgumentError(@msg("dft: max_batch must be at least 1, got $max_batch")))
     for a in mol.atoms
@@ -332,7 +338,9 @@ function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, Abs
     return MolecularGrid{T}(points, weights, owner, batches, lists, mb)
 end
 
-function build_grid(mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}; T::Type{<:AbstractFloat} = Float64,
-        nworkers::Integer = 1, max_batch::Integer = 256)
+function build_grid(
+        mol::Molecule, bs::BasisSet, spec::Union{AtomicGridSpec, AbstractDict{Int, AtomicGridSpec}}; T::Type{<:AbstractFloat} = Float64,
+        nworkers::Integer = 1, max_batch::Integer = 256
+    )
     return build_grid(mol, bs, spec, T; nworkers, max_batch)
 end

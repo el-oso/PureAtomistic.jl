@@ -16,7 +16,7 @@ function orbit_size(kind::Integer)
 end
 
 # The absolute values (u, v, w) of the base point of an orbit.
-function orbit_base(kind::Integer, a::T, b::T) where {T<:AbstractFloat}
+function orbit_base(kind::Integer, a::T, b::T) where {T <: AbstractFloat}
     kind == 1 && return (one(T), zero(T), zero(T))
     kind == 2 && return (inv(sqrt(T(2))), inv(sqrt(T(2))), zero(T))
     kind == 3 && return (inv(sqrt(T(3))), inv(sqrt(T(3))), inv(sqrt(T(3))))
@@ -34,7 +34,7 @@ Write the points of one octahedral orbit into the columns of the `3 × N` matrix
 `a` and `b` are used by the kinds that have them. Each point is written once; parameters that make
 two points of the orbit coincide throw an `ArgumentError`. Allocation-free.
 """
-function orbit_points!(P::AbstractMatrix{T}, kind::Integer, a, b) where {T<:AbstractFloat}
+function orbit_points!(P::AbstractMatrix{T}, kind::Integer, a, b) where {T <: AbstractFloat}
     n = orbit_size(kind)
     size(P) == (3, n) || throw(DimensionMismatch(@msg("dft: an orbit of kind $kind has $n points, but P is $(size(P, 1)) × $(size(P, 2))")))
     base = orbit_base(kind, T(a), T(b))
@@ -89,7 +89,7 @@ The numbers of points of the available rules, in increasing order.
 lebedev_orders() = sort!(collect(keys(LEBEDEV_ORBITS)))
 
 # The rule of `order` points from the orbit tables, in type `T`.
-function build_lebedev(order::Int, ::Type{T}) where {T<:AbstractFloat}
+function build_lebedev(order::Int, ::Type{T}) where {T <: AbstractFloat}
     orbits = LEBEDEV_ORBITS[order]
     points = Matrix{T}(undef, 3, order)
     weights = Vector{T}(undef, order)
@@ -110,8 +110,8 @@ function check_lebedev_order(order::Integer)
 end
 
 const LEBEDEV_LOCK = ReentrantLock()
-const LEBEDEV64 = Dict{Int,Tuple{Matrix{Float64},Vector{Float64}}}()
-const LEBEDEV32 = Dict{Int,Tuple{Matrix{Float32},Vector{Float32}}}()
+const LEBEDEV64 = Dict{Int, Tuple{Matrix{Float64}, Vector{Float64}}}()
+const LEBEDEV32 = Dict{Int, Tuple{Matrix{Float32}, Vector{Float32}}}()
 lebedev_cache(::Type{Float64}) = LEBEDEV64
 lebedev_cache(::Type{Float32}) = LEBEDEV32
 
@@ -125,12 +125,12 @@ and the arrays it returns are shared: do not modify them. Any other `AbstractFlo
 `BigFloat`, which carries the tables' 30 digits) gets a new rule on every call. An `order` without a
 table throws an `ArgumentError` that lists the valid ones (see [`lebedev_orders`](@ref)).
 """
-function lebedev_rule(order::Integer, ::Type{T}) where {T<:AbstractFloat}
+function lebedev_rule(order::Integer, ::Type{T}) where {T <: AbstractFloat}
     check_lebedev_order(order)
     return build_lebedev(Int(order), T)
 end
 
-function lebedev_rule(order::Integer, ::Type{T}) where {T<:Union{Float32,Float64}}
+function lebedev_rule(order::Integer, ::Type{T}) where {T <: Union{Float32, Float64}}
     check_lebedev_order(order)
     return @lock LEBEDEV_LOCK get!(() -> build_lebedev(Int(order), T), lebedev_cache(T), Int(order))
 end

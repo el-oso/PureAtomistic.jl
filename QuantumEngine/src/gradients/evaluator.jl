@@ -139,7 +139,7 @@ function _differentiate(ev::Evaluator{T}, mol, bs, builder, scf::SCFResult{R, N,
 end
 
 _path_label(b::KSBuilder, gws::GradientWorkspace) = _path_label(b.hf, gws)
-_path_label(b::HFBuilder, ::GradientWorkspace) =b.jk isa PackedJKWorkspace ? "PackedJK" : "DirectJK"
+_path_label(b::HFBuilder, ::GradientWorkspace) = b.jk isa PackedJKWorkspace ? "PackedJK" : "DirectJK"
 function _path_label(b::RIBuilder, gws::GradientWorkspace)
     scf_core = b.ctx.in_core ? "in core" : "blocked"
     grad_core = gws.two.ri.ctx.in_core ? "in core" : "blocked"

@@ -167,8 +167,10 @@ ratio of the Bragg–Slater radii of each pair shifts its boundary by `a = u/(u�
 `u = (χ − 1)/(χ + 1)`, clamped to ±½. `ws` is a [`BeckeWorkspace`](@ref) for `mol`. The cost per
 point is O(natoms²), and the call allocates nothing. The columns of `w` carry the axes of `points`.
 """
-function becke_weights!(w::AbstractMatrix, mol::Molecule, points::AbstractMatrix, ws::BeckeWorkspace;
-        smoothing::Integer = 3, size_adjust::Bool = true)
+function becke_weights!(
+        w::AbstractMatrix, mol::Molecule, points::AbstractMatrix, ws::BeckeWorkspace;
+        smoothing::Integer = 3, size_adjust::Bool = true
+    )
     _becke_check(points, smoothing)
     n = ws.natoms
     axes(w, 1) == Base.OneTo(n) && axes(w, 2) == axes(points, 2) ||
@@ -194,8 +196,10 @@ The distance to a nucleus has no derivative at the nucleus: at a point on nucleu
 direction from `D` is taken as zero. A point whose weights are 0 has a zero derivative.
 Allocation-free.
 """
-function becke_weight_gradient!(dw::AbstractArray{<:Any, 4}, mol::Molecule, points::AbstractMatrix, ws::BeckeWorkspace{T};
-        smoothing::Integer = 3, size_adjust::Bool = true) where {T}
+function becke_weight_gradient!(
+        dw::AbstractArray{<:Any, 4}, mol::Molecule, points::AbstractMatrix, ws::BeckeWorkspace{T};
+        smoothing::Integer = 3, size_adjust::Bool = true
+    ) where {T}
     _becke_check(points, smoothing)
     n = ws.natoms
     axes(dw)[1:3] == (Base.OneTo(3), Base.OneTo(n), Base.OneTo(n)) && axes(dw, 4) == axes(points, 2) ||

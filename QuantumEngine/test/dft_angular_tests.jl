@@ -83,7 +83,7 @@ end
                 cm, sm = cm * x - sm * y, sm * x + cm * y
                 pmm *= sqrt(T(2m + 1) / (2m))
             end
-            plm = Dict{Int,T}(m => pmm)
+            plm = Dict{Int, T}(m => pmm)
             m + 1 <= lmax && (plm[m + 1] = z * sqrt(T(2m + 3)) * pmm)
             for l in (m + 2):lmax
                 a = sqrt(T(4l^2 - 1) / (l^2 - m^2))
@@ -165,13 +165,13 @@ end
     function check_rule(order, degree)
         m = measures(order)
         @test m.degree == degree
-        if !(m.minweight > 0 && m.stored <= 4e-30 && m.stored_sum <= 4e-30 && m.Float64_moments <= 2 && m.Float32_moments <= 2)
+        if !(m.minweight > 0 && m.stored <= 4.0e-30 && m.stored_sum <= 4.0e-30 && m.Float64_moments <= 2 && m.Float32_moments <= 2)
             ks, prs, means, C, u = solver_inputs(order)
             @error "rule $order misses degree $degree" orbit = worst_orbit(ks, prs, means, C, u)
         end
         @test m.minweight > 0
-        @test m.stored_sum <= 4e-30
-        @test m.stored <= 4e-30
+        @test m.stored_sum <= 4.0e-30
+        @test m.stored <= 4.0e-30
         for T in (Float64, Float32)
             @test m[Symbol(T, :_moments)] <= 2
             @test m[Symbol(T, :_sum)] <= 1

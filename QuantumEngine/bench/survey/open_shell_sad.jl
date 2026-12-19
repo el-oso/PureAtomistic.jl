@@ -47,13 +47,13 @@ function run_variant(name, variant)
         startswith(variant, "ion_until_") ? (; level_shift = 0.3, level_shift_until = parse(Float64, variant[11:end])) :
         startswith(variant, "ion_smear_") ? (; smearing = :fermi_dirac, smearing_width = parse(Float64, variant[11:end])) : (;)
     follow = variant == "ion_follow"
-    tols = variant == "ion_loose" ? (; commutator_tol = 1e-4, density_tol = 1e-4) : (;)
+    tols = variant == "ion_loose" ? (; commutator_tol = 1.0e-4, density_tol = 1.0e-4) : (;)
     newton = startswith(variant, "ion_newton_") ? (; newton_below = parse(Float64, variant[12:end])) : (;)
     # `ion_packed` and `ion_newton_<x>` run on the in-core integral store and log every iteration.
     packed = variant == "ion_packed" || startswith(variant, "ion_newton_")
     logger = packed ? Logger(stdout, devnull; verbosity = Normal) : Logger(devnull, devnull; verbosity = Silent)
     method = HartreeFock(packed ? PackedJK() : DirectJK())
-    options = SCFOptions{Float64}(; energy_tol = 1e-8, max_iterations = 200, tols..., extra..., newton...)
+    options = SCFOptions{Float64}(; energy_tol = 1.0e-8, max_iterations = 200, tols..., extra..., newton...)
     t0 = time()
     println("[[run]]")
     @printf("case = %s\nvariant = %s\nnao = %d\n", name, variant, bs.nao)
@@ -74,7 +74,7 @@ function run_variant(name, variant)
         @printf("converged = false\nmessage = %s\n", replace(repr(sprint(showerror, e)), "\\\$" => "\$"))
     end
     @printf("wall_seconds = %.1f\n\n", time() - t0)
-    flush(stdout)
+    return flush(stdout)
 end
 
 for v in ARGS[2:end]

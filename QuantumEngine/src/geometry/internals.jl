@@ -196,7 +196,7 @@ end
 
 # A bond is a distance below this factor times the sum of the covalent radii; a bend is a bond angle
 # strictly between these limits (degrees).
-const BOND_FACTOR = 1.30
+const BOND_FACTOR = 1.3
 const BEND_MIN = 20.0
 const BEND_MAX = 175.0
 

@@ -127,7 +127,7 @@ end
         "arms" => merge(
             Dict{String, Any}(
                 nm => Dict{String, Any}("median_ns" => Float64(t), "deviation" => 0.0, "residual" => 0.0) for (nm, t) in
-                (("daqp", daqp), ("aa_daqp", aa_daqp), ("ipm", ipm), ("aa_ipm", aa_ipm))
+                    (("daqp", daqp), ("aa_daqp", aa_daqp), ("ipm", ipm), ("aa_ipm", aa_ipm))
             ),
             isnothing(kkt) ? Dict{String, Any}() : Dict{String, Any}("kkt_getrf" => Dict{String, Any}("median_ns" => Float64(kkt), "deviation" => 0.0, "residual" => 0.0)),
             isnothing(ipnewton) ? Dict{String, Any}() : Dict{String, Any}("ipnewton" => Dict{String, Any}("median_ns" => Float64(ipnewton), "deviation" => ipn_dev, "residual" => 0.0)),

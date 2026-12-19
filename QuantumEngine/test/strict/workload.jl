@@ -2008,6 +2008,7 @@ function workload_part_7(SCFm)
             end
         end
     end
+    return
 end
 
 function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
@@ -2343,6 +2344,7 @@ function workload_part_8(Integrals, SCFm, d, data, io, lg, m, w, water)
             end
         end
     end
+    return
 end
 
 # Evaluators of the optimizer workload: the all-pairs Morse potential `De (1 − exp(−(r − re)))²`

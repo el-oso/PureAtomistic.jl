@@ -15,7 +15,7 @@
     @test r.history[end].commutator < o.commutator_tol
     # Above the unrestricted energy of "metal: cu": the restricted open-shell determinants are among
     # the unrestricted ones.
-    @test r.energy >= -3476.3373037740 - o.energy_tol
+    @test r.energy >= -3476.337303774 - o.energy_tol
     @test abs(r.energy - -3476.334166300848) <= o.energy_tol
     metal = findfirst(at -> at.symbol == "Cu", mol.atoms)
     @test abs(shell_population(sum(r.density), S, bs, metal, 2) - 9.1898) <= 12 * bs.nao * o.density_tol + 5.0e-5

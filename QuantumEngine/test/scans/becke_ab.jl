@@ -11,47 +11,47 @@
 #         QuantumEngine/test/scans/becke_ab.jl <samples file> <label>
 module BeckeAB
 
-using StrictMode: @strict_policy
-using Random: Xoshiro
-using QuantumEngine: Molecule
-using QuantumEngine.IO: read_xyz
-using QuantumEngine.DFT: BeckeWorkspace, becke_weights!
+    using StrictMode: @strict_policy
+    using Random: Xoshiro
+    using QuantumEngine: Molecule
+    using QuantumEngine.IO: read_xyz
+    using QuantumEngine.DFT: BeckeWorkspace, becke_weights!
 
-const NPTS = 1000
-const REPS = 200
+    const NPTS = 1000
+    const REPS = 200
 
-# The molecule of the xyz text `text` (Å, converted to bohr); the text holds one frame.
-function case_molecule(text::String, source::String)
-    frames = read_xyz(IOBuffer(text); source)
-    length(frames) == 1 || throw(ArgumentError("becke_ab: $source holds $(length(frames)) frames, not 1"))
-    return Molecule(frames[1].atoms)
-end
-
-# The points, hosts and coefficients of the case: `c = q w_host` with `q` uniform in [-½, ½).
-function ab_case(mol::Molecule, seed::Int)
-    N = length(mol.atoms)
-    lo = fill(Inf, 3)
-    hi = fill(-Inf, 3)
-    for a in mol.atoms, q in 1:3
-        lo[q] = min(lo[q], a.position[q] - 4)
-        hi[q] = max(hi[q], a.position[q] + 4)
+    # The molecule of the xyz text `text` (Å, converted to bohr); the text holds one frame.
+    function case_molecule(text::String, source::String)
+        frames = read_xyz(IOBuffer(text); source)
+        length(frames) == 1 || throw(ArgumentError("becke_ab: $source holds $(length(frames)) frames, not 1"))
+        return Molecule(frames[1].atoms)
     end
-    X = lo .+ (hi .- lo) .* rand(Xoshiro(seed), 3, NPTS)
-    w = zeros(N, NPTS)
-    becke_weights!(w, mol, X, BeckeWorkspace(mol))
-    rng = Xoshiro(seed + 100)
-    hosts = [rand(rng, findall(>=(1.0e-14), w[:, p])) for p in 1:NPTS]
-    c = [(rand(rng) - 0.5) * w[hosts[p], p] for p in 1:NPTS]
-    return X, hosts, c
-end
 
-function median_ns(v::Vector{Int})
-    s = sort(v)
-    n = length(s)
-    return isodd(n) ? s[n ÷ 2 + 1] : (s[n ÷ 2] + s[n ÷ 2 + 1]) ÷ 2
-end
+    # The points, hosts and coefficients of the case: `c = q w_host` with `q` uniform in [-½, ½).
+    function ab_case(mol::Molecule, seed::Int)
+        N = length(mol.atoms)
+        lo = fill(Inf, 3)
+        hi = fill(-Inf, 3)
+        for a in mol.atoms, q in 1:3
+            lo[q] = min(lo[q], a.position[q] - 4)
+            hi[q] = max(hi[q], a.position[q] + 4)
+        end
+        X = lo .+ (hi .- lo) .* rand(Xoshiro(seed), 3, NPTS)
+        w = zeros(N, NPTS)
+        becke_weights!(w, mol, X, BeckeWorkspace(mol))
+        rng = Xoshiro(seed + 100)
+        hosts = [rand(rng, findall(>=(1.0e-14), w[:, p])) for p in 1:NPTS]
+        c = [(rand(rng) - 0.5) * w[hosts[p], p] for p in 1:NPTS]
+        return X, hosts, c
+    end
 
-@strict_policy (:typestable, :noboxing)
+    function median_ns(v::Vector{Int})
+        s = sort(v)
+        n = length(s)
+        return isodd(n) ? s[n ÷ 2 + 1] : (s[n ÷ 2] + s[n ÷ 2 + 1]) ÷ 2
+    end
+
+    @strict_policy (:typestable, :noboxing)
 
 end
 

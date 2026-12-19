@@ -163,7 +163,7 @@ const INPUT_CASES = ("cucl4", "zncl4")
 # The energies of the QE-only rows of an unrestricted or restricted reference: the survey values
 # the test items "metal: cu" and "metal: zn" assert, within the run's `energy_tol` (`SCF_CONVERGENCE`).
 const QE_ONLY_ENERGY = Dict(
-    ("cucl4", "scf_uhf") => -3476.3373037740, ("zncl4", "scf_rhf") => -3615.2057937466, ("o2", "scf_roks") => -150.12680693942784,
+    ("cucl4", "scf_uhf") => -3476.337303774, ("zncl4", "scf_rhf") => -3615.2057937466, ("o2", "scf_roks") => -150.12680693942784,
 )
 
 # The unrestricted Kohn-Sham energy of each `scf_roks` case, the `scf_dft` PBE energy of the same case and
@@ -175,7 +175,7 @@ const ROKS_ABOVE = Dict("o2" => -150.12831291844753)
 # the restricted open-shell determinants are among the unrestricted ones. O2: the oracle's UHF
 # capture `o2_uhf_631g_1e10`. [CuCl4]2-: the recorded energy of its `scf_uhf` row. The bound is the
 # parity tolerance of an unrestricted energy (`GUARD_TOL["scf_uhf"]`).
-const ROHF_ABOVE = Dict("o2" => -149.545553684343, "cucl4" => -3476.3373037740)
+const ROHF_ABOVE = Dict("o2" => -149.545553684343, "cucl4" => -3476.337303774)
 const ROHF_ABOVE_TOL = 1.0e-7
 
 # The DFT kernels of the harness: `grid` builds the molecular grid of `--grid-level` (default 1) from the
@@ -1066,10 +1066,12 @@ function _arm(args, io::IO = stdout)
             double = DFT.pt2(xcspec) != (0, 0)
             double && isempty(auxname) && throw(ArgumentError("bench: the double hybrid $(getopt(args, "method", "pbe")) needs --aux"))
             fc_ks = frozen_core(smol)
-            mn, md = time_calls(() -> begin
-                r = jkname == "packed" ? ks_packed() : ks_direct()
-                double && (dh = mp2_call(r, bs, aux, fc_ks, threads, xcspec))
-            end, reps)
+            mn, md = time_calls(
+                () -> begin
+                    r = jkname == "packed" ? ks_packed() : ks_direct()
+                    double && (dh = mp2_call(r, bs, aux, fc_ks, threads, xcspec))
+                end, reps
+            )
             checks = (; check = double ? dh.E_total : r.energy, iterations = r.iterations, jk = jkname)
         elseif kernel in QE_SCF_KERNELS
             # One whole SCF per call from the in-memory S and H of the setup, as the harness's
@@ -1467,10 +1469,10 @@ whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 scf_settings(case, kernel) =
     (
-        reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : kernel == "scf_roks" ? "roks" : "rhf",
-        multiplicity = MULTIPLICITY[case],
-        scf_convergence = SCF_CONVERGENCE,
-    )
+    reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : kernel == "scf_roks" ? "roks" : "rhf",
+    multiplicity = MULTIPLICITY[case],
+    scf_convergence = SCF_CONVERGENCE,
+)
 
 function oracle_cache_key(build, run, kernel)
     basis = needenv("QUANTUM_ENGINE_BASIS_DIR")
@@ -2014,6 +2016,7 @@ function wait_for_low_load(; max_load = MAX_LOAD, poll_s = 60)
         println(stderr, "bench: 1-minute load average $l, waiting for it to fall below $max_load")
         sleep(poll_s)
     end
+    return
 end
 
 function drive(args)

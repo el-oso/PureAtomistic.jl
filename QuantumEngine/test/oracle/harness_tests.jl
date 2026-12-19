@@ -141,8 +141,10 @@ end
     end
     input = case_table("water_pbe_631g")["input"]
     Z = Dict("O" => 8, "H" => 1)
-    atoms = [(Z[m[1]], parse.(BigFloat, (m[2], m[3], m[4])) ./ big"0.529177210903")
-        for m in eachmatch(r"^\s*([A-Z][a-z]?)\s+(\S+)\s+(\S+)\s+(\S+)\s*$"m, input)]
+    atoms = [
+        (Z[m[1]], parse.(BigFloat, (m[2], m[3], m[4])) ./ big"0.529177210903")
+            for m in eachmatch(r"^\s*([A-Z][a-z]?)\s+(\S+)\s+(\S+)\s+(\S+)\s*$"m, input)
+    ]
     @test length(atoms) == 3
     vnn = sum(za * zb / sqrt(sum(abs2, ra .- rb)) for (i, (za, ra)) in enumerate(atoms) for (zb, rb) in atoms[(i + 1):end])
     e = nuclear_repulsion(molecule(parse_inp(input; source = "water_pbe_631g.inp").input))
@@ -176,9 +178,13 @@ end
     )
     @test_throws "oracle: no case nosuch in references.toml" tolerance("nosuch", "total_energy")
     # A known oracle defect is never compared, even with a tolerance row.
-    drefs = Dict("case" => Dict("d" => Dict(
-        "tolerance" => Dict("total_energy" => "hf.energy"), "defects" => Dict("total_energy" => "wrong because"),
-    )))
+    drefs = Dict(
+        "case" => Dict(
+            "d" => Dict(
+                "tolerance" => Dict("total_energy" => "hf.energy"), "defects" => Dict("total_energy" => "wrong because"),
+            )
+        )
+    )
     @test_throws "oracle: d.total_energy is a known oracle defect, not a parity reference: wrong because" tolerance(
         "d", "total_energy", drefs
     )

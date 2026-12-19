@@ -12,10 +12,10 @@ const NWCHEM_LEBEDEV = (
 # NWChem's Bragg-Slater radii in angstrom for Z = 1-36 (`BSrad` of `grid_atom_type_info.F`) and its
 # angstrom-to-bohr factor (`cang2au` of `util_params.fh`). The pruning radii are fractions of these.
 const NWCHEM_BRAGG_SLATER = (
-    0.35, 0.35, 1.45, 1.05, 0.85, 0.70, 0.65, 0.60, 0.50, 0.50,
-    1.80, 1.50, 1.25, 1.10, 1.00, 1.00, 1.00, 1.00, 2.20, 1.80,
-    1.60, 1.40, 1.35, 1.40, 1.40, 1.40, 1.35, 1.35, 1.35, 1.35,
-    1.30, 1.25, 1.15, 1.15, 1.15, 1.15,
+    0.35, 0.35, 1.45, 1.05, 0.85, 0.7, 0.65, 0.6, 0.5, 0.5,
+    1.8, 1.5, 1.25, 1.1, 1.0, 1.0, 1.0, 1.0, 2.2, 1.8,
+    1.6, 1.4, 1.35, 1.4, 1.4, 1.4, 1.35, 1.35, 1.35, 1.35,
+    1.3, 1.25, 1.15, 1.15, 1.15, 1.15,
 )
 const NWCHEM_ANGSTROM_TO_BOHR = 1.8897259878858
 

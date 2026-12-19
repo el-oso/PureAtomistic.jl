@@ -110,8 +110,10 @@ end
     @test length(LAST_SAMPLES) == REPS
 
     # The single-sample kernel is not timed in later rounds; the others are.
-    ls = [Dict{String, Any}("kernel" => "ri_j", "samples_ns" => [3_000_000_000]),
-        Dict{String, Any}("kernel" => "overlap", "samples_ns" => collect(1:REPS))]
+    ls = [
+        Dict{String, Any}("kernel" => "ri_j", "samples_ns" => [3_000_000_000]),
+        Dict{String, Any}("kernel" => "overlap", "samples_ns" => collect(1:REPS)),
+    ]
     @test timed_again(("ri_j", "overlap"), ls) == ["overlap"]
 end
 
@@ -353,7 +355,7 @@ end
             @test any(p -> occursin("recorded", p), problems)
             problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), e_qe, 0.0010111723479087143, e_or))
             @test length(problems) == 1 && occursin("FD-validated value", only(problems))
-            @test !occursin("--relative-cutoff", join(qe_args(r), ' ')) && qe_args(r)[end-1:end] == ["--scf-stop", "converged"]
+            @test !occursin("--relative-cutoff", join(qe_args(r), ' ')) && qe_args(r)[(end - 1):end] == ["--scf-stop", "converged"]
         end
 
         @testset "water RIJK: independent reference at the default cutoff" begin
@@ -367,7 +369,7 @@ end
             @test length(guard_group(ls, "water", NOCC["water"], 1)) == 1
             problems = override_guard("g_total", e, mk(v * (1 + 1.01TOL_CHECK), v))
             @test length(problems) == 1 && occursin("FD-validated value", only(problems))
-            @test qe_args(r)[end-3:end] == ["--relative-cutoff", "default", "--scf-stop", "converged"]
+            @test qe_args(r)[(end - 3):end] == ["--relative-cutoff", "default", "--scf-stop", "converged"]
             @test !("--relative-cutoff" in run_args(r))
             @test override_summary(e).qe_value == v && isnothing(override_summary(e).libxc_value)
         end
@@ -485,8 +487,10 @@ end
 
 @testset "vxc_rks evaluates at the converged density" begin
     io = IOBuffer()
-    args = ["--case", "water", "--kernels", "vxc_rks", "--threads", "1", "--nocc", "5", "--reps", "1", "--method", "lda",
-        "--grid-level", "1", "--scf-convergence", "1e-10"]
+    args = [
+        "--case", "water", "--kernels", "vxc_rks", "--threads", "1", "--nocc", "5", "--reps", "1", "--method", "lda",
+        "--grid-level", "1", "--scf-convergence", "1e-10",
+    ]
     oracle_boys_module()
     Base.invokelatest(_arm, args, io)
     row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])

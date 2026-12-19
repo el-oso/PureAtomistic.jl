@@ -164,18 +164,28 @@
                 grid_level_spec, lebedev_rule, lebedev_orders, orbit_points!, orbit_points, BeckeWorkspace, becke_weights!,
                 becke_weight_gradient!, becke_weight_gradient_contract!, shell_extents, build_grid, AtomicGridSpec, AOBatch, evaluate_aos!, density!, kinetic_energy_density!, XCWorkspace, xc_energy_potential!
             spec_name(spec) = spec.name
-            const XCJOB_PBE = QuantumEngine.DFT._XCJob{Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64},
-                QuantumEngine.DFT._XCWorker{Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}},
-                @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}}}
+            const XCJOB_PBE = QuantumEngine.DFT._XCJob{
+                Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64},
+                QuantumEngine.DFT._XCWorker{
+                    Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}},
+                    @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}
+                }
+            }
             const XCWS_PBE = XCWorkspace{Float64, XCJOB_PBE}
             using QuantumEngine.DFT: XCGradientWorkspace, xc_gradient!
-            const XGJOB_PBE = QuantumEngine.DFT._XCGradJob{Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64}, Mol,
-                QuantumEngine.DFT._XCGradWorker{Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}},
-                @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}}}
+            const XGJOB_PBE = QuantumEngine.DFT._XCGradJob{
+                Float64, typeof(resolve_functional(Val(:pbe), Float64).functional), BasisSet{Float64}, Mol,
+                QuantumEngine.DFT._XCGradWorker{
+                    Float64, @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}},
+                    @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}}
+                }
+            }
             const XGW_PBE = XCGradientWorkspace{Float64, XGJOB_PBE}
             const MG64 = @NamedTuple{e::Matrix{Float64}, vrho::Matrix{Float64}, vsigma::Matrix{Float64}, vtau::Matrix{Float64}}
-            const XCJOB_TPSS = QuantumEngine.DFT._XCJob{Float64, typeof(resolve_functional(Val(:tpss), Float64).functional), BasisSet{Float64},
-                QuantumEngine.DFT._XCWorker{Float64, MG64, MG64}}
+            const XCJOB_TPSS = QuantumEngine.DFT._XCJob{
+                Float64, typeof(resolve_functional(Val(:tpss), Float64).functional), BasisSet{Float64},
+                QuantumEngine.DFT._XCWorker{Float64, MG64, MG64},
+            }
             const XCWS_TPSS = XCWorkspace{Float64, XCJOB_TPSS}
             const PBE0_64 = typeof(resolve_functional(Val(:pbe0), Float64))
             const B2PLYP_64 = typeof(resolve_functional(Val(:b2plyp), Float64))

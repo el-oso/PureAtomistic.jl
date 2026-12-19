@@ -65,9 +65,9 @@ end
 
 @testitem "uxc gradient: fd" setup = [Fixtures, XCGradCheck, UXCGradCheck] begin
     for (mol, coords, name) in (
-            (XCGradCheck.skew(Fixtures.o2_triplet()), ((1, 1), (2, 2), (1, 3)), "O2"),
-            (XCGradCheck.skew(Fixtures.oh_radical()), ((1, 1), (2, 2), (2, 3)), "OH"),
-        ), method in (:pbe, :b3lyp)
+                (XCGradCheck.skew(Fixtures.o2_triplet()), ((1, 1), (2, 2), (1, 3)), "O2"),
+                (XCGradCheck.skew(Fixtures.oh_radical()), ((1, 1), (2, 2), (2, 3)), "OH"),
+            ), method in (:pbe, :b3lyp)
         Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
         G = UXCGradCheck.gradient(mol, "6-31g", method, 1, Pα, Pβ)
         E(a, k, s) = UXCGradCheck.energy(UXCGradCheck.moved(mol, a, k, s), "6-31g", method, 1, Pα, Pβ)
