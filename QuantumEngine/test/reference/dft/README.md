@@ -28,7 +28,10 @@ MPICH 4.2.1 and OpenBLAS 0.3.30 from the system package manager:
   `USE_64TO32=y`.
 
 No Python ran: every `python*` on `PATH` during the build is a stub that records its call and
-fails, and no call was recorded. `ldd` of the binary lists no `libxc` and no `libpython`.
+fails, and no call was recorded. `outputs/ldd.txt` is `ldd` of the stock (`nofm`) and
+of the patched (`nofm-wcut`) binary: the same libraries, and no `libxc` and no `libpython`
+(`libopenblas`, `libmpichfort`, `libmpich`, `libgfortran`, `libm`, `libmvec`, `libc`, `libgcc_s`,
+`libhwloc`, `libucp`, `libucs`, `libudev`, `libuct`, `libucm`, `libcap` and the dynamic loader).
 
 `weight-cutoff.sh` copies the built tree, changes one parameter of
 `src/nwdft/grid/grid_beckew.F`, `toll_scr=1d-14` to `toll_scr=0d0`, and rebuilds the copy with
@@ -66,6 +69,13 @@ are still dropped.
   accAOfunc 25 accXCfunc 40 accQrad 60` (NWChem aborts for `accAOfunc` above 25).
 - `grid lebedev <radial> <angular index> becke mura`, `set dft:no_prune logical true`: Mura–Knowles
   radial grid, Becke partition, no angular pruning.
+- `convergence energy 1e-11` is tighter than 1e-10; the energies are those of the tighter run.
+- NWChem reads `tol_rho` as any floating-point value (`tol_inp.F` applies no lower bound), and
+  1e-300 is accepted. `tolrho.sh` reruns the largest grid of each limit sequence (600 radial
+  points, Lebedev 5810, patched build) at `tol_rho` 1e-300 for water `lda`, `pbe`, `blyp`, `b3lyp`,
+  `pbe0`, `tpss`, `b2plyp` and the O2 triplet `pbe` and `b3lyp`
+  (`outputs/*_r600_l29_tol1e-300.out`, `[tol_rho_check]` in `energies.toml`). The energies differ
+  from the limits by at most 7.1e-11 Ha, so the limits are those recorded at `tol_rho` 1e-20.
 - Double hybrids: `dftmp2 semidirect` in the `dft` block and an `mp2` block with `tight` and
   `freeze atomic` (one frozen orbital for water, as QuantumEngine's `frozen_core`). The MP2 is
   conventional, on the Kohn–Sham orbitals; DSD-PBEP86 adds `scs`, `fss 0.25`, `fos 0.53`
@@ -170,7 +180,9 @@ run shows only the size of the grid effect at level 1.
 Mura–Knowles radial, Lebedev angular, Erf1 partition (not Becke), pruning on; 139 (water), 98
 (O2) and 564 (benzene) quadrature shells. The angular points are the largest rule; NWChem does not
 print the pruned angular count of each shell nor the total points per atom, also not with
-`print "quadrature"`, which adds only the radial nodes and the Lebedev rules. Energies: water
+`print "quadrature"`, which adds only the radial nodes and the Lebedev rules. The total per atom
+is the sum of the Lebedev rules of the per-shell record below (`outputs/default_atom_<element>_pbe.shells`):
+10302 points for H (45 shells), 9662 for C (49) and 9362 for O (49). Energies: water
 −76.298106401693, O2 −150.128314061379, benzene −231.891636889222.
 
 ## NWChem's pruned angular rules per shell
@@ -224,6 +236,8 @@ From this directory on a Linux host with the build above:
     MOL=o2 NWCHEM=<source tree>/bin/LINUX64/nwchem ./run.sh pbe b3lyp tpss
     NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh tpss b2plyp dsd_pbep86
     MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp tpss
+    NWCHEM=<copy>/bin/LINUX64/nwchem ./tolrho.sh lda pbe blyp b3lyp pbe0 tpss b2plyp
+    MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./tolrho.sh pbe b3lyp
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./default-grid.sh
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./atoms.sh
     for mol in water o2 benzene; do MOL=$mol NWCHEM=<source tree>/bin/LINUX64/nwchem ./pruned.sh lda pbe blyp b3lyp pbe0 tpss b2plyp dsd_pbep86; done

@@ -1,0 +1,36 @@
+nofm
+linux-vdso.so.1
+libopenblas.so.0 => /lib/x86_64-linux-gnu/libopenblas.so.0
+libmpichfort.so.12 => /lib/x86_64-linux-gnu/libmpichfort.so.12
+libmpich.so.12 => /lib/x86_64-linux-gnu/libmpich.so.12
+libgfortran.so.5 => /lib/x86_64-linux-gnu/libgfortran.so.5
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+libmvec.so.1 => /lib/x86_64-linux-gnu/libmvec.so.1
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+/lib64/ld-linux-x86-64.so.2
+libhwloc.so.15 => /lib/x86_64-linux-gnu/libhwloc.so.15
+libucp.so.0 => /lib/x86_64-linux-gnu/libucp.so.0
+libucs.so.0 => /lib/x86_64-linux-gnu/libucs.so.0
+libudev.so.1 => /lib/x86_64-linux-gnu/libudev.so.1
+libuct.so.0 => /lib/x86_64-linux-gnu/libuct.so.0
+libucm.so.0 => /lib/x86_64-linux-gnu/libucm.so.0
+libcap.so.2 => /lib/x86_64-linux-gnu/libcap.so.2
+nofm-wcut
+linux-vdso.so.1
+libopenblas.so.0 => /lib/x86_64-linux-gnu/libopenblas.so.0
+libmpichfort.so.12 => /lib/x86_64-linux-gnu/libmpichfort.so.12
+libmpich.so.12 => /lib/x86_64-linux-gnu/libmpich.so.12
+libgfortran.so.5 => /lib/x86_64-linux-gnu/libgfortran.so.5
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+libmvec.so.1 => /lib/x86_64-linux-gnu/libmvec.so.1
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+/lib64/ld-linux-x86-64.so.2
+libhwloc.so.15 => /lib/x86_64-linux-gnu/libhwloc.so.15
+libucp.so.0 => /lib/x86_64-linux-gnu/libucp.so.0
+libucs.so.0 => /lib/x86_64-linux-gnu/libucs.so.0
+libudev.so.1 => /lib/x86_64-linux-gnu/libudev.so.1
+libuct.so.0 => /lib/x86_64-linux-gnu/libuct.so.0
+libucm.so.0 => /lib/x86_64-linux-gnu/libucm.so.0
+libcap.so.2 => /lib/x86_64-linux-gnu/libcap.so.2

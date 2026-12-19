@@ -805,3 +805,19 @@ build = "stock"
 # 75 radial points, Lebedev 434, radial scale 3.3 R_BS, Becke partition, NWChem angular pruning kept.
 grid = [75, 434]
 
+# The largest grid of each limit sequence (600 radial points, Lebedev 5810, patched build) rerun at
+# tol_rho = 1e-300 (tolrho.sh; outputs/patched_<case>_r600_l29_tol1e-300.out). `energy` is the
+# run at tol_rho = 1e-300, `limit` the recorded limit at tol_rho = 1e-20, `difference` their
+# difference; every difference is below 1e-10 Ha, so the limits stand.
+[tol_rho_check]
+grid = [600, 5810]
+water_lda = { energy = -75.817930145788, limit = -75.817930145789, difference = 1.0e-12 }
+water_pbe = { energy = -76.298105722910, limit = -76.298105722971, difference = 6.1e-11 }
+water_blyp = { energy = -76.364700530474, limit = -76.364700530545, difference = 7.1e-11 }
+water_b3lyp = { energy = -76.384950978045, limit = -76.384950978063, difference = 1.8e-11 }
+water_pbe0 = { energy = -76.301032421183, limit = -76.301032421203, difference = 2.0e-11 }
+water_tpss = { energy = -76.388112791069, limit = -76.388112791069, difference = 0.0 }
+water_b2plyp = { energy = -76.250206028337, limit = -76.250206028337, difference = 0.0 }
+o2_pbe = { energy = -150.128313754781, limit = -150.128313754781, difference = 0.0 }
+o2_b3lyp = { energy = -150.267545918286, limit = -150.267545918285, difference = 1.0e-12 }
+

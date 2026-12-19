@@ -72,6 +72,20 @@ grid error, which for `pbe` is 3.7e-9 Ha (level 1 against level 4).
 | water `b2plyp`, total | −76.292350751459 | −76.2924385606 | −8.78e-5 |
 | O2 triplet `pbe` | −150.128313754781 | −150.128298244558 | +1.55e-5 |
 | O2 triplet `b3lyp` | −150.267545918285 | −150.267516113244 | +2.98e-5 |
+| O2 triplet `tpss` | −150.293369422714 | no capture | none |
+| water `dsd_pbep86`, Kohn–Sham part | −76.134188001779 | other parameters | none |
+| water `dsd_pbep86`, total | −76.201156394095 | other parameters | none |
+| water `mpw2plyp` | none (no NWChem line equals the definition) | | none |
+
+Separation of grid and XC: the converged limit removes the grid of both programs, and the matched-grid
+runs of `energies.toml` (`[matched.*]`) isolate the grid path. PureXC's functionals are checked per
+entry against 256-bit BigFloat, so a residual against the limit belongs to the other program's XC
+definition or code. Per method: `lda` has no gradient term, so its +1.95e-7 Ha is the oracle's level-1
+grid error (its energy equals QuantumEngine's level-1 run to 2e-13 Ha); `pbe`, `blyp`, `b3lyp`,
+`pbe0` and the Kohn–Sham part of `b2plyp` carry that grid error plus the oracle's AO screening of
+∇ρ ("Kohn–Sham residuals against the oracle" below), which grows with the number of p functions
+(water 1e-6, O2 1.5e-5 and 3e-5 Ha); `tpss` has no O2 capture; the `b2plyp` MP2 rows are the fitting
+error of the oracle's RI set.
 
 - B2PLYP's MP2: NWChem's is conventional MP2 with one frozen orbital; the oracle's is RI-MP2 with
   its def2-SVP-JKFIT placeholder on its own Kohn–Sham orbitals, so the MP2 and total rows hold the

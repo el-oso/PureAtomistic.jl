@@ -102,7 +102,7 @@ echo "  xc $xc"
 cat <<IN
   convergence energy 1e-11 density 1e-9 nolevelshifting
   # accAOfunc above 25 aborts in grid_nbfm ("silly accgauss"), so 25 is the tightest AO screen.
-  tolerances tight tol_rho 1e-20 accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
+  tolerances tight tol_rho ${TOL_RHO:-1e-20} accCoul 30 accAOfunc 25 accXCfunc 40 accQrad 60
   iterations 200
 IN
 [ -n "${DFT_EXTRA:-}" ] && printf '%s\n' "$DFT_EXTRA"
