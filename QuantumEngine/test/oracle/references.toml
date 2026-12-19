@@ -1888,6 +1888,40 @@ total_energy = -75.983974465518
 log = "79c63cb7e5db363832b68428841ac57cb9a9671f9e215f56abba0ee85ae6b713"
 stdout = "2b23871515954e87715694a4bf6cce26f54f0da6be638c2471916c8b93119381"
 
+[case.water_rhf_631g_charges_1e10]
+input = '''
+# Water RHF/6-31G with two point charges
+charge 0
+multiplicity 1
+
+geometry angstrom
+O  0.0000  0.0000  0.1173
+H  0.0000  0.7572 -0.4692
+H  0.0000 -0.7572 -0.4692
+end
+
+charges
+-0.8  1.6  0.2  0.1
+ 0.4 -0.3  1.3  0.8
+end
+
+basis 631-g
+method rhf
+scf_convergence 1e-10
+max_iterations 100
+'''
+source = "derived from examples/h2o_631g_sp.inp: method rhf, a charges block of two point charges in Å (parser.rs:601-612), scf_convergence 1e-10"
+command = "run"
+extract = ["total_energy", "scf_iterations"]
+exports = []
+tolerance = {total_energy = "hf.energy"}
+basis_file = "6-31g.gbs"
+total_energy = -76.042952065183
+
+[case.water_rhf_631g_charges_1e10.sha256]
+log = "6809d83ca0f90ae75df6a7e5621ace5f82065b79e437e1bac6eface178e3eba2"
+stdout = "4e2458ebb1c1a94cb8172b33e659c77c1cf11fe6ee5529e2729a79a768c06cd0"
+
 [case.water_rhf_631g_field_1e10]
 input = '''
 # Water RHF/6-31G in a field of 0.01 au along z
