@@ -222,9 +222,9 @@ end
 end
 
 @testitem "hf gradient: errors" setup = [Fixtures, TwoElectron, HFGrad] begin
-    using QuantumEngine.SCF: SCFResult, KohnSham, fock_builder, DirectJK, RestrictedReference
-    using QuantumEngine.DFT: resolve_functional
+    using QuantumEngine.SCF: SCFResult, AbstractFockBuilder
     using QuantumEngine.Gradients: GradientWorkspace, GradientResult, gradient!, gradient
+    struct NoBuilder <: AbstractFockBuilder{Float64} end
     mol = Fixtures.water()
     scf, b, bs = HFGrad.run_hf(mol, :direct)
     # Occupations that do not sum to the electron count.
@@ -239,12 +239,8 @@ end
     small, _, _ = HFGrad.run_hf(mol, :direct; basis = "sto-3g")
     @test_throws "gradients: the SCF result is for 7 basis functions" gradient!(GradientResult{Float64}(3), ws, small)
     close(ws)
-    # A Kohn–Sham builder is not a Hartree–Fock builder.
-    n = bs.nao
-    z = zeros(n, n)
-    ks = fock_builder(KohnSham(resolve_functional(Val(:pbe), Float64), DirectJK()), RestrictedReference(), bs, mol, z, z; nworkers = 1, memory_limit_bytes = 512_000_000)
-    @test_throws "gradients: the Hartree-Fock gradient supports the HFBuilder and RIBuilder" GradientWorkspace(mol, bs, ks)
-    close(ks)
+    # A builder of another type (a method decorator, say) is refused.
+    @test_throws "gradients: the gradient supports the HFBuilder, RIBuilder and KSBuilder, not a NoBuilder" GradientWorkspace(mol, bs, NoBuilder())
     # Functions on an atom the molecule lacks.
     @test_throws "gradients: the basis set has functions on atom 3, above the 1 atoms of the molecule" GradientWorkspace(
         QuantumEngine.System.Molecule(mol.atoms[1:1]), bs, b
