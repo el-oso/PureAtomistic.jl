@@ -5,7 +5,7 @@
 @testmodule SADRef begin
     using QuantumEngine
     using QuantumEngine.SCF: SCFOptions, ground_state_configuration, _sad_atom, _new_state, _SphericalAtom, nalpha,
-        RestrictedReference, HartreeFock, DirectJK
+        StartGuess, SPHERICAL_GUESS, RestrictedReference, HartreeFock, DirectJK
     using QuantumEngine.IO: Logger, Silent
     using QuantumEngine.Basis: ao_range, cartesian_component, ncart, primitive_norm
     using QuantumEngine.Integrals: overlap, boys!
@@ -46,7 +46,7 @@
         bs = build_basis(mol, basis)
         rule = _SphericalAtom{Float64}(bs, ground_state_configuration(mol.atoms[1].Z, 0))
         st = _new_state(
-            RestrictedReference(), mol, bs, HartreeFock(DirectJK()), options, _ -> rule, rule, nalpha(mol), nothing, nothing,
+            RestrictedReference(), mol, bs, HartreeFock(DirectJK()), options, StartGuess{1, Float64}(SPHERICAL_GUESS), rule, nalpha(mol), nothing, nothing,
             Logger(devnull, devnull; verbosity = Silent), boys!, boys!,
         )
         return st, rule
