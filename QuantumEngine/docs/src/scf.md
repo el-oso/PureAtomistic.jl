@@ -1594,9 +1594,8 @@ Rows with no oracle arm:
 
 A speed gate needs one machine: QuantumEngine faster than the oracle on the Linux gate host is the verdict, and
 the Apple M6 is a second microarchitecture only, so the gate adds no Apple M6 cell. A cell is re-timed only when
-code it runs changed after its measurement. The cells of this step's gate are the SCF kernels of the spec's
-speed gate (a) and the whole-SCF rows; the integral kernels (`jk`, `ri_*`, `mo_*`, `eri_sweep` and the one-electron
-kernels) belong to step 03's gate, the `scf_dft` rows to step 05's and the `g_*` rows to step 06's.
+code it runs changed after its measurement. The gate covers the SCF kernels, the whole-SCF rows and the integral
+and Kohn–Sham rows that the SCF runs; the `g_*` rows belong to the gradient gate.
 
 - Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift`, `gwh` and
   `populations`: measured at QuantumEngine commit 39d5c327
@@ -1610,6 +1609,16 @@ kernels) belong to step 03's gate, the `scf_dft` rows to step 05's and the `g_*`
   before the run and the check after it read 3995 MHz achieved under load, so the lock after the run is not
   verified; every speed-up is 13.4 or more. `scf_rijk` with `def2-universal-jkfit` takes 7.6 ms on one thread and
   14.1 ms on four, and is 546.6 and 117.8 times faster than the oracle's respective runs.
+- The integral kernels `overlap`, `kinetic`, `nuclear_sweep`, `core_hamiltonian`, `h_overlap`, `h_kinetic`,
+  `h_nuclear`, `eri_sweep`, `j`, `jk`, `k`, `ri_j`, `ri_j_direct`, `ri_k`, `ri_k_direct`, `ri_2c`, `ri_3c_sweep`,
+  `ri_mo`, `mo_oovv` and `mo_ovov` (85 cells on water and benzene, 1 and 4 threads): measured at e9839b3a, whose
+  `src/` equals 9861957b's apart from formatting and the evaluator's refusal of non-Hartree–Fock inputs
+  (`bench/results/oracle_gate_scf_measure_2026-12-19_step03_kernels.json`). The smallest speed-up is 2.54
+  (`overlap`, water, 4 threads).
+- `scf_dft` on water with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads: measured at
+  e9839b3a (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`). The speed-ups are 8.37
+  and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`).
+- The clock lock read locked at 2000 MHz before each run of this section; no check after a run is recorded.
 - The Apple M6 cells of `oracle_gate_scf_mac_2026-12-18.json` stand as tabled above.
 
 | Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Speed-up |
