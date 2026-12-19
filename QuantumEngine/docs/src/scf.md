@@ -539,6 +539,61 @@ The time of an iteration is the Fock build (`scf_step!` and `fock!` medians agre
 noise); `PackedJK` is 5.3 times faster per iteration than `DirectJK`, which recomputes the integrals
 each iteration. The target-class tests run on `PackedJK`.
 
+### Acceptance runs on Cu2(HCOO)4 and Zn4O(HCOO)6
+
+Two metal–organic framework node models, def2-SVP, neutral, `energy_tol = 1e-8` (`bench/acceptance/open_shell.jl`,
+inputs in `bench/acceptance/inputs/`, geometries from `bench/acceptance/cut_clusters.jl`, raw results in
+`bench/results/open_shell_acceptance_2026-12-19.toml`). Cu2(HCOO)4 (18 atoms, 272 AOs, Cu–Cu 2.490 Å) is the copper
+paddlewheel of HKUST-1, Crystallography Open Database entry 4002052 (Peterson et al., Chem. Mater. 26, 4712
+(2014)). Zn4O(HCOO)6 (29 atoms, 459 AOs) is the Zn4O(CO2)6 node of MOF-5, entry 1516287 (Lock et al., J. Phys.
+Chem. C 114, 16181 (2010)). Both are cut from the Fm-3m crystal structures by symmetry expansion, and the ring
+carbon bonded to each carboxylate carbon is replaced by a hydrogen at 1.09 Å along the same bond.
+
+Unrestricted runs start from `SADGuess` with charge +2 on every Cu and Zn and spin +1 on each Cu (+1 and −1 for the
+broken-symmetry singlet); restricted open-shell runs start from the default guess, since the superposition refuses
+them. Hartree–Fock runs of open-shell states take Newton steps from `newton_below = 1e-2`; Kohn–Sham runs use DIIS
+alone. Cu2(HCOO)4 runs on `PackedJK` (the in-core store needs 5.5 GB), Zn4O(HCOO)6 on `DirectJK` (its in-core store
+would need about 44 GB) with four workers. Times are wall seconds on four threads; "stable" is the stability analysis
+at its default tolerance. The runs were made on two machines (a 12-core Linux host: the Cu2 Hartree–Fock rows,
+the Cu2 ROKS row and the 770-point singlet; a 12-core Apple-silicon Mac: the Zn4O rows, the level-1 UKS triplet and
+the 770-point triplet), so times are not comparable between rows of different machines. The Cu d population is
+the Mulliken population of the l = 2 shells of one Cu atom. The first Cu2 singlet run gave
+−4029.8423245735 Ha (3.05e-7 Ha above the value tabled, the same iteration count); the UHF splitting is
+good to that.
+
+| Run | Iterations | Energy (Ha) | ⟨S²⟩ − S(S+1) | Cu d population | Stable | SCF s | Peak MiB |
+|---|---|---|---|---|---|---|---|
+| Cu2 triplet UHF | 18 | −4029.8421845431 | 0.006716 | 9.2219 | yes (λ₁ = +9.06e-2, 79 products) | 1077 | 6191 |
+| Cu2 triplet ROHF | 64 | −4029.8353207607 | 0 | 9.2183 | yes (λ₁ = +8.93e-2, 102 products) | 3963 | 6424 |
+| Cu2 singlet UHF (broken symmetry) | 13 | −4029.8423248788 | 1.007376 | 9.2222 | not decided (below) | 1035 | 6064 |
+| Zn4O RHF | 25 | −8313.9035962271 | | Zn d 10.0482 | not decided (below) | 733 | 1075 |
+| Cu2 triplet UKS PBE | 103 | −4035.5878162729 | 0.002089 | 9.5189 | skipped | 449 | 6328 |
+| Cu2 triplet ROKS PBE | 39 | −4035.5869525190 | 0 | 9.5189 | skipped | 453 | 6211 |
+| Cu2 singlet UKS PBE, 770 points | 184 | −4035.5930143749 | 0.762740 | 9.5313 | skipped | 2681 | 6261 |
+| Zn4O RKS PBE | 27 | −8324.0832047595 | | Zn d 10.0509 | skipped | 1342 | 1163 |
+
+The triplet and singlet Hartree–Fock states have a Cu d population of about 9.22 (two Cu²⁺ ions, d⁹) and the
+triplet is a pure spin state to 0.7 percent of a unit of ⟨S²⟩ in UHF. The broken-symmetry singlet has
+⟨S²⟩ = 1.007 (an equal mixture of singlet and triplet gives 1). The triplet–singlet splitting is E(triplet) − E(broken-symmetry singlet) = +1.403e-4 Ha in UHF
+(the singlet is lower) and +4.874e-3 Ha in UKS PBE, both states on the 770-point grid (triplet −4035.5881399978 Ha,
+103 iterations, 738 s, 6385 MiB); no reference value is claimed. The ROHF energy lies 6.9e-3 Ha above the UHF triplet and the
+ROKS energy 8.64e-4 Ha above the UKS triplet, as a restricted open-shell determinant must.
+
+Two runs do not reach their result at the tolerances stated, and no tolerance was changed:
+
+- The stability analysis of the broken-symmetry singlet UHF state did not converge in 200 Hessian products
+  (71 min) at `tol = sqrt(eps)`: `stability` throws "Davidson not converged within max_products = 200". The
+  state is neither shown stable nor unstable. The analysis of Zn4O(HCOO)6 RHF stopped the same way after 200
+  products (104 min at 31 s each).
+- The singlet UKS PBE run on the default grid (level 1) did not converge in 200 iterations: the energy changed by
+  1e-10 Ha per iteration, and the commutator fell from 5e-5 at iteration 147 to 1.2e-5 at iteration 200 against
+  the threshold 1e-6. On the 75-shell, 770-point atomic grid the same run converges in 184 iterations. The
+  triplet UKS and ROKS runs and the Zn4O RKS run converge on level 1.
+
+The oracle's element table stops at Ar, so none of these runs has an oracle arm: only the
+wall time and the peak memory of QuantumEngine are recorded. Zn4O(HCOO)6 on `DirectJK` takes 83 s per iteration on
+one worker after the first iteration (24 s) and holds 1.0 GiB.
+
 ### Citations of the open-shell design
 
 Each reference below matches its published record (Crossref); the

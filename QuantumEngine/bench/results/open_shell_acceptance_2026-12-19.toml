@@ -1,0 +1,227 @@
+# Acceptance runs of the open-shell SCF on Cu2(HCOO)4 and Zn4O(HCOO)6 (def2-SVP, energy_tol = 1e-8),
+# driver bench/acceptance/open_shell.jl, geometries cut by bench/acceptance/cut_clusters.jl.
+# One [[run]] table per finished run. Energies in Ha, times in seconds. Runs were made on two machines (a
+# 12-core Linux host and a 12-core Apple-silicon Mac), named in each note; peak_rss_mib is the process peak.
+# The oracle stops at Ar (no Cu or Zn parameters), so no run has an oracle arm: wall time and peak memory
+# are recorded for QuantumEngine alone.
+
+[[run]]
+case = "cu2_triplet"
+variant = "uhf"
+jk = "PackedJK"
+newton_below = 1e-2
+threads = 4
+nao = 272
+converged = true
+iterations = 18
+energy = -4029.8421845431
+s2_excess = 0.006716
+d_population_atom1 = 9.2219
+d_population_atom2 = 9.2219
+stable = true
+lowest_eigenvalue = 9.060518e-02
+stability_products = 79
+scf_wall_seconds = 1077.1
+wall_seconds = 2769.1
+peak_rss_mib = 6191
+note = "Linux host. Measured at a commit that precedes only the eachindex split in _newton_cg! (a bounds-check restructuring; not re-measured after it)."
+
+[[run]]
+case = "zn4o"
+variant = "rhf probe"
+jk = "DirectJK"
+threads = 4
+nao = 459
+note = "Probe on the Mac mini, one worker: 3 iterations, 82.8 s per iteration after the first (24.3 s), peak 1028 MiB. Measured with nworkers = 1."
+
+[[run]]
+case = "zn4o"
+variant = "rhf"
+jk = "DirectJK"
+nworkers = 4
+threads = 4
+nao = 459
+converged = true
+iterations = 25
+energy = -8313.9035962271
+final_commutator = 5.575e-07
+d_population_atom1 = 10.0482
+d_population_atom2 = 10.0482
+d_population_atom3 = 10.0482
+d_population_atom4 = 10.0482
+scf_wall_seconds = 733.2
+peak_rss_mib = 1075
+note = "Mac mini."
+
+[[run]]
+case = "zn4o"
+variant = "rhf, stability"
+jk = "DirectJK"
+nworkers = 4
+threads = 4
+nao = 459
+converged = true
+iterations = 25
+energy = -8313.9035962271
+stable = "not decided"
+wall_seconds = 7003
+peak_rss_mib = 1135
+note = "Mac mini, rerun of the SCF followed by the stability analysis. STOP for the stability: the Davidson iteration did not converge within max_products = 200 (about 104 min of products, 31 s each) at tol = sqrt(eps); not loosened, no larger max_products run."
+
+[[run]]
+case = "cu2_singlet"
+variant = "uhf"
+jk = "PackedJK"
+newton_below = 1e-2
+threads = 4
+nao = 272
+converged = true
+iterations = 13
+energy = -4029.8423245735
+s2_excess = 1.007376
+d_population_atom1 = 9.2222
+d_population_atom2 = 9.2222
+scf_wall_seconds = 910
+note = "Linux host. Broken-symmetry singlet, no stability analysis."
+
+[[run]]
+case = "cu2_singlet"
+variant = "uhf"
+jk = "PackedJK"
+newton_below = 1e-2
+threads = 4
+nao = 272
+converged = true
+iterations = 13
+energy = -4029.8423248788
+final_commutator = 6.264e-07
+s2_excess = 1.007376
+d_population_atom1 = 9.2222
+d_population_atom2 = 9.2222
+scf_wall_seconds = 1035.2
+peak_rss_mib = 6064
+stable = "not decided"
+note = "Linux host, with the stability analysis. The energy differs from the singlet run above by 3.05e-7 Ha (same iteration count, commutator 6.3e-7); the stability analysis STOPPED: the Davidson iteration did not converge within max_products = 200 (about 71 min of products, 21 s each), tol = sqrt(eps). Not loosened; a larger max_products was not run (about 21 s per product)."
+
+[[run]]
+case = "cu2_triplet"
+variant = "uks (PBE, grid level 1)"
+jk = "PackedJK"
+threads = 4
+nao = 272
+converged = true
+iterations = 103
+energy = -4035.5878162729
+final_commutator = 8.608e-07
+s2_excess = 0.002089
+d_population_atom1 = 9.5189
+d_population_atom2 = 9.5189
+scf_wall_seconds = 449.4
+peak_rss_mib = 6328
+note = "Mac mini; stability skipped. DIIS alone (no Newton for Kohn-Sham), 103 iterations."
+
+[[run]]
+case = "cu2_triplet"
+variant = "rohf"
+jk = "PackedJK"
+newton_below = 1e-2
+threads = 4
+nao = 272
+converged = true
+iterations = 64
+energy = -4029.8353207607
+final_commutator = 3.907e-09
+s2_excess = 0.0
+d_population_atom1 = 9.2183
+d_population_atom2 = 9.2183
+stable = true
+lowest_eigenvalue = 8.928268e-02
+stability_products = 102
+scf_wall_seconds = 3963.4
+wall_seconds = 6205.1
+peak_rss_mib = 6424
+note = "Linux host, default guess. Roothaan-DIIS reaches commutator 1e-2 at iteration 46; the Newton steps from there first reach a stationary point at E = -4029.7449122 (iteration 52, commutator 5e-8, but max|DP| = 0.15 so the run goes on), then descend to this state, 6.9 mHa above the UHF triplet."
+
+[[run]]
+case = "zn4o"
+variant = "rks (PBE, grid level 1)"
+jk = "DirectJK"
+nworkers = 4
+threads = 4
+nao = 459
+converged = true
+iterations = 27
+energy = -8324.0832047595
+final_commutator = 9.547e-07
+d_population_atom1 = 10.0509
+d_population_atom2 = 10.0509
+d_population_atom3 = 10.0509
+d_population_atom4 = 10.0509
+scf_wall_seconds = 1342.3
+peak_rss_mib = 1163
+note = "Mac mini; stability skipped."
+
+[[run]]
+case = "cu2_singlet"
+variant = "uks (PBE, 75 shells x 770 points)"
+jk = "PackedJK"
+threads = 4
+nao = 272
+converged = true
+iterations = 184
+energy = -4035.5930143749
+final_commutator = 5.750e-07
+s2_excess = 0.762740
+d_population_atom1 = 9.5313
+d_population_atom2 = 9.5313
+scf_wall_seconds = 2681.3
+peak_rss_mib = 6261
+note = "Linux host; the 770-point grid (the grid-level-1 run above does not converge). The commutator falls by 5 to 8 percent per iteration from 1e-4 at iteration 130."
+
+[[run]]
+case = "cu2_triplet"
+variant = "uks (PBE, 75 shells x 770 points)"
+jk = "PackedJK"
+threads = 4
+nao = 272
+converged = true
+iterations = 103
+energy = -4035.5881399978
+final_commutator = 8.601e-07
+s2_excess = 0.002090
+d_population_atom1 = 9.5190
+d_population_atom2 = 9.5190
+scf_wall_seconds = 738.3
+peak_rss_mib = 6385
+note = "Mac mini; the triplet on the grid of the singlet run, for the splitting: E(triplet) - E(broken-symmetry singlet) = +4.874e-3 Ha."
+
+[[run]]
+case = "cu2_triplet"
+variant = "roks (PBE, grid level 1)"
+jk = "PackedJK"
+threads = 4
+nao = 272
+converged = true
+iterations = 39
+energy = -4035.5869525190
+final_commutator = 6.593e-07
+s2_excess = 0.0
+d_population_atom1 = 9.5189
+d_population_atom2 = 9.5189
+scf_wall_seconds = 452.5
+peak_rss_mib = 6211
+note = "Linux host, default guess, DIIS alone. 0.864 mHa above the UKS triplet, as a restricted open-shell state must be."
+
+[[run]]
+case = "cu2_singlet"
+variant = "uks (PBE, grid level 1)"
+jk = "PackedJK"
+threads = 4
+nao = 272
+converged = false
+iterations = 200
+energy = -4035.592695722954
+final_commutator = 1.194e-05
+wall_seconds = 2052
+peak_rss_mib = 6100
+note = "STOP for this row: not converged after 200 iterations, Linux host. The energy is flat to 8e-11 Ha per iteration and the commutator falls by about 4 percent per iteration from 5e-5 at iteration 147 (needs 1e-6)."

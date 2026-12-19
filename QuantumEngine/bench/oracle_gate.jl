@@ -138,6 +138,8 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # `measure` prints their time, iterations, time per iteration and, for `scf_rohf`, its ratio to the
 # per-iteration time of the unrestricted row of the same case and threads; the cells carry no
 # speed-up and no verdict. Their guards are `qe_only_guard`.
+# The Cu2(HCOO)4 and Zn4O(HCOO)6 acceptance clusters (`bench/acceptance/open_shell.jl`) have no row here:
+# they are single long runs recorded in `bench/results/open_shell_acceptance_2026-12-19.toml`, with no oracle arm.
 const QE_ONLY_ROWS = (
     ("cucl4", "scf_uhf"), ("cucl4", "scf_rohf"), ("zncl4", "scf_rhf"), ("o2", "scf_rohf"), ("o2", "scf_roks"),
 )

@@ -1,0 +1,30 @@
+# Cu2(HCOO)4 paddlewheel, triplet (Cu-Cu 2.490 Angstrom). Cut from the HKUST-1 crystal structure,
+# Crystallography Open Database entry 4002052 (Peterson et al., Chem. Mater. 26, 4712 (2014)),
+# by bench/acceptance/cut_clusters.jl; the ring carbons are replaced by hydrogen at 1.09 Angstrom.
+charge 0
+multiplicity 3
+basis def2-svp
+method uhf
+scf_convergence 1e-10
+max_iterations 200
+
+geometry angstrom
+Cu     0.880292    0.880292    0.000000
+Cu    -0.880292   -0.880292    0.000000
+O      1.748867   -0.164983    1.372928
+O     -0.164983    1.748867    1.372928
+O      1.748867   -0.164983   -1.372928
+O     -0.164983    1.748867   -1.372928
+O      0.164983   -1.748867   -1.372928
+O      0.164983   -1.748867    1.372928
+O     -1.748867    0.164983   -1.372928
+O     -1.748867    0.164983    1.372928
+C      1.219242   -1.219242    1.814808
+C     -1.219242    1.219242    1.814808
+C      1.219242   -1.219242   -1.814808
+C     -1.219242    1.219242   -1.814808
+H      1.698075   -1.698075    2.668937
+H     -1.698075    1.698075    2.668937
+H      1.698075   -1.698075   -2.668937
+H     -1.698075    1.698075   -2.668937
+end
