@@ -172,6 +172,18 @@ print the pruned angular count of each shell nor the total points per atom, also
 `print "quadrature"`, which adds only the radial nodes and the Lebedev rules. Energies: water
 −76.298106401693, O2 −150.128314061379, benzene −231.891636889222.
 
+## NWChem's pruned angular rules per shell
+
+`atoms.sh` runs PBE for the single atoms H, C and O (`MOL=atom_h`, `atom_c`, `atom_o` of `gen.sh`; doublet
+and triplets, unrestricted) on the default grid with `print debug griddebug quadrature`, which prints for each
+radial shell `ictr, irsh, iang` (the atom, the shell and the index `iang` of its Lebedev rule in NWChem's list of
+sizes, `xc_leb_nrd2acc`) and the radial nodes. The grid is built before the SCF starts and does not depend on
+it: the open-shell atoms do not converge their SCF in 200 iterations, which the record does not use. The run needs
+the MPICH launcher (`mpiexec.hydra`) that the binary was built with. `outputs/default_atom_<element>_pbe.out` holds the
+echoed input and the grid summary, `.shells` the lines `irsh iang` and `.radial` the lines `irsh r` (bohr). NWChem's
+`nq_ctr_tot` tally in the debug output adds the full rule for every shell and is not the pruned count. The scheme is
+in `docs/src/dft.md`.
+
 ## Reproducing
 
 From this directory on a Linux host with the build above:
@@ -186,6 +198,7 @@ From this directory on a Linux host with the build above:
     NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh tpss b2plyp dsd_pbep86
     MOL=o2 NWCHEM=<copy>/bin/LINUX64/nwchem ./limit.sh pbe b3lyp tpss
     NWCHEM=<source tree>/bin/LINUX64/nwchem ./default-grid.sh
+    NWCHEM=<source tree>/bin/LINUX64/nwchem ./atoms.sh
     ./trim.sh
 
 `MOL=o2` before `run.sh` or `limit.sh` runs the O2 triplet, and the methods to run follow the

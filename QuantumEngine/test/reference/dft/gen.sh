@@ -5,6 +5,7 @@
 #   MOL=water    examples/h2o_631g_sp.inp, restricted
 #   MOL=o2       examples/o2_triplet.inp, unrestricted triplet
 #   MOL=benzene  examples/benzene.xyz, restricted
+#   MOL=atom_h, atom_c, atom_o  the single atom at the origin, unrestricted (doublet, triplet, triplet)
 # "matched" sets the radial scale to 3.3 R_BS (dft:tol_reset false). "default" writes no grid
 # line and keeps NWChem's pruning: its default (medium) grid. DFT_EXTRA adds lines to the dft
 # block, TAIL adds lines before the task line (the mp2 block of a double hybrid).
@@ -45,6 +46,9 @@ benzene) cat <<IN
   H   2.3527090251590841  -4.0749789589772663   0.0
 IN
 ;;
+atom_h) echo "  H 0.0 0.0 0.0" ;;
+atom_c) echo "  C 0.0 0.0 0.0" ;;
+atom_o) echo "  O 0.0 0.0 0.0" ;;
 *) echo "gen.sh: unknown MOL $mol" >&2; exit 1 ;;
 esac
 cat <<IN
@@ -57,7 +61,7 @@ basis "ao basis" cartesian
   H S
     0.1612777588E+00  1.0000000
 IN
-[ "$mol" = benzene ] && cat <<IN
+{ [ "$mol" = benzene ] || [ "$mol" = atom_c ]; } && cat <<IN
   C S
     0.3047524880E+04  0.1834737132E-02
     0.4573695180E+03  0.1403732281E-01
@@ -91,6 +95,7 @@ dft
   direct
 IN
 [ "$mol" = o2 ] && printf '  odft\n  mult 3\n'
+case $mol in atom_h) printf '  odft\n  mult 2\n' ;; atom_c|atom_o) printf '  odft\n  mult 3\n' ;; esac
 echo "  xc $xc"
 [ "$mode" = default ] || echo "  grid lebedev $nrad $nang becke mura nodisk"
 cat <<IN

@@ -1601,6 +1601,25 @@ function workload_part_6(data, io, m, water)
             showerror(io, e)
         end
     end
+    # The pruning schedule of `DFT`: the scheme, its order at every radial region in both radius types,
+    # the specs that use it and the errors of a rule size without a schedule or without a table, rendered.
+    scheme = DFTm.nwchem_default()
+    for T in (Float64, Float32), Z in (1, 8, 14), r in (0.01, 0.4, 1.0, 3.0, 9.0), parent in (38, 50, 434)
+        DFTm.pruned_order(scheme, Z, T(r), parent)
+    end
+    spec_p = DFTm.AtomicGridSpec(20, 434; pruning = scheme)
+    DFTm.AtomicGridSpec(20, 110)
+    for f in (
+            () -> DFTm.AtomicGridSpec(20, 302; pruning = scheme), () -> DFTm.AtomicGridSpec(20, 100; pruning = scheme),
+            () -> DFTm.pruned_order(scheme, 1, 1.0, 100), () -> DFTm.pruned_order(scheme, 40, 1.0, 434),
+        )
+        try
+            f()
+        catch e
+            e isa ArgumentError || rethrow()
+            showerror(io, e)
+        end
+    end
     # The Becke partition and the molecular grid of `DFT` in Float64 and Float32: the weights and their
     # nuclear derivative, the shell extents and the grid at one and two workers with the keyword and
     # the positional type, and the errors, rendered.
@@ -1620,6 +1639,7 @@ function workload_part_6(data, io, m, water)
         DFTm.build_grid(water, bsd, spec0, T)
         Threads.nthreads(:default) >= 2 && DFTm.build_grid(water, bsd, spec0, T; nworkers = 2, max_batch = 64)
         DFTm.build_grid(water, bsd, spec0; T)
+        DFTm.build_grid(water, bsd, spec_p, T)
         # AO values and gradients on a batch, with and without gradients, and the batch errors.
         pa = T[0.1 0.5 -1.0 0.3; 0.2 0.0 0.3 0.1; 0.3 -0.4 1.5 -0.2]
         ab = DFTm.AOBatch{T}(bsd.nao, 4)
