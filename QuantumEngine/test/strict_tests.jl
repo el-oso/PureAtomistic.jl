@@ -24,7 +24,9 @@
             startswith(text, stamp()) && return String(chopprefix(text, stamp()))
         end
         out = run_check()
-        if !isempty(dir) && !occursin(r"^FAIL "m, out)
+        # Only a run whose package section has no finding is kept; the control section fails by design.
+        parts = split(out, r"^CONTROL$"m)
+        if !isempty(dir) && length(parts) == 2 && !occursin(r"^FAIL "m, parts[1])
             mkpath(dir)
             write(file, stamp() * out)
         end
