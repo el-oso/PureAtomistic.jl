@@ -1,11 +1,10 @@
-# [CuCl4]2− doublet (def2-SVP, `bench/survey/inputs/cucl4.inp`), restricted open-shell Hartree–Fock,
-# on the in-core integral store. Roothaan–DIIS alone does not converge it from the default guess
-# (200 iterations end at ‖[F,P]‖ = 5.5e-4, E = -3476.33416 Ha); the Newton iteration switched on at
-# ‖[F,P]‖ < 1e-2 converges it to the stable state below. Tolerances as in "metal: cu" (scf_metal_tests.jl):
+# [CuF4]2− doublet (def2-SVP, `cuf4_case` of scf_metal_tests.jl), restricted open-shell Hartree–Fock,
+# on the in-core integral store. The Newton iteration switched on at ‖[F,P]‖ < 1e-2 converges it from
+# the default guess to the stable state below. Tolerances as in "metal: cu" (scf_metal_tests.jl):
 # the energy by `energy_tol`, the d population (12 Cartesian d AOs of Cu) by 12 n `density_tol`.
 @testitem "metal: cu rohf" setup = [Metal] begin
     using QuantumEngine.SCF: run_scf, stability, SCFOptions, RestrictedOpenReference, HartreeFock, PackedJK
-    mol, bs, _ = survey_case("cucl4")
+    mol, bs, _ = cuf4_case()
     S = QuantumEngine.Integrals.overlap(bs)
     m = HartreeFock(PackedJK())
     o = SCFOptions(; energy_tol = 1.0e-8, max_iterations = 200, newton_below = 1.0e-2)
@@ -15,10 +14,10 @@
     @test r.history[end].commutator < o.commutator_tol
     # Above the unrestricted energy of "metal: cu": the restricted open-shell determinants are among
     # the unrestricted ones.
-    @test r.energy >= -3476.3373037740 - o.energy_tol
-    @test abs(r.energy - -3476.334166300848) <= o.energy_tol
+    @test r.energy >= -2036.1424864783 - o.energy_tol
+    @test abs(r.energy - -2036.1392533020) <= o.energy_tol
     metal = findfirst(at -> at.symbol == "Cu", mol.atoms)
-    @test abs(shell_population(sum(r.density), S, bs, metal, 2) - 9.1898) <= 12 * bs.nao * o.density_tol + 5.0e-5
+    @test abs(shell_population(sum(r.density), S, bs, metal, 2) - 9.1424) <= 12 * bs.nao * o.density_tol + 5.0e-5
     rep = stability(r, mol, bs, m)
     println("metal: cu rohf: lowest Hessian eigenvalue $(rep.eigenvalues[1]), peak RSS $(Sys.maxrss() / 2^20) MiB")
     @test rep.stable
