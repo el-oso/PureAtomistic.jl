@@ -558,7 +558,7 @@ function scf_step!(st::SCFState{T, RestrictedOpenReference, 2}) where {T}
     err2 = _sum_squares(e)
     attempted, used = false, false
     if o.diis === :cdiis
-        push!(st.diis[1], FR, e)
+        push!(st.diis[1], FR, _rohf_diis_error!(st.R, e, st.Shalf, C, st.FP, st.FPS))
         if iter >= _diis_start(o, st.reference)
             attempted = true
             used = extrapolate!(st.Fx[1], st.diis[1])

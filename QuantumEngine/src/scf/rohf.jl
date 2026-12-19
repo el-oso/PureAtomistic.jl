@@ -119,6 +119,25 @@ function rohf_gradient!(E::AbstractMatrix{T}, R::AbstractMatrix{T}, nc::Int, no:
 end
 
 """
+    _rohf_diis_error!(E, e, Shalf, C, A, tmp) -> E
+
+The orbital gradient `e` of [`rohf_gradient!`](@ref) in the orthonormal AO basis, `E = A e Aᵀ` with
+`A = S^{1/2} C` (`Shalf = S^{1/2}`, so `Aᵀ A = Cᵀ S C = I` and `‖E‖_F = ‖e‖_F`). `e` is expressed in
+the orbitals of its own iteration, whose signs and degenerate mixtures an eigensolver chooses
+freely; `E` does not depend on that choice, so errors of different iterations share one basis and
+their inner products are those DIIS needs. `A` and `tmp` are scratch; all six matrices are
+`n × n` and none shares memory with another. Allocates nothing.
+"""
+function _rohf_diis_error!(
+        E::Matrix{T}, e::Matrix{T}, Shalf::Matrix{T}, C::Matrix{T}, A::Matrix{T}, tmp::Matrix{T},
+    ) where {T}
+    mul!(A, Shalf, C)
+    mul!(tmp, A, e)
+    mul!(E, tmp, transpose(A))
+    return E
+end
+
+"""
     energy_weighted_density!(W, C::NTuple{N}, F::NTuple{N}, occ::NTuple{N}, ws::EigenWorkspace{T}) -> W
 
 The energy-weighted density `W = Σ_σ C_σ sym(diag(occ_σ) C_σᵀ F_σ C_σ) C_σᵀ`, `sym(M) = ½(M + Mᵀ)`,

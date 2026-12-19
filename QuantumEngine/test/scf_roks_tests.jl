@@ -155,10 +155,11 @@ end
 # its densities, so it lies above the unrestricted minimum.
 @testitem "roks: above uks" setup = [Fixtures, ROKSRef] begin
     using QuantumEngine.SCF: GWHGuess
+    using QuantumEngine.DFT: grid_level_spec
     for (name, mol) in (("o2", Fixtures.o2_triplet()), ("oh", Fixtures.oh_radical())), f in (:pbe, :b3lyp)
-        opts = name == "oh" ? LOOSE : TIGHT
-        ro = roks(mol, "6-31g", f; options = opts)
-        ru = uks(mol, "6-31g", f; guess = GWHGuess(), options = opts)
+        opts, grid = name == "oh" ? (LOOSE, OH_GRID) : (TIGHT, grid_level_spec(1))
+        ro = roks(mol, "6-31g", f; options = opts, grid)
+        ru = uks(mol, "6-31g", f; guess = GWHGuess(), options = opts, grid)
         d = ro.energy - ru.energy
         println("roks: $(name) $(f) 6-31g, E_ROKS − E_UKS = $(d) ($(ro.iterations) and $(ru.iterations) iterations)")
         @test d > 1.0e-4
@@ -177,6 +178,60 @@ end
         println("roks: $(name) canonicalization, ΔE = $(d), iterations $(r0.iterations) and $(r1.iterations)")
         @test abs(d) <= FLOOR_MULTIPLE * energy_floor(Float64, r0.energy)
         @test r0.mo_energies[1] != r1.mo_energies[1]
+    end
+end
+
+# Canonicalization offsets of a few 1e-9 perturb the orbital phases the eigensolver returns without
+# changing the problem, and every run must still converge (22 iterations measured for each k; the
+# bound of 30 leaves margin). The DIIS error of the effective Fock matrix is in the AO basis, so
+# those phases do not enter it.
+@testitem "roks: rounding-level canonicalization offsets converge" setup = [Fixtures, ROKSRef] begin
+    using QuantumEngine.SCF: SCFOptions
+    using QuantumEngine.System: Molecule
+    mol = Molecule(Fixtures.water().atoms; charge = 1, multiplicity = 2)
+    for k in (3, 8)
+        o = SCFOptions(
+            energy_tol = 2.0e-12, commutator_tol = 1.0e-9, density_tol = 1.0e-10, max_iterations = 200,
+            rohf_canonicalization = (0.2 + k * 1.0e-9, 0.7, 0.4),
+        )
+        r = roks(mol, "6-31g", :pbe; options = o)
+        println("roks: cation canonicalization offset $(k) e-9, $(r.iterations) iterations, final commutator $(r.history[end].commutator)")
+        @test r.iterations <= 30
+        @test r.history[end].commutator < 1.0e-9
+    end
+end
+
+# The DIIS error of a restricted open-shell run does not depend on the signs the orbitals were given,
+# where the gradient in the orbital basis does.
+@testitem "roks: DIIS error is independent of orbital signs" setup = [Fixtures, ROKSRef] begin
+    using QuantumEngine.SCF: EigenWorkspace, lowdin_orthogonalizer!, rohf_gradient!, _rohf_diis_error!
+    using LinearAlgebra: norm, Diagonal
+    c = ks_case(Fixtures.oh_radical(), "sto-3g", :pbe)
+    n = c.n
+    _, Fa, Fb = ks_energy_and_fock(c, c.C)
+    _, R = ks_effective_fock(c, Fa, Fb)
+    e = rohf_gradient!(zeros(n, n), R, c.nc, c.no)
+    X, Sh = zeros(n, n), zeros(n, n)
+    lowdin_orthogonalizer!(X, Sh, c.S, EigenWorkspace{Float64}(n))
+    A, tmp = zeros(n, n), zeros(n, n)
+    E = _rohf_diis_error!(zeros(n, n), e, Sh, c.C, A, tmp)
+    @test norm(E) ≈ norm(e) rtol = 1.0e-12
+    @test maximum(abs, E + E') <= 1.0e-12 * norm(E)
+    D = Diagonal([isodd(k) ? -1.0 : 1.0 for k in 1:n])
+    E2 = _rohf_diis_error!(zeros(n, n), D * e * D, Sh, c.C * D, A, tmp)
+    @test maximum(abs, E2 - E) <= 1.0e-12 * norm(E)
+    @test norm(D * e * D - e) > 0.1 * norm(e)
+    close(c.b)
+end
+
+# The AO-basis DIIS error on its concrete signatures.
+@testitem "roks: strict DIIS error" tags = [:checks] setup = [Fixtures, ROKSRef] begin
+    using QuantumEngine.SCF
+    using StrictModeTest: test_signatures
+    for T in (Float64, Float32)
+        M = Matrix{T}
+        res = test_signatures(Any[(SCF._rohf_diis_error!, (M, M, M, M, M, M))]; guarantees = (:typestable, :noboxing, :noalloc))
+        @test all(x -> x.status === :pass, res)
     end
 end
 
