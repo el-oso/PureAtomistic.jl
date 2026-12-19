@@ -772,9 +772,10 @@ Davidson's method finds the lowest eigenvalues from the unit vectors at the `nro
 diagonal entries of the Fock term, `4(ε_a − ε_i)` or `2(ε_a − ε_i)`, and two pseudo-random vectors of fixed seeds
 (SplitMix64), which reach every symmetry block of the rotations, so the analysis is deterministic;
 that diagonal is the preconditioner; its
-subspace holds at most `max(4 nroots, 2 nroots + 16)` vectors, `16 · max_subspace · m` bytes for the
-vectors and their products together, `m` the dimension of the rotation space (0.49 MB at `nao = 102`
-with 21 occupied orbitals, RHF, `nroots = 1`; 46 MB at `nao = 1000` with 200), and restarts from the Ritz vectors when full. It stops
+subspace holds at most `max(8 nroots, 2 nroots + 64)` vectors, `16 · max_subspace · m` bytes for the
+vectors and their products together, `m` the dimension of the rotation space (1.8 MB at `nao = 102`
+with 21 occupied orbitals, RHF, `nroots = 1`; 170 MB at `nao = 1000` with 200), and restarts from the
+`max(nroots, min(2 nroots + 8, half the subspace))` lowest Ritz vectors when full. It stops
 when every residual is within `tol` or the subspace spans the rotation space, and throws a
 `NumericalError` naming the option after `max_products` products (default 200).
 

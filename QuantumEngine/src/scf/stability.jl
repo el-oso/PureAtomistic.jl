@@ -484,8 +484,9 @@ diagonal entries of the Fock term; each iteration diagonalizes the projected mat
 root whose residual `‖Hx − θx‖` is above `tol`, the residual divided entry by entry by `θ − d_k`
 (`d` the diagonal; a divisor below `√eps(T)` in size takes that size with its sign), orthogonalized
 twice against the subspace and kept when at least `1e-3` of its norm remains (else the residual
-itself, under the same rule). The subspace holds at most `max(4 nroots, 2 nroots + 16)` vectors
-(and at most the space's dimension); when it is full it restarts from the current Ritz vectors. The
+itself, under the same rule). The subspace holds at most `max(8 nroots, 2 nroots + 64)` vectors
+(and at most the space's dimension); when it is full it restarts from the `max(nroots, min(2 nroots + 8, half the subspace))`
+lowest Ritz vectors. The
 iteration stops when every residual is within `tol`, or when the subspace spans the whole space.
 `stable` holds when the lowest eigenvalue is at least `−tol`.
 
@@ -529,13 +530,17 @@ function _check_davidson(nroots::Int, tol::T, max_products::Int) where {T}
 end
 
 # Davidson's method for the `nroots` lowest eigenpairs of the orbital Hessian of `ws`.
-function _davidson(ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_products::Int) where {T}
+function _davidson(
+        ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_products::Int,
+        limit::Int = _max_subspace(length(ws.diagonal), nroots),
+    ) where {T}
     d = ws.diagonal
     m = length(d)
     iszero(m) && return StabilityReport{T}(T[], zeros(T, 0, 0), ws.kind, true, 0)
     nroots <= m ||
         throw(ArgumentError(@msg("scf: stability needs nroots ≤ $(m), the dimension of the rotation space, got $(nroots)")))
-    maxsub = min(m, max(4nroots, 2nroots + 16))
+    maxsub = min(m, max(limit, nroots + 6))
+    nkeep = _kept_vectors(maxsub, nroots)
     V, AV = zeros(T, m, maxsub), zeros(T, m, maxsub)
     x0 = zeros(T, m)
     # The seeds: unit vectors at the smallest diagonal entries and two pseudo-random vectors of fixed
@@ -553,7 +558,7 @@ function _davidson(ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_produc
     for c in 1:k
         products = _product!(ws, AV, V, c, products, max_products)
     end
-    x, res, Vtmp, AVtmp = zeros(T, m), zeros(T, m), zeros(T, m, nroots), zeros(T, m, nroots)
+    x, res, Vtmp, AVtmp = zeros(T, m), zeros(T, m), zeros(T, m, nkeep), zeros(T, m, nkeep)
     guard = sqrt(eps(T))
     while true
         θ, Y = _ritz(V, AV, k)
@@ -575,12 +580,12 @@ function _davidson(ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_produc
         (converged || k == m) && return _report(ws, V, θ, Y, k, nroots, tol, products)
         if iszero(added)
             k < maxsub && throw(NumericalError(@msg("stability: Davidson found no new direction after $(products) products")))
-            # The subspace is full: restart from the Ritz vectors of the roots.
-            mul!(Vtmp, view(V, :, 1:k), view(Y, :, 1:nroots))
-            mul!(AVtmp, view(AV, :, 1:k), view(Y, :, 1:nroots))
-            copyto!(view(V, :, 1:nroots), Vtmp)
-            copyto!(view(AV, :, 1:nroots), AVtmp)
-            k = nroots
+            # The subspace is full: restart from the `nkeep` lowest Ritz vectors.
+            mul!(Vtmp, view(V, :, 1:k), view(Y, :, 1:nkeep))
+            mul!(AVtmp, view(AV, :, 1:k), view(Y, :, 1:nkeep))
+            copyto!(view(V, :, 1:nkeep), Vtmp)
+            copyto!(view(AV, :, 1:nkeep), AVtmp)
+            k = nkeep
             continue
         end
         for c in (k + 1):(k + added)
@@ -590,6 +595,15 @@ function _davidson(ws::AnyStabilityWorkspace{T}, nroots::Int, tol::T, max_produc
     end
     return
 end
+
+# The subspace limit of Davidson's method for `nroots` roots in a space of dimension `m`: a product
+# costs far more than the orthogonalization of a vector, and the lowest roots of a large system sit in
+# a dense cluster that a long subspace resolves in fewer products. `limit` below `nroots + 6` is raised
+# to it, so that a restart leaves room for new vectors.
+_max_subspace(m::Int, nroots::Int) = min(m, max(8nroots, 2nroots + 64))
+
+# The Ritz vectors a restart keeps: the roots and a few more, half the subspace at most.
+_kept_vectors(maxsub::Int, nroots::Int) = max(nroots, min(2nroots + 8, maxsub ÷ 2))
 
 # Fills `x` with numbers in [-1, 1) from the SplitMix64 sequence of `seed`; a fixed seed keeps the
 # analysis deterministic.
