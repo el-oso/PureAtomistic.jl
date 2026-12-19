@@ -177,7 +177,7 @@ const QE_KS_KERNELS = ("scf_dft",)
 const QE_XCGRAD_KERNELS = ("g_xc_rks", "g_xc_uks")
 
 # The whole gradient at a converged SCF: `g_total` converges the SCF of the row's reference
-# (`--multiplicity`, `--scf-convergence`, the J/K path of `--ri` with `--aux`, direct 4-center without it;
+# (`--multiplicity`, `--scf-convergence` with the oracle's stopping rule, the J/K path of `--ri` with `--aux`, direct 4-center without it;
 # `KohnSham` of `--method` at `--grid-level` for a Kohn-Sham row) untimed, builds the `GradientWorkspace`,
 # and times `gradient!`. `check` is the sum of the squares of the gradient.
 const QE_GTOTAL_KERNELS = ("g_total",)
@@ -763,7 +763,8 @@ function _arm(args, io::IO = stdout)
             smol = Molecule(mol.atoms; multiplicity = mult)
             ri = getopt(args, "ri", "")
             ri in ("", "rij", "rijk") || throw(ArgumentError("bench: g_total takes --ri rij or rijk, got $ri"))
-            jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux) : RIJ(aux)
+            jkpath = isempty(ri) ? DirectJK() : ri == "rijk" ? RIJK(aux; relative_cutoff = ORACLE_RELATIVE_CUTOFF) :
+                RIJ(aux; relative_cutoff = ORACLE_RELATIVE_CUTOFF)
             fname = getopt(args, "method", "")
             method = isempty(fname) ? HartreeFock(jkpath) :
                 KohnSham(
@@ -772,7 +773,7 @@ function _arm(args, io::IO = stdout)
                 )
             st = SCFState(
                 mult == 1 ? RestrictedReference() : UnrestrictedReference(), smol, bs, method;
-                options = SCFOptions(energy_tol = conv, nworkers = threads), S = g.S, H = g.H
+                options = SCFOptions(energy_tol = conv, nworkers = threads, converge_all = false), S = g.S, H = g.H
             )
             gws = nothing
             try
