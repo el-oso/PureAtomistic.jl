@@ -598,7 +598,15 @@ One run does not reach its result at the tolerances stated, and no tolerance was
   −3.76e-4 per spin, largest potential-matrix entry error 2.98e-4; for (75, 770): +1.09e-5 Ha, +3.4e-5, 2.0e-6.
   The two converged runs differ by 3.19e-4 Ha, the level-1 XC energy error. The commutator falls by a few percent
   per iteration on both grids (the 770-point run needs 184 iterations, the triplet 103); the level-1 commutator
-  was still falling at iteration 200. Whether level 1 would converge in more iterations was not run.
+  was still falling at iteration 200. Started from the converged 770-point density, the level-1 run converges in
+  13 iterations (200 s) to −4035.5926957229 Ha, ⟨S²⟩ − S(S+1) = 0.7625, Cu d population 9.5312, at the unchanged
+  tolerances: level 1 has a converged state, and the default-start run's stall is slow convergence of DIIS on this
+  broken-symmetry state, not a property of the grid.
+
+Handoffs for the step 04b completion gate (Task 10): step 10 takes a Kohn–Sham second-order step with UKS
+stability, which this state needs (DIIS alone takes 184 to 200 or more iterations on it, against 103 for the
+triplet); step 06 notes that the evaluator on broken-symmetry UKS is slow at level 1, since each such SCF needs
+the 770-point-grade start or hundreds of iterations.
 
 The oracle's element table stops at Ar, so none of these runs has an oracle arm: only the
 wall time and the peak memory of QuantumEngine are recorded. Zn4O(HCOO)6 on `DirectJK` takes 83 s per iteration on
