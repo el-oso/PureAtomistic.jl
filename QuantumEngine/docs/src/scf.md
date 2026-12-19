@@ -1518,6 +1518,74 @@ double-hybrid and RI paths, which these rows do not run.
 The Mac `scf_rhf` and `scf_uhf` rows below were timed at commit c4c068f8, before the restricted open-shell,
 SADGuess and Newton changes to `state.jl`, and the four QE-only rows have no Mac cell.
 
+### Open-shell cells re-timed at 4d97594d
+
+Every cell above ran code that later commits changed (the packed J/K build, `state.jl`, `fock.jl`, and for
+`scf_roks` and `g_total` the XC and gradient paths), so each was re-timed at QuantumEngine commit 4d97594d
+on both hosts, 3 rounds of 10 calls in one warm process per thread count, medians of the per-call times,
+oracle arms read from the cache (`bench/results/oracle_gate_open_shell_2026-12-19.json` holds every raw
+sample and both hosts' rows). The Linux host ran at a clock locked at 2000 MHz, checked before and after;
+the Apple M6 clock cannot be pinned. A call over 2 s is a single sample. The oracle's peak resident set
+size is recorded on the Mac only. The Julia runtime baseline is 332 MiB ([Oracle timing measurements](gradients.md)).
+No guard failed and no cell is at or below 1.
+
+Not timed: `g_total` of O2 at 4 threads on the Linux host fails with an `ArgumentError` from
+`ChunkWorkers` (`_check_threads`: the 4-thread SCF's pool still holds 3 of the 4 threads when the gradient
+asks for 3 more), before any sample; `g_total` of O2 has no cached oracle entry for the Apple M6.
+
+#### Linux gate host
+
+| Case | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
+|---|---|---|---|---|---|---|---|---|
+| benzene | `scf_rhf` | 1 | 1.32 s | 422.22 s | native, 8871d5f | 320.73 | 1645 MiB | — |
+| benzene | `scf_rhf` | 4 | 600.07 ms | 112.9 s | native, 8871d5f | 188.15 | 1529 MiB | — |
+| O2 (6-31G) | `g_total` | 1 | 54.55 ms | 6.74 s | native, 8871d5f | 123.53 | — | — |
+| O2 (6-31G) | `scf_uhf` | 1 | 19.59 ms | 4.95 s | native, 8871d5f | 252.67 | 1591 MiB | — |
+| O2 (6-31G) | `scf_uhf` | 4 | 11.8 ms | 1.54 s | native, 8871d5f | 130.48 | 1544 MiB | — |
+| water | `scf_rhf` | 1 | 7.81 ms | 946.53 ms | native, 8871d5f | 121.24 | 1592 MiB | — |
+| water | `scf_rhf` | 4 | 6.18 ms | 317.26 ms | native, 8871d5f | 51.32 | 1559 MiB | — |
+
+Rows with no oracle arm:
+
+| Case | Kernel | Threads | Time | Iterations | Time per iteration | QE peak RSS |
+|---|---|---|---|---|---|---|
+| [CuCl4]2- | `scf_rohf` | 1 | 57.14 s | 19 | 3.01 s | 1657 MiB |
+| [CuCl4]2- | `scf_rohf` | 4 | 18.06 s | 19 | 950.6 ms | 1391 MiB |
+| [CuCl4]2- | `scf_uhf` | 1 | 48.52 s | 21 | 2.31 s | 1656 MiB |
+| [CuCl4]2- | `scf_uhf` | 4 | 14.19 s | 21 | 675.86 ms | 1641 MiB |
+| O2 (6-31G) | `scf_rohf` | 1 | 16.43 ms | 13 | 1.26 ms | 1155 MiB |
+| O2 (6-31G) | `scf_rohf` | 4 | 10.39 ms | 13 | 799.38 µs | 1183 MiB |
+| O2 (6-31G) | `scf_roks` | 1 | 446.36 ms | 9 | 49.6 ms | 1585 MiB |
+| O2 (6-31G) | `scf_roks` | 4 | 173.34 ms | 9 | 19.26 ms | 1655 MiB |
+| [ZnCl4]2- | `scf_rhf` | 1 | 9.38 s | 20 | 469.03 ms | 1571 MiB |
+| [ZnCl4]2- | `scf_rhf` | 4 | 2.94 s | 20 | 146.76 ms | 1636 MiB |
+
+#### Apple M6
+
+| Case | Kernel | Threads | QuantumEngine | Oracle | Oracle build, commit | Speed-up | QE peak RSS | Oracle peak RSS |
+|---|---|---|---|---|---|---|---|---|
+| benzene | `scf_rhf` | 1 | 345.12 ms | 174.49 s | release, 8871d5f | 505.61 | 1637 MiB | 11 MiB |
+| benzene | `scf_rhf` | 4 | 171.99 ms | 50.78 s | native, 8871d5f | 295.27 | 1648 MiB | 15 MiB |
+| O2 (6-31G) | `scf_uhf` | 1 | 5.27 ms | 2.15 s | release, 8871d5f | 408.31 | 1543 MiB | 8 MiB |
+| O2 (6-31G) | `scf_uhf` | 4 | 3.6 ms | 732.05 ms | release, 8871d5f | 203.53 | 1546 MiB | 15 MiB |
+| water | `scf_rhf` | 1 | 1.96 ms | 388.93 ms | release, 8871d5f | 198.08 | 1571 MiB | 14 MiB |
+| water | `scf_rhf` | 4 | 1.8 ms | 146.1 ms | release, 8871d5f | 81.04 | 1536 MiB | 15 MiB |
+
+Rows with no oracle arm:
+
+| Case | Kernel | Threads | Time | Iterations | Time per iteration | QE peak RSS |
+|---|---|---|---|---|---|---|
+| [CuCl4]2- | `scf_rohf` | 1 | 20.33 s | 19 | 1.07 s | 1850 MiB |
+| [CuCl4]2- | `scf_rohf` | 4 | 9.13 s | 19 | 480.56 ms | 1852 MiB |
+| [CuCl4]2- | `scf_uhf` | 1 | 17.29 s | 21 | 823.41 ms | 1848 MiB |
+| [CuCl4]2- | `scf_uhf` | 4 | 6.72 s | 21 | 319.79 ms | 1851 MiB |
+| O2 (6-31G) | `scf_rohf` | 1 | 4.28 ms | 13 | 328.86 µs | 1543 MiB |
+| O2 (6-31G) | `scf_rohf` | 4 | 3 ms | 13 | 230.61 µs | 1546 MiB |
+| O2 (6-31G) | `scf_roks` | 1 | 158.68 ms | 9 | 17.63 ms | 1658 MiB |
+| O2 (6-31G) | `scf_roks` | 4 | 68.44 ms | 9 | 7.6 ms | 1671 MiB |
+| [ZnCl4]2- | `scf_rhf` | 1 | 2.84 s | 20 | 142.03 ms | 1839 MiB |
+| [ZnCl4]2- | `scf_rhf` | 4 | 1.23 s | 20 | 61.69 ms | 1853 MiB |
+
 ### Apple M6
 
 Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
