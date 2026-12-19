@@ -1386,6 +1386,61 @@ in `..._g_ri_k.json`). Each cell is the median of 7 rounds of 10 calls.
 | water | def2-svp-jkfit | `g_ri_j` | 1 | 5.94 ms | 484.95 ms | native, 8871d5f | 81.7 | — | — |
 | water | def2-svp-jkfit | `g_ri_j` | 4 | 5.03 ms | 157.19 ms | native, 8871d5f | 31.23 | — | — |
 
+### Open-shell cells, Linux gate host
+
+The whole-SCF rows of the open-shell work, timed alone on the Linux gate host at a clock locked at
+2000 MHz (checked before and after), 7 rounds of 10 calls (`bench/results/oracle_gate_scf_measure_2026-12-18_open_shell.json`,
+which holds every raw sample), at QuantumEngine commit baa5bb9f. Every row runs on the in-core
+integral store (`jk` = `packed`, `nworkers = 1`), so the thread count changes only the BLAS and
+population threads. No guard failed. The QuantumEngine arm of benzene, of the QE-only `cucl4` and
+`zncl4` rows and of the O2 `scf_rohf` pair (one kernel group with the `cucl4` rows, whose warm-up call
+exceeds 2 s) is a single call; the oracle arm uses its stored 10 calls. The oracle's peak resident memory is not recorded on this host
+(its Mac rows are below).
+
+The Julia runtime baseline, `using QuantumEngine` at `-t 4,0 --gcthreads=1,0`, is 332 MiB
+([Oracle timing measurements](gradients.md)). The peak resident set size of a QuantumEngine row
+(`Sys.maxrss`) is 1288 to 1369 MiB on every row below, the 8 ms water row and the 66 s `cucl4` row alike.
+
+| Case | Kernel | Threads | QuantumEngine | Oracle | Speed-up | QE peak RSS |
+|---|---|---|---|---|---|---|
+| water | `scf_rhf` | 1 | 8.09 ms | 946.53 ms | 117.07 | 1310 MiB |
+| water | `scf_rhf` | 4 | 7.98 ms | 317.26 ms | 39.78 | 1288 MiB |
+| benzene | `scf_rhf` | 1 | 1.49 s | 422.22 s | 282.65 | 1315 MiB |
+| benzene | `scf_rhf` | 4 | 1.47 s | 112.90 s | 76.99 | 1305 MiB |
+| o2 | `scf_uhf` | 1 | 19.99 ms | 4.95 s | 247.59 | 1311 MiB |
+| o2 | `scf_uhf` | 4 | 20.13 ms | 1.54 s | 76.51 | 1308 MiB |
+
+The oracle stops at argon and has no restricted open-shell SCF, so these rows have no oracle arm, no
+speed-up and no verdict: the time, the iteration count and the time per iteration. `vs UHF` is the time
+per iteration of the ROHF run over that of the UHF run of the same case and threads.
+
+| Case | Kernel | Threads | Time | Iterations | Time per iteration | vs UHF | QE peak RSS |
+|---|---|---|---|---|---|---|---|
+| [CuCl4]2- | `scf_uhf` | 1 | 55.86 s | 21 | 2.660 s | — | 1291 MiB |
+| [CuCl4]2- | `scf_uhf` | 4 | 55.84 s | 21 | 2.659 s | — | 1367 MiB |
+| [CuCl4]2- | `scf_rohf` | 1 | 65.17 s | 20 | 3.259 s | 1.225 | 1314 MiB |
+| [CuCl4]2- | `scf_rohf` | 4 | 65.72 s | 20 | 3.286 s | 1.236 | 1360 MiB |
+| [ZnCl4]2- | `scf_rhf` | 1 | 11.87 s | 20 | 0.593 s | — | 1292 MiB |
+| [ZnCl4]2- | `scf_rhf` | 4 | 12.00 s | 20 | 0.600 s | — | 1369 MiB |
+| O2 (6-31G) | `scf_rohf` | 1 | 16.58 ms | 12 | 1.382 ms | 1.452 | 1301 MiB |
+| O2 (6-31G) | `scf_rohf` | 4 | 17.14 ms | 12 | 1.428 ms | 1.490 | 1288 MiB |
+
+A ROHF iteration takes 1.23 to 1.49 times a UHF iteration on these cases; the whole ROHF run is
+shorter than the UHF run on O2 (16.58 ms against 19.99 ms) and longer on [CuCl4]2- (65.17 s against 55.86 s).
+The two runs of a case differ in iteration count and, for [CuCl4]2-, in guess.
+
+The cells above are not re-timed after later commits because the code they run is unchanged in effect: since baa5bb9f
+`resume_scf` calls `unpark!` and `park!` on the builder, which do nothing for a builder whose
+`jk` is not a `JKWorkspace` (every row here: packed store); the `ChunkWorkers` changes are not reached
+without a worker pool; `_newton_cg!` (the `[CuCl4]2-` rows) checks the same six lengths in two calls, once per
+conjugate-gradient solve; `resume_scf` is split into a `try`/`finally` wrapper and `_resume_scf`, and the
+state is built through `_assemble_state`, each once per run; `park!`/`unpark!` forwarders in the decorators and
+the stability analysis are not called by these rows; the remaining source changes are in the gradient, DFT,
+double-hybrid and RI paths, which these rows do not run.
+
+The Mac `scf_rhf` and `scf_uhf` rows below were timed at commit c4c068f8, before the restricted open-shell,
+SADGuess and Newton changes to `state.jl`, and the four QE-only rows have no Mac cell.
+
 ### Apple M6
 
 Apple M6, clocks not pinnable, Julia 1.13.5, OpenBLAS 0.3.30, oracle harnesses built on the Mac
