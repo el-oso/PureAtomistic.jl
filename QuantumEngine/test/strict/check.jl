@@ -97,15 +97,18 @@ end
 # specialization that never returns (an error probe) has no returning path to prove, and the body of a
 # keyword-argument call (`#name#k`) is judged through the call that runs it; both are left out.
 has_float32(T) = T === Float32 || (T isa DataType && any(has_float32, T.parameters)) || (T isa Union && any(has_float32, Base.uniontypes(T)))
-#
+
 # The functions of `REFINED` are the evaluator and the gradient, whose bodies branch on the reference
-# and the J/K path: their kind adds the names of the package types among the argument types
-# (`RestrictedReference`, `RIJ`, `HartreeFock`, ...), so each reference and each path has its own proof.
+# and the J/K path: their kind adds the package types among the argument types and, recursively, among
+# their type parameters (`RestrictedReference`, `HartreeFock{RIJ}`, ...), so each reference and each
+# path has its own proof.
 const REFINED = (
     :_xc_workspace, :_same_atoms, :_method_for, :_jk_for, :_check_method, :_with_resources, :_path_label, :_evaluate, :_run, :_differentiate,
     :_write_forces, :_put, :_write_gradient, :_gradient_builder, :_input_gradient, :Evaluator, :GradientWorkspace, :gradient, :gradient!,
 )
-package_types(tt) = Tuple(sort!([nameof(T) for T in tt if T isa DataType && Base.moduleroot(parentmodule(T)) === P]))
+is_package_type(T) = T isa DataType && Base.moduleroot(parentmodule(T)) === P
+package_name(T) = string(nameof(T), "{", join(sort!([package_name(p) for p in T.parameters if is_package_type(p)]), ","), "}")
+package_types(tt) = Tuple(sort!([package_name(T) for T in tt if is_package_type(T)]))
 function signature_kind(f, tt)
     refined = (f isa Function ? nameof(f) : nameof(typeof(f))) in REFINED
     return (typeof(f), any(has_float32, tt), refined ? package_types(tt) : ())
@@ -183,7 +186,7 @@ function print_covered(sigs)
     end
     for name in REFINED
         name in (:Evaluator, :GradientWorkspace) && continue
-        println("COVERED ", name, " ", count(mi -> mi.def isa Method && mi.def.name === name, mis))
+        println("COVERED ", name, " ", count(mi -> mi.def isa Method && mi.def.module === P.Gradients && mi.def.name === name, mis))
     end
     return nothing
 end
@@ -192,7 +195,7 @@ function judge_modules(modules)
     for g in (:typestable, :noboxing)
         n = try
             sigs = timed(() -> proof_signatures(g, modules), "select $g")
-            g === :noboxing && print_covered(sigs)
+            g === :noboxing && length(modules) > 1 && print_covered(sigs)
             timed(() -> test_signatures(sigs; guarantees = (g,)), "proof $g ($(length(sigs)) signatures)")
             length(sigs)
         catch err
