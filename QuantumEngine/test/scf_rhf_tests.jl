@@ -32,20 +32,14 @@
 end
 
 # Class (a): the HF parity tolerance, 1e-9 Ha (spec 01), against Fermi.jl, the primary RHF
-# reference. Measured: −1.6e-13 Ha (16 iterations).
-@testitem "rhf: water sto-3g against Fermi.jl" setup = [Fixtures, RHFRef] begin
-    r = rhf(Fixtures.water(), "sto-3g")
-    d = r.energy - fermi_energy("water_rhf_sto3g_1e10")
-    println("rhf: water sto-3g, $(r.iterations) iterations, E − Fermi.jl = $(d)")
-    @test abs(d) <= 1.0e-9
-end
-
-# Class (a), as above. Measured: 7.1e-14 Ha (18 iterations).
-@testitem "rhf: water 6-31g against Fermi.jl" setup = [Fixtures, RHFRef] begin
-    r = rhf(Fixtures.water(), "6-31g")
-    d = r.energy - fermi_energy("water_rhf_631g")
-    println("rhf: water 6-31g, $(r.iterations) iterations, E − Fermi.jl = $(d)")
-    @test abs(d) <= 1.0e-9
+# reference. Measured: −1.6e-13 Ha (STO-3G, 16 iterations) and 7.1e-14 Ha (6-31G, 18 iterations).
+@testitem "rhf: water against Fermi.jl" setup = [Fixtures, RHFRef] begin
+    for (basis, case) in (("sto-3g", "water_rhf_sto3g_1e10"), ("6-31g", "water_rhf_631g"))
+        r = rhf(Fixtures.water(), basis)
+        d = r.energy - fermi_energy(case)
+        println("rhf: water $basis, $(r.iterations) iterations, E − Fermi.jl = $(d)")
+        @test abs(d) <= 1.0e-9
+    end
 end
 
 # Class (a), as above, at 1.4 bohr. Measured: −2.0e-14 Ha (2 iterations).

@@ -162,21 +162,22 @@ end
     # BigFloat (error bound 4e-30: the parameters have 30 digits; measured largest 2.0e-30 over the
     # rules) and for the rule in each working type, the sums evaluated exactly in BigFloat (bound
     # 2 eps of the type; measured largest 1.07 eps; weight sum within 1 eps, measured largest 0.32).
+    # Returns whether every one of these holds; a failing rule logs its worst orbit.
     function check_rule(order, degree)
         m = measures(order)
-        @test m.degree == degree
-        if !(m.minweight > 0 && m.stored <= 4.0e-30 && m.stored_sum <= 4.0e-30 && m.Float64_moments <= 2 && m.Float32_moments <= 2)
+        ok = m.degree == degree && m.minweight > 0 && m.stored_sum <= 4.0e-30 && m.stored <= 4.0e-30 &&
+            all(T -> m[Symbol(T, :_moments)] <= 2 && m[Symbol(T, :_sum)] <= 1, (Float64, Float32))
+        if !ok
             ks, prs, means, C, u = solver_inputs(order)
             @error "rule $order misses degree $degree" orbit = worst_orbit(ks, prs, means, C, u)
         end
-        @test m.minweight > 0
-        @test m.stored_sum <= 4.0e-30
-        @test m.stored <= 4.0e-30
-        for T in (Float64, Float32)
-            @test m[Symbol(T, :_moments)] <= 2
-            @test m[Symbol(T, :_sum)] <= 1
-        end
+        return ok
     end
+
+    # The shipped rules and their degrees.
+    const RULES = [
+        (6, 3), (26, 7), (38, 9), (50, 11), (86, 15), (110, 17), (146, 19), (194, 23), (302, 29), (350, 31), (434, 35), (590, 41), (770, 47),
+    ]
 end
 
 @testitem "lebedev: orbit counts" setup = [LebedevCheck] begin
@@ -223,56 +224,10 @@ end
     @test lebedev_rule(110, Float64) !== lebedev_rule(110, Float32)
 end
 
-@testitem "lebedev: 6" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(6, 3)
-end
-
-@testitem "lebedev: 26" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(26, 7)
-end
-
-@testitem "lebedev: 38" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(38, 9)
-end
-
-@testitem "lebedev: 146" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(146, 19)
-end
-
-@testitem "lebedev: 50" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(50, 11)
-end
-
-@testitem "lebedev: 86" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(86, 15)
-end
-
-@testitem "lebedev: 110" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(110, 17)
-end
-
-@testitem "lebedev: 194" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(194, 23)
-end
-
-@testitem "lebedev: 302" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(302, 29)
-end
-
-@testitem "lebedev: 350" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(350, 31)
-end
-
-@testitem "lebedev: 434" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(434, 35)
-end
-
-@testitem "lebedev: 590" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(590, 41)
-end
-
-@testitem "lebedev: 770" setup = [LebedevCheck] begin
-    LebedevCheck.check_rule(770, 47)
+# The orders whose rule fails `check_rule` are listed.
+@testitem "lebedev: every shipped rule" setup = [LebedevCheck] begin
+    failing = [order for (order, degree) in LebedevCheck.RULES if !LebedevCheck.check_rule(order, degree)]
+    @test isempty(failing)
 end
 
 @testitem "lebedev: the moment check rejects a perturbed rule" setup = [LebedevCheck] begin

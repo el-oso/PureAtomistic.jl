@@ -641,7 +641,7 @@ name = "scf-rhf-coulomb-half"
 file = "src/scf/fock.jl"
 find = 'coulomb = _tr_lower(P1, J1) / 2'
 replace = 'coulomb = _tr_lower(P1, J1)'
-expect = "rhf: water sto-3g against Fermi.jl"
+expect = "rhf: water against Fermi.jl"
 
 [[mutation]]
 name = "scf-rhf-final-diagonalization-mixed"
