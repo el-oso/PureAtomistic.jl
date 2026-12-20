@@ -973,6 +973,9 @@ end
     m = HartreeFock(DirectJK())
     @test_throws "scf: WithHubbard needs a finite U for O, got Inf" WithHubbard(m, ["O" => Inf])
     @test_throws "scf: WithHubbard gives O twice" WithHubbard(m, ["O" => 0.1, "O" => 0.2])
+    two = WithHubbard(m, ["O" => 0.1, "H" => 0.2])
+    @test two.symbols == ["O", "H"]
+    @test two.U ≈ [0.1, 0.2] rtol = 1.0e-15
     @test_throws "scf: WithHubbard needs one U per symbol, got 1 symbols and 2 values" WithHubbard{typeof(m)}(m, ["O"], [0.1, 0.2])
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g*")
@@ -1139,6 +1142,13 @@ end
         options, guess = StartGuess{2, Float64}(SAD_GUESS, zeros(Int, 3), zeros(Int, 3), QuantumEngine.SCF.DensityGuess{2, Float64}[]),
     )
     @test sadv.energy == sad.energy && sadv.iterations == sad.iterations
+    # A Float64 density guess starts a Float32 run, which converges to the Float64 energy.
+    r64 = run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); options)
+    g64 = QuantumEngine.SCF.DensityGuess(r64.density, r64.mo_coefficients, r64.occupations)
+    bs32 = build_basis(water, bs.name, Float32)
+    r32 = run_scf(RestrictedReference(), water, bs32, HartreeFock(PackedJK()); options = SCFOptions{Float32}(), guess = g64)
+    @test r32.energy isa Float32
+    @test r32.energy ≈ r64.energy rtol = 1.0e-5
     # A StartGuess a caller gives is checked: a density guess holds exactly one density, and the
     # occupation rule of the atomic runs is not a guess to give.
     sg(kind) = StartGuess{1, Float64}(kind)

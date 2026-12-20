@@ -296,6 +296,17 @@ end
     @test_throws "word index in 1:$(length(KOHN_SHAM_WORDS))" KohnShamWord(length(KOHN_SHAM_WORDS) + 1, PackedJK())
     b2plyp = findfirst(v -> SCF._val_symbol(v) === :b2plyp, KOHN_SHAM_WORDS)
     @test_throws "the functional b2plyp has a PT2 term" run_scf(RestrictedOpenReference(), cation, bsc, KohnShamWord(b2plyp, PackedJK()))
+    # A word without a PT2 term runs the open-shell restricted reference, and the unrestricted run
+    # under the oracle's stopping rule (`converge_all = false`) stops at the same iteration as the typed method.
+    typed = run_scf(RestrictedOpenReference(), cation, bsc, KohnSham(spec(:pbe), PackedJK()); options = OPTIONS)
+    word = run_scf(RestrictedOpenReference(), cation, bsc, KohnShamWord(pbe, PackedJK()); options = OPTIONS)
+    @test word.energy ≈ typed.energy rtol = 1.0e-13
+    @test word.iterations == typed.iterations
+    oracle = SCFOptions(energy_tol = 1.0e-8, converge_all = false)
+    typed = run_scf(UnrestrictedReference(), cation, bsc, KohnSham(spec(:pbe), PackedJK()); options = oracle)
+    word = run_scf(UnrestrictedReference(), cation, bsc, KohnShamWord(pbe, PackedJK()); options = oracle)
+    @test word.energy ≈ typed.energy rtol = 1.0e-13
+    @test word.iterations == typed.iterations
     # Every registry word of the LDA and GGA families has a slot, and no other.
     families = Dict(w => spec(w).family for w in QuantumEngine.DFT.available_functionals())
     @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga))

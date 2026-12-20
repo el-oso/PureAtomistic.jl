@@ -150,6 +150,17 @@ end
         check_8fold(eng, ws, a, b, c, d) || push!(bad, (a, b, c, d))
     end
     @test isempty(bad)
+    # 14-primitive s and p shells: a p-p ket pair of 196 primitives exceeds the ket primitives one
+    # block holds, so the quartet is summed over several blocks.
+    using QuantumEngine.Basis: Shell, BasisSet
+    using StaticArrays: SVector
+    ex = [0.05 * 2.0^k for k in 0:13]
+    co = fill(1 / 14, 14)
+    A, B = SVector(0.0, 0.0, 0.0), SVector(0.3, -0.4, 1.2)
+    bs14 = BasisSet([Shell(A, 1, 0, ex, co, 0), Shell(A, 1, 1, ex, co, 1), Shell(B, 2, 1, ex, co, 4)], 7, "t")
+    eng = MDEngine(bs14)
+    ws = eng.workspaces[1]
+    @test all(check_8fold(eng, ws, a, b, c, d) for a in 1:3, b in 1:3, c in 2:3, d in 2:3)
 end
 
 # `==`: the bound and the test compute the same diagonal quartets with the same arithmetic.
