@@ -1172,7 +1172,7 @@ name = "input-packed-serial-workers"
 file = "src/scf/input.jl"
 find = 'options = _input_options(T, inp, bs.nao, nworkers, memory_limit_bytes, lenient)'
 replace = 'options = _input_options(T, inp, bs.nao, 1, memory_limit_bytes, lenient)'
-expect = "input: J/K path"
+expect = "input: J/K path workers"
 
 [[mutation]]
 name = "input-aux-default-basis"

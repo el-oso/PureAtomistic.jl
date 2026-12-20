@@ -251,14 +251,6 @@ end
     @test_throws "gradients: P must be $n × $n for the workspace's basis set, got $(n - 1) × $n" one_electron_gradient!(zeros(3, 3), gw, zeros(n - 1, n), mol)
     @test_throws "gradients: W must be $n × $n for the workspace's basis set, got $n × $(n + 1)" pulay_gradient!(zeros(3, 3), gw, zeros(n, n + 1))
     @test_throws ArgumentError one_electron_gradient!(OffsetArray(zeros(3, 3), 0:2, 1:3), gw, P, mol)
-    # A threaded workspace gives the serial result and closes.
-    tw = OneElectronGradientWorkspace(bs; nworkers = 2)
-    Pr = fill(0.01, n, n)
-    Ga, Gb = zeros(3, 3), zeros(3, 3)
-    one_electron_gradient!(Ga, gw, Pr, mol)
-    one_electron_gradient!(Gb, tw, Pr, mol)
-    @test Ga == Gb
-    @test isnothing(close(tw))
 end
 
 @testitem "one-electron and pulay gradients: StrictMode policy" tags = [:checks] setup = [Fixtures] begin

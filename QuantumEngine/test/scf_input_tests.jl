@@ -241,25 +241,29 @@ end
     inp = mk(water; basis = "6-31g", scf_convergence = 1.0e-10)
     bs = build_basis(water, "6-31g")
     need = Int(_packed_eri_bytes(Float64, bs.nao))
-    # The packed store fits at exactly its size at one worker; with more, the workspace's buffers
-    # count too, and the path is `PackedJK` when they fit as well.
-    for w in (1, 2)
-        extra = w == 1 ? 0 : (4w + 2) * bs.nao^2 * sizeof(Float64)
-        s, _, log = run_input(inp; memory_limit_bytes = need + extra, nworkers = w)
-        @test occursin("scf: J/K path PackedJK\n", log)
-        @test !occursin("DirectJK", log)
-        @test s.n_alpha == 5
-    end
-    # With two workers the workspace's buffers must fit too: one byte short of them selects the
-    # integral-direct path, whose two-worker workspace does not fit either, so the run throws. A
-    # worker count that did not reach the options would select `PackedJK` and run.
-    @test_throws "integrals: JKWorkspace needs" run_input(inp; memory_limit_bytes = need + 10 * bs.nao^2 * sizeof(Float64) - 1, nworkers = 2)
+    # The packed store fits at exactly its size at one worker; "input: J/K path workers" checks two.
+    sp, _, log = run_input(inp; memory_limit_bytes = need)
+    @test occursin("scf: J/K path PackedJK\n", log)
+    @test !occursin("DirectJK", log)
+    @test sp.n_alpha == 5
     # One byte less selects the integral-direct path.
-    sp, _, _ = run_input(inp; memory_limit_bytes = need)
     sd, _, log = run_input(inp; memory_limit_bytes = need - 1)
     @test occursin("scf: J/K path DirectJK", log)
     @test !occursin("PackedJK", log)
     @test abs(sd.energy - sp.energy) <= 1.0e-9
+end
+
+# Two workers in a child process with two default threads (`test/threads/input_jk_child.jl`).
+@testitem "input: J/K path workers" begin
+    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "input_jk_child.jl")
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $child`
+    env = ("JULIA_NUM_THREADS" => "2,0", "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":"))
+    buf = IOBuffer()
+    run(pipeline(ignorestatus(addenv(cmd, env...)); stdout = buf, stderr = buf))
+    out = String(take!(buf))
+    ok = occursin("DONE input J/K workers\n", out) && !occursin("FAIL", out)
+    ok || print(out)
+    @test ok
 end
 
 @testitem "input: ri_k only" setup = [Fixtures, InputRef] begin

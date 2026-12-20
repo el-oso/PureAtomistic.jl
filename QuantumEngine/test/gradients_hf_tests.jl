@@ -1,6 +1,6 @@
 # The Hartree-Fock gradient of a converged SCF against central differences of the SCF energy on the
 # J/K paths, with the components, invariance, level shift and smearing, the occupation check, the
-# refused builders, Float32, a worker count and the StrictMode policy.
+# refused builders, Float32 and the StrictMode policy.
 
 @testmodule HFGrad begin
     using QuantumEngine
@@ -236,7 +236,7 @@ end
     )
 end
 
-@testitem "hf gradient: float32 and workers" setup = [Fixtures, TwoElectron, HFGrad] begin
+@testitem "hf gradient: float32" setup = [Fixtures, TwoElectron, HFGrad] begin
     using QuantumEngine
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.SCF: SCFState, SCFOptions, resume_scf, HartreeFock, DirectJK, RestrictedReference
@@ -256,12 +256,6 @@ end
     @test eltype(res32.total) === Float32
     # Class (c) pin: the measured difference is 1.1e-5.
     @test maximum(abs.(Float64.(res32.total) .- res64.total)) <= 3.0e-5
-    # The one-electron terms on two workers equal the serial result.
-    scf, b, bs = HFGrad.run_hf(mol, :direct)
-    r1 = gradient(mol, bs, scf, b; nworkers = 1)
-    r2 = gradient(mol, bs, scf, b; nworkers = 2)
-    @test r1.total == r2.total
-    @test gradient(mol, bs, scf, b; nworkers = 2).total == r2.total
 end
 
 @testitem "hf gradient: determinism at four workers" begin
