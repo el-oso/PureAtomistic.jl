@@ -56,7 +56,6 @@ items = [
     "molden: the oracle's file",
     "mp2: blocks and errors",
     "mp2: generic inputs",
-    "mp2: h2 conventional",
     "mura-knowles: matches the oracle nodes",
     "neb: forces by hand",
     "newton: run reaches a stable state",

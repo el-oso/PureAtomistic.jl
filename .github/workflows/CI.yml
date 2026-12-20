@@ -161,8 +161,10 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+      # Precompile with the test run's --check-bounds setting: a cache built without it is not reused,
+      # so the test run would compile every package a second time.
       - name: Instantiate the PureBLAS test environment
-        run: julia --project=PureMLIP/test/pureblas -e 'using Pkg; Pkg.instantiate()'
+        run: julia --check-bounds=yes --project=PureMLIP/test/pureblas -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
       - name: Run the tests with PureBLAS active
         run: julia --check-bounds=yes --project=PureMLIP/test/pureblas PureMLIP/test/pureblas/runtests.jl
   # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
