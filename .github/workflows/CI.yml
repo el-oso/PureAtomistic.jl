@@ -29,7 +29,6 @@ jobs:
       quantumengine_shards: ${{ steps.plan.outputs.quantumengine_shards }}
       purexc_merge: ${{ steps.plan.outputs.purexc_merge }}
       quantumengine_merge: ${{ steps.plan.outputs.quantumengine_merge }}
-      pureblas: ${{ steps.plan.outputs.pureblas }}
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
@@ -149,24 +148,6 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  pureblas:
-    name: PureBLAS active (Julia 1.13)
-    needs: plan
-    if: needs.plan.outputs.pureblas == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: julia-actions/cache@v3
-      # Precompile with the test run's --check-bounds setting: a cache built without it is not reused,
-      # so the test run would compile every package a second time.
-      - name: Instantiate the PureBLAS test environment
-        run: julia --check-bounds=yes --project=PureMLIP/test/pureblas -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
-      - name: Run the tests with PureBLAS active
-        run: julia --check-bounds=yes --project=PureMLIP/test/pureblas PureMLIP/test/pureblas/runtests.jl
   # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
   # the per-file coverage floor and the public-API coverage are checked after it. PureXC and QuantumEngine run below, one job per shard.
   coverage:

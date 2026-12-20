@@ -19,7 +19,6 @@
 #   quantumengine_shards  the same for QuantumEngine
 #   purexc_merge          `true` when the job that merges the PureXC coverage files runs
 #   quantumengine_merge   the same for QuantumEngine
-#   pureblas              `true` when the PureBLAS job runs
 #   purexc_exhaustive     `true` when the PureXC exhaustive job runs
 #   taylor_exhaustive     `true` when the PureTaylor exhaustive job runs
 #   quantumengine_nightly `true` when the QuantumEngine nightly job runs (a scheduled run only)
@@ -47,7 +46,6 @@ function job_table()
     for p in PACKAGES
         p in ("PureXC", "QuantumEngine") || push!(t, merge_job(p) => p)
     end
-    push!(t, "PureBLAS active (Julia 1.13)" => "PureMLIP")
     push!(t, "PureXC exhaustive items (Julia 1.13)" => :nightly)
     push!(t, QE_NIGHTLY_JOB => :nightly)
     for (pkg, shards) in MERGES
@@ -128,7 +126,6 @@ function outputs(run)
         "quantumengine_shards=" * json(shards("QuantumEngine", QE_SHARDS)),
         "purexc_merge=" * string(merge_job("PureXC") in run),
         "quantumengine_merge=" * string(merge_job("QuantumEngine") in run),
-        "pureblas=" * string("PureBLAS active (Julia 1.13)" in run),
         "purexc_exhaustive=" * string("PureXC exhaustive items (Julia 1.13)" in run),
         "taylor_exhaustive=" * string(TAYLOR_JOB in run),
         "quantumengine_nightly=" * string(QE_NIGHTLY_JOB in run),

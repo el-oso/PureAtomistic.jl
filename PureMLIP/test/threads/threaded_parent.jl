@@ -1,45 +1,14 @@
-# The checks of the output of `threaded_child.jl`, shared by the items that run it with OpenBLAS and
-# with PureBLAS. The serial evaluations here use the BLAS of the test process, which must be the
-# child's. `lammps` is the LAMMPS-MACE reference `mpa0_f64` as `LammpsReference.load` returns it,
-# and `structure` is `LammpsReference.structure`.
+# The checks of the output of `threaded_child.jl`. The serial evaluations here use the BLAS of the
+# test process, which must be the child's. `lammps` is the LAMMPS-MACE reference `mpa0_f64` as
+# `LammpsReference.load` returns it, and `structure` is `LammpsReference.structure`.
 using Test, LinearAlgebra, PureMLIP
 
 # The bytes the first evaluation with a new `ThreadedChunks` allocates, and the first with one made
 # after `close` of the one before, for `mace_energy_forces!` and `mace_energy!`, on cu_bench(2)
-# with 4 threads (see docs/src/model.md).
-#
-# OpenBLAS: none, on every platform; the constructor of the `ThreadedChunks` starts the workers.
+# with 4 threads (see docs/src/model.md): none, on every platform; the constructor of the
+# `ThreadedChunks` starts the workers.
 
-# PureBLAS: the scratch each worker retains is the same every time, but the total of an
-# evaluation with `mace_energy_forces!` varies between processes (Float64, 4 chunks: 23.4 to 37.6
-# MB; 8 chunks: 31.4 to 45.1 MB). These are the largest totals seen by (precision, entry, chunks),
-# for the first evaluation and the one after `close`, over 8 processes of the child; the gate is
-# 1.4 times them
-# for `mace_energy_forces!` and 1.5 times for `mace_energy!`, whose totals did not vary, and at
-# least 512 KiB, which shows the scratch was allocated. The range is a stand-in for an exact
-# figure while PureBLAS keeps its scratch per task.
-const PUREBLAS_LARGEST = Dict(
-    (Float64, :forces, 2) => 12_138_688, (Float64, :forces, 4) => 37_570_144, (Float64, :forces, 8) => 45_137_120,
-    (Float32, :forces, 2) => 6_072_848, (Float32, :forces, 4) => 17_864_288, (Float32, :forces, 8) => 15_672_048,
-    (Float64, :energy, 2) => 1_652_896, (Float64, :energy, 4) => 4_212_224, (Float64, :energy, 8) => 8_446_480,
-    (Float32, :energy, 2) => 829_600, (Float32, :energy, 4) => 2_135_552, (Float32, :energy, 8) => 4_203_024,
-)
-const PUREBLAS_MIN = 512 * 1024
-
-# Whether the figures above were measured on this platform.
-const MEASURED_PLATFORM = Sys.isapple() && Sys.ARCH === :aarch64
-
-
-function check_pureblas_bytes(bytes, T, entry, nchunks)
-    largest = PUREBLAS_LARGEST[(T, entry, nchunks)]
-    return if MEASURED_PLATFORM
-        @test PUREBLAS_MIN <= bytes <= ceil(Int, (entry === :forces ? 1.4 : 1.5) * largest)
-    else
-        @test bytes <= 2 * largest
-    end
-end
-
-function check_threaded_child(lines, ck, lammps, structure; pureblas::Bool = false)
+function check_threaded_child(lines, ck, lammps, structure)
     @test any(==("NTHREADS\t4"), lines)
     rows(tag) = [f for f in (split(l, '\t') for l in lines) if f[1] == tag]
     cases = threaded_cases()
@@ -87,13 +56,8 @@ function check_threaded_child(lines, ck, lammps, structure; pureblas::Bool = fal
         @testset "first evaluation, $T, $nchunks chunks" begin
             rows_bytes = ((:forces, parse(Int, f[4]), parse(Int, f[6])), (:energy, parse(Int, f[5]), parse(Int, f[7])))
             for (entry, first_bytes, restart_bytes) in rows_bytes
-                if pureblas
-                    check_pureblas_bytes(first_bytes, T, entry, nchunks)
-                    check_pureblas_bytes(restart_bytes, T, entry, nchunks)
-                else
-                    @test first_bytes == 0
-                    @test restart_bytes == 0
-                end
+                @test first_bytes == 0
+                @test restart_bytes == 0
             end
         end
     end

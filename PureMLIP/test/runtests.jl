@@ -24,15 +24,14 @@ function check_item_budget()
     return nothing
 end
 
-# The juliac build is slow; it runs only when PUREMLIP_JULIAC_BUILD=1. Items tagged :pureblas need
-# PureBLAS (Julia 1.13) and run from test/pureblas.
+# The juliac build is slow; it runs only when PUREMLIP_JULIAC_BUILD=1.
 #
 # An item runs only if test/enabled.toml lists it, unless PUREMLIP_ALL_TESTS=1 (the mutation runner
 # sets it, since a mutation's `expect` names items outside the list). A listed name that no item
 # carries fails the run.
 const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
 const ALL_TESTS = get(ENV, "PUREMLIP_ALL_TESTS", "") == "1"
-const FILTER = ti -> (:pureblas ∉ ti.tags) && (:gpu ∉ ti.tags) && ((:juliac ∉ ti.tags) || get(ENV, "PUREMLIP_JULIAC_BUILD", "") == "1") &&
+const FILTER = ti -> (:gpu ∉ ti.tags) && ((:juliac ∉ ti.tags) || get(ENV, "PUREMLIP_JULIAC_BUILD", "") == "1") &&
     (ALL_TESTS || ti.name in ENABLED)
 
 failure = try

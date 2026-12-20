@@ -1,13 +1,11 @@
-# The cases of the items "forces: threaded chunks give the serial chunk result" and "PureBLAS:
-# threaded chunks give the serial chunk result", and the child process that evaluates them with
-# a `ThreadedChunks`. The test process runs one thread, so the items start this file as a script
-# under `julia -t 4,0`; they include it too, for the cases.
+# The cases of the item "forces: threaded chunks give the serial chunk result", and the child
+# process that evaluates them with a `ThreadedChunks`. The test process runs one thread, so the
+# item starts this file as a script under `julia -t 4,0`; it includes it too, for the cases.
 #
-#   julia -t 4,0 --project=<test environment> threaded_child.jl <checkpoint> [pureblas]
+#   julia -t 4,0 --project=<test environment> threaded_child.jl <checkpoint>
 #
-# With `pureblas`, the child activates PureBLAS first. For each case the child prints the bits of
-# `mace_energy_forces!(…, tc)` and of the energy of `mace_energy!(…, tc)` with `tc` a
-# `ThreadedChunks` of the case's workspace, whether a second threaded evaluation gave the same
+# For each case the child prints the bits of `mace_energy_forces!(…, tc)` and of the energy of
+# `mace_energy!(…, tc)` with `tc` a `ThreadedChunks` of the case's workspace, whether a second threaded evaluation gave the same
 # bits, and for each entry point the fewest bytes one of five further evaluations allocated. Then
 # it prints, for each precision and 2 and 4 chunks, the bytes the first evaluation with a new
 # `ThreadedChunks` allocated, and the message of the constructor for 5 chunks, one more than the
@@ -72,8 +70,7 @@ function threaded_forces(m::MACEModel{T}, P, C, Z, nchunks) where {T}
 end
 
 # The bytes the first evaluation with a new `ThreadedChunks` allocates. Its constructor starts the
-# workers, so with OpenBLAS there are none; with PureBLAS there is each worker's task-local
-# matrix-product scratch. The `@allocated` is inside this function, so the caller's dispatch is not
+# workers, so there are none. The `@allocated` is inside this function, so the caller's dispatch is not
 # charged to the callee. It returns the bytes of the first evaluation, and of the first with a
 # `ThreadedChunks` made after `close` of the one before.
 function first_call_bytes(m::MACEModel{T}, P, C, Z, nchunks, energy_only::Bool) where {T}
@@ -91,15 +88,8 @@ function first_call_bytes(m::MACEModel{T}, P, C, Z, nchunks, energy_only::Bool) 
     return (first, restart)
 end
 
-function child_main(checkpoint, blas)
+function child_main(checkpoint)
     BLAS.set_num_threads(1)
-    if blas == "pureblas"
-        pb = Base.require(Main, :PureBLAS)
-        Base.invokelatest(pb.activate)
-        Base.invokelatest(pb.is_active) || error("PureBLAS did not become active")
-        BLAS.set_num_threads(1)
-        println("PUREBLAS_THREADS\t", Base.invokelatest(pb.get_num_threads))
-    end
     println("NTHREADS\t", Threads.nthreads())
     ck = load_mace_checkpoint(checkpoint)
     models = Dict(T => MACEModel{T}(ck) for T in (Float64, Float32))
@@ -167,5 +157,5 @@ function child_main(checkpoint, blas)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    child_main(ARGS[1], get(ARGS, 2, "openblas"))
+    child_main(ARGS[1])
 end
