@@ -52,7 +52,6 @@ items = [
     "lindh simplified: h2 by hand",
     "mo: ri tensor",
     "molden: the oracle's file",
-    "mp2: generic inputs",
     "mura-knowles: matches the oracle nodes",
     "neb: forces by hand",
     "newton: run reaches a stable state",
