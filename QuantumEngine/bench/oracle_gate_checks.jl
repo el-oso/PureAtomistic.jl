@@ -72,10 +72,21 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
     end
 
     @testset "dft groups in measure" begin
-        # `mp2`, `scf_dft`, `g_xc_rks` and `g_xc_uks` are measured on their rows: their QuantumEngine arms
+        # The kernels of `QE_DFT_ROW_KERNELS` are measured on their rows: their QuantumEngine arms
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
-        @test QE_DFT_ROW_KERNELS == ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
+        @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
+        @test [k for k in NO_QE_ARM if !(k in QE_DFT_ROW_KERNELS)] == ["g_nuc"]
+        # The grid and XC matrix rows: the grid takes its level only, the XC rows the SCF settings of
+        # the density they start from, and the XC rows take their point count from the `grid` entry.
+        runs = measure_runs(["grid", "vxc_rks", "vxc_uks"], nothing, nothing, nothing, dft_runs())
+        @test length(runs) == 22
+        @test all(r -> isnothing(r.scf) && r.dft == (; grid_level = r.dft.grid_level), (r for r in runs if only(r.kernels) == "grid"))
+        uks = [r for r in runs if only(r.kernels) == "vxc_uks"]
+        @test length(uks) == 2 && all(r -> r.case == "o2" && r.scf.reference == "uks" && r.scf.multiplicity == 3, uks)
+        @test all(r -> r.scf.reference == "rks" && r.scf.multiplicity == 1, (r for r in runs if only(r.kernels) == "vxc_rks"))
+        @test all(r -> "--grid-level" in run_args(r), runs)
+        @test set_xc_counts([line("oracle", "release", nothing, "vxc_uks", -16.9)], 7)[1]["count"] == 7
         runs = measure_runs(["mp2"], nothing, nothing, nothing, [scf_runs(); dft_runs()])
         @test length(runs) == 6 && all(r -> only(r.kernels) == "mp2" && r.aux == "def2-svp-jkfit", runs)
         @test sort!(unique(r.case for r in runs)) == ["benzene", "o2", "water"]
@@ -83,8 +94,8 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         @test !any(whole_scf_run, runs)
         @test isnothing(check_guard_inputs(runs))
         @test all(whole_scf_run, r for r in scf_runs() if !isnothing(r.scf))
-        # A kernel of NO_QE_ARM is an error naming it, before any arm runs; `scf_dft` is not one.
-        @test_throws "bench: the kernels without a QuantumEngine arm cannot be measured: grid,g_nuc" measure(
+        # A kernel of NO_QE_ARM is an error naming it, before any arm runs; `grid` and `scf_dft` are not one.
+        @test_throws "bench: the kernels without a QuantumEngine arm cannot be measured: g_nuc" measure(
             ["measure", "--kernels", "grid,scf_dft,g_nuc"]
         )
     end
@@ -509,4 +520,36 @@ end
     e_guess = DFT.xc_energy_potential!(zeros(bs.nao, bs.nao), xws, g.P)
     close(xws)
     @test abs(row["check"] - e_guess) > 1.0e-3
+end
+
+# One arm call of `kernel` on `case` with `extra` arguments; its kernel line.
+function arm_row(case, kernel, extra)
+    io = IOBuffer()
+    oracle_boys_module()
+    Base.invokelatest(_arm, ["--case", case, "--kernels", kernel, "--threads", "1", "--nocc", string(NOCC[case]), "--reps", "1", extra...], io)
+    return last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+end
+
+@testset "vxc_uks evaluates at the converged unrestricted density" begin
+    row = arm_row("o2", "vxc_uks", ["--method", "lda", "--grid-level", "1", "--multiplicity", "3", "--scf-convergence", "1e-10"])
+    mol, basisname = arm_case("o2")
+    bs = build_basis(mol, basisname)
+    g = core_guess(bs, mol, NOCC["o2"])
+    spec = DFT.resolve_functional(Val(:lda), Float64)
+    ks = run_scf(
+        UnrestrictedReference(), Molecule(mol.atoms; multiplicity = 3), bs, KohnSham(spec, PackedJK(); grid = DFT.grid_level_spec(1));
+        options = SCFOptions(energy_tol = 1.0e-10), S = g.S, H = g.H,
+    )
+    @test row["kernel"] == "vxc_uks" && isapprox(row["check"], ks.energy_components.xc; atol = 1.0e-7)
+    @test row["count"] == size(DFT.build_grid(mol, bs, DFT.grid_level_spec(1)).points, 2)
+    @test_throws "bench: vxc_uks needs a multiplicity above 1 and vxc_rks multiplicity 1, got 1" arm_row(
+        "o2", "vxc_uks", ["--method", "lda", "--grid-level", "1", "--multiplicity", "1", "--scf-convergence", "1e-10"]
+    )
+end
+
+@testset "grid builds the oracle's grid" begin
+    # The oracle's `grid` entry of water at level 1 (both builds, every cached CPU): 67516 points and
+    # Σ w exp(-r²) = 5.568328053086653.
+    row = arm_row("water", "grid", ["--grid-level", "1"])
+    @test row["count"] == 67516 && relclose(row["check"], 5.568328053086653, TOL_CHECK)
 end
