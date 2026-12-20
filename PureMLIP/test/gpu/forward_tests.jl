@@ -219,7 +219,7 @@ end
     density, feats = zeros(T, n), randn(T, length(m.radial.bessel_weights), E)
     ext._density_receiver!(density, 1, feats, m.density[1], edges, 0)
     L = m.product[1].contractions[1].n_ell
-    cm = PureMLIP.Tensors.ContractionMatrices{T}(m.product[1])
+    cm = PureMLIP.Tensors.ContractionMatrices{T}(m.product[1], ())
     pairs = Int32[p[a] for a in 1:2, p in cm.pairs]
     X, Zf = randn(T, Cc, n, L), zeros(T, size(pairs, 2) + L + 1, 1, Cc)
     ext._features!(Zf, X, pairs, L, 1, 1, 1)

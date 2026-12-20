@@ -1,0 +1,13 @@
+# :gpu test items that run on every push on the CPU backend; any other item runs only with
+# PUREATOMISTIC_ALL_TESTS=1 (the mutation runner sets it). An item joins this list only when the
+# coverage gate of the extension names a gap it closes and it fits the 10 s budget.
+# Names must match `@testitem` names exactly; a name no :gpu item carries fails the run.
+items = [
+    "the PureAtomistic extension loads and the fallbacks stay for other backends",
+    "the PureAtomistic extension reads only public names",
+    "md step: device entry points fail fast",
+    "md step: kick and drift equal the CPU velocity Verlet for the same forces",
+    "thermostats: a device BAOAB step equals the splitting for the same noise and forces",
+    "thermostats: device thermostat steps fail fast",
+    "barostat: the device scale factor equals the CPU's on the same state",
+]

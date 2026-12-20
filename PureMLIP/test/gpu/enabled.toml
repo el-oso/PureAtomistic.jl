@@ -1,0 +1,13 @@
+# :gpu test items that run on every push on the CPU backend; any other item runs only with
+# PUREMLIP_ALL_TESTS=1 (the mutation runner sets it). An item joins this list only when the coverage
+# gate of the extension names a gap it closes and it fits the 10 s budget.
+# Names must match `@testitem` names exactly; a name no :gpu item carries fails the run.
+items = [
+    "the PureMLIP extension loads and the fallbacks stay for other backends",
+    "the PureMLIP extension reads only public names",
+    "device entry points reject mixed arguments before any launch",
+    "forward: inconsistent arguments are rejected before any launch",
+    "edge stages reject inconsistent arguments before any launch",
+    "backward: inconsistent results are rejected before any launch",
+    "neighbor list on the device: inconsistent arguments are rejected before any launch",
+]

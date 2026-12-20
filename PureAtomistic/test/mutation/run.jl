@@ -128,10 +128,10 @@ function run_suite(m, logdir, name)
             env = joinpath(dst, "test", "gpu", "cpu")
             addenv(
                 `$(Base.julia_cmd()) --check-bounds=yes --project=$env -e "using Pkg; Pkg.instantiate(); include(ARGS[1])" $(joinpath(dst, "test", "gpu", "runtests.jl"))`,
-                "PUREMLIP_GPU_BACKEND" => "CPU",
+                "PUREMLIP_GPU_BACKEND" => "CPU", "PUREATOMISTIC_ALL_TESTS" => "1",
             )
         else
-            `$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`
+            addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, "PUREATOMISTIC_ALL_TESTS" => "1")
         end
         limit = isnothing(m) ? Inf : timeout_s()
         ok, timed_out = open(logfile, "w") do io

@@ -67,7 +67,7 @@ struct DeviceContractionMatrices{T, A4 <: AbstractArray{T, 4}, IM <: AbstractMat
 end
 
 function DeviceContractionMatrices(backend::Backend, sc::SymmetricContraction{T}, species::Vector{Int}) where {T}
-    cm = ContractionMatrices{T}(sc)
+    cm = ContractionMatrices{T}(sc, species)
     for s in species
         contraction_matrices!(cm, sc, s)
     end

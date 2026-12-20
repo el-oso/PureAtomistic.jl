@@ -10,7 +10,10 @@
     checkpoint = Checkpoints.fetch(:mpa0)
     child = joinpath(pkgdir(PureMLIP), "test", "threads", "threaded_child.jl")
     cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --project=$(Base.active_project()) $child $checkpoint`
-    lines = split(read(setenv(cmd, merge(ENV, Dict("OPENBLAS_NUM_THREADS" => "1"))), String), '\n')
+    include(pkgdir(PureMLIP, "test", "threads", "run_limited.jl"))
+    ok, text = run_limited(setenv(cmd, merge(ENV, Dict("OPENBLAS_NUM_THREADS" => "1"))))
+    ok || error("the threaded child failed:\n", text)
+    lines = split(text, '\n')
     # The child runs one BLAS thread, and so do the serial evaluations here.
     blas_threads = BLAS.get_num_threads()
     BLAS.set_num_threads(1)
@@ -77,8 +80,8 @@ end
 @testitem "threaded chunks: chunk workers" begin
     child = joinpath(pkgdir(PureMLIP), "test", "threads", "chunk_workers_child.jl")
     cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --project=$(Base.active_project()) $child`
-    out = IOBuffer()
-    ok = success(pipeline(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")); stdout = out, stderr = out))
-    ok || print(String(take!(out)))
+    include(pkgdir(PureMLIP, "test", "threads", "run_limited.jl"))
+    ok, text = run_limited(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")))
+    ok || print(text)
     @test ok
 end
