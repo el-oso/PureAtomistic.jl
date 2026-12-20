@@ -173,8 +173,6 @@ jobs:
         with:
           project: ${{ matrix.package }}
       - uses: julia-actions/julia-runtest@v1
-        env:
-          TEST_ITEM_BUDGET: '10'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
@@ -223,7 +221,6 @@ jobs:
         env:
           PUREXC_CHECKS: '1'
           PUREXC_SWEEP: '1'
-          TEST_ITEM_BUDGET: '10'
         with:
           project: PureXC
           check_bounds: 'yes'
@@ -308,7 +305,6 @@ jobs:
         env:
           QUANTUMENGINE_CHECKS: '1'
           QE_SHARD: ${{ matrix.shard }}
-          TEST_ITEM_BUDGET: '10'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
