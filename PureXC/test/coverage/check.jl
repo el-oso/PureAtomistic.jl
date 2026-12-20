@@ -24,7 +24,7 @@ measured = Dict{String, Float64}()
 lines = Dict{String, Vector{Int}}()
 quiet = ConsoleLogger(stderr, Logging.Warn)
 for fc in with_logger(() -> CoverageTools.process_folder(SRC), quiet)
-    covered, total = CoverageTools.get_summary(fc)
+    covered, total = ConstantMethods.summary(String(fc.source), Int[isnothing(x) ? -1 : x for x in fc.coverage])
     measured[relpath(fc.filename, PKG)] = total == 0 ? 1.0 : covered / total # noidiom
     lines[abspath(fc.filename)] = Int[isnothing(x) ? -1 : x for x in fc.coverage]
 end
