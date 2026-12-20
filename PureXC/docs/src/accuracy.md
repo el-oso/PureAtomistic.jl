@@ -381,7 +381,7 @@ public C functions. The record merges runs (`PureXC/bench/merge_speed.jl`): each
 own `purexc_commit`, the commit it was timed at, and `clock`, the processor clock of its run in MHz
 before and after (`null` where the run did not record it). In each run a cell's Libxc and rustxc
 times are taken in the same rounds as its PureXC time, so a speed-up compares the programs at one
-clock. Most cells come from the run at commit 78ed25e, with the clock held at 2000 MHz
+clock. Most cells come from the run at commit e612dba, with the clock held at 2000 MHz
 (`amd_pstate` passive, boost off; 1972 MHz under load before the run and 1982 MHz after it; a
 sampler read every core's clock every 2 s during the run, and in 127 of its 1568 samples some
 core was above 2010 MHz, at most 2293 MHz, so the clock was not held exactly). The cells of
@@ -484,7 +484,7 @@ Source: `PureXC/bench/results/libxc_speed_mac.json`. Julia 1.13.5, Libxc 7.0.0 b
 `-O3 -mcpu=native` (label `7.0.0_O3_mcpu=native`), rustxc (commit 03d7ff0) through Libxc's public
 C functions. The record merges runs, each cell carrying its own `purexc_commit` and `clock` as on
 x86; no run on this computer records a processor clock. Most cells come from the run at commit
-a58f2db (tag `archive/pbeH-gate-a58f2db4`, the tree of 1d854d0); the cells of `m06l_c`, `m06l`, `m062x_x`, `m062x_c`, `m062x`, `pbe_vdw`, `b88_vdw`, `wb97x_d` and `wb97m_v`,
+eace5ab (tag `archive/pbeH-gate-a58f2db4`, the tree of ab71d22); the cells of `m06l_c`, `m06l`, `m062x_x`, `m062x_c`, `m062x`, `pbe_vdw`, `b88_vdw`, `wb97x_d` and `wb97m_v`,
 and the cells of `tpss` and `tpss_c` whose compiled code changed after that run, come from later
 runs. The saved reference times of `PureXC/bench/results/reference_times_apple_m6.json` were
 used, and a run timed the references of the cells that file lacked. Each run kept 3 rounds and

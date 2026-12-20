@@ -108,7 +108,7 @@ pairs in each, plus the measured throughput of `log`, `log1p` and `exp`.
 
 ### Apple silicon (Apple M6, macOS)
 
-Source: `PureXC/bench/results/nlc_cells_mac.json` (Julia 1.13.5, commit 321b9d22, 5 rounds, median
+Source: `PureXC/bench/results/nlc_cells_mac.json` (Julia 1.13.5, commit a69a17ce, 5 rounds, median
 over the rounds, `PureXC/bench/nlc_g4.jl`). Times are milliseconds per call.
 
 | Term | Order | Type | Small grid | Large grid | Share of limit (small, large) |
@@ -136,7 +136,7 @@ timed next to the cell in every round), VV10 at order 1 in `Float64` takes 18.6 
 
 ### x86 (AMD Ryzen AI 7 350, Linux)
 
-Source: `PureXC/bench/results/nlc_cells_linux.json` (Julia 1.13.5, commit f5fea5b1, 5 rounds, median
+Source: `PureXC/bench/results/nlc_cells_linux.json` (Julia 1.13.5, commit 1f506ea4, 5 rounds, median
 over the rounds, one thread pinned to one core, clock capped at 2.0 GHz). Times are milliseconds per
 call.
 

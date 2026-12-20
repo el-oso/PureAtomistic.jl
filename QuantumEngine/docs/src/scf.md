@@ -1454,7 +1454,7 @@ AMD Ryzen AI 7 350, clock locked at 2000 MHz, Julia 1.13.5
 | water | def2-universal-jkfit | `scf_rik` | 4 | 25.03 ms | 317.26 ms | native, 8871d5f | 12.68 | — | — |
 
 The RI-J gradient cell `g_ri_j` (water, def2-svp-jkfit) was re-timed alone on the same host, clock
-locked at 2000 MHz before and after, at QuantumEngine commit 7c48b06f, with the cached oracle arm
+locked at 2000 MHz before and after, at QuantumEngine commit b2548a4d, with the cached oracle arm
 (`bench/results/oracle_gate_scf_measure_2026-12-18_g_ri_j_svp.json`; the re-timed `g_ri_k` cells are
 in `..._g_ri_k.json`). Each cell is the median of 7 rounds of 10 calls.
 
@@ -1506,7 +1506,7 @@ A ROHF iteration takes 1.23 to 1.49 times a UHF iteration on these cases; the wh
 shorter than the UHF run on O2 (16.58 ms against 19.99 ms) and longer on [CuCl4]2- (65.17 s against 55.86 s).
 The two runs of a case differ in iteration count and, for [CuCl4]2-, in guess.
 
-The cells above are not re-timed after later commits because the code they run is unchanged in effect: since baa5bb9f
+The cells above are not re-timed after later commits because the code they run is unchanged in effect: since dc2d5f72
 `resume_scf` calls `unpark!` and `park!` on the builder, which do nothing for a builder whose
 `jk` is not a `JKWorkspace` (every row here: packed store); the `ChunkWorkers` changes are not reached
 without a worker pool; `_newton_cg!` (the `[CuCl4]2-` rows) checks the same six lengths in two calls, once per
@@ -1515,13 +1515,13 @@ state is built through `_assemble_state`, each once per run; `park!`/`unpark!` f
 the stability analysis are not called by these rows; the remaining source changes are in the gradient, DFT,
 double-hybrid and RI paths, which these rows do not run.
 
-The Mac `scf_rhf` and `scf_uhf` rows below were timed at commit c4c068f8, before the restricted open-shell,
+The Mac `scf_rhf` and `scf_uhf` rows below were timed at commit 2bd37641, before the restricted open-shell,
 SADGuess and Newton changes to `state.jl`, and the four QE-only rows have no Mac cell.
 
-### Open-shell cells re-timed at 4d97594d
+### Open-shell cells re-timed at 06b28388
 
 Every cell above ran code that later commits changed (the packed J/K build, `state.jl`, `fock.jl`, and for
-`scf_roks` and `g_total` the XC and gradient paths), so each was re-timed at QuantumEngine commit 4d97594d
+`scf_roks` and `g_total` the XC and gradient paths), so each was re-timed at QuantumEngine commit 06b28388
 on both hosts, 3 rounds of 10 calls in one warm process per thread count, medians of the per-call times,
 oracle arms read from the cache (`bench/results/oracle_gate_open_shell_2026-12-19.json` holds every raw
 sample and both hosts' rows). The Linux host ran at a clock locked at 2000 MHz, checked before and after;
@@ -1529,7 +1529,7 @@ the Apple M6 clock cannot be pinned. A call over 2 s is a single sample. The ora
 size is recorded on the Mac only. The Julia runtime baseline is 332 MiB ([Oracle timing measurements](gradients.md)).
 No guard failed and no cell is at or below 1.
 
-The `g_total` cells of O2 are timed at QuantumEngine commit d4dc9515 (Linux and Apple M6, 1 and 4 threads);
+The `g_total` cells of O2 are timed at QuantumEngine commit d263b1e0 (Linux and Apple M6, 1 and 4 threads);
 the timing arm closes the SCF state before the gradient workspace opens. `g_total` of O2 has no cached
 oracle entry for the Apple M6, so its two Apple M6 cells are QuantumEngine only. The 4-thread `g_total`
 time is slower than the 1-thread time on both hosts (Linux 53.81 vs 50.77 ms, Apple M6 16.29 vs 15.25 ms).
@@ -1598,25 +1598,25 @@ code it runs changed after its measurement. The gate covers the SCF kernels, the
 and Kohn–Sham rows that the SCF runs; the `g_*` rows belong to the gradient gate.
 
 - Kernels `orthogonalizer`, `eigen`, `roothaan_x`, `roothaan`, `density`, `diis`, `level_shift`, `gwh` and
-  `populations`: measured at QuantumEngine commit 39d5c327
+  `populations`: measured at QuantumEngine commit 68f9f8af
   (`bench/results/oracle_gate_scf_measure_2026-12-18.json`), the code they run is unchanged at HEAD
   (`orthogonal.jl`, `eigen.jl`, `diis.jl`, `stabilize.jl`, `gwh_guess!`, `density!` and `occupations!` without
   smearing, the Mulliken, Löwdin and `OracleDDAPC` methods of `population`).
-- `scf_rhf` and `scf_uhf`: measured at 4d97594d (`oracle_gate_open_shell_2026-12-19.json`, above); `src/` is
-  identical at 4d97594d and at 9861957b, and later commits change its formatting and one `public` declaration only.
-- `scf_rij`, `scf_rijk` and `scf_rik`: measured at 9861957b on the Linux gate host, 3 rounds, oracle arms from the
+- `scf_rhf` and `scf_uhf`: measured at 06b28388 (`oracle_gate_open_shell_2026-12-19.json`, above); `src/` is
+  identical at 06b28388 and at c2f283d9, and later commits change its formatting and one `public` declaration only.
+- `scf_rij`, `scf_rijk` and `scf_rik`: measured at c2f283d9 on the Linux gate host, 3 rounds, oracle arms from the
   cache, `bench/results/oracle_gate_scf_measure_2026-12-19_scf_ri.json`. The clock lock read locked at 2000 MHz
   before the run and the check after it read 3995 MHz achieved under load, so the lock after the run is not
   verified; every speed-up is 13.4 or more. `scf_rijk` with `def2-universal-jkfit` takes 7.6 ms on one thread and
   14.1 ms on four, and is 546.6 and 117.8 times faster than the oracle's respective runs.
 - The integral kernels `overlap`, `kinetic`, `nuclear_sweep`, `core_hamiltonian`, `h_overlap`, `h_kinetic`,
   `h_nuclear`, `eri_sweep`, `j`, `jk`, `k`, `ri_j`, `ri_j_direct`, `ri_k`, `ri_k_direct`, `ri_2c`, `ri_3c_sweep`,
-  `ri_mo`, `mo_oovv` and `mo_ovov` (85 cells on water and benzene, 1 and 4 threads): measured at e9839b3a, whose
-  `src/` equals 9861957b's apart from formatting and the evaluator's refusal of non-Hartree–Fock inputs
+  `ri_mo`, `mo_oovv` and `mo_ovov` (85 cells on water and benzene, 1 and 4 threads): measured at 28c2dad7, whose
+  `src/` equals c2f283d9's apart from formatting and the evaluator's refusal of non-Hartree–Fock inputs
   (`bench/results/oracle_gate_scf_measure_2026-12-19_step03_kernels.json`). The smallest speed-up is 2.54
   (`overlap`, water, 4 threads).
 - `scf_dft` on water with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads: measured at
-  e9839b3a (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`). The speed-ups are 8.37
+  28c2dad7 (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`). The speed-ups are 8.37
   and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`).
 - `scf_dft` on water with `tpss`, and on benzene and O2 with `pbe`: no stored oracle time; QuantumEngine only.
 - The clock was locked at 2000 MHz before each run of this section; no reading was taken after a run.

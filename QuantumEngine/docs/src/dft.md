@@ -897,7 +897,7 @@ arms' converged densities agree is not verified, and the cause is not establishe
 
 Reused cells, whose code is unchanged in effect since their measurement on the same host:
 - water `scf_dft` with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads, measured at
-  e9839b3a (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`): speed-ups 8.37
+  28c2dad7 (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`): speed-ups 8.37
   and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`). The later
   `src/` commits remove methods that have no caller, build `BRAGG_SLATER` and `KOHN_SHAM_WORDS` to the same
   values, change exports and docstrings, and change the loop exit of the stability analysis.
