@@ -215,8 +215,10 @@ end
 # in a cluster (0.898, 0.920, 1.002 Ha) well below the smallest diagonal entry of the Fock term
 # (1.72 Ha). The lowest root converges to `√eps` within 40 products. Runs with a subspace limit small
 # enough to restart (more products than the limit) give the same lowest eigenvalue within the sum of
-# their residual bounds, 2 `√eps`.
-@testitem "stability: davidson with a restarted subspace" setup = [Fixtures, StabRef] begin
+# their residual bounds, 2 `√eps`. The RHF run and the products at 136 AOs take about 12 minutes under
+# coverage, so the item runs in the nightly CI job (`:nightly`); "stability: davidson restarts on
+# water" checks the restart on every push.
+@testitem "stability: davidson with a restarted subspace" tags = [:nightly] setup = [Fixtures, StabRef] begin
     using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace, stability
     ang = 1 / 0.529177210903
     zn = Molecule(
@@ -243,6 +245,23 @@ end
         end
     finally
         close(st)
+    end
+end
+
+# Water/6-31G RHF singlet (the shared state of "stability: davidson against the full hessian"): runs
+# with a subspace limit small enough to restart (more products than the limit) give the lowest
+# eigenvalue of the run without a restart within the sum of their residual bounds, 2 `√eps`.
+@testitem "stability: davidson restarts on water" setup = [Fixtures, StabRef] begin
+    using QuantumEngine.SCF: SCF, RestrictedReference, StabilityWorkspace, stability
+    r, st, bs, method = shared_state(:water, RestrictedReference(), Fixtures.water(), "6-31g", :PackedJK)
+    ws = StabilityWorkspace(r, st.builder)
+    tol = sqrt(eps())
+    rep = stability(r, Fixtures.water(), bs, method)
+    for limit in (8, 12)
+        small = SCF._davidson(ws, 1, tol, 400, limit)
+        println("stability: water restart limit $limit, $(small.products) products (unrestarted $(rep.products))")
+        @test small.products > limit
+        @test abs(small.eigenvalues[1] - rep.eigenvalues[1]) <= 2tol
     end
 end
 

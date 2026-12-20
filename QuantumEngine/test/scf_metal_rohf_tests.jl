@@ -3,7 +3,9 @@
 # (200 iterations end at ‖[F,P]‖ = 5.5e-4, E = -3476.33416 Ha); the Newton iteration switched on at
 # ‖[F,P]‖ < 1e-2 converges it to the stable state below. Tolerances as in "metal: cu" (scf_metal_tests.jl):
 # the energy by `energy_tol`, the d population (12 Cartesian d AOs of Cu) by 12 n `density_tol`.
-@testitem "metal: cu rohf" setup = [Metal] begin
+# The run and its stability analysis take about 15 minutes under coverage, so the item runs in the
+# nightly CI job (`:nightly`).
+@testitem "metal: cu rohf" tags = [:nightly] setup = [Metal] begin
     using QuantumEngine.SCF: run_scf, stability, SCFOptions, RestrictedOpenReference, HartreeFock, PackedJK
     mol, bs, _ = survey_case("cucl4")
     S = QuantumEngine.Integrals.overlap(bs)

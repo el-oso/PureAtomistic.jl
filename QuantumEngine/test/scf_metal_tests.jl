@@ -50,8 +50,9 @@ end
 # stable solution found, Cu d population 9.19. Tolerances: the energy by the convergence threshold
 # `energy_tol`; ⟨S²⟩ − 3/4 = n_β − Σ|(C_αᵀ S C_β)_ij|² by 2 n_β `density_tol`, each of the n_β terms
 # moving by at most twice the density change; the d population (12 Cartesian d AOs of Cu in
-# def2-SVP, |S_ij| ≤ 1) by 12 n `density_tol`.
-@testitem "metal: cu" setup = [Metal] begin
+# def2-SVP, |S_ij| ≤ 1) by 12 n `density_tol`. The run and its stability analysis take about 14
+# minutes under coverage, so the item runs in the nightly CI job (`:nightly`).
+@testitem "metal: cu" tags = [:nightly] setup = [Metal] begin
     using QuantumEngine.SCF: SCF, run_scf, stability, SCFOptions, UnrestrictedReference, HartreeFock, PackedJK, SADGuess,
         spin_contamination
     mol, bs, _ = survey_case("cucl4")
@@ -77,8 +78,9 @@ end
 end
 
 # [ZnCl4]2− singlet, RHF, with the default guess and options: converges to the closed-shell state
-# (Zn d population 10.05) of the survey.
-@testitem "metal: zn" setup = [Metal] begin
+# (Zn d population 10.05) of the survey. The run takes about 2 minutes under coverage, so the item
+# runs in the nightly CI job (`:nightly`).
+@testitem "metal: zn" tags = [:nightly] setup = [Metal] begin
     using QuantumEngine.SCF: run_scf, SCFOptions, RestrictedReference, HartreeFock, PackedJK
     mol, bs, _ = survey_case("zncl4")
     S = QuantumEngine.Integrals.overlap(bs)
