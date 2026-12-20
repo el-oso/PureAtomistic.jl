@@ -97,6 +97,7 @@ jobs:
         with:
           project: PureTaylor
           check_bounds: 'yes'
+  # Nightly only: the plan selects this job in a scheduled run.
   purexc-exhaustive:
     name: PureXC exhaustive items (Julia 1.13)
     needs: plan
@@ -209,9 +210,9 @@ jobs:
       - name: Check the coverage gate of the extensions
         if: matrix.package != 'PureTaylor'
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl --root ext/${{ matrix.package }}GPUExt
-  # PureXC runs as one job per shard of the suite (PUREXC_SHARD, `SHARDS` in PureXC/test/runtests.jl):
-  # the whole suite in one job would exceed the time and memory budget of a job. Each job uploads the
-  # .cov files of its processes, and the job below merges them and applies the coverage gate.
+  # PureXC runs as one job per shard of the plan (`PUREXC_SHARDS` in .github/plan.jl, one now):
+  # the suite is the items of PureXC/test/enabled.toml. Each job uploads the .cov files of its processes,
+  # and the job below merges them and applies the coverage gate.
   coverage-purexc-shard:
     name: Coverage (PureXC shard ${{ matrix.shard }})
     needs: plan
@@ -236,7 +237,6 @@ jobs:
         env:
           PUREXC_CHECKS: '1'
           PUREXC_SWEEP: '1'
-          PUREXC_SHARD: ${{ matrix.shard }}
           TEST_ITEM_BUDGET: '10'
         with:
           project: PureXC
