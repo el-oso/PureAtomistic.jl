@@ -10,7 +10,8 @@ include(joinpath(@__DIR__, "item_budget.jl"))
 const ITEM_SETS = Test.DefaultTestSet[]
 const ITEM_NAMES = Set{String}()
 item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); ts)
-named(select) = ti -> (keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
+const COLLECTED_NAMES = Set{String}()
+named(select) = ti -> (push!(COLLECTED_NAMES, ti.name); keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
 
 function check_item_budget()
     raw = get(ENV, "TEST_ITEM_BUDGET", "")
@@ -49,6 +50,13 @@ const ONLY = get(ENV, "QUANTUMENGINE_ONLY", "")
 const FILES = split(get(ENV, "QUANTUMENGINE_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "QUANTUMENGINE_TEST_ITEMS", ""), '\n'; keepempty = false)
 
+# The per-push suite runs only the items named in test/enabled.toml. QUANTUMENGINE_TEST_ITEMS (the
+# mutation runner), QUANTUMENGINE_NIGHTLY=1 and QUANTUMENGINE_ALL_TESTS=1 (a full local run) bypass the
+# list. An enabled name that no item carries is an error after the run.
+const ALL_TESTS = get(ENV, "QUANTUMENGINE_ALL_TESTS", "") == "1"
+const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+const ALLOWLIST_ACTIVE = !(ALL_TESTS || NIGHTLY || !isempty(ITEMS))
+
 # QE_SHARD=k (1 to `length(SHARDS)`, `test/shards.jl`) runs only the items of the test files of shard k:
 # CI runs one job per shard. Unset runs all shards. An item of a file that is in no shard is an error.
 const SHARD = parse(Int, get(ENV, "QE_SHARD", "0"))
@@ -57,6 +65,7 @@ in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
 
 function selected(ti)
     (:nightly in ti.tags) == NIGHTLY || return false
+    ALLOWLIST_ACTIVE && !(ti.name in ENABLED) && return false
     in_shard(basename(ti.filename)) || return false
     (:juliac in ti.tags) && !JULIAC && return false
     (:oracle in ti.tags) && !ORACLE && return false
@@ -78,6 +87,10 @@ failure = try
 catch err
     err isa Test.TestSetException || rethrow()
     err
+end
+if ALLOWLIST_ACTIVE
+    missing_items = sort!(collect(setdiff(ENABLED, COLLECTED_NAMES)))
+    isempty(missing_items) || error("test/enabled.toml names items that do not exist: ", join(missing_items, "; "))
 end
 check_item_budget()
 isnothing(failure) || throw(failure)

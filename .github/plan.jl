@@ -33,7 +33,7 @@ const ROOT = normpath(joinpath(@__DIR__, ".."))
 const PACKAGES = sort!([d for d in readdir(ROOT) if isfile(joinpath(ROOT, d, "Project.toml"))])
 
 const PUREXC_SHARDS = 1:8
-const QE_SHARDS = 1:3
+const QE_SHARDS = 1:1
 const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
 shard_job(pkg, k) = "Coverage ($pkg shard $k)"

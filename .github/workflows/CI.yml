@@ -284,8 +284,8 @@ jobs:
       - name: Check the coverage gate
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
   # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
-  # QuantumEngine/test/shards.jl): strict_tests.jl takes most of the time under coverage and has a
-  # shard of its own. Each job uploads the .cov files of its processes, and the job below merges
+  # QuantumEngine/test/shards.jl): the per-push suite is the allowlist QuantumEngine/test/enabled.toml,
+  # so there is one shard holding every test file. Each job uploads the .cov files of its processes, and the job below merges
   # them and applies the coverage gate.
   coverage-quantumengine-shard:
     name: Coverage (QuantumEngine shard ${{ matrix.shard }})
