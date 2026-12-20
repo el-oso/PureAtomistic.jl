@@ -64,7 +64,7 @@ end
                 @test Array(dct.Wmax) == ct.Wmax && Array(dct.W0) == ct.W0 && Array(dct.W1) == ct.W1
             end
             @test length(dm.product[k].contractions) == length(m.product[k].contractions)
-            cm = PureMLIP.Tensors.ContractionMatrices{T}(m.product[k])
+            cm = PureMLIP.Tensors.ContractionMatrices{T}(m.product[k], (m.species[30], m.species[2]))
             dcm = dm.contraction[k]
             @test Array(dcm.pairs) == [p[a] for a in 1:2, p in cm.pairs]
             for s in (m.species[30], m.species[2])

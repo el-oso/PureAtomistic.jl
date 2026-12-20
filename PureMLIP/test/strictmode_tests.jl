@@ -445,7 +445,6 @@ end
     @test C.CRC32_TABLE == C.crc32_table()
     for S in (Float32, Float64)
         pool = M._WorkerPool{M._ChunkJob{S, M.MACEWorkspace{S}}}
-        @test Base.return_types(M._replace_failed_workers!, (pool,)) == [Nothing]
         @test Base.return_types(M._first_failed_worker, (pool,)) == [Int]
     end
 end

@@ -84,7 +84,10 @@ end
     checkpoint = Checkpoints.fetch(:mpa0)
     child = joinpath(pkgdir(PureMLIP), "test", "threads", "threaded_child.jl")
     cmd = `$(Base.julia_cmd()) -t 4,0 --gcthreads=1,0 --project=$(Base.active_project()) $child $checkpoint pureblas`
-    lines = split(read(cmd, String), '\n')
+    include(pkgdir(PureMLIP, "test", "threads", "run_limited.jl"))
+    ok, text = run_limited(cmd)
+    ok || error("the threaded child failed:\n", text)
+    lines = split(text, '\n')
     @test any(==("PUREBLAS_THREADS\t1"), lines)
     check_threaded_child(lines, load_mace_checkpoint(checkpoint), LammpsReference.load(:mpa0_f64), LammpsReference.structure; pureblas = true)
 end
