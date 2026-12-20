@@ -1,4 +1,4 @@
-# Speed-up of `mace_energy_forces!` and `mace_energy!` with `ThreadedChunks()` over the one-thread
+# Speed-up of `mace_energy_forces!` and `mace_energy!` with a `ThreadedChunks` over the one-thread
 # serial evaluation, at several Julia thread counts, on the PureMLIP of the active environment.
 #
 #   julia --project=<env> PureMLIP/bench/thread_scaling.jl
@@ -7,8 +7,9 @@
 # SCALING_BLAS=pureblas. Each measurement runs in its own child process under
 # `julia -t <n>,0 --gcthreads=1,0` (no interactive thread, one GC thread), with one BLAS thread;
 # a PureBLAS child asserts that PureBLAS's own thread pool is off. One thread runs the default
-# one-chunk workspace without `ThreadedChunks()`; n threads run `n · SCALING_CHUNKS_PER_THREAD`
-# receiver chunks with it. macOS cannot pin threads to cores, so every round runs each thread
+# one-chunk workspace without a `ThreadedChunks`; n threads run `n · SCALING_CHUNKS_PER_THREAD`
+# receiver chunks with one. Its constructor needs a thread for each worker, so the factor can only
+# be 1. macOS cannot pin threads to cores, so every round runs each thread
 # count once, in an order that rotates from round to round, and a speed-up is taken within one
 # round: the one-thread time of that round over the n-thread time of that round.
 #
@@ -56,7 +57,7 @@ function child_measure(PM, N, ::Type{T}, threads, nchunks, entries, warmup, samp
     nl = PM.neighbor_list(P, C, model.r_max)
     ws = PM.MACEWorkspace{T}(model, length(z), nl.n_edges; elements = z, nchunks)
     res = PM.MACEResult{T}(length(z))
-    extra = threads == 1 ? () : (PM.ThreadedChunks(),)
+    extra = threads == 1 ? () : (PM.ThreadedChunks(ws),)
     for name in entries
         f = name == "mace_energy_forces!" ? PM.mace_energy_forces! : PM.mace_energy!
         for _ in 1:warmup

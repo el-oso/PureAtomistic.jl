@@ -218,36 +218,36 @@ end
     # edges within r_max, one element (Cu). The workspaces hold the contraction matrices of Cu:
     # 153 · (64 + 64 + 16) · 128 elements of T, 22,560,768 bytes in Float64 and 11,280,384 in
     # Float32 ("forces: contraction matrices of the workspace elements"), 2,055.5 and 1,027.7 bytes
-    # per atom here. Measured with one receiver chunk: 91,612.8 bytes per atom in Float64 and
-    # 45,812.2 in Float32 with the matrices; 89,557.4 and 44,784.4 without them. Each bound is the
+    # per atom here. Measured with one receiver chunk: 91,620.8 bytes per atom in Float64 and
+    # 45,820.2 in Float32 with the matrices; 89,565.4 and 44,792.5 without them. Each bound is the
     # next whole byte; a per-atom buffer adds at least 4 bytes per atom.
     n = 10_976
     matrices(T) = 153 * (64 + 64 + 16) * 128 * sizeof(T)
     b64 = WorkspaceMemory.workspace_bytes_per_atom(MACEModel{Float64}(ck), Float64, n, 856_128; edge_chunk = 4096, elements = (29,))
-    @test b64 <= 91_613
-    @test b64 - matrices(Float64) / n <= 89_558
+    @test b64 <= 91_621
+    @test b64 - matrices(Float64) / n <= 89_566
     GC.gc()
     b32 = WorkspaceMemory.workspace_bytes_per_atom(MACEModel{Float32}(ck), Float32, n, 856_128; edge_chunk = 4096, elements = (29,))
-    @test b32 <= 45_813
-    @test b32 - matrices(Float32) / n <= 44_785
+    @test b32 <= 45_821
+    @test b32 - matrices(Float32) / n <= 44_793
     GC.gc()
     # Every further receiver chunk adds its edge-chunk buffers (102 MB in Float64 at
     # `edge_chunk = 4096`, independent of the atom count), its block buffers (15 MB at
     # `block = 256`), its symmetric-contraction scratch (0.8 MB for the per-atom kernel and 14.2 MB
     # for the matrix products over 64 atoms) and a sender derivative of 4,096 bytes per atom; the
-    # chunks share the matrices. Measured in Float64 with the matrices: 139,954.9 bytes per atom
-    # with 4 chunks and 204,411.1 with 8 (137,899.5 and 202,355.6 without them); each bound is
+    # chunks share the matrices. Measured in Float64 with the matrices: 139,963.0 bytes per atom
+    # with 4 chunks and 204,419.1 with 8; each bound is
     # the next whole byte.
-    for (nchunks, bound) in ((4, 139_955), (8, 204_412))
+    for (nchunks, bound) in ((4, 139_963), (8, 204_420))
         b = WorkspaceMemory.workspace_bytes_per_atom(MACEModel{Float64}(ck), Float64, n, 856_128; edge_chunk = 4096, nchunks, elements = (29,))
         @test b > b64
         @test b <= bound
         GC.gc()
     end
     # With several chunks `edge_chunk` defaults to 1024, a quarter of the edge-chunk buffers in
-    # every chunk. Measured in Float64 with the matrices: 112,029.3 bytes per atom with 4 chunks
-    # and 148,559.8 with 8.
-    for (nchunks, bound) in ((4, 112_030), (8, 148_560))
+    # every chunk. Measured in Float64 with the matrices: 112,037.3 bytes per atom with 4 chunks
+    # and 148,567.8 with 8.
+    for (nchunks, bound) in ((4, 112_038), (8, 148_568))
         b = WorkspaceMemory.workspace_bytes_per_atom(MACEModel{Float64}(ck), Float64, n, 856_128; nchunks, elements = (29,))
         @test b <= bound
         GC.gc()

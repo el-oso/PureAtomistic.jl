@@ -33,7 +33,7 @@ struct Contraction{T}
         end
         s1, s2, s3 = _tail(size(U1), lead), _tail(size(U2), lead), _tail(size(U3), lead)
         L = s1[1]
-        m_ = lead ? string(nm, ", ") : ""
+        m_ = lead ? string(nm) * ", " : ""
         s2[1] == s2[2] == L || throw(DimensionMismatch(lazy"tensors: symmetric contraction: U_matrix_2 has size $(size(U2)), expected ($m_$L, $L, K)"))
         s3[1] == s3[2] == s3[3] == L || throw(DimensionMismatch(lazy"tensors: symmetric contraction: U_matrix_3 has size $(size(U3)), expected ($m_$L, $L, $L, K)"))
         _check_weights(U3, "U_matrix_3", s3[4], Wmax, "weights_max")
@@ -272,13 +272,14 @@ function symmetric_contraction_pullback!(
 end
 
 """
-    ContractionMatrices{T}(sc; forward = true)
+    ContractionMatrices{T}(sc, species; forward = true)
 
 A [`SymmetricContraction`](@ref) `sc` as dense matrices per species and channel, for the forms of
 [`symmetric_contraction!`](@ref) and [`symmetric_contraction_pullback!`](@ref) that run as matrix
-products over groups of atoms. The matrices of species `s` are built by
-[`contraction_matrices!`](@ref); a new value holds none. With `forward = false` only the pullback
-matrices are built.
+products over groups of atoms. The constructor allocates the matrices of each species index in
+`species` (repeats allowed), zeroed; [`contraction_matrices!`](@ref) fills those of one species, and
+only a filled species can be evaluated. A species not in `species` holds no storage. With
+`forward = false` only the pullback matrices are allocated and filled.
 
 For one atom of species `s` and one channel `c`, with `L` ell indices and `K_out` outputs, the
 `nf = L(L + 1)/2 + L + 1` features are the products `X[c, x] X[c, i]` for `x ≤ i` (in the order
@@ -303,14 +304,23 @@ struct ContractionMatrices{T}
     n_species::Int
     forward::Bool
     pairs::Vector{NTuple{2, Int}}    # (x, i) of feature q, x ≤ i
-    F::Vector{Array{T, 3}}           # per species: nf × K_out·L × C, or 0 × 0 × 0 until built
+    F::Vector{Array{T, 3}}           # per species: nf × K_out·L × C, or 0 × 0 × 0 without storage
     G::Vector{Array{T, 3}}
-    function ContractionMatrices{T}(sc::SymmetricContraction; forward::Bool = true) where {T}
+    built::Vector{Bool}              # per species: whether `contraction_matrices!` has filled it
+    function ContractionMatrices{T}(sc::SymmetricContraction, species; forward::Bool = true) where {T}
         ct = first(sc.contractions)
         C, L, ns = size(ct.Wmax, 1), ct.n_ell, size(ct.Wmax, 3)
         pairs = [(x, i) for i in 1:L for x in 1:i]
-        empty() = [Array{T, 3}(undef, 0, 0, 0) for _ in 1:ns]
-        return new{T}(C, L, n_outputs(sc), ns, forward, pairs, empty(), empty())
+        nf, ncol = length(pairs) + L + 1, n_outputs(sc) * L
+        F = [Array{T, 3}(undef, 0, 0, 0) for _ in 1:ns]
+        G = [Array{T, 3}(undef, 0, 0, 0) for _ in 1:ns]
+        for s in species
+            1 <= s <= ns || throw(ArgumentError(lazy"tensors: species index $s is outside 1:$ns"))
+            isempty(G[s]) || continue
+            forward && (F[s] = zeros(T, nf, ncol, C))
+            G[s] = zeros(T, nf, ncol, C)
+        end
+        return new{T}(C, L, n_outputs(sc), ns, forward, pairs, F, G, fill(false, ns))
     end
 end
 
@@ -324,20 +334,20 @@ _pair_row(x::Int, i::Int) = x <= i ? div(i * (i - 1), 2) + x : div(x * (x - 1), 
 """
     contraction_matrices!(cm, sc, s) -> cm
 
-Builds the matrices of species `s` in `cm` from the contraction `sc` that `cm` was made from, unless
-they are built already. Building allocates the matrices; a call for a built species does not
-allocate.
+Fills the matrices of species `s` in `cm` from the contraction `sc` that `cm` was made from, unless
+they are filled already. It writes only the storage the constructor of `cm` allocated for `s`, and
+throws when there is none.
 """
 function contraction_matrices!(cm::ContractionMatrices{T}, sc::SymmetricContraction{T}, s::Int) where {T}
     1 <= s <= cm.n_species || throw(ArgumentError(lazy"tensors: species index $s is outside 1:$(cm.n_species)"))
-    isempty(cm.G[s]) || return cm
+    isempty(cm.G[s]) && throw(ArgumentError(lazy"tensors: species $s has no storage in these contraction matrices; list it when they are made"))
+    cm.built[s] && return cm
     ct1 = first(sc.contractions)
     (size(ct1.Wmax, 1), ct1.n_ell, n_outputs(sc), size(ct1.Wmax, 3)) == (cm.C, cm.L, cm.K_out, cm.n_species) ||
         throw(DimensionMismatch("tensors: contraction matrices and symmetric contraction differ in channels, ells, outputs or species"))
     C, L = cm.C, cm.L
     np, nf = length(cm.pairs), _n_features(cm)
-    F = zeros(T, cm.forward ? nf : 0, cm.forward ? _n_columns(cm) : 0, cm.forward ? C : 0)
-    G = zeros(T, nf, _n_columns(cm), C)
+    F, G = cm.F[s], cm.G[s]
     col(j, w) = (j - 1) * L + w
     o = 0
     for ct in sc.contractions
@@ -361,8 +371,7 @@ function contraction_matrices!(cm::ContractionMatrices{T}, sc::SymmetricContract
         end
         o += 2ct.l + 1
     end
-    cm.F[s] = F
-    cm.G[s] = G
+    cm.built[s] = true
     return cm
 end
 
@@ -401,7 +410,7 @@ function _check_matrix_args(cm::ContractionMatrices, B, bname::String, X, specie
         throw(DimensionMismatch("tensors: contraction buffers are smaller than the contraction matrices"))
     for s in species
         1 <= s <= cm.n_species || throw(ArgumentError(lazy"tensors: species index $s is outside 1:$(cm.n_species)"))
-        isempty(cm.G[s]) && throw(ArgumentError(lazy"tensors: species $s has no contraction matrices"))
+        cm.built[s] || throw(ArgumentError(lazy"tensors: species $s has no contraction matrices"))
     end
     return nothing
 end
@@ -491,7 +500,7 @@ function symmetric_contraction!(
     _check_matrix_args(cm, B, "B", X, species, buf)
     nb = length(buf.atoms)
     for s in 1:cm.n_species
-        isempty(cm.G[s]) && continue
+        cm.built[s] || continue
         n = 0
         for a in eachindex(species)
             species[a] == s || continue
@@ -524,7 +533,7 @@ function symmetric_contraction_pullback!(
         throw(DimensionMismatch(lazy"tensors: symmetric contraction expects dX of size $(size(X)), got $(size(dX))"))
     nb = length(buf.atoms)
     for s in 1:cm.n_species
-        isempty(cm.G[s]) && continue
+        cm.built[s] || continue
         n = 0
         for a in eachindex(species)
             species[a] == s || continue

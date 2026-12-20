@@ -63,22 +63,21 @@ end
 # Submodules of the ModuleList (or other container) state `st`, in order.
 submodules(t::PickleTree, st::Int, path::String) = [v for (_, v) in dict_pairs(t, module_dict(t, st, "_modules", path))]
 
-# The tensor stored under `key` in the `_buffers` dict of the module state `st`.
-function buffer_tensor(a::TorchArchive, t::PickleTree, st::Int, key::String, path::String)
+# The tensor of element type `T` stored under `key` in the `_buffers` dict of the module state `st`.
+function buffer_tensor(a::TorchArchive, t::PickleTree, st::Int, key::String, path::String, ::Type{T}) where {T}
     i = dict_get(t, module_dict(t, st, "_buffers", path), key)
     (iszero(i) || !node_is_call(t, i, "torch._utils._rebuild_tensor_v2")) && error(lazy"checkpoint: $(describe_module(path)) has no tensor buffer $key")
-    return read_tensor(a, t, i, string(path, key), false)
+    return read_tensor(a, t, i, string(path, key), false, T)
 end
 
 function float_scalar(a::TorchArchive, t::PickleTree, st::Int, key::String, path::String)
-    x = buffer_tensor(a, t, st, key, path)
-    (x isa CheckpointTensor{Float64} && numel(x) == 1) || error(lazy"checkpoint: $path$key is not a Float64 scalar")
+    x = buffer_tensor(a, t, st, key, path, Float64)
+    numel(x) == 1 || error(lazy"checkpoint: $path$key is not a Float64 scalar")
     return x.data[1]
 end
 
 function int_buffer(a::TorchArchive, t::PickleTree, st::Int, key::String, path::String)
-    x = buffer_tensor(a, t, st, key, path)
-    x isa CheckpointTensor{Int64} || error(lazy"checkpoint: $path$key is not an Int64 tensor")
+    x = buffer_tensor(a, t, st, key, path, Int64)
     return Vector{Int}(x.data)
 end
 
@@ -225,15 +224,15 @@ function read_hyperparameters(a::TorchArchive, t::PickleTree)
     n = num_interactions[1]
     interactions = InteractionSpec[]
     for (k, m) in enumerate(submodules(t, module_state(t, submodule(t, st, "interactions", ""), "interactions."), "interactions."))
-        push!(interactions, read_interaction(a, t, m, string("interactions.", k - 1, ".")))
+        push!(interactions, read_interaction(a, t, m, "interactions." * string(k - 1) * "."))
     end
     correlations = Int[]
     for (k, m) in enumerate(submodules(t, module_state(t, submodule(t, st, "products", ""), "products."), "products."))
-        push!(correlations, read_correlation(t, m, string("products.", k - 1, ".")))
+        push!(correlations, read_correlation(t, m, "products." * string(k - 1) * "."))
     end
     readouts = ReadoutSpec[]
     for (k, m) in enumerate(submodules(t, module_state(t, submodule(t, st, "readouts", ""), "readouts."), "readouts."))
-        push!(readouts, read_readout(t, m, string("readouts.", k - 1, ".")))
+        push!(readouts, read_readout(t, m, "readouts." * string(k - 1) * "."))
     end
     (length(interactions) == n && length(correlations) == n && length(readouts) == n) ||
         error(lazy"checkpoint: num_interactions is $n but the model has $(length(interactions)) interactions, $(length(correlations)) products and $(length(readouts)) readouts")

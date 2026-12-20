@@ -85,76 +85,41 @@ const OP_BUILD = UInt8('b')
 const OP_BINPERSID = UInt8('Q')
 const OP_STOP = UInt8('.')
 
-mutable struct Unpickler{V <: AbstractVector{UInt8}}
-    data::V
-    pos::Int                    # index of the next unread byte
-    nodes::Vector{PickleNode}
-    stack::Vector{Int32}        # node indices
-    marks::Vector{Int}          # stack lengths at each MARK
-    memo::Dict{Int, Int32}
+# The byte of `data` at index `pos`.
+function byte_at(data::AbstractVector{UInt8}, pos::Int)
+    pos <= lastindex(data) || error("unpickle: unexpected end of data")
+    return data[pos]
 end
 
-function take_byte!(u::Unpickler)
-    u.pos <= lastindex(u.data) || error("unpickle: unexpected end of data")
-    b = u.data[u.pos]
-    u.pos += 1
-    return b
-end
-
-# Unsigned little-endian integer of type T.
-function take_le!(u::Unpickler, ::Type{T}) where {T <: Unsigned}
-    u.pos + sizeof(T) - 1 <= lastindex(u.data) || error("unpickle: unexpected end of data")
+# The unsigned little-endian integer of type `T` at index `pos` of `data`.
+function le_at(data::AbstractVector{UInt8}, pos::Int, ::Type{T}) where {T <: Unsigned}
+    pos + sizeof(T) - 1 <= lastindex(data) || error("unpickle: unexpected end of data")
     x = zero(T)
     for k in 0:(sizeof(T) - 1)
-        x |= T(u.data[u.pos + k]) << (8k)
+        x |= T(data[pos + k]) << (8k)
     end
-    u.pos += sizeof(T)
     return x
 end
 
-function take_string!(u::Unpickler, n::Integer)
-    n >= 0 && u.pos + n - 1 <= lastindex(u.data) || error("unpickle: unexpected end of data")
-    s = String(u.data[u.pos:(u.pos + n - 1)])
-    u.pos += n
-    return s
+# The `n` bytes of `data` from index `pos` as a string.
+function string_at(data::AbstractVector{UInt8}, pos::Int, n::Integer)
+    (n >= 0 && pos + n - 1 <= lastindex(data)) || error("unpickle: unexpected end of data")
+    return String(data[pos:(pos + n - 1)])
 end
 
-# Text up to the next newline (consumed), as written by GLOBAL.
-function take_line!(u::Unpickler)
-    start = u.pos
-    while take_byte!(u) != UInt8('\n')
-    end
-    return String(u.data[start:(u.pos - 2)])
+# The text of `data` from index `pos` up to the next newline, without it, as written by GLOBAL.
+function line_at(data::AbstractVector{UInt8}, pos::Int)
+    stop = findnext(==(UInt8('\n')), data, pos)
+    isnothing(stop) && error("unpickle: unexpected end of data")
+    return String(data[pos:(stop - 1)])
 end
 
-function push_node!(u::Unpickler, node::PickleNode)
-    push!(u.nodes, node)
-    idx = Int32(length(u.nodes))
-    push!(u.stack, idx)
-    return idx
-end
-
-function pop_node!(u::Unpickler, at::Int)
-    isempty(u.stack) && error(lazy"unpickle: stack underflow at byte $at")
-    # A MARK must stay below every value an opcode consumes.
-    (isempty(u.marks) || length(u.stack) > u.marks[end]) || error(lazy"unpickle: stack underflow at byte $at")
-    return pop!(u.stack)
-end
-
-function pop_mark!(u::Unpickler, at::Int)
-    isempty(u.marks) && error(lazy"unpickle: missing MARK at byte $at")
-    m = pop!(u.marks)
-    items = u.stack[(m + 1):end]
-    resize!(u.stack, m)
-    return items
-end
-
-function pop_n!(u::Unpickler, n::Int, at::Int)
-    items = Vector{Int32}(undef, n)
-    for k in n:-1:1
-        items[k] = pop_node!(u, at)
-    end
-    return items
+# Throws unless the stack holds a value an opcode at byte `at` may consume: a MARK must stay below
+# every value an opcode consumes.
+function check_pop(stack::Vector{Int32}, marks::Vector{Int}, at::Int)
+    isempty(stack) && error(lazy"unpickle: stack underflow at byte $at")
+    (isempty(marks) || length(stack) > marks[end]) || error(lazy"unpickle: stack underflow at byte $at")
+    return nothing
 end
 
 function opcode_name(op::UInt8)
@@ -165,44 +130,35 @@ function opcode_name(op::UInt8)
     return "BUILD"
 end
 
-# Confirms `u.nodes[idx]` has kind `kind` for opcode `op` at byte `at`.
-function require_kind(u::Unpickler, idx::Int32, kind::PickleKind, what::String, op::UInt8, at::Int)
-    u.nodes[idx].kind == kind || error(lazy"unpickle: $(opcode_name(op)) at byte $at requires a $what target")
+# Confirms `nodes[idx]` has kind `kind` for opcode `op` at byte `at`.
+function require_kind(nodes::Vector{PickleNode}, idx::Int32, kind::PickleKind, what::String, op::UInt8, at::Int)
+    nodes[idx].kind == kind || error(lazy"unpickle: $(opcode_name(op)) at byte $at requires a $what target")
     return nothing
 end
 
-function lookup_memo(u::Unpickler, key::Integer, op::UInt8, at::Int)
-    haskey(u.memo, Int(key)) || error(lazy"unpickle: BINGET of unset memo index $key at byte $at")
-    push!(u.stack, u.memo[Int(key)])
-    return nothing
-end
-
-function reduce_call!(u::Unpickler, at::Int)
-    args = pop_node!(u, at)
-    callable = pop_node!(u, at)
-    cn = u.nodes[callable]
-    an = u.nodes[args]
+# The node that REDUCE or NEWOBJ at byte `at` makes from the nodes `callable` and `args`.
+function call_node(nodes::Vector{PickleNode}, callable::Int32, args::Int32, at::Int)
+    cn = nodes[callable]
+    an = nodes[args]
     cn.kind == PK_GLOBAL || error(lazy"unpickle: REDUCE/NEWOBJ at byte $at needs a global callable")
     an.kind == PK_TUPLE || error(lazy"unpickle: REDUCE/NEWOBJ at byte $at needs a tuple of arguments")
     if cn.str == "collections.OrderedDict"
         isempty(an.items) || error(lazy"unpickle: collections.OrderedDict called with arguments at byte $at")
-        push_node!(u, PickleNode(PK_DICT))
+        return PickleNode(PK_DICT)
     elseif cn.str == "_codecs.encode"
         (
-            length(an.items) == 2 && u.nodes[an.items[1]].kind == PK_STR &&
-                u.nodes[an.items[2]].kind == PK_STR && u.nodes[an.items[2]].str == "latin1"
+            length(an.items) == 2 && nodes[an.items[1]].kind == PK_STR &&
+                nodes[an.items[2]].kind == PK_STR && nodes[an.items[2]].str == "latin1"
         ) ||
             error(lazy"unpickle: _codecs.encode at byte $at must be called as (str, \"latin1\")")
         bytes = UInt8[]
-        for c in u.nodes[an.items[1]].str
+        for c in nodes[an.items[1]].str
             UInt32(c) < 0x0100 || error(lazy"unpickle: _codecs.encode string at byte $at holds a code point above 255")
             push!(bytes, UInt8(c))
         end
-        push_node!(u, PickleNode(PK_BYTES; str = String(bytes)))
-    else
-        push_node!(u, PickleNode(PK_CALL; items = Int32[callable, args]))
+        return PickleNode(PK_BYTES; str = String(bytes))
     end
-    return nothing
+    return PickleNode(PK_CALL; items = Int32[callable, args])
 end
 
 """
@@ -214,109 +170,151 @@ throws an error naming the offending byte (1-based position of the opcode).
 """
 function unpickle(bytes::AbstractVector{UInt8})
     Base.require_one_based_indexing(bytes)
-    u = Unpickler{typeof(bytes)}(bytes, firstindex(bytes), PickleNode[], Int32[], Int[], Dict{Int, Int32}())
+    pos = firstindex(bytes)           # index of the next unread byte
+    nodes = PickleNode[]
+    stack = Int32[]                   # node indices
+    marks = Int[]                     # stack lengths at each MARK
+    memo = Dict{Int, Int32}()
     while true
-        at = u.pos
-        op = take_byte!(u)
+        at = pos
+        op = byte_at(bytes, pos)
+        pos += 1
+        # The node an opcode creates, pushed onto the stack after the branch.
+        node = PickleNode(PK_NONE)
+        pushes = false
         if op == OP_PROTO
-            v = take_byte!(u)
+            v = byte_at(bytes, pos)
+            pos += 1
             v == 0x02 || error(lazy"unpickle: unsupported pickle protocol $v")
         elseif op == OP_GLOBAL
-            mod = take_line!(u)
-            name = take_line!(u)
+            mod = line_at(bytes, pos)
+            pos += ncodeunits(mod) + 1
+            name = line_at(bytes, pos)
+            pos += ncodeunits(name) + 1
             full = string(mod, ".", name)
             full in ALLOWED_GLOBALS || error(lazy"unpickle: global $full is not allowed (byte $at)")
-            push_node!(u, PickleNode(PK_GLOBAL; str = full))
-        elseif op == OP_BINPUT
-            isempty(u.stack) && error(lazy"unpickle: stack underflow at byte $at")
-            u.memo[Int(take_byte!(u))] = u.stack[end]
-        elseif op == OP_LONG_BINPUT
-            isempty(u.stack) && error(lazy"unpickle: stack underflow at byte $at")
-            u.memo[Int(take_le!(u, UInt32))] = u.stack[end]
-        elseif op == OP_BINGET
-            lookup_memo(u, take_byte!(u), op, at)
-        elseif op == OP_LONG_BINGET
-            lookup_memo(u, take_le!(u, UInt32), op, at)
+            node, pushes = PickleNode(PK_GLOBAL; str = full), true
+        elseif op == OP_BINPUT || op == OP_LONG_BINPUT
+            isempty(stack) && error(lazy"unpickle: stack underflow at byte $at")
+            key = op == OP_BINPUT ? Int(byte_at(bytes, pos)) : Int(le_at(bytes, pos, UInt32))
+            pos += op == OP_BINPUT ? 1 : 4
+            memo[key] = stack[end]
+        elseif op == OP_BINGET || op == OP_LONG_BINGET
+            key = op == OP_BINGET ? Int(byte_at(bytes, pos)) : Int(le_at(bytes, pos, UInt32))
+            pos += op == OP_BINGET ? 1 : 4
+            haskey(memo, key) || error(lazy"unpickle: BINGET of unset memo index $key at byte $at")
+            push!(stack, memo[key])
         elseif op == OP_BININT
-            push_node!(u, PickleNode(PK_INT; int = reinterpret(Int32, take_le!(u, UInt32))))
+            node, pushes = PickleNode(PK_INT; int = reinterpret(Int32, le_at(bytes, pos, UInt32))), true
+            pos += 4
         elseif op == OP_BININT1
-            push_node!(u, PickleNode(PK_INT; int = take_byte!(u)))
+            node, pushes = PickleNode(PK_INT; int = byte_at(bytes, pos)), true
+            pos += 1
         elseif op == OP_BININT2
-            push_node!(u, PickleNode(PK_INT; int = take_le!(u, UInt16)))
+            node, pushes = PickleNode(PK_INT; int = le_at(bytes, pos, UInt16)), true
+            pos += 2
         elseif op == OP_BINFLOAT
             # The only big-endian operand in the format.
             x = UInt64(0)
-            for _ in 1:8
-                x = (x << 8) | UInt64(take_byte!(u))
+            for k in 0:7
+                x = (x << 8) | UInt64(byte_at(bytes, pos + k))
             end
-            push_node!(u, PickleNode(PK_FLOAT; float = reinterpret(Float64, x)))
+            pos += 8
+            node, pushes = PickleNode(PK_FLOAT; float = reinterpret(Float64, x)), true
         elseif op == OP_BINUNICODE
-            s = take_string!(u, take_le!(u, UInt32))
+            len = le_at(bytes, pos, UInt32)
+            pos += 4
+            s = string_at(bytes, pos, len)
+            pos += Int(len)
             isvalid(s) || error(lazy"unpickle: string at byte $at is not valid UTF-8")
-            push_node!(u, PickleNode(PK_STR; str = s))
+            node, pushes = PickleNode(PK_STR; str = s), true
         elseif op == OP_MARK
-            push!(u.marks, length(u.stack))
+            push!(marks, length(stack))
         elseif op == OP_EMPTY_TUPLE
-            push_node!(u, PickleNode(PK_TUPLE))
-        elseif op == OP_TUPLE
-            push_node!(u, PickleNode(PK_TUPLE; items = pop_mark!(u, at)))
+            node, pushes = PickleNode(PK_TUPLE), true
+        elseif op == OP_TUPLE || op == OP_APPENDS || op == OP_SETITEMS
+            isempty(marks) && error(lazy"unpickle: missing MARK at byte $at")
+            m = pop!(marks)
+            items = stack[(m + 1):end]
+            resize!(stack, m)
+            if op == OP_TUPLE
+                node, pushes = PickleNode(PK_TUPLE; items), true
+            else
+                op == OP_SETITEMS && !iseven(length(items)) &&
+                    error(lazy"unpickle: SETITEMS at byte $at has an odd number of items")
+                check_pop(stack, marks, at)
+                target = pop!(stack)
+                require_kind(nodes, target, op == OP_APPENDS ? PK_LIST : PK_DICT, op == OP_APPENDS ? "list" : "dict", op, at)
+                append!(nodes[target].items, items)
+                push!(stack, target)
+            end
         elseif op == OP_TUPLE1 || op == OP_TUPLE2 || op == OP_TUPLE3
-            push_node!(u, PickleNode(PK_TUPLE; items = pop_n!(u, Int(op - OP_TUPLE1) + 1, at)))
+            n = Int(op - OP_TUPLE1) + 1
+            items = Vector{Int32}(undef, n)
+            for k in n:-1:1
+                check_pop(stack, marks, at)
+                items[k] = pop!(stack)
+            end
+            node, pushes = PickleNode(PK_TUPLE; items), true
         elseif op == OP_EMPTY_LIST
-            push_node!(u, PickleNode(PK_LIST))
+            node, pushes = PickleNode(PK_LIST), true
         elseif op == OP_EMPTY_DICT
-            push_node!(u, PickleNode(PK_DICT))
+            node, pushes = PickleNode(PK_DICT), true
         elseif op == OP_APPEND
-            v = pop_node!(u, at)
-            target = pop_node!(u, at)
-            require_kind(u, target, PK_LIST, "list", op, at)
-            push!(u.nodes[target].items, v)
-            push!(u.stack, target)
-        elseif op == OP_APPENDS
-            vs = pop_mark!(u, at)
-            target = pop_node!(u, at)
-            require_kind(u, target, PK_LIST, "list", op, at)
-            append!(u.nodes[target].items, vs)
-            push!(u.stack, target)
+            check_pop(stack, marks, at)
+            v = pop!(stack)
+            check_pop(stack, marks, at)
+            target = pop!(stack)
+            require_kind(nodes, target, PK_LIST, "list", op, at)
+            push!(nodes[target].items, v)
+            push!(stack, target)
         elseif op == OP_SETITEM
-            v = pop_node!(u, at)
-            k = pop_node!(u, at)
-            target = pop_node!(u, at)
-            require_kind(u, target, PK_DICT, "dict", op, at)
-            push!(u.nodes[target].items, k, v)
-            push!(u.stack, target)
-        elseif op == OP_SETITEMS
-            kvs = pop_mark!(u, at)
-            iseven(length(kvs)) || error(lazy"unpickle: SETITEMS at byte $at has an odd number of items")
-            target = pop_node!(u, at)
-            require_kind(u, target, PK_DICT, "dict", op, at)
-            append!(u.nodes[target].items, kvs)
-            push!(u.stack, target)
+            check_pop(stack, marks, at)
+            v = pop!(stack)
+            check_pop(stack, marks, at)
+            k = pop!(stack)
+            check_pop(stack, marks, at)
+            target = pop!(stack)
+            require_kind(nodes, target, PK_DICT, "dict", op, at)
+            push!(nodes[target].items, k, v)
+            push!(stack, target)
         elseif op == OP_NONE
-            push_node!(u, PickleNode(PK_NONE))
+            node, pushes = PickleNode(PK_NONE), true
         elseif op == OP_NEWTRUE
-            push_node!(u, PickleNode(PK_BOOL; int = 1))
+            node, pushes = PickleNode(PK_BOOL; int = 1), true
         elseif op == OP_NEWFALSE
-            push_node!(u, PickleNode(PK_BOOL; int = 0))
+            node, pushes = PickleNode(PK_BOOL; int = 0), true
         elseif op == OP_REDUCE || op == OP_NEWOBJ
-            reduce_call!(u, at)
+            check_pop(stack, marks, at)
+            args = pop!(stack)
+            check_pop(stack, marks, at)
+            callable = pop!(stack)
+            node, pushes = call_node(nodes, callable, args, at), true
         elseif op == OP_BUILD
-            state = pop_node!(u, at)
-            target = pop_node!(u, at)
-            require_kind(u, target, PK_CALL, "call", op, at)
-            length(u.nodes[target].items) == 2 || error(lazy"unpickle: second BUILD at byte $at on one object")
-            push!(u.nodes[target].items, state)
-            push!(u.stack, target)
+            check_pop(stack, marks, at)
+            state = pop!(stack)
+            check_pop(stack, marks, at)
+            target = pop!(stack)
+            require_kind(nodes, target, PK_CALL, "call", op, at)
+            length(nodes[target].items) == 2 || error(lazy"unpickle: second BUILD at byte $at on one object")
+            push!(nodes[target].items, state)
+            push!(stack, target)
         elseif op == OP_BINPERSID
-            pid = pop_node!(u, at)
-            push_node!(u, PickleNode(PK_PERSID; items = Int32[pid]))
+            check_pop(stack, marks, at)
+            pid = pop!(stack)
+            node, pushes = PickleNode(PK_PERSID; items = Int32[pid]), true
         elseif op == OP_STOP
-            root = pop_node!(u, at)
-            isempty(u.stack) || error(lazy"unpickle: stack not empty after STOP at byte $at")
-            u.pos > lastindex(u.data) || error(lazy"unpickle: trailing data after STOP at byte $(u.pos)")
-            return PickleTree(u.nodes, root)
+            check_pop(stack, marks, at)
+            root = pop!(stack)
+            isempty(stack) || error(lazy"unpickle: stack not empty after STOP at byte $at")
+            pos > lastindex(bytes) || error(lazy"unpickle: trailing data after STOP at byte $pos")
+            return PickleTree(nodes, root)
         else
             error(lazy"unpickle: unsupported opcode 0x$(string(op; base = 16, pad = 2)) at byte $at")
+        end
+        if pushes
+            push!(nodes, node)
+            push!(stack, Int32(length(nodes)))
         end
     end
     return

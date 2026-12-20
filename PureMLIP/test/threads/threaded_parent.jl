@@ -4,15 +4,11 @@
 # and `structure` is `LammpsReference.structure`.
 using Test, LinearAlgebra, PureMLIP
 
-# The bytes the first threaded evaluation of a new workspace allocates, and the first after
-# `close(ws)`, for `mace_energy_forces!` and `mace_energy!`, measured on cu_bench(2) with 4 threads
-# (see docs/src/model.md). The figures below were measured on macOS arm64, Julia 1.12.7 and
-# 1.13.3; elsewhere the gate is an upper bound of twice the figure.
+# The bytes the first evaluation with a new `ThreadedChunks` allocates, and the first with one made
+# after `close` of the one before, for `mace_energy_forces!` and `mace_energy!`, on cu_bench(2)
+# with 4 threads (see docs/src/model.md).
 #
-# OpenBLAS: the figures are the same in both precisions and both entry points, and the same in 3
-# fresh processes on both Julia versions.
-const FIRST_CALL_OPENBLAS = Dict(2 => 5664, 4 => 7808, 8 => 12432)
-const RESTART_OPENBLAS = Dict(2 => 384, 4 => 1152, 8 => 2688)
+# OpenBLAS: none, on every platform; the constructor of the `ThreadedChunks` starts the workers.
 
 # PureBLAS: the scratch each worker retains is the same every time, but the total of an
 # evaluation with `mace_energy_forces!` varies between processes (Float64, 4 chunks: 23.4 to 37.6
@@ -33,10 +29,6 @@ const PUREBLAS_MIN = 512 * 1024
 # Whether the figures above were measured on this platform.
 const MEASURED_PLATFORM = Sys.isapple() && Sys.ARCH === :aarch64
 
-# Checks the bytes of one evaluation against the OpenBLAS figure `exact`.
-function check_openblas_bytes(bytes, exact)
-    return MEASURED_PLATFORM ? (@test bytes == exact) : (@test bytes <= 2 * exact)
-end
 
 function check_pureblas_bytes(bytes, T, entry, nchunks)
     largest = PUREBLAS_LARGEST[(T, entry, nchunks)]
@@ -66,10 +58,10 @@ function check_threaded_child(lines, ck, lammps, structure; pureblas::Bool = fal
             @test frombits(T, f[5], (3, n)) == r.forces
             @test frombits(T, f[6], (3, 3)) == r.virial
             @test frombits(T, f[7], (3, 3)) == r.stress
-            @test frombits(T, f[8]) == r.energy           # mace_energy! with ThreadedChunks()
+            @test frombits(T, f[8]) == r.energy           # mace_energy! with a ThreadedChunks
             @test f[9] == "true"                           # a second threaded evaluation, same bits
-            # The workers of the workspace started in the first evaluation; later evaluations
-            # hand them their phases through channels and allocate nothing.
+            # The constructor of the ThreadedChunks started the workers; evaluations hand them
+            # their phases through condition variables of the OS and allocate nothing.
             @test parse(Int, f[10]) == 0                   # mace_energy_forces!
             @test parse(Int, f[11]) == 0                   # mace_energy!
             if name == "one atom"
@@ -80,8 +72,6 @@ function check_threaded_child(lines, ck, lammps, structure; pureblas::Bool = fal
                 ref = mace_energy_forces!(MACEResult{T}(n), MACEWorkspace{T}(m, n, nl.n_edges; elements = Z), m, P, C, Z, nl)
                 # Rounding bound 10·eps(T)·N relative to the largest magnitude of each quantity,
                 # with N = 1280 the largest inner dimension of any matrix product in the model.
-                # Measured over these cases: at most 12.3·eps(T) in Float64 (35 chunks) and
-                # 5.3·eps(T) in Float32.
                 tol = 10 * eps(T) * 1280
                 @test abs(r.energy - ref.energy) <= tol * abs(ref.energy)
                 @test maximum(abs, r.node_energies - ref.node_energies) <= tol * maximum(abs, ref.node_energies)
@@ -95,21 +85,22 @@ function check_threaded_child(lines, ck, lammps, structure; pureblas::Bool = fal
     for f in first_rows
         T, nchunks = f[2] == "Float64" ? Float64 : Float32, parse(Int, f[3])
         @testset "first evaluation, $T, $nchunks chunks" begin
-            rows_bytes = (
-                (:forces, parse(Int, f[4]), RESTART_OPENBLAS[nchunks], parse(Int, f[6])),
-                (:energy, parse(Int, f[5]), RESTART_OPENBLAS[nchunks], parse(Int, f[7])),
-            )
-            for (entry, first_bytes, restart_exact, restart_bytes) in rows_bytes
+            rows_bytes = ((:forces, parse(Int, f[4]), parse(Int, f[6])), (:energy, parse(Int, f[5]), parse(Int, f[7])))
+            for (entry, first_bytes, restart_bytes) in rows_bytes
                 if pureblas
                     check_pureblas_bytes(first_bytes, T, entry, nchunks)
                     check_pureblas_bytes(restart_bytes, T, entry, nchunks)
                 else
-                    check_openblas_bytes(first_bytes, FIRST_CALL_OPENBLAS[nchunks])
-                    check_openblas_bytes(restart_bytes, restart_exact)
+                    @test first_bytes == 0
+                    @test restart_bytes == 0
                 end
             end
         end
     end
+    # Five chunks under four threads: the constructor names the bound and the thread counts.
+    @test [f[2] for f in rows("LIMIT")] == [
+        "ArgumentError: model: 5 receiver chunks need 4 worker threads besides the calling one, and 3 are free: Julia runs 4 default threads, the calling task holds 1 and other ThreadedChunks hold 0. Use at most 4 chunks, or start Julia with more threads (-t)",
+    ]
     # The LAMMPS-MACE references, with the targets of "forces and virial match LAMMPS-MACE".
     lammps_rows = rows("LAMMPS")
     @test length(lammps_rows) == length(lammps["structures"])

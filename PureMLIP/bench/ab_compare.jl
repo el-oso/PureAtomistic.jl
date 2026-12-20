@@ -36,7 +36,7 @@
 #   PUREMLIP_AB_THREADS      Julia threads of the head side (default 1). Above 1 the head child runs
 #                            under `-t <n>,0 --gcthreads=1,0`, its MACEWorkspace has
 #                            PUREMLIP_AB_NCHUNKS receiver chunks (default: the thread count), and both
-#                            entry points get `ThreadedChunks()`; the base side keeps one thread
+#                            entry points get a `ThreadedChunks`; the base side keeps one thread
 #                            and its default workspace. BLAS keeps one thread on both sides, and
 #                            a PureBLAS side asserts that its own thread pool is off
 #                            (`PureBLAS.get_num_threads() == 1`).
@@ -122,8 +122,8 @@ function workspace(PM, ::Type{T}, model, n_atoms, n_edges, z, nchunks, edge_chun
 end
 
 function measure(PM, cases, threads, nchunks, edge_chunk)
-    # `ThreadedChunks()` as the last argument on a threaded side, no extra argument otherwise.
-    extra = threads > 1 ? (PM.ThreadedChunks(),) : ()
+    # A `ThreadedChunks` of the workspace as the last argument on a threaded side, no extra argument
+    # otherwise; it is closed after its case, so that the next case finds the threads free.
     ck = PM.load_mace_checkpoint(joinpath(ENV["PUREMLIP_CHECKPOINT_DIR"], "mace-mpa-0-medium.model"))
     for (N, T) in cases
         cu = Main.cu_bench(N)
@@ -133,6 +133,7 @@ function measure(PM, cases, threads, nchunks, edge_chunk)
         z = cu.atomic_numbers
         nl = PM.neighbor_list(positions, cell, model.r_max; extra_capacity = 64)
         ws = workspace(PM, T, model, length(z), nl.n_edges, z, nchunks, edge_chunk)
+        extra = threads > 1 ? (PM.ThreadedChunks(ws),) : ()
         println("EDGE_CHUNK\t", N, ":", T === Float64 ? 64 : 32, "\t", ws.edge_chunk)
         ews = energy_workspace(PM, T, model, length(z), nl.n_edges, ws)
         res = PM.MACEResult{T}(length(z))
@@ -149,6 +150,7 @@ function measure(PM, cases, threads, nchunks, edge_chunk)
             cal1 = calibrate()
             println("RESULT\t", N, ":", T === Float64 ? 64 : 32, "\t", name, "\t", t, "\t", cal0, "\t", cal1)
         end
+        foreach(close, extra)
     end
     return
 end

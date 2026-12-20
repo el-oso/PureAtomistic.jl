@@ -153,7 +153,7 @@ end
         species = shuffle(rng, [fill(29, 70); fill(1, 50); fill(63, 30)])
         n = length(species)
         for (k, sc) in enumerate(m.product)
-            cm = Tn.ContractionMatrices{T}(sc)
+            cm = Tn.ContractionMatrices{T}(sc, (29, 1, 63))
             foreach(s -> Tn.contraction_matrices!(cm, sc, s), (29, 1, 63))
             buf = Tn.ContractionBuffers{T}(cm)
             K = Tn.n_outputs(sc)
@@ -171,7 +171,7 @@ end
             @test maximum(abs, Bm - B) <= tol * maximum(abs, B)
             @test maximum(abs, dXm - dX) <= tol * maximum(abs, dX)
             # The pullback matrices alone give the same pullback.
-            cmb = Tn.ContractionMatrices{T}(sc; forward = false)
+            cmb = Tn.ContractionMatrices{T}(sc, (29, 1, 63); forward = false)
             foreach(s -> Tn.contraction_matrices!(cmb, sc, s), (29, 1, 63))
             @test Tn.symmetric_contraction_pullback!(similar(X), cmb, dB, X, species, buf) == dXm
             # A second call for a built species keeps its matrices.
@@ -189,7 +189,7 @@ end
     rng = Xoshiro(29)
     X = 0.3 .* randn(rng, 128, 16, 3); species = [29, 1, 29]
     dB = randn(rng, 128, 4, 3)
-    cm = Tn.ContractionMatrices{Float64}(sc)
+    cm = Tn.ContractionMatrices{Float64}(sc, (29, 1))
     foreach(s -> Tn.contraction_matrices!(cm, sc, s), (29, 1))
     buf = Tn.ContractionBuffers{Float64}(cm; atoms = 2)
     dX = Tn.symmetric_contraction_pullback!(zeros(128, 16, 3), cm, dB, X, species, buf)
@@ -220,7 +220,7 @@ end
     sc = PureMLIP.Model.symmetric_contraction_from_state(st, "products.0", Float64)
     sc1 = PureMLIP.Model.symmetric_contraction_from_state(st, "products.1", Float64)
     X = 0.3 .* randn(Xoshiro(31), 128, 16, 2); species = [29, 1]
-    cm = Tn.ContractionMatrices{Float64}(sc)
+    cm = Tn.ContractionMatrices{Float64}(sc, (29, 1))
     foreach(s -> Tn.contraction_matrices!(cm, sc, s), species)
     buf = Tn.ContractionBuffers{Float64}(cm)
     B = Tn.symmetric_contraction!(zeros(128, 4, 2), cm, X, species, buf)
@@ -245,7 +245,9 @@ end
     @test_throws "tensors: species index 90 is outside 1:89" Tn.symmetric_contraction!(B, cm, X, [29, 90], buf)
     @test_throws "tensors: species 63 has no contraction matrices" Tn.symmetric_contraction_pullback!(dX, cm, dB, X, [29, 63], buf)
     @test_throws "tensors: species index 0 is outside 1:89" Tn.contraction_matrices!(cm, sc, 0)
-    cm1 = Tn.ContractionMatrices{Float64}(sc1; forward = false)
+    @test_throws "tensors: species 63 has no storage in these contraction matrices; list it when they are made" Tn.contraction_matrices!(cm, sc, 63)
+    @test_throws "tensors: species index 90 is outside 1:89" Tn.ContractionMatrices{Float64}(sc, (29, 90))
+    cm1 = Tn.ContractionMatrices{Float64}(sc1, (29, 1); forward = false)
     Tn.contraction_matrices!(cm1, sc1, 29)
     @test isempty(cm1.F[29]) && size(cm1.G[29]) == (153, 16, 128)
     @test_throws "tensors: these contraction matrices hold no forward matrices" Tn.symmetric_contraction!(zeros(128, 1, 2), cm1, X, [29, 29], buf)

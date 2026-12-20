@@ -103,7 +103,7 @@ per-atom linear layer of the first interaction, while that of the second interac
 per-atom buffer that the backward pass reads. Each further chunk adds its edge-chunk and block
 buffers and one per-atom array of the sender-derivative size; with `nchunks = 1` there is one
 set. The results for different `nchunks` agree up to rounding, and are the same for a given
-`nchunks`. With [`ThreadedChunks()`](@ref ThreadedChunks) the chunks run as tasks.
+`nchunks`. With a [`ThreadedChunks`](@ref) of the workspace the chunks run in parallel.
 
 The first product block (forward and pullback) and the pullback of the second run as matrix
 products over groups of up to 64 atoms of one species, with dense matrices per element
@@ -161,9 +161,8 @@ struct MACEWorkspace{T}
     dX2::Array{T, 3}                 # pool `mid`
     dx0::Array{T, 3}                 # ∂E/∂x[1], never written; pool `dx`
     ddensity::Matrix{T}              # n × 2
-    # The tasks of evaluations with `ThreadedChunks()`, and the atomic numbers they read: none
-    # until the first such evaluation.
-    workers::ChunkWorkers{_ChunkJob{T, MACEWorkspace{T}}}
+    # The copy of the atomic numbers that the workers of a `ThreadedChunks` evaluation read, one per
+    # atom.
     numbers::Vector{Int}
     function MACEWorkspace{T}(
             model::MACEModel, n_atoms::Integer, n_edges::Integer;
@@ -190,7 +189,10 @@ struct MACEWorkspace{T}
             )
         )
         ((dx1,), (dx0,)) = _pool(T, ((dims(model.up[2]),), (dims(model.up[1]),)))
-        contraction = (ContractionMatrices{T}(model.product[1]), ContractionMatrices{T}(model.product[2]; forward = false))
+        species = [_species_index(model, z) for z in elements]
+        contraction = (
+            ContractionMatrices{T}(model.product[1], species), ContractionMatrices{T}(model.product[2], species; forward = false),
+        )
         chunks = ChunkBuffers{T}[
             ChunkBuffers{T}(model, chunk, nblock, c == 1 ? dx1 : zeros(T, dims(model.up[2])), contraction) for c in 1:nchunks
         ]
@@ -205,10 +207,10 @@ struct MACEWorkspace{T}
             node(model.readout0), node(model.readout1[2]), node(model.readout1[1]), dh2,
             dh1, dh1_part, (dB0, dB1),
             dX1, dX2, dx0, zeros(T, n, 2),
-            ChunkWorkers{_ChunkJob{T, MACEWorkspace{T}}}(), Int[],
+            zeros(Int, n),
         )
-        for z in elements
-            _contraction_matrices!(ws, model, _species_index(model, z))
+        for s in species
+            _contraction_matrices!(ws, model, s)
         end
         return ws
     end
@@ -467,7 +469,7 @@ function _species!(species::AbstractVector{Int}, model::MACEModel, atomic_number
     return species
 end
 
-# Builds the contraction matrices of species `s` in `ws`, unless it holds them already.
+# Fills the contraction matrices of species `s` in `ws`, unless they are filled already.
 function _contraction_matrices!(ws::MACEWorkspace{T}, model::MACEModel{T}, s::Int) where {T}
     contraction_matrices!(ws.contraction[1], model.product[1], s)
     contraction_matrices!(ws.contraction[2], model.product[2], s)
@@ -477,7 +479,7 @@ end
 # Every atom's species has its contraction matrices in `ws`.
 function _check_contraction_matrices(ws::MACEWorkspace, species::AbstractVector{Int}, atomic_numbers)
     for (s, z) in zip(species, atomic_numbers)
-        isempty(ws.contraction[2].G[s]) &&
+        ws.contraction[2].built[s] ||
             throw(ArgumentError(lazy"model: the workspace holds no contraction matrices for element $z; pass it in `elements` to the constructor"))
     end
     return nothing
@@ -487,48 +489,63 @@ end
 _node_energy(model::MACEModel, s::Int, pair, e1, e2) = model.e0[s] + (model.scale * ((pair + e1) + e2) + model.shift)
 
 """
-    ThreadedChunks()
+    ThreadedChunks(ws::MACEWorkspace)
 
-Passed as the last argument of [`mace_energy!`](@ref) or [`mace_energy_forces!`](@ref) with a
-[`MACEWorkspace`](@ref), it runs the receiver chunks of the workspace in parallel on the threads
-Julia was started with: chunks 1 to `nchunks - 1` on tasks that the workspace keeps (its
-workers), the last chunk on the calling task. The chunks write disjoint parts of the workspace and
-of the result, and every sum over chunks is taken in chunk order on one task, so the results are
-the same bits as without `ThreadedChunks()` for the same workspace, whatever the number of
-threads. An evaluation runs in phases, each started after every chunk has finished the one
-before: interaction 0 and product 0; interaction 1 and the readouts, after which the energy is
-summed; and for `mace_energy_forces!` the pullback of interaction 1, in which each chunk adds to
-its own derivative with respect to the sender features, and the pullback of interaction 0, in
-which each chunk first sums those derivatives at its own atoms in chunk order. The forces and the
-virial are then summed over the edges on the calling task. The neighbor list must have the
-element type of the model. A workspace serves one evaluation at a time: a threaded phase that
-starts while another runs on the same workspace, or `close(ws)` during one, throws an
-`ArgumentError` instead of mixing up the answers of the workers.
+Workers that run the receiver chunks of `ws` in parallel. Passed as the last argument of
+[`mace_energy!`](@ref) or [`mace_energy_forces!`](@ref) with `ws`, it runs chunks 1 to
+`nchunks - 1` on its workers and the last chunk on the calling task. The chunks write disjoint
+parts of the workspace and of the result, and every sum over chunks is taken in chunk order on
+one task, so the results are the same bits as without `ThreadedChunks` for the same workspace.
+An evaluation runs in phases, each started after every chunk has finished the one before:
+interaction 0 and product 0; interaction 1 and the readouts, after which the energy is summed;
+and for `mace_energy_forces!` the pullback of interaction 1, in which each chunk adds to its own
+derivative with respect to the sender features, and the pullback of interaction 0, in which each
+chunk first sums those derivatives at its own atoms in chunk order. The forces and the virial are
+then summed over the edges on the calling task. The neighbor list must have the element type of
+the model. One evaluation runs at a time: a threaded phase that starts while another runs, or
+`close` during one, throws an `ArgumentError` instead of mixing up the answers of the workers.
 
-The first evaluation with `ThreadedChunks()` starts the workers and allocates them; later
-evaluations hand them their phases and allocate nothing. Idle workers wait without running and
-hold no thread. They stop when the workspace is no longer reachable, or at once with
-[`close(ws)`](@ref close(::MACEWorkspace)); a later evaluation starts them again. A worker whose
-chunk throws ends, the evaluation rethrows its error (as a `TaskFailedException`) once every chunk
-has finished, and the next evaluation replaces the worker.
+The constructor starts the `nchunks - 1` workers and allocates them; evaluations hand the workers
+their phases through mutexes and condition variables of the operating system and allocate
+nothing. An idle worker sleeps in the operating system and uses no CPU, but it keeps its thread:
+no other Julia task runs on that thread until the workers stop. So every worker needs a thread
+of Julia's default thread pool of its own, apart from the calling thread when that is in the
+default pool and apart from the threads that the workers of other `ThreadedChunks` keep; the
+constructor throws an `ArgumentError` stating these counts when there are too few. Under
+`julia -t 4,0`, for example, a workspace of up to four chunks gets workers when no other
+`ThreadedChunks` holds a thread. A workspace with `nchunks = 1` needs no workers.
+`ThreadedChunks` needs POSIX threads (Linux, macOS).
+
+`close(tc)` stops the workers and destroys their operating-system objects; so does the finalizer
+once `tc` is no longer reachable. A worker whose chunk throws ends: the evaluation rethrows its
+error (as a `TaskFailedException`) once every chunk has finished, and stops the other workers.
+A closed `ThreadedChunks`, or one that lost a worker, throws an `ArgumentError` on every later
+evaluation; construct a new `ThreadedChunks(ws)` to go on. An error in the chunk of the calling
+task is rethrown as it is and leaves the workers running. The workers keep a reference to the
+result, model and neighbor list of the last evaluation until the next one or `close`.
 
 Each task runs its matrix products through the BLAS library on its own thread, so a multithreaded
 BLAS should be limited to one thread (`BLAS.set_num_threads(1)` with OpenBLAS). A BLAS that keeps
 scratch per task (PureBLAS) allocates it in each worker once; the workers keep it from one
 evaluation to the next.
 """
-struct ThreadedChunks end
+struct ThreadedChunks{T}
+    ws::MACEWorkspace{T}
+    workers::ChunkWorkers{_ChunkJob{T, MACEWorkspace{T}}}
+end
+
+ThreadedChunks(ws::MACEWorkspace{T}) where {T} =
+    ThreadedChunks{T}(ws, ChunkWorkers{_ChunkJob{T, MACEWorkspace{T}}}(length(ws.chunks)))
 
 """
-    close(ws::MACEWorkspace)
+    close(tc::ThreadedChunks)
 
-Stop the tasks that run the receiver chunks of `ws` in evaluations with
-[`ThreadedChunks()`](@ref ThreadedChunks), and wait until they have ended. `ws` stays usable; its
-next threaded evaluation starts them again. Without `close` they stop when `ws` is no longer
-reachable. A workspace serves one evaluation at a time, so `close(ws)` while a parallel phase
-of a threaded evaluation runs on `ws` throws an `ArgumentError`.
+Stop the workers of `tc`, wait until they have ended and destroy their operating-system objects.
+Later evaluations with `tc` throw; its workspace stays usable, serially or with a new
+[`ThreadedChunks`](@ref). Closing a closed `ThreadedChunks` does nothing. `close` while a
+threaded evaluation runs with `tc` throws an `ArgumentError`.
 """
-Base.close(ws::MACEWorkspace) = close(ws.workers)
+Base.close(tc::ThreadedChunks) = close(tc.workers)
 
 # The default: the receiver chunks run in order on the calling task.
 struct SerialChunks end
@@ -574,9 +591,9 @@ function _run_phase!(
     return nothing
 end
 function _run_phase!(
-        phase::Int, res::MACEResult{T}, ws::MACEWorkspace{T}, model::MACEModel{T}, atomic_numbers, nl::NeighborList, ::ThreadedChunks
+        phase::Int, res::MACEResult{T}, ws::MACEWorkspace{T}, model::MACEModel{T}, atomic_numbers, nl::NeighborList, tc::ThreadedChunks{T}
     ) where {T}
-    _run_chunks!(ws.workers, _ChunkJob{T, MACEWorkspace{T}}(res, ws, model, nl::NeighborList{T}), phase, length(ws.chunks))
+    _run_chunks!(tc.workers, _ChunkJob{T, MACEWorkspace{T}}(res, ws, model, nl::NeighborList{T}), phase, length(ws.chunks))
     return nothing
 end
 
@@ -584,21 +601,28 @@ end
 # evaluation checks it before it writes anything.
 _check_schedule(::Type, ::NeighborList, ::SerialChunks) = nothing
 function _check_schedule(::Type{T}, ::NeighborList{S}, ::ThreadedChunks) where {T, S}
-    T === S || throw(ArgumentError(lazy"model: ThreadedChunks() needs a NeighborList{$T}, got NeighborList{$S}"))
+    T === S || throw(ArgumentError(lazy"model: ThreadedChunks needs a NeighborList{$T}, got NeighborList{$S}"))
+    return nothing
+end
+
+# A `ThreadedChunks` serves the workspace it was made for.
+_check_workspace(::MACEWorkspace, ::SerialChunks) = nothing
+function _check_workspace(ws::MACEWorkspace, tc::ThreadedChunks)
+    tc.ws === ws || throw(ArgumentError("model: these ThreadedChunks were made for another workspace"))
     return nothing
 end
 
 # The workers read the atomic numbers of a threaded evaluation from a copy in the workspace, made
-# once per evaluation, whose type the job fixes.
+# once per evaluation, whose type the job fixes. The copy holds `ws.n_atoms` numbers, at least `n`
+# (`_check_inputs`).
 _copy_numbers!(::MACEWorkspace, atomic_numbers, n::Int, ::SerialChunks) = nothing
 function _copy_numbers!(ws::MACEWorkspace, atomic_numbers, n::Int, ::ThreadedChunks)
-    length(ws.numbers) < n && resize!(ws.numbers, ws.n_atoms)
     copyto!(ws.numbers, 1, atomic_numbers, firstindex(atomic_numbers), n)
     return nothing
 end
 
 """
-    mace_energy!(res, ws, model, positions, cell, atomic_numbers, nl[, ThreadedChunks()]) -> res
+    mace_energy!(res, ws, model, positions, cell, atomic_numbers, nl[, tc::ThreadedChunks]) -> res
 
 Evaluate `model` on the periodic structure with `positions` (`3 × n`, Å), lattice vectors as the
 columns of `cell`, and `atomic_numbers`, over the edges of the neighbor list `nl` (built for
@@ -607,8 +631,8 @@ these positions with a cutoff of at least `model.r_max`, and with its edges sort
 element plus `scale · (pair + readouts) + shift` per atom. `ws` is a [`MACEWorkspace`](@ref) or,
 when no forces will follow, the smaller [`MACEEnergyWorkspace`](@ref), which leaves the forces,
 virial and stress of `res` as they were. A `MACEWorkspace` must have been built with every element
-of `atomic_numbers` in its `elements`; with it, [`ThreadedChunks()`](@ref ThreadedChunks) runs
-its receiver chunks as tasks.
+of `atomic_numbers` in its `elements`; with it, a [`ThreadedChunks`](@ref) `tc` of `ws` runs
+its receiver chunks in parallel.
 """
 function mace_energy!(
         res::MACEResult{T}, ws::MACEWorkspace{T}, model::MACEModel{T}, positions::AbstractMatrix{T},
@@ -616,6 +640,7 @@ function mace_energy!(
         sched::_ChunkSchedule = SerialChunks()
     ) where {T}
     _check_schedule(T, nl, sched)
+    _check_workspace(ws, sched)
     _check_inputs(res, ws, model, positions, cell, atomic_numbers, nl)
     n = nl.n_atoms
     atoms = 1:n
@@ -1014,15 +1039,15 @@ function _first_interaction_pullback!(ws::MACEWorkspace{T}, model::MACEModel{T},
 end
 
 """
-    mace_energy_forces!(res, ws, model, positions, cell, atomic_numbers, nl[, ThreadedChunks()]) -> res
+    mace_energy_forces!(res, ws, model, positions, cell, atomic_numbers, nl[, tc::ThreadedChunks]) -> res
 
 As [`mace_energy!`](@ref), and also fill `res.forces` (`3 × n`, eV/Å, `-∂E/∂positions`),
 `res.virial` (`-∂E/∂ε` for the symmetric strain `ε`, eV) and `res.stress`
 (`∂E/∂ε / |det cell|`, eV/Å³, positive when tensile). The derivatives come from a backward
 pass through the layers: with `g_e = ∂E/∂r_e` for edge vector `r_e`, the sender of `e` gets
 `+g_e` and the receiver `-g_e` in the forces, and `∂E/∂ε = sym(Σ_e r_e g_eᵀ)`. With
-[`ThreadedChunks()`](@ref ThreadedChunks), the forward and the backward pass run the receiver
-chunks as tasks, and these sums over the edges run on the calling task.
+a [`ThreadedChunks`](@ref) of `ws`, the forward and the backward pass run the receiver
+chunks in parallel, and these sums over the edges run on the calling task.
 """
 function mace_energy_forces!(
         res::MACEResult{T}, ws::MACEWorkspace{T}, model::MACEModel{T}, positions::AbstractMatrix{T},

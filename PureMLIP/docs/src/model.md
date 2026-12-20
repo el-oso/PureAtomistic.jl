@@ -63,7 +63,7 @@ When only energies are needed, a `MACEEnergyWorkspace` takes the place of the `M
 layers of both interactions on blocks of receivers, so it is smaller. Measured with
 `Base.summarysize` for MACE-MPA-0 in Float64 at the default `edge_chunk = 4096` and
 `block = 256`, with 78 edges per atom: at 10,976 atoms of one element it takes 14,402 bytes per
-atom against 91,613 for a `MACEWorkspace` (89,557 without its contraction matrices). Each
+atom against 91,621 for a `MACEWorkspace` (89,565 without its contraction matrices). Each
 workspace also holds buffers whose size does not depend on the number of atoms or edges, about
 63 MB for a `MACEEnergyWorkspace` and 132 MB for a `MACEWorkspace` at those settings, plus the
 `MACEWorkspace`'s contraction matrices, 22.6 MB per element. They dominate small cells. A smaller
@@ -89,8 +89,8 @@ same on every evaluation. With several chunks `edge_chunk` defaults to 1024 edge
 4096, since every chunk holds its own edge-chunk buffers. Each chunk after the first then adds,
 for MACE-MPA-0 in Float64 at the default `block`, about 55 MB (25.5 MB of edge-chunk buffers, 15
 MB of block buffers and 15 MB of symmetric-contraction scratch) plus 4,096 bytes per atom:
-112,029 bytes per atom with 4 chunks and 148,560 with 8 at 10,976 atoms of one element, against
-91,613 with one; the chunks share the contraction matrices.
+112,037 bytes per atom with 4 chunks and 148,568 with 8 at 10,976 atoms of one element, against
+91,621 with one; the chunks share the contraction matrices.
 
 Passing `ThreadedChunks()` as the last argument of `mace_energy!` or `mace_energy_forces!` runs
 the receiver chunks of the forward and the backward pass in parallel on the threads Julia was
@@ -108,17 +108,16 @@ runs its own matrix products, so a multithreaded BLAS should be limited to one t
 The first evaluation with `ThreadedChunks()` on a workspace starts the workers, and with PureBLAS each worker
 allocates PureBLAS's task-local matrix-product scratch once. The bytes that first evaluation
 allocates, measured with `@allocated` inside a function on cu_bench(2) (32 atoms) with four
-threads on Apple arm64 (macOS), Julia 1.12.7 and 1.13.3, are, for both precisions and both
+threads on Apple arm64 (macOS), Julia 1.13.4, are, for both precisions and both
 `mace_energy!` and `mace_energy_forces!`:
 
 | `nchunks` | OpenBLAS, first evaluation | OpenBLAS, first evaluation after `close(ws)` |
 |---|---|---|
-| 2 | 5,664 | 384 |
-| 4 | 7,808 | 1,152 |
-| 8 | 12,432 | 2,688 |
+| 2 | 5,376 | 384 |
+| 4 | 7,520 | 1,152 |
+| 8 | 12,144 | 2,688 |
 
-They are the tasks, channels, locks and vectors of the workers, and the same in three fresh
-processes on each Julia version. The tests gate
+They are the tasks, channels, locks and vectors of the workers. The tests gate
 these figures exactly on macOS arm64 and as an upper bound of twice the figure on every other
 platform, where they have not been measured. With PureBLAS the first
 evaluation allocates megabytes, because each worker's scratch of matrix-product buffers is

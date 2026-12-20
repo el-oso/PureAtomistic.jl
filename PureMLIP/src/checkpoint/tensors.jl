@@ -59,9 +59,13 @@ function call_args(t::PickleTree, idx::Integer)
     return a.items
 end
 
-# Reads the tensor rebuilt by the PK_CALL `idx` of `_rebuild_tensor_v2`; the element type
-# follows the storage class.
-function read_tensor(a::TorchArchive, t::PickleTree, idx::Integer, name::String, requires_grad::Bool)
+# The torch storage class that holds elements of type `T`.
+storage_class(::Type{Float64}) = "torch.DoubleStorage"
+storage_class(::Type{Int64}) = "torch.LongStorage"
+
+# The validated persistent-id tuple of the storage behind the PK_CALL `idx` of
+# `_rebuild_tensor_v2`, and the call's arguments.
+function tensor_storage_id(t::PickleTree, idx::Integer, name::String)
     args = call_args(t, idx)
     (length(args) == 6 || length(args) == 7) ||
         error(lazy"checkpoint: tensor $name: _rebuild_tensor_v2 takes 6 or 7 arguments, got $(length(args))")
@@ -74,20 +78,25 @@ function read_tensor(a::TorchArchive, t::PickleTree, idx::Integer, name::String,
     key = t.nodes[pid.items[3]]
     (tag.kind == PK_STR && tag.str == "storage" && cls.kind == PK_GLOBAL && key.kind == PK_STR) ||
         error(lazy"checkpoint: tensor $name: malformed storage id")
+    return pid, args
+end
+
+# The storage class (`torch.DoubleStorage`, ...) of the tensor rebuilt by the PK_CALL `idx`.
+tensor_storage_class(t::PickleTree, idx::Integer, name::String) = t.nodes[tensor_storage_id(t, idx, name)[1].items[2]].str
+
+# Reads the tensor rebuilt by the PK_CALL `idx` of `_rebuild_tensor_v2`, whose storage must hold
+# elements of type `T`.
+function read_tensor(a::TorchArchive, t::PickleTree, idx::Integer, name::String, requires_grad::Bool, ::Type{T}) where {T}
+    pid, args = tensor_storage_id(t, idx, name)
+    cls = t.nodes[pid.items[2]].str
+    cls == storage_class(T) || error(lazy"checkpoint: tensor $name: storage type $cls, expected $(storage_class(T))")
     t.nodes[args[2]].kind == PK_INT || error(lazy"checkpoint: tensor $name: storage offset is not an integer")
     offset = Int(t.nodes[args[2]].int)
     shape = int_items(t, args[3])
     stride = int_items(t, args[4])
     length(shape) == length(stride) || error(lazy"checkpoint: tensor $name: size and stride lengths differ")
-    bytes = entry_data(a, "data/" * key.str)
-    if cls.str == "torch.DoubleStorage"
-        data = gather(bytes, Float64, offset, shape, stride, name)
-        return CheckpointTensor{Float64}(shape, data, requires_grad)
-    elseif cls.str == "torch.LongStorage"
-        data = gather(bytes, Int64, offset, shape, stride, name)
-        return CheckpointTensor{Int64}(shape, data, requires_grad)
-    end
-    error(lazy"checkpoint: tensor $name: unsupported storage type $(cls.str)")
+    bytes = entry_data(a, "data/" * t.nodes[pid.items[3]].str)
+    return CheckpointTensor{T}(shape, gather(bytes, T, offset, shape, stride, name), requires_grad)
 end
 
 # Elements of a strided view of `bytes` in row-major order of the view.

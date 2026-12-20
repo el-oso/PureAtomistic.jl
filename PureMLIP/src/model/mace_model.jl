@@ -15,7 +15,7 @@ const _SILU = "torch.nn.functional.silu"
 
 _unsupported(what, found, expected) = throw(ArgumentError(lazy"model: unsupported checkpoint: $what $found, expected $expected"))
 
-_quoted(s::String) = string('"', s, '"')
+_quoted(s::String) = "\"" * s * "\""
 
 function _f64(ck::MACECheckpoint, key::String)
     haskey(ck.state.f64, key) || throw(ArgumentError(lazy"model: unsupported checkpoint: tensor $key missing"))
@@ -108,7 +108,7 @@ function symmetric_contraction_from_state(st::Dict{String, CheckpointTensor{Floa
     contractions = Contraction{T}[]
     j = 0
     while true
-        p = string(prefix, ".symmetric_contractions.contractions.", j) * "."
+        p = prefix * ".symmetric_contractions.contractions." * string(j) * "."
         haskey(st, p * "U_matrix_1") || break
         u1, u2, u3 = _tensor(st, p * "U_matrix_1"), _tensor(st, p * "U_matrix_2"), _tensor(st, p * "U_matrix_3")
         Wmax = torch_array(_tensor(st, p * "weights_max"), Val(3))
@@ -171,8 +171,8 @@ function _skip_tp(::Type{T}, ck::MACECheckpoint, path::String, C::Int, n_species
 end
 
 function _radial_mlp(::Type{T}, ck::MACECheckpoint, k::Int, cst::Float64) where {T}
-    p = string("interactions.", k, ".conv_tp_weights.layer")
-    layers = ntuple(j -> torch_array(_f64(ck, string(p, j - 1, ".weight")), Val(2)), Val(4))
+    p = "interactions." * string(k) * ".conv_tp_weights.layer"
+    layers = ntuple(j -> torch_array(_f64(ck, p * string(j - 1) * ".weight"), Val(2)), Val(4))
     return RadialMLP{T}(layers, cst)
 end
 
@@ -279,7 +279,7 @@ struct MACEModel{T <: AbstractFloat}
 
         up = (_linear(T, ck, "interactions.0.linear_up", C, C), _linear(T, ck, "interactions.1.linear_up", C, C))
         mlp = (_radial_mlp(T, ck, 0, cst), _radial_mlp(T, ck, 1, cst))
-        density = ntuple(j -> T.(_f64(ck, string("interactions.", j - 1, ".density_fn.layer0.weight")).data), Val(2))
+        density = ntuple(j -> T.(_f64(ck, "interactions." * string(j - 1) * ".density_fn.layer0.weight").data), Val(2))
         conv = (_conv_tp(T, ck, "interactions.0.conv_tp", C), _conv_tp(T, ck, "interactions.1.conv_tp", C))
         # interactions.1.linear: one instruction per conv_tp output slot, in slot order.
         tp_ls = _degrees(_spec(ck.constants.tensor_product, "interactions.1.conv_tp").irreps_out, C, "interactions.1.conv_tp")

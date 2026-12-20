@@ -55,21 +55,23 @@ function save(update)
 end
 
 # A MACEPotential evaluated in `nchunks` receiver chunks on Julia threads; the results depend on
-# `nchunks` through rounding only.
+# `nchunks` through rounding only. `tc` holds the workers of the chunked workspace.
 mutable struct ThreadedMACE{T, P <: MACEPotential{T}, R} <: PP.AbstractStressPotential
     const inner::P
     const result::R
     const nchunks::Int
     regrows::Int
+    tc::ThreadedChunks{T}
 end
+# Gives `inner` a workspace of `nchunks` receiver chunks and returns its workers.
 function chunk!(inner::MACEPotential{T}, nchunks) where {T}
     inner.ws = MACEWorkspace{T}(inner.model, PP.n_atoms(inner), length(inner.nl.senders); elements = inner.atomic_numbers, nchunks)
-    return nothing
+    return ThreadedChunks(inner.ws)
 end
 function ThreadedMACE(model, positions, cell, species, nchunks)
     inner = MACEPotential(model, positions, cell, species)
-    chunk!(inner, nchunks)
-    return ThreadedMACE(inner, inner.result, nchunks, inner.n_regrows)
+    tc = chunk!(inner, nchunks)
+    return ThreadedMACE(inner, inner.result, nchunks, inner.n_regrows, tc)
 end
 PP.n_atoms(p::ThreadedMACE) = PP.n_atoms(p.inner)
 PP.cutoff(p::ThreadedMACE) = PP.cutoff(p.inner)
@@ -78,14 +80,15 @@ function PP.prepare!(p::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix)
     PP.prepare!(p.inner, x, c)
     # A regrow rebuilds the single-chunk workspace; restore the chunked one.
     if p.inner.n_regrows != p.regrows
-        chunk!(p.inner, p.nchunks)
+        close(p.tc)
+        p.tc = chunk!(p.inner, p.nchunks)
         p.regrows = p.inner.n_regrows
     end
     return nothing
 end
 function PP.energy_forces!(p::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix)
     i = p.inner
-    mace_energy_forces!(i.result, i.ws, i.model, x, c, i.atomic_numbers, i.nl, ThreadedChunks())
+    mace_energy_forces!(i.result, i.ws, i.model, x, c, i.atomic_numbers, i.nl, p.tc)
     return nothing
 end
 

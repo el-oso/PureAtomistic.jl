@@ -272,22 +272,25 @@ end
 # ---------------------------------------------------------------------------------------------
 # A MACEPotential whose evaluation splits the atoms into `nchunks` receiver chunks that run on
 # Julia threads. The results depend on `nchunks` through rounding, not on the number of threads.
-mutable struct ThreadedMACE{P <: MACEPotential, R} <: PP.AbstractPotential
+# `tc` holds the workers of the chunked workspace.
+mutable struct ThreadedMACE{P <: MACEPotential, R, C} <: PP.AbstractPotential
     const inner::P
     const result::R
     const nchunks::Int
     regrows::Int
+    tc::C
 end
 
+# Gives `inner` a workspace of `nchunks` receiver chunks and returns its workers.
 function chunked_workspace!(inner::MACEPotential{T}, nchunks) where {T}
     inner.ws = MACEWorkspace{T}(inner.model, PP.n_atoms(inner), length(inner.nl.senders); elements = inner.atomic_numbers, nchunks)
-    return nothing
+    return ThreadedChunks(inner.ws)
 end
 
 function ThreadedMACE(model, sys, nchunks)
     inner = mace(model, sys)
-    chunked_workspace!(inner, nchunks)
-    return ThreadedMACE(inner, inner.result, nchunks, inner.n_regrows)
+    tc = chunked_workspace!(inner, nchunks)
+    return ThreadedMACE(inner, inner.result, nchunks, inner.n_regrows, tc)
 end
 PP.n_atoms(p::ThreadedMACE) = PP.n_atoms(p.inner)
 PP.cutoff(p::ThreadedMACE) = PP.cutoff(p.inner)
@@ -295,14 +298,15 @@ function PP.prepare!(p::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix)
     PP.prepare!(p.inner, x, c)
     # A regrow rebuilds the single-chunk workspace; restore the chunked one.
     if p.inner.n_regrows != p.regrows
-        chunked_workspace!(p.inner, p.nchunks)
+        close(p.tc)
+        p.tc = chunked_workspace!(p.inner, p.nchunks)
         p.regrows = p.inner.n_regrows
     end
     return nothing
 end
 function PP.energy_forces!(p::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix)
     i = p.inner
-    mace_energy_forces!(i.result, i.ws, i.model, x, c, i.atomic_numbers, i.nl, ThreadedChunks())
+    mace_energy_forces!(i.result, i.ws, i.model, x, c, i.atomic_numbers, i.nl, p.tc)
     return nothing
 end
 

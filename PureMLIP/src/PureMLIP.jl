@@ -14,6 +14,7 @@ using .Checkpoint: TorchArchive, ZipEntry
 using .Checkpoint: Normalize2Mom, LinearInstruction, LinearSpec, TPInstruction, TPSpec
 using .Checkpoint: PK_NONE, PK_BOOL, PK_INT, PK_FLOAT, PK_STR, PK_BYTES, PK_TUPLE, PK_LIST, PK_DICT
 using .Checkpoint: PK_GLOBAL, PK_CALL, PK_PERSID
+using StrictMode: @strict_policy
 
 public Checkpoint, Equivariant, Tensors, Model
 export load_mace_checkpoint, MACECheckpoint, MACEHyperparameters, MACEConstants, CheckpointTensor, torch_array
@@ -34,5 +35,9 @@ public PK_GLOBAL, PK_CALL, PK_PERSID
 
 include("tiny_checkpoint.jl")
 include("precompile.jl")
+
+# Last, so that it checks every method defined above.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

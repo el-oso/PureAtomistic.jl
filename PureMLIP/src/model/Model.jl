@@ -2,6 +2,7 @@ module Model
 
 using ..Checkpoint, ..Equivariant, ..Tensors, LinearAlgebra
 using ..Tensors: checked_eachindex, n_outputs
+using StrictMode: @strict_policy
 
 include("neighbors.jl")
 include("blocks.jl")
@@ -17,5 +18,9 @@ export MACEModel, MACEResult, MACEWorkspace, MACEEnergyWorkspace, ThreadedChunks
 
 public device_model, device_neighbor_list, device_workspace, device_result
 public device_rebuild!, device_energy_forces!, read_device_status!, check_device_status, device_sum!
+
+# Last, so that it checks every method defined above.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

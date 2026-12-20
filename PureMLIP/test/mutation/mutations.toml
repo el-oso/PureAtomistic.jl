@@ -180,15 +180,15 @@ expect = "duplicate"
 [[mutation]]
 name = "pickle-binfloat-little-endian"
 file = "src/checkpoint/pickle.jl"
-find = 'x = (x << 8) | UInt64(take_byte!(u))'
-replace = 'x = (x >> 8) | (UInt64(take_byte!(u)) << 56)'
+find = 'x = (x << 8) | UInt64(byte_at(bytes, pos + k))'
+replace = 'x = (x >> 8) | (UInt64(byte_at(bytes, pos + k)) << 56)'
 expect = "unpickle"
 
 [[mutation]]
 name = "pickle-binint-unsigned"
 file = "src/checkpoint/pickle.jl"
-find = 'int = reinterpret(Int32, take_le!(u, UInt32))'
-replace = 'int = take_le!(u, UInt32)'
+find = 'int = reinterpret(Int32, le_at(bytes, pos, UInt32))'
+replace = 'int = le_at(bytes, pos, UInt32)'
 expect = "unpickle"
 
 [[mutation]]
@@ -201,15 +201,15 @@ expect = "unknown globals"
 [[mutation]]
 name = "pickle-trailing-data-allowed"
 file = "src/checkpoint/pickle.jl"
-find = 'u.pos > lastindex(u.data) ||'
+find = 'pos > lastindex(bytes) ||'
 replace = 'true ||'
 expect = "trailing"
 
 [[mutation]]
 name = "statedict-none-not-skipped"
 file = "src/checkpoint/statedict.jl"
-find = 'node.kind == PK_NONE && return nothing'
-replace = 'false && return nothing'
+find = 't.nodes[idx].kind == PK_NONE && return (0, false)'
+replace = 'false && return (0, false)'
 expect = "state dict"
 
 [[mutation]]
@@ -222,8 +222,8 @@ expect = "state dict"
 [[mutation]]
 name = "statedict-non-persistent-kept"
 file = "src/checkpoint/statedict.jl"
-find = 'n in skip || add_tensor!'
-replace = 'add_tensor!'
+find = 'n in skip || push!(out'
+replace = 'push!(out'
 expect = "state dict"
 
 [[mutation]]
@@ -331,8 +331,8 @@ expect = "cutoff is exclusive"
 [[mutation]]
 name = "neighbors-capacity-off-by-one"
 file = "src/model/neighbors.jl"
-find = "m <= capacity ||"
-replace = "m < capacity ||"
+find = "m <= length(nl.senders) ||"
+replace = "m < length(nl.senders) ||"
 expect = "random triclinic cells"
 
 [[mutation]]
@@ -604,8 +604,8 @@ expect = "contraction matrices of the workspace elements"
 [[mutation]]
 name = "workspace-missing-matrices-unreported"
 file = "src/model/evaluate.jl"
-find = "isempty(ws.contraction[2].G[s]) &&"
-replace = "false &&"
+find = "ws.contraction[2].built[s] ||"
+replace = "true ||"
 expect = "contraction matrices of the workspace elements|model errors"
 
 [[mutation]]

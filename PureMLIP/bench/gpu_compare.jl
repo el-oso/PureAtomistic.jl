@@ -6,7 +6,7 @@
 # Each arm runs in its own child process, once per round, and the order of the arms rotates from
 # round to round so that a steady drift of the machine does not favor one arm. The arms:
 #   gpu       this checkout on the device (GPU_BACKEND), environment PureAtomistic/bench/gpu/<backend>
-#   cpu       this checkout, `-t <n>,0 --gcthreads=1,0` with `ThreadedChunks()` and one BLAS thread,
+#   cpu       this checkout, `-t <n>,0 --gcthreads=1,0` with a `ThreadedChunks` and one BLAS thread,
 #             optionally with PureBLAS (PUREMLIP_GPU_COMPARE_PUREBLAS); a temporary environment
 #   external  the command in PUREMLIP_GPU_EXTERNAL_CMD (a program outside the repositories); it
 #             reads the cell and precision from PUREMLIP_GPU_EXTERNAL_N and
@@ -174,7 +174,9 @@ function eval_cpu(PM, N)
     ws = PM.MACEWorkspace{T}(model, length(z), nl.n_edges; elements = z, nchunks = nch)
     res = PM.MACEResult{T}(length(z))
     println("INFO\t", JSON.json(Dict("atoms" => length(z), "edges" => nl.n_edges, "nchunks" => nch, "edge_chunk" => ws.edge_chunk)))
-    timed(() -> PM.mace_energy_forces!(res, ws, model, P, C, z, nl, PM.ThreadedChunks()))
+    tc = PM.ThreadedChunks(ws)
+    timed(() -> PM.mace_energy_forces!(res, ws, model, P, C, z, nl, tc))
+    close(tc)
     return
 end
 
@@ -208,44 +210,47 @@ function md_system(PA, N)
     return host
 end
 
-# A MACEPotential evaluated on `ThreadedChunks()`: its workspace has one receiver chunk per thread.
+# A MACEPotential whose workspace has one receiver chunk per thread, and the `ThreadedChunks` of
+# that workspace.
 function threaded_potential(PM, PA, model, host)
     T = Float32
     inner = PA.MACEPotential(model, host.positions, host.cell, host.species)
     inner.ws = PM.MACEWorkspace{T}(model, size(host.positions, 2), length(inner.nl.senders); elements = host.species, nchunks = Threads.nthreads())
-    return inner
+    return inner, PM.ThreadedChunks(inner.ws)
 end
 
 function md_cpu(PM, PA, N)
     T = Float32
     model = PM.MACEModel{T}(checkpoint(PM))
     host = md_system(PA, N)
-    p = threaded_potential(PM, PA, model, host)
-    # `step!` evaluates `energy_forces!` of the potential; this wrapper evaluates it on `ThreadedChunks()`.
+    p, tc = threaded_potential(PM, PA, model, host)
+    # `step!` evaluates `energy_forces!` of the potential; this wrapper evaluates it with `tc`.
     include_string(
         Main, """
         import PureAtomistic.Potentials, PureMLIP
-        struct ThreadedMACE{P} <: Potentials.AbstractStressPotential
+        struct ThreadedMACE{P, C} <: Potentials.AbstractStressPotential
             p::P
+            tc::C
         end
-        Base.getproperty(q::ThreadedMACE, s::Symbol) = s === :p ? getfield(q, :p) : getproperty(getfield(q, :p), s)
+        Base.getproperty(q::ThreadedMACE, s::Symbol) = s === :p || s === :tc ? getfield(q, s) : getproperty(getfield(q, :p), s)
         Potentials.n_atoms(q::ThreadedMACE) = Potentials.n_atoms(q.p)
         Potentials.cutoff(q::ThreadedMACE) = Potentials.cutoff(q.p)
         Potentials.stress(q::ThreadedMACE) = Potentials.stress(q.p)
         Potentials.node_energies(q::ThreadedMACE) = Potentials.node_energies(q.p)
         Potentials.prepare!(q::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix) = Potentials.prepare!(q.p, x, c)
         function Potentials.energy_forces!(q::ThreadedMACE, x::AbstractMatrix, c::AbstractMatrix)::Nothing
-            PureMLIP.mace_energy_forces!(q.p.result, q.p.ws, q.p.model, x, c, q.p.atomic_numbers, q.p.nl, PureMLIP.ThreadedChunks())
+            PureMLIP.mace_energy_forces!(q.p.result, q.p.ws, q.p.model, x, c, q.p.atomic_numbers, q.p.nl, q.tc)
             return nothing
         end
         """
     )
-    Base.invokelatest(md_cpu_run, PA, p, host)
+    Base.invokelatest(md_cpu_run, PA, p, tc, host)
+    close(tc)
     return
 end
 
-function md_cpu_run(PA, p, host)
-    tp = Main.ThreadedMACE(p)
+function md_cpu_run(PA, p, tc, host)
+    tp = Main.ThreadedMACE(p, tc)
     sim = PA.Simulation(host, tp, PA.VelocityVerlet(2.0); rng = Xoshiro(0))
     println("INFO\t", JSON.json(Dict("atoms" => size(host.positions, 2), "edges" => p.nl.n_edges, "nchunks" => Threads.nthreads())))
     timed(() -> PA.step!(sim); samples = MD_STEPS)

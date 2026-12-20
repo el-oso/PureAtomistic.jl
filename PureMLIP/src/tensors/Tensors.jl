@@ -10,6 +10,7 @@ reads checkpoints, so it can be used on its own.
 module Tensors
 
 using ..Equivariant, LinearAlgebra
+using StrictMode: @strict_policy
 
 export ChannelwiseTP, tp_edge_add!, tp_edge_pullback_add!
 export E3nnLinear, linear!, linear_pullback!, SpeciesLinear, species_linear!, species_linear_pullback!
@@ -22,5 +23,9 @@ include("eachindex.jl")
 include("linear.jl")
 include("tensor_product.jl")
 include("symmetric_contraction.jl")
+
+# Last, so that it checks every method defined above.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

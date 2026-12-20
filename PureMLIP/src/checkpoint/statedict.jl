@@ -70,9 +70,10 @@ function non_persistent_names(t::PickleTree, st::Int)
     return names
 end
 
-function add_tensor!(sd::StateDict, a::TorchArchive, t::PickleTree, idx::Int, name::String)
-    node = t.nodes[idx]
-    node.kind == PK_NONE && return nothing
+# The `_rebuild_tensor_v2` call of the state-dict entry `idx` named `name`, and whether the tensor
+# requires grad, unwrapping a `_rebuild_parameter`; `(0, false)` for a `None` entry.
+function tensor_call(t::PickleTree, idx::Int, name::String)
+    t.nodes[idx].kind == PK_NONE && return (0, false)
     requires_grad = false
     if node_is_call(t, idx, "torch._utils._rebuild_parameter")
         args = call_args(t, idx)
@@ -82,34 +83,34 @@ function add_tensor!(sd::StateDict, a::TorchArchive, t::PickleTree, idx::Int, na
         idx = Int(args[1])
     end
     node_is_call(t, idx, "torch._utils._rebuild_tensor_v2") || error(lazy"checkpoint: $name is not a tensor")
-    (name in sd.names) && error(lazy"checkpoint: duplicate state dict name $name")
-    x = read_tensor(a, t, idx, name, requires_grad)
-    if x isa CheckpointTensor{Float64}
-        sd.f64[name] = x
-    else
-        sd.i64[name] = x
-    end
-    push!(sd.names, name)
-    return nothing
+    return (idx, requires_grad)
 end
 
-function walk_module!(sd::StateDict, a::TorchArchive, t::PickleTree, idx::Int, prefix::String)
-    st = module_state(t, idx, prefix)
-    for key in ("_parameters", "_buffers", "_modules")
-        module_dict(t, st, key, prefix)
+# The state-dict entries of the module `idx` and of its submodules as (name, node index) pairs,
+# depth first in torch's order: own parameters, own persistent buffers, then submodules. The walk
+# keeps its own stack of modules still to visit, the next one on top.
+function module_tensors(t::PickleTree, idx::Int, prefix::String)
+    out = Pair{String, Int}[]
+    pending = [(idx, prefix)]
+    while !isempty(pending)
+        idx, prefix = pop!(pending)
+        st = module_state(t, idx, prefix)
+        for key in ("_parameters", "_buffers", "_modules")
+            module_dict(t, st, key, prefix)
+        end
+        skip = non_persistent_names(t, st)
+        for (n, v) in dict_pairs(t, dict_get(t, st, "_parameters"))
+            push!(out, string(prefix, n) => v)
+        end
+        for (n, v) in dict_pairs(t, dict_get(t, st, "_buffers"))
+            n in skip || push!(out, string(prefix, n) => v)
+        end
+        for (n, v) in Iterators.reverse(dict_pairs(t, dict_get(t, st, "_modules")))
+            t.nodes[v].kind == PK_NONE && continue
+            push!(pending, (v, string(prefix, n, ".")))
+        end
     end
-    skip = non_persistent_names(t, st)
-    for (n, v) in dict_pairs(t, dict_get(t, st, "_parameters"))
-        add_tensor!(sd, a, t, v, string(prefix, n))
-    end
-    for (n, v) in dict_pairs(t, dict_get(t, st, "_buffers"))
-        n in skip || add_tensor!(sd, a, t, v, string(prefix, n))
-    end
-    for (n, v) in dict_pairs(t, dict_get(t, st, "_modules"))
-        t.nodes[v].kind == PK_NONE && continue
-        walk_module!(sd, a, t, v, string(prefix, n, "."))
-    end
-    return nothing
+    return out
 end
 
 """
@@ -123,6 +124,19 @@ function read_state_dict(a::TorchArchive, t::PickleTree)
     bo = entry_data(a, "byteorder")
     String(bo[:]) == "little" || error("checkpoint: big-endian checkpoints are not supported")
     sd = StateDict(Dict{String, CheckpointTensor{Float64}}(), Dict{String, CheckpointTensor{Int64}}(), String[])
-    walk_module!(sd, a, t, Int(t.root), "")
+    for (name, v) in module_tensors(t, Int(t.root), "")
+        idx, requires_grad = tensor_call(t, v, name)
+        iszero(idx) && continue
+        (name in sd.names) && error(lazy"checkpoint: duplicate state dict name $name")
+        cls = tensor_storage_class(t, idx, name)
+        if cls == storage_class(Float64)
+            sd.f64[name] = read_tensor(a, t, idx, name, requires_grad, Float64)
+        elseif cls == storage_class(Int64)
+            sd.i64[name] = read_tensor(a, t, idx, name, requires_grad, Int64)
+        else
+            error(lazy"checkpoint: tensor $name: unsupported storage type $cls")
+        end
+        push!(sd.names, name)
+    end
     return sd
 end

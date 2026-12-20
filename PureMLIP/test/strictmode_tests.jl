@@ -77,7 +77,7 @@
                             (
                                 f, (
                                     P.MACEResult{S}, P.MACEWorkspace{S}, P.MACEModel{S}, Matrix{S}, Matrix{S}, Vector{Int},
-                                    P.NeighborList{S}, P.ThreadedChunks,
+                                    P.NeighborList{S}, P.ThreadedChunks{S},
                                 ),
                             ),
                         )
@@ -138,7 +138,7 @@
         @test Base.return_types(mace_energy_forces, (MACEModel{S}, Matrix{S}, Matrix{S}, Vector{Int})) == [MACEResult{S}]
         for f in (mace_energy!, mace_energy_forces!)
             @test Base.return_types(
-                f, (MACEResult{S}, MACEWorkspace{S}, MACEModel{S}, Matrix{S}, Matrix{S}, Vector{Int}, NeighborList{S}, ThreadedChunks)
+                f, (MACEResult{S}, MACEWorkspace{S}, MACEModel{S}, Matrix{S}, Matrix{S}, Vector{Int}, NeighborList{S}, ThreadedChunks{S})
             ) == [MACEResult{S}]
         end
         for W in (MACEWorkspace{S}, MACEEnergyWorkspace{S})
@@ -320,9 +320,11 @@ end
         mace_energy!(res, MACEEnergyWorkspace{T}(m, 3, nl.n_edges; edge_chunk = 7, block = 2), m, PT, CT, Z, nl)
         mace_energy_forces!(res, ws, m, PT, CT, Z, nl)
         mace_energy_forces(m, PT, CT, Z)
-        wt = MACEWorkspace{T}(m, 3, nl.n_edges; nchunks = 2, elements = Z)
-        mace_energy!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
-        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
+        wt = MACEWorkspace{T}(m, 3, nl.n_edges; elements = Z)
+        tc = ThreadedChunks(wt)
+        mace_energy!(res, wt, m, PT, CT, Z, nl, tc)
+        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, tc)
+        close(tc)
         M.zbl_edge_energy(T(0.5), 1, 1, m.zbl)
         M.radial_embedding!(zeros(T, length(m.radial.bessel_weights)), zeros(T, length(m.radial.bessel_weights)), m.radial, T(2.0), 29, 8)
     end
@@ -360,9 +362,11 @@ end
         mace_energy!(res, MACEEnergyWorkspace{T}(m, 3, nl.n_edges; edge_chunk = 7, block = 2), m, PT, CT, Z, nl)
         mace_energy_forces!(res, ws, m, PT, CT, Z, nl)
         mace_energy_forces(m, PT, CT, Z)
-        wt = MACEWorkspace{T}(m, 3, nl.n_edges; nchunks = 2, elements = Z)
-        mace_energy!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
-        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
+        wt = MACEWorkspace{T}(m, 3, nl.n_edges; elements = Z)
+        tc = ThreadedChunks(wt)
+        mace_energy!(res, wt, m, PT, CT, Z, nl, tc)
+        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, tc)
+        close(tc)
     end
     found = StrictMode.resource_leak_report(PureMLIP.Model)
     @test !isempty(found)     # the constructors return their own value
@@ -389,9 +393,11 @@ end
         mace_energy!(res, MACEEnergyWorkspace{T}(m, 3, nl.n_edges; edge_chunk = 7, block = 2), m, PT, CT, Z, nl)
         mace_energy_forces!(res, ws, m, PT, CT, Z, nl)
         mace_energy_forces(m, PT, CT, Z)
-        wt = MACEWorkspace{T}(m, 3, nl.n_edges; nchunks = 2, elements = Z)
-        mace_energy!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
-        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
+        wt = MACEWorkspace{T}(m, 3, nl.n_edges; elements = Z)
+        tc = ThreadedChunks(wt)
+        mace_energy!(res, wt, m, PT, CT, Z, nl, tc)
+        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, tc)
+        close(tc)
     end
     for M in (PureMLIP.Model, PureMLIP.Tensors, PureMLIP.Equivariant)
         swept = test_compiled(M; guarantees = (:no_threadid_state,))
@@ -418,14 +424,28 @@ end
         mace_energy!(res, MACEEnergyWorkspace{T}(m, 3, nl.n_edges; edge_chunk = 7, block = 2), m, PT, CT, Z, nl)
         mace_energy_forces!(res, ws, m, PT, CT, Z, nl)
         mace_energy_forces(m, PT, CT, Z)
-        wt = MACEWorkspace{T}(m, 3, nl.n_edges; nchunks = 2, elements = Z)
-        mace_energy!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
-        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, ThreadedChunks())
+        wt = MACEWorkspace{T}(m, 3, nl.n_edges; elements = Z)
+        tc = ThreadedChunks(wt)
+        mace_energy!(res, wt, m, PT, CT, Z, nl, tc)
+        mace_energy_forces!(res, wt, m, PT, CT, Z, nl, tc)
+        close(tc)
     end
     for M in (PureMLIP.Model, PureMLIP.Tensors, PureMLIP.Equivariant)
         found = audit(M; sweep = true, guarantees = (:concurrency_safe,))
         scanned = filter(f -> f.guarantee === :concurrency_safe, found)
         @test !isempty(scanned)
         @test isempty(filter(f -> f.status === :fail, found))
+    end
+end
+
+# A union return is not concrete, so a caller cannot resolve the callee statically.
+@testitem "StrictMode: worker-pool and CRC table helpers return concrete types" tags = [:checks] begin
+    C, M = PureMLIP.Checkpoint, PureMLIP.Model
+    @test Base.return_types(C.crc32_table, ()) == [NTuple{256, UInt32}]
+    @test C.CRC32_TABLE == C.crc32_table()
+    for S in (Float32, Float64)
+        pool = M._WorkerPool{M._ChunkJob{S, M.MACEWorkspace{S}}}
+        @test Base.return_types(M._replace_failed_workers!, (pool,)) == [Nothing]
+        @test Base.return_types(M._first_failed_worker, (pool,)) == [Int]
     end
 end

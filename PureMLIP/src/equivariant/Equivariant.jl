@@ -6,6 +6,8 @@ conversion layer to the e3nn conventions. It depends on no other part of PureMLI
 """
 module Equivariant
 
+using StrictMode: @strict_policy
+
 using LinearAlgebra
 
 export sh_length, sh_index, spherical_harmonics!, spherical_harmonics_and_gradient!
@@ -16,5 +18,9 @@ include("spherical_harmonics.jl")
 include("clebsch_gordan.jl")
 include("wigner_d.jl")
 include("e3nn.jl")
+
+# Last, so that it checks every method defined above.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

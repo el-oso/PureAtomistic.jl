@@ -7,6 +7,8 @@ of PureMLIP.
 """
 module Checkpoint
 
+using StrictMode: @strict_policy
+
 export load_mace_checkpoint, MACECheckpoint, MACEHyperparameters, MACEConstants, CheckpointTensor, torch_array
 
 public open_torch_archive, entry_data, embedded_archives, unpickle, read_state_dict, numel, crc32
@@ -25,5 +27,9 @@ include("statedict.jl")
 include("hyperparameters.jl")
 include("constants.jl")
 include("load.jl")
+
+# Last, so that it checks every method defined above.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
 
 end

@@ -150,21 +150,21 @@ function read_tensor_product(t::PickleTree, st::Int, path::String)
     )
 end
 
-function walk_constants!(k::MACEConstants, t::PickleTree, idx::Int, path::String)
-    st = module_state(t, idx, path)
-    cls = module_class(t, idx)
-    if cls == NORMALIZE2MOM
-        k.normalize2mom[path] = read_normalize2mom(t, st, path)
-    elseif cls == E3NN_LINEAR
-        k.linear[path] = read_linear(t, st, path)
-    elseif cls in E3NN_TENSOR_PRODUCTS
-        k.tensor_product[path] = read_tensor_product(t, st, path)
+# The module `idx` and its submodules as (node index, path) pairs, depth first. The walk keeps its
+# own stack of modules still to visit, the next one on top.
+function module_paths(t::PickleTree, idx::Int, path::String)
+    out = Tuple{Int, String}[]
+    pending = [(idx, path)]
+    while !isempty(pending)
+        idx, path = pop!(pending)
+        push!(out, (idx, path))
+        st = module_state(t, idx, path)
+        for (name, v) in Iterators.reverse(dict_pairs(t, module_dict(t, st, "_modules", path)))
+            t.nodes[v].kind == PK_NONE && continue
+            push!(pending, (v, child_path(path, name)))
+        end
     end
-    for (name, v) in dict_pairs(t, module_dict(t, st, "_modules", path))
-        t.nodes[v].kind == PK_NONE && continue
-        walk_constants!(k, t, v, child_path(path, name))
-    end
-    return nothing
+    return out
 end
 
 """
@@ -185,13 +185,22 @@ function read_constants(t::PickleTree)
     end
     use_sc = Bool[]
     for (k, m) in enumerate(submodules(t, module_state(t, submodule(t, st, "products", ""), "products"), "products"))
-        p = string("products.", k - 1)
+        p = "products." * string(k - 1)
         push!(use_sc, bool_value(t, attribute(t, module_state(t, m, p), "use_sc", p), p, "use_sc"))
     end
     k = MACEConstants(
         Dict{String, Normalize2Mom}(), Dict{String, LinearSpec}(), Dict{String, TPSpec}(),
         pair_repulsion, distance_transform, use_sc,
     )
-    walk_constants!(k, t, root, "")
+    for (idx, path) in module_paths(t, root, "")
+        cls = module_class(t, idx)
+        if cls == NORMALIZE2MOM
+            k.normalize2mom[path] = read_normalize2mom(t, module_state(t, idx, path), path)
+        elseif cls == E3NN_LINEAR
+            k.linear[path] = read_linear(t, module_state(t, idx, path), path)
+        elseif cls in E3NN_TENSOR_PRODUCTS
+            k.tensor_product[path] = read_tensor_product(t, module_state(t, idx, path), path)
+        end
+    end
     return k
 end
