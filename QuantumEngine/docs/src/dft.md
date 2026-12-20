@@ -849,3 +849,80 @@ central differences of the energy at a fixed density. The same AO second derivat
 QuantumEngine.DFT.XCGradientWorkspace
 QuantumEngine.DFT.xc_gradient!
 ```
+
+## Oracle speed gate
+
+`bench/oracle_gate.jl measure` on the DFT rows (`DFT_ROWS`), on the Linux gate host (AMD Ryzen AI 7 350,
+Julia 1.13.5), in two runs. The clock lock read `locked at 2000 MHz` before and after each run (achieved
+under load: 1968 MHz before and after the first run, 1969 MHz before and 1971 MHz after the second, which
+timed the `xc_mp2` part). Each cell is the median of per-call times: QuantumEngine
+pooled over 3 rounds of 10 calls in one process per thread count, the oracle from its cached arm
+(`bench/results/oracle_cache/`, harness built on 8871d5f1), the faster of its `release` and `native`
+builds. Speed-up = t_oracle / t_QE. The raw samples are in
+`bench/results/oracle_gate_dft_2026-12-20_<part>.json`, parts `grid_water`, `grid_benzene`, `xc_mp2`,
+`scf_dft_benzene` and `scf_dft_o2`. The `grid` cells time `build_grid` against the oracle's
+`DftGrid::new`; QuantumEngine's time includes forming the point batches and their shell lists, which the
+oracle does not do in this call. The `vxc_rks` and `vxc_uks` cells time one `xc_energy_potential!` on the density of the
+converged Kohn–Sham SCF. In all of these the SCF is untimed setup.
+
+| Case | Kernel | Functional | Grid level | Threads | QuantumEngine | Oracle | Speed-up |
+|---|---|---|---|---|---|---|---|
+| water/6-31G | `grid` | | 1 | 1 | 30.78 ms | 13.28 ms | **0.43** |
+| water/6-31G | `grid` | | 1 | 4 | 11.55 ms | 3.92 ms | **0.34** |
+| water/6-31G | `grid` | | 3 | 1 | 66.11 ms | 26.71 ms | **0.40** |
+| water/6-31G | `grid` | | 3 | 4 | 23.53 ms | 7.64 ms | **0.32** |
+| benzene/6-31G | `grid` | | 1 | 1 | 340.36 ms | 729.37 ms | 2.14 |
+| benzene/6-31G | `grid` | | 1 | 4 | 91.48 ms | 184.62 ms | 2.02 |
+| benzene/6-31G | `grid` | | 3 | 1 | 691.40 ms | 1456.99 ms | 2.11 |
+| benzene/6-31G | `grid` | | 3 | 4 | 183.60 ms | 369.27 ms | 2.01 |
+| O2/6-31G | `grid` | | 1, 3 | 1, 4 | not timed | no stored oracle time | |
+| water/6-31G | `vxc_rks` | lda, pbe, tpss | 1 | 1, 4 | timed | cached | no verdict (check guard) |
+| benzene/6-31G | `vxc_rks` | pbe | 1 | 1, 4 | timed | cached | no verdict (check guard) |
+| O2/6-31G | `vxc_uks` | pbe | 1 | 1, 4 | timed | cached | no verdict (check guard) |
+| benzene/6-31G | `scf_dft` | pbe | 1 | 1 | 9346.19 ms | 470555.76 ms | 50.35 |
+| benzene/6-31G | `scf_dft` | pbe | 1 | 4 | 3569.65 ms | 128407.11 ms | 35.97 |
+| O2/6-31G | `scf_dft` | pbe | 1 | 1 | 801.35 ms | 9633.45 ms | 12.02 |
+| O2/6-31G | `scf_dft` | pbe | 1 | 4 | 279.38 ms | 2892.20 ms | 10.35 |
+| water/6-31G | `scf_dft` | tpss | 1 | 1, 4 | not timed | no stored oracle time | |
+
+The four water `grid` cells are at or below 1 (bold): a stop of the gate, reported here and not repaired.
+The O2 `grid` rows and the water TPSS `scf_dft` row have no oracle entry in the cache on either host. The
+oracle is not run for them, so they have no cell.
+
+The XC matrix cells have no verdict because the guard compares the arms' E_xc at `TOL_CHECK`
+(1.26e-8 relative) and every row misses it. QuantumEngine minus the oracle, at 1 thread:
+water LDA −2.93e-7 Ha, PBE −6.88e-6 Ha, TPSS +8.27e-4 Ha, benzene PBE −1.44e-4 Ha, O2 PBE −3.06e-4 Ha.
+Both arms converge the SCF to 1e-10 Ha, so the gaps are larger than convergence noise. Whether the two
+arms' converged densities agree is not verified, and the cause is not established. These rows have no entry in `oracle_overrides.toml`, and none is added.
+
+Reused cells, whose code is unchanged in effect since their measurement on the same host:
+- water `scf_dft` with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads, measured at
+  e9839b3a (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`): speed-ups 8.37
+  and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`). The later
+  `src/` commits remove methods that have no caller, build `BRAGG_SLATER` and `KOHN_SHAM_WORDS` to the same
+  values, change exports and docstrings, and change the loop exit of the stability analysis.
+- the step-04 SCF rows, as listed in [the SCF gate](scf.md) ("Cells of the step gate: reused and
+  re-timed"). Since that list, `src/` has changed only by the commits named above.
+
+Apple M6 check (clocks not pinnable, run alone through the job queue, the Mac's cache entries;
+`bench/results/oracle_gate_dft_mac_2026-12-20_<part>.json`):
+
+| Case | Kernel | Functional | Grid level | Threads | QuantumEngine | Oracle | Speed-up |
+|---|---|---|---|---|---|---|---|
+| water/6-31G | `grid` | | 1 | 1 | 4.03 ms | 4.17 ms | 1.04 |
+| water/6-31G | `grid` | | 1 | 4 | 1.82 ms | 1.08 ms | **0.59** |
+| water/6-31G | `grid` | | 3 | 1 | 8.30 ms | 5.45 ms | **0.66** |
+| water/6-31G | `grid` | | 3 | 4 | 3.72 ms | 2.07 ms | **0.55** |
+| benzene/6-31G | `grid` | | 1 | 1 | 67.13 ms | 146.71 ms | 2.19 |
+| benzene/6-31G | `grid` | | 1 | 4 | 27.74 ms | 47.73 ms | 1.72 |
+| benzene/6-31G | `grid` | | 3 | 1 | 135.08 ms | 293.62 ms | 2.17 |
+| benzene/6-31G | `grid` | | 3 | 4 | 44.85 ms | 96.75 ms | 2.16 |
+| benzene/6-31G | `scf_dft` | pbe | 1 | 1 | 5160.00 ms | 178774.61 ms | 34.65 |
+| benzene/6-31G | `scf_dft` | pbe | 1 | 4 | 1746.67 ms | 53419.89 ms | 30.58 |
+| O2/6-31G | `scf_dft` | pbe | 1 | 1 | 261.46 ms | 3604.63 ms | 13.79 |
+| O2/6-31G | `scf_dft` | pbe | 1 | 4 | 112.64 ms | 1183.95 ms | 10.51 |
+
+The XC matrix rows fail the same check guard on the Apple M6. The water and benzene differences match the
+Linux ones to 1e-9 Ha, and the O2 difference is −3.06e-4 Ha there too: the oracle's O2 value differs by
+4.6e-7 Ha between the two hosts. The O2 grid rows and the water TPSS `scf_dft` row have no Apple M6 oracle
+entry either. Every Apple M6 cell at or below 1 (bold) is a water `grid` cell.

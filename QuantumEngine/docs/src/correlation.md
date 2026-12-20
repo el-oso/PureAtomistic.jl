@@ -84,6 +84,31 @@ DSD-PBEP86 to 2.2e-7 Ha (its Kohn–Sham part); mPW2PLYP has no NWChem reference
 | `\|D\| ≤ 1e-14` | the term is skipped (`:129`, `:158`, `:188`) | no skip: the denominator of a gapped reference is bounded away from zero |
 | output | the total correlation | the total and its same-spin and opposite-spin parts |
 
+## Oracle speed gate
+
+The `mp2` rows of `bench/oracle_gate.jl measure` (RI-MP2 with def2-SVP-JKFIT and the oracle's frozen core,
+on the converged Hartree–Fock result built untimed), measured as described in
+[the DFT gate](dft.md) ("Oracle speed gate"): Linux gate host, clock locked at 2000 MHz before and after,
+`bench/results/oracle_gate_dft_2026-12-20_xc_mp2.json`. Speed-up = t_oracle / t_QE, medians of per-call
+times.
+
+| Case | Threads | QuantumEngine | Oracle | Speed-up |
+|---|---|---|---|---|
+| water/6-31G | 1 | 2.37 ms | 36.86 ms | 15.54 |
+| water/6-31G | 4 | 1.33 ms | 14.09 ms | 10.63 |
+| benzene/6-31G | 1 | 188.92 ms | 6863.09 ms | 36.33 |
+| benzene/6-31G | 4 | 72.68 ms | 2236.30 ms | 30.77 |
+| O2/6-31G (UMP2) | 1, 4 | timed | cached | no verdict (check guard) |
+
+The O2 cells have no verdict: QuantumEngine's correlation energy −0.2387426295 Ha lies 3.81e-6 Ha above the
+oracle's −0.2387464364 Ha, beyond `TOL_CHECK` (1.26e-8 relative). QuantumEngine's value agrees with
+NWChem's −0.238742629821 Ha (References, below). The row has no entry in `oracle_overrides.toml`, and none
+is added.
+
+Apple M6 check (clocks not pinnable, run alone through the job queue;
+`bench/results/oracle_gate_dft_mac_2026-12-20_xc_mp2.json`): water 18.99 and 9.40, benzene 42.66 and
+24.22 (1 and 4 threads); O2 fails the same check guard.
+
 ## References
 
 - The oracle at 4a78a1d printed −0.1280755678 Ha for water/6-31G RI-MP2 with its
