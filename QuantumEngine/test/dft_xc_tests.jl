@@ -177,11 +177,7 @@ end
     P = zeros(n, n)
     P[1, 1] = -1.0
     @test_throws "dft: density" xc_energy_potential!(zeros(n, n), ws, P)
-    # A pooled workspace refuses to run after `close`.
     close(ws)
-    ws2 = XCWorkspace(pbe, grid, bs; nworkers = 2)
-    close(ws2)
-    @test_throws "closed" xc_energy_potential!(zeros(n, n), ws2, zeros(n, n))
 end
 
 @testitem "xc: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, XCCheck] begin

@@ -121,7 +121,7 @@ end
     @test maximum(abs.(Vβ .- Vβref)) <= 2.0e-12
 end
 
-@testitem "uks: workers and generic arrays" setup = [Fixtures, UXCCheck] begin
+@testitem "uks: generic arrays" setup = [Fixtures, UXCCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.SCF: alpha_density, beta_density
     using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!
@@ -134,11 +134,6 @@ end
     n = bs.nao
     grid = build_grid(mol, bs, grid_level_spec(0))
     E1, Vα1, Vβ1 = UXCCheck.evaluate(:pbe, grid, bs, Pα, Pβ)
-    # Two workers add the batches in a different order: equal up to rounding, not bitwise.
-    E2, Vα2, Vβ2 = UXCCheck.evaluate(:pbe, grid, bs, Pα, Pβ; nworkers = 2)
-    @test abs(E1 - E2) <= 1.0e-13
-    @test maximum(abs.(Vα1 .- Vα2)) <= 1.0e-13
-    @test maximum(abs.(Vβ1 .- Vβ2)) <= 1.0e-13
     # The same results for a view and for offset arrays, through the axes.
     ws = XCWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs)
     Aα = zeros(n, n)

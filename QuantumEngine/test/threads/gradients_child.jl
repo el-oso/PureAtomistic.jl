@@ -100,11 +100,14 @@ if "ks" in ARGS
         G1 = gradient(mol, bs, scf, st.builder; nworkers = 1).total
         G4 = gradient(mol, bs, scf, st.builder; nworkers = 4).total
         G4b = gradient(mol, bs, scf, st.builder; nworkers = 4).total
+        G2 = gradient(mol, bs, scf, st.builder; nworkers = 2).total
         @test G4 == G4b
+        @test gradient(mol, bs, scf, st.builder; nworkers = 2).total == G2
         # The worker counts split the batches and sum the accumulators in different orders (class (c), measured
-        # in the item "ks gradient: float32 and workers" at two workers: 9.1e-14).
-        println("ks gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1))
+        # at two workers: 9.1e-14).
+        println("ks gradient workers: max |G4 - G1| = ", maximum(abs, G4 .- G1), ", max |G2 - G1| = ", maximum(abs, G2 .- G1))
         @test maximum(abs, G4 .- G1) <= 2.0e-13
+        @test maximum(abs, G2 .- G1) <= 2.0e-13
     end
 end
 

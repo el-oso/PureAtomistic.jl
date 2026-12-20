@@ -1,7 +1,7 @@
 # The Kohn-Sham gradient of a converged SCF: the components against their kernels, the oracle's
-# gradients, the translational and rotational invariance, the Hartree-Fock limit, Float32, a worker
-# count, the errors and the StrictMode policy. The finite-difference items are in
-# gradients_fd_tests.jl, which uses the test module below.
+# gradients, the translational and rotational invariance, the Hartree-Fock limit, Float32,
+# the errors and the StrictMode policy. The finite-difference items are in gradients_fd_tests.jl,
+# which uses the test module below.
 
 @testmodule KSGrad begin
     using QuantumEngine
@@ -181,7 +181,7 @@ end
     end
 end
 
-@testitem "ks gradient: float32 and workers" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
+@testitem "ks gradient: float32" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
     using QuantumEngine
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.SCF: SCFState, resume_scf, KohnSham, DirectJK, RestrictedReference
@@ -202,14 +202,6 @@ end
     println("ks gradient float32: max |G32 − G64| = ", d)
     @test eltype(res32.total) === Float32
     @test d <= 3.0e-4
-    # Two workers split the exchange-correlation batches differently from one worker and sum their
-    # accumulators in another order; the difference is rounding (class (c): measured 9.1e-14).
-    scf, b, bs = KSGrad.run_ks(mol, :pbe, :packed; basis = "6-31g", grid = grid_level_spec(1))
-    r1 = gradient(mol, bs, scf, b; nworkers = 1)
-    r2 = gradient(mol, bs, scf, b; nworkers = 2)
-    println("ks gradient workers: max |G2 − G1| = ", maximum(abs, r2.total .- r1.total))
-    @test maximum(abs, r2.total .- r1.total) <= 2.0e-13
-    @test gradient(mol, bs, scf, b; nworkers = 2).total == r2.total
 end
 
 @testitem "ks gradient: errors" setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
