@@ -1,0 +1,14 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: PureAtomistic.Potentials.cutoff(PureAtomisticGPUExt.DeviceMACEPotential)",
+    "public method not covered: PureAtomistic.Potentials.stress(PureAtomisticGPUExt.DeviceMACEPotential)",
+    "public method not covered: PureAtomistic.cutoff(PureAtomisticGPUExt.DeviceMACEPotential)",
+    "public method not covered: PureAtomistic.stress(PureAtomisticGPUExt.DeviceMACEPotential)",
+    "public method not covered: PureAtomistic.total_energy(PureAtomistic.Simulation{<:AbstractFloat, <:PureAtomistic.Systems.System, <:PureAtomisticGPUExt.DeviceMACEPotential})",
+]
+
+[floors]
+"ext/PureAtomisticGPUExt/motion.jl" = 0.9258
+"ext/PureAtomisticGPUExt/potential.jl" = 0.8027

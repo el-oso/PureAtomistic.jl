@@ -1,0 +1,25 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: PureMLIP.Model.check_device_status(PureMLIPGPUExt.DeviceMACEWorkspace, PureMLIPGPUExt.DeviceMACEModel, Any, PureMLIPGPUExt.DeviceNeighborList)",
+    "public method not covered: PureMLIP.Model.device_sum!(AbstractArray{T, 1}, AbstractArray{T, 1}, Integer)",
+    "public method not covered: PureMLIP.Model.read_device_status!(PureMLIPGPUExt.DeviceMACEWorkspace, PureMLIPGPUExt.DeviceNeighborList)",
+    "public method not covered: PureMLIP.check_device_status(PureMLIPGPUExt.DeviceMACEWorkspace, PureMLIPGPUExt.DeviceMACEModel, Any, PureMLIPGPUExt.DeviceNeighborList)",
+    "public method not covered: PureMLIP.device_sum!(AbstractArray{T, 1}, AbstractArray{T, 1}, Integer)",
+    "public method not covered: PureMLIP.read_device_status!(PureMLIPGPUExt.DeviceMACEWorkspace, PureMLIPGPUExt.DeviceNeighborList)",
+]
+
+[floors]
+"ext/PureMLIPGPUExt/backward.jl" = 0.0529
+"ext/PureMLIPGPUExt/edges.jl" = 0.2050
+"ext/PureMLIPGPUExt/evaluate.jl" = 0.1454
+"ext/PureMLIPGPUExt/messages.jl" = 0.0000
+"ext/PureMLIPGPUExt/neighbors.jl" = 0.9232
+"ext/PureMLIPGPUExt/radial.jl" = 0.0811
+"ext/PureMLIPGPUExt/readout.jl" = 0.0000
+"ext/PureMLIPGPUExt/reduce.jl" = 0.0768
+"ext/PureMLIPGPUExt/tensors/arrays.jl" = 0.8946
+"ext/PureMLIPGPUExt/tensors/contraction.jl" = 0.1527
+"ext/PureMLIPGPUExt/tensors/linear.jl" = 0.3451
+"ext/PureMLIPGPUExt/tensors/tensor_product.jl" = 0.0951
