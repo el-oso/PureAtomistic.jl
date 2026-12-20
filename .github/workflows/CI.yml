@@ -4,16 +4,20 @@ on:
     branches: [main]
     tags: ['*']
   pull_request:
-  # Every night the exhaustive jobs run on main, whatever changed.
+  # Every night the exhaustive and nightly jobs run on main, whatever changed: among them the
+  # QuantumEngine coverage run and its thresholds.
   schedule:
     - cron: '17 1 * * *'
+  # A run started by hand is the nightly run on the chosen commit, e.g. a step gate's commit.
+  workflow_dispatch:
 concurrency:
   # One run per ref. On main the running run finishes and a newer push replaces only the waiting
   # one, so a stream of pushes cannot cancel every run; other refs cancel their running run. On
   # main, the plan below diffs each job against the last commit where that job passed, so the
-  # changes of a replaced run are tested by the run that replaced it. The nightly run has a group
-  # of its own, so that it neither replaces a waiting push run nor is replaced by one.
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # changes of a replaced run are tested by the run that replaced it. The nightly run and a run
+  # started by hand have a group of their own, so that they neither replace a waiting push run nor
+  # are replaced by one.
+  group: ${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # The jobs that run: for each job, the packages with a file changed since the last commit on which
@@ -32,6 +36,7 @@ jobs:
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
+      quantumengine: ${{ steps.plan.outputs.quantumengine }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,14 +44,20 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
+      # plan.jl and plan_test.jl run in the .github environment (StrictMode, StrictModeTest).
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: plan-${{ hashFiles('.github/Manifest.toml') }}
+      - name: Install the plan environment
+        run: julia --project=.github -e 'using Pkg; Pkg.instantiate()'
       - name: Check the plan logic
-        run: julia .github/plan_test.jl
+        run: julia --project=.github .github/plan_test.jl
       # One line per job, `<name><TAB><commit>`. On a pull request the commit is the base of the pull
       # request for every job. On a push it is the newest run on main in which that job concluded
       # success (a skipped job does not count; a run still in progress counts for its finished jobs);
       # a job with none gets no line, and plan.jl selects it.
       - name: Find the commit of each job
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -54,7 +65,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          julia .github/plan.jl --names > "$RUNNER_TEMP/names.txt"
+          julia --project=.github .github/plan.jl --names > "$RUNNER_TEMP/names.txt"
           : > "$RUNNER_TEMP/bases.tsv"
           if [ "$EVENT" = pull_request ]; then
             while IFS= read -r n; do printf '%s\t%s\n' "$n" "$PR_BASE" >> "$RUNNER_TEMP/bases.tsv"; done < "$RUNNER_TEMP/names.txt"
@@ -70,7 +81,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/bases.tsv"
       - id: plan
-        run: julia .github/plan.jl "${{ github.sha }}" "$RUNNER_TEMP/bases.tsv"
+        run: julia --project=.github .github/plan.jl "${{ github.sha }}" "$RUNNER_TEMP/bases.tsv"
         env:
           PLAN_EVENT: ${{ github.event_name }}
   puretaylor-exhaustive:
@@ -138,6 +149,40 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_NIGHTLY: '1'
+          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'false'
+  # On a push or a pull request QuantumEngine runs its suite, the :checks gate items included, in one
+  # job without coverage; its coverage run is nightly (coverage-quantumengine-shard below).
+  quantumengine:
+    name: QuantumEngine tests (Julia 1.13)
+    needs: plan
+    if: needs.plan.outputs.quantumengine == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      # The output of the StrictMode check (test/strict/check.jl) depends on the sources it judges,
+      # the data and oracle files its workload reads, the environment and the item that runs it, so a
+      # push that changes none of them restores it and skips the run. The Julia, StrictMode and
+      # StrictModeTest versions are stamped in the file and checked when it is read (strict_tests.jl).
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/strict-cache
+          key: strict-${{ runner.os }}-${{ hashFiles('QuantumEngine/src/**', 'QuantumEngine/data/**', 'QuantumEngine/test/oracle/**', 'PureXC/src/**', 'PureTaylor/src/**', '**/Project.toml', '**/Manifest*.toml', '**/LocalPreferences.toml', 'QuantumEngine/test/strict/**', 'QuantumEngine/test/strict_tests.jl') }}
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_CHECKS: '1'
+          QE_STRICT_CACHE: ${{ runner.temp }}/strict-cache
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
@@ -273,7 +318,8 @@ jobs:
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check per-file coverage thresholds
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
-  # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
+  # The QuantumEngine coverage run is nightly, or started by hand (workflow_dispatch) on a chosen
+  # commit; no push or pull request runs it. It runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
   # QuantumEngine/test/shards.jl): strict_tests.jl takes most of the time under coverage and has a
   # shard of its own. Each job uploads the .cov files of its processes, and the job below merges
   # them and applies the per-file thresholds.
