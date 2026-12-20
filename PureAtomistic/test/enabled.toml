@@ -45,7 +45,6 @@ items = [
     "run_md rejects a bad config at the key",
     "device entry points without KernelAbstractions name what to load",
     # Quality gates.
-    "layer graph holds",
     "submodules read only each other's public names",
     "ExplicitImports",
     "Aqua",

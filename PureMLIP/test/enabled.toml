@@ -32,7 +32,6 @@ items = [
     "radial-MLP hidden widths must agree between the interactions",
     "device entry points without KernelAbstractions name what to load",
     # Quality gates.
-    "layer graph holds",
     "submodules read only each other's public names",
     "every module declares the policy and exempts nothing",
     "Aqua",

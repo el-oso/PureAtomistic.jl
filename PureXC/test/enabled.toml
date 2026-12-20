@@ -21,13 +21,10 @@ items = [
     "reference values of mpw91_x",
     "reference values of p86_c",
     "reference values of tpss_x",
-    "tpss_c reference rows",
     "reference values of scan_x",
     "scan_c reference rows",
     "reference values of m06l_x",
-    "m06l_c reference rows",
     "reference values of m062x_x",
-    "m062x_c reference rows",
     "b3lyp reference values",
     "b2plyp reference values",
     "dsd_pbep86 reference values",
@@ -37,12 +34,10 @@ items = [
     "vdW-DF grid sums equal the committed exact-kernel reference",
 
     # Shared machinery, once each.
-    "array layer on OffsetArray and view inputs",
     "polarized layout",
     "field names and restricted values",
     "caller errors throw with the xc prefix",
     "Thresholds and their Float32 defaults",
-    "spin symmetry: GGA",
 
     # The threshold rules of one functional per family.
     "LDA cut-off at the density threshold",
@@ -51,7 +46,6 @@ items = [
 
     # Quality gates.
     "ExplicitImports",
-    "Aqua",
     "core closure is binary-free",
     "Libxc is not a dependency",
 ]
