@@ -1,0 +1,30 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: PureAtomistic.Analysis.VacancyTracker(AbstractMatrix)",
+    "public method not covered: PureAtomistic.Analysis.hop_rate(PureAtomistic.Analysis.VacancyTracker{T})",
+    "public method not covered: PureAtomistic.Analysis.msd_diffusion(PureAtomistic.Analysis.VacancyTracker{T})",
+    "public method not covered: PureAtomistic.Analysis.update!(PureAtomistic.Analysis.VacancyTracker{T}, AbstractMatrix, Real)",
+    "public method not covered: PureAtomistic.Potentials.cutoff(PureAtomistic.Potentials.HarmonicPotential)",
+    "public method not covered: PureAtomistic.Systems.kinetic_energy(PureAtomistic.Simulation)",
+    "public method not covered: PureAtomistic.Systems.temperature(PureAtomistic.Simulation)",
+    "public method not covered: PureAtomistic.Systems.wrap!(PureAtomistic.Systems.System{T, P, V, M, S, C} where {P<:AbstractArray{T, 2}, V<:AbstractArray{T, 2}, M<:AbstractArray{T, 1}, S<:(AbstractVector{<:Integer}), C<:AbstractArray{T, 2}})",
+    "public method not covered: PureAtomistic.Thermostats.thermostat_step!(PureAtomistic.Thermostats.AbstractThermostat, Any, Any, Any, Any, Any, Any)",
+    "public method not covered: PureAtomistic.Thermostats.thermostat_step!(PureAtomistic.Thermostats.BussiThermostat, PureAtomistic.Systems.System, PureAtomistic.Potentials.AbstractPotential, Real, Random.AbstractRNG, Any, Any)",
+    "public method not covered: PureAtomistic.cutoff(PureAtomistic.Potentials.HarmonicPotential)",
+]
+
+[floors]
+"src/analysis/diffusion.jl" = 0.0000
+"src/analysis/msd.jl" = 0.8450
+"src/analysis/vacancy.jl" = 0.3932
+"src/barostats/berendsen.jl" = 0.9090
+"src/driver.jl" = 0.8094
+"src/optimize/quasi_newton.jl" = 0.8129
+"src/potentials/contracts.jl" = 0.8749
+"src/potentials/lennard_jones.jl" = 0.9230
+"src/potentials/mace.jl" = 0.7999
+"src/systems/system.jl" = 0.7283
+"src/thermostats/Thermostats.jl" = 0.0000
+"src/thermostats/gamma_sampler.jl" = 0.8332

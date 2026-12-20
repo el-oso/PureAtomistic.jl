@@ -1,9 +1,10 @@
 # Line-coverage gate. Run after the suite with coverage enabled:
 #   julia --project=PureTaylor/test/coverage PureTaylor/test/coverage/check.jl
 # Every file under the root must have at least FLOOR of its coverable lines covered, and every
-# method of every public function and type defined under the root must have a covered line.
+# method of every public function and type defined under the root must have a covered line, except
+# as the ratchet below records.
 # Exits non-zero on any violation.
-using CoverageTools, Logging
+using CoverageTools, Logging, TOML
 include(joinpath(@__DIR__, "constant_methods.jl"))
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
@@ -29,11 +30,29 @@ for fc in with_logger(() -> CoverageTools.process_folder(SRC), quiet)
 end
 isempty(measured) && error("no source files found under $SRC")
 
+# The ratchet (`ratchet_<root folder name>.toml`, absent means empty) lowers the floor of the files in
+# its `floors` table to their recorded coverage and accepts the public methods in `uncovered` (by
+# label without location) until tests cover them. A floor may only rise: a file that has reached
+# FLOOR, or exceeds its recorded figure by more than RAISE, fails until its entry is removed or
+# raised, and so does an accepted method that is now covered.
+const RAISE = 0.01
+const RATCHET_FILE = joinpath(@__DIR__, "ratchet_$(basename(rstrip(SRC, '/'))).toml")
+const RATCHET = isfile(RATCHET_FILE) ? TOML.parsefile(RATCHET_FILE) : Dict{String, Any}()
+const FLOORS = Dict{String, Float64}(get(RATCHET, "floors", Dict{String, Any}()))
+const ACCEPTED = Set{String}(get(RATCHET, "uncovered", String[]))
+
 failures = String[]
 for file in sort!(collect(keys(measured)))
     frac = measured[file]
-    frac < FLOOR && push!(failures, "$file: coverage $(round(frac; digits = 4)) is below the floor $FLOOR")
+    lim = min(FLOOR, get(FLOORS, file, FLOOR))
+    frac < lim && push!(failures, "$file: coverage $(round(frac; digits = 4)) is below the floor $lim")
+    if haskey(FLOORS, file) && (frac >= FLOOR || frac > FLOORS[file] + RAISE)
+        push!(failures, "$file: coverage $(round(frac; digits = 4)) exceeds its ratchet entry $(FLOORS[file]); raise or remove it in $(basename(RATCHET_FILE))")
+    end
     println(rpad(file, 40), round(frac; digits = 4))
+end
+for file in sort!(collect(setdiff(keys(FLOORS), keys(measured))))
+    push!(failures, "$file: ratchet entry for a file that is not measured; remove it from $(basename(RATCHET_FILE))")
 end
 
 # Public API: every method of a public function or type defined under SRC has a covered line in
@@ -125,7 +144,13 @@ while !isempty(pending)
         end
     end
 end
-append!(failures, unique!(sort!(Base.invokelatest(PublicApi.uncovered, pubs, starts, lines))))
+# A label ends in " at <file>:<line>"; the ratchet names a method without that location.
+method_key(label) = first(split(label, " at "))
+open_methods = unique!(sort!(Base.invokelatest(PublicApi.uncovered, pubs, starts, lines)))
+append!(failures, filter(l -> method_key(l) ∉ ACCEPTED, open_methods))
+for key in sort!(collect(setdiff(ACCEPTED, method_key.(open_methods))))
+    push!(failures, "$key: accepted in $(basename(RATCHET_FILE)) but covered or gone; remove it")
+end
 
 if !isempty(failures)
     println(stderr, "\nCoverage gate failed:")

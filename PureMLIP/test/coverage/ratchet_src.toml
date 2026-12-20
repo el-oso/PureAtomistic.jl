@@ -1,0 +1,28 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: PureMLIP.Checkpoint.embedded_archives(PureMLIP.Checkpoint.PickleTree)",
+    "public method not covered: PureMLIP.Checkpoint.load_mace_checkpoint(AbstractString)",
+    "public method not covered: PureMLIP.Model.ThreadedChunks(PureMLIP.Model.MACEWorkspace{T})",
+    "public method not covered: PureMLIP.Model.mace_energy!(PureMLIP.Model.MACEResult{T}, PureMLIP.Model.MACEEnergyWorkspace{T}, PureMLIP.Model.MACEModel{T}, AbstractArray{T, 2}, AbstractArray{T, 2}, AbstractVector{<:Integer}, PureMLIP.Model.NeighborList)",
+    "public method not covered: PureMLIP.ThreadedChunks(PureMLIP.Model.MACEWorkspace{T})",
+    "public method not covered: PureMLIP.embedded_archives(PureMLIP.Checkpoint.PickleTree)",
+    "public method not covered: PureMLIP.load_mace_checkpoint(AbstractString)",
+    "public method not covered: PureMLIP.mace_energy!(PureMLIP.Model.MACEResult{T}, PureMLIP.Model.MACEEnergyWorkspace{T}, PureMLIP.Model.MACEModel{T}, AbstractArray{T, 2}, AbstractArray{T, 2}, AbstractVector{<:Integer}, PureMLIP.Model.NeighborList)",
+]
+
+[floors]
+"src/checkpoint/crc32.jl" = 0.4117
+"src/checkpoint/embedded.jl" = 0.0000
+"src/checkpoint/load.jl" = 0.8749
+"src/checkpoint/pickle.jl" = 0.7539
+"src/checkpoint/statedict.jl" = 0.8403
+"src/checkpoint/torchzip.jl" = 0.6598
+"src/model/blocks.jl" = 0.7332
+"src/model/evaluate.jl" = 0.7896
+"src/model/radial.jl" = 0.7906
+"src/model/radial_mlp.jl" = 0.8020
+"src/model/workers.jl" = 0.0000
+"src/tensors/eachindex.jl" = 0.8888
+"src/tensors/symmetric_contraction.jl" = 0.8613

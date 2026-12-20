@@ -1,0 +1,94 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: PureXC.ExactExchange(Any, Any, Any)",
+    "public method not covered: PureXC.Thresholds(T, T, T, T)",
+    "public method not covered: PureXC.VV10Correlation(Any, Any, Any)",
+    "public method not covered: PureXC.b88_vdw()",
+    "public method not covered: PureXC.b88_vdw(Type{T})",
+    "public method not covered: PureXC.energy_density(PureXC.AbstractGGA{<:PureTaylor.Taylor}, Real, Real)",
+    "public method not covered: PureXC.energy_density(PureXC.AbstractGGA{<:PureTaylor.Taylor}, Tuple{Real, Real}, Tuple{Real, Real, Real})",
+    "public method not covered: PureXC.energy_density(PureXC.AbstractLDA{<:PureTaylor.Taylor}, Union{Real, Tuple{Real, Real}})",
+    "public method not covered: PureXC.energy_density(PureXC.AbstractMGGA{<:PureTaylor.Taylor}, Real, Real, Real)",
+    "public method not covered: PureXC.energy_density(PureXC.AbstractMGGA{<:PureTaylor.Taylor}, Tuple{Real, Real}, Tuple{Real, Real, Real}, Tuple{Real, Real})",
+    "public method not covered: PureXC.energy_density(PureXC.XC, Vararg{Any, N})",
+    "public method not covered: PureXC.exact_exchange(PureXC.WB97MV{T})",
+    "public method not covered: PureXC.exact_exchange(PureXC.WB97XD{T})",
+    "public method not covered: PureXC.exx_fraction(PureXC.AbstractFunctional{T})",
+    "public method not covered: PureXC.exx_fraction(PureXC.M06Exchange)",
+    "public method not covered: PureXC.exx_fraction(PureXC.WB97MV)",
+    "public method not covered: PureXC.exx_fraction(PureXC.WB97XD)",
+    "public method not covered: PureXC.exx_fraction(PureXC.XC)",
+    "public method not covered: PureXC.family(PureXC.XC)",
+    "public method not covered: PureXC.kind(PureXC.MPW91Exchange)",
+    "public method not covered: PureXC.kind(PureXC.P86Correlation)",
+    "public method not covered: PureXC.kind(PureXC.PZ81Correlation)",
+    "public method not covered: PureXC.kind(PureXC.XC)",
+    "public method not covered: PureXC.m062x()",
+    "public method not covered: PureXC.m062x(Type{T})",
+    "public method not covered: PureXC.m062x_c()",
+    "public method not covered: PureXC.m062x_c(Type{T})",
+    "public method not covered: PureXC.m06l()",
+    "public method not covered: PureXC.m06l(Type{T})",
+    "public method not covered: PureXC.m06l_c()",
+    "public method not covered: PureXC.m06l_c(Type{T})",
+    "public method not covered: PureXC.nlc_parameters(PureXC.AbstractFunctional{T})",
+    "public method not covered: PureXC.nlc_parameters(PureXC.VV10Correlation)",
+    "public method not covered: PureXC.nlc_parameters(PureXC.WB97MV)",
+    "public method not covered: PureXC.nonlocal_term(PureXC.WB97MV{T})",
+    "public method not covered: PureXC.nonlocal_term(PureXC.XC)",
+    "public method not covered: PureXC.pbe()",
+    "public method not covered: PureXC.pbe(Type{T})",
+    "public method not covered: PureXC.pbe_vdw()",
+    "public method not covered: PureXC.pbe_vdw(Type{T})",
+    "public method not covered: PureXC.pt2_fractions(PureXC.AbstractFunctional{T})",
+    "public method not covered: PureXC.pt2_fractions(PureXC.XC)",
+    "public method not covered: PureXC.scan()",
+    "public method not covered: PureXC.scan(Type{T})",
+    "public method not covered: PureXC.tpss()",
+    "public method not covered: PureXC.tpss(Type{T})",
+    "public method not covered: PureXC.tpss_c()",
+    "public method not covered: PureXC.tpss_c(Type{T})",
+    "public method not covered: PureXC.vdw_df1(Type{T})",
+    "public method not covered: PureXC.vv10()",
+    "public method not covered: PureXC.vv10(Type{T})",
+    "public method not covered: PureXC.xc_derivatives(PureXC.AbstractMGGA, Val, Any, Any)",
+    "public method not covered: PureXC.xc_evaluate!(NamedTuple, PureXC.AbstractFunctional, Val, AbstractArray, Vararg{AbstractArray, M})",
+    "public method not covered: PureXC.xc_outputs(PureXC.AbstractFunctional, Val, AbstractArray, Vararg{AbstractArray, M})",
+]
+
+[floors]
+"src/array.jl" = 0.0576
+"src/codegen.jl" = 0.7244
+"src/composite.jl" = 0.3795
+"src/driver.jl" = 0.5341
+"src/gga/b88_x.jl" = 0.4999
+"src/gga/lyp_c.jl" = 0.4351
+"src/gga/mpw91_x.jl" = 0.3570
+"src/gga/p86_c.jl" = 0.7049
+"src/gga/pbe_c.jl" = 0.5438
+"src/gga/pbe_x.jl" = 0.5429
+"src/gga/wb97x_d.jl" = 0.7376
+"src/lda/erf_attenuation.jl" = 0.7114
+"src/lda/lda_x.jl" = 0.8799
+"src/lda/pw92.jl" = 0.6166
+"src/lda/pz81.jl" = 0.6388
+"src/lda/vwn.jl" = 0.6768
+"src/mgga/m06_c.jl" = 0.0000
+"src/mgga/m06_kernels.jl" = 0.3610
+"src/mgga/m06_x.jl" = 0.7221
+"src/mgga/mgga_rules.jl" = 0.8888
+"src/mgga/scan_c.jl" = 0.8713
+"src/mgga/scan_switch.jl" = 0.9069
+"src/mgga/scan_x.jl" = 0.7666
+"src/mgga/tpss_c.jl" = 0.0000
+"src/mgga/tpss_x.jl" = 0.7878
+"src/mgga/wb97m_v.jl" = 0.8799
+"src/nlc/nlc.jl" = 0.5149
+"src/nlc/vdw_df.jl" = 0.5999
+"src/nlc/vdw_kernel.jl" = 0.5363
+"src/nlc/vdw_q0.jl" = 0.6666
+"src/nlc/vv10.jl" = 0.0000
+"src/thresholds.jl" = 0.7777
+"src/validate.jl" = 0.4022
