@@ -22,6 +22,7 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs:
       coverage: ${{ steps.plan.outputs.coverage }}
       purexc_shards: ${{ steps.plan.outputs.purexc_shards }}
@@ -78,7 +79,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.taylor_exhaustive == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -101,6 +102,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.purexc_exhaustive == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -126,6 +128,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.quantumengine_nightly == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -149,6 +152,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.pureblas == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -166,6 +170,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.coverage != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -183,6 +188,8 @@ jobs:
         with:
           project: ${{ matrix.package }}
       - uses: julia-actions/julia-runtest@v1
+        env:
+          TEST_ITEM_BUDGET: '10'
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
@@ -210,6 +217,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.purexc_shards != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -229,6 +237,7 @@ jobs:
           PUREXC_CHECKS: '1'
           PUREXC_SWEEP: '1'
           PUREXC_SHARD: ${{ matrix.shard }}
+          TEST_ITEM_BUDGET: '10'
         with:
           project: PureXC
           check_bounds: 'yes'
@@ -246,6 +255,7 @@ jobs:
     needs: [plan, coverage-purexc-shard]
     if: needs.plan.outputs.purexc_merge == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -282,6 +292,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.quantumengine_shards != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -300,6 +311,7 @@ jobs:
         env:
           QUANTUMENGINE_CHECKS: '1'
           QE_SHARD: ${{ matrix.shard }}
+          TEST_ITEM_BUDGET: '10'
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
           JULIA_NUM_THREADS: '2'
         with:
@@ -319,6 +331,7 @@ jobs:
     needs: [plan, coverage-quantumengine-shard]
     if: needs.plan.outputs.quantumengine_merge == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

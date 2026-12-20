@@ -1,6 +1,28 @@
 using TestItemRunner
 using PureXC
-using Test
+using Test, TOML
+
+include(joinpath(@__DIR__, "item_budget.jl"))
+
+# Each item's wall time is the lifetime of its test set, created through `item_testset`. With
+# TEST_ITEM_BUDGET=<seconds> set, an item over budget that is not listed in test/item_budget.toml
+# fails the run; without it the slowest items are only printed.
+const ITEM_SETS = Test.DefaultTestSet[]
+const ITEM_NAMES = Set{String}()
+item_testset(args...; kw...) = (ts = Test.DefaultTestSet(args...; kw...); push!(ITEM_SETS, ts); ts)
+named(select) = ti -> (keep = select(ti)::Bool; keep && push!(ITEM_NAMES, ti.name); keep)
+
+function check_item_budget()
+    raw = get(ENV, "TEST_ITEM_BUDGET", "")
+    budget = isempty(raw) ? Inf : parse(Float64, raw)
+    exceptions = get(TOML.parsefile(joinpath(@__DIR__, "item_budget.toml")), "exceptions", Dict{String, Any}())
+    times = ItemBudget.Times([(ts.description, ts.time_end - ts.time_start) for ts in ITEM_SETS if ts.description in ITEM_NAMES && ts.time_end isa Float64])
+    shown = ItemBudget.slowest(times, budget)
+    isempty(shown) || println("\nTest items ", isinf(budget) ? "(20 slowest)" : "over the $(budget) s budget", ":\n", join((string(rpad(round(t; digits = 2), 9), n, haskey(exceptions, n) ? "  [exception: $(exceptions[n])]" : "") for (n, t) in shown), "\n"))
+    over = ItemBudget.violations(shown, collect(String, keys(exceptions)), budget)
+    isempty(over) || error("test items over the $(budget) s budget: ", join(over, "; "))
+    return nothing
+end
 
 # The items tagged :exhaustive take minutes; PUREXC_EXHAUSTIVE=1 runs only them and the files that a
 # run with code coverage skips (`SLOW_UNDER_COVERAGE`), otherwise they are skipped. The juliac build
@@ -118,14 +140,22 @@ end
 run_early(ti) = basename(ti.filename) in ("strict_tests.jl", "trim_tests.jl") || ti.name in ("Aqua", "core closure is binary-free")
 
 early_passed = try
-    TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && run_early(ti))
+    TestItemRunner.run_tests(dirname(@__DIR__); filter = named(ti -> selected(ti) && run_early(ti)), testset = item_testset)
     true
 catch err
     err isa Test.TestSetException || rethrow()
     false
 end
 
-TestItemRunner.run_tests(dirname(@__DIR__); filter = ti -> selected(ti) && !run_early(ti))
+late_failure = try
+    TestItemRunner.run_tests(dirname(@__DIR__); filter = named(ti -> selected(ti) && !run_early(ti)), testset = item_testset)
+    nothing
+catch err
+    err isa Test.TestSetException || rethrow()
+    err
+end
 
+check_item_budget()
+isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")
 early_passed || error("the items run before the others failed; their test summary is above")
