@@ -114,6 +114,14 @@ end
     density!(b, P)
     grad = copy(batch_gradient(b, Val(1)))
     σ = copy(batch_sigma(b, Val(1)))
+    # The spin gradient is 3 × 2 × npts; with Pα = Pβ = P/2 (halving is exact) the two spin gradients
+    # add up to the restricted one, summed in another order: within 8 eps.
+    bp = AOBatch{Float64}(bs.nao, length(r))
+    evaluate_aos!(bp, bs, pts, 1:length(r), list) # noidiom
+    density!(bp, P / 2, P / 2)
+    gs = batch_gradient(bp, Val(2))
+    @test size(gs) == (3, 2, length(r))
+    @test all(isapprox.(gs[:, 1, :] .+ gs[:, 2, :], grad; rtol = 8 * eps()))
     # Against a central difference of ρ with h = 1e-5 (error O(h²) = 1e-10 times the third derivative).
     # Measured largest absolute difference: 3.5e-9; bound 1e-8.
     h = 1.0e-5

@@ -4,6 +4,7 @@
 # method of every public function and type defined under the root must have a covered line.
 # Exits non-zero on any violation.
 using CoverageTools, Logging
+include(joinpath(@__DIR__, "constant_methods.jl"))
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
 const FLOOR = 0.95
@@ -37,7 +38,8 @@ end
 
 # Public API: every method of a public function or type defined under SRC has a covered line in
 # its body, which runs from the method's line to the line before the next method in the same file.
-# Methods with no coverable line in that range are not judged.
+# Methods with no coverable line in that range are not judged, nor are one-line methods whose body
+# is a literal (`f() = 3`), for which Julia records no count.
 module PublicApi
 
     using StrictMode: @strict_policy
@@ -96,6 +98,7 @@ startswith(relpath(SRC, PKG), "ext") && Base.require(Main, :KernelAbstractions)
 starts = Dict{String, Vector{Int}}()
 pubs = PublicApi.PublicMethod[]
 seen = Set{Module}()
+sources = Dict{String, Vector{String}}()
 pending = Tuple{Module, Bool}[(root, true), (Base, false)]
 while !isempty(pending)
     mod, reachable = pop!(pending)
@@ -113,7 +116,9 @@ while !isempty(pending)
                 startswith(file, SRC) || continue
                 push!(get!(Vector{Int}, starts, file), Int(m.line))
                 ispub || continue
-                sig = join(fieldtypes(Base.unwrap_unionall(m.sig))[2:end], ", ")
+                source = get!(() -> readlines(file), sources, file)
+                ConstantMethods.is_constant_method(source[m.line]) && continue
+                sig = join(Base.unwrap_unionall(m.sig).parameters[2:end], ", ")
                 label = "public method not covered: $mod.$name($sig) at $(relpath(file, PKG)):$(m.line)"
                 push!(pubs, PublicApi.PublicMethod(label, file, Int(m.line)))
             end
