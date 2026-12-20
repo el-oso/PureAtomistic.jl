@@ -245,11 +245,11 @@ jobs:
           coverage: 'true'
       - name: Collect the coverage files
         working-directory: PureXC
-        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov.tgz" -T -
+        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -
       - uses: actions/upload-artifact@v7
         with:
           name: purexc-cov-${{ matrix.shard }}
-          path: ${{ runner.temp }}/cov.tgz
+          path: ${{ runner.temp }}/cov-${{ matrix.shard }}.tgz
           if-no-files-found: error
   coverage-purexc:
     name: Coverage (PureXC)
@@ -267,17 +267,18 @@ jobs:
         with:
           pattern: purexc-cov-*
           path: ${{ runner.temp }}/cov
+          merge-multiple: true
       # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          # Every downloaded shard, so a new shard in the matrix needs no edit here.
-          for d in "$RUNNER_TEMP"/cov/purexc-cov-*; do
-            n=${d##*-}
-            tar -xzf "$RUNNER_TEMP/cov/purexc-cov-$n/cov.tgz" -C "$RUNNER_TEMP/cov/purexc-cov-$n"
-            (cd "$RUNNER_TEMP/cov/purexc-cov-$n" && find src -name '*.cov') | while read -r f; do
+          # Every downloaded shard (cov-<shard>.tgz), so a new shard in the matrix needs no edit here.
+          for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
+            n=$(basename "$t" .tgz); n=${n#cov-}; d="$RUNNER_TEMP/cov/$n"
+            mkdir -p "$d" && tar -xzf "$t" -C "$d"
+            (cd "$d" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}
-              cp "$RUNNER_TEMP/cov/purexc-cov-$n/$f" "PureXC/${base%.*}.$n${base##*.}.cov"
+              cp "$d/$f" "PureXC/${base%.*}.$n${base##*.}.cov"
             done
           done
       - name: Install coverage checker
@@ -321,11 +322,11 @@ jobs:
           coverage: 'true'
       - name: Collect the coverage files
         working-directory: QuantumEngine
-        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov.tgz" -T -
+        run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -
       - uses: actions/upload-artifact@v7
         with:
           name: quantumengine-cov-${{ matrix.shard }}
-          path: ${{ runner.temp }}/cov.tgz
+          path: ${{ runner.temp }}/cov-${{ matrix.shard }}.tgz
           if-no-files-found: error
   coverage-quantumengine:
     name: Coverage (QuantumEngine)
@@ -343,13 +344,15 @@ jobs:
         with:
           pattern: quantumengine-cov-*
           path: ${{ runner.temp }}/cov
+          merge-multiple: true
       # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
         run: |
-          for d in "$RUNNER_TEMP"/cov/quantumengine-cov-*; do
-            n=${d##*-}
-            tar -xzf "$d/cov.tgz" -C "$d"
+          # Every downloaded shard (cov-<shard>.tgz), so a new shard in the matrix needs no edit here.
+          for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
+            n=$(basename "$t" .tgz); n=${n#cov-}; d="$RUNNER_TEMP/cov/$n"
+            mkdir -p "$d" && tar -xzf "$t" -C "$d"
             (cd "$d" && find src -name '*.cov') | while read -r f; do
               base=${f%.cov}
               cp "$d/$f" "QuantumEngine/${base%.*}.$n${base##*.}.cov"

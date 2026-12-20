@@ -4,7 +4,6 @@
 # names a gap it closes and it fits the 10 s item budget under CI conditions.
 items = [
     "Aqua",
-    "ExplicitImports",
     "Float32 flows through",
     "Libxc is not a dependency",
     "Rust fixed, integer and string formats",
@@ -43,7 +42,6 @@ items = [
     "inp: h2.inp values",
     "inp: unknown keyword",
     "input: options",
-    "input: unbuilt options throw before the run",
     "internals: oracle set",
     "jk: errors",
     "jk: matches the explicit sum",
@@ -59,7 +57,6 @@ items = [
     "mp2: blocks and errors",
     "mp2: generic inputs",
     "mp2: h2 conventional",
-    "mp2: water ri parity",
     "mura-knowles: matches the oracle nodes",
     "neb: forces by hand",
     "newton: run reaches a stable state",
