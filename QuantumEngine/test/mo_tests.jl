@@ -128,6 +128,7 @@ end
     engd = MDEngine(bsd)
     Gd = ao_eri(engd)
     for (X, cs) in ((mo_eri_ovov(engd, Co, Cv), (Co, Cv, Co, Cv)), (mo_eri_oovv(engd, Co, Cv), (Co, Co, Cv, Cv)))
+        local M, Mabs
         M, Mabs = naive_mo(Gd, cs...)
         @test all(abs.(X .- M) .<= 8 * eps(Float64) * nd^4 .* Mabs)
         @test maximum(abs, M) > 0.01

@@ -345,6 +345,7 @@ end
     @test r.res && r.orth && r.ev && r.sorted
     for (f, g) in ((3.0e-321, -7.0e-322), (-1.0e-310, 4.0e-315), (2.0f-44, 3.0f-45), (5.0e-324, 5.0e-324))
         T = typeof(f)
+        local r, s, c
         r, s, c = _scaled_rotation(f, g)
         @test abs(c^2 + s^2 - 1) <= 2 * eps(T)
         @test abs(big(r) - sqrt(big(f)^2 + big(g)^2)) <= nextfloat(zero(T))

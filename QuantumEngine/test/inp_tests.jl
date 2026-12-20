@@ -415,7 +415,7 @@ end
     inp = InpText.parse("f12 true\nf12_gamma 0.9\nf12_model F12a\n" * w)
     @test (inp.use_f12, inp.f12_gamma, inp.f12_model) == (true, 0.9, "F12a")
     for m in ("mp2-f12", "ccsd-f12", "ccsd(t)-f12")
-        inp = InpText.parse("method $m\ngamma 1.1\nf12_approximation F12a\n" * w)
+        local inp = InpText.parse("method $m\ngamma 1.1\nf12_approximation F12a\n" * w)
         @test (inp.use_f12, inp.f12_gamma, inp.f12_model) == (false, 1.1, "F12a")
     end
     @test_throws "input: t.inp:1: `f12_gamma` needs `f12 true` or an F12 method" InpText.parse("f12_gamma 0.9\n" * w)

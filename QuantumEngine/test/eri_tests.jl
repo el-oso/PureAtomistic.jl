@@ -237,7 +237,7 @@ end
     for t in (0.0, 35.99, 250.0)
         C = SVector(0.0, sqrt(t), 0.0)
         bs = BasisSet([Shell(O, 1, 0, [1.0], [1.0], 0), Shell(C, 2, 0, [1.0], [1.0], 1)], 2, "ac")
-        eng = MDEngine(bs)
+        local eng = MDEngine(bs)
         pd = eng.pairs
         k1 = only(pd.prim_range[pair_index(1, 1)])
         k2 = only(pd.prim_range[pair_index(2, 2)])
