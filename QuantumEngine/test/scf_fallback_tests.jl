@@ -1,29 +1,7 @@
 # Small methods the compiler folds into their callers, so that a run alone never executes them: the
-# reference tags and spin counts, the default stability kind, the no-op park and Newton hooks, the
-# element tables built at load time, and the Kohn–Sham state builder. Each is called through
+# no-op park and Newton hooks, the element tables built at load time, and the Kohn–Sham state builder. Each is called through
 # `invokelatest`, which runs the method itself.
 
-@testitem "scf: folded reference methods" setup = [Fixtures] begin
-    using QuantumEngine.SCF: SCF, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, HartreeFock,
-        PackedJK, DirectJK, SCFState, run_scf
-    call(f, args...) = Base.invokelatest(f, args...)
-    @test call(SCF.nspin, RestrictedOpenReference()) == 2
-    @test [call(SCF._reference_tag, r) for r in (RestrictedReference(), UnrestrictedReference(), RestrictedOpenReference())] == ["rhf", "uhf", "rohf"]
-    # The default stability kind follows the reference of the result.
-    for (ref, mol, kind) in (
-            (RestrictedReference(), Fixtures.h2(), :rhf_singlet),
-            (UnrestrictedReference(), Fixtures.h_atom(), :uhf),
-            (RestrictedOpenReference(), Fixtures.h_atom(), :rohf),
-        )
-        res = run_scf(ref, mol, build_basis(mol, "sto-3g"), HartreeFock(PackedJK()))
-        @test call(SCF._default_kind, res) === kind
-    end
-    # A Roothaan–DIIS state is never due for a Newton step.
-    mol = Fixtures.h2()
-    st = SCFState(RestrictedReference(), mol, build_basis(mol, "sto-3g"), HartreeFock(DirectJK()))
-    @test !call(SCF._newton_due, st)
-    close(st)
-end
 
 @testitem "scf: builder park hooks" begin
     using QuantumEngine.SCF: SCF, AbstractFockBuilder

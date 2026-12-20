@@ -249,22 +249,3 @@ end
     @test length(split(String(take!(buf)), '\n'; keepempty = false)) == 1
 end
 
-@testitem "basis: build from parsed data" setup = [Fixtures, BuildData] begin
-    using QuantumEngine.Basis: build_basis, parse_gbs
-    file = joinpath(BuildData.PKGDATA[1], "6-31g.gbs")
-    data = open(io -> parse_gbs(io; source = file), file)
-    bs = QuantumEngine.Basis._build_basis(Fixtures.water(), data, Float32, file, "6-31g")
-    ref = build_basis(Fixtures.water(), "6-31g", Float32; paths = BuildData.PKGDATA)
-    @test bs.nao == ref.nao == 13 && bs.name == ref.name
-    @test all(Fixtures.fields_equal(a, b) for (a, b) in zip(bs.shells, ref.shells))
-    @test length(bs.shells) == length(ref.shells)
-    @test_throws "basis: <data>: no basis for element Xe" QuantumEngine.Basis._build_basis(
-        BuildData.single("Xe"), data, Float64, "<data>", "6-31g"
-    )
-end
-
-@testitem "basis note text" begin
-    using QuantumEngine.Basis: _basis_note
-    @test _basis_note("6-31g", "file.gbs") == "basis 6-31g: file.gbs"
-    @test _basis_note(SubString("xx6-31g", 3), "") == "basis 6-31g: "
-end

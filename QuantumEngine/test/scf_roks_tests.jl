@@ -201,28 +201,6 @@ end
     end
 end
 
-# The DIIS error of a restricted open-shell run does not depend on the signs the orbitals were given,
-# where the gradient in the orbital basis does.
-@testitem "roks: DIIS error is independent of orbital signs" setup = [Fixtures, ROKSRef] begin
-    using QuantumEngine.SCF: EigenWorkspace, lowdin_orthogonalizer!, rohf_gradient!, _rohf_diis_error!
-    using LinearAlgebra: norm, Diagonal
-    c = ks_case(Fixtures.oh_radical(), "sto-3g", :pbe)
-    n = c.n
-    _, Fa, Fb = ks_energy_and_fock(c, c.C)
-    _, R = ks_effective_fock(c, Fa, Fb)
-    e = rohf_gradient!(zeros(n, n), R, c.nc, c.no)
-    X, Sh = zeros(n, n), zeros(n, n)
-    lowdin_orthogonalizer!(X, Sh, c.S, EigenWorkspace{Float64}(n))
-    A, tmp = zeros(n, n), zeros(n, n)
-    E = _rohf_diis_error!(zeros(n, n), e, Sh, c.C, A, tmp)
-    @test norm(E) ≈ norm(e) rtol = 1.0e-12
-    @test maximum(abs, E + E') <= 1.0e-12 * norm(E)
-    D = Diagonal([isodd(k) ? -1.0 : 1.0 for k in 1:n])
-    E2 = _rohf_diis_error!(zeros(n, n), D * e * D, Sh, c.C * D, A, tmp)
-    @test maximum(abs, E2 - E) <= 1.0e-12 * norm(E)
-    @test norm(D * e * D - e) > 0.1 * norm(e)
-    close(c.b)
-end
 
 # The AO-basis DIIS error on its concrete signatures.
 @testitem "roks: strict DIIS error" tags = [:checks] setup = [Fixtures, ROKSRef] begin

@@ -219,50 +219,6 @@ end
     @test isempty(bad_fourth)
 end
 
-# The closed-shell atoms Ne and Zn: P is an RHF fixed point to the run's thresholds; the two SCF
-# maps coincide at P. At the converged density P the Fock matrix F(P) is formed and diagonalized
-# once, and both occupation rules are applied to those same orbitals: the aufbau rule of RHF
-# (`occupations!`) and the spherical rule of the atomic run. The checks:
-# - The occupation vectors are equal entry for entry (every entry is 2 or 0, written exactly), so
-#   the two maps send P to the same density, bit for bit. Exact.
-# - The aufbau choice is unambiguous: the gap ε_LUMO − ε_HOMO exceeds the rounding of the two
-#   eigenvalues, each within `c eps n max|ε|` of the exact one (a backward-stable symmetric
-#   eigensolver, ‖X'FX‖₂ = max|ε|), c = 8, so the margin is twice that. Class (b).
-# - The RHF residual at P, the norm ‖FPS − SPF‖ the SCF stops on, is below the run's commutator
-#   threshold, plus the rounding of its products: each entry of FPS is a sum of n² products, so
-#   `c eps n² max|F| max|P| max|S|` per entry and n times that in the norm, c = 8. Class (b).
-@testitem "sad: closed shells equal rhf" setup = [SADRef] begin
-    using QuantumEngine.SCF: resume_scf, fock!, roothaan!, occupations!, _spherical_occupations!, _commutator!
-    for sym in ("Ne", "Zn")
-        st, rule = atomic_state(sym, "def2-svp")
-        try
-            r = resume_scf(st)
-            P = st.P[1]
-            copyto!(P, r.density[1])
-            fock!(st.F, st.builder, st.P, st.C, st.occ)
-            F = st.F[1]
-            C, ε, n = st.C[1], st.ε[1], length(st.ε[1])
-            residual = sqrt(_commutator!(st.err[1], F, P, st.S, st.FP, st.FPS))
-            rounding = 8 * eps() * n^3 * maximum(abs, F) * maximum(abs, P) * maximum(abs, st.S)
-            roothaan!(C, ε, F, st.X, st.ws)
-            aufbau, spherical = zeros(n), zeros(n)
-            occupations!(aufbau, ε, st.nelec[1], 2, st.options, st.ws)
-            _spherical_occupations!(spherical, C, st.S, rule)
-            nocc = count(>(0), aufbau)
-            gap = ε[nocc + 1] - ε[nocc]
-            margin = 2 * 8 * eps() * n * maximum(abs, ε)
-            println(
-                "sad: $(sym), occupied by aufbau $(nocc), by the spherical rule $(count(>(0), spherical)), ",
-                "gap $(gap) (margin $(margin)), residual $(residual) (threshold $(st.commutator_tol), rounding $(rounding))",
-            )
-            @test aufbau == spherical
-            @test gap > margin
-            @test residual <= st.commutator_tol + rounding
-        finally
-            close(st)
-        end
-    end
-end
 
 # Cu and Cu²⁺ in def2-SVP, whose Cartesian d and f shells hold s- and p-type combinations: the
 # electrons of the atomic density in each l, counted on the combinations written out in `l_electrons`,

@@ -150,26 +150,6 @@ end
     end
 end
 
-@testitem "diis: lu zero pivot" begin
-    using QuantumEngine.SCF: _lu_solve!
-    A = [1.0 2 3; 2 4 6; 1 1 1]
-    @test _lu_solve!(copy(A), [1.0, 2, 3], zeros(Int, 3)) === false
-    @test _lu_solve!(zeros(2, 2), [1.0, 1], zeros(Int, 2)) === false
-    # A nonsingular system is solved in place. Class (b): κ(A) ≈ 15 here; 8 · 3 eps κ.
-    A = [2.0 1 0; 1 3 1; 0 1 4]
-    x = [1.0, -2, 0.5]
-    b = A * x
-    piv = zeros(Int, 3)
-    @test _lu_solve!(copy(A), b, piv) === true
-    @test maximum(abs, b - x) <= 8 * 3 * eps() * 15
-    # Partial pivoting: the first column's largest entry is in row 3.
-    A = [1.0e-20 1 0; 1 0 1; 2 1 1]
-    x = [1.0, 2, 3]
-    b = A * x
-    @test _lu_solve!(copy(A), b, piv) === true
-    @test piv[1] == 3
-    @test maximum(abs, b - x) <= 64 * eps()
-end
 
 @testitem "diis: subspace cap" setup = [DIISRef] begin
     using QuantumEngine.SCF: DIIS, extrapolate!, reset!

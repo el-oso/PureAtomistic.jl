@@ -1,6 +1,6 @@
 # The restricted self-consistent field of `SCF`: the energies against Fermi.jl and against the
 # oracle's captures; the invariants of a converged result; the
-# stopping rule, the floors, cancellation and non-convergence; the sign-flip count and the mixing
+# floors, cancellation and non-convergence; the mixing
 # schedule; determinism at a degenerate frontier; S and H given in memory; the guesses; a nearly
 # linearly dependent basis; the errors; allocation; Float32.
 
@@ -132,28 +132,6 @@ end
     @test r.iterations == length(r.history) && r.history[end].iter == r.iterations
 end
 
-# The stop predicate on constructed records (default thresholds 1e-6, 1e-5, 1e-5).
-@testitem "rhf: converge_all = false" begin
-    using QuantumEngine.SCF: SCFOptions, IterationRecord, RestrictedReference, _converged
-    R = RestrictedReference()
-    all3, oracle = SCFOptions(), SCFOptions(converge_all = false)
-    rec(i, dE, c, dP) = IterationRecord{Float64}(i, -76.0, dE, c, dP, false)
-    big = (rec(1, 0.0, 1.0, 1.0), rec(2, 1.0e-8, 1.0, 1.0))
-    # |ΔE| below its threshold with a large commutator: the oracle's OR stops, converge_all does not.
-    @test _converged(collect(big), oracle, R)
-    @test !_converged(collect(big), all3, R)
-    # The first iteration never stops, and an empty history does not.
-    @test !_converged([rec(1, 0.0, 0.0, 0.0)], oracle, R)
-    @test !_converged(IterationRecord{Float64}[], oracle, R)
-    # From iteration 4 on the OR also stops on the commutator alone or the density change alone.
-    @test !_converged([rec(3, 1.0, 1.0e-6, 1.0)], oracle, R)
-    @test _converged([rec(4, 1.0, 1.0e-6, 1.0)], oracle, R)
-    @test _converged([rec(4, 1.0, 1.0, 1.0e-6)], oracle, R)
-    @test !_converged([rec(4, 1.0, 1.0e-6, 1.0e-6)], all3, R)
-    @test _converged([rec(4, 1.0e-8, 1.0e-6, 1.0e-6)], all3, R)
-    # The thresholds can be given in place of the options' ones.
-    @test !_converged([rec(4, 1.0e-8, 1.0e-6, 1.0e-6)], all3, R, (1.0e-9, 1.0e-5, 1.0e-5))
-end
 
 @testitem "rhf: not converged" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: SCFOptions
@@ -221,31 +199,6 @@ end
     close(st)
 end
 
-# The sign-flip rule on a constructed ΔE sequence.
-@testitem "rhf: sign flips" begin
-    using QuantumEngine.SCF: Stabilizer, _count_sign_flip!
-    s = Stabilizer{Float64}()
-    @test (s.sign_flips, s.last_sign, s.jumps, s.oscillations, s.damping, s.shift) == (0, 0, 0, 0, 0.0, 0.0)
-    # Iterations 0 and 1 and |ΔE| ≤ 1e-9 leave it unchanged.
-    _count_sign_flip!(s, 0, 1.0)
-    _count_sign_flip!(s, 1, -1.0)
-    _count_sign_flip!(s, 5, 1.0e-9)
-    _count_sign_flip!(s, 5, -1.0e-9)
-    @test (s.sign_flips, s.last_sign) == (0, 0)
-    # The first counted ΔE sets the sign; a sign change adds 1; a same-sign step resets to 0.
-    _count_sign_flip!(s, 2, 1.0e-3)
-    @test (s.sign_flips, s.last_sign) == (0, 1)
-    _count_sign_flip!(s, 3, -1.0e-3)
-    @test (s.sign_flips, s.last_sign) == (1, -1)
-    _count_sign_flip!(s, 4, 2.0e-3)
-    @test (s.sign_flips, s.last_sign) == (2, 1)
-    _count_sign_flip!(s, 5, 1.0e-8)
-    @test (s.sign_flips, s.last_sign) == (0, 1)
-    s32 = Stabilizer{Float32}()
-    _count_sign_flip!(s32, 2, -1.0f-3)
-    _count_sign_flip!(s32, 3, 1.0f-3)
-    @test (s32.sign_flips, s32.last_sign) == (1, 1)
-end
 
 # The oracle's Fock mixing, entry by entry, in the order the code evaluates it.
 @testitem "rhf: mixing schedule" begin

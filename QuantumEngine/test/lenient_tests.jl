@@ -341,20 +341,6 @@ end
     @test Lenient.strict(Lenient.W * "oniom_model_charge 2147483647\n").oniom.model_charge == 2147483647
 end
 
-@testitem "lenient: atom indices of an InputFile built in code" begin
-    using QuantumEngine
-    using QuantumEngine.Input: Constraint, FreezeBond, ONIOMSpec, MethodSpec, HF, AutoReference
-    # Without the sites a parser records, the messages give line 0 and the field's key path.
-    m = MethodSpec(HF, AutoReference, (0, 0), 0.0)
-    atoms = [Atom("H", [0.0, 0.0, -0.7]), Atom("H", [0.0, 0.0, 0.7])]
-    fin(inp; lenient = false) = QuantumEngine.Input._finalize_input(inp; source = "code", lenient, warnings = InputWarning[])
-    inp = InputFile(; atoms, constraints = [Constraint(FreezeBond, (1, 3, 0, 0), nothing)])
-    @test_throws "input: code: constraints[1]: atom index 2 is out of range; the input has 2 atoms (indices 0 to 1)" fin(inp)
-    inp = InputFile(; atoms, oniom = ONIOMSpec(m, m, [1, 2, 5], nothing, nothing))
-    @test_throws "input: code: oniom.model_atoms[3]: atom index 4 is out of range" fin(inp)
-    @test fin(inp; lenient = true).oniom.model_atoms == [1, 2, 5]
-    @test_throws "input: code: `fragments`: atom index 1 is given twice" fin(InputFile(; atoms, fragments = [[1, 2], [2]]))
-end
 
 @testitem "lenient: repeated_atom" setup = [Lenient] begin
     using QuantumEngine

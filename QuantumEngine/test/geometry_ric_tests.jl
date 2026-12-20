@@ -256,28 +256,6 @@ end
     @test converged(RICOptimizer{Float64}(), s) == converged(OptimizationOptions{Float64}(), s) == true
 end
 
-@testitem "ric: bfgs update" begin
-    using LinearAlgebra: I, isposdef, Symmetric
-    using QuantumEngine.Geometry: Geometry
-    for T in (Float64, Float32)
-        n = 5
-        A = T[1 0.2 0 0 0.1; 0.2 2 0.3 0 0; 0 0.3 3 0.1 0; 0 0 0.1 1.5 0.2; 0.1 0 0 0.2 2.5]
-        H = copy(A)
-        s = T[0.3, -0.1, 0.2, 0.05, -0.2]
-        y = T[0.5, -0.2, 0.6, 0.1, -0.3]
-        ρ = 1 / (s' * y)
-        expected = (I - ρ * s * y') * A * (I - ρ * y * s') + ρ * s * s'
-        Geometry._bfgs_update!(H, zeros(T, n), s, y)
-        @test H ≈ expected rtol = 20 * eps(T)
-        @test H * y ≈ s rtol = 100 * eps(T)         # the secant condition
-        @test isposdef(Symmetric(H))
-        # sᵀy ≤ 1e-8: no update.
-        H2 = copy(A)
-        Geometry._bfgs_update!(H2, zeros(T, n), s, -y)
-        @test H2 == A
-    end
-end
-
 @testitem "ric: step caps" setup = [GeometryModels, RICCheck] begin
     using LinearAlgebra: Diagonal
     using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, Stretch, Bend

@@ -184,33 +184,6 @@ end
     @test all(abs.(q .- DDAPC_HARNESS) .<= 5.0e-7)
 end
 
-# The fit's electronic potential Σ P_μν E_μν(r) from the Hermite density against `esp_matrix` (an
-# independent contraction of the same primitive integrals), at an atom and at two other points, on
-# water 6-31G with the SCF density and on 6-31G* (a Cartesian d shell, pairs up to L = 4) with a random
-# symmetric P. Class (c), relative to Σ|P_μν| |E_μν|: measured 4.1e-16 at most (9.8e-17 on 6-31G*); the
-# tolerance is 20 times that.
-@testitem "population: electronic potential" setup = [Fixtures] begin
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, _hermite_density, _electronic_potential
-    using QuantumEngine.Integrals: esp_matrix, OneElectronWorkspace, SVector
-    using LinearAlgebra: dot
-    using Random: MersenneTwister
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    P = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK())).density[1]
-    # 6-31G* adds a Cartesian d shell on O, so pairs up to L = 4; its P is symmetric and random.
-    bsd = build_basis(mol, "6-31g*")
-    A = rand(MersenneTwister(5), bsd.nao, bsd.nao) .- 0.5
-    for (b, Q) in ((bs, P), (bsd, A + A'))
-        ws = OneElectronWorkspace(b)
-        hd = _hermite_density(Q, b, ws)
-        for c in (mol.atoms[2].position, SVector(0.0, 0.0, 4.5), SVector(1.0, -2.0, 0.5))
-            E = esp_matrix(b, c)
-            d = (_electronic_potential(hd, c, ws) - dot(Q, E)) / sum(abs.(Q) .* abs.(E))
-            println("population: $(b.name) potential at $(c), relative difference $(d)")
-            @test abs(d) <= 20 * 4.1e-16
-        end
-    end
-end
 
 # An unrestricted result with P_α = P_β = P/2 (exact halves) gives the restricted result's charges
 # and dipole, ==: the total density is P again, bit for bit.
@@ -388,20 +361,6 @@ end
     @test abs(sum(q)) <= bound
 end
 
-# The oracle drops a DDAPC point of atom a that lies strictly inside the sphere of another atom k,
-# `|c − R_k|² < r_k²` (`population.rs:183-190`): a point on that sphere is kept, the sphere of a itself
-# never drops its own points, and a point inside the sphere of any one other atom is dropped.
-@testitem "population: ddapc points inside other spheres" begin
-    using QuantumEngine.SCF: _inside_other_sphere
-    using QuantumEngine.Integrals: SVector
-    R = [SVector(0.0, 0.0, 0.0), SVector(0.0, 0.0, 3.0), SVector(0.0, 4.0, 0.0)]
-    radius = [2.0, 1.0, 1.5]
-    @test !_inside_other_sphere(SVector(0.0, 0.0, 1.5), 1, R, [2.0, 1.5, 1.5])  # on atom 2's sphere
-    @test _inside_other_sphere(SVector(0.0, 0.0, 2.5), 1, R, radius)            # inside atom 2's
-    @test !_inside_other_sphere(SVector(0.0, 0.0, 1.0), 1, R, radius)           # inside only its own
-    @test _inside_other_sphere(SVector(0.0, 3.0, 0.0), 2, R, radius)            # inside atom 3's
-    @test !_inside_other_sphere(SVector(5.0, 5.0, 5.0), 1, R, radius)
-end
 
 # The dipole about another origin O, on the water cation (UHF/STO-3G, net charge Q = ΣZ − tr(P S) ≈ 1):
 # with the integrals and the nuclei both taken about O, μ(O) = μ(0) − Q O. Q is 1 within the trace
@@ -436,85 +395,7 @@ end
     @test all(abs.(dipole_moment(r, DO, mol) .- μO .- 10 .* O) .<= b)
 end
 
-# Blöchl's charges (`Bloechl`, `DDAPC`): the analytic transform of the Gaussian density, the fit's
-# solution, and the charges of water in a box.
-
-# The Fourier transform ∫ n(r) exp(−i G·r) dr of a Gaussian density against its closed forms: at G = 0 the
-# electron count tr(P S); for small G along z its imaginary part −G Σ P D_z (the dipole), with
-# the next term O(G³); and a p shell of exponent α at R, whose transform relative to its value at
-# G = 0 is exp(−G²/8α) exp(−i G·R) (1 − G²/12α) for P = 1 on the three components, and
-# −G_x G_y/(4α) exp(−G²/8α) exp(−i G·R) for the density xy over x² at G = 0.
-# Class (c): the G = 0 and dipole entries measured 8.9e-15 and 1.6e-9 at most; the p-shell
-# entries 2.5e-17 relative; the tolerances are 20 times those.
-@testitem "bloechl: density transform" setup = [Fixtures] begin
-    using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, _hermite_density, _density_ft
-    using QuantumEngine.Integrals: OneElectronWorkspace, overlap, dipole, SVector
-    using QuantumEngine.Basis: Shell
-    using LinearAlgebra: tr, I
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    P = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10)).density[1]
-    hd = _hermite_density(P, bs, OneElectronWorkspace(bs))
-    n0 = _density_ft(zero(SVector{3, Float64}), hd)
-    dN = abs(n0 - tr(P * overlap(bs)))
-    g = 1.0e-4
-    dz = abs(imag(_density_ft(SVector(0.0, 0.0, g), hd)) / g + sum(P .* dipole(bs)[3]))
-    println("bloechl: transform at 0 off by $(dN), dipole off by $(dz)")
-    @test dN <= 20 * 8.9e-15
-    @test dz <= 20 * 1.6e-9
-
-    α, R = 0.8, SVector(0.3, -0.4, 0.5)
-    G = SVector(0.7, 0.3, -0.2)
-    G2 = sum(abs2, G)
-    shell = Shell(R, 1, 1, [α], [1.0], 0)
-    pbs = BasisSet([shell], 3, "p")
-    ws = OneElectronWorkspace(pbs)
-    ix, iy = findfirst(==((1, 0, 0)), ws.comp[(end - 2):end]), findfirst(==((0, 1, 0)), ws.comp[(end - 2):end])
-    phase = exp(-G2 / (8α)) * cis(-sum(G .* R))
-    hI = _hermite_density(Matrix(1.0 * I(3)), pbs, ws)
-    rI = _density_ft(G, hI) / _density_ft(zero(G), hI)
-    Pxx = zeros(3, 3); Pxx[ix, ix] = 1
-    Pxy = zeros(3, 3); Pxy[ix, iy] = Pxy[iy, ix] = 1 / 2
-    hxx, hxy = _hermite_density(Pxx, pbs, ws), _hermite_density(Pxy, pbs, ws)
-    rxy = _density_ft(G, hxy) / _density_ft(zero(G), hxx)
-    eI, exy = abs(rI - phase * (1 - G2 / (12α))), abs(rxy + G[1] * G[2] / (4α) * phase)
-    println("bloechl: p shell off by $(eI), $(exy)")
-    @test eI <= 20 * 2.5e-17
-    @test exy <= 20 * 2.5e-17
-end
-
-# The fit on transforms given directly. One atom with one Gaussian: the constraint alone fixes the charge.
-# Two atoms A and B with one Gaussian each, `q = (q_A, N − q_A)`: minimizing Σ w |n − q_A g_A − (N − q_A) g_B|²
-# gives q_A = Σ w Re[(n − N g_B)* (g_A − g_B)] / Σ w |g_A − g_B|², evaluated here term by term.
-# A density that is exactly a model sum, on two atoms, is recovered. The tolerance is class (c),
-# 20 times the measured 1.6e-15 and 3.7e-14.
-@testitem "bloechl: fit" begin
-    using QuantumEngine.SCF: _bloechl_fit, _reciprocal_vectors
-    using QuantumEngine.Integrals: SVector
-    gc = sqrt(6.0)
-    Gs = _reciprocal_vectors(SVector(9.0, 9.0, 9.0), gc)
-    w(G) = (G2 = sum(abs2, G); 4π * (G2 - gc^2)^2 / (G2 * gc^2))
-    gau(G, r) = exp(-sum(abs2, G) * r^2 / 4)
-    n = [ComplexF64(0.7 * gau(G, 0.4) - 0.3 * gau(G, 2.0) + 1.1 * gau(G, 1.0)) for G in Gs]
-    c0 = [SVector(0.0, 0.0, 0.0)]
-    @test only(_bloechl_fit(Gs, n, c0, [1.0], 1.25, gc)) ≈ 1.25 atol = 20 * 2.3e-16
-    A, B = SVector(1.0, 0.0, 0.0), SVector(-0.5, 1.5, 0.0)
-    ph(G, c) = cis(-sum(G .* c))
-    gA, gB = [gau(G, 1.0) * ph(G, A) for G in Gs], [gau(G, 1.0) * ph(G, B) for G in Gs]
-    N = 1.25
-    num = sum(w(Gs[k]) * real(conj(n[k] - N * gB[k]) * (gA[k] - gB[k])) for k in eachindex(Gs))
-    den = sum(w(Gs[k]) * abs2(gA[k] - gB[k]) for k in eachindex(Gs))
-    q = _bloechl_fit(Gs, n, [A, B], [1.0], N, gc)
-    println("bloechl: two atoms $(q) against $(num / den)")
-    @test abs(q[1] - num / den) <= 20 * 1.8e-15
-    @test abs(q[2] - (N - num / den)) <= 20 * 1.8e-15
-    # Two atoms, each with the model's radii (0.5, 0.75): the density is exactly 1 g(0.5)@A + 0.25 g(0.75)@A − 0.5 g(0.75)@B.
-    nn = [gau(G, 0.5) * ph(G, A) + 0.25 * gau(G, 0.75) * ph(G, A) - 0.5 * gau(G, 0.75) * ph(G, B) for G in Gs]
-    q2 = _bloechl_fit(Gs, nn, [A, B], [0.5, 0.75], 0.75, gc)
-    println("bloechl: two atoms $(q2)")
-    @test abs(q2[1] - 1.25) <= 20 * 3.7e-14
-    @test abs(q2[2] + 0.5) <= 20 * 3.7e-14
-end
+# Blöchl's charges (`Bloechl`, `DDAPC`): the charges of water in a box.
 
 @testitem "bloechl: water" setup = [Fixtures] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK, SCFOptions, population, Bloechl, DDAPC

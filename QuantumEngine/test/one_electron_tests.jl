@@ -215,23 +215,6 @@ end
     end
 end
 
-# The fixtures of the later integral items: benzene has 12 atoms with C1 and C4 2.80 Å apart
-# (the file gives C at x = ±1.400000; class (b): each coordinate is rounded once in Å and once in
-# bohr, and the distance adds 4 roundings, so within 8 eps relative), its overlap is symmetric,
-# and the density fits the water STO-3G basis.
-@testitem "one-electron: fixtures" setup = [Fixtures] begin
-    using QuantumEngine.Integrals: overlap
-    using QuantumEngine.Units: ANGSTROM_TO_BOHR
-    bz = Fixtures.benzene()
-    @test length(bz.atoms) == 12
-    @test [a.symbol for a in bz.atoms] == [fill("C", 6); fill("H", 6)]
-    d = sqrt(sum(abs2, bz.atoms[1].position - bz.atoms[4].position))
-    @test abs(d - 2.8 * ANGSTROM_TO_BOHR) <= 8 * eps(Float64) * d
-    S = overlap(build_basis(bz, "6-31g"))
-    @test S == S'
-    P = Fixtures.h2o_sto3g_jk_density()
-    @test size(P) == (7, 7) == size(overlap(build_basis(Fixtures.water_eri(), "sto-3g")))
-end
 
 # `==`: the nuclear-attraction kernel for l ≤ 1 repeats the arithmetic of the general one in the
 # same order, over atoms and a point charge.

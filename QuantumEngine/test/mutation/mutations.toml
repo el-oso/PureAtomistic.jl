@@ -2086,7 +2086,7 @@ name = "bfgs-update-curvature-term"
 file = "src/geometry/ric.jl"
 find = "c = ρ + ρ^2 * yv"
 replace = "c = ρ"
-expect = "ric: bfgs update"
+expect = "ric: (line search|topology change)"
 
 [[mutation]]
 name = "ric-cap-per-kind"

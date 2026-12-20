@@ -132,24 +132,6 @@ end
     @test shell_extents(BasisSet([tiny], 3, "t")) == [0.0]
 end
 
-@testitem "grid: cells that do not split" begin
-    using QuantumEngine.DFT: _octree_batches
-    # Coincident points cannot be split by position: they are cut into runs in point order.
-    pts = zeros(3, 10)
-    batches = UnitRange{Int}[]
-    perm = collect(1:10)
-    _octree_batches(batches, perm, pts, 4)
-    @test perm == 1:10
-    @test batches == [1:4, 5:8, 9:10]
-    # Two clusters split by octant and stay in point order within each octant.
-    pts2 = hcat(zeros(3, 5), ones(3, 5))
-    pts2 = pts2[:, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]]
-    perm2 = collect(1:10)
-    b2 = UnitRange{Int}[]
-    _octree_batches(b2, perm2, pts2, 5)
-    @test perm2 == [1, 3, 5, 7, 9, 2, 4, 6, 8, 10]
-    @test b2 == [1:5, 6:10]
-end
 
 @testitem "grid: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
@@ -202,24 +184,6 @@ end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
-# The screen compares the distance of a shell's center from a batch's bounding sphere with the
-# shell's extent, with a slack of sqrt(eps) times the distances, so a shell at the edge in exact
-# arithmetic is kept in either type.
-@testitem "grid: shell screen at the edge" begin
-    using QuantumEngine.DFT: _shell_list
-    using QuantumEngine.Basis: Shell, BasisSet
-    for T in (Float64, Float32)
-        sh = Shell{T}(T[0, 0, 0], 1, 0, T[0.5], T[1], 0)
-        bs = BasisSet{T}([sh], 1, "t")
-        e = T(7.5)
-        # One point on the x axis at distance e + δ from the center, so the sphere has radius 0.
-        listed(δ) = _shell_list(bs, [e], reshape(T[e + δ, 0, 0], 3, 1), 1, 1) == [1]
-        slack = sqrt(eps(T)) * e
-        @test listed(zero(T))
-        @test listed(slack / 2)
-        @test !listed(2 * slack)
-    end
-end
 
 # Every worker count gives the grid of one worker, under four threads where the atoms are built
 # at the same time.

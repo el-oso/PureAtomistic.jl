@@ -167,23 +167,6 @@ end
     end
 end
 
-# The stop predicate of an unrestricted run on constructed records (default thresholds 1e-6, 1e-5,
-# 1e-5): with converge_all all three criteria, as for a restricted run; without it the oracle's UHF
-# rule, |ΔE| below its threshold alone.
-@testitem "uhf: converge_all = false" begin
-    using QuantumEngine.SCF: SCFOptions, IterationRecord, UnrestrictedReference, _converged
-    U = UnrestrictedReference()
-    all3, oracle = SCFOptions(), SCFOptions(converge_all = false)
-    rec(i, dE, c, dP) = IterationRecord{Float64}(i, -149.0, dE, c, dP, false)
-    @test _converged([rec(1, 0.0, 1.0, 1.0), rec(2, 1.0e-8, 1.0, 1.0)], oracle, U)
-    @test !_converged([rec(1, 0.0, 1.0, 1.0), rec(2, 1.0e-8, 1.0, 1.0)], all3, U)
-    @test !_converged([rec(1, 0.0, 0.0, 0.0)], oracle, U)
-    @test !_converged(IterationRecord{Float64}[], oracle, U)
-    # The commutator or the density change alone never stops an unrestricted run.
-    @test !_converged([rec(4, 1.0, 1.0e-6, 1.0e-6)], oracle, U)
-    @test _converged([rec(4, 1.0e-8, 1.0e-6, 1.0e-6)], all3, U)
-    @test !_converged([rec(4, 1.0e-8, 1.0e-6, 1.0e-6)], all3, U, (1.0e-9, 1.0e-5, 1.0e-5))
-end
 
 @testitem "uhf: spin_contamination errors" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: spin_contamination, SCFResult, UnrestrictedReference

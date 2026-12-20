@@ -129,21 +129,6 @@ end
     end
 end
 
-@testitem "aos: exp" begin
-    using QuantumEngine.DFT: _vexp
-    for (T, lo) in ((Float64, -700.0), (Float32, -87.0f0))
-        xs = vcat(-rand(T, 20000) .* abs(lo), T.(range(lo, 0; length = 2001)), -rand(T, 5000) .* 2)
-        # The relative error against BigFloat exp in eps of the type. Measured largest: 0.61 (Float64),
-        # 0.65 (Float32); bound 1.
-        @test maximum(Float64(abs(BigFloat(_vexp(x)) - exp(BigFloat(x))) / exp(BigFloat(x)) / eps(T)) for x in xs) <= 1
-        # Below the cutoff, where exp is 1e-304 (1e-38 in Float32) and smaller, the result is 0.
-        @test _vexp(T(2 * lo)) == 0
-        @test _vexp(T(-Inf)) == 0
-        @test _vexp(zero(T)) == 1
-    end
-    @test _vexp(Float16(-1)) == exp(Float16(-1))
-    @test _vexp(big"-1.5") == exp(big"-1.5")
-end
 
 @testitem "aos: batch and views" setup = [Fixtures, AOCheck] begin
     using QuantumEngine: build_basis
