@@ -4,9 +4,10 @@
 # reference set. The method's own XC spec is timed; for a double hybrid that is its Kohn-Sham part.
 # One process; the rounds interleave the grids, and each round takes the median of its Chairmarks samples
 # (one evaluation each); the report is the median over the rounds, with the raw per-round medians kept in
-# the output file, one JSON line per cell.
+# the output file, one JSON line per cell. The grid set `tuned` times benzene on sg2_like and sg3_like and on
+# the same grids with the full rule (302 or 590 points) replaced by the tuned rule of bench/grid_fit/tuned_rules.jl.
 #
-# Usage: julia --project=QuantumEngine/bench -t N bench/grid_xc_time.jl OUT.jsonl [ROUNDS]
+# Usage: julia --project=QuantumEngine/bench -t N bench/grid_xc_time.jl OUT.jsonl [ROUNDS [pruned|tuned]]
 # Run through `xcjob submit --timing`; N workers evaluate the XC batches.
 
 include(joinpath(@__DIR__, "common.jl"))
@@ -15,8 +16,8 @@ using QuantumEngine.IO: read_xyz
 using QuantumEngine.Units: ANGSTROM_TO_BOHR
 using QuantumEngine.SCF: run_scf, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK, SCFOptions, total_density,
     alpha_density, beta_density
-using QuantumEngine.DFT: build_grid, AtomicGridSpec, grid_level_spec, nwchem_default, sg2_like_specs, sg3_like_specs,
-    resolve_functional, XCWorkspace, xc_energy_potential!
+using QuantumEngine.DFT: DFT, build_grid, AtomicGridSpec, grid_level_spec, nwchem_default, sg2_like_specs, sg3_like_specs,
+    resolve_functional, XCWorkspace, xc_energy_potential!, ShellPartition, DE2Radial
 using Printf
 
 const METHODS = (:lda, :pbe, :blyp, :b3lyp, :pbe0, :b2plyp, :dsd_pbep86, :tpss)
@@ -51,15 +52,33 @@ end
 evaluate!(V, ws, P::Tuple{Any}) = xc_energy_potential!(V[1], ws, P[1])
 evaluate!(V, ws, P::Tuple{Any, Any}) = xc_energy_potential!(V[1], V[2], ws, P[1], P[2])
 
-function time_molecule(io, molname, rounds, nworkers)
+# The SG-like table with its full rule `parent` replaced by the rule of `order` points on the same shells.
+function replaced_specs(table, nradial, parent, order)
+    specs = Dict{Int, AtomicGridSpec}()
+    for (Z, (a, runs)) in table
+        r2 = [(o == parent ? order : o, c) for (o, c) in runs]
+        specs[Z] = AtomicGridSpec(nradial, order; pruning = ShellPartition(Symbol(:replaced_, order), r2), radial = DE2Radial(nradial, a))
+    end
+    return specs
+end
+
+const PRUNED_GRIDS = (
+    "mk_level1" => grid_level_spec(1), "nwchem_default" => AtomicGridSpec(75, 434; pruning = nwchem_default()),
+    "sg2_like" => sg2_like_specs(), "sg3_like" => sg3_like_specs(),
+)
+
+# The SG-like grids and the same with the tuned rules of bench/grid_fit/tuned_rules.jl; built after
+# `register_tuned_rules!()`.
+tuned_grids() = (
+    "sg2_like" => sg2_like_specs(), "sg2_tuned218" => replaced_specs(DFT.SG2_LIKE_TABLE, 75, 302, 218),
+    "sg3_like" => sg3_like_specs(), "sg3_tuned458" => replaced_specs(DFT.SG3_LIKE_TABLE, 99, 590, 458),
+)
+
+function time_molecule(io, molname, rounds, nworkers, grids)
     mol = molecule(molname)
     bs = build_basis(mol, "6-31g")
     P = densities(mol, bs)
     V = map(_ -> zeros(bs.nao, bs.nao), P)
-    grids = (
-        "mk_level1" => grid_level_spec(1), "nwchem_default" => AtomicGridSpec(75, 434; pruning = nwchem_default()),
-        "sg2_like" => sg2_like_specs(), "sg3_like" => sg3_like_specs(),
-    )
     built = [(name, build_grid(mol, bs, spec; nworkers)) for (name, spec) in grids]
     for method in METHODS
         spec = resolve_functional(Val(method), Float64)
@@ -84,14 +103,23 @@ function time_molecule(io, molname, rounds, nworkers)
     return nothing
 end
 
-function main(out, rounds)
+function main(out, rounds, set)
     nworkers = Threads.nthreads()
+    molecules, grids = if set == "pruned"
+        ("water", "o2", "benzene"), PRUNED_GRIDS
+    elseif set == "tuned"
+        include(joinpath(@__DIR__, "grid_fit", "tuned_rules.jl"))
+        Base.invokelatest(register_tuned_rules!)
+        ("benzene",), tuned_grids()
+    else
+        throw(ArgumentError("grid_xc_time: the grid set is pruned or tuned, not $set"))
+    end
     open(out, "w") do io
-        for molname in ("water", "o2", "benzene")
-            time_molecule(io, molname, rounds, nworkers)
+        for molname in molecules
+            time_molecule(io, molname, rounds, nworkers, grids)
         end
     end
     return nothing
 end
 
-main(ARGS[1], length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 7)
+main(ARGS[1], length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 7, length(ARGS) >= 3 ? ARGS[3] : "pruned")

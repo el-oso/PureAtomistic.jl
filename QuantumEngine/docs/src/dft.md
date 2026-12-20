@@ -492,6 +492,123 @@ pruning or adaptive refinement, and the learned work learns the functional, not 
 related remark (Wikipedia) is that rules invariant under other symmetry groups can need fewer points than
 Lebedev at the same degree, which is still polynomial exactness.
 
+### Fit
+
+`bench/grid_fit/angular_fit.jl` (Julia only; the kernels in the module `AngularFit`, which carries the package's
+StrictMode policy and passes StrictModeTest `test_signatures` (`:typestable`, `:noboxing`) at the start of every fit
+run; the log is `bench/results/grid_fit_2026-12-20.log`) fits two rules:
+
+| rule | replaces | orbits | points | free parameters |
+|---|---|---|---|---|
+| T218 | the 302-point rule of SG-2-like | those of the 194-point Lebedev rule and one more (a, a, b) | 218 | 8 positions, 10 weights (9 free) |
+| T458 | the 590-point rule of SG-3-like | those of the 434-point Lebedev rule and one more (a, a, b) | 458 | 18 positions, 17 weights (16 free) |
+
+The start is the Lebedev rule with the extra orbit at the middle of the widest gap between its kind-4 parameters.
+The data are the XC energies of the radial shells that carry the full rule in the SG-like partition (water 50 and
+66 shells, O2 36 and 48), on the converged Hartree–Fock/6-31G density, for LDA, PBE, BLYP and TPSS; the target of each
+shell is its energy with the 770-point Lebedev rule. For fixed positions the shell energies are linear in the
+orbit weights, so the weights are the least-squares solution with their sum fixed at 1, plus a ridge term
+λ ‖v − v₀‖² toward the start weights; Levenberg–Marquardt with forward-difference Jacobians moves the positions.
+Training: water and O2. Held out: benzene (and with it carbon, which no training molecule has).
+
+λ is chosen by two-fold cross-validation inside the training set (fit on one molecule, score on the other) over
+λ = 0 and 1e-14 … 1e-8. T218 takes λ = 1e-8, the largest value tried (validation cost 1.3e-13 Eh², against
+7.2e-11 at λ = 0 and 9.1e-15 for the unfitted 194-point rule on the same shells, 14 times less); T458 takes
+λ = 1e-10 (2.4e-12, against 9.3e-12 at λ = 0 and 1.5e-17 for the unfitted 434-point rule). At every λ the two-fold
+validation cost is larger than that of the unfitted start rule on the same shells. The final fits on both
+molecules stop when no step lowers ‖r‖² by more than 1e-10 relative (‖r‖² 3.9e-16 → 2.6e-16 for T218 in 15 iterations,
+3.8e-19 → 7.1e-20 for T458 in 16); the smallest weights are −3.7e-6 (T218) and −1.8e-6 (T458). Results in
+`bench/results/grid_fit_2026-12-20.jsonl`, the rules in `bench/grid_fit/tuned_rules.jl`.
+
+**Shell errors at the Hartree–Fock density** (sum over the shells of the error against the 770-point rule, in
+1e-9 Eh; T218 and T458 on the same shells as the rule they replace):
+
+| molecule | functional | L194 | T218 | L302 | L434 | T458 | L590 |
+|---|---|---|---|---|---|---|---|
+| water (training) | PBE | 18.9 | 3.4 | −5.6 | −1.5 | 0.02 | −0.02 |
+| O2 (training) | PBE | 33.7 | −6.0 | 0.5 | −0.3 | 0.29 | −0.09 |
+| benzene (held out) | LDA | 182 | 201 | −7.2 | 3.3 | −3.0 | −0.29 |
+| benzene (held out) | PBE | 215 | 238 | −5.2 | 4.2 | −3.2 | −0.29 |
+| benzene (held out) | BLYP | 558 | 626 | −100 | 0.8 | −19.9 | −0.31 |
+| benzene (held out) | TPSS | 215 | 237 | −5.2 | 4.2 | −3.2 | −0.29 |
+
+On the training molecules each tuned rule is better than the Lebedev rule it starts from and close to the full
+rule. On benzene the gain is gone: T218 is 10–12% worse than the 194-point rule and 28 to 46 times worse than the
+302-point rule it replaces (BLYP 6 times); T458 is about as good as the 434-point rule for LDA, PBE and TPSS and 25
+times worse for BLYP, and 10 to 65 times worse than the 590-point rule. The rules do not transfer.
+
+### Point saving at fixed energy error
+
+Kohn–Sham energies (`angular_fit.jl energies`, `bench/pruned_grid_table.jl --grids …`;
+`bench/results/tuned_grids_2026-12-20.jsonl`, raw cells in `bench/results/grid_fit_raw_2026-12-20`) of the
+SG-like grids, the same grids with the full rule replaced by the tuned rule, and, as control, replaced by the
+Lebedev rule the tuned rule starts from; error against the QE limit grid / NWChem's limit, 1e-6 Eh (no NWChem run
+exists at these settings). Points (water, O2, benzene): SG-2-like 21876, 16978, 65396; with T218 17952, 14058,
+54308; with L194 16752, 13194, 50948; SG-3-like 50086, 37616, 144472; with T458 41828, 31288, 121984; with L434
+40248, 30144, 117736.
+
+| molecule | method | SG-2-like | with T218 | with L194 | SG-3-like | with T458 | with L434 |
+|---|---|---|---|---|---|---|---|
+| benzene | lda | −6014.77 / −6014.81 | −6014.59 / −6014.62 | −6014.60 / −6014.63 | −3325.93 / −3325.97 | −3325.93 / −3325.97 | −3325.93 / −3325.96 |
+| benzene | pbe | −5249.88 / −5250.11 | −5249.67 / −5249.91 | −5249.69 / −5249.92 | −2561.48 / −2561.71 | −2561.48 / −2561.71 | −2561.47 / −2561.70 |
+| benzene | blyp | −4541.10 / −4541.07 | −4540.39 / −4540.35 | −4540.41 / −4540.38 | −2345.97 / −2345.94 | −2345.99 / −2345.96 | −2345.97 / −2345.94 |
+| benzene | b3lyp | −3883.43 / −3883.41 | −3882.88 / −3882.85 | −3882.91 / −3882.88 | −2035.64 / −2035.62 | −2035.66 / −2035.63 | −2035.64 / −2035.62 |
+| benzene | pbe0 | −4322.63 / −4322.87 | −4322.47 / −4322.71 | −4322.48 / −4322.73 | −2124.14 / −2124.39 | −2124.14 / −2124.39 | −2124.14 / −2124.38 |
+| benzene | b2plyp | −2265.45 / −2265.42 | −2265.08 / −2265.06 | −2265.11 / −2265.08 | −1179.44 / −1179.41 | −1179.45 / −1179.42 | −1179.44 / −1179.41 |
+| benzene | dsd_pbep86 | −1805.48 / −1805.37 | −1805.35 / −1805.23 | −1805.36 / −1805.24 | −925.15 / −925.03 | −925.15 / −925.04 | −925.15 / −925.03 |
+
+Meta-GGA (TPSS):
+
+| molecule | SG-2-like | with T218 | with L194 | SG-3-like | with T458 | with L434 |
+|---|---|---|---|---|---|---|
+| water (training) | −136.76 / −136.75 | −136.74 / −136.74 | −136.72 / −136.71 | −22.87 / −22.87 | −22.87 / −22.87 | −22.87 / −22.87 |
+| O2 (training) | −152.13 / −152.13 | −152.15 / −152.16 | −152.05 / −152.05 | −11.77 / −11.78 | −11.77 / −11.78 | −11.78 / −11.78 |
+| benzene | −5903.79 / −5904.65 | −5903.59 / −5904.45 | −5903.60 / −5904.46 | −3154.72 / −3155.59 | −3154.73 / −3155.59 | −3154.72 / −3155.58 |
+
+The water and O2 rows of the non-meta methods are in the JSON file. From the full-precision energies of the raw cells, on
+every molecule and method the three grids of
+each family agree to 0.13e-6 Eh on water and O2 and to 0.72e-6 Eh on benzene. So at the error of the SG-like grid
+the tuned rule removes 17.0% (T218) and 15.6% (T458) of the benzene points, and the unfitted Lebedev rule of its
+start removes 22.1% and 18.5% at the same error: the saving comes from the size of the valence rule, not from the
+fit, because the SG-like errors (up to 6.0e-3 Eh) come from the pruning and the radial rule, not from the valence
+rule (at most 0.63e-6 Eh for any rule in the shell table above).
+
+**XC time on benzene** (`bench/grid_xc_time.jl … tuned`, the same procedure as "Exchange-correlation time":
+`xcjob submit --timing`, clock locked at 2000 MHz, HF/6-31G density, Chairmarks, 7 rounds interleaving the grids,
+median of the per-round medians; raw rounds in `bench/results/grid_xc_tuned_t{1,4}_2026-12-20.jsonl`). Milliseconds
+per XC energy and potential, and the speed-up of the tuned grid (SG-like time / tuned time, above 1 is faster):
+
+| method | threads | SG-2-like | with T218 | speed-up | SG-3-like | with T458 | speed-up |
+|---|---|---|---|---|---|---|---|
+| lda | 1 | 144.0 | 122.5 | 1.18 | 273.9 | 234.4 | 1.17 |
+| pbe | 1 | 145.1 | 123.5 | 1.18 | 277.7 | 237.1 | 1.17 |
+| blyp | 1 | 161.0 | 135.1 | 1.19 | 316.2 | 268.6 | 1.18 |
+| b3lyp | 1 | 164.4 | 138.4 | 1.19 | 326.1 | 277.1 | 1.18 |
+| pbe0 | 1 | 144.8 | 123.2 | 1.18 | 276.4 | 236.1 | 1.17 |
+| b2plyp | 1 | 160.5 | 135.2 | 1.19 | 315.7 | 268.9 | 1.17 |
+| dsd_pbep86 | 1 | 147.7 | 125.5 | 1.18 | 281.6 | 240.9 | 1.17 |
+| lda | 4 | 58.6 | 47.6 | 1.23 | 108.4 | 94.3 | 1.15 |
+| pbe | 4 | 58.2 | 50.1 | 1.16 | 107.4 | 90.1 | 1.19 |
+| blyp | 4 | 60.6 | 51.5 | 1.18 | 121.3 | 102.9 | 1.18 |
+| b3lyp | 4 | 64.1 | 51.8 | 1.24 | 121.8 | 103.1 | 1.18 |
+| pbe0 | 4 | 58.0 | 48.6 | 1.19 | 106.0 | 97.2 | 1.09 |
+| b2plyp | 4 | 62.0 | 50.6 | 1.23 | 117.4 | 102.9 | 1.14 |
+| dsd_pbep86 | 4 | 59.2 | 49.1 | 1.20 | 107.8 | 92.9 | 1.16 |
+
+Meta-GGA (TPSS): 1 thread 267.8 → 228.2 ms (1.17) and 508.0 → 433.4 ms (1.17); 4 threads 109.8 → 101.9 ms (1.08)
+and 207.6 → 187.0 ms (1.11). The speed-ups are close to the point ratios (1.20 and 1.18). The grids with the unfitted 194-
+and 434-point rules were not timed; they have 6.2% and 3.5% fewer benzene points than the tuned ones at the same
+energy error.
+
+### Decision
+
+Negative. The fitted rules do not transfer to the held-out molecule: on benzene T218 is 10–12% worse than the
+unfitted 194-point rule and T458 is no better than the 434-point rule (25 times worse for BLYP). At the error of the
+SG-like grids the point saving comes from using a smaller valence rule, which the unfitted Lebedev rules
+give in full (22.1% and 18.5% of the benzene points against 17.0% and 15.6%). Every grid with a tuned rule misses
+the 1e-6 Eh criterion of the pruned grids (worst 6.0e-3 Eh, benzene LDA), as the SG-like grids do. No rule enters
+`src`; the result does not support a paper.
+
 ## The oracle's DFT
 
 This section records the oracle (`quantum_engine` at commit 8871d5f1) as read file by file, with

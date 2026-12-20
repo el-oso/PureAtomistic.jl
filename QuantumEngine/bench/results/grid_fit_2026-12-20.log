@@ -1,0 +1,20 @@
+StrictModeTest test_signatures (:typestable, :noboxing): 40 signatures pass
+sg2: λ = 0e+00, two-fold validation ‖r‖² 7.1801e-11
+sg2: λ = 1e-14, two-fold validation ‖r‖² 2.1428e-12
+sg2: λ = 1e-13, two-fold validation ‖r‖² 3.4726e-11
+sg2: λ = 1e-12, two-fold validation ‖r‖² 5.0507e-11
+sg2: λ = 1e-11, two-fold validation ‖r‖² 4.6487e-11
+sg2: λ = 1e-10, two-fold validation ‖r‖² 1.6706e-11
+sg2: λ = 1e-09, two-fold validation ‖r‖² 7.7153e-13
+sg2: λ = 1e-08, two-fold validation ‖r‖² 1.3050e-13
+sg2: 218 points, 8 parameters, λ = 1e-08, ‖r‖² 3.8781e-16 -> 2.6134e-16 in 15 iterations, 4 s; min weight -3.662e-06
+StrictModeTest test_signatures (:typestable, :noboxing): 40 signatures pass
+sg3: λ = 0e+00, two-fold validation ‖r‖² 9.3243e-12
+sg3: λ = 1e-14, two-fold validation ‖r‖² 5.3207e-12
+sg3: λ = 1e-13, two-fold validation ‖r‖² 3.7724e-12
+sg3: λ = 1e-12, two-fold validation ‖r‖² 3.9398e-12
+sg3: λ = 1e-11, two-fold validation ‖r‖² 3.4863e-12
+sg3: λ = 1e-10, two-fold validation ‖r‖² 2.4386e-12
+sg3: λ = 1e-09, two-fold validation ‖r‖² 2.4754e-12
+sg3: λ = 1e-08, two-fold validation ‖r‖² 2.5364e-12
+sg3: 458 points, 18 parameters, λ = 1e-10, ‖r‖² 3.7879e-19 -> 7.1137e-20 in 16 iterations, 27 s; min weight -1.835e-06

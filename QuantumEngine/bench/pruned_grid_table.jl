@@ -5,13 +5,15 @@
 #       (`[matched_pruned]`, pruned.sh) for `nwchem_default`.
 # Writes one JSON line per cell to OUT.jsonl and the markdown tables to stdout.
 #
-#   julia --project=QuantumEngine/bench QuantumEngine/bench/pruned_grid_table.jl OUT.jsonl IN.jsonl...
+#   julia --project=QuantumEngine/bench QuantumEngine/bench/pruned_grid_table.jl OUT.jsonl IN.jsonl... [--grids G1,G2,...]
+#
+# `--grids` names the grid columns (default: the grids of pruned_grid_energy.jl); the limit cells must be among the inputs.
 
 include(joinpath(@__DIR__, "common.jl"))
 using TOML, Printf
 
 const NWCHEM = TOML.parsefile(joinpath(pkgdir(QuantumEngine), "test", "reference", "dft", "energies.toml"))
-const GRIDS = ("level1", "mk_75_434", "nwchem_default", "sg2_like", "sg3_like")
+const GRIDS = Tuple(split(getopt(ARGS, "grids", "level1,mk_75_434,nwchem_default,sg2_like,sg3_like"), ','))
 const META = ("tpss",)
 
 nw_key(mol, method) = mol == "water" ? method : "$(mol)_$method"
@@ -103,4 +105,6 @@ function main(out, ins)
     return nothing
 end
 
-main(ARGS[1], ARGS[2:end])
+let i = findfirst(==("--grids"), ARGS)
+    main(ARGS[1], isnothing(i) ? ARGS[2:end] : ARGS[2:(i - 1)])
+end
