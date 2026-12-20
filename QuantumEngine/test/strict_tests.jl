@@ -5,6 +5,8 @@
 @testmodule StrictRun begin
     using QuantumEngine
     using StrictMode, StrictModeTest
+    using StrictMode: @strict_policy
+    using SHA: sha256
     function run_check()
         script = joinpath(pkgdir(QuantumEngine), "test", "strict", "check.jl")
         # The check runs without coverage: it compiles every specialization of the package, and
@@ -13,12 +15,21 @@
         return read(addenv(cmd, "JULIA_LOAD_PATH" => join(LOAD_PATH, Sys.iswindows() ? ";" : ":")), String)
     end
     # With QE_STRICT_CACHE naming a directory, the output of a run without findings is kept there and
-    # read back by a run of the same Julia and StrictMode versions. CI keys the directory on the
-    # hash of the sources the check judges and of `test/strict/`, so an unchanged tree skips the run.
-    stamp() = "# $VERSION $(pkgversion(StrictMode)) $(pkgversion(StrictModeTest))\n"
+    # read back only by a run with the same stamp: the Julia version, the bounds-check setting, the
+    # StrictMode and StrictModeTest versions and the SHA-256 of the resolved manifest of the active
+    # environment, which fixes every dependency's version. CI keys the directory on the hash of the
+    # sources the check judges, the files its workload reads and `test/strict/`. Any other stamp, or
+    # no manifest, runs the check.
+    function stamp()
+        manifest = Base.project_file_manifest_path(Base.active_project())
+        isnothing(manifest) && return ""
+        digest = bytes2hex(open(sha256, manifest))
+        return "# $VERSION check-bounds=$(Base.JLOptions().check_bounds) $(pkgversion(StrictMode)) $(pkgversion(StrictModeTest)) $digest\n"
+    end
     function check_output()
         dir = get(ENV, "QE_STRICT_CACHE", "")
         file = joinpath(dir, "check.out")
+        isempty(stamp()) && return run_check()
         if !isempty(dir) && isfile(file)
             text = read(file, String)
             startswith(text, stamp()) && return String(chopprefix(text, stamp()))
@@ -61,6 +72,14 @@
     )
     const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash")
     const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF")
+
+    @strict_policy (:typestable, :noboxing)
+end
+
+@testitem "StrictRun helpers hold the StrictMode policy" tags = [:checks] setup = [StrictRun] begin
+    using StrictModeTest: test_signatures
+    sigs = Any[(StrictRun.stamp, ()), (StrictRun.run_check, ()), (StrictRun.check_output, ()), (StrictRun.sections, ()), (StrictRun.checked, (String,))]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin

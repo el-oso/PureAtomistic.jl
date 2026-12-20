@@ -295,12 +295,14 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
-      # The output of the StrictMode check (test/strict/check.jl) depends on the sources it judges
-      # and on test/strict/ alone, so a push that changes neither restores it and skips the run.
+      # The output of the StrictMode check (test/strict/check.jl) depends on the sources it judges,
+      # the data and oracle files its workload reads, the environment and the item that runs it, so a
+      # push that changes none of them restores it and skips the run. The Julia, StrictMode and
+      # StrictModeTest versions are stamped in the file and checked when it is read (strict_tests.jl).
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/strict-cache
-          key: strict-${{ runner.os }}-${{ hashFiles('QuantumEngine/src/**', 'PureXC/src/**', 'PureTaylor/src/**', '**/Project.toml', '**/Manifest*.toml', 'QuantumEngine/test/strict/**') }}
+          key: strict-${{ runner.os }}-${{ hashFiles('QuantumEngine/src/**', 'QuantumEngine/data/**', 'QuantumEngine/test/oracle/**', 'PureXC/src/**', 'PureTaylor/src/**', '**/Project.toml', '**/Manifest*.toml', '**/LocalPreferences.toml', 'QuantumEngine/test/strict/**', 'QuantumEngine/test/strict_tests.jl') }}
       # QuantumEngine runs its :checks gate items only when its variable is set.
       - uses: julia-actions/julia-runtest@v1
         env:
