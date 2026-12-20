@@ -24,7 +24,7 @@ same(base) = Dict(n => base for n in ALL)
         run = jobs(same("A"), Dict("A" => ["PureXC/src/PureXC.jl"]))
         @test "Coverage (PureXC shard 1)" in run
         @test "Coverage (PureXC)" in run
-        @test "PureXC exhaustive items (Julia 1.13)" in run
+        @test "PureXC exhaustive items (Julia 1.13)" ∉ run
         @test "Coverage (QuantumEngine)" in run
         @test all(k -> "Coverage (QuantumEngine shard $k)" in run, QE_SHARDS)
         @test "Coverage (PureTaylor)" ∉ run
@@ -50,11 +50,11 @@ same(base) = Dict(n => base for n in ALL)
 
     @testset "each job diffs against its own commit" begin
         bases = same("A")
-        bases[shard_job("PureXC", 3)] = "B"
+        bases[shard_job("PureXC", 1)] = "B"
         run = jobs(bases, Dict("A" => String[], "B" => ["PureXC/src/PureXC.jl"]))
-        @test run == Set([shard_job("PureXC", 3)])
+        @test run == Set([shard_job("PureXC", 1)])
         outs = outputs(run)
-        @test "purexc_shards=[\"3\"]" in outs
+        @test "purexc_shards=[\"1\"]" in outs
         @test "purexc_merge=false" in outs
     end
 

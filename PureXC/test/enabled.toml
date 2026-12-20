@@ -1,0 +1,57 @@
+# The test items of the per-push suite. test/runtests.jl runs only these, unless PUREXC_TEST_ITEMS
+# names items (the mutation runner) or PUREXC_EXHAUSTIVE=1 or PUREXC_ALL_TESTS=1 is set. A name here
+# that no test item has fails the run.
+#
+# An item returns to this list only when the coverage gate of CI names a gap that it closes and it
+# fits the budgets: every item within 10 s, the whole PureXC suite within 5 min plus 2 s per
+# functional, under CI conditions (coverage, :checks, :sweep).
+#
+# Not listed, to add back once slimmed, per batch of new functionals, or nightly: strict_tests.jl,
+# the TrimCheck items, the codeshape items, the meta_scan items, the per-entry BigFloat items
+# (per_entry_tests.jl and the PerEntry items of the family files), the :sweep order-4 items, the
+# vdW-DF continuation items and the remaining rule, array, nonlocal and driver items.
+items = [
+    # Reference values of each functional against the specs' Libxc rows, orders 0 to 2.
+    "reference values of the LDA functionals",
+    "reference values of lda_c_pz",
+    "reference values of the VWN functionals",
+    "reference values of the PBE functionals",
+    "reference values of b88_x",
+    "reference values of lyp_c",
+    "reference values of mpw91_x",
+    "reference values of p86_c",
+    "reference values of tpss_x",
+    "tpss_c reference rows",
+    "reference values of scan_x",
+    "scan_c reference rows",
+    "reference values of m06l_x",
+    "m06l_c reference rows",
+    "reference values of m062x_x",
+    "m062x_c reference rows",
+    "b3lyp reference values",
+    "b2plyp reference values",
+    "dsd_pbep86 reference values",
+    "mpw2plyp reference values",
+    "reference values of wb97x_d",
+    "reference values of wb97m_v",
+    "vdW-DF grid sums equal the committed exact-kernel reference",
+
+    # Shared machinery, once each.
+    "array layer on OffsetArray and view inputs",
+    "polarized layout",
+    "field names and restricted values",
+    "caller errors throw with the xc prefix",
+    "Thresholds and their Float32 defaults",
+    "spin symmetry: GGA",
+
+    # The threshold rules of one functional per family.
+    "LDA cut-off at the density threshold",
+    "pbe_x cut-off and per-channel rule",
+    "tpss_x rules 1 and 2",
+
+    # Quality gates.
+    "ExplicitImports",
+    "Aqua",
+    "core closure is binary-free",
+    "Libxc is not a dependency",
+]

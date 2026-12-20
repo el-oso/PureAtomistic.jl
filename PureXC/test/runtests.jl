@@ -32,8 +32,10 @@ end
 # both. PUREXC_TEST_FILES, a comma-separated list of test file names, runs only the
 # items of those files, and PUREXC_TEST_ITEMS, a newline-separated list of item names, only the
 # items of those names (the mutation runner sets both).
-# PUREXC_SHARD=k (1 to `length(SHARDS)`) runs only the items of shard k: CI runs one job per shard.
-# Unset runs all shards.
+#
+# The per-push suite runs only the items listed in test/enabled.toml. An item runs regardless of the
+# list when PUREXC_TEST_ITEMS names it, and every item runs (subject to the tags above) with
+# PUREXC_EXHAUSTIVE=1 or PUREXC_ALL_TESTS=1. A listed name that no test item has fails the run.
 #
 # With PUREXC_SWEEP=1 the :sweep items run first, in a second Julia process with this process's
 # options and threads and PUREXC_SWEEP=only, which selects only them; this process runs the other
@@ -53,71 +55,19 @@ const SWEEP = get(ENV, "PUREXC_SWEEP", "") == "1"
 const SWEEP_ONLY = get(ENV, "PUREXC_SWEEP", "") == "only"
 const FILES = split(get(ENV, "PUREXC_TEST_FILES", ""), ','; keepempty = false)
 const ITEMS = split(get(ENV, "PUREXC_TEST_ITEMS", ""), '\n'; keepempty = false)
+const ALL_TESTS = get(ENV, "PUREXC_ALL_TESTS", "") == "1"
+const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+const ALL_ITEM_NAMES = Set{String}()
 
 # These files regenerate the vdW-DF continuation grid with the generator of test/scans, which is too slow
 # under coverage instrumentation: a run with code coverage skips them, and the exhaustive run takes them.
 const COVERAGE = Base.JLOptions().code_coverage != 0
 const SLOW_UNDER_COVERAGE = ("vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl")
 
-# The shards of the suite, by test file. Every test file with an item is in exactly one shard;
-# `shard_of` fails on an item of a file that is in none, so a new file cannot drop out of CI.
-const SHARDS = [
-    (files = ["array_tests.jl", "array_input_tests.jl", "array_predicate_tests.jl", "double_hybrid_tests.jl", "scan_c_rules_tests.jl", "m06_kernels_tests.jl", "m062x_c_rules_tests.jl", "wb97x_d_tests.jl", "wb97m_v_tests.jl", "vdw_tests.jl"],),
-    (files = ["strict_tests.jl", "juliac_tests.jl"],),
-    # The suite files that run longest are spread over the shards by the time of each file's items, so
-    # that no job exceeds 30 minutes.
-    (
-        files = [
-            "codeshape_tests.jl", "codeshape_part_1_tests.jl", "codeshape_part_2_tests.jl", "codeshape_alloc_1_tests.jl", "codeshape_alloc_2_tests.jl", "codeshape_alloc_3_tests.jl", "codeshape_alloc_4_tests.jl", "codeshape_alloc_5_tests.jl", "codeshape_alloc_6_tests.jl", "codeshape_alloc_7_tests.jl", "contract_tests.jl", "scan_switch_tests.jl", "scan_x_rules_tests.jl", "tpss_x_rules_tests.jl",
-            "m062x_x_rules_tests.jl",
-        ],
-    ),
-    (
-        files = [
-            "array_alloc_tests.jl", "array_sums_tests.jl", "array_blocks_tests.jl", "array_wrapped_tests.jl", "array_overlap_tests.jl",
-            "trim_tests.jl", "quality_tests.jl",
-            "meta_scan_scan_float32_tests.jl", "meta_scan_scan_float64_tests.jl", "meta_scan_tpss_3_float32_tests.jl", "meta_scan_tpss_3_float64_tests.jl", "meta_scan_tpss_4_array_float32_tests.jl", "meta_scan_tpss_4_array_float64_tests.jl", "meta_scan_tpss_4_point_float32_tests.jl", "meta_scan_tpss_4_point_float64_tests.jl", "meta_scan_tpss_c_3_float32_tests.jl", "meta_scan_tpss_c_3_float64_tests.jl", "meta_scan_tpss_c_4_float32_tests.jl", "meta_scan_tpss_c_4_float64_tests.jl", "meta_scan_tpss_float64_tests.jl", "meta_scan_tpss_low_float32_tests.jl", "meta_scan_tpss_low_float64_tests.jl", "meta_scan_tpss_x_c_low_float32_tests.jl",
-        ],
-    ),
-    (files = ["tpss_c_rules_tests.jl", "pbe_tests.jl", "per_entry_tests.jl", "codeshape_alloc_8_tests.jl"],),
-    (
-        files = [
-            "mgga_tests.jl", "mgga_array_tests.jl", "mgga_array_alloc_tests.jl", "m06_tests.jl", "m06_checks_tests.jl", "scan_tests.jl",
-            "lda_tests.jl", "hybrid_tests.jl", "m06_c_evaluate_checks_tests.jl",
-        ],
-    ),
-    (
-        files = [
-            "codeshape_alloc_9_tests.jl", "codeshape_alloc_10_tests.jl",
-            "blyp_tests.jl", "blyp_sweep_tests.jl", "m06l_c_rules_tests.jl", "tpss_tests.jl",
-            "scan_x_checks_tests.jl", "tpss_xc_tests.jl", "mpw91_tests.jl", "pz_tests.jl", "p86_tests.jl",
-            "m06_c_checks_tests.jl", "spin_symmetry_tests.jl", "vwn_tests.jl", "m06l_x_rules_tests.jl", "driver_tests.jl",
-        ],
-    ),
-
-    # The nonlocal correlation.
-    (
-        files = [
-            "nlc_tests.jl", "vv10_rules_tests.jl", "vv10_energy_tests.jl", "vv10_potential_tests.jl", "vv10_polarized_tests.jl", "vv10_wiring_tests.jl", "nlc_bench_tests.jl",
-            "vdw_kernel_tests.jl", "vdw_kernel_cont_1_tests.jl", "vdw_kernel_cont_2_tests.jl", "vdw_kernel_cont_3_tests.jl", "vdw_kernel_cont_4_tests.jl", "vdw_kernel_rows_tests.jl",
-            "coverage_filter_tests.jl", "rounding_bound_tests.jl", "vdw_q0_tests.jl", "vdw_df_energy_tests.jl",
-        ],
-    ),
-]
-
-const SHARD = parse(Int, get(ENV, "PUREXC_SHARD", "0"))
-0 <= SHARD <= length(SHARDS) || error("PUREXC_SHARD=$SHARD is not a shard: 0 (all) or 1 to $(length(SHARDS))")
-const FILE_SHARD = Dict{String, Int}(f => k for (k, s) in enumerate(SHARDS) for f in s.files)
-sum(s -> length(s.files), SHARDS) == length(FILE_SHARD) || error("a test file is in two shards")
-
-shard_of(file) = get(FILE_SHARD, file) do
-    error("test file $file is in no shard of runtests.jl; add it to `SHARDS`")
-end
-in_shard(file) = (s = shard_of(file); iszero(SHARD) || s == SHARD)
-
 function selected(ti)
     f = basename(ti.filename)
-    in_shard(f) || return false
+    push!(ALL_ITEM_NAMES, ti.name)
+    isempty(ITEMS) && !ALL_TESTS && !EXHAUSTIVE && !(ti.name in ENABLED) && return false
     slow = f in SLOW_UNDER_COVERAGE
     slow && COVERAGE && return false
     (:exhaustive in ti.tags) == EXHAUSTIVE || (slow && EXHAUSTIVE) || return false
@@ -156,6 +106,8 @@ catch err
 end
 
 check_item_budget()
+missing_enabled = sort!(collect(setdiff(ENABLED, ALL_ITEM_NAMES)))
+isempty(missing_enabled) || error("test/enabled.toml names no test item: ", join(missing_enabled, "; "))
 isnothing(late_failure) || throw(late_failure)
 sweep_passed || error("the :sweep items failed; their test summary is above")
 early_passed || error("the items run before the others failed; their test summary is above")

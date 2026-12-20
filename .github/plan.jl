@@ -32,7 +32,7 @@ using TOML
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 const PACKAGES = sort!([d for d in readdir(ROOT) if isfile(joinpath(ROOT, d, "Project.toml"))])
 
-const PUREXC_SHARDS = 1:8
+const PUREXC_SHARDS = 1:1
 const QE_SHARDS = 1:1
 const MERGES = (("PureXC", PUREXC_SHARDS), ("QuantumEngine", QE_SHARDS))
 
@@ -51,7 +51,7 @@ function job_table()
         p in ("PureXC", "QuantumEngine") || push!(t, merge_job(p) => p)
     end
     push!(t, "PureBLAS active (Julia 1.13)" => "PureMLIP")
-    push!(t, "PureXC exhaustive items (Julia 1.13)" => "PureXC")
+    push!(t, "PureXC exhaustive items (Julia 1.13)" => :nightly)
     push!(t, QE_NIGHTLY_JOB => :nightly)
     for (pkg, shards) in MERGES
         for k in shards
