@@ -1,0 +1,52 @@
+# Test items that run on every push; any other item runs only with PUREATOMISTIC_ALL_TESTS=1 (the
+# mutation runner sets it). Each item finishes within the 10 s budget under CI conditions. An item
+# joins this list only when the coverage gate names a gap it closes and it fits that budget.
+# Names must match `@testitem` names exactly; a name no item carries fails the run.
+items = [
+    # Entry points against an independent reference.
+    "unit constants equal their published values",
+    "kinetic energy, temperature and pressure match closed forms",
+    "fcc_cell builds the crystal and remove_atom deletes an atom",
+    "potentials satisfy the potential contract",
+    "Lennard-Jones energy equals the pair sum of the cut and shifted potential",
+    "MACEPotential equals mace_energy_forces exactly",
+    "one velocity Verlet step matches the explicit formula",
+    "Bussi with an infinite coupling time is NVE bit for bit",
+    "rescale! gives the bits of the elementwise product",
+    "FIRE relaxes a displaced Lennard-Jones crystal",
+    "FIRE2 relaxes a displaced Lennard-Jones crystal",
+    "TrustRegionLBFGS relaxes a Lennard-Jones crystal",
+    "TrustRegionBFGS relaxes a Lennard-Jones crystal",
+    "neb climbing image finds the Müller–Brown saddle point",
+    "reference_sites builds the fcc lattice",
+    "wigner_seitz_occupancy! counts atoms on their nearest sites",
+    "arrhenius_fit recovers a chosen activation energy",
+    "rdf: the fcc shells of Cu by position and count",
+    "extxyz: bitwise round trip",
+    "trajectory: round trip, layout and memory mapping",
+    "run_md matches a hand-built simulation",
+    "copy_state! round-trips Array, OffsetArray and view systems",
+    # Generic-array inputs (the Float32 variants of the integrator and the potentials run inside
+    # the items above).
+    "relax! on views and OffsetArrays",
+    "analysis tools read views, OffsetArrays and trajectories like plain arrays",
+    "io: OffsetArray and view inputs match plain matrices",
+    # User-facing errors of public entry points.
+    "System validates its inputs",
+    "potential errors",
+    "VelocityVerlet and Simulation reject invalid arguments",
+    "thermostats reject invalid arguments",
+    "barostat rejects invalid arguments",
+    "relax! and FIRE reject invalid input",
+    "neb rejects invalid input",
+    "arrhenius_fit rejects bad input",
+    "analysis tools reject bad input",
+    "trajectory: malformed files and misuse fail with a message",
+    "run_md rejects a bad config at the key",
+    "device entry points without KernelAbstractions name what to load",
+    # Quality gates.
+    "layer graph holds",
+    "submodules read only each other's public names",
+    "ExplicitImports",
+    "Aqua",
+]

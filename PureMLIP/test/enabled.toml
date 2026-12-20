@@ -1,0 +1,39 @@
+# Test items that run on every push; any other item runs only with PUREMLIP_ALL_TESTS=1 (the
+# mutation runner sets it). Each item finishes within the 10 s budget under CI conditions. An item
+# joins this list only when the coverage gate names a gap it closes and it fits that budget.
+# Names must match `@testitem` names exactly; a name no item carries fails the run.
+items = [
+    # Entry points against an independent reference.
+    "tiny in-memory checkpoint loads and evaluates",
+    "constants of a skeleton checkpoint",
+    "neighbor list matches brute force on the reference structures",
+    "closed forms for l ≤ 2",
+    "e3nn SH and gradient match e3nn-core-rs",
+    "complex CG matches WignerSymbols",
+    "e3nn_wigner_3j matches the tensor-product fixtures",
+    "radial functions match the MACE radial fixture",
+    "channelwise TP matches the e3nn-core-rs tensor-product fixtures",
+    "unpickle scalars and containers",
+    "stored zip round trip",
+    "crc32 matches the IEEE check value",
+    "torch_array index order",
+    # Float32 and generic-array inputs.
+    "Float32 stays Float32",
+    "layers accept views",
+    # User-facing errors of public entry points.
+    "unsupported model class",
+    "non-MACE pickle is rejected",
+    "unpickle rejects unknown globals and opcodes",
+    "zip errors",
+    "zero vector and size errors",
+    "layers reject inconsistent shapes",
+    "neighbor list: unwrapped positions, refill, errors",
+    "e3nn_wigner_3j rejects odd sums and triangle violations",
+    "radial-MLP hidden widths must agree between the interactions",
+    "device entry points without KernelAbstractions name what to load",
+    # Quality gates.
+    "layer graph holds",
+    "submodules read only each other's public names",
+    "every module declares the policy and exempts nothing",
+    "Aqua",
+]

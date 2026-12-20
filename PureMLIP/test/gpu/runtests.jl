@@ -3,7 +3,7 @@
 #   PUREMLIP_GPU_BACKEND=Metal julia --check-bounds=yes --project=PureMLIP/test/gpu/metal PureMLIP/test/gpu/runtests.jl
 #
 # The environment is PureMLIP/test/gpu/<backend in lower case>. The main suite filters these items out.
-using TestItemRunner
+using TestItemRunner, TOML
 
 get(ENV, "PUREMLIP_GPU_BACKEND", "") in ("CPU", "Metal", "CUDA", "AMDGPU") ||
     error("set PUREMLIP_GPU_BACKEND to CPU, Metal, CUDA or AMDGPU")
@@ -15,4 +15,16 @@ Sys.isapple() && get!(ENV, "HWLOC_COMPONENTS", "-darwin")
 # items need no REPL integration.
 ENV["JULIA_REVISE"] = "manual"
 
-TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = ti -> :gpu in ti.tags)
+# An item runs only if test/gpu/enabled.toml lists it, unless PUREMLIP_ALL_TESTS=1 (the mutation
+# runner sets it). A listed name that no :gpu item carries fails the run.
+const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+const ALL_TESTS = get(ENV, "PUREMLIP_ALL_TESTS", "") == "1"
+const SEEN = Set{String}()
+function selected(ti)
+    keep = :gpu in ti.tags && (ALL_TESTS || ti.name in ENABLED)
+    keep && push!(SEEN, ti.name)
+    return keep
+end
+TestItemRunner.run_tests(joinpath(@__DIR__, "..", ".."); filter = selected)
+unseen = sort!(collect(setdiff(ENABLED, SEEN)))
+isempty(unseen) || error("test/gpu/enabled.toml names items that do not exist: ", join(unseen, "; "))

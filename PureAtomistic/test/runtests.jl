@@ -25,7 +25,14 @@ function check_item_budget()
 end
 
 # The juliac build is slow; it runs only when PUREATOMISTIC_JULIAC_BUILD=1.
-const FILTER = ti -> (:gpu ∉ ti.tags) && ((:juliac ∉ ti.tags) || get(ENV, "PUREATOMISTIC_JULIAC_BUILD", "") == "1")
+#
+# An item runs only if test/enabled.toml lists it, unless PUREATOMISTIC_ALL_TESTS=1 (the mutation
+# runner sets it, since a mutation's `expect` names items outside the list). A listed name that no
+# item carries fails the run.
+const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+const ALL_TESTS = get(ENV, "PUREATOMISTIC_ALL_TESTS", "") == "1"
+const FILTER = ti -> (:gpu ∉ ti.tags) && ((:juliac ∉ ti.tags) || get(ENV, "PUREATOMISTIC_JULIAC_BUILD", "") == "1") &&
+    (ALL_TESTS || ti.name in ENABLED)
 
 failure = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(FILTER), testset = item_testset)
@@ -35,4 +42,6 @@ catch err
     err
 end
 check_item_budget()
+unseen = sort!(collect(setdiff(ENABLED, ITEM_NAMES)))
+isempty(unseen) || error("test/enabled.toml names items that do not exist or are filtered out: ", join(unseen, "; "))
 isnothing(failure) || throw(failure)
