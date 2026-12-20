@@ -183,6 +183,13 @@ end
     @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
 end
 
+@testitem "ks: signatures at three workers" tags = [:checks] begin
+    using QuantumEngine
+    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "ks_child.jl")
+    cmd = `$(Base.julia_cmd()) -t 4,0 --check-bounds=yes --project=$(Base.active_project()) $child signatures`
+    @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+end
+
 @testitem "ks: allocation-free" tags = [:checks] setup = [Fixtures, KSCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.SCF: KohnSham, PackedJK, DirectJK, RestrictedReference, UnrestrictedReference, fock_builder, fock!
@@ -219,9 +226,10 @@ end
     V = Vector{Float64}
     T1, T2 = Tuple{M}, NTuple{2, M}
     sigs = Any[]
-    for (name, jk, w) in ((:pbe, PackedJK(), 1), (:pbe, DirectJK(), 3), (:rhf, PackedJK(), 1))
+    # The builder with three workers is proved in `test/threads/ks_child.jl`.
+    for (name, jk) in ((:pbe, PackedJK()), (:rhf, PackedJK()))
         m = KohnSham(spec(name), jk)
-        b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = w, memory_limit_bytes = 10^8)
+        b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
         B, X, I = typeof(b), typeof(b.xc), typeof(b.hf)
         append!(
             sigs, Any[
