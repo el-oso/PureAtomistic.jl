@@ -5,6 +5,11 @@
 # strict_tests.jl runs test/strict/check.jl, a process that judges every compiled specialization of
 # the package; under coverage it takes about 25 minutes and gets a shard of its own. The other files
 # are split in two shards of equal measured time.
+module Shards
+using StrictMode: @strict_policy
+
+export SHARDS, shard_of
+
 const SHARDS = [
     (files = ["strict_tests.jl"],),
     (
@@ -35,4 +40,7 @@ sum(s -> length(s.files), SHARDS) == length(FILE_SHARD) || error("a test file is
 
 shard_of(file) = get(FILE_SHARD, file) do
     error("test file $file is in no shard of shards.jl; add it to `SHARDS`")
+end
+
+@strict_policy (:typestable, :noboxing)
 end

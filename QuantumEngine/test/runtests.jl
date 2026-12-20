@@ -2,6 +2,7 @@ using TestItemRunner
 using QuantumEngine
 
 include(joinpath(@__DIR__, "shards.jl"))
+using .Shards: SHARDS, shard_of
 
 # Items tagged :juliac (slow builds) run only with QUANTUMENGINE_JULIAC_BUILD=1, :oracle items only
 # when QUANTUM_ENGINE_ORACLE names the oracle binary, :oracle_src items only when
