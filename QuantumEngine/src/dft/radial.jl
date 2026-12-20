@@ -9,7 +9,7 @@ const BECKE_RADII = (
     0.661, 0.661, 2.74, 2.079, 1.512, 1.417, 1.323, 1.228, 1.134, 1.134,
     3.402, 2.74, 2.268, 2.079, 1.984, 1.89, 1.795, 1.795,
 )
-_bragg_slater(z::Int) = z <= 18 ? BECKE_RADII[z] : z == 36 ? 2.079 : element(z).bragg_slater_radius * ANGSTROM_TO_BOHR
+_bragg_slater(z::Int) = z <= 18 ? BECKE_RADII[z] : z == 36 ? 2.079 : bragg_slater_radius(element(z)) * ANGSTROM_TO_BOHR
 const BRAGG_SLATER = ntuple(_bragg_slater, 36)
 
 """

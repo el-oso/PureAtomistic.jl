@@ -45,6 +45,7 @@ end
     @test DFT.BRAGG_SLATER == ntuple(DFT._bragg_slater, 36)
     @test DFT.BRAGG_SLATER[1] == DFT.BECKE_RADII[1]
     @test DFT.BRAGG_SLATER[36] == 2.079
+    @test_throws "Slater (1964) lists no" DFT._bragg_slater(54)
     # The Hartree–Fock spec has no functional: no exact-exchange term of its own and no family.
     hf = resolve_functional(Val(:rhf))
     @test iszero(Base.invokelatest(DFT.exx, hf))

@@ -24,7 +24,7 @@ using ..Integrals: ChunkWorkers, run_chunks!
 using ..Errors: @msg, FunctionalUnavailable, NumericalError
 using ..System: Molecule, basis_element
 using ..Basis: BasisSet, Shell, primitive_norm, ncart, cartesian_component
-using ..Units: element, ANGSTROM_TO_BOHR
+using ..Units: element, bragg_slater_radius, ANGSTROM_TO_BOHR
 
 include("registry.jl")
 include("pruning.jl")

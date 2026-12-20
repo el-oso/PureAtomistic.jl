@@ -1618,7 +1618,8 @@ and Kohn–Sham rows that the SCF runs; the `g_*` rows belong to the gradient ga
 - `scf_dft` on water with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads: measured at
   e9839b3a (`bench/results/oracle_gate_scf_measure_2026-12-19_scf_dft_<functional>.json`). The speed-ups are 8.37
   and 6.81 (`pbe`), 11.16 and 8.04 (`pbe0`), 12.56 and 7.02 (`b3lyp`), 8.84 and 7.07 (`b2plyp`).
-- The clock lock read locked at 2000 MHz before each run of this section; no check after a run is recorded.
+- `scf_dft` on water with `tpss`, and on benzene and O2 with `pbe`: no stored oracle time; QuantumEngine only.
+- The clock was locked at 2000 MHz before each run of this section; no reading was taken after a run.
 - The Apple M6 cells of `oracle_gate_scf_mac_2026-12-18.json` stand as tabled above.
 
 | Case | Auxiliary set | Kernel | Threads | QuantumEngine | Oracle | Speed-up |
