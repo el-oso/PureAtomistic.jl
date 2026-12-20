@@ -34,7 +34,7 @@ end
     ck = load_mace_checkpoint(Checkpoints.fetch(:mp0b3))
     torch_array(ck.state.f64["atomic_energies_fn.atomic_energies"], Val(1))
     a = PureMLIP.open_torch_archive(read(Checkpoints.fetch(:mp0b3)))
-    PureMLIP.embedded_archives(PureMLIP.unpickle(PureMLIP.entry_data(a, "data.pkl")))
+    PureMLIP.Checkpoint.embedded_archives(PureMLIP.unpickle(PureMLIP.entry_data(a, "data.pkl")))
 
     v = [0.1, 0.2, 0.9]
     Y = zeros(sh_length(3)); dY = zeros(sh_length(3), 3)

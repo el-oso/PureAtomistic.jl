@@ -5,6 +5,9 @@
 items = [
     # Entry points against an independent reference.
     "tiny in-memory checkpoint loads and evaluates",
+    "tiny model: the energy-only workspace gives the energy of the force evaluation",
+    "tiny model: ThreadedChunks of one chunk equals the serial evaluation",
+    "load_mace_checkpoint reads a path",
     "constants of a skeleton checkpoint",
     "neighbor list matches brute force on the reference structures",
     "closed forms for l ≤ 2",

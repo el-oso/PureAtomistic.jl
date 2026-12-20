@@ -43,7 +43,7 @@ end
 
 @testitem "e3nn_wigner_3j matches the tables stored in MP-0b3" setup = [Checkpoints] begin
     a = PureMLIP.open_torch_archive(read(Checkpoints.fetch(:mp0b3)))
-    arch = only(filter(x -> haskey(x.entries, x.prefix * "data/0"), PureMLIP.embedded_archives(PureMLIP.unpickle(PureMLIP.entry_data(a, "data.pkl")))))
+    arch = only(filter(x -> haskey(x.entries, x.prefix * "data/0"), PureMLIP.Checkpoint.embedded_archives(PureMLIP.unpickle(PureMLIP.entry_data(a, "data.pkl")))))
     # (l1, l2, l3), entry, shape, strides in elements: read by hand from that archive's own
     # data.pkl, which uses torch.fx globals outside the unpickler's allowlist.
     for (l, entry, shape, strides) in (

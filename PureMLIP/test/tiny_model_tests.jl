@@ -65,3 +65,39 @@ end
     bad = MACECheckpoint(ck.hyperparameters, PureMLIP.StateDict(f64, ck.state.i64, ck.state.names), ck.constants)
     @test_throws "model: unsupported checkpoint: interactions.1.conv_tp_weights hidden width" MACEModel(bad)
 end
+
+# Oracle: the energy of the allocating force evaluation. The energy-only workspace sums in
+# another order, so the bound is the rounding bound 10·eps·N of the matrix products (N = 1280).
+@testitem "tiny model: the energy-only workspace gives the energy of the force evaluation" begin
+    m = MACEModel(load_mace_checkpoint(PureMLIP.tiny_mace_checkpoint()))
+    P = [0.0 1.4 0.2; 0.0 0.1 1.3; 0.0 0.3 0.1]
+    cell = [6.5 0 0; 0.4 6.2 0; 0.3 0.2 6.8]
+    Z = [29, 1, 29]
+    nl = neighbor_list(P, cell, m.r_max)
+    ws = MACEEnergyWorkspace{Float64}(m, size(P, 2), nl.n_edges)
+    res = MACEResult{Float64}(size(P, 2))
+    @test mace_energy!(res, ws, m, P, cell, Z, nl) === res
+    E = mace_energy_forces(m, P, cell, Z).energy
+    @test res.energy ≈ E rtol = 10 * eps() * 1280
+    @test sum(res.node_energies) ≈ res.energy rtol = 10 * eps() * 1280
+end
+
+# Oracle: the serial evaluation with the same workspace. A workspace of one chunk needs no worker
+# thread, so the `ThreadedChunks` runs the chunk on the calling task and gives the same bits.
+@testitem "tiny model: ThreadedChunks of one chunk equals the serial evaluation" begin
+    m = MACEModel(load_mace_checkpoint(PureMLIP.tiny_mace_checkpoint()))
+    P = [0.0 1.4 0.2; 0.0 0.1 1.3; 0.0 0.3 0.1]
+    cell = [6.5 0 0; 0.4 6.2 0; 0.3 0.2 6.8]
+    Z = [29, 1, 29]
+    nl = neighbor_list(P, cell, m.r_max)
+    ws = MACEWorkspace{Float64}(m, size(P, 2), nl.n_edges; elements = Z)
+    tc = ThreadedChunks(ws)
+    r = mace_energy_forces!(MACEResult{Float64}(3), ws, m, P, cell, Z, nl)
+    rt = mace_energy_forces!(MACEResult{Float64}(3), ws, m, P, cell, Z, nl, tc)
+    @test rt.energy ≈ r.energy rtol = 8eps()
+    @test rt.forces ≈ r.forces rtol = 8eps()
+    close(tc)
+    @test_throws "model: these ThreadedChunks are closed; construct a new ThreadedChunks(ws)" mace_energy_forces!(
+        MACEResult{Float64}(3), ws, m, P, cell, Z, nl, tc
+    )
+end

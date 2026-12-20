@@ -25,7 +25,7 @@
                 (P.e3nn_basis_change, (Int,)),
                 (P.sh_length, (Int,)),
                 (P.sh_index, (Int, Int)),
-                (P.embedded_archives, (P.PickleTree,)),
+                (PureMLIP.Checkpoint.embedded_archives, (P.PickleTree,)),
                 (P.entry_data, (P.TorchArchive, String)),
                 (P.neighbor_list, (Matrix{Float64}, Matrix{Float64}, Float64)),
                 (P.neighbor_list!, (P.NeighborList{Float64}, Matrix{Float64}, Matrix{Float64})),

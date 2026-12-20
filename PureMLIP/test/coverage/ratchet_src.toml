@@ -2,14 +2,6 @@
 # measured coverage until tests raise it to the 95% floor; each listed public method is not yet
 # covered. Entries may only be raised or removed.
 uncovered = [
-    "public method not covered: PureMLIP.Checkpoint.embedded_archives(PureMLIP.Checkpoint.PickleTree)",
-    "public method not covered: PureMLIP.Checkpoint.load_mace_checkpoint(AbstractString)",
-    "public method not covered: PureMLIP.Model.ThreadedChunks(PureMLIP.Model.MACEWorkspace{T})",
-    "public method not covered: PureMLIP.Model.mace_energy!(PureMLIP.Model.MACEResult{T}, PureMLIP.Model.MACEEnergyWorkspace{T}, PureMLIP.Model.MACEModel{T}, AbstractArray{T, 2}, AbstractArray{T, 2}, AbstractVector{<:Integer}, PureMLIP.Model.NeighborList)",
-    "public method not covered: PureMLIP.ThreadedChunks(PureMLIP.Model.MACEWorkspace{T})",
-    "public method not covered: PureMLIP.embedded_archives(PureMLIP.Checkpoint.PickleTree)",
-    "public method not covered: PureMLIP.load_mace_checkpoint(AbstractString)",
-    "public method not covered: PureMLIP.mace_energy!(PureMLIP.Model.MACEResult{T}, PureMLIP.Model.MACEEnergyWorkspace{T}, PureMLIP.Model.MACEModel{T}, AbstractArray{T, 2}, AbstractArray{T, 2}, AbstractVector{<:Integer}, PureMLIP.Model.NeighborList)",
 ]
 
 [floors]
