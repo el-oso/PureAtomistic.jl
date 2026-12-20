@@ -5,8 +5,8 @@ include(joinpath(@__DIR__, "plan.jl"))
 
 const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
 const ALL = Set(first.(job_table()))
-# The jobs a push or a pull request can select: all but the nightly job.
-const PUSH = setdiff(ALL, [QE_NIGHTLY_JOB])
+# The jobs a push or a pull request can select: all but the nightly jobs.
+const PUSH = setdiff(ALL, [QE_NIGHTLY_JOB, "PureXC exhaustive items (Julia 1.13)"])
 
 # Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
 jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
