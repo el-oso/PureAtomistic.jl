@@ -156,7 +156,7 @@ end
     using QuantumEngine
     using QuantumEngine.Input
     # parser.rs:15-26: the extension, lowercased, picks the reader; anything else is `.inp`.
-    for (path, fmt) in (
+    formats = (
             ("a.xyz", XYZ), ("a.XYZ", XYZ), ("d/a.Xyz", XYZ), ("a.pdb", PDB), ("a.PDB", PDB), ("a.cif", CIF),
             ("a.CiF", CIF), ("a.yaml", YAML_INPUT), ("a.YAML", YAML_INPUT), ("a.yml", YAML_INPUT),
             ("a.YmL", YAML_INPUT), ("a.json", JSON_INPUT), ("a.JSON", JSON_INPUT), ("a.inp", INP),
@@ -165,8 +165,8 @@ end
             # The oracle lowercases `İ` (U+0130) to `i` and U+0307, and `K` (U+212A) to `k`.
             ("a.c\u0130f", INP), ("a.\u212ayz", INP),
         )
-        @test input_format(path) === fmt
-    end
+    bad_format = [path for (path, fmt) in formats if input_format(path) !== fmt]
+    @test isempty(bad_format)
     # A geometry file gives an input holding only its atoms (parser.rs:662-673).
     p = parse_input(Fixtures.oracle_input_path("examples/water.xyz"))
     @test isempty(p.warnings)

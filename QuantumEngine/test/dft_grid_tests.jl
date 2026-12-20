@@ -38,6 +38,7 @@ end
         @test all(l -> issorted(l; lt = <=), g.shell_lists)
         # Every shell whose value exceeds 1e-15 at some point of a batch is in its list: by brute force,
         # every Cartesian component of every shell at every point.
+        missed = Tuple{Int,Int,Int}[]
         for (b, list) in zip(g.batches, g.shell_lists), (s, sh) in enumerate(bs.shells)
             s in list && continue
             for p in b, i in 1:ncart(sh.l)
@@ -45,9 +46,10 @@ end
                 x, y, z = g.points[:, p] .- sh.center
                 v = sum(c * primitive_norm(a, lx, ly, lz) * exp(-a * (x^2 + y^2 + z^2)) for (a, c) in zip(sh.exponents, sh.coefficients)) *
                     x^lx * y^ly * z^lz
-                @test abs(v) <= 1.0e-15
+                abs(v) <= 1.0e-15 || push!(missed, (s, p, i))
             end
         end
+        @test isempty(missed)
     end
     # A batch size of 1 gives one batch per point.
     bs = build_basis(mol, "6-31g")

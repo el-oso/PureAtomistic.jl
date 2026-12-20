@@ -35,7 +35,8 @@ end
     # (benzene), below the 1e-7 stop; largest |G − g_FD(h)| over the bound: 0.49 (water).
     h = 1.0e-4
     water = Fixtures.water()
-    for mol in (water, Fixtures.benzene(), NuclearCheck.water_charges(water))
+    bad_entries = Tuple{Int,Int,Int}[]
+    for (i, mol) in enumerate((water, Fixtures.benzene(), NuclearCheck.water_charges(water)))
         n = length(mol.atoms)
         G = zeros(n, 3)
         @test nuclear_repulsion_gradient!(G, mol) === G
@@ -45,9 +46,10 @@ end
         for A in 1:n, k in 1:3
             g1 = fd(A, k, h)
             t = abs(fd(A, k, 2h) - g1) / 3
-            @test abs(G[A, k] - g1) <= 2 * (t + δE / h)
+            abs(G[A, k] - g1) <= 2 * (t + δE / h) || push!(bad_entries, (i, A, k))
         end
     end
+    @test isempty(bad_entries)
     # The gradient is added into G; the sums round differently. Measured largest difference: 2.2e-16.
     G = ones(3, 3)
     nuclear_repulsion_gradient!(G, water)

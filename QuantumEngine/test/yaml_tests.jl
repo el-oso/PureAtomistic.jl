@@ -135,7 +135,7 @@ end
 # the empty value are keywords). JSON.jl rejects each of these forms as invalid JSON, so the
 # difference is YAML's alone. One test per difference states what QuantumEngine reads; the oracle's
 # value is in the comment.
-@testitem "yaml: typing differences from the oracle's reader" setup = [YAMLText] begin
+@testitem "yaml: typing differences from the oracle's reader" setup = [YAMLText, Throws] begin
     using QuantumEngine, YAML
     using .YAMLText: h2, strict, lenient, cases
     # `017`: YAML.jl reads an octal 15; yaml-rust2 a decimal 17. (`-017` and `+017` are -17 and 17 in both.)
@@ -150,11 +150,15 @@ end
     @test strict(h2("zora: TRUE\n")).input.zora
     @test !strict(h2("zora: False\ndispersion: TRUE\n")).input.zora
     # `nan`, `NaN`, `inf`, `infinity`: YAML.jl reads strings; yaml-rust2 floats by Rust's parser (NaN, Inf).
+    bad_strict = String[]
+    bad_lenient = String[]
     for word in ("nan", "NaN", "inf", "infinity")
-        @test_throws "input: t.yaml: scf_convergence: expected a number, got a string" strict(h2("scf_convergence: $word\n"))
+        Throws.raises("input: t.yaml: scf_convergence: expected a number, got a string", () -> strict(h2("scf_convergence: $word\n"))) || push!(bad_strict, word)
         q = lenient(h2("scf_convergence: $word\n"))
-        @test q.input.scf_convergence == 1.0e-6 && cases(q) == [:yaml_wrong_type]
+        (q.input.scf_convergence == 1.0e-6 && cases(q) == [:yaml_wrong_type]) || push!(bad_lenient, word)
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_lenient)
     # `.NaN`: YAML.jl reads NaN; yaml-rust2 a string (its list holds `.nan`, `NaN` and `.NAN` only).
     @test_throws "input: t.yaml: scf_convergence: expected a finite number, got NaN" strict(h2("scf_convergence: .NaN\n"))
     p = lenient(h2("scf_convergence: .NaN\n"))

@@ -32,9 +32,8 @@ end
         r = PruningCheck.table(el, "radial")
         @test length(idx) == length(r) == nshell
         @test sum(DFT.NWCHEM_LEBEDEV[Int(idx[s])] for s in keys(idx)) == npoints
-        for s in keys(idx)
-            @test pruned_order(scheme, Z, r[s], 434) == DFT.NWCHEM_LEBEDEV[Int(idx[s])]
-        end
+        bad_shells = [s for s in keys(idx) if pruned_order(scheme, Z, r[s], 434) != DFT.NWCHEM_LEBEDEV[Int(idx[s])]]
+        @test isempty(bad_shells)
         @test sum(pruned_order(scheme, Z, r[s], 434) for s in keys(r)) == npoints
     end
 end
@@ -43,6 +42,8 @@ end
     using QuantumEngine.DFT: DFT, AtomicGridSpec, pruned_order, nwchem_default
     scheme = nwchem_default()
     # One radius inside each of the five regions of an element of each series, in units of R.
+    bad_regions = Tuple{Int,Int}[]
+    bad_boundary = Tuple{Int,Int}[]
     for (Z, cuts) in (
             (1, (0.25, 0.5, 1.0, 4.5)), (2, (0.25, 0.5, 1.0, 4.5)), (3, (0.1667, 0.5, 0.9, 3.5)), (8, (0.1667, 0.5, 0.9, 3.5)),
             (10, (0.1667, 0.5, 0.9, 3.5)), (11, (0.1, 0.4, 0.8, 2.5)), (14, (0.1, 0.4, 0.8, 2.5)),
@@ -50,22 +51,21 @@ end
         R = DFT.NWCHEM_BRAGG_SLATER[Z] * DFT.NWCHEM_ANGSTROM_TO_BOHR
         mid = (0.5 * cuts[1], 0.5 * (cuts[1] + cuts[2]), 0.5 * (cuts[2] + cuts[3]), 0.5 * (cuts[3] + cuts[4]), 2 * cuts[4])
         for (parent, expected) in ((434, (50, 86, 350, 434, 350)), (590, (50, 86, 434, 590, 434)), (110, (50, 86, 86, 110, 86)))
-            @test [pruned_order(scheme, Z, f * R, parent) for f in mid] == collect(expected)
+            [pruned_order(scheme, Z, f * R, parent) for f in mid] == collect(expected) || push!(bad_regions, (Z, parent))
         end
         # The boundaries belong to the outer region: r = r_k R is already in region k + 1.
-        @test pruned_order(scheme, Z, cuts[1] * R, 434) == 86
-        @test pruned_order(scheme, Z, cuts[2] * R, 434) == 350
-        @test pruned_order(scheme, Z, cuts[3] * R, 434) == 434
-        @test pruned_order(scheme, Z, cuts[4] * R, 434) == 350
+        [pruned_order(scheme, Z, cuts[k] * R, 434) for k in 1:4] == [86, 350, 434, 350] || push!(bad_boundary, (Z, 434))
     end
+    @test isempty(bad_regions)
+    @test isempty(bad_boundary)
     # The series differ in their inner radius: at 0.2 R the first series (Z ≤ 2, r₁ = 0.25 R) is still in
     # the 50-point region and the later series (r₁ = 0.1667 R and 0.1 R) are not; at 0.15 R the second
     # series (Z = 3 to 10) is in it and the third is not.
-    for (Z, expected) in ((1, 50), (2, 50), (3, 86), (10, 86), (11, 86), (36, 86))
-        @test pruned_order(scheme, Z, 0.2 * DFT.NWCHEM_BRAGG_SLATER[Z] * DFT.NWCHEM_ANGSTROM_TO_BOHR, 434) == expected
+    @test all(((1, 50), (2, 50), (3, 86), (10, 86), (11, 86), (36, 86))) do (Z, expected)
+        pruned_order(scheme, Z, 0.2 * DFT.NWCHEM_BRAGG_SLATER[Z] * DFT.NWCHEM_ANGSTROM_TO_BOHR, 434) == expected
     end
-    for (Z, expected) in ((3, 50), (8, 50), (10, 50), (11, 86), (18, 86))
-        @test pruned_order(scheme, Z, 0.15 * DFT.NWCHEM_BRAGG_SLATER[Z] * DFT.NWCHEM_ANGSTROM_TO_BOHR, 434) == expected
+    @test all(((3, 50), (8, 50), (10, 50), (11, 86), (18, 86))) do (Z, expected)
+        pruned_order(scheme, Z, 0.15 * DFT.NWCHEM_BRAGG_SLATER[Z] * DFT.NWCHEM_ANGSTROM_TO_BOHR, 434) == expected
     end
     # The pruned schedule of an index-2 rule has two values and index 1 is never pruned.
     @test pruned_order(scheme, 1, 0.1, 50) == 38 && pruned_order(scheme, 1, 1.0, 50) == 50
@@ -185,23 +185,33 @@ end
     using QuantumEngine.DFT: DFT, sg2_like, sg3_like, sg2_like_specs, sg3_like_specs, AtomicGridSpec, DE2Radial
     for (f, specs, tab, n, parent) in ((sg2_like, sg2_like_specs(), SGLike.SG2, 75, 302), (sg3_like, sg3_like_specs(), SGLike.SG3, 99, 590))
         @test sort(collect(keys(specs))) == collect(1:36)
+        bad_spec, bad_shape, bad_length, bad_total, bad_max, bad_radial, bad_name, bad_unpruned, bad_bare = ntuple(_ -> Int[], 9)
         for Z in 1:36
-            @test specs[Z] == f(Z)
+            specs[Z] == f(Z) || push!(bad_spec, Z)
             spec = f(Z)
             if haskey(tab, Z)
                 total, a = tab[Z]
-                @test spec.nradial == n && spec.lebedev_order == parent
-                @test length(spec.pruning.orders) == n
-                @test sum(spec.pruning.orders) == total
-                @test maximum(spec.pruning.orders) == parent
-                @test spec.radial == DE2Radial(n, a)
-                @test spec.pruning.name == (n == 75 ? :sg2_like : :sg3_like)
+                (spec.nradial == n && spec.lebedev_order == parent) || push!(bad_shape, Z)
+                length(spec.pruning.orders) == n || push!(bad_length, Z)
+                sum(spec.pruning.orders) == total || push!(bad_total, Z)
+                maximum(spec.pruning.orders) == parent || push!(bad_max, Z)
+                spec.radial == DE2Radial(n, a) || push!(bad_radial, Z)
+                spec.pruning.name == (n == 75 ? :sg2_like : :sg3_like) || push!(bad_name, Z)
             else
                 # An element without a resolved row has the unpruned Mura-Knowles grid.
-                @test spec == AtomicGridSpec(n, parent)
-                @test isnothing(spec.pruning) && isnothing(spec.radial)
+                spec == AtomicGridSpec(n, parent) || push!(bad_unpruned, Z)
+                (isnothing(spec.pruning) && isnothing(spec.radial)) || push!(bad_bare, Z)
             end
         end
+        @test isempty(bad_spec)
+        @test isempty(bad_shape)
+        @test isempty(bad_length)
+        @test isempty(bad_total)
+        @test isempty(bad_max)
+        @test isempty(bad_radial)
+        @test isempty(bad_name)
+        @test isempty(bad_unpruned)
+        @test isempty(bad_bare)
     end
 end
 

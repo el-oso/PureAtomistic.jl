@@ -72,19 +72,26 @@ end
     using LinearAlgebra: Symmetric, Diagonal, I, eigvals, opnorm
     using Random: MersenneTwister
     rng = MersenneTwister(41)
+    bad_return, bad_input, bad_residual, bad_orth, bad_eigvals, bad_sorted = ntuple(_ -> Tuple{DataType,Int}[], 6)
     for T in (Float64, Float32), n in (1, 2, 7, 13, 66)
         A = random_symmetric(rng, T, n)
         A0 = copy(A)
         ws = EigenWorkspace{T}(n)
         λ, V = zeros(T, n), zeros(T, n, n)
-        @test symmetric_eigen!(λ, V, A, ws) === λ
-        @test A == A0
+        symmetric_eigen!(λ, V, A, ws) === λ || push!(bad_return, (T, n))
+        A == A0 || push!(bad_input, (T, n))
         nA = opnorm(A)
-        @test maximum(abs, A * V - V * Diagonal(λ)) <= 8 * n * eps(T) * nA
-        @test maximum(abs, V' * V - I) <= 8 * n * eps(T)
-        @test maximum(abs, λ - eigvals(Symmetric(A))) <= 16 * n * eps(T) * nA
-        @test issorted(λ)
+        maximum(abs, A * V - V * Diagonal(λ)) <= 8 * n * eps(T) * nA || push!(bad_residual, (T, n))
+        maximum(abs, V' * V - I) <= 8 * n * eps(T) || push!(bad_orth, (T, n))
+        maximum(abs, λ - eigvals(Symmetric(A))) <= 16 * n * eps(T) * nA || push!(bad_eigvals, (T, n))
+        issorted(λ) || push!(bad_sorted, (T, n))
     end
+    @test isempty(bad_return)
+    @test isempty(bad_input)
+    @test isempty(bad_residual)
+    @test isempty(bad_orth)
+    @test isempty(bad_eigvals)
+    @test isempty(bad_sorted)
 end
 
 # Entries far below the largest one. The deflation floor sets them aside before any rotation;
@@ -264,10 +271,8 @@ end
         M = (2 .* rand(rng, Float32, n, n) .- 1) .* 10.0f0 .^ (-15 .* rand(rng, Float32, n, n))
         push!(cases, M + M')
     end
-    for A in cases
-        r = bound_checks(A)
-        @test r.res && r.orth && r.ev && r.sorted
-    end
+    bad = [i for i in eachindex(cases) if (r = bound_checks(cases[i]); !(r.res && r.orth && r.ev && r.sorted))]
+    @test isempty(bad)
 end
 
 # A subnormal largest entry: the factor 2^−k that brings it into [1, 2) overflows, so it is applied
@@ -321,10 +326,8 @@ end
             )
         ),
     )
-    for A in cases
-        r = bound_checks(A)
-        @test r.res && r.orth && r.ev && r.sorted
-    end
+    bad = [i for i in eachindex(cases) if (r = bound_checks(cases[i]); !(r.res && r.orth && r.ev && r.sorted))]
+    @test isempty(bad)
 end
 
 # A rotation whose f and g are subnormal: c = g/r and s = f/r carry the absolute rounding error of

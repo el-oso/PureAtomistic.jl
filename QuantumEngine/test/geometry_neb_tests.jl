@@ -65,15 +65,19 @@ end
     G = [0.05 -0.02; 0.01 0.03; -0.04 0.02]
     # Each tangent case: rising, falling, a maximum and a minimum with each neighbor order.
     cases = [(0.0, 1.0, 2.0), (2.0, 1.0, 0.0), (0.0, 2.0, 1.0), (1.0, 2.0, 0.0), (2.0, 0.0, 1.0), (1.0, 0.0, 2.0)]
+    bad_return = Tuple[]
+    bad_force = Tuple[]
     for T in (Float64, Float32), (Ep, E, En) in cases, climbing in (false, true)
         images = [T.(Xp), T.(X), T.(Xn)]
         energies = T[Ep, E, En]
         grads = [zeros(T, 3, 2), T.(G), zeros(T, 3, 2)]
         F = zeros(T, 3, 2)
-        @test neb_force!(F, 2, images, energies, grads, T(0.3), climbing) === F
+        neb_force!(F, 2, images, energies, grads, T(0.3), climbing) === F || push!(bad_return, (T, Ep, E, En, climbing))
         want = expected(Xp, X, Xn, Ep, E, En, G, 0.3, climbing)
-        @test F ≈ want atol = 50 * eps(T)
+        isapprox(F, want; atol = 50 * eps(T)) || push!(bad_force, (T, Ep, E, En, climbing))
     end
+    @test isempty(bad_return)
+    @test isempty(bad_force)
     # A climbing image has no spring force; the spring force of the others is along the tangent, so the
     # forces for spring constants 0 and 1 differ by a vector parallel to τ.
     images = [Xp, X, Xn]

@@ -23,19 +23,23 @@ end
         spec = resolve_functional(Val(name))
         @test exx(spec) == ax
         @test pt2(spec) == c
+        bad_density = Tuple[]
         for (ρ, σ) in ((0.1, 0.01), (1.0, 0.5), (1.0e-3, 1.0e-6), (10.0, 30.0), (0.02, 0.2))
             ref = (1 - ax) * energy_density(parts[1], ρ, σ) + (1 - c[1]) * energy_density(parts[2], ρ, σ)
-            @test abs(energy_density(spec.functional, ρ, σ) - ref) <= 1.0e-15 * abs(ref)
+            abs(energy_density(spec.functional, ρ, σ) - ref) <= 1.0e-15 * abs(ref) || push!(bad_density, (ρ, σ))
         end
+        @test isempty(bad_density)
     end
     # DSD-PBEP86 weights its correlation by cc = 0.43, not by 1 − c.
     spec = resolve_functional(Val(:dsd_pbep86))
     @test exx(spec) == 0.7
     @test pt2(spec) == (0.53, 0.25)
+    bad_dsd = Tuple[]
     for (ρ, σ) in ((0.1, 0.01), (1.0, 0.5), (1.0e-3, 1.0e-6), (10.0, 30.0), (0.02, 0.2))
         ref = (1 - 0.7) * energy_density(pbe_x(), ρ, σ) + 0.43 * energy_density(p86_c(), ρ, σ)
-        @test abs(energy_density(spec.functional, ρ, σ) - ref) <= 1.0e-15 * abs(ref)
+        abs(energy_density(spec.functional, ρ, σ) - ref) <= 1.0e-15 * abs(ref) || push!(bad_dsd, (ρ, σ))
     end
+    @test isempty(bad_dsd)
 end
 
 # `E_pt2 = c_os E_os + c_ss E_ss` and `E_total = E_scf + E_pt2` on exact (conventional) MP2 of an RHF

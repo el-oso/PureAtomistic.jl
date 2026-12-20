@@ -57,9 +57,8 @@ end
     )
     o = SCFOptions(; given...)
     expected = merge(given, (auto_tolerances = false,))
-    for f in fieldnames(SCFOptions{Float64})
-        @test getfield(o, f) === getfield(expected, f)
-    end
+    bad_field = [f for f in fieldnames(SCFOptions{Float64}) if getfield(o, f) !== getfield(expected, f)]
+    @test isempty(bad_field)
     @test length(expected) == fieldcount(SCFOptions{Float64})
 end
 

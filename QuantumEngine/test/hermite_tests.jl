@@ -28,6 +28,7 @@
         end
         xs = P .+ BigFloat[-1.5, -1, -0.5, 0, 0.3, 0.8, 1.4]
         failures = String[]
+        nonzero = Tuple{Int,Int}[]
         maxterm = big(0)
         for la in 0:5, lb in 0:5
             E = hermite_E!(zeros(BigFloat, la + 1, lb + 1, la + lb + 1), la, lb, a, b, XAB)
@@ -43,10 +44,11 @@
                     push!(failures, "la = $la, lb = $lb, i = $i, j = $j, x = $(Float64(x))")
             end
             # Entries outside 0 ≤ t ≤ i + j are zero.
-            @test all(iszero(E[i + 1, j + 1, t + 1]) for i in 0:la, j in 0:lb, t in 0:(la + lb) if t > i + j)
+            all(iszero(E[i + 1, j + 1, t + 1]) for i in 0:la, j in 0:lb, t in 0:(la + lb) if t > i + j) || push!(nonzero, (la, lb))
         end
         isempty(failures) || foreach(println, first(failures, 20))
         @test isempty(failures)
+        @test isempty(nonzero)
         @test maxterm <= 1.0e6
     end
 end
@@ -109,20 +111,24 @@ end
     using QuantumEngine.Basis: Shell, BasisSet, ncart, cartesian_component, primitive_norm, ao_range
     using QuantumEngine.Integrals: ShellPairData
     using StaticArrays: SVector
+    bad_ratio = Tuple{Int,Int}[]
     for l in 0:5, c in 1:ncart(l)
         lx, ly, lz = cartesian_component(l, c)
         r1 = primitive_norm(0.3, lx, ly, lz) / primitive_norm(0.3, l, 0, 0)
         r2 = primitive_norm(41.0, lx, ly, lz) / primitive_norm(41.0, l, 0, 0)
-        @test abs(r1 - r2) <= 4 * eps(Float64) * abs(r1)
+        abs(r1 - r2) <= 4 * eps(Float64) * abs(r1) || push!(bad_ratio, (l, c))
     end
+    @test isempty(bad_ratio)
     offsets = cumsum([0; [ncart(l) for l in 0:5]])
     shells = [Shell(SVector(0.0, 0.0, 0.0), 1, l, [0.7], [1.0], offsets[l + 1]) for l in 0:5]
     sp = ShellPairData(BasisSet(shells, offsets[end], "t"))
+    bad_scale = Tuple{Int,Int}[]
     for s in shells, c in 1:ncart(s.l)
         lx, ly, lz = cartesian_component(s.l, c)
         r = primitive_norm(0.3, lx, ly, lz) / primitive_norm(0.3, s.l, 0, 0)
-        @test abs(sp.comp_scale[ao_range(s)[c]] - r) <= 4 * eps(Float64) * abs(r)
+        abs(sp.comp_scale[ao_range(s)[c]] - r) <= 4 * eps(Float64) * abs(r) || push!(bad_scale, (s.l, c))
     end
+    @test isempty(bad_scale)
 end
 
 # Exact by construction: counts and ranges.
@@ -145,16 +151,22 @@ end
             @test length(sp.comp_scale) == bs.nao
             @test length(sp.prim_range) == length(shell_pairs(bs))
             next = 1
+            bad_index = Tuple{Int,Int}[]
+            bad_range = Tuple{Int,Int}[]
+            bad_extent = Tuple{Int,Int,Int}[]
             for (n, (i, j)) in enumerate(shell_pairs(bs))
-                @test pair_index(i, j) == n
+                pair_index(i, j) == n || push!(bad_index, (i, j))
                 r = sp.prim_range[pair_index(i, j)]
-                @test r == next:(next + K[i] * K[j] - 1)
+                r == next:(next + K[i] * K[j] - 1) || push!(bad_range, (i, j))
                 next = last(r) + 1
                 la, lb = bs.shells[i].l, bs.shells[j].l
                 for k in r
-                    @test sp.E_offset[k + 1] - sp.E_offset[k] == 3 * (la + d + 1) * (lb + d + 1) * (la + lb + 2d + 1)
+                    sp.E_offset[k + 1] - sp.E_offset[k] == 3 * (la + d + 1) * (lb + d + 1) * (la + lb + 2d + 1) || push!(bad_extent, (i, j, k))
                 end
             end
+            @test isempty(bad_index)
+            @test isempty(bad_range)
+            @test isempty(bad_extent)
             @test next == npp + 1
         end
     end
@@ -168,16 +180,18 @@ end
 @testitem "pair data: the exponential is in Kab only" setup = [Fixtures] begin
     using QuantumEngine.Integrals: ShellPairData, pair_index
     bs = build_basis(Fixtures.water_eri(), "sto-3g")
+    bad_unit = Tuple{Int,Int,Int,Int}[]
     for d in (0, 1)
         sp = ShellPairData(bs; deriv_order = d)
         for (i, j) in QuantumEngine.Basis.shell_pairs(bs), k in sp.prim_range[pair_index(i, j)]
             la, lb = bs.shells[i].l, bs.shells[j].l
             n = (la + d + 1) * (lb + d + 1) * (la + lb + 2d + 1)
             for ax in 0:2
-                @test sp.E[sp.E_offset[k] + ax * n + 1] == 1
+                sp.E[sp.E_offset[k] + ax * n + 1] == 1 || push!(bad_unit, (d, i, j, ax))
             end
         end
     end
+    @test isempty(bad_unit)
     sp = ShellPairData(bs)
     # Shell 4 is the 1s shell of the first H, shell 1 the 1s shell of O.
     sH, sO = bs.shells[4], bs.shells[1]
@@ -185,6 +199,7 @@ end
     r = sp.prim_range[pair_index(4, 1)]
     prims = [(pa, pb) for pa in eachindex(sH.exponents) for pb in eachindex(sO.exponents)]
     @test length(prims) == length(r)
+    bad_kab = Int[]
     for (k, (pa, pb)) in zip(r, prims)
         α, β = sH.exponents[pa], sO.exponents[pb]
         AB = sH.center - sO.center
@@ -194,8 +209,9 @@ end
         ref = sH.coefficients[pa] * sO.coefficients[pb] * S
         Ex, Ey, Ez = (sp.E[sp.E_offset[k] + ax + 1] for ax in 0:2)
         val = sp.Kab[k] * Ex * Ey * Ez * (π / sp.zeta[k])^(3 / 2)
-        @test abs(val - ref) <= 16 * eps(Float64) * abs(ref)
+        abs(val - ref) <= 16 * eps(Float64) * abs(ref) || push!(bad_kab, k)
     end
+    @test isempty(bad_kab)
 end
 
 @testitem "hermite E: errors" begin
@@ -299,11 +315,9 @@ end
 
 @testitem "hermite R: index is a bijection" begin
     using QuantumEngine.Integrals: hermite_index, hermite_R_length
-    for L in 0:22
-        idx = [hermite_index(t, u, L - t - u - w) for t in 0:L for u in 0:(L - t) for w in 0:(L - t - u)]
-        @test sort(idx) == 1:binomial(L + 3, 3)
-        @test hermite_R_length(L) == binomial(L + 4, 4)
-    end
+    idxs = [[hermite_index(t, u, L - t - u - w) for t in 0:L for u in 0:(L - t) for w in 0:(L - t - u)] for L in 0:22]
+    @test all(L -> sort(idxs[L + 1]) == 1:binomial(L + 3, 3), 0:22)
+    @test all(L -> hermite_R_length(L) == binomial(L + 4, 4), 0:22)
     # Slots run by n = t + u + v, then t descending, then u descending.
     @test [hermite_index(1, 0, 0), hermite_index(0, 1, 0), hermite_index(0, 0, 1)] == [2, 3, 4]
     @test [hermite_index(2, 0, 0), hermite_index(1, 1, 0), hermite_index(1, 0, 1), hermite_index(0, 2, 0)] == [5, 6, 7, 8]
@@ -383,14 +397,16 @@ end
         bs = build_basis(Fixtures.water(), "6-31g*", T)
         sp = ShellPairData(bs)
         n = 0
+        bad_center = Int[]
         for (i, j) in shell_pairs(bs)
             A, B = bs.shells[i].center, bs.shells[j].center
             A == B || continue
             for k in sp.prim_range[pair_index(i, j)]
                 n += 1
-                @test sp.P[k] === A
+                sp.P[k] === A || push!(bad_center, k)
             end
         end
+        @test isempty(bad_center)
         @test n > 0
     end
 end

@@ -11,9 +11,7 @@
         @test [a.Z for a in atoms] == [a.Z for a in ref]
         # Class (b): one rounding bohr → Å when the file was written and one Å → bohr when it is
         # read, each at most 2 eps relative.
-        for i in eachindex(atoms, ref), k in 1:3
-            x = ref[i].position[k]
-            @test abs(atoms[i].position[k] - x) <= 4 * eps(Float64) * abs(x)
-        end
+        bad = [(i, k) for i in eachindex(atoms, ref), k in 1:3 if abs(atoms[i].position[k] - ref[i].position[k]) > 4 * eps(Float64) * abs(ref[i].position[k])]
+        @test isempty(bad)
     end
 end

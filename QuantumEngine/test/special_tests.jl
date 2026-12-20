@@ -144,15 +144,21 @@ end
         RSQRTPI => ["0.56418958354775628694807945156077258584405"],
     )
     setprecision(BigFloat, 512) do
-        for (stored, ds) in decimals
+        bad_length = Int[]
+        bad_hi = Tuple{Int,String}[]
+        bad_lo = Tuple{Int,String}[]
+        for (k, (stored, ds)) in enumerate(decimals)
             pairs = stored isa Tuple{Float64, Float64} ? (stored,) : stored
-            @test length(pairs) == length(ds)
+            length(pairs) == length(ds) || push!(bad_length, k)
             for ((hi, lo), d) in zip(pairs, ds)
                 b = parse(BigFloat, d)
-                @test hi == Float64(b)
-                @test lo == Float64(b - hi)
+                hi == Float64(b) || push!(bad_hi, (k, d))
+                lo == Float64(b - hi) || push!(bad_lo, (k, d))
             end
         end
+        @test isempty(bad_length)
+        @test isempty(bad_hi)
+        @test isempty(bad_lo)
         @test RSQRTPI[1] + big(RSQRTPI[2]) ≈ 1 / sqrt(BigFloat(π)) rtol = 2.0^-105
         # The third interval needs Float64 coefficients only: its rational term is at most 2.9% of
         # 1/√π, reached at x = 4. Lowest degree first, as `evalpoly` takes them.

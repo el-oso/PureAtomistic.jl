@@ -110,7 +110,9 @@ end
     water = Fixtures.water()
     C, ε, occ = randn(4, 3), randn(3), [2.0, 0.0, 0.0]
     nt = (nuclear = zeros(3, 2), one_electron = zeros(3, 3))
-    for f in (
+    bad_type = Int[]
+    bad_prefix = Int[]
+    for (idx, f) in enumerate((
             () -> GradientResult{Float64}(-1),
             () -> GradientResult{Float64, typeof(nt)}(zeros(3, 2), nt),
             () -> GradientResult{Float64, typeof(nt)}(zeros(2, 2), nt),
@@ -120,16 +122,21 @@ end
             () -> energy_weighted_density!(zeros(4, 4), zeros(4, 6), C, randn(2), occ, 2),
             () -> energy_weighted_density!(zeros(3, 4), zeros(4, 6), C, ε, occ, 2),
             () -> energy_weighted_density!(zeros(4, 4), zeros(4, 1), C, ε, occ, 2),
-        )
+        ))
         err = try
             f()
             nothing
         catch e
             e
         end
-        @test err isa Union{ArgumentError, DimensionMismatch}
-        @test startswith(err.msg, "gradients: ")
+        if err isa Union{ArgumentError, DimensionMismatch}
+            startswith(err.msg, "gradients: ") || push!(bad_prefix, idx)
+        else
+            push!(bad_type, idx)
+        end
     end
+    @test isempty(bad_type)
+    @test isempty(bad_prefix)
     @test_throws "gradients: the atom count must be ≥ 0, got -1" GradientResult{Float64}(-1)
     @test_throws "gradients: every component must be a Float64 matrix of the size of the total, 3 × 2" GradientResult{Float64, typeof(nt)}(zeros(3, 2), nt)
     @test_throws "gradients: the total gradient must have 3 rows, got 2" GradientResult{Float64, typeof(nt)}(zeros(2, 2), nt)

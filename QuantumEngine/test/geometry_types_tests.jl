@@ -20,13 +20,20 @@ end
     for (name, n) in (("h2_opt", 5), ("water_pbe_631g_opt_1e10", 4))
         lines = GeometryOracleLines.opt_lines(name)
         @test length(lines) == n
+        bad_match = String[]
+        bad_bytes = String[]
         for line in lines
             m = match(r"^\[OPT\] Step +(\d+): E = +(-?\d+\.\d+) \|grad\| = (\S+)$", line)
-            @test !isnothing(m)
+            if isnothing(m)
+                push!(bad_match, line)
+                continue
+            end
             io = IOBuffer()
             write_opt_line(io, parse(Int, m[1]), parse(Float64, m[2]), parse(Float64, m[3]))
-            @test String(take!(io)) == line * "\n"
+            String(take!(io)) == line * "\n" || push!(bad_bytes, line)
         end
+        @test isempty(bad_match)
+        @test isempty(bad_bytes)
     end
     # Float32 values print through the same format.
     io = IOBuffer()
@@ -34,7 +41,7 @@ end
     @test String(take!(io)) == "[OPT] Step  12: E =     -1.5000000000 |grad| = 2.500e-4\n"
 end
 
-@testitem "options: checks" begin
+@testitem "options: checks" setup = [Throws] begin
     using QuantumEngine.Geometry: OptimizationOptions
     for T in (Float64, Float32)
         o = OptimizationOptions{T}()
@@ -42,9 +49,8 @@ end
         @test (o.max_steps, o.grad_tol, o.rms_grad_tol, o.energy_tol, o.step_tol, o.require_all) ==
             (100, T(4.5e-4), T(3.0e-4), T(1.0e-6), T(1.8e-3), true)
         @test OptimizationOptions{T}(; max_steps = 7, require_all = false).max_steps == 7
-        for k in (:grad_tol, :rms_grad_tol, :energy_tol, :step_tol), bad in (zero(T), -one(T), T(NaN))
-            @test_throws "geometry: $(k) must be positive" OptimizationOptions{T}(; k => bad)
-        end
+        bad_positive = [(k, bad) for k in (:grad_tol, :rms_grad_tol, :energy_tol, :step_tol), bad in (zero(T), -one(T), T(NaN)) if !Throws.raises("geometry: $(k) must be positive", () -> OptimizationOptions{T}(; k => bad))]
+        @test isempty(bad_positive)
         @test_throws "geometry: max_steps must be at least 1, got 0" OptimizationOptions{T}(; max_steps = 0)
     end
 end

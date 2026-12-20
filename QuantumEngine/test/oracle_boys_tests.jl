@@ -49,28 +49,25 @@
     end
     isempty(failures) || foreach(println, first(failures, 20))
     @test isempty(failures)
-    for t in (0.0, 1.0e-11, 0.99e-10)
-        @test oracle_boys!(zeros(nmax + 1), nmax, t) == [1.0 / (2.0 * m + 1.0) for m in 0:nmax]
-    end
-    for t in (60.1, 100.0, 250.0)
-        @test oracle_boys!(zeros(nmax + 1), nmax, t) == [oracle_boys_asymptotic(m, t) for m in 0:nmax]
-    end
+    @test all(t -> oracle_boys!(zeros(nmax + 1), nmax, t) == [1.0 / (2.0 * m + 1.0) for m in 0:nmax], (0.0, 1.0e-11, 0.99e-10))
+    @test all(t -> oracle_boys!(zeros(nmax + 1), nmax, t) == [oracle_boys_asymptotic(m, t) for m in 0:nmax], (60.1, 100.0, 250.0))
     # The asymptotic term against Γ(m + 1/2) / (2 t^(m+1/2)), with Γ(m + 1/2) = (2m − 1)!! √π / 2^m
     # in BigFloat: a few roundings (√π, the power, the quotient) in the Float64 form.
+    bad_asymptotic = Tuple{Float64,Int}[]
     for t in (60.1, 100.0, 250.0), m in 0:nmax
         a = oracle_boys_asymptotic(m, t)
         ref = setprecision(BigFloat, 256) do
             Γ = prod(big(2k - 1) for k in 1:m; init = big(1)) * sqrt(big(π)) / big(2)^m
             Γ / (2 * big(t)^(m + big(1) / 2))
         end
-        @test abs(a - ref) <= 4 * eps(a)
+        abs(a - ref) <= 4 * eps(a) || push!(bad_asymptotic, (t, m))
     end
+    @test isempty(bad_asymptotic)
     # Generic indexing: an OffsetArray and a view give the Array result in every branch.
-    for t in (0.0, 1.0, 30.0, 100.0)
-        F = oracle_boys!(zeros(nmax + 1), nmax, t)
-        @test parent(oracle_boys!(OffsetArray(zeros(nmax + 1), -3:(nmax - 3)), nmax, t)) == F
-        @test oracle_boys!(view(zeros(nmax + 3), 2:(nmax + 2)), nmax, t) == F
-    end
+    ts = (0.0, 1.0, 30.0, 100.0)
+    Fs = [oracle_boys!(zeros(nmax + 1), nmax, t) for t in ts]
+    @test all(i -> parent(oracle_boys!(OffsetArray(zeros(nmax + 1), -3:(nmax - 3)), nmax, ts[i])) == Fs[i], eachindex(ts))
+    @test all(i -> oracle_boys!(view(zeros(nmax + 3), 2:(nmax + 2)), nmax, ts[i]) == Fs[i], eachindex(ts))
     @test_throws "oracle_boys!: t = -1.0 is negative or not finite" oracle_boys!(zeros(2), 1, -1.0)
     @test_throws "oracle_boys!: nmax = -1 is negative" oracle_boys!(zeros(2), -1, 1.0)
     @test_throws "oracle_boys!: F has length 2, order 2 needs 3" oracle_boys!(zeros(2), 2, 1.0)
@@ -159,21 +156,27 @@ end
     using .OracleBoys: oracle_boys!, oracle_boys_order, oracle_boys_per_order!, oracle_boys0, oracle_boys_eri!
     using QuantumEngine.Integrals.Special: erf
     ts = (0.0, 1.0e-12, 9.99e-11, 1.0e-10, 1.0e-4, 0.5, 3.0, 14.9, 15.0, 15.1, 27.3, 59.9, 60.0, 60.1, 200.0)
+    bad_order = Tuple{Float64,Int}[]
     for t in ts, m in 0:20
-        @test oracle_boys_order(m, t) === oracle_boys!(zeros(m + 1), m, t)[m + 1]
+        oracle_boys_order(m, t) === oracle_boys!(zeros(m + 1), m, t)[m + 1] || push!(bad_order, (t, m))
     end
+    @test isempty(bad_order)
+    bad_per_order = Tuple{Float64,Int}[]
+    bad_eri = Tuple{Float64,Int}[]
     for t in ts, nmax in 0:8
         F = oracle_boys_per_order!(fill(NaN, nmax + 2), nmax, t)
-        @test F[1:(nmax + 1)] == [oracle_boys_order(m, t) for m in 0:nmax] && isnan(F[nmax + 2])
+        (F[1:(nmax + 1)] == [oracle_boys_order(m, t) for m in 0:nmax] && isnan(F[nmax + 2])) || push!(bad_per_order, (t, nmax))
         E = oracle_boys_eri!(fill(NaN, nmax + 1), nmax, t)
-        if nmax == 0
-            @test E == [oracle_boys0(t)]
+        if iszero(nmax)
+            E == [oracle_boys0(t)] || push!(bad_eri, (t, nmax))
         elseif nmax == 1
-            @test E == [oracle_boys_order(0, t), oracle_boys_order(1, t)]
+            E == [oracle_boys_order(0, t), oracle_boys_order(1, t)] || push!(bad_eri, (t, nmax))
         else
-            @test E == oracle_boys!(zeros(nmax + 1), nmax, t)
+            E == oracle_boys!(zeros(nmax + 1), nmax, t) || push!(bad_eri, (t, nmax))
         end
     end
+    @test isempty(bad_per_order)
+    @test isempty(bad_eri)
     @test oracle_boys0(1.0e-12) == 1.0 - 1.0e-12 / 3.0 && oracle_boys0(0.0) == 1.0
     @test oracle_boys0(1.0e-12) != oracle_boys!(zeros(1), 0, 1.0e-12)[1]
     @test oracle_boys0(2.0) == 0.5 * sqrt(π / 2.0) * erf(sqrt(2.0))
@@ -313,16 +316,24 @@ end
     using .OracleBoys: oracle_boys!, oracle_boys_per_order!, oracle_boys_eri!
     using QuantumEngine.Integrals.Special: erf
     nmax = 8
+    bad_per_order = Float64[]
+    bad_n0 = Float64[]
+    bad_n1 = Float64[]
+    bad_table = Tuple{Float64,Int}[]
     for t in (15.0, 30.0, 40.0, 50.0, 59.9, 1.0e-11, 1.0, 70.0)
         F = oracle_boys_per_order!(zeros(nmax + 1), nmax, t)
-        @test F == [oracle_boys!(zeros(m + 1), m, t)[m + 1] for m in 0:nmax]
+        F == [oracle_boys!(zeros(m + 1), m, t)[m + 1] for m in 0:nmax] || push!(bad_per_order, t)
         boys0 = t < 1.0e-10 ? 1.0 - t / 3.0 : 0.5 * sqrt(π / t) * erf(sqrt(t))
-        @test oracle_boys_eri!(zeros(1), 0, t) == [boys0]
-        @test oracle_boys_eri!(zeros(2), 1, t) == F[1:2]
+        oracle_boys_eri!(zeros(1), 0, t) == [boys0] || push!(bad_n0, t)
+        oracle_boys_eri!(zeros(2), 1, t) == F[1:2] || push!(bad_n1, t)
         for m in 2:nmax
-            @test oracle_boys_eri!(zeros(m + 1), m, t) == oracle_boys!(zeros(m + 1), m, t)
+            oracle_boys_eri!(zeros(m + 1), m, t) == oracle_boys!(zeros(m + 1), m, t) || push!(bad_table, (t, m))
         end
     end
+    @test isempty(bad_per_order)
+    @test isempty(bad_n0)
+    @test isempty(bad_n1)
+    @test isempty(bad_table)
     allocs(F) = @allocated oracle_boys_per_order!(F, 8, 30.0)
     F = zeros(nmax + 1)
     allocs(F)

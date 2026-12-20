@@ -144,12 +144,14 @@ end
     # within 2w of the two electrons they share.
     cases = [(kind, smeared(h2_stretched(), "6-31g", kind, w).mo_energies[1], 2) for kind in (:fermi_dirac, :gaussian)]
     append!(cases, [(kind, [-1.0, -0.505, -0.5, -0.49, 0.3], 4) for kind in (:fermi_dirac, :gaussian)])
+    bad = Tuple[]
+    bad_fractional = Tuple[]
     for (kind, ε, N) in cases
         n = length(ε)
         μ = _fermi_level(kind, ε, N, g, w)
         occ = zeros(n)
         occupations!(occ, ε, N, g, SCFOptions(smearing = kind, smearing_width = w), EigenWorkspace{Float64}(n))
-        @test any(o -> 0 < o < g, occ)
+        any(o -> 0 < o < g, occ) || push!(bad_fractional, (kind, n, N))
         for k in 1:n
             εt = [variable(Val(1), Val(1), Val(1), ε[i], i == k ? 1.0 : 0.0) for i in 1:n]
             occt = similar(εt)
@@ -162,9 +164,11 @@ end
             parts = kind === :gaussian ? g * abs(x) * exp(-x^2) / sqrt(π) :
                 iszero(fp) ? 0.0 : w * g * abs(fp) * (abs(log(f)) + abs(log1p(-f)) + 2)
             M = g * f + (abs(ε[k]) + abs(μ)) * g * abs(fp) + parts
-            @test abs(d - occ[k]) <= 24 * eps(Float64) * M
+            abs(d - occ[k]) <= 24 * eps(Float64) * M || push!(bad, (kind, n, N, k))
         end
     end
+    @test isempty(bad_fractional)
+    @test isempty(bad)
 end
 
 # O2/6-31G triplet, unrestricted, Fermi–Dirac at 0.001 Ha: each spin keeps its own count, within

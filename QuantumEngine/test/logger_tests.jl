@@ -112,26 +112,29 @@ end
     @test_throws "io: verbosity must be ≥ 0, got -1" verbosity_from_input(-1)
 end
 
-@testitem "logger: paths" begin
+@testitem "logger: paths" setup = [Throws] begin
     using QuantumEngine.IO: log_path, output_base
     @test log_path("dir/h2.inp", nothing) == "dir/h2.log"
     @test log_path("h2.inp", "h2_test") == "h2_test"
     @test output_base("dir/h2.log") == "dir/h2"
     # Rust's `Path::with_extension("log")` and `with_extension("")` on the same paths (rustc 1.100):
     # a name without an extension gets one, and a leading dot does not start an extension.
+    bad_log = String[]
+    bad_base = String[]
     for (p, lp, base) in (
             ("h2", "h2.log", "h2"), (".hidden", ".hidden.log", ".hidden"), ("a.tar.gz", "a.tar.log", "a.tar"),
             ("foo.", "foo.log", "foo"), ("dir.d/h2", "dir.d/h2.log", "dir.d/h2"), ("dir/.h2.inp", "dir/.h2.log", "dir/.h2"),
             ("dir/.hidden", "dir/.hidden.log", "dir/.hidden"), ("a..b", "a..log", "a."),
         )
-        @test log_path(p, nothing) == lp
-        @test output_base(p) == base
+        log_path(p, nothing) == lp || push!(bad_log, p)
+        output_base(p) == base || push!(bad_base, p)
     end
+    @test isempty(bad_log)
+    @test isempty(bad_base)
     @test log_path(SubString("xdir/h2.inp", 2), nothing) == "dir/h2.log"
     # A path with no file name has no extension to replace.
-    for p in ("", "dir/", "a/b.c/", ".", "..", "dir/..", "/")
-        @test_throws "io: path has no file name" log_path(p, nothing)
-        @test_throws "io: path has no file name" output_base(p)
-    end
+    paths = ("", "dir/", "a/b.c/", ".", "..", "dir/..", "/")
+    @test isempty([p for p in paths if !Throws.raises("io: path has no file name", () -> log_path(p, nothing))])
+    @test isempty([p for p in paths if !Throws.raises("io: path has no file name", () -> output_base(p))])
     @test log_path("dir/", "out.log") == "out.log"
 end

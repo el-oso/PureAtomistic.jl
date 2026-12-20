@@ -224,7 +224,7 @@ end
     )
 end
 
-@testitem "parse errors are loud" setup = [GBSFiles] begin
+@testitem "parse errors are loud" setup = [GBSFiles, Throws] begin
     using QuantumEngine.Basis: read_element_basis
     P = GBSFiles.parse
     ecp(lines...) = join(["NA 0", "NA-ECP 2 10", lines...], "\n") * "\n"
@@ -253,21 +253,21 @@ end
     @test_throws "basis: t.gbs:2: the P shell ends after 2 of 3 primitives" P("C 0\nP 3 1.00\n 1.0 1.0\n 2.0 1.0\nN 0\n")
     @test_throws "basis: t.gbs:2: the P shell ends after 2 of 3 primitives" P("C 0\nP 3 1.00\n 1.0 1.0\n 2.0 1.0\n")
     @test_throws "basis: t.gbs:2: the SP shell ends after 0 of 1 primitives" P("C 0\nSP 1 1.00\n")
-    for (bad, shown) in (("-1.0", "-1.0"), ("0.0", "0.0"), ("NaN", "NaN"), ("Inf", "Inf"), ("-0.1D+01", "-1.0"))
-        @test_throws "basis: t.gbs:3: exponent must be positive and finite, got $(shown)" P("H 0\nS 1 1.00\n $(bad) 1.0\n****\n")
-    end
+    bad_exponent = [bad for (bad, shown) in (("-1.0", "-1.0"), ("0.0", "0.0"), ("NaN", "NaN"), ("Inf", "Inf"), ("-0.1D+01", "-1.0")) if !Throws.raises("basis: t.gbs:3: exponent must be positive and finite, got $(shown)", () -> P("H 0\nS 1 1.00\n $(bad) 1.0\n****\n"))]
+    @test isempty(bad_exponent)
+    bad_coefficient = String[]
     for bad in ("NaN", "Inf")
-        @test_throws "basis: t.gbs:3: coefficient must be finite, got $(bad)" P("H 0\nS 1 1.00\n 1.0 $(bad)\n****\n")
-        @test_throws "basis: t.gbs:3: coefficient must be finite, got $(bad)" P("C 0\nSP 1 1.00\n 1.0 0.5 $(bad)\n****\n")
-        @test_throws "basis: t.gbs:3: coefficient must be finite, got $(bad)" P("C 0\nSP 1 1.00\n 1.0 $(bad) 0.5\n****\n")
+        Throws.raises("basis: t.gbs:3: coefficient must be finite, got $(bad)", () -> P("H 0\nS 1 1.00\n 1.0 $(bad)\n****\n")) || push!(bad_coefficient, "S $bad")
+        Throws.raises("basis: t.gbs:3: coefficient must be finite, got $(bad)", () -> P("C 0\nSP 1 1.00\n 1.0 0.5 $(bad)\n****\n")) || push!(bad_coefficient, "SP p $bad")
+        Throws.raises("basis: t.gbs:3: coefficient must be finite, got $(bad)", () -> P("C 0\nSP 1 1.00\n 1.0 $(bad) 0.5\n****\n")) || push!(bad_coefficient, "SP s $bad")
     end
+    @test isempty(bad_coefficient)
     @test_throws "basis: t.gbs:2: the S shell of H has zero norm" P("H 0\nS 2 1.00\n 1.0 0.0\n 2.0 0.0\n****\n")
     @test_throws "basis: t.gbs:2: the P shell of C has zero norm" P("C 0\nSP 1 1.00\n 1.0 0.5 0.0\n****\n")
     @test_throws "basis: t.gbs:2: the S shell of C has zero norm" P("C 0\nSP 1 1.00\n 1.0 0.0 0.5\n****\n")
     # A norm sum that overflows, underflows or cancels in Float64, with nonzero coefficients.
-    for row in ("1e300 1.0", "1e-300 1.0", "1.0 1e200")
-        @test_throws "basis: t.gbs:2: the norm of the S shell of H is not a positive finite Float64" P("H 0\nS 1 1.00\n $(row)\n****\n")
-    end
+    bad_norm = [row for row in ("1e300 1.0", "1e-300 1.0", "1.0 1e200") if !Throws.raises("basis: t.gbs:2: the norm of the S shell of H is not a positive finite Float64", () -> P("H 0\nS 1 1.00\n $(row)\n****\n"))]
+    @test isempty(bad_norm)
     @test_throws "basis: t.gbs:2: the norm of the P shell of C is not a positive finite Float64" P("C 0\nP 2 1.00\n 1.0 1.0\n 1.0 -1.0\n****\n")
     # An exponent whose products with the others underflow in Float64.
     @test_throws "basis: t.gbs:2: the norm of the S shell of H is not a positive finite Float64" P("H 0\nS 2 1.00\n 1e-200 1.0\n 1.0 1.0\n****\n")
@@ -290,12 +290,10 @@ end
     @test_throws "basis: t.gbs:5: \"0.3x\" is not a number" P(ecp("d potential", "1", "1 0.3x -10.0"))
     @test_throws "basis: t.gbs:5: \"0.3x\" is not a number" P(ecp("d potential", "1", "0.3x 175.5 -10.0"))
     # ECP rows carry the checks of primitive rows, and a power is at least 0.
-    for (bad, shown) in (("-2.0", "-2.0"), ("0.0", "0.0"), ("NaN", "NaN"), ("Inf", "Inf"))
-        @test_throws "basis: t.gbs:5: exponent must be positive and finite, got $(shown)" P(ecp("d potential", "1", "1 $(bad) -10.0"))
-    end
-    for bad in ("NaN", "Inf", "-Inf")
-        @test_throws "basis: t.gbs:5: coefficient must be finite, got $(bad)" P(ecp("d potential", "1", "1 175.5 $(bad)"))
-    end
+    bad_ecp_exponent = [bad for (bad, shown) in (("-2.0", "-2.0"), ("0.0", "0.0"), ("NaN", "NaN"), ("Inf", "Inf")) if !Throws.raises("basis: t.gbs:5: exponent must be positive and finite, got $(shown)", () -> P(ecp("d potential", "1", "1 $(bad) -10.0")))]
+    @test isempty(bad_ecp_exponent)
+    bad_ecp_coefficient = [bad for bad in ("NaN", "Inf", "-Inf") if !Throws.raises("basis: t.gbs:5: coefficient must be finite, got $(bad)", () -> P(ecp("d potential", "1", "1 175.5 $(bad)")))]
+    @test isempty(bad_ecp_coefficient)
     @test_throws "basis: t.gbs:5: power must be non-negative, got -1" P(ecp("d potential", "1", "-1 175.5 -10.0"))
     @test_throws "basis: t.gbs:2: the ECP section of Na has ncore 12, above the atomic number 11" P("NA 0\nNA-ECP 2 12\n")
     @test P("NA 0\nNA-ECP 0 11\ns potential\n1\n0 1.0 1.0\n")["Na"].ecp.ncore == 11

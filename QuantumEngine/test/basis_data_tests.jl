@@ -68,22 +68,25 @@ end
     counts = map(BasisData.FILES) do file
         data = BasisData.read_gbs(file)
         blocks = count(e -> !isempty(e.shells), values(data))
-        ecps = count(e -> e.ecp !== nothing, values(data))
-        @test (file, blocks, ecps) == (file, BasisData.header_scan(BasisData.file_lines(file))...)
+        ecps = count(e -> !isnothing(e.ecp), values(data))
         (blocks, ecps)
     end
+    bad = [file for (file, c) in zip(BasisData.FILES, counts) if c != BasisData.header_scan(BasisData.file_lines(file))]
+    @test isempty(bad)
     @test (sum(first, counts), sum(last, counts)) == (2873, 542)
 end
 
 @testitem "gbs: every header symbol resolves" setup = [BasisData] begin
     using QuantumEngine.Units: element
     symbols = Set{String}()
+    bad = Tuple{String,String}[]
     for file in BasisData.FILES
         for k in keys(BasisData.read_gbs(file))
-            @test (file, element(k).symbol) == (file, k)
+            element(k).symbol == k || push!(bad, (file, k))
             push!(symbols, k)
         end
     end
+    @test isempty(bad)
     @test symbols == Set(element(z).symbol for z in 1:96)
 end
 
@@ -104,28 +107,27 @@ end
     using QuantumEngine
     files = BasisData.FILES
     @test length(files) == 72
-    for file in files
-        lines = BasisData.file_lines(file)
-        @test (file, "! Basis Set Exchange" in lines, "! Version 0.12" in lines) == (file, true, true)
-    end
-    for absent in ("def2-svp-jkfit.gbs", "6-31g_dp.gbs", "6-311plusplusg_dp.gbs", "6-311++g_2d2p.gbs")
-        @test !(absent in files)
-    end
+    bad_header = [file for file in files if !(let lines = BasisData.file_lines(file)
+        ("! Basis Set Exchange" in lines, "! Version 0.12" in lines) == (true, true)
+    end)]
+    @test isempty(bad_header)
+    @test !any(absent -> absent in files, ("def2-svp-jkfit.gbs", "6-31g_dp.gbs", "6-311plusplusg_dp.gbs", "6-311++g_2d2p.gbs"))
 
     # No shell header with a lowercase letter: a letter or two, a count and the scale column.
     lowercase_shell = r"^\s*[a-z]{1,2}\s+\d+\s+1\.00"
-    for file in files
-        @test (file, count(l -> occursin(lowercase_shell, l), BasisData.file_lines(file))) == (file, 0)
-    end
+    bad_lowercase = [file for file in files if count(l -> occursin(lowercase_shell, l), BasisData.file_lines(file)) != 0]
+    @test isempty(bad_lowercase)
 
     # The elements with an I shell (l = 6), by the scan and by the reader.
     with_i = String[]
+    bad_i = String[]
     for file in files
         scanned = BasisData.i_shell_scan(BasisData.file_lines(file))
         parsed = Set(k for (k, e) in BasisData.read_gbs(file) if any(s -> s.l == 6, e.shells))
-        @test (file, parsed) == (file, scanned)
+        parsed == scanned || push!(bad_i, file)
         isempty(scanned) || push!(with_i, file)
     end
+    @test isempty(bad_i)
     @test sort(with_i) == sort(
         [
             "cc-pv6z.gbs", "cc-pv5z.gbs", "aug-cc-pv5z.gbs", "pc-4.gbs", "aug-pc-4.gbs",
@@ -147,7 +149,6 @@ end
 @testitem "gbs: shipped files equal the oracle's" setup = [BasisData] tags = [:oracle_src] begin
     src = joinpath(ENV["QUANTUM_ENGINE_ORACLE_SRC"], "basis_sets")
     @test length(BasisData.FILES) == 72
-    for file in BasisData.FILES
-        @test (file, read(joinpath(BasisData.DIR, file)) == read(joinpath(src, file))) == (file, true)
-    end
+    bad = [file for file in BasisData.FILES if read(joinpath(BasisData.DIR, file)) != read(joinpath(src, file))]
+    @test isempty(bad)
 end

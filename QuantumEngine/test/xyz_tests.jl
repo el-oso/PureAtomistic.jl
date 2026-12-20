@@ -83,12 +83,11 @@ end
     end
 end
 
-@testitem "xyz: errors" setup = [XYZFiles] begin
+@testitem "xyz: errors" setup = [XYZFiles, Throws] begin
     @test_throws "input: t.xyz:1: xyz: expected the atom count" XYZFiles.frames("three\nc\nH 0 0 0\n")
     # The count is an unsigned decimal integer, as the oracle's `usize` parse reads it.
-    for token in ("0x2", "0b10", "0o2", "-0", "-1")
-        @test_throws "input: t.xyz:1: xyz: expected the atom count" XYZFiles.frames("$token\nc\nH 0 0 0\nH 0 0 1\n")
-    end
+    bad_count = [token for token in ("0x2", "0b10", "0o2", "-0", "-1") if !Throws.raises("input: t.xyz:1: xyz: expected the atom count", () -> XYZFiles.frames("$token\nc\nH 0 0 0\nH 0 0 1\n"))]
+    @test isempty(bad_count)
     @test length(only(XYZFiles.frames("+1\nc\nH 0 0 0\n")).atoms) == 1
     @test_throws "input: t.xyz:1: xyz: the frame declares 3 atoms but has 2" XYZFiles.frames("3\nc\nH 0 0 0\nH 0 0 1\n")
     bad = "2\nc\nH 0 0 0\nXx 0 0 1\n"
@@ -124,11 +123,8 @@ end
     @test_throws "input: t.xyz: xyz: the file has no frame" XYZFiles.frames("\n\n")
     @test_throws "io: an xyz comment is one line" XYZFiles.xyz_text([Atom("H", [0.0, 0.0, 0.0])]; comment = "a\nb")
     # `read_xyz` strips the comment line, so a comment with surrounding blanks would not read back.
-    for c in ("  hi", "hi ", "\thi")
-        @test_throws "io: an xyz comment has no leading or trailing whitespace" XYZFiles.xyz_text(
-            [Atom("H", [0.0, 0.0, 0.0])]; comment = c
-        )
-    end
+    bad_comment = [c for c in ("  hi", "hi ", "\thi") if !Throws.raises("io: an xyz comment has no leading or trailing whitespace", () -> XYZFiles.xyz_text([Atom("H", [0.0, 0.0, 0.0])]; comment = c))]
+    @test isempty(bad_comment)
     @test XYZFiles.frames(XYZFiles.xyz_text([Atom("H", [0.0, 0.0, 0.0])]; comment = "a  b"))[1].comment == "a  b"
 end
 

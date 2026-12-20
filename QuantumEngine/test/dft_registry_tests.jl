@@ -6,10 +6,14 @@
     using PureXC
     @test available_functionals() == [:lda, :pbe, :blyp, :b3lyp, :pbe0, :rpa, :rhf, :b2plyp, :dsd_pbep86, :mpw2plyp, :tpss]
     # Each word resolves, by `Val` and by `Symbol`, to the spec of its own name.
+    bad_val = Tuple{DataType,Symbol}[]
+    bad_symbol = Tuple{DataType,Symbol}[]
     for T in (Float64, Float32), m in available_functionals()
-        @test resolve_functional(Val(m), T).name === m
-        @test resolve_functional(s -> s.name, m, T) === m
+        resolve_functional(Val(m), T).name === m || push!(bad_val, (T, m))
+        resolve_functional(s -> s.name, m, T) === m || push!(bad_symbol, (T, m))
     end
+    @test isempty(bad_val)
+    @test isempty(bad_symbol)
     expected = (
         lda = (XC(((1, lda_x()), (1, lda_c_vwn()))), :lda),
         pbe = (pbe(), :gga),
@@ -23,11 +27,15 @@
         mpw2plyp = (mpw2plyp(), :gga),
         tpss = (tpss(), :mgga),
     )
+    bad_functional = Symbol[]
+    bad_family = Symbol[]
     for (m, (f, fam)) in pairs(expected)
         spec = resolve_functional(Val(m))
-        @test spec.functional === f
-        @test spec.family === fam
+        spec.functional === f || push!(bad_functional, m)
+        spec.family === fam || push!(bad_family, m)
     end
+    @test isempty(bad_functional)
+    @test isempty(bad_family)
     @test resolve_functional(Val(:pbe0), Float32).functional === XC(((0.75, pbe_x(Float32)), (1, pbe_c(Float32))); exx = 0.25)
 end
 
@@ -70,7 +78,7 @@ end
     @test pt2(resolve_functional(Val(:mpw2plyp))) == (0.25, 0.25)
 end
 
-@testitem "registry: unavailable" begin
+@testitem "registry: unavailable" setup = [Throws] begin
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine: FunctionalUnavailable
     messages = (
@@ -82,17 +90,25 @@ end
         pbe_vdw = "dft: method pbe_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
         b88_vdw = "dft: method b88_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
     )
+    bad_type = Symbol[]
+    bad_float32 = Symbol[]
+    bad_identity = Symbol[]
+    bad_text = Symbol[]
     for (m, msg) in pairs(messages)
-        @test_throws FunctionalUnavailable resolve_functional(Val(m))
-        @test_throws msg resolve_functional(Val(m), Float32)
-        @test_throws msg resolve_functional(identity, m)
+        Throws.raises(FunctionalUnavailable, () -> resolve_functional(Val(m))) || push!(bad_type, m)
+        Throws.raises(msg, () -> resolve_functional(Val(m), Float32)) || push!(bad_float32, m)
+        Throws.raises(msg, () -> resolve_functional(identity, m)) || push!(bad_identity, m)
         err = try
             resolve_functional(Val(m))
         catch x
             x
         end
-        @test sprint(showerror, err) == msg
+        sprint(showerror, err) == msg || push!(bad_text, m)
     end
+    @test isempty(bad_type)
+    @test isempty(bad_float32)
+    @test isempty(bad_identity)
+    @test isempty(bad_text)
     @test_throws ArgumentError("dft: unknown method foo") resolve_functional(identity, :foo)
     @test_throws ArgumentError("dft: unknown method foo") resolve_functional(Val(:foo))
     # The error holds its own list: changing it leaves the next error's message as it was.
@@ -107,11 +123,15 @@ end
 
 @testitem "registry: inferred" begin
     using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2
+    bad_concrete = Tuple{DataType,Symbol}[]
+    bad_name = Tuple{DataType,Symbol}[]
     for T in (Float64, Float32), m in available_functionals()
         spec = @inferred resolve_functional(Val(m), T)
-        @test isconcretetype(typeof(spec))
+        isconcretetype(typeof(spec)) || push!(bad_concrete, (T, m))
         @inferred exx(spec)
         @inferred pt2(spec)
-        @test (@inferred resolve_functional(s -> s.name, m, T)) === m
+        (@inferred resolve_functional(s -> s.name, m, T)) === m || push!(bad_name, (T, m))
     end
+    @test isempty(bad_concrete)
+    @test isempty(bad_name)
 end

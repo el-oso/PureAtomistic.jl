@@ -54,17 +54,22 @@ end
     n = bs.nao
     ws = OneElectronWorkspace(bs)
     dX = (zeros(n, n), zeros(n, n), zeros(n, n))
+    bad_S, bad_T, bad_V, bad_V_fixed = ntuple(_ -> Tuple{Int,Int}[], 4)
     for a in eachindex(mol.atoms), k in 1:3
         overlap_gradient!(dX, bs, a, ws)
-        @test fd_ok(dX[k], central(m -> overlap(build_basis(m, "6-31g*")), mol, a, k)...)
+        fd_ok(dX[k], central(m -> overlap(build_basis(m, "6-31g*")), mol, a, k)...) || push!(bad_S, (a, k))
         kinetic_gradient!(dX, bs, a, ws)
-        @test fd_ok(dX[k], central(m -> kinetic(build_basis(m, "6-31g*")), mol, a, k)...)
+        fd_ok(dX[k], central(m -> kinetic(build_basis(m, "6-31g*")), mol, a, k)...) || push!(bad_T, (a, k))
         # With the operator derivative the nuclei move with the basis; without it they stay.
         nuclear_attraction_gradient!(dX, bs, mol, a, ws)
-        @test fd_ok(dX[k], central(m -> nuclear_attraction(build_basis(m, "6-31g*"), m), mol, a, k)...)
+        fd_ok(dX[k], central(m -> nuclear_attraction(build_basis(m, "6-31g*"), m), mol, a, k)...) || push!(bad_V, (a, k))
         nuclear_attraction_gradient!(dX, bs, mol, a, ws; include_operator_derivative = false)
-        @test fd_ok(dX[k], central(m -> nuclear_attraction(build_basis(m, "6-31g*"), mol), mol, a, k)...)
+        fd_ok(dX[k], central(m -> nuclear_attraction(build_basis(m, "6-31g*"), mol), mol, a, k)...) || push!(bad_V_fixed, (a, k))
     end
+    @test isempty(bad_S)
+    @test isempty(bad_T)
+    @test isempty(bad_V)
+    @test isempty(bad_V_fixed)
 end
 
 # E₂ from `jk!` with every screen off on both sides, so that no screen makes E₂ jump with the
@@ -92,7 +97,8 @@ end
     end
     eng = MDEngine(bs; thresholds = th, deriv_order = 1)
     gws = ERIGradientWorkspace(eng)
-    for (Ps, c) in (((P1,), 1 / 4), ((P1, P2), 1 / 2))
+    bad = Tuple{Int,Real,Int,Int}[]
+    for (i, (Ps, c)) in enumerate((((P1,), 1 / 4), ((P1, P2), 1 / 2)))
         fd = [central(m -> parts(m, Ps), mol, a, k) for a in eachindex(mol.atoms), k in 1:3]
         for exx in (0, 0.25, 1)
             G = zeros(length(mol.atoms), 3)
@@ -100,10 +106,11 @@ end
             for a in eachindex(mol.atoms), k in 1:3
                 Dh, Dh2, fmax = fd[a, k]
                 E(v) = v[1] - exx * c * v[2]
-                @test fd_ok(G[a, k], E(Dh), E(Dh2), fmax * (1 + exx * c))
+                fd_ok(G[a, k], E(Dh), E(Dh2), fmax * (1 + exx * c)) || push!(bad, (i, exx, a, k))
             end
         end
     end
+    @test isempty(bad)
 end
 
 @testitem "derivatives: RI against finite differences" setup = [Fixtures, DerivRef] begin
@@ -133,10 +140,10 @@ end
     G3, G2 = zeros(3, 3), zeros(3, 3)
     ri_three_center_gradient!(G3, ctx, Γ)
     ri_two_center_gradient!(G2, ctx, Γ2)
-    for a in 1:3, k in 1:3
-        @test fd_ok(G3[a, k], central(f3, mol, a, k)...)
-        @test fd_ok(G2[a, k], central(f2, mol, a, k)...)
-    end
+    bad_3 = [(a, k) for a in 1:3 for k in 1:3 if !fd_ok(G3[a, k], central(f3, mol, a, k)...)]
+    bad_2 = [(a, k) for a in 1:3 for k in 1:3 if !fd_ok(G2[a, k], central(f2, mol, a, k)...)]
+    @test isempty(bad_3)
+    @test isempty(bad_2)
 end
 
 # Class (b): `|Σ_atoms ∂X/∂R| ≤ 8 eps · N · S_abs`, N and S_abs the count and the absolute sum of
@@ -168,8 +175,9 @@ end
         nuclear_attraction_gradient!(basis, bs, mol, a, ws; include_operator_derivative = false)
         return (basis[k], full[k] .- basis[k])
     end
-    for contributions in (
-            parts((d, a) -> overlap_gradient!(d, bs, a, ws)), parts((d, a) -> kinetic_gradient!(d, bs, a, ws)), vparts,
+    bad_sum = Tuple{Int,Int}[]
+    for (h, contributions) in enumerate(
+            (parts((d, a) -> overlap_gradient!(d, bs, a, ws)), parts((d, a) -> kinetic_gradient!(d, bs, a, ws)), vparts),
         )
         for k in 1:3
             total, sabs, N = zeros(n, n), zeros(n, n), 0
@@ -178,14 +186,16 @@ end
                 sabs .+= abs.(c)
                 N += 1
             end
-            @test all(abs.(total) .<= 8 * eps(Float64) * N .* sabs)
+            all(abs.(total) .<= 8 * eps(Float64) * N .* sabs) || push!(bad_sum, (h, k))
         end
     end
+    @test isempty(bad_sum)
     eng = MDEngine(bs; deriv_order = 1)
     gws = ERIGradientWorkspace(eng)
     rng = MersenneTwister(16)
     P = rand(rng, n, n) .- 0.5
     P = P + P'
+    bad_eri_sum = Tuple{Float64,Int}[]
     for (Ps, exx) in (((P,), 0.25), ((P, P'), 1.0))
         G = zeros(na, 3)
         eri_gradient_contract!(G, gws, eng, Ps; exx)
@@ -198,9 +208,10 @@ end
             sabs .+= abs.(dA) .+ abs.(dP .- dA) .+ abs.(dC) .+ abs.(dP .+ dC)
         end
         for k in 1:3
-            @test abs(sum(G[:, k])) <= 8 * eps(Float64) * N * sabs[k]
+            abs(sum(G[:, k])) <= 8 * eps(Float64) * N * sabs[k] || push!(bad_eri_sum, (exx, k))
         end
     end
+    @test isempty(bad_eri_sum)
 end
 
 @testitem "derivatives: generic indexing" setup = [Fixtures] begin
@@ -223,41 +234,53 @@ end
     big(A) = (B = zeros(size(A) .+ 2); B[2:(end - 1), 2:(end - 1)] .= A; B)
     vw(B) = view(B, 2:(size(B, 1) - 1), 2:(size(B, 2) - 1))
     ws = OneElectronWorkspace(bs)
-    for g! in (
-            (d, a) -> overlap_gradient!(d, bs, a, ws), (d, a) -> kinetic_gradient!(d, bs, a, ws),
-            (d, a) -> nuclear_attraction_gradient!(d, bs, mol, a, ws),
+    bad_offset = Int[]
+    bad_view = Int[]
+    for (h, g!) in enumerate(
+            (
+                (d, a) -> overlap_gradient!(d, bs, a, ws), (d, a) -> kinetic_gradient!(d, bs, a, ws),
+                (d, a) -> nuclear_attraction_gradient!(d, bs, mol, a, ws),
+            )
         )
         ref = (zeros(n, n), zeros(n, n), zeros(n, n))
         g!(ref, 2)
         o = (off(ref[1]), off(ref[2]), off(ref[3]))
         foreach(x -> fill!(x, 7.0), o)
         g!(o, 2)
-        @test all(parent(o[k]) == ref[k] for k in 1:3)
+        all(parent(o[k]) == ref[k] for k in 1:3) || push!(bad_offset, h)
         bigs = (zeros(n + 2, n + 2), zeros(n + 2, n + 2), zeros(n + 2, n + 2))
         g!(map(vw, bigs), 2)
-        @test all(parent(vw(bigs[k])) === bigs[k] && bigs[k][2:(end - 1), 2:(end - 1)] == ref[k] for k in 1:3)
+        all(parent(vw(bigs[k])) === bigs[k] && bigs[k][2:(end - 1), 2:(end - 1)] == ref[k] for k in 1:3) || push!(bad_view, h)
     end
+    @test isempty(bad_offset)
+    @test isempty(bad_view)
     eng = MDEngine(bs; deriv_order = 1)
     gws = ERIGradientWorkspace(eng)
     ctx = RIContext(bs, aux; deriv_order = 1)
     G0 = rand(rng, 3, 3)
-    for run in (
-            G -> eri_gradient_contract!(G, gws, eng, (P,); exx = 0.5),
-            G -> eri_gradient_contract!(G, gws, eng, (off(P),); exx = 0.5),
-            G -> eri_gradient_contract!(G, gws, eng, (vw(big(P)),); exx = 0.5),
-            G -> ri_three_center_gradient!(G, ctx, Γ), G -> ri_three_center_gradient!(G, ctx, off(Γ)),
-            G -> ri_three_center_gradient!(G, ctx, vw(big(Γ))), G -> ri_two_center_gradient!(G, ctx, Γ2),
-            G -> ri_two_center_gradient!(G, ctx, off(Γ2)), G -> ri_two_center_gradient!(G, ctx, vw(big(Γ2))),
+    bad_offset_out = Int[]
+    bad_view_out = Int[]
+    for (h, run) in enumerate(
+            (
+                G -> eri_gradient_contract!(G, gws, eng, (P,); exx = 0.5),
+                G -> eri_gradient_contract!(G, gws, eng, (off(P),); exx = 0.5),
+                G -> eri_gradient_contract!(G, gws, eng, (vw(big(P)),); exx = 0.5),
+                G -> ri_three_center_gradient!(G, ctx, Γ), G -> ri_three_center_gradient!(G, ctx, off(Γ)),
+                G -> ri_three_center_gradient!(G, ctx, vw(big(Γ))), G -> ri_two_center_gradient!(G, ctx, Γ2),
+                G -> ri_two_center_gradient!(G, ctx, off(Γ2)), G -> ri_two_center_gradient!(G, ctx, vw(big(Γ2))),
+            )
         )
         ref = copy(G0)
         run(ref)
         o = off(G0)
         run(o)
-        @test parent(o) == ref
+        parent(o) == ref || push!(bad_offset_out, h)
         B = big(G0)
         run(vw(B))
-        @test B[2:(end - 1), 2:(end - 1)] == ref
+        B[2:(end - 1), 2:(end - 1)] == ref || push!(bad_view_out, h)
     end
+    @test isempty(bad_offset_out)
+    @test isempty(bad_view_out)
     # The two-density form reads each density through its own axes too.
     ref = copy(G0)
     eri_gradient_contract!(ref, gws, eng, (P, 2P); exx = 1)

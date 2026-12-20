@@ -106,16 +106,18 @@ end
     using QuantumEngine.IO: InputError
     b = QChkFiles.bytes(QChkFiles.sample())
     # Every proper prefix throws, and says the file is truncated.
-    for n in 0:(length(b) - 1)
-        e = try
+    errs = map(0:(length(b) - 1)) do n
+        try
             QChkFiles.load(b[1:n])
             nothing
         catch err
             err
         end
-        @test e isa QuantumEngine.Errors.InputError
-        @test e.source == "t.qchk" && e.line == 0 && occursin("qchk: truncated file", e.msg)
     end
+    bad_type = [n for (n, e) in zip(0:(length(b) - 1), errs) if !(e isa QuantumEngine.Errors.InputError)]
+    @test isempty(bad_type)
+    bad_fields = [n for (n, e) in zip(0:(length(b) - 1), errs) if !(e.source == "t.qchk" && iszero(e.line) && occursin("qchk: truncated file", e.msg))]
+    @test isempty(bad_fields)
     @test_throws "qchk: truncated file: the header records $(length(b)) bytes, the file has $(length(b) - 1)" QChkFiles.load(b[1:(end - 1)])
     @test_throws "qchk: truncated file: 3 bytes, the magic number alone is 8" QChkFiles.load(b[1:3])
     @test_throws "qchk: truncated file: 20 bytes, the header is 40" QChkFiles.load(b[1:20])

@@ -136,21 +136,29 @@ end
         ("cc-pvqz.gbs", s -> s.l == 4),
         ("def2-tzvpp.gbs", tz_g),
     )
+    bad_b = []
+    bad_a = []
     run_checks(files) do T, file, sym, spec, row
         # Rule (b): γ_k·κ, k = n² + 5l + 15, u = eps(T)/2 (file header).
-        @test abs(row.S - 1) <= row.γ * row.κ
+        abs(row.S - 1) <= row.γ * row.κ || push!(bad_b, (T, file, sym, spec.l))
         # Rule (a): the 1e-12 normalization criterion of the project overview.
-        T === Float64 && @test abs(row.S - 1) <= 1.0e-12
+        T === Float64 && (abs(row.S - 1) <= 1.0e-12 || push!(bad_a, (T, file, sym, spec.l)))
     end
+    @test isempty(bad_b)
+    @test isempty(bad_a)
 end
 
 @testitem "basis: normalization at high κ" tags = [:slow] setup = [NormClosedForm] begin
     using .NormClosedForm: run_checks
     files = (("def2-qzvpp.gbs", s -> s.l <= 5), ("ano-rcc.gbs", s -> s.l <= 5))
+    bad_b = []
+    bad_a = []
     run_checks(files) do T, file, sym, spec, row
         # Rule (b): γ_k·κ, k = n² + 5l + 15, u = eps(T)/2 (file header).
-        @test abs(row.S - 1) <= row.γ * row.κ
+        abs(row.S - 1) <= row.γ * row.κ || push!(bad_b, (T, file, sym, spec.l))
         # Rule (a): the 1e-12 normalization criterion of the project overview.
-        T === Float64 && @test abs(row.S - 1) <= 1.0e-12
+        T === Float64 && (abs(row.S - 1) <= 1.0e-12 || push!(bad_a, (T, file, sym, spec.l)))
     end
+    @test isempty(bad_b)
+    @test isempty(bad_a)
 end

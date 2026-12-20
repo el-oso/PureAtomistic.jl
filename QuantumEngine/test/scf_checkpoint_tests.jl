@@ -75,9 +75,11 @@ end
             @test rec.name == "sto-3g" && rec.nao == bs.nao
             @test smol.charge == mol.charge && smol.multiplicity == mol.multiplicity
             @test length(smol.atoms) == length(mol.atoms)
-            for (a, b) in zip(smol.atoms, mol.atoms)
-                @test a.Z == b.Z && a.symbol == b.symbol && a.ghost == b.ghost
-                @test a.position == b.position && a.mass == b.mass
+            @test all(zip(smol.atoms, mol.atoms)) do (a, b)
+                a.Z == b.Z && a.symbol == b.symbol && a.ghost == b.ghost
+            end
+            @test all(zip(smol.atoms, mol.atoms)) do (a, b)
+                a.position == b.position && a.mass == b.mass
             end
             c = read_qchk(path)
             @test qchk_groups(c) == ["scf", "molecule", "basis"]
@@ -86,12 +88,20 @@ end
             @test read_attribute(c, "scf", "iterations", Int) == r.iterations
             @test read_attribute(c, "scf", "n_alpha", Int) == r.n_alpha
             @test read_attribute(c, "scf", "n_beta", Int) == r.n_beta
-            for (σ, s) in enumerate(suffixes)
-                @test read_dataset(c, "scf", "density" * s, Matrix{Float64}) == r.density[σ]
-                @test read_dataset(c, "scf", "fock" * s, Matrix{Float64}) == r.fock[σ]
-                @test read_dataset(c, "scf", "mo_coefficients" * s, Matrix{Float64}) == r.mo_coefficients[σ]
-                @test read_dataset(c, "scf", "mo_energies" * s, Vector{Float64}) == r.mo_energies[σ]
-                @test read_dataset(c, "scf", "occupations" * s, Vector{Float64}) == r.occupations[σ]
+            @test all(enumerate(suffixes)) do (σ, s)
+                read_dataset(c, "scf", "density" * s, Matrix{Float64}) == r.density[σ]
+            end
+            @test all(enumerate(suffixes)) do (σ, s)
+                read_dataset(c, "scf", "fock" * s, Matrix{Float64}) == r.fock[σ]
+            end
+            @test all(enumerate(suffixes)) do (σ, s)
+                read_dataset(c, "scf", "mo_coefficients" * s, Matrix{Float64}) == r.mo_coefficients[σ]
+            end
+            @test all(enumerate(suffixes)) do (σ, s)
+                read_dataset(c, "scf", "mo_energies" * s, Vector{Float64}) == r.mo_energies[σ]
+            end
+            @test all(enumerate(suffixes)) do (σ, s)
+                read_dataset(c, "scf", "occupations" * s, Vector{Float64}) == r.occupations[σ]
             end
             @test !ispath(path * ".tmp")
         finally

@@ -63,3 +63,29 @@ end
     @test SCFCancelled <: QuantumEngineError
     @test SCFCancelled(SubString("ab", 1, 1)).msg === "a"
 end
+
+# Predicates for tests that check many error cases in one assertion: `raises(pattern, f)` is what
+# `@test_throws pattern f()` decides, so the cases that fail to throw can be collected and named.
+@testmodule Throws begin
+    """The exception `f()` throws, or `nothing` if it returns."""
+    function thrown(f)
+        try
+            f()
+        catch err
+            return err
+        end
+        return nothing
+    end
+
+    """Whether `f()` throws an exception whose `showerror` text contains (or matches) `pattern`."""
+    function raises(pattern::Union{AbstractString, Regex}, f)
+        err = thrown(f)
+        return !isnothing(err) && occursin(pattern, sprint(showerror, err))
+    end
+
+    """Whether `f()` throws an instance of the exception type `T`."""
+    function raises(T::Type, f)
+        err = thrown(f)
+        return !isnothing(err) && err isa T
+    end
+end

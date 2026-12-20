@@ -157,13 +157,15 @@ end
             grad((d, b, m, a) -> nuclear_attraction_gradient!(d, b, mol, a, OneElectronWorkspace(b); include_operator_derivative = false)),
         ),
     )
-    for (hess!, g) in cases, a1 in eachindex(mol.atoms), a2 in eachindex(mol.atoms)
+    bad = Tuple{Int,Int,Int,Int}[]
+    for (c, (hess!, g)) in enumerate(cases), a1 in eachindex(mol.atoms), a2 in eachindex(mol.atoms)
         hess!(H, a1, a2)
         for l in 1:3
             D1, D2, D3, fmax = central3(m -> g(m, a1), mol, a2, l)
-            @test richardson_ok(stack3(H[(3l - 2):(3l)]), D1, D2, D3, 4 * eps(Float64) * fmax / 1.0e-4)
+            richardson_ok(stack3(H[(3l - 2):(3l)]), D1, D2, D3, 4 * eps(Float64) * fmax / 1.0e-4) || push!(bad, (c, a1, a2, l))
         end
     end
+    @test isempty(bad)
 end
 
 # The block `(a, b)` is the transpose of the block `(b, a)`, entry by entry within `8 eps · |X|`,
@@ -175,21 +177,27 @@ end
     n = bs.nao
     hw = HessianWorkspace(bs)
     Hab, Hba = ntuple(_ -> zeros(n, n), 9), ntuple(_ -> zeros(n, n), 9)
-    for hess! in (
-            (d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw), (d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw),
-            (d, a1, a2) -> nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw),
-            (d, a1, a2) -> nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = false),
+    bad_transpose = Tuple{Int,Int,Int,Int,Int}[]
+    bad_symmetric = Tuple{Int,Int,Int,Int,Int}[]
+    for (h, hess!) in enumerate(
+            (
+                (d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw), (d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw),
+                (d, a1, a2) -> nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw),
+                (d, a1, a2) -> nuclear_attraction_hessian!(d, bs, mol, a1, a2, hw; include_operator_derivative = false),
+            )
         )
         for a in eachindex(mol.atoms), b in eachindex(mol.atoms)
             hess!(Hab, a, b)
             hess!(Hba, b, a)
             for k in 1:3, l in 1:3
                 X, Y = Hab[k + 3(l - 1)], Hba[l + 3(k - 1)]
-                @test all(abs.(X .- Y) .<= 8 * eps(Float64) .* abs.(X))
-                @test X == X'
+                all(abs.(X .- Y) .<= 8 * eps(Float64) .* abs.(X)) || push!(bad_transpose, (h, a, b, k, l))
+                X == X' || push!(bad_symmetric, (h, a, b, k, l))
             end
         end
     end
+    @test isempty(bad_transpose)
+    @test isempty(bad_symmetric)
 end
 
 # Class (b): `|Σ_b ∂²X/∂R_a∂R_b| ≤ 8 eps · N · S_abs`, N the number of contributions summed and
@@ -214,9 +222,12 @@ end
         nuclear_attraction_hessian!(basis, bs, mol, a, b, hw; include_operator_derivative = false)
         return (basis, map(-, full, basis))
     end
-    for contributions in (
-            parts((d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw)), parts((d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw)),
-            vparts,
+    bad = Tuple{Int,Int,Int}[]
+    for (h, contributions) in enumerate(
+            (
+                parts((d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw)), parts((d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw)),
+                vparts,
+            )
         )
         for a in 1:na
             total, sabs, N = new9(), new9(), 0
@@ -228,10 +239,11 @@ end
                 N += 1
             end
             for q in 1:9
-                @test all(abs.(total[q]) .<= 8 * eps(Float64) * N .* sabs[q])
+                all(abs.(total[q]) .<= 8 * eps(Float64) * N .* sabs[q]) || push!(bad, (h, a, q))
             end
         end
     end
+    @test isempty(bad)
 end
 
 # On water/6-31G with a random symmetric density, `E₂ = ½ Σ P_μν P_λσ (μν|λσ) − exx · ¼ Σ P_μλ P_νσ
@@ -268,6 +280,8 @@ end
         eri_gradient_contract!(G, ERIGradientWorkspace(e), e, (P,); exx)
         return vec(permutedims(G))
     end
+    bad_first = Tuple{Float64,Int,Int}[]
+    bad_second = Tuple{Float64,Int,Int}[]
     for exx in (0.0, 0.25, 1.0)
         E2 = EJ - exx * EK
         G = zeros(na, 3)
@@ -275,16 +289,18 @@ end
         for a in 1:na, k in 1:3
             u = 3(a - 1) + k
             bound = 8 * eps(Float64) * nterms * (sabsJ[u] + exx * sabsK[u])
-            @test abs(coefficient(E2, gradient_slot(N, u)) - G[a, k]) <= bound
+            abs(coefficient(E2, gradient_slot(N, u)) - G[a, k]) <= bound || push!(bad_first, (exx, a, k))
         end
         for b in 1:na, l in 1:3
             D1, D2, D3, _ = central3(m -> gradient(m, exx), mol, b, l)
             v = 3(b - 1) + l
             D = [(u == v ? 2 : 1) * coefficient(E2, hessian_slot(N, u, v)) for u in 1:N]
             ρ = eps(Float64) .* (sabsJ .+ exx .* sabsK) ./ 1.0e-4
-            @test richardson_ok(D, D1, D2, D3, ρ)
+            richardson_ok(D, D1, D2, D3, ρ) || push!(bad_second, (exx, b, l))
         end
     end
+    @test isempty(bad_first)
+    @test isempty(bad_second)
     # On 6-31G*, whose d shells take the general kernel (the one that skips Hermite coefficients that
     # are exactly zero), the first-order part on first-order Taylor numbers is `eri_gradient_contract!`
     # within the same class (b) bound.
@@ -296,10 +312,8 @@ end
     engdd = MDEngine(bsd; thresholds = th, deriv_order = 1)
     Gd = zeros(na, 3)
     eri_gradient_contract!(Gd, ERIGradientWorkspace(engdd), engdd, (Pd,); exx = 0.25)
-    for a in 1:na, k in 1:3
-        u = 3(a - 1) + k
-        @test abs(coefficient(EJd - 0.25 * EKd, gradient_slot(N, u)) - Gd[a, k]) <= 8 * eps(Float64) * ntd * (sJd[u] + 0.25 * sKd[u])
-    end
+    bad_d = [(a, k) for a in 1:na for k in 1:3 if !(abs(coefficient(EJd - 0.25 * EKd, gradient_slot(N, 3(a - 1) + k)) - Gd[a, k]) <= 8 * eps(Float64) * ntd * (sJd[3(a - 1) + k] + 0.25 * sKd[3(a - 1) + k]))]
+    @test isempty(bad_d)
 end
 
 @testitem "second derivatives: generic indexing" setup = [Fixtures] begin

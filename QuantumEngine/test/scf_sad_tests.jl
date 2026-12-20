@@ -158,11 +158,10 @@ end
 
 # The configuration table against the electron count of each entry, the anomalous neutral
 # configurations and the ions, and the refusal of a pair outside the table.
-@testitem "sad: configuration table" begin
+@testitem "sad: configuration table" setup = [Throws] begin
     using QuantumEngine.SCF: ground_state_configuration
-    for Z in 1:36
-        @test sum(ground_state_configuration(Z, 0)) == Z
-    end
+    bad_count = [Z for Z in 1:36 if sum(ground_state_configuration(Z, 0)) != Z]
+    @test isempty(bad_count)
     @test ground_state_configuration(24, 0) == (7, 12, 5, 0)
     @test ground_state_configuration(29, 0) == (7, 12, 10, 0)
     @test ground_state_configuration(30, 0) == (8, 12, 10, 0)
@@ -170,9 +169,8 @@ end
     @test ground_state_configuration(29, 2) == (6, 12, 9, 0)
     @test ground_state_configuration(30, 2) == (6, 12, 10, 0)
     @test ground_state_configuration(Int32(8), Int8(0)) == (4, 4, 0, 0)
-    for (Z, q) in ((37, 0), (0, 0), (8, -2), (26, 2))
-        @test_throws ArgumentError ground_state_configuration(Z, q)
-    end
+    bad_refusal = [(Z, q) for (Z, q) in ((37, 0), (0, 0), (8, -2), (26, 2)) if !Throws.raises(ArgumentError, () -> ground_state_configuration(Z, q))]
+    @test isempty(bad_refusal)
     @test_throws "scf: no ground-state configuration for Z = 26 with charge 2; the table holds the neutral atoms Z = 1–36 and Cu⁺, Cu²⁺ and Zn²⁺" ground_state_configuration(26, 2)
 end
 
@@ -187,6 +185,7 @@ end
 #   diagonal ones in size, `c eps n² (|xx| + |yy| + |zz|)` (fourth: `|x⁴| + |y⁴| + |z⁴|`), c = 8.
 @testitem "sad: atomic densities" setup = [SADRef] begin
     using LinearAlgebra: tr
+    bad_count, bad_open, bad_dipole, bad_quadrupole, bad_off, bad_fourth = ntuple(_ -> Tuple{String,Int}[], 6)
     for (sym, q) in (("H", 0), ("C", 0), ("O", 0), ("Cl", 0), ("Cu", 0), ("Cu", 2), ("Zn", 0), ("Zn", 2), ("Ne", 0))
         P, D, bs, S = atomic_density(sym, "def2-svp"; q)
         n = bs.nao
@@ -202,16 +201,22 @@ end
             "sad: $(sym) charge $(q) def2-svp, nao $(n), tr(PS) − (Z − q) = $(ne - (Z - q)) (bound $(bP)), tr(DS) = $(no), ",
             "dipole $(maximum(abs, dip)), xx − yy $(xx - yy), xx − zz $(xx - zz), off-diagonal $(maximum(abs, off)) (bound $(bm))",
         )
-        @test abs(ne - (Z - q)) <= bP
-        @test abs(no - has_open_subshell(Z, q)) <= bD
-        @test maximum(abs, dip) <= bm
-        @test abs(xx - yy) <= bm && abs(xx - zz) <= bm
-        @test maximum(abs, off) <= bm
+        abs(ne - (Z - q)) <= bP || push!(bad_count, (sym, q))
+        abs(no - has_open_subshell(Z, q)) <= bD || push!(bad_open, (sym, q))
+        maximum(abs, dip) <= bm || push!(bad_dipole, (sym, q))
+        (abs(xx - yy) <= bm && abs(xx - zz) <= bm) || push!(bad_quadrupole, (sym, q))
+        maximum(abs, off) <= bm || push!(bad_off, (sym, q))
         # Fourth moments: spherical when x⁴, y⁴, z⁴ agree and ⟨x⁴⟩ = 3⟨x²y²⟩ (the l = 4 part is zero).
         x4, y4, z4, x2y2 = (moment(bs, P, e) for e in ((4, 0, 0), (0, 4, 0), (0, 0, 4), (2, 2, 0)))
         b4 = 8 * eps() * n^2 * (abs(x4) + abs(y4) + abs(z4))
-        @test abs(x4 - y4) <= b4 && abs(x4 - z4) <= b4 && abs(x4 - 3x2y2) <= b4
+        (abs(x4 - y4) <= b4 && abs(x4 - z4) <= b4 && abs(x4 - 3x2y2) <= b4) || push!(bad_fourth, (sym, q))
     end
+    @test isempty(bad_count)
+    @test isempty(bad_open)
+    @test isempty(bad_dipole)
+    @test isempty(bad_quadrupole)
+    @test isempty(bad_off)
+    @test isempty(bad_fourth)
 end
 
 # The closed-shell atoms Ne and Zn: P is an RHF fixed point to the run's thresholds; the two SCF
@@ -417,9 +422,8 @@ end
     text(lines) = "basis sto-3g\nscf_convergence 1e-10\n" * lines * geometry
     @test parse_inp(text("")).input.guess === :default
     @test isempty(parse_inp(text("")).input.guess_charges)
-    for (w, g) in (("sad", :sad), ("SAD", :sad), ("gwh", :gwh), ("Core", :core))
-        @test parse_inp(text("guess $(w)\n")).input.guess === g
-    end
+    bad_guess = [w for (w, g) in (("sad", :sad), ("SAD", :sad), ("gwh", :gwh), ("Core", :core)) if parse_inp(text("guess $(w)\n")).input.guess !== g]
+    @test isempty(bad_guess)
     inp = parse_inp(text("guess sad\nguess_charges 0 0 0\nguess_spins 0 1 -1\n")).input
     @test inp.guess_charges == [0, 0, 0] && inp.guess_spins == [0, 1, -1]
     for lenient in (false, true)

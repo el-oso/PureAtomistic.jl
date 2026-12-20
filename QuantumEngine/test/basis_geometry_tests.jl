@@ -17,11 +17,9 @@
     ]
     @test length(RUST_TABLE) == 56
     @test [cartesian_component(l, i) for l in 0:5 for i in 1:ncart(l)] == RUST_TABLE
-    for l in 0:5
-        comps = [cartesian_component(l, i) for i in 1:ncart(l)]
-        @test all(c -> sum(c) == l, comps)
-        @test allunique(comps)
-    end
+    comps = [[cartesian_component(l, i) for i in 1:ncart(l)] for l in 0:5]
+    @test all(l -> all(c -> sum(c) == l, comps[l + 1]), 0:5)
+    @test all(allunique, comps)
     @test ncart.(0:6) == [1, 3, 6, 10, 15, 21, 28]
     @test cartesian_component(Int32(2), Int32(4)) == (1, 1, 0)
     @test_throws "basis: l must be ≥ 0, got -1" ncart(-1)
@@ -35,6 +33,9 @@ end
 @testitem "basis: primitive norm" begin
     using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm
     dfact(n) = n <= 0 ? big(1) : prod(big(k) for k in n:-2:1)
+    bad_type = Tuple{DataType,Float64,Int,Int}[]
+    bad_overlap = Tuple{DataType,Float64,Int,Int}[]
+    bad_xx_xy = Tuple{DataType,Float64}[]
     for T in (Float64, Float32), α0 in (0.8, 3.425250914, 0.01285, 5.0e4)
         α = T(α0)
         a = big(α)
@@ -42,7 +43,7 @@ end
         for l in 0:5, i in 1:ncart(l)
             lx, ly, lz = cartesian_component(l, i)
             N = primitive_norm(α, lx, ly, lz)
-            @test N isa T
+            N isa T || push!(bad_type, (T, α0, l, i))
             # Oracle: the self-overlap of the normalized primitive, evaluated in BigFloat from the
             # returned N: N² (π/(2α))^{3/2} Π_k (2l_k−1)!!/(4α)^{l_k}, which is 1 for the exact N.
             S = big(N)^2 * (big(π) / (2a))^(3 // 2) *
@@ -53,12 +54,15 @@ end
             # factorials u; the outer sqrt half of that plus u; the final product u. At most
             # (7 + l/2)u in N, doubled by N²: (14 + l)u. Measured with this form: at most 0.32 of
             # the bound.
-            @test abs(S - 1) <= (14 + l) * u
+            abs(S - 1) <= (14 + l) * u || push!(bad_overlap, (T, α0, l, i))
         end
         # xx and xy share the prefactor and (4α)^2, and differ by the division by 3, two sqrts and
         # the product with sqrt(3): at most 5u, within 4eps(T) (rule b).
-        @test isapprox(primitive_norm(α, 2, 0, 0) * sqrt(T(3)), primitive_norm(α, 1, 1, 0); rtol = 4eps(T))
+        isapprox(primitive_norm(α, 2, 0, 0) * sqrt(T(3)), primitive_norm(α, 1, 1, 0); rtol = 4eps(T)) || push!(bad_xx_xy, (T, α0))
     end
+    @test isempty(bad_type)
+    @test isempty(bad_overlap)
+    @test isempty(bad_xx_xy)
     @test primitive_norm(0.8f0, 1, 1, 0) isa Float32
     @test primitive_norm(0.8, 1, 1, 0) isa Float64
     @test_throws "basis: Cartesian exponents must be ≥ 0, got -1, 0, 0" primitive_norm(0.8, -1, 0, 0)
@@ -84,9 +88,11 @@ end
     # data taken as l = 1 and l = 2.
     e = [3.425250914, 0.6239137298, 0.168855404]
     c = [0.1543289673, 0.5353281423, 0.4446345422]
+    bad_type = Int[]
+    bad_renorm = Int[]
     for l in 0:2
         f = contraction_renorm(e, c, l)
-        @test f isa Float64
+        f isa Float64 || push!(bad_type, l)
         # Oracle: the same sum written out in BigFloat from the same Float64 data.
         terms = [
             begin
@@ -104,8 +110,10 @@ end
         n = length(e)
         k_D = n^2 + 5l + 9
         γ = k_D * u / (1 - k_D * u)
-        @test abs(big(f) / f_big - 1) <= γ * κ / 2 + 2u
+        abs(big(f) / f_big - 1) <= γ * κ / 2 + 2u || push!(bad_renorm, l)
     end
+    @test isempty(bad_type)
+    @test isempty(bad_renorm)
     @test contraction_renorm(Float32[0.8], Float32[0.5], 2) isa Float32
     @test_throws "basis: exponents and coefficients have different axes" contraction_renorm([1.0, 2.0], [1.0], 0)
     @test_throws DimensionMismatch contraction_renorm([1.0, 2.0], [1.0], 0)

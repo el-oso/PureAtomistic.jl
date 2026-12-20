@@ -19,13 +19,12 @@
     @test U.GAS_CONSTANT_R == 6.02214076e23 * 1.380649e-23
     # Tolerance (a): the CODATA-derived value 2.541746473 has 10 significant digits.
     @test isapprox(U.AU_TO_DEBYE, 2.541746473; rtol = 1.0e-9)
-    for c in (
-            U.BOHR_TO_ANGSTROM, U.ANGSTROM_TO_BOHR, U.HARTREE_TO_EV, U.HARTREE_TO_KCAL,
-            U.HARTREE_TO_JOULE, U.HARTREE_TO_CM1, U.BOHR_TO_METER, U.AMU_TO_KG, U.ELEMENTARY_CHARGE,
-            U.BOLTZMANN_K, U.PLANCK_H, U.AVOGADRO_NA, U.SPEED_OF_LIGHT, U.GAS_CONSTANT_R, U.AU_TO_DEBYE,
-        )
-        @test c isa Float64
-    end
+    constants = (
+        U.BOHR_TO_ANGSTROM, U.ANGSTROM_TO_BOHR, U.HARTREE_TO_EV, U.HARTREE_TO_KCAL,
+        U.HARTREE_TO_JOULE, U.HARTREE_TO_CM1, U.BOHR_TO_METER, U.AMU_TO_KG, U.ELEMENTARY_CHARGE,
+        U.BOLTZMANN_K, U.PLANCK_H, U.AVOGADRO_NA, U.SPEED_OF_LIGHT, U.GAS_CONSTANT_R, U.AU_TO_DEBYE,
+    )
+    @test all(c -> c isa Float64, constants)
 end
 
 # Transcription checks: each value is the literal of the cited source, so the comparisons are `==`.

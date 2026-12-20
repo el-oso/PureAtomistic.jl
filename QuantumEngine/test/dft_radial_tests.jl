@@ -11,9 +11,8 @@
     @test BRAGG_SLATER[11] == 3.402
     @test BRAGG_SLATER[18] == 1.795
     # Z = 19–35: Slater (1964) in bohr; Z = 36: no Slater radius, the reference program's 2.079.
-    for z in 19:35
-        @test BRAGG_SLATER[z] == Units.element(z).bragg_slater_radius * Units.ANGSTROM_TO_BOHR
-    end
+    bad_radius = [z for z in 19:35 if BRAGG_SLATER[z] != Units.element(z).bragg_slater_radius * Units.ANGSTROM_TO_BOHR]
+    @test isempty(bad_radius)
     @test BRAGG_SLATER[36] == 2.079
     @test all(>(0), BRAGG_SLATER)
 end

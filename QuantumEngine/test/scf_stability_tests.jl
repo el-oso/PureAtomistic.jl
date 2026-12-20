@@ -162,21 +162,23 @@ end
         (:o2, Fixtures.o2_triplet(), UnrestrictedReference(), (:uhf,), (:PackedJK, :DirectJK, :RIJ, :RIJK)),
         (:oh, oh, UnrestrictedReference(), (:uhf,), (:RIK,)),
     )
+    bad = Tuple{Symbol,Symbol,Int}[]
     for (name, mol, ref, kinds, paths) in cases, path in paths
         r, st = shared_state(name, ref, mol, "sto-3g", path)
         for kind in kinds
             ws = StabilityWorkspace(r, st.builder; kind)
             m = length(ws.diagonal)
             δE = noise(kind, r, st.builder, st.H, rng)
-            for _ in 1:3
+            for trial in 1:3
                 κ = normalize(randn(rng, m))
                 q = dot(κ, orbital_hessian_product!(zeros(m), ws, κ))
                 ok, err, bound = fd_check(kind, r, st.builder, st.H, generators(r, κ), q, δE)
                 ok || println("stability: $(kind) $(path) κᵀHκ = $(q), |error| = $(err), bound $(bound), δE = $(δE)")
-                @test ok
+                ok || push!(bad, (kind, path, trial))
             end
         end
     end
+    @test isempty(bad)
 end
 
 # Davidson against the dense Hessian, assembled from the products on the unit vectors, of water/6-31G
@@ -581,7 +583,8 @@ end
             δE = max(δE, abs(E(Y) - E0))
         end
         slope = 0.0
-        for _ in 1:3
+        bad = Int[]
+        for trial in 1:3
             κ = normalize(randn(rng, m))
             X = generator(κ)
             q = dot(κ, orbital_hessian_product!(zeros(m), ws, κ))
@@ -590,9 +593,10 @@ end
             bound = 2 * (abs(D(2.0e-3) - Dh) / 3 + 4δE / 1.0e-3^2)
             ok = abs(q - Dh) <= bound
             ok || println("stability: rohf $(name) $(path) $(variant) κᵀHκ = $(q), D(h) = $(Dh), bound $(bound), δE = $(δE)")
-            @test ok
+            ok || push!(bad, trial)
             slope = max(slope, abs(E(1.0e-3 * X) - E(-1.0e-3 * X)) / 2.0e-3)
         end
+        @test isempty(bad)
         # The rotated point is not stationary: the product is exact there, not only at a minimum.
         variant === :rotated && @test slope > 1.0e-2
     end

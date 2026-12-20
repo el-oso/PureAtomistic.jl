@@ -111,12 +111,14 @@ end
         @test one_electron_gradient!(G, gw, P, mol) === G
         A = OneGrad.abs_sums(:one, bs, mol, P)
         ratio = 0.0
+        bad = Tuple{Int,Int}[]
         for a in eachindex(mol.atoms), k in 1:3
             g = coefficient(E, OneGrad.slot(N, 3(a - 1) + k))
             bound = 8 * eps(Float64) * (n^2 + 8) * A[a, k]
             ratio = max(ratio, abs(G[a, k] - g) / bound)
-            @test abs(G[a, k] - g) <= bound
+            abs(G[a, k] - g) <= bound || push!(bad, (a, k))
         end
+        @test isempty(bad)
         println("one-electron taylor (", length(mol.point_charges), " point charges): largest |G − g| / bound = ", ratio)
         # The gradient is added into G.
         G2 = ones(length(mol.atoms), 3)

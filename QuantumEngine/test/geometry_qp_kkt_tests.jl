@@ -6,6 +6,9 @@
     Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "constrained_step_kernels.jl"))
     K = ConstrainedStepKernels
     rng = Xoshiro(7)
+    bad_return = Tuple[]
+    bad_dev = Tuple[]
+    bad_res = Tuple[]
     for T in (Float64, Float32), (n, m) in ((9, 3), (36, 12))
         A = randn(rng, T, n, n)
         H = A * A' + T(n) * I
@@ -21,14 +24,17 @@
         bound = 10 * κ * eps(T)
         for (name, f) in (("getrf", K.kkt_getrf_step!), ("lu", K.kkt_lu_step), ("bk", K.kkt_bk_step))
             dx = zeros(T, n)
-            @test f(dx, ws, H, g, C, r) === dx
+            f(dx, ws, H, g, C, r) === dx || push!(bad_return, (name, T, n, m))
             dev = maximum(abs, dx - ref) / maximum(abs, ref)
             res = maximum(abs, C * dx + r)
             println("kkt $name $T n=$n m=$m: dev $(dev / (κ * eps(T))) κ eps, residual $(res / (κ * eps(T))) κ eps")
-            @test dev <= bound
-            @test res <= bound * maximum(abs, ref)
+            dev <= bound || push!(bad_dev, (name, T, n, m))
+            res <= bound * maximum(abs, ref) || push!(bad_res, (name, T, n, m))
         end
     end
+    @test isempty(bad_return)
+    @test isempty(bad_dev)
+    @test isempty(bad_res)
 end
 
 @testitem "qp kkt: errors" begin

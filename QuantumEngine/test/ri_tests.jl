@@ -109,16 +109,15 @@
     symmetric_random(rng, n) = (A = 2 .* rand(rng, n, n) .- 1; (A .+ A') ./ 2)
 end
 
-@testitem "ri: metric" setup = [Fixtures, RIRef] begin
+@testitem "ri: metric" setup = [Fixtures, RIRef, Throws] begin
     using QuantumEngine.Integrals: RIContext, two_center, RI_J_METRIC_CUTOFF, RI_INVSQRT_CUTOFF, RI_RELATIVE_CUTOFF
     using QuantumEngine.Basis: Shell
     using LinearAlgebra: Symmetric, eigvals
     @test RI_J_METRIC_CUTOFF === 1.0e-10
     @test RI_INVSQRT_CUTOFF === 1.0e-12
     @test RI_RELATIVE_CUTOFF === 1.0e-10
-    for bad in (-1.0, Inf)
-        @test_throws "integrals: relative_cutoff must be finite and ≥ 0" RIContext(build_basis(Fixtures.water(), "6-31g"), build_basis(Fixtures.water(), "def2-universal-jkfit"); relative_cutoff = bad)
-    end
+    bad_cutoff = [bad for bad in (-1.0, Inf) if !Throws.raises("integrals: relative_cutoff must be finite and ≥ 0", () -> RIContext(build_basis(Fixtures.water(), "6-31g"), build_basis(Fixtures.water(), "def2-universal-jkfit"); relative_cutoff = bad))]
+    @test isempty(bad_cutoff)
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
     aux = build_basis(mol, "def2-universal-jkfit")

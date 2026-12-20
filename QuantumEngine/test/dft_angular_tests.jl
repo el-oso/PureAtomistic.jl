@@ -5,21 +5,21 @@
     # Parameters (a, b) per kind; c = √(1 - a² - b²) for kind 6.
     params = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.3, sqrt(1 - 2 * 0.3^2)), (0.6, 0.8), (0.2, 0.5))
     sizes = (6, 12, 8, 24, 24, 48)
-    for T in (Float64, Float32), kind in 1:6
-        a, b = T.(params[kind])
-        P = orbit_points(kind, a, b)
-        @test eltype(P) == T
-        @test size(P) == (3, sizes[kind])
-        @test allunique(eachcol(P))
-        # Measured largest |‖x‖ - 1| over the six kinds: 0.5 eps in both types; bound 1 eps.
-        @test all(abs(hypot(x[1], x[2], x[3]) - 1) <= eps(T) for x in eachcol(P))
-        # The orbit is closed under every permutation and sign change of the coordinates.
+    cases = [(T, kind) for T in (Float64, Float32) for kind in 1:6]
+    Ps = [orbit_points(kind, T.(params[kind])...) for (T, kind) in cases]
+    @test isempty([c for (c, P) in zip(cases, Ps) if eltype(P) != c[1]])
+    @test isempty([c for (c, P) in zip(cases, Ps) if size(P) != (3, sizes[c[2]])])
+    @test isempty([c for (c, P) in zip(cases, Ps) if !allunique(eachcol(P))])
+    # Measured largest |‖x‖ - 1| over the six kinds: 0.5 eps in both types; bound 1 eps.
+    @test isempty([c for (c, P) in zip(cases, Ps) if !all(abs(hypot(x[1], x[2], x[3]) - 1) <= eps(c[1]) for x in eachcol(P))])
+    # The orbit is closed under every permutation and sign change of the coordinates.
+    # Adding zero turns -0.0 into 0.0, which `Set` keeps apart.
+    unclosed = Tuple{DataType,Int}[]
+    for ((T, kind), P) in zip(cases, Ps)
         pts = Set(Tuple.(eachcol(P)))
-        for x in pts, perm in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, 1), (1, -1, -1))
-            # Adding zero turns -0.0 into 0.0, which `Set` keeps apart.
-            @test (sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts
-        end
+        all((sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts for x in pts, perm in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, 1), (1, -1, -1))) || push!(unclosed, (T, kind))
     end
+    @test isempty(unclosed)
 end
 
 @testitem "orbit points: generic indexing" begin
@@ -183,24 +183,30 @@ end
     using QuantumEngine.DFT: DFT, lebedev_rule, lebedev_orders
     @test lebedev_orders() == sort(collect(keys(LebedevCheck.COUNTS)))
     @test sort(collect(keys(DFT.LEBEDEV_DEGREE))) == lebedev_orders()
+    bad_counts, bad_order, bad_type, bad_size, bad_unique, bad_sphere, bad_closed = ntuple(_ -> Tuple{Int,DataType}[], 7)
     for order in lebedev_orders(), T in (Float64, Float32)
         orbits = DFT.LEBEDEV_ORBITS[order]
         counts = ntuple(k -> count(o -> o[1] == k, orbits), 6)
-        @test counts == LebedevCheck.COUNTS[order]
-        @test order == sum(counts .* LebedevCheck.LebedevKernels.SIZES)
+        counts == LebedevCheck.COUNTS[order] || push!(bad_counts, (order, T))
+        order == sum(counts .* LebedevCheck.LebedevKernels.SIZES) || push!(bad_order, (order, T))
         P, w = lebedev_rule(order, T)
-        @test eltype(P) == T && eltype(w) == T
-        @test size(P) == (3, order) && length(w) == order
-        @test allunique(eachcol(P))
+        (eltype(P) == T && eltype(w) == T) || push!(bad_type, (order, T))
+        (size(P) == (3, order) && length(w) == order) || push!(bad_size, (order, T))
+        allunique(eachcol(P)) || push!(bad_unique, (order, T))
         # The points lie on the unit sphere to the rounding of the working type: measured largest
         # |‖x‖ - 1| over all rules is below 1 eps in both types; bound 2 eps.
-        @test all(abs(hypot(x[1], x[2], x[3]) - 1) <= 2 * eps(T) for x in eachcol(P))
+        all(abs(hypot(x[1], x[2], x[3]) - 1) <= 2 * eps(T) for x in eachcol(P)) || push!(bad_sphere, (order, T))
         # The rule is invariant under the 48 octahedral operations: every point's image is a point.
         pts = Set(Tuple.(eachcol(P)))
-        for x in eachcol(P), perm in ((1, 2, 3), (2, 3, 1), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, -1))
-            @test (sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts
-        end
+        all((sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts for x in eachcol(P), perm in ((1, 2, 3), (2, 3, 1), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, -1))) || push!(bad_closed, (order, T))
     end
+    @test isempty(bad_counts)
+    @test isempty(bad_order)
+    @test isempty(bad_type)
+    @test isempty(bad_size)
+    @test isempty(bad_unique)
+    @test isempty(bad_sphere)
+    @test isempty(bad_closed)
 end
 
 @testitem "lebedev: unknown order" begin
@@ -282,6 +288,8 @@ end
 end
 
 @testitem "lebedev solver: names the orbit with the largest residual" setup = [LebedevCheck] begin
+    bad_weight = Tuple{Int,Int}[]
+    bad_param = Tuple{Int,Int}[]
     for order in (110, 302)
         ks, prs, means, C, u = LebedevCheck.solver_inputs(order)
         pos = LebedevCheck.orbit_positions(ks)
@@ -289,14 +297,16 @@ end
             # An error in the weight of orbit k, and in its first parameter where it has one.
             w = copy(u)
             w[pos[k]] *= 1 + 1.0e-6
-            @test LebedevCheck.worst_orbit(ks, prs, means, C, w) == k
+            LebedevCheck.worst_orbit(ks, prs, means, C, w) == k || push!(bad_weight, (order, k))
             if LebedevCheck.LebedevKernels.NPARAM[ks[k]] >= 1
                 x = copy(u)
                 x[pos[k] + 1] *= 1 + 1.0e-6
-                @test LebedevCheck.worst_orbit(ks, prs, means, C, x) == k
+                LebedevCheck.worst_orbit(ks, prs, means, C, x) == k || push!(bad_param, (order, k))
             end
         end
     end
+    @test isempty(bad_weight)
+    @test isempty(bad_param)
 end
 
 @testitem "lebedev solver: kernels hold the StrictMode policy" tags = [:checks] setup = [LebedevCheck] begin

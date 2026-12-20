@@ -74,11 +74,15 @@ end
 @testitem "damping: mix" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: SCFOptions, Stabilizer, DIIS, mix!, stabilize!, _total_damping
     F, Fp0, H = [1.0 2.0; 3.0 4.0], [0.5 -1.0; 0.25 8.0], [9.0 9.0; 9.0 9.0]
+    bad_return = Tuple[]
+    bad_mix = Tuple[]
     for iter in (0, 1, 5), (attempted, used) in ((false, false), (true, false), (true, true))
         Fp = copy(Fp0)
-        @test mix!(Fp, F, H, iter, attempted, used, 0.5) === Fp
-        @test Fp == 0.5 .* F .+ 0.5 .* Fp0
+        mix!(Fp, F, H, iter, attempted, used, 0.5) === Fp || push!(bad_return, (iter, attempted, used))
+        Fp == 0.5 .* F .+ 0.5 .* Fp0 || push!(bad_mix, (iter, attempted, used))
     end
+    @test isempty(bad_return)
+    @test isempty(bad_mix)
     Fp = copy(Fp0)
     mix!(Fp, F, H, 4, false, false, 0.25)
     @test Fp == 0.75 .* F .+ 0.25 .* Fp0

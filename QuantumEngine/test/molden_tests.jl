@@ -156,13 +156,13 @@ end
     @test d.alpha.coefficients == reshape([-0.99421, 0.025932], 2, 1)
     @test isnothing(d.beta)
     # Each unit spelling, in any case; bohr values are kept as written.
-    for u in ("AU", "(AU)", "Bohr", "au", "(au)", "BOHR")
-        @test MoldenFiles.load(replace(oracle_layout, "(Angstrom)" => u)).atoms[2].position == [0.0, 0.7572, -0.4692]
-    end
-    for u in ("Angs", "(Angstrom)", "Angstrom", "ANGS", "angstrom", "(ANGSTROM)")
-        @test MoldenFiles.load(replace(oracle_layout, "(Angstrom)" => u)).atoms[2].position ==
-            [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR
-    end
+    bad_bohr = [u for u in ("AU", "(AU)", "Bohr", "au", "(au)", "BOHR") if MoldenFiles.load(replace(oracle_layout, "(Angstrom)" => u)).atoms[2].position != [0.0, 0.7572, -0.4692]]
+    @test isempty(bad_bohr)
+    bad_angstrom = [
+        u for u in ("Angs", "(Angstrom)", "Angstrom", "ANGS", "angstrom", "(ANGSTROM)")
+            if MoldenFiles.load(replace(oracle_layout, "(Angstrom)" => u)).atoms[2].position != [0.0, 0.7572, -0.4692] .* ANGSTROM_TO_BOHR
+    ]
+    @test isempty(bad_angstrom)
     # Fortran D exponents; section names and keywords in any case; Spin= absent means Alpha;
     # omitted AO lines are zero; a Beta orbital; CRLF line endings.
     other = """
@@ -204,7 +204,7 @@ end
     @test d.beta.coefficients == reshape([1.0, 0.0, 0.0, 0.0], 4, 1)
 end
 
-@testitem "molden: reader errors" setup = [MoldenFiles] begin
+@testitem "molden: reader errors" setup = [MoldenFiles, Throws] begin
     head = "[Molden Format]\n[Atoms] AU\nH 1 1 0 0 0\n[GTO]\n1 0\ns 1 1.00\n1.0 1.0\n\n[MO]\n"
     orbital = "Ene= -0.5\nOccup= 1.0\n1 1.0\n"
     @test MoldenFiles.load(head * orbital).alpha.energies == [-0.5]
@@ -229,9 +229,8 @@ end
     @test_throws "input: t.molden:3: molden: atom index 2, expected 1" err("[Molden Format]\n[Atoms] AU\nH 2 1 0 0 0\n")
     @test_throws "input: t.molden:3: molden: expected an integer, got \"x\"" err("[Molden Format]\n[Atoms] AU\nH 1 x 0 0 0\n")
     # Integers are decimal: a base prefix, which `tryparse(Int, _)` accepts, is rejected.
-    for t in ("0x1", "0b1", "0o1")
-        @test_throws "input: t.molden:3: molden: expected an integer, got \"$(t)\"" err("[Molden Format]\n[Atoms] AU\nH $(t) 1 0 0 0\n")
-    end
+    bad_prefix = [t for t in ("0x1", "0b1", "0o1") if !Throws.raises("input: t.molden:3: molden: expected an integer, got \"$(t)\"", () -> err("[Molden Format]\n[Atoms] AU\nH $(t) 1 0 0 0\n"))]
+    @test isempty(bad_prefix)
     @test_throws "input: t.molden:3: molden: atomic number 2 does not match the symbol \"H\"" err("[Molden Format]\n[Atoms] AU\nH 1 2 0 0 0\n")
     @test_throws "input: t.molden:3: molden: unknown element symbol \"Xx\"" err("[Molden Format]\n[Atoms] AU\nXx 1 0 0 0 0\n")
     @test_throws "input: t.molden:3: molden: a Bq atom needs an element" err("[Molden Format]\n[Atoms] AU\nBq 1 0 0 0 0\n")

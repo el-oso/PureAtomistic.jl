@@ -278,7 +278,7 @@ end
     end
 end
 
-@testitem "fock: errors" setup = [Fixtures, FockRef] begin
+@testitem "fock: errors" setup = [Fixtures, FockRef, Throws] begin
     using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, fock_builder, fock!
     using QuantumEngine: NumericalError
     bs, mol, S, H = water_setup(Fixtures.water())
@@ -303,9 +303,9 @@ end
         @test_throws "fock! needs a finite density" fock!((F,), b, (fill(NaN, n, n),), C, occ)
         # F is written last, from the builder's own buffers: an F that shares their memory, or two
         # F that share memory, are refused.
-        for M in (b.H, b.P[2], b.J[1], b.K[2], b.F[1])
-            @test_throws "scf: fock! needs F that shares no memory with the builder or with the other F" fock!((M,), b, (P,), C, occ)
-        end
+        shared = ((:H, b.H), (:P2, b.P[2]), (:J1, b.J[1]), (:K2, b.K[2]), (:F1, b.F[1]))
+        bad_shared = [name for (name, M) in shared if !Throws.raises("scf: fock! needs F that shares no memory with the builder or with the other F", () -> fock!((M,), b, (P,), C, occ))]
+        @test isempty(bad_shared)
         @test_throws "scf: fock! needs F that shares no memory with the builder or with the other F" fock!(
             (F, view(F, :, :)), b, (P, P), (P, P), (occ[1], occ[1])
         )

@@ -369,9 +369,8 @@ end
         11 => 2.27, 12 => 1.73, 13 => 1.84, 14 => 2.1, 15 => 1.8, 16 => 1.8, 17 => 1.75, 18 => 1.88,
         19 => 2.75, 20 => 2.31, 26 => 2.0, 29 => 1.4, 30 => 1.39, 35 => 1.85, 36 => 2.02,
     )
-    for Z in 1:118
-        @test _ddapc_radius(Float64, Z) == get(oracle, Z, 1.8) / 0.529177210903
-    end
+    bad_radius = [Z for Z in 1:118 if _ddapc_radius(Float64, Z) != get(oracle, Z, 1.8) / 0.529177210903]
+    @test isempty(bad_radius)
     @test _ddapc_radius(Float32, 6) == 1.7f0 / Float32(0.529177210903)
     mol = Molecule([Atom("F", [0.0, 0.0, -1.26] .* ANGSTROM_TO_BOHR), Atom("C", [0.0, 0.0, 0.0]), Atom("N", [0.0, 0.0, 1.16] .* ANGSTROM_TO_BOHR)])
     bs = build_basis(mol, "sto-3g")

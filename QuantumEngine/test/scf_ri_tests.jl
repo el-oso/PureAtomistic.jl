@@ -316,7 +316,7 @@ end
     @test abs(c - 0.0334621631) <= 1.0e-6
 end
 
-@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef] begin
+@testitem "ri: errors" setup = [Fixtures, RISCF, FockRef, Throws] begin
     using QuantumEngine.SCF: HartreeFock, RIJK, RIK, RIJ, RestrictedReference, UnrestrictedReference, fock_builder, fock!
     using QuantumEngine: NumericalError
     using LinearAlgebra: Symmetric, eigen
@@ -333,10 +333,8 @@ end
         @test_throws "scf: fock_builder needs nworkers ≥ 1, got 0" fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 0, memory_limit_bytes = 10^8)
         @test_throws "scf: fock_builder needs S and H of size 13 × 13" fock_builder(m, RestrictedReference(), bs, mol, S[1:12, :], H; kw...)
         b = fock_builder(m, RestrictedReference(), bs, mol, S, H; kw...)
-        for M in (b.H, b.P[2], b.J[1], b.K[2], b.F[1], b.Ptot, b.Cs[1])
-            size(M) == (n, n) &&
-                @test_throws "scf: fock! needs F that shares no memory with the builder or with the other F" fock!((M,), b, (P,), (C,), (occ,))
-        end
+        bad_shared = [k for (k, M) in enumerate((b.H, b.P[2], b.J[1], b.K[2], b.F[1], b.Ptot, b.Cs[1])) if size(M) == (n, n) && !Throws.raises("scf: fock! needs F that shares no memory with the builder or with the other F", () -> fock!((M,), b, (P,), (C,), (occ,)))]
+        @test isempty(bad_shared)
         @test_throws "scf: fock! needs F and P of size 13 × 13" fock!((F[:, 1:12],), b, (P,), (C,), (occ,))
         close(b)
     end

@@ -81,27 +81,27 @@ end
     @test method_word(["libxc_hmgga", "+450", "1e-1"]) == MethodSpec(LIBXC_HMGGA, AutoReference, (450, 0), 0.1)
     # The fraction reads as Julia's `Float64` parser reads it, except for a hexadecimal float, C's
     # `nan(…)` spelling and a token with leading or trailing whitespace, which are rejected.
-    for s in (
-            "0.2", "-0.5", ".5", "5.", "1E2", "nan", "-Inf", "infinity", "2.2250738585072011e-308",
-            "1.00000000000000011102230246251565404236316680908203125", "1e400", "1e-400", "1f2", "1d2", "1_0", "",
-        )
-        @test isequal(something(method_word(["libxc_hgga", "402", s]), (; exx = nothing)).exx, tryparse(Float64, s))
-    end
+    fractions = (
+        "0.2", "-0.5", ".5", "5.", "1E2", "nan", "-Inf", "infinity", "2.2250738585072011e-308",
+        "1.00000000000000011102230246251565404236316680908203125", "1e400", "1e-400", "1f2", "1d2", "1_0", "",
+    )
+    bad_fraction = [s for s in fractions if !isequal(something(method_word(["libxc_hgga", "402", s]), (; exx = nothing)).exx, tryparse(Float64, s))]
+    @test isempty(bad_fraction)
     @test method_word(["libxc_hgga", "402", "nan(1)"]) === nothing
     # The number of the following tokens is the caller's to check.
     @test method_word(["hf", "extra"]) == MethodSpec(HF, AutoReference, (0, 0), 0.0)
     # Malformed parameterized forms and an empty token list.
-    for toks in (
-            String[], ["casscf"], ["casscf()"], ["casscf(4,)"], ["casscf(,4)"], ["casscf(4,4"],
-            ["casscf(+4,4)"], ["casscf(4,4,4)"], ["casscf(a,4)"], ["casscf(99999999999,4)"],
-            ["libxc_gga", "101"], ["libxc_gga", "101", "x"], ["libxc_gga", "0x65", "130"],
-            ["libxc_gga", "3000000000", "1"], ["libxc_gga", "-2147483649", "1"], ["libxc_gga", "2147483648", "1"],
-            ["libxc_hgga", "402"], ["libxc_hgga", "402", "0x1p-2"], ["libxc_hgga", "402", " 0x1p-2"],
-            ["libxc_hgga", "402", "\t0x1p-2"], ["libxc_hgga", "402", " 0.2"], ["libxc_hgga", "402", "0.2\n"],
-            ["libxc_hgga", "4.5", "0.2"], ["libxc_hgga", "402", "a"],
-        )
-        @test method_word(toks) === nothing
-    end
+    malformed = (
+        String[], ["casscf"], ["casscf()"], ["casscf(4,)"], ["casscf(,4)"], ["casscf(4,4"],
+        ["casscf(+4,4)"], ["casscf(4,4,4)"], ["casscf(a,4)"], ["casscf(99999999999,4)"],
+        ["libxc_gga", "101"], ["libxc_gga", "101", "x"], ["libxc_gga", "0x65", "130"],
+        ["libxc_gga", "3000000000", "1"], ["libxc_gga", "-2147483649", "1"], ["libxc_gga", "2147483648", "1"],
+        ["libxc_hgga", "402"], ["libxc_hgga", "402", "0x1p-2"], ["libxc_hgga", "402", " 0x1p-2"],
+        ["libxc_hgga", "402", "\t0x1p-2"], ["libxc_hgga", "402", " 0.2"], ["libxc_hgga", "402", "0.2\n"],
+        ["libxc_hgga", "4.5", "0.2"], ["libxc_hgga", "402", "a"],
+    )
+    bad_malformed = [toks for toks in malformed if !isnothing(method_word(toks))]
+    @test isempty(bad_malformed)
 end
 
 @testitem "input types: method words on a view" begin
@@ -209,6 +209,9 @@ end
     population = ["mulliken" => Mulliken, "lowdin" => Lowdin]
     surfaces = ["vdw" => VdwSurface, "sas" => SASSurface, "smd" => SMDSurface]
 
+    bad_word = Tuple{Symbol,String}[]
+    bad_upper = Tuple{Symbol,String}[]
+    bad_accepted = Symbol[]
     for (f, list, accepted) in (
             (run_mode_word, run_modes, accepted_run_modes()),
             (solvation_word, solvation, accepted_solvation_models()),
@@ -222,22 +225,26 @@ end
             (surface_word, surfaces, accepted_surfaces()),
         )
         for (w, v) in list
-            @test f(w) == v
-            @test f(uppercase(w)) == v
+            f(w) == v || push!(bad_word, (nameof(f), w))
+            f(uppercase(w)) == v || push!(bad_upper, (nameof(f), w))
         end
-        @test sort(accepted) == sort(first.(list))
+        sort(accepted) == sort(first.(list)) || push!(bad_accepted, nameof(f))
     end
-    for (w, v) in solvents
-        @test Solvent(w).name == v
-        @test Solvent(uppercase(w)).name == v
-    end
+    @test isempty(bad_word)
+    @test isempty(bad_upper)
+    @test isempty(bad_accepted)
+    bad_solvent = [w for (w, v) in solvents if Solvent(w).name != v]
+    @test isempty(bad_solvent)
+    bad_solvent_upper = [w for (w, v) in solvents if Solvent(uppercase(w)).name != v]
+    @test isempty(bad_solvent_upper)
     @test sort(accepted_solvents()) == sort(first.(solvents))
     # Words beyond the oracle's (parity.md): `rohf` selects the restricted open-shell reference.
     extensions = ["rohf" => (HF, RestrictedOpen)]
-    for (w, (k, r)) in [methods; extensions]
-        @test method_word([w]) == MethodSpec(k, r, (0, 0), 0.0)
-        @test method_word([uppercase(w)]) == MethodSpec(k, r, (0, 0), 0.0)
-    end
+    all_methods = [methods; extensions]
+    bad_method = [w for (w, (k, r)) in all_methods if method_word([w]) != MethodSpec(k, r, (0, 0), 0.0)]
+    @test isempty(bad_method)
+    bad_method_upper = [w for (w, (k, r)) in all_methods if method_word([uppercase(w)]) != MethodSpec(k, r, (0, 0), 0.0)]
+    @test isempty(bad_method_upper)
     @test sort(accepted_methods()) ==
         sort([first.(methods); first.(extensions); "libxc_gga"; "libxc_mgga"; "libxc_hgga"; "libxc_hmgga"; "casscf(e,o)"])
     @test accepted_methods() === accepted_methods()

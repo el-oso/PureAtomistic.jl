@@ -13,7 +13,7 @@
     cases(p) = [w.case for w in p.warnings]
 end
 
-@testitem "lenient: per-keyword table" setup = [Lenient] begin
+@testitem "lenient: per-keyword table" setup = [Lenient, Throws] begin
     using QuantumEngine
     using QuantumEngine.Input
     using StaticArrays: SVector
@@ -136,20 +136,28 @@ end
         (["ecp", "use_ecp"], plain, i -> i.use_ecp, N, nothing, nothing, true, :bool_fallback),
         (["ecp_name"], plain, i -> (i.use_ecp, i.ecp_name), N, nothing, nothing, (true, nothing), :missing_value),
     ]
+    bad_strict = Tuple{String,Any}[]
+    bad_lenient_error = Tuple{String,Any}[]
+    bad_value = Tuple{String,Any}[]
+    bad_case = Tuple{String,Any}[]
     for (kws, (pre, post), get, bad, badval, badcase, missval, misscase) in rows, kw in kws
         for (args, val, case) in ((bad, badval, badcase), (nothing, missval, misscase))
             (args === N || val === N) && continue
             text = pre * (isnothing(args) ? kw : "$kw $args") * "\n" * post * Lenient.W
-            @test_throws InputError Lenient.strict(text)
+            Throws.raises(InputError, () -> Lenient.strict(text)) || push!(bad_strict, (kw, args))
             if val === E
-                @test_throws InputError Lenient.lenient(text)
+                Throws.raises(InputError, () -> Lenient.lenient(text)) || push!(bad_lenient_error, (kw, args))
             else
                 p = Lenient.lenient(text)
-                @test isequal(get(p.input), val)
-                @test Lenient.cases(p) == [case]
+                isequal(get(p.input), val) || push!(bad_value, (kw, args))
+                Lenient.cases(p) == [case] || push!(bad_case, (kw, args))
             end
         end
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_lenient_error)
+    @test isempty(bad_value)
+    @test isempty(bad_case)
     # `ecp zzz` names an ECP in both modes (parser.rs:489-500).
     for lenient in (false, true)
         p = parse_inp("ecp zzz\n" * Lenient.W; source = "t.inp", lenient)
@@ -273,7 +281,7 @@ end
     @test p.input.fragments == [[1], [2, 3]] && Lenient.cases(p) == [:fragment_index]
 end
 
-@testitem "lenient: atom_index_range" setup = [Lenient] begin
+@testitem "lenient: atom_index_range" setup = [Lenient, Throws] begin
     using QuantumEngine
     using QuantumEngine.Input: Constraint, FreezeAtom, FreezeDihedral
     # parser.rs:289-306, 396-455: the oracle stores every index as written and checks none against
@@ -288,14 +296,22 @@ end
         ("oniom_model 0 99\n", 6, range_msg("oniom_model", 99), i -> i.oniom.model_atoms, [1, 100]),
         ("oniom\nmodel_atoms 0 9\nend\n", 7, range_msg("model_atoms", 9), i -> i.oniom.model_atoms, [1, 10]),
     ]
+    bad_strict = String[]
+    bad_value = String[]
+    bad_case = String[]
+    bad_line = String[]
     for (line, n, msg, get, val) in rows
         text = Lenient.W * line
-        @test_throws "input: t.inp:$(n): $(msg)" Lenient.strict(text)
+        Throws.raises("input: t.inp:$(n): $(msg)", () -> Lenient.strict(text)) || push!(bad_strict, line)
         p = Lenient.lenient(text)
-        @test get(p.input) == val
-        @test Lenient.cases(p) == [:atom_index_range]
-        @test p.warnings[1].line == n
+        get(p.input) == val || push!(bad_value, line)
+        Lenient.cases(p) == [:atom_index_range] || push!(bad_case, line)
+        p.warnings[1].line == n || push!(bad_line, line)
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_value)
+    @test isempty(bad_case)
+    @test isempty(bad_line)
     # Each index out of range is one warning.
     p = Lenient.lenient(Lenient.W * "fragments 0,5;6,1\n")
     @test Lenient.cases(p) == [:atom_index_range, :atom_index_range]
@@ -599,7 +615,7 @@ end
     @test (inp.max_iterations, inp.damping, inp.verbosity) == (200, 0.1, 1)
 end
 
-@testitem "lenient: unsigned fields" setup = [Lenient] begin
+@testitem "lenient: unsigned fields" setup = [Lenient, Throws] begin
     using QuantumEngine
     using QuantumEngine.Input
     # types.rs stores these fields as `usize`, so a negative token fails Rust's `parse` and takes
@@ -626,17 +642,25 @@ end
         ("model_multiplicity", oniom, i -> i.oniom.model_multiplicity, "-1", nothing, :number_fallback),
         ("oniom_model_multiplicity", plain, i -> i.oniom.model_multiplicity, "-1", nothing, :number_fallback),
     ]
+    bad_strict = String[]
+    bad_lenient_error = String[]
+    bad_value = String[]
+    bad_case = String[]
     for (kw, (pre, post), get, args, val, case) in rows
         text = pre * "$kw $args\n" * post * Lenient.W
-        @test_throws "`$kw`: expected a non-negative integer, got" Lenient.strict(text)
+        Throws.raises("`$kw`: expected a non-negative integer, got", () -> Lenient.strict(text)) || push!(bad_strict, kw)
         if val === E
-            @test_throws "`$kw`: expected a non-negative integer, got" Lenient.lenient(text)
+            Throws.raises("`$kw`: expected a non-negative integer, got", () -> Lenient.lenient(text)) || push!(bad_lenient_error, kw)
         else
             p = Lenient.lenient(text)
-            @test isequal(get(p.input), val)
-            @test Lenient.cases(p) == [case]
+            isequal(get(p.input), val) || push!(bad_value, kw)
+            Lenient.cases(p) == [case] || push!(bad_case, kw)
         end
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_lenient_error)
+    @test isempty(bad_value)
+    @test isempty(bad_case)
     # A `+` sign is Rust's unsigned syntax too, and `charge` is signed (`i32`).
     @test Lenient.strict("verbosity +2\n" * Lenient.W).verbosity == 2
     @test Lenient.strict("charge -1\nmultiplicity 2\n" * Lenient.W).charge == -1

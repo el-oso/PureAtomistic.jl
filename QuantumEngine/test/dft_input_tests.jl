@@ -117,7 +117,7 @@ end
     end
 end
 
-@testitem "dft input: unavailable functionals" setup = [Fixtures, InputRef] begin
+@testitem "dft input: unavailable functionals" setup = [Fixtures, InputRef, Throws] begin
     using QuantumEngine: FunctionalUnavailable
     using QuantumEngine.Input: MethodSpec, AutoReference, SCAN, M06L, M062X, B97X_D, WB97M_V, PBE_VDW, B88_VDW,
         LIBXC_GGA, LIBXC_MGGA, LIBXC_HGGA, LIBXC_HMGGA
@@ -134,11 +134,15 @@ end
         (LIBXC_HGGA, "dft: method libxc_hgga needs a functional lookup by Libxc ID"),
         (LIBXC_HMGGA, "dft: method libxc_hmgga needs a functional lookup by Libxc ID"),
     )
+    bad_type = []
+    bad_msg = []
     for (m, msg) in messages
         inp = mk(Fixtures.h2(); basis = "sto-3g", method = MethodSpec(m, AutoReference, (1, 130), 0.25))
-        @test_throws FunctionalUnavailable run_input(inp)
-        @test_throws msg run_input(inp)
+        Throws.raises(FunctionalUnavailable, () -> run_input(inp)) || push!(bad_type, m)
+        Throws.raises(msg, () -> run_input(inp)) || push!(bad_msg, m)
     end
+    @test isempty(bad_type)
+    @test isempty(bad_msg)
 end
 
 @testitem "dft input: grid level" setup = [Fixtures, InputRef] begin
@@ -160,14 +164,16 @@ end
     @test s isa QuantumEngine.SCF.SCFSummary{Float64}
 end
 
-@testitem "dft input: correlated methods" setup = [Fixtures, InputRef] begin
+@testitem "dft input: correlated methods" setup = [Fixtures, InputRef, Throws] begin
     using QuantumEngine.Input: MethodSpec, AutoReference, MP2_F12, BWS2, DLPNO_MP2, CCSD, CCSD_T, CCSD_F12,
         CCSD_T_F12, RPA, EOM_CCSD, CASSCF, PWDFT
     run(m) = run_input(mk(Fixtures.h2(); basis = "sto-3g", method = MethodSpec(m, AutoReference, (0, 0), 0.0)))
+    bad_requested = []
     for m in (MP2_F12, BWS2, DLPNO_MP2, CCSD, CCSD_T, CCSD_F12, CCSD_T_F12, RPA, EOM_CCSD, CASSCF)
         expect_section(() -> run(m), "09-post-hf")
-        @test_throws "method $(lowercase(String(Symbol(m)))) is requested" run(m)
+        Throws.raises("method $(lowercase(String(Symbol(m)))) is requested", () -> run(m)) || push!(bad_requested, m)
     end
+    @test isempty(bad_requested)
     expect_section(() -> run(PWDFT), "15-planewaves")
 end
 

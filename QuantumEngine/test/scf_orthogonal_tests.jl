@@ -191,6 +191,9 @@ end
     using QuantumEngine.SCF: EigenWorkspace, density!
     using Random: MersenneTwister
     rng = MersenneTwister(5)
+    bad_formula = Tuple{Int,Symbol}[]
+    bad_symmetric = Tuple{Int,Symbol}[]
+    bad_view = Tuple{Int,Symbol}[]
     for n in (1:20..., 66), pattern in (:leading, :fractional, :scattered)
         C = 2 .* rand(rng, n, n) .- 1
         nocc = cld(n, 3)
@@ -215,12 +218,15 @@ end
             end
             Q[i, j] = 2 * q * eps() * a - abs(P[i, j] - s)
         end
-        @test all(Q[i, j] >= 0 for j in 1:n for i in j:n)
-        @test P == P'
+        all(Q[i, j] >= 0 for j in 1:n for i in j:n) || push!(bad_formula, (n, pattern))
+        P == P' || push!(bad_symmetric, (n, pattern))
         Pv = fill(NaN, n, n)
         density!(Pv, view(C, :, :), occ, ws)
-        @test Pv == P
+        Pv == P || push!(bad_view, (n, pattern))
     end
+    @test isempty(bad_formula)
+    @test isempty(bad_symmetric)
+    @test isempty(bad_view)
 end
 
 @testitem "occupations: integer" begin

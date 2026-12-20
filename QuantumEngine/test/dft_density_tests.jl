@@ -72,7 +72,10 @@ end
     a = AOBatch{Float64}(bs.nao, g.max_batch)
     b = AOBatch{Float64}(bs.nao, g.max_batch)
     worst_σ = Ref(0.0)
-    for (r, list) in zip(g.batches, g.shell_lists)
+    bad_rho = Int[]
+    bad_spins = Int[]
+    bad_tau = Int[]
+    for (i, (r, list)) in enumerate(zip(g.batches, g.shell_lists))
         evaluate_aos!(a, bs, g.points, r, list)
         evaluate_aos!(b, bs, g.points, r, list)
         density!(a, P)
@@ -80,14 +83,17 @@ end
         kinetic_energy_density!(a, P)
         kinetic_energy_density!(b, P / 2, P / 2)
         # Halving P is exact, so each spin density is exactly half the total.
-        @test 2 .* batch_rho(b, Val(2))[1, :] == batch_rho(a, Val(1))
-        @test batch_rho(b, Val(2))[1, :] == batch_rho(b, Val(2))[2, :]
-        @test 2 .* batch_tau(b, Val(2))[1, :] == batch_tau(a, Val(1))
+        2 .* batch_rho(b, Val(2))[1, :] == batch_rho(a, Val(1)) || push!(bad_rho, i)
+        batch_rho(b, Val(2))[1, :] == batch_rho(b, Val(2))[2, :] || push!(bad_spins, i)
+        2 .* batch_tau(b, Val(2))[1, :] == batch_tau(a, Val(1)) || push!(bad_tau, i)
         s1 = batch_sigma(a, Val(1))
         for k in 1:3
             worst_σ[] = max(worst_σ[], maximum(abs.(4 .* batch_sigma(b, Val(2))[k, :] .- s1) ./ max.(s1, floatmin()) ./ eps()))
         end
     end
+    @test isempty(bad_rho)
+    @test isempty(bad_spins)
+    @test isempty(bad_tau)
     # σ_αα = |∇ρ/2|² is σ/4 up to the rounding of the squares. Measured largest: 0 (scaling by 2 is exact); bound 2 eps.
     @test worst_σ[] <= 2
 end

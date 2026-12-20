@@ -314,7 +314,7 @@ end
     @test p.input.constraints == [Constraint(FreezeBond, (2, 1, 0, 0), 1.5)]
 end
 
-@testitem "json: atom indices and hubbard symbols" setup = [Structured] begin
+@testitem "json: atom indices and hubbard symbols" setup = [Structured, Throws] begin
     using QuantumEngine.Input: parse_structured
     using QuantumEngine.Input: Constraint, FreezeAtom, FreezeBond, HubbardU
     using .Structured: nd, strict, lenient, cases
@@ -328,10 +328,14 @@ end
         (("hubbard" => nd("Fe" => 4.0, "Xx" => 1.0),), "input: t.json: hubbard.Xx: unknown element symbol \"Xx\"", :hubbard_element),
         (("dmft" => nd("u_map" => nd("Qq" => 4.0)),), "input: t.json: dmft.u_map.Qq: unknown element symbol \"Qq\"", :hubbard_element),
     ]
+    bad_strict = String[]
+    bad_case = String[]
     for (ps, msg, case) in rows
-        @test_throws msg strict(ps...)
-        @test cases(lenient(ps...)) == [case]
+        Throws.raises(msg, () -> strict(ps...)) || push!(bad_strict, msg)
+        cases(lenient(ps...)) == [case] || push!(bad_case, msg)
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_case)
     p = lenient("constraints" => [nd("freeze_atom" => 5), nd("freeze_bond" => [1, 1], "target" => 1.4)])
     @test p.input.constraints == [Constraint(FreezeAtom, (6, 0, 0, 0), nothing), Constraint(FreezeBond, (2, 2, 0, 0), 1.4)]
     @test lenient("oniom" => nd("model_atoms" => [0, 7])).input.oniom.model_atoms == [1, 8]
@@ -428,15 +432,19 @@ end
     using QuantumEngine.Input: parse_structured
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using .Structured: nd, H2
+    bad_warnings = Tuple{Bool,String}[]
+    bad_position = Tuple{Bool,String}[]
     for lenient in (false, true)
         for (u, f) in (("au", 1.0), ("AU", 1.0), ("bohr", 1.0), ("ang", ANGSTROM_TO_BOHR), ("Angstrom", ANGSTROM_TO_BOHR))
             p = parse_structured(nd("unit" => u, "geometry" => H2); source = "t.json", lenient)
-            @test isempty(p.warnings)
-            @test p.input.atoms[2].position == [0.0, 0.0, 0.7 * f]
+            isempty(p.warnings) || push!(bad_warnings, (lenient, u))
+            p.input.atoms[2].position == [0.0, 0.0, 0.7 * f] || push!(bad_position, (lenient, u))
         end
         p = parse_structured(nd("geometry" => H2); source = "t.json", lenient)
-        @test p.input.atoms[2].position == [0.0, 0.0, 0.7 * ANGSTROM_TO_BOHR]
+        p.input.atoms[2].position == [0.0, 0.0, 0.7 * ANGSTROM_TO_BOHR] || push!(bad_position, (lenient, ""))
     end
+    @test isempty(bad_warnings)
+    @test isempty(bad_position)
 end
 
 # Every key of the schema with a valid value, read strictly.
@@ -556,7 +564,7 @@ end
 # with its fallback or another key that sets the same field, `:yaml_list_length` a list of another
 # length than the field takes, `:yaml_unknown_value` an unknown word of a keyword other than those
 # with a case of their own, and `:nonfinite` a number that is not finite.
-@testitem "json: other lenient readings" setup = [Structured] begin
+@testitem "json: other lenient readings" setup = [Structured, Throws] begin
     using QuantumEngine
     using QuantumEngine.Input
     using StaticArrays: SVector
@@ -611,16 +619,25 @@ end
         (("constraints" => [nd("freeze_atom" => 0, "target" => 1.0)],), "constraints[1].target: a target applies to freeze_bond and freeze_angle", i -> i.constraints, [Constraint(FreezeAtom, (1, 0, 0, 0), nothing)], [:yaml_unknown_key]),
         (("constraints" => [nd("freeze_atom" => "a", "freeze_bond" => [0, 1])],), "constraints[1]: give one of", i -> i.constraints, [Constraint(FreezeBond, (1, 2, 0, 0), nothing)], [:yaml_constraint_index, :yaml_wrong_type]),
     ]
+    bad_strict = String[]
+    bad_cases = String[]
+    bad_value = String[]
     for (ps, msg, field, value, cs) in rows
         ps isa Pair && (ps = (ps,))
-        @test_throws msg S(ps...)
+        Throws.raises(msg, () -> S(ps...)) || push!(bad_strict, msg)
         p = L(ps...)
-        @test cases(p) == cs
-        @test isequal(field(p.input), value)
+        cases(p) == cs || push!(bad_cases, msg)
+        isequal(field(p.input), value) || push!(bad_value, msg)
     end
+    @test isempty(bad_strict)
+    @test isempty(bad_cases)
+    @test isempty(bad_value)
     # The atom forms: a list of more than 3 numbers, a position given with `x`, and a position that
     # is not a list, with which the oracle reads `x`, `y` and `z`.
     run(g, lenient) = parse_structured(nd("unit" => "bohr", "geometry" => [H2[1], g]); source = "t.json", lenient)
+    bad_strict_atom = String[]
+    bad_cases_atom = String[]
+    bad_position = String[]
     for (g, msg, pos, cs) in (
             (nd("symbol" => "H", "position" => [0.0, 0.0, 0.7, 9.0]), "geometry[2].position: expected 3 numbers, got 4", [0.0, 0.0, 0.7], [:yaml_list_length]),
             (nd("symbol" => "H", "position" => [0.0, 0.0, 0.7], "x" => 1.0), "`geometry[2].position` and `geometry[2].x` are both given", [0.0, 0.0, 0.7], [:yaml_both_keys]),
@@ -628,11 +645,14 @@ end
             (nd("symbol" => "H", "position" => "p", "z" => 0.7), "are both given", [0.0, 0.0, 0.7], [:yaml_both_keys, :yaml_wrong_type, :yaml_missing_coordinate, :yaml_missing_coordinate]),
             (nd("symbol" => "H", "y" => 0.5, "z" => 0.7), "geometry[2]: missing key `x`", [0.0, 0.5, 0.7], [:yaml_missing_coordinate]),
         )
-        @test_throws msg run(g, false)
+        Throws.raises(msg, () -> run(g, false)) || push!(bad_strict_atom, msg)
         p = run(g, true)
-        @test cases(p) == cs
-        @test p.input.atoms[2].position == pos
+        cases(p) == cs || push!(bad_cases_atom, msg)
+        p.input.atoms[2].position == pos || push!(bad_position, msg)
     end
+    @test isempty(bad_strict_atom)
+    @test isempty(bad_cases_atom)
+    @test isempty(bad_position)
     # A unit that is not a string: the oracle reads Å.
     @test_throws "unit: expected a string, got an integer" parse_structured(nd("unit" => 1, "geometry" => H2); source = "t.json")
     p = parse_structured(nd("unit" => 1, "geometry" => H2); source = "t.json", lenient = true)

@@ -268,6 +268,7 @@ end
     mol = Fixtures.water()
     na = length(mol.atoms)
     N = 3na
+    bad = Tuple[]
     for name in (:direct, :packed)
         scf, b, bs = TwoElectron.converged(mol, name)
         P = scf.density[1]
@@ -279,10 +280,11 @@ end
                 u = 3(a - 1) + k
                 # Class (b): 8 eps N S_abs, N terms and S_abs their absolute first-order sum.
                 bound = 8 * eps(Float64) * nterms * (sabsJ[u] + a_x * sabsK[u])
-                @test abs(coefficient(E2, gradient_slot(N, u)) - G[a, k]) <= bound
+                abs(coefficient(E2, gradient_slot(N, u)) - G[a, k]) <= bound || push!(bad, (name, a_x, a, k))
             end
         end
     end
+    @test isempty(bad)
 end
 
 # Each path's gradient against central differences of the energy its own builder evaluates at the
@@ -434,9 +436,7 @@ end
         @test length(rwd3.blocks) >= 3
         Gd3 = run(TwoElectronGradientWorkspace{Float64, typeof(b.path), typeof(ws1.exact), typeof(rwd3)}(b.path, ws1.exact, rwd3))
         # Class (c): the same terms summed in different orders; measured largest difference 3.2e-15, pinned at 1e-12.
-        for G in (G3, Gd, Gd3)
-            @test maximum(abs.(G .- G1)) <= 1.0e-12
-        end
+        @test all(G -> maximum(abs.(G .- G1)) <= 1.0e-12, (G3, Gd, Gd3))
         close(ws3); close(rwd); close(rwd3)
     end
 end
