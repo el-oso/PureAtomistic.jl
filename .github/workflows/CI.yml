@@ -188,11 +188,6 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      # Lines that run while a package is precompiled count only when it is precompiled here, so the
-      # package under test (and its extension) is always compiled afresh and coverage does not depend
-      # on the restored cache.
-      - name: Drop the cached compilation of the package under test
-        run: rm -rf ~/.julia/compiled/v1.*/${{ matrix.package }} ~/.julia/compiled/v1.*/${{ matrix.package }}GPUExt
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: ${{ matrix.package }}
@@ -237,11 +232,6 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      # Lines that run while a package is precompiled count only when it is precompiled here, so the
-      # package under test (and its extension) is always compiled afresh and coverage does not depend
-      # on the restored cache.
-      - name: Drop the cached compilation of the package under test
-        run: rm -rf ~/.julia/compiled/v1.*/PureXC
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: PureXC
@@ -317,11 +307,6 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      # Lines that run while a package is precompiled count only when it is precompiled here, so the
-      # package under test (and its extension) is always compiled afresh and coverage does not depend
-      # on the restored cache.
-      - name: Drop the cached compilation of the package under test
-        run: rm -rf ~/.julia/compiled/v1.*/QuantumEngine
       - uses: julia-actions/julia-buildpkg@v1
         with:
           project: QuantumEngine
