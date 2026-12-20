@@ -219,7 +219,6 @@ end
     @test isempty(bad_fourth)
 end
 
-
 # Cu and Cu²⁺ in def2-SVP, whose Cartesian d and f shells hold s- and p-type combinations: the
 # electrons of the atomic density in each l, counted on the combinations written out in `l_electrons`,
 # equal the configuration's. Class (b): each count is a trace of products over at most n² entries,
@@ -468,66 +467,4 @@ end
     Po, Pαo, Pβo = OffsetArray(zeros(3, 3), 5, -1), OffsetArray(zeros(3, 3), -3, 2), view(zeros(4, 4), 2:4, 1:3)
     @test _sad_assemble!(Po, Pαo, Pβo, args...) === Po
     @test parent(Po) == P && parent(Pαo) == Pα && collect(Pβo) == Pβ
-end
-
-# The SAD kernels allocate nothing on preallocated arguments; the entry points and the kernels hold
-# (:typestable, :noboxing) on their concrete signatures.
-@testitem "_sad_assemble!: allocation-free" tags = [:checks] setup = [Fixtures, SADRef] begin
-    using QuantumEngine.SCF: SADGuess, SCFState, SCFOptions, RestrictedReference, UnrestrictedReference, HartreeFock, DirectJK,
-        EigenWorkspace, _sad_assemble!, _spherical_occupations!, _SphericalAtom, _SADStart, _natural_orbitals!, _guess!,
-        _prepare_guess, _sad_atom, _check_guess_atoms, ground_state_configuration, run_scf, _occupy_channel!,
-        _configuration_counts, _guess_occupied, _max_occupied, _atom_basis, _same_shells,
-        _atomic_options, _cartesian_l_projector
-    using QuantumEngine.Integrals: overlap
-    using StrictModeTest
-    using LinearAlgebra: I
-    mol = Fixtures.water()
-    bs = build_basis(mol, "sto-3g")
-    n = bs.nao
-    st = SCFState(UnrestrictedReference(), mol, bs, HartreeFock(DirectJK()); guess = SADGuess())
-    close(st)
-    start = _prepare_guess(SADGuess(), mol, bs, st.Shalf, st.options, QuantumEngine.Integrals.boys!, QuantumEngine.Integrals.boys!)
-    P, Pα, Pβ = zeros(n, n), zeros(n, n), zeros(n, n)
-    @test (@test_noalloc _sad_assemble!(P, Pα, Pβ, start.atoms_P, start.open_D, start.ranges, start.spins)) === P
-    C, occ = zeros(n, n), zeros(n)
-    ws = EigenWorkspace{Float64}(n)
-    @test (@test_noalloc _natural_orbitals!(C, occ, P, st.X, start, ws, 2.0)) === C
-    @test (@test_noalloc _guess!(st.P, st.C, st.ε, st.occ, start, st.S, st.H, st.X, ws, (5, 5), st.options)) === 0.0
-    O = Molecule([Atom("O", [0.0, 0.0, 0.0])])
-    bO = build_basis(O, "sto-3g")
-    rule = _SphericalAtom{Float64}(bO, ground_state_configuration(8, 0))
-    CO = Matrix{Float64}(I(bO.nao))
-    @test (@test_noalloc _spherical_occupations!(zeros(bO.nao), CO, overlap(bO), rule)) === 0.0
-    sigs = Any[
-        (_sad_assemble!, (Matrix{T}, Matrix{T}, Matrix{T}, Vector{Matrix{T}}, Vector{Matrix{T}}, Vector{UnitRange{Int}}, Vector{T})) for T in (Float64, Float32)
-    ]
-    for T in (Float64, Float32)
-        push!(sigs, (_spherical_occupations!, (Vector{T}, Matrix{T}, Matrix{T}, _SphericalAtom{T})))
-        push!(sigs, (_natural_orbitals!, (Matrix{T}, Vector{T}, Matrix{T}, Matrix{T}, _SADStart{T}, EigenWorkspace{T}, T)))
-    end
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-    # The `!` functions of a state and of the atomic rule, on the argument types of their calls.
-    sA = first(atomic_state("O", "sto-3g"; options = SCFOptions()))
-    close(sA)
-    noalloc = Any[
-        (_occupy_channel!, typeof.((st.occ[1], st.ε[1], st.C[1], st, 1, 1))),
-        (_occupy_channel!, typeof.((sA.occ[1], sA.ε[1], sA.C[1], sA, 1, 2))),
-        (_guess!, typeof.((st.P, st.C, st.ε, st.occ, start, st.S, st.H, st.X, ws, st.nelec, st.options))),
-        (_guess!, typeof.((sA.P, sA.C, sA.ε, sA.occ, rule, sA.S, sA.H, sA.X, ws, sA.nelec, sA.options))),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:typestable, :noboxing, :noalloc)))
-    b = QuantumEngine.Integrals.boys!
-    entry = Any[
-        (ground_state_configuration, (Int, Int)), (_check_guess_atoms, (SADGuess, RestrictedReference, typeof(mol))),
-        (_configuration_counts, (NTuple{4, Int},)), (_guess_occupied, (SADGuess, typeof(mol))),
-        (_max_occupied, typeof.((bs, mol, st.options, SADGuess()))),
-        (_prepare_guess, typeof.((SADGuess(), mol, bs, st.Shalf, st.options, b, b))),
-        (_sad_atom, typeof.((O.atoms[1], 0, bO, st.options, b, b))), (_atom_basis, (typeof(bs), Int)),
-        (_same_shells, (typeof(bs), typeof(bs))), (_atomic_options, (typeof(st.options),)),
-        (_SphericalAtom{Float64}, (typeof(bO), NTuple{4, Int})),
-    ]
-    for T in (Float64, Float32)
-        push!(entry, (_cartesian_l_projector, (Type{T}, Int, Int)))
-    end
-    @test all(f -> f.status === :pass, test_signatures(entry; guarantees = (:typestable, :noboxing)))
 end

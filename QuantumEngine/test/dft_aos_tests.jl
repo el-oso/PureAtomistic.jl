@@ -129,7 +129,6 @@ end
     end
 end
 
-
 @testitem "aos: batch and views" setup = [Fixtures, AOCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.Basis: ncart
@@ -200,33 +199,6 @@ end
     s6 = Shell([0.0, 0.0, 0.0], 1, 6, [1.0], [1.0], 0)
     bs6 = BasisSet([s6], 28, "t")
     @test_throws "dft: shell 1 has l = 6; the AO evaluation supports l ≤ 5" evaluate_aos!(AOBatch{Float64}(28, 4), bs6, pts, 1:4, [1])
-end
-
-@testitem "aos: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, AOCheck] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.Basis: BasisSet
-    using QuantumEngine.DFT: DFT, AOBatch, evaluate_aos!, ao_values
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g*", T)
-        pts = AOCheck.random_points(T, 6, 5)
-        batch = AOBatch{T}(bs.nao, 8)
-        shells = collect(1:length(bs.shells))
-        @test (@test_noalloc evaluate_aos!(batch, bs, pts, 1:6, shells)) === batch
-        @test (@test_noalloc evaluate_aos!(batch, bs, pts, 1:6, shells; derivatives = 0)) === batch
-        V = Vector{T}
-        sigs = Any[
-            (evaluate_aos!, (AOBatch{T}, BasisSet{T}, Matrix{T}, UnitRange{Int}, Vector{Int})),
-            (Core.kwcall, (NamedTuple{(:derivatives,), Tuple{Int}}, typeof(evaluate_aos!), AOBatch{T}, BasisSet{T}, Matrix{T}, UnitRange{Int}, Vector{Int})),
-            (DFT._ao_radial!, (V, V, V, V, V, V, Int, Int)),
-            (DFT._vexp, (T,)),
-            (DFT._component_norm, (Type{T}, Int, Int, Int)),
-            (DFT.ao_values, (AOBatch{T},)),
-            (DFT.ao_gradient, (AOBatch{T}, Int)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    end
 end
 
 @testitem "aos: the primitive-major form holds the policy" tags = [:checks] setup = [Fixtures, AOCheck] begin

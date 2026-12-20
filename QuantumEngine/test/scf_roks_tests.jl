@@ -201,18 +201,6 @@ end
     end
 end
 
-
-# The AO-basis DIIS error on its concrete signatures.
-@testitem "roks: strict DIIS error" tags = [:checks] setup = [Fixtures, ROKSRef] begin
-    using QuantumEngine.SCF
-    using StrictModeTest: test_signatures
-    for T in (Float64, Float32)
-        M = Matrix{T}
-        res = test_signatures(Any[(SCF._rohf_diis_error!, (M, M, M, M, M, M))]; guarantees = (:typestable, :noboxing, :noalloc))
-        @test all(x -> x.status === :pass, res)
-    end
-end
-
 # A Float32 run against the Float64 run of the same case.
 @testitem "roks: float32" setup = [Fixtures, ROKSRef] begin
     using QuantumEngine.SCF: RestrictedOpenReference, KohnSham, DirectJK, run_scf, SCFOptions
@@ -249,22 +237,6 @@ end
     @test_throws "scf: run_scf takes no stability request for a restricted open-shell run" run_scf(RestrictedOpenReference(), mol, bs, KohnSham(spec(:pbe), DirectJK()); stability = :check)
     r = roks(mol, "sto-3g", :pbe)
     @test_throws "not implemented (10 §KS stability)" stability(r, mol, bs, HartreeFock(DirectJK()))
-end
-
-# One ROKS iteration allocates nothing, in both element types.
-@testitem "scf_step!: roks allocation-free" tags = [:checks] setup = [Fixtures, ROKSRef] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedOpenReference, KohnSham, DirectJK, scf_step!, IterationRecord
-    using StrictModeTest: @test_noalloc
-    mol = Fixtures.o2_triplet()
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "sto-3g", T)
-        st = SCFState(RestrictedOpenReference(), mol, bs, KohnSham(spec(:pbe, T), DirectJK()); options = SCFOptions{T}())
-        for _ in 1:3
-            scf_step!(st)
-        end
-        @test (@test_noalloc scf_step!(st)) isa IterationRecord{T}
-        close(st)
-    end
 end
 
 # The ROKS energy minimized directly over the orbital rotations (`test/reference/fermi/roks.jl`:
@@ -304,24 +276,5 @@ end
         println("roks: $(key), E_GWH − E_ref = $(eg - r["roks_total_energy"]), E_core − E_ref = $(ec - r["roks_total_energy"]), bound $(bound) (reference $(r["restart_spread"])); iterations $(rg.iterations), $(rc.iterations); final commutator $(rg.history[end].commutator), $(rc.history[end].commutator)")
         @test abs(eg - r["roks_total_energy"]) <= bound
         @test abs(ec - r["roks_total_energy"]) <= bound
-    end
-end
-
-# The check of a reference against a method, on its concrete signatures.
-@testitem "roks: strict signatures" tags = [:checks] setup = [Fixtures, ROKSRef] begin
-    using QuantumEngine.SCF
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, RestrictedOpenReference, KohnSham, HartreeFock, DirectJK
-    using StrictModeTest: test_signatures
-    for T in (Float64, Float32)
-        sp = spec(:pbe, T)
-        ks, hf = typeof(KohnSham(sp, DirectJK())), typeof(HartreeFock(DirectJK()))
-        sigs = Any[
-            (SCF._check_reference_method, (RestrictedOpenReference, ks)),
-            (SCF._check_reference_method, (RestrictedOpenReference, hf)),
-            (SCF._check_reference_method, (RestrictedReference, ks)),
-            (SCF._check_reference_method, (UnrestrictedReference, ks)),
-        ]
-        res = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-        @test all(x -> x.status === :pass, res)
     end
 end

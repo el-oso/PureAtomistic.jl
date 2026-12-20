@@ -145,19 +145,10 @@ end
     @test_throws "gradients: X must be 4 × at least 2 for 1 occupied orbitals, got 4 × 1" energy_weighted_density!(zeros(4, 4), zeros(4, 1), C, ε, occ, 2)
 end
 
-@testitem "gradients: result and W hold the StrictMode policy" tags = [:checks] setup = [WeightedCheck] begin
-    using QuantumEngine.Gradients: GradientResult, energy_weighted_density!
-    using StrictModeTest: test_signatures, @test_noalloc
-    for T in (Float64, Float32)
-        C, ε, occ = map(x -> T.(x), WeightedCheck.orbitals(8, WeightedCheck.CLOSED, 15))
-        W, X = zeros(T, 8, 8), zeros(T, 8, 14)
-        @test (@test_noalloc energy_weighted_density!(W, X, C, ε, occ, 10)) === W
-        V = SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}
-        sigs = Any[
-            (energy_weighted_density!, (Matrix{T}, Matrix{T}, Matrix{T}, Vector{T}, Vector{T}, Int)),
-            (energy_weighted_density!, (V, Matrix{T}, V, Vector{T}, Vector{T}, Int)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-        @test all(f -> f.status === :pass, test_signatures(Any[(GradientResult{T}, (Int,))]; guarantees = (:typestable, :noboxing)))
-    end
+# Type constructors are not swept.
+@testitem "gradients: result constructor holds the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.Gradients: GradientResult
+    using StrictModeTest: test_signatures
+    sigs = Any[(GradientResult{T}, (Int,)) for T in (Float64, Float32)]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end

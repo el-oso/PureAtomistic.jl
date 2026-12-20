@@ -150,20 +150,11 @@ end
     @test collect(orders) == [pruned_order(scheme, 6, x, 434) for x in r]
 end
 
-@testitem "pruning: strict signatures" tags = [:checks] begin
-    using QuantumEngine.DFT: DFT, PruningScheme, nwchem_default, pruned_order
+# Type constructors are not swept.
+@testitem "pruning: constructor holds the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.DFT: DFT
     using StrictModeTest: test_signatures
-    sigs = Any[
-        (nwchem_default, ()), (pruned_order, (PruningScheme, Int, Float64, Int)), (pruned_order, (PruningScheme, Int, Float32, Int)),
-        (DFT._pruning_orders, (PruningScheme, Int)), (DFT.check_pruning, (PruningScheme, Int)), (DFT._nwchem_index, (Int,)),
-        (DFT._shell_orders, (DFT.AtomicGridSpec, Int, Vector{Float64})),
-        (==, (DFT.ShellPartition, DFT.ShellPartition)), (==, (DFT.AtomicGridSpec, DFT.AtomicGridSpec)),
-        (hash, (DFT.ShellPartition, UInt)), (hash, (DFT.AtomicGridSpec, UInt)),
-        (DFT.check_pruning, (DFT.ShellPartition, Int)), (DFT.check_partition, (DFT.ShellPartition, Int)),
-        (DFT.ShellPartition, (Symbol, Vector{Tuple{Int, Int}})), (DFT._sg_table, (Vector{DFT.SGRow},)),
-        (DFT._sg_like, (Dict{Int, Tuple{Float64, Vector{Tuple{Int, Int}}}}, Symbol, Int, Int, Int)),
-        (DFT.sg2_like, (Int,)), (DFT.sg3_like, (Int,)), (DFT.sg2_like_specs, ()), (DFT.sg3_like_specs, ()),
-    ]
+    sigs = Any[(DFT.ShellPartition, (Symbol, Vector{Tuple{Int, Int}}))]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 

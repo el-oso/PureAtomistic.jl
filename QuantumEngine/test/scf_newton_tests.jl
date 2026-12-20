@@ -90,7 +90,6 @@ end
     close(st)
 end
 
-
 # The restricted open-shell gradient is the slope of the energy along `C exp(hX)`, and the Hessian
 # product is its derivative: the central differences (with the Richardson estimate of their truncation
 # error and the rounding of the energies) of the energy and of the gradient along a fixed rotation.
@@ -115,7 +114,6 @@ end
     @test abs(dot(κ, Hκ) - D2(h)) <= 2 * (t2 + 4δE / h^2)
     close(st)
 end
-
 
 # A run switched to Newton steps ends on the Roothaan–DIIS energy and the same stable state (OH in
 # STO-3G, which the Roothaan–DIIS run converges), and every iteration after the switch is a Newton
@@ -173,63 +171,4 @@ end
     @test_throws "scf: newton_below with smearing = :fermi_dirac is not defined" SCFState(
         UnrestrictedReference(), oh, bs, m; options = SCFOptions(newton_below = 0.1, smearing = :fermi_dirac, smearing_width = 0.01),
     )
-end
-
-
-# StrictMode proofs of the new functions on their concrete signatures, and allocation of the kernels.
-@testitem "newton: kernels are allocation-free and strict" tags = [:checks] setup = [Fixtures, NewtonRef] begin
-    using QuantumEngine.SCF: SCF, SCFOptions, UnrestrictedReference, RestrictedReference, RestrictedOpenReference, HartreeFock, PackedJK, WithField
-    using StrictModeTest: test_signatures, @test_noalloc
-    st = unconverged_state()
-    ws, g = newton_point(st)
-    m = length(g)
-    x, r, z, p, Hp = ntuple(_ -> zeros(m), 5)
-    SCF._newton_cg!(x, r, z, p, Hp, ws, g, m)
-    @test (@test_noalloc SCF._newton_cg!(x, r, z, p, Hp, ws, g, m)) isa Int
-    SCF._orbital_gradient!(g, ws, st.F)
-    @test (@test_noalloc SCF._orbital_gradient!(g, ws, st.F)) === g
-    V, W = Vector{Float64}, typeof(ws)
-    M = typeof(st.builder)
-    O = SCFOptions{Float64}
-    sigs = Any[
-        (SCF._newton_cg!, (V, V, V, V, V, W, V, Int)),
-        (SCF._orbital_gradient!, (V, W, typeof(st.F))),
-        (SCF._newton_iterate, (typeof(st),)),
-        (SCF._newton_due, (typeof(st),)),
-        (SCF._boundary_step, (V, V, Float64)),
-        (SCF._rotate, (typeof(st.C), typeof(st.C), Float64)),
-        (SCF._newton_components, (typeof(st), typeof(st.P), SCF.EnergyComponents{Float64})),
-        (SCF._stability_workspace, (M, Symbol, typeof(st.F), typeof(st.C), typeof(st.occ))),
-        (SCF._generators, (typeof(st.C), typeof(st.occ), V)),
-        (SCF._check_newton, (UnrestrictedReference, HartreeFock{PackedJK}, O)),
-        (SCF._check_newton, (RestrictedReference, HartreeFock{PackedJK}, O)),
-        (SCF._check_newton, (RestrictedOpenReference, HartreeFock{PackedJK}, O)),
-        (SCF._newton_workspace, (typeof(st),)),
-        (SCF._newton_generators, (typeof(st), W, V)),
-        (SCF._newton_commutator!, (typeof(st),)),
-    ]
-    # The restricted open-shell instantiations.
-    sr = perturbed_state(; ref = RestrictedOpenReference())
-    wr, gr = newton_point(sr)
-    @test (@test_noalloc SCF._orbital_gradient!(gr, wr, sr.F)) === gr
-    @test (@test_noalloc SCF._rohf_rotation!(wr.X, gr, wr.nc, wr.nc + wr.no)) === wr.X
-    Mr, Wr, Mat = typeof(sr.builder), typeof(wr), Matrix{Float64}
-    append!(
-        sigs, Any[
-            (SCF._orbital_gradient!, (V, Wr, typeof(sr.F))),
-            (SCF._newton_iterate, (typeof(sr),)),
-            (SCF._newton_due, (typeof(sr),)),
-            (SCF._rotate, (typeof(sr.C), Mat, Float64)),
-            (SCF._newton_components, (typeof(sr), typeof(sr.P), SCF.EnergyComponents{Float64})),
-            (SCF._newton_workspace, (typeof(sr),)),
-            (SCF._newton_generators, (typeof(sr), Wr, V)),
-            (SCF._newton_commutator!, (typeof(sr),)),
-            (SCF._rohf_workspace, (Mr, typeof(wr.u), typeof(sr.F), Mat, Int, Int)),
-            (SCF._rohf_rotation!, (Mat, V, Int, Int)),
-            (SCF._newton_cg!, (V, V, V, V, V, Wr, V, Int)),
-        ],
-    )
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    close(sr)
-    close(st)
 end

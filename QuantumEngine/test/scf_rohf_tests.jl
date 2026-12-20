@@ -340,60 +340,6 @@ end
     @test energy_weighted_density!(E0, (zeros(0, 0),), (zeros(0, 0),), (zeros(0),), ws0) === E0
 end
 
-@testitem "rohf_fock!: allocation-free" tags = [:checks] setup = [Fixtures, ROHFRef] begin
-    using QuantumEngine.SCF: EigenWorkspace, rohf_fock!, rohf_gradient!, RestrictedOpenReference, nspin
-    using StrictModeTest: test_signatures, @test_noalloc
-    c = open_shell_case(Fixtures.o2_triplet(), "sto-3g")
-    _, Fa, Fb = energy_and_fock(c, c.C)
-    n = c.n
-    v(A) = view(A, axes(A, 1), axes(A, 2))
-    for T in (Float64, Float32)
-        ws = EigenWorkspace{T}(n)
-        FR, R, E = zeros(T, n, n), zeros(T, n, n), zeros(T, n, n)
-        fa, fb, C, SC, can = T.(Fa), T.(Fb), T.(c.C), T.(c.SC), (T(0.5), T(0.5), T(0.5))
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc rohf_fock!(FR, R, fa, fb, C, SC, c.nc, c.no, can, ws)) === FR
-        @test (@test_noalloc rohf_gradient!(E, R, c.nc, c.no)) === E
-        vFR, vR, vE = v(FR), v(R), v(E)
-        @test (@test_noalloc rohf_fock!(vFR, vR, v(fa), v(fb), v(C), v(SC), c.nc, c.no, can, ws)) === vFR
-        @test (@test_noalloc rohf_gradient!(vE, vR, c.nc, c.no)) === vE
-        M, SM = Matrix{T}, typeof(vR)
-        sigs = Any[
-            (rohf_fock!, (M, M, M, M, M, M, Int, Int, NTuple{3, T}, EigenWorkspace{T})),
-            (rohf_fock!, (SM, SM, SM, SM, SM, SM, Int, Int, NTuple{3, T}, EigenWorkspace{T})),
-            (rohf_gradient!, (M, M, Int, Int)),
-            (rohf_gradient!, (SM, SM, Int, Int)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-    end
-    @test all(f -> f.status === :pass, test_signatures(Any[(nspin, (RestrictedOpenReference,))]; guarantees = (:typestable, :noboxing)))
-end
-
-@testitem "energy_weighted_density!: allocation-free" tags = [:checks] setup = [Fixtures, ROHFRef] begin
-    using QuantumEngine.SCF: EigenWorkspace, energy_weighted_density!
-    using StrictModeTest: test_signatures, @test_noalloc
-    c = open_shell_case(Fixtures.o2_triplet(), "sto-3g")
-    _, Fa, Fb, oa, ob = energy_and_fock(c, c.C)
-    n = c.n
-    v(A) = view(A, axes(A)...)
-    for T in (Float64, Float32)
-        ws = EigenWorkspace{T}(n)
-        W, C, fa, fb, a, b = zeros(T, n, n), T.(c.C), T.(Fa), T.(Fb), T.(oa), T.(ob)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc energy_weighted_density!(W, (C,), (fa,), (a,), ws)) === W
-        @test (@test_noalloc energy_weighted_density!(W, (C, C), (fa, fb), (a, b), ws)) === W
-        vW, vC, vf, vg, va, vb = v(W), v(C), v(fa), v(fb), v(a), v(b)
-        @test (@test_noalloc energy_weighted_density!(vW, (vC, vC), (vf, vg), (va, vb), ws)) === vW
-        M, V, SM, SV = Matrix{T}, Vector{T}, typeof(vW), typeof(va)
-        sigs = Any[
-            (energy_weighted_density!, (M, Tuple{M}, Tuple{M}, Tuple{V}, EigenWorkspace{T})),
-            (energy_weighted_density!, (M, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, EigenWorkspace{T})),
-            (energy_weighted_density!, (SM, NTuple{2, SM}, NTuple{2, SM}, NTuple{2, SV}, EigenWorkspace{T})),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-    end
-end
-
 @testmodule ROHFRun begin
     using QuantumEngine
     using QuantumEngine.SCF: run_scf, SCFOptions, HartreeFock, DirectJK
@@ -599,29 +545,6 @@ end
     @test rc.energy - rg.energy > 0.1
 end
 
-# The ROHF iteration allocates nothing on every J/K path and in both element types.
-@testitem "scf_step!: rohf allocation-free" tags = [:checks] setup = [Fixtures, RISCF] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedOpenReference, HartreeFock, DirectJK, PackedJK, RIJK, scf_step!,
-        IterationRecord
-    using QuantumEngine.System: Molecule
-    using StrictModeTest: @test_noalloc
-    water = Fixtures.water()
-    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
-    for (mol, T) in ((cation, Float64), (Fixtures.o2_triplet(), Float64), (cation, Float32))
-        bs = build_basis(mol, "sto-3g", T)
-        paths = T === Float64 ? (DirectJK(), PackedJK(), RIJK(aux_set(mol, "universal"))) : (DirectJK(), PackedJK())
-        for path in paths, o in (SCFOptions{T}(), SCFOptions{T}(level_shift = T(0.3), damping = T(0.2)))
-            st = SCFState(RestrictedOpenReference(), mol, bs, HartreeFock(path); options = o)
-            for _ in 1:3
-                scf_step!(st)
-            end
-            # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-            @test (@test_noalloc scf_step!(st)) isa IterationRecord{T}
-            close(st)
-        end
-    end
-end
-
 # The ROHF determinant energy minimized directly over the orbital rotations on libcint integrals
 # (`test/reference/fermi/rohf.jl`, PureTaylor gradients, Optim LBFGS to a gradient norm of 1e-10) in
 # the same basis, against the run of `SCF`. OH: the minimum. O2: the reference's first minimization,
@@ -681,52 +604,4 @@ end
     level_shift!(F, I5, Pa, s / 2, ws)
     level_shift!(F, I5, Pb, s / 2, ws)
     @test F ≈ Diagonal([0.0, 0, s / 2, s, s]) atol = 1.0e-14
-end
-
-# Every restricted open-shell method of the run, its result and its checkpoint, on its concrete
-# signatures in both element types.
-@testitem "rohf: strict signatures" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.SCF
-    using QuantumEngine.SCF: SCFState, SCFOptions, SCFResult, RestrictedOpenReference, HartreeFock, DirectJK, GWHGuess, CoreGuess,
-        DefaultGuess, DensityGuess, SADGuess, EigenWorkspace
-    using QuantumEngine.System: Molecule
-    using QuantumEngine.IO: QChkContainer
-    using StrictModeTest: test_signatures
-    RO = RestrictedOpenReference
-    water = Fixtures.water()
-    cation = Molecule(water.atoms; charge = 1, multiplicity = 2)
-    for T in (Float64, Float32)
-        bs = build_basis(cation, "sto-3g", T)
-        st = SCFState(RO(), cation, bs, HartreeFock(DirectJK()); options = SCFOptions{T}())
-        r = run_scf(RO(), cation, bs, HartreeFock(DirectJK()); options = SCFOptions{T}())
-        M, V = Matrix{T}, Vector{T}
-        RT = typeof(r)
-        sigs = Any[
-            (SCF._start!, (RO, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, GWHGuess, M, M, M, EigenWorkspace{T}, NTuple{2, Int}, SCFOptions{T})),
-            (SCF._start!, (RO, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, CoreGuess, M, M, M, EigenWorkspace{T}, NTuple{2, Int}, SCFOptions{T})),
-            (SCF._mix!, (RO, M, M, M, Int, Bool, Bool, T)),
-            (SCF._result, (typeof(st),)),
-            (SCF._diis_dim, (RO, Int, Int)),
-            (SCF._check_counts, (RO, Int, Int)),
-            (SCF._check_reference_options, (RO, SCFOptions{T})),
-            (SCF._check_guess, (DensityGuess{2, T}, RO, Int)),
-            (SCF._guess_kind, (DefaultGuess, RO)),
-            (SCF._channels, (RO,)),
-            (SCF._nelec, (RO, Int, Int)),
-            (SCF._oracle_stop, (RO, Int, Bool, Bool, Bool)),
-            (SCF._reference_tag, (RO,)),
-            (SCF._scf_group, (RT,)),
-            (SCF._check_header, (QChkContainer, RO, Type{T})),
-            (SCF.spin_contamination, (RT, M)),
-            (SCF.total_density, (RT,)),
-            (SCF.alpha_density, (RT,)),
-            (SCF.beta_density, (RT,)),
-        ]
-        for (f, args) in sigs
-            guarantees = endswith(String(nameof(f)), "!") ? (:typestable, :noboxing, :noalloc) : (:typestable, :noboxing)
-            res = test_signatures(Any[(f, args)]; guarantees)
-            @test all(x -> x.status === :pass, res)
-        end
-        close(st)
-    end
 end

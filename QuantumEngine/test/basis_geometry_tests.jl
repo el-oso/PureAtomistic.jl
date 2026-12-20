@@ -261,22 +261,6 @@ end
     @test (@test_noalloc pair_sum(bs)) == sum(i + j for i in 1:3 for j in 1:i)
 end
 
-@testitem "basis: helper signatures" tags = [:checks] begin
-    using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm, contraction_renorm, ao_range, Shell
-    using StrictMode, StrictModeTest
-    StrictMode.assert_enabled()
-    sigs = [
-        (ncart, (Int,)),
-        (cartesian_component, (Int, Int)),
-        (primitive_norm, (Float64, Int, Int, Int)),
-        (primitive_norm, (Float32, Int, Int, Int)),
-        (contraction_renorm, (Vector{Float64}, Vector{Float64}, Int)),
-        (contraction_renorm, (Vector{Float32}, Vector{Float32}, Int)),
-        (ao_range, (Shell{Float64},)),
-    ]
-    @test (test_signatures(sigs; guarantees = (:typestable, :noalloc)); true)
-end
-
 # The StrictMode sweep judges no type constructor, so this item proves the constructors of the
 # seven basis types type-stable and allocation-free in Float64 and Float32, inner and outer, except
 # `ElementBasis` given an `ECPPotential`, which the item shows allocates.

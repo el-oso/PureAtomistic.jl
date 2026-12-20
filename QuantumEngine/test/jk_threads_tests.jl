@@ -61,37 +61,6 @@ end
     @test IntegralsThreads.passed("packed threads: unreachable workspaces")
 end
 
-# The compiled signatures of the threaded packed J/K and build: the workspace entry points, the
-# chunk entries, the per-row and per-quartet kernels, the checks and the pool lifecycle.
-@testitem "packed threads: strict signatures" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Integrals: Integrals, MDEngine, PackedJKWorkspace, ERIWorkspace, jk!, park!, unpark!, boys!
-    using StrictModeTest: test_signatures
-    sigs = Any[]
-    for T in (Float64, Float32)
-        M, WS, E = Matrix{T}, PackedJKWorkspace{T}, MDEngine{T, typeof(boys!)}
-        Job, BJob = Integrals._PackedJob{T}, Integrals._PackedBuildJob{T, E}
-        append!(
-            sigs, Any[
-                (jk!, (Tuple{M}, Tuple{M}, WS, Tuple{M})), (jk!, (NTuple{2, M}, NTuple{2, M}, WS, NTuple{2, M})),
-                (park!, (WS,)), (unpark!, (WS,)), (close, (WS,)),
-                (Integrals.chunk!, (Job, Int, Int)), (Integrals.chunk!, (BJob, Int, Int)),
-                (Integrals._packed_chunk!, (Job, Int, Int, Tuple{M}, Tuple{M}, Tuple{M})),
-                (Integrals._packed_chunk!, (Job, Int, Int, NTuple{2, M}, NTuple{2, M}, NTuple{2, M})),
-                (Integrals._packed_threaded!, (Tuple{M}, Tuple{M}, WS, Tuple{M}, Val{true})),
-                (Integrals._packed_threaded!, (Tuple{M}, Tuple{M}, WS, Tuple{M}, Val{false})),
-                (Integrals._packed_rows!, (Tuple{M}, Tuple{M}, Vector{T}, Int, Tuple{M}, Val{true}, Int, Int)),
-                (Integrals._packed_rows!, (Tuple{M}, Tuple{M}, Vector{T}, Int, Tuple{M}, Val{false}, Int, Int)),
-                (Integrals._packed_row!, (Tuple{M}, Tuple{M}, Tuple{M}, Vector{T}, Int, Int, Int, Val{true})),
-                (Integrals._packed_build!, (Vector{T}, Array{T, 4}, ERIWorkspace{T}, E, Int, Int)),
-                (Integrals._packed_quartet!, (Vector{T}, Array{T, 4}, ERIWorkspace{T}, E, Int, Int, Int, Int)),
-                (Integrals._check_packed_workspace, (Type{T}, Int, Int, Int)),
-            ]
-        )
-    end
-    results = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test all(r -> r.status === :pass, results)
-end
-
 @testitem "one-electron threads: matches serial" setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("one-electron threads: matches serial")
 end
@@ -118,77 +87,4 @@ end
 
 @testitem "ri threads: allocations" tags = [:checks] setup = [IntegralsThreads] begin
     @test IntegralsThreads.passed("ri threads: allocations")
-end
-
-# The compiled signatures that park and restart worker pools: the chunk workers, the J/K workspace
-# and RI context, the Fock builders and the SCF loop that parks them.
-@testitem "park!: strict signatures" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine
-    using QuantumEngine.Integrals: Integrals, ChunkWorkers, JKWorkspace, MDEngine, RIContext, park!, unpark!, run_chunks!
-    using QuantumEngine.SCF: SCF, SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, RIJK
-    using QuantumEngine.IO: Logger
-    using StrictModeTest: test_signatures, @test_noalloc
-    struct ParkJob end
-    Integrals.chunk!(::ParkJob, ::Int, ::Int) = nothing
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    aux = build_basis(mol, "def2-universal-jkfit")
-    ws = JKWorkspace(MDEngine(bs))
-    ctx = RIContext(bs, aux)
-    sts = [SCFState(RestrictedReference(), mol, bs, m) for m in (HartreeFock(DirectJK()), HartreeFock(RIJK(aux)))]
-    sigs = Any[
-        (park!, (ChunkWorkers{ParkJob},)),
-        (unpark!, (ChunkWorkers{ParkJob},)),
-        (Integrals._start_pool, (Type{ParkJob}, Int)),
-        (close, (ChunkWorkers{ParkJob},)),
-        (Integrals._pool_is_live, (Int,)),
-        (park!, (typeof(ws),)),
-        (unpark!, (typeof(ws),)),
-        (park!, (typeof(ctx),)),
-        (unpark!, (typeof(ctx),)),
-    ]
-    z = zeros(bs.nao, bs.nao)
-    ks = SCF.fock_builder(
-        SCF.KohnSham(QuantumEngine.DFT.resolve_functional(Val(:pbe), Float64), DirectJK()), RestrictedReference(), bs, mol, z, z;
-        nworkers = 1, memory_limit_bytes = 512_000_000
-    )
-    append!(
-        sigs, Any[
-            (run_chunks!, (ChunkWorkers{ParkJob}, ParkJob, Int, Int)),
-            (park!, (typeof(ks),)),
-            (unpark!, (typeof(ks),)),
-            (park!, (typeof(ks.xc.ws),)),
-            (unpark!, (typeof(ks.xc.ws),)),
-            (SCF._park_xc, (typeof(ks.xc),)),
-            (SCF._unpark_xc, (typeof(ks.xc),)),
-            (SCF._park_xc, (Nothing,)),
-            (SCF._unpark_xc, (Nothing,)),
-        ]
-    )
-    for st in sts
-        push!(sigs, (park!, (typeof(st.builder),)))
-        push!(sigs, (unpark!, (typeof(st.builder),)))
-        push!(sigs, (SCF._resume_scf, (typeof(st), Logger{Base.DevNull, Base.DevNull}, Threads.Atomic{Bool})))
-    end
-    results = test_signatures(sigs; guarantees = (:typestable, :noboxing))
-    @test all(r -> r.status === :pass, results)
-    # `park!` and `unpark!` only flip a state flag, so each is proved allocation-free on its concrete types.
-    cw = ChunkWorkers{ParkJob}(1)
-    @test isnothing(@test_noalloc park!(cw))
-    @test isnothing(@test_noalloc unpark!(cw))
-    @test isnothing(@test_noalloc park!(ws))
-    @test isnothing(@test_noalloc unpark!(ws))
-    @test isnothing(@test_noalloc park!(ctx))
-    @test isnothing(@test_noalloc unpark!(ctx))
-    @test isnothing(@test_noalloc park!(ks))
-    @test isnothing(@test_noalloc unpark!(ks))
-    @test isnothing(@test_noalloc park!(ks.xc.ws))
-    @test isnothing(@test_noalloc unpark!(ks.xc.ws))
-    for st in sts
-        @test isnothing(@test_noalloc park!(st.builder))
-        @test isnothing(@test_noalloc unpark!(st.builder))
-    end
-    close(cw)
-    foreach(close, sts)
-    close(ks)
 end

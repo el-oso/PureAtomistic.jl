@@ -676,26 +676,6 @@ end
     close(b)
 end
 
-@testitem "field: allocation-free" tags = [:checks] setup = [Fixtures, FockRef] begin
-    using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, WithField,
-        fock_builder, fock!, EnergyComponents
-    using StrictModeTest
-    using StaticArrays: SVector
-    bs, mol, S, H = water_setup(Fixtures.water())
-    n = bs.nao
-    for path in (DirectJK(), PackedJK()), ref in (RestrictedReference(), UnrestrictedReference())
-        N = QuantumEngine.SCF.nspin(ref)
-        b = fock_builder(WithField(HartreeFock(path), SVector(0.0, 0.0, 0.01)), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-        P = ntuple(_ -> fill(0.05, n, n), N)
-        C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
-        F = ntuple(_ -> zeros(n, n), N)
-        fock!(F, b, P, C, occ)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc fock!(F, b, P, C, occ)) isa EnergyComponents{Float64}
-        close(b)
-    end
-end
-
 # A decorator wraps a decorated builder: two nested fields act as their sum. Class (b): the F
 # difference is a sum of products with one rounding each, 8 eps |F| per entry, and the energy term
 # is two sums of n² products, 2 n² eps Σ|P D_k f_k|.
@@ -991,28 +971,6 @@ end
     @test_throws "scf: fock_builder needs S of size" fock_builder(WithHubbard(m, ["O" => 0.1]), RestrictedReference(), bs, mol, zeros(2, 2), H; nworkers = 1, memory_limit_bytes = 10^8)
 end
 
-@testitem "hubbard: allocation-free" tags = [:checks] setup = [Fixtures, HubbardRef] begin
-    using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, WithHubbard,
-        fock_builder, fock!, EnergyComponents
-    using QuantumEngine.Integrals: overlap, core_hamiltonian
-    using StrictModeTest
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g*")
-    S, H = overlap(bs), core_hamiltonian(bs, mol)
-    n = bs.nao
-    for path in (DirectJK(), PackedJK()), ref in (RestrictedReference(), UnrestrictedReference())
-        N = QuantumEngine.SCF.nspin(ref)
-        b = fock_builder(WithHubbard(HartreeFock(path), U_O), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-        P = ntuple(_ -> fill(0.05, n, n), N)
-        C, occ = ntuple(_ -> zeros(n, n), N), ntuple(_ -> zeros(n), N)
-        F = ntuple(_ -> zeros(n, n), N)
-        fock!(F, b, P, C, occ)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc fock!(F, b, P, C, occ)) isa EnergyComponents{Float64}
-        close(b)
-    end
-end
-
 # A field around the Hubbard decorator, and the Hubbard decorator around a field: at one density each
 # nesting reports the field term of the field-only builder and the Hubbard term of the Hubbard-only
 # builder (`==`: each term is formed from the same density by the same operations), and adds the
@@ -1156,59 +1114,4 @@ end
     @test_throws "scf: a StartGuess of kind SPHERICAL_GUESS is the occupation rule" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = sg(QuantumEngine.SCF.SPHERICAL_GUESS))
     @test_throws "scf: a StartGuess of 2 spin channels for a reference of 1" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = StartGuess{2, Float64}(CORE_GUESS))
     @test_throws "scf: a StartGuess of element type Float32 for a run in Float64" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = StartGuess{1, Float32}(DEFAULT_GUESS))
-end
-
-@testitem "decorators: signatures of the guess values and the empty decorators" tags = [:checks] setup = [Fixtures, FockRef] begin
-    using QuantumEngine.SCF: HartreeFock, PackedJK, WithField, WithHubbard, StartGuess, RestrictedReference, UnrestrictedReference
-    using QuantumEngine.SCF: DefaultGuess, SADGuess, DensityGuess, SCFOptions, _SphericalAtom
-    using QuantumEngine.SCF: fock_builder
-    using StaticArrays: SVector
-    using StrictMode, StrictModeTest
-    StrictMode.assert_enabled()
-    SCFm = QuantumEngine.SCF
-    water = Fixtures.water()
-    bs, mol, S, H = water_setup(water)
-    M, V = Matrix{Float64}, Vector{Float64}
-    st = SCFm.SCFState(RestrictedReference(), mol, bs, HartreeFock(PackedJK()))
-    close(st)
-    SG(N) = StartGuess{N, Float64}
-    b = QuantumEngine.Integrals.boys!
-    sigs = Any[
-        (SCFm._start_guess, (DefaultGuess, RestrictedReference, Type{Float64})), (SCFm._start_guess, (SADGuess, UnrestrictedReference, Type{Float64})),
-        (SCFm._start_guess, (DensityGuess{1, Float64}, RestrictedReference, Type{Float64})),
-        (SCFm._start_guess, (DensityGuess{1, Float32}, RestrictedReference, Type{Float64})),
-        (SCFm._start_guess, (SG(1), RestrictedReference, Type{Float64})),
-        (SCFm._check_guess, (SG(1), RestrictedReference, Int)), (SCFm._check_guess_atoms, (SG(2), UnrestrictedReference, typeof(mol))),
-        (SCFm._guess_occupied, (SG(2), typeof(mol))),
-        (SCFm._sad_start, (SG(1), typeof(mol), typeof(bs), M, typeof(st.options), typeof(b), typeof(b))),
-        (SCFm._dipole_matrices, (WithField{typeof(HartreeFock(PackedJK()))}, typeof(bs))),
-        (SCFm._hubbard_shalf, (Type{Float64}, Int, M, Bool, Vector{Int})),
-    ]
-    push!(sigs, (SCFm._check_guess_spins, (SG(1), RestrictedReference)), (SCFm._check_guess_spins, (SG(2), UnrestrictedReference)))
-    # Entries that take a resolved StartGuess.
-    Lg = typeof(QuantumEngine.IO.Logger(devnull, devnull; verbosity = QuantumEngine.IO.Silent))
-    Cancel = Base.Threads.Atomic{Bool}
-    HF = typeof(HartreeFock(PackedJK()))
-    Opt = typeof(st.options)
-    push!(sigs, (SCFm._checked_state, (RestrictedReference, typeof(mol), typeof(bs), HF, Opt, SG(1), Nothing, Nothing, Lg, typeof(b), typeof(b))))
-    push!(sigs, (SCFm._run_scf, (RestrictedReference, typeof(mol), typeof(bs), HF, Opt, SG(1), Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b), Symbol, Int, Int)))
-    push!(sigs, (SCFm._run_with_stability, (RestrictedReference, typeof(mol), typeof(bs), HF, SG(1), Symbol, Int, Int, Opt, Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b))))
-    push!(sigs, (SCFm._run_checked, (RestrictedReference, typeof(mol), typeof(bs), HF, SG(1), Symbol, Int, Opt, Lg, Cancel, Nothing, Nothing, typeof(b), typeof(b))))
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    # The decorators of an empty U and the zero field pass the inner builder's result through and allocate nothing.
-    dec = fock_builder(
-        WithField(WithHubbard(HartreeFock(PackedJK()), Pair{String, Float64}[]), zero(SVector{3, Float64})),
-        RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8,
-    )
-    fsigs = Any[(SCFm.fock!, (NTuple{1, M}, typeof(dec), NTuple{1, M}, NTuple{1, M}, NTuple{1, V})), (SCFm.fock!, (NTuple{1, M}, typeof(dec.inner), NTuple{1, M}, NTuple{1, M}, NTuple{1, V}))]
-    close(dec)
-    @test all(f -> f.status === :pass, test_signatures(fsigs; guarantees = (:typestable, :noboxing, :noalloc)))
-    # The first iteration's start fills the state's buffers and allocates nothing.
-    Sad = Vector{SCFm._SADStart{Float64}}
-    starts = Any[
-        (SCFm._start_state!, (RestrictedReference, SG(1), _SphericalAtom{Float64}, Sad, NTuple{1, M}, NTuple{1, M}, NTuple{1, V}, NTuple{1, V}, M, M, M, SCFm.EigenWorkspace{Float64}, Tuple{Int}, typeof(st.options))),
-        (SCFm._start_state!, (UnrestrictedReference, SG(2), _SphericalAtom{Float64}, Sad, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, M, M, M, SCFm.EigenWorkspace{Float64}, NTuple{2, Int}, typeof(st.options))),
-        (SCFm._start_state!, (SCFm.RestrictedOpenReference, SG(2), _SphericalAtom{Float64}, Sad, NTuple{2, M}, NTuple{2, M}, NTuple{2, V}, NTuple{2, V}, M, M, M, SCFm.EigenWorkspace{Float64}, NTuple{2, Int}, typeof(st.options))),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(starts; guarantees = (:typestable, :noboxing, :noalloc)))
 end

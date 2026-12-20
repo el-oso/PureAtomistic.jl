@@ -1,6 +1,5 @@
 # The molecular grid of `DFT`: atomic grids joined by the Becke partition, batches and shell lists.
 
-
 @testitem "grid: integrates an atom-centred gaussian" setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: build_grid, grid_level_spec
@@ -132,7 +131,6 @@ end
     @test shell_extents(BasisSet([tiny], 3, "t")) == [0.0]
 end
 
-
 @testitem "grid: errors" setup = [Fixtures] begin
     using QuantumEngine: build_basis
     using QuantumEngine.DFT: build_grid, grid_level_spec, AtomicGridSpec
@@ -143,47 +141,6 @@ end
     @test_throws "dft: max_batch must be at least 1, got 0" build_grid(mol, bs, spec; max_batch = 0)
     @test_throws "dft: no Lebedev rule with 7 points" build_grid(mol, bs, AtomicGridSpec(10, 7))
 end
-
-@testitem "grid: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.Basis: BasisSet
-    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, AtomicGridSpec, shell_extents, BeckeWorkspace, MolecularGrid
-    using StrictModeTest: test_signatures
-    mol = Fixtures.water()
-    M = typeof(mol)
-    sigs = Any[
-        (build_grid, (M, BasisSet{Float64}, AtomicGridSpec, Type{Float64})),
-        (build_grid, (M, BasisSet{Float64}, AtomicGridSpec, Type{Float32})),
-        (shell_extents, (BasisSet{Float64},)),
-        (shell_extents, (BasisSet{Float32},)),
-        (Core.kwcall, (NamedTuple{(:T, :nworkers), Tuple{Type{Float32}, Int}}, typeof(build_grid), M, BasisSet{Float64}, AtomicGridSpec)),
-        (Core.kwcall, (NamedTuple{(:nworkers,), Tuple{Int}}, typeof(build_grid), M, BasisSet{Float64}, AtomicGridSpec, Type{Float64})),
-        (DFT._octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, Matrix{Float64}, Int)),
-        (DFT._octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, Matrix{Float32}, Int)),
-        (DFT._merge_batches, (Vector{UnitRange{Int}}, Int)),
-        (DFT._grid_worker, (Vector{DFT.AtomGrid{Float64}}, Int, Int, M, BasisSet{Float64}, Vector{Float64}, AtomicGridSpec, Int)),
-        (DFT._grid_worker, (Vector{DFT.AtomGrid{Float32}}, Int, Int, M, BasisSet{Float32}, Vector{Float32}, AtomicGridSpec, Int)),
-        (DFT._bbox!, (Vector{Float64}, Matrix{Float64}, Vector{Int}, Int, Int)),
-        (DFT._bbox!, (Vector{Float32}, Matrix{Float32}, Vector{Int}, Int, Int)),
-        (DFT._octant, (Matrix{Float64}, Int, Vector{Float64})),
-        (DFT._octant, (Matrix{Float32}, Int, Vector{Float32})),
-        (DFT._log_primitive, (Float64, Int, Float64, Float64)),
-        (DFT._log_primitive, (Float32, Int, Float32, Float32)),
-        (==, (MolecularGrid{Float64}, MolecularGrid{Float64})),
-        (==, (MolecularGrid{Float32}, MolecularGrid{Float32})),
-        (DFT._shell_list, (BasisSet{Float32}, Vector{Float32}, Matrix{Float32}, Int, Int)),
-        (DFT._primitive_extent, (Float32, Int, Float32, Float32)),
-        (DFT._shell_list, (BasisSet{Float64}, Vector{Float64}, Matrix{Float64}, Int, Int)),
-        (DFT._atom_grid, (Int, M, BasisSet{Float64}, Vector{Float64}, AtomicGridSpec, Int, BeckeWorkspace{Float64})),
-        (DFT._atom_grid, (Int, M, BasisSet{Float64}, Vector{Float64}, Dict{Int, AtomicGridSpec}, Int, BeckeWorkspace{Float64})),
-        (DFT._atom_spec, (AtomicGridSpec, Int)),
-        (DFT._atom_spec, (Dict{Int, AtomicGridSpec}, Int)),
-        (build_grid, (M, BasisSet{Float64}, Dict{Int, AtomicGridSpec}, Type{Float64})),
-        (DFT._primitive_extent, (Float64, Int, Float64, Float64)),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-end
-
 
 # Every worker count gives the grid of one worker, under four threads where the atoms are built
 # at the same time.

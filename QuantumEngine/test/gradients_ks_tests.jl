@@ -256,30 +256,3 @@ end
     ok || print(String(take!(out)))
     @test ok
 end
-
-@testitem "gradient!: allocation-free (Kohn-Sham)" tags = [:checks] setup = [Fixtures, TwoElectron, HFGrad, KSGrad] begin
-    using QuantumEngine.Gradients: Gradients, GradientWorkspace, GradientResult, gradient!
-    using StrictModeTest: @test_noalloc, test_signatures
-    sigs = Any[]
-    # Restricted and unrestricted functionals, and the builder with no functional (no exchange-correlation term).
-    for (mol, name, path, grid) in (
-            (Fixtures.water(), :pbe0, :packed, KSGrad.grid_level_spec(1)), (Fixtures.o2_triplet(), :pbe, :direct, KSGrad.grid_level_spec(1)),
-            (Fixtures.water(), :rhf, :packed, KSGrad.grid_level_spec(1)),
-        )
-        scf, b, bs = KSGrad.run_ks(mol, name, path; basis = "6-31g", grid, energy_tol = 2.0e-12)
-        ws = GradientWorkspace(mol, bs, b)
-        res = GradientResult{Float64}(length(mol.atoms))
-        @test (@test_noalloc gradient!(res, ws, scf)) === res
-        push!(
-            sigs, (gradient!, (typeof(res), typeof(ws), typeof(scf))), (close, (typeof(ws),)),
-            (Gradients._two_electron_workspace, (typeof(b), typeof(bs), Int)),
-            (Gradients._split_workers, (typeof(b), Int)), (Gradients._refuse_pt2, (typeof(b),)),
-            (Gradients._refuse_pt2, (typeof(b.xc),)),
-            (Gradients._xc_terms!, (typeof(res), typeof(ws.xc), Matrix{Float64}, typeof(scf))),
-            (Gradients._close_xc, (typeof(ws.xc),)),
-        )
-        isnothing(ws.xc) || push!(sigs, (Gradients._store_xc!, (typeof(res), typeof(ws.xc))))
-        close(ws)
-    end
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-end

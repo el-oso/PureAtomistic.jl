@@ -23,7 +23,7 @@
     # the package extends is listed for `:typestable` only.
     const GATES = (
         ("proof", "typestable"), ("proof", "noboxing"),
-        ("scan", "noalloc"), ("scan", "noboxing"),
+        ("scan", "typestable"), ("scan", "noalloc"), ("scan", "noboxing"),
         ("other", "typestable"),
     )
     const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash")

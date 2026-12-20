@@ -187,29 +187,6 @@ end
     @test E isa Float32 && G isa Matrix{Float32} && iszero(E) && iszero(G)
 end
 
-@testitem "geometry types: StrictMode policy" tags = [:checks] setup = [Fixtures, GeometryModels] begin
-    using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.Geometry: Geometry, OptimizationOptions, OptimizationState, converged, write_opt_line, write_trajectory_frame
-    using StrictModeTest: test_signatures
-    mol = Fixtures.water()
-    sigs = Any[
-        (write_opt_line, (IOBuffer, Int, Float64, Float64)),
-        (write_opt_line, (IOBuffer, Int, Float32, Float32)),
-        (write_trajectory_frame, (IOBuffer, typeof(mol), Matrix{Float64}, Float64)),
-        (Geometry._check_tolerance, (String, Float64)),
-        (Geometry._check_tolerance, (String, Float32)),
-    ]
-    for T in (Float64, Float32)
-        push!(sigs, (converged, (OptimizationOptions{T}, OptimizationState{T})))
-    end
-    for T in (Float64, Float32)
-        M = Molecule{T, Vector{Atom{T}}}
-        push!(sigs, (GeometryModels.MorsePairs{T}(T(0.2), T(1.1), T(2.3)), (M,)))
-        push!(sigs, (GeometryModels.Harmonic{T}(zeros(T, 12, 12), zeros(T, 3, 4)), (M,)))
-    end
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-end
-
 @testitem "errors: geometry prefix" begin
     using QuantumEngine.Geometry: OptimizationOptions, OptimizationState, write_trajectory_frame
     using QuantumEngine.System: Atom, Molecule

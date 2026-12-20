@@ -87,38 +87,3 @@ end
     @test worst <= 9.0e-4
     @test dxc <= 1.3e-3
 end
-
-@testitem "xc_gradient!: allocation-free (meta-GGA)" tags = [:checks] setup = [Fixtures, XCGradCheck] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, resolve_functional, XCGradientWorkspace, xc_gradient!
-    using QuantumEngine.System: Atom, Molecule
-    using StrictModeTest: @test_noalloc, test_signatures
-    mol = Fixtures.water()
-    P = XCGradCheck.density_of(mol, "6-31g")
-    for T in (Float64, Float32)
-        mol_T = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms])
-        bs = build_basis(mol_T, "6-31g", T)
-        grid = build_grid(mol_T, bs, grid_level_spec(1), T)
-        ws = XCGradientWorkspace{T}(resolve_functional(Val(:tpss), T), grid, bs, mol_T)
-        G = zeros(T, 3, 3)
-        PT = T.(P)
-        @test (@test_noalloc xc_gradient!(G, ws, PT)) === G
-        @test (@test_noalloc xc_gradient!(G, ws, PT ./ 2, PT ./ 2)) === G
-        J = typeof(ws.job)
-        W = eltype(ws.job.workers)
-        M = Matrix{T}
-        w1 = ws.job.workers[1]
-        sigs = Any[
-            (xc_gradient!, (M, typeof(ws), M)), (xc_gradient!, (M, typeof(ws), M, M)),
-            (DFT.chunk!, (J, Int, Int)), (DFT._xc_gradient_batch!, (W, J, Int)), (DFT._xc_products!, (W, M)),
-            (DFT._xc_basis_term!, (W, J, UnitRange{Int})), (DFT._xc_gradient_run!, (M, typeof(ws), Bool)),
-            (DFT._check_gradient_sizes, (M, typeof(ws))), (DFT._xc_grad_worker, (Type{T}, typeof(ws.job.f), Int, Int, Int)),
-            (DFT._energy_density, (typeof(w1.out), Int)), (DFT._xc_tau_term!, (W, J, UnitRange{Int}, Val{:mgga})),
-            (DFT._xc_tau_term!, (W, J, UnitRange{Int}, Val{:gga})), (close, (typeof(ws),)),
-            (DFT._vtau, (typeof(DFT._output_views(w1.out, 1)), Int, Int, Val{:mgga})),
-            (DFT._vtau, (typeof(DFT._output_views(w1.out, 1)), Int, Int, Val{:gga})),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-        close(ws)
-    end
-end

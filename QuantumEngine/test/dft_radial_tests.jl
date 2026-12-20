@@ -73,12 +73,3 @@ end
     @test_throws DimensionMismatch mura_knowles_radial!(zeros(40), zeros(41), 40, 2.5)
     @test_throws "dft: the radial grid has 40 nodes" mura_knowles_radial!(zeros(41), zeros(41), 40, 2.5)
 end
-
-@testitem "mura-knowles: allocation-free" tags = [:checks] begin
-    using QuantumEngine.DFT: mura_knowles_radial!
-    using StrictModeTest
-    for T in (Float64, Float32)
-        r, w = zeros(T, 75), zeros(T, 75)
-        @test (@test_noalloc mura_knowles_radial!(r, w, 75, T(1))) == (r, w)
-    end
-end

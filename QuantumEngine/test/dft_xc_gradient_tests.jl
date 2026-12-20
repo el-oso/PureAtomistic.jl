@@ -148,39 +148,3 @@ end
     # Measured 1.46e-4 (max |G0| 0.28); the pin is 5e-4.
     @test maximum(abs.(Float64.(G32) .- G0)) <= 5.0e-4
 end
-
-@testitem "xc gradient: StrictMode policy" tags = [:checks] setup = [Fixtures, XCGradCheck] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCGradientWorkspace, xc_gradient!
-    using QuantumEngine.DFT: DFT
-    using StrictModeTest: @test_noalloc, test_signatures
-    mol = Fixtures.water()
-    P = XCGradCheck.density_of(mol, "6-31g")
-    bs = build_basis(mol, "6-31g")
-    grid = build_grid(mol, bs, grid_level_spec(1))
-    ws = XCGradientWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs, mol)
-    G = zeros(3, 3)
-    @test (@test_noalloc xc_gradient!(G, ws, P)) === G
-    @test (@test_noalloc xc_gradient!(G, ws, P; include_weight_derivative = false)) === G
-    ws2 = XCGradientWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs, mol; nworkers = 2)
-    @test (@test_noalloc xc_gradient!(G, ws2, P)) === G
-    close(ws2)
-    J = typeof(ws.job)
-    W = eltype(ws.job.workers)
-    M = Matrix{Float64}
-    sigs = Any[
-        (xc_gradient!, (M, typeof(ws), M)),
-        (xc_gradient!, (M, typeof(ws), M, M)),
-        (DFT.chunk!, (J, Int, Int)),
-        (DFT._xc_gradient_batch!, (W, J, Int)),
-        (DFT._xc_products!, (W, M)),
-        (DFT._energy_density, (typeof(ws.job.workers[1].out), Int)),
-        (DFT._xc_basis_term!, (W, J, UnitRange{Int})),
-        (DFT._xc_gradient_run!, (M, typeof(ws), Bool)),
-        (DFT._check_gradient_sizes, (M, typeof(ws))),
-        (DFT._xc_grad_worker, (Type{Float64}, typeof(ws.job.f), Int, Int, Int)),
-        (close, (typeof(ws),)),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    close(ws)
-end

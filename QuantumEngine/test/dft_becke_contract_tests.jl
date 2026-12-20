@@ -222,33 +222,3 @@ end
         zeros(3, 3), mol, X, [1, 2, 3], c, ws; smoothing = -1
     )
 end
-
-@testitem "becke_weight_gradient_contract!: allocation-free" tags = [:checks] setup = [Fixtures, BeckeCheck] begin
-    using QuantumEngine: Molecule
-    using QuantumEngine.DFT: DFT, BeckeWorkspace, becke_weight_gradient_contract!
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        ws = BeckeWorkspace{T}(3)
-        X = T.(BeckeCheck.random_points(mol, 8, 4))
-        wt = DFT.becke_weights!(zeros(T, 3, 8), mol, X, ws)
-        hosts = [argmax(wt[:, p]) for p in 1:8]
-        G = zeros(T, 3, 3)
-        c = fill(T(1.0e-3), 8)
-        @test (@test_noalloc becke_weight_gradient_contract!(G, mol, X, hosts, c, ws)) === G
-        @test (@test_noalloc becke_weight_gradient_contract!(G, mol, X, hosts, c, ws; smoothing = 2, size_adjust = false)) === G
-        M = Molecule{Float64, Vector{eltype(mol.atoms)}}
-        sigs = Any[(becke_weight_gradient_contract!, (Matrix{T}, M, Matrix{T}, Vector{Int}, Vector{T}, BeckeWorkspace{T}))]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-        bang = Any[
-            (DFT._becke_directions!, (BeckeWorkspace{T},)),
-            (DFT._becke_inverse_distances!, (BeckeWorkspace{T},)),
-            (DFT._becke_pair_coefficients!, (BeckeWorkspace{T}, Bool)),
-            (DFT._becke_exclusive_products!, (BeckeWorkspace{T}, Int)),
-            (DFT._becke_contract_point!, (BeckeWorkspace{T}, Int, Bool)),
-            (DFT._becke_others, (BeckeWorkspace{T}, Int, Int)),
-            (DFT._becke_pair_derivatives!, (BeckeWorkspace{T}, Bool)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(bang; guarantees = (:typestable, :noboxing, :noalloc)))
-    end
-end

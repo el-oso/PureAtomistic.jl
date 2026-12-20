@@ -254,38 +254,3 @@ end
     @test_throws "gradients: W must be $n × $n for the workspace's basis set, got $n × $(n + 1)" pulay_gradient!(zeros(3, 3), gw, zeros(n, n + 1))
     @test_throws ArgumentError one_electron_gradient!(OffsetArray(zeros(3, 3), 0:2, 1:3), gw, P, mol)
 end
-
-@testitem "one-electron and pulay gradients: StrictMode policy" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Gradients: Gradients, OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!
-    using QuantumEngine.System: Atom, Molecule
-    using OffsetArrays: OffsetArray
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        molT = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms])
-        bs = build_basis(molT, "6-31g*", T)
-        gw = OneElectronGradientWorkspace(bs)
-        P = fill(T(0.01), bs.nao, bs.nao)
-        G = zeros(T, 3, 3)
-        @test (@test_noalloc one_electron_gradient!(G, gw, P, molT)) === G
-        @test (@test_noalloc pulay_gradient!(G, gw, P)) === G
-        @test all(isfinite, G)
-        M, WS = Matrix{T}, typeof(gw)
-        sigs = Any[
-            (one_electron_gradient!, (M, WS, M, typeof(molT))),
-            (pulay_gradient!, (M, WS, M)),
-            (Gradients._lower_dot, (M, M)),
-            (Gradients._check_contraction, (M, Int, Bool, M, WS, String)),
-            (Gradients.OneElectronGradientWorkspace, (typeof(bs),)),
-            (close, (WS,)),
-        ]
-        V = typeof(view(P, 1:(bs.nao), 1:(bs.nao)))
-        O = typeof(OffsetArray(P, 0:(bs.nao - 1), 0:(bs.nao - 1)))
-        gen = Any[]
-        for D in (V, O)
-            push!(gen, (one_electron_gradient!, (M, WS, D, typeof(molT))), (pulay_gradient!, (M, WS, D)))
-        end
-        @test all(f -> f.status === :pass, test_signatures([sigs; gen]; guarantees = (:typestable, :noboxing)))
-        @test all(f -> f.status === :pass, test_signatures([sigs[1:2]; gen]; guarantees = (:noalloc,)))
-    end
-end

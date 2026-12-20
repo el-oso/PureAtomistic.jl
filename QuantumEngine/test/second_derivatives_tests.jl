@@ -340,22 +340,6 @@ end
     end
 end
 
-@testitem "second derivatives: allocation-free" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Integrals: HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
-    using StrictModeTest
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g*")
-    n = bs.nao
-    hw = HessianWorkspace(bs)
-    d = ntuple(_ -> zeros(n, n), 9)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc overlap_hessian!(d, bs, 1, 2, hw)) === d
-    @test (@test_noalloc kinetic_hessian!(d, bs, 1, 1, hw)) === d
-    @test (@test_noalloc nuclear_attraction_hessian!(d, bs, mol, 1, 2, hw)) === d
-    @test (@test_noalloc nuclear_attraction_hessian!(d, bs, mol, 2, 2, hw; include_operator_derivative = false)) === d
-    @test all(all(isfinite, M) for M in d)
-end
-
 @testitem "second derivatives: convenience forms and errors" setup = [Fixtures] begin
     using QuantumEngine.Integrals: HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!,
         overlap_hessian, kinetic_hessian, nuclear_attraction_hessian, boys!

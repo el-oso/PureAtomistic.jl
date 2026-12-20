@@ -87,21 +87,3 @@ end
     noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
     @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
 end
-
-@testitem "qp kkt: allocation-free" tags = [:checks] begin
-    using LinearAlgebra
-    using StrictModeTest: @test_noalloc
-    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "constrained_step_kernels.jl"))
-    K = ConstrainedStepKernels
-    for T in (Float64, Float32)
-        n, m = 9, 3
-        H = Matrix{T}(2I, n, n)
-        g, r = ones(T, n), ones(T, m)
-        C = T[i == j ? 1 : 0 for i in 1:m, j in 1:n]
-        ws = K.KKTWorkspace{T}(n, m)
-        dx = zeros(T, n)
-        @test (@test_noalloc K.kkt_getrf_step!(dx, ws, H, g, C, r)) === dx
-        @test (@test_noalloc K.kkt_assemble!(ws, H, g, C, r)) === ws
-        @test (@test_noalloc K.kkt_rhs!(ws.rhs, g, r)) === ws.rhs
-    end
-end

@@ -182,37 +182,6 @@ end
     @test_throws "dft: atom 2 has Z = 54; the Becke partition has radii for Z = 1 to 36" becke_weights!(zeros(2, 4), heavy, X, BeckeWorkspace(heavy))
 end
 
-@testitem "becke: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, BeckeCheck] begin
-    using QuantumEngine: Molecule
-    using QuantumEngine.DFT: DFT, BeckeWorkspace, becke_weights!, becke_weight_gradient!
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        ws = BeckeWorkspace{T}(3)
-        X = T.(BeckeCheck.random_points(mol, 8, 4))
-        w = zeros(T, 3, 8)
-        dw = zeros(T, 3, 3, 3, 8)
-        @test (@test_noalloc becke_weights!(w, mol, X, ws)) === w
-        @test (@test_noalloc becke_weight_gradient!(dw, mol, X, ws)) === dw
-        M = Molecule{Float64, Vector{eltype(mol.atoms)}}
-        sigs = Any[
-            (becke_weights!, (Matrix{T}, M, Matrix{T}, BeckeWorkspace{T})),
-            (becke_weight_gradient!, (Array{T, 4}, M, Matrix{T}, BeckeWorkspace{T})),
-            (DFT._becke_cell, (T, Int)),
-            (DFT._becke_check, (Matrix{T}, Int)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-        # The helpers whose names end in ! allocate nothing.
-        bang = Any[
-            (DFT._becke_refresh!, (BeckeWorkspace{T}, M)),
-            (DFT._becke_point!, (BeckeWorkspace{T}, Int, Bool)),
-            (DFT._becke_load_point!, (BeckeWorkspace{T}, Matrix{T}, Int)),
-            (DFT._becke_pair_derivatives!, (BeckeWorkspace{T}, Bool)),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(bang; guarantees = (:typestable, :noboxing, :noalloc)))
-    end
-end
-
 # The partition of Becke, J. Chem. Phys. 88, 2547 (1988), evaluated from its equations in BigFloat,
 # apart from `src`: Bragg–Slater radii of H, O and Cl in bohr (the values of `BRAGG_SLATER`), `μ_ij = (r_i − r_j)/R_ij`,
 # `a_ij = u/(u² − 1)` with `u = (χ − 1)/(χ + 1)`, `χ = R_i/R_j`, clamped to ±½, `ν = μ + a(1 − μ²)`,

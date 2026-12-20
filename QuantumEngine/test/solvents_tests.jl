@@ -106,17 +106,3 @@ end
     @test parse_dict(d; source = "t", solvents = t).input.solvation.solvent == brine
     @test parse_inp("solvation smd\nsolvent brine\n" * geometry; solvents = view(t, 1:length(t))).input.solvation.solvent == brine
 end
-
-@testitem "solvents: StrictMode" tags = [:checks] begin
-    using QuantumEngine.Input
-    using StrictMode, StrictModeTest
-    StrictMode.assert_enabled()
-    sigs = [
-        (solvent_index, (String, Vector{SolventRow})),
-        (solvent_index, (SubString{String}, Vector{SolventRow})),
-    ]
-    @test (test_signatures(sigs; guarantees = (:typestable,)); true)
-    @test (test_signatures(sigs; guarantees = (:noboxing,)); true)
-    @test (@test_noalloc solvent_index("Di-chloro_methane")) == 7
-    @test (@test_noalloc solvent_index("cosmo")) == 0
-end

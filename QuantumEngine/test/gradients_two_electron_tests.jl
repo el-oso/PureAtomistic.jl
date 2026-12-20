@@ -357,7 +357,7 @@ end
 # the cutoff are type-stable and do not box.
 @testitem "two-electron gradient: path cutoff" tags = [:checks] setup = [Fixtures, TwoElectron] begin
     using QuantumEngine.SCF: RestrictedReference, HartreeFock, RIJ, RIJK, RIK, fock_builder
-    using QuantumEngine.Integrals: RIContext, _ri_metric, boys!, RI_RELATIVE_CUTOFF
+    using QuantumEngine.Integrals: RIContext, RI_RELATIVE_CUTOFF
     using QuantumEngine.Gradients: TwoElectronGradientWorkspace
     using StrictModeTest: test_signatures
     using Test: @inferred
@@ -383,7 +383,6 @@ end
     @test (@inferred RIContext(bs, aux; relative_cutoff = 0.0)) isa RIContext
     sigs = Any[
         (RIJ, (typeof(aux), Float64)), (RIJK, (typeof(aux), Float64)), (RIK, (typeof(aux), Float64)),
-        (_ri_metric, (Type{Float64}, typeof(aux), typeof(boys!), Float64)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
@@ -532,49 +531,4 @@ end
     worst, ratio, noise = TwoElectron.fd_check(E, G, ((1, 1), (1, 3), (7, 2)))
     println("two-electron benzene RIJK projector check: max |G − g_FD| = $(worst), ratio = $(ratio), δE/h = $(noise)")
     @test worst <= 1.0e-6
-end
-
-@testitem "two-electron gradient: StrictMode policy" tags = [:checks] setup = [Fixtures, TwoElectron] begin
-    using QuantumEngine.Gradients: Gradients, TwoElectronGradientWorkspace, two_electron_gradient!
-    using QuantumEngine.Integrals: MDEngine, ERIGradientWorkspace, ERIWorkspace, RIContext, eri_gradient_contract!, three_center_block!, ri_three_center_gradient!
-    using QuantumEngine.Basis: ncart
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for name in (:direct, :rij, :rijk, :rik)
-        scf, b, bs = TwoElectron.converged(mol, name)
-        ws = TwoElectronGradientWorkspace(b, bs)
-        G = zeros(3, 3)
-        @test (@test_noalloc two_electron_gradient!(G, ws, scf, 1.0)) === G
-        close(ws)
-    end
-    # The per-quartet kernel with the `coulomb` argument, Float64 and Float32.
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g", T)
-        eng = MDEngine(bs; deriv_order = 1)
-        gws = ERIGradientWorkspace(eng)
-        n = bs.nao
-        P = fill(T(0.01), n, n)
-        @test (@test_noalloc QuantumEngine.Integrals._eri_quartet_gradient!(gws.scratch, eng, (P,), T(0.5), T(1), 3, 2, 2, 1, T(1)))[1] isa Any
-        sigs = Any[(QuantumEngine.Integrals._eri_quartet_gradient!, (typeof(gws.scratch), typeof(eng), Tuple{Matrix{T}}, T, T, Int, Int, Int, Int, T))]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
-        # The exact kernel with `coulomb`, the auxiliary-block integrals and the block gradient.
-        G = zeros(T, 3, 3)
-        contract!(G, gws, eng, P) = eri_gradient_contract!(G, gws, eng, (P,); exx = T(0.5), coulomb = T(0))
-        @test (@test_noalloc contract!(G, gws, eng, P)) === G
-        aux = TwoElectron.aux_for(mol, T; auxname = "oracle-def2-svp-jkfit")
-        ctx = RIContext(bs, aux; deriv_order = 1, max_occupied = 0)
-        ews = ERIWorkspace(ctx.eng, aux)
-        np = n * (n + 1) ÷ 2
-        ncols = aux.shells[1].ao_offset + ncart(aux.shells[1].l)
-        Bb = zeros(T, np, ncols)
-        @test (@test_noalloc three_center_block!(Bb, ews, ctx.eng, aux, 1:1)) === Bb
-        block_gradient!(G, ctx, Γ) = ri_three_center_gradient!(G, ctx, Γ; shells = 1:1)
-        @test (@test_noalloc block_gradient!(G, ctx, Bb)) === G
-        sigs = Any[
-            (three_center_block!, (Matrix{T}, typeof(ews), typeof(ctx.eng), typeof(aux), UnitRange{Int})),
-            (ri_three_center_gradient!, (Matrix{T}, typeof(ctx), Matrix{T})),
-            (contract!, (Matrix{T}, typeof(gws), typeof(eng), Matrix{T})),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    end
 end

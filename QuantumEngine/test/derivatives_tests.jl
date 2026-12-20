@@ -289,35 +289,20 @@ end
     @test o == ref
 end
 
-@testitem "derivatives: allocation-free" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Integrals: OneElectronWorkspace, overlap_gradient!, kinetic_gradient!,
-        nuclear_attraction_gradient!, MDEngine, ERIGradientWorkspace, eri_gradient_contract!, RIContext,
-        ri_three_center_gradient!, ri_two_center_gradient!
+# The sweep of `test/strict/check.jl` compiles no unkeyworded call of `eri_gradient_contract!`; the proof
+# covers the call with the `exx` keyword in both precisions.
+@testitem "derivatives: eri_gradient_contract! is allocation-free" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine.Integrals: MDEngine, ERIGradientWorkspace, eri_gradient_contract!
     using StrictModeTest
     mol = Fixtures.water()
     for T in (Float64, Float32)
         bs = build_basis(mol, "6-31g*", T)
-        aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")])
-        n = bs.nao
-        ws = OneElectronWorkspace(bs)
-        d = (zeros(T, n, n), zeros(T, n, n), zeros(T, n, n))
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc overlap_gradient!(d, bs, 1, ws)) === d
-        @test (@test_noalloc kinetic_gradient!(d, bs, 1, ws)) === d
-        @test (@test_noalloc nuclear_attraction_gradient!(d, bs, mol, 1, ws)) === d
-        @test (@test_noalloc nuclear_attraction_gradient!(d, bs, mol, 1, ws; include_operator_derivative = false)) === d
         eng = MDEngine(bs; deriv_order = 1)
         gws = ERIGradientWorkspace(eng)
         G = zeros(T, 3, 3)
-        P = fill(T(0.01), n, n)
+        P = fill(T(0.01), bs.nao, bs.nao)
         @test (@test_noalloc eri_gradient_contract!(G, gws, eng, (P,); exx = 0.25)) === G
         @test (@test_noalloc eri_gradient_contract!(G, gws, eng, (P, P); exx = 1)) === G
-        ctx = RIContext(bs, aux; deriv_order = 1)
-        np = n * (n + 1) ÷ 2
-        Γ = ones(T, np, aux.nao)
-        Γ2 = ones(T, aux.nao, aux.nao)
-        @test (@test_noalloc ri_three_center_gradient!(G, ctx, Γ)) === G
-        @test (@test_noalloc ri_two_center_gradient!(G, ctx, Γ2)) === G
         @test all(isfinite, G)
     end
 end

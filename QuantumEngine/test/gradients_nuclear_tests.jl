@@ -153,24 +153,3 @@ end
     ghost = Molecule([water.atoms; Atom("H@", water.atoms[2].position)])
     @test nuclear_repulsion_gradient!(zeros(4, 3), ghost)[1:3, :] == nuclear_repulsion_gradient!(zeros(3, 3), water)
 end
-
-@testitem "nuclear gradient: StrictMode policy" tags = [:checks] setup = [Fixtures, NuclearCheck] begin
-    using QuantumEngine: Atom, Molecule
-    using QuantumEngine.Gradients: Gradients, nuclear_repulsion_gradient!
-    using StrictModeTest: test_signatures, @test_noalloc
-    using StaticArrays: SVector
-    for T in (Float64, Float32)
-        water = Fixtures.water()
-        mol = NuclearCheck.water_charges(Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms]))
-        G = zeros(T, 3, 3)
-        @test (@test_noalloc nuclear_repulsion_gradient!(G, mol)) === G
-        M = typeof(mol)
-        sigs = Any[
-            (nuclear_repulsion_gradient!, (Matrix{T}, M)),
-            (nuclear_repulsion_gradient!, (SubArray{T, 2, Matrix{T}, Tuple{UnitRange{Int}, UnitRange{Int}}, false}, M)),
-            (Gradients._pair_gradient, (T, SVector{3, T})),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-        @test all(f -> f.status === :pass, test_signatures(sigs[1:2]; guarantees = (:noalloc,)))
-    end
-end

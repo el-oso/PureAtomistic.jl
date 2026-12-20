@@ -232,25 +232,3 @@ end
     E = zeros(0, 0)
     @test level_shift!(E, E, E, 0.1, w0) === E
 end
-
-@testitem "stabilize: allocation-free" tags = [:checks] setup = [Fixtures, RHFRef] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, HartreeFock, DirectJK, Stabilizer, DIIS,
-        EigenWorkspace, scf_step!, mix!, level_shift!, stabilize!, IterationRecord
-    using StrictModeTest
-    n = 7
-    ws = EigenWorkspace{Float64}(n)
-    F, Sh, P, H = rand(n, n), rand(n, n), rand(n, n), rand(n, n)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc level_shift!(F, Sh, P, 0.2, ws)) === F
-    @test (@test_noalloc mix!(F, Sh, H, 4, false, false, 0.5)) === F
-    stab, o = Stabilizer{Float64}(), SCFOptions()
-    diis = (DIIS{Float64}(n, 8), DIIS{Float64}(n, 8))
-    @test (@test_noalloc stabilize!(stab, diis, -70.0, -76.0, 6, o)) === stab
-    # A step with the level shift applied.
-    mol = Fixtures.water()
-    st = SCFState(RestrictedReference(), mol, build_basis(mol, "sto-3g"), HartreeFock(DirectJK()); options = SCFOptions(energy_tol = 1.0e-10, level_shift = 0.3, damping = 0.2))
-    scf_step!(st)
-    scf_step!(st)
-    @test (@test_noalloc scf_step!(st)) isa IterationRecord{Float64}
-    close(st)
-end

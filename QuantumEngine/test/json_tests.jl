@@ -676,26 +676,10 @@ end
     end
 end
 
-# `parse_structured` on a tree built from `Node` constructors, and `parse_json` on text, are
-# type-stable and box nothing in both modes.
-@testitem "json: parse_json passes the StrictMode checks" tags = [:checks] begin
-    using QuantumEngine, StrictMode, StrictModeTest
+@testitem "json: parse_structured on a tree built from Node constructors" begin
     using QuantumEngine.Input: Node, parse_structured
-    StrictMode.assert_enabled()
     atom(z) = Node(["symbol", "position"], [Node("H"), Node(Node[Node(0.0), Node(0.0), Node(z)])])
     root = Node(["unit", "geometry"], [Node("bohr"), Node(Node[atom(-0.7), atom(0.7)])])
     @test length(parse_structured(root; source = "t.json").input.atoms) == 2
     @test isempty(parse_structured(root; source = "t.json", lenient = true).warnings)
-    for kw in (NamedTuple{(:source,), Tuple{String}}, NamedTuple{(:source, :lenient), Tuple{String, Bool}})
-        sig = (Core.kwcall, (kw, typeof(parse_structured), Node))
-        for g in (:typestable, :noboxing)
-            @test (test_signatures([sig]; guarantees = (g,)); true)
-        end
-    end
-    for kw in (NamedTuple{(:source,), Tuple{String}}, NamedTuple{(:source, :lenient), Tuple{String, Bool}})
-        sig = (Core.kwcall, (kw, typeof(parse_json), String))
-        for g in (:typestable, :noboxing)
-            @test (test_signatures([sig]; guarantees = (g,)); true)
-        end
-    end
 end

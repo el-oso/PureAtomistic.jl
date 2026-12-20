@@ -267,35 +267,3 @@ end
     ok || print(String(take!(out)))
     @test ok
 end
-
-@testitem "gradient!: allocation-free" tags = [:checks] setup = [Fixtures, TwoElectron, HFGrad] begin
-    using QuantumEngine.Gradients: Gradients, GradientWorkspace, GradientResult, gradient!
-    using StrictModeTest: @test_noalloc, test_signatures
-    mol = Fixtures.water()
-    sigs = Any[]
-    for (path, ref) in ((:direct, QuantumEngine.SCF.RestrictedReference()), (:packed, QuantumEngine.SCF.RestrictedReference()), (:rijk, QuantumEngine.SCF.RestrictedReference()))
-        scf, b, bs = HFGrad.run_hf(mol, path; ref)
-        ws = GradientWorkspace(mol, bs, b)
-        res = GradientResult{Float64}(3)
-        @test (@test_noalloc gradient!(res, ws, scf)) === res
-        push!(sigs, (gradient!, (typeof(res), typeof(ws), typeof(scf))), (close, (typeof(ws),)))
-        close(ws)
-    end
-    scf, b, bs = HFGrad.run_hf(TwoElectron.oh_radical(), :direct; ref = QuantumEngine.SCF.UnrestrictedReference(), max_iterations = 1000)
-    ws = GradientWorkspace(TwoElectron.oh_radical(), bs, b)
-    res = GradientResult{Float64}(2)
-    @test (@test_noalloc gradient!(res, ws, scf)) === res
-    append!(
-        sigs, Any[
-            (gradient!, (typeof(res), typeof(ws), typeof(scf))),
-            (Gradients._total_densities!, (typeof(ws), typeof(scf))),
-            (Gradients._electron_counts, (typeof(scf),)),
-            (Gradients._accumulate!, (Matrix{Float64}, Matrix{Float64})),
-            (Gradients.energy_weighted_density!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64}, Vector{Float64}, Vector{Float64}, Int)),
-            (Gradients._store!, (Matrix{Float64}, Matrix{Float64}, Matrix{Float64})),
-            (close, (typeof(ws),)),
-        ]
-    )
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    close(ws)
-end

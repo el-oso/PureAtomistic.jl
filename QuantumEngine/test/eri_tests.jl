@@ -276,25 +276,6 @@ end
     @test_throws "integrals: l = 6 is above the supported l ≤ 5" MDEngine(h6)
 end
 
-@testitem "eri: allocation-free" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Basis: ncart
-    using QuantumEngine.Integrals: MDEngine, eri_shell_quartet!
-    using StrictModeTest
-    for T in (Float64, Float32)
-        for (mol, name, l) in ((Fixtures.water(), "6-31g", 1), (Fixtures.water_eri(), "cc-pvtz", 2), (Fixtures.water_eri(), "cc-pvtz", 3))
-            bs = build_basis(mol, name, T)
-            eng = MDEngine(bs)
-            ws = eng.workspaces[1]
-            a = findfirst(s -> s.l == l, bs.shells)
-            n = ncart(l)
-            buf = zeros(T, n, n, n, n)
-            # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-            @test (@test_noalloc eri_shell_quartet!(buf, ws, eng, a, a, a, a)) === buf
-            @test all(isfinite, buf)
-        end
-    end
-end
-
 # A one-based view gives `==` the Array result; an offset buffer, a buffer of the wrong size and a
 # workspace too small for the quartet are errors.
 @testitem "eri: buffers and errors" setup = [Fixtures] begin
@@ -341,4 +322,3 @@ end
     S = PureTaylor.Taylor{1, 1, 1, Float64, 2}
     @test_throws "integrals: threshold schwarz must be finite and ≥ 0, got -1.0" IntegralThresholds{S}(schwarz = S((-1.0, 2.0)))
 end
-

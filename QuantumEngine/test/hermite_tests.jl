@@ -255,20 +255,6 @@ end
     @test all(iszero, big_E[5, :, :]) && all(iszero, big_E[:, 4, :]) && all(iszero, big_E[:, :, 7])
 end
 
-@testitem "hermite E: allocation-free" tags = [:checks] begin
-    using QuantumEngine.Integrals: hermite_E!
-    using StrictModeTest
-    E = zeros(4, 3, 6)
-    E32 = zeros(Float32, 4, 3, 6)
-    ref = hermite_E!(zeros(4, 3, 6), 3, 2, 0.5, 1.2, 0.7)
-    ref1 = hermite_E!(zeros(4, 3, 6), 3, 2, 0.5, 1.2, 0.7, 1.0)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc hermite_E!(E, 3, 2, 0.5, 1.2, 0.7)) == ref
-    @test (@test_noalloc hermite_E!(E, 3, 2, 0.5, 1.2, 0.7, 1.0)) == ref1
-    @test (@test_noalloc hermite_E!(E32, 3, 2, 0.5f0, 1.2f0, 0.7f0)) isa Array{Float32, 3}
-    @test (@test_noalloc hermite_E!(E32, 3, 2, 0.5f0, 1.2f0, 0.7f0, 1.0f0)) isa Array{Float32, 3}
-end
-
 # Oracle: R^0_{tuv} = ∂_X^t ∂_Y^u ∂_Z^v F_0(p|PC|²), expanded by the chain rule for a function of
 # |PC|² = X² + Y² + Z² (a sum over the even-derivative splits a, b, c) with
 # dⁿ/dsⁿ F_0(ps) = (−p)ⁿ F_n(ps), and F_n from `boys_big`; it shares nothing with the recursion.
@@ -370,21 +356,6 @@ end
     Fv = view(fill(NaN, L + 4), 3:(L + 3))
     @test hermite_R!(Rv, Fv, L, 0.8, PC) === Rv
     @test Rv == ref
-end
-
-@testitem "hermite R: allocation-free" tags = [:checks] begin
-    using QuantumEngine.Integrals: hermite_R_length, hermite_R!
-    using StaticArrays: SVector
-    using StrictModeTest
-    PC = SVector(0.3, -0.5, 1.1)
-    PC32 = SVector{3, Float32}(PC)
-    for L in (8, 20)
-        R, F = zeros(hermite_R_length(L)), zeros(L + 1)
-        R32, F32 = zeros(Float32, hermite_R_length(L)), zeros(Float32, L + 1)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc hermite_R!(R, F, L, 0.8, PC)) === R
-        @test (@test_noalloc hermite_R!(R32, F32, L, 0.8f0, PC32)) === R32
-    end
 end
 
 # Exact by construction: a one-center pair stores its center unchanged as P, so P − A is an exact

@@ -432,35 +432,6 @@ end
     end
 end
 
-@testitem "orthogonal: allocation-free" tags = [:checks] setup = [Fixtures, OrthoSetup] begin
-    using QuantumEngine.SCF: EigenWorkspace, SCFOptions, lowdin_orthogonalizer!, roothaan!, occupations!,
-        density!, gwh_guess!, core_guess!
-    using StrictModeTest
-    w = water_matrices(Fixtures.water(), "6-31g")
-    S, H = w.S, w.H
-    n = size(S, 1)
-    ws = EigenWorkspace{Float64}(n)
-    X, Sh, C, ε, occ, P = zeros(n, n), zeros(n, n), zeros(n, n), zeros(n), zeros(n), zeros(n, n)
-    opts = SCFOptions()
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc lowdin_orthogonalizer!(X, Sh, S, ws)) === X
-    @test (@test_noalloc lowdin_orthogonalizer!(X, Sh, S, ws; tol = 1.0e-9, lenient = true)) === X
-    @test (@test_noalloc roothaan!(C, ε, H, X, ws)) === C
-    @test (@test_noalloc occupations!(occ, ε, 10, 2, opts, ws)) === 0.0
-    @test (@test_noalloc density!(P, C, occ, ws)) === P
-    @test (@test_noalloc gwh_guess!(C, ε, H, S, X, ws)) === C
-    @test (@test_noalloc core_guess!(C, ε, H, X, ws)) === C
-    @test (@test_noalloc core_guess!(C, ε, H, X, ws; beta_break = 0.99)) === C
-    v(A) = view(A, ntuple(d -> axes(A, d), ndims(A))...)
-    vX, vSh, vS, vH, vC, vε, vocc, vP = v(X), v(Sh), v(S), v(H), v(C), v(ε), v(occ), v(P)
-    @test (@test_noalloc lowdin_orthogonalizer!(vX, vSh, vS, ws)) === vX
-    @test (@test_noalloc roothaan!(vC, vε, vH, vX, ws)) === vC
-    @test (@test_noalloc occupations!(vocc, vε, 10, 2, opts, ws)) === 0.0
-    @test (@test_noalloc density!(vP, vC, vocc, ws)) === vP
-    @test (@test_noalloc gwh_guess!(vC, vε, vH, vS, vX, ws)) === vC
-    @test (@test_noalloc core_guess!(vC, vε, vH, vX, ws; beta_break = 0.99)) === vC
-end
-
 # Outputs that share memory with the workspace buffers a function overwrites, or inputs it reads
 # after overwriting them, are refused: each case below gave a wrong result without an error.
 @testitem "orthogonal: workspace aliasing" begin

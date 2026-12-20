@@ -365,34 +365,3 @@ end
         close(b)
     end
 end
-
-@testitem "ri: allocation-free" tags = [:checks] setup = [Fixtures, RISCF, FockRef] begin
-    using QuantumEngine.SCF: HartreeFock, RIJ, RIJK, RIK, RestrictedReference, UnrestrictedReference, fock_builder, fock!,
-        EnergyComponents, SCFState, scf_step!, IterationRecord
-    using StrictModeTest
-    using LinearAlgebra: Symmetric, eigen
-    bs, mol, S, H = water_setup(Fixtures.water())
-    aux = aux_set(mol, "universal")
-    n = bs.nao
-    C = eigen(Symmetric(H), Symmetric(S)).vectors
-    occ = [k <= 5 ? 2.0 : 0.0 for k in 1:n]
-    occ1 = [k <= 5 ? 1.0 : 0.0 for k in 1:n]
-    P = 2 .* C[:, 1:5] * C[:, 1:5]'
-    Pa = P ./ 2
-    Fa, Fb = zeros(n, n), zeros(n, n)
-    v(A) = view(A, axes(A)...)
-    for path in (RIJ(aux), RIJK(aux), RIK(aux))
-        b = fock_builder(HartreeFock(path), UnrestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc fock!((Fa,), b, (P,), (C,), (occ,))) isa EnergyComponents{Float64}
-        @test (@test_noalloc fock!((Fa, Fb), b, (Pa, Pa), (C, C), (occ1, occ1))) isa EnergyComponents{Float64}
-        @test (@test_noalloc fock!((v(Fa), v(Fb)), b, (v(Pa), v(Pa)), (v(C), v(C)), (occ1, occ1))) isa EnergyComponents{Float64}
-        close(b)
-    end
-    st = SCFState(RestrictedReference(), mol, bs, HartreeFock(RIJK(aux)); options = OPTIONS)
-    for _ in 1:2
-        scf_step!(st)
-    end
-    @test (@test_noalloc scf_step!(st)) isa IterationRecord{Float64}
-    close(st)
-end

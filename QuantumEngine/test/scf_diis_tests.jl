@@ -150,7 +150,6 @@ end
     end
 end
 
-
 @testitem "diis: subspace cap" setup = [DIISRef] begin
     using QuantumEngine.SCF: DIIS, extrapolate!, reset!
     d = DIIS{Float64}(7, 6)
@@ -290,22 +289,4 @@ end
     @test_throws "scf: extrapolate! needs an F that does not share memory with the stored pairs" extrapolate!(stored, d)
     @test_throws "scf: extrapolate! needs an F that does not share memory with the stored pairs" extrapolate!(reshape(d.out, 3, 3), d)
     @test length(d) == 2
-end
-
-@testitem "diis: allocation-free" tags = [:checks] setup = [DIISRef] begin
-    using QuantumEngine.SCF: DIIS, extrapolate!, reset!
-    using StrictModeTest
-    n = 6
-    d = DIIS{Float64}(n, 6)
-    F, e = [Float64(i + j) for i in 1:n, j in 1:n], [Float64(i - j) for i in 1:n, j in 1:n]
-    push!(d, F, e)
-    push!(d, 2 .* F, e .+ 0.5)
-    Fx = zeros(n, n)
-    v(A) = view(A, axes(A)...)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    @test (@test_noalloc push!(d, F, e)) === d
-    @test (@test_noalloc push!(d, v(F), v(e))) === d
-    @test (@test_noalloc extrapolate!(Fx, d)) isa Bool
-    @test (@test_noalloc extrapolate!(v(Fx), d)) isa Bool
-    @test (@test_noalloc reset!(d, 1)) === d
 end

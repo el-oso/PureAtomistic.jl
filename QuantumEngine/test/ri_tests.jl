@@ -389,29 +389,3 @@ end
         end
     end
 end
-
-@testitem "ri: allocation-free" tags = [:checks] setup = [Fixtures, RIRef] begin
-    using QuantumEngine.Integrals: RIContext, ri_coulomb!, ri_exchange!, three_center!, ERIWorkspace
-    using StrictModeTest
-    using Random: MersenneTwister
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g", T)
-        aux = build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc_paths())
-        n = bs.nao
-        rng = MersenneTwister(5)
-        P = T.(symmetric_random(rng, n))
-        C = T.(2 .* rand(rng, n, 5) .- 1)
-        J, K = zeros(T, n, n), zeros(T, n, n)
-        for ctx in (RIContext(bs, aux), RIContext(bs, aux; memory_limit_bytes = 0))
-            # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-            @test (@test_noalloc ri_coulomb!(J, ctx, P)) === J
-            @test (@test_noalloc ri_exchange!(K, ctx, C)) === K
-            @test all(isfinite, J) && all(isfinite, K)
-        end
-        eng = RIContext(bs, aux).eng
-        B = zeros(T, n * (n + 1) ÷ 2, aux.nao)
-        ws = ERIWorkspace(eng, aux)
-        @test (@test_noalloc three_center!(B, ws, eng, aux)) === B
-    end
-end

@@ -167,7 +167,6 @@ end
     end
 end
 
-
 @testitem "uhf: spin_contamination errors" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: spin_contamination, SCFResult, UnrestrictedReference
     using QuantumEngine.Integrals: overlap
@@ -194,21 +193,4 @@ end
         r.n_alpha, r.n_beta, r.energy_components, r.history,
     )
     @test_throws "scf: spin_contamination needs occupations of 0 or 1 with 9 α and 7 β electrons" spin_contamination(rf, S)
-end
-
-@testitem "uhf: allocation-free step" tags = [:checks] setup = [Fixtures, UHFRef] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, UnrestrictedReference, HartreeFock, DirectJK, PackedJK, scf_step!,
-        IterationRecord
-    using StrictModeTest
-    mol = Fixtures.o2_triplet()
-    bs = build_basis(mol, "sto-3g")
-    for path in (DirectJK(), PackedJK()), o in (OPTIONS, SCFOptions(energy_tol = 1.0e-10, level_shift = 0.3, damping = 0.2))
-        st = SCFState(UnrestrictedReference(), mol, bs, HartreeFock(path); options = o)
-        for _ in 1:3
-            scf_step!(st)
-        end
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc scf_step!(st)) isa IterationRecord{Float64}
-        close(st)
-    end
 end

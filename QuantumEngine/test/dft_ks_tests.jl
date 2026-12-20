@@ -183,80 +183,6 @@ end
     @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
 end
 
-@testitem "ks: signatures at three workers" tags = [:checks] begin
-    using QuantumEngine
-    child = joinpath(pkgdir(QuantumEngine), "test", "threads", "ks_child.jl")
-    cmd = `$(Base.julia_cmd()) -t 4,0 --check-bounds=yes --project=$(Base.active_project()) $child signatures`
-    @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
-end
-
-@testitem "ks: allocation-free" tags = [:checks] setup = [Fixtures, KSCheck] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.SCF: KohnSham, PackedJK, DirectJK, RestrictedReference, UnrestrictedReference, fock_builder, fock!
-    using StrictModeTest: @test_noalloc
-    for T in (Float64, Float32), name in (:rhf, :pbe, :pbe0)
-        mol = Fixtures.water()
-        bs = build_basis(mol, "6-31g", T)
-        n = bs.nao
-        S = Matrix{T}(QuantumEngine.Integrals.overlap(bs))
-        H = Matrix{T}(QuantumEngine.Integrals.core_hamiltonian(bs, mol))
-        for (ref, N) in ((RestrictedReference(), 1), (UnrestrictedReference(), 2))
-            b = fock_builder(KohnSham(spec(name, T), PackedJK()), ref, bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-            C = [sin(T(i * j)) / (i + j) for i in 1:n, j in 1:5]
-            P = ntuple(_ -> T(2 / N) .* (C * C'), N)
-            F = ntuple(_ -> zeros(T, n, n), N)
-            Cs = ntuple(_ -> zeros(T, n, 0), N)
-            occ = ntuple(_ -> zeros(T, 0), N)
-            @test (@test_noalloc fock!(F, b, P, Cs, occ)).xc isa T
-            close(b)
-        end
-    end
-end
-
-@testitem "ks: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, KSCheck] begin
-    using QuantumEngine: build_basis, Molecule
-    using QuantumEngine.SCF: SCF, KohnSham, KSBuilder, PackedJK, DirectJK, RestrictedReference, UnrestrictedReference, fock_builder, fock!,
-        exact_exchange, on_iteration!, HartreeFock
-    using QuantumEngine.DFT: DFT, AtomicGridSpec, build_grid, grid_level_spec
-    using StrictModeTest: test_signatures
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    S, H = QuantumEngine.Integrals.overlap(bs), QuantumEngine.Integrals.core_hamiltonian(bs, mol)
-    M = Matrix{Float64}
-    V = Vector{Float64}
-    T1, T2 = Tuple{M}, NTuple{2, M}
-    sigs = Any[]
-    # The builder with three workers is proved in `test/threads/ks_child.jl`.
-    for (name, jk) in ((:pbe, PackedJK()), (:rhf, PackedJK()))
-        m = KohnSham(spec(name), jk)
-        b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-        B, X, I = typeof(b), typeof(b.xc), typeof(b.hf)
-        append!(
-            sigs, Any[
-                (fock!, (T1, B, T1, T1, Tuple{V})), (fock!, (T2, B, T2, T2, NTuple{2, V})),
-                (SCF._fock!, (T1, I, T1, T1, Tuple{V}, Float64, X)), (SCF._fock!, (T2, I, T2, T2, NTuple{2, V}, Float64, X)),
-                (SCF._xc!, (X, T2, Val{1})), (SCF._xc!, (X, T2, Val{2})), (SCF._add_xc!, (M, X, Int)),
-                (SCF._xc_shares_memory, (M, X)), (SCF._close_xc, (X,)), (close, (B,)), (exact_exchange, (B,)),
-                (on_iteration!, (B, M, M, Int)), (SCF._densities, (B,)), (SCF._ks_exchange, (Type{Float64}, typeof(m.spec))),
-                (SCF._check_builder, (typeof(m), typeof(bs), Int, Int, Int)), (SCF._ks_builder, (I, X, Float64)),
-            ]
-        )
-        close(b)
-    end
-    append!(
-        sigs, Any[
-            (SCF._ks_workers, (Int,)), (SCF._xc!, (Nothing, NTuple{2, M}, Val{1})), (SCF._add_xc!, (M, Nothing, Int)),
-            (SCF._xc_shares_memory, (M, Nothing)), (SCF._close_xc, (Nothing,)),
-            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedJKWorkspace{Float64}, Tuple{M}, Bool)),
-            (SCF._jk!, (Tuple{M}, Tuple{M}, QuantumEngine.Integrals.PackedJKWorkspace{Float64}, Tuple{M})),
-        ]
-    )
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    # A Hartree–Fock builder has no XC term, so no F can share memory with it. The call goes through a
-    # `Ref` so that the method runs instead of being inlined away.
-    @test !SCF._xc_shares_memory(zeros(2, 2), Ref{Any}(nothing)[])
-end
-
 # The method that holds the registry word as a value runs the energies of the typed `KohnSham` of the
 # same word: the arithmetic is the typed kernel's, so the energy, the iteration count and the
 # orbitals agree exactly, restricted and unrestricted, with the decorators and with RI.
@@ -317,7 +243,6 @@ end
     using QuantumEngine.SCF: KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, fock_builder, fock!, exact_exchange
     using QuantumEngine.Integrals: overlap, core_hamiltonian
     using StrictMode, StrictModeTest
-    using StrictModeTest: @test_noalloc
     StrictMode.assert_enabled()
     SCFm = QuantumEngine.SCF
     mol = Fixtures.water()
@@ -327,32 +252,12 @@ end
     T1, T2 = Tuple{M}, NTuple{2, M}
     m = KohnShamWord(2, PackedJK())
     b = fock_builder(m, RestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-    B, X, I = typeof(b), typeof(b.xc), typeof(b.hf)
-    W = typeof(KOHN_SHAM_WORDS)
-    G = QuantumEngine.DFT.MolecularGrid{Float64}
+    B = typeof(b)
     sigs = Any[
         (fock!, (T1, B, T1, T1, Tuple{Vector{Float64}})), (fock!, (T2, B, T2, T2, NTuple{2, Vector{Float64}})),
-        (SCFm._xc!, (X, T2, Val{1})), (SCFm._xc!, (X, T2, Val{2})), (SCFm._add_xc!, (M, X, Int)),
-        (SCFm._xc_shares_memory, (M, X)), (SCFm._close_xc, (X,)), (SCFm._park_xc, (X,)), (SCFm._unpark_xc, (X,)),
-        (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{1})), (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{2})),
-        (SCFm._check_builder, (typeof(m), typeof(bs), Int, Int, Int)), (SCFm._ks_builder, (I, X, Float64)),
-        (SCFm._ks_sum_term, (I, G, typeof(bs), Int, Int)),
-        (SCFm._word_slots, (W, Int, Int, G, typeof(bs), Int, Type{Float64})),
-        (SCFm._word_exchange, (Type{Float64}, W, Int, Int)), (SCFm._word_pt2, (W, Int, Int)), (SCFm._word_name, (W, Int, Int)),
-        (SCFm._word_index, (W, Symbol, Int)),
         (Core.kwcall, (NamedTuple{(:nworkers, :memory_limit_bytes), Tuple{Int, Int}}, typeof(fock_builder), typeof(m), RestrictedReference, typeof(bs), typeof(mol), M, M)),
-        (SCFm._check_reference_method, (QuantumEngine.SCF.RestrictedOpenReference, typeof(m))),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    # The slot evaluation and the builder's `fock!` allocate nothing.
-    noalloc = Any[
-        (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{1})), (SCFm._xc_slot!, (typeof(b.xc.slots), Int, Int, T2, T2, Val{2})),
-        (fock!, (T1, B, T1, T1, Tuple{Vector{Float64}})), (fock!, (T2, B, T2, T2, NTuple{2, Vector{Float64}})),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:typestable, :noboxing, :noalloc)))
-    n = bs.nao
-    C = [sin(i * j) / (i + j) for i in 1:n, j in 1:5]
-    F, P = (zeros(n, n),), (2 .* (C * C'),)
-    @test (@test_noalloc fock!(F, b, P, (zeros(n, 0),), (zeros(0),))).xc isa Float64
+    @test all(f -> f.status === :pass, test_signatures(sigs[1:2]; guarantees = (:noalloc,)))
     close(b)
 end

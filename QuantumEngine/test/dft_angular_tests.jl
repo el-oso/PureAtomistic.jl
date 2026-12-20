@@ -46,15 +46,6 @@ end
     @test_throws "dft: the parameters give 8 points for orbit kind 4, not 24" orbit_points(4, 1 / sqrt(3), 1 / sqrt(3))
 end
 
-@testitem "orbit points: allocation-free" tags = [:checks] begin
-    using QuantumEngine.DFT: orbit_points!
-    using StrictModeTest
-    for T in (Float64, Float32), (kind, n) in ((1, 6), (2, 12), (3, 8), (4, 24), (5, 24), (6, 48))
-        P = zeros(T, 3, n)
-        @test (@test_noalloc orbit_points!(P, kind, T(0.2), T(0.5))) === P
-    end
-end
-
 @testmodule LebedevCheck begin
     using Test
     using QuantumEngine.DFT: DFT, lebedev_rule, orbit_points!

@@ -80,12 +80,3 @@ end
     @test_throws "json: invalid JSON at byte position 1001: nesting deeper than 1000" parse_json_value("["^1001)
     @test_throws JSONSyntaxError parse_json_value("["^100_000)
 end
-
-@testitem "json scanner: StrictMode" tags = [:checks] begin
-    using QuantumEngine, StrictMode, StrictModeTest
-    using QuantumEngine.IO: parse_json_value
-    StrictMode.assert_enabled()
-    for g in (:typestable, :noboxing)
-        @test (test_signatures([(parse_json_value, (String,)), (parse_json_value, (SubString{String},))]; guarantees = (g,)); true)
-    end
-end

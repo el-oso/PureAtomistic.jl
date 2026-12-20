@@ -126,7 +126,6 @@ end
     @test r.iterations == length(r.history) && r.history[end].iter == r.iterations
 end
 
-
 @testitem "rhf: not converged" setup = [Fixtures, RHFRef] begin
     using QuantumEngine.SCF: SCFOptions
     using QuantumEngine: SCFNotConverged
@@ -192,7 +191,6 @@ end
     @test length(st.history) == 3
     close(st)
 end
-
 
 # The oracle's Fock mixing, entry by entry, in the order the code evaluates it.
 @testitem "rhf: mixing schedule" begin
@@ -330,23 +328,6 @@ end
     @test_throws "scf: a DensityGuess of 2 spin channels for a reference of 1" SCFState(R, mol, bs, m; guess = g2)
     g1 = DensityGuess((S[1:6, 1:6],), (S[1:6, 1:6],), (zeros(6),))
     @test_throws "scf: a DensityGuess of size 6 for a basis of 7 functions" SCFState(R, mol, bs, m; guess = g1)
-end
-
-@testitem "rhf: allocation-free step" tags = [:checks] setup = [Fixtures, RHFRef] begin
-    using QuantumEngine.SCF: SCFState, RestrictedReference, HartreeFock, DirectJK, PackedJK, scf_step!, mix!, IterationRecord
-    using StrictModeTest
-    mol = Fixtures.water()
-    bs = build_basis(mol, "sto-3g")
-    for path in (DirectJK(), PackedJK())
-        st = SCFState(RestrictedReference(), mol, bs, HartreeFock(path); options = OPTIONS)
-        scf_step!(st)
-        scf_step!(st)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc scf_step!(st)) isa IterationRecord{Float64}
-        Fp, F, H = st.Fp[1], st.F[1], st.H
-        @test (@test_noalloc mix!(Fp, F, H, 3, true, false)) === Fp
-        close(st)
-    end
 end
 
 # Float32 at the auto tolerances (FLOOR_MULTIPLE times the floors); no accuracy bound here.

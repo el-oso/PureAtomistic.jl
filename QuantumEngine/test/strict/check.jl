@@ -10,12 +10,12 @@
 # method or specialization reaches it.
 #
 # Each guarantee is judged by two engines. The scan that `@strict_policy` itself applies (`audit`
-# with `sweep = true`) judges `:noalloc` and `:noboxing` on every compiled specialization of the
+# with `sweep = true`) judges `:typestable`, `:noalloc` and `:noboxing` on every compiled specialization of the
 # package. The proof (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`)
 # judges the compiled specializations of the entry points (`entry_regex`), which cover the call tree
 # under each; the `:noboxing` proof skips a signature whose specialization is called inside the
 # call tree of another proved signature (`tree_roots`). `:noalloc` is judged only on functions whose names end in `!`, as the package policy
-# states, and only by the scan here: the tests of the kernels carry `@test_noalloc` proofs.
+# states, and only by the scan here. A test item proves with AllocCheck only a public entry point the scan cannot judge.
 #
 # The module sweeps judge the functions the package owns, one submodule at a time; the top module
 # owns no functions and is not swept. The methods the package adds to functions it does not own are
@@ -140,8 +140,8 @@ function proof_signatures(g, modules)
 end
 
 # The proofs (JET for `:typestable`, AllocCheck for `:noboxing`, through `test_signatures`) judge the
-# entry points; the scan judges every compiled specialization for `:noalloc` and `:noboxing`.
-# `:noalloc` is judged only by the scan: the tests carry `@test_noalloc` proofs on the hot paths.
+# entry points; the scan judges every compiled specialization for `:typestable`, `:noalloc` and `:noboxing`.
+# `:noalloc` is judged only by the scan; a test item proves with AllocCheck or JET only a public entry point the scan cannot judge.
 function judge_modules(modules)
     for g in (:typestable, :noboxing)
         n = try
@@ -156,7 +156,7 @@ function judge_modules(modules)
         println("CHECKED proof ", g, " ", n)
     end
 
-    for g in (:noalloc, :noboxing)
+    for g in (:typestable, :noalloc, :noboxing)
         n = 0
         for M in modules_for(g, modules)
             fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
@@ -174,7 +174,7 @@ end
 # are held to here. A method of a function missing here fails the item, so a new one is listed when
 # it is written. The module sweeps hold `showerror` and `show` to every guarantee, and this
 # listing judges their type stability a second time.
-# `iterate`, `length` and `eltype` of `Basis.ShellPairs` are held to type stability here; `@test_noalloc` proves that iterating it
+# `iterate`, `length` and `eltype` of `Basis.ShellPairs` are held to type stability here; the item "basis: allocation-free helpers" proves that iterating it
 # allocates nothing. `close` of the threaded workspaces of `Integrals` and of their worker pool
 # stops worker tasks and is held to type stability here. `length` and `push!` of `SCF.DIIS` are held
 # to type stability here; `push!` forwards to `_push!`, which the module sweep holds to every

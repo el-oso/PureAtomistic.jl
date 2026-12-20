@@ -236,26 +236,6 @@ end
     end
 end
 
-@testitem "eigen: allocation-free" tags = [:checks] setup = [EigenRef] begin
-    using QuantumEngine.SCF: EigenWorkspace, symmetric_eigen!
-    using StrictModeTest
-    using Random: MersenneTwister
-    rng = MersenneTwister(11)
-    n = 13
-    for T in (Float64, Float32)
-        A = random_symmetric(rng, T, n)
-        ws = EigenWorkspace{T}(n)
-        λ, V = zeros(T, n), zeros(T, n, n)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc symmetric_eigen!(λ, V, A, ws)) === λ
-        PA, Pλ, PV = zeros(T, n + 1, n + 1), zeros(T, n + 1), zeros(T, n + 1, n + 1)
-        PA[2:end, 2:end] .= A
-        vλ, vV, vA = view(Pλ, 2:(n + 1)), view(PV, 2:(n + 1), 1:n), view(PA, 2:(n + 1), 2:(n + 1))
-        @test (@test_noalloc symmetric_eigen!(vλ, vV, vA, ws)) === vλ
-        @test vλ == λ
-    end
-end
-
 # Columns whose entries below the diagonal are tiny beside the largest entry of the matrix: their
 # squares are subnormal unless the reflector is built from the column scaled by a power of two.
 # Unscaled, the reflectors are not orthogonal (Float64 t = 1e-160: 9.4e12 times each bound; the

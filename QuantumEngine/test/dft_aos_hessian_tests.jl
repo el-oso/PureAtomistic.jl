@@ -191,22 +191,11 @@ end
         pts = AOHessianCheck.random_points(T, 6, 16)
         batch = AOBatch{T}(bs.nao, 8; derivatives = 2)
         shells = collect(eachindex(bs.shells))
-        @test (@test_noalloc evaluate_aos!(batch, bs, pts, 1:6, shells)) === batch
-        @test (@test_noalloc evaluate_aos!(batch, bs, pts, 1:6, shells; derivatives = 1)) === batch
-        V = Vector{T}
         Sh = eltype(bs.shells)
         S = AOHessianForms.Scratch{T}
         push!(
             sigs,
-            (evaluate_aos!, (AOBatch{T}, BasisSet{T}, Matrix{T}, UnitRange{Int}, Vector{Int})),
-            (Core.kwcall, (NamedTuple{(:derivatives,), Tuple{Int}}, typeof(evaluate_aos!), AOBatch{T}, BasisSet{T}, Matrix{T}, UnitRange{Int}, Vector{Int})),
-            (DFT._ao_radial2!, (V, V, V, V, V, V, V, V, Int, Int)),
-            (DFT._shell_setup!, (AOBatch{T}, Sh, Matrix{T}, UnitRange{Int})),
-            (DFT._evaluate_shell_hessian!, (AOBatch{T}, Sh, Matrix{T}, UnitRange{Int}, Int)),
-            (DFT._evaluate_shell!, (AOBatch{T}, Sh, Matrix{T}, UnitRange{Int}, Int, Int)),
-            (AOBatch{T}, (Int, Int)),
             (Core.kwcall, (NamedTuple{(:derivatives,), Tuple{Int}}, Type{AOBatch{T}}, Int, Int)),
-            (DFT.ao_hessian, (AOBatch{T}, Int)),
             (S, (Int, Int)),
             (AOHessianForms._prim_coef, (Type{T}, Sh, Int, Int)),
             (AOHessianForms.radial_ad!, (S, Sh, Int, Int, Int)),

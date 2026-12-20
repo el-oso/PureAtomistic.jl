@@ -157,20 +157,9 @@ end
     @test_throws "dft: the radial grid has 75 nodes but the vectors have 74 elements" double_exponential_radial!(zeros(74), zeros(74), rule)
 end
 
-@testitem "de2: allocation-free and strict signatures" tags = [:checks] begin
-    using QuantumEngine.DFT: DFT, DE2Radial, double_exponential_radial!, double_exponential_radial, AtomicGridSpec
-    using StrictModeTest: StrictModeTest, @test_noalloc, test_signatures
-    rule = DE2Radial(75, 2.2)
-    for T in (Float64, Float32)
-        r, w = zeros(T, 75), zeros(T, 75)
-        @test (@test_noalloc double_exponential_radial!(r, w, rule)) == (r, w)
-    end
-    sigs = Any[
-        (double_exponential_radial!, (Vector{Float64}, Vector{Float64}, DE2Radial)),
-        (double_exponential_radial!, (Vector{Float32}, Vector{Float32}, DE2Radial)),
-        (double_exponential_radial, (DE2Radial, Type{Float64})), (double_exponential_radial, (DE2Radial, Type{Float32})),
-        (DE2Radial, (Int, Float64)), (DFT._radial_nodes, (AtomicGridSpec, Int, Type{Float64})),
-        (DFT._radial_nodes, (AtomicGridSpec, Int, Type{Float32})),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+# Type constructors are not swept.
+@testitem "de2: constructor holds the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.DFT: DE2Radial
+    using StrictModeTest: test_signatures
+    @test all(f -> f.status === :pass, test_signatures(Any[(DE2Radial, (Int, Float64))]; guarantees = (:typestable, :noboxing)))
 end

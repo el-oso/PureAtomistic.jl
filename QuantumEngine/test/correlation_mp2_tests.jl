@@ -383,36 +383,3 @@ end
     ok || print(out)
     @test ok
 end
-
-@testitem "mp2_energy!: allocation-free" tags = [:checks] setup = [Fixtures, MP2Ref] begin
-    using StrictModeTest
-    using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference
-    using QuantumEngine.Integrals: RIContext
-    using QuantumEngine.Correlation: FrozenCore, frozen_core, MP2Workspace, ri_mo_integrals, mp2_energy!
-    mol = Fixtures.water()
-    r = hf(RestrictedReference(), mol, "6-31g"; tol = 1.0e-8)
-    o2 = Fixtures.o2_triplet()
-    ru = hf(UnrestrictedReference(), o2, "6-31g"; tol = 1.0e-6, max_iterations = 200)
-    # The oracle's def2-SVP-JKFIT placeholder, whose metric is conditioned for Float32.
-    orc = [joinpath(pkgdir(QuantumEngine), "test", "oracle", "basis")]
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g", T)
-        ctx = RIContext(bs, build_basis(mol, "oracle-def2-svp-jkfit", T; paths = orc))
-        fc = frozen_core(mol)
-        n = r.n_alpha
-        mo = ri_mo_integrals(ctx, T.(r.mo_coefficients[1]), n, bs.nao - n; frozen = fc)
-        ws = MP2Workspace{T}(mo)
-        ε = T.(r.mo_energies[1])
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc mp2_energy!(ws, mo, ε, fc)).E_corr isa T
-
-        bo = build_basis(o2, "6-31g", T)
-        co = RIContext(bo, build_basis(o2, "oracle-def2-svp-jkfit", T; paths = orc))
-        fo = FrozenCore(2)
-        ns = (ru.n_alpha, ru.n_beta)
-        mos = Tuple(ri_mo_integrals(co, T.(ru.mo_coefficients[s]), ns[s], bo.nao - ns[s]; frozen = fo) for s in 1:2)
-        wsu = MP2Workspace{T}(mos)
-        εs = (T.(ru.mo_energies[1]), T.(ru.mo_energies[2]))
-        @test (@test_noalloc mp2_energy!(wsu, mos, εs, fo)).E_corr isa T
-    end
-end

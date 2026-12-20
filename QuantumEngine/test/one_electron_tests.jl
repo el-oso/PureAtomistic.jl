@@ -164,22 +164,6 @@ end
     @test nuclear_attraction(bs, omol) == refs[3]
 end
 
-@testitem "one-electron: allocation-free" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.Integrals: OneElectronWorkspace, overlap, kinetic, nuclear_attraction,
-        overlap!, kinetic!, nuclear_attraction!
-    using StrictModeTest
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g*", T)
-        ws = OneElectronWorkspace(bs)
-        M = zeros(T, bs.nao, bs.nao)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc overlap!(M, bs, ws)) == overlap(bs)
-        @test (@test_noalloc kinetic!(M, bs, ws)) == kinetic(bs)
-        @test (@test_noalloc nuclear_attraction!(M, bs, mol, ws)) == nuclear_attraction(bs, mol)
-    end
-end
-
 @testitem "one-electron: errors" setup = [Fixtures] begin
     using QuantumEngine.Basis: Shell, BasisSet
     using QuantumEngine.Integrals: OneElectronWorkspace, overlap!, kinetic!, nuclear_attraction!
@@ -214,7 +198,6 @@ end
         @test close(ws) === nothing
     end
 end
-
 
 # `==`: the nuclear-attraction kernel for l ≤ 1 repeats the arithmetic of the general one in the
 # same order, over atoms and a point charge.

@@ -180,42 +180,13 @@ end
     close(ws)
 end
 
-@testitem "xc: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, XCCheck] begin
+@testitem "xc: outputs reject a family that has no such outputs" setup = [Fixtures] begin
     using QuantumEngine: build_basis
-    using QuantumEngine.SCF: total_density
-    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, resolve_functional, XCWorkspace, xc_energy_potential!
-    using StrictModeTest: test_signatures, @test_noalloc
+    using QuantumEngine.DFT: DFT, build_grid, grid_level_spec, resolve_functional, XCWorkspace
     mol = Fixtures.water()
     bs = build_basis(mol, "6-31g")
-    P = total_density(XCCheck.rhf(mol, "6-31g"))
-    n = bs.nao
     grid = build_grid(mol, bs, grid_level_spec(0))
-    for method in (:lda, :pbe), nworkers in (1, 2)
-        ws = XCWorkspace{Float64}(resolve_functional(Val(method), Float64), grid, bs; nworkers)
-        V = zeros(n, n)
-        @test (@test_noalloc xc_energy_potential!(V, ws, P)) isa Float64
-        close(ws)
-    end
-    bs32 = build_basis(mol, "6-31g", Float32)
-    grid32 = build_grid(mol, bs32, grid_level_spec(0), Float32)
-    ws32 = XCWorkspace{Float32}(resolve_functional(Val(:pbe), Float32), grid32, bs32)
-    V32 = zeros(Float32, n, n)
-    @test (@test_noalloc xc_energy_potential!(V32, ws32, Float32.(P))) isa Float32
-    close(ws32)
     ws = XCWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs)
-    J = typeof(ws.job)
-    W = eltype(ws.job.workers)
-    M = Matrix{Float64}
-    sigs = Any[
-        (xc_energy_potential!, (M, typeof(ws), M)),
-        (DFT.chunk!, (J, Int, Int)),
-        (DFT._xc_batch!, (W, J, Int)),
-        (DFT._copy_through_axes!, (M, M)),
-        (close, (typeof(ws),)),
-        (DFT._xc_family, (Nothing,)),
-        (DFT._xc_family, (typeof(ws.job.f),)),
-    ]
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     @test_throws "not meta" DFT._xc_outputs(ws.job.f, ws.job.workers[1].batch, Val(:meta))
     @test_throws "not none" DFT._xc_outputs_spin(nothing, ws.job.workers[1].batch, Val(:none))
     close(ws)

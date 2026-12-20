@@ -321,26 +321,3 @@ end
         close(b32)
     end
 end
-
-@testitem "fock: allocation-free" tags = [:checks] setup = [Fixtures, FockRef, JKRef] begin
-    using QuantumEngine.SCF: HartreeFock, DirectJK, PackedJK, RestrictedReference, UnrestrictedReference, fock_builder,
-        fock!, on_iteration!, EnergyComponents
-    using StrictModeTest
-    using Random: MersenneTwister
-    bs, mol, S, H = water_setup(Fixtures.water())
-    n = bs.nao
-    rng = MersenneTwister(55)
-    Pa, Pb = symmetric_random(rng, n), symmetric_random(rng, n)
-    C, occ = (zeros(n, n), zeros(n, n)), (zeros(n), zeros(n))
-    Fa, Fb = zeros(n, n), zeros(n, n)
-    v(A) = view(A, axes(A)...)
-    for path in (DirectJK(), PackedJK())
-        b = fock_builder(HartreeFock(path), UnrestrictedReference(), bs, mol, S, H; nworkers = 1, memory_limit_bytes = 10^8)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc fock!((Fa,), b, (Pa,), (C[1],), (occ[1],))) isa EnergyComponents{Float64}
-        @test (@test_noalloc fock!((Fa, Fb), b, (Pa, Pb), C, occ)) isa EnergyComponents{Float64}
-        @test (@test_noalloc fock!((v(Fa), v(Fb)), b, (v(Pa), v(Pb)), C, occ)) isa EnergyComponents{Float64}
-        @test (@test_noalloc on_iteration!(b, Fa, S, 1)) === nothing
-        close(b)
-    end
-end

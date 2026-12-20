@@ -456,72 +456,6 @@ end
     )
 end
 
-# `@test_noalloc` on `orbital_hessian_product!` with a preallocated workspace on every J/K path, Float64
-# and Float32; `test_signatures` (:typestable, :noboxing) on the product on PackedJK, and in Float64
-# on the drivers, the fitted exchange of each RI path and on `stability`, `run_scf` with the
-# stability keywords and `run_scf_follow`. Their Float32 instantiations are compiled by
-# `stability_run` and proved by the sweep of `strict_tests.jl`. The Float64 states are those of the second-derivative item;
-# the Float32 open shell is OH (1.83 bohr): the O2 triplet in STO-3G is a saddle point whose Float32
-# RIJK run does not converge.
-@testitem "orbital_hessian_product!: allocation-free" tags = [:checks] setup = [Fixtures, StabRef] begin
-    using QuantumEngine.SCF: SCF, RestrictedReference, UnrestrictedReference, SCFOptions, StabilityWorkspace,
-        orbital_hessian_product!, stability, run_scf, run_scf_follow
-    using StrictModeTest: test_signatures, @test_noalloc
-    oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.83])]; multiplicity = 2)
-    paths = (:PackedJK, :DirectJK, :RIJ, :RIJK, :RIK)
-    for T in (Float64, Float32)
-        shell = T === Float64 ? ((:o2, Fixtures.o2_triplet(), paths[1:4]), (:oh, oh, paths[5:5])) : ((:oh, oh, paths),)
-        cases = ((:water, Fixtures.water(), RestrictedReference(), paths), ((n, mol, UnrestrictedReference(), ps) for (n, mol, ps) in shell)...)
-        for (name, mol, ref, ps) in cases, path in ps
-            r, st, bs, method = shared_state(name, ref, mol, "sto-3g", path, T)
-            # One proof per signature: the singlet and the triplet workspace share one type, and AllocCheck
-            # proves the compiled method, both branches included.
-            ws = StabilityWorkspace(r, st.builder)
-            m = length(ws.diagonal)
-            κ, Hκ = ones(T, m) / T(sqrt(m)), zeros(T, m)
-            orbital_hessian_product!(Hκ, ws, κ)
-            @test (@test_noalloc orbital_hessian_product!(Hκ, ws, κ)) === Hκ
-            if T === Float64 && path in (:RIJ, :RIJK, :RIK)
-                ws = StabilityWorkspace(r, st.builder)
-                sigs = Any[(SCF._response_exchange!, (typeof(ws), typeof(st.builder), Int))]
-                @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-            end
-            if path === :PackedJK
-                M = typeof(method)
-                ws = StabilityWorkspace(r, st.builder)
-                W, V = typeof(ws), Vector{T}
-                sigs = Any[
-                    (orbital_hessian_product!, (V, W, V)),
-                    (SCF._response_jk!, (W, typeof(st.builder))),
-                    (SCF._response_potential!, (W,)),
-                ]
-                T === Float64 && append!(
-                    sigs, Any[
-                        (SCF._davidson, (W, Int, T, Int)),
-                        (SCF._davidson, (W, Int, T, Int, Int)),
-                        (SCF._max_subspace, (Int, Int)),
-                        (SCF._kept_vectors, (Int, Int)),
-                        (SCF._rotated_guess, (W, SCF.StabilityReport{T}, typeof(r), Matrix{T})),
-                        (SCF._analyze, (typeof(r), typeof(st), Symbol, Int, typeof(QuantumEngine.IO.Logger(devnull, devnull)))),
-                    ]
-                )
-                if ref isa RestrictedReference && T === Float64
-                    kw = NamedTuple{(:options, :stability, :max_follow, :stability_max_products), Tuple{SCFOptions{T}, Symbol, Int, Int}}
-                    append!(
-                        sigs, Any[
-                            (Core.kwcall, (NamedTuple{(:kind, :nroots), Tuple{Symbol, Int}}, typeof(stability), typeof(r), typeof(mol), typeof(bs), M)),
-                            (Core.kwcall, (kw, typeof(run_scf), typeof(ref), typeof(mol), typeof(bs), M)),
-                            (Core.kwcall, (NamedTuple{(:options,), Tuple{SCFOptions{T}}}, typeof(run_scf_follow), typeof(mol), typeof(bs), M)),
-                            (SCF._as_unrestricted, (typeof(r),)),
-                        ]
-                    )
-                end
-                @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-            end
-        end
-    end
-end
-
 # The restricted open-shell product against the second central difference of the ROHF energy along
 # `C exp(tX)` (`X[q, p] = κ_pq` over the closed–open, closed–virtual and open–virtual pairs; the
 # vector layout of `orbital_hessian_product!`), three random unit κ per case by the FD bound formula
@@ -714,32 +648,4 @@ end
     end
     Hr, Ho = dense(wr), dense(wo)
     @test maximum(abs, eigvals(Ho) .- eigvals(Hr)) <= sqrt(eps()) * norm(Hr)
-end
-
-# `@test_noalloc` on the restricted open-shell product with a preallocated workspace on every J/K
-# path, Float64 and Float32, and `test_signatures` (:typestable, :noboxing) on it, its response part
-# and the driver. The Float32 open shell is OH.
-@testitem "orbital_hessian_product!: rohf allocation-free" tags = [:checks] setup = [Fixtures, StabRef] begin
-    using QuantumEngine.SCF: SCF, RestrictedOpenReference, ROHFStabilityWorkspace, orbital_hessian_product!
-    using StrictModeTest: test_signatures, @test_noalloc
-    paths = (:PackedJK, :DirectJK, :RIJ, :RIJK, :RIK)
-    for T in (Float64, Float32)
-        cases = T === Float64 ? ((:o2, Fixtures.o2_triplet(), paths[1:4]), (:oh, Fixtures.oh_radical(), paths[5:5])) :
-            ((:oh, Fixtures.oh_radical(), paths),)
-        for (name, mol, ps) in cases, path in ps
-            r, st, bs, method = shared_state(name, RestrictedOpenReference(), mol, "sto-3g", path, T)
-            ws = ROHFStabilityWorkspace(r, st.builder)
-            m = length(ws.diagonal)
-            κ, Hκ = ones(T, m) / T(sqrt(m)), zeros(T, m)
-            orbital_hessian_product!(Hκ, ws, κ)
-            @test (@test_noalloc orbital_hessian_product!(Hκ, ws, κ)) === Hκ
-            W, V = typeof(ws), Vector{T}
-            sigs = Any[
-                (orbital_hessian_product!, (V, W, V)), (SCF._response_product!, (typeof(ws.u),)), (SCF._davidson, (W, Int, T, Int)),
-                (ROHFStabilityWorkspace, (typeof(r), typeof(st.builder))), (SCF._check_rohf_orbitals, (typeof(r),)),
-                (SCF._rohf_diagonal, (NTuple{2, Matrix{T}}, Int, Int, Int, Int)),
-            ]
-            @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-        end
-    end
 end

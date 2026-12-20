@@ -117,16 +117,3 @@ end
         @test boys(16, t) == boys!(zeros(17), 16, t)[end]
     end
 end
-
-@testitem "boys: allocation-free" tags = [:checks] begin
-    using StrictModeTest
-    F64 = zeros(17)
-    F32 = zeros(Float32, 17)
-    # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-    for t in (3.0, 40.0)
-        @test (@test_noalloc boys!(F64, 16, t)) === F64
-        @test (@test_noalloc boys!(F32, 16, Float32(t))) === F32
-        @test (@test_noalloc boys(16, t)) == F64[end]
-        @test (@test_noalloc boys(16, Float32(t))) == F32[end]
-    end
-end

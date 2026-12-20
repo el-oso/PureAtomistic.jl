@@ -387,27 +387,6 @@ end
     @test_throws MethodError eri_shell_quartet!(zeros(Float32, 1, 1, 1, 1), eng.workspaces[1], eng, 1, 1, 1, 1)
 end
 
-@testitem "jk: allocation-free" tags = [:checks] setup = [Fixtures, JKRef] begin
-    using QuantumEngine.Integrals: MDEngine, JKWorkspace, jk!, coulomb!, exchange!
-    using StrictModeTest
-    using Random: MersenneTwister
-    for T in (Float64, Float32)
-        bs = build_basis(Fixtures.water(), "6-31g", T)
-        eng = MDEngine(bs)
-        ws = JKWorkspace(eng)
-        rng = MersenneTwister(18)
-        Pa = T.(symmetric_random(rng, bs.nao))
-        Pb = T.(symmetric_random(rng, bs.nao))
-        Ja, Jb, Ka, Kb = (zeros(T, 13, 13) for _ in 1:4)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc jk!((Ja,), (Ka,), ws, eng, (Pa,))) === nothing
-        @test (@test_noalloc jk!((Ja, Jb), (Ka, Kb), ws, eng, (Pa, Pb))) === nothing
-        @test (@test_noalloc coulomb!(Ja, ws, eng, Pa)) === nothing
-        @test (@test_noalloc exchange!(Ka, ws, eng, Pa)) === nothing
-        @test all(isfinite, Ja) && all(isfinite, Ka)
-    end
-end
-
 @testitem "engine contract" begin
     using QuantumEngine.Integrals: AbstractIntegralEngine, MDEngine, ERIWorkspace, JKWorkspace, boys!
     using QuantumEngine: Integrals

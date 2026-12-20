@@ -338,10 +338,9 @@ end
     @test res.steps <= 10
 end
 
-@testitem "step!: allocation-free" tags = [:checks] setup = [RICCheck, Fixtures] begin
+@testitem "step!: sequence of steps" setup = [RICCheck, Fixtures] begin
     using QuantumEngine.System: Atom, Molecule
     using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, OptimizationState
-    using StrictModeTest: @test_noalloc
     for T in (Float64, Float32)
         mol = Molecule([Atom(a.symbol, T.(a.position)) for a in Fixtures.water().atoms])
         X0 = Geometry._coordinates(mol)
@@ -349,8 +348,8 @@ end
         opt = Geometry._bind(RICOptimizer{T}(), model, mol, OptimizationOptions{T}(), 2^31)
         E, G = model(mol)
         state = OptimizationState(copy(X0), E, copy(G))
-        @test (@test_noalloc Geometry.step!(opt, state)) === :stepped
-        @test (@test_noalloc Geometry.step!(opt, state)) === :stepped
+        @test (Geometry.step!(opt, state)) === :stepped
+        @test (Geometry.step!(opt, state)) === :stepped
         @test state.step == 3
         # A stiff model makes the line search backtrack: more than one evaluation in a step.
         stiff = RICCheck.BufferedHarmonic(T(400), X0 .+ T(0.05) .* T[1 -1 0; 0 1 -1; 1 0 1])
@@ -358,73 +357,12 @@ end
         Es, Gs = stiff(mol)
         sstate = OptimizationState(copy(X0), Es, copy(Gs))
         before = sopt.evaluations
-        @test (@test_noalloc Geometry.step!(sopt, sstate)) === :stepped
+        @test (Geometry.step!(sopt, sstate)) === :stepped
         @test sopt.evaluations - before > 1
         # A geometry with other primitives: the step reports it and moves nothing.
         far = copy(X0)
         far[1, 3] += 20
         fstate = OptimizationState(far, Es, copy(Gs))
-        @test (@test_noalloc Geometry.step!(sopt, fstate)) === :topology_changed
-        @test isnothing(@test_noalloc Geometry._bfgs_update!(opt.Hinv, opt.v, opt.s, opt.y))
-        @test (@test_noalloc Geometry._same_primitives!(opt.sink, state.X, opt.Z, true, opt.nbr, opt.cnt)) isa Bool
-        @test isnothing(@test_noalloc Geometry._refresh!(opt, state.X))
-        @test isnothing(@test_noalloc Geometry._set_atoms!(opt, state.X))
-        @test (@test_noalloc Geometry._evaluate!(opt, state.X)) isa Tuple
+        @test (Geometry.step!(sopt, fstate)) === :topology_changed
     end
-end
-
-@testitem "ric: StrictMode policy" tags = [:checks] setup = [RICCheck, Fixtures] begin
-    using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.Errors: OptimizationFailed, SCFNotConverged
-    using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, OptimizationState, RedundantInternals, converged, step!
-    using StrictModeTest: test_signatures
-    sigs = Any[]
-    for T in (Float64, Float32)
-        M = Molecule{T, Vector{Atom{T}}}
-        F = RICCheck.BufferedHarmonic{T}
-        O = RICOptimizer{T, F}
-        S = OptimizationState{T}
-        append!(
-            sigs, [
-                (step!, (O, S)),
-                (Geometry._step!, (O, S)),
-                (converged, (O, S)),
-                (converged, (RICOptimizer{T, Nothing}, S)),
-                (Geometry._ric, (Type{T}, F, M, RedundantInternals{T}, Bool, NTuple{3, T}, NTuple{2, T}, OptimizationOptions{T})),
-                (Geometry._ric_bytes, (Type{T}, Int, Int)),
-                (Geometry._bind, (RICOptimizer{T, Nothing}, F, M, OptimizationOptions{T}, Int)),
-                (Geometry._rebuild, (O, Matrix{T}, Int)),
-                (Geometry._set_atoms!, (O, Matrix{T})),
-                (Geometry._evaluate!, (O, Matrix{T})),
-                (Geometry._cap_ratio, (O,)),
-                (Geometry._refresh!, (O, Matrix{T})),
-                (Geometry._bfgs_update!, (Matrix{T}, Vector{T}, Vector{T}, Vector{T})),
-                (Geometry._same_primitives!, (Geometry._CompareSink, Matrix{T}, Vector{Int}, Bool, Matrix{Int}, Vector{Int})),
-                (Geometry._traverse, (Geometry._CollectSink, Matrix{T}, Vector{Int}, Bool, Matrix{Int}, Vector{Int})),
-                (Geometry._traverse, (Geometry._CompareSink, Matrix{T}, Vector{Int}, Bool, Matrix{Int}, Vector{Int})),
-                (Geometry._emit, (Geometry._CollectSink, Geometry.Primitive)),
-                (Geometry._emit, (Geometry._CompareSink, Geometry.Primitive)),
-                (Geometry._primitives, (Matrix{T}, Vector{Int}, Bool)),
-                (Geometry.optimize, (F, M)),
-                (Geometry.optimize, (RICCheck.FailsAt{F}, M)),
-                (Geometry.OptimizationStepError, (OptimizationFailed, SCFNotConverged)),
-                (Geometry.OptimizationStepError, (OptimizationFailed, ErrorException)),
-                (Geometry._report, (Nothing, Nothing, M, S, T)),
-                (Geometry._report, (IOBuffer, IOBuffer, M, S, T)),
-            ]
-        )
-    end
-    # The keyword forms, through wrappers that pass the keywords.
-    optimize_constraints(ev, mol, c) = Geometry.optimize(ev, mol; constraints = c)
-    ric_kw(::Type{T}) where {T} = RICOptimizer{T}(; torsions = false, caps = (0.2, 0.4))
-    optimize_kw(ev, mol, opt, log, traj) = Geometry.optimize(ev, mol; optimizer = opt, log, trajectory = traj)
-    for T in (Float64, Float32)
-        M = Molecule{T, Vector{Atom{T}}}
-        push!(sigs, (ric_kw, (Type{T},)), (RICOptimizer{T}, ()))
-        push!(sigs, (optimize_kw, (RICCheck.BufferedHarmonic{T}, M, RICOptimizer{T, Nothing}, IOBuffer, IOBuffer)))
-        push!(sigs, (optimize_constraints, (RICCheck.BufferedHarmonic{T}, M, Vector{Int})))
-    end
-    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
-    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
 end

@@ -105,24 +105,6 @@ end
     @test ok
 end
 
-@testitem "uxc gradient: StrictMode policy" tags = [:checks] setup = [Fixtures, UXCGradCheck] begin
-    using QuantumEngine: build_basis
-    using QuantumEngine.DFT: build_grid, grid_level_spec, resolve_functional, XCGradientWorkspace, xc_gradient!
-    using StrictModeTest: @test_noalloc
-    mol = Fixtures.oh_radical()
-    Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
-    bs = build_basis(mol, "6-31g")
-    grid = build_grid(mol, bs, grid_level_spec(1))
-    ws = XCGradientWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs, mol)
-    G = zeros(2, 3)
-    @test (@test_noalloc xc_gradient!(G, ws, Pα, Pβ)) === G
-    @test (@test_noalloc xc_gradient!(G, ws, Pα, Pβ; include_weight_derivative = false)) === G
-    close(ws)
-    ws2 = XCGradientWorkspace{Float64}(resolve_functional(Val(:pbe), Float64), grid, bs, mol; nworkers = 2)
-    @test (@test_noalloc xc_gradient!(G, ws2, Pα, Pβ)) === G
-    close(ws2)
-end
-
 @testitem "uxc gradient: generic, float32 and errors" setup = [Fixtures, XCGradCheck, UXCGradCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.System: Atom, Molecule

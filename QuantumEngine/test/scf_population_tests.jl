@@ -184,7 +184,6 @@ end
     @test all(abs.(q .- DDAPC_HARNESS) .<= 5.0e-7)
 end
 
-
 # An unrestricted result with P_α = P_β = P/2 (exact halves) gives the restricted result's charges
 # and dipole, ==: the total density is P again, bit for bit.
 @testitem "population: unrestricted" setup = [Fixtures] begin
@@ -361,7 +360,6 @@ end
     @test abs(sum(q)) <= bound
 end
 
-
 # The dipole about another origin O, on the water cation (UHF/STO-3G, net charge Q = ΣZ − tr(P S) ≈ 1):
 # with the integrals and the nuclei both taken about O, μ(O) = μ(0) − Q O. Q is 1 within the trace
 # bound of "rhf: invariants", N n u κ + n u Σ|P||S| with N = 9 electrons. Class (b), per axis k: the
@@ -476,36 +474,17 @@ end
     @test_throws DimensionMismatch population(Bloechl(10.0), r, build_basis(mol, "sto-3g"), mol)
 end
 
-# The kernels of the fit on their concrete signatures: type-stable and unboxed, and the accumulation of
-# one wave vector allocates nothing.
-@testitem "bloechl: strict signatures" tags = [:checks] setup = [Fixtures] begin
-    using StrictModeTest: test_signatures, @test_noalloc
-    using QuantumEngine.SCF: Bloechl, _density_ft, _nuclear_ft, _bloechl_accumulate!, _bloechl_fit, _reciprocal_vectors,
-        _HermiteDensity, _bloechl_system
+# Type constructors are not swept.
+@testitem "bloechl: constructors hold the StrictMode policy" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.SCF: Bloechl
     using QuantumEngine.Integrals: SVector
+    sigs = Any[]
     for T in (Float64, Float32)
-        V3, C = SVector{3, T}, Complex{T}
-        sigs = [
-            (_density_ft, (V3, _HermiteDensity{T})),
-            (_nuclear_ft, (V3, Vector{V3}, Vector{T})),
-            (_reciprocal_vectors, (V3, T)),
-            (_bloechl_fit, (Vector{V3}, Vector{C}, Vector{V3}, Vector{T}, T, T)),
-            (_bloechl_system, (Vector{V3}, Vector{C}, Vector{V3}, Vector{T}, T, T)),
-            (Bloechl{T}, (V3, T, T, T, Int)),
-            (Bloechl{T}, (Float64,)), (Bloechl, (Float64,)), (Bloechl{T}, (V3,)), (Bloechl, (V3,)),
-            (_bloechl_accumulate!, (Matrix{T}, Vector{T}, Vector{C}, V3, C, Vector{V3}, Vector{T}, T)),
-        ]
-        @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
-        K, rhs, g = zeros(T, 7, 7), zeros(T, 7), zeros(C, 6)
-        cs = [V3(0, 0, 0), V3(1, 0, 0)]
-        @test (@test_noalloc _bloechl_accumulate!(K, rhs, g, V3(0.5, 0.1, 0.2), C(1, 2), cs, T[0.5, 0.75, 1.1], T(sqrt(6)))) === nothing
+        V3 = SVector{3, T}
+        push!(sigs, (Bloechl{T}, (V3, T, T, T, Int)), (Bloechl{T}, (Float64,)), (Bloechl, (Float64,)), (Bloechl{T}, (V3,)), (Bloechl, (V3,)))
     end
-    using QuantumEngine.SCF: population, run_scf, RestrictedReference, HartreeFock, DirectJK
-    mol = Fixtures.water()
-    bs = build_basis(mol, "6-31g")
-    r = run_scf(RestrictedReference(), mol, bs, HartreeFock(DirectJK()))
-    sig = (population, (Bloechl{Float64}, typeof(r), typeof(bs), typeof(mol)))
-    @test (test_signatures([sig]; guarantees = (:typestable, :noboxing)); true)
+    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
 end
 
 # The cube reader and the propagation of the cube's printed digits through the fit

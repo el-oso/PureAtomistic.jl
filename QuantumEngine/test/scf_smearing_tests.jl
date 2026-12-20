@@ -222,17 +222,3 @@ end
     occupations!(view(a, 4:6), view(a, 1:3), 2, 2, SCFOptions(), ws)
     @test a[4:6] == [2.0, 0.0, 0.0]
 end
-
-@testitem "smearing: allocation-free" tags = [:checks] begin
-    using QuantumEngine.SCF: EigenWorkspace, SCFOptions, occupations!
-    using StrictModeTest
-    ε = [-1.0, -0.5, -0.5, 0.3]
-    ws = EigenWorkspace{Float64}(4)
-    occ = zeros(4)
-    for kind in (:fermi_dirac, :gaussian)
-        o = SCFOptions(smearing = kind, smearing_width = 0.01)
-        # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
-        @test (@test_noalloc occupations!(occ, ε, 4, 2, o, ws)) isa Float64
-        @test (@test_noalloc occupations!(view(occ, :), view(ε, :), 4, 2, o, ws)) isa Float64
-    end
-end

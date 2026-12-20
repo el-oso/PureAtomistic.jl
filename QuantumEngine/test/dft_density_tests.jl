@@ -272,45 +272,6 @@ end
     @test batch_sigma(b2, Val(1)) == batch_sigma(b1, Val(1))
 end
 
-@testitem "density: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures, DensityCheck] begin
-    using QuantumEngine: build_basis
-    using LinearAlgebra: I
-    using QuantumEngine.DFT: DFT, AOBatch, evaluate_aos!, density!, kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
-    using StrictModeTest: test_signatures, @test_noalloc
-    mol = Fixtures.water()
-    for T in (Float64, Float32)
-        bs = build_basis(mol, "6-31g", T)
-        pts = T[0.3 -0.2; 0.2 0.5; 0.1 0.4]
-        b = AOBatch{T}(bs.nao, 2)
-        evaluate_aos!(b, bs, pts, 1:2, collect(1:length(bs.shells)))
-        P = Matrix{T}(I(bs.nao)) ./ 4
-        Q = view(P, :, :)
-        @test (@test_noalloc density!(b, P)) === b
-        @test (@test_noalloc density!(b, P, P)) === b
-        @test (@test_noalloc density!(b, Q, Q)) === b
-        @test (@test_noalloc kinetic_energy_density!(b, P)) === b
-        @test (@test_noalloc kinetic_energy_density!(b, P, P)) === b
-        M = Matrix{T}
-        B = AOBatch{T}
-        V = Vector{T}
-        sigs = Any[
-            (density!, (B, M)), (density!, (B, M, M)), (density!, (B, SubArray{T, 2, M, Tuple{Base.Slice{Base.OneTo{Int}}, Base.Slice{Base.OneTo{Int}}}, true}, M)),
-            (kinetic_energy_density!, (B, M)), (kinetic_energy_density!, (B, M, M)),
-            (DFT._gather_density_matrix!, (B, M)), (DFT._check_gradients, (B, String)),
-            (DFT._apply_density_matrix!, (B, SubArray{T, 2, M, Tuple{UnitRange{Int}, UnitRange{Int}}, false})),
-            (DFT._density_pass!, (V, Matrix{T}, B)), (DFT._tau_pass!, (V, B)),
-            (DFT._abs_form, (B, M, Int)), (DFT._abs_form_gradient, (B, Int)),
-            (DFT._rounding_scale, (B, Val{:density}, Int)), (DFT._rounding_scale, (B, Val{:tau}, Int)),
-            (DFT._clip_negative!, (V, B, Val{:density})), (DFT._clip_negative!, (M, Int, B, Val{:tau})),
-            (DFT._what, (Val{:density}, Int)), (DFT._what, (Val{:tau}, Int)),
-            (DFT._spin_density!, (B, M, Int)), (DFT._spin_tau!, (B, M, Int)),
-            (batch_rho, (B, Val{1})), (batch_rho, (B, Val{2})), (batch_sigma, (B, Val{1})), (batch_sigma, (B, Val{2})),
-            (batch_tau, (B, Val{1})), (batch_tau, (B, Val{2})), (batch_gradient, (B, Val{1})), (batch_gradient, (B, Val{2})),
-        ]
-        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
-    end
-end
-
 # Far from the molecule the Float32 squares of the spin gradients underflow before their product
 # does, which would leave σαβ above √(σαα σββ); the polarized density bounds it.
 @testitem "density: spin σαβ stays within its bound under underflow" setup = [Fixtures] begin
