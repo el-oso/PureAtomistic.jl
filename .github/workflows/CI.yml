@@ -353,6 +353,8 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           QUANTUMENGINE_CHECKS: '1'
+          # The :nightly items run here too, so the lines only they reach count toward the thresholds.
+          QUANTUMENGINE_WITH_NIGHTLY: '1'
           QE_SHARD: ${{ matrix.shard }}
           QE_STRICT_CACHE: ${{ runner.temp }}/strict-cache
           # Items build workspaces with nworkers = 2, which need two threads in the default pool.
