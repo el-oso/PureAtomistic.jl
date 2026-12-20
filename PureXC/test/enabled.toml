@@ -33,6 +33,17 @@ items = [
     "reference values of wb97m_v",
     "vdW-DF grid sums equal the committed exact-kernel reference",
 
+    # The public constructors, traits and evaluation entry points, at the smallest inputs.
+    "public functional constructors give their family, kind and number type",
+    "hybrid and double-hybrid fractions of the public functionals",
+    "ExactExchange, Thresholds and VV10Correlation constructors",
+    "nonlocal terms and their parameters",
+    "energy_density of an XC sums the energy densities of its terms",
+    "energy_density of a GGA and an LDA with a Taylor parameter",
+    "xc_outputs and xc_evaluate! agree with xc_derivatives at each point",
+    "meta-GGA input checks",
+    "meta-GGA energy_density with a Taylor parameter",
+
     # Shared machinery, once each.
     "polarized layout",
     "field names and restricted values",
