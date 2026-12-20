@@ -500,3 +500,22 @@ end
     )
     @test calls[] == 1
 end
+
+# Oracle: the six-argument step with the same seed, since the Bussi step moves the positions only
+# through `integrate!` and ignores the hook.
+@testitem "Bussi thermostat step with a hook argument equals the step without one" setup = [ThermostatFixtures] begin
+    using PureAtomistic.Thermostats
+    using PureAtomistic.Systems: no_hook
+    using Random
+
+    th = BussiThermostat(300.0, 10.0)
+    integrate!(sys, potential) = nothing
+    a = ThermostatFixtures.ideal_gas(Float64, 4, th)
+    b = ThermostatFixtures.ideal_gas(Float64, 4, th)
+    v0 = copy(b.system.velocities)
+    thermostat_step!(th, a.system, a.potential, 2.0, Xoshiro(5), integrate!)
+    thermostat_step!(th, b.system, b.potential, 2.0, Xoshiro(5), integrate!, no_hook)
+    @test b.system.velocities ≈ a.system.velocities rtol = 8eps()
+    # Both half-steps rescaled the velocities.
+    @test !isapprox(b.system.velocities, v0; rtol = 1.0e-3)
+end

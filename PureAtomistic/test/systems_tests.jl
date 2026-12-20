@@ -51,6 +51,7 @@ end
 
 @testitem "volume and wrap! agree with a LinearAlgebra oracle on triclinic cells" setup = [SystemFixtures] begin
     using PureAtomistic.Systems, LinearAlgebra, Random
+    import PureAtomistic.Systems: wrap!
     rng = Xoshiro(1)
     # Oracle: det and inv from LinearAlgebra on the same matrix.
     for C in (SystemFixtures.CELL, SystemFixtures.GENERAL_CELL), T in (Float64, Float32)
@@ -78,6 +79,7 @@ end
 
 @testitem "wrap! leaves atoms inside the cell untouched and rejects bad input" setup = [SystemFixtures] begin
     using PureAtomistic.Systems
+    import PureAtomistic.Systems: wrap!
     sys = SystemFixtures.small_system(Float64)
     orig = copy(sys.positions)
     wrap!(sys)
@@ -231,6 +233,7 @@ end
 
 @testitem "wrapping leaves a MACE evaluation unchanged (atoms leaving a triclinic cell)" setup = [SystemFixtures] begin
     using PureAtomistic.Systems, Random
+    import PureAtomistic.Systems: wrap!
     PM = PureAtomistic.PureMLIP
     model = PM.MACEModel(PM.load_mace_checkpoint(PM.tiny_mace_checkpoint()))
     rng = Xoshiro(5)
@@ -259,6 +262,7 @@ end
 
 @testitem "observables accept OffsetArray and view inputs" setup = [SystemFixtures] begin
     using PureAtomistic.Systems, OffsetArrays, Random
+    import PureAtomistic.Systems: wrap!
     for T in (Float64, Float32)
         plain = SystemFixtures.small_system(T)
         big = zeros(T, 3, 10); big[:, 3:6] .= plain.positions
@@ -302,6 +306,7 @@ end
 
 @testitem "StrictMode: observables and in-place updates are allocation-free" tags = [:checks] setup = [SystemFixtures] begin
     using StrictModeTest, StrictMode, PureAtomistic.Systems, Random
+    import PureAtomistic.Systems: wrap!
     @noinline ke(s) = kinetic_energy(s)
     @noinline temp(s) = temperature(s)
     @noinline temp3(s) = temperature(s; dof = 3)
@@ -332,6 +337,7 @@ end
     @validate(
         init = begin
             using PureAtomistic.Systems, Random
+            import PureAtomistic.Systems: wrap!
             new_system64(p, v, m, z, c) = System{Float64}(p, v, m, z, c)
             new_system32(p, v, m, z, c) = System{Float32}(p, v, m, z, c)
             fcc64(a, n, e) = fcc_cell(a, n, e)

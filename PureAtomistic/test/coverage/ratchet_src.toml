@@ -2,17 +2,6 @@
 # measured coverage until tests raise it to the 95% floor; each listed public method is not yet
 # covered. Entries may only be raised or removed.
 uncovered = [
-    "public method not covered: PureAtomistic.Analysis.VacancyTracker(AbstractMatrix)",
-    "public method not covered: PureAtomistic.Analysis.hop_rate(PureAtomistic.Analysis.VacancyTracker{T})",
-    "public method not covered: PureAtomistic.Analysis.msd_diffusion(PureAtomistic.Analysis.VacancyTracker{T})",
-    "public method not covered: PureAtomistic.Analysis.update!(PureAtomistic.Analysis.VacancyTracker{T}, AbstractMatrix, Real)",
-    "public method not covered: PureAtomistic.Potentials.cutoff(PureAtomistic.Potentials.HarmonicPotential)",
-    "public method not covered: PureAtomistic.Systems.kinetic_energy(PureAtomistic.Simulation)",
-    "public method not covered: PureAtomistic.Systems.temperature(PureAtomistic.Simulation)",
-    "public method not covered: PureAtomistic.Systems.wrap!(PureAtomistic.Systems.System{T, P, V, M, S, C} where {P<:AbstractArray{T, 2}, V<:AbstractArray{T, 2}, M<:AbstractArray{T, 1}, S<:(AbstractVector{<:Integer}), C<:AbstractArray{T, 2}})",
-    "public method not covered: PureAtomistic.Thermostats.thermostat_step!(PureAtomistic.Thermostats.AbstractThermostat, Any, Any, Any, Any, Any, Any)",
-    "public method not covered: PureAtomistic.Thermostats.thermostat_step!(PureAtomistic.Thermostats.BussiThermostat, PureAtomistic.Systems.System, PureAtomistic.Potentials.AbstractPotential, Real, Random.AbstractRNG, Any, Any)",
-    "public method not covered: PureAtomistic.cutoff(PureAtomistic.Potentials.HarmonicPotential)",
 ]
 
 [floors]

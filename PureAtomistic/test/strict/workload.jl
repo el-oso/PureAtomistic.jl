@@ -3,6 +3,7 @@
 using PureAtomistic, PureMLIP, Random, LinearAlgebra
 using PureAtomistic.Systems, PureAtomistic.Potentials, PureAtomistic.Integrators
 using PureAtomistic.Thermostats, PureAtomistic.Barostats, PureAtomistic.Analysis, PureAtomistic.IO
+import PureAtomistic.Systems: wrap!
 
 function strict_workload(::Type{T}, dir) where {T}
     model = MACEModel{T}(load_mace_checkpoint(PureMLIP.tiny_mace_checkpoint()))

@@ -241,7 +241,7 @@ end
     using PureAtomistic.Systems
     F = VerletFixtures
     for T in (Float64, Float32)
-        sim = F.mace_simulation(T, 0.5)
+        sim = F.lj_simulation(T, 0.5)
         run!(sim, 3)
         # The same function on the same values: equality is exact.
         @test kinetic_energy(sim) == kinetic_energy(sim.system)
