@@ -40,9 +40,9 @@
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) have no QuantumEngine arm (`NO_QE_ARM`) except `mp2`, `scf_dft`, `g_xc_rks` and
-# `g_xc_uks` (`QE_DFT_ROW_KERNELS`): `drive` runs them with `--oracle-only`, and `measure` times `mp2`,
-# `scf_dft`, `g_xc_rks` and `g_xc_uks` on their rows and throws an `ArgumentError` naming any other kernel of `NO_QE_ARM`.
+# `GRADIENT_ROWS`) are kept out of `drive`'s QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with
+# `--oracle-only`, and `measure` times the kernels of `QE_DFT_ROW_KERNELS` on their rows and throws an
+# `ArgumentError` naming any other kernel of `NO_QE_ARM` (`g_nuc`).
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` for
@@ -181,10 +181,11 @@ const ROHF_ABOVE_TOL = 1.0e-7
 # The DFT kernels of the harness: `grid` builds the molecular grid of `--grid-level` (default 1) from the
 # case geometry with the 6-31G basis; `check` is Σ w exp(-r²) over its points and `count` its size.
 # `vxc_rks` times the restricted exchange-correlation energy and potential (`--method`, default
-# `pbe`) on that grid for the density of the converged Kohn-Sham SCF of the same method and grid
-# (`--scf-convergence`), the oracle's input; `check` is the energy. `vxc_uks` evaluates separate spin
-# densities of the generalized Wolfsberg–Helmholz guess orbitals, filled
-# `nocc + (m - 1) / 2` and `nocc - (m - 1) / 2` deep (`--multiplicity m`).
+# `pbe`) on that grid for the density of the converged restricted Kohn-Sham SCF of the same method and
+# grid (`--scf-convergence`, multiplicity 1), the oracle's input; `vxc_uks` times the unrestricted
+# energy and potentials for the α and β densities of the converged unrestricted Kohn-Sham SCF
+# (`--multiplicity` above 1). The grid and the SCF are untimed setup; `check` is the energy and `count`
+# 0, as the oracle's.
 const QE_DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks")
 
 # The whole Kohn-Sham SCF the QuantumEngine arm runs: `scf_dft` runs `KohnSham` of `--method` (default `pbe`) at
@@ -993,39 +994,26 @@ function _arm(args, io::IO = stdout)
                 checks = (; check = sum(grid.weights[i] * exp(-sum(abs2, view(grid.points, :, i))) for i in axes(grid.points, 2)))
             else
                 grid = DFT.build_grid(mol, bs, spec; nworkers = threads)
-                count = size(grid.points, 2)
-                ows = EigenWorkspace{Float64}(n)
-                Xo, Sh = zeros(n, n), zeros(n, n)
-                Co, εo, occ, Pd = zeros(n, n), zeros(n), zeros(n), zeros(n, n)
-                lowdin_orthogonalizer!(Xo, Sh, g.S, ows)
-                gwh_guess!(Co, εo, core_hamiltonian(bs, mol), g.S, Xo, ows)
+                # `count` stays 0, the oracle's count of these kernels: the `grid` rows compare the point count.
+                # The density of the converged Kohn-Sham SCF of the row's method, grid, multiplicity and
+                # `--scf-convergence` (α and β for `vxc_uks`): the input of the oracle's `vxc_rks` and
+                # `vxc_uks`, whose harness converges the same SCF in its setup.
                 mult = parse(Int, getopt(args, "multiplicity", "1"))
-                nα = nocc + (mult - 1) ÷ 2
-                nβ = nocc - (mult - 1) ÷ 2
-                Pβd = zeros(n, n)
-                if kernel == "vxc_rks"
-                    # The density of the converged Kohn-Sham SCF of the row's method, grid and
-                    # `--scf-convergence`: the input of the oracle's `vxc_rks`.
-                    ks = run_scf(
-                        RestrictedReference(), Molecule(mol.atoms; multiplicity = 1), bs,
-                        KohnSham(DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), PackedJK(); grid = spec);
-                        options = SCFOptions(energy_tol = parse(Float64, getopt(args, "scf-convergence", nothing))), S = g.S, H = g.H,
-                    )
-                    copyto!(Pd, only(ks.density))
-                elseif kernel == "vxc_uks"
-                    occ .= ifelse.(axes(occ, 1) .<= nα, 1.0, 0.0)
-                    density!(Pd, Co, occ, ows)
-                    occ .= ifelse.(axes(occ, 1) .<= nβ, 1.0, 0.0)
-                    density!(Pβd, Co, occ, ows)
-                end
-                xws = DFT.XCWorkspace{Float64}(
-                    DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64), grid, bs; nworkers = threads
+                (kernel == "vxc_uks") == (mult > 1) ||
+                    throw(ArgumentError("bench: vxc_uks needs a multiplicity above 1 and vxc_rks multiplicity 1, got $mult"))
+                xcspec = DFT.resolve_functional(Val(Symbol(getopt(args, "method", "pbe"))), Float64)
+                ks = run_scf(
+                    kernel == "vxc_uks" ? UnrestrictedReference() : RestrictedReference(), Molecule(mol.atoms; multiplicity = mult), bs,
+                    KohnSham(xcspec, PackedJK(); grid = spec);
+                    options = SCFOptions(energy_tol = parse(Float64, getopt(args, "scf-convergence", nothing))), S = g.S, H = g.H,
                 )
+                xws = DFT.XCWorkspace{Float64}(xcspec, grid, bs; nworkers = threads)
                 V = zeros(n, n)
                 Vβ = zeros(n, n)
                 local E
                 try
-                    run_xc = kernel == "vxc_uks" ? () -> (E = DFT.xc_energy_potential!(V, Vβ, xws, Pd, Pβd)) : () -> (E = DFT.xc_energy_potential!(V, xws, Pd))
+                    run_xc = kernel == "vxc_uks" ? () -> (E = DFT.xc_energy_potential!(V, Vβ, xws, ks.density[1], ks.density[2])) :
+                        () -> (E = DFT.xc_energy_potential!(V, xws, only(ks.density)))
                     mn, md = time_calls(run_xc, reps)
                 finally
                     close(xws)
@@ -1293,7 +1281,7 @@ const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
 # The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
-const QE_DFT_ROW_KERNELS = ("mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
+const QE_DFT_ROW_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
@@ -1339,8 +1327,8 @@ const GRADIENT_ROWS = (
     ("g_total", "water", "pbe", 1, "rij"), ("g_total", "o2", "pbe", 1, nothing),
 )
 
-# The kernels the gate times on the oracle alone: `drive` runs their groups with `--oracle-only`,
-# and `measure` refuses them.
+# The kernels of the groups `drive` runs with `--oracle-only`; `measure` refuses those not in
+# `QE_DFT_ROW_KERNELS`.
 const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
 
 const ROUNDS = 3
