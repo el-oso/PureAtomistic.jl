@@ -106,7 +106,7 @@ function run_suite(m, logdir, name)
         copy_package(PKG_DIR, dst)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
-        cmd = `$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`
+        cmd = addenv(`$(Base.julia_cmd()) --project=$dst -e "using Pkg; Pkg.test()"`, "PURETAYLOR_ALL_TESTS" => "1")
         limit = isnothing(m) ? Inf : timeout_s()
         ok, timed_out = open(logfile, "w") do io
             run_limited(cmd, io, limit)

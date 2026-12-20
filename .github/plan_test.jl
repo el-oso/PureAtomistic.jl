@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "plan.jl"))
 const DEPS = Dict(p => dependencies(p) for p in PACKAGES)
 const ALL = Set(first.(job_table()))
 # The jobs a push or a pull request can select: all but the nightly jobs.
-const PUSH = setdiff(ALL, [QE_NIGHTLY_JOB, "PureXC exhaustive items (Julia 1.13)"])
+const PUSH = setdiff(ALL, [QE_NIGHTLY_JOB, TAYLOR_JOB, "PureXC exhaustive items (Julia 1.13)"])
 
 # Jobs for a list of changed files per base commit; a base missing from `changes` is not known.
 jobs(bases, changes) = select_jobs(bases, b -> get(changes, b, nothing), DEPS)
@@ -32,13 +32,9 @@ same(base) = Dict(n => base for n in ALL)
         @test TAYLOR_JOB ∉ run
     end
 
-    @testset "only a kernel file selects the PureTaylor exhaustive job" begin
-        run = jobs(same("A"), Dict("A" => ["PureTaylor/src/PureTaylor.jl"]))
-        @test TAYLOR_JOB ∉ run
-        @test "Coverage (PureTaylor)" in run
-        for f in TAYLOR_KERNEL_FILES
-            @test TAYLOR_JOB in jobs(same("A"), Dict("A" => [f]))
-        end
+    @testset "no change selects the PureTaylor exhaustive job" begin
+        @test TAYLOR_JOB ∉ jobs(same("A"), Dict("A" => ["PureTaylor/src/fast.jl"]))
+        @test "Coverage (PureTaylor)" in jobs(same("A"), Dict("A" => ["PureTaylor/src/fast.jl"]))
     end
 
     @testset "Markdown outside the packages selects nothing; another root file selects everything" begin
@@ -67,10 +63,10 @@ same(base) = Dict(n => base for n in ALL)
 
     @testset "a failing job is retried while the others stay green" begin
         bases = same("A")
-        delete!(bases, TAYLOR_JOB)
+        delete!(bases, "Coverage (PureTaylor)")
         run = jobs(bases, Dict("A" => String[]))
-        @test run == Set([TAYLOR_JOB])
-        @test "taylor_exhaustive=true" in outputs(run)
+        @test run == Set(["Coverage (PureTaylor)"])
+        @test "coverage=[\"PureTaylor\"]" in outputs(run)
     end
 
     @testset "a scheduled run is the exhaustive and the nightly jobs" begin

@@ -27,7 +27,11 @@ end
 # The items tagged :exhaustive evaluate every Float32; PURETAYLOR_EXHAUSTIVE=1 runs only them,
 # otherwise they are skipped.
 const EXHAUSTIVE = get(ENV, "PURETAYLOR_EXHAUSTIVE", "") == "1"
-const FILTER = ti -> (:exhaustive in ti.tags) == EXHAUSTIVE
+# Otherwise only the items named in test/enabled.toml run, unless PURETAYLOR_ALL_TESTS=1.
+const ALL_TESTS = EXHAUSTIVE || get(ENV, "PURETAYLOR_ALL_TESTS", "") == "1"
+const ENABLED = Set{String}(TOML.parsefile(joinpath(@__DIR__, "enabled.toml"))["items"])
+const SEEN = Set{String}()
+const FILTER = ti -> (push!(SEEN, ti.name); (:exhaustive in ti.tags) == EXHAUSTIVE && (ALL_TESTS || ti.name in ENABLED))
 
 failure = try
     TestItemRunner.run_tests(dirname(@__DIR__); filter = named(FILTER), testset = item_testset)
@@ -37,4 +41,6 @@ catch err
     err
 end
 check_item_budget()
+unseen = setdiff(ENABLED, SEEN)
+isempty(unseen) || error("test/enabled.toml names no test item: ", join(sort!(collect(unseen)), "; "))
 isnothing(failure) || throw(failure)

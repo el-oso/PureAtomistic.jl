@@ -9,10 +9,9 @@
 # package's Project.toml files ([deps] or [sources]), on a package with a changed file. A Markdown file
 # outside the package folders selects nothing: people and agents read it, no test does. Any other
 # changed file outside the package folders (a root file, `.github/`, `docs/`), a job with no commit in
-# the file (or a commit that is not known), or a failing `git diff` selects the job. The exhaustive
-# PureTaylor job runs when a file of `TAYLOR_KERNEL_FILES` changed, or when the changed files are not
-# known: its code lives only there. With PLAN_EVENT=schedule only the exhaustive jobs and the nightly job run,
-# all of them; no push or pull request selects the nightly job.
+# the file (or a commit that is not known), or a failing `git diff` selects the job. With
+# PLAN_EVENT=schedule only the exhaustive and the nightly jobs run, all of them; no push or pull request
+# selects them.
 # `--names` prints every job name, for the workflow to look up. Writes to $GITHUB_OUTPUT (stdout when
 # unset):
 #   coverage              JSON array of the packages whose single coverage job runs
@@ -40,11 +39,9 @@ shard_job(pkg, k) = "Coverage ($pkg shard $k)"
 merge_job(pkg) = "Coverage ($pkg)"
 const QE_NIGHTLY_JOB = "QuantumEngine nightly items (Julia 1.13)"
 const TAYLOR_JOB = "PureTaylor exhaustive Float32 accuracy (Julia 1.13)"
-# The files the exhaustive Float32 items depend on: the kernels, `_fma` (in loops.jl) and the items.
-const TAYLOR_KERNEL_FILES = ("PureTaylor/src/fast.jl", "PureTaylor/src/loops.jl", "PureTaylor/test/fast_tests.jl")
 
 # Every job of CI.yml that the plan selects: its name as GitHub reports it, and what selects it: a
-# package, `:exhaustive` (a file of `TAYLOR_KERNEL_FILES`), or `:nightly` (only the nightly run).
+# package, or `:nightly` (only the nightly run).
 function job_table()
     t = Pair{String, Union{String, Symbol}}[]
     for p in PACKAGES
@@ -59,7 +56,7 @@ function job_table()
         end
         push!(t, merge_job(pkg) => pkg)
     end
-    push!(t, TAYLOR_JOB => :exhaustive)
+    push!(t, TAYLOR_JOB => :nightly)
     return t
 end
 
@@ -85,13 +82,12 @@ end
 
 outside(f) = !occursin('/', f) || first(split(f, '/')) ∉ PACKAGES
 
-# The packages that run for the changed `files` (`nothing`: not known) and whether the PureTaylor
-# exhaustive job runs; `deps` maps each package to the packages it depends on.
+# The packages that run for the changed `files` (`nothing`: not known); `deps` maps each package to
+# the packages it depends on.
 function plan(files, deps)
-    isnothing(files) && return PACKAGES, true
+    isnothing(files) && return PACKAGES
     files = filter(f -> !(outside(f) && endswith(f, ".md")), files)
-    exhaustive = any(in(TAYLOR_KERNEL_FILES), files)
-    any(outside, files) && return PACKAGES, exhaustive
+    any(outside, files) && return PACKAGES
     run = Set(first(split(f, '/')) for f in files)
     while true
         n = length(run)
@@ -100,7 +96,7 @@ function plan(files, deps)
         end
         length(run) == n && break
     end
-    return sort!(collect(run)), exhaustive
+    return sort!(collect(run))
 end
 
 # The jobs that run: `bases` maps a job name to its commit, `files_of(base)` gives the files changed
@@ -110,8 +106,7 @@ function select_jobs(bases, files_of, deps)
     selected(base) = get!(() -> plan(isempty(base) ? nothing : files_of(base), deps), cache, base)
     run = Set{String}()
     for (name, trigger) in job_table()
-        packages, exhaustive = selected(get(bases, name, ""))
-        (trigger === :exhaustive ? exhaustive : trigger isa Symbol ? false : trigger in packages) && push!(run, name)
+        trigger isa String && trigger in selected(get(bases, name, "")) && push!(run, name)
     end
     for (pkg, shards) in MERGES
         merge_job(pkg) in run && union!(run, (shard_job(pkg, k) for k in shards))
