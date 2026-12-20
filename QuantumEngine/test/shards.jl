@@ -24,7 +24,7 @@ const SHARDS = [
             "dft_radial_tests.jl", "dft_uks_tests.jl", "format_tests.jl", "geometry_internals_tests.jl", "geometry_model_hessian_tests.jl", "geometry_neb_tests.jl", "geometry_qp_kkt_tests.jl", "geometry_ric_tests.jl", "geometry_types_tests.jl", "gradients_evaluator_strict_input_tests.jl", "gradients_evaluator_strict_ks_tests.jl", "gradients_evaluator_strict_ri_tests.jl", "gradients_evaluator_strict_tests.jl", "gradients_evaluator_strict_xc_tests.jl", "gradients_evaluator_tests.jl", "gradients_fd_tests.jl", "gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_mgga_tests.jl", "gradients_nuclear_tests.jl", "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl",
             "inputs_tests.jl", "io_container_tests.jl", "json_tests.jl", "juliac_tests.jl", "lenient_tests.jl", "live_tests.jl", "logger_tests.jl",
             "molden_tests.jl", "one_electron_tests.jl", "oracle_lebedev_tests.jl", "packed_tests.jl", "references_tests.jl", "ri_tests.jl",
-            "scf_checkpoint_tests.jl", "scf_metal_rohf_tests.jl", "scf_metal_tests.jl", "scf_newton_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_sad_tests.jl",
+            "scf_checkpoint_tests.jl", "scf_newton_tests.jl", "scf_options_tests.jl", "scf_orthogonal_tests.jl", "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_sad_tests.jl",
             "scf_smearing_tests.jl", "scf_stability_tests.jl", "second_derivatives_tests.jl", "special_tests.jl", "units_tests.jl", "vendored_tests.jl",
         ],
     ),

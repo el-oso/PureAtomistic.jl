@@ -523,7 +523,7 @@ trial orbitals.
 | 0 (Roothaan–DIIS) | not converged: ‖[F,P]‖ 2e-5 to 1e-4 | 200 | -3476.3373 | | | |
 | 1e-2 | converged, ‖[F,P]‖ = 1.3e-8 | 21 | -3476.3373037740 | 0.002719 | 9.1938 | +3.1936e-2 (49 products) |
 
-The same case with the restricted open-shell reference from the default guess (the test item "metal: cu rohf"):
+The same case with the restricted open-shell reference from the default guess:
 Roothaan–DIIS ends after 200 iterations at ‖[F,P]‖ = 5.5e-4, E = -3476.33416 Ha; with `newton_below = 1e-2`
 it converges in 17 iterations (‖[F,P]‖ = 3.7e-11) to E = -3476.334166300848, 3.1e-3 Ha above the unrestricted
 energy, with a Cu d population of 9.1898 and a positive stability (lowest ROHF Hessian eigenvalue +3.154e-2).

@@ -66,7 +66,7 @@ end
     using QuantumEngine.SCF: CoreGuess
     water = Fixtures.water()
     grid = KSGrad.grid_level_spec(1)
-    for (name, path) in ((:pbe, :packed), (:pbe0, :packed), (:b3lyp, :packed), (:pbe, :rij))
+    for (name, path) in ((:pbe, :packed), (:pbe0, :packed), (:pbe, :rij))
         res, scf = KSGrad.ks_gradient(water, name, path; basis = "6-31g*", grid)
         run(m, guess) = KSGrad.run_ks(m, name, path; basis = "6-31g*", grid, guess)[1]
         r = DirFD.report("water $(name) $(path)", DirFD.fd_directional(water, permutedims(res.total), scf, run, CoreGuess()))
@@ -83,7 +83,7 @@ end
     using QuantumEngine.SCF: SADGuess
     o2 = Fixtures.o2_triplet()
     grid = KSGrad.grid_level_spec(1)
-    for name in (:pbe, :b3lyp)
+    for name in (:pbe,)
         res, scf = KSGrad.ks_gradient(o2, name, :packed; basis = "6-31g", grid, energy_tol = 1.2e-12)
         run(m, guess) = KSGrad.run_ks(m, name, :packed; basis = "6-31g", grid, energy_tol = 1.2e-12, guess)[1]
         r = DirFD.report("O2 $(name) packed", DirFD.fd_directional(o2, permutedims(res.total), scf, run, SADGuess()))

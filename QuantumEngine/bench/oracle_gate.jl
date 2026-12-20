@@ -134,8 +134,8 @@ const QE_SCF_KERNELS = ("scf_rhf", "scf_uhf", "scf_rohf", "scf_rij", "scf_rijk",
 # triplet/6-31G and on [CuCl4]2-, and `scf_roks` (restricted open-shell PBE, `QE_KS_KERNELS`) on O2
 # triplet/6-31G. Each runs on the in-core integral store (`--jk packed`). Cu
 # starts from `SADGuess` (Cu²⁺, spin 1, neutral chlorine) with `newton_below = 1e-2` for UHF, the
-# configuration of the test item "metal: cu", and from the default guess with `newton_below = 1e-2`
-# for ROHF, that of "metal: cu rohf"; every input case has `max_iterations = 200`.
+# configuration of the survey run (`docs/src/scf.md`), and from the default guess with
+# `newton_below = 1e-2` for ROHF; every input case has `max_iterations = 200`.
 # `measure` prints their time, iterations, time per iteration and, for `scf_rohf`, its ratio to the
 # per-iteration time of the unrestricted row of the same case and threads; the cells carry no
 # speed-up and no verdict. Their guards are `qe_only_guard`.
@@ -161,7 +161,7 @@ const OPT_NO_ORACLE = "no oracle entry"
 const INPUT_CASES = ("cucl4", "zncl4")
 
 # The energies of the QE-only rows of an unrestricted or restricted reference: the survey values
-# the test items "metal: cu" and "metal: zn" assert, within the run's `energy_tol` (`SCF_CONVERGENCE`).
+# of `docs/src/scf.md`, "Survey of the Zn and Cu target class", within the run's `energy_tol` (`SCF_CONVERGENCE`).
 const QE_ONLY_ENERGY = Dict(
     ("cucl4", "scf_uhf") => -3476.337303774, ("zncl4", "scf_rhf") => -3615.2057937466, ("o2", "scf_roks") => -150.12680693942784,
 )

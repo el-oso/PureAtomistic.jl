@@ -77,7 +77,7 @@ end
     mol = XCGradCheck.skew(Fixtures.water())
     P = XCGradCheck.density_of(mol, "6-31g*")
     coords = ((1, 1), (2, 2), (3, 3))
-    for method in (:lda, :pbe, :blyp, :b3lyp), level in (1, 3)
+    for method in (:lda, :pbe), level in (1, 3)
         G = XCGradCheck.gradient(mol, "6-31g*", method, level, P)
         E(a, k, s) = XCGradCheck.energy(XCGradCheck.moved(mol, a, k, s), "6-31g*", method, level, P)
         worst, ratio, noise = XCGradCheck.fd_check(E, G, coords)

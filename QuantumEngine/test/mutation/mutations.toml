@@ -1829,8 +1829,8 @@ expect = "xc gradient: fd at fixed density"
 [[mutation]]
 name = "xc-gradient-host-not-subtracted"
 file = "src/dft/xc_gradient.jl"
-find = "w.G[host, 1] -= s1"
-replace = "w.G[host, 1] -= zero(T)"
+find = "b.∇φ[μ, p, 3] * x3)\n            )\n            w.G[A, 1] += t1\n            w.G[A, 2] += t2\n            w.G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        w.G[host, 1] -= s1"
+replace = "b.∇φ[μ, p, 3] * x3)\n            )\n            w.G[A, 1] += t1\n            w.G[A, 2] += t2\n            w.G[A, 3] += t3\n            s1 += t1\n            s2 += t2\n            s3 += t3\n        end\n        w.G[host, 1] -= zero(T)"
 expect = "xc gradient: fd at fixed density"
 
 [[mutation]]
