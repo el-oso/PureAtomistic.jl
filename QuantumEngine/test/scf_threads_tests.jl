@@ -34,7 +34,7 @@ end
     @test SCFThreads.passed("threads: constructor throw releases")
 end
 
-# Waits the 30 s start limit of the workspace's workers.
+# Lowers the start limit of the workspace's workers to 0.5 s.
 @testitem "threads: worker start failure" setup = [SCFThreads] begin
     @test SCFThreads.passed("threads: worker start failure")
 end

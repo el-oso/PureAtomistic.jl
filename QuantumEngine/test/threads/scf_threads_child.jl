@@ -142,13 +142,15 @@ function start_failure()
     while !started[]
         yield()
     end
+    QuantumEngine.Integrals._START_SECONDS[] = 0.5
     got = try
         message(() -> fock_builder(HartreeFock(RIJ(aux)), R, bs, mol, S, H; nworkers = 4, memory_limit_bytes = lim))
     finally
+        QuantumEngine.Integrals._START_SECONDS[] = 30.0
         stop[] = true
         wait(spinner)
     end
-    check(s, occursin("integrals: 1 chunk workers did not all start within 30 s", got), "the start failure, got: $got")
+    check(s, occursin("integrals: 1 chunk workers did not all start within 0.5 s", got), "the start failure, got: $got")
     check(s, pools_free(MDEngine(bs)), "pools free after the start failure")
     return println("DONE ", s)
 end

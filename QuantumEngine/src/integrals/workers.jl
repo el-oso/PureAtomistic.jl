@@ -160,19 +160,19 @@ function _start_pool(::Type{J}, nw::Int) where {J}
         push!(pool.tasks, Threads.@spawn :default _worker_loop!(pool, k))
     end
     # The calling thread waits in the OS, so no worker can start on it and keep it.
-    if nw > 0 && !_os_await_count(pool.started, nw, _START_SECONDS)
+    if nw > 0 && !_os_await_count(pool.started, nw, _START_SECONDS[])
         _stop_pool(pool)
         throw(
             ErrorException(
-                @msg("integrals: $nw chunk workers did not all start within $_START_SECONDS s: other tasks keep the threads they need busy")
+                @msg("integrals: $nw chunk workers did not all start within $(_START_SECONDS[]) s: other tasks keep the threads they need busy")
             )
         )
     end
     return pool
 end
 
-# How long a constructor waits for its workers to start.
-const _START_SECONDS = 30
+# Seconds a constructor waits for its workers to start.
+const _START_SECONDS = Ref(30.0)
 
 # Threads that started workers keep, over every pool that has not stopped.
 const _HELD_THREADS = Threads.Atomic{Int}(0)
