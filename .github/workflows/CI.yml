@@ -160,7 +160,7 @@ jobs:
       - name: Run the tests with PureBLAS active
         run: julia --check-bounds=yes --project=PureMLIP/test/pureblas PureMLIP/test/pureblas/runtests.jl
   # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
-  # the per-file coverage thresholds are checked after it. PureXC and QuantumEngine run below, one job per shard.
+  # the per-file coverage floor and the public-API coverage are checked after it. PureXC and QuantumEngine run below, one job per shard.
   coverage:
     name: Coverage (${{ matrix.package }})
     needs: plan
@@ -189,7 +189,7 @@ jobs:
           coverage: 'true'
       - name: Install coverage checker
         run: julia --project=${{ matrix.package }}/test/coverage -e 'using Pkg; Pkg.instantiate()'
-      - name: Check per-file coverage thresholds
+      - name: Check the coverage gate
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl
       # PureTaylor has no extension files, and the GPU steps below skip them.
       - name: Run the :gpu items on the CPU backend for the extension files
@@ -199,12 +199,12 @@ jobs:
         run: |
           julia --project=${{ matrix.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
           julia --check-bounds=yes --code-coverage=user --project=${{ matrix.package }}/test/gpu/cpu ${{ matrix.package }}/test/gpu/runtests.jl
-      - name: Check per-file coverage thresholds of the extensions
+      - name: Check the coverage gate of the extensions
         if: matrix.package != 'PureTaylor'
-        run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl --root ext/${{ matrix.package }}GPUExt --thresholds thresholds_gpu.toml
+        run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl --root ext/${{ matrix.package }}GPUExt
   # PureXC runs as one job per shard of the suite (PUREXC_SHARD, `SHARDS` in PureXC/test/runtests.jl):
   # the whole suite in one job would exceed the time and memory budget of a job. Each job uploads the
-  # .cov files of its processes, and the job below merges them and applies the per-file thresholds.
+  # .cov files of its processes, and the job below merges them and applies the coverage gate.
   coverage-purexc-shard:
     name: Coverage (PureXC shard ${{ matrix.shard }})
     needs: plan
@@ -271,12 +271,12 @@ jobs:
           done
       - name: Install coverage checker
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
-      - name: Check per-file coverage thresholds
+      - name: Check the coverage gate
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
   # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
   # QuantumEngine/test/shards.jl): strict_tests.jl takes most of the time under coverage and has a
   # shard of its own. Each job uploads the .cov files of its processes, and the job below merges
-  # them and applies the per-file thresholds.
+  # them and applies the coverage gate.
   coverage-quantumengine-shard:
     name: Coverage (QuantumEngine shard ${{ matrix.shard }})
     needs: plan
@@ -343,5 +343,5 @@ jobs:
           done
       - name: Install coverage checker
         run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
-      - name: Check per-file coverage thresholds
+      - name: Check the coverage gate
         run: julia --project=QuantumEngine/test/coverage QuantumEngine/test/coverage/check.jl

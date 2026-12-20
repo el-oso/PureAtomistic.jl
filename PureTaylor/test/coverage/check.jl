@@ -1,12 +1,13 @@
-# Per-file line-coverage gate. Run after the suite with coverage enabled:
+# Line-coverage gate. Run after the suite with coverage enabled:
 #   julia --project=PureTaylor/test/coverage PureTaylor/test/coverage/check.jl
-# Compares each src file's covered/coverable line fraction with thresholds.toml
-# and exits non-zero on any file below its threshold or without a row.
-using CoverageTools, Logging, TOML
+# Every file under the root must have at least FLOOR of its coverable lines covered, and every
+# method of every public function and type defined under the root must have a covered line.
+# Exits non-zero on any violation.
+using CoverageTools, Logging
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
-# Options: --root <dir> (default src) names the folder of .cov files to judge, --thresholds <file>
-# (default thresholds.toml) the table of floors, next to this script.
+const FLOOR = 0.95
+# Option: --root <dir> (default src) names the folder of .cov files to judge.
 function option(name, default)
     i = findfirst(==(name), ARGS)
     isnothing(i) && return default
@@ -14,32 +15,112 @@ function option(name, default)
     return ARGS[i + 1]
 end
 const SRC = joinpath(PKG, option("--root", "src"))
-const THRESHOLDS = option("--thresholds", "thresholds.toml")
 
-thresholds = TOML.parsefile(joinpath(@__DIR__, THRESHOLDS))
 # process_folder merges the .cov files of every process; a source file without
 # a .cov file reports all its coverable lines as uncovered.
 measured = Dict{String, Float64}()
+lines = Dict{String, Vector{Int}}()
 quiet = ConsoleLogger(stderr, Logging.Warn)
 for fc in with_logger(() -> CoverageTools.process_folder(SRC), quiet)
     covered, total = CoverageTools.get_summary(fc)
-    measured[relpath(fc.filename, PKG)] = total == 0 ? 1.0 : covered / total
+    measured[relpath(fc.filename, PKG)] = total == 0 ? 1.0 : covered / total # noidiom
+    lines[abspath(fc.filename)] = Int[isnothing(x) ? -1 : x for x in fc.coverage]
 end
 isempty(measured) && error("no source files found under $SRC")
 
 failures = String[]
 for file in sort!(collect(keys(measured)))
     frac = measured[file]
-    if !haskey(thresholds, file)
-        push!(failures, "$file: no row in $THRESHOLDS (measured $(round(frac; digits = 4)))")
-    elseif frac < thresholds[file]
-        push!(failures, "$file: coverage $(round(frac; digits = 4)) is below threshold $(thresholds[file])")
-    end
+    frac < FLOOR && push!(failures, "$file: coverage $(round(frac; digits = 4)) is below the floor $FLOOR")
     println(rpad(file, 40), round(frac; digits = 4))
 end
-for file in sort!(collect(keys(thresholds)))
-    haskey(measured, file) || push!(failures, "$file: row in $THRESHOLDS has no source file")
+
+# Public API: every method of a public function or type defined under SRC has a covered line in
+# its body, which runs from the method's line to the line before the next method in the same file.
+# Methods with no coverable line in that range are not judged.
+module PublicApi
+
+    using StrictMode: @strict_policy
+
+    struct PublicMethod
+        label::String
+        file::String
+        line::Int
+    end
+
+    const Lines = Dict{String, Vector{Int}}
+
+    # The last line of the body of a method that starts at `line`: the line before the next start in
+    # `starts`, or the end of the file at `n`.
+    function body_end(starts::Vector{Int}, line::Int, n::Int)
+        last = n
+        for s in starts
+            s > line && (last = min(last, s - 1))
+        end
+        return last
+    end
+
+    # Counts are -1 on lines that are not coverable. 0 if no line in `first:last` is coverable, 1 if some are and none ran, 2 if one ran.
+    function body_state(cov::Vector{Int}, first::Int, last::Int)
+        state = 0
+        for i in first:last
+            c = cov[i]
+            c < 0 && continue
+            state = max(state, c > 0 ? 2 : 1)
+        end
+        return state
+    end
+
+    # The labels of the public methods in `pubs` that have coverable lines in their body and none run.
+    # `starts` holds the start line of every method of the package, per file.
+    function uncovered(pubs::Vector{PublicMethod}, starts::Dict{String, Vector{Int}}, lines::Lines)
+        failures = String[]
+        for p in pubs
+            haskey(lines, p.file) || continue
+            cov = lines[p.file]
+            last = haskey(starts, p.file) ? body_end(starts[p.file], p.line, length(cov)) : length(cov)
+            body_state(cov, p.line, last) == 1 && push!(failures, p.label)
+        end
+        return failures
+    end
+
+    @strict_policy (:typestable, :noboxing)
+
 end
+
+# Reflection cannot be typed statically, so the walk over the loaded package stays at script level
+# and hands plain data to PublicApi. The package is loaded to find its public names; the extension
+# files are judged with the extension's trigger package loaded as well.
+root = Base.require(Main, Symbol(basename(rstrip(PKG, '/'))))
+startswith(relpath(SRC, PKG), "ext") && Base.require(Main, :KernelAbstractions)
+starts = Dict{String, Vector{Int}}()
+pubs = PublicApi.PublicMethod[]
+seen = Set{Module}()
+pending = Tuple{Module, Bool}[(root, true), (Base, false)]
+while !isempty(pending)
+    mod, reachable = pop!(pending)
+    mod in seen && continue
+    push!(seen, mod)
+    for name in names(mod; all = true)
+        isdefined(mod, name) || continue
+        value = getglobal(mod, name)
+        if value isa Module
+            parentmodule(value) === mod && push!(pending, (value, reachable && Base.ispublic(mod, name)))
+        elseif value isa Function || value isa Type
+            ispub = reachable && Base.ispublic(mod, name)
+            for m in methods(value)
+                file = String(m.file)
+                startswith(file, SRC) || continue
+                push!(get!(Vector{Int}, starts, file), Int(m.line))
+                ispub || continue
+                sig = join(fieldtypes(Base.unwrap_unionall(m.sig))[2:end], ", ")
+                label = "public method not covered: $mod.$name($sig) at $(relpath(file, PKG)):$(m.line)"
+                push!(pubs, PublicApi.PublicMethod(label, file, Int(m.line)))
+            end
+        end
+    end
+end
+append!(failures, unique!(sort!(Base.invokelatest(PublicApi.uncovered, pubs, starts, lines))))
 
 if !isempty(failures)
     println(stderr, "\nCoverage gate failed:")

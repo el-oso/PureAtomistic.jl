@@ -1,7 +1,14 @@
 [deps]
 CoverageTools = "c36e975a-824b-4404-a568-ef97ca766997"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
-TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+PureMLIP = "e31974d8-f9c1-4d27-8220-1506e2a12d0a"
+StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
+
+[sources]
+PureMLIP = {path = "../.."}
 
 [compat]
 CoverageTools = "1.4"
+KernelAbstractions = "0.10"
+StrictMode = "0.5.21"

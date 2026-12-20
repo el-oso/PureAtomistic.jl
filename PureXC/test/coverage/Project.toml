@@ -1,8 +1,13 @@
 [deps]
 CoverageTools = "c36e975a-824b-4404-a568-ef97ca766997"
+PureTaylor = "afef06f6-54c7-4a99-a2ea-8612840565e0"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+PureXC = "044ac494-80fc-4ea7-b04d-a67dd3f5a0f9"
 StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
-TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
+[sources]
+PureXC = {path = "../.."}
+PureTaylor = {path = "../../../PureTaylor"}
 
 [compat]
 CoverageTools = "1.4"
