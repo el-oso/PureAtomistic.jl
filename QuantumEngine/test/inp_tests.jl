@@ -533,7 +533,7 @@ end
     end
 end
 
-@testitem "inp: juliac entry" setup = [Fixtures] begin
+@testitem "inp: juliac entry" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine
     root = pkgdir(QuantumEngine)
     entry = joinpath(root, "juliac", "entry.jl")

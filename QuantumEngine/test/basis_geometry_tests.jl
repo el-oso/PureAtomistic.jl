@@ -235,7 +235,7 @@ end
     @test ElementBasis{Float32}("H", ShellSpec{Float32}[], nothing) isa ElementBasis{Float32}
 end
 
-@testitem "basis: allocation-free helpers" begin
+@testitem "basis: allocation-free helpers" tags = [:checks] begin
     using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm, contraction_renorm, Shell, BasisSet,
         shell_pairs
     using StaticArrays: SVector
@@ -261,7 +261,7 @@ end
     @test (@test_noalloc pair_sum(bs)) == sum(i + j for i in 1:3 for j in 1:i)
 end
 
-@testitem "basis: helper signatures" begin
+@testitem "basis: helper signatures" tags = [:checks] begin
     using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm, contraction_renorm, ao_range, Shell
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()
@@ -280,7 +280,7 @@ end
 # The StrictMode sweep judges no type constructor, so this item proves the constructors of the
 # seven basis types type-stable and allocation-free in Float64 and Float32, inner and outer, except
 # `ElementBasis` given an `ECPPotential`, which the item shows allocates.
-@testitem "basis: constructor signatures" begin
+@testitem "basis: constructor signatures" tags = [:checks] begin
     using QuantumEngine.Basis: Primitive, ShellSpec, ECPChannel, ECPPotential, ElementBasis, Shell, BasisSet
     using StaticArrays: SVector
     using StrictMode, StrictModeTest

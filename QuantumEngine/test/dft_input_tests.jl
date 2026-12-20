@@ -177,7 +177,7 @@ end
     expect_section(() -> run(PWDFT), "15-planewaves")
 end
 
-@testitem "dft input: signatures" begin
+@testitem "dft input: signatures" tags = [:checks] begin
     using QuantumEngine.Input: InputFile, MethodKind
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()

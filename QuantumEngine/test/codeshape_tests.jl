@@ -311,7 +311,7 @@ end
 # The controls: `axpy_points!` passes every check, and `opaque_points!`, whose loop calls a function
 # kept out of line, is reported scalar and calling, so the check can fail. Both pass the package's
 # StrictMode policy, as every prototype kernel must before it is timed.
-@testitem "codeshape: control kernels" setup = [CodeShape] begin
+@testitem "codeshape: control kernels" tags = [:checks] setup = [CodeShape] begin
     using .CodeShape
     using StrictModeTest: test_signatures
     for T in (Float64, Float32)

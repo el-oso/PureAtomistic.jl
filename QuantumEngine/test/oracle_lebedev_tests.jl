@@ -1,7 +1,7 @@
 # The oracle's L110 and L302 tables (test/reference/oracle_lebedev.jl): point counts, and the
 # defect of each table against the exact sphere integrals of the monomials up to its degree.
 
-@testitem "oracle lebedev: strict signatures" setup = [OracleLebedev] begin
+@testitem "oracle lebedev: strict signatures" tags = [:checks] setup = [OracleLebedev] begin
     using StrictModeTest: test_signatures
     using .OracleLebedev: oracle_lebedev, oracle_lebedev_defect
     sigs = [

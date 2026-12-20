@@ -107,7 +107,7 @@ end
     @test parse_inp("solvation smd\nsolvent brine\n" * geometry; solvents = view(t, 1:length(t))).input.solvation.solvent == brine
 end
 
-@testitem "solvents: StrictMode" begin
+@testitem "solvents: StrictMode" tags = [:checks] begin
     using QuantumEngine.Input
     using StrictMode, StrictModeTest
     StrictMode.assert_enabled()

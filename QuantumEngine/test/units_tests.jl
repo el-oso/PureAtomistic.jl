@@ -124,7 +124,7 @@ end
     @test ascii_lowercase(0xc9) == 0xc9
 end
 
-@testitem "units: allocation-free lookup" begin
+@testitem "units: allocation-free lookup" tags = [:checks] begin
     using QuantumEngine, StrictModeTest
     # @test_noalloc throws a StrictViolation unless AllocCheck proves the call allocation-free.
     @test (@test_noalloc element("Fe")).Z == 26

@@ -171,7 +171,7 @@ end
     @test Atom("H", view([9.0, 0.0, 0.0, 1.0], 2:4)).position == SVector(0.0, 0.0, 1.0)
 end
 
-@testitem "system: allocation-free counts" setup = [Fixtures] begin
+@testitem "system: allocation-free counts" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine, StrictModeTest
     w = Fixtures.water()
     w32 = Molecule([Atom(a.symbol, Float32.(a.position)) for a in w.atoms])

@@ -1148,7 +1148,7 @@ end
     @test_throws "scf: a StartGuess of element type Float32 for a run in Float64" run_scf(RestrictedReference(), water, bs, HartreeFock(PackedJK()); guess = StartGuess{1, Float32}(DEFAULT_GUESS))
 end
 
-@testitem "decorators: signatures of the guess values and the empty decorators" setup = [Fixtures, FockRef] begin
+@testitem "decorators: signatures of the guess values and the empty decorators" tags = [:checks] setup = [Fixtures, FockRef] begin
     using QuantumEngine.SCF: HartreeFock, PackedJK, WithField, WithHubbard, StartGuess, RestrictedReference, UnrestrictedReference
     using QuantumEngine.SCF: DefaultGuess, SADGuess, DensityGuess, SCFOptions, _SphericalAtom
     using QuantumEngine.SCF: fock_builder

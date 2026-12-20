@@ -293,7 +293,7 @@ end
     @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga))
 end
 
-@testitem "ks word: signatures" setup = [Fixtures, KSCheck] begin
+@testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck] begin
     using QuantumEngine: build_basis
     using QuantumEngine.SCF: KohnShamWord, KOHN_SHAM_WORDS, PackedJK, RestrictedReference, fock_builder, fock!, exact_exchange
     using QuantumEngine.Integrals: overlap, core_hamiltonian

@@ -597,7 +597,7 @@ end
 
 # The kernels of the fit on their concrete signatures: type-stable and unboxed, and the accumulation of
 # one wave vector allocates nothing.
-@testitem "bloechl: strict signatures" setup = [Fixtures] begin
+@testitem "bloechl: strict signatures" tags = [:checks] setup = [Fixtures] begin
     using StrictModeTest: test_signatures, @test_noalloc
     using QuantumEngine.SCF: Bloechl, _density_ft, _nuclear_ft, _bloechl_accumulate!, _bloechl_fit, _reciprocal_vectors,
         _HermiteDensity, _bloechl_system
