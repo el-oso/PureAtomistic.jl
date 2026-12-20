@@ -152,9 +152,9 @@ end
     for k in 1:3
         E(θ, guess = QuantumEngine.SCF.DefaultGuess()) =
             KSGrad.ks_energy(HFGrad.rotated(mol, KSGrad.rotation(k, θ)), :pbe, :packed; kw..., guess)
-        g(s) = (E(s) - E(-s)) / 2s
-        δE = max(abs(E(h) - E(h, QuantumEngine.SCF.CoreGuess())), abs(E(-h) - E(-h, QuantumEngine.SCF.CoreGuess())))
-        g1, g2 = g(h), g(2h)
+        Eh, Emh = E(h), E(-h)
+        δE = max(abs(Eh - E(h, QuantumEngine.SCF.CoreGuess())), abs(Emh - E(-h, QuantumEngine.SCF.CoreGuess())))
+        g1, g2 = (Eh - Emh) / 2h, (E(2h) - E(-2h)) / 4h
         t = abs(g2 - g1) / 3
         println("ks gradient torque axis $(k): analytic = $(τ[k]), FD = $(g1), t = $(t), δE/h = $(δE / h)")
         @test abs(τ[k] - g1) <= 2 * (t + δE / h)
