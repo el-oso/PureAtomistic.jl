@@ -68,8 +68,8 @@ against a `BigFloat` run of the same recurrences. It reproduces the oracle's alg
 oracle's numbers: where this `erf` and the oracle's `libm::erf` round `F_0` differently, the
 upward recurrence amplifies the difference by `(2m − 1)!!/(2t)^m`.
 
-All figures below are estimates of the oracle's defect, measured with `oracle_boys!` (items
-"oracle boys: its own defects" and "oracle boys: effect on integrals", which print them).
+All figures below are estimates of the oracle's defect, measured with `oracle_boys!` by
+`bench/oracle_boys_defects.jl`, which prints them.
 
 Relative error of `F_m` against the `BigFloat` series, beside the figures of spec 03 (which
 assume a correctly rounded `F_0`), the relative change of `F_m` per ulp of `F_0`, and the error

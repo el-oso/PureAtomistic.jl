@@ -281,8 +281,7 @@ const ORACLE_RELATIVE_CUTOFF = 0.0
 
 # The relative agreement required of the arms' `check` values: 1e-8 plus twice the largest
 # relative change of ½ tr(P J) and ½ tr(P K) between `boys!` and the oracle's Boys algorithm
-# (1.28e-9, benzene K at each arm's own guess density; test item "oracle boys: effect on
-# integrals").
+# (1.28e-9, benzene K at each arm's own guess density; `bench/oracle_boys_defects.jl`).
 const TOL_CHECK = 1.0e-8 + 2 * 1.28e-9
 const TOL_NELEC = 1.0e-10
 
