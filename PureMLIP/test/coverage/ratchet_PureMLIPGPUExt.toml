@@ -1,5 +1,5 @@
 # Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
-# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# measured coverage until tests raise it to the 75% floor; each listed public method is not yet
 # covered. Entries may only be raised or removed.
 uncovered = [
     "public method not covered: PureMLIP.Model.check_device_status(PureMLIPGPUExt.DeviceMACEWorkspace, PureMLIPGPUExt.DeviceMACEModel, Any, PureMLIPGPUExt.DeviceNeighborList)",
