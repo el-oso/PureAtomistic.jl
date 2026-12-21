@@ -6,7 +6,7 @@
     using StaticArrays: SVector
     using StrictMode: @strict_policy
 
-    export fd_hessian, fd_bound, with_positions
+    export fd_hessian, fd_reference, rounding_scale, with_positions
 
     """The molecule `mol` with the atom positions replaced by the columns of the `3 × natom` matrix `X`."""
     function with_positions(mol::Molecule{T}, X::AbstractMatrix) where {T}
@@ -43,13 +43,58 @@
     end
 
     """
-        fd_bound(H_h, H_2h, δG, h)
+        fd_reference(D_h, D_2h, D_4h, δ, h) -> (R, bound)
 
-    The elementwise bound on `|H_h − H|` for the central differences `H_h` and `H_2h` at steps `h`
-    and `2h`: the truncation error `|H_2h − H_h| / 3` (the leading term of the error, from the
-    Richardson pair) plus the noise term `δG / h`, with `δG` the run-to-run spread of the gradient.
+    The Richardson extrapolate `R = (4D_h − D_2h)/3` of central differences at steps `h`, `2h` and
+    `4h`, and the elementwise bound on `|R − H|`: truncation plus rounding.
+
+    Truncation. A central difference is `D_s = H + c₂s² + c₄s⁴ + O(s⁶)`, so `R_h = H − 4c₄h⁴` and
+    `R_2h = (4D_2h − D_4h)/3 = H − 64c₄h⁴`; then `R_h − R_2h = 60c₄h⁴` and the remainder of `R_h`,
+    `4c₄h⁴`, is `|R_h − R_2h| / 15`.
+
+    Rounding. Each gradient (or dipole) component carries an error of at most `δ`. `D_s` divides a
+    difference of two of them by `2s`, an error of at most `δ/s`; `R_h` weights `D_h` by 4/3 and
+    `D_2h` by 1/3, so its rounding is at most `(4/3)(δ/h) + (1/3)(δ/2h) = 3δ/(2h)`.
+
+    `δ` is the larger of the run-to-run spread of the evaluation at the SCF tolerance and its
+    rounding, [`rounding_scale`](@ref) times `eps`.
     """
-    fd_bound(H_h, H_2h, δG, h) = abs.(H_2h .- H_h) ./ 3 .+ δG / h
+    function fd_reference(D_h, D_2h, D_4h, δ, h)
+        R = (4 .* D_h .- D_2h) ./ 3
+        R2 = (4 .* D_2h .- D_4h) ./ 3
+        return R, abs.(R .- R2) ./ 15 .+ 3δ / (2h)
+    end
+
+    """
+        rounding_scale(mol, nbf) -> (sG, sμ)
+
+    The rounding bound of one gradient component and of one dipole component, in units of `eps`.
+    The gradient is the nuclear-repulsion gradient plus an electronic gradient that cancels it near
+    a minimum; each is a sum of `N` atomic contributions no larger than the largest nuclear force
+    `max_a Σ_b Z_a Z_b / r_ab²`, each rounded to `eps` relative, so a component is rounded by at most
+    `2N` times that force. The dipole is `Σ_a Z_a R_a` minus the electronic `tr(P D_k)`, a sum of
+    `nbf²` products over the `nbf` basis functions. A sum of `m` terms rounds by at most `m eps` times
+    the sum of their magnitudes; with `m = N + nbf²` for both sums, and the electronic magnitudes
+    taken to add up to no more than the nuclear `Σ_a Z_a |R_a|`, a component is rounded by at most
+    `2(N + nbf²) Σ_a Z_a |R_a|`.
+    """
+    function rounding_scale(mol::Molecule{T}, nbf::Integer) where {T}
+        atoms = mol.atoms
+        n = length(atoms)
+        f = zero(T)
+        r = zero(T)
+        for a in eachindex(atoms)
+            s = zero(T)
+            for b in eachindex(atoms)
+                b == a && continue
+                d = atoms[a].position - atoms[b].position
+                s += atoms[a].Z * atoms[b].Z / sum(abs2, d)
+            end
+            f = max(f, s)
+            r += atoms[a].Z * sqrt(sum(abs2, atoms[a].position))
+        end
+        return 2n * f, 2(n + nbf^2) * r
+    end
 
     @strict_policy (:typestable, :noboxing)
     @strict_policy :noalloc only = r"!$"

@@ -209,7 +209,7 @@ end
 
 @testitem "fd hessian: harmonic" setup = [VibrationsModels, FDHessian, Fixtures] begin
     using .VibrationsModels: PointCharges, Harmonic3N, positions
-    using .FDHessian: fd_hessian, fd_bound
+    using .FDHessian: fd_hessian, fd_reference
     using LinearAlgebra: I
     water = Fixtures.water()
     X0 = positions(Float64, water)
@@ -217,18 +217,24 @@ end
         (A + A') / 2 + 5I
     end
     model = Harmonic3N{Float64}(K, X0 .+ 0.02)
-    # The gradient is linear, so the truncation term vanishes; the noise is the rounding of K δ.
+    # The gradient is linear, so every difference and the truncation term vanish; the noise is the
+    # rounding of K δ.
     δG = 16eps() * maximum(abs, K) * 9 * maximum(abs, X0 .+ 0.02)
     H1, apt = fd_hessian(model, water; h = 1.0e-3)
     H2, _ = fd_hessian(model, water; h = 2.0e-3)
+    H4, _ = fd_hessian(model, water; h = 4.0e-3)
     @test size(apt) == (0, 0)
-    @test all(abs.(H1 .- K) .<= fd_bound(H1, H2, δG, 1.0e-3))
+    R, b = fd_reference(H1, H2, H4, δG, 1.0e-3)
+    @test all(abs.(R .- K) .<= b)
     # The polar tensor of point charges is q_a e_k, exactly linear in the positions.
     q = [1.0, -0.5, -0.5]
     ev = PointCharges{Float64}(q; dipole = true)
     Hq, P = fd_hessian(ev, water; h = 1.0e-3)
     @test size(P) == (3, 9)
     @test P ≈ reshape([k == kp ? q[a] : 0.0 for k in 1:3, kp in 1:3, a in 1:3], 3, 9) rtol = 1.0e-9 atol = 1.0e-9
-    # fd_bound: the Richardson term plus the noise term.
-    @test fd_bound([1.0 2.0], [1.3 2.0], 0.5, 0.25) ≈ [0.1 0.0] .+ 2.0
+    # fd_reference on D_s = 1 + s² + s⁴ at h = 0.1: R = 1 − 4h⁴, its remainder 4h⁴ = |R_h − R_2h| / 15,
+    # and the rounding term 3δ/(2h).
+    R1, b1 = fd_reference([1.0101], [1.0416], [1.1856], 0.0, 0.1)
+    @test R1 ≈ [0.9996] && b1 ≈ [4.0e-4]
+    @test fd_reference([1.0101], [1.0416], [1.1856], 0.3, 0.1)[2] ≈ [4.0e-4 + 4.5]
 end
