@@ -303,9 +303,15 @@ end
 # The eight permutations of one weighted integral `v = (μν|λσ)` added to `G[:, :, :]` for every
 # density of the batch: `P_λσ` to `J_μν`, `P_νσ` to `K_μλ`, and their images.
 function contract_batch!(G::Array{Float64, 3}, D::Array{Float64, 3}, v::Float64, μ::Int, ν::Int, λ::Int, σ::Int)
+    axes(G) == axes(D) || throw(DimensionMismatch("contract_batch!: G $(axes(G)) and D $(axes(D))"))
+    for i in (μ, ν, λ, σ)
+        checkbounds(G, firstindex(G, 1), i, i)
+    end
     w = 2v
     h = v / 2
-    for d in axes(D, 1)
+    # The guard above covers every index of the loop; without the annotation the twelve checked
+    # writes per density keep the loop scalar.
+    @inbounds for d in axes(D, 1)
         a = w * D[d, λ, σ]
         b = w * D[d, μ, ν]
         G[d, μ, ν] += a
@@ -336,8 +342,9 @@ function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
     for d in axes(U, 3)
         T2 .= view(GD, d, :, :)
         mul!(T3, Cv', T2)
-        mul!(view(AU, :, :, d), T3, Co)
-        AU[:, :, d] .+= Δε .* view(U, :, :, d)
+        AUd = view(AU, :, :, d)
+        mul!(AUd, T3, Co)
+        AUd .+= Δε .* view(U, :, :, d)
     end
     return AU
 end
