@@ -85,6 +85,7 @@ using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2, double_hybri
 using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!, GradientWorkspace, GradientResult,
     gradient!, Evaluator, nuclear_repulsion_gradient!
 using QuantumEngine.Geometry: optimize, OptimizationOptions, RICOptimizer, CartesianBFGS, CartesianLBFGS
+using QuantumEngine.Vibrations: analyze, thermochemistry, FREQ_CM1
 
 const KERNELS = (
     "overlap", "kinetic", "nuclear_sweep", "core_hamiltonian", "eri_sweep", "ri_2c", "ri_3c_sweep",
@@ -184,6 +185,9 @@ const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARI
 
 # The QuantumEngine kernels of the geometry rows `measure` times against the oracle's cache.
 const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constraint_step")
+
+# The QuantumEngine kernels of the vibrations rows `measure` times against the oracle's cache.
+const QE_VIB_KERNELS = ("frequencies", "thermo")
 
 # The cases read from a survey input (charge, multiplicity and basis set of the input) rather than
 # from an xyz file of `oracle_cases` in 6-31G.
@@ -455,6 +459,7 @@ const ORACLE_DEFECT_CHECKS = (
     ("scf_rijk", "def2-universal-jkfit", "water"), ("scf_rijk", "def2-svp-jkfit", "water"),
     ("vxc_rks", nothing, "water"), ("vxc_rks", nothing, "benzene"), ("vxc_uks", nothing, "o2"),
     ("g_xc_uks", nothing, "o2"),
+    ("thermo", nothing, "water"),
     ("mp2", "def2-svp-jkfit", "o2"),
 )
 
@@ -764,6 +769,34 @@ function geometry_kernel(kernel::AbstractString, mol, constraints::AbstractStrin
     throw(ArgumentError("bench: unknown geometry kernel $kernel"))
 end
 
+"""
+    vibrations_kernel(kernel, mol, reps) -> (min_ns, median_ns, count, checks)
+
+Time the QuantumEngine kernel `kernel` of `QE_VIB_KERNELS` on `mol` with the harness's inputs, the
+standard atomic weights as the oracle's masses. `frequencies`: `analyze` of the fixed Hessian
+`H[i, j] = 1/(1 + |i − j|) + 3N δ_ij` (Ha/bohr²); `count` is 3N and the check Σ ν² (cm⁻²) over all 3N
+eigenpairs of the projected mass-weighted Hessian, the vibrations and the rigid motions, as the
+oracle keeps all 3N. `thermo`: `thermochemistry` of the frequencies `500 + 100 k` cm⁻¹,
+`k = 1, …, 3N − 6`, at E = 0, 298.15 K, 1 atm and σ = 1; `count` is the number of frequencies and the
+check G (Ha).
+"""
+function vibrations_kernel(kernel::AbstractString, mol, reps::Int)
+    n = 3 * length(mol.atoms)
+    if kernel == "frequencies"
+        H = [1 / (1 + abs(i - j)) + (i == j ? n : 0) for i in 1:n, j in 1:n]
+        local va
+        mn, md = time_calls(() -> (va = analyze(H, mol; average_masses = true)), reps)
+        ν² = sum(abs2, va.frequencies_cm) + sum(abs(λ) * FREQ_CM1^2 for λ in va.tr_eigenvalues; init = 0.0)
+        return mn, md, length(va.frequencies_cm) + length(va.tr_eigenvalues), (; check = ν²)
+    elseif kernel == "thermo"
+        ν = [500.0 + 100k for k in 1:(n - 6)]
+        local th
+        mn, md = time_calls(() -> (th = thermochemistry(ν, mol, 0.0; average_masses = true)), reps)
+        return mn, md, length(ν), (; check = th.G)
+    end
+    throw(ArgumentError("bench: unknown vibrations kernel $kernel"))
+end
+
 function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -776,7 +809,7 @@ function _arm(args, io::IO = stdout)
     blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || k in QE_VIB_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -1101,6 +1134,8 @@ function _arm(args, io::IO = stdout)
             end
         elseif kernel in QE_GEOMETRY_KERNELS
             mn, md, count, checks = geometry_kernel(kernel, mol, getopt(args, "constraints", ""), reps)
+        elseif kernel in QE_VIB_KERNELS
+            mn, md, count, checks = vibrations_kernel(kernel, mol, reps)
         elseif kernel in QE_OPT_KERNELS
             # The whole `optimize` call per sample; the evaluator is built in each call, so no density
             # guess carries over between samples. The variants differ in optimizer and stopping rule.
@@ -2365,7 +2400,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., QE_VIB_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
@@ -2374,7 +2409,7 @@ function measure(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     selected = measure_runs(
-        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs()],
+        kernels, case, threads, aux, [integral_runs(mktempdir()); scf_runs(); qe_only_runs(); dft_runs(); gradient_runs(mktempdir()); qe_geometry_runs(); vibrations_runs()],
         functional
     )
     isempty(selected) &&

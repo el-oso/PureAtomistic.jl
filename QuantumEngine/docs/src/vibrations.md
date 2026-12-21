@@ -58,6 +58,29 @@ numbers are of that commit.
 | `input/parser.rs:104-111`, `input/types.rs:253-255` | `temperature` (298.15 K), `pressure` (1 atm), `symmetry_number`/`sigma` (1) | `thermochemistry` has the same defaults (`temperature`, `P_atm`, `symmetry_number`) |
 | `system/units.rs:39-68`, `:132-144` | Standard atomic weights H–Zn; a ghost (`Bq`) gets its element's mass | Deviates for ghosts: `masses` throws. The weights equal `Units.element(Z).mass_average` for H, Li, B, C, N, O, Mg, Si, S, Cl, Ca, Ti, Fe, Cu, Zn; they differ in the last digits for He, Be, F, Ne, Na, Al, P, Ar, K, Sc, V, Cr, Mn, Co, Ni (Ar: 39.948 against 39.95) |
 
+## Speed of the analysis and the thermochemistry
+
+Linux timing host locked at 2000 MHz, 1 thread, `bench/oracle_gate.jl measure --kernels
+frequencies,thermo` (`bench/results/oracle_gate_scf_measure_2026-12-21_vibrations.json`, raw samples
+included): QuantumEngine's median over 3 rounds of 10 calls in one warm process against the cached
+oracle cell, the faster of its two builds. The inputs are the harness's: `frequencies` analyzes the
+fixed Hessian `1/(1 + |i − j|) + 3N δ_ij`, `thermo` the frequencies `500 + 100 k` cm⁻¹. Speed-up is
+oracle / QuantumEngine; the range is that of the three rounds' medians.
+
+| Kernel | Case | 3N | Oracle | QuantumEngine | Speed-up | Rounds |
+|---|---|---|---|---|---|---|
+| `frequencies` | water | 9 | 12.3 µs | 10.2 µs | 1.20 | 1.15–1.21 |
+| `frequencies` | benzene | 36 | 115.5 µs | 104.4 µs | 1.11 | 1.07–1.13 |
+| `frequencies` | tetraglycine | 93 | 977.7 µs | 853.4 µs | 1.15 | 1.05–1.15 |
+| `thermo` | water | 9 | 3.22 µs | 0.29 µs | 11.1 | 8.4–12.9 |
+| `thermo` | benzene | 36 | 8.96 µs | 1.11 µs | 8.1 | 8.1–8.7 |
+
+The eigensolver takes most of `analyze`: on these Hessians the QL solver of `SCF`
+(`symmetric_eigen!`) takes 6.2, 77 and 676 µs, LAPACK's `eigen` through LinearAlgebra 15.7, 223 and
+1705 µs, so `analyze` uses the former. The oracle's thermochemistry treats water as a linear rotor
+(`docs/src/parity.md`, "Known oracle defects"); its water `thermo` cell is timed and its `G` not
+compared.
+
 ## AD through the SCF: the probe
 
 The nuclear Hessian of a self-consistent field needs the response of the orbitals to each nuclear

@@ -47,7 +47,7 @@ end
 end
 
 @testitem "analyze: projection removes rigid motions" setup = [Fixtures, AnalysisCheck] begin
-    using QuantumEngine.Vibrations: analyze, masses
+    using QuantumEngine.Vibrations: analyze, masses, _rigid_motions
     using LinearAlgebra: norm, opnorm, cross
     water = Fixtures.water()
     λ = [0.05, 0.3, 0.31]
@@ -57,6 +57,12 @@ end
     va, vtr = analyze(H, water), analyze(Htr, water)
     @test vtr.frequencies_cm ≈ va.frequencies_cm rtol = 64eps()
     @test opnorm(D - D * (D' * D)) <= 4eps()
+    # Benzene, a symmetric top: its two equal moments leave the axes in their plane free, and the
+    # rotations about any orthonormal pair of them are still orthonormal.
+    bz = Fixtures.benzene()
+    mb = masses(bz)
+    Db = _rigid_motions(bz, mb, false)
+    @test opnorm(Db' * Db - [i == j for i in 1:6, j in 1:6]) <= 16eps()
     # D spans the rigid motions built here from their definition: √m_a e_k and √m_a (e_k × r_a), r_a
     # from the center of mass.
     m = masses(water)

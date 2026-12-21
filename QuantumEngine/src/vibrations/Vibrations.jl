@@ -11,6 +11,7 @@ linear molecule that the projection of rigid motions and the rotor share.
 module Vibrations
 
 using LinearAlgebra: Symmetric, eigvals, eigen, mul!, norm, cross
+using ..SCF: EigenWorkspace, symmetric_eigen!
 using StaticArrays: SMatrix, SVector
 using StrictMode: @strict_policy
 using ..Errors: @msg

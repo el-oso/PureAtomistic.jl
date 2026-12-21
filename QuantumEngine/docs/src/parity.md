@@ -318,6 +318,17 @@ The oracle's gradient code at 8871d5f1 (`docs/src/gradients.md`) has four defect
   SCF gradients, and `water_pbe_631g_opt_1e10` (PBE, no dispersion) takes neither branch; PT2 and
   dispersion gradients take their references from finite differences.
 
+The oracle's thermochemistry has one defect:
+
+- Linear-rotor test (`water_rhf_sto3g_freq`, the `thermo` gate row of water). `vibrations/thermo.rs`
+  treats a molecule as linear when its smallest principal moment is below 1e-45 kg m²; water's
+  moments are 1.0e-47, 2.1e-47 and 3.1e-47 kg m², so the oracle gives water the linear-rotor entropy
+  and the quantities that contain it (S_rot, S_total, G). `thermochemistry` uses the relative test
+  `_islinear`. The captured rotational entropy is listed in the case's `defects`, and the `thermo`
+  row of water is timed with its `count` compared and its `check` (G) not compared; QuantumEngine's
+  thermochemistry is checked against the same formulas in BigFloat and against the oracle's other
+  printed terms instead.
+
 The oracle's UHF has one defect:
 
 - UHF stopping rule (`o2_ump2_631g`, `mp2_correlation`). The oracle's UHF stops when
