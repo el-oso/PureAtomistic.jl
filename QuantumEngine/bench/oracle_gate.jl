@@ -41,8 +41,8 @@
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
 # `GRADIENT_ROWS`) are kept out of `drive`'s QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with
-# `--oracle-only`, and `measure` times the kernels of `QE_DFT_ROW_KERNELS` on their rows and throws an
-# `ArgumentError` naming any other kernel of `NO_QE_ARM` (`g_nuc`).
+# `--oracle-only`, and `measure` times the kernels of `QE_DFT_ROW_KERNELS` (every kernel of
+# `NO_QE_ARM`) on their rows.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` for
@@ -78,7 +78,7 @@ using QuantumEngine.SCF: EigenWorkspace, SCFOptions, symmetric_eigen!, lowdin_or
     IterationRecord, KohnSham, RestrictedOpenReference, SADGuess, SCFState, resume_scf
 using QuantumEngine.Correlation: frozen_core, ri_mo_integrals, mp2, double_hybrid_energy
 using QuantumEngine.Gradients: OneElectronGradientWorkspace, one_electron_gradient!, pulay_gradient!, GradientWorkspace, GradientResult,
-    gradient!, Evaluator
+    gradient!, Evaluator, nuclear_repulsion_gradient!
 using QuantumEngine.Geometry: optimize
 
 const KERNELS = (
@@ -703,7 +703,7 @@ function _arm(args, io::IO = stdout)
     auxname = getopt(args, "aux", "")
     BLAS.set_num_threads(threads)
     for k in kernels
-        k in KERNELS || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
         k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
@@ -788,6 +788,11 @@ function _arm(args, io::IO = stdout)
             local e
             mn, md = time_calls(() -> (e = mp2_call(r, bs, aux, fc, threads)), reps)
             checks = (; check = e.E_corr)
+        elseif kernel == "g_nuc"
+            # The nuclear-repulsion gradient, as the oracle's `grad_nuclear_repulsion` (no point charges).
+            G = zeros(length(mol.atoms), 3)
+            mn, md = time_calls(() -> (fill!(G, 0.0); nuclear_repulsion_gradient!(G, mol)), reps)
+            checks = (; check = sum_squares(G))
         elseif kernel in ("g_one", "g_pulay")
             # The one-electron gradients, contracted with `P` per atom as the oracle's
             # `grad_one_electron` (T + V) and `grad_pulay_with_w` (S, with `P` as W) contract them.
@@ -1281,8 +1286,8 @@ const DFT_THREADS = (1, 4)
 const DFT_CONVERGENCE = 1.0e-10
 const FROZEN_CORE = Dict("water" => 1, "benzene" => 6, "o2" => 2)
 const DFT_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft")
-# The `DFT_KERNELS` whose QuantumEngine arm reads the arguments `run_args` gives their rows.
-const QE_DFT_ROW_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
+# The `DFT_KERNELS` and `GRADIENT_KERNELS`, whose QuantumEngine arms read the arguments `run_args` gives their rows.
+const QE_DFT_ROW_KERNELS = ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
 const DOUBLE_HYBRIDS = ("b2plyp", "mpw2plyp", "dsd-pbep86")
 const DFT_ROWS = (
     ("grid", "water", nothing, 1, nothing), ("grid", "water", nothing, 3, nothing),
@@ -1328,8 +1333,7 @@ const GRADIENT_ROWS = (
     ("g_total", "water", "pbe", 1, "rij"), ("g_total", "o2", "pbe", 1, nothing),
 )
 
-# The kernels of the groups `drive` runs with `--oracle-only`; `measure` refuses those not in
-# `QE_DFT_ROW_KERNELS`.
+# The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
 const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
 
 const ROUNDS = 3
@@ -2068,10 +2072,6 @@ function drive(args)
     return nothing
 end
 
-# `g_total` has a QuantumEngine arm for its Hartree-Fock rows only; its Kohn-Sham rows (those with a
-# functional) are timed on the oracle alone.
-qe_arm_row(run) = !("g_total" in run.kernels && !isnothing(run.dft) && haskey(run.dft, :functional))
-
 """
     measure_runs(kernels, case, threads, aux, runs, functional = nothing) -> Vector
 
@@ -2081,7 +2081,7 @@ set). Runs without a QuantumEngine arm (`qe_arm_row`) are left out.
 """
 function measure_runs(kernels, case, threads, aux, runs, functional = nothing)
     return [
-        run for run in runs if any(in(run.kernels), kernels) && qe_arm_row(run) && (isnothing(case) || run.case == case) &&
+        run for run in runs if any(in(run.kernels), kernels) && (isnothing(case) || run.case == case) &&
             (isnothing(threads) || run.threads == threads) &&
             (isnothing(aux) || (aux == "none" ? isnothing(run.aux) : run.aux == aux)) &&
             (isnothing(functional) || (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional))
@@ -2113,9 +2113,6 @@ function measure(args)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end
-    no_arm = [k for k in kernels if k in NO_QE_ARM && !(k in QE_DFT_ROW_KERNELS)]
-    isempty(no_arm) ||
-        throw(ArgumentError("bench: the kernels without a QuantumEngine arm cannot be measured: $(join(no_arm, ','))"))
     needenv("QUANTUM_ENGINE_BASIS_DIR")
     env = copy(ENV)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()

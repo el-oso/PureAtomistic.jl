@@ -75,8 +75,8 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         # The kernels of `QE_DFT_ROW_KERNELS` are measured on their rows: their QuantumEngine arms
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
-        @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_xc_rks", "g_xc_uks", "g_total")
-        @test [k for k in NO_QE_ARM if !(k in QE_DFT_ROW_KERNELS)] == ["g_nuc"]
+        @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
+        @test all(in(QE_DFT_ROW_KERNELS), NO_QE_ARM)
         # The grid and XC matrix rows: the grid takes its level only, the XC rows the SCF settings of
         # the density they start from.
         runs = measure_runs(["grid", "vxc_rks", "vxc_uks"], nothing, nothing, nothing, dft_runs())
@@ -95,10 +95,6 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         @test !any(whole_scf_run, runs)
         @test isnothing(check_guard_inputs(runs))
         @test all(whole_scf_run, r for r in scf_runs() if !isnothing(r.scf))
-        # A kernel of NO_QE_ARM is an error naming it, before any arm runs; `grid` and `scf_dft` are not one.
-        @test_throws "bench: the kernels without a QuantumEngine arm cannot be measured: g_nuc" measure(
-            ["measure", "--kernels", "grid,scf_dft,g_nuc"]
-        )
     end
 end
 
@@ -249,11 +245,10 @@ end
     end
 end
 
-@testset "measure skips the g_total rows without a QuantumEngine arm" begin
+@testset "measure selects every g_total and g_nuc row" begin
     runs = gradient_runs(mktempdir())
-    picked = measure_runs(["g_total"], nothing, nothing, nothing, runs)
-    @test !isempty(picked) && all(r -> !haskey(r.dft, :functional), picked)
-    @test any(r -> haskey(r.dft, :functional) && "g_total" in r.kernels, runs)
+    @test length(measure_runs(["g_total"], nothing, nothing, nothing, runs)) == count(r -> "g_total" in r.kernels, runs) == 18
+    @test length(measure_runs(["g_nuc"], nothing, nothing, nothing, runs)) == 2
 end
 
 @testset "measure narrows the runs to one functional" begin
