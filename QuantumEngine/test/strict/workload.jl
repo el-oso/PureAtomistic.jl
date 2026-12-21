@@ -1830,6 +1830,22 @@ function workload_part_6(data, io, m, water)
                 DFTm.xc_gradient!(zeros(T, length(water.atoms), 3), gw, Pd, Pd)
                 close(gw)
             end
+            # The XC kernel contracted with perturbed densities, restricted and unrestricted, on one
+            # and two workers.
+            Dd = repeat(Pd, 1, 1, 3)
+            for name in (:lda, :pbe, :tpss)
+                ks = DFTm.XCSecondWorkspace{T}(DFTm.resolve_functional(Val(name), T), gx, bsd, water; nmax = 2)
+                DFTm.xc_kernel_contract!(similar(Dd), ks, Pd, Dd)
+                DFTm.xc_kernel_contract!(similar(Dd), similar(Dd), ks, Pd, Pd, Dd, Dd)
+                close(ks)
+            end
+            DFTm.XCSecondWorkspace(DFTm.resolve_functional(Val(:pbe), T), gx, bsd, water)
+            if Threads.nthreads(:default) >= 2
+                ks = DFTm.XCSecondWorkspace{T}(DFTm.resolve_functional(Val(:pbe), T), gx, bsd, water; nworkers = 2)
+                DFTm.xc_kernel_contract!(similar(Dd), ks, Pd, Dd)
+                DFTm.xc_kernel_contract!(similar(Dd), similar(Dd), ks, Pd, Pd, Dd, Dd)
+                close(ks)
+            end
         end
         for f in (
                 () -> DFTm.BeckeWorkspace{T}(0), () -> DFTm.becke_weights!(zeros(T, 3, 3), water, zeros(T, 2, 3), wsb),

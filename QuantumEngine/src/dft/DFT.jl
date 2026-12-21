@@ -11,7 +11,8 @@ and listed by `available_functionals`, with the exact-exchange fraction `exx` an
 not exported: their energy errors exceed 1e-6 Eh on part of the reference set, `docs/src/dft.md`); and the molecular grid: the Becke partition (`becke_weights!`,
 `becke_weight_gradient!` and its contraction `becke_weight_gradient_contract!`) and `build_grid`, which returns a `MolecularGrid` of spatial batches with
 their shell lists; and the nuclear gradient of the exchange-correlation energy at a fixed density,
-restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`).
+restricted and unrestricted (`XCGradientWorkspace`, `xc_gradient!`); and the exchange-correlation
+kernel contracted with perturbed density matrices (`XCSecondWorkspace`, `xc_kernel_contract!`).
 """
 module DFT
 
@@ -36,6 +37,7 @@ include("aos.jl")
 include("density.jl")
 include("xc.jl")
 include("xc_gradient.jl")
+include("xc_second.jl")
 
 export XCSpec, exx, pt2, resolve_functional, available_functionals
 export BRAGG_SLATER, mura_knowles_radial!, mura_knowles_radial, AtomicGridSpec, grid_level_spec,
@@ -46,6 +48,7 @@ export AOBatch, evaluate_aos!, ao_values, ao_gradient, ao_hessian
 export kinetic_energy_density!, batch_rho, batch_sigma, batch_tau, batch_gradient
 export XCWorkspace, xc_energy_potential!
 export XCGradientWorkspace, xc_gradient!
+export XCSecondWorkspace, xc_kernel_contract!
 
 # `density!` is public but not exported: `SCF` exports a function of that name.
 public density!

@@ -850,6 +850,25 @@ QuantumEngine.DFT.XCGradientWorkspace
 QuantumEngine.DFT.xc_gradient!
 ```
 
+## Exchange-correlation kernel
+
+`xc_kernel_contract!(V, ws, P, D)` contracts the exchange-correlation kernel at the density matrix `P`
+with each perturbed density matrix `D[:, :, k]`: `V[:, :, k]` is the derivative of the potential matrix of
+`xc_energy_potential!` along `D[:, :, k]`, the term a coupled-perturbed Kohn–Sham iteration adds to the
+response of the Fock matrix. The kernel is PureXC's order-2 output (`xc_evaluate!` with `Val(2)`); the
+perturbed density, its gradient and, for a meta-GGA, its kinetic-energy density enter through
+`σ¹ = 2∇ρ·∇ρ¹` and the second derivatives of `e` in `(ρ, σ, τ)`, and the gradient term gains
+`2 v_σ ∇ρ¹`. The spin form `xc_kernel_contract!(Vα, Vβ, ws, Pα, Pβ, Dα, Dβ)` uses the spin-resolved
+derivatives. A pass over the grid evaluates the AOs and the functional once per batch and contracts
+`nmax` densities (or `nmax ÷ 2` spin pairs); more densities take more passes. On water (LDA, PBE, TPSS)
+and the OH radical (PBE, TPSS, unrestricted) each `V_k` agrees with central differences of the potential
+matrix along `D_k` within the bound of the three-step Richardson reference.
+
+```@docs
+QuantumEngine.DFT.XCSecondWorkspace
+QuantumEngine.DFT.xc_kernel_contract!
+```
+
 ## Oracle speed gate
 
 `bench/oracle_gate.jl measure` on the DFT rows (`DFT_ROWS`), on the Linux gate host (AMD Ryzen AI 7 350,

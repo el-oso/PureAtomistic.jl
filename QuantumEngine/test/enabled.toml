@@ -311,4 +311,8 @@ items = [
     "vibrations: Float32 error messages",
     "vibrations: models",
     "vibrations: types",
+    "xc kernel contract: errors",
+    "xc kernel contract: fd of vxc",
+    "xc kernel contract: tpss",
+    "xc kernel contract: unrestricted pbe",
 ]
