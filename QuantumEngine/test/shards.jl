@@ -25,7 +25,7 @@ const SHARDS = [
             "scf_rhf_tests.jl", "scf_ri_tests.jl", "scf_rohf_tests.jl", "scf_roks_tests.jl", "scf_sad_tests.jl", "scf_smearing_tests.jl",
             "scf_stability_tests.jl", "scf_stabilize_tests.jl", "scf_threads_tests.jl", "scf_uhf_tests.jl", "second_derivatives_tests.jl",
             "shards_tests.jl", "solvents_tests.jl", "special_tests.jl", "strict_tests.jl", "system_tests.jl", "trim_tests.jl", "units_tests.jl", "vibrations_analysis_tests.jl", "vibrations_hessian_tests.jl", "vibrations_ir_tests.jl", "vibrations_thermo_tests.jl", "vibrations_types_tests.jl",
-            "vendored_tests.jl", "xyz_tests.jl", "yaml_tests.jl",
+            "vendored_tests.jl", "vibrations_probe_tests.jl", "xyz_tests.jl", "yaml_tests.jl",
         ],
     ),
 ]

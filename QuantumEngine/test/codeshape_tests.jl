@@ -52,6 +52,10 @@
             "scan ConstrainedStepKernels.kkt_rhs!", "scans/constrained_step_kernels.jl", "ConstrainedStepKernels.kkt_rhs!",
             "(zeros(T, 48), rand(T, 36), rand(T, 12))", (Float64, Float32), false,
         ),
+        Kernel(
+            "scan ADSCFProbeB.contract_batch!", "scans/ad_scf_probe_b.jl", "ADSCFProbeB.contract_batch!",
+            "(zeros(T, $POINTS, 4, 4), rand(T, $POINTS, 4, 4), T(0.3), 1, 2, 3, 4)", (Float64,), true,
+        ),
     )
 
     cell_key(k::Kernel, T) = string(k.name, " ", T)
@@ -389,4 +393,11 @@ end
     for T in (Float64, Float32)
         @test isempty(CodeShape.findings(CodeShape.kernel("scan ConstrainedStepKernels.kkt_rhs!"), T))
     end
+end
+
+# The batch loop of the multi-density J/K of the route-B probe (`test/scans/ad_scf_probe_b.jl`):
+# one integral's eight permutations added for every density of the batch.
+@testitem "codeshape: probe J/K batch" setup = [CodeShape] begin
+    using .CodeShape
+    @test isempty(CodeShape.findings(CodeShape.kernel("scan ADSCFProbeB.contract_batch!"), Float64))
 end
