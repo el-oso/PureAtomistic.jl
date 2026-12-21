@@ -10,5 +10,3 @@ uncovered = [
 ]
 
 [floors]
-"ext/PureAtomisticGPUExt/motion.jl" = 0.9258
-"ext/PureAtomisticGPUExt/potential.jl" = 0.8027

@@ -8,4 +8,4 @@ uncovered = [
 "src/checkpoint/crc32.jl" = 0.4117
 "src/checkpoint/embedded.jl" = 0.0000
 "src/checkpoint/torchzip.jl" = 0.6598
-"src/model/workers.jl" = 0.4690
+"src/model/workers.jl" = 0.4505

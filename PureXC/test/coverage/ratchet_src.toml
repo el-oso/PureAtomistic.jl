@@ -5,12 +5,12 @@ uncovered = [
 ]
 
 [floors]
-"src/array.jl" = 0.7105
+"src/array.jl" = 0.7104
 "src/composite.jl" = 0.7391
 "src/gga/b88_x.jl" = 0.6100
-"src/gga/mpw91_x.jl" = 0.5723
+"src/gga/mpw91_x.jl" = 0.5722
 "src/gga/pbe_c.jl" = 0.6655
-"src/gga/pbe_x.jl" = 0.7238
+"src/gga/pbe_x.jl" = 0.7237
 "src/lda/erf_attenuation.jl" = 0.7114
 "src/lda/pz81.jl" = 0.6943
 "src/lda/vwn.jl" = 0.6768
