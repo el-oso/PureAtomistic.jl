@@ -22,11 +22,6 @@ TrimCheck = "f940d764-e397-4179-96e0-76ce55cfe39b"
 TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
-[sources]
-PureTaylor = {path = "../../PureTaylor"}
-PureXC = {path = "../../PureXC"}
-QuantumEngine = {path = ".."}
-
 [compat]
 FFTL = "0.3"
 Aqua = "0.8"

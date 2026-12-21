@@ -41,6 +41,7 @@ same(base) = Dict(n => base for n in ALL)
         @test isempty(jobs(same("A"), Dict("A" => ["README.md", "docs/plan.md"])))
         run = jobs(same("A"), Dict("A" => [".github/workflows/CI.yml"]))
         @test run ⊇ Set(n for n in ALL if !occursin(r"exhaustive|nightly", n))
+        @test jobs(same("A"), Dict("A" => ["Project.toml"])) == PUSH
         @test TAYLOR_JOB ∉ run
     end
 

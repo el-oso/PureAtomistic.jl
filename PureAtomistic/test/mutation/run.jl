@@ -115,8 +115,9 @@ function run_suite(m, logdir, name)
     try
         dst = joinpath(dir, "PureAtomistic")
         copy_package(PKG_DIR, dst)
-        # PureAtomistic's [sources] entry reaches PureMLIP at ../PureMLIP; only its Project.toml,
-        # src and ext are needed to load it.
+        # The workspace file of the repository locates PureMLIP for the copy; only the Project.toml,
+        # src and ext of PureMLIP are needed to load it.
+        cp(joinpath(dirname(PKG_DIR), "Project.toml"), joinpath(dir, "Project.toml"))
         mlip = joinpath(dirname(PKG_DIR), "PureMLIP")
         mkpath(joinpath(dir, "PureMLIP"))
         cp(joinpath(mlip, "Project.toml"), joinpath(dir, "PureMLIP", "Project.toml"))

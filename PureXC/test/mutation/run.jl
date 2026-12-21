@@ -127,6 +127,8 @@ function run_suite(m, logdir, name, files, items; libxc = false)
         dst = joinpath(dir, "PureXC")
         copy_package(PKG_DIR, dst)
         copy_package(TAYLOR_DIR, joinpath(dir, "PureTaylor"))
+        # The workspace file of the repository locates the copied packages for each other.
+        cp(joinpath(dirname(PKG_DIR), "Project.toml"), joinpath(dir, "Project.toml"))
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         julia = Base.julia_cmd()

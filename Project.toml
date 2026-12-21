@@ -1,0 +1,10 @@
+# The repository as one Pkg workspace: its projects share the root manifest and find each other in
+# this checkout, without `[sources]` entries. This file is not a package and is never registered.
+#
+# Each package lists its test project as a member, except PureAtomistic: its test project holds
+# CairoMakie, whose closure would put about 60 `_jll` packages into the shared manifest and hold
+# back packages of the other projects. The benchmark, documentation, coverage, GPU, reference and
+# tool environments are not members either; each has a manifest of its own and names the packages it
+# loads by `[sources]` paths.
+[workspace]
+projects = ["PureTaylor", "PureXC", "PureMLIP", "PureAtomistic", "QuantumEngine"]

@@ -112,18 +112,18 @@ function timeout_s()
     return t
 end
 
-# Copy each path dependency of the package's `[sources]` that lies outside the package to the same
-# relative place next to the copy `dst`, so that the copy resolves as the original does. Each target
-# must lie in the directory that holds `dst`; a source path that leaves it throws.
-function copy_path_sources(dst)
-    root = dirname(dst) * Base.Filesystem.path_separator
-    sources = get(TOML.parsefile(joinpath(PKG_DIR, "Project.toml")), "sources", Dict{String, Any}())
-    for (_, spec) in sources
-        path = get(spec, "path", nothing)
-        (path isa String && startswith(path, "..")) || continue
-        target = normpath(joinpath(dst, path))
-        startswith(target, root) || error("mutation: the path source $path of Project.toml leaves the temporary directory $root")
-        isdir(target) || copy_package(normpath(joinpath(PKG_DIR, path)), target)
+# Copy the repository's workspace file and every member of the workspace that the package at `pkg`
+# depends on, directly or through another member, next to the copy in `dir`, so that the copy
+# resolves as the original does.
+function copy_workspace_dependencies(dir, pkg = PKG_DIR)
+    root = dirname(PKG_DIR)
+    workspace = joinpath(root, "Project.toml")
+    cp(workspace, joinpath(dir, "Project.toml"); force = true)
+    deps = keys(TOML.parsefile(joinpath(pkg, "Project.toml"))["deps"])
+    for name in TOML.parsefile(workspace)["workspace"]["projects"]
+        (name in deps && !isdir(joinpath(dir, name))) || continue
+        copy_package(joinpath(root, name), joinpath(dir, name))
+        copy_workspace_dependencies(dir, joinpath(root, name))
     end
     return nothing
 end
@@ -164,7 +164,7 @@ function run_suite(m, logdir, name, files, items)
     try
         dst = joinpath(dir, "QuantumEngine")
         copy_package(PKG_DIR, dst)
-        copy_path_sources(dst)
+        copy_workspace_dependencies(dir)
         isnothing(m) || apply_mutation(dst, m)
         logfile = joinpath(dir, "log.txt")
         env = ("QUANTUMENGINE_TEST_FILES" => join(files, ","), "QUANTUMENGINE_TEST_ITEMS" => join(items, '\n'))
