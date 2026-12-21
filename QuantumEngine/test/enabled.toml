@@ -234,4 +234,10 @@ items = [
     "uhf: spin densities",
     "units: element table spot checks",
     "uxc gradient: forces sum to zero",
+    "errors: vibrations prefix",
+    "fd hessian: harmonic",
+    "masses: tables",
+    "principal moments",
+    "vibrations: models",
+    "vibrations: types",
 ]

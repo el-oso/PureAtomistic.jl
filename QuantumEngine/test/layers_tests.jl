@@ -6,7 +6,7 @@
     using QuantumEngine, StrictModeTest
     QE = QuantumEngine
     test_layers(
-        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry),
+        QE => (QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations),
         QE.Errors => (),
         QE.Units => (),
         QE.System => (QE.Units,),
@@ -20,6 +20,7 @@
         QE.Correlation => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
         QE.Gradients => (QE.SCF, QE.DFT, QE.Integrals, QE.Basis, QE.System, QE.Errors),
         QE.Geometry => (QE.Gradients, QE.SCF, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
+        QE.Vibrations => (QE.Geometry, QE.Gradients, QE.SCF, QE.DFT, QE.Integrals, QE.Input, QE.IO, QE.System, QE.Units, QE.Errors),
     )
     println("LAYERS OK")
     """
@@ -37,7 +38,7 @@ end
 @testitem "submodules read only each other's public names" tags = [:checks] begin
     using ExplicitImports
     QE = QuantumEngine
-    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry)
+    for M in (QE, QE.Errors, QE.Units, QE.System, QE.IO, QE.Input, QE.Basis, QE.Integrals, QE.Integrals.Special, QE.DFT, QE.SCF, QE.Correlation, QE.Gradients, QE.Geometry, QE.Vibrations)
         @test isnothing(
             check_all_qualified_accesses_are_public(
                 M, pathof(QE); from = (QE,), allow_internal_accesses = false

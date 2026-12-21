@@ -2643,6 +2643,35 @@ function workload_geometry(io, water)
     return nothing
 end
 
+# The masses, principal moments and linear test of `Vibrations` in Float64 and Float32, with the
+# errors.
+function workload_vibrations(io, water)
+    Vb = QuantumEngine.Vibrations
+    for T in (Float64, Float32)
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms])
+        m = Vb.masses(mol)
+        Vb.masses(mol; average = true)
+        moments = Vb.principal_moments(mol, m)
+        Vb._islinear(moments, sqrt(eps(T)))
+        line = Molecule([Atom("H", T[0, 0, 0]), Atom("H", T[0, 0, 1.4])])
+        Vb._islinear(Vb.principal_moments(line, Vb.masses(line)), sqrt(eps(T)))
+        atom = Molecule([Atom("H", T[0, 0, 0])])
+        Vb._islinear(Vb.principal_moments(atom, Vb.masses(atom)), sqrt(eps(T)))
+        for f in (
+                () -> Vb.masses(Molecule([Atom("H", T[0, 0, 0]), Atom("BqO", T[0, 0, 1])])),
+                () -> Vb.principal_moments(mol, m[1:2]),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -2660,5 +2689,6 @@ function run_workload()
     Base.invokelatest(workload_part_7, SCFm)
     Base.invokelatest(workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
     Base.invokelatest(workload_geometry, io, water)
+    Base.invokelatest(workload_vibrations, io, water)
     return Base.invokelatest(workload_part_9, io)
 end

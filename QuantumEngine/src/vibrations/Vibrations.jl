@@ -1,0 +1,36 @@
+"""
+    QuantumEngine.Vibrations
+
+The nuclear Hessian, the harmonic vibrational analysis, ideal-gas rigid-rotor harmonic-oscillator
+thermochemistry and infrared intensities. The result types are `HessianResult` (the Hessian with its
+reference energy, gradient and atomic polar tensor), `VibrationalAnalysis` (frequencies, normal
+modes and reduced masses) and `Thermochemistry`. The atomic masses are `masses`, the principal
+moments of inertia about the center of mass `principal_moments`, and `_islinear` is the one test of a
+linear molecule that the projection of rigid motions and the rotor share.
+"""
+module Vibrations
+
+using LinearAlgebra: Symmetric, eigvals
+using StaticArrays: SMatrix, SVector
+using StrictMode: @strict_policy
+using ..Errors: @msg
+using ..System: Molecule
+using ..Units: Units
+
+include("types.jl")
+include("masses.jl")
+include("hessian.jl")
+include("scf.jl")
+include("analysis.jl")
+include("thermo.jl")
+include("ir.jl")
+include("input.jl")
+
+export HessianResult, VibrationalAnalysis, Thermochemistry
+export masses, principal_moments
+
+# Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
+@strict_policy (:typestable, :noboxing)
+@strict_policy :noalloc only = r"!$"
+
+end

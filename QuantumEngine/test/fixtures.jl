@@ -168,6 +168,25 @@
     end
 
     """
+        h2_rhf_sto3g_min() -> Molecule{Float64}
+
+    Dihydrogen at its RHF/STO-3G minimum: H at z = ±0.67300538 bohr, the final geometry of the
+    `h2_opt` run.
+    """
+    h2_rhf_sto3g_min() = Molecule([Atom("H", [0.0, 0.0, -0.67300538]), Atom("H", [0.0, 0.0, 0.67300538])])
+
+    """
+        n2() -> Molecule{Float64}
+
+    Dinitrogen at the experimental bond length 1.0977 Å (K. P. Huber and G. Herzberg, Constants of
+    Diatomic Molecules, 1979), along z and centered at the origin.
+    """
+    function n2()
+        half = 1.0977 * ANGSTROM_TO_BOHR / 2
+        return Molecule([Atom("N", [0.0, 0.0, -half]), Atom("N", [0.0, 0.0, half])])
+    end
+
+    """
         water_eri() -> Molecule{Float64}
 
     The water molecule of the oracle's `tests/integrals/test_eri_compare.rs` (coordinates in

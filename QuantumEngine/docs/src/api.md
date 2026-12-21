@@ -188,6 +188,7 @@ QuantumEngine.Integrals.Special
 QuantumEngine.DFT
 QuantumEngine.Gradients
 QuantumEngine.Geometry
+QuantumEngine.Vibrations
 ```
 
 ## Units and elements
@@ -548,6 +549,18 @@ QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images
 QuantumEngine.Geometry.neb_force!
 QuantumEngine.Geometry.neb
+```
+
+## Vibrations
+
+See [Vibrations](vibrations.md) for the conventions.
+
+```@docs
+QuantumEngine.Vibrations.HessianResult
+QuantumEngine.Vibrations.VibrationalAnalysis
+QuantumEngine.Vibrations.Thermochemistry
+QuantumEngine.Vibrations.masses
+QuantumEngine.Vibrations.principal_moments
 ```
 
 ## Gradients
