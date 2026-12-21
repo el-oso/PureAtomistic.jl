@@ -58,7 +58,7 @@ end
         (B.solve_cphf, (A3, B.PackedERI, M, M, V, V)),
         (B.jk_multi!, (A3, B.PackedERI, A3)),
         (B.contract_batch!, (A3, A3, Float64, Int, Int, Int, Int)),
-        (B.response_apply!, (A3, A3, B.PackedERI, M, M, M, A3, A3, M, M, M)),
+        (B.response_apply!, (A3, A3, B.PackedERI, M, M, M, A3, A3, M, M, M, M, M)),
     ]
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)

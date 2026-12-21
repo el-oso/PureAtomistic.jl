@@ -336,20 +336,30 @@ end
 end
 
 # (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o,
-# with `D`, `GD` (batch × n × n), `T1` (n × nocc), `T2` (n × n) and `T3` (nvirt × n) as scratch.
-function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
+# with `D`, `GD` (batch × n × n), `T1` (n × nocc), `T2` (n × n), `T3` (nvirt × n) and `Ud`, `Ad`
+# (nvirt × nocc) as scratch. Every product is of plain matrices: the slices of the batch are copied
+# in and out by loops.
+function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3, Ud, Ad)
     for d in axes(U, 3)
-        mul!(T1, Cv, view(U, :, :, d))
+        for j in axes(U, 2), i in axes(U, 1)
+            Ud[i, j] = U[i, j, d]
+        end
+        mul!(T1, Cv, Ud)
         mul!(T2, T1, Co')
-        D[d, :, :] .= 2 .* (T2 .+ T2')
+        for ν in axes(T2, 2), μ in axes(T2, 1)
+            D[d, μ, ν] = 2 * (T2[μ, ν] + T2[ν, μ])
+        end
     end
     jk_multi!(GD, eri, D)
     for d in axes(U, 3)
-        T2 .= view(GD, d, :, :)
+        for ν in axes(T2, 2), μ in axes(T2, 1)
+            T2[μ, ν] = GD[d, μ, ν]
+        end
         mul!(T3, Cv', T2)
-        AUd = view(AU, :, :, d)
-        mul!(AUd, T3, Co)
-        AUd .+= Δε .* view(U, :, :, d)
+        mul!(Ad, T3, Co)
+        for j in axes(U, 2), i in axes(U, 1)
+            AU[i, j, d] = Ad[i, j] + Δε[i, j] * U[i, j, d]
+        end
     end
     return AU
 end
@@ -368,16 +378,17 @@ function solve_cphf(rhs::Array{Float64, 3}, eri, Co, Cv, εo, εv; tol = 1.0e-10
     b = [norm(view(rhs, :, :, d)) for d in 1:nd]
     D, GD = zeros(nd, n, n), zeros(nd, n, n)
     T1, T2, T3 = zeros(n, size(Co, 2)), zeros(n, n), zeros(size(Cv, 2), n)
+    Ud, Ad = zeros(size(Cv, 2), size(Co, 2)), zeros(size(Cv, 2), size(Co, 2))
     U = rhs ./ Δε
     AU = similar(U)
-    response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
+    response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3, Ud, Ad)
     r = rhs .- AU
     z = r ./ Δε
     p = copy(z)
     rz = [dot(view(r, :, :, d), view(z, :, :, d)) for d in 1:nd]
     for it in 1:maxiter
         all(d -> norm(view(r, :, :, d)) <= tol * b[d], 1:nd) && return (U, it - 1)
-        response_apply!(AU, p, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
+        response_apply!(AU, p, eri, Co, Cv, Δε, D, GD, T1, T2, T3, Ud, Ad)
         for d in 1:nd
             pAp = dot(view(p, :, :, d), view(AU, :, :, d))
             iszero(pAp) && continue
