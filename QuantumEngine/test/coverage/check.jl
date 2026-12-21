@@ -8,14 +8,16 @@ using CoverageTools, Logging, TOML
 include(joinpath(@__DIR__, "constant_methods.jl"))
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
-const FLOOR = 0.75
-# Option: --root <dir> (default src) names the folder of .cov files to judge.
+# Options: --root <dir> (default src) names the folder of .cov files to judge; --floor <fraction>
+# (default 0.75) is the per-file floor; --ratchet <stem> names the ratchet file `<stem>.toml` beside
+# this script (default `ratchet_<root folder name>`).
 function option(name, default)
     i = findfirst(==(name), ARGS)
     isnothing(i) && return default
     i < length(ARGS) || error("$name needs a value")
     return ARGS[i + 1]
 end
+const FLOOR = parse(Float64, option("--floor", "0.75"))
 const SRC = joinpath(PKG, option("--root", "src"))
 
 # process_folder merges the .cov files of every process; a source file without
@@ -36,7 +38,7 @@ isempty(measured) && error("no source files found under $SRC")
 # FLOOR, or exceeds its recorded figure by more than RAISE, fails until its entry is removed or
 # raised, and so does an accepted method that is now covered.
 const RAISE = 0.01
-const RATCHET_FILE = joinpath(@__DIR__, "ratchet_$(basename(rstrip(SRC, '/'))).toml")
+const RATCHET_FILE = joinpath(@__DIR__, option("--ratchet", "ratchet_$(basename(rstrip(SRC, '/')))") * ".toml")
 const RATCHET = isfile(RATCHET_FILE) ? TOML.parsefile(RATCHET_FILE) : Dict{String, Any}()
 const FLOORS = Dict{String, Float64}(get(RATCHET, "floors", Dict{String, Any}()))
 const ACCEPTED = Set{String}(get(RATCHET, "uncovered", String[]))

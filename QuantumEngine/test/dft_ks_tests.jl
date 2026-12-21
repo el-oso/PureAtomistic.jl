@@ -33,7 +33,7 @@
 end
 
 @testitem "ks: contract" setup = [Fixtures, KSCheck] begin
-    using QuantumEngine.SCF: KSBuilder, AbstractFockBuilder, fock_builder, KohnSham, PackedJK, RestrictedReference, UnrestrictedReference
+    using QuantumEngine.SCF: KSBuilder, AbstractFockBuilder, fock_builder, KohnSham, PackedJK, RestrictedReference, UnrestrictedReference, on_iteration!
     using TypeContracts
     mol = Fixtures.water()
     bs, S, H = setup(mol)
@@ -43,6 +43,7 @@ end
         @test B <: KSBuilder{Float64}
         @test B <: AbstractFockBuilder{Float64}
         @test implements(B, AbstractFockBuilder)
+        @test isnothing(on_iteration!(b, zeros(0, 0), zeros(0, 0), 1))
         @verify B
         close(b)
     end

@@ -1,0 +1,8 @@
+# Coverage ratchet of the full suite at the 0.95 floor (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 95% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+]
+
+[floors]
+"src/dft/pruning.jl" = 0.8840

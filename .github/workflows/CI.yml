@@ -32,6 +32,7 @@ jobs:
       purexc_exhaustive: ${{ steps.plan.outputs.purexc_exhaustive }}
       taylor_exhaustive: ${{ steps.plan.outputs.taylor_exhaustive }}
       quantumengine_nightly: ${{ steps.plan.outputs.quantumengine_nightly }}
+      quantumengine_full: ${{ steps.plan.outputs.quantumengine_full }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -148,6 +149,38 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
+  # The whole QuantumEngine suite (every item not tagged :nightly, with the :checks items) under coverage,
+  # judged at the 0.95 per-file floor of the ratchet table ratchet_full.toml: the per-push gate below
+  # judges the allowlisted items at 0.75. It runs every night and not on a push.
+  quantumengine-full-coverage:
+    name: QuantumEngine full-suite coverage (nightly)
+    needs: plan
+    if: needs.plan.outputs.quantumengine_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: QuantumEngine
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          QUANTUMENGINE_ALL_TESTS: '1'
+          QUANTUMENGINE_CHECKS: '1'
+          # Items build workspaces with nworkers = 2, which need two threads in the default pool.
+          JULIA_NUM_THREADS: '2'
+        with:
+          project: QuantumEngine
+          check_bounds: 'yes'
+          coverage: 'true'
+      - name: Install coverage checker
+        run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
+      - name: Check the coverage gate
+        run: julia --project=QuantumEngine/test/coverage QuantumEngine/test/coverage/check.jl --floor 0.95 --ratchet ratchet_full
   # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
   # the per-file coverage floor and the public-API coverage are checked after it. PureXC and QuantumEngine run below, one job per shard.
   coverage:
