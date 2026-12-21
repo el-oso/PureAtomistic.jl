@@ -564,6 +564,7 @@ QuantumEngine.Vibrations.VibrationalAnalysis
 QuantumEngine.Vibrations.Thermochemistry
 QuantumEngine.Vibrations.masses
 QuantumEngine.Vibrations.principal_moments
+QuantumEngine.Vibrations.thermochemistry
 ```
 
 ## Gradients

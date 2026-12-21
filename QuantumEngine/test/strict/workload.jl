@@ -4,6 +4,7 @@
 using QuantumEngine
 using QuantumEngine.Errors: @msg
 using StaticArrays: SVector, SMatrix
+using LinearAlgebra: Symmetric
 using PureTaylor: Taylor
 
 # Every error type that holds a message and `InputWarning`, each built from a plain message and
@@ -2666,9 +2667,17 @@ function workload_vibrations(io, water)
         Vb._islinear(Vb.principal_moments(line, Vb.masses(line)), sqrt(eps(T)))
         atom = Molecule([Atom("H", T[0, 0, 0])])
         Vb._islinear(Vb.principal_moments(atom, Vb.masses(atom)), sqrt(eps(T)))
+        ν = T[1600, 3650, 3750]
+        Vb.thermochemistry(ν, mol, T(-76))
+        Vb.thermochemistry(ν, mol, T(-76); average_masses = true, symmetry_number = 2)
+        Vb.thermochemistry(T[], atom, T(-0.5))
+        n = 3 * length(mol.atoms)
+        va = Vb.VibrationalAnalysis{T}(ν, zeros(T, n, 3), ones(T, 3), m, false, zeros(T, 6), Symmetric(zeros(T, n, n)))
+        Vb.thermochemistry(va, mol, T(-76); temperature = 310)
         for f in (
                 () -> Vb.masses(Molecule([Atom("H", T[0, 0, 0]), Atom("BqO", T[0, 0, 1])])),
                 () -> Vb.principal_moments(mol, m[1:2]),
+                () -> Vb.thermochemistry(T[1600], mol, T(-76); temperature = 0),
             )
             try
                 f()
