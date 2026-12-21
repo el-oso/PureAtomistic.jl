@@ -90,32 +90,28 @@ struct AtomGrid{T <: AbstractFloat}
     lists::Vector{Vector{Int}}
 end
 
-function _bbox!(c::Vector{T}, pts, perm, lo, hi) where {T}
-    for q in 1:3
-        mn = pts[q, perm[lo]]
-        mx = mn
-        for i in (lo + 1):hi
-            v = pts[q, perm[i]]
-            mn = min(mn, v)
-            mx = max(mx, v)
-        end
-        c[q] = (mn + mx) / 2
-    end
-    return c
-end
-
-function _octant(pts, p, c)
-    return (pts[1, p] > c[1] ? 1 : 0) + (pts[2, p] > c[2] ? 2 : 0) + (pts[3, p] > c[3] ? 4 : 0) + 1
-end
-
 # Reorder `perm` so that the batches appended to `batches` (ranges of positions in `perm`) hold at
 # most `max_batch` points each: a cell is split at the center of its bounding box into octants (x
 # the lowest bit) taken in order, until it fits. A cell that does not split (its points coincide)
-# is cut into runs in point order.
+# is cut into runs in point order. The coordinates are copied into contiguous arrays that move with
+# `perm`, so each level reads its points in order.
 function _octree_batches(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts::AbstractMatrix{T}, max_batch::Int) where {T}
+    n = length(perm)
+    x = Vector{T}(undef, n)
+    y = Vector{T}(undef, n)
+    z = Vector{T}(undef, n)
+    for i in 1:n
+        p = perm[i]
+        x[i] = pts[1, p]
+        y[i] = pts[2, p]
+        z[i] = pts[3, p]
+    end
     tmp = similar(perm)
-    stack = Tuple{Int, Int}[(1, length(perm))]
-    c = zeros(T, 3)
+    tx = similar(x)
+    ty = similar(y)
+    tz = similar(z)
+    code = Vector{UInt8}(undef, n)
+    stack = Tuple{Int, Int}[(1, n)]
     counts = zeros(Int, 8)
     starts = zeros(Int, 8)
     while !isempty(stack)
@@ -125,10 +121,14 @@ function _octree_batches(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts
             push!(batches, lo:hi)
             continue
         end
-        _bbox!(c, pts, perm, lo, hi)
+        cx = _midrange(x, lo, hi)
+        cy = _midrange(y, lo, hi)
+        cz = _midrange(z, lo, hi)
         fill!(counts, 0)
         for i in lo:hi
-            counts[_octant(pts, perm[i], c)] += 1
+            o = (x[i] > cx ? 1 : 0) + (y[i] > cy ? 2 : 0) + (z[i] > cz ? 4 : 0) + 1
+            code[i] = o % UInt8
+            counts[o] += 1
         end
         if maximum(counts) == hi - lo + 1
             for s in lo:max_batch:hi
@@ -143,17 +143,36 @@ function _octree_batches(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts
         end
         fill!(counts, 0)
         for i in lo:hi
-            o = _octant(pts, perm[i], c)
-            tmp[starts[o] + counts[o]] = perm[i]
+            o = Int(code[i])
+            j = starts[o] + counts[o]
+            tmp[j] = perm[i]
+            tx[j] = x[i]
+            ty[j] = y[i]
+            tz[j] = z[i]
             counts[o] += 1
         end
-        copyto!(perm, lo, tmp, lo, hi - lo + 1)
+        m = hi - lo + 1
+        copyto!(perm, lo, tmp, lo, m)
+        copyto!(x, lo, tx, lo, m)
+        copyto!(y, lo, ty, lo, m)
+        copyto!(z, lo, tz, lo, m)
         # Pushed in reverse, so the lowest octant is cut first.
         for o in 8:-1:1
             push!(stack, (starts[o], starts[o] + counts[o] - 1))
         end
     end
     return _merge_batches(batches, max_batch)
+end
+
+# The center of the range of `v[lo:hi]`.
+function _midrange(v::AbstractVector{T}, lo::Int, hi::Int) where {T}
+    mn = v[lo]
+    mx = mn
+    for i in (lo + 1):hi
+        mn = min(mn, v[i])
+        mx = max(mx, v[i])
+    end
+    return (mn + mx) / 2
 end
 
 # Join consecutive batches while the union fits: neighbours in octree order are neighbours in space,
@@ -175,21 +194,23 @@ end
 # The shells whose extent reaches the bounding sphere of the points `lo:hi` of `pts`, with a slack of
 # `sqrt(eps(T))` times the distances compared so that rounding of the sphere never drops a shell.
 function _shell_list(bs::BasisSet{T}, ext::Vector{T}, pts::Matrix{T}, lo::Int, hi::Int) where {T}
-    c = zeros(T, 3)
-    perm = collect(lo:hi)
-    _bbox!(c, pts, perm, 1, length(perm))
-    rad = zero(T)
+    c1 = (minimum(i -> pts[1, i], lo:hi) + maximum(i -> pts[1, i], lo:hi)) / 2
+    c2 = (minimum(i -> pts[2, i], lo:hi) + maximum(i -> pts[2, i], lo:hi)) / 2
+    c3 = (minimum(i -> pts[3, i], lo:hi) + maximum(i -> pts[3, i], lo:hi)) / 2
+    # The square root of the largest squared distance: sqrt is monotone, so this is the largest distance.
+    r2 = zero(T)
     for i in lo:hi
-        dx = pts[1, i] - c[1]
-        dy = pts[2, i] - c[2]
-        dz = pts[3, i] - c[3]
-        rad = max(rad, sqrt(dx * dx + dy * dy + dz * dz))
+        dx = pts[1, i] - c1
+        dy = pts[2, i] - c2
+        dz = pts[3, i] - c3
+        r2 = max(r2, dx * dx + dy * dy + dz * dz)
     end
+    rad = sqrt(r2)
     list = Int[]
     for (s, sh) in enumerate(bs.shells)
-        dx = T(sh.center[1]) - c[1]
-        dy = T(sh.center[2]) - c[2]
-        dz = T(sh.center[3]) - c[3]
+        dx = T(sh.center[1]) - c1
+        dy = T(sh.center[2]) - c2
+        dz = T(sh.center[3]) - c3
         dist = sqrt(dx * dx + dy * dy + dz * dz)
         dist - rad <= ext[s] + sqrt(eps(T)) * (dist + rad) && push!(list, s)
     end
@@ -221,6 +242,66 @@ function _shell_orders(spec::AtomicGridSpec, Z::Int, r::AbstractVector)
     return map(ri -> pruned_order(p, Z, ri, spec.lebedev_order), r)
 end
 
+# The points of one radial shell (radius `ri`, radial weight `wri`) about the center `c` of atom
+# `ia` that the thresholds keep, appended after column `k` of `pts` and entry `k` of `wts`; returns
+# the new count. The Becke weight of `ia` is that of `_becke_point!` (smoothing 3, size adjustment),
+# in the same order of operations, computed for all the angular points at once: `xyz`, `dist` and
+# `cell` hold one row per angular point.
+function _shell_points!(
+        pts::Matrix{T}, wts::Vector{T}, k::Int, xyz::Matrix{T}, dist::Matrix{T}, cell::Matrix{T},
+        ws::BeckeWorkspace{T}, ia::Int, c::NTuple{3, T}, ri::T, wri::T, ang::AbstractMatrix{T}, wa::AbstractVector{T}
+    ) where {T}
+    n = length(wa)
+    na = ws.natoms
+    for j in 1:n
+        xyz[j, 1] = c[1] + ri * ang[1, j]
+        xyz[j, 2] = c[2] + ri * ang[2, j]
+        xyz[j, 3] = c[3] + ri * ang[3, j]
+    end
+    for A in 1:na
+        p1 = ws.pos[1, A]
+        p2 = ws.pos[2, A]
+        p3 = ws.pos[3, A]
+        for j in 1:n
+            dx = xyz[j, 1] - p1
+            dy = xyz[j, 2] - p2
+            dz = xyz[j, 3] - p3
+            dist[j, A] = sqrt(dx * dx + dy * dy + dz * dz)
+            cell[j, A] = one(T)
+        end
+    end
+    for A in 1:(na - 1), B in (A + 1):na
+        Rab = ws.R[A, B]
+        Rab < T(BECKE_SAME_SITE) && continue
+        a = ws.a[A, B]
+        for j in 1:n
+            μ = (dist[j, A] - dist[j, B]) / Rab
+            s = μ + a * (1 - μ * μ)
+            s = T(1) / 2 * s * (3 - s * s)
+            s = T(1) / 2 * s * (3 - s * s)
+            s = T(1) / 2 * s * (3 - s * s)
+            cell[j, A] *= T(1) / 2 * (1 - s)
+            cell[j, B] *= T(1) / 2 * (1 + s)
+        end
+    end
+    for j in 1:n
+        total = zero(T)
+        for A in 1:na
+            total += cell[j, A]
+        end
+        wb = total < T(BECKE_MIN_SUM) ? zero(T) : cell[j, ia] / total
+        wb < T(MIN_BECKE_WEIGHT) && continue
+        w = 4 * T(π) * wri * wa[j] * wb
+        abs(w) <= T(MIN_TOTAL_WEIGHT) && continue
+        k += 1
+        pts[1, k] = xyz[j, 1]
+        pts[2, k] = xyz[j, 2]
+        pts[3, k] = xyz[j, 3]
+        wts[k] = w
+    end
+    return k
+end
+
 function _atom_grid(
         ia::Int, mol::Molecule, bs::BasisSet{T}, ext::Vector{T}, grid_spec, max_batch::Int,
         ws::BeckeWorkspace{T}
@@ -233,23 +314,15 @@ function _atom_grid(
     pts = Matrix{T}(undef, 3, cap)
     wts = Vector{T}(undef, cap)
     k = 0
+    m = maximum(orders)
+    na = length(mol.atoms)
+    xyz = Matrix{T}(undef, m, 3)
+    dist = Matrix{T}(undef, m, na)
+    cell = Matrix{T}(undef, m, na)
+    c = (T(atom.position[1]), T(atom.position[2]), T(atom.position[3]))
     for i in eachindex(r)
         ang, wa = lebedev_rule(orders[i], T)
-        for j in eachindex(wa)
-            for q in 1:3
-                ws.pt[q] = T(atom.position[q]) + r[i] * ang[q, j]
-            end
-            _becke_point!(ws, 3, true)
-            wb = ws.w[ia]
-            wb < T(MIN_BECKE_WEIGHT) && continue
-            total = 4 * T(π) * wr[i] * wa[j] * wb
-            abs(total) <= T(MIN_TOTAL_WEIGHT) && continue
-            k += 1
-            for q in 1:3
-                pts[q, k] = ws.pt[q]
-            end
-            wts[k] = total
-        end
+        k = _shell_points!(pts, wts, k, xyz, dist, cell, ws, ia, c, r[i], wr[i], ang, wa)
     end
     perm = collect(1:k)
     batches = UnitRange{Int}[]

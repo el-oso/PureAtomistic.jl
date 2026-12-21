@@ -172,3 +172,52 @@ end
     @test_throws "dft: the grid table has no entry for element 8" build_grid(mol, bs, Dict(1 => spec))
     @test_throws "dft: the grid table has no entry for element 8" build_grid(mol, bs, Dict(1 => spec); nworkers = 3)
 end
+
+# The kept points and weights of each atom are those of `becke_weights!` at every point of its
+# radial shells times its Lebedev rule, after the two thresholds. The grid computes the Becke weight
+# of the host atom with the operations of `becke_weights!` in the same order, so the two agree
+# exactly; the points are compared as sets, since the grid holds them in batch order.
+@testitem "grid: points against becke_weights!" setup = [Fixtures] begin
+    using QuantumEngine: build_basis, basis_element
+    using QuantumEngine.DFT: build_grid, grid_level_spec, lebedev_rule, becke_weights!, BeckeWorkspace, MIN_BECKE_WEIGHT, MIN_TOTAL_WEIGHT
+    using QuantumEngine.DFT: _radial_nodes, _shell_orders
+    for (mol, level, T) in ((Fixtures.water(), 1, Float64), (Fixtures.water(), 0, Float32), (Fixtures.benzene(), 0, Float64))
+        bs = build_basis(mol, "6-31g")
+        spec = grid_level_spec(level)
+        g = build_grid(mol, bs, spec, T)
+        ws = BeckeWorkspace{T}(length(mol.atoms))
+        for (ia, atom) in pairs(mol.atoms)
+            r, wr = _radial_nodes(spec, basis_element(atom), T)
+            orders = _shell_orders(spec, basis_element(atom), r)
+            cand = reduce(hcat, [T(atom.position[q]) + r[i] * lebedev_rule(orders[i], T)[1][q, j] for q in 1:3, j in 1:orders[i]] for i in eachindex(r))
+            wa = reduce(vcat, [4 * T(π) * wr[i] .* lebedev_rule(orders[i], T)[2] for i in eachindex(r)])
+            wb = becke_weights!(zeros(T, length(mol.atoms), size(cand, 2)), mol, cand, ws)[ia, :]
+            keep = [wb[p] >= T(MIN_BECKE_WEIGHT) && abs(wa[p] * wb[p]) > T(MIN_TOTAL_WEIGHT) for p in eachindex(wb)]
+            want = sort([(cand[:, p]..., wa[p] * wb[p]) for p in eachindex(wb) if keep[p]])
+            own = findall(==(ia), g.atom_of_point)
+            @test sort([(g.points[:, p]..., g.weights[p]) for p in own]) == want
+        end
+    end
+end
+
+@testitem "grid: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine: build_basis
+    using QuantumEngine.DFT: BeckeWorkspace, AtomicGridSpec, _shell_points!, _midrange, _octree_batches, _shell_list, _atom_grid
+    using StrictModeTest: test_signatures
+    sigs = Any[]
+    for T in (Float64, Float32)
+        BS = typeof(build_basis(Fixtures.water(), "6-31g", T))
+        W = BeckeWorkspace{T}
+        M = Matrix{T}
+        push!(sigs, (_shell_points!, (M, Vector{T}, Int, M, M, M, W, Int, NTuple{3, T}, T, T, M, Vector{T})))
+        push!(sigs, (_midrange, (Vector{T}, Int, Int)))
+        push!(sigs, (_octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, M, Int)))
+        push!(sigs, (_shell_list, (BS, Vector{T}, M, Int, Int)))
+    end
+    # The caller of the kernels, in the type of the package's default.
+    B64 = typeof(build_basis(Fixtures.water(), "6-31g"))
+    push!(sigs, (_atom_grid, (Int, typeof(Fixtures.water()), B64, Vector{Float64}, AtomicGridSpec, Int, BeckeWorkspace{Float64})))
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    # The `!` function allocates nothing.
+    @test all(f -> f.status === :pass, test_signatures(filter(s -> s[1] === _shell_points!, sigs); guarantees = (:noalloc,)))
+end
