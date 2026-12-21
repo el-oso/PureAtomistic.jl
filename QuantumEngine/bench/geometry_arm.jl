@@ -6,6 +6,8 @@
 #   lindh              the simplified Lindh model Hessian and its inverse
 #   ric_build          the redundant internal coordinates with B and B⁺ (the oracle's primitives: no torsions)
 #   ric_backtransform one back-transformation of the internal step B dx, dx_k = 0.01 sin(k + 1) bohr
+#   neb_total          the nudged elastic band of H3 (5 images, climbing image, 30 steps of 0.1), the images evaluated in
+#                      order by one evaluator (`neb_total_serial`) or as tasks by one evaluator each (`neb_total_images`)
 #   constraint_step    the constraint rows, the constrained quasi-Newton step from the inverse Lindh
 #                      Hessian (range-space solve) and the restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
 #                      0.02 sin(k + 1) bohr, with the gradient 0.01 cos(k + 1)
@@ -20,10 +22,12 @@ module GeometryArm
     using StrictMode: @strict_policy
     using QuantumEngine.Input: Input, FreezeBond, FreezeAngle
     using QuantumEngine.System: Molecule
+    using QuantumEngine.SCF: HartreeFock, PackedJK, SCFOptions
+    using QuantumEngine.Gradients: Evaluator
     using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace, ModelHessianWorkspace, RangeSpaceWorkspace,
-        RedundantInternals, back_transform!, constraint_rows!, internals, model_hessian!, range_space_step!, restore_constraints!
+        RedundantInternals, back_transform!, constraint_rows!, internals, model_hessian!, neb, range_space_step!, restore_constraints!
 
-    export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!
+    export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!, neb_serial, neb_images
 
     const RIC_DX = 0.01
     const DISPLACEMENT = 0.02
@@ -162,6 +166,30 @@ module GeometryArm
         return sum(abs2, G) + sum(abs2, s.X)
     end
 
+    # --- neb_total ---------------------------------------------------------------------------------------
+
+    # The oracle's `neb_total`: the band of `NEB_IMAGES` images from `R` to `P`, spring constant `NEB_K`,
+    # climbing image, the oracle's 30 steps of 0.1. The SCF of H3 at the input's 1e-6 needs the Newton-CG
+    # switch: the Roothaan-DIIS iteration of two images of the initial band does not reach the commutator
+    # threshold in 50 iterations.
+    const NEB_IMAGES = 5
+    const NEB_K = 0.1
+    const NEB_NEWTON_BELOW = 1.0e-2
+
+    neb_options(conv::Float64, workers::Int) = SCFOptions(; energy_tol = conv, nworkers = workers, newton_below = NEB_NEWTON_BELOW)
+
+    "One evaluator over the whole band, called on the images in order, with `workers` integral workers."
+    function neb_serial(R::Molecule, P::Molecule, basis::String, conv::Float64, workers::Int)
+        ev = Evaluator(HartreeFock(PackedJK()), basis; scf_options = neb_options(conv, workers))
+        return neb(ev, R, P; nimages = NEB_IMAGES, k = NEB_K, climbing = true)
+    end
+
+    "One evaluator per interior image, the images evaluated as tasks, each evaluator on one integral worker."
+    function neb_images(R::Molecule, P::Molecule, basis::String, conv::Float64)
+        evs = [Evaluator(HartreeFock(PackedJK()), basis; scf_options = neb_options(conv, 1)) for _ in 1:(NEB_IMAGES - 2)]
+        return neb(evs, R, P; nimages = NEB_IMAGES, k = NEB_K, climbing = true)
+    end
+
     @strict_policy (:typestable, :noboxing)
     @strict_policy :noalloc only = r"!$"
 
@@ -185,6 +213,7 @@ function geometry_arm_signatures()
     outputs = Any[
         (LindhState, (M,)), (ric_build, (M,)), (BackTransformState, (M,)), (ConstraintState, (M, String)),
         (GeometryArm.constraints, (M, String)), (GeometryArm.constraint_check, (ConstraintState,)),
+        (neb_serial, (M, M, String, Float64, Int)), (neb_images, (M, M, String, Float64)),
     ]
     return checked, outputs
 end

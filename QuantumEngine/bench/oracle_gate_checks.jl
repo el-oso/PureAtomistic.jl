@@ -516,8 +516,7 @@ end
     @test isempty(guard_group([head("qe", 1), row("lindh")], "h2", 1, 4))
     @test length(guard_group([head("qe", 4), row("lindh")], "h2", 1, 4)) == 1
     @test isempty(guard_group([head("qe", 4), row("overlap")], "h2", 1, 4))
-    @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "tetraglycine", "water"]
-    @test all(r -> only(r.kernels) != "neb_total", qe_geometry_runs())
+    @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "h3", "tetraglycine", "water", "water_opt"]
 end
 
 @testset "geometry arm: strictness" begin
@@ -527,8 +526,9 @@ end
 end
 
 @testset "opt_total: the QuantumEngine variants are timed against the oracle's row" begin
-    runs = [r for r in qe_geometry_runs() if opt_run(r)]
-    @test sort([r.threads for r in runs]) == [1, 4] && all(r -> r.case == "h2", runs)
+    runs = [r for r in qe_geometry_runs() if "opt_total" in r.kernels && r.case == "h2"]
+    @test sort([r.threads for r in runs]) == [1, 4]
+    @test sort!(unique(r.case for r in qe_geometry_runs() if "opt_total" in r.kernels)) == ["h2", "water_opt"]
     @test qe_kernels(["lindh", "opt_total"]) == ["lindh", "opt_total_ric", "opt_total_bfgs", "opt_total_lbfgs", "opt_total_bfgs_any"]
     rows = Dict(v.kernel => arm_line("h2", v.kernel, "opt_total") for v in OPT_VARIANTS)
     for (k, row) in rows
@@ -539,7 +539,7 @@ end
     # The guard of `guard_group`: energies within `OPT_ENERGY_TOL` of each other, step counts free.
     mk(arm, e, n) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => "opt_total", "count" => n, "check" => e)
     @test isempty(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-7, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1))
-    @test length(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-5, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1)) == 1
+    @test length(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-4, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1)) == 1
     # A variant that does not take the oracle's evaluation count has no cell.
     run = first(runs)
     @test isnothing(opt_any_problem(run, "opt_total_bfgs_any", [Dict("evaluations" => 5)]))
@@ -609,4 +609,24 @@ end
     # Σ w exp(-r²) = 5.568328053086653.
     row = arm_row("water", "grid", ["--grid-level", "1"])
     @test row["count"] == 67516 && relclose(row["check"], 5.568328053086653, TOL_CHECK)
+end
+
+# The sum of the final image energies of the oracle capture `h3_neb_sto3g` (the oracle's own run, converging its SCFs at
+# |ΔE| < 1e-6).
+const H3_NEB_CAPTURE_SUM = -1.58198351 - 1.54907754 - 1.4709877 - 1.54907754 - 1.58198351
+
+@testset "neb_total: the QuantumEngine variants are timed against the oracle's row" begin
+    runs = [r for r in qe_geometry_runs() if "neb_total" in r.kernels]
+    @test sort([r.threads for r in runs]) == [1, 4] && all(r -> r.case == "h3", runs)
+    @test qe_kernels(["neb_total"]) == ["neb_total_serial", "neb_total_images"]
+    for v in NEB_VARIANTS
+        row = arm_line("h3", v.kernel, "neb_total")
+        @test row["kernel"] == v.kernel && row["count"] == 5
+        @test row["iterations"] == 30 && !row["converged"] && row["maxrss_bytes"] > 0
+        @test abs(row["check"] - H3_NEB_CAPTURE_SUM) <= NEB_ENERGY_TOL
+    end
+    mk(arm, e, n) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => "neb_total", "count" => n, "check" => e)
+    @test isempty(guard_group([mk("qe", H3_NEB_CAPTURE_SUM + 1.0e-4, 5), mk("oracle", H3_NEB_CAPTURE_SUM, 5)], "h3", NOCC["h3"], 1))
+    @test length(guard_group([mk("qe", H3_NEB_CAPTURE_SUM + 1.0e-3, 5), mk("oracle", H3_NEB_CAPTURE_SUM, 5)], "h3", NOCC["h3"], 1)) == 1
+    @test length(guard_group([mk("qe", H3_NEB_CAPTURE_SUM, 4), mk("oracle", H3_NEB_CAPTURE_SUM, 5)], "h3", NOCC["h3"], 1)) == 1
 end

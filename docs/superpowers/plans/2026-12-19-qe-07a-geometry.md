@@ -293,6 +293,7 @@ Modified: `Project.toml` (`[deps]`, `[compat]`), `src/QuantumEngine.jl`, `test/l
 - [ ] **Step 1: Failing tests:** `"neb: forces by hand"` (`neb_force!` against the formulas written out on a 3-image model band); `"neb: morse h3"` (a collinear 3-atom `MorsePairs` model with Q10's endpoints: symmetric band, climbing image at the middle); `"neb: h3 rhf"` (RHF/STO-3G, 5 images, Q10: `d12 = d23` within 0.01 bohr at the climbing image, which has the highest energy; spec); `"neb: parallel equals serial"` (`==`, child process at 4 threads); `"neb: endpoints"` (Review Focus 5); `"neb: generic"` (Review Focus 6); `"neb: oracle"` against `h3_neb_sto3g` (image energies, class (c)) once captured; `"neb_force!: allocation-free"`.
 - [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
 - [ ] **Step 4: Measure** `neb_total` H3 (serial and per-image evaluators; 1 and 4 threads, peak memory); above 1.
+  Outcome (2026-12-21, timing not done): the arms `neb_total_serial` and `neb_total_images` (both gated) run H3 UHF/STO-3G with `newton_below = 1e-2` and are checked against the cached row by the sum of the final energies (guard 2e-4 Ha). Warm on an Apple M6, not the gate host: 68 / 120 ms serial and 65 / 34 ms per-image evaluators at 1 / 4 threads against the oracle's 2.30 s / 700 ms on the Linux host; the batched neuromancer timing is still queued.
 - [ ] **Step 5: Task gate**; commit `Add the nudged elastic band`.
 
 ### Task 9: Input path, output, and the oracle optimization tests

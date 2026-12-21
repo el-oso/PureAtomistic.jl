@@ -44,7 +44,7 @@
 # QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
 # kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows and the kernels of
 # `QE_GEOMETRY_KERNELS` and `opt_total` (`OPT_VARIANTS`) on the `geometry` rows of `qe_geometry_runs`
-# (`geometry_arm.jl`); the `water_opt` and `neb_total` rows have no QuantumEngine arm.
+# (`geometry_arm.jl`), and `neb_total` (`QE_NEB_KERNELS`) on the H3 row.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` and `--functional none` for
@@ -161,10 +161,24 @@ const OPT_VARIANTS = (
 )
 const QE_OPT_KERNELS = Tuple(v.kernel for v in OPT_VARIANTS)
 const OPT_ANY_EVALUATIONS = 5
-# The final energies of the two minimizers differ by less than the energy change `energy_tol` (1e-6)
-# that both stopping rules accept, not within `TOL_CHECK`: they stop at different points of the same
-# minimum (2.4e-9 Ha apart on H2).
-const OPT_ENERGY_TOL = 1.0e-6
+# The final energies of the two minimizers are not within `TOL_CHECK`: they stop at different points of the
+# same minimum (2.4e-9 Ha apart on H2), and the PBE grids of the two arms differ by 5.3e-6 Ha on water. The
+# bound is the `dft_closed.energy` row of `test/oracle/tolerances.toml`.
+const OPT_ENERGY_TOL = 1.0e-5
+
+# The whole NEB runs the QuantumEngine arm times against the oracle's cached `neb_total` row (H3 UHF/STO-3G, 5
+# images, climbing image, 30 steps): the images evaluated in order by one evaluator (`neb_total_serial`) and as
+# tasks by one evaluator each (`neb_total_images`, the oracle's rayon loop over images). Both decide the verdict.
+# `check` is the sum of the final image energies, `count` the images. The arms stop their SCFs at different
+# points of the same convergence criterion, so the final energy sums differ by the SCF noise of 30 steps, not
+# within `TOL_CHECK`: they agree within `NEB_ENERGY_TOL` (the capture `h3_neb_sto3g` and this arm differ by
+# 1.3e-4 Ha in the sum).
+const NEB_VARIANTS = ((kernel = "neb_total_serial", gated = true), (kernel = "neb_total_images", gated = true))
+const QE_NEB_KERNELS = Tuple(v.kernel for v in NEB_VARIANTS)
+const NEB_ENERGY_TOL = 2.0e-4
+
+# The variants of each whole-run oracle kernel and the tolerance of its final energies.
+const WHOLE_VARIANTS = Dict("opt_total" => OPT_VARIANTS, "neb_total" => NEB_VARIANTS)
 
 # The QuantumEngine kernels of the geometry rows `measure` times against the oracle's cache.
 const QE_GEOMETRY_KERNELS = ("lindh", "ric_build", "ric_backtransform", "constraint_step")
@@ -632,11 +646,12 @@ end
     arm_case(case) -> (molecule, basis name)
 
 The molecule and basis set of a gate case: for `h2` the `opt_total` start, H2 at ±0.8 bohr on z
-in STO-3G; for an `INPUT_CASES` case those of its survey input
+in STO-3G, for `h3` the reactant of `neb_total` in STO-3G; for an `INPUT_CASES` case those of its survey input
 (charge and multiplicity included), otherwise the xyz file of `oracle_cases` in 6-31G.
 """
 function arm_case(case)
     case == "h2" && return Molecule([Atom("H", [0.0, 0.0, -0.8]), Atom("H", [0.0, 0.0, 0.8])]), "sto-3g"
+    case == "h3" && return case_molecule("h3"), "sto-3g"
     case in INPUT_CASES || return case_molecule(case), "6-31g"
     name = case * ".inp"
     inp = parse_inp(read(joinpath(BENCH_DIR, "survey", "inputs", name), String); source = name).input
@@ -756,11 +771,11 @@ function _arm(args, io::IO = stdout)
     auxname = getopt(args, "aux", "")
     # The geometry kernels are serial: a BLAS thread pool only adds its synchronization to their
     # matrices of a few to a few hundred rows.
-    blas_threads = all(in(QE_GEOMETRY_KERNELS), kernels) ? 1 : threads
+    blas_threads = all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, kernels) ? 1 : threads
     BLAS.set_num_threads(blas_threads)
     for k in kernels
-        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_GEOMETRY_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
-        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
+        k in KERNELS || k == "g_nuc" || k in QE_SCF_STEP_KERNELS || k in QE_SCF_KERNELS || k in QE_DFT_KERNELS || k in QE_KS_KERNELS || k in QE_XCGRAD_KERNELS || k in QE_GTOTAL_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || k in QE_GEOMETRY_KERNELS || throw(ArgumentError("bench: unknown kernel $k"))
+        k in QE_GTOTAL_KERNELS || k in QE_KS_KERNELS || k in QE_OPT_KERNELS || k in QE_NEB_KERNELS || (k in RI_KERNELS) == !isempty(auxname) ||
             throw(ArgumentError("bench: kernel $k: the RI kernels need --aux and the others run without it (scf_dft takes it for a double hybrid)"))
     end
 
@@ -1093,13 +1108,31 @@ function _arm(args, io::IO = stdout)
             optimizer = kernel == "opt_total_ric" ? RICOptimizer() :
                 kernel == "opt_total_lbfgs" ? CartesianLBFGS() : CartesianBFGS()
             options = OptimizationOptions{Float64}(; require_all = kernel != "opt_total_bfgs_any")
+            # A `--method` makes the evaluator Kohn-Sham on the grid of `--grid-level`.
+            fname = getopt(args, "method", "")
+            opt_method() = isempty(fname) ? HartreeFock(PackedJK()) :
+                KohnSham(DFT.resolve_functional(Val(Symbol(fname)), Float64), PackedJK(); grid = DFT.grid_level_spec(parse(Int, getopt(args, "grid-level", "1"))))
             run_opt() = optimize(
-                Evaluator(HartreeFock(PackedJK()), basisname; scf_options = SCFOptions(energy_tol = conv, nworkers = threads)), omol;
+                Evaluator(opt_method(), basisname; scf_options = SCFOptions(energy_tol = conv, nworkers = threads, max_iterations = 100)), omol;
                 optimizer, options,
             )
             local res
             mn, md = time_calls(() -> (res = run_opt()), reps)
             checks = (; check = res.energy, iterations = res.steps, evaluations = res.evaluations, jk = "packed")
+        elseif kernel in QE_NEB_KERNELS
+            # The whole `neb` call per sample, the evaluators built in each call.
+            mult = parse(Int, getopt(args, "multiplicity", "1"))
+            conv = parse(Float64, getopt(args, "scf-convergence", nothing))
+            ppath = getopt(args, "product", nothing)
+            reactant = Molecule(mol.atoms; multiplicity = mult)
+            product = Molecule(only(open(io -> read_xyz(io; source = ppath), ppath)).atoms; multiplicity = mult)
+            local nres
+            mn, md = time_calls(
+                () -> (nres = kernel == "neb_total_serial" ? neb_serial(reactant, product, basisname, conv, threads) : neb_images(reactant, product, basisname, conv)),
+                reps,
+            )
+            count = length(nres.images)
+            checks = (; check = sum(nres.energies), iterations = nres.steps, converged = nres.converged, energies = nres.energies)
         elseif kernel in QE_KS_KERNELS
             conv = parse(Float64, getopt(args, "scf-convergence", nothing))
             mult = parse(Int, getopt(args, "multiplicity", "1"))
@@ -1466,16 +1499,15 @@ run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
 const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS...)
 
-# The geometry runs `measure` times: every row but the `water_opt` optimization and the NEB, which
-# have no QuantumEngine arm.
-qe_geometry_runs() = [r for r in geometry_runs() if r.case != "water_opt" && only(r.kernels) != "neb_total"]
+# The geometry runs `measure` times: every row.
+qe_geometry_runs() = geometry_runs()
 
 # The QuantumEngine kernels that time the oracle kernels `ks` of a run: `opt_total` is timed by each
 # of `OPT_VARIANTS`, the others by their own arm.
-qe_kernels(ks) = String[k2 for k in ks for k2 in (k == "opt_total" ? [v.kernel for v in OPT_VARIANTS] : [k])]
+qe_kernels(ks) = String[k2 for k in ks for k2 in (haskey(WHOLE_VARIANTS, k) ? [v.kernel for v in WHOLE_VARIANTS[k]] : [k])]
 
-"`true` for a group of the `opt_total` kernel."
-opt_run(run) = "opt_total" in run.kernels
+"`true` for a group of a whole-run kernel (`opt_total`, `neb_total`)."
+opt_run(run) = any(k -> haskey(WHOLE_VARIANTS, k), run.kernels)
 
 """
     opt_any_problem(run, kernel, qe) -> Union{Nothing, String}
@@ -1499,7 +1531,7 @@ variant `opt_total_bfgs_any` also needs `OPT_ANY_EVALUATIONS` evaluations in eve
 function opt_cells(runs, qe_lines, oracle)
     table = []
     failed_guards = String[]
-    for run in runs, (; kernel, gated) in OPT_VARIANTS
+    for run in runs, (; kernel, gated) in WHOLE_VARIANTS[only(run.kernels)]
         mine = [l for l in qe_lines[run] if !haskey(l, "kernel") || l["kernel"] == kernel]
         qe = [l for l in mine if haskey(l, "kernel")]
         problem = opt_any_problem(run, kernel, qe)
@@ -1508,7 +1540,7 @@ function opt_cells(runs, qe_lines, oracle)
             push!(failed_guards, problem)
             continue
         end
-        relabeled = [haskey(l, "kernel") ? merge(l, Dict{String, Any}("kernel" => "opt_total")) : l for l in mine]
+        relabeled = [haskey(l, "kernel") ? merge(l, Dict{String, Any}("kernel" => only(run.kernels))) : l for l in mine]
         t, f = cells([run], r -> r.kernels, Dict{Any, Any}(run => relabeled), oracle)
         union!(failed_guards, f)
         for row in t
@@ -1554,9 +1586,9 @@ end
 relclose(a, b, tol) = abs(a - b) <= tol * max(abs(a), abs(b))
 
 function guard_group(lines, case, nocc, threads; overridden = ())
-    # The QuantumEngine arm runs the geometry kernels with one BLAS thread (`_arm`), the others with `threads`.
+    # The QuantumEngine arm runs the geometry and NEB kernels with one BLAS thread (`_arm`), the others with `threads`.
     qe_kernels_seen = [l["kernel"] for l in lines if haskey(l, "kernel") && l["arm"] == "qe"]
-    expected_blas = !isempty(qe_kernels_seen) && all(in(QE_GEOMETRY_KERNELS), qe_kernels_seen) ? 1 : threads
+    expected_blas = !isempty(qe_kernels_seen) && all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, qe_kernels_seen) ? 1 : threads
     problems = String[]
     for l in lines
         if haskey(l, "nelec_check")
@@ -1583,6 +1615,14 @@ function guard_group(lines, case, nocc, threads; overridden = ())
                 abs(l["check"] - ref["check"]) <= OPT_ENERGY_TOL || push!(
                     problems,
                     "opt_total energy: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), difference above $OPT_ENERGY_TOL",
+                )
+                continue
+            end
+            if kernel == "neb_total"
+                l["count"] == ref["count"] || push!(problems, "neb_total count: $(ref["count"]) against $(l["count"]) images")
+                abs(l["check"] - ref["check"]) <= NEB_ENERGY_TOL || push!(
+                    problems,
+                    "neb_total energy sum: $(ref["arm"])/$(ref["build"]) $(ref["check"]), $(l["arm"])/$(l["build"]) $(l["check"]), difference above $NEB_ENERGY_TOL",
                 )
                 continue
             end
@@ -2317,7 +2357,7 @@ function measure(args)
     aux = isempty(a) ? nothing : a
     f = getopt(args, "functional", "")
     functional = isempty(f) ? nothing : f
-    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", QE_GEOMETRY_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
+    all_kernels = (KERNELS..., SCF_STEP_KERNELS..., SCF_KERNELS..., "scf_rohf", "scf_roks", "opt_total", "neb_total", QE_GEOMETRY_KERNELS..., DFT_KERNELS..., GRADIENT_KERNELS...)
     for k in kernels
         k in all_kernels || throw(ArgumentError("bench: unknown kernel $k"))
     end

@@ -302,3 +302,94 @@ end
         @test (res.climbing, res.converged, res.steps) == (base.climbing, base.converged, base.steps)
     end
 end
+
+# The band of the oracle capture `h3_neb_sto3g` (UHF/STO-3G doublet, 5 images, climbing image): its
+# endpoints and settings read from the stored input, the evaluator options of the input with the
+# Newton-CG switch the unrestricted H3 images need, and the final band of the capture read from its
+# `neb.xyz`.
+@testmodule H3Band begin
+    using QuantumEngine
+    using QuantumEngine.Input: parse_inp, molecule
+    using QuantumEngine.System: Molecule
+    using QuantumEngine.SCF: SCF, SCFOptions, HartreeFock, PackedJK
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.Units: BOHR_TO_ANGSTROM
+    using TOML
+
+    const ORACLE = joinpath(pkgdir(QuantumEngine), "test", "oracle")
+
+    export input, endpoints, evaluator, captured_band
+
+    input() = parse_inp(TOML.parsefile(joinpath(ORACLE, "references.toml"))["case"]["h3_neb_sto3g"]["input"]; source = "h3_neb_sto3g.inp").input
+
+    function endpoints(inp = input())
+        return molecule(inp), Molecule(inp.product_atoms; charge = inp.charge, multiplicity = inp.multiplicity)
+    end
+
+    # The SCF at the input's tolerances; the Newton-CG switch (`newton_below`) is on because the
+    # Roothaan-DIIS iteration of the second and fourth images of the initial band does not reach the
+    # commutator threshold within 50 iterations.
+    function evaluator(inp = input())
+        o = SCF._input_options(Float64, inp, 3, 1, 512_000_000, false)
+        opts = SCFOptions{Float64}(map(f -> f === :newton_below ? 1.0e-2 : getfield(o, f), fieldnames(typeof(o)))...)
+        return Evaluator(HartreeFock(PackedJK()), inp.basis; scf_options = opts)
+    end
+
+    "The energies (Ha) and the `3 × natom` geometries (bohr) of the frames of the capture's `neb.xyz`."
+    function captured_band()
+        lines = readlines(joinpath(ORACLE, "captured", "h3_neb_sto3g.neb.xyz"))
+        n = parse(Int, lines[1])
+        nf = length(lines) ÷ (n + 2)
+        E = [parse(Float64, match(r"E=(\S+)", lines[(k - 1) * (n + 2) + 2]).captures[1]) for k in 1:nf]
+        X = [
+            [parse(Float64, split(lines[(k - 1) * (n + 2) + 2 + i])[1 + c]) / BOHR_TO_ANGSTROM for c in 1:3, i in 1:n]
+                for k in 1:nf
+        ]
+        return E, X
+    end
+end
+
+@testitem "neb: h3 uhf" setup = [H3Band] begin
+    using QuantumEngine.Geometry: neb
+    using LinearAlgebra: norm
+    inp = H3Band.input()
+    R, P = H3Band.endpoints(inp)
+    res = neb(H3Band.evaluator(inp), R, P; nimages = inp.neb_images, k = inp.neb_k, climbing = inp.climbing_image)
+    # The oracle's fixed 30 steps; the band does not reach the force threshold in them.
+    @test res.steps == 30 && !res.converged
+    @test res.energies[res.climbing] == maximum(res.energies)
+    @test res.climbing == 3
+    # The climbing image is the symmetric configuration, equal bond lengths d12 = d23 (spec: within 0.01 bohr).
+    X = res.images[res.climbing]
+    @test abs(norm(X[:, 2] - X[:, 1]) - norm(X[:, 3] - X[:, 2])) < 0.01
+    # The band is symmetric under reversal of the reaction.
+    @test res.energies ≈ reverse(res.energies) atol = 1.0e-4
+end
+
+@testitem "neb: oracle" setup = [H3Band] begin
+    using QuantumEngine.Geometry: neb
+    inp = H3Band.input()
+    R, P = H3Band.endpoints(inp)
+    # One evaluator per interior image, each keeping its own density, as the oracle's rayon loop does.
+    res = neb([H3Band.evaluator(inp) for _ in 1:(inp.neb_images - 2)], R, P; nimages = inp.neb_images, k = inp.neb_k, climbing = inp.climbing_image)
+    E, X = H3Band.captured_band()
+    # The capture is the oracle's unconverged band after its 30 fixed steps (max|F| = 0.0895 at step 25), and so is
+    # this one: the same steps from the same band, compared as they stand. The oracle's SCF stops at
+    # |ΔE| < 1e-6 where QuantumEngine's also needs the commutator and density thresholds, so the bands
+    # differ by the SCF noise of 30 steps. Measured: max |ΔE| 4.45e-5 Ha, max |Δx| 2.14e-4 Å; frozen.
+    @test res.steps == 30 && !res.converged
+    @test maximum(abs, res.energies .- E) < 5.0e-5
+    @test maximum(maximum(abs, res.images[k] .- X[k]) for k in eachindex(X)) * QuantumEngine.Units.BOHR_TO_ANGSTROM < 2.5e-4
+end
+
+@testitem "neb_force!: allocation-free" tags = [:checks] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.Geometry: neb_force!
+    for T in (Float64, Float32), climbing in (false, true)
+        band = [T[0 0 0; 0 0 0; z z + 1 z + 3] for z in (0, 1, 2)]
+        E = T[0, 1, 0.5]
+        G = [T[0.1 0.2 0.3; 0 0 0; 0.4 0.5 0.6] for _ in 1:3]
+        F = zeros(T, 3, 3)
+        @test (@test_noalloc neb_force!(F, 2, band, E, G, T(0.1), climbing)) === F
+    end
+end
