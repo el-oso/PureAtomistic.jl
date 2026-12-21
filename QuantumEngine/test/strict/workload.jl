@@ -2674,10 +2674,14 @@ function workload_vibrations(io, water)
         n = 3 * length(mol.atoms)
         va = Vb.VibrationalAnalysis{T}(ν, zeros(T, n, 3), ones(T, 3), m, false, zeros(T, 6), Symmetric(zeros(T, n, n)))
         Vb.thermochemistry(va, mol, T(-76); temperature = 310)
+        apt = zeros(T, 3, n)
+        Vb.ir_intensities(apt, va)
+        Vb.ir_intensities(Vb.HessianResult{T}(Symmetric(zeros(T, n, n)), T(-76), zeros(T, 3, length(mol.atoms)), apt, zero(T), 0, :generic_ad), va)
         for f in (
                 () -> Vb.masses(Molecule([Atom("H", T[0, 0, 0]), Atom("BqO", T[0, 0, 1])])),
                 () -> Vb.principal_moments(mol, m[1:2]),
                 () -> Vb.thermochemistry(T[1600], mol, T(-76); temperature = 0),
+                () -> Vb.ir_intensities(zeros(T, 3, 3), va),
             )
             try
                 f()

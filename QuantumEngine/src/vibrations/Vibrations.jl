@@ -29,6 +29,7 @@ include("input.jl")
 export HessianResult, VibrationalAnalysis, Thermochemistry
 export masses, principal_moments
 export thermochemistry
+export ir_intensities, IR_KM_PER_MOL
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)

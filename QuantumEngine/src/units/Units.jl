@@ -38,6 +38,8 @@ const PLANCK_H = 6.62607015e-34
 const AVOGADRO_NA = 6.02214076e23
 "The speed of light in m/s (exact)."
 const SPEED_OF_LIGHT = 299792458.0
+"The vacuum electric permittivity ε₀ in F/m."
+const VACUUM_PERMITTIVITY = 8.8541878128e-12
 
 "The molar gas constant in J/(mol K), `AVOGADRO_NA * BOLTZMANN_K`."
 const GAS_CONSTANT_R = AVOGADRO_NA * BOLTZMANN_K
@@ -160,7 +162,7 @@ end
 
 public BOHR_TO_ANGSTROM, ANGSTROM_TO_BOHR, HARTREE_TO_EV, HARTREE_TO_KCAL, HARTREE_TO_JOULE,
     HARTREE_TO_CM1, BOHR_TO_METER, AMU_TO_KG, ELEMENTARY_CHARGE, BOLTZMANN_K, PLANCK_H,
-    AVOGADRO_NA, SPEED_OF_LIGHT, GAS_CONSTANT_R, AU_TO_DEBYE,
+    AVOGADRO_NA, SPEED_OF_LIGHT, VACUUM_PERMITTIVITY, GAS_CONSTANT_R, AU_TO_DEBYE,
     Element, element, covalent_radius, bragg_slater_radius, bondi_radius, nelements, ascii_lowercase,
     symbol_number
 

@@ -220,6 +220,7 @@ QuantumEngine.Units.BOLTZMANN_K
 QuantumEngine.Units.PLANCK_H
 QuantumEngine.Units.AVOGADRO_NA
 QuantumEngine.Units.SPEED_OF_LIGHT
+QuantumEngine.Units.VACUUM_PERMITTIVITY
 QuantumEngine.Units.GAS_CONSTANT_R
 QuantumEngine.Units.AU_TO_DEBYE
 ```
@@ -565,6 +566,8 @@ QuantumEngine.Vibrations.Thermochemistry
 QuantumEngine.Vibrations.masses
 QuantumEngine.Vibrations.principal_moments
 QuantumEngine.Vibrations.thermochemistry
+QuantumEngine.Vibrations.ir_intensities
+QuantumEngine.Vibrations.IR_KM_PER_MOL
 ```
 
 ## Gradients
