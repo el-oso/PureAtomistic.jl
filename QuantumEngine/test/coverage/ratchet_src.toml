@@ -1,0 +1,114 @@
+# Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
+# measured coverage until tests raise it to the 75% floor; each listed public method is not yet
+# covered. Entries may only be raised or removed.
+uncovered = [
+    "public method not covered: QuantumEngine.Basis.read_element_basis(AbstractString, AbstractString)",
+    "public method not covered: QuantumEngine.Correlation.mp2(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.UnrestrictedReference, 2, T}, Tuple{QuantumEngine.Correlation.MOIntegrals{T, A}, QuantumEngine.Correlation.MOIntegrals{T, A}})",
+    "public method not covered: QuantumEngine.Correlation.mp2_energy!(QuantumEngine.Correlation.MP2Workspace{T, J}, Tuple{QuantumEngine.Correlation.MOIntegrals{T, A} where A<:AbstractArray{T, 3}, QuantumEngine.Correlation.MOIntegrals{T, A} where A<:AbstractArray{T, 3}}, Tuple{AbstractVector, AbstractVector}, QuantumEngine.Correlation.FrozenCore)",
+    "public method not covered: QuantumEngine.DFT.ao_hessian(QuantumEngine.DFT.AOBatch, Integer)",
+    "public method not covered: QuantumEngine.DFT.batch_gradient(QuantumEngine.DFT.AOBatch, Val{1})",
+    "public method not covered: QuantumEngine.DFT.batch_gradient(QuantumEngine.DFT.AOBatch, Val{2})",
+    "public method not covered: QuantumEngine.DFT.becke_weight_gradient!(AbstractArray{<:Any, 4}, QuantumEngine.System.Molecule, AbstractMatrix, QuantumEngine.DFT.BeckeWorkspace{T})",
+    "public method not covered: QuantumEngine.DFT.kinetic_energy_density!(QuantumEngine.DFT.AOBatch{T}, AbstractMatrix)",
+    "public method not covered: QuantumEngine.DFT.kinetic_energy_density!(QuantumEngine.DFT.AOBatch{T}, AbstractMatrix, AbstractMatrix)",
+    "public method not covered: QuantumEngine.DFT.lebedev_rule(Integer, Type{T<:AbstractFloat})",
+    "public method not covered: QuantumEngine.DFT.orbit_points(Integer, Any, Any)",
+    "public method not covered: QuantumEngine.DFT.pt2(QuantumEngine.DFT.XCSpec{Nothing})",
+    "public method not covered: QuantumEngine.DFT.resolve_functional(Val)",
+    "public method not covered: QuantumEngine.DFT.resolve_functional(Val, Type{T})",
+    "public method not covered: QuantumEngine.DFT.xc_gradient!(AbstractMatrix, QuantumEngine.DFT.XCGradientWorkspace, AbstractMatrix, AbstractMatrix)",
+    "public method not covered: QuantumEngine.Errors.SCFCancelled(AbstractString)",
+    "public method not covered: QuantumEngine.Geometry.NEBOptions()",
+    "public method not covered: QuantumEngine.Geometry.OptimizationStepError(Any, Any)",
+    "public method not covered: QuantumEngine.Geometry.OptimizationStepError(QuantumEngine.Errors.OptimizationFailed, Exception)",
+    "public method not covered: QuantumEngine.Geometry.RICOptimizer()",
+    "public method not covered: QuantumEngine.Geometry.bmatrix(QuantumEngine.Geometry.RedundantInternals{T}, QuantumEngine.System.Molecule)",
+    "public method not covered: QuantumEngine.Geometry.interpolate_images(QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1}, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1}, Integer)",
+    "public method not covered: QuantumEngine.Geometry.neb(AbstractVector, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1}, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1})",
+    "public method not covered: QuantumEngine.Geometry.neb(Any, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1}, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1})",
+    "public method not covered: QuantumEngine.Geometry.write_trajectory_frame(IO, QuantumEngine.System.Molecule{T, V} where V<:AbstractArray{QuantumEngine.System.Atom{T}, 1}, AbstractMatrix, Real)",
+    "public method not covered: QuantumEngine.IO.MoldenData(AbstractString, AbstractArray{QuantumEngine.System.Atom{T}, 1}, AbstractArray{QuantumEngine.IO.MoldenShell{T}, 1}, QuantumEngine.IO.MoldenOrbitals{T})",
+    "public method not covered: QuantumEngine.IO.MoldenData(AbstractString, AbstractArray{QuantumEngine.System.Atom{T}, 1}, AbstractArray{QuantumEngine.IO.MoldenShell{T}, 1}, QuantumEngine.IO.MoldenOrbitals{T}, Union{Nothing, QuantumEngine.IO.MoldenOrbitals{T}})",
+    "public method not covered: QuantumEngine.IO.QChkDataset(Any)",
+    "public method not covered: QuantumEngine.IO.log_error(QuantumEngine.IO.Logger, AbstractString)",
+    "public method not covered: QuantumEngine.IO.log_path(AbstractString, Union{Nothing, String})",
+    "public method not covered: QuantumEngine.IO.log_section(QuantumEngine.IO.Logger, AbstractString)",
+    "public method not covered: QuantumEngine.IO.log_success(QuantumEngine.IO.Logger, AbstractString)",
+    "public method not covered: QuantumEngine.IO.log_warning(QuantumEngine.IO.Logger, AbstractString)",
+    "public method not covered: QuantumEngine.IO.output_base(AbstractString)",
+    "public method not covered: QuantumEngine.IO.print_atom_table(QuantumEngine.IO.Logger, AbstractVector{<:QuantumEngine.System.Atom})",
+    "public method not covered: QuantumEngine.IO.verbosity_from_input(Integer)",
+    "public method not covered: QuantumEngine.IO.write_molden(IO, QuantumEngine.IO.MoldenData)",
+    "public method not covered: QuantumEngine.Input.ONIOMSpec(Any, Any, Any, Any, Any)",
+    "public method not covered: QuantumEngine.Input.ONIOMSpec(QuantumEngine.Input.MethodSpec, QuantumEngine.Input.MethodSpec, Vector{Int64}, Union{Nothing, Int64}, Union{Nothing, Int64})",
+    "public method not covered: QuantumEngine.Input.Solvent(Any, Any)",
+    "public method not covered: QuantumEngine.Input.SolventRow(Any, Any)",
+    "public method not covered: QuantumEngine.Input.accepted_compute_modes()",
+    "public method not covered: QuantumEngine.Input.accepted_diis_methods()",
+    "public method not covered: QuantumEngine.Input.accepted_grids()",
+    "public method not covered: QuantumEngine.Input.accepted_irc_directions()",
+    "public method not covered: QuantumEngine.Input.accepted_populations()",
+    "public method not covered: QuantumEngine.Input.accepted_run_modes()",
+    "public method not covered: QuantumEngine.Input.accepted_solvation_models()",
+    "public method not covered: QuantumEngine.Input.accepted_solvents(AbstractVector{QuantumEngine.Input.SolventRow})",
+    "public method not covered: QuantumEngine.Input.accepted_surfaces()",
+    "public method not covered: QuantumEngine.Input.accepted_tddft_methods()",
+    "public method not covered: QuantumEngine.Input.accepted_vdw_kernels()",
+    "public method not covered: QuantumEngine.Input.compute_mode_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.diis_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.grid_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.irc_direction_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.parse_solvents(AbstractString)",
+    "public method not covered: QuantumEngine.Input.solvation_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.surface_word(AbstractString)",
+    "public method not covered: QuantumEngine.Input.vdw_kernel_word(AbstractString)",
+    "public method not covered: QuantumEngine.Integrals.IntegralThresholds()",
+    "public method not covered: QuantumEngine.Integrals.angular_momentum(QuantumEngine.Basis.BasisSet{T<:AbstractFloat})",
+    "public method not covered: QuantumEngine.Integrals.kinetic_hessian(QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, Int64, Int64)",
+    "public method not covered: QuantumEngine.Integrals.mo_eri_oovv(QuantumEngine.Integrals.MDEngine{T}, AbstractMatrix, AbstractMatrix)",
+    "public method not covered: QuantumEngine.Integrals.nuclear_attraction_hessian(QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, QuantumEngine.System.Molecule, Int64, Int64)",
+    "public method not covered: QuantumEngine.Integrals.overlap_hessian(QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, Int64, Int64)",
+    "public method not covered: QuantumEngine.Integrals.schwarz_bounds(QuantumEngine.Integrals.MDEngine)",
+    "public method not covered: QuantumEngine.Integrals.three_center_block!(AbstractArray{T<:AbstractFloat, 2}, QuantumEngine.Integrals.ERIWorkspace{T<:AbstractFloat}, QuantumEngine.Integrals.MDEngine{T<:AbstractFloat}, QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, UnitRange{Int64})",
+    "public method not covered: QuantumEngine.SCF._hubbard_selects(AbstractString, QuantumEngine.System.Molecule, QuantumEngine.Basis.BasisSet)",
+    "public method not covered: QuantumEngine.SCF.alpha_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedOpenReference})",
+    "public method not covered: QuantumEngine.SCF.alpha_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedReference})",
+    "public method not covered: QuantumEngine.SCF.alpha_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.UnrestrictedReference})",
+    "public method not covered: QuantumEngine.SCF.beta_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedOpenReference})",
+    "public method not covered: QuantumEngine.SCF.beta_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedReference})",
+    "public method not covered: QuantumEngine.SCF.beta_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.UnrestrictedReference})",
+    "public method not covered: QuantumEngine.SCF.correlation_energy(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedReference, 1, T}, Tuple{Float64, Float64}, QuantumEngine.System.Molecule, QuantumEngine.Basis.BasisSet{T}, QuantumEngine.Basis.BasisSet{T}, Int64)",
+    "public method not covered: QuantumEngine.SCF.correlation_energy(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.UnrestrictedReference, 2, T}, Tuple{Float64, Float64}, QuantumEngine.System.Molecule, QuantumEngine.Basis.BasisSet{T}, QuantumEngine.Basis.BasisSet{T}, Int64)",
+    "public method not covered: QuantumEngine.SCF.exact_exchange(QuantumEngine.SCF.FieldBuilder)",
+    "public method not covered: QuantumEngine.SCF.exact_exchange(QuantumEngine.SCF.HubbardBuilder)",
+    "public method not covered: QuantumEngine.SCF.fock_builder(QuantumEngine.SCF.WithField, QuantumEngine.SCF.AbstractReference, QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, QuantumEngine.System.Molecule, AbstractMatrix, AbstractMatrix)",
+    "public method not covered: QuantumEngine.SCF.fock_builder(QuantumEngine.SCF.WithHubbard, QuantumEngine.SCF.AbstractReference, QuantumEngine.Basis.BasisSet{T<:AbstractFloat}, QuantumEngine.System.Molecule, AbstractMatrix, AbstractMatrix)",
+    "public method not covered: QuantumEngine.SCF.on_iteration!(QuantumEngine.SCF.FieldBuilder, Any, Any, Int64)",
+    "public method not covered: QuantumEngine.SCF.on_iteration!(QuantumEngine.SCF.HubbardBuilder, Any, Any, Int64)",
+    "public method not covered: QuantumEngine.SCF.on_iteration!(QuantumEngine.SCF.KSBuilder, Any, Any, Int64)",
+    "public method not covered: QuantumEngine.SCF.spin_contamination(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedOpenReference, 2, T}, AbstractMatrix)",
+    "public method not covered: QuantumEngine.SCF.total_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.RestrictedOpenReference})",
+    "public method not covered: QuantumEngine.SCF.total_density(QuantumEngine.SCF.SCFResult{QuantumEngine.SCF.UnrestrictedReference})",
+    "public method not covered: QuantumEngine.SCFCancelled(AbstractString)",
+    "public method not covered: QuantumEngine.Units.covalent_radius(QuantumEngine.Units.Element)",
+]
+
+[floors]
+"src/basis/search.jl" = 0.6744
+"src/correlation/double_hybrid.jl" = 0.2941
+"src/dft/becke.jl" = 0.7237
+"src/dft/pruning.jl" = 0.7059
+"src/dft/xc_gradient.jl" = 0.7092
+"src/geometry/neb.jl" = 0.2987
+"src/geometry/types.jl" = 0.7073
+"src/input/dict.jl" = 0.7000
+"src/input/inp.jl" = 0.3510
+"src/input/solvents.jl" = 0.3736
+"src/input/types.jl" = 0.6064
+"src/io/json.jl" = 0.5841
+"src/io/lines.jl" = 0.6528
+"src/io/logger.jl" = 0.3167
+"src/io/molden.jl" = 0.7338
+"src/io/pdb.jl" = 0.6750
+"src/scf/decorators.jl" = 0.3401
+"src/scf/input.jl" = 0.6903
