@@ -515,9 +515,8 @@ function _quartet_taylor!(
     _fill_pair!(t, 2, sc, sd, _seed(S, sc.center, _offset2(sc.atom, u, v)), _seed(S, sd.center, _offset2(sd.atom, u, v)))
     pd = t.pd
     la, lb, lc, ld = sa.l, sb.l, sc.l, sd.l
-    block = _md_block!(
-        t.eri, _PairSide(pd, pd.prim_range[1], la, lb, false), _PairSide(pd, pd.prim_range[2], lc, ld, false), t.th, eng.boys
-    )
+    bra, ket = _PairSide(pd, pd.prim_range[1], la, lb, false), _PairSide(pd, pd.prim_range[2], lc, ld, false)
+    block = iszero(la + lb + lc + ld) ? _md_block_s!(t.eri, bra, ket, t.th, eng.boys) : _md_block_general!(t.eri, bra, ket, t.th, eng.boys)
     na, nb, nc, nd = ncart(la), ncart(lb), ncart(lc), ncart(ld)
     cs = eng.pairs.comp_scale
     oa, ob, oc, od = sa.ao_offset, sb.ao_offset, sc.ao_offset, sd.ao_offset
