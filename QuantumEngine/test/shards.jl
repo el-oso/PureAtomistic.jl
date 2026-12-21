@@ -15,7 +15,7 @@ const SHARDS = [
             "geometry_cartesian_tests.jl", "geometry_constraints_tests.jl", "geometry_model_hessian_tests.jl", "geometry_neb_tests.jl", "geometry_oracle_tests.jl", "geometry_prfo_tests.jl", "geometry_qp_kkt_tests.jl", "geometry_ric_tests.jl", "geometry_saddle_tests.jl", "geometry_types_tests.jl",
             "gradients_evaluator_strict_tests.jl", "gradients_evaluator_strict_xc_tests.jl", "gradients_evaluator_tests.jl", "gradients_fd_tests.jl",
             "gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_mgga_tests.jl", "gradients_nuclear_tests.jl",
-            "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "hermite_tests.jl", "integrals_second_contract_tests.jl",
+            "gradients_one_electron_tests.jl", "gradients_result_tests.jl", "gradients_two_electron_tests.jl", "harness_tests.jl", "hermite_tests.jl", "integrals_jk_response_tests.jl", "integrals_second_contract_tests.jl",
             "inp_fixture_tests.jl", "inp_tests.jl", "input_types_tests.jl", "inputs_tests.jl", "io_container_tests.jl", "jk_tests.jl",
             "jk_threads_tests.jl", "json_scanner_tests.jl", "json_tests.jl", "juliac_tests.jl", "layers_tests.jl", "lenient_tests.jl", "live_tests.jl",
             "logger_tests.jl", "mo_tests.jl", "molden_tests.jl", "one_electron_tests.jl", "oracle_boys_tests.jl", "oracle_lebedev_tests.jl",

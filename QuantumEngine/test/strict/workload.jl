@@ -1567,6 +1567,48 @@ function workload_part_5(B, atom, d, gdir, io)
                 e isa Union{ArgumentError, DimensionMismatch} || rethrow()
             end
         end
+        # The multi-density J/K on the engine and on the packed store, serial and (with two default
+        # threads) on two workers, with and without K, symmetric and antisymmetric, and `close`; the
+        # density-fitted exchange of a density stack; and their errors: the function count, `nmax`,
+        # the worker count, another source, too many densities, mismatched axes and a direct context.
+        Ds = zeros(T, n, n, 2)
+        Ds[:, :, 1] .= P
+        Ds[:, :, 2] .= P
+        Js, Ks = zeros(T, n, n, 2), zeros(T, n, n, 2)
+        for src in (eng, store)
+            rws = Integrals.JKResponseWorkspace(src, n; nmax = 2)
+            Integrals.jk_response!(Js, Ks, rws, src, Ds)
+            Integrals.jk_response!(Js, Ks, rws, src, Ds; want_K = false)
+            Integrals.jk_response!(Js, Ks, rws, src, Ds; antisymmetric = true)
+            Integrals.jk_response!(Js, Ks, rws, src, view(Ds, :, :, 1:2); want_K = true, antisymmetric = false)
+            close(rws)
+            if Threads.nthreads(:default) >= 2
+                trws = Integrals.JKResponseWorkspace(src, n; nmax = 2, nworkers = 2)
+                Integrals.jk_response!(Js, Ks, trws, src, Ds)
+                Integrals.jk_response!(Js, Ks, trws, src, Ds; want_K = false)
+                close(trws)
+            end
+            for f in (
+                    () -> Integrals.JKResponseWorkspace(src, n + 1; nmax = 2), () -> Integrals.JKResponseWorkspace(src, n; nmax = 0),
+                    () -> Integrals.JKResponseWorkspace(src, n; nmax = 1, nworkers = 0),
+                    () -> Integrals.jk_response!(Js, Ks, Integrals.JKResponseWorkspace(src, n; nmax = 1), src, Ds),
+                    () -> Integrals.jk_response!(Js, Ks, Integrals.JKResponseWorkspace(src, n; nmax = 2), src, zeros(T, n, n, 1)),
+                )
+                try
+                    f()
+                catch e
+                    e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                end
+            end
+        end
+        Integrals.ri_exchange_density!(Ks, ric, Ds)
+        for f in (() -> Integrals.ri_exchange_density!(Ks, rid, Ds), () -> Integrals.ri_exchange_density!(Js[:, :, 1:1], ric, Ds))
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
         # The second derivatives in Float64: the hessian workspace and its three forms, the nuclear one
         # on one atom and across two (in both orders), with and without the operator term; the
         # convenience forms; their errors; and the shell-quartet ERIs of an engine whose basis set has

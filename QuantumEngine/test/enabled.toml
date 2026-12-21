@@ -331,4 +331,10 @@ items = [
     "grid: memory limit",
     "grid: oracle convention",
     "sad: free-atom densities",
+    "jk response: antisymmetric exchange",
+    "jk response: equals jk",
+    "jk response: errors",
+    "jk response: generic",
+    "jk response: two workers",
+    "ri exchange density: equals ri_exchange",
 ]

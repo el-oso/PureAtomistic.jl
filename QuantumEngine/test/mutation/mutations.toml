@@ -37,6 +37,7 @@
 "src/integrals/hermite.jl" = ["hermite_tests.jl"]
 "src/integrals/hermite_r.jl" = ["hermite_tests.jl"]
 "src/integrals/jk.jl" = ["jk_tests.jl", "jk_threads_tests.jl"]
+"src/integrals/jk_response.jl" = ["integrals_jk_response_tests.jl"]
 "src/integrals/mo.jl" = ["mo_tests.jl"]
 "src/integrals/one_electron.jl" = ["one_electron_tests.jl", "scf_float32_tests.jl"]
 "src/integrals/packed.jl" = ["packed_tests.jl"]
@@ -2414,3 +2415,38 @@ file = "src/analysis/cube.jl"
 find = "(iszero(iz % 6) || iz == grid.n[3]) && write(buf, '\\n')"
 replace = "(iszero(iz % 6) && write(buf, '\\n'); iz == grid.n[3] && write(buf, '\\n'))"
 expect = "cube: format"
+
+[[mutation]]
+name = "jk-response-coulomb-half"
+file = "src/integrals/jk_response.jl"
+find = "v2 = v + v"
+replace = "v2 = v"
+expect = "jk response: equals jk"
+
+[[mutation]]
+name = "jk-response-exchange-index"
+file = "src/integrals/jk_response.jl"
+find = "_batch_axpy!(AK, ν, λ, v, D, μ, σ, nd)"
+replace = "_batch_axpy!(AK, ν, λ, v, D, μ, λ, nd)"
+expect = "jk response: equals jk"
+
+[[mutation]]
+name = "jk-response-antisymmetric-sign"
+file = "src/integrals/jk_response.jl"
+find = "sym ? a + b : a - b"
+replace = "a + b"
+expect = "jk response: antisymmetric exchange"
+
+[[mutation]]
+name = "jk-response-density-offset-dropped"
+file = "src/integrals/jk_response.jl"
+find = "dens[k, μ, ν] = D[o1 + i, o2 + j, o3 + k]"
+replace = "dens[k, μ, ν] = D[i, j, k]"
+expect = "jk response: generic"
+
+[[mutation]]
+name = "ri-exchange-density-overwrites"
+file = "src/integrals/jk_response.jl"
+find = "mul!(view(K, :, :, k), Tm, M, true, true)"
+replace = "mul!(view(K, :, :, k), Tm, M, true, false)"
+expect = "ri exchange density: equals ri_exchange"

@@ -25,7 +25,9 @@ one-electron matrices, the ERI gradient contracted with densities `eri_gradient_
 PureTaylor numbers through the generic kernels, which, with `eri_shell_quartet!`, also accept a basis
 set whose centers are Taylor numbers; and the second derivatives of the Hartree–Fock energy terms at
 fixed densities: `eri_hessian_contract!` on an `ERIHessianWorkspace`, `ri_hessian_contract!` on an
-`RIHessianWorkspace`, `one_electron_hessian_contract!` and `nuclear_repulsion_hessian!`.
+`RIHessianWorkspace`, `one_electron_hessian_contract!` and `nuclear_repulsion_hessian!`; and the linear-response forms: the Coulomb and
+exchange matrices of a stack of densities in one pass over the integrals, `jk_response!` on a
+`JKResponseWorkspace`, and the density-fitted exchange of general densities `ri_exchange_density!`.
 A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -58,6 +60,7 @@ include("mo.jl")
 include("derivatives.jl")
 include("second_derivatives.jl")
 include("second_contract.jl")
+include("jk_response.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -77,6 +80,7 @@ export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_
 export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
 export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessian_contract!
 export one_electron_hessian_contract!, nuclear_repulsion_hessian!
+export JKResponseWorkspace, jk_response!, ri_exchange_density!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
