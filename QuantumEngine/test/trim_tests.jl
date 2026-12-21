@@ -230,7 +230,7 @@
             new_opts(::Type{T}) where {T} = OptimizationOptions{T}()
             new_state(X, E, G) = OptimizationState(X, E, G)
             using QuantumEngine.Geometry: RedundantInternals, internals, bmatrix, bmatrix!, ginverse!, back_transform!, primitive_values!
-            using QuantumEngine.Geometry: ModelHessianWorkspace, model_hessian, model_hessian!
+            using QuantumEngine.Geometry: LindhWorkspace, ModelHessianWorkspace, model_hessian, model_hessian!
             using QuantumEngine.Geometry: NEBOptions, interpolate_images, neb, neb_force!
             struct NEBWell
                 k::Float64
@@ -246,6 +246,7 @@
             neb_options_kw(max_steps, step, max_displacement, force_tol) =
                 NEBOptions{Float64}(; max_steps, step, max_displacement, force_tol)
             const MHW64 = ModelHessianWorkspace{Float64}
+            const LHW64 = LindhWorkspace{Float64}
             const RI64 = RedundantInternals{Float64}
             internals_kw(m, torsions) = internals(m; torsions)
             back_transform_kw(X, ri, dq, maxiter, tol) = back_transform!(X, ri, dq; maxiter, tol)
@@ -987,6 +988,8 @@
         # The simplified Lindh model Hessian.
         model_hessian(Mol, Val{:lindh_simplified}),
         model_hessian!(Matrix{Float64}, MHW64, Mol, Val{:lindh_simplified}),
+        model_hessian(Mol, Val{:lindh}),
+        model_hessian!(Matrix{Float64}, LHW64, Mol, Val{:lindh}),
         # The redundant-internal optimizer and its driver.
         new_ric(),
         optimize_run(TrimQuad, Mol),

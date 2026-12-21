@@ -47,7 +47,7 @@ include("input.jl")
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
 export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
-export ModelHessianWorkspace, model_hessian, model_hessian!
+export LindhWorkspace, ModelHessianWorkspace, model_hessian, model_hessian!
 export NEBOptions, NEBResult, interpolate_images, neb_force!, neb
 export optimize_from_input, neb_from_input
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!

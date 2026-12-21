@@ -133,3 +133,120 @@ end
         @test_noalloc Geometry._lindh_pair!(H, ws.X, ws.r, 1, 2)
     end
 end
+
+@testitem "lindh: h2 by hand" setup = [Fixtures] begin
+    using QuantumEngine.Geometry: LindhWorkspace, model_hessian!, model_hessian
+    mol = Fixtures.h2()
+    r = sqrt(sum(abs2, mol.atoms[1].position - mol.atoms[2].position))
+    # One stretch of two hydrogens: k_r ρ b bᵀ with ρ = exp(1.0 (1.35² − r²)) and b = (−ẑ, ẑ) / 1.
+    ρ = exp(1.0 * (1.35^2 - r^2))
+    k = 0.45 * ρ
+    Z = [0.0 0 0; 0 0 0; 0 0 -k]
+    A = [0.0 0 0; 0 0 0; 0 0 k]
+    H = model_hessian(mol, Val(:lindh))
+    @test H ≈ [A Z; Z A] rtol = 8eps()
+    # The unscreened sum is the same, and one atom has H = 0.
+    @test model_hessian!(zeros(6, 6), LindhWorkspace{Float64}(2), mol, Val(:lindh); screen = false) ≈ H rtol = 8eps()
+    @test model_hessian(Fixtures.h_atom(), Val(:lindh)) == zeros(3, 3)
+end
+
+@testitem "lindh: assembly" setup = [Fixtures] begin
+    using QuantumEngine.Geometry: Geometry, model_hessian
+    # Hydrogen peroxide: the stretches, bends and the torsion summed with full-width derivative rows
+    # (`_bmatrix_row!` on the whole molecule), the terms the model has, with the tables written out.
+    mol = Fixtures.h2o2()
+    n = length(mol.atoms)
+    X = reduce(hcat, [a.position for a in mol.atoms])
+    Zs = [a.Z for a in mol.atoms]
+    row(Z) = Z <= 2 ? 1 : (Z <= 10 ? 2 : 3)
+    alpha = [1.0 0.3949 0.3949; 0.3949 0.28 0.28; 0.3949 0.28 0.28]
+    rref = [1.35 2.1 2.53; 2.1 2.87 3.4; 2.53 3.4 3.4]
+    ρ(i, j) = exp(alpha[row(Zs[i]), row(Zs[j])] * (rref[row(Zs[i]), row(Zs[j])]^2 - sum(abs2, X[:, i] - X[:, j])))
+    H = zeros(3n, 3n)
+    b = zeros(1, 3n)
+    add!(kind, atoms, w) = begin
+        Geometry._bmatrix_row!(b, 1, Geometry.Primitive(kind, (atoms..., 0, 0, 0)[1:4]...), X)
+        H .+= w .* (b' * b)
+    end
+    for i in 1:n, j in (i + 1):n
+        add!(Geometry.Stretch, (i, j), 0.45 * ρ(i, j))
+    end
+    for j in 1:n, i in 1:n, k in (i + 1):n
+        (i == j || k == j) && continue
+        Geometry._in_bend_window(X, i, j, k) && add!(Geometry.Bend, (i, j, k), 0.15 * ρ(i, j) * ρ(j, k))
+    end
+    for j in 1:n, k in (j + 1):n, i in 1:n, l in 1:n
+        (i in (j, k) || l in (i, j, k)) && continue
+        Geometry._in_bend_window(X, i, j, k) && Geometry._in_bend_window(X, j, k, l) &&
+            add!(Geometry.Torsion, (i, j, k, l), 0.005 * ρ(i, j) * ρ(j, k) * ρ(k, l))
+    end
+    got = model_hessian(mol, Val(:lindh))
+    println("lindh assembly: max |H − H_ref| = $(maximum(abs, got - H)), max |H| = $(maximum(abs, H))")
+    @test got ≈ H rtol = 1.0e-12
+    @test got == got'
+end
+
+@testitem "lindh: null space" setup = [Fixtures] begin
+    using LinearAlgebra: eigvals
+    using QuantumEngine.Geometry: model_hessian
+    for mol in (Fixtures.water(), Fixtures.h2o2(), Fixtures.benzene())
+        H = model_hessian(mol, Val(:lindh))
+        λ = eigvals(H)
+        println("lindh null space ($(length(mol.atoms)) atoms): six smallest = $(λ[1:6]), seventh = $(λ[7]), max = $(λ[end])")
+        # Translations and rotations carry no energy: six zero modes, every other mode stiff.
+        @test all(abs.(λ[1:6]) .<= 1.0e-12 * λ[end])
+        @test all(λ[7:end] .> 1.0e-12 * λ[end])
+        @test H == H'
+    end
+end
+
+@testitem "lindh: screening" setup = [Fixtures] begin
+    using QuantumEngine.Geometry: LindhWorkspace, model_hessian!
+    for (T, mol) in ((Float64, Fixtures.benzene()), (Float32, Fixtures.benzene()))
+        mol = T === Float64 ? mol : QuantumEngine.System.Molecule([QuantumEngine.System.Atom(a.symbol, T.(a.position)) for a in mol.atoms])
+        n = length(mol.atoms)
+        ws = LindhWorkspace{T}(n)
+        full = model_hessian!(zeros(T, 3n, 3n), ws, mol, Val(:lindh); screen = false)
+        screened = model_hessian!(zeros(T, 3n, 3n), ws, mol, Val(:lindh))
+        worst = maximum(abs, screened - full)
+        println("lindh screening $(T): max |screened − full| = $(worst), max |H| = $(maximum(abs, full))")
+        # Measured on benzene: 4.3e-19 (Float64) and 7.5e-9 (Float32) against a largest entry of 1.22.
+        # Class (b): a skipped term is below eps(T) of the largest product, so the entries differ by at most
+        # the number of terms times eps(T) times the largest entry.
+        @test worst <= 4 * eps(T) * n^2 * maximum(abs, full)
+    end
+end
+
+@testitem "lindh: errors, Float32 and memory" setup = [Fixtures] begin
+    using OffsetArrays: OffsetVector
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, LindhWorkspace, model_hessian, model_hessian!
+    mol = Fixtures.h2o2()
+    twin = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.0])])
+    @test_throws "geometry: atoms 1 and 2 coincide" model_hessian(twin, Val(:lindh))
+    @test_throws "geometry: H must be 12 × 12 for 4 atoms, got 12 × 11" model_hessian!(zeros(12, 11), LindhWorkspace{Float64}(4), mol, Val(:lindh))
+    @test_throws "geometry: the workspace is for 3 atoms, the molecule has 4" model_hessian!(zeros(9, 9), LindhWorkspace{Float64}(3), mol, Val(:lindh))
+    @test_throws "geometry: the workspace needs a number of atoms of at least 0, got -1" LindhWorkspace{Float64}(-1)
+    H64 = model_hessian(mol, Val(:lindh))
+    mol32 = Molecule([Atom(a.symbol, Float32.(a.position)) for a in mol.atoms])
+    H32 = model_hessian(mol32, Val(:lindh))
+    @test H32 isa Matrix{Float32}
+    @test maximum(abs, H32 - H64) <= 64 * eps(Float32) * maximum(abs, H64)
+    @test model_hessian(Molecule(OffsetVector(mol.atoms, -3:0)), Val(:lindh)) == H64
+    @test model_hessian(Molecule(view([mol.atoms; mol.atoms], 1:4)), Val(:lindh)) == H64
+    bytes = Geometry._model_hessian_bytes(Float64, 4, Val(:lindh))
+    @test size(model_hessian(mol, Val(:lindh); memory_limit_bytes = bytes)) == (12, 12)
+    @test_throws "geometry: model_hessian needs $(bytes) bytes, above memory_limit_bytes = $(bytes - 1)" model_hessian(mol, Val(:lindh); memory_limit_bytes = bytes - 1)
+end
+
+@testitem "model_hessian!: lindh allocation-free" tags = [:checks] setup = [Fixtures] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, LindhWorkspace, model_hessian!
+    for T in (Float64, Float32), m in (Fixtures.water(), Fixtures.h2o2())
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in m.atoms])
+        n = 3 * length(mol.atoms)
+        H, ws = zeros(T, n, n), LindhWorkspace{T}(length(mol.atoms))
+        @test (@test_noalloc model_hessian!(H, ws, mol, Val(:lindh))) === H
+    end
+end

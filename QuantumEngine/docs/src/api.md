@@ -529,6 +529,7 @@ QuantumEngine.Geometry.primitive_values!
 QuantumEngine.Geometry.ginverse!
 QuantumEngine.Geometry.back_transform!
 QuantumEngine.Geometry.ModelHessianWorkspace
+QuantumEngine.Geometry.LindhWorkspace
 QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
 QuantumEngine.Geometry.RICOptimizer

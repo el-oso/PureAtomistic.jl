@@ -2491,8 +2491,17 @@ function workload_geometry(io, water)
         Gm.model_hessian(mw, Val(:lindh_simplified))
         Gm.model_hessian(Molecule([Atom("H", T[0, 0, 0])]), Val(:lindh_simplified))
         Gm.model_hessian!(zeros(T, 9, 9), Gm.ModelHessianWorkspace{T}(3), mw, Val(:lindh_simplified))
+        # The Lindh model: allocating, in place with and without screening, a single atom, and the errors.
+        Gm.model_hessian(mw, Val(:lindh))
+        Gm.model_hessian(Molecule([Atom("H", T[0, 0, 0])]), Val(:lindh))
+        Gm.model_hessian!(zeros(T, 9, 9), Gm.LindhWorkspace{T}(3), mw, Val(:lindh); screen = false)
+        Gm.model_hessian!(zeros(T, 9, 9), Gm.LindhWorkspace{T}(3), mw, Val(:lindh))
         for f in (
                 () -> Gm.model_hessian(mw, Val(:lindh_simplified); memory_limit_bytes = 1),
+                () -> Gm.model_hessian(mw, Val(:lindh); memory_limit_bytes = 1),
+                () -> Gm.LindhWorkspace{T}(-1),
+                () -> Gm.model_hessian!(zeros(T, 9, 8), Gm.LindhWorkspace{T}(3), mw, Val(:lindh)),
+                () -> Gm.model_hessian!(zeros(T, 6, 6), Gm.LindhWorkspace{T}(2), mw, Val(:lindh)),
                 () -> Gm.internals(mw; memory_limit_bytes = 1),
                 () -> Gm.ModelHessianWorkspace{T}(-1),
                 () -> Gm.model_hessian!(zeros(T, 9, 8), Gm.ModelHessianWorkspace{T}(3), mw, Val(:lindh_simplified)),

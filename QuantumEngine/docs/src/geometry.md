@@ -32,7 +32,21 @@ molecule); a linear molecule, a bend above 175° and fragments with no bond betw
 the simplified Lindh model Hessian: for every pair of atoms a spring of force constant
 `0.45 exp(−0.529177 (r − R_i − R_j))` (bohr, `R` the covalent radii) along the bond, the diagonal
 blocks fixed by translational invariance, and `0.05` added to the diagonal. It is symmetric positive
-definite. The Lindh (1995) model with its own parameter tables is not implemented.
+definite.
+
+With `Val(:lindh)` it writes the model Hessian of Lindh, Bernhardsson, Karlström and Malmqvist (Chem. Phys.
+Lett. 241, 423, 1995), `H = Σ k_p ρ_p b_p b_pᵀ` over every stretch (`k = 0.45`), bend (`0.15`) and torsion
+(`0.005`) of the atoms, with `ρ_ij = exp(α_ij (r_ref,ij² − r_ij²))` and `α`, `r_ref` by the periodic-table
+rows of the two atoms (H and He; Li to Ne; heavier): `α` is 1.0 for two atoms of the first row, 0.3949 for a
+first-row atom with another, 0.28 otherwise, and `r_ref` is 1.35, 2.10, 2.53 (first row with the first,
+second and third), 2.87 (second with second), 3.40 bohr (second with third, third with third). The paper is
+not available in the repository; the tables are those of two independent open implementations (MLIP Studio,
+`optimizers/lindh.py`, and molssi-seamm's `seamm_optimizer`, `model_hessian.py`), which agree on every entry, and
+the force constants, the decays and `r_ref(2, 2)` agree with pysisyphus. `H` is positive semidefinite with the
+six zero modes of a non-linear molecule. A bend or torsion through an angle outside 20° to 175° is left out;
+a term whose `ρ` product is below `eps(T)` times the largest value it can take is skipped (`screen = false`
+sums every term). The simplified model is the oracle's; `:lindh` has no oracle counterpart and is not part of
+the speed gate.
 
 ## Redundant-internal optimizer
 
