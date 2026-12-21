@@ -334,11 +334,12 @@ end
     @testset "g_total: guard against the FD-validated QuantumEngine value" begin
         gt(case, ri) = first(r for r in gruns if only(r.kernels) == "g_total" && r.case == case && get(r.dft, :ri, nothing) == ri && r.threads == 1 && !haskey(r.dft, :functional))
         gl(arm, build, kernel, check, energy) = merge(line(arm, build, nothing, kernel, check), Dict{String, Any}("energy" => energy))
-        # Rows other than the two overrides keep the plain comparison; the KS rows have no entry.
+        # The plain RHF row keeps the plain comparison; every Kohn–Sham row has an entry with a CPU-keyed value.
         @test isnothing(override_for(gt("water", nothing), "g_total"))
         @test isnothing(override_for(gt("water", "rijk"), "scf_dft"))
-        @test all(r -> isnothing(override_for(r, "g_total")), [r for r in gruns if haskey(r.dft, :functional)])
-        for e in (override_for(gt("o2", nothing), "g_total"), override_for(gt("water", "rijk"), "g_total"))
+        ks = [r for r in gruns if only(r.kernels) == "g_total" && haskey(r.dft, :functional) && r.dft.functional != "tpss"]
+        @test length(ks) == 10 && all(r -> haskey(override_for(r, "g_total"), "qe_value_by_cpu"), ks)
+        for e in (override_for(gt("o2", nothing), "g_total"), override_for(gt("water", "rijk"), "g_total"), (override_for(r, "g_total") for r in ks)...)
             # The gradient agrees with the central difference to better than 1e-6 Ha/bohr, at a converged SCF.
             @test e["qe_scf"] == "converged" && 0 < e["fd_max_error"] < 1.0e-6
         end
