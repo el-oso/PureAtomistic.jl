@@ -2590,7 +2590,7 @@ function workload_geometry(io, water)
             Gm._rebuild(cbound, Gm._coordinates(mw), 2^31)
         end
         for f in (
-                () -> Gm.CartesianBFGS{T}(; initial_hessian = :lindh),
+                () -> Gm.CartesianBFGS{T}(; initial_hessian = :identity),
                 () -> Gm.CartesianLBFGS{T}(; m = 0),
                 () -> Gm.step!(Gm.CartesianBFGS{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),
                 () -> Gm.step!(Gm.CartesianLBFGS{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),

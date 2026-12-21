@@ -77,7 +77,7 @@ end
     s = OptimizationState{Float64}(zeros(3, 2), -1.0, fill(1.0e-5, 3, 2), 3, 1.0e-9, 1.0e-4)
     @test converged(CartesianBFGS(), s) == converged(OptimizationOptions{Float64}(), s) == true
     @test converged(CartesianLBFGS(), s)
-    @test_throws "geometry: CartesianBFGS has the initial Hessian :lindh_simplified, got :lindh" CartesianBFGS(; initial_hessian = :lindh)
+    @test_throws "geometry: CartesianBFGS has the initial Hessian :lindh_simplified or :lindh, got :identity" CartesianBFGS(; initial_hessian = :identity)
     @test_throws "geometry: CartesianLBFGS needs m of at least 1, got 0" CartesianLBFGS(; m = 0)
     @test_throws "geometry: this CartesianBFGS is not bound" step!(CartesianBFGS(), s)
     @test_throws "geometry: this CartesianLBFGS is not bound" step!(CartesianLBFGS(), s)
@@ -159,5 +159,35 @@ end
         copyto!(opt.g, G)
         state = OptimizationState(copy(X0), E, copy(G))
         @test (@test_noalloc step!(opt, state)) === :stepped
+    end
+end
+
+@testitem "cartesian: lindh initial hessian" tags = [:checks] setup = [Fixtures, RICCheck] begin
+    using QuantumEngine.SCF: HartreeFock, PackedJK
+    using QuantumEngine.Gradients: Evaluator
+    using QuantumEngine.Geometry: Geometry, optimize, CartesianBFGS, OptimizationOptions
+    using QuantumEngine.System: Atom, Molecule
+    using LinearAlgebra: I, diagind
+    using StrictModeTest: test_signatures
+    mol = Fixtures.water()
+    ev = Evaluator(HartreeFock(PackedJK()), "sto-3g")
+    tight = OptimizationOptions{Float64}(; grad_tol = 1.0e-7, rms_grad_tol = 1.0e-7, energy_tol = 1.0e-12, step_tol = 1.0e-5)
+    optimize(ev, mol; optimizer = CartesianBFGS(; initial_hessian = :lindh), options = tight)
+    t = @elapsed res = optimize(ev, mol; optimizer = CartesianBFGS(; initial_hessian = :lindh), options = tight)
+    ref = optimize(ev, mol; optimizer = CartesianBFGS(), options = tight)
+    println("water RHF/STO-3G from :lindh: $(res.steps) steps, $(res.evaluations) evaluations, E = $(res.energy), $(round(t; digits = 2)) s; from :lindh_simplified: $(ref.steps) steps, E = $(ref.energy)")
+    @test res.converged && ref.converged
+    @test abs(res.energy - ref.energy) <= 1.0e-9
+    @test maximum(abs, RICCheck.distances(res.geometry) .- RICCheck.distances(ref.geometry)) <= 1.0e-4
+    # The start inverse Hessian is the inverse of the Lindh model plus 0.05 on the diagonal.
+    for T in (Float64, Float32)
+        m = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms])
+        o = Geometry._bind(CartesianBFGS{T}(; initial_hessian = :lindh), nothing, m, OptimizationOptions{T}(), 2^31)
+        H = Geometry.model_hessian(m, Val(:lindh))
+        H[diagind(H)] .+= T(0.05)
+        @test o.H * H ≈ I atol = 100 * eps(T) * 9
+        @test o.H0 == o.H
+        sigs = Any[(Geometry._lindh_start!, (Matrix{T}, typeof(o.mol))), (Geometry._cartesian_bfgs, (Type{T}, Symbol, Nothing, typeof(o.mol), OptimizationOptions{T}, Vector{Geometry.Constraint{T}}, Int))]
+        @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
     end
 end

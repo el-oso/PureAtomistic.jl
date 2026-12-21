@@ -76,8 +76,6 @@ end
         @test res.converged && res.steps == length(cap) == 4 && res.evaluations == 4
         @test all(i -> abs(res.energies[i] - cap[i].energy) <= etol, 1:4)
         @test all(i -> abs(res.gnorms[i] - cap[i].gnorm) <= gtol, 1:4)
-        # Step 1 is the shared input geometry, so its energy and norm are a plain comparison of the method.
-        @test abs(res.energies[1] - cap[1].energy) <= etol
         final = [res.geometry[k, a] for a in 1:3 for k in 1:3] .* QuantumEngine.Units.BOHR_TO_ANGSTROM
         @test maximum(abs, final .- ref_geometry) <= xtol
         @test abs(res.energy - OracleHarness.reference(case, "total_energy")) <= etol
@@ -120,7 +118,7 @@ end
     mktempdir() do dir
         path = write_case(dir, "h2_opt")
         res = optimize_from_input(path)
-        # The log holds the oracle's lines of every step, byte for byte from the same formatter.
+        # The log holds one oracle-format line per step; its step numbers, energies and gradient norms are parsed back and compared.
         log = read(joinpath(dir, "h2_opt.log"), String)
         steps = OracleHarness.opt_steps(log)
         @test [s.step for s in steps] == collect(1:(res.steps))

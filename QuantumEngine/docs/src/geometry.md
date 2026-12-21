@@ -108,6 +108,9 @@ the starting value when the input gives none). [`constraint_rows!`](@ref Quantum
 gives the rows `B_c` and residuals `r`: three unit rows per frozen atom, the B-matrix row of the
 primitive for the others, a dihedral residual wrapped into (−π, π].
 
+A `Constraint{T}` holds its `kind` (an `Input.ConstraintKind`), `atoms::NTuple{4, Int}` (unused entries
+0), the `target` (bohr or radians) and, for a frozen atom, its starting `position`.
+
 Each step solves the QP `min ½ dᵀ H d + gᵀ d` subject to `C d = −r`, whose KKT system is
 `[H Cᵀ; C 0] [d; λ] = [−g; −r]`. `CartesianBFGS` holds the inverse Hessian and solves it in the
 range space of the constraints ([`range_space_step!`](@ref QuantumEngine.Geometry.range_space_step!)):
@@ -210,6 +213,12 @@ and `_t4.json`, raw samples kept), the fastest KKT arm beats PureDAQP (the faste
 rows) by more than the A/A band (at most 0.038) on every cell, with a step within the agreement bound.
 Only PureDAQP was timed: PureIPM and IPNewton fail the proofs above. Speed-up is PureDAQP time divided
 by KKT time; the fastest KKT arm is `getrf!` on water and Bunch–Kaufman on benzene and tetraglycine.
+
+The gate timed one PureQP solver, PureDAQP, because PureIPM and IPNewton failed the proofs; it ran on one
+Linux machine (the Ryzen above), as the QuantumEngine speed gate needs one machine and the Mac, a second
+microarchitecture, is not required. [`constrained_step`](@ref QuantumEngine.Geometry.constrained_step) and
+[`constrained_step!`](@ref QuantumEngine.Geometry.constrained_step!) have no `solver` argument: the gate
+chose the direct KKT solve, so the step is always that solve.
 
 | molecule | n | speed-up, 1 thread | speed-up, 4 threads | fastest KKT arm |
 |---|---|---|---|---|

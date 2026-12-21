@@ -243,6 +243,17 @@ end
     text = String(take!(traj))
     @test count("E = ", text) == res.steps
     @test endswith(strip(split(text, "E = ")[end][1:(findfirst('\n', split(text, "E = ")[end]) - 1)]), string(res.energies[end]))
+    # The last frame lists every atom, at the result geometry (angstrom in the file, bohr in the result).
+    lines = split(text, '\n'; keepempty = false)
+    natom = length(mol.atoms)
+    frame = lines[(end - natom - 1):end]
+    @test parse(Int, frame[1]) == natom
+    @test length(lines) == res.steps * (natom + 2)
+    for a in 1:natom
+        f = split(frame[2 + a])
+        @test f[1] == mol.atoms[a].symbol
+        @test [parse(Float64, x) for x in f[2:4]] ≈ res.geometry[:, a] .* QuantumEngine.Units.BOHR_TO_ANGSTROM atol = 1.0e-5
+    end
 end
 
 @testitem "ric: contract" begin

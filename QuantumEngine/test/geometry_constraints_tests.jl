@@ -422,12 +422,14 @@ end
     end
 end
 
-@testitem "constraints: internals are type-stable" tags = [:checks] begin
+@testitem "constraints: internals are type-stable" tags = [:checks] setup = [Fixtures, ConstraintCheck] begin
     using StrictModeTest: test_signatures
-    using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace
+    using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace, RICOptimizer, OptimizationOptions
     sigs = Any[]
     for T in (Float64, Float32)
         M, V, C = Matrix{T}, Vector{T}, Vector{Constraint{T}}
+        mol = ConstraintCheck.as(T, Fixtures.water())
+        ric = typeof(Geometry._bind(RICOptimizer{T}(), nothing, mol, OptimizationOptions{T}(), 2^31, [ConstraintCheck.bond(mol, 1, 2)]))
         append!(
             sigs, Any[
                 (Geometry._rows_residuals!, (M, V, C, M)), (Geometry._stretch_entries!, (M, Int, Int, Int, M)),
@@ -439,6 +441,7 @@ end
                 (Geometry._point, (M, Int)), (Geometry._check_entries, (M, Int, M, NTuple{2, Int})),
                 (Geometry._primitive_entries!, (M, Int, Geometry.Primitive, M)), (Geometry._satisfied, (V, C, T)),
                 (Geometry._check_constraints, (ConstraintWorkspace{T}, C, M)),
+                (Geometry._constrained_internal_step!, (ric, M)),
             ]
         )
     end
@@ -487,4 +490,21 @@ end
     @test_throws "geometry: CartesianLBFGS takes no constraints (it holds no Hessian to pose the constrained step with); use CartesianBFGS() or RICOptimizer()" optimize(
         GeometryModels.MorsePairs{Float64}(0.2, 1.0, 2.9), mol; constraints = [ConstraintCheck.frozen(mol, 1)], optimizer = CartesianLBFGS()
     )
+end
+
+@testitem "ric step!: constrained allocation-free" tags = [:checks] setup = [RICCheck, Fixtures, ConstraintCheck] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, OptimizationState, step!
+    for T in (Float64, Float32)
+        mol = ConstraintCheck.as(T, Fixtures.water())
+        X0 = Geometry._coordinates(mol)
+        model = RICCheck.BufferedHarmonic(T(0.5), X0 .+ T(0.05) .* T[1 -1 0; 0 1 -1; 1 0 1])
+        cs = [ConstraintCheck.bond(mol, 1, 2), ConstraintCheck.frozen(mol, 3)]
+        opt = Geometry._bind(RICOptimizer{T}(), model, mol, OptimizationOptions{T}(), 2^31, cs)
+        E, G = model(mol)
+        copyto!(opt.g, G)
+        state = OptimizationState(copy(X0), E, copy(G))
+        @test (@test_noalloc step!(opt, state)) === :stepped
+        @test (@test_noalloc Geometry._constrained_internal_step!(opt, state.X)) === nothing
+    end
 end

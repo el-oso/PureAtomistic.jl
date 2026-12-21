@@ -3,7 +3,7 @@
 
 The quasi-Newton minimizer in Cartesian coordinates of the oracle's `bfgs.rs`, which its `optimize`
 command runs. The inverse Hessian starts at the inverse of the model Hessian `initial_hessian` at the
-starting geometry (only `:lindh_simplified`, [`model_hessian!`](@ref)). Each step takes
+starting geometry (`:lindh_simplified` or the Lindh (1995) form `:lindh`, [`model_hessian!`](@ref); the Lindh form is positive semidefinite, so `0.05` is added to its diagonal as the simplified form does). Each step takes
 `p = −H⁻¹ g`; when `p` is not a descent direction (`gᵀp ≥ 0`) the inverse Hessian is reset to its
 start and `p = −g`. `p` is scaled so that no atom moves more than 0.10 bohr, the line search of
 [`RICOptimizer`](@ref) (Armijo, `c₁ = 1e-4`, quadratic interpolation, a trial accepted below
@@ -37,13 +37,14 @@ mutable struct CartesianBFGS{T <: AbstractFloat, F} <: AbstractOptimizer
     const cs::Vector{Constraint{T}}
     const cws::ConstraintWorkspace{T}
     const qws::RangeSpaceWorkspace{T}
+    const initial_hessian::Symbol
     evaluations::Int
 end
 
 function CartesianBFGS{T}(; initial_hessian::Symbol = :lindh_simplified) where {T <: AbstractFloat}
-    initial_hessian === :lindh_simplified ||
-        throw(ArgumentError(@msg("geometry: CartesianBFGS has the initial Hessian :lindh_simplified, got :$(initial_hessian)")))
-    return _cartesian_bfgs(T, nothing, Molecule(Atom{T}[]), OptimizationOptions{T}(), Constraint{T}[], 2^31)
+    initial_hessian in (:lindh_simplified, :lindh) ||
+        throw(ArgumentError(@msg("geometry: CartesianBFGS has the initial Hessian :lindh_simplified or :lindh, got :$(initial_hessian)")))
+    return _cartesian_bfgs(T, initial_hessian, nothing, Molecule(Atom{T}[]), OptimizationOptions{T}(), Constraint{T}[], 2^31)
 end
 
 CartesianBFGS(; kw...) = CartesianBFGS{Float64}(; kw...)
@@ -101,21 +102,35 @@ end
 # (`3n × m`), `ρ` and `α`, three vectors of `3n`, `Xt` and `Gp`.
 _cartesian_lbfgs_bytes(::Type{T}, n::Int, m::Int) where {T} = sizeof(T) * (6n * m + 2m + 15n)
 
-function _cartesian_bfgs(::Type{T}, evaluator, mol::Molecule{T, Vector{Atom{T}}}, options, cs::Vector{Constraint{T}}, memory_limit_bytes::Int) where {T}
+# The Lindh model Hessian with `0.05` on the diagonal: its six zero modes would make the Cholesky
+# factorization of the inverse fail.
+function _lindh_start!(H::Matrix{T}, mol::Molecule) where {T}
+    model_hessian!(H, LindhWorkspace{T}(length(mol.atoms)), mol, Val(:lindh))
+    for c in axes(H, 1)
+        H[c, c] += T(_DIAGONAL_SHIFT)
+    end
+    return H
+end
+
+function _cartesian_bfgs(::Type{T}, initial_hessian::Symbol, evaluator, mol::Molecule{T, Vector{Atom{T}}}, options, cs::Vector{Constraint{T}}, memory_limit_bytes::Int) where {T}
     n = length(mol.atoms)
     k = 3n
     m = _row_count(cs)
     H = zeros(T, k, k)
     H0 = zeros(T, isempty(cs) ? k : 0, isempty(cs) ? k : 0)
     if n > 0
-        model_hessian!(H, ModelHessianWorkspace{T}(n), mol, Val(:lindh_simplified))
+        if initial_hessian === :lindh
+            _lindh_start!(H, mol)
+        else
+            model_hessian!(H, ModelHessianWorkspace{T}(n), mol, Val(:lindh_simplified))
+        end
         _spd_inverse!(H, H, "the model Hessian")
         isempty(cs) && copyto!(H0, H)
     end
     return CartesianBFGS{T, typeof(evaluator)}(
         options, evaluator, mol, H, H0, zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k),
         zeros(T, 3, n), zeros(T, 3, n), cs, ConstraintWorkspace{T}(isempty(cs) ? 0 : n, m; memory_limit_bytes),
-        RangeSpaceWorkspace{T}(isempty(cs) ? 0 : k, m; memory_limit_bytes), 0,
+        RangeSpaceWorkspace{T}(isempty(cs) ? 0 : k, m; memory_limit_bytes), initial_hessian, 0,
     )
 end
 
@@ -133,7 +148,7 @@ function _bind(opt::CartesianBFGS{T}, evaluator, mol::Molecule, options::Optimiz
     n = length(template.atoms)
     _check_constraint_atoms(cs, n)
     _check_memory("optimize", _cartesian_bfgs_bytes(T, n, _row_count(cs)), memory_limit_bytes)
-    return _cartesian_bfgs(T, evaluator, template, options, cs, memory_limit_bytes)
+    return _cartesian_bfgs(T, opt.initial_hessian, evaluator, template, options, cs, memory_limit_bytes)
 end
 
 function _bind(opt::CartesianLBFGS{T}, evaluator, mol::Molecule, options::OptimizationOptions{T}, memory_limit_bytes::Int, cs::Vector{Constraint{T}} = Constraint{T}[]) where {T}
