@@ -111,10 +111,10 @@ function _push!(d::DIIS{T}, F::NTuple{N, AbstractMatrix}, e::NTuple{M, AbstractM
     # largest that their quotient is subnormal (below about `floatmin(T)` times the largest). The scaled
     # entries are below 2 in magnitude, so the inner products of the scaled errors cannot overflow,
     # and a small error is not driven into underflow by its own size.
-    p = iszero(emax) ? 0 : max(exponent(emax), exponent(floatmin(T)))
-    s, sinv = ldexp(one(T), p), ldexp(one(T), -p)
+    p = iszero(_value(emax)) ? 0 : max(exponent(_value(emax)), exponent(floatmin(_value_type(T))))
+    s, sinv = T(_pow2(T, p)), T(_pow2(T, -p))
     # The pair the cap drops still counts towards `min_err`, as in the oracle.
-    min_err = typemax(T)
+    min_err = T(typemax(_value_type(T)))
     for k in 1:d.count
         min_err = min(min_err, _error_norm(d, _slot(d, k)))
     end
@@ -181,7 +181,7 @@ function _extrapolate!(F::NTuple{N, AbstractMatrix}, d::DIIS{T}) where {N, T}
         (Base.mightalias(Fc, d.F) || Base.mightalias(Fc, d.E) || Base.mightalias(Fc, d.out)) &&
             throw(ArgumentError("scf: extrapolate! needs an F that does not share memory with the stored pairs"))
     end
-    r = max(T(1.0e-7), 8 * eps(T))
+    r = max(T(1.0e-7), T(8 * eps(_value_type(T))))
     while d.count >= 2
         m = d.count
         sref = one(T)

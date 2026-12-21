@@ -15,7 +15,8 @@ build_basis(
 """
     build_basis(mol::Molecule, name::AbstractString, ::Type{T}; paths = basis_search_paths(), logger = nothing) -> BasisSet{T}
 
-The molecular basis of `mol` in the basis `name`, with element type `T <: AbstractFloat`.
+The molecular basis of `mol` in the basis `name`, with element type `T`: an `AbstractFloat`, or a
+`PureTaylor.Taylor` number with floating-point coefficients (centers that carry derivatives).
 
 The file is `locate_basis_file(name; paths)`, read whole with [`parse_gbs`](@ref). Each atom of
 `mol.atoms`, in its iteration order, gets the shells of the element `basis_element(atom)` in file
@@ -39,7 +40,7 @@ a positive finite `T`, naming the shell's line.
 function build_basis(
         mol::Molecule, name::AbstractString, ::Type{T};
         paths::AbstractVector{<:AbstractString} = basis_search_paths(), logger::Union{Nothing, Logger} = nothing,
-    ) where {T <: AbstractFloat}
+    ) where {T <: Real}
     file = locate_basis_file(name; paths)
     data = open(io -> parse_gbs(io; source = file), file)
     bs = _build_basis(mol, data, T, file, String(name))
@@ -65,6 +66,10 @@ function _basis_note(name::AbstractString, text::AbstractString)
     write(io, text)
     return String(take!(io))
 end
+
+# The floating-point type of the values of `T`: `T` itself, or the coefficient type of a Taylor number.
+_value_type(::Type{T}) where {T <: AbstractFloat} = T
+_value_type(::Type{<:Taylor{N, K, M, V}}) where {N, K, M, V} = V
 
 # The molecular basis of `mol` from `data`, the elements `parse_gbs` read from `file`, in `T`, with
 # `BasisSet.name` `name`. `file` names the source in the error messages. It reads no file and
@@ -105,7 +110,7 @@ function _place_shell(::Type{T}, file::String, sym::String, spec::ShellSpec{Floa
         c[k] = T(prims[k].coefficient)
     end
     # `_renorm_sum` needs each exponent squared to be at least `floatmin(T)`; see its comment.
-    s = all(x -> x * x >= floatmin(T), e) ? _renorm_sum(e, c, l) : zero(T)
+    s = all(x -> x * x >= floatmin(_value_type(T)), e) ? _renorm_sum(e, c, l) : zero(T)
     (s > 0 && isfinite(s)) || throw(
         BasisError(@msg("$(file):$(spec.line): the norm of the $(SHELL_LETTERS[l + 1]) shell of $(sym) is not a positive finite $(nameof(T))"))
     )

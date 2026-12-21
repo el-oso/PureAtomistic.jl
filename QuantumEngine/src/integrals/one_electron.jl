@@ -67,7 +67,7 @@ mutable struct OneElectronWorkspace{T <: Real, F}
         new{T, F}(lmax, E, R, Fm, W, block, comp, scale, boys, nworkers, nao, scratch, acc, workers, busy)
 end
 
-function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!, nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat, F}
+function OneElectronWorkspace(bs::BasisSet{T}; boys::F = boys!, nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: Real, F}
     lmax = _check_lmax(bs)
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     WS = OneElectronWorkspace{T, F}
@@ -448,7 +448,7 @@ Throws a `DimensionMismatch` unless `S` is `nao × nao` (and, for a threaded wor
 has the workspace's `nao`), and an `ArgumentError` for a shell above the workspace's `lmax`, while
 another call runs on a threaded workspace, and for a closed threaded workspace.
 """
-function overlap!(S::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
+function overlap!(S::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: Real}
     _check_one_electron(S, "S", bs, ws)
     ws.nworkers == 1 && return _one_electron!(_overlap_kernel!, S, bs, ws, 1, 1)
     return _threaded_one!(S, bs, ws, 1, _NO_MOLECULE)
@@ -472,7 +472,7 @@ returned; `kinetic` builds the workspace and the matrix. Per axis,
 ket, and `T = T_x S_y S_z + S_x T_y S_z + S_x S_y T_z`. Filled, mirrored and checked as
 [`overlap!`](@ref).
 """
-function kinetic!(Tm::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
+function kinetic!(Tm::AbstractMatrix{T}, bs::BasisSet{T}, ws::OneElectronWorkspace{T}) where {T <: Real}
     _check_one_electron(Tm, "T", bs, ws)
     ws.nworkers == 1 && return _one_electron!(_kinetic_kernel!, Tm, bs, ws, 1, 1)
     return _threaded_one!(Tm, bs, ws, 2, _NO_MOLECULE)
@@ -499,7 +499,7 @@ into one table before it is contracted with `E`. Filled, mirrored and checked as
 [`overlap!`](@ref); a threaded workspace also throws an `ArgumentError` for a molecule other than
 a `Molecule{Float64, Vector{Atom{Float64}}}`.
 """
-function nuclear_attraction!(V::AbstractMatrix{T}, bs::BasisSet{T}, mol::Molecule, ws::OneElectronWorkspace{T}) where {T <: AbstractFloat}
+function nuclear_attraction!(V::AbstractMatrix{T}, bs::BasisSet{T}, mol::Molecule, ws::OneElectronWorkspace{T}) where {T <: Real}
     _check_one_electron(V, "V", bs, ws)
     ws.nworkers == 1 && return _one_electron!(_nuclear_kernel!, V, bs, ws, 1, 1, mol)
     return _threaded_one!(V, bs, ws, 3, mol)

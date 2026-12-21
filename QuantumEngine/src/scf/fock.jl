@@ -86,14 +86,14 @@ takes two densities (an unrestricted reference) through the same `fock!` method.
 abstract type AbstractFockBuilder{T} end
 
 """
-    HFBuilder{T<:AbstractFloat,S} <: AbstractFockBuilder{T}
+    HFBuilder{T<:Real,S} <: AbstractFockBuilder{T}
 
 The Hartree–Fock builder on exact J and K: the J/K store `jk` (a `JKWorkspace` or a `PackedJKWorkspace`
 on the builder's `MDEngine`), the core Hamiltonian `H` and, for each of up to two densities, the
 buffers of the density `P`, its J and K and its Fock matrix `F`, all `Matrix{T}` of size
 `nao × nao`. [`fock_builder`](@ref) makes one and `close` stops the pool of its `JKWorkspace`.
 """
-struct HFBuilder{T <: AbstractFloat, S} <: AbstractFockBuilder{T}
+struct HFBuilder{T <: Real, S} <: AbstractFockBuilder{T}
     jk::S
     H::Matrix{T}
     P::NTuple{2, Matrix{T}}
@@ -131,11 +131,11 @@ pool.
 function fock_builder(
         m::HartreeFock{PackedJK}, ref::AbstractReference, bs::BasisSet{T}, mol::Molecule, S::AbstractMatrix,
         H::AbstractMatrix; nworkers::Int, memory_limit_bytes::Int, boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
+    ) where {T <: Real, F, G}
     _check_builder(m, bs, nworkers, memory_limit_bytes, 0)
     Hm = _builder_H(T, bs.nao, S, H)
     P, J, K, Fb = _hf_buffers(Hm)
-    store = PackedERI(MDEngine(bs; boys = boys_eri); memory_limit_bytes, nworkers)
+    store = PackedERI(MDEngine(bs; boys = boys_eri, thresholds = _packed_thresholds(T)); memory_limit_bytes, nworkers)
     # The workspace opens a worker pool when `nworkers > 1`: it is built last, so nothing after it
     # can throw and leave the pool open.
     ws = PackedJKWorkspace(store; nworkers, memory_limit_bytes)
@@ -155,6 +155,12 @@ function fock_builder(
     ws = JKWorkspace(eng; nworkers, memory_limit_bytes)
     return HFBuilder{T, typeof(ws)}(ws, Hm, P, J, K, Fb)
 end
+
+# The screening thresholds of the packed store. Screening compares values, and an integral that
+# vanishes by symmetry has a value of zero and first-order parts that need not be: a store on Taylor
+# centers keeps every integral (the prefactor and exponent cuts act on positive quantities and stay).
+_packed_thresholds(::Type{T}) where {T <: AbstractFloat} = IntegralThresholds{T}()
+_packed_thresholds(::Type{T}) where {T <: Taylor} = IntegralThresholds{T}(; schwarz = 0, density = 0, primitive = 0)
 
 function _check_nworkers(nworkers::Int)
     nworkers >= 1 || throw(ArgumentError(@msg("scf: fock_builder needs nworkers ≥ 1, got $(nworkers)")))

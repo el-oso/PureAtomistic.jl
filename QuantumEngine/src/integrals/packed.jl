@@ -2,7 +2,7 @@
 # Coulomb and exchange matrices it gives.
 
 """
-    PackedERI{T<:AbstractFloat}
+    PackedERI{T<:Real}
     PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int, nworkers::Int = 1) -> PackedERI{T}
 
 The electron-repulsion integrals `(μν|λσ)` of the engine's basis set (`nao` functions), stored
@@ -26,7 +26,7 @@ of the store exceed `memory_limit_bytes`; nothing is allocated before this check
 `ArgumentError` too for `nworkers < 1`, for `nworkers` above `Threads.nthreads(:default)`, and when
 open threaded workspaces keep the threads the workers need.
 """
-struct PackedERI{T <: AbstractFloat}
+struct PackedERI{T <: Real}
     nao::Int
     eri::Vector{T}
     PackedERI{T}(nao, eri) where {T} = new{T}(nao, eri)
@@ -56,7 +56,7 @@ function _check_packed_eri(::Type{T}, nao::Int, memory_limit_bytes::Int) where {
     return nothing
 end
 
-function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int, nworkers::Int = 1) where {T <: AbstractFloat}
+function PackedERI(eng::MDEngine{T}; memory_limit_bytes::Int, nworkers::Int = 1) where {T <: Real}
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nao = eng.basis.nao
     npair = nao * (nao + 1) ÷ 2
@@ -228,7 +228,7 @@ struct _PackedJob{T}
 end
 
 """
-    PackedJKWorkspace{T<:AbstractFloat}
+    PackedJKWorkspace{T<:Real}
     PackedJKWorkspace(store::PackedERI{T}; nworkers::Int = 1, memory_limit_bytes::Int = 2^31) -> PackedJKWorkspace{T}
 
 The Coulomb and exchange matrices of `store` on `nworkers` chunks: `jk!(J, K, ws, densities)` takes
@@ -250,7 +250,7 @@ Throws an `ArgumentError` for `nworkers < 1`, for a store and buffers that need 
 memory_limit_bytes = …"`), and for `nworkers` above `Threads.nthreads(:default)` or when the open
 threaded workspaces keep the threads the workers need, checked in that order.
 """
-mutable struct PackedJKWorkspace{T <: AbstractFloat}
+mutable struct PackedJKWorkspace{T <: Real}
     const store::PackedERI{T}
     const nworkers::Int
     const accJ::Vector{Matrix{T}}
@@ -262,7 +262,7 @@ mutable struct PackedJKWorkspace{T <: AbstractFloat}
         new{T}(store, nworkers, accJ, accK, dens, workers, busy)
 end
 
-function PackedJKWorkspace(store::PackedERI{T}; nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: AbstractFloat}
+function PackedJKWorkspace(store::PackedERI{T}; nworkers::Int = 1, memory_limit_bytes::Int = 2^31) where {T <: Real}
     nworkers >= 1 || throw(ArgumentError(@msg("integrals: nworkers must be ≥ 1, got $(nworkers)")))
     nao = store.nao
     nworkers > 1 && _check_packed_workspace(T, nao, nworkers, memory_limit_bytes)

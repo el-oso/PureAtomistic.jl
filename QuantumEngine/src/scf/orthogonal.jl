@@ -32,12 +32,12 @@ function lowdin_orthogonalizer!(
     symmetric_eigen!(λ, U, S, ws)
     λmin = λ[1]
     t = overlap_tol(T, n, λ[n]; tol)
-    λmin < -t && throw(NumericalError(@msg("overlap matrix is not positive definite (λ_min = $(string(λmin)))")))
+    λmin < -t && throw(NumericalError(@msg("overlap matrix is not positive definite (λ_min = $(string(_value(λmin))))")))
     k = count(<(t), λ)
     if k > 0
         lenient || throw(
             NumericalError(
-                @msg("overlap matrix has $(k) eigenvalues below $(string(t)) (λ_min = $(string(λmin))); the basis is nearly linearly dependent")
+                @msg("overlap matrix has $(k) eigenvalues below $(string(_value(t))) (λ_min = $(string(_value(λmin)))); the basis is nearly linearly dependent")
             )
         )
         ws.nfloored = k

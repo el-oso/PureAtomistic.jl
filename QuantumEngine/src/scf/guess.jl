@@ -32,7 +32,7 @@ spin channel (`N` = 1 restricted, 2 unrestricted), as a checkpoint restart passe
 are stored as `Matrix{T}` and `Vector{T}`; each `P` and `C` is `n × n` and each `occ` has length `n`,
 for one `n`; arrays that already have those types are stored as given, not copied. The second form
 takes `T` from the first density. An `N` other than 1 or 2, tuples whose lengths are not `N`, a `T`
-that is not an `AbstractFloat`, and an array whose element type is not `T` or whose axes do not start
+that is not a floating-point type (`float(T) !== T`), and an array whose element type is not `T` or whose axes do not start
 at 1 throw an `ArgumentError`; sizes that do not match throw a `DimensionMismatch`.
 """
 struct DensityGuess{N, T}
@@ -44,7 +44,7 @@ struct DensityGuess{N, T}
         length(P) == length(C) == length(occ) == N || throw(
             ArgumentError(@msg("scf: DensityGuess{$(N)} needs $(N) of each of P, C and occ, got $(length(P)), $(length(C)) and $(length(occ))")),
         )
-        T <: AbstractFloat || throw(ArgumentError(@msg("scf: DensityGuess needs a floating-point element type, got $(nameof(T))")))
+        float(T) === T || throw(ArgumentError(@msg("scf: DensityGuess needs a floating-point element type, got $(nameof(T))")))
         _check_guess_arrays(P, T, "P")
         _check_guess_arrays(C, T, "C")
         _check_guess_arrays(occ, T, "occ")

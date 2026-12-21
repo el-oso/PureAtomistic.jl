@@ -22,7 +22,7 @@ occupations of `P`, `components` the energy terms of the last iteration, and `en
 energy, `‖F‖_F` of its Fock matrix, `‖P‖_F` and the largest |entry| of its input density), and
 `floors_checked` says whether the thresholds have passed the floor check.
 """
-mutable struct SCFState{T <: AbstractFloat, R <: AbstractReference, N, B <: AbstractFockBuilder{T}}
+mutable struct SCFState{T <: Real, R <: AbstractReference, N, B <: AbstractFockBuilder{T}}
     const reference::R
     const options::SCFOptions{T}
     const builder::B
@@ -135,7 +135,7 @@ function SCFState(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod;
         options::SCFOptions{T} = SCFOptions{T}(), guess = DefaultGuess(), S = nothing, H = nothing,
         logger::Logger = Logger(devnull, devnull; verbosity = Silent), boys::F = boys!, boys_eri::G = boys,
-    ) where {T <: AbstractFloat, F, G}
+    ) where {T <: Real, F, G}
     start = _start_guess(guess, ref, T)
     return _checked_state(ref, mol, bs, method, options, start, S, H, logger, boys, boys_eri)
 end
@@ -144,7 +144,7 @@ end
 function _checked_state(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
         S, H, logger::Logger, boys::F, boys_eri::G,
-    ) where {T <: AbstractFloat, F, G}
+    ) where {T <: Real, F, G}
     _check_reference_options(ref, options)
     _check_reference_method(ref, method)
     _check_newton(ref, method, options)
@@ -199,7 +199,7 @@ _sad_start(start::StartGuess, mol, bs::BasisSet{T}, Shalf, o, boys::F, boys_eri:
 function _new_state(
         ref::AbstractReference, mol::Molecule, bs::BasisSet{T}, method::AbstractMethod, options::SCFOptions{T}, start::StartGuess,
         spherical::_SphericalAtom{T}, maxocc::Int, S, H, logger::Logger, boys::F, boys_eri::G,
-    ) where {T <: AbstractFloat, F, G}
+    ) where {T <: Real, F, G}
     na, nb = nalpha(mol), nbeta(mol)
     n = bs.nao
     Sm, Hm = _one_electron(bs, mol, S, H, boys, options)

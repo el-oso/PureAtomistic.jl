@@ -57,6 +57,76 @@ function symmetric_eigen!(
     return λ
 end
 
+# A first-order Taylor matrix `A = A₀ + Σ_j t_j A_j` (every variable stored): the eigenpairs of `A₀`
+# by the solver above, and their first-order parts by first-order perturbation theory,
+# `∂λ_k/∂t_j = (Vᵀ A_j V)_kk` and `∂v_k/∂t_j = Σ_{i ≠ k} v_i (Vᵀ A_j V)_ik / (λ_k − λ_i)`. The solver
+# itself is not differentiated: an off-diagonal entry that is zero by symmetry in `A₀` but not in
+# `A_j` deflates in the QL iteration on its value, and the coupling it carries in `A_j` is lost.
+# Pairs whose eigenvalues differ by at most `1e3 eps |λ|_max` are treated as degenerate and get no
+# mixing: a rotation within a degenerate set leaves every function of the set (a density over
+# occupied orbitals) unchanged only when `(Vᵀ A_j V)` vanishes between its members.
+function symmetric_eigen!(
+        λ::AbstractVector{S}, V::AbstractMatrix{S}, A::AbstractMatrix{S}, ws::EigenWorkspace{S},
+    ) where {N, M, F <: AbstractFloat, L, S <: Taylor{N, 1, M, F, L}}
+    M == (1 << N) - 1 || throw(ArgumentError(@msg("scf: symmetric_eigen! on Taylor numbers needs every variable stored")))
+    n = ws.n
+    length(λ) == n || throw(DimensionMismatch(@msg("scf: symmetric_eigen! needs λ of length $(n), got $(length(λ))")))
+    size(V) == (n, n) ||
+        throw(DimensionMismatch(@msg("scf: symmetric_eigen! needs V of size ($(n), $(n)), got ($(size(V, 1)), $(size(V, 2)))")))
+    size(A) == (n, n) ||
+        throw(DimensionMismatch(@msg("scf: symmetric_eigen! needs A of size ($(n), $(n)), got ($(size(A, 1)), $(size(A, 2)))")))
+    iszero(n) && return λ
+    r0, c0 = first(axes(A, 1)) - 1, first(axes(A, 2)) - 1
+    A0 = Matrix{F}(undef, n, n)
+    for j in 1:n, i in 1:n
+        A0[i, j] = value(A[r0 + max(i, j), c0 + min(i, j)])
+    end
+    λ0, V0 = Vector{F}(undef, n), Matrix{F}(undef, n, n)
+    symmetric_eigen!(λ0, V0, A0, EigenWorkspace{F}(n))
+    tol = 1000 * eps(F) * max(abs(λ0[1]), abs(λ0[n]))
+    dλ, dV = zeros(F, n, N), zeros(F, n, n, N)
+    Aj, B = Matrix{F}(undef, n, n), Matrix{F}(undef, n, n)
+    for v in 1:N
+        for j in 1:n, i in 1:n
+            Aj[i, j] = A[r0 + max(i, j), c0 + min(i, j)].c[v + 1]
+        end
+        B .= transpose(V0) * Aj * V0
+        for k in 1:n
+            dλ[k, v] = B[k, k]
+            for i in 1:n
+                (i == k || abs(λ0[k] - λ0[i]) <= tol) && continue
+                c = B[i, k] / (λ0[k] - λ0[i])
+                for p in 1:n
+                    dV[p, k, v] += V0[p, i] * c
+                end
+            end
+        end
+    end
+    l0 = firstindex(λ) - 1
+    vr, vc = first(axes(V, 1)) - 1, first(axes(V, 2)) - 1
+    for k in 1:n
+        λ[l0 + k] = S(ntuple(q -> q == 1 ? λ0[k] : dλ[k, q - 1], Val(L)))
+        for p in 1:n
+            V[vr + p, vc + k] = S(ntuple(q -> q == 1 ? V0[p, k] : dV[p, k, q - 1], Val(L)))
+        end
+    end
+    return λ
+end
+
+# The floating-point type of the values of `T` (`T` itself, or the coefficient type of a Taylor
+# number), the value of `x`, and 2^k in that type. The scalings by powers of two and the thresholds
+# of the solver act on values: a power of two is a constant, so scaling by it is exact in every
+# coefficient of a Taylor number.
+_value_type(::Type{T}) where {T <: AbstractFloat} = T
+_value_type(::Type{<:Taylor{N, K, M, V}}) where {N, K, M, V} = V
+_value(x::AbstractFloat) = x
+_value(x::Taylor) = value(x)
+_pow2(::Type{T}, k::Int) where {T} = ldexp(one(_value_type(T)), k)
+# √(g² + 1) without overflow: `hypot` for a float; for a Taylor number, whose `hypot` needs `eps` of
+# its type, the same value through `|g| √(1 + g⁻²)` when `|g| > 1`.
+_hypot1(g::AbstractFloat) = hypot(g, one(g))
+_hypot1(g::Taylor) = abs(value(g)) > 1 ? abs(g) * sqrt(one(g) + inv(g)^2) : sqrt(g * g + one(g))
+
 # Golub & Van Loan, Matrix Computations, 4th ed., §8.3 (the symmetric QR algorithm, in its QL form).
 
 # The lower triangle of `A` into both triangles of `W`, scaled by a power of two that brings the
@@ -81,16 +151,16 @@ function _copy_lower_scaled!(W::Matrix{T}, A::AbstractMatrix{T}) where {T}
     for j in axes(W, 2), i in (j + 1):lastindex(W, 1)
         W[j, i] = W[i, j]
     end
-    iszero(amax) && return one(T)
-    k = exponent(amax)
+    iszero(_value(amax)) && return one(T)
+    k = exponent(_value(amax))
     # 2^−k in two factors, each finite: 2^−k itself overflows when amax is subnormal. Each product
     # is exact except where an entry ends below floatmin(T).
     h = -k ÷ 2
-    s1, s2 = ldexp(one(T), h), ldexp(one(T), -k - h)
+    s1, s2 = _pow2(T, h), _pow2(T, -k - h)
     for i in eachindex(W)
         W[i] = W[i] * s1 * s2
     end
-    return ldexp(one(T), k)
+    return T(_pow2(T, k))
 end
 
 # The symmetric `ws.A`, held in both triangles, reduced to the tridiagonal `ws.d`, `ws.e` by the
@@ -117,7 +187,7 @@ function _tridiagonalize!(ws::EigenWorkspace{T}) where {T}
             x = abs(a[i, k])
             cmax = ifelse(x > cmax, x, cmax)
         end
-        s = cmax >= floatmin(T) ? ldexp(one(T), -exponent(cmax)) : zero(T)
+        s = cmax >= floatmin(_value_type(T)) ? _pow2(T, -exponent(_value(cmax))) : zero(_value_type(T))
         σ = zero(T)
         for i in (k + 2):n
             σ += (a[i, k] * s)^2
@@ -370,7 +440,7 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
         while true
             m = l
             while m < n
-                abs(e[m]) <= eps(T) * (abs(d[m]) + abs(d[m + 1])) + sqrt(floatmin(T)) && break
+                abs(e[m]) <= eps(_value_type(T)) * (abs(d[m]) + abs(d[m + 1])) + sqrt(floatmin(_value_type(T))) && break
                 m += 1
             end
             m == l && break
@@ -379,7 +449,7 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
             steps += 1
             # The Wilkinson shift: the eigenvalue of the leading 2×2 block nearer to d[l].
             g = (d[l + 1] - d[l]) / (2 * e[l])
-            r = hypot(g, one(T))
+            r = _hypot1(g)
             g = d[m] - d[l] + e[l] / (g + copysign(r, g))
             s, c, p = one(T), one(T), zero(T)
             last = l
@@ -392,7 +462,7 @@ function _ql!(ws::EigenWorkspace{T}) where {T}
                 # normal or subnormal, is then at most eps(T)/2 times the sum. Otherwise, as for entries far
                 # below the largest one, the rotation comes from f and g scaled by a power of two.
                 h = muladd(g, g, f * f)
-                if floatmin(T) <= h <= floatmax(T)
+                if floatmin(_value_type(T)) <= h <= floatmax(_value_type(T))
                     r = sqrt(h)
                     s, c = f / r, g / r
                 else
@@ -439,11 +509,11 @@ end
 # non-finite r, so the step limit reports it.
 function _scaled_rotation(f::T, g::T) where {T}
     m = max(abs(f), abs(g))
-    (iszero(m) || !isfinite(m)) && return m, zero(T), one(T)
-    k = exponent(m)
-    fs, gs = ldexp(f, -k), ldexp(g, -k)
+    (iszero(_value(m)) || !isfinite(m)) && return m, zero(T), one(T)
+    k = exponent(_value(m))
+    fs, gs = f * _pow2(T, -k), g * _pow2(T, -k)
     rs = sqrt(fs * fs + gs * gs)
-    return ldexp(rs, k), fs / rs, gs / rs
+    return rs * _pow2(T, k), fs / rs, gs / rs
 end
 
 # Rotations hi and hi − 1 (or hi alone when hi − 1 < lo), in that order, rotation i acting on columns

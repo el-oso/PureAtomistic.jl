@@ -14,6 +14,7 @@ module Basis
 
 using StaticArrays: SVector
 using StrictMode: @strict_policy
+using PureTaylor: Taylor
 using ..Errors: @msg, BasisError, JSONSyntaxError
 using ..IO: input_line, is_decimal_int, is_path_separator, parse_coordinate, Logger, log_print, Normal
 using ..IO: JSONValue, JSONInt, JSONBigInt, JSONFloat, JSONString, JSONArray, JSONObject, parse_json_value

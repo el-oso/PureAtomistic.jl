@@ -45,7 +45,7 @@ The options of a self-consistent field run in the floating-point type `T`, `Floa
 
 An invalid value throws an `ArgumentError` whose message starts with `scf:`.
 """
-struct SCFOptions{T <: AbstractFloat}
+struct SCFOptions{T <: Real}
     max_iterations::Int
     energy_tol::T
     commutator_tol::T
@@ -73,7 +73,7 @@ struct SCFOptions{T <: AbstractFloat}
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
             beta_break, smearing, smearing_width, nworkers, memory_limit_bytes, lenient, rohf_canonicalization,
             newton_below,
-        ) where {T <: AbstractFloat}
+        ) where {T <: Real}
         o = new(
             max_iterations, energy_tol, commutator_tol, density_tol, auto_tolerances, converge_all, diis,
             diis_subspace, diis_start, damping, level_shift, auto_stabilize, robust, diis_reset_threshold,
@@ -94,7 +94,7 @@ function SCFOptions{T}(;
         beta_break = 0.99, smearing = :none, smearing_width = 0, nworkers = 1,
         memory_limit_bytes = 512_000_000, lenient = false, rohf_canonicalization = (0.5, 0.5, 0.5),
         newton_below = 0,
-    ) where {T <: AbstractFloat}
+    ) where {T <: Real}
     e, c, d, auto = _tolerances(T, energy_tol, commutator_tol, density_tol)
     return SCFOptions{T}(
         max_iterations, e, c, d, auto, converge_all, diis, diis_subspace, diis_start, damping,
@@ -108,7 +108,7 @@ end
 # Float64 defaults `min(100 e, 1e-5)` and `min(10 e, 1e-5)` compare `e` with the cap divided by the
 # factor: the product `10 * 1e-6` rounds to 9.999999999999999e-6, below the cap, so the default
 # `e = 1e-6` would not give `density_tol = 1e-5`.
-function _tolerances(::Type{T}, e, c, d) where {T <: AbstractFloat}
+function _tolerances(::Type{T}, e, c, d) where {T <: Real}
     if T === Float64
         ev = e === nothing ? 1.0e-6 : Float64(e)
         cv = c === nothing ? (ev >= 1.0e-7 ? 1.0e-5 : 100 * ev) : Float64(c)
@@ -128,13 +128,13 @@ function _canonicalization(::Type{T}, c) where {T}
     return (T(c[1]), T(c[2]), T(c[3]))
 end
 
-function _check_positive(x::AbstractFloat, name::String)
+function _check_positive(x::Real, name::String)
     x > 0 || throw(ArgumentError(@msg("scf: $(name) must be positive, got $(Float64(x))")))
     return nothing
 end
 
 function _validate(o::SCFOptions{T}) where {T}
-    _has_floors(T) || throw(ArgumentError(@msg("scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got $(nameof(T))")))
+    _has_floors(_value_type(T)) || throw(ArgumentError(@msg("scf: SCFOptions needs Float64 or Float32, which have tolerance floors, got $(nameof(T))")))
     o.max_iterations >= 1 || throw(ArgumentError(@msg("scf: max_iterations must be ≥ 1, got $(o.max_iterations)")))
     if o.auto_tolerances
         T === Float64 && throw(ArgumentError("scf: auto_tolerances is for types other than Float64"))
@@ -235,4 +235,4 @@ The eigenvalue threshold of the overlap matrix of a basis of size `n` whose larg
 `λmax`: `max(tol, n eps(T) λmax)`, the larger of the requested threshold and the backward error of a
 symmetric eigensolve in `T`.
 """
-overlap_tol(::Type{T}, n::Integer, λmax; tol::Real = 1.0e-10) where {T <: AbstractFloat} = max(T(tol), T(n) * eps(T) * T(λmax))
+overlap_tol(::Type{T}, n::Integer, λmax; tol::Real = 1.0e-10) where {T <: Real} = max(T(tol), T(n) * eps(_value_type(T)) * T(λmax))
