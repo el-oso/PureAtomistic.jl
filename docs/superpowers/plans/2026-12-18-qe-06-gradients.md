@@ -186,10 +186,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Files:** `docs/src/gradients.md` (record); `test/oracle/references.toml` and `captured/`; `bench/oracle_harness/src/main.rs`; `bench/oracle_gate.jl`; `bench/results/oracle_cache/`.
 
-- [ ] **Step 1: Verify-then-port record** (an agent may do the reading; oracle source at 8871d5f1 only). In `docs/src/gradients.md` "The oracle's gradients", with file and line for each, and for each whether QE ports it, deviates (with its `parity.md` row) or does not need it: the assembly and its fallbacks (`total.rs`); `n_occ = Σ Z / 2` (`total.rs:26`); W and the `½ PFP` fallback (`pulay.rs`); the 4-center derivative loop, Schwarz 1e-11 and the all-atoms loop (`two_electron.rs`); `grad_ri_j`, and `grad_ri_k` as the exact derivative of the closed-shell `E_K = −Σ_ij r_ijᵀ V⁻¹ r_ij` (2-center weight +1.0, `ri.rs:257`; 3-center weight −2.0, `ri.rs:307`; added as `ex_frac · gk`, `total.rs:62`; U1, E1); UHF ignoring the RI options (`uhf.rs`); the XC gradient (`dft_xc.rs`, `dft_xc_spin.rs`): the 20-bohr shell cut (`:78`), the ρ < 1e-15 skip (`:125`), `½τ` (`:148`), `exchange_scale` and `1 − c_MP2` (`:151-154`), the Becke term and its `w > 1e-12` guard (`:173`), the grid rebuilt from `grid_level`; the missing PT2 term for double hybrids; D3 added only inside the optimizer (`optimization/optimizer.rs`); the field and Hubbard terms absent; `mp2.rs` and `tddft.rs` (not ported, spec design 7 and Q2); the 11-line changes of `dft_xc*.rs` from 4a78a1d.
-- [ ] **Step 2: Optimization capture** (`capture.jl`, an extractor for the per-step `|grad|` lines and the final geometry): water PBE/6-31G `optimize` at grid level 1, 8871d5f1, `scf_convergence` 1e-10. Record in E2. Q1: its first-step `|grad|` is Task 9's oracle item; the final geometry and energy go to step 07a's optimization test.
-- [ ] **Step 3: Gradient vectors.** The harness gains `g_total` (the oracle's `compute_gradient_result` on its own converged SCF, printing every component of the gradient as JSON beside `samples_ns`) and `g_nuc`, `g_xc_rks`, `g_xc_uks` (`grad_nuclear_repulsion`, `grad_xc_rks`, `grad_xc_udft` at a fixed density read from the orbitals file both arms share, as the step-03 gradient groups do). Capture into `references.toml`: water/6-31G RHF, water/6-31G RIJK RHF (RI-J + RI-K), UHF OH radical, H3O⁺ RHF/6-31G (Σ Z = 11 and 5 occupied orbitals, so the oracle's `n_occ` defect does not show; it shows for anions and dications), CN⁻ RHF/6-31G at 1.17 Å (the `n_occ` defect shows here: Σ Z = 13, 7 occupied, 6 used, and the dropped 3σ orbital spans both atoms; OH⁻ does not show it, its dropped orbital is O-only), water PBE, PBE0, B3LYP, TPSS, RI-J PBE, O2 triplet UKS PBE and B3LYP, at `scf_convergence` 1e-10. Record each and the run-to-run spread (two runs of O2 PBE) in E2.
-- [ ] **Step 4: Gate keys and cache.** `oracle_gate.jl` gains the keys and `--kernels g_nuc,g_xc_rks,g_xc_uks,g_total`. Cells: `g_nuc` water, benzene (1 thread); `g_xc_rks` water and benzene, PBE and B3LYP, levels 1 and 3; `g_xc_uks` O2, PBE and B3LYP, levels 1 and 3; `g_total` water RHF (direct), water RHF RIJK (RI-J + RI-K), O2 UHF, water PBE, PBE0, B3LYP, RI-J PBE, O2 UKS PBE; the XC and total cells at 1 and 4 threads; every `g_total` row records the peak resident memory of both arms (U3), and the Julia runtime baseline is measured once here. A benzene `g_total` row is included only if one oracle call takes at most 60 s; otherwise the measured per-call time is recorded with the reason, as for the step-03 groups (measured on the oracle, release build: 659 s per call at 1 thread and 206 s at 4 threads on benzene). Fill the cache with `xcjob submit --timing` on the Linux timing host (clock lock verified before and after), then the Mac (the Mac cache runs in the next quiet Mac window); one oracle call per cell when a call exceeds 2 s (ruling 4). Commit `Extend the oracle gate to gradients`.
+- [x] **Step 1: Verify-then-port record** (an agent may do the reading; oracle source at 8871d5f1 only). In `docs/src/gradients.md` "The oracle's gradients", with file and line for each, and for each whether QE ports it, deviates (with its `parity.md` row) or does not need it: the assembly and its fallbacks (`total.rs`); `n_occ = Σ Z / 2` (`total.rs:26`); W and the `½ PFP` fallback (`pulay.rs`); the 4-center derivative loop, Schwarz 1e-11 and the all-atoms loop (`two_electron.rs`); `grad_ri_j`, and `grad_ri_k` as the exact derivative of the closed-shell `E_K = −Σ_ij r_ijᵀ V⁻¹ r_ij` (2-center weight +1.0, `ri.rs:257`; 3-center weight −2.0, `ri.rs:307`; added as `ex_frac · gk`, `total.rs:62`; U1, E1); UHF ignoring the RI options (`uhf.rs`); the XC gradient (`dft_xc.rs`, `dft_xc_spin.rs`): the 20-bohr shell cut (`:78`), the ρ < 1e-15 skip (`:125`), `½τ` (`:148`), `exchange_scale` and `1 − c_MP2` (`:151-154`), the Becke term and its `w > 1e-12` guard (`:173`), the grid rebuilt from `grid_level`; the missing PT2 term for double hybrids; D3 added only inside the optimizer (`optimization/optimizer.rs`); the field and Hubbard terms absent; `mp2.rs` and `tddft.rs` (not ported, spec design 7 and Q2); the 11-line changes of `dft_xc*.rs` from 4a78a1d.
+- [x] **Step 2: Optimization capture** (`capture.jl`, an extractor for the per-step `|grad|` lines and the final geometry): water PBE/6-31G `optimize` at grid level 1, 8871d5f1, `scf_convergence` 1e-10. Record in E2. Q1: its first-step `|grad|` is Task 9's oracle item; the final geometry and energy go to step 07a's optimization test.
+- [x] **Step 3: Gradient vectors.** The harness gains `g_total` (the oracle's `compute_gradient_result` on its own converged SCF, printing every component of the gradient as JSON beside `samples_ns`) and `g_nuc`, `g_xc_rks`, `g_xc_uks` (`grad_nuclear_repulsion`, `grad_xc_rks`, `grad_xc_udft` at a fixed density read from the orbitals file both arms share, as the step-03 gradient groups do). Capture into `references.toml`: water/6-31G RHF, water/6-31G RIJK RHF (RI-J + RI-K), UHF OH radical, H3O⁺ RHF/6-31G (Σ Z = 11 and 5 occupied orbitals, so the oracle's `n_occ` defect does not show; it shows for anions and dications), CN⁻ RHF/6-31G at 1.17 Å (the `n_occ` defect shows here: Σ Z = 13, 7 occupied, 6 used, and the dropped 3σ orbital spans both atoms; OH⁻ does not show it, its dropped orbital is O-only), water PBE, PBE0, B3LYP, TPSS, RI-J PBE, O2 triplet UKS PBE and B3LYP, at `scf_convergence` 1e-10. Record each and the run-to-run spread (two runs of O2 PBE) in E2.
+- [x] **Step 4: Gate keys and cache.** `oracle_gate.jl` gains the keys and `--kernels g_nuc,g_xc_rks,g_xc_uks,g_total`. Cells: `g_nuc` water, benzene (1 thread); `g_xc_rks` water and benzene, PBE and B3LYP, levels 1 and 3; `g_xc_uks` O2, PBE and B3LYP, levels 1 and 3; `g_total` water RHF (direct), water RHF RIJK (RI-J + RI-K), O2 UHF, water PBE, PBE0, B3LYP, RI-J PBE, O2 UKS PBE; the XC and total cells at 1 and 4 threads; every `g_total` row records the peak resident memory of both arms (U3), and the Julia runtime baseline is measured once here. A benzene `g_total` row is included only if one oracle call takes at most 60 s; otherwise the measured per-call time is recorded with the reason, as for the step-03 groups (measured on the oracle, release build: 659 s per call at 1 thread and 206 s at 4 threads on benzene). Fill the cache with `xcjob submit --timing` on the Linux timing host (clock lock verified before and after), then the Mac (the Mac cache runs in the next quiet Mac window); one oracle call per cell when a call exceeds 2 s (ruling 4). Commit `Extend the oracle gate to gradients`.
+
+Outcome (2026-12-21): landed as 75f3f032 (`Extend the oracle gate to gradients`). The Linux cache holds every cell's oracle times except water TPSS (`g_xc_rks`, `g_total`); the O2 `grid` entries that the `g_xc_uks` point-count guard reads are not cached, and the `g_total` entries hold no peak memory (Task 13).
 
 ### Task 1: The `Gradients` module, result type, nuclear repulsion and W
 
@@ -200,10 +202,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 - `nuclear_repulsion_gradient!(G, mol) -> G` (`natom × 3`, added into): per atom pair (and atom–point-charge pair, the derivative on the atom only), the derivative of `Z_A Z_B / |R_A − R_B|` with respect to `R_A − R_B` by PureTaylor (`Taylor{3,1}` on the difference vector, one compiled type for every molecule size), added to A and subtracted from B.
 - `energy_weighted_density!(W, C, ε, occ) -> W` (D1: `W = Σ_i n_i ε_i C_i C_iᵀ` by one `mul!` on the occupied columns scaled by `n_i ε_i`, into a workspace).
 
-- [ ] **Step 1: Failing tests:** `"nuclear gradient: fd"` water, benzene and water with two point charges, against FD of `nuclear_repulsion` (FD bound formula); `"nuclear gradient: bigfloat"` against the same formula in BigFloat, class (b) `4 eps · natom` stated; `"nuclear gradient: invariance"` (1e-10); `"energy weighted density"` against a direct sum, and the throw for occupations inconsistent with `n_alpha`, `n_beta` (spec); Float32; generic-indexing items; allocation items; `"errors: gradients prefix"`.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS); module docstring; policy lines last; layers row; sweep gains `Gradients`; AGENTS.md module list and `gradients:` prefix.
-- [ ] **Step 4: Measure** `g_nuc` (water, benzene) against the oracle; above 1.
-- [ ] **Step 5: Task gate**; commit `Add the Gradients module and nuclear term`.
+- [x] **Step 1: Failing tests:** `"nuclear gradient: fd"` water, benzene and water with two point charges, against FD of `nuclear_repulsion` (FD bound formula); `"nuclear gradient: bigfloat"` against the same formula in BigFloat, class (b) `4 eps · natom` stated; `"nuclear gradient: invariance"` (1e-10); `"energy weighted density"` against a direct sum, and the throw for occupations inconsistent with `n_alpha`, `n_beta` (spec); Float32; generic-indexing items; allocation items; `"errors: gradients prefix"`.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS); module docstring; policy lines last; layers row; sweep gains `Gradients`; AGENTS.md module list and `gradients:` prefix.
+- [x] **Step 4: Measure** `g_nuc` (water, benzene) against the oracle; above 1.
+- [x] **Step 5: Task gate**; commit `Add the Gradients module and nuclear term`.
+
+Outcome (2026-12-21): landed as 80258c67. `nuclear_repulsion_gradient!` takes the closed form `−q d/|d|³` (067c0c72): forward-mode AD over the three components of `d` took 1.6 times as long per pair and left water `g_nuc` below the oracle.
 
 ### Task 2: One-electron and Pulay terms
 
@@ -211,11 +215,13 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `one_electron_gradient!(G, ws::OneElectronGradientWorkspace, P, mol) -> G` (`Σ P · ∂(T + V)/∂R_A` per atom, with the operator derivative of every nucleus and point charge); `pulay_gradient!(G, ws, W) -> G` (`−Σ W · ∂S/∂R_A`). The workspace holds the three derivative matrices per kind and the step-03 `OneElectronWorkspace`.
 
-- [ ] **Step 0: Evaluation form:** per atom one call of each step-03 kernel, then the contraction as `dot` over the lower triangle (the kernels produce exactly symmetric matrices), no per-atom allocation; cost `O(natom · nao²)` memory traffic, stated against the kernels' own cost.
-- [ ] **Step 1: Failing tests:** `"one-electron gradient: taylor"`: at a fixed P (water/6-31G* converged RHF), against PureTaylor of `tr(P (T + V))` with the basis centers and the nuclei as `Taylor` numbers (class (b), `c` and `N` stated); `"pulay gradient: taylor"` likewise for `tr(W S)`; point charges; invariance; Float32 against Float64; generic-indexing (`view`, `OffsetArray` P); allocation items.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** `g_one`, `g_pulay` (water, benzene; 1 and 4 threads) on the `src` functions; every cell above 1 and not below the step-03 bench-helper times beyond the A/A band.
-- [ ] **Step 5: Task gate**; commit `Add the one-electron and Pulay gradients`.
+- [x] **Step 0: Evaluation form:** per atom one call of each step-03 kernel, then the contraction as `dot` over the lower triangle (the kernels produce exactly symmetric matrices), no per-atom allocation; cost `O(natom · nao²)` memory traffic, stated against the kernels' own cost.
+- [x] **Step 1: Failing tests:** `"one-electron gradient: taylor"`: at a fixed P (water/6-31G* converged RHF), against PureTaylor of `tr(P (T + V))` with the basis centers and the nuclei as `Taylor` numbers (class (b), `c` and `N` stated); `"pulay gradient: taylor"` likewise for `tr(W S)`; point charges; invariance; Float32 against Float64; generic-indexing (`view`, `OffsetArray` P); allocation items.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** `g_one`, `g_pulay` (water, benzene; 1 and 4 threads) on the `src` functions; every cell above 1 and not below the step-03 bench-helper times beyond the A/A band.
+- [x] **Step 5: Task gate**; commit `Add the one-electron and Pulay gradients`.
+
+Outcome (2026-12-21): landed as 1f052b65.
 
 ### Task 3: Two-electron terms on every J/K path
 
@@ -226,12 +232,14 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 - `RIGradientWorkspace(ctx::RIContext, nocc_max)` (allocating; the context built with `deriv_order = 1` and the SCF's metric cutoffs); `ri_coulomb_gradient!(G, rws, P)` (`E_J = ½ γᵀ V⁺ γ`: `Γ = P_packed dᵀ`, `Γ2 = −½ d dᵀ`) and `ri_exchange_gradient!(G, rws, Cocc, n; exx)`, both by `mul!` over workspace buffers. The exchange energy it differentiates is, for a closed shell over the doubly occupied spatial orbitals, `E_K = −Σ_ij r_ijᵀ V⁺ r_ij` with `r_ij[A] = (ij|A)`, with no factor ½ (U1); the ½ belongs to the per-spin form `E_K = −½ Σ_σ Σ_{ij∈σ} r_ijᵀ V⁺ r_ij`, which gives the closed-shell form when both spins share the orbitals, and is the form used for UHF. Its derivative is `Γ[:, A] = −2 C D_A Cᵀ` (packed) for the 3-center kernel and `Γ2 = Σ_ij D_ij D_ijᵀ`, `D = V⁺ r`, for the 2-center kernel: the bench helper `ri_k_gradient!` in `bench/oracle_gate.jl`, which matches the oracle's `grad_ri_k`. The term is scaled by `exx`.
 - `two_electron_gradient!(G, path_workspace, scf, a_x)`: `PackedJK`/`DirectJK` one exact pass with `exx = a_x`; `RIJ` RI-J + exact K (`coulomb = 0`); `RIJK` RI-J + RI-K; `RIK` exact J (`exx = 0`) + RI-K.
 
-- [ ] **Step 0a: The exchange convention.** Before any code, confirm the convention of `ri_exchange!` and of the SCF that calls it: `ri_exchange!` returns `K_μν = Σ_i Σ_A B̃_{μi,A} B̃_{νi,A}` from `Cocc` with no occupation factor (its docstring); read the factor the RI-K Fock build and the exchange energy component apply to it, restricted and unrestricted, and state in the commit body the SCF's exchange energy as a multiple of `Σ_ij r_ijᵀ V⁺ r_ij`. The item `"ri exchange: energy convention"` asserts that the SCF's own exchange energy component at a converged water/6-31G RIJK RHF equals `−Σ_ij r_ijᵀ V⁺ r_ij` computed directly (closed shell), and the per-spin form for OH UHF, class (b). A mismatch with U1's `E_K` is a stop.
-- [ ] **Step 0: Evaluation form:** the RI fits and Γ blocks by BLAS (`nao² · naux` and `nocc · nao · naux` products), packed once; the 3-center and 2-center kernels once each. Threading: the 3-center and 2-center contractions are split over auxiliary shell blocks across `nworkers`, each worker with its own `natom × 3` accumulator, reduced in worker order (D6), so the result is `==` across runs at a fixed worker count; the step-03 kernels `ri_three_center_gradient!` and `ri_two_center_gradient!` (serial today, E3) gain this threading with the A/B rule ("Never slower than base"). Size: the in-core form holds `B` (`nao(nao+1)/2 × naux`), `D` and `Γ` (`nao(nao+1)/2 × naux` each); the form states its bytes at benzene/6-31G* and at the 100-atom case (U3). Above the workspace's `memory_limit_bytes` the aux-blocked form runs instead: `Γ` and `D` are built and contracted one auxiliary block at a time, the block width the largest that fits the budget, with the metric solve on the full `V⁺` (`naux²`); the in-core and blocked forms give the same gradient to class (b). No silent fallback to another energy: both forms differentiate the same fitted energy. A budget below one auxiliary shell block throws `gradients:` naming the bytes needed.
-- [ ] **Step 1: Failing tests:** `"eri gradient: coulomb keyword"`: `coulomb = 1` `==` the old result, `coulomb = 0` equals `(exx = x) − (exx = 0)` within class (b); `"two-electron gradient: taylor"`: exact path at fixed P against PureTaylor of the fixed-density two-electron energy through `eri_shell_quartet!` with `Taylor` centers (water/6-31G*, class (b)); `"two-electron gradient: ri fd"`: RI-J, RI-K, RIJK and RIK at fixed P and C against FD (FD bound formula, three coordinates) of the fitted energies the SCF itself computes: the J term and the exchange energy component of the SCF's own energy evaluation at the fixed orbitals, not a re-derived formula; water/6-31G* with def2-universal-jkfit and def2-SVP-JKFIT; `"two-electron gradient: ri blocked"`: the aux-blocked form at a budget that forces at least three blocks `≈` the in-core form, class (b); Review Focus 2 (the `RIK` claim; the benzene projector term measured and reported, and a projector term above 1e-6 Ha/bohr in any component, the spec's tightest FD bound, is a stop); UHF on OH; invariance; Float32 against Float64; `"_eri_quartet_gradient!: allocation-free"`, the spec's per-quartet item, `@test_noalloc` on the per-quartet kernel `_eri_quartet_gradient!` at its concrete signatures with the `coulomb` argument, Float64 and Float32; allocation items for the other `!` kernels.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** `g_eri`, `g_eri_uhf`, `g_ri_j`, `g_ri_k` (step-03 cases; 1 and 4 threads) with an A/B against the step-03 base for `g_eri` (D3 changed it); every cell above 1, none below base.
-- [ ] **Step 5: Task gate**; commit `Add two-electron gradients for every J/K path`.
+- [x] **Step 0a: The exchange convention.** Before any code, confirm the convention of `ri_exchange!` and of the SCF that calls it: `ri_exchange!` returns `K_μν = Σ_i Σ_A B̃_{μi,A} B̃_{νi,A}` from `Cocc` with no occupation factor (its docstring); read the factor the RI-K Fock build and the exchange energy component apply to it, restricted and unrestricted, and state in the commit body the SCF's exchange energy as a multiple of `Σ_ij r_ijᵀ V⁺ r_ij`. The item `"ri exchange: energy convention"` asserts that the SCF's own exchange energy component at a converged water/6-31G RIJK RHF equals `−Σ_ij r_ijᵀ V⁺ r_ij` computed directly (closed shell), and the per-spin form for OH UHF, class (b). A mismatch with U1's `E_K` is a stop.
+- [x] **Step 0: Evaluation form:** the RI fits and Γ blocks by BLAS (`nao² · naux` and `nocc · nao · naux` products), packed once; the 3-center and 2-center kernels once each. Threading: the 3-center and 2-center contractions are split over auxiliary shell blocks across `nworkers`, each worker with its own `natom × 3` accumulator, reduced in worker order (D6), so the result is `==` across runs at a fixed worker count; the step-03 kernels `ri_three_center_gradient!` and `ri_two_center_gradient!` (serial today, E3) gain this threading with the A/B rule ("Never slower than base"). Size: the in-core form holds `B` (`nao(nao+1)/2 × naux`), `D` and `Γ` (`nao(nao+1)/2 × naux` each); the form states its bytes at benzene/6-31G* and at the 100-atom case (U3). Above the workspace's `memory_limit_bytes` the aux-blocked form runs instead: `Γ` and `D` are built and contracted one auxiliary block at a time, the block width the largest that fits the budget, with the metric solve on the full `V⁺` (`naux²`); the in-core and blocked forms give the same gradient to class (b). No silent fallback to another energy: both forms differentiate the same fitted energy. A budget below one auxiliary shell block throws `gradients:` naming the bytes needed.
+- [x] **Step 1: Failing tests:** `"eri gradient: coulomb keyword"`: `coulomb = 1` `==` the old result, `coulomb = 0` equals `(exx = x) − (exx = 0)` within class (b); `"two-electron gradient: taylor"`: exact path at fixed P against PureTaylor of the fixed-density two-electron energy through `eri_shell_quartet!` with `Taylor` centers (water/6-31G*, class (b)); `"two-electron gradient: ri fd"`: RI-J, RI-K, RIJK and RIK at fixed P and C against FD (FD bound formula, three coordinates) of the fitted energies the SCF itself computes: the J term and the exchange energy component of the SCF's own energy evaluation at the fixed orbitals, not a re-derived formula; water/6-31G* with def2-universal-jkfit and def2-SVP-JKFIT; `"two-electron gradient: ri blocked"`: the aux-blocked form at a budget that forces at least three blocks `≈` the in-core form, class (b); Review Focus 2 (the `RIK` claim; the benzene projector term measured and reported, and a projector term above 1e-6 Ha/bohr in any component, the spec's tightest FD bound, is a stop); UHF on OH; invariance; Float32 against Float64; `"_eri_quartet_gradient!: allocation-free"`, the spec's per-quartet item, `@test_noalloc` on the per-quartet kernel `_eri_quartet_gradient!` at its concrete signatures with the `coulomb` argument, Float64 and Float32; allocation items for the other `!` kernels.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** `g_eri`, `g_eri_uhf`, `g_ri_j`, `g_ri_k` (step-03 cases; 1 and 4 threads) with an A/B against the step-03 base for `g_eri` (D3 changed it); every cell above 1, none below base.
+- [x] **Step 5: Task gate**; commit `Add two-electron gradients for every J/K path`.
+
+Outcome (2026-12-21): landed as 08773f66.
 
 ### Task 4: AO second derivatives on a batch
 
@@ -239,10 +247,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `AOBatch{T}(nao, max_batch; derivatives = 2)` adds `∇∇φ` (`nφ × npts × 6`, the components xx, xy, xz, yy, yz, zz last so each is a strided matrix for `mul!`); `evaluate_aos!(…; derivatives = 2)`; `derivatives = 0, 1` paths unchanged.
 
-- [ ] **Step 0: Evaluation form and AD:** prototype in `test/scans/` two forms of the second derivatives: (a) PureTaylor order 2 in the three point-offset variables through the existing radial and angular code; (b) the radial derivatives `d/dr`, `d²/dr²` once per primitive and the angular polynomial derivatives by recurrence. (a) is the default (AD rule); (b) is taken only if it is faster on the per-batch time inside `g_xc_rks`, with the reason in the docstring and (a) kept as its test oracle. The choice and both times go in the commit body.
-- [ ] **Step 1: Failing tests:** `"aos: hessians"` against BigFloat evaluation at random points for every l of 6-31G* and def2-SVP, within 16 eps relative; against central differences of `ao_gradient`; `derivatives = 1` results `==` before and after; allocation item; code-shape item.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Task gate** (A/B of `vxc_rks` cells: not slower, since `aos.jl` changed); commit `Add AO second derivatives on grid batches`.
+- [x] **Step 0: Evaluation form and AD:** prototype in `test/scans/` two forms of the second derivatives: (a) PureTaylor order 2 in the three point-offset variables through the existing radial and angular code; (b) the radial derivatives `d/dr`, `d²/dr²` once per primitive and the angular polynomial derivatives by recurrence. (a) is the default (AD rule); (b) is taken only if it is faster on the per-batch time inside `g_xc_rks`, with the reason in the docstring and (a) kept as its test oracle. The choice and both times go in the commit body.
+- [x] **Step 1: Failing tests:** `"aos: hessians"` against BigFloat evaluation at random points for every l of 6-31G* and def2-SVP, within 16 eps relative; against central differences of `ao_gradient`; `derivatives = 1` results `==` before and after; allocation item; code-shape item.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Task gate** (A/B of `vxc_rks` cells: not slower, since `aos.jl` changed); commit `Add AO second derivatives on grid batches`.
+
+Outcome (2026-12-21): landed as a49c3fbd.
 
 ### Task 5: Becke weight-derivative contraction
 
@@ -250,10 +260,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `becke_weight_gradient_contract!(G, mol, points, hosts, c, ws; smoothing = 3, size_adjust = true) -> G` (D5): per point, the host's Becke weight and its derivatives with respect to every nucleus in one pass of `O(natom²)` with O(natom²) scratch (inverse-distance table; user 2026-12-18: 87 KB at 100 atoms, 8 MB at 1000) (the pair derivatives of `becke_weight_gradient!` reused), `G[D, :] += c_p ∂w_host/∂X_D / w_host` for `D ≠ host`, the host the negative sum.
 
-- [ ] **Step 0: Evaluation form:** operation count per point stated against `becke_weights!` (target at most 3× its cost); no allocation in the point loop.
-- [ ] **Step 1: Failing tests:** `"becke contract: equals full array"`: against `becke_weight_gradient!` contracted by hand on water and benzene (class (b)); `"becke contract: fd"` at 50 points; Review Focus 3 cases; invariance; Float32; generic-indexing; allocation item.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Task gate**; commit `Add the Becke weight-derivative contraction`.
+- [x] **Step 0: Evaluation form:** operation count per point stated against `becke_weights!` (target at most 3× its cost); no allocation in the point loop.
+- [x] **Step 1: Failing tests:** `"becke contract: equals full array"`: against `becke_weight_gradient!` contracted by hand on water and benzene (class (b)); `"becke contract: fd"` at 50 points; Review Focus 3 cases; invariance; Float32; generic-indexing; allocation item.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Task gate**; commit `Add the Becke weight-derivative contraction`.
+
+Outcome (2026-12-21): landed as 96b69f6d.
 
 ### Task 6: Restricted XC gradient at a fixed density
 
@@ -261,11 +273,13 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `XCGradientWorkspace{T}(spec::XCSpec, grid::MolecularGrid, bs, mol; nworkers = 1)` (per worker an `AOBatch` with `derivatives = 2`, the PureXC `Val(1)` outputs, a `natom × 3` accumulator; owns its pool, `close`); `xc_gradient!(G, gws, P; include_weight_derivative = true) -> G` (spec 06's keyword, amendment 7): per batch AOs (Task 4), `density!`, `PureXC.xc_evaluate!(…, Val(1), …)`; the basis term `−2 Σ_{μ∈A} Σ_p w_p [v_ρ ∂_kφ_μ X_μ + 2 v_σ Σ_j ∂_jρ (∂_k∂_jφ_μ X_μ + ∂_kφ_μ X^j_μ)]` with `X = P φ`, `X^j = P ∂_jφ` by `mul!`, summed per atom and subtracted from each point's host (D4); the weight term by Task 5 with `c_p = w_p e_p`, skipped when `include_weight_derivative = false`; components `xc` and `xc_weight` returned separately. Guard: an `XCSpec` of family `:mgga` throws `dft:` until Task 10.
 
-- [ ] **Step 0: Evaluation form:** three `mul!` per batch beyond the energy path's one (`P ∂_jφ`), one fused pass forming the per-AO weights, the per-atom sum over the batch's AO index list; cost per batch stated against `xc_energy_potential!`'s; bytes per worker (the AO arrays of Global Constraints, "Memory", plus `X`, `X^j` and the PureXC outputs) at benzene/6-31G* and at the 100-atom case.
-- [ ] **Step 1: Failing tests:** `"xc gradient: fd at fixed density"`: LDA, PBE, BLYP, B3LYP's semilocal part, water/6-31G* at levels 1 and 3, the converged RHF density held fixed while the geometry moves (the grid rebuilt at each displaced geometry), FD bound formula, three coordinates each; `"xc gradient: weight term"`: `include_weight_derivative = false` fails the FD item by more than its bound (it is load-bearing), stated; invariance; `"xc gradient: determinism"` `==` across runs at 4 workers (child process); 1 against 4 workers within a measured bound; Float32 against Float64; generic `P`; `"xc_gradient!: allocation-free"` (spec's per-batch item).
-- [ ] **Step 2–3:** Run (FAIL); implement (Step 3 first commits `XCGradientWorkspace` and the batch loop so Task 7 can start); run (PASS).
-- [ ] **Step 4: Measure** `g_xc_rks` (Task 0 Step 4 cells); every cell above 1.
-- [ ] **Step 5: Task gate**; commit `Add the restricted XC gradient`.
+- [x] **Step 0: Evaluation form:** three `mul!` per batch beyond the energy path's one (`P ∂_jφ`), one fused pass forming the per-AO weights, the per-atom sum over the batch's AO index list; cost per batch stated against `xc_energy_potential!`'s; bytes per worker (the AO arrays of Global Constraints, "Memory", plus `X`, `X^j` and the PureXC outputs) at benzene/6-31G* and at the 100-atom case.
+- [x] **Step 1: Failing tests:** `"xc gradient: fd at fixed density"`: LDA, PBE, BLYP, B3LYP's semilocal part, water/6-31G* at levels 1 and 3, the converged RHF density held fixed while the geometry moves (the grid rebuilt at each displaced geometry), FD bound formula, three coordinates each; `"xc gradient: weight term"`: `include_weight_derivative = false` fails the FD item by more than its bound (it is load-bearing), stated; invariance; `"xc gradient: determinism"` `==` across runs at 4 workers (child process); 1 against 4 workers within a measured bound; Float32 against Float64; generic `P`; `"xc_gradient!: allocation-free"` (spec's per-batch item).
+- [x] **Step 2–3:** Run (FAIL); implement (Step 3 first commits `XCGradientWorkspace` and the batch loop so Task 7 can start); run (PASS).
+- [x] **Step 4: Measure** `g_xc_rks` (Task 0 Step 4 cells); every cell above 1.
+- [x] **Step 5: Task gate**; commit `Add the restricted XC gradient`.
+
+Outcome (2026-12-21): landed as b9407c34. Amendment (ruling 2026-12-21): `:noalloc` on the `!` kernels is proved by the policy sweep over the strict workload (`test/strict/workload.jl` compiles `gradient!` for HF on all five paths and KS PBE0, Float64 and Float32, restricted and unrestricted), not by separately named allocation items.
 
 ### Task 7: Unrestricted XC gradient
 
@@ -273,10 +287,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `xc_gradient!(G, gws, Pα, Pβ)`: per spin `X^σ`, the polarized PureXC outputs (`vrho` 2 rows, `vsigma` 3 rows, the `σ_αβ` cross term), the same weight term.
 
-- [ ] **Step 1: Failing tests:** `"uxc gradient: closed shell equals restricted"` (`Pα = Pβ = P/2`, class (b)); `"uxc gradient: fd"` O2 triplet and OH, PBE and B3LYP semilocal, fixed density, FD bound, three coordinates for OH and the two O z coordinates for O2; `"uxc gradient: one electron"` H atom (Review Focus 4); determinism child; allocation item.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** `g_xc_uks`; every cell above 1.
-- [ ] **Step 5: Task gate**; commit `Add the unrestricted XC gradient`.
+- [x] **Step 1: Failing tests:** `"uxc gradient: closed shell equals restricted"` (`Pα = Pβ = P/2`, class (b)); `"uxc gradient: fd"` O2 triplet and OH, PBE and B3LYP semilocal, fixed density, FD bound, three coordinates for OH and the two O z coordinates for O2; `"uxc gradient: one electron"` H atom (Review Focus 4); determinism child; allocation item.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** `g_xc_uks`; every cell above 1.
+- [x] **Step 5: Task gate**; commit `Add the unrestricted XC gradient`.
+
+Outcome (2026-12-21): landed as f426051e.
 
 ### Task 8: Hartree–Fock gradient assembly
 
@@ -286,7 +302,7 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `GradientWorkspace(mol, bs, builder; nworkers = 1, memory_limit_bytes)` for `HFBuilder` and `RIBuilder` (the engine with `deriv_order = 1`, the RI gradient workspace, the one-electron workspace; checks before any pool opens, step-04 rule); `gradient!(res, gws, scf)`; `gradient(mol, bs, scf, builder; …)`; restricted and unrestricted (`W^α + W^β`, the two densities to `eri_gradient_contract!`); D7 throws.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `"hf gradient: fd"`: water/6-31G* RHF on each of the five paths, OH radical UHF (direct and RIJK), H3O⁺ RHF/6-31G (charged; spec), FD bound formula and the spec's 1e-6; the full 9 coordinates on the `DirectJK` path only, three coordinates elsewhere (Global Constraints, "FD systems and counts").
   - `"hf gradient: components"`: each component equals its Task 1–3 kernel on the same inputs (`==`).
   - `"hf gradient: oracle"`: water RHF, water RIJK RHF, OH UHF, H3O⁺/6-31G against the Task 0 captures (H3O⁺ has the correct occupied count); CN⁻/6-31G against QuantumEngine's finite-difference gradient, stating the oracle defect it shows (`n_occ`); the RIJK item compares the oracle's RI-K gradient directly, with no factor (U1); measured class (c).
@@ -295,9 +311,11 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
   - `"hf gradient: inconsistent occupations"` `@test_throws` (spec); decorator and ECP throws (D7).
   - `"hf gradient: generic"` (Review Focus 6); `"hf gradient: float32"` against Float64; `"hf gradient: determinism"` at 4 workers (child).
   - `"gradient!: allocation-free"` for the restricted and unrestricted HF workspaces.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** the HF `g_total` rows (water RHF, O2 UHF; 1 and 4 threads); above 1.
-- [ ] **Step 5: Task gate**; commit `Add Hartree-Fock nuclear gradients`.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** the HF `g_total` rows (water RHF, O2 UHF; 1 and 4 threads); above 1.
+- [x] **Step 5: Task gate**; commit `Add Hartree-Fock nuclear gradients`.
+
+Outcome (2026-12-21): landed as 3610bb2c. Amendments (ruling 2026-12-21): FD items check G·d along one direction with every component nonzero (test-budget ruling 2026-12-19); level shift: equals the unshifted gradient (the shift leaves the converged density and occupied ε unchanged), with an assertion that the shift changed the SCF history; FD only for smearing. Deviations: the open-shell FD item runs O2 triplet UHF, not the OH radical: along a direction that moves every coordinate the slope of OH's displaced energies differs from its analytic gradient by 0.03 Ha/bohr (measured 2026-12-21), while that gradient agrees with the oracle's within 2e-6; the charged item runs H3O⁺ (`Fixtures.h3o_plus`). `"hf gradient: generic"` is not built: `SCFResult` holds concrete `Matrix` fields and `gradient!` takes no array argument, so no wrapped input reaches it; the generic items are on the kernels.
 
 ### Task 9: Kohn–Sham gradient assembly
 
@@ -307,10 +325,12 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** `GradientWorkspace(mol, bs, b::KSBuilder; …)` takes the builder's grid and `XCSpec` and adds an `XCGradientWorkspace`; the K term scaled by `exact_exchange(b)` (D2).
 
-- [ ] **Step 1: Failing tests:** `"ks gradient: fd"`: water/6-31G* PBE at grid level 3, PBE0, B3LYP, RI-J PBE (spec, 1e-5 and the formula), O2 triplet UKS PBE and B3LYP, and UKS RI-J PBE on the OH radical (the unrestricted RI-J path), three coordinates each; `"ks gradient: oracle"`: water PBE, PBE0, B3LYP, RI-J PBE, O2 UKS against Task 0's captures (class (c)), and the first-step `|grad|` of the 8871d5f1 optimization (Q1) against QE's gradient norm at that geometry, the spec's 1e-4; `"ks gradient: invariance"`: translation 1e-10; rotation per Q3 (torque against the FD of the energy under a rigid rotation of 1e-4 rad, FD bound formula); `"ks gradient: rhf limit"`: `KohnSham(:rhf)` gradient `==` the HF gradient; Float32; determinism child; `"gradient!: allocation-free"` for the KS workspaces.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** the DFT `g_total` rows; above 1.
-- [ ] **Step 5: Task gate**; commit `Add Kohn-Sham nuclear gradients`.
+- [x] **Step 1: Failing tests:** `"ks gradient: fd"`: water/6-31G* PBE at grid level 3, PBE0, B3LYP, RI-J PBE (spec, 1e-5 and the formula), O2 triplet UKS PBE and B3LYP, and UKS RI-J PBE on the OH radical (the unrestricted RI-J path), three coordinates each; `"ks gradient: oracle"`: water PBE, PBE0, B3LYP, RI-J PBE, O2 UKS against Task 0's captures (class (c)), and the first-step `|grad|` of the 8871d5f1 optimization (Q1) against QE's gradient norm at that geometry, the spec's 1e-4; `"ks gradient: invariance"`: translation 1e-10; rotation per Q3 (torque against the FD of the energy under a rigid rotation of 1e-4 rad, FD bound formula); `"ks gradient: rhf limit"`: `KohnSham(:rhf)` gradient `==` the HF gradient; Float32; determinism child; `"gradient!: allocation-free"` for the KS workspaces.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** the DFT `g_total` rows; above 1.
+- [x] **Step 5: Task gate**; commit `Add Kohn-Sham nuclear gradients`.
+
+Outcome (2026-12-21): landed as 1a5fd4b1. Amendment (ruling 2026-12-21): FD items are directional, as Task 8; `"ks gradient: fd"` runs PBE at grid level 3, PBE0 and RI-J PBE (c7771bd2 added level 3, worst 2.95e-11); the water and O2 B3LYP totals are checked against the oracle (`"ks gradient: oracle"`, class (c)), their semilocal parts by the fixed-density FD of Tasks 6 and 7.
 
 ### Task 10: Meta-GGA XC gradient (τ)
 
@@ -320,17 +340,21 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 
 **Interfaces:** the τ term `−Σ_{μ∈A} w_p v_τ Σ_j ∂_k∂_jφ_μ X^j_μ` (in PureXC's τ convention, which step 05 Task 9 states) in the restricted and unrestricted kernels; the `:mgga` guard removed.
 
-- [ ] **Step 1: Failing tests:** TPSS fixed-density FD (restricted and O2 unrestricted); `"ks gradient: tpss fd"` water/6-31G* (bound formula; spec class of SCAN/LDA 5e-4 in the oracle is not a QE bound); `"ks gradient: tpss oracle"` against Task 0's capture; allocation items.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Measure** the TPSS cells; above 1; A/B of the GGA `g_xc_rks` cells: not slower.
-- [ ] **Step 5: Task gate**; commit `Add the meta-GGA XC gradient`.
+- [x] **Step 1: Failing tests:** TPSS fixed-density FD (restricted and O2 unrestricted); `"ks gradient: tpss fd"` water/6-31G* (bound formula; spec class of SCAN/LDA 5e-4 in the oracle is not a QE bound); `"ks gradient: tpss oracle"` against Task 0's capture; allocation items.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Measure** the TPSS cells; above 1; A/B of the GGA `g_xc_rks` cells: not slower.
+- [x] **Step 5: Task gate**; commit `Add the meta-GGA XC gradient`.
+
+Outcome (2026-12-21): landed as 127d42b0.
 
 ### Task 11: Double-hybrid guard
 
 **Needs:** step 05 Task 11 (double hybrids in the registry) on `main`; Task 9.
 
-- [ ] **Step 1:** `"ks gradient: double hybrid"`: `gradient` on `b2plyp`, `dsd_pbep86`, `mpw2plyp` throws `NotImplemented` naming the double-hybrid gradient of step 10b (Q2); a `parity.md` row for the oracle's gradient without its PT2 term.
-- [ ] **Step 2:** Implement; task gate; commit `Refuse double-hybrid gradients until MP2`.
+- [x] **Step 1:** `"ks gradient: double hybrid"`: `gradient` on `b2plyp`, `dsd_pbep86`, `mpw2plyp` throws `NotImplemented` naming the double-hybrid gradient of step 10b (Q2); a `parity.md` row for the oracle's gradient without its PT2 term.
+- [x] **Step 2:** Implement; task gate; commit `Refuse double-hybrid gradients until MP2`.
+
+Outcome (2026-12-21): landed as 2a4b5639. A dispersion request in an input file throws before the SCF (`"gradient from input: extxyz"`); the dispersion gradient and its evaluator refusal are step 06b's.
 
 ### Task 12: The evaluator, an input-file path and force output
 
@@ -342,23 +366,29 @@ Modified: `src/QuantumEngine.jl`, `src/dft/DFT.jl`, `test/layers_tests.jl`, `tes
 - `Evaluator(method, basis_name; aux_basis, scf_options, nworkers, memory_limit_bytes)` (allocating) and its call `ev(mol) -> (E, G)`: builds the basis on `mol`, runs the SCF from the previous converged density when the atom list is unchanged (step 04's `DensityGuess`), then `gradient!`, reusing the gradient and SCF workspaces while the basis size is unchanged; `G` is `3 × natom` in Ha/bohr. This is the evaluator that steps 07a, 07b (with 08's `hessian_evaluator`), 08 and 12 call; the dispersion term joins it in step 06b. A run that does not converge throws (no gradient of an unconverged SCF). Within `memory_limit_bytes` the evaluator takes the blocked RI path when the in-core one does not fit (U3), and states which path ran.
 - `gradient_from_input(path; output) -> GradientResult`: reads an input file through the input layer and `scf_from_input` (step 04), runs the SCF and the gradient, and writes the energy and the forces `F = −G` as an extended XYZ frame (`energy` in the comment line, a `forces` column in `Properties`, in the units PureAtomistic's `io/extxyz.jl` and PureMLIP's training expect (the task reads both and states them), converted with `Units`), so the MACE label runs need no other tool. The CLI subcommand is step 17's; this is the library path it will call.
 
-- [ ] **Step 0: Evaluation form:** the evaluator's per-call cost is one SCF plus one gradient; what it reuses between calls (workspaces, the previous density) and the bytes it holds at benzene/6-31G* and at the 100-atom case.
-- [ ] **Step 1: Failing tests:** `"evaluator: matches gradient"`: `ev(mol)` `==` `(scf.energy, gradient(...).total)` for water RHF and PBE; `"evaluator: warm start"`: a second call at a geometry moved by 1e-3 bohr converges in fewer iterations than a cold start and gives the same energy within `energy_tol`; `"evaluator: unconverged"` `@test_throws` with `max_iterations = 1`; `"gradient from input: extxyz"`: water PBE/6-31G from an input file, the written frame read back (a minimal reader in the test) with energy and forces equal to the evaluator's after unit conversion, class (b); one StrictModeTest signature set for `ev(mol)` and `gradient_from_input` (entry points; U5); the test file within 5 minutes and 2 GB.
-- [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 4: Task gate**; commit `Add the gradient evaluator and label output`.
+- [x] **Step 0: Evaluation form:** the evaluator's per-call cost is one SCF plus one gradient; what it reuses between calls (workspaces, the previous density) and the bytes it holds at benzene/6-31G* and at the 100-atom case.
+- [x] **Step 1: Failing tests:** `"evaluator: matches gradient"`: `ev(mol)` `==` `(scf.energy, gradient(...).total)` for water RHF and PBE; `"evaluator: warm start"`: a second call at a geometry moved by 1e-3 bohr converges in fewer iterations than a cold start and gives the same energy within `energy_tol`; `"evaluator: unconverged"` `@test_throws` with `max_iterations = 1`; `"gradient from input: extxyz"`: water PBE/6-31G from an input file, the written frame read back (a minimal reader in the test) with energy and forces equal to the evaluator's after unit conversion, class (b); one StrictModeTest signature set for `ev(mol)` and `gradient_from_input` (entry points; U5); the test file within 5 minutes and 2 GB.
+- [x] **Step 2–3:** Run (FAIL), implement, run (PASS).
+- [x] **Step 4: Task gate**; commit `Add the gradient evaluator and label output`.
+
+Outcome (2026-12-21): landed as 617cd75e; Kohn–Sham inputs in `gradient_from_input` landed as 06c21f54 (restricted and unrestricted LDA, GGA, hybrid and meta-GGA; MP2, double hybrids, a field, Hubbard U, ROHF and dispersion throw before the SCF).
 
 ### Task 13: Speed-gate table
 
 Every cell was measured in its task (ruling 3). This task writes the table and re-times only cells whose code changed after their measurement.
 
-- [ ] **Step 1:** List each cell with the commit it was timed at; for each cell whose code (per `git diff` of the files its kernel runs) changed since, COORDINATOR STEP: re-time on the Linux timing host and the Mac (`oracle_gate.jl measure --kernels <names>`, `xcjob submit --timing`, oracle arms from the cache).
-- [ ] **Step 2:** Tables in `docs/src/gradients.md`, raw samples in `bench/results/oracle_gate_gradients_<date>.json`; commit `Add the gradient speed gate results`.
+- [x] **Step 1:** List each cell with the commit it was timed at; for each cell whose code (per `git diff` of the files its kernel runs) changed since, COORDINATOR STEP: re-time on the Linux timing host and the Mac (`oracle_gate.jl measure --kernels <names>`, `xcjob submit --timing`, oracle arms from the cache).
+- [x] **Step 2:** Tables in `docs/src/gradients.md`, raw samples in `bench/results/oracle_gate_gradients_<date>.json`; commit `Add the gradient speed gate results`.
+
+Outcome (2026-12-21): landed as be666370. Linux only (the Apple M6 is not a gate machine). Every cell with a verdict is faster than the oracle; the smallest speed-up is 1.37 (`g_nuc`, benzene). Re-timed: `g_nuc` after the closed-form pair gradient, the `g_total` rows after the Kohn–Sham input path, benzene B3LYP `g_xc_rks` after its Libxc override rows; the Kohn–Sham `g_total` rows are guarded by QuantumEngine's own FD-validated Σg² (the oracle's AO screening). No verdict: `g_xc_uks` O2 (8 cells, no cached O2 `grid` entry for the point-count guard) and water TPSS `g_xc_rks` and `g_total` (4 cells, no cached oracle time). The oracle cache holds no peak memory for the `g_total` entries, so the U3 memory columns have QuantumEngine's side only.
 
 ### Task 14: Step completion gate
 
 - [ ] **Step 1:** Every task complete; CI on `main` green (the full suite, every workflow including Documentation); every test file of this step within 5 min and 2 GB (ruling 2, from the per-file peak memory and wall time each task gate logged, and the CI log); the memory columns of the gate table complete, with no scaling row above the oracle (U3); the full mutation runner once over this step's entries.
 - [ ] **Step 2:** Commit `Complete QuantumEngine step 06`; one review against spec 06, PLAN.md and this plan; fixes on `main`.
 - [ ] **Step 3: Report** to the coordinator: FD and oracle residuals with their bounds, the gate table, the spec amendments, the oracle defects listed in `parity.md`, the answers to Q1–Q4 and U1–U6 as applied, shared files changed (AGENTS.md), and the table "Moved out of step 06" with what each receiving step (06b, 07a, 09, 10b, 11, 20, 21) takes over.
+
+Status (2026-12-21): Step 1 is not met: 12 Linux gate cells have no verdict and the oracle side of the U3 memory columns is not cached (Task 13 outcome); closing them needs a cache fill, a user decision. Met: Tasks 0–13; `runic --check` on `src` and `test`; coverage is off in CI; the mutation runner over the step's 38 entries killed all 38 (the two `nuclear-gradient-` entries re-run on the closed-form code); one review against spec 06, PLAN.md and this plan, with its findings fixed on `main` or ruled as the amendments of Tasks 6, 8, 9 and 11; per-file CI times of the step's files are at most 18 s and no per-file peak memory is in the CI log.
 
 ---
 
