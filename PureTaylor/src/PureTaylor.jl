@@ -1,5 +1,6 @@
 module PureTaylor
 
+using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using StrictMode: @strict_exempt, @strict_policy
 
 include("indices.jl")
@@ -10,6 +11,7 @@ include("univariate.jl")
 include("fast.jl")
 include("substitute.jl")
 include("real.jl")
+include("linalg.jl")
 
 export Taylor, variable, constant, value, derivatives
 export fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan

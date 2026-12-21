@@ -72,6 +72,7 @@ items = [
     "Float32, Float64 and BigFloat results match the reference checksums",
     "StrictMode gates reject the failing control",
     "StrictMode policy holds in PureTaylor",
+    "mul! on Taylor matrices equals the generic product (exact)",
     "TrimCheck: exported functions",
     "fast kernels: Float32 accuracy, sampled",
     "fast kernels: Float64 accuracy, sampled",

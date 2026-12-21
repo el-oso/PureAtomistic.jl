@@ -3,6 +3,7 @@
 # specialization of its own.
 using PureTaylor
 using PureTaylor: coefficient, power_series, compose
+using LinearAlgebra: mul!
 
 # Every exported and public function and every Base method of the package, on the Taylor numbers
 # `numbers` (all over the same `N` and `K`, with coefficients of type `T`) and the scalar `x::T`.
@@ -44,6 +45,14 @@ function exercise_one(a::Taylor{N, K}, x::T) where {N, K, T}
     return nothing
 end
 
+# The matrix products on matrices and vectors of the type of `a`.
+function exercise_mul(a)
+    A = [a * i + j for i in 1:2, j in 1:2]
+    C = similar(A)
+    mul!(C, A, A); mul!(C, A, transpose(A), 2, 1); mul!(C, A', A, true, false)
+    return nothing
+end
+
 # `a^n` with an exponent known only at run time (a literal exponent lowers to `literal_pow`).
 pow(a, n::Int) = a^n
 
@@ -59,6 +68,7 @@ function strict_workload(::Val{N}, ::Val{K}, ::Type{T}) where {N, K, T}
     v = variable(Val(2), Val(K), Val(1), x) + variable(Val(2), Val(K), Val(2), x, T(2))
     substitute(full, ntuple(_ -> v, Val(N)))
     substitute(single, ntuple(i -> isodd(i) ? v : x, Val(N)))
+    exercise_mul(full)
     for f in (fast_sqrt, fast_cbrt, fast_invcbrt, fast_log, fast_log1p, fast_exp, fast_expm1, fast_atan)
         f(x)
     end
