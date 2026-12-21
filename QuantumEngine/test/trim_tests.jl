@@ -265,7 +265,7 @@
             optimize_run(ev, mol) = optimize(ev, mol)
             optimize_log(ev, mol, log, trajectory) = optimize(ev, mol; log, trajectory)
             using QuantumEngine.Geometry: Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step
-            using QuantumEngine.Geometry: ConstraintWorkspace, restore_constraints!
+            using QuantumEngine.Geometry: ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
             new_constraint(c, mol) = Constraint(c, mol)
             restore_kw(X, cs, ws, maxiter, tol) = restore_constraints!(X, cs, ws; maxiter, tol)
             optimize_constrained(ev, mol, constraints) = optimize(ev, mol; constraints)
@@ -996,6 +996,7 @@
         constraint_rows!(Matrix{Float64}, Vector{Float64}, CS64, Matrix{Float64}),
         constrained_step!(Vector{Float64}, ConstrainedStepWorkspace{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
         constrained_step(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
+        range_space_step!(Vector{Float64}, RangeSpaceWorkspace{Float64}, Matrix{Float64}, Vector{Float64}, CS64, Matrix{Float64}, Vector{Float64}),
         restore_kw(Matrix{Float64}, CS64, ConstraintWorkspace{Float64}, Int, Float64),
         optimize_constrained(TrimQuad, Mol, CS64),
         # The Cartesian optimizers.

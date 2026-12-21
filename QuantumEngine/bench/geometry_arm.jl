@@ -1,13 +1,13 @@
 # The QuantumEngine side of the geometry kernels of the oracle speed gate (`oracle_gate.jl`): for
 # each kernel the state its timed call works on, built untimed, and the timed call. Each call does
 # the work of the oracle harness's kernel of the same name (`oracle_harness/src/main.rs`), except
-# `constraint_step`, which solves the constrained quasi-Newton step where the oracle projects the gradient:
+# `constraint_step`, which takes the constrained quasi-Newton step where the oracle projects the gradient:
 #
 #   lindh              the simplified Lindh model Hessian and its inverse
 #   ric_build          the redundant internal coordinates with B and B⁺ (the oracle's primitives: no torsions)
 #   ric_backtransform one back-transformation of the internal step B dx, dx_k = 0.01 sin(k + 1) bohr
-#   constraint_step    the constraint rows, the constrained quasi-Newton step (KKT solve) and the
-#                      restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
+#   constraint_step    the constraint rows, the constrained quasi-Newton step from the inverse Lindh
+#                      Hessian (range-space solve) and the restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
 #                      0.02 sin(k + 1) bohr, with the gradient 0.01 cos(k + 1)
 #
 # `k` is the 0-based position in the column-major `vec` of the 3 × natom geometry. The module carries
@@ -20,8 +20,8 @@ module GeometryArm
     using StrictMode: @strict_policy
     using QuantumEngine.Input: Input, FreezeBond, FreezeAngle
     using QuantumEngine.System: Molecule
-    using QuantumEngine.Geometry: Geometry, ConstrainedStepWorkspace, Constraint, ConstraintWorkspace, ModelHessianWorkspace,
-        RedundantInternals, back_transform!, constrained_step!, constraint_rows!, internals, model_hessian!, restore_constraints!
+    using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace, ModelHessianWorkspace, RangeSpaceWorkspace,
+        RedundantInternals, back_transform!, constraint_rows!, internals, model_hessian!, range_space_step!, restore_constraints!
 
     export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!
 
@@ -102,14 +102,14 @@ module GeometryArm
 
     struct ConstraintState
         cs::Vector{Constraint{Float64}}
-        H::Matrix{Float64}
+        Hinv::Matrix{Float64}
         g::Vector{Float64}
         Xd::Matrix{Float64}
         X::Matrix{Float64}
         Bc::Matrix{Float64}
         r::Vector{Float64}
         dx::Vector{Float64}
-        qws::ConstrainedStepWorkspace{Float64}
+        qws::RangeSpaceWorkspace{Float64}
         cws::ConstraintWorkspace{Float64}
     end
 
@@ -118,13 +118,15 @@ module GeometryArm
         X = Geometry._coordinates(mol)
         n = length(mol.atoms)
         m = Geometry._row_count(cs)
-        H = model_hessian!(zeros(3n, 3n), ModelHessianWorkspace{Float64}(n), mol, Val(:lindh_simplified))
+        # The inverse Lindh Hessian, as `CartesianBFGS` holds it at its first step.
+        Hinv = model_hessian!(zeros(3n, 3n), ModelHessianWorkspace{Float64}(n), mol, Val(:lindh_simplified))
+        Geometry._spd_inverse!(Hinv, Hinv, "the Lindh model Hessian")
         for k in 0:(3n - 1)
             X[k % 3 + 1, k ÷ 3 + 1] += DISPLACEMENT * sin(k + 1)
         end
         g = [GRADIENT * cos(k + 1) for k in 0:(3n - 1)]
         return ConstraintState(
-            cs, H, g, X, copy(X), zeros(m, 3n), zeros(m), zeros(3n), ConstrainedStepWorkspace{Float64}(3n, m), ConstraintWorkspace{Float64}(n, m)
+            cs, Hinv, g, X, copy(X), zeros(m, 3n), zeros(m), zeros(3n), RangeSpaceWorkspace{Float64}(3n, m), ConstraintWorkspace{Float64}(n, m)
         )
     end
 
@@ -137,12 +139,12 @@ module GeometryArm
     """
             constraint_step!(s::ConstraintState) -> Bool
 
-    The constraint rows at `s.X`, the constrained step of `s.H` and `s.g` onto them, and the restore of
-    `s.X` onto the constraints; whether the restore converged.
+    The constraint rows at `s.X`, the constrained step of the inverse Hessian `s.Hinv` and `s.g` onto
+    them, and the restore of `s.X` onto the constraints; whether the restore converged.
         """
     function constraint_step!(s::ConstraintState)
         constraint_rows!(s.Bc, s.r, s.cs, s.X)
-        constrained_step!(s.dx, s.qws, s.H, s.g, s.Bc, s.r)
+        range_space_step!(s.dx, s.qws, s.Hinv, s.g, s.cs, s.Bc, s.r)
         return restore_constraints!(s.X, s.cs, s.cws; maxiter = RESTORE_ITERATIONS, tol = RESTORE_TOLERANCE)
     end
 

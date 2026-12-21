@@ -2566,8 +2566,8 @@ function workload_geometry(io, water)
             end
         end
         # Constraints: conversion from the input, the rows, the constrained step (allocating and in
-        # place), the restore, constrained runs with frozen atoms and with bond, angle and dihedral
-        # rows, and the errors.
+        # place, and from the inverse Hessian), the restore, constrained runs with frozen atoms and
+        # with bond, angle and dihedral rows, and the errors.
         In = QuantumEngine.Input
         cmol = Molecule([Atom(a.symbol, T.(a.position)) for a in chain.atoms])
         Xc = Gm._coordinates(cmol)
@@ -2587,6 +2587,7 @@ function workload_geometry(io, water)
         end
         Gm.constrained_step!(zeros(T, 12), Gm.ConstrainedStepWorkspace{T}(12, 6), Hc, ones(T, 12), cws.Bc, cws.r)
         Gm.constrained_step(Hc, ones(T, 12), cws.Bc, cws.r)
+        Gm.range_space_step!(zeros(T, 12), Gm.RangeSpaceWorkspace{T}(12, 6), Hc, ones(T, 12), cs, cws.Bc, cws.r)
         Gm.optimize(stiff, mw; constraints = cs[1:1])
         Gm.optimize(stiff, mw; constraints = [Gm.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), 1.9), mw)])
         Gm.optimize(stiff, mw; constraints = cs[1:1], optimizer = Gm.CartesianBFGS{T}())
@@ -2605,6 +2606,9 @@ function workload_geometry(io, water)
                 () -> Gm.constrained_step!(zeros(T, 11), Gm.ConstrainedStepWorkspace{T}(12, 6), Hc, ones(T, 12), cws.Bc, cws.r),
                 () -> Gm.constrained_step(Hc, ones(T, 12), zeros(T, 2, 12), ones(T, 2)),
                 () -> Gm.ConstrainedStepWorkspace{T}(-1, 2),
+                () -> Gm.range_space_step!(zeros(T, 11), Gm.RangeSpaceWorkspace{T}(12, 6), Hc, ones(T, 12), cs, cws.Bc, cws.r),
+                () -> Gm.range_space_step!(zeros(T, 12), Gm.RangeSpaceWorkspace{T}(12, 2), Hc, ones(T, 12), [cs[2], cs[2]], zeros(T, 2, 12), ones(T, 2)),
+                () -> Gm.RangeSpaceWorkspace{T}(-1, 2),
                 () -> Gm.ConstraintWorkspace{T}(4, 6; memory_limit_bytes = 1),
                 () -> Gm.optimize(stiff, mw; constraints = [cs[2], cs[2]]),
                 () -> Gm.RICOptimizer{T}(; rigid_weight = 0),

@@ -97,7 +97,7 @@ end
         # With a frozen atom (3 rows) and a bond: H only, and the two constraint workspaces.
         cs = [Geometry.Constraint(In.Constraint(In.FreezeAtom, (1, 0, 0, 0), nothing), mol), Geometry.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), nothing), mol)]
         c = Geometry._bind(CartesianBFGS{T}(), model, mol, OptimizationOptions{T}(), 2^31, cs)
-        arrays = (c.H, c.H0, c.g, c.g0, c.p, c.s, c.y, c.v, c.Xt, c.Gp, c.cws.Bc, c.cws.r, c.cws.A, c.cws.ipiv, c.cws.λ, c.cws.dx, c.qws.K, c.qws.rhs, c.qws.ipiv)
+        arrays = (c.H, c.H0, c.g, c.g0, c.p, c.s, c.y, c.v, c.Xt, c.Gp, c.cws.Bc, c.cws.r, c.cws.A, c.cws.λ, c.qws.W, c.qws.S, c.qws.u, c.qws.λ, c.cws.cols, c.cws.ncol, c.qws.cols, c.qws.ncol)
         @test isempty(c.H0) && Geometry._cartesian_bfgs_bytes(T, 3, 4) == sum(sizeof, arrays)
     end
     println("CartesianBFGS bytes, benzene (N = 12): ", Geometry._cartesian_bfgs_bytes(Float64, 12, 0), "; 100 atoms: ", Geometry._cartesian_bfgs_bytes(Float64, 100, 0))
@@ -146,5 +146,18 @@ end
         state = OptimizationState(copy(X0), E, copy(G))
         @test (@test_noalloc step!(opt, state)) === :stepped
         @test state.step == 2
+    end
+    # With constraints: the range-space step from the inverse Hessian and the restore.
+    for T in (Float64, Float32)
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in Fixtures.water().atoms])
+        X0 = Geometry._coordinates(mol)
+        model = RICCheck.BufferedHarmonic(T(0.5), X0 .+ T(0.05) .* T[1 -1 0; 0 1 -1; 1 0 1])
+        In = QuantumEngine.Input
+        cs = [Geometry.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), nothing), mol)]
+        opt = Geometry._bind(CartesianBFGS{T}(), model, mol, OptimizationOptions{T}(), 2^31, cs)
+        E, G = model(mol)
+        copyto!(opt.g, G)
+        state = OptimizationState(copy(X0), E, copy(G))
+        @test (@test_noalloc step!(opt, state)) === :stepped
     end
 end

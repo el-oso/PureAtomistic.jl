@@ -34,6 +34,8 @@ items = [
     "constraints: rows and residuals",
     "constraints: rows are invariant to rigid motions",
     "constraints: topology change",
+    "range space: errors",
+    "range space: matches the KKT step",
     "container: round trip",
     "core closure is binary-free",
     "dict: parse_dict equals parse_json",

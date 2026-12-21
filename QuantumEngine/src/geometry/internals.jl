@@ -138,7 +138,7 @@ end
     return _atan2(_dot(m1, n2) / sqrt(_dot(b2, b2)), _dot(n1, n2))
 end
 
-@inline _point(X, a) = (X[1, a], X[2, a], X[3, a])
+Base.@propagate_inbounds _point(X, a) = (X[1, a], X[2, a], X[3, a])
 
 # The value of `p` at the geometry `X`.
 function _value(p::Primitive, X::AbstractMatrix)

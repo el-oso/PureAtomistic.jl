@@ -541,6 +541,8 @@ QuantumEngine.Geometry.constrained_step!
 QuantumEngine.Geometry.constrained_step
 QuantumEngine.Geometry.ConstraintWorkspace
 QuantumEngine.Geometry.restore_constraints!
+QuantumEngine.Geometry.RangeSpaceWorkspace
+QuantumEngine.Geometry.range_space_step!
 QuantumEngine.Geometry.NEBOptions
 QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images

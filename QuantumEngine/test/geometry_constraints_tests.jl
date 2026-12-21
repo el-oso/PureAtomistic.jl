@@ -31,11 +31,18 @@ end
         # Three unit rows and the zero residual of the frozen atom at its own position.
         @test Bc[1:3, :] == T[k == c - 3 ? 1 : 0 for k in 1:3, c in 1:12]
         @test all(iszero, r[1:3])
-        # The other rows are the B-matrix rows of their primitives; a starting target leaves no residual.
+        # The other rows are the B-matrix rows of their primitives (`_bmatrix_row!`, automatic
+        # differentiation); a starting target leaves no residual. The torsion row is the same code; the
+        # stretch and bend rows are closed forms of the same derivatives, each entry a few roundings
+        # from the exact value in either form: within 16 eps of the row's largest entry.
         for (row, p) in ((4, Primitive(Stretch, 1, 3, 0, 0)), (5, Primitive(Bend, 3, 1, 2, 0)), (6, Primitive(Torsion, 3, 1, 2, 4)))
             B = zeros(T, 1, 12)
             Geometry._bmatrix_row!(B, 1, p, X)
-            @test Bc[row, :] == B[1, :]
+            if p.kind === Torsion
+                @test Bc[row, :] == B[1, :]
+            else
+                @test isapprox(Bc[row, :], B[1, :]; rtol = 0, atol = 16 * eps(T) * maximum(abs, B[1, :]), norm = v -> maximum(abs, v))
+            end
         end
         @test r[4] ≈ Geometry._value(Primitive(Stretch, 1, 3, 0, 0), X) - T(1.9)
         @test iszero(r[5])
@@ -102,6 +109,71 @@ end
     @test_throws "geometry: the constrained step of the workspace is for n = 4 and m = 2" constrained_step!(zeros(3), ConstrainedStepWorkspace{Float64}(4, 2), H, ones(4), C, ones(2))
     @test_throws "geometry: the constrained step needs sizes of at least 0" ConstrainedStepWorkspace{Float64}(-1, 2)
     @test_throws "geometry: the constrained step needs 1344 bytes, above memory_limit_bytes = 1000" ConstrainedStepWorkspace{Float64}(10, 2; memory_limit_bytes = 1000)
+end
+
+@testitem "range space: matches the KKT step" setup = [Fixtures, ConstraintCheck] begin
+    using QuantumEngine.IO: read_xyz
+    using QuantumEngine.System: Molecule
+    using QuantumEngine.Geometry: Geometry, constraint_rows!, constrained_step!, range_space_step!, ConstrainedStepWorkspace,
+        RangeSpaceWorkspace, ModelHessianWorkspace, model_hessian!
+    C = ConstraintCheck
+    path = joinpath(pkgdir(QuantumEngine), "bench", "oracle_cases", "tetraglycine.xyz")
+    tetraglycine = Molecule(only(open(io -> read_xyz(io; source = path), path)).atoms)
+    # The constraints of the speed gate's `constraint_step` cells, with a frozen atom and a dihedral.
+    cases = (
+        (Fixtures.water(), m -> [C.bond(m, 1, 2), C.bond(m, 1, 3), C.angle(m, 2, 1, 3)]),
+        (Fixtures.benzene(), m -> [[C.bond(m, i, mod1(i + 1, 6)) for i in 1:6]; [C.bond(m, i, i + 6) for i in 1:6]; C.frozen(m, 12); C.dihedral(m, 1, 2, 3, 4)]),
+        (
+            tetraglycine, m -> [
+                C.bond(m, 1, 2), C.bond(m, 2, 3), C.bond(m, 3, 9), C.bond(m, 9, 10), C.bond(m, 10, 11), C.bond(m, 11, 16),
+                C.bond(m, 16, 17), C.bond(m, 17, 18), C.bond(m, 18, 23), C.angle(m, 1, 2, 3), C.angle(m, 9, 10, 11),
+                C.angle(m, 16, 17, 18), C.frozen(m, 30), C.dihedral(m, 1, 2, 3, 9),
+            ],
+        ),
+    )
+    for (mol, make) in cases
+        cs = make(mol)
+        X = Geometry._coordinates(mol)
+        n, m = length(X), Geometry._row_count(cs)
+        for k in eachindex(X)
+            X[k] += 0.02 * sin(k)
+        end
+        Bc, r = zeros(m, n), zeros(m)
+        constraint_rows!(Bc, r, cs, X)
+        H = model_hessian!(zeros(n, n), ModelHessianWorkspace{Float64}(n ÷ 3), mol, Val(:lindh_simplified))
+        Hinv = Geometry._spd_inverse!(zeros(n, n), H, "H")
+        g = [0.01 * cos(k) for k in 1:n]
+        ref = constrained_step!(zeros(n), ConstrainedStepWorkspace{Float64}(n, m), H, g, Bc, r)
+        dx = zeros(n)
+        @test range_space_step!(dx, RangeSpaceWorkspace{Float64}(n, m), Hinv, g, cs, Bc, r) === dx
+        @test maximum(abs, dx - ref) <= 1.0e-10 * maximum(abs, ref)
+    end
+end
+
+@testitem "range space: errors" setup = [Fixtures, ConstraintCheck] begin
+    using LinearAlgebra: I
+    using QuantumEngine.Geometry: Geometry, constraint_rows!, range_space_step!, RangeSpaceWorkspace
+    C = ConstraintCheck
+    mol = Fixtures.h2o2()
+    X = Geometry._coordinates(mol)
+    Hinv = Matrix(0.5I, 12, 12)
+    # Dependent constraints: the same bond twice.
+    cs = [C.bond(mol, 1, 2), C.bond(mol, 2, 1)]
+    Bc, r = zeros(2, 12), zeros(2)
+    constraint_rows!(Bc, r, cs, X)
+    @test_throws "geometry: the constrained step is singular: the constraints are dependent" range_space_step!(zeros(12), RangeSpaceWorkspace{Float64}(12, 2), Hinv, ones(12), cs, Bc, r)
+    @test_throws "geometry: the range-space step of the workspace is for n = 12 and m = 2" range_space_step!(zeros(11), RangeSpaceWorkspace{Float64}(12, 2), Hinv, ones(12), cs, Bc, r)
+    @test_throws "and 1 constraint rows" range_space_step!(zeros(12), RangeSpaceWorkspace{Float64}(12, 2), Hinv, ones(12), cs[1:1], Bc, r)
+    @test_throws "geometry: the range-space step needs sizes of at least 0" RangeSpaceWorkspace{Float64}(-1, 2)
+    @test_throws "geometry: the range-space step needs 352 bytes, above memory_limit_bytes = 100" RangeSpaceWorkspace{Float64}(4, 2; memory_limit_bytes = 100)
+    # The internal guards in front of the unchecked loops.
+    @test_throws "geometry: a constraint names atom 2 twice" Geometry._row_columns!(zeros(Int, 12, 1), zeros(Int, 1), [Geometry.Constraint{Float64}(Geometry.FreezeAngle, (2, 1, 2, 0), 1.0, zero(cs[1].position))], 12)
+    @test_throws "geometry: constraint atom 5 is outside the 4 atoms of the geometry" Geometry._row_columns!(zeros(Int, 12, 1), zeros(Int, 1), [Geometry.Constraint{Float64}(Geometry.FreezeBond, (1, 5, 0, 0), 1.0, zero(cs[1].position))], 12)
+    @test_throws "geometry: the column lists of 2 rows do not match the 1 constraint rows" Geometry._row_columns!(zeros(Int, 12, 2), zeros(Int, 2), cs[1:1], 12)
+    @test_throws "geometry: a constraint row or atom lies outside Bc of 2 × 12" Geometry._stretch_entries!(Bc, 3, 1, 2, X)
+    @test_throws "geometry: a constraint row or atom lies outside Bc of 2 × 12" Geometry._bend_entries!(Bc, 1, 1, 2, 5, X)
+    @test_throws "geometry: a product of H of 12 × 12 and g of 11 into u of 12" Geometry._matvec!(zeros(12), Hinv, ones(11))
+    @test_throws "geometry: the Gram matrix of 2 × 2 does not match 3 entries" Geometry._cholesky_solve!(zeros(2, 2), ones(3), "the Gram matrix")
 end
 
 @testitem "constraints: restore" setup = [Fixtures, ConstraintCheck] begin
@@ -302,7 +374,8 @@ end
 
 @testitem "constraints: allocation-free" tags = [:checks] setup = [Fixtures, ConstraintCheck] begin
     using StrictModeTest: @test_noalloc
-    using QuantumEngine.Geometry: Geometry, constraint_rows!, constrained_step!, restore_constraints!, ConstrainedStepWorkspace, ConstraintWorkspace
+    using QuantumEngine.Geometry: Geometry, constraint_rows!, constrained_step!, restore_constraints!, ConstrainedStepWorkspace, ConstraintWorkspace,
+        range_space_step!, RangeSpaceWorkspace
     C = ConstraintCheck
     for T in (Float64, Float32)
         mol = C.as(T, Fixtures.h2o2())
@@ -318,7 +391,58 @@ end
         @test (@test_noalloc constraint_rows!(ws.Bc, ws.r, cs, X)) === ws.Bc
         @test (@test_noalloc restore_constraints!(X, cs, ws))
         @test (@test_noalloc constrained_step!(dx, qs, H, g, ws.Bc, ws.r)) === dx
+        rs = RangeSpaceWorkspace{T}(12, 6)
+        @test (@test_noalloc range_space_step!(dx, rs, H, g, cs, ws.Bc, ws.r)) === dx
+        # The internals of the rows, the restore and the range-space step on their concrete signatures;
+        # 18 coordinates take the BLAS product of the step.
+        Bc, r = ws.Bc, ws.r
+        @test_noalloc Geometry._rows_residuals!(Bc, r, cs, X)
+        @test (@test_noalloc Geometry._stretch_entries!(Bc, 2, 2, 4, X)) isa T
+        @test (@test_noalloc Geometry._bend_entries!(Bc, 3, 3, 1, 2, X)) isa T
+        @test_noalloc Geometry._row_columns!(ws.cols, ws.ncol, cs, 12)
+        @test (@test_noalloc Geometry._primitive_entries!(Bc, 5, Geometry.Primitive(Geometry.Torsion, 3, 1, 2, 4), X)) isa T
+        @test (@test_noalloc Geometry._gram_solve!(ws, r)) === ws.λ
+        A = Matrix{T}(undef, 2, 2)
+        A[1, 1], A[2, 1], A[2, 2] = 2, 1, 2
+        b = ones(T, 2)
+        @test (@test_noalloc Geometry._cholesky_solve!(A, b, "a test matrix")) === b
+        @test (@test_noalloc Geometry._matvec!(dx, H, g)) === dx
+        G = ones(T, 3, 4)
+        @test (@test_noalloc Geometry._project_gradient!(G, cs, ws, X)) === G
+        H18 = Matrix{T}(undef, 18, 18)
+        for j in 1:18, i in 1:18
+            H18[i, j] = i == j ? T(2) : zero(T)
+        end
+        X6 = hcat(X, X[:, 1:2] .+ T(3))
+        cs6 = [C.bond(mol, 2, 4)]
+        Bc6, r6 = zeros(T, 1, 18), zeros(T, 1)
+        constraint_rows!(Bc6, r6, cs6, X6)
+        dx18 = zeros(T, 18)
+        @test (@test_noalloc range_space_step!(dx18, RangeSpaceWorkspace{T}(18, 1), H18, ones(T, 18), cs6, Bc6, r6)) === dx18
     end
+end
+
+@testitem "constraints: internals are type-stable" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.Geometry: Geometry, Constraint, ConstraintWorkspace
+    sigs = Any[]
+    for T in (Float64, Float32)
+        M, V, C = Matrix{T}, Vector{T}, Vector{Constraint{T}}
+        append!(
+            sigs, Any[
+                (Geometry._rows_residuals!, (M, V, C, M)), (Geometry._stretch_entries!, (M, Int, Int, Int, M)),
+                (Geometry._bend_entries!, (M, Int, Int, Int, Int, M)), (Geometry._check_entries, (M, Int, M, NTuple{3, Int})),
+                (Geometry._row_columns!, (Matrix{Int}, Vector{Int}, C, Int)), (Geometry._matvec!, (V, M, V)),
+                (Geometry._check_workspace, (Geometry.RangeSpaceWorkspace{T},)), (Geometry._gram_solve!, (ConstraintWorkspace{T}, V)),
+                (Geometry._cholesky_solve!, (M, V, String)), (Geometry._project_gradient!, (M, C, ConstraintWorkspace{T}, M)),
+                (Geometry.range_space_step!, (V, Geometry.RangeSpaceWorkspace{T}, M, V, C, M, V)),
+                (Geometry._point, (M, Int)), (Geometry._check_entries, (M, Int, M, NTuple{2, Int})),
+                (Geometry._primitive_entries!, (M, Int, Geometry.Primitive, M)), (Geometry._satisfied, (V, C, T)),
+                (Geometry._check_constraints, (ConstraintWorkspace{T}, C, M)),
+            ]
+        )
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
 @testitem "constraints: topology change" setup = [GeometryModels, RICCheck, ConstraintCheck] begin

@@ -87,3 +87,44 @@ end
     noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
     @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
 end
+
+# The range-space prototype (`test/scans/range_space_step.jl`) against the dense KKT solve of the
+# same problem, on random dense constraint rows and on rows with the zero pattern of constraint rows.
+@testitem "range space prototype: matches the KKT step" begin
+    using LinearAlgebra
+    using Random: Xoshiro
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "range_space_step.jl"))
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "constrained_step_kernels.jl"))
+    R, K = RangeSpaceStep, ConstrainedStepKernels
+    rng = Xoshiro(5)
+    for T in (Float64, Float32), (n, m) in ((9, 1), (36, 6), (93, 12)), sparse in (false, true)
+        A = randn(rng, T, n, n)
+        H = A * A' + T(n) * I
+        Hinv = inv(H)
+        Hinv = (Hinv + Hinv') / 2
+        g, r = randn(rng, T, n), randn(rng, T, m) / 10
+        C = randn(rng, T, m, n)
+        sparse && (C .*= [abs(j - 3i) < 6 for i in 1:m, j in 1:n])
+        dx = zeros(T, n)
+        @test R.range_space_step!(dx, R.RangeSpaceWorkspace{T}(n, m), Hinv, g, C, r) === dx
+        ref = K.kkt_lu_step(zeros(T, n), K.KKTWorkspace{T}(n, m), H, g, C, r)
+        κ = cond(Float64.([H C'; C zeros(T, m, m)]))
+        @test maximum(abs, dx - ref) <= 10 * κ * eps(T) * maximum(abs, ref)
+    end
+    C = [1.0 0 0 0; 2.0 0 0 0]
+    @test_throws "range space: the Schur complement is not positive definite" R.range_space_step!(zeros(4), R.RangeSpaceWorkspace{Float64}(4, 2), Matrix(0.5I, 4, 4), ones(4), C, ones(2))
+    @test_throws "range space: the workspace is for n = 4 and m = 2" R.range_space_step!(zeros(3), R.RangeSpaceWorkspace{Float64}(4, 2), Matrix(0.5I, 4, 4), ones(4), C, ones(2))
+end
+
+@testitem "range space prototype: StrictMode policy" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    Base.include(@__MODULE__, joinpath(pkgdir(QuantumEngine), "test", "scans", "range_space_step.jl"))
+    R = RangeSpaceStep
+    sigs = Any[]
+    for T in (Float64, Float32)
+        V, M = Vector{T}, Matrix{T}
+        S = SubArray{T, 1, M, Tuple{Base.Slice{Base.OneTo{Int}}, Int}, true}
+        push!(sigs, (R.range_space_step!, (V, R.RangeSpaceWorkspace{T}, M, V, M, V)), (R.cholesky_solve!, (M, V)), (R.scaled_add!, (V, T, V)), (R.scaled_add!, (S, T, S)))
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing, :noalloc)))
+end

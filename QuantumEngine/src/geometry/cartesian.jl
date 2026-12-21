@@ -9,12 +9,12 @@ start and `p = −g`. `p` is scaled so that no atom moves more than 0.10 bohr, t
 [`RICOptimizer`](@ref) (Armijo, `c₁ = 1e-4`, quadratic interpolation, a trial accepted below
 `α = 1e-4`) runs along it, and the inverse Hessian takes the BFGS update unless `sᵀy ≤ 1e-10`.
 
-With constraints (`optimize(...; constraints)`) the optimizer holds the Hessian itself, started at the
-model Hessian: the step is the [`constrained_step!`](@ref) of `½ dᵀ H d + gᵀ d` subject to
-`B_c d = −r`, scaled to the same 0.10 bohr per atom, every trial of the line search is moved onto the
-constraints by [`restore_constraints!`](@ref), and `H` takes the BFGS update of the Hessian
-`H + y yᵀ / (sᵀy) − H s sᵀ H / (sᵀ H s)` unless `sᵀy ≤ 1e-10`. The gradient that the convergence
-test sees is projected off the constraint rows, as for `RICOptimizer`.
+With constraints (`optimize(...; constraints)`) the step is the [`range_space_step!`](@ref) of
+`½ dᵀ H d + gᵀ d` subject to `B_c d = −r` from the same inverse Hessian, scaled to the same 0.10 bohr
+per atom; every trial of the line search is moved onto the constraints by
+[`restore_constraints!`](@ref), the inverse Hessian takes the same BFGS update and is never reset,
+and the gradient that the convergence test sees is projected off the constraint rows, as for
+`RICOptimizer`.
 
 With `options.require_all = false` the optimizer's test is the oracle's Cartesian one, the
 Euclidean norm of the gradient below `grad_tol`; otherwise it is [`converged`](@ref) of the options.
@@ -36,7 +36,7 @@ mutable struct CartesianBFGS{T <: AbstractFloat, F} <: AbstractOptimizer
     const Gp::Matrix{T}
     const cs::Vector{Constraint{T}}
     const cws::ConstraintWorkspace{T}
-    const qws::ConstrainedStepWorkspace{T}
+    const qws::RangeSpaceWorkspace{T}
     evaluations::Int
 end
 
@@ -90,11 +90,11 @@ CartesianLBFGS(; kw...) = CartesianLBFGS{Float64}(; kw...)
 const _CartesianOptimizer{T} = Union{CartesianBFGS{T}, CartesianLBFGS{T}}
 
 # The bytes a bound `CartesianBFGS` allocates for `n` atoms and `m` constraint rows: `H` and `H0`
-# (`H0` only without constraints), six vectors of `3n`, `Xt` and `Gp`, and the constraint workspaces
-# with constraints.
+# (`H0` only without constraints), six vectors of `3n`, `Xt` and `Gp`, and the constraint and
+# range-space workspaces with constraints.
 function _cartesian_bfgs_bytes(::Type{T}, n::Int, m::Int) where {T}
     k = 3n
-    return sizeof(T) * ((iszero(m) ? 2 : 1) * k^2 + 8k) + (iszero(m) ? 0 : _constraint_bytes(T, n, m) + _step_bytes(T, k, m))
+    return sizeof(T) * ((iszero(m) ? 2 : 1) * k^2 + 8k) + (iszero(m) ? 0 : _constraint_bytes(T, n, m) + _range_space_bytes(T, k, m))
 end
 
 # The bytes a bound `CartesianLBFGS` with `m` pairs allocates for `n` atoms: `S` and `Y`
@@ -109,15 +109,13 @@ function _cartesian_bfgs(::Type{T}, evaluator, mol::Molecule{T, Vector{Atom{T}}}
     H0 = zeros(T, isempty(cs) ? k : 0, isempty(cs) ? k : 0)
     if n > 0
         model_hessian!(H, ModelHessianWorkspace{T}(n), mol, Val(:lindh_simplified))
-        if isempty(cs)
-            _spd_inverse!(H0, H, "the model Hessian")
-            copyto!(H, H0)
-        end
+        _spd_inverse!(H, H, "the model Hessian")
+        isempty(cs) && copyto!(H0, H)
     end
     return CartesianBFGS{T, typeof(evaluator)}(
         options, evaluator, mol, H, H0, zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k), zeros(T, k),
         zeros(T, 3, n), zeros(T, 3, n), cs, ConstraintWorkspace{T}(isempty(cs) ? 0 : n, m; memory_limit_bytes),
-        ConstrainedStepWorkspace{T}(isempty(cs) ? 0 : k, m; memory_limit_bytes), 0,
+        RangeSpaceWorkspace{T}(isempty(cs) ? 0 : k, m; memory_limit_bytes), 0,
     )
 end
 
@@ -203,25 +201,6 @@ function _step_pair!(s::AbstractVector{T}, y::AbstractVector{T}, opt::_Cartesian
     return nothing
 end
 
-# The BFGS update of the Hessian `H` by the step `s` and gradient change `y`,
-# `H + y yᵀ / (sᵀy) − H s sᵀ H / (sᵀ H s)`, skipped unless `sᵀy > threshold`.
-function _bfgs_hessian_update!(H::Matrix{T}, v::Vector{T}, s::Vector{T}, y::Vector{T}, threshold::T) where {T}
-    ys = zero(T)
-    for i in eachindex(s, y)
-        ys += s[i] * y[i]
-    end
-    ys > threshold || return nothing
-    mul!(v, H, s)
-    sv = zero(T)
-    for i in eachindex(s, v)
-        sv += s[i] * v[i]
-    end
-    for j in axes(H, 2), i in axes(H, 1)
-        H[i, j] += y[i] * y[j] / ys - v[i] * v[j] / sv
-    end
-    return nothing
-end
-
 """
     step!(opt::CartesianBFGS, state::OptimizationState) -> Symbol
     step!(opt::CartesianLBFGS, state::OptimizationState) -> Symbol
@@ -259,17 +238,13 @@ function _step!(opt::CartesianBFGS{T}, state::OptimizationState{T}) where {T}
     else
         cws = opt.cws
         constraint_rows!(cws.Bc, cws.r, opt.cs, X)
-        constrained_step!(opt.p, opt.qws, opt.H, opt.g, cws.Bc, cws.r)
+        range_space_step!(opt.p, opt.qws, opt.H, opt.g, opt.cs, cws.Bc, cws.r)
     end
     _cap_atoms!(opt.p, T(0.1))
     E, G, α = _line_search!(opt, X, state.E)
     _step_pair!(opt.s, opt.y, opt, X, G)
     _accept!(state, opt, E, G, α)
-    if isempty(opt.cs)
-        _bfgs_update!(opt.H, opt.v, opt.s, opt.y, T(1.0e-10))
-    else
-        _bfgs_hessian_update!(opt.H, opt.v, opt.s, opt.y, T(1.0e-10))
-    end
+    _bfgs_update!(opt.H, opt.v, opt.s, opt.y, T(1.0e-10))
     return :stepped
 end
 

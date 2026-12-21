@@ -72,8 +72,9 @@ may reuse the gradient matrix it returns; `optimize` copies it.
 Hessian, started at the inverse of the simplified Lindh model Hessian at the starting geometry. A
 step `p = −H⁻¹ g` that is not a descent direction resets the inverse Hessian and takes `p = −g`;
 `p` is scaled so that no atom moves more than 0.10 bohr; the line search is `RICOptimizer`'s; the
-update is skipped unless `sᵀy > 1e-10`. With constraints it holds the Hessian instead and takes the
-KKT step of the next section in Cartesians (`C = B_c`), with the same cap and restore.
+update is skipped unless `sᵀy > 1e-10`. With constraints it takes the step of the next section in
+Cartesians (`C = B_c`) from the same inverse Hessian by the range-space solve, with the same cap and
+restore and no reset.
 [`CartesianLBFGS`](@ref QuantumEngine.Geometry.CartesianLBFGS) is the oracle's `lbfgs.rs`: the
 two-loop recursion over the last `m` (default 10) steps from `H₀ = I`, with no curvature check and no
 cap; it takes no constraints. With `require_all = false` both stop, as the oracle's driver does,
@@ -94,16 +95,24 @@ the starting value when the input gives none). [`constraint_rows!`](@ref Quantum
 gives the rows `B_c` and residuals `r`: three unit rows per frozen atom, the B-matrix row of the
 primitive for the others, a dihedral residual wrapped into (−π, π].
 
-Each step solves the QP `min ½ dᵀ H d + gᵀ d` subject to `C d = −r` by its KKT system
-([`constrained_step!`](@ref QuantumEngine.Geometry.constrained_step!), LU with partial pivoting;
-dependent constraints throw an `ArgumentError`). In the internals `d = (dq, ρ)`, `H = diag(P H_q P + h (I − P), μ I)`
+Each step solves the QP `min ½ dᵀ H d + gᵀ d` subject to `C d = −r`, whose KKT system is
+`[H Cᵀ; C 0] [d; λ] = [−g; −r]`. `CartesianBFGS` holds the inverse Hessian and solves it in the
+range space of the constraints ([`range_space_step!`](@ref QuantumEngine.Geometry.range_space_step!)):
+`(C H⁻¹ Cᵀ) λ = r − C H⁻¹ g` by a Cholesky factorization of the `m × m` Schur complement, then
+`d = −H⁻¹ (g + Cᵀ λ)`, reading only the entries of `C` on the atoms of each constraint.
+`RICOptimizer` solves the KKT system itself
+([`constrained_step!`](@ref QuantumEngine.Geometry.constrained_step!), LU with partial pivoting):
+its `H`, below, is built from a projector that does not commute with `H_q`, so its inverse is not
+available from the inverse Hessian it holds. Dependent constraints throw an `ArgumentError` in both.
+In the internals `d = (dq, ρ)`, `H = diag(P H_q P + h (I − P), μ I)`
 with `H_q` the inverse of the BFGS inverse Hessian, `P = B B⁺` the projector onto the range of `B`,
 `h` the smallest diagonal entry of `H_q` and `μ = rigid_weight · h`, and `C = [B_c B⁺ | B_c R]`.
 The columns of `R` are the six rigid motions of the geometry; they are present only with a frozen
 atom, whose position the internals cannot see. The Cartesian step is the back-transformed `dq`
 (to a thousandth of its length) plus `R ρ`; every trial of the line search is moved back onto the
 constraints by [`restore_constraints!`](@ref QuantumEngine.Geometry.restore_constraints!), a
-Newton iteration `x ← x − B_cᵀ (B_c B_cᵀ)⁻¹ r` to `100 eps` relative to each held value. The
+Newton iteration `x ← x − B_cᵀ (B_c B_cᵀ)⁻¹ r` to `100 eps` relative to each held value, with a
+Cholesky factorization of `B_c B_cᵀ`. The
 internal gradient comes from the full gradient; the convergence criteria, the log and
 `state.G` use the gradient projected onto the constraints, `g − B_cᵀ (B_c B_cᵀ)⁻¹ B_c g`, which is
 zero on a frozen atom.
@@ -258,9 +267,10 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
     eigendecomposition runs. `RedundantInternals` takes its eleven arrays from one block of memory.
   - `ric_backtransform`: `back_transform!` of `dq = B dx`, `dx_k = 0.01 sin(k + 1)` bohr, on a fresh
     copy of the starting geometry, 10 iterations at most.
-  - `constraint_step`: `constraint_rows!`, `constrained_step!` (the KKT solve with the Lindh Hessian) and
-    `restore_constraints!` (10 iterations, 1e-6) on the geometry displaced by `0.02 sin(k + 1)` bohr;
-    the oracle projects the gradient and restores, and does no quadratic-programming solve.
+  - `constraint_step`: `constraint_rows!`, `range_space_step!` (the constrained step from the inverse
+    Lindh Hessian, an `m × m` solve) and `restore_constraints!` (10 iterations, 1e-6) on the geometry
+    displaced by `0.02 sin(k + 1)` bohr, with the gradient `0.01 cos(k + 1)`; the oracle projects the
+    gradient and restores.
   - `opt_total`: `optimize` of H2 RHF/STO-3G from ±0.8 bohr on z with `scf_convergence` 1e-6, against the
     oracle's Cartesian BFGS. `RICOptimizer` and `CartesianBFGS` at their default criteria are gated;
     `CartesianLBFGS` is reported; `CartesianBFGS` with `require_all = false` is reported and must take the
@@ -286,34 +296,34 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | ric_backtransform | benzene | 30 | 4 | 699.8 µs | 1.12 ms | 1.6 | gated |
 | ric_backtransform | tetraglycine | 79 | 1 | 6.55 ms | 13.06 ms | 1.99 | gated |
 | ric_backtransform | tetraglycine | 79 | 4 | 6.56 ms | 12.74 ms | 1.94 | gated |
-| constraint_step | water | 1 | 1 | 2.65 µs | 682 ns | 0.26 | gated |
-| constraint_step | water | 1 | 4 | 2.7 µs | 696 ns | 0.26 | gated |
-| constraint_step | water | 3 | 1 | 5.23 µs | 1.97 µs | 0.38 | gated |
-| constraint_step | water | 3 | 4 | 5.17 µs | 1.9 µs | 0.37 | gated |
-| constraint_step | benzene | 1 | 1 | 14.32 µs | 1.54 µs | 0.11 | gated |
-| constraint_step | benzene | 1 | 4 | 14.25 µs | 1.59 µs | 0.11 | gated |
-| constraint_step | benzene | 3 | 1 | 17.54 µs | 4.15 µs | 0.24 | gated |
-| constraint_step | benzene | 3 | 4 | 17.47 µs | 4.06 µs | 0.23 | gated |
-| constraint_step | benzene | 6 | 1 | 21.07 µs | 6.46 µs | 0.31 | gated |
-| constraint_step | benzene | 6 | 4 | 20.84 µs | 6.63 µs | 0.32 | gated |
-| constraint_step | benzene | 12 | 1 | 30.86 µs | 12.63 µs | 0.41 | gated |
-| constraint_step | benzene | 12 | 4 | 30.79 µs | 12.43 µs | 0.4 | gated |
-| constraint_step | tetraglycine | 1 | 1 | 83.12 µs | 3.62 µs | 0.04 | gated |
-| constraint_step | tetraglycine | 1 | 4 | 82.56 µs | 4 µs | 0.05 | gated |
-| constraint_step | tetraglycine | 3 | 1 | 88.78 µs | 10.27 µs | 0.12 | gated |
-| constraint_step | tetraglycine | 3 | 4 | 88.55 µs | 10.16 µs | 0.11 | gated |
-| constraint_step | tetraglycine | 6 | 1 | 100.24 µs | 11.98 µs | 0.12 | gated |
-| constraint_step | tetraglycine | 6 | 4 | 99.86 µs | 11.72 µs | 0.12 | gated |
-| constraint_step | tetraglycine | 12 | 1 | 122.22 µs | 23.08 µs | 0.19 | gated |
-| constraint_step | tetraglycine | 12 | 4 | 122.41 µs | 22.7 µs | 0.19 | gated |
-| opt_total (opt_total_ric) | h2 | 6 evaluations | 1 | 12.26 ms | 29.6 ms | 2.42 | gated |
-| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 1 | 12.17 ms | 29.6 ms | 2.43 | gated |
-| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 1 | 12.8 ms | 29.6 ms | 2.31 | reported |
-| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 1 | 11.04 ms | 29.6 ms | 2.68 | reported |
-| opt_total (opt_total_ric) | h2 | 6 evaluations | 4 | 13.77 ms | 22.11 ms | 1.61 | gated |
-| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 14.66 ms | 22.11 ms | 1.51 | gated |
-| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 14.77 ms | 22.11 ms | 1.5 | reported |
-| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 12.06 ms | 22.11 ms | 1.83 | reported |
+| constraint_step | water | 1 | 1 | 496 ns | 682 ns | 1.38 | gated |
+| constraint_step | water | 1 | 4 | 641 ns | 696 ns | 1.09 | gated |
+| constraint_step | water | 3 | 1 | 1.81 µs | 1.97 µs | 1.09 | gated |
+| constraint_step | water | 3 | 4 | 1.78 µs | 1.9 µs | 1.07 | gated |
+| constraint_step | benzene | 1 | 1 | 997 ns | 1.54 µs | 1.55 | gated |
+| constraint_step | benzene | 1 | 4 | 961 ns | 1.59 µs | 1.65 | gated |
+| constraint_step | benzene | 3 | 1 | 2.02 µs | 4.15 µs | 2.05 | gated |
+| constraint_step | benzene | 3 | 4 | 1.98 µs | 4.06 µs | 2.05 | gated |
+| constraint_step | benzene | 6 | 1 | 3.63 µs | 6.46 µs | 1.78 | gated |
+| constraint_step | benzene | 6 | 4 | 3.55 µs | 6.63 µs | 1.87 | gated |
+| constraint_step | benzene | 12 | 1 | 8.12 µs | 12.63 µs | 1.56 | gated |
+| constraint_step | benzene | 12 | 4 | 8.41 µs | 12.43 µs | 1.48 | gated |
+| constraint_step | tetraglycine | 1 | 1 | 2.68 µs | 3.62 µs | 1.35 | gated |
+| constraint_step | tetraglycine | 1 | 4 | 2.57 µs | 4 µs | 1.56 | gated |
+| constraint_step | tetraglycine | 3 | 1 | 3.96 µs | 10.27 µs | 2.6 | gated |
+| constraint_step | tetraglycine | 3 | 4 | 3.8 µs | 10.16 µs | 2.67 | gated |
+| constraint_step | tetraglycine | 6 | 1 | 5.82 µs | 11.98 µs | 2.06 | gated |
+| constraint_step | tetraglycine | 6 | 4 | 6.05 µs | 11.72 µs | 1.94 | gated |
+| constraint_step | tetraglycine | 12 | 1 | 12.26 µs | 23.08 µs | 1.88 | gated |
+| constraint_step | tetraglycine | 12 | 4 | 12.22 µs | 22.7 µs | 1.86 | gated |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 1 | 12.67 ms | 29.6 ms | 2.34 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 1 | 12.58 ms | 29.6 ms | 2.35 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 1 | 12.92 ms | 29.6 ms | 2.29 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 1 | 10.63 ms | 29.6 ms | 2.78 | reported |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 4 | 13.52 ms | 22.11 ms | 1.64 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 13.64 ms | 22.11 ms | 1.62 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 13.27 ms | 22.11 ms | 1.67 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 11.48 ms | 22.11 ms | 1.93 | reported |
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
@@ -322,9 +332,13 @@ memory in QuantumEngine's process, which includes the Julia runtime and compiled
 the oracle's.
 
 The `water` `lindh` cells (1.01 to 1.02) are within the spread of the samples, and the `water` `ric_build`
-cell at one thread (1.02) has a margin of 1.8 %; every `constraint_step` cell (0.04 to 0.41) is below 1. The `ric_build` rows are a separate run of
+cell at one thread (1.02) has a margin of 1.8 %. The `ric_build` rows are a separate run of
 `measure --kernels ric_build` (`bench/results/oracle_gate_ric_build_2026-12-21.json`, same host and clock
 lock), after the Cholesky inverse and the single-block workspace.
+The `constraint_step` and `opt_total` rows are a separate run of
+`measure --kernels constraint_step,opt_total` (`bench/results/oracle_gate_constraint_step_2026-12-21.json`,
+same host and clock lock). The water `constraint_step` cells have the smallest margins: 1.07 to 1.09
+except n = 1 at one thread (1.38).
 
 ### Where the time goes
 
@@ -335,19 +349,18 @@ Median times of the sub-steps in one warm process, the same clock lock:
 | `ric_build` water | whole call (before: 3.08 µs) | 2.10 µs |
 | | `ginverse!` (Cholesky inverse of `G = B Bᵀ`, `B⁺`; before: eigendecomposition, 1.86 µs) | 0.88 µs |
 | | primitives, values, `B`, workspace construction (28 allocations; before 38) | 0.19, 0.06, 0.20, 0.35 µs |
-| `constraint_step` water n = 1 | whole call | 2.68 µs |
-| | `constrained_step!` (LU of the `(3N + m)` KKT matrix) | 1.85 µs |
-| | `restore_constraints!` | 0.76 µs |
-| | gradient projection plus restore (the oracle's work) | 1.55 µs |
-| `constraint_step` benzene n = 1 / 12 | whole call | 14.0 / 30.5 µs |
-| | `constrained_step!` | 12.7 / 19.5 µs |
-| | restore | 1.0 / 9.7 µs |
-| | projection plus restore | 2.1 / 14.5 µs |
-| `constraint_step` tetraglycine n = 1 / 12 | whole call | 80.4 / 120 µs |
-| | `constrained_step!` | 79.2 / 104 µs |
-| | restore | 1.3 / 14.4 µs |
-| | projection plus restore | 2.8 / 21.4 µs |
+| `constraint_step` water n = 1 / 3 | rows, step and restore | 0.42 / 1.50 µs |
+| | `range_space_step!` | 0.19 / 0.47 µs |
+| | `restore_constraints!` (1 / 2 Newton iterations) | 0.20 / 0.89 µs |
+| `constraint_step` benzene n = 1 / 12 | rows, step and restore | 0.80 / 8.34 µs |
+| | `range_space_step!` | 0.55 / 3.27 µs |
+| | restore | 0.21 / 4.59 µs |
+| `constraint_step` tetraglycine n = 1 / 12 | rows, step and restore | 2.34 / 12.4 µs |
+| | `range_space_step!` (of which `H⁻¹ g`: 1.65 / 1.68 µs) | 2.19 / 6.65 µs |
+| | restore | 0.21 / 5.00 µs |
 
-`constrained_step!` is 64 to 98 % of the `constraint_step` calls: it factors a dense `(3N + m)²`
-matrix, an `O((3N + m)³)` cost, while the oracle projects the gradient and restores. It is in
-`src/geometry`, not in the arm: the arm calls it once per timed call.
+The sub-steps are timed over repeated calls without the per-call setup of the gate, so they sum to
+less than the gate's medians. `range_space_step!` forms `H⁻¹ g` (an `n²` product, BLAS above 16
+rows) and `H⁻¹ Bcᵀ` from the columns of each constraint's atoms, then solves the `m × m` system
+`Bc H⁻¹ Bcᵀ`; the restore rebuilds the rows in closed form and solves `Bc Bcᵀ` at each Newton
+iteration. Neither forms a `(3N + m)` matrix.

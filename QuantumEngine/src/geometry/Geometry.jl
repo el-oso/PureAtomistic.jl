@@ -12,8 +12,8 @@ back-transformation of a step in them to Cartesians (`back_transform!`). The sim
 Hessian is `model_hessian!` (`model_hessian` allocates). `RICOptimizer` is the quasi-Newton
 minimizer in those coordinates, `CartesianBFGS` and `CartesianLBFGS` the minimizers in Cartesian
 coordinates, and `optimize` the driver loop that runs an optimizer on an evaluator,
-with geometric constraints (`Constraint`) held by the step of `constrained_step!` and the Newton
-restore `restore_constraints!`.
+with geometric constraints (`Constraint`) held by the constrained step (`range_space_step!` from an
+inverse Hessian, `constrained_step!` from a Hessian) and the Newton restore `restore_constraints!`.
 The nudged elastic band between two molecules is `neb`, with the force on one image `neb_force!`
 and the initial band `interpolate_images`.
 """
@@ -48,7 +48,7 @@ export NEBOptions, NEBResult, interpolate_images, neb_force!, neb
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
 export RICOptimizer, CartesianBFGS, CartesianLBFGS, optimize, OptimizationStepError
 export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step
-export ConstraintWorkspace, restore_constraints!
+export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
