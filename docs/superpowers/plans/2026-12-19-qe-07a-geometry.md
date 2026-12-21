@@ -319,6 +319,7 @@ Modified: `Project.toml` (`[deps]`, `[compat]`), `src/QuantumEngine.jl`, `test/l
 Every cell was measured in its task. This task writes the table and re-times only cells whose code changed after their measurement.
 
 - [ ] **Step 1:** List each cell with the commit it was timed at; for each cell whose code (per `git diff` of the files its kernel runs) changed since, COORDINATOR STEP: re-time on the Linux timing host and the Mac (`oracle_gate.jl measure --kernels <names>`, `xcjob submit --timing`, oracle arms from the cache).
+  Outcome (2026-12-21): `opt_total` H2 and `constraint_step` were timed at 08998abe, after the last change to `cartesian.jl` and `constraints.jl`. The constraint commit changed `_point` in `internals.jl` (which `ric_build` and `ric_backtransform` run), so `lindh`, `ric_build` and `ric_backtransform` were re-timed at 08998abe (`bench/results/oracle_gate_geometry_final_2026-12-21.json`): every cell above 1, the smallest 1.06 (`lindh` water, 1 thread; `ric_build` water, 4 threads).
 - [ ] **Step 2:** Tables in `docs/src/geometry.md` (with the Task 6 gate table beside them), raw samples in `bench/results/oracle_gate_geometry_<date>.json`; commit `Add the geometry speed gate results`.
 
 ### Task 11: Step completion gate

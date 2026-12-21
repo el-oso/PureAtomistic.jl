@@ -278,24 +278,24 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 
 | kernel | case | n | threads | QuantumEngine median | oracle median | speed-up | status |
 |:--|:--|--:|--:|--:|--:|--:|:--|
-| lindh | water | 9 | 1 | 1.86 µs | 1.9 µs | 1.02 | gated |
-| lindh | water | 9 | 4 | 1.82 µs | 1.83 µs | 1.01 | gated |
-| lindh | benzene | 36 | 1 | 25.11 µs | 45.05 µs | 1.79 | gated |
-| lindh | benzene | 36 | 4 | 25 µs | 42.8 µs | 1.71 | gated |
-| lindh | tetraglycine | 93 | 1 | 183.04 µs | 414.72 µs | 2.27 | gated |
-| lindh | tetraglycine | 93 | 4 | 183.1 µs | 422.99 µs | 2.31 | gated |
-| ric_build | water | 3 | 1 | 2.22 µs | 2.26 µs | 1.02 | gated |
-| ric_build | water | 3 | 4 | 2.16 µs | 2.27 µs | 1.05 | gated |
-| ric_build | benzene | 30 | 1 | 81.83 µs | 106.73 µs | 1.3 | gated |
-| ric_build | benzene | 30 | 4 | 82.37 µs | 106.59 µs | 1.29 | gated |
-| ric_build | tetraglycine | 79 | 1 | 779.63 µs | 1.32 ms | 1.69 | gated |
-| ric_build | tetraglycine | 79 | 4 | 767.49 µs | 1.36 ms | 1.78 | gated |
-| ric_backtransform | water | 3 | 1 | 4.8 µs | 7.24 µs | 1.51 | gated |
-| ric_backtransform | water | 3 | 4 | 4.75 µs | 7.25 µs | 1.52 | gated |
-| ric_backtransform | benzene | 30 | 1 | 708.99 µs | 1.12 ms | 1.59 | gated |
-| ric_backtransform | benzene | 30 | 4 | 699.8 µs | 1.12 ms | 1.6 | gated |
-| ric_backtransform | tetraglycine | 79 | 1 | 6.55 ms | 13.06 ms | 1.99 | gated |
-| ric_backtransform | tetraglycine | 79 | 4 | 6.56 ms | 12.74 ms | 1.94 | gated |
+| lindh | water | 9 | 1 | 1.79 µs | 1.9 µs | 1.06 | gated |
+| lindh | water | 9 | 4 | 1.53 µs | 1.83 µs | 1.19 | gated |
+| lindh | benzene | 36 | 1 | 25.17 µs | 45.05 µs | 1.79 | gated |
+| lindh | benzene | 36 | 4 | 25.41 µs | 42.8 µs | 1.68 | gated |
+| lindh | tetraglycine | 93 | 1 | 183.97 µs | 414.72 µs | 2.25 | gated |
+| lindh | tetraglycine | 93 | 4 | 184.62 µs | 422.99 µs | 2.29 | gated |
+| ric_build | water | 3 | 1 | 2.1 µs | 2.26 µs | 1.08 | gated |
+| ric_build | water | 3 | 4 | 2.14 µs | 2.27 µs | 1.06 | gated |
+| ric_build | benzene | 30 | 1 | 82.3 µs | 106.73 µs | 1.3 | gated |
+| ric_build | benzene | 30 | 4 | 84.09 µs | 106.59 µs | 1.27 | gated |
+| ric_build | tetraglycine | 79 | 1 | 807.37 µs | 1.32 ms | 1.63 | gated |
+| ric_build | tetraglycine | 79 | 4 | 792.37 µs | 1.36 ms | 1.72 | gated |
+| ric_backtransform | water | 3 | 1 | 4.88 µs | 7.24 µs | 1.48 | gated |
+| ric_backtransform | water | 3 | 4 | 4.82 µs | 7.25 µs | 1.5 | gated |
+| ric_backtransform | benzene | 30 | 1 | 700.84 µs | 1.12 ms | 1.6 | gated |
+| ric_backtransform | benzene | 30 | 4 | 703.11 µs | 1.12 ms | 1.6 | gated |
+| ric_backtransform | tetraglycine | 79 | 1 | 6.54 ms | 13.06 ms | 2.0 | gated |
+| ric_backtransform | tetraglycine | 79 | 4 | 6.61 ms | 12.74 ms | 1.93 | gated |
 | constraint_step | water | 1 | 1 | 496 ns | 682 ns | 1.38 | gated |
 | constraint_step | water | 1 | 4 | 641 ns | 696 ns | 1.09 | gated |
 | constraint_step | water | 3 | 1 | 1.81 µs | 1.97 µs | 1.09 | gated |
@@ -331,10 +331,10 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 memory in QuantumEngine's process, which includes the Julia runtime and compiled code, and 0.86 GB in
 the oracle's.
 
-The `water` `lindh` cells (1.01 to 1.02) are within the spread of the samples, and the `water` `ric_build`
-cell at one thread (1.02) has a margin of 1.8 %. The `ric_build` rows are a separate run of
-`measure --kernels ric_build` (`bench/results/oracle_gate_ric_build_2026-12-21.json`, same host and clock
-lock), after the Cholesky inverse and the single-block workspace.
+The `lindh`, `ric_build` and `ric_backtransform` rows are a run of `measure --kernels
+lindh,ric_build,ric_backtransform` on the code of the step's final kernels
+(`bench/results/oracle_gate_geometry_final_2026-12-21.json`, same host and clock lock); their smallest
+margins are the `water` cells, 1.06 to 1.19.
 The `constraint_step` and `opt_total` rows are a separate run of
 `measure --kernels constraint_step,opt_total` (`bench/results/oracle_gate_constraint_step_2026-12-21.json`,
 same host and clock lock). The water `constraint_step` cells have the smallest margins: 1.07 to 1.09
