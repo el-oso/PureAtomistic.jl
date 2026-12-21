@@ -418,7 +418,7 @@ critical point's ρ, Laplacian, `R_e`, `R_b`, `Delta_R` and ellipticity) are ref
 | `geometry.angstrom` | 1e-4 Å | AGENTS.md parity tolerance for geometries |
 | `frequency.cm1` | 1 cm⁻¹ | AGENTS.md parity tolerance for frequencies |
 | `dft_closed.energy` | 1e-5 Ha | measured margin: the closed-shell PBE/6-31G energies of the oracle's water optimization differ by 1.5e-6 Ha at the shared first geometry and at most 5.2e-6 Ha over its four steps |
-| `gradient.norm` | 1e-4 Ha/bohr | the 1e-4 of spec 06; measured at most 4.9e-5 against the printed norms of the same optimization |
+| `gradient.norm` | 5e-5 Ha/bohr | measured against the printed norms of the water PBE/6-31G optimization: at most 4.9e-5, at the shared first geometry (the DFT grid), rounded up to one digit |
 
 `tolerances.toml` has no rows for `ccsd.energy` or `qtaim.*`; a comparison of one of these quantities throws
 for its missing row.

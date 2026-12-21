@@ -160,7 +160,7 @@ const OPT_VARIANTS = (
     (kernel = "opt_total_lbfgs", gated = false), (kernel = "opt_total_bfgs_any", gated = false),
 )
 const QE_OPT_KERNELS = Tuple(v.kernel for v in OPT_VARIANTS)
-const OPT_ANY_EVALUATIONS = 5
+const OPT_ANY_EVALUATIONS = Dict("h2" => 5, "water_opt" => 4)
 # The final energies of the two minimizers are not within `TOL_CHECK`: they stop at different points of the
 # same minimum (2.4e-9 Ha apart on H2), and the PBE grids of the two arms differ by 5.3e-6 Ha on water. The
 # bound is the `dft_closed.energy` row of `test/oracle/tolerances.toml`.
@@ -1516,8 +1516,8 @@ The guard failure of the variant `kernel` on `run` from its QuantumEngine lines 
 takes `OPT_ANY_EVALUATIONS` evaluations in every call; `nothing` for a passing line set or another variant.
 """
 function opt_any_problem(run, kernel, qe)
-    (kernel == "opt_total_bfgs_any" && any(l -> l["evaluations"] != OPT_ANY_EVALUATIONS, qe)) || return nothing
-    return "guard failure, no verdict for $(run.case) threads=$(run.threads) $kernel: evaluations $(unique(l["evaluations"] for l in qe)), expected $OPT_ANY_EVALUATIONS"
+    (kernel == "opt_total_bfgs_any" && any(l -> l["evaluations"] != OPT_ANY_EVALUATIONS[run.case], qe)) || return nothing
+    return "guard failure, no verdict for $(run.case) threads=$(run.threads) $kernel: evaluations $(unique(l["evaluations"] for l in qe)), expected $(OPT_ANY_EVALUATIONS[run.case])"
 end
 
 """
@@ -1544,7 +1544,7 @@ function opt_cells(runs, qe_lines, oracle)
         t, f = cells([run], r -> r.kernels, Dict{Any, Any}(run => relabeled), oracle)
         union!(failed_guards, f)
         for row in t
-            push!(table, merge(row, (; qe_variant = kernel, gated, evaluations_qe = first(qe)["evaluations"])))
+            push!(table, merge(row, (; qe_variant = kernel, gated, evaluations_qe = get(first(qe), "evaluations", get(first(qe), "iterations", nothing)))))
         end
     end
     return table, failed_guards
@@ -1588,7 +1588,7 @@ relclose(a, b, tol) = abs(a - b) <= tol * max(abs(a), abs(b))
 function guard_group(lines, case, nocc, threads; overridden = ())
     # The QuantumEngine arm runs the geometry and NEB kernels with one BLAS thread (`_arm`), the others with `threads`.
     qe_kernels_seen = [l["kernel"] for l in lines if haskey(l, "kernel") && l["arm"] == "qe"]
-    expected_blas = !isempty(qe_kernels_seen) && all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS, qe_kernels_seen) ? 1 : threads
+    expected_blas = !isempty(qe_kernels_seen) && all(k -> k in QE_GEOMETRY_KERNELS || k in QE_NEB_KERNELS || k == "neb_total", qe_kernels_seen) ? 1 : threads
     problems = String[]
     for l in lines
         if haskey(l, "nelec_check")

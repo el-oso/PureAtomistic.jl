@@ -265,7 +265,7 @@ inputs. H2 reproduces the capture: 5 steps, the energies within 4.8e-11 Ha of th
 identical digit for digit, the bond length 1.34601077 bohr. Water PBE/6-31G takes the capture's 4 steps; its energies lie
 within 5.2e-6 Ha of the capture's (1.5e-6 at the shared first geometry, from the angular grid), its gradient norms within
 4.9e-5 Ha/bohr, and its final geometry within 4.3e-5 Å of the capture's: the rows `dft_closed.energy` (1e-5 Ha) and
-`gradient.norm` (1e-4 Ha/bohr) of `tolerances.toml`. `RICOptimizer` at the same criteria takes 4 steps as well and ends at an
+`gradient.norm` (5e-5 Ha/bohr) of `tolerances.toml`. `RICOptimizer` at the same criteria takes 4 steps as well and ends at an
 energy within the same row. At QuantumEngine's own criteria (`require_all = true`) both optimizers converge to a minimum at or
 below the oracle path's energy within the row, with O–H and H–O–H within 7e-4 bohr and 0.07° of the oracle's unconverged
 geometry.
@@ -431,6 +431,20 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 13.64 ms | 22.11 ms | 1.62 | gated |
 | opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 13.27 ms | 22.11 ms | 1.67 | reported |
 | opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 11.48 ms | 22.11 ms | 1.93 | reported |
+| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 1 | 1.86 s | 24.5 s | 13.19 | gated |
+| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 1 | 2.39 s | 24.5 s | 10.26 | gated |
+| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 1 | 3.71 s | 24.5 s | 6.59 | reported |
+| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 1 | 1.92 s | 24.5 s | 12.77 | reported |
+| opt_total (opt_total_ric) | water PBE/6-31G | 4 evaluations | 4 | 704 ms | 6.65 s | 9.44 | gated |
+| opt_total (opt_total_bfgs) | water PBE/6-31G | 5 evaluations | 4 | 900 ms | 6.65 s | 7.39 | gated |
+| opt_total (opt_total_lbfgs) | water PBE/6-31G | 8 evaluations | 4 | 1.41 s | 6.65 s | 4.70 | reported |
+| opt_total (opt_total_bfgs_any) | water PBE/6-31G | 4 evaluations | 4 | 731 ms | 6.65 s | 9.09 | reported |
+| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 1 | 272 ms | 2.30 s | 8.45 | gated |
+| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 1 | 260 ms | 2.30 s | 8.84 | gated |
+| neb_total (neb_total_serial) | h3 | 5 images, 30 steps | 4 | 316 ms | 700 ms | 2.21 | gated |
+| neb_total (neb_total_images) | h3 | 5 images, 30 steps | 4 | 111 ms | 700 ms | 6.28 | gated |
+
+The water `opt_total` rows are `bench/results/oracle_gate_opt_total_2026-12-21.json` and the `neb_total` rows `bench/results/oracle_gate_neb_total_2026-12-21.json` (same host and clock lock, one warm process per thread count; the oracle's water run is one call, its H3 band one call at one thread). The water `opt_total` rows peak at 1.54 to 1.79 GB of resident memory in QuantumEngine's process and 0.86 to 0.87 GB in the oracle's; the `neb_total` rows at 1.70 GB and 0.88 GB. The `CartesianBFGS` water run takes 5 evaluations at QuantumEngine's criteria and `CartesianLBFGS` 8; the energies of the arms agree with the oracle's within the `dft_closed.energy` row (1e-5 Ha) and the band's energy sums within 2e-4 Ha.
 
 `n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
 `ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations

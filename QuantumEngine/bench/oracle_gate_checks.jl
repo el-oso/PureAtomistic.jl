@@ -535,7 +535,7 @@ end
         @test row["kernel"] == k && abs(row["check"] - H2_OPT_ENERGY) <= OPT_ENERGY_TOL
         @test 1 <= row["iterations"] <= row["evaluations"] && row["maxrss_bytes"] > 0
     end
-    @test rows["opt_total_bfgs_any"]["evaluations"] == OPT_ANY_EVALUATIONS
+    @test rows["opt_total_bfgs_any"]["evaluations"] == OPT_ANY_EVALUATIONS["h2"]
     # The guard of `guard_group`: energies within `OPT_ENERGY_TOL` of each other, step counts free.
     mk(arm, e, n) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => "opt_total", "count" => n, "check" => e)
     @test isempty(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-7, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1))
