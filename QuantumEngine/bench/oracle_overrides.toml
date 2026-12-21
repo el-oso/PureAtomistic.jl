@@ -124,3 +124,79 @@ qe_value_by_cpu = { "Apple M6" = 0.0008521242535027719, "AMD Ryzen 5 7640U w/ Ra
 fd_max_error = 5.442402972732907e-9
 evidence = "The converged arm differs between machines by 4e-7 in the Σg², because the near-singular metric amplifies rounding, so the value is stored per CPU model. Apple M6: 0.000852124253503, the arm whose gradient was checked against the central difference. AMD Ryzen 5 7640U: its 1-thread arm. AMD Ryzen AI 7 350: the mean of its 1-thread (0.000852123905715) and 4-thread (0.000852123899844) arms. At the oracle's metric cutoff 0 the def2-universal-jkfit metric is near-singular and both arms are noise-limited: the oracle's 1-thread and 4-thread values (8.5211543e-4, 8.5210506e-4) differ, and QuantumEngine's gradient at cutoff 0 is 2.8e-7 from the central difference. QuantumEngine at its default cutoff (1e-10 of the largest metric eigenvalue) is 5.4e-9 from it. The gap is the 1-thread oracle value against the arm; the 4-thread gap is -2.21e-5."
 flags = ["oracle noise-limited at cutoff 0"]
+
+# The Kohn–Sham `g_total` rows (grid level 1): the oracle's AO screening (`|φ| > 1e-15`, parity.md, Known
+# oracle defects) moves its Kohn–Sham energies and its exchange-correlation gradient, so its Σg² differs from
+# QuantumEngine's by 0.08 % to 0.5 %; the totals agree within 6.1e-5 Ha/bohr ("ks gradient: oracle"). Each
+# value is the converged arm's Σg² on the Linux timing host's CPU.
+
+[[row]]
+kernel = "g_total"
+case = "water"
+functional = "pbe"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -2.10222e-3
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.0023399224645028996 }
+fd_max_error = 1.7254649792297627e-10
+evidence = "The oracle's AO screening moves its PBE energy and XC gradient; QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 1.7e-10 Ha/bohr over all nine components."
+flags = []
+
+[[row]]
+kernel = "g_total"
+case = "water"
+functional = "pbe0"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -4.67744e-3
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.0007845619466853545 }
+fd_max_error = 2.0156761502965193e-10
+evidence = "The oracle's AO screening moves its PBE0 energy and XC gradient; QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 2.0e-10 Ha/bohr over all nine components."
+flags = []
+
+[[row]]
+kernel = "g_total"
+case = "water"
+functional = "b3lyp"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -2.22147e-3
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.0011792284150239404 }
+fd_max_error = 1.727847691312956e-10
+evidence = "The oracle's AO screening moves its B3LYP energy and XC gradient; QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 1.7e-10 Ha/bohr over all nine components."
+flags = []
+
+[[row]]
+kernel = "g_total"
+case = "water"
+functional = "pbe"
+grid_level = 1
+ri = "rij"
+justification = "independent_reference"
+oracle_gap = -2.10318e-3
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.0023380398439870435 }
+fd_max_error = 1.7170668706323333e-10
+evidence = "The oracle's AO screening moves its RI-J PBE energy and XC gradient; QuantumEngine's converged gradient (def2-universal-jkfit) agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 1.7e-10 Ha/bohr over all nine components."
+flags = []
+
+[[row]]
+kernel = "g_total"
+case = "o2"
+functional = "pbe"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = 8.16574e-4
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.015303598187936102 }
+fd_max_error = 9.0706527011708e-10
+evidence = "The oracle's AO screening moves its UKS PBE energy and XC gradient; QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 9.1e-10 Ha/bohr over all six components."
+flags = []

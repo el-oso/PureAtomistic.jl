@@ -282,10 +282,11 @@ end
     )
 
     @testset "the list" begin
-        @test length(ORACLE_OVERRIDES) == 8
+        @test length(ORACLE_OVERRIDES) == 13
         @test all(e -> haskey(e, "libxc_value") ? e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]) : haskey(e, "qe_value") ? isfinite(e["qe_value"]) : all(isfinite, values(e["qe_value_by_cpu"])), values(ORACLE_OVERRIDES))
         @test sort([(k[1], k[2], k[3], k[5]) for k in keys(ORACLE_OVERRIDES)]) == [
-            ("g_total", "o2", "", ""), ("g_total", "water", "", "rijk"), ("g_xc_rks", "water", "b3lyp", ""),
+            ("g_total", "o2", "", ""), ("g_total", "o2", "pbe", ""), ("g_total", "water", "", "rijk"), ("g_total", "water", "b3lyp", ""),
+            ("g_total", "water", "pbe", ""), ("g_total", "water", "pbe", "rij"), ("g_total", "water", "pbe0", ""), ("g_xc_rks", "water", "b3lyp", ""),
             ("g_xc_rks", "water", "b3lyp", ""), ("scf_dft", "benzene", "pbe", ""), ("scf_dft", "o2", "pbe", ""),
             ("scf_dft", "water", "pbe", ""), ("scf_dft", "water", "pbe0", ""),
         ]
