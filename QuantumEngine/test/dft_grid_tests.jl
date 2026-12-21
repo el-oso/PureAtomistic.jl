@@ -202,7 +202,7 @@ end
 
 @testitem "grid: kernels hold the StrictMode policy" tags = [:checks] setup = [Fixtures] begin
     using QuantumEngine: build_basis
-    using QuantumEngine.DFT: BeckeWorkspace, AtomicGridSpec, _shell_points!, _midrange, _octree_batches, _shell_list, _atom_grid
+    using QuantumEngine.DFT: BeckeWorkspace, AtomicGridSpec, AtomGrid, _shell_points!, _midrange, _octree_batches, _shell_list, _atom_grid, _place_atom, _place_worker
     using StrictModeTest: test_signatures
     sigs = Any[]
     for T in (Float64, Float32)
@@ -213,6 +213,8 @@ end
         push!(sigs, (_midrange, (Vector{T}, Int, Int)))
         push!(sigs, (_octree_batches, (Vector{UnitRange{Int}}, Vector{Int}, M, Int)))
         push!(sigs, (_shell_list, (BS, Vector{T}, M, Int, Int)))
+        push!(sigs, (_place_atom, (M, Vector{T}, Vector{Int}, Vector{UnitRange{Int}}, Vector{Vector{Int}}, AtomGrid{T}, Int, Int, Int, BS, Vector{T})))
+        push!(sigs, (_place_worker, (M, Vector{T}, Vector{Int}, Vector{UnitRange{Int}}, Vector{Vector{Int}}, Vector{AtomGrid{T}}, Vector{Int}, Vector{Int}, Int, Int, BS, Vector{T})))
     end
     # The caller of the kernels, in the type of the package's default.
     B64 = typeof(build_basis(Fixtures.water(), "6-31g"))
