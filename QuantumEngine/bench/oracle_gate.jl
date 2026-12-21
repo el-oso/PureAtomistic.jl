@@ -1464,6 +1464,9 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 # density their kernel starts from.
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
+# The rows whose peak resident memory both arms report: the whole-SCF rows and the whole gradient.
+rss_row(run) = whole_scf_run(run) || "g_total" in run.kernels
+
 scf_settings(case, kernel) =
     (
     reference = kernel == "scf_uhf" ? "uhf" : kernel == "scf_rohf" ? "rohf" : kernel == "scf_roks" ? "roks" : "rhf",
@@ -1976,8 +1979,8 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     override = override_summary(get(overrides, kernel, nothing)),
                     samples_qe = sum(l -> length(l["samples_ns"]), qe),
                     samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
-                    maxrss_qe_bytes = whole_scf_run(run) ? maximum(l -> l["maxrss_bytes"], qe) : nothing,
-                    maxrss_oracle_bytes = whole_scf_run(run) ? get(part.entry, "maxrss_bytes", nothing) : nothing,
+                    maxrss_qe_bytes = rss_row(run) ? maximum(l -> l["maxrss_bytes"], qe) : nothing,
+                    maxrss_oracle_bytes = rss_row(run) ? get(part.entry, "maxrss_bytes", nothing) : nothing,
                 ),
             )
         end
