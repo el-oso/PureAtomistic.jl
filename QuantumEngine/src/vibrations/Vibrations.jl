@@ -14,7 +14,8 @@ using LinearAlgebra: Symmetric, eigvals, eigen, mul!, norm, cross
 using StaticArrays: SMatrix, SVector
 using StrictMode: @strict_policy
 using ..Errors: @msg
-using ..System: Molecule
+using ..System: Atom, Molecule, PointCharge
+using PureTaylor: Taylor, coefficient, value
 using ..Units: Units
 
 include("types.jl")
@@ -28,6 +29,7 @@ include("input.jl")
 
 export HessianResult, VibrationalAnalysis, Thermochemistry
 export masses, principal_moments
+export hessian, AD_CHUNK
 export analyze, FREQ_CM1
 export thermochemistry
 export ir_intensities, IR_KM_PER_MOL

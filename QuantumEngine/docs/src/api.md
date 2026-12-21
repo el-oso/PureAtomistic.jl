@@ -565,6 +565,8 @@ QuantumEngine.Vibrations.VibrationalAnalysis
 QuantumEngine.Vibrations.Thermochemistry
 QuantumEngine.Vibrations.masses
 QuantumEngine.Vibrations.principal_moments
+QuantumEngine.Vibrations.hessian
+QuantumEngine.Vibrations.AD_CHUNK
 QuantumEngine.Vibrations.analyze
 QuantumEngine.Vibrations.FREQ_CM1
 QuantumEngine.Vibrations.thermochemistry

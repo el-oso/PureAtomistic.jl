@@ -2391,6 +2391,35 @@ function (f::WorkloadFail)(mol)
     return f.inner(mol)
 end
 
+# The Coulomb energy of point charges on the atoms, generic in the position type so that `hessian`
+# can pass PureTaylor series, with the dipole when `D`.
+struct WorkloadCharges{T, D}
+    q::Vector{T}
+end
+function (w::WorkloadCharges{T, D})(mol::Molecule{S}) where {T, D, S}
+    n = length(mol.atoms)
+    E = zero(S)
+    G = zeros(S, 3, n)
+    μ = zeros(S, 3)
+    for (j, b) in enumerate(mol.atoms)
+        for k in 1:3
+            μ[k] += w.q[j] * b.position[k]
+        end
+        for (i, a) in enumerate(mol.atoms)
+            i < j || continue
+            d = a.position - b.position
+            r = sqrt(sum(abs2, d))
+            E += w.q[i] * w.q[j] / r
+            f = w.q[i] * w.q[j] / r^3
+            for k in 1:3
+                G[k, i] -= f * d[k]
+                G[k, j] += f * d[k]
+            end
+        end
+    end
+    return D ? (E, G, μ) : (E, G)
+end
+
 # A harmonic well at the origin: the evaluator of the nudged elastic band workload.
 struct NEBWell{T}
     k::T
@@ -2671,6 +2700,8 @@ function workload_vibrations(io, water)
         for j in 1:9, i in 1:9
             Hw[i, j] = T(cos(i + j) + (i == j ? 4 : 0))
         end
+        Vb.hessian(WorkloadCharges{T, false}(T[0.8, -0.4, -0.4]), mol)
+        Vb.hessian(WorkloadCharges{T, true}(T[0.8, -0.4, -0.4]), mol)
         Vb.analyze(Hw, mol)
         Vb.analyze(Hw, mol; project = false, average_masses = true)
         Vb.analyze(Vb.HessianResult{T}(Symmetric(Hw), T(-76), zeros(T, 3, 3), zeros(T, 0, 0), zero(T), 0, :generic_ad), mol)
@@ -2691,6 +2722,7 @@ function workload_vibrations(io, water)
                 () -> Vb.thermochemistry(T[1600], mol, T(-76); temperature = 0),
                 () -> Vb.ir_intensities(zeros(T, 3, 3), va),
                 () -> Vb.analyze(zeros(T, 3, 3), mol),
+                () -> Vb.hessian(WorkloadCharges{T, false}(T[1, 1]), Molecule([Atom("H", T[0, 0, 0]), Atom("BqH", T[0, 0, 1.4])])),
             )
             try
                 f()

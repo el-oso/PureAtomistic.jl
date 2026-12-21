@@ -57,6 +57,10 @@
 "src/scf/state.jl" = ["scf_rhf_tests.jl", "scf_roks_tests.jl", "scf_uhf_tests.jl"]
 "src/system/System.jl" = ["dft_density_tests.jl", "system_tests.jl"]
 "src/units/Units.jl" = ["units_tests.jl"]
+"src/vibrations/analysis.jl" = ["vibrations_analysis_tests.jl"]
+"src/vibrations/hessian.jl" = ["vibrations_hessian_tests.jl"]
+"src/vibrations/ir.jl" = ["vibrations_ir_tests.jl"]
+"src/vibrations/thermo.jl" = ["vibrations_thermo_tests.jl"]
 
 # Unit conversions.
 
@@ -2178,3 +2182,38 @@ file = "src/gradients/assemble.jl"
 find = "        total[k, A] += G[A, k]\n"
 replace = "        total[k, A] += A == 2 ? -G[A, k] : G[A, k]\n"
 expect = "(hf|ks) gradient: (tpss )?fd"
+
+[[mutation]]
+name = "thermo-vibrational-entropy-sign"
+file = "src/vibrations/thermo.jl"
+find = "x / e - log1p(-exp(-x))"
+replace = "x / e + log1p(-exp(-x))"
+expect = "thermo: oracle formula in BigFloat"
+
+[[mutation]]
+name = "analysis-translation-unnormalized"
+file = "src/vibrations/analysis.jl"
+find = "D[3(a - 1) + k, k] = sqrt(m[a] / M)"
+replace = "D[3(a - 1) + k, k] = sqrt(m[a])"
+expect = "analyze: (harmonic model|projection removes rigid motions)"
+
+[[mutation]]
+name = "analysis-mode-sign-skipped"
+file = "src/vibrations/analysis.jl"
+find = "q[best] < 0 && (q .= .-q)"
+replace = "q"
+expect = "analyze: mode signs"
+
+[[mutation]]
+name = "ir-mass-weight-dropped"
+file = "src/vibrations/ir.jl"
+find = "d += T(apt[k, i]) * q[firstindex(q) + i - 1] * w"
+replace = "d += T(apt[k, i]) * q[firstindex(q) + i - 1]"
+expect = "ir: (point charges by hand|acoustic sum rule)"
+
+[[mutation]]
+name = "hessian-seed-off-by-one"
+file = "src/vibrations/hessian.jl"
+find = "l - 1 == s ? one(T) : zero(T)"
+replace = "l == s ? one(T) : zero(T)"
+expect = "hessian: (point-charge pair|ad equals analytic|ad vs fd oracle)"

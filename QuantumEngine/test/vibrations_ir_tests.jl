@@ -37,11 +37,12 @@ end
     end
 end
 
-@testitem "ir: acoustic sum rule" setup = [IRCheck, Fixtures] begin
-    using QuantumEngine.Vibrations: ir_intensities, IR_KM_PER_MOL
+@testitem "ir: acoustic sum rule" setup = [IRCheck, Fixtures, VibrationsModels] begin
+    using QuantumEngine.Vibrations: ir_intensities, IR_KM_PER_MOL, hessian
+    using .VibrationsModels: PointCharges
     using LinearAlgebra: qr, norm
     q = [0.8, -0.3, -0.2]
-    apt = IRCheck.charge_apt(q)
+    apt = hessian(PointCharges{Float64}(q; dipole = true), Fixtures.water()).apt
     # The atomic blocks sum to the total charge times the identity.
     @test sum(apt[:, 3(a - 1) .+ (1:3)] for a in 1:3) ≈ sum(q) * [1 0 0; 0 1 0; 0 0 1] rtol = 4eps()
     m = [15.999, 1.008, 1.008]
@@ -93,4 +94,17 @@ end
         )
     end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end
+
+@testitem "ir: hessian to intensities" setup = [VibrationsModels] begin
+    using QuantumEngine.Vibrations: hessian, analyze, ir_intensities, IR_KM_PER_MOL
+    using QuantumEngine.System: Atom, Molecule
+    using .VibrationsModels: PointCharges
+    # Two opposite charges on z: one stretch, whose intensity is c q² (1/m₁ + 1/m₂).
+    q = 0.4
+    mol = Molecule([Atom("C", [0.0, 0.0, 0.0]), Atom("O", [0.0, 0.0, 2.1])])
+    hr = hessian(PointCharges{Float64}([q, -q]; dipole = true), mol)
+    va = analyze(hr, mol)
+    m1, m2 = va.masses
+    @test only(ir_intensities(hr, va)) ≈ IR_KM_PER_MOL * q^2 * (1 / m1 + 1 / m2) rtol = 64eps()
 end
