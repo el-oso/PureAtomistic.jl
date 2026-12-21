@@ -15,7 +15,6 @@ module Gradients
 
 using StrictMode: @strict_policy
 using LinearAlgebra: mul!
-using PureTaylor: variable, coefficient
 using ..Errors: @msg, NotImplemented
 import ..Input
 using ..Units: BOHR_TO_ANGSTROM, HARTREE_TO_EV
