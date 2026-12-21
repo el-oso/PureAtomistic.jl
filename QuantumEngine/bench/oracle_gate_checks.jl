@@ -296,7 +296,7 @@ end
         @test isnothing(override_for(run("scf_dft", "water", "b3lyp"), "scf_dft"))
         @test isnothing(override_for(run("scf_dft", "water", "b2plyp"), "scf_dft"))
         @test isnothing(override_for(run("scf_dft", "water", "pbe"), "g_xc_rks"))
-        @test override_for(run("scf_dft", "benzene", "pbe"), "scf_dft")["flags"] == ["oracle gap unexplained"]
+        @test isempty(override_for(run("scf_dft", "benzene", "pbe"), "scf_dft")["flags"])
         @test isempty(override_for(run("scf_dft", "water", "pbe"), "scf_dft")["flags"])
         @test_throws "none of variational, independent_reference" read_overrides(
             let p = tempname()

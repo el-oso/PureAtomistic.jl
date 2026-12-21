@@ -63,8 +63,8 @@ oracle_gap = 1.0442662454e-4
 gap_unit = "Ha"
 libxc_value = -231.89164237257026
 libxc_version = "7.2.0"
-evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.04e-4 Ha and the cause is not identified."
-flags = ["oracle gap unexplained"]
+evidence = "QuantumEngine with Libxc in place of its functional reproduces its energy; the oracle is higher by 1.04e-4 Ha. A replica of the oracle's SCF with its AO screening (parity.md, Known oracle defects), converged to 1e-10, gives the oracle's energy within 2.1e-10 Ha."
+flags = []
 
 [[row]]
 kernel = "g_xc_rks"
