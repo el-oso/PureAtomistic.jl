@@ -85,3 +85,25 @@ end
     ok || print(text)
     @test ok
 end
+
+# A pool with no workers (one chunk) that becomes unreachable is stopped by its finalizer, which
+# hands the stop to a new task. `_stop_pool` ends by replacing the pool's job vector, so a changed
+# vector shows that the stop ran, whichever other pools the process finalizes meanwhile.
+@testitem "chunk workers: the finalizer of an unreachable pool stops it" begin
+    W = PureMLIP.Model
+    struct FinalizedJob end
+    W._chunk!(::FinalizedJob, ::Int, ::Int) = nothing
+    @noinline function start_and_drop()
+        w = W.ChunkWorkers{FinalizedJob}(1)
+        W._run_chunks!(w, FinalizedJob(), 1, 1)
+        return w.pool
+    end
+    pool = start_and_drop()
+    job = pool.job[]
+    deadline = time() + 30
+    while pool.job[] === job && time() < deadline
+        GC.gc(true)
+        sleep(0.05)
+    end
+    @test pool.job[] !== job
+end

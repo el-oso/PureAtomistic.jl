@@ -7,6 +7,7 @@ items = [
     "tiny in-memory checkpoint loads and evaluates",
     "tiny model: the energy-only workspace gives the energy of the force evaluation",
     "tiny model: ThreadedChunks of one chunk equals the serial evaluation",
+    "chunk workers: the finalizer of an unreachable pool stops it",
     "load_mace_checkpoint reads a path",
     "constants of a skeleton checkpoint",
     "neighbor list matches brute force on the reference structures",
