@@ -59,4 +59,10 @@ items = [
     "ExplicitImports",
     "core closure is binary-free",
     "Libxc is not a dependency",
+    "tpss_c reference rows",
+    "m06l_c reference rows",
+    "m062x_c reference rows",
+    "array layer on OffsetArray and view inputs",
+    "spin symmetry: GGA",
+    "Aqua",
 ]
