@@ -270,6 +270,10 @@
             restore_kw(X, cs, ws, maxiter, tol) = restore_constraints!(X, cs, ws; maxiter, tol)
             optimize_constrained(ev, mol, constraints) = optimize(ev, mol; constraints)
             const CS64 = Vector{Constraint{Float64}}
+            using QuantumEngine.Geometry: CartesianBFGS, CartesianLBFGS
+            optimize_bfgs(ev, mol) = optimize(ev, mol; optimizer = CartesianBFGS())
+            optimize_lbfgs(ev, mol) = optimize(ev, mol; optimizer = CartesianLBFGS())
+            optimize_bfgs_constrained(ev, mol, constraints) = optimize(ev, mol; constraints, optimizer = CartesianBFGS())
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -994,5 +998,9 @@
         constrained_step(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
         restore_kw(Matrix{Float64}, CS64, ConstraintWorkspace{Float64}, Int, Float64),
         optimize_constrained(TrimQuad, Mol, CS64),
+        # The Cartesian optimizers.
+        optimize_bfgs(TrimQuad, Mol),
+        optimize_lbfgs(TrimQuad, Mol),
+        optimize_bfgs_constrained(TrimQuad, Mol, CS64),
     )
 end

@@ -146,15 +146,21 @@ function _check_constraint_atoms(cs::Vector{<:Constraint}, n::Int)
     return nothing
 end
 
-# The optimizer `opt` bound to `evaluator` and `mol` with the constraints `cs`, with the internals of
-# `mol`.
-function _bind(opt::RICOptimizer{T}, evaluator, mol::Molecule, options::OptimizationOptions{T}, memory_limit_bytes::Int, cs::Vector{Constraint{T}} = Constraint{T}[]) where {T}
+# A copy of `mol` whose atoms are a `Vector`, read through the axes of its atoms: the molecule a bound
+# optimizer moves in place.
+function _template(mol::Molecule{T}) where {T}
     atoms = Vector{Atom{T}}(undef, length(mol.atoms))
     for (c, i) in enumerate(eachindex(mol.atoms))
         atoms[c] = mol.atoms[i]
     end
-    _check_constraint_atoms(cs, length(atoms))
-    template = Molecule(atoms; charge = mol.charge, multiplicity = mol.multiplicity, point_charges = mol.point_charges)
+    return Molecule(atoms; charge = mol.charge, multiplicity = mol.multiplicity, point_charges = mol.point_charges)
+end
+
+# The optimizer `opt` bound to `evaluator` and `mol` with the constraints `cs`, with the internals of
+# `mol`.
+function _bind(opt::RICOptimizer{T}, evaluator, mol::Molecule, options::OptimizationOptions{T}, memory_limit_bytes::Int, cs::Vector{Constraint{T}} = Constraint{T}[]) where {T}
+    template = _template(mol)
+    _check_constraint_atoms(cs, length(template.atoms))
     ri = internals(template; torsions = opt.torsions, memory_limit_bytes)
     _check_memory("optimize", _ric_total_bytes(T, ri, cs), memory_limit_bytes)
     return _ric(T, evaluator, template, ri, opt.torsions, opt.initial_inverse, opt.caps, opt.rigid_weight, options, cs, memory_limit_bytes)
@@ -173,8 +179,8 @@ function _rebuild(opt::RICOptimizer{T}, X::Matrix{T}, memory_limit_bytes::Int) w
     return rebuilt
 end
 
-# The atoms of the bound molecule moved to the positions `X` (`3 × natom`, bohr).
-function _set_atoms!(opt::RICOptimizer{T}, X::Matrix{T}) where {T}
+# The atoms of the molecule bound into the optimizer `opt` moved to the positions `X` (`3 × natom`, bohr).
+function _set_atoms!(opt::AbstractOptimizer, X::Matrix{T}) where {T}
     atoms = opt.mol.atoms
     for a in eachindex(atoms)
         p = atoms[a]
@@ -183,9 +189,9 @@ function _set_atoms!(opt::RICOptimizer{T}, X::Matrix{T}) where {T}
     return nothing
 end
 
-# The energy and gradient of the evaluator at `X`. Throws an `ArgumentError` for a non-finite energy
+# The energy and gradient of the evaluator bound into `opt` at `X`. Throws an `ArgumentError` for a non-finite energy
 # and a `DimensionMismatch` for a gradient that is not `3 × natom`.
-function _evaluate!(opt::RICOptimizer{T}, X::Matrix{T}) where {T}
+function _evaluate!(opt::AbstractOptimizer, X::Matrix{T}) where {T}
     _set_atoms!(opt, X)
     res = opt.evaluator(opt.mol)
     opt.evaluations += 1
@@ -231,18 +237,19 @@ function _rigid_motions!(R::Matrix{T}, X::Matrix{T}) where {T}
     return R
 end
 
-# The internal Hessian `Hq = Hinv⁻¹` by the Cholesky factorization of the inverse Hessian, which the
-# BFGS update keeps positive definite.
-function _internal_hessian!(Hq::Matrix{T}, Hinv::Matrix{T}) where {T}
-    copyto!(Hq, Hinv)
-    info = potrf!('U', Hq)[2]
+# `B = A⁻¹` for a symmetric positive definite `A` by its Cholesky factorization: the internal Hessian
+# from the inverse Hessian, which the BFGS update keeps positive definite, and the Cartesian inverse
+# model Hessian.
+function _spd_inverse!(B::Matrix{T}, A::Matrix{T}, what::String) where {T}
+    copyto!(B, A)
+    info = potrf!('U', B)[2]
     iszero(info) ||
-        throw(ArgumentError(@msg("geometry: the inverse Hessian is not positive definite (leading minor $(info))")))
-    potri!('U', Hq)
-    for j in axes(Hq, 2), i in (j + 1):size(Hq, 1)
-        Hq[i, j] = Hq[j, i]
+        throw(ArgumentError(@msg("geometry: $(what) is not positive definite (leading minor $(info))")))
+    potri!('U', B)
+    for j in axes(B, 2), i in (j + 1):size(B, 1)
+        B[i, j] = B[j, i]
     end
-    return Hq
+    return B
 end
 
 # The internal step `opt.dq` (and the rigid motions in `opt.z[nq+1:end]`) of the QP of the constraints
@@ -253,7 +260,7 @@ function _constrained_internal_step!(opt::RICOptimizer{T}, X::Matrix{T}) where {
     nr = size(opt.R, 2)
     cws = opt.cws
     constraint_rows!(cws.Bc, cws.r, opt.cs, X)
-    _internal_hessian!(opt.Hq, opt.Hinv)
+    _spd_inverse!(opt.Hq, opt.Hinv, "the inverse Hessian")
     mul!(opt.CB, cws.Bc, ri.Binv)
     hmin = typemax(T)
     for j in 1:nq
@@ -322,14 +329,14 @@ function _refresh!(opt::RICOptimizer{T}, X::Matrix{T}) where {T}
     return nothing
 end
 
-# The BFGS update of the inverse internal Hessian by the step `s` and gradient change `y`, skipped
-# unless `sᵀy > 1e-8`.
-function _bfgs_update!(Hinv::Matrix{T}, v::Vector{T}, s::Vector{T}, y::Vector{T}) where {T}
+# The BFGS update of the inverse Hessian `Hinv` by the step `s` and gradient change `y`, skipped
+# unless `sᵀy > threshold` (1e-8 in the oracle's `ric_bfgs.rs`, 1e-10 in its `bfgs.rs`).
+function _bfgs_update!(Hinv::Matrix{T}, v::Vector{T}, s::Vector{T}, y::Vector{T}, threshold::T) where {T}
     ys = zero(T)
     for m in eachindex(s)
         ys += s[m] * y[m]
     end
-    ys > T(1.0e-8) || return nothing
+    ys > threshold || return nothing
     mul!(v, Hinv, y)
     yv = zero(T)
     for m in eachindex(y)
@@ -340,6 +347,53 @@ function _bfgs_update!(Hinv::Matrix{T}, v::Vector{T}, s::Vector{T}, y::Vector{T}
     for j in axes(Hinv, 2), i in axes(Hinv, 1)
         Hinv[i, j] += c * s[i] * s[j] - ρ * (s[i] * v[j] + v[i] * s[j])
     end
+    return nothing
+end
+
+# Armijo backtracking from `X` along the Cartesian direction `opt.p` with the gradient `opt.g`, as the
+# oracle's `line_search.rs`: `c₁ = 1e-4`, each new trial at the minimum of the quadratic through the
+# last one clamped to `[0.1α, 0.5α]`, and a trial accepted once `α < 1e-4`. With constraints each trial
+# point is first moved onto them, and a restore that does not converge leaves a residual the next step
+# removes. Returns the energy, the gradient and `α` of the accepted trial, whose geometry is `opt.Xt`.
+function _line_search!(opt::AbstractOptimizer, X::Matrix{T}, E0::T) where {T}
+    n = size(X, 2)
+    constrained = !isempty(opt.cs)
+    dot_gp = zero(T)
+    for i in eachindex(opt.g, opt.p)
+        dot_gp += opt.g[i] * opt.p[i]
+    end
+    α = one(T)
+    while true
+        for a in 1:n, k in 1:3
+            opt.Xt[k, a] = X[k, a] + α * opt.p[3 * (a - 1) + k]
+        end
+        constrained && restore_constraints!(opt.Xt, opt.cs, opt.cws)
+        E, G = _evaluate!(opt, opt.Xt)
+        (E <= E0 + T(1.0e-4) * α * dot_gp || α < T(1.0e-4)) && return E, G, α
+        denom = 2 * (E - E0 - α * dot_gp)
+        if abs(denom) > T(1.0e-12)
+            α = clamp(-dot_gp * α^2 / denom, T(0.1) * α, T(0.5) * α)
+        else
+            α *= T(0.5)
+        end
+    end
+    return
+end
+
+# Move `state` to the accepted trial `opt.Xt` of the line search, with its energy `E` and gradient `G`.
+function _accept!(state::OptimizationState{T}, opt::AbstractOptimizer, E::T, G::Matrix{T}, α::T) where {T}
+    X = state.X
+    constrained = !isempty(opt.cs)
+    dx_max = zero(T)
+    for m in eachindex(opt.p)
+        dx_max = max(dx_max, abs(constrained ? opt.Xt[m] - X[m] : α * opt.p[m]))
+    end
+    copyto!(X, opt.Xt)
+    copyto!(state.G, G)
+    state.ΔE = E - state.E
+    state.E = E
+    state.dx_max = dx_max
+    state.step += 1
     return nothing
 end
 
@@ -408,41 +462,11 @@ function _step!(opt::RICOptimizer{T}, state::OptimizationState{T}) where {T}
     for j in 1:size(opt.R, 2), a in 1:n, k in 1:3
         opt.Xn[k, a] += opt.R[3 * (a - 1) + k, j] * opt.z[nq + j]
     end
-    dot_gp = zero(T)
     for a in 1:n, k in 1:3
         opt.p[3 * (a - 1) + k] = opt.Xn[k, a] - X[k, a]
-        dot_gp += opt.g[3 * (a - 1) + k] * opt.p[3 * (a - 1) + k]
     end
-    # Armijo backtracking along the Cartesian direction; with constraints each trial point is first
-    # moved onto them, and a restore that does not converge leaves a residual the next step removes.
-    E0 = state.E
-    α = one(T)
-    local E::T
-    local G::AbstractMatrix
-    while true
-        for a in 1:n, k in 1:3
-            opt.Xt[k, a] = X[k, a] + α * opt.p[3 * (a - 1) + k]
-        end
-        constrained && restore_constraints!(opt.Xt, opt.cs, opt.cws)
-        E, G = _evaluate!(opt, opt.Xt)
-        (E <= E0 + T(1.0e-4) * α * dot_gp || α < T(1.0e-4)) && break
-        denom = 2 * (E - E0 - α * dot_gp)
-        if abs(denom) > T(1.0e-12)
-            α = clamp(-dot_gp * α^2 / denom, T(0.1) * α, T(0.5) * α)
-        else
-            α *= T(0.5)
-        end
-    end
-    dx_max = zero(T)
-    for m in eachindex(opt.p)
-        dx_max = max(dx_max, abs(constrained ? opt.Xt[m] - X[m] : α * opt.p[m]))
-    end
-    copyto!(X, opt.Xt)
-    copyto!(state.G, G)
-    state.ΔE = E - E0
-    state.E = E
-    state.dx_max = dx_max
-    state.step += 1
+    E, G, α = _line_search!(opt, X, state.E)
+    _accept!(state, opt, E, G, α)
     # Update the inverse Hessian with the step and gradient change in the internals.
     _refresh!(opt, X)
     opt.valid = true
@@ -456,7 +480,7 @@ function _step!(opt::RICOptimizer{T}, state::OptimizationState{T}) where {T}
         opt.s[m] = _difference(p, ri.q[m], opt.q0[m])
         opt.y[m] = opt.gq[m] - opt.gq0[m]
     end
-    _bfgs_update!(opt.Hinv, opt.v, opt.s, opt.y)
+    _bfgs_update!(opt.Hinv, opt.v, opt.s, opt.y, T(1.0e-8))
     return :stepped
 end
 
@@ -494,7 +518,8 @@ An error raised while taking a step (the evaluator's among them) stops the run a
 itself; nothing is retried.
 With `constraints` the starting geometry is first moved onto them by [`restore_constraints!`](@ref),
 and the gradient written to the log, tested by `converged` and returned is the gradient projected
-off the constraint rows (a frozen atom's is zero); see [`RICOptimizer`](@ref) for the step. Throws an
+off the constraint rows (a frozen atom's is zero); see [`RICOptimizer`](@ref) and [`CartesianBFGS`](@ref)
+for the step ([`CartesianLBFGS`](@ref) takes no constraints). Throws an
 `ArgumentError` for a constraint atom outside `mol`, for a starting geometry the restore cannot move
 onto the constraints, for dependent constraints
 and for internals that exceed `memory_limit_bytes`.

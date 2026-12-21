@@ -65,6 +65,27 @@ Where it differs from the oracle's `ric_bfgs.rs` and `optimizer.rs`:
 `optimize`, and the atoms of that molecule are moved in place for each evaluation. The evaluator
 may reuse the gradient matrix it returns; `optimize` copies it.
 
+## Cartesian optimizers
+
+[`CartesianBFGS`](@ref QuantumEngine.Geometry.CartesianBFGS) is the optimizer of the oracle's
+`optimize` command (`runners/geom_opt.rs`, `optimization/bfgs.rs`): BFGS on the inverse Cartesian
+Hessian, started at the inverse of the simplified Lindh model Hessian at the starting geometry. A
+step `p = −H⁻¹ g` that is not a descent direction resets the inverse Hessian and takes `p = −g`;
+`p` is scaled so that no atom moves more than 0.10 bohr; the line search is `RICOptimizer`'s; the
+update is skipped unless `sᵀy > 1e-10`. With constraints it holds the Hessian instead and takes the
+KKT step of the next section in Cartesians (`C = B_c`), with the same cap and restore.
+[`CartesianLBFGS`](@ref QuantumEngine.Geometry.CartesianLBFGS) is the oracle's `lbfgs.rs`: the
+two-loop recursion over the last `m` (default 10) steps from `H₀ = I`, with no curvature check and no
+cap; it takes no constraints. With `require_all = false` both stop, as the oracle's driver does,
+when the Euclidean norm of the gradient is below `grad_tol`. At those criteria `CartesianBFGS`
+reproduces the oracle's `h2_opt` run: 5 evaluations, final bond length 1.34601077 bohr (oracle
+1.34601076).
+
+A bound `CartesianBFGS` holds `2 (3N)² + 8 (3N)` entries without constraints (benzene, `N = 12`:
+23 040 bytes in `Float64`; `N = 100`: 1.46 MB) and a bound `CartesianLBFGS` `6 N m + 2 m + 15 N`
+(benzene, `m = 10`: 7 360 bytes; `N = 100`: 60 160 bytes); `optimize` checks them against
+`memory_limit_bytes`. `step!` of both allocates nothing.
+
 ## Constraints
 
 `optimize(evaluator, mol; constraints)` holds frozen atoms, bonds, angles and dihedrals, each a

@@ -2536,6 +2536,31 @@ function workload_geometry(io, water)
                 showerror(io, err)
             end
         end
+        # The Cartesian optimizers: runs with and without log, trajectory and the oracle's criteria,
+        # the bound step on its own, and the errors.
+        for opt in (Gm.CartesianBFGS{T}(), Gm.CartesianLBFGS{T}())
+            Gm.optimize(stiff, mw; optimizer = opt)
+            Gm.optimize(stiff, mw; optimizer = opt, log = io, trajectory = io, options = Gm.OptimizationOptions{T}(; max_steps = 2, require_all = false))
+            cbound = Gm._bind(opt, stiff, mw, Gm.OptimizationOptions{T}(), 2^31)
+            Gm.step!(cbound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
+            Gm.converged(cbound, Gm.OptimizationState(Gm._coordinates(mw), ev0[1], ev0[2]))
+            Gm._rebuild(cbound, Gm._coordinates(mw), 2^31)
+        end
+        for f in (
+                () -> Gm.CartesianBFGS{T}(; initial_hessian = :lindh),
+                () -> Gm.CartesianLBFGS{T}(; m = 0),
+                () -> Gm.step!(Gm.CartesianBFGS{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),
+                () -> Gm.step!(Gm.CartesianLBFGS{T}(), Gm.OptimizationState(zeros(T, 3, 3), T(0), zeros(T, 3, 3))),
+                () -> Gm.optimize(stiff, mw; optimizer = Gm.CartesianBFGS{T}(), memory_limit_bytes = 1),
+                () -> Gm.optimize(stiff, mw; optimizer = Gm.CartesianLBFGS{T}(), memory_limit_bytes = 1),
+            )
+            try
+                f()
+            catch err
+                err isa ArgumentError || rethrow()
+                showerror(io, err)
+            end
+        end
         # Constraints: conversion from the input, the rows, the constrained step (allocating and in
         # place), the restore, constrained runs with frozen atoms and with bond, angle and dihedral
         # rows, and the errors.
@@ -2560,6 +2585,14 @@ function workload_geometry(io, water)
         Gm.constrained_step(Hc, ones(T, 12), cws.Bc, cws.r)
         Gm.optimize(stiff, mw; constraints = cs[1:1])
         Gm.optimize(stiff, mw; constraints = [Gm.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), 1.9), mw)])
+        Gm.optimize(stiff, mw; constraints = cs[1:1], optimizer = Gm.CartesianBFGS{T}())
+        Gm.optimize(stiff, mw; constraints = [Gm.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), 1.9), mw)], optimizer = Gm.CartesianBFGS{T}())
+        try
+            Gm.optimize(stiff, mw; constraints = cs[1:1], optimizer = Gm.CartesianLBFGS{T}())
+        catch err
+            err isa ArgumentError || rethrow()
+            showerror(io, err)
+        end
         for f in (
                 () -> Gm.Constraint(In.Constraint(In.FreezeBond, (1, 5, 0, 0), nothing), cmol),
                 () -> Gm.Constraint(In.Constraint(In.FreezeBond, (2, 2, 0, 0), nothing), cmol),

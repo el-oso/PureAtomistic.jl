@@ -531,6 +531,8 @@ QuantumEngine.Geometry.ModelHessianWorkspace
 QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
 QuantumEngine.Geometry.RICOptimizer
+QuantumEngine.Geometry.CartesianBFGS
+QuantumEngine.Geometry.CartesianLBFGS
 QuantumEngine.Geometry.optimize
 QuantumEngine.Geometry.Constraint
 QuantumEngine.Geometry.constraint_rows!

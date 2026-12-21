@@ -269,7 +269,7 @@ end
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using QuantumEngine.SCF: HartreeFock, PackedJK
     using QuantumEngine.Gradients: Evaluator
-    using QuantumEngine.Geometry: Geometry, optimize, Primitive, Stretch, Bend
+    using QuantumEngine.Geometry: Geometry, optimize, Primitive, Stretch, Bend, RICOptimizer, CartesianBFGS
     C = ConstraintCheck
     # The oracle's constrained RHF/STO-3G optimizations (the captures' inputs, atom indices 1-based
     # here). The oracle takes Cartesian BFGS steps and stops at a gradient norm near 2e-5;
@@ -290,10 +290,10 @@ end
         ("h2_freeze_bond_opt", h2, [C.bond(h2, 1, 2, 1.6)]),
         ("water_freeze_angle_opt", water, [C.angle(water, 2, 1, 3, deg2rad(100.0))]),
     )
-    for (key, mol, cs) in runs
-        res = optimize(ev, mol; constraints = cs)
+    for (key, mol, cs) in runs, opt in (RICOptimizer(), CartesianBFGS())
+        res = optimize(ev, mol; constraints = cs, optimizer = opt)
         ΔE = res.energy - cases[key]["opt_energy"]
-        println("constraints: oracle: $(key): QuantumEngine minus the oracle $(ΔE) Ha in $(res.steps) steps")
+        println("constraints: oracle: $(key), $(nameof(typeof(opt))): QuantumEngine minus the oracle $(ΔE) Ha in $(res.steps) steps")
         @test res.converged
         @test abs(ΔE) <= 5.0e-9
         @test held(res.geometry, key) <= 1.0e-6
@@ -332,4 +332,35 @@ end
     @test maximum(abs, res.geometry[:, 1] - X0[:, 1]) <= 100 * eps() * (1 + maximum(abs, X0[:, 1]))
     @test issorted(res.energies; rev = true)
     @test all(abs.(RICCheck.distances(res.geometry) .- 4.2) .<= 1.0e-3)
+end
+
+@testitem "constraints: cartesian bfgs" setup = [GeometryModels, RICCheck, ConstraintCheck] begin
+    using QuantumEngine.Geometry: optimize, OptimizationOptions, CartesianBFGS
+    C = ConstraintCheck
+    re = 2.9
+    # The tight criteria of "constraints: frozen atoms": geometries within about 1e-6 bohr, energies
+    # within about 1e-12 Ha; both optimizers find the same constrained minimum.
+    tight = OptimizationOptions{Float64}(; grad_tol = 1.0e-7, rms_grad_tol = 1.0e-7, energy_tol = 1.0e-12, step_tol = 1.0e-5)
+    model = GeometryModels.MorsePairs{Float64}(0.2, 1.0, re)
+    mol = RICCheck.carbons(Float64, RICCheck.tetrahedron(re))
+    X0 = hcat([a.position for a in mol.atoms]...)
+    for cs in ([C.frozen(mol, 1)], [C.frozen(mol, 1), C.bond(mol, 1, 4, 3.1)], [C.bond(mol, 1, 2, 3.2), C.angle(mol, 3, 1, 2, deg2rad(70.0))])
+        res = optimize(model, mol; constraints = cs, options = tight, optimizer = CartesianBFGS())
+        ric = optimize(model, mol; constraints = cs, options = tight)
+        @test res.converged
+        @test abs(res.energy - ric.energy) <= 1.0e-10
+        @test issorted(res.energies; rev = true)
+        cs[1].kind === C.FreezeAtom && @test maximum(abs, res.geometry[:, 1] - X0[:, 1]) <= 100 * eps() * (1 + maximum(abs, X0[:, 1]))
+    end
+    mol32 = C.as(Float32, mol)
+    r32 = optimize(GeometryModels.MorsePairs{Float32}(0.2, 1.0, re), mol32; constraints = [C.frozen(mol32, 1)], optimizer = CartesianBFGS{Float32}())
+    @test r32.converged && maximum(abs, r32.geometry[:, 1] - Float32.(X0[:, 1])) <= 100 * eps(Float32) * (1 + maximum(abs, X0[:, 1]))
+end
+
+@testitem "constraints: lbfgs refuses" setup = [GeometryModels, RICCheck, ConstraintCheck] begin
+    using QuantumEngine.Geometry: optimize, CartesianLBFGS
+    mol = RICCheck.carbons(Float64, RICCheck.triangle(2.9))
+    @test_throws "geometry: CartesianLBFGS takes no constraints (it holds no Hessian to pose the constrained step with); use CartesianBFGS() or RICOptimizer()" optimize(
+        GeometryModels.MorsePairs{Float64}(0.2, 1.0, 2.9), mol; constraints = [ConstraintCheck.frozen(mol, 1)], optimizer = CartesianLBFGS()
+    )
 end
