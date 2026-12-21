@@ -14,14 +14,14 @@ end
 
 # Type constructors are not swept. The workspace is built from a state that has not run, which has the builder's type.
 @testitem "evaluator: strict gradient workspace" tags = [:checks] setup = [Fixtures] begin
-    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, HartreeFock, KohnSham, DirectJK, PackedJK
+    using QuantumEngine.SCF: SCFState, SCFOptions, RestrictedReference, HartreeFock, KohnSham, KohnShamWord, DirectJK, PackedJK
     using QuantumEngine.DFT: resolve_functional
     using QuantumEngine.Gradients: GradientWorkspace
     using StrictModeTest: test_signatures
     water = Fixtures.water()
     bs = build_basis(water, "sto-3g")
     sigs = Any[]
-    for m in (HartreeFock(DirectJK()), KohnSham(resolve_functional(Val(:pbe0), Float64), PackedJK()))
+    for m in (HartreeFock(DirectJK()), KohnSham(resolve_functional(Val(:pbe0), Float64), PackedJK()), KohnShamWord(2, PackedJK()))
         st = SCFState(RestrictedReference(), water, bs, m; options = SCFOptions())
         push!(sigs, (GradientWorkspace, (typeof(water), typeof(bs), typeof(st.builder))))
         close(st)

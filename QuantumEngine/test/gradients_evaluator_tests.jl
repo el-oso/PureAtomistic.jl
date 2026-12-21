@@ -142,7 +142,8 @@ end
 @testitem "gradient from input: extxyz" setup = [Fixtures, EvalRef] begin
     using QuantumEngine: NotImplemented
     using QuantumEngine.Units: HARTREE_TO_EV, BOHR_TO_ANGSTROM
-    using QuantumEngine.SCF: SCF, HartreeFock, PackedJK
+    using QuantumEngine.SCF: SCF, KohnSham, PackedJK
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
     using QuantumEngine.Gradients: Evaluator, GradientResult, gradient_from_input
     text = """
     charge 0
@@ -155,7 +156,7 @@ end
     end
 
     basis 6-31g
-    method hf
+    method pbe
     scf_convergence 1e-10
     max_iterations 100
     """
@@ -168,27 +169,36 @@ end
         inp = QuantumEngine.Input.parse_input(inp_path).input
         mol = QuantumEngine.Input.molecule(inp)
         o = SCF._input_options(Float64, inp, 13, 1, 512_000_000, false)
-        ev = Evaluator(HartreeFock(PackedJK()), "6-31g"; scf_options = o)
-        E, G = ev(mol)
-        @test G == res.total
-        # The file holds the evaluator's values converted with `Units`, written and read back bit for bit.
-        @test energy == E * HARTREE_TO_EV
-        @test frc == (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM
+        m = KohnSham(resolve_functional(Val(:pbe), Float64), PackedJK(); grid = grid_level_spec(inp.grid_level))
+        E, G = Evaluator(m, "6-31g"; scf_options = o)(mol)
+        # The input runs the word method and the evaluator the functional-typed method on one grid: the two
+        # agree to the SCF's convergence (class (b), energy within 1e-9 Ha, gradient within 1e-7 Ha/bohr).
+        @test isapprox(res.total, G; atol = 1.0e-7)
+        @test any(!iszero, res.components.xc)
+        # The file holds the result in eV and eV/Å; the forces are written and read back bit for bit.
+        @test isapprox(energy, E * HARTREE_TO_EV; atol = 1.0e-9 * HARTREE_TO_EV)
+        @test frc == (-res.total .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM
+        @test isapprox(frc, (-G .* HARTREE_TO_EV) ./ BOHR_TO_ANGSTROM; atol = 1.0e-7 * HARTREE_TO_EV / BOHR_TO_ANGSTROM)
         @test species == [a.symbol for a in mol.atoms]
         @test pos == reduce(hcat, [a.position .* BOHR_TO_ANGSTROM for a in mol.atoms])
         # The forces of a free molecule sum to zero.
         @test maximum(abs, sum(frc; dims = 2)) <= 1.0e-8
-        # Inputs whose energy the gradient does not differentiate (Kohn-Sham, MP2, a field, restricted
-        # open-shell) are refused before any SCF, and no file is written.
+        # Inputs whose energy the gradient does not differentiate are refused before any SCF, and no file is
+        # written.
         rm(out)
         for refused in (
-                replace(text, "method hf" => "method pbe"), replace(text, "method hf" => "method mp2"),
-                text * "electric_field 0 0 0.01\n", replace(text, "method hf" => "method rohf"),
+                replace(text, "method pbe" => "method mp2"), text * "electric_field 0 0 0.01\n", replace(text, "method pbe" => "method rohf"),
+                "hubbard\nO 4.0\nend\n" * replace(text, "basis 6-31g" => "basis 6-31g*"),
             )
             write(inp_path, refused)
             @test_throws NotImplemented gradient_from_input(inp_path; output = out)
             @test !isfile(out)
         end
+        write(inp_path, replace(text, "method pbe" => "method b2plyp"))
+        @test_throws "double-hybrid" gradient_from_input(inp_path; output = out)
+        write(inp_path, text * "dispersion true\n")
+        @test_throws "a dispersion correction is requested" gradient_from_input(inp_path; output = out)
+        @test !isfile(out)
     end
 end
 

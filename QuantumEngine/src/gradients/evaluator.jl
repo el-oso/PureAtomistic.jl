@@ -156,9 +156,14 @@ species, `pos` (Å) and `forces` (eV/Å) as `Properties=species:S:1:pos:R:3:forc
 line the `energy` (eV) and `pbc="F F F"`, the units of `PureAtomistic`'s extended XYZ reader and of the
 `PureMLIP` models. The result is the [`GradientResult`](@ref) in Ha/bohr.
 
-The reference is that of `scf_from_input`; a restricted open-shell input throws `NotImplemented`, as does
-every input whose energy the Hartree–Fock gradient does not differentiate (a Kohn–Sham or MP2 method, an
-electric field, a Hubbard U).
+The method is Hartree–Fock or a restricted or unrestricted Kohn–Sham functional of the LDA, GGA, hybrid or
+meta-GGA family, on the grid of the input's `grid_level`; the reference is that of `scf_from_input`. A
+Kohn–Sham input builds the method as the SCF does, a `KohnShamWord` of the functional's registry word, and
+its gradient dispatches on the slots of the builder's exchange-correlation term. Throws `NotImplemented`
+for every input whose energy this gradient does not differentiate: an MP2 method, a double hybrid
+(`"10 §10b double-hybrid gradient"`), an electric field, a Hubbard U, a restricted open-shell reference and
+what `scf_from_input` does not build (a dispersion correction among them); all of them throw before the SCF
+runs and no file is written.
 """
 function gradient_from_input(
         path::AbstractString; output::AbstractString, nworkers::Integer = 1, memory_limit_bytes::Integer = 512_000_000,
@@ -167,8 +172,12 @@ function gradient_from_input(
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     r = inp.method.reference
-    inp.method.kind === Input.HF ||
-        throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(string(inp.method.kind)) input is not built")))
+    inp.method.kind === Input.MP2 &&
+        throw(NotImplemented("06-gradients §decorators", "the gradient of an MP2 input is not built"))
+    SCF._check_input_built(inp)
+    c = SCF._pt2_fractions(inp)
+    (iszero(c[1]) && iszero(c[2])) ||
+        throw(NotImplemented("10 §10b double-hybrid gradient", @msg("the gradient of the double-hybrid method $(string(inp.method.kind)) is not built")))
     isnothing(inp.electric_field) ||
         throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
     any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
@@ -193,22 +202,28 @@ function _input_gradient(ref, inp, mol, bs::BasisSet{T}, output, nworkers::Int, 
     # has been closed: a builder of the same path is built on zero one-electron matrices. The exact paths take
     # `DirectJK`, whose two-electron gradient is that of `PackedJK`.
     nocc = inp.smearing != 0 ? bs.nao : nalpha(mol)
-    # Each path is its own call: a local holding one of four path types would not be inferred.
+    # Each path is its own call: a local holding one of four path types would not be inferred. The plan is the
+    # SCF's: the Kohn–Sham word and grid, and the auxiliary basis of a density-fitted path.
+    plan = SCF._input_plan(inp, mol, bs, logger, false)
     if inp.use_ri_j && inp.use_ri_k
-        return _write_gradient(
-            ref, HartreeFock(RIJK(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
-        )
+        return _input_method(ref, RIJK(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     elseif inp.use_ri_j
-        return _write_gradient(
-            ref, HartreeFock(RIJ(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
-        )
+        return _input_method(ref, RIJ(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     elseif inp.use_ri_k
-        return _write_gradient(
-            ref, HartreeFock(RIK(SCF._aux_basis(inp, mol, T, logger))), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc,
-        )
+        return _input_method(ref, RIK(plan.aux[1]), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     else
-        return _write_gradient(ref, HartreeFock(DirectJK()), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+        return _input_method(ref, DirectJK(), plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
     end
+end
+
+# Hartree–Fock, or Kohn–Sham with the plan's word and grid, on the path `jk`: each its own call, as a method of
+# either type held in a local would not be inferred.
+function _input_method(ref, jk, plan, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+    if iszero(plan.word)
+        return _write_gradient(ref, HartreeFock(jk), mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
+    end
+    method = KohnShamWord(plan.word, jk; grid = plan.grid)
+    return _write_gradient(ref, method, mol, bs, scf, output, nworkers, memory_limit_bytes, nocc)
 end
 
 function _write_gradient(ref, method, mol, bs::BasisSet{T}, scf, output, nworkers, memory_limit_bytes, nocc) where {T}
@@ -228,6 +243,8 @@ _gradient_builder(m::HartreeFock{<:Union{PackedJK, DirectJK}}, ref, bs, mol, Z, 
 _gradient_builder(m::HartreeFock{<:RIJ}, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
     fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes)
 _gradient_builder(m::HartreeFock, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
+    fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
+_gradient_builder(m::KohnShamWord, ref, bs, mol, Z, nworkers, memory_limit_bytes, nocc) =
     fock_builder(m, ref, bs, mol, Z, Z; nworkers, memory_limit_bytes, max_occupied = nocc)
 
 # One extended XYZ frame: positions in Å, the energy in eV and the forces `−G` in eV/Å.

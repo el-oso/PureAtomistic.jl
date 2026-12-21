@@ -172,12 +172,14 @@ function evaluator_run(m, mol, o)
     ev(mol)
     ev(mol)
     if m isa SCFm.HartreeFock{SCFm.DirectJK} && o isa SCFm.SCFOptions{Float64} && mol.multiplicity == 1
-        # The restricted and unrestricted references, and each density-fitted path of the input.
+        # The restricted and unrestricted references, each density-fitted path of the input, and the Kohn–Sham words of a
+        # semilocal, a hybrid and a meta-GGA functional.
         mktempdir() do dir
             inp = joinpath(dir, "w.inp")
             for (mult, method, extra) in (
                     (1, "hf", ""), (2, "uhf", ""), (1, "hf", "density_fitting true\n"), (1, "hf", "density_fitting true\nri_k true\n"),
                     (1, "hf", "ri_k true\n"),
+                    (1, "pbe", ""), (2, "pbe0", ""), (1, "tpss", "density_fitting true\n"),
                 )
                 third = mult == 2 ? "H 0 0 3.0\n" : ""
                 write(inp, "multiplicity $mult\ngeometry bohr\nH 0 0 -0.7\nH 0 0 0.7\n$(third)end\nbasis sto-3g\nmethod $method\n$extra")

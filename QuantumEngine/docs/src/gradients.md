@@ -193,8 +193,10 @@ in core or computed in blocks (`ev.path`), within the `memory_limit_bytes` of th
 [`gradient_from_input`](@ref QuantumEngine.Gradients.gradient_from_input) runs the SCF of an input file
 through `scf_from_input` and writes one extended XYZ frame with the energy (eV, comment line) and
 the forces `−G` (eV/Å, a `forces` column), positions in Å: the units of `PureAtomistic`'s `read_extxyz` and
-of the `PureMLIP` models. `scf_from_input` runs Hartree–Fock only, so a Kohn–Sham input file throws its
-`NotImplemented("05-dft", …)`; a Kohn–Sham method is evaluated through `Evaluator`.
+of the `PureMLIP` models. The method is Hartree–Fock or a restricted or unrestricted Kohn–Sham functional
+(LDA, GGA, hybrid, meta-GGA), built as the SCF builds it; an MP2 method, a double hybrid, an electric field,
+a Hubbard U, a restricted open-shell reference and a dispersion correction throw `NotImplemented` before the
+SCF runs.
 
 ```@docs
 QuantumEngine.Gradients.Evaluator
@@ -232,8 +234,8 @@ the Linux timing host at a locked 2000 MHz clock (checked before and after each 
 - Julia runtime baseline: `using QuantumEngine` at `-t 4,0 --gcthreads=1,0` takes 0.92 s wall and
   332 MiB peak resident memory (`Sys.maxrss()`); the whole-run rows' memory is read against it.
 - Benzene/6-31G `g_total` (RHF, direct 4-center, `scf_convergence` 1e-10), one call, release build:
-  659.2 s at 1 thread and 206.0 s at 4 threads. It has no gate row: the call exceeds the 60 s limit
-  of the plan's Task 0, Step 4.
+  659.2 s at 1 thread and 206.0 s at 4 threads. It has no gate row: a gate row's oracle call is at most
+  60 s.
 - The release build's 4-thread cells that scale badly: benzene `g_xc_rks` takes 85.7 s at 4 threads
   against 88.2 s at 1 thread, and 21.6 s in the native build. The slow cells reproduce in a separate
   job (85.7 s, with 5 min 33 s of user time against 1 min 24 s for the native build), so it is not

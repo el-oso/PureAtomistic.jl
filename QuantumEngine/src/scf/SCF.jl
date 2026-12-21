@@ -72,7 +72,7 @@ include("input.jl")
 
 # The input-file conversion that `Gradients.gradient_from_input` repeats for its own builder: the auxiliary
 # basis set an input names and whether a Hubbard U selects any shell.
-public _aux_basis, _hubbard_selects
+public _aux_basis, _hubbard_selects, _input_plan, _check_input_built, _pt2_fractions, _word_pt2, _word_name
 
 export SCFOptions, FLOOR_MULTIPLE, energy_floor, commutator_floor, density_floor, overlap_tol
 export AbstractReference, RestrictedReference, UnrestrictedReference, RestrictedOpenReference, nspin

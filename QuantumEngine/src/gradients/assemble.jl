@@ -10,7 +10,7 @@ one-electron workspace, the two-electron workspace of the J/K path of `builder` 
 `memory_limit_bytes`), the exchange fraction of the builder, the buffers of the energy-weighted
 density and, for a Kohn–Sham builder with a functional, an
 [`XCGradientWorkspace`](@ref QuantumEngine.DFT.XCGradientWorkspace) on the grid and functional of the
-builder, so the gradient differentiates the energy of the SCF's own grid. `close` closes the
+builder (for the builder of a `KohnShamWord`, one for the selected word inside a tuple of slots), so the gradient differentiates the energy of the SCF's own grid. `close` closes the
 workspaces. The `nworkers` threads are those of the one-electron and exchange-correlation terms, which
 run one after the other: with a functional the two worker pools share them (`cld(nworkers + 1, 2)`
 workers for the exchange-correlation term, the rest for the one-electron terms), so that together they
@@ -64,8 +64,11 @@ _refuse_pt2(b::KSBuilder) = _refuse_pt2(b.xc)
 _refuse_pt2(::Nothing) = nothing
 # The functional is read from the workspace's concretely typed job.
 _refuse_pt2(t::XCTerm) = _refuse_pt2(t.ws.job.f, t.ws.name)
-function _refuse_pt2(f, name::Symbol)
-    pt2_fractions(f) == (0, 0) || throw(
+_refuse_pt2(f, name::Symbol) = _refuse_pt2(pt2_fractions(f), name)
+# The selected word of a Kohn–Sham word term.
+_refuse_pt2(t::XCSumTerm) = _refuse_pt2(SCF._word_pt2(KOHN_SHAM_WORDS, t.which, 1), SCF._word_name(KOHN_SHAM_WORDS, t.which, 1))
+function _refuse_pt2(c::Tuple, name::Symbol)
+    (iszero(c[1]) && iszero(c[2])) || throw(
         NotImplemented(
             "10 §10b double-hybrid gradient",
             @msg("gradients: the functional $name has a PT2 term; the double-hybrid gradient is not built")
@@ -84,7 +87,7 @@ _two_electron_workspace(b::KSBuilder, bs, memory_limit_bytes) = _two_electron_wo
 _split_workers(::Union{HFBuilder, RIBuilder}, n::Int) = (n, n)
 _split_workers(b::KSBuilder, n::Int) = _split_workers(b.xc, n)
 _split_workers(::Nothing, n::Int) = (n, n)
-_split_workers(::XCTerm, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
+_split_workers(::Union{XCTerm, XCSumTerm}, n::Int) = (cld(n + 1, 2), n + 1 - cld(n + 1, 2))
 
 # The exchange-correlation workspace of a builder: the grid and functional of its XC term, none for a
 # builder without one.
@@ -93,9 +96,26 @@ _xc_workspace(b::KSBuilder, bs, mol, nworkers) = _xc_workspace(b.xc, bs, mol, nw
 _xc_workspace(::Nothing, bs, mol, nworkers) = nothing
 
 # The spec handed on is rebuilt around the concretely typed functional of the workspace's job.
-function _xc_workspace(t::XCTerm, bs, mol, nworkers)
-    ws = t.ws
+_xc_workspace(t::XCTerm, bs, mol, nworkers) = _xc_gradient_workspace(t.ws, bs, mol, nworkers)
+
+function _xc_gradient_workspace(ws, bs, mol, nworkers)
     return XCGradientWorkspace(XCSpec(ws.name, ws.job.f, ws.family), ws.job.grid, bs, mol; nworkers)
+end
+
+# The exchange-correlation gradient of a Kohn–Sham word: one slot per word as in the `XCSumTerm` it
+# follows, each a vector of zero elements or, for the selected word, one workspace, so the type is one
+# concrete tuple and the selected slot is reached by recursion over it.
+struct XCSumGradient{L <: Tuple}
+    which::Int
+    slots::L
+end
+
+_xc_workspace(t::XCSumTerm, bs, mol, nworkers) = XCSumGradient(t.which, _xc_gradient_slots(t.slots, bs, mol, nworkers))
+
+_xc_gradient_slots(::Tuple{}, bs, mol, nworkers) = ()
+function _xc_gradient_slots(slots::Tuple, bs, mol, nworkers)
+    here = [_xc_gradient_workspace(ws, bs, mol, nworkers) for ws in first(slots)]
+    return (here, _xc_gradient_slots(Base.tail(slots), bs, mol, nworkers)...)
 end
 
 function GradientWorkspace(::Molecule, ::BasisSet, builder::AbstractFockBuilder; kw...)
@@ -111,6 +131,12 @@ end
 
 _close_xc(::Nothing) = nothing
 _close_xc(xc::XCGradientWorkspace) = close(xc)
+_close_xc(xc::XCSumGradient) = _close_slots(xc.slots)
+_close_slots(::Tuple{}) = nothing
+function _close_slots(slots::Tuple)
+    foreach(close, first(slots))
+    return _close_slots(Base.tail(slots))
+end
 
 _electron_counts(scf::SCFResult{R, 1}) where {R} = (scf.n_alpha + scf.n_beta,)
 _electron_counts(scf::SCFResult{R, 2}) where {R} = (scf.n_alpha, scf.n_beta)
@@ -205,6 +231,14 @@ function _xc_terms!(res, xc::XCGradientWorkspace{T}, G::Matrix{T}, scf::SCFResul
     xc_gradient!(G, xc, scf.density[1], scf.density[2])
     _store_xc!(res, xc)
     return nothing
+end
+
+# The selected slot's terms; the other slots are empty.
+_xc_terms!(res, xc::XCSumGradient, G, scf) = _xc_slot_terms!(res, xc.slots, xc.which, 1, G, scf)
+_xc_slot_terms!(res, ::Tuple{}, which::Int, k::Int, G, scf) = throw(ArgumentError(@msg("gradients: no exchange-correlation slot $(which)")))
+function _xc_slot_terms!(res, slots::Tuple, which::Int, k::Int, G, scf)
+    which == k && return _xc_terms!(res, first(slots)[1], G, scf)
+    return _xc_slot_terms!(res, Base.tail(slots), which, k + 1, G, scf)
 end
 
 function _store_xc!(res, xc::XCGradientWorkspace)

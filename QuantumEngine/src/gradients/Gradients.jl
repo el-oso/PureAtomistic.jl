@@ -26,7 +26,7 @@ using ..Integrals: ERIGradientWorkspace, ERIWorkspace, MDEngine, PackedJKWorkspa
     ri_three_center_gradient!, ri_two_center_gradient!, three_center_block!
 using PureXC: pt2_fractions
 using ..DFT: XCGradientWorkspace, XCSpec, xc_gradient!
-using ..SCF: AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
+using ..SCF: KOHN_SHAM_WORDS, KohnShamWord, XCSumTerm, AbstractFockBuilder, AbstractJKPath, DirectJK, HFBuilder, KSBuilder, PackedJK, RIBuilder, XCTerm, RIJ, RIJK, RIK, RestrictedReference,
     SCFResult, UnrestrictedReference, exact_exchange, AbstractMethod, DefaultGuess, DensityGuess, HartreeFock, KohnSham,
     SCFOptions, SCFState, fock_builder, nspin, resume_scf, scf_from_input
 import ..SCF
