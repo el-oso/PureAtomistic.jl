@@ -313,6 +313,7 @@ Modified: `Project.toml` (`[deps]`, `[compat]`), `src/QuantumEngine.jl`, `test/l
   - One StrictModeTest signature set for `optimize_from_input` and `neb_from_input`; the test file within 5 minutes and 2 GB.
 - [ ] **Step 2–3:** Run (FAIL), implement, run (PASS).
 - [ ] **Step 4: Measure** `opt_total` water PBE/6-31G level 1 (1 and 4 threads, peak memory); above 1.
+  Outcome (2026-12-21, timing not done): the water rows are gated for `RICOptimizer` and `CartesianBFGS` (4 and 5 evaluations at QuantumEngine's criteria; 4 with `require_all = false`); warm on an Apple M6, 0.73 s and 0.93 s at one thread against the oracle's 24.5 s on the Linux host; the batched neuromancer timing is still queued. Deviation: the gradient norms of the oracle path differ from the printed fourth digit by up to 4.9e-5 (angular grid), so the rows `dft_closed.energy` (1e-5 Ha) and `gradient.norm` (1e-4) were measured and added instead of half a unit of the printed digit.
 - [ ] **Step 5: Task gate**; commit `Add the geometry input path and oracle tests`.
 
 ### Task 10: Speed-gate table

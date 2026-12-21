@@ -2672,6 +2672,33 @@ function workload_vibrations(io, water)
     return nothing
 end
 
+# The geometry runs of input files: a closed-shell optimization on the exact path (Hartree-Fock and a
+# Kohn-Sham word, with a constraint and a Cartesian optimizer), an open-shell band, and the missing product.
+function workload_geometry_input()
+    Gm = QuantumEngine.Geometry
+    mktempdir() do dir
+        h2 = joinpath(dir, "h2.inp")
+        for method in ("hf", "pbe")
+            write(h2, "multiplicity 1\nfreeze_bond 0 1 1.5\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod $method\n")
+            Gm.optimize_from_input(h2; options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
+        end
+        write(h2, "multiplicity 1\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod hf\ndensity_fitting true\n")
+        Gm.optimize_from_input(h2; output = joinpath(dir, "b.log"), optimizer = Gm.CartesianBFGS{Float64}(), options = Gm.OptimizationOptions{Float64}(; max_steps = 2))
+        h3 = joinpath(dir, "h3.inp")
+        write(
+            h3, "multiplicity 2\nneb_images 3\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nH 0 0 5.4\nend\nproduct_geometry bohr\nH 0 0 0\nH 0 0 4.0\nH 0 0 5.4\nend\nbasis sto-3g\nmethod uhf\n",
+        )
+        Gm.neb_from_input(h3)
+        write(h2, "multiplicity 1\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod hf\n")
+        try
+            Gm.neb_from_input(h2)
+        catch err
+            err isa ArgumentError || rethrow()
+        end
+    end
+    return nothing
+end
+
 function workload_part_9(io)
     return take!(io)
 end
@@ -2690,5 +2717,6 @@ function run_workload()
     Base.invokelatest(workload_part_8, Integrals, SCFm, d, data, io, lg, m, w, water)
     Base.invokelatest(workload_geometry, io, water)
     Base.invokelatest(workload_vibrations, io, water)
+    Base.invokelatest(workload_geometry_input)
     return Base.invokelatest(workload_part_9, io)
 end

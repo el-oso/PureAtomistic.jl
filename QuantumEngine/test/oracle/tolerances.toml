@@ -42,3 +42,11 @@ basis = "kind (b): half a unit of the oracle's printed digit (`{:11.4}`, vibrati
 [ir.relative]
 value = 0.05
 basis = "kind (a): spec 08's comparison of IR intensities with the oracle's table to 5%; relative to the oracle's intensity, not absolute"
+
+[dft_closed.energy]
+value = 1e-5
+basis = "kind (c): a measured margin. QuantumEngine's closed-shell PBE/6-31G energies of the oracle's water optimization differ from the oracle's by 1.5e-6 Ha at the shared first geometry and by at most 5.2e-6 Ha over the four steps (angular grids, `docs/src/parity.md`); the row is 1e-5"
+
+[gradient.norm]
+value = 1e-4
+basis = "kind (c): the 1e-4 Ha/bohr of spec 06 for a gradient norm. Measured against the oracle's printed norms of the PBE/6-31G water optimization (grid level 1): at most 4.9e-5 over its four steps"

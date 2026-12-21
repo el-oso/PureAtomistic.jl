@@ -5,7 +5,7 @@
     Evaluator(method, basis_name; aux_basis = "def2-universal-jkfit", scf_options = SCFOptions(),
               nworkers = scf_options.nworkers, memory_limit_bytes = scf_options.memory_limit_bytes)
 
-The energy and nuclear gradient of `method` (a `HartreeFock` or a `KohnSham` on `PackedJK`, `DirectJK`,
+The energy and nuclear gradient of `method` (a `HartreeFock`, a `KohnSham` or a `KohnShamWord` on `PackedJK`, `DirectJK`,
 `RIJ`, `RIJK` or `RIK`) in the basis set `basis_name`. `ev(mol)` returns `(E, G)`: the energy in Ha
 and the gradient `G` in Ha/bohr (`3 × natom`) of `mol`. Each call builds the basis set on `mol`, runs
 the SCF with `scf_options` and then [`gradient!`](@ref); the reference is restricted for a singlet and
@@ -42,7 +42,7 @@ mutable struct Evaluator{T <: AbstractFloat, M <: AbstractMethod}
     iterations::Int
 end
 
-_check_method(::Union{HartreeFock, KohnSham}) = nothing
+_check_method(::Union{HartreeFock, KohnSham, KohnShamWord}) = nothing
 _check_method(m::AbstractMethod) =
     throw(NotImplemented("06-gradients §decorators", @msg("the gradient of a $(nameof(typeof(m))) method is not built")))
 
@@ -75,6 +75,9 @@ _jk_for(jk::RIK, mol::Molecule, aux::String, ::Type{T}) where {T} = RIK(build_ba
 _method_for(m::HartreeFock, mol::Molecule, aux::String, ::Type{T}) where {T} = HartreeFock(_jk_for(m.jk, mol, aux, T))
 _method_for(m::KohnSham, mol::Molecule, aux::String, ::Type{T}) where {T} =
     KohnSham(m.spec, _jk_for(m.jk, mol, aux, T); grid = m.grid)
+_method_for(m::KohnShamWord, mol::Molecule, aux::String, ::Type{T}) where {T} = _word_on(m, _jk_for(m.jk, mol, aux, T))
+# The method of `m` on the path `jk`, with its one grid or its grid per element.
+_word_on(m::KohnShamWord, jk) = isempty(m.grids) ? KohnShamWord(m.word, jk; grid = m.grid) : KohnShamWord(m.word, jk; grid = m.grids)
 
 function _same_atoms(ev::Evaluator, mol::Molecule)
     length(ev.symbols) == length(mol.atoms) && ev.charge == mol.charge && ev.multiplicity == mol.multiplicity || return false
@@ -146,6 +149,25 @@ function _path_label(b::RIBuilder, gws::GradientWorkspace)
     return ((((String(nameof(typeof(b.path))) * ": SCF ") * scf_core) * ", gradient ") * grad_core)
 end
 
+# Throws `NotImplemented` for every input whose energy the gradient does not differentiate: an MP2 method, a
+# double hybrid, an electric field, a Hubbard U that selects an orbital, a restricted open-shell reference, and
+# what `scf_from_input` does not build.
+function _check_gradient_input(inp::Input.InputFile, mol::Molecule, bs::BasisSet)
+    inp.method.kind === Input.MP2 &&
+        throw(NotImplemented("06-gradients §decorators", "the gradient of an MP2 input is not built"))
+    SCF._check_input_built(inp)
+    c = SCF._pt2_fractions(inp)
+    (iszero(c[1]) && iszero(c[2])) ||
+        throw(NotImplemented("10 §10b double-hybrid gradient", "the gradient of a double-hybrid method is not built"))
+    isnothing(inp.electric_field) ||
+        throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
+    any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
+        throw(NotImplemented("06-gradients §decorators", "the gradient of a run with a Hubbard U is not built"))
+    inp.method.reference === Input.RestrictedOpen &&
+        throw(NotImplemented("06-gradients §ROHF", "the gradient of a restricted open-shell result is not built"))
+    return nothing
+end
+
 """
     gradient_from_input(path; output, nworkers = 1, memory_limit_bytes = 512_000_000) -> GradientResult
 
@@ -172,19 +194,8 @@ function gradient_from_input(
     mol = Input.molecule(inp)
     bs = build_basis(mol, inp.basis)
     r = inp.method.reference
-    inp.method.kind === Input.MP2 &&
-        throw(NotImplemented("06-gradients §decorators", "the gradient of an MP2 input is not built"))
-    SCF._check_input_built(inp)
-    c = SCF._pt2_fractions(inp)
-    (iszero(c[1]) && iszero(c[2])) ||
-        throw(NotImplemented("10 §10b double-hybrid gradient", @msg("the gradient of the double-hybrid method $(string(inp.method.kind)) is not built")))
-    isnothing(inp.electric_field) ||
-        throw(NotImplemented("06-gradients §decorators", "the gradient of a run in an electric field is not built"))
-    any(h -> abs(h.U) >= 1.0e-10 && SCF._hubbard_selects(h.symbol, mol, bs), inp.hubbard) &&
-        throw(NotImplemented("06-gradients §decorators", "the gradient of a run with a Hubbard U is not built"))
-    if r === Input.RestrictedOpen
-        throw(NotImplemented("06-gradients §ROHF", "the gradient of a restricted open-shell result is not built"))
-    elseif r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
+    _check_gradient_input(inp, mol, bs)
+    if r === Input.Restricted || (r === Input.AutoReference && mol.multiplicity == 1)
         return _input_gradient(RestrictedReference(), inp, mol, bs, output, Int(nworkers), Int(memory_limit_bytes))
     else
         return _input_gradient(UnrestrictedReference(), inp, mol, bs, output, Int(nworkers), Int(memory_limit_bytes))

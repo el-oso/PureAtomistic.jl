@@ -228,9 +228,47 @@ evaluators, one per interior image, the interior images of each step run as task
 An evaluator that warm-starts a self-consistent field from its previous call gives results within
 that field's convergence threshold instead.
 
+The oracle capture `h3_neb_sto3g` (H + H2 → H2 + H, the collinear endpoints (0, 0, 0), (0, 0, 1.40), (0, 0, 5.40)
+and (0, 0, 0), (0, 0, 4.00), (0, 0, 5.40) bohr, UHF/STO-3G at multiplicity 2, 5 images, climbing image, `neb_k` 0.1) does not
+converge: its largest interior force component is 0.0895 Ha/bohr after its 25th step, and it ends after its 30 fixed
+steps. QuantumEngine runs the same 30 steps from the same band, so the item "neb: oracle" compares the two unconverged
+bands as they stand, not a minimum: the final image energies agree within 5e-5 Ha (measured 4.45e-5 Ha at the largest) and
+the final geometries within 2.5e-4 Å (measured 2.14e-4 Å). The difference is the noise of 30 steps of the SCF: the oracle
+stops each SCF at |ΔE| < 1e-6, where QuantumEngine's criteria also hold the commutator and the density change below 1e-5. The
+Roothaan–DIIS iteration of two images of the initial band does not reach the commutator threshold in 50 iterations
+(it needs 70), so the band runs with the SCF's Newton–CG switch on (`newton_below = 1e-2`, 10 iterations).
+
 The band holds three `3 × natom` arrays per image: 6 104 bytes at benzene (`N = 12`, 7 images) and
 50 456 bytes at `N = 100`, in `Float64`; a band above `memory_limit_bytes` (default `2^31`) throws
 an `ArgumentError` beginning `geometry:`.
+
+## Input files
+
+[`optimize_from_input`](@ref QuantumEngine.Geometry.optimize_from_input) and
+[`neb_from_input`](@ref QuantumEngine.Geometry.neb_from_input) run the geometry job an input file describes: the
+library path of the command-line subcommands. The method, basis set, SCF tolerances, J/K path (density fitting where the
+input asks for it, else the packed exact path while its integral storage fits `memory_limit_bytes`) and the
+`freeze_atom`, `freeze_bond`, `freeze_angle` and `freeze_dihedral` constraints come from the input, as the SCF and the
+force output read them; the inputs whose gradient is not built (MP2, double hybrids, a field, a Hubbard U, a restricted
+open-shell reference) throw `NotImplemented` before any SCF. `optimize_from_input` takes the optimizer as an argument
+(`RICOptimizer` by default, the oracle's `CartesianBFGS` with `OptimizationOptions(; require_all = false)` for its
+criteria).
+
+The oracle names its files from the log: `<name>.log` holds the `[OPT] Step` lines (`optimize_from_input` writes the same lines to
+the input's `output` or `<input>.log`) and the band is `<name>.neb.xyz`, one frame per image with the comment
+`NEB Image E=<energy>`. The oracle's optimization writes no trajectory; `optimize_from_input` writes its frames to
+`<name>.xyz` as `write_trajectory_frame` does.
+
+The oracle captures `h2_opt` and `water_pbe_631g_opt_1e10` are optimizations by Cartesian BFGS at the oracle's criteria, and
+the items "h2 opt: oracle" and "water pbe opt: oracle path" run `CartesianBFGS` with `require_all = false` on the capture
+inputs. H2 reproduces the capture: 5 steps, the energies within 4.8e-11 Ha of the capture's and the printed gradient norms
+identical digit for digit, the bond length 1.34601077 bohr. Water PBE/6-31G takes the capture's 4 steps; its energies lie
+within 5.2e-6 Ha of the capture's (1.5e-6 at the shared first geometry, from the angular grid), its gradient norms within
+4.9e-5 Ha/bohr, and its final geometry within 4.3e-5 Å of the capture's: the rows `dft_closed.energy` (1e-5 Ha) and
+`gradient.norm` (1e-4 Ha/bohr) of `tolerances.toml`. `RICOptimizer` at the same criteria takes 4 steps as well and ends at an
+energy within the same row. At QuantumEngine's own criteria (`require_all = true`) both optimizers converge to a minimum at or
+below the oracle path's energy within the row, with O–H and H–O–H within 7e-4 bohr and 0.07° of the oracle's unconverged
+geometry.
 
 ## Log line and trajectory
 

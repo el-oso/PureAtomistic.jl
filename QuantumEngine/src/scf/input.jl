@@ -107,7 +107,7 @@ end
 # The options of a run of the input `inp` in a basis of `nao` functions in `T`. Smearing is
 # Fermi–Dirac with `k_B T` in Ha for the input's temperature in K.
 function _input_options(
-        ::Type{T}, inp::Input.InputFile, nao::Int, nworkers::Int, memory_limit_bytes::Int, lenient::Bool
+        ::Type{T}, inp::Input.InputFile, nao::Int, nworkers::Int, memory_limit_bytes::Int, lenient::Bool; newton_below::Real = 0,
     ) where {T <: AbstractFloat}
     e, c, d = _input_tolerances(T, inp, nao)
     smeared = inp.smearing != 0
@@ -117,7 +117,7 @@ function _input_options(
         auto_stabilize = inp.auto_stabilize, robust = inp.robust_convergence,
         diis_reset_threshold = inp.diis_reset_threshold, smearing = smeared ? :fermi_dirac : :none,
         smearing_width = smeared ? T(BOLTZMANN_K / HARTREE_TO_JOULE * inp.smearing) : zero(T), nworkers,
-        memory_limit_bytes, lenient,
+        memory_limit_bytes, lenient, newton_below = T(newton_below),
     )
 end
 

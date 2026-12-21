@@ -45,6 +45,10 @@ export RIGradientWorkspace, TwoElectronGradientWorkspace, two_electron_gradient!
 export GradientWorkspace, gradient!, gradient
 export Evaluator, gradient_from_input
 
+# The refusals of `gradient_from_input` for inputs whose energy it does not differentiate, repeated by the
+# input paths of `Geometry`.
+public _check_gradient_input
+
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
 @strict_policy :noalloc only = r"!$"

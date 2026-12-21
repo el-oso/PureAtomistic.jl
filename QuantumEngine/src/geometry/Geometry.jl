@@ -16,6 +16,7 @@ with geometric constraints (`Constraint`) held by the constrained step (`range_s
 inverse Hessian, `constrained_step!` from a Hessian) and the Newton restore `restore_constraints!`.
 The nudged elastic band between two molecules is `neb`, with the force on one image `neb_force!`
 and the initial band `interpolate_images`.
+The library path of an input file is `optimize_from_input` and `neb_from_input`.
 """
 module Geometry
 
@@ -29,8 +30,10 @@ using ..Errors: @msg, OptimizationFailed
 using ..Input: Input, ConstraintKind, FreezeAtom, FreezeBond, FreezeAngle
 using ..System: Atom, Molecule, basis_element
 using ..Units: BOHR_TO_ANGSTROM
-using ..IO: fmt_exp, fmt_fixed, fmt_int, write_xyz
-using ..SCF: EigenWorkspace, symmetric_eigen!
+using ..IO: Logger, Silent, fmt_exp, fmt_fixed, fmt_int, log_path, output_base, write_xyz
+using ..SCF: SCF, DirectJK, EigenWorkspace, HartreeFock, KohnShamWord, PackedJK, RIJ, RIJK, RIK, symmetric_eigen!
+using ..Gradients: Gradients, Evaluator
+using ..Basis: BasisSet, build_basis
 
 include("types.jl")
 include("internals.jl")
@@ -39,12 +42,14 @@ include("constraints.jl")
 include("ric.jl")
 include("cartesian.jl")
 include("neb.jl")
+include("input.jl")
 
 export OptimizationOptions, OptimizationState, OptimizationResult, AbstractOptimizer
 export converged, step!, write_opt_line, write_trajectory_frame
 export PrimitiveKind, Stretch, Bend, Torsion, Primitive, RedundantInternals
 export ModelHessianWorkspace, model_hessian, model_hessian!
 export NEBOptions, NEBResult, interpolate_images, neb_force!, neb
+export optimize_from_input, neb_from_input
 export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transform!
 export RICOptimizer, CartesianBFGS, CartesianLBFGS, optimize, OptimizationStepError
 export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step

@@ -1,0 +1,179 @@
+# The geometry runs of input files against the oracle's captures: the optimizations of H2 and of water
+# with PBE/6-31G, the files they write, and the nudged elastic band of H3.
+
+@testmodule GeometryInput begin
+    using QuantumEngine
+    using QuantumEngine.Units: BOHR_TO_ANGSTROM
+    using TOML
+
+    export write_case, band_file, captured_band, printed_digits
+
+    const ORACLE = joinpath(pkgdir(QuantumEngine), "test", "oracle")
+
+    "Write the input of the oracle capture `case` to `dir` and return its path."
+    function write_case(dir, case, extra = "")
+        path = joinpath(dir, case * ".inp")
+        write(path, TOML.parsefile(joinpath(ORACLE, "references.toml"))["case"][case]["input"] * extra)
+        return path
+    end
+
+    "The energies (Ha) and `3 × natom` positions (bohr) of the frames of the xyz file `path`, whose comments end in `E=<energy>`."
+    function band_file(path)
+        lines = readlines(path)
+        n = parse(Int, lines[1])
+        nf = length(lines) ÷ (n + 2)
+        E = [parse(Float64, match(r"E=(\S+)", lines[(k - 1) * (n + 2) + 2]).captures[1]) for k in 1:nf]
+        X = [
+            [parse(Float64, split(lines[(k - 1) * (n + 2) + 2 + i])[1 + c]) / BOHR_TO_ANGSTROM for c in 1:3, i in 1:n]
+                for k in 1:nf
+        ]
+        return E, X
+    end
+
+    captured_band() = band_file(joinpath(ORACLE, "captured", "h3_neb_sto3g.neb.xyz"))
+
+    "The `|grad|` of each `[OPT]` line of `log` as the printed text, `1.411e-1`."
+    printed_digits(log) = [m.captures[1] for m in eachmatch(r"\|grad\| = (\S+)", log)]
+end
+
+@testitem "h2 opt: oracle" setup = [GeometryInput, OracleHarness] begin
+    using QuantumEngine.Geometry: optimize_from_input, CartesianBFGS, OptimizationOptions
+    mktempdir() do dir
+        path = write_case(dir, "h2_opt")
+        res = optimize_from_input(path; optimizer = CartesianBFGS(), options = OptimizationOptions{Float64}(; require_all = false))
+        cap = OracleHarness.opt_steps(read(OracleHarness.captured("h2_opt.log"), String))
+        # The oracle's algorithm at its own criteria takes its 5 steps.
+        @test res.converged
+        @test res.steps == length(cap) == 5
+        @test res.evaluations == 5
+        tol = OracleHarness.tolerance("h2_opt", "opt_energy")
+        @test all(i -> abs(res.energies[i] - cap[i].energy) <= tol, 1:5)
+        # The printed norms are the oracle's, digit for digit.
+        log = read(joinpath(dir, "h2_opt.log"), String)
+        oracle_log = read(OracleHarness.captured("h2_opt.log"), String)
+        @test printed_digits(log) == printed_digits(oracle_log)
+        # The final bond length and energy.
+        r = res.geometry[3, 2] - res.geometry[3, 1]
+        @test abs(r - 1.34601076) * QuantumEngine.Units.BOHR_TO_ANGSTROM <= 1.0e-4 # the geometry.angstrom row
+        @test abs(res.energy - OracleHarness.reference("h2_opt", "opt_energy")) <= tol
+    end
+end
+
+@testitem "water pbe opt: oracle path" tags = [:checks] setup = [GeometryInput, OracleHarness] begin
+    using QuantumEngine.Geometry: optimize_from_input, CartesianBFGS, RICOptimizer, OptimizationOptions
+    case = "water_pbe_631g_opt_1e10"
+    cap = OracleHarness.opt_steps(read(OracleHarness.captured(case * ".log"), String))
+    etol = OracleHarness.tolerance(case, "opt_energy")
+    gtol = OracleHarness.tolerance(case, "opt_first_gnorm")
+    xtol = OracleHarness.tolerance(case, "opt_geometry")
+    ref_geometry = OracleHarness.reference_vector(case, "opt_geometry")
+    mktempdir() do dir
+        path = write_case(dir, case)
+        oracle_criteria = OptimizationOptions{Float64}(; require_all = false)
+        # The oracle's optimizer at its criteria: its 4 steps, the energy and gradient norm of each, the final
+        # geometry and energy.
+        res = optimize_from_input(path; optimizer = CartesianBFGS(), options = oracle_criteria)
+        @test res.converged && res.steps == length(cap) == 4 && res.evaluations == 4
+        @test all(i -> abs(res.energies[i] - cap[i].energy) <= etol, 1:4)
+        @test all(i -> abs(res.gnorms[i] - cap[i].gnorm) <= gtol, 1:4)
+        # Step 1 is the shared input geometry, so its energy and norm are a plain comparison of the method.
+        @test abs(res.energies[1] - cap[1].energy) <= etol
+        final = [res.geometry[k, a] for a in 1:3 for k in 1:3] .* QuantumEngine.Units.BOHR_TO_ANGSTROM
+        @test maximum(abs, final .- ref_geometry) <= xtol
+        @test abs(res.energy - OracleHarness.reference(case, "total_energy")) <= etol
+        # The redundant-internal optimizer at the same criteria reaches the same minimum.
+        ric = optimize_from_input(path; optimizer = RICOptimizer{Float64}(), options = oracle_criteria)
+        @test ric.converged
+        @test abs(ric.energy - OracleHarness.reference(case, "total_energy")) <= etol
+    end
+end
+
+@testitem "water pbe opt: default criteria" tags = [:checks] setup = [GeometryInput, OracleHarness] begin
+    using QuantumEngine.Geometry: optimize_from_input, CartesianBFGS, RICOptimizer
+    case = "water_pbe_631g_opt_1e10"
+    etol = OracleHarness.tolerance(case, "opt_energy")
+    ref = OracleHarness.reference(case, "total_energy")
+    X = reshape(OracleHarness.reference_vector(case, "opt_geometry") ./ QuantumEngine.Units.BOHR_TO_ANGSTROM, 3, 3)
+    u, v = X[:, 2] - X[:, 1], X[:, 3] - X[:, 1]
+    oh = sqrt(sum(abs2, u))
+    hoh = acosd(sum(u .* v) / sqrt(sum(abs2, u) * sum(abs2, v)))
+    mktempdir() do dir
+        path = write_case(dir, case)
+        for opt in (RICOptimizer{Float64}(), CartesianBFGS())
+            res = optimize_from_input(path; optimizer = opt)
+            # QuantumEngine's criteria need the gradient, step and energy tests together: a minimum at or below
+            # the oracle-path energy, within the energy parity row.
+            @test res.converged
+            @test res.energy <= ref + etol
+            a, b = res.geometry[:, 2] - res.geometry[:, 1], res.geometry[:, 3] - res.geometry[:, 1]
+            # The converged geometry against the oracle's, which stopped at |grad| 3.3e-4: O-H within 7e-4 bohr and
+            # H-O-H within 0.07 degrees (measured 6.2e-4 bohr and 0.063 degrees), pins of the two optimizers.
+            @test abs(sqrt(sum(abs2, a)) - oh) <= 7.0e-4 && abs(sqrt(sum(abs2, b)) - oh) <= 7.0e-4
+            @test abs(acosd(sum(a .* b) / sqrt(sum(abs2, a) * sum(abs2, b))) - hoh) <= 0.07
+        end
+    end
+end
+
+@testitem "optimize from input: files" setup = [GeometryInput, OracleHarness] begin
+    using QuantumEngine: NotImplemented
+    using QuantumEngine.Geometry: optimize_from_input, neb_from_input
+    mktempdir() do dir
+        path = write_case(dir, "h2_opt")
+        res = optimize_from_input(path)
+        # The log holds the oracle's lines of every step, byte for byte from the same formatter.
+        log = read(joinpath(dir, "h2_opt.log"), String)
+        steps = OracleHarness.opt_steps(log)
+        @test [s.step for s in steps] == collect(1:(res.steps))
+        @test all(i -> abs(steps[i].energy - res.energies[i]) <= 1.0e-10, eachindex(steps))
+        @test all(i -> abs(steps[i].gnorm - res.gnorms[i]) <= 1.0e-3 * res.gnorms[i], eachindex(steps))
+        # The trajectory has one frame per step, the last at the result geometry.
+        lines = readlines(joinpath(dir, "h2_opt.xyz"))
+        @test length(lines) == 4 * res.steps
+        @test all(k -> lines[4 * (k - 1) + 1] == "2" && startswith(lines[4 * (k - 1) + 2], "E = "), 1:(res.steps))
+        z = parse(Float64, split(lines[end])[4]) / QuantumEngine.Units.BOHR_TO_ANGSTROM
+        @test z ≈ res.geometry[3, 2] atol = 1.0e-12
+        # `output` names the log, and the other files take its base name.
+        other = joinpath(dir, "run.out")
+        optimize_from_input(path; output = other)
+        @test isfile(other) && isfile(joinpath(dir, "run.xyz"))
+        # A bond held at its start value by the input's constraint stays there.
+        held = write_case(dir, "h2_freeze_bond_opt")
+        r = optimize_from_input(held; output = joinpath(dir, "held.log"))
+        @test abs(r.geometry[3, 2] - r.geometry[3, 1] - 1.6) <= 1.0e-8
+        # Errors: an input the gradient does not differentiate and a band without a product.
+        write(joinpath(dir, "mp2.inp"), replace(read(path, String), "method rhf" => "method mp2"))
+        @test_throws NotImplemented optimize_from_input(joinpath(dir, "mp2.inp"))
+        @test_throws "geometry: neb_from_input needs a product_geometry block" neb_from_input(path)
+        @test_throws "geometry: nworkers must be at least 1" optimize_from_input(path; nworkers = 0)
+    end
+end
+
+@testitem "neb from input" setup = [GeometryInput, OracleHarness] begin
+    using QuantumEngine.Geometry: neb_from_input
+    mktempdir() do dir
+        path = write_case(dir, "h3_neb_sto3g")
+        res = neb_from_input(path)
+        E, X = captured_band()
+        # The oracle's 30 fixed steps from the same band (`geometry_neb_tests.jl`, "neb: oracle", has the measured
+        # margins: 4.45e-5 Ha, 2.14e-4 Å).
+        @test res.steps == 30 && !res.converged && res.climbing == 3
+        @test maximum(abs, res.energies .- E) < 5.0e-5
+        @test maximum(maximum(abs, res.images[k] .- X[k]) for k in eachindex(X)) * QuantumEngine.Units.BOHR_TO_ANGSTROM < 2.5e-4
+        # The file holds the final band, one frame per image with the oracle's comment.
+        file = joinpath(dir, "h3_neb_sto3g.neb.xyz")
+        Ef, Xf = band_file(file)
+        @test occursin(r"^NEB Image E=-1\.\d{8}$", readlines(file)[2])
+        @test Ef ≈ round.(res.energies; digits = 8) atol = 1.0e-12
+        @test Xf ≈ res.images atol = 1.0e-12
+    end
+end
+
+# The Evaluator-driven runs of an input are type-stable and box nothing; their allocation is the evaluator's.
+@testitem "geometry input: strict signatures" tags = [:checks] begin
+    using StrictModeTest: test_signatures
+    using QuantumEngine.Geometry: optimize_from_input, neb_from_input
+    run_optimize(path, output) = optimize_from_input(path; output)
+    run_neb(path, output) = neb_from_input(path; output)
+    sigs = Any[(run_optimize, (String, String)), (run_neb, (String, String))]
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end

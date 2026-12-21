@@ -160,6 +160,9 @@ function judge_modules(modules)
         n = 0
         for M in modules_for(g, modules)
             fs = audit(M; sweep = true, guarantees = (g,), only = only_for(g), dispatch_suggest = false)
+            # The optimizer specializations that hold a `Gradients.Evaluator` call it every step; it builds the basis, the SCF and the gradient
+            # workspaces on each call, so `:noalloc` is judged on the optimizers with the allocation-free model evaluators only.
+            g === :noalloc && (fs = filter(f -> !occursin("Gradients.Evaluator", string(f.signature)), fs))
             for f in fs
                 f.status === :fail && println("FAIL scan ", g, " ", f.func, f.signature, " | [✗ ", f.guarantee, " ", f.code, "] ", f.reason)
             end

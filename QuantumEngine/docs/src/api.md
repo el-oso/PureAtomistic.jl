@@ -549,6 +549,8 @@ QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images
 QuantumEngine.Geometry.neb_force!
 QuantumEngine.Geometry.neb
+QuantumEngine.Geometry.optimize_from_input
+QuantumEngine.Geometry.neb_from_input
 ```
 
 ## Vibrations
