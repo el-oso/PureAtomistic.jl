@@ -43,14 +43,11 @@ end
 
 @testitem "hf gradient: fd" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
     using QuantumEngine.SCF: RestrictedReference, UnrestrictedReference, CoreGuess, SADGuess
-    # Water/6-31G* (Cartesian d shells) on the five J/K paths, and the O2 triplet/6-31G on the direct and
-    # RIJK paths. Every SCF energy is converged to 1e-12 Ha; the noise of the difference is set by the
-    # energy difference of two converged runs from different guesses (the core guess for restricted
-    # runs, the superposition of atomic densities for unrestricted runs).
-    # The OH radical (a degenerate Π ground state) is not a case: along a direction that moves every coordinate the slope of the
-    # displaced runs' energies differs from its analytic gradient by 0.03 Ha/bohr (measured), while that
-    # gradient agrees with the oracle's within 2e-6 ("hf gradient: oracle").
-    water, o2 = Fixtures.water(), Fixtures.o2_triplet()
+    # Water/6-31G* (Cartesian d shells) on the five J/K paths, and the O2 triplet and the OH radical
+    # (6-31G) on the direct and RIJK paths. Every SCF energy is converged to 1e-12 Ha; the noise of the
+    # difference is set by the energy difference of two converged runs from different guesses (the core
+    # guess for restricted runs, the superposition of atomic densities for unrestricted runs).
+    water, o2, oh = Fixtures.water(), Fixtures.o2_triplet(), Fixtures.oh_radical()
     for (mol, path, ref, basis, name) in (
             (water, :direct, RestrictedReference(), "6-31g*", "water direct"),
             (water, :packed, RestrictedReference(), "6-31g*", "water packed"),
@@ -59,6 +56,8 @@ end
             (water, :rik, RestrictedReference(), "6-31g*", "water rik"),
             (o2, :direct, UnrestrictedReference(), "6-31g", "O2 direct"),
             (o2, :rijk, UnrestrictedReference(), "6-31g", "O2 rijk"),
+            (oh, :direct, UnrestrictedReference(), "6-31g", "OH direct"),
+            (oh, :rijk, UnrestrictedReference(), "6-31g", "OH rijk"),
         )
         # The resolvable floor of Float64 at |E| = 141.8 (O2) is 1.008e-12.
         energy_tol = mol === o2 ? 1.2e-12 : 1.0e-12

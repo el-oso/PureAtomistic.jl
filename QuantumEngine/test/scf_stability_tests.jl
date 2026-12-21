@@ -153,9 +153,7 @@ end
     using LinearAlgebra: dot, normalize
     using Random: MersenneTwister
     rng = MersenneTwister(4)
-    # OH (1.83 bohr) stands in for O2 on RIK: the O2 triplet UHF in STO-3G is a saddle point (lowest
-    # eigenvalue −0.525), and its RIK run stalls at ‖[F, P]‖ = 4.2e-8 after 200 iterations, above the
-    # commutator_tol = 1e-9 of the FD items.
+    # OH (1.83 bohr) is the open-shell case on RIK.
     oh = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 1.83])]; multiplicity = 2)
     cases = (
         (:water, Fixtures.water(), RestrictedReference(), (:rhf_singlet, :rhf_triplet), (:PackedJK, :DirectJK, :RIJ, :RIJK, :RIK)),
@@ -249,7 +247,7 @@ end
 end
 
 # H2/6-31G at 4 bohr. The RHF solution has a negative RHF → UHF (triplet) eigenvalue and a positive
-# singlet one. An unrestricted run from the default core guess stays restricted (equal α and β
+# singlet one. An unrestricted run from the default guess stays restricted (equal α and β
 # counts give equal densities), finds the same instability as a UHF → UHF one and, with
 # `stability = :follow`, reaches the broken-symmetry UHF energy of a run started from localized α
 # and β orbitals, with no instability left. Class (a): 1e-8 Ha, the tolerance of the oracle's test of

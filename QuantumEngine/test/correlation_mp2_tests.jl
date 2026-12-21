@@ -191,7 +191,7 @@ end
 end
 
 # Spec 09: the UMP2 correlation of the OH radical (6-31G, def2-universal-jkfit, O 1s frozen) is
-# negative. The reference starts from the superposition of atomic densities: the default core guess
+# negative. The reference starts from the superposition of atomic densities: the core guess
 # reaches a saddle point of the energy (-75.2079 Ha) or, when rounding lets its unstable mode grow,
 # the ground state (-75.3632 Ha) only after more than 150 iterations.
 @testitem "mp2: oh radical" setup = [MP2Ref] begin

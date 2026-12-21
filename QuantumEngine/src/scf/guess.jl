@@ -1,8 +1,9 @@
 """
     DefaultGuess()
 
-The default starting guess: [`GWHGuess`](@ref) for a restricted reference, [`CoreGuess`](@ref) with
-the β column-0 scaling `beta_break` for an unrestricted one.
+The default starting guess: [`GWHGuess`](@ref) for every reference. From the core guess, aufbau
+can put an open-shell molecule in a symmetry-constrained saddle point of the UHF energy: OH, NH2 and
+H2O+ in 6-31G (`docs/src/scf.md`, "Unrestricted runs").
 """
 struct DefaultGuess end
 

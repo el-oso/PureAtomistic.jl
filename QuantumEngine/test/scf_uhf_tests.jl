@@ -1,7 +1,7 @@
 # The unrestricted self-consistent field of `SCF`: the O2 triplet energy against the oracle's
-# capture and its spin contamination, the GWH guess, H2 against the restricted run, the spin
-# densities, the H atom without β electrons, the level shift on each spin density, the stopping rule,
-# the errors of `spin_contamination`, and allocation.
+# capture and its spin contamination, the core guess, the ground state of the default guess, H2
+# against the restricted run, the spin densities, the H atom without β electrons, the level shift on
+# each spin density, the stopping rule, the errors of `spin_contamination`, and allocation.
 
 @testmodule UHFRef begin
     using QuantumEngine
@@ -22,10 +22,11 @@
 end
 
 # Class (a): the UHF parity tolerance, 1e-7 Ha (spec 01, `tolerance`), against the 1e-10 capture.
-# Measured: E − capture = −3.55e-9 Ha (14 iterations); the capture stops on |ΔE| < 1e-10 alone, and
+# Measured: E − capture = −3.55e-9 Ha (13 iterations); the capture stops on |ΔE| < 1e-10 alone, and
 # the oracle's 1e-12 capture is 3.45e-9 lower. Without the oracle's RHF Fock schedule, which
-# an unrestricted run does not take (`uhf.rs:354-392`), this core-guess run reaches the capture's state;
-# with it the run ends in a stationary state 0.2422 Ha higher (⟨S²⟩ − 2 = 0.0288).
+# an unrestricted run does not take (`uhf.rs:354-392`), this run and one from the core guess (item
+# "uhf: core guess") reach the capture's state; with it a core-guess run ends in a stationary state
+# 0.2422 Ha higher (⟨S²⟩ − 2 = 0.0288).
 #
 # The spin contamination ⟨S²⟩ − S(S+1) = n_β − Σ_ij |(C_αᵀ S C_β)_ij|² is a non-negative sum in exact
 # arithmetic: each occupied β orbital's projection onto the occupied α space has squared norm at most
@@ -59,24 +60,55 @@ end
     @test abs(c - 0.0334683515) <= 1.0e-6
 end
 
-# The GWH guess against the default (core) guess, both with the parity options (energy_tol = 1e-8):
-# within 1e-7 Ha, the UHF parity tolerance. Measured: ΔE −5.7e-14 Ha, ⟨S²⟩ − 2 of both 0.03347 (the same
-# state); 13 iterations against 14, and 16 against 18 at energy_tol = 1e-10.
-@testitem "uhf: gwh guess" setup = [Fixtures, UHFRef] begin
-    using QuantumEngine.SCF: GWHGuess, SCFOptions, spin_contamination
+# The core guess against the default (GWH) guess on the O2 triplet, both with the parity options
+# (energy_tol = 1e-8): within 1e-7 Ha, the UHF parity tolerance. Measured: ΔE 1.7e-13 Ha, ⟨S²⟩ − 2 of both
+# 0.03347 (the same state); 14 iterations against 13.
+@testitem "uhf: core guess" setup = [Fixtures, UHFRef] begin
+    using QuantumEngine.SCF: CoreGuess, SCFOptions, spin_contamination
     using QuantumEngine.Integrals: overlap
     mol = Fixtures.o2_triplet()
     o = SCFOptions(energy_tol = 1.0e-8)
     r0 = uhf(mol, "6-31g"; options = o)
-    rg = uhf(mol, "6-31g"; guess = GWHGuess(), options = o)
-    println("uhf: o2 gwh guess, $(rg.iterations) iterations against $(r0.iterations), ΔE = $(rg.energy - r0.energy)")
+    rc = uhf(mol, "6-31g"; guess = CoreGuess(), options = o)
+    println("uhf: o2 core guess, $(rc.iterations) iterations against $(r0.iterations), ΔE = $(rc.energy - r0.energy)")
     S = overlap(build_basis(mol, "6-31g"))
-    println("uhf: o2 gwh guess, ⟨S²⟩ − 2 = $(spin_contamination(rg, S)) against $(spin_contamination(r0, S))")
-    @test abs(rg.energy - r0.energy) <= 1.0e-7
+    println("uhf: o2 core guess, ⟨S²⟩ − 2 = $(spin_contamination(rc, S)) against $(spin_contamination(r0, S))")
+    @test abs(rc.energy - r0.energy) <= 1.0e-7
+end
+
+# From the core guess, aufbau puts OH, NH2 and H2O+ (6-31G) in symmetry-constrained saddle points of
+# the UHF energy, 0.067 to 0.155 Ha above the ground state (docs/src/scf.md, "Unrestricted runs"); the
+# default guess reaches the state of the SAD guess, which the stability analysis finds stable. OH
+# with H moved by 1e-10 bohr steps, which sent most core-guess runs to the saddle point, reaches it
+# every time. Class (a): 1e-8 Ha between converged runs at energy_tol = 1e-10.
+@testitem "uhf: default guess reaches the ground state" setup = [UHFRef] begin
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    using QuantumEngine.SCF: DefaultGuess, SADGuess, HartreeFock, DirectJK, stability, RestrictedReference,
+        UnrestrictedReference, RestrictedOpenReference, _guess_kind
+    using StrictModeTest: test_signatures
+    A = ANGSTROM_TO_BOHR
+    oh(δ) = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.9697A + δ])]; multiplicity = 2)
+    nh2 = Molecule([Atom("N", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.806A, 0.6A]), Atom("H", [0.0, -0.806A, 0.6A])]; multiplicity = 2)
+    h2o = Molecule([Atom("O", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.78A, 0.59A]), Atom("H", [0.0, -0.78A, 0.59A])]; charge = 1, multiplicity = 2)
+    for (name, mol) in (("OH", oh(0.0)), ("NH2", nh2), ("H2O+", h2o))
+        r = uhf(mol, "6-31g")
+        rs = uhf(mol, "6-31g"; guess = SADGuess())
+        rep = stability(r, mol, build_basis(mol, "6-31g"), HartreeFock(DirectJK()))
+        println("uhf: $(name) default guess, $(r.iterations) iterations, E − E(SAD) = $(r.energy - rs.energy), lowest stability eigenvalue $(first(rep.eigenvalues))")
+        @test abs(r.energy - rs.energy) <= 1.0e-8
+        @test rep.stable
+    end
+    E0 = uhf(oh(0.0), "6-31g").energy
+    for k in 1:5
+        @test abs(uhf(oh(k * 1.0e-10), "6-31g").energy - E0) <= 1.0e-8
+    end
+    sigs = [(_guess_kind, (DefaultGuess, R)) for R in (RestrictedReference, UnrestrictedReference, RestrictedOpenReference)]
+    @test (test_signatures(sigs; guarantees = (:typestable, :noboxing)); true)
 end
 
 # Class (a): 1e-8 Ha, the tolerance of the oracle's test (`tests/posthf_pw/integration_tests.rs`),
-# both runs at energy_tol = 1e-10. With equal α and β counts the core guess gives equal α and β
+# both runs at energy_tol = 1e-10. With equal α and β counts the default guess gives equal α and β
 # densities, so the unrestricted run stays restricted. Measured: 4.4e-16 Ha (2 iterations each).
 @testitem "uhf: h2 equals rhf" setup = [Fixtures, UHFRef] begin
     using QuantumEngine.SCF: run_scf, RestrictedReference, HartreeFock, DirectJK

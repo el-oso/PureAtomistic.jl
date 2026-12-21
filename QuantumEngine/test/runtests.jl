@@ -1,6 +1,10 @@
 using TestItemRunner
 using QuantumEngine
 using Test, TOML
+using LinearAlgebra: BLAS
+
+# The machine, so a CI log shows which CPU and BLAS a run had.
+println("CPU: ", Sys.cpu_info()[1].model, " (", Sys.CPU_NAME, "), ", Threads.nthreads(), " threads; BLAS: ", BLAS.get_config(), ", ", BLAS.get_num_threads(), " threads")
 
 include(joinpath(@__DIR__, "item_budget.jl"))
 

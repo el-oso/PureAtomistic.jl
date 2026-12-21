@@ -184,7 +184,8 @@ is exactly symmetric and every occupation and array type takes the same arithmet
 ## Starting guesses
 
 [`DefaultGuess`](@ref QuantumEngine.SCF.DefaultGuess) is the generalized Wolfsberg–Helmholz guess
-for a restricted reference and the core guess for an unrestricted one, as in the oracle.
+for every reference. The oracle starts an unrestricted run from the core guess (`parity.md`; the
+reason is in "Unrestricted runs").
 [`GWHGuess`](@ref QuantumEngine.SCF.GWHGuess) and [`CoreGuess`](@ref QuantumEngine.SCF.CoreGuess)
 force either; [`DensityGuess`](@ref QuantumEngine.SCF.DensityGuess) starts from given densities,
 orbitals and occupations. [`gwh_guess!`](@ref QuantumEngine.SCF.gwh_guess!) solves the matrix with
@@ -406,9 +407,9 @@ returns or throws.
 ### Unrestricted runs
 
 An unrestricted run has an α channel of `n_α` and a β channel of `n_β` electrons (`System.nalpha`,
-`System.nbeta`), one electron per orbital. Its default guess is the core guess in both channels, with
-column 1 of the β orbitals multiplied by `beta_break` when `n_α ≠ n_β`, as the oracle's
-(`uhf.rs:56-61`); `GWHGuess()` takes the GWH orbitals in both channels. `scf_step!` builds both
+`System.nbeta`), one electron per orbital. Its default guess is the GWH guess in both channels;
+`CoreGuess()` takes the core guess in both channels, with column 1 of the β orbitals multiplied by
+`beta_break` when `n_α ≠ n_β`, the oracle's default (`uhf.rs:56-61`). `scf_step!` builds both
 Fock matrices with one `fock!` call and pushes both Fock matrices and their errors onto one DIIS,
 from iteration 0, extrapolating from `diis_start[2]` (2 by default) with one set of coefficients
 for both channels, found from the errors of both channels together. It then treats each channel in
@@ -425,6 +426,31 @@ time, with `max|ΔP|` near 1e-11, falling only when the subspace cap dropped the
 not converge in 50 iterations on one host and took 40 on another. The Fock build was affine in the
 density to 1e-13 there, so the stall was the extrapolation, not the problem's precision. With one
 set of coefficients the same run converges in 17 iterations on both hosts, to the same energy.
+
+The default guess is not the oracle's core guess because aufbau from the core orbitals can put an
+open-shell molecule in a state of the wrong spatial symmetry. The Fock matrix of a density with the
+molecule's point-group symmetry keeps that symmetry, so the iteration cannot mix the symmetry
+blocks, and the state it converges to within them can be a saddle point of the UHF energy. Only
+rounding noise along the unstable modes leads away from it, and that noise is a property of the
+machine: from the core guess, OH/6-31G (O–H 0.9697 Å) reaches the ²Σ⁺ state, β 3σ empty and
+1π⁴, at −75.2079765426 Ha, with two UHF stability eigenvalues of −0.2933. With the thresholds of
+the gradient tests (`energy_tol = 1e-12`, `commutator_tol = 1e-9`, `density_tol = 1e-10`) one
+host left it after 178 iterations for the ²Π ground state at −75.3631699162 Ha and another after
+171; moving H by 1e-10 bohr at a time, 13 of 19 runs on the first host stopped at the saddle point.
+UHF/6-31G, `DirectJK`, `energy_tol = 1e-10`, `commutator_tol = 1e-8`, one run per guess (`bench/survey/uhf_guess_survey.jl`,
+which gives the geometries; lowest stability eigenvalue in parentheses; a value near zero is a rotation between degenerate orbitals):
+
+| molecule | core guess | GWH guess (default) | SAD guess |
+|---|---|---|---|
+| OH | −75.2079765426, 25 iterations (−0.293) | −75.3631699162, 23 (1e-12) | −75.3631699162, 23 (3e-13) |
+| NH2 | −55.4653317842, 21 (−0.132) | −55.5327809121, 20 (0.138) | −55.5327809121, 23 (0.138) |
+| H2O+ | −75.5135314342, 21 (−0.136) | −75.5833893486, 20 (0.143) | −75.5833893486, 21 (0.143) |
+| CN | −92.1626252606, 108 (0.275) | same state, 66 | same state, 37 |
+
+O2, CH3, CH2, NO, HF+ and H3 reach one state from all three guesses, in 18 to 22 iterations (NO in
+341 to 345). The GWH guess does not rule out such a state: the O2 triplet in STO-3G ends at a
+saddle point from it, which the stability analysis reports (lowest eigenvalue −0.0613). The
+restricted open-shell run defaults to the GWH guess for the same reason (OH, item "rohf: guesses").
 
 The mixed Fock matrix of an unrestricted channel is its Fock matrix, or its DIIS extrapolation, as it
 is: the oracle's UHF passes it to the Roothaan solve without the RHF schedule (`uhf.rs:354-392`; the
@@ -825,7 +851,8 @@ h2 stretched"). Water RHF and the O2 triplet UHF in 6-31G are stable, the degene
 O2 included ("stability: stable cases"). Measured: the H2 triplet eigenvalue is −1.051 and the
 followed UHF energy matches the broken-symmetry start to 4e-16 Ha; the lowest eigenvalues are 1.440
 (water singlet), 1.137 (water triplet) and 0.0308 (O2 UHF, a degenerate pair). The O2 triplet UHF
-from the default guess in STO-3G is unstable (lowest eigenvalue −0.525).
+in STO-3G is unstable from the default guess (lowest eigenvalue −0.0613, a degenerate pair) and
+from the core guess (−0.525).
 
 A Kohn–Sham result, which carries an exchange-correlation energy term, throws
 `NotImplemented("10 §KS stability", …)`: its Hessian needs the XC kernel. Another method than
@@ -1305,8 +1332,8 @@ its point-charge terms add −1.2611 Ha to the nuclear term.
 
 The O2 triplet UHF/6-31G, default guess, `DirectJK`, accurate Boys function, against the 1e-10
 capture `o2_uhf_631g_1e10` (tolerance 1e-7 Ha): at `energy_tol = 1e-8` E − capture = −3.55e-9 Ha in
-21 iterations, and at 1e-10 the same energy, −149.5455536891 Ha. The capture stops on `|ΔE| < 1e-10`
-alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture. ⟨S²⟩ − 2 = 0.03347. The GWH guess reaches the same state.
+13 iterations, and at 1e-10 the same energy, −149.5455536891 Ha. The capture stops on `|ΔE| < 1e-10`
+alone and lies 3.45e-9 Ha above the oracle's 1e-12 capture. ⟨S²⟩ − 2 = 0.03347. The core guess reaches the same state in 14 iterations.
 
 The DIIS error is formed as `A − Aᵀ` with `A = (F P) S`, which equals `FPS − SPF` in exact
 arithmetic but is rounded differently from the oracle's two products; this changes only the path,

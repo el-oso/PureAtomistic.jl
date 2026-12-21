@@ -95,12 +95,11 @@ The state of a run of `method` on `mol` in the basis `bs`, ready for its first i
 3. `Vnn = T(nuclear_repulsion(mol))`; `X` and `Shalf` by `lowdin_orthogonalizer!` with
    `options.lenient`. When eigenvalues of `S` were raised to the threshold, a warning naming their
    count, the threshold and the smallest eigenvalue is logged on `logger`.
-4. The guess: `GWHGuess()`, and `DefaultGuess()` of a restricted reference, take the orbitals of
-   `gwh_guess!` in every channel; `CoreGuess()`, and `DefaultGuess()` of an unrestricted reference,
-   those of `core_guess!`, with column 1 of the β orbitals multiplied by `options.beta_break` when
-   `n_α ≠ n_β`; each channel then takes the occupations of `occupations!` (at most 2 electrons per
-   orbital restricted, 1 unrestricted; fractional with smearing), whose entropy terms are summed
-   into `entropy`, and the density of `density!`. `DensityGuess(P, C, occ)` is
+4. The guess: `GWHGuess()` and `DefaultGuess()` take the orbitals of `gwh_guess!` in every
+   channel; `CoreGuess()` those of `core_guess!`, with column 1 of the β orbitals multiplied by
+   `options.beta_break` when `n_α ≠ n_β`; each channel then takes the occupations of `occupations!`
+   (at most 2 electrons per orbital restricted, 1 unrestricted; fractional with smearing), whose
+   entropy terms are summed into `entropy`, and the density of `density!`. `DensityGuess(P, C, occ)` is
    copied, with an entropy term of zero (it enters the energy of the first iteration only).
    `SADGuess` runs its atomic calculations, assembles their densities into each channel and takes
    their natural orbitals and occupations, with an entropy term of zero.
@@ -424,11 +423,8 @@ function _log_floored(logger::Logger, ws::EigenWorkspace{T}, n::Int) where {T}
     return nothing
 end
 
-# The guess `DefaultGuess` stands for: GWH for a restricted reference, the core guess for an
-# unrestricted one.
-_guess_kind(::DefaultGuess, ::RestrictedReference) = GWHGuess()
-_guess_kind(::DefaultGuess, ::UnrestrictedReference) = CoreGuess()
-_guess_kind(::DefaultGuess, ::RestrictedOpenReference) = GWHGuess()
+# The guess `DefaultGuess` stands for: GWH for every reference.
+_guess_kind(::DefaultGuess, ::AbstractReference) = GWHGuess()
 
 # The guess orbitals, occupations and density into the state's buffers; returns the entropy term.
 function _guess!(P, C, ε, occ, ::GWHGuess, S, H, X, ws::EigenWorkspace{T}, nelec, o) where {T}
