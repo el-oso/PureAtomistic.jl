@@ -58,18 +58,20 @@ end
 
 The shells of `bs` on the atoms of `set`, with Taylor centers of type `S` (variable `3(p − 1) + k`
 the coordinate `k` of atom `set[p]`), `aomap[i]` the AO of `bs` of the sub-basis AO `i` and
-`local_atom[s]` the position in `set` of the atom of shell `s`.
+`local_atom[s]` (`ao_atom[i]`) the position in `set` of the atom of shell `s` (of AO `i`).
 """
 struct SubBasis{S}
     basis::BasisSet{S}
     aomap::Vector{Int}
     local_atom::Vector{Int}
+    ao_atom::Vector{Int}
 end
 
 function SubBasis{S}(bs::BasisSet{Float64}, set::Vector{Int}) where {N, K, M, L, S <: Taylor{N, K, M, Float64, L}}
     shells = Shell{S}[]
     aomap = Int[]
     local_atom = Int[]
+    ao_atom = Int[]
     off = 0
     for s in bs.shells
         p = findfirst(==(s.atom), set)
@@ -78,9 +80,10 @@ function SubBasis{S}(bs::BasisSet{Float64}, set::Vector{Int}) where {N, K, M, L,
         push!(shells, Shell{S}(c, s.atom, s.l, S.(s.exponents), S.(s.coefficients), off))
         append!(aomap, ao_range(s))
         push!(local_atom, p)
+        append!(ao_atom, fill(p, ncart(s.l)))
         off += ncart(s.l)
     end
-    return SubBasis{S}(BasisSet(shells, off, bs.name), aomap, local_atom)
+    return SubBasis{S}(BasisSet(shells, off, bs.name), aomap, local_atom, ao_atom)
 end
 
 # Runs `f!(v, μ, ν, λ, σ, s)` for every integral of the unique shell quartets of `sb` whose atoms are
@@ -249,9 +252,9 @@ end
 
 The Float64 two-electron operator `G[D] = J[D] − ½ K[D]` of the converged SCF's basis.
 """
-struct ResponseOps
-    eng::MDEngine{Float64}
-    ws::JKWorkspace{Float64}
+struct ResponseOps{E <: MDEngine{Float64}, W <: JKWorkspace{Float64}}
+    eng::E
+    ws::W
     J::Matrix{Float64}
     K::Matrix{Float64}
 end
@@ -324,19 +327,24 @@ function taylor_dipole(tb::BasisSet{S}) where {S}
     return Ms
 end
 
-# tr(P D_k^x) for each axis k and coordinate x, from the dipole matrices of `bs` with first-order
-# Taylor centers in all 3N coordinates.
+# tr(P D_k^x) for each axis k and coordinate x, from the dipole matrices of the sub-basis of each
+# atom (the pairs on that atom) and of each pair of atoms (the pairs with one function on each), with
+# first-order Taylor centers.
 function dipole_derivative_term(bs::BasisSet{Float64}, P::Matrix{Float64}, natom::Int)
-    N = 3natom
-    S = Taylor{N, 1, (1 << N) - 1, Float64, N + 1}
-    sb = SubBasis{S}(bs, collect(1:natom))
-    Dk = taylor_dipole(sb.basis)
-    T = zeros(3, N)
-    for k in 1:3, j in axes(Dk[k], 2), i in axes(Dk[k], 1)
-        v = Dk[k][i, j]
-        pij = P[sb.aomap[i], sb.aomap[j]]
-        for x in 1:N
-            T[k, x] += pij * coefficient(v, ntuple(m -> Int(m == x), Val(N)))
+    T = zeros(3, 3natom)
+    for set in atom_sets(natom)
+        length(set) <= 2 || continue
+        sb = SubBasis{TAYLOR1}(bs, set)
+        Dk = taylor_dipole(sb.basis)
+        nv = 3 * length(set)
+        for k in 1:3, j in axes(Dk[k], 2), i in axes(Dk[k], 1)
+            # A pair is counted in the set of exactly its atoms.
+            (length(set) == 1 || sb.ao_atom[i] != sb.ao_atom[j]) || continue
+            v = Dk[k][i, j]
+            pij = P[sb.aomap[i], sb.aomap[j]]
+            for u in 1:nv
+                T[k, gvar(set, u)] += pij * coefficient(v, ntuple(m -> Int(m == u), Val(NVAR)))
+            end
         end
     end
     return T
