@@ -162,7 +162,7 @@ end
         (:o2, Fixtures.o2_triplet(), UnrestrictedReference(), (:uhf,), (:PackedJK, :DirectJK, :RIJ, :RIJK)),
         (:oh, oh, UnrestrictedReference(), (:uhf,), (:RIK,)),
     )
-    bad = Tuple{Symbol,Symbol,Int}[]
+    bad = Tuple{Symbol, Symbol, Int}[]
     for (name, mol, ref, kinds, paths) in cases, path in paths
         r, st = shared_state(name, ref, mol, "sto-3g", path)
         for kind in kinds

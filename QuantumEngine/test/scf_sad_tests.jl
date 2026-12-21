@@ -185,7 +185,7 @@ end
 #   diagonal ones in size, `c eps n² (|xx| + |yy| + |zz|)` (fourth: `|x⁴| + |y⁴| + |z⁴|`), c = 8.
 @testitem "sad: atomic densities" setup = [SADRef] begin
     using LinearAlgebra: tr
-    bad_count, bad_open, bad_dipole, bad_quadrupole, bad_off, bad_fourth = ntuple(_ -> Tuple{String,Int}[], 6)
+    bad_count, bad_open, bad_dipole, bad_quadrupole, bad_off, bad_fourth = ntuple(_ -> Tuple{String, Int}[], 6)
     for (sym, q) in (("H", 0), ("C", 0), ("O", 0), ("Cl", 0), ("Cu", 0), ("Cu", 2), ("Zn", 0), ("Zn", 2), ("Ne", 0))
         P, D, bs, S = atomic_density(sym, "def2-svp"; q)
         n = bs.nao

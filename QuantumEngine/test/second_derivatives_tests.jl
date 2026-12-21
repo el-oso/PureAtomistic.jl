@@ -157,7 +157,7 @@ end
             grad((d, b, m, a) -> nuclear_attraction_gradient!(d, b, mol, a, OneElectronWorkspace(b); include_operator_derivative = false)),
         ),
     )
-    bad = Tuple{Int,Int,Int,Int}[]
+    bad = Tuple{Int, Int, Int, Int}[]
     for (c, (hess!, g)) in enumerate(cases), a1 in eachindex(mol.atoms), a2 in eachindex(mol.atoms)
         hess!(H, a1, a2)
         for l in 1:3
@@ -177,8 +177,8 @@ end
     n = bs.nao
     hw = HessianWorkspace(bs)
     Hab, Hba = ntuple(_ -> zeros(n, n), 9), ntuple(_ -> zeros(n, n), 9)
-    bad_transpose = Tuple{Int,Int,Int,Int,Int}[]
-    bad_symmetric = Tuple{Int,Int,Int,Int,Int}[]
+    bad_transpose = Tuple{Int, Int, Int, Int, Int}[]
+    bad_symmetric = Tuple{Int, Int, Int, Int, Int}[]
     for (h, hess!) in enumerate(
             (
                 (d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw), (d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw),
@@ -222,7 +222,7 @@ end
         nuclear_attraction_hessian!(basis, bs, mol, a, b, hw; include_operator_derivative = false)
         return (basis, map(-, full, basis))
     end
-    bad = Tuple{Int,Int,Int}[]
+    bad = Tuple{Int, Int, Int}[]
     for (h, contributions) in enumerate(
             (
                 parts((d, a1, a2) -> overlap_hessian!(d, bs, a1, a2, hw)), parts((d, a1, a2) -> kinetic_hessian!(d, bs, a1, a2, hw)),
@@ -280,8 +280,8 @@ end
         eri_gradient_contract!(G, ERIGradientWorkspace(e), e, (P,); exx)
         return vec(permutedims(G))
     end
-    bad_first = Tuple{Float64,Int,Int}[]
-    bad_second = Tuple{Float64,Int,Int}[]
+    bad_first = Tuple{Float64, Int, Int}[]
+    bad_second = Tuple{Float64, Int, Int}[]
     for exx in (0.0, 0.25, 1.0)
         E2 = EJ - exx * EK
         G = zeros(na, 3)

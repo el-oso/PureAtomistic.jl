@@ -35,7 +35,7 @@ end
     # (benzene), below the 1e-7 stop; largest |G − g_FD(h)| over the bound: 0.49 (water).
     h = 1.0e-4
     water = Fixtures.water()
-    bad_entries = Tuple{Int,Int,Int}[]
+    bad_entries = Tuple{Int, Int, Int}[]
     for (i, mol) in enumerate((water, Fixtures.benzene(), NuclearCheck.water_charges(water)))
         n = length(mol.atoms)
         G = zeros(n, 3)

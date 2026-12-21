@@ -128,8 +128,8 @@ end
     Ta, Tb = c.C' * Fa * c.C, c.C' * Fb * c.C
     Ma, Mb = abs_product(c.C', Fa, c.C), abs_product(c.C', Fb, c.C)
     separation = Ref(0.0)
-    bad_alpha = Tuple{Int,Int}[]
-    bad_beta = Tuple{Int,Int}[]
+    bad_alpha = Tuple{Int, Int}[]
+    bad_beta = Tuple{Int, Int}[]
     for l in 1:c.n, k in 1:c.n
         space(k) == space(l) || continue
         abs(R1[k, l] - Ta[k, l]) <= 4 * c.n * eps(Float64) * Ma[k, l] || push!(bad_alpha, (k, l))
@@ -139,8 +139,8 @@ end
     @test isempty(bad_alpha)
     @test isempty(bad_beta)
     @test separation[] >= 1.0e-3
-    bad_mix = Tuple{NTuple{3,Float64},Int,Int}[]
-    bad_off = Tuple{NTuple{3,Float64},Int,Int}[]
+    bad_mix = Tuple{NTuple{3, Float64}, Int, Int}[]
+    bad_off = Tuple{NTuple{3, Float64}, Int, Int}[]
     for can in ((0.5, 0.5, 0.5), (-0.5, 0.5, 1.5), (0.25, 0.0, 1.0))
         _, R = effective_fock(c, Fa, Fb, can)
         for l in 1:c.n, k in 1:c.n
@@ -170,7 +170,7 @@ end
         M = abs_product(c.C', abs.(Fa) .+ abs.(Fb), c.C)
         space(k) = k <= c.nc ? 1 : (k <= c.nc + c.no ? 2 : 3)
         share = 0.0
-        bad = Tuple{Int,Int}[]
+        bad = Tuple{Int, Int}[]
         for l in 1:c.n, k in 1:c.n
             space(k) == space(l) && continue
             bound = 4 * c.n * eps(Float64) * M[k, l]

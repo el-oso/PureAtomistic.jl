@@ -28,7 +28,7 @@
         end
         xs = P .+ BigFloat[-1.5, -1, -0.5, 0, 0.3, 0.8, 1.4]
         failures = String[]
-        nonzero = Tuple{Int,Int}[]
+        nonzero = Tuple{Int, Int}[]
         maxterm = big(0)
         for la in 0:5, lb in 0:5
             E = hermite_E!(zeros(BigFloat, la + 1, lb + 1, la + lb + 1), la, lb, a, b, XAB)
@@ -111,7 +111,7 @@ end
     using QuantumEngine.Basis: Shell, BasisSet, ncart, cartesian_component, primitive_norm, ao_range
     using QuantumEngine.Integrals: ShellPairData
     using StaticArrays: SVector
-    bad_ratio = Tuple{Int,Int}[]
+    bad_ratio = Tuple{Int, Int}[]
     for l in 0:5, c in 1:ncart(l)
         lx, ly, lz = cartesian_component(l, c)
         r1 = primitive_norm(0.3, lx, ly, lz) / primitive_norm(0.3, l, 0, 0)
@@ -122,7 +122,7 @@ end
     offsets = cumsum([0; [ncart(l) for l in 0:5]])
     shells = [Shell(SVector(0.0, 0.0, 0.0), 1, l, [0.7], [1.0], offsets[l + 1]) for l in 0:5]
     sp = ShellPairData(BasisSet(shells, offsets[end], "t"))
-    bad_scale = Tuple{Int,Int}[]
+    bad_scale = Tuple{Int, Int}[]
     for s in shells, c in 1:ncart(s.l)
         lx, ly, lz = cartesian_component(s.l, c)
         r = primitive_norm(0.3, lx, ly, lz) / primitive_norm(0.3, s.l, 0, 0)
@@ -151,9 +151,9 @@ end
             @test length(sp.comp_scale) == bs.nao
             @test length(sp.prim_range) == length(shell_pairs(bs))
             next = 1
-            bad_index = Tuple{Int,Int}[]
-            bad_range = Tuple{Int,Int}[]
-            bad_extent = Tuple{Int,Int,Int}[]
+            bad_index = Tuple{Int, Int}[]
+            bad_range = Tuple{Int, Int}[]
+            bad_extent = Tuple{Int, Int, Int}[]
             for (n, (i, j)) in enumerate(shell_pairs(bs))
                 pair_index(i, j) == n || push!(bad_index, (i, j))
                 r = sp.prim_range[pair_index(i, j)]
@@ -180,7 +180,7 @@ end
 @testitem "pair data: the exponential is in Kab only" setup = [Fixtures] begin
     using QuantumEngine.Integrals: ShellPairData, pair_index
     bs = build_basis(Fixtures.water_eri(), "sto-3g")
-    bad_unit = Tuple{Int,Int,Int,Int}[]
+    bad_unit = Tuple{Int, Int, Int, Int}[]
     for d in (0, 1)
         sp = ShellPairData(bs; deriv_order = d)
         for (i, j) in QuantumEngine.Basis.shell_pairs(bs), k in sp.prim_range[pair_index(i, j)]

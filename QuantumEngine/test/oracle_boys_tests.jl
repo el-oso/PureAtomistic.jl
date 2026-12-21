@@ -52,7 +52,7 @@
     @test all(t -> oracle_boys!(zeros(nmax + 1), nmax, t) == [oracle_boys_asymptotic(m, t) for m in 0:nmax], (60.1, 100.0, 250.0))
     # The asymptotic term against Γ(m + 1/2) / (2 t^(m+1/2)), with Γ(m + 1/2) = (2m − 1)!! √π / 2^m
     # in BigFloat: a few roundings (√π, the power, the quotient) in the Float64 form.
-    bad_asymptotic = Tuple{Float64,Int}[]
+    bad_asymptotic = Tuple{Float64, Int}[]
     for t in (60.1, 100.0, 250.0), m in 0:nmax
         a = oracle_boys_asymptotic(m, t)
         ref = setprecision(BigFloat, 256) do
@@ -79,13 +79,13 @@ end
     using .OracleBoys: oracle_boys!, oracle_boys_order, oracle_boys_per_order!, oracle_boys0, oracle_boys_eri!
     using QuantumEngine.Integrals.Special: erf
     ts = (0.0, 1.0e-12, 9.99e-11, 1.0e-10, 1.0e-4, 0.5, 3.0, 14.9, 15.0, 15.1, 27.3, 59.9, 60.0, 60.1, 200.0)
-    bad_order = Tuple{Float64,Int}[]
+    bad_order = Tuple{Float64, Int}[]
     for t in ts, m in 0:20
         oracle_boys_order(m, t) === oracle_boys!(zeros(m + 1), m, t)[m + 1] || push!(bad_order, (t, m))
     end
     @test isempty(bad_order)
-    bad_per_order = Tuple{Float64,Int}[]
-    bad_eri = Tuple{Float64,Int}[]
+    bad_per_order = Tuple{Float64, Int}[]
+    bad_eri = Tuple{Float64, Int}[]
     for t in ts, nmax in 0:8
         F = oracle_boys_per_order!(fill(NaN, nmax + 2), nmax, t)
         (F[1:(nmax + 1)] == [oracle_boys_order(m, t) for m in 0:nmax] && isnan(F[nmax + 2])) || push!(bad_per_order, (t, nmax))
@@ -242,7 +242,7 @@ end
     bad_per_order = Float64[]
     bad_n0 = Float64[]
     bad_n1 = Float64[]
-    bad_table = Tuple{Float64,Int}[]
+    bad_table = Tuple{Float64, Int}[]
     for t in (15.0, 30.0, 40.0, 50.0, 59.9, 1.0e-11, 1.0, 70.0)
         F = oracle_boys_per_order!(zeros(nmax + 1), nmax, t)
         F == [oracle_boys!(zeros(m + 1), m, t)[m + 1] for m in 0:nmax] || push!(bad_per_order, t)

@@ -37,7 +37,7 @@ end
         @test all(l -> issorted(l; lt = <=), g.shell_lists)
         # Every shell whose value exceeds 1e-15 at some point of a batch is in its list: by brute force,
         # every Cartesian component of every shell at every point.
-        missed = Tuple{Int,Int,Int}[]
+        missed = Tuple{Int, Int, Int}[]
         for (b, list) in zip(g.batches, g.shell_lists), (s, sh) in enumerate(bs.shells)
             s in list && continue
             for p in b, i in 1:ncart(sh.l)

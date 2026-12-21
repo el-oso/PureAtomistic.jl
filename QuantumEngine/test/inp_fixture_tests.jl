@@ -157,14 +157,14 @@ end
     using QuantumEngine.Input
     # parser.rs:15-26: the extension, lowercased, picks the reader; anything else is `.inp`.
     formats = (
-            ("a.xyz", XYZ), ("a.XYZ", XYZ), ("d/a.Xyz", XYZ), ("a.pdb", PDB), ("a.PDB", PDB), ("a.cif", CIF),
-            ("a.CiF", CIF), ("a.yaml", YAML_INPUT), ("a.YAML", YAML_INPUT), ("a.yml", YAML_INPUT),
-            ("a.YmL", YAML_INPUT), ("a.json", JSON_INPUT), ("a.JSON", JSON_INPUT), ("a.inp", INP),
-            ("a.in", INP), ("a", INP), ("a.", INP), ("a.xyz.bak", INP), ("d.xyz/a", INP),
-            (".xyz", INP), ("d/.json", INP), ("a..yaml", YAML_INPUT), ("..xyz", XYZ), (SubString("xa.pdb", 2), PDB),
-            # The oracle lowercases `İ` (U+0130) to `i` and U+0307, and `K` (U+212A) to `k`.
-            ("a.c\u0130f", INP), ("a.\u212ayz", INP),
-        )
+        ("a.xyz", XYZ), ("a.XYZ", XYZ), ("d/a.Xyz", XYZ), ("a.pdb", PDB), ("a.PDB", PDB), ("a.cif", CIF),
+        ("a.CiF", CIF), ("a.yaml", YAML_INPUT), ("a.YAML", YAML_INPUT), ("a.yml", YAML_INPUT),
+        ("a.YmL", YAML_INPUT), ("a.json", JSON_INPUT), ("a.JSON", JSON_INPUT), ("a.inp", INP),
+        ("a.in", INP), ("a", INP), ("a.", INP), ("a.xyz.bak", INP), ("d.xyz/a", INP),
+        (".xyz", INP), ("d/.json", INP), ("a..yaml", YAML_INPUT), ("..xyz", XYZ), (SubString("xa.pdb", 2), PDB),
+        # The oracle lowercases `İ` (U+0130) to `i` and U+0307, and `K` (U+212A) to `k`.
+        ("a.c\u0130f", INP), ("a.\u212ayz", INP),
+    )
     bad_format = [path for (path, fmt) in formats if input_format(path) !== fmt]
     @test isempty(bad_format)
     # A geometry file gives an input holding only its atoms (parser.rs:662-673).

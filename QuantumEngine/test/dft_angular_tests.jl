@@ -14,7 +14,7 @@
     @test isempty([c for (c, P) in zip(cases, Ps) if !all(abs(hypot(x[1], x[2], x[3]) - 1) <= eps(c[1]) for x in eachcol(P))])
     # The orbit is closed under every permutation and sign change of the coordinates.
     # Adding zero turns -0.0 into 0.0, which `Set` keeps apart.
-    unclosed = Tuple{DataType,Int}[]
+    unclosed = Tuple{DataType, Int}[]
     for ((T, kind), P) in zip(cases, Ps)
         pts = Set(Tuple.(eachcol(P)))
         all((sg[1] * x[perm[1]] + zero(T), sg[2] * x[perm[2]] + zero(T), sg[3] * x[perm[3]] + zero(T)) in pts for x in pts, perm in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), sg in ((1, 1, 1), (-1, 1, 1), (1, -1, -1))) || push!(unclosed, (T, kind))
@@ -175,7 +175,7 @@ end
     using QuantumEngine.DFT: DFT, lebedev_rule, lebedev_orders
     @test lebedev_orders() == sort(collect(keys(LebedevCheck.COUNTS)))
     @test sort(collect(keys(DFT.LEBEDEV_DEGREE))) == lebedev_orders()
-    bad_counts, bad_order, bad_type, bad_size, bad_unique, bad_sphere, bad_closed = ntuple(_ -> Tuple{Int,DataType}[], 7)
+    bad_counts, bad_order, bad_type, bad_size, bad_unique, bad_sphere, bad_closed = ntuple(_ -> Tuple{Int, DataType}[], 7)
     for order in lebedev_orders(), T in (Float64, Float32)
         orbits = DFT.LEBEDEV_ORBITS[order]
         counts = ntuple(k -> count(o -> o[1] == k, orbits), 6)
@@ -234,8 +234,8 @@ end
 end
 
 @testitem "lebedev solver: names the orbit with the largest residual" setup = [LebedevCheck] begin
-    bad_weight = Tuple{Int,Int}[]
-    bad_param = Tuple{Int,Int}[]
+    bad_weight = Tuple{Int, Int}[]
+    bad_param = Tuple{Int, Int}[]
     for order in (110, 302)
         ks, prs, means, C, u = LebedevCheck.solver_inputs(order)
         pos = LebedevCheck.orbit_positions(ks)

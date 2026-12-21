@@ -79,7 +79,7 @@ end
 @testitem "gbs: every header symbol resolves" setup = [BasisData] begin
     using QuantumEngine.Units: element
     symbols = Set{String}()
-    bad = Tuple{String,String}[]
+    bad = Tuple{String, String}[]
     for file in BasisData.FILES
         for k in keys(BasisData.read_gbs(file))
             element(k).symbol == k || push!(bad, (file, k))
@@ -107,9 +107,13 @@ end
     using QuantumEngine
     files = BasisData.FILES
     @test length(files) == 72
-    bad_header = [file for file in files if !(let lines = BasisData.file_lines(file)
-        ("! Basis Set Exchange" in lines, "! Version 0.12" in lines) == (true, true)
-    end)]
+    bad_header = [
+        file for file in files if !(
+                let lines = BasisData.file_lines(file)
+                    ("! Basis Set Exchange" in lines, "! Version 0.12" in lines) == (true, true)
+            end
+            )
+    ]
     @test isempty(bad_header)
     @test !any(absent -> absent in files, ("def2-svp-jkfit.gbs", "6-31g_dp.gbs", "6-311plusplusg_dp.gbs", "6-311++g_2d2p.gbs"))
 

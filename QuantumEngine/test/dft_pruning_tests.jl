@@ -42,8 +42,8 @@ end
     using QuantumEngine.DFT: DFT, AtomicGridSpec, pruned_order, nwchem_default
     scheme = nwchem_default()
     # One radius inside each of the five regions of an element of each series, in units of R.
-    bad_regions = Tuple{Int,Int}[]
-    bad_boundary = Tuple{Int,Int}[]
+    bad_regions = Tuple{Int, Int}[]
+    bad_boundary = Tuple{Int, Int}[]
     for (Z, cuts) in (
             (1, (0.25, 0.5, 1.0, 4.5)), (2, (0.25, 0.5, 1.0, 4.5)), (3, (0.1667, 0.5, 0.9, 3.5)), (8, (0.1667, 0.5, 0.9, 3.5)),
             (10, (0.1667, 0.5, 0.9, 3.5)), (11, (0.1, 0.4, 0.8, 2.5)), (14, (0.1, 0.4, 0.8, 2.5)),

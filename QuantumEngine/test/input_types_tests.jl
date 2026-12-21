@@ -209,8 +209,8 @@ end
     population = ["mulliken" => Mulliken, "lowdin" => Lowdin]
     surfaces = ["vdw" => VdwSurface, "sas" => SASSurface, "smd" => SMDSurface]
 
-    bad_word = Tuple{Symbol,String}[]
-    bad_upper = Tuple{Symbol,String}[]
+    bad_word = Tuple{Symbol, String}[]
+    bad_upper = Tuple{Symbol, String}[]
     bad_accepted = Symbol[]
     for (f, list, accepted) in (
             (run_mode_word, run_modes, accepted_run_modes()),

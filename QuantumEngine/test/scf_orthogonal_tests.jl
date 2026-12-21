@@ -191,9 +191,9 @@ end
     using QuantumEngine.SCF: EigenWorkspace, density!
     using Random: MersenneTwister
     rng = MersenneTwister(5)
-    bad_formula = Tuple{Int,Symbol}[]
-    bad_symmetric = Tuple{Int,Symbol}[]
-    bad_view = Tuple{Int,Symbol}[]
+    bad_formula = Tuple{Int, Symbol}[]
+    bad_symmetric = Tuple{Int, Symbol}[]
+    bad_view = Tuple{Int, Symbol}[]
     for n in (1:20..., 66), pattern in (:leading, :fractional, :scattered)
         C = 2 .* rand(rng, n, n) .- 1
         nocc = cld(n, 3)

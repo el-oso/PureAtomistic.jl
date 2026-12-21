@@ -54,7 +54,7 @@ end
     n = bs.nao
     ws = OneElectronWorkspace(bs)
     dX = (zeros(n, n), zeros(n, n), zeros(n, n))
-    bad_S, bad_T, bad_V, bad_V_fixed = ntuple(_ -> Tuple{Int,Int}[], 4)
+    bad_S, bad_T, bad_V, bad_V_fixed = ntuple(_ -> Tuple{Int, Int}[], 4)
     for a in eachindex(mol.atoms), k in 1:3
         overlap_gradient!(dX, bs, a, ws)
         fd_ok(dX[k], central(m -> overlap(build_basis(m, "6-31g*")), mol, a, k)...) || push!(bad_S, (a, k))
@@ -97,7 +97,7 @@ end
     end
     eng = MDEngine(bs; thresholds = th, deriv_order = 1)
     gws = ERIGradientWorkspace(eng)
-    bad = Tuple{Int,Real,Int,Int}[]
+    bad = Tuple{Int, Real, Int, Int}[]
     for (i, (Ps, c)) in enumerate((((P1,), 1 / 4), ((P1, P2), 1 / 2)))
         fd = [central(m -> parts(m, Ps), mol, a, k) for a in eachindex(mol.atoms), k in 1:3]
         for exx in (0, 0.25, 1)
@@ -175,7 +175,7 @@ end
         nuclear_attraction_gradient!(basis, bs, mol, a, ws; include_operator_derivative = false)
         return (basis[k], full[k] .- basis[k])
     end
-    bad_sum = Tuple{Int,Int}[]
+    bad_sum = Tuple{Int, Int}[]
     for (h, contributions) in enumerate(
             (parts((d, a) -> overlap_gradient!(d, bs, a, ws)), parts((d, a) -> kinetic_gradient!(d, bs, a, ws)), vparts),
         )
@@ -195,7 +195,7 @@ end
     rng = MersenneTwister(16)
     P = rand(rng, n, n) .- 0.5
     P = P + P'
-    bad_eri_sum = Tuple{Float64,Int}[]
+    bad_eri_sum = Tuple{Float64, Int}[]
     for (Ps, exx) in (((P,), 0.25), ((P, P'), 1.0))
         G = zeros(na, 3)
         eri_gradient_contract!(G, gws, eng, Ps; exx)

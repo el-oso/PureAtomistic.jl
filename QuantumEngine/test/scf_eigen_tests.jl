@@ -72,7 +72,7 @@ end
     using LinearAlgebra: Symmetric, Diagonal, I, eigvals, opnorm
     using Random: MersenneTwister
     rng = MersenneTwister(41)
-    bad_return, bad_input, bad_residual, bad_orth, bad_eigvals, bad_sorted = ntuple(_ -> Tuple{DataType,Int}[], 6)
+    bad_return, bad_input, bad_residual, bad_orth, bad_eigvals, bad_sorted = ntuple(_ -> Tuple{DataType, Int}[], 6)
     for T in (Float64, Float32), n in (1, 2, 7, 13, 66)
         A = random_symmetric(rng, T, n)
         A0 = copy(A)

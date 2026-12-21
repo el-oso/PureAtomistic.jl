@@ -6,8 +6,8 @@
     using PureXC
     @test available_functionals() == [:lda, :pbe, :blyp, :b3lyp, :pbe0, :rpa, :rhf, :b2plyp, :dsd_pbep86, :mpw2plyp, :tpss]
     # Each word resolves, by `Val` and by `Symbol`, to the spec of its own name.
-    bad_val = Tuple{DataType,Symbol}[]
-    bad_symbol = Tuple{DataType,Symbol}[]
+    bad_val = Tuple{DataType, Symbol}[]
+    bad_symbol = Tuple{DataType, Symbol}[]
     for T in (Float64, Float32), m in available_functionals()
         resolve_functional(Val(m), T).name === m || push!(bad_val, (T, m))
         resolve_functional(s -> s.name, m, T) === m || push!(bad_symbol, (T, m))
@@ -123,8 +123,8 @@ end
 
 @testitem "registry: inferred" begin
     using QuantumEngine.DFT: resolve_functional, available_functionals, exx, pt2
-    bad_concrete = Tuple{DataType,Symbol}[]
-    bad_name = Tuple{DataType,Symbol}[]
+    bad_concrete = Tuple{DataType, Symbol}[]
+    bad_name = Tuple{DataType, Symbol}[]
     for T in (Float64, Float32), m in available_functionals()
         spec = @inferred resolve_functional(Val(m), T)
         isconcretetype(typeof(spec)) || push!(bad_concrete, (T, m))

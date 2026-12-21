@@ -112,17 +112,19 @@ end
     nt = (nuclear = zeros(3, 2), one_electron = zeros(3, 3))
     bad_type = Int[]
     bad_prefix = Int[]
-    for (idx, f) in enumerate((
-            () -> GradientResult{Float64}(-1),
-            () -> GradientResult{Float64, typeof(nt)}(zeros(3, 2), nt),
-            () -> GradientResult{Float64, typeof(nt)}(zeros(2, 2), nt),
-            () -> nuclear_repulsion_gradient!(zeros(3, 2), water),
-            () -> nuclear_repulsion_gradient!(zeros(4, 3), QuantumEngine.Molecule([water.atoms; water.atoms[1]])),
-            () -> energy_weighted_density!(zeros(4, 4), zeros(4, 6), C, ε, occ, 1),
-            () -> energy_weighted_density!(zeros(4, 4), zeros(4, 6), C, randn(2), occ, 2),
-            () -> energy_weighted_density!(zeros(3, 4), zeros(4, 6), C, ε, occ, 2),
-            () -> energy_weighted_density!(zeros(4, 4), zeros(4, 1), C, ε, occ, 2),
-        ))
+    for (idx, f) in enumerate(
+            (
+                () -> GradientResult{Float64}(-1),
+                () -> GradientResult{Float64, typeof(nt)}(zeros(3, 2), nt),
+                () -> GradientResult{Float64, typeof(nt)}(zeros(2, 2), nt),
+                () -> nuclear_repulsion_gradient!(zeros(3, 2), water),
+                () -> nuclear_repulsion_gradient!(zeros(4, 3), QuantumEngine.Molecule([water.atoms; water.atoms[1]])),
+                () -> energy_weighted_density!(zeros(4, 4), zeros(4, 6), C, ε, occ, 1),
+                () -> energy_weighted_density!(zeros(4, 4), zeros(4, 6), C, randn(2), occ, 2),
+                () -> energy_weighted_density!(zeros(3, 4), zeros(4, 6), C, ε, occ, 2),
+                () -> energy_weighted_density!(zeros(4, 4), zeros(4, 1), C, ε, occ, 2),
+            )
+        )
         err = try
             f()
             nothing

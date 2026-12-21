@@ -432,8 +432,8 @@ end
     using QuantumEngine.Input: parse_structured
     using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using .Structured: nd, H2
-    bad_warnings = Tuple{Bool,String}[]
-    bad_position = Tuple{Bool,String}[]
+    bad_warnings = Tuple{Bool, String}[]
+    bad_position = Tuple{Bool, String}[]
     for lenient in (false, true)
         for (u, f) in (("au", 1.0), ("AU", 1.0), ("bohr", 1.0), ("ang", ANGSTROM_TO_BOHR), ("Angstrom", ANGSTROM_TO_BOHR))
             p = parse_structured(nd("unit" => u, "geometry" => H2); source = "t.json", lenient)

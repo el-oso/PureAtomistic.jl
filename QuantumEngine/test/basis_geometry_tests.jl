@@ -33,9 +33,9 @@ end
 @testitem "basis: primitive norm" begin
     using QuantumEngine.Basis: ncart, cartesian_component, primitive_norm
     dfact(n) = n <= 0 ? big(1) : prod(big(k) for k in n:-2:1)
-    bad_type = Tuple{DataType,Float64,Int,Int}[]
-    bad_overlap = Tuple{DataType,Float64,Int,Int}[]
-    bad_xx_xy = Tuple{DataType,Float64}[]
+    bad_type = Tuple{DataType, Float64, Int, Int}[]
+    bad_overlap = Tuple{DataType, Float64, Int, Int}[]
+    bad_xx_xy = Tuple{DataType, Float64}[]
     for T in (Float64, Float32), α0 in (0.8, 3.425250914, 0.01285, 5.0e4)
         α = T(α0)
         a = big(α)

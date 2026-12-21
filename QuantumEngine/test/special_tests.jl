@@ -145,8 +145,8 @@ end
     )
     setprecision(BigFloat, 512) do
         bad_length = Int[]
-        bad_hi = Tuple{Int,String}[]
-        bad_lo = Tuple{Int,String}[]
+        bad_hi = Tuple{Int, String}[]
+        bad_lo = Tuple{Int, String}[]
         for (k, (stored, ds)) in enumerate(decimals)
             pairs = stored isa Tuple{Float64, Float64} ? (stored,) : stored
             length(pairs) == length(ds) || push!(bad_length, k)

@@ -248,4 +248,3 @@ end
     build_basis(Fixtures.water(), "def2-universal-jkfit"; paths = BuildData.PKGDATA, logger = Logger(buf, devnull))
     @test length(split(String(take!(buf)), '\n'; keepempty = false)) == 1
 end
-

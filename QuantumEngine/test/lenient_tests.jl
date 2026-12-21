@@ -136,10 +136,10 @@ end
         (["ecp", "use_ecp"], plain, i -> i.use_ecp, N, nothing, nothing, true, :bool_fallback),
         (["ecp_name"], plain, i -> (i.use_ecp, i.ecp_name), N, nothing, nothing, (true, nothing), :missing_value),
     ]
-    bad_strict = Tuple{String,Any}[]
-    bad_lenient_error = Tuple{String,Any}[]
-    bad_value = Tuple{String,Any}[]
-    bad_case = Tuple{String,Any}[]
+    bad_strict = Tuple{String, Any}[]
+    bad_lenient_error = Tuple{String, Any}[]
+    bad_value = Tuple{String, Any}[]
+    bad_case = Tuple{String, Any}[]
     for (kws, (pre, post), get, bad, badval, badcase, missval, misscase) in rows, kw in kws
         for (args, val, case) in ((bad, badval, badcase), (nothing, missval, misscase))
             (args === N || val === N) && continue

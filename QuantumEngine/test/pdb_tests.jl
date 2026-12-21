@@ -40,7 +40,7 @@ end
     # whether or not the line keeps its trailing blank; the oracle trims the two columns
     # (io/molecule.rs:144-145).
     left = r("ATOM  ", " C1", "0.000", "0.000", "0.000", "C ")
-    bad_symbol, bad_Z, bad_warned = ntuple(_ -> Tuple{String,Bool}[], 3)
+    bad_symbol, bad_Z, bad_warned = ntuple(_ -> Tuple{String, Bool}[], 3)
     for text in (left, left * "\nEND", rstrip(left))
         for lenient in (false, true)
             w = InputWarning[]
@@ -119,7 +119,7 @@ end
     @testset ":pdb_element_columns, atom names 1HB and 12" begin
         # Oracle: io/molecule.rs:148,155 skips the digits of the name and takes H when the name
         # has no letter.
-        bad_symbol, bad_Z, bad_cases = ntuple(_ -> Tuple{String,String}[], 3)
+        bad_symbol, bad_Z, bad_cases = ntuple(_ -> Tuple{String, String}[], 3)
         for name in ("1HB", "12")
             wide = r("ATOM  ", name, "0.000", "0.000", "0.000", "  ")
             for text in (wide, first(wide, 66))
