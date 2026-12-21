@@ -46,10 +46,11 @@
         fd_bound(H_h, H_2h, δG, h)
 
     The elementwise bound on `|H_h − H|` for the central differences `H_h` and `H_2h` at steps `h`
-    and `2h`: the truncation error `|H_2h − H_h| / 3` (the leading term of the error, from the
-    Richardson pair) plus the noise term `δG / h`, with `δG` the run-to-run spread of the gradient.
+    and `2h`: twice the sum of the truncation estimate `|H_2h − H_h| / 3` and the noise term `δG / h`,
+    with `δG` the run-to-run spread of the gradient. The estimate is the leading `O(h²)` term of the
+    error from the Richardson pair; the factor 2 covers the `O(h⁴)` remainder it omits.
     """
-    fd_bound(H_h, H_2h, δG, h) = abs.(H_2h .- H_h) ./ 3 .+ δG / h
+    fd_bound(H_h, H_2h, δG, h) = 2 .* (abs.(H_2h .- H_h) ./ 3 .+ δG / h)
 
     @strict_policy (:typestable, :noboxing)
     @strict_policy :noalloc only = r"!$"
