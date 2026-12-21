@@ -24,24 +24,6 @@
         bs, r = scf(mol, options)
         return (E, G, collect(dipole_moment(r, dipole(bs), mol)))
     end
-
-    """
-        spread(mol) -> (δG, δμ)
-
-    The noise of one evaluation in the central differences: the largest difference of the gradient
-    and of the dipole at the 1e-10 mapping from their values at a tighter SCF, and at least the
-    rounding of their largest terms, 16 eps times the largest nuclear-repulsion force `Z_a Z_b / R²`
-    and the largest nuclear dipole term `Z_a |R_a|`. The rounding floor matters for small symmetric
-    molecules, whose SCF reaches the same digits at both tolerances.
-    """
-    function spread(mol)
-        _, G, μ = evaluate(mol, OPTIONS)
-        _, Gt, μt = evaluate(mol, TIGHT)
-        atoms = mol.atoms
-        force = maximum(a.Z * b.Z / sum(abs2, a.position - b.position) for a in atoms for b in atoms if a !== b; init = 0.0)
-        nuclear = maximum(a.Z * sqrt(sum(abs2, a.position)) for a in atoms)
-        return max(maximum(abs, G .- Gt), 16eps() * force), max(maximum(abs, μ .- μt), 16eps() * nuclear)
-    end
 end
 
 @testitem "probe: StrictMode policy" tags = [:checks] setup = [ProbeB] begin
@@ -71,29 +53,62 @@ end
     @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
 end
 
-# Each item: the probe's Hessian, symmetric before symmetrization to 1e3 eps ‖H‖, and its polar
-# tensor, against central differences at h = 1e-3 within `fd_bound` (the Richardson term of the
-# pair at h and 2h plus the noise term from `ProbeB.spread`).
+# tensor, against the Richardson extrapolate of central differences at h = 1e-3, 2e-3 and 4e-3
+# within the bound of `fd_reference`, with the evaluation error the larger of the spread of
+# `spread` and the rounding of `rounding_scale`. A positive control: the Hessian moved by ten
+# times the bound fails the same comparison on every entry.
 @testmodule ProbeBCheck begin
     using Test
     using LinearAlgebra: norm
-    using ..FDHessian: fd_hessian, fd_bound
-    using ..ProbeB: probe, evaluate, spread, OPTIONS
+    using ..FDHessian: fd_hessian, fd_reference, rounding_scale, with_positions
+    using ..ProbeB: probe, evaluate, OPTIONS, TIGHT
+    using QuantumEngine: build_basis
 
-    function check(mol)
-        res = probe(mol)
+    """
+        spread(mol, h) -> (δG, δμ)
+
+    The largest difference of the gradient and of the dipole at the 1e-10 mapping from their values
+    at a tighter SCF, over `mol` and the 6N geometries of the central differences at step `h`: the
+    error of each evaluation the differences divide. Where a displacement breaks the symmetry of
+    `mol` the SCF converges differently, so the spread at `mol` alone can be zero.
+    """
+    function spread(mol, h)
+        X0 = [a.position[k] for k in 1:3, a in mol.atoms]
+        δG = δμ = 0.0
+        for j in 0:length(X0), s in (h, -h)
+            X = copy(X0)
+            j > 0 && (X[j] += s)
+            m = with_positions(mol, X)
+            _, G, μ = evaluate(m, OPTIONS)
+            _, Gt, μt = evaluate(m, TIGHT)
+            δG = max(δG, maximum(abs, G .- Gt))
+            δμ = max(δμ, maximum(abs, μ .- μt))
+        end
+        return δG, δμ
+    end
+
+    function compare(res, mol)
         H, apt = res.H, res.apt
         @test !any(isnan, H) && !any(isnan, apt)
         @test res.asym <= 1.0e3 * eps() * norm(H)
         ev = m -> evaluate(m, OPTIONS)
-        H1, A1 = fd_hessian(ev, mol; h = 1.0e-3)
-        H2, A2 = fd_hessian(ev, mol; h = 2.0e-3)
-        δG, δμ = spread(mol)
+        h = 1.0e-3
+        H1, A1 = fd_hessian(ev, mol; h)
+        H2, A2 = fd_hessian(ev, mol; h = 2h)
+        H4, A4 = fd_hessian(ev, mol; h = 4h)
+        δG, δμ = spread(mol, h)
+        sG, sμ = rounding_scale(mol, build_basis(mol, "sto-3g").nao)
+        RH, bH = fd_reference(H1, H2, H4, max(δG, sG * eps()), h)
+        RA, bA = fd_reference(A1, A2, A4, max(δμ, sμ * eps()), h)
         Hs = (H .+ H') ./ 2
-        @test all(abs.(Hs .- H1) .<= fd_bound(H1, H2, δG, 1.0e-3))
-        @test all(abs.(apt .- A1) .<= fd_bound(A1, A2, δμ, 1.0e-3))
+        @test all(abs.(Hs .- RH) .<= bH)
+        @test all(abs.(apt .- RA) .<= bA)
+        @test all(abs.(Hs .+ 10 .* bH .- RH) .> bH)
+        @test all(abs.(apt .+ 10 .* bA .- RA) .> bA)
         return res
     end
+
+    check(mol) = compare(probe(mol), mol)
 end
 
 @testitem "probe: h2" tags = [:checks] setup = [Fixtures, FDHessian, ProbeB, ProbeBCheck] begin
