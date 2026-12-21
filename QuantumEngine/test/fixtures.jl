@@ -52,6 +52,24 @@
     )
 
     """
+        water_rhf_sto3g_min() -> Molecule{Float64}
+
+    Water at its RHF/STO-3G minimum, Å coordinates converted to bohr: `Geometry.optimize` with
+    `RICOptimizer` from `water()` on `Evaluator(HartreeFock(PackedJK()), "sto-3g")` with
+    `SCFOptions(; energy_tol = 1e-10, max_iterations = 300)` and `OptimizationOptions(; grad_tol = 1e-6,
+    rms_grad_tol = 1e-6, energy_tol = 1e-12)`: 8 steps, E = -74.965901217299 Ha, final max|g| = 4.4e-7
+    Ha/bohr. The geometry of the oracle's vibrational captures `water_rhf_sto3g_freq` and
+    `water_rhf_sto3g_spectroscopy`.
+    """
+    water_rhf_sto3g_min() = Molecule(
+        [
+            Atom("O", [0.0, 0.0, 0.1501679646] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, 0.7580805817, -0.4856339823] .* ANGSTROM_TO_BOHR),
+            Atom("H", [0.0, -0.7580805817, -0.4856339823] .* ANGSTROM_TO_BOHR),
+        ]
+    )
+
+    """
         o2_triplet() -> Molecule{Float64}
 
     The triplet molecule of `examples/o2_triplet.inp` (multiplicity 3), its Å coordinates
