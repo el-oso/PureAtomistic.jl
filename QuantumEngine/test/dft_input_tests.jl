@@ -25,12 +25,21 @@
     end
 end
 
-@testitem "dft input: meta-GGA is not built" setup = [Fixtures, InputRef] begin
+@testitem "dft input: meta-GGA runs" setup = [Fixtures, InputRef] begin
     using QuantumEngine.Input: MethodSpec, AutoReference, TPSS
-    inp = mk(Fixtures.h2(); basis = "sto-3g", method = MethodSpec(TPSS, AutoReference, (0, 0), 0.0))
-    expect_section(() -> run_input(inp), "05-dft §meta-GGA")
-    @test_throws "method tpss needs the meta-GGA path" run_input(inp)
+    using QuantumEngine.DFT: resolve_functional, grid_level_spec
+    using QuantumEngine.SCF: KohnSham, PackedJK, run_scf, RestrictedReference
+    # tpss runs from the input and equals the API run.
+    inp = mk(Fixtures.water(); basis = "sto-3g", method = MethodSpec(TPSS, AutoReference, (0, 0), 0.0))
+    s, _, _ = run_input(inp)
+    mol = molecule(inp)
+    bs = build_basis(mol, inp.basis)
+    opt = QuantumEngine.SCF._input_options(Float64, inp, bs.nao, 1, 512_000_000, false)
+    ks = KohnSham(resolve_functional(Val(:tpss), Float64), PackedJK(); grid = grid_level_spec(1))
+    direct = run_scf(RestrictedReference(), mol, bs, ks; options = opt)
+    @test s.energy == direct.energy
 end
+
 
 # The double hybrids through the input: the summary's energy is the Kohn–Sham energy plus the PT2
 # term of the Julia API on the same run, term for term (`==`: the arithmetic and the orbitals are
@@ -126,7 +135,7 @@ end
         (M06L, "dft: method m06l needs a registry entry (not scheduled in step 05)"),
         (M062X, "dft: method m062x needs a registry entry (not scheduled in step 05)"),
         (B97X_D, "dft: method b97x_d needs range-separated exact exchange"),
-        (WB97M_V, "dft: method wb97m_v needs range-separated exact exchange, the VV10 nonlocal term (not scheduled in step 05)"),
+        (WB97M_V, "dft: method wb97m_v needs range-separated exact exchange, the VV10 nonlocal term (not scheduled in step 05; Track B steps B10–B12)"),
         (PBE_VDW, "dft: method pbe_vdw needs the vdW-DF nonlocal term"),
         (B88_VDW, "dft: method b88_vdw needs the vdW-DF nonlocal term"),
         (LIBXC_GGA, "dft: method libxc_gga needs a functional lookup by Libxc ID (not scheduled in step 05)"),

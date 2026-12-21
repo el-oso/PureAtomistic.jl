@@ -32,18 +32,16 @@ end
 # The method of the input. Hartree–Fock and MP2 (Hartree–Fock followed by the correlation energy)
 # run. A density functional is resolved in the registry, which throws `FunctionalUnavailable` for
 # one QuantumEngine cannot evaluate, and its grid level is checked by `grid_level_spec`; a
-# functional of the LDA and GGA families runs as Kohn–Sham, a double hybrid with its PT2 term, and
-# a meta-GGA throws `NotImplemented` naming the step that builds it. The other methods name the
-# step that builds them. A correlation energy needs a restricted or unrestricted reference and
-# no Hubbard U or field, whose orbitals it would not be the correlation of.
+# functional of the LDA, GGA and meta-GGA families runs as Kohn–Sham, a double hybrid with its PT2
+# term. The other methods name the step that builds them. A correlation energy needs a restricted or
+# unrestricted reference and no Hubbard U or field, whose orbitals it would not be the correlation of.
 function _check_method_built(inp::Input.InputFile)
     m = inp.method.kind
     m === Input.HF && return nothing
     word = _method_word(m)
     if m in DFT_METHODS
-        kind = resolve_functional(_run_family, word)
+        resolve_functional(_run_family, word)
         grid_level_spec(inp.grid_level)
-        kind === :mgga && throw(NotImplemented("05-dft §meta-GGA", @msg("method $(word) needs the meta-GGA path, which is not built")))
         _check_correlated(inp, word)
         return nothing
     end

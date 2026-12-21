@@ -53,10 +53,10 @@ const UNAVAILABLE = (
     (Val(:scan), ["a registry entry"], "not scheduled in step 05"),
     (Val(:m06l), ["a registry entry"], "not scheduled in step 05"),
     (Val(:m062x), ["a registry entry"], "not scheduled in step 05"),
-    (Val(:b97x_d), ["range-separated exact exchange"], "not scheduled in step 05"),
-    (Val(:wb97m_v), ["range-separated exact exchange", "the VV10 nonlocal term"], "not scheduled in step 05"),
-    (Val(:pbe_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05"),
-    (Val(:b88_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05"),
+    (Val(:b97x_d), ["range-separated exact exchange"], "not scheduled in step 05; Track B steps B10–B12"),
+    (Val(:wb97m_v), ["range-separated exact exchange", "the VV10 nonlocal term"], "not scheduled in step 05; Track B steps B10–B12"),
+    (Val(:pbe_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05; Track B step B13"),
+    (Val(:b88_vdw), ["the vdW-DF nonlocal term"], "not scheduled in step 05; Track B step B13"),
 )
 
 _word(::Val{M}) where {M} = M

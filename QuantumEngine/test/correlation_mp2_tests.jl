@@ -383,3 +383,18 @@ end
     ok || print(out)
     @test ok
 end
+
+@testitem "mp2: constructors hold the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.Correlation: FrozenCore, MOIntegrals, MP2Workspace
+    using StrictModeTest: test_signatures
+    sigs = Any[(FrozenCore, (Int,))]
+    for T in (Float64, Float32)
+        A = Array{T, 3}
+        MO = MOIntegrals{T, A}
+        push!(sigs, (MOIntegrals, (A, A, A)), (MP2Workspace{T}, (MO,)), (MP2Workspace{T}, (NTuple{2, MO},)))
+        for mo in (MO, NTuple{2, MO})
+            push!(sigs, (Core.kwcall, (NamedTuple{(:nworkers,), Tuple{Int}}, Type{MP2Workspace{T}}, mo)))
+        end
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end

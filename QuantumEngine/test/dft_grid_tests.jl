@@ -223,3 +223,25 @@ end
     # The `!` function allocates nothing.
     @test all(f -> f.status === :pass, test_signatures(filter(s -> s[1] === _shell_points!, sigs); guarantees = (:noalloc,)))
 end
+
+@testitem "dft: constructors hold the StrictMode policy" tags = [:checks] setup = [Fixtures] begin
+    using QuantumEngine.DFT: XCSpec, AtomicGridSpec, PruningScheme, ShellPartition, DE2Radial, BeckeWorkspace, AOBatch, resolve_functional
+    using StrictModeTest: test_signatures
+    sigs = Any[
+        (PruningScheme, (Symbol, NTuple{3, NTuple{4, Float64}})),
+        (AtomicGridSpec, (Int, Int)),
+        (BeckeWorkspace, (typeof(Fixtures.water()),)),
+        (XCSpec, (Symbol, Nothing)),
+    ]
+    for (p, r) in ((PruningScheme, Nothing), (ShellPartition, Nothing), (Nothing, DE2Radial))
+        push!(sigs, (Core.kwcall, (NamedTuple{(:pruning, :radial), Tuple{p, r}}, Type{AtomicGridSpec}, Int, Int)))
+    end
+    for T in (Float64, Float32)
+        for name in (:lda, :pbe, :tpss)
+            push!(sigs, (XCSpec, (Symbol, typeof(resolve_functional(Val(name), T).functional))))
+        end
+        push!(sigs, (BeckeWorkspace{T}, (Int,)), (AOBatch{T}, (Int, Int)))
+        push!(sigs, (Core.kwcall, (NamedTuple{(:derivatives, :max_primitives), Tuple{Int, Int}}, Type{AOBatch{T}}, Int, Int)))
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end

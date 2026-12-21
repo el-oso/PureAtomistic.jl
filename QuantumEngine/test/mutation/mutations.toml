@@ -1200,7 +1200,7 @@ name = "input-non-hf-unchecked"
 file = "src/scf/input.jl"
 find = 'm === Input.HF && return nothing'
 replace = 'true && return nothing'
-expect = "dft input: meta-GGA is not built|dft input: unavailable functionals"
+expect = "dft input: unavailable functionals"
 
 [[mutation]]
 name = "input-solvation-unchecked"

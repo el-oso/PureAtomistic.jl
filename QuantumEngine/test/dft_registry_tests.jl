@@ -85,10 +85,10 @@ end
         scan = "dft: method scan needs a registry entry (not scheduled in step 05)",
         m06l = "dft: method m06l needs a registry entry (not scheduled in step 05)",
         m062x = "dft: method m062x needs a registry entry (not scheduled in step 05)",
-        b97x_d = "dft: method b97x_d needs range-separated exact exchange (not scheduled in step 05)",
-        wb97m_v = "dft: method wb97m_v needs range-separated exact exchange, the VV10 nonlocal term (not scheduled in step 05)",
-        pbe_vdw = "dft: method pbe_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
-        b88_vdw = "dft: method b88_vdw needs the vdW-DF nonlocal term (not scheduled in step 05)",
+        b97x_d = "dft: method b97x_d needs range-separated exact exchange (not scheduled in step 05; Track B steps B10–B12)",
+        wb97m_v = "dft: method wb97m_v needs range-separated exact exchange, the VV10 nonlocal term (not scheduled in step 05; Track B steps B10–B12)",
+        pbe_vdw = "dft: method pbe_vdw needs the vdW-DF nonlocal term (not scheduled in step 05; Track B step B13)",
+        b88_vdw = "dft: method b88_vdw needs the vdW-DF nonlocal term (not scheduled in step 05; Track B step B13)",
     )
     bad_type = Symbol[]
     bad_float32 = Symbol[]

@@ -233,9 +233,27 @@ end
     word = run_scf(UnrestrictedReference(), cation, bsc, KohnShamWord(pbe, PackedJK()); options = oracle)
     @test word.energy ≈ typed.energy rtol = 1.0e-13
     @test word.iterations == typed.iterations
-    # Every registry word of the LDA and GGA families has a slot, and no other.
+    # Every registry word of the LDA, GGA and meta-GGA families has a slot, and no other.
     families = Dict(w => spec(w).family for w in QuantumEngine.DFT.available_functionals())
-    @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga))
+    @test Set(SCF._val_symbol.(KOHN_SHAM_WORDS)) == Set(w for (w, f) in families if f in (:lda, :gga, :mgga))
+end
+
+@testitem "ks: constructors hold the StrictMode policy" tags = [:checks] begin
+    using QuantumEngine.SCF: KohnSham, KohnShamWord, PackedJK
+    using QuantumEngine.DFT: AtomicGridSpec, resolve_functional
+    using StrictModeTest: test_signatures
+    sigs = Any[(KohnShamWord, (Int, PackedJK))]
+    for G in (AtomicGridSpec, Dict{Int, AtomicGridSpec})
+        push!(sigs, (Core.kwcall, (NamedTuple{(:grid,), Tuple{G}}, Type{KohnShamWord}, Int, PackedJK)))
+    end
+    for name in (:pbe, :b3lyp, :tpss)
+        S = typeof(resolve_functional(Val(name), Float64))
+        push!(sigs, (KohnSham, (S, PackedJK)))
+        for G in (AtomicGridSpec, Dict{Int, AtomicGridSpec})
+            push!(sigs, (Core.kwcall, (NamedTuple{(:grid,), Tuple{G}}, Type{KohnSham}, S, PackedJK)))
+        end
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
 end
 
 @testitem "ks word: signatures" tags = [:checks] setup = [Fixtures, KSCheck] begin
