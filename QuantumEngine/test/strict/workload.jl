@@ -2517,7 +2517,6 @@ function workload_geometry(io, water)
         for f in (
                 () -> Gm.optimize(WorkloadFail(stiff, 1), mw),
                 () -> Gm.optimize(WorkloadFail(stiff, 2), mw),
-                () -> Gm.optimize(stiff, mw; constraints = [1]),
                 () -> Gm.optimize(stiff, mw; memory_limit_bytes = 1),
                 let G = zeros(T, 3, 3)
                     () -> Gm.optimize(m -> (T(NaN), G), mw)
@@ -2534,6 +2533,49 @@ function workload_geometry(io, water)
                 f()
             catch err
                 err isa Union{ArgumentError, DimensionMismatch, Gm.OptimizationStepError} || rethrow()
+                showerror(io, err)
+            end
+        end
+        # Constraints: conversion from the input, the rows, the constrained step (allocating and in
+        # place), the restore, constrained runs with frozen atoms and with bond, angle and dihedral
+        # rows, and the errors.
+        In = QuantumEngine.Input
+        cmol = Molecule([Atom(a.symbol, T.(a.position)) for a in chain.atoms])
+        Xc = Gm._coordinates(cmol)
+        cs = [
+            Gm.Constraint(In.Constraint(In.FreezeAtom, (1, 0, 0, 0), nothing), cmol),
+            Gm.Constraint(In.Constraint(In.FreezeBond, (1, 3, 0, 0), 1.9), cmol),
+            Gm.Constraint(In.Constraint(In.FreezeAngle, (3, 1, 2, 0), nothing), cmol),
+            Gm.Constraint(In.Constraint(In.FreezeDihedral, (3, 1, 2, 4), nothing), cmol),
+        ]
+        cws = Gm.ConstraintWorkspace{T}(4, 6)
+        Gm.constraint_rows!(cws.Bc, cws.r, cs, Xc)
+        Gm.restore_constraints!(copy(Xc), cs, cws)
+        Gm.restore_constraints!(copy(Xc), cs, cws; maxiter = 2, tol = T(1.0e-3))
+        Hc = Matrix{T}(undef, 12, 12)
+        for j in 1:12, i in 1:12
+            Hc[i, j] = i == j ? T(2) : zero(T)
+        end
+        Gm.constrained_step!(zeros(T, 12), Gm.ConstrainedStepWorkspace{T}(12, 6), Hc, ones(T, 12), cws.Bc, cws.r)
+        Gm.constrained_step(Hc, ones(T, 12), cws.Bc, cws.r)
+        Gm.optimize(stiff, mw; constraints = cs[1:1])
+        Gm.optimize(stiff, mw; constraints = [Gm.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), 1.9), mw)])
+        for f in (
+                () -> Gm.Constraint(In.Constraint(In.FreezeBond, (1, 5, 0, 0), nothing), cmol),
+                () -> Gm.Constraint(In.Constraint(In.FreezeBond, (2, 2, 0, 0), nothing), cmol),
+                () -> Gm.constraint_rows!(zeros(T, 5, 12), cws.r, cs, Xc),
+                () -> Gm.restore_constraints!(copy(Xc), cs[2:2], cws),
+                () -> Gm.constrained_step!(zeros(T, 11), Gm.ConstrainedStepWorkspace{T}(12, 6), Hc, ones(T, 12), cws.Bc, cws.r),
+                () -> Gm.constrained_step(Hc, ones(T, 12), zeros(T, 2, 12), ones(T, 2)),
+                () -> Gm.ConstrainedStepWorkspace{T}(-1, 2),
+                () -> Gm.ConstraintWorkspace{T}(4, 6; memory_limit_bytes = 1),
+                () -> Gm.optimize(stiff, mw; constraints = [cs[2], cs[2]]),
+                () -> Gm.RICOptimizer{T}(; rigid_weight = 0),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
                 showerror(io, err)
             end
         end

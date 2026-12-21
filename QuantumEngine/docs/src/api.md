@@ -532,6 +532,13 @@ QuantumEngine.Geometry.model_hessian
 QuantumEngine.Geometry.model_hessian!
 QuantumEngine.Geometry.RICOptimizer
 QuantumEngine.Geometry.optimize
+QuantumEngine.Geometry.Constraint
+QuantumEngine.Geometry.constraint_rows!
+QuantumEngine.Geometry.ConstrainedStepWorkspace
+QuantumEngine.Geometry.constrained_step!
+QuantumEngine.Geometry.constrained_step
+QuantumEngine.Geometry.ConstraintWorkspace
+QuantumEngine.Geometry.restore_constraints!
 QuantumEngine.Geometry.NEBOptions
 QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images

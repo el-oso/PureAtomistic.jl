@@ -193,7 +193,6 @@ end
     @test res.energy == res.energies[end] && size(res.geometry) == (3, 3)
     @test res.energy < res.energies[1]
     # Bad arguments fail before any evaluation.
-    @test_throws "geometry: optimize has no constrained step: 1 constraints were given" optimize(model, mol; constraints = [1])
     @test_throws "geometry: internals needs" optimize(model, mol; memory_limit_bytes = 1000)
     @test_throws "geometry: this RICOptimizer is not bound to an evaluator" Geometry.step!(RICOptimizer{Float64}(), OptimizationState(zeros(3, 3), 0.0, zeros(3, 3)))
     @test_throws "geometry: initial_inverse must be three positive numbers" RICOptimizer{Float64}(; initial_inverse = (2.0, 0.0, 8.0))
@@ -306,7 +305,7 @@ end
         mol = Molecule([Atom(a.symbol, T.(a.position)) for a in Fixtures.h2o2().atoms])
         opt = Geometry._bind(RICOptimizer{T}(), GeometryModels.MorsePairs{T}(0.2, 1.0, 2.9), mol, OptimizationOptions{T}(), 2^31)
         arrays = (
-            opt.Z, opt.Hinv, opt.nbr, opt.cnt, opt.g, opt.p, opt.Xn, opt.Xt, opt.gq, opt.gq0, opt.q0, opt.dq, opt.v, opt.s, opt.y,
+            opt.Z, opt.Hinv, opt.nbr, opt.cnt, opt.g, opt.p, opt.Xn, opt.Xt, opt.gq, opt.gq0, opt.q0, opt.dq, opt.v, opt.s, opt.y, opt.Gp,
         )
         @test Geometry._ric_bytes(T, length(opt.ri.primitives), 4) == sum(sizeof, arrays)
     end

@@ -65,16 +65,42 @@ Where it differs from the oracle's `ric_bfgs.rs` and `optimizer.rs`:
 `optimize`, and the atoms of that molecule are moved in place for each evaluation. The evaluator
 may reuse the gradient matrix it returns; `optimize` copies it.
 
+## Constraints
+
+`optimize(evaluator, mol; constraints)` holds frozen atoms, bonds, angles and dihedrals, each a
+[`Constraint`](@ref QuantumEngine.Geometry.Constraint) converted from the input's (its target is
+the starting value when the input gives none). [`constraint_rows!`](@ref QuantumEngine.Geometry.constraint_rows!)
+gives the rows `B_c` and residuals `r`: three unit rows per frozen atom, the B-matrix row of the
+primitive for the others, a dihedral residual wrapped into (−π, π].
+
+Each step solves the QP `min ½ dᵀ H d + gᵀ d` subject to `C d = −r` by its KKT system
+([`constrained_step!`](@ref QuantumEngine.Geometry.constrained_step!), LU with partial pivoting;
+dependent constraints throw an `ArgumentError`). In the internals `d = (dq, ρ)`, `H = diag(P H_q P + h (I − P), μ I)`
+with `H_q` the inverse of the BFGS inverse Hessian, `P = B B⁺` the projector onto the range of `B`,
+`h` the smallest diagonal entry of `H_q` and `μ = rigid_weight · h`, and `C = [B_c B⁺ | B_c R]`.
+The columns of `R` are the six rigid motions of the geometry; they are present only with a frozen
+atom, whose position the internals cannot see. The Cartesian step is the back-transformed `dq`
+(to a thousandth of its length) plus `R ρ`; every trial of the line search is moved back onto the
+constraints by [`restore_constraints!`](@ref QuantumEngine.Geometry.restore_constraints!), a
+Newton iteration `x ← x − B_cᵀ (B_c B_cᵀ)⁻¹ r` to `100 eps` relative to each held value. The
+internal gradient comes from the full gradient; the convergence criteria, the log and
+`state.G` use the gradient projected onto the constraints, `g − B_cᵀ (B_c B_cᵀ)⁻¹ B_c g`, which is
+zero on a frozen atom.
+
 ## Memory
 
 `internals` holds `12 N nq + 5 nq² + 8 nq + 3 N` entries and `nq` primitives (40 bytes each) for `N`
 atoms (benzene, `N = 12`, `nq = 54`: 184 752 bytes in `Float64`; `nq = 300` at `N = 100`: 6.5 MB), and the allocating
 `model_hessian` `9 N² + 4 N` (a 100-atom molecule: 723 200 bytes). Both throw an `ArgumentError` beginning
 `geometry:` when that exceeds their `memory_limit_bytes` (default `2^31`); there is no blocked form.
-`optimize` adds `nq² + 7 nq + 12 N` entries and `N² + 2 N` integers (the inverse Hessian, the step
+`optimize` adds `nq² + 7 nq + 15 N` entries and `N² + 2 N` integers (the inverse Hessian, the step
 vectors and the neighbor table) to those of `internals`, and checks the sum against its own
-`memory_limit_bytes`: 213 600 bytes in all at benzene (`nq = 54`, `N = 12`) and 16.97 MB at
-`N = 100`, `nq = 500`.
+`memory_limit_bytes`: 213 888 bytes in all at benzene (`nq = 54`, `N = 12`) and 16.98 MB at
+`N = 100`, `nq = 500`. With `m` constraint rows and `r` rigid motions (6 with a frozen atom, else 0)
+it adds `2 nq² + (nq + r)² + m (2 nq + 2 r) + 3 N r + 2 (nq + r) + 3 N m + m² + 2 m + 3 N` entries,
+the KKT system `(nq + r + m)² + nq + r + m` entries and `nq + r + 2 m` LAPACK integers: one
+frozen atom and one bond at benzene (`m = 4`) add 117 440 bytes, and one frozen atom and seven
+other rows (`m = 10`) at `N = 100`, `nq = 500` add 8.32 MB.
 
 ## Convergence
 

@@ -264,6 +264,12 @@
             new_ric() = RICOptimizer{Float64}()
             optimize_run(ev, mol) = optimize(ev, mol)
             optimize_log(ev, mol, log, trajectory) = optimize(ev, mol; log, trajectory)
+            using QuantumEngine.Geometry: Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step
+            using QuantumEngine.Geometry: ConstraintWorkspace, restore_constraints!
+            new_constraint(c, mol) = Constraint(c, mol)
+            restore_kw(X, cs, ws, maxiter, tol) = restore_constraints!(X, cs, ws; maxiter, tol)
+            optimize_constrained(ev, mol, constraints) = optimize(ev, mol; constraints)
+            const CS64 = Vector{Constraint{Float64}}
         end,
         # The rendering of every error type and of `InputWarning` into an `IOBuffer`, which the
         # juliac entry prints; the element lookups by symbol and by atomic number; and the atom and
@@ -981,5 +987,12 @@
         new_ric(),
         optimize_run(TrimQuad, Mol),
         optimize_log(TrimQuad, Mol, IOBuffer, IOBuffer),
+        # The constraints and the constrained step.
+        new_constraint(QuantumEngine.Input.Constraint, Mol),
+        constraint_rows!(Matrix{Float64}, Vector{Float64}, CS64, Matrix{Float64}),
+        constrained_step!(Vector{Float64}, ConstrainedStepWorkspace{Float64}, Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
+        constrained_step(Matrix{Float64}, Vector{Float64}, Matrix{Float64}, Vector{Float64}),
+        restore_kw(Matrix{Float64}, CS64, ConstraintWorkspace{Float64}, Int, Float64),
+        optimize_constrained(TrimQuad, Mol, CS64),
     )
 end
