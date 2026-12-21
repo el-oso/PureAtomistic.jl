@@ -264,6 +264,50 @@ The band holds three `3 × natom` arrays per image: 6 104 bytes at benzene (`N =
 50 456 bytes at `N = 100`, in `Float64`; a band above `memory_limit_bytes` (default `2^31`) throws
 an `ArgumentError` beginning `geometry:`.
 
+## Transition-state search
+
+[`saddle_point`](@ref QuantumEngine.Geometry.saddle_point) searches for a first-order saddle point in
+Cartesian coordinates by partitioned rational-function optimization ([`prfo_step!`](@ref QuantumEngine.Geometry.prfo_step!)),
+from a Hessian that the caller supplies once (`hessian = :exact`, a callable `hessian_evaluator(mol)`) or from
+the simplified Lindh model (`hessian = :model`), carried along by Bofill updates
+([`bofill_update!`](@ref QuantumEngine.Geometry.bofill_update!)). The Hessian evaluator is a
+callable, not a function of the `Vibrations` layer, so `Geometry` does not depend on it.
+
+Each step works in the space orthogonal to the rigid motions and the constraint rows. The columns to remove are
+the three translations and three rotations (none when a constraint freezes an atom) and the rows of the
+constraints; the reduced space is spanned by the eigenvectors of their Gram matrix `C Cᵀ` whose eigenvalue is at most
+`3N eps λ_max`, so the rank counts five rigid motions for a collinear molecule and no spurious zero-curvature
+rotation is followed or counted. The Hessian is reduced there (`H_z = Zᵀ H Z`; the reduction also takes
+masses, for the mass-weighted Hessian) and diagonalized; the Hessian is never projected. With a frozen atom the rotations about it
+stay in the space; their curvature is zero.
+
+The index of the saddle is the number of eigenvalues of the reduced Hessian below `−τ`, with
+`τ = 4 eps(T) max|b|`. The residual eigenvalues of the three rotations about a frozen atom, in a model of six
+atoms whose curvature on the rigid motions is zero, are at most 3.54 `eps max|b|` over 40 seeded models in both
+precisions (`"saddle: index threshold"`). The search converges when the gradient in the reduced space meets
+[`converged`](@ref QuantumEngine.Geometry.converged) and the index is one, under every `hessian` and `require_all`.
+With `hessian = :exact`, a converged gradient at index zero whose component along the followed mode is at most
+`τ_F = 4 eps(T)` Ha/bohr (the rounding level: `|F_i| / eps` at most 0.87 for components that symmetry makes
+zero, over a symmetric quartic model, 20 seeded quartic models and H3) takes the kick: a step of `+trust` along the followed vector, signed so that the largest
+component of its Cartesian form is positive. Any other converged gradient without index one ends the search with
+`reason = :wrong_index` and `converged = false`; that needs no kick: index two or more, and index zero under
+`hessian = :model`, where the index counts the negative eigenvalues of the Bofill-updated Lindh model and no step is
+taken along a mode with zero gradient, as in the oracle (row "TS index check" of the parity page).
+
+The result is a `SaddleResult`: the fields of `OptimizationResult` and the final Cartesian Hessian model
+(`hessian`, the exact Hessian of the start carried along by the Bofill updates, so it is not the Hessian of the
+final geometry) and its count `negative_eigenvalues` of eigenvalues below `−τ` in the reduced space of the final
+geometry. The start of an `irc` and the index check read these two fields. This is a deviation from the
+specification, which returns an `OptimizationResult`; `reason` gains the value `:wrong_index`.
+
+[`lst_maximum`](@ref QuantumEngine.Geometry.lst_maximum) evaluates the straight line of `npoints` (default 10)
+geometries between two molecules and returns the highest interior point.
+
+Memory: a search holds ten `3N × 3N` matrices at most: six of the reduction (the eigensolver's three, the null-space basis and two
+products), the Hessian, the Bofill workspace, the P-RFO workspace of the reduced space and the Hessian copied into the result; about
+0.115 MB at benzene (`N = 36`) and 7.3 MB at 100 atoms (`N = 300`) in `Float64`; a search above
+`memory_limit_bytes` throws an `ArgumentError` beginning `geometry:`.
+
 ## Input files
 
 [`optimize_from_input`](@ref QuantumEngine.Geometry.optimize_from_input) and
@@ -369,7 +413,7 @@ The same commit, same conventions. "Port", "deviation" and "not needed" refer to
 | convergence: `‖g‖ < grad_tol` on the unprojected Cartesian gradient, tested before each step; no index check | `optimization/optimizer.rs:412-422` | ports with `require_all = false`; adds the index check (row "convergence of the TS search") |
 | near-zero modes: eigenvalues with `\|b\| ≤ 1e-7` dropped, both in the driver and in the step | `optimization/optimizer.rs:399-403`; `optimization/eigenvector_following.rs:29-36` | deviates: the rigid motions are removed by rank, not by an eigenvalue cutoff (row "rigid motions in the TS search") |
 | mode choice: the lowest kept mode at step 0, then the kept mode of largest `\|overlap\|` with the previous followed eigenvector | `optimization/optimizer.rs:424-449` | ports (D2 of the plan) |
-| maximized mode: `σ = (b + √(b² + 4F²))/2`, `h = −F/(b − σ)`, skipped when `\|b − σ\| ≤ 1e-14` | `optimization/eigenvector_following.rs:57-67` | ports the root in its cancellation-free form; `F = 0` takes the climbing kick (row "a TS search started at a minimum") |
+| maximized mode: `σ = (b + √(b² + 4F²))/2`, `h = −F/(b − σ)`, skipped when `\|b − σ\| ≤ 1e-14` | `optimization/eigenvector_following.rs:57-67` | ports the root in its cancellation-free form; `|F_p| ≤ τ_F` takes the climbing kick only when the caller asks for it (`saddle_point` with `hessian = :exact`) |
 | minimized modes: `α` the lowest eigenvalue of the bordered matrix of the other kept modes, `h_i = −F_i/(b_i − α)`, skipped when `\|b_i − α\| ≤ 1e-14` | `optimization/eigenvector_following.rs:69-91` | ports; `α` from its secular equation, not a dense eigensolve |
 | the step scaled to the trust radius when longer | `optimization/eigenvector_following.rs:96-100` | ports |
 | a NaN step or one shorter than 1e-12 ends the search unconverged | `optimization/optimizer.rs:458-461` | deviates: a zero step at an index-one point is convergence of the step; the evaluator result decides (row "convergence of the TS search") |

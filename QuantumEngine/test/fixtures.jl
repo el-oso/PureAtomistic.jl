@@ -131,6 +131,14 @@
     h3_product() = Molecule([Atom("H", [0.0, 0.0, z]) for z in (0.0, 4.0, 5.4)]; multiplicity = 2)
 
     """
+        h3_ts_guess() -> Molecule{Float64}
+
+    The climbing image of the oracle's `h3_neb_sto3g` band (`test/oracle/captured/h3_neb_sto3g.neb.xyz`,
+    image 3, Å converted to bohr): H₃ collinear on z with the two bonds equal, a doublet.
+    """
+    h3_ts_guess() = Molecule([Atom("H", [0.0, 0.0, z * ANGSTROM_TO_BOHR]) for z in (0.07841593, 1.42877847, 2.77914101)]; multiplicity = 2)
+
+    """
         h2o2(dihedral = 110.0) -> Molecule{Float64}
 
     A hydrogen peroxide chain H–O–O–H with one torsion of `dihedral` degrees. The bond lengths

@@ -18,6 +18,8 @@
 "src/geometry/constraints.jl" = ["geometry_constraints_tests.jl"]
 "src/geometry/neb.jl" = ["geometry_neb_tests.jl"]
 "src/geometry/prfo.jl" = ["geometry_prfo_tests.jl"]
+"src/geometry/reduced.jl" = ["geometry_saddle_tests.jl"]
+"src/geometry/saddle.jl" = ["geometry_saddle_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
 "src/gradients/assemble.jl" = ["gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_fd_tests.jl", "gradients_mgga_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
@@ -2314,3 +2316,33 @@ file = "src/geometry/prfo.jl"
 find = "active = abs(Fp) > _force_floor(T)"
 replace = "active = !iszero(Fp)"
 expect = "prfo: zero gradient"
+
+# The reduction and the transition-state search.
+
+[[mutation]]
+name = "saddle-followed-mode-overlap"
+file = "src/geometry/saddle.jl"
+find = "if abs(s) > best"
+replace = "if abs(s) < best"
+expect = "saddle: from index two"
+
+[[mutation]]
+name = "saddle-index-check"
+file = "src/geometry/saddle.jl"
+find = "nneg == 1 && (reason = :converged; break)"
+replace = "nneg >= 1 && (reason = :converged; break)"
+expect = "saddle: from index two"
+
+[[mutation]]
+name = "reduced-rank-cutoff"
+file = "src/geometry/reduced.jl"
+find = "cutoff = N * eps(T) * last(λ)"
+replace = "cutoff = 1.0e12 * N * eps(T) * last(λ)"
+expect = "saddle: reduction|saddle: linear model"
+
+[[mutation]]
+name = "reduced-rigid-mass-scaling"
+file = "src/geometry/reduced.jl"
+find = "C[3 * (a - 1) + c, j] = sqrt(m[a]) * ws.R[3 * (a - 1) + c, j]"
+replace = "C[3 * (a - 1) + c, j] = ws.R[3 * (a - 1) + c, j]"
+expect = "saddle: reduction"

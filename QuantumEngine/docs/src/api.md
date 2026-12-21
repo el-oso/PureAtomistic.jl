@@ -549,6 +549,9 @@ QuantumEngine.Geometry.range_space_step!
 QuantumEngine.Geometry.PRFOWorkspace
 QuantumEngine.Geometry.prfo_step!
 QuantumEngine.Geometry.bofill_update!
+QuantumEngine.Geometry.SaddleResult
+QuantumEngine.Geometry.saddle_point
+QuantumEngine.Geometry.lst_maximum
 QuantumEngine.Geometry.NEBOptions
 QuantumEngine.Geometry.NEBResult
 QuantumEngine.Geometry.interpolate_images

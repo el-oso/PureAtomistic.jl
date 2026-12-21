@@ -4,7 +4,7 @@
 using QuantumEngine
 using QuantumEngine.Errors: @msg
 using StaticArrays: SVector, SMatrix
-using LinearAlgebra: Symmetric
+using LinearAlgebra: Symmetric, I
 using PureTaylor: Taylor
 
 # Every error type that holds a message and `InputWarning`, each built from a plain message and
@@ -2390,6 +2390,26 @@ end
 # Evaluators of the optimizer workload: the all-pairs Morse potential `De (1 − exp(−(r − re)))²`
 # (its gradient written into a buffer for three atoms, so a call allocates nothing and the
 # optimizer's `:noalloc` steps are judged on their own code), and an evaluator that always throws.
+# The model of the transition-state workload: `½ ζᵀKζ + c (uᵀζ)⁴` with `ζ = vec(X − X0)`.
+struct WorkloadQuartic{T}
+    K::Matrix{T}
+    u::Vector{T}
+    c::T
+    X0::Matrix{T}
+end
+
+function (q::WorkloadQuartic{T})(mol::Molecule{T}) where {T}
+    n = length(mol.atoms)
+    ζ = zeros(T, 3n)
+    for a in 1:n, k in 1:3
+        ζ[3 * (a - 1) + k] = mol.atoms[a].position[k] - q.X0[k, a]
+    end
+    Kζ = q.K * ζ
+    t = sum(q.u .* ζ)
+    g = Kζ .+ 4 * q.c * t^3 .* q.u
+    return T(0.5) * sum(ζ .* Kζ) + q.c * t^4, reshape(g, 3, n)
+end
+
 struct WorkloadMorse{T}
     De::T
     re::T
@@ -2684,6 +2704,45 @@ function workload_geometry(io, water)
             Gm._trust_update(T(0.1), ratio, T(0.1))
         end
         Gm._trust_update(T(0.1), T(1), T(0.1); tmax = T(0.15))
+        # The transition-state search: P-RFO from the exact Hessian and from the model, with the log and
+        # the trajectory, with a frozen atom and a bond held, and the errors; the highest point of a line.
+        Kq = T(2) * Matrix{T}(I, 12, 12)
+        uq = T[sin(i) for i in 1:12]
+        uq ./= sqrt(sum(abs2, uq))
+        Kq .-= 3 .* (uq * uq')
+        qmodel = WorkloadQuartic{T}(Kq, uq, T(0.5), Xc)
+        qhess(m) = copy(Kq)
+        qstart = Molecule([Atom(a.symbol, T[cmol.atoms[i].position[k] + T(0.2) * uq[3 * (i - 1) + k] for k in 1:3]) for (i, a) in enumerate(cmol.atoms)])
+        Gm.saddle_point(qmodel, qhess, qstart)
+        Gm.saddle_point(qmodel, nothing, qstart; hessian = :model)
+        Gm.saddle_point(qmodel, qhess, qstart; log = io, trajectory = io, options = Gm.OptimizationOptions{T}(; max_steps = 2, require_all = false))
+        Gm.saddle_point(qmodel, qhess, qstart; mode = 2, trust = T(0.05), max_trust = T(0.2), constraints = cs[1:1], options = Gm.OptimizationOptions{T}(; max_steps = 3))
+        Gm.saddle_point(qmodel, qhess, qstart; constraints = cs[2:2], options = Gm.OptimizationOptions{T}(; max_steps = 3))
+        Gm.saddle_point(qmodel, qhess, cmol; options = Gm.OptimizationOptions{T}(; max_steps = 3))
+        Gm.saddle_point(qmodel, nothing, cmol; hessian = :model)
+        Gm.lst_maximum(qmodel, cmol, qstart)
+        Gm.lst_maximum(qmodel, cmol, qstart; npoints = 5)
+        Gm.SaddleResult{T}(true, :converged, T(0), zeros(T, 3, 2), 1, 1, T[0], T[0], zeros(T, 6, 6), 1)
+        for f in (
+                () -> Gm.saddle_point(qmodel, qhess, qstart; hessian = :lindh),
+                () -> Gm.saddle_point(qmodel, qhess, qstart; mode = 0),
+                () -> Gm.saddle_point(qmodel, qhess, qstart; mode = 20),
+                () -> Gm.saddle_point(qmodel, qhess, qstart; trust = T(0.5)),
+                () -> Gm.saddle_point(qmodel, qhess, qstart; memory_limit_bytes = 1),
+                () -> Gm.saddle_point(qmodel, qhess, qstart; constraints = [cs[2], cs[2]]),
+                () -> Gm.saddle_point(qmodel, m -> zeros(T, 3, 3), qstart),
+                () -> Gm.saddle_point(m -> (T(NaN), zeros(T, 3, 4)), qhess, qstart),
+                () -> Gm.lst_maximum(qmodel, cmol, qstart; npoints = 2),
+                () -> Gm.lst_maximum(m -> (T(NaN), nothing), cmol, qstart),
+                () -> Gm.ReducedWorkspace{T}(-1, 0),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch, Gm.OptimizationStepError} || rethrow()
+                showerror(io, err)
+            end
+        end
         for f in (
                 () -> Gm.PRFOWorkspace{T}(-1),
                 () -> Gm.prfo_step!(ph, pws, pb, pV, pg, 4, T(1)),
@@ -2825,6 +2884,12 @@ function workload_geometry_input()
             h3, "multiplicity 2\nneb_images 3\ngeometry bohr\nH 0 0 0\nH 0 0 1.4\nH 0 0 5.4\nend\nproduct_geometry bohr\nH 0 0 0\nH 0 0 4.0\nH 0 0 5.4\nend\nbasis sto-3g\nmethod uhf\n",
         )
         Gm.neb_from_input(h3)
+        # A search on an SCF evaluator of the input path, whose Hessian model is the Lindh model.
+        let inp = QuantumEngine.Input.parse_input(h3).input
+            Gm._with_input_evaluator(inp, 1, 512_000_000, Gm.NEB_NEWTON_BELOW) do make
+                QuantumEngine.Geometry.saddle_point(make(), nothing, QuantumEngine.Input.molecule(inp); hessian = :model, options = QuantumEngine.Geometry.OptimizationOptions{Float64}(; max_steps = 2))
+            end
+        end
         write(h2, "multiplicity 1\ngeometry bohr\nH 0 0 -0.8\nH 0 0 0.8\nend\nbasis sto-3g\nmethod hf\n")
         try
             Gm.neb_from_input(h2)

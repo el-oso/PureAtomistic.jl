@@ -17,7 +17,8 @@ inverse Hessian, `constrained_step!` from a Hessian) and the Newton restore `res
 The nudged elastic band between two molecules is `neb`, with the force on one image `neb_force!`
 and the initial band `interpolate_images`.
 The partitioned rational-function step of a transition-state search is `prfo_step!` with its
-`PRFOWorkspace`, and the Bofill update of a Hessian is `bofill_update!`.
+`PRFOWorkspace`, and the Bofill update of a Hessian is `bofill_update!`. The transition-state search
+is `saddle_point` (result `SaddleResult`) and the highest point of a straight path is `lst_maximum`.
 The library path of an input file is `optimize_from_input` and `neb_from_input`.
 """
 module Geometry
@@ -44,6 +45,8 @@ include("constraints.jl")
 include("ric.jl")
 include("cartesian.jl")
 include("prfo.jl")
+include("reduced.jl")
+include("saddle.jl")
 include("neb.jl")
 include("input.jl")
 
@@ -58,6 +61,7 @@ export RICOptimizer, CartesianBFGS, CartesianLBFGS, optimize, OptimizationStepEr
 export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step
 export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
 export PRFOWorkspace, prfo_step!, bofill_update!
+export SaddleResult, saddle_point, lst_maximum
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
