@@ -565,6 +565,8 @@ QuantumEngine.Vibrations.VibrationalAnalysis
 QuantumEngine.Vibrations.Thermochemistry
 QuantumEngine.Vibrations.masses
 QuantumEngine.Vibrations.principal_moments
+QuantumEngine.Vibrations.analyze
+QuantumEngine.Vibrations.FREQ_CM1
 QuantumEngine.Vibrations.thermochemistry
 QuantumEngine.Vibrations.ir_intensities
 QuantumEngine.Vibrations.IR_KM_PER_MOL

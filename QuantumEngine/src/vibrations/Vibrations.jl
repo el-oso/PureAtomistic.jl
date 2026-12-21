@@ -10,7 +10,7 @@ linear molecule that the projection of rigid motions and the rotor share.
 """
 module Vibrations
 
-using LinearAlgebra: Symmetric, eigvals
+using LinearAlgebra: Symmetric, eigvals, eigen, mul!, norm, cross
 using StaticArrays: SMatrix, SVector
 using StrictMode: @strict_policy
 using ..Errors: @msg
@@ -28,6 +28,7 @@ include("input.jl")
 
 export HessianResult, VibrationalAnalysis, Thermochemistry
 export masses, principal_moments
+export analyze, FREQ_CM1
 export thermochemistry
 export ir_intensities, IR_KM_PER_MOL
 

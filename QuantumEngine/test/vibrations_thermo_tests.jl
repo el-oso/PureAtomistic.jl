@@ -119,13 +119,16 @@ end
 end
 
 @testitem "thermo: errors" setup = [Fixtures] begin
-    using QuantumEngine.Vibrations: thermochemistry
+    using QuantumEngine.Vibrations: thermochemistry, analyze
+    using LinearAlgebra: Symmetric
     water = Fixtures.water()
     ν = [1600.0, 3650.0, 3750.0]
     @test_throws "vibrations: the temperature must be positive, got 0.0 K" thermochemistry(ν, water, -76.0; temperature = 0)
     @test_throws "vibrations: the pressure must be positive, got -1.0 atm" thermochemistry(ν, water, -76.0; P_atm = -1)
     @test_throws "vibrations: the symmetry number must be positive, got 0.0" thermochemistry(ν, water, -76.0; symmetry_number = 0)
     @test_throws "vibrations: the minimum frequency must not be negative, got -1.0 cm⁻¹" thermochemistry(ν, water, -76.0; min_frequency = -1)
+    H = Matrix(Symmetric([1 / (i + 2j + 0.5) for i in 1:9, j in 1:9]))
+    @test_throws "vibrations: the analysis has 9 modes for 3 atoms; thermochemistry needs the rigid motions projected out" thermochemistry(analyze(H, water; project = false), water, -76.0)
 end
 
 @testitem "thermo: Float32" setup = [Fixtures, ThermoRef] begin
@@ -191,4 +194,15 @@ end
         )
     end
     @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+end
+
+@testitem "thermo: from an analysis" setup = [Fixtures] begin
+    using QuantumEngine.Vibrations: thermochemistry, analyze
+    using LinearAlgebra: Symmetric
+    water = Fixtures.water()
+    H = Matrix(Symmetric([1 / (i + 2j + 0.5) for i in 1:9, j in 1:9]))
+    va = analyze(H, water)
+    th = thermochemistry(va, water, -76.0; temperature = 310.0)
+    ref = thermochemistry(va.frequencies_cm, water, -76.0; temperature = 310.0)
+    @test (th.zpe, th.U, th.H, th.G, th.S) == (ref.zpe, ref.U, ref.H, ref.G, ref.S)
 end

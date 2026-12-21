@@ -2667,6 +2667,14 @@ function workload_vibrations(io, water)
         Vb._islinear(Vb.principal_moments(line, Vb.masses(line)), sqrt(eps(T)))
         atom = Molecule([Atom("H", T[0, 0, 0])])
         Vb._islinear(Vb.principal_moments(atom, Vb.masses(atom)), sqrt(eps(T)))
+        Hw = Matrix{T}(undef, 9, 9)
+        for j in 1:9, i in 1:9
+            Hw[i, j] = T(cos(i + j) + (i == j ? 4 : 0))
+        end
+        Vb.analyze(Hw, mol)
+        Vb.analyze(Hw, mol; project = false, average_masses = true)
+        Vb.analyze(Vb.HessianResult{T}(Symmetric(Hw), T(-76), zeros(T, 3, 3), zeros(T, 0, 0), zero(T), 0, :generic_ad), mol)
+        Vb.analyze(zeros(T, 3, 3), atom)
         ν = T[1600, 3650, 3750]
         Vb.thermochemistry(ν, mol, T(-76))
         Vb.thermochemistry(ν, mol, T(-76); average_masses = true, symmetry_number = 2)
@@ -2682,6 +2690,7 @@ function workload_vibrations(io, water)
                 () -> Vb.principal_moments(mol, m[1:2]),
                 () -> Vb.thermochemistry(T[1600], mol, T(-76); temperature = 0),
                 () -> Vb.ir_intensities(zeros(T, 3, 3), va),
+                () -> Vb.analyze(zeros(T, 3, 3), mol),
             )
             try
                 f()
