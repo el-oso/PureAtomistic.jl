@@ -135,7 +135,7 @@ function _rigid_motions(mol::Molecule{T}, m::AbstractVector, linear::Bool) where
     for a in 1:natom
         I += m[a] * (sum(abs2, r[a]) * SMatrix{3, 3, T}(1, 0, 0, 0, 1, 0, 0, 0, 1) - r[a] * r[a]')
     end
-    axes_ = eigen(Symmetric(Matrix(I)))
+    axes_ = eigen(Symmetric(I))
     nrot = natom == 1 ? 0 : linear ? 2 : 3
     D = zeros(T, 3natom, 3 + nrot)
     for k in 1:3, a in 1:natom
