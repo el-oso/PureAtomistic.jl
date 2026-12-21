@@ -117,7 +117,7 @@ end
 # the decay `α` and the reference distance `r_ref` (bohr) of `ρ_ij = exp(α_ij (r_ref,ij² − r_ij²))` by
 # the rows of the periodic table of the two atoms (H and He, Li to Ne, heavier), from Table 1 of
 # R. Lindh, A. Bernhardsson, G. Karlström and P.-Å. Malmqvist, Chem. Phys. Lett. 241, 423 (1995),
-# doi:10.1016/0009-2614(95)00646-L. Two independent implementations tabulate the same values for
+# doi:10.1016/0009-2614(95)00646-L. The same values are tabulated by two independent implementations, checked as cross-references, for
 # every entry: the `LindhParameters` of MLIP Studio (`optimizers/lindh.py`) and the `_ALPHA`, `_RREF`
 # and `K_*` of molssi-seamm's `seamm_optimizer` (`model_hessian.py`); pysisyphus
 # (`optimizers/guess_hessians.py`) lists the same force constants and decays and the value 2.87 bohr for
@@ -202,7 +202,7 @@ the model Hessian of Lindh, Bernhardsson, Karlström and Malmqvist, Chem. Phys. 
 `H = Σ k_p ρ_p b_p b_pᵀ`, the sum over every stretch `i–j` (`k = 0.45`, `ρ_ij`), bend `i–j–k` (`k = 0.15`,
 `ρ_ij ρ_jk`) and torsion `i–j–k–l` (`k = 0.005`, `ρ_ij ρ_jk ρ_kl`) of the atoms of the molecule, `b_p` the
 derivatives of the primitive's value with respect to the coordinates and `ρ_ij = exp(α_ij (r_ref,ij² − r_ij²))`
-with `α` and `r_ref` by the periodic-table rows of the two atoms. The sum is invariant under translation and
+with `α` and `r_ref` by the periodic-table rows of the two atoms. The force constants and the tables of `α` and `r_ref` are those of Table 1 of the paper, which two independent open implementations (MLIP Studio, `optimizers/lindh.py`, and molssi-seamm's `seamm_optimizer`, `model_hessian.py`) tabulate identically; pysisyphus (`optimizers/guess_hessians.py`) agrees on the force constants, the decays and `r_ref(2, 2)`. The sum is invariant under translation and
 rotation, so `H` is positive semidefinite with the six zero modes of a non-linear molecule.
 
 A bend or torsion through an angle outside the window of the redundant internal coordinates (20° to 175°)

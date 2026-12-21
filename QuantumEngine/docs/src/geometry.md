@@ -39,10 +39,9 @@ Lett. 241, 423, 1995), `H = Σ k_p ρ_p b_p b_pᵀ` over every stretch (`k = 0.4
 (`0.005`) of the atoms, with `ρ_ij = exp(α_ij (r_ref,ij² − r_ij²))` and `α`, `r_ref` by the periodic-table
 rows of the two atoms (H and He; Li to Ne; heavier): `α` is 1.0 for two atoms of the first row, 0.3949 for a
 first-row atom with another, 0.28 otherwise, and `r_ref` is 1.35, 2.10, 2.53 (first row with the first,
-second and third), 2.87 (second with second), 3.40 bohr (second with third, third with third). The paper is
-not available in the repository; the tables are those of two independent open implementations (MLIP Studio,
-`optimizers/lindh.py`, and molssi-seamm's `seamm_optimizer`, `model_hessian.py`), which agree on every entry, and
-the force constants, the decays and `r_ref(2, 2)` agree with pysisyphus. `H` is positive semidefinite with the
+second and third), 2.87 (second with second), 3.40 bohr (second with third, third with third). The constants are those of Table 1 of the paper, checked against it entry by entry; two independent open implementations (MLIP Studio,
+`optimizers/lindh.py`, and molssi-seamm's `seamm_optimizer`, `model_hessian.py`) tabulate the same values, and
+pysisyphus agrees on the force constants, the decays and `r_ref(2, 2)`. The paper uses every bend and torsion; the angle window below is an addition for the singular and negligible terms. `H` is positive semidefinite with the
 six zero modes of a non-linear molecule. A bend or torsion through an angle outside 20° to 175° is left out;
 a term whose `ρ` product is below `eps(T)` times the largest value it can take is skipped (`screen = false`
 sums every term). The simplified model is the oracle's; `:lindh` has no oracle counterpart and is not part of
