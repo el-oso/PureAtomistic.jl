@@ -249,6 +249,8 @@ end
     runs = gradient_runs(mktempdir())
     @test length(measure_runs(["g_total"], nothing, nothing, nothing, runs)) == count(r -> "g_total" in r.kernels, runs) == 18
     @test length(measure_runs(["g_nuc"], nothing, nothing, nothing, runs)) == 2
+    hf = measure_runs(["g_total"], nothing, nothing, nothing, runs, "none")
+    @test length(hf) == 6 && all(r -> !haskey(r.dft, :functional), hf)
 end
 
 @testset "measure narrows the runs to one functional" begin

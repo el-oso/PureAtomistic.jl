@@ -45,7 +45,7 @@
 # `NO_QE_ARM`) on their rows.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
-# that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` for
+# that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` and `--functional none` for
 # the groups without one) gets 3 rounds of the QuantumEngine arm on those kernels, in one `arm-batch`
 # process per thread count; the oracle arms
 # are read from the cache and never run, and a kernel without both cached builds is an error naming
@@ -694,6 +694,10 @@ function arm_batch(args)
     return nothing
 end
 
+# A function barrier for a call of tens of nanoseconds: the timed closure holds `G` and `mol` with their
+# concrete types, so no dynamic dispatch from `_arm`'s locals enters the time.
+time_nuclear_gradient(G, mol, reps) = time_calls(() -> (fill!(G, zero(eltype(G))); nuclear_repulsion_gradient!(G, mol)), reps)
+
 function _arm(args, io::IO = stdout)
     case = getopt(args, "case", nothing)
     kernels = split(getopt(args, "kernels", nothing), ',')
@@ -791,7 +795,7 @@ function _arm(args, io::IO = stdout)
         elseif kernel == "g_nuc"
             # The nuclear-repulsion gradient, as the oracle's `grad_nuclear_repulsion` (no point charges).
             G = zeros(length(mol.atoms), 3)
-            mn, md = time_calls(() -> (fill!(G, 0.0); nuclear_repulsion_gradient!(G, mol)), reps)
+            mn, md = time_nuclear_gradient(G, mol, reps)
             checks = (; check = sum_squares(G))
         elseif kernel in ("g_one", "g_pulay")
             # The one-electron gradients, contracted with `P` per atom as the oracle's
@@ -2077,14 +2081,15 @@ end
 
 The runs among `runs` that hold one of `kernels`, narrowed to `case`, `threads`, `aux` and
 `functional` where those are not `nothing` (`aux == "none"` selects the runs without an auxiliary
-set). Runs without a QuantumEngine arm (`qe_arm_row`) are left out.
+set, `functional == "none"` those without a functional).
 """
 function measure_runs(kernels, case, threads, aux, runs, functional = nothing)
     return [
         run for run in runs if any(in(run.kernels), kernels) && (isnothing(case) || run.case == case) &&
             (isnothing(threads) || run.threads == threads) &&
             (isnothing(aux) || (aux == "none" ? isnothing(run.aux) : run.aux == aux)) &&
-            (isnothing(functional) || (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional))
+            (isnothing(functional) || (functional == "none" ? (isnothing(run.dft) || !haskey(run.dft, :functional)) :
+                (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional)))
     ]
 end
 
