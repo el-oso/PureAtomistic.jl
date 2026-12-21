@@ -80,13 +80,16 @@ from the converged SCF. Speed-up is oracle / QuantumEngine.
 | H2 RHF/STO-3G | 4 | 21.4 ms | 2.14 ms | 10.0 | 6.5–6.8 ms |
 | Water RHF/STO-3G | 1 | 14.41 s | 87.3 ms | 165 | 100.9–102.3 ms |
 | Water RHF/STO-3G | 4 | 3.80 s | 85.1 ms | 44.6 | 100.5–100.7 ms |
-| Benzene RHF/6-31G | 1 | no cell | 125.5 s | — | not run |
-| Benzene RHF/6-31G | 4 | no cell | 125.2 s | — | not run |
+| Benzene RHF/6-31G | 1 | ≥ 47 400 s (derived) | 125.5 s | ≥ 378 (derived lower bound) | not run |
+| Benzene RHF/6-31G | 4 | ≥ 14 800 s (derived) | 125.2 s | ≥ 118 (derived lower bound) | not run |
 
-The oracle has no benzene cell: its 72 gradients at 659 s (1 thread) and 206 s (4 threads) each
-would take about 13 h and 4 h. From those per-gradient times its Hessian would take about 47 000 s
-and 15 000 s, 380 and 120 times route B's (an estimate from the cached gradient cells, not a
-measurement). The probe is serial: its 4-thread times equal its 1-thread times.
+The oracle has no benzene `hessian_total` cell; the benzene row is a derived lower bound, not a
+measured cell, and is not counted among the gated cells (user ruling of 2026-12-21). Its
+derivation: the oracle's Hessian of 12 atoms is the central difference of the gradient along each
+of the `3N = 36` coordinates, two displaced points each, so 72 gradients, each after its own SCF.
+The cached oracle cell `g_total` of benzene RHF/6-31G times one gradient at 659 s (1 thread) and
+206 s (4 threads) without its SCF, so 72 times it, 47 400 s and 14 800 s, leaves out the 72 SCFs
+and understates the oracle's Hessian time. The probe is serial: its 4-thread times equal its 1-thread times.
 
 Route B's parts (seconds, 1 thread):
 
