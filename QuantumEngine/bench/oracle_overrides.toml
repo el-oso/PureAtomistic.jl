@@ -92,6 +92,32 @@ libxc_version = "7.2.0"
 evidence = "rustxc's B88 returns LDA-like energies below rho of about 1.6e-8, where Libxc keeps the gradient correction; Libxc and PureXC agree to 1e-13."
 flags = []
 
+[[row]]
+kernel = "g_xc_rks"
+case = "benzene"
+functional = "b3lyp"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -3.36521e-7
+gap_unit = "relative"
+libxc_value = 0.1896977798958906
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc 7.2.0 in place of its B3LYP gives its own Σg² within 3e-15 relative; the oracle is lower by 3.4e-7 relative, the sign and size of the water B3LYP rows."
+flags = []
+
+[[row]]
+kernel = "g_xc_rks"
+case = "benzene"
+functional = "b3lyp"
+grid_level = 3
+justification = "independent_reference"
+oracle_gap = -5.18844e-7
+gap_unit = "relative"
+libxc_value = 0.18975854361043953
+libxc_version = "7.2.0"
+evidence = "QuantumEngine with Libxc 7.2.0 in place of its B3LYP gives its own Σg² within 3e-15 relative; the oracle is lower by 5.2e-7 relative, the sign and size of the water B3LYP rows."
+flags = []
+
 # The `g_total` rows are guarded against the Σg² of QuantumEngine's own arm (`qe_value`), whose SCF runs
 # to convergence (`qe_scf = "converged"`; the SCF is not timed). `fd_max_error` is the largest
 # difference, over the checked components, between the analytic gradient and the 4th-order central
