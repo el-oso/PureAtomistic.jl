@@ -1,6 +1,8 @@
 # Coverage ratchet of the per-push suite (see check.jl): each listed file's floor is its
 # measured coverage until tests raise it to the 75% floor; each listed public method is not yet
 # covered. Entries may only be raised or removed.
+# The coverage of src/model/workers.jl is deterministic because an item forces the finalizer path of an
+# unreachable pool; a change that drops that item makes the entry flaky.
 uncovered = [
 ]
 
