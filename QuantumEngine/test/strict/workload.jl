@@ -2664,6 +2664,42 @@ function workload_geometry(io, water)
         Gm.constrained_step!(zeros(T, 12), Gm.ConstrainedStepWorkspace{T}(12, 6), Hc, ones(T, 12), cws.Bc, cws.r)
         Gm.constrained_step(Hc, ones(T, 12), cws.Bc, cws.r)
         Gm.range_space_step!(zeros(T, 12), Gm.RangeSpaceWorkspace{T}(12, 6), Hc, ones(T, 12), cs, cws.Bc, cws.r)
+        # The P-RFO step (a followed mode with a gradient, at a minimum and at an index-one point), the
+        # Bofill update (a generic pair, an exact secant pair and a zero step) and the trust radius.
+        pws = Gm.PRFOWorkspace{T}(3)
+        pb, pV, pg, ph = T[-1, 0.5, 2], T[0.6 0 -0.8; 0 1 0; 0.8 0 0.6], T[0.3, -0.2, 0.1], zeros(T, 3)
+        Gm.prfo_step!(ph, pws, pb, pV, pg, 1, T(0.5))
+        Gm.prfo_step!(ph, pws, pb, pV, pg, 2, T(0.05))
+        Gm.prfo_step!(ph, pws, T[1, 2, 3], pV, zeros(T, 3), 1, T(0.3))
+        Gm.prfo_step!(ph, pws, T[1, 2, 3], pV, zeros(T, 3), 1, T(0.3); kick = true)
+        Gm.prfo_step!(ph, pws, T[-1, 2, 3], pV, zeros(T, 3), 1, T(0.3); kick = true)
+        Gm.prfo_step!(ph, pws, pb, pV, zeros(T, 3), 1, T(0.3))
+        Gm.prfo_step!(zeros(T, 1), Gm.PRFOWorkspace{T}(1), T[-1], ones(T, 1, 1), T[0.2], 1, T(0.3))
+        Gm.prfo_step!(ph, pws, T[-2, -1, 3], T[1 0 0; 0 1 0; 0 0 1], T[0.7, 1.0e-5, 0.5], 1, T(0.5))
+        pH = T[2 0.1 0; 0.1 1 0.2; 0 0.2 3]
+        Gm.bofill_update!(pH, pws, T[0.1, -0.2, 0.3], T[0.3, 0.1, -0.4])
+        Gm.bofill_update!(pH, pws, T[0.1, -0.2, 0.3], pH * T[0.1, -0.2, 0.3])
+        Gm.bofill_update!(pH, pws, zeros(T, 3), ones(T, 3))
+        for ratio in T[0.1, 3, 1, 0.5]
+            Gm._trust_update(T(0.1), ratio, T(0.1))
+        end
+        Gm._trust_update(T(0.1), T(1), T(0.1); tmax = T(0.15))
+        for f in (
+                () -> Gm.PRFOWorkspace{T}(-1),
+                () -> Gm.prfo_step!(ph, pws, pb, pV, pg, 4, T(1)),
+                () -> Gm.prfo_step!(ph, pws, pb, pV, pg, 1, T(0)),
+                () -> Gm.prfo_step!(zeros(T, 2), pws, pb, pV, pg, 1, T(1)),
+                () -> Gm.prfo_step!(ph, pws, pb, pV, T[NaN, 0, 0], 1, T(1)),
+                () -> Gm._trust_update(T(0.1), T(NaN), T(0.1)),
+                () -> Gm.bofill_update!(zeros(T, 2, 2), pws, ones(T, 3), ones(T, 3)),
+            )
+            try
+                f()
+            catch err
+                err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+                showerror(io, err)
+            end
+        end
         Gm.optimize(stiff, mw; constraints = cs[1:1])
         Gm.optimize(stiff, mw; constraints = [Gm.Constraint(In.Constraint(In.FreezeBond, (1, 2, 0, 0), 1.9), mw)])
         Gm.optimize(stiff, mw; constraints = cs[1:1], optimizer = Gm.CartesianBFGS{T}())

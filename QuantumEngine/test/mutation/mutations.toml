@@ -17,6 +17,7 @@
 "src/dft/xc_gradient.jl" = ["dft_xc_gradient_tests.jl", "dft_uxc_gradient_tests.jl", "gradients_mgga_tests.jl"]
 "src/geometry/constraints.jl" = ["geometry_constraints_tests.jl"]
 "src/geometry/neb.jl" = ["geometry_neb_tests.jl"]
+"src/geometry/prfo.jl" = ["geometry_prfo_tests.jl"]
 "src/geometry/ric.jl" = ["geometry_ric_tests.jl"]
 "src/gradients/assemble.jl" = ["gradients_hf_tests.jl", "gradients_ks_tests.jl", "gradients_fd_tests.jl", "gradients_mgga_tests.jl"]
 "src/gradients/nuclear.jl" = ["gradients_nuclear_tests.jl"]
@@ -2276,3 +2277,40 @@ file = "src/vibrations/hessian.jl"
 find = "l - 1 == s ? one(T) : zero(T)"
 replace = "l == s ? one(T) : zero(T)"
 expect = "hessian: (point-charge pair|ad equals analytic|ad vs fd oracle)"
+
+# The P-RFO step, the Bofill update and the trust radius.
+
+[[mutation]]
+name = "prfo-maximized-shift-sign"
+file = "src/geometry/prfo.jl"
+find = "λp = bp >= 0 ? (bp + r) / 2 : 2 * Fp^2 / (r - bp)"
+replace = "λp = bp >= 0 ? (bp + r) / 2 : 2 * Fp^2 / (r + bp)"
+expect = "prfo: closed form|prfo: shifts"
+
+[[mutation]]
+name = "prfo-minimized-step-sign"
+file = "src/geometry/prfo.jl"
+find = "c[i] = (i == p || iszero(F[i])) ? zero(T) : -F[i] / max((b[i] - bmin) + δ, floatmin(T))"
+replace = "c[i] = (i == p || iszero(F[i])) ? zero(T) : F[i] / max((b[i] - bmin) + δ, floatmin(T))"
+expect = "prfo: closed form|prfo: oracle 2d model"
+
+[[mutation]]
+name = "bofill-weights-swapped"
+file = "src/geometry/prfo.jl"
+find = "cpsb = (1 - φ) / ss"
+replace = "cpsb = φ / ss"
+expect = "bofill: secant and symmetry"
+
+[[mutation]]
+name = "trust-halving-bound"
+file = "src/geometry/prfo.jl"
+find = "(ratio < oftype(trust, 1) / 4 || ratio > 2) && return trust / 2"
+replace = "(ratio < oftype(trust, 1) / 4 || ratio > 3) && return trust / 2"
+expect = "prfo: trust"
+
+[[mutation]]
+name = "prfo-force-floor"
+file = "src/geometry/prfo.jl"
+find = "active = abs(Fp) > _force_floor(T)"
+replace = "active = !iszero(Fp)"
+expect = "prfo: zero gradient"

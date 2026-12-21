@@ -16,6 +16,8 @@ with geometric constraints (`Constraint`) held by the constrained step (`range_s
 inverse Hessian, `constrained_step!` from a Hessian) and the Newton restore `restore_constraints!`.
 The nudged elastic band between two molecules is `neb`, with the force on one image `neb_force!`
 and the initial band `interpolate_images`.
+The partitioned rational-function step of a transition-state search is `prfo_step!` with its
+`PRFOWorkspace`, and the Bofill update of a Hessian is `bofill_update!`.
 The library path of an input file is `optimize_from_input` and `neb_from_input`.
 """
 module Geometry
@@ -41,6 +43,7 @@ include("model_hessian.jl")
 include("constraints.jl")
 include("ric.jl")
 include("cartesian.jl")
+include("prfo.jl")
 include("neb.jl")
 include("input.jl")
 
@@ -54,6 +57,7 @@ export internals, bmatrix, bmatrix!, primitive_values!, ginverse!, back_transfor
 export RICOptimizer, CartesianBFGS, CartesianLBFGS, optimize, OptimizationStepError
 export Constraint, constraint_rows!, ConstrainedStepWorkspace, constrained_step!, constrained_step
 export ConstraintWorkspace, restore_constraints!, RangeSpaceWorkspace, range_space_step!
+export PRFOWorkspace, prfo_step!, bofill_update!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
