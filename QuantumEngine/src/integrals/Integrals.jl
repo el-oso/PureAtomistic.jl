@@ -23,7 +23,9 @@ one-electron matrices, the ERI gradient contracted with densities `eri_gradient_
 `ri_two_center_gradient!`; and the second derivatives of the one-electron matrices,
 `overlap_hessian!`, `kinetic_hessian!` and `nuclear_attraction_hessian!` on a `HessianWorkspace`, by
 PureTaylor numbers through the generic kernels, which, with `eri_shell_quartet!`, also accept a basis
-set whose centers are Taylor numbers.
+set whose centers are Taylor numbers; and the second derivatives of the Hartree–Fock energy terms at
+fixed densities: `eri_hessian_contract!` on an `ERIHessianWorkspace`, `ri_hessian_contract!` on an
+`RIHessianWorkspace`, `one_electron_hessian_contract!` and `nuclear_repulsion_hessian!`.
 A `JKWorkspace`, `OneElectronWorkspace`, `PackedJKWorkspace` or `RIContext` with `nworkers > 1` runs its calls on a pool of worker
 tasks (`ChunkWorkers`) that it starts and `close` stops.
 The submodule `Special` holds `erf` and `erfc`.
@@ -55,6 +57,7 @@ include("ri.jl")
 include("mo.jl")
 include("derivatives.jl")
 include("second_derivatives.jl")
+include("second_contract.jl")
 
 export BOYS_T_LARGE, BOYS_M_MAX, boys!, boys
 export hermite_E!, pair_index, ShellPairData
@@ -72,6 +75,8 @@ export overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!, ERIGr
 export ri_three_center_gradient!, ri_two_center_gradient!
 export HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!
 export overlap_hessian, kinetic_hessian, nuclear_attraction_hessian
+export ERIHessianWorkspace, eri_hessian_contract!, RIHessianWorkspace, ri_hessian_contract!
+export one_electron_hessian_contract!, nuclear_repulsion_hessian!
 public Special
 public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 
@@ -172,6 +177,12 @@ public ChunkWorkers, run_chunks!, chunk!, park!, unpark!
 @strict_function signatures = [
     (NTuple{9, Matrix{Float64}}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Int, Int, HessianWorkspace{Float64}),
 ] nuclear_attraction_hessian!
+# `eri_hessian_contract!` and `ri_hessian_contract!` take the required keyword `exx`; the sweep judges
+# their specializations compiled by the workload.
+@strict_function signatures = [
+    (Matrix{Float64}, HessianWorkspace{Float64}, BasisSet{Float64}, Molecule{Float64, Vector{Atom{Float64}}}, Matrix{Float64}, Matrix{Float64}),
+] one_electron_hessian_contract!
+@strict_function signatures = [(Matrix{Float64}, Molecule{Float64, Vector{Atom{Float64}}})] nuclear_repulsion_hessian!
 
 # Last statements: the policy checks the methods defined above it, and :noalloc only on names ending in !.
 @strict_policy (:typestable, :noboxing)
