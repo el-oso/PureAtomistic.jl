@@ -244,3 +244,98 @@ the Linux timing host at a locked 2000 MHz clock (checked before and after each 
   time unchanged. The 4-thread release build does about four times the CPU work of the native build
   on the same call; where that work goes is not identified. The gate takes the build with the lower
   median per cell, so the native build's value stands for these cells.
+
+## Speed gate
+
+QuantumEngine against the oracle's cached times on the Linux timing host (`bench/oracle_gate.jl measure`,
+raw samples in `bench/results/oracle_gate_gradients_2026-12-21.json`). Each run held the clock at 2000 MHz,
+verified under load on core 3 before and after it (1970 to 1980 MHz achieved), and ran pinned to CPUs 1–7 and
+9–15: CPUs 0 and 8 do not hold the 2 GHz cap. The QuantumEngine arm runs in a warm process per thread count,
+3 rounds of 10 calls (one call for a kernel whose first and second calls both take over 2 s); a time is the median of the
+per-call times, and the oracle's is the faster of its release and native builds. Speed-up is the oracle's
+time divided by QuantumEngine's: above 1 means QuantumEngine is faster. "Timed at" is the QuantumEngine
+commit of the measurement; the code each kernel runs is unchanged from that commit to the commit that adds
+this table (`g_xc_rks` runs `xc_gradient!` of the DFT module; `g_nuc` and `g_total` run the `Gradients`
+module, last changed by the Kohn–Sham input path before 92afbe06). The `g_xc_rks` cells run at the
+orbitals file both arms share; grid level 1 is 67516 points on water and 260398 on benzene, level 3 134130
+and 517090.
+
+| Case | Kernel | Method | RI | Grid level | Threads | QuantumEngine | Oracle | Speed-up | Timed at |
+|:-----|:-------|:-------|:---|:-----------|--------:|--------------:|-------:|---------:|:---------|
+| water | `g_xc_rks` | PBE | — | 1 | 1 | 79.3 ms | 1.55 s | 19.53 | e3e485f1 |
+| water | `g_xc_rks` | PBE | — | 1 | 4 | 19.8 ms | 397 ms | 20.1 | e3e485f1 |
+| water | `g_xc_rks` | PBE | — | 3 | 1 | 157.1 ms | 3.11 s | 19.77 | e3e485f1 |
+| water | `g_xc_rks` | PBE | — | 3 | 4 | 40.1 ms | 793.6 ms | 19.77 | e3e485f1 |
+| benzene | `g_xc_rks` | PBE | — | 1 | 1 | 1.88 s | 84.2 s | 44.72 | e3e485f1 |
+| benzene | `g_xc_rks` | PBE | — | 1 | 4 | 619.6 ms | 21.58 s | 34.83 | e3e485f1 |
+| benzene | `g_xc_rks` | PBE | — | 3 | 1 | 3.67 s | 167.41 s | 45.58 | e3e485f1 |
+| benzene | `g_xc_rks` | PBE | — | 3 | 4 | 1.09 s | 42.12 s | 38.78 | e3e485f1 |
+| water | `g_xc_rks` | B3LYP | — | 1 | 1 | 80.9 ms | 1.56 s | 19.27 | e3e485f1 |
+| water | `g_xc_rks` | B3LYP | — | 1 | 4 | 20.9 ms | 400.5 ms | 19.18 | e3e485f1 |
+| water | `g_xc_rks` | B3LYP | — | 3 | 1 | 160.2 ms | 3.12 s | 19.48 | e3e485f1 |
+| water | `g_xc_rks` | B3LYP | — | 3 | 4 | 41.8 ms | 780.8 ms | 18.66 | e3e485f1 |
+| benzene | `g_xc_rks` | B3LYP | — | 1 | 1 | 1.87 s | 84.48 s | 45.28 | 34647422 |
+| benzene | `g_xc_rks` | B3LYP | — | 1 | 4 | 606.1 ms | 21.58 s | 35.61 | 34647422 |
+| benzene | `g_xc_rks` | B3LYP | — | 3 | 1 | 3.57 s | 167.58 s | 46.97 | 34647422 |
+| benzene | `g_xc_rks` | B3LYP | — | 3 | 4 | 1.02 s | 42.88 s | 42.23 | 34647422 |
+| water | `g_nuc` | — | — | — | 1 | 80 ns | 110 ns | 1.38 | 92afbe06 |
+| benzene | `g_nuc` | — | — | — | 1 | 586 ns | 801 ns | 1.37 | 92afbe06 |
+| water | `g_total` | RHF | — | — | 1 | 17.1 ms | 1.55 s | 90.61 | 92afbe06 |
+| water | `g_total` | RHF | — | — | 4 | 17.4 ms | 411.3 ms | 23.6 | 92afbe06 |
+| water | `g_total` | RHF | RI-J + RI-K | — | 1 | 10.8 ms | 4.64 s | 431.02 | 92afbe06 |
+| water | `g_total` | RHF | RI-J + RI-K | — | 4 | 10.7 ms | 1.46 s | 137.3 | 92afbe06 |
+| o2 | `g_total` | UHF | — | — | 1 | 54.3 ms | 6.74 s | 124.16 | 92afbe06 |
+| o2 | `g_total` | UHF | — | — | 4 | 54.9 ms | 2.06 s | 37.6 | 92afbe06 |
+| water | `g_total` | PBE | — | 1 | 1 | 94.9 ms | 3.08 s | 32.41 | 92afbe06 |
+| water | `g_total` | PBE | — | 1 | 4 | 43.6 ms | 799.6 ms | 18.35 | 92afbe06 |
+| water | `g_total` | PBE | RI-J | 1 | 1 | 87.6 ms | 3.89 s | 44.46 | 92afbe06 |
+| water | `g_total` | PBE | RI-J | 1 | 4 | 36.6 ms | 1.12 s | 30.56 | 92afbe06 |
+| o2 | `g_total` | UKS PBE | — | 1 | 1 | 155.6 ms | 9.58 s | 61.55 | 92afbe06 |
+| o2 | `g_total` | UKS PBE | — | 1 | 4 | 88 ms | 2.62 s | 29.73 | 92afbe06 |
+| water | `g_total` | PBE0 | — | 1 | 1 | 96.1 ms | 3.09 s | 32.13 | 92afbe06 |
+| water | `g_total` | PBE0 | — | 1 | 4 | 43.6 ms | 794.8 ms | 18.21 | 92afbe06 |
+| water | `g_total` | B3LYP | — | 1 | 1 | 99.4 ms | 3.08 s | 31.02 | 92afbe06 |
+| water | `g_total` | B3LYP | — | 1 | 4 | 44.4 ms | 786.1 ms | 17.69 | 92afbe06 |
+
+The smallest speed-up is 1.37 (`g_nuc`, benzene). The `g_nuc` time is taken behind a function barrier in the
+harness: the same code timed inside `_arm`'s closure measured 160 ns on water, below the oracle's 110 ns.
+
+Guards. Every cell's `check` (Σg²) agrees with the oracle's within `TOL_CHECK` or with the reference of its
+row in `bench/oracle_overrides.toml`:
+
+- The Kohn–Sham `g_total` rows (water PBE, PBE0, B3LYP, RI-J PBE; O2 UKS PBE) are guarded by QuantumEngine's
+  own converged Σg² on this CPU. The oracle's AO screening (`|φ| > 1e-15`, [Parity](parity.md), "Known
+  oracle defects") moves its value by 0.08 % to 0.5 %; QuantumEngine's gradient agrees with the 4th-order
+  central difference (step 0.005 bohr) of its own energy within 1.7e-10 to 9.1e-10 Ha/bohr over every
+  component.
+- The B3LYP `g_xc_rks` rows on water and benzene are guarded by QuantumEngine run with Libxc 7.2.0's B3LYP,
+  which reproduces QuantumEngine's Σg² within 3e-15 relative; the oracle's is lower by 3.4e-7 to 9.8e-7
+  relative.
+
+Peak resident memory of the QuantumEngine arm on the `g_total` rows (the process's peak since the row's group
+began, Julia's runtime and compiled code included; the runtime alone is 332 MiB, above). The oracle cache
+holds no peak memory for these entries, so the oracle column is empty. All rows are water and O2, so none
+is a scaling row and the comparison is reported only.
+
+| Case | Method | RI | 1 thread | 4 threads | Oracle |
+|:-----|:-------|:---|---------:|----------:|:-------|
+| water | RHF | — | 1614 MiB | 1664 MiB | not cached |
+| water | RHF | RI-J + RI-K | 1191 MiB | 1220 MiB | not cached |
+| o2 | UHF | — | 1191 MiB | 1218 MiB | not cached |
+| water | PBE | — | 1598 MiB | 1814 MiB | not cached |
+| water | PBE | RI-J | 1344 MiB | 1416 MiB | not cached |
+| o2 | UKS PBE | — | 1344 MiB | 1417 MiB | not cached |
+| water | PBE0 | — | 1631 MiB | 1617 MiB | not cached |
+| water | B3LYP | — | 1622 MiB | 1872 MiB | not cached |
+
+Cells without a verdict:
+
+- `g_xc_uks` O2 triplet, PBE and B3LYP, levels 1 and 3, 1 and 4 threads (8 Linux cells): no verdict. The
+  oracle timing entries are cached; the oracle `grid` entry for O2 that supplies the point count is not, so
+  the point-count guard cannot run. They need the O2 `grid` entries (levels 1 and 3, 1 and 4 threads) at the
+  next cache fill.
+- `g_xc_rks` and `g_total`, water TPSS level 1, 1 and 4 threads (4 Linux cells): no oracle entry is cached
+  on Linux, so they have no speed-up and no verdict, and QuantumEngine was not timed on them. They need these
+  4 oracle cells at the next cache fill.
+
+No Apple M6 cell was re-timed; the Apple M6 is a second microarchitecture and not a gate machine.
