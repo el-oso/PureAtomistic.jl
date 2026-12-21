@@ -278,6 +278,8 @@ and 517090.
 | benzene | `g_xc_rks` | B3LYP | — | 1 | 4 | 606.1 ms | 21.58 s | 35.61 | 34647422 |
 | benzene | `g_xc_rks` | B3LYP | — | 3 | 1 | 3.57 s | 167.58 s | 46.97 | 34647422 |
 | benzene | `g_xc_rks` | B3LYP | — | 3 | 4 | 1.02 s | 42.88 s | 42.23 | 34647422 |
+| water | `g_xc_rks` | TPSS | — | 1 | 1 | 97.5 ms | 1.58 s | 16.16 | ef713e5d |
+| water | `g_xc_rks` | TPSS | — | 1 | 4 | 25.2 ms | 398.9 ms | 15.8 | ef713e5d |
 | water | `g_nuc` | — | — | — | 1 | 80 ns | 110 ns | 1.38 | 92afbe06 |
 | benzene | `g_nuc` | — | — | — | 1 | 586 ns | 801 ns | 1.37 | 92afbe06 |
 | water | `g_total` | RHF | — | — | 1 | 17.1 ms | 1.55 s | 90.61 | 92afbe06 |
@@ -299,6 +301,9 @@ and 517090.
 
 The smallest speed-up is 1.37 (`g_nuc`, benzene). The `g_nuc` time is taken behind a function barrier in the
 harness: the same code timed inside `_arm`'s closure measured 160 ns on water, below the oracle's 110 ns.
+The TPSS `g_xc_rks` rows were timed on 2026-12-21 with the oracle's TPSS entries cached in the same job, under
+the timing queue's clock cap (2000 MHz, every CPU checked at or below 2100 MHz before and after) and pinned to
+CPUs 1–7 and 9–15 as the other rows.
 
 Guards. Every cell's `check` (Σg²) agrees with the oracle's within `TOL_CHECK` or with the reference of its
 row in `bench/oracle_overrides.toml`:
@@ -312,30 +317,39 @@ row in `bench/oracle_overrides.toml`:
   which reproduces QuantumEngine's Σg² within 3e-15 relative; the oracle's is lower by 3.4e-7 to 9.8e-7
   relative.
 
-Peak resident memory of the QuantumEngine arm on the `g_total` rows (the process's peak since the row's group
-began, Julia's runtime and compiled code included; the runtime alone is 332 MiB, above). The oracle cache
-holds no peak memory for these entries, so the oracle column is empty. All rows are water and O2, so none
-is a scaling row and the comparison is reported only.
+Peak resident memory on the `g_total` rows. QuantumEngine: the arm process's peak since the row's group
+began, Julia's runtime and compiled code included (the runtime alone is 332 MiB, above). Oracle: the peak of
+the harness process that timed the row's build, read by `getrusage` after its last call and stored on the
+cached `g_total` line (`peak_rss_bytes`). All rows are water and O2, so none is a scaling row and the
+comparison is reported only.
 
-| Case | Method | RI | 1 thread | 4 threads | Oracle |
-|:-----|:-------|:---|---------:|----------:|:-------|
-| water | RHF | — | 1614 MiB | 1664 MiB | not cached |
-| water | RHF | RI-J + RI-K | 1191 MiB | 1220 MiB | not cached |
-| o2 | UHF | — | 1191 MiB | 1218 MiB | not cached |
-| water | PBE | — | 1598 MiB | 1814 MiB | not cached |
-| water | PBE | RI-J | 1344 MiB | 1416 MiB | not cached |
-| o2 | UKS PBE | — | 1344 MiB | 1417 MiB | not cached |
-| water | PBE0 | — | 1631 MiB | 1617 MiB | not cached |
-| water | B3LYP | — | 1622 MiB | 1872 MiB | not cached |
+| Case | Method | RI | QuantumEngine, 1 thread | QuantumEngine, 4 threads | Oracle, 1 thread | Oracle, 4 threads |
+|:-----|:-------|:---|------------------------:|-------------------------:|-----------------:|------------------:|
+| water | RHF | — | 1614 MiB | 1664 MiB | 834 MiB | 834 MiB |
+| water | RHF | RI-J + RI-K | 1191 MiB | 1220 MiB | 835 MiB | 835 MiB |
+| o2 | UHF | — | 1191 MiB | 1218 MiB | 835 MiB | 870 MiB |
+| water | PBE | — | 1598 MiB | 1814 MiB | 842 MiB | 842 MiB |
+| water | PBE | RI-J | 1344 MiB | 1416 MiB | 842 MiB | 842 MiB |
+| o2 | UKS PBE | — | 1344 MiB | 1417 MiB | 843 MiB | 843 MiB |
+| water | PBE0 | — | 1631 MiB | 1617 MiB | 842 MiB | 842 MiB |
+| water | B3LYP | — | 1622 MiB | 1872 MiB | 842 MiB | 842 MiB |
+| water | TPSS | — | 1485 MiB | 1550 MiB | 847 MiB | 847 MiB |
 
-Cells without a verdict:
+Cells without a verdict (Linux; QuantumEngine timed at ef713e5d, the oracle's `grid` and TPSS entries cached
+on 2026-12-21 under the clock cap of the timing queue, all CPUs at or below 2100 MHz, every process still
+pinned to CPUs 1–7 and 9–15). Each fails its `check` guard, so it has no verdict; the speed-ups below are
+from the same runs and are not verdicts.
 
-- `g_xc_uks` O2 triplet, PBE and B3LYP, levels 1 and 3, 1 and 4 threads (8 Linux cells): no verdict. The
-  oracle timing entries are cached; the oracle `grid` entry for O2 that supplies the point count is not, so
-  the point-count guard cannot run. They need the O2 `grid` entries (levels 1 and 3, 1 and 4 threads) at the
-  next cache fill.
-- `g_xc_rks` and `g_total`, water TPSS level 1, 1 and 4 threads (4 Linux cells): no oracle entry is cached
-  on Linux, so they have no speed-up and no verdict, and QuantumEngine was not timed on them. They need these
-  4 oracle cells at the next cache fill.
+- `g_xc_uks` O2 triplet, PBE and B3LYP, levels 1 and 3, 1 and 4 threads (8 cells). The point counts agree
+  with the oracle's `grid` entries (45180 points at level 1, 89754 at level 3). The oracle's Σg² is lower
+  than QuantumEngine's by 7.2e-4 to 7.3e-4 relative (PBE) and 1.01e-3 to 1.02e-3 (B3LYP), against
+  `TOL_CHECK`; on the restricted `g_xc_rks` rows the two differ by at most 1e-6 relative. The cause is not
+  identified. Speed-ups 13.0 to 13.8 (PBE level 1: 102.5 ms against 1.39 s at 1 thread, 26.5 ms against
+  348.0 ms at 4).
+- `g_total`, water TPSS level 1, 1 and 4 threads (2 cells). The oracle's Σg² is lower than QuantumEngine's by
+  1.88e-2 relative; the other Kohn–Sham `g_total` rows carry an `oracle_overrides.toml` row with
+  QuantumEngine's finite-difference-checked Σg², and this row has none. Speed-ups 27.5 (114.8 ms against
+  3.15 s) and 15.7 (51.5 ms against 809.4 ms).
+
 
 No Apple M6 cell was re-timed; the Apple M6 is a second microarchitecture and not a gate machine.
