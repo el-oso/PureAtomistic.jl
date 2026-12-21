@@ -34,7 +34,8 @@
 "src/integrals/packed.jl" = ["packed_tests.jl"]
 "src/integrals/properties.jl" = ["properties_tests.jl"]
 "src/integrals/ri.jl" = ["ri_tests.jl"]
-"src/integrals/second_derivatives.jl" = ["second_derivatives_tests.jl"]
+"src/integrals/second_contract.jl" = ["integrals_second_contract_tests.jl"]
+"src/integrals/second_derivatives.jl" = ["second_derivatives_tests.jl", "integrals_second_contract_tests.jl"]
 "src/integrals/special.jl" = ["special_tests.jl"]
 "src/io/container.jl" = ["io_container_tests.jl"]
 "src/io/format.jl" = ["format_tests.jl"]
@@ -417,6 +418,64 @@ file = "src/integrals/second_derivatives.jl"
 find = 'K >= 1 && (s += hp[1] * T(-win[2]))'
 replace = 'nothing'
 expect = "second derivatives against differences of first derivatives"
+
+[[mutation]]
+name = "sink-mirror-untransposed"
+file = "src/integrals/second_derivatives.jl"
+find = 's.mirror && (H[r2 + ll, c2 + kk] += h)'
+replace = 's.mirror && (H[r2 + kk, c2 + ll] += h)'
+expect = "one-electron hessian contract: fd"
+
+# Fixed-density second-derivative contractions.
+
+[[mutation]]
+name = "hessian-diagonal-coefficient-not-doubled"
+file = "src/integrals/second_contract.jl"
+find = 'return p == q ? 2c : c'
+replace = 'return c'
+expect = "eri hessian contract: fd of gradient contract"
+
+[[mutation]]
+name = "hessian-fixed-atom-block-dropped"
+file = "src/integrals/second_contract.jl"
+find = '_addH!(H, mv[k], kk, mv[k], ll, h)'
+replace = 'nothing'
+expect = "eri hessian contract: translational sum rule"
+
+[[mutation]]
+name = "hessian-bra-cache-ignores-moving-atoms"
+file = "src/integrals/second_contract.jl"
+find = 'if t.bra[1] != a || t.bra[2] != b || t.bra[3] != u || t.bra[4] != v'
+replace = 'if t.bra[1] != a || t.bra[2] != b'
+expect = "eri hessian contract: fd of gradient contract"
+
+[[mutation]]
+name = "ri-hessian-coulomb-response-dropped"
+file = "src/integrals/second_contract.jl"
+find = 'mul!(ws.Hbuf, transpose(ws.y), ws.yi, cj, one(T))'
+replace = 'nothing'
+expect = "ri hessian contract: fd"
+
+[[mutation]]
+name = "ri-hessian-exchange-response-halved"
+file = "src/integrals/second_contract.jl"
+find = 'mul!(ws.Hbuf, transpose(ws.Z2), ws.Z2, -2w, one(T))'
+replace = 'mul!(ws.Hbuf, transpose(ws.Z2), ws.Z2, -w, one(T))'
+expect = "ri hessian contract: fd"
+
+[[mutation]]
+name = "ri-hessian-metric-derivative-sign"
+file = "src/integrals/second_contract.jl"
+find = 'ws.u[A, xb] += g * ws.d[B]'
+replace = 'ws.u[A, xb] -= g * ws.d[B]'
+expect = "ri hessian contract: fd"
+
+[[mutation]]
+name = "nuclear-hessian-cross-block-sign"
+file = "src/integrals/second_contract.jl"
+find = '_addH!(H, i, k, j, l, -h)'
+replace = '_addH!(H, i, k, j, l, h)'
+expect = "nuclear repulsion hessian: closed form"
 
 # SCF options, floors and result types.
 

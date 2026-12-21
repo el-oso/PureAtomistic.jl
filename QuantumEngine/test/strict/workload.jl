@@ -1606,6 +1606,43 @@ function workload_part_5(B, atom, d, gdir, io)
             Integrals.eri_shell_quartet!(zeros(S6, 3, 1, 3, 1), eng6.workspaces[1], eng6, 3, 1, 3, 1)
             Integrals.eri_shell_quartet!(zeros(S6, 1, 1, 1, 1), eng6.workspaces[1], eng6, 1, 6, 2, 8)
         end
+        # The fixed-density second derivatives, in each precision: the ERI contraction with one and
+        # two densities, serially and on two workers; the RI contraction on the RIJ, RIK and RIJK
+        # paths; the one-electron and nuclear-repulsion ones; their errors.
+        wT = Molecule([Atom(a.symbol, T.(a.position)) for a in water.atoms])
+        Hh = zeros(T, 9, 9)
+        Ph = fill(T(0.01), n, n)
+        Xh = fill(T(0.1), n, 2)
+        ehw = Integrals.ERIHessianWorkspace(eng)
+        Integrals.eri_hessian_contract!(Hh, ehw, eng, (Ph,); exx = 1)
+        Integrals.eri_hessian_contract!(Hh, ehw, eng, (Ph, Ph); exx = 0.25, coulomb = 0)
+        if Threads.nthreads(:default) >= 2
+            ehw2 = Integrals.ERIHessianWorkspace(eng; nworkers = 2)
+            Integrals.eri_hessian_contract!(Hh, ehw2, eng, (Ph,); exx = 1)
+            close(ehw2)
+        end
+        close(ehw)
+        rhw = Integrals.RIHessianWorkspace(ric, 2)
+        Integrals.ri_hessian_contract!(Hh, ric, rhw, (Xh,); exx = 0)
+        Integrals.ri_hessian_contract!(Hh, ric, rhw, (Xh,); exx = 1, coulomb = 0)
+        Integrals.ri_hessian_contract!(Hh, ric, rhw, (Xh,); exx = 1)
+        Integrals.ri_hessian_contract!(Hh, ric, rhw, (Xh, Xh); exx = 1)
+        Integrals.one_electron_hessian_contract!(Hh, Integrals.HessianWorkspace(bs), bs, wT, Ph, Ph)
+        Integrals.nuclear_repulsion_hessian!(Hh, wT)
+        for f in (
+                () -> Integrals.eri_hessian_contract!(zeros(T, 6, 6), ehw, eng, (Ph,); exx = 1),
+                () -> Integrals.ri_hessian_contract!(Hh, ric, rhw, (Xh, Xh, Xh); exx = 1),
+                () -> Integrals.RIHessianWorkspace(ric, 2; memory_limit_bytes = 1),
+                () -> Integrals.ERIHessianWorkspace(eng; nworkers = 0),
+                () -> Integrals.one_electron_hessian_contract!(zeros(T, 6, 6), Integrals.HessianWorkspace(bs), bs, wT, Ph, Ph),
+                () -> Integrals.nuclear_repulsion_hessian!(zeros(T, 6, 6), wT),
+            )
+            try
+                f()
+            catch e
+                e isa Union{ArgumentError, DimensionMismatch} || rethrow()
+            end
+        end
         close(rig)
         close(ric)
         close(rid)

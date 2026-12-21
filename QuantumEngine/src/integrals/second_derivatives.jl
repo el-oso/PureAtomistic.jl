@@ -167,6 +167,52 @@ function _store_hessian!(
     return d2X
 end
 
+# The contraction of the block `(atom1, atom2)` with a matrix: `factor · Σ_μν M_μν ∂²X_μν/∂R_{atom1,k}∂R_{atom2,l}`
+# added to `H[3(atom1 − 1) + k, 3(atom2 − 1) + l]` and, when `mirror`, to the transposed entry of the
+# block `(atom2, atom1)`, through `H`'s and `M`'s axes.
+struct _HessianSink{T, MH <: AbstractMatrix, MM <: AbstractMatrix}
+    H::MH
+    M::MM
+    factor::T
+    atom1::Int
+    atom2::Int
+    mirror::Bool
+end
+
+_clear!(d2X::NTuple{9, AbstractMatrix{T}}) where {T} = (foreach(M -> fill!(M, zero(T)), d2X); d2X)
+_clear!(s::_HessianSink) = s
+
+# The sink form of `_store_hessian!`: each entry `(μ, ν)` of the block and its mirror `(ν, μ)` weighted
+# by `M_μν + M_νμ` (`M_μμ` on the diagonal), so the sum is `Σ M ∘ ∂²X` over the whole matrix.
+function _store_hessian!(
+        s::_HessianSink{T}, hw::HessianWorkspace{T}, ws::OneElectronWorkspace, sa, sb, same::Bool, sign::T, swap::Bool
+    ) where {T}
+    ca, cb = _comp_offset(sa.l), _comp_offset(sb.l)
+    M = s.M
+    m1, m2 = firstindex(M, 1) - 1, firstindex(M, 2) - 1
+    H = s.H
+    r = firstindex(H, 1) + 3(s.atom1 - 1) - 1
+    c = firstindex(H, 2) + 3(s.atom2 - 1) - 1
+    r2 = firstindex(H, 1) + 3(s.atom2 - 1) - 1
+    c2 = firstindex(H, 2) + 3(s.atom1 - 1) - 1
+    for ib in 1:ncart(sb.l), ia in 1:ncart(sa.l)
+        same && ia < ib && continue
+        μ = sa.ao_offset + ia
+        ν = sb.ao_offset + ib
+        m = μ == ν ? T(M[m1 + μ, m2 + μ]) : T(M[m1 + μ, m2 + ν]) + T(M[m1 + ν, m2 + μ])
+        iszero(m) && continue
+        v = ws.block[ia, ib]
+        f = s.factor * m * sign * hw.scale[ca + ia] * hw.scale[cb + ib]
+        for l in 1:3, k in 1:3
+            h = f * _second(v, k, l)
+            kk, ll = swap ? (l, k) : (k, l)
+            H[r + kk, c + ll] += h
+            s.mirror && (H[r2 + ll, c2 + kk] += h)
+        end
+    end
+    return s
+end
+
 # The pairs of an operator that does not depend on the nuclei with a nonzero block `(atom1, atom2)`:
 # exactly one shell on the atom when `atom1 == atom2`, one shell on each atom otherwise.
 struct _HessPairOn
@@ -181,8 +227,8 @@ end
 # The block `(atom1, atom2)` of an operator that does not depend on the nuclei. Translating both
 # centers changes nothing, so with `H = ∂²X/∂A_k∂A_l` (the first center moving, in 3 variables)
 # `∂²X/∂B_k∂B_l = H` and `∂²X/∂A_k∂B_l = −H`: the block is `H` on one atom and `−H` across two.
-function _hessian_one_moving!(kernel!::K, d2X::NTuple{9, AbstractMatrix{T}}, bs::BasisSet{T}, hw::HessianWorkspace{T}, atom1::Int, atom2::Int) where {K, T}
-    foreach(M -> fill!(M, zero(T)), d2X)
+function _hessian_one_moving!(kernel!::K, d2X, bs::BasisSet{T}, hw::HessianWorkspace{T}, atom1::Int, atom2::Int) where {K, T}
+    _clear!(d2X)
     ws = hw.ws3
     S = _Taylor3{T}
     sign = atom1 == atom2 ? one(T) : -one(T)
@@ -277,10 +323,10 @@ end
 # depends on both atoms through its shells on them or, when `op1` or `op2`, their nuclei; with one
 # atom, every pair depends on its nucleus.
 function _hessian_nuclear!(
-        d2V::NTuple{9, AbstractMatrix{T}}, bs::BasisSet{T}, mol::Molecule, hw::HessianWorkspace{T},
+        d2V, bs::BasisSet{T}, mol::Molecule, hw::HessianWorkspace{T},
         ws::OneElectronWorkspace{S}, atom1::Int, atom2::Int, op1::Bool, op2::Bool, swap::Bool
     ) where {T, S}
-    foreach(M -> fill!(M, zero(T)), d2V)
+    _clear!(d2V)
     o2 = atom1 == atom2 ? 0 : 3
     n1 = op1 ? 0 : -1
     n2 = op2 ? o2 : -1
