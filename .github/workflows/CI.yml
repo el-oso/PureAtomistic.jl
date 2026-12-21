@@ -148,8 +148,8 @@ jobs:
           project: QuantumEngine
           check_bounds: 'yes'
           coverage: 'false'
-  # The test gate: the suite runs with the :checks and :sweep items enabled. Coverage is off on
-  # every job (the steps and jobs that read coverage files have `if: false`). PureXC and QuantumEngine run below, one job per shard.
+  # The test gate: the suite runs with coverage on, with the :checks and :sweep items enabled, and
+  # the per-file coverage floor and the public-API coverage are checked after it. PureXC and QuantumEngine run below, one job per shard.
   coverage:
     name: Coverage (${{ matrix.package }})
     needs: plan
@@ -176,12 +176,10 @@ jobs:
         with:
           project: ${{ matrix.package }}
           check_bounds: 'yes'
-          coverage: 'false'
+          coverage: 'true'
       - name: Install coverage checker
-        if: false
         run: julia --project=${{ matrix.package }}/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
-        if: false
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl
       # PureTaylor has no extension files, and the GPU steps below skip them.
       - name: Run the :gpu items on the CPU backend for the extension files
@@ -190,9 +188,9 @@ jobs:
           PUREMLIP_GPU_BACKEND: CPU
         run: |
           julia --project=${{ matrix.package }}/test/gpu/cpu -e 'using Pkg; Pkg.instantiate()'
-          julia --check-bounds=yes --project=${{ matrix.package }}/test/gpu/cpu ${{ matrix.package }}/test/gpu/runtests.jl
+          julia --check-bounds=yes --code-coverage=user --project=${{ matrix.package }}/test/gpu/cpu ${{ matrix.package }}/test/gpu/runtests.jl
       - name: Check the coverage gate of the extensions
-        if: false
+        if: matrix.package != 'PureTaylor'
         run: julia --project=${{ matrix.package }}/test/coverage ${{ matrix.package }}/test/coverage/check.jl --root ext/${{ matrix.package }}GPUExt
   # PureXC runs as one job per shard of the plan (`PUREXC_SHARDS` in .github/plan.jl, one now):
   # the suite is the items of PureXC/test/enabled.toml. Each job uploads the .cov files of its processes,
@@ -224,13 +222,11 @@ jobs:
         with:
           project: PureXC
           check_bounds: 'yes'
-          coverage: 'false'
+          coverage: 'true'
       - name: Collect the coverage files
-        if: false
         working-directory: PureXC
         run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -
-      - if: false
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: purexc-cov-${{ matrix.shard }}
           path: ${{ runner.temp }}/cov-${{ matrix.shard }}.tgz
@@ -241,18 +237,13 @@ jobs:
     if: needs.plan.outputs.purexc_merge == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Coverage is off, so every step but the checkout is skipped; the job still succeeds, which the
-    # plan records as this job's last success.
     steps:
       - uses: actions/checkout@v7
-      - if: false
-        uses: julia-actions/setup-julia@v3
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - if: false
-        uses: julia-actions/cache@v3
-      - if: false
-        uses: actions/download-artifact@v8
+      - uses: julia-actions/cache@v3
+      - uses: actions/download-artifact@v8
         with:
           pattern: purexc-cov-*
           path: ${{ runner.temp }}/cov
@@ -260,7 +251,6 @@ jobs:
       # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
-        if: false
         run: |
           # Every downloaded shard (cov-<shard>.tgz), so a new shard in the matrix needs no edit here.
           for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
@@ -272,10 +262,8 @@ jobs:
             done
           done
       - name: Install coverage checker
-        if: false
         run: julia --project=PureXC/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
-        if: false
         run: julia --project=PureXC/test/coverage PureXC/test/coverage/check.jl
   # QuantumEngine runs as one job per shard of the suite (QE_SHARD, `SHARDS` in
   # QuantumEngine/test/shards.jl): the per-push suite is the allowlist QuantumEngine/test/enabled.toml,
@@ -310,13 +298,11 @@ jobs:
         with:
           project: QuantumEngine
           check_bounds: 'yes'
-          coverage: 'false'
+          coverage: 'true'
       - name: Collect the coverage files
-        if: false
         working-directory: QuantumEngine
         run: find src -name '*.cov' -print0 | tar --null -czf "$RUNNER_TEMP/cov-${{ matrix.shard }}.tgz" -T -
-      - if: false
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: quantumengine-cov-${{ matrix.shard }}
           path: ${{ runner.temp }}/cov-${{ matrix.shard }}.tgz
@@ -327,18 +313,13 @@ jobs:
     if: needs.plan.outputs.quantumengine_merge == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Coverage is off, so every step but the checkout is skipped; the job still succeeds, which the
-    # plan records as this job's last success.
     steps:
       - uses: actions/checkout@v7
-      - if: false
-        uses: julia-actions/setup-julia@v3
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
-      - if: false
-        uses: julia-actions/cache@v3
-      - if: false
-        uses: actions/download-artifact@v8
+      - uses: julia-actions/cache@v3
+      - uses: actions/download-artifact@v8
         with:
           pattern: quantumengine-cov-*
           path: ${{ runner.temp }}/cov
@@ -346,7 +327,6 @@ jobs:
       # A .cov file is named <source>.<pid>.cov and CoverageTools merges files that differ in the pid;
       # the shard number prefixed to the pid keeps the files of different shards apart.
       - name: Merge the coverage files
-        if: false
         run: |
           # Every downloaded shard (cov-<shard>.tgz), so a new shard in the matrix needs no edit here.
           for t in "$RUNNER_TEMP"/cov/cov-*.tgz; do
@@ -358,8 +338,6 @@ jobs:
             done
           done
       - name: Install coverage checker
-        if: false
         run: julia --project=QuantumEngine/test/coverage -e 'using Pkg; Pkg.instantiate()'
       - name: Check the coverage gate
-        if: false
         run: julia --project=QuantumEngine/test/coverage QuantumEngine/test/coverage/check.jl

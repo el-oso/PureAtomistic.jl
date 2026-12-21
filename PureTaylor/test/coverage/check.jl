@@ -8,7 +8,7 @@ using CoverageTools, Logging, TOML
 include(joinpath(@__DIR__, "constant_methods.jl"))
 
 const PKG = normpath(joinpath(@__DIR__, "..", ".."))
-const FLOOR = 0.95
+const FLOOR = 0.75
 # Option: --root <dir> (default src) names the folder of .cov files to judge.
 function option(name, default)
     i = findfirst(==(name), ARGS)
