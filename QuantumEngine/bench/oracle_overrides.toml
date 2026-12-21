@@ -226,3 +226,17 @@ qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.015303598187936102 }
 fd_max_error = 9.0706527011708e-10
 evidence = "The oracle's AO screening moves its UKS PBE energy and XC gradient; QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 9.1e-10 Ha/bohr over all six components."
 flags = []
+
+[[row]]
+kernel = "g_total"
+case = "water"
+functional = "tpss"
+grid_level = 1
+justification = "independent_reference"
+oracle_gap = -1.881187e-2
+gap_unit = "relative"
+qe_scf = "converged"
+qe_value_by_cpu = { "AMD Ryzen AI 7 350 w/ Radeon 860M" = 0.0021552100212721653 }
+fd_max_error = 1.8921997302e-10
+evidence = "The oracle's SCF builds its TPSS potential from the screened AOs and τ from the unscreened orbitals, and its gradient differentiates the unscreened energy at that density. QuantumEngine's SCF converged with the oracle's screening (ρ and ∇ρ from the AOs with |φ| > 1e-15, τ unscreened, points with ρ < 1e-12 dropped) and QuantumEngine's gradient give the oracle's energy within 2.6e-12 Ha and its Σg² within 1.2e-8 relative. QuantumEngine's converged gradient agrees with the 4th-order central difference (step 0.005 bohr) of its own energy within 1.9e-10 Ha/bohr over all nine components."
+flags = []

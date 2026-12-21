@@ -426,6 +426,7 @@ const ORACLE_DEFECT_CHECKS = (
     ("g_ri_k", "def2-svp-jkfit", "benzene"),
     ("scf_rijk", "def2-universal-jkfit", "water"), ("scf_rijk", "def2-svp-jkfit", "water"),
     ("vxc_rks", nothing, "water"), ("vxc_rks", nothing, "benzene"), ("vxc_uks", nothing, "o2"),
+    ("g_xc_uks", nothing, "o2"),
     ("mp2", "def2-svp-jkfit", "o2"),
 )
 

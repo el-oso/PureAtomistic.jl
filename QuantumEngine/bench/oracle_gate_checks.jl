@@ -76,7 +76,7 @@ line(arm, build, aux, kernel, e) = Dict{String, Any}(
         # take the rows' arguments, and the `mp2` rows are not whole-SCF rows although they carry the SCF
         # settings of their reference.
         @test QE_DFT_ROW_KERNELS == ("grid", "vxc_rks", "vxc_uks", "mp2", "scf_dft", "g_nuc", "g_xc_rks", "g_xc_uks", "g_total")
-        @test all(in(QE_DFT_ROW_KERNELS), NO_QE_ARM)
+        @test all(in((QE_DFT_ROW_KERNELS..., GEOMETRY_KERNELS...)), NO_QE_ARM)
         # The grid and XC matrix rows: the grid takes its level only, the XC rows the SCF settings of
         # the density they start from.
         runs = measure_runs(["grid", "vxc_rks", "vxc_uks"], nothing, nothing, nothing, dft_runs())
@@ -140,8 +140,9 @@ end
 end
 
 @testset "peak resident set size of a process" begin
-    lines, rss = json_lines_maxrss(maxrss_cmd(`echo '{"a": 1}'`))
-    @test only(lines)["a"] == 1 && rss > 0
+    lines, rss = json_lines_maxrss(`printf '{"a": 1}\n{"peak_rss_bytes": 5}\n'`)
+    @test only(lines)["a"] == 1 && rss == 5
+    @test_throws "is not its peak resident set size" json_lines_maxrss(`echo '{"a": 1}'`)
 end
 
 @testset "whole-SCF rows without an oracle arm" begin
@@ -282,11 +283,11 @@ end
     )
 
     @testset "the list" begin
-        @test length(ORACLE_OVERRIDES) == 15
+        @test length(ORACLE_OVERRIDES) == 16
         @test all(e -> haskey(e, "libxc_value") ? e["libxc_version"] == "7.2.0" && isfinite(e["libxc_value"]) : haskey(e, "qe_value") ? isfinite(e["qe_value"]) : all(isfinite, values(e["qe_value_by_cpu"])), values(ORACLE_OVERRIDES))
         @test sort([(k[1], k[2], k[3], k[5]) for k in keys(ORACLE_OVERRIDES)]) == [
             ("g_total", "o2", "", ""), ("g_total", "o2", "pbe", ""), ("g_total", "water", "", "rijk"), ("g_total", "water", "b3lyp", ""),
-            ("g_total", "water", "pbe", ""), ("g_total", "water", "pbe", "rij"), ("g_total", "water", "pbe0", ""), ("g_xc_rks", "benzene", "b3lyp", ""),
+            ("g_total", "water", "pbe", ""), ("g_total", "water", "pbe", "rij"), ("g_total", "water", "pbe0", ""), ("g_total", "water", "tpss", ""), ("g_xc_rks", "benzene", "b3lyp", ""),
             ("g_xc_rks", "benzene", "b3lyp", ""), ("g_xc_rks", "water", "b3lyp", ""), ("g_xc_rks", "water", "b3lyp", ""), ("scf_dft", "benzene", "pbe", ""), ("scf_dft", "o2", "pbe", ""),
             ("scf_dft", "water", "pbe", ""), ("scf_dft", "water", "pbe0", ""),
         ]
@@ -337,8 +338,8 @@ end
         # The plain RHF row keeps the plain comparison; every Kohn–Sham row has an entry with a CPU-keyed value.
         @test isnothing(override_for(gt("water", nothing), "g_total"))
         @test isnothing(override_for(gt("water", "rijk"), "scf_dft"))
-        ks = [r for r in gruns if only(r.kernels) == "g_total" && haskey(r.dft, :functional) && r.dft.functional != "tpss"]
-        @test length(ks) == 10 && all(r -> haskey(override_for(r, "g_total"), "qe_value_by_cpu"), ks)
+        ks = [r for r in gruns if only(r.kernels) == "g_total" && haskey(r.dft, :functional)]
+        @test length(ks) == 12 && all(r -> haskey(override_for(r, "g_total"), "qe_value_by_cpu"), ks)
         for e in (override_for(gt("o2", nothing), "g_total"), override_for(gt("water", "rijk"), "g_total"), (override_for(r, "g_total") for r in ks)...)
             # The gradient agrees with the central difference to better than 1e-6 Ha/bohr, at a converged SCF.
             @test e["qe_scf"] == "converged" && 0 < e["fd_max_error"] < 1.0e-6
