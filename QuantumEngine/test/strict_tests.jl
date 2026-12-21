@@ -27,7 +27,7 @@
         ("other", "typestable"),
     )
     const OTHER = ("showerror", "show", "iterate", "length", "eltype", "close", "push!", "==", "hash")
-    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF")
+    const MODULES = ("Errors", "Units", "System", "IO", "Input", "Basis", "Integrals", "Special", "DFT", "SCF", "Correlation", "Gradients", "Geometry")
 end
 
 @testitem "StrictMode policy holds in QuantumEngine" tags = [:checks] setup = [StrictRun] begin
