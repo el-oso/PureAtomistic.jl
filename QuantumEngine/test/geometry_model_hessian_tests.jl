@@ -120,3 +120,16 @@ end
     @test_throws "geometry: model_hessian needs 744 bytes, above memory_limit_bytes = 743" model_hessian(Fixtures.water(), Val(:lindh_simplified); memory_limit_bytes = 743)
     @test_throws "geometry: the workspace needs a number of atoms of at least 0, got -1" ModelHessianWorkspace{Float64}(-1)
 end
+
+@testitem "model_hessian!: allocation-free" tags = [:checks] setup = [Fixtures] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, ModelHessianWorkspace, model_hessian!
+    for T in (Float64, Float32), m in (Fixtures.water(), Fixtures.benzene())
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in m.atoms])
+        n = 3 * length(mol.atoms)
+        H, ws = zeros(T, n, n), ModelHessianWorkspace{T}(length(mol.atoms))
+        @test (@test_noalloc model_hessian!(H, ws, mol, Val(:lindh_simplified))) === H
+        @test_noalloc Geometry._lindh_pair!(H, ws.X, ws.r, 1, 2)
+    end
+end

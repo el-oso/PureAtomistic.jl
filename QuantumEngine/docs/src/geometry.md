@@ -277,6 +277,75 @@ geometry.
 [`write_trajectory_frame`](@ref QuantumEngine.Geometry.write_trajectory_frame) writes one xyz frame
 per step with the comment `E = <energy>`.
 
+## The oracle's geometry code
+
+Read at the oracle commit 8871d5f1; paths are relative to its `src/`. Each fact is cited by file and
+line there, with what QuantumEngine does with it; a deviation names its row in
+[Parity with the oracle](parity.md).
+
+| oracle fact | where (file:line) | QuantumEngine |
+|:--|:--|:--|
+| `OptimizationMethod` has `SteepestDescent`, `BFGS`, `LBFGS { m }`, `RedundantInternalBFGS` | `optimization/optimizer.rs:25-31` | ports `RICOptimizer`, `CartesianBFGS`, `CartesianLBFGS`; no steepest-descent type |
+| `SteepestDescent` runs as BFGS | `optimization/optimizer.rs:229-235` (`:231`) | not needed (no such name) |
+| defaults: redundant-internal method, 100 steps, `grad_tol` 4.5e-4, `energy_tol` 1e-6, `step_tol` 1.8e-3 (never read) | `optimization/optimizer.rs:43-55` | ports the numbers (`OptimizationOptions`); `step_tol` is read when `require_all = true` |
+| the `optimize` command runs Cartesian BFGS, 100 steps, `grad_tol` 4.5e-4 | `runners/geom_opt.rs:19-28` | ports `CartesianBFGS`; `RICOptimizer` is the default (row "a constrained optimization") |
+| convergence of the redundant-internal arm: `f < 1e11 && ((g_max < grad_tol && g_rms < grad_tol) \|\| (step > 1 && \|ΔE\| < energy_tol))` at the top of each pass | `optimization/optimizer.rs:199-207` (`:204`) | ports with `require_all = false`; deviates by default (row "the convergence test") |
+| convergence of the Cartesian arm: `f < 1e11 && norm(g) < grad_tol` before and after each step | `optimization/driver.rs:44`, `:50`, `:60`, `:66` | ports with `require_all = false` |
+| a failed SCF returns the penalty (1e12, 1e6 per component); `f < 1e11` guards the test | `optimization/optimizer.rs:101-110`, `:269-276` | deviates (row "an evaluator that fails during `optimize`") |
+| the restore inside the energy closure on every evaluation (5 iterations, 1e-6 absolute), 20 at the start and the end | `optimization/optimizer.rs:85-87`, `:186`, `:266` | ports the restore of each line-search trial; deviates in the tolerance (row "the restore of a constraint without a target") |
+| the restore after each redundant-internal step reads constraints that were never initialized | `optimization/optimizer.rs:216-222` | not needed (QuantumEngine solves a constrained step) |
+| the gradient projected onto the constraints in the closure | `optimization/optimizer.rs:168-171`; `optimization/constraints.rs:103-162` | ports for the convergence test and the log (rows "a constrained optimization", "… with `CartesianBFGS`") |
+| frozen atoms in the Cartesian path: their rows and columns of `H0⁻¹` zeroed | `optimization/optimizer.rs:237-248` (`:238`) | deviates: three unit constraint rows per frozen atom (row "a constrained optimization with `CartesianBFGS`") |
+| the net translation removed from the gradient when no atom is frozen | `optimization/optimizer.rs:152-166` | deviates (row "the net force of an evaluator's gradient in `optimize`") |
+| D3 added inside the optimizer with the `pbe` parameters | `optimization/optimizer.rs:138-148`; `runners/geom_opt.rs:25` | deviates: dispersion throws `NotImplemented` in the input path |
+| the PT2 gradient of MP2 and double-hybrid runs added inside the optimizer | `optimization/optimizer.rs:112-136` | deviates (row "the gradient of a double-hybrid run") |
+| primitives: stretch, bend (vertex `j`), torsion; values by `eval` | `optimization/redundant_internals.rs:10-76` | ports (`Primitive`, `primitive_values!`) |
+| stretch and bend rows in closed form, bend clamp and skip; torsion rows by central differences (step 1e-5) | `optimization/redundant_internals.rs:78-141` (`:124`) | deviates (row "the B-matrix rows of the primitives") |
+| radii (Å) H 0.31, C 0.76, N 0.71, O 0.66, F 0.57, S 1.05, Cl 1.02, otherwise 1.0 | `optimization/redundant_internals.rs:151-163` | ports (`_bond_radius`) |
+| a pair is bonded below `1.30 (R_i + R_j)` | `optimization/redundant_internals.rs:172-173` | ports |
+| a bend is kept for 20° < θ < 175° | `optimization/redundant_internals.rs:195` | ports |
+| torsions are never generated | `optimization/redundant_internals.rs:147-212` | deviates (row "the primitives of the redundant internals") |
+| all pairs as stretches when nothing else was generated | `optimization/redundant_internals.rs:202-209` | ports |
+| `G = B Bᵀ`, SVD pseudo-inverse with the absolute cutoff 1e-7, `B⁺ = Bᵀ G⁺` | `optimization/redundant_internals.rs:242-260` (`:249`) | ports (a Cholesky inverse first when it is accepted) |
+| a rank-deficient `B` used without a test | `optimization/redundant_internals.rs:243-260` | deviates (row "a molecule whose primitives span fewer …") |
+| the inverse Hessian 2.0 / 5.0 / 8.0 per kind, installed only when the count differs from `3N` | `optimization/ric_bfgs.rs:16-25`, `:40-50` (`:44-46`) | ports the values; deviates in the restart (row "the inverse Hessian of `RICOptimizer` …") |
+| step caps 0.30 (stretch) and 0.50, the step scaled by the largest ratio | `optimization/ric_bfgs.rs:60-74` (`:64-65`) | ports |
+| the back-transformation: at most 10 iterations, `B` rebuilt each iteration, `‖Δq‖ < 1e-6` | `optimization/ric_bfgs.rs:78-99` | ports (`back_transform!`) |
+| the line search along the back-transformed Cartesian direction from α = 1 | `optimization/ric_bfgs.rs:101-106` | ports |
+| the primitives rebuilt each step; the update skipped unless `sᵀy > 1e-8` | `optimization/ric_bfgs.rs:37`, `:113-127` | ports |
+| the simplified Lindh Hessian `0.45 exp(−0.529177 (r − R_i − R_j))`, translational invariance, `+0.05` on the diagonal | `optimization/lindh.rs:39-110` | ports (`:lindh_simplified`) |
+| the Lindh radii (Å, Z ≤ 48, 1.5 above), converted with 0.529177210903; the `0.529177` of the exponent is per bohr | `optimization/lindh.rs:7-36`, `:49` | ports |
+| the Lindh (1995) model with its parameter tables | not in the oracle (the file cites the paper; the code is the simplified form) | not implemented |
+| BFGS: reset when `gᵀp ≥ 0`, 0.10 bohr per-atom cap, update when `sᵀy > 1e-10` | `optimization/bfgs.rs:11-85` | ports (`CartesianBFGS`) |
+| L-BFGS: two-loop recursion, `H₀ = I`, no curvature check, no cap, `m` without a default | `optimization/lbfgs.rs:8-65` | ports; `m = 10` by default (row "the L-BFGS history length") |
+| Armijo line search, c₁ = 1e-4, quadratic backtracking clamped to [0.1 α, 0.5 α], stop below α = 1e-4 | `optimization/line_search.rs:11-34` | ports |
+| constraint kinds and targets (bond in bohr, angles in degrees in the input) | `optimization/constraints.rs:16-27`; `input/parser.rs:421-453` | ports |
+| a constraint without a target takes the current value at every call | `optimization/constraints.rs:82-92` | deviates (row "the restore of a constraint without a target") |
+| the restore: Newton step `−Bᵀ (B Bᵀ)⁻¹ r`, dihedral residual wrapped into (−π, π] | `optimization/constraints.rs:166-236` | ports (`restore_constraints!`) |
+| `penalty_energy_and_grad`, called by nothing | `optimization/constraints.rs:239-271` | not needed |
+| NEB: `spring_k` 0.1, 7 images, climbing image on | `optimization/neb.rs:20-37`; `input/types.rs:243-245` | ports |
+| the improved tangent with energy weighting | `optimization/neb.rs:128-165` | ports (`neb_force!`) |
+| perpendicular true force plus spring `k (d_next − d_prev) τ`; climbing image `F − 2 (F·τ) τ` at the highest interior energy | `optimization/neb.rs:83-122` | ports |
+| images evaluated in parallel, each SCF warm-started from its image | `optimization/neb.rs:49-72` | ports with one evaluator per image (row "the NEB of an input") |
+| the driver: 30 steps of 0.1, per-atom cap 0.25 bohr, `max \|F\| < 1e-3` after the move, a final SCF of every image | `optimization/neb.rs:194-273`; `runners/geom_opt.rs:159` | ports (`NEBOptions`) |
+| the initial band by linear interpolation (`linear_synchronous_transit`; `interpolate_geometries` is the same formula and has no caller) | `optimization/synchronous_transit.rs:6-27`; `optimization/neb_utils.rs:4-26`; `runners/geom_opt.rs:145` | ports (`interpolate_images`) |
+| `[OPT] Step %3d: E = %17.10f \|grad\| = %.3e` on every evaluation | `io/writer.rs:55-56`; `optimization/optimizer.rs:175` | ports the bytes; deviates in writing one line per step (row "the `[OPT] Step` line") |
+| output files: no trajectory; the NEB path `<base>.neb.xyz` | `runners/geom_opt.rs:196-198` | ports the NEB file; adds a trajectory (row "the files of `optimize_from_input`") |
+
+### Oracle changes since 4a78a1d
+
+`git diff 4a78a1d 8871d5f1 -- src/optimization` touches four files; none changes a minimization or the
+NEB.
+
+| change | where at 8871d5f1 | effect on QuantumEngine |
+|:--|:--|:--|
+| `calculate_prfo_step` diagonalizes with `faer_symmetric_eigen_dmatrix` | `optimization/eigenvector_following.rs:1`, `:25-26`, `:80-82` | none here (P-RFO is not built) |
+| `write_irc_xyz` writes Å | `optimization/irc.rs:344-353` | none here (IRC is not built) |
+| `optimize_geometry` reports a user cancellation | `optimization/optimizer.rs:176-178` | none |
+| `optimize_saddle_point` prints with `println!` | `optimization/optimizer.rs:408-492` | none here |
+| `find_lst_maximum` no longer adds the nuclear repulsion | `optimization/synchronous_transit.rs:52` | none here |
+| `runners/geom_opt.rs` replaces `src/engine/geometry.rs`; its constants are unchanged | `runners/geom_opt.rs:19-28`, `:145`, `:159`, `:196` | none |
+
 ## Speed against the oracle
 
 `oracle_gate.jl measure --kernels lindh,ric_build,ric_backtransform,constraint_step,opt_total` times
@@ -402,3 +471,7 @@ less than the gate's medians. `range_space_step!` forms `H⁻¹ g` (an `n²` pro
 rows) and `H⁻¹ Bcᵀ` from the columns of each constraint's atoms, then solves the `m × m` system
 `Bc H⁻¹ Bcᵀ`; the restore rebuilds the rows in closed form and solves `Bc Bcᵀ` at each Newton
 iteration. Neither forms a `(3N + m)` matrix.
+Bounds checks were a third of the water calls on the Linux timing host (a diagnostic run with
+`--check-bounds=no`: water n = 1 722 to 511 ns, n = 3 2254 to 1663 ns), so the inner loops of the
+constraint rows, the range-space step, the `L D Lᵀ` solve and the restore run with `@inbounds` behind
+entry checks of every size and atom index; the tests run with `--check-bounds=yes`.

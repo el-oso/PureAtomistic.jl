@@ -414,3 +414,20 @@ end
     # The budget is judged before any array of that size exists.
     @test_throws ArgumentError internals(Fixtures.water(); memory_limit_bytes = 0)
 end
+
+@testitem "internals: allocation-free" tags = [:checks] setup = [Fixtures] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, internals, bmatrix!, primitive_values!, back_transform!
+    for T in (Float64, Float32), m in (Fixtures.water(), Fixtures.benzene())
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in m.atoms])
+        ri = internals(mol)
+        X = Geometry._coordinates(mol)
+        q = zeros(T, length(ri.primitives))
+        @test (@test_noalloc primitive_values!(q, ri, X)) === q
+        @test (@test_noalloc bmatrix!(ri, X)) === ri
+        dq = fill(T(1.0e-3), length(ri.primitives))
+        Xb = copy(X)
+        @test (@test_noalloc back_transform!(Xb, ri, dq)) isa Bool
+    end
+end

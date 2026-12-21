@@ -365,3 +365,18 @@ end
         @test (Geometry.step!(sopt, fstate)) === :topology_changed
     end
 end
+
+@testitem "ric step!: allocation-free" tags = [:checks] setup = [RICCheck, Fixtures] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, RICOptimizer, OptimizationOptions, OptimizationState, step!
+    for T in (Float64, Float32)
+        mol = Molecule([Atom(a.symbol, T.(a.position)) for a in Fixtures.water().atoms])
+        X0 = Geometry._coordinates(mol)
+        model = RICCheck.BufferedHarmonic(T(0.5), X0 .+ T(0.05) .* T[1 -1 0; 0 1 -1; 1 0 1])
+        opt = Geometry._bind(RICOptimizer{T}(), model, mol, OptimizationOptions{T}(), 2^31)
+        E, G = model(mol)
+        state = OptimizationState(copy(X0), E, copy(G))
+        @test (@test_noalloc step!(opt, state)) === :stepped
+    end
+end
