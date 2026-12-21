@@ -17,7 +17,8 @@
 # ∂μ_k/∂x = Z_a δ_{k,axis(x)} − tr(P^x D_k) − tr(P D_k^x). The two-electron derivative integrals
 # run one set of up to four atoms at a time, on a basis set of the shells of those atoms whose centers
 # are Taylor numbers in the twelve coordinates of the set (`TAYLOR1`, `TAYLOR2`), over the shell
-# quartets whose atoms are exactly that set.
+# quartets whose atoms are exactly that set; a quartet on one atom does not change when that atom
+# moves, so the one-atom sets are skipped.
 module ADSCFProbeB
 
 using LinearAlgebra: dot, norm
@@ -25,7 +26,7 @@ using StaticArrays: SVector
 using PureTaylor: Taylor, coefficient
 using QuantumEngine.System: Molecule
 using QuantumEngine.Basis: BasisSet, Shell, ncart, ao_range
-using QuantumEngine.Integrals: MDEngine, IntegralThresholds, eri_shell_quartet!, JKWorkspace, jk!,
+using QuantumEngine.Integrals: MDEngine, IntegralThresholds, eri_shell_quartet!,
     OneElectronWorkspace, overlap_gradient!, kinetic_gradient!, nuclear_attraction_gradient!,
     HessianWorkspace, overlap_hessian!, kinetic_hessian!, nuclear_attraction_hessian!, dipole, boys!
 using QuantumEngine.Integrals: _one_scratch, _three, _ordered_pairs!, _dipole_kernel!, _check_lmax
@@ -122,6 +123,7 @@ unique integral this is `½ (8 P_μν P_λσ − 2 P_μλ P_νσ − 2 P_μσ P_
 function eri_hessian(bs::BasisSet{Float64}, P::Matrix{Float64}, natom::Int)
     H = zeros(3natom, 3natom)
     for set in atom_sets(natom)
+        length(set) > 1 || continue
         sb = SubBasis{TAYLOR2}(bs, set)
         E = Ref(zero(TAYLOR2))
         each_quartet!(sb, length(set)) do v, μ, ν, λ, σ, s
@@ -147,6 +149,7 @@ function fock_derivative_2e(bs::BasisSet{Float64}, P::Matrix{Float64}, natom::In
     n = bs.nao
     G = zeros(n, n, 3natom)
     for set in atom_sets(natom)
+        length(set) > 1 || continue
         sb = SubBasis{TAYLOR1}(bs, set)
         nv = 3 * length(set)
         each_quartet!(sb, length(set)) do v, μ, ν, λ, σ, s
@@ -248,67 +251,121 @@ function nuclear_hessian(mol::Molecule)
 end
 
 """
-    ResponseOps
+    PackedERI
 
-The Float64 two-electron operator `G[D] = J[D] − ½ K[D]` of the converged SCF's basis.
+The unique integrals of the converged SCF's basis set with their AO indices and degeneracy weights,
+computed once and contracted with a batch of densities by `jk_multi!`: the prototype of a
+multi-density J/K for the response equations.
 """
-struct ResponseOps{E <: MDEngine{Float64}, W <: JKWorkspace{Float64}}
-    eng::E
-    ws::W
-    J::Matrix{Float64}
-    K::Matrix{Float64}
-end
-function ResponseOps(bs::BasisSet{Float64})
-    eng = MDEngine(bs)
-    return ResponseOps(eng, JKWorkspace(eng), zeros(bs.nao, bs.nao), zeros(bs.nao, bs.nao))
+struct PackedERI
+    values::Vector{Float64}
+    index::Vector{NTuple{4, Int}}
 end
 
-function apply_G!(out::Matrix{Float64}, ops::ResponseOps, D::Matrix{Float64})
-    jk!((ops.J,), (ops.K,), ops.ws, ops.eng, (D,))
-    out .= ops.J .- 0.5 .* ops.K
-    return out
+function PackedERI(bs::BasisSet{Float64})
+    shells = bs.shells
+    eng = MDEngine(bs; thresholds = IntegralThresholds{Float64}(schwarz = 0.0, density = 0.0, primitive = 0.0))
+    ws = eng.workspaces[1]
+    values = Float64[]
+    index = NTuple{4, Int}[]
+    ns = length(shells)
+    for a in 1:ns, b in 1:a, c in 1:a, d in 1:(c == a ? b : c)
+        s = (a == b ? 0.5 : 1.0) * (c == d ? 0.5 : 1.0) * ((a == c && b == d) ? 0.5 : 1.0)
+        buf = zeros(ncart(shells[a].l), ncart(shells[b].l), ncart(shells[c].l), ncart(shells[d].l))
+        eri_shell_quartet!(buf, ws, eng, a, b, c, d)
+        ra, rb, rc, rd = ao_range(shells[a]), ao_range(shells[b]), ao_range(shells[c]), ao_range(shells[d])
+        for (l, σ) in enumerate(rd), (k, λ) in enumerate(rc), (j, ν) in enumerate(rb), (i, μ) in enumerate(ra)
+            v = buf[i, j, k, l]
+            iszero(v) && continue
+            push!(values, s * v)
+            push!(index, (μ, ν, λ, σ))
+        end
+    end
+    return PackedERI(values, index)
 end
 
-# (A + B) U for the closed-shell response: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + C_o Uᵀ C_vᵀ)] C_o.
-function response_apply!(AU, U, ops, Co, Cv, Δε, D, GD)
-    D .= 2 .* (Cv * U * Co')
-    D .+= D'
-    apply_G!(GD, ops, D)
-    AU .= Δε .* U .+ Cv' * GD * Co
+"""
+    jk_multi!(G, eri, D)
+
+`G[:, :, d] = J[D_d] − ½ K[D_d]` for every symmetric density `D[:, :, d]` of the batch, one pass
+over the integrals.
+"""
+function jk_multi!(G::Array{Float64, 3}, eri::PackedERI, D::Array{Float64, 3})
+    fill!(G, 0.0)
+    nd = size(D, 3)
+    for q in eachindex(eri.values, eri.index)
+        v = eri.values[q]
+        μ, ν, λ, σ = eri.index[q]
+        for d in 1:nd
+            a, b = 2v * D[λ, σ, d], 2v * D[μ, ν, d]
+            G[μ, ν, d] += a
+            G[ν, μ, d] += a
+            G[λ, σ, d] += b
+            G[σ, λ, d] += b
+            h = v / 2
+            G[μ, λ, d] -= h * D[ν, σ, d]
+            G[ν, λ, d] -= h * D[μ, σ, d]
+            G[μ, σ, d] -= h * D[ν, λ, d]
+            G[ν, σ, d] -= h * D[μ, λ, d]
+            G[λ, μ, d] -= h * D[σ, ν, d]
+            G[σ, μ, d] -= h * D[λ, ν, d]
+            G[λ, ν, d] -= h * D[σ, μ, d]
+            G[σ, ν, d] -= h * D[λ, μ, d]
+        end
+    end
+    return G
+end
+
+# (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o.
+function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD)
+    for d in axes(U, 3)
+        Dd = 2 .* (Cv * U[:, :, d] * Co')
+        D[:, :, d] .= Dd .+ Dd'
+    end
+    jk_multi!(GD, eri, D)
+    for d in axes(U, 3)
+        AU[:, :, d] .= Δε .* U[:, :, d] .+ Cv' * GD[:, :, d] * Co
+    end
     return AU
 end
 
 """
-    solve_cphf(rhs, ops, Co, Cv, εo, εv; tol, maxiter) -> (U, iterations, residual)
+    solve_cphf(rhs, eri, Co, Cv, εo, εv; tol, maxiter) -> (U, iterations)
 
-Preconditioned conjugate gradients on `(A + B) U = rhs`, one right-hand side; the preconditioner is
-`ε_a − ε_i`, convergence on `‖r‖ ≤ tol ‖rhs‖`.
+Preconditioned conjugate gradients on `(A + B) U_d = rhs_d` for all right-hand sides together, one
+multi-density J/K per iteration; the preconditioner is `ε_a − ε_i`, convergence when every
+`‖r_d‖ ≤ tol ‖rhs_d‖`.
 """
-function solve_cphf(rhs, ops, Co, Cv, εo, εv; tol = 1.0e-10, maxiter = 100)
+function solve_cphf(rhs::Array{Float64, 3}, eri, Co, Cv, εo, εv; tol = 1.0e-10, maxiter = 100)
     Δε = εv .- εo'
     n = size(Co, 1)
-    b = norm(rhs)
-    iszero(b) && return (zero(rhs), 0, 0.0)
-    D, GD = zeros(n, n), zeros(n, n)
+    nd = size(rhs, 3)
+    b = [norm(view(rhs, :, :, d)) for d in 1:nd]
+    D, GD = zeros(n, n, nd), zeros(n, n, nd)
     U = rhs ./ Δε
     AU = similar(U)
-    response_apply!(AU, U, ops, Co, Cv, Δε, D, GD)
+    response_apply!(AU, U, eri, Co, Cv, Δε, D, GD)
     r = rhs .- AU
-    norm(r) <= tol * b && return (U, 0, norm(r) / b)
     z = r ./ Δε
     p = copy(z)
-    rz = dot(r, z)
+    rz = [dot(view(r, :, :, d), view(z, :, :, d)) for d in 1:nd]
     for it in 1:maxiter
-        response_apply!(AU, p, ops, Co, Cv, Δε, D, GD)
-        α = rz / dot(p, AU)
-        U .+= α .* p
-        r .-= α .* AU
-        res = norm(r) / b
-        res <= tol && return (U, it, res)
+        all(d -> norm(view(r, :, :, d)) <= tol * b[d], 1:nd) && return (U, it - 1)
+        response_apply!(AU, p, eri, Co, Cv, Δε, D, GD)
+        for d in 1:nd
+            pAp = dot(view(p, :, :, d), view(AU, :, :, d))
+            iszero(pAp) && continue
+            α = rz[d] / pAp
+            U[:, :, d] .+= α .* view(p, :, :, d)
+            r[:, :, d] .-= α .* view(AU, :, :, d)
+        end
         z .= r ./ Δε
-        rz_new = dot(r, z)
-        p .= z .+ (rz_new / rz) .* p
-        rz = rz_new
+        for d in 1:nd
+            rz_new = dot(view(r, :, :, d), view(z, :, :, d))
+            β = iszero(rz[d]) ? 0.0 : rz_new / rz[d]
+            p[:, :, d] .= view(z, :, :, d) .+ β .* view(p, :, :, d)
+            rz[d] = rz_new
+        end
     end
     error("probe: CPHF not converged after $maxiter iterations")
 end
@@ -381,25 +438,31 @@ function probe_hessian_b(mol::Molecule, bs::BasisSet{Float64}, C::Matrix{Float64
     Gx = zeros(n, n, N)
     t[4] = @elapsed Gx .= fock_derivative_2e(bs, P, na)
     Fx = hx .+ Gx
-    ops = ResponseOps(bs)
+    eri = PackedERI(bs)
     Px = zeros(n, n, N)
     Wx = zeros(n, n, N)
     its = 0
-    GD = zeros(n, n)
-    t[5] = @elapsed for x in 1:N
-        S = Sx[:, :, x]
-        Dss = -2 .* (Co * (Co' * S * Co) * Co')
-        apply_G!(GD, ops, Dss)
-        Q = Cv' * (Fx[:, :, x] .+ GD) * Co .- (Cv' * S * Co) .* εo'
-        U, it, _ = solve_cphf(-Q, ops, Co, Cv, εo, εv; tol)
-        its = max(its, it)
-        Py = 2 .* (Cv * U * Co')
-        Py .+= Py'
-        Py .+= Dss
-        Px[:, :, x] .= Py
-        apply_G!(GD, ops, Py)
-        Ftot = Fx[:, :, x] .+ GD
-        Wx[:, :, x] .= 0.5 .* (Py * F * P .+ P * Ftot * P .+ P * F * Py)
+    t[5] = @elapsed begin
+        Dss = zeros(n, n, N)
+        for x in 1:N
+            Dss[:, :, x] .= -2 .* (Co * (Co' * Sx[:, :, x] * Co) * Co')
+        end
+        GD = similar(Dss)
+        jk_multi!(GD, eri, Dss)
+        Q = zeros(n - nocc, nocc, N)
+        for x in 1:N
+            Q[:, :, x] .= .-(Cv' * (Fx[:, :, x] .+ GD[:, :, x]) * Co .- (Cv' * Sx[:, :, x] * Co) .* εo')
+        end
+        U, its = solve_cphf(Q, eri, Co, Cv, εo, εv; tol)
+        for x in 1:N
+            Py = 2 .* (Cv * U[:, :, x] * Co')
+            Px[:, :, x] .= Py .+ Py' .+ Dss[:, :, x]
+        end
+        jk_multi!(GD, eri, Px)
+        for x in 1:N
+            Py = Px[:, :, x]
+            Wx[:, :, x] .= 0.5 .* (Py * F * P .+ P * (Fx[:, :, x] .+ GD[:, :, x]) * P .+ P * F * Py)
+        end
     end
     H = copy(Hfix)
     t[6] = @elapsed for y in 1:N, x in 1:N
