@@ -49,8 +49,8 @@
 [[mutation]]
 name = "lda-x-prefactor-restricted"
 file = "src/lda/lda_x.jl"
-find = 'cbrt(3 / convert(R, π))) * _pow43(n)'
-replace = 'cbrt(4 / convert(R, π))) * _pow43(n)'
+find = 'cbrt(3 / convert(R, π))) * _lda_x_pow43(n, Val(2))'
+replace = 'cbrt(4 / convert(R, π))) * _lda_x_pow43(n, Val(2))'
 expect = "reference values of the LDA functionals"
 
 [[mutation]]
