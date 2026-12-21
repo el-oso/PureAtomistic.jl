@@ -2088,8 +2088,12 @@ function measure_runs(kernels, case, threads, aux, runs, functional = nothing)
         run for run in runs if any(in(run.kernels), kernels) && (isnothing(case) || run.case == case) &&
             (isnothing(threads) || run.threads == threads) &&
             (isnothing(aux) || (aux == "none" ? isnothing(run.aux) : run.aux == aux)) &&
-            (isnothing(functional) || (functional == "none" ? (isnothing(run.dft) || !haskey(run.dft, :functional)) :
-                (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional)))
+            (
+                isnothing(functional) || (
+                    functional == "none" ? (isnothing(run.dft) || !haskey(run.dft, :functional)) :
+                    (!isnothing(run.dft) && get(run.dft, :functional, nothing) == functional)
+                )
+            )
     ]
 end
 
