@@ -58,7 +58,7 @@ function _hessian(evaluator, mol::Molecule{T}, ::Val{C}) where {T, C}
     end
     nrm = sqrt(sum(abs2, H))
     asym <= 16 * eps(T) * nrm ||
-        error(@msg("vibrations: the Hessian of the evaluator is not symmetric: |H − Hᵀ| = $(asym), 16 eps ‖H‖ = $(16 * eps(T) * nrm)"))
+        error(@msg("vibrations: the Hessian of the evaluator is not symmetric: |H − Hᵀ| = $(Float64(asym)), 16 eps ‖H‖ = $(Float64(16 * eps(T) * nrm))"))
     for j in 1:n, i in 1:(j - 1)
         H[i, j] = H[j, i] = (H[i, j] + H[j, i]) / 2
     end

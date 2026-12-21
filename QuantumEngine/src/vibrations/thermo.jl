@@ -87,10 +87,10 @@ function _thermochemistry(
         frequencies, m, moments, linear::Bool, multiplicity::Int, E::T, temperature::T, P_atm::T,
         σ::T, min_frequency::T,
     ) where {T}
-    temperature > 0 || throw(ArgumentError(@msg("vibrations: the temperature must be positive, got $(temperature) K")))
-    P_atm > 0 || throw(ArgumentError(@msg("vibrations: the pressure must be positive, got $(P_atm) atm")))
-    σ > 0 || throw(ArgumentError(@msg("vibrations: the symmetry number must be positive, got $(σ)")))
-    min_frequency >= 0 || throw(ArgumentError(@msg("vibrations: the minimum frequency must not be negative, got $(min_frequency) cm⁻¹")))
+    temperature > 0 || throw(ArgumentError(@msg("vibrations: the temperature must be positive, got $(Float64(temperature)) K")))
+    P_atm > 0 || throw(ArgumentError(@msg("vibrations: the pressure must be positive, got $(Float64(P_atm)) atm")))
+    σ > 0 || throw(ArgumentError(@msg("vibrations: the symmetry number must be positive, got $(Float64(σ))")))
+    min_frequency >= 0 || throw(ArgumentError(@msg("vibrations: the minimum frequency must not be negative, got $(Float64(min_frequency)) cm⁻¹")))
     c = _thermo_constants(T)
     R, kT = c.R, c.k * temperature
     P = P_atm * 101325

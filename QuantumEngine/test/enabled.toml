@@ -276,6 +276,7 @@ items = [
     "thermo: oracle formula in BigFloat",
     "thermo: oracle parity",
     "thermo: rotor branches",
+    "vibrations: Float32 error messages",
     "vibrations: models",
     "vibrations: types",
 ]

@@ -131,6 +131,21 @@ end
     @test_throws "vibrations: the analysis has 9 modes for 3 atoms; thermochemistry needs the rigid motions projected out" thermochemistry(analyze(H, water; project = false), water, -76.0)
 end
 
+# The error messages of the Float32 paths print their values as Float64, as the Float64 paths do.
+@testitem "vibrations: Float32 error messages" setup = [Fixtures] begin
+    using QuantumEngine.Vibrations: thermochemistry, hessian
+    using QuantumEngine.System: Atom, Molecule
+    w32 = Molecule([Atom(a.symbol, Float32.(a.position)) for a in Fixtures.water().atoms])
+    ν = Float32[1600, 3650, 3750]
+    @test_throws ArgumentError("vibrations: the temperature must be positive, got 0.0 K") thermochemistry(ν, w32, -76.0f0; temperature = 0)
+    @test_throws ArgumentError("vibrations: the pressure must be positive, got -1.0 atm") thermochemistry(ν, w32, -76.0f0; P_atm = -1)
+    @test_throws ArgumentError("vibrations: the symmetry number must be positive, got 0.0") thermochemistry(ν, w32, -76.0f0; symmetry_number = 0)
+    @test_throws ArgumentError("vibrations: the minimum frequency must not be negative, got -1.0 cm⁻¹") thermochemistry(ν, w32, -76.0f0; min_frequency = -1)
+    pair = Molecule([Atom("H", Float32[0, 0, 0]), Atom("H", Float32[0, 0, 1.4])])
+    skew(mol) = (zero(mol.atoms[1].position[1]), [mol.atoms[2].position[1] 0 0; 0 0 0; 0 0 0][:, 1:2])
+    @test_throws "vibrations: the Hessian of the evaluator is not symmetric: |H − Hᵀ| = 1.0, 16 eps ‖H‖ = " hessian(skew, pair)
+end
+
 @testitem "thermo: Float32" setup = [Fixtures, ThermoRef] begin
     using QuantumEngine.Vibrations: thermochemistry, masses, principal_moments
     using QuantumEngine.System: Atom, Molecule
