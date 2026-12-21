@@ -169,7 +169,8 @@ function _octree_batches(batches::Vector{UnitRange{Int}}, perm::Vector{Int}, pts
 end
 
 # The center of the range of `v[lo:hi]`.
-function _midrange(v::AbstractVector{T}, lo::Int, hi::Int) where {T}
+function _midrange(v::Vector{T}, lo::Int, hi::Int) where {T}
+    checkbounds(v, lo:hi)
     mn = v[lo]
     mx = mn
     @inbounds for i in (lo + 1):hi
