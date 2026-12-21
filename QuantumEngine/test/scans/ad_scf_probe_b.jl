@@ -287,51 +287,61 @@ end
 """
     jk_multi!(G, eri, D)
 
-`G[:, :, d] = J[D_d] − ½ K[D_d]` for every symmetric density `D[:, :, d]` of the batch, one pass
-over the integrals.
+`G[d, :, :] = J[D_d] − ½ K[D_d]` for every symmetric density `D[d, :, :]` of the batch, one pass
+over the integrals. The batch index runs fastest, so the loop over the batch of each integral reads
+and writes contiguous memory.
 """
 function jk_multi!(G::Array{Float64, 3}, eri::PackedERI, D::Array{Float64, 3})
     fill!(G, 0.0)
-    nd = size(D, 3)
     for q in eachindex(eri.values, eri.index)
-        v = eri.values[q]
         μ, ν, λ, σ = eri.index[q]
-        for d in 1:nd
-            a, b = 2v * D[λ, σ, d], 2v * D[μ, ν, d]
-            G[μ, ν, d] += a
-            G[ν, μ, d] += a
-            G[λ, σ, d] += b
-            G[σ, λ, d] += b
-            h = v / 2
-            G[μ, λ, d] -= h * D[ν, σ, d]
-            G[ν, λ, d] -= h * D[μ, σ, d]
-            G[μ, σ, d] -= h * D[ν, λ, d]
-            G[ν, σ, d] -= h * D[μ, λ, d]
-            G[λ, μ, d] -= h * D[σ, ν, d]
-            G[σ, μ, d] -= h * D[λ, ν, d]
-            G[λ, ν, d] -= h * D[σ, μ, d]
-            G[σ, ν, d] -= h * D[λ, μ, d]
-        end
+        contract_batch!(G, D, eri.values[q], μ, ν, λ, σ)
+    end
+    return G
+end
+
+# The eight permutations of one weighted integral `v = (μν|λσ)` added to `G[:, :, :]` for every
+# density of the batch: `P_λσ` to `J_μν`, `P_νσ` to `K_μλ`, and their images.
+function contract_batch!(G::Array{Float64, 3}, D::Array{Float64, 3}, v::Float64, μ::Int, ν::Int, λ::Int, σ::Int)
+    w = 2v
+    h = v / 2
+    for d in axes(D, 1)
+        a = w * D[d, λ, σ]
+        b = w * D[d, μ, ν]
+        G[d, μ, ν] += a
+        G[d, ν, μ] += a
+        G[d, λ, σ] += b
+        G[d, σ, λ] += b
+        G[d, μ, λ] -= h * D[d, ν, σ]
+        G[d, ν, λ] -= h * D[d, μ, σ]
+        G[d, μ, σ] -= h * D[d, ν, λ]
+        G[d, ν, σ] -= h * D[d, μ, λ]
+        G[d, λ, μ] -= h * D[d, σ, ν]
+        G[d, σ, μ] -= h * D[d, λ, ν]
+        G[d, λ, ν] -= h * D[d, σ, μ]
+        G[d, σ, ν] -= h * D[d, λ, μ]
     end
     return G
 end
 
 # (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o,
-# with `D`, `GD` (n × n × batch), `T1` (n × nocc), `T2` (n × n) and `T3` (nvirt × n) as scratch.
+# with `D`, `GD` (batch × n × n), `T1` (n × nocc), `T2` (n × n) and `T3` (nvirt × n) as scratch.
 function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
     for d in axes(U, 3)
         mul!(T1, Cv, view(U, :, :, d))
         mul!(T2, T1, Co')
-        D[:, :, d] .= 2 .* (T2 .+ T2')
+        D[d, :, :] .= 2 .* (T2 .+ T2')
     end
     jk_multi!(GD, eri, D)
     for d in axes(U, 3)
-        mul!(T3, Cv', view(GD, :, :, d))
+        T2 .= view(GD, d, :, :)
+        mul!(T3, Cv', T2)
         mul!(view(AU, :, :, d), T3, Co)
         AU[:, :, d] .+= Δε .* view(U, :, :, d)
     end
     return AU
 end
+
 """
     solve_cphf(rhs, eri, Co, Cv, εo, εv; tol, maxiter) -> (U, iterations)
 
@@ -344,7 +354,7 @@ function solve_cphf(rhs::Array{Float64, 3}, eri, Co, Cv, εo, εv; tol = 1.0e-10
     n = size(Co, 1)
     nd = size(rhs, 3)
     b = [norm(view(rhs, :, :, d)) for d in 1:nd]
-    D, GD = zeros(n, n, nd), zeros(n, n, nd)
+    D, GD = zeros(nd, n, n), zeros(nd, n, n)
     T1, T2, T3 = zeros(n, size(Co, 2)), zeros(n, n), zeros(size(Cv, 2), n)
     U = rhs ./ Δε
     AU = similar(U)
@@ -451,21 +461,21 @@ function probe_hessian_b(mol::Molecule, bs::BasisSet{Float64}, C::Matrix{Float64
         for x in 1:N
             Dss[:, :, x] .= -2 .* (Co * (Co' * Sx[:, :, x] * Co) * Co')
         end
-        GD = similar(Dss)
-        jk_multi!(GD, eri, Dss)
+        GD = zeros(N, n, n)
+        jk_multi!(GD, eri, permutedims(Dss, (3, 1, 2)))
         Q = zeros(n - nocc, nocc, N)
         for x in 1:N
-            Q[:, :, x] .= .-(Cv' * (Fx[:, :, x] .+ GD[:, :, x]) * Co .- (Cv' * Sx[:, :, x] * Co) .* εo')
+            Q[:, :, x] .= .-(Cv' * (Fx[:, :, x] .+ GD[x, :, :]) * Co .- (Cv' * Sx[:, :, x] * Co) .* εo')
         end
         U, its = solve_cphf(Q, eri, Co, Cv, εo, εv; tol)
         for x in 1:N
             Py = 2 .* (Cv * U[:, :, x] * Co')
             Px[:, :, x] .= Py .+ Py' .+ Dss[:, :, x]
         end
-        jk_multi!(GD, eri, Px)
+        jk_multi!(GD, eri, permutedims(Px, (3, 1, 2)))
         for x in 1:N
             Py = Px[:, :, x]
-            Wx[:, :, x] .= 0.5 .* (Py * F * P .+ P * (Fx[:, :, x] .+ GD[:, :, x]) * P .+ P * F * Py)
+            Wx[:, :, x] .= 0.5 .* (Py * F * P .+ P * (Fx[:, :, x] .+ GD[x, :, :]) * P .+ P * F * Py)
         end
     end
     H = copy(Hfix)
