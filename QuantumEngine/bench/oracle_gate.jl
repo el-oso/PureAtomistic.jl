@@ -36,7 +36,9 @@
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients|geometry|vibrations] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients|geometry|vibrations] [--oracle-only] [--mac] [--kernels k1,k2]
+#
+# `--kernels` keeps only the groups that hold one of the named kernels.
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
 # `DFT_ROWS`), the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
@@ -288,7 +290,7 @@ const SCHWARZ_CUT = 1.0e-12
 # `core_guess`).
 # The geometry cases (`GEOMETRY_ROWS`) use it only for the harness's untimed guess: H3 takes 1.
 const NOCC = Dict(
-    "h2" => 1, "h2_min" => 1, "h3" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
+    "h2" => 1, "h2_min" => 1, "h3" => 1, "h3_ts" => 1, "h3_saddle" => 1, "water_opt" => 5, "water_min" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
 )
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
@@ -1434,13 +1436,15 @@ const GRADIENT_ROWS = (
 # `scf_convergence` 1e-6) and `water_pbe_631g_opt_1e10` (`water_opt`, PBE/6-31G, grid level 1,
 # 1e-10); `neb_total` the CLI's `run neb` on H3 from `h3` to `h3_product` (the collinear endpoints of
 # step 07a's Q10, RHF input at multiplicity 2, which the oracle runs unrestricted; 5 images, climbing
-# image); `lindh`, `ric_build` and `ric_backtransform` the Lindh inverse Hessian, the redundant
+# image); `ts_total` the CLI's `run ts` on H3 from `h3_ts` (the climbing image of the
+# `h3_neb_sto3g` capture) and `irc_total` its `run irc` from `h3_saddle` (the saddle of the `h3_ts_sto3g`
+# capture), both UHF/STO-3G doublets; `lindh`, `ric_build` and `ric_backtransform` the Lindh inverse Hessian, the redundant
 # internals with B⁺ and one back-transformation of a fixed step on water, benzene and tetraglycine
 # (`geometry_qp/peptide.jl`); `constraint_step` the gradient projection and the constraint restore
 # for the first n constraints of `CONSTRAINTS` (bonds as two 0-based atom indices, angles as three
 # with the vertex in the middle). The harness (`bench/oracle_harness`) defines each kernel's call and
 # its check. Rows are (kernel, case, settings); the settings enter the cache key and the arguments.
-const GEOMETRY_KERNELS = ("opt_total", "neb_total", "lindh", "ric_build", "ric_backtransform", "constraint_step")
+const GEOMETRY_KERNELS = ("opt_total", "neb_total", "ts_total", "irc_total", "lindh", "ric_build", "ric_backtransform", "constraint_step")
 const GEOMETRY_THREADS = (1, 4)
 const CONSTRAINTS = Dict(
     "water" => ["0,1", "0,2", "1,0,2"],
@@ -1454,6 +1458,8 @@ const GEOMETRY_ROWS = (
     ("opt_total", "h2", (; basis = "sto-3g", multiplicity = 1, scf_convergence = 1.0e-6)),
     ("opt_total", "water_opt", (; basis = "6-31g", functional = "pbe", grid_level = 1, multiplicity = 1, scf_convergence = 1.0e-10)),
     ("neb_total", "h3", (; basis = "sto-3g", multiplicity = 2, scf_convergence = 1.0e-6, product = "h3_product")),
+    ("ts_total", "h3_ts", (; basis = "sto-3g", multiplicity = 2, scf_convergence = 1.0e-6)),
+    ("irc_total", "h3_saddle", (; basis = "sto-3g", multiplicity = 2, scf_convergence = 1.0e-6)),
     [(k, c, (;)) for k in ("lindh", "ric_build", "ric_backtransform") for c in ("water", "benzene", "tetraglycine")]...,
     [("constraint_step", c, (; constraints = constraint_spec(c, n))) for (c, ns) in (("water", (1, 3)), ("benzene", (1, 3, 6, 12)), ("tetraglycine", (1, 3, 6, 12))) for n in ns]...,
 )
@@ -1499,8 +1505,8 @@ run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
 const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS..., VIBRATIONS_KERNELS...)
 
-# The geometry runs `measure` times: every row.
-qe_geometry_runs() = geometry_runs()
+# The geometry runs `measure` times: every row but `ts_total` and `irc_total`, which `measure` does not time.
+qe_geometry_runs() = [r for r in geometry_runs() if !(only(r.kernels) in ("ts_total", "irc_total"))]
 
 # The QuantumEngine kernels that time the oracle kernels `ks` of a run: `opt_total` is timed by each
 # of `OPT_VARIANTS`, the others by their own arm.
@@ -1695,7 +1701,7 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 # The rows whose peak resident memory both arms report: the whole-SCF rows and the whole gradient.
-rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "hessian_total", "freq_ir_total"), run.kernels)
+rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total", "ts_total", "irc_total", "hessian_total", "freq_ir_total"), run.kernels)
 
 scf_settings(case, kernel) =
     (
@@ -2272,6 +2278,8 @@ function drive(args)
     runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() :
         groups == "dft" ? dft_runs() : groups == "geometry" ? geometry_runs() : groups == "vibrations" ? vibrations_runs() :
         gradient_runs(mktempdir())
+    only_kernels = getopt(args, "kernels", nothing)
+    isnothing(only_kernels) || filter!(r -> any(in(split(only_kernels, ',')), r.kernels), runs)
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")

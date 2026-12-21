@@ -70,7 +70,8 @@ use quantum_engine::system::parser_xyz::read_xyz;
 use quantum_engine::optimization::constraints::{Constraint, ConstraintSet};
 use quantum_engine::optimization::lindh::compute_lindh_inverse_hessian;
 use quantum_engine::optimization::neb::{NebBand, optimize_neb};
-use quantum_engine::optimization::optimizer::{OptimizationMethod, OptimizationOptions, optimize_geometry};
+use quantum_engine::optimization::irc::{IrcOptions, compute_irc};
+use quantum_engine::optimization::optimizer::{OptimizationMethod, OptimizationOptions, optimize_geometry, optimize_saddle_point};
 use quantum_engine::optimization::redundant_internals::{Primitive, RedundantInternalCoordinates};
 use quantum_engine::optimization::synchronous_transit::linear_synchronous_transit;
 use quantum_engine::spectroscopy::ir::calculate_ir_intensities;
@@ -129,6 +130,8 @@ const ALL_KERNELS: &[&str] = &[
     "g_total",
     "opt_total",
     "neb_total",
+    "ts_total",
+    "irc_total",
     "lindh",
     "ric_build",
     "ric_backtransform",
@@ -189,9 +192,10 @@ const HESSIAN_KERNELS: &[&str] = &["hessian_total", "freq_ir_total"];
 const THERMO_CONDITIONS: (f64, f64, f64) = (298.15, 1.0, 1.0);
 
 /// The whole runs of the CLI's geometry modes, each timed as one call from the input geometry: `opt_total`
-/// (`optimize`, `runners/geom_opt.rs:12-66`) and `neb_total` (`run neb`, `runners/geom_opt.rs:129-166`). They
+/// (`optimize`, `runners/geom_opt.rs:12-66`), `neb_total` (`run neb`, `runners/geom_opt.rs:129-166`),
+/// `ts_total` (`run ts`, `runners/geom_opt.rs:88-113`) and `irc_total` (`run irc`, `runners/geom_opt.rs:208-242`). They
 /// take the SCF options of `--method`, `--grid-level`, `--multiplicity` and `--scf-convergence`.
-const WHOLE_RUN_KERNELS: &[&str] = &["opt_total", "neb_total"];
+const WHOLE_RUN_KERNELS: &[&str] = &["opt_total", "neb_total", "ts_total", "irc_total"];
 
 /// The NEB of `neb_total`: images, spring constant (the input default `neb_k`), climbing image,
 /// and the steps and step size the CLI passes to `optimize_neb` (`runners/geom_opt.rs:150-152`).
@@ -199,6 +203,10 @@ const NEB_IMAGES: usize = 5;
 const NEB_K: f64 = 0.1;
 const NEB_STEPS: usize = 30;
 const NEB_STEP_SIZE: f64 = 0.1;
+
+/// The steps of `ts_total`: the CLI passes the input's `max_iterations` (default 50,
+/// `input/types.rs:238`) as `max_steps` (`runners/geom_opt.rs:96`).
+const TS_MAX_STEPS: usize = 50;
 
 /// The internal-coordinate step of `ric_backtransform` is `B dx` with `dx_k = RIC_DX sin(k + 1)` bohr
 /// (Cartesian k, from 0): a step along the coordinates the molecule has.
@@ -356,7 +364,7 @@ fn parse_args() -> Args {
         }
         if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) || HESSIAN_KERNELS.contains(&k.as_str()) {
             if args.grid_level.is_some() != args.method.is_some() {
-                fail("kernels g_total, opt_total, neb_total, hessian_total, freq_ir_total: --grid-level comes with a --method and Hartree-Fock takes neither");
+                fail("kernels g_total, opt_total, neb_total, ts_total, irc_total, hessian_total, freq_ir_total: --grid-level comes with a --method and Hartree-Fock takes neither");
             }
             continue;
         }
@@ -405,7 +413,7 @@ fn parse_args() -> Args {
             let open = args.multiplicity > 1;
             let bad = match *k {
                 "scf_uhf" | "vxc_uks" => !open,
-                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" | "hessian_total" | "freq_ir_total" => false,
+                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" | "ts_total" | "irc_total" | "hessian_total" | "freq_ir_total" => false,
                 _ => open,
             };
             if bad {
@@ -1355,6 +1363,39 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
             add_field("energies", format!("[{}]", e.join(", ")));
             add_field("peak_rss_bytes", peak_rss_bytes().to_string());
             (a, b, images.len(), vec![images.iter().map(|i| i.energy).sum()])
+        }
+        // One `optimize_saddle_point` from the input geometry as the CLI's `run ts` calls it
+        // (`runners/geom_opt.rs:95-107`: at most the input default `max_iterations` (50) steps,
+        // gradient 5e-4, the other options at their defaults). The check is the final energy and
+        // `count` the steps.
+        "ts_total" => {
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let opt_opts = OptimizationOptions { max_steps: TS_MAX_STEPS, grad_tol: 5e-4, ..Default::default() };
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                optimize_saddle_point(&st.atoms, &args.basis, st.nelec, &opts, &opt_opts, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("ts_total: {e}")))
+            });
+            add_field("converged", r.converged.to_string());
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, r.num_steps, vec![r.final_energy])
+        }
+        // One `compute_irc` from the input geometry as the CLI's `run irc` calls it
+        // (`runners/geom_opt.rs:217-236`: the input defaults step 0.10, 30 points, both directions,
+        // the transition vector from the Lindh model). The check is the sum of the path's
+        // energies and `count` its number of points; the line adds the energies, backward end first.
+        "irc_total" => {
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let irc_opts = IrcOptions::default();
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                compute_irc(&st.atoms, &args.basis, st.nelec, &opts, &irc_opts, None, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("irc_total: {e}")))
+            });
+            let e: Vec<String> = r.all_points.iter().map(|p| jf(p.energy)).collect();
+            add_field("energies", format!("[{}]", e.join(", ")));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, r.all_points.len(), vec![r.all_points.iter().map(|p| p.energy).sum()])
         }
         // The Lindh model inverse Hessian of the case geometry; the check is its sum of squares.
         "lindh" => {

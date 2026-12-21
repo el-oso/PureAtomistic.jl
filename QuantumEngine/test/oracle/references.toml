@@ -515,6 +515,36 @@ zpe = 0.012484
 log = "8a1895394f2aca6071c204e1061669bc201611ca0fe4bec705236eccab15da7b"
 stdout = "a7bee30518ece453f97484a8b3a182fa4876bb006e95030330a8cb1dfd07bf7f"
 
+[case.h3_irc_sto3g]
+input = '''
+# H + H2 -> H2 + H intrinsic reaction coordinate from the saddle of h3_ts_sto3g, UHF/STO-3G doublet
+charge 0
+multiplicity 2
+run irc
+
+geometry angstrom
+H  0.0  0.0  0.514879
+H  -0.0  0.0  1.42877847
+H  -0.0  0.0  2.34267794
+end
+
+basis sto-3g
+method uhf
+'''
+source = "new: run irc from the final geometry of the h3_ts_sto3g capture (written into this input by the capture run), the input defaults irc_step_size 0.10, irc_max_points 30, irc_direction both"
+command = "run"
+extract = ["irc_profile"]
+exports = ["irc_path.xyz", "irc_profile.csv"]
+tolerance = {irc_energies = "hf.energy"}
+basis_file = "sto-3g.gbs"
+irc_energies = [-1.546351768875, -1.547086269787, -1.546883752653, -1.547122104815, -1.546883752653, -1.547086269787, -1.546351768875]
+
+[case.h3_irc_sto3g.sha256]
+"irc_path.xyz" = "a6d37180f09369858d7d58ec2488697d34206c4a6bf5dbf33f6963461b4bc66f"
+"irc_profile.csv" = "86390e2eeb091435484e979ef90f3d227bb4a95d49043a024b8591a619ffefe9"
+log = "9ea387904d6223bea70b6aafa55109cbed08985b64c938fc0e0f73be63dc8f7b"
+stdout = "2cd69a81fef5934010e48b12c7d1b48216a8e72c4d3dbfdb9f0f0f9d2d2c2102"
+
 [case.h3_neb_sto3g]
 input = '''
 # H + H2 -> H2 + H nudged elastic band, UHF/STO-3G doublet
@@ -550,6 +580,36 @@ basis_file = "sto-3g.gbs"
 log = "f882f8b414076801f6a94bcf2ab46d68dd5b26c0c17d45e6484d6dd94a77b531"
 "neb.xyz" = "51ae4578dc52eba67e244baa5e10a0744b2c35153840da6c49a36d748c65ec39"
 stdout = "07a725417a6a5b8e8038324c6a2e28e8b272181587c3e146ceef4863a54ff2a0"
+
+[case.h3_ts_sto3g]
+input = '''
+# H + H2 -> H2 + H transition-state search, UHF/STO-3G doublet
+charge 0
+multiplicity 2
+run ts
+
+geometry angstrom
+H  0.0  0.0  0.07841593
+H  0.0  0.0  1.42877847
+H  0.0  0.0  2.77914101
+end
+
+basis sto-3g
+method uhf
+'''
+source = "new: run ts from the climbing image of the h3_neb_sto3g capture (h3_neb_sto3g.neb.xyz, image 3, Å)"
+command = "run"
+extract = ["final_geometry", "opt_steps"]
+exports = []
+tolerance = {opt_energy = "hf.energy", opt_geometry = "geometry.angstrom", opt_gnorm = "gradient.norm"}
+basis_file = "sto-3g.gbs"
+opt_energy = -1.5471221048
+opt_geometry = [0.0, 0.0, 0.514879, -0.0, 0.0, 1.42877847, -0.0, 0.0, 2.34267794]
+opt_gnorm = 0.000485
+
+[case.h3_ts_sto3g.sha256]
+log = "32fe2339f40bd1433dcceaff51508396819e370ed20bdbb5c08358ec064773cb"
+stdout = "99c542761ff0341b677e5fd03e96665bc49842b1c9fdd0f12f6516afc1f77b2b"
 
 [case.h_pbe_631g_1e10]
 input = '''

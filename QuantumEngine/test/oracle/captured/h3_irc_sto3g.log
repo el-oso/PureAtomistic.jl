@@ -1,0 +1,79 @@
+Title: H + H2 -> H2 + H intrinsic reaction coordinate from the saddle of h3_ts_sto3g, UHF/STO-3G doublet
+Logging to: h3_irc_sto3g.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        H + H2 -> H2 + H intrinsic reaction coordinate from the saddle of h3_ts_sto3g, UHF/STO-3G doublet
+Method:       RHF
+Basis Set:    sto-3g
+Electrons:    3
+Multiplicity: 2
+Charge:       0
+Dispersion:   None
+Run Mode:     IRC
+Convergence:  1.0e-6
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000     0.97298030     0.00000000     0.00000000     0.51487900
+   2 H       -0.00000000     0.00000000     2.70000000    -0.00000000     0.00000000     1.42877847
+   3 H       -0.00000000     0.00000000     4.42701970    -0.00000000     0.00000000     2.34267794
+
+
+╔═══════════════════════════════════════╗
+║  INTRINSIC REACTION COORDINATE (IRC)  ║
+╚═══════════════════════════════════════╝
+
+Step size (mass-weighted): 0.1000 amu^1/2 Bohr
+Max points per direction:  30
+Direction:                Both
+
+╔════════════════════════════════════════╗
+║    INTRINSIC REACTION COORDINATE (IRC) ║
+╚════════════════════════════════════════╝
+Step Size:   0.100 amu^(1/2) * Bohr
+Max Points:  30 per direction
+Direction:   Both
+
+Evaluating Transition State reference energy and gradient...
+  TS Energy:   -1.5471221048 Hartree
+  TS |g_mw|:   4.830428e-4 Hartree / (amu^(1/2)*Bohr)
+Determining mass-weighted transition vector from lowest normal mode...
+
+--- Integrating IRC Forward (+s) Branch (sign: +1) ---
+  Step   1 | s =  +0.100 | E = -1.54688375 Eh | ΔE =   +0.150 kcal/mol | |g_q| = 5.942848e-3
+  Step   2 | s =  +0.200 | E = -1.54708627 Eh | ΔE =   +0.022 kcal/mol | |g_q| = 3.819995e-3
+  Step   3 | s =  +0.300 | E = -1.54635177 Eh | ΔE =   +0.483 kcal/mol | |g_q| = 1.842121e-2
+  -> Minimum reached (potential energy rising), stopping Forward (+s) branch.
+
+--- Integrating IRC Backward (-s) Branch (sign: -1) ---
+  Step   1 | s =  -0.100 | E = -1.54688375 Eh | ΔE =   +0.150 kcal/mol | |g_q| = 5.942848e-3
+  Step   2 | s =  -0.200 | E = -1.54708627 Eh | ΔE =   +0.022 kcal/mol | |g_q| = 3.819995e-3
+  Step   3 | s =  -0.300 | E = -1.54635177 Eh | ΔE =   +0.483 kcal/mol | |g_q| = 1.842121e-2
+  -> Minimum reached (potential energy rising), stopping Backward (-s) branch.
+
+╔═══════════════════════════════════════════════════════════════════════════════════╗
+║                        INTRINSIC REACTION COORDINATE PROFILE                      ║
+╠══════╦════════════════╦══════════════════╦═════════════════╦══════════════════════╣
+║ Step ║ s (amu½·Bohr)  ║ Energy (Hartree) ║ ΔE (kcal/mol)   ║ |g_q| (Eh/amu½·Bohr) ║
+╠══════╬════════════════╬══════════════════╬═════════════════╬══════════════════════╣
+║    0 ║        -0.300  ║ -1.5463517689  ║      +0.483     ║ 1.842121e-2 ║
+║    1 ║        -0.200  ║ -1.5470862698  ║      +0.022     ║ 3.819995e-3 ║
+║    2 ║        -0.100  ║ -1.5468837527  ║      +0.150     ║ 5.942848e-3 ║
+║    3 ║        +0.000  ║ -1.5471221048  ║      +0.000     ║ 4.830428e-4 [TS] ║
+║    4 ║        +0.100  ║ -1.5468837527  ║      +0.150     ║ 5.942848e-3 ║
+║    5 ║        +0.200  ║ -1.5470862698  ║      +0.022     ║ 3.819995e-3 ║
+║    6 ║        +0.300  ║ -1.5463517689  ║      +0.483     ║ 1.842121e-2 ║
+╚══════╩════════════════╩══════════════════╩═════════════════╩══════════════════════╝
+
+✓ IRC trajectory saved to: h3_irc_sto3g_irc_path.xyz
+✓ IRC energy profile saved to: h3_irc_sto3g_irc_profile.csv
+Calculation completed successfully.
+

@@ -1,0 +1,347 @@
+Title: H + H2 -> H2 + H transition-state search, UHF/STO-3G doublet
+Logging to: h3_ts_sto3g.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        H + H2 -> H2 + H transition-state search, UHF/STO-3G doublet
+Method:       RHF
+Basis Set:    sto-3g
+Electrons:    3
+Multiplicity: 2
+Charge:       0
+Dispersion:   None
+Run Mode:     TransitionStateSearch
+Convergence:  1.0e-6
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000     0.14818463     0.00000000     0.00000000     0.07841593
+   2 H        0.00000000     0.00000000     2.70000000     0.00000000     0.00000000     1.42877847
+   3 H        0.00000000     0.00000000     5.25181537     0.00000000     0.00000000     2.77914101
+
+
+╔════════════════════════════════════════╗
+║       TRANSITION STATE SEARCH          ║
+╚════════════════════════════════════════╝
+
+Starting Robust Saddle Point Search (EF/P-RFO)...
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.331643708287  ΔE = 2.332e0
+UHF iter   2  E =    -2.423953934763  ΔE = 9.231e-2
+UHF iter   3  E =    -2.437967790634  ΔE = 1.401e-2
+UHF iter   4  E =    -2.445013840022  ΔE = 7.046e-3
+UHF iter   5  E =    -2.448307542787  ΔE = 3.294e-3
+UHF iter   6  E =    -2.449731261713  ΔE = 1.424e-3
+UHF iter   7  E =    -2.450313016339  ΔE = 5.818e-4
+UHF iter   8  E =    -2.450541914770  ΔE = 2.289e-4
+UHF iter   9  E =    -2.450629804488  ΔE = 8.789e-5
+UHF iter  10  E =    -2.450663035266  ΔE = 3.323e-5
+UHF iter  11  E =    -2.450675479908  ΔE = 1.244e-5
+UHF iter  12  E =    -2.450680112897  ΔE = 4.633e-6
+UHF iter  13  E =    -2.450681831479  ΔE = 1.719e-6
+UHF iter  14  E =    -2.450682467571  ΔE = 6.361e-7
+[OPT] Step   0: E =     -1.4709877648 |grad| = 7.553e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.374499808483  ΔE = 2.374e0
+UHF iter   2  E =    -2.463363232221  ΔE = 8.886e-2
+UHF iter   3  E =    -2.475819733544  ΔE = 1.246e-2
+UHF iter   4  E =    -2.481743919972  ΔE = 5.924e-3
+UHF iter   5  E =    -2.484433284865  ΔE = 2.689e-3
+UHF iter   6  E =    -2.485578679006  ΔE = 1.145e-3
+UHF iter   7  E =    -2.486044719034  ΔE = 4.660e-4
+UHF iter   8  E =    -2.486228625299  ΔE = 1.839e-4
+UHF iter   9  E =    -2.486299774006  ΔE = 7.115e-5
+UHF iter  10  E =    -2.486326956517  ΔE = 2.718e-5
+UHF iter  11  E =    -2.486337260561  ΔE = 1.030e-5
+UHF iter  12  E =    -2.486341147572  ΔE = 3.887e-6
+UHF iter  13  E =    -2.486342609488  ΔE = 1.462e-6
+UHF iter  14  E =    -2.486343158307  ΔE = 5.488e-7
+[OPT] Step   1: E =     -1.4787274746 |grad| = 7.945e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.418647383685  ΔE = 2.419e0
+UHF iter   2  E =    -2.504301984400  ΔE = 8.565e-2
+UHF iter   3  E =    -2.515369771031  ΔE = 1.107e-2
+UHF iter   4  E =    -2.520321059404  ΔE = 4.951e-3
+UHF iter   5  E =    -2.522490207999  ΔE = 2.169e-3
+UHF iter   6  E =    -2.523392987350  ΔE = 9.028e-4
+UHF iter   7  E =    -2.523755225589  ΔE = 3.622e-4
+UHF iter   8  E =    -2.523897081881  ΔE = 1.419e-4
+UHF iter   9  E =    -2.523951771237  ΔE = 5.469e-5
+UHF iter  10  E =    -2.523972647874  ΔE = 2.088e-5
+UHF iter  11  E =    -2.523980568059  ΔE = 7.920e-6
+UHF iter  12  E =    -2.523983561336  ΔE = 2.993e-6
+UHF iter  13  E =    -2.523984689915  ΔE = 1.129e-6
+UHF iter  14  E =    -2.523985114813  ΔE = 4.249e-7
+[OPT] Step   2: E =     -1.4868102852 |grad| = 8.230e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.511046421234  ΔE = 2.511e0
+UHF iter   2  E =    -2.590962958379  ΔE = 7.992e-2
+UHF iter   3  E =    -2.599696992502  ΔE = 8.734e-3
+UHF iter   4  E =    -2.603099924614  ΔE = 3.403e-3
+UHF iter   5  E =    -2.604465227331  ΔE = 1.365e-3
+UHF iter   6  E =    -2.604996121544  ΔE = 5.309e-4
+UHF iter   7  E =    -2.605197959077  ΔE = 2.018e-4
+UHF iter   8  E =    -2.605273585415  ΔE = 7.563e-5
+UHF iter   9  E =    -2.605301663830  ΔE = 2.808e-5
+UHF iter  10  E =    -2.605312029913  ΔE = 1.037e-5
+UHF iter  11  E =    -2.605315843643  ΔE = 3.814e-6
+UHF iter  12  E =    -2.605317243766  ΔE = 1.400e-6
+UHF iter  13  E =    -2.605317757128  ΔE = 5.134e-7
+[OPT] Step   3: E =     -1.5034975161 |grad| = 8.377e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.609341493179  ΔE = 2.609e0
+UHF iter   2  E =    -2.684366456115  ΔE = 7.502e-2
+UHF iter   3  E =    -2.691263339261  ΔE = 6.897e-3
+UHF iter   4  E =    -2.693557575275  ΔE = 2.294e-3
+UHF iter   5  E =    -2.694507192480  ΔE = 9.496e-4
+UHF iter   6  E =    -2.694766998667  ΔE = 2.598e-4
+UHF iter   7  E =    -2.694811229620  ΔE = 4.423e-5
+UHF iter   8  E =    -2.694822961911  ΔE = 1.173e-5
+UHF iter   9  E =    -2.694827737901  ΔE = 4.776e-6
+UHF iter  10  E =    -2.694829004795  ΔE = 1.267e-6
+UHF iter  11  E =    -2.694826674219  ΔE = 2.331e-6
+UHF iter  12  E =    -2.694832677809  ΔE = 6.004e-6
+  ⚠️ SCF Oscillation detected (2 sign flips). Resetting DIIS subspace.
+  🔧 Auto-Stability: Increasing damping to 0.15
+  🔧 Auto-Stability: Applying Level Shift of 0.10 Ha
+UHF iter  13  E =    -2.694833838918  ΔE = 1.161e-6
+UHF iter  14  E =    -2.694833824308  ΔE = 1.461e-8
+[OPT] Step   4: E =     -1.5197740272 |grad| = 7.786e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.701588944788  ΔE = 2.702e0
+UHF iter   2  E =    -2.772935088333  ΔE = 7.135e-2
+UHF iter   3  E =    -2.778540818933  ΔE = 5.606e-3
+UHF iter   4  E =    -2.780137075287  ΔE = 1.596e-3
+UHF iter   5  E =    -2.780728527152  ΔE = 5.915e-4
+UHF iter   6  E =    -2.780864679891  ΔE = 1.362e-4
+UHF iter   7  E =    -2.780887203043  ΔE = 2.252e-5
+UHF iter   8  E =    -2.780892060614  ΔE = 4.858e-6
+UHF iter   9  E =    -2.780894231003  ΔE = 2.170e-6
+UHF iter  10  E =    -2.780894845111  ΔE = 6.141e-7
+[OPT] Step   5: E =     -1.5324912420 |grad| = 6.501e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.812637577760  ΔE = 2.813e0
+UHF iter   2  E =    -2.880477191147  ΔE = 6.784e-2
+UHF iter   3  E =    -2.884920572718  ΔE = 4.443e-3
+UHF iter   4  E =    -2.885963494639  ΔE = 1.043e-3
+UHF iter   5  E =    -2.886297364457  ΔE = 3.339e-4
+UHF iter   6  E =    -2.886360522144  ΔE = 6.316e-5
+UHF iter   7  E =    -2.886369947804  ΔE = 9.426e-6
+UHF iter   8  E =    -2.886371807065  ΔE = 1.859e-6
+UHF iter   9  E =    -2.886372576779  ΔE = 7.697e-7
+[OPT] Step   6: E =     -1.5431070631 |grad| = 3.926e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.859670525727  ΔE = 2.860e0
+UHF iter   2  E =    -2.926271920615  ΔE = 6.660e-2
+UHF iter   3  E =    -2.930319660519  ΔE = 4.048e-3
+UHF iter   4  E =    -2.931193788536  ΔE = 8.741e-4
+UHF iter   5  E =    -2.931501904285  ΔE = 3.081e-4
+UHF iter   6  E =    -2.931508402450  ΔE = 6.498e-6
+UHF iter   7  E =    -2.931510572208  ΔE = 2.170e-6
+UHF iter   8  E =    -2.931510773999  ΔE = 2.018e-7
+[OPT] Step   7: E =     -1.5457023347 |grad| = 2.463e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.981886117346  ΔE = 2.982e0
+UHF iter   2  E =    -3.045810632932  ΔE = 6.392e-2
+UHF iter   3  E =    -3.049027201347  ΔE = 3.217e-3
+UHF iter   4  E =    -3.049585066954  ΔE = 5.579e-4
+UHF iter   5  E =    -3.049744613276  ΔE = 1.595e-4
+UHF iter   6  E =    -3.049748737624  ΔE = 4.124e-6
+UHF iter   7  E =    -3.049749398001  ΔE = 6.604e-7
+[OPT] Step   8: E =     -1.5460621590 |grad| = 2.457e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.953784620164  ΔE = 2.954e0
+UHF iter   2  E =    -3.018263758108  ΔE = 6.448e-2
+UHF iter   3  E =    -3.021649927805  ΔE = 3.386e-3
+UHF iter   4  E =    -3.022267761486  ΔE = 6.178e-4
+UHF iter   5  E =    -3.022453107768  ΔE = 1.853e-4
+UHF iter   6  E =    -3.022457721500  ΔE = 4.614e-6
+UHF iter   7  E =    -3.022458590021  ΔE = 8.685e-7
+[OPT] Step   9: E =     -1.5468679100 |grad| = 1.166e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.892577490260  ΔE = 2.893e0
+UHF iter   2  E =    -2.958386669961  ΔE = 6.581e-2
+UHF iter   3  E =    -2.962185071084  ΔE = 3.798e-3
+UHF iter   4  E =    -2.962958605954  ΔE = 7.735e-4
+UHF iter   5  E =    -2.963216258995  ΔE = 2.577e-4
+UHF iter   6  E =    -2.963222065542  ΔE = 5.807e-6
+UHF iter   7  E =    -2.963223642564  ΔE = 1.577e-6
+UHF iter   8  E =    -2.963223823951  ΔE = 1.814e-7
+[OPT] Step  10: E =     -1.5467510612 |grad| = 1.310e-2
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.908175286621  ΔE = 2.908e0
+UHF iter   2  E =    -2.973628562354  ΔE = 6.545e-2
+UHF iter   3  E =    -2.977315881996  ΔE = 3.687e-3
+UHF iter   4  E =    -2.978046124029  ΔE = 7.302e-4
+UHF iter   5  E =    -2.978282938345  ΔE = 2.368e-4
+UHF iter   6  E =    -2.978288426673  ΔE = 5.488e-6
+UHF iter   7  E =    -2.978289781614  ΔE = 1.355e-6
+UHF iter   8  E =    -2.978289952984  ΔE = 1.714e-7
+[OPT] Step  11: E =     -1.5470140226 |grad| = 7.210e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.938786049957  ΔE = 2.939e0
+UHF iter   2  E =    -3.003575032683  ΔE = 6.479e-2
+UHF iter   3  E =    -3.007056535334  ΔE = 3.482e-3
+UHF iter   4  E =    -3.007709149901  ΔE = 6.526e-4
+UHF iter   5  E =    -3.007910000394  ΔE = 2.009e-4
+UHF iter   6  E =    -3.007914891407  ΔE = 4.891e-6
+UHF iter   7  E =    -3.007915896770  ΔE = 1.005e-6
+UHF iter   8  E =    -3.007916048491  ΔE = 1.517e-7
+[OPT] Step  12: E =     -1.5470707119 |grad| = 5.171e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.932733224539  ΔE = 2.933e0
+UHF iter   2  E =    -2.997650097652  ΔE = 6.492e-2
+UHF iter   3  E =    -3.001171072442  ΔE = 3.521e-3
+UHF iter   4  E =    -3.001838308554  ΔE = 6.672e-4
+UHF iter   5  E =    -3.002045791462  ΔE = 2.075e-4
+UHF iter   6  E =    -3.002050797375  ΔE = 5.006e-6
+UHF iter   7  E =    -3.002051863881  ΔE = 1.067e-6
+UHF iter   8  E =    -3.002052019457  ΔE = 1.556e-7
+[OPT] Step  13: E =     -1.5471089501 |grad| = 2.634e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.917413745052  ΔE = 2.917e0
+UHF iter   2  E =    -2.982661869830  ΔE = 6.525e-2
+UHF iter   3  E =    -2.986285418452  ΔE = 3.624e-3
+UHF iter   4  E =    -2.986991243960  ΔE = 7.058e-4
+UHF iter   5  E =    -2.987216548885  ΔE = 2.253e-4
+UHF iter   6  E =    -2.987221852834  ΔE = 5.304e-6
+UHF iter   7  E =    -2.987223091150  ΔE = 1.238e-6
+UHF iter   8  E =    -2.987223256565  ΔE = 1.654e-7
+[OPT] Step  14: E =     -1.5470962158 |grad| = 3.590e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.921654324946  ΔE = 2.922e0
+UHF iter   2  E =    -2.986809653641  ΔE = 6.516e-2
+UHF iter   3  E =    -2.990404418371  ΔE = 3.595e-3
+UHF iter   4  E =    -2.991099329330  ΔE = 6.949e-4
+UHF iter   5  E =    -2.991319547334  ΔE = 2.202e-4
+UHF iter   6  E =    -2.991324767787  ΔE = 5.220e-6
+UHF iter   7  E =    -2.991325955962  ΔE = 1.188e-6
+UHF iter   8  E =    -2.991326118645  ΔE = 1.627e-7
+[OPT] Step  15: E =     -1.5471152954 |grad| = 1.895e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.929315885651  ΔE = 2.929e0
+UHF iter   2  E =    -2.994305703679  ΔE = 6.499e-2
+UHF iter   3  E =    -2.997849224516  ΔE = 3.544e-3
+UHF iter   4  E =    -2.998524869578  ΔE = 6.756e-4
+UHF iter   5  E =    -2.998736197047  ΔE = 2.113e-4
+UHF iter   6  E =    -2.998741268563  ΔE = 5.072e-6
+UHF iter   7  E =    -2.998742371213  ΔE = 1.103e-6
+UHF iter   8  E =    -2.998742528976  ΔE = 1.578e-7
+[OPT] Step  16: E =     -1.5471196375 |grad| = 1.221e-3
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.927880458475  ΔE = 2.928e0
+UHF iter   2  E =    -2.992901077269  ΔE = 6.502e-2
+UHF iter   3  E =    -2.996454125166  ΔE = 3.553e-3
+UHF iter   4  E =    -2.997133335965  ΔE = 6.792e-4
+UHF iter   5  E =    -2.997346300295  ΔE = 2.130e-4
+UHF iter   6  E =    -2.997351399523  ΔE = 5.099e-6
+UHF iter   7  E =    -2.997352517715  ΔE = 1.118e-6
+UHF iter   8  E =    -2.997352676398  ΔE = 1.587e-7
+[OPT] Step  17: E =     -1.5471217954 |grad| = 6.319e-4
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.924048631825  ΔE = 2.924e0
+UHF iter   2  E =    -2.989151941871  ΔE = 6.510e-2
+UHF iter   3  E =    -2.992730587976  ΔE = 3.579e-3
+UHF iter   4  E =    -2.993419416009  ΔE = 6.888e-4
+UHF iter   5  E =    -2.993636814668  ΔE = 2.174e-4
+UHF iter   6  E =    -2.993641988306  ΔE = 5.174e-6
+UHF iter   7  E =    -2.993643149068  ΔE = 1.161e-6
+UHF iter   8  E =    -2.993643310211  ΔE = 1.611e-7
+[OPT] Step  18: E =     -1.5471208358 |grad| = 9.290e-4
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.925142992530  ΔE = 2.925e0
+UHF iter   2  E =    -2.990222616186  ΔE = 6.508e-2
+UHF iter   3  E =    -2.993793926748  ΔE = 3.571e-3
+UHF iter   4  E =    -2.994479993398  ΔE = 6.861e-4
+UHF iter   5  E =    -2.994696115930  ΔE = 2.161e-4
+UHF iter   6  E =    -2.994701268252  ΔE = 5.152e-6
+UHF iter   7  E =    -2.994702416694  ΔE = 1.148e-6
+UHF iter   8  E =    -2.994702577134  ΔE = 1.604e-7
+[OPT] Step  19: E =     -1.5471221048 |grad| = 4.850e-4
+✓ TS Search converged! Saddle Point found.
+
+Performing final SCF at transition state for final analysis...
+UHF starting: N_alpha = 2, N_beta = 1
+UHF iter   1  E =    -2.925142992530  ΔE = 2.925e0
+UHF iter   2  E =    -2.990222616186  ΔE = 6.508e-2
+UHF iter   3  E =    -2.993793926748  ΔE = 3.571e-3
+UHF iter   4  E =    -2.994479993398  ΔE = 6.861e-4
+UHF iter   5  E =    -2.994696115930  ΔE = 2.161e-4
+UHF iter   6  E =    -2.994701268252  ΔE = 5.152e-6
+UHF iter   7  E =    -2.994702416694  ΔE = 1.148e-6
+UHF iter   8  E =    -2.994702577134  ΔE = 1.604e-7
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:       -1.547122104814 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000     0.97298030     0.00000000     0.00000000     0.51487900
+   2 H       -0.00000000     0.00000000     2.70000000    -0.00000000     0.00000000     1.42877847
+   3 H       -0.00000000     0.00000000     4.42701971    -0.00000000     0.00000000     2.34267794
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1          -0.674789         -18.3619        2.0  (HOMO)
+     2          -0.359885          -9.7930        0.0  (LUMO)
+     3           0.772929          21.0325        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 H             -0.000611             -0.015663
+   2 H              0.001222              0.031325
+   3 H             -0.000611             -0.015663
+
+
+ATOMIC SPIN POPULATION (UHF Mulliken)
+-------------------------------------
+
+  Atom         Spin Density
+  ───────────────────────────────────
+   1 H              0.639722
+   2 H             -0.279444
+   3 H              0.639722
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 H             -0.008137
+   2 H              0.016274
+   3 H             -0.008137
+
+
+DIPOLE MOMENT
+-------------
+
+  X:     0.000000 au
+  Y:    -0.000000 au
+  Z:    -2.700000 au
+  Total:     2.700000 au    (6.8627 Debye)
+
+Calculation completed successfully.
+

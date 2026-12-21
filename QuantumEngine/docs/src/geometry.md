@@ -345,6 +345,67 @@ line there, with what QuantumEngine does with it; a deviation names its row in
 | `[OPT] Step %3d: E = %17.10f \|grad\| = %.3e` on every evaluation | `io/writer.rs:55-56`; `optimization/optimizer.rs:175` | ports the bytes; deviates in writing one line per step (row "the `[OPT] Step` line") |
 | output files: no trajectory; the NEB path `<base>.neb.xyz` | `runners/geom_opt.rs:196-198` | ports the NEB file; adds a trajectory (row "the files of `optimize_from_input`") |
 
+### Transition states and the IRC
+
+The same commit, same conventions. "Port", "deviation" and "not needed" refer to `saddle_point`,
+`irc` and `lst_maximum`; a deviation names its row in [Parity with the oracle](parity.md).
+
+| oracle fact | where (file:line) | QuantumEngine |
+|:--|:--|:--|
+| the TS search starts from the simplified Lindh Hessian (the model, not its inverse) of the input geometry, projected `P H P` with `P` the complement of the 3 translations and 3 rotations about the unweighted centroid (Gram–Schmidt, columns below 1e-8 dropped) | `optimization/optimizer.rs:375-377`, `:555-613` | `hessian = :model` ports the start Hessian; the reduction replaces the projection (row "rigid motions in the TS search") |
+| trust radius 0.1 at the start | `optimization/optimizer.rs:364` | ports |
+| ratio `ΔE_actual / ΔE_predicted`, `ΔE_predicted = gᵀh + ½ hᵀHh` with the Cartesian model `H` | `optimization/optimizer.rs:463`, `:482-486` | ports, the predicted change formed in the reduced eigenbasis (the same number) |
+| trust update: halve if the ratio is below 0.25 or above 2; double (at most 0.3) if it lies in (0.75, 1.25) and the step is longer than 0.9 times the trust radius; otherwise unchanged | `optimization/optimizer.rs:487-491` | ports (`_trust_update`) |
+| every step accepted; no rejection or retry | `optimization/optimizer.rs:466-499` | ports |
+| convergence: `‖g‖ < grad_tol` on the unprojected Cartesian gradient, tested before each step; no index check | `optimization/optimizer.rs:412-422` | ports with `require_all = false`; adds the index check (row "convergence of the TS search") |
+| near-zero modes: eigenvalues with `\|b\| ≤ 1e-7` dropped, both in the driver and in the step | `optimization/optimizer.rs:399-403`; `optimization/eigenvector_following.rs:29-36` | deviates: the rigid motions are removed by rank, not by an eigenvalue cutoff (row "rigid motions in the TS search") |
+| mode choice: the lowest kept mode at step 0, then the kept mode of largest `\|overlap\|` with the previous followed eigenvector | `optimization/optimizer.rs:424-449` | ports (D2 of the plan) |
+| maximized mode: `σ = (b + √(b² + 4F²))/2`, `h = −F/(b − σ)`, skipped when `\|b − σ\| ≤ 1e-14` | `optimization/eigenvector_following.rs:57-67` | ports the root in its cancellation-free form; `F = 0` takes the climbing kick (row "a TS search started at a minimum") |
+| minimized modes: `α` the lowest eigenvalue of the bordered matrix of the other kept modes, `h_i = −F_i/(b_i − α)`, skipped when `\|b_i − α\| ≤ 1e-14` | `optimization/eigenvector_following.rs:69-91` | ports; `α` from its secular equation, not a dense eigensolve |
+| the step scaled to the trust radius when longer | `optimization/eigenvector_following.rs:96-100` | ports |
+| a NaN step or one shorter than 1e-12 ends the search unconverged | `optimization/optimizer.rs:458-461` | deviates: a zero step at an index-one point is convergence of the step; the evaluator result decides (row "convergence of the TS search") |
+| the Hessian update: `ξ = Δg − H s`, `ζ = 1 − (ξᵀs)²/((sᵀs)(ξᵀξ))`, `H ← (1 − ζ) H_P + ζ H_PSB` with `H_P = H + ξξᵀ/(ξᵀs) − (Hs)(Hs)ᵀ/(sᵀHs)` and the PSB update; unchanged when `sᵀs < 1e-12`, `\|ξᵀs\| < 1e-12`, `ξᵀξ < 1e-12`, `\|sᵀHs\| < 1e-12` or the result holds a NaN | `optimization/optimizer.rs:519-553` | deviates: Bofill's mix of SR1 and PSB with weight `φ = 1 − ζ` on SR1 (S3); the oracle's first term is SR1 minus `(Hs)(Hs)ᵀ/(sᵀHs)` (row "the Hessian update of the TS search") |
+| the update is skipped after the last step | `optimization/optimizer.rs:498-501` | not needed (the last update is never read) |
+| each SCF of the search starts from the core guess, not the previous density | `optimization/optimizer.rs:476-477` | QuantumEngine's evaluator decides (06) |
+| `run ts`: `max_steps` = the input's `max_iterations` (default 50), `grad_tol` 5e-4, the other options at their defaults; no LST step; the final SCF and the exports only when converged; no trajectory file | `runners/geom_opt.rs:88-130`; `input/types.rs:238` | ports the options; adds the trajectory (row "the files of `ts_from_input`") |
+| `find_lst_maximum`: the highest energy of a given path (all points, endpoints included), each SCF from the previous density, grid level 0 | `optimization/synchronous_transit.rs:36-63` | `lst_maximum` ports the maximum over the interior points of a `npoints` band; no caller in the oracle |
+| IRC defaults: step 0.10 amu^½ bohr, 30 points per direction, `grad_tol` 5e-4, both directions | `optimization/irc.rs:43-52`; `input/types.rs:282-284` | ports |
+| IRC masses from the element symbol (`atomic_mass`) | `optimization/irc.rs:192` | ports through `atom.mass` (D7) |
+| the transition vector: the lowest eigenvector of the mass-weighted simplified Lindh model at the start, unprojected, its sign as the eigensolver returns it | `optimization/irc.rs:136-170`, `:202-207` | deviates: the reduced mass-weighted exact Hessian by default, the model with `hessian = :model`, the sign fixed (row "the IRC transition vector") |
+| the first point at `±s M^{-1/2} v`; then `x ← x − s g/(m ‖M^{-1/2} g‖)` | `optimization/irc.rs:227-236`, `:76-109`, `:276-282` | ports (`irc_step!`) |
+| stop rules, tested at each point from point 1: `‖M^{-1/2} g‖ < grad_tol`; from point 3, the energy more than 0.1 kcal/mol above the previous point (`points[step − 2]` is point `step − 1`); at most `max_points` | `optimization/irc.rs:238-274` | ports (D7) |
+| each IRC SCF starts from the previous point's density | `optimization/irc.rs:224`, `:239-240` | QuantumEngine's evaluator decides (06) |
+| the path: backward points reversed, the TS, forward points | `optimization/irc.rs:301-309` | ports (D8) |
+| `run irc` files `<base>_irc_path.xyz` (Å, `"{:2} {:14.8} {:14.8} {:14.8}"`, comment `IRC Step …`) and `<base>_irc_profile.csv` (header `step,s_amu_half_bohr,energy_hartree,delta_energy_kcal_mol,grad_norm_mw`, rows `"{},{:.6},{:.12},{:.6},{:.8e}"`) | `optimization/irc.rs:344-368`; `runners/geom_opt.rs:246-261` | ports (`write_irc_xyz`, `write_irc_csv`) |
+| the P-RFO unit test: `E = −x² + y²` at (1, 1), `g = (−2, 2)`, `H = diag(−2, 2)`, mode 0, trust 1.0, both step components −0.61803 ± 1e-4 | `tests/gradients_opt/test_ts_neb_core.rs:5-34` | `"prfo: oracle 2d model"` |
+| no TS test on a molecule; the IRC test runs H2 at 1.6 bohr forward only | `tests/gradients_opt/test_irc_and_constraints.rs:106-156` | not needed; the H3 items cover both |
+
+### Sources of the transition-state and IRC formulas
+
+The primary papers below are behind paywalls and were not read; each formula rests on the open
+secondary source named with it and on the closed-form tests of `test/geometry_prfo_tests.jl`.
+
+- **S1, P-RFO.** A. Banerjee, N. Adams, J. Simons, R. Shepard, J. Phys. Chem. 89, 52–57 (1985),
+  doi:10.1021/j100247a015; J. Baker, J. Comput. Chem. 7, 385–395 (1986),
+  doi:10.1002/jcc.540070402. Read: the Q-Chem manual, section "Eigenvector-Following"
+  (manual.q-chem.com/5.1/sect-ef.html), Eqs. (A.10)–(A.13): `λ_p` the highest root of the 2 × 2
+  bordered problem (A.11) of the maximized mode, `(b_p + √(b_p² + 4F_p²))/2`, and `λ_n` the lowest
+  root of the bordered problem (A.12) of the minimized modes. The manual's (A.13) prints the
+  minimized-mode sum with a sign whose Newton limit is uphill; the step used is `−F_i/(b_i − λ_n)`,
+  the oracle's (`optimization/eigenvector_following.rs:88`).
+- **S2, mode following by maximum overlap.** Baker 1986; read in the same manual section. The
+  oracle follows the same rule (`optimization/optimizer.rs:424-449`).
+- **S3, Bofill update.** J. M. Bofill, J. Comput. Chem. 15, 1–11 (1994),
+  doi:10.1002/jcc.540150102. Read: `H + φ ΔH_SR1 + (1 − φ) ΔH_PSB`,
+  `φ = (ξᵀs)²/((ξᵀξ)(sᵀs))`, `ξ = y − Hs`, in the documentation source of pysisyphus
+  (`optimizers/hessian_updates.py`, `bofill_update`) and in the inverse form of Levi et al.,
+  arXiv:2006.15922 (equations `eq:Bofill1`, `eq:Bofill2`), which agree.
+- **S4, IRC.** K. Fukui, Acc. Chem. Res. 14, 363–368 (1981), doi:10.1021/ar00072a001: the
+  steepest-descent path in mass-weighted Cartesians from the saddle. `s` is in amu^½ bohr with
+  `atom.mass` in amu; 0.1 kcal/mol is converted with `Units.HARTREE_TO_KCAL`.
+- **S5, trust radius.** The oracle's constants (`optimization/optimizer.rs:364`, `:486-491`); no
+  outside source.
+
 ### Oracle changes since 4a78a1d
 
 `git diff 4a78a1d 8871d5f1 -- src/optimization` touches four files; none changes a minimization or the

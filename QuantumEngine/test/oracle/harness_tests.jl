@@ -57,7 +57,7 @@ end
             "water_pbe_631g_g2_1e12", "water_pbe_631g_g3_1e10", "water_pbe_631g_g3_1e12",
             "water_pbe_631g_g4_1e10", "water_pbe_631g_g4_1e12", "water_tpss_631g_1e10",
             "water_tpss_631g_1e12", "water_pbe_631g_opt_1e10",
-            "h2_freeze_atom_opt", "h2_freeze_bond_opt", "water_freeze_angle_opt", "h3_neb_sto3g",
+            "h2_freeze_atom_opt", "h2_freeze_bond_opt", "water_freeze_angle_opt", "h3_neb_sto3g", "h3_ts_sto3g", "h3_irc_sto3g",
             "h2_rhf_sto3g_freq", "water_rhf_sto3g_freq", "water_rhf_sto3g_spectroscopy",
         ]
     )

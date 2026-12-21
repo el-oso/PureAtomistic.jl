@@ -601,6 +601,21 @@
     const _EXT_BCP_KEYS = ("r_e", "r_b", "delta_r", "rho", "laplacian", "ellipticity")
 
     """
+        irc_profile(path) -> Vector{Float64}
+
+    The energies (Ha) of the IRC profile the oracle's `run irc` writes as `<base>_irc_profile.csv`
+    (`optimization/irc.rs:360-368`: the header `step,s_amu_half_bohr,energy_hartree,delta_energy_kcal_mol,grad_norm_mw`,
+    then one row `"{},{:.6},{:.12},{:.6},{:.8e}"` per point, backward end first), in row order.
+    """
+    function irc_profile(path::AbstractString)
+        lines = filter!(!isempty, readlines(path))
+        isempty(lines) && error("oracle irc: $path is empty")
+        first(lines) == "step,s_amu_half_bohr,energy_hartree,delta_energy_kcal_mol,grad_norm_mw" ||
+            error("oracle irc: $path does not start with the oracle's header")
+        return [_float(split(l, ',')[3]) for l in lines[2:end]]
+    end
+
+    """
         ext_report(path) -> Dict{String,Float64}
 
     The critical-point report the oracle's `aimext` command writes (`analysis/aim.rs:198-336`):
@@ -773,6 +788,7 @@
         key == "opt_geometry" && return "final_geometry"
         key == "eigenvalues" && return "frequencies"
         key in ("zpe", "internal_energy", "enthalpy", "gibbs", "s_trans", "s_rot", "s_vib", "s_elec", "s_total") && return "thermo"
+        key == "irc_energies" && return "irc_profile"
         key == "ir_intensities" && return "ir_intensities"
         startswith(key, "ext_report.") && return "ext_report"
         error("oracle: no extractor for the quantity $key")
@@ -783,7 +799,8 @@
 
     The quantity `key` of `case`, read from the run's `log` and `stdout`, and from the files it
     exported, named `<case>.<extension>` in `dir`. `opt_energy` and `opt_gnorm` are the last
-    `[OPT] Step` line's; `ext_report.<k>` is the key `k` of `<case>.ext`.
+    `[OPT] Step` line's; `irc_energies` are the energies of `<case>.irc_profile.csv`; `ext_report.<k>` is the key
+    `k` of `<case>.ext`.
     """
     function quantity(case::AbstractString, key::AbstractString, log::AbstractString, stdout::AbstractString, dir::AbstractString)
         key == "total_energy" && return total_energy(log)
@@ -800,6 +817,7 @@
         key == "eigenvalues" && return eigenvalues(log)
         key == "ir_intensities" && return ir_intensities(log)
         haskey(_THERMO_ROWS, key) && return thermo(log, key)
+        key == "irc_energies" && return irc_profile(joinpath(dir, case * ".irc_profile.csv"))
         if startswith(key, "ext_report.")
             d = ext_report(joinpath(dir, case * ".ext"))
             k = chopprefix(key, "ext_report.")
