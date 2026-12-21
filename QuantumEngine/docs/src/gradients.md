@@ -255,7 +255,7 @@ verified under load on core 3 before and after it (1970 to 1980 MHz achieved), a
 per-call times, and the oracle's is the faster of its release and native builds. Speed-up is the oracle's
 time divided by QuantumEngine's: above 1 means QuantumEngine is faster. "Timed at" is the QuantumEngine
 commit of the measurement; the code each kernel runs is unchanged from that commit to the commit that adds
-this table (`g_xc_rks` runs `xc_gradient!` of the DFT module; `g_nuc` and `g_total` run the `Gradients`
+this table (`g_xc_rks` and `g_xc_uks` run `xc_gradient!` of the DFT module; `g_nuc` and `g_total` run the `Gradients`
 module, last changed by the Kohn–Sham input path before 92afbe06). The `g_xc_rks` cells run at the
 orbitals file both arms share; grid level 1 is 67516 points on water and 260398 on benzene, level 3 134130
 and 517090.
@@ -280,6 +280,14 @@ and 517090.
 | benzene | `g_xc_rks` | B3LYP | — | 3 | 4 | 1.02 s | 42.88 s | 42.23 | 34647422 |
 | water | `g_xc_rks` | TPSS | — | 1 | 1 | 97.5 ms | 1.58 s | 16.16 | ef713e5d |
 | water | `g_xc_rks` | TPSS | — | 1 | 4 | 25.2 ms | 398.9 ms | 15.8 | ef713e5d |
+| o2 | `g_xc_uks` | UKS PBE | — | 1 | 1 | 102.5 ms | 1.39 s | 13.53 | ef713e5d |
+| o2 | `g_xc_uks` | UKS PBE | — | 1 | 4 | 26.5 ms | 348 ms | 13.12 | ef713e5d |
+| o2 | `g_xc_uks` | UKS PBE | — | 3 | 1 | 199.8 ms | 2.75 s | 13.76 | ef713e5d |
+| o2 | `g_xc_uks` | UKS PBE | — | 3 | 4 | 51.3 ms | 691.5 ms | 13.47 | ef713e5d |
+| o2 | `g_xc_uks` | UKS B3LYP | — | 1 | 1 | 105.3 ms | 1.42 s | 13.44 | ef713e5d |
+| o2 | `g_xc_uks` | UKS B3LYP | — | 1 | 4 | 27.4 ms | 356.1 ms | 13.01 | ef713e5d |
+| o2 | `g_xc_uks` | UKS B3LYP | — | 3 | 1 | 206.8 ms | 2.81 s | 13.59 | ef713e5d |
+| o2 | `g_xc_uks` | UKS B3LYP | — | 3 | 4 | 53.1 ms | 707.7 ms | 13.34 | ef713e5d |
 | water | `g_nuc` | — | — | — | 1 | 80 ns | 110 ns | 1.38 | 92afbe06 |
 | benzene | `g_nuc` | — | — | — | 1 | 586 ns | 801 ns | 1.37 | 92afbe06 |
 | water | `g_total` | RHF | — | — | 1 | 17.1 ms | 1.55 s | 90.61 | 92afbe06 |
@@ -298,6 +306,8 @@ and 517090.
 | water | `g_total` | PBE0 | — | 1 | 4 | 43.6 ms | 794.8 ms | 18.21 | 92afbe06 |
 | water | `g_total` | B3LYP | — | 1 | 1 | 99.4 ms | 3.08 s | 31.02 | 92afbe06 |
 | water | `g_total` | B3LYP | — | 1 | 4 | 44.4 ms | 786.1 ms | 17.69 | 92afbe06 |
+| water | `g_total` | TPSS | — | 1 | 1 | 115.4 ms | 3.15 s | 27.33 | 67aeea21 |
+| water | `g_total` | TPSS | — | 1 | 4 | 50.3 ms | 809.4 ms | 16.08 | 67aeea21 |
 
 The smallest speed-up is 1.37 (`g_nuc`, benzene). The `g_nuc` time is taken behind a function barrier in the
 harness: the same code timed inside `_arm`'s closure measured 160 ns on water, below the oracle's 110 ns.
@@ -308,11 +318,17 @@ CPUs 1–7 and 9–15 as the other rows.
 Guards. Every cell's `check` (Σg²) agrees with the oracle's within `TOL_CHECK` or with the reference of its
 row in `bench/oracle_overrides.toml`:
 
-- The Kohn–Sham `g_total` rows (water PBE, PBE0, B3LYP, RI-J PBE; O2 UKS PBE) are guarded by QuantumEngine's
-  own converged Σg² on this CPU. The oracle's AO screening (`|φ| > 1e-15`, [Parity](parity.md), "Known
-  oracle defects") moves its value by 0.08 % to 0.5 %; QuantumEngine's gradient agrees with the 4th-order
-  central difference (step 0.005 bohr) of its own energy within 1.7e-10 to 9.1e-10 Ha/bohr over every
-  component.
+- The Kohn–Sham `g_total` rows (water PBE, PBE0, B3LYP, TPSS, RI-J PBE; O2 UKS PBE) are guarded by
+  QuantumEngine's own converged Σg² on this CPU. The oracle's AO screening (`|φ| > 1e-15`,
+  [Parity](parity.md), "Known oracle defects") moves its value by 0.08 % to 0.5 %, and by 1.9 % for TPSS,
+  whose SCF also builds τ from the unscreened orbitals: QuantumEngine's SCF converged with that screening
+  gives the oracle's TPSS energy within 2.6e-12 Ha and its Σg² within 1.2e-8 relative (PBE: 1.1e-11 Ha and
+  1.1e-6). QuantumEngine's gradient agrees with the 4th-order central difference (step 0.005 bohr) of its
+  own energy within 1.7e-10 to 9.1e-10 Ha/bohr over every component.
+- The `g_xc_uks` O2 rows: the oracle's `check` is a known oracle defect (`ORACLE_DEFECT_CHECKS`; [Parity](parity.md),
+  "Known oracle defects"), its spin gradient dropping the AOs with `|φ| ≤ 1e-15` with their derivatives; the
+  point count is still compared. QuantumEngine's gradient on these densities agrees with the 4th-order central
+  difference of its E_xc within 1.4e-9 Ha/bohr.
 - The B3LYP `g_xc_rks` rows on water and benzene are guarded by QuantumEngine run with Libxc 7.2.0's B3LYP,
   which reproduces QuantumEngine's Σg² within 3e-15 relative; the oracle's is lower by 3.4e-7 to 9.8e-7
   relative.
@@ -333,23 +349,10 @@ comparison is reported only.
 | o2 | UKS PBE | — | 1344 MiB | 1417 MiB | 843 MiB | 843 MiB |
 | water | PBE0 | — | 1631 MiB | 1617 MiB | 842 MiB | 842 MiB |
 | water | B3LYP | — | 1622 MiB | 1872 MiB | 842 MiB | 842 MiB |
-| water | TPSS | — | 1485 MiB | 1550 MiB | 847 MiB | 847 MiB |
+| water | TPSS | — | 1657 MiB | 1645 MiB | 847 MiB | 847 MiB |
 
-Cells without a verdict (Linux; QuantumEngine timed at ef713e5d, the oracle's `grid` and TPSS entries cached
-on 2026-12-21 under the clock cap of the timing queue, all CPUs at or below 2100 MHz, every process still
-pinned to CPUs 1–7 and 9–15). Each fails its `check` guard, so it has no verdict; the speed-ups below are
-from the same runs and are not verdicts.
-
-- `g_xc_uks` O2 triplet, PBE and B3LYP, levels 1 and 3, 1 and 4 threads (8 cells). The point counts agree
-  with the oracle's `grid` entries (45180 points at level 1, 89754 at level 3). The oracle's Σg² is lower
-  than QuantumEngine's by 7.2e-4 to 7.3e-4 relative (PBE) and 1.01e-3 to 1.02e-3 (B3LYP), against
-  `TOL_CHECK`; on the restricted `g_xc_rks` rows the two differ by at most 1e-6 relative. The cause is not
-  identified. Speed-ups 13.0 to 13.8 (PBE level 1: 102.5 ms against 1.39 s at 1 thread, 26.5 ms against
-  348.0 ms at 4).
-- `g_total`, water TPSS level 1, 1 and 4 threads (2 cells). The oracle's Σg² is lower than QuantumEngine's by
-  1.88e-2 relative; the other Kohn–Sham `g_total` rows carry an `oracle_overrides.toml` row with
-  QuantumEngine's finite-difference-checked Σg², and this row has none. Speed-ups 27.5 (114.8 ms against
-  3.15 s) and 15.7 (51.5 ms against 809.4 ms).
-
+The `g_xc_uks` cells are derived from the samples of their timing at ef713e5d, after the O2 check joined
+`ORACLE_DEFECT_CHECKS`. The TPSS `g_total` rows were re-timed at 67aeea21 with the converged SCF of their
+override row, under the timing queue's clock cap and pinned as the other rows.
 
 No Apple M6 cell was re-timed; the Apple M6 is a second microarchitecture and not a gate machine.

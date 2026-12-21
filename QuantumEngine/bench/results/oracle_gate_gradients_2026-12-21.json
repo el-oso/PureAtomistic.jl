@@ -1,5 +1,5 @@
 {
-  "note": "Linux timing host, clock locked at 2000 MHz and verified under load on core 3 before and after each run (1970 to 1980 MHz achieved). Every run was pinned with taskset -c 1-7,9-15: CPUs 0 and 8 do not hold the 2 GHz clock cap. Oracle arms from the stored cache; QuantumEngine arms in warm processes, 3 rounds of 10 calls, median of per-call times (Chairmarks). g_xc_rks_b3lyp lists the water rows; its benzene guard failures were before the benzene override rows and the benzene cells were re-timed in g_xc_rks_b3lyp_benzene. The g_total rows hold the oracle peak resident memory the harness printed on each cached g_total line (peak_rss_bytes, getrusage of the oracle process). The last two runs time the 12 cells that had no verdict: they hold the 8 g_xc_uks O2 cells and the water TPSS g_total cells as guard failures (no verdict) and the water TPSS g_xc_rks cells; the clock was capped by xcjob (amd_pstate active, all CPUs at or below 2100 MHz) and every process was still pinned with taskset -c 1-7,9-15, as the earlier runs.",
+  "note": "Linux timing host, clock locked at 2000 MHz and verified under load on core 3 before and after each run (1970 to 1980 MHz achieved). Every run was pinned with taskset -c 1-7,9-15: CPUs 0 and 8 do not hold the 2 GHz clock cap. Oracle arms from the stored cache; QuantumEngine arms in warm processes, 3 rounds of 10 calls, median of per-call times (Chairmarks). g_xc_rks_b3lyp lists the water rows; its benzene guard failures were before the benzene override rows and the benzene cells were re-timed in g_xc_rks_b3lyp_benzene. The g_total rows hold the oracle peak resident memory the harness printed on each cached g_total line (peak_rss_bytes, getrusage of the oracle process). The last two runs time the 12 cells that had no verdict: they hold the 8 g_xc_uks O2 cells and the water TPSS g_total cells as guard failures (no verdict) and the water TPSS g_xc_rks cells; the clock was capped by xcjob (amd_pstate active, all CPUs at or below 2100 MHz) and every process was still pinned with taskset -c 1-7,9-15, as the earlier runs. The g_xc_uks run is rederived from its stored samples after its O2 check joined ORACLE_DEFECT_CHECKS: every cell has a verdict. The water TPSS g_total cells of the run before it fail the guard of their oracle_overrides.toml row, whose value is the converged SCF arm; the last run re-times them with that arm (QuantumEngine at 67aeea21, the same clock cap and pinning).",
   "runs": [
     {
       "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
@@ -4856,37 +4856,23 @@
       "lock_verified_core": 3
     },
     {
-      "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+      "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+      "guard_failures": [],
+      "julia": "1.13.5",
+      "kernels": [
+        "g_xc_uks"
+      ],
+      "lock": "amd_pstate=active  boost=0  pin=2000-2000 MHz | core8 achieved under load = 1982 MHz | ✅ locked at 2000 MHz — safe to benchmark. | all CPUs at or below 2100 MHz",
       "oracle_builds": [
         "release",
         "native"
       ],
-      "julia": "1.13.5",
-      "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+      "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
       "qe_commit": "ef713e5d08b693113cc94f269f456a9ffd5ac434",
-      "lock": "amd_pstate=active  boost=0  pin=2000-2000 MHz | core8 achieved under load = 1982 MHz | ✅ locked at 2000 MHz — safe to benchmark. | all CPUs at or below 2100 MHz",
-      "rounds": 3,
-      "reps": 10,
-      "kernels": [
-        "g_xc_uks"
-      ],
-      "statistic": "median of per-call times: t_QE pooled over 3 rounds of 10 calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the 10 calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine first and second calls, or oracle first call, take more than 2 s has one sample in that arm instead (QuantumEngine: the second call, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE",
-      "rows": [],
-      "guard_failures": [
-        "guard failure, no verdict for o2 aux=nothing threads=1 g_xc_uks:\n  g_xc_uks check: qe/julia 0.0507494185763077, oracle/release 0.050712354226060366\n  g_xc_uks check: qe/julia 0.0507494185763077, oracle/native 0.050712354226060366",
-        "guard failure, no verdict for o2 aux=nothing threads=4 g_xc_uks:\n  g_xc_uks check: qe/julia 0.05074941857630663, oracle/release 0.050712354226000116\n  g_xc_uks check: qe/julia 0.05074941857630663, oracle/native 0.05071235422600026",
-        "guard failure, no verdict for o2 aux=nothing threads=1 g_xc_uks:\n  g_xc_uks check: qe/julia 0.05074588490152651, oracle/release 0.05070939669424155\n  g_xc_uks check: qe/julia 0.05074588490152651, oracle/native 0.05070939669424155",
-        "guard failure, no verdict for o2 aux=nothing threads=4 g_xc_uks:\n  g_xc_uks check: qe/julia 0.050745884901539105, oracle/release 0.0507093966943025\n  g_xc_uks check: qe/julia 0.050745884901539105, oracle/native 0.05070939669430265",
-        "guard failure, no verdict for o2 aux=nothing threads=1 g_xc_uks:\n  g_xc_uks check: qe/julia 0.03147940020545354, oracle/release 0.03144765462559763\n  g_xc_uks check: qe/julia 0.03147940020545354, oracle/native 0.03144765462559763",
-        "guard failure, no verdict for o2 aux=nothing threads=4 g_xc_uks:\n  g_xc_uks check: qe/julia 0.03147940020542485, oracle/release 0.031447654625564606\n  g_xc_uks check: qe/julia 0.03147940020542485, oracle/native 0.03144765462556483",
-        "guard failure, no verdict for o2 aux=nothing threads=1 g_xc_uks:\n  g_xc_uks check: qe/julia 0.031441353606873494, oracle/release 0.03140932642377058\n  g_xc_uks check: qe/julia 0.031441353606873494, oracle/native 0.03140932642377058",
-        "guard failure, no verdict for o2 aux=nothing threads=4 g_xc_uks:\n  g_xc_uks check: qe/julia 0.031441353606875166, oracle/release 0.031409326423777036\n  g_xc_uks check: qe/julia 0.031441353606875166, oracle/native 0.03140932642377726"
-      ],
       "qe_samples": [
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -4913,12 +4899,12 @@
               103247916
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -4945,12 +4931,12 @@
               103961258
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -4977,12 +4963,12 @@
               102253816
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5009,12 +4995,12 @@
               26534252
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5041,12 +5027,12 @@
               26503815
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5073,12 +5059,12 @@
               26252493
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5105,12 +5091,12 @@
               200287582
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5137,12 +5123,12 @@
               199753006
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5169,12 +5155,12 @@
               198302778
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5201,12 +5187,12 @@
               53221243
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5233,12 +5219,12 @@
               50999462
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5265,12 +5251,12 @@
               52173171
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5297,12 +5283,12 @@
               106063173
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5329,12 +5315,12 @@
               105827570
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5361,12 +5347,12 @@
               106165595
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5393,12 +5379,12 @@
               27488277
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5425,12 +5411,12 @@
               27272030
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5457,12 +5443,12 @@
               27350799
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5489,12 +5475,12 @@
               207421274
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5521,12 +5507,12 @@
               207091774
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 1,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5553,12 +5539,12 @@
               207833329
             ],
             "threads": 1
-          }
+          },
+          "threads": 1
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5585,12 +5571,12 @@
               53560702
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5617,12 +5603,12 @@
               53084636
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         },
         {
-          "case": "o2",
           "aux": null,
-          "threads": 4,
+          "case": "o2",
           "line": {
             "arm": "qe",
             "aux": null,
@@ -5649,9 +5635,231 @@
               53060119
             ],
             "threads": 4
-          }
+          },
+          "threads": 4
         }
-      ]
+      ],
+      "reps": 10,
+      "rounds": 3,
+      "rows": [
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 1,
+          "shared_orbitals": true,
+          "t_qe_ns": 102499833,
+          "t_oracle_ns": 1387007916,
+          "oracle_build": "release",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:32:12+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "39583b6ce7f6012d557fb7e10436f6640fc7a909.json",
+          "speedup": 13.53180659328489,
+          "t_oracle_release_ns": 1387007916,
+          "t_oracle_native_ns": 1388093689,
+          "min_qe_ns": 101434645,
+          "min_oracle_ns": 1380054814,
+          "count": 45180,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 4,
+          "shared_orbitals": true,
+          "t_qe_ns": 26527058,
+          "t_oracle_ns": 348021734,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:32:50+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "55f6b752ab016704e46498d261c6ebd59b692f5b.json",
+          "speedup": 13.119499870660364,
+          "t_oracle_release_ns": 349439371,
+          "t_oracle_native_ns": 348021734,
+          "min_qe_ns": 26248675,
+          "min_oracle_ns": 347421781,
+          "count": 45180,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 1,
+          "shared_orbitals": true,
+          "t_qe_ns": 199793563,
+          "t_oracle_ns": 2748487808,
+          "oracle_build": "release",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:32:55+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "d3c57804564cabd1d065246f3b5b913cfcdd2aff.json",
+          "speedup": 13.756638435843902,
+          "t_oracle_release_ns": 2748487808,
+          "t_oracle_native_ns": 2750899419,
+          "min_qe_ns": 198302778,
+          "min_oracle_ns": 2748487808,
+          "count": 89754,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 1,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 4,
+          "shared_orbitals": true,
+          "t_qe_ns": 51347893,
+          "t_oracle_ns": 691474619,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:33:09+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "54aceed28fc314ef741c696263899ae08bce98b5.json",
+          "speedup": 13.466465293911865,
+          "t_oracle_release_ns": 691870577,
+          "t_oracle_native_ns": 691474619,
+          "min_qe_ns": 50773277,
+          "min_oracle_ns": 685454609,
+          "count": 89754,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 1,
+          "shared_orbitals": true,
+          "t_qe_ns": 105327959,
+          "t_oracle_ns": 1415455992,
+          "oracle_build": "release",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:33:17+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "1dbecb6e7c748a7152397c8cb9ef0fbfe898766c.json",
+          "speedup": 13.438559005971054,
+          "t_oracle_release_ns": 1415455992,
+          "t_oracle_native_ns": 1422377927,
+          "min_qe_ns": 104668970,
+          "min_oracle_ns": 1410619685,
+          "count": 45180,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 4,
+          "shared_orbitals": true,
+          "t_qe_ns": 27374764,
+          "t_oracle_ns": 356078319,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:33:56+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "a2a5043c350a1128fdef30459a42ad6753063e1d.json",
+          "speedup": 13.00753931613803,
+          "t_oracle_release_ns": 356684227,
+          "t_oracle_native_ns": 356078319,
+          "min_qe_ns": 27206517,
+          "min_oracle_ns": 355219200,
+          "count": 45180,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 1,
+          "shared_orbitals": true,
+          "t_qe_ns": 206835792,
+          "t_oracle_ns": 2810415375,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:34:04+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "269c7ae332d26b56899a0b7a274c678645f15230.json",
+          "speedup": 13.587664629146971,
+          "t_oracle_release_ns": 2820464387,
+          "t_oracle_native_ns": 2810415375,
+          "min_qe_ns": 205359515,
+          "min_oracle_ns": 2810415375,
+          "count": 89754,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 1,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        },
+        {
+          "case": "o2",
+          "aux": null,
+          "kernel": "g_xc_uks",
+          "threads": 4,
+          "shared_orbitals": true,
+          "t_qe_ns": 53059177,
+          "t_oracle_ns": 707722347,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-18T12:34:15+0100",
+          "oracle_lock": "✅ locked at 2000 MHz — safe to benchmark.",
+          "oracle_cache": "b5fcd3e9b3c3dfb26fe0d114e1994b68f70ee55a.json",
+          "speedup": 13.33835892328296,
+          "t_oracle_release_ns": 712614569,
+          "t_oracle_native_ns": 707722347,
+          "min_qe_ns": 52627826,
+          "min_oracle_ns": 703791341,
+          "count": 89754,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": null,
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": null,
+          "maxrss_oracle_bytes": null
+        }
+      ],
+      "statistic": "median of per-call times: t_QE pooled over 3 rounds of 10 calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the 10 calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine first and second calls, or oracle first call, take more than 2 s has one sample in that arm instead (QuantumEngine: the second call, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE"
     },
     {
       "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
@@ -6122,6 +6330,305 @@
           }
         }
       ]
+    },
+    {
+      "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+      "oracle_builds": [
+        "release",
+        "native"
+      ],
+      "julia": "1.13.5",
+      "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+      "qe_commit": "67aeea214da5cca5650fd7ee7f0b4b34c002d232",
+      "lock": "amd_pstate=active  boost=0  pin=2000-2000 MHz | core8 achieved under load = 1970 MHz | ✅ locked at 2000 MHz — safe to benchmark. | all CPUs at or below 2100 MHz",
+      "rounds": 3,
+      "reps": 10,
+      "kernels": [
+        "g_total"
+      ],
+      "statistic": "median of per-call times: t_QE pooled over 3 rounds of 10 calls, the rounds run in one warm process per thread count (each group's call is preceded by a warm-up call); t_oracle over the 10 calls of the cached process of the build with the lower median (each after a warm-up call); a kernel whose QuantumEngine first and second calls, or oracle first call, take more than 2 s has one sample in that arm instead (QuantumEngine: the second call, first round only); samples_qe and samples_oracle give each cell's counts; speed-up = t_oracle / t_QE",
+      "rows": [
+        {
+          "case": "water",
+          "aux": null,
+          "kernel": "g_total",
+          "threads": 1,
+          "shared_orbitals": false,
+          "t_qe_ns": 115367434,
+          "t_oracle_ns": 3153439503,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-21T09:09:45+0100",
+          "oracle_lock": "amd_pstate=active  boost=0  pin=2000-2000 MHz | core8 achieved under load = 1982 MHz | ✅ locked at 2000 MHz — safe to benchmark. | all CPUs at or below 2100 MHz",
+          "oracle_cache": "51fe003d1262268df9d6ea03e06d30b6c9fbe2a2.json",
+          "speedup": 27.333879186391542,
+          "t_oracle_release_ns": 3225521536,
+          "t_oracle_native_ns": 3153439503,
+          "min_qe_ns": 114757022,
+          "min_oracle_ns": 3153439503,
+          "count": 0,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": {
+            "justification": "independent_reference",
+            "oracle_gap": -0.01881187,
+            "gap_unit": "relative",
+            "libxc_value": null,
+            "libxc_version": null,
+            "qe_value": 0.0021552100212721653,
+            "qe_scf": "converged",
+            "qe_cutoff": null,
+            "fd_max_error": 1.8921997302E-10,
+            "flags": []
+          },
+          "samples_qe": 30,
+          "samples_oracle": 1,
+          "maxrss_qe_bytes": 1737256960,
+          "maxrss_oracle_bytes": 888647680
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "kernel": "g_total",
+          "threads": 4,
+          "shared_orbitals": false,
+          "t_qe_ns": 50328920,
+          "t_oracle_ns": 809430786,
+          "oracle_build": "native",
+          "oracle_commit": "8871d5f15a937a6a950df38dfbbd979ca714d9a9",
+          "oracle_measured": "2026-12-21T09:10:19+0100",
+          "oracle_lock": "amd_pstate=active  boost=0  pin=2000-2000 MHz | core8 achieved under load = 1982 MHz | ✅ locked at 2000 MHz — safe to benchmark. | all CPUs at or below 2100 MHz",
+          "oracle_cache": "0e8167de2356a76fd2f9dd2bb34adb6e4c73241b.json",
+          "speedup": 16.08281651980611,
+          "t_oracle_release_ns": 1332228505,
+          "t_oracle_native_ns": 809430786,
+          "min_qe_ns": 49847494,
+          "min_oracle_ns": 790339902,
+          "count": 0,
+          "iterations_qe": null,
+          "iterations_oracle": null,
+          "override": {
+            "justification": "independent_reference",
+            "oracle_gap": -0.01881187,
+            "gap_unit": "relative",
+            "libxc_value": null,
+            "libxc_version": null,
+            "qe_value": 0.0021552100212721653,
+            "qe_scf": "converged",
+            "qe_cutoff": null,
+            "fd_max_error": 1.8921997302E-10,
+            "flags": []
+          },
+          "samples_qe": 30,
+          "samples_oracle": 10,
+          "maxrss_qe_bytes": 1724571648,
+          "maxrss_oracle_bytes": 888647680
+        }
+      ],
+      "guard_failures": [],
+      "qe_samples": [
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 1,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212721653,
+            "count": 0,
+            "energy": -76.38806998810907,
+            "kernel": "g_total",
+            "maxrss_bytes": 1737256960,
+            "median_ns": 115336561,
+            "min_ns": 115115836,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              115689274,
+              115391134,
+              115242774,
+              115242354,
+              115281988,
+              115690908,
+              115755620,
+              115835640,
+              115115836,
+              115142837
+            ],
+            "threads": 1
+          }
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 1,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212721653,
+            "count": 0,
+            "energy": -76.38806998810907,
+            "kernel": "g_total",
+            "maxrss_bytes": 1571737600,
+            "median_ns": 115493541,
+            "min_ns": 114970773,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              116327666,
+              115913036,
+              115720413,
+              116034063,
+              115338034,
+              115567335,
+              115408867,
+              115211106,
+              114970773,
+              115419748
+            ],
+            "threads": 1
+          }
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 1,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212721653,
+            "count": 0,
+            "energy": -76.38806998810907,
+            "kernel": "g_total",
+            "maxrss_bytes": 1571737600,
+            "median_ns": 115232055,
+            "min_ns": 114757022,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              115343735,
+              115231153,
+              114757022,
+              114791095,
+              115589257,
+              115748747,
+              115232957,
+              116085761,
+              115027521,
+              114902615
+            ],
+            "threads": 1
+          }
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 4,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212698065,
+            "count": 0,
+            "energy": -76.38806998810891,
+            "kernel": "g_total",
+            "maxrss_bytes": 1724571648,
+            "median_ns": 50226372,
+            "min_ns": 50129675,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              50767076,
+              50558372,
+              50209115,
+              50202933,
+              50382462,
+              50129675,
+              50212802,
+              50239943,
+              50384105,
+              50176283
+            ],
+            "threads": 4
+          }
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 4,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212698065,
+            "count": 0,
+            "energy": -76.38806998810891,
+            "kernel": "g_total",
+            "maxrss_bytes": 1633337344,
+            "median_ns": 49922114,
+            "min_ns": 49847494,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              50497087,
+              49887128,
+              49847494,
+              49879083,
+              49945659,
+              49894793,
+              49898570,
+              50043072,
+              56524658,
+              51336728
+            ],
+            "threads": 4
+          }
+        },
+        {
+          "case": "water",
+          "aux": null,
+          "threads": 4,
+          "line": {
+            "arm": "qe",
+            "aux": null,
+            "build": "julia",
+            "case": "water",
+            "check": 0.0021552100212698065,
+            "count": 0,
+            "energy": -76.38806998810891,
+            "kernel": "g_total",
+            "maxrss_bytes": 1633337344,
+            "median_ns": 50586374,
+            "min_ns": 50042511,
+            "reps": 10,
+            "samples": 10,
+            "samples_ns": [
+              50686654,
+              50275379,
+              50532774,
+              50855592,
+              50888544,
+              50042511,
+              50685682,
+              50639975,
+              50461600,
+              50522815
+            ],
+            "threads": 4
+          }
+        }
+      ],
+      "name": "g_total_tpss",
+      "measure_args": "--kernels g_total --case water --functional tpss",
+      "taskset": "1-7,9-15"
     }
   ]
 }
