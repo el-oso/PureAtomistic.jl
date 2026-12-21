@@ -28,13 +28,19 @@
     """
         spread(mol) -> (δG, δμ)
 
-    The largest difference of the gradient and of the dipole at the 1e-10 mapping from their values at
-    a tighter SCF: the noise of one evaluation in the central differences.
+    The noise of one evaluation in the central differences: the largest difference of the gradient
+    and of the dipole at the 1e-10 mapping from their values at a tighter SCF, and at least the
+    rounding of their largest terms, 16 eps times the largest nuclear-repulsion force `Z_a Z_b / R²`
+    and the largest nuclear dipole term `Z_a |R_a|`. The rounding floor matters for small symmetric
+    molecules, whose SCF reaches the same digits at both tolerances.
     """
     function spread(mol)
         _, G, μ = evaluate(mol, OPTIONS)
         _, Gt, μt = evaluate(mol, TIGHT)
-        return maximum(abs, G .- Gt), maximum(abs, μ .- μt)
+        atoms = mol.atoms
+        force = maximum(a.Z * b.Z / sum(abs2, a.position - b.position) for a in atoms for b in atoms if a !== b; init = 0.0)
+        nuclear = maximum(a.Z * sqrt(sum(abs2, a.position)) for a in atoms)
+        return max(maximum(abs, G .- Gt), 16eps() * force), max(maximum(abs, μ .- μt), 16eps() * nuclear)
     end
 end
 
