@@ -27,7 +27,7 @@ end
 The redundant internal coordinates of a molecule at one geometry: the `primitives`, their values
 `q` (bohr for a stretch, radians for the others), the B-matrix `B` (`nq × 3N`, `∂q/∂x`), the
 pseudo-inverse `Ginv` (`nq × nq`) of `G = B Bᵀ` and `Binv = Bᵀ Ginv` (`3N × nq`, the pseudo-inverse
-of `B`), and the rank of `G`. The remaining fields are scratch of [`ginverse!`](@ref) and
+of `B`), the rank of `G` and whether the molecule is `linear`. The remaining fields are scratch of [`ginverse!`](@ref) and
 [`back_transform!`](@ref). Build one with [`internals`](@ref).
 """
 mutable struct RedundantInternals{T <: AbstractFloat}
@@ -38,6 +38,7 @@ mutable struct RedundantInternals{T <: AbstractFloat}
     const Ginv::Matrix{T}
     const Binv::Matrix{T}
     rank::Int
+    linear::Bool
     const eig::EigenWorkspace{T}
     const Bw::Matrix{T}
     const Ginvw::Matrix{T}
@@ -48,13 +49,33 @@ mutable struct RedundantInternals{T <: AbstractFloat}
     const dx::Vector{T}
     function RedundantInternals{T}(primitives, natom) where {T}
         nq = length(primitives)
+        nc = 3natom
+        # The eleven arrays that are not the eigensolver's share one zeroed block.
+        mem = Memory{T}(undef, 2nq + 4 * nc * nq + 2 * nq^2 + 2nq + nc + 1)
+        fill!(mem, zero(T))
+        o1 = 1
+        o2 = o1 + nq
+        o3 = o2 + nq * nc
+        o4 = o3 + nq^2
+        o5 = o4 + nc * nq
+        o6 = o5 + nq * nc
+        o7 = o6 + nq^2
+        o8 = o7 + nc * nq
+        o9 = o8 + nq
+        o10 = o9 + nq
+        o11 = o10 + nq
         return new{T}(
-            primitives, natom, zeros(T, nq), zeros(T, nq, 3natom), zeros(T, nq, nq), zeros(T, 3natom, nq), 0,
-            EigenWorkspace{T}(nq), zeros(T, nq, 3natom), zeros(T, nq, nq), zeros(T, 3natom, nq),
-            zeros(T, nq), zeros(T, nq), zeros(T, nq), zeros(T, 3natom),
+            primitives, natom, _carve(mem, o1, nq), _carve(mem, o2, nq, nc), _carve(mem, o3, nq, nq), _carve(mem, o4, nc, nq), 0, false,
+            EigenWorkspace{T}(nq), _carve(mem, o5, nq, nc), _carve(mem, o6, nq, nq), _carve(mem, o7, nc, nq),
+            _carve(mem, o8, nq), _carve(mem, o9, nq), _carve(mem, o10, nq), _carve(mem, o11, nc),
         )
     end
 end
+
+# The vector of length `n`, or the matrix of size `m × n`, that starts at entry `offset` of `mem`;
+# arrays carved from disjoint ranges of one `Memory` do not alias.
+_carve(mem::Memory{T}, offset::Int, n::Int) where {T} = Base.wrap(Array, memoryref(mem, offset), (n,))
+_carve(mem::Memory{T}, offset::Int, m::Int, n::Int) where {T} = Base.wrap(Array, memoryref(mem, offset), (m, n))
 
 # Throws unless `bytes`, the memory the workspace `what` holds, is within `limit`.
 function _check_memory(what::String, bytes::Integer, limit::Integer)
@@ -362,12 +383,39 @@ end
 # rounding of `G` exceeds it, a relative floor of `nq eps` times the largest eigenvalue.
 _cutoff(λmax::T, nq::Int) where {T} = max(T(1.0e-7), nq * eps(T) * λmax)
 
+# `Ginv = G⁻¹` for the symmetric positive semidefinite `G` by its Cholesky factorization, when
+# that is the pseudo-inverse: returns whether it is. `1 / ‖G⁻¹‖_F` is at most the smallest eigenvalue,
+# and `tr G` at least the largest, so a bound above `_cutoff(tr G, nq)` shows that no eigenvalue is
+# dropped. `G` is not modified; on `false` `Ginv` holds scratch.
+function _cholesky_inverse!(Ginv::Matrix{T}, G::Matrix{T}) where {T}
+    nq = size(G, 1)
+    copyto!(Ginv, G)
+    iszero(potrf!('U', Ginv)[2]) || return false
+    potri!('U', Ginv)
+    s = zero(T)
+    trace = zero(T)
+    for j in 1:nq
+        trace += G[j, j]
+        s += Ginv[j, j]^2
+        for i in 1:(j - 1)
+            s += 2 * Ginv[i, j]^2
+            Ginv[j, i] = Ginv[i, j]
+        end
+    end
+    return sqrt(s) * _cutoff(trace, nq) < 1
+end
+
 # `Ginv = G⁺` and `Binv = Bᵀ G⁺` from `B`, with `G = B Bᵀ` and its symmetric eigendecomposition in
-# `eig`; returns the number of eigenvalues above the cutoff.
-function _pseudo_inverse!(Binv::Matrix{T}, Ginv::Matrix{T}, B::Matrix{T}, eig::EigenWorkspace{T}) where {T}
+# `eig`; returns the number of eigenvalues above the cutoff. With `try_inverse`, a `G` that
+# `_cholesky_inverse!` accepts skips the eigendecomposition.
+function _pseudo_inverse!(Binv::Matrix{T}, Ginv::Matrix{T}, B::Matrix{T}, eig::EigenWorkspace{T}, try_inverse::Bool = false) where {T}
     nq = size(B, 1)
     iszero(nq) && return 0
     mul!(eig.B, B, B')
+    if try_inverse && _cholesky_inverse!(Ginv, eig.B)
+        mul!(Binv, B', Ginv)
+        return nq
+    end
     symmetric_eigen!(eig.λ, eig.V, eig.B, eig)
     cut = _cutoff(eig.λ[nq], nq)
     rank = 0
@@ -389,10 +437,14 @@ end
 
 Compute from `ri.B` the pseudo-inverse `ri.Ginv` of `G = B Bᵀ` by its symmetric eigendecomposition,
 dropping eigenvalues below 1e-7 (and below `nq eps` times the largest, which exceeds 1e-7 only in
-single precision), `ri.Binv = Bᵀ Ginv` and `ri.rank`, the number of eigenvalues kept.
+single precision), `ri.Binv = Bᵀ Ginv` and `ri.rank`, the number of eigenvalues kept. When the primitives
+are no more than the internal degrees of freedom (`3N − 6`, `3N − 5` if `ri.linear`), `G` can have full
+rank and its Cholesky inverse is tried first; it is the result when its Frobenius norm shows that
+no eigenvalue is below the cutoff.
 """
 function ginverse!(ri::RedundantInternals)
-    ri.rank = _pseudo_inverse!(ri.Binv, ri.Ginv, ri.B, ri.eig)
+    try_inverse = length(ri.primitives) <= 3ri.natom - (ri.linear ? 5 : 6)
+    ri.rank = _pseudo_inverse!(ri.Binv, ri.Ginv, ri.B, ri.eig, try_inverse)
     return ri
 end
 
@@ -421,9 +473,10 @@ function internals(mol::Molecule{T}; torsions::Bool = true, memory_limit_bytes::
     ri = RedundantInternals{T}(prims, n)
     primitive_values!(ri.q, ri, X)
     bmatrix!(ri, X)
+    ri.linear = n > 1 && _collinear(X)
     ginverse!(ri)
     # The torsion-free set is the oracle's primitive list, which does not span a ring: not checked.
-    required = !torsions || n <= 1 ? 0 : _collinear(X) ? 3n - 5 : 3n - 6
+    required = !torsions || n <= 1 ? 0 : ri.linear ? 3n - 5 : 3n - 6
     ri.rank >= required ||
         throw(ArgumentError(@msg("geometry: the $(length(ri.primitives)) primitives span $(ri.rank) of the $(required) internal degrees of freedom; use CartesianBFGS() for this molecule")))
     return ri

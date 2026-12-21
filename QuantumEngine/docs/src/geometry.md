@@ -250,7 +250,12 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
   - `lindh`: `model_hessian!` with `Val(:lindh_simplified)` and the Cholesky inverse of it;
     the count is `3N`.
   - `ric_build`: `internals(mol; torsions = false)` (the oracle's primitives, `count` the number of
-    primitives), with B and B⁺.
+    primitives), with B and B⁺. The oracle's `RedundantInternalCoordinates::build` does the same work:
+    it generates the primitives, their values and B-matrix, and the pseudo-inverse of `G = B Bᵀ` (an
+    SVD, cutoff 1e-7), allocating all of them in the call. `ginverse!` tries a Cholesky inverse of `G`
+    first when the primitives are no more than the internal degrees of freedom, and accepts it when
+    `1 / ‖G⁻¹‖_F` exceeds the cutoff (a lower bound on the smallest eigenvalue); otherwise the
+    eigendecomposition runs. `RedundantInternals` takes its eleven arrays from one block of memory.
   - `ric_backtransform`: `back_transform!` of `dq = B dx`, `dx_k = 0.01 sin(k + 1)` bohr, on a fresh
     copy of the starting geometry, 10 iterations at most.
   - `constraint_step`: `constraint_rows!`, `constrained_step!` (the KKT solve with the Lindh Hessian) and
@@ -269,12 +274,12 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 | lindh | benzene | 36 | 4 | 25 µs | 42.8 µs | 1.71 | gated |
 | lindh | tetraglycine | 93 | 1 | 183.04 µs | 414.72 µs | 2.27 | gated |
 | lindh | tetraglycine | 93 | 4 | 183.1 µs | 422.99 µs | 2.31 | gated |
-| ric_build | water | 3 | 1 | 3.06 µs | 2.26 µs | 0.74 | gated |
-| ric_build | water | 3 | 4 | 2.99 µs | 2.27 µs | 0.76 | gated |
-| ric_build | benzene | 30 | 1 | 79.6 µs | 106.73 µs | 1.34 | gated |
-| ric_build | benzene | 30 | 4 | 78.99 µs | 106.59 µs | 1.35 | gated |
-| ric_build | tetraglycine | 79 | 1 | 765.89 µs | 1.32 ms | 1.72 | gated |
-| ric_build | tetraglycine | 79 | 4 | 769.44 µs | 1.36 ms | 1.77 | gated |
+| ric_build | water | 3 | 1 | 2.22 µs | 2.26 µs | 1.02 | gated |
+| ric_build | water | 3 | 4 | 2.16 µs | 2.27 µs | 1.05 | gated |
+| ric_build | benzene | 30 | 1 | 81.83 µs | 106.73 µs | 1.3 | gated |
+| ric_build | benzene | 30 | 4 | 82.37 µs | 106.59 µs | 1.29 | gated |
+| ric_build | tetraglycine | 79 | 1 | 779.63 µs | 1.32 ms | 1.69 | gated |
+| ric_build | tetraglycine | 79 | 4 | 767.49 µs | 1.36 ms | 1.78 | gated |
 | ric_backtransform | water | 3 | 1 | 4.8 µs | 7.24 µs | 1.51 | gated |
 | ric_backtransform | water | 3 | 4 | 4.75 µs | 7.25 µs | 1.52 | gated |
 | ric_backtransform | benzene | 30 | 1 | 708.99 µs | 1.12 ms | 1.59 | gated |
@@ -316,20 +321,20 @@ What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `Strict
 memory in QuantumEngine's process, which includes the Julia runtime and compiled code, and 0.86 GB in
 the oracle's.
 
-The `water` `lindh` cells (1.01 to 1.02) are within the spread of the samples; the `water` `ric_build`
-cells (0.74, 0.76) and every `constraint_step` cell (0.04 to 0.41) are below 1.
+The `water` `lindh` cells (1.01 to 1.02) are within the spread of the samples, and the `water` `ric_build`
+cell at one thread (1.02) has a margin of 1.8 %; every `constraint_step` cell (0.04 to 0.41) is below 1. The `ric_build` rows are a separate run of
+`measure --kernels ric_build` (`bench/results/oracle_gate_ric_build_2026-12-21.json`, same host and clock
+lock), after the Cholesky inverse and the single-block workspace.
 
-### Where the time goes in the cells below 1
+### Where the time goes
 
-Median times of the sub-steps in one warm process (one BLAS thread), the same clock lock:
+Median times of the sub-steps in one warm process, the same clock lock:
 
 | cell | step | time |
 |:--|:--|--:|
-| `ric_build` water | whole call | 3.08 µs |
-| | `ginverse!` (eigendecomposition of `G = B Bᵀ`, `B⁺`) | 1.86 µs |
-| | primitives, values, `B`, workspace allocation | 0.18, 0.11, 0.20, 0.48 µs |
-| `ric_build` benzene | whole call / `ginverse!` | 80.9 µs / 64.5 µs |
-| `ric_build` tetraglycine | whole call / `ginverse!` | 699 µs / 633 µs |
+| `ric_build` water | whole call (before: 3.08 µs) | 2.10 µs |
+| | `ginverse!` (Cholesky inverse of `G = B Bᵀ`, `B⁺`; before: eigendecomposition, 1.86 µs) | 0.88 µs |
+| | primitives, values, `B`, workspace construction (28 allocations; before 38) | 0.19, 0.06, 0.20, 0.35 µs |
 | `constraint_step` water n = 1 | whole call | 2.68 µs |
 | | `constrained_step!` (LU of the `(3N + m)` KKT matrix) | 1.85 µs |
 | | `restore_constraints!` | 0.76 µs |
@@ -344,6 +349,5 @@ Median times of the sub-steps in one warm process (one BLAS thread), the same cl
 | | projection plus restore | 2.8 / 21.4 µs |
 
 `constrained_step!` is 64 to 98 % of the `constraint_step` calls: it factors a dense `(3N + m)²`
-matrix, an `O((3N + m)³)` cost, while the oracle projects the gradient and restores. `ginverse!` is 60
-to 91 % of `ric_build`. Both are in `src/geometry`, not in the arm: the arm calls each once per timed
-call.
+matrix, an `O((3N + m)³)` cost, while the oracle projects the gradient and restores. It is in
+`src/geometry`, not in the arm: the arm calls it once per timed call.

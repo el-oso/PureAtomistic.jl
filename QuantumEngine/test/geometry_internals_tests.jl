@@ -192,6 +192,94 @@ end
     end
 end
 
+
+@testitem "ginverse: Cholesky inverse and eigen path" setup = [Fixtures, InternalsCheck] begin
+    using QuantumEngine.System: Atom, Molecule
+    using LinearAlgebra: Symmetric, eigvals, norm
+    using QuantumEngine.Geometry: Geometry, internals
+    # The pseudo-inverse of `ri.B` by the eigen path, in new matrices.
+    function eigen_inverse(ri)
+        Ginv = similar(ri.Ginv)
+        Binv = similar(ri.Binv)
+        rank = Geometry._pseudo_inverse!(Binv, Ginv, ri.B, ri.eig, false)
+        return Ginv, Binv, rank
+    end
+    # A full-rank G (water; H2O2 with its torsion; a linear and a bent triatomic of two stretches) takes
+    # the Cholesky inverse, which agrees with the eigen path to 64 nq eps relative to the larger norm.
+    for (mol, torsions) in ((Fixtures.water(), true), (Fixtures.h2o2(), true), (Fixtures.co2(), false), (InternalsCheck.hcn(170.0), true))
+        ri = internals(mol; torsions)
+        nq = length(ri.primitives)
+        @test ri.linear == (Geometry._collinear(Geometry._coordinates(mol)) && length(mol.atoms) > 1)
+        @test nq <= 3length(mol.atoms) - (ri.linear ? 5 : 6)
+        @test Geometry._cholesky_inverse!(similar(ri.Ginv), ri.B * ri.B')
+        Ginv, Binv, rank = eigen_inverse(ri)
+        @test rank == nq == ri.rank
+        @test norm(ri.Ginv - Ginv) <= 64 * nq * eps() * norm(Ginv)
+        @test norm(ri.Binv - Binv) <= 64 * nq * eps() * norm(Binv)
+    end
+    @test internals(Fixtures.co2(); torsions = false).linear
+    @test !internals(Fixtures.water()).linear
+    # In single precision the two paths agree to 64 nq eps(Float32).
+    ri = internals(Molecule([Atom(a.symbol, Float32.(a.position)) for a in Fixtures.h2o2().atoms]))
+    Ginv, Binv, rank = eigen_inverse(ri)
+    @test rank == length(ri.primitives) == ri.rank
+    @test norm(ri.Ginv - Ginv) <= 64 * rank * eps(Float32) * norm(Ginv)
+    # A redundant set (benzene, with torsions) skips the attempt and equals the eigen path exactly.
+    ri = internals(Fixtures.benzene())
+    @test length(ri.primitives) > 3length(Fixtures.benzene().atoms) - 6
+    Ginv, Binv, rank = eigen_inverse(ri)
+    @test ri.Ginv == Ginv && ri.Binv == Binv && ri.rank == rank
+    # A rank-deficient G (a repeated primitive row) and a near-singular one (smallest eigenvalue below
+    # the 1e-7 cutoff) are rejected by the Cholesky path and give the eigen result exactly.
+    for eps_row in (0.0, 1.0e-5)
+        ri = internals(Fixtures.water())
+        ri.B[3, :] .= ri.B[1, :] .+ eps_row .* ri.B[2, :]
+        G = ri.B * ri.B'
+        λ = eigvals(Symmetric(G))
+        @test λ[1] < 1.0e-7 < λ[2]
+        @test !Geometry._cholesky_inverse!(similar(ri.Ginv), G)
+        Geometry.ginverse!(ri)
+        Ginv, Binv, rank = eigen_inverse(ri)
+        @test ri.Ginv == Ginv && ri.Binv == Binv && ri.rank == rank
+        @test ri.rank == 2
+    end
+end
+
+@testitem "ginverse: allocation-free" tags = [:checks] setup = [Fixtures] begin
+    using StrictModeTest: @test_noalloc
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Geometry: Geometry, internals, ginverse!
+    for T in (Float64, Float32), mol in (Fixtures.water(), Fixtures.benzene())
+        ri = internals(Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms]))
+        @test (@test_noalloc ginverse!(ri)) === ri
+    end
+    # The rejected-then-eigen branch (a repeated primitive row) is allocation-free too.
+    for T in (Float64, Float32)
+        ri = internals(Molecule([Atom(a.symbol, T.(a.position)) for a in Fixtures.water().atoms]))
+        ri.B[end, :] .= ri.B[1, :]
+        @test (@test_noalloc ginverse!(ri)) === ri
+        @test ri.rank == 2
+    end
+    using StrictModeTest: test_signatures
+    sigs = Any[]
+    for T in (Float64, Float32)
+        M = Matrix{T}
+        append!(
+            sigs, [
+                (Geometry._cholesky_inverse!, (M, M)),
+                (Geometry._pseudo_inverse!, (M, M, M, Geometry.EigenWorkspace{T}, Bool)),
+                (Geometry._pseudo_inverse!, (M, M, M, Geometry.EigenWorkspace{T})),
+                (Geometry._carve, (Memory{T}, Int, Int)),
+                (Geometry._carve, (Memory{T}, Int, Int, Int)),
+                (Geometry.RedundantInternals{T}, (Vector{Geometry.Primitive}, Int)),
+            ]
+        )
+    end
+    @test all(f -> f.status === :pass, test_signatures(sigs; guarantees = (:typestable, :noboxing)))
+    noalloc = filter(s -> endswith(string(nameof(s[1])), "!"), sigs)
+    @test all(f -> f.status === :pass, test_signatures(noalloc; guarantees = (:noalloc,)))
+end
+
 @testitem "back transform: round trip" setup = [Fixtures, InternalsCheck] begin
     using QuantumEngine.Geometry: Geometry, internals, back_transform!
     # A step of 0.05 on every primitive of a molecule whose primitives are independent (water: 3 of

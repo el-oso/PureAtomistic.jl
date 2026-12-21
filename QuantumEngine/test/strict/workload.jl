@@ -2460,6 +2460,10 @@ function workload_geometry(io, water)
             Gm.bmatrix(ri, m)
             Gm.bmatrix!(ri, X)
             Gm.ginverse!(ri)
+            # A repeated primitive row: the Cholesky inverse is rejected and the eigen path runs.
+            rd = Gm.internals(m)
+            rd.B[end, :] .= rd.B[1, :]
+            Gm.ginverse!(rd)
             Gm.primitive_values!(zeros(T, length(ri.primitives)), ri, X)
             Gm.back_transform!(X, ri, fill(T(0.01), length(ri.primitives)))
             Gm.back_transform!(X, ri, fill(T(0.01), length(ri.primitives)); maxiter = 0, tol = 1.0e-4)
