@@ -1,0 +1,156 @@
+Title: Water geometry optimization - RHF/STO-3G with the H-O-H angle frozen at 100 degrees
+Logging to: water_freeze_angle_opt.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        Water geometry optimization - RHF/STO-3G with the H-O-H angle frozen at 100 degrees
+Method:       RHF
+Basis Set:    sto-3g
+Electrons:    10
+Multiplicity: 1
+Charge:       0
+Dispersion:   None
+Run Mode:     Optimization
+Convergence:  1.0e-8
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        0.00000000     1.32280829     1.32280829     0.00000000     0.70000000     0.70000000
+   3 H        0.00000000    -1.32280829     1.32280829     0.00000000    -0.70000000     0.70000000
+
+Starting geometry optimization...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.656407146584  ΔE =  0.000e0
+SCF iter   2  E = -74.236674068606  ΔE = 4.197e-1
+SCF iter   3  E = -74.486541012840  ΔE = 2.499e-1
+SCF iter   4  E = -74.712254244353  ΔE = 2.257e-1
+SCF iter   5  E = -74.953000612513  ΔE = 2.407e-1
+SCF iter   6  E = -74.962436663725  ΔE = 9.436e-3
+SCF iter   7  E = -74.962599439354  ΔE = 1.628e-4
+SCF iter   8  E = -74.962608118922  ΔE = 8.680e-6
+SCF iter   9  E = -74.962608467091  ΔE = 3.482e-7
+SCF iter  10  E = -74.962608472176  ΔE = 5.085e-9
+SCF converged in 10 iterations  E = -74.962608472176
+[OPT] Step   1: E =    -74.9626084722 |grad| = 8.076e-2
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.965789678083  ΔE = 3.181e-3
+SCF iter   2  E = -74.394168496342  ΔE = 5.716e-1
+SCF iter   3  E = -74.571570369172  ΔE = 1.774e-1
+SCF iter   4  E = -74.762499255162  ΔE = 1.909e-1
+SCF iter   5  E = -74.965809993107  ΔE = 2.033e-1
+SCF iter   6  E = -74.965820760784  ΔE = 1.077e-5
+SCF iter   7  E = -74.965823258255  ΔE = 2.497e-6
+SCF iter   8  E = -74.965823261204  ΔE = 2.949e-9
+SCF converged in 8 iterations  E = -74.965823261204
+[OPT] Step   2: E =    -74.9658232612 |grad| = 1.145e-2
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.965900066205  ΔE = 7.681e-5
+SCF iter   2  E = -74.395701401875  ΔE = 5.702e-1
+SCF iter   3  E = -74.573316160140  ΔE = 1.776e-1
+SCF iter   4  E = -74.763278766259  ΔE = 1.900e-1
+SCF iter   5  E = -74.965900438988  ΔE = 2.026e-1
+SCF iter   6  E = -74.965900538152  ΔE = 9.916e-8
+SCF iter   7  E = -74.965900555510  ΔE = 1.736e-8
+SCF iter   8  E = -74.965900559500  ΔE = 3.990e-9
+SCF converged in 8 iterations  E = -74.965900559500
+[OPT] Step   3: E =    -74.9659005595 |grad| = 1.036e-3
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.965901179940  ΔE = 6.204e-7
+SCF iter   2  E = -74.395852430365  ΔE = 5.700e-1
+SCF iter   3  E = -74.573491783546  ΔE = 1.776e-1
+SCF iter   4  E = -74.763350815480  ΔE = 1.899e-1
+SCF iter   5  E = -74.965901183723  ΔE = 2.026e-1
+SCF iter   6  E = -74.965901184774  ΔE = 1.051e-9
+SCF converged in 6 iterations  E = -74.965901184774
+[OPT] Step   4: E =    -74.9659011848 |grad| = 1.624e-5
+✓ Geometry optimization CONVERGED at Step 4. Final E = -74.9659011848
+✓ Optimization converged in 4 steps
+
+Performing final SCF at optimized geometry for final analysis...
+
+Starting SCF Cycle...
+SCF iter   1  E = -74.627238279305  ΔE =  0.000e0
+SCF iter   2  E = -74.210388885918  ΔE = 4.168e-1
+SCF iter   3  E = -74.468880165132  ΔE = 2.585e-1
+SCF iter   4  E = -74.706323078583  ΔE = 2.374e-1
+SCF iter   5  E = -74.957497983661  ΔE = 2.512e-1
+SCF iter   6  E = -74.965716939022  ΔE = 8.219e-3
+SCF iter   7  E = -74.965891509564  ΔE = 1.746e-4
+SCF iter   8  E = -74.965900655654  ΔE = 9.146e-6
+SCF iter   9  E = -74.965901179568  ΔE = 5.239e-7
+SCF iter  10  E = -74.965901184729  ΔE = 5.161e-9
+SCF converged in 10 iterations  E = -74.965901184729
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:      -74.965901184729 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 O        0.00000000    -0.00000000     0.08064739     0.00000000    -0.00000000     0.04267676
+   2 H       -0.00000000     1.43229398     1.28248459    -0.00000000     0.75793733     0.67866162
+   3 H       -0.00000000    -1.43229398     1.28248459    -0.00000000    -0.75793733     0.67866162
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1         -20.251614        -551.0745        2.0 
+     2          -1.257577         -34.2204        2.0 
+     3          -0.593806         -16.1583        2.0 
+     4          -0.459792         -12.5116        2.0 
+     5          -0.392638         -10.6842        2.0  (HOMO)
+     6           0.581828          15.8323        0.0  (LUMO)
+     7           0.692593          18.8464        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 O             -0.330488             -0.231526
+   2 H              0.165244              0.115763
+   3 H              0.165244              0.115763
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 O             -0.281007
+   2 H              0.140503
+   3 H              0.140503
+
+
+DIPOLE MOMENT
+-------------
+
+  X:    -0.000000 au
+  Y:    -0.000000 au
+  Z:     0.672506 au
+  Total:     0.672506 au    (1.7093 Debye)
+
+Calculation completed successfully.
+

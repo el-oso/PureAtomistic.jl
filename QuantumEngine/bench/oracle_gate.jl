@@ -30,19 +30,20 @@
 # (`kernel_oracle_commit`), one process per commit: QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE and
 # QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE are built on QUANTUM_ENGINE_ORACLE_COMMIT, and
 # QUANTUM_ENGINE_ORACLE_HARNESS_RELEASE_<commit> and QUANTUM_ENGINE_ORACLE_HARNESS_NATIVE_<commit>
-# (seven hex digits) on another pinned commit. Each oracle process runs under `/usr/bin/time`, and
-# its peak resident set size is kept in the cache entry. It needs QUANTUM_ENGINE_BASIS_DIR, and
+# (seven hex digits) on another pinned commit. The peak resident set size each oracle process
+# reports on its last line is kept in the cache entry. It needs QUANTUM_ENGINE_BASIS_DIR, and
 # records `--lock` (the clock-lock verification) verbatim, in the results and in each oracle cache
 # entry it writes:
 #
 #     julia --project=QuantumEngine/bench QuantumEngine/bench/oracle_gate.jl drive --lock "<result>"
-#         [--groups integrals|scf|dft|gradients] [--oracle-only] [--mac]
+#         [--groups integrals|scf|dft|gradients|geometry] [--oracle-only] [--mac]
 #
 # The `dft` groups (the molecular grid, the XC matrices, RI-MP2 and the whole Kohn-Sham SCF, see
-# `DFT_ROWS`) and the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
-# `GRADIENT_ROWS`) are kept out of `drive`'s QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with
-# `--oracle-only`, and `measure` times the kernels of `QE_DFT_ROW_KERNELS` (every kernel of
-# `NO_QE_ARM`) on their rows.
+# `DFT_ROWS`), the `gradients` groups (the nuclear-repulsion, XC and whole gradients, see
+# `GRADIENT_ROWS`) and the `geometry` groups (`GEOMETRY_ROWS`) are kept out of `drive`'s
+# QuantumEngine arm (`NO_QE_ARM`): `drive` runs them with `--oracle-only`. `measure` times the
+# kernels of `QE_DFT_ROW_KERNELS` on the `dft` and `gradients` rows; the `geometry` rows are not
+# among its runs.
 #
 # `measure` times the kernels it names against the cached oracle arms: every group of either set
 # that holds one of the kernels (narrowed by `--case`, `--threads`, `--aux` and `--functional`, `--aux none` and `--functional none` for
@@ -259,7 +260,10 @@ const SCHWARZ_CUT = 1.0e-12
 # The occupied counts of the guess densities: `Σ Z / 2` where the guess gap there is above
 # `GAP_MIN` (water 3.84 Ha, benzene 1.79e-6 Ha, O2 0.353 Ha, all measured with this arm's
 # `core_guess`).
-const NOCC = Dict("h2" => 1, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50)
+# The geometry cases (`GEOMETRY_ROWS`) use it only for the harness's untimed guess: H3 takes 1.
+const NOCC = Dict(
+    "h2" => 1, "h3" => 1, "water_opt" => 5, "tetraglycine" => 65, "water" => 5, "benzene" => 21, "o2" => 8, "cucl4" => 49, "zncl4" => 50,
+)
 
 # The open-shell case of the whole-SCF rows: its spin multiplicity and its (α, β) occupied counts.
 const MULTIPLICITY = Dict("h2" => 1, "water" => 1, "benzene" => 1, "o2" => 3, "cucl4" => 2, "zncl4" => 1)
@@ -1337,8 +1341,44 @@ const GRADIENT_ROWS = (
     ("g_total", "water", "pbe", 1, "rij"), ("g_total", "o2", "pbe", 1, nothing),
 )
 
+# The geometry groups (`--groups geometry`), one kernel each, at 1 and 4 threads, oracle arm only
+# (`drive --oracle-only`). `opt_total` is the CLI's `optimize` (Cartesian BFGS, `runners/geom_opt.rs`)
+# from the start geometry of the captures `h2_opt` (`h2`, RHF/STO-3G, the input's default
+# `scf_convergence` 1e-6) and `water_pbe_631g_opt_1e10` (`water_opt`, PBE/6-31G, grid level 1,
+# 1e-10); `neb_total` the CLI's `run neb` on H3 from `h3` to `h3_product` (the collinear endpoints of
+# step 07a's Q10, RHF input at multiplicity 2, which the oracle runs unrestricted; 5 images, climbing
+# image); `lindh`, `ric_build` and `ric_backtransform` the Lindh inverse Hessian, the redundant
+# internals with B⁺ and one back-transformation of a fixed step on water, benzene and tetraglycine
+# (`geometry_qp/peptide.jl`); `constraint_step` the gradient projection and the constraint restore
+# for the first n constraints of `CONSTRAINTS` (bonds as two 0-based atom indices, angles as three
+# with the vertex in the middle). The harness (`bench/oracle_harness`) defines each kernel's call and
+# its check. Rows are (kernel, case, settings); the settings enter the cache key and the arguments.
+const GEOMETRY_KERNELS = ("opt_total", "neb_total", "lindh", "ric_build", "ric_backtransform", "constraint_step")
+const GEOMETRY_THREADS = (1, 4)
+const CONSTRAINTS = Dict(
+    "water" => ["0,1", "0,2", "1,0,2"],
+    "benzene" => ["0,1", "1,2", "2,3", "3,4", "4,5", "5,0", "0,6", "1,7", "2,8", "3,9", "4,10", "5,11"],
+    "tetraglycine" => [
+        "0,1", "1,2", "2,8", "8,9", "9,10", "10,15", "15,16", "16,17", "17,22", "0,1,2", "8,9,10", "15,16,17",
+    ],
+)
+constraint_spec(case, n) = join(CONSTRAINTS[case][1:n], ';')
+const GEOMETRY_ROWS = (
+    ("opt_total", "h2", (; basis = "sto-3g", multiplicity = 1, scf_convergence = 1.0e-6)),
+    ("opt_total", "water_opt", (; basis = "6-31g", functional = "pbe", grid_level = 1, multiplicity = 1, scf_convergence = 1.0e-10)),
+    ("neb_total", "h3", (; basis = "sto-3g", multiplicity = 2, scf_convergence = 1.0e-6, product = "h3_product")),
+    [(k, c, (;)) for k in ("lindh", "ric_build", "ric_backtransform") for c in ("water", "benzene", "tetraglycine")]...,
+    [("constraint_step", c, (; constraints = constraint_spec(c, n))) for (c, ns) in (("water", (1, 3)), ("benzene", (1, 3, 6, 12)), ("tetraglycine", (1, 3, 6, 12))) for n in ns]...,
+)
+
+# The runs of the geometry groups.
+geometry_runs() = [gate_run(case, nothing, threads, (kernel,); dft = s) for (kernel, case, s) in GEOMETRY_ROWS for threads in GEOMETRY_THREADS]
+
+# The orbital basis set of `run`: `basis` of its settings, 6-31G otherwise.
+run_basis(run) = isnothing(run.dft) ? "6-31g" : get(run.dft, :basis, "6-31g")
+
 # The kernels of the groups `drive` runs with `--oracle-only`; `measure` times them on their rows.
-const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS...)
+const NO_QE_ARM = (DFT_KERNELS..., GRADIENT_KERNELS..., GEOMETRY_KERNELS...)
 
 const ROUNDS = 3
 # Criterion, which times the oracle, takes at least 10 samples; both arms use 10. A kernel whose
@@ -1465,7 +1505,7 @@ gate_run(case, aux, threads, kernels; orb = "", scf = nothing, dft = nothing) =
 whole_scf_run(run) = !isnothing(run.scf) && only(run.kernels) in SCF_KERNELS
 
 # The rows whose peak resident memory both arms report: the whole-SCF rows and the whole gradient.
-rss_row(run) = whole_scf_run(run) || "g_total" in run.kernels
+rss_row(run) = whole_scf_run(run) || any(k -> k in ("g_total", "opt_total", "neb_total"), run.kernels)
 
 scf_settings(case, kernel) =
     (
@@ -1477,7 +1517,8 @@ scf_settings(case, kernel) =
 function oracle_cache_key(build, run, kernel)
     basis = needenv("QUANTUM_ENGINE_BASIS_DIR")
     (; case, aux, threads, orb, scf) = run
-    files = aux === nothing ? ["6-31g.gbs"] : ["6-31g.gbs", "$aux.gbs"]
+    basis_file = "$(run_basis(run)).gbs"
+    files = aux === nothing ? [basis_file] : [basis_file, "$aux.gbs"]
     key = (
         oracle_commit = kernel_oracle_commit(kernel), build, cpu = cpu_model(), case, aux, threads,
         kernel, nocc = NOCC[case], reps = REPS, xyz = git_hash(case_path(case)),
@@ -1486,6 +1527,7 @@ function oracle_cache_key(build, run, kernel)
     scf === nothing || (key = merge(key, (; scf)))
     run.dft === nothing || (key = merge(key, (; run.dft...)))
     haskey(OCCUPIED, case) && (key = merge(key, (; occupied = OCCUPIED[case])))
+    !isnothing(run.dft) && haskey(run.dft, :product) && (key = merge(key, (; product_xyz = git_hash(case_path(run.dft.product)))))
     return key
 end
 
@@ -1698,6 +1740,9 @@ function run_args(run)
         haskey(run.dft, :grid_level) && append!(a, ["--grid-level", string(run.dft.grid_level)])
         haskey(run.dft, :ri) && append!(a, ["--ri", run.dft.ri])
         haskey(run.dft, :multiplicity) && append!(a, ["--multiplicity", string(run.dft.multiplicity)])
+        haskey(run.dft, :scf_convergence) && append!(a, ["--scf-convergence", string(run.dft.scf_convergence)])
+        haskey(run.dft, :product) && append!(a, ["--product", case_path(run.dft.product)])
+        haskey(run.dft, :constraints) && append!(a, ["--constraints", run.dft.constraints])
     end
     return a
 end
@@ -1756,7 +1801,7 @@ function run_oracle_arm(run, build, harness, c, env, meta)
     for (commit, binary, kernels) in batches
         hash = git_hash(binary)
         cmd = Cmd(
-            maxrss_cmd(`$binary --xyz $(case_path(run.case)) --basis 6-31g --kernels $(join(kernels, ',')) $(run_args(run)) --build $build`);
+            `$binary --xyz $(case_path(run.case)) --basis $(run_basis(run)) --kernels $(join(kernels, ',')) $(run_args(run)) --build $build`;
             dir = oracle_workdir(), env,
         )
         started = Libc.strftime("%Y-%m-%dT%H:%M:%S%z", time())
@@ -1796,24 +1841,18 @@ function oracle_batches(kernels, build, harness)
     return batches
 end
 
-# `cmd` run under the system's `time`, which reports the process's peak resident set size on stderr.
-maxrss_cmd(cmd::Cmd) = Sys.isapple() ? `/usr/bin/time -l $cmd` : `/usr/bin/time -v $cmd`
-
 """
     json_lines_maxrss(cmd) -> (lines, maxrss_bytes)
 
-The JSON lines of `cmd`'s stdout and its peak resident set size in bytes, read from the report of
-`maxrss_cmd` on stderr (macOS: bytes; GNU time: KiB). `cmd`'s stderr is passed on to `stderr`.
+The JSON lines of the harness run `cmd`, and the process's peak resident set size in bytes from
+its last line, `{"peak_rss_bytes": n}` (`getrusage` of the harness process after its last kernel),
+which is not among `lines`. `cmd`'s stderr is passed on to `stderr`.
 """
 function json_lines_maxrss(cmd::Cmd)
-    err = IOBuffer()
-    out = read(pipeline(cmd; stderr = err), String)
-    e = String(take!(err))
-    print(stderr, e)
-    m = Sys.isapple() ? match(r"(\d+)\s+maximum resident set size", e) : match(r"Maximum resident set size \(kbytes\): (\d+)", e)
-    m === nothing && error("bench: no peak resident set size in the stderr of $cmd")
-    rss = parse(Int, m.captures[1]) * (Sys.isapple() ? 1 : 1024)
-    return [to_julia(parse_json_value(l)) for l in split(out, '\n') if startswith(l, '{')], rss
+    lines = [to_julia(parse_json_value(l)) for l in split(read(cmd, String), '\n') if startswith(l, '{')]
+    (isempty(lines) || keys(last(lines)) != Set(["peak_rss_bytes"])) &&
+        error("bench: the last line of $cmd is not its peak resident set size")
+    return lines[1:(end - 1)], last(lines)["peak_rss_bytes"]
 end
 
 # The oracle arm of one group and build from its kernels' cache entries `parts`: `entry` merges
@@ -1980,12 +2019,21 @@ function cells(runs, kernels_of, qe_lines, oracle)
                     samples_qe = sum(l -> length(l["samples_ns"]), qe),
                     samples_oracle = sum(l -> length(l["samples_ns"]), [l for l in or if l["build"] == build]),
                     maxrss_qe_bytes = rss_row(run) ? maximum(l -> l["maxrss_bytes"], qe) : nothing,
-                    maxrss_oracle_bytes = rss_row(run) ? get(part.entry, "maxrss_bytes", nothing) : nothing,
+                    maxrss_oracle_bytes = rss_row(run) ? oracle_peak_rss(part.entry, kernel) : nothing,
                 ),
             )
         end
     end
     return table, failed_guards
+end
+
+# The oracle process's peak resident set size of a cache entry: `maxrss_bytes`, written with the
+# entry, or for an entry written without it the `peak_rss_bytes` the harness prints on the kernel's line
+# (`getrusage` of the same process, after the kernel's last call); `nothing` when the entry has neither.
+function oracle_peak_rss(entry, kernel)
+    haskey(entry, "maxrss_bytes") && return entry["maxrss_bytes"]
+    l = only(l for l in entry["lines"] if get(l, "kernel", "") == kernel)
+    return get(l, "peak_rss_bytes", nothing)
 end
 
 # Exits with 1 after naming every cell at or below 1, when there is one or a guard failed.
@@ -2023,10 +2071,10 @@ function drive(args)
     lock = getopt(args, "lock", nothing)
     mac = "--mac" in args
     groups = getopt(args, "groups", "integrals")
-    groups in ("integrals", "scf", "dft", "gradients") ||
-        throw(ArgumentError("bench: --groups is integrals, scf, dft or gradients, got $groups"))
+    groups in ("integrals", "scf", "dft", "gradients", "geometry") ||
+        throw(ArgumentError("bench: --groups is integrals, scf, dft, gradients or geometry, got $groups"))
     oracle_only = "--oracle-only" in args
-    (groups in ("dft", "gradients") && !oracle_only) &&
+    (groups in ("dft", "gradients", "geometry") && !oracle_only) &&
         throw(ArgumentError("bench: the $groups groups have no QuantumEngine arm; run them with --oracle-only"))
     harness = harness_binaries()
     meta = (; oracle_commit = needenv("QUANTUM_ENGINE_ORACLE_COMMIT"), rustc = readchomp(`rustc --version`), lock)
@@ -2035,7 +2083,7 @@ function drive(args)
     env["QUANTUMENGINE_COMMIT"] = qe_commit()
 
     runs = groups == "integrals" ? integral_runs(mktempdir()) : groups == "scf" ? scf_runs() :
-        groups == "dft" ? dft_runs() : gradient_runs(mktempdir())
+        groups == "dft" ? dft_runs() : groups == "geometry" ? geometry_runs() : gradient_runs(mktempdir())
     oracle = oracle_entries(runs)
     misses = count(v -> v.entry === nothing, values(oracle))
     println(stderr, "oracle arms cached: $(length(oracle) - misses) of $(length(oracle))")

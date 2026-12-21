@@ -1,0 +1,234 @@
+
+╔════════════════════════════════════════╗
+║  Quantum Engine - Ab Initio Calculator ║
+╚════════════════════════════════════════╝
+
+Reading input: h3_neb_sto3g.inp
+Title: H + H2 -> H2 + H nudged elastic band, UHF/STO-3G doublet
+Logging to: h3_neb_sto3g.log
+
+
+╔═══════════════════════╗
+║  CALCULATION SUMMARY  ║
+╚═══════════════════════╝
+
+Title:        H + H2 -> H2 + H nudged elastic band, UHF/STO-3G doublet
+Method:       RHF
+Basis Set:    sto-3g
+Electrons:    3
+Multiplicity: 2
+Charge:       0
+Dispersion:   None
+Run Mode:     NudgedElasticBand
+Convergence:  1.0e-6
+Acceleration: CPU
+
+Initial Geometry (Bohr)
+-----------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000     0.00000000     0.00000000     0.00000000     0.00000000
+   2 H        0.00000000     0.00000000     1.40000000     0.00000000     0.00000000     0.74084810
+   3 H        0.00000000     0.00000000     5.40000000     0.00000000     0.00000000     2.85755694
+
+
+╔═════════════════════════════╗
+║  NUDGED ELASTIC BAND (NEB)  ║
+╚═════════════════════════════╝
+
+Initializing NEB with 5 images...
+Spring constant k:  0.1000
+Climbing Image NEB enabled.
+Starting NEB path optimization (5 images, 30 steps)...
+UHF converged in 6 iterations
+UHF converged in 6 iterations
+UHF converged in 11 iterations
+UHF converged in 23 iterations
+UHF converged in 23 iterations
+Step   0: Max Force = 0.150301 | Energies: [-1.5819834609944174, -1.506293100069926, -1.4562511569943606, -1.5062931000699256, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 5 iterations
+UHF converged in 5 iterations
+UHF converged in 2 iterations
+UHF converged in 7 iterations
+UHF converged in 7 iterations
+UHF converged in 2 iterations
+UHF converged in 7 iterations
+UHF converged in 7 iterations
+UHF converged in 2 iterations
+UHF converged in 6 iterations
+UHF converged in 6 iterations
+Step   5: Max Force = 0.136442 | Energies: [-1.5819834609944174, -1.5167861275087828, -1.458407503449763, -1.5167861275087846, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 5 iterations
+UHF converged in 5 iterations
+UHF converged in 2 iterations
+UHF converged in 5 iterations
+UHF converged in 5 iterations
+UHF converged in 2 iterations
+UHF converged in 5 iterations
+UHF converged in 5 iterations
+UHF converged in 2 iterations
+UHF converged in 4 iterations
+UHF converged in 4 iterations
+UHF converged in 2 iterations
+UHF converged in 4 iterations
+UHF converged in 4 iterations
+Step  10: Max Force = 0.122464 | Energies: [-1.5819834609944174, -1.5255420217172846, -1.4606790511657197, -1.525542021717284, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 3 iterations
+UHF converged in 3 iterations
+UHF converged in 2 iterations
+UHF converged in 3 iterations
+UHF converged in 3 iterations
+UHF converged in 2 iterations
+UHF converged in 3 iterations
+UHF converged in 3 iterations
+UHF converged in 2 iterations
+UHF converged in 3 iterations
+UHF converged in 3 iterations
+UHF converged in 2 iterations
+UHF converged in 3 iterations
+UHF converged in 3 iterations
+Step  15: Max Force = 0.109595 | Energies: [-1.5819834609944174, -1.5328262520643696, -1.4630706451220419, -1.5328262520643703, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+Step  20: Max Force = 0.098586 | Energies: [-1.5819834609944174, -1.5389901444509886, -1.4655850982656822, -1.538990144450989, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+Step  25: Max Force = 0.089478 | Energies: [-1.5819834609944174, -1.544334952978668, -1.4682240575317806, -1.5443349529786672, -1.5819834609944163]
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+Performing final SCF analysis for optimized path images...
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+UHF converged in 2 iterations
+
+Final NEB Energy Profile
+------------------------
+
+  Image  0: E =      -1.581984 Hartree
+  Image  1: E =      -1.549078 Hartree
+  Image  2: E =      -1.470988 Hartree
+  Image  3: E =      -1.549078 Hartree
+  Image  4: E =      -1.581984 Hartree
+
+╔════════════════════════════════════════╗
+║  Barrier:   0.110996 Ha (  3.0204 eV)  ║
+╚════════════════════════════════════════╝
+
+╔═══════════════════════════════════╗
+║  SADDLE POINT ANALYSIS (IMAGE 2)  ║
+╚═══════════════════════════════════╝
+
+
+╔═════════════════╗
+║  FINAL RESULTS  ║
+╚═════════════════╝
+
+  Total Energy:       -1.470987702877 Hartree
+
+
+Final Coordinates (Bohr/Angstrom)
+---------------------------------
+
+  Atom         X [Bohr]       Y [Bohr]       Z [Bohr]      X [Ang]        Y [Ang]        Z [Ang]
+  ───────────────────────────────────────────────────────────────────────────────────────────────
+   1 H        0.00000000     0.00000000     0.14818462     0.00000000     0.00000000     0.07841593
+   2 H        0.00000000     0.00000000     2.70000000     0.00000000     0.00000000     1.42877847
+   3 H        0.00000000     0.00000000     5.25181538     0.00000000     0.00000000     2.77914101
+
+
+ORBITAL ENERGIES
+----------------
+
+  Orbital      Energy [Eh]      Energy [eV]      Occupancy
+  ───────────────────────────────────────────────────────
+     1          -0.518131         -14.0991        2.0  (HOMO)
+     2          -0.414155         -11.2697        0.0  (LUMO)
+     3           0.409398          11.1403        0.0 
+
+
+POPULATION ANALYSIS (Atomic Charges)
+------------------------------------
+
+  Atom         Mulliken Charge       Löwdin Charge
+  ──────────────────────────────────────────────────
+   1 H             -0.000408             -0.001955
+   2 H              0.000816              0.003911
+   3 H             -0.000408             -0.001955
+
+
+ATOMIC SPIN POPULATION (UHF Mulliken)
+-------------------------------------
+
+  Atom         Spin Density
+  ───────────────────────────────────
+   1 H              0.812683
+   2 H             -0.625366
+   3 H              0.812683
+
+
+BLOECHL LOCALIZED CHARGES
+-------------------------
+
+  Atom         Bloechl Charge
+  ───────────────────────────────────
+   1 H             -0.001182
+   2 H              0.002363
+   3 H             -0.001182
+
+
+DIPOLE MOMENT
+-------------
+
+  X:     0.000000 au
+  Y:     0.000000 au
+  Z:    -2.700000 au
+  Total:     2.700000 au    (6.8627 Debye)
+
+✓ NEB path saved to: h3_neb_sto3g.neb.xyz
+Calculation completed successfully.
+

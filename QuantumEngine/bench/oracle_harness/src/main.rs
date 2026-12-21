@@ -9,8 +9,8 @@
 //! sample count in `samples`. The gradient kernels' lines also hold the gradient, atom by atom.
 //! Results stay live through `black_box`. Criterion's own report goes to stdout and its files
 //! to a fresh directory per process; the per-call times are read back from its `sample.json`.
-//! Output is one JSON object per line: a header, then one line per kernel, in the format
-//! `oracle_gate.jl` reads.
+//! Output is one JSON object per line: a header, one line per kernel and the process's peak
+//! resident memory, in the format `oracle_gate.jl` reads.
 
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -67,6 +67,12 @@ use quantum_engine::scf::utils::{
 use quantum_engine::system::atom::Atom;
 use quantum_engine::system::basis_loader::build_shells;
 use quantum_engine::system::parser_xyz::read_xyz;
+use quantum_engine::optimization::constraints::{Constraint, ConstraintSet};
+use quantum_engine::optimization::lindh::compute_lindh_inverse_hessian;
+use quantum_engine::optimization::neb::{NebBand, optimize_neb};
+use quantum_engine::optimization::optimizer::{OptimizationMethod, OptimizationOptions, optimize_geometry};
+use quantum_engine::optimization::redundant_internals::{Primitive, RedundantInternalCoordinates};
+use quantum_engine::optimization::synchronous_transit::linear_synchronous_transit;
 
 const ALL_KERNELS: &[&str] = &[
     "overlap",
@@ -117,6 +123,12 @@ const ALL_KERNELS: &[&str] = &[
     "g_xc_rks",
     "g_xc_uks",
     "g_total",
+    "opt_total",
+    "neb_total",
+    "lindh",
+    "ric_build",
+    "ric_backtransform",
+    "constraint_step",
 ];
 
 const RI_KERNELS: &[&str] = &[
@@ -158,6 +170,22 @@ const DFT_KERNELS: &[&str] = &["grid", "vxc_rks", "vxc_uks", "scf_dft", "g_xc_rk
 /// `g_total` on the SCF of `--method`, `--ri` and `--charge`; `scf_dft` converges its own, timed).
 const SETUP_SCF_KERNELS: &[&str] = &["vxc_rks", "vxc_uks", "mp2", "g_total"];
 
+/// The whole runs of the CLI's geometry modes, each timed as one call from the input geometry: `opt_total`
+/// (`optimize`, `runners/geom_opt.rs:12-66`) and `neb_total` (`run neb`, `runners/geom_opt.rs:129-166`). They
+/// take the SCF options of `--method`, `--grid-level`, `--multiplicity` and `--scf-convergence`.
+const WHOLE_RUN_KERNELS: &[&str] = &["opt_total", "neb_total"];
+
+/// The NEB of `neb_total`: images, spring constant (the input default `neb_k`), climbing image,
+/// and the steps and step size the CLI passes to `optimize_neb` (`runners/geom_opt.rs:150-152`).
+const NEB_IMAGES: usize = 5;
+const NEB_K: f64 = 0.1;
+const NEB_STEPS: usize = 30;
+const NEB_STEP_SIZE: f64 = 0.1;
+
+/// The internal-coordinate step of `ric_backtransform` is `B dx` with `dx_k = RIC_DX sin(k + 1)` bohr
+/// (Cartesian k, from 0): a step along the coordinates the molecule has.
+const RIC_DX: f64 = 0.01;
+
 /// Quartets with `Q_ab Q_cd` below this are skipped in `eri_sweep`, as in the QE arm.
 const SCHWARZ_CUT: f64 = 1e-12;
 
@@ -188,6 +216,11 @@ struct Args {
     charge: isize,
     /// The density fitting of `g_total`'s SCF and gradient: `rij` (RI-J) or `rijk` (RI-J and RI-K).
     ri: Option<String>,
+    /// The product geometry (xyz) of `neb_total`.
+    product: Option<String>,
+    /// The constraints of `constraint_step`: `;`-separated groups of 0-based atom indices, two for
+    /// a bond and three (vertex in the middle) for an angle.
+    constraints: Option<String>,
 }
 
 fn fail(msg: &str) -> ! {
@@ -212,6 +245,8 @@ fn parse_args() -> Args {
     let mut grid_level = None;
     let mut charge: isize = 0;
     let mut ri = None;
+    let mut product = None;
+    let mut constraints = None;
     let mut i = 0;
     while i < argv.len() {
         let key = argv[i].as_str();
@@ -237,6 +272,8 @@ fn parse_args() -> Args {
             "--method" => method = Some(value),
             "--grid-level" => grid_level = Some(value.parse().unwrap_or_else(|_| fail(&format!("{key} takes a non-negative integer, got {value}")))),
             "--charge" => charge = value.parse().unwrap_or_else(|_| fail(&format!("{key} takes an integer, got {value}"))),
+            "--product" => product = Some(value),
+            "--constraints" => constraints = Some(value),
             "--ri" => {
                 if value != "rij" && value != "rijk" {
                     fail(&format!("{key} is rij or rijk, got {value}"));
@@ -272,6 +309,8 @@ fn parse_args() -> Args {
         grid_level,
         charge,
         ri,
+        product,
+        constraints,
     };
     if args.threads == 0 || args.nocc == 0 || args.reps == 0 || args.multiplicity == 0 {
         fail("--threads, --nocc, --reps and --multiplicity must be at least 1");
@@ -287,7 +326,7 @@ fn parse_args() -> Args {
         // `g_total` needs one with `--ri`.
         let needs_aux = if k == "scf_dft" {
             args.method.as_deref().is_some_and(|m| is_double_hybrid(&dft_method(m)))
-        } else if k == "g_total" {
+        } else if WHOLE_RUN_KERNELS.contains(&k.as_str()) || k == "g_total" {
             args.ri.is_some()
         } else {
             RI_KERNELS.contains(&k.as_str())
@@ -297,9 +336,9 @@ fn parse_args() -> Args {
                 "kernel {k}: the RI kernels (and `scf_dft` with a double hybrid, `g_total` with --ri) need --aux and the others run without it"
             ));
         }
-        if k == "g_total" {
+        if k == "g_total" || WHOLE_RUN_KERNELS.contains(&k.as_str()) {
             if args.grid_level.is_some() != args.method.is_some() {
-                fail("kernel g_total: --grid-level comes with a --method and Hartree-Fock takes neither");
+                fail("kernels g_total, opt_total, neb_total: --grid-level comes with a --method and Hartree-Fock takes neither");
             }
             continue;
         }
@@ -314,6 +353,12 @@ fn parse_args() -> Args {
     if args.ri.is_some() && args.kernels.iter().any(|k| k != "g_total") {
         fail("--ri is an option of g_total only");
     }
+    if args.product.is_some() != args.kernels.iter().any(|k| k == "neb_total") || (args.product.is_some() && args.kernels.len() != 1) {
+        fail("neb_total runs alone and needs --product, an option of neb_total only");
+    }
+    if args.constraints.is_some() != args.kernels.iter().any(|k| k == "constraint_step") || (args.constraints.is_some() && args.kernels.len() != 1) {
+        fail("constraint_step runs alone and needs --constraints, an option of constraint_step only");
+    }
     // `g_xc_uks` fills the shared orbitals `nocc ± (m − 1)/2` deep for the α and β densities.
     let uks = args.kernels.iter().any(|k| k == "g_xc_uks");
     if uks && (args.multiplicity < 2 || args.kernels.iter().any(|k| k != "g_xc_uks")) {
@@ -326,7 +371,7 @@ fn parse_args() -> Args {
         .kernels
         .iter()
         .map(String::as_str)
-        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || *k == "scf_dft")
+        .filter(|k| SCF_KERNELS.contains(k) || SETUP_SCF_KERNELS.contains(k) || WHOLE_RUN_KERNELS.contains(k) || *k == "scf_dft")
         .collect();
     if scf.is_empty() {
         if args.scf_convergence.is_some() || (args.multiplicity != 1 && !uks) || args.charge != 0 {
@@ -342,7 +387,7 @@ fn parse_args() -> Args {
             let open = args.multiplicity > 1;
             let bad = match *k {
                 "scf_uhf" | "vxc_uks" => !open,
-                "scf_dft" | "mp2" | "g_total" => false,
+                "scf_dft" | "mp2" | "g_total" | "opt_total" | "neb_total" => false,
                 _ => open,
             };
             if bad {
@@ -862,6 +907,8 @@ fn main() {
             EXTRA.lock().unwrap(),
         );
     }
+    // The last line: the process's peak resident memory, read by `oracle_gate.jl` (`json_lines_maxrss`).
+    println!("{{\"peak_rss_bytes\": {}}}", peak_rss_bytes());
 }
 
 // The fields a kernel adds to its line after `check`, each written as `, "name": value`.
@@ -1181,6 +1228,136 @@ fn run_kernel(kernel: &str, st: &Setup, args: &Args) -> (u128, u128, usize, Vec<
             add_field("component_residual", jf(residual));
             add_field("peak_rss_bytes", peak_rss_bytes().to_string());
             (a, b, 0, vec![sum_squares_grad(&g)])
+        }
+        // One `optimize_geometry` from the input geometry with the options of the CLI's `optimize`
+        // (`runners/geom_opt.rs:19-28`: Cartesian BFGS from the Lindh inverse Hessian, at most 100
+        // steps, gradient 4.5e-4, energy 1e-6) and the SCF options of the arguments. The check is
+        // the final energy and `count` the optimizer's steps.
+        "opt_total" => {
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let opt_opts = OptimizationOptions {
+                method: OptimizationMethod::BFGS,
+                max_steps: 100,
+                grad_tol: 4.5e-4,
+                energy_tol: 1e-6,
+                step_tol: 1.8e-3,
+                use_dispersion: false,
+                constraints: ConstraintSet::new(Vec::new()),
+            };
+            let (a, b, r) = time_calls(reps, || {
+                let mut writer = OutputWriter::silent();
+                optimize_geometry(&st.atoms, &args.basis, st.nelec, &opts, &opt_opts, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("opt_total: {e}")))
+            });
+            add_field("converged", r.converged.to_string());
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, r.num_steps, vec![r.final_energy])
+        }
+        // One NEB as the CLI's `run neb` runs it (`runners/geom_opt.rs:140-152`): the linear
+        // interpolation from the input geometry to `--product`, `NEB_IMAGES` images, spring constant
+        // `NEB_K`, climbing image, `NEB_STEPS` steps of size `NEB_STEP_SIZE`. The check is the sum
+        // of the final image energies, `count` the number of images; the line adds the energies.
+        "neb_total" => {
+            let product = read_xyz(args.product.as_deref().unwrap()).unwrap_or_else(|e| fail(&format!("read_xyz --product: {e}")));
+            let opts = dft_options(args, args.method.as_deref(), args.grid_level.unwrap_or(1));
+            let (a, b, images) = time_calls(reps, || {
+                let path = linear_synchronous_transit(&st.atoms, &product, NEB_IMAGES);
+                let mut band = NebBand::new(path, NEB_K);
+                band.use_climbing_image = true;
+                let mut writer = OutputWriter::silent();
+                optimize_neb(band, &args.basis, &opts, NEB_STEPS, NEB_STEP_SIZE, &mut writer)
+                    .unwrap_or_else(|e| fail(&format!("neb_total: {e}")))
+            });
+            let e: Vec<String> = images.iter().map(|i| jf(i.energy)).collect();
+            add_field("energies", format!("[{}]", e.join(", ")));
+            add_field("peak_rss_bytes", peak_rss_bytes().to_string());
+            (a, b, images.len(), vec![images.iter().map(|i| i.energy).sum()])
+        }
+        // The Lindh model inverse Hessian of the case geometry; the check is its sum of squares.
+        "lindh" => {
+            let (a, b, h) = time_calls(reps, || compute_lindh_inverse_hessian(&st.atoms));
+            (a, b, h.nrows(), vec![sum_squares(&h)])
+        }
+        // The redundant internal coordinates of the case geometry with B and B⁺; `count` is the
+        // number of primitives, the check the sum of squares of B⁺.
+        "ric_build" => {
+            let (a, b, r) = time_calls(reps, || RedundantInternalCoordinates::build(&st.atoms));
+            (a, b, r.primitives.len(), vec![sum_squares(&r.b_pinv)])
+        }
+        // One back-transformation of the internal step `dq = B dx` (`RIC_DX`) from the case geometry: the
+        // Newton loop of `RicBfgs::step` (`optimization/ric_bfgs.rs:88-107`, at most 10 iterations,
+        // |Δq| < 1e-6), which rebuilds the coordinates at each iterate. `count` is the number of
+        // primitives, the check Σ (x − x₀)²; the line adds the iterations run.
+        "ric_backtransform" => {
+            let ric = RedundantInternalCoordinates::build(&st.atoms);
+            let nprim = ric.primitives.len();
+            let x0: Vec<f64> = st.atoms.iter().flat_map(|a| a.position).collect();
+            let dx = DMatrix::from_fn(x0.len(), 1, |k, _| RIC_DX * ((k + 1) as f64).sin());
+            let q_target = DMatrix::from_vec(nprim, 1, ric.q_values.clone()) + &ric.b_matrix * dx;
+            let (a, b, (x, iters)) = time_calls(reps, || {
+                let mut x_new = x0.clone();
+                let mut iters = 0;
+                for _ in 0..10 {
+                    let current: Vec<Atom> = st.atoms.iter().enumerate()
+                        .map(|(i, at)| Atom::new(at.symbol.clone(), at.atomic_number, [x_new[i * 3], x_new[i * 3 + 1], x_new[i * 3 + 2]]))
+                        .collect();
+                    let ric_k = RedundantInternalCoordinates::build(&current);
+                    let delta_q = &q_target - DMatrix::from_vec(nprim, 1, ric_k.q_values);
+                    if delta_q.norm() < 1e-6 {
+                        break;
+                    }
+                    let delta_x = &ric_k.b_pinv * delta_q;
+                    for (xi, d) in x_new.iter_mut().zip(delta_x.iter()) {
+                        *xi += d;
+                    }
+                    iters += 1;
+                }
+                (x_new, iters)
+            });
+            add_field("iterations", iters.to_string());
+            let check = x.iter().zip(&x0).map(|(p, q)| (p - q) * (p - q)).sum();
+            (a, b, nprim, vec![check])
+        }
+        // `project_gradient` and `restore_constraints` (10 iterations, 1e-6, as after an optimizer
+        // step, `optimization/optimizer.rs:221`) for the constraints of `--constraints`, each held
+        // at its value on the case geometry. Both act on the case geometry displaced by
+        // 0.02 sin(k + 1) bohr in Cartesian k, with the gradient 0.01 cos(k + 1). `count` is the
+        // number of constraints, the check Σ g² + Σ x² after the call.
+        "constraint_step" => {
+            let set: Vec<Constraint> = args.constraints.as_deref().unwrap().split(';').map(|g| {
+                let ix: Vec<usize> = g.split(',').map(|s| s.trim().parse().unwrap_or_else(|_| fail(&format!("--constraints: bad index in {g}")))).collect();
+                if ix.iter().any(|&i| i >= st.atoms.len()) {
+                    fail(&format!("--constraints: {g} names an atom beyond {}", st.atoms.len()));
+                }
+                match ix.as_slice() {
+                    [i, j] => Constraint::FreezeBond { atom_i: *i, atom_j: *j, target: Some(Primitive::Stretch { i: *i, j: *j }.eval(&st.atoms)) },
+                    [i, j, k] => Constraint::FreezeAngle { atom_i: *i, atom_j: *j, atom_k: *k, target: Some(Primitive::Bend { i: *i, j: *j, k: *k }.eval(&st.atoms)) },
+                    _ => fail(&format!("--constraints: {g} is neither a bond nor an angle")),
+                }
+            }).collect();
+            let n = set.len();
+            let mut cs = ConstraintSet::new(set);
+            cs.initialize(&st.atoms);
+            let mut displaced = st.atoms.clone();
+            for (i, at) in displaced.iter_mut().enumerate() {
+                for c in 0..3 {
+                    at.position[c] += 0.02 * ((3 * i + c + 1) as f64).sin();
+                }
+            }
+            let g0: Vec<f64> = (0..3 * st.atoms.len()).map(|k| 0.01 * ((k + 1) as f64).cos()).collect();
+            let (a, b, (at, g)) = time_calls_batched(
+                reps,
+                || (displaced.clone(), g0.clone()),
+                |(mut at, mut g)| {
+                    cs.project_gradient(&at, &mut g);
+                    if !cs.restore_constraints(&mut at, 10, 1e-6) {
+                        fail("constraint_step: restore_constraints did not converge");
+                    }
+                    ((), (at, g))
+                },
+            );
+            let check = g.iter().map(|v| v * v).sum::<f64>() + at.iter().flat_map(|x| x.position).map(|v| v * v).sum::<f64>();
+            (a, b, n, vec![check])
         }
         // The molecular grid at `--grid-level`: `count` is its point count, the check is
         // Σ w exp(-|r|²) over its points.

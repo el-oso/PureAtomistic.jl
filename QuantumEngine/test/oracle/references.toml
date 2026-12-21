@@ -294,6 +294,66 @@ total_energy = -76.010504995309
 log = "0de8e023ba21e78be4b6c72c8a2bfc37b6c62dd3cb4db5b7b89a5829ed9fc5ea"
 stdout = "ed9fbfc48a36f2c5f03238f74ff6493c012a46c3ce6137c837ca58de3d5642d6"
 
+[case.h2_freeze_atom_opt]
+input = '''
+# H2 geometry optimization with the first atom frozen
+
+charge 0
+multiplicity 1
+
+geometry bohr
+H  0.0  0.0  -0.8
+H  0.0  0.0   0.8
+end
+
+basis sto-3g
+method rhf
+optimize
+freeze_atom 0
+'''
+source = "derived from examples/h2_opt.inp: `freeze_atom 0` added (0-based index: the first H)"
+command = "run"
+extract = ["opt_steps"]
+exports = []
+tolerance = {opt_energy = "hf.energy", opt_gnorm = "gradient.norm"}
+basis_file = "sto-3g.gbs"
+opt_energy = -1.1175058849
+opt_gnorm = 1.772e-5
+
+[case.h2_freeze_atom_opt.sha256]
+log = "5cf857b5165e8e6732e9e308fc48df665a143338fb3e2c83ae0fa4101a2d8469"
+stdout = "a861e4695ac5517dbb8b829bdec1209216ffb47a2baa4158a8d2bbd83cf378fc"
+
+[case.h2_freeze_bond_opt]
+input = '''
+# H2 geometry optimization with the bond frozen at 1.60 bohr
+
+charge 0
+multiplicity 1
+
+geometry bohr
+H  0.0  0.0  -0.8
+H  0.0  0.0   0.8
+end
+
+basis sto-3g
+method rhf
+optimize
+freeze_bond 0 1 1.60
+'''
+source = "derived from examples/h2_opt.inp: `freeze_bond 0 1 1.60` added (0-based indices, target in bohr)"
+command = "run"
+extract = ["opt_steps"]
+exports = []
+tolerance = {opt_energy = "hf.energy", opt_gnorm = "gradient.norm"}
+basis_file = "sto-3g.gbs"
+opt_energy = -1.1031409708
+opt_gnorm = 0.0
+
+[case.h2_freeze_bond_opt.sha256]
+log = "a5f91c66c1eddc72508ca98cb6ae5918671928474b3ad496b4307133074567f1"
+stdout = "c5e8a9fd6c4270da952fecdb163caba81c213e1d8d3fdc5feaf5c813defa35e0"
+
 [case.h2_opt]
 input = '''
 # H2 geometry optimization
@@ -413,6 +473,42 @@ total_energy = -1.116714325176
 [case.h2_rhf_sto3g_1e12.sha256]
 log = "044fc05edde7d6921443b5b61015710aac53a4fed295759e9bd2445ab1e64cbd"
 stdout = "a6f877710469792088450de0804bf31abb0fe358d03e0181c157edc761cad8ad"
+
+[case.h3_neb_sto3g]
+input = '''
+# H + H2 -> H2 + H nudged elastic band, UHF/STO-3G doublet
+charge 0
+multiplicity 2
+run neb
+neb_images 5
+climbing_image true
+
+geometry bohr
+H  0.0  0.0  0.0
+H  0.0  0.0  1.40
+H  0.0  0.0  5.40
+end
+
+product_geometry bohr
+H  0.0  0.0  0.0
+H  0.0  0.0  4.00
+H  0.0  0.0  5.40
+end
+
+basis sto-3g
+method uhf
+'''
+source = "new: the collinear H3 endpoints of the step 07a plan (Q10), 5 images, climbing image, default neb_k 0.1; `method uhf` (the oracle reads it as `rhf`, `input/parser.rs:1127`, and runs the unrestricted cycle at multiplicity 2)"
+command = "run"
+extract = []
+exports = ["neb.xyz"]
+tolerance = {}
+basis_file = "sto-3g.gbs"
+
+[case.h3_neb_sto3g.sha256]
+log = "f882f8b414076801f6a94bcf2ab46d68dd5b26c0c17d45e6484d6dd94a77b531"
+"neb.xyz" = "51ae4578dc52eba67e244baa5e10a0744b2c35153840da6c49a36d748c65ec39"
+stdout = "07a725417a6a5b8e8038324c6a2e28e8b272181587c3e146ceef4863a54ff2a0"
 
 [case.h_pbe_631g_1e10]
 input = '''
@@ -1109,6 +1205,38 @@ total_energy = "the oracle screens an AO by value (dft/vxc.rs:221, :683) and dro
 [case.water_dsdpbep86_631g_1e12.sha256]
 log = "23a8536cf5486bb6ae02efa7a025171d299f917bb7a02e182cfa4c9833208c7a"
 stdout = "29bb2199dc762f709a9af65514d4d0cc0e4e4fbf2bf9d7877f417521fe2341e9"
+
+[case.water_freeze_angle_opt]
+input = '''
+# Water geometry optimization - RHF/STO-3G with the H-O-H angle frozen at 100 degrees
+charge 0
+multiplicity 1
+optimize
+
+geometry angstrom
+O  0.0  0.0  0.0
+H  0.0  0.7  0.7
+H  0.0 -0.7  0.7
+end
+
+basis sto-3g
+method rhf
+scf_convergence 1e-8
+max_iterations 100
+freeze_angle 1 0 2 100.0
+'''
+source = "derived from examples/h2o_rhf_opt.inp: `freeze_angle 1 0 2 100.0` added (0-based indices, vertex O, target in degrees)"
+command = "run"
+extract = ["opt_steps"]
+exports = []
+tolerance = {opt_energy = "hf.energy", opt_gnorm = "gradient.norm"}
+basis_file = "sto-3g.gbs"
+opt_energy = -74.9659011848
+opt_gnorm = 1.624e-5
+
+[case.water_freeze_angle_opt.sha256]
+log = "d12e59978d9910038919b734c234d1841f5581abbced7bb79126c34d9079d119"
+stdout = "59f0a0b2ac4f6ffca2e2c360240bb87ad1ddcd0a2102348dec47b1ddb63f3f04"
 
 [case.water_lda_631g_1e10]
 input = '''
