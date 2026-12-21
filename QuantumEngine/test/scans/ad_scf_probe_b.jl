@@ -21,7 +21,7 @@
 # moves, so the one-atom sets are skipped.
 module ADSCFProbeB
 
-using LinearAlgebra: dot, norm
+using LinearAlgebra: dot, mul!, norm
 using StaticArrays: SVector
 using PureTaylor: Taylor, coefficient
 using QuantumEngine.System: Molecule
@@ -87,10 +87,10 @@ function SubBasis{S}(bs::BasisSet{Float64}, set::Vector{Int}) where {N, K, M, L,
     return SubBasis{S}(BasisSet(shells, off, bs.name), aomap, local_atom, ao_atom)
 end
 
-# Runs `f!(v, μ, ν, λ, σ, s)` for every integral of the unique shell quartets of `sb` whose atoms are
+# Runs `f(v, μ, ν, λ, σ, s)` for every integral of the unique shell quartets of `sb` whose atoms are
 # all of its set, with full-basis AO indices and the degeneracy weight `s` of the quartet (the eight
 # permutations of each integral are the caller's).
-function each_quartet!(f!::F, sb::SubBasis{S}, nset::Int) where {F, S}
+function foreach_quartet(f::F, sb::SubBasis{S}, nset::Int) where {F, S}
     shells = sb.basis.shells
     eng = MDEngine(sb.basis; thresholds = IntegralThresholds{S}(schwarz = 0.0, density = 0.0, primitive = 0.0))
     ws = eng.workspaces[1]
@@ -104,7 +104,7 @@ function each_quartet!(f!::F, sb::SubBasis{S}, nset::Int) where {F, S}
         eri_shell_quartet!(buf, ws, eng, a, b, c, d)
         ra, rb, rc, rd = ao_range(shells[a]), ao_range(shells[b]), ao_range(shells[c]), ao_range(shells[d])
         for (l, σ) in enumerate(rd), (k, λ) in enumerate(rc), (j, ν) in enumerate(rb), (i, μ) in enumerate(ra)
-            f!(buf[i, j, k, l], sb.aomap[μ], sb.aomap[ν], sb.aomap[λ], sb.aomap[σ], s)
+            f(buf[i, j, k, l], sb.aomap[μ], sb.aomap[ν], sb.aomap[λ], sb.aomap[σ], s)
         end
     end
     return nothing
@@ -126,7 +126,7 @@ function eri_hessian(bs::BasisSet{Float64}, P::Matrix{Float64}, natom::Int)
         length(set) > 1 || continue
         sb = SubBasis{TAYLOR2}(bs, set)
         E = Ref(zero(TAYLOR2))
-        each_quartet!(sb, length(set)) do v, μ, ν, λ, σ, s
+        foreach_quartet(sb, length(set)) do v, μ, ν, λ, σ, s
             E[] += (s * (4 * P[μ, ν] * P[λ, σ] - P[μ, λ] * P[ν, σ] - P[μ, σ] * P[ν, λ])) * v
         end
         nv = 3 * length(set)
@@ -152,7 +152,7 @@ function fock_derivative_2e(bs::BasisSet{Float64}, P::Matrix{Float64}, natom::In
         length(set) > 1 || continue
         sb = SubBasis{TAYLOR1}(bs, set)
         nv = 3 * length(set)
-        each_quartet!(sb, length(set)) do v, μ, ν, λ, σ, s
+        foreach_quartet(sb, length(set)) do v, μ, ν, λ, σ, s
             for i in 1:nv
                 g = s * coefficient(v, ntuple(m -> Int(m == i), Val(NVAR)))
                 iszero(g) && continue
@@ -316,19 +316,22 @@ function jk_multi!(G::Array{Float64, 3}, eri::PackedERI, D::Array{Float64, 3})
     return G
 end
 
-# (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o.
-function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD)
+# (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o,
+# with `D`, `GD` (n × n × batch), `T1` (n × nocc), `T2` (n × n) and `T3` (nvirt × n) as scratch.
+function response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
     for d in axes(U, 3)
-        Dd = 2 .* (Cv * U[:, :, d] * Co')
-        D[:, :, d] .= Dd .+ Dd'
+        mul!(T1, Cv, view(U, :, :, d))
+        mul!(T2, T1, Co')
+        D[:, :, d] .= 2 .* (T2 .+ T2')
     end
     jk_multi!(GD, eri, D)
     for d in axes(U, 3)
-        AU[:, :, d] .= Δε .* U[:, :, d] .+ Cv' * GD[:, :, d] * Co
+        mul!(T3, Cv', view(GD, :, :, d))
+        mul!(view(AU, :, :, d), T3, Co)
+        AU[:, :, d] .+= Δε .* view(U, :, :, d)
     end
     return AU
 end
-
 """
     solve_cphf(rhs, eri, Co, Cv, εo, εv; tol, maxiter) -> (U, iterations)
 
@@ -342,16 +345,17 @@ function solve_cphf(rhs::Array{Float64, 3}, eri, Co, Cv, εo, εv; tol = 1.0e-10
     nd = size(rhs, 3)
     b = [norm(view(rhs, :, :, d)) for d in 1:nd]
     D, GD = zeros(n, n, nd), zeros(n, n, nd)
+    T1, T2, T3 = zeros(n, size(Co, 2)), zeros(n, n), zeros(size(Cv, 2), n)
     U = rhs ./ Δε
     AU = similar(U)
-    response_apply!(AU, U, eri, Co, Cv, Δε, D, GD)
+    response_apply!(AU, U, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
     r = rhs .- AU
     z = r ./ Δε
     p = copy(z)
     rz = [dot(view(r, :, :, d), view(z, :, :, d)) for d in 1:nd]
     for it in 1:maxiter
         all(d -> norm(view(r, :, :, d)) <= tol * b[d], 1:nd) && return (U, it - 1)
-        response_apply!(AU, p, eri, Co, Cv, Δε, D, GD)
+        response_apply!(AU, p, eri, Co, Cv, Δε, D, GD, T1, T2, T3)
         for d in 1:nd
             pAp = dot(view(p, :, :, d), view(AU, :, :, d))
             iszero(pAp) && continue
