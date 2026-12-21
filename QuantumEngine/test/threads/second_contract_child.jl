@@ -22,6 +22,17 @@ water() = Molecule(
 
 symmetric_random(rng, n) = (A = 2 .* rand(rng, n, n) .- 1; (A .+ A') ./ 2)
 
+function compare(serial, ws, eng, Ps, exx, w)
+    H0 = eri_hessian_contract!(zeros(9, 9), serial, eng, Ps; exx)
+    H = eri_hessian_contract!(zeros(9, 9), ws, eng, Ps; exx)
+    check(H == H0, "$w workers, $(length(Ps)) densities: == serial")
+    check(ws.nschwarz == serial.nschwarz && ws.ndensity == serial.ndensity, "$w workers: screen counts")
+    eri_hessian_contract!(H, ws, eng, Ps; exx)
+    later = @allocated eri_hessian_contract!(H, ws, eng, Ps; exx)
+    check(iszero(later), "$w workers: $later bytes")
+    return nothing
+end
+
 function main()
     bs = build_basis(water(), "6-31g")
     eng = MDEngine(bs)
@@ -31,15 +42,8 @@ function main()
     serial = ERIHessianWorkspace(eng)
     for w in (2, 3, 4)
         ws = ERIHessianWorkspace(eng; nworkers = w)
-        for (Ps, exx) in (((P1,), 0.25), ((P1, P2), 1.0))
-            H0 = eri_hessian_contract!(zeros(9, 9), serial, eng, Ps; exx)
-            H = eri_hessian_contract!(zeros(9, 9), ws, eng, Ps; exx)
-            check(H == H0, "$w workers, $(length(Ps)) densities: == serial")
-            check(ws.nschwarz == serial.nschwarz && ws.ndensity == serial.ndensity, "$w workers: screen counts")
-            eri_hessian_contract!(H, ws, eng, Ps; exx)
-            later = @allocated eri_hessian_contract!(H, ws, eng, Ps; exx)
-            check(iszero(later), "$w workers: $later bytes")
-        end
+        compare(serial, ws, eng, (P1,), 0.25, w)
+        compare(serial, ws, eng, (P1, P2), 1.0, w)
         close(ws)
     end
     return println("DONE eri hessian threads")
