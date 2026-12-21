@@ -81,7 +81,18 @@
     )
 
     """
-        h_atom() -> Molecule{Float64}
+        h3o_plus() -> Molecule{Float64}
+
+    H3O+ in C3v, r(OH) = 0.976 Å, angle HOH = 111.3 degrees, each atom then moved by up to 0.03 Å
+    off the symmetry planes, converted to bohr; charge +1.
+    """
+    function h3o_plus()
+        geo = [("O", [0.0, 0.0, 0.0]), ("H", [0.930448, 0.0, -0.29469]), ("H", [-0.465224, 0.805792, -0.29469]), ("H", [-0.465224, -0.805792, -0.29469])]
+        return Molecule([Atom(s, (x .+ 0.03 .* sin.(3n .+ (1:3))) .* ANGSTROM_TO_BOHR) for (n, (s, x)) in enumerate(geo)]; charge = 1)
+    end
+
+    """
+        h_atom()) -> Molecule{Float64}
 
     The hydrogen atom at the origin, a doublet (one α electron).
     """

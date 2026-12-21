@@ -65,8 +65,9 @@ end
 @testitem "ks gradient: fd" setup = [Fixtures, TwoElectron, HFGrad, KSGrad, DirFD] begin
     using QuantumEngine.SCF: CoreGuess
     water = Fixtures.water()
-    grid = KSGrad.grid_level_spec(1)
-    for (name, path) in ((:pbe, :packed), (:pbe0, :packed), (:pbe, :rij))
+    # PBE on the packed path at grid level 3, the level of the spec's 1e-5 bound; the others at level 1.
+    for (name, path, level) in ((:pbe, :packed, 3), (:pbe0, :packed, 1), (:pbe, :rij, 1))
+        grid = KSGrad.grid_level_spec(level)
         res, scf = KSGrad.ks_gradient(water, name, path; basis = "6-31g*", grid)
         run(m, guess) = KSGrad.run_ks(m, name, path; basis = "6-31g*", grid, guess)[1]
         r = DirFD.report("water $(name) $(path)", DirFD.fd_directional(water, permutedims(res.total), scf, run, CoreGuess()))

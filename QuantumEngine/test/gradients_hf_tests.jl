@@ -47,6 +47,9 @@ end
     # RIJK paths. Every SCF energy is converged to 1e-12 Ha; the noise of the difference is set by the
     # energy difference of two converged runs from different guesses (the core guess for restricted
     # runs, the superposition of atomic densities for unrestricted runs).
+    # The OH radical (a degenerate Π ground state) is not a case: along a direction that moves every coordinate the slope of the
+    # displaced runs' energies differs from its analytic gradient by 0.03 Ha/bohr (measured), while that
+    # gradient agrees with the oracle's within 2e-6 ("hf gradient: oracle").
     water, o2 = Fixtures.water(), Fixtures.o2_triplet()
     for (mol, path, ref, basis, name) in (
             (water, :direct, RestrictedReference(), "6-31g*", "water direct"),
@@ -71,12 +74,8 @@ end
 end
 
 @testitem "hf gradient: charged" setup = [Fixtures, TwoElectron, HFGrad, DirFD] begin
-    using QuantumEngine.System: Atom, Molecule
-    using QuantumEngine.Units: ANGSTROM_TO_BOHR
     using QuantumEngine.SCF: CoreGuess
-    # H3O+ in C3v, r(OH) = 0.976 Å, angle HOH = 111.3 degrees, every atom moved off the symmetry planes.
-    geo = [("O", [0.0, 0.0, 0.0]), ("H", [0.930448, 0.0, -0.29469]), ("H", [-0.465224, 0.805792, -0.29469]), ("H", [-0.465224, -0.805792, -0.29469])]
-    mol = Molecule([Atom(s, (x .+ 0.03 .* sin.(3n .+ (1:3))) .* ANGSTROM_TO_BOHR) for (n, (s, x)) in enumerate(geo)]; charge = 1)
+    mol = Fixtures.h3o_plus()
     res, scf = HFGrad.hf_gradient(mol, :direct)
     run(m, guess) = HFGrad.run_hf(m, :direct; guess)[1]
     r = DirFD.report("H3O+", DirFD.fd_directional(mol, permutedims(res.total), scf, run, CoreGuess()))
@@ -197,6 +196,8 @@ end
     # the measured difference is 2.7e-11.
     scf0, b0 = run_with(mol)
     scf1, b1 = run_with(mol; level_shift = 0.3)
+    # The shift is applied: it changes the path of the iterations.
+    @test [h.energy for h in scf1.history] != [h.energy for h in scf0.history]
     G0 = gradient(mol, bs, scf0, b0).total
     G1 = gradient(mol, bs, scf1, b1).total
     println("hf gradient level shift: max |G1 − G0| = ", maximum(abs, G1 .- G0))
