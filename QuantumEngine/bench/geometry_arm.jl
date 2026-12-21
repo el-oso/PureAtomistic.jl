@@ -1,0 +1,188 @@
+# The QuantumEngine side of the geometry kernels of the oracle speed gate (`oracle_gate.jl`): for
+# each kernel the state its timed call works on, built untimed, and the timed call. Each call does
+# the work of the oracle harness's kernel of the same name (`oracle_harness/src/main.rs`), except
+# `constraint_step`, which solves the constrained quasi-Newton step where the oracle projects the gradient:
+#
+#   lindh              the simplified Lindh model Hessian and its inverse
+#   ric_build          the redundant internal coordinates with B and B⁺ (the oracle's primitives: no torsions)
+#   ric_backtransform one back-transformation of the internal step B dx, dx_k = 0.01 sin(k + 1) bohr
+#   constraint_step    the constraint rows, the constrained quasi-Newton step (KKT solve) and the
+#                      restore onto the constraints (10 iterations, 1e-6) of the geometry displaced by
+#                      0.02 sin(k + 1) bohr, with the gradient 0.01 cos(k + 1)
+#
+# `k` is the 0-based position in the column-major `vec` of the 3 × natom geometry. The module carries
+# the strictness policy of `QuantumEngine.Geometry`; `geometry_arm_signatures` lists the concrete
+# signatures that `StrictModeTest.test_signatures` proves.
+
+module GeometryArm
+
+    using LinearAlgebra: mul!
+    using StrictMode: @strict_policy
+    using QuantumEngine.Input: Input, FreezeBond, FreezeAngle
+    using QuantumEngine.System: Molecule
+    using QuantumEngine.Geometry: Geometry, ConstrainedStepWorkspace, Constraint, ConstraintWorkspace, ModelHessianWorkspace,
+        RedundantInternals, back_transform!, constrained_step!, constraint_rows!, internals, model_hessian!, restore_constraints!
+
+    export LindhState, BackTransformState, ConstraintState, lindh_inverse!, ric_build, backtransform!, constraint_step!
+
+    const RIC_DX = 0.01
+    const DISPLACEMENT = 0.02
+    const GRADIENT = 0.01
+    const RESTORE_ITERATIONS = 10
+    const RESTORE_TOLERANCE = 1.0e-6
+
+    # --- lindh ----------------------------------------------------------------------------------------
+
+    struct LindhState
+        H::Matrix{Float64}
+        Hinv::Matrix{Float64}
+        ws::ModelHessianWorkspace{Float64}
+    end
+
+    function LindhState(mol::Molecule)
+        n = length(mol.atoms)
+        return LindhState(zeros(3n, 3n), zeros(3n, 3n), ModelHessianWorkspace{Float64}(n))
+    end
+
+    """
+            lindh_inverse!(s::LindhState, mol) -> Hinv
+
+    The Lindh model Hessian of `mol` into `s.H` and its inverse into `s.Hinv`.
+        """
+    function lindh_inverse!(s::LindhState, mol::Molecule)
+        model_hessian!(s.H, s.ws, mol, Val(:lindh_simplified))
+        return Geometry._spd_inverse!(s.Hinv, s.H, "the Lindh model Hessian")
+    end
+
+    # --- ric_build ------------------------------------------------------------------------------------
+
+    "The redundant internals of `mol` with the oracle's primitives (no torsions): values, B and B⁺."
+    ric_build(mol::Molecule) = internals(mol; torsions = false)
+
+    # --- ric_backtransform ----------------------------------------------------------------------------
+
+    struct BackTransformState
+        ri::RedundantInternals{Float64}
+        X0::Matrix{Float64}
+        X::Matrix{Float64}
+        dq::Vector{Float64}
+    end
+
+    function BackTransformState(mol::Molecule)
+        ri = ric_build(mol)
+        X0 = Geometry._coordinates(mol)
+        dx = [RIC_DX * sin(k + 1) for k in 0:(length(X0) - 1)]
+        return BackTransformState(ri, X0, copy(X0), ri.B * dx)
+    end
+
+    """
+            backtransform!(s::BackTransformState) -> Bool
+
+    Restore `s.X` to the starting geometry and back-transform the step `s.dq` onto it.
+        """
+    function backtransform!(s::BackTransformState)
+        copyto!(s.X, s.X0)
+        return back_transform!(s.X, s.ri, s.dq)
+    end
+
+    # --- constraint_step --------------------------------------------------------------------------------
+
+    # The constraints of a `;`-separated list of 0-based atom groups (two atoms: a bond, three with the
+    # vertex in the middle: an angle), each held at its value on `mol`.
+    function constraints(mol::Molecule, spec::AbstractString)
+        cs = Constraint{Float64}[]
+        for group in split(spec, ';')
+            ix = [parse(Int, strip(s)) + 1 for s in split(group, ',')]
+            length(ix) in (2, 3) || throw(ArgumentError("bench: constraint group $group is neither a bond nor an angle"))
+            kind = length(ix) == 2 ? FreezeBond : FreezeAngle
+            push!(cs, Constraint(Input.Constraint(kind, (ix[1], ix[2], length(ix) == 3 ? ix[3] : 0, 0), nothing), mol))
+        end
+        return cs
+    end
+
+    struct ConstraintState
+        cs::Vector{Constraint{Float64}}
+        H::Matrix{Float64}
+        g::Vector{Float64}
+        Xd::Matrix{Float64}
+        X::Matrix{Float64}
+        Bc::Matrix{Float64}
+        r::Vector{Float64}
+        dx::Vector{Float64}
+        qws::ConstrainedStepWorkspace{Float64}
+        cws::ConstraintWorkspace{Float64}
+    end
+
+    function ConstraintState(mol::Molecule, spec::AbstractString)
+        cs = constraints(mol, spec)
+        X = Geometry._coordinates(mol)
+        n = length(mol.atoms)
+        m = Geometry._row_count(cs)
+        H = model_hessian!(zeros(3n, 3n), ModelHessianWorkspace{Float64}(n), mol, Val(:lindh_simplified))
+        for k in 0:(3n - 1)
+            X[k % 3 + 1, k ÷ 3 + 1] += DISPLACEMENT * sin(k + 1)
+        end
+        g = [GRADIENT * cos(k + 1) for k in 0:(3n - 1)]
+        return ConstraintState(
+            cs, H, g, X, copy(X), zeros(m, 3n), zeros(m), zeros(3n), ConstrainedStepWorkspace{Float64}(3n, m), ConstraintWorkspace{Float64}(n, m)
+        )
+    end
+
+    "Restore `s.X` to the displaced geometry (untimed setup of each call)."
+    function reset!(s::ConstraintState)
+        copyto!(s.X, s.Xd)
+        return s
+    end
+
+    """
+            constraint_step!(s::ConstraintState) -> Bool
+
+    The constraint rows at `s.X`, the constrained step of `s.H` and `s.g` onto them, and the restore of
+    `s.X` onto the constraints; whether the restore converged.
+        """
+    function constraint_step!(s::ConstraintState)
+        constraint_rows!(s.Bc, s.r, s.cs, s.X)
+        constrained_step!(s.dx, s.qws, s.H, s.g, s.Bc, s.r)
+        return restore_constraints!(s.X, s.cs, s.cws; maxiter = RESTORE_ITERATIONS, tol = RESTORE_TOLERANCE)
+    end
+
+    """
+            constraint_check(s::ConstraintState) -> Float64
+
+    The oracle's check of the kernel: Σ g² + Σ x², `g` the gradient `s.g` projected off the constraint
+    rows at the displaced geometry and `x` the geometry after the restore (`s.X`, once `constraint_step!`
+    has run).
+        """
+    function constraint_check(s::ConstraintState)
+        X = copy(s.Xd)
+        G = copy(reshape(s.g, 3, :))
+        Geometry._project_gradient!(G, s.cs, ConstraintWorkspace{Float64}(size(X, 2), size(s.Bc, 1)), X)
+        return sum(abs2, G) + sum(abs2, s.X)
+    end
+
+    @strict_policy (:typestable, :noboxing)
+    @strict_policy :noalloc only = r"!$"
+
+end
+
+using .GeometryArm
+
+"""
+    geometry_arm_signatures() -> (checked, outputs)
+
+The concrete signatures of `GeometryArm` for `StrictModeTest.test_signatures`: `checked` (the `!`
+methods: typestable, no boxing, no allocation) and `outputs` (typestable, no boxing), on a `Molecule{Float64}`
+and a constraint list given as a `String`.
+"""
+function geometry_arm_signatures()
+    M = Molecule{Float64, Vector{QuantumEngine.System.Atom{Float64}}}
+    checked = Any[
+        (lindh_inverse!, (LindhState, M)), (backtransform!, (BackTransformState,)), (constraint_step!, (ConstraintState,)),
+        (GeometryArm.reset!, (ConstraintState,)),
+    ]
+    outputs = Any[
+        (LindhState, (M,)), (ric_build, (M,)), (BackTransformState, (M,)), (ConstraintState, (M, String)),
+        (GeometryArm.constraints, (M, String)), (GeometryArm.constraint_check, (ConstraintState,)),
+    ]
+    return checked, outputs
+end

@@ -473,22 +473,76 @@ end
     )
 end
 
-@testset "opt_total is a QE-only row that reports no oracle entry" begin
-    runs = [r for r in qe_only_runs() if only(r.kernels) == "opt_total"]
-    @test sort([r.threads for r in runs]) == [1, 4]
-    run = first(runs)
-    oracle_boys_module()
+# The oracle's `check` of the geometry kernels on water (the cached `release` arm, 1 thread).
+const WATER_GEOMETRY_CHECKS = (
+    ("lindh", "", 9, 2418.5993339231386), ("ric_build", "", 3, 2.1486240401456365),
+    ("ric_backtransform", "", 3, 0.000174740717801743), ("constraint_step", "0,1", 1, 6.526044708400367),
+    ("constraint_step", "0,1;0,2;1,0,2", 3, 6.553504596301936),
+)
+const H2_OPT_ENERGY = -1.1175058827641564
+
+function arm_line(case, kernel, row_kernel = kernel)
+    run = first(r for r in qe_geometry_runs() if r.case == case && only(r.kernels) == row_kernel && r.threads == 1)
     a = run_args(run)
     a[findfirst(==("--reps"), a) + 1] = "1"
     io = IOBuffer()
-    Base.invokelatest(_arm, ["--case", "h2", "--kernels", "opt_total", a...], io)
-    row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
-    @test row["kernel"] == "opt_total" && abs(row["check"] - OPT_ENERGY) <= OPT_ENERGY_TOL
-    @test 1 <= row["iterations"] <= 10 && row["evaluations"] >= row["iterations"] && row["maxrss_bytes"] > 0
-    @test isempty(qe_only_guard(run, [row]))
-    @test length(qe_only_guard(run, [merge(row, Dict("check" => -1.0))])) == 1
-    table, failed = qe_only_cells(runs, Dict(r => [row] for r in runs))
-    @test isempty(failed) && all(c -> c.kernel == "opt_total" && c.oracle == "no oracle entry" && isnothing(c.speedup), table)
+    oracle_boys_module()
+    Base.invokelatest(_arm, ["--case", case, "--kernels", kernel, a...], io)
+    return last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+end
+
+@testset "geometry kernels: the arm does the oracle's work" begin
+    for (kernel, spec, count, check) in WATER_GEOMETRY_CHECKS
+        run = first(
+            r for r in qe_geometry_runs() if r.case == "water" && only(r.kernels) == kernel && r.threads == 1 &&
+                (isempty(spec) || r.dft.constraints == spec)
+        )
+        a = run_args(run)
+        a[findfirst(==("--reps"), a) + 1] = "1"
+        io = IOBuffer()
+        Base.invokelatest(_arm, ["--case", "water", "--kernels", kernel, a...], io)
+        row = last([to_julia(parse_json_value(l)) for l in split(String(take!(io)), '\n') if startswith(l, '{')])
+        @test row["kernel"] == kernel && row["count"] == count
+        @test relclose(row["check"], check, TOL_CHECK)
+    end
+    @test_throws "constraint_step needs --constraints" geometry_kernel("constraint_step", case_molecule("water"), "", 1)
+    # The geometry kernels run with one BLAS thread at any thread count; the other kernels with `threads`.
+    head(arm, blas) = Dict{String, Any}(
+        "arm" => arm, "build" => "x", "nelec_check" => 2.0, "gap" => 1.0, "julia_threads" => 4, "blas_threads" => blas, "rayon_threads" => 4,
+    )
+    row(kernel) = Dict{String, Any}("arm" => "qe", "build" => "julia", "kernel" => kernel, "count" => 1, "check" => 1.0)
+    @test isempty(guard_group([head("qe", 1), row("lindh")], "h2", 1, 4))
+    @test length(guard_group([head("qe", 4), row("lindh")], "h2", 1, 4)) == 1
+    @test isempty(guard_group([head("qe", 4), row("overlap")], "h2", 1, 4))
+    @test sort!(unique(r.case for r in qe_geometry_runs())) == ["benzene", "h2", "tetraglycine", "water"]
+    @test all(r -> only(r.kernels) != "neb_total", qe_geometry_runs())
+end
+
+@testset "geometry arm: strictness" begin
+    checked, outputs = geometry_arm_signatures()
+    @test all(f -> f.status === :pass, test_signatures(checked; guarantees = (:typestable, :noboxing, :noalloc)))
+    @test all(f -> f.status === :pass, test_signatures(outputs; guarantees = (:typestable, :noboxing)))
+end
+
+@testset "opt_total: the QuantumEngine variants are timed against the oracle's row" begin
+    runs = [r for r in qe_geometry_runs() if opt_run(r)]
+    @test sort([r.threads for r in runs]) == [1, 4] && all(r -> r.case == "h2", runs)
+    @test qe_kernels(["lindh", "opt_total"]) == ["lindh", "opt_total_ric", "opt_total_bfgs", "opt_total_lbfgs", "opt_total_bfgs_any"]
+    rows = Dict(v.kernel => arm_line("h2", v.kernel, "opt_total") for v in OPT_VARIANTS)
+    for (k, row) in rows
+        @test row["kernel"] == k && abs(row["check"] - H2_OPT_ENERGY) <= OPT_ENERGY_TOL
+        @test 1 <= row["iterations"] <= row["evaluations"] && row["maxrss_bytes"] > 0
+    end
+    @test rows["opt_total_bfgs_any"]["evaluations"] == OPT_ANY_EVALUATIONS
+    # The guard of `guard_group`: energies within `OPT_ENERGY_TOL` of each other, step counts free.
+    mk(arm, e, n) = Dict{String, Any}("arm" => arm, "build" => "x", "aux" => nothing, "kernel" => "opt_total", "count" => n, "check" => e)
+    @test isempty(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-7, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1))
+    @test length(guard_group([mk("qe", H2_OPT_ENERGY + 1.0e-5, 7), mk("oracle", H2_OPT_ENERGY, 5)], "h2", NOCC["h2"], 1)) == 1
+    # A variant that does not take the oracle's evaluation count has no cell.
+    run = first(runs)
+    @test isnothing(opt_any_problem(run, "opt_total_bfgs_any", [Dict("evaluations" => 5)]))
+    @test isnothing(opt_any_problem(run, "opt_total_ric", [Dict("evaluations" => 6)]))
+    @test occursin("expected 5", opt_any_problem(run, "opt_total_bfgs_any", [Dict("evaluations" => 6)]))
 end
 
 @testset "the Libxc reference functional is strict" begin

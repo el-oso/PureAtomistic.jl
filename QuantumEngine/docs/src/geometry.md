@@ -229,3 +229,121 @@ an `ArgumentError` beginning `geometry:`.
 `[OPT] Step %3d: E = %17.10f |grad| = %.3e` line with the oracle's exponent spelling (`1.411e-1`).
 [`write_trajectory_frame`](@ref QuantumEngine.Geometry.write_trajectory_frame) writes one xyz frame
 per step with the comment `E = <energy>`.
+
+## Speed against the oracle
+
+`oracle_gate.jl measure --kernels lindh,ric_build,ric_backtransform,constraint_step,opt_total` times
+QuantumEngine's geometry kernels against the oracle's cached timings of the same kernels
+(`bench/oracle_harness`, kept in `bench/results/oracle_cache`). The statistic is the median of
+per-call times, QuantumEngine pooled over 3 rounds of 10 calls in one warm process per thread count
+(Chairmarks, a warm-up call first, `--check-bounds=auto`, one BLAS thread for the serial kernels), the
+oracle's from the cached process of the build with the lower median. The raw samples are in
+`bench/results/oracle_gate_geometry_2026-12-21.json`; the clock was locked at 2000 MHz on every CPU of
+the Linux timing host (AMD Ryzen AI 7 350), verified before and after. The speed-up is the oracle's
+median over QuantumEngine's. Each kernel's `check` agrees with the oracle's within the gate's
+`TOL_CHECK` (a relative 1.256e-8), except `opt_total`, whose two optimizers stop at
+different points: their final energies agree within 1e-6 Ha, the energy change both stopping rules
+accept (measured 2.4e-9 Ha apart).
+
+What each QuantumEngine call does (`bench/geometry_arm.jl`, strict under `StrictModeTest`):
+
+  - `lindh`: `model_hessian!` with `Val(:lindh_simplified)` and the Cholesky inverse of it;
+    the count is `3N`.
+  - `ric_build`: `internals(mol; torsions = false)` (the oracle's primitives, `count` the number of
+    primitives), with B and B⁺.
+  - `ric_backtransform`: `back_transform!` of `dq = B dx`, `dx_k = 0.01 sin(k + 1)` bohr, on a fresh
+    copy of the starting geometry, 10 iterations at most.
+  - `constraint_step`: `constraint_rows!`, `constrained_step!` (the KKT solve with the Lindh Hessian) and
+    `restore_constraints!` (10 iterations, 1e-6) on the geometry displaced by `0.02 sin(k + 1)` bohr;
+    the oracle projects the gradient and restores, and does no quadratic-programming solve.
+  - `opt_total`: `optimize` of H2 RHF/STO-3G from ±0.8 bohr on z with `scf_convergence` 1e-6, against the
+    oracle's Cartesian BFGS. `RICOptimizer` and `CartesianBFGS` at their default criteria are gated;
+    `CartesianLBFGS` is reported; `CartesianBFGS` with `require_all = false` is reported and must take the
+    5 evaluations of the oracle's run (checked on every call).
+
+| kernel | case | n | threads | QuantumEngine median | oracle median | speed-up | status |
+|:--|:--|--:|--:|--:|--:|--:|:--|
+| lindh | water | 9 | 1 | 1.86 µs | 1.9 µs | 1.02 | gated |
+| lindh | water | 9 | 4 | 1.82 µs | 1.83 µs | 1.01 | gated |
+| lindh | benzene | 36 | 1 | 25.11 µs | 45.05 µs | 1.79 | gated |
+| lindh | benzene | 36 | 4 | 25 µs | 42.8 µs | 1.71 | gated |
+| lindh | tetraglycine | 93 | 1 | 183.04 µs | 414.72 µs | 2.27 | gated |
+| lindh | tetraglycine | 93 | 4 | 183.1 µs | 422.99 µs | 2.31 | gated |
+| ric_build | water | 3 | 1 | 3.06 µs | 2.26 µs | 0.74 | gated |
+| ric_build | water | 3 | 4 | 2.99 µs | 2.27 µs | 0.76 | gated |
+| ric_build | benzene | 30 | 1 | 79.6 µs | 106.73 µs | 1.34 | gated |
+| ric_build | benzene | 30 | 4 | 78.99 µs | 106.59 µs | 1.35 | gated |
+| ric_build | tetraglycine | 79 | 1 | 765.89 µs | 1.32 ms | 1.72 | gated |
+| ric_build | tetraglycine | 79 | 4 | 769.44 µs | 1.36 ms | 1.77 | gated |
+| ric_backtransform | water | 3 | 1 | 4.8 µs | 7.24 µs | 1.51 | gated |
+| ric_backtransform | water | 3 | 4 | 4.75 µs | 7.25 µs | 1.52 | gated |
+| ric_backtransform | benzene | 30 | 1 | 708.99 µs | 1.12 ms | 1.59 | gated |
+| ric_backtransform | benzene | 30 | 4 | 699.8 µs | 1.12 ms | 1.6 | gated |
+| ric_backtransform | tetraglycine | 79 | 1 | 6.55 ms | 13.06 ms | 1.99 | gated |
+| ric_backtransform | tetraglycine | 79 | 4 | 6.56 ms | 12.74 ms | 1.94 | gated |
+| constraint_step | water | 1 | 1 | 2.65 µs | 682 ns | 0.26 | gated |
+| constraint_step | water | 1 | 4 | 2.7 µs | 696 ns | 0.26 | gated |
+| constraint_step | water | 3 | 1 | 5.23 µs | 1.97 µs | 0.38 | gated |
+| constraint_step | water | 3 | 4 | 5.17 µs | 1.9 µs | 0.37 | gated |
+| constraint_step | benzene | 1 | 1 | 14.32 µs | 1.54 µs | 0.11 | gated |
+| constraint_step | benzene | 1 | 4 | 14.25 µs | 1.59 µs | 0.11 | gated |
+| constraint_step | benzene | 3 | 1 | 17.54 µs | 4.15 µs | 0.24 | gated |
+| constraint_step | benzene | 3 | 4 | 17.47 µs | 4.06 µs | 0.23 | gated |
+| constraint_step | benzene | 6 | 1 | 21.07 µs | 6.46 µs | 0.31 | gated |
+| constraint_step | benzene | 6 | 4 | 20.84 µs | 6.63 µs | 0.32 | gated |
+| constraint_step | benzene | 12 | 1 | 30.86 µs | 12.63 µs | 0.41 | gated |
+| constraint_step | benzene | 12 | 4 | 30.79 µs | 12.43 µs | 0.4 | gated |
+| constraint_step | tetraglycine | 1 | 1 | 83.12 µs | 3.62 µs | 0.04 | gated |
+| constraint_step | tetraglycine | 1 | 4 | 82.56 µs | 4 µs | 0.05 | gated |
+| constraint_step | tetraglycine | 3 | 1 | 88.78 µs | 10.27 µs | 0.12 | gated |
+| constraint_step | tetraglycine | 3 | 4 | 88.55 µs | 10.16 µs | 0.11 | gated |
+| constraint_step | tetraglycine | 6 | 1 | 100.24 µs | 11.98 µs | 0.12 | gated |
+| constraint_step | tetraglycine | 6 | 4 | 99.86 µs | 11.72 µs | 0.12 | gated |
+| constraint_step | tetraglycine | 12 | 1 | 122.22 µs | 23.08 µs | 0.19 | gated |
+| constraint_step | tetraglycine | 12 | 4 | 122.41 µs | 22.7 µs | 0.19 | gated |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 1 | 12.26 ms | 29.6 ms | 2.42 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 1 | 12.17 ms | 29.6 ms | 2.43 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 1 | 12.8 ms | 29.6 ms | 2.31 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 1 | 11.04 ms | 29.6 ms | 2.68 | reported |
+| opt_total (opt_total_ric) | h2 | 6 evaluations | 4 | 13.77 ms | 22.11 ms | 1.61 | gated |
+| opt_total (opt_total_bfgs) | h2 | 6 evaluations | 4 | 14.66 ms | 22.11 ms | 1.51 | gated |
+| opt_total (opt_total_lbfgs) | h2 | 6 evaluations | 4 | 14.77 ms | 22.11 ms | 1.5 | reported |
+| opt_total (opt_total_bfgs_any) | h2 | 5 evaluations | 4 | 12.06 ms | 22.11 ms | 1.83 | reported |
+
+`n` is the matrix dimension `3N` (`lindh`), the number of primitives (`ric_build`,
+`ric_backtransform`), the number of constraints (`constraint_step`) or the number of evaluations
+(`opt_total`, whose oracle run takes 5 steps). The `opt_total` rows peak at 1.3 to 1.7 GB of resident
+memory in QuantumEngine's process, which includes the Julia runtime and compiled code, and 0.86 GB in
+the oracle's.
+
+The `water` `lindh` cells (1.01 to 1.02) are within the spread of the samples; the `water` `ric_build`
+cells (0.74, 0.76) and every `constraint_step` cell (0.04 to 0.41) are below 1.
+
+### Where the time goes in the cells below 1
+
+Median times of the sub-steps in one warm process (one BLAS thread), the same clock lock:
+
+| cell | step | time |
+|:--|:--|--:|
+| `ric_build` water | whole call | 3.08 µs |
+| | `ginverse!` (eigendecomposition of `G = B Bᵀ`, `B⁺`) | 1.86 µs |
+| | primitives, values, `B`, workspace allocation | 0.18, 0.11, 0.20, 0.48 µs |
+| `ric_build` benzene | whole call / `ginverse!` | 80.9 µs / 64.5 µs |
+| `ric_build` tetraglycine | whole call / `ginverse!` | 699 µs / 633 µs |
+| `constraint_step` water n = 1 | whole call | 2.68 µs |
+| | `constrained_step!` (LU of the `(3N + m)` KKT matrix) | 1.85 µs |
+| | `restore_constraints!` | 0.76 µs |
+| | gradient projection plus restore (the oracle's work) | 1.55 µs |
+| `constraint_step` benzene n = 1 / 12 | whole call | 14.0 / 30.5 µs |
+| | `constrained_step!` | 12.7 / 19.5 µs |
+| | restore | 1.0 / 9.7 µs |
+| | projection plus restore | 2.1 / 14.5 µs |
+| `constraint_step` tetraglycine n = 1 / 12 | whole call | 80.4 / 120 µs |
+| | `constrained_step!` | 79.2 / 104 µs |
+| | restore | 1.3 / 14.4 µs |
+| | projection plus restore | 2.8 / 21.4 µs |
+
+`constrained_step!` is 64 to 98 % of the `constraint_step` calls: it factors a dense `(3N + m)²`
+matrix, an `O((3N + m)³)` cost, while the oracle projects the gradient and restores. `ginverse!` is 60
+to 91 % of `ric_build`. Both are in `src/geometry`, not in the arm: the arm calls each once per timed
+call.
