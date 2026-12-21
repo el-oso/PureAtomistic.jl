@@ -309,25 +309,30 @@ function contract_batch!(G::Array{Float64, 3}, D::Array{Float64, 3}, v::Float64,
     end
     w = 2v
     h = v / 2
-    # The guard above covers every index of the loop; without the annotation the twelve checked
-    # writes per density keep the loop scalar.
-    @inbounds for d in axes(D, 1)
-        a = w * D[d, λ, σ]
-        b = w * D[d, μ, ν]
-        G[d, μ, ν] += a
-        G[d, ν, μ] += a
-        G[d, λ, σ] += b
-        G[d, σ, λ] += b
-        G[d, μ, λ] -= h * D[d, ν, σ]
-        G[d, ν, λ] -= h * D[d, μ, σ]
-        G[d, μ, σ] -= h * D[d, ν, λ]
-        G[d, ν, σ] -= h * D[d, μ, λ]
-        G[d, λ, μ] -= h * D[d, σ, ν]
-        G[d, σ, μ] -= h * D[d, λ, ν]
-        G[d, λ, ν] -= h * D[d, σ, μ]
-        G[d, σ, ν] -= h * D[d, λ, μ]
-    end
+    # One pass over the batch per permutation: a single loop with all twelve updates stays scalar,
+    # since the vectorizer cannot rule out overlap between the twelve columns of `G`.
+    _axpy_batch!(G, μ, ν, w, D, λ, σ)
+    _axpy_batch!(G, ν, μ, w, D, λ, σ)
+    _axpy_batch!(G, λ, σ, w, D, μ, ν)
+    _axpy_batch!(G, σ, λ, w, D, μ, ν)
+    _axpy_batch!(G, μ, λ, -h, D, ν, σ)
+    _axpy_batch!(G, ν, λ, -h, D, μ, σ)
+    _axpy_batch!(G, μ, σ, -h, D, ν, λ)
+    _axpy_batch!(G, ν, σ, -h, D, μ, λ)
+    _axpy_batch!(G, λ, μ, -h, D, σ, ν)
+    _axpy_batch!(G, σ, μ, -h, D, λ, ν)
+    _axpy_batch!(G, λ, ν, -h, D, σ, μ)
+    _axpy_batch!(G, σ, ν, -h, D, λ, μ)
     return G
+end
+
+# `G[:, i, j] += s D[:, k, l]`; the caller has checked that `i`, `j`, `k`, `l` index the last two
+# dimensions of both arrays and that their axes agree, so the loop runs without bounds checks.
+@inline function _axpy_batch!(G::Array{Float64, 3}, i::Int, j::Int, s::Float64, D::Array{Float64, 3}, k::Int, l::Int)
+    @inbounds for d in axes(D, 1)
+        G[d, i, j] += s * D[d, k, l]
+    end
+    return nothing
 end
 
 # (A + B) U for every right-hand side of the batch: (ε_a − ε_i) U + C_vᵀ G[2(C_v U C_oᵀ + h.c.)] C_o,
