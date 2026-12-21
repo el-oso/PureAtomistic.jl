@@ -92,10 +92,12 @@ const _CartesianOptimizer{T} = Union{CartesianBFGS{T}, CartesianLBFGS{T}}
 
 # The bytes a bound `CartesianBFGS` allocates for `n` atoms and `m` constraint rows: `H` and `H0`
 # (`H0` only without constraints), six vectors of `3n`, `Xt` and `Gp`, and the constraint and
-# range-space workspaces with constraints.
-function _cartesian_bfgs_bytes(::Type{T}, n::Int, m::Int) where {T}
+# range-space workspaces with constraints. The start `:lindh` adds the transient `LindhWorkspace`
+# (`n² + 3n + 24` entries of `T` and `n + 4` integers).
+function _cartesian_bfgs_bytes(::Type{T}, n::Int, m::Int, initial_hessian::Symbol = :lindh_simplified) where {T}
     k = 3n
-    return sizeof(T) * ((iszero(m) ? 2 : 1) * k^2 + 8k) + (iszero(m) ? 0 : _constraint_bytes(T, n, m) + _range_space_bytes(T, k, m))
+    lindh = initial_hessian === :lindh && n > 0 ? sizeof(T) * (n^2 + 3n + 24) + sizeof(Int) * (n + 4) : 0
+    return sizeof(T) * ((iszero(m) ? 2 : 1) * k^2 + 8k) + (iszero(m) ? 0 : _constraint_bytes(T, n, m) + _range_space_bytes(T, k, m)) + lindh
 end
 
 # The bytes a bound `CartesianLBFGS` with `m` pairs allocates for `n` atoms: `S` and `Y`
@@ -147,7 +149,7 @@ function _bind(opt::CartesianBFGS{T}, evaluator, mol::Molecule, options::Optimiz
     template = _template(mol)
     n = length(template.atoms)
     _check_constraint_atoms(cs, n)
-    _check_memory("optimize", _cartesian_bfgs_bytes(T, n, _row_count(cs)), memory_limit_bytes)
+    _check_memory("optimize", _cartesian_bfgs_bytes(T, n, _row_count(cs), opt.initial_hessian), memory_limit_bytes)
     return _cartesian_bfgs(T, opt.initial_hessian, evaluator, template, options, cs, memory_limit_bytes)
 end
 

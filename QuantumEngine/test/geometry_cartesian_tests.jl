@@ -179,6 +179,8 @@ end
     @test res.converged && ref.converged
     @test abs(res.energy - ref.energy) <= 1.0e-9
     @test maximum(abs, RICCheck.distances(res.geometry) .- RICCheck.distances(ref.geometry)) <= 1.0e-4
+    # The budget of the :lindh start exceeds the default's by the Lindh workspace (n² + 3n + 24 entries, n + 4 integers).
+    @test Geometry._cartesian_bfgs_bytes(Float64, 3, 0, :lindh) - Geometry._cartesian_bfgs_bytes(Float64, 3, 0) == 8 * (9 + 9 + 24) + 8 * (3 + 4)
     # The start inverse Hessian is the inverse of the Lindh model plus 0.05 on the diagonal.
     for T in (Float64, Float32)
         m = Molecule([Atom(a.symbol, T.(a.position)) for a in mol.atoms])
