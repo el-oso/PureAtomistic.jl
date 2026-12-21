@@ -36,7 +36,7 @@
 | 0 oracle record, reference values, harness, cells | Step 4: user's approval (O9-10, in the step 09 plan) | Steps 1–3 **now** | all |
 | 1 Davidson out of `stability`, block products | — | **now** | 0, 2, 7 |
 | 2 exchange of antisymmetric densities | 08 T8 Step 1 | after it | 0, 1, 7 |
-| 3 TDA, singlet, triplet, unrestricted; transition properties | 1, 2; the types from 7 (its first commit); 08 T9 (block product); 08 T10 Step 3 for Kohn–Sham | HF part after 1 and 2 | 7, 8 |
+| 3 TDA, singlet, triplet, unrestricted; transition properties | 1, 2; the types from 7 (its first commit); 08 T9 (block product); 08 T10 Step 3 for Kohn–Sham | HF part when all but the last are there | 7, 8 |
 | 4 RPA | 3 | after 3 | 5, 6, 8, 9 |
 | 5 spin-flip | 1, 2 | after 2 | 3, 4, 6, 8 |
 | 6 Kohn–Sham stability | 1; 3 (one test); 08 T9, T10 Step 3 | after them | 4, 5, 8 |
