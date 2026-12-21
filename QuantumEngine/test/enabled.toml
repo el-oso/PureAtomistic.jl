@@ -231,5 +231,5 @@ items = [
     "trajectory frame",
     "uhf: spin densities",
     "units: element table spot checks",
-    "uxc gradient: one electron",
+    "uxc gradient: forces sum to zero",
 ]

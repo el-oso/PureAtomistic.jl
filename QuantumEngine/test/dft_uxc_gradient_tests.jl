@@ -147,3 +147,15 @@ end
     @test eltype(G32) === Float32
     @test maximum(abs.(Float64.(G32) .- G0)) <= 6.0e-4
 end
+
+# The forces on the nuclei of a rigidly translated system sum to zero, so the sum over atoms of the
+# unrestricted gradient vanishes when the Becke weight derivative is included.
+@testitem "uxc gradient: forces sum to zero" setup = [Fixtures, XCGradCheck, UXCGradCheck] begin
+    using QuantumEngine.System: Atom, Molecule
+    using QuantumEngine.Units: ANGSTROM_TO_BOHR
+    mol = Molecule([Atom("H", [0.0, 0.0, 0.0]), Atom("H", [0.0, 0.0, 0.74 * ANGSTROM_TO_BOHR])]; charge = 1, multiplicity = 2)
+    Pα, Pβ = UXCGradCheck.densities(mol, "6-31g")
+    G = UXCGradCheck.gradient(mol, "6-31g", :lda, 1, Pα, Pβ)
+    @test all(isfinite, G)
+    @test maximum(abs, sum(G; dims = 1)) < 1.0e-6
+end
