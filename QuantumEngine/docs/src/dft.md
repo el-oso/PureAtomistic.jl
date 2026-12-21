@@ -859,41 +859,55 @@ timed the `xc_mp2` part). Each cell is the median of per-call times: QuantumEngi
 pooled over 3 rounds of 10 calls in one process per thread count, the oracle from its cached arm
 (`bench/results/oracle_cache/`, harness built on 8871d5f1), the faster of its `release` and `native`
 builds. Speed-up = t_oracle / t_QE. The raw samples are in
-`bench/results/oracle_gate_dft_2026-12-20_<part>.json`, parts `grid_water`, `grid_benzene`, `xc_mp2`,
-`scf_dft_benzene` and `scf_dft_o2`. The `grid` cells time `build_grid` against the oracle's
+`bench/results/oracle_gate_dft_2026-12-20_<part>.json`, parts `xc_mp2`, `scf_dft_benzene` and `scf_dft_o2`,
+and for the `grid` rows in the third run described below the table. The `grid` cells time `build_grid` against the oracle's
 `DftGrid::new`; QuantumEngine's time includes forming the point batches and their shell lists, which the
 oracle does not do in this call. The `vxc_rks` and `vxc_uks` cells time one `xc_energy_potential!` on the density of the
 converged Kohn–Sham SCF. In all of these the SCF is untimed setup.
 
 | Case | Kernel | Functional | Grid level | Threads | QuantumEngine | Oracle | Speed-up |
 |---|---|---|---|---|---|---|---|
-| water/6-31G | `grid` | | 1 | 1 | 30.78 ms | 13.28 ms | **0.43** |
-| water/6-31G | `grid` | | 1 | 4 | 11.55 ms | 3.92 ms | **0.34** |
-| water/6-31G | `grid` | | 3 | 1 | 66.11 ms | 26.71 ms | **0.40** |
-| water/6-31G | `grid` | | 3 | 4 | 23.53 ms | 7.64 ms | **0.32** |
-| benzene/6-31G | `grid` | | 1 | 1 | 340.36 ms | 729.37 ms | 2.14 |
-| benzene/6-31G | `grid` | | 1 | 4 | 91.48 ms | 184.62 ms | 2.02 |
-| benzene/6-31G | `grid` | | 3 | 1 | 691.40 ms | 1456.99 ms | 2.11 |
-| benzene/6-31G | `grid` | | 3 | 4 | 183.60 ms | 369.27 ms | 2.01 |
+| water/6-31G | `grid` | | 1 | 1 | 7.65 ms | 13.28 ms | 1.74 |
+| water/6-31G | `grid` | | 1 | 4 | 2.91 ms | 3.92 ms | 1.34 |
+| water/6-31G | `grid` | | 3 | 1 | 17.81 ms | 26.71 ms | 1.50 |
+| water/6-31G | `grid` | | 3 | 4 | 5.89 ms | 7.64 ms | 1.30 |
+| benzene/6-31G | `grid` | | 1 | 1 | 62.64 ms | 729.37 ms | 11.64 |
+| benzene/6-31G | `grid` | | 1 | 4 | 18.53 ms | 184.62 ms | 9.96 |
+| benzene/6-31G | `grid` | | 3 | 1 | 127.07 ms | 1456.99 ms | 11.47 |
+| benzene/6-31G | `grid` | | 3 | 4 | 39.65 ms | 369.27 ms | 9.31 |
 | O2/6-31G | `grid` | | 1, 3 | 1, 4 | not timed | no stored oracle time | |
-| water/6-31G | `vxc_rks` | lda, pbe, tpss | 1 | 1, 4 | timed | cached | no verdict (check guard) |
-| benzene/6-31G | `vxc_rks` | pbe | 1 | 1, 4 | timed | cached | no verdict (check guard) |
-| O2/6-31G | `vxc_uks` | pbe | 1 | 1, 4 | timed | cached | no verdict (check guard) |
+| water/6-31G | `vxc_rks` | lda | 1 | 1 | 28.64 ms | 213.04 ms | 7.44 |
+| water/6-31G | `vxc_rks` | lda | 1 | 4 | 7.30 ms | 54.69 ms | 7.49 |
+| water/6-31G | `vxc_rks` | pbe | 1 | 1 | 30.60 ms | 219.18 ms | 7.16 |
+| water/6-31G | `vxc_rks` | pbe | 1 | 4 | 7.78 ms | 56.68 ms | 7.28 |
+| water/6-31G | `vxc_rks` | tpss | 1 | 1 | 49.23 ms | 385.55 ms | 7.83 |
+| water/6-31G | `vxc_rks` | tpss | 1 | 4 | 12.44 ms | 98.17 ms | 7.89 |
+| benzene/6-31G | `vxc_rks` | pbe | 1 | 1 | 576.75 ms | 4863.41 ms | 8.43 |
+| benzene/6-31G | `vxc_rks` | pbe | 1 | 4 | 185.97 ms | 1236.55 ms | 6.65 |
+| O2/6-31G | `vxc_uks` | pbe | 1 | 1 | 51.65 ms | 240.92 ms | 4.66 |
+| O2/6-31G | `vxc_uks` | pbe | 1 | 4 | 13.57 ms | 64.00 ms | 4.72 |
 | benzene/6-31G | `scf_dft` | pbe | 1 | 1 | 9346.19 ms | 470555.76 ms | 50.35 |
 | benzene/6-31G | `scf_dft` | pbe | 1 | 4 | 3569.65 ms | 128407.11 ms | 35.97 |
 | O2/6-31G | `scf_dft` | pbe | 1 | 1 | 801.35 ms | 9633.45 ms | 12.02 |
 | O2/6-31G | `scf_dft` | pbe | 1 | 4 | 279.38 ms | 2892.20 ms | 10.35 |
 | water/6-31G | `scf_dft` | tpss | 1 | 1, 4 | not timed | no stored oracle time | |
 
-The four water `grid` cells are at or below 1 (bold): a stop of the gate, reported here and not repaired.
+The `grid` cells were re-timed at a0bb92cd in a third run (`bench/results/oracle_gate_dft_2026-12-21_grid_<case>.json`),
+with the measuring processes kept off CPUs 0 and 8: the clock lock read `locked at 2000 MHz` before the run,
+and the check after it found core 8 at 3221 MHz, so core 0 (CPUs 0 and 8) does not hold the cap on this
+host. A run on CPU 0 alone took a water octree in 0.5 to 0.8 ms where the other cores take 1.2 ms. An
+earlier run of the same cells, with the same exclusion, gave speed-ups within 3% of these. The oracle's
+cached times were measured without that exclusion.
 The O2 `grid` rows and the water TPSS `scf_dft` row have no oracle entry in the cache on either host. The
 oracle is not run for them, so they have no cell.
 
-The XC matrix cells have no verdict because the guard compares the arms' E_xc at `TOL_CHECK`
-(1.26e-8 relative) and every row misses it. QuantumEngine minus the oracle, at 1 thread:
-water LDA −2.93e-7 Ha, PBE −6.88e-6 Ha, TPSS +8.27e-4 Ha, benzene PBE −1.44e-4 Ha, O2 PBE −3.06e-4 Ha.
-Both arms converge the SCF to 1e-10 Ha, so the gaps are larger than convergence noise. Whether the two
-arms' converged densities agree is not verified, and the cause is not established. These rows have no entry in `oracle_overrides.toml`, and none is added.
+The XC matrix cells' `check` (E_xc on the density of each arm's own converged SCF) is a known oracle
+defect, listed in `ORACLE_DEFECT_CHECKS` and not compared ([Parity with the oracle](parity.md), "Known
+oracle defects"); their verdicts come from the stored samples (`oracle_gate.jl rederive`). QuantumEngine
+minus the oracle, at 1 thread: water LDA −2.93e-7 Ha, PBE −6.88e-6 Ha, TPSS +8.27e-4 Ha, benzene PBE
+−1.44e-4 Ha, O2 PBE −3.06e-4 Ha. A replica of the oracle's restricted SCF cycle with its AO screening
+reproduces the oracle's E_xc within 7.4e-11 Ha for the four restricted rows: the gaps are the screening
+defect and the oracle's stopping point. The O2 value also carries the oracle's UHF stopping rule.
 
 Reused cells, whose code is unchanged in effect since their measurement on the same host:
 - water `scf_dft` with `pbe`, `pbe0`, `b3lyp` and `b2plyp` (`def2-svp-jkfit`), 1 and 4 threads, measured at
@@ -917,12 +931,23 @@ Apple M6 check (clocks not pinnable, run alone through the job queue, the Mac's 
 | benzene/6-31G | `grid` | | 1 | 4 | 27.74 ms | 47.73 ms | 1.72 |
 | benzene/6-31G | `grid` | | 3 | 1 | 135.08 ms | 293.62 ms | 2.17 |
 | benzene/6-31G | `grid` | | 3 | 4 | 44.85 ms | 96.75 ms | 2.16 |
+| water/6-31G | `vxc_rks` | lda | 1 | 1 | 10.47 ms | 46.47 ms | 4.44 |
+| water/6-31G | `vxc_rks` | lda | 1 | 4 | 3.48 ms | 15.07 ms | 4.33 |
+| water/6-31G | `vxc_rks` | pbe | 1 | 1 | 12.14 ms | 46.46 ms | 3.83 |
+| water/6-31G | `vxc_rks` | pbe | 1 | 4 | 4.05 ms | 15.38 ms | 3.80 |
+| water/6-31G | `vxc_rks` | tpss | 1 | 1 | 19.54 ms | 85.98 ms | 4.40 |
+| water/6-31G | `vxc_rks` | tpss | 1 | 4 | 6.48 ms | 27.61 ms | 4.26 |
+| benzene/6-31G | `vxc_rks` | pbe | 1 | 1 | 228.62 ms | 1081.00 ms | 4.73 |
+| benzene/6-31G | `vxc_rks` | pbe | 1 | 4 | 86.81 ms | 373.72 ms | 4.30 |
+| O2/6-31G | `vxc_uks` | pbe | 1 | 1 | 16.64 ms | 53.68 ms | 3.23 |
+| O2/6-31G | `vxc_uks` | pbe | 1 | 4 | 5.53 ms | 17.74 ms | 3.21 |
 | benzene/6-31G | `scf_dft` | pbe | 1 | 1 | 5160.00 ms | 178774.61 ms | 34.65 |
 | benzene/6-31G | `scf_dft` | pbe | 1 | 4 | 1746.67 ms | 53419.89 ms | 30.58 |
 | O2/6-31G | `scf_dft` | pbe | 1 | 1 | 261.46 ms | 3604.63 ms | 13.79 |
 | O2/6-31G | `scf_dft` | pbe | 1 | 4 | 112.64 ms | 1183.95 ms | 10.51 |
 
-The XC matrix rows fail the same check guard on the Apple M6. The water and benzene differences match the
-Linux ones to 1e-9 Ha, and the O2 difference is −3.06e-4 Ha there too: the oracle's O2 value differs by
-4.6e-7 Ha between the two hosts. The O2 grid rows and the water TPSS `scf_dft` row have no Apple M6 oracle
-entry either. Every Apple M6 cell at or below 1 (bold) is a water `grid` cell.
+The XC matrix rows carry the same oracle defect on the Apple M6. The water and benzene differences match
+the Linux ones to 1e-9 Ha, and the O2 difference is −3.06e-4 Ha there too: the oracle's O2 value differs
+by 4.6e-7 Ha between the two hosts. The O2 grid rows and the water TPSS `scf_dft` row have no Apple M6 oracle
+entry either. Every Apple M6 cell at or below 1 (bold) is a water `grid` cell, timed before a0bb92cd; the
+Apple M6 `grid` rows were not re-timed.

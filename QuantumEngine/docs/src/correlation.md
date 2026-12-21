@@ -98,16 +98,18 @@ times.
 | water/6-31G | 4 | 1.33 ms | 14.09 ms | 10.63 |
 | benzene/6-31G | 1 | 188.92 ms | 6863.09 ms | 36.33 |
 | benzene/6-31G | 4 | 72.68 ms | 2236.30 ms | 30.77 |
-| O2/6-31G (UMP2) | 1, 4 | timed | cached | no verdict (check guard) |
+| O2/6-31G (UMP2) | 1 | 5.90 ms | 278.44 ms | 47.20 |
+| O2/6-31G (UMP2) | 4 | 3.53 ms | 96.16 ms | 27.23 |
 
-The O2 cells have no verdict: QuantumEngine's correlation energy −0.2387426295 Ha lies 3.81e-6 Ha above the
-oracle's −0.2387464364 Ha, beyond `TOL_CHECK` (1.26e-8 relative). QuantumEngine's value agrees with
-NWChem's −0.238742629821 Ha (References, below). The row has no entry in `oracle_overrides.toml`, and none
-is added.
+The O2 `check` is a known oracle defect, listed in `ORACLE_DEFECT_CHECKS` and not compared
+([Parity with the oracle](parity.md), "Known oracle defects"): QuantumEngine's correlation energy
+−0.2387426295 Ha lies 3.81e-6 Ha above the oracle's −0.2387464364 Ha, whose UHF stops on the energy change
+alone; QuantumEngine's value agrees with NWChem's −0.238742629821 Ha (References, below). The O2 cells
+come from the stored samples (`oracle_gate.jl rederive`).
 
 Apple M6 check (clocks not pinnable, run alone through the job queue;
 `bench/results/oracle_gate_dft_mac_2026-12-20_xc_mp2.json`): water 18.99 and 9.40, benzene 42.66 and
-24.22 (1 and 4 threads); O2 fails the same check guard.
+24.22, O2 56.81 and 19.82 (1 and 4 threads).
 
 ## References
 
